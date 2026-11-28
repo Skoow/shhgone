@@ -28,7 +28,15 @@ export type GoneDeps = {
   finish: () => Promise<void> | void;
   /** Révocation immédiate des URL blob des aperçus (viewers/blobs.revokeAll). */
   revokeAll: () => void;
+  /** Secondes restantes avant l'échéance selon l'horloge locale (absent : inconnu). */
+  remainingS?: () => number;
 };
+
+/**
+ * Écart d'horloge toléré : un 410 du serveur à moins de 2 min de l'échéance locale vient de
+ * l'échéance (horloge de l'appareil en retard), pas d'une suppression.
+ */
+export const EXPIRY_SLACK_S = 120;
 
 export function createGone(deps: GoneDeps) {
   let seq = 0;
@@ -95,7 +103,7 @@ export function createGone(deps: GoneDeps) {
       closedNow = true;
       finishing = transfers.filter((x) => x.state === "running").map((x) => x.id);
       transfers = transfers.filter((x) => finishing.includes(x.id));
-      cause = c;
+      cause = (c === "http410" || c === "watch410") && deps.remainingS && deps.remainingS() <= EXPIRY_SLACK_S ? "countdown" : c;
       deps.revokeAll();
       maybeFinish();
       return { finishing: finishing.length };

@@ -44,10 +44,42 @@ Personnages : Léa (expéditrice, avec compte), Tom (destinataire, ordinateur), 
 | 22 | Suggestion | Après « Compte créé » → Continuer | Mène à l'accueil (page de présentation). | Revenir là d'où l'on venait (salon, envoi), sinon « Mes partages ». |
 | 23 | Suggestion | Bandeau de maintenance | Dit l'heure et la durée, pas que les envois seront refusés 10 min avant. | Ajouter « Les nouveaux envois seront fermés à partir de 17 h 15. » |
 
+## Seconde campagne (soir du 28 novembre) : fichiers, tailles, coupures, médias, échéance
+
+Même serveur local complet, données en mémoire (tmpfs). Chaque fichier reçu est comparé à l'original, octet pour octet (SHA-256 ou CRC-32 pour les gros).
+
+### Résultats
+
+| Essai | Résultat |
+|---|---|
+| 15 types (PDF de 3 pages, TXT, CSV, JSON, binaire 1 Mo, WebM, MOV HEVC, OGG, PNG, JPG, ZIP, MP4, MP3, GIF, DOCX) envoyés ensemble, ordinateur, téléchargement par « Enregistrer sous » | 15/15 identiques. Visionneuse : PDF (pages, zoom), image, GIF, vidéo, son ; MOV HEVC : « Ce navigateur ne sait pas lire le format MOV… » (normal sous Chromium) |
+| Même envoi, téléphone (sans « Enregistrer sous ») : 15 téléchargements un à un puis « Tout télécharger en .zip » | 15/15 identiques, et les 15 du .zip aussi |
+| 300 Mo | Identique (envoi 10 s, téléchargement 7 s, en local) |
+| 2 Gio − 1 Mio | Identique (envoi 35 s, téléchargement 46 s, en local) |
+| 2 Gio + 1 octet | Refusé avant tout envoi : « Trop gros : 1 octet de trop (limite : 2 Go) » ; voir correction 1 |
+| Serveur tué (SIGKILL) pendant l'envoi, relancé 5 s après | L'envoi reprend au premier segment manquant (82 envois pour 75 blocs), partage correct |
+| Serveur tué pendant le téléchargement (à 67 Mo sur 300) | Reprise seule, fichier identique ; rien d'affiché d'alarmant ; rechargement : « Rouvrir », sans ouverture de plus |
+| Vocal (micro simulé) : enregistrer, pause, reprendre, arrêter, valider | Correct ; chez le destinataire : « Écouter », jamais téléchargeable (voulu) ; voir correction 2 |
+| Photo et vidéo par la caméra simulée | Photo 1920 px, vidéo 3,5 s : lues chez le destinataire |
+| Échéance atteinte pendant un téléchargement | La page bascule d'elle-même, le fichier en cours finit ; « Mes partages » de l'expéditrice passe à « Terminé » d'elle-même ; voir correction 4 |
+
+### Corrections faites
+
+1. **Élément trop gros : « Échec de l'envoi · Réessayer »** alors qu'un nouvel essai échoue toujours. Maintenant : « Ne tient pas dans ce partage », sans « Réessayer » ; l'élément est relancé seul quand un retrait libère de la place (`transfer/draft.ts`, `flows/preupload.ts`).
+2. **Vocal reçu : lecteur sans durée** (« 0:00 », barre immobile) : les vocaux enregistrés (WebM de MediaRecorder) n'écrivent pas leur durée. Le lecteur la retrouve à l'ouverture (`viewers/AudioViewer.svelte`). Le même défaut existe sans doute dans le lecteur du salon (`routes/salon/Piece.svelte`) : à voir pendant l'essai du salon.
+3. **Quota d'octets du jour atteint pendant un envoi** (au 4ᵉ partage plein de la journée sur une même connexion) : la page disait « la connexion est restée coupée trop longtemps. Réessayez », ce qui est faux et pousse à réessayer en vain. Maintenant : « Limite du jour atteinte : trop de données envoyées aujourd'hui depuis cette connexion… Réessayez dans 4 h 10 » (`transfer/client.ts` `withBudget`, `routes/Sealing.svelte`).
+4. **Partage expiré annoncé « supprimé »** si l'horloge de l'appareil retarde : un 410 du serveur à moins de 2 min de l'échéance locale est maintenant dit « Ce partage a expiré » (`flows/gone.svelte.ts`).
+5. **Retour sur un partage sans mot de passe** : la phrase disait « appuyiez sur « Ouvrir » » sous un bouton « Rouvrir » ; corrigé.
+
+### Signalements sans correction (à trancher)
+
+- **Gravité faible — fichiers .txt, .csv, .json reçus** : pas de visionneuse (seules les notes s'affichent) ; il faut télécharger. Proposition : afficher le texte brut (sans mise en forme, taille bornée), comme les notes.
+- **Gravité faible — le composeur ne connaît pas le quota restant du jour** : un 4ᵉ fichier de 2 Go est accepté, s'envoie en partie, puis s'arrête sur la limite. Proposition : le serveur pourrait dire le reste du jour à la création du brouillon (un nombre, rien de personnel), et le composeur prévenir avant l'envoi.
+- Information : en configuration d'essai (`SHH_STORAGE_MAX` de 4 Gio), la part par connexion n'est que de 512 Mio (`SHH_STORAGE_MAX / 8`) : un envoi de 2 Go s'arrête. En production (200 Gio), la part est de 6 Gio par jour. À garder en tête si le stockage est réduit.
+
 ## Pas essayé (à faire à la main ou plus tard)
 
 - Vrai paiement (Stripe, PayPal, NOWPayments) : bacs à sable injoignables d'ici ; offres payantes essayées par un accès offert.
-- Vocal et caméra (micro et caméra réels), gros fichiers (plusieurs Go), .zip sur ordinateur (fenêtre « Enregistrer sous » non pilotable), un vrai PDF de plusieurs pages.
+- Micro et caméra réels (essayés ici avec ceux simulés de Chromium), .zip sur ordinateur avec la vraie fenêtre « Enregistrer sous ».
 - Safari, iPhone réel, vraies passkeys (iCloud, Google), QR « Se connecter avec mon téléphone ».
-- Partage qui atteint son échéance pendant la lecture (horloge du serveur non avançable dans cet essai ; couvert par les tests automatiques).
 - Le salon (essai à part).

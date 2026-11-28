@@ -203,6 +203,7 @@ export const fr = {
   "compose.up.envoi": "Envoi {n}\u202f%",
   "compose.up.pret": "Chiffré, prêt à partir",
   "compose.up.erreur": "Échec de l'envoi",
+  "compose.up.place": "Ne tient pas dans ce partage",
   "compose.up.retry": "Réessayer l'envoi de {name}",
   "compose.up.removing": "Suppression sur le serveur…",
   "compose.duplicate": "En double\u202f?",
@@ -559,6 +560,7 @@ export const fr = {
 
   "err.limit": "Limite d'envois atteinte. Réessayez dans {duration}.",
   "err.limit.day": "Limite du jour atteinte\u202f: {n}\u202fpartages gratuits par jour et par connexion, {m}\u202fpour tout un réseau. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble\u202f: la limite a pu être atteinte par un autre appareil que le vôtre. Réessayez dans {duration}.",
+  "err.limit.bytes": "Limite du jour atteinte\u202f: trop de données envoyées aujourd'hui depuis cette connexion. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble. Réessayez dans {duration}.",
   "err.limit.pending": "Un autre envoi est déjà en préparation depuis votre connexion, dans un autre onglet par exemple ({n}\u202fau plus à la fois). Terminez-le ou fermez-le, puis réessayez dans {duration}.",
   "err.full": "Le service est plein pour le moment. Réessayez plus tard.",
   "err.interrupted": "Le transfert a été interrompu. Réessayez.",
@@ -593,6 +595,7 @@ export const fr = {
   "open.open": "Ouvrir",
   "open.opening": "Ouverture…",
   "open.noPw": "Ce partage n'a pas de mot de passe : le lien suffit. Rien n'est ouvert avant que vous appuyiez sur « Ouvrir ».",
+  "open.noPw.reopen": "Ce partage n'a pas de mot de passe\u202f: le lien suffit. Rien n'est ouvert avant que vous appuyiez sur « Rouvrir ».",
   "open.reopen.body.noPw": "Vous avez déjà ouvert ce partage dans ce navigateur : le rouvrir ne compte pas une ouverture de plus.",
   "open.unlocking": "Déchiffrement de la clé…",
   "open.trust": "Le serveur ne reçoit que des données chiffrées, jamais la clé.",

@@ -469,7 +469,8 @@
     align-items: center;
     gap: var(--sp-1, 4px);
   }
-  .up.erreur {
+  .up.erreur,
+  .up.place {
     color: var(--danger, #b3261e);
   }
   .up .bar {

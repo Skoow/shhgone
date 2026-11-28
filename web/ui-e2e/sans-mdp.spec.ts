@@ -68,7 +68,7 @@ test("ouverture sans mot de passe : aucun champ, jamais ouvert au chargement ; �
   await expect(page.getByText("Ce partage n'a pas de mot de passe", { exact: false })).toBeVisible();
   await expect(pwField(page)).toHaveCount(0);
   await expect(unlockButton(page)).toHaveCount(0);
-  await expect(page.getByText(/Ouvrir compte 1\s+ouverture sur les 2\s+restantes/)).toBeVisible();
+  await expect(page.getByText(/« Ouvrir » utilise 1\s+des 2\s+ouvertures restantes/)).toBeVisible();
   expect(page.url()).not.toContain("#");
   await page.waitForTimeout(1500);
   expect(unlocks).toEqual([]);

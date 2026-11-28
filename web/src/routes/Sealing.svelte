@@ -170,6 +170,8 @@
         const duration = formatDuration(s.retryAfterS ?? 60, lang, { coarse: true });
         if (s.limitKind === "jour") return t("err.limit.day", { duration, n: CREATES_PER_DAY, m: CREATES_PER_DAY_NETWORK });
         if (s.limitKind === "en_cours") return t("err.limit.pending", { duration, n: PENDING_MAX });
+        // Refus pendant l'envoi (brouillon déjà créé) : quota d'octets du jour de la connexion.
+        if (s.limitKind === "envoi") return t("err.limit.bytes", { duration });
         return t("err.limit", { duration });
       }
       case "plein":

@@ -186,6 +186,7 @@
       r.forget();
     },
     revokeAll,
+    remainingS: () => (r.state === "open" ? r.remainingS() : Infinity),
   });
 
   // ---------- Fin de lecture ----------
@@ -287,7 +288,7 @@
       <p class="intro">{t("open.intro")}</p>
       <div class="unlock">
         {#if r.noPassword}
-          <p class="nopw" data-open-nopw>{t("open.noPw")}</p>
+          <p class="nopw" data-open-nopw>{t(r.reopening ? "open.noPw.reopen" : "open.noPw")}</p>
           {#if errorText}
             <div id="open-err" class="err" role="alert">
               <p>{errorText}</p>

@@ -378,6 +378,10 @@ test("destinataire : un vocal s'écoute, jamais téléchargé ; la note se lit e
   await expect(viewer.locator("audio")).toBeAttached({ timeout: 20_000 });
   await expect(viewer.getByRole("button", { name: /Télécharger/ })).toHaveCount(0);
   expect(await viewer.locator("audio").getAttribute("controlslist")).toBe("nodownload");
+  // WebM de MediaRecorder sans durée écrite : le lecteur la retrouve (≈ 2 s), et revient au début.
+  await expect.poll(() => viewer.locator("audio").evaluate((a: HTMLAudioElement) => a.duration), { timeout: 10_000 }).toBeLessThan(10);
+  expect(await viewer.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(1);
+  expect(await viewer.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBe(0);
   await ctx.close();
 });
 

@@ -376,7 +376,8 @@ const retryable = (e: unknown) =>
  * seul appel ; coupure, 5xx ou 429 → nouvel essai après 1, 2, 4, 8, 16 puis 30 s
  * (retry_after_s d'une 429 respecté ; essai immédiat sur `online`), tant que l'essai suivant
  * part avant l'échéance `deadline` (dernier segment acquitté + SERVER_STALL_MS). Un essai en
- * cours à l'échéance est interrompu. Au-delà : Error("reseau"). Les autres erreurs passent.
+ * cours à l'échéance est interrompu. Au-delà : Error("reseau"), sauf une 429 dont l'attente dépasse
+ * l'échéance (quota du jour), rendue telle quelle. Les autres erreurs passent.
  */
 /** Jetons de lecture repris au plus par ouverture après un redémarrage du serveur (D42-31). */
 export const REFRESH_MAX = 3;
@@ -396,7 +397,9 @@ export async function withBudget<T>(deadline: number, o: Pick<CreateOpts, "signa
       if (!retryable(e)) throw e;
       let inMs = Math.min(30_000, 1000 * 2 ** (attempt - 1));
       if (e instanceof api.HttpError && e.status === 429 && e.retryAfterS !== undefined) inMs = Math.max(inMs, e.retryAfterS * 1000);
-      if (Date.now() + inMs >= deadline) throw new Error("reseau");
+      // Attente demandée par le serveur au-delà de l'échéance (quota du jour : jusqu'à minuit) :
+      // c'est une limite, pas une coupure ; le refus passe tel quel (LimitError pour la page).
+      if (Date.now() + inMs >= deadline) throw e instanceof api.HttpError && e.status === 429 ? e : new Error("reseau");
       const offline = typeof navigator !== "undefined" && navigator.onLine === false;
       o.onRetry?.({ attempt, inMs, offline });
       await sleep(inMs, o.signal, true);

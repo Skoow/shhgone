@@ -370,6 +370,25 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(Buffer.from(await o.item(1)).equals(Buffer.from(await c.arrayBuffer()))).toBe(true);
   });
 
+  it("élément qui ne tient pas (« trop_gros ») : rien d'envoyé ; relancé seul quand un retrait rend de la place", async () => {
+    const { net } = setup();
+    // Taille seule lue avant le refus (place) : pas besoin des 2 Gio en mémoire.
+    const big = Object.defineProperty(new Blob([]), "size", { value: 2 ** 31 + 1 });
+    const a = file(1000, 1);
+    const phases: string[] = [];
+    let draft: ReturnType<typeof createDraft> | undefined;
+    const d = (draft = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true, onChange: () => phases.push(draft?.status("big")?.phase ?? "-") }));
+    d.sync([{ id: "a", data: a }, { id: "big", data: big }]);
+    await until(() => d.status("big")?.phase === "erreur");
+    expect((d.status("big")!.error as Error).message).toBe("trop_gros");
+    expect(d.status("big")!.sent).toBe(0);
+    phases.length = 0;
+    d.sync([{ id: "big", data: big }]); // a retiré : place rendue
+    await until(() => phases.includes("attente") && d.status("big")?.phase === "erreur");
+    expect((d.status("big")!.error as Error).message).toBe("trop_gros");
+    d.abandon();
+  });
+
   it("effacement refusé (503 busy) réessayé ; deux retraits rapides tous deux effacés", async () => {
     const { fake, seen, net } = setup();
     let busy = 1;

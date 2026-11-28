@@ -7,6 +7,8 @@ describe("état d'envoi d'une ligne (spec §41.14)", () => {
     expect(rowStatus({ phase: "attente", sent: 0, total: 10 })).toEqual({ key: "compose.up.attente", percent: 0 });
     expect(rowStatus({ phase: "chiffrement", sent: 0, total: 10 })).toEqual({ key: "compose.up.chiffrement", percent: 0 });
     expect(rowStatus({ phase: "envoi", sent: 421, total: 1000 })).toEqual({ key: "compose.up.envoi", percent: 42 });
+    expect(rowStatus({ phase: "erreur", sent: 0, total: 10, error: new Error("trop_gros") })).toEqual({ key: "compose.up.place", percent: 0 });
+    expect(rowStatus({ phase: "erreur", sent: 0, total: 10, error: new Error("autre") })).toEqual({ key: "compose.up.erreur", percent: 0 });
     expect(rowStatus({ phase: "envoi", sent: 999, total: 1000 })).toEqual({ key: "compose.up.envoi", percent: 99 }); // jamais 100 avant l'acquittement
     expect(rowStatus({ phase: "pret", sent: 1000, total: 1000 })).toEqual({ key: "compose.up.pret", percent: 100 });
     expect(rowStatus({ phase: "erreur", sent: 0, total: 10 })).toEqual({ key: "compose.up.erreur", percent: 0 });

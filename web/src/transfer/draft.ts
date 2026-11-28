@@ -653,6 +653,12 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
     } finally {
       if (hold && ok) holds.delete(hold);
       if (hold && !ok) stuck.add(hold);
+      // Place rendue : un élément qui ne tenait pas (« trop_gros », rien d'envoyé) retente seul.
+      for (const x of els.values())
+        if (x.phase === "erreur" && !x.touched && x.error instanceof Error && x.error.message === "trop_gros") {
+          x.phase = "attente";
+          x.error = undefined;
+        }
       changed();
       void pump();
     }

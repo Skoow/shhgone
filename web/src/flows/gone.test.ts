@@ -5,7 +5,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
 import GoneScreen from "../ui/GoneScreen.svelte";
-import { createGone } from "./gone.svelte";
+import { createGone, EXPIRY_SLACK_S } from "./gone.svelte";
 
 function make() {
   const finish = vi.fn(async () => undefined);
@@ -109,5 +109,25 @@ describe("GoneScreen", () => {
     expect(document.querySelector("h2")!.textContent).toBe("This share has been deleted.");
     expect(txt()).toContain("The 2 files in progress are allowed to finish");
     expect(txt()).toContain("Download interrupted.");
+  });
+});
+
+describe("410 près de l'échéance (horloge de l'appareil en retard)", () => {
+  const g = (left: number) => createGone({ finish: () => undefined, revokeAll: () => undefined, remainingS: () => left });
+  it("à moins de 2 min de l'échéance locale : « expiré », pas « supprimé »", () => {
+    const a = g(EXPIRY_SLACK_S);
+    a.closeToGone("watch410");
+    expect(a.cause).toBe("countdown");
+    const b = g(5);
+    b.closeToGone("http410");
+    expect(b.cause).toBe("countdown");
+  });
+  it("loin de l'échéance : suppression ; geste sur cet appareil : inchangé", () => {
+    const a = g(3600);
+    a.closeToGone("watch410");
+    expect(a.cause).toBe("watch410");
+    const b = g(5);
+    b.closeToGone("destroyed-here");
+    expect(b.cause).toBe("destroyed-here");
   });
 });

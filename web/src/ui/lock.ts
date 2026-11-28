@@ -14,7 +14,7 @@ export type LockTone = "wait" | "ok" | "open" | "error";
 
 export function sendLock(st: RowStatus | null) {
   if (!st) return { tone: "wait" as LockTone, key: "compose.up.attente" as const, n: 0 };
-  const tone: LockTone = st.key === "compose.up.pret" ? "ok" : st.key === "compose.up.erreur" ? "error" : "wait";
+  const tone: LockTone = st.key === "compose.up.pret" ? "ok" : st.key === "compose.up.erreur" || st.key === "compose.up.place" ? "error" : "wait";
   return { tone, key: st.key, n: st.percent };
 }
 

@@ -202,6 +202,7 @@ export const en = {
   "compose.up.envoi": "Uploading {n}%",
   "compose.up.pret": "Encrypted, ready to go",
   "compose.up.erreur": "Upload failed",
+  "compose.up.place": "Does not fit in this share",
   "compose.up.retry": "Try again to upload {name}",
   "compose.up.removing": "Deleting from the server…",
   "compose.duplicate": "Duplicate?",
@@ -557,6 +558,7 @@ export const en = {
 
   "err.limit": "Upload limit reached. Try again in {duration}.",
   "err.limit.day": "Daily limit reached: {n}\u00a0free shares per day per connection, {m}\u00a0for a whole network. Devices on the same router or network (home, office, public Wi-Fi) count together: another device may have used them. Try again in {duration}.",
+  "err.limit.bytes": "Daily limit reached: too much data sent today from this connection. Devices on the same router or network (family, office, public Wi-Fi) count together. Try again in {duration}.",
   "err.limit.pending": "Another upload is already being prepared from your connection, in another tab for example ({n}\u00a0at most at a time). Finish or close it, then try again in {duration}.",
   "err.full": "The service is full right now. Try again later.",
   "err.interrupted": "The transfer was interrupted. Try again.",
@@ -590,6 +592,7 @@ export const en = {
   "open.open": "Open",
   "open.opening": "Opening…",
   "open.noPw": "This share has no password: the link is enough. Nothing is opened until you press “Open”.",
+  "open.noPw.reopen": "This share has no password: the link is enough. Nothing is opened until you press “Reopen”.",
   "open.reopen.body.noPw": "You already opened this share in this browser: reopening it does not count another open.",
   "open.unlocking": "Decrypting the key…",
   "open.trust": "The server only receives encrypted data, never the key.",
