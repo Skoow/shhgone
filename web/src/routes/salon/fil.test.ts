@@ -45,6 +45,15 @@ describe("fil.ts : rangs", () => {
     expect(resume(l)).toEqual(["jour", "msg:PD", "sys", "msg:PD", "nouveaux", "msg:PD"]);
   });
 
+  it("album dont la suite est le premier non lu : jamais coupé ; « Nouveaux messages » passe après lui", () => {
+    const p1 = b(1, H);
+    const p2 = b(1, H);
+    const t = b(1, H + MIN);
+    const al = new Map<string, "debut" | "suite">([[p1.cle, "debut"], [p2.cle, "suite"]]);
+    expect(resume(rangs([p1, p2, t], al, qui, p2.cle))).toEqual(["jour", "album2:PD", "nouveaux", "msg:PD"]);
+    // Rien après l'album : pas de séparateur seul en bas.
+    expect(resume(rangs([p1, p2], al, qui, p2.cle))).toEqual(["jour", "album2:PD"]);
+  });
   it("album : les photos qui le suivent y entrent, l'album compte pour un dans la série", () => {
     const t = b(1, H);
     const p1 = b(1, H + MIN);

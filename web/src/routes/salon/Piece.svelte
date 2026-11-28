@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { retrouverDuree } from "../../viewers/duree";
   // Pièce d'un message (spec §39.5, v3 §4.4) : image et vocal de 16 Mo au plus
   // affichés d'office, vidéo au clic, tout fichier « Enregistrer » (octets bruts, nom nettoyé par
   // le moteur). Jamais de SVG ni de type hors liste dans la page ; adresses blob: révoquées à
@@ -46,7 +47,7 @@
     <img src={url} alt={nom} class="img" onload={() => S.estVu(b) && S.accuserPiece(b, "piece_ouverte")} />
   {:else if url && p.sorte === "vocal"}
     <div class="vocal">
-      <audio bind:this={audio} src={url} controls preload="metadata" onplay={() => S.accuserPiece(b, "piece_ouverte")}></audio>
+      <audio bind:this={audio} src={url} controls preload="metadata" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></audio>
       <div class="vit" role="group" aria-label={t("salon.piece.vitesse")}>
         {#each vitesses as v (v)}
           <button type="button" aria-pressed={vitesse === v} onclick={() => (vitesse = v)}>{v}×</button>

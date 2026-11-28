@@ -31,6 +31,7 @@ export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, 
   let jour: string | null = null;
   // Dernier message (ou album) posé, pour la série en cours ; null après une coupure.
   let prec: { r: Extract<Rang, { k: "msg" | "album" }>; qui: string; ms: number } | null = null;
+  let apres = false; // séparateur reporté après un album
   for (const e of elements) {
     if (e.k === "sys") {
       out.push({ k: "sys", cle: e.cle, e });
@@ -38,7 +39,10 @@ export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, 
       continue;
     }
     const al = albums.get(e.cle);
-    if (al === "suite" && prec?.r.k === "album" && e.cle !== nouveaux) {
+    if (al === "suite" && prec?.r.k === "album") {
+      // Un album envoyé d'un geste n'est jamais coupé : si sa suite est le premier non lu, le
+      // séparateur « Nouveaux messages » passe après l'album (avant le message suivant).
+      if (e.cle === nouveaux) apres = true;
       prec.r.items.push(e);
       prec.ms = e.heureMs;
       continue;
@@ -50,9 +54,10 @@ export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, 
       jour = j;
       prec = null;
     }
-    if (e.cle === nouveaux) {
+    if (e.cle === nouveaux || apres) {
       out.push({ k: "nouveaux", cle: "nouveaux" });
       prec = null;
+      apres = false;
     }
     const qui = auteur(e);
     const suite: boolean = prec !== null && prec.qui === qui && e.heureMs - prec.ms <= SERIE_MS && e.heureMs >= prec.ms - SERIE_MS;
