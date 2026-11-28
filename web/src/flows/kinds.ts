@@ -50,7 +50,7 @@ export function categoryOf(kind: "file" | "text", name: string, mime: string, sn
  */
 export function categoryOfReceived(
   kind: "file" | "text",
-  preview: "image" | "audio" | "video" | "text" | "pdf" | "none",
+  preview: "image" | "audio" | "video" | "text" | "plain" | "pdf" | "none",
   safeName: string,
   manifestMime: string,
 ): Category {

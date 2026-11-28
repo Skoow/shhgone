@@ -485,7 +485,7 @@ describe("blocages et textes de raison", () => {
   });
 
   it("chaque raison a son texte en français et en anglais", () => {
-    expect(BLOCK_REASONS).toEqual(["vide", "trop_gros", "segments", "texte_trop_long", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"]);
+    expect(BLOCK_REASONS).toEqual(["vide", "trop_gros", "segments", "quota", "texte_trop_long", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"]);
     for (const r of BLOCK_REASONS) {
       const k = blockKey(r);
       expect(fr[k as keyof typeof fr], r).toBeTruthy();
@@ -686,5 +686,18 @@ describe("nettoyage à la demande (menu « … » : Nettoyer, Réessayer)", () =
     await p;
     expect(c.items).toHaveLength(0);
     expect(c.isCleaning(id)).toBe(false);
+  });
+});
+
+describe("limite du jour connue avant l'envoi", () => {
+  it("au-delà de ce que la connexion peut encore réserver : « quota » ; sous la limite ou inconnue : rien", async () => {
+    let day: { fits: (n: number) => boolean; left: number } | undefined;
+    const c = createComposer({ online: () => true, day: () => day });
+    await c.add([new File([new Uint8Array(10)], "a.bin")], "fichiers");
+    expect(c.blockReason()).toBeNull(); // inconnue (brouillon pas encore créé)
+    day = { fits: () => true, left: 5 };
+    expect(c.blockReason()).toBeNull();
+    day = { fits: () => false, left: 0 };
+    expect(c.blockReason()).toBe("quota");
   });
 });

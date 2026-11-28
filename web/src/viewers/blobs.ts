@@ -21,6 +21,8 @@ const DEFAULT = { audio: "audio/mp4", video: "video/mp4" } as const;
 export function safeBlobType(kind: PreviewKind, manifestMime: string): string | null {
   // PDF : jamais d'URL ; le Blob part tel quel vers le cadre isolé (PdfViewer, UI §13).
   if (kind === "pdf") return "application/pdf";
+  // Texte brut : décodé en chaîne, jamais d'URL (ViewerPanel).
+  if (kind === "plain") return "text/plain";
   if (kind !== "image" && kind !== "audio" && kind !== "video") return null;
   const m = manifestMime.split(";")[0]!.trim().toLowerCase();
   const list: readonly string[] = TYPE_SUR[kind];

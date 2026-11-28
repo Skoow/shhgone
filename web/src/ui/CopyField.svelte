@@ -15,11 +15,9 @@
    * lue par les lecteurs d'écran non plus (le bouton dit qu'elle est masquée).
    * `oncopied` : appelé après une copie réussie seulement (pas après le repli de copie à la main).
    */
-  /** `revealed` : valeur secrète montrée dès l'arrivée (l'œil la masque ; mot de passe de « Lien prêt »). */
-  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; revealed?: boolean; oncopied?: () => void };
-  let { label, value, whole = false, secret = false, revealed = false, oncopied }: Props = $props();
-  // svelte-ignore state_referenced_locally
-  let shown = $state(revealed);
+  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; oncopied?: () => void };
+  let { label, value, whole = false, secret = false, oncopied }: Props = $props();
+  let shown = $state(false);
   const hidden = $derived(secret && !shown);
   // Autant de points que de caractères : la longueur n'est pas un secret (elle est fixe).
   const dots = $derived("•".repeat(value.length));
@@ -104,9 +102,9 @@
     <!-- Nom accessible = texte visible + suffixe masqué (WCAG 2.5.3 : le nom commence par le libellé visible). -->
     <Button variant="secondary" dense onpress={copy}>
       {#snippet icon()}
-        {#if copied}<Check size={20} strokeWidth={1.75} />{:else}<Copy size={20} strokeWidth={1.75} />{/if}
+        {#if copied}<span class="ok" data-copy-check><Check size={20} strokeWidth={2.25} /></span>{:else}<Copy size={20} strokeWidth={1.75} />{/if}
       {/snippet}
-      {copied ? t("common.copied") : t("common.copy")}<span class="sr-only">{` ${label}`}</span>
+      {#if copied}<span class="ok-txt">{t("common.copied")}</span>{:else}{t("common.copy")}{/if}<span class="sr-only">{` ${label}`}</span>
     </Button>
   </div>
   {#if manual}<p id="{uid}-hint" class="hint">{t("copy.manual")}</p>{/if}
@@ -177,6 +175,51 @@
     inset-inline-end: 2px;
     display: flex;
     align-items: center;
+  }
+  /* Œil dans un petit carré : on voit que c'est un bouton. */
+  .eye :global(.ib) {
+    inline-size: 36px;
+    block-size: 36px;
+    min-inline-size: 36px;
+    min-block-size: 36px;
+    border: 1px solid var(--line-strong, var(--line));
+    border-radius: var(--r-sm, 8px);
+  }
+  /* Copié : coche verte qui se dessine et rebondit, à la place de l'icône et du mot « Copier ». */
+  .ok {
+    display: inline-flex;
+    color: var(--accent);
+    animation: pop 320ms var(--ease-out, ease-out);
+  }
+  .ok :global(svg path),
+  .ok :global(svg polyline) {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: draw 300ms 80ms var(--ease-out, ease-out) forwards;
+  }
+  .ok-txt {
+    color: var(--accent);
+    animation: fade 220ms var(--ease-out, ease-out);
+  }
+  @keyframes pop {
+    0% { transform: scale(0.4); opacity: 0; }
+    60% { transform: scale(1.2); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  @keyframes draw {
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes fade {
+    from { opacity: 0; transform: translateY(2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ok,
+    .ok-txt,
+    .ok :global(svg path),
+    .ok :global(svg polyline) {
+      animation: none;
+      stroke-dashoffset: 0;
+    }
   }
   /* Points du masque : plus serrés, même hauteur de ligne que la valeur. */
   .masked {

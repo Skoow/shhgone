@@ -8,6 +8,7 @@
 // Partage sans mot de passe (D42-28, `password: null`) : mêmes champs, K_sans à la place de K_mdp,
 // lien « #l » ; rien ne dit au serveur lequel des deux il reçoit.
 import {
+  CHUNK,
   CHUNK_CT,
   HEADER,
   KDF_CREATE,
@@ -181,6 +182,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
    */
   const voids: [number, number][] = [];
   let created: Created | null = null;
+  /** Données réservables aujourd'hui par ce brouillon (quota du jour de la connexion), si connues. */
+  let allowance: number | undefined;
   let creating: Promise<Created> | null = null;
   let backgroundFailed = false;
   let closed = false;
@@ -287,6 +290,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       const jeton = palier === 0 ? undefined : await o.jeton!();
       // Jamais interrompue : un brouillon créé resterait inconnu.
       const r = await api.create(c, acc.kAcces, sGestion, { bucket, hp: "", shown_at: cap.shownAt, ...fields }, jeton);
+      // Place du jour : cette réservation plus ce que la connexion peut encore réserver.
+      if (r.dayLeft !== undefined) allowance = (bucket - 1) * CHUNK + r.dayLeft;
       return { kLien, sGestion, token: r.uploadToken, bucket };
     } catch (e) {
       kLien.fill(0);
@@ -740,6 +745,25 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       wantPw = pw !== null && isGeneratedPassword(pw) ? pw : undefined;
       if (kMdpReady && kMdpReady.pw !== wantPw) dropKMdp();
       precompute();
+    },
+    /**
+     * Quota du jour (connu à la création du brouillon) : `fits(n)` dit si n segments de données
+     * tiennent dans ce que la connexion peut encore réserver (le serveur débite un palier entier) ;
+     * `left` : octets réservables au total pour ce partage. undefined : inconnu (pas encore créé).
+     */
+    day(): { fits: (segments: number) => boolean; left: number } | undefined {
+      const a = allowance;
+      if (a === undefined) return undefined;
+      return {
+        left: a,
+        fits: (n) => {
+          try {
+            return (reservationFor(Math.min(n, dataSegments), palier) - 1) * CHUNK <= a;
+          } catch {
+            return true; // au-delà de la formule : « trop gros », dit ailleurs
+          }
+        },
+      };
     },
     status(id: string): ElementStatus | undefined {
       const e = els.get(id);

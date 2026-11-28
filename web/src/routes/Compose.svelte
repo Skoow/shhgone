@@ -57,6 +57,8 @@
     onitems?: (list: { id: string; data: Blob }[]) => void;
     uploadOf?: (id: string) => ElementStatus | undefined;
     uploadVersion?: number;
+    /** Quota du jour de la connexion, connu à la création du brouillon (draft.day()). */
+    dayOf?: () => { fits: (segments: number) => boolean; left: number } | undefined;
     onretry?: (id: string) => void;
     removing?: number;
     /** Page d'envoi « /envoyer » (retours DROP) : composeur affiché même vide, grand cadre de dépôt au centre. */
@@ -70,7 +72,7 @@
     onformule?: (f: Formule) => void;
     formules?: readonly Formule[];
   };
-  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [] }: Props = $props();
+  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [] }: Props = $props();
 
   let online = $state(typeof navigator === "undefined" || navigator.onLine !== false);
 
@@ -86,6 +88,8 @@
     },
     online: () => online,
     limites: () => ({ contentMax: options.limites.contentMax, dataSegments: dataSegmentsOf(options.limites.palier) }),
+    // uploadVersion lu : la limite du jour arrive avec la création du brouillon.
+    day: () => (void uploadVersion, dayOf?.()),
   });
   // Téléphone (< 760 px) : une vraie app (lignes compactes, menu « … », barre collée, options
   // en feuille). Ordinateur : deux colonnes. Coffre chez le destinataire (spec §27) : retiré de
@@ -458,7 +462,7 @@
   // Nom du partage trop long : bloqué ici, avant le moteur (« titre_trop_long »).
   const reasonText = $derived(
     composerBlock
-      ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX) })
+      ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
       : options.titleTooLong
         ? t("options.name.tooLong", { max: num(TITLE_MAX) })
         : "",

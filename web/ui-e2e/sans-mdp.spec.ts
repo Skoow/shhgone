@@ -110,9 +110,10 @@ test("création avec mot de passe : interrupteur activé, mot de passe généré
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
   const pw = page.getByRole("group", { name: "Mot de passe", exact: true });
   await expect(pw).toBeVisible();
-  // Visible dès l'arrivée (28 novembre) : le mot de passe de « Lien prêt » est celui choisi dans le composeur.
-  await expect(pw.locator(".sr-only").first()).toHaveText(shown);
+  // Masqué à l'arrivée : l'œil l'affiche ; c'est celui choisi dans le composeur.
+  await expect(pw.locator("[data-masked]")).toHaveCount(1);
   await pw.locator("[data-reveal]").click();
+  await expect(pw.locator(".sr-only").first()).toHaveText(shown);
   await shot(page, "6-lien-pret-avec-mdp");
   const link = (await page.getByRole("group", { name: "Lien", exact: true }).locator(".sr-only").first().textContent()) ?? "";
   expect(link).toMatch(/\/s#[A-Za-z0-9_-]{43}$/);

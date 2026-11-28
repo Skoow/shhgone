@@ -1,7 +1,7 @@
 // Réception : nom de fichier nettoyé, aperçu sur liste blanche, types dangereux (spec §12). Le manifeste vient de l'expéditeur : son nom et son type MIME sont hostiles.
 import { PREVIEW_MAX, type ManifestEntry } from "../engine/pure";
 
-export type PreviewKind = "image" | "audio" | "video" | "text" | "pdf" | "none";
+export type PreviewKind = "image" | "audio" | "video" | "text" | "plain" | "pdf" | "none";
 
 const NAME_MAX = 120; // points de code
 const EXT_MAX = 16; // au-delà, « l'extension » n'en est pas une : coupe simple
@@ -81,7 +81,15 @@ const PREVIEW: Record<string, PreviewKind> = {
   "video/webm": "video",
   "video/quicktime": "video",
   "application/pdf": "pdf",
+  // Fichiers texte : montrés en texte brut (jamais interprétés), PLAIN_MAX au plus.
+  "text/plain": "plain",
+  "text/csv": "plain",
+  "text/markdown": "plain",
+  "application/json": "plain",
 };
+
+/** Fichier texte montré au plus (texte brut dans un <pre>) ; au-delà : « Télécharger » seulement. */
+export const PLAIN_MAX = 2 * 1048576;
 
 /**
  * Aperçu permis : élément texte → « text » (toujours affiché en texte brut) ; fichier dont
@@ -103,7 +111,8 @@ export function previewKindOf(e: ManifestEntry, small = false): PreviewKind {
   if (e.kind === "text") return "text";
   if (e.size > (small ? PREVIEW_MAX_SMALL : PREVIEW_MAX)) return "none";
   const mime = e.mime.split(";")[0]!.toLowerCase();
-  return Object.hasOwn(PREVIEW, mime) ? PREVIEW[mime]! : "none";
+  const k = Object.hasOwn(PREVIEW, mime) ? PREVIEW[mime]! : "none";
+  return k === "plain" && e.size > PLAIN_MAX ? "none" : k;
 }
 
 const RISKY = new Set(["exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "js", "jar", "apk", "app", "dmg", "pkg", "sh", "html", "htm", "hta", "lnk", "iso", "msix", "appx", "reg", "wsf", "cpl", "pif", "url", "command", "desktop", "svg", "svgz", "xhtml", "xht", "mht", "mhtml",

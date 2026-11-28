@@ -389,6 +389,19 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     d.abandon();
   });
 
+  it("limite du jour (day_left) : connue à la création ; un palier qui la dépasse ne tient pas", async () => {
+    const fake = createFakeServer({ dayLeftBytes: 20 * 1048576 });
+    const net = { fetch: ((u: RequestInfo | URL, i?: RequestInit) => fake.handle(new Request(u, i))) as typeof globalThis.fetch, retryDelayMs: 1 };
+    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
+    expect(d.day()).toBeUndefined();
+    d.sync([{ id: "a", data: file(1000, 1) }]);
+    await until(() => d.day() !== undefined);
+    const day = d.day()!;
+    expect(day.fits(1)).toBe(true); // palier 80 : 79 × 64 Kio réservés, sous 20 Mio + la réservation
+    expect(day.fits(60)).toBe(false); // palier 4000 : ≈ 250 Mio
+    await d.abandon();
+  });
+
   it("effacement refusé (503 busy) réessayé ; deux retraits rapides tous deux effacés", async () => {
     const { fake, seen, net } = setup();
     let busy = 1;

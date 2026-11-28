@@ -1,6 +1,6 @@
 <script module lang="ts">
   /** `noSave` : jamais téléchargeable (vocal), même si l'expéditeur l'autorise. */
-  export type ViewItem = { i: number; name: string; kind: "image" | "video" | "audio" | "pdf" | "text"; size: number; text?: string; noSave?: boolean };
+  export type ViewItem = { i: number; name: string; kind: "image" | "video" | "audio" | "pdf" | "text" | "plain"; size: number; text?: string; noSave?: boolean };
 </script>
 
 <script lang="ts">
@@ -70,6 +70,8 @@
   let url = $state<string | null>(null);
   /** PDF : le Blob lui-même (transféré au cadre isolé), jamais une URL de la page. */
   let pdf = $state<Blob | null>(null);
+  /** Fichier texte : son contenu décodé (texte brut). */
+  let plain = $state("");
   $effect(() => {
     const c = cur;
     if (!c) return;
@@ -94,7 +96,12 @@
         }
         if (ctl.signal.aborted) return;
         if (c.kind === "pdf") pdf = blob;
-        else {
+        else if (c.kind === "plain") {
+          // Décodage UTF-8 tolérant (caractères invalides remplacés), affiché en texte brut.
+          const s = new TextDecoder("utf-8", { fatal: false }).decode(await blob.arrayBuffer());
+          if (ctl.signal.aborted) return;
+          plain = s;
+        } else {
           mine = trackUrl(blob);
           url = mine;
         }
@@ -192,6 +199,8 @@
           {#if other && extLabel(cur.name)}{t(viewOnly ? "content.undecodable.fmt.viewOnly" : "content.undecodable.fmt", { fmt: extLabel(cur.name), browser: t(other === "safari" ? "content.browser.safari" : "content.browser.chrome") })}
           {:else}{viewOnly ? t("content.notViewable") : t("content.undecodable")}{/if}
         </p>
+      {:else if cur.kind === "plain" && phase === "shown"}
+        <TextViewer text={plain} label={cur.name} {viewOnly} />
       {:else if pdf && cur.kind === "pdf"}
         <PdfViewer blob={pdf} label={cur.name} onerror={() => (phase = "undecodable")} />
       {:else if url}
@@ -290,7 +299,8 @@
     background: var(--bg-deep);
     touch-action: pan-y; /* zoom bloqué partout */
   }
-  .stage[data-kind="text"] {
+  .stage[data-kind="text"],
+  .stage[data-kind="plain"] {
     place-items: start center;
     background: var(--surface-1);
   }

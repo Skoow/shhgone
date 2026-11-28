@@ -380,6 +380,7 @@
       {onformule}
       {formules}
       uploadOf={(id) => draft.status(id)}
+      dayOf={() => draft.day()}
       {uploadVersion}
       onretry={(id) => draft.retry(id)}
       {removing}

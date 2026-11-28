@@ -63,7 +63,7 @@ export type AddReport = {
   duplicates: string[];
 };
 
-export const BLOCK_REASONS = ["vide", "trop_gros", "segments", "texte_trop_long", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"] as const;
+export const BLOCK_REASONS = ["vide", "trop_gros", "segments", "quota", "texte_trop_long", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"] as const;
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export function blockKey(r: BlockReason) {
   return `compose.block.${r}` as const;
@@ -99,6 +99,8 @@ export type ComposeDeps = {
   online?: () => boolean;
   /** Données et segments au plus (formule du partage, conception du paiement §11) ; gratuit par défaut. */
   limites?: () => { contentMax: number; dataSegments: number };
+  /** Quota du jour de la connexion (brouillon créé) : voir transfer/draft.ts, day(). */
+  day?: () => { fits: (segments: number) => boolean; left: number } | undefined;
 };
 
 const EXT_MAX = 16;
@@ -538,6 +540,8 @@ export function createComposer(deps: ComposeDeps = {}) {
     if (items.length === 0) return "vide";
     if (totalBytes > contentMax()) return "trop_gros";
     if (segments > dataSegments()) return "segments";
+    // Au-delà de ce que la connexion peut encore envoyer aujourd'hui : dit avant l'envoi.
+    if (deps.day?.()?.fits(segments) === false) return "quota";
     if (items.some((i) => i.kind === "text" && codePoints(i.text ?? "") > TEXT_MAX)) return "texte_trop_long";
     if (manifestBytes > MANIFEST_MAX) return "manifeste";
     if (pending > 0) return "nettoyage";

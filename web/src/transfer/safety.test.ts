@@ -111,9 +111,14 @@ describe("previewKindOf", () => {
     expect(previewKindOf(file("x", "application/pdf"))).toBe("pdf");
     expect(previewKindOf(file("x", "IMAGE/PNG"))).toBe("image");
     expect(previewKindOf(file("x", "image/png; charset=x"))).toBe("image");
-    for (const m of ["text/html", "application/xhtml+xml", "text/javascript", "application/octet-stream", "image/x-icon", "text/plain", "", "image/png2", " image/png"]) {
+    for (const m of ["text/html", "application/xhtml+xml", "text/javascript", "application/octet-stream", "image/x-icon", "", "image/png2", " image/png"]) {
       expect(previewKindOf(file("x", m)), m).toBe("none");
     }
+  });
+  it("fichiers texte (txt, csv, md, json) → « plain », 2 Mio au plus", () => {
+    for (const m of ["text/plain", "text/csv", "text/markdown", "application/json", "TEXT/PLAIN; charset=utf-8"]) expect(previewKindOf(file("x", m)), m).toBe("plain");
+    expect(previewKindOf(file("x", "text/plain", 2 * MIB))).toBe("plain");
+    expect(previewKindOf(file("x", "text/plain", 2 * MIB + 1))).toBe("none");
   });
   it("texte → « text » ; au-delà de 200 Mio → « none »", () => {
     expect(previewKindOf({ kind: "text", name: "", mime: "text/html", size: 0, offset: 0, text: "<b>" })).toBe("text");

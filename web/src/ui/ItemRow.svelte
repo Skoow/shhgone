@@ -67,6 +67,18 @@
   const shownExt = $derived(item.kind === "text" || item.voice ? "" : item.ext);
   const name = $derived(item.base + shownExt);
   const mid = $derived(midSplit(item.base));
+  // « Détails » : ce que le nettoyage retirerait (Original), ou ce qu'il a fait.
+  const detailsInfo = $derived(
+    item.kind !== "file" || item.voice
+      ? ""
+      : item.clean === "original" && item.cleanable && item.category !== "archives"
+        ? `${t("details.clean.can")} ${t(cleanWhatKey(item.category))}`
+        : item.clean === "nettoye"
+          ? t("details.clean.done")
+          : item.clean === "sans"
+            ? t("details.clean.none")
+            : "",
+  );
   const format = $derived(formatOf({ kind: item.kind, ext: item.ext.slice(1).toLowerCase(), sniffed: item.sniffed ?? null, mime: item.mime, category: item.category }));
 
   let duration = $state<number | null>(null);
@@ -237,7 +249,7 @@
         <!-- Empreinte SHA-256 : sur sa propre ligne, sous le nom ;
              sélectionnée d'un toucher pour la copier, entière au survol. Elle change si le
              fichier est nettoyé. -->
-        <div class="sumline"><HashLine sum={digestOf(item.data)} {name} /></div>
+        <div class="sumline"><HashLine sum={digestOf(item.data)} {name} info={detailsInfo} /></div>
       {/if}
       <span class="meta">
         {#if upload}

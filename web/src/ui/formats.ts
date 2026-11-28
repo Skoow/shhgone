@@ -79,7 +79,7 @@ export type FormatInput = {
   ext: string;
   sniffed?: Sniffed;
   /** Visionneuse permise chez le destinataire (liste blanche de types MIME). */
-  preview?: "image" | "audio" | "video" | "text" | "pdf" | "none";
+  preview?: "image" | "audio" | "video" | "text" | "plain" | "pdf" | "none";
   /** Type MIME déclaré (composeur : celui du fichier ou de l'enregistreur). */
   mime?: string;
   /** Catégorie du composeur (flows/kinds.ts) ; « audio » pour un mémo vocal. */

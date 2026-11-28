@@ -249,7 +249,7 @@ export async function create(
   sGestion: SGestion,
   b: CreateBody,
   jeton?: string,
-): Promise<{ uploadToken: string; segments: number }> {
+): Promise<{ uploadToken: string; segments: number; dayLeft?: number }> {
   const q: Req = { method: "POST", path: "/api/shares", ...json(b) };
   q.headers = { ...q.headers, "X-Shh-Access": b64u(kAcces), "X-Shh-Manage": b64u(sGestion) };
   // Partage payant (conception du paiement §7) : le jeton anonyme, et rien qui désigne le pass.
@@ -258,7 +258,9 @@ export async function create(
     q.headers = { ...q.headers, Authorization: `PrivateToken token=${jeton}` };
   }
   const o = await send(c, q, readJSON);
-  return { uploadToken: str(o, "upload_token"), segments: num(o, "segments") };
+  // day_left (facultatif : serveur plus ancien) : octets que la connexion peut encore réserver aujourd'hui.
+  const left = o["day_left"];
+  return { uploadToken: str(o, "upload_token"), segments: num(o, "segments"), ...(Number.isSafeInteger(left) && (left as number) >= 0 ? { dayLeft: left as number } : {}) };
 }
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });

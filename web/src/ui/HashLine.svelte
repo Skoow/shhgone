@@ -7,7 +7,8 @@
   // cours) ; `name` : nom du fichier, pour les lecteurs d'écran (plusieurs « Détails » par page).
   import { t } from "../i18n/i18n.svelte";
 
-  let { sum, name = "" }: { sum: string | "erreur" | null; name?: string } = $props();
+  // `info` : ce que le nettoyage retirerait, ou a retiré (constat n° 21 des essais du 28 novembre).
+  let { sum, name = "", info = "" }: { sum: string | "erreur" | null; name?: string; info?: string } = $props();
   const hex = $derived(sum && sum !== "erreur" ? sum : undefined);
 </script>
 
@@ -15,12 +16,19 @@
   <summary
     >{t("compose.hash.details")}{#if name}<span class="sr-only">{" · "}<bdi>{name}</bdi></span>{/if}</summary
   >
+  {#if info}<span class="info" data-details-info>{info}</span>{/if}
   <span class="hv" title={hex}
     ><span class="hk">SHA-256</span> {sum === null ? t("compose.hash.computing") : sum === "erreur" ? t("compose.hash.failed") : sum}</span
   >
 </details>
 
 <style>
+  .info {
+    display: block;
+    margin-block: 2px 4px;
+    color: var(--text-2);
+    line-height: 1.45;
+  }
   /* Toute une ligne du bloc .meta (flex qui passe à la ligne), toujours la dernière. */
   .hash {
     display: block;

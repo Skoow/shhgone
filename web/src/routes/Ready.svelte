@@ -247,7 +247,7 @@
               <div class="perfo" aria-hidden="true"></div>
               <div class="cell mdp" role="group" aria-label={t("ready.pw.title")}>
                 <!-- Visible dès l'arrivée (demande du propriétaire, 28 novembre) ; l'œil le masque. -->
-                <CopyField label={t("ready.pw.title")} value={result.password} whole secret revealed oncopied={() => copied("password")} />
+                <CopyField label={t("ready.pw.title")} value={result.password} whole secret oncopied={() => copied("password")} />
                 {#if copies.password}<span class="sr-only" data-ready-copied>{t("ready.copied")}</span>{/if}
               </div>
             {/if}

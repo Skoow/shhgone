@@ -270,8 +270,8 @@ func (e *env) create(t *testing.T, remote string, k keys, bucket, opens int) cre
 		t.Fatalf("création: %q", w.Body.String())
 	}
 	c.ID = e.idOf(t, c.UploadToken, token.Upload)
-	if m := jsonOf(t, w); len(m) != 2 {
-		t.Fatalf("réponse de création : %v", m) // upload_token et segments seulement
+	if m := jsonOf(t, w); len(m) != 3 || m["day_left"] == nil {
+		t.Fatalf("réponse de création : %v", m) // upload_token, segments et day_left seulement
 	}
 	return c
 }

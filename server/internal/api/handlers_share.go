@@ -178,10 +178,13 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}
 	// Jeton d'envoi : 6 h, 24 h pour un partage payant (fenêtre d'envoi de la formule).
 	ttl := time.Duration(tier.UploadWindow()) * time.Second
+	// day_left : octets utiles que cette connexion peut encore réserver aujourd'hui, en plus de
+	// cette réservation (le composeur prévient avant d'aller au-delà).
 	writeJSON(w, http.StatusCreated, struct {
 		Token    string `json:"upload_token"`
 		Segments int    `json:"segments"`
-	}{s.sig.Issue(token.Upload, id, 0, s.svc.Now().Add(ttl)), segs})
+		DayLeft  int64  `json:"day_left"`
+	}{s.sig.Issue(token.Upload, id, 0, s.svc.Now().Add(ttl)), segs, s.lim.DayLeft(ip, int(tier))})
 }
 
 // checkToken : jeton Bearer du type attendu ; rend l'id interne qu'il désigne (signé par le

@@ -69,9 +69,9 @@ test.describe("fr-FR", () => {
     // Rien de copié : aucune coche, avertissement à la fermeture armé.
     await expect(page.locator("[data-ready-copied]")).toHaveCount(0);
     expect(await armed(page)).toBe(true);
-    // Mot de passe visible dès l'arrivée (28 novembre) ; l'œil le masque ; « Copier » donne la vraie valeur, même masquée.
-    await expect(pwCard(page).locator("[data-masked]")).toHaveCount(0);
-    await expect(pwCard(page).locator("[data-reveal]")).toHaveAttribute("aria-pressed", "true");
+    // Mot de passe masqué à l'arrivée (28 novembre, soir) ; l'œil l'affiche ; « Copier » donne la vraie valeur, même masquée.
+    await expect(pwCard(page).locator("[data-masked]")).toHaveCount(1);
+    await expect(pwCard(page).locator("[data-reveal]")).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("[data-ready-left]")).toHaveText(/^\(dans \d+\u202f(h|min)\)$/);
     // D42-30 : gardé d'office dans « Mes partages » ; plus de lien de gestion affiché ni d'interrupteur.
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);

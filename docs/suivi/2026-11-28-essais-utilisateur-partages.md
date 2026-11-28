@@ -71,11 +71,9 @@ Même serveur local complet, données en mémoire (tmpfs). Chaque fichier reçu 
 4. **Partage expiré annoncé « supprimé »** si l'horloge de l'appareil retarde : un 410 du serveur à moins de 2 min de l'échéance locale est maintenant dit « Ce partage a expiré » (`flows/gone.svelte.ts`).
 5. **Retour sur un partage sans mot de passe** : la phrase disait « appuyiez sur « Ouvrir » » sous un bouton « Rouvrir » ; corrigé.
 
-### Signalements sans correction (à trancher)
+### Suite (D42-37)
 
-- **Gravité faible — fichiers .txt, .csv, .json reçus** : pas de visionneuse (seules les notes s'affichent) ; il faut télécharger. Proposition : afficher le texte brut (sans mise en forme, taille bornée), comme les notes.
-- **Gravité faible — le composeur ne connaît pas le quota restant du jour** : un 4ᵉ fichier de 2 Go est accepté, s'envoie en partie, puis s'arrête sur la limite. Proposition : le serveur pourrait dire le reste du jour à la création du brouillon (un nombre, rien de personnel), et le composeur prévenir avant l'envoi.
-- Information : en configuration d'essai (`SHH_STORAGE_MAX` de 4 Gio), la part par connexion n'est que de 512 Mio (`SHH_STORAGE_MAX / 8`) : un envoi de 2 Go s'arrête. En production (200 Gio), la part est de 6 Gio par jour. À garder en tête si le stockage est réduit.
+Corrigés aussi : constat n° 21 (« Détails » dit ce que le nettoyage retirerait), fichiers texte lisibles chez le destinataire, limite du jour annoncée avant l'envoi (vérifié : 128 Mo restants → bouton bloqué et message), mot de passe masqué et coche animée sur « Lien prêt ».
 
 ## Pas essayé (à faire à la main ou plus tard)
 

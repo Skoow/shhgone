@@ -1356,3 +1356,31 @@ func TestWebhooks(t *testing.T) {
 		t.Fatal("plafond des webhooks non oublié à la minute")
 	}
 }
+
+func TestDayLeft(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	const gib = int64(1) << 30
+	if got := l.DayLeft(ip("1.2.3.4"), 0); got != BytesPer64 {
+		t.Fatalf("connexion neuve : %d", got)
+	}
+	if _, err := l.BeginUpload(ip("1.2.3.4"), "a", gib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Reserve("a", 2*gib); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.DayLeft(ip("1.2.3.4"), 0); got != BytesPer64-2*gib {
+		t.Fatalf("après 2 Gio réservés : %d", got)
+	}
+	if got := l.DayLeft(ip("5.6.7.8"), 0); got != BytesPer64 {
+		t.Fatalf("autre connexion : %d", got)
+	}
+	l.SetStorage(4 * gib) // part équitable : 512 Mio
+	if got := l.DayLeft(ip("5.6.7.8"), 0); got != gib/2 {
+		t.Fatalf("part équitable : %d", got)
+	}
+	if got := l.DayLeft(ip("1.2.3.4"), 0); got != 0 {
+		t.Fatalf("jamais négatif : %d", got)
+	}
+}
