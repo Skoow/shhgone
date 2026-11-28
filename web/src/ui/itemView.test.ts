@@ -11,6 +11,9 @@ describe("composePreview", () => {
     expect(f("application/pdf")).toBeNull();
     expect(f("image/svg+xml")).toBeNull();
     expect(f("text/html")).toBeNull();
+    expect(f("text/plain")).toBe("plain"); // fichier texte : texte brut (D42-37)
+    expect(f("application/json")).toBe("plain");
+    expect(f("text/plain", { size: 2 * 1048576 + 1 })).toBeNull();
     expect(f("image/jpeg", { risky: true })).toBeNull();
     expect(f("")).toBeNull();
   });
