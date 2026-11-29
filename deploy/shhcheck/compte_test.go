@@ -268,7 +268,11 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		t.Fatalf("connexion/debut : %d", st)
 	}
 	rh := sha256.Sum256([]byte(d.Options.RPID))
-	ad := append(rh[:], 0x01|0x04|0x08|0x10, 0, 0, 0, 1)
+	// Compteur de signatures croissant d'une connexion à l'autre (l'heure en secondes) : un
+	// compteur qui stagne est refusé à juste titre (passkey clonée, go-webauthn).
+	var compteur [4]byte
+	binary.BigEndian.PutUint32(compteur[:], uint32(time.Now().Unix()))
+	ad := append(append(rh[:], 0x01|0x04|0x08|0x10), compteur[:]...)
 	cd := clientData("webauthn.get", d.Options.Challenge, origine)
 	hcd := sha256.Sum256(cd)
 	dig := sha256.Sum256(append(append([]byte{}, ad...), hcd[:]...))
@@ -287,8 +291,10 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		BlobProfil string   `json:"blob_profil"`
 		GenProfil  uint64   `json:"gen_profil"`
 	}
+	// Preuve anti-robot exigée par la connexion (décision du 26 novembre), après le geste.
+	preuve, shownAt := preuveAltcha(t, url)
 	if st := appel(t, url, "/api/account/signin/finish", map[string]any{"etape": d.Etape, "credential": reponse,
-		"persistante": false, "etiquette": ""}, &o); st != http.StatusOK || len(o.Session) != 43 {
+		"persistante": false, "etiquette": "", "altcha": preuve, "hp": "", "shown_at": shownAt}, &o); st != http.StatusOK || len(o.Session) != 43 {
 		t.Fatalf("connexion/fin : %d, session de %d caractères", st, len(o.Session))
 	}
 	raw, _ := b64u.DecodeString(o.BlobProfil)
@@ -300,7 +306,9 @@ func connecter(t *testing.T, url, origine, fichier string) {
 	var r struct {
 		H string `json:"h"`
 	}
-	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": ""}, &r); st != http.StatusOK || r.H != e.H {
+	preuveR, shownAtR := preuveAltcha(t, url) // recup : preuve anti-robot exigée aussi
+	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": "",
+		"altcha": preuveR, "hp": "", "shown_at": shownAtR}, &r); st != http.StatusOK || r.H != e.H {
 		t.Fatalf("recup : %d", st)
 	}
 }

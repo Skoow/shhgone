@@ -317,3 +317,21 @@ jobs:
       - name: AIDE et sqlite3
         run: sudo apt-get install -y --no-install-recommends aide sqlite3
       - run: make lint-deploy
+  # Sauvegarde et restauration de comptes.db et paiements.db (deploy/test-restauration.sh) : en
+  # root (montage tmpfs, serveur sous le compte 65532), avec age et sqlite3 de la distribution.
+  # Ajouté le 29 novembre : hors de la CI, ce test était cassé depuis la preuve anti-robot de la
+  # connexion (26 novembre) sans que rien ne le dise.
+  restauration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - name: age et sqlite3
+        run: sudo apt-get install -y --no-install-recommends age sqlite3
+      - run: sudo env "PATH=$PATH" "GOPATH=$(go env GOPATH)" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" make test-restauration
