@@ -85,7 +85,7 @@ deploy/   Caddy (TLS 1.3), Docker, scripts d'installation, de sauvegarde et de c
 docs/     spécifications, revues et documents juridiques
 ```
 
-- Le site a trois sortes de pages : `/` (accueil et envoi), `/s` (ouverture et gestion d'un partage, sans le code d'envoi) et une page par page d'information (`/securite`, `/confidentialite`, `/offres`…).
+- Le site a trois sortes de pages : `/` (accueil et envoi), `/s` (ouverture et gestion d'un partage, sans le code d'envoi) et une page par page d'information (`/security`, `/privacy`, `/pricing`…).
 - Le serveur Go sert le site et l'API derrière Caddy ; il n'écrit aucune adresse IP sur disque et efface les partages à l'échéance.
 - Les applications iOS et Android natives (moteur Rust commun, interface Flutter) sont prévues plus tard ; le format des partages et des liens est déjà pensé pour elles.
 
