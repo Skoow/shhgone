@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { b64u, unb64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import { loadSalonEngine } from "../src/salon/engine";
-import { scellerEtiquette } from "../src/account/device";
+import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
 import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "../src/account/vaults";
 import { solveAltcha } from "./altcha";
@@ -151,8 +151,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       blob_profil: b64u(await sceller("profil", kProfil, h, 1, profil)),
       blob_prive: b64u(await sceller("prive", kPrive, h, 1, priveEnJson(priveVide()))),
       persistante: false,
-      etiquette: b64u(await scellerEtiquette(kEtiq, h, ETIQ_APPAREIL)),
-      cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, pseudo === PSEUDO_A ? ETIQ_PK_A : ETIQ_PK_A2)),
+      etiquette: b64u(await scellerEtiquette(kEtiq, h, lienSession(new Uint8Array(16)), ETIQ_APPAREIL)),
+      cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, lienPasskey(new Uint8Array(16)), pseudo === PSEUDO_A ? ETIQ_PK_A : ETIQ_PK_A2)),
     });
     expect(f.status).toBe(201);
     expect(f.corps.h).toBe(b64u(h));
@@ -176,7 +176,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const g = A.auth.obtenir(cd.corps.options, web, A.pk);
     A.sorties.push(g.sortie!);
     const kekEtiq = await cleAes(W.cleAppareil(A.kCompte));
-    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_APPAREIL)), ...(await preuve()) });
+    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienSession(new Uint8Array(16)), ETIQ_APPAREIL)), ...(await preuve()) });
     expect(cf.status).toBe(200);
     jetons.push(cf.corps.session);
     const kekC = W.kekPrf(g.sortie!) as Bytes;
@@ -206,7 +206,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const c2 = authA2.creer(pd.corps.options, web);
     pkA2 = c2.passkey;
     expect(c2.sortie).toBeNull();
-    expect((await json("POST", "/api/account/passkeys/finish", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_PK_A2)) }, S)).corps).toEqual({});
+    expect((await json("POST", "/api/account/passkeys/finish", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienPasskey(new Uint8Array(16)), ETIQ_PK_A2)) }, S)).corps).toEqual({});
     etat.passkeys = (await json("GET", "/api/account/passkeys", undefined, S)).corps;
 
     // ---- Nouvel appareil : la clé de récupération, tapée en minuscules -------------------------

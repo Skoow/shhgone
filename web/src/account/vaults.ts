@@ -5,7 +5,8 @@
 // AES-256-GCM(clé, nonce, clair, AD = en-tête ‖ h ‖ gen) ; clair = longueur (4) ‖ JSON ‖ zéros,
 // au plus petit palier de 4, 16, 64 ou 256 Kio qui le contient.
 // - Coffre de profil : pseudo, photo (≤ 64 Ko), langue, réglages, pass ; RIEN d'autre (aucune
-//   clé, aucun lien : le serveur peut l'ouvrir). JSON strict `v: 1` ; une version inconnue n'est
+//   clé, aucun lien). Le serveur ne peut pas l'ouvrir (séquestre retiré le 22 novembre) ; règle
+//   gardée par prudence : rien de secret n'y va. JSON strict `v: 1` ; une version inconnue n'est
 //   ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
 // - Coffre privé : listes salons, recus, rejoints, envois (entrées à `id` unique ; leur contenu
 //   est fixé avec l'historique de l'appareil).

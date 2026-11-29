@@ -843,6 +843,12 @@ func (l *Limiter) Connexion(ip netip.Addr) string {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	k64, _ := l.keyLocked(ip)
+	// Clé de la veille aussi (« aujourd'hui|hier ») : un blocage de 24 h survit au changement
+	// de jour UTC, qui change la clé (audit du 29 novembre ; salon/essais.go).
+	if l.prev != nil {
+		o64, _ := keys(l.prev, ip)
+		return k64 + "|" + o64
+	}
 	return k64
 }
 

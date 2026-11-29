@@ -191,3 +191,73 @@ func unhex(t *testing.T, s string) []byte {
 	}
 	return b
 }
+
+// Audit du 29 novembre : fermer d'autres sessions exige une session récente ; une nouvelle clé de
+// récupération ferme les sessions ouvertes par l'ancienne ; retirer une passkey ferme les
+// sessions qu'elle a ouvertes (sauf la courante).
+func TestSessionsAuditDu29(t *testing.T) {
+	b := nouveauBanc(t)
+	h, tok, _ := b.inscrire(t, "Zoe")
+	o2, err := b.connecter(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(dureeRecente + time.Second) // plus récente
+	c := b.session(t, tok)
+	if err := b.s.FermerAutres(c); !errors.Is(err, ErrRecent) {
+		t.Fatal("fermer les autres sans session récente :", err)
+	}
+	c2 := b.session(t, o2.Jeton)
+	if err := b.s.FermerSession(c, c2.Sid); !errors.Is(err, ErrRecent) {
+		t.Fatal("fermer une autre session sans session récente :", err)
+	}
+	// Session ouverte par la clé de récupération, puis nouvelle clé depuis une autre session.
+	var recup [32]byte
+	if err := b.s.tx(func(tx *sql.Tx) error {
+		var err error
+		recup, err = b.s.creerSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.s.rendreRecente(c, nil)
+	c = b.session(t, tok)
+	var vr [32]byte
+	vr[0] = 7
+	if err := b.s.RecupRenouveler(c, vr, [60]byte{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Session(recup); !errors.Is(err, ErrSession) {
+		t.Fatal("session de l'ancienne clé encore ouverte :", err)
+	}
+	if _, err := b.s.Session(tok); err != nil {
+		t.Fatal("session courante fermée :", err)
+	}
+}
+
+func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
+	b := nouveauBanc(t)
+	h, tok, _ := b.inscrire(t, "Leo")
+	cred2 := []byte("deuxieme-passkey-de-test")
+	if _, err := b.db.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count)
+		SELECT ?, h, cle_pub, alg, be, etiquette, ajoutee_mois, 0 FROM passkeys WHERE h=?`, cred2, h[:]); err != nil {
+		t.Fatal(err)
+	}
+	o2, err := b.connecter(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.s.lierPasskey(o2.Jeton, cred2) // session ouverte par la deuxième passkey
+	c := b.session(t, tok)
+	b.s.rendreRecente(c, nil)
+	c = b.session(t, tok)
+	if err := b.s.PasskeysRetirer(c, cred2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
+		t.Fatal("session de la passkey retirée encore ouverte :", err)
+	}
+	if _, err := b.s.Session(tok); err != nil {
+		t.Fatal("session courante fermée :", err)
+	}
+}

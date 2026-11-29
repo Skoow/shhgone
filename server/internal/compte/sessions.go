@@ -78,6 +78,20 @@ func (a *activites) ecrire(tv [32]byte, v activite) {
 	a.mu.Unlock()
 }
 
+// avecCred : sessions (t_v) liées en mémoire à la passkey cred. Au mieux : le lien est perdu
+// au redémarrage et pour une session inactive depuis 2 h (balayage).
+func (a *activites) avecCred(cred []byte) [][32]byte {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out [][32]byte
+	for k, v := range a.m {
+		if v.cred != nil && bytes.Equal(v.cred, cred) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 func (a *activites) oublier(tv [32]byte) {
 	a.mu.Lock()
 	delete(a.m, tv)
@@ -277,8 +291,13 @@ func (s *Service) Sessions(c Courante) ([]SessionVue, error) {
 	return out, rows.Err()
 }
 
-// FermerSession : ferme la session sid du même compte ; inconnue : ErrEtape (not_found).
+// FermerSession : ferme la session sid du même compte ; inconnue : ErrEtape (not_found). Une
+// AUTRE session que la courante exige une session récente (audit du 29 novembre) : un jeton
+// de session volé ne peut pas déloger en boucle les appareils de la personne.
 func (s *Service) FermerSession(c Courante, sid [16]byte) error {
+	if sid != c.Sid && !c.Recente {
+		return ErrRecent
+	}
 	r, err := s.db.Exec(`DELETE FROM sessions WHERE h=? AND sid=?`, c.H[:], sid[:])
 	if err != nil {
 		return err
@@ -289,8 +308,12 @@ func (s *Service) FermerSession(c Courante, sid [16]byte) error {
 	return nil
 }
 
-// FermerAutres : toutes les sessions du compte sauf la courante.
+// FermerAutres : toutes les sessions du compte sauf la courante ; session récente exigée
+// (même raison que FermerSession).
 func (s *Service) FermerAutres(c Courante) error {
+	if !c.Recente {
+		return ErrRecent
+	}
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE h=? AND t_v<>?`, c.H[:], c.tv[:])
 	return err
 }

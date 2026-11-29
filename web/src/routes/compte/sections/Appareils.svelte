@@ -2,13 +2,16 @@
   // Appareils connectés (conception compte §8.5, §21.15.4 point 5 ; monté seulement
   // avec __COMPTES__) : nom d'appareil déchiffré sur cet appareil (le serveur ne le voit jamais en
   // clair), mois d'ajout, « Cet appareil », « Reste connecté » ; ni adresse IP, ni lieu, ni heure.
-  // « Déconnecter » par ligne et « Déconnecter tous les autres appareils ».
+  // « Déconnecter » par ligne et « Déconnecter tous les autres appareils ». Fermer un AUTRE
+  // appareil exige une session récente (audit du 29 novembre) : sinon « Confirmer avec une
+  // passkey » (cérémonie chargée d'avance : aucune requête entre le geste et la passkey), puis
+  // le geste demandé repart.
   import { untrack } from "svelte";
-  import { appareils, deconnecterAppareil, deconnecterAutres, type Appareil } from "../../../account/session.svelte";
+  import { appareils, confirmerParPasskey, deconnecterAppareil, deconnecterAutres, preparerReauth, type Appareil } from "../../../account/session.svelte";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Button from "../../../ui/Button.svelte";
-  import { erreur } from "../erreurs";
+  import { codeDe, erreur } from "../erreurs";
   import Section from "./Section.svelte";
 
   let liste = $state.raw<Appareil[] | null>(null);
@@ -28,11 +31,19 @@
     const d = new Date(`${m}-01T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? m : new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
+  /** Geste en attente d'une session récente : un appareil, ou tous les autres. */
+  let enAttente = $state<{ sid: string } | "autres" | null>(null);
+  $effect(() => {
+    preparerReauth().catch(() => undefined);
+    const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
+    return () => clearInterval(m);
+  });
   async function fermer(a: Appareil) {
     global = "";
     try {
       await deconnecterAppareil(a.sid);
     } catch (e) {
+      if (codeDe(e) === "recent") return void (enAttente = { sid: a.sid });
       global = erreur(e, "parametres").texte;
       return;
     }
@@ -44,11 +55,30 @@
     try {
       await deconnecterAutres();
     } catch (e) {
+      if (codeDe(e) === "recent") return void (enAttente = "autres");
       global = erreur(e, "parametres").texte;
       return;
     }
     announce(t("account.devices.othersDone"));
     await charger();
+  }
+  async function confirmer() {
+    const g = enAttente;
+    global = "";
+    try {
+      await confirmerParPasskey();
+    } catch (e) {
+      global = erreur(e, "parametres").texte;
+      preparerReauth().catch(() => undefined);
+      return;
+    }
+    preparerReauth().catch(() => undefined);
+    enAttente = null;
+    if (g === "autres") await autres();
+    else if (g) {
+      const a = liste?.find((x) => x.sid === g.sid);
+      if (a) await fermer(a);
+    }
   }
 </script>
 
@@ -69,7 +99,13 @@
         </li>
       {/each}
     </ul>
-    {#if liste.some((a) => !a.courante)}
+    {#if enAttente}
+      <p class="note" data-reauth-devices>{t("account.reauth.needed")}</p>
+      <div class="actions">
+        <Button onpress={confirmer}>{t("account.reauth.go")}</Button>
+        <Button variant="ghost" onpress={() => void (enAttente = null)}>{t("common.cancel")}</Button>
+      </div>
+    {:else if liste.some((a) => !a.courante)}
       <div class="actions"><Button variant="ghost" onpress={autres}>{t("account.devices.others")}</Button></div>
     {/if}
   {/if}

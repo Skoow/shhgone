@@ -1,10 +1,12 @@
 // Nom d'appareil d'une session (conception compte §8.5, §9.3) : calculé sur l'appareil, chiffré
 // par K_etiquette en 64 octets fixes ; le serveur ne le voit jamais en clair.
 import { describe, expect, it } from "vitest";
-import { ETIQUETTE_LEN, estMobile, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { readFileSync } from "node:fs";
+import { ETIQUETTE_LEN, estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 
 const key = () => crypto.subtle.importKey("raw", new Uint8Array(32).fill(9), "AES-GCM", false, ["encrypt", "decrypt"]);
 const H = new Uint8Array(16).fill(1);
+const L = lienSession(new Uint8Array(16).fill(7));
 
 describe("nom d'appareil", () => {
   it("navigateur et sorte d'appareil, rien d'autre (ni version, ni système précis)", () => {
@@ -48,10 +50,10 @@ describe("étiquette chiffrée", () => {
   it("64 octets fixes, quelle que soit la longueur du nom ; s'ouvre avec la même clé et le même h", async () => {
     const k = await key();
     for (const nom of ["A", "Firefox · ordinateur", "é".repeat(40)]) {
-      const e = await scellerEtiquette(k, H, nom);
+      const e = await scellerEtiquette(k, H, L, nom);
       expect(e.length).toBe(ETIQUETTE_LEN);
       expect(ETIQUETTE_LEN).toBe(64);
-      const out = await ouvrirEtiquette(k, H, e);
+      const out = await ouvrirEtiquette(k, H, L, e);
       expect(out).toBe(nom.length > 17 && nom.startsWith("é") ? "é".repeat(17) : nom); // 35 octets au plus, coupé sur un caractère
       expect(new TextDecoder().decode(e)).not.toContain("Firefox");
     }
@@ -59,11 +61,31 @@ describe("étiquette chiffrée", () => {
 
   it("autre h, octet changé ou mauvaise taille : null", async () => {
     const k = await key();
-    const e = await scellerEtiquette(k, H, "Firefox · ordinateur");
-    expect(await ouvrirEtiquette(k, new Uint8Array(16), e)).toBeNull();
+    const e = await scellerEtiquette(k, H, L, "Firefox · ordinateur");
+    expect(await ouvrirEtiquette(k, new Uint8Array(16), L, e)).toBeNull();
     const bad = e.slice();
     bad[20]! ^= 1;
-    expect(await ouvrirEtiquette(k, H, bad)).toBeNull();
-    expect(await ouvrirEtiquette(k, H, e.slice(0, 63))).toBeNull();
+    expect(await ouvrirEtiquette(k, H, L, bad)).toBeNull();
+    expect(await ouvrirEtiquette(k, H, L, e.slice(0, 63))).toBeNull();
+  });
+});
+
+describe("étiquette liée à sa passkey ou à sa session (CETQ2, audit du 29 novembre)", () => {
+  it("le nom d'une session ne s'ouvre pas pour une autre session, ni pour une passkey (échange par le serveur)", async () => {
+    const k = await key();
+    const e = await scellerEtiquette(k, H, lienSession(new Uint8Array(16).fill(1)), "Safari · téléphone");
+    expect(await ouvrirEtiquette(k, H, lienSession(new Uint8Array(16).fill(1)), e)).toBe("Safari · téléphone");
+    expect(await ouvrirEtiquette(k, H, lienSession(new Uint8Array(16).fill(2)), e)).toBeNull();
+    expect(await ouvrirEtiquette(k, H, lienPasskey(new Uint8Array(16).fill(1)), e)).toBeNull();
+  });
+  it("vecteurs communs (engine/vectors/etiquette-v2.json) : même chiffré, à l'octet près", async () => {
+    const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/etiquette-v2.json", import.meta.url), "utf8"));
+    const un = (x: string) => new Uint8Array(Buffer.from(x, "hex"));
+    const k = await crypto.subtle.importKey("raw", un(V.k_etiquette), "AES-GCM", false, ["encrypt", "decrypt"]);
+    for (const c of V.cas) {
+      const e = await scellerEtiquette(k, un(V.h), un(c.lien), c.nom, un(c.nonce));
+      expect(Buffer.from(e).toString("hex")).toBe(c.etiquette);
+      expect(await ouvrirEtiquette(k, un(V.h), un(c.lien), e)).toBe(c.nom);
+    }
   });
 });

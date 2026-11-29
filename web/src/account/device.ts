@@ -2,17 +2,24 @@
 // navigateur et de la sorte d'appareil (« Firefox · ordinateur »), jamais la version ni le système
 // précis ; chiffré par K_etiquette avant d'être envoyé (64 octets fixes : le serveur n'en apprend
 // pas la longueur) :
-//   nonce (12) ‖ AES-256-GCM(K_etiquette, nonce, clair (36), AD = « SHH-CETQ1 » ‖ h),
+//   nonce (12) ‖ AES-256-GCM(K_etiquette, nonce, clair (36), AD = « SHH-CETQ2 » ‖ h ‖ SHA-256(lien)),
+//   lien = 0x01 ‖ cred_id (nom d'une passkey) ou 0x02 ‖ sid (nom d'une session, 16 octets),
 //   clair = longueur (1) ‖ nom en UTF-8 (35 octets au plus, coupé sur un caractère) ‖ zéros.
-// Format défini ici (la conception ne le fixait pas) : à ajouter aux vecteurs communs
-// (engine/vectors/compte-v3.json) avant les apps (D42-20).
+// Le lien (audit du 29 novembre) : un serveur ne peut pas échanger les noms entre passkeys ou
+// entre sessions d'un même compte (le nom d'un appareil réel sur sa propre session). Vecteurs
+// communs : engine/vectors/etiquette-v2.json (D42-20).
 import { concat, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export const ETIQUETTE_LEN = 64;
 const CLAIR = ETIQUETTE_LEN - 12 - 16;
 const NOM_MAX = CLAIR - 1;
-const ad = (h: Uint8Array) => concat(utf8("SHH-CETQ1"), h);
+/** Lien d'un nom : la passkey (cred_id) ou la session (sid) qu'il désigne. */
+export const lienPasskey = (credId: Uint8Array): Bytes => concat(new Uint8Array([1]), credId);
+export const lienSession = (sid: Uint8Array): Bytes => concat(new Uint8Array([2]), sid);
+async function ad(h: Uint8Array, lien: Uint8Array): Promise<Bytes> {
+  return concat(utf8("SHH-CETQ2"), h, new Uint8Array(await crypto.subtle.digest("SHA-256", lien as Bytes)));
+}
 
 export function nomAppareil(ua: string): string {
   const nav = /Edg\//.test(ua) ? "Edge" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /Chrome\/|CriOS\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navigateur";
@@ -30,21 +37,21 @@ function tronquer(nom: string): Bytes {
   return out;
 }
 
-export async function scellerEtiquette(cle: CryptoKey, h: Uint8Array, nom: string): Promise<Bytes> {
+/** `iv` : tests (vecteurs communs) seulement ; tiré au hasard sinon. */
+export async function scellerEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, nom: string, iv: Bytes = crypto.getRandomValues(new Uint8Array(12))): Promise<Bytes> {
   const n = tronquer(nom);
   const clair = new Uint8Array(CLAIR);
   clair[0] = n.length;
   clair.set(n, 1);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad(h) }, cle, clair));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: await ad(h, lien) }, cle, clair));
   return concat(iv, ct);
 }
 
 /** Nom d'appareil, ou null si l'étiquette ne s'ouvre pas. */
-export async function ouvrirEtiquette(cle: CryptoKey, h: Uint8Array, e: Uint8Array): Promise<string | null> {
+export async function ouvrirEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, e: Uint8Array): Promise<string | null> {
   if (e.length !== ETIQUETTE_LEN) return null;
   try {
-    const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: e.slice(0, 12), additionalData: ad(h) }, cle, e.slice(12)));
+    const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: e.slice(0, 12), additionalData: await ad(h, lien) }, cle, e.slice(12)));
     const n = pt[0]!;
     if (n > NOM_MAX || !pt.subarray(1 + n).every((x) => x === 0)) return null;
     return new TextDecoder("utf-8", { fatal: true }).decode(pt.subarray(1, 1 + n));

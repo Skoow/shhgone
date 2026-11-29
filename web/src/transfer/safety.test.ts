@@ -145,6 +145,8 @@ describe("isRiskyName", () => {
     }
     // Ouverts localement dans un navigateur, leur script s'exécute (scan, F4 en partie).
     for (const e of ["svg", "svgz", "xhtml", "xht", "mht", "mhtml"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
+    // Audit du 29 novembre : raccourcis et scripts macOS, XSL, composants et scripts Windows, aide.
+    for (const e of ["webloc", "terminal", "scpt", "workflow", "xsl", "wsc", "sct", "ws", "vb", "hlp"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
     // Bibliothèques et compléments, modèles à macros, installeurs, scripts.
     for (const e of ["dll", "xll", "wsh", "msp", "cab", "dotm", "xltm", "potm", "ppsm", "sldm", "xlsb", "py", "jnlp", "diagcab", "library-ms", "search-ms", "inetloc", "deb", "rpm", "appimage"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
     // Images disque, OneNote, aide compilée, macros Office, raccourcis et scripts Windows.

@@ -125,7 +125,10 @@ const RISKY = new Set(["exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "
   "dll", "xll", "wsh", "msp", "cab", "dotm", "xltm", "potm", "ppsm", "sldm", "xlsb", "py", "jnlp", "diagcab",
   "library-ms", "search-ms", "inetloc", "deb", "rpm", "appimage",
   // (spec §12, D41-13) : formats PowerShell et informations d'installation Windows.
-  "ps1xml", "inf"]);
+  "ps1xml", "inf",
+  // Audit du 29 novembre : raccourcis et scripts macOS (webloc, terminal, scpt, workflow), feuilles
+  // de style XSL, composants et scripts Windows (wsc, sct, ws, vb), aide Windows (hlp).
+  "webloc", "terminal", "scpt", "workflow", "xsl", "wsc", "sct", "ws", "vb", "hlp"]);
 
 /** Extension exécutable ou interprétée : avertir avant l'enregistrement (spec §12). À appeler sur un nom passé par safeName. */
 export function isRiskyName(name: string): boolean {

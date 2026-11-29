@@ -323,8 +323,20 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		if n <= 1 {
 			return ErrDerniere
 		}
-		_, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:])
-		return err
+		if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:]); err != nil {
+			return err
+		}
+		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
+		// la courante (audit du 29 novembre ; lien gardé en mémoire, au mieux).
+		for _, tv := range s.act.avecCred(credID) {
+			if tv == c.tv {
+				continue
+			}
+			if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=? AND h=?`, tv[:], c.H[:]); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err == nil {
 		s.vider()
@@ -365,7 +377,10 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 		if n, _ := r.RowsAffected(); n == 0 {
 			return ErrSession
 		}
-		return nil
+		// Ancienne clé peut-être volée (audit du 29 novembre) : les sessions qu'elle a ouvertes
+		// sont fermées, sauf la courante.
+		_, err = tx.Exec(`DELETE FROM sessions WHERE h=? AND par_recup=1 AND t_v<>?`, c.H[:], c.tv[:])
+		return err
 	})
 	if err != nil {
 		return err

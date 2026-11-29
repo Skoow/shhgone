@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"net/http"
 	"slices"
 	"strconv"
@@ -231,6 +232,14 @@ func texte(m map[string]any, k string) string {
 	return ""
 }
 
+// payeEnEntier : actually_paid ≥ pay_amount, comparés en décimaux exacts (big.Rat) ; faux si
+// l'un manque, est illisible ou si pay_amount n'est pas positif.
+func payeEnEntier(paye, du string) bool {
+	p, ok1 := new(big.Rat).SetString(paye)
+	d, ok2 := new(big.Rat).SetString(du)
+	return ok1 && ok2 && d.Sign() > 0 && p.Cmp(d) >= 0
+}
+
 // Lire : IPN vérifié, puis traduit (conception §4.3).
 func (n *NOWPayments) Lire(_ context.Context, h http.Header, corps []byte) ([]Evenement, error) {
 	m, err := n.verifier(h, corps)
@@ -248,6 +257,12 @@ func (n *NOWPayments) Lire(_ context.Context, h http.Header, corps []byte) ([]Ev
 			return nil, ErrSignature
 		}
 		ev.Sorte, ev.Montant, ev.Devise = Confirme, centimes(texte(m, "price_amount")), texte(m, "price_currency")
+		// price_amount ne fait que redire le prix de la facture : ce qui a été payé est
+		// actually_paid, en cryptomonnaie, à comparer à pay_amount (audit du 29 novembre). Payé
+		// moins que demandé, ou illisible : anomalie (montant 0), jamais crédité.
+		if !payeEnEntier(texte(m, "actually_paid"), texte(m, "pay_amount")) {
+			ev.Montant = 0
+		}
 	case "failed", "expired":
 		ev.Sorte = NonAbouti
 	case "refunded":

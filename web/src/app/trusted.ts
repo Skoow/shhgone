@@ -3,11 +3,21 @@
 // d'injection de script (innerHTML, script.src, new Worker(url)…). Notre code n'écrit aucun
 // HTML ; Svelte a sa propre politique pour ses gabarits. Il reste les adresses de script que
 // nous créons nous-mêmes : elles passent par la politique « shhdrop », qui ne laisse passer que
-// nos fichiers de assets/ et les Blob de cette origine.
+// nos fichiers de assets/ et les adresses blob: déclarées par nos chargeurs de Worker vérifiés
+// (moteur et preuve anti-robot, script lu avec son empreinte) : jamais un Blob de contenu reçu
+// (aperçus, pièces du salon), même de notre origine (audit du 29 novembre).
 
-/** Vrai si `url` est un script de notre site (…/assets/….js) ou un Blob de notre origine. */
+const blobsScripts = new Set<string>();
+
+/** Déclare une adresse blob: créée par un chargeur de script vérifié (SRI) ; rend l'adresse. */
+export function declarerScriptBlob(url: string): string {
+  blobsScripts.add(url);
+  return url;
+}
+
+/** Vrai si `url` est un script de notre site (…/assets/….js) ou un Blob de script déclaré. */
 export function allowedScriptUrl(url: string, origin: string): boolean {
-  if (url.startsWith("blob:")) return url.startsWith(`blob:${origin}/`);
+  if (url.startsWith("blob:")) return url.startsWith(`blob:${origin}/`) && blobsScripts.has(url);
   let u: URL;
   try {
     u = new URL(url, origin + "/");

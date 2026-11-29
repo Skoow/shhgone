@@ -59,3 +59,23 @@ func TestEssaisMemoireBornee(t *testing.T) {
 		t.Fatal("connexions suivies :", n)
 	}
 }
+
+// Changement de jour UTC : la clé de la connexion change ; le blocage (24 h) et les essais déjà
+// comptés suivent par la clé de la veille (« aujourd'hui|hier », Limiter.Connexion).
+func TestEssaisAChevalSurMinuit(t *testing.T) {
+	var e essais
+	t0 := time.Unix(1_800_000_000, 0)
+	e.echec("s", "J1", t0)
+	e.echec("s", "J1", t0)
+	// Lendemain : nouvelle clé J2, ancienne J1 donnée comme « hier » : 3ᵉ essai → bloqué.
+	if left := e.echec("s", "J2|J1", t0.Add(time.Hour)); left != 0 {
+		t.Fatal("essais d'hier non repris :", left)
+	}
+	var f essais
+	for range EssaisParConnexion {
+		f.echec("s", "J1", t0)
+	}
+	if d := f.attente("s", "J2|J1", t0.Add(time.Hour), false); d != BlocageEssais-time.Hour {
+		t.Fatal("blocage perdu au changement de jour :", d)
+	}
+}

@@ -27,7 +27,7 @@ import { marquerRanges, sansRenouvellement, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte } from "./vaults";
-import { estMobile, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { effacer, idbDuNavigateur, lire, lireCle, lireParcours, oublierSession, sauver, sauverCle, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
@@ -354,15 +354,23 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; persi
   if (o.prive.valeur.cleVerifiee === undefined && ouverte === o) void noterCleVerifiee({ differe: false }).catch(() => undefined);
 }
 
-async function etiquette(cle: CryptoKey, h: Uint8Array, nom?: string): Promise<Bytes> {
-  return scellerEtiquette(cle, h, nom ?? nomAppareil(deps.agent()));
+async function etiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, nom?: string): Promise<Bytes> {
+  return scellerEtiquette(cle, h, lien, nom ?? nomAppareil(deps.agent()));
 }
 
-/** Nom d'appareil de la session, au mieux (K_etiquette n'est connue qu'après la réponse). */
+/**
+ * Nom d'appareil de la session, au mieux (K_etiquette n'est connue qu'après la réponse) : lié à
+ * son sid (CETQ2), lu dans la liste des sessions (« courante »).
+ */
 async function nommerSession(o: Ouverte): Promise<void> {
-  await etiquette(o.cles.etiquette, o.h)
-    .then((e) => api.etiquetterSession(deps.net, o.jeton, e))
-    .catch(() => undefined);
+  try {
+    const moi = (await api.sessions(deps.net, o.jeton)).find((s) => s.courante);
+    if (!moi) return;
+    const e = await etiquette(o.cles.etiquette, o.h, lienSession(unb64u(moi.sid)));
+    await api.etiquetterSession(deps.net, o.jeton, e);
+  } catch {
+    // au mieux : la session reste « sans nom »
+  }
 }
 
 async function salon(): Promise<PseudoMoteur> {
@@ -483,8 +491,9 @@ export async function terminerInscription(persistante: boolean): Promise<void> {
     // La clé vient d'être notée (un groupe retapé) : le compte à rebours des 6 mois part d'ici.
     const premierPrive: CoffrePrive = { ...priveVide(), cleVerifiee: moisDe(deps.maintenant()) };
     const blobPrive = await sceller("prive", cles.prive, h, 1, priveEnJson(premierPrive));
-    const etiquetteSession = await etiquette(cles.etiquette, h);
-    const credEtiquette = await etiquette(cles.etiquette, h);
+    // Nom de la session : posé après la création (son sid n'existe pas encore, CETQ2).
+    const etiquetteSession = null;
+    const credEtiquette = await etiquette(cles.etiquette, h, lienPasskey(c.c.credId));
     const r = await sansIssue(c, () =>
       api.inscriptionFin(deps.net, {
         etape: c.etape,
@@ -511,6 +520,8 @@ export async function terminerInscription(persistante: boolean): Promise<void> {
     if (!avecPrf) await garderCle(h, kCompte);
     await retenirParcours(c.parcours, c.c.attachement);
     await ouvrirSession({ jeton: r.session, h, kCompte, persistante, credId: c.c.credId, recupere: false, cleLocale: !avecPrf, profil: { blob: blobProfil, gen: 1 }, prive: { valeur: premierPrive, gen: 1 } });
+    // Nom de la session, lié à son sid (CETQ2) : posé maintenant qu'elle existe.
+    if (ouverte) await nommerSession(ouverte);
   } finally {
     aR.fill(0);
     kekR.fill(0);
@@ -755,7 +766,7 @@ export async function listePasskeys(): Promise<PasskeyVue[]> {
   const l = await garde(() => api.passkeys(deps.net, o.jeton));
   const courante = o.credId ? b64u(o.credId) : "";
   return Promise.all(
-    l.map(async (p) => ({ id: b64u(p.credId), ajoutee: p.ajoutee, nom: p.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, p.etiquette) : null, synchronisable: p.be, ouvre: p.prf, courante: b64u(p.credId) === courante })),
+    l.map(async (p) => ({ id: b64u(p.credId), ajoutee: p.ajoutee, nom: p.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, lienPasskey(p.credId), p.etiquette) : null, synchronisable: p.be, ouvre: p.prf, courante: b64u(p.credId) === courante })),
   );
 }
 
@@ -801,7 +812,7 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
   try {
     const env = prf ? await enveloppePrf(prf, o.h, a.c.credId, o.kCompte) : null;
     const nom = a.nom.trim() === "" ? nomAppareil(deps.agent()) : a.nom.trim();
-    const et = await scellerEtiquette(o.cles.etiquette, o.h, nom);
+    const et = await scellerEtiquette(o.cles.etiquette, o.h, lienPasskey(a.c.credId), nom);
     try {
       await sansIssue(a, () => garde(() => api.passkeysFin(deps.net, o.jeton, { etape: a.etape, credential: a.c.credential, env, etiquette: et })));
     } catch (e) {
@@ -843,7 +854,7 @@ export async function deuxiemeGesteAjout(): Promise<boolean> {
 
 export async function nommerPasskey(id: string, nom: string): Promise<void> {
   const o = ouverteOuErreur();
-  const e = await scellerEtiquette(o.cles.etiquette, o.h, nom.trim());
+  const e = await scellerEtiquette(o.cles.etiquette, o.h, lienPasskey(unb64u(id)), nom.trim());
   await garde(() => api.passkeysNommer(deps.net, o.jeton, unb64u(id), e));
 }
 
@@ -1276,7 +1287,7 @@ export type Appareil = { sid: string; ajoutee: string; nom: string | null; coura
 export async function appareils(): Promise<Appareil[]> {
   const o = ouverteOuErreur();
   const l = await garde(() => api.sessions(deps.net, o.jeton));
-  return Promise.all(l.map(async (s) => ({ sid: s.sid, ajoutee: s.ajoutee, nom: s.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, s.etiquette) : null, courante: s.courante, persistante: s.persistante, parRecup: s.parRecup })));
+  return Promise.all(l.map(async (s) => ({ sid: s.sid, ajoutee: s.ajoutee, nom: s.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, lienSession(unb64u(s.sid)), s.etiquette) : null, courante: s.courante, persistante: s.persistante, parRecup: s.parRecup })));
 }
 
 export async function deconnecterAppareil(sid: string): Promise<void> {

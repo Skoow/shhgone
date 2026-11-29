@@ -660,8 +660,10 @@ type Entree struct {
 // Invité : plus petit siège libre de 1 à 9, tant que les invités sont moins de
 // max_members − 1 et les arrivées d'invités moins de 5 × max_members (sinon ErrFull). Reprise
 // du siège 0 : plafond de repriseMax par heure (sinon *Attente), et l'ancienne connexion du
-// siège est fermée (4005). K_preuve_s fausse : *BadPassword, puis ErrNotFound au 10ᵉ essai
-// (salon détruit). sGestion faux : ErrBadRequest, sans essai compté.
+// siège est fermée (4005). K_preuve_s fausse : *BadPassword ; au 3ᵉ essai faux de la même
+// connexion, *Attente (24 h) ; jamais de destruction (D42-38, essais.go). Après SeuilSalon
+// essais faux au total : ErrAntiRobot sans preuve anti-robot. sGestion faux : ErrBadRequest,
+// sans essai compté.
 // qui : clé pseudonymisée de la connexion (limiteur), pour les essais faux ; jamais l'adresse.
 // antirobot : une preuve anti-robot valable accompagne la requête (vérifiée par l'API).
 func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antirobot bool) (Entree, error) {

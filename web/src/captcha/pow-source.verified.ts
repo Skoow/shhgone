@@ -6,7 +6,7 @@
 // « shhdrop » (app/trusted.ts), comme le Worker d'Argon2id (engine/source.verified.ts).
 // Tout échec devient Error("reseau") ; l'essai suivant relit le fichier.
 import { integrity, src } from "virtual:shh-pow";
-import { scriptUrl } from "../app/trusted";
+import { declarerScriptBlob, scriptUrl } from "../app/trusted";
 
 // Adresse blob: du script vérifié, gardée pour la page (script public, sans secret).
 let script: Promise<string> | undefined;
@@ -18,7 +18,7 @@ function workerScript(): Promise<string> {
         const res = await fetch(src, { integrity, credentials: "same-origin", redirect: "error" });
         if (!res.ok) throw new Error("reseau");
         const b = await res.arrayBuffer();
-        return URL.createObjectURL(new Blob([b], { type: "text/javascript" }));
+        return declarerScriptBlob(URL.createObjectURL(new Blob([b], { type: "text/javascript" })));
       } catch {
         throw new Error("reseau");
       }

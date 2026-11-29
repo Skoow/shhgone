@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
@@ -101,6 +102,9 @@ type suiviEtat struct {
 // changement (ouverture consommée, disparition) jusqu'à 25 s, puis répond l'état présent de
 // tous, dans l'ordre (le client compare et relance). Les secrets restent dans le corps (jamais
 // dans l'adresse). Une seule place de surveillance par page (watchSlots : 2 par connexion).
+// relectureMin : écart minimal entre deux relectures d'une même surveillance.
+const relectureMin = time.Second
+
 func (s *server) manageSurveiller(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Suivis []struct {
@@ -161,7 +165,21 @@ func (s *server) manageSurveiller(w http.ResponseWriter, r *http.Request) {
 	}
 	fin, stop := s.wait(watchHold)
 	defer stop()
+	var derniere time.Time
 	for {
+		// Une relecture par seconde au plus par surveillance (audit du 29 novembre) : le signal
+		// de changement est commun à tous les partages ; sans cela, chaque ouverture n'importe où
+		// relirait aussitôt les 40 partages de chacune des 256 surveillances.
+		if d := time.Until(derniere.Add(relectureMin)); d > 0 {
+			t := time.NewTimer(d)
+			select {
+			case <-t.C:
+			case <-r.Context().Done():
+				t.Stop()
+				return
+			}
+		}
+		derniere = time.Now()
 		// Canal pris AVANT la lecture : un changement entre les deux réveille quand même.
 		chg := s.svc.Changement()
 		etats, err := lire()

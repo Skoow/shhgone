@@ -1,0 +1,22 @@
+# Audit de sécurité interne (29 novembre 2026)
+
+Trois relectures indépendantes, en lecture seule, du code : chiffrement côté site (moteur Rust compris), serveur Go, puis salon, paiement et administration. **Aucune faille critique ni élevée.** Constats vérifiés dans le code, puis traités ainsi :
+
+| # | Gravité | Constat | Suite |
+|---|---|---|---|
+| 1 | Moyenne | Blocage de 24 h (3 mots de passe faux, salon) perdu au changement de jour UTC : la clé de connexion change chaque jour | **Corrigé** : clé du jour et clé de la veille vérifiées ; essais de la veille repris (test à cheval sur minuit) |
+| 2 | Moyenne | Nom d'appareil chiffré non lié à sa passkey ou à sa session : un serveur malveillant pouvait échanger les noms | **Corrigé** : format CETQ2 (AD liée à `cred_id` ou au `sid`), vecteurs communs `engine/vectors/etiquette-v2.json` pour les apps |
+| 3 | Moyenne | Signalements : quelqu'un qui a le lien et le mot de passe peut multiplier les ouvertures, donc les voix, et faire effacer le partage pour tous | **Accepté, à trancher** : il peut déjà épuiser toutes les ouvertures ; le mot de passe vaut ce pouvoir. Option : effacement par signalement avec grâce (téléchargements en cours finis) |
+| 4 | Faible | NOWPayments : le montant contrôlé était le prix de la facture, pas le montant payé | **Corrigé** : `actually_paid ≥ pay_amount` exigé, sinon anomalie (test) |
+| 5 | Faible | Renouveler la clé de récupération ou retirer une passkey ne fermait aucune session | **Corrigé** : sessions ouvertes par l'ancienne clé fermées ; sessions ouvertes par la passkey retirée fermées (lien en mémoire, au mieux) ; tests |
+| 6 | Faible | Fermer d'autres sessions n'exigeait pas de session récente (un jeton volé délogeait la personne en boucle) | **Corrigé** : session récente exigée ; page Appareils : « Confirmer avec une passkey » puis le geste repart |
+| 7 | Faible | « Mes partages » en direct : chaque ouverture réveillait toutes les surveillances (charge de la base) | **Corrigé** : une relecture par seconde au plus par surveillance |
+| 8 | Faible | Trusted Types acceptait toute adresse `blob:` de notre origine comme script | **Corrigé** : seules les adresses déclarées par nos chargeurs de Worker vérifiés (SRI) |
+| 9 | Faible | Liste des extensions à risque incomplète (macOS, XSL, scripts Windows) | **Corrigé** (test) |
+| 10 | Faible | Identifiants du relais d'appel valables 6 h pour un membre exclu | **Accepté** : le média reste chiffré de bout en bout ; seul le relais est utilisé. À reprendre avec un renouvellement côté appel |
+| 11 | Faible | Retour en arrière d'un coffre non détecté d'une connexion à l'autre sans « Rester connecté » | **À trancher** : il faudrait garder sur l'appareil le plus grand `gen` vu, ce qui ajoute une donnée locale à la liste fixée par le propriétaire (CLAUDE.md) |
+| 12 | Faible | `K_lien` d'un partage sans mot de passe gardé en clair dans `sessionStorage` (retour sur l'onglet) | **Accepté pour l'instant** : le lien est déjà dans l'historique du navigateur ; à chiffrer par une clé non extractible plus tard |
+| 13 | Faible | Référence d'abonnement gardée au serveur | **Déjà dit** honnêtement sur la page Confidentialité |
+| 14 | Faible | Deux commentaires faux (salon : destruction au 10ᵉ essai ; coffre de profil « lisible par le serveur ») | **Corrigés** |
+
+Vérifié et sain (extraits) : jetons signés et comparaisons en temps constant, aucune ouverture en trop (mise à jour atomique), aucune injection SQL, aucune traversée de chemin, corps et lenteurs bornés, aucune adresse IP sur disque, en-têtes de sécurité, origine du WebSocket ; lecteur chiffré (troncature, réordonnancement, échange de morceaux détectés), Argon2id au minimum imposé, visionneuses sans HTML ni SVG, sortie PRF jamais envoyée ; webhooks signés et non rejouables, jetons anonymes sans double dépense, exclu du salon sans lecture, administration protégée.

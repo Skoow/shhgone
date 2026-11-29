@@ -11,7 +11,7 @@ import { cleRecupDerivees, cleRecupLire, entreePrf } from "../engine/index";
 import { clesDuCompte, ouvrirEnveloppesPrf, ouvrirRecup } from "./keys";
 import { ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, REGLAGES_DEFAUT, sceller } from "./vaults";
 import { accountFlag } from "../app/account-flag.svelte";
-import { ouvrirEtiquette } from "./device";
+import { lienPasskey, ouvrirEtiquette } from "./device";
 import { configurerNavigateur } from "./webauthn";
 import { FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
 import * as C from "./session.svelte";
@@ -125,7 +125,7 @@ describe("inscription par passkey", () => {
     const cles = await clesDuCompte(k);
     expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 1)).pseudo).toBe("Lea");
     expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 1)).salons).toEqual([]);
-    expect(await ouvrirEtiquette(cles.etiquette, c.h, unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · ordinateur");
+    expect(await ouvrirEtiquette(cles.etiquette, c.h, lienPasskey(p.id), unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · ordinateur"); // lié à sa passkey (CETQ2)
     // Rien d'écrit sur l'appareil sans « Rester connecté » (la passkey ouvre les données).
     expect([...idb.raw().keys()]).toEqual([]);
   });

@@ -1,6 +1,7 @@
 package salon
 
 import (
+	"strings"
 	"sync"
 	"time"
 )
@@ -54,12 +55,15 @@ func (e *essais) attente(id, qui string, now time.Time, createur bool) time.Dura
 	if x == nil {
 		return 0
 	}
-	if t, ok := x.bloques[qui]; ok && qui != "" {
-		if now.Before(t) {
-			return t.Sub(now)
+	// qui : « aujourd'hui|hier » (Limiter.Connexion) ; bloqué sous l'une ou l'autre clé.
+	for _, k := range strings.Split(qui, "|") {
+		if t, ok := x.bloques[k]; ok && k != "" {
+			if now.Before(t) {
+				return t.Sub(now)
+			}
+			delete(x.bloques, k)
+			delete(x.parQui, k)
 		}
-		delete(x.bloques, qui)
-		delete(x.parQui, qui)
 	}
 	return 0
 }
@@ -93,6 +97,13 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 	}
 	x.total++
 	x.dernier = now
+	// Clé du jour ; les essais comptés hier sous la clé de la veille sont repris.
+	qui, hier, _ := strings.Cut(qui, "|")
+	if _, ok := x.parQui[qui]; !ok && hier != "" {
+		if n, ok := x.parQui[hier]; ok {
+			x.parQui[qui] = n
+		}
+	}
 	if qui == "" {
 		return EssaisParConnexion - 1
 	}

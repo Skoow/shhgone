@@ -9,7 +9,7 @@
 // la politique Trusted Types « shhdrop » (app/trusted.ts). Le Worker reçoit le module compilé
 // des octets vérifiés ci-dessus : il ne lit aucun fichier.
 import { integrity, src, workerIntegrity, workerSrc } from "virtual:shh-engine";
-import { scriptUrl } from "../app/trusted";
+import { declarerScriptBlob, scriptUrl } from "../app/trusted";
 import type { StartWorker } from "./argon2";
 
 async function verified(url: string, sri: string): Promise<ArrayBuffer> {
@@ -31,7 +31,7 @@ let script: Promise<string> | undefined;
 
 function workerScript(): Promise<string> {
   if (!script) {
-    script = verified(workerSrc, workerIntegrity).then((b) => URL.createObjectURL(new Blob([b], { type: "text/javascript" })));
+    script = verified(workerSrc, workerIntegrity).then((b) => declarerScriptBlob(URL.createObjectURL(new Blob([b], { type: "text/javascript" }))));
     script.catch(() => (script = undefined));
   }
   return script;

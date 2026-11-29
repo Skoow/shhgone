@@ -160,3 +160,24 @@ func TestJSONTrieCommeJavaScript(t *testing.T) {
 		t.Fatal(evs, err)
 	}
 }
+
+// Paiement partiel marqué « finished » (à la main chez le prestataire) : actually_paid < pay_amount
+// → montant 0, donc anomalie au service, jamais crédité (audit du 29 novembre).
+func TestNOWPaymentsPaiementPartiel(t *testing.T) {
+	n, _ := nouveauNPTest(t)
+	corps, trie := ipn("finished")
+	corps = strings.Replace(corps, `"actually_paid": 0.0436`, `"actually_paid": 0.02`, 1)
+	trie = strings.Replace(trie, `"actually_paid":0.0436`, `"actually_paid":0.02`, 1)
+	evs, err := n.Lire(context.Background(), entete("X-Nowpayments-Sig", signeNP(trie)), []byte(corps))
+	if err != nil || len(evs) != 1 || evs[0].Sorte != Confirme || evs[0].Montant != 0 {
+		t.Fatalf("paiement partiel : %+v %v", evs, err)
+	}
+	for _, c := range []struct {
+		paye, du string
+		ok       bool
+	}{{"0.0436", "0.0436", true}, {"0.05", "0.0436", true}, {"0.0435", "0.0436", false}, {"", "0.0436", false}, {"1", "0", false}, {"x", "1", false}} {
+		if got := payeEnEntier(c.paye, c.du); got != c.ok {
+			t.Errorf("payeEnEntier(%q, %q) = %v", c.paye, c.du, got)
+		}
+	}
+}
