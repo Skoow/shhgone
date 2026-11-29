@@ -6,7 +6,7 @@
   import { flushSync, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
-  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
+  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, dayLeftToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
   import type { Formule } from "../limits";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
   import { rowStatus, toDraftList } from "../flows/preupload";
@@ -18,7 +18,6 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
-  import { dayLeft as lireResteDuJour, ctx as transferCtx } from "../transfer/api";
   import CapacityGauge from "../ui/CapacityGauge.svelte";
   import CategoryGroup from "../ui/CategoryGroup.svelte";
   import { navigate } from "../app/router.svelte";
@@ -110,7 +109,7 @@
   $effect(() => {
     if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
     let vivant = true;
-    void lireResteDuJour(transferCtx(location.origin)).then((n) => vivant && (resteLu = n));
+    void dayLeftToday(location.origin).then((n) => vivant && (resteLu = n));
     return () => void (vivant = false);
   });
   const resteVisible = $derived.by(() => {

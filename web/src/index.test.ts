@@ -85,6 +85,8 @@ describe("interface publique", () => {
         "shareLink",
         "shareStatus",
         "watchShares",
+        // Limite du jour de sa propre connexion (D42-37) : un nombre, aucun secret.
+        "dayLeftToday",
       ].sort(),
     );
   });

@@ -940,6 +940,15 @@ export async function destroyShare(link: string, expectedOrigin: string, opts: {
 }
 
 /**
+ * Limite du jour (D42-37) : octets que cette connexion peut encore envoyer aujourd'hui en
+ * gratuit ; null si le serveur ne le dit pas. Un nombre public, sur sa propre connexion.
+ */
+export async function dayLeftToday(origin: string, net: api.Net = {}): Promise<number | null> {
+  checkOrigin(origin);
+  return api.dayLeft(api.ctx(origin, net));
+}
+
+/**
  * « Mes partages » en direct : surveillance de plusieurs liens de gestion (même origine) ; rend
  * leur état dès qu'il diffère de celui connu, sinon après 25 s au plus.
  */
