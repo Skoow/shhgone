@@ -562,7 +562,7 @@ func TestSalonSansDoubleCompte(t *testing.T) {
 			_, err := m.Creer(salon.CreerReq{AccessV: hash(cs.kAcces), ManageV: hash(cs.sGestion), ProofV: hash(cs.kPreuve),
 				Salt: alea(16), TTLHours: 1, MaxMembers: 2, KdfOps: 3, KdfMem: 67108864, Bloc: [32]byte(alea(32))})
 			if err == nil {
-				e, err := m.Rejoindre(cs.kAcces, cs.kPreuve, cs.sGestion)
+				e, err := m.Rejoindre(cs.kAcces, cs.kPreuve, cs.sGestion, "")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -611,10 +611,10 @@ func TestUsageAuDemarrage(t *testing.T) {
 		Salt: alea(16), TTLHours: 1, MaxMembers: 2, KdfOps: 3, KdfMem: 67108864, Bloc: [32]byte(alea(32))}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Rejoindre(cs.kAcces, cs.kPreuve, nil); err != nil {
+	if _, err := m.Rejoindre(cs.kAcces, cs.kPreuve, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	e, _ := m.Rejoindre(cs.kAcces, cs.kPreuve, cs.sGestion)
+	e, _ := m.Rejoindre(cs.kAcces, cs.kPreuve, cs.sGestion, "")
 	mb, _ := m.Membre(e.Jeton[:])
 	if _, err := m.Recevoir(mb, trame(), nil); err != nil {
 		t.Fatal(err)

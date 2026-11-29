@@ -369,11 +369,7 @@ func TestMetaUniforme(t *testing.T) {
 	detruit, echu := newKeys(), newKeys()
 	e.creerSalon(t, detruit, 2)
 	e.creerSalon(t, echu, 2)
-	faux := detruit
-	faux.preuve = rnd(32)
-	for i := 0; i < 10; i++ {
-		e.rejoindre(faux, false)
-	}
+	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(detruit), body: []byte(`{}`)}), 200, `{}`)
 	gone := meta(detruit)
 	expect(t, meta(echu), 200, "")
 	e.clk.Add(2 * time.Hour)
@@ -458,9 +454,10 @@ func TestRejoindreFaux(t *testing.T) {
 	for n := 7; n >= 1; n-- {
 		expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":`+strconv.Itoa(n)+`}`)
 	}
-	// 10ᵉ : salon détruit, réponse introuvable uniforme, y compris avec la bonne preuve.
-	expect(t, e.rejoindre(faux, false), 404, notFound)
-	expect(t, e.rejoindre(k, false), 404, notFound)
+	// 10ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée 24 h,
+	// y compris avec la bonne preuve.
+	expect(t, e.rejoindre(faux, false), 429, `{"error":"limit","retry_after_s":86400}`)
+	expect(t, e.rejoindre(k, false), 429, "")
 }
 
 func TestRejoindreLimite(t *testing.T) {
@@ -619,12 +616,8 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		e.srv.lim.RefundSalonCreate(a2)
 	}
-	// Destruction (10ᵉ mot de passe faux) : une place revient.
-	faux := premier
-	faux.preuve = rnd(32)
-	for i := 0; i < 10; i++ {
-		e.rejoindre(faux, false)
-	}
+	// Destruction : une place revient.
+	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(premier), body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.rejoindre(premier, false), 404, notFound)
 	expect(t, creer(r2, newKeys()), 201, "")
 	if w := creer(r2, newKeys()); w.Code != 429 {

@@ -71,6 +71,8 @@
     const e = vue.erreur;
     if (!e) return "";
     if (e.code === "bad_password") return t("salon.join.err.bad", { n: e.essais });
+    // Trop d'essais faux depuis cette connexion (24 h), ou délai du salon : la durée est dite.
+    if (e.code === "limite" && e.retryS) return t("salon.join.err.limite.duree", { duree: formatDuration(e.retryS, lang, { coarse: true }) });
     return t(`salon.join.err.${e.code}`);
   });
 

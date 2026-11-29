@@ -257,7 +257,7 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 		writeLimit(w, a.lim.JoinRetry())
 		return
 	}
-	e, err := a.m.Rejoindre(ka, kp, sg)
+	e, err := a.m.Rejoindre(ka, kp, sg, a.lim.Connexion(ipOf(r)))
 	if err != nil {
 		failSalon(w, err)
 		return

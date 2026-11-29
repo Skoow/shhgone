@@ -67,7 +67,7 @@ func TestSalonVideEfface(t *testing.T) {
 	if b.lignes(t, "salons", idVide) != 0 || b.convExiste(t, idVide) {
 		t.Fatal("salon vide encore là après 15 min")
 	}
-	if _, err := b.m.Rejoindre(vide.acces, vide.preuve, vide.gestion); !errors.Is(err, ErrNotFound) {
+	if _, err := b.m.Rejoindre(vide.acces, vide.preuve, vide.gestion, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal("salon vide effacé, entrée :", err)
 	}
 	for _, c := range []cles{avecCreateur, avecInvite} {

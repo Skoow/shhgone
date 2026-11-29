@@ -120,6 +120,7 @@ const ConvDiskOpsDefaut = 16
 // Manager : salons vivants du processus. Sûr pour un usage concurrent.
 type Manager struct {
 	cfg      Config
+	faux     essais     // mots de passe faux à l'entrée (essais.go), en mémoire seulement
 	createMu sync.Mutex // vérification du plafond et insertion d'une création, atomiques
 	// ecr, lec : bornes des appels disque des fichiers de conversation (chacun tient un fil du
 	// système tant que le disque ne répond pas), écritures et lectures. Séparées de la borne des
@@ -661,7 +662,8 @@ type Entree struct {
 // du siège 0 : plafond de repriseMax par heure (sinon *Attente), et l'ancienne connexion du
 // siège est fermée (4005). K_preuve_s fausse : *BadPassword, puis ErrNotFound au 10ᵉ essai
 // (salon détruit). sGestion faux : ErrBadRequest, sans essai compté.
-func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte) (Entree, error) {
+// qui : clé pseudonymisée de la connexion (limiteur), pour les essais faux ; jamais l'adresse.
+func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string) (Entree, error) {
 	v := share.Verifier(kAcces)
 	if v == nil {
 		return Entree{}, ErrNotFound
@@ -678,6 +680,10 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte) (Entree, error) {
 	mu := m.essaiLock(id)
 	mu.Lock()
 	defer mu.Unlock()
+	// Connexion bloquée pour ce salon, ou délai du salon après trop d'essais faux (essais.go).
+	if d := m.faux.attente(id, qui, now); d > 0 {
+		return Entree{}, &Attente{Retry: d}
+	}
 	// Relu sous le verrou : un essai concurrent a pu détruire le salon.
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
@@ -688,7 +694,7 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte) (Entree, error) {
 		return Entree{}, notFound(err)
 	}
 	if !share.Match(kPreuve, proofV) {
-		return Entree{}, m.echec(id)
+		return Entree{}, m.echec(id, qui, now)
 	}
 	createur := sGestion != nil
 	if createur && !share.Match(sGestion, manageV) {
@@ -813,21 +819,13 @@ func (m *Manager) etat(id string, exp int64, maxMembers int) (*salon, error) {
 	return s, nil
 }
 
-// echec compte une K_preuve_s fausse (sous essaiLock(id)) et détruit le salon au 10ᵉ.
-func (m *Manager) echec(id string) error {
-	var failed int
-	if err := m.cfg.DB.QueryRow(`UPDATE salons SET failed_attempts=failed_attempts+1
-		WHERE id=? AND failed_attempts<? RETURNING failed_attempts`, id, maxEssais).Scan(&failed); err != nil {
-		return notFound(err)
+// echec compte une K_preuve_s fausse (sous essaiLock(id)). Le salon n'est jamais détruit
+// (29 novembre) : au 10ᵉ essai faux d'une même connexion, elle seule est bloquée (Attente).
+func (m *Manager) echec(id, qui string, now time.Time) error {
+	if left := m.faux.echec(id, qui, now); left > 0 {
+		return &BadPassword{AttemptsLeft: left}
 	}
-	if failed < maxEssais {
-		return &BadPassword{AttemptsLeft: maxEssais - failed}
-	}
-	// failed_attempts = 10 : la ligne est déjà exclue de toute requête (failed_attempts<10)
-	// et l'état mémoire est détruit en premier (0x05 raison 2 aux connectés, fin.go) ; si la
-	// suppression de la ligne échoue, elle reste « détruite » partout, et Tick la reprend.
-	_ = m.detruire(id)
-	return ErrNotFound
+	return &Attente{Retry: BlocageEssais}
 }
 
 // Gestion : GET /api/salons/gestion ; present = sièges occupés.

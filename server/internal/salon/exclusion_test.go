@@ -197,7 +197,7 @@ func TestSiegeLibre(t *testing.T) {
 	c := b.creer(t, 2)
 	b.entrer(t, c, true)
 	eb := b.entrer(t, c, false)
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
 		t.Fatal("salon plein :", err)
 	}
 	n := invitation(c)
@@ -207,7 +207,7 @@ func TestSiegeLibre(t *testing.T) {
 	if _, present, _ := b.m.Gestion(c.gestion); present != 1 {
 		t.Fatal("présents après l'exclusion :", present)
 	}
-	ec, err := b.m.Rejoindre(n.acces, n.preuve, nil)
+	ec, err := b.m.Rejoindre(n.acces, n.preuve, nil, "")
 	if err != nil || ec.Siege != eb.Siege {
 		t.Fatal("nouvelle entrée :", ec.Siege, err)
 	}
@@ -249,7 +249,7 @@ func TestRotationSeule(t *testing.T) {
 		if _, err := b.m.Meta(c.acces); !errors.Is(err, ErrNotFound) {
 			t.Fatal("ancien lien :", err)
 		}
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrNotFound) {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrNotFound) {
 			t.Fatal("ancien lien, rejoindre :", err)
 		}
 		if _, err := b.m.Meta(n.acces); err != nil {
@@ -517,7 +517,7 @@ func TestPlancher(t *testing.T) {
 	if err := b.m.Exclure(reqExclure(c, n, siegeP(eb.Siege), &eb.Nonce, 1)); err != nil {
 		t.Fatal(err)
 	}
-	ed, err := b.m.Rejoindre(n.acces, n.preuve, nil)
+	ed, err := b.m.Rejoindre(n.acces, n.preuve, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

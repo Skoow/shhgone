@@ -1404,6 +1404,7 @@ export const en = {
   "salon.join.err.bad": "Wrong password. Attempts left: {n}.",
   "salon.join.err.introuvable": "This room no longer exists, or this link is no longer valid.",
   "salon.join.err.complet": "This room is full.",
+  "salon.join.err.limite.duree": "Too many attempts from this connection. Try again in {duree}.",
   "salon.join.err.limite": "Too many attempts from this connection. Try again later.",
   "salon.join.err.reseau": "Connection lost. Check your network and try again.",
   "salon.join.err.serveur": "The server is not answering as expected. Try again in a moment.",

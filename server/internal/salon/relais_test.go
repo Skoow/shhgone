@@ -578,7 +578,7 @@ func TestJournalBorne(t *testing.T) {
 	var err error
 	n := 0
 	for ; n <= journalMax; n++ {
-		if _, err = b.m.Rejoindre(c.acces, c.preuve, c.gestion); err != nil {
+		if _, err = b.m.Rejoindre(c.acces, c.preuve, c.gestion, ""); err != nil {
 			break
 		}
 		invariantJournal(t, s)

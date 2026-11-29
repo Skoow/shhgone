@@ -836,6 +836,16 @@ func (l *Limiter) CleBloc(ip netip.Addr) [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
+// Connexion : clé pseudonymisée (HMAC du jour) de la connexion /64 ou IPv4 de ip, jamais
+// l'adresse ; pour les essais faux à l'entrée d'un salon (salon/essais.go, en mémoire).
+func (l *Limiter) Connexion(ip netip.Addr) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, _ := l.keyLocked(ip)
+	return k64
+}
+
 // AllowJoin : entrée dans un salon (rejoindre), 20 par heure (fenêtre fixe UTC) par connexion
 // et 60 par /48 (spec §39.3.6), mot de passe juste ou faux.
 func (l *Limiter) AllowJoin(ip netip.Addr) bool {

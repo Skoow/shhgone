@@ -42,8 +42,8 @@ var (
 	ErrBase = errors.New("salon: erreur de la base")
 )
 
-// BadPassword : K_preuve_s fausse, avec les essais restants (le 10ᵉ détruit le salon et
-// rend ErrNotFound). Champ attempts_left des réponses.
+// BadPassword : K_preuve_s fausse, avec les essais restants de cette connexion (au 10ᵉ, elle
+// est bloquée pour ce salon : Attente). Champ attempts_left des réponses.
 type BadPassword struct{ AttemptsLeft int }
 
 func (e *BadPassword) Error() string { return "salon: mot de passe incorrect" }

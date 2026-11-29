@@ -91,12 +91,6 @@ func TestTouteFinDeSalonVideLeWAL(t *testing.T) {
 			b.h.avancer(25 * time.Hour)
 			b.m.Tick()
 		},
-		"10 mots de passe faux": func(t *testing.T, b *banc, c cles) {
-			for range 10 {
-				b.m.Rejoindre(c.acces, aleatoire(), nil)
-			}
-			b.m.Tick()
-		},
 	} {
 		t.Run(nom, func(t *testing.T) {
 			b := bancVidage(t)

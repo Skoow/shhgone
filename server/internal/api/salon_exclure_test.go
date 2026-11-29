@@ -186,9 +186,6 @@ func TestAnciennePreuve(t *testing.T) {
 	expect(t, e.exclure(hdrExclure(k.gestion, n), mustJSON(corpsExclure(n, nil, 1))), 200, `{}`)
 	melange := keys{n.acces, k.preuve, k.gestion}
 	expect(t, e.rejoindre(melange, false), 403, `{"error":"bad_password","attempts_left":9}`)
-	if c := colonnes(t, e.db, k.gestion); c[5] != 1 {
-		t.Fatal("essai non compté", c[5])
-	}
 	expect(t, e.rejoindre(n, false), 200, "")
 }
 

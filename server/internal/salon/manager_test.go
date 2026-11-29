@@ -127,7 +127,7 @@ func (b *banc) entrer(t testing.TB, c cles, createur bool) Entree {
 	if createur {
 		g = c.gestion
 	}
-	e, err := b.m.Rejoindre(c.acces, c.preuve, g)
+	e, err := b.m.Rejoindre(c.acces, c.preuve, g, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,15 +334,15 @@ func TestMetaInconnu(t *testing.T) {
 		t.Fatal(err)
 	}
 	detruit := b.creer(t, 10)
-	for range 10 {
-		b.m.Rejoindre(detruit.acces, secret(0xEF), nil)
+	if err := b.m.Detruire(detruit.gestion, nil); err != nil {
+		t.Fatal(err)
 	}
 	b.h.avancer(68*time.Minute - 30*time.Second) // 11:15:00 : échéance atteinte
 	for nom, k := range map[string][]byte{"expiré": expire.acces, "détruit": detruit.acces} {
 		if _, err := b.m.Meta(k); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s : %v", nom, err)
 		}
-		if _, err := b.m.Rejoindre(k, expire.preuve, nil); !errors.Is(err, ErrNotFound) {
+		if _, err := b.m.Rejoindre(k, expire.preuve, nil, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("rejoindre %s : %v", nom, err)
 		}
 	}
@@ -409,7 +409,7 @@ func TestPlaceDuCreateurGardee(t *testing.T) {
 	if g := b.entrer(t, c, false); g.Siege != 1 {
 		t.Fatal("siège", g.Siege)
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
 		t.Fatal("deuxième invité :", err)
 	}
 	if e := b.entrer(t, c, true); e.Siege != 0 {
@@ -427,7 +427,7 @@ func TestArriveesPlafond(t *testing.T) {
 		}
 		b.depart(b.etat(t, c), g.Siege)
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
 		t.Fatal("11ᵉ arrivée :", err)
 	}
 }
@@ -442,7 +442,7 @@ func TestRejoindreConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := b.m.Rejoindre(c.acces, c.preuve, nil)
+			_, err := b.m.Rejoindre(c.acces, c.preuve, nil, "")
 			res <- err
 		}()
 	}
@@ -466,7 +466,7 @@ func TestManageFaux(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	for _, g := range [][]byte{secret(0xEE), secret(0xEE)[:31], {}} {
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, g); !errors.Is(err, ErrBadRequest) {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, g, ""); !errors.Is(err, ErrBadRequest) {
 			t.Fatalf("sGestion de %d octets : %v", len(g), err)
 		}
 	}
@@ -477,57 +477,43 @@ func TestManageFaux(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT failed_attempts FROM salons`).Scan(&fa); err != nil || fa != 0 {
 		t.Fatal("essais comptés :", fa, err)
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve[:31], nil); !errors.Is(err, ErrBadRequest) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve[:31], nil, ""); !errors.Is(err, ErrBadRequest) {
 		t.Fatal("preuve de 31 octets :", err)
 	}
 }
 
+// Mots de passe faux (29 novembre) : jamais de destruction ; la connexion est bloquée au 10ᵉ ;
+// rien n'est écrit dans la base (failed_attempts reste la marque des salons détruits).
 func TestMauvaisMotDePasse(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	b.entrer(t, c, false)
 	for i := 1; i <= 9; i++ {
-		_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil)
+		_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x")
 		var bp *BadPassword
 		if !errors.As(err, &bp) || bp.AttemptsLeft != 10-i {
 			t.Fatalf("essai %d : %v", i, err)
 		}
-		var fa int
-		if err := b.db.QueryRow(`SELECT failed_attempts FROM salons`).Scan(&fa); err != nil || fa != i {
-			t.Fatal("failed_attempts", fa, err)
-		}
 	}
-	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil); !errors.Is(err, ErrNotFound) {
+	var at *Attente
+	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x"); !errors.As(err, &at) || at.Retry != BlocageEssais {
 		t.Fatal("10ᵉ essai :", err)
 	}
-	var n int
-	if err := b.db.QueryRow(`SELECT count(*) FROM salons`).Scan(&n); err != nil || n != 0 {
-		t.Fatal("ligne restante :", n, err)
+	var fa, n int
+	if err := b.db.QueryRow(`SELECT failed_attempts, (SELECT count(*) FROM salons) FROM salons`).Scan(&fa, &n); err != nil || fa != 0 || n != 1 {
+		t.Fatal("ligne :", fa, n, err)
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrNotFound) {
-		t.Fatal("bon mot de passe après destruction :", err)
+	// Délai du salon (10 faux : 1 s), puis une autre connexion entre.
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "y"); !errors.As(err, &at) || at.Retry != time.Second {
+		t.Fatal("délai du salon :", err)
 	}
-	if es, _ := os.ReadDir(b.cfg.DossierConversations); len(es) != 0 {
-		t.Fatal("fichier de conversation restant")
-	}
-	// Seule reste la tombe (fini, sans siège ni jeton), oubliée à l'échéance.
-	b.m.mu.Lock()
-	for _, s := range b.m.salons {
-		sous(s, func() {
-			if !s.fini || s.occupesLocked() != 0 || len(s.jetons) != 0 || len(s.journal) != 0 {
-				t.Error("état mémoire restant")
-			}
-		})
-	}
-	b.m.mu.Unlock()
-	b.m.idxMu.Lock()
-	n = len(b.m.index)
-	b.m.idxMu.Unlock()
-	if n != 0 {
-		t.Fatal("jetons restants dans l'index")
+	b.h.avancer(time.Second)
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "y"); err != nil {
+		t.Fatal("autre connexion :", err)
 	}
 }
 
+// Essais simultanés d'une même connexion : 9 « essais restants » distincts, puis blocage.
 func TestEssaisConcurrents(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -537,30 +523,31 @@ func TestEssaisConcurrents(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil)
+			_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x")
 			res <- err
 		}()
 	}
 	wg.Wait()
 	close(res)
 	vus := map[int]bool{}
-	introuvable := 0
+	attentes := 0
 	for err := range res {
 		var bp *BadPassword
+		var at *Attente
 		switch {
 		case errors.As(err, &bp):
 			if vus[bp.AttemptsLeft] || bp.AttemptsLeft < 1 || bp.AttemptsLeft > 9 {
 				t.Fatal("essais restants", bp.AttemptsLeft)
 			}
 			vus[bp.AttemptsLeft] = true
-		case errors.Is(err, ErrNotFound):
-			introuvable++
+		case errors.As(err, &at):
+			attentes++
 		default:
 			t.Fatal(err)
 		}
 	}
-	if len(vus) != 9 || introuvable != 11 {
-		t.Fatal("évalués :", len(vus), introuvable)
+	if len(vus) != 9 || attentes != 11 {
+		t.Fatal("évalués :", len(vus), attentes)
 	}
 }
 
@@ -695,7 +682,7 @@ func siegeReserveHorsLigne(t *testing.T) {
 	if dernierSeq(s) != seq || occupes(s) != 1 {
 		t.Fatal("annonce ou siège changé par Tick :", dernierSeq(s), occupes(s))
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
 		t.Fatal("place d'un absent donnée à un autre :", err)
 	}
 	if err := b.m.Quitter(mb); err != nil {
@@ -752,10 +739,10 @@ func TestJournalPlein(t *testing.T) {
 		}
 		seq = s.seq
 	})
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); !errors.Is(err, ErrLimit) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrLimit) {
 		t.Fatal("entrée, journal plein :", err)
 	}
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion); !errors.Is(err, ErrLimit) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, ""); !errors.Is(err, ErrLimit) {
 		t.Fatal("créateur, journal plein :", err)
 	}
 	sous(s, func() {
@@ -808,11 +795,8 @@ func TestDestructionSansDelete(t *testing.T) {
 	if _, err := b.db.Exec(`CREATE TRIGGER pas_de_delete BEFORE DELETE ON salons BEGIN SELECT RAISE(FAIL, 'panne injectée'); END`); err != nil {
 		t.Fatal(err)
 	}
-	for range 9 {
-		b.m.Rejoindre(c.acces, secret(0xEE), nil)
-	}
-	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil); !errors.Is(err, ErrNotFound) {
-		t.Fatal("10ᵉ essai :", err)
+	if err := b.m.Detruire(c.gestion, nil); err != nil && !errors.Is(err, ErrBase) {
+		t.Fatal("destruction :", err)
 	}
 	var fa int
 	if err := b.db.QueryRow(`SELECT failed_attempts FROM salons WHERE id=?`, id).Scan(&fa); err != nil || fa != maxEssais {
@@ -828,7 +812,7 @@ func TestDestructionSansDelete(t *testing.T) {
 		t.Fatal("Meta :", err)
 	}
 	for _, g := range [][]byte{nil, c.gestion} {
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, g); !errors.Is(err, ErrNotFound) {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, g, ""); !errors.Is(err, ErrNotFound) {
 			t.Fatal("Rejoindre :", err)
 		}
 	}
@@ -894,10 +878,10 @@ func TestInvariantJournal(t *testing.T) {
 	s := (*salon)(nil)
 	for tour := range 2 {
 		for i := range 9 {
-			if _, err := b.m.Rejoindre(c.acces, c.preuve, nil); err != nil && !errors.Is(err, ErrLimit) && !errors.Is(err, ErrFull) {
+			if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); err != nil && !errors.Is(err, ErrLimit) && !errors.Is(err, ErrFull) {
 				t.Fatal(tour, i, err)
 			}
-			b.m.Rejoindre(c.acces, c.preuve, c.gestion)
+			b.m.Rejoindre(c.acces, c.preuve, c.gestion, "")
 			s = b.etat(t, c)
 			invariantJournal(t, s)
 		}
@@ -964,7 +948,7 @@ func TestErreursGestionnaireFixes(t *testing.T) {
 		"Meta":  func() error { _, err := b.m.Meta(c.acces); return err },
 		"Creer": func() error { _, err := b.m.Creer(reqValide(nouvellesCles())); return err },
 		"Rejoindre": func() error {
-			_, err := b.m.Rejoindre(c.acces, c.preuve, nil)
+			_, err := b.m.Rejoindre(c.acces, c.preuve, nil, "")
 			return err
 		},
 		"Gestion": func() error { _, _, err := b.m.Gestion(c.gestion); return err },
@@ -1028,9 +1012,9 @@ func TestVivantsParBloc(t *testing.T) {
 	if _, err := b.m.Creer(reqValide(nouvellesCles())); err != nil {
 		t.Fatal("autre bloc :", err)
 	}
-	// Destruction au 10ᵉ essai : la place revient (une seule).
-	for range maxEssais {
-		b.m.Rejoindre(salons[1].acces, secret(0xEE), nil)
+	// Destruction : la place revient (une seule).
+	if err := b.m.Detruire(salons[1].gestion, nil); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := creer(24); err != nil {
 		t.Fatal("après destruction :", err)

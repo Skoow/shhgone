@@ -189,24 +189,48 @@ func TestDetruireMembreSiPermis(t *testing.T) {
 	}
 }
 
-// 10ᵉ mot de passe faux : raison 2 chez les connectés, tout effacé.
-func TestDixFauxDetruit(t *testing.T) {
+// Mots de passe faux (29 novembre) : le salon n'est jamais détruit. 10 faux d'une même
+// connexion : elle seule est bloquée (Attente de 24 h) ; les connectés ne reçoivent rien ; une
+// autre connexion entre avec le bon mot de passe une fois le délai du salon passé.
+func TestDixFauxNeDetruitPas(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
 		e0, g := b.entrerMembre(t, c, true)
 		s := g.salon
-		p := b.pretePiece(t, g, 1, false)
 		l0 := b.connecter(e0.Jeton, e0.Seq)
 		synctest.Wait()
-		for range 9 {
-			b.m.Rejoindre(c.acces, secret(0xEE), nil)
+		for i := 1; i <= 9; i++ {
+			var bp *BadPassword
+			if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &bp) || bp.AttemptsLeft != 10-i {
+				t.Fatal("essai", i, err)
+			}
 		}
-		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil); !errors.Is(err, ErrNotFound) {
-			t.Fatal("10ᵉ essai :", err)
+		var at *Attente
+		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &at) || at.Retry != BlocageEssais {
+			t.Fatal("10ᵉ essai : blocage attendu", err)
+		}
+		// Bloqué même avec le bon mot de passe, et même après le délai du salon.
+		b.h.avancer(2 * time.Second)
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "pirate"); !errors.As(err, &at) || at.Retry <= BlocageEssais-3*time.Second {
+			t.Fatal("connexion bloquée :", err)
+		}
+		if s.estFini() {
+			t.Fatal("le salon ne doit pas être détruit")
+		}
+		// Une autre connexion, bon mot de passe, après le délai du salon (10 faux : 1 s).
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "ami"); err != nil {
+			t.Fatal("autre connexion :", err)
+		}
+		synctest.Wait()
+		if len(de(l0, 0x05)) != 0 {
+			t.Fatal("les connectés ne doivent recevoir aucune fin")
+		}
+		// Fin du test : destruction par le créateur (les connexions se ferment).
+		if err := b.m.Detruire(c.gestion, nil); err != nil {
+			t.Fatal(err)
 		}
 		finRecue(t, "créateur", l0, RaisonDetruit)
-		b.toutEfface(t, s, []string{p}, e0.Jeton)
 	})
 }
 
@@ -500,7 +524,7 @@ func TestPurgeAuDemarrage(t *testing.T) {
 	if u, err := cfg.Pieces.UsedBytes(); err != nil || u != 0 {
 		t.Fatal("usage des pièces après la purge :", u, err)
 	}
-	e, err := m2.Rejoindre(c.acces, c.preuve, c.gestion)
+	e, err := m2.Rejoindre(c.acces, c.preuve, c.gestion, "")
 	if err != nil || e.Siege != 0 || e.Seq != 1 || e.BudgetLeft != Budget {
 		t.Fatalf("rejoindre après le redémarrage : %+v, %v", e, err)
 	}

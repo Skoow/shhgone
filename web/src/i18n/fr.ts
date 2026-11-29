@@ -1409,6 +1409,7 @@ export const fr = {
   "salon.join.err.bad": "Mot de passe incorrect. Essais restants : {n}.",
   "salon.join.err.introuvable": "Ce salon n'existe plus, ou ce lien n'est plus valable.",
   "salon.join.err.complet": "Ce salon est complet.",
+  "salon.join.err.limite.duree": "Trop d'essais depuis cette connexion. Réessayez dans {duree}.",
   "salon.join.err.limite": "Trop d'essais depuis cette connexion. Réessayez plus tard.",
   "salon.join.err.reseau": "Connexion perdue. Vérifiez votre réseau et réessayez.",
   "salon.join.err.serveur": "Le serveur ne répond pas comme prévu. Réessayez dans un instant.",
