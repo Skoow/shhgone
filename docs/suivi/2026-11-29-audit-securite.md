@@ -20,3 +20,15 @@ Trois relectures indépendantes, en lecture seule, du code : chiffrement côté 
 | 14 | Faible | Deux commentaires faux (salon : destruction au 10ᵉ essai ; coffre de profil « lisible par le serveur ») | **Corrigés** |
 
 Vérifié et sain (extraits) : jetons signés et comparaisons en temps constant, aucune ouverture en trop (mise à jour atomique), aucune injection SQL, aucune traversée de chemin, corps et lenteurs bornés, aucune adresse IP sur disque, en-têtes de sécurité, origine du WebSocket ; lecteur chiffré (troncature, réordonnancement, échange de morceaux détectés), Argon2id au minimum imposé, visionneuses sans HTML ni SVG, sortie PRF jamais envoyée ; webhooks signés et non rejouables, jetons anonymes sans double dépense, exclu du salon sans lecture, administration protégée.
+
+## Test de charge (29 novembre)
+
+`web/e2e/charge.test.ts`, lancé à la main (`SHH_CHARGE=<n>`), jamais en CI. Chaque utilisateur simulé crée un partage de 2 Mio (preuve anti-robot comprise), l'ouvre et le lit.
+
+| Utilisateurs | Réussis | CPU serveur | Mémoire max |
+|---|---|---|---|
+| 40 | 40/40 | 0,9 s | ~100 Mo |
+| 150 | 150/150 | 4,2 s | 353 Mo |
+| 150, GOMEMLIMIT=900MiB, 2 cœurs | 150/150 (3 passages) | 4,3 s | 333 Mo |
+
+Les délais viennent du client de test (4 cœurs qui calculent l'Argon2id et la preuve anti-robot de 150 appareils). Quelques connexions réutilisées sont fermées pendant les pics (« other side closed », jamais de réponse ≥ 400) ; la reprise du client les rattrape, et tous les partages réussissent. Avec un vrai appareil par personne, ce cas ne vient que d'un client surchargé.
