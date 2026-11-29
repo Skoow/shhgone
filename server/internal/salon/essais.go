@@ -12,16 +12,17 @@ import (
 //     ou sans compte) : 3 essais faux, puis cette connexion est bloquée pour ce salon pendant
 //     BlocageEssais (décision du propriétaire, 29 novembre).
 //   - Pour tout le salon : à partir de SeuilSalon essais faux au total, chaque nouvel essai attend
-//     2^(n−SeuilSalon) s après le précédent essai faux (1 s, 2 s, 4 s…), DelaiEssaisMax au plus ; une
-//     attaque répartie sur beaucoup d'adresses ralentit d'autant.
+//     3^(n−SeuilSalon) s après le précédent essai faux (1 s, 3 s, 9 s, 27 s…), DelaiEssaisMax au
+//     plus ; une attaque répartie sur beaucoup d'adresses (proxys) ralentit d'autant. Le créateur
+//     (S_gestion juste) n'attend jamais ; une nouvelle invitation remet tout à zéro.
 //
 // En mémoire seulement (aucune adresse ni clé de connexion sur le disque) : un redémarrage du
 // serveur remet les compteurs à zéro.
 const (
 	EssaisParConnexion = 3
-	SeuilSalon         = 10
+	SeuilSalon         = 5
 	BlocageEssais      = 24 * time.Hour
-	DelaiEssaisMax     = time.Hour
+	DelaiEssaisMax     = 6 * time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
 	connexionsSuiviesMax = 1000
 	salonsSuivisMax      = 20000
@@ -44,15 +45,22 @@ func delaiSalon(n int) time.Duration {
 	if n < SeuilSalon {
 		return 0
 	}
-	k := n - SeuilSalon
-	if k >= 12 { // 2^12 s > 1 h
-		return DelaiEssaisMax
+	d := time.Second
+	for range n - SeuilSalon {
+		if d >= DelaiEssaisMax {
+			return DelaiEssaisMax
+		}
+		d *= 3
 	}
-	return min(time.Duration(1<<k)*time.Second, DelaiEssaisMax)
+	return min(d, DelaiEssaisMax)
 }
 
 // attente : délai avant qu'un nouvel essai soit permis pour qui dans le salon id ; 0 : permis.
-func (e *essais) attente(id, qui string, now time.Time) time.Duration {
+// createur : S_gestion juste, ni blocage ni délai.
+func (e *essais) attente(id, qui string, now time.Time, createur bool) time.Duration {
+	if createur {
+		return 0
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	x := e.s[id]

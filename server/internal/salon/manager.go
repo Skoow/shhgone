@@ -680,10 +680,6 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string) (Entre
 	mu := m.essaiLock(id)
 	mu.Lock()
 	defer mu.Unlock()
-	// Connexion bloquée pour ce salon, ou délai du salon après trop d'essais faux (essais.go).
-	if d := m.faux.attente(id, qui, now); d > 0 {
-		return Entree{}, &Attente{Retry: d}
-	}
 	// Relu sous le verrou : un essai concurrent a pu détruire le salon.
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
@@ -692,6 +688,11 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string) (Entre
 		FROM salons WHERE id=? AND access_v=? AND expires_at>? AND failed_attempts<?`, id, v, now.Unix(), maxEssais).
 		Scan(&proofV, &manageV, &exp, &maxMembers, &mcd, &piecesBytes); err != nil {
 		return Entree{}, notFound(err)
+	}
+	// Connexion bloquée pour ce salon, ou délai du salon après trop d'essais faux (essais.go) ;
+	// le créateur (S_gestion juste) n'attend jamais.
+	if d := m.faux.attente(id, qui, now, sGestion != nil && share.Match(sGestion, manageV)); d > 0 {
+		return Entree{}, &Attente{Retry: d}
 	}
 	if !share.Match(kPreuve, proofV) {
 		return Entree{}, m.echec(id, qui, now)

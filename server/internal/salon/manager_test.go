@@ -507,12 +507,16 @@ func TestMauvaisMotDePasse(t *testing.T) {
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "y"); err != nil {
 		t.Fatal("autre connexion :", err)
 	}
-	// Attaque répartie : 10 faux au total (plusieurs connexions) → délai du salon pour tous.
-	for _, q := range []string{"p1", "p1", "p2", "p2", "p3", "p3", "p4"} {
+	// Attaque répartie (proxys) : 5 faux au total → délai du salon pour tous (1 s, puis ×3).
+	for _, q := range []string{"p1", "p2"} {
 		b.m.Rejoindre(c.acces, secret(0xEE), nil, q)
 	}
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z"); !errors.As(err, &at) || at.Retry != time.Second {
-		t.Fatal("délai du salon après 10 faux :", err)
+		t.Fatal("délai du salon après 5 faux :", err)
+	}
+	// Le créateur (S_gestion juste) n'attend pas.
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "z"); err != nil {
+		t.Fatal("créateur retardé :", err)
 	}
 	b.h.avancer(time.Second)
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z"); err != nil {

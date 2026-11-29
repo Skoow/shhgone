@@ -174,7 +174,12 @@ func (m *Manager) tourner(id string, r ExclureReq, now int64) error {
 		return base(err)
 	}
 	if k == 1 {
-		return base(tx.Commit())
+		if err := tx.Commit(); err != nil {
+			return base(err)
+		}
+		// Nouvelle invitation : les essais faux de l'ancien lien sont oubliés (D42-38).
+		m.faux.oublier(id)
+		return nil
 	}
 	// Aucune ligne touchée : relue dans la même transaction. Vivante : R trop petit (rejeu,
 	// même après un redémarrage : rotation_r est en base), ErrStale. Sinon (10 essais, échue

@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-func TestDelaiSalonDouble(t *testing.T) {
-	for n, want := range map[int]time.Duration{0: 0, 9: 0, 10: time.Second, 11: 2 * time.Second, 13: 8 * time.Second, 21: 2048 * time.Second, 22: time.Hour, 500: time.Hour} {
+func TestDelaiSalonTriple(t *testing.T) {
+	for n, want := range map[int]time.Duration{0: 0, 4: 0, 5: time.Second, 6: 3 * time.Second, 7: 9 * time.Second, 9: 81 * time.Second, 14: 19683 * time.Second, 15: DelaiEssaisMax, 500: DelaiEssaisMax} {
 		if got := delaiSalon(n); got != want {
 			t.Errorf("delaiSalon(%d) = %v, attendu %v", n, got, want)
 		}
@@ -22,35 +22,39 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 		}
 	}
 	if left := e.echec("s", "a", t0); left != 0 {
-		t.Fatal("10ᵉ : bloqué", left)
+		t.Fatal("3ᵉ : bloqué", left)
 	}
-	if d := e.attente("s", "a", t0.Add(time.Hour)); d != BlocageEssais-time.Hour {
+	if d := e.attente("s", "a", t0.Add(time.Hour), false); d != BlocageEssais-time.Hour {
 		t.Fatal("blocage de a :", d)
 	}
+	// Le créateur n'est jamais bloqué ni retardé.
+	if d := e.attente("s", "a", t0, true); d != 0 {
+		t.Fatal("créateur :", d)
+	}
 	// 3 faux au total : aucun délai pour les autres connexions.
-	if d := e.attente("s", "b", t0); d != 0 {
+	if d := e.attente("s", "b", t0, false); d != 0 {
 		t.Fatal("pas de délai du salon à 3 :", d)
 	}
-	for _, q := range []string{"b", "b", "c", "c", "d", "d", "e"} { // 10 faux au total
-		e.echec("s", q, t0)
+	e.echec("s", "b", t0)
+	e.echec("s", "c", t0) // 5 faux au total (proxys) : 1 s pour tous, puis 3 s, 9 s…
+	if d := e.attente("s", "d", t0, false); d != time.Second {
+		t.Fatal("délai du salon à 5 :", d)
 	}
-	// 10 faux au total : 1 s d'attente pour tous, puis permis.
-	if d := e.attente("s", "b", t0); d != time.Second {
-		t.Fatal("délai du salon :", d)
-	}
-	if d := e.attente("s", "b", t0.Add(time.Second)); d != 0 {
-		t.Fatal("après le délai :", d)
+	e.echec("s", "d", t0.Add(time.Second))
+	if d := e.attente("s", "f", t0.Add(time.Second), false); d != 3*time.Second {
+		t.Fatal("délai du salon à 6 :", d)
 	}
 	// Autre salon : rien.
-	if d := e.attente("autre", "a", t0); d != 0 {
+	if d := e.attente("autre", "a", t0, false); d != 0 {
 		t.Fatal("autre salon :", d)
 	}
-	// Blocage levé après 24 h, compteur de la connexion remis à zéro.
-	if d := e.attente("s", "a", t0.Add(BlocageEssais+time.Second)); d != 0 {
+	// Blocage levé après 24 h.
+	if d := e.attente("s", "a", t0.Add(BlocageEssais+time.Second), false); d != 0 {
 		t.Fatal("blocage levé :", d)
 	}
+	// Nouvelle invitation (oublier) : tout repart de zéro.
 	e.oublier("s")
-	if d := e.attente("s", "b", t0); d != 0 {
+	if d := e.attente("s", "f", t0, false); d != 0 {
 		t.Fatal("oublié :", d)
 	}
 }

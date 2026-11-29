@@ -159,6 +159,10 @@ func TestAncienAcces(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
 	salonExclusion(t, e, k, 4, 1)
+	// 2 essais faux avant la nouvelle invitation : il ne reste qu'un essai à cette connexion.
+	faux := keys{k.acces, rnd(32), k.gestion}
+	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":2}`)
+	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":1}`)
 	n := invitationDe(k)
 	expect(t, e.exclure(hdrExclure(k.gestion, n), mustJSON(corpsExclure(n, nil, 1))), 200, `{}`)
 	inconnu := newKeys()
@@ -185,6 +189,7 @@ func TestAnciennePreuve(t *testing.T) {
 	n := invitationDe(k)
 	expect(t, e.exclure(hdrExclure(k.gestion, n), mustJSON(corpsExclure(n, nil, 1))), 200, `{}`)
 	melange := keys{n.acces, k.preuve, k.gestion}
+	// Nouvelle invitation : les essais faux de l'ancien lien sont oubliés (D42-38).
 	expect(t, e.rejoindre(melange, false), 403, `{"error":"bad_password","attempts_left":2}`)
 	expect(t, e.rejoindre(n, false), 200, "")
 }
