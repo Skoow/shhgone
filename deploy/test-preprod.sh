@@ -190,7 +190,7 @@ done
 
 # --- 4. Jeton : témoin et en-tête ---------------------------------------------------------------
 c1 -H "Cookie: a=1; __Host-shh_preprod=$jeton; b=2" -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Site: cross-site' \
-	-D "$work/h-ck" -o "$work/b-ck" "$P/offres/retour"
+	-D "$work/h-ck" -o "$work/b-ck" "$P/pricing/return"
 check "témoin, navigation venue d'un autre site (retour de paiement) : relayé (200)" grep -q '^HTTP/[0-9.]* 200' "$work/h-ck"
 check "témoin : l'amont reçoit la requête, sans Cookie ni jeton" bash -c "grep -q '^GET /pricing/return' '$work/b-ck' && ! grep -qi '^cookie:' '$work/b-ck' && ! grep -qF '$jeton' '$work/b-ck'"
 check "réponse relayée : X-Shhdrop-Etat: preprod" test "$(hdr "$work/h-ck" X-Shhdrop-Etat)" = preprod
