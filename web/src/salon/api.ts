@@ -116,12 +116,15 @@ export type Entree = {
 /**
  * POST /api/rooms/join : `K_preuve_s` dans le corps ; créateur : `X-Shh-Manage` =
  * J_gestion (siège 0, sans compter dans les arrivées). Refus : 403 bad_password
- * (attemptsLeft), 404 not_found, 409 full, 429 limit.
+ * (attemptsLeft), 403 antirobot (trop d'essais faux sur ce salon : réessayer avec `preuve`),
+ * 404 not_found, 409 full, 429 limit.
  */
-export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array, jGestion?: Uint8Array): Promise<Entree> {
+export type PreuveRobot = { altcha: string; hp: string; shown_at: string };
+export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array, jGestion?: Uint8Array, preuve?: PreuveRobot): Promise<Entree> {
   const h: Record<string, string> = { "X-Shh-Access": cle(kAcces) };
   if (jGestion) h["X-Shh-Manage"] = cle(jGestion);
-  const o = await appel(n, "POST", "/join", h, { proof: cle(kPreuve) });
+  const corps = preuve ? { proof: cle(kPreuve), altcha: preuve.altcha, hp: preuve.hp, shown_at: preuve.shown_at } : { proof: cle(kPreuve) };
+  const o = await appel(n, "POST", "/join", h, corps);
   const jeton = o.member_token;
   if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton) || typeof o.members_can_destroy !== "boolean") throw invalide();
   const siege = entier(o, "seat");

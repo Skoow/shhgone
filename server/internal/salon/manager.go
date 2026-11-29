@@ -663,7 +663,8 @@ type Entree struct {
 // siège est fermée (4005). K_preuve_s fausse : *BadPassword, puis ErrNotFound au 10ᵉ essai
 // (salon détruit). sGestion faux : ErrBadRequest, sans essai compté.
 // qui : clé pseudonymisée de la connexion (limiteur), pour les essais faux ; jamais l'adresse.
-func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string) (Entree, error) {
+// antirobot : une preuve anti-robot valable accompagne la requête (vérifiée par l'API).
+func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antirobot bool) (Entree, error) {
 	v := share.Verifier(kAcces)
 	if v == nil {
 		return Entree{}, ErrNotFound
@@ -689,10 +690,14 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string) (Entre
 		Scan(&proofV, &manageV, &exp, &maxMembers, &mcd, &piecesBytes); err != nil {
 		return Entree{}, notFound(err)
 	}
-	// Connexion bloquée pour ce salon, ou délai du salon après trop d'essais faux (essais.go) ;
-	// le créateur (S_gestion juste) n'attend jamais.
-	if d := m.faux.attente(id, qui, now, sGestion != nil && share.Match(sGestion, manageV)); d > 0 {
+	// Connexion bloquée pour ce salon ; après trop d'essais faux au total, preuve anti-robot
+	// exigée (essais.go). Le créateur (S_gestion juste) n'est jamais concerné.
+	createurOK := sGestion != nil && share.Match(sGestion, manageV)
+	if d := m.faux.attente(id, qui, now, createurOK); d > 0 {
 		return Entree{}, &Attente{Retry: d}
+	}
+	if !antirobot && m.faux.exige(id, createurOK) {
+		return Entree{}, ErrAntiRobot
 	}
 	if !share.Match(kPreuve, proofV) {
 		return Entree{}, m.echec(id, qui, now)

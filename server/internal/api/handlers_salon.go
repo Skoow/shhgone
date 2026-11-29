@@ -97,6 +97,8 @@ func failSalon(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "occupied")
 	case errors.Is(err, salon.ErrStale):
 		writeErr(w, http.StatusConflict, "stale")
+	case errors.Is(err, salon.ErrAntiRobot):
+		writeErr(w, http.StatusForbidden, "antirobot")
 	case errors.Is(err, salon.ErrExcluded):
 		writeErr(w, http.StatusForbidden, "excluded")
 	case errors.Is(err, salon.ErrForbidden):
@@ -243,6 +245,10 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		Proof string `json:"proof"`
+		// Preuve anti-robot (facultative ; exigée après trop d'essais faux, salon/essais.go).
+		Altcha  string `json:"altcha"`
+		HP      string `json:"hp"`
+		ShownAt string `json:"shown_at"`
 	}
 	if err := readJSON(w, r, &b); err != nil {
 		failSalon(w, err)
@@ -257,7 +263,15 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 		writeLimit(w, a.lim.JoinRetry())
 		return
 	}
-	e, err := a.m.Rejoindre(ka, kp, sg, a.lim.Connexion(ipOf(r)))
+	antirobot := false
+	if b.Altcha != "" {
+		if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ipOf(r)); err != nil {
+			failSalon(w, errBadRequest)
+			return
+		}
+		antirobot = true
+	}
+	e, err := a.m.Rejoindre(ka, kp, sg, a.lim.Connexion(ipOf(r)), antirobot)
 	if err != nil {
 		failSalon(w, err)
 		return

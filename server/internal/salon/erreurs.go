@@ -33,6 +33,9 @@ var (
 	ErrStale = errors.New("salon: état dépassé")
 	// ErrLimit : limite atteinte sans délai d'attente utile.
 	ErrLimit = errors.New("salon: limite atteinte")
+	// ErrAntiRobot : trop d'essais faux sur ce salon ; l'entrée doit joindre une preuve
+	// anti-robot (403 antirobot ; le site la calcule et réessaie seul).
+	ErrAntiRobot = errors.New("salon: preuve anti-robot exigée")
 	// ErrTropEcrit : pièce dont les segments reçus, réécritures comprises, dépasseraient
 	// 2 × sa taille (EcritureMax ; 413 too_large) : la pièce est à abandonner, pas à réessayer.
 	ErrTropEcrit = errors.New("salon: pièce trop réécrite")

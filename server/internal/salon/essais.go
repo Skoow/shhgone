@@ -5,16 +5,19 @@ import (
 	"time"
 )
 
-// Mots de passe faux à l'entrée d'un salon (décision du propriétaire, 29 novembre ; remplace la
-// destruction au 10ᵉ essai, Q-SAL3) : un salon n'est plus jamais détruit par des essais faux.
+// Mots de passe faux à l'entrée d'un salon (décisions du propriétaire, 29 novembre ; remplacent
+// la destruction au 10ᵉ essai, Q-SAL3) : un salon n'est jamais détruit par des essais faux, et
+// seule la personne fautive est bloquée.
 //
 //   - Par connexion (clé /64 ou IPv4 pseudonymisée du limiteur, jamais l'adresse ; la même avec
 //     ou sans compte) : 3 essais faux, puis cette connexion est bloquée pour ce salon pendant
-//     BlocageEssais (décision du propriétaire, 29 novembre).
-//   - Pour tout le salon : à partir de SeuilSalon essais faux au total, chaque nouvel essai attend
-//     3^(n−SeuilSalon) s après le précédent essai faux (1 s, 3 s, 9 s, 27 s…), DelaiEssaisMax au
-//     plus ; une attaque répartie sur beaucoup d'adresses (proxys) ralentit d'autant. Le créateur
-//     (S_gestion juste) n'attend jamais ; une nouvelle invitation remet tout à zéro.
+//     BlocageEssais.
+//   - Pour tout le salon, à partir de SeuilSalon essais faux au total (robot qui change d'adresse) :
+//     toute nouvelle entrée doit joindre une preuve anti-robot (ALTCHA, comme une création de
+//     partage). Personne n'attend : un vrai invité calcule quelques secondes, sans rien faire ;
+//     un robot paie ce calcul à chaque essai. Le créateur (S_gestion juste) n'en a pas besoin ;
+//     les membres qui reviennent passent par leur preuve de membre (aucun essai de mot de passe).
+//     Une nouvelle invitation remet tout à zéro.
 //
 // En mémoire seulement (aucune adresse ni clé de connexion sur le disque) : un redémarrage du
 // serveur remet les compteurs à zéro.
@@ -22,7 +25,6 @@ const (
 	EssaisParConnexion = 3
 	SeuilSalon         = 5
 	BlocageEssais      = 24 * time.Hour
-	DelaiEssaisMax     = 6 * time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
 	connexionsSuiviesMax = 1000
 	salonsSuivisMax      = 20000
@@ -40,23 +42,8 @@ type essais struct {
 	s  map[string]*essaisSalon
 }
 
-// delaiSalon : attente imposée à tout le salon après n essais faux.
-func delaiSalon(n int) time.Duration {
-	if n < SeuilSalon {
-		return 0
-	}
-	d := time.Second
-	for range n - SeuilSalon {
-		if d >= DelaiEssaisMax {
-			return DelaiEssaisMax
-		}
-		d *= 3
-	}
-	return min(d, DelaiEssaisMax)
-}
-
-// attente : délai avant qu'un nouvel essai soit permis pour qui dans le salon id ; 0 : permis.
-// createur : S_gestion juste, ni blocage ni délai.
+// attente : délai avant que qui puisse de nouveau essayer dans le salon id (connexion bloquée) ;
+// 0 : permis. createur : S_gestion juste, jamais bloqué.
 func (e *essais) attente(id, qui string, now time.Time, createur bool) time.Duration {
 	if createur {
 		return 0
@@ -74,10 +61,19 @@ func (e *essais) attente(id, qui string, now time.Time, createur bool) time.Dura
 		delete(x.bloques, qui)
 		delete(x.parQui, qui)
 	}
-	if fin := x.dernier.Add(delaiSalon(x.total)); now.Before(fin) {
-		return fin.Sub(now)
-	}
 	return 0
+}
+
+// exige : le salon id a reçu SeuilSalon essais faux ou plus : toute entrée (sauf le créateur)
+// joint une preuve anti-robot.
+func (e *essais) exige(id string, createur bool) bool {
+	if createur {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	x := e.s[id]
+	return x != nil && x.total >= SeuilSalon
 }
 
 // echec compte un essai faux ; rend les essais restants de qui (0 : qui vient d'être bloqué).

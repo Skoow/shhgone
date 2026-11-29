@@ -257,7 +257,7 @@ func TestReglerPlaces(t *testing.T) {
 			e := b.entrer(t, c, false)
 			b.depart(s, e.Siege)
 		}
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "", false); !errors.Is(err, ErrFull) {
 			t.Fatal("11ᵉ arrivée :", err)
 		}
 		res := b.regler(t, c, ReglagesReq{Places: 3})
@@ -269,7 +269,7 @@ func TestReglerPlaces(t *testing.T) {
 		}
 		b.entrer(t, c, false) // plafond 15 : permise
 		b.entrer(t, c, false)
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "", false); !errors.Is(err, ErrFull) {
 			t.Fatal("4ᵉ siège pour 3 places :", err)
 		}
 		if _, err := b.m.Regler(c.gestion, ReglagesReq{Places: 2}, nil); !errors.Is(err, ErrOccupied) {

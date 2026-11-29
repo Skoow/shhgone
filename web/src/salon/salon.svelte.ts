@@ -367,7 +367,16 @@ export function oublierGestion(): void {
 }
 
 function deps(eng: SalonEngine) {
-  return { net: net(), eng, ouvrirWS };
+  return { net: net(), eng, ouvrirWS, preuveRobot };
+}
+
+/** Preuve anti-robot d'une entrée (même calcul qu'une création, au moins 3 s après le défi). */
+async function preuveRobot(): Promise<api.PreuveRobot> {
+  const cap = await captchaDuServeur(transferCtx(location.origin));
+  const p = await solvePow(cap.challenge);
+  await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
+  if (p.kind !== "pow" || typeof p.payload !== "string") throw new Error("robot");
+  return { altcha: p.payload, hp: "", shown_at: cap.shownAt };
 }
 
 // --- Créateur -------------------------------------------------------------------------------------

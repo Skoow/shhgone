@@ -150,7 +150,7 @@ func (f *fixtureComptes) salonDe(t *testing.T, h *[16]byte) ([]byte, []byte, str
 func (f *fixtureComptes) signaler(t *testing.T, ka, kp []byte, cat uint8) {
 	t.Helper()
 	for i := range 2 {
-		e, err := f.d.sm.Rejoindre(ka, kp, nil, "")
+		e, err := f.d.sm.Rejoindre(ka, kp, nil, "", false)
 		if err != nil {
 			t.Fatal(err)
 		}

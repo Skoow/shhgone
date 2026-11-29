@@ -29,6 +29,14 @@ describe("salon/api", () => {
     expect(h(vus[0]!)).toEqual({ "X-Shh-Access": b64(k32) });
     expect(vus[0]!.init).toMatchObject({ method: "GET", credentials: "same-origin", redirect: "error" });
   });
+  it("rejoindre : 403 antirobot rendu tel quel ; avec la preuve anti-robot, ses trois champs partent avec K_preuve_s", async () => {
+    const refus = await rejoindre(net(403, { error: "antirobot" }).n, k32, k32).catch((x) => x);
+    expect(refus).toBeInstanceOf(SalonError);
+    expect((refus as SalonError).code).toBe("antirobot");
+    const { n, vus } = net(403, { error: "full" });
+    await rejoindre(n, k32, k32, undefined, { altcha: "A", hp: "", shown_at: "S" }).catch(() => undefined);
+    expect(JSON.parse(String(vus[0]!.init.body))).toEqual({ proof: b64(k32), altcha: "A", hp: "", shown_at: "S" });
+  });
   it("rejoindre : preuve dans le corps ; créateur : X-Shh-Manage = jeton de gestion", async () => {
     const rep = { member_token: "T".repeat(43), seat: 0, seq: 4, nonce_arrivee: b64(new Uint8Array(16).fill(3)), expires_in_s: 60, max_members: 4, members_can_destroy: false, budget_left: 10 };
     const { n, vus } = net(200, rep);

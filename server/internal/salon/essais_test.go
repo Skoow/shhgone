@@ -5,14 +5,6 @@ import (
 	"time"
 )
 
-func TestDelaiSalonTriple(t *testing.T) {
-	for n, want := range map[int]time.Duration{0: 0, 4: 0, 5: time.Second, 6: 3 * time.Second, 7: 9 * time.Second, 9: 81 * time.Second, 14: 19683 * time.Second, 15: DelaiEssaisMax, 500: DelaiEssaisMax} {
-		if got := delaiSalon(n); got != want {
-			t.Errorf("delaiSalon(%d) = %v, attendu %v", n, got, want)
-		}
-	}
-}
-
 func TestEssaisParConnexionEtSalon(t *testing.T) {
 	var e essais
 	t0 := time.Unix(1_800_000_000, 0)
@@ -27,26 +19,24 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	if d := e.attente("s", "a", t0.Add(time.Hour), false); d != BlocageEssais-time.Hour {
 		t.Fatal("blocage de a :", d)
 	}
-	// Le créateur n'est jamais bloqué ni retardé.
+	// Le créateur n'est jamais bloqué ; les autres connexions jamais retardées.
 	if d := e.attente("s", "a", t0, true); d != 0 {
 		t.Fatal("créateur :", d)
 	}
-	// 3 faux au total : aucun délai pour les autres connexions.
 	if d := e.attente("s", "b", t0, false); d != 0 {
-		t.Fatal("pas de délai du salon à 3 :", d)
+		t.Fatal("autre connexion :", d)
+	}
+	// Moins de SeuilSalon faux au total : pas de preuve anti-robot.
+	if e.exige("s", false) {
+		t.Fatal("preuve exigée trop tôt")
 	}
 	e.echec("s", "b", t0)
-	e.echec("s", "c", t0) // 5 faux au total (proxys) : 1 s pour tous, puis 3 s, 9 s…
-	if d := e.attente("s", "d", t0, false); d != time.Second {
-		t.Fatal("délai du salon à 5 :", d)
+	e.echec("s", "c", t0) // 5 faux au total (proxys)
+	if !e.exige("s", false) || e.exige("s", true) {
+		t.Fatal("preuve anti-robot : exigée pour tous sauf le créateur")
 	}
-	e.echec("s", "d", t0.Add(time.Second))
-	if d := e.attente("s", "f", t0.Add(time.Second), false); d != 3*time.Second {
-		t.Fatal("délai du salon à 6 :", d)
-	}
-	// Autre salon : rien.
-	if d := e.attente("autre", "a", t0, false); d != 0 {
-		t.Fatal("autre salon :", d)
+	if e.exige("autre", false) {
+		t.Fatal("autre salon")
 	}
 	// Blocage levé après 24 h.
 	if d := e.attente("s", "a", t0.Add(BlocageEssais+time.Second), false); d != 0 {
@@ -54,8 +44,8 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	}
 	// Nouvelle invitation (oublier) : tout repart de zéro.
 	e.oublier("s")
-	if d := e.attente("s", "f", t0, false); d != 0 {
-		t.Fatal("oublié :", d)
+	if e.exige("s", false) {
+		t.Fatal("oublié")
 	}
 }
 

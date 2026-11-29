@@ -53,6 +53,11 @@ export type Deps = {
   horloge?: Horloge;
   /** Octets aléatoires (ping). */
   alea?(n: number): Uint8Array<ArrayBuffer>;
+  /**
+   * Preuve anti-robot (ALTCHA), calculée quand le serveur l'exige pour entrer (trop d'essais faux
+   * sur ce salon : 403 antirobot). Absente : le refus est rendu tel quel.
+   */
+  preuveRobot?(): Promise<api.PreuveRobot>;
 };
 
 /** Pourquoi le salon s'arrête pour cet appareil. */
@@ -122,7 +127,7 @@ export class ClientSalon {
   get createur(): boolean {
     return this.#sGestion !== undefined;
   }
-  #deps: Required<Deps>;
+  #deps: Required<Omit<Deps, "preuveRobot">> & Pick<Deps, "preuveRobot">;
   #cles: ClesSalon;
   #kLien: Uint8Array<ArrayBuffer>;
   #sGestion: Uint8Array<ArrayBuffer> | undefined;
@@ -226,7 +231,14 @@ export class ClientSalon {
     const kPreuve = cles.kPreuve();
     const j = sGestion ? deps.eng.jetonGestion(sGestion) : undefined;
     try {
-      return await api.rejoindre(deps.net, acces.k, kPreuve, j);
+      try {
+        return await api.rejoindre(deps.net, acces.k, kPreuve, j);
+      } catch (e) {
+        // Trop d'essais faux sur ce salon (d'autres connexions) : la preuve anti-robot est
+        // calculée ici, sans geste, puis la même entrée repart une fois.
+        if (!(e instanceof api.SalonError) || e.code !== "antirobot" || !deps.preuveRobot) throw e;
+        return await api.rejoindre(deps.net, acces.k, kPreuve, j, await deps.preuveRobot());
+      }
     } finally {
       acces.k.fill(0);
       acces.v.fill(0);

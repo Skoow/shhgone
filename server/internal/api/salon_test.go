@@ -644,3 +644,30 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 		t.Fatal("aucun fichier de base lu")
 	}
 }
+
+// Trop d'essais faux sur un salon (5, plusieurs connexions) : toute nouvelle entrée doit joindre
+// une preuve anti-robot (403 antirobot sans elle), sans attente ; avec elle, l'entrée passe.
+func TestRejoindreAntiRobot(t *testing.T) {
+	e, _ := salonEnv(t)
+	k := newKeys()
+	e.creerSalon(t, k, 4)
+	faux := k
+	faux.preuve = rnd(32)
+	for _, ip := range []string{"198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4", "198.51.100.5"} {
+		w := e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(faux), remote: ip + ":1234",
+			body: mustJSON(map[string]string{"proof": enc.EncodeToString(faux.preuve)})})
+		expect(t, w, 403, "")
+	}
+	expect(t, e.rejoindre(k, false), 403, `{"error":"antirobot"}`)
+	alt, shown := e.captchaFor(t, "192.0.2.10:1")
+	e.clk.Add(4 * time.Second)
+	w := e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), remote: "192.0.2.10:1",
+		body: mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve), "altcha": alt, "hp": "", "shown_at": shown})})
+	expect(t, w, 200, "")
+	// Preuve fausse : refus net, sans entrer.
+	w = e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), remote: "192.0.2.11:1",
+		body: mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve), "altcha": "faux", "hp": "", "shown_at": shown})})
+	expect(t, w, 400, "")
+	// Le créateur entre sans preuve.
+	expect(t, e.rejoindre(k, true), 200, "")
+}

@@ -21,7 +21,7 @@ func TestReponsePerdueSiegeLibere(t *testing.T) {
 	b.entrer(t, c, true)
 	perdu := b.entrer(t, c, false) // réponse jamais reçue : aucun WebSocket
 	s := b.etat(t, c)
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "", false); !errors.Is(err, ErrFull) {
 		t.Fatal("salon plein attendu :", err)
 	}
 	b.h.avancer(jamaisConnecteMax - time.Second)
@@ -72,7 +72,7 @@ func TestRemplissageSansWSRendu(t *testing.T) {
 		b.entrer(t, c, false)
 	}
 	s := b.etat(t, c)
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, ""); !errors.Is(err, ErrFull) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "", false); !errors.Is(err, ErrFull) {
 		t.Fatal("salon plein attendu :", err)
 	}
 	b.h.avancer(jamaisConnecteMax)

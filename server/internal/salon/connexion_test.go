@@ -1331,7 +1331,7 @@ func TestReprisesRejoindrePlafonnees(t *testing.T) {
 			b.h.avancer(time.Minute)
 		}
 		seq := dernierSeq(s)
-		_, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "")
+		_, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "", false)
 		var at *Attente
 		if !errors.As(err, &at) || at.Retry != 40*time.Minute {
 			t.Fatal("21ᵉ reprise par rejoindre :", err)
@@ -1346,7 +1346,7 @@ func TestReprisesRejoindrePlafonnees(t *testing.T) {
 		}
 		invariantJournal(t, s)
 		b.h.avancer(40 * time.Minute)
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, ""); err != nil {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "", false); err != nil {
 			t.Fatal("reprise l'heure suivante :", err)
 		}
 	})

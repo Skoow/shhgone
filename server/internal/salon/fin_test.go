@@ -202,24 +202,24 @@ func TestDixFauxNeDetruitPas(t *testing.T) {
 		synctest.Wait()
 		for i := 1; i < EssaisParConnexion; i++ {
 			var bp *BadPassword
-			if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &bp) || bp.AttemptsLeft != EssaisParConnexion-i {
+			if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate", false); !errors.As(err, &bp) || bp.AttemptsLeft != EssaisParConnexion-i {
 				t.Fatal("essai", i, err)
 			}
 		}
 		var at *Attente
-		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &at) || at.Retry != BlocageEssais {
+		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate", false); !errors.As(err, &at) || at.Retry != BlocageEssais {
 			t.Fatal("3ᵉ essai : blocage attendu", err)
 		}
 		// Bloqué même avec le bon mot de passe, et même après le délai du salon.
 		b.h.avancer(2 * time.Second)
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "pirate"); !errors.As(err, &at) || at.Retry <= BlocageEssais-3*time.Second {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "pirate", false); !errors.As(err, &at) || at.Retry <= BlocageEssais-3*time.Second {
 			t.Fatal("connexion bloquée :", err)
 		}
 		if s.estFini() {
 			t.Fatal("le salon ne doit pas être détruit")
 		}
 		// Une autre connexion, bon mot de passe (3 faux au total : aucun délai du salon).
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "ami"); err != nil {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "ami", false); err != nil {
 			t.Fatal("autre connexion :", err)
 		}
 		synctest.Wait()
@@ -524,7 +524,7 @@ func TestPurgeAuDemarrage(t *testing.T) {
 	if u, err := cfg.Pieces.UsedBytes(); err != nil || u != 0 {
 		t.Fatal("usage des pièces après la purge :", u, err)
 	}
-	e, err := m2.Rejoindre(c.acces, c.preuve, c.gestion, "")
+	e, err := m2.Rejoindre(c.acces, c.preuve, c.gestion, "", false)
 	if err != nil || e.Siege != 0 || e.Seq != 1 || e.BudgetLeft != Budget {
 		t.Fatalf("rejoindre après le redémarrage : %+v, %v", e, err)
 	}
