@@ -6,9 +6,13 @@ on:
     paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
     paths-ignore: ["docs/**", "**/*.md"]
-  # Lancement à la main (onglet Actions, « Run workflow ») : seul moyen de lancer le job ui
-  # (Playwright WebKit, ≈ 1 h 30), réservé au produit final.
+  # Lancement à la main (onglet Actions, « Run workflow »), ou chaque nuit (ci-dessous) : seuls
+  # moyens de lancer le job ui (Playwright Chromium et WebKit, ≈ 1 h 30).
   workflow_dispatch:
+  # Chaque nuit (03:37 UTC) : toute la CI, job ui compris, sur la branche par défaut : une
+  # régression des tests navigateur est vue le lendemain sans lancement à la main.
+  schedule:
+    - cron: "37 3 * * *"
   # Appelé par release.yml (spec §28.2) : toute la CI, sur le commit de l'étiquette, avant de
   # signer. Le job ui n'y tourne pas (workflow_dispatch seulement).
   workflow_call:
@@ -118,8 +122,8 @@ jobs:
       - run: make test-e2e
   ui:
     needs: [go, web]
-    # Pas à chaque push : seulement lancé à la main, pour le produit final.
-    if: github.event_name == 'workflow_dispatch'
+    # Pas à chaque push (≈ 1 h 30) : à la main, ou chaque nuit.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     # ≈ 1 h 30 normalement ; un blocage échoue au bout de 2 h 30 au lieu de 6 h.
     timeout-minutes: 150
