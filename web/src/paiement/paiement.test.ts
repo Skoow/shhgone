@@ -150,3 +150,25 @@ describe("pass gardés sur l'appareil", () => {
     expect(b64u(x)).not.toBe(b64u(tirerPass()));
   });
 });
+
+describe("lirePasses : lecture ratée un instant", () => {
+  it("base occupée au premier essai : relue, le pass reste visible (jamais « Gratuit » par erreur)", async () => {
+    const idb = fakeIndexedDB();
+    const g: PassGarde = { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, renouvelle: true, moyen: "carte", enAttente: false, cree: 1 };
+    await garder(idb, g);
+    let pannes = 1;
+    const capricieuse = new Proxy(idb, {
+      get(t, k) {
+        if (k === "open" && pannes > 0) {
+          pannes--;
+          return () => {
+            throw new DOMException("occupée", "InvalidStateError");
+          };
+        }
+        const v = Reflect.get(t, k);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+    expect((await lirePasses(capricieuse)).map((x) => x.id)).toEqual([g.id]);
+  });
+});

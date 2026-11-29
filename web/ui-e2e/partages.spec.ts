@@ -224,7 +224,8 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await aller(page, "/account");
   await expect(page.locator("[data-regle=disponible]")).toContainText("C'est votre pseudo actuel", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}( · ne sera pas renouvelé)?$/);
+  // Paiement mensuel par carte : un abonnement (aide passPaye, comme un vrai paiement).
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4} · renouvelé automatiquement$/);
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();

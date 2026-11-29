@@ -73,7 +73,9 @@ export async function passPaye(page: Page, shh: { origin: string; server: { data
   await page.unroute("https://checkout.stripe.com/**");
   shh.foreignRequests.splice(0);
   expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  await inscrirePaye(shh.server.dataDir, pass, 1, o.renouvelle === true);
+  // Paiement mensuel par carte (choix d'office de la page) : un abonnement, comme chez Stripe ;
+  // le serveur l'inscrit donc « renouvelé », sauf demande contraire (cohérence avec l'appareil).
+  await inscrirePaye(shh.server.dataDir, pass, 1, o.renouvelle !== false);
   // Retour : l'état est lu au vrai serveur, le pass passe « payé » sur l'appareil.
   await page.goto(shh.origin + "/pricing/return");
   await expect(page.locator('[data-return="payee"]')).toBeVisible({ timeout: 30_000 });

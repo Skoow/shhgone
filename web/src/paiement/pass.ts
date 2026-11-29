@@ -85,8 +85,22 @@ export async function garder(idb: IDBFactory, g: PassGarde, o: { garderEtat?: bo
   if (!o.garderEtat) await oublierEtat(idb, g.id);
 }
 
-/** Pass gardés, le plus récent d'abord ; [] si aucune base (rien n'est créé). Un enregistrement illisible est ignoré. */
+/**
+ * Pass gardés, le plus récent d'abord ; [] si aucune base (rien n'est créé). Un enregistrement
+ * illisible est ignoré. Une lecture de la base qui échoue (base occupée un instant par un autre
+ * onglet ou une écriture) est refaite deux fois avant de rendre [] : sinon un pass payé
+ * disparaîtrait un instant de l'écran (« Gratuit » sur la carte du compte).
+ */
 export async function lirePasses(idb: IDBFactory): Promise<PassGarde[]> {
+  for (let essai = 0; ; essai++) {
+    const r = await lirePassesUneFois(idb);
+    if (r !== null || essai >= 2) return r ?? [];
+    await new Promise((ok) => setTimeout(ok, 50 * (essai + 1)));
+  }
+}
+
+/** Une lecture ; null si la base n'a pas pu être lue. */
+async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
   const b = base(idb);
   try {
     if (!(await b.exists())) return [];
@@ -119,7 +133,7 @@ export async function lirePasses(idb: IDBFactory): Promise<PassGarde[]> {
     }
     return out.sort((a, c) => c.cree - a.cree);
   } catch {
-    return [];
+    return null;
   }
 }
 
