@@ -23,19 +23,19 @@ describe("EnglishLink", () => {
     setLang("fr");
     expect(lien({ chemin: "/", navigateur: ["en-US"] })).toBe("/en");
     unmount(c!);
-    expect(lien({ chemin: "/securite", navigateur: ["de", "en-GB", "fr"] })).toBe("/en/securite");
+    expect(lien({ chemin: "/security", navigateur: ["de", "en-GB", "fr"] })).toBe("/en/security");
     expect(document.querySelector("[data-english-link]")?.getAttribute("lang")).toBe("en");
   });
   it("aucun lien : navigateur français, autre page, page anglaise, démo", () => {
     setLang("fr");
     expect(lien({ chemin: "/", navigateur: ["fr-FR", "en"] })).toBeNull();
     unmount(c!);
-    expect(lien({ chemin: "/envoyer", navigateur: ["en-US"] })).toBeNull();
+    expect(lien({ chemin: "/send", navigateur: ["en-US"] })).toBeNull();
     unmount(c!);
-    expect(lien({ chemin: "/securite", navigateur: ["en-US"], bilingue: false })).toBeNull();
+    expect(lien({ chemin: "/security", navigateur: ["en-US"], bilingue: false })).toBeNull();
     unmount(c!);
     setLang("en");
-    expect(lien({ chemin: "/en/securite", navigateur: ["en-US"] })).toBeNull();
+    expect(lien({ chemin: "/en/security", navigateur: ["en-US"] })).toBeNull();
     setLang("fr");
   });
   // Bandeau en haut de page, dans le flux (jamais flottant), zones
@@ -53,7 +53,7 @@ describe("EnglishLink", () => {
     flushSync();
     expect(document.querySelector("[data-english-bar]")).toBeNull();
     unmount(c!);
-    expect(lien({ chemin: "/securite", navigateur: ["en-US"] })).toBeNull();
+    expect(lien({ chemin: "/security", navigateur: ["en-US"] })).toBeNull();
   });
 });
 

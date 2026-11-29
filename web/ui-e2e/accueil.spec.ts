@@ -33,7 +33,7 @@ test("« Choisir des fichiers » ouvre directement le sélecteur et mène à la 
   expect(fc.isMultiple()).toBe(true);
   await fc.setFiles({ name: "foret-brume.jpg", mimeType: "image/jpeg", buffer: readFileSync(file("foret-brume.jpg")) });
   await expect(page.locator("[data-row]").filter({ hasText: "foret-brume" }).first()).toBeVisible();
-  await expect(page).toHaveURL(shh.origin + "/envoyer");
+  await expect(page).toHaveURL(shh.origin + "/send");
 });
 
 test.describe("barre du haut (ordinateur)", () => {
@@ -81,11 +81,11 @@ test.describe("barre du haut (ordinateur)", () => {
     await expect(page.locator("#priv-title")).toBeFocused();
     await expect(page.locator("#serveur [data-key-note]")).toBeAttached();
     await page.getByRole("link", { name: "Offres", exact: true }).click();
-    await expect(page).toHaveURL(shh.origin + "/offres");
+    await expect(page).toHaveURL(shh.origin + "/pricing");
     // Ailleurs que sur l'accueil : « Envoyer › Note » mène à la page d'envoi.
     await page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true }).click();
     await page.getByRole("button", { name: /^Note / }).click();
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toBeVisible();
   });
 });

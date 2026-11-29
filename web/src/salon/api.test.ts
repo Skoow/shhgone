@@ -25,7 +25,7 @@ describe("salon/api", () => {
     const m = await meta(n, k32);
     expect(m).toMatchObject({ expiresInS: 3600, kdfOps: 3, kdfMem: 67108864 });
     expect(m.salt.length).toBe(16);
-    expect(vus[0]!.url).toBe("https://shhgone.test/api/salons/meta");
+    expect(vus[0]!.url).toBe("https://shhgone.test/api/rooms/meta");
     expect(h(vus[0]!)).toEqual({ "X-Shh-Access": b64(k32) });
     expect(vus[0]!.init).toMatchObject({ method: "GET", credentials: "same-origin", redirect: "error" });
   });
@@ -57,7 +57,7 @@ describe("salon/api", () => {
     await detruire(r.n, { jGestion: k32 });
     expect(h(r.vus[1]!)).toMatchObject({ "X-Shh-Manage": b64(k32) });
     await signaler(r.n, "J".repeat(43));
-    expect(r.vus[2]!.url).toMatch(/\/signaler$/);
+    expect(r.vus[2]!.url).toMatch(/\/report$/);
     r = net(200, { max_members: 5, expires_in_s: 3600, depuis: 0 });
     expect(await reglages(r.n, k32, { maxMembers: 5 })).toEqual({ maxMembers: 5, expiresInS: 3600, depuis: 0 });
     expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ max_members: 5 });
@@ -69,10 +69,10 @@ describe("salon/api", () => {
 });
 
 describe("account/api creerSalon", () => {
-  it("POST /api/salons avec X-Shh-Session et les en-têtes du salon", async () => {
+  it("POST /api/rooms avec X-Shh-Session et les en-têtes du salon", async () => {
     const { n, vus } = net(201, { expires_in_s: 86400 });
     expect(await creerSalon(n, "S".repeat(43), { acces: "A", gestion: "G" }, { ttl_hours: 24 })).toEqual({ expiresInS: 86400 });
-    expect(vus[0]!.url).toBe("https://shhgone.test/api/salons");
+    expect(vus[0]!.url).toBe("https://shhgone.test/api/rooms");
     expect(h(vus[0]!)).toMatchObject({ "X-Shh-Session": "S".repeat(43), "X-Shh-Access": "A", "X-Shh-Manage": "G" });
   });
   it("refus palier : limites du palier", async () => {

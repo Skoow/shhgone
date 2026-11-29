@@ -1,7 +1,7 @@
 // Suivi en direct de l'état des envois de « Mes partages » (décision du propriétaire, 28 novembre :
 // le compteur d'ouvertures se met à jour tout de suite, sans attendre ni recharger ; remplace la
 // relecture « au plus toutes les 5 min, avec gigue » de la spec §33.1). Tant que la page est
-// affichée et visible : une seule surveillance (POST /api/manage/surveiller) pour tous les envois
+// affichée et visible : une seule surveillance (POST /api/manage/watch) pour tous les envois
 // actifs (40 au plus, les plus récents), relancée dès sa réponse. Le serveur répond dès qu'une
 // ouverture est consommée ou qu'un partage disparaît, sinon après 25 s. Page cachée ou quittée :
 // la surveillance est coupée. Ce que voit le serveur : une même connexion suit ses partages

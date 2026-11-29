@@ -27,15 +27,15 @@ type paiementAPI struct {
 const maxWebhook = 256 << 10
 
 func (a paiementAPI) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/paiement", a.offre)
-	mux.HandleFunc("POST /api/paiement/commande", a.commande)
-	mux.HandleFunc("POST /api/paiement/etat", a.etat)
-	mux.HandleFunc("POST /api/paiement/resilier", a.resilier)
-	mux.HandleFunc("POST /api/paiement/revoquer", a.revoquer)
-	mux.HandleFunc("POST /api/paiement/webhook/{nom}", a.webhook)
+	mux.HandleFunc("GET /api/payment", a.offre)
+	mux.HandleFunc("POST /api/payment/order", a.commande)
+	mux.HandleFunc("POST /api/payment/status", a.etat)
+	mux.HandleFunc("POST /api/payment/cancel", a.resilier)
+	mux.HandleFunc("POST /api/payment/revoke", a.revoquer)
+	mux.HandleFunc("POST /api/payment/webhook/{nom}", a.webhook)
 	if a.p.Jetons() != nil {
-		mux.HandleFunc("GET /api/paiement/jetons/cles", a.cles)
-		mux.HandleFunc("POST /api/paiement/jetons", a.emettre)
+		mux.HandleFunc("GET /api/payment/tokens/keys", a.cles)
+		mux.HandleFunc("POST /api/payment/tokens", a.emettre)
 	}
 }
 

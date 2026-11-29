@@ -354,7 +354,7 @@ export function demoMeta(): Plugin {
 
 /**
  * Pages séparées : chaque page d'information a son propre fichier
- * HTML (securite.html, offres.html…), copié du gabarit page.html, avec son titre, sa description,
+ * HTML (security.html, pricing.html…), copié du gabarit page.html, avec son titre, sa description,
  * son adresse canonique et son contenu déjà écrits (rendu Svelte côté serveur, en français, par
  * src/pages/prerender.ts). Le script de ces pages (src/pages/main.ts) ne contient ni composeur,
  * ni moteur, ni compte. Les attributs style du rendu sont retirés (la CSP n'admet aucun style en
@@ -362,7 +362,7 @@ export function demoMeta(): Plugin {
  * construits. À placer AVANT sri : chaque page reçoit ensuite ses empreintes.
  */
 export { SITE_ORIGIN };
-export const PAGE_PATHS = ["/securite", "/confidentialite", "/offres", "/conditions", "/mentions-legales", "/signaler", "/verifier", "/contact", "/etat"] as const;
+export const PAGE_PATHS = ["/security", "/privacy", "/pricing", "/terms", "/legal", "/report", "/verify", "/contact", "/status"] as const;
 export function infoPages(base: string, demo: boolean): Plugin {
   const here = fileURLToPath(new URL(".", import.meta.url));
   let outDir = "";
@@ -376,7 +376,7 @@ export function infoPages(base: string, demo: boolean): Plugin {
       configFile = c.configFile;
       mode = c.mode;
     },
-    // Développement : « /securite » sert le gabarit, rempli par le script.
+    // Développement : « /security » sert le gabarit, rempli par le script.
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const p = (req.url ?? "").split("?")[0]!;
@@ -448,7 +448,7 @@ export function infoPages(base: string, demo: boolean): Plugin {
           {
             const indexFile = join(outDir, "index.html");
             // app.html : la même page sans l'accueil écrit, servie pour les autres adresses de
-            // l'application (« /envoyer », « /envois »…) et le 404 (serveur Go, static.go) :
+            // l'application (« /send », « /shares »…) et le 404 (serveur Go, static.go) :
             // l'accueil ne s'y affiche jamais avant le script.
             // « noindex » : ni l'envoi, ni un partage, ni le 404 ne sont des pages à indexer.
             // Squelette (U13) : la coque sans contenu (ambiance et logo visibles, le reste caché par
@@ -476,7 +476,7 @@ export function infoPages(base: string, demo: boolean): Plugin {
               );
             }
           }
-          // Version anglaise : « en-<fichier> » (en-securite.html…), servie sous « /en/<page> ».
+          // Version anglaise : « en-<fichier> » (en-security.html…), servie sous « /en/<page> ».
           for (const lang of demo ? (["fr"] as const) : (["fr", "en"] as const))
             for (const [name, frFile] of Object.entries(PAGE_FILES)) {
               const file = lang === "en" ? "en-" + frFile : frFile;

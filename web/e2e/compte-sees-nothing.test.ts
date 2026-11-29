@@ -117,12 +117,12 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   }
 
   async function inscrire(pseudo: string, pCanon: string, photoProfil: Uint8Array | null): Promise<Compte> {
-    const d = await json("POST", "/api/compte/inscription/debut", await preuve());
+    const d = await json("POST", "/api/account/signup/begin", await preuve());
     expect(d.status).toBe(200);
     const { etape, options } = d.corps;
     expect(options.user.name).toBe("");
     expect(options.rp.id).toBe("localhost");
-    expect((await json("POST", "/api/compte/pseudo/verifier", { etape, p_canon: pCanon })).corps).toEqual({ libre: true });
+    expect((await json("POST", "/api/account/username/check", { etape, p_canon: pCanon })).corps).toEqual({ libre: true });
     const auth = new Authentificateur(-7, true);
     options.user.name = pseudo; // le site met le pseudo dans la feuille du système (Q6) ; jamais envoyé
     const { credential: brut, passkey, sortie } = auth.creer(options, web);
@@ -141,7 +141,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const kPrive = await cleAes(W.clePrive(kCompte));
     const kEtiq = await cleAes(W.cleAppareil(kCompte));
     const profil = profilEnJson({ pseudo, photo: photoProfil, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null });
-    const f = await json("POST", "/api/compte/inscription/fin", {
+    const f = await json("POST", "/api/account/signup/finish", {
       etape,
       credential,
       p_canon: pCanon,
@@ -171,12 +171,12 @@ describe("le serveur ne voit rien : compte par passkey", () => {
 
     // ---- A : inscription, puis connexion par la passkey (PRF : enveloppe rouverte) ------------
     A = await inscrire(PSEUDO_A, canon(PSEUDO_A), photo);
-    const cd = await json("POST", "/api/compte/connexion/debut", {});
+    const cd = await json("POST", "/api/account/signin/begin", {});
     expect(cd.corps.options.allowCredentials).toBeUndefined();
     const g = A.auth.obtenir(cd.corps.options, web, A.pk);
     A.sorties.push(g.sortie!);
     const kekEtiq = await cleAes(W.cleAppareil(A.kCompte));
-    const cf = await json("POST", "/api/compte/connexion/fin", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_APPAREIL)), ...(await preuve()) });
+    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_APPAREIL)), ...(await preuve()) });
     expect(cf.status).toBe(200);
     jetons.push(cf.corps.session);
     const kekC = W.kekPrf(g.sortie!) as Bytes;
@@ -186,7 +186,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const S = cf.corps.session as string;
     // Enveloppe de plus pour la passkey qui a signé (enveloppes multiples) : seule l'enveloppe part.
     const env2 = await envelopper(kekC, W.adEnveloppePrf(A.h, A.pk.id), A.kCompte);
-    expect((await json("POST", "/api/compte/passkeys/enveloppe", { env: b64u(env2) }, S)).corps).toEqual({});
+    expect((await json("POST", "/api/account/passkeys/envelope", { env: b64u(env2) }, S)).corps).toEqual({});
 
     // ---- Coffre privé : liens repères ----------------------------------------------------------
     const now = Date.now();
@@ -196,24 +196,24 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       rejoints: [{ id: "salon-1", cree: now, expire: now + 3_600_000, invitation: `${srv.origin}/#c${b64u(INVITATION)}`, libelle: "x" }],
     };
     const kPrive = await cleAes(W.clePrive(A.kCompte));
-    expect((await json("PUT", "/api/compte/coffre/prive", { if_gen: 1, blob: b64u(await sceller("prive", kPrive, A.h, 2, priveEnJson(prive))) }, S)).corps).toEqual({ gen: 2 });
+    expect((await json("PUT", "/api/account/vault/private", { if_gen: 1, blob: b64u(await sceller("prive", kPrive, A.h, 2, priveEnJson(prive))) }, S)).corps).toEqual({ gen: 2 });
 
     // ---- Deuxième passkey, sans PRF (session récente de la connexion) --------------------------
     authA2 = new Authentificateur(-8, false);
-    const pd = await json("POST", "/api/compte/passkeys/debut", {}, S);
+    const pd = await json("POST", "/api/account/passkeys/begin", {}, S);
     expect(pd.status).toBe(200);
     expect(pd.corps.options.excludeCredentials).toHaveLength(1);
     const c2 = authA2.creer(pd.corps.options, web);
     pkA2 = c2.passkey;
     expect(c2.sortie).toBeNull();
-    expect((await json("POST", "/api/compte/passkeys/fin", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_PK_A2)) }, S)).corps).toEqual({});
-    etat.passkeys = (await json("GET", "/api/compte/passkeys", undefined, S)).corps;
+    expect((await json("POST", "/api/account/passkeys/finish", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, ETIQ_PK_A2)) }, S)).corps).toEqual({});
+    etat.passkeys = (await json("GET", "/api/account/passkeys", undefined, S)).corps;
 
     // ---- Nouvel appareil : la clé de récupération, tapée en minuscules -------------------------
     const tapee = W.cleRecupAffichage(A.r).toLowerCase();
     const r = W.cleRecupLire(utf8(tapee));
     expect(r).toEqual(A.r);
-    const rc = await json("POST", "/api/compte/recup", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, etiquette: "", ...(await preuve()) });
+    const rc = await json("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, etiquette: "", ...(await preuve()) });
     expect(rc.status).toBe(200);
     jetons.push(rc.corps.session);
     expect(await ouvrirEnv(A.kekR, W.adEnveloppeRecup(A.h), unb64u(rc.corps.env_r))).toEqual(A.kCompte);
@@ -222,20 +222,20 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     r2 = alea(16);
     const d2 = W.cleRecupDerivees(r2);
     aR2 = d2.aR as Bytes;
-    expect((await json("POST", "/api/compte/recup/renouveler", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
-    etat.sessions = (await json("GET", "/api/compte/sessions", undefined, SR)).corps;
+    expect((await json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
+    etat.sessions = (await json("GET", "/api/account/sessions", undefined, SR)).corps;
 
     // ---- Salon créé avec la session ; export ; tableau de bord ---------------------------------
     await ClientSalon.creer({ origin: web, fetch: marked }, { maxMembers: 4, session: SR }); // origine du WebSocket = SHH_ORIGIN
-    etat.export = (await json("GET", "/api/compte/export", undefined, SR)).corps;
-    await admin("GET", "/api/comptes");
-    await admin("POST", "/api/bannis", { filtre: "", page: 0 });
+    etat.export = (await json("GET", "/api/account/export", undefined, SR)).corps;
+    await admin("GET", "/api/accounts");
+    await admin("POST", "/api/banned", { filtre: "", page: 0 });
 
     // ---- B : inscription puis suppression (session récente) ------------------------------------
     B = await inscrire(PSEUDO_B, canon(PSEUDO_B), null);
     ligneB = { credId: B.pk.id, cose: B.pk.cose, vR: W.cleRecupDerivees(B.r).vR as Bytes };
-    expect((await json("POST", "/api/compte/supprimer", {}, B.session)).corps).toEqual({ salons_fermes: 0 });
-    expect((await json("GET", "/api/compte", undefined, B.session)).status).toBe(401);
+    expect((await json("POST", "/api/account/delete", {}, B.session)).corps).toEqual({ salons_fermes: 0 });
+    expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
     etat.colonnes = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c, p.type AS ty FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all());
     etat.dates = await base((db) => ({
       comptes: db.prepare("SELECT cree_jour, compte_des, pseudo_jour, vu_mois FROM comptes").all(),
@@ -317,7 +317,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     for (const l of d.sessions) expect(jour(l.expire_jour) && mois(l.cree_mois)).toBe(true);
   });
 
-  it("requêtes et réponses : rien qui ouvre un coffre ; A_r seulement dans recup ; p_canon seulement où il sert ; X-Shh-Session seulement vers /api/compte/* et POST /api/salons", () => {
+  it("requêtes et réponses : rien qui ouvre un coffre ; A_r seulement dans recup ; p_canon seulement où il sert ; X-Shh-Session seulement vers /api/account/* et POST /api/rooms", () => {
     const hits: string[] = [];
     for (const r of log) {
       const chemin = new URL(r.url).pathname;
@@ -325,15 +325,15 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       for (const l of findIn(Buffer.from(r.url), [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} URL : ${l}`);
       for (const [k, v] of r.headers) {
         if (k === "x-shh-session") {
-          if (!chemin.startsWith("/api/compte") && !(chemin === "/api/salons" && r.method === "POST")) hits.push(`${ou} : X-Shh-Session hors des routes permises`);
+          if (!chemin.startsWith("/api/account") && !(chemin === "/api/rooms" && r.method === "POST")) hits.push(`${ou} : X-Shh-Session hors des routes permises`);
           continue;
         }
         for (const l of findIn(Buffer.from(`${k}: ${v}`), [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} en-tête ${k} : ${l}`);
       }
       const corps = [...jamaisRecus(), ...jetonsN()];
-      if (chemin !== "/api/compte/recup") corps.push(...aR());
-      if (!/^\/api\/compte\/(inscription\/fin|pseudo\/verifier|pseudo)$/.test(chemin)) corps.push(...pCanons());
-      if (!/^\/api\/compte\/(inscription|passkeys)\/fin$/.test(chemin)) corps.push(...aaguids());
+      if (chemin !== "/api/account/recovery") corps.push(...aR());
+      if (!/^\/api\/account\/(signup\/finish|username\/check|username)$/.test(chemin)) corps.push(...pCanons());
+      if (!/^\/api\/account\/(signup|passkeys)\/finish$/.test(chemin)) corps.push(...aaguids());
       for (const l of findIn(r.body, corps)) hits.push(`${ou} corps : ${l}`);
       const rep = Buffer.concat([r.response, Buffer.from(r.responseHeaders)]);
       for (const l of findIn(rep, [...jamaisRecus(), ...aR(), ...pCanons(), ...aaguids()])) hits.push(`${ou} réponse : ${l}`);
@@ -341,11 +341,11 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       if (r.body.includes(Buffer.from('"results"'))) hits.push(`${ou} corps : prf.results`);
     }
     expect(hits).toEqual([]);
-    // Témoins : l'AAGUID est bien dans l'attestation envoyée (et nulle part gardé) ; A_r est bien parti à recup ; le jeton vers POST /api/salons ; p_canon à inscription/fin.
-    expect(log.some((r) => r.url.endsWith("/api/compte/inscription/fin") && findIn(r.body, [octets("AAGUID", A.auth.aaguid)]).length === 1)).toBe(true);
-    expect(log.some((r) => r.url.endsWith("/api/compte/recup") && findIn(r.body, [octets("A_r", A.aR)]).length === 1)).toBe(true);
-    expect(log.some((r) => r.url.endsWith("/api/salons") && r.method === "POST" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
-    expect(log.some((r) => r.url.endsWith("/api/compte/inscription/fin") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
+    // Témoins : l'AAGUID est bien dans l'attestation envoyée (et nulle part gardé) ; A_r est bien parti à recup ; le jeton vers POST /api/rooms ; p_canon à inscription/fin.
+    expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [octets("AAGUID", A.auth.aaguid)]).length === 1)).toBe(true);
+    expect(log.some((r) => r.url.endsWith("/api/account/recovery") && findIn(r.body, [octets("A_r", A.aR)]).length === 1)).toBe(true);
+    expect(log.some((r) => r.url.endsWith("/api/rooms") && r.method === "POST" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
+    expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
   });
 
   it("passkeys, sessions et export : libellés chiffrés, aucun AAGUID, session par la clé marquée", () => {
@@ -397,8 +397,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     try {
       const ref = await fetch(`${s2.origin}/api/inconnue`);
       const refCorps = await ref.text();
-      for (const r of ["inscription/renvoyer", "connexion", "connexion/totp", "reauth", "oubli/debut", "oubli/fin", "mdp", "email/debut", "totp/debut"]) {
-        const w = await fetch(`${s2.origin}/api/compte/${r}`, { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
+      for (const r of ["signup/resend", "connexion", "signin/totp", "reauth", "forgot/begin", "forgot/finish", "mdp", "email/begin", "totp/begin"]) {
+        const w = await fetch(`${s2.origin}/api/account/${r}`, { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
         expect(w.status, r).toBe(ref.status);
         expect(await w.text(), r).toBe(refCorps);
       }

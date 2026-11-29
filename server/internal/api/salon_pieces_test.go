@@ -60,9 +60,9 @@ func pieceHdr(jeton, id string) map[string]string {
 	return map[string]string{"X-Shh-Membre": jeton, "X-Shh-Piece": id}
 }
 
-// creerPieceHTTP : POST /api/salons/pieces ; rend la réponse.
+// creerPieceHTTP : POST /api/rooms/attachments ; rend la réponse.
 func (e *env) creerPieceHTTP(jeton string, bucket int, vocal bool) *httptest.ResponseRecorder {
-	return e.do(req{method: "POST", path: "/api/salons/pieces", hdr: membreHdr(jeton),
+	return e.do(req{method: "POST", path: "/api/rooms/attachments", hdr: membreHdr(jeton),
 		body: mustJSON(map[string]any{"bucket": bucket, "vocal": vocal})})
 }
 
@@ -83,16 +83,16 @@ func (e *env) pieceCreee(t *testing.T, jeton string, bucket int, vocal bool) (id
 }
 
 func (e *env) putPiece(tok string, n int, body []byte) *httptest.ResponseRecorder {
-	return e.do(req{method: "PUT", path: "/api/salons/pieces/segments/" + strconv.Itoa(n), hdr: auth(tok), body: body})
+	return e.do(req{method: "PUT", path: "/api/rooms/attachments/segments/" + strconv.Itoa(n), hdr: auth(tok), body: body})
 }
 
 func (e *env) finaliserPiece(tok string, from, to int) *httptest.ResponseRecorder {
-	return e.do(req{method: "POST", path: "/api/salons/pieces/finalize", hdr: auth(tok),
+	return e.do(req{method: "POST", path: "/api/rooms/attachments/finalize", hdr: auth(tok),
 		body: mustJSON(map[string]int{"fill_from": from, "fill_to": to})})
 }
 
 func (e *env) getPiece(jeton, id string, n int) *httptest.ResponseRecorder {
-	return e.do(req{method: "GET", path: "/api/salons/pieces/segments/" + strconv.Itoa(n), hdr: pieceHdr(jeton, id)})
+	return e.do(req{method: "GET", path: "/api/rooms/attachments/segments/" + strconv.Itoa(n), hdr: pieceHdr(jeton, id)})
 }
 
 // envoyerPiece : tous les segments d'un palier (aléatoires), finalisés sans bourrage.
@@ -146,15 +146,15 @@ func TestPieceEnvoiLecture(t *testing.T) {
 	// En-têtes mal formés.
 	expect(t, e.getPiece(j[1], id[:21], 0), 400, badRequest)
 	expect(t, e.getPiece("court", id, 0), 400, badRequest)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/pieces/segments/0", hdr: membreHdr(j[1])}), 400, badRequest)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/attachments/segments/0", hdr: membreHdr(j[1])}), 400, badRequest)
 	expect(t, e.creerPieceHTTP("court", 1, false), 400, badRequest)
 	for _, b := range []string{`{"bucket":1}`, `{"vocal":false}`, `{"bucket":1,"vocal":false,"x":1}`, `{"bucket":1,"vocal":null}`} {
-		expect(t, e.do(req{method: "POST", path: "/api/salons/pieces", hdr: membreHdr(j[0]), body: []byte(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/rooms/attachments", hdr: membreHdr(j[0]), body: []byte(b)}), 400, badRequest)
 	}
 	expect(t, e.creerPieceHTTP(j[0], 16385, false), 400, badRequest)
 	expect(t, e.creerPieceHTTP(j[0], 160, true), 400, badRequest)
 	expect(t, e.finaliserPiece("x.y", 0, 0), 404, notFound)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/pieces/finalize", hdr: auth(tok), body: []byte(`{"fill_from":0}`)}),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/attachments/finalize", hdr: auth(tok), body: []byte(`{"fill_from":0}`)}),
 		400, badRequest)
 	// Membre inconnu : 404 uniforme.
 	expect(t, e.creerPieceHTTP(enc.EncodeToString(rnd(32)), 1, false), 404, notFound)
@@ -172,7 +172,7 @@ func TestSegmentMauvaiseTaille(t *testing.T) {
 	expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(16, 0)-1)), 400, badRequest)
 	expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(16, 0)+1)), 400, badRequest)
 	expect(t, e.putPiece(tok, 1, rnd(share.SegmentSize(16, 0))), 400, badRequest)
-	expect(t, e.do(req{method: "PUT", path: "/api/salons/pieces/segments/01", hdr: auth(tok), body: rnd(10)}), 400, badRequest)
+	expect(t, e.do(req{method: "PUT", path: "/api/rooms/attachments/segments/01", hdr: auth(tok), body: rnd(10)}), 400, badRequest)
 	expect(t, e.putPiece("x.y", 0, rnd(share.SegmentSize(16, 0))), 404, notFound)
 	expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(16, 0))), 204, "")
 }
@@ -223,7 +223,7 @@ func slowGETPiece(t *testing.T, srv *httptest.Server, jeton, id string, n int) n
 	if tc, ok := cn.(*net.TCPConn); ok {
 		tc.SetReadBuffer(4096)
 	}
-	fmt.Fprintf(cn, "GET /api/salons/pieces/segments/%d HTTP/1.1\r\nHost: x\r\nX-Shh-Membre: %s\r\nX-Shh-Piece: %s\r\n"+
+	fmt.Fprintf(cn, "GET /api/rooms/attachments/segments/%d HTTP/1.1\r\nHost: x\r\nX-Shh-Membre: %s\r\nX-Shh-Piece: %s\r\n"+
 		"X-Shh-Client-IP: 2001:db8::1\r\n\r\n", n, jeton, id)
 	return cn
 }

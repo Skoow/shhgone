@@ -21,15 +21,15 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 	corps := mustJSON(map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""})
 	for i, ct := range []string{"", "text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
 		"multipart/form-data", "application/json; charset=utf-8", "Application/JSON"} {
-		w := e.do(req{method: "POST", path: "/api/compte/recup", remote: fmt.Sprintf("203.0.113.64:%d", i+1), body: corps,
+		w := e.do(req{method: "POST", path: "/api/account/recovery", remote: fmt.Sprintf("203.0.113.64:%d", i+1), body: corps,
 			hdr: map[string]string{"Content-Type": ct}})
 		expect(t, w, 400, badRequest)
 	}
 	for i := 0; i < limits.RecupPer64; i++ {
-		e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.64:1", body: corps,
+		e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.64:1", body: corps,
 			hdr: map[string]string{"Content-Type": "text/plain"}})
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.64:1",
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.64:1",
 		body: mustJSON(e.preuve(t, "203.0.113.64:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}), 200, "")
 	// Routes des partages (readJSONMax) : de même.
 	w := e.do(req{method: "POST", path: "/api/shares/unlock", body: []byte(`{"proof":"x"}`),
@@ -56,7 +56,7 @@ func TestAutreSiteRefuse(t *testing.T) {
 			t.Fatalf("Sec-Fetch-Site %q : %d", v, w.Code)
 		}
 	}
-	if w := e.do(req{method: "POST", path: "/api/paiement/webhook/stripe", remote: ip, body: []byte(`{}`),
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`),
 		hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}}); w.Code == 403 {
 		t.Fatal("webhook refusé comme requête d'un autre site")
 	}
@@ -68,7 +68,7 @@ func TestWebhooksPlafondPropre(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "198.51.100.9:443"
 	for i := range limits.RequestsPerMin + 20 {
-		if w := e.do(req{method: "POST", path: "/api/paiement/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
+		if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
 			t.Fatalf("webhook %d : 429 (limite des requêtes ordinaires)", i+1)
 		}
 	}
@@ -76,9 +76,9 @@ func TestWebhooksPlafondPropre(t *testing.T) {
 		t.Fatal("les webhooks ont pris sur les requêtes ordinaires")
 	}
 	for range limits.WebhooksPerMin {
-		e.do(req{method: "POST", path: "/api/paiement/webhook/stripe", remote: ip, body: []byte(`{}`)})
+		e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)})
 	}
-	if w := e.do(req{method: "POST", path: "/api/paiement/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
 		t.Fatal("plafond des webhooks sans effet :", w.Code)
 	}
 }

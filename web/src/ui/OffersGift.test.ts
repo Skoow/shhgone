@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Accès offert (/offres/offert#<pass>, conception du paiement, « Accès offerts ») : le pass est
-// lu puis effacé de l'adresse avant tout effet, vérifié par POST /api/paiement/etat (X-Shh-Pass,
+// Accès offert (/pricing/gift#<pass>, conception du paiement, « Accès offerts ») : le pass est
+// lu puis effacé de l'adresse avant tout effet, vérifié par POST /api/payment/status (X-Shh-Pass,
 // jamais dans l'adresse), rangé sur l'appareil comme un pass payé (origine « offert »), puis dans
 // le compte s'il est ouvert ; erreurs : lien invalide, révoqué, terminé, serveur muet.
 import { flushSync, mount, unmount } from "svelte";
@@ -29,7 +29,7 @@ function serveur(etat: Record<string, unknown> | null) {
 }
 
 function ouvrir(hash: string, props: Record<string, unknown>) {
-  history.replaceState(null, "", "/offres/offert" + hash);
+  history.replaceState(null, "", "/pricing/gift" + hash);
   app = mount(OffersGift as never, { target: document.body, props }) as Record<string, unknown>;
 }
 const vue = () => document.querySelector("[data-gift]")?.getAttribute("data-gift");
@@ -59,7 +59,7 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));
     expect(s.appels).toHaveLength(1);
-    expect(s.appels[0]!.url).toBe("https://shh.test/api/paiement/etat");
+    expect(s.appels[0]!.url).toBe("https://shh.test/api/payment/status");
     expect(s.appels[0]!.headers["X-Shh-Pass"]).toBe(P);
     expect(s.appels[0]!.url).not.toContain(P);
     expect(String(s.appels[0]!.body ?? "")).not.toContain(P);
@@ -100,8 +100,8 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));
     expect(document.querySelector('[data-account="aucun"]')).not.toBeNull();
-    expect(document.querySelector<HTMLAnchorElement>("[data-signin]")!.getAttribute("href")).toBe("/compte/connexion");
-    expect(document.querySelector<HTMLAnchorElement>("[data-signup]")!.getAttribute("href")).toBe("/compte/inscription");
+    expect(document.querySelector<HTMLAnchorElement>("[data-signin]")!.getAttribute("href")).toBe("/account/sign-in");
+    expect(document.querySelector<HTMLAnchorElement>("[data-signup]")!.getAttribute("href")).toBe("/account/sign-up");
     expect(ranger).not.toHaveBeenCalled();
     expect(await lirePasses(idb)).toHaveLength(1);
   });

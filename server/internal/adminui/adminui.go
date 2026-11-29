@@ -163,22 +163,22 @@ type file struct {
 // New : gestionnaire de l'écouteur d'administration.
 //
 //	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
-//	GET  /api/etat                  état agrégé (State)
-//	POST /api/geler, /api/degeler   gel et dégel des créations
-//	POST /api/detruire              lien signalé dans le CORPS (text/plain), jamais dans l'URL
-//	GET  /api/signalements          salons signalés en cours, par ref éphémère
-//	POST /api/salons/action         { ref, action, duree_jours?, motif? }
-//	POST /api/bannis                { filtre, page } (liste ; jamais de paramètre d'URL)
-//	POST /api/bannis/action         { id, action, jusqu? }
-//	POST /api/bannir                { lien, duree_jours, motif }
-//	GET  /api/comptes               agrégats des comptes
-//	GET  /api/paiement              agrégats du paiement (SHH_PAIEMENT=1)
-//	POST /api/paiement/suspendre    ventes suspendues jusqu'au redémarrage (réversible)
-//	POST /api/paiement/retablir     ventes rétablies
-//	POST /api/paiement/offrir       { duree, nom? } : accès offert créé, lien rendu une seule fois
-//	GET  /api/paiement/offerts      accès offerts (empreinte, nom, jours, jetons, état ; jamais le pass)
-//	POST /api/paiement/offerts/revoquer { id } : accès offert révoqué
-//	POST /api/paiement/offerts/nommer { id, nom } : nom de l'exploitant posé ou effacé (vide)
+//	GET  /api/state                  état agrégé (State)
+//	POST /api/freeze, /api/unfreeze   gel et dégel des créations
+//	POST /api/destroy              lien signalé dans le CORPS (text/plain), jamais dans l'URL
+//	GET  /api/reports          salons signalés en cours, par ref éphémère
+//	POST /api/rooms/action         { ref, action, duree_jours?, motif? }
+//	POST /api/banned                { filtre, page } (liste ; jamais de paramètre d'URL)
+//	POST /api/banned/action         { id, action, jusqu? }
+//	POST /api/ban                { lien, duree_jours, motif }
+//	GET  /api/accounts               agrégats des comptes
+//	GET  /api/payment              agrégats du paiement (SHH_PAIEMENT=1)
+//	POST /api/payment/suspend    ventes suspendues jusqu'au redémarrage (réversible)
+//	POST /api/payment/restore     ventes rétablies
+//	POST /api/payment/gift       { duree, nom? } : accès offert créé, lien rendu une seule fois
+//	GET  /api/payment/gifts      accès offerts (empreinte, nom, jours, jetons, état ; jamais le pass)
+//	POST /api/payment/gifts/revoke { id } : accès offert révoqué
+//	POST /api/payment/gifts/nommer { id, nom } : nom de l'exploitant posé ou effacé (vide)
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
 // longueur, route inconnue, mauvaise méthode, pair hors boucle locale, requête relayée, hôte
@@ -283,54 +283,54 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
-	case "GET /api/etat":
+	case "GET /api/state":
 		st, err := a.c.State()
 		if err != nil {
 			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 			return
 		}
 		writeJSON(w, a.ralentirEtat(st))
-	case "POST /api/geler":
+	case "POST /api/freeze":
 		a.act(w, r, a.c.Freeze)
-	case "POST /api/degeler":
+	case "POST /api/unfreeze":
 		a.act(w, r, a.c.Unfreeze)
-	case "POST /api/detruire":
+	case "POST /api/destroy":
 		a.destroy(w, r)
-	case "GET /api/signalements":
+	case "GET /api/reports":
 		if a.c.Signales == nil {
 			refuse(w)
 			return
 		}
 		a.signalements(w)
-	case "POST /api/salons/action":
+	case "POST /api/rooms/action":
 		if a.c.Signales == nil || a.c.ActionSalon == nil {
 			refuse(w)
 			return
 		}
 		a.actionSalon(w, r)
-	case "POST /api/bannis", "POST /api/bannis/action", "POST /api/bannir", "GET /api/comptes":
+	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "GET /api/accounts":
 		if a.c.Comptes == nil {
 			refuse(w)
 			return
 		}
 		switch r.URL.Path {
-		case "/api/bannis":
+		case "/api/banned":
 			a.bannisListe(w, r)
-		case "/api/bannis/action":
+		case "/api/banned/action":
 			a.bannisAction(w, r)
-		case "/api/bannir":
+		case "/api/ban":
 			a.bannir(w, r)
 		default:
 			a.comptes(w)
 		}
-	case "GET /api/paiement", "POST /api/paiement/suspendre", "POST /api/paiement/retablir":
+	case "GET /api/payment", "POST /api/payment/suspend", "POST /api/payment/restore":
 		if a.c.Paiement == nil {
 			refuse(w)
 			return
 		}
 		a.paiement(w, r)
-	case "GET /api/paiement/offerts", "POST /api/paiement/offrir", "POST /api/paiement/offerts/revoquer",
-		"POST /api/paiement/offerts/nommer":
+	case "GET /api/payment/gifts", "POST /api/payment/gift", "POST /api/payment/gifts/revoke",
+		"POST /api/payment/gifts/nommer":
 		if a.c.Paiement == nil || !a.c.Paiement.offertsActifs() {
 			refuse(w)
 			return

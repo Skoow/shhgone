@@ -41,7 +41,7 @@ describe("Salon prêt : Mes partages", () => {
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent).toContain("Retrouvez ce salon dans Mes salons");
     const a = k.querySelector<HTMLAnchorElement>("a[data-shares-link]")!;
-    expect(a.getAttribute("href")).toBe("/salons");
+    expect(a.getAttribute("href")).toBe("/rooms");
     expect(a.target).toBe("_blank");
     expect(k.textContent).toContain(fr["ready.kept.device"]);
     const [p] = await tousLesPartages();

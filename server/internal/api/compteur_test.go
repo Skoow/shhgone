@@ -59,7 +59,7 @@ type reponseBrute struct {
 // connexionBrute : connexion/debut puis connexion/fin, réponse rendue sans contrôle.
 func (e envCompte) connexionBrute(t *testing.T, remote string, in inscrit) reponseBrute {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/compte/connexion/debut", remote: remote, body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remote, body: []byte(`{}`)})
 	expect(t, w, 200, "")
 	var d struct {
 		Etape   string          `json:"etape"`
@@ -70,7 +70,7 @@ func (e envCompte) connexionBrute(t *testing.T, remote string, in inscrit) repon
 	if err != nil {
 		t.Fatal(err)
 	}
-	w = e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
+	w = e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
 		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
 	return reponseBrute{w.Code, w.Body.String()}
 }

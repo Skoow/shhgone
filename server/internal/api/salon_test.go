@@ -94,18 +94,18 @@ func acces(k keys) map[string]string {
 func (e *env) creerSalon(t *testing.T, k keys, maxMembers int) *httptest.ResponseRecorder {
 	t.Helper()
 	alt, shown := e.captchaFor(t, "")
-	w := e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(maxMembers, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(maxMembers, alt, shown))})
 	expect(t, w, 201, "")
 	return w
 }
 
-// rejoindre : POST /api/salons/rejoindre avec la preuve de k ; createur ajoute X-Shh-Manage.
+// rejoindre : POST /api/rooms/join avec la preuve de k ; createur ajoute X-Shh-Manage.
 func (e *env) rejoindre(k keys, createur bool) *httptest.ResponseRecorder {
 	h := acces(k)
 	if createur {
 		h["X-Shh-Manage"] = enc.EncodeToString(k.gestion)
 	}
-	return e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: h,
+	return e.do(req{method: "POST", path: "/api/rooms/join", hdr: h,
 		body: mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve)})})
 }
 
@@ -118,7 +118,7 @@ func clesDe(m map[string]any) []string {
 	return ks
 }
 
-// Salon désactivé (SHH_SALONS=0) : aucune route /api/salons/*, réponse identique octet pour
+// Salon désactivé (SHH_SALONS=0) : aucune route /api/rooms/*, réponse identique octet pour
 // octet (code, en-têtes, corps) à celle d'une route inconnue.
 func TestRoutesSalonAbsentes(t *testing.T) {
 	for _, sal := range []Salons{{}, {Origin: "https://shhdrop.app"}} {
@@ -128,14 +128,14 @@ func TestRoutesSalonAbsentes(t *testing.T) {
 		expect(t, ref, 404, notFound)
 		k := newKeys()
 		for _, r := range []req{
-			{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, "a", "b"))},
-			{method: "GET", path: "/api/salons/ws"},
-			{method: "GET", path: "/api/salons/meta", hdr: acces(k)},
-			{method: "POST", path: "/api/salons/rejoindre", hdr: acces(k), body: []byte(`{"proof":"x"}`)},
-			{method: "GET", path: "/api/salons/gestion", hdr: manage(k)},
-			{method: "POST", path: "/api/salons/reglages", hdr: manage(k), body: []byte(`{"max_members":3}`)},
-			{method: "POST", path: "/api/salons/detruire", hdr: manage(k), body: []byte(`{}`)},
-			{method: "POST", path: "/api/salons/signaler", hdr: map[string]string{"X-Shh-Membre": enc.EncodeToString(rnd(32))},
+			{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, "a", "b"))},
+			{method: "GET", path: "/api/rooms/ws"},
+			{method: "GET", path: "/api/rooms/meta", hdr: acces(k)},
+			{method: "POST", path: "/api/rooms/join", hdr: acces(k), body: []byte(`{"proof":"x"}`)},
+			{method: "GET", path: "/api/rooms/manage", hdr: manage(k)},
+			{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":3}`)},
+			{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)},
+			{method: "POST", path: "/api/rooms/report", hdr: map[string]string{"X-Shh-Membre": enc.EncodeToString(rnd(32))},
 				body: []byte(`{}`)},
 		} {
 			w := e.do(r)
@@ -145,10 +145,10 @@ func TestRoutesSalonAbsentes(t *testing.T) {
 			}
 		}
 	}
-	// Salon actif : une route inconnue sous /api/salons/ reste la 404 uniforme.
+	// Salon actif : une route inconnue sous /api/rooms/ reste la 404 uniforme.
 	e, _ := salonEnv(t)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/inconnu"}), 404, notFound)
-	expect(t, e.do(req{method: "DELETE", path: "/api/salons"}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/unknown"}), 404, notFound)
+	expect(t, e.do(req{method: "DELETE", path: "/api/rooms"}), 404, notFound)
 }
 
 func TestCreerSalonHTTP(t *testing.T) {
@@ -156,11 +156,11 @@ func TestCreerSalonHTTP(t *testing.T) {
 	k := newKeys()
 	alt, shown := e.captchaFor(t, "")
 	body := k.salonBody(3, alt, shown)
-	w := e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(body)})
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(body)})
 	// 10:02:03 + 1 h = 11:02:03, arrondi au quart d'heure : 11:15:00, soit 4 377 s.
 	expect(t, w, 201, `{"expires_in_s":4377}`)
 	// Meta : exactement expires_in_s, salt (celui envoyé), kdf_ops, kdf_mem.
-	mw := e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)})
+	mw := e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)})
 	expect(t, mw, 200, "")
 	m := jsonOf(t, mw)
 	if got := clesDe(m); !reflect.DeepEqual(got, []string{"expires_in_s", "kdf_mem", "kdf_ops", "salt"}) {
@@ -170,15 +170,15 @@ func TestCreerSalonHTTP(t *testing.T) {
 		t.Fatalf("meta : %v", m)
 	}
 	// Meta avec un en-tête mal formé : 400 (comme les partages).
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: map[string]string{"X-Shh-Access": "court"}}), 400, badRequest)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta"}), 400, badRequest)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: map[string]string{"X-Shh-Access": "court"}}), 400, badRequest)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta"}), 400, badRequest)
 }
 
 func TestCreerSalonSansCaptcha(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
 	post := func(b map[string]any) *httptest.ResponseRecorder {
-		return e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(b)})
+		return e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(b)})
 	}
 	expect(t, post(k.salonBody(2, "", "")), 400, badRequest)
 	alt, shown := e.captchaFor(t, "")
@@ -200,7 +200,7 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 	if err := os.WriteFile(e.svc.FrozenFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}),
 		503, `{"error":"frozen"}`)
 	os.Remove(e.svc.FrozenFile)
 	for _, bad := range []func(map[string]any){
@@ -218,19 +218,19 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 	} {
 		b := k.salonBody(2, alt, shown)
 		bad(b)
-		expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(b)}), 400, badRequest)
 	}
 	// X-Shh-Access = X-Shh-Manage, en-tête absent ou mal formé : 400.
 	same := map[string]string{"X-Shh-Access": enc.EncodeToString(k.acces), "X-Shh-Manage": enc.EncodeToString(k.acces)}
 	for _, h := range []map[string]string{same, acces(k), manage(k), {"X-Shh-Access": "x", "X-Shh-Manage": "y"}} {
-		expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: h, body: mustJSON(k.salonBody(2, alt, shown))}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: h, body: mustJSON(k.salonBody(2, alt, shown))}), 400, badRequest)
 	}
 	// Le défi sert encore : rien n'a été consommé.
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}),
 		201, `{"expires_in_s":4377}`)
 	// Et une seule fois.
 	k2 := newKeys()
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}),
 		400, badRequest)
 }
 
@@ -241,7 +241,7 @@ func TestCreerSalonQuota(t *testing.T) {
 	}
 	k := newKeys()
 	alt, shown := e.captchaFor(t, "")
-	w := e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
 	now := e.clk.Now()
 	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
 	secs := strconv.FormatInt(int64(midnight.Sub(now)/time.Second), 10)
@@ -251,7 +251,7 @@ func TestCreerSalonQuota(t *testing.T) {
 	}
 	// Une autre connexion n'est pas touchée.
 	alt, shown = e.captchaFor(t, "198.51.100.20:1")
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown)),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown)),
 		remote: "198.51.100.20:1"}), 201, "")
 	// Le lendemain : de nouveau permis.
 	e.clk.Add(midnight.Sub(e.clk.Now()))
@@ -265,17 +265,17 @@ func TestCreerSalonConflit(t *testing.T) {
 	e.creerSalon(t, k, 2)
 	for _, k2 := range []keys{{k.acces, rnd(32), rnd(32)}, {rnd(32), rnd(32), k.gestion}} {
 		alt, shown := e.captchaFor(t, "")
-		expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}),
+		expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}),
 			400, badRequest)
 	}
 	// Le salon existant est intact.
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 200, "")
 	// 1 + 2 conflits + 2 = 5 : la suivante est refusée.
 	e.creerSalon(t, newKeys(), 2)
 	e.creerSalon(t, newKeys(), 2)
 	k3 := newKeys()
 	alt, shown := e.captchaFor(t, "")
-	w := e.do(req{method: "POST", path: "/api/salons", hdr: k3.createHdr(), body: mustJSON(k3.salonBody(2, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k3.createHdr(), body: mustJSON(k3.salonBody(2, alt, shown))})
 	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
 		t.Fatalf("6e création : %d %q", w.Code, w.Body.String())
 	}
@@ -310,7 +310,7 @@ func TestJSONStrict(t *testing.T) {
 		if bytes.Equal(b, good) {
 			t.Fatalf("%s : corps inchangé", name)
 		}
-		w := e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: b})
+		w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: b})
 		if w.Code != 400 || strings.TrimSpace(w.Body.String()) != badRequest {
 			t.Errorf("%s : %d %q", name, w.Code, w.Body.String())
 		}
@@ -323,13 +323,13 @@ func TestJSONStrict(t *testing.T) {
 		"nombre":   `{"proof":1}`,
 		"vide":     `{}`,
 	} {
-		w := e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: acces(k), body: []byte(b)})
+		w := e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), body: []byte(b)})
 		if w.Code != 400 || strings.TrimSpace(w.Body.String()) != badRequest {
 			t.Errorf("rejoindre %s : %d %q", name, w.Code, w.Body.String())
 		}
 	}
 	// Le corps correct passe encore (le défi n'a pas été consommé).
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: good}), 201, "")
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: good}), 201, "")
 }
 
 // En-tête secret présent deux fois : 400, jamais la première ou la dernière valeur.
@@ -338,11 +338,11 @@ func TestEnTetesDoubles(t *testing.T) {
 	k := newKeys()
 	e.creerSalon(t, k, 2)
 	for _, c := range []struct{ method, path, name, body string }{
-		{"GET", "/api/salons/meta", "X-Shh-Access", ""},
-		{"POST", "/api/salons/rejoindre", "X-Shh-Access", `{"proof":"` + enc.EncodeToString(k.preuve) + `"}`},
-		{"POST", "/api/salons/rejoindre", "X-Shh-Manage", `{"proof":"` + enc.EncodeToString(k.preuve) + `"}`},
-		{"GET", "/api/salons/gestion", "X-Shh-Manage", ""},
-		{"POST", "/api/salons/reglages", "X-Shh-Manage", `{"max_members":3}`},
+		{"GET", "/api/rooms/meta", "X-Shh-Access", ""},
+		{"POST", "/api/rooms/join", "X-Shh-Access", `{"proof":"` + enc.EncodeToString(k.preuve) + `"}`},
+		{"POST", "/api/rooms/join", "X-Shh-Manage", `{"proof":"` + enc.EncodeToString(k.preuve) + `"}`},
+		{"GET", "/api/rooms/manage", "X-Shh-Manage", ""},
+		{"POST", "/api/rooms/settings", "X-Shh-Manage", `{"max_members":3}`},
 	} {
 		hr := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
 		hr.RemoteAddr = "203.0.113.7:4444"
@@ -362,14 +362,14 @@ func TestEnTetesDoubles(t *testing.T) {
 func TestMetaUniforme(t *testing.T) {
 	e, _ := salonEnv(t)
 	meta := func(k keys) *httptest.ResponseRecorder {
-		return e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)})
+		return e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)})
 	}
 	inconnu := meta(newKeys())
 	expect(t, inconnu, 404, notFound)
 	detruit, echu := newKeys(), newKeys()
 	e.creerSalon(t, detruit, 2)
 	e.creerSalon(t, echu, 2)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(detruit), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(detruit), body: []byte(`{}`)}), 200, `{}`)
 	gone := meta(detruit)
 	expect(t, meta(echu), 200, "")
 	e.clk.Add(2 * time.Hour)
@@ -383,7 +383,7 @@ func TestMetaUniforme(t *testing.T) {
 	// Rejoindre et gestion d'un salon détruit ou échu : même 404.
 	expect(t, e.rejoindre(detruit, false), 404, notFound)
 	expect(t, e.rejoindre(echu, true), 404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(echu)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(echu)}), 404, notFound)
 }
 
 func TestRejoindreHTTP(t *testing.T) {
@@ -432,10 +432,10 @@ func TestRejoindreHTTP(t *testing.T) {
 	h := acces(k)
 	h["X-Shh-Manage"] = enc.EncodeToString(rnd(32))
 	body := mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve)})
-	expect(t, e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: h, body: body}), 400, badRequest)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/join", hdr: h, body: body}), 400, badRequest)
 	h["X-Shh-Manage"] = "abc"
-	expect(t, e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: h, body: body}), 400, badRequest)
-	gw := e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(k)})
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/join", hdr: h, body: body}), 400, badRequest)
+	gw := e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
 	if jsonOf(t, gw)["present"] != 2.0 {
 		t.Fatalf("gestion : %q", gw.Body.String())
 	}
@@ -474,9 +474,9 @@ func TestRejoindreLimite(t *testing.T) {
 		t.Fatalf("Retry-After = %q, attendu %s", w.Header().Get("Retry-After"), secs)
 	}
 	// Une requête mal formée n'est ni comptée ni limitée par le quota des entrées.
-	expect(t, e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: acces(k), body: []byte(`{}`)}), 400, badRequest)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), body: []byte(`{}`)}), 400, badRequest)
 	// Autre connexion : permise ; heure suivante : de nouveau permis.
-	expect(t, e.do(req{method: "POST", path: "/api/salons/rejoindre", hdr: acces(k), remote: "198.51.100.30:1",
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), remote: "198.51.100.30:1",
 		body: mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve)})}), 404, notFound)
 	e.clk.Add(time.Duration(3600-now.Unix()%3600) * time.Second)
 	expect(t, e.rejoindre(k, false), 404, notFound)
@@ -497,18 +497,18 @@ func TestGestionHTTP(t *testing.T) {
 	k := newKeys()
 	e.creerSalon(t, k, 4)
 	g := func() *httptest.ResponseRecorder {
-		return e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(k)})
+		return e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
 	}
 	expect(t, g(), 200, `{"expires_in_s":4377,"present":0}`)
 	expect(t, e.rejoindre(k, true), 200, "")
 	expect(t, e.rejoindre(k, false), 200, "")
 	expect(t, g(), 200, `{"expires_in_s":4377,"present":2}`)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(newKeys())}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(newKeys())}), 404, notFound)
 	// K_accès à la place de S_gestion : introuvable.
-	expect(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: map[string]string{"X-Shh-Manage": enc.EncodeToString(k.acces)}}),
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: map[string]string{"X-Shh-Manage": enc.EncodeToString(k.acces)}}),
 		404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: map[string]string{"X-Shh-Manage": "x"}}), 400, badRequest)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/gestion"}), 400, badRequest)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: map[string]string{"X-Shh-Manage": "x"}}), 400, badRequest)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage"}), 400, badRequest)
 }
 
 // failSalon : réponses fixes, sans détail de l'erreur reçue.
@@ -561,7 +561,7 @@ func TestCreerSalonBusyRembourse(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		k := newKeys()
 		alt, shown := e.captchaFor(t, "")
-		w := e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
+		w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
 		expect(t, w, 503, `{"error":"busy","retry_after_s":5}`)
 		if w.Header().Get("Retry-After") != "5" {
 			t.Fatalf("Retry-After = %q", w.Header().Get("Retry-After"))
@@ -588,7 +588,7 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 	const r1, r2 = "[2001:db8:77:1::1]:443", "[2001:db8:77:2::1]:443"
 	creer := func(remote string, k keys) *httptest.ResponseRecorder {
 		alt, shown := e.captchaFor(t, remote)
-		return e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown)),
+		return e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown)),
 			remote: remote})
 	}
 	var premier keys
@@ -617,7 +617,7 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 		e.srv.lim.RefundSalonCreate(a2)
 	}
 	// Destruction : une place revient.
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(premier), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(premier), body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.rejoindre(premier, false), 404, notFound)
 	expect(t, creer(r2, newKeys()), 201, "")
 	if w := creer(r2, newKeys()); w.Code != 429 {

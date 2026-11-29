@@ -61,7 +61,7 @@
     dayOf?: () => { fits: (segments: number) => boolean; left: number } | undefined;
     onretry?: (id: string) => void;
     removing?: number;
-    /** Page d'envoi « /envoyer » (retours DROP) : composeur affiché même vide, grand cadre de dépôt au centre. */
+    /** Page d'envoi « /send » (retours DROP) : composeur affiché même vide, grand cadre de dépôt au centre. */
     sendPage?: boolean;
     /** Mot de passe généré, à chaque changement : K_mdp calculé pendant la composition (spec §29.4.4). */
     onpassword?: (password: string | null) => void;
@@ -195,7 +195,7 @@
   function addAct(id: AddId, live = sheetActions.find((a) => a.id === id)?.live ?? false) {
     // Salon : sa page de création ; « bientôt » sans __SALONS__ (démo, site sans compte).
     if (id === "room") {
-      if (__SALONS__) return navigate("/salon/nouveau");
+      if (__SALONS__) return navigate("/room/new");
       say(t("tabs.soon.chat"));
     } else if (id === "note") openEditor(null, "");
     else if (id === "files") filesIn?.click();
@@ -339,17 +339,17 @@
   function pickFromHome() {
     filesIn?.click();
     chrome.spot = "drop";
-    navigate("/envoyer");
+    navigate("/send");
   }
   // Accueil, « Ou créez sur place » : la page d'envoi s'ouvre avec ce geste déjà
   // lancé (caméra, enregistreur) ; Salon (bientôt) : sa tuile est mise en avant, et dit « bientôt ».
   function make(g: "media" | "vocal" | "room") {
     if (g === "room") {
-      if (__SALONS__) return navigate("/salon/nouveau");
+      if (__SALONS__) return navigate("/room/new");
       chrome.spot = "make";
       say(t("tabs.soon.chat"));
     } else chrome.pending = g;
-    navigate("/envoyer");
+    navigate("/send");
   }
   $effect(() => {
     const s = chrome.spot;
@@ -687,7 +687,7 @@
   <div class={["app", { narrow }]} data-composer {@attach fitViewport}>
     <div class="list-col">
       <!-- Offres :
-           Gratuit, Plus, Pro et leurs limites, « bientôt », lien vers /offres (nouvel onglet si la
+           Gratuit, Plus, Pro et leurs limites, « bientôt », lien vers /pricing (nouvel onglet si la
            liste n'est pas vide : elle serait perdue en quittant la page). Téléphone : avant la
            carte « Votre envoi » entière, jamais entre ses boutons et son compteur ;
            ordinateur : au-dessus de « Chiffrer et envoyer », la liste garde sa hauteur. -->
@@ -856,7 +856,7 @@
 <input bind:this={photoIn} type="file" accept="image/*" capture="environment" hidden tabindex="-1" onchange={(e) => picked(e.currentTarget, "photo")} />
 <input bind:this={videoIn} type="file" accept="video/*" capture="environment" hidden tabindex="-1" onchange={(e) => picked(e.currentTarget, "video")} />
 
-<!-- « Commencer » (accueil) mène à la page d'envoi « /envoyer » (retours DROP). -->
+<!-- « Commencer » (accueil) mène à la page d'envoi « /send » (retours DROP). -->
 <Home {active} compact={shown} onpick={pickFromHome} children={shown ? app : undefined} onfiles={(f, s, folders) => void addFiles(f, s, folders)} onmake={make} />
 
 <Sheet bind:open={editorOpen} title={editorId ? t("text.title.edit") : t("text.title.new")}>

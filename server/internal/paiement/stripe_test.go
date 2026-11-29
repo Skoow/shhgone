@@ -68,7 +68,7 @@ func TestStripeCreerPaiementUnique(t *testing.T) {
 	s, f, _ := nouveauStripeTest(t, true)
 	f.rep = `{"id":"cs_test_a1","object":"checkout.session","url":"https://checkout.stripe.com/c/pay/cs_test_a1#fid"}`
 	d := Demande{Commande: cmdTest, Formule: Formule{Pro, JoursAn, false, Carte}, Pays: "DE",
-		Retour: "https://shhgone.test/offres/retour", RenonciationHeure: 1795000000}
+		Retour: "https://shhgone.test/pricing/return", RenonciationHeure: 1795000000}
 	ses, err := s.Creer(context.Background(), d)
 	if err != nil || ses.URL != "https://checkout.stripe.com/c/pay/cs_test_a1#fid" || ses.Abonnement != "" {
 		t.Fatal(ses, err)

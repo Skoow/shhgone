@@ -61,7 +61,7 @@ describe("suivi en direct de Mes partages", () => {
     await m.r.suivre();
     expect(m.d.surveiller).not.toHaveBeenCalled();
     const n = await monter([[etat(1)]]);
-    await n.s.ajouter({ sorte: "salon", gestion: "https://shhgone.test/salon#s" + "s".repeat(43), invitation: "https://shhgone.test/salon#c" + "c".repeat(43), creeLe: T0, echeance: T0 + 86_400_000 });
+    await n.s.ajouter({ sorte: "salon", gestion: "https://shhgone.test/room#s" + "s".repeat(43), invitation: "https://shhgone.test/room#c" + "c".repeat(43), creeLe: T0, echeance: T0 + 86_400_000 });
     await n.s.ajouter(envoi("z", { echeance: T0 - 1 }));
     await n.r.suivre();
     expect(n.d.surveiller).not.toHaveBeenCalled();

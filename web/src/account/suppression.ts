@@ -2,12 +2,12 @@
 // du propriétaire du 28 novembre : supprimer le compte supprime toujours l'abonnement aussi). On
 // supprime ce dont la personne est l'auteur ou l'admin, et rien de plus n'est promis. Ordre :
 // (a) pour chaque pass connu (coffre privé et appareil, abonnements.ts) : arrêt du renouvellement
-//     chez le prestataire (POST /api/paiement/resilier ; pas pour un accès offert), sinon la
+//     chez le prestataire (POST /api/payment/cancel ; pas pour un accès offert), sinon la
 //     personne resterait prélevée ;
-// (b) révocation du pass sur le serveur (POST /api/paiement/revoquer) : il ne marche plus nulle
+// (b) révocation du pass sur le serveur (POST /api/payment/revoke) : il ne marche plus nulle
 //     part, y compris sur ses autres appareils. Un échec de (a) ou (b) arrête TOUT avant la
 //     suppression du compte (ErreurAbonnement : « Réessayer » ; les deux appels sont idempotents) ;
-// (c) POST /api/compte/supprimer : le serveur ferme les salons créés, efface les lignes, les deux
+// (c) POST /api/account/delete : le serveur ferme les salons créés, efface les lignes, les deux
 //     coffres (et le pass qu'y était rangé) et l'empreinte du pseudo ;
 // (d) l'appareil oublie le compte et les pass traités (et ses jetons), puis efface TOUTES ses
 //     autres données du site (décision du propriétaire, 28 novembre : plus de case ; l'appareil

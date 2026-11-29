@@ -1,5 +1,5 @@
 // Accueil (UI §9.1, §20.4 ; UI §25) : titre mot par mot, cases cochées,
-// infographie, boutons du héros (qui mènent à la page d'envoi « /envoyer » ; Photo ou
+// infographie, boutons du héros (qui mènent à la page d'envoi « /send » ; Photo ou
 // vidéo, Vocal, Note), voile de dépôt pleine page, sections sous le pli (Comment ça marche,
 // Pensé pour la confidentialité, Offres, questions), révélations au défilement.
 import type { Page } from "@playwright/test";
@@ -44,7 +44,7 @@ test.describe("fr-FR", () => {
     // Infographie : sept étapes lisibles en liste, le dessin caché.
     await expect(page.locator("[data-demo-steps] li")).toHaveCount(7);
     await expect(page.locator("[data-demo] svg").first()).toHaveAttribute("focusable", "false");
-    await expect(page.getByRole("link", { name: "Tous les détails de sécurité" })).toHaveAttribute("href", "/securite");
+    await expect(page.getByRole("link", { name: "Tous les détails de sécurité" })).toHaveAttribute("href", "/security");
     // Le code public (pied de page) : lien sortant sans référent.
     await expect(page.locator("footer").getByRole("link", { name: /^Open source sur GitHub/ })).toHaveAttribute("rel", "noopener noreferrer");
     // Aucun « # » dans un lien de la page (réservé aux clés, UI §12.1).
@@ -55,7 +55,7 @@ test.describe("fr-FR", () => {
     await capture(page, "home");
 
     await page.getByRole("link", { name: "Tous les détails de sécurité" }).click();
-    await expect(page).toHaveURL(shh.origin + "/securite");
+    await expect(page).toHaveURL(shh.origin + "/security");
   });
 
   test("téléphone 390 × 844 : « Choisir des fichiers » et « Créer sur place » dans le cadre, au premier écran ; infographie dessous ; plus de carte de dépôt", async ({ page, shh, isMobile }) => {
@@ -83,7 +83,7 @@ test.describe("fr-FR", () => {
     expect(demo.y).toBeGreaterThan(frame.y + frame.height);
     // « Créer sur place » : page d'envoi, feuille « Ajouter » ouverte.
     await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     await expect(page.getByRole("dialog", { name: "Ajouter" })).toBeVisible();
   });
 
@@ -190,7 +190,7 @@ test.describe("fr-FR", () => {
     await expect(start).toBeAttached();
     await page.waitForTimeout(100);
     await start.click({ force: true });
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     const zone = page.locator(".dropzone.empty");
     await expect(zone).toBeVisible();
     const chooser = page.waitForEvent("filechooser", { timeout: 2000 });
@@ -208,7 +208,7 @@ test.describe("fr-FR", () => {
       if (typeof MediaDevices !== "undefined")
         Object.defineProperty(MediaDevices.prototype, "getUserMedia", { configurable: true, value: () => Promise.reject(new DOMException("aucune", "NotFoundError")) });
     });
-    await page.goto(shh.origin + "/envoyer"); // « Créer sur place » : sur la page d'envoi
+    await page.goto(shh.origin + "/send"); // « Créer sur place » : sur la page d'envoi
     await page.waitForTimeout(900);
     // Compte les événements « close » des boîtes de dialogue (écouteur en phase de capture : il passe avant le
     // site) : on attend l'événement lui-même, qui remet `open` à faux, au lieu d'un délai fixe.
@@ -298,7 +298,7 @@ test.describe("fr-FR", () => {
     const cta = page.locator('[data-make="room"]');
     await cta.evaluate((e) => e.scrollIntoView({ block: "center" }));
     await cta.click();
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     await expect(page.getByRole("heading", { name: "Votre partage" })).toBeVisible();
     // Téléphone : « Créer sur place » a ouvert la feuille « Ajouter » ; la refermer d'abord.
     if (isMobile) {

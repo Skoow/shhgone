@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Inscription par passkey (/compte/inscription ; conception du compte par passkey §3.1) : pseudo
+// Inscription par passkey (/account/sign-up ; conception du compte par passkey §3.1) : pseudo
 // vérifié pendant la saisie, « Créer avec une passkey » (cérémonie chargée d'avance : le clic
 // n'attend aucune requête), deuxième confirmation si besoin, clé de récupération (« Copier »,
 // « Télécharger (.txt) », « Je l'ai notée »), un groupe à retaper, « Terminer ». Annuler la feuille
@@ -76,7 +76,7 @@ describe("inscription par passkey", () => {
     // Même forme que les autres chemins de « Se connecter » : séparateur « ou », bouton secondaire avec icône.
     const deja = document.querySelector<HTMLAnchorElement>("a.autre[data-have]")!;
     expect(deja.textContent!.trim()).toBe("J'ai déjà un compte");
-    expect(deja.getAttribute("href")).toMatch(/\/compte\/connexion$/);
+    expect(deja.getAttribute("href")).toMatch(/\/account\/sign-in$/);
     expect(deja.querySelector("svg[aria-hidden='true']")).toBeTruthy();
     expect(document.querySelector(".ou")).toBeTruthy();
     expect(C.preparerInscription).toHaveBeenCalledWith(PREUVE);

@@ -53,7 +53,7 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			http.Error(w, "méthode non permise", http.StatusMethodNotAllowed)
 			return
 		}
-		// Barre oblique finale après une page connue (« /securite/ », « /en/ ») : redirection
+		// Barre oblique finale après une page connue (« /security/ », « /en/ ») : redirection
 		// permanente vers l'adresse sans elle (référencement : une seule adresse par page).
 		// Cible fixe, tirée de nos listes : jamais « //hôte ». Pas pour « /s/ », réservé aux liens
 		// universels (spec §16).
@@ -76,8 +76,8 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			return
 		}
 		status := http.StatusOK
-		// Pages séparées : une page d'information a son propre fichier (« /securite » →
-		// securite.html). Liste fermée : aucun autre fichier .html n'est servi
+		// Pages séparées : une page d'information a son propre fichier (« /security » →
+		// security.html). Liste fermée : aucun autre fichier .html n'est servi
 		// sans son extension (le cadre PDF garde ses en-têtes propres à son seul chemin).
 		if file, ok := pageFiles[r.URL.Path]; ok && errors.Is(err, fs.ErrNotExist) {
 			if f2, fi2, err2 := openRegular(fsys, file); err2 == nil {
@@ -89,7 +89,7 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 				status = http.StatusNotFound
 			}
 			// app.html : la page de l'application sans l'accueil écrit au build
-			// (référencement), pour que « /envoyer », « /envois » ou un 404 ne l'affichent pas
+			// (référencement), pour que « /send », « /shares » ou un 404 ne l'affichent pas
 			// avant le script ; index.html si le build n'en a pas (anciens dossiers, tests).
 			name = "app.html"
 			f, fi, err = openRegular(fsys, name)
@@ -110,8 +110,8 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 		}
 		h := w.Header()
 		// Référencement : seules les pages publiques (indexedPaths) sont indexables ; toute autre
-		// page HTML (application, partage, 404, « /index.html », « /securite.html »,
-		// « /offres/retour »…) porte aussi « noindex » dans l'en-tête, en plus de sa balise.
+		// page HTML (application, partage, 404, « /index.html », « /security.html »,
+		// « /pricing/return »…) porte aussi « noindex » dans l'en-tête, en plus de sa balise.
 		if path.Ext(name) == ".html" && !indexedPaths[r.URL.Path] {
 			h.Set("X-Robots-Tag", "noindex")
 		}
@@ -239,22 +239,22 @@ func accepts(header, token string) bool {
 // appRoutes : chemins de l'application qui répondent 200 (voir match() dans
 // web/src/app/router.svelte.ts ; un test compare les deux listes).
 var appRoutes = map[string]bool{
-	"/":                 true,
-	"/securite":         true,
-	"/confidentialite":  true,
-	"/conditions":       true,
-	"/mentions-legales": true,
-	"/signaler":         true,
-	"/verifier":         true,
-	"/contact":          true,
-	"/etat":             true,
-	"/offres":           true,
-	"/envoyer":          true,
-	"/envois":           true, // « Mes partages » (spec §33, D42-30) : liste de l'appareil, aucun secret
-	// « /telechargements » retirée le 28 novembre (D42-33) : 404 comme une adresse inconnue.
+	"/":         true,
+	"/security": true,
+	"/privacy":  true,
+	"/terms":    true,
+	"/legal":    true,
+	"/report":   true,
+	"/verify":   true,
+	"/contact":  true,
+	"/status":   true,
+	"/pricing":  true,
+	"/send":     true,
+	"/shares":   true, // « Mes partages » (spec §33, D42-30) : liste de l'appareil, aucun secret
+	// « /downloads » retirée le 28 novembre (D42-33) : 404 comme une adresse inconnue.
 	// Accès offert (conception du paiement, « Accès offerts ») : écran de l'application ; le pass
 	// suit « # », jamais envoyé au serveur.
-	"/offres/offert": true,
+	"/pricing/gift": true,
 }
 
 // compteRoutes : pages du compte (table COMPTE_PATHS de web/src/app/router.svelte.ts),
@@ -262,64 +262,64 @@ var appRoutes = map[string]bool{
 // pageFiles : pages servies par leur propre fichier HTML : pages d'information (web/vite.config.ts,
 // PAGE_PATHS ; web/scripts/check-dist.mjs, INFO_PAGES) et page d'ouverture « /s » (s.html).
 var pageFiles = map[string]string{
-	"/securite":        "securite.html",
-	"/confidentialite": "confidentialite.html",
-	"/offres":          "offres.html",
+	"/security": "security.html",
+	"/privacy":  "privacy.html",
+	"/pricing":  "pricing.html",
 	// Retour de la page hébergée du prestataire de paiement (conception du paiement §2 point 5) :
 	// même page que les Offres, qui lit l'état chez le serveur ; aucune donnée dans l'adresse.
-	"/offres/retour":    "offres.html",
-	"/conditions":       "conditions.html",
-	"/mentions-legales": "mentions-legales.html",
-	"/signaler":         "signaler.html",
-	"/verifier":         "verifier.html",
-	"/contact":          "contact.html",
-	"/etat":             "etat.html",
+	"/pricing/return": "pricing.html",
+	"/terms":          "terms.html",
+	"/legal":          "legal.html",
+	"/report":         "report.html",
+	"/verify":         "verify.html",
+	"/contact":        "contact.html",
+	"/status":         "status.html",
 	// Liens de partage et de gestion sous « /s » : page d'ouverture seule.
 	"/s": "s.html",
 	// Versions anglaises des pages bilingues (web/vite.config.ts, infoPages).
-	"/en":                  "en.html",
-	"/en/securite":         "en-securite.html",
-	"/en/confidentialite":  "en-confidentialite.html",
-	"/en/offres":           "en-offres.html",
-	"/en/conditions":       "en-conditions.html",
-	"/en/mentions-legales": "en-mentions-legales.html",
-	"/en/signaler":         "en-signaler.html",
-	"/en/verifier":         "en-verifier.html",
-	"/en/contact":          "en-contact.html",
-	"/en/etat":             "en-etat.html",
+	"/en":          "en.html",
+	"/en/security": "en-security.html",
+	"/en/privacy":  "en-privacy.html",
+	"/en/pricing":  "en-pricing.html",
+	"/en/terms":    "en-terms.html",
+	"/en/legal":    "en-legal.html",
+	"/en/report":   "en-report.html",
+	"/en/verify":   "en-verify.html",
+	"/en/contact":  "en-contact.html",
+	"/en/status":   "en-status.html",
 }
 
 // enVersion : page française → sa version anglaise (web/src/app/langues.ts, PAGES_BILINGUES).
 // Aucun renvoi selon la langue : le serveur ne lit pas Accept-Language (spec §36 S2, Caddy le
 // retire) ; c'est l'adresse qui donne la langue de ces pages.
 var enVersion = map[string]string{
-	"/":                 "/en",
-	"/securite":         "/en/securite",
-	"/confidentialite":  "/en/confidentialite",
-	"/offres":           "/en/offres",
-	"/conditions":       "/en/conditions",
-	"/mentions-legales": "/en/mentions-legales",
-	"/signaler":         "/en/signaler",
-	"/verifier":         "/en/verifier",
-	"/contact":          "/en/contact",
-	"/etat":             "/en/etat",
+	"/":         "/en",
+	"/security": "/en/security",
+	"/privacy":  "/en/privacy",
+	"/pricing":  "/en/pricing",
+	"/terms":    "/en/terms",
+	"/legal":    "/en/legal",
+	"/report":   "/en/report",
+	"/verify":   "/en/verify",
+	"/contact":  "/en/contact",
+	"/status":   "/en/status",
 }
 
 // salonRoutes : pages du salon (table SALON_PATHS de web/src/app/router.svelte.ts),
 // servies en 200 seulement avec SHH_SALONS=1 et SHH_COMPTES=1 (le site n'a les écrans du salon
 // qu'avec le compte : créer un salon l'exige). Aucun secret dans le chemin (lien « #c… »).
 var salonRoutes = map[string]bool{
-	"/salon":         true,
-	"/salon/nouveau": true,
-	"/salons":        true, // « Mes salons » (28 novembre) : liste de l'appareil et du compte, aucun secret
+	"/room":     true,
+	"/room/new": true,
+	"/rooms":    true, // « Mes salons » (28 novembre) : liste de l'appareil et du compte, aucun secret
 }
 
 var compteRoutes = map[string]bool{
-	"/compte":              true,
-	"/compte/inscription":  true,
-	"/compte/connexion":    true,
-	"/compte/recuperation": true,
-	"/compte/profil":       true, // ancienne page Profil : le client la remplace par « /compte »
+	"/account":          true,
+	"/account/sign-up":  true,
+	"/account/sign-in":  true,
+	"/account/recovery": true,
+	"/account/profile":  true, // ancienne page Profil : le client la remplace par « /account »
 }
 
 // indexedPaths : pages publiques indexées (web/src/app/seo.ts, INDEXED) et leurs versions
@@ -327,7 +327,7 @@ var compteRoutes = map[string]bool{
 // « X-Robots-Tag: noindex ».
 var indexedPaths = func() map[string]bool {
 	m := map[string]bool{}
-	for _, p := range []string{"/", "/securite", "/confidentialite", "/offres", "/conditions", "/mentions-legales", "/contact"} {
+	for _, p := range []string{"/", "/security", "/privacy", "/pricing", "/terms", "/legal", "/contact"} {
 		m[p], m[enVersion[p]] = true, true
 	}
 	return m

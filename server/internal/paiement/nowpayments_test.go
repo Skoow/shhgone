@@ -29,9 +29,9 @@ func signeNP(texteTrie string) string {
 
 func TestNOWPaymentsCreer(t *testing.T) {
 	n, f := nouveauNPTest(t)
-	f.rep = `{"id":"4522625843","token_id":"eX6DjQ","order_id":"` + cmdTest.String() + `","order_description":"Shhgone Plus, 30 jours","price_amount":"7","price_currency":"eur","pay_currency":null,"ipn_callback_url":"https://shhgone.test/api/paiement/webhook/nowpayments","invoice_url":"https://sandbox.nowpayments.io/payment/?iid=4522625843","success_url":"https://shhgone.test/offres/retour","cancel_url":"https://shhgone.test/offres/retour","created_at":"2026-11-19T15:00:00.000Z","updated_at":"2026-11-19T15:00:00.000Z"}`
+	f.rep = `{"id":"4522625843","token_id":"eX6DjQ","order_id":"` + cmdTest.String() + `","order_description":"Shhgone Plus, 30 jours","price_amount":"7","price_currency":"eur","pay_currency":null,"ipn_callback_url":"https://shhgone.test/api/payment/webhook/nowpayments","invoice_url":"https://sandbox.nowpayments.io/payment/?iid=4522625843","success_url":"https://shhgone.test/pricing/return","cancel_url":"https://shhgone.test/pricing/return","created_at":"2026-11-19T15:00:00.000Z","updated_at":"2026-11-19T15:00:00.000Z"}`
 	ses, err := n.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursMois, false, Crypto},
-		Retour: "https://shhgone.test/offres/retour", Webhook: "https://shhgone.test/api/paiement/webhook/nowpayments"})
+		Retour: "https://shhgone.test/pricing/return", Webhook: "https://shhgone.test/api/payment/webhook/nowpayments"})
 	if err != nil || ses.URL != "https://sandbox.nowpayments.io/payment/?iid=4522625843" || !adressePermise(ses.URL, n.Origines()) {
 		t.Fatal(ses, err)
 	}
@@ -39,8 +39,8 @@ func TestNOWPaymentsCreer(t *testing.T) {
 		t.Fatal(f.req.URL, f.req.Header)
 	}
 	want := `{"price_amount":7.00,"price_currency":"eur","order_id":"` + cmdTest.String() + `","order_description":"Shhgone Plus, 30 jours",` +
-		`"ipn_callback_url":"https://shhgone.test/api/paiement/webhook/nowpayments","success_url":"https://shhgone.test/offres/retour",` +
-		`"cancel_url":"https://shhgone.test/offres/retour","is_fixed_rate":true,"is_fee_paid_by_user":false}`
+		`"ipn_callback_url":"https://shhgone.test/api/payment/webhook/nowpayments","success_url":"https://shhgone.test/pricing/return",` +
+		`"cancel_url":"https://shhgone.test/pricing/return","is_fixed_rate":true,"is_fee_paid_by_user":false}`
 	if string(f.corps) != want {
 		t.Fatalf("%s", f.corps)
 	}

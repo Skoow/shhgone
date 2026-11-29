@@ -16,7 +16,7 @@ const PASS = /^[A-Za-z0-9_-]{43}$/;
 
 test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur du prestataire, redirection vers la page hébergée ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   // Appels des salons : Plus et Pro « Inclus », réservés à ces offres, sans
   // « bientôt » ; Gratuit « Non inclus ».
@@ -57,7 +57,7 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
 
   // 1) Prestataire injoignable : erreur dite, rien de prélevé, pass oublié.
   const vus: { url: string; headers: Record<string, string>; body: string | null }[] = [];
-  await page.route("**/api/paiement/commande", async (route) => {
+  await page.route("**/api/payment/order", async (route) => {
     const r = route.request();
     vus.push({ url: r.url(), headers: r.headers(), body: r.postData() });
     await route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"prestataire"}' });
@@ -68,7 +68,7 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
   expect(vus[0]!.headers["x-shh-pass"]).toMatch(PASS);
   // Preuve anti-robot calculée par la page (défi du vrai serveur).
   expect(JSON.parse(vus[0]!.body!)).toEqual({ offre: "pro", jours: 365, renouvelle: false, moyen: "carte", pays: "DE", renonciation: true, altcha: expect.stringMatching(/^[A-Za-z0-9+/]+=*$/), hp: "", shown_at: expect.any(String) });
-  expect(vus[0]!.url).toBe(shh.origin + "/api/paiement/commande");
+  expect(vus[0]!.url).toBe(shh.origin + "/api/payment/order");
   expect(vus[0]!.url + vus[0]!.body).not.toContain(vus[0]!.headers["x-shh-pass"]!);
   const garde = () => page.evaluate(() => new Promise<number>((ok) => {
     const r = indexedDB.open("shhdrop-pass");
@@ -86,8 +86,8 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
   const apres = await garde();
 
   // 2) Réussite : la page hébergée s'ouvre (seule requête vers une autre origine).
-  await page.unroute("**/api/paiement/commande");
-  await page.route("**/api/paiement/commande", (route) =>
+  await page.unroute("**/api/payment/order");
+  await page.route("**/api/payment/order", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: '{"url":"https://checkout.stripe.com/c/pay/cs_test_e2e"}' }),
   );
   // La page hébergée est demandée, puis rien n'est affiché (204 : le navigateur reste sur la
@@ -103,7 +103,7 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
   shh.foreignRequests.splice(0); // la redirection voulue vers la page hébergée
   // Retour : le pass en attente est lu sur l'appareil, son état demandé au vrai serveur
   // (commande jamais arrivée au serveur ici : « non abouti »).
-  await page.goto(shh.origin + "/offres/retour");
+  await page.goto(shh.origin + "/pricing/return");
   await expect(page.getByRole("heading", { level: 1, name: "Votre paiement" })).toBeVisible();
   await expect(page.locator('[data-return="non_aboutie"]')).toContainText("Paiement non abouti");
   expect(await garde()).toBe(apres + 1);
@@ -114,15 +114,15 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
 
 test("Retour : reçu, puis arrêt du renouvellement ; en attente ; sans commande ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/offres/retour");
+  await page.goto(shh.origin + "/pricing/return");
   await expect(page.locator('[data-return="aucune"]')).toContainText("Cette page affiche le résultat d'un paiement commencé sur cet appareil.");
   // Une commande Plus mensuelle (abonnement) passée sur cet appareil.
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   await co.locator('[data-tier="plus"] .big').click();
   await co.locator("[data-pays]").selectOption("FR");
   await co.locator("[data-waiver]").check();
-  await page.route("**/api/paiement/commande", (route) =>
+  await page.route("**/api/payment/order", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: '{"url":"https://checkout.stripe.com/c/pay/cs_test_2"}' }),
   );
   // Page hébergée demandée, rien affiché (204, voir le test précédent).
@@ -134,18 +134,18 @@ test("Retour : reçu, puis arrêt du renouvellement ; en attente ; sans commande
   // En attente d'abord, puis reçu (webhook arrivé).
   let n = 0;
   const etats: string[] = [];
-  await page.route("**/api/paiement/etat", (route) => {
+  await page.route("**/api/payment/status", (route) => {
     etats.push(route.request().headers()["x-shh-pass"] ?? "");
     const e = n++ === 0 ? { v: 1, etat: "attente", offre: "plus", fin: null, renouvelle: false, droits: [] } : { v: 1, etat: "payee", offre: "plus", fin: "2026-12-20", renouvelle: true, droits: ["partage_plus"] };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(e) });
   });
-  await page.goto(shh.origin + "/offres/retour");
+  await page.goto(shh.origin + "/pricing/return");
   await expect(page.locator('[data-return="attente"]')).toContainText("Paiement en attente");
   await expect(page.locator('[data-return="payee"]')).toContainText("Plus est enregistré sur cet appareil jusqu'au 19 décembre 2026.", { timeout: 15_000 });
   await expect(page.locator('[data-return="payee"]')).toContainText("Pour vous en servir, choisissez Plus dans les options d'un nouvel envoi");
   expect(etats.every((x) => PASS.test(x))).toBe(true);
   expect(new Set(etats).size).toBe(1);
-  // Note de vente, faite sur l'appareil (S4) : seul GET /api/paiement (régime de TVA du vrai
+  // Note de vente, faite sur l'appareil (S4) : seul GET /api/payment (régime de TVA du vrai
   // serveur, oss) est lu ; aucune requête n'emporte le pays, le montant ou une identité.
   const lus: string[] = [];
   page.on("request", (r) => lus.push(`${r.method()} ${new URL(r.url()).pathname}`));
@@ -156,8 +156,8 @@ test("Retour : reçu, puis arrêt du renouvellement ; en attente ; sans commande
   for (const x of ["Note de vente", "Shhgone Plus, 30 jours, renouvelé chaque mois", "TVA (20 %)", "5,83 €", "1,17 €", "7,00 €", "FR", "[À COMPLÉTER : SIREN]", "guichet unique OSS"])
     expect(note).toContain(x);
   expect(note).not.toMatch(/<script|src=|href=/i);
-  expect(lus.filter((x) => x.includes("/api/"))).toEqual(["GET /api/paiement"]);
-  await page.route("**/api/paiement/resilier", (route) => route.fulfill({ status: 204 }));
+  expect(lus.filter((x) => x.includes("/api/"))).toEqual(["GET /api/payment"]);
+  await page.route("**/api/payment/cancel", (route) => route.fulfill({ status: 204 }));
   await page.locator("[data-stop]").click();
   await expect(page.locator("[data-stopped]")).toContainText("Renouvellement arrêté");
   await expect(page.locator("[data-stop]")).toHaveCount(0);
@@ -165,20 +165,20 @@ test("Retour : reçu, puis arrêt du renouvellement ; en attente ; sans commande
   await page.screenshot({ path: `${SHOTS}retour-recu-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("Le vrai serveur : GET /api/paiement, état d'un pass inconnu, webhook Stripe mal signé refusé", async ({ shh, request }) => {
-  const o = await (await request.get(shh.origin + "/api/paiement")).json();
+test("Le vrai serveur : GET /api/payment, état d'un pass inconnu, webhook Stripe mal signé refusé", async ({ shh, request }) => {
+  const o = await (await request.get(shh.origin + "/api/payment")).json();
   // Sous SHH_TVA=oss, la crypto n'est pas proposée (TestCryptoRefuseEnOSS).
   expect(o).toEqual({ v: 1, moyens: ["carte"], pays: expect.arrayContaining(["DE", "FR"]), bientot: [], tva: { regime: "oss", taux: expect.objectContaining({ DE: 1900, FR: 2000 }) } });
   const pass = Buffer.alloc(32, 5).toString("base64url");
-  const e = await request.post(shh.origin + "/api/paiement/etat", { headers: { "X-Shh-Pass": pass } });
+  const e = await request.post(shh.origin + "/api/payment/status", { headers: { "X-Shh-Pass": pass } });
   expect(await e.json()).toEqual({ v: 1, etat: "inconnue", offre: null, fin: null, renouvelle: false, droits: [] });
-  const wh = await request.post(shh.origin + "/api/paiement/webhook/stripe", { headers: { "Stripe-Signature": "t=1,v1=00" }, data: '{"object":"event"}' });
+  const wh = await request.post(shh.origin + "/api/payment/webhook/stripe", { headers: { "Stripe-Signature": "t=1,v1=00" }, data: '{"object":"event"}' });
   expect(wh.status()).toBe(400);
   // Webhook bien signé (secret d'essai de ce serveur) d'un événement non traité : 200.
   const { createHmac } = await import("node:crypto");
   const corps = JSON.stringify({ id: "evt_e2e", object: "event", livemode: false, type: "customer.created", data: { object: { id: "cus_1" } } });
   const t = Math.floor(Date.now() / 1000);
   const sig = createHmac("sha256", "whsec_e2e_test").update(`${t}.${corps}`).digest("hex");
-  const ok = await request.post(shh.origin + "/api/paiement/webhook/stripe", { headers: { "Stripe-Signature": `t=${t},v1=${sig}`, "Content-Type": "application/json" }, data: corps });
+  const ok = await request.post(shh.origin + "/api/payment/webhook/stripe", { headers: { "Stripe-Signature": `t=${t},v1=${sig}`, "Content-Type": "application/json" }, data: corps });
   expect(ok.status()).toBe(200);
 });

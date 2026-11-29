@@ -213,7 +213,7 @@ func TestTableauDeBordComptes(t *testing.T) {
 			AutresSalons int               `json:"autres_salons"`
 		} `json:"salons"`
 	}
-	if err := json.Unmarshal([]byte(note(f.req(t, "GET", "/api/signalements", ""))), &sig); err != nil || len(sig.Salons) != 1 {
+	if err := json.Unmarshal([]byte(note(f.req(t, "GET", "/api/reports", ""))), &sig); err != nil || len(sig.Salons) != 1 {
 		t.Fatal(sig, err)
 	}
 	s := sig.Salons[0]
@@ -221,16 +221,16 @@ func TestTableauDeBordComptes(t *testing.T) {
 		*s.Createur != (compte.CompteVue{Existe: true, Palier: "neuf"}) || s.AutresSalons != 0 {
 		t.Fatalf("%+v %+v", s, s.Createur)
 	}
-	note(f.req(t, "GET", "/api/comptes", ""))
+	note(f.req(t, "GET", "/api/accounts", ""))
 	ref, _ := f.req(t, "GET", "/api/inconnue", "")
-	if code, _ := f.req(t, "POST", "/api/bannis/chercher", `{"email":"a@b.fr"}`); code != ref {
+	if code, _ := f.req(t, "POST", "/api/banned/search", `{"email":"a@b.fr"}`); code != ref {
 		t.Fatal("recherche par adresse encore servie :", code)
 	}
 	// Rendre l'ancienneté, puis bannir le créateur depuis la liste.
-	if c := note(f.req(t, "POST", "/api/salons/action", `{"ref":"`+s.Ref+`","action":"anciennete"}`)); c != `{"anciennete":"rendue"}` {
+	if c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"anciennete"}`)); c != `{"anciennete":"rendue"}` {
 		t.Fatal(c)
 	}
-	c := note(f.req(t, "POST", "/api/salons/action", `{"ref":"`+s.Ref+`","action":"bannir","duree_jours":365,"motif":2}`))
+	c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"bannir","duree_jours":365,"motif":2}`))
 	var res adminui.Resultat
 	if json.Unmarshal([]byte(c), &res) != nil || res.Banni != "compte" || res.SalonsFermes != 1 || res.Ban == nil || res.Ban.Motif != 2 {
 		t.Fatal(c)
@@ -241,22 +241,22 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if _, err := f.cpt.svc.Palier(h); !errors.As(err, new(compte.ErrBanni)) {
 		t.Fatal(err)
 	}
-	note(f.req(t, "GET", "/api/signalements", ""))
+	note(f.req(t, "GET", "/api/reports", ""))
 	// Par lien collé (salon d'un autre compte), puis lien d'un salon disparu ; jamais par adresse.
-	if c := note(f.req(t, "POST", "/api/bannir", `{"lien":"`+lien2+`","duree_jours":30,"motif":10}`)); !strings.HasPrefix(c, `{"banni":"compte"`) {
+	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien2+`","duree_jours":30,"motif":10}`)); !strings.HasPrefix(c, `{"banni":"compte"`) {
 		t.Fatal(c)
 	}
-	if c := note(f.req(t, "POST", "/api/bannir", `{"lien":"`+lien+`","duree_jours":30,"motif":10}`)); c != `{"introuvable":true}` {
+	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien+`","duree_jours":30,"motif":10}`)); c != `{"introuvable":true}` {
 		t.Fatal(c)
 	}
-	if code, c := f.req(t, "POST", "/api/bannir", `{"lien":"https://shhgone.com/#m`+strings.Repeat("A", 43)+`","duree_jours":30,"motif":10}`); code != 400 ||
+	if code, c := f.req(t, "POST", "/api/ban", `{"lien":"https://shhgone.com/#m`+strings.Repeat("A", 43)+`","duree_jours":30,"motif":10}`); code != 400 ||
 		c != `{"error":"lien_invalide"}` {
 		t.Fatal(code, c)
 	}
-	if code, c := f.req(t, "POST", "/api/bannir", `{"email":"inconnue@exemple.fr","duree_jours":365,"motif":8}`); code != 400 {
+	if code, c := f.req(t, "POST", "/api/ban", `{"email":"inconnue@exemple.fr","duree_jours":365,"motif":8}`); code != 400 {
 		t.Fatal("bannissement par adresse :", code, c)
 	}
-	l := note(f.req(t, "POST", "/api/bannis", `{"filtre":"actifs","page":0}`))
+	l := note(f.req(t, "POST", "/api/banned", `{"filtre":"actifs","page":0}`))
 	var liste struct {
 		Bannis []compte.BanVue `json:"bannis"`
 		Total  int             `json:"total"`
@@ -264,14 +264,14 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if json.Unmarshal([]byte(l), &liste) != nil || liste.Total != 2 {
 		t.Fatal(l)
 	}
-	note(f.req(t, "POST", "/api/bannis/action", `{"id":"`+liste.Bannis[0].ID+`","action":"suspendre"}`))
-	ag := note(f.req(t, "GET", "/api/comptes", ""))
+	note(f.req(t, "POST", "/api/banned/action", `{"id":"`+liste.Bannis[0].ID+`","action":"suspendre"}`))
+	ag := note(f.req(t, "GET", "/api/accounts", ""))
 	var a adminui.Agregats
 	if json.Unmarshal([]byte(ag), &a) != nil || a.Comptes != 2 || a.BannisActifs != 1 || a.BannisSuspendus != 1 ||
 		a.Passkeys != 2 || a.SalonsDeComptes != 0 {
 		t.Fatal(ag)
 	}
-	if e := note(f.req(t, "GET", "/api/etat", "")); !strings.Contains(e, `"comptes_actif":true`) {
+	if e := note(f.req(t, "GET", "/api/state", "")); !strings.Contains(e, `"comptes_actif":true`) {
 		t.Fatal("la page ne saura pas montrer les comptes :", e)
 	}
 	// Fouille : rien qui désigne une personne, un salon ou un contenu.
@@ -302,15 +302,15 @@ func TestTableauDeBordSansComptes(t *testing.T) {
 	f.d.cpt = nil
 	f.h = adminui.New(adminConfig(f.cfg, f.d))
 	ref, _ := f.req(t, "GET", "/api/inconnue", "")
-	for _, p := range [][2]string{{"GET", "/api/comptes"}, {"POST", "/api/bannis"}, {"POST", "/api/bannir"}} {
+	for _, p := range [][2]string{{"GET", "/api/accounts"}, {"POST", "/api/banned"}, {"POST", "/api/ban"}} {
 		if code, _ := f.req(t, p[0], p[1], `{}`); code != ref {
 			t.Errorf("%s : %d", p[1], code)
 		}
 	}
-	if _, e := f.req(t, "GET", "/api/etat", ""); !strings.Contains(e, `"comptes_actif":false`) {
+	if _, e := f.req(t, "GET", "/api/state", ""); !strings.Contains(e, `"comptes_actif":false`) {
 		t.Fatal(e)
 	}
-	if code, c := f.req(t, "GET", "/api/signalements", ""); code != 200 || c != `{"salons":[]}` {
+	if code, c := f.req(t, "GET", "/api/reports", ""); code != 200 || c != `{"salons":[]}` {
 		t.Fatal(code, c)
 	}
 }

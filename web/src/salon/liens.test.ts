@@ -10,7 +10,7 @@ const invitation = lienSalon("https://shhgone.test", "c", cle);
 
 describe("lienGestionDans", () => {
   it("trouve le lien de gestion seul, entouré de texte, ou sans l'origine", () => {
-    for (const t of [gestion, `  ${gestion}\n`, `voici ${gestion} merci`, gestion.slice(gestion.indexOf("#")), "/salon" + gestion.slice(gestion.indexOf("#"))]) {
+    for (const t of [gestion, `  ${gestion}\n`, `voici ${gestion} merci`, gestion.slice(gestion.indexOf("#")), "/room" + gestion.slice(gestion.indexOf("#"))]) {
       expect(lienGestionDans(t)).toEqual(cle);
     }
   });

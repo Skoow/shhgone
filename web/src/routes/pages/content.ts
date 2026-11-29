@@ -5,7 +5,7 @@
 // d'hébergement, aucune identité d'éditeur ni d'hébergeur inventée (champs « à
 // compléter »), aucune adresse e-mail hors des pages Contact et Mentions légales (CONTACT_EMAIL).
 // Chiffres lus dans les constantes.
-// « Vérifier cette version » (spec §28.4), section de la page Sécurité (l'adresse « /verifier » y
+// « Vérifier cette version » (spec §28.4), section de la page Sécurité (l'adresse « /verify » y
 // mène) : comment n'importe qui vérifie que le site servi est le build public signé ; elle n'affiche aucune empreinte calculée par elle-même (une
 // preuve qui se certifierait seule, §28.8 C7) et dit qu'elle ne peut pas prouver sa propre intégrité.
 // Compte par passkey (conception 2026-11-22-compte-passkey-design.md §8, §12) : les textes qui
@@ -105,7 +105,7 @@ function jours(d: readonly number[], ou: string): string {
 }
 
 /**
- * « Vérifier cette version » (spec §28.4), section de la page Sécurité (ancienne page « /verifier », qui y mène
+ * « Vérifier cette version » (spec §28.4), section de la page Sécurité (ancienne page « /verify », qui y mène
  * encore) : comment n'importe qui vérifie que le site servi est le build public signé. Ses détails
  * techniques et ses liens s'ajoutent à ceux de la page.
  */
@@ -177,7 +177,7 @@ const VERIFIER_FR: { block: Block; tech: string[]; links: Tech["links"] } = {
 };
 
 /**
- * « Verify this version » (spec §28.4), section de la page Sécurité (ancienne page « /verifier », qui y mène
+ * « Verify this version » (spec §28.4), section de la page Sécurité (ancienne page « /verify », qui y mène
  * encore) : comment n'importe qui vérifie que le site servi est le build public signé. Ses détails
  * techniques et ses liens s'ajoutent à ceux de la page.
  */
@@ -304,7 +304,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Vous protéger d'un site piégé : si notre serveur ou notre code était compromis, le site servi pourrait voler les clés. C'est pour cela que le code est public et que le site se reconstruit à l'identique depuis ce code.",
           "Cacher votre adresse IP au serveur et à l'hébergeur pendant la connexion.",
         ],
-        link: { label: "Vérifier que ce site sert bien le code public", path: "/verifier", section: "verifier" },
+        link: { label: "Vérifier que ce site sert bien le code public", path: "/verify", section: "verifier" },
       },
       {
         id: "qr",
@@ -633,7 +633,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "L'exercice de vos droits sur vos données personnelles (RGPD)\u202f: accès, rectification, effacement, opposition. Vous pouvez aussi saisir la CNIL (cnil.fr).",
           "La sécurité\u202f: une faille ou un comportement anormal du site. Dites ce que vous avez vu et comment le reproduire.",
         ],
-        link: { label: "Signaler un abus", path: "/signaler" },
+        link: { label: "Signaler un abus", path: "/report" },
       },
       {
         id: "jamais",
@@ -649,7 +649,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "Votre message et votre adresse e-mail arrivent dans notre messagerie, hébergée par OVH. Nous les gardons le temps de traiter votre demande, puis nous les effaçons, sauf obligation légale.",
         ],
-        link: { label: "Confidentialité", path: "/confidentialite" },
+        link: { label: "Confidentialité", path: "/privacy" },
       },
     ],
   }),
@@ -709,7 +709,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Protect you from a tampered site: if our server or code were compromised, the site could steal keys. That is why the code is public and the site can be rebuilt identically from it.",
           "Hide your IP address from the server and the host while you are connected.",
         ],
-        link: { label: "Check that this site serves the public code", path: "/verifier", section: "verifier" },
+        link: { label: "Check that this site serves the public code", path: "/verify", section: "verifier" },
       },
       {
         id: "qr",
@@ -1023,7 +1023,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Exercising your rights over your personal data (GDPR): access, rectification, erasure, objection. You can also complain to the CNIL (cnil.fr).",
           "Security: a flaw or unusual behaviour of the site. Tell us what you saw and how to reproduce it.",
         ],
-        link: { label: "Report abuse", path: "/signaler" },
+        link: { label: "Report abuse", path: "/report" },
       },
       {
         id: "jamais",
@@ -1039,7 +1039,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "Your message and your email address arrive in our mailbox, hosted by OVH. We keep them while we handle your request, then erase them, unless the law requires otherwise.",
         ],
-        link: { label: "Privacy", path: "/confidentialite" },
+        link: { label: "Privacy", path: "/privacy" },
       },
     ],
   }),

@@ -30,7 +30,7 @@ func etapeOptions(t *testing.T, body []byte) (string, json.RawMessage) {
 // l'authentificateur.
 func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webauthntest.Authentificateur, *webauthntest.Passkey) {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/compte/passkeys/debut", hdr: sess(s), body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(s), body: []byte(`{}`)})
 	if w.Code != 200 {
 		return w.Code, w.Body.String(), nil, nil
 	}
@@ -40,7 +40,7 @@ func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webau
 	if err != nil {
 		t.Fatal(err)
 	}
-	w = e.do(req{method: "POST", path: "/api/compte/passkeys/fin", hdr: sess(s), body: mustJSON(map[string]any{
+	w = e.do(req{method: "POST", path: "/api/account/passkeys/finish", hdr: sess(s), body: mustJSON(map[string]any{
 		"etape": etape, "credential": json.RawMessage(cred), "env": "", "etiquette": enc.EncodeToString(rnd(64))})})
 	return w.Code, w.Body.String(), a, p
 }
@@ -48,14 +48,14 @@ func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webau
 // reauth : reauth/debut puis reauth/fin avec la passkey p de a.
 func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/compte/reauth/debut", hdr: sess(s), body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: []byte(`{}`)})
 	expect(t, w, 200, "")
 	etape, opts := etapeOptions(t, w.Body.Bytes())
 	cred, err := a.Obtenir(opts, origineCompte, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w = e.do(req{method: "POST", path: "/api/compte/reauth/fin", hdr: sess(s),
+	w = e.do(req{method: "POST", path: "/api/account/reauth/finish", hdr: sess(s),
 		body: mustJSON(map[string]any{"etape": etape, "credential": json.RawMessage(cred)})})
 	return w.Code, w.Body.String()
 }
@@ -71,7 +71,7 @@ func TestPasskeysDuCompteHTTP(t *testing.T) {
 	if code != 200 || body != `{}` {
 		t.Fatal(code, body)
 	}
-	w := e.do(req{method: "GET", path: "/api/compte/passkeys", hdr: sess(S)})
+	w := e.do(req{method: "GET", path: "/api/account/passkeys", hdr: sess(S)})
 	expect(t, w, 200, "")
 	var l struct {
 		Passkeys []map[string]any `json:"passkeys"`
@@ -91,12 +91,12 @@ func TestPasskeysDuCompteHTTP(t *testing.T) {
 	}
 	id2 := enc.EncodeToString(p2.ID)
 	// Nommage ; passkey d'un autre compte : not_found.
-	expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/nommer", hdr: sess(S),
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/rename", hdr: sess(S),
 		body: mustJSON(map[string]any{"cred_id": id2, "etiquette": enc.EncodeToString(rnd(64))})}), 200, `{}`)
 	autre := e.inscrire(t, "203.0.113.121:1", "leo")
 	for _, x := range []struct{ p, b string }{
-		{"/api/compte/passkeys/nommer", `{"cred_id":"` + id2 + `","etiquette":"` + enc.EncodeToString(rnd(64)) + `"}`},
-		{"/api/compte/passkeys/retirer", `{"cred_id":"` + id2 + `"}`},
+		{"/api/account/passkeys/rename", `{"cred_id":"` + id2 + `","etiquette":"` + enc.EncodeToString(rnd(64)) + `"}`},
+		{"/api/account/passkeys/remove", `{"cred_id":"` + id2 + `"}`},
 	} {
 		expect(t, e.do(req{method: "POST", path: x.p, hdr: sess(autre.session), body: []byte(x.b)}), 404, `{"error":"not_found"}`)
 	}
@@ -105,10 +105,10 @@ func TestPasskeysDuCompteHTTP(t *testing.T) {
 	if code, body, _, _ := e.ajouter(t, S, webauthntest.ES256); code != 403 || body != `{"error":"recent"}` {
 		t.Fatal(code, body)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/retirer", hdr: sess(S), body: mustJSON(map[string]any{"cred_id": id2})}), 403, `{"error":"recent"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup/renouveler", hdr: sess(S), body: mustJSON(map[string]any{
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/remove", hdr: sess(S), body: mustJSON(map[string]any{"cred_id": id2})}), 403, `{"error":"recent"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery/renew", hdr: sess(S), body: mustJSON(map[string]any{
 		"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))})}), 403, `{"error":"recent"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/enveloppe", hdr: sess(S),
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/envelope", hdr: sess(S),
 		body: mustJSON(map[string]any{"env": enc.EncodeToString(rnd(60))})}), 403, `{"error":"recent"}`)
 	// Reauth avec la passkey d'un autre compte : identifiants ; avec la sienne : récente.
 	if code, body := e.reauth(t, S, autre.auth, autre.pk); code != 403 || body != `{"error":"identifiants"}` {
@@ -127,27 +127,27 @@ func TestPasskeysDuCompteHTTP(t *testing.T) {
 		t.Fatal("onzième :", code, body)
 	}
 	// Retraits ; la dernière ne se retire pas.
-	w = e.do(req{method: "GET", path: "/api/compte/passkeys", hdr: sess(S)})
+	w = e.do(req{method: "GET", path: "/api/account/passkeys", hdr: sess(S)})
 	json.Unmarshal(w.Body.Bytes(), &l)
 	for i, p := range l.Passkeys {
 		want, wantBody := 200, `{}`
 		if i == len(l.Passkeys)-1 {
 			want, wantBody = 409, `{"error":"derniere"}`
 		}
-		expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/retirer", hdr: sess(S),
+		expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/remove", hdr: sess(S),
 			body: mustJSON(map[string]any{"cred_id": p["cred_id"]})}), want, wantBody)
 	}
 	if n := compter(t, e, "passkeys"); n != 2 { // la dernière de lea, celle de leo
 		t.Fatal("passkeys :", n)
 	}
 	// La passkey retirée ne connecte plus.
-	w = e.do(req{method: "POST", path: "/api/compte/connexion/debut", remote: "203.0.113.122:1", body: []byte(`{}`)})
+	w = e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.122:1", body: []byte(`{}`)})
 	etape, opts := etapeOptions(t, w.Body.Bytes())
 	cred, _ := in.auth.Obtenir(opts, origineCompte, in.pk)
 	if strings.Contains(w.Body.String(), "allowCredentials") {
 		t.Fatal(w.Body.String())
 	}
-	r := e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: "203.0.113.122:1", body: mustJSON(e.preuve(t, "203.0.113.122:1", map[string]any{
+	r := e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "203.0.113.122:1", body: mustJSON(e.preuve(t, "203.0.113.122:1", map[string]any{
 		"etape": etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
 	if (r.Code == 200) == (l.Passkeys[len(l.Passkeys)-1]["cred_id"] != enc.EncodeToString(in.pk.ID)) {
 		t.Fatal("connexion par une passkey retirée :", r.Code)
@@ -164,13 +164,13 @@ func TestRecupRenouvelerHTTP(t *testing.T) {
 	vr2 := sha256.Sum256(aR2)
 	aAutre, _ := enc.DecodeString(autre.aR)
 	vrAutre := sha256.Sum256(aAutre)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup/renouveler", hdr: sess(in.session), body: mustJSON(map[string]any{
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery/renew", hdr: sess(in.session), body: mustJSON(map[string]any{
 		"v_r": enc.EncodeToString(vrAutre[:]), "env_r": enc.EncodeToString(rnd(60))})}), 400, badRequest)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup/renouveler", hdr: sess(in.session), body: mustJSON(map[string]any{
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery/renew", hdr: sess(in.session), body: mustJSON(map[string]any{
 		"v_r": enc.EncodeToString(vr2[:]), "env_r": enc.EncodeToString(rnd(60))})}), 200, `{}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.132:1",
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.132:1",
 		body: mustJSON(e.preuve(t, "203.0.113.132:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
-	w := e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.132:1",
+	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.132:1",
 		body: mustJSON(e.preuve(t, "203.0.113.132:1", map[string]any{"a_r": enc.EncodeToString(aR2), "persistante": false, "etiquette": ""}))})
 	if w.Code != 200 || jsonOf(t, w)["h"] != in.h {
 		t.Fatal(w.Code, w.Body.String())
@@ -199,7 +199,7 @@ func TestEnveloppesHTTP(t *testing.T) {
 	in := e.inscrire(t, "203.0.113.140:1", "lea")
 	S := in.session
 	poser := func(s string, env []byte) (int, string) {
-		w := e.do(req{method: "POST", path: "/api/compte/passkeys/enveloppe", hdr: sess(s),
+		w := e.do(req{method: "POST", path: "/api/account/passkeys/envelope", hdr: sess(s),
 			body: mustJSON(map[string]any{"env": enc.EncodeToString(env)})})
 		return w.Code, w.Body.String()
 	}
@@ -220,9 +220,9 @@ func TestEnveloppesHTTP(t *testing.T) {
 	// Formats refusés : longueur, cred_id dans le corps (champ inconnu), null, corps vide.
 	for _, b := range []string{`{"env":"` + enc.EncodeToString(rnd(59)) + `"}`, `{"env":"` + enc.EncodeToString(rnd(61)) + `"}`,
 		`{"env":""}`, `{"env":null}`, `{}`, `{"env":"` + enc.EncodeToString(rnd(60)) + `","cred_id":"` + enc.EncodeToString(in.pk.ID) + `"}`} {
-		expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/enveloppe", hdr: sess(S), body: []byte(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/envelope", hdr: sess(S), body: []byte(b)}), 400, badRequest)
 	}
-	if w := e.do(req{method: "POST", path: "/api/compte/passkeys/enveloppe",
+	if w := e.do(req{method: "POST", path: "/api/account/passkeys/envelope",
 		body: mustJSON(map[string]any{"env": enc.EncodeToString(rnd(60))})}); w.Code != 401 {
 		t.Fatal("sans session :", w.Code, w.Body.String())
 	}
@@ -275,7 +275,7 @@ func TestEnveloppesHTTP(t *testing.T) {
 	}
 	// Passkey retirée : ses enveloppes partent avec elle ; une session liée à elle ne pose plus
 	// rien (sans_passkey).
-	expect(t, e.do(req{method: "POST", path: "/api/compte/passkeys/retirer", hdr: sess(S),
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/remove", hdr: sess(S),
 		body: mustJSON(map[string]any{"cred_id": enc.EncodeToString(p2.ID)})}), 200, `{}`)
 	e.cdb.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, p2.ID).Scan(&n2)
 	if n2 != 0 || compter(t, e, "enveloppes") != 4 {
@@ -286,21 +286,21 @@ func TestEnveloppesHTTP(t *testing.T) {
 	}
 }
 
-// GET /api/compte/recup/enveloppe (rappel des 6 mois, 28 novembre) : l'enveloppe Env_r du compte de
+// GET /api/account/recovery/envelope (rappel des 6 mois, 28 novembre) : l'enveloppe Env_r du compte de
 // la session, pour vérifier SUR L'APPAREIL une clé retapée (rien de la clé n'est envoyé) ; après un
 // renouvellement, la nouvelle ; sans session : 401 ; jamais celle d'un autre compte.
 func TestRecupEnveloppeHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.150:1", "lea")
 	autre := e.inscrire(t, "203.0.113.151:1", "leo")
-	expect(t, e.do(req{method: "GET", path: "/api/compte/recup/enveloppe"}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account/recovery/envelope"}), 401, `{"error":"session"}`)
 	aR2 := rnd(32)
 	vr2 := sha256.Sum256(aR2)
 	env2 := rnd(60)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup/renouveler", hdr: sess(in.session), body: mustJSON(map[string]any{
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery/renew", hdr: sess(in.session), body: mustJSON(map[string]any{
 		"v_r": enc.EncodeToString(vr2[:]), "env_r": enc.EncodeToString(env2)})}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/compte/recup/enveloppe", hdr: sess(in.session)}), 200, `{"env_r":"`+enc.EncodeToString(env2)+`"}`)
-	w := e.do(req{method: "GET", path: "/api/compte/recup/enveloppe", hdr: sess(autre.session)})
+	expect(t, e.do(req{method: "GET", path: "/api/account/recovery/envelope", hdr: sess(in.session)}), 200, `{"env_r":"`+enc.EncodeToString(env2)+`"}`)
+	w := e.do(req{method: "GET", path: "/api/account/recovery/envelope", hdr: sess(autre.session)})
 	if w.Code != 200 || jsonOf(t, w)["env_r"] == enc.EncodeToString(env2) {
 		t.Fatal(w.Code, w.Body.String())
 	}

@@ -12,7 +12,7 @@ import (
 // ---- Quitter et signaler (spec §39.5, §39.3.9) ----
 
 func (e *env) signaler(hdr map[string]string, body string) *httpResp {
-	w := e.do(req{method: "POST", path: "/api/salons/signaler", hdr: hdr, body: []byte(body)})
+	w := e.do(req{method: "POST", path: "/api/rooms/report", hdr: hdr, body: []byte(body)})
 	return &httpResp{w.Code, w.Body.String()}
 }
 
@@ -58,7 +58,7 @@ func TestSignalerHTTP(t *testing.T) {
 		t.Fatal("second signalement compté :", n)
 	}
 	// Le jeton ne sert plus à rien d'autre (pièces).
-	if w := b.e.do(req{method: "POST", path: "/api/salons/pieces", hdr: map[string]string{"X-Shh-Membre": js[1]},
+	if w := b.e.do(req{method: "POST", path: "/api/rooms/attachments", hdr: map[string]string{"X-Shh-Membre": js[1]},
 		body: []byte(`{"bucket":1,"vocal":false}`)}); w.Code != 404 {
 		t.Fatal("jeton encore valable :", w.Code)
 	}
@@ -94,7 +94,7 @@ func TestSignalerHorsLigne(t *testing.T) {
 	if n := e.signalements(); n != 1 {
 		t.Fatal("compteur :", n)
 	}
-	if g := jsonOf(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(k)})); g["present"].(float64) != 1 {
+	if g := jsonOf(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})); g["present"].(float64) != 1 {
 		t.Fatalf("présents : %v", g)
 	}
 }
@@ -108,7 +108,7 @@ func TestSignalerRefus(t *testing.T) {
 	ms := salonExclusion(t, e, k, 4, 2)
 	exclu := ms[2]
 	nk := invitationDe(k)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/exclure", hdr: hdrExclure(k.gestion, nk),
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/exclude", hdr: hdrExclure(k.gestion, nk),
 		body: mustJSON(corpsExclure(nk, &exclu, 1))}), 200, `{}`)
 	membre := map[string]string{"X-Shh-Membre": ms[1].jeton}
 	cas := []struct {
@@ -137,7 +137,7 @@ func TestSignalerRefus(t *testing.T) {
 		t.Fatal("refus comptés :", n)
 	}
 	// Salon détruit : 404, non compté.
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
 	if r := e.signaler(membre, `{}`); r.code != 404 {
 		t.Fatal("salon détruit :", r.code, r.body)
 	}
@@ -160,7 +160,7 @@ func TestSignalerUneFoisParSalon(t *testing.T) {
 			t.Fatalf("après le signalement %d : compteur %d, attendu 1", i, n)
 		}
 	}
-	if g := jsonOf(t, e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(k)})); g["present"].(float64) != 1 {
+	if g := jsonOf(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})); g["present"].(float64) != 1 {
 		t.Fatalf("présents : %v", g)
 	}
 	k2 := newKeys()

@@ -207,7 +207,7 @@ describe("reprise après un redémarrage du serveur", () => {
     ws1.fermer(4004);
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
-    expect(b.appels.some((u) => u.endsWith("/api/salons/rejoindre"))).toBe(true);
+    expect(b.appels.some((u) => u.endsWith("/api/rooms/join"))).toBe(true);
     expect(b.m.crees).toHaveLength(2);
     expect(b.m.crees[1]).toEqual({ siege: 2, fonder: false });
     expect(b.evs.some((e) => e.k === "nouvelleEntree")).toBe(true);

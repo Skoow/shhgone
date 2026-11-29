@@ -22,7 +22,7 @@ func TestGrosCorpsBornes(t *testing.T) {
 	e := newEnv(t, false, nil)
 	lire := e.srv.lireGros
 	req := func(body string, ip string) *http.Request {
-		r := httptest.NewRequest("POST", "/api/compte/inscription/fin", strings.NewReader(body))
+		r := httptest.NewRequest("POST", "/api/account/signup/finish", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		return r.WithContext(context.WithValue(r.Context(), ctxIP{}, netip.MustParseAddr(ip)))
 	}

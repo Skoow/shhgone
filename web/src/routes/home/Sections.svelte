@@ -104,7 +104,7 @@
     <div class="head rv" {@attach reveal}>
       <h2 id="priv-title" tabindex="-1">{t("home.priv.title")}</h2>
       <p>{t("home.priv.lede")}</p>
-      <a class="more" href={href("/securite")} onclick={(e) => followLink(e, "/securite")}>{t("home.why.more")}<ArrowRight size={18} strokeWidth={1.9} aria-hidden="true" /></a>
+      <a class="more" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("home.why.more")}<ArrowRight size={18} strokeWidth={1.9} aria-hidden="true" /></a>
     </div>
     <ul class="plist">
       {#each priv as k, i (k)}
@@ -174,7 +174,7 @@
 <b>Verified OK</b>
 <span>$ node verifier.mjs …</span>
 <b>conforme</b></pre>
-      <a class="more" href={href("/verifier")} onclick={(e) => followLink(e, "/verifier")}>{t("home.trust.verify.go")}<ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" /></a>
+      <a class="more" href={href("/verify")} onclick={(e) => followLink(e, "/verify")}>{t("home.trust.verify.go")}<ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" /></a>
     </li>
     <li class="tc card-relief rv" style:--i="180ms" {@attach reveal} {@attach lueur}>
       <span class="tile-ic" aria-hidden="true"><EyeOff size={22} strokeWidth={1.8} /></span>

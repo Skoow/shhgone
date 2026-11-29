@@ -52,7 +52,7 @@ func hdrExclure(gestion []byte, n keys) map[string]string {
 }
 
 func (e *env) exclure(hdr map[string]string, body []byte) *httptest.ResponseRecorder {
-	return e.do(req{method: "POST", path: "/api/salons/exclure", hdr: hdr, body: body})
+	return e.do(req{method: "POST", path: "/api/rooms/exclude", hdr: hdr, body: body})
 }
 
 // invitationDe : nouvelle invitation (accès et preuve neufs, même gestion).
@@ -86,8 +86,8 @@ func TestExclureHTTP(t *testing.T) {
 	expect(t, e.exclure(hdrExclure(k.gestion, n2), mustJSON(corpsExclure(n2, &ms[2], 1))), 409, `{"error":"stale"}`)
 	// Rotation seule : 200 ; ancienne invitation morte, nouvelle valable.
 	expect(t, e.exclure(hdrExclure(k.gestion, n2), mustJSON(corpsExclure(n2, nil, 3))), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(n)}), 404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(n2)}), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(n)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(n2)}), 200, "")
 	// Nouvelle access_v déjà prise (la sienne) : 400, comme une création en conflit.
 	expect(t, e.exclure(hdrExclure(k.gestion, n2), mustJSON(corpsExclure(n2, nil, 4))), 400, badRequest)
 }
@@ -164,7 +164,7 @@ func TestAncienAcces(t *testing.T) {
 	inconnu := newKeys()
 	for nom, f := range map[string]func(keys) *httptest.ResponseRecorder{
 		"meta": func(c keys) *httptest.ResponseRecorder {
-			return e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(c)})
+			return e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(c)})
 		},
 		"rejoindre": func(c keys) *httptest.ResponseRecorder { return e.rejoindre(c, false) },
 	} {
@@ -206,7 +206,7 @@ func TestPieceExclu(t *testing.T) {
 	expect(t, e.finaliserPiece(tok, 0, 0), 403, exclu)
 	expect(t, e.getPiece(ms[1].jeton, lisible, 0), 403, exclu)
 	// Route « retirer une pièce » retirée (aucun écran ne l'appelait).
-	if c := e.do(req{method: "POST", path: "/api/salons/pieces/retirer", hdr: pieceHdr(ms[1].jeton, id), body: []byte(`{}`)}).Code; c != 404 && c != 405 {
+	if c := e.do(req{method: "POST", path: "/api/rooms/attachments/remove", hdr: pieceHdr(ms[1].jeton, id), body: []byte(`{}`)}).Code; c != 404 && c != 405 {
 		t.Fatal("route retirée encore servie :", c)
 	}
 	// Le créateur lit toujours.

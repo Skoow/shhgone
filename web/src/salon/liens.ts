@@ -3,7 +3,7 @@
 // envoyé au serveur ; la page le lit une fois puis le retire de la barre (spec §5.3). Pur.
 import { b64u, unb64u } from "../engine/pure";
 
-export const SALON_PATH = "/salon";
+export const SALON_PATH = "/room";
 const FRAG = /^#([cs])([A-Za-z0-9_-]{43})$/;
 
 /** Fragment d'un lien du salon : sorte (c invitation, s gestion) et secret, ou null. */

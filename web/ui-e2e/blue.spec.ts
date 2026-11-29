@@ -36,7 +36,7 @@ test("composeur et options : aucun choix payant verrouillé ; l'offre en cours d
 
 test("Offres : noms des offres au bleu de leur offre ; capture", async ({ page, shh, isMobile }) => {
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   expect(await page.locator('[data-tier="plus"] .nm').evaluate(color)).toBe(PLUS);
   expect(await page.locator('[data-tier="pro"] .nm').evaluate(color)).toBe(PRO);
   await settle(page);

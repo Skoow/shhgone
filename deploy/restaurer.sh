@@ -156,7 +156,7 @@ installer)
 	if [ "$base" = comptes ]; then
 		echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis se connecter avec le compte de contrôle."
 	else
-		echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis vérifier l'état d'un pass de contrôle (page /offres/retour)."
+		echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis vérifier l'état d'un pass de contrôle (page /pricing/return)."
 	fi
 	;;
 *) usage ;;

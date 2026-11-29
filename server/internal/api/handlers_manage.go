@@ -95,7 +95,7 @@ type suiviEtat struct {
 	State     string `json:"state"`
 }
 
-// POST /api/manage/surveiller (décision du propriétaire, 28 novembre : « Mes partages » en
+// POST /api/manage/watch (décision du propriétaire, 28 novembre : « Mes partages » en
 // direct) : corps {"suivis":[{"gestion":<S_gestion>, "opens_used":n, "state":"…"}]} (40 au plus).
 // Répond tout de suite si l'état d'un des partages diffère de celui donné ; sinon attend un
 // changement (ouverture consommée, disparition) jusqu'à 25 s, puis répond l'état présent de

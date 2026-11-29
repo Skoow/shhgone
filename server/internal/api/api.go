@@ -254,7 +254,7 @@ type server struct {
 	jetons *paiement.Jetons
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
 	maint *maintenance.Suivi
-	// offres : services ouverts (GET /api/etat-service), fixés par newHandler.
+	// offres : services ouverts (GET /api/status), fixés par newHandler.
 	offres offres
 }
 
@@ -328,21 +328,21 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 
 // Salons : réglages du salon. Valeur zéro : salon désactivé (aucune route, CSP inchangée).
 // Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_SALONS=1.
-// M : gestionnaire des salons ; nil → aucune route /api/salons/* (même 404 qu'une route
+// M : gestionnaire des salons ; nil → aucune route /api/rooms/* (même 404 qu'une route
 // inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé à New).
 //
 // Comptes : service du compte (SHH_COMPTES=1, qui exige SHH_SALONS=1) ; nil → aucune route
-// /api/compte/* (même 404 qu'une route inconnue). Rangé ici : le compte ne sert qu'à créer des
+// /api/account/* (même 404 qu'une route inconnue). Rangé ici : le compte ne sert qu'à créer des
 // salons (conception du compte §1).
 //
 // Paiement : service du paiement (SHH_PAIEMENT=1, conception du paiement §10) ; nil → aucune
-// route /api/paiement/* (même 404 qu'une route inconnue). Rangé ici pour garder la signature de
+// route /api/payment/* (même 404 qu'une route inconnue). Rangé ici pour garder la signature de
 // New ; indépendant du salon et du compte.
 type Salons struct {
 	Origin string
 	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE) ; URLs vide, ou paiement
 	// fermé (appels réservés aux offres payantes) : pas d'appels (aucune route
-	// /api/salons/appel, `calls: false`).
+	// /api/rooms/call, `calls: false`).
 	Turn     Turn
 	M        *salon.Manager
 	Comptes  *compte.Service
@@ -350,7 +350,7 @@ type Salons struct {
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
 	// Maintenance : annonce d'une maintenance programmée (maintenance.go de ce paquet) ; nil :
-	// aucune (GET /api/etat-service répond toujours, sans maintenance).
+	// aucune (GET /api/status répond toujours, sans maintenance).
 	Maintenance *maintenance.Suivi
 }
 
@@ -359,7 +359,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	s.maint = sal.Maintenance
 	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
 		appels: sal.M != nil && sal.Turn.actif() && sal.Paiement != nil}
-	api.HandleFunc("GET /api/etat-service", s.etatService)
+	api.HandleFunc("GET /api/status", s.etatService)
 	api.HandleFunc("GET /api/captcha", s.captcha)
 	api.HandleFunc("POST /api/shares", s.create)
 	// Aucun identifiant dans les chemins (spec §29.8, §32) : le partage est désigné par un
@@ -377,10 +377,10 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	api.HandleFunc("POST /api/shares/destroy", s.destroy)
 	api.HandleFunc("GET /api/shares/watch", s.watch)
 	api.HandleFunc("GET /api/manage/status", s.manageStatus)
-	api.HandleFunc("POST /api/manage/surveiller", s.manageSurveiller)
+	api.HandleFunc("POST /api/manage/watch", s.manageSurveiller)
 	api.HandleFunc("POST /api/manage/destroy", s.manageDestroy)
 	api.HandleFunc("POST /api/manage/resume", s.manageResume)
-	// Salon (SHH_SALONS=1) : sans gestionnaire, aucune route /api/salons/* (404 uniforme).
+	// Salon (SHH_SALONS=1) : sans gestionnaire, aucune route /api/rooms/* (404 uniforme).
 	s.salons = sal.M
 	// Jetons anonymes posés avant les routes du salon : les appels en dépendent (réservés aux
 	// offres payantes, handlers_salon_appel.go).
@@ -398,7 +398,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	} else {
 		// Paiement fermé : l'offre répond 200 « aucun moyen » plutôt qu'une 404 que le
 		// navigateur affichait en erreur dans la console. Rien d'autre.
-		api.HandleFunc("GET /api/paiement", paiementFerme)
+		api.HandleFunc("GET /api/payment", paiementFerme)
 	}
 	api.HandleFunc("/api/", notFoundAPI)
 
@@ -476,10 +476,10 @@ func (s *server) guard(next http.Handler) http.Handler {
 	})
 }
 
-// isWebhook : webhook de paiement (POST /api/paiement/webhook/{nom}), limité à part
+// isWebhook : webhook de paiement (POST /api/payment/webhook/{nom}), limité à part
 // (AllowWebhook), sans contrôle de Sec-Fetch-Site.
 func isWebhook(r *http.Request) bool {
-	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/paiement/webhook/")
+	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/payment/webhook/")
 }
 
 // crossSite : au moins un en-tête Sec-Fetch-Site vaut « cross-site ».
@@ -508,7 +508,7 @@ func jsonType(r *http.Request) bool {
 // jeton d'envoi de pièce, GET avec un X-Shh-Membre valable). Ces requêtes ont leur propre
 // limite (SegmentsPerMin) ; l'état du partage ou de la pièce est revérifié ensuite.
 func (s *server) validSegmentToken(r *http.Request) bool {
-	if n, ok := strings.CutPrefix(r.URL.Path, "/api/salons/pieces/segments/"); ok {
+	if n, ok := strings.CutPrefix(r.URL.Path, "/api/rooms/attachments/segments/"); ok {
 		return s.validPieceSegment(r, n) // handlers_salon_pieces.go
 	}
 	var kind byte
@@ -912,7 +912,7 @@ func ipOf(r *http.Request) netip.Addr {
 	return ip
 }
 
-// paiementFerme : GET /api/paiement quand le paiement n'est pas ouvert : même forme que
+// paiementFerme : GET /api/payment quand le paiement n'est pas ouvert : même forme que
 // l'offre, sans moyen ni pays ; le site la lit comme « paiement fermé ».
 func paiementFerme(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct {

@@ -26,7 +26,7 @@ export function jourDe(ms: number): string {
  * `auteur` donne l'identité affichée d'un message (siège et nom figé), `nouveaux` la clé du
  * premier message non lu (le séparateur « Nouveaux messages » vient avant lui et coupe la série).
  */
-export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, "debut" | "suite">, auteur: (b: Bulle) => string, nouveaux: string | null = null): Rang[] {
+export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, "debut" | "next">, auteur: (b: Bulle) => string, nouveaux: string | null = null): Rang[] {
   const out: Rang[] = [];
   let jour: string | null = null;
   // Dernier message (ou album) posé, pour la série en cours ; null après une coupure.
@@ -39,7 +39,7 @@ export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, 
       continue;
     }
     const al = albums.get(e.cle);
-    if (al === "suite" && prec?.r.k === "album") {
+    if (al === "next" && prec?.r.k === "album") {
       // Un album envoyé d'un geste n'est jamais coupé : si sa suite est le premier non lu, le
       // séparateur « Nouveaux messages » passe après l'album (avant le message suivant).
       if (e.cle === nouveaux) apres = true;

@@ -61,8 +61,8 @@ type Demande struct {
 	Formule     Formule
 	Pays        string
 	Ventilation Ventilation
-	Retour      string // <SHH_ORIGIN>/offres/retour
-	Webhook     string // <SHH_ORIGIN>/api/paiement/webhook/<prestataire>
+	Retour      string // <SHH_ORIGIN>/pricing/return
+	Webhook     string // <SHH_ORIGIN>/api/payment/webhook/<prestataire>
 	// RenonciationHeure : secondes Unix de la commande (case cochée), preuve gardée par le
 	// prestataire avec la transaction (conception §9.4).
 	RenonciationHeure int64
@@ -290,7 +290,7 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, pays string,
 	}
 	s.compterRecente(now, 1)
 	ses, err := pr.Creer(ctx, Demande{Commande: c, Formule: f, Pays: pays, Ventilation: v,
-		Retour: s.origine + "/offres/retour", Webhook: s.origine + "/api/paiement/webhook/" + pr.Nom(),
+		Retour: s.origine + "/pricing/return", Webhook: s.origine + "/api/payment/webhook/" + pr.Nom(),
 		RenonciationHeure: now.Unix()})
 	if err == nil && !adressePermise(ses.URL, pr.Origines()) {
 		err = ErrPrestataire

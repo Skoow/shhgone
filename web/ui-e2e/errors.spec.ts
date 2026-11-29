@@ -27,7 +27,7 @@ test.describe("pages d'erreur", () => {
   test("404 : statut réel du serveur, « Cette page n'existe pas. », lien vers l'accueil", async ({ page, shh }) => {
     const res = await page.goto(shh.origin + "/nope");
     expect(res!.status()).toBe(404);
-    expect((await page.goto(shh.origin + "/securite"))!.status()).toBe(200);
+    expect((await page.goto(shh.origin + "/security"))!.status()).toBe(200);
     await page.goto(shh.origin + "/nope");
     await expect(page.getByRole("heading", { level: 1, name: "Cette page n'existe pas." })).toBeVisible();
     await expect(page).toHaveTitle("Page introuvable · Shhgone");

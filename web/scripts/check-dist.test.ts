@@ -78,58 +78,58 @@ describe("check-dist.mjs, production", () => {
     // Accueil écrit au build : index.html avec son contenu entre repères, app.html sans.
     const HOME = (body: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app"><!--shh-home-->${body}<!--/shh-home--></div></body>`);
     const APP = PROD_INDEX.replace("<body></body>", '<body><div id="app"><!--shh-home--></div></body>');
-    const ok = { "index.html": HOME("<h1>Un lien</h1>"), "app.html": APP, "assets/index-a.js": "console.info(1)", "securite.html": PAGE("<h1>Sécurité</h1><p>…</p>"), "assets/page-a.js": "console.info(2)", "s.html": S(), "assets/s-a.js": "console.info(3)" };
-    expect(checkDist(site(ok), false, false, ["securite.html"])).toEqual([]);
-    expect(checkDist(site({ ...ok, "index.html": PROD_INDEX }), false, false, ["securite.html"])).toContain("index.html : accueil non écrit (repères <!--shh-home--> absents)");
-    expect(checkDist(site({ ...ok, "index.html": HOME("<p>x</p>") }), false, false, ["securite.html"])).toContain("index.html : accueil écrit sans titre h1");
-    expect(checkDist(site({ ...ok, "index.html": HOME('<h1 style="x">U</h1>') }), false, false, ["securite.html"])).toContain("index.html : attribut style dans l'accueil écrit (CSP)");
-    expect(checkDist(site({ ...ok, "index.html": HOME('<h1>U</h1><a href="https://github.com/x">code</a>') }), false, false, ["securite.html"])).toEqual([]);
+    const ok = { "index.html": HOME("<h1>Un lien</h1>"), "app.html": APP, "assets/index-a.js": "console.info(1)", "security.html": PAGE("<h1>Sécurité</h1><p>…</p>"), "assets/page-a.js": "console.info(2)", "s.html": S(), "assets/s-a.js": "console.info(3)" };
+    expect(checkDist(site(ok), false, false, ["security.html"])).toEqual([]);
+    expect(checkDist(site({ ...ok, "index.html": PROD_INDEX }), false, false, ["security.html"])).toContain("index.html : accueil non écrit (repères <!--shh-home--> absents)");
+    expect(checkDist(site({ ...ok, "index.html": HOME("<p>x</p>") }), false, false, ["security.html"])).toContain("index.html : accueil écrit sans titre h1");
+    expect(checkDist(site({ ...ok, "index.html": HOME('<h1 style="x">U</h1>') }), false, false, ["security.html"])).toContain("index.html : attribut style dans l'accueil écrit (CSP)");
+    expect(checkDist(site({ ...ok, "index.html": HOME('<h1>U</h1><a href="https://github.com/x">code</a>') }), false, false, ["security.html"])).toEqual([]);
     const { "app.html": _a, ...noApp } = ok;
-    expect(checkDist(site(noApp), false, false, ["securite.html"])).toContain("app.html : page de l'application sans accueil écrit absente");
-    expect(checkDist(site({ ...ok, "app.html": HOME("<h1>U</h1>") }), false, false, ["securite.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
+    expect(checkDist(site(noApp), false, false, ["security.html"])).toContain("app.html : page de l'application sans accueil écrit absente");
+    expect(checkDist(site({ ...ok, "app.html": HOME("<h1>U</h1>") }), false, false, ["security.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
     // Squelette (U13) : la coque sans contenu ; ses liens sortants (pied de page) sont admis.
     const SHELL = (inner: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div></body>`);
     const coque = '<header><a class="logo" href="/">S</a></header> <main id="contenu"><!----><!----></main> <footer><a href="https://github.com/x">code</a></footer>';
-    expect(checkDist(site({ ...ok, "app.html": SHELL(coque) }), false, false, ["securite.html"])).toEqual([]);
-    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<h1>Se connecter</h1>")) }), false, false, ["securite.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
-    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<p>x</p>")) }), false, false, ["securite.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
-    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<header>", '<header style="x">')) }), false, false, ["securite.html"])).toContain("app.html : attribut style dans le squelette (CSP)");
-    expect(checkDist(site({ ...ok, "app.html": SHELL(coque + '<img src="https://pistage.example/p.png">') }), false, false, ["securite.html"]).join("\n")).toMatch(/app\.html : adresse externe/);
-    expect(checkDist(site({ ...ok, "app.html": PROD_INDEX.replace("<body></body>", '<body><div id="app"><p>x</p></div></body>') }), false, false, ["securite.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
-    const { "securite.html": _p, ...noPage } = ok;
-    expect(checkDist(site(noPage), false, false, ["securite.html"])).toContain("securite.html : page d'information absente");
-    expect(checkDist(site({ ...ok, "securite.html": PAGE("") }), false, false, ["securite.html"]).join("\n")).toMatch(/contenu non écrit/);
-    expect(checkDist(site({ ...ok, "securite.html": PAGE('<h1 style="x">S</h1>') }), false, false, ["securite.html"]).join("\n")).toMatch(/attribut style/);
-    expect(checkDist(site({ ...ok, "securite.html": PAGE('<h1>S</h1><img src="/src/assets/a.png">') }), false, false, ["securite.html"]).join("\n")).toMatch(/adresse de développement/);
-    expect(checkDist(site({ ...ok, "assets/page-a.js": 'const e="/assets/engine-x.wasm";' }), false, false, ["securite.html"]).join("\n")).toMatch(/cite le moteur/);
-    expect(checkDist(site({ ...ok, "securite.html": PAGE('<h1>S</h1><a href="https://github.com/x">code</a>') }), false, false, ["securite.html"])).toEqual([]);
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque) }), false, false, ["security.html"])).toEqual([]);
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<h1>Se connecter</h1>")) }), false, false, ["security.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<p>x</p>")) }), false, false, ["security.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<header>", '<header style="x">')) }), false, false, ["security.html"])).toContain("app.html : attribut style dans le squelette (CSP)");
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque + '<img src="https://pistage.example/p.png">') }), false, false, ["security.html"]).join("\n")).toMatch(/app\.html : adresse externe/);
+    expect(checkDist(site({ ...ok, "app.html": PROD_INDEX.replace("<body></body>", '<body><div id="app"><p>x</p></div></body>') }), false, false, ["security.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
+    const { "security.html": _p, ...noPage } = ok;
+    expect(checkDist(site(noPage), false, false, ["security.html"])).toContain("security.html : page d'information absente");
+    expect(checkDist(site({ ...ok, "security.html": PAGE("") }), false, false, ["security.html"]).join("\n")).toMatch(/contenu non écrit/);
+    expect(checkDist(site({ ...ok, "security.html": PAGE('<h1 style="x">S</h1>') }), false, false, ["security.html"]).join("\n")).toMatch(/attribut style/);
+    expect(checkDist(site({ ...ok, "security.html": PAGE('<h1>S</h1><img src="/src/assets/a.png">') }), false, false, ["security.html"]).join("\n")).toMatch(/adresse de développement/);
+    expect(checkDist(site({ ...ok, "assets/page-a.js": 'const e="/assets/engine-x.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/cite le moteur/);
+    expect(checkDist(site({ ...ok, "security.html": PAGE('<h1>S</h1><a href="https://github.com/x">code</a>') }), false, false, ["security.html"])).toEqual([]);
     // Commandes à recopier (page « Vérifier », spec §28.4) : adresses en texte seul admises ; une
     // balise dans le bloc, ou un bloc hors d'une page d'information, reste contrôlé.
     const cmd = (inner: string) => `<h1>V</h1><pre class="cmd" tabindex="0" data-cmd=""><code>${inner}</code></pre>`;
-    expect(checkDist(site({ ...ok, "securite.html": PAGE(cmd("curl -fsSLO https://github.com/x/release.json")) }), false, false, ["securite.html"])).toEqual([]);
-    expect(checkDist(site({ ...ok, "securite.html": PAGE(cmd('x <img src="https://pistage.example/p.png"> y')) }), false, false, ["securite.html"]).join("\n")).toMatch(/securite\.html : adresse externe « https:\/\/pistage\.example/);
-    expect(checkDist(site({ ...ok, "securite.html": PAGE('<h1>V</h1><pre class="cmd"><code>https://evil.example/x</code></pre>') }), false, false, ["securite.html"]).join("\n")).toMatch(/adresse externe « https:\/\/evil\.example/);
-    expect(checkDist(site({ ...ok, "s.html": S().replace("</body>", '<pre data-cmd=""><code>https://evil.example/s</code></pre></body>') }), false, false, ["securite.html"]).join("\n")).toMatch(/s\.html : adresse externe/);
+    expect(checkDist(site({ ...ok, "security.html": PAGE(cmd("curl -fsSLO https://github.com/x/release.json")) }), false, false, ["security.html"])).toEqual([]);
+    expect(checkDist(site({ ...ok, "security.html": PAGE(cmd('x <img src="https://pistage.example/p.png"> y')) }), false, false, ["security.html"]).join("\n")).toMatch(/security\.html : adresse externe « https:\/\/pistage\.example/);
+    expect(checkDist(site({ ...ok, "security.html": PAGE('<h1>V</h1><pre class="cmd"><code>https://evil.example/x</code></pre>') }), false, false, ["security.html"]).join("\n")).toMatch(/adresse externe « https:\/\/evil\.example/);
+    expect(checkDist(site({ ...ok, "s.html": S().replace("</body>", '<pre data-cmd=""><code>https://evil.example/s</code></pre></body>') }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : adresse externe/);
     // Versions anglaises : <html lang="en">, accueil anglais écrit.
     const EN_HOME = HOME("<h1>One link</h1>").replace("<html", '<html lang="en"');
     const EN_PAGE = PAGE("<h1>Security</h1>").replace("<html", '<html lang="en"');
-    const en = { ...ok, "en.html": EN_HOME, "en-securite.html": EN_PAGE };
-    const P = ["securite.html", "en.html", "en-securite.html"];
+    const en = { ...ok, "en.html": EN_HOME, "en-security.html": EN_PAGE };
+    const P = ["security.html", "en.html", "en-security.html"];
     expect(checkDist(site(en), false, false, P)).toEqual([]);
-    expect(checkDist(site({ ...en, "en-securite.html": PAGE("<h1>Security</h1>") }), false, false, P)).toContain('en-securite.html : version anglaise sans <html lang="en">');
+    expect(checkDist(site({ ...en, "en-security.html": PAGE("<h1>Security</h1>") }), false, false, P)).toContain('en-security.html : version anglaise sans <html lang="en">');
     expect(checkDist(site({ ...en, "en.html": APP.replace("<html", '<html lang="en"') }), false, false, P)).toContain("en.html : accueil anglais non écrit (sans titre h1)");
     const { "en.html": _e, ...noEn } = en;
     expect(checkDist(site(noEn), false, false, P)).toContain("en.html : page d'information absente");
-    const alt = '<link rel="alternate" hreflang="en" href="https://shhgone.com/en/securite" />';
-    expect(checkDist(site({ ...en, "securite.html": PAGE("<h1>S</h1>").replace("</head>", alt + "</head>") }), false, false, P)).toEqual([]);
-    expect(checkDist(site({ ...en, "securite.html": PAGE("<h1>S</h1>").replace("</head>", alt.replace("shhgone.com", "evil.example") + "</head>") }), false, false, P).join("\n")).toMatch(/adresse externe/);
+    const alt = '<link rel="alternate" hreflang="en" href="https://shhgone.com/en/security" />';
+    expect(checkDist(site({ ...en, "security.html": PAGE("<h1>S</h1>").replace("</head>", alt + "</head>") }), false, false, P)).toEqual([]);
+    expect(checkDist(site({ ...en, "security.html": PAGE("<h1>S</h1>").replace("</head>", alt.replace("shhgone.com", "evil.example") + "</head>") }), false, false, P).join("\n")).toMatch(/adresse externe/);
     // Page « /s » : présente, jamais indexée, sans le script de l'application d'envoi.
     const { "s.html": _s, ...noS } = ok;
-    expect(checkDist(site(noS), false, false, ["securite.html"])).toContain("s.html : page d'ouverture absente");
-    expect(checkDist(site({ ...ok, "s.html": S("") }), false, false, ["securite.html"])).toContain("s.html : sans « noindex »");
-    expect(checkDist(site({ ...ok, "s.html": S(undefined, "index-a.js"), "assets/index-a.js": "1" }), false, false, ["securite.html"])).toContain("s.html : charge le script de l'application d'envoi");
+    expect(checkDist(site(noS), false, false, ["security.html"])).toContain("s.html : page d'ouverture absente");
+    expect(checkDist(site({ ...ok, "s.html": S("") }), false, false, ["security.html"])).toContain("s.html : sans « noindex »");
+    expect(checkDist(site({ ...ok, "s.html": S(undefined, "index-a.js"), "assets/index-a.js": "1" }), false, false, ["security.html"])).toContain("s.html : charge le script de l'application d'envoi");
     // Exigence C-3 1 : la page d'ouverture ne charge pas le module du salon.
-    expect(checkDist(site({ ...ok, "assets/s-a.js": 'const s="/assets/salon-x.wasm";' }), false, false, ["securite.html"]).join("\n")).toMatch(/s\.html : assets\/s-a\.js charge le module du salon/);
+    expect(checkDist(site({ ...ok, "assets/s-a.js": 'const s="/assets/salon-x.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/s-a\.js charge le module du salon/);
   });
 
   it("A7 : police ou image hors de assets/ ou sans empreinte → refus (pas de cache long)", () => {
@@ -156,9 +156,9 @@ describe("check-dist.mjs, production", () => {
   });
 
   it("passkeys : appel de navigator.credentials exigé avec --comptes, interdit dans la démo (passkey simulée)", () => {
-    const sans = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'fetch(o+"/api/compte/connexion/debut")' });
+    const sans = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'fetch(o+"/api/account/signin/begin")' });
     expect(checkDist(sans, false, true).join("\n")).toContain("appel des passkeys (navigator.credentials) absent alors que --comptes est demandé");
-    const avec = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'fetch(o+"/api/compte/connexion/debut");const c=globalThis.navigator?.credentials' });
+    const avec = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'fetch(o+"/api/account/signin/begin");const c=globalThis.navigator?.credentials' });
     expect(checkDist(avec, false, true)).toEqual([]);
     const demo = site({ "index.html": DEMO_INDEX, "404.html": DEMO_INDEX, "assets/index-a.js": `const MARK="__SHH_DEMO__";${DEMO_ENGINE};navigator.credentials.get({})` });
     expect(checkDist(demo, true).join("\n")).toContain("assets/index-a.js : appel des passkeys du navigateur dans la démo");
@@ -169,13 +169,13 @@ describe("check-dist.mjs, production", () => {
     expect(run([d])).toEqual({ code: 0, err: "" });
   });
 
-  it("compte : sans --comptes, aucune trace du module de compte (/api/compte, shhdrop-compte) ; avec --comptes, admise", () => {
-    for (const trace of ['fetch(o+"/api/compte/connexion")', 'indexedDB.open("shhdrop-compte")']) {
+  it("compte : sans --comptes, aucune trace du module de compte (/api/account, shhdrop-compte) ; avec --comptes, admise", () => {
+    for (const trace of ['fetch(o+"/api/account/signin")', 'indexedDB.open("shhdrop-compte")']) {
       const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": trace });
       const r = run([d]);
       expect(r.code, trace).toBe(1);
-      expect(r.err, trace).toMatch(/assets\/index-a\.js : module de compte « (\/api\/compte|shhdrop-compte) » dans un build sans __COMPTES__/);
-      if (trace.includes("/api/compte")) {
+      expect(r.err, trace).toMatch(/assets\/index-a\.js : module de compte « (\/api\/account|shhdrop-compte) » dans un build sans __COMPTES__/);
+      if (trace.includes("/api/account")) {
         const avec = site({ "index.html": PROD_INDEX, "assets/index-a.js": `${trace};const c=globalThis.navigator?.credentials;` });
         expect(run(["--comptes", avec]), trace).toEqual({ code: 0, err: "" });
       }
@@ -464,7 +464,7 @@ describe("check-dist.mjs --demo", () => {
   });
 
   it("compte : admis dans la démo (compte essayable, faux serveur de l'onglet)", () => {
-    const r = run(["--demo", site({ ...good(), "assets/install-a.js": good()["assets/install-a.js"] + 'x="/api/compte"' })]);
+    const r = run(["--demo", site({ ...good(), "assets/install-a.js": good()["assets/install-a.js"] + 'x="/api/account"' })]);
     expect(r.code).toBe(0);
   });
 
@@ -541,7 +541,7 @@ describe("check-dist.mjs, référencement (checkSeo)", () => {
       m.set(f, Buffer.from(page(p, "fr")));
       m.set(f === "index.html" ? "en.html" : "en-" + f, Buffer.from(page(p, "en")));
     }
-    for (const f of ["app.html", "s.html", "signaler.html", "en-verifier.html"]) m.set(f, Buffer.from(page(undefined, "fr")));
+    for (const f of ["app.html", "s.html", "report.html", "en-verify.html"]) m.set(f, Buffer.from(page(undefined, "fr")));
     m.set("og-image.png", png(1200, 630));
     return m;
   }
@@ -555,10 +555,10 @@ describe("check-dist.mjs, référencement (checkSeo)", () => {
     expect(checkSeo(good())).toEqual([]);
   });
   it("page indexée incomplète, canonique d'une autre langue, image absente ou mal dimensionnée", () => {
-    expect(edit("securite.html", /<meta property="og:url"[^>]*>/, "")).toContain("securite.html : og:url égale à la canonique (0 fois au lieu d'une)");
-    expect(edit("en-securite.html", '<link rel="canonical" href="https://shhgone.com/en/securite" />', '<link rel="canonical" href="https://shhgone.com/securite" />').join("\n")).toMatch(/en-securite\.html : canonique/);
+    expect(edit("security.html", /<meta property="og:url"[^>]*>/, "")).toContain("security.html : og:url égale à la canonique (0 fois au lieu d'une)");
+    expect(edit("en-security.html", '<link rel="canonical" href="https://shhgone.com/en/security" />', '<link rel="canonical" href="https://shhgone.com/security" />').join("\n")).toMatch(/en-security\.html : canonique/);
     expect(edit("contact.html", /<link rel="alternate" hreflang="x-default"[^>]*>/, "")).toContain("contact.html : hreflang x-default (0 fois au lieu d'une)");
-    expect(edit("offres.html", '<meta property="og:title" content="T · Shhgone" />', '<meta property="og:title" content="Autre" />')).toContain("offres.html : og:title différent du titre de la page");
+    expect(edit("pricing.html", '<meta property="og:title" content="T · Shhgone" />', '<meta property="og:title" content="Autre" />')).toContain("pricing.html : og:title différent du titre de la page");
     const m = good();
     m.set("og-image.png", png(1200, 600));
     expect(checkSeo(m)).toContain("index.html : image d'aperçu absente du site ou de dimensions différentes de og:image:width/height");
@@ -568,7 +568,7 @@ describe("check-dist.mjs, référencement (checkSeo)", () => {
     expect(edit("s.html", "</head>", '<meta property="og:title" content="x" /></head>')).toContain("s.html : page non indexée avec canonique, aperçu de lien ou JSON-LD");
   });
   it("JSON-LD : accueils seulement, JSON valide, aucune autre adresse que la nôtre et schema.org", () => {
-    expect(edit("securite.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("securite.html : JSON-LD attendu sur l'accueil seulement, une fois");
+    expect(edit("security.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("security.html : JSON-LD attendu sur l'accueil seulement, une fois");
     expect(edit("index.html", /<script type="application\/ld\+json">[^<]*<\/script>/, `<script type="application/ld+json">{oups</script>`)).toContain("index.html : JSON-LD illisible (JSON invalide)");
     expect(edit("en.html", "https://shhgone.com/icon-512.png", "https://pistage.example/p.png")).toContain("en.html : JSON-LD cite « https://pistage.example/p.png »");
     expect(edit("index.html", '<script type="application/ld+json">', '<script type="application/ld+json" src="/x.js">')).toContain("index.html : bloc JSON-LD mal formé");

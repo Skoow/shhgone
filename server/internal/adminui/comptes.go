@@ -32,7 +32,7 @@ type Signale struct {
 	AutresSalons   int
 }
 
-// signaleVue : une ligne de GET /api/signalements.
+// signaleVue : une ligne de GET /api/reports.
 type signaleVue struct {
 	Ref          string            `json:"ref"`
 	Categories   [10]int           `json:"categories"`
@@ -55,7 +55,7 @@ type Resultat struct {
 	Anciennete   string         `json:"anciennete,omitempty"`
 }
 
-// Agregats : GET /api/comptes : agrégats des comptes, salons vivants créés par un compte.
+// Agregats : GET /api/accounts : agrégats des comptes, salons vivants créés par un compte.
 type Agregats struct {
 	compte.AgregatsComptes
 	SalonsDeComptes int `json:"salons_de_comptes"`

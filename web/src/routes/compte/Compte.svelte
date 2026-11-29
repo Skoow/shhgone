@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Compte (/compte ; conception compte §21.15.3, §21.15.4) : Profil et Paramètres réunis en une
-  // page (25 novembre ; « /compte/profil » y mène, app/router.svelte.ts). Monté seulement avec
+  // Compte (/account ; conception compte §21.15.3, §21.15.4) : Profil et Paramètres réunis en une
+  // page (25 novembre ; « /account/profile » y mène, app/router.svelte.ts). Monté seulement avec
   // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
   // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'abonnement),
   // Passkeys, Clé de récupération, Appareils, Confidentialité, Vos données ; puis
@@ -102,7 +102,7 @@
 
   async function deconnecter() {
     await seDeconnecter();
-    navigate("/compte/connexion");
+    navigate("/account/sign-in");
   }
 
   // Sommaire (ordinateur) : mêmes sections, même ordre ; le titre de la section reçoit le focus.
@@ -155,7 +155,7 @@
           <CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} />
           <p class="note">
             {t("account.profile.privacy")}
-            <a class="lien" href={href("/securite")} onclick={(e) => followLink(e, "/securite")}>{t("account.profile.more")}</a>
+            <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("account.profile.more")}</a>
           </p>
         </Section>
         <Passkeys />

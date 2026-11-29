@@ -35,7 +35,7 @@ type Paiement struct {
 
 // cheminOffert : page du site qui range le pass d'un accès offert (web/src/ui/OffersGift.svelte) ;
 // le pass suit « # » : jamais envoyé au serveur par le navigateur qui ouvre le lien.
-const cheminOffert = "/offres/offert#"
+const cheminOffert = "/pricing/gift#"
 
 // offertsActifs : les crochets des accès offerts sont posés, et l'origine est sûre à recopier
 // telle quelle dans le JSON de la réponse (https:// ou http:// suivi de l'hôte, sans guillemet,
@@ -54,21 +54,21 @@ func (p *Paiement) offertsActifs() bool {
 	return true
 }
 
-// paiement : GET /api/paiement, POST /api/paiement/suspendre|retablir (corps ignoré) ; accès
-// offerts : GET /api/paiement/offerts, POST /api/paiement/offrir { duree, nom? },
-// POST /api/paiement/offerts/nommer { id, nom } (nom vide : effacé),
-// POST /api/paiement/offerts/revoquer { id }.
+// paiement : GET /api/payment, POST /api/payment/suspend|retablir (corps ignoré) ; accès
+// offerts : GET /api/payment/gifts, POST /api/payment/gift { duree, nom? },
+// POST /api/payment/gifts/nommer { id, nom } (nom vide : effacé),
+// POST /api/payment/gifts/revoke { id }.
 func (a *admin) paiement(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/api/paiement/suspendre":
+	case "/api/payment/suspend":
 		a.c.Paiement.Suspendre(true)
 		write(w, http.StatusOK, []byte(`{"ok":true}`))
-	case "/api/paiement/retablir":
+	case "/api/payment/restore":
 		a.c.Paiement.Suspendre(false)
 		write(w, http.StatusOK, []byte(`{"ok":true}`))
-	case "/api/paiement/offrir":
+	case "/api/payment/gift":
 		a.offrir(w, r)
-	case "/api/paiement/offerts":
+	case "/api/payment/gifts":
 		l, err := a.c.Paiement.Offerts()
 		if err != nil {
 			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
@@ -77,7 +77,7 @@ func (a *admin) paiement(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, struct {
 			Offerts []paiement.AccesOffert `json:"offerts"`
 		}{l})
-	case "/api/paiement/offerts/revoquer":
+	case "/api/payment/gifts/revoke":
 		var q struct {
 			ID string `json:"id"`
 		}
@@ -97,7 +97,7 @@ func (a *admin) paiement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, http.StatusOK, []byte(`{"revoque":true}`))
-	case "/api/paiement/offerts/nommer":
+	case "/api/payment/gifts/nommer":
 		var q struct {
 			ID  string  `json:"id"`
 			Nom *string `json:"nom"`

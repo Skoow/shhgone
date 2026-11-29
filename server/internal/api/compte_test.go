@@ -82,7 +82,7 @@ type inscrit struct {
 func (e envCompte) debutInscription(t *testing.T, remote string) (string, json.RawMessage) {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
-	w := e.do(req{method: "POST", path: "/api/compte/inscription/debut", remote: remote,
+	w := e.do(req{method: "POST", path: "/api/account/signup/begin", remote: remote,
 		body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})})
 	expect(t, w, 200, "")
 	var d struct {
@@ -119,7 +119,7 @@ func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]an
 func (e envCompte) inscrire(t *testing.T, remote, pseudo string) inscrit {
 	t.Helper()
 	etape, opts := e.debutInscription(t, remote)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/verifier", remote: remote,
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remote,
 		body: mustJSON(map[string]any{"etape": etape, "p_canon": pseudo})}), 200, `{"libre":true}`)
 	a := webauthntest.Nouveau(webauthntest.ES256)
 	cred, p, err := a.Creer(opts, origineCompte, "")
@@ -127,7 +127,7 @@ func (e envCompte) inscrire(t *testing.T, remote, pseudo string) inscrit {
 		t.Fatal(err)
 	}
 	aR := rnd(32)
-	w := e.do(req{method: "POST", path: "/api/compte/inscription/fin", remote: remote, body: mustJSON(corpsFin(etape, cred, pseudo, aR))})
+	w := e.do(req{method: "POST", path: "/api/account/signup/finish", remote: remote, body: mustJSON(corpsFin(etape, cred, pseudo, aR))})
 	expect(t, w, 201, "")
 	d := jsonOf(t, w)
 	s, _ := d["session"].(string)
@@ -141,7 +141,7 @@ func (e envCompte) inscrire(t *testing.T, remote, pseudo string) inscrit {
 // connecter : connexion/debut puis connexion/fin avec la passkey de in ; rend la réponse.
 func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string]any {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/compte/connexion/debut", remote: remote, body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remote, body: []byte(`{}`)})
 	expect(t, w, 200, "")
 	var d struct {
 		Etape   string          `json:"etape"`
@@ -152,7 +152,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 	if err != nil {
 		t.Fatal(err)
 	}
-	w = e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
+	w = e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
 		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
 	expect(t, w, 200, "")
 	return jsonOf(t, w)
@@ -161,7 +161,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 // recup : POST recup réussi ; rend le jeton de session.
 func (e envCompte) recup(t *testing.T, remote string, in inscrit) string {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/compte/recup", remote: remote,
+	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote,
 		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
@@ -183,7 +183,7 @@ func cles(m map[string]any) string {
 	return strings.Join(k, ",")
 }
 
-// SHH_COMPTES=0 : aucune route /api/compte/* ; la même 404 qu'une route inconnue.
+// SHH_COMPTES=0 : aucune route /api/account/* ; la même 404 qu'une route inconnue.
 func TestRoutesCompteAbsentes(t *testing.T) {
 	e := newEnv(t, false, nil)
 	ref := e.do(req{method: "GET", path: "/api/inconnue"})
@@ -196,28 +196,28 @@ func TestRoutesCompteAbsentes(t *testing.T) {
 }
 
 var routesCompte = [][2]string{
-	{"POST", "/api/compte/inscription/debut"}, {"POST", "/api/compte/inscription/fin"},
-	{"POST", "/api/compte/connexion/debut"}, {"POST", "/api/compte/connexion/fin"}, {"POST", "/api/compte/recup"},
-	{"POST", "/api/compte/reauth/debut"}, {"POST", "/api/compte/reauth/fin"}, {"GET", "/api/compte/passkeys"},
-	{"POST", "/api/compte/passkeys/debut"}, {"POST", "/api/compte/passkeys/fin"}, {"POST", "/api/compte/passkeys/enveloppe"},
-	{"POST", "/api/compte/passkeys/nommer"}, {"POST", "/api/compte/passkeys/retirer"}, {"POST", "/api/compte/recup/renouveler"}, {"GET", "/api/compte/recup/enveloppe"},
-	{"GET", "/api/compte/sessions"}, {"POST", "/api/compte/sessions/fermer"}, {"POST", "/api/compte/deconnexion"},
-	{"POST", "/api/compte/sessions/etiquette"},
-	{"GET", "/api/compte/coffre/profil"}, {"PUT", "/api/compte/coffre/profil"}, {"GET", "/api/compte/coffre/prive"},
-	{"PUT", "/api/compte/coffre/prive"}, {"POST", "/api/compte/pseudo/verifier"}, {"POST", "/api/compte/pseudo"}, {"POST", "/api/compte/pseudo/libre"},
-	{"GET", "/api/compte"}, {"GET", "/api/compte/export"}, {"POST", "/api/compte/supprimer"},
-	{"GET", "/api/compte/salons"}, {"POST", "/api/compte/salons/detruire"},
+	{"POST", "/api/account/signup/begin"}, {"POST", "/api/account/signup/finish"},
+	{"POST", "/api/account/signin/begin"}, {"POST", "/api/account/signin/finish"}, {"POST", "/api/account/recovery"},
+	{"POST", "/api/account/reauth/begin"}, {"POST", "/api/account/reauth/finish"}, {"GET", "/api/account/passkeys"},
+	{"POST", "/api/account/passkeys/begin"}, {"POST", "/api/account/passkeys/finish"}, {"POST", "/api/account/passkeys/envelope"},
+	{"POST", "/api/account/passkeys/rename"}, {"POST", "/api/account/passkeys/remove"}, {"POST", "/api/account/recovery/renew"}, {"GET", "/api/account/recovery/envelope"},
+	{"GET", "/api/account/sessions"}, {"POST", "/api/account/sessions/close"}, {"POST", "/api/account/signout"},
+	{"POST", "/api/account/sessions/label"},
+	{"GET", "/api/account/vault/profile"}, {"PUT", "/api/account/vault/profile"}, {"GET", "/api/account/vault/private"},
+	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"}, {"POST", "/api/account/username/available"},
+	{"GET", "/api/account"}, {"GET", "/api/account/export"}, {"POST", "/api/account/delete"},
+	{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"},
 }
 
 // routesRetirees : le compte par e-mail : ces routes n'existent plus, même
 // SHH_COMPTES=1 (404 uniforme, comme une route inconnue).
 var routesRetirees = [][2]string{
-	{"POST", "/api/compte/inscription/renvoyer"}, {"POST", "/api/compte/connexion"}, {"POST", "/api/compte/reauth"},
-	{"POST", "/api/compte/connexion/totp"}, {"POST", "/api/compte/oubli/debut"}, {"POST", "/api/compte/oubli/renvoyer"},
-	{"POST", "/api/compte/oubli/verifier"}, {"POST", "/api/compte/oubli/fin"}, {"POST", "/api/compte/mdp"},
-	{"POST", "/api/compte/email/debut"}, {"POST", "/api/compte/email/renvoyer"}, {"POST", "/api/compte/email/fin"},
-	{"POST", "/api/compte/totp/debut"}, {"POST", "/api/compte/totp/fin"}, {"POST", "/api/compte/totp/retirer"},
-	{"POST", "/api/compte/totp/annuler-retrait"},
+	{"POST", "/api/account/signup/resend"}, {"POST", "/api/account/signin"}, {"POST", "/api/account/reauth"},
+	{"POST", "/api/account/signin/totp"}, {"POST", "/api/account/forgot/begin"}, {"POST", "/api/account/forgot/resend"},
+	{"POST", "/api/account/forgot/check"}, {"POST", "/api/account/forgot/finish"}, {"POST", "/api/account/password"},
+	{"POST", "/api/account/email/begin"}, {"POST", "/api/account/email/resend"}, {"POST", "/api/account/email/finish"},
+	{"POST", "/api/account/totp/begin"}, {"POST", "/api/account/totp/finish"}, {"POST", "/api/account/totp/remove"},
+	{"POST", "/api/account/totp/cancel-removal"},
 }
 
 func TestRoutesEmailRetirees(t *testing.T) {
@@ -236,7 +236,7 @@ func TestRoutesEmailRetirees(t *testing.T) {
 func TestRecupHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
-	w := e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.61:1",
+	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.61:1",
 		body: mustJSON(e.preuve(t, "203.0.113.61:1", map[string]any{"a_r": in.aR, "persistante": true, "etiquette": enc.EncodeToString(rnd(64))}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
@@ -244,7 +244,7 @@ func TestRecupHTTP(t *testing.T) {
 		strings.Contains(w.Body.String(), in.aR) {
 		t.Fatal(w.Body.String())
 	}
-	w = e.do(req{method: "GET", path: "/api/compte/sessions", hdr: sess(d["session"].(string))})
+	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(d["session"].(string))})
 	if strings.Count(w.Body.String(), `"par_recup":true`) != 1 || strings.Count(w.Body.String(), `"par_recup":false`) != 1 {
 		t.Fatal(w.Body.String())
 	}
@@ -254,14 +254,14 @@ func TestRecupHTTP(t *testing.T) {
 		`{"a_r":"` + in.aR + `","persistante":null,"etiquette":""}`,
 		`{"a_r":"` + in.aR + `","persistante":false,"etiquette":"","x":1}`,
 	} {
-		expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.62:1", body: []byte(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.62:1", body: []byte(b)}), 400, badRequest)
 	}
 	for i := 0; i < 10; i++ {
-		expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.63:1",
+		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
 			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""}))}),
 			403, `{"error":"identifiants"}`)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: "203.0.113.63:1",
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
 		body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}), 429, "")
 }
 
@@ -272,32 +272,32 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	a := e.inscrire(t, ip, "lea")
 	// Sans session, session inconnue ou mal formée : 401.
 	for _, h := range []map[string]string{nil, sess(enc.EncodeToString(rnd(32))), sess("court")} {
-		w := e.do(req{method: "GET", path: "/api/compte/coffre/profil", hdr: h})
+		w := e.do(req{method: "GET", path: "/api/account/vault/profile", hdr: h})
 		expect(t, w, 401, `{"error":"session"}`)
 	}
-	w := e.do(req{method: "GET", path: "/api/compte/coffre/prive", hdr: sess(a.session)})
+	w := e.do(req{method: "GET", path: "/api/account/vault/private", hdr: sess(a.session)})
 	expect(t, w, 200, "")
 	if d := jsonOf(t, w); d["gen"] != float64(1) || len(d["blob"].(string)) < 5000 {
 		t.Fatal(w.Body.String())
 	}
-	w = e.do(req{method: "PUT", path: "/api/compte/coffre/prive", hdr: sess(a.session),
+	w = e.do(req{method: "PUT", path: "/api/account/vault/private", hdr: sess(a.session),
 		body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})})
 	expect(t, w, 200, `{"gen":2}`)
-	w = e.do(req{method: "PUT", path: "/api/compte/coffre/prive", hdr: sess(a.session),
+	w = e.do(req{method: "PUT", path: "/api/account/vault/private", hdr: sess(a.session),
 		body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})})
 	expect(t, w, 409, `{"error":"conflict","gen":2}`)
 	s2 := e.recup(t, "203.0.113.30:1", a)
 	// Nom d'appareil posé après la connexion : 64 octets exactement, session exigée.
 	etiq := enc.EncodeToString(rnd(64))
 	for _, x := range []string{"", enc.EncodeToString(rnd(63)), etiq + "A"} {
-		expect(t, e.do(req{method: "POST", path: "/api/compte/sessions/etiquette", hdr: sess(s2),
+		expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(s2),
 			body: mustJSON(map[string]any{"etiquette": x})}), 400, badRequest)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/sessions/etiquette",
+	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label",
 		body: mustJSON(map[string]any{"etiquette": etiq})}), 401, `{"error":"session"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/sessions/etiquette", hdr: sess(a.session),
+	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(a.session),
 		body: mustJSON(map[string]any{"etiquette": etiq})}), 200, `{}`)
-	w = e.do(req{method: "GET", path: "/api/compte/sessions", hdr: sess(s2)})
+	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)})
 	if strings.Count(w.Body.String(), `"etiquette":"`+etiq+`"`) != 1 {
 		t.Fatal(w.Body.String())
 	}
@@ -306,33 +306,33 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	// Pseudo.
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/verifier", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"lea"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/verifier", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"connard"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/verifier", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
 	// Invité d'un salon : sans session ; pseudo d'un compte, réservé ou interdit
 	// refusés de la même façon ; 30 par heure et par connexion.
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":"lea"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":"adrnln"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":""}`)}), 400, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"lea"}`)}), 200, `{"libre":false}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"adrnln"}`)}), 200, `{"libre":false}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":""}`)}), 400, "")
 	for i := 3; i < 30; i++ { // la requête vide n'est pas comptée
-		expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo/libre", body: []byte(`{"p_canon":"leo"}`)}), 429, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 429, "")
 	// Premier changement permis le jour de l'inscription (faute de frappe), le suivant attend.
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo"}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/pseudo", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"lea"}`)}), 429, "")
 	// Fermer les autres, puis se déconnecter.
-	expect(t, e.do(req{method: "POST", path: "/api/compte/sessions/fermer", hdr: sess(s2),
+	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/close", hdr: sess(s2),
 		body: []byte(`{"autres":true}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/compte/sessions", hdr: sess(a.session)}), 401, `{"error":"session"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/deconnexion", hdr: sess(s2), body: []byte(`{}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/compte/sessions", hdr: sess(s2)}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(a.session)}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(s2), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)}), 401, `{"error":"session"}`)
 }
 
 // JSON strict (§8.6) : clé inconnue, doublon, casse, longueur fausse, null → 400.
@@ -350,7 +350,7 @@ func TestJSONStrictCompte(t *testing.T) {
 		`{"a_r":"` + a + `","persistante":false,"etiquette":"court"}`,
 		`null`, `[]`, ``,
 	} {
-		w := e.do(req{method: "POST", path: "/api/compte/recup", body: []byte(b)})
+		w := e.do(req{method: "POST", path: "/api/account/recovery", body: []byte(b)})
 		if w.Code != 400 || w.Body.String() != badRequest {
 			t.Fatalf("cas %d : %d %q", i, w.Code, w.Body.String())
 		}
@@ -358,7 +358,7 @@ func TestJSONStrictCompte(t *testing.T) {
 	// Corps de coffre au-delà du plafond : 400.
 	big := bytes.Repeat([]byte("A"), 2<<20)
 	in := e.inscrire(t, "203.0.113.70:1", "lea")
-	w := e.do(req{method: "PUT", path: "/api/compte/coffre/prive", hdr: sess(in.session), body: big})
+	w := e.do(req{method: "PUT", path: "/api/account/vault/private", hdr: sess(in.session), body: big})
 	expect(t, w, 400, badRequest)
 }
 
@@ -403,7 +403,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	const ip = "203.0.113.50:1"
 	a := e.inscrire(t, ip, "lea")
 	S := sess(a.session)
-	w := e.do(req{method: "GET", path: "/api/compte", hdr: S})
+	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
 	if cles(et) != "banni,banni_id,banni_jusqu,banni_motif,confirme_le,cree_le,h,limites,palier,salons_actifs" ||
@@ -411,7 +411,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:4 salons:1]" {
 		t.Fatal(w.Body.String())
 	}
-	w = e.do(req{method: "GET", path: "/api/compte/export", hdr: S})
+	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
 	if cles(x) != "anciennete_depuis,banni_jusqu,banni_motif,cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
@@ -421,10 +421,10 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	}
 	// Suppression : session récente (5 min), sans attente.
 	e.clk.Add(6 * time.Minute)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/supprimer", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
 	S = sess(e.recup(t, ip, a))
-	expect(t, e.do(req{method: "POST", path: "/api/compte/supprimer", hdr: S, body: []byte(`{}`)}), 200, `{"salons_fermes":0}`)
-	expect(t, e.do(req{method: "GET", path: "/api/compte", hdr: S}), 401, `{"error":"session"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: ip,
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{"salons_fermes":0}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
 }

@@ -46,7 +46,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-  await page.goto(origin + "/compte/inscription?suite=salon");
+  await page.goto(origin + "/account/sign-up?next=room");
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
@@ -80,7 +80,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   await expect(titre(page, "Créer un salon")).toBeVisible();
   await capture(page, "salon-nouveau");
   expect(await axe(page)).toEqual([]);
-  await expect(page).toHaveURL(/\/salon\/nouveau$/);
+  await expect(page).toHaveURL(/\/room\/new$/);
   // Compte récent : 4 places au plus (conception du compte §11) ; « Ouvert » les prend toutes.
   await expect(page.getByText("Ouvert, 4 au plus")).toBeVisible();
   // Plus de « Garder dans mon historique » : le salon est gardé d'office dans « Mes partages »
@@ -93,17 +93,17 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // Lien et mot de passe affichés (jamais dans la barre d'adresse).
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  expect(lien).toMatch(new RegExp(`^${shh.origin.replace(/[.]/g, "\\.")}/salon#c[A-Za-z0-9_-]{43}$`));
+  expect(lien).toMatch(new RegExp(`^${shh.origin.replace(/[.]/g, "\\.")}/room#c[A-Za-z0-9_-]{43}$`));
   expect(mdp).toMatch(/^.{11}$/);
   expect(page.url()).not.toContain("#");
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Mes salons");
   // Lien de gestion relu dans « Mes salons » (autre onglet du même navigateur : « Gérer le salon »).
   const liste = await page.context().newPage();
-  await liste.goto(shh.origin + "/salons");
+  await liste.goto(shh.origin + "/rooms");
   const gestion = (await liste.locator("[data-share-card][data-sorte=salon] a[data-room-manage]").getAttribute("href"))!;
   await liste.close();
-  expect(gestion).toMatch(/\/salon#s[A-Za-z0-9_-]{43}$/);
+  expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
   await bouton(page, "Entrer dans le salon").click();
   await expect(titre(page, "Un salon qui s'efface")).toBeVisible();
   // Compte avec son pseudo (choisi à l'inscription) : le salon le prend, non modifiable ici.
@@ -140,7 +140,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   try {
     await pageB.goto(lien);
     await expect(titre(pageB, "Salon de discussion")).toBeVisible();
-    expect(pageB.url()).toBe(shh.origin + "/salon"); // « # » retiré de la barre
+    expect(pageB.url()).toBe(shh.origin + "/room"); // « # » retiré de la barre
     await champ(pageB, "Mot de passe du salon").fill("mauvais-mdp");
     await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
     await expect(pageB.getByText(/Mot de passe incorrect\. Essais restants/)).toBeVisible({ timeout: 30_000 });
@@ -371,7 +371,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     const invit = page.locator("section").filter({ has: page.getByRole("heading", { name: "Nouvelle invitation" }) });
     const lien2 = (await invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
     const mdp2 = (await invit.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-    expect(lien2).toMatch(/\/salon#c[A-Za-z0-9_-]{43}$/);
+    expect(lien2).toMatch(/\/room#c[A-Za-z0-9_-]{43}$/);
     expect(lien2).not.toBe(lien);
     expect(mdp2).not.toBe(mdp);
     await capture(page, "salon-nouvelle-invitation");
@@ -479,7 +479,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
       const pageD = await ctxD.newPage();
       await pageD.goto(gestion);
       await expect(titre(pageD, "Lien de gestion")).toBeVisible({ timeout: 30_000 });
-      expect(pageD.url()).toBe(shh.origin + "/salon");
+      expect(pageD.url()).toBe(shh.origin + "/room");
       await expect(pageD.getByText("Personnes dans le salon\u202f: 2", { exact: false })).toBeVisible();
       await expect(fil(pageD)).toHaveCount(0);
       expect(await axe(pageD)).toEqual([]);

@@ -33,7 +33,7 @@ func salonEnvReprise(t *testing.T, e *env) *salon.Manager {
 
 // Pièce en envoi par HTTP, serveur planté (aucun arrêt propre) puis relancé : l'ancien jeton
 // d'envoi est refusé (404), l'auteur reprend par son jeton de membre
-// (POST /api/salons/pieces/reprendre), envoie le reste, finalise ; un autre membre lit
+// (POST /api/rooms/attachments/resume), envoie le reste, finalise ; un autre membre lit
 // exactement ce qui a été envoyé. Un autre membre ne peut pas reprendre la pièce (404).
 func TestRepriseEnvoiPieceHTTP(t *testing.T) {
 	e := newEnv(t, false, nil)
@@ -51,9 +51,9 @@ func TestRepriseEnvoiPieceHTTP(t *testing.T) {
 	e2 := e.restart(t) // plantage : base rouverte, clés des jetons neuves
 	salonEnvReprise(t, e2)
 	expect(t, e2.putPiece(tok, 2, segs[2]), 404, notFound)
-	expect(t, e2.do(req{method: "POST", path: "/api/salons/pieces/reprendre", hdr: pieceHdr(j[1], id)}), 404, notFound)
-	expect(t, e2.do(req{method: "POST", path: "/api/salons/pieces/reprendre", hdr: membreHdr(j[0])}), 400, badRequest)
-	w := e2.do(req{method: "POST", path: "/api/salons/pieces/reprendre", hdr: pieceHdr(j[0], id)})
+	expect(t, e2.do(req{method: "POST", path: "/api/rooms/attachments/resume", hdr: pieceHdr(j[1], id)}), 404, notFound)
+	expect(t, e2.do(req{method: "POST", path: "/api/rooms/attachments/resume", hdr: membreHdr(j[0])}), 400, badRequest)
+	w := e2.do(req{method: "POST", path: "/api/rooms/attachments/resume", hdr: pieceHdr(j[0], id)})
 	expect(t, w, 200, "")
 	r := jsonOf(t, w)
 	if got := clesDe(r); len(got) != 2 || got[0] != "prete" || got[1] != "upload_token" || r["prete"] != false {
@@ -63,7 +63,7 @@ func TestRepriseEnvoiPieceHTTP(t *testing.T) {
 	expect(t, e2.putPiece(tok2, 2, segs[2]), 204, "")
 	expect(t, e2.finaliserPiece(tok2, 0, 0), 200, `{}`)
 	// Reprise d'une pièce prête : rien à renvoyer.
-	w = e2.do(req{method: "POST", path: "/api/salons/pieces/reprendre", hdr: pieceHdr(j[0], id)})
+	w = e2.do(req{method: "POST", path: "/api/rooms/attachments/resume", hdr: pieceHdr(j[0], id)})
 	if expect(t, w, 200, ""); jsonOf(t, w)["prete"] != true {
 		t.Fatal("pièce prête :", w.Body.String())
 	}

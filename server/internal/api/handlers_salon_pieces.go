@@ -24,15 +24,15 @@ import (
 // lecture en flux, coupure immédiate d'une lecture révoquée.
 
 func (a salonAPI) routesPieces(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/salons/pieces", a.creerPiece)
-	mux.HandleFunc("PUT /api/salons/pieces/segments/{n}", a.envoyerSegmentPiece)
-	mux.HandleFunc("POST /api/salons/pieces/finalize", a.finaliserPiece)
-	mux.HandleFunc("POST /api/salons/pieces/reprendre", a.reprendrePiece)
-	mux.HandleFunc("GET /api/salons/pieces/segments/{n}", a.lireSegmentPiece)
-	mux.HandleFunc("/api/salons/pieces/segments/{n}", methodNotAllowed)
+	mux.HandleFunc("POST /api/rooms/attachments", a.creerPiece)
+	mux.HandleFunc("PUT /api/rooms/attachments/segments/{n}", a.envoyerSegmentPiece)
+	mux.HandleFunc("POST /api/rooms/attachments/finalize", a.finaliserPiece)
+	mux.HandleFunc("POST /api/rooms/attachments/resume", a.reprendrePiece)
+	mux.HandleFunc("GET /api/rooms/attachments/segments/{n}", a.lireSegmentPiece)
+	mux.HandleFunc("/api/rooms/attachments/segments/{n}", methodNotAllowed)
 }
 
-// validPieceSegment : validSegmentToken pour /api/salons/pieces/segments/{n} (n non vide,
+// validPieceSegment : validSegmentToken pour /api/rooms/attachments/segments/{n} (n non vide,
 // sans « / ») : PUT avec un jeton d'envoi de pièce signé et non expiré, GET avec un
 // X-Shh-Membre valable ; faux si le salon est désactivé. Ici et non dans api.go : X-Shh-Membre
 // n'est lu que dans les fichiers handlers_salon*.go (minimize_test.go).
@@ -86,7 +86,7 @@ func pieceID(r *http.Request) (string, error) {
 	return v[0], nil
 }
 
-// creerPiece : POST /api/salons/pieces {bucket, vocal}. Un fichier passe par les quotas des
+// creerPiece : POST /api/rooms/attachments {bucket, vocal}. Un fichier passe par les quotas des
 // envois sans compter comme création de partage (limits.BeginPiece : octets utiles du jour,
 // 2 envois non finalisés à la fois par connexion, partagés avec les partages ; rendus si la
 // création échoue) ; leur nombre est borné par le salon (salon.PiecesParHeure par siège :
@@ -143,7 +143,7 @@ func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {
 	}{id, a.sig.Issue(token.SalonPiece, id, 0, exp)})
 }
 
-// envoyerSegmentPiece : PUT /api/salons/pieces/segments/{n} (jeton d'envoi), patron de
+// envoyerSegmentPiece : PUT /api/rooms/attachments/segments/{n} (jeton d'envoi), patron de
 // putSegment : corps borné, place de transfert, débit minimal, octets reçus comptés au quota
 // du jour même si le segment est refusé ensuite. Total reçu par pièce au-delà de
 // salon.EcritureMax × sa taille (réécritures, vocal compris) : 413 too_large.
@@ -203,7 +203,7 @@ func (a salonAPI) envoyerSegmentPiece(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// finaliserPiece : POST /api/salons/pieces/finalize (jeton d'envoi) {fill_from, fill_to}, tous
+// finaliserPiece : POST /api/rooms/attachments/finalize (jeton d'envoi) {fill_from, fill_to}, tous
 // deux exigés ; quotas débités (FinishUpload).
 func (a salonAPI) finaliserPiece(w http.ResponseWriter, r *http.Request) {
 	id, _, err := a.checkToken(r, token.SalonPiece)
@@ -227,7 +227,7 @@ func (a salonAPI) finaliserPiece(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// reprendrePiece : POST /api/salons/pieces/reprendre (X-Shh-Membre, X-Shh-Piece, corps vide) :
+// reprendrePiece : POST /api/rooms/attachments/resume (X-Shh-Membre, X-Shh-Piece, corps vide) :
 // l'auteur reprend l'envoi de sa pièce après un redémarrage du serveur (D42-32), comme
 // POST /api/manage/resume pour un partage : jeton d'envoi neuf (min(6 h, fin du salon)) ; les
 // segments déjà acquittés sont gardés, le client renvoie le reste. « prete » : la pièce a été
@@ -264,7 +264,7 @@ func (a salonAPI) reprendrePiece(w http.ResponseWriter, r *http.Request) {
 	}{a.sig.Issue(token.SalonPiece, id, 0, exp), prete})
 }
 
-// lireSegmentPiece : GET /api/salons/pieces/segments/{n} (X-Shh-Membre, X-Shh-Piece), en flux
+// lireSegmentPiece : GET /api/rooms/attachments/segments/{n} (X-Shh-Membre, X-Shh-Piece), en flux
 // sous débit minimal, patron de getSegment ; HEAD et autres méthodes : 405. Budget de lecture épuisé : 429 budget.
 // Plafond de sortie de la pièce atteint (salon.SortieMax) : 403 egress_limit, définitif. Pièce
 // effacée ou jeton révoqué pendant la lecture : connexion coupée tout de suite.

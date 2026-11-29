@@ -40,7 +40,7 @@ describe("MobileMenu", () => {
     flushSync();
     expect(sec.getAttribute("aria-expanded")).toBe("true");
     expect(list.hidden).toBe(false);
-    expect(list.querySelector("[data-mm-page]")!.getAttribute("href")).toBe("/securite");
+    expect(list.querySelector("[data-mm-page]")!.getAttribute("href")).toBe("/security");
     expect(list.querySelector("[data-mm-page]")!.textContent!.trim()).toBe("Sécurité en détail");
     const how = document.querySelector<HTMLButtonElement>('[data-mm-sec="how"]')!;
     const server = document.querySelector<HTMLButtonElement>('[data-mm-sec="server"]')!;

@@ -2,14 +2,14 @@
   // Offres (page à part, pages séparées) : rythme, cartes courtes (prix, ligne-clé) et comparatif
   // aligné qui porte seul le détail, panneau de paiement à droite (ui/OffersCheckout.svelte, lot 2
   // de l'audit de design).
-  // Retour du prestataire de paiement (/offres/retour, conception du paiement §2 point 5) : même
+  // Retour du prestataire de paiement (/pricing/return, conception du paiement §2 point 5) : même
   // page, l'état du paiement à la place du choix des offres (rendu au navigateur seulement).
   import { t } from "../i18n/i18n.svelte";
   import OffersCheckout from "../ui/OffersCheckout.svelte";
   import OffersReturn from "../ui/OffersReturn.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
 
-  const retour = typeof location !== "undefined" && /\/offres\/retour\/?$/.test(location.pathname);
+  const retour = typeof location !== "undefined" && /\/pricing\/return\/?$/.test(location.pathname);
 </script>
 
 <article class="offers" aria-labelledby="offers-title">

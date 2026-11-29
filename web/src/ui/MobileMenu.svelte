@@ -33,13 +33,13 @@
   type Sub = { id: string; label: string; icon: Component; section: string; faq?: boolean };
   type Link = { label: string; path: string; icon: Component; soon?: string; subs?: Sub[]; page?: string };
   const links = $derived<Link[]>([
-    { label: t("nav.shares"), path: "/envois", icon: Clock },
-    ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/salons", icon: Users }] : []),
+    { label: t("nav.shares"), path: "/shares", icon: Clock },
+    ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
     // Salon : la création ; « bientôt » seulement sans __SALONS__ (démo, site sans compte).
-    __SALONS__ ? { label: t("nav.room"), path: "/salon/nouveau", icon: MessagesSquare } : { label: t("nav.room"), path: "", icon: MessagesSquare, soon: t("tabs.soon.chat") },
+    __SALONS__ ? { label: t("nav.room"), path: "/room/new", icon: MessagesSquare } : { label: t("nav.room"), path: "", icon: MessagesSquare, soon: t("tabs.soon.chat") },
     {
       label: t("nav.security"),
-      path: "/securite",
+      path: "/security",
       icon: ShieldCheck,
       page: t("nav.sec.page.t"),
       subs: [
@@ -47,11 +47,11 @@
         { id: "server", label: t("nav.sec.server.t"), icon: Server, section: "serveur" },
       ],
     },
-    { label: t("nav.offers"), path: "/offres", icon: Tag },
+    { label: t("nav.offers"), path: "/pricing", icon: Tag },
     // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
     ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
   ]);
-  const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/compte", icon: User }] : []);
+  const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/account", icon: User }] : []);
   const here = (p: string) => (currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
 
   function versSection(s: Sub) {
@@ -225,18 +225,18 @@
           <div class="mm-auth">
             <a
               class="mm-in"
-              href={href("/compte/connexion")}
+              href={href("/account/sign-in")}
               onclick={(e) => {
                 close();
-                followLink(e, "/compte/connexion");
+                followLink(e, "/account/sign-in");
               }}>{t("account.login.title")}</a
             >
             <a
               class="mm-up"
-              href={href("/compte/inscription")}
+              href={href("/account/sign-up")}
               onclick={(e) => {
                 close();
-                followLink(e, "/compte/inscription");
+                followLink(e, "/account/sign-up");
               }}>{t("nav.menu.signup")}</a
             >
           </div>

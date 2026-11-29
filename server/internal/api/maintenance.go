@@ -12,7 +12,7 @@ import (
 // créations (partage, salon, pièce de salon, inscription au compte, commande de paiement) ; ce
 // qui est en cours continue (segments d'un envoi commencé, lectures, messages, reprises).
 
-// offres : services ouverts sur ce serveur (réglages du démarrage), pour GET /api/etat-service.
+// offres : services ouverts sur ce serveur (réglages du démarrage), pour GET /api/status.
 type offres struct{ salons, appels, compte, paiement bool }
 
 // États d'un service, page « État du service » du site et apps : « ok » ; « maintenance »
@@ -27,7 +27,7 @@ const (
 	etatFerme       = "ferme"
 )
 
-// etatService : GET /api/etat-service. Public, sans donnée d'utilisateur : l'horaire annoncé,
+// etatService : GET /api/status. Public, sans donnée d'utilisateur : l'horaire annoncé,
 // en secondes Unix (le site l'affiche à l'heure locale du visiteur ; les apps de même), et l'état
 // de chaque service. {"maintenance":null,"services":{…}} sans annonce.
 func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {

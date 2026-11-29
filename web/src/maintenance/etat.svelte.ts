@@ -1,5 +1,5 @@
 // Maintenance programmée (deploy/maintenance.sh, D42-32 de la spécification) : le serveur dit
-// l'horaire annoncé par GET /api/etat-service, lu au chargement puis toutes les quelques minutes ;
+// l'horaire annoncé par GET /api/status, lu au chargement puis toutes les quelques minutes ;
 // en mode « redémarrage imminent », il refuse les nouvelles créations (503 maintenance) et le site
 // désactive les boutons concernés. Rien d'autre n'est envoyé ni gardé : la requête ne porte aucune
 // donnée, et la réponse ne dit que l'horaire public (à l'heure locale du visiteur à l'affichage).
@@ -11,7 +11,7 @@ import { ecouterMaintenance } from "./signal";
 /** `fermeture` : heure où les nouvelles créations ferment (serveur récent) ; absente d'un serveur ancien. */
 export type Annonce = { debut: number; dureeMin: number; retour: number; imminente: boolean; fermeture?: number };
 
-/** Services décrits par GET /api/etat-service (page « État du service »). */
+/** Services décrits par GET /api/status (page « État du service »). */
 export const SERVICES = ["partages", "salons", "appels", "compte", "paiement"] as const;
 export type Service = (typeof SERVICES)[number];
 /** « ok », « maintenance » (créations fermées avant un redémarrage), « suspendu » (créations gelées), « ferme » (pas ouvert). */
@@ -44,7 +44,7 @@ export const PERIODE_ANNONCE_MS = 2 * 60_000;
 
 const entier = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 
-/** Réponse de /api/etat-service, vérifiée champ par champ (null : rien, ou réponse refusée). */
+/** Réponse de /api/status, vérifiée champ par champ (null : rien, ou réponse refusée). */
 export function lireEtat(o: unknown): Annonce | null {
   if (typeof o !== "object" || o === null) return null;
   const m = (o as { maintenance?: unknown }).maintenance;
@@ -58,7 +58,7 @@ export function lireEtat(o: unknown): Annonce | null {
 /** Lit l'état du service ; une erreur (réseau, serveur ancien) laisse l'état connu tel quel. Vrai : lu. */
 export async function rafraichir(f: typeof fetch = (i, o) => globalThis.fetch(i, o)): Promise<boolean> {
   try {
-    const r = await f("/api/etat-service", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
+    const r = await f("/api/status", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
     if (!r.ok) return false;
     const o: unknown = await r.json();
     maintenance.annonce = lireEtat(o);

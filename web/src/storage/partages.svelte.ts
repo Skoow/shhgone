@@ -1,4 +1,4 @@
-// État de « Mes partages » pour les écrans (pages /envois et /salons, « Lien prêt », « Salon prêt ») et pour
+// État de « Mes partages » pour les écrans (pages /shares et /rooms, « Lien prêt », « Salon prêt ») et pour
 // la synchronisation du compte (account/session.svelte.ts). Ouvre le stockage une seule fois :
 // IndexedDB en production (base PARTAGES_DB), mémoire dans la démo (origine partagée de
 // GitHub Pages : rien n'y est écrit) ; indisponible → `statut: "indisponible"`, et « Lien prêt »

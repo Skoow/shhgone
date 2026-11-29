@@ -1,4 +1,4 @@
-// Page « État du service » (28 novembre) : un voyant par service, lu de GET /api/etat-service ;
+// Page « État du service » (28 novembre) : un voyant par service, lu de GET /api/status ;
 // lien dans le pied de page ; serveur injoignable dit tel quel ; version anglaise ; axe.
 import { axe, capture, expect, test } from "./fixtures";
 
@@ -8,7 +8,7 @@ test.describe("fr-FR", () => {
   test("cinq services, partages « Fonctionne », services fermés dits « Pas encore ouvert » ; pied de page ; axe ; capture", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     await page.locator("footer").getByRole("link", { name: "État du service" }).click();
-    await expect(page).toHaveURL(shh.origin + "/etat");
+    await expect(page).toHaveURL(shh.origin + "/status");
     await expect(page).toHaveTitle("État du service · Shhgone");
     await expect(page.getByRole("heading", { level: 1, name: "État du service" })).toBeVisible();
     const lignes = page.locator("[data-service]");
@@ -25,19 +25,19 @@ test.describe("fr-FR", () => {
   });
 
   test("serveur injoignable : dit tel quel, puis l'état revient à la relecture", async ({ page, shh }) => {
-    await page.route("**/api/etat-service", (r) => r.abort());
-    await page.goto(shh.origin + "/etat");
+    await page.route("**/api/status", (r) => r.abort());
+    await page.goto(shh.origin + "/status");
     await expect(page.locator("[data-etat-statut]")).toHaveText("Le serveur ne répond pas : le service est peut-être arrêté. Cette page réessaie toute seule.");
     await expect(page.locator("[data-service]")).toHaveCount(0);
-    await page.unroute("**/api/etat-service");
+    await page.unroute("**/api/status");
     // Retour sur l'onglet : relu tout de suite.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.locator("[data-service]")).toHaveCount(5);
   });
 });
 
-test("en-US : /en/etat en anglais", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/en/etat");
+test("en-US : /en/status en anglais", async ({ page, shh }) => {
+  await page.goto(shh.origin + "/en/status");
   await expect(page.getByRole("heading", { level: 1, name: "Service status" })).toBeVisible();
   await expect(page.locator("[data-service=partages]")).toContainText("Working");
   await capture(page, "etat-en");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Connexion (/compte/connexion, et /compte ou /compte/profil sans session ; conception du compte
+  // Connexion (/account/sign-in, et /account ou /account/profile sans session ; conception du compte
   // par passkey §3.2, §3.3, §5.3, §5.5). Page montée seulement si __COMPTES__ (App.svelte).
   // « Se connecter avec une passkey » : la cérémonie est chargée à l'ouverture de la page, le clic
   // appelle navigator.credentials.get sans requête avant (Safari). La passkey connecte le compte ;
@@ -33,7 +33,7 @@
   import { annulee, erreur, jourLong } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
-  // Seul paramètre lu dans l'adresse : « ?suite=salon » (suite(), router.svelte.ts).
+  // Seul paramètre lu dans l'adresse : « ?next=room » (suite(), router.svelte.ts).
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
@@ -82,8 +82,8 @@
     if (account.etat === "ouvert" && vue === "form" && !envoi) vue = "connecte";
   });
 
-  const versInscription = apres === "salon" ? "/compte/inscription?suite=salon" : "/compte/inscription";
-  const versCle = apres === "salon" ? "/compte/recuperation?suite=salon" : "/compte/recuperation";
+  const versInscription = apres === "salon" ? "/account/sign-up?next=room" : "/account/sign-up";
+  const versCle = apres === "salon" ? "/account/recovery?next=room" : "/account/recovery";
   const MOTIFS = ["report.cat.1", "report.cat.2", "report.cat.3", "report.cat.4", "report.cat.5", "report.cat.6", "report.cat.7", "report.cat.8", "report.cat.9", "report.cat.10"] as const;
 
   async function ouvert() {
@@ -177,7 +177,7 @@
       {#if arretBanni === "erreur"}<p class="note" role="alert" data-banni-arret-erreur>{t("account.banned.stop.err")}</p>{/if}
     {/if}
     <div class="actions">
-      <Button onpress={() => navigate(apres === "salon" && __SALONS__ ? "/salon/nouveau" : "/")}>{t("account.continue")}</Button>
+      <Button onpress={() => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/")}>{t("account.continue")}</Button>
     </div>
   {:else if vue === "cle"}
     <p class="note" data-repli>{t("account.fallback.body")}</p>

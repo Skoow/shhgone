@@ -299,7 +299,7 @@
           {:else}
             <div class="manage" data-kept={kept === "oui" ? "" : undefined}>
               <p class="kept-line">
-                {t("ready.kept.before")}<a href={href("/envois")} onclick={(e) => followLink(e, "/envois")} data-shares-link>{t("nav.shares")}</a>{t("ready.kept.after")}
+                {t("ready.kept.before")}<a href={href("/shares")} onclick={(e) => followLink(e, "/shares")} data-shares-link>{t("nav.shares")}</a>{t("ready.kept.after")}
               </p>
               {#if !accountFlag.connected}<p class="hint" data-kept-device>{t("ready.kept.device")}</p>{/if}
             </div>

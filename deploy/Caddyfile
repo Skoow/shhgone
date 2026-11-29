@@ -139,7 +139,7 @@
 		not expression `({http.request.header.X-Shh-Preprod} == "{$SHH_PREPROD_JETON}" || {http.request.cookie.__Host-shh_preprod} == "{$SHH_PREPROD_JETON}") && "{$SHH_PREPROD_JETON}".matches("^[0-9a-f]{64}$")`
 		not {
 			method POST
-			path_regexp ^/api/paiement/webhook/(stripe|paypal|nowpayments)$
+			path_regexp ^/api/payment/webhook/(stripe|paypal|nowpayments)$
 		}
 	}
 	handle @preprod_maintenance {

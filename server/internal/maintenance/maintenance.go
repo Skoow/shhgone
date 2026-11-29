@@ -1,6 +1,6 @@
 // Package maintenance lit l'annonce d'une maintenance programmée (deploy/maintenance.sh,
 // décision D42-32 de la spécification) et dit, à chaque instant, ce que le serveur en fait :
-// bandeau sur le site (GET /api/etat-service), puis mode « redémarrage imminent » où les
+// bandeau sur le site (GET /api/status), puis mode « redémarrage imminent » où les
 // nouvelles créations sont refusées (503 maintenance), sans toucher à ce qui est en cours.
 //
 // Fichier : SHH_DATA_DIR/maintenance, écrit par le script (root, compte 65532, 0600, une

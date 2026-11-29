@@ -13,7 +13,7 @@ function fauxServeur() {
       const u = new URL(String(url));
       const m = /\/segments\/(\d+)$/.exec(u.pathname);
       vus.push(`${init?.method} ${u.pathname}`);
-      if (u.pathname.endsWith("/pieces") && init?.method === "POST") {
+      if (u.pathname.endsWith("/attachments") && init?.method === "POST") {
         bucket = JSON.parse(String(init.body)).bucket;
         return new Response(JSON.stringify({ piece: "AAAAAAAAAAAAAAAAAAAAAA", upload_token: "jeton-d-envoi-signe-xyz" }), { status: 201 });
       }
@@ -45,7 +45,7 @@ describe("pièces du salon", () => {
       const lu = new Uint8Array(await (await lirePiece(f.n, "J".repeat(43), ref)).arrayBuffer());
       expect(lu).toEqual(data);
       // Le segment 0 n'est lu qu'une fois.
-      expect(f.vus.filter((v) => v === "GET /api/salons/pieces/segments/0")).toHaveLength(1);
+      expect(f.vus.filter((v) => v === "GET /api/rooms/attachments/segments/0")).toHaveLength(1);
     }, 60_000);
   }
   // La taille annoncée par le message ne lie personne ; la taille réelle
@@ -58,7 +58,7 @@ describe("pièces du salon", () => {
     await expect(lirePiece(f.n, "J".repeat(43), ref, 65536)).rejects.toThrow("trop_gros");
     // Le manifeste est en fin de conteneur : seuls le premier et le dernier segment sont lus,
     // jamais le contenu entre les deux.
-    expect(f.vus).toEqual(["GET /api/salons/pieces/segments/0", "GET /api/salons/pieces/segments/2"]);
+    expect(f.vus).toEqual(["GET /api/rooms/attachments/segments/0", "GET /api/rooms/attachments/segments/2"]);
     // Sous le plafond : lue.
     expect((await lirePiece(f.n, "J".repeat(43), ref, data.length)).size).toBe(data.length);
   }, 60_000);
@@ -120,7 +120,7 @@ describe("pièces du salon", () => {
     };
     const lu = new Uint8Array(await (await lirePiece(f.n, "J".repeat(43), ref)).arrayBuffer());
     expect(lu).toEqual(data);
-    expect(f.vus.filter((v) => v.startsWith("GET")).sort()).toEqual(["GET /api/salons/pieces/segments/0", "GET /api/salons/pieces/segments/1", "GET /api/salons/pieces/segments/2"]);
+    expect(f.vus.filter((v) => v.startsWith("GET")).sort()).toEqual(["GET /api/rooms/attachments/segments/0", "GET /api/rooms/attachments/segments/1", "GET /api/rooms/attachments/segments/2"]);
     expect(f.vus).toContain("coupure");
   }, 60_000);
   it("avecReprise : réseau et 5xx réessayés (3 fois au plus), refus 4xx jamais", async () => {

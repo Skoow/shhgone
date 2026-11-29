@@ -10,8 +10,8 @@ const T0 = Date.UTC(2026, 10, 26, 9, 0);
 const S = (c: string) => c.repeat(43);
 const GESTION = "https://shhgone.test/s#m" + S("m");
 const GESTION2 = "https://shhgone.test/s#m" + S("n");
-const SALON_G = "https://shhgone.test/salon#s" + S("s");
-const SALON_I = "https://shhgone.test/salon#c" + S("c");
+const SALON_G = "https://shhgone.test/room#s" + S("s");
+const SALON_I = "https://shhgone.test/room#c" + S("c");
 const PARTAGE_LIEN = "https://shhgone.test/s#" + S("k");
 const envoi = (o: Partial<NouveauPartage> = {}): NouveauPartage => ({ sorte: "envoi", gestion: GESTION, creeLe: T0, echeance: T0 + 3600_000, ouverturesMax: 3, taille: 1234, elements: 2, nom: "Contrat Dupont", ...o });
 

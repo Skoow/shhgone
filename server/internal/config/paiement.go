@@ -8,7 +8,7 @@ import (
 )
 
 // Paiement : vente de Plus et Pro (conception du paiement §10). Désactivé par défaut : sans
-// SHH_PAIEMENT=1, aucune route /api/paiement/*, aucun fichier lu, aucun appel sortant.
+// SHH_PAIEMENT=1, aucune route /api/payment/*, aucun fichier lu, aucun appel sortant.
 type Paiement struct {
 	Essai bool   // SHH_PAIEMENT_ESSAI=1 : bacs à sable
 	TVA   string // SHH_TVA : franchise, france ou oss

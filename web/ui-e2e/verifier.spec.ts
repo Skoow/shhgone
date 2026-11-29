@@ -1,5 +1,5 @@
 // « Vérifier cette version » (spec §28.4) : section de la page Sécurité (25 novembre ; ancienne
-// page à part). L'adresse « /verifier » (et « /en/verifier »), citée par les Releases, le README et
+// page à part). L'adresse « /verify » (et « /en/verify »), citée par les Releases, le README et
 // la spec, ouvre la page Sécurité à cette section, sans « # » (réservé aux clés). Le lien de la
 // page Sécurité y descend sur place ; « Version xxxxxxx », en bas du pied de page, y mène ; plus de
 // lien à part dans le pied. Commandes à recopier avec l'identité exacte du signataire ; limites
@@ -24,9 +24,9 @@ async function ouverte(page: Page, titre: string) {
   await expect(h).toBeInViewport();
 }
 
-test("Sécurité, section « Vérifier cette version » : contenu, lien sur place, « /verifier » ; capture", async ({ page, shh, isMobile }) => {
+test("Sécurité, section « Vérifier cette version » : contenu, lien sur place, « /verify » ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/securite");
+  await page.goto(shh.origin + "/security");
   const section = page.locator("#verifier");
   await expect(section.getByRole("heading", { level: 2, name: "Vérifier cette version" })).toBeVisible();
   for (const h of ["Pourquoi vérifier", "Comment c'est prouvé", "La version de ce site", "Vérifier vous-même", "Ce que la vérification ne prouve pas"])
@@ -62,14 +62,14 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   // « Vérifier que ce site sert bien le code public » : descend à la section, l'adresse ne change pas.
   await page.evaluate(() => scrollTo(0, 0));
   const lien = page.locator("#limites").getByRole("link", { name: "Vérifier que ce site sert bien le code public" });
-  await expect(lien).toHaveAttribute("href", "/verifier");
+  await expect(lien).toHaveAttribute("href", "/verify");
   await lien.click();
   await ouverte(page, "Vérifier cette version");
-  await expect(page).toHaveURL(shh.origin + "/securite");
+  await expect(page).toHaveURL(shh.origin + "/security");
 
   // Ancienne adresse : la page Sécurité, ouverte à la section.
-  await page.goto(shh.origin + "/verifier");
-  await expect(page).toHaveURL(shh.origin + "/verifier");
+  await page.goto(shh.origin + "/verify");
+  await expect(page).toHaveURL(shh.origin + "/verify");
   await expect(page.getByRole("heading", { level: 1, name: "Sécurité" })).toBeVisible();
   await ouverte(page, "Vérifier cette version");
   await expect(page).toHaveTitle(/^Vérifier cette version · Shhgone$/);
@@ -79,23 +79,23 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   const foot = page.locator("footer[data-foot]");
   await expect(foot.getByRole("list").getByRole("link", { name: "Vérifier cette version" })).toHaveCount(0);
   const version = foot.locator("[data-build]");
-  await expect(version).toHaveAttribute("href", "/verifier");
+  await expect(version).toHaveAttribute("href", "/verify");
   await expect(version).toHaveAccessibleName(/^Version ([0-9a-f]{7}|dev), Vérifier cette version$/);
-  await page.goto(shh.origin + "/conditions");
+  await page.goto(shh.origin + "/terms");
   await version.scrollIntoViewIfNeeded();
   await version.click();
-  await expect(page).toHaveURL(shh.origin + "/verifier");
+  await expect(page).toHaveURL(shh.origin + "/verify");
   await ouverte(page, "Vérifier cette version");
   expect(shh.foreignRequests).toEqual([]);
 });
 
-test("Verify this version (en) : « /en/verifier » ouvre la page Security à la section", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/en/verifier");
+test("Verify this version (en) : « /en/verify » ouvre la page Security à la section", async ({ page, shh }) => {
+  await page.goto(shh.origin + "/en/verify");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1, name: "Security" })).toBeVisible();
   await ouverte(page, "Verify this version");
   await expect(page.locator("#verifier")).toContainText("This page cannot prove its own integrity: a tampered server could change it too. Verify with a tool that does not come from this site.");
   await expect(page.locator("[data-cmd]")).toContainText(`--certificate-identity "${IDENTITE}"`);
-  await expect(page.locator("footer [data-build]")).toHaveAttribute("href", "/en/verifier");
+  await expect(page.locator("footer [data-build]")).toHaveAttribute("href", "/en/verify");
   expect(await axe(page)).toEqual([]);
 });

@@ -17,8 +17,8 @@ func TestPagesBilingues(t *testing.T) {
 		"index.html":       "ACCUEIL FR",
 		"app.html":         "APP",
 		"en.html":          "HOME EN",
-		"securite.html":    "SECURITE FR",
-		"en-securite.html": "SECURITY EN",
+		"security.html":    "SECURITE FR",
+		"en-security.html": "SECURITY EN",
 	} {
 		if err := os.WriteFile(filepath.Join(static, n), []byte(b), 0o600); err != nil {
 			t.Fatal(err)
@@ -43,16 +43,16 @@ func TestPagesBilingues(t *testing.T) {
 	}
 	for _, tc := range []struct{ path, lang, want string }{
 		{"/", "en-US", "ACCUEIL FR"},
-		{"/securite", "en-GB", "SECURITE FR"},
+		{"/security", "en-GB", "SECURITE FR"},
 		{"/en", "fr", "HOME EN"},
-		{"/en/securite", "", "SECURITY EN"},
+		{"/en/security", "", "SECURITY EN"},
 	} {
 		if code, b := get(tc.path, tc.lang); code != 200 || b != tc.want {
 			t.Errorf("%s (%q) : %d %q, %q attendu", tc.path, tc.lang, code, b, tc.want)
 		}
 	}
-	if code, _ := get("/en/envoyer", ""); code != 404 {
-		t.Fatalf("/en/envoyer : %d, 404 attendu", code)
+	if code, _ := get("/en/send", ""); code != 404 {
+		t.Fatalf("/en/send : %d, 404 attendu", code)
 	}
 }
 

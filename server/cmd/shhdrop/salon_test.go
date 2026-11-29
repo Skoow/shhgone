@@ -137,10 +137,10 @@ func serveurSalon(t *testing.T, dir string) (addr string, stdout *bytes.Buffer, 
 	return strings.TrimSuffix(strings.TrimPrefix(line, "SHH_LISTENING "), "\n"), stdout, stop
 }
 
-// rejoindre : POST /api/salons/rejoindre (créateur) ; rend le jeton et le rang.
+// rejoindre : POST /api/rooms/join (créateur) ; rend le jeton et le rang.
 func rejoindre(t *testing.T, addr string, s salonTest) (string, uint64) {
 	t.Helper()
-	code, b := appel(t, addr, "POST", "/api/salons/rejoindre",
+	code, b := appel(t, addr, "POST", "/api/rooms/join",
 		map[string]string{"X-Shh-Access": b64.EncodeToString(s.kAcces), "X-Shh-Manage": b64.EncodeToString(s.sGestion)},
 		[]byte(`{"proof":"`+b64.EncodeToString(s.kPreuve)+`"}`))
 	if code != 200 {
@@ -161,7 +161,7 @@ func ws(t *testing.T, addr, jeton string, depuis uint64) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "ws://"+addr+"/api/salons/ws",
+	c, _, err := websocket.Dial(ctx, "ws://"+addr+"/api/rooms/ws",
 		&websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origineTest}}})
 	if err != nil {
 		t.Fatal("Dial :", err)
@@ -223,7 +223,7 @@ func TestSalonCompletPuisAdminDestroy(t *testing.T) {
 		t.Fatal("écho de la trame :", err)
 	}
 	membre := map[string]string{"X-Shh-Membre": jeton}
-	code, b := appel(t, addr, "POST", "/api/salons/pieces", membre, []byte(`{"bucket":1,"vocal":false}`))
+	code, b := appel(t, addr, "POST", "/api/rooms/attachments", membre, []byte(`{"bucket":1,"vocal":false}`))
 	if code != 201 {
 		t.Fatalf("pièce : %d %s", code, b)
 	}
@@ -236,16 +236,16 @@ func TestSalonCompletPuisAdminDestroy(t *testing.T) {
 	}
 	envoi := map[string]string{"Authorization": "Bearer " + p.Token}
 	for n := range share.SegmentCount(1) {
-		if code, b := appel(t, addr, "PUT", fmt.Sprintf("/api/salons/pieces/segments/%d", n), envoi,
+		if code, b := appel(t, addr, "PUT", fmt.Sprintf("/api/rooms/attachments/segments/%d", n), envoi,
 			alea(share.SegmentSize(1, n))); code != 204 {
 			t.Fatalf("segment %d : %d %s", n, code, b)
 		}
 	}
-	if code, b := appel(t, addr, "POST", "/api/salons/pieces/finalize", envoi, []byte(`{"fill_from":0,"fill_to":0}`)); code != 200 {
+	if code, b := appel(t, addr, "POST", "/api/rooms/attachments/finalize", envoi, []byte(`{"fill_from":0,"fill_to":0}`)); code != 200 {
 		t.Fatalf("finalize : %d %s", code, b)
 	}
 	lecture := map[string]string{"X-Shh-Membre": jeton, "X-Shh-Piece": p.Piece}
-	if code, b := appel(t, addr, "GET", "/api/salons/pieces/segments/0", lecture, nil); code != 200 || len(b) != share.SegmentSize(1, 0) {
+	if code, b := appel(t, addr, "GET", "/api/rooms/attachments/segments/0", lecture, nil); code != 200 || len(b) != share.SegmentSize(1, 0) {
 		t.Fatalf("lecture : %d (%d octets)", code, len(b))
 	}
 	conv := filepath.Join(dir, "salons", s.id)
@@ -278,7 +278,7 @@ func TestSalonCompletPuisAdminDestroy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "salon-pieces", p.Piece)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("pièce gardée :", err)
 	}
-	if code, _ := appel(t, addr, "GET", "/api/salons/meta", map[string]string{"X-Shh-Access": b64.EncodeToString(s.kAcces)}, nil); code != 404 {
+	if code, _ := appel(t, addr, "GET", "/api/rooms/meta", map[string]string{"X-Shh-Access": b64.EncodeToString(s.kAcces)}, nil); code != 404 {
 		t.Fatal("meta après destruction :", code)
 	}
 	// Deuxième fois : introuvable (code 1), sans le lien.

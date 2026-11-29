@@ -103,8 +103,8 @@ func (b *bancComptes) get(path string) (int, string) {
 // Les routes des comptes suivent les règles de toutes les autres : sans jeton, avec un paramètre
 // d'URL, ou comptes désactivés (SHH_COMPTES=0) : le refus uniforme, aucun crochet appelé.
 func TestRefusUniformeLot7(t *testing.T) {
-	routes := [][2]string{{"GET", "/api/signalements"}, {"POST", "/api/salons/action"}, {"POST", "/api/bannis"},
-		{"POST", "/api/bannis/action"}, {"POST", "/api/bannir"}, {"GET", "/api/comptes"}}
+	routes := [][2]string{{"GET", "/api/reports"}, {"POST", "/api/rooms/action"}, {"POST", "/api/banned"},
+		{"POST", "/api/banned/action"}, {"POST", "/api/ban"}, {"GET", "/api/accounts"}}
 	b := nouveauBancComptes(true)
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
 	pareil := func(nom string, q req, bb *bancComptes) {
@@ -146,7 +146,7 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 		{Cle: cleSecrete, Categories: [10]int{1: 1, 5: 1}, Expire: now.Add(2 * time.Hour), Places: 10, Sieges: 7,
 			Createur: cv, AutresSalons: 2},
 	}
-	code, corps := b.get("/api/signalements")
+	code, corps := b.get("/api/reports")
 	var r struct {
 		Salons []struct {
 			Ref          string            `json:"ref"`
@@ -173,12 +173,12 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 		t.Fatalf("second : %+v", s1)
 	}
 	b.resultat = Resultat{Banni: "compte", SalonsFermes: 3}
-	code, corps = b.post("/api/salons/action", `{"ref":"`+s0.Ref+`","action":"bannir","duree_jours":365,"motif":2}`)
+	code, corps = b.post("/api/rooms/action", `{"ref":"`+s0.Ref+`","action":"bannir","duree_jours":365,"motif":2}`)
 	if code != 200 || corps != `{"banni":"compte","salons_fermes":3}` || b.actions[0] != cleSecrete+" bannir 365 2" {
 		t.Fatal(code, corps, b.actions)
 	}
 	b.avancer(9 * time.Minute)
-	_, corps2 := b.get("/api/signalements")
+	_, corps2 := b.get("/api/reports")
 	if !strings.Contains(corps2, s0.Ref) {
 		t.Fatal("ref changée avant 10 min")
 	}
@@ -195,7 +195,7 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 		{`pas du json`, "400", `{"error":"bad_request"}`},
 	} {
 		b.resultat = Resultat{}
-		code, corps := b.post("/api/salons/action", c.corps)
+		code, corps := b.post("/api/rooms/action", c.corps)
 		if itoa(code) != c.code || (c.body != "" && corps != c.body) {
 			t.Errorf("%s : %d %s", c.corps, code, corps)
 		}
@@ -204,14 +204,14 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 		t.Fatal(b.actions)
 	}
 	b.avancer(2 * time.Minute)
-	if code, corps := b.post("/api/salons/action", `{"ref":"`+s1.Ref+`","action":"detruire"}`); code != 200 ||
+	if code, corps := b.post("/api/rooms/action", `{"ref":"`+s1.Ref+`","action":"detruire"}`); code != 200 ||
 		corps != `{"introuvable":true}` {
 		t.Fatal("ref échue acceptée :", code, corps)
 	}
 	b.errAction = compte.ErrLimit{Retry: time.Minute}
-	_, corps = b.get("/api/signalements")
+	_, corps = b.get("/api/reports")
 	json.Unmarshal([]byte(corps), &r)
-	if code, corps := b.post("/api/salons/action", `{"ref":"`+r.Salons[0].Ref+`","action":"bannir","duree_jours":30,"motif":1}`); code != 429 ||
+	if code, corps := b.post("/api/rooms/action", `{"ref":"`+r.Salons[0].Ref+`","action":"bannir","duree_jours":30,"motif":1}`); code != 429 ||
 		corps != `{"error":"limit"}` {
 		t.Fatal(code, corps)
 	}
@@ -223,21 +223,21 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 // adresse (conception du compte par passkey §7.4) : ces formes sont refusées.
 func TestRoutesBannissements(t *testing.T) {
 	b := nouveauBancComptes(true)
-	code, corps := b.post("/api/bannis", `{"filtre":"actifs","page":2}`)
+	code, corps := b.post("/api/banned", `{"filtre":"actifs","page":2}`)
 	if code != 200 || corps != `{"bannis":[{"id":"B-0000-0000-00000","debut":"2026-11-14","jusqu":"2029-11-13","actif":true,"motif":6,"salons_fermes":2}],"total":1,"page":2,"par_page":50}` {
 		t.Fatal(code, corps)
 	}
 	b.avant = compte.BanVue{ID: "B-1", Actif: true}
 	b.apres = &compte.BanVue{ID: "B-1"}
-	code, corps = b.post("/api/bannis/action", `{"id":"B-1","action":"suspendre"}`)
+	code, corps = b.post("/api/banned/action", `{"id":"B-1","action":"suspendre"}`)
 	if code != 200 || !strings.HasPrefix(corps, `{"avant":{"id":"B-1"`) || !strings.Contains(corps, `"apres":{"id":"B-1"`) {
 		t.Fatal(code, corps)
 	}
 	b.apres = nil
-	if _, corps := b.post("/api/bannis/action", `{"id":"B-1","action":"lever"}`); !strings.HasSuffix(corps, `"apres":null}`) {
+	if _, corps := b.post("/api/banned/action", `{"id":"B-1","action":"lever"}`); !strings.HasSuffix(corps, `"apres":null}`) {
 		t.Fatal(corps)
 	}
-	code, corps = b.post("/api/bannir", `{"lien":"`+lienColle+`","duree_jours":30,"motif":4}`)
+	code, corps = b.post("/api/ban", `{"lien":"`+lienColle+`","duree_jours":30,"motif":4}`)
 	if code != 200 || strings.Contains(corps, "AAAAAAAA") {
 		t.Fatal(code, corps)
 	}
@@ -252,14 +252,14 @@ func TestRoutesBannissements(t *testing.T) {
 	}
 	n := len(b.bannis)
 	for _, c := range []struct{ path, corps, body string }{
-		{"/api/bannir", `{"email":"a@b.fr","lien":"x","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"email":"` + adresseTapee + `","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"lien":"a\u0040b","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"lien":"x","duree_jours":30,"motif":1,"x":1}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"lien":12,"duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
-		{"/api/bannis", `{"filtre":"x","page":"1"}`, `{"error":"bad_request"}`},
-		{"/api/bannir", `{"lien":"` + strings.Repeat("a", 9000) + `","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"email":"a@b.fr","lien":"x","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"email":"` + adresseTapee + `","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"lien":"a\u0040b","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"lien":"x","duree_jours":30,"motif":1,"x":1}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"lien":12,"duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
+		{"/api/banned", `{"filtre":"x","page":"1"}`, `{"error":"bad_request"}`},
+		{"/api/ban", `{"lien":"` + strings.Repeat("a", 9000) + `","duree_jours":30,"motif":1}`, `{"error":"bad_request"}`},
 	} {
 		if code, corps := b.post(c.path, c.corps); code != 400 || corps != c.body {
 			t.Errorf("%s %.60s : %d %s", c.path, c.corps, code, corps)
@@ -283,11 +283,11 @@ func TestRoutesBannissements(t *testing.T) {
 		{errors.New("base /data/comptes.db IDSECRET"), 500, `{"error":"internal"}`},
 	} {
 		b.errBannir = c.err
-		if code, corps := b.post("/api/bannir", `{"lien":"x","duree_jours":30,"motif":1}`); code != c.code || corps != c.body {
+		if code, corps := b.post("/api/ban", `{"lien":"x","duree_jours":30,"motif":1}`); code != c.code || corps != c.body {
 			t.Errorf("%v : %d %s", c.err, code, corps)
 		}
 	}
-	if code, corps := b.get("/api/comptes"); code != 200 || !strings.Contains(corps, `"comptes":3`) || strings.Contains(corps, `"courriel"`) ||
+	if code, corps := b.get("/api/accounts"); code != 200 || !strings.Contains(corps, `"comptes":3`) || strings.Contains(corps, `"courriel"`) ||
 		!strings.Contains(corps, `"passkeys":0`) {
 		t.Fatal(code, corps)
 	}
@@ -299,8 +299,8 @@ func TestPageSansIdentite(t *testing.T) {
 	b := nouveauBancComptes(true)
 	b.signales = []Signale{{Cle: cleSecrete, Categories: [10]int{0: 1}, Expire: b.clk.Add(time.Hour), Places: 2}}
 	var tout strings.Builder
-	for _, q := range [][3]string{{"GET", "/api/signalements", ""}, {"GET", "/api/comptes", ""}, {"POST", "/api/bannis", `{}`},
-		{"POST", "/api/bannir", `{"lien":"` + lienColle + `","duree_jours":30,"motif":1}`},
+	for _, q := range [][3]string{{"GET", "/api/reports", ""}, {"GET", "/api/accounts", ""}, {"POST", "/api/banned", `{}`},
+		{"POST", "/api/ban", `{"lien":"` + lienColle + `","duree_jours":30,"motif":1}`},
 		{"GET", "/", ""}, {"GET", "/admin.js", ""}, {"GET", "/admin.css", ""}} {
 		w := b.faire(req{method: q[0], path: q[1], corps: q[2], hdr: [][2]string{bon()}})
 		if w.Code != http.StatusOK {

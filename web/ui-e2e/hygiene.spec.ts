@@ -129,11 +129,11 @@ for (const [kind, start, frag] of [
     await expect.poll(() => api.length).toBe(1);
 
     // Retour / Avant : aucune entrée d'historique ne réaffiche le #, et le retrait n'a pas
-    // ajouté d'entrée (replace, replaceState) : une seule entrée « / » avant « /securite ».
+    // ajouté d'entrée (replace, replaceState) : une seule entrée « / » avant « /security ».
     await goSecurity(page);
-    await expect(page).toHaveURL(`${shh.origin}/securite`);
+    await expect(page).toHaveURL(`${shh.origin}/security`);
     const forward = browserName !== "webkit";
-    expectOnlyOwnEntries(await walkHistory(page, [KEY], forward), shh.origin, ["/", "/securite"]);
+    expectOnlyOwnEntries(await walkHistory(page, [KEY], forward), shh.origin, ["/", "/security"]);
     // Rechargement : rien ne revient. Sans parcours Avant (WebKit, voir walkHistory), l'onglet est
     // resté sur la première entrée : on rouvre « / » directement (l'entrée « / » de l'historique
     // vient d'être vérifiée sans # par le parcours Retour).
@@ -254,17 +254,17 @@ for (const [what, path, frag, at] of [
   ["clé tronquée sous /s", "/s", `#${KEY.slice(1)}`, "/"],
   ["ancien format /s/{id}", "/s/AAAAAAAAAAAAAAAAAAAAAA", `#${KEY}`, "/s/AAAAAAAAAAAAAAAAAAAAAA"],
   ["/S/ majuscule", "/S/x", `#${KEY}`, "/S/x"],
-  ["route inconnue", "/inconnu", `#${KEY}`, "/inconnu"],
-  ["page fixe", "/securite", `#${KEY}`, "/securite"],
+  ["route inconnue", "/unknown", `#${KEY}`, "/unknown"],
+  ["page fixe", "/security", `#${KEY}`, "/security"],
 ] as const) {
   test(`${path}#… (${what}) : le # est retiré sur toute route, Retour ne le rend pas`, async ({ page, shh, browserName }) => {
     await page.goto(`${shh.origin}${path}${frag}`);
     await expect.poll(() => page.url()).toBe(`${shh.origin}${at}`);
     expect(await hash(page)).toBe("");
-    // Vers une AUTRE page : depuis /securite, un lien vers /securite même n'ajoute pas toujours
+    // Vers une AUTRE page : depuis /security, un lien vers /security même n'ajoute pas toujours
     // d'entrée d'historique (WebKit), et Retour sortait alors du site (about:blank).
-    const next = path === "/securite" ? "/confidentialite" : "/securite";
-    if (next === "/securite") await goSecurity(page);
+    const next = path === "/security" ? "/privacy" : "/security";
+    if (next === "/security") await goSecurity(page);
     else await page.getByRole("contentinfo").getByRole("link", { name: "Confidentialité", exact: true }).click();
     await expect(page).toHaveURL(`${shh.origin}${next}`);
     await page.goBack();
@@ -322,7 +322,7 @@ test.describe("navigateur intégré (Facebook) avec ?fbclid=", () => {
       ["/s?fbclid=x", `#m${KEY}`, "/s?fbclid=x"],
       ["/?fbclid=x", `#${KEY}`, "/?fbclid=x"],
       ["/", `#${KEY}.`, "/"],
-      ["/inconnu", `#${KEY}`, "/inconnu"],
+      ["/unknown", `#${KEY}`, "/unknown"],
     ] as const) {
       await page.goto(`${shh.origin}${path}${frag}`);
       await expect(page.locator("main#contenu")).toBeVisible();
@@ -388,7 +388,7 @@ test.describe("intégrité des scripts et des styles (spec §28.3)", () => {
     // Page de l'application (app.html, sans contenu écrit au build : l'accueil, lui, est prérendu
     // et s'affiche sans script) : sans script exécuté, seul le squelette
     // reste (U13 : coque sans contenu, jamais montée), rien de l'application.
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await page.waitForLoadState("load");
     expect(await page.evaluate(() => (window as unknown as { __piege?: number }).__piege)).toBeUndefined();
     await expect(page.locator("#app[data-squelette]")).toHaveCount(1);

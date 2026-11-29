@@ -40,21 +40,21 @@ const (
 	partagesEnMaintenance = `"services":{"partages":"maintenance","salons":"ferme","appels":"ferme","compte":"ferme","paiement":"ferme"}`
 )
 
-// GET /api/etat-service : rien sans annonce ; l'horaire annoncé seulement, puis imminente.
+// GET /api/status : rien sans annonce ; l'horaire annoncé seulement, puis imminente.
 func TestEtatService(t *testing.T) {
 	e := newEnv(t, false, nil)
-	expect(t, e.do(req{method: "GET", path: "/api/etat-service"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
+	expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
 	e.srv.maint = maintenance.Nouveau(filepath.Join(e.dir, "maintenance"), e.clk.Now)
-	expect(t, e.do(req{method: "GET", path: "/api/etat-service"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
+	expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
 	debut := e.annoncer(t, time.Hour, 30, 10)
-	w := e.do(req{method: "GET", path: "/api/etat-service"})
+	w := e.do(req{method: "GET", path: "/api/status"})
 	expect(t, w, 200, fmt.Sprintf(`{"maintenance":{"debut":%d,"duree_min":30,"retour":%d,"imminente":false,"fermeture":%d},`+partagesSeuls+`}`,
 		debut.Unix(), debut.Add(30*time.Minute).Unix(), debut.Add(-10*time.Minute).Unix()))
 	if w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("Cache-Control :", w.Header().Get("Cache-Control"))
 	}
 	e.clk.Add(50 * time.Minute)
-	expect(t, e.do(req{method: "GET", path: "/api/etat-service"}), 200, fmt.Sprintf(`{"maintenance":{"debut":%d,"duree_min":30,"retour":%d,"imminente":true,"fermeture":%d},`+partagesEnMaintenance+`}`,
+	expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, fmt.Sprintf(`{"maintenance":{"debut":%d,"duree_min":30,"retour":%d,"imminente":true,"fermeture":%d},`+partagesEnMaintenance+`}`,
 		debut.Unix(), debut.Add(30*time.Minute).Unix(), debut.Add(-10*time.Minute).Unix()))
 }
 
@@ -66,20 +66,20 @@ func TestEtatService(t *testing.T) {
 // service ouvert est « ok » ; la maintenance imminente l'emporte sur le gel.
 func TestEtatServiceServices(t *testing.T) {
 	e, _ := salonEnv(t)
-	w := e.do(req{method: "GET", path: "/api/etat-service"})
+	w := e.do(req{method: "GET", path: "/api/status"})
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"partages":"ok","salons":"ok"`) {
 		t.Fatalf("salon ouvert : %d %s", w.Code, w.Body)
 	}
 	if err := os.WriteFile(e.srv.svc.FrozenFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w = e.do(req{method: "GET", path: "/api/etat-service"})
+	w = e.do(req{method: "GET", path: "/api/status"})
 	if !strings.Contains(w.Body.String(), `"partages":"suspendu","salons":"suspendu"`) {
 		t.Fatalf("gel : %s", w.Body)
 	}
 	e.annoncer(t, time.Hour, 30, 10)
 	e.clk.Add(55 * time.Minute)
-	w = e.do(req{method: "GET", path: "/api/etat-service"})
+	w = e.do(req{method: "GET", path: "/api/status"})
 	if !strings.Contains(w.Body.String(), `"partages":"maintenance","salons":"maintenance"`) {
 		t.Fatalf("imminente : %s", w.Body)
 	}
@@ -106,7 +106,7 @@ func TestMaintenanceImminente(t *testing.T) {
 	}
 	alt, shown = e.captchaFor(t, "")
 	corps = fmt.Sprintf(`{"error":"maintenance","retour":%d,"retry_after_s":%d}`, retour.Unix(), int64(retour.Sub(e.clk.Now())/time.Second))
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}), 503, corps)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}), 503, corps)
 	expect(t, e.creerPieceHTTP(j[1], 1, true), 503, corps)
 	expect(t, e.creerPieceHTTP(j[1], 160, false), 503, corps)
 	// En cours : l'envoi commencé se termine et se lit ; la pièce commencée aussi ; on entre
@@ -135,9 +135,9 @@ func TestMaintenanceApresRedemarrage(t *testing.T) {
 	p := filepath.Join(e.dir, "maintenance")
 	e.srv.maint = maintenance.Nouveau(p, e.clk.Now) // redémarré
 	e.create(t, "", newKeys(), 1, 1)
-	expect(t, e.do(req{method: "GET", path: "/api/etat-service"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
+	expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
 	e.clk.Add(debut.Add(10*time.Minute).Sub(e.clk.Now()) + time.Minute)
-	expect(t, e.do(req{method: "GET", path: "/api/etat-service"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
+	expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, `{"maintenance":null,`+partagesSeuls+`}`)
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
 		t.Fatal("annonce non effacée après la maintenance :", err)
 	}
@@ -149,14 +149,14 @@ func TestMaintenanceCompteEtPaiement(t *testing.T) {
 	ec := newEnvCompte(t)
 	ec.annoncer(t, 5*time.Minute, 10, 10)
 	alt, shown := ec.captchaFor(t, "")
-	w := ec.do(req{method: "POST", path: "/api/compte/inscription/debut", body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})})
+	w := ec.do(req{method: "POST", path: "/api/account/signup/begin", body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})})
 	if w.Code != 503 || jsonOf(t, w)["error"] != "maintenance" {
 		t.Fatalf("inscription : %d %s", w.Code, w.Body)
 	}
-	expect(t, ec.do(req{method: "POST", path: "/api/compte/connexion/debut", body: []byte(`{}`)}), 200, "")
+	expect(t, ec.do(req{method: "POST", path: "/api/account/signin/begin", body: []byte(`{}`)}), 200, "")
 	ep := newEnvPaiement(t)
 	ep.annoncer(t, 5*time.Minute, 10, 10)
-	w = ep.do(req{method: "POST", path: "/api/paiement/commande", hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: ep.preuve(t, corpsCommande, "")})
+	w = ep.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: ep.preuve(t, corpsCommande, "")})
 	if w.Code != 503 || jsonOf(t, w)["error"] != "maintenance" {
 		t.Fatalf("commande : %d %s", w.Code, w.Body)
 	}

@@ -32,7 +32,7 @@ describe("barre d'onglets (téléphone)", () => {
   // 28 novembre : « Fichiers » (Téléchargements, D42-33) retiré ; « Salons » (Mes salons) avec __SALONS__.
   it("connecté : Nouveau, Partages, Salons (avec les salons), Compte ; chemins et onglet courant", () => {
     expect(tabsFor(true, true).map((t) => `${t.id}${t.soon ? "*" : ""}`)).toEqual(["send", "shares", "rooms", "profile"]);
-    expect(tabsFor(true, true).map((t) => tabPath(t.id))).toEqual(["/envoyer", "/envois", "/salons", "/compte"]);
+    expect(tabsFor(true, true).map((t) => tabPath(t.id))).toEqual(["/send", "/shares", "/rooms", "/account"]);
     expect(tabsFor(true, false).map((t) => t.id)).toEqual(["send", "shares", "profile"]);
     expect(currentTab("envois")).toBe("shares");
     expect(currentTab("home")).toBe("send");

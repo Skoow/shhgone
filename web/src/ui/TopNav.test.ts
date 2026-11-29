@@ -43,9 +43,9 @@ describe("TopNav", () => {
     expect(room.getAttribute("aria-disabled")).toBe("true");
     expect(room.textContent).toContain("bientôt");
     const links = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
-    expect(links).toEqual(expect.arrayContaining([["Offres", "/offres"]]));
+    expect(links).toEqual(expect.arrayContaining([["Offres", "/pricing"]]));
     // « Mes partages » revient (26 novembre, D42-30), avec ou sans compte.
-    expect(links).toEqual(expect.arrayContaining([["Mes partages", "/envois"]]));
+    expect(links).toEqual(expect.arrayContaining([["Mes partages", "/shares"]]));
     const named = (n: string) => [...nav.querySelectorAll("a, button")].filter((e) => e.textContent!.trim() === n);
     expect(named("Partager")).toHaveLength(0);
   });
@@ -72,7 +72,7 @@ describe("TopNav", () => {
     const titles = [...p.querySelectorAll(".it-t")].map((e) => e.textContent);
     expect(titles).toEqual(["Comment ça marche", "Ce que voit le serveur", "Sécurité en détail", "Confidentialité", "Signaler un abus"]);
     const hrefs = [...p.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(expect.arrayContaining(["/securite", "/confidentialite", "/signaler"]));
+    expect(hrefs).toEqual(expect.arrayContaining(["/security", "/privacy", "/report"]));
     expect(hrefs.some((h) => h?.includes("#"))).toBe(false);
   });
 
@@ -284,7 +284,7 @@ describe("TopNav au survol", () => {
     show();
     ptr(dd("Envoyer"), "pointerenter");
     wait(100);
-    navigate("/telechargements");
+    navigate("/downloads");
     flushSync();
     expect(expanded("Envoyer")).toBe("false");
     ptr(dd("Sécurité"), "pointerenter");

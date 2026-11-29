@@ -22,7 +22,7 @@ import { capture, expect, test as base } from "./fixtures";
 const test = base.extend<{ requetes: { url: string; body: string }[] }, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
   shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, env: { SHH_STATIC_DIR: site } }),
-  // Corps de toutes les requêtes /api/compte du contexte (fouillés par « le serveur ne voit rien »).
+  // Corps de toutes les requêtes /api/account du contexte (fouillés par « le serveur ne voit rien »).
   requetes: async ({ context }, use) => {
     const l: { url: string; body: string }[] = [];
     const f = (r: Request) => {
@@ -89,7 +89,7 @@ async function authentificateur(page: Page, prf: boolean): Promise<{ cdp: CDPSes
 
 /** Inscription par la page ; rend la clé de récupération affichée (« XXXX-…-XXX »). */
 async function inscrire(page: Page, origin: string, pseudo: string, rester = false): Promise<string> {
-  await page.goto(origin + "/compte/inscription");
+  await page.goto(origin + "/account/sign-up");
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 }); // preuve anti-robot et cérémonie chargées
@@ -111,7 +111,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, rester = fal
 
 /** Connexion par la passkey depuis la page de connexion ; rend la vue atteinte. */
 async function connecter(page: Page, origin: string): Promise<"ouvert" | "cle"> {
-  await page.goto(origin + "/compte/connexion");
+  await page.goto(origin + "/account/sign-in");
   await expect(titre(page, "Se connecter")).toBeVisible();
   await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
   const cle = page.locator("[data-repli]");
@@ -121,7 +121,7 @@ async function connecter(page: Page, origin: string): Promise<"ouvert" | "cle"> 
 
 async function parametres(page: Page, origin: string): Promise<void> {
   await page.evaluate(() => {
-    history.pushState(null, "", "/compte");
+    history.pushState(null, "", "/account");
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(titre(page, "Compte")).toBeVisible();
@@ -132,9 +132,9 @@ async function deconnecter(page: Page, origin: string): Promise<void> {
   await parametres(page, origin);
   await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // aussi dans l'en-tête depuis le 26 novembre (D42-30)
   await expect(titre(page, "Se connecter")).toBeVisible();
-  // La page ne passe à « /compte/connexion » qu'après la révocation : naviguer avant, c'était être
+  // La page ne passe à « /account/sign-in » qu'après la révocation : naviguer avant, c'était être
   // ramené sur la connexion (instable sous charge, comme compte.demo.spec.ts).
-  await expect(page).toHaveURL(/\/compte\/connexion$/);
+  await expect(page).toHaveURL(/\/account\/sign-in$/);
 }
 
 /** Toutes les formes de la clé de récupération (affichée, collée, minuscules). */
@@ -150,10 +150,10 @@ test("inscription, déconnexion, connexion en un clic ; session oubliée au rech
   await deconnecter(page, shh.origin);
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   await page.reload();
-  await page.goto(shh.origin + "/compte");
+  await page.goto(shh.origin + "/account");
   await expect(titre(page, "Se connecter")).toBeVisible(); // rien de gardé sans « Rester connecté »
   expect(await connecter(page, shh.origin)).toBe("ouvert");
-  // Aucune requête vers /api/compte entre le clic et la cérémonie : la feuille est partie sans attendre
+  // Aucune requête vers /api/account entre le clic et la cérémonie : la feuille est partie sans attendre
   // (couvert par source-rules.test.ts) ; ici, aucune requête ne porte une sortie PRF ni la clé.
   const prf = await sortiesPrf(page);
   expect(prf.length).toBeGreaterThanOrEqual(3);
@@ -182,7 +182,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   await page.evaluate(() => {
     const vrai = Date.now.bind(Date);
     Date.now = () => vrai() + 200 * 86_400_000;
-    history.pushState(null, "", "/envois");
+    history.pushState(null, "", "/shares");
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(page.locator("[data-rappel-cle-app]")).toContainText("Vérifiez que vous avez toujours votre clé de récupération");
@@ -201,7 +201,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   await expect(page.locator("[data-cle-verifiee]")).toHaveText("Clé vérifiée\u202f: elle ouvre bien votre compte. Prochain rappel dans 6\u202fmois.", { timeout: 30_000 });
   await expect(page.locator("[data-rappel-cle]")).toHaveCount(0);
   // Rien de la clé n'est parti : seule l'enveloppe chiffrée a été lue.
-  expect(requetes.some((r) => r.url.endsWith("/api/compte/recup/enveloppe"))).toBe(true);
+  expect(requetes.some((r) => r.url.endsWith("/api/account/recovery/envelope"))).toBe(true);
   for (const r of requetes) expect(findIn(Buffer.from(r.body), formesCle(cle)), r.url).toEqual([]);
 });
 
@@ -223,7 +223,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     const p2 = await ctx.newPage();
     await crochetPrf(ctx);
     await authentificateur(p2, true);
-    await p2.goto(shh.origin + "/compte/connexion");
+    await p2.goto(shh.origin + "/account/sign-in");
     await p2.getByRole("link", { name: "J'ai ma clé de récupération" }).click();
     await expect(titre(p2, "Clé de récupération")).toBeVisible();
     await champ(p2, "Clé de récupération").fill("ABCD-EFGH");
@@ -264,7 +264,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
   } finally {
     await ctx.close();
   }
-  await page.goto(shh.origin + "/compte/connexion");
+  await page.goto(shh.origin + "/account/sign-in");
   await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
   await expect(page.getByText("Cette passkey n'est liée à aucun compte.")).toBeVisible({ timeout: 30_000 });
 });
@@ -282,13 +282,13 @@ test("réparation des enveloppes : même passkey, autre sortie PRF → clé dema
   await bouton(page, "Ouvrir").click();
   await expect(connecte(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-cle-locale]")).toHaveCount(0); // réparée : aucune clé gardée ici
-  const poses = requetes.filter((r) => r.url.endsWith("/api/compte/passkeys/enveloppe"));
+  const poses = requetes.filter((r) => r.url.endsWith("/api/account/passkeys/envelope"));
   expect(poses).toHaveLength(1);
   // Connexion suivante (rien de gardé : déconnexion) : l'enveloppe ajoutée ouvre les données.
   await deconnecter(page, shh.origin);
   expect(await connecter(page, shh.origin)).toBe("ouvert");
-  expect(requetes.filter((r) => r.url.endsWith("/api/compte/passkeys/enveloppe"))).toHaveLength(1);
-  expect(requetes.filter((r) => r.url.endsWith("/api/compte/recup"))).toHaveLength(1);
+  expect(requetes.filter((r) => r.url.endsWith("/api/account/passkeys/envelope"))).toHaveLength(1);
+  expect(requetes.filter((r) => r.url.endsWith("/api/account/recovery"))).toHaveLength(1);
 });
 
 test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans clé ; « Se déconnecter » l'efface, la clé est redemandée", async ({ page, shh }) => {
@@ -324,7 +324,7 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   await bouton(page, "Supprimer mon compte").click(); // fenêtre Oui / Non (D42-30)
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprimez aussi la passkey « ${pseudo} »`);
-  await page.goto(shh.origin + "/compte/connexion");
+  await page.goto(shh.origin + "/account/sign-in");
   await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
   // signalUnknownCredential a pu faire oublier la passkey à l'authentificateur : soit aucune passkey,
   // soit « liée à aucun compte » ; dans les deux cas, rien ne s'ouvre.
@@ -358,23 +358,23 @@ for (const ralenti of [1, 4]) {
     const cle = await inscrire(page, shh.origin, `Ana${randomBytes(3).toString("hex")}`);
     if (!isMobile) {
       // Page rechargée (session en mémoire seulement : oubliée) ; « cet ordinateur », qui a servi, d'abord.
-      await page.goto(shh.origin + "/compte/connexion");
+      await page.goto(shh.origin + "/account/sign-in");
       await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveAttribute("type", "submit");
       await expect(page.locator("[data-indice-qr]")).toHaveCount(0);
     } else await deconnecter(page, shh.origin);
     expect(await connecter(page, shh.origin)).toBe("ouvert");
     await deconnecter(page, shh.origin);
-    await page.goto(shh.origin + "/compte/recuperation");
+    await page.goto(shh.origin + "/account/recovery");
     await champ(page, "Clé de récupération").fill(cle);
     await bouton(page, "Ouvrir").click();
     await expect(titre(page, "Créez une passkey sur cet appareil")).toBeVisible({ timeout: 30_000 });
-    const de = (fin: string) => requetes.filter((r) => new URL(r.url).pathname === "/api/compte/" + fin).map((r) => preuveDe(r.body));
-    const [ins, cx, rc] = [de("inscription/debut"), de("connexion/fin"), de("recup")];
+    const de = (fin: string) => requetes.filter((r) => new URL(r.url).pathname === "/api/account/" + fin).map((r) => preuveDe(r.body));
+    const [ins, cx, rc] = [de("signup/begin"), de("signin/finish"), de("recovery")];
     expect(ins.length).toBeGreaterThanOrEqual(1);
     expect(cx).toHaveLength(1);
     expect(rc).toHaveLength(1);
     // connexion/debut (chargée avant le geste) ne porte aucune preuve.
-    for (const r of requetes.filter((x) => new URL(x.url).pathname === "/api/compte/connexion/debut")) expect(r.body).not.toContain("altcha");
+    for (const r of requetes.filter((x) => new URL(x.url).pathname === "/api/account/signin/begin")) expect(r.body).not.toContain("altcha");
     const m = { ralenti, inscription: ins[0], connexion: cx[0], recup: rc[0] };
     console.log(`[mesure anti-robot] ${test.info().project.name} ${JSON.stringify(m)}`);
   });

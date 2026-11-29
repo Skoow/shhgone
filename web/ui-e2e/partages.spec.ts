@@ -55,15 +55,15 @@ async function capturesPseudo(page: Page, pseudo: string, isMobile: boolean): Pr
   // Vérification : la réponse du serveur est retenue le temps de la capture.
   let lacher: () => void = () => undefined;
   const retenue = new Promise<void>((ok) => (lacher = ok));
-  await page.route("**/api/compte/**", async (route) => {
-    if (route.request().url().includes("pseudo/verifier")) await retenue;
+  await page.route("**/api/account/**", async (route) => {
+    if (route.request().url().includes("username/check")) await retenue;
     await route.fallback();
   });
   await c.fill(pseudo);
   await expect(etat).toHaveAttribute("data-field-status", "verif");
   await shot(page, "pseudo-verification", isMobile);
   lacher();
-  await page.unroute("**/api/compte/**");
+  await page.unroute("**/api/account/**");
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
   await expect(etat).toHaveAttribute("data-field-status", "ok");
   await expect(c).not.toHaveAttribute("aria-invalid", "true");
@@ -77,7 +77,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: b
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-  await page.goto(origin + "/compte/inscription?suite=salon");
+  await page.goto(origin + "/account/sign-up?next=room");
   if (isMobile !== undefined) await capturesPseudo(page, pseudo, isMobile);
   else await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
@@ -96,7 +96,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: b
 const FIN = /^(Se termine|Terminé) le \d{1,2} \S+ \(\d{1,2} h \d\d\)$/u;
 
 test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Mes salons à part", async ({ page, shh, isMobile }) => {
-  await page.goto(shh.origin + "/envois");
+  await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Mes partages")).toBeVisible();
   await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
   await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
@@ -105,10 +105,10 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-partages-vide", isMobile);
 
-  const sent = await sendShare(page, shh.origin + "/envoyer", { text: "Le code de la porte est 4471.", title: "Code de la porte", opens: 3, isMobile });
+  const sent = await sendShare(page, shh.origin + "/send", { text: "Le code de la porte est 4471.", title: "Code de la porte", opens: 3, isMobile });
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Mes partages.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
-  await sendShare(page, shh.origin + "/envoyer", { text: "Deuxième note.", title: "Deuxième note", isMobile });
+  await sendShare(page, shh.origin + "/send", { text: "Deuxième note.", title: "Deuxième note", isMobile });
   page.once("dialog", (d) => void d.accept());
   await page.locator("[data-kept] a[data-shares-link]").click();
   await expect(titre(page, "Mes partages")).toBeVisible();
@@ -154,7 +154,7 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   await page.reload();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
   // Mes salons : à part, vide (aucun salon créé ici) ; jamais les partages de fichiers.
-  await page.goto(shh.origin + "/salons");
+  await page.goto(shh.origin + "/rooms");
   await expect(titre(page, "Mes salons")).toBeVisible();
   await expect(page.locator("main")).toContainText("Les salons que vous avez créés.");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
@@ -172,10 +172,10 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Mes salons");
-  await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/salons");
+  await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/rooms");
 
   // Mes salons : le salon, « Gérer le salon », « En cours », date de fin ; jamais dans Mes partages.
-  await aller(page, "/salons");
+  await aller(page, "/rooms");
   await expect(titre(page, "Mes salons")).toBeVisible();
   const s = page.locator("[data-share-card][data-sorte=salon]");
   await expect(s).toBeVisible();
@@ -183,7 +183,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(s.locator("[data-share-tag]")).toHaveText("En cours");
   await expect(s.locator("[data-share-end]")).toHaveText(FIN);
   await expect(s.locator("a[data-room-manage]")).toHaveText("Gérer le salon");
-  await expect(s.locator("a[data-room-manage]")).toHaveAttribute("href", /\/salon#s[A-Za-z0-9_-]{43}$/);
+  await expect(s.locator("a[data-room-manage]")).toHaveAttribute("href", /\/room#s[A-Za-z0-9_-]{43}$/);
   await expect(page.locator("[data-shares-device]")).toContainText("Avec votre compte");
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-en-cours", isMobile);
@@ -217,11 +217,11 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
     await expect(page.locator("[data-nav-logout]")).toBeVisible();
     await shot(page, "ligne-du-haut-connecte", isMobile);
   }
-  await aller(page, "/envois");
+  await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
 
   // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'abonnement.
-  await aller(page, "/compte");
+  await aller(page, "/account");
   await expect(page.locator("[data-regle=disponible]")).toContainText("C'est votre pseudo actuel", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}( · ne sera pas renouvelé)?$/);
@@ -243,12 +243,12 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(d).toBeHidden();
 
   // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Déjà pris ».
-  await aller(page, "/salons");
+  await aller(page, "/rooms");
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
   await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible();
-  await page.goto(shh.origin + "/compte/inscription");
+  await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-regle=disponible]")).toHaveAttribute("data-etat", "ko", { timeout: 30_000 });
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko");
@@ -261,15 +261,15 @@ test("abonnement qui se renouvelle : fenêtre « Arrêter votre abonnement ? »,
   await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   // Attendre la page de suite (création d'un salon) : sinon elle remplace la page Compte.
-  await expect(page).not.toHaveURL(/\/compte\/inscription/);
+  await expect(page).not.toHaveURL(/\/account\/sign-up/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Compte créé.");
-  await aller(page, "/compte");
+  await aller(page, "/account");
   const carte = page.locator("[data-carte-compte]");
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au .+ · renouvelé automatiquement$/);
   // Arrêter : fenêtre Oui / Non, puis la route d'arrêt (interceptée : le faux paiement n'a pas
   // d'abonnement chez un prestataire) ; la carte dit « ne sera pas renouvelé ».
   let arrets = 0;
-  await page.route("**/api/paiement/resilier", (route) => {
+  await page.route("**/api/payment/cancel", (route) => {
     arrets++;
     expect(route.request().headers()["x-shh-pass"]).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(route.request().headers()["x-shh-session"]).toBeUndefined();
@@ -287,12 +287,12 @@ test("abonnement qui se renouvelle : fenêtre « Arrêter votre abonnement ? »,
   await carte.getByRole("button", { name: "Réessayer" }).click();
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au .+ · ne sera pas renouvelé$/);
   await expect(carte.locator("[data-carte-arret]")).toHaveCount(0);
-  await page.unroute("**/api/paiement/resilier");
+  await page.unroute("**/api/payment/cancel");
 
   // Suppression du compte : le pass est révoqué au vrai serveur, puis le compte supprimé.
   const revocations: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/api/paiement/revoquer")) revocations.push(r.headers()["x-shh-pass"] ?? "");
+    if (r.url().endsWith("/api/payment/revoke")) revocations.push(r.headers()["x-shh-pass"] ?? "");
   });
   await bouton(page, "Supprimer le compte").click();
   await bouton(page, "Supprimer définitivement").click();
@@ -300,6 +300,6 @@ test("abonnement qui se renouvelle : fenêtre « Arrêter votre abonnement ? »,
   await bouton(page, "Supprimer mon compte").click();
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   expect(revocations).toHaveLength(1);
-  const etat = await fetch(shh.origin + "/api/paiement/etat", { method: "POST", headers: { "X-Shh-Pass": revocations[0]! } });
+  const etat = await fetch(shh.origin + "/api/payment/status", { method: "POST", headers: { "X-Shh-Pass": revocations[0]! } });
   expect(((await etat.json()) as { etat: string }).etat).toBe("revoquee");
 });

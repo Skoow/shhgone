@@ -14,7 +14,7 @@ import (
 // depuis le tableau de bord, sans commande ni prestataire, pour quelques personnes qu'il
 // connaît. Le serveur ne relie toujours aucun pass à un compte, un partage ou un salon : il tire
 // P, garde son empreinte Q marquée « offert », et rend P une seule fois à la page
-// d'administration, qui en fait le lien à transmettre (/offres/offert#P). P n'est jamais écrit
+// d'administration, qui en fait le lien à transmettre (/pricing/gift#P). P n'est jamais écrit
 // sur disque ni journalisé. L'exploitant peut donner un nom à l'accès (décision du propriétaire,
 // 25 novembre : « c'est moi qui décide, pour des personnes que je connais ») : gardé en clair
 // dans noms_offerts, à côté de Q, effacé avec la ligne du pass ; il ne quitte que vers la page

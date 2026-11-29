@@ -114,7 +114,7 @@ func TestPieceFinaliseeNePrendAucunePlace(t *testing.T) {
 		_ = id
 		stop := make(chan struct{})
 		var lus atomic.Int64
-		r := httptest.NewRequest("PUT", "/api/salons/pieces/segments/0", corpsSansFin{stop, &lus})
+		r := httptest.NewRequest("PUT", "/api/rooms/attachments/segments/0", corpsSansFin{stop, &lus})
 		r.ContentLength = int64(maxSegmentLen)
 		r.RemoteAddr = "192.0.2.1:1"
 		r.Header.Set("Authorization", "Bearer "+tok)

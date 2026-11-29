@@ -12,7 +12,7 @@ const CAPTURES = fileURLToPath(new URL("../test-results/captures/", import.meta.
 
 test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, onglet, PDF et archives, caméra) ; jamais « 100 % » ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/securite");
+  await page.goto(shh.origin + "/security");
   await expect(page.getByRole("heading", { level: 1, name: "Sécurité" })).toBeVisible();
   for (const h of ["Fermé à clé sur votre appareil", "Le lien et le mot de passe", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "QR code et partage en un geste", "Caméra et micro"])
     await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
@@ -34,20 +34,20 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, ong
 });
 
 test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En cours de rédaction » (Mentions seulement), aucun e-mail ni identité inventée", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/confidentialite");
+  await page.goto(shh.origin + "/privacy");
   await expect(page.locator("main")).toContainText("Aucun cookie");
   await expect(page.locator("main")).toContainText("Votre adresse IP n'est pas enregistrée.");
   // Aucun repli Google reCAPTCHA (retiré) : la page n'en parle pas.
   await expect(page.locator("#verification")).toContainText("sans service extérieur");
   await expect(page.locator("main")).not.toContainText("Google");
-  await page.goto(shh.origin + "/signaler");
+  await page.goto(shh.origin + "/report");
   await expect(page.getByRole("heading", { level: 1, name: "Signaler un abus" })).toBeVisible();
   await expect(page.locator("main")).toContainText("Signaler");
   // Signalement complet par écrit (DSA art. 16) : lien, explication, nom et e-mail, bonne foi.
   await expect(page.locator("main")).toContainText("de bonne foi");
   // Mentions légales : éditeur particulier anonyme (LCEN art. 1-1, II), point de
   // contact unique du DSA (art. 11 et 12), hébergeur OVH ; bandeau gardé jusqu'à l'avis du juriste.
-  await page.goto(shh.origin + "/mentions-legales");
+  await page.goto(shh.origin + "/legal");
   await expect(page.getByRole("heading", { level: 1, name: "Mentions légales" })).toBeVisible();
   await expect(page.locator("[data-draft]")).toHaveText("En cours de rédaction");
   await expect(page.locator("main")).not.toContainText("compléter par le propriétaire");
@@ -56,24 +56,24 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En
   await expect(page.locator("main")).toContainText("article 1-1, II");
   expect(await axe(page)).toEqual([]);
   // Conditions : modération décrite (DSA art. 14), aucune coordonnée ni hébergeur.
-  await page.goto(shh.origin + "/conditions");
+  await page.goto(shh.origin + "/terms");
   await expect(page.locator("main")).toContainText("aucun outil automatique de modération");
   expect(await page.locator("main").innerText()).not.toMatch(/@|SAS|SARL|OVH|Hetzner|Scaleway/);
   expect(await axe(page)).toEqual([]);
-  await page.goto(shh.origin + "/conditions");
+  await page.goto(shh.origin + "/terms");
   await expect(page.getByRole("heading", { level: 1, name: "Conditions d'utilisation" })).toBeVisible();
   await expect(page.locator("main")).toContainText("la moitié de ses ouvertures permises");
   await expect(page.locator("main")).not.toContainText("compléter par le propriétaire");
   // Aucune adresse e-mail hors des pages Contact et Mentions légales (la commande de vérification
   // de Sécurité cite « release.yml@refs/… », qui n'en est pas une).
-  for (const p of ["/securite", "/confidentialite", "/signaler", "/conditions"]) {
+  for (const p of ["/security", "/privacy", "/report", "/terms"]) {
     await page.goto(shh.origin + p);
     await expect(page.locator("[data-draft]")).toHaveCount(0);
     expect(await page.locator("main").innerText()).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.-]+/);
     await expect(page.locator('main a[href^="mailto:"]')).toHaveCount(0);
   }
   // Les pages qui renvoyaient au « contact des mentions légales » mènent à la page Contact.
-  for (const p of ["/confidentialite", "/signaler", "/mentions-legales"]) {
+  for (const p of ["/privacy", "/report", "/legal"]) {
     await page.goto(shh.origin + p);
     await expect(page.locator('main a[href="/contact"]').first()).toBeVisible();
     await expect(page.locator("main")).not.toContainText("contact des mentions légales");
@@ -96,7 +96,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   await expect(addr).not.toHaveAttribute("target");
   await expect(main).toContainText("En français ou en anglais");
   await expect(main).toContainText("Le lien complet d'un partage, avec son mot de passe s'il en a un");
-  await expect(main.getByRole("link", { name: "Signaler un abus" })).toHaveAttribute("href", "/signaler");
+  await expect(main.getByRole("link", { name: "Signaler un abus" })).toHaveAttribute("href", "/report");
   const text = await main.innerText();
   expect(text).not.toMatch(/\b\d{5}\b|rue |cedex|délai|sous \d|\d+\s?(h|heures?|jours?)\b/i);
   // Une seule adresse, celle de contact.
@@ -170,13 +170,13 @@ test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulat
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   const lectures: string[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname.startsWith("/api/paiement")) lectures.push(r.url());
+    if (new URL(r.url()).pathname.startsWith("/api/payment")) lectures.push(r.url());
   });
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
   // Paiement pas ouvert sur ce serveur : dit en t\u00eate de page, avant
-  // les offres, et les boutons portent \u00ab Bient\u00f4t \u00bb ; une seule lecture de /api/paiement.
+  // les offres, et les boutons portent \u00ab Bient\u00f4t \u00bb ; une seule lecture de /api/payment.
   const ferme = co.locator("[data-pay-closed]");
   await expect(ferme).toHaveText("Le paiement n'est pas encore ouvert sur ce serveur. Rien n'est demand\u00e9 ni pr\u00e9lev\u00e9 aujourd'hui.");
   expect((await ferme.boundingBox())!.y).toBeLessThan((await co.locator('[data-tier="free"]').boundingBox())!.y);
@@ -185,7 +185,7 @@ test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulat
   for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Inclus");
   await expect(co.locator('td[data-calls="free"]')).toHaveText("Non inclus");
   await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels audio et vidéo");
-  expect(lectures).toEqual([shh.origin + "/api/paiement"]);
+  expect(lectures).toEqual([shh.origin + "/api/payment"]);
   // Trois offres, une carte chacune ; le détail est dans le comparatif aligné, pas dans les cartes.
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
@@ -217,7 +217,7 @@ test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulat
 
 test("en-tête : air au-dessus du logo, sans roue des Réglages ; pied de page ; captures", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/securite");
+  await page.goto(shh.origin + "/security");
   // Le premier élément de la barre (logo, ou « Retour » sur téléphone) n'est plus collé en haut.
   const first = await page.locator(isMobile ? "header.top .bar" : "header.top a.logo").boundingBox();
   expect(first!.y).toBeGreaterThanOrEqual(8);

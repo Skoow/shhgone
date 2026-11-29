@@ -44,9 +44,9 @@ function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[]
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     appels.push(`${init.method} ${path}`);
-    if (path === "/api/paiement/etat") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", renouvelle: true, droits: [] });
-    if (path === "/api/paiement/jetons/cles") return rep({ v: 1, emetteur: PP.issuer_name, cles });
-    if (path === "/api/paiement/jetons") {
+    if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", renouvelle: true, droits: [] });
+    if (path === "/api/payment/tokens/keys") return rep({ v: 1, emetteur: PP.issuer_name, cles });
+    if (path === "/api/payment/tokens") {
       const { requetes } = JSON.parse(init.body as string) as { requetes: string[] };
       if (reserve < requetes.length) return rep({ error: "aucun_jeton" }, 409);
       reserve -= requetes.length;
@@ -76,7 +76,7 @@ describe("portefeuille de jetons", () => {
     expect((await lirePasses(idb)).map((g) => g.enAttente)).toEqual([false]);
     // L'état reste gardé pour la journée : aucune nouvelle demande.
     expect(await formulesDisponibles(idb, n, MAINTENANT)).toEqual(["plus"]);
-    expect(appels.filter((a) => a.endsWith("/etat"))).toHaveLength(1);
+    expect(appels.filter((a) => a.endsWith("/status"))).toHaveLength(1);
   });
 
   it("pass payé : Plus disponible ; révoqué : rien", async () => {
@@ -94,11 +94,11 @@ describe("portefeuille de jetons", () => {
     const { n, appels } = serveur();
     const j1 = await prendreJeton(idb, "plus", n, MAINTENANT);
     expect(j1).toMatch(/^[A-Za-z0-9_-]{472}$/);
-    expect(appels.filter((a) => a.endsWith("/api/paiement/jetons"))).toHaveLength(1);
+    expect(appels.filter((a) => a.endsWith("/api/payment/tokens"))).toHaveLength(1);
     expect(await lireJetons(idb)).toHaveLength(JETONS_PAR_LOT - 1);
     const j2 = await prendreJeton(idb, "plus", n, MAINTENANT);
     expect(j2).not.toBe(j1);
-    expect(appels.filter((a) => a.endsWith("/api/paiement/jetons"))).toHaveLength(1); // pris dans le portefeuille
+    expect(appels.filter((a) => a.endsWith("/api/payment/tokens"))).toHaveLength(1); // pris dans le portefeuille
     expect(await lireJetons(idb)).toHaveLength(JETONS_PAR_LOT - 2);
     // Pro : aucun pass Pro.
     await expect(prendreJeton(idb, "pro", n, MAINTENANT)).rejects.toThrow("aucun_jeton");
@@ -120,7 +120,7 @@ describe("portefeuille de jetons", () => {
 // S16 (conception du paiement §7, §15) : l'émission ne doit pas précéder la dépense de quelques
 // secondes. Réapprovisionnement programmé à une heure aléatoire, jetons mûrs dépensés d'abord.
 describe("S16 : émission en avance, à une heure aléatoire", () => {
-  const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/paiement/jetons")).length;
+  const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/tokens")).length;
   const plus = (ms: number) => new Date(MAINTENANT.getTime() + ms);
 
   it("réapprovisionner : réserve vide → un lot gardé entier ; réserve non vide → aucune requête", async () => {
@@ -141,7 +141,7 @@ describe("S16 : émission en avance, à une heure aléatoire", () => {
   it("aucun pass, ou réserve du serveur épuisée : rien gardé, aucune erreur", async () => {
     const { n, appels } = serveur();
     expect(await reapprovisionner(fakeIndexedDB(), "plus", n, MAINTENANT)).toBe(0);
-    expect(appels.filter((a) => a.includes("/jetons"))).toEqual([]);
+    expect(appels.filter((a) => a.includes("/tokens"))).toEqual([]);
     const idb = fakeIndexedDB();
     await avecPass(idb);
     expect(await reapprovisionner(idb, "plus", serveur("payee", 0).n, MAINTENANT)).toBe(0);
@@ -225,12 +225,12 @@ describe("S16 : émission en avance, à une heure aléatoire", () => {
   });
 });
 
-// État du pass gardé sur l'appareil (signalement, S16 suite) : POST /etat (avec P)
+// État du pass gardé sur l'appareil (signalement, S16 suite) : POST /status (avec P)
 // une fois par jour UTC et par pass, ou après un événement qui le change, pas à chaque chargement.
 describe("état du pass gardé jusqu'au lendemain UTC", () => {
-  const etats = (appels: string[]) => appels.filter((a) => a.endsWith("/api/paiement/etat")).length;
+  const etats = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/status")).length;
 
-  it("un seul POST /etat le même jour ; un nouveau le lendemain UTC ; gardé chiffré", async () => {
+  it("un seul POST /status le même jour ; un nouveau le lendemain UTC ; gardé chiffré", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
     const { n, appels } = serveur();
@@ -287,7 +287,7 @@ describe("état du pass gardé jusqu'au lendemain UTC", () => {
 // S17 (conception du paiement §7, §15) : clés publiées 7 jours à l'avance ; l'appareil garde
 // celles qu'il a vues et refuse une clé différente pour un (jour, formule) déjà vu.
 describe("S17 : même clé pour tous, vérifiée par l'appareil", () => {
-  const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/paiement/jetons")).length;
+  const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/tokens")).length;
 
   it("clés vues gardées (chiffrées, avec le pass) ; la même clé ensuite : acceptée", async () => {
     const idb = fakeIndexedDB();

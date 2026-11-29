@@ -211,9 +211,9 @@
   const secItems = $derived<Item[]>([
     { id: "how", icon: Compass, tint: "mint", title: t("nav.sec.how.t"), desc: t("nav.sec.how.d"), run: () => void section("comment") },
     { id: "server", icon: Server, tint: "blue", title: t("nav.sec.server.t"), desc: t("nav.sec.server.d"), run: () => void section("serveur") },
-    { id: "page", icon: ShieldCheck, tint: "cyan", title: t("nav.sec.page.t"), desc: t("nav.sec.page.d"), path: "/securite" },
-    { id: "privacy", icon: EyeOff, tint: "blue", title: t("nav.sec.privacy.t"), desc: t("nav.sec.privacy.d"), path: "/confidentialite" },
-    { id: "report", icon: Flag, tint: "amber", title: t("nav.sec.report.t"), desc: t("nav.sec.report.d"), path: "/signaler" },
+    { id: "page", icon: ShieldCheck, tint: "cyan", title: t("nav.sec.page.t"), desc: t("nav.sec.page.d"), path: "/security" },
+    { id: "privacy", icon: EyeOff, tint: "blue", title: t("nav.sec.privacy.t"), desc: t("nav.sec.privacy.d"), path: "/privacy" },
+    { id: "report", icon: Flag, tint: "amber", title: t("nav.sec.report.t"), desc: t("nav.sec.report.d"), path: "/report" },
   ]);
 </script>
 
@@ -264,7 +264,7 @@
     <li>
       {#if __SALONS__}
         <!-- Salon : création, compte exigé (la page mène à la connexion sans session). -->
-        <a class="nl room" href={href("/salon/nouveau")} aria-current={here("/salon/nouveau")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/salon/nouveau"))} {...off}>{t("nav.room")}</a>
+        <a class="nl room" href={href("/room/new")} aria-current={here("/room/new")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/room/new"))} {...off}>{t("nav.room")}</a>
       {:else}
         <button type="button" class="nl room" aria-disabled="true" aria-describedby="{uid}-room" onclick={() => announce(t("tabs.soon.chat"))}>
           {t("nav.room")}<span class="soon">{t("foot.soon")}</span>
@@ -274,26 +274,26 @@
     </li>
     <li>{@render menu("security", t("nav.security"), secItems)}</li>
     <li>
-      <a class="nl" href={href("/offres")} aria-current={here("/offres")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/offres"))} {...off}>{t("nav.offers")}</a>
+      <a class="nl" href={href("/pricing")} aria-current={here("/pricing")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/pricing"))} {...off}>{t("nav.offers")}</a>
     </li>
   </ul>
   <div class="acts">
-    <a class="btn ghost" href={href("/envois")} aria-current={here("/envois")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/envois"))} {...off} data-nav-shares>{t("nav.shares")}</a>
+    <a class="btn ghost" href={href("/shares")} aria-current={here("/shares")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/shares"))} {...off} data-nav-shares>{t("nav.shares")}</a>
     {#if __SALONS__}
       <!-- « Mes salons » (28 novembre) : les salons créés, à côté de « Mes partages ». -->
-      <a class="btn ghost" href={href("/salons")} aria-current={here("/salons")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/salons"))} {...off} data-nav-rooms>{t("nav.rooms")}</a>
+      <a class="btn ghost" href={href("/rooms")} aria-current={here("/rooms")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/rooms"))} {...off} data-nav-rooms>{t("nav.rooms")}</a>
     {/if}
     {#if __COMPTES__}
       <!-- Compte : « Se connecter », ou « Mon compte » et « Se déconnecter » une fois connecté. -->
       {#if accountFlag.connected}
-        <a class="btn ghost" href={href("/compte")} aria-current={here("/compte")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/compte"))} {...off}>{t("nav.menu.myAccount")}</a>
+        <a class="btn ghost" href={href("/account")} aria-current={here("/account")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/account"))} {...off}>{t("nav.menu.myAccount")}</a>
         {#if accountFlag.logout}
           <button type="button" class="btn ghost out" aria-haspopup="dialog" onclick={() => (busy ? undefined : (confirmerSortie = true))} {...off} data-nav-logout>
             <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />{t("account.logout")}
           </button>
         {/if}
       {:else}
-        <a class="btn ghost" href={href("/compte/connexion")} aria-current={here("/compte/connexion")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/compte/connexion"))} {...off}>{t("account.login.title")}</a>
+        <a class="btn ghost" href={href("/account/sign-in")} aria-current={here("/account/sign-in")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/account/sign-in"))} {...off}>{t("account.login.title")}</a>
       {/if}
     {:else}
       <!-- Compte pas encore ouvert (décision D8) : « Se connecter » visible, bientôt, comme le Salon

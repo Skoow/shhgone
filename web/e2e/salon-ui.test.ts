@@ -85,7 +85,7 @@ describe("salon : client de production, vrai serveur", () => {
     const { shown_at, ...defi } = cap;
     const preuve = await solveAltcha(defi);
     await dormir(Math.max(0, recu + 3100 - Date.now()));
-    const r = await fetch(srv.origin + "/api/salons", {
+    const r = await fetch(srv.origin + "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Access": p.entetes.acces, "X-Shh-Manage": p.entetes.gestion },
       body: JSON.stringify({ ...p.corps, altcha: (preuve as { payload: string }).payload, hp: "", shown_at }),
@@ -208,7 +208,7 @@ describe("salon : renouvellement (22)", () => {
   it("le créateur renouvelle : tout est effacé, le groupe MLS est recréé, la conversation reprend", async () => {
     const mdp = generatePassword();
     const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4, membersCanDestroy: false });
-    const r = await fetch(srv.origin + "/api/salons", {
+    const r = await fetch(srv.origin + "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Access": p.entetes.acces, "X-Shh-Manage": p.entetes.gestion },
       body: JSON.stringify({ ...p.corps, ...(await preuve()) }),
@@ -272,7 +272,7 @@ describe("salon : exclusion et nouvelle invitation", () => {
     const { shown_at, ...defi } = cap;
     const pv = await solveAltcha(defi);
     await dormir(Math.max(0, recu + 3100 - Date.now()));
-    const rc = await fetch(srv.origin + "/api/salons", {
+    const rc = await fetch(srv.origin + "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Access": p.entetes.acces, "X-Shh-Manage": p.entetes.gestion },
       body: JSON.stringify({ ...p.corps, altcha: (pv as { payload: string }).payload, hp: "", shown_at }),
@@ -353,7 +353,7 @@ describe("salon : lien de gestion collé dans la conversation (32)", () => {
     const { shown_at, ...defi } = cap;
     const pv = await solveAltcha(defi);
     await dormir(Math.max(0, recu + 3100 - Date.now()));
-    const rc = await fetch(srv.origin + "/api/salons", {
+    const rc = await fetch(srv.origin + "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Access": p.entetes.acces, "X-Shh-Manage": p.entetes.gestion },
       body: JSON.stringify({ ...p.corps, altcha: (pv as { payload: string }).payload, hp: "", shown_at }),

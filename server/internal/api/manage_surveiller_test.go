@@ -37,7 +37,7 @@ func TestManageSurveiller(t *testing.T) {
 	// Rien de changé : elle attend ; une ouverture la réveille.
 	res := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		res <- e.do(req{method: "POST", path: "/api/manage/surveiller", body: corpsSuivi(k, 0, "ready")})
+		res <- e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 0, "ready")})
 	}()
 	select {
 	case w := <-res:
@@ -55,13 +55,13 @@ func TestManageSurveiller(t *testing.T) {
 	}
 
 	// État connu dépassé : réponse immédiate.
-	if et := etatsDe(t, e.do(req{method: "POST", path: "/api/manage/surveiller", body: corpsSuivi(k, 0, "ready")})); et[0].OpensUsed != 1 {
+	if et := etatsDe(t, e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 0, "ready")})); et[0].OpensUsed != 1 {
 		t.Fatalf("%+v", et)
 	}
 
 	// Fin de l'attente sans changement : l'état présent, inchangé.
 	go func() {
-		res <- e.do(req{method: "POST", path: "/api/manage/surveiller", body: corpsSuivi(k, 1, "ready")})
+		res <- e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 1, "ready")})
 	}()
 	time.Sleep(100 * time.Millisecond)
 	fw.ch <- time.Now()
@@ -71,7 +71,7 @@ func TestManageSurveiller(t *testing.T) {
 
 	// Suppression pendant l'attente : « absent ».
 	go func() {
-		res <- e.do(req{method: "POST", path: "/api/manage/surveiller", body: corpsSuivi(k, 1, "ready")})
+		res <- e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 1, "ready")})
 	}()
 	time.Sleep(100 * time.Millisecond)
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 204, "")
@@ -95,7 +95,7 @@ func TestManageSurveiller(t *testing.T) {
 		[]byte(`{"suivis":[{"gestion":"court","opens_used":0,"state":"ready"}]}`),
 		[]byte(`{"suivis":[],"x":1}`),
 	} {
-		w := e.do(req{method: "POST", path: "/api/manage/surveiller", body: b})
+		w := e.do(req{method: "POST", path: "/api/manage/watch", body: b})
 		if w.Code != 400 || !strings.Contains(w.Body.String(), "bad_request") {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}

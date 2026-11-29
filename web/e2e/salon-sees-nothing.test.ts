@@ -193,7 +193,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     // Clés repères, refaites ici depuis K_lien et K_mdp (engine/salon/src/cles.rs) ; témoins :
     // K_preuve_s et l'étiquette sont celles du moteur (la dérivation de K_trame est donc juste).
     kAcces = hk(lien, "shhdrop/v2/salon/acces");
-    const meta = (await (await marked(`${srv.origin}/api/salons/meta`, { headers: { "X-Shh-Access": b64u(kAcces) } })).json()) as { salt: string };
+    const meta = (await (await marked(`${srv.origin}/api/rooms/meta`, { headers: { "X-Shh-Access": b64u(kAcces) } })).json()) as { salt: string };
     salt = unb64u(meta.salt);
     kMdp = await passwordKey(MDP, salt as Uint8Array<ArrayBuffer>, KDF);
     const kMaitre = hk(cat(lien, kMdp), "shhdrop/v2/salon/maitre");
@@ -428,11 +428,11 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       const ou = `${r.method} ${r.url}`;
       for (const l of findIn(Buffer.from(r.url), [...secrets, ...clesEnvoyees])) hits.push(`${ou} URL : ${l}`);
       for (const l of findIn(r.body, [...secrets, ...jetons, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
-      if (!r.url.endsWith("/api/salons/rejoindre")) for (const l of findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
+      if (!r.url.endsWith("/api/rooms/join")) for (const l of findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
       const reponse = Buffer.concat([r.response, Buffer.from(r.responseHeaders)]);
       for (const l of findIn(reponse, [...secrets, ...reperesRequete, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>), needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} réponse : ${l}`);
       // Un jeton de membre n'apparaît que dans la réponse de rejoindre qui le donne.
-      if (!r.url.endsWith("/api/salons/rejoindre")) for (const l of findIn(reponse, jetons)) hits.push(`${ou} réponse : ${l}`);
+      if (!r.url.endsWith("/api/rooms/join")) for (const l of findIn(reponse, jetons)) hits.push(`${ou} réponse : ${l}`);
       for (const [k, v] of r.headers) {
         const permis = k === "x-shh-access" ? "K_accès_s" : k === "x-shh-manage" ? "S_gestion" : k === "x-shh-membre" ? "jeton" : "";
         for (const l of findIn(Buffer.from(`${k}: ${v}`), [...secrets, ...clesEnvoyees])) if (!permis || !l.startsWith(permis)) hits.push(`${ou} en-tête ${k} : ${l}`);
@@ -451,14 +451,14 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     // le jeton dans X-Shh-Membre et dans l'accueil ; S_gestion dans X-Shh-Manage.
     expect(log.length).toBeGreaterThan(10);
     for (const r of log) expect(r.headers.find(([k]) => k === "user-agent")?.[1], r.url).toBe(UA);
-    expect(log.some((r) => r.url.endsWith("/api/salons/rejoindre") && findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)]).length)).toBe(true);
+    expect(log.some((r) => r.url.endsWith("/api/rooms/join") && findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)]).length)).toBe(true);
     expect(log.some((r) => r.headers.some(([k, v]) => k === "x-shh-membre" && v === b.jeton))).toBe(true);
     expect(findIn(Buffer.from(c.envoyes[0]!), [needle("jeton", c.jeton)])).toEqual(["jeton"]);
     expect(log.some((r) => r.headers.some(([k, v]) => k === "x-shh-manage" && v === b64u(sGestion)))).toBe(true);
   });
 
   it("après destruction puis arrêt : ni ligne, ni pièce, ni fichier de conversation, aucun repère", async () => {
-    const r = await marked(`${srv.origin}/api/salons/detruire`, { method: "POST", headers: { "X-Shh-Manage": b64u(sGestion), "Content-Type": "application/json" }, body: "{}" });
+    const r = await marked(`${srv.origin}/api/rooms/destroy`, { method: "POST", headers: { "X-Shh-Manage": b64u(sGestion), "Content-Type": "application/json" }, body: "{}" });
     expect(r.status).toBe(200);
     for (const x of clients) {
       await x.attendre((r) => r.k === "enr" && r.enr.type === 0x05);

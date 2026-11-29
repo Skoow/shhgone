@@ -1,5 +1,5 @@
 // Pass payé sur l'appareil d'une page, pour les tests contre le vrai serveur (SHH_PAIEMENT=1) sans
-// appeler de prestataire : la page passe une vraie commande sur /offres (pass tiré et gardé par le
+// appeler de prestataire : la page passe une vraie commande sur /pricing (pass tiré et gardé par le
 // site, en attente), la commande est interceptée dans le navigateur (aucun appel à Stripe, comme
 // paiement.spec.ts), puis le pass est inscrit payé directement dans paiements.db du serveur de test
 // (ce que ferait le webhook du prestataire : une ligne `passes`, empreinte Q seulement), et la page
@@ -55,13 +55,13 @@ async function inscrirePaye(dataDir: string, p: string, offre: 1 | 2, renouvelle
  * `foreignRequests` (redirection voulue, servie vide ici).
  */
 export async function passPaye(page: Page, shh: { origin: string; server: { dataDir: string }; foreignRequests: string[] }, o: { renouvelle?: boolean } = {}): Promise<void> {
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   await co.locator('[data-tier="plus"] .big').click();
   await co.locator("[data-pays]").selectOption("FR");
   await co.locator("[data-waiver]").check();
   let pass = "";
-  await page.route("**/api/paiement/commande", (route) => {
+  await page.route("**/api/payment/order", (route) => {
     pass = route.request().headers()["x-shh-pass"] ?? "";
     return route.fulfill({ status: 200, contentType: "application/json", body: '{"url":"https://checkout.stripe.com/c/pay/cs_test_appel"}' });
   });
@@ -69,12 +69,12 @@ export async function passPaye(page: Page, shh: { origin: string; server: { data
   const hosted = page.waitForRequest(/^https:\/\/checkout\.stripe\.com\//);
   await co.locator("[data-pay]").click();
   await hosted;
-  await page.unroute("**/api/paiement/commande");
+  await page.unroute("**/api/payment/order");
   await page.unroute("https://checkout.stripe.com/**");
   shh.foreignRequests.splice(0);
   expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
   await inscrirePaye(shh.server.dataDir, pass, 1, o.renouvelle === true);
   // Retour : l'état est lu au vrai serveur, le pass passe « payé » sur l'appareil.
-  await page.goto(shh.origin + "/offres/retour");
+  await page.goto(shh.origin + "/pricing/return");
   await expect(page.locator('[data-return="payee"]')).toBeVisible({ timeout: 30_000 });
 }

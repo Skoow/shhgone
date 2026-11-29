@@ -32,7 +32,7 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	StaticDir      string // SHH_STATIC_DIR : fichiers du site (web/dist), chemin absolu ; vide = page d'attente
 	Now            func() time.Time
-	// Salons (SHH_SALONS=1) : active les routes /api/salons/* et le WebSocket du salon.
+	// Salons (SHH_SALONS=1) : active les routes /api/rooms/* et le WebSocket du salon.
 	// Désactivé par défaut : activation publique seulement après le juriste (Q-SAL8).
 	Salons bool
 	// SalonsMax (SHH_SALONS_MAX, 1 à 10 000, défaut 200) : salons vivants au plus (spec §39.3.2).

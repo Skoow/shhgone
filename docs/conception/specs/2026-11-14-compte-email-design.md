@@ -168,7 +168,7 @@ JSON strict (`v: 1`), chiffré, jamais vu par le serveur :
 
 ### 8.1 Activation et configuration
 
-- `SHH_COMPTES=0|1` (défaut **0**). À 0 : aucune route `/api/compte/*` (même 404 qu'une route inconnue) et la création de salon reste sans compte (comportement actuel). À 1 : `POST /api/salons` exige une session.
+- `SHH_COMPTES=0|1` (défaut **0**). À 0 : aucune route `/api/account/*` (même 404 qu'une route inconnue) et la création de salon reste sans compte (comportement actuel). À 1 : `POST /api/rooms` exige une session.
 - `SHH_COMPTES_CLE_FILE` : chemin d'un fichier de 32 octets exactement, droits 0400 ou 0600, **hors** de `SHH_DATA_DIR` (refus au démarrage sinon) ; obligatoire avec `SHH_COMPTES=1`.
 - `SHH_COMPTES_MAX` (défaut 10 000) : comptes au plus (503 `busy` au-delà).
 - `SHH_SMTP_HOST`, `SHH_SMTP_PORT` (défaut 465, TLS implicite ; `587` STARTTLS accepté ; texte clair refusé sauf hôte de boucle locale, pour les tests), `SHH_SMTP_USER`, `SHH_SMTP_PASSWORD_FILE` (fichier, jamais la valeur en variable), `SHH_MAIL_FROM` (`Shhgone <ne-pas-repondre@shhgone.com>`) : obligatoires avec `SHH_COMPTES=1`.
@@ -217,7 +217,7 @@ Chaque table (map) s'ajoute à la liste justifiée de `server/internal/stats_tes
 ### 8.5 Sessions
 
 - Jeton de 32 octets (`crypto/rand`), rendu en base64url (43 caractères), envoyé dans l'en-tête **`X-Shh-Session`** ; aucun cookie (la règle de §37.3 tient : pas de CSRF, rien d'envoyé de lui-même, les apps l'utilisent tel quel).
-- Le jeton ne part **que** vers `/api/compte/*` et `POST /api/salons` ; jamais vers `/api/shares/*`, `/api/manage/*`, ni les autres routes du salon (le créateur s'y présente par son jeton de gestion, comme aujourd'hui). Test de sources (site) et test de bout en bout.
+- Le jeton ne part **que** vers `/api/account/*` et `POST /api/rooms` ; jamais vers `/api/shares/*`, `/api/manage/*`, ni les autres routes du salon (le créateur s'y présente par son jeton de gestion, comme aujourd'hui). Test de sources (site) et test de bout en bout.
 - Durées : session simple : **2 h sans usage, et au plus jusqu'à la fin du jour UTC suivant** ; « Rester connecté » : **30 jours sans usage, 90 jours au plus**, puis mot de passe redemandé. `expire_jour` est reculé au plus une fois par jour. Inactivité suivie en mémoire (un redémarrage la remet à zéro, sans prolonger le plafond).
 - **Session récente** : celle qui vient d'une connexion ou d'un `reauth` (mot de passe, et code TOTP si actif) il y a moins de **5 min**. Exigée pour : mot de passe, adresse, double authentification, nouveau code de secours, suppression du compte.
 - Liste des appareils : `sid`, mois d'ajout, nom d'appareil **chiffré par le client** (« Firefox · ordinateur », calculé sur l'appareil, jamais vu en clair par le serveur), « cet appareil », « reste connecté ». Ni adresse IP, ni pays, ni heure, ni empreinte.
@@ -227,7 +227,7 @@ Chaque table (map) s'ajoute à la liste justifiée de `server/internal/stats_tes
 
 > **→ §21.6.2 (révision 2)** : routes `secours/*` retirées, `blob` remplacé par deux coffres, routes `pseudo`, `salons` et attente de la double authentification ajoutées ; `inscription/fin`, `connexion`, `oubli/*`, `email/*`, `supprimer` modifiées.
 
-Toutes sous `/api/compte/` ; JSON strict (§8 : clés exactes, sans doublon, corps ≤ 4 Kio sauf `blob`) ; secrets en base64url sans bourrage de longueur exacte (`h` 22, jeton, étape, `a_auth`, `a_s`, `v_s` 43, enveloppes 80) ; jamais rien dans l'URL. Erreurs fixes : `bad_request` (400), `identifiants` (403, même corps pour adresse inconnue, mot de passe faux, compte inexistant), `preuve_requise` (403), `code_faux` (403, avec `attempts_left`), `totp_requis` (403), `recent` (403), `not_found` (404, étape inconnue ou échue), `conflict` (409, avec `gen`), `jetable` (400), `adresse_invalide` (400), `mdp_faible` (400), `limit` (429, `Retry-After`), `busy` (503), `banni` (403). Les objets n'ont aucun champ facultatif ambigu (absent ≠ `null` : `null` refusé sauf mention).
+Toutes sous `/api/account/` ; JSON strict (§8 : clés exactes, sans doublon, corps ≤ 4 Kio sauf `blob`) ; secrets en base64url sans bourrage de longueur exacte (`h` 22, jeton, étape, `a_auth`, `a_s`, `v_s` 43, enveloppes 80) ; jamais rien dans l'URL. Erreurs fixes : `bad_request` (400), `identifiants` (403, même corps pour adresse inconnue, mot de passe faux, compte inexistant), `preuve_requise` (403), `code_faux` (403, avec `attempts_left`), `totp_requis` (403), `recent` (403), `not_found` (404, étape inconnue ou échue), `conflict` (409, avec `gen`), `jetable` (400), `adresse_invalide` (400), `mdp_faible` (400), `limit` (429, `Retry-After`), `busy` (503), `banni` (403). Les objets n'ont aucun champ facultatif ambigu (absent ≠ `null` : `null` refusé sauf mention).
 
 | Route | Authentification | Corps | Réponse |
 |---|---|---|---|
@@ -242,7 +242,7 @@ Toutes sous `/api/compte/` ; JSON strict (§8 : clés exactes, sans doublon, cor
 | `POST oubli/verifier` | étape + code | `{ etape, code, totp }` (`totp` : chaîne vide si inactif) | `{ h }` |
 | `POST oubli/fin` | étape vérifiée | `{ etape, a_auth, env_mdp, v_s, env_s, blob, persistante, etiquette }` | `{ session }` (`gen` continue ; ancien coffre écrasé) |
 | `POST reauth` | session | `{ a_auth, totp }` | `{}` (session récente) |
-| `GET /api/compte` | session | — | `{ h, cree_le: "2026-11-14", palier: "neuf"|"confirme", confirme_le: "2026-11-21"|null, limites: { salons, places, heures }, salons_actifs, totp, banni }` |
+| `GET /api/account` | session | — | `{ h, cree_le: "2026-11-14", palier: "neuf"|"confirme", confirme_le: "2026-11-21"|null, limites: { salons, places, heures }, salons_actifs, totp, banni }` |
 | `GET blob` / `PUT blob` | session | `{ if_gen, blob }` | comme §37.11.1 |
 | `POST mdp` | session récente | `{ a_auth, env_mdp }` | `{}` (autres sessions fermées) |
 | `POST email/debut` | session récente | `{ email_actuel, email_nouveau, langue }` | `{ etape }` (`email_actuel` doit avoir l'empreinte d'envoi du compte, sinon `identifiants`) |
@@ -258,9 +258,9 @@ Toutes sous `/api/compte/` ; JSON strict (§8 : clés exactes, sans doublon, cor
 | `POST supprimer` | session récente | `{}` | `{ salons_fermes }` |
 
 Salon (`server/internal/api/handlers_salon.go`), avec `SHH_COMPTES=1` :
-- `POST /api/salons` : `X-Shh-Session` exigé (sinon 401 `compte_requis`) ; compte banni : 403 `banni` ; au-delà du palier : 409 `{"error":"palier","salons":1,"places":4,"heures":24}` ; sinon création comme aujourd'hui, colonne `compte` remplie. Anti-robot et quotas par connexion inchangés.
-- `POST /api/salons/reglages` (places, renouvellement) : limites du palier du compte du salon (lu par la ligne, sans session).
-- `POST /api/salons/signaler` : au premier signalement d'un salon, `compte_des` du créateur = aujourd'hui (§11).
+- `POST /api/rooms` : `X-Shh-Session` exigé (sinon 401 `compte_requis`) ; compte banni : 403 `banni` ; au-delà du palier : 409 `{"error":"palier","salons":1,"places":4,"heures":24}` ; sinon création comme aujourd'hui, colonne `compte` remplie. Anti-robot et quotas par connexion inchangés.
+- `POST /api/rooms/settings` (places, renouvellement) : limites du palier du compte du salon (lu par la ligne, sans session).
+- `POST /api/rooms/report` : au premier signalement d'un salon, `compte_des` du créateur = aujourd'hui (§11).
 
 ### 8.7 Ne jamais dire si une adresse a un compte
 
@@ -301,7 +301,7 @@ Tous ces compteurs passent par `server/internal/limits` (clés HMAC du jour pour
 
 ### 10.1 Inscription
 
-1. Page `/compte/inscription` (§12.1). Le client normalise l'adresse (moteur) et refuse tout de suite une adresse invalide.
+1. Page `/account/sign-up` (§12.1). Le client normalise l'adresse (moteur) et refuse tout de suite une adresse invalide.
 2. `inscription/debut` (preuve ALTCHA calculée pendant la saisie, comme pour un partage). Réponse : `h`, `etape`. L'écran passe à « Entrez le code reçu ». Aucune clé n'existe encore à ce moment : le repli reCAPTCHA (§26, « jamais sur une page qui détient des clés ») reste possible ici, à condition que `K_compte` ne soit tirée qu'après (étape 3) ; sur `oubli/debut`, idem.
 3. Pendant que la personne lit son e-mail : Argon2id, `A_auth`, `KEK_mdp` ; tirage de `K_compte` et `RK` ; `Env_mdp`, `Env_s`, `v_s` ; coffre `B` (pseudo, photo).
 4. Code tapé → `inscription/fin`. Le serveur vérifie le code, crée `comptes` (le compte n'existe sur disque **qu'après** confirmation) et une session.
@@ -310,19 +310,19 @@ Tous ces compteurs passent par `server/internal/limits` (clés HMAC du jour pour
 
 ### 10.2 Connexion
 
-`/compte/connexion` : adresse et mot de passe → Argon2id → `connexion`. Si `totp_requis` : champ du code → `connexion/totp`. Puis `K_compte` ← `Env_mdp`, coffre ouvert.
+`/account/sign-in` : adresse et mot de passe → Argon2id → `connexion`. Si `totp_requis` : champ du code → `connexion/totp`. Puis `K_compte` ← `Env_mdp`, coffre ouvert.
 
 ### 10.3 Mot de passe oublié
 
 > **→ §21.2.3 (révision 2)** : un seul parcours, par e-mail ; le texte ci-dessous est gardé pour l'historique.
 
-`/compte/oubli` commence par une question : « Avez-vous votre code de secours ? »
+`/account/oubli` commence par une question : « Avez-vous votre code de secours ? »
 - **Oui** : adresse + code de secours (contrôlé sur l'appareil) → `secours/debut` → `K_compte` ← `Env_s` → nouveau mot de passe → **nouveau** code de secours (l'ancien a servi) → `secours/fin`. Case « J'ai aussi perdu mon application d'authentification » (retire la double authentification). **Rien n'est perdu.**
 - **Non** : avertissement avant tout envoi : « Sans code de secours, votre pseudo, votre photo et la gestion de vos salons enregistrée dans le compte seront effacés : ils sont chiffrés avec votre mot de passe actuel. Votre compte, son ancienneté et vos salons en cours sont gardés. » → adresse exacte → `oubli/debut` → code (et code TOTP si actif) → `oubli/verifier` → nouveau mot de passe, nouveau `K_compte`, nouveau code de secours, coffre vide (pseudo redemandé) → `oubli/fin`. Les salons en cours restent ouverts ; leur gestion revient par l'historique local de l'appareil qui les a créés, ou par le lien de gestion s'il a été gardé.
 
 ### 10.4 Créer un salon
 
-Bouton « Créer un salon » sans session → `/compte/connexion?suite=salon` (paramètre de chemin interne seulement, aucune donnée). Avec session : création comme aujourd'hui avec `X-Shh-Session` ; puis `S_gestion` ajouté au coffre (`PUT blob`). Refus `palier` : « Votre compte est récent : 1 salon à la fois, 4 places, 24 h. Dès le 21 novembre : 3 salons à la fois et 10 places. »
+Bouton « Créer un salon » sans session → `/account/sign-in?next=room` (paramètre de chemin interne seulement, aucune donnée). Avec session : création comme aujourd'hui avec `X-Shh-Session` ; puis `S_gestion` ajouté au coffre (`PUT blob`). Refus `palier` : « Votre compte est récent : 1 salon à la fois, 4 places, 24 h. Dès le 21 novembre : 3 salons à la fois et 10 places. »
 
 ---
 
@@ -343,11 +343,11 @@ Bouton « Créer un salon » sans session → `/compte/connexion?suite=salon` (p
 
 ## 12. Écrans
 
-Style du site (UI §2 à §8) : `AppShell`, colonne centrée de 28 rem au plus, `TextField`, `PassphraseField` (afficher ou masquer), `Button` (`primary`, `secondary`, `ghost`), `Banner` (`info`, `warn`, `error`), `InlineConfirm`, `CopyField`, `Switch`, `Sheet`, `QrCode`, `LiveRegion`. Textes en français ci-dessous ; anglais dans `en.ts` avec les mêmes clés (`account.*`). Aucune adresse ni pseudo dans le titre de l'onglet ni dans l'adresse de la page. `robots: noindex` sur toutes les pages `/compte/*`.
+Style du site (UI §2 à §8) : `AppShell`, colonne centrée de 28 rem au plus, `TextField`, `PassphraseField` (afficher ou masquer), `Button` (`primary`, `secondary`, `ghost`), `Banner` (`info`, `warn`, `error`), `InlineConfirm`, `CopyField`, `Switch`, `Sheet`, `QrCode`, `LiveRegion`. Textes en français ci-dessous ; anglais dans `en.ts` avec les mêmes clés (`account.*`). Aucune adresse ni pseudo dans le titre de l'onglet ni dans l'adresse de la page. `robots: noindex` sur toutes les pages `/account/*`.
 
 Règles communes (accessibilité, §19 et UI §11) : chaque champ a une étiquette visible ; `autocomplete` exact (`email`, `new-password`, `current-password`, `one-time-code` avec `inputmode="numeric"`) ; le collage n'est jamais bloqué ; erreur reliée au champ (`aria-describedby`, `aria-invalid`) et focus sur le premier champ en erreur ; message global dans une `LiveRegion` ; aucun délai qui efface un message ; bouton désactivé seulement pendant l'envoi, avec texte « Vérification… » ; tout se fait au clavier ; contrastes des jetons existants.
 
-### 12.1 Inscription (`/compte/inscription`)
+### 12.1 Inscription (`/account/sign-up`)
 
 Titre « Créer un compte ». Sous-titre : « Un compte gratuit sert seulement à créer des salons. Partager et rejoindre restent sans compte. »
 Champs : Adresse e-mail ; Mot de passe (indice : « 10 caractères au moins ») ; Pseudo (indice : « Vu par les membres de vos salons. Nous ne le voyons pas. ») ; Photo de profil (facultative : « Ajouter une photo », recadrage carré, aperçu, « Retirer ») ; case obligatoire « J'ai au moins 15 ans et j'accepte les conditions d'utilisation » (lien) ; bouton « Recevoir un code ». Lien « J'ai déjà un compte ».
@@ -363,13 +363,13 @@ Erreurs exactes :
 - `limit` : « Trop de tentatives. Réessayez dans {durée}. » ; `busy` : « Les inscriptions sont momentanément fermées. Réessayez plus tard. »
 - réseau : « Connexion perdue. Vérifiez votre réseau et réessayez. »
 
-### 12.2 Connexion (`/compte/connexion`)
+### 12.2 Connexion (`/account/sign-in`)
 
 Titre « Se connecter ». Champs : Adresse e-mail, Mot de passe ; case « Rester connecté sur cet appareil » (indice : « À éviter sur un appareil partagé. ») ; « Se connecter ». Liens : « Mot de passe oublié ? », « Créer un compte ».
 Étape TOTP : « Code de votre application d'authentification » (6 chiffres) ; « Valider » ; lien « Je n'ai plus mon application » → parcours du code de secours.
 Erreurs : « Adresse ou mot de passe incorrect. » ; « Code incorrect. » ; « Ce code a déjà servi. Attendez le suivant. » ; `limit` comme ci-dessus ; « Ce compte est suspendu : il ne peut plus créer de salon. Vous pouvez toujours exporter ou supprimer vos données. » (connexion permise, §13).
 
-### 12.3 Mot de passe oublié (`/compte/oubli`)
+### 12.3 Mot de passe oublié (`/account/oubli`)
 
 > **→ §21.15.6.** Remplacé.
 
@@ -378,13 +378,13 @@ Question « Avez-vous votre code de secours ? » (deux boutons `secondary` : « 
 - Sans code : `Banner warn` du texte de §10.3 ; Adresse e-mail exacte (indice : « L'adresse exacte utilisée pour le compte, avec ses éventuels « + » et points. ») ; « Recevoir un code » → « Si un compte utilise cette adresse, nous venons de lui envoyer un code. » ; Code ; Code de l'application (si demandé : « Ce compte a la double authentification : entrez aussi le code de votre application. ») ; Nouveau mot de passe ; Pseudo ; nouveau code de secours.
 - Sans code ni application avec double authentification : « Sans code de secours ni application d'authentification, ce compte ne peut pas être récupéré. Il sera effacé après 13 mois sans connexion ; l'adresse pourra alors resservir. »
 
-### 12.4 Paramètres (`/compte`, connecté ; sinon redirection vers la connexion)
+### 12.4 Paramètres (`/account`, connecté ; sinon redirection vers la connexion)
 
 > **→ §21.15.3 et §21.15.4** : profil et paramètres complets. Remplacé.
 
 Sections, dans cet ordre :
 1. **Profil** : photo (changer, retirer), pseudo (modifier) ; « Votre pseudo et votre photo sont chiffrés sur cet appareil. Ils ne sont envoyés qu'aux membres de vos salons. »
-2. **Salons** : palier et limites (« Compte créé le 14 novembre 2026. Récent : 1 salon à la fois, 4 places, 24 h. Dès le 21 novembre : 3 salons, 10 places. » ou « Confirmé : 3 salons à la fois, 10 places, 24 h. ») ; salons en cours (`salons_actifs`, puis la liste du coffre : libellé, temps restant par `GET /api/salons/gestion`, « Détruire » avec `InlineConfirm`) ; « La gestion d'un salon créé sur un autre appareil revient ici automatiquement. »
+2. **Salons** : palier et limites (« Compte créé le 14 novembre 2026. Récent : 1 salon à la fois, 4 places, 24 h. Dès le 21 novembre : 3 salons, 10 places. » ou « Confirmé : 3 salons à la fois, 10 places, 24 h. ») ; salons en cours (`salons_actifs`, puis la liste du coffre : libellé, temps restant par `GET /api/rooms/manage`, « Détruire » avec `InlineConfirm`) ; « La gestion d'un salon créé sur un autre appareil revient ici automatiquement. »
 3. **Sécurité** : Mot de passe (« Changer ») ; Adresse e-mail (« Changer » : adresse actuelle, nouvelle adresse, code reçu à la nouvelle, mot de passe ; un avis part à l'ancienne adresse) ; Double authentification (`Switch` ; activation : QR, secret en texte groupé par 4 avec Copier, champ du premier code ; texte « Si vous perdez ce téléphone, seul votre code de secours vous rendra l'accès. ») ; Code de secours (« Créer un nouveau code » : l'ancien ne sert plus).
 4. **Appareils** : liste (§8.5), « Déconnecter » par ligne, « Déconnecter tous les autres appareils ».
 5. **Langue** : sélecteur existant ; gardée aussi dans le coffre.
@@ -435,7 +435,7 @@ Le pseudo, la photo et la liste des salons ne s'affichent qu'une fois le coffre 
 | S73 | **Liste des bannis** | empreintes `e_canon`, échéance au jour | effacée après 3 ans | À faire |
 | S74 | **Lien en direct compte ↔ partages** | même adresse IP qui se connecte puis crée un partage | le jeton de session ne part jamais vers les partages ; reste visible en direct (§18.18), impossible sans Tor | Assumé |
 
-**Le test « le serveur ne voit rien » s'étend** (bloquant, `web/e2e/compte-sees-nothing.test.ts`) : inscription avec une adresse repère (avec majuscules, points et `+`), mot de passe, pseudo, photo et nom d'appareil repères, double authentification activée, salon créé et `S_gestion` rangé, connexion, récupération par code, changement d'adresse, suppression. Il exige : aucun repère (adresse brute, minuscule, canonique, en base64 et base64url ; mot de passe ; `A_auth` ; `K_compte` ; `RK` ; `A_s` ; secret TOTP ; jeton de session ; pseudo ; photo ; nom d'appareil ; codes reçus) dans `comptes.db`, son WAL, `shares.db`, le dossier de données, stdout, stderr, ni une réponse (sauf le secret TOTP dans la seule réponse de `totp/debut`) ; toutes les dates de `comptes.db` multiples de 86 400 ; aucune requête vers `/api/shares/*`, `/api/manage/*` ni `/api/salons/*` (sauf `POST /api/salons`) qui porte `X-Shh-Session` ; le faux serveur SMTP du test n'a reçu ni pseudo ni mot de passe ; après suppression puis arrêt : ni `h`, ni `e_canon`, ni octet de `B` dans les fichiers.
+**Le test « le serveur ne voit rien » s'étend** (bloquant, `web/e2e/compte-sees-nothing.test.ts`) : inscription avec une adresse repère (avec majuscules, points et `+`), mot de passe, pseudo, photo et nom d'appareil repères, double authentification activée, salon créé et `S_gestion` rangé, connexion, récupération par code, changement d'adresse, suppression. Il exige : aucun repère (adresse brute, minuscule, canonique, en base64 et base64url ; mot de passe ; `A_auth` ; `K_compte` ; `RK` ; `A_s` ; secret TOTP ; jeton de session ; pseudo ; photo ; nom d'appareil ; codes reçus) dans `comptes.db`, son WAL, `shares.db`, le dossier de données, stdout, stderr, ni une réponse (sauf le secret TOTP dans la seule réponse de `totp/debut`) ; toutes les dates de `comptes.db` multiples de 86 400 ; aucune requête vers `/api/shares/*`, `/api/manage/*` ni `/api/rooms/*` (sauf `POST /api/rooms`) qui porte `X-Shh-Session` ; le faux serveur SMTP du test n'a reçu ni pseudo ni mot de passe ; après suppression puis arrêt : ni `h`, ni `e_canon`, ni octet de `B` dans les fichiers.
 
 ## 15. Tests bloquants à étendre
 
@@ -554,7 +554,7 @@ Découpage interne des paquets ; forme exacte des tests au-delà des noms et ass
 | R12 | Moyenne, confidentialité de l'appareil | décision 11 | un historique des téléchargements garde les **noms de fichiers**, que l'historique de §33 refusait de garder | chiffré au repos comme l'historique (clé non extractible) ; **désactivé par défaut, activé par la personne elle-même** (choix R12 changé le 22 novembre 2026) ; le désactiver efface tout ; effacement en un geste ; entrées effacées après 30 jours ; jamais envoyé au serveur ni au compte ; protection honnête : celle du verrouillage de l'appareil (§21.9) |
 | R13 | Élevée, exactitude (promesse) | décision 6 | le serveur ne sait pas (et ne doit pas savoir) quels partages ni quels messages viennent d'un compte : « supprimer tout » n'est vrai que pour ce qu'il peut retrouver | §21.12 : salons créés (lien compte ↔ salon) ; partages créés (rejeu par l'appareil depuis le coffre privé et l'historique local) ; messages dans les salons d'autrui : effacés à la fin de ces salons, pas avant ; l'écran le dit sans rien promettre de faux |
 | R14 | Moyenne, choix validé modifié | décision 5 ; §36 S21, §15.2, UI A13, spécification principale §9.5 (agrégats d'usage : l'alerte horaire reste un booléen) | le serveur ne gardait aucun motif ; avec des catégories, il apprend la catégorie de chaque signalement | compteurs par catégorie **en mémoire**, depuis le démarrage ; pour un salon vivant, catégories et nombre attachés à la ligne en mémoire jusqu'à la fin du salon (pour que le fondateur agisse) ; rien sur disque sauf le motif d'un bannissement (§21.10, §21.11) |
-| R15 | **Élevée, légal** | décision 5 | contenus terroristes et pédocriminels : obligations de l'hébergeur (LCEN art. 6 : retrait prompt et information des autorités ; DSA art. 16 à 18 ; règlement TCO 2021/784 : retrait en une heure sur injonction, conservation 6 mois des contenus retirés, point de contact). Un signalement anonyme par catégorie, sur un contenu que nous ne pouvons pas lire, ne permet ni de vérifier ni de transmettre le contenu ; la destruction immédiate d'un partage empêche toute conservation | **juriste avant ouverture** ; en attendant : feuille de signalement qui renvoie vers PHAROS pour ces deux catégories et invite à nous envoyer le lien par la page `/signaler` ; procédure écrite pour le fondateur (§21.10.4) |
+| R15 | **Élevée, légal** | décision 5 | contenus terroristes et pédocriminels : obligations de l'hébergeur (LCEN art. 6 : retrait prompt et information des autorités ; DSA art. 16 à 18 ; règlement TCO 2021/784 : retrait en une heure sur injonction, conservation 6 mois des contenus retirés, point de contact). Un signalement anonyme par catégorie, sur un contenu que nous ne pouvons pas lire, ne permet ni de vérifier ni de transmettre le contenu ; la destruction immédiate d'un partage empêche toute conservation | **juriste avant ouverture** ; en attendant : feuille de signalement qui renvoie vers PHAROS pour ces deux catégories et invite à nous envoyer le lien par la page `/report` ; procédure écrite pour le fondateur (§21.10.4) |
 | R16 | Moyenne, légal | décision 4 ; DSA art. 17 ; RGPD art. 10 | une restriction de service doit être motivée auprès de la personne ; mais garder « banni pour pédocriminalité » à côté d'une empreinte d'adresse, c'est garder une donnée relative à une infraction présumée | le bannissement garde une **catégorie** (un octet), montrée à la personne à la connexion ; aucun texte libre ; à valider par le juriste |
 | R17 | **Élevée** (relevée le 22 novembre, recherche juridique tenue hors du dépôt ; points à soumettre au juriste : conception du compte par passkey §12), légal | décision 6 ; LCEN art. 6 et décret 2021-1362 (déjà §16) | une obligation de conserver un an les données de création de compte contredirait « supprimer tout » et « adresse jamais gardée » | inchangé : avis du juriste avant `SHH_COMPTES=1` en public |
 | R18 | Moyenne, légal | décision 7 | une sauvegarde garde un compte supprimé jusqu'à sa rotation (droit à l'effacement) | rotation de 30 jours, dite dans la page Confidentialité ; restauration toujours depuis la plus récente (§21.13) |
@@ -637,7 +637,7 @@ Confirmé tel que §5.2 : `e_canon`, `e_envoi` (HMAC à clé), `v_mdp` (HMAC à 
 - **Dans un salon** (R6) : le champ « Pseudonyme pour ce salon » est prérempli avec le pseudo du compte et la case « Montrer ma photo » cochée si une photo existe ; réglage « Me demander à chaque salon » (champ vide et case décochée). L'unicité **dans le salon** reste celle de §39.4 ; si le pseudo du compte y est déjà pris par quelqu'un d'autre, la personne en choisit un autre.
 
 
-**Pseudo d'un invité du salon.** Sans compte, le pseudo est attribué pour la conversation seulement : unique dans le salon (règle du salon, premier arrivé), jamais celui d'un compte, ni réservé, ni interdit. Avant d'entrer, le site demande `POST /api/compte/pseudo/libre { p_canon }` → `{ libre }`, sans session ni rien du salon ; le serveur ne garde ni le pseudo, ni la réponse, ni le lien avec un salon ; 30 demandes par heure et par connexion, 90 par /48 (énumération des pseudos des comptes bornée). Même réponse pour un pseudo de compte, réservé ou interdit (« déjà pris sur Shhgone »). Serveur sans comptes ouverts (404) : seule la règle du salon s'applique. À la suppression du salon, rien n'est gardé : le pseudo redevient libre. S'il crée un compte, le pseudo pris comme invité dans l'onglet (mémoire seulement, jamais écrit) est proposé comme pseudo du compte, qu'il garde s'il est libre parmi les comptes. Un compte qui garde le salon à part (réglage « Proposer mon pseudo » coupé) suit la même règle, son propre pseudo étant toujours permis.
+**Pseudo d'un invité du salon.** Sans compte, le pseudo est attribué pour la conversation seulement : unique dans le salon (règle du salon, premier arrivé), jamais celui d'un compte, ni réservé, ni interdit. Avant d'entrer, le site demande `POST /api/account/username/available { p_canon }` → `{ libre }`, sans session ni rien du salon ; le serveur ne garde ni le pseudo, ni la réponse, ni le lien avec un salon ; 30 demandes par heure et par connexion, 90 par /48 (énumération des pseudos des comptes bornée). Même réponse pour un pseudo de compte, réservé ou interdit (« déjà pris sur Shhgone »). Serveur sans comptes ouverts (404) : seule la règle du salon s'applique. À la suppression du salon, rien n'est gardé : le pseudo redevient libre. S'il crée un compte, le pseudo pris comme invité dans l'onglet (mémoire seulement, jamais écrit) est proposé comme pseudo du compte, qu'il garde s'il est libre parmi les comptes. Un compte qui garde le salon à part (réglage « Proposer mon pseudo » coupé) suit la même règle, son propre pseudo étant toujours permis.
 
 **Forme canonique contrôlée par le serveur.** Les pseudos n'ayant que A-Z, a-z, 0-9, `p_canon` ne contient que a-z sans « i » ni « m » et 2-9, de 2 à 48 octets ; le serveur refuse toute autre forme (`bad_request`), sinon « Lea » ou « adm1n » envoyés par un client ancien ou modifié auraient une autre empreinte que « lea » ou « adrnln ». Limite qui reste : le serveur ne voit pas le pseudo affiché (chiffré dans le profil) ; un client modifié peut annoncer un autre pseudo que celui dont il a envoyé la clé, et, dans un salon, n'importe quel pseudo (le salon est chiffré de bout en bout). Sosies non fusionnés par le squelette UTS #39, signalés : vv / w, cl / d, 5 / S, 8 / B, 2 / Z.
 
@@ -655,7 +655,7 @@ Toutes les colonnes restent BLOB ou INTEGER (test `TestSchemaComptes` : aucune c
 
 > **Lot 7** : la colonne `comptes.banni` est **retirée** (schéma version 2, migration à l'ouverture) : elle doublait la table `bannis`, seule à dire si une adresse est bannie (actif, non échu), avec ou sans compte ; deux sources auraient pu se contredire (suspension, échéance, compte supprimé puis recréé).
 
-#### 21.6.2 Routes (`/api/compte/`, règles de §8.6 inchangées)
+#### 21.6.2 Routes (`/api/account/`, règles de §8.6 inchangées)
 
 | Route | Changement |
 |---|---|
@@ -668,13 +668,13 @@ Toutes les colonnes restent BLOB ou INTEGER (test `TestSchemaComptes` : aucune c
 | `POST pseudo/verifier` | `{ p_canon }` → `{ libre }` ; étape d'inscription ou session ; 30 par heure |
 | `POST pseudo` | session ; `{ p_canon }` → `{}` ou `pseudo_pris`, `limit` (une fois par 24 h) |
 | `POST totp/annuler-retrait` | session → `{}` |
-| `GET /api/compte` | ajoute `recup_jusqu` (date ou `null`), `retrait_totp_le` (date ou `null`), `banni_jusqu` et `banni_motif` (ou `null`) |
+| `GET /api/account` | ajoute `recup_jusqu` (date ou `null`), `retrait_totp_le` (date ou `null`), `banni_jusqu` et `banni_motif` (ou `null`) |
 | `GET salons` | session → `{ salons: [{ ref, expire_vers: "2026-11-14T21:45Z", places, sieges }] }` : salons vivants **créés par ce compte** (colonne `salons.compte`) ; `ref` = 16 octets aléatoires valables 10 min, en mémoire (aucun identifiant du salon ne sort) ; `expire_vers` au quart d'heure (déjà en base) |
 | `POST salons/detruire` | session ; `{ ref }` → `{}` (même effet que « Détruire » du créateur) |
 | `POST email/fin` | corps `{ etape, code, a_auth, env_mdp, totp }` ; refus `attente` pendant `recup_jusqu` |
 | `POST supprimer` | session récente ; refus `attente` pendant `recup_jusqu` ; `{ salons_fermes }` |
 
-Règle de §8.5 inchangée : le jeton de session ne part que vers `/api/compte/*` et `POST /api/salons`. `GET salons` et `salons/detruire` sont sous `/api/compte/` : le jeton ne touche aucune autre route du salon.
+Règle de §8.5 inchangée : le jeton de session ne part que vers `/api/account/*` et `POST /api/rooms`. `GET salons` et `salons/detruire` sont sous `/api/account/` : le jeton ne touche aucune autre route du salon.
 
 ### 21.7 Accueil connecté (décision 10) — données
 
@@ -704,7 +704,7 @@ L'accueil connecté est une **liste unique**, triée par activité, de quatre so
 
 - **Serveur** : rien de nouveau ; rien n'est gardé au-delà de la vie du partage ou du salon (§7.6, §39.1) ; seule exception déjà écrite : un téléchargement commencé finit jusqu'à 2 h après une suppression (§41.8, S61).
 - **« À télécharger »** : dans un partage ouvert, la galerie (UI §9.8.x) gagne un en-tête de section « À télécharger · 6 éléments · 142 Mo » avec « Tout télécharger » et la mention « Disponible jusqu'au {échéance}, puis effacé du serveur » ; dans un salon, l'écran « Fichiers » (salon v3 §14.6) gagne le filtre « Pas encore téléchargés » et la même mention (fin du salon).
-- **Historique des téléchargements** (`/telechargements`), **sur cet appareil seulement**, jamais envoyé au serveur ni au compte : une entrée par enregistrement réussi (`saveItem` terminé, ou fichier du salon enregistré) : nom (`safeName`), taille, sorte (icône), source (« Partage reçu » ou « Salon »), date et heure locales. Jamais le lien, la clé, le mot de passe ni le contenu.
+- **Historique des téléchargements** (`/downloads`), **sur cet appareil seulement**, jamais envoyé au serveur ni au compte : une entrée par enregistrement réussi (`saveItem` terminé, ou fichier du salon enregistré) : nom (`safeName`), taille, sorte (icône), source (« Partage reçu » ou « Salon »), date et heure locales. Jamais le lien, la clé, le mot de passe ni le contenu.
 - Module `web/src/downloads/` (seul détenteur de la base IndexedDB `shhdrop-telechargements`), chiffré comme l'historique ; réglage « Garder l'historique des téléchargements » (**désactivé par défaut** : choix R12 changé le 22 novembre 2026 ; tant qu'il n'est pas activé, rien n'est créé sur l'appareil, ni base, ni clé, ni entrée ; le désactiver efface l'existant, et l'écran le dit ; des entrées écrites avant ce changement, sans activation, sont effacées à la lecture). Activation là où l'on enregistre : l'écran du contenu reçu (avec ou sans compte) porte une ligne « Les noms des fichiers enregistrés ne sont pas gardés sur cet appareil. Les garder 30 jours », puis, activé, « Fichiers enregistrés notés dans Téléchargements, sur cet appareil (30 jours). Ne pas garder » ; aussi la page Téléchargements et les Paramètres (Confidentialité). Sans compte, « Téléchargements » est dans le menu et le pied de page seulement si l'historique est activé sur cet appareil (UI §26) ; entrées effacées après **30 jours** ; « Effacer l'historique » en un geste ; « Retirer » par ligne.
 - **Limite dite à l'écran** : le site ne peut pas rouvrir un fichier enregistré (il est dans le dossier Téléchargements de l'appareil, hors de la portée d'une page web). Les apps (D42-20) pourront garder une référence vers le fichier : même format d'entrée.
 
@@ -730,8 +730,8 @@ L'accueil connecté est une **liste unique**, triée par activité, de quatre so
 #### 21.10.2 Où et comment
 
 - **Partage ouvert** : « Signaler » (UI §9.10) → choix de la catégorie → « Signaler et détruire » : `destroy` avec `{ "reason": "report", "categorie": 1..10 }` (S14 : `reason` absent ou exactement `"report"` ; `categorie` entier 1 à 10, seulement avec `report`, sinon 400 ; absente, elle vaut 10 « Autre », pour les clients d'avant et les apps pas encore à jour). Le partage est détruit comme aujourd'hui.
-- **Salon** : « Quitter et signaler » (§39.5) → catégorie → `POST /api/salons/signaler` avec `{ "categorie": n }` (était `{}`, toujours accepté et compté « Autre ») ; un signalement par jeton de membre, inchangé ; remise à zéro de l'ancienneté du créateur inchangée (§11, D4).
-- Aucun texte libre, aucune pièce, aucune adresse e-mail. Pour les codes 1 et 2, l'écran ajoute PHAROS et l'invitation à nous envoyer le lien par `/signaler` (seul moyen pour que le fondateur voie le contenu et puisse le transmettre).
+- **Salon** : « Quitter et signaler » (§39.5) → catégorie → `POST /api/rooms/report` avec `{ "categorie": n }` (était `{}`, toujours accepté et compté « Autre ») ; un signalement par jeton de membre, inchangé ; remise à zéro de l'ancienneté du créateur inchangée (§11, D4).
+- Aucun texte libre, aucune pièce, aucune adresse e-mail. Pour les codes 1 et 2, l'écran ajoute PHAROS et l'invitation à nous envoyer le lien par `/report` (seul moyen pour que le fondateur voie le contenu et puisse le transmettre).
 
 #### 21.10.3 Ce que garde le serveur, ce que voit le fondateur
 
@@ -743,7 +743,7 @@ L'accueil connecté est une **liste unique**, triée par activité, de quatre so
 #### 21.10.4 Obligations légales (avis du juriste requis, R15)
 
 - LCEN art. 6 : retrait prompt des contenus manifestement illicites signalés ; information prompte des autorités pour certaines infractions signalées (terrorisme, pédocriminalité, haine…) ; dispositif de signalement accessible.
-- DSA : art. 16 (mécanisme de notification : explication, adresse précise du contenu ; les catégories sur place ne remplacent pas la page `/signaler`, qui reste), art. 17 (motivation d'une restriction : §21.11), art. 18 (soupçon d'infraction menaçant la vie ou la sécurité : informer les autorités).
+- DSA : art. 16 (mécanisme de notification : explication, adresse précise du contenu ; les catégories sur place ne remplacent pas la page `/report`, qui reste), art. 17 (motivation d'une restriction : §21.11), art. 18 (soupçon d'infraction menaçant la vie ou la sécurité : informer les autorités).
 - Règlement TCO (UE) 2021/784 : point de contact, retrait en une heure sur injonction, conservation 6 mois du contenu retiré et des données associées. **Conflit** : nous ne lisons pas le contenu et la destruction efface le chiffré ; à trancher avec le juriste (conserver le chiffré seulement sur injonction ? destruction différée pour les codes 1 et 2 ?).
 - Pédocriminalité : signalement à PHAROS quand l'équipe en a connaissance ; procédure écrite pour le fondateur (que transmettre quand on n'a qu'une catégorie et pas de contenu).
 
@@ -816,7 +816,7 @@ Tableau : identifiant `B-…`, début, échéance, état (actif, suspendu), moti
 
 #### 21.14.5 Routes d'administration ajoutées (corps JSON, jamais dans l'URL)
 
-`GET /api/signalements` ; `POST /api/salons/action` `{ ref, action: "detruire"|"bannir"|"anciennete", duree_jours?, motif? }` ; `GET /api/bannis?filtre=&page=` ; `POST /api/bannis/action` `{ id, action: "suspendre"|"reactiver"|"echeance"|"lever"|"annuler", jusqu? }` ; `POST /api/bannis/chercher` `{ email }` ; `POST /api/bannir` `{ email | lien, duree_jours, motif }` ; `GET /api/comptes` (agrégats). Ligne de commande : `shhdrop admin bannir -` (lien ou adresse sur l'entrée standard, `--duree`, `--motif`), `shhdrop admin bannis liste|suspendre|reactiver|echeance|lever|annuler <id>`.
+`GET /api/reports` ; `POST /api/rooms/action` `{ ref, action: "detruire"|"bannir"|"anciennete", duree_jours?, motif? }` ; `GET /api/banned?filtre=&page=` ; `POST /api/banned/action` `{ id, action: "suspendre"|"reactiver"|"echeance"|"lever"|"annuler", jusqu? }` ; `POST /api/banned/search` `{ email }` ; `POST /api/ban` `{ email | lien, duree_jours, motif }` ; `GET /api/accounts` (agrégats). Ligne de commande : `shhdrop admin bannir -` (lien ou adresse sur l'entrée standard, `--duree`, `--motif`), `shhdrop admin bannis liste|suspendre|reactiver|echeance|lever|annuler <id>`.
 
 ### 21.15 Écrans nouveaux et révisés (style du site : UI §2 à §8, « Nuit chiffrée », composants de `web/src/ui/`)
 
@@ -843,7 +843,7 @@ Règles communes de §12 inchangées (étiquettes, `autocomplete`, `LiveRegion`,
 
 Champs inchangés, plus : vérification du pseudo pendant la saisie (après 400 ms sans frappe : « Disponible » en `--accent`, `check`, ou « Déjà pris » en erreur reliée au champ) ; l'étape « code de secours » est **retirée** ; après le code juste : « Compte créé. » ou les messages d'état de §21.3. Indice sous l'adresse : « C'est votre seul moyen de récupérer le compte : utilisez une adresse que vous gardez. »
 
-#### 21.15.3 Profil (`/compte/profil`)
+#### 21.15.3 Profil (`/account/profile`)
 
 > **25 novembre (D42-27)** : remplacé, sur le site, par la page Compte réunie et le retrait de l'historique des liens (conception du compte par passkey §20).
 
@@ -854,12 +854,12 @@ Champs inchangés, plus : vérification du pseudo pendant la saisie (après 400 
 - **Note de confidentialité** (`--text-2`, `info`) : « Votre pseudo, votre photo et votre abonnement sont chiffrés, mais gardés de façon à pouvoir vous être rendus si vous oubliez votre mot de passe : le service peut donc les lire. Vos liens et la gestion de vos salons ne sont lisibles qu'avec votre mot de passe. » + lien « En savoir plus » (page Sécurité).
 - Bouton « Paramètres » (`secondary`, `chevron-right`).
 
-#### 21.15.4 Paramètres (`/compte`, remplace §12.4)
+#### 21.15.4 Paramètres (`/account`, remplace §12.4)
 
 > **25 novembre (D42-27)** : remplacé, sur le site, par la page Compte réunie et le retrait de l'historique des liens (conception du compte par passkey §20).
 
 Liste de sections (`<section aria-labelledby>`, titres `--fs-h3`), chaque réglage sur une ligne de 56 px (libellé, valeur ou `Switch`, `chevron-right` pour une sous-page) :
-1. **Profil** → `/compte/profil`.
+1. **Profil** → `/account/profile`.
 2. **Adresse e-mail** → sous-page : adresse actuelle (exacte), nouvelle adresse, mot de passe, code de l'application si active, puis code reçu à la nouvelle adresse ; texte : « C'est votre seul moyen de récupérer le compte. Nous n'écrivons jamais à l'ancienne adresse. » ; pendant `recup_jusqu` : bouton désactivé avec la raison.
 3. **Mot de passe** → sous-page : actuel, nouveau (10 caractères au moins), case « Déconnecter mes autres appareils » (cochée).
 4. **Double authentification** : `Switch` ; activation (QR `QrCode`, secret groupé par 4 avec Copier, premier code) ; texte : « Si vous perdez ce téléphone, la récupération par e-mail prendra 7 jours. » ; demande de retrait en cours : `Banner warn` et « Annuler la demande ».
@@ -872,7 +872,7 @@ Liste de sections (`<section aria-labelledby>`, titres `--fs-h3`), chaque régla
 11. **Se déconnecter** (`secondary`).
 12. **Supprimer le compte** (`danger`) → écran de §21.12 : liste de ce qui sera supprimé et de ce qui reste, case « Effacer aussi les données de cet appareil », mot de passe, `InlineConfirm` ; progression « Destruction de vos partages : 3 / 5 » (`LiveRegion`) ; fin : `DestroyedArt` et « Compte supprimé. »
 
-#### 21.15.5 Historique des téléchargements (`/telechargements`, avec ou sans compte)
+#### 21.15.5 Historique des téléchargements (`/downloads`, avec ou sans compte)
 
 *(Retiré le 28 novembre, D42-33 de la spécification principale : page, onglet, réglage et base `shhdrop-telechargements` supprimés ; la base d'un appareil qui l'avait activée est effacée au démarrage. Ce qui suit est gardé pour l'historique.)*
 
@@ -880,7 +880,7 @@ Liste de sections (`<section aria-labelledby>`, titres `--fs-h3`), chaque régla
 
 `AppShell` ; titre « Téléchargements » ; sous-titre `--text-2` : « Sur cet appareil seulement. Nous ne gardons rien : les fichiers sont dans le dossier Téléchargements de votre appareil. » ; ligne d'outils : `Switch` « Garder l'historique » et « Effacer tout » (`ghost` `danger`, `InlineConfirm` « Effacer tout l'historique de cet appareil ? »). Liste groupée par jour (« Aujourd'hui », « Hier », « 12 novembre »), lignes de 64 px : `FormatIcon` 40 px, nom (`<bdi>`, troncature au milieu, extension visible, `midname.ts`), taille, puce de source (« Partage reçu » / « Salon »), heure ; `IconButton` `x` « Retirer de l'historique ». Pied : « Les entrées de plus de 30 jours sont effacées. » États : vide (`EmptyArt`, « Aucun téléchargement pour l'instant. ») ; désactivé (« L'historique est désactivé » + « L'activer »). Onglet « Téléchargements » de la barre du téléphone, aussi sans compte (la barre a alors trois onglets : Envoyer, Mes partages, Téléchargements).
 
-#### 21.15.6 Mot de passe oublié (`/compte/oubli`, remplace §12.3)
+#### 21.15.6 Mot de passe oublié (`/account/oubli`, remplace §12.3)
 
 Étape 1 : adresse exacte (indice de §12.3) ; « Recevoir un code ». Étape 2 : code ; si demandé : code de l'application et lien « Je n'ai plus mon application » (→ texte d'attente de §21.2.4). Étape 3 : nouveau mot de passe ; `Banner info` avant de valider : « Votre pseudo, votre photo, votre abonnement et vos salons en cours sont gardés. Les liens et la gestion de salons enregistrés seulement dans votre ancien coffre seront perdus, sauf s'ils sont encore sur un de vos appareils. » ; « Changer le mot de passe ».
 

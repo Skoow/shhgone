@@ -129,7 +129,7 @@ export async function oublier(idb: IDBFactory, id: string): Promise<void> {
 }
 
 // --- État du pass gardé (signalement) ------------------------------------------
-// POST /api/paiement/etat envoie P : redemandé à chaque chargement, il datait le pass à chaque
+// POST /api/payment/status envoie P : redemandé à chaque chargement, il datait le pass à chaque
 // visite. L'état lu est gardé chiffré (enregistrement « e:<id du pass> »), avec le jour UTC de sa
 // lecture, et resservi ce jour-là seulement ; oublié quand le pass est rangé de nouveau ou oublié,
 // et sur un événement qui le change (jetons.ts : émission refusée ; OffersReturn : résiliation).

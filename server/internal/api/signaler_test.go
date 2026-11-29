@@ -46,7 +46,7 @@ func TestCategorieBornesSalon(t *testing.T) {
 	// « Détruire et signaler » d'un salon : compté « Autre ».
 	k2 := newKeys()
 	salonExclusion(t, e, k2, 4, 0)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(k2), body: []byte(`{"reason":"report"}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k2), body: []byte(`{"reason":"report"}`)}), 200, `{}`)
 	want[9]++
 	if u := e.srv.usage.Snapshot(); u.SignalementsSalon != want {
 		t.Fatal(u.SignalementsSalon)

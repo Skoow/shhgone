@@ -114,8 +114,8 @@ test.describe("téléphone façon app", () => {
     await expect(menuButton).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    // « /envois » : Mes partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
-    await page.goto(shh.origin + "/envois");
+    // « /shares » : Mes partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
+    await page.goto(shh.origin + "/shares");
     await expect(page.getByRole("heading", { level: 1, name: "Mes partages" })).toBeVisible();
     await expect(page.locator("[data-shares-empty]")).toBeVisible();
     await expect(tabbar(page)).toHaveCount(0);
@@ -140,7 +140,7 @@ test.describe("téléphone façon app", () => {
     await expect(footLink(page, "Confidentialité")).toBeAttached();
     await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0); // langue du navigateur, plus de choix
     await footLink(page, "Sécurité").click();
-    await expect(page).toHaveURL(/\/securite$/);
+    await expect(page).toHaveURL(/\/security$/);
     // Page d'information (page séparée) : en-tête ordinaire, logo et menu, pas de « Retour ».
     await expect(page.getByRole("banner").getByRole("button", { name: "Retour" })).toHaveCount(0);
     await page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" }).click();
@@ -153,7 +153,7 @@ test.describe("téléphone façon app", () => {
     await shot(page, "accueil-ajouter");
     // « Créer sur place » → page d'envoi, feuille « Ajouter » déjà ouverte : liste groupée, avec poignée.
     await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(/\/envoyer$/);
+    await expect(page).toHaveURL(/\/send$/);
     const add = page.getByRole("dialog", { name: "Ajouter" });
     await expect(add).toBeVisible();
     expect(await smallTargets(page, "dialog[open]")).toEqual([]);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Récupération par la clé (/compte/recuperation ; conception du compte par passkey §3.3 c,
+  // Récupération par la clé (/account/recovery ; conception du compte par passkey §3.3 c,
   // §3.4, §5.4). Page montée seulement si __COMPTES__ (App.svelte).
   // 1. La clé (collage permis ; contrôle sur l'appareil avant tout envoi : « Clé mal recopiée »),
   //    « Rester connecté » ; seul A_r part (route recup) : jamais la clé.
@@ -104,7 +104,7 @@
     vue = "fini";
     announce(t("account.passkeys.added"));
   }
-  const continuer = () => navigate(apres === "salon" && __SALONS__ ? "/salon/nouveau" : "/compte");
+  const continuer = () => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/account");
 </script>
 
 <Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : t("account.recover.passkey.title")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>

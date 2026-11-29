@@ -161,13 +161,13 @@ func (b *banc) salon(t *testing.T) string {
 	acces, gestion, kPreuve := alea(32), alea(32), alea(32)
 	vPreuve := sha256.Sum256(kPreuve)
 	h := map[string]string{"X-Shh-Access": b64u.EncodeToString(acces), "X-Shh-Manage": b64u.EncodeToString(gestion)}
-	b.json(t, "POST", "/api/salons", h, map[string]any{"ttl_hours": 1, "max_members": 2, "members_can_destroy": false,
+	b.json(t, "POST", "/api/rooms", h, map[string]any{"ttl_hours": 1, "max_members": 2, "members_can_destroy": false,
 		"salt": b64u.EncodeToString(alea(16)), "kdf_ops": 3, "kdf_mem": 67108864, "proof_v": b64u.EncodeToString(vPreuve[:]),
 		"altcha": base64.StdEncoding.EncodeToString(preuve), "hp": "", "shown_at": defi.ShownAt}, nil)
 	var e struct {
 		Token string `json:"member_token"`
 	}
-	b.json(t, "POST", "/api/salons/rejoindre", h, map[string]string{"proof": b64u.EncodeToString(kPreuve)}, &e)
+	b.json(t, "POST", "/api/rooms/join", h, map[string]string{"proof": b64u.EncodeToString(kPreuve)}, &e)
 	if len(e.Token) != 43 {
 		t.Fatalf("jeton de %d caractères", len(e.Token))
 	}
@@ -192,7 +192,7 @@ func (b *banc) poignee(t *testing.T, origine string) (*ws, int) {
 	}
 	cle := base64.StdEncoding.EncodeToString(alea(16))
 	var req strings.Builder
-	fmt.Fprintf(&req, "GET /api/salons/ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
+	fmt.Fprintf(&req, "GET /api/rooms/ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
 		"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: %s\r\n", strings.TrimPrefix(b.url, "https://"), cle)
 	if origine != "" {
 		fmt.Fprintf(&req, "Origin: %s\r\n", origine)

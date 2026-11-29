@@ -65,7 +65,7 @@ func (a salonAPI) appels() bool { return a.turn.actif() && a.jetons != nil }
 // errOffreRequise : appels fermés dans ce salon et aucun jeton présenté (402 offre_requise).
 var errOffreRequise = errors.New("offre requise")
 
-// appel : POST /api/salons/appel (X-Shh-Membre, corps {}, et facultatif « Authorization:
+// appel : POST /api/rooms/call (X-Shh-Membre, corps {}, et facultatif « Authorization:
 // PrivateToken token=<base64url> », RFC 9577) → {urls, username, credential, ttl_s}.
 //
 // Appels réservés aux offres payantes : tant que les appels du salon sont fermés, il faut un

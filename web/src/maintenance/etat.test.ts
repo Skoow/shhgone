@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Maintenance programmée (D42-32) : lecture de /api/etat-service, bandeau à l'heure locale,
+// Maintenance programmée (D42-32) : lecture de /api/status, bandeau à l'heure locale,
 // passage en mode imminent par un refus 503 « maintenance », boutons de création désactivés.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,10 +43,10 @@ describe("état du service", () => {
     expect(maintenance.lu).toBeTypeOf("number");
   });
 
-  it("rafraichir : GET /api/etat-service sans rien envoyer ; une erreur garde l'état connu", async () => {
+  it("rafraichir : GET /api/status sans rien envoyer ; une erreur garde l'état connu", async () => {
     const f = repondre({ maintenance: annonce });
     await rafraichir(f);
-    expect(f).toHaveBeenCalledWith("/api/etat-service", expect.objectContaining({ method: "GET", credentials: "same-origin", cache: "no-store" }));
+    expect(f).toHaveBeenCalledWith("/api/status", expect.objectContaining({ method: "GET", credentials: "same-origin", cache: "no-store" }));
     expect((f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]![1].body).toBeUndefined();
     expect(maintenance.annonce?.debut).toBe(debut);
     await rafraichir(vi.fn(async () => Promise.reject(new TypeError("x"))) as unknown as typeof fetch);

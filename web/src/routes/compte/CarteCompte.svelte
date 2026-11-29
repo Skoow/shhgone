@@ -1,6 +1,6 @@
 <script lang="ts">
   // Carte « Votre compte » (conception compte §11, §21.15.3 ; monté seulement avec
-  // __COMPTES__) : ancienneté (« Membre »), palier et limites (du serveur, GET /api/compte),
+  // __COMPTES__) : ancienneté (« Membre »), palier et limites (du serveur, GET /api/account),
   // abonnement, bannissement avec sa date et son motif. Les limites du palier confirmé
   // (3 salons, 10 places) sont celles du serveur (conception §11), rappelées ici pour un compte
   // récent, qui ne les reçoit pas encore.
@@ -13,7 +13,7 @@
   // compte. Seule cette carte parle de l'abonnement dans l'espace compte (décision du propriétaire).
   // Gestion ici (28 novembre) : abonnement qui se renouvelle → « Arrêter l'abonnement », fenêtre
   // Oui / Non (un mois commencé est dû : « Aucun remboursement possible. »), puis arreterAbonnement (POST
-  // /api/paiement/resilier avec le pass, sans session) ; la carte dit alors « ne sera pas
+  // /api/payment/cancel avec le pass, sans session) ; la carte dit alors « ne sera pas
   // renouvelé ». Paiement unique, crypto, accès offert : pas de bouton. Échec : message, « Réessayer ».
   import { abonnements, account, arreterAbonnement, type Abonnement, type EtatServeur } from "../../account/session.svelte";
   import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
@@ -92,7 +92,7 @@
   <!-- Abonnement : coffre privé et appareil (lecture locale), jamais au serveur ; toujours montré. -->
   <p class="plan" data-carte-offre={offre ? offre.offre : "gratuit"}>
     <span class={{ offre: !!offre }} data-carte-offre-texte>{offre ? libelle(offre) : t("account.card.free")}</span>
-    <a class="lien" href={href("/offres")} onclick={(e) => followLink(e, "/offres")}>{t("account.offers")}</a>
+    <a class="lien" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>{t("account.offers")}</a>
   </p>
   {#if offre?.renouvelle}
     <div class="arret">

@@ -77,7 +77,7 @@ test.describe("fr-FR", () => {
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
     await expect(page.locator("[data-manage]")).toHaveCount(0);
     await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Mes partages.");
-    await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/envois");
+    await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
     await expect(page.locator("[data-kept-device]")).toContainText("effacer les données du site fait perdre sa gestion");
     // Plus d'avertissement « par un autre moyen ».
     await expect(page.locator(".ready").getByText("autre moyen", { exact: false })).toHaveCount(0);
@@ -135,7 +135,7 @@ test.describe("fr-FR", () => {
     // Tout est copié : « Nouveau partage » part sans confirmation ; composeur vide, plus aucun secret à l'écran.
     expect(await armed(page)).toBe(false);
     await newShare(page).click();
-    // Composeur vide (page /envoyer, D41-37) : « Ajouter » sur téléphone, zone de dépôt sur ordinateur.
+    // Composeur vide (page /send, D41-37) : « Ajouter » sur téléphone, zone de dépôt sur ordinateur.
     await expect(page.getByRole("button", { name: /^(Commencer|Ou créer sur place|Ajouter)/ }).or(page.locator(".dropzone")).filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator("[data-row]")).toHaveCount(0);
     const body = await page.evaluate(() => document.body.innerText);
@@ -177,7 +177,7 @@ test.describe("fr-FR", () => {
     await expect.poll(() => dialogs.length).toBe(1);
     expect(dialogs[0]).toMatch(/^confirm:Quitter cette page/);
     await expect(readyHeading(page)).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/envoyer");
+    expect(new URL(page.url()).pathname).toBe("/send");
     // Accord : on part (une seule question, pas de seconde alerte « beforeunload »).
     answer = true;
     await home();
@@ -188,7 +188,7 @@ test.describe("fr-FR", () => {
     // Page d'information (autre fichier HTML, chargement complet) : une seule question aussi.
     await toReady(page, context, shh.origin);
     await page.locator("footer.foot").getByRole("link", { name: "Sécurité", exact: true }).click();
-    await expect(page).toHaveURL(/\/securite$/);
+    await expect(page).toHaveURL(/\/security$/);
     expect(dialogs).toHaveLength(3);
     expect(dialogs[2]).toMatch(/^confirm:/);
 
@@ -225,7 +225,7 @@ test.describe("fr-FR", () => {
     await page.waitForTimeout(2600); // gomme du logo
     await capture(page, "ready-deleted");
     await page.getByRole("button", { name: "Nouveau partage" }).click();
-    // Composeur vide (page /envoyer, D41-37) : « Ajouter » sur téléphone, zone de dépôt sur ordinateur.
+    // Composeur vide (page /send, D41-37) : « Ajouter » sur téléphone, zone de dépôt sur ordinateur.
     await expect(page.getByRole("button", { name: /^(Commencer|Ou créer sur place|Ajouter)/ }).or(page.locator(".dropzone")).filter({ visible: true }).first()).toBeVisible();
     expect(await armed(page)).toBe(false);
   });
@@ -359,7 +359,7 @@ test.describe("en-US", () => {
   test("Link ready in English ; capture", async ({ page, shh }) => {
     test.setTimeout(120_000);
     // « Start » mène à la page d'envoi (D41-37) ; puis « Add » (téléphone) ou « Create here » (ordinateur).
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     const add = page.getByRole("button", { name: /^Add/ }).or(page.locator(".dropzone")).filter({ visible: true }).first();
     await expect(add).toBeVisible();
     if (await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).first().isVisible()) {

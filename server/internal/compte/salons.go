@@ -22,7 +22,7 @@ type SalonVivant struct {
 	Places, Sieges int
 }
 
-// SalonRef : une ligne de GET /api/compte/salons.
+// SalonRef : une ligne de GET /api/account/rooms.
 type SalonRef struct {
 	Ref            [16]byte
 	ExpireVers     int64

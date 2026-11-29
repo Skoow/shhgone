@@ -152,7 +152,7 @@ export class ClientSalon {
    * la main, mais c'est **ce que le serveur reçoit** (`X-Shh-Manage`) :
    * `J_gestion` = `jetonGestion(S_gestion)`, jamais `S_gestion` (spec salon v3 §15.2).
    */
-  /** `session` : jeton du compte (SHH_COMPTES=1), envoyé en X-Shh-Session sur POST /api/salons seulement. */
+  /** `session` : jeton du compte (SHH_COMPTES=1), envoyé en X-Shh-Session sur POST /api/rooms seulement. */
   static async creer(srv: Srv, opts: { maxMembers?: number; membersCanDestroy?: boolean; mdp?: string; session?: string } = {}): Promise<{ createur: ClientSalon; lien: Uint8Array; mdp: string; sGestion: Uint8Array; secretGestion: Uint8Array }> {
     const mdp = opts.mdp ?? MDP;
     const eng = await loadSalonEngine();
@@ -174,7 +174,7 @@ export class ClientSalon {
     await json(
       srv,
       "POST",
-      "/api/salons",
+      "/api/rooms",
       { "X-Shh-Access": b64u(acces.k), "X-Shh-Manage": b64u(sGestion), ...(opts.session === undefined ? {} : { "X-Shh-Session": opts.session }) },
       {
         ttl_hours: 1,
@@ -198,7 +198,7 @@ export class ClientSalon {
   static async rejoindre(srv: Srv, lien: Uint8Array, mdp: string): Promise<ClientSalon> {
     const eng = await loadSalonEngine();
     const acces = eng.cleAcces(lien);
-    const meta = await json(srv, "GET", "/api/salons/meta", { "X-Shh-Access": b64u(acces.k) });
+    const meta = await json(srv, "GET", "/api/rooms/meta", { "X-Shh-Access": b64u(acces.k) });
     acces.k.fill(0);
     const kMdp = await passwordKey(mdp, unb64u(meta.salt) as Uint8Array<ArrayBuffer>, { ops: meta.kdf_ops, mem: meta.kdf_mem });
     const cles = eng.clesSalon(lien, kMdp);
@@ -220,7 +220,7 @@ export class ClientSalon {
       h["X-Shh-Manage"] = b64u(j);
       j.fill(0);
     }
-    const e = await json(srv, "POST", "/api/salons/rejoindre", h, { proof: b64u(kPreuve) });
+    const e = await json(srv, "POST", "/api/rooms/join", h, { proof: b64u(kPreuve) });
     acces.k.fill(0);
     kPreuve.fill(0);
     const createur = sGestion !== undefined;
@@ -240,7 +240,7 @@ export class ClientSalon {
 
   /** Ouvre le WebSocket et attend la fin de la séquence d'accueil (0x0D reçu et appliqué). */
   async #connecter(depuis: bigint): Promise<void> {
-    const ws = new WebSocket(this.srv.origin.replace(/^http/, "ws") + "/api/salons/ws", { headers: { ...this.srv.entetes, Origin: this.srv.origin } } as never);
+    const ws = new WebSocket(this.srv.origin.replace(/^http/, "ws") + "/api/rooms/ws", { headers: { ...this.srv.entetes, Origin: this.srv.origin } } as never);
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
     const accueilli = new Promise<void>((ok, ko) => {
@@ -667,22 +667,22 @@ export class ClientSalon {
    * segments, finalisation sans bourrage. Rend son identifiant (16 octets).
    */
   async envoyerPiece(bucket: number, conteneur: Uint8Array, vocal = false): Promise<Uint8Array> {
-    const p = await json(this.srv, "POST", "/api/salons/pieces", this.enTeteMembre, { bucket, vocal });
+    const p = await json(this.srv, "POST", "/api/rooms/attachments", this.enTeteMembre, { bucket, vocal });
     const auth = { Authorization: `Bearer ${p.upload_token}` };
     let o = 0;
     for (let n = 0; o < conteneur.length; n++) {
       const t = Math.min(64, bucket - 64 * n) * 65552 + (n === 0 ? 48 : 0);
-      const r = await (this.srv.fetch ?? fetch)(`${this.srv.origin}/api/salons/pieces/segments/${n}`, { method: "PUT", headers: auth, body: conteneur.slice(o, o + t) });
+      const r = await (this.srv.fetch ?? fetch)(`${this.srv.origin}/api/rooms/attachments/segments/${n}`, { method: "PUT", headers: auth, body: conteneur.slice(o, o + t) });
       if (r.status !== 204) throw new HttpError(r.status, await r.text());
       o += t;
     }
-    await json(this.srv, "POST", "/api/salons/pieces/finalize", auth, { fill_from: 0, fill_to: 0 });
+    await json(this.srv, "POST", "/api/rooms/attachments/finalize", auth, { fill_from: 0, fill_to: 0 });
     return unb64u(p.piece);
   }
 
   /** Lit le segment `n` d'une pièce (statut et octets). */
   async lireSegment(piece: Uint8Array, n: number): Promise<{ status: number; octets: Uint8Array }> {
-    const r = await (this.srv.fetch ?? fetch)(`${this.srv.origin}/api/salons/pieces/segments/${n}`, { headers: { ...this.enTeteMembre, "X-Shh-Piece": b64u(piece) } });
+    const r = await (this.srv.fetch ?? fetch)(`${this.srv.origin}/api/rooms/attachments/segments/${n}`, { headers: { ...this.enTeteMembre, "X-Shh-Piece": b64u(piece) } });
     return { status: r.status, octets: new Uint8Array(await r.arrayBuffer()) };
   }
 
@@ -696,7 +696,7 @@ export class ClientSalon {
 }
 
 /**
- * `POST /api/salons/reglages` (créateur, `sGestion` = `J_gestion` rendu par `ClientSalon.creer`) : places et/ou renouvellement ; un
+ * `POST /api/rooms/settings` (créateur, `sGestion` = `J_gestion` rendu par `ClientSalon.creer`) : places et/ou renouvellement ; un
  * renouvellement porte une preuve anti-robot (comme une création). Rend `{ max_members, expires_in_s, depuis }`.
  */
 export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMembers?: number; renouvelerH?: number }): Promise<{ max_members: number; expires_in_s: number; depuis: number }> {
@@ -711,7 +711,7 @@ export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMem
     if (preuve.kind !== "pow") throw new Error("preuve inattendue");
     Object.assign(corps, { renouveler_h: opts.renouvelerH, altcha: preuve.payload, hp: "", shown_at });
   }
-  return json(srv, "POST", "/api/salons/reglages", { "X-Shh-Manage": b64u(sGestion) }, corps);
+  return json(srv, "POST", "/api/rooms/settings", { "X-Shh-Manage": b64u(sGestion) }, corps);
 }
 
 /** Taille du conteneur d'une pièce au palier `bucket` : 48 + B × 65 552 octets. */

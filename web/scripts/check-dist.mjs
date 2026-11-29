@@ -112,18 +112,18 @@ const metaRe = (attrs) => {
  * Traces du module de compte (web/src/account/ : routes et base IndexedDB) : interdites dans un
  * build sans __COMPTES__ (le site public ne change pas) et dans la démo.
  */
-const ACCOUNT_TRACES = ["/api/compte", "shhdrop-compte"];
+const ACCOUNT_TRACES = ["/api/account", "shhdrop-compte"];
 
 /** Rend la liste des problèmes (vide si tout va bien). `comptes` : build de production avec __COMPTES__ (la démo l'a toujours). */
 /** Pages d'information servies par leur propre fichier (vite.config.ts, PAGE_PATHS). */
-export const INFO_PAGES = ["securite.html", "confidentialite.html", "offres.html", "conditions.html", "mentions-legales.html", "signaler.html", "verifier.html", "contact.html", "etat.html"];
+export const INFO_PAGES = ["security.html", "privacy.html", "pricing.html", "terms.html", "legal.html", "report.html", "verify.html", "contact.html", "status.html"];
 /** Versions anglaises (pages bilingues, src/app/langues.ts), production seulement : accueil et pages d'information. */
 export const EN_PAGES = ["en.html", ...INFO_PAGES.map((p) => "en-" + p)];
 
 /** Bloc JSON-LD des accueils (scripts/seo-head.mjs) : la balise exacte, sans « < » dedans. */
 const JSON_LD = /<script type="application\/ld\+json">([^<]*)<\/script>/g;
 /** Pages indexées (src/app/seo.ts, INDEXED) : fichier → chemin public français. */
-export const INDEXED_FILES = { "index.html": "/", "securite.html": "/securite", "confidentialite.html": "/confidentialite", "offres.html": "/offres", "conditions.html": "/conditions", "mentions-legales.html": "/mentions-legales", "contact.html": "/contact" };
+export const INDEXED_FILES = { "index.html": "/", "security.html": "/security", "privacy.html": "/privacy", "pricing.html": "/pricing", "terms.html": "/terms", "legal.html": "/legal", "contact.html": "/contact" };
 
 /** Largeur et hauteur d'un PNG (en-tête IHDR), null si ce n'en est pas un. */
 function pngSize(data) {
@@ -359,7 +359,7 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
     }
   // Avec --comptes, le module de compte doit être là (sinon le build n'a pas pris SHH_SITE_COMPTES=1
   // et les pages du compte manqueraient en silence).
-  if (comptes && !demo && !all.some((f) => /\.m?js$/.test(f.rel) && f.data.includes("/api/compte")))
+  if (comptes && !demo && !all.some((f) => /\.m?js$/.test(f.rel) && f.data.includes("/api/account")))
     problems.push("module de compte absent alors que --comptes est demandé (build fait sans SHH_SITE_COMPTES=1 ?)");
   if (comptes && !demo && !all.some((f) => /\.m?js$/.test(f.rel) && PASSKEY_PROBE.test(f.data.toString("utf8"))))
     problems.push("appel des passkeys (navigator.credentials) absent alors que --comptes est demandé");

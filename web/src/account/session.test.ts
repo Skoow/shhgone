@@ -101,7 +101,7 @@ describe("inscription par passkey", () => {
     expect(texte).toMatch(/^([0-9A-Z*~$=]{4}-){6}[0-9A-Z*~$=]{3}$/);
     // Le pseudo est dans la feuille du système (Q6), jamais dans une requête (seul p_canon part).
     expect(auth.creations[0]!.user.name).toBe("Lea");
-    const fin = srv.requetes.find((r) => r.path.endsWith("inscription/fin"))!;
+    const fin = srv.requetes.find((r) => r.path.endsWith("signup/finish"))!;
     expect(fin.body.p_canon).toBe("lea");
     const lisibles = JSON.stringify(srv.requetes.map((r) => r.body), (_k, v) => (typeof v === "string" && /^[A-Za-z0-9_-]{40,}$/.test(v) ? "" : v));
     expect(lisibles).not.toContain("Lea");
@@ -146,7 +146,7 @@ describe("inscription par passkey", () => {
     brancher(new FauxAuthentificateur({ prf: "absent" }));
     await inscription();
     expect(compte().passkeys[0]!.envs).toEqual([]);
-    expect((srv.requetes.find((r) => r.path.endsWith("inscription/fin"))!.body as { env: string }).env).toBe("");
+    expect((srv.requetes.find((r) => r.path.endsWith("signup/finish"))!.body as { env: string }).env).toBe("");
     expect(C.account.cleLocale).toBe(true);
     expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
     // Rechargement : la passkey connecte, la clé locale ouvre les données, sans clé de récupération.
@@ -165,7 +165,7 @@ describe("inscription par passkey", () => {
     await C.preparerInscription(PREUVE);
     auth.o.annuler = true;
     await expect(C.creerPasskey("Lea", "fr")).rejects.toThrow("annule");
-    expect(srv.requetes.some((r) => r.path.endsWith("inscription/fin"))).toBe(false);
+    expect(srv.requetes.some((r) => r.path.endsWith("signup/finish"))).toBe(false);
   });
 
   it("aucune requête entre le geste et navigator.credentials.create (cérémonie chargée d'avance)", async () => {
@@ -235,10 +235,10 @@ describe("connexion et réparation des enveloppes", () => {
     await C.preparerConnexion();
     const n = srv.requetes.length;
     expect(await C.seConnecter(true, "defaut", P)).toBe("ouvert");
-    expect(srv.requetes[n]!.path).toBe("/api/compte/connexion/fin"); // aucune requête avant le geste
+    expect(srv.requetes[n]!.path).toBe("/api/account/signin/finish"); // aucune requête avant le geste
     expect(C.account.profil?.pseudo).toBe("Lea");
     expect(C.account.persistante).toBe(true);
-    expect(srv.requetes.some((r) => r.path.endsWith("passkeys/enveloppe"))).toBe(false);
+    expect(srv.requetes.some((r) => r.path.endsWith("passkeys/envelope"))).toBe(false);
     rienDePrf();
   });
 
@@ -275,9 +275,9 @@ describe("connexion et réparation des enveloppes", () => {
     expect(C.account.cleLocale).toBe(false);
     expect(compte().passkeys[0]!.envs).toHaveLength(avant + 1);
     // L'enveloppe est partie avec la session de la passkey (liée), qui a été fermée ensuite.
-    const pose = srv.requetes.find((r) => r.path.endsWith("passkeys/enveloppe"))!;
-    const connexion = srv.requetes.findIndex((r) => r.path.endsWith("connexion/fin"));
-    expect(pose.headers["X-Shh-Session"]).not.toBe(srv.requetes.find((r) => r.path.endsWith("/recup"))!.headers["X-Shh-Session"]);
+    const pose = srv.requetes.find((r) => r.path.endsWith("passkeys/envelope"))!;
+    const connexion = srv.requetes.findIndex((r) => r.path.endsWith("signin/finish"));
+    expect(pose.headers["X-Shh-Session"]).not.toBe(srv.requetes.find((r) => r.path.endsWith("/recovery"))!.headers["X-Shh-Session"]);
     expect(connexion).toBeGreaterThan(-1);
     expect([...srv.sessions.values()].filter((s) => s.cred !== null)).toEqual([]);
     expect([...srv.sessions.values()].filter((s) => s.parRecup)).toHaveLength(1);
@@ -357,7 +357,7 @@ describe("récupération et nouvelle clé", () => {
     await C.preparerReauth();
     const n = srv.requetes.length;
     await C.confirmerParPasskey();
-    expect(srv.requetes[n]!.path).toBe("/api/compte/reauth/fin"); // cérémonie chargée d'avance
+    expect(srv.requetes[n]!.path).toBe("/api/account/reauth/finish"); // cérémonie chargée d'avance
     await C.enregistrerNouvelleCle();
   });
 });
@@ -369,7 +369,7 @@ describe("passkeys du compte", () => {
     expect(await C.preparerAjout()).toBe("pret");
     const n = srv.requetes.length;
     expect(await C.ajouterPasskey("YubiKey bleue")).toBe("ajoutee");
-    expect(srv.requetes[n]!.path).toBe("/api/compte/passkeys/fin");
+    expect(srv.requetes[n]!.path).toBe("/api/account/passkeys/finish");
     expect(compte().passkeys).toHaveLength(2);
     expect(compte().passkeys[1]!.envs).toHaveLength(1);
     expect(JSON.stringify(srv.requetes)).not.toContain("YubiKey");
@@ -522,7 +522,7 @@ describe("pseudo d'un invité du salon", () => {
     await C.seDeconnecter();
     expect(await C.pseudoLibreSalon("LEA")).toBe(false);
     const r = srv.requetes.at(-1)!;
-    expect(r.path).toBe("/api/compte/pseudo/libre");
+    expect(r.path).toBe("/api/account/username/available");
     expect(r.headers["X-Shh-Session"]).toBeUndefined();
     expect(r.body).toEqual({ p_canon: "lea" });
     for (const p of ["Lea", "lEA", "LeA", "1ea", "Iea"]) expect(await C.pseudoLibreSalon(p), p).toBe(false);
@@ -572,7 +572,7 @@ describe("saisie et état", () => {
     expect(srv.requetes).toEqual([]);
   });
 
-  it("etatCompte : GET /api/compte avec la session ; sans session, erreur", async () => {
+  it("etatCompte : GET /api/account avec la session ; sans session, erreur", async () => {
     await expect(C.etatCompte()).rejects.toThrow("aucune_session");
     await inscription();
     expect(await C.etatCompte()).toMatchObject({ palier: "neuf", banniId: null, banniJusqu: null });
@@ -667,7 +667,7 @@ describe("coffres", () => {
   it("changerPseudo : p_canon envoyé, puis le profil chiffré porte le nouveau pseudo", async () => {
     await inscription();
     await C.changerPseudo("Zoe");
-    expect(srv.requetes.find((r) => r.path.endsWith("/pseudo"))!.body).toEqual({ p_canon: "zoe" });
+    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe" });
     expect(C.account.profil?.pseudo).toBe("Zoe");
     expect(compte().coffres.profil.gen).toBe(2);
   });
@@ -683,7 +683,7 @@ describe("session et déconnexion", () => {
     await C.restaurer();
     expect(C.account.etat).toBe("ouvert");
     expect(C.account.profil?.pseudo).toBe("Lea");
-    expect(srv.requetes.slice(n).some((r) => r.path.includes("connexion"))).toBe(false);
+    expect(srv.requetes.slice(n).some((r) => r.path.includes("signin"))).toBe(false);
     expect((await C.listePasskeys())[0]!.courante).toBe(true);
   });
 
@@ -718,12 +718,12 @@ describe("session et déconnexion", () => {
     expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert"); // clé locale toujours là
   });
 
-  it("aucune requête hors de /api/compte/* ; jeton seulement en X-Shh-Session", async () => {
+  it("aucune requête hors de /api/account/* ; jeton seulement en X-Shh-Session", async () => {
     await inscription("Lea", true);
     await C.ecrireProfil({ langue: "en" });
     await C.seDeconnecter();
     for (const r of srv.requetes) {
-      expect(r.path).toMatch(/^\/api\/compte(\/|$)/);
+      expect(r.path).toMatch(/^\/api\/account(\/|$)/);
       for (const t of srv.sessions.keys()) expect(r.brut).not.toContain(t);
     }
   });
@@ -784,7 +784,7 @@ describe("session et déconnexion", () => {
       net: {
         origin: "https://shh.test",
         fetch: (async (u: string, i: RequestInit) => {
-          if (u.endsWith("/deconnexion")) {
+          if (u.endsWith("/signout")) {
             vues.push(i);
             if (++tentatives < 3) throw new TypeError("réseau");
           }
@@ -872,7 +872,7 @@ describe("pass d'un accès offert et compte", () => {
       }) as unknown as typeof fetch,
     };
     expect(await formulesDisponibles(idb, net)).toEqual(["pro"]);
-    expect(vus).toEqual(["https://shh.test/api/paiement/etat"]);
+    expect(vus).toEqual(["https://shh.test/api/payment/status"]);
   });
 });
 
@@ -954,10 +954,10 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
     expect(vu).toEqual([{ requetes: n, preuves: p0 }]); // rien avant navigator.credentials.get
     expect(preuvesDemandees).toBe(p0 + 1); // une seule, après
     const fin = srv.requetes[n]!;
-    expect(fin.path).toBe("/api/compte/connexion/fin");
+    expect(fin.path).toBe("/api/account/signin/finish");
     expect(fin.body).toMatchObject({ altcha: `preuve-${p0 + 1}`, hp: "", shown_at: "t" });
     // connexion/debut, chargée avant le geste, ne porte aucune preuve.
-    expect(srv.requetes.filter((r) => r.path.endsWith("connexion/debut")).every((r) => !("altcha" in r.body))).toBe(true);
+    expect(srv.requetes.filter((r) => r.path.endsWith("signin/begin")).every((r) => !("altcha" in r.body))).toBe(true);
   });
 
   it("connexion : preuve impossible après la cérémonie → erreur, connexion/fin jamais envoyée", async () => {
@@ -986,7 +986,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
     expect(preuvesDemandees).toBe(p0);
     expect(await C.ouvrirAvecCle(cle, P)).toBe("recup");
     expect(preuvesDemandees).toBe(p0 + 1);
-    const r = srv.requetes.filter((x) => x.path === "/api/compte/recup").at(-1)!;
+    const r = srv.requetes.filter((x) => x.path === "/api/account/recovery").at(-1)!;
     expect(r.body).toMatchObject({ altcha: `preuve-${p0 + 1}`, hp: "", shown_at: "t" });
   });
 });
@@ -1051,7 +1051,7 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     C.configurerCompte({
       net: {
         origin: "https://shh.test",
-        fetch: (async (u: string, init?: RequestInit) => (panne && init?.method === "PUT" && String(u).includes("/coffre/prive") ? Promise.reject(new TypeError("réseau")) : srv.fetch(u as never, init as never))) as typeof fetch,
+        fetch: (async (u: string, init?: RequestInit) => (panne && init?.method === "PUT" && String(u).includes("/vault/private") ? Promise.reject(new TypeError("réseau")) : srv.fetch(u as never, init as never))) as typeof fetch,
       },
     });
     const g = paye();
@@ -1182,7 +1182,7 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
         origin: "https://shh.test",
         fetch: (async (u: string, i: RequestInit) => {
           const r = await vrai(u, i);
-          if (coupe && new URL(u).pathname === "/api/compte/inscription/fin") {
+          if (coupe && new URL(u).pathname === "/api/account/signup/finish") {
             coupe = false;
             throw new TypeError("Failed to fetch"); // enregistré, réponse perdue
           }

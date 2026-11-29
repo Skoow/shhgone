@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Connexion par passkey et récupération par la clé (/compte/connexion, /compte/recuperation ;
+// Connexion par passkey et récupération par la clé (/account/sign-in, /account/recovery ;
 // conception du compte par passkey §3.2 à §3.4, §5.5) : un clic et un geste ; repli par la clé de
 // récupération, jamais silencieux (raison dite) ; erreurs de la clé sur le champ ; écran
 // « Créez une passkey sur cet appareil » après la clé. Le module de compte est remplacé par un double.

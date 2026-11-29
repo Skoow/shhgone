@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// « /salon/nouveau » : sans session, la vitrine fictive du salon (aucun moteur, aucune requête),
-// « Créer un compte » et « J'ai déjà un compte » (« ?suite=salon »), la ligne « rejoindre sans
+// « /room/new » : sans session, la vitrine fictive du salon (aucun moteur, aucune requête),
+// « Créer un compte » et « J'ai déjà un compte » (« ?next=room »), la ligne « rejoindre sans
 // compte » (D42-26 (2)) ; avec une session, le formulaire de création, sans vitrine.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
@@ -77,9 +77,9 @@ describe("Salon, sans session : vitrine et bloc d'action", () => {
     const ins = document.querySelector<HTMLAnchorElement>("a[data-inscription]")!;
     const cnx = document.querySelector<HTMLAnchorElement>("a[data-connexion]")!;
     expect(ins.textContent).toBe("Créer un compte");
-    expect(ins.getAttribute("href")).toBe("/compte/inscription?suite=salon");
+    expect(ins.getAttribute("href")).toBe("/account/sign-up?next=room");
     expect(cnx.textContent).toBe("J'ai déjà un compte");
-    expect(cnx.getAttribute("href")).toBe("/compte/connexion?suite=salon");
+    expect(cnx.getAttribute("href")).toBe("/account/sign-in?next=room");
     for (const k of ["salon.vitrine.join.titre", "salon.vitrine.join.badge", "salon.vitrine.join.texte"] as const) expect(texte()).toContain(fr[k]);
     for (const k of ["salon.vitrine.p1", "salon.vitrine.p2", "salon.vitrine.p3", "salon.vitrine.p4"] as const) expect(texte()).toContain(fr[k]);
 

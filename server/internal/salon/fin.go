@@ -46,7 +46,7 @@ var crochetOublier func()
 // production.
 var crochetAchever func(*salon)
 
-// Detruire : POST /api/salons/detruire. sGestion (créateur) s'il est donné, sinon jeton (membre,
+// Detruire : POST /api/rooms/destroy. sGestion (créateur) s'il est donné, sinon jeton (membre,
 // seulement si members_can_destroy). S_gestion ou jeton inconnu, salon échu ou détruit :
 // ErrNotFound ; jeton révoqué : ErrExcluded ; membre sans la permission, ni S_gestion ni
 // jeton : ErrForbidden. Le salon est fini en raison 2 ; une erreur de la partie disque est
@@ -105,7 +105,7 @@ func (m *Manager) detruireDemande(sGestion, jeton []byte, signaler bool) (bool, 
 	return false, nil, ErrForbidden
 }
 
-// DetruireDuCompte : POST /api/compte/salons/detruire (par la ref du compte) : le salon id,
+// DetruireDuCompte : POST /api/account/rooms/destroy (par la ref du compte) : le salon id,
 // vivant et créé par le compte h, est fini comme par « Détruire » de son créateur (raison 2) ;
 // sinon ErrNotFound. Partie disque ratée : reprise par Tick.
 func (m *Manager) DetruireDuCompte(h [16]byte, id string) error {

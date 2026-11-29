@@ -31,7 +31,7 @@ func palier(compteDes int64, now time.Time) (string, Limites, string) {
 	return "neuf", limitesNeuf, dateJour(j)
 }
 
-// Etat : GET /api/compte. Une chaîne vide vaut « aucune » (null en JSON) ; BanniMotif 0 : aucun.
+// Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON) ; BanniMotif 0 : aucun.
 // Plus de TOTP, d'attente de récupération ni de retrait de TOTP. BanniID :
 // l'identifiant B-… du bannissement, montré à la personne pour son recours (elle le donne à
 // l'adresse de contact ; le fondateur agit par lui, conception du compte par passkey §7.4).

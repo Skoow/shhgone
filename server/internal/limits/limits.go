@@ -70,10 +70,10 @@ const (
 	// Créations de salons par jour (UTC).
 	SalonCreatesPer64 = 5
 	SalonCreatesPer48 = 15
-	// Entrées (POST /api/salons/rejoindre) par heure (fenêtre fixe UTC).
+	// Entrées (POST /api/rooms/join) par heure (fenêtre fixe UTC).
 	JoinsPer64 = 20
 	JoinsPer48 = 60
-	// Vérifications du pseudo d'un invité du salon (POST /api/compte/pseudo/libre, sans compte ni
+	// Vérifications du pseudo d'un invité du salon (POST /api/account/username/available, sans compte ni
 	// salon) par heure (fenêtre fixe UTC) : par connexion et par /48. Borne l'énumération des
 	// pseudos des comptes.
 	PseudoInvitePer64 = 30
@@ -750,7 +750,7 @@ func (l *Limiter) AllowRequest(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.req, l.req48, RequestsPerMin, RequestsPer48Min)
 }
 
-// AllowWebhook : webhook de paiement (POST /api/paiement/webhook/*), WebhooksPerMin par minute
+// AllowWebhook : webhook de paiement (POST /api/payment/webhook/*), WebhooksPerMin par minute
 // et par connexion, WebhooksPer48Min par /48, à la place de AllowRequest : une rafale d'un
 // prestataire (qui envoie depuis peu d'adresses) ne reçoit plus de 429 de la limite des
 // requêtes. Le corps reste borné (corpsWebhook) et la signature vérifiée. Un refus n'est
@@ -792,7 +792,7 @@ func (l *Limiter) allowPairLocked(ip netip.Addr, c64, c48 map[string]int, max64,
 }
 
 // AllowSalonCreate : création de salon, 5 par jour (UTC) par connexion et 15 par /48 (spec
-// §39.3.6), renouvellements compris (POST /api/salons/reglages avec renouveler_h : compté
+// §39.3.6), renouvellements compris (POST /api/rooms/settings avec renouveler_h : compté
 // comme une création), comptée à l'appel (avant la création : un conflit ou un refus du
 // gestionnaire reste compté).
 func (l *Limiter) AllowSalonCreate(ip netip.Addr) bool {

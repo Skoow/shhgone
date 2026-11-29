@@ -232,7 +232,7 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 	s := api.Salons{Origin: cfg.Origin, M: m, Apps: apps}
 	s.Turn = turn
 	if cfg.Comptes && cpt != nil {
-		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/compte/*
+		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
 	}
 	return s
 }
@@ -506,7 +506,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	sal := salonsOf(cfg, sm, cpt, turn)
 	if pai != nil {
-		sal.Paiement = pai.svc // SHH_PAIEMENT=0 : nil, aucune route /api/paiement/*
+		sal.Paiement = pai.svc // SHH_PAIEMENT=0 : nil, aucune route /api/payment/*
 	}
 	// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
 	// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).

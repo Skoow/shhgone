@@ -22,10 +22,10 @@ func TestReferencementStatique(t *testing.T) {
 		"app.html.gz":      "APP-GZ",
 		"en.html":          "HOME",
 		"s.html":           "S",
-		"securite.html":    "SECURITE",
-		"en-securite.html": "SECURITY",
-		"offres.html":      "OFFRES",
-		"verifier.html":    "VERIFIER",
+		"security.html":    "SECURITE",
+		"en-security.html": "SECURITY",
+		"pricing.html":      "OFFRES",
+		"verify.html":    "VERIFIER",
 		"og-image.png":     "png",
 	} {
 		if err := os.WriteFile(filepath.Join(static, n), []byte(b), 0o600); err != nil {
@@ -55,15 +55,15 @@ func TestReferencementStatique(t *testing.T) {
 	}{
 		{"/", 200, false},
 		{"/en", 200, false},
-		{"/securite", 200, false},
-		{"/en/securite", 200, false},
-		{"/offres", 200, false},
-		{"/offres/retour", 200, true}, // retour du paiement : même page, jamais indexée
-		{"/index.html", 200, true},    // doublon de « / »
-		{"/securite.html", 200, true}, // doublon de « /securite »
-		{"/verifier", 200, true},      // section de la page Sécurité
+		{"/security", 200, false},
+		{"/en/security", 200, false},
+		{"/pricing", 200, false},
+		{"/pricing/return", 200, true}, // retour du paiement : même page, jamais indexée
+		{"/index.html", 200, true},     // doublon de « / »
+		{"/security.html", 200, true},  // doublon de « /security »
+		{"/verify", 200, true},         // section de la page Sécurité
 		{"/s", 200, true},
-		{"/envoyer", 200, true},
+		{"/send", 200, true},
 		{"/nexiste", 404, true},
 		{"/og-image.png", 200, false},
 	} {
@@ -83,13 +83,13 @@ func TestReferencementStatique(t *testing.T) {
 
 	// Barre oblique finale : 301 vers la page connue, requête gardée ; rien pour « /s/ », une page
 	// inconnue ou une page du compte désactivé.
-	for p, want := range map[string]string{"/securite/": "/securite", "/en/": "/en", "/en/securite/": "/en/securite", "/envoyer/": "/envoyer", "/offres/retour/?x=1": "/offres/retour?x=1"} {
+	for p, want := range map[string]string{"/security/": "/security", "/en/": "/en", "/en/security/": "/en/security", "/send/": "/send", "/pricing/return/?x=1": "/pricing/return?x=1"} {
 		res, _ := get(p, "")
 		if res.StatusCode != 301 || res.Header.Get("Location") != want {
 			t.Errorf("%s : %d → %q, 301 → %q attendu", p, res.StatusCode, res.Header.Get("Location"), want)
 		}
 	}
-	for _, p := range []string{"/s/", "/nexiste/", "/compte/", "/securite/x/"} {
+	for _, p := range []string{"/s/", "/nexiste/", "/account/", "/security/x/"} {
 		if res, _ := get(p, ""); res.StatusCode == 301 {
 			t.Errorf("%s : redirigé vers %q", p, res.Header.Get("Location"))
 		}

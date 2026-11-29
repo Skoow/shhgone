@@ -35,7 +35,7 @@
 
   // Démo GitHub Pages seulement (UI §14.3) : bandeau permanent ; null en production.
   const demo = getDemo();
-  // Geste choisi sur une page d'information (« /envoyer?ajout=texte ») : rejoué par le composeur.
+  // Geste choisi sur une page d'information (« /send?ajout=texte ») : rejoué par le composeur.
   takeGestureFromUrl();
 
   // Vrai pendant un envoi et sur « Lien prêt » (langue figée, dépôt de fichier ignoré).
@@ -137,7 +137,7 @@
 
 {#snippet appBanner()}
   {#if demo}<demo.Banner />{/if}
-  {#if rappel}<div data-rappel-cle-app><Banner kind="info" action={{ label: t("account.reminder.go"), onpress: () => navigate("/compte") }}>{t("account.reminder.banner")}</Banner></div>{/if}
+  {#if rappel}<div data-rappel-cle-app><Banner kind="info" action={{ label: t("account.reminder.go"), onpress: () => navigate("/account") }}>{t("account.reminder.banner")}</Banner></div>{/if}
 {/snippet}
 
 <!-- Pied de page sur toutes les pages ; pendant le scellement, ses liens et
@@ -148,7 +148,7 @@
   {:else if router.current.name === "notfound"}
     <NotFound />
   {:else if router.current.name === "home" || router.current.name === "envoyer"}
-    <!-- Accueil, puis composeur dès le premier élément (UI §9.1, §9.2) ; « /envoyer » : composeur
+    <!-- Accueil, puis composeur dès le premier élément (UI §9.1, §9.2) ; « /send » : composeur
          même vide (retours DROP). Un seul SendFlow pour les deux : passer de l'un à l'autre garde
          la liste. -->
     <SendFlow sendPage={router.current.name === "envoyer"} onbusy={(b) => (sending = b)} onlock={(l) => (locked = l)} />
@@ -168,7 +168,7 @@
          fin d'une suppression faite ici, alors que la session n'existe plus). -->
     <Compte />
   {:else if router.current.name === "connexion" || router.current.name === "compte"}
-    <!-- /compte sans session : la connexion (conception §12.4) ; /compte/connexion
+    <!-- /account sans session : la connexion (conception §12.4) ; la page de connexion
          avec session : la même page dit « connecté ». -->
     <Connexion />
   {:else if router.current.name === "salon"}

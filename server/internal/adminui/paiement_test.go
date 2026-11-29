@@ -27,7 +27,7 @@ func TestPaiementRoutes(t *testing.T) {
 		}})
 	sans := nouveauBanc()
 	ref := sans.faire(req{method: "GET", path: "/api/nimporte"})
-	routes := [][2]string{{"GET", "/api/paiement"}, {"POST", "/api/paiement/suspendre"}, {"POST", "/api/paiement/retablir"}}
+	routes := [][2]string{{"GET", "/api/payment"}, {"POST", "/api/payment/suspend"}, {"POST", "/api/payment/restore"}}
 	pareil := func(nom string, b *banc, q req) {
 		t.Helper()
 		w := b.faire(q)
@@ -49,7 +49,7 @@ func TestPaiementRoutes(t *testing.T) {
 		t.Fatal("suspension appelée malgré un refus :", suspendu)
 	}
 
-	w := avec.faire(req{method: "GET", path: "/api/paiement", hdr: [][2]string{bon()}})
+	w := avec.faire(req{method: "GET", path: "/api/payment", hdr: [][2]string{bon()}})
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -63,10 +63,10 @@ func TestPaiementRoutes(t *testing.T) {
 	for _, c := range chainesDe(v) {
 		t.Errorf("chaîne dans les agrégats du paiement : %q", c)
 	}
-	if w := avec.faire(req{method: "POST", path: "/api/paiement/suspendre", hdr: [][2]string{bon()}}); w.Code != 200 {
+	if w := avec.faire(req{method: "POST", path: "/api/payment/suspend", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	if w := avec.faire(req{method: "POST", path: "/api/paiement/retablir", hdr: [][2]string{bon()}}); w.Code != 200 {
+	if w := avec.faire(req{method: "POST", path: "/api/payment/restore", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 	if len(suspendu) != 2 || !suspendu[0] || suspendu[1] {

@@ -55,7 +55,7 @@ func newEnvSalonCompte(t *testing.T) envSalonCompte {
 	return envSalonCompte{envCompte{e, db, c, svc}, m, svc, db}
 }
 
-// creerAvec : POST /api/salons depuis remote, avec la session s ("" : sans en-tête).
+// creerAvec : POST /api/rooms depuis remote, avec la session s ("" : sans en-tête).
 func (e envSalonCompte) creerAvec(t *testing.T, k keys, s, remote string, max int) (int, string) {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
@@ -63,7 +63,7 @@ func (e envSalonCompte) creerAvec(t *testing.T, k keys, s, remote string, max in
 	if s != "" {
 		h["X-Shh-Session"] = s
 	}
-	w := e.do(req{method: "POST", path: "/api/salons", hdr: h, remote: remote, body: mustJSON(k.salonBody(max, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remote, body: mustJSON(k.salonBody(max, alt, shown))})
 	return w.Code, strings.TrimSpace(w.Body.String())
 }
 
@@ -110,7 +110,7 @@ func TestCreationSansComptesInchangee(t *testing.T) {
 		if s != "" {
 			h["X-Shh-Session"] = s
 		}
-		w := e.do(req{method: "POST", path: "/api/salons", hdr: h, body: mustJSON(k.salonBody(10, alt, shown))})
+		w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, body: mustJSON(k.salonBody(10, alt, shown))})
 		expect(t, w, 201, "")
 		var col []byte
 		if err := e.db.QueryRow(`SELECT compte FROM salons WHERE access_v=?`, share.Verifier(k.acces)).Scan(&col); err != nil || col != nil {
@@ -139,12 +139,12 @@ func TestPalierNeufHTTP(t *testing.T) {
 		enc.EncodeToString(col) != in.h {
 		t.Fatal("colonne compte :", col, err)
 	}
-	et := jsonOf(t, e.do(req{method: "GET", path: "/api/compte", hdr: sess(in.session)}))
+	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
 	if et["salons_actifs"] != 1.0 || et["palier"] != "neuf" {
 		t.Fatal(et)
 	}
 	// Réglages (sans session, lus par la ligne du salon) : 5 places refusées.
-	w := e.do(req{method: "POST", path: "/api/salons/reglages", hdr: manage(k), body: []byte(`{"max_members":5}`)})
+	w := e.do(req{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":5}`)})
 	expect(t, w, 409, palier)
 }
 
@@ -200,7 +200,7 @@ func TestSignalementRemetAZeroHTTP(t *testing.T) {
 	if r := e.signaler(map[string]string{"X-Shh-Membre": ms[1]}, `{"categorie":6}`); r.code != 200 {
 		t.Fatal(r)
 	}
-	et := jsonOf(t, e.do(req{method: "GET", path: "/api/compte", hdr: sess(in.session)}))
+	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
 	if et["palier"] != "neuf" || et["confirme_le"] == nil {
 		t.Fatal(et)
 	}
@@ -215,12 +215,12 @@ func TestSuppressionFermeSalons(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	expect(t, e.rejoindre(k, true), 200, "")
-	w := e.do(req{method: "POST", path: "/api/compte/supprimer", hdr: sess(in.session), body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/account/delete", hdr: sess(in.session), body: []byte(`{}`)})
 	expect(t, w, 200, `{"salons_fermes":1}`)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 404, notFound)
 }
 
-// GET /api/compte/salons : une ref aléatoire par salon vivant du compte, l'échéance au quart
+// GET /api/account/rooms : une ref aléatoire par salon vivant du compte, l'échéance au quart
 // d'heure, places et sièges ; aucune valeur de la ligne salons (id, access_v, manage_v,
 // proof_v, sel) ; detruire par la ref : même effet que « Détruire » du créateur.
 func TestSalonsDuCompteSansIdentifiant(t *testing.T) {
@@ -231,7 +231,7 @@ func TestSalonsDuCompteSansIdentifiant(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	expect(t, e.rejoindre(k, true), 200, "")
-	w := e.do(req{method: "GET", path: "/api/compte/salons", hdr: sess(in.session)})
+	w := e.do(req{method: "GET", path: "/api/account/rooms", hdr: sess(in.session)})
 	expect(t, w, 200, "")
 	corps := w.Body.String()
 	var id string
@@ -262,23 +262,23 @@ func TestSalonsDuCompteSansIdentifiant(t *testing.T) {
 	}
 	// Un autre compte : 404, le salon reste.
 	in2 := e.inscrire(t, remoteB, "leo")
-	expect(t, e.do(req{method: "POST", path: "/api/compte/salons/detruire", hdr: sess(in2.session),
+	expect(t, e.do(req{method: "POST", path: "/api/account/rooms/destroy", hdr: sess(in2.session),
 		body: mustJSON(map[string]string{"ref": ref})}), 404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 200, "")
 	// Corps strict.
 	for _, b := range []string{`{}`, `{"ref":"court"}`, `{"ref":null}`, `{"ref":"` + ref + `","x":1}`} {
-		expect(t, e.do(req{method: "POST", path: "/api/compte/salons/detruire", hdr: sess(in.session), body: []byte(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/account/rooms/destroy", hdr: sess(in.session), body: []byte(b)}), 400, badRequest)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/compte/salons/detruire", hdr: sess(in.session),
+	expect(t, e.do(req{method: "POST", path: "/api/account/rooms/destroy", hdr: sess(in.session),
 		body: mustJSON(map[string]string{"ref": ref})}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 404, notFound)
-	w = e.do(req{method: "GET", path: "/api/compte/salons", hdr: sess(in.session)})
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 404, notFound)
+	w = e.do(req{method: "GET", path: "/api/account/rooms", hdr: sess(in.session)})
 	expect(t, w, 200, `{"salons":[]}`)
 	// Sans session : 401.
-	expect(t, e.do(req{method: "GET", path: "/api/compte/salons"}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account/rooms"}), 401, `{"error":"session"}`)
 }
 
-// Le jeton de session ne part que vers /api/compte/* et la création : sur toute autre route
+// Le jeton de session ne part que vers /api/account/* et la création : sur toute autre route
 // du salon, l'en-tête est ignoré (même réponse, octet pour octet).
 func TestSessionJamaisLueAilleurs(t *testing.T) {
 	e := newEnvSalonCompte(t)
@@ -290,11 +290,11 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 	inconnu := map[string]string{"X-Shh-Access": enc.EncodeToString(rnd(32)), "X-Shh-Manage": enc.EncodeToString(rnd(32)),
 		"X-Shh-Membre": enc.EncodeToString(rnd(32)), "X-Shh-Piece": enc.EncodeToString(rnd(16))}
 	routes := []struct{ method, path, body string }{
-		{"GET", "/api/salons/meta", ""}, {"POST", "/api/salons/rejoindre", `{"proof":"` + enc.EncodeToString(rnd(32)) + `"}`},
-		{"GET", "/api/salons/gestion", ""}, {"POST", "/api/salons/reglages", `{"max_members":3}`},
-		{"POST", "/api/salons/exclure", `{}`}, {"POST", "/api/salons/detruire", `{}`},
-		{"POST", "/api/salons/signaler", `{}`}, {"POST", "/api/salons/pieces", `{"bucket":1,"vocal":false}`},
-		{"GET", "/api/salons/ws", ""},
+		{"GET", "/api/rooms/meta", ""}, {"POST", "/api/rooms/join", `{"proof":"` + enc.EncodeToString(rnd(32)) + `"}`},
+		{"GET", "/api/rooms/manage", ""}, {"POST", "/api/rooms/settings", `{"max_members":3}`},
+		{"POST", "/api/rooms/exclude", `{}`}, {"POST", "/api/rooms/destroy", `{}`},
+		{"POST", "/api/rooms/report", `{}`}, {"POST", "/api/rooms/attachments", `{"bucket":1,"vocal":false}`},
+		{"GET", "/api/rooms/ws", ""},
 	}
 	for _, r := range routes {
 		var rep [2]string

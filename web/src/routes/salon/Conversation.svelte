@@ -46,10 +46,10 @@
   // d'écart) affichées en grille. Chaque photo reste un message à part (accusés, réactions,
   // retrait, effacement) : seule la mise en page change. Calculé sur l'appareil.
   const albums = $derived.by(() => {
-    const dans = new Map<string, "debut" | "suite">();
+    const dans = new Map<string, "debut" | "next">();
     let run: Bulle[] = [];
     const clore = () => {
-      if (run.length >= 2) run.forEach((b, i) => dans.set(b.cle, i === 0 ? "debut" : "suite"));
+      if (run.length >= 2) run.forEach((b, i) => dans.set(b.cle, i === 0 ? "debut" : "next"));
       run = [];
     };
     for (const e of elements) {

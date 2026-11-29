@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Accès offert (/offres/offert#<pass>, conception du paiement, « Accès offerts ») : lien donné
+  // Accès offert (/pricing/gift#<pass>, conception du paiement, « Accès offerts ») : lien donné
   // par l'exploitant depuis son tableau de bord. Le pass P suit « # » : jamais envoyé au serveur
   // par le navigateur. Il est lu une fois, à l'initialisation du composant (avant tout effet, donc
   // avant que l'application retire le « # »), puis effacé aussitôt de l'adresse et de
-  // l'historique ; vérifié chez le serveur (POST /api/paiement/etat, en-tête du pass posé par
+  // l'historique ; vérifié chez le serveur (POST /api/payment/status, en-tête du pass posé par
   // paiement/api.ts, comme la page de retour de paiement) ; rangé sur l'appareil comme un pass payé (paiement/pass.ts), puis
   // dans le coffre privé du compte : tout de suite si une session est ouverte, sinon à la prochaine
   // connexion ou création de compte (account/session.svelte.ts, synchroniser). Un autre appareil
@@ -111,8 +111,8 @@
     {:else if compte && !compte.connecte()}
       <p class="body" data-account="aucun">{t("offers.gift.account.none")}</p>
       <p class="links">
-        <a class="act" href={href("/compte/connexion")} data-signin>{t("offers.gift.signin")}</a>
-        <a class="act" href={href("/compte/inscription")} data-signup>{t("offers.gift.signup")}</a>
+        <a class="act" href={href("/account/sign-in")} data-signin>{t("offers.gift.signin")}</a>
+        <a class="act" href={href("/account/sign-up")} data-signup>{t("offers.gift.signup")}</a>
       </p>
     {:else if !compte}
       <p class="body">{t("offers.gift.device")}</p>
@@ -136,7 +136,7 @@
     <p class="body">{t("offers.gift.invalid.body")}</p>
   {/if}
   <p class="links">
-    <a href={href("/offres")} data-back>{t("offers.ret.back")}</a>
+    <a href={href("/pricing")} data-back>{t("offers.ret.back")}</a>
   </p>
 </section>
 

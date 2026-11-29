@@ -33,7 +33,7 @@
     /** Vrai pendant le scellement seulement : menus et pied désactivés. Sur « Lien prêt », ils
      *  restent actifs et passent par la garde de sortie (confirmation si rien n'est copié). */
     onlock?: (locked: boolean) => void;
-    /** Page d'envoi « /envoyer » : composeur affiché même vide (retours DROP). */
+    /** Page d'envoi « /send » : composeur affiché même vide (retours DROP). */
     sendPage?: boolean;
   };
   let { onbusy, onlock, sendPage = false }: Props = $props();
@@ -138,7 +138,7 @@
   }
   let draft: Draft = newDraft();
   let draftUsed = false;
-  // Page d'envoi (« /envoyer ») : défi anti-robot demandé dès l'arrivée (A6) ; le minimum de 3 s
+  // Page d'envoi (« /send ») : défi anti-robot demandé dès l'arrivée (A6) ; le minimum de 3 s
   // du serveur s'écoule pendant que la personne choisit ses fichiers.
   $effect(() => {
     if (sendPage) draft.warm();

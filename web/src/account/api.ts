@@ -1,8 +1,8 @@
 // Couche HTTP du compte (conception compte §8.6, §21.6.2 ; serveur : server/internal/api/
 // handlers_compte.go). SEUL fichier du compte qui fait des requêtes, et seul fichier du site qui
 // écrit l'en-tête X-Shh-Session (source-rules.test.ts) :
-// - toutes les routes sont sous /api/compte/ ; le jeton de session ne part vers aucune autre route
-//   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/salons, la
+// - toutes les routes sont sous /api/account/ ; le jeton de session ne part vers aucune autre route
+//   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/rooms, la
 //   création d'un salon (creerSalon, conception §10.4 ; écrans du salon) ;
 // - JSON strict : clés exactes, jamais `null` (le serveur le refuse), secrets en base64url sans
 //   bourrage ; rien dans l'URL ; credentials: "same-origin" (témoin de préproduction seulement, retiré par
@@ -94,7 +94,7 @@ async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts
   if (opts.session !== undefined) headers["X-Shh-Session"] = opts.session;
   let r: Response;
   try {
-    r = await n.fetch(`${n.origin}/api/compte${route === "" ? "" : "/" + route}`, {
+    r = await n.fetch(`${n.origin}/api/account${route === "" ? "" : "/" + route}`, {
       method,
       headers,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -146,7 +146,7 @@ const cred = (c: Obj) => sansSortiePrf(c);
 const opt = (b: Bytes | null) => (b === null ? "" : b64u(b));
 
 export async function inscriptionDebut(n: Net, p: Preuve): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "inscription/debut", { body: champsPreuve(p) }));
+  return ceremonie(await appel(n, "POST", "signup/begin", { body: champsPreuve(p) }));
 }
 
 export type FinInscription = {
@@ -167,7 +167,7 @@ export type FinInscription = {
 };
 
 export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ session: string; h: Bytes }> {
-  const o = await appel(n, "POST", "inscription/fin", {
+  const o = await appel(n, "POST", "signup/finish", {
     body: {
       etape: b.etape,
       credential: cred(b.credential),
@@ -195,7 +195,7 @@ function enveloppes(o: Obj, k: string): Bytes[] {
 }
 
 export async function connexionDebut(n: Net): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "connexion/debut", { body: {} }));
+  return ceremonie(await appel(n, "POST", "signin/begin", { body: {} }));
 }
 
 /** Ce que rend une connexion par passkey : enveloppes PRF de la passkey qui a signé (0 à 4). */
@@ -206,7 +206,7 @@ export type Ouverture = { session: string; h: Bytes; credId: Bytes; enveloppes: 
  * le geste, jamais avec connexion/debut, chargée avant le geste.
  */
 export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean; etiquette: Bytes | null }, p: Preuve): Promise<Ouverture> {
-  const o = await appel(n, "POST", "connexion/fin", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
+  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
   const id = octets(o, "cred_id");
   if (id.length < 1 || id.length > 1023) throw invalide();
   return {
@@ -225,7 +225,7 @@ export async function connexionFin(n: Net, b: { etape: string; credential: Obj; 
 export type OuvertureRecup = { session: string; h: Bytes; envR: Bytes; blobProfil: Bytes; genProfil: number; blobPrive: Bytes; genPrive: number };
 
 export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etiquette: Bytes | null }, p: Preuve): Promise<OuvertureRecup> {
-  const o = await appel(n, "POST", "recup", { body: { a_r: b64u(b.aR), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
+  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
   return {
     session: jeton(o, "session"),
     h: octets(o, "h", 16),
@@ -240,12 +240,12 @@ export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etique
 // --- Réauthentification, passkeys, clé de récupération (session) ------------------------------
 
 export async function reauthDebut(n: Net, session: string): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "reauth/debut", { session, body: {} }));
+  return ceremonie(await appel(n, "POST", "reauth/begin", { session, body: {} }));
 }
 
 /** Session récente (5 min), liée à la passkey qui a signé ; rend ses enveloppes PRF. */
 export async function reauthFin(n: Net, session: string, etape: string, credential: Obj): Promise<Bytes[]> {
-  return enveloppes(await appel(n, "POST", "reauth/fin", { session, body: { etape, credential: cred(credential) } }), "enveloppes");
+  return enveloppes(await appel(n, "POST", "reauth/finish", { session, body: { etape, credential: cred(credential) } }), "enveloppes");
 }
 
 /** Une passkey du compte : mois d'ajout, libellé chiffré (ou aucun), synchronisable, avec enveloppe PRF. */
@@ -266,11 +266,11 @@ export async function passkeys(n: Net, session: string): Promise<PasskeyServeur[
 }
 
 export async function passkeysDebut(n: Net, session: string): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "passkeys/debut", { session, body: {} }));
+  return ceremonie(await appel(n, "POST", "passkeys/begin", { session, body: {} }));
 }
 
 export async function passkeysFin(n: Net, session: string, b: { etape: string; credential: Obj; env: Bytes | null; etiquette: Bytes | null }): Promise<void> {
-  await appel(n, "POST", "passkeys/fin", { session, body: { etape: b.etape, credential: cred(b.credential), env: opt(b.env), etiquette: opt(b.etiquette) } });
+  await appel(n, "POST", "passkeys/finish", { session, body: { etape: b.etape, credential: cred(b.credential), env: opt(b.env), etiquette: opt(b.etiquette) } });
 }
 
 /**
@@ -280,16 +280,16 @@ export async function passkeysFin(n: Net, session: string, b: { etape: string; c
  */
 export async function passkeysEnveloppe(n: Net, session: string, env: Bytes): Promise<void> {
   if (env.length !== 60) throw new Error("enveloppe_invalide");
-  await appel(n, "POST", "passkeys/enveloppe", { session, body: { env: b64u(env) } });
+  await appel(n, "POST", "passkeys/envelope", { session, body: { env: b64u(env) } });
 }
 
 export async function passkeysNommer(n: Net, session: string, credId: Bytes, etiquette: Bytes): Promise<void> {
-  await appel(n, "POST", "passkeys/nommer", { session, body: { cred_id: b64u(credId), etiquette: b64u(etiquette) } });
+  await appel(n, "POST", "passkeys/rename", { session, body: { cred_id: b64u(credId), etiquette: b64u(etiquette) } });
 }
 
 /** Session récente ; la dernière passkey : 409 derniere. */
 export async function passkeysRetirer(n: Net, session: string, credId: Bytes): Promise<void> {
-  await appel(n, "POST", "passkeys/retirer", { session, body: { cred_id: b64u(credId) } });
+  await appel(n, "POST", "passkeys/remove", { session, body: { cred_id: b64u(credId) } });
 }
 
 /**
@@ -297,18 +297,18 @@ export async function passkeysRetirer(n: Net, session: string, credId: Bytes): P
  * l'ouvrant lui-même ; rien de la clé n'est envoyé.
  */
 export async function recupEnveloppe(n: Net, session: string): Promise<Bytes> {
-  const o = await appel(n, "GET", "recup/enveloppe", { session });
+  const o = await appel(n, "GET", "recovery/envelope", { session });
   return octets(o, "env_r", 60);
 }
 
 /** Nouvelle clé de récupération (session récente) : v_r et Env_r seulement ; l'ancienne ne sert plus. */
 export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: Bytes): Promise<void> {
-  await appel(n, "POST", "recup/renouveler", { session, body: { v_r: b64u(vR), env_r: b64u(envR) } });
+  await appel(n, "POST", "recovery/renew", { session, body: { v_r: b64u(vR), env_r: b64u(envR) } });
 }
 
 // --- État du compte (session) --------------------------------------------------------------------
 
-/** GET /api/compte : dates au jour (« 2026-11-14 ») ou null ; motif 1 à 10 ou null ; banniId (« B-… ») ou null. */
+/** GET /api/account : dates au jour (« 2026-11-14 ») ou null ; motif 1 à 10 ou null ; banniId (« B-… ») ou null. */
 export type EtatServeur = {
   creeLe: string;
   palier: "neuf" | "confirme";
@@ -355,31 +355,34 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
 
 // --- Coffres, pseudo, déconnexion (session) ---------------------------------------------------
 
+/** Coffre → segment d'adresse (adresses en anglais, D42-39). */
+const SORTE = { profil: "profile", prive: "private" } as const;
+
 export async function lireCoffre(n: Net, session: string, sorte: "profil" | "prive"): Promise<{ blob: Bytes; gen: number }> {
-  const o = await appel(n, "GET", `coffre/${sorte}`, { session });
+  const o = await appel(n, "GET", `vault/${SORTE[sorte]}`, { session });
   return { blob: octets(o, "blob"), gen: entier(o, "gen") };
 }
 
 export async function ecrireCoffre(n: Net, session: string, sorte: "profil" | "prive", ifGen: number, blob: Bytes): Promise<number> {
-  return entier(await appel(n, "PUT", `coffre/${sorte}`, { session, body: { if_gen: ifGen, blob: b64u(blob) } }), "gen");
+  return entier(await appel(n, "PUT", `vault/${SORTE[sorte]}`, { session, body: { if_gen: ifGen, blob: b64u(blob) } }), "gen");
 }
 
 /** Pseudo libre ? Pendant l'inscription par l'étape, ensuite par la session. */
 export async function pseudoVerifier(n: Net, par: { jeton: string } | { etape: string }, pCanon: string): Promise<boolean> {
-  const o = "jeton" in par ? await appel(n, "POST", "pseudo/verifier", { session: par.jeton, body: { p_canon: pCanon } }) : await appel(n, "POST", "pseudo/verifier", { body: { etape: par.etape, p_canon: pCanon } });
+  const o = "jeton" in par ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon } }) : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 /** Invité d'un salon : pseudo ni pris par un compte, ni réservé, ni interdit ? Sans session ni salon. */
 export async function pseudoLibreInvite(n: Net, pCanon: string): Promise<boolean> {
-  const o = await appel(n, "POST", "pseudo/libre", { body: { p_canon: pCanon } });
+  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 export async function changerPseudo(n: Net, session: string, pCanon: string): Promise<void> {
-  await appel(n, "POST", "pseudo", { session, body: { p_canon: pCanon } });
+  await appel(n, "POST", "username", { session, body: { p_canon: pCanon } });
 }
 
 /**
@@ -387,12 +390,12 @@ export async function changerPseudo(n: Net, session: string, pCanon: string): Pr
  * connexion seulement : K_etiquette vient de K_compte, que l'appareil n'ouvre qu'avec la réponse.
  */
 export async function etiquetterSession(n: Net, session: string, etiquette: Bytes): Promise<void> {
-  await appel(n, "POST", "sessions/etiquette", { session, body: { etiquette: b64u(etiquette) } });
+  await appel(n, "POST", "sessions/label", { session, body: { etiquette: b64u(etiquette) } });
 }
 
 /** Déconnexion : `keepalive` pour qu'elle parte même si l'onglet se ferme aussitôt. */
 export async function deconnexion(n: Net, session: string): Promise<void> {
-  await appel(n, "POST", "deconnexion", { session, body: {}, keepalive: true });
+  await appel(n, "POST", "signout", { session, body: {}, keepalive: true });
 }
 
 // --- Appareils, export, suppression (session) -------------------------------------------------
@@ -415,19 +418,19 @@ export async function sessions(n: Net, session: string): Promise<SessionAppareil
 }
 
 export async function fermerSession(n: Net, session: string, quoi: { sid: string } | { autres: true }): Promise<void> {
-  await appel(n, "POST", "sessions/fermer", { session, body: "sid" in quoi ? { sid: quoi.sid } : { autres: true } });
+  await appel(n, "POST", "sessions/close", { session, body: "sid" in quoi ? { sid: quoi.sid } : { autres: true } });
 }
 
 /** Suppression du compte (session récente) : salons créés fermés par le serveur. */
 export async function supprimer(n: Net, session: string): Promise<{ salonsFermes: number }> {
-  return { salonsFermes: entier(await appel(n, "POST", "supprimer", { session, body: {} }), "salons_fermes") };
+  return { salonsFermes: entier(await appel(n, "POST", "delete", { session, body: {} }), "salons_fermes") };
 }
 
 // --- Salon ----------------------------------------------------------------------------------
 
 /**
  * Création d'un salon avec la session du compte (conception §10.4 ; SHH_COMPTES=1 l'exige) :
- * POST /api/salons, seule route hors de /api/compte qui reçoit X-Shh-Session. `acces` :
+ * POST /api/rooms, seule route hors de /api/account qui reçoit X-Shh-Session. `acces` :
  * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;
  * le corps vient de salon/api.ts (CorpsCreation). Refus : 409 palier (CompteError.palier),
  * 403 banni (jusqu), 401 compte_requis, 429 limit, 400 bad_request (preuve anti-robot).
@@ -435,7 +438,7 @@ export async function supprimer(n: Net, session: string): Promise<{ salonsFermes
 export async function creerSalon(n: Net, session: string, entetes: { acces: string; gestion: string }, corps: Obj): Promise<{ expiresInS: number }> {
   let r: Response;
   try {
-    r = await n.fetch(`${n.origin}/api/salons`, {
+    r = await n.fetch(`${n.origin}/api/rooms`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Session": session, "X-Shh-Access": entetes.acces, "X-Shh-Manage": entetes.gestion },
       body: JSON.stringify(corps),

@@ -7,7 +7,7 @@ import (
 // ---- Destruction du salon (spec §39.3.9) ----
 
 func (e *env) detruireSalon(hdr map[string]string, body string) int {
-	return e.do(req{method: "POST", path: "/api/salons/detruire", hdr: hdr, body: []byte(body)}).Code
+	return e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: hdr, body: []byte(body)}).Code
 }
 
 // creerSalonPermis : comme creerSalon, members_can_destroy = true.
@@ -16,7 +16,7 @@ func (e *env) creerSalonPermis(t *testing.T, k keys, maxMembers int) {
 	alt, shown := e.captchaFor(t, "")
 	b := k.salonBody(maxMembers, alt, shown)
 	b["members_can_destroy"] = true
-	expect(t, e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(b)}), 201, "")
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(b)}), 201, "")
 }
 
 // Créateur (X-Shh-Manage) : {} ; ensuite 404 not_found (salon détruit), meta aussi.
@@ -24,9 +24,9 @@ func TestDetruireCreateurHTTP(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
 	salonExclusion(t, e, k, 4, 1)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: manage(k), body: []byte(`{}`)}), 404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 404, notFound)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 404, notFound)
 }
 
 // Membre (X-Shh-Membre) : 403 forbidden sans members_can_destroy, {} avec ; ni l'un ni l'autre :
@@ -36,7 +36,7 @@ func TestDetruireMembreHTTP(t *testing.T) {
 	k := newKeys()
 	ms := salonExclusion(t, e, k, 4, 1)
 	membre := map[string]string{"X-Shh-Membre": ms[1].jeton}
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: membre, body: []byte(`{}`)}), 403,
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: membre, body: []byte(`{}`)}), 403,
 		`{"error":"forbidden"}`)
 	if c := e.detruireSalon(nil, `{}`); c != 403 {
 		t.Fatal("sans authentification :", c)
@@ -56,7 +56,7 @@ func TestDetruireMembreHTTP(t *testing.T) {
 	if c := e.detruireSalon(map[string]string{"X-Shh-Membre": enc.EncodeToString(rnd(32))}, `{}`); c != 404 {
 		t.Fatal("jeton inconnu :", c)
 	}
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(k)}), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 200, "")
 
 	kp := newKeys()
 	e.creerSalonPermis(t, kp, 4)
@@ -66,9 +66,9 @@ func TestDetruireMembreHTTP(t *testing.T) {
 		expect(t, w, 200, "")
 		jetons = append(jetons, jsonOf(t, w)["member_token"].(string))
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/salons/detruire", hdr: map[string]string{"X-Shh-Membre": jetons[1]},
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: map[string]string{"X-Shh-Membre": jetons[1]},
 		body: []byte(`{}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/salons/meta", hdr: acces(kp)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(kp)}), 404, notFound)
 }
 
 // Signalement : le compteur horaire (entier sans identifiant, §9.5) prend +1 après une

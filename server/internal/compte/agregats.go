@@ -15,7 +15,7 @@ type compteurs struct {
 	effaces atomic.Int64
 }
 
-// AgregatsComptes : GET /api/comptes du tableau de bord.
+// AgregatsComptes : GET /api/accounts du tableau de bord.
 type AgregatsComptes struct {
 	// Comptes / Max (SHH_COMPTES_MAX) ; Neufs (< 7 jours d'ancienneté), Confirmes.
 	Comptes   int `json:"comptes"`

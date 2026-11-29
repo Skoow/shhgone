@@ -33,11 +33,11 @@ function fauxServeur(o: { redemarrerApres: number; coupures?: number; perdue?: b
         coupures++;
         throw new TypeError("Failed to fetch");
       }
-      if (u.pathname.endsWith("/pieces") && init?.method === "POST") {
+      if (u.pathname.endsWith("/attachments") && init?.method === "POST") {
         bucket = JSON.parse(String(init.body)).bucket;
         return reponse({ piece: ID, upload_token: jeton }, 201);
       }
-      if (u.pathname.endsWith("/pieces/reprendre")) {
+      if (u.pathname.endsWith("/attachments/resume")) {
         if (h["X-Shh-Membre"] !== JETON || h["X-Shh-Piece"] !== ID || o.perdue) return reponse({ error: "not_found" }, 404);
         jeton = `jeton-d-envoi-signe-${++gen}`;
         return reponse({ upload_token: jeton, prete: finalisee }, 200);
@@ -75,11 +75,11 @@ describe("envoi de pièce repris après un redémarrage du serveur", () => {
     expect(f.finalisee()).toBe(true);
     const puts = f.vus.filter((v) => v.startsWith("PUT"));
     expect(puts).toEqual([
-      "PUT /api/salons/pieces/segments/0",
-      "PUT /api/salons/pieces/segments/1",
-      ...Array(5).fill("PUT /api/salons/pieces/segments/2"), // 3 coupures, 404 (ancien jeton), puis le bon
+      "PUT /api/rooms/attachments/segments/0",
+      "PUT /api/rooms/attachments/segments/1",
+      ...Array(5).fill("PUT /api/rooms/attachments/segments/2"), // 3 coupures, 404 (ancien jeton), puis le bon
     ]);
-    expect(f.vus.filter((v) => v === "POST /api/salons/pieces/reprendre")).toHaveLength(1);
+    expect(f.vus.filter((v) => v === "POST /api/rooms/attachments/resume")).toHaveLength(1);
     const lu = new Uint8Array(await (await lirePiece(f.lire, JETON, ref)).arrayBuffer());
     expect(lu).toEqual(data);
   }, 60_000);
@@ -96,7 +96,7 @@ describe("envoi de pièce repris après un redémarrage du serveur", () => {
   it("pièce perdue par le serveur (reprise 404) : l'envoi échoue, sans boucle", async () => {
     const f = fauxServeur({ redemarrerApres: 1, perdue: true });
     await expect(envoyerPiece(f.n, JETON, new Blob([new Uint8Array(64 * 65536 * 2)]), { nom: "a", mime: "text/plain", vocal: false, attendre: pasDAttente })).rejects.toMatchObject({ status: 404 });
-    expect(f.vus.filter((v) => v.endsWith("/reprendre"))).toHaveLength(1);
+    expect(f.vus.filter((v) => v.endsWith("/resume"))).toHaveLength(1);
   });
 
   it("refus explicite (413, 429) : relancé tel quel ; serveur absent trop longtemps : abandon après la patience", async () => {

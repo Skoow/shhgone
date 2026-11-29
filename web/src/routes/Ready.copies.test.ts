@@ -209,13 +209,13 @@ describe("Lien prêt : copié ou non", () => {
 // D42-30 : le partage est gardé d'office dans « Mes partages » ; plus de lien de gestion affiché.
 describe("Lien prêt : Mes partages", () => {
   const MANAGE = "https://x.example/s#m" + "m".repeat(43);
-  it("gardé : « Retrouvez ce partage dans Mes partages », lien vers /envois, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
+  it("gardé : « Retrouvez ce partage dans Mes partages », lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
     await show(props({ result: { link: LINK, manage: MANAGE, expiresInS: 3600, password: PW, title: "Devis" }, maxOpens: 2, itemsCount: 3, sizeBytes: 4096 }));
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez ce partage dans Mes partages.");
-    expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/envois");
+    expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
     expect(k.querySelector("[data-kept-device]")!.textContent).toContain("effacer les données du site fait perdre sa gestion");
     const { tousLesPartages } = await import("../storage/partages.svelte");
     const [p] = await tousLesPartages();

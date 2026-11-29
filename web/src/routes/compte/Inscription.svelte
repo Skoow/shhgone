@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Inscription (/compte/inscription ; conception du compte par passkey §3.1, §5.2). Page montée
+  // Inscription (/account/sign-up ; conception du compte par passkey §3.1, §5.2). Page montée
   // seulement si __COMPTES__ (App.svelte).
   // 1. Pseudo (vérifié pendant la saisie : règles à cocher et petit carré dans le champ, rond,
   //    coche ou croix ; la raison d'un refus sous le champ ; réservé à l'étape) ;
@@ -40,7 +40,7 @@
   import { obtenirPreuve } from "./preuve";
   import VerifCle from "./VerifCle.svelte";
 
-  // Seul paramètre lu dans l'adresse : « ?suite=salon » (suite(), router.svelte.ts).
+  // Seul paramètre lu dans l'adresse : « ?next=room » (suite(), router.svelte.ts).
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
@@ -234,7 +234,7 @@
     etape = "saisie";
     void preparer();
   }
-  const versConnexion = apres === "salon" ? "/compte/connexion?suite=salon" : "/compte/connexion";
+  const versConnexion = apres === "salon" ? "/account/sign-in?next=room" : "/account/sign-in";
   // Barre d'étapes (Cadre) : à partir de la passkey créée ; ni sur la saisie ni après un échec.
   const ETAPE_NUM = { second: 1, cle: 2, verif: 3, fini: 4 } as const;
   const numero = $derived(etape in ETAPE_NUM ? ETAPE_NUM[etape as keyof typeof ETAPE_NUM] : undefined);
@@ -256,7 +256,7 @@
       <p class="sr-only" role="status" data-attente-preuve>{attentePreuve ? t("account.robot.wait") : ""}</p>
       <NoteDemo />
       <p class="legal" data-legal>
-        {t("account.signup.legal.a")}<a class="lien-t" href={href("/conditions")} target="_blank" rel="noopener noreferrer">{t("account.signup.legal.link")}</a>{t("account.signup.legal.b")}
+        {t("account.signup.legal.a")}<a class="lien-t" href={href("/terms")} target="_blank" rel="noopener noreferrer">{t("account.signup.legal.link")}</a>{t("account.signup.legal.b")}
       </p>
       {#if !mobile}<button type="button" class="discret" onclick={() => void creer(autre)} data-autre={autre}>{autre === "local" ? t("account.signup.here") : t("account.signup.phone")}</button>{/if}
     </form>
@@ -297,7 +297,7 @@
       {#if tel === "sans_prf"}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
     {/if}
     <div class="actions">
-      <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apres === "salon" && __SALONS__ ? "/salon/nouveau" : "/compte")}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
+      <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/account")}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
     </div>
   {/if}
 </Cadre>

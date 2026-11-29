@@ -394,7 +394,7 @@ func base(err error) error {
 	return ErrBase
 }
 
-// CreerReq : POST /api/salons. AccessV, ManageV, ProofV : SHA-256 de K_accès_s, S_gestion
+// CreerReq : POST /api/rooms. AccessV, ManageV, ProofV : SHA-256 de K_accès_s, S_gestion
 // et K_preuve_s (les deux premiers calculés par le serveur depuis les secrets reçus). Bloc :
 // clé opaque du bloc du client (limits.CleBloc), non nulle, gardée en mémoire seulement.
 // Compte (SHH_COMPTES=1) : h du compte créateur, rangé dans salons.compte (seul lien compte ↔
@@ -536,7 +536,7 @@ func (m *Manager) SalonsDuCompte(h [16]byte) (int, error) {
 	return n, base(err)
 }
 
-// SalonVue : un salon vivant du compte (GET /api/compte/salons). ID : identifiant interne, qui
+// SalonVue : un salon vivant du compte (GET /api/account/rooms). ID : identifiant interne, qui
 // ne sort jamais du serveur (le compte n'en montre qu'une ref éphémère) ; ExpireVers :
 // échéance (secondes Unix, multiple de 15 min, seule date gardée) ; Places : max_members ;
 // Sieges : sièges occupés (0 si personne n'est encore entré).
@@ -618,7 +618,7 @@ func compteDe(c []byte) *[16]byte {
 	return &h
 }
 
-// Meta : GET /api/salons/meta. Salon inconnu, échu ou détruit : ErrNotFound.
+// Meta : GET /api/rooms/meta. Salon inconnu, échu ou détruit : ErrNotFound.
 type Meta struct {
 	ExpiresIn      time.Duration
 	Salt           []byte
@@ -655,7 +655,7 @@ type Entree struct {
 	BudgetLeft        int64
 }
 
-// Rejoindre : POST /api/salons/rejoindre. sGestion (nil si absent) juste : siège 0, repris
+// Rejoindre : POST /api/rooms/join. sGestion (nil si absent) juste : siège 0, repris
 // s'il est occupé (ancien jeton oublié, ses lectures de pièces en cours coupées, 0x0A).
 // Invité : plus petit siège libre de 1 à 9, tant que les invités sont moins de
 // max_members − 1 et les arrivées d'invités moins de 5 × max_members (sinon ErrFull). Reprise
@@ -828,7 +828,7 @@ func (m *Manager) echec(id, qui string, now time.Time) error {
 	return &Attente{Retry: BlocageEssais}
 }
 
-// Gestion : GET /api/salons/gestion ; present = sièges occupés.
+// Gestion : GET /api/rooms/manage ; present = sièges occupés.
 func (m *Manager) Gestion(sGestion []byte) (expiresIn time.Duration, present int, err error) {
 	v := share.Verifier(sGestion)
 	if v == nil {
@@ -928,6 +928,7 @@ func (m *Manager) sortirLocked(s *salon, n uint8, enr func(seq uint64) []byte, r
 // échéance et les fins de vie), et la passe disque n'attend jamais la borne des partages et des
 // pièces.
 func (m *Manager) Tick() {
+	m.faux.purger(m.cfg.Now()) // essais faux : salons sans essai depuis BlocageEssais (essais.go)
 	m.entretienMemoire()
 	m.entretienDisque()
 	m.entretienPieces()
@@ -1076,6 +1077,7 @@ func (m *Manager) oublierTombe(s *salon) {
 	defer m.mu.Unlock()
 	if m.salons[s.id] == s {
 		delete(m.salons, s.id)
+		m.faux.oublier(s.id) // essais faux effacés avec le salon
 	}
 }
 

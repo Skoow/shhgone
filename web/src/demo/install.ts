@@ -100,7 +100,7 @@ export async function installDemo(w: Window): Promise<void> {
   const compte = createFauxCompte({ restore: loadCompte(w), onChange: (s) => saveCompte(w, s) });
   const passkeys = passkeysSimulees({ restore: loadPasskeys(w), onChange: (l) => savePasskeys(w, l) });
   const isApi = (u: URL) => u.origin === w.location.origin && isApiPath(u.pathname);
-  const isCompte = (u: URL) => /^\/api\/compte(\/|$)/.test(u.pathname);
+  const isCompte = (u: URL) => /^\/api\/account(\/|$)/.test(u.pathname);
 
   // Seules les URL /api/* de l'origine sont détournées ; le reste (fichiers du site) part normalement.
   const original = w.fetch.bind(w);

@@ -78,10 +78,10 @@ test("Votre envoi : un seul tableau, sous-en-têtes de catégorie, icône au bor
 
 test("pied : plus de lien « Offres » (l'en-tête et le menu y mènent), jamais le vert hors page courante ; capture", async ({ page, shh, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   const foot = page.locator("footer[data-foot]");
   await expect(foot.locator("a.fl").filter({ hasText: "Conditions" })).toBeVisible();
-  await expect(foot.locator('a[href$="/offres"]')).toHaveCount(0);
+  await expect(foot.locator('a[href$="/pricing"]')).toHaveCount(0);
   await foot.scrollIntoViewIfNeeded();
   await settle(page);
   expect(await axe(page)).toEqual([]);

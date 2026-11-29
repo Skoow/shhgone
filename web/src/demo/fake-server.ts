@@ -899,7 +899,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
   }
 
   /**
-   * POST /api/manage/surveiller (« Mes partages » en direct) : comme le serveur, réponse
+   * POST /api/manage/watch (« Mes partages » en direct) : comme le serveur, réponse
    * immédiate si un état diffère de celui donné, sinon au premier changement (ouverture ou
    * disparition dans cet onglet) ou après 25 s.
    */
@@ -937,11 +937,11 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     const m = req.method;
     if (path === "/api/captcha") return m === "GET" ? captcha() : json(404, { error: "not_found" });
     // Démo : aucun salon ni appel (« bientôt »), aucun paiement ; partages et compte dans l'onglet.
-    if (path === "/api/etat-service")
+    if (path === "/api/status")
       return m === "GET" ? json(200, { maintenance: null, services: { partages: "ok", salons: "ferme", appels: "ferme", compte: "ok", paiement: "ferme" } }) : json(404, { error: "not_found" });
     if (path === "/api/shares") return m === "POST" ? create(req) : json(404, { error: "not_found" });
     if (path === "/api/manage/status") return m === "GET" ? status(req) : json(404, { error: "not_found" });
-    if (path === "/api/manage/surveiller") return m === "POST" ? surveiller(req) : json(404, { error: "not_found" });
+    if (path === "/api/manage/watch") return m === "POST" ? surveiller(req) : json(404, { error: "not_found" });
     if (path === "/api/manage/destroy") return m === "POST" ? manageDestroy(req) : json(404, { error: "not_found" });
     if (path === "/api/manage/resume") return m === "POST" ? resume(req) : json(404, { error: "not_found" });
     // Aucun id dans les chemins (spec §29.8, §32).

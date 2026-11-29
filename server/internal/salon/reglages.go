@@ -47,7 +47,7 @@ var rouvrirConversation = func(dossier, id string) (*Conversation, error) {
 	return ouvrirConversation(dossier, id, cheminProvisoire(dossier, id))
 }
 
-// ReglagesReq : POST /api/salons/reglages. Places : 0 = inchangé ; Heures : 0 = pas de
+// ReglagesReq : POST /api/rooms/settings. Places : 0 = inchangé ; Heures : 0 = pas de
 // renouvellement.
 type ReglagesReq struct{ Places, Heures int }
 

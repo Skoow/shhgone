@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Accès offert (/offres/offert#<pass>, conception du paiement, « Accès offerts ») : écran de
+  // Accès offert (/pricing/gift#<pass>, conception du paiement, « Accès offerts ») : écran de
   // l'application (et non des pages séparées) pour avoir le compte sous la main et y ranger le
   // pass. Jamais indexé (app/seo.ts : hors de INDEXED), absent du plan du site.
   import { t } from "../i18n/i18n.svelte";

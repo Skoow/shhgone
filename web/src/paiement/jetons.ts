@@ -67,7 +67,7 @@ export { formulesDisponibles } from "./disponibles";
 export type ClesVerifiees = { emetteur: string; cles: CleJetons[]; refusees: { jour: string; offre: OffrePayante }[] };
 
 /**
- * S17 : clés servies par GET /api/paiement/jetons/cles (aujourd'hui à J+7), comparées à celles
+ * S17 : clés servies par GET /api/payment/tokens/keys (aujourd'hui à J+7), comparées à celles
  * que cet appareil a déjà vues. Une clé différente pour un (jour, formule) déjà vu est refusée,
  * et ce (jour, formule) le reste (même si le serveur revient ensuite à l'ancienne) : ni émission
  * ni dépense sous lui. Une clé jamais vue est gardée (rien à comparer). Avec un pass gardé

@@ -8,7 +8,7 @@
   // colonne fixe). Plus de questions fréquentes (retirées le 25 novembre). Chiffres lus dans PAID et limits.ts.
   //
   // Paiement (conception du paiement) : le bouton n'est actif que si CE serveur
-  // propose le moyen choisi (GET /api/paiement ; démo, serveur sans paiement : inactif, la raison
+  // propose le moyen choisi (GET /api/payment ; démo, serveur sans paiement : inactif, la raison
   // est dite), le pays (UE) choisi, le rythme de l'annuel choisi (jamais présélectionné) et la
   // case de renonciation cochée (jamais précochée, §38.1). Au clic : un pass P est tiré et rangé
   // sur l'appareil AVANT la commande, puis la page hébergée du prestataire s'ouvre (redirection,
@@ -224,7 +224,7 @@
       <div class="ferme" data-pay-closed><Banner kind="info">{t("offers.continue.wait")}</Banner></div>
     {/if}
     {#if mien}
-      <p class="mine" data-mine>{t("offers.mine")} <a href={href("/offres/retour")}>{t("offers.mine.link")}</a></p>
+      <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{t("offers.mine.link")}</a></p>
     {/if}
     <!-- Grille commune aux cartes et au comparatif : une colonne d'intitulés, puis Gratuit, Plus, Pro. -->
     <div class="plans">
@@ -354,7 +354,7 @@
         <p class="err" data-pay-maintenance>{texteBandeau()}</p>
       {/if}
       <p id="{uid}-wait" class={["wait", { warn: chosen !== null && blocage !== null && !ferme }]} data-wait>{pourquoi ?? ""}</p>
-      <p class="dev">{t("offers.device")} <a href={href("/conditions")}>{t("offers.terms")}</a></p>
+      <p class="dev">{t("offers.device")} <a href={href("/terms")}>{t("offers.terms")}</a></p>
     </div>
   </aside>
 

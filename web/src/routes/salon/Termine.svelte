@@ -32,7 +32,7 @@
       {#if finLe !== null}<p class="quand"><time datetime={new Date(finLe).toISOString()}>{t("salon.termine.le", { date: formatDayTime(finLe, lang) })}</time></p>{/if}
       {@render children?.()}
       <div class="actions">
-        {#if creer}<a class="b-creer" href={href("/salon/nouveau")} onclick={(e) => followLink(e, "/salon/nouveau")}>{t("salon.termine.creer")}</a>{/if}
+        {#if creer}<a class="b-creer" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")}>{t("salon.termine.creer")}</a>{/if}
         <button type="button" class="b-accueil" onclick={() => navigate("/")}>{t("salon.end.home")}</button>
       </div>
     </div>

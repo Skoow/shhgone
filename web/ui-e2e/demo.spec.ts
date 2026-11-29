@@ -98,10 +98,10 @@ test.describe("fr-FR", () => {
     });
   }
 
-  test("liens internes sous la base : « Tous les détails de sécurité » → /shhgone/securite, logo → /shhgone/", async ({ page, demo }) => {
+  test("liens internes sous la base : « Tous les détails de sécurité » → /shhgone/security, logo → /shhgone/", async ({ page, demo }) => {
     await page.goto(demo.url);
     await page.getByRole("link", { name: "Tous les détails de sécurité" }).click();
-    await expect(page).toHaveURL(`${demo.url}securite`);
+    await expect(page).toHaveURL(`${demo.url}security`);
     await expect(page.getByRole("note")).toHaveText(BANNER_FR); // sur toutes les pages
     // Téléphone : en-tête natif, « Retour » à la place du logo ; ordinateur : le logo.
     // Celui de l'en-tête : le pied de page a aussi un logo (même nom).
@@ -150,7 +150,7 @@ test.describe("fr-FR", () => {
         expect(s).not.toContain("#");
       }
       expect(demo.requests.every((r) => !("referer" in r.headers) || !r.headers.referer!.includes("#"))).toBe(true);
-      await page.goto(`${demo.url}securite`);
+      await page.goto(`${demo.url}security`);
       await page.goBack();
       await expect.poll(() => page.evaluate(() => location.href)).toBe(demo.url);
       expect(await storage(page)).toBe(0);
@@ -357,7 +357,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     await expect(page.locator("[data-receipt]")).toBeVisible();
     expect(await storage(page)).toBe(0);
     // Le lien collé à nouveau dans le même onglet : le partage n'existe plus.
-    // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/envoyer, D41-37),
+    // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/send, D41-37),
     // on l'ouvre en entier dans le même onglet, comme un lien collé dans la barre d'adresse.
     await page.evaluate((l) => (location.href = l), link);
     await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
@@ -375,7 +375,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     await page.getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Connexion impossible\u202f: le partage n'a pas été supprimé.")).toHaveCount(0);
-    // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/envoyer, D41-37),
+    // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/send, D41-37),
     // on l'ouvre en entier dans le même onglet, comme un lien collé dans la barre d'adresse.
     await page.evaluate((l) => (location.href = l), link);
     await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();

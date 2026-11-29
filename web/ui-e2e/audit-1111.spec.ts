@@ -65,7 +65,7 @@ test("I2 : Nouveau partage retire l'entrée de garde : Retour ne demande plus ri
 });
 
 test("note neuve : le curseur est dans Contenu (le titre est facultatif)", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   const note = page.getByRole("group", { name: "Créer sur place" }).getByRole("button", { name: "Note", exact: true });
   if (await note.isVisible().catch(() => false)) await note.click();
   else {
@@ -176,7 +176,7 @@ test("M16, M22, I2 : « Lien prêt » : heure de fin seule et arrondi dit ; h1 ;
 
 // M19 (pied : « Nettoyage automatique » et son « En savoir plus ») : réglage retiré ; son explication est dans la bulle du balai (envoi.spec.ts).
 test("M15 : Signaler indique le vrai bouton ; plus de « Nettoyage automatique » dans le pied ; captures", async ({ page, shh, isMobile }) => {
-  await page.goto(shh.origin + "/signaler");
+  await page.goto(shh.origin + "/report");
   await expect(page.getByText(/En bas du contenu, choisissez «[\s\u202f]?Signaler ce partage[\s\u202f]?»/)).toBeVisible();
   await shot(page, "m15-signaler", isMobile);
   const foot = page.locator("footer.foot");
@@ -196,7 +196,7 @@ test("M21 : cibles d'appui ≥ 44 px : liens du pied, balai « Nettoyer ce fichi
     });
   expect(await hit("footer.foot a.fl")).toBeGreaterThanOrEqual(44);
   // Fichier image laissé « Original » : le balai est proposé sur la ligne.
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   const chooser = openFilePicker(page);
   const { readFileSync } = await import("node:fs");
   await (await chooser).setFiles({ name: "IMG.jpg", mimeType: "image/jpeg", buffer: readFileSync(new URL("../src/media/fixtures/iphone-like.jpg", import.meta.url)) });

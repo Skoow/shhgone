@@ -17,13 +17,13 @@ import (
 func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 	t.Helper()
 	pass := passB64(n)
-	if w := e.do(req{method: "POST", path: "/api/paiement/commande", hdr: map[string]string{"X-Shh-Pass": pass}, body: e.preuve(t, corps, "")}); w.Code != 200 {
+	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": pass}, body: e.preuve(t, corps, "")}); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	c := e.p.vu[len(e.p.vu)-1]
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c.Commande, AvecCommande: true, Ref: fmt.Sprint("pi_", n),
 		Montant: paiement.Prix(c.Formule.Offre, c.Formule.Jours), Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/paiement/webhook/stripe", body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/stripe", body: []byte(`{}`)}), 200, `{}`)
 	e.p.evs = nil
 	return pass
 }
@@ -31,7 +31,7 @@ func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 // jetonsPour : n jetons du pass, faits côté client avec circl (le moteur fait de même).
 func (e envPaiement) jetonsPour(t *testing.T, pass, offre string, n int) []string {
 	t.Helper()
-	w := e.do(req{method: "GET", path: "/api/paiement/jetons/cles"})
+	w := e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
 	var cl struct {
 		V        int    `json:"v"`
 		Emetteur string `json:"emetteur"`
@@ -61,7 +61,7 @@ func (e envPaiement) jetonsPour(t *testing.T, pass, offre string, n int) []strin
 		}
 		reqs, msgs, states = append(reqs, enc.EncodeToString(append([]byte{0, 2, kid[31]}, bl...))), append(msgs, msg), append(states, st)
 	}
-	w = e.do(req{method: "POST", path: "/api/paiement/jetons", hdr: map[string]string{"X-Shh-Pass": pass}, body: mustJSON(map[string]any{"requetes": reqs})})
+	w = e.do(req{method: "POST", path: "/api/payment/tokens", hdr: map[string]string{"X-Shh-Pass": pass}, body: mustJSON(map[string]any{"requetes": reqs})})
 	var rep struct {
 		Offre    string   `json:"offre"`
 		Reponses []string `json:"reponses"`
@@ -186,7 +186,7 @@ func TestJetonSansPaiement(t *testing.T) {
 	h := k.createHdr()
 	h["Authorization"] = "PrivateToken token=AAAA"
 	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(1, 1, alt, shown))}), 400, `{"error":"bad_request"}`)
-	expect(t, e.do(req{method: "GET", path: "/api/paiement/jetons/cles"}), 404, `{"error":"not_found"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/payment/tokens/keys"}), 404, `{"error":"not_found"}`)
 }
 
 // TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand → 400.
@@ -194,10 +194,10 @@ func TestEmissionRefus(t *testing.T) {
 	e := newEnvPaiement(t)
 	h := map[string]string{"X-Shh-Pass": passB64(7)}
 	r := enc.EncodeToString(make([]byte, 259))
-	expect(t, e.do(req{method: "POST", path: "/api/paiement/jetons", hdr: h, body: mustJSON(map[string]any{"requetes": []string{}})}), 400, `{"error":"bad_request"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/paiement/jetons", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r, r, r, r, r, r}})}), 400, `{"error":"bad_request"}`)
-	e.do(req{method: "GET", path: "/api/paiement/jetons/cles"})
-	if w := e.do(req{method: "POST", path: "/api/paiement/jetons", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}); w.Code != 409 && w.Code != 400 {
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{}})}), 400, `{"error":"bad_request"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r, r, r, r, r, r}})}), 400, `{"error":"bad_request"}`)
+	e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
+	if w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}); w.Code != 409 && w.Code != 400 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

@@ -43,14 +43,14 @@ test.describe("fr-FR", () => {
     await noSettings(page);
     await fullFoot(page);
 
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await expect(page.getByRole("heading", { name: "Votre partage" })).toBeVisible();
     await noSettings(page);
     await fullFoot(page);
     // Ordinateur : l'écran d'envoi tient entier dans l'écran, le pied vient dessous.
     if (!isMobile) expect(await composerFits(page)).toBe(true);
 
-    await page.goto(shh.origin + "/securite");
+    await page.goto(shh.origin + "/security");
     await fullFoot(page);
     await expect(page.getByRole("button", { name: /^(Réglages|Settings)$/ })).toHaveCount(0);
 
@@ -68,7 +68,7 @@ test.describe("fr-FR", () => {
 
   test("pendant un envoi : pied affiché, liens désactivés avec leur raison", async ({ page, shh }) => {
     test.setTimeout(120_000);
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await addFile(page, "doc.bin", 6 * 1048576);
     await page.route(SEG, async (route) => {
       await sleep(1500);
@@ -92,7 +92,7 @@ test.describe("fr-FR", () => {
     await expect(f.getByRole("link", { name: "Shhgone, accueil" })).toHaveAttribute("aria-disabled", "true");
     for (const l of await f.getByRole("link").all()) await expect(l).toHaveAttribute("aria-disabled", "true");
     await sec.click({ force: true });
-    expect(new URL(page.url()).pathname).toBe("/envoyer");
+    expect(new URL(page.url()).pathname).toBe("/send");
     // Toujours en cours d'envoi (aucun écran quitté).
     await expect(page.getByRole("heading", { name: "Chiffrement et envoi" })).toBeVisible();
     await expect(readyHeading(page)).toBeVisible({ timeout: 90_000 });
@@ -106,7 +106,7 @@ test.describe("fr-FR", () => {
     await expect(page.locator("[data-ctas] button")).toHaveCount(4);
     await expect(page.locator('[data-make="room"]')).toContainText("bientôt");
     await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     // Téléphone : la feuille « Ajouter » s'ouvre ; ordinateur : la rangée « Créer sur place ».
     const scope = isMobile ? page.getByRole("dialog", { name: "Ajouter" }) : page.getByRole("group", { name: "Créer sur place" });
     const room = scope.getByRole("button", { name: /^Salon/ });
@@ -115,19 +115,19 @@ test.describe("fr-FR", () => {
     await expect(room).toContainText("bientôt");
     await expect(room).toBeInViewport(); // feuille du bas : attendre la fin de sa montée
     await room.click({ force: true }); // aria-disabled : un appui annonce « Bientôt », rien d'autre
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
   });
 
   test("ordinateur : plus de lumière au pointeur (contour lumineux gardé) ; « Créer sur place » en haut ; flèche sous le texte", async ({ page, shh, isMobile }) => {
     test.skip(isMobile, "ordinateur seulement (téléphone : feuille « Ajouter », inchangée)");
     // Le réceptacle n'est plus que sur la page d'envoi (carte de l'accueil, avec sa lumière
     // ambiante, retirée) : aucun projecteur au pointeur.
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await expect(page.locator(".vessel .spot, .vessel .spot-clip")).toHaveCount(0);
     await page.mouse.move(1000, 500);
     await expect(page.locator(".vessel.lit")).toHaveCount(0);
 
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     const make = page.getByRole("group", { name: "Créer sur place" });
     await expect(make).toBeVisible();
     const zone = page.locator(".dropzone.empty");
@@ -148,7 +148,7 @@ test.describe("fr-FR", () => {
 
 test("page courte sur grand écran : le pied de page touche le bas de l'écran, sans bande vide dessous", async ({ page, shh }) => {
   await page.setViewportSize({ width: 2000, height: 1300 });
-  await page.goto(shh.origin + "/envois");
+  await page.goto(shh.origin + "/shares");
   const f = foot(page);
   await expect(f).toBeVisible();
   const b = (await f.boundingBox())!;

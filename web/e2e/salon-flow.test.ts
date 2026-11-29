@@ -203,7 +203,7 @@ describe("salon : trois clients, vrai moteur", () => {
   });
 
   it("destruction par le créateur : 0x05 raison 2 chez tous, fermeture 1000", async () => {
-    const r = await fetch(`${srv.origin}/api/salons/detruire`, {
+    const r = await fetch(`${srv.origin}/api/rooms/destroy`, {
       method: "POST",
       headers: { "X-Shh-Manage": b64u(sGestion), "Content-Type": "application/json" },
       body: "{}",

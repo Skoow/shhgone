@@ -36,17 +36,17 @@ type salonAPI struct {
 var errCompteRequis = errors.New("compte requis")
 
 func (a salonAPI) routes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/salons", a.creer)
-	mux.HandleFunc("GET /api/salons/meta", a.meta)
-	mux.HandleFunc("POST /api/salons/rejoindre", a.rejoindre)
-	mux.HandleFunc("GET /api/salons/gestion", a.gestion)
-	mux.HandleFunc("POST /api/salons/reglages", a.reglages)
-	mux.HandleFunc("POST /api/salons/exclure", a.exclure)
-	mux.HandleFunc("POST /api/salons/detruire", a.detruire)
-	mux.HandleFunc("POST /api/salons/signaler", a.signaler)
-	mux.HandleFunc("GET /api/salons/ws", a.salonWS)
+	mux.HandleFunc("POST /api/rooms", a.creer)
+	mux.HandleFunc("GET /api/rooms/meta", a.meta)
+	mux.HandleFunc("POST /api/rooms/join", a.rejoindre)
+	mux.HandleFunc("GET /api/rooms/manage", a.gestion)
+	mux.HandleFunc("POST /api/rooms/settings", a.reglages)
+	mux.HandleFunc("POST /api/rooms/exclude", a.exclure)
+	mux.HandleFunc("POST /api/rooms/destroy", a.detruire)
+	mux.HandleFunc("POST /api/rooms/report", a.signaler)
+	mux.HandleFunc("GET /api/rooms/ws", a.salonWS)
 	if a.appels() {
-		mux.HandleFunc("POST /api/salons/appel", a.appel)
+		mux.HandleFunc("POST /api/rooms/call", a.appel)
 	}
 	a.routesPieces(mux)
 }
@@ -113,7 +113,7 @@ func failSalon(w http.ResponseWriter, err error) {
 	}
 }
 
-// creerBody : POST /api/salons. K_accès_s et S_gestion passent en en-tête (X-Shh-Access,
+// creerBody : POST /api/rooms. K_accès_s et S_gestion passent en en-tête (X-Shh-Access,
 // X-Shh-Manage) ; le serveur en calcule access_v et manage_v. members_can_destroy est exigé
 // (null ou absent → 400).
 type creerBody struct {
@@ -138,7 +138,7 @@ type creerBody struct {
 // entre-temps) : quota du jour rendu.
 //
 // SHH_COMPTES=1 (conception du compte §8.6) : X-Shh-Session exigé (sessionCreation, seule
-// lecture de cet en-tête hors des routes /api/compte/*) ; la ligne du salon garde le compte.
+// lecture de cet en-tête hors des routes /api/account/*) ; la ligne du salon garde le compte.
 // SHH_COMPTES=0 : l'en-tête n'est pas lu, création sans compte comme avant.
 func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 	if a.refusMaintenance(w) { // nouvelle création : refusée avant un redémarrage annoncé
@@ -205,7 +205,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 	}{secs(left)})
 }
 
-// meta : GET /api/salons/meta (X-Shh-Access). Inconnu, échu ou détruit : 404 uniforme.
+// meta : GET /api/rooms/meta (X-Shh-Access). Inconnu, échu ou détruit : 404 uniforme.
 func (a salonAPI) meta(w http.ResponseWriter, r *http.Request) {
 	ka, err := headerSecret(r, "X-Shh-Access")
 	if err != nil {
@@ -225,7 +225,7 @@ func (a salonAPI) meta(w http.ResponseWriter, r *http.Request) {
 	}{secs(m.ExpiresIn), b64.EncodeToString(m.Salt), m.KdfOps, m.KdfMem})
 }
 
-// rejoindre : POST /api/salons/rejoindre (X-Shh-Access, X-Shh-Manage facultatif pour le
+// rejoindre : POST /api/rooms/join (X-Shh-Access, X-Shh-Manage facultatif pour le
 // créateur, corps {proof}). Toute requête bien formée compte dans les entrées de l'heure
 // (20 par connexion, 60 par /48), mot de passe juste ou faux.
 func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
@@ -277,7 +277,7 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 		e.MaxMembers, e.MembersCanDestroy, e.BudgetLeft, a.appels()})
 }
 
-// gestion : GET /api/salons/gestion (X-Shh-Manage) ; present = sièges occupés.
+// gestion : GET /api/rooms/manage (X-Shh-Manage) ; present = sièges occupés.
 func (a salonAPI) gestion(w http.ResponseWriter, r *http.Request) {
 	sg, err := headerSecret(r, "X-Shh-Manage")
 	if err != nil {
@@ -298,7 +298,7 @@ func (a salonAPI) gestion(w http.ResponseWriter, r *http.Request) {
 // errQuotaSalon : quota de création de salons atteint (reglages, renouvellement : 429 limit).
 var errQuotaSalon = errors.New("quota de création de salons")
 
-// reglages : POST /api/salons/reglages (X-Shh-Manage ; corps {max_members?, renouveler_h?,
+// reglages : POST /api/rooms/settings (X-Shh-Manage ; corps {max_members?, renouveler_h?,
 // altcha?, hp?, shown_at?}, au moins un réglage) → {max_members, expires_in_s, depuis} (spec
 // 2026-11-13). Corps invalide, champs de la preuve sans renouveler_h : 400. X-Shh-Manage :
 // mêmes réponses fixes que gestion (absent ou mal formé 400, inconnu ou salon plus vivant
@@ -385,7 +385,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	}{res.MaxMembers, secs(res.ExpiresIn), res.Depuis})
 }
 
-// exclure : POST /api/salons/exclure (X-Shh-Manage, X-Shh-Access-New = K_accès_s' ; corps
+// exclure : POST /api/rooms/exclude (X-Shh-Manage, X-Shh-Access-New = K_accès_s' ; corps
 // {seat?, nonce_arrivee?, r, proof_v, salt, kdf_ops, kdf_mem}) → {} (spec §39.13.2).
 // X-Shh-Manage absent, mal formé ou d'aucun salon vivant (jeton de membre à sa
 // place) : 403 forbidden, avant même la lecture du corps. seat et nonce_arrivee tous deux
@@ -441,7 +441,7 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// detruire : POST /api/salons/detruire (X-Shh-Manage du créateur, ou X-Shh-Membre si
+// detruire : POST /api/rooms/destroy (X-Shh-Manage du créateur, ou X-Shh-Membre si
 // members_can_destroy ; exactement l'un des deux ; corps {reason?: "report"}) → {} (spec
 // §39.3.9). Ni l'un ni l'autre, ou membre sans la permission : 403 forbidden ; les deux,
 // en-tête mal formé, raison autre que "report" : 400 ; salon inconnu, échu ou détruit, jeton
@@ -524,7 +524,7 @@ func categorieDe(raw json.RawMessage) (uint8, error) {
 	return 0, errBadRequest
 }
 
-// signaler : POST /api/salons/signaler (X-Shh-Membre, corps {} ou {"categorie": 1..10}) → {} :
+// signaler : POST /api/rooms/report (X-Shh-Membre, corps {} ou {"categorie": 1..10}) → {} :
 // « Quitter et signaler ». Catégorie absente : 10 « Autre » ; comptée en mémoire seulement, sur
 // le salon vivant et dans les compteurs d'usage (conception du compte §21.10 ; jamais sur
 // disque) ; catégorie invalide : 400, aucun départ. Premier signalement d'un salon créé par un

@@ -10,10 +10,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
-// POST /api/salons/reglages (spec 2026-11-13) : places et renouvellement par le créateur.
+// POST /api/rooms/settings (spec 2026-11-13) : places et renouvellement par le créateur.
 
 func (e *env) reglages(hdr map[string]string, body map[string]any, remote string) *httptest.ResponseRecorder {
-	return e.do(req{method: "POST", path: "/api/salons/reglages", hdr: hdr, body: mustJSON(body), remote: remote})
+	return e.do(req{method: "POST", path: "/api/rooms/settings", hdr: hdr, body: mustJSON(body), remote: remote})
 }
 
 // renouveler : corps d'un renouvellement de h heures avec une preuve anti-robot neuve.
@@ -62,7 +62,7 @@ func TestReglagesSansGestionHTTP(t *testing.T) {
 	corps := e.corpsRenouveler(t, 1, "")
 	for _, h := range []map[string]string{nil, {"X-Shh-Manage": "x"}, manage(newKeys()),
 		{"X-Shh-Manage": enc.EncodeToString(k.acces)}} {
-		g := e.do(req{method: "GET", path: "/api/salons/gestion", hdr: h})
+		g := e.do(req{method: "GET", path: "/api/rooms/manage", hdr: h})
 		for _, b := range []map[string]any{{"max_members": 3}, corps} {
 			w := e.reglages(h, b, "")
 			if w.Code != g.Code || w.Body.String() != g.Body.String() {
@@ -115,7 +115,7 @@ func TestRenouvelerHTTP(t *testing.T) {
 	now := e.clk.Now().Unix()
 	exp := share.Ceil15(now + 6*3600)
 	expect(t, e.reglages(manage(k), b, ""), 200, reponseReglages(4, exp-now, seq))
-	gw := e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(k)})
+	gw := e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
 	expect(t, gw, 200, `{"expires_in_s":`+strconv.FormatInt(exp-now, 10)+`,"present":1}`)
 	// Même preuve rejouée : refusée (consommée par le succès).
 	expect(t, e.reglages(manage(k), b, ""), 400, badRequest)
@@ -143,7 +143,7 @@ func TestRenouvelerQuotaHTTP(t *testing.T) {
 	limite(e.reglages(manage(k), e.corpsRenouveler(t, 24, ""), ""))
 	k2 := newKeys()
 	alt, shown := e.captchaFor(t, "")
-	limite(e.do(req{method: "POST", path: "/api/salons", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}))
+	limite(e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}))
 	// Les places seules ne comptent pas.
 	expect(t, e.reglages(manage(k), map[string]any{"max_members": 3}, ""), 200, "")
 	// Une autre connexion : 5 renouvellements, puis 429 ; le lendemain, de nouveau permis.

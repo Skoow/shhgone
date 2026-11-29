@@ -15,7 +15,7 @@
   import PageHeader from "../ui/PageHeader.svelte";
   import { CONTACT_EMAIL, infoPage, type InfoName } from "./pages/content";
 
-  /** `section` : id d'une section ouverte au chargement (« /verifier » : la section de Sécurité). */
+  /** `section` : id d'une section ouverte au chargement (« /verify » : la section de Sécurité). */
   let { name, section }: { name: InfoName; section?: string } = $props();
   const page = $derived(infoPage(name, getLang()));
   const idOf = (b: { id?: string }, i: number) => b.id ?? `info-b-${i}`;
@@ -29,7 +29,7 @@
     current = id;
   }
 
-  // Ouverture à une section (« /verifier ») : une fois la page en place, sans animation.
+  // Ouverture à une section (« /verify ») : une fois la page en place, sans animation.
   $effect(() => {
     if (section === undefined) return;
     const id = section;

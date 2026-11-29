@@ -44,7 +44,7 @@ test("finition : pages d'information, pied, menu, erreurs", async ({ page, shh, 
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     await shot(page, isMobile, "menu");
   }
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   await expect(page.locator("h1")).toBeVisible();
   await shot(page, isMobile, "offres-page", true);
   await page.goto(shh.origin + "/nope");
@@ -53,7 +53,7 @@ test("finition : pages d'information, pied, menu, erreurs", async ({ page, shh, 
   await page.goto(`${shh.origin}/s#${KEY}`);
   await expect(page.locator("h1")).toBeVisible({ timeout: 20_000 });
   await shot(page, isMobile, "lien-invalide");
-  await page.goto(shh.origin + "/envois");
+  await page.goto(shh.origin + "/shares");
   await expect(page.locator("h1")).toBeVisible();
   await shot(page, isMobile, "envois-vide");
 });
@@ -61,7 +61,7 @@ test("finition : pages d'information, pied, menu, erreurs", async ({ page, shh, 
 test("finition : envoi, ouverture, contenu, suivi", async ({ page, shh, isMobile, browser }) => {
   test.setTimeout(180_000);
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await addText(page, "Le code de la porte est 4471. Le digicode change lundi.");
   const fc = await openFilePicker(page);
@@ -80,7 +80,7 @@ test("finition : envoi, ouverture, contenu, suivi", async ({ page, shh, isMobile
   await expect(readyHeading(page)).toBeVisible({ timeout: 120_000 });
   await page.unroute("**/api/**");
 
-  const sent = await sendShare(page, shh.origin + "/envoyer", { text: "Rendez-vous jeudi à 18 h.", files: [file("contrat.pdf")], isMobile });
+  const sent = await sendShare(page, shh.origin + "/send", { text: "Rendez-vous jeudi à 18 h.", files: [file("contrat.pdf")], isMobile });
 
   const vp = isMobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } };
   const { ctx: rc, page: r } = await freshPage(browser, { ...vp, locale: "fr-FR", reducedMotion: "reduce" });

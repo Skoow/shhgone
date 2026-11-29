@@ -18,7 +18,7 @@ export async function noViewTransition(page: Page) {
 }
 
 /**
- * Accueil : le bouton « Salon » du cadre d'envoi mène à la page d'envoi « /envoyer »
+ * Accueil : le bouton « Salon » du cadre d'envoi mène à la page d'envoi « /send »
  * sans rien lancer (salon : bientôt ; sur téléphone, il ouvre la feuille « Ajouter », refermée ici
  * pour partir du composeur vide) ; ailleurs (déjà dans le composeur), rien à faire.
  */
@@ -30,7 +30,7 @@ export async function enterComposer(page: Page) {
   const start = page.locator('[data-make="room"]').filter({ visible: true }).first();
   if (!(await start.isVisible().catch(() => false))) return;
   await start.click();
-  await expect(page).toHaveURL(/\/envoyer$/);
+  await expect(page).toHaveURL(/\/send$/);
   await noViewTransition(page);
   await closeAddSheet(page);
 }

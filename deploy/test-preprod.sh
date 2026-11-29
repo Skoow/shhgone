@@ -164,8 +164,8 @@ check "public : CSP sans script, style par l'empreinte de la page (sha256-$style
 	test "$(hdr "$work/h-pub" Content-Security-Policy)" = "default-src 'none'; style-src 'sha256-$style'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 check "page de maintenance : ni script ni ressource externe" bash -c "! grep -qiE '<script|src=|href=|@import|url\\(' '$here/maintenance.html'"
 for r in "GET /api/captcha" "POST /api/shares" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
-	"POST /API/PAIEMENT/WEBHOOK/STRIPE" "GET /api/paiement/webhook/stripe" "POST /api/paiement/webhook/faux" \
-	"POST /api/paiement/webhook/stripe/x" "POST /api/paiement/webhook/stripex" "GET /acces/$faux" "GET /acces/${jeton^^}" \
+	"POST /API/PAYMENT/WEBHOOK/STRIPE" "GET /api/payment/webhook/stripe" "POST /api/payment/webhook/faux" \
+	"POST /api/payment/webhook/stripe/x" "POST /api/payment/webhook/stripex" "GET /acces/$faux" "GET /acces/${jeton^^}" \
 	"GET /acces/${jeton%?}" "GET /acces/" "GET /acces/$jeton/x" "GET /x/acces/$jeton"; do
 	read -r m p <<<"$r"
 	check "public, $m ${p:0:40} : 503 maintenance" test "$(maint c1 -X "$m" "$P$p")" = 503-maintenance
@@ -192,15 +192,15 @@ done
 c1 -H "Cookie: a=1; __Host-shh_preprod=$jeton; b=2" -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Site: cross-site' \
 	-D "$work/h-ck" -o "$work/b-ck" "$P/offres/retour"
 check "témoin, navigation venue d'un autre site (retour de paiement) : relayé (200)" grep -q '^HTTP/[0-9.]* 200' "$work/h-ck"
-check "témoin : l'amont reçoit la requête, sans Cookie ni jeton" bash -c "grep -q '^GET /offres/retour' '$work/b-ck' && ! grep -qi '^cookie:' '$work/b-ck' && ! grep -qF '$jeton' '$work/b-ck'"
+check "témoin : l'amont reçoit la requête, sans Cookie ni jeton" bash -c "grep -q '^GET /pricing/return' '$work/b-ck' && ! grep -qi '^cookie:' '$work/b-ck' && ! grep -qF '$jeton' '$work/b-ck'"
 check "réponse relayée : X-Shhdrop-Etat: preprod" test "$(hdr "$work/h-ck" X-Shhdrop-Etat)" = preprod
 c1 -X PUT -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: Bearer jeton-du-site' -D "$work/h-br" -o "$work/b-br" "$P/api/shares/segments/0"
 check "témoin + Authorization: Bearer (envoi d'un segment) : relayé, Authorization transmis tel quel" \
 	bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-br' && grep -q '^PUT /api/shares/segments/0' '$work/b-br' && grep -qixF 'Authorization: [Bearer jeton-du-site]' '$work/b-br'"
 check "témoin + Authorization: PrivateToken (appel du salon) : relayé" \
-	test "$(code c1 -X POST -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: PrivateToken token=abc' "$P/api/salons/appel")" = 200
-check "témoin, mise à niveau WebSocket (GET /api/salons/ws) : relayée" \
-	test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Mode: websocket' -H 'Sec-Fetch-Site: same-origin' "$P/api/salons/ws")" = 200
+	test "$(code c1 -X POST -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: PrivateToken token=abc' "$P/api/rooms/call")" = 200
+check "témoin, mise à niveau WebSocket (GET /api/rooms/ws) : relayée" \
+	test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Mode: websocket' -H 'Sec-Fetch-Site: same-origin' "$P/api/rooms/ws")" = 200
 check "témoin faux : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=$faux" "$P/")" = 503-maintenance
 check "témoin tronqué : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=${jeton%?}" "$P/")" = 503-maintenance
 check "témoin vide : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=" "$P/")" = 503-maintenance
@@ -218,17 +218,17 @@ check "jeton vide dans la configuration : /acces/ → 503, aucun témoin" \
 
 # --- 5. Webhooks ----------------------------------------------------------------------------------
 for p in stripe paypal nowpayments; do
-	c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/paiement/webhook/$p"
-	check "webhook $p (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/paiement/webhook/$p\$' '$work/b-wh'"
+	c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/payment/webhook/$p"
+	check "webhook $p (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/payment/webhook/$p\$' '$work/b-wh'"
 done
 
 # --- 6. Sec-Fetch-Site ne suffit pas (risque PP1) ------------------------------------------------
 # Le site envoie tout en credentials: "same-origin" : ses appels portent le témoin.
 for m in cors no-cors same-origin websocket; do
 	check "Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: $m, sans témoin : 503" \
-		test "$(maint c1 -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/salons/x")" = 503-maintenance
+		test "$(maint c1 -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/rooms/x")" = 503-maintenance
 	check "Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: $m, avec le témoin : relayé (200)" \
-		test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/salons/x")" = 200
+		test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/rooms/x")" = 200
 done
 
 # --- 7. Cache, et production inchangée --------------------------------------------------------------

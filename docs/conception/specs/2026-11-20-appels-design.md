@@ -49,7 +49,7 @@ Les apps natives utiliseront les mêmes messages : WebRTC existe sur iOS et Andr
 
 ## 4. Déroulement (site, `web/src/salon/appel.ts`)
 
-1. **Entrer.** Le micro (et la caméra) sont demandés, puis les identifiants du relais (`POST /api/salons/appel`, d'abord sans jeton ; sur 402 seulement, avec un jeton anonyme : §5.1). Sans l'un des deux : pas d'appel, rien ne reste allumé. **Lancer** un appel (aucun appel en cours) sans pass payé sur l'appareil : ni micro ni requête, l'écran explique « Réservé aux offres Plus et Pro » avec un lien vers `/offres` (ouvert dans un autre onglet, le salon reste ouvert).
+1. **Entrer.** Le micro (et la caméra) sont demandés, puis les identifiants du relais (`POST /api/rooms/call`, d'abord sans jeton ; sur 402 seulement, avec un jeton anonyme : §5.1). Sans l'un des deux : pas d'appel, rien ne reste allumé. **Lancer** un appel (aucun appel en cours) sans pass payé sur l'appareil : ni micro ni requête, l'écran explique « Réservé aux offres Plus et Pro » avec un lien vers `/pricing` (ouvert dans un autre onglet, le salon reste ouvert).
 2. **Se dire présent.** `appel_present` part aussitôt, puis toutes les 15 s. Un participant muet 40 s est retiré.
 3. **Se connecter.** Entre deux sièges, **le plus petit numéro propose**, l'autre répond : jamais deux offres croisées. Une offre venue d'un siège plus grand est ignorée.
 4. **Deux appels lancés en même temps.** Le plus petit identifiant l'emporte ; l'autre s'y rallie.
@@ -75,13 +75,13 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 
 ## 5. Serveur (`server/internal/api/handlers_salon_appel.go`)
 
-- `POST /api/salons/appel` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s}`. Route absente sans relais configuré **ou sans paiement** (§5.1).
+- `POST /api/rooms/call` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s}`. Route absente sans relais configuré **ou sans paiement** (§5.1).
 - Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<16 octets aléatoires>`, mot de passe = `base64(HMAC-SHA1(secret, nom))`. Le nom ne désigne ni salon, ni siège, ni compte. Valables 6 heures au plus, **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
 - `rejoindre` répond `calls: true` quand le relais **et** les jetons anonymes (paiement ouvert) sont configurés : le site n'affiche les boutons que dans ce cas.
 
 ### 5.1 Appels réservés aux offres Plus et Pro
 
-**Règle.** Les appels d'un salon sont **fermés** à sa création. Un membre qui a Plus ou Pro les **ouvre** en présentant un jeton anonyme (Privacy Pass, RFC 9578 type 2, le même que pour les partages payants : conception du paiement §7) sur `POST /api/salons/appel` ; le jeton est dépensé et les appels restent ouverts **pour tous les membres du salon, jusqu'à sa fin**. Appels déjà ouverts : aucun jeton n'est lu ni dépensé.
+**Règle.** Les appels d'un salon sont **fermés** à sa création. Un membre qui a Plus ou Pro les **ouvre** en présentant un jeton anonyme (Privacy Pass, RFC 9578 type 2, le même que pour les partages payants : conception du paiement §7) sur `POST /api/rooms/call` ; le jeton est dépensé et les appels restent ouverts **pour tous les membres du salon, jusqu'à sa fin**. Appels déjà ouverts : aucun jeton n'est lu ni dépensé.
 
 | Cas | Réponse |
 |---|---|
@@ -100,7 +100,7 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 2. **Audio seul et vidéo : même règle.** Plus et Pro comprennent tous deux `appel_audio` et `appel_video` (décision du 24 novembre, `offres.go`). Le serveur ne voit pas si de l'image passe (média chiffré de bout en bout par DTLS-SRTP, à travers le relais) : une règle par média ne serait pas vérifiable. Le serveur exige donc `appel_audio` ; caméra allumée ou non reste un choix de chaque participant. Si une offre future n'avait que l'audio, il faudrait un autre mécanisme (le site seul ne le garantirait pas).
 3. **Paiement fermé : pas d'appels du tout**, plutôt que des boutons qui mèneraient à une offre impossible à acheter (règle d'honnêteté, spécification §38.1 ; conception du paiement §11 : « jamais vendus ni promis comme disponibles » tant qu'on ne peut pas les obtenir). Aucun drapeau de plus : la condition est `relais configuré ET SHH_PAIEMENT=1` (`salonAPI.appels`).
 
-**Site.** Le portefeuille de l'appareil (`web/src/paiement/appel.ts`) dit, **sans requête**, si un pass payé est gardé (état gardé du jour s'il existe : échu, révoqué ou sans le droit ne compte pas). La demande d'identifiants part d'abord sans jeton ; sur 402 seulement, un jeton est pris (d'abord un jeton gardé « mûr », sinon un lot obtenu tout de suite) et la même demande repart avec lui (`web/src/salon/appel-offre.ts`) ; ensuite, réapprovisionnement à une heure tirée au hasard (S16). Sans jeton : « Réservé aux offres Plus et Pro » et le lien vers `/offres`.
+**Site.** Le portefeuille de l'appareil (`web/src/paiement/appel.ts`) dit, **sans requête**, si un pass payé est gardé (état gardé du jour s'il existe : échu, révoqué ou sans le droit ne compte pas). La demande d'identifiants part d'abord sans jeton ; sur 402 seulement, un jeton est pris (d'abord un jeton gardé « mûr », sinon un lot obtenu tout de suite) et la même demande repart avec lui (`web/src/salon/appel-offre.ts`) ; ensuite, réapprovisionnement à une heure tirée au hasard (S16). Sans jeton : « Réservé aux offres Plus et Pro » et le lien vers `/pricing`.
 
 **Ce que voit le serveur, en plus** : qu'un siège de ce salon a dépensé, à cette heure, un jeton Plus ou Pro (l'offre se lit à la clé), jamais lequel des pass. **Limites, écrites aussi sur la page Confidentialité** : (a) si c'est le **créateur** qui ouvre, le serveur, qui connaît le compte du créateur, apprend que ce compte a Plus ou Pro (pas quel pass) ; (b) S16 résiduel : sans jeton en réserve, l'émission (qui présente le pass) et la dépense se suivent de quelques secondes et peuvent être rapprochées par l'heure, ce qui relierait ce pass à ce salon ; (c) un jeton ouvre les appels d'un salon de 24 h au plus aujourd'hui : il est pris sur la réserve des partages payants (30 par période pour Plus, 100 pour Pro ; 10 ou 20 émis par jour au plus).
 

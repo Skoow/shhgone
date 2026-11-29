@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STAY_MARK, createLeaveGuard, type HistoryWindow } from "./leave-guard";
 
 /** Historique factice : pile d'entrées (état, chemin) ; back() et go() rendent un popstate (asynchrone dans un vrai navigateur, ici à la demande). */
-function fakeWindow(path = "/envoyer") {
+function fakeWindow(path = "/send") {
   const stack: { state: unknown; path: string }[] = [{ state: null, path: "/" }, { state: null, path }];
   let at = 1;
   const pops: number[] = [];
@@ -48,7 +48,7 @@ describe("garde de sortie", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(onleave).not.toHaveBeenCalled();
     expect(f.at()).toBe(2); // entrée de garde remise
-    expect(f.w.location.pathname).toBe("/envoyer");
+    expect(f.w.location.pathname).toBe("/send");
   });
 
   it("confirmation : onleave, puis le vrai retour (un back() de plus), qui passe ensuite normalement", () => {
@@ -70,7 +70,7 @@ describe("garde de sortie", () => {
     g.arm({ confirm: () => false, onleave: vi.fn() });
     f.travel(2); // « / »
     expect(g.onPop()).toBe(true);
-    expect(f.w.location.pathname).toBe("/envoyer");
+    expect(f.w.location.pathname).toBe("/send");
     const onleave = vi.fn();
     const f2 = fakeWindow();
     const g2 = createLeaveGuard(f2.w);
@@ -99,7 +99,7 @@ describe("garde de sortie", () => {
     const f = fakeWindow();
     const g = createLeaveGuard(f.w);
     const off = g.arm({ confirm: () => false, onleave: vi.fn() });
-    f.w.history.pushState(null, "", "/securite");
+    f.w.history.pushState(null, "", "/security");
     off();
     expect(f.pops).toEqual([]);
   });

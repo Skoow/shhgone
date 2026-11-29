@@ -102,27 +102,27 @@ func TestRefusUniforme(t *testing.T) {
 		t.Fatalf("statut de référence %d", ref.Code)
 	}
 	cas := map[string]req{
-		"sans jeton":              {method: "GET", path: "/api/etat"},
-		"jeton faux":              {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}},
-		"un caractère faux":       {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:63] + "0"}}},
-		"trop court":              {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:10]}}},
-		"trop long":               {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer " + jeton + "0"}}},
-		"vide":                    {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer "}}},
-		"sans Bearer":             {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", jeton}}},
-		"Basic":                   {method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
-		"deux en-têtes":           {method: "GET", path: "/api/etat", hdr: [][2]string{bon(), bon()}},
-		"geler sans jeton":        {method: "POST", path: "/api/geler"},
-		"détruire sans jeton":     {method: "POST", path: "/api/detruire", corps: "https://x/#abc"},
+		"sans jeton":              {method: "GET", path: "/api/state"},
+		"jeton faux":              {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}},
+		"un caractère faux":       {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:63] + "0"}}},
+		"trop court":              {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton[:10]}}},
+		"trop long":               {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + jeton + "0"}}},
+		"vide":                    {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer "}}},
+		"sans Bearer":             {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", jeton}}},
+		"Basic":                   {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
+		"deux en-têtes":           {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
+		"geler sans jeton":        {method: "POST", path: "/api/freeze"},
+		"détruire sans jeton":     {method: "POST", path: "/api/destroy", corps: "https://x/#abc"},
 		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
-		"mauvaise méthode":        {method: "GET", path: "/api/geler", hdr: [][2]string{bon()}},
-		"mauvaise méthode 2":      {method: "POST", path: "/api/etat", hdr: [][2]string{bon()}},
-		"paramètre d'URL":         {method: "GET", path: "/api/etat?x=1", hdr: [][2]string{bon()}},
-		"jeton dans l'URL":        {method: "GET", path: "/api/etat?token=" + jeton},
-		"pair distant":            {method: "GET", path: "/api/etat", pair: "203.0.113.7:5000", hdr: [][2]string{bon()}},
+		"mauvaise méthode":        {method: "GET", path: "/api/freeze", hdr: [][2]string{bon()}},
+		"mauvaise méthode 2":      {method: "POST", path: "/api/state", hdr: [][2]string{bon()}},
+		"paramètre d'URL":         {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
+		"jeton dans l'URL":        {method: "GET", path: "/api/state?token=" + jeton},
+		"pair distant":            {method: "GET", path: "/api/state", pair: "203.0.113.7:5000", hdr: [][2]string{bon()}},
 		"pair distant, page":      {method: "GET", path: "/", pair: "203.0.113.7:5000"},
-		"pair IPv6 distant":       {method: "GET", path: "/api/etat", pair: "[2001:db8::1]:5000", hdr: [][2]string{bon()}},
+		"pair IPv6 distant":       {method: "GET", path: "/api/state", pair: "[2001:db8::1]:5000", hdr: [][2]string{bon()}},
 		"relayée par Caddy, page": {method: "GET", path: "/", hdr: [][2]string{{"X-Shh-Client-IP", "203.0.113.7"}}},
-		"relayée par Caddy":       {method: "GET", path: "/api/etat", hdr: [][2]string{bon(), {"X-Shh-Client-IP", "203.0.113.7"}}},
+		"relayée par Caddy":       {method: "GET", path: "/api/state", hdr: [][2]string{bon(), {"X-Shh-Client-IP", "203.0.113.7"}}},
 	}
 	for nom, q := range cas {
 		w := b.faire(q)
@@ -157,23 +157,23 @@ func TestPasDeWipe(t *testing.T) {
 func TestEtatEtActions(t *testing.T) {
 	b := nouveauBanc()
 	b.etat = func() (State, error) { return State{Sante: Sante{Gele: true, Go: "go1.x"}}, nil }
-	w := b.faire(req{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	var st State
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.Gele || st.Salon != nil {
 		t.Fatalf("état : %d %s", w.Code, w.Body.String())
 	}
 	// Pair de confiance (la machine, par où arrive le tunnel dans le conteneur de production).
-	if w := b.faire(req{method: "GET", path: "/api/etat", pair: "172.30.53.1:999", hdr: [][2]string{bon()}}); w.Code != 200 {
+	if w := b.faire(req{method: "GET", path: "/api/state", pair: "172.30.53.1:999", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatalf("pair de confiance refusé : %d", w.Code)
 	}
-	if w := b.faire(req{method: "POST", path: "/api/geler", hdr: [][2]string{bon()}}); w.Code != 200 || b.gels != 1 {
+	if w := b.faire(req{method: "POST", path: "/api/freeze", hdr: [][2]string{bon()}}); w.Code != 200 || b.gels != 1 {
 		t.Fatalf("geler : %d %d", w.Code, b.gels)
 	}
-	if w := b.faire(req{method: "POST", path: "/api/degeler", hdr: [][2]string{bon()}}); w.Code != 200 || b.degels != 1 {
+	if w := b.faire(req{method: "POST", path: "/api/unfreeze", hdr: [][2]string{bon()}}); w.Code != 200 || b.degels != 1 {
 		t.Fatalf("dégeler : %d %d", w.Code, b.degels)
 	}
 	b.etat = func() (State, error) { return State{}, errors.New("base /data/blobs/IDSECRET illisible") }
-	w = b.faire(req{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}})
+	w = b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	if w.Code != 500 || strings.Contains(w.Body.String(), "IDSECRET") {
 		t.Fatalf("erreur d'état : %d %s", w.Code, w.Body.String())
 	}
@@ -184,12 +184,12 @@ func TestDetruire(t *testing.T) {
 	b := nouveauBanc()
 	lien := "https://shhgone.com/#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	// Dans l'URL : refusé comme une route inconnue, Destroy jamais appelé.
-	for _, p := range []string{"/api/detruire?lien=" + lien[:20], "/api/detruire/" + lien[len(lien)-43:]} {
+	for _, p := range []string{"/api/destroy?lien=" + lien[:20], "/api/destroy/" + lien[len(lien)-43:]} {
 		if w := b.faire(req{method: "POST", path: p, hdr: [][2]string{bon()}}); w.Code != 404 || b.destructs != 0 {
 			t.Fatalf("%s : %d, %d appels", p, w.Code, b.destructs)
 		}
 	}
-	w := b.faire(req{method: "POST", path: "/api/detruire", corps: lien, hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "POST", path: "/api/destroy", corps: lien, hdr: [][2]string{bon()}})
 	if w.Code != 200 || w.Body.String() != `{"detruit":"partage"}` || b.lien != lien {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -209,13 +209,13 @@ func TestDetruire(t *testing.T) {
 		{"", errors.New("fichier /data/salons/IDSECRET"), 500, `{"error":"internal"}`},
 	} {
 		b.detruire = func([]byte) (string, error) { return c.kind, c.err }
-		w := b.faire(req{method: "POST", path: "/api/detruire", corps: lien, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/destroy", corps: lien, hdr: [][2]string{bon()}})
 		if w.Code != c.code || w.Body.String() != c.body {
 			t.Errorf("%v : %d %s", c.err, w.Code, w.Body.String())
 		}
 	}
 	n := b.destructs
-	w = b.faire(req{method: "POST", path: "/api/detruire", corps: strings.Repeat("a", maxLink+1), hdr: [][2]string{bon()}})
+	w = b.faire(req{method: "POST", path: "/api/destroy", corps: strings.Repeat("a", maxLink+1), hdr: [][2]string{bon()}})
 	if w.Code != 400 || b.destructs != n {
 		t.Fatalf("corps trop long : %d", w.Code)
 	}
@@ -225,12 +225,12 @@ func TestDetruire(t *testing.T) {
 func TestPaniqueContenue(t *testing.T) {
 	b := nouveauBanc()
 	b.etat = func() (State, error) { panic("boum IDSECRET") }
-	w := b.faire(req{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	if w.Code != 500 || strings.Contains(w.Body.String(), "IDSECRET") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	b.etat = nil
-	if w := b.faire(req{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}}); w.Code != 200 {
+	if w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatalf("après la panique : %d", w.Code)
 	}
 }
@@ -332,7 +332,7 @@ func TestHoteControle(t *testing.T) {
 		"localhost:", "localhost:99999", "localhost:0x50", "localhost:9191:9191", "localhost:9191 ", " localhost:9191",
 		"localhost.", "localhost:9191/", "user@localhost:9191", "0.0.0.0:9191"} {
 		for _, q := range []req{{method: "GET", path: "/"}, {method: "GET", path: "/admin.js"},
-			{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/geler", hdr: [][2]string{bon()}}} {
+			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/freeze", hdr: [][2]string{bon()}}} {
 			q.hote = h
 			w := b.faire(q)
 			if w.Code != ref.Code || !bytes.Equal(w.Body.Bytes(), ref.Body.Bytes()) || !reflect.DeepEqual(w.Header(), ref.Header()) {
@@ -348,7 +348,7 @@ func TestHoteControle(t *testing.T) {
 		if w := b.faire(req{method: "GET", path: "/", hote: h}); w.Code != 200 {
 			t.Errorf("Host %q : page refusée (%d)", h, w.Code)
 		}
-		if w := b.faire(req{method: "GET", path: "/api/etat", hote: h, hdr: [][2]string{bon()}}); w.Code != 200 {
+		if w := b.faire(req{method: "GET", path: "/api/state", hote: h, hdr: [][2]string{bon()}}); w.Code != 200 {
 			t.Errorf("Host %q : état refusé (%d)", h, w.Code)
 		}
 	}
@@ -377,8 +377,8 @@ func TestFreinApresJetonFaux(t *testing.T) {
 	av, avMax := delaiFaux, delaiFauxMax
 	delaiFaux, delaiFauxMax = pas, plafond
 	defer func() { delaiFaux, delaiFauxMax = av, avMax }()
-	faux := req{method: "GET", path: "/api/etat", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}}
-	juste := req{method: "GET", path: "/api/etat", hdr: [][2]string{bon()}}
+	faux := req{method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Bearer " + strings.Repeat("f", 64)}}}
+	juste := req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}
 	duree := func(b *banc, q req) (time.Duration, int) {
 		t0 := time.Now()
 		w := b.faire(q)

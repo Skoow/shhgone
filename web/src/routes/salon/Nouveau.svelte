@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Création d'un salon (« /salon/nouveau », spec §39.6) : durée, places, bascule
+  // Création d'un salon (« /room/new », spec §39.6) : durée, places, bascule
   // « Les participants peuvent détruire le salon », « Garder dans mon historique ». Compte exigé
   // (D42-26, conception compte §10.4) : sans session, l'écran explique le salon (vitrine fictive,
   // Vitrine.svelte : aucun moteur ni requête) et mène à l'inscription ou à la connexion
-  // (« ?suite=salon ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est
+  // (« ?next=room ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est
   // tiré sur l'appareil (forme générée seulement).
   // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
   import { t, getLang } from "../../i18n/i18n.svelte";
@@ -67,7 +67,7 @@
       erreur = e;
       return;
     }
-    navigate("/salon");
+    navigate("/room");
   }
 
   function texteErreur(e: ErreurCreation): string {
@@ -104,8 +104,8 @@
         </ul>
         <!-- Liens de navigation : l'élément reste <a> ; « Créer un compte » en principal. -->
         <div class="entrer">
-          <a class="b-entrer principal" data-inscription href={href("/compte/inscription?suite=salon")} onclick={(e) => followLink(e, "/compte/inscription?suite=salon")}>{t("account.signup.title")}</a>
-          <a class="lien" data-connexion href={href("/compte/connexion?suite=salon")} onclick={(e) => followLink(e, "/compte/connexion?suite=salon")}>{t("salon.vitrine.login")}</a>
+          <a class="b-entrer principal" data-inscription href={href("/account/sign-up?next=room")} onclick={(e) => followLink(e, "/account/sign-up?next=room")}>{t("account.signup.title")}</a>
+          <a class="lien" data-connexion href={href("/account/sign-in?next=room")} onclick={(e) => followLink(e, "/account/sign-in?next=room")}>{t("salon.vitrine.login")}</a>
         </div>
         <!-- Rejoindre sans compte (D42-26 (2)) : carte à part, « sans compte » mis en avant. -->
         <aside class="rejoindre" data-rejoindre aria-labelledby="salon-rejoindre-t">

@@ -115,7 +115,7 @@ test.describe("fr-FR", () => {
     await expect(page.getByRole("button", { name: "Coller" })).toHaveCount(0);
 
     await browse(page, [PHOTOS[0]!]);
-    // Page d'envoi « /envoyer » (D41-37) : le composeur était déjà là, le focus reste où il est.
+    // Page d'envoi « /send » (D41-37) : le composeur était déjà là, le focus reste où il est.
     await expect(page.getByRole("heading", { level: 2, name: "Votre partage" })).toBeVisible();
     await browse(page, MIXED.slice(1));
     await addNote(page, "Le code de la porte est 4512B.\nÀ ce soir !", "Code de la porte");
@@ -277,7 +277,7 @@ test.describe("fr-FR", () => {
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
     const want = createHash("sha256").update(readFileSync(f("contrat.pdf"))).digest("hex");
     await expect(page.locator(`[data-sha256="${want}"]`).filter({ visible: true })).toHaveCount(1);
-    // Liste non vide : /offres s'ouvre dans un nouvel onglet (la liste resterait sinon perdue).
+    // Liste non vide : /pricing s'ouvre dans un nouvel onglet (la liste resterait sinon perdue).
     await expect(cur.getByRole("link", { name: /^Voir les offres/ })).toHaveAttribute("target", "_blank");
     expect((await cur.getByRole("link", { name: /^Voir les offres/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44); // cible d'appui
     const opts = await options(page, isMobile);
@@ -675,7 +675,7 @@ test.describe("en-US", () => {
     await page.goto(shh.origin + "/en");
     // « Get started » mène à la page d'envoi (D41-37) ; puis « Add » (téléphone) ou la zone de dépôt.
     await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(/\/envoyer$/);
+    await expect(page).toHaveURL(/\/send$/);
     await closeAddSheet(page);
     const chooser = page.waitForEvent("filechooser");
     if (isMobile) {

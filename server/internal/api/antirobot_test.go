@@ -84,9 +84,9 @@ func TestAntiRobotInscriptionDebut(t *testing.T) {
 	e := newEnvCompte(t)
 	const ip = "203.0.113.140:1"
 	usee := e.preuve(t, ip, map[string]any{})
-	expect(t, e.do(req{method: "POST", path: "/api/compte/inscription/debut", remote: ip, body: mustJSON(usee)}), 200, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip, body: mustJSON(usee)}), 200, "")
 	for _, c := range e.preuvesRefusees(t, ip, usee) {
-		w := e.do(req{method: "POST", path: "/api/compte/inscription/debut", remote: ip, body: mustJSON(c.champ)})
+		w := e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip, body: mustJSON(c.champ)})
 		if w.Code != 400 || w.Body.String() != badRequest {
 			t.Fatalf("%s : %d %q", c.nom, w.Code, w.Body.String())
 		}
@@ -94,7 +94,7 @@ func TestAntiRobotInscriptionDebut(t *testing.T) {
 	// Échue (2 min) : refusée.
 	alt, shown := e.captchaFor(t, ip)
 	e.clk.Add(2 * time.Minute)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/inscription/debut", remote: ip,
+	expect(t, e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip,
 		body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})}), 400, badRequest)
 }
 
@@ -107,7 +107,7 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 	in := e.inscrire(t, ip, "lea")
 	usee := e.preuve(t, ip, map[string]any{})
 	debut := func() (string, []byte) {
-		w := e.do(req{method: "POST", path: "/api/compte/connexion/debut", remote: ip, body: []byte(`{}`)})
+		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: ip, body: []byte(`{}`)})
 		expect(t, w, 200, "")
 		etape, opts := etapeOptions(t, w.Body.Bytes())
 		cred, err := in.auth.Obtenir(opts, origineCompte, in.pk)
@@ -120,24 +120,24 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 		return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}
 	}
 	etape, cred := debut()
-	expect(t, e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: ip, body: mustJSON(avec(corps(etape, cred), usee))}), 200, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(avec(corps(etape, cred), usee))}), 200, "")
 	etape, cred = debut()
 	refus := e.preuvesRefusees(t, ip, usee)
 	for len(refus) < limits.EchecsConnexionPer64+1 { // plus de refus que d'échecs permis
 		refus = append(refus, refus[0])
 	}
 	for _, c := range refus {
-		w := e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: ip, body: mustJSON(avec(corps(etape, cred), c.champ))})
+		w := e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(avec(corps(etape, cred), c.champ))})
 		if w.Code != 400 || w.Body.String() != badRequest {
 			t.Fatalf("%s : %d %q", c.nom, w.Code, w.Body.String())
 		}
 	}
 	alt, shown := e.captchaFor(t, ip)
 	e.clk.Add(2 * time.Minute)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: ip,
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip,
 		body: mustJSON(avec(corps(etape, cred), map[string]any{"altcha": alt, "hp": "", "shown_at": shown}))}), 400, badRequest)
 	// Même étape, même assertion, bonne preuve : connectée (étape gardée, aucun échec compté).
-	expect(t, e.do(req{method: "POST", path: "/api/compte/connexion/fin", remote: ip,
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip,
 		body: mustJSON(e.preuve(t, ip, corps(etape, cred)))}), 200, "")
 }
 
@@ -151,27 +151,27 @@ func TestAntiRobotRecup(t *testing.T) {
 		return map[string]any{"a_r": ar, "persistante": false, "etiquette": ""}
 	}
 	usee := e.preuve(t, ip, map[string]any{})
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: ip, body: mustJSON(avec(corps(in.aR), usee))}), 200, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(avec(corps(in.aR), usee))}), 200, "")
 	refus := e.preuvesRefusees(t, ip, usee)
 	for len(refus) < limits.RecupPer64+1 {
 		refus = append(refus, refus[0])
 	}
 	for _, c := range refus {
-		w := e.do(req{method: "POST", path: "/api/compte/recup", remote: ip, body: mustJSON(avec(corps(in.aR), c.champ))})
+		w := e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(avec(corps(in.aR), c.champ))})
 		if w.Code != 400 || w.Body.String() != badRequest {
 			t.Fatalf("%s : %d %q", c.nom, w.Code, w.Body.String())
 		}
 	}
 	alt, shown := e.captchaFor(t, ip)
 	e.clk.Add(2 * time.Minute)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: ip,
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(avec(corps(in.aR), map[string]any{"altcha": alt, "hp": "", "shown_at": shown}))}), 400, badRequest)
 	// Aucun essai compté : la bonne clé passe encore (2e essai de l'heure).
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: ip, body: mustJSON(e.preuve(t, ip, corps(in.aR)))}), 200, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(e.preuve(t, ip, corps(in.aR)))}), 200, "")
 	// Clé inconnue : 403, et le défi suivant de cette connexion est deux fois plus long.
 	const autre = "203.0.113.144:1"
 	avant, _ := e.defiBrut(t, autre)
-	expect(t, e.do(req{method: "POST", path: "/api/compte/recup", remote: autre,
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: autre,
 		body: mustJSON(e.preuve(t, autre, corps(enc.EncodeToString(rnd(32)))))}), 403, `{"error":"identifiants"}`)
 	apres, _ := e.defiBrut(t, autre)
 	if apres.MaxNumber != 2*avant.MaxNumber {
@@ -191,7 +191,7 @@ func TestAntiRobotSalonFausseReutiliseeEchue(t *testing.T) {
 	e, _ := salonEnv(t)
 	post := func(alt, shown string) *httptest.ResponseRecorder {
 		k := newKeys()
-		return e.do(req{method: "POST", path: "/api/salons", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
+		return e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
 	}
 	ch, shown := envCompte{env: e}.defiBrut(t, "")
 	e.clk.Add(3 * time.Second)

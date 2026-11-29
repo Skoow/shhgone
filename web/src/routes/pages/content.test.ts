@@ -160,7 +160,7 @@ describe("textes publics et compte par passkey", () => {
   });
 
   test("accueil : la carte « Aucune identité demandée » ne parle du compte qu'avec __COMPTES__", () => {
-    expect(fr["home.priv.account.p"]).not.toMatch(/salon|empreinte|en clair/u);
+    expect(fr["home.priv.account.p"]).not.toMatch(/room|empreinte|en clair/u);
     expect(fr["home.priv.account.p.comptes"]).toMatch(/Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey\./u);
     expect(en["home.priv.account.p.comptes"]).toMatch(/To create a room, an account with neither email nor password, using a passkey\./u);
   });
@@ -239,7 +239,7 @@ describe("Confidentialité : section paiement", () => {
 });
 
 // « Vérifier cette version » (spec §28.4, §28.8 C1 et C7) : section de la page Sécurité (25
-// novembre, demande du propriétaire), même contenu que l'ancienne page « /verifier ».
+// novembre, demande du propriétaire), même contenu que l'ancienne page « /verify ».
 describe("section « Vérifier cette version » de la page Sécurité", () => {
   const section = (lang: "fr" | "en", comptes = false) => infoPage("securite", lang, comptes).blocks.find((b) => b.id === "verifier")!;
   const sub = (lang: "fr" | "en", id: string) => section(lang).sub!.find((s) => s.id === id)!;
@@ -307,8 +307,8 @@ describe("section « Vérifier cette version » de la page Sécurité", () => {
     }
   });
 
-  test("« Ce que Shhgone ne peut pas faire » mène à la section, sans « # » (adresse /verifier)", () => {
-    for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).blocks.find((b) => b.id === "limites")?.link).toMatchObject({ path: "/verifier", section: "verifier" });
+  test("« Ce que Shhgone ne peut pas faire » mène à la section, sans « # » (adresse /verify)", () => {
+    for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).blocks.find((b) => b.id === "limites")?.link).toMatchObject({ path: "/verify", section: "verifier" });
   });
 
   test("un écart se signale par la page Contact ; le lien des versions publiées est dit en bas de la page", () => {
@@ -437,7 +437,7 @@ describe("page Contact et adresses e-mail", () => {
         const t = pageTexte(infoPage("contact", lang, comptes));
         expect(t).not.toMatch(/\b\d{5}\b|rue |street|BP \d|cedex|\d+\s?(h|heures?|hours?|jours?|days?)\b|sous \d|within \d|délai|promptly|rapidement/iu);
       }
-    expect(infoPage("contact", "fr").blocks.find((b) => b.id === "pourquoi")?.link?.path).toBe("/signaler");
+    expect(infoPage("contact", "fr").blocks.find((b) => b.id === "pourquoi")?.link?.path).toBe("/report");
     // Avec le compte : la clé de récupération ne s'envoie jamais non plus.
     expect(pageTexte(infoPage("contact", "fr", true))).toMatch(/jamais un mot de passe ni votre clé de récupération/u);
     expect(pageTexte(infoPage("contact", "fr", false))).not.toMatch(/clé de récupération/u);

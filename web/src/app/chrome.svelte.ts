@@ -17,25 +17,25 @@ export const chrome = $state<{ composing: boolean; report: (() => void) | null; 
 /**
  * Geste choisi hors de la page d'envoi (menu « Envoyer », feuille « Nouveau ») : joué par le
  * composeur au montage. Depuis une page d'information (son propre fichier HTML, pages séparées),
- * la mémoire ne survit pas au chargement : le geste passe par l'adresse, « /envoyer?ajout=… »,
+ * la mémoire ne survit pas au chargement : le geste passe par l'adresse, « /send?ajout=… »,
  * un mot d'une liste fermée, sans aucune donnée, retiré aussitôt lu (takeGestureFromUrl).
  */
 const GESTURES: readonly AddGesture[] = ["fichiers", "texte", "vocal", "media"];
 export function goToSend(g: AddGesture): void {
-  if (otherEntry("/envoyer")) {
-    location.assign(href("/envoyer") + "?ajout=" + g);
+  if (otherEntry("/send")) {
+    location.assign(href("/send") + "?ajout=" + g);
     return;
   }
   chrome.pending = g;
-  navigate("/envoyer");
+  navigate("/send");
 }
-/** Au démarrage de l'application : « ?ajout=<geste> » exactement, sur /envoyer, puis l'adresse nettoyée. Seuls « fichiers » et « texte » sont joués d'office. */
+/** Au démarrage de l'application : « ?ajout=<geste> » exactement, sur /send, puis l'adresse nettoyée. Seuls « fichiers » et « texte » sont joués d'office. */
 export function takeGestureFromUrl(loc: Location = location, h: History = history): void {
   const m = /^\?ajout=([a-z]+)$/.exec(loc.search);
   if (m === null) return;
   h.replaceState(h.state, "", loc.pathname);
   const g = m[1] as AddGesture;
-  if (!GESTURES.includes(g) || loc.pathname !== href("/envoyer")) return;
+  if (!GESTURES.includes(g) || loc.pathname !== href("/send")) return;
   // Micro et caméra : n'importe quel site peut pointer vers cette adresse,
   // et un navigateur qui a déjà l'autorisation allumerait le capteur à la seule visite. Venus de
   // l'adresse, ces deux gestes font seulement ressortir les actions : la personne clique ici.

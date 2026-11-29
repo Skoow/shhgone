@@ -141,7 +141,7 @@ test("destruction par l'expéditeur pendant la lecture → l'interface se ferme 
 
   // Quitter puis revenir : la page ne garde rien du partage.
   await goSecurity(page);
-  await expect(page).toHaveURL(`${shh.origin}/securite`);
+  await expect(page).toHaveURL(`${shh.origin}/security`);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`^${shh.origin.replace(/\./g, "\\.")}/s?$`));
   await expect(page.getByRole("heading", { name: "Contenu", exact: true })).toHaveCount(0);

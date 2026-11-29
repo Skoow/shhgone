@@ -36,7 +36,7 @@ const FILES = ["foret-brume.jpg", "lac-gele.jpg", "plage-nuit.jpg", "contrat.pdf
 
 test("page d'envoi vide : cadre en pointillés, sans phrase de collage ; captures", async ({ page, shh, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   await noViewTransition(page);
   const zone = page.locator(".dropzone.empty");
   await expect(zone).toBeVisible();
@@ -52,7 +52,7 @@ test("page d'envoi vide : cadre en pointillés, sans phrase de collage ; capture
 test("composeur et destinataire allégés ; captures", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   const chooser = openFilePicker(page);
   await (await chooser).setFiles(FILES.map(file));
   await expect(page.locator("[data-row]")).toHaveCount(FILES.length);

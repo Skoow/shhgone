@@ -36,7 +36,7 @@ describe("adresses de redirection", () => {
       "https://checkout.stripe.com/c pay",
       "https://checkout.stripe.com/c\n",
       "https://chéckout.stripe.com/c",
-      "/offres",
+      "/pricing",
       "",
     ])
       expect(A.adresseSure(u), u).toBe(false);
@@ -51,7 +51,7 @@ describe("couche HTTP du paiement", () => {
     expect((await A.lireOffre(net(() => rep(avec)).n))?.tva).toEqual({ regime: "oss", taux: { DE: 1900, FR: 2000 } });
     for (const tva of [{ regime: "autre", taux: {} }, { regime: "oss", taux: { DE: 19.5 } }, { regime: "oss", taux: { de: 1900 } }, { regime: "oss", taux: { DE: 20000 } }, "oss"])
       expect((await A.lireOffre(net(() => rep({ ...avec, tva })).n))?.tva).toBeNull();
-    expect(seen[0]!.url).toBe("https://shh.test/api/paiement");
+    expect(seen[0]!.url).toBe("https://shh.test/api/payment");
     expect(seen[0]!.init.credentials).toBe("same-origin");
     expect(seen[0]!.init.redirect).toBe("error");
     expect(await A.lireOffre(net(() => rep({ error: "not_found" }, 404)).n)).toBeNull();
@@ -64,7 +64,7 @@ describe("couche HTTP du paiement", () => {
     expect(await A.commander(P, demande, preuve, n)).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_1" });
     const s = seen[0]!;
     expect(s.method).toBe("POST");
-    expect(s.url).toBe("https://shh.test/api/paiement/commande");
+    expect(s.url).toBe("https://shh.test/api/payment/order");
     expect(s.headers["X-Shh-Pass"]).toBe(b64u(P));
     expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, renouvelle: false, moyen: "carte", pays: "DE", renonciation: true, ...preuve });
     expect(s.url + s.body).not.toContain(b64u(P));
@@ -80,7 +80,7 @@ describe("couche HTTP du paiement", () => {
     const e = { v: 1, etat: "payee", offre: "plus", fin: "2026-12-19", renouvelle: true, droits: ["partage_plus"] };
     const { n, seen } = net(() => rep(e));
     expect(await A.lireEtat(P, n)).toEqual({ etat: "payee", offre: "plus", fin: "2026-12-19", renouvelle: true, droits: ["partage_plus"] });
-    expect(seen[0]!.url).toBe("https://shh.test/api/paiement/etat");
+    expect(seen[0]!.url).toBe("https://shh.test/api/payment/status");
     expect(seen[0]!.headers["X-Shh-Pass"]).toBe(b64u(P));
     expect(seen[0]!.body).toBeUndefined();
     for (const bad of [{ ...e, etat: "gratuit" }, { ...e, fin: "19/12/2026" }, { ...e, v: 2 }, { ...e, droits: [1] }])

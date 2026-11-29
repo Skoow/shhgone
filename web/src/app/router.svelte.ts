@@ -38,45 +38,45 @@ const reopenHere = () =>
 /** Pages d'information (pied de page) : chemin → route. */
 export type InfoRoute = "securite" | "confidentialite" | "conditions" | "mentions" | "signaler" | "verifier" | "contact" | "etat";
 export const INFO_PATHS: Readonly<Record<string, InfoRoute>> = {
-  "/securite": "securite",
-  "/confidentialite": "confidentialite",
-  "/conditions": "conditions",
-  "/mentions-legales": "mentions",
-  "/signaler": "signaler",
+  "/security": "securite",
+  "/privacy": "confidentialite",
+  "/terms": "conditions",
+  "/legal": "mentions",
+  "/report": "signaler",
   // « Vérifier cette version » (spec §28.4) : section de la page Sécurité, ouverte à son titre
   // (pages/PagesApp.svelte) ; adresse gardée, citée par les Releases, le README et la spec.
-  "/verifier": "verifier",
+  "/verify": "verifier",
   "/contact": "contact",
-  // État du service (28 novembre) : ce que le serveur dit de lui-même (GET /api/etat-service).
-  "/etat": "etat",
+  // État du service (28 novembre) : ce que le serveur dit de lui-même (GET /api/status).
+  "/status": "etat",
 };
 
 /** Pages du compte, seulement si __COMPTES__ : chemin → route. */
 export type CompteRoute = "compte" | "inscription" | "connexion" | "recuperation";
 
 /**
- * Pages du salon, seulement si __SALONS__ (site avec compte, hors démo) : « /salon »
+ * Pages du salon, seulement si __SALONS__ (site avec compte, hors démo) : « /room »
  * (lien d'invitation « #c… », salon prêt, conversation ; aucun secret dans le chemin) et
- * « /salon/nouveau » (création, compte exigé). Relue par TestAppRoutesMatchClientRouter
+ * « /room/new » (création, compte exigé). Relue par TestAppRoutesMatchClientRouter
  * (server/cmd/shhdrop), comparée à salonRoutes, servies en 200 avec SHH_SALONS=1 et SHH_COMPTES=1.
  */
 export type SalonRoute = "salon" | "salonnouveau" | "salons";
 const SALON_PATHS: Readonly<Record<string, SalonRoute>> = {
-  "/salon": "salon",
-  "/salon/nouveau": "salonnouveau",
+  "/room": "salon",
+  "/room/new": "salonnouveau",
   // « Mes salons » (28 novembre, décision du propriétaire) : les salons créés, liste de l'appareil
   // et du compte, aucun secret dans l'adresse.
-  "/salons": "salons",
+  "/rooms": "salons",
 };
 // Relue par TestAppRoutesMatchClientRouter (server/cmd/shhdrop) et comparée à compteRoutes du
 // serveur, qui ne les sert en 200 qu'avec SHH_COMPTES=1 (sinon 404, comme toute page inconnue).
 const COMPTE_PATHS: Readonly<Record<string, CompteRoute>> = {
-  "/compte": "compte",
-  "/compte/inscription": "inscription",
-  "/compte/connexion": "connexion",
-  "/compte/recuperation": "recuperation",
+  "/account": "compte",
+  "/account/sign-up": "inscription",
+  "/account/sign-in": "connexion",
+  "/account/recovery": "recuperation",
   // Ancienne page Profil, réunie à la page Compte (25 novembre) : adresse remplacée (ANCIENNES).
-  "/compte/profil": "compte",
+  "/account/profile": "compte",
 };
 
 export type Route = {
@@ -85,12 +85,12 @@ export type Route = {
 };
 
 /**
- * Seul paramètre d'adresse du site (conception compte §10.4) : « ?suite=salon », exactement,
+ * Seul paramètre d'adresse du site (conception compte §10.4) : « ?next=room », exactement,
  * posé par « Créer un salon » sans session. Aucune donnée : il dit seulement où revenir après la
  * connexion. Toute autre requête est ignorée (jamais lue, jamais recopiée).
  */
 export function suite(search: string): "salon" | null {
-  return search === "?suite=salon" ? "salon" : null;
+  return search === "?next=room" ? "salon" : null;
 }
 
 export function match(pathname: string, hash = "", base: string = import.meta.env.BASE_URL, reopen = false, comptes: boolean = __COMPTES__, salons: boolean = __SALONS__, bilingue: boolean = BILINGUE): Route {
@@ -101,7 +101,7 @@ export function match(pathname: string, hash = "", base: string = import.meta.en
     else if (p.startsWith(prefix + "/")) p = p.slice(prefix.length);
     else return { name: "notfound" };
   }
-  // Version anglaise d'une page bilingue (« /en », « /en/securite », app/langues.ts) : même
+  // Version anglaise d'une page bilingue (« /en », « /en/security », app/langues.ts) : même
   // route que la version française ; « /en/… » d'une autre page est introuvable.
   if (p === "/en" || p.startsWith("/en/")) {
     const fr = langueDuChemin(p);
@@ -120,22 +120,22 @@ export function match(pathname: string, hash = "", base: string = import.meta.en
     if (MANAGE_FRAGMENT.test(hash)) return { name: "manage" };
     return { name: "open" };
   }
-  // Pages d'information : aussi sous le nom de leur fichier (« /securite.html », pages séparées).
+  // Pages d'information : aussi sous le nom de leur fichier (« /security.html », pages séparées).
   const page = p.endsWith(".html") ? p.slice(0, -5) : p;
   const info = Object.hasOwn(INFO_PATHS, page) ? INFO_PATHS[page] : undefined;
   if (info !== undefined) return { name: info };
-  if (p === "/offres") return { name: "offres" };
-  if (p === "/offres.html") return { name: "offres" };
+  if (p === "/pricing") return { name: "offres" };
+  if (p === "/pricing.html") return { name: "offres" };
   // Retour de la page hébergée du prestataire de paiement (conception du paiement §2) : la page
   // des Offres, qui affiche l'état du paiement ; aucune donnée dans l'adresse.
-  if (p === "/offres/retour") return { name: "offres" };
+  if (p === "/pricing/return") return { name: "offres" };
   // Accès offert par l'exploitant (conception du paiement, « Accès offerts ») : écran de
   // l'application (le compte y est ouvert) qui range le pass qui suit « # », lu puis effacé de
   // l'adresse (ui/OffersGift.svelte).
-  if (p === "/offres/offert") return { name: "offert" };
-  if (p === "/envoyer") return { name: "envoyer" };
+  if (p === "/pricing/gift") return { name: "offert" };
+  if (p === "/send") return { name: "envoyer" };
   // « Mes partages » (spec §33, D42-30) : liste locale, aucun secret dans l'adresse.
-  if (p === "/envois") return { name: "envois" };
+  if (p === "/shares") return { name: "envois" };
   // Pages du compte : sans __COMPTES__ (défaut, démo), la même 404 qu'une adresse inconnue.
   const compte = comptes && Object.hasOwn(COMPTE_PATHS, p) ? COMPTE_PATHS[p] : undefined;
   if (compte !== undefined) return { name: compte };
@@ -151,11 +151,11 @@ export const router = $state<{ current: Route }>({
 });
 
 /**
- * Anciennes adresses (25 novembre) : « /compte/profil » (Profil réuni à la page Compte ;
- * « /envois » est de nouveau « Mes partages » depuis le 26 novembre, D42-30). Remplacées dans la barre d'adresse, sans
+ * Anciennes adresses (25 novembre) : « /account/profile » (Profil réuni à la page Compte ;
+ * « /shares » est de nouveau « Mes partages » depuis le 26 novembre, D42-30). Remplacées dans la barre d'adresse, sans
  * nouvelle entrée d'historique du navigateur ; la route est déjà la bonne (match).
  */
-export const ANCIENNES: Readonly<Record<string, string>> = { "/compte/profil": "/compte" };
+export const ANCIENNES: Readonly<Record<string, string>> = { "/account/profile": "/account" };
 function remplacerAncienne(): void {
   if (typeof location === "undefined" || typeof history === "undefined") return;
   const prefix = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -190,7 +190,7 @@ const base = () => import.meta.env.BASE_URL;
 
 /**
  * Pages servies par leur propre fichier HTML (pages séparées) : le
- * serveur répond « securite.html » à « /securite ». Entre l'application (index.html) et ces
+ * serveur répond « security.html » à « /security ». Entre l'application (index.html) et ces
  * pages, un lien charge l'autre page (navigation complète) ; à l'intérieur de l'une ou de
  * l'autre, rien ne change.
  */
@@ -232,7 +232,7 @@ export function currentPath(): string {
   if (typeof location !== "undefined") return location.pathname.replace(/\.html$/, "");
   const n = router.current.name;
   const info = Object.keys(INFO_PATHS).find((k) => INFO_PATHS[k] === n);
-  return href(info ?? (n === "offres" ? "/offres" : "/"));
+  return href(info ?? (n === "offres" ? "/pricing" : "/"));
 }
 
 /**
@@ -246,10 +246,10 @@ export function href(path: string, lang: Lang = getLang(), bilingue: boolean = B
 
 /**
  * Chemin interne seulement : « /… », sans « // », « \ », « # » ni « ? » (aucun secret ne transite
- * ici) ; seule exception, « ?suite=salon » sur la connexion et l'inscription (suite()).
+ * ici) ; seule exception, « ?next=room » sur la connexion et l'inscription (suite()).
  */
 export function navigate(path: string, opts: { back?: boolean } = {}): void {
-  const nu = path.replace(/^(\/compte\/(?:connexion|inscription))\?suite=salon$/, "$1");
+  const nu = path.replace(/^(\/account\/(?:sign-in|sign-up))\?next=room$/, "$1");
   if (!/^\/(?!\/)[^\\#?]*$/.test(nu)) throw new Error("chemin interne attendu");
   // Envoi en cours ou « Lien prêt » pas encore copié : la même confirmation que le Retour.
   const leave = leaveGuard?.leave() ?? { go: true, replace: false };

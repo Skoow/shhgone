@@ -15,13 +15,13 @@ test.describe("français par défaut", () => {
   // Plus de bascule dans le pied de page : la langue du
   // navigateur décide ; un onglet en anglais montre les textes et titres anglais.
   test("la langue du navigateur décide <html lang>, les textes et les titres ; rien n'est stocké", async ({ page, shh, browser }) => {
-    await page.goto(shh.origin + "/inconnu");
+    await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page.getByRole("heading", { name: "Cette page n'existe pas." })).toBeVisible();
     await expect(page).toHaveTitle("Page introuvable · Shhgone");
     await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
 
-    const en = await pageIn(browser, "en-US", shh.origin + "/inconnu");
+    const en = await pageIn(browser, "en-US", shh.origin + "/unknown");
     await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
     await expect(en.page.getByRole("heading", { name: "This page does not exist." })).toBeVisible();
     await expect(en.page).toHaveTitle("Page not found · Shhgone");
@@ -30,7 +30,7 @@ test.describe("français par défaut", () => {
     await expect(en.page).toHaveTitle("Security and encryption · Shhgone");
     // Pages bilingues : l'adresse donne la langue ; « / » reste en français et
     // propose « English version » vers « /en ».
-    await expect(en.page).toHaveURL(shh.origin + "/en/securite");
+    await expect(en.page).toHaveURL(shh.origin + "/en/security");
     await en.page.goto(shh.origin + "/");
     await expect(en.page.locator("html")).toHaveAttribute("lang", "fr");
     // Bandeau en haut de page (≥ 44 px), au-dessus de la barre du
@@ -56,7 +56,7 @@ test.describe("français par défaut", () => {
     // Accueil : titre descriptif (référencement, retours CLEAN2) ; page d'envoi : « Envoyer ».
     await page.goto(shh.origin + "/");
     await expect(page).toHaveTitle("Shhgone · Partage et messagerie chiffrés de bout en bout");
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await expect(page).toHaveTitle("Envoyer · Shhgone");
 
     const stored = await page.evaluate(async () => ({
@@ -85,14 +85,14 @@ test.describe("français par défaut", () => {
   // interne sans rechargement se vérifie donc dans l'application, de la page d'envoi vers l'accueil.
   test("navigation interne sans rechargement, focus sur le contenu, retour arrière", async ({ page, shh, isMobile }) => {
     // De la page d'envoi à l'accueil par le logo (lien de l'application, toujours présent).
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1));
     await page.locator("a.logo").click();
     await expect(page).toHaveURL(shh.origin + "/");
     // Focus dans le contenu : sur <main>, ou sur le titre de l'écran qui l'a pris (téléphone).
     await expect.poll(() => page.evaluate(() => document.querySelector("main#contenu")?.contains(document.activeElement) ?? false)).toBe(true);
     await page.goBack();
-    await expect(page).toHaveURL(shh.origin + "/envoyer");
+    await expect(page).toHaveURL(shh.origin + "/send");
     expect(await page.evaluate(() => (window as unknown as { __marque?: number }).__marque)).toBe(1);
   });
 
@@ -109,7 +109,7 @@ test.describe("anglais par défaut", () => {
   test.use({ locale: "en-GB" });
 
   test("langue du navigateur non française → anglais (page de l'application ; version /en des pages bilingues)", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/envoyer");
+    await page.goto(shh.origin + "/send");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.goto(shh.origin + "/en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -120,7 +120,7 @@ test.describe("anglais par défaut", () => {
 });
 
 test("le verre de l'en-tête apparaît au défilement et pas avant", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/inconnu");
+  await page.goto(shh.origin + "/unknown");
   const header = page.locator("header.top");
   await expect(header).not.toHaveClass(/scrolled/);
   await page.evaluate(() => {
@@ -133,7 +133,7 @@ test("le verre de l'en-tête apparaît au défilement et pas avant", async ({ pa
 });
 
 test("ni en-tête ni pied de page ne proposent de langue : elle suit le navigateur", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/inconnu");
+  await page.goto(shh.origin + "/unknown");
   await expect(page.getByRole("button", { name: /^(English|Français)$/ })).toHaveCount(0);
   await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
 });

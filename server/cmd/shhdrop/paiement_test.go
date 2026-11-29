@@ -123,17 +123,17 @@ func TestSetupPaiementModeBase(t *testing.T) {
 	p.db.Close()
 }
 
-// TestRetourOffresServi : /offres/retour sert la page des Offres (aucune donnée dans l'adresse) ;
-// /offres/offert, l'application en 200 (le pass d'un accès offert suit « # »).
+// TestRetourOffresServi : /pricing/return sert la page des Offres (aucune donnée dans l'adresse) ;
+// /pricing/gift, l'application en 200 (le pass d'un accès offert suit « # »).
 func TestRetourOffresServi(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>index"), 0o644)
-	os.WriteFile(filepath.Join(dir, "offres.html"), []byte("<!doctype html>offres"), 0o644)
+	os.WriteFile(filepath.Join(dir, "pricing.html"), []byte("<!doctype html>offres"), 0o644)
 	h, err := staticHandler(dir, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"/offres/retour", "/offres"} {
+	for _, p := range []string{"/pricing/return", "/pricing"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "offres") {
@@ -141,14 +141,14 @@ func TestRetourOffresServi(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/offres/offert", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/pricing/gift", nil))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "index") {
-		t.Errorf("/offres/offert : %d %q", w.Code, w.Body.String())
+		t.Errorf("/pricing/gift : %d %q", w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/offres/autre", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/pricing/autre", nil))
 	if w.Code != 404 {
-		t.Error("/offres/autre :", w.Code)
+		t.Error("/pricing/autre :", w.Code)
 	}
 }
 
@@ -213,7 +213,7 @@ func TestAdminPaiementAgregats(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	code, body := appel("GET", "/api/paiement")
+	code, body := appel("GET", "/api/payment")
 	var v any
 	if code != 200 || json.Unmarshal([]byte(body), &v) != nil {
 		t.Fatal(code, body)
@@ -229,20 +229,20 @@ func TestAdminPaiementAgregats(t *testing.T) {
 		!a.JetonsActif || a.Suspendu {
 		t.Fatalf("%+v", a)
 	}
-	if c, _ := appel("POST", "/api/paiement/suspendre"); c != 200 {
+	if c, _ := appel("POST", "/api/payment/suspend"); c != 200 {
 		t.Fatal("suspendre", c)
 	}
 	if _, err := p.svc.Commander(context.Background(), paiement.Pass{1}, paiement.Formule{Offre: paiement.Plus,
 		Jours: 30, Renouvelle: true, Moyen: paiement.Carte}, "FR", true); !errors.Is(err, paiement.ErrSuspendu) {
 		t.Fatal("commande pendant la suspension :", err)
 	}
-	if _, body := appel("GET", "/api/paiement"); !strings.Contains(body, `"ventes_suspendues":true`) {
+	if _, body := appel("GET", "/api/payment"); !strings.Contains(body, `"ventes_suspendues":true`) {
 		t.Fatal(body)
 	}
-	if c, _ := appel("POST", "/api/paiement/retablir"); c != 200 {
+	if c, _ := appel("POST", "/api/payment/restore"); c != 200 {
 		t.Fatal("rétablir", c)
 	}
-	if _, body := appel("GET", "/api/paiement"); !strings.Contains(body, `"ventes_suspendues":false`) {
+	if _, body := appel("GET", "/api/payment"); !strings.Contains(body, `"ventes_suspendues":false`) {
 		t.Fatal(body)
 	}
 }
@@ -267,7 +267,7 @@ func TestAdminAccesOffert(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Header(), w.Body.String()
 	}
-	code, hd, body := appel("POST", "/api/paiement/offrir", `{"duree":"sans_fin"}`)
+	code, hd, body := appel("POST", "/api/payment/gift", `{"duree":"sans_fin"}`)
 	if code != 200 || hd.Get("Cache-Control") != "no-store" {
 		t.Fatal(code, hd, body)
 	}
@@ -276,7 +276,7 @@ func TestAdminAccesOffert(t *testing.T) {
 		Acces paiement.AccesOffert `json:"acces"`
 	}
 	json.Unmarshal([]byte(body), &v)
-	b64, ok := strings.CutPrefix(v.Lien, "https://shhgone.test/offres/offert#")
+	b64, ok := strings.CutPrefix(v.Lien, "https://shhgone.test/pricing/gift#")
 	if !ok {
 		t.Fatal(v.Lien)
 	}
@@ -292,7 +292,7 @@ func TestAdminAccesOffert(t *testing.T) {
 	if v.Acces.ID != hex.EncodeToString(q[:]) {
 		t.Fatal(v.Acces)
 	}
-	_, _, liste := appel("GET", "/api/paiement/offerts", "")
+	_, _, liste := appel("GET", "/api/payment/gifts", "")
 	if strings.Contains(liste, b64) || strings.Contains(liste, hex.EncodeToString(pass[:])) || !strings.Contains(liste, v.Acces.ID) {
 		t.Fatal(liste)
 	}
@@ -306,13 +306,13 @@ func TestAdminAccesOffert(t *testing.T) {
 			t.Fatal("P écrit dans", f)
 		}
 	}
-	if code, _, body := appel("POST", "/api/paiement/offerts/revoquer", `{"id":"`+v.Acces.ID+`"}`); code != 200 || body != `{"revoque":true}` {
+	if code, _, body := appel("POST", "/api/payment/gifts/revoke", `{"id":"`+v.Acces.ID+`"}`); code != 200 || body != `{"revoque":true}` {
 		t.Fatal(code, body)
 	}
 	if e, _ := p.svc.EtatDe(pass); e.Etat != "revoquee" {
 		t.Fatalf("%+v", e)
 	}
-	if _, _, body := appel("GET", "/api/paiement", ""); !strings.Contains(body, `"acces_offerts":0`) {
+	if _, _, body := appel("GET", "/api/payment", ""); !strings.Contains(body, `"acces_offerts":0`) {
 		t.Fatal(body)
 	}
 }

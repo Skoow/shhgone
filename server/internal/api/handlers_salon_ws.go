@@ -13,7 +13,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/salon"
 )
 
-// WebSocket du salon : GET /api/salons/ws.
+// WebSocket du salon : GET /api/rooms/ws.
 // Aucun secret dans l'URL : le jeton de membre arrive dans le premier message (accueil).
 
 // Places des WebSocket ouverts : 2 000 au total, 8 par connexion (/64 ou IPv4), 16 par /48

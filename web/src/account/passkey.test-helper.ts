@@ -190,24 +190,24 @@ export function fauxServeur() {
     const jeton = headers["X-Shh-Session"] ?? "";
     const s = sessions.get(jeton);
     const c = s ? comptes.get(s.h) : undefined;
-    const r = path.replace(/^\/api\/compte\/?/, "");
+    const r = path.replace(/^\/api\/account\/?/, "");
     const recente = () => s?.recente === true;
     switch (`${init.method} ${r}`) {
-      case "POST inscription/debut": {
+      case "POST signup/begin": {
         if (!preuveOk(body)) return err(400, "bad_request");
         const e = b64u(rnd(32));
         const h = rnd(16);
         etapes.set(e, { sorte: "inscription", h });
         return ok({ etape: e, options: creation(h, []) });
       }
-      case "POST pseudo/verifier": {
+      case "POST username/check": {
         const e = etapes.get(body.etape as string);
         if (!s && e?.sorte !== "inscription") return err(401, "session");
         const libre = !pseudos.has(body.p_canon as string);
         if (libre && e) e.pseudo = body.p_canon as string;
         return ok({ libre });
       }
-      case "POST inscription/fin": {
+      case "POST signup/finish": {
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "inscription") return err(404, "not_found");
         const cr = body.credential as Obj;
@@ -228,12 +228,12 @@ export function fauxServeur() {
         etapes.delete(body.etape as string);
         return ok({ session: ouvrirSession(b64u(h), cr.rawId as string, false, body.persistante === true, body.etiquette as string), h: b64u(h) }, 201);
       }
-      case "POST connexion/debut": {
+      case "POST signin/begin": {
         const e = b64u(rnd(32));
         etapes.set(e, { sorte: "connexion" });
         return ok({ etape: e, options: options([]) });
       }
-      case "POST connexion/fin": {
+      case "POST signin/finish": {
         // Preuve anti-robot vérifiée avant l'étape (serveur : antiRobot) : l'étape reste valable.
         if (!preuveOk(body)) return err(400, "bad_request");
         const e = etapes.get(body.etape as string);
@@ -248,7 +248,7 @@ export function fauxServeur() {
         const ses = ouvrirSession(b64u(cc.h), p.credId, false, body.persistante === true, body.etiquette as string);
         return ok({ session: ses, h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
       }
-      case "POST recup": {
+      case "POST recovery": {
         if (!preuveOk(body)) return err(400, "bad_request");
         const vR = b64u(sha256(unb64u(body.a_r as string)));
         const cc = [...comptes.values()].find((x) => x.vR === vR);
@@ -256,13 +256,13 @@ export function fauxServeur() {
         const ses = ouvrirSession(b64u(cc.h), null, true, body.persistante === true, body.etiquette as string);
         return ok({ session: ses, h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
       }
-      case "POST reauth/debut": {
+      case "POST reauth/begin": {
         if (!c) return err(401, "session");
         const e = b64u(rnd(32));
         etapes.set(e, { sorte: "reauth", h: c.h });
         return ok({ etape: e, options: options(c.passkeys.map((p) => p.credId)) });
       }
-      case "POST reauth/fin": {
+      case "POST reauth/finish": {
         if (!c || !s) return err(401, "session");
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "reauth") return err(404, "not_found");
@@ -278,7 +278,7 @@ export function fauxServeur() {
       case "GET passkeys":
         if (!c) return err(401, "session");
         return ok({ passkeys: c.passkeys.map((p) => ({ cred_id: p.credId, ajoutee: "2026-11", etiquette: p.etiquette, be: p.be, prf: p.envs.length > 0 })) });
-      case "POST passkeys/debut": {
+      case "POST passkeys/begin": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         if (c.passkeys.length >= 10) return err(409, "passkeys_max");
@@ -286,7 +286,7 @@ export function fauxServeur() {
         etapes.set(e, { sorte: "ajout", h: c.h });
         return ok({ etape: e, options: creation(c.h, c.passkeys.map((p) => p.credId)) });
       }
-      case "POST passkeys/fin": {
+      case "POST passkeys/finish": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         const e = etapes.get(body.etape as string);
@@ -297,7 +297,7 @@ export function fauxServeur() {
         c.passkeys.push({ credId: cr.rawId as string, userHandle: b64u(c.h), envs: body.env ? [body.env as string] : [], etiquette: body.etiquette as string, be: true });
         return ok({});
       }
-      case "POST passkeys/enveloppe": {
+      case "POST passkeys/envelope": {
         if (!c || !s) return err(401, "session");
         if (!recente()) return err(403, "recent");
         if (typeof body.env !== "string" || unb64u(body.env).length !== 60) return err(400, "bad_request");
@@ -308,14 +308,14 @@ export function fauxServeur() {
         p.envs.push(body.env);
         return ok({});
       }
-      case "POST passkeys/nommer": {
+      case "POST passkeys/rename": {
         if (!c) return err(401, "session");
         const p = c.passkeys.find((x) => x.credId === body.cred_id);
         if (!p) return err(404, "not_found");
         p.etiquette = body.etiquette as string;
         return ok({});
       }
-      case "POST passkeys/retirer": {
+      case "POST passkeys/remove": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         if (c.passkeys.length <= 1) return err(409, "derniere");
@@ -323,31 +323,31 @@ export function fauxServeur() {
         for (const x of sessions.values()) if (x.cred === body.cred_id) x.cred = null;
         return ok({});
       }
-      case "POST recup/renouveler":
+      case "POST recovery/renew":
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         c.vR = body.v_r as string;
         c.envR = body.env_r as string;
         return ok({});
-      case "POST pseudo/libre":
+      case "POST username/available":
         return ok({ libre: !pseudos.has(body.p_canon as string) });
-      case "POST pseudo": {
+      case "POST username": {
         if (!c) return err(401, "session");
         if (pseudos.has(body.p_canon as string)) return err(409, "pseudo_pris");
         pseudos.delete(c.pCanon);
         pseudos.add((c.pCanon = body.p_canon as string));
         return ok({});
       }
-      case "GET coffre/profil":
-      case "GET coffre/prive": {
+      case "GET vault/profile":
+      case "GET vault/private": {
         if (!c) return err(401, "session");
-        const v = c.coffres[r.slice(7) as "profil" | "prive"];
+        const v = c.coffres[r.endsWith("profile") ? "profil" : "prive"];
         return ok({ blob: b64u(v.blob as Bytes), gen: v.gen });
       }
-      case "PUT coffre/profil":
-      case "PUT coffre/prive": {
+      case "PUT vault/profile":
+      case "PUT vault/private": {
         if (!c) return err(401, "session");
-        const v = c.coffres[r.slice(7) as "profil" | "prive"];
+        const v = c.coffres[r.endsWith("profile") ? "profil" : "prive"];
         if (body.if_gen !== v.gen) return err(409, "conflict", { gen: v.gen });
         v.blob = unb64u(body.blob as string);
         v.gen++;
@@ -356,21 +356,21 @@ export function fauxServeur() {
       case "GET ":
         if (!c) return err(401, "session");
         return ok({ h: b64u(c.h), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, banni: false, banni_id: null, banni_jusqu: null, banni_motif: null });
-      case "POST sessions/etiquette":
+      case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;
         return ok({});
       case "GET sessions":
         if (!s) return err(401, "session");
         return ok({ sessions: [...sessions].filter(([, x]) => x.h === s.h).map(([t, x]) => ({ sid: x.sid, ajoutee: "2026-11", etiquette: x.etiquette, courante: t === jeton, persistante: x.persistante, par_recup: x.parRecup })) });
-      case "POST sessions/fermer":
+      case "POST sessions/close":
         if (!s) return err(401, "session");
         for (const [t, x] of sessions) if (x.h === s.h && (body.autres === true ? t !== jeton : x.sid === body.sid)) sessions.delete(t);
         return ok({});
       case "GET export":
         if (!c) return err(401, "session");
         return ok({ cree_le: "2026-11-14", anciennete_depuis: "2026-11-14", vu_mois: "2026-11", banni_jusqu: null, banni_motif: null, salons_actifs: 1, sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
-      case "POST supprimer": {
+      case "POST delete": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         pseudos.delete(c.pCanon);
@@ -378,7 +378,7 @@ export function fauxServeur() {
         for (const [t, x] of sessions) if (x.h === b64u(c.h)) sessions.delete(t);
         return ok({ salons_fermes: 2 });
       }
-      case "POST deconnexion":
+      case "POST signout":
         if (!s) return err(401, "session");
         sessions.delete(jeton);
         return ok({});

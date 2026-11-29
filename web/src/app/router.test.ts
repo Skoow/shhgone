@@ -7,36 +7,36 @@ const KEY = "A".repeat(42) + "Q"; // 43 caractères base64url (forme seulement)
 describe("match", () => {
   it("accueil et pages fixes", () => {
     expect(match("/")).toEqual({ name: "home" });
-    expect(match("/securite")).toEqual({ name: "securite" });
-    expect(match("/confidentialite")).toEqual({ name: "confidentialite" });
-    // « Vérifier cette version » (spec §28.4) : section de la page Sécurité ; « /verifier » reste une
+    expect(match("/security")).toEqual({ name: "securite" });
+    expect(match("/privacy")).toEqual({ name: "confidentialite" });
+    // « Vérifier cette version » (spec §28.4) : section de la page Sécurité ; « /verify » reste une
     // adresse bilingue, servie par son fichier, qui ouvre la page Sécurité à cette section.
-    expect(match("/verifier")).toEqual({ name: "verifier" });
+    expect(match("/verify")).toEqual({ name: "verifier" });
     // Contact : page d'information bilingue, servie par son fichier.
     expect(match("/contact")).toEqual({ name: "contact" });
     expect(match("/contact.html")).toEqual({ name: "contact" });
     expect(match("/en/contact", "", "/", false, false, false, true)).toEqual({ name: "contact" });
     expect(otherEntry("/contact")).toBe(true);
     expect(href("/contact", "en", true)).toBe("/en/contact");
-    expect(match("/verifier.html")).toEqual({ name: "verifier" });
-    expect(match("/en/verifier", "", "/", false, false, false, true)).toEqual({ name: "verifier" });
-    expect(otherEntry("/verifier")).toBe(true);
-    expect(href("/verifier", "en", true)).toBe("/en/verifier");
+    expect(match("/verify.html")).toEqual({ name: "verifier" });
+    expect(match("/en/verify", "", "/", false, false, false, true)).toEqual({ name: "verifier" });
+    expect(otherEntry("/verify")).toBe(true);
+    expect(href("/verify", "en", true)).toBe("/en/verify");
     // Page d'envoi vide (retours DROP) : « Commencer » y mène ; un « # » n'y ouvre rien.
-    expect(match("/envoyer")).toEqual({ name: "envoyer" });
-    expect(match("/envoyer", `#${KEY}`)).toEqual({ name: "envoyer" });
+    expect(match("/send")).toEqual({ name: "envoyer" });
+    expect(match("/send", `#${KEY}`)).toEqual({ name: "envoyer" });
     // « Mes partages » (spec §33, D42-30).
-    expect(match("/envois")).toEqual({ name: "envois" });
+    expect(match("/shares")).toEqual({ name: "envois" });
     // Page « Téléchargements » retirée (D42-33) : introuvable ; « Mes salons » seulement avec les salons.
-    expect(match("/telechargements")).toEqual({ name: "notfound" });
-    expect(match("/salons", "", "/", false, true, true)).toEqual({ name: "salons" });
-    expect(match("/salons", "", "/", false, true, false)).toEqual({ name: "notfound" });
+    expect(match("/downloads")).toEqual({ name: "notfound" });
+    expect(match("/rooms", "", "/", false, true, true)).toEqual({ name: "salons" });
+    expect(match("/rooms", "", "/", false, true, false)).toEqual({ name: "notfound" });
   });
 
   it("spec §41.4 : rechargement d'une ouverture déverrouillée (marque + octroi gardé) → ouverture ; sinon accueil", () => {
     expect(match("/", "", "/", true)).toEqual({ name: "open" });
     expect(match("/", "", "/", false)).toEqual({ name: "home" });
-    expect(match("/securite", "", "/", true)).toEqual({ name: "securite" });
+    expect(match("/security", "", "/", true)).toEqual({ name: "securite" });
   });
 
   it("ancienne forme à la racine (refusée) : « / » + fragment, quel qu'il soit → accueil (App retire le « # ») ; la clé n'est pas gardée", () => {
@@ -46,7 +46,7 @@ describe("match", () => {
   });
 
   it("fragment de bonne forme ailleurs qu'à la racine : pas d'ouverture", () => {
-    expect(match("/securite", `#${KEY}`)).toEqual({ name: "securite" });
+    expect(match("/security", `#${KEY}`)).toEqual({ name: "securite" });
     expect(match("/x", `#${KEY}`)).toEqual({ name: "notfound" });
   });
 
@@ -60,7 +60,7 @@ describe("match", () => {
   });
 
   it("anciens liens /s/{id}, /m/{id} (aucune compatibilité) et adresses inconnues → 404", () => {
-    for (const p of ["/s/AbC_-1", "/m/xyz", "/s/", "/S", "/ss", "/s/a/b", "/inconnu", "/securite/x", "//", "/s/é"]) {
+    for (const p of ["/s/AbC_-1", "/m/xyz", "/s/", "/S", "/ss", "/s/a/b", "/inconnu", "/security/x", "//", "/s/é"]) {
       expect(match(p), p).toEqual({ name: "notfound" });
       expect(match(p, `#${KEY}`), p).toEqual({ name: "notfound" });
     }
@@ -72,49 +72,49 @@ describe("match", () => {
     expect(match("/shhdrop/s", `#${KEY}`, base)).toEqual({ name: "open" });
     expect(match("/shhdrop/", "", base)).toEqual({ name: "home" });
     expect(match("/shhdrop", "", base)).toEqual({ name: "home" });
-    expect(match("/shhdrop/securite", "", base)).toEqual({ name: "securite" });
-    expect(match("/shhdrop/envoyer", "", base)).toEqual({ name: "envoyer" });
-    expect(match("/shhdrop/envois", "", base)).toEqual({ name: "envois" });
-    expect(match("/shhdrop/telechargements", "", base)).toEqual({ name: "notfound" });
+    expect(match("/shhdrop/security", "", base)).toEqual({ name: "securite" });
+    expect(match("/shhdrop/send", "", base)).toEqual({ name: "envoyer" });
+    expect(match("/shhdrop/shares", "", base)).toEqual({ name: "envois" });
+    expect(match("/shhdrop/downloads", "", base)).toEqual({ name: "notfound" });
     expect(match("/", `#${KEY}`, base)).toEqual({ name: "notfound" });
     expect(match("/shhdropx/", `#${KEY}`, base)).toEqual({ name: "notfound" });
   });
 });
 
 // Pages du compte seulement si __COMPTES__ (sinon la même 404 qu'une
-// adresse inconnue) ; « ?suite=salon » seul paramètre, et aucune donnée dans l'adresse.
+// adresse inconnue) ; « ?next=room » seul paramètre, et aucune donnée dans l'adresse.
 describe("pages du compte", () => {
   const C = (p: string, base = "/") => match(p, "", base, false, true);
-  it("avec __COMPTES__ : /compte, inscription, connexion, recuperation ; /compte/profil → la page Compte", () => {
-    expect(C("/compte")).toEqual({ name: "compte" });
-    expect(C("/compte/inscription")).toEqual({ name: "inscription" });
-    expect(C("/compte/connexion")).toEqual({ name: "connexion" });
-    expect(C("/compte/recuperation")).toEqual({ name: "recuperation" });
-    expect(C("/compte/profil")).toEqual({ name: "compte" });
-    expect(C("/shhdrop/compte/connexion", "/shhdrop/")).toEqual({ name: "connexion" });
+  it("avec __COMPTES__ : /account, inscription, connexion, recuperation ; /account/profile → la page Compte", () => {
+    expect(C("/account")).toEqual({ name: "compte" });
+    expect(C("/account/sign-up")).toEqual({ name: "inscription" });
+    expect(C("/account/sign-in")).toEqual({ name: "connexion" });
+    expect(C("/account/recovery")).toEqual({ name: "recuperation" });
+    expect(C("/account/profile")).toEqual({ name: "compte" });
+    expect(C("/shhdrop/account/sign-in", "/shhdrop/")).toEqual({ name: "connexion" });
     // Un « # » n'ouvre rien ici (App le retire).
-    expect(match("/compte/connexion", `#${KEY}`, "/", false, true)).toEqual({ name: "connexion" });
+    expect(match("/account/sign-in", `#${KEY}`, "/", false, true)).toEqual({ name: "connexion" });
   });
   it("adresses voisines → 404", () => {
-    for (const p of ["/compte/", "/compte/x", "/compte/connexion/", "/compte/connexion/x", "/Compte", "/compte/Connexion", "/comptes", "/compte/parametres"])
+    for (const p of ["/account/", "/account/x", "/account/sign-in/", "/account/sign-in/x", "/Compte", "/account/Connexion", "/comptes", "/account/settings"])
       expect(C(p), p).toEqual({ name: "notfound" });
   });
   it("sans __COMPTES__ (défaut, démo) : toutes → 404", () => {
-    for (const p of ["/compte", "/compte/inscription", "/compte/connexion", "/compte/recuperation", "/compte/profil"]) {
+    for (const p of ["/account", "/account/sign-up", "/account/sign-in", "/account/recovery", "/account/profile"]) {
       expect(match(p), p).toEqual({ name: "notfound" });
       expect(match(p, "", "/", false, false), p).toEqual({ name: "notfound" });
     }
   });
-  it("suite : « ?suite=salon » exactement, sinon rien", () => {
-    expect(suite("?suite=salon")).toBe("salon");
-    for (const q of ["", "?", "?suite=", "?suite=Salon", "?suite=salon&x=1", "?x=1&suite=salon", "?suite=salon#k", "?email=lea@exemple.fr"]) expect(suite(q), q).toBeNull();
+  it("suite : « ?next=room » exactement, sinon rien", () => {
+    expect(suite("?next=room")).toBe("salon");
+    for (const q of ["", "?", "?next=", "?next=Salon", "?next=room&x=1", "?x=1&next=salon", "?next=room#k", "?email=lea@exemple.fr"]) expect(suite(q), q).toBeNull();
   });
-  it("navigate : « ?suite=salon » admis sur la connexion et l'inscription seulement", () => {
-    navigate("/compte/connexion?suite=salon");
-    expect(location.pathname + location.search).toBe("/compte/connexion?suite=salon");
-    navigate("/compte/inscription?suite=salon");
-    expect(location.search).toBe("?suite=salon");
-    for (const p of ["/compte/connexion?suite=x", "/compte/connexion?email=a@b.fr", "/securite?suite=salon", "/compte/recuperation?suite=salon", "/compte/connexion?suite=salon#k"])
+  it("navigate : « ?next=room » admis sur la connexion et l'inscription seulement", () => {
+    navigate("/account/sign-in?next=room");
+    expect(location.pathname + location.search).toBe("/account/sign-in?next=room");
+    navigate("/account/sign-up?next=room");
+    expect(location.search).toBe("?next=room");
+    for (const p of ["/account/sign-in?next=x", "/account/sign-in?email=a@b.fr", "/security?next=room", "/account/recovery?next=room", "/account/sign-in?next=room#k"])
       expect(() => navigate(p), p).toThrow();
     navigate("/");
   });
@@ -122,11 +122,11 @@ describe("pages du compte", () => {
 
 describe("navigate", () => {
   it("met à jour l'adresse et la route, sans rechargement", () => {
-    navigate("/envoyer");
-    expect(location.pathname).toBe("/envoyer");
+    navigate("/send");
+    expect(location.pathname).toBe("/send");
     expect(router.current).toEqual({ name: "envoyer" });
-    navigate("/envois");
-    expect(location.pathname).toBe("/envois");
+    navigate("/shares");
+    expect(location.pathname).toBe("/shares");
     expect(router.current).toEqual({ name: "envois" });
     navigate("/");
     expect(router.current).toEqual({ name: "home" });
@@ -137,19 +137,19 @@ describe("navigate", () => {
   it("vers l'autre fichier HTML (application ↔ page d'information) : chargement complet", () => {
     const assign = vi.spyOn(location, "assign").mockImplementation(() => undefined);
     try {
-      navigate("/securite");
-      expect(assign).toHaveBeenCalledWith("/securite");
+      navigate("/security");
+      expect(assign).toHaveBeenCalledWith("/security");
       expect(router.current).toEqual({ name: "home" });
-      expect(otherEntry("/offres")).toBe(true);
-      expect(otherEntry("/envois")).toBe(false);
+      expect(otherEntry("/pricing")).toBe(true);
+      expect(otherEntry("/shares")).toBe(false);
       setEntry("pages");
-      expect(otherEntry("/offres")).toBe(false);
+      expect(otherEntry("/pricing")).toBe(false);
       expect(otherEntry("/")).toBe(true);
-      expect(match("/securite.html", "")).toEqual({ name: "securite" });
-      expect(match("/offres.html", "")).toEqual({ name: "offres" });
+      expect(match("/security.html", "")).toEqual({ name: "securite" });
+      expect(match("/pricing.html", "")).toEqual({ name: "offres" });
       // Accès offert : écran de l'application (le compte y est ouvert), le pass après « # ».
-      expect(match("/offres/offert", "#" + "A".repeat(43))).toEqual({ name: "offert" });
-      expect(otherEntry("/offres/offert")).toBe(true);
+      expect(match("/pricing/gift", "#" + "A".repeat(43))).toEqual({ name: "offert" });
+      expect(otherEntry("/pricing/gift")).toBe(true);
     } finally {
       setEntry("app");
       assign.mockRestore();
@@ -163,8 +163,8 @@ describe("navigate", () => {
     try {
       expect(otherEntry("/s")).toBe(false);
       expect(otherEntry("/")).toBe(true);
-      expect(otherEntry("/envoyer")).toBe(true);
-      expect(otherEntry("/securite")).toBe(true);
+      expect(otherEntry("/send")).toBe(true);
+      expect(otherEntry("/security")).toBe(true);
     } finally {
       setEntry("app");
     }
@@ -184,7 +184,7 @@ describe("navigate", () => {
   it("adresse montrée : /s et /s.html deviennent / ; tout le reste tel quel", () => {
     expect(shownPath("/s")).toBe("/");
     expect(shownPath("/s.html")).toBe("/");
-    for (const p of ["/", "/envoyer", "/s/", "/ss", "/securite"]) expect(shownPath(p), p).toBe(p);
+    for (const p of ["/", "/send", "/s/", "/ss", "/security"]) expect(shownPath(p), p).toBe(p);
   });
 
   it("entrée « / » marquée d'une ouverture déverrouillée : repart vers /s (sans fragment) ; sans marque : rien", () => {
@@ -192,7 +192,7 @@ describe("navigate", () => {
     const loc = (pathname: string, hash: string) => ({ pathname, hash, replace: (u: string) => void calls.push(u) });
     expect(moveToLinkPage(loc("/", ""), true)).toBe(true);
     expect(moveToLinkPage(loc("/", ""), false)).toBe(false);
-    expect(moveToLinkPage(loc("/envoyer", ""), true)).toBe(false);
+    expect(moveToLinkPage(loc("/send", ""), true)).toBe(false);
     expect(moveToLinkPage(loc("/s", ""), true)).toBe(false); // déjà sur /s : jamais de boucle
     expect(calls).toEqual(["/s"]);
   });
@@ -204,7 +204,7 @@ describe("navigate", () => {
   });
 
   it("popstate resynchronise la route, fragment compris (lien collé dans la barre)", () => {
-    navigate("/envoyer");
+    navigate("/send");
     history.replaceState(null, "", `/s#m${KEY}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(router.current).toEqual({ name: "manage" });
@@ -214,18 +214,18 @@ describe("navigate", () => {
   });
 
   it("popstate sans changement de route : router.current n'est pas réaffecté (ni focus volé)", () => {
-    navigate("/envois");
+    navigate("/shares");
     const before = router.current;
     expect(before).toEqual({ name: "envois" });
-    history.replaceState(null, "", "/envois#ancre");
+    history.replaceState(null, "", "/shares#ancre");
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(router.current).toBe(before);
-    navigate("/envoyer");
+    navigate("/send");
     expect(router.current).not.toBe(before);
     navigate("/");
   });
 
   it("href préfixe la base", () => {
-    expect(href("/securite")).toBe("/securite");
+    expect(href("/security")).toBe("/security");
   });
 });

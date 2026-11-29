@@ -1,6 +1,6 @@
 // Couche HTTP du paiement (conception du paiement §2, §5.6 ; serveur :
 // server/internal/api/handlers_paiement.go). SEUL fichier du site qui écrit l'en-tête X-Shh-Pass
-// (source-rules.test.ts), et seulement vers /api/paiement/* :
+// (source-rules.test.ts), et seulement vers /api/payment/* :
 // - le pass P (32 octets) part en base64url dans l'en-tête, jamais dans l'adresse ni dans un corps ;
 // - credentials: "same-origin" (témoin de préproduction ; le site ne pose aucun cookie et Caddy
 //   retire l'en-tête Cookie), sans redirection, rien dans l'adresse ;
@@ -66,7 +66,7 @@ const chaines = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) =
 
 async function appel(n: Net, route: string, init: RequestInit): Promise<Response | null> {
   try {
-    return await n.fetch(`${n.origin}/api/paiement${route}`, { ...init, credentials: "same-origin", redirect: "error", cache: "no-store" });
+    return await n.fetch(`${n.origin}/api/payment${route}`, { ...init, credentials: "same-origin", redirect: "error", cache: "no-store" });
   } catch {
     return null;
   }
@@ -109,7 +109,7 @@ const entetePass = (pass: Uint8Array<ArrayBuffer>) => {
 
 /** Commande : adresse de la page hébergée du prestataire (déjà vérifiée), ou la raison du refus. */
 export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve, n: Net = netParDefaut()): Promise<{ url: string } | { erreur: ErreurCommande }> {
-  const r = await appel(n, "/commande", {
+  const r = await appel(n, "/order", {
     method: "POST",
     headers: { ...entetePass(pass), "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -160,7 +160,7 @@ const ETATS: readonly EtatPaiement["etat"][] = ["attente", "payee", "non_aboutie
 
 /** État du pass ; null si le serveur ne répond pas (réessayer plus tard). */
 export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<EtatPaiement | null> {
-  const r = await appel(n, "/etat", { method: "POST", headers: entetePass(pass) });
+  const r = await appel(n, "/status", { method: "POST", headers: entetePass(pass) });
   if (r === null || r.status !== 200) return null;
   const o = await json(r);
   if (
@@ -178,7 +178,7 @@ export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
 
 /** Arrêt du renouvellement : « ok », « aucun » (pas d'abonnement en cours) ou « erreur ». */
 export async function resilier(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<"ok" | "aucun" | "erreur"> {
-  const r = await appel(n, "/resilier", { method: "POST", headers: entetePass(pass) });
+  const r = await appel(n, "/cancel", { method: "POST", headers: entetePass(pass) });
   if (r?.status === 204) return "ok";
   if (r?.status === 409) return "aucun";
   return "erreur";
@@ -190,7 +190,7 @@ export async function resilier(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
  * renouvellement : resilier) ou « erreur » (réseau, limite, serveur).
  */
 export async function revoquer(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<"ok" | "renouvellement" | "erreur"> {
-  const r = await appel(n, "/revoquer", { method: "POST", headers: entetePass(pass) });
+  const r = await appel(n, "/revoke", { method: "POST", headers: entetePass(pass) });
   if (r?.status === 204) return "ok";
   if (r?.status === 409) return "renouvellement";
   return "erreur";
@@ -202,7 +202,7 @@ export type CleJetons = { jour: string; offre: OffrePayante; spki: Uint8Array<Ar
 
 /** Clés publiques d'aujourd'hui à J+7 (S17 : comparées par jetons.ts à celles déjà vues) ; null si indisponibles. */
 export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: string; cles: CleJetons[] } | null> {
-  const r = await appel(n, "/jetons/cles", { method: "GET" });
+  const r = await appel(n, "/tokens/keys", { method: "GET" });
   if (r === null || r.status !== 200) return null;
   const o = await json(r);
   if (o === null || o.v !== 1 || typeof o.emetteur !== "string" || !Array.isArray(o.cles)) return null;
@@ -226,7 +226,7 @@ export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: str
  * jetons disponibles (révoqué, échu, réserve du mois ou du jour épuisée) ; null : autre échec.
  */
 export async function emettre(pass: Uint8Array<ArrayBuffer>, requetes: Uint8Array<ArrayBuffer>[], n: Net = netParDefaut()): Promise<{ offre: OffrePayante; reponses: Uint8Array<ArrayBuffer>[] } | "aucun" | null> {
-  const r = await appel(n, "/jetons", {
+  const r = await appel(n, "/tokens", {
     method: "POST",
     headers: { ...entetePass(pass), "Content-Type": "application/json" },
     body: JSON.stringify({ requetes: requetes.map((x) => b64u(x)) }),

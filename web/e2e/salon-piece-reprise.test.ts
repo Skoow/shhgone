@@ -70,9 +70,9 @@ describe("pièce de salon reprise après un plantage du serveur", () => {
     const ref = await envoi;
 
     expect(renvoyes).toBe(0); // aucun segment acquitté renvoyé
-    expect(vus.filter((x) => x === "POST /api/salons/pieces")).toHaveLength(1); // jamais une seconde pièce
-    expect(vus.filter((x) => x === "POST /api/salons/pieces/reprendre")).toHaveLength(1);
-    expect(vus.filter((x) => x === "POST /api/salons/pieces/finalize").length).toBeGreaterThanOrEqual(1);
+    expect(vus.filter((x) => x === "POST /api/rooms/attachments")).toHaveLength(1); // jamais une seconde pièce
+    expect(vus.filter((x) => x === "POST /api/rooms/attachments/resume")).toHaveLength(1);
+    expect(vus.filter((x) => x === "POST /api/rooms/attachments/finalize").length).toBeGreaterThanOrEqual(1);
 
     // B, dont la page est restée ouverte, lit la pièce avec son jeton de membre (repris).
     const lu = new Uint8Array(await (await lirePiece({ origin: courant.origin, fetch: globalThis.fetch }, b.jeton, ref)).arrayBuffer());

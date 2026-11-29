@@ -147,7 +147,7 @@ test("pied de page : logo au bord intérieur de l'en-tête, liens sans soulignem
   expect(await axe(page)).toEqual([]);
   await link.scrollIntoViewIfNeeded();
   await link.click();
-  await expect(page).toHaveURL(/\/signaler$/);
+  await expect(page).toHaveURL(/\/report$/);
   await expect(page.getByRole("heading", { level: 1, name: "Signaler un abus" })).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" } as Parameters<Page["emulateMedia"]>[0]);
   expect(await foot.locator(".fl").first().evaluate((e) => getComputedStyle(e).transitionDuration)).toMatch(/^0s/);

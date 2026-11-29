@@ -60,7 +60,7 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   await expect(foot.getByText(/publicité/)).toHaveCount(0);
   await expect(foot.locator(".base .sig")).toHaveText(/^Shhgone\s*©\s2026$/);
   await expect(foot.locator("[data-build]")).toHaveText(/^Version ([0-9a-f]{7}|dev)$/);
-  await expect(foot.locator("[data-build]")).toHaveAttribute("href", "/verifier");
+  await expect(foot.locator("[data-build]")).toHaveAttribute("href", "/verify");
   // Ni langue ni nettoyage automatique ; « À propos » reste.
   await expect(foot.getByRole("combobox")).toHaveCount(0);
   await expect(foot.getByRole("group", { name: "Langue" })).toHaveCount(0);
@@ -76,7 +76,7 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
 // adresse introuvable ; la base `shhdrop-telechargements` d'avant est supprimée à la visite.
 test("Téléchargements retiré : ni menu ni pied de page, adresse introuvable, ancienne base supprimée", async ({ page, shh, isMobile }) => {
   const foot = page.locator("footer[data-foot]");
-  await page.goto(shh.origin + "/securite");
+  await page.goto(shh.origin + "/security");
   // Une base d'avant, activée sur cet appareil.
   await page.evaluate(
     () =>
@@ -90,7 +90,7 @@ test("Téléchargements retiré : ni menu ni pied de page, adresse introuvable, 
         };
       }),
   );
-  for (const path of ["/", "/securite"]) {
+  for (const path of ["/", "/security"]) {
     await page.goto(shh.origin + path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(foot.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
@@ -101,7 +101,7 @@ test("Téléchargements retiré : ni menu ni pied de page, adresse introuvable, 
     }
     await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain("shhdrop-telechargements");
   }
-  const r = await page.goto(shh.origin + "/telechargements");
+  const r = await page.goto(shh.origin + "/downloads");
   expect(r!.status()).toBe(404);
 });
 });
@@ -115,7 +115,7 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
   expect(map.headers()["content-type"]).toMatch(/xml/);
   const locs = [...(await map.text()).matchAll(/<loc>https:\/\/shhgone\.com([^<]*)<\/loc>/g)].map((m) => m[1]);
   // Pages bilingues : chaque page indexée et sa version « /en ».
-  expect(locs).toEqual(["/", "/securite", "/confidentialite", "/offres", "/conditions", "/mentions-legales", "/contact"].flatMap((p) => [p, p === "/" ? "/en" : "/en" + p]));
+  expect(locs).toEqual(["/", "/security", "/privacy", "/pricing", "/terms", "/legal", "/contact"].flatMap((p) => [p, p === "/" ? "/en" : "/en" + p]));
   const meta = (n: string) => page.locator(`meta[name="${n}"]`);
   const og = (n: string) => page.locator(`meta[property="${n}"]`);
   for (const p of locs) {
@@ -133,7 +133,7 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
   }
   const img = await request.get(shh.origin + "/og-image.png");
   expect([img.status(), img.headers()["content-type"]]).toEqual([200, "image/png"]);
-  for (const p of ["/envoyer", "/signaler", "/verifier", "/inconnu"]) {
+  for (const p of ["/send", "/report", "/verify", "/unknown"]) {
     const res = await page.goto(shh.origin + p);
     expect(res?.headers()["x-robots-tag"], p).toBe("noindex");
     await expect(meta("robots"), p).toHaveAttribute("content", "noindex");
@@ -141,8 +141,8 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
     await expect(og("og:url"), p).toHaveCount(0);
   }
   // Barre oblique finale : une seule adresse par page (301).
-  const slash = await request.get(shh.origin + "/securite/", { maxRedirects: 0 });
-  expect([slash.status(), slash.headers()["location"]]).toEqual([301, "/securite"]);
+  const slash = await request.get(shh.origin + "/security/", { maxRedirects: 0 });
+  expect([slash.status(), slash.headers()["location"]]).toEqual([301, "/security"]);
   // Un partage ouvert (« /s#clé ») n'est jamais indexé, et la canonique ne garde aucun fragment.
   await page.goto(shh.origin + "/s#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   await expect(meta("robots")).toHaveAttribute("content", "noindex");

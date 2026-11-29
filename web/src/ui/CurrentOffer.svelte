@@ -1,7 +1,7 @@
 <script lang="ts">
   // Page d'envoi : un petit cadre qui dit la formule de CE partage (28 novembre : l'offre
   // réellement utilisée, Gratuit, Plus ou Pro, plus « Gratuit » en dur) et ses limites, lues dans
-  // les constantes (limitesDe) ; « Voir les offres » mène à /offres. Remplace la bande
+  // les constantes (limitesDe) ; « Voir les offres » mène à /pricing. Remplace la bande
   // Gratuit / Plus / Pro et sa feuille « Bientôt disponible ». `newTab` : la liste en cours serait
   // perdue en quittant la page, la page des offres s'ouvre alors dans un nouvel onglet.
   import { followLink, href } from "../app/router.svelte";
@@ -22,9 +22,9 @@
   <p class="nm" id="{uid}-t"><span class="k">{t("offers.current")}</span> <b>{nom}</b></p>
   <p class="lim num">{limits.join(" · ")}</p>
   {#if newTab}
-    <a class="more" href={href("/offres")} target="_blank" rel="noopener" data-offer-link>{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span><ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
+    <a class="more" href={href("/pricing")} target="_blank" rel="noopener" data-offer-link>{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span><ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
   {:else}
-    <a class="more" href={href("/offres")} onclick={(e) => followLink(e, "/offres")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
+    <a class="more" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
   {/if}
 </section>
 

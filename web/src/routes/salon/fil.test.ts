@@ -49,7 +49,7 @@ describe("fil.ts : rangs", () => {
     const p1 = b(1, H);
     const p2 = b(1, H);
     const t = b(1, H + MIN);
-    const al = new Map<string, "debut" | "suite">([[p1.cle, "debut"], [p2.cle, "suite"]]);
+    const al = new Map<string, "debut" | "next">([[p1.cle, "debut"], [p2.cle, "next"]]);
     expect(resume(rangs([p1, p2, t], al, qui, p2.cle))).toEqual(["jour", "album2:PD", "nouveaux", "msg:PD"]);
     // Rien après l'album : pas de séparateur seul en bas.
     expect(resume(rangs([p1, p2], al, qui, p2.cle))).toEqual(["jour", "album2:PD"]);
@@ -59,7 +59,7 @@ describe("fil.ts : rangs", () => {
     const p1 = b(1, H + MIN);
     const p2 = b(1, H + MIN);
     const p3 = b(1, H + MIN);
-    const l = rangs([t, p1, p2, p3, b(1, H + 2 * MIN)], new Map([[p1.cle, "debut"], [p2.cle, "suite"], [p3.cle, "suite"]]), qui);
+    const l = rangs([t, p1, p2, p3, b(1, H + 2 * MIN)], new Map([[p1.cle, "debut"], [p2.cle, "next"], [p3.cle, "next"]]), qui);
     expect(resume(l)).toEqual(["jour", "msg:P", "album3:", "msg:D"]);
     const al = l.find((r) => r.k === "album");
     expect(al?.k === "album" && al.items.map((x) => x.cle)).toEqual([p1.cle, p2.cle, p3.cle]);

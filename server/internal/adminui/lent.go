@@ -44,7 +44,7 @@ type lents struct {
 	comptes  lent[Agregats]
 }
 
-// etatLent : ce qui, dans /api/etat, date un achat ou un appel : jetons dépensés (partages
+// etatLent : ce qui, dans /api/state, date un achat ou un appel : jetons dépensés (partages
 // payants, appels ouverts), identifiants du relais, salons aux appels ouverts.
 type etatLent struct {
 	partagesPayants  [2]int64
@@ -87,7 +87,7 @@ func (a *admin) ralentirPaiement(frais paiement.Agregats) paiement.Agregats {
 
 // ralentirComptes : tous les agrégats des comptes sont lents (inscrits, sessions, connexions…),
 // sauf le plafond, les bannissements (qui ne changent que par l'exploitant) et les salons vivants
-// créés par un compte (lus à l'instant comme les salons vivants de /api/etat ; un bannissement
+// créés par un compte (lus à l'instant comme les salons vivants de /api/state ; un bannissement
 // les ferme).
 func (a *admin) ralentirComptes(frais Agregats) Agregats {
 	ag := a.lents.comptes.lire(a.now(), frais)

@@ -174,12 +174,12 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
   };
   async function route(req: Request, r: string, b: Record<string, unknown>): Promise<unknown> {
     switch (`${req.method} ${r}`) {
-      case "POST inscription/debut": {
+      case "POST signup/begin": {
         preuve(b);
         const h = b64u(rnd(16));
         return { etape: nouvelleEtape({ sorte: "inscription", h }), options: creation(h, []) };
       }
-      case "POST inscription/fin": {
+      case "POST signup/finish": {
         const e = etape(b.etape, "inscription");
         const cr = credential(b.credential);
         const p = chaine(b.p_canon);
@@ -202,9 +202,9 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         pseudos.add(p);
         return { session: ouvrirSession(e.h, booleen(b.persistante), optionnel(b.etiquette, 64), cr.rawId, false), h: e.h };
       }
-      case "POST connexion/debut":
+      case "POST signin/begin":
         return { etape: nouvelleEtape({ sorte: "connexion", h: "" }), options: options([]) };
-      case "POST connexion/fin": {
+      case "POST signin/finish": {
         preuve(b); // anti-robot, comme le serveur (preuve factice de la démo)
         etape(b.etape, "connexion");
         const cr = credential(b.credential);
@@ -212,14 +212,14 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         if (cr.userHandle !== c.h) throw new HttpErr(403, "identifiants");
         return { session: ouvrirSession(c.h, booleen(b.persistante), optionnel(b.etiquette, 64), p.credId, false), h: c.h, cred_id: p.credId, enveloppes: p.envs, ...coffres(c) };
       }
-      case "POST recup": {
+      case "POST recovery": {
         preuve(b);
         const vR = b64u(await sha256(unb64u(octetsB64(b.a_r, 32))));
         const c = [...comptes.values()].find((x) => x.vR === vR);
         if (!c) throw new HttpErr(403, "identifiants");
         return { session: ouvrirSession(c.h, booleen(b.persistante), optionnel(b.etiquette, 64), null, true), h: c.h, env_r: c.envR, ...coffres(c) };
       }
-      case "POST pseudo/verifier": {
+      case "POST username/check": {
         const e = typeof b.etape === "string" ? etapes.get(b.etape) : undefined;
         if (e?.sorte === "inscription") {
           const p = chaine(b.p_canon);
@@ -229,7 +229,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         }
         break;
       }
-      case "POST pseudo/libre":
+      case "POST username/available":
         return { libre: !pseudos.has(chaine(b.p_canon)) };
     }
 
@@ -252,9 +252,9 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
           banni_motif: null,
         };
       }
-      case "POST reauth/debut":
+      case "POST reauth/begin":
         return { etape: nouvelleEtape({ sorte: "reauth", h: c.h }), options: options(c.passkeys.map((p) => p.credId)) };
-      case "POST reauth/fin": {
+      case "POST reauth/finish": {
         const e = etape(b.etape, "reauth");
         const cr = credential(b.credential);
         const p = c.passkeys.find((x) => x.credId === cr.rawId);
@@ -265,11 +265,11 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
       }
       case "GET passkeys":
         return { passkeys: c.passkeys.map((p) => ({ cred_id: p.credId, ajoutee: p.ajoutee, etiquette: p.etiquette, be: true, prf: p.envs.length > 0 })) };
-      case "POST passkeys/debut":
+      case "POST passkeys/begin":
         recente(s);
         if (c.passkeys.length >= PASSKEYS_MAX) throw new HttpErr(409, "passkeys_max");
         return { etape: nouvelleEtape({ sorte: "ajout", h: c.h }), options: creation(c.h, c.passkeys.map((p) => p.credId)) };
-      case "POST passkeys/fin": {
+      case "POST passkeys/finish": {
         recente(s);
         etape(b.etape, "ajout");
         const cr = credential(b.credential);
@@ -277,7 +277,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         c.passkeys.push({ credId: cr.rawId, envs: env ? [env] : [], etiquette: optionnel(b.etiquette, 64), ajoutee: mois(now()) });
         return {};
       }
-      case "POST passkeys/enveloppe": {
+      case "POST passkeys/envelope": {
         recente(s);
         const env = octetsB64(b.env, 60);
         const p = c.passkeys.find((x) => x.credId === s.cred);
@@ -287,13 +287,13 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         p.envs.push(env);
         return {};
       }
-      case "POST passkeys/nommer": {
+      case "POST passkeys/rename": {
         const p = c.passkeys.find((x) => x.credId === b.cred_id);
         if (!p) throw new HttpErr(404, "not_found");
         p.etiquette = octetsB64(b.etiquette, 64);
         return {};
       }
-      case "POST passkeys/retirer": {
+      case "POST passkeys/remove": {
         recente(s);
         if (!c.passkeys.some((x) => x.credId === b.cred_id)) throw new HttpErr(404, "not_found");
         if (c.passkeys.length <= 1) throw new HttpErr(409, "derniere");
@@ -301,39 +301,39 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         for (const v of sessions.values()) if (v.cred === b.cred_id) v.cred = null;
         return {};
       }
-      case "POST recup/renouveler":
+      case "POST recovery/renew":
         recente(s);
         c.vR = octetsB64(b.v_r, 32);
         c.envR = octetsB64(b.env_r, 60);
         return {};
-      case "GET recup/enveloppe":
+      case "GET recovery/envelope":
         return { env_r: c.envR };
-      case "GET coffre/profil":
-      case "GET coffre/prive": {
-        const v = r.endsWith("profil") ? c.profil : c.prive;
+      case "GET vault/profile":
+      case "GET vault/private": {
+        const v = r.endsWith("profile") ? c.profil : c.prive;
         return { blob: v.blob, gen: v.gen };
       }
-      case "PUT coffre/profil":
-      case "PUT coffre/prive": {
-        const v = r.endsWith("profil") ? c.profil : c.prive;
+      case "PUT vault/profile":
+      case "PUT vault/private": {
+        const v = r.endsWith("profile") ? c.profil : c.prive;
         if (b.if_gen !== v.gen) throw new HttpErr(409, "conflict", { gen: v.gen });
         v.blob = octetsB64(b.blob);
         v.gen++;
         return { gen: v.gen };
       }
-      case "POST pseudo/verifier":
+      case "POST username/check":
         return { libre: !pseudos.has(chaine(b.p_canon)) || chaine(b.p_canon) === c.pCanon };
-      case "POST pseudo": {
+      case "POST username": {
         const p = chaine(b.p_canon);
         if (p !== c.pCanon && pseudos.has(p)) throw new HttpErr(409, "pseudo_pris");
         pseudos.delete(c.pCanon);
         pseudos.add((c.pCanon = p));
         return {};
       }
-      case "POST sessions/etiquette":
+      case "POST sessions/label":
         s.etiquette = optionnel(b.etiquette, 64);
         return {};
-      case "POST deconnexion":
+      case "POST signout":
         sessions.delete(jeton);
         return {};
       case "GET sessions":
@@ -342,7 +342,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
             .filter(([, v]) => v.h === s.h)
             .map(([t, v]) => ({ sid: v.sid, ajoutee: v.ajoutee, etiquette: v.etiquette, courante: t === jeton, persistante: v.persistante, par_recup: v.parRecup })),
         };
-      case "POST sessions/fermer":
+      case "POST sessions/close":
         for (const [t, v] of sessions) if (v.h === s.h && (b.autres === true ? t !== jeton : v.sid === b.sid)) sessions.delete(t);
         return {};
       case "GET export":
@@ -356,13 +356,13 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
           sessions: [...sessions.values()].filter((v) => v.h === s.h).map((v) => ({ ajoutee: v.ajoutee, persistante: v.persistante, par_recup: v.parRecup })),
           passkeys: c.passkeys.map((p) => ({ ajoutee: p.ajoutee, be: true, prf: p.envs.length > 0, cle_pub: "" })),
         };
-      case "POST supprimer":
+      case "POST delete":
         recente(s);
         pseudos.delete(c.pCanon);
         comptes.delete(c.h);
         fermerSessionsDe(c.h);
         return { salons_fermes: 0 };
-      case "GET salons":
+      case "GET rooms":
         return { salons: [] };
     }
     throw new HttpErr(404, "not_found");
@@ -370,7 +370,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
 
   return {
     async handle(req: Request): Promise<Response> {
-      const r = new URL(req.url).pathname.replace(/^.*?\/api\/compte\/?/, "");
+      const r = new URL(req.url).pathname.replace(/^.*?\/api\/account\/?/, "");
       let b: Record<string, unknown> = {};
       try {
         if (req.method !== "GET") {
@@ -384,7 +384,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         }
         const out = await route(req, r, b);
         sauver();
-        const status = r === "inscription/fin" ? 201 : 200;
+        const status = r === "signup/finish" ? 201 : 200;
         return new Response(JSON.stringify(out), { status, headers: { "Content-Type": "application/json" } });
       } catch (e) {
         const err = e instanceof HttpErr ? e : e instanceof SyntaxError ? requete() : new HttpErr(500, "internal");

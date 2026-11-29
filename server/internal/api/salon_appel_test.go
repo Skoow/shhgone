@@ -47,7 +47,7 @@ func entrerAppel(t *testing.T, e *env, k keys) string {
 }
 
 func (e *env) appel(hdr map[string]string, body string) *httpResp {
-	w := e.do(req{method: "POST", path: "/api/salons/appel", hdr: hdr, body: []byte(body)})
+	w := e.do(req{method: "POST", path: "/api/rooms/call", hdr: hdr, body: []byte(body)})
 	return &httpResp{w.Code, w.Body.String()}
 }
 
@@ -105,7 +105,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	e, k, tok := appelEnv(t)
 	jetons := e.jetonsPour(t, e.passPaye(t, 1, corpsCommande), "plus", 3)
 
-	w := e.do(req{method: "POST", path: "/api/salons/appel", hdr: avecJeton(tok, jetons[0]), body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/rooms/call", hdr: avecJeton(tok, jetons[0]), body: []byte(`{}`)})
 	expect(t, w, 200, "")
 	if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
 		t.Fatalf("Cache-Control : %q", cc)
@@ -138,7 +138,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 
 	// Un autre membre, sans jeton : identifiants (appels ouverts pour tout le salon), autre nom.
 	autre := entrerAppel(t, e.env, k)
-	r2 := jsonOf(t, e.do(req{method: "POST", path: "/api/salons/appel", hdr: map[string]string{"X-Shh-Membre": autre}, body: []byte(`{}`)}))
+	r2 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": autre}, body: []byte(`{}`)}))
 	if r2["username"] == nom || r2["ttl_s"] != float64(ttl) {
 		t.Fatalf("autre membre : %v", r2)
 	}
@@ -148,7 +148,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	}
 	// Plus tard : le temps restant diminue avec l'horloge, jamais au-delà de la fin du salon.
 	e.clk.Add(30 * time.Minute)
-	if r3 := jsonOf(t, e.do(req{method: "POST", path: "/api/salons/appel", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{}`)})); r3["ttl_s"] != float64(ttl-1800) {
+	if r3 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{}`)})); r3["ttl_s"] != float64(ttl-1800) {
 		t.Fatalf("après 30 min : %v", r3["ttl_s"])
 	}
 

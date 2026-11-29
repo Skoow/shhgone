@@ -21,7 +21,7 @@ describe("seo-head", () => {
     expect(locs).toHaveLength(2 * PATHS.length);
     expect(new Set(locs).size).toBe(locs.length);
     expect(locs).toContain("https://shhgone.com/");
-    expect(locs).toContain("https://shhgone.com/en/securite");
+    expect(locs).toContain("https://shhgone.com/en/security");
     expect(read("public/robots.txt")).toMatch(/^Sitemap: https:\/\/shhgone\.com\/sitemap\.xml$/m);
     expect(read("public/robots.txt")).not.toMatch(/^Disallow/m);
   });
@@ -55,12 +55,12 @@ describe("seo-head", () => {
   });
 
   it("page indexée : canonique dans sa langue, hreflang, aperçu de lien complet ; JSON-LD sur l'accueil seulement", () => {
-    const h = seoHead({ path: "/securite", lang: "en", title: "Security & co · Shhgone", description: 'Say "hi" <b>' });
-    expect(h).toContain('<link rel="canonical" href="https://shhgone.com/en/securite" />');
-    expect(h).toContain('<link rel="alternate" hreflang="fr" href="https://shhgone.com/securite" />');
-    expect(h).toContain('<link rel="alternate" hreflang="en" href="https://shhgone.com/en/securite" />');
-    expect(h).toContain('<link rel="alternate" hreflang="x-default" href="https://shhgone.com/securite" />');
-    expect(h).toContain('<meta property="og:url" content="https://shhgone.com/en/securite" />');
+    const h = seoHead({ path: "/security", lang: "en", title: "Security & co · Shhgone", description: 'Say "hi" <b>' });
+    expect(h).toContain('<link rel="canonical" href="https://shhgone.com/en/security" />');
+    expect(h).toContain('<link rel="alternate" hreflang="fr" href="https://shhgone.com/security" />');
+    expect(h).toContain('<link rel="alternate" hreflang="en" href="https://shhgone.com/en/security" />');
+    expect(h).toContain('<link rel="alternate" hreflang="x-default" href="https://shhgone.com/security" />');
+    expect(h).toContain('<meta property="og:url" content="https://shhgone.com/en/security" />');
     expect(h).toContain('<meta property="og:title" content="Security &amp; co · Shhgone" />');
     expect(h).toContain('<meta property="og:description" content="Say &quot;hi&quot; &lt;b&gt;" />');
     expect(h).toContain('<meta property="og:locale" content="en_US" />');

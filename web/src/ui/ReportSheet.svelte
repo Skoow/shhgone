@@ -92,7 +92,7 @@
       {#if autorites}
         <Banner kind="warn">
           {t("report.pharos.a")}<a href="https://www.internet-signalement.gouv.fr/" target="_blank" rel="noopener noreferrer">{t("report.pharos.link")}</a>{t("report.pharos.b")}<a
-            href={href("/signaler")}
+            href={href("/report")}
             target="_blank"
             rel="noopener noreferrer">{t("report.pharos.page")}</a
           >{t("report.pharos.c")}

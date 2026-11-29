@@ -949,7 +949,7 @@ export { groupeAVerifier, groupeJuste, fichierTexte } from "./recup";
 
 // --- État du compte ---------------------------------------------------------------------------
 
-/** GET /api/compte : palier, dates, bannissement. */
+/** GET /api/account : palier, dates, bannissement. */
 export async function etatCompte(): Promise<api.EtatServeur> {
   const o = ouverteOuErreur();
   return garde(() => api.etat(deps.net, o.jeton));
@@ -1112,7 +1112,7 @@ async function ecrireTout(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[]): 
 
 /**
  * Pass de l'appareil absents du coffre privé (accès offert rangé alors qu'une session est
- * ouverte : /offres/offert) : écrits tout de suite, comme à l'ouverture d'une session
+ * ouverte : /pricing/gift) : écrits tout de suite, comme à l'ouverture d'une session
  * (synchroniser). true : session ouverte, ils y sont ; false : aucune session (ils partiront à la
  * prochaine connexion). Erreur du coffre : rendue à l'appelant.
  */
@@ -1131,7 +1131,7 @@ export async function rangerPassDansCompte(): Promise<boolean> {
 
 /**
  * « Arrêter l'abonnement » (carte « Votre compte », 28 novembre) : le renouvellement du pass `id`
- * est arrêté chez le prestataire (POST /api/paiement/resilier, en-tête du pass, sans session :
+ * est arrêté chez le prestataire (POST /api/payment/cancel, en-tête du pass, sans session :
  * conception du paiement §5.6 ; Stripe en fin de période, PayPal tout de suite, l'accès restant
  * jusqu'à la fin payée chez nous). Puis l'état est relu (date de fin) et gardé chiffré ici, et
  * l'entrée du coffre ne se dit plus renouvelée. « erreur » : rien n'est changé ici.

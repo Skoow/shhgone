@@ -73,7 +73,7 @@ func TestCacheControlEndToEnd(t *testing.T) {
 		{"/fonts/mona-sans-latin-standard-normal.woff2", 200, day},
 		{"/", 200, none},
 		{"/index.html", 200, none},
-		{"/securite", 200, none},
+		{"/security", 200, none},
 		{"/nope", 404, none},
 		{"/pdf-frame.html", 200, none},
 		{"/pdf-frame.js", 200, none},

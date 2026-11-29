@@ -85,7 +85,7 @@ func TestPayPalCommandeUnique(t *testing.T) {
 	p, f := nouveauPayPalTest(t)
 	v, _ := Ventiler(OSS, "FR", 7000)
 	ses, err := p.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursAn, false, PayPal}, Pays: "FR",
-		Ventilation: v, Retour: "https://shhgone.test/offres/retour"})
+		Ventilation: v, Retour: "https://shhgone.test/pricing/return"})
 	if err != nil || ses.URL != "https://www.sandbox.paypal.com/checkoutnow?token=5O190127TN364715T" || ses.Abonnement != "" {
 		t.Fatal(ses, err)
 	}
@@ -114,7 +114,7 @@ func TestPayPalCommandeUnique(t *testing.T) {
 		t.Fatalf("%s", f.corps["/v2/checkout/orders"])
 	}
 	ec := o["payment_source"].(map[string]any)["paypal"].(map[string]any)["experience_context"].(map[string]any)
-	if ec["return_url"] != "https://shhgone.test/offres/retour" || ec["user_action"] != "PAY_NOW" || ec["shipping_preference"] != "NO_SHIPPING" {
+	if ec["return_url"] != "https://shhgone.test/pricing/return" || ec["user_action"] != "PAY_NOW" || ec["shipping_preference"] != "NO_SHIPPING" {
 		t.Fatal(ec)
 	}
 	// Jeton gardé : un second appel ne le redemande pas.
@@ -126,14 +126,14 @@ func TestPayPalCommandeUnique(t *testing.T) {
 
 func TestPayPalAbonnement(t *testing.T) {
 	p, f := nouveauPayPalTest(t)
-	ses, err := p.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Pro, JoursMois, true, PayPal}, Retour: "https://shhgone.test/offres/retour"})
+	ses, err := p.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Pro, JoursMois, true, PayPal}, Retour: "https://shhgone.test/pricing/return"})
 	if err != nil || ses.Abonnement != "I-BW452GLLEP1G" || !strings.HasPrefix(ses.URL, "https://www.sandbox.paypal.com/webapps/billing/") {
 		t.Fatal(ses, err)
 	}
 	var o map[string]any
 	json.Unmarshal(f.corps["/v1/billing/subscriptions"], &o)
 	ac := o["application_context"].(map[string]any)
-	if o["plan_id"] != "P-PROMOIS" || o["custom_id"] != cmdTest.String() || ac["user_action"] != "SUBSCRIBE_NOW" || ac["return_url"] != "https://shhgone.test/offres/retour" {
+	if o["plan_id"] != "P-PROMOIS" || o["custom_id"] != cmdTest.String() || ac["user_action"] != "SUBSCRIBE_NOW" || ac["return_url"] != "https://shhgone.test/pricing/return" {
 		t.Fatal(o)
 	}
 	if f.entetes["/v1/billing/subscriptions"].Get("PayPal-Request-Id") != "abonnement-"+cmdTest.String() {

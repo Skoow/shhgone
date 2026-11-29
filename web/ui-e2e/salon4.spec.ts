@@ -60,7 +60,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-  await page.goto(origin + "/compte/inscription?suite=salon");
+  await page.goto(origin + "/account/sign-up?next=room");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
   await bouton(page, "Créer avec une passkey").or(bouton(page, "Garder le compte sur cet ordinateur")).click();
@@ -99,14 +99,14 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
   const pseudoC = `Ines${r.slice(4, 6)}`;
 
   // --- Vitrine (sans session) ---------------------------------------------------------------------
-  await page.goto(shh.origin + "/salon/nouveau");
+  await page.goto(shh.origin + "/room/new");
   const ecranVitrine = page.locator("[data-vitrine] .ecran");
   await expect(ecranVitrine).toBeVisible();
   await photo(page, "vitrine-pc");
   {
     const ctxV = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
     const pv = await ctxV.newPage();
-    await pv.goto(shh.origin + "/salon/nouveau");
+    await pv.goto(shh.origin + "/room/new");
     await expect(pv.locator("[data-vitrine] .ecran")).toBeVisible();
     expect(await pv.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await pv.locator("[data-vitrine]").scrollIntoViewIfNeeded();

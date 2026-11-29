@@ -109,7 +109,7 @@ func TestCommanderDemande(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
 	d := b.f.vu[0]
-	if d.Retour != "https://shhgone.test/offres/retour" || d.Webhook != "https://shhgone.test/api/paiement/webhook/faux" ||
+	if d.Retour != "https://shhgone.test/pricing/return" || d.Webhook != "https://shhgone.test/api/payment/webhook/faux" ||
 		d.Pays != "FR" || d.Ventilation.HT != 583 || d.Ventilation.TVA != 117 || d.RenonciationHeure != b.now.Unix() {
 		t.Fatalf("%+v", d)
 	}

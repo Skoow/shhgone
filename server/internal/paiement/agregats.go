@@ -85,7 +85,7 @@ type AgregatsPrestataire struct {
 	Refuses     int64 `json:"webhooks_refuses"`
 }
 
-// Agregats : GET /api/paiement du tableau de bord.
+// Agregats : GET /api/payment du tableau de bord.
 type Agregats struct {
 	// Suspendu : ventes suspendues par l'exploitant (jusqu'au prochain démarrage).
 	Suspendu bool `json:"ventes_suspendues"`

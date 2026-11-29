@@ -117,7 +117,7 @@ func TestTableauDeBord(t *testing.T) {
 	s := nouveauSalonTest(t)
 	insererSalon(t, dir, s)
 
-	code, body := adminReq(t, "GET", "http://"+adm+"/api/etat", jetonAdmin, "")
+	code, body := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 	if code != 200 {
 		t.Fatalf("état : %d %s", code, body)
 	}
@@ -149,8 +149,8 @@ func TestTableauDeBord(t *testing.T) {
 		t.Fatalf("état incohérent : %+v", st)
 	}
 	// Paiement désactivé : son onglet n'a pas de route (refus uniforme).
-	if c, _ := adminReq(t, "GET", "http://"+adm+"/api/paiement", jetonAdmin, ""); c != 404 {
-		t.Fatalf("/api/paiement sans paiement : %d", c)
+	if c, _ := adminReq(t, "GET", "http://"+adm+"/api/payment", jetonAdmin, ""); c != 404 {
+		t.Fatalf("/api/payment sans paiement : %d", c)
 	}
 
 	// Usage : tout à zéro au départ ; une route publique inconnue ne compte rien, et les
@@ -161,29 +161,29 @@ func TestTableauDeBord(t *testing.T) {
 
 	// Gel puis dégel, comme « shhdrop admin freeze|unfreeze ».
 	gele := func() bool {
-		_, b := adminReq(t, "GET", "http://"+adm+"/api/etat", jetonAdmin, "")
+		_, b := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 		var e adminui.State
 		json.Unmarshal([]byte(b), &e)
 		return e.Sante.Gele
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/geler", jetonAdmin, ""); c != 200 || !gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze", jetonAdmin, ""); c != 200 || !gele() {
 		t.Fatal("geler")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "frozen")); err != nil {
 		t.Fatal("fichier de gel absent")
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/geler", jetonAdmin, ""); c != 200 || !gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze", jetonAdmin, ""); c != 200 || !gele() {
 		t.Fatal("geler deux fois")
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/degeler", jetonAdmin, ""); c != 200 || gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze", jetonAdmin, ""); c != 200 || gele() {
 		t.Fatal("dégeler")
 	}
 
 	// Sans jeton : rien. Sur le port public : aucune route d'administration, ni la page.
-	if c, b := adminReq(t, "GET", "http://"+adm+"/api/etat", "", ""); c != 404 || strings.Contains(b, "sante") {
+	if c, b := adminReq(t, "GET", "http://"+adm+"/api/state", "", ""); c != 404 || strings.Contains(b, "sante") {
 		t.Fatalf("état sans jeton : %d", c)
 	}
-	for _, p := range []string{"/api/etat", "/api/geler", "/api/detruire", "/admin.js", "/admin.css"} {
+	for _, p := range []string{"/api/state", "/api/freeze", "/api/destroy", "/admin.js", "/admin.css"} {
 		for _, m := range []string{"GET", "POST"} {
 			c, b := adminReq(t, m, "http://"+pub+p, jetonAdmin, "")
 			if c == 200 || strings.Contains(b, "sante") || strings.Contains(b, "Poste de pilotage") || strings.Contains(b, "jeton") {
@@ -316,7 +316,7 @@ func TestUsageCompteLesRefusDeDebit(t *testing.T) {
 	if refus == 0 {
 		t.Skip("limite de débit non atteinte (minute tournée pendant le test)")
 	}
-	_, body := adminReq(t, "GET", "http://"+adm+"/api/etat", jetonAdmin, "")
+	_, body := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 	var st adminui.State
 	if json.Unmarshal([]byte(body), &st) != nil || st.Usage.RefusDebit != int64(refus) {
 		t.Fatalf("refus comptés %d, attendus %d : %s", st.Usage.RefusDebit, refus, body)

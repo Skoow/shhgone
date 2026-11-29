@@ -47,8 +47,8 @@ func TestAuditHeadConsommeBudget(t *testing.T) {
 	e.upload(t, c, 1)
 	dl, _ := e.unlock(t, c.ID, c.k)
 	routes := map[string]map[string]string{
-		"/api/salons/pieces/segments/0": pieceHdr(j[1], id),
-		"/api/shares/segments/0":        auth(dl),
+		"/api/rooms/attachments/segments/0": pieceHdr(j[1], id),
+		"/api/shares/segments/0":            auth(dl),
 	}
 	for chemin, hdr := range routes {
 		for _, m := range []string{"HEAD", "POST", "DELETE", "PATCH", "OPTIONS", "TRACE"} {

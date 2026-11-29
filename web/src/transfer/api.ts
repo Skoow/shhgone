@@ -544,14 +544,14 @@ export type Suivi = { opensUsed: number; maxOpens: number; expiresInS: number; s
 export const SURVEILLER_MAX = 40;
 
 /**
- * POST /api/manage/surveiller (« Mes partages » en direct) : rend tout de suite si l'état d'un
+ * POST /api/manage/watch (« Mes partages » en direct) : rend tout de suite si l'état d'un
  * des partages diffère de `connus`, sinon au premier changement ou après 25 s au plus. Les
  * secrets de gestion vont dans le corps, jamais dans l'adresse. Sans nouvel essai : la page
  * relance elle-même.
  */
 export async function surveiller(c: Ctx, suivis: { sGestion: SGestion; opensUsed: number; state: string }[], signal?: AbortSignal): Promise<Suivi[]> {
   const body = JSON.stringify({ suivis: suivis.map((x) => ({ gestion: b64u(x.sGestion), opens_used: x.opensUsed, state: x.state })) });
-  const o = await send(c, { method: "POST", path: "/api/manage/surveiller", headers: { "Content-Type": "application/json" }, body, signal }, readJSON);
+  const o = await send(c, { method: "POST", path: "/api/manage/watch", headers: { "Content-Type": "application/json" }, body, signal }, readJSON);
   const etats = (o as { etats?: unknown }).etats;
   if (!Array.isArray(etats) || etats.length !== suivis.length) throw new BadResponse();
   return etats.map((e) => {

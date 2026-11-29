@@ -49,7 +49,7 @@ Règles d'écran communes de la conception du compte (§12, §21.15) inchangées
 
 **Contrainte technique qui fixe l'ordre des appels (signalement moyen, exactitude)** : Safari exige que `navigator.credentials.create` et `get` partent du geste de l'utilisateur ; un `fetch` des options entre le clic et l'appel fait échouer la cérémonie. Les options (défi) sont donc **chargées avant le clic** : à l'ouverture de la page de connexion, et à l'inscription dès que la preuve ALTCHA est prête ; défi valable 5 min, rechargé sans bruit s'il a expiré. **Anti-robot (décision du 26 novembre, §21)** : la preuve ALTCHA est calculée en tâche de fond dès l'ouverture de l'écran ; elle part **avant** le geste avec `inscription/debut`, **après** le geste avec `connexion/fin`, et avec `recup` ; jamais aucun calcul, aucune attente ni aucune requête entre le clic et `navigator.credentials`.
 
-### 3.1 Créer un compte (`/compte/inscription`)
+### 3.1 Créer un compte (`/account/sign-up`)
 
 | # | Écran | Ce que fait la personne | Ce qui se passe |
 |---|---|---|---|
@@ -75,7 +75,7 @@ Règles d'écran communes de la conception du compte (§12, §21.15) inchangées
 
 Est-ce facile de se créer un compte ? **Oui, au moins aussi simple, et plus rapide** (aucune attente d'e-mail). La seule étape nouvelle est la clé de récupération ; sans elle, la création tiendrait en **4 actions**. La rendre facultative est la question Q1 (recommandation : obligatoire).
 
-### 3.2 Se connecter (`/compte/connexion`)
+### 3.2 Se connecter (`/account/sign-in`)
 
 | # | Écran | Action |
 |---|---|---|
@@ -96,7 +96,7 @@ Puis le client ouvre l'enveloppe PRF de cette passkey → `K_compte` → coffres
 
 ### 3.4 Récupération (toutes les passkeys perdues)
 
-1. `/compte/connexion` → « J'ai ma clé de récupération » → saisie → `recup` (10 essais par heure et par connexion).
+1. `/account/sign-in` → « J'ai ma clé de récupération » → saisie → `recup` (10 essais par heure et par connexion).
 2. Session récente ouverte ; `K_compte` ← `Env_r` ; coffres ouverts : **rien n'est perdu** (pseudo, photo, salons, liens, pass).
 3. Écran obligatoire « Créez une passkey sur cet appareil » (sinon le compte n'a plus de moyen de connexion courant).
 4. Écran « Vos passkeys » : les anciennes, avec « Retirer » (la passkey perdue).
@@ -115,7 +115,7 @@ Sans passkey **ni** clé : compte **irrécupérable** (aucun e-mail, aucun séqu
 ### 3.6 Suppression du compte et export
 
 - **Supprimer** : écran de §21.12 (ce qui est supprimé, ce qui reste), **geste de passkey** à la place du mot de passe (session récente), fenêtre Oui / Non (« Êtes-vous sûr ? », et avec un abonnement « Vous allez perdre votre abonnement {offre}, valable jusqu'au {date} »). Après : `signalUnknownCredential` pour chaque passkey du compte, puis « Compte supprimé. Supprimez aussi la passkey « {pseudo} » de votre gestionnaire si elle y est encore. »
-- **Abonnement et appareil (décisions du propriétaire, 28 novembre)** : supprimer le compte supprime **toujours** l'abonnement (pass Plus ou Pro, accès offert, trouvé dans le coffre privé relu ou sur l'appareil) : arrêt du renouvellement, puis révocation du pass sur le serveur (`POST /api/paiement/resilier` puis `revoquer`, sans session), **avant** `POST /api/compte/supprimer` ; un échec arrête tout, rien n'est supprimé (« Réessayer »). Puis l'appareil efface **toutes** les données du site (base `shhdrop-compte`, pass et jetons, Mes partages, même ceux créés sans compte, téléchargements, partages et salons rouverts) : la case « Effacer aussi les données de cet appareil » est retirée. Une commande encore en attente reste (un paiement qui aboutirait plus tard ne serait pas perdu). Le serveur ne relie toujours pas pass et compte ; l'enchaînement des requêtes dans le temps est dit dans la conception du paiement §6.4.
+- **Abonnement et appareil (décisions du propriétaire, 28 novembre)** : supprimer le compte supprime **toujours** l'abonnement (pass Plus ou Pro, accès offert, trouvé dans le coffre privé relu ou sur l'appareil) : arrêt du renouvellement, puis révocation du pass sur le serveur (`POST /api/payment/cancel` puis `revoquer`, sans session), **avant** `POST /api/account/delete` ; un échec arrête tout, rien n'est supprimé (« Réessayer »). Puis l'appareil efface **toutes** les données du site (base `shhdrop-compte`, pass et jetons, Mes partages, même ceux créés sans compte, téléchargements, partages et salons rouverts) : la case « Effacer aussi les données de cet appareil » est retirée. Une commande encore en attente reste (un paiement qui aboutirait plus tard ne serait pas perdu). Le serveur ne relie toujours pas pass et compte ; l'enchaînement des requêtes dans le temps est dit dans la conception du paiement §6.4.
 - **Exporter** : **retiré le 25 novembre** (D42-27, §20). La route `GET export` reste au serveur, sans client (signalé : droit d'accès et de portabilité, avis d'un juriste).
 
 ---
@@ -246,7 +246,7 @@ Limites : 10 passkeys par compte ; 20 sessions (inchangé).
 
 **Jamais sur disque** : sortie PRF, `K_compte`, `R`, `A_r`, pseudo affiché, photo en clair, `p_canon`, AAGUID, IP, en-têtes, heure.
 
-### 6.4 Routes (`/api/compte/`, règles de §8.6 inchangées : JSON strict, base64url sans bourrage, longueurs exactes, rien dans l'URL)
+### 6.4 Routes (`/api/account/`, règles de §8.6 inchangées : JSON strict, base64url sans bourrage, longueurs exactes, rien dans l'URL)
 
 Les objets WebAuthn suivent les formats JSON de WebAuthn niveau 3 (`PublicKeyCredentialCreationOptionsJSON`, `RegistrationResponseJSON`, `AuthenticationResponseJSON`), ceux que lisent go-webauthn et les API natives (§10). Erreur commune `identifiants` (403, même corps) pour passkey inconnue, signature fausse, `userHandle` qui ne correspond pas, clé de récupération inconnue.
 
@@ -266,12 +266,12 @@ Les objets WebAuthn suivent les formats JSON de WebAuthn niveau 3 (`PublicKeyCre
 | `POST passkeys/retirer` | session récente | `{ cred_id }` | `{}` ; `derniere` (409) pour la dernière |
 | `POST recup/renouveler` | session récente | `{ v_r, env_r }` | `{}` |
 | `GET recup/enveloppe` | session | — | `{ env_r }` (vérification de la clé sur l'appareil, rappel des 6 mois ; `Env_r` ne s'ouvre qu'avec `R`) |
-| `GET /api/compte` | session | — | comme aujourd'hui, **sans** `totp`, `recup_jusqu`, `retrait_totp_le` |
+| `GET /api/account` | session | — | comme aujourd'hui, **sans** `totp`, `recup_jusqu`, `retrait_totp_le` |
 | `sessions`, `sessions/fermer`, `sessions/etiquette`, `deconnexion`, `coffre/*`, `pseudo`, `pseudo/libre`, `export`, `salons`, `salons/detruire` | inchangées | | |
 | `POST supprimer` | session récente | `{}` | `{ salons_fermes }` (plus d'attente `attente`) |
 | **Retirées** | `inscription/renvoyer`, `connexion` (mot de passe), `connexion/totp`, `oubli/*`, `reauth` (mot de passe), `mdp`, `email/*`, `totp/*` | | |
 
-Règle de §8.5 inchangée : `X-Shh-Session` ne part que vers `/api/compte/*` et `POST /api/salons`.
+Règle de §8.5 inchangée : `X-Shh-Session` ne part que vers `/api/account/*` et `POST /api/rooms`.
 
 ### 6.5 Fichiers servis pour les apps (plus tard, quand une app existe)
 
@@ -425,7 +425,7 @@ Deux points de gravité élevée de cette recherche restent à soumettre au juri
 - **Vecteurs** `engine/vectors/compte-v3.json` (moteur Rust natif, WebAssembly, Go pour ce qui le concerne) : `constants` (`E_prf`, `sel_prf`, libellés) ; `enveloppe_prf` (`P`, `h`, `cred_id`, nonce → `Env`) ; `cle_recup` (`R` → `R_texte` ; ≥ 30 saisies : minuscules, espaces, tirets, `I`/`L`/`O`, longueur fausse, contrôle faux, bits de bourrage non nuls, caractère hors alphabet) ; `recup` (`R` → `A_r`, `v_r`, `KEK_r`, `Env_r`) ; `cles` (`K_compte` → `K_prive`, `K_profil`, `K_etiquette`) ; `coffre_profil` avec la nouvelle clé ; `pseudo` repris de `compte.json`. Go rejoue `recup.v_r` et les longueurs. `compte.json` gelé puis retiré avec le code e-mail.
 - **Serveur** : `TestSchemaComptes` v3 exact (aucune colonne d'adresse, de mot de passe, de TOTP, de séquestre, d'AAGUID, de compteur) ; cérémonies avec un authentificateur logiciel de test (ES256, EdDSA, RS256), défi rejoué, défi échu, mauvaise origine, mauvais `rp.id`, `UV` absent, `BE` changé, `userHandle` d'un autre compte, onzième passkey, retrait de la dernière, `recup` faux, quotas ; `TestNoOutgoingHTTP` **sans exception** (le paquet `courriel` n'existe plus) ; `allowedMaps` à jour ; `TestAucunSequestre` : aucune route ne rend de quoi ouvrir un coffre.
 - **Site** : `web/src/account` (enveloppes, repli sans PRF, deuxième geste, clé locale, saisie de la clé) ; `source-rules.test.ts` : `navigator.credentials` n'apparaît que dans `web/src/account/webauthn.ts` ; aucun `fetch` entre le gestionnaire du clic et `create`/`get`.
-- **« Le serveur ne voit rien »** (`web/e2e/compte-sees-nothing.test.ts`, étendu ; `web/ui-e2e/compte.spec.ts` par l'interface réelle, Chromium avec authentificateur virtuel PRF **et** un second sans PRF) : création, connexion, nouvel appareil par la clé, ajout et retrait de passkey, salon créé, suppression. Repères cherchés dans `comptes.db`, son WAL, `shares.db`, le dossier de données, stdout, stderr et toutes les réponses : sortie PRF (lue dans la page par un crochet de test), `K_compte`, `R` sous toutes ses formes (octets, texte, groupé, minuscules), `A_r` (permis dans la seule requête `recup`, jamais sur disque), pseudo affiché, photo, libellés de passkey et d'appareil, AAGUID du faux authentificateur, jeton de session ; aucune requête vers les partages ou le salon (sauf `POST /api/salons`) avec `X-Shh-Session` ; le pseudo affiché n'apparaît dans **aucune** requête (seul `p_canon` part) ; dates multiples de 86 400 ; après suppression : ni `h`, ni `cred_id`, ni clé publique dans les fichiers.
+- **« Le serveur ne voit rien »** (`web/e2e/compte-sees-nothing.test.ts`, étendu ; `web/ui-e2e/compte.spec.ts` par l'interface réelle, Chromium avec authentificateur virtuel PRF **et** un second sans PRF) : création, connexion, nouvel appareil par la clé, ajout et retrait de passkey, salon créé, suppression. Repères cherchés dans `comptes.db`, son WAL, `shares.db`, le dossier de données, stdout, stderr et toutes les réponses : sortie PRF (lue dans la page par un crochet de test), `K_compte`, `R` sous toutes ses formes (octets, texte, groupé, minuscules), `A_r` (permis dans la seule requête `recup`, jamais sur disque), pseudo affiché, photo, libellés de passkey et d'appareil, AAGUID du faux authentificateur, jeton de session ; aucune requête vers les partages ou le salon (sauf `POST /api/rooms`) avec `X-Shh-Session` ; le pseudo affiché n'apparaît dans **aucune** requête (seul `p_canon` part) ; dates multiples de 86 400 ; après suppression : ni `h`, ni `cred_id`, ni clé publique dans les fichiers.
 - **Manuel** (**le compte et le salon sont ouverts au public dès le premier déploiement sans ce passage, risque assumé, décision du 24 novembre** ; à faire quand même, captures gardées hors du dépôt) : iPhone (iOS 18.4+) avec iCloud, en local et par QR depuis un PC ; Android avec le Gestionnaire Google ; Windows 11 à jour avec Windows Hello ; Firefox ; une clé physique ; 1Password ou Bitwarden ; un appareil sans PRF (repli).
 
 ## 15. Migration et plan de travail
@@ -504,11 +504,11 @@ Ajoutés le 25 novembre (limites posées par l'exploitant au tableau de bord, re
 
 Remplace, pour le site, les écrans de la conception compte §21.15.1 (accueil connecté), §21.15.3 (Profil) et §21.15.4 (Paramètres), et §21.7 (listes du coffre privé).
 
-- **Une page `/compte`** (titre « Compte » ; `web/src/routes/compte/Compte.svelte`) ; `/compte/profil` y mène (adresse remplacée). Sections, dans l'ordre : **Profil** (photo, pseudo et « Enregistrer », carte « Votre compte » : ancienneté, palier, abonnement et « Voir les offres », bannissement ; note de confidentialité), **Passkeys**, **Clé de récupération**, **Appareils**, **Confidentialité** (« Proposer mon pseudo et ma photo dans les salons », « Historique des téléchargements sur cet appareil », « Rester connecté sur cet appareil »), **Vos données** (13 mois sans connexion ; « Effacer les données de cet appareil »), puis **« Se déconnecter »** (seul endroit du site) et « Supprimer le compte ». Plus de section « Abonnement » à part (dite dans la carte), plus de bouton « Paramètres » ni de lien « Voir et modifier le profil ».
-- **Carte « Votre compte »** : chargement (squelette), état, ou **erreur dans la carte avec « Réessayer »** ; une requête `GET /api/compte` sans réponse échoue au bout de 15 s. Avant, l'erreur partait dans un bandeau en haut de page et la carte restait en squelette (« comme en chargement »). Le bannissement montre aussi son identifiant (`{id}`, oublié jusque-là).
+- **Une page `/account`** (titre « Compte » ; `web/src/routes/compte/Compte.svelte`) ; `/account/profile` y mène (adresse remplacée). Sections, dans l'ordre : **Profil** (photo, pseudo et « Enregistrer », carte « Votre compte » : ancienneté, palier, abonnement et « Voir les offres », bannissement ; note de confidentialité), **Passkeys**, **Clé de récupération**, **Appareils**, **Confidentialité** (« Proposer mon pseudo et ma photo dans les salons », « Historique des téléchargements sur cet appareil », « Rester connecté sur cet appareil »), **Vos données** (13 mois sans connexion ; « Effacer les données de cet appareil »), puis **« Se déconnecter »** (seul endroit du site) et « Supprimer le compte ». Plus de section « Abonnement » à part (dite dans la carte), plus de bouton « Paramètres » ni de lien « Voir et modifier le profil ».
+- **Carte « Votre compte »** : chargement (squelette), état, ou **erreur dans la carte avec « Réessayer »** ; une requête `GET /api/account` sans réponse échoue au bout de 15 s. Avant, l'erreur partait dans un bandeau en haut de page et la carte restait en squelette (« comme en chargement »). Le bannissement montre aussi son identifiant (`{id}`, oublié jusque-là).
 - **Retirés** : accueil connecté (liste salons, reçus, envois ; bouton flottant « Nouveau » et sa feuille), « Garder les liens que j'ouvre » (`garder_recus` ignoré à la lecture, plus écrit), synchronisation des listes (`account/sync.ts`), destruction des partages connus à la suppression du compte, « Exporter mes données ». Les quatre listes du coffre privé restent dans son format, vides ; un coffre qui en porte encore est vidé à l'ouverture de session.
 - *(Amendé par D42-33, 28 novembre : plus de page ni d'onglet « Téléchargements », plus de réglage « Historique des téléchargements » ; « Mes partages » et « Mes salons » dans la ligne du haut, le menu ☰ et la barre du bas.)*
-- **Navigation** : en-tête (ordinateur) « Mon compte » → `/compte`, plus d'« Accueil » ni de « Mes partages » ; menu du téléphone : plus de « Nouveau partage » ni d'« Accueil », une seule entrée de compte « Mon compte » ; barre d'onglets (connecté seulement) : « Nouveau » (page d'envoi : c'est le bouton « Nouveau partage » du bas), « Fichiers » (Téléchargements), « Compte ».
+- **Navigation** : en-tête (ordinateur) « Mon compte » → `/account`, plus d'« Accueil » ni de « Mes partages » ; menu du téléphone : plus de « Nouveau partage » ni d'« Accueil », une seule entrée de compte « Mon compte » ; barre d'onglets (connecté seulement) : « Nouveau » (page d'envoi : c'est le bouton « Nouveau partage » du bas), « Fichiers » (Téléchargements), « Compte ».
 - **« Se déconnecter »** : retiré aussi de l'état « déjà connecté » de la page de connexion (`Connexion.svelte`) ; il ne reste que sur la page Compte.
 
 ## 21. Anti-robot partout, chemin de passkey retenu sur ordinateur (décision du propriétaire, 26 novembre ; spec D42-29)

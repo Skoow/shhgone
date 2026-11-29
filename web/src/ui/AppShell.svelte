@@ -93,21 +93,21 @@
       id: "trust",
       title: t("foot.trust"),
       links: [
-        { label: t("shell.security"), path: "/securite" },
-        { label: t("shell.privacy"), path: "/confidentialite" },
+        { label: t("shell.security"), path: "/security" },
+        { label: t("shell.privacy"), path: "/privacy" },
         // « Open source sur GitHub » ; la licence (AGPL-3.0) est dite sur GitHub, plus dans le pied.
         { label: t("foot.source"), url: SOURCE_URL },
-        { label: t("foot.report"), path: "/signaler", report: true },
+        { label: t("foot.report"), path: "/report", report: true },
       ],
     },
     {
       id: "legal",
       title: t("foot.legal"),
       links: [
-        { label: t("foot.terms"), path: "/conditions" },
-        { label: t("foot.notice"), path: "/mentions-legales" },
+        { label: t("foot.terms"), path: "/terms" },
+        { label: t("foot.notice"), path: "/legal" },
         { label: t("foot.contact"), path: "/contact" },
-        { label: t("foot.etat"), path: "/etat" },
+        { label: t("foot.etat"), path: "/status" },
       ],
     },
   ]);
@@ -224,15 +224,15 @@
       <p class="sig"><span class="wm" translate="no">Shhgone</span><span>{t("foot.copy")}</span></p>
       {#if demo}<p class="host" data-demo-host>{demo.hostNote}</p>{/if}
       <!-- « Version xxxxxxx » mène à la section « Vérifier cette version » de la page Sécurité
-           (spec §28.4 ; adresse « /verifier », ouverte à cette section). -->
+           (spec §28.4 ; adresse « /verify », ouverte à cette section). -->
       <!-- Nom accessible : le texte visible d'abord (« Version xxxxxxx »), puis où mène le lien. -->
       <a
         class="num"
         data-build
-        href={href("/verifier")}
+        href={href("/verify")}
         aria-label="{t('foot.version', { v: BUILD_ID })}, {t('foot.verify')}"
         {...off}
-        onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verifier"))}>{t("foot.version", { v: BUILD_ID })}</a
+        onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verify"))}>{t("foot.version", { v: BUILD_ID })}</a
       >
     </div>
   </div>

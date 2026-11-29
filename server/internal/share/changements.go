@@ -6,7 +6,7 @@ import "sync"
 // le compteur d'ouvertures se met à jour tout de suite). Un seul signal pour tous les partages :
 // chaque ouverture consommée, chaque disparition (suppression, essais épuisés, échéance,
 // administrateur) ferme le canal courant et en tire un neuf. Une surveillance (POST
-// /api/manage/surveiller) attend ce canal, relit l'état de SES partages et ne répond que s'il a
+// /api/manage/watch) attend ce canal, relit l'état de SES partages et ne répond que s'il a
 // changé. Rien n'est gardé : ni quel partage a changé, ni qui attend.
 type changements struct {
 	mu sync.Mutex

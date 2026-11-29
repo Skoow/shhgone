@@ -11,11 +11,11 @@ import type { Route } from "./router.svelte";
 /** Pages indexées → chemin public (sans la base). */
 export const INDEXED: Readonly<Partial<Record<Route["name"], string>>> = {
   home: "/",
-  securite: "/securite",
-  confidentialite: "/confidentialite",
-  offres: "/offres",
-  conditions: "/conditions",
-  mentions: "/mentions-legales",
+  securite: "/security",
+  confidentialite: "/privacy",
+  offres: "/pricing",
+  conditions: "/terms",
+  mentions: "/legal",
   contact: "/contact",
 };
 

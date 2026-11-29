@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Retour de la page hébergée du prestataire (/offres/retour, conception du paiement §2 point 5) :
+  // Retour de la page hébergée du prestataire (/pricing/return, conception du paiement §2 point 5) :
   // aucune donnée dans l'adresse. La page lit le pass de la commande la plus récente gardé sur cet
   // appareil et demande son état au serveur (seule source de vérité, nourrie par les webhooks
   // signés) : toutes les 3 s pendant 2 min, puis toutes les 30 s, jusqu'à un état final. Le retour
@@ -29,7 +29,7 @@
       if (!vivant) return;
       // Commande en attente (retour de paiement), sinon l'abonnement le plus récent (arrêt du
       // renouvellement à tout moment, lien de la page Offres), sinon le pass le plus récent.
-      // Un pass payé avant un accès offert (rangé par /offres/offert) : cette page parle de paiement.
+      // Un pass payé avant un accès offert (rangé par /pricing/gift) : cette page parle de paiement.
       const cible = tous.find((x) => x.enAttente) ?? tous.find((x) => x.renouvelle) ?? tous.find((x) => x.moyen !== "offert") ?? tous[0] ?? null;
       g = cible;
       if (cible === null || idb === null) return;
@@ -72,7 +72,7 @@
     if (r !== "erreur" && e) e = { ...e, renouvelle: false };
   }
 
-  // Note de vente (conception §9.3, S4) : assemblée ici ; seul GET /api/paiement est lu (régime
+  // Note de vente (conception §9.3, S4) : assemblée ici ; seul GET /api/payment est lu (régime
   // de TVA, public), rien n'est envoyé.
   let noteErr = $state(false);
   async function noteDeVente(): Promise<void> {
@@ -113,7 +113,7 @@
       <button type="button" class="act" onclick={arreter} data-stop>{t("offers.ret.stop")}</button>
       <!-- Avec un compte, l'abonnement se gère aussi dans la page Compte (28 novembre) ; ce bouton
            reste pour qui a payé sans compte (le pass n'est alors que sur cet appareil). -->
-      {#if __COMPTES__}<p class="body" data-stop-account><a href={href("/compte")}>{t("offers.ret.account")}</a></p>{/if}
+      {#if __COMPTES__}<p class="body" data-stop-account><a href={href("/account")}>{t("offers.ret.account")}</a></p>{/if}
     {/if}
     {#if arret === "ok"}<p class="body" data-stopped>{t("offers.ret.stopped")}</p>{/if}
     {#if arret === "erreur"}<p class="err" role="alert">{t("offers.ret.stop.err")}</p>{/if}
@@ -133,7 +133,7 @@
     <p class="body">{vue === "anomalie" ? t("offers.ret.anomaly.body") : t("offers.ret.failed.body")}</p>
   {/if}
   <p class="links">
-    <a href={href("/offres")} data-back>{t("offers.ret.back")}</a>
+    <a href={href("/pricing")} data-back>{t("offers.ret.back")}</a>
     {#if g && vue !== "payee"}<button type="button" class="lnk" onclick={oublierCommande} data-forget>{t("offers.ret.forget")}</button>{/if}
   </p>
 </section>

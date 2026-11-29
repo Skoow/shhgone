@@ -65,10 +65,10 @@ func (b *bancOfferts) appels() int {
 func TestOffertsRefus(t *testing.T) {
 	ref := nouveauBanc().faire(req{method: "GET", path: "/api/nimporte"})
 	routes := []req{
-		{method: "POST", path: "/api/paiement/offrir", corps: `{"duree":"an"}`},
-		{method: "GET", path: "/api/paiement/offerts"},
-		{method: "POST", path: "/api/paiement/offerts/revoquer", corps: `{"id":"` + strings.Repeat("cd", 32) + `"}`},
-		{method: "POST", path: "/api/paiement/offerts/nommer", corps: `{"id":"` + strings.Repeat("cd", 32) + `","nom":"Alice"}`},
+		{method: "POST", path: "/api/payment/gift", corps: `{"duree":"an"}`},
+		{method: "GET", path: "/api/payment/gifts"},
+		{method: "POST", path: "/api/payment/gifts/revoke", corps: `{"id":"` + strings.Repeat("cd", 32) + `"}`},
+		{method: "POST", path: "/api/payment/gifts/nommer", corps: `{"id":"` + strings.Repeat("cd", 32) + `","nom":"Alice"}`},
 	}
 	pareil := func(nom string, b *bancOfferts, q req) {
 		t.Helper()
@@ -123,7 +123,7 @@ func TestOffrir(t *testing.T) {
 	for _, corps := range []string{``, `{}`, `{"duree":"illimite"}`, `{"duree":"an","note":"Alice"}`, `{"duree":30}`, `{"duree":"an"}{}`, `[]`,
 		`{"duree":"an","nom":"` + strings.Repeat("a", 41) + `"}`, `{"duree":"an","nom":"a\nb"}`, `{"duree":"an","nom":"a\u202eb"}`,
 		`{"duree":"an","nom":"a\u0000b"}`, `{"duree":"an","nom":7}`} {
-		w := b.faire(req{method: "POST", path: "/api/paiement/offrir", corps: corps, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/payment/gift", corps: corps, hdr: [][2]string{bon()}})
 		if w.Code != 400 || w.Body.String() != `{"error":"bad_request"}` {
 			t.Errorf("%s : %d %s", corps, w.Code, w.Body.String())
 		}
@@ -132,7 +132,7 @@ func TestOffrir(t *testing.T) {
 		t.Fatal("créé malgré un refus :", b.offrir)
 	}
 	for _, d := range []string{"mois", "an", "sans_fin"} {
-		w := b.faire(req{method: "POST", path: "/api/paiement/offrir", corps: `{"duree":"` + d + `"}`, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/payment/gift", corps: `{"duree":"` + d + `"}`, hdr: [][2]string{bon()}})
 		if w.Code != 200 {
 			t.Fatal(d, w.Code, w.Body.String())
 		}
@@ -151,7 +151,7 @@ func TestOffrir(t *testing.T) {
 		if err := d2.Decode(&v); err != nil {
 			t.Fatal(err, w.Body.String())
 		}
-		want := "https://shhgone.test/offres/offert#" + base64.RawURLEncoding.EncodeToString(b.pass[:])
+		want := "https://shhgone.test/pricing/gift#" + base64.RawURLEncoding.EncodeToString(b.pass[:])
 		if v.Lien != want || v.Acces.Court != "ababab" || v.Acces.Jetons != 1000 {
 			t.Fatalf("%+v", v)
 		}
@@ -160,7 +160,7 @@ func TestOffrir(t *testing.T) {
 		t.Fatal(b.offrir)
 	}
 	// Avec un nom : nettoyé (espaces autour), transmis au service, rendu dans acces.
-	w := b.faire(req{method: "POST", path: "/api/paiement/offrir", corps: `{"duree":"an","nom":"  Léa  "}`, hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "POST", path: "/api/payment/gift", corps: `{"duree":"an","nom":"  Léa  "}`, hdr: [][2]string{bon()}})
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"nom":"Léa"`) || b.offrir[3] != "an/Léa" {
 		t.Fatal(w.Code, w.Body.String(), b.offrir)
 	}
@@ -174,7 +174,7 @@ func TestNommerOffert(t *testing.T) {
 	for _, corps := range []string{`{}`, `{"id":"` + id + `"}`, `{"id":"cdcd","nom":"A"}`, `{"id":"` + id + `","nom":null}`,
 		`{"id":"` + id + `","nom":"` + strings.Repeat("é", 41) + `"}`, `{"id":"` + id + `","nom":"a\tb"}`,
 		`{"id":"` + id + `","nom":"a\u2028b"}`, `{"id":"` + id + `","nom":"x","note":"y"}`} {
-		w := b.faire(req{method: "POST", path: "/api/paiement/offerts/nommer", corps: corps, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/payment/gifts/nommer", corps: corps, hdr: [][2]string{bon()}})
 		if w.Code != 400 || w.Body.String() != `{"error":"bad_request"}` {
 			t.Errorf("%s : %d %s", corps, w.Code, w.Body.String())
 		}
@@ -187,7 +187,7 @@ func TestNommerOffert(t *testing.T) {
 		`{"id":"` + id + `","nom":""}`:                          `{"nomme":true}`,
 		`{"id":"` + strings.Repeat("ef", 32) + `","nom":"Bob"}`: `{"nomme":false}`,
 	} {
-		w := b.faire(req{method: "POST", path: "/api/paiement/offerts/nommer", corps: corps, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/payment/gifts/nommer", corps: corps, hdr: [][2]string{bon()}})
 		if w.Code != 200 || w.Body.String() != voulu || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s : %d %s", corps, w.Code, w.Body.String())
 		}
@@ -195,7 +195,7 @@ func TestNommerOffert(t *testing.T) {
 	if strings.Join(b.noms, ",") == "" || !strings.Contains(strings.Join(b.noms, ","), "cdcd/Alice") || !strings.Contains(strings.Join(b.noms, ","), "cdcd/") {
 		t.Fatal(b.noms)
 	}
-	w := b.faire(req{method: "GET", path: "/api/paiement/offerts", hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "GET", path: "/api/payment/gifts", hdr: [][2]string{bon()}})
 	if !strings.Contains(w.Body.String(), `"nom":"Alice"`) {
 		t.Fatal(w.Body.String())
 	}
@@ -205,7 +205,7 @@ func TestNommerOffert(t *testing.T) {
 // révoquer exige un identifiant de 64 caractères dans le corps.
 func TestOffertsListeEtRevoquer(t *testing.T) {
 	b := nouveauBancOfferts(t, nil)
-	w := b.faire(req{method: "GET", path: "/api/paiement/offerts", hdr: [][2]string{bon()}})
+	w := b.faire(req{method: "GET", path: "/api/payment/gifts", hdr: [][2]string{bon()}})
 	if w.Code != 200 || !strings.HasPrefix(w.Body.String(), `{"offerts":[{"id":"cdcd`) || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestOffertsListeEtRevoquer(t *testing.T) {
 		t.Fatal("pass dans la liste")
 	}
 	for _, corps := range []string{`{}`, `{"id":"cdcd"}`, `{"id":"` + strings.Repeat("cd", 33) + `"}`, `{"id":1}`} {
-		w := b.faire(req{method: "POST", path: "/api/paiement/offerts/revoquer", corps: corps, hdr: [][2]string{bon()}})
+		w := b.faire(req{method: "POST", path: "/api/payment/gifts/revoke", corps: corps, hdr: [][2]string{bon()}})
 		if w.Code != 400 {
 			t.Errorf("%s : %d", corps, w.Code)
 		}
@@ -221,16 +221,16 @@ func TestOffertsListeEtRevoquer(t *testing.T) {
 	if len(b.revoques) != 0 {
 		t.Fatal(b.revoques)
 	}
-	w = b.faire(req{method: "POST", path: "/api/paiement/offerts/revoquer", corps: `{"id":"` + strings.Repeat("cd", 32) + `"}`, hdr: [][2]string{bon()}})
+	w = b.faire(req{method: "POST", path: "/api/payment/gifts/revoke", corps: `{"id":"` + strings.Repeat("cd", 32) + `"}`, hdr: [][2]string{bon()}})
 	if w.Code != 200 || w.Body.String() != `{"revoque":true}` {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	w = b.faire(req{method: "POST", path: "/api/paiement/offerts/revoquer", corps: `{"id":"` + strings.Repeat("ef", 32) + `"}`, hdr: [][2]string{bon()}})
+	w = b.faire(req{method: "POST", path: "/api/payment/gifts/revoke", corps: `{"id":"` + strings.Repeat("ef", 32) + `"}`, hdr: [][2]string{bon()}})
 	if w.Code != 200 || w.Body.String() != `{"revoque":false}` {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Agrégats : le nombre d'accès offerts est lu à l'instant.
-	w = b.faire(req{method: "GET", path: "/api/paiement", hdr: [][2]string{bon()}})
+	w = b.faire(req{method: "GET", path: "/api/payment", hdr: [][2]string{bon()}})
 	if !strings.Contains(w.Body.String(), `"acces_offerts":2`) {
 		t.Fatal(w.Body.String())
 	}
@@ -245,8 +245,8 @@ func TestNomsOffertsSurLeServeur(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(js)
-	if !strings.Contains(s, "envoyer('POST', '/api/paiement/offrir', { duree, nom })") ||
-		!strings.Contains(s, "envoyer('POST', '/api/paiement/offerts/nommer', { id: o.id, nom: v })") {
+	if !strings.Contains(s, "envoyer('POST', '/api/payment/gift', { duree, nom })") ||
+		!strings.Contains(s, "envoyer('POST', '/api/payment/gifts/nommer', { id: o.id, nom: v })") {
 		t.Fatal("la création ou le nommage n'envoient plus le nom au serveur")
 	}
 	if strings.Count(s, "localStorage.") != 2 || !strings.Contains(s, "localStorage.getItem(CLE_NOMS)") ||

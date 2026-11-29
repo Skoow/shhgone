@@ -13,15 +13,15 @@ import ShellStatic from "./ShellStatic.svelte";
 
 /** Page d'information → fichier HTML écrit au build (l'adresse publique est sans « .html »). */
 export const PAGE_FILES: Readonly<Partial<Record<Route["name"], string>>> = {
-  securite: "securite.html",
-  confidentialite: "confidentialite.html",
-  offres: "offres.html",
-  conditions: "conditions.html",
-  mentions: "mentions-legales.html",
-  signaler: "signaler.html",
-  verifier: "verifier.html",
+  securite: "security.html",
+  confidentialite: "privacy.html",
+  offres: "pricing.html",
+  conditions: "terms.html",
+  mentions: "legal.html",
+  signaler: "report.html",
+  verifier: "verify.html",
   contact: "contact.html",
-  etat: "etat.html",
+  etat: "status.html",
 };
 
 export type Rendered = { body: string; title: string; description: string; path: string | undefined };

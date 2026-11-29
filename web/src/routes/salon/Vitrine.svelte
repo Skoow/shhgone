@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Vitrine du salon pour une personne sans session (« /salon/nouveau ») : copie statique et
+  // Vitrine du salon pour une personne sans session (« /room/new ») : copie statique et
   // visiblement fictive de l'écran d'un salon (Conversation.svelte, Piece.svelte : mêmes mesures,
   // mêmes bulles, mêmes couleurs de participants, §39.4 point 5), dans une fenêtre. Aucun moteur,
   // aucune requête, aucun module du salon : textes, heures et tailles seulement, formatés comme

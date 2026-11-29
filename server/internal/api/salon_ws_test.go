@@ -48,7 +48,7 @@ func nouveauWS(t *testing.T, cfg func(*http.Server)) *wsBanc {
 		attendre(t, 20*time.Second, func() bool { return e.srv.wsSlots.Len() == 0 })
 		ts.Close()
 	})
-	return &wsBanc{e: e, m: m, url: "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/salons/ws",
+	return &wsBanc{e: e, m: m, url: "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/rooms/ws",
 		addr: ts.Listener.Addr().String()}
 }
 
@@ -100,7 +100,7 @@ func TestRefusGardeLesDelais(t *testing.T) {
 			t.Fatal(err)
 		}
 		t0 := time.Now()
-		io.WriteString(c, "GET /api/salons/ws HTTP/1.1\r\nHost: x\r\nOrigin: "+origineSalon+"\r\n"+h+
+		io.WriteString(c, "GET /api/rooms/ws HTTP/1.1\r\nHost: x\r\nOrigin: "+origineSalon+"\r\n"+h+
 			"Content-Length: 100000\r\n\r\n")
 		stop := make(chan struct{})
 		go func() {
@@ -136,7 +136,7 @@ func TestPoigneeInvalide(t *testing.T) {
 	const m = "MARQUEURclient"
 	const ok = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
 	const cle = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-	debut := "GET /api/salons/ws HTTP/1.1\r\nHost: x\r\nOrigin: " + origineSalon + "\r\nX-Autre: " + m + "\r\n"
+	debut := "GET /api/rooms/ws HTTP/1.1\r\nHost: x\r\nOrigin: " + origineSalon + "\r\nX-Autre: " + m + "\r\n"
 	for nom, r := range map[string]string{
 		"sans Upgrade":    debut + "\r\n",
 		"Upgrade faux":    debut + "Upgrade: " + m + "\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n" + cle + "\r\n",
@@ -188,7 +188,7 @@ func TestPoigneesReelles(t *testing.T) {
 	const accept = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
 	const cle = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
 	const v13 = "Sec-WebSocket-Version: 13\r\n"
-	debut := "GET /api/salons/ws HTTP/1.1\r\nHost: x\r\nOrigin: " + origineSalon + "\r\n"
+	debut := "GET /api/rooms/ws HTTP/1.1\r\nHost: x\r\nOrigin: " + origineSalon + "\r\n"
 	for _, c := range []struct{ nom, entetes string }{
 		{"Firefox", "Upgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n" + v13 + cle +
 			"Sec-WebSocket-Extensions: permessage-deflate\r\n"},
@@ -435,7 +435,7 @@ func TestDeuxClientsEchangent(t *testing.T) {
 func TestWSPlaces(t *testing.T) {
 	b := nouveauWS(t, nil)
 	// Bonne origine, sans mise à niveau : refus, aucune place gardée.
-	if r := b.brut(t, "GET /api/salons/ws HTTP/1.1\r\nHost: x\r\nOrigin: "+origineSalon+"\r\n\r\n"); r.StatusCode != 400 {
+	if r := b.brut(t, "GET /api/rooms/ws HTTP/1.1\r\nHost: x\r\nOrigin: "+origineSalon+"\r\n\r\n"); r.StatusCode != 400 {
 		t.Fatalf("sans Upgrade : %d", r.StatusCode)
 	}
 	if n := b.e.srv.wsSlots.Len(); n != 0 {
@@ -528,7 +528,7 @@ func TestAucuneIPDansLeSalon(t *testing.T) {
 		}
 	}
 	attendre(t, 20*time.Second, func() bool { return b.e.srv.wsSlots.Len() == 0 })
-	if g := b.e.do(req{method: "GET", path: "/api/salons/gestion", hdr: manage(b.k)}); g.Code != 200 {
+	if g := b.e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(b.k)}); g.Code != 200 {
 		t.Fatalf("gestion : %s", g.Body)
 	}
 	parcourirSansAdresse(t, "gestionnaire", b.m, ip)

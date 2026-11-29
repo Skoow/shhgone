@@ -16,7 +16,7 @@
 #      dans la configuration adaptée (« allow_0rtt »:false ; aucune requête 0-RTT n'est faite) ;
 #   6. aucune adresse de client dans ce que Caddy et le serveur écrivent (fichiers, sorties) ;
 #   7. salon (SHH_SALONS=1) : Caddy garde l'en-tête Origin et laisse passer la
-#      mise à niveau WebSocket ; un WebSocket de /api/salons/ws, ouvert depuis l'adresse repère
+#      mise à niveau WebSocket ; un WebSocket de /api/rooms/ws, ouvert depuis l'adresse repère
 #      du client (couverte par la section 6), reste ouvert SALON_GARDE secondes (75 par défaut,
 #      au-delà de « idle 1m ») avec les pings du serveur, puis répond encore ; une origine
 #      étrangère ou absente reçoit 403 à travers Caddy (deploy/shhcheck/salonws_test.go, go test) ;

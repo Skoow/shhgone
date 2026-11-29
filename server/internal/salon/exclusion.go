@@ -11,7 +11,7 @@ import (
 // §39.13.1b, §39.13.2). Partie serveur seulement : la distribution de K_maître_s' aux membres
 // restants est l'affaire des clients.
 
-// ExclureReq : POST /api/salons/exclure. ManageV, AccessNewV, ProofV : SHA-256 de S_gestion,
+// ExclureReq : POST /api/rooms/exclude. ManageV, AccessNewV, ProofV : SHA-256 de S_gestion,
 // de la nouvelle K_accès_s' (calculés par la couche HTTP depuis les secrets reçus) et de la
 // nouvelle K_preuve_s'. Siege et Nonce : siège à exclure et son nonce_arrivée, tous deux
 // présents ou tous deux absents (rotation seule). R : numéro de rotation, croissant.

@@ -64,9 +64,9 @@ describe("faux serveur du compte (démo)", () => {
     const { net } = monter();
     const { etape, options } = await A.inscriptionDebut(net, PREUVE);
     const c = await cred(await passkeysSimulees().credentials.create({ publicKey: creation(options) }));
-    const f = await net.fetch("https://demo.test/api/compte/inscription/fin", { method: "POST", body: JSON.stringify({ etape, credential: { ...c, clientExtensionResults: { prf: { results: { first: "x" } } } } }) });
+    const f = await net.fetch("https://demo.test/api/account/signup/finish", { method: "POST", body: JSON.stringify({ etape, credential: { ...c, clientExtensionResults: { prf: { results: { first: "x" } } } } }) });
     expect(f.status).toBe(400);
-    expect((await net.fetch("https://demo.test/api/compte/inscription/fin", { method: "POST", body: JSON.stringify({ etape, credential: null }) })).status).toBe(400);
+    expect((await net.fetch("https://demo.test/api/account/signup/finish", { method: "POST", body: JSON.stringify({ etape, credential: null }) })).status).toBe(400);
   });
 
   it("enveloppes : passkey de la session, sans doublon, 4 au plus ; sans passkey liée : sans_passkey ; plus récente : recent", async () => {

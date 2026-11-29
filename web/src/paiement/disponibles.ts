@@ -8,7 +8,7 @@ const jour = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * Formules payantes utilisables sur cet appareil : pass gardés que le serveur dit payés et non
- * échus. Aucune requête sans pass gardé. L'état de chaque pass (POST /etat, qui envoie P) est
+ * échus. Aucune requête sans pass gardé. L'état de chaque pass (POST /status, qui envoie P) est
  * demandé au plus une fois par jour UTC : gardé chiffré sur l'appareil (pass.ts, garderEtat) et
  * resservi le même jour, sauf événement qui l'a oublié (pass rangé de nouveau ou oublié, émission
  * refusée, résiliation). Sans cela, chaque chargement datait le pass pour le serveur.

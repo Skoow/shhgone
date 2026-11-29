@@ -25,7 +25,7 @@ async function aller(page: Page, url: string, chemin: string) {
 }
 
 async function inscrire(page: Page, url: string): Promise<string> {
-  await aller(page, url, "compte/inscription");
+  await aller(page, url, "account/sign-up");
   await expect(page.locator("[data-demo-note]")).toContainText("Dans la démo, aucune passkey n'est créée");
   await page.getByLabel("Pseudo", { exact: true }).fill(PSEUDO);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
@@ -44,12 +44,12 @@ async function inscrire(page: Page, url: string): Promise<string> {
 }
 
 async function deconnecter(page: Page, url: string) {
-  await aller(page, url, "compte");
+  await aller(page, url, "account");
   await page.locator("main").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("banner").getByRole("link", { name: "Se connecter" })).toBeVisible();
-  // L'en-tête change dès l'appareil oublié ; la page ne passe à « /compte/connexion » qu'après la
+  // L'en-tête change dès l'appareil oublié ; la page ne passe à « /account/sign-in » qu'après la
   // révocation de la session : naviguer avant, c'était être ramené sur la connexion (test instable).
-  await expect(page).toHaveURL(/\/compte\/connexion$/);
+  await expect(page).toHaveURL(/\/account\/sign-in$/);
 }
 
 test.describe("compte de la démo", () => {
@@ -60,11 +60,11 @@ test.describe("compte de la démo", () => {
   test("inscription avec la passkey simulée, déconnexion, connexion en un clic ; rien sur le réseau ; ni la clé ni le pseudo affiché dans l'état de l'onglet", async ({ page, demo }) => {
     await page.goto(demo.url);
     await page.getByRole("banner").getByRole("link", { name: "Se connecter" }).click();
-    await expect(page).toHaveURL(/\/compte\/connexion$/);
+    await expect(page).toHaveURL(/\/account\/sign-in$/);
     const cle = await inscrire(page, demo.url);
     await expect(page.getByRole("banner").getByRole("link", { name: "Mon compte" })).toBeVisible();
     await deconnecter(page, demo.url);
-    await aller(page, demo.url, "compte/connexion");
+    await aller(page, demo.url, "account/sign-in");
     await page.getByRole("button", { name: "Se connecter avec une passkey", exact: true }).or(page.getByRole("button", { name: "Se connecter avec mon téléphone", exact: true })).click();
     await expect(page.locator("[data-connecte]")).toBeVisible({ timeout: 30_000 });
     const garde = await page.evaluate(() => sessionStorage.getItem("shh.demo.compte") ?? "");
@@ -78,19 +78,19 @@ test.describe("compte de la démo", () => {
     await page.goto(demo.url);
     const cle = await inscrire(page, demo.url);
     await deconnecter(page, demo.url);
-    await aller(page, demo.url, "compte/recuperation");
+    await aller(page, demo.url, "account/recovery");
     await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle.toLowerCase());
     await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Créez une passkey sur cet appareil" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Plus tard", exact: true }).click();
     await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
 
-    await aller(page, demo.url, "compte");
+    await aller(page, demo.url, "account");
     await page.getByRole("button", { name: "Supprimer le compte" }).click();
     await page.getByRole("button", { name: "Supprimer définitivement" }).click();
     await page.getByRole("button", { name: "Supprimer mon compte", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Compte supprimé." })).toBeVisible({ timeout: 30_000 });
-    await aller(page, demo.url, "compte/recuperation");
+    await aller(page, demo.url, "account/recovery");
     await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle);
     await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
     await expect(page.getByText("Cette clé de récupération n'ouvre aucun compte.")).toBeVisible({ timeout: 30_000 });

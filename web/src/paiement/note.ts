@@ -1,7 +1,7 @@
 // Note de vente faite sur l'appareil, après un paiement reçu (conception du paiement §9.3, S4).
 // Rien ne part au serveur : la note est assemblée ici, à partir du pass gardé sur cet appareil
 // (offre, durée, moyen, pays déclaré, date de commande), de l'état du pass (fin de la période)
-// et du régime de TVA publié par le serveur (GET /api/paiement, aucun secret). Le serveur ne
+// et du régime de TVA publié par le serveur (GET /api/payment, aucun secret). Le serveur ne
 // garde ni identité, ni montant, ni pays, et n'apprend pas qu'une note a été faite.
 //
 // Mentions du vendeur qui dépendent (nom, adresse, SIREN, numéro de TVA,

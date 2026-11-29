@@ -15,7 +15,7 @@ Date : 13 novembre 2026.
 
 ## État : fait côté serveur
 
-Route `POST /api/salons/reglages`, enregistrement `0x10` (22 octets) et règles exactes : salon v3 §17 et §39.3.9 de la spécification générale. Écarts à la révision, signalés : `pieces_bytes` revient à 0 par l'effacement de chaque pièce (fichier, puis ligne et budget), pas par une remise à 0 forcée (qui retirerait le budget d'une pièce créée juste après) ; `max_members` garde la borne basse de la création (2) et ne descend jamais sous le besoin minimal (sièges occupés, plus le siège 0 s'il est vide) ; le renouvellement peut raccourcir le salon (nouvelle durée comptée depuis maintenant, à dire à l'écran avant de confirmer) ; si la conversation ne peut pas être recréée, le salon finit avec la raison 7 « interrompu par le serveur ».
+Route `POST /api/rooms/settings`, enregistrement `0x10` (22 octets) et règles exactes : salon v3 §17 et §39.3.9 de la spécification générale. Écarts à la révision, signalés : `pieces_bytes` revient à 0 par l'effacement de chaque pièce (fichier, puis ligne et budget), pas par une remise à 0 forcée (qui retirerait le budget d'une pièce créée juste après) ; `max_members` garde la borne basse de la création (2) et ne descend jamais sous le besoin minimal (sièges occupés, plus le siège 0 s'il est vide) ; le renouvellement peut raccourcir le salon (nouvelle durée comptée depuis maintenant, à dire à l'écran avant de confirmer) ; si la conversation ne peut pas être recréée, le salon finit avec la raison 7 « interrompu par le serveur ».
 
 ## Intention
 
@@ -55,7 +55,7 @@ Pour prévenir les membres : un **enregistrement serveur sans rang `0x10` « ré
 
 > **Remplacé par la révision** (en tête) pour la durée : `prolonger_h` est devenu `renouveler_h` (1, 6, 12 ou 24 h depuis maintenant, conversation effacée), sans `409 limit` ni `max_extra_s`. Places : besoin minimal = sièges occupés plus le siège 0 s'il est vide.
 
-- Route `POST /api/salons/reglages` (`X-Shh-Manage`), corps `{ "max_members"?: N, "prolonger_h"?: 1|6|12 }`, au moins un des deux ; réponse `{ max_members, expires_in_s }`.
+- Route `POST /api/rooms/settings` (`X-Shh-Manage`), corps `{ "max_members"?: N, "prolonger_h"?: 1|6|12 }`, au moins un des deux ; réponse `{ max_members, expires_in_s }`.
 - Places : `N` entier, `besoin minimal ≤ N ≤ 10` (sièges occupés, plus le siège 0 du créateur s'il est vide ; au moins 2) (`SalonPlacesMax`, réglable plus tard par offre) ; sinon `409 occupied` (trop bas) ou `400 bad_request` (hors bornes). Le plafond des arrivées suit (5 × `N`) ; les arrivées déjà comptées restent.
 - Durée (**abandonné**, voir en tête) : nouvelle échéance = ancienne + palier, arrondie au quart d'heure supérieur, ≤ plafond en mémoire ; sinon `409 limit` avec `max_extra_s` (ce qui reste possible). Jetons d'envoi de pièces : inchangés (déjà bornés à min(6 h, fin du salon) à leur émission).
 - Une seule transaction SQL (`UPDATE … WHERE id=? AND failed_attempts<10 AND expires_at>?`) ; état mémoire mis à jour sous `salon.mu` ; `0x10` diffusé (direct et rattrapage, jamais de fermeture).

@@ -307,7 +307,7 @@ func (s *salon) prendreAEcraser() (*Conversation, []uint32) {
 
 // Quitter : départ de mb (0x03 au journal, diffusé aux connexions), jeton oublié, siège libéré,
 // plus attendu par aucune trame des règles 1 à 3 (departLocked), puis son WebSocket, s'il en a
-// un, fermé en 1000 (demande 0x03, ou POST /api/salons/signaler hors du WebSocket). Membre
+// un, fermé en 1000 (demande 0x03, ou POST /api/rooms/report hors du WebSocket). Membre
 // périmé : ErrNotFound ; exclu : ErrExcluded.
 func (m *Manager) Quitter(mb Membre) error {
 	_, err := m.quitter(mb, false, 0)
@@ -331,7 +331,7 @@ type Signalement struct {
 	Compte  *[16]byte
 }
 
-// QuitterSignaler : « Quitter et signaler » (POST /api/salons/signaler, spec §39.5) : départ
+// QuitterSignaler : « Quitter et signaler » (POST /api/rooms/report, spec §39.5) : départ
 // comme Quitter, puis un signalement de la catégorie (1 à NbCategories, sinon ErrBadRequest
 // sans départ) compté sur le salon vivant (Signalements). Premier : voir Signalement ; le compte
 // est lu dans la ligne après le départ (hors du verrou du salon).

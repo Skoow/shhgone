@@ -159,7 +159,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-  await page.goto(origin + "/compte/inscription?suite=salon");
+  await page.goto(origin + "/account/sign-up?next=room");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
   await bouton(page, "Créer avec une passkey").or(bouton(page, "Garder le compte sur cet ordinateur")).click();
@@ -224,7 +224,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     const demandes: { qui: string; jeton: boolean }[] = [];
     for (const [qui, p] of [["A", page], ["B", b.page], ["C", c.page]] as const)
       p.on("request", (q) => {
-        if (new URL(q.url()).pathname === "/api/salons/appel") demandes.push({ qui, jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? "") });
+        if (new URL(q.url()).pathname === "/api/rooms/call") demandes.push({ qui, jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? "") });
       });
 
     // --- Badge « Plus · Pro » sur les boutons d'appel, sans pass sur l'appareil (B, C), pas chez A ---
@@ -240,7 +240,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     await bouton(b.page, "Appel audio").click();
     const reserve = b.page.locator("[data-appel-reserve]");
     await expect(reserve).toContainText("Réservé aux offres Plus et Pro.");
-    await expect(reserve.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/offres");
+    await expect(reserve.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/pricing");
     await expect(appel(b.page)).toHaveCount(0);
     expect(await axe(b.page)).toEqual([]);
     await capture(b.page, "appel-reserve");

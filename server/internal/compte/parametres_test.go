@@ -13,7 +13,7 @@ import (
 // État du compte et export (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
 // passkey §3.6, §6.4 : plus de TOTP, d'attente de récupération ni d'adresse).
 
-// État (GET /api/compte) : dates au jour, palier tiré de compte_des, limites du palier.
+// État (GET /api/account) : dates au jour, palier tiré de compte_des, limites du palier.
 func TestEtatCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")

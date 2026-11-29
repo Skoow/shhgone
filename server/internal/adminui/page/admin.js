@@ -8,7 +8,7 @@ let echecs = 0; // lectures d'état sans réponse, de suite
 let gele = false;
 let armeGel = 0;
 let armeDetruire = 0;
-let suspendues = false; // ventes des offres suspendues (lu dans /api/paiement)
+let suspendues = false; // ventes des offres suspendues (lu dans /api/payment)
 let armeVentes = 0;
 
 const $ = (id) => document.getElementById(id);
@@ -306,7 +306,7 @@ async function appel(methode, chemin, corps) {
 async function rafraichir() {
   let r;
   try {
-    r = await appel('GET', '/api/etat');
+    r = await appel('GET', '/api/state');
   } catch {
     $('perdu').hidden = false;
     return 'injoignable';
@@ -319,13 +319,13 @@ async function rafraichir() {
   }
   if (comptesActifs) {
     let c;
-    try { c = await appel('GET', '/api/comptes'); } catch { return 'injoignable'; }
+    try { c = await appel('GET', '/api/accounts'); } catch { return 'injoignable'; }
     if (c.statut === 404) return 'refus';
     if (c.ok && c.json) afficherComptes(c.json);
   }
   if (paiementActif) {
     let c;
-    try { c = await appel('GET', '/api/paiement'); } catch { return 'injoignable'; }
+    try { c = await appel('GET', '/api/payment'); } catch { return 'injoignable'; }
     if (c.statut === 404) return 'refus';
     if (c.ok && c.json) afficherPaiement(c.json);
   }
@@ -379,7 +379,7 @@ $('gel').addEventListener('click', async () => {
   }
   clearTimeout(armeGel); armeGel = 0;
   b.disabled = true;
-  const r = await appel('POST', gele ? '/api/degeler' : '/api/geler').catch(() => ({ ok: false }));
+  const r = await appel('POST', gele ? '/api/unfreeze' : '/api/freeze').catch(() => ({ ok: false }));
   b.disabled = false;
   $('resultat').textContent = r.ok ? (gele ? 'Créations rétablies.' : 'Créations gelées.') : 'Échec : rien n’a changé.';
   await relire();
@@ -396,7 +396,7 @@ $('ventes').addEventListener('click', async () => {
   }
   clearTimeout(armeVentes); armeVentes = 0;
   b.disabled = true;
-  const r = await appel('POST', suspendues ? '/api/paiement/retablir' : '/api/paiement/suspendre').catch(() => ({ ok: false }));
+  const r = await appel('POST', suspendues ? '/api/payment/restore' : '/api/payment/suspend').catch(() => ({ ok: false }));
   b.disabled = false;
   $('resultat').textContent = r.ok ? (suspendues ? 'Ventes rétablies.' : 'Ventes suspendues jusqu’au prochain redémarrage.') : 'Échec : rien n’a changé.';
   await relire();
@@ -416,7 +416,7 @@ $('detruire').addEventListener('submit', async (ev) => {
   const lien = $('lien').value.trim();
   $('lien').value = '';
   b.disabled = true;
-  const r = await appel('POST', '/api/detruire', lien).catch(() => ({ ok: false, statut: 0, json: null }));
+  const r = await appel('POST', '/api/destroy', lien).catch(() => ({ ok: false, statut: 0, json: null }));
   b.disabled = false;
   const res = $('resultat');
   if (r.ok && r.json && r.json.detruit === 'partage') res.textContent = '1 partage détruit.';
@@ -569,7 +569,7 @@ function dominante(cats) {
 
 async function chargerSignales() {
   if (!salonsActifs) return;
-  const r = await envoyer('GET', '/api/signalements');
+  const r = await envoyer('GET', '/api/reports');
   if (!r) return;
   const ul = $('signales');
   vider(ul);
@@ -593,7 +593,7 @@ function ligneSignale(s) {
   const detruire = el('button', 'Détruire le salon', 'detruire');
   detruire.type = 'button';
   confirmer(detruire, 'détruire ce salon pour tous', async () => {
-    const r = await envoyer('POST', '/api/salons/action', { ref: s.ref, action: 'detruire' });
+    const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'detruire' });
     if (!r) return;
     if (r.ok && r.json && r.json.introuvable) res.textContent = 'Introuvable : déjà fini, ou référence échue (actualiser).';
     else if (r.ok && r.json && r.json.detruit) res.textContent = r.json.reste ? '1 salon détruit ; un fichier s’efface en arrière-plan.' : '1 salon détruit.';
@@ -612,7 +612,7 @@ function ligneSignale(s) {
     const bannir = el('button', 'Bannir le créateur', 'detruire');
     bannir.type = 'button';
     confirmer(bannir, 'bannir le créateur et fermer ses salons', async () => {
-      const r = await envoyer('POST', '/api/salons/action', { ref: s.ref, action: 'bannir', duree_jours: Number(duree.value), motif: Number(motif.value) });
+      const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'bannir', duree_jours: Number(duree.value), motif: Number(motif.value) });
       if (!r) return;
       if (r.ok && r.json && r.json.banni === 'compte') {
         res.textContent = 'Créateur banni (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s), sessions fermées.';
@@ -625,7 +625,7 @@ function ligneSignale(s) {
     const anc = el('button', 'Rendre l’ancienneté', 'discret');
     anc.type = 'button';
     confirmer(anc, 'rendre l’ancienneté', async () => {
-      const r = await envoyer('POST', '/api/salons/action', { ref: s.ref, action: 'anciennete' });
+      const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'anciennete' });
       if (!r) return;
       res.textContent = r.ok && r.json && r.json.anciennete === 'rendue' ? 'Ancienneté rendue au créateur.'
         : (r.ok ? 'Rien à rendre : salon sans compte ou fini.' : messageErreur(r));
@@ -654,7 +654,7 @@ function boutonsFiltre() {
 
 async function chargerBannis() {
   if (!comptesActifs) return;
-  const r = await envoyer('POST', '/api/bannis', { filtre, page });
+  const r = await envoyer('POST', '/api/banned', { filtre, page });
   if (!r) return;
   const ul = $('bannis');
   vider(ul);
@@ -681,7 +681,7 @@ function ligneBanni(b) {
     ' · ' + b.salons_fermes + ' salon(s) fermé(s)', 'meta'));
   const outils = el('div', undefined, 'outils');
   const action = (nom, objet) => async () => {
-    const r = await envoyer('POST', '/api/bannis/action', Object.assign({ id: b.id, action: nom }, objet));
+    const r = await envoyer('POST', '/api/banned/action', Object.assign({ id: b.id, action: nom }, objet));
     if (!r) return;
     const res = $('bannis-resultat');
     if (r.ok && r.json && r.json.introuvable) res.textContent = 'Introuvable : déjà levé ou échu.';
@@ -734,7 +734,7 @@ confirmer($('bannir-bouton'), 'bannir (sessions et salons fermés)', async () =>
   if (!v) { res.textContent = 'Rien à bannir : champ vide.'; return; }
   const corps = { duree_jours: Number($('bannir-duree').value), motif: Number($('bannir-motif').value) };
   corps.lien = v;
-  const r = await envoyer('POST', '/api/bannir', corps);
+  const r = await envoyer('POST', '/api/ban', corps);
   if (!r) return;
   if (r.ok && r.json && r.json.banni === 'compte') {
     res.textContent = 'Compte banni (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s), sessions fermées.';
@@ -808,7 +808,7 @@ async function reprendreNoms(offerts) {
     for (const o of offerts) {
       const v = anciens[o.id];
       if (typeof v !== 'string' || !v.trim() || o.nom) continue;
-      const r = await envoyer('POST', '/api/paiement/offerts/nommer', { id: o.id, nom: v.trim().slice(0, NOM_MAX) });
+      const r = await envoyer('POST', '/api/payment/gifts/nommer', { id: o.id, nom: v.trim().slice(0, NOM_MAX) });
       if (!r) return repris; // session fermée : la clé reste, la reprise se refera
       if (r.ok && r.json && r.json.nomme) { o.nom = v.trim().slice(0, NOM_MAX); repris++; } else rates++;
     }
@@ -843,7 +843,7 @@ function ligneOffert(o) {
   renommer.addEventListener('click', async () => {
     const v = prompt('Nom pour ' + o.court + ' (gardé sur le serveur avec l’accès, ' + NOM_MAX + ' caractères au plus ; vide pour effacer)', nom);
     if (v === null) return;
-    const r = await envoyer('POST', '/api/paiement/offerts/nommer', { id: o.id, nom: v });
+    const r = await envoyer('POST', '/api/payment/gifts/nommer', { id: o.id, nom: v });
     if (!r) return;
     const res = $('offerts-resultat');
     if (r.ok && r.json && r.json.nomme) res.textContent = v.trim() ? 'Accès ' + o.court + ' nommé.' : 'Nom de ' + o.court + ' effacé.';
@@ -858,7 +858,7 @@ function ligneOffert(o) {
     const rev = el('button', 'Révoquer', 'detruire');
     rev.type = 'button';
     confirmer(rev, 'révoquer ' + o.court + ' (sans retour)', async () => {
-      const r = await envoyer('POST', '/api/paiement/offerts/revoquer', { id: o.id });
+      const r = await envoyer('POST', '/api/payment/gifts/revoke', { id: o.id });
       if (!r) return;
       const res = $('offerts-resultat');
       if (r.ok && r.json && r.json.revoque) res.textContent = 'Accès ' + o.court + ' révoqué : plus aucun jeton émis. Les jetons déjà reçus meurent au plus tard après-demain.';
@@ -880,7 +880,7 @@ function veille(d) {
 
 async function chargerOfferts() {
   if (!paiementActif) return;
-  const r = await envoyer('GET', '/api/paiement/offerts');
+  const r = await envoyer('GET', '/api/payment/gifts');
   if (!r) return;
   const ul = $('offerts');
   vider(ul);
@@ -909,7 +909,7 @@ confirmer($('offrir-bouton'), 'offrir un accès Pro', async () => {
   oublierLienOffert();
   const duree = $('offrir-duree').value;
   const nom = $('offrir-nom').value.trim();
-  const r = await envoyer('POST', '/api/paiement/offrir', { duree, nom });
+  const r = await envoyer('POST', '/api/payment/gift', { duree, nom });
   if (!r) return;
   const res = $('offerts-resultat');
   if (r.ok && r.json && typeof r.json.lien === 'string' && r.json.acces) {

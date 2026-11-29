@@ -1,4 +1,4 @@
-// Page d'envoi « /envoyer » : défilement à la molette
+// Page d'envoi « /send » : défilement à la molette
 // partout sur la page, zone de dépôt compacte, titre et trois assurances, bloc des offres,
 // entrée « Salon », nettoyage par le balai (bulle, confirmation, « Tout nettoyer »), plus
 // d'interrupteur « Nettoyage automatique » ni de langues dans le pied de page.
@@ -12,7 +12,7 @@ test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
 const rows = (page: Page) => page.locator("[data-row]");
 async function openSend(page: Page, origin: string) {
-  await page.goto(origin + "/envoyer");
+  await page.goto(origin + "/send");
   await expect(page.locator("[data-composer]")).toBeVisible();
 }
 async function addPdfAndPhoto(page: Page) {
@@ -70,12 +70,12 @@ test("premier écran : titre, zone de dépôt compacte, offres et Salon, sans d�
     expect(bar.y + bar.height).toBeGreaterThan(vh - 40);
     expect(bar.y + bar.height).toBeLessThanOrEqual(vh + 1);
   }
-  // Offre en cours : petit cadre, limites lues dans les constantes, lien vers /offres.
+  // Offre en cours : petit cadre, limites lues dans les constantes, lien vers /pricing.
   const offers = page.locator("[data-current-offer]");
   await expect(offers).toBeInViewport({ ratio: 1 });
   const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
   expect(norm(await offers.innerText())).toMatch(/Votre offre :[\s\S]*Gratuit[\s\S]*2 Go · 24 h · 5 ouvertures/);
-  await expect(offers.getByRole("link", { name: /^Voir les offres/ })).toHaveAttribute("href", "/offres");
+  await expect(offers.getByRole("link", { name: /^Voir les offres/ })).toHaveAttribute("href", "/pricing");
   await expect(offers.locator("input, form, button")).toHaveCount(0);
   // Salon : plus en haut de la page ; avec les autres actions (rangée sur
   // ordinateur, menu « + » sur téléphone), « bientôt », désactivé avec sa raison.
@@ -87,7 +87,7 @@ test("premier écran : titre, zone de dépôt compacte, offres et Salon, sans d�
     await expect(room).toContainText("bientôt");
     await expect(room).toHaveAccessibleDescription("Bientôt : un salon de discussion chiffré et éphémère.");
     await room.click({ force: true });
-    await expect(page).toHaveURL(/\/envoyer$/);
+    await expect(page).toHaveURL(/\/send$/);
   }
   // Téléphone : plus de ligne « Rien à envoyer… » (la limite est dans « Votre offre »).
   if (isMobile) await expect(page.getByText(/^Rien à envoyer pour l'instant/)).toBeHidden();

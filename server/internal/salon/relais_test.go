@@ -162,7 +162,7 @@ func TestSeqStrictementCroissant(t *testing.T) {
 	}
 	l := lireSuite(t, s, depart, 1000)
 	if len(l) != len(attendus) || len(attendus) != 3*66 { // k % 3 == 0 : 34 volatiles sur 100 par siège
-		t.Fatal("suite", len(l), len(attendus))
+		t.Fatal("next", len(l), len(attendus))
 	}
 	for i, e := range l {
 		a := attendus[i]

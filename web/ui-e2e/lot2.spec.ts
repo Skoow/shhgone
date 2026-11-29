@@ -45,7 +45,7 @@ test("captures : accueil", async ({ page, shh, isMobile }) => {
 
 test("captures : offres, paiement fermé", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(shh.origin + "/offres");
+  await page.goto(shh.origin + "/pricing");
   await expect(page.locator("[data-pay-closed]")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres-haut.png` });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -56,7 +56,7 @@ test.describe("paiement ouvert", () => {
   test.use({ shhServer: { paiement: { webhookStripe: "whsec_e2e_test", ipnNOWPayments: "ipn-e2e" } } });
   test("captures : offres, Plus choisi", async ({ page, shh, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(shh.origin + "/offres");
+    await page.goto(shh.origin + "/pricing");
     const co = page.locator("[data-checkout]");
     await co.locator('[data-tier="plus"] .big').click();
     await expect(co.locator("[data-pays]")).toHaveValue("FR");

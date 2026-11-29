@@ -33,39 +33,39 @@ const (
 )
 
 func (a compteAPI) routes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/compte/inscription/debut", a.inscriptionDebut)
-	mux.HandleFunc("POST /api/compte/inscription/fin", a.inscriptionFin)
-	mux.HandleFunc("POST /api/compte/connexion/debut", a.connexionDebut)
-	mux.HandleFunc("POST /api/compte/connexion/fin", a.connexionFin)
-	mux.HandleFunc("POST /api/compte/recup", a.recup)
+	mux.HandleFunc("POST /api/account/signup/begin", a.inscriptionDebut)
+	mux.HandleFunc("POST /api/account/signup/finish", a.inscriptionFin)
+	mux.HandleFunc("POST /api/account/signin/begin", a.connexionDebut)
+	mux.HandleFunc("POST /api/account/signin/finish", a.connexionFin)
+	mux.HandleFunc("POST /api/account/recovery", a.recup)
 	// Passkeys du compte, réauthentification, nouvelle clé de récupération.
-	mux.HandleFunc("POST /api/compte/reauth/debut", a.reauthDebut)
-	mux.HandleFunc("POST /api/compte/reauth/fin", a.reauthFin)
-	mux.HandleFunc("GET /api/compte/passkeys", a.passkeys)
-	mux.HandleFunc("POST /api/compte/passkeys/debut", a.passkeysDebut)
-	mux.HandleFunc("POST /api/compte/passkeys/fin", a.passkeysFin)
-	mux.HandleFunc("POST /api/compte/passkeys/enveloppe", a.passkeysEnveloppe)
-	mux.HandleFunc("POST /api/compte/passkeys/nommer", a.passkeysNommer)
-	mux.HandleFunc("POST /api/compte/passkeys/retirer", a.passkeysRetirer)
-	mux.HandleFunc("POST /api/compte/recup/renouveler", a.recupRenouveler)
-	mux.HandleFunc("GET /api/compte/recup/enveloppe", a.recupEnveloppe)
-	mux.HandleFunc("GET /api/compte/sessions", a.sessions)
-	mux.HandleFunc("POST /api/compte/sessions/fermer", a.fermer)
-	mux.HandleFunc("POST /api/compte/sessions/etiquette", a.etiquette)
-	mux.HandleFunc("POST /api/compte/deconnexion", a.deconnexion)
-	mux.HandleFunc("GET /api/compte/coffre/profil", a.lireCoffre(compte.Profil))
-	mux.HandleFunc("PUT /api/compte/coffre/profil", a.ecrireCoffre(compte.Profil))
-	mux.HandleFunc("GET /api/compte/coffre/prive", a.lireCoffre(compte.Prive))
-	mux.HandleFunc("PUT /api/compte/coffre/prive", a.ecrireCoffre(compte.Prive))
-	mux.HandleFunc("POST /api/compte/pseudo/verifier", a.pseudoVerifier)
-	mux.HandleFunc("POST /api/compte/pseudo", a.pseudo)
-	mux.HandleFunc("POST /api/compte/pseudo/libre", a.pseudoInvite)
-	mux.HandleFunc("GET /api/compte", a.etat)
-	mux.HandleFunc("GET /api/compte/export", a.export)
-	mux.HandleFunc("POST /api/compte/supprimer", a.supprimer)
+	mux.HandleFunc("POST /api/account/reauth/begin", a.reauthDebut)
+	mux.HandleFunc("POST /api/account/reauth/finish", a.reauthFin)
+	mux.HandleFunc("GET /api/account/passkeys", a.passkeys)
+	mux.HandleFunc("POST /api/account/passkeys/begin", a.passkeysDebut)
+	mux.HandleFunc("POST /api/account/passkeys/finish", a.passkeysFin)
+	mux.HandleFunc("POST /api/account/passkeys/envelope", a.passkeysEnveloppe)
+	mux.HandleFunc("POST /api/account/passkeys/rename", a.passkeysNommer)
+	mux.HandleFunc("POST /api/account/passkeys/remove", a.passkeysRetirer)
+	mux.HandleFunc("POST /api/account/recovery/renew", a.recupRenouveler)
+	mux.HandleFunc("GET /api/account/recovery/envelope", a.recupEnveloppe)
+	mux.HandleFunc("GET /api/account/sessions", a.sessions)
+	mux.HandleFunc("POST /api/account/sessions/close", a.fermer)
+	mux.HandleFunc("POST /api/account/sessions/label", a.etiquette)
+	mux.HandleFunc("POST /api/account/signout", a.deconnexion)
+	mux.HandleFunc("GET /api/account/vault/profile", a.lireCoffre(compte.Profil))
+	mux.HandleFunc("PUT /api/account/vault/profile", a.ecrireCoffre(compte.Profil))
+	mux.HandleFunc("GET /api/account/vault/private", a.lireCoffre(compte.Prive))
+	mux.HandleFunc("PUT /api/account/vault/private", a.ecrireCoffre(compte.Prive))
+	mux.HandleFunc("POST /api/account/username/check", a.pseudoVerifier)
+	mux.HandleFunc("POST /api/account/username", a.pseudo)
+	mux.HandleFunc("POST /api/account/username/available", a.pseudoInvite)
+	mux.HandleFunc("GET /api/account", a.etat)
+	mux.HandleFunc("GET /api/account/export", a.export)
+	mux.HandleFunc("POST /api/account/delete", a.supprimer)
 	// Salons vivants créés par le compte, désignés par une ref éphémère.
-	mux.HandleFunc("GET /api/compte/salons", a.salons)
-	mux.HandleFunc("POST /api/compte/salons/detruire", a.salonsDetruire)
+	mux.HandleFunc("GET /api/account/rooms", a.salons)
+	mux.HandleFunc("POST /api/account/rooms/destroy", a.salonsDetruire)
 }
 
 // failCompte : erreur du service → réponse fixe (§8.6) ; toute autre → 500 sans détail.
@@ -195,8 +195,8 @@ func (a compteAPI) session(r *http.Request) (compte.Courante, error) {
 	return a.c.Session([32]byte(tok))
 }
 
-// sessionCreation : la session de X-Shh-Session pour POST /api/salons (SHH_COMPTES=1), seule
-// route hors de /api/compte/* où ce jeton part (conception du compte §8.5 ; appelée seulement
+// sessionCreation : la session de X-Shh-Session pour POST /api/rooms (SHH_COMPTES=1), seule
+// route hors de /api/account/* où ce jeton part (conception du compte §8.5 ; appelée seulement
 // par salonAPI.creer, TestSessionJamaisLueAilleurs).
 func sessionCreation(c *compte.Service, r *http.Request) (compte.Courante, error) {
 	return compteAPI{c: c}.session(r)
@@ -386,7 +386,7 @@ func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// recupEnveloppe : GET /api/compte/recup/enveloppe (session) → {"env_r"} : vérification de la clé
+// recupEnveloppe : GET /api/account/recovery/envelope (session) → {"env_r"} : vérification de la clé
 // de récupération sur l'appareil (rappel des 6 mois), sans rien envoyer de la clé.
 func (a compteAPI) recupEnveloppe(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
@@ -547,7 +547,7 @@ func motifOuNull(m uint8) *uint8 {
 	return &m
 }
 
-// etat : GET /api/compte (§8.6, §21.6.2).
+// etat : GET /api/account (§8.6, §21.6.2).
 func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -648,7 +648,7 @@ func (a compteAPI) supprimer(w http.ResponseWriter, r *http.Request) {
 	}{n})
 }
 
-// salons : GET /api/compte/salons (session) → { salons: [{ ref, expire_vers, places, sieges }] } :
+// salons : GET /api/account/rooms (session) → { salons: [{ ref, expire_vers, places, sieges }] } :
 // salons vivants créés par ce compte (conception §21.6.2) ; ref : 16 octets aléatoires, valables
 // 10 min, en mémoire ; expire_vers : échéance au quart d'heure (« 2026-11-14T21:45Z », déjà la
 // seule date de la ligne) ; places : max_members ; sieges : sièges occupés. Aucune valeur de la
@@ -680,7 +680,7 @@ func (a compteAPI) salons(w http.ResponseWriter, r *http.Request) {
 	}{out})
 }
 
-// salonsDetruire : POST /api/compte/salons/detruire (session) { ref } → {} : même effet que
+// salonsDetruire : POST /api/account/rooms/destroy (session) { ref } → {} : même effet que
 // « Détruire » du créateur. Ref inconnue, échue, d'un autre compte, salon fini : 404 not_found.
 func (a compteAPI) salonsDetruire(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)

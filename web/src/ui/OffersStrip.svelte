@@ -2,15 +2,15 @@
   // Bloc compact des offres de la page d'envoi (remplace
   // la ligne « Plus de place et de durée avec Plus et Pro, bientôt ») : Gratuit, Plus, Pro, avec
   // trois limites chacun, lues dans les constantes (CONTENT_MAX, PAID…), jamais écrites dans les
-  // textes ; « bientôt » et un lien vers /offres. Rien n'est en vente : ni prix, ni bouton
+  // textes ; « bientôt » et un lien vers /pricing. Rien n'est en vente : ni prix, ni bouton
   // d'achat, ni adresse demandée (D41-16). Plus et Pro ouvrent leur feuille d'information sur
   // place (`onpaid`, la liste reste). `newTab` : la liste en cours serait perdue en quittant la
   // page, la page des offres s'ouvre alors dans un nouvel onglet.
   // `cards` (accueil) : trois grandes cartes, chacune un lien vers
-  // /offres (« → ») ; le titre est celui de la section de l'accueil.
+  // /pricing (« → ») ; le titre est celui de la section de l'accueil.
   // Cartes de l'accueil : le prix prévu (« bientôt »,
   // lu dans PAID) et le sens de chaque chiffre (taille par partage, durée, ouvertures).
-  // MODIFIE D41-16 (« ni prix » hors de /offres) : toujours rien en
+  // MODIFIE D41-16 (« ni prix » hors de /pricing) : toujours rien en
   // vente, ni bouton d'achat ni adresse demandée ; le prix est dit « prévu » et « bientôt ».
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
@@ -43,7 +43,7 @@
   <ul class="tiers big" data-offer-cards>
     {#each TIERS as x, i (x)}
       <li data-offer={x} class="rv" style:--i="{i * 70}ms" {@attach reveal}>
-        <a class="tier {x}" href={href("/offres")} onclick={(e) => followLink(e, "/offres")}>
+        <a class="tier {x}" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>
           <span class="nm">
             <span class="tn">{name(x)}</span>
             <span class={["tag", { soon: x !== "free" }]}>{x === "free" ? t("offers.strip.now") : t("foot.soon")}</span>
@@ -75,9 +75,9 @@
   <div class="hd">
     <h3 class="t" id="{uid}-t">{t("offers.strip.title")}</h3>
     {#if newTab}
-      <a class="more" href={href("/offres")} target="_blank" rel="noopener" data-offer-link>{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span><ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
+      <a class="more" href={href("/pricing")} target="_blank" rel="noopener" data-offer-link>{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span><ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
     {:else}
-      <a class="more" href={href("/offres")} onclick={(e) => followLink(e, "/offres")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
+      <a class="more" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
     {/if}
   </div>
   <ul class="tiers">

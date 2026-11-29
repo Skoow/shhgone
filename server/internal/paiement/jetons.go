@@ -34,7 +34,7 @@ import (
 // qui donne à un appareil ses propres clés dès le premier contact n'est pas détecté par cet
 // appareil seul (§7, §15).
 
-// JoursAvance : jours de clés tirées et publiées à l'avance ; GET /api/paiement/jetons/cles
+// JoursAvance : jours de clés tirées et publiées à l'avance ; GET /api/payment/tokens/keys
 // sert les clés d'aujourd'hui à aujourd'hui + JoursAvance, des deux formules.
 const JoursAvance = 7
 

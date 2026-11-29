@@ -280,7 +280,7 @@ func TestVingtBannissementsParHeure(t *testing.T) {
 }
 
 // Le motif, l'échéance et l'identifiant B-… (recours, conception du compte par passkey §7.4) sont
-// montrés à la personne à la connexion (GET /api/compte).
+// montrés à la personne à la connexion (GET /api/account).
 func TestMotifMontreALaConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")

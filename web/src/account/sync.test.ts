@@ -12,7 +12,7 @@ function envoi(c: string, o: Partial<Partage> = {}): Partage {
   return nettoyer({ id: c.repeat(22), sorte: "envoi", origine: "local", gestion: G(c), invitation: "", nom: "Devis", taille: 9, elements: 2, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 1, ouverturesMax: 3, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false, ...o })!;
 }
 const salon = (c: string): Partage =>
-  nettoyer({ id: c.repeat(22), sorte: "salon", origine: "local", gestion: "https://shh.test/salon#s" + c.repeat(43), invitation: "https://shh.test/salon#c" + c.repeat(43), nom: "", taille: 0, elements: 0, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 0, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false })!;
+  nettoyer({ id: c.repeat(22), sorte: "salon", origine: "local", gestion: "https://shh.test/room#s" + c.repeat(43), invitation: "https://shh.test/room#c" + c.repeat(43), nom: "", taille: 0, elements: 0, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 0, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false })!;
 
 describe("Mes partages ↔ coffre privé", () => {
   it("format du coffre : envoi et salon (champs fixés) ; aller-retour sans perte des champs gardés", () => {

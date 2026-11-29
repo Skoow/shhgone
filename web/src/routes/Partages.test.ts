@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// « Mes partages » (/envois) et « Mes salons » (/salons) (spec §33, D42-30 ; deux pages depuis le
+// « Mes partages » (/shares) et « Mes salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
 // 28 novembre) : vide (sans rien créer sur l'appareil), sous-titre « ce que vous avez créé »,
 // lignes (étiquette En cours / Terminé, « Se termine le 29 nov. (12 h 14) »), « Supprimer le
 // partage » par le lien de gestion, « Retirer de la liste », « Retirer » un terminé, « Effacer
@@ -67,7 +67,7 @@ describe("Mes partages", () => {
     expect(texte()).toContain("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
-    expect(document.querySelector<HTMLAnchorElement>("[data-shares-empty=envoi] a")!.getAttribute("href")).toBe("/envoyer");
+    expect(document.querySelector<HTMLAnchorElement>("[data-shares-empty=envoi] a")!.getAttribute("href")).toBe("/send");
     expect(document.querySelector("[data-shares-device]")!.textContent).toContain("Sans compte, cette liste n'existe que dans ce navigateur");
     expect(document.querySelector("[data-history-clear]")).toBeNull();
     expect([...idb.raw().keys()]).toEqual([]);

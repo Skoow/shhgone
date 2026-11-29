@@ -25,7 +25,7 @@ var readHeaders = []string{"Authorization", "X-Shh-Client-IP", "X-Shh-Access", "
 var salonHeaders = []string{"X-Shh-Membre", "X-Shh-Piece", "X-Shh-Access-New"}
 
 // compteHeaders : jeton de session du compte (conception du compte §8.5, §15),
-// lu seulement dans handlers_compte.go : il ne part que vers /api/compte/* et vers la création
+// lu seulement dans handlers_compte.go : il ne part que vers /api/account/* et vers la création
 // de salon, qui le lit par sessionCreation (définie dans handlers_compte.go, appelée
 // seulement par salonAPI.creer : TestSessionJamaisLueAilleurs). handlers_salon.go n'est
 // volontairement pas dans la liste : la règle de fichier reste plus étroite. Jamais
@@ -59,7 +59,7 @@ func headerAllowed(path, name string) bool {
 // vérifiés (RFC 6455) avant toute place ; rien n'est gardé, journalisé ni recopié dans une
 // réponse. websocket.Accept (coder/websocket) relit ensuite Host, Connection, Upgrade, Origin
 // et Sec-WebSocket-* (Key, Version, Protocol, Extensions) pour la mise à niveau, sans rien
-// garder non plus. Caddy ne doit donc pas retirer Origin sur /api/salons/ws (§36 S2 à amender).
+// garder non plus. Caddy ne doit donc pas retirer Origin sur /api/rooms/ws (§36 S2 à amender).
 var wsHeaders = []string{"Origin", "Upgrade", "Connection", "Sec-WebSocket-Version", "Sec-WebSocket-Key"}
 
 type srcFile struct {

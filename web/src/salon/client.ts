@@ -282,7 +282,7 @@ export class ClientSalon {
     this.#rattrape = false;
     this.#presence.clear();
     this.#emettre({ k: "connexion", etat: "connexion" });
-    const url = this.#deps.net.origin.replace(/^http/, "ws") + "/api/salons/ws";
+    const url = this.#deps.net.origin.replace(/^http/, "ws") + "/api/rooms/ws";
     let ws: WsLike;
     try {
       ws = this.#deps.ouvrirWS(url);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // « Mes partages » (/envois) et « Mes salons » (/salons) (spec §33, D42-30 ; deux pages depuis le
+  // « Mes partages » (/shares) et « Mes salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
   // 28 novembre, décision du propriétaire) : une page par sorte, rien de mélangé. Seulement ce que
   // la personne a ELLE-MÊME créé (partages envoyés, salons créés), sur cet appareil et dans son
   // compte s'il est ouvert ; jamais un lien reçu. Gardés d'office (storage/partages.svelte.ts).
@@ -96,7 +96,7 @@
     copie = { id: p.id, texte: r === "copied" ? t("shares.invite.copied") : t("shares.copy.manual") };
     announce(copie.texte);
   }
-  const nouveau = $derived(salon ? "/salon/nouveau" : "/envoyer");
+  const nouveau = $derived(salon ? "/room/new" : "/send");
 </script>
 
 <section class="parts" aria-labelledby="p-title" data-shares-page={sorte} aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>

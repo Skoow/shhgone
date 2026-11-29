@@ -52,7 +52,7 @@ func TestPdfFrameCORS(t *testing.T) {
 	}
 	for _, p := range []string{"/", "/index.html", "/pdf-frame.html", "/pdf-frame", "/pdf-frame.map", "/assets/pdf-frame.js",
 		"/pdf-frame.js/x", "/PDF-FRAME.JS", "/s/pdf-frame.js", "/app.js", "/sw.js", "/api/health", "/api/captcha",
-		"/api/pdf-frame.js", "/api/shares/meta", "/api/compte"} {
+		"/api/pdf-frame.js", "/api/shares/meta", "/api/account"} {
 		for _, m := range []string{"GET", "POST", "OPTIONS"} {
 			h := e.do(req{method: m, path: p, hdr: map[string]string{"Origin": "null"}}).Header()
 			for k := range h {

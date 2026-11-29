@@ -75,7 +75,7 @@ export async function lireReponse(r: Response): Promise<Obj> {
 async function appel(n: Net, method: "GET" | "POST", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
   let r: Response;
   try {
-    r = await n.fetch(n.origin + "/api/salons" + path, {
+    r = await n.fetch(n.origin + "/api/rooms" + path, {
       method,
       headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -94,7 +94,7 @@ const cle = (b: Uint8Array) => b64u(b as Bytes);
 
 export type Meta = { expiresInS: number; salt: Bytes; kdfOps: number; kdfMem: number };
 
-/** GET /api/salons/meta : secondes restantes, sel et paramètres d'Argon2id (rien sur les présents). */
+/** GET /api/rooms/meta : secondes restantes, sel et paramètres d'Argon2id (rien sur les présents). */
 export async function meta(n: Net, kAcces: Uint8Array): Promise<Meta> {
   const o = await appel(n, "GET", "/meta", { "X-Shh-Access": cle(kAcces) });
   return { expiresInS: entier(o, "expires_in_s"), salt: octets(o, "salt", 16), kdfOps: entier(o, "kdf_ops"), kdfMem: entier(o, "kdf_mem") };
@@ -114,14 +114,14 @@ export type Entree = {
 };
 
 /**
- * POST /api/salons/rejoindre : `K_preuve_s` dans le corps ; créateur : `X-Shh-Manage` =
+ * POST /api/rooms/join : `K_preuve_s` dans le corps ; créateur : `X-Shh-Manage` =
  * J_gestion (siège 0, sans compter dans les arrivées). Refus : 403 bad_password
  * (attemptsLeft), 404 not_found, 409 full, 429 limit.
  */
 export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array, jGestion?: Uint8Array): Promise<Entree> {
   const h: Record<string, string> = { "X-Shh-Access": cle(kAcces) };
   if (jGestion) h["X-Shh-Manage"] = cle(jGestion);
-  const o = await appel(n, "POST", "/rejoindre", h, { proof: cle(kPreuve) });
+  const o = await appel(n, "POST", "/join", h, { proof: cle(kPreuve) });
   const jeton = o.member_token;
   if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton) || typeof o.members_can_destroy !== "boolean") throw invalide();
   const siege = entier(o, "seat");
@@ -139,16 +139,16 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
   };
 }
 
-/** GET /api/salons/gestion (créateur) : secondes restantes et sièges occupés ; 404 : le salon n'existe plus. */
+/** GET /api/rooms/manage (créateur) : secondes restantes et sièges occupés ; 404 : le salon n'existe plus. */
 export async function gestion(n: Net, jGestion: Uint8Array): Promise<{ expiresInS: number; present: number }> {
-  const o = await appel(n, "GET", "/gestion", { "X-Shh-Manage": cle(jGestion) });
+  const o = await appel(n, "GET", "/manage", { "X-Shh-Manage": cle(jGestion) });
   return { expiresInS: entier(o, "expires_in_s"), present: entier(o, "present") };
 }
 
-/** POST /api/salons/detruire : créateur (J_gestion) ou membre (jeton) si le salon le permet. */
+/** POST /api/rooms/destroy : créateur (J_gestion) ou membre (jeton) si le salon le permet. */
 export async function detruire(n: Net, qui: { jGestion: Uint8Array } | { jeton: string }, signaler = false): Promise<void> {
   const h: Record<string, string> = "jGestion" in qui ? { "X-Shh-Manage": cle(qui.jGestion) } : { "X-Shh-Membre": qui.jeton };
-  await appel(n, "POST", "/detruire", h, signaler ? { reason: "report" } : {});
+  await appel(n, "POST", "/destroy", h, signaler ? { reason: "report" } : {});
 }
 
 /** Identifiants temporaires du relais TURN des appels (rien qui désigne le salon ni le membre). */
@@ -157,7 +157,7 @@ export type Relais = { urls: string[]; username: string; credential: string; ttl
 const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\?transport=(udp|tcp))?$/;
 
 /**
- * POST /api/salons/appel : identifiants du relais pour ce membre. Appels réservés aux offres Plus
+ * POST /api/rooms/call : identifiants du relais pour ce membre. Appels réservés aux offres Plus
  * et Pro : tant qu'ils sont fermés dans le salon, `jetonAnonyme` (Privacy Pass,
  * « Authorization: PrivateToken », jamais un pass ni un compte) les ouvre pour tout le salon.
  * 402 offre_requise : fermés et aucun jeton ; 404 : pas d'appels sur ce serveur ; 429 : trop de demandes.
@@ -165,21 +165,21 @@ const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\
 export async function relaisAppel(n: Net, jeton: string, jetonAnonyme?: string): Promise<Relais> {
   const h: Record<string, string> = { "X-Shh-Membre": jeton };
   if (jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${jetonAnonyme}`;
-  const o = await appel(n, "POST", "/appel", h, {});
+  const o = await appel(n, "POST", "/call", h, {});
   const { urls, username, credential } = o;
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 4 || !urls.every((u) => typeof u === "string" && URL_RELAIS.test(u))) throw invalide();
   if (typeof username !== "string" || !/^[0-9]{1,12}:[0-9a-f]{32}$/.test(username) || typeof credential !== "string" || !/^[A-Za-z0-9+/]{27}=$/.test(credential)) throw invalide();
   return { urls: urls as string[], username, credential, ttlS: entier(o, "ttl_s") };
 }
 
-/** POST /api/salons/signaler : « Quitter et signaler » (le membre part comme par un 0x03). */
+/** POST /api/rooms/report : « Quitter et signaler » (le membre part comme par un 0x03). */
 export async function signaler(n: Net, jeton: string): Promise<void> {
-  await appel(n, "POST", "/signaler", { "X-Shh-Membre": jeton }, {});
+  await appel(n, "POST", "/report", { "X-Shh-Membre": jeton }, {});
 }
 
 export type Preuve = { altcha: string; hp: ""; shown_at: string };
 
-/** POST /api/salons/reglages (créateur) : places et/ou renouvellement (preuve anti-robot). */
+/** POST /api/rooms/settings (créateur) : places et/ou renouvellement (preuve anti-robot). */
 export async function reglages(
   n: Net,
   jGestion: Uint8Array,
@@ -188,12 +188,12 @@ export async function reglages(
   const body: Obj = {};
   if (r.maxMembers !== undefined) body.max_members = r.maxMembers;
   if (r.renouvelerH !== undefined) Object.assign(body, { renouveler_h: r.renouvelerH }, r.preuve ?? {});
-  const o = await appel(n, "POST", "/reglages", { "X-Shh-Manage": cle(jGestion) }, body);
+  const o = await appel(n, "POST", "/settings", { "X-Shh-Manage": cle(jGestion) }, body);
   return { maxMembers: entier(o, "max_members"), expiresInS: entier(o, "expires_in_s"), depuis: entier(o, "depuis") };
 }
 
 /**
- * POST /api/salons/exclure (créateur) : exclusion d'une arrivée (`seat`, `nonce`) ou nouvelle
+ * POST /api/rooms/exclude (créateur) : exclusion d'une arrivée (`seat`, `nonce`) ou nouvelle
  * invitation seule ; nouvelle `K_accès_s'` en en-tête, nouvelle preuve et nouveaux paramètres
  * d'Argon2id dans le corps.
  */
@@ -204,14 +204,14 @@ export async function exclure(
 ): Promise<void> {
   const body: Obj = { r: r.r, proof_v: cle(r.vPreuve), salt: b64u(r.salt as Bytes), kdf_ops: r.kdfOps, kdf_mem: r.kdfMem };
   if (r.siege !== undefined && r.nonce) Object.assign(body, { seat: r.siege, nonce_arrivee: b64u(r.nonce as Bytes) });
-  await appel(n, "POST", "/exclure", { "X-Shh-Manage": cle(jGestion), "X-Shh-Access-New": cle(r.kAccesNouvelle) }, body);
+  await appel(n, "POST", "/exclude", { "X-Shh-Manage": cle(jGestion), "X-Shh-Access-New": cle(r.kAccesNouvelle) }, body);
 }
 
 // --- Pièces (serveur : handlers_salon_pieces.go) --------------------------------------
 
-/** POST /api/salons/pieces : identifiant de la pièce (16 octets) et jeton d'envoi signé. */
+/** POST /api/rooms/attachments : identifiant de la pièce (16 octets) et jeton d'envoi signé. */
 export async function creerPiece(n: Net, jeton: string, bucket: number, vocal: boolean): Promise<{ piece: Bytes; envoi: string }> {
-  const o = await appel(n, "POST", "/pieces", { "X-Shh-Membre": jeton }, { bucket, vocal });
+  const o = await appel(n, "POST", "/attachments", { "X-Shh-Membre": jeton }, { bucket, vocal });
   const t = o.upload_token;
   if (typeof t !== "string" || t.length < 20 || /\s/.test(t)) throw invalide();
   return { piece: octets(o, "piece", 16), envoi: t };
@@ -219,38 +219,38 @@ export async function creerPiece(n: Net, jeton: string, bucket: number, vocal: b
 
 async function brut(n: Net, method: "GET" | "PUT" | "POST", path: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
   try {
-    return await n.fetch(n.origin + "/api/salons" + path, { method, headers, body, credentials: "same-origin", redirect: "error", cache: "no-store" });
+    return await n.fetch(n.origin + "/api/rooms" + path, { method, headers, body, credentials: "same-origin", redirect: "error", cache: "no-store" });
   } catch {
     throw new Error("reseau");
   }
 }
 
-/** PUT /api/salons/pieces/segments/{n} : segment entier (jeton d'envoi en Bearer). */
+/** PUT /api/rooms/attachments/segments/{n} : segment entier (jeton d'envoi en Bearer). */
 export async function envoyerSegment(n: Net, envoi: string, seg: number, corps: Uint8Array<ArrayBuffer>): Promise<void> {
-  const r = await brut(n, "PUT", `/pieces/segments/${seg}`, { Authorization: `Bearer ${envoi}`, "Content-Type": "application/octet-stream" }, corps);
+  const r = await brut(n, "PUT", `/attachments/segments/${seg}`, { Authorization: `Bearer ${envoi}`, "Content-Type": "application/octet-stream" }, corps);
   if (r.status !== 204) await lireReponse(r);
 }
 
-/** POST /api/salons/pieces/finalize : la pièce est prête (aucun bourrage demandé au serveur). */
+/** POST /api/rooms/attachments/finalize : la pièce est prête (aucun bourrage demandé au serveur). */
 export async function finaliserPiece(n: Net, envoi: string): Promise<void> {
-  await lireReponse(await brut(n, "POST", "/pieces/finalize", { Authorization: `Bearer ${envoi}`, "Content-Type": "application/json" }, JSON.stringify({ fill_from: 0, fill_to: 0 })));
+  await lireReponse(await brut(n, "POST", "/attachments/finalize", { Authorization: `Bearer ${envoi}`, "Content-Type": "application/json" }, JSON.stringify({ fill_from: 0, fill_to: 0 })));
 }
 
 /**
- * POST /api/salons/pieces/reprendre : après un redémarrage du serveur (ancien jeton d'envoi
+ * POST /api/rooms/attachments/resume : après un redémarrage du serveur (ancien jeton d'envoi
  * refusé en 404), l'auteur reprend l'envoi de sa pièce par son jeton de membre (D42-32) : jeton
  * d'envoi neuf ; `prete` : finalisée avant le redémarrage, rien à renvoyer. 404 : pièce perdue.
  */
 export async function reprendrePiece(n: Net, jeton: string, piece: Uint8Array): Promise<{ envoi: string; prete: boolean }> {
-  const o = await lireReponse(await brut(n, "POST", "/pieces/reprendre", { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) }));
+  const o = await lireReponse(await brut(n, "POST", "/attachments/resume", { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) }));
   const t = o.upload_token;
   if (typeof t !== "string" || t.length < 20 || /\s/.test(t) || typeof o.prete !== "boolean") throw invalide();
   return { envoi: t, prete: o.prete };
 }
 
-/** GET /api/salons/pieces/segments/{n} : segment chiffré d'une pièce (404 : pièce indisponible). */
+/** GET /api/rooms/attachments/segments/{n} : segment chiffré d'une pièce (404 : pièce indisponible). */
 export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg: number): Promise<Uint8Array<ArrayBuffer>> {
-  const r = await brut(n, "GET", `/pieces/segments/${seg}`, { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) });
+  const r = await brut(n, "GET", `/attachments/segments/${seg}`, { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) });
   if (!r.ok) await lireReponse(r);
   try {
     return new Uint8Array(await r.arrayBuffer());
@@ -259,7 +259,7 @@ export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg:
   }
 }
 
-/** Corps de la création (POST /api/salons) ; les en-têtes sont posés par account/api.ts. */
+/** Corps de la création (POST /api/rooms) ; les en-têtes sont posés par account/api.ts. */
 export type CorpsCreation = {
   ttl_hours: 1 | 6 | 12 | 24;
   max_members: number;

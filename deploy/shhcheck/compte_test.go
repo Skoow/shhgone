@@ -182,7 +182,7 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 		Etape   string  `json:"etape"`
 		Options options `json:"options"`
 	}
-	if st := appel(t, url, "/api/compte/inscription/debut", map[string]string{"altcha": preuve, "hp": "", "shown_at": shownAt}, &d); st != http.StatusOK {
+	if st := appel(t, url, "/api/account/signup/begin", map[string]string{"altcha": preuve, "hp": "", "shown_at": shownAt}, &d); st != http.StatusOK {
 		t.Fatalf("inscription/debut : %d", st)
 	}
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -223,7 +223,7 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 		Session string `json:"session"`
 		H       string `json:"h"`
 	}
-	if st := appel(t, url, "/api/compte/inscription/fin", map[string]any{"etape": d.Etape, "credential": reponse,
+	if st := appel(t, url, "/api/account/signup/finish", map[string]any{"etape": d.Etape, "credential": reponse,
 		"p_canon": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
 		"blob_profil": profil, "blob_prive": coffre("SHH-ACCT1"), "persistante": false, "etiquette": "",
 		"cred_etiquette": ""}, &f); st != http.StatusCreated {
@@ -264,7 +264,7 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		Etape   string  `json:"etape"`
 		Options options `json:"options"`
 	}
-	if st := appel(t, url, "/api/compte/connexion/debut", map[string]any{}, &d); st != http.StatusOK {
+	if st := appel(t, url, "/api/account/signin/begin", map[string]any{}, &d); st != http.StatusOK {
 		t.Fatalf("connexion/debut : %d", st)
 	}
 	rh := sha256.Sum256([]byte(d.Options.RPID))
@@ -287,7 +287,7 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		BlobProfil string   `json:"blob_profil"`
 		GenProfil  uint64   `json:"gen_profil"`
 	}
-	if st := appel(t, url, "/api/compte/connexion/fin", map[string]any{"etape": d.Etape, "credential": reponse,
+	if st := appel(t, url, "/api/account/signin/finish", map[string]any{"etape": d.Etape, "credential": reponse,
 		"persistante": false, "etiquette": ""}, &o); st != http.StatusOK || len(o.Session) != 43 {
 		t.Fatalf("connexion/fin : %d, session de %d caractères", st, len(o.Session))
 	}
@@ -300,7 +300,7 @@ func connecter(t *testing.T, url, origine, fichier string) {
 	var r struct {
 		H string `json:"h"`
 	}
-	if st := appel(t, url, "/api/compte/recup", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": ""}, &r); st != http.StatusOK || r.H != e.H {
+	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": ""}, &r); st != http.StatusOK || r.H != e.H {
 		t.Fatalf("recup : %d", st)
 	}
 }

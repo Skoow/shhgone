@@ -175,8 +175,8 @@ func TestServeStaticDir(t *testing.T) {
 	for _, c := range []struct {
 		p    string
 		want int
-	}{{"/", 200}, {"/index.html", 200}, {"/securite", 200}, {"/confidentialite", 200}, {"/securite/x", 404},
-		{"/conditions", 200}, {"/mentions-legales", 200}, {"/signaler", 200}, {"/verifier", 200}, {"/contact", 200}, {"/offres", 200}, {"/envoyer", 200}, {"/envoyer/x", 404}, {"/envois", 200}, {"/mentions", 404},
+	}{{"/", 200}, {"/index.html", 200}, {"/security", 200}, {"/privacy", 200}, {"/security/x", 404},
+		{"/terms", 200}, {"/legal", 200}, {"/report", 200}, {"/verify", 200}, {"/contact", 200}, {"/pricing", 200}, {"/send", 200}, {"/send/x", 404}, {"/shares", 200}, {"/mentions", 404},
 		{"/s/AAAAAAAAAAAAAAAAAAAAAA", 404}, {"/m/x/y", 404}, {"/nope", 404}, {"/Securite", 404}} {
 		p := c.p
 		for _, m := range []string{"GET", "HEAD"} {
@@ -191,9 +191,9 @@ func TestServeStaticDir(t *testing.T) {
 	// Pages séparées : une page d'information présente dans le dossier est servie
 	// à son adresse sans extension (200) ; aucun autre fichier .html ne l'est (le cadre PDF garde
 	// ses en-têtes propres à son seul chemin).
-	os.WriteFile(filepath.Join(static, "offres.html"), []byte("<!doctype html><title>Offres</title>"), 0o600)
+	os.WriteFile(filepath.Join(static, "pricing.html"), []byte("<!doctype html><title>Offres</title>"), 0o600)
 	os.WriteFile(filepath.Join(static, "pdf-frame.html"), []byte("<!doctype html><title>cadre</title>"), 0o600)
-	for _, p := range []string{"/offres", "/offres.html"} {
+	for _, p := range []string{"/pricing", "/pricing.html"} {
 		if code, body, h := get("GET", p); code != 200 || body != "<!doctype html><title>Offres</title>" || !strings.HasPrefix(h.Get("Content-Type"), "text/html") || h.Get("Content-Security-Policy") == "" {
 			t.Fatalf("%s : %d %q %v", p, code, body, h)
 		}
@@ -213,8 +213,8 @@ func TestServeStaticDir(t *testing.T) {
 	if code, body, _ := get("GET", "/pdf-frame"); code != 404 || strings.Contains(body, "cadre") {
 		t.Fatalf("/pdf-frame : %d %q", code, body)
 	}
-	if code, body, _ := get("GET", "/securite"); code != 200 || !strings.Contains(body, "<title>Shhdrop</title>") {
-		t.Fatalf("/securite sans securite.html : %d %q", code, body)
+	if code, body, _ := get("GET", "/security"); code != 200 || !strings.Contains(body, "<title>Shhdrop</title>") {
+		t.Fatalf("/security sans security.html : %d %q", code, body)
 	}
 	// Plus de repli particulier sous /s/ et /m/ : un fichier absent avec extension → 404 partout.
 	for _, p := range []string{"/assets/missing.js", "/s/AAAAAAAAAAAAAAAAAAAAAA.", "/m/x/y.png", "/s/a.js", "/sx/a.js", "/api/x.js"} {
@@ -308,7 +308,7 @@ func TestAppRoutesMatchClientRouter(t *testing.T) {
 	}
 	got := map[string]bool{"/": true}
 	for _, m := range regexp.MustCompile(`if \(p === "(/[a-z-]+(?:/[a-z-]+)?)"\) return \{ name: "[a-z]+" \}`).FindAllStringSubmatch(string(src), -1) {
-		// Servi par son propre fichier (pages séparées, « /offres/retour ») : pas une route de l'application.
+		// Servi par son propre fichier (pages séparées, « /pricing/return ») : pas une route de l'application.
 		if _, ok := pageFiles[m[1]]; !ok || strings.Count(m[1], "/") == 1 {
 			got[m[1]] = true
 		}

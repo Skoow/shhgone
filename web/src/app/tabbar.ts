@@ -25,10 +25,10 @@ export const tabsFor = (connected: boolean, salons: boolean = __SALONS__): reado
 
 /** Chemin d'un onglet. */
 export function tabPath(id: TabId): string {
-  if (id === "shares") return "/envois";
-  if (id === "rooms") return "/salons";
-  if (id === "profile") return "/compte";
-  return "/envoyer";
+  if (id === "shares") return "/shares";
+  if (id === "rooms") return "/rooms";
+  if (id === "profile") return "/account";
+  return "/send";
 }
 
 const ROOTS: ReadonlySet<Route["name"]> = new Set(["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "conditions", "mentions", "signaler", "verifier", "contact", "etat", "offres", "notfound"]);

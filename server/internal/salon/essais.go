@@ -108,6 +108,14 @@ func (e *essais) oublier(id string) {
 	delete(e.s, id)
 }
 
+// purger : appelé par Manager.Tick ; un salon où personne n'est entré n'a pas d'état en mémoire
+// (oublier n'est pas appelé pour lui) : ses essais partent ici, BlocageEssais après le dernier.
+func (e *essais) purger(now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.purgerLocked(now)
+}
+
 // purgerLocked : salons sans essai faux depuis BlocageEssais (aucun blocage encore actif).
 func (e *essais) purgerLocked(now time.Time) {
 	for id, x := range e.s {

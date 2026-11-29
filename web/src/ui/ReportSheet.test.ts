@@ -113,7 +113,7 @@ describe("ReportSheet", () => {
         expect(banner, `catégorie ${n}`).not.toBeNull();
         expect(banner!.textContent!.replace(/\s+/g, " ")).toContain("Vous pouvez aussi le signaler aux autorités : PHAROS, internet-signalement.gouv.fr. Plus de détails sur la page Signaler un abus.");
         const liens = [...banner!.querySelectorAll("a")];
-        expect(liens.map((a) => a.getAttribute("href"))).toEqual(["https://www.internet-signalement.gouv.fr/", "/signaler"]);
+        expect(liens.map((a) => a.getAttribute("href"))).toEqual(["https://www.internet-signalement.gouv.fr/", "/report"]);
         for (const a of liens) expect(a.getAttribute("rel")).toBe("noopener noreferrer");
       } else {
         expect(banner, `catégorie ${n}`).toBeNull();

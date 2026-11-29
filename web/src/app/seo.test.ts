@@ -17,7 +17,7 @@ describe("applySeo", () => {
     history.replaceState(null, "", "/#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   });
   it("pages publiques : index, description propre, canonique sans fragment", () => {
-    for (const [name, path] of [["home", "/"], ["securite", "/securite"], ["confidentialite", "/confidentialite"], ["offres", "/offres"], ["conditions", "/conditions"], ["mentions", "/mentions-legales"]] as const) {
+    for (const [name, path] of [["home", "/"], ["securite", "/security"], ["confidentialite", "/privacy"], ["offres", "/pricing"], ["conditions", "/terms"], ["mentions", "/legal"]] as const) {
       applySeo(name, document, ENV);
       expect(robots(), name).toBe("index, follow");
       expect(canon(), name).toBe("https://shhdrop.app" + path);
@@ -38,7 +38,7 @@ describe("applySeo", () => {
     expect(robots()).toBe("noindex");
     expect(canon()).toBeNull();
     applySeo("securite", document, { origin: "https://x.example", base: "/Shhdrop/", demo: false });
-    expect(canon()).toBe("https://x.example/Shhdrop/securite");
+    expect(canon()).toBe("https://x.example/Shhdrop/security");
   });
   it("anglais : description traduite", () => {
     setLang("en");
@@ -49,8 +49,8 @@ describe("applySeo", () => {
     const alt = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"]')].map((l) => [l.hreflang, l.getAttribute("href")]);
     const B = { ...ENV, bilingue: true };
     applySeo("securite", document, B);
-    expect(canon()).toBe("https://shhdrop.app/securite");
-    expect(alt()).toEqual([["fr", "https://shhdrop.app/securite"], ["en", "https://shhdrop.app/en/securite"], ["x-default", "https://shhdrop.app/securite"]]);
+    expect(canon()).toBe("https://shhdrop.app/security");
+    expect(alt()).toEqual([["fr", "https://shhdrop.app/security"], ["en", "https://shhdrop.app/en/security"], ["x-default", "https://shhdrop.app/security"]]);
     setLang("en");
     applySeo("home", document, B);
     expect(canon()).toBe("https://shhdrop.app/en");

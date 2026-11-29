@@ -46,7 +46,7 @@ describe("Home (UI §9.1)", () => {
       "le contenu", "les noms des fichiers", "le mot de passe", "la clé",
     ]);
     const links = [...document.querySelectorAll(".tcards a")];
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://github.com/Skoow/shhgone", "/verifier"]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://github.com/Skoow/shhgone", "/verify"]);
     expect(links[0]!.getAttribute("rel")).toBe("noopener noreferrer");
     // Mini-schémas de « Comment ça marche » : animés en CSS seulement, aucun SMIL.
     expect(document.querySelectorAll("#comment animate, #comment animateTransform")).toHaveLength(0);
@@ -80,7 +80,7 @@ describe("Home (UI §9.1)", () => {
     expect(meta).toEqual(["Gratuit", "Partage sans compte", "Effacement automatique"]);
     expect(document.querySelector("[data-demo]")).not.toBeNull();
     const a = [...document.querySelectorAll("a")].find((x) => x.textContent?.trim() === "Tous les détails de sécurité")!;
-    expect(a.getAttribute("href")).toBe("/securite");
+    expect(a.getAttribute("href")).toBe("/security");
     expect([...document.querySelectorAll("a")].some((x) => x.getAttribute("href")?.includes("#"))).toBe(false);
     // Sections sous le pli, chacune titrée.
     const h2 = [...document.querySelectorAll("h2")].map((h) => h.textContent!.trim());

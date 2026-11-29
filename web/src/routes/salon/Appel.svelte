@@ -100,7 +100,7 @@
        onglet, pour que le salon reste ouvert dans celui-ci. -->
   <p class="appel-err reserve" role="alert" data-appel-reserve>
     <span>{t("salon.appel.err.offre")}</span>
-    <a href={href("/offres")} target="_blank" rel="noopener noreferrer">{t("salon.appel.offres")}</a>
+    <a href={href("/pricing")} target="_blank" rel="noopener noreferrer">{t("salon.appel.offres")}</a>
   </p>
 {:else if erreur}
   <p class="appel-err" role="alert">{t(`salon.appel.err.${erreur}`, { n: APPEL_MAX })}</p>

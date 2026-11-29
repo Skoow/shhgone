@@ -72,7 +72,7 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   test.skip(isMobile, "mobile inchangé (bouton Ajouter)");
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(shh.origin + "/envoyer");
+  await page.goto(shh.origin + "/send");
   await (await openFilePicker(page)).setFiles([{ name: "plage-nuit.jpg", mimeType: "image/jpeg", buffer: readFileSync(file("plage-nuit.jpg")) }]);
   await expect(page.locator("[data-row]")).toHaveCount(1);
   await expect(page.getByRole("group", { name: "Créer sur place" })).toBeVisible();
@@ -127,11 +127,11 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   await ctx.close();
 });
 
-test("page d'envoi vide « /envoyer » : atteinte par « Commencer » ou directement ; cadre compact en tête de liste (ordinateur), « Ajouter » (téléphone) ; captures", async ({ page, shh, isMobile }) => {
+test("page d'envoi vide « /send » : atteinte par « Commencer » ou directement ; cadre compact en tête de liste (ordinateur), « Ajouter » (téléphone) ; captures", async ({ page, shh, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await page.goto(shh.origin + "/");
   await page.locator('[data-make="room"]').click();
-  await expect(page).toHaveURL(shh.origin + "/envoyer");
+  await expect(page).toHaveURL(shh.origin + "/send");
   await noViewTransition(page);
   await closeAddSheet(page);
   await expect(page.getByRole("heading", { name: "Votre partage" })).toBeVisible();
@@ -158,7 +158,7 @@ test("page d'envoi vide « /envoyer » : atteinte par « Commencer » ou directe
   }
   await page.screenshot({ path: SHOTS + `composeur-vide-${isMobile ? 390 : 1440}.png` });
   // Directement (rechargement, lien), y compris pour le serveur (route connue : 200).
-  const r = await page.request.get(shh.origin + "/envoyer");
+  const r = await page.request.get(shh.origin + "/send");
   expect(r.status()).toBe(200);
   await page.reload();
   await expect(page.locator(".dropzone.empty")).toBeVisible();

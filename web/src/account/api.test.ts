@@ -1,5 +1,5 @@
 // Couche HTTP du compte (conception compte §8.6 ; conception du compte par passkey §6.4) : routes
-// /api/compte/* seulement, jeton de session dans X-Shh-Session et nulle part ailleurs (§8.5),
+// /api/account/* seulement, jeton de session dans X-Shh-Session et nulle part ailleurs (§8.5),
 // aucun secret dans l'URL, JSON strict sans null, credential toujours SANS sortie PRF.
 import { describe, expect, it } from "vitest";
 import * as A from "./api";
@@ -36,50 +36,50 @@ const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { statu
 
 /** Chaque fonction de l'API, sa route, son corps exact, et la réponse que le serveur donne. */
 const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][] = [
-  ["inscriptionDebut", (n) => A.inscriptionDebut(n, { altcha: "x", hp: "", shown_at: "t" }), "POST inscription/debut", { altcha: "x", hp: "", shown_at: "t" }, CEREMONIE],
+  ["inscriptionDebut", (n) => A.inscriptionDebut(n, { altcha: "x", hp: "", shown_at: "t" }), "POST signup/begin", { altcha: "x", hp: "", shown_at: "t" }, CEREMONIE],
   [
     "inscriptionFin",
     (n) => A.inscriptionFin(n, { etape: S(32), credential: CRED, pCanon: "lea", env: null, vR: B(32), envR: B(60), blobProfil: B(4141), blobPrive: B(4141), persistante: false, etiquette: B(64), credEtiquette: null }),
-    "POST inscription/fin",
+    "POST signup/finish",
     { etape: S(32), credential: CRED_NET, p_canon: "lea", env: "", v_r: S(32), env_r: S(60), blob_profil: S(4141), blob_prive: S(4141), persistante: false, etiquette: S(64), cred_etiquette: "" },
     { session: S(32), h: S(16) },
   ],
-  ["connexionDebut", (n) => A.connexionDebut(n), "POST connexion/debut", {}, CEREMONIE],
+  ["connexionDebut", (n) => A.connexionDebut(n), "POST signin/begin", {}, CEREMONIE],
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
-  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST connexion/fin", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A }, OUV],
-  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null }, PREUVE_A), "POST recup", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A }, RECUP],
-  ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/debut", {}, CEREMONIE],
-  ["reauthFin", (n) => A.reauthFin(n, JETON, S(32), CRED), "POST reauth/fin", { etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
+  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A }, OUV],
+  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A }, RECUP],
+  ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/begin", {}, CEREMONIE],
+  ["reauthFin", (n) => A.reauthFin(n, JETON, S(32), CRED), "POST reauth/finish", { etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
   ["passkeys", (n) => A.passkeys(n, JETON), "GET passkeys", undefined, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: false, prf: true }] }],
-  ["passkeysDebut", (n) => A.passkeysDebut(n, JETON), "POST passkeys/debut", {}, CEREMONIE],
-  ["passkeysFin", (n) => A.passkeysFin(n, JETON, { etape: S(32), credential: CRED, env: B(60), etiquette: B(64) }), "POST passkeys/fin", { etape: S(32), credential: CRED_NET, env: S(60), etiquette: S(64) }, {}],
-  ["passkeysEnveloppe", (n) => A.passkeysEnveloppe(n, JETON, B(60)), "POST passkeys/enveloppe", { env: S(60) }, {}],
-  ["passkeysNommer", (n) => A.passkeysNommer(n, JETON, B(20), B(64)), "POST passkeys/nommer", { cred_id: S(20), etiquette: S(64) }, {}],
-  ["passkeysRetirer", (n) => A.passkeysRetirer(n, JETON, B(20)), "POST passkeys/retirer", { cred_id: S(20) }, {}],
-  ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recup/renouveler", { v_r: S(32), env_r: S(60) }, {}],
-  ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET coffre/prive", undefined, { blob: S(4141), gen: 3 }],
-  ["ecrireCoffre", (n) => A.ecrireCoffre(n, JETON, "profil", 3, B(4141)), "PUT coffre/profil", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
-  ["pseudoVerifier", (n) => A.pseudoVerifier(n, { jeton: JETON }, "lea"), "POST pseudo/verifier", { p_canon: "lea" }, { libre: true }],
-  ["pseudoVerifier (étape)", (n) => A.pseudoVerifier(n, { etape: S(32) }, "lea"), "POST pseudo/verifier", { etape: S(32), p_canon: "lea" }, { libre: false }],
-  ["changerPseudo", (n) => A.changerPseudo(n, JETON, "lea"), "POST pseudo", { p_canon: "lea" }, {}],
-  ["deconnexion", (n) => A.deconnexion(n, JETON), "POST deconnexion", {}, {}],
-  ["etiquetterSession", (n) => A.etiquetterSession(n, JETON, B(64)), "POST sessions/etiquette", { etiquette: S(64) }, {}],
+  ["passkeysDebut", (n) => A.passkeysDebut(n, JETON), "POST passkeys/begin", {}, CEREMONIE],
+  ["passkeysFin", (n) => A.passkeysFin(n, JETON, { etape: S(32), credential: CRED, env: B(60), etiquette: B(64) }), "POST passkeys/finish", { etape: S(32), credential: CRED_NET, env: S(60), etiquette: S(64) }, {}],
+  ["passkeysEnveloppe", (n) => A.passkeysEnveloppe(n, JETON, B(60)), "POST passkeys/envelope", { env: S(60) }, {}],
+  ["passkeysNommer", (n) => A.passkeysNommer(n, JETON, B(20), B(64)), "POST passkeys/rename", { cred_id: S(20), etiquette: S(64) }, {}],
+  ["passkeysRetirer", (n) => A.passkeysRetirer(n, JETON, B(20)), "POST passkeys/remove", { cred_id: S(20) }, {}],
+  ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recovery/renew", { v_r: S(32), env_r: S(60) }, {}],
+  ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET vault/private", undefined, { blob: S(4141), gen: 3 }],
+  ["ecrireCoffre", (n) => A.ecrireCoffre(n, JETON, "profil", 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
+  ["pseudoVerifier", (n) => A.pseudoVerifier(n, { jeton: JETON }, "lea"), "POST username/check", { p_canon: "lea" }, { libre: true }],
+  ["pseudoVerifier (étape)", (n) => A.pseudoVerifier(n, { etape: S(32) }, "lea"), "POST username/check", { etape: S(32), p_canon: "lea" }, { libre: false }],
+  ["changerPseudo", (n) => A.changerPseudo(n, JETON, "lea"), "POST username", { p_canon: "lea" }, {}],
+  ["deconnexion", (n) => A.deconnexion(n, JETON), "POST signout", {}, {}],
+  ["etiquetterSession", (n) => A.etiquetterSession(n, JETON, B(64)), "POST sessions/label", { etiquette: S(64) }, {}],
   ["etat", (n) => A.etat(n, JETON), "GET ", undefined, ETAT],
   ["sessions", (n) => A.sessions(n, JETON), "GET sessions", undefined, { sessions: [{ sid: S(16), ajoutee: "2026-11", etiquette: S(64), courante: true, persistante: false, par_recup: false }] }],
-  ["fermerSession", (n) => A.fermerSession(n, JETON, { sid: S(16) }), "POST sessions/fermer", { sid: S(16) }, {}],
-  ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/fermer", { autres: true }, {}],
-  ["supprimer", (n) => A.supprimer(n, JETON), "POST supprimer", {}, { salons_fermes: 2 }],
+  ["fermerSession", (n) => A.fermerSession(n, JETON, { sid: S(16) }), "POST sessions/close", { sid: S(16) }, {}],
+  ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
+  ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, { salons_fermes: 2 }],
 ];
 const SANS_SESSION = new Set(["inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
 
 describe("routes et en-têtes", () => {
-  it("toutes les requêtes vont à /api/compte*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {
+  it("toutes les requêtes vont à /api/account*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {
     for (const [name, call, route, corps, res] of CALLS) {
       const { n, seen } = net(() => ok(res, name === "inscriptionFin" ? 201 : 200));
       await call(n);
       expect(seen.length, name).toBe(1);
       const s = seen[0]!;
-      expect(`${s.method} ${s.url.replace(/^https:\/\/shh\.test\/api\/compte\/?/, "")}`, name).toBe(route);
+      expect(`${s.method} ${s.url.replace(/^https:\/\/shh\.test\/api\/account\/?/, "")}`, name).toBe(route);
       expect(s.url, name).not.toContain("?");
       expect(s.init.credentials, name).toBe("same-origin");
       expect(s.init.redirect, name).toBe("error");
@@ -150,7 +150,7 @@ describe("réponses", () => {
     await expect(A.supprimer(net(() => ok({ salons_fermes: -1 })).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
-  it("GET /api/compte : état décodé (dates ou null, motif, identifiant de bannissement), forme stricte", async () => {
+  it("GET /api/account : état décodé (dates ou null, motif, identifiant de bannissement), forme stricte", async () => {
     expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, banniId: null, banniJusqu: null, banniMotif: null });
     const banni = await A.etat(net(() => ok({ ...ETAT, banni: true, banni_id: "B-ABCD-EFGH-JKMNP", banni_jusqu: "2029-11-14", banni_motif: 6 })).n, JETON);
     expect(banni).toMatchObject({ banniId: "B-ABCD-EFGH-JKMNP", banniJusqu: "2029-11-14", banniMotif: 6 });

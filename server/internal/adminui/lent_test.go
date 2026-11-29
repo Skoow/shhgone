@@ -73,38 +73,38 @@ func TestCompteursLents(t *testing.T) {
 		lent   bool
 	}
 	cas := []attendu{
-		{"/api/etat", []any{"usage", "partages_payants", 0}, true},
-		{"/api/etat", []any{"usage", "partages_payants", 1}, true},
-		{"/api/etat", []any{"usage", "appels_ouverts"}, true},
-		{"/api/etat", []any{"usage", "identifiants_turn"}, true},
-		{"/api/etat", []any{"salon", "salons_appels_ouverts"}, true},
-		{"/api/etat", []any{"salon", "connexions"}, false},
-		{"/api/paiement", []any{"stripe", "commandes"}, true},
-		{"/api/paiement", []any{"paypal", "paiements_credites"}, true},
-		{"/api/paiement", []any{"nowpayments", "commandes"}, true},
-		{"/api/paiement", []any{"pass_plus"}, true},
-		{"/api/paiement", []any{"commandes_recentes"}, true},
-		{"/api/paiement", []any{"jetons_emis", 0}, true},
-		{"/api/paiement", []any{"jetons_depenses", 1}, true},
-		{"/api/paiement", []any{"commandes_recentes_max"}, false},
-		{"/api/comptes", []any{"inscrits_aujourdhui"}, true},
-		{"/api/comptes", []any{"inscrits_7_jours"}, true},
-		{"/api/comptes", []any{"comptes"}, true},
-		{"/api/comptes", []any{"sessions"}, true},
-		{"/api/comptes", []any{"inscriptions"}, true},
-		{"/api/comptes", []any{"comptes_max"}, false},
-		{"/api/comptes", []any{"bannis_actifs"}, false},
-		{"/api/comptes", []any{"bannis_suspendus"}, false},
-		{"/api/comptes", []any{"bannis_echeant_30_jours"}, false},
-		{"/api/comptes", []any{"salons_de_comptes"}, false},
+		{"/api/state", []any{"usage", "partages_payants", 0}, true},
+		{"/api/state", []any{"usage", "partages_payants", 1}, true},
+		{"/api/state", []any{"usage", "appels_ouverts"}, true},
+		{"/api/state", []any{"usage", "identifiants_turn"}, true},
+		{"/api/state", []any{"salon", "salons_appels_ouverts"}, true},
+		{"/api/state", []any{"salon", "connexions"}, false},
+		{"/api/payment", []any{"stripe", "commandes"}, true},
+		{"/api/payment", []any{"paypal", "paiements_credites"}, true},
+		{"/api/payment", []any{"nowpayments", "commandes"}, true},
+		{"/api/payment", []any{"pass_plus"}, true},
+		{"/api/payment", []any{"commandes_recentes"}, true},
+		{"/api/payment", []any{"jetons_emis", 0}, true},
+		{"/api/payment", []any{"jetons_depenses", 1}, true},
+		{"/api/payment", []any{"commandes_recentes_max"}, false},
+		{"/api/accounts", []any{"inscrits_aujourdhui"}, true},
+		{"/api/accounts", []any{"inscrits_7_jours"}, true},
+		{"/api/accounts", []any{"comptes"}, true},
+		{"/api/accounts", []any{"sessions"}, true},
+		{"/api/accounts", []any{"inscriptions"}, true},
+		{"/api/accounts", []any{"comptes_max"}, false},
+		{"/api/accounts", []any{"bannis_actifs"}, false},
+		{"/api/accounts", []any{"bannis_suspendus"}, false},
+		{"/api/accounts", []any{"bannis_echeant_30_jours"}, false},
+		{"/api/accounts", []any{"salons_de_comptes"}, false},
 	}
-	booleens := [][]any{{"/api/etat", "sante", "creations_gelees"}, {"/api/paiement", "ventes_suspendues"},
-		{"/api/paiement", "jetons_actif"}, {"/api/paiement", "stripe", "vendable"}, {"/api/paiement", "paypal", "configure"},
-		{"/api/paiement", "nowpayments", "vendable"}}
+	booleens := [][]any{{"/api/state", "sante", "creations_gelees"}, {"/api/payment", "ventes_suspendues"},
+		{"/api/payment", "jetons_actif"}, {"/api/payment", "stripe", "vendable"}, {"/api/payment", "paypal", "configure"},
+		{"/api/payment", "nowpayments", "vendable"}}
 	verifier := func(quand string, lents, frais float64) {
 		t.Helper()
 		vus := map[string]map[string]any{}
-		for _, p := range []string{"/api/etat", "/api/paiement", "/api/comptes"} {
+		for _, p := range []string{"/api/state", "/api/payment", "/api/accounts"} {
 			vus[p] = lire(p)
 		}
 		for _, c := range cas {

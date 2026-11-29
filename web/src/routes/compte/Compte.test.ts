@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Page Compte (/compte ; Profil et Paramètres réunis le 25 novembre ; conception du compte par
+// Page Compte (/account ; Profil et Paramètres réunis le 25 novembre ; conception du compte par
 // passkey §3.4 à §3.6, conception compte §21.5, §21.15.3) : profil (photo ré-encodée sur
 // l'appareil, pseudo unique, carte « Votre compte » qui dit aussi ses erreurs), sections (plus d'adresse, de mot de passe ni de double authentification), « Passkeys » (libellé,
 // mois, « liée à cet appareil », « ouvre vos données », « cette passkey », ajout, renommage,
@@ -90,12 +90,12 @@ describe("page Compte : une seule page, sans doublon", () => {
     await monter(Compte);
     await presser("Se déconnecter");
     expect(C.seDeconnecter).toHaveBeenCalledOnce();
-    expect(location.pathname).toBe("/compte/connexion");
+    expect(location.pathname).toBe("/account/sign-in");
   });
 });
 
 // Bug du 25 novembre : « le rectangle n'affiche rien, comme s'il restait en chargement ». La carte
-// « Votre compte » restait en squelette (aria-busy) quand GET /api/compte échouait ou ne répondait
+// « Votre compte » restait en squelette (aria-busy) quand GET /api/account échouait ou ne répondait
 // pas : l'erreur partait dans un bandeau en haut de page. Elle est dite dans la carte, avec
 // « Réessayer » ; une requête sans réponse échoue au bout de 15 s.
 describe("carte « Votre compte »", () => {
@@ -107,7 +107,7 @@ describe("carte « Votre compte »", () => {
     expect(carte.textContent).toContain("Gratuit");
   });
 
-  it("échec de GET /api/compte : l'erreur est dans la carte (plus de squelette), « Réessayer » recharge", async () => {
+  it("échec de GET /api/account : l'erreur est dans la carte (plus de squelette), « Réessayer » recharge", async () => {
     C.etatCompte.mockRejectedValueOnce(new CompteError(0, "reseau"));
     await monter(Compte);
     const carte = () => document.querySelector("[data-carte-compte]")!;
@@ -222,8 +222,8 @@ describe("profil", () => {
     expect((document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement).value).toBe("Lea");
     expect(texte()).toContain("Votre pseudo, votre photo et votre abonnement sont chiffrés sur vos appareils : le service ne peut pas les lire.");
     const liens = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
-    expect(liens).toContainEqual(["En savoir plus", "/securite"]);
-    expect(liens).toContainEqual(["Voir les offres", "/offres"]);
+    expect(liens).toContainEqual(["En savoir plus", "/security"]);
+    expect(liens).toContainEqual(["Voir les offres", "/pricing"]);
   });
 
   it("photo : changée (ré-encodée sur l'appareil) puis retirée, écrite dans le coffre de profil", async () => {
