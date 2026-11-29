@@ -75,6 +75,46 @@ Même serveur local complet, données en mémoire (tmpfs). Chaque fichier reçu 
 
 Corrigés aussi : constat n° 21 (« Détails » dit ce que le nettoyage retirerait), fichiers texte lisibles chez le destinataire, limite du jour annoncée avant l'envoi (vérifié : 128 Mo restants → bouton bloqué et message), mot de passe masqué et coche animée sur « Lien prêt ».
 
+## Troisième campagne (nuit du 28 novembre) : salon en profondeur et site entier
+
+### Salon : résultats
+
+| Essai | Résultat |
+|---|---|
+| Compte créateur (téléphone), 3 invités (ordinateur et téléphone) | Entrées en moins d'une seconde |
+| 5ᵉ personne (salon d'un compte récent : 4 places) | « Ce salon est complet. » |
+| Texte et émojis, lien | Reçus partout ; lien cliquable, sans aperçu, sans référent |
+| Texte de 2 500 caractères | « Ce texte est trop long pour un message (2 000 caractères au plus) » et « Envoyer en fichier .txt » : reçu en .txt |
+| Vocal de 3 s (micro simulé) | Reçu ; voir correction 2 |
+| Photo, vidéo, Word, PDF | Reçus ; photo affichée d'office, vidéo d'un geste (« Lire la vidéo ») |
+| Album de 2 photos | Voir correction 1 |
+| Serveur arrêté 20 s | Les membres voient « Connexion perdue. Reconnexion… » ; un message écrit pendant l'arrêt reste « Envoi en cours », puis est livré à la relance |
+| Serveur tué (SIGKILL) puis relancé | Conversation reprise, messages livrés |
+| Rechargement de la page d'un invité | « Lien incomplet… Rouvrez son lien d'invitation et redonnez le mot de passe : votre place est gardée » (voulu : rien n'est gardé dans l'adresse) |
+| Mauvais mot de passe | « Essais restants : 9 » … « 1 », puis au 10ᵉ le salon est détruit pour tous (spécification Q-SAL3, risque accepté ; voir signalement) |
+| Échéance atteinte pendant la conversation | Tous voient « Ce salon a expiré. Tout ce qu'il contenait a été effacé du serveur. » |
+| Tests automatiques du salon et de l'appel (salon, salon2, salon4, moteur, appel) | Tous passent (après correction 1) |
+
+### Salon : corrections faites
+
+1. **Album coupé en deux** (défaut intermittent, vu par le test automatique sous charge) : quand la 2ᵉ photo d'un album arrivait comme premier message non lu, le séparateur « Nouveaux messages » se glissait au milieu et la photo sortait de la grille. L'album n'est plus jamais coupé ; le séparateur passe après lui (`routes/salon/fil.ts`).
+2. **Vocal du salon sans durée** (même défaut que pour les partages) : durée retrouvée (`viewers/duree.ts`, commun aux deux lecteurs).
+3. **« 1 places libres »** dans l'en-tête du salon : accordé (« 1 place libre »).
+
+### Site entier
+
+- 21 adresses × français et anglais × téléphone et ordinateur : aucune erreur de console, aucune requête en échec (hors pages inexistantes, 404 voulu), aucun débordement horizontal, chargement de 0,1 à 0,3 s en local, `lang` juste partout.
+- Écrans d'application en anglais (langue du navigateur ; seuls l'accueil et les pages d'information ont une adresse `/en`, voulu) : tout en anglais.
+- 31 liens internes : tous valides.
+
+### Suite complète des tests navigateur
+
+1 390 tests (Chromium et WebKit, ordinateur et téléphone, démo) : 1 156 réussis au premier passage ; les échecs venaient de tests restés sur l'ancien affichage (pied de page avec « État du service », nom du partage sous le titre, mot de passe masqué à l'arrivée, texte de suppression selon le type d'offre), mis à jour et repassés. Restent instables quand ils s'enchaînent sur un même serveur de test : `partages.spec.ts:166` et `:259` (la carte du compte montre parfois « date de fin inconnue sur cet appareil » ou « Gratuit » juste après l'inscription). Cause probable : l'aide de test `passPaye` simule un paiement mensuel (donc un abonnement) en l'inscrivant « sans renouvellement » côté serveur, et l'état gardé du pass est parfois relu absent ; `lirePasses` rend une liste vide sur toute erreur de lecture locale. À reprendre : aide de test cohérente avec un vrai paiement, et une lecture locale ratée réessayée plutôt que tue.
+
+### Signalement à trancher
+
+- **Gravité moyenne — 10 mauvais mots de passe détruisent le salon pour tous** (Q-SAL3, risque accepté) : quelqu'un qui n'a que le lien (transféré par erreur, capture d'écran) peut effacer une conversation en cours. Proposition : au 10ᵉ échec, fermer seulement les entrées (invitation changée d'office, comme après une exclusion ; le créateur reçoit la nouvelle invitation) au lieu de tout détruire ; les membres présents continuent.
+
 ## Pas essayé (à faire à la main ou plus tard)
 
 - Vrai paiement (Stripe, PayPal, NOWPayments) : bacs à sable injoignables d'ici ; offres payantes essayées par un accès offert.

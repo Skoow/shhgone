@@ -117,7 +117,8 @@ export async function sendShare(
   const pw = page.getByRole("group", { name: "Mot de passe", exact: true });
   let password = "";
   if (protect) {
-    // Visible dès l'arrivée (28 novembre) : lu tel quel.
+    // Masqué à l'arrivée (28 novembre, soir) : l'œil l'affiche, puis lu.
+    await pw.locator("[data-reveal]").click();
     password = await read(pw);
   } else await expect(pw).toHaveCount(0);
   expect(link).toMatch(protect ? /#[A-Za-z0-9_-]{43}$/ : /#l[A-Za-z0-9_-]{43}$/);

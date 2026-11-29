@@ -45,13 +45,13 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   // Phrase de l'hébergeur de la démo : dans la démo seulement.
   await expect(foot.locator("[data-demo-host]")).toHaveCount(0);
   // Plus d'« Offres » ni de « Licence » : la licence est dite sur GitHub.
-  for (const l of ["Sécurité", "Confidentialité", "Open source sur GitHub", "Signaler un abus", "Conditions d'utilisation", "Mentions légales", "Contact"])
+  for (const l of ["Sécurité", "Confidentialité", "Open source sur GitHub", "Signaler un abus", "Conditions d'utilisation", "Mentions légales", "Contact", "État du service"])
     await expect(foot.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible();
   for (const l of ["Offres", "Licence"]) await expect(foot.getByRole("link", { name: new RegExp(`^${l}`) })).toHaveCount(0);
   // 7 liens (« Vérifier cette version » est une section de Sécurité, plus un lien à part ; « Contact »
   // ajouté le 25 novembre), plus le logo (retour à l'accueil, UI7) et « Version xxxxxxx », qui mène
-  // à cette section.
-  await expect(foot.getByRole("link")).toHaveCount(9);
+  // à cette section ; « État du service » ajouté le 28 novembre (D42-34).
+  await expect(foot.getByRole("link")).toHaveCount(10);
   await expect(foot.getByRole("link", { name: /^Vérifier cette version$/ })).toHaveCount(0);
   await expect(foot.getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
   await expect(foot.getByRole("link", { name: /^Open source/ })).toHaveAttribute("href", "https://github.com/Skoow/shhgone");

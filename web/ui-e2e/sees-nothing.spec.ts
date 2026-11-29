@@ -59,6 +59,8 @@ test.describe("fr-FR", () => {
     await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
 
     const link = (await page.getByRole("group", { name: "Lien", exact: true }).locator(".sr-only").first().textContent()) ?? "";
+    // Masqué à l'arrivée (28 novembre) : l'œil l'affiche d'abord.
+    await page.getByRole("group", { name: "Mot de passe", exact: true }).locator("[data-reveal]").click();
     const password = (await page.getByRole("group", { name: "Mot de passe", exact: true }).locator(".sr-only").first().textContent()) ?? "";
     expect(link).toMatch(/#[A-Za-z0-9_-]{43}$/);
     expect(password.length).toBeGreaterThanOrEqual(8);

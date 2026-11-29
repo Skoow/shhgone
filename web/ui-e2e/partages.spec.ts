@@ -228,7 +228,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();
-  await expect(page.locator("[data-delete-sub-item]")).toContainText("Votre abonnement Plus");
+  await expect(page.locator("[data-delete-sub-item]")).toContainText(/Votre (abonnement|offre) Plus/); // selon le type (28 novembre, constat n° 9)
   await bouton(page, "Supprimer définitivement").click();
   const d = page.getByRole("dialog");
   await expect(d).toContainText("Supprimer définitivement votre compte");

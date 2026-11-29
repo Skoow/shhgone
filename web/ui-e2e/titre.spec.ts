@@ -21,11 +21,9 @@ test.describe("fr-FR", () => {
     test.setTimeout(180_000);
     const sent = await sendShare(page, shh.origin + "/", { text: "Le code est 4471.", title: TYPED, isMobile });
 
-    // « Lien prêt » : le nom (nettoyé par le moteur) en tête du bloc d'informations, en texte brut.
-    const facts = page.locator("[data-ready-card] [data-ready-facts]");
-    const name = facts.locator("[data-ready-name]");
+    // « Lien prêt » : le nom (nettoyé par le moteur) sous le titre (28 novembre, constat n° 16), en texte brut.
+    const name = page.locator("[data-ready-name]");
     await expect(name.locator("bdi")).toHaveText(TITLE);
-    expect(await facts.evaluate((f) => f.firstElementChild?.hasAttribute("data-ready-name"))).toBe(true);
     await expect(name.locator("b")).toHaveCount(0);
     await expect(page).not.toHaveTitle(/Dupont/);
     expect(await axe(page)).toEqual([]);
