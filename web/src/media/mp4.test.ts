@@ -163,3 +163,17 @@ describe("MP4 : nom de l'encodeur vidéo", () => {
     expect(["phone.mov", "faststart.mp4", "frag.mp4", "chromium.mp4"].some((n) => compressors(fx(n)).some((c) => c.some((v) => v !== 0)))).toBe(true);
   });
 });
+
+// Vidéos comme celles d'un iPhone (29 novembre) : position en ©xyz (udta) et en clés Apple
+// (moov/meta, mdta : com.apple.quicktime.location.ISO6709, make, model, creationdate). Après le
+// nettoyage, ni la position, ni la marque, ni le modèle, ni la date ne restent dans le fichier.
+describe("vidéos de téléphone (iPhone) : position et appareil retirés", () => {
+  for (const name of ["iphone-keys.mov", "iphone-xyz.mov"]) {
+    it(name, async () => {
+      const avant = new TextDecoder("latin1").decode(fx(name));
+      expect(avant).toContain("+48.8566+002.3522"); // témoin : la position est bien là avant
+      const apres = new TextDecoder("latin1").decode(await clean(fx(name)));
+      for (const m of ["48.8566", "002.3522", "ISO6709", "iPhone 16", "2026-11-29", "com.apple.quicktime"]) expect(apres, m).not.toContain(m);
+    });
+  }
+});
