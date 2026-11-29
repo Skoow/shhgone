@@ -18,6 +18,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
+  import { dayLeft as lireResteDuJour, ctx as transferCtx } from "../transfer/api";
   import CapacityGauge from "../ui/CapacityGauge.svelte";
   import CategoryGroup from "../ui/CategoryGroup.svelte";
   import { navigate } from "../app/router.svelte";
@@ -102,6 +103,21 @@
   // novembre : une personne Pro n'a plus à choisir « Pro » à chaque envoi). Une fois des
   // éléments ajoutés, rien ne change tout seul (changer de formule recommence l'envoi).
   let formuleAuto = false;
+  // Limite du jour dite avant l'ajout (D42-37) : lue une fois à l'arrivée sur la page d'envoi
+  // (formule gratuite) ; affichée seulement si elle est plus petite que l'offre. Puis le
+  // brouillon la tient à jour (dayOf).
+  let resteLu = $state<number | null>(null);
+  $effect(() => {
+    if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
+    let vivant = true;
+    void lireResteDuJour(transferCtx(location.origin)).then((n) => vivant && (resteLu = n));
+    return () => void (vivant = false);
+  });
+  const resteVisible = $derived.by(() => {
+    void uploadVersion;
+    const r = dayOf?.()?.left ?? (composer.count === 0 ? resteLu : null);
+    return r !== null && r !== undefined && r < options.limites.contentMax ? r : null;
+  });
   $effect(() => {
     options.formules = formules;
     if (!formuleAuto && formules.length > 0 && untrack(() => composer.count) === 0 && options.formule === "free") {
@@ -717,6 +733,7 @@
         <div class="cap">
           <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
         </div>
+        {#if resteVisible !== null}<p class="reste-jour" data-day-left>{t("compose.dayLeft", { left: formatBytes(resteVisible, lang) })}</p>{/if}
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
       </div>
       <!-- Ordinateur : « Créer sur place » en haut, bien visible, au-dessus de la zone de dépôt

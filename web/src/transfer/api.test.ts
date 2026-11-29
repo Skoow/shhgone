@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, meta, putSegment, report, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, meta, putSegment, report, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
 import type { KAcces, KPreuve, SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
@@ -317,4 +317,13 @@ it("signalement : catégorie entière 1 à 10 seulement, refusée AVANT toute re
   // Sans signalement (destruction par la dernière ouverture) : ni reason ni categorie, octroi exigé.
   await destroy(c, { ...a, grant: "g" });
   expect(JSON.parse(sent.at(-1)!)).toEqual({ proof: Buffer.from(new Uint8Array(32)).toString("base64url"), grant: "g" });
+});
+
+describe("dayLeft (D42-37)", () => {
+  it("lit day_left ; serveur plus ancien ou réponse invalide : null, jamais une erreur", async () => {
+    const mk = (status: number, body: string) => ({ fetch: (async () => new Response(body, { status, headers: { "Content-Type": "application/json" } })) as typeof fetch, retryDelayMs: 1 });
+    expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":1234}')))).toBe(1234);
+    expect(await dayLeft(ctx("https://x.test", mk(404, '{"error":"not_found"}')))).toBeNull();
+    expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":-1}')))).toBeNull();
+  });
 });

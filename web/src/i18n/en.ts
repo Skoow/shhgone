@@ -276,6 +276,7 @@ export const en = {
   "compose.block.vide": "Add at least one item.",
   "compose.block.trop_gros": "The total is over {max}. Delete some items.",
   "compose.block.segments": "Too many files for the space: each file takes at least 4\u00a0MB. Put small files together in a .zip archive.",
+  "compose.dayLeft": "Daily limit: {left} left from this connection.",
   "compose.block.quota": "Daily limit: from this connection, at most {left} can still be sent today. Remove items, or try again tomorrow. Devices on the same router or network count together.",
   "compose.block.texte_trop_long": "A text is longer than {max}\u00a0characters.",
   "compose.block.manifeste": "The list is too long for a single share: shorten some names or texts, or group files into a .zip archive.",

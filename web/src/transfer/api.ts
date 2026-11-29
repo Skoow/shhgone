@@ -214,6 +214,20 @@ export const CAPTCHA_LIFETIME_MS = 120_000;
  * serveur (« expires= » du sel − Date, deux heures du serveur) peut seulement la réduire.
  * L'en-tête Date est à la seconde : l'écart (< 1 s) est couvert par la marge de 15 s de createShare.
  */
+/**
+ * GET /api/shares/day-left : octets que cette connexion peut encore réserver aujourd'hui en
+ * gratuit (D42-37) ; null si le serveur ne le dit pas (plus ancien) ou en cas d'échec.
+ */
+export async function dayLeft(c: Ctx): Promise<number | null> {
+  try {
+    const o = await send(c, { method: "GET", path: "/api/shares/day-left" }, readJSON);
+    const v = o["day_left"];
+    return Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function captcha(c: Ctx): Promise<Captcha> {
   const { o, date } = await send(c, { method: "GET", path: "/api/captcha", retry: true }, async (r) => ({
     o: await readJSON(r),

@@ -1329,3 +1329,13 @@ func TestPanicAfterWriteAborts(t *testing.T) {
 		}
 	}
 }
+
+// GET /api/shares/day-left (D42-37) : le reste du jour de sa propre connexion, un seul champ.
+func TestDayLeft(t *testing.T) {
+	e := newEnv(t, false, nil)
+	w := e.do(req{method: "GET", path: "/api/shares/day-left", remote: "198.51.100.9:1"})
+	expect(t, w, 200, "")
+	if m := jsonOf(t, w); len(m) != 1 || m["day_left"] == nil || m["day_left"].(float64) <= 0 {
+		t.Fatalf("réponse : %v", m)
+	}
+}

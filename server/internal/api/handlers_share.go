@@ -55,6 +55,15 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
 }
 
+// dayLeft : GET /api/shares/day-left → {"day_left": n} : octets utiles que la connexion de
+// l'appelant peut encore réserver aujourd'hui (UTC) en gratuit (D42-37, dit avant l'ajout des
+// fichiers). Un nombre sur sa propre connexion, rien de personnel ; aucune écriture.
+func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, struct {
+		DayLeft int64 `json:"day_left"`
+	}{s.lim.DayLeft(ipOf(r), 0)})
+}
+
 // antiRobot vérifie la preuve anti-robot d'une création (partage ou salon) et consomme le
 // défi. shown_at ne vient que d'un jeton signé, lié au sel du défi résolu ; absent, invalide,
 // expiré ou d'un autre défi → errBadRequest ; solution fausse, trop rapide ou champ piège

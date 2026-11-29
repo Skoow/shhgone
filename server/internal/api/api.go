@@ -361,6 +361,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		appels: sal.M != nil && sal.Turn.actif() && sal.Paiement != nil}
 	api.HandleFunc("GET /api/status", s.etatService)
 	api.HandleFunc("GET /api/captcha", s.captcha)
+	api.HandleFunc("GET /api/shares/day-left", s.dayLeft)
 	api.HandleFunc("POST /api/shares", s.create)
 	// Aucun identifiant dans les chemins (spec §29.8, §32) : le partage est désigné par un
 	// jeton signé (envoi, lecture), par K_accès (meta, unlock, destroy) ou par S_gestion.

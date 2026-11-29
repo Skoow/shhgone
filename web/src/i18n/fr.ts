@@ -277,6 +277,7 @@ export const fr = {
   "compose.block.vide": "Ajoutez au moins un élément.",
   "compose.block.trop_gros": "Le total dépasse {max}. Supprimez des éléments.",
   "compose.block.segments": "Trop de fichiers pour la place\u202f: chaque fichier occupe au moins 4\u202fMo. Regroupez les petits fichiers dans une archive .zip.",
+  "compose.dayLeft": "Limite du jour\u202f: encore {left} depuis cette connexion.",
   "compose.block.quota": "Limite du jour\u202f: depuis cette connexion, il reste au plus {left} à envoyer aujourd'hui. Retirez des éléments, ou réessayez demain. Les appareils d'une même box ou d'un même réseau comptent ensemble.",
   "compose.block.texte_trop_long": "Un texte dépasse {max}\u202fcaractères.",
   "compose.block.manifeste": "La liste est trop longue pour un seul envoi\u202f: raccourcissez des noms ou des textes, ou regroupez des fichiers dans une archive .zip.",
