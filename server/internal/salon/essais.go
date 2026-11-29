@@ -8,16 +8,18 @@ import (
 // Mots de passe faux à l'entrée d'un salon (décision du propriétaire, 29 novembre ; remplace la
 // destruction au 10ᵉ essai, Q-SAL3) : un salon n'est plus jamais détruit par des essais faux.
 //
-//   - Par connexion (clé /64 ou IPv4 pseudonymisée du limiteur, jamais l'adresse) : 10 essais
-//     faux, puis cette connexion est bloquée pour ce salon pendant BlocageEssais.
-//   - Pour tout le salon : à partir de 10 essais faux au total, chaque nouvel essai attend
-//     2^(n−10) s après le précédent essai faux (1 s, 2 s, 4 s…), DelaiEssaisMax au plus ; une
+//   - Par connexion (clé /64 ou IPv4 pseudonymisée du limiteur, jamais l'adresse ; la même avec
+//     ou sans compte) : 3 essais faux, puis cette connexion est bloquée pour ce salon pendant
+//     BlocageEssais (décision du propriétaire, 29 novembre).
+//   - Pour tout le salon : à partir de SeuilSalon essais faux au total, chaque nouvel essai attend
+//     2^(n−SeuilSalon) s après le précédent essai faux (1 s, 2 s, 4 s…), DelaiEssaisMax au plus ; une
 //     attaque répartie sur beaucoup d'adresses ralentit d'autant.
 //
 // En mémoire seulement (aucune adresse ni clé de connexion sur le disque) : un redémarrage du
 // serveur remet les compteurs à zéro.
 const (
-	EssaisParConnexion = 10
+	EssaisParConnexion = 3
+	SeuilSalon         = 10
 	BlocageEssais      = 24 * time.Hour
 	DelaiEssaisMax     = time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
@@ -39,10 +41,10 @@ type essais struct {
 
 // delaiSalon : attente imposée à tout le salon après n essais faux.
 func delaiSalon(n int) time.Duration {
-	if n < EssaisParConnexion {
+	if n < SeuilSalon {
 		return 0
 	}
-	k := n - EssaisParConnexion
+	k := n - SeuilSalon
 	if k >= 12 { // 2^12 s > 1 h
 		return DelaiEssaisMax
 	}

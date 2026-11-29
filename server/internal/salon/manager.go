@@ -820,7 +820,7 @@ func (m *Manager) etat(id string, exp int64, maxMembers int) (*salon, error) {
 }
 
 // echec compte une K_preuve_s fausse (sous essaiLock(id)). Le salon n'est jamais détruit
-// (29 novembre) : au 10ᵉ essai faux d'une même connexion, elle seule est bloquée (Attente).
+// (29 novembre) : au 3ᵉ essai faux d'une même connexion, elle seule est bloquée (Attente).
 func (m *Manager) echec(id, qui string, now time.Time) error {
 	if left := m.faux.echec(id, qui, now); left > 0 {
 		return &BadPassword{AttemptsLeft: left}

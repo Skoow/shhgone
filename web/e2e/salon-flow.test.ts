@@ -199,7 +199,7 @@ describe("salon : trois clients, vrai moteur", () => {
     const refus = await ClientSalon.rejoindre(srv, lien, "Zz9!wQ4#k?b").catch((e: unknown) => e);
     expect(refus).toBeInstanceOf(HttpError);
     expect((refus as HttpError).status).toBe(403);
-    expect((refus as HttpError).body).toEqual({ error: "bad_password", attempts_left: 9 });
+    expect((refus as HttpError).body).toEqual({ error: "bad_password", attempts_left: 2 });
   });
 
   it("destruction par le créateur : 0x05 raison 2 chez tous, fermeture 1000", async () => {

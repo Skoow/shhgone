@@ -27,6 +27,13 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	if d := e.attente("s", "a", t0.Add(time.Hour)); d != BlocageEssais-time.Hour {
 		t.Fatal("blocage de a :", d)
 	}
+	// 3 faux au total : aucun délai pour les autres connexions.
+	if d := e.attente("s", "b", t0); d != 0 {
+		t.Fatal("pas de délai du salon à 3 :", d)
+	}
+	for _, q := range []string{"b", "b", "c", "c", "d", "d", "e"} { // 10 faux au total
+		e.echec("s", q, t0)
+	}
 	// 10 faux au total : 1 s d'attente pour tous, puis permis.
 	if d := e.attente("s", "b", t0); d != time.Second {
 		t.Fatal("délai du salon :", d)

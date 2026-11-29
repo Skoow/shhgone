@@ -482,38 +482,45 @@ func TestManageFaux(t *testing.T) {
 	}
 }
 
-// Mots de passe faux (29 novembre) : jamais de destruction ; la connexion est bloquée au 10ᵉ ;
+// Mots de passe faux (29 novembre) : jamais de destruction ; la connexion est bloquée au 3ᵉ ;
 // rien n'est écrit dans la base (failed_attempts reste la marque des salons détruits).
 func TestMauvaisMotDePasse(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	b.entrer(t, c, false)
-	for i := 1; i <= 9; i++ {
+	for i := 1; i < EssaisParConnexion; i++ {
 		_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x")
 		var bp *BadPassword
-		if !errors.As(err, &bp) || bp.AttemptsLeft != 10-i {
+		if !errors.As(err, &bp) || bp.AttemptsLeft != EssaisParConnexion-i {
 			t.Fatalf("essai %d : %v", i, err)
 		}
 	}
 	var at *Attente
 	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x"); !errors.As(err, &at) || at.Retry != BlocageEssais {
-		t.Fatal("10ᵉ essai :", err)
+		t.Fatal("3ᵉ essai :", err)
 	}
 	var fa, n int
 	if err := b.db.QueryRow(`SELECT failed_attempts, (SELECT count(*) FROM salons) FROM salons`).Scan(&fa, &n); err != nil || fa != 0 || n != 1 {
 		t.Fatal("ligne :", fa, n, err)
 	}
-	// Délai du salon (10 faux : 1 s), puis une autre connexion entre.
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "y"); !errors.As(err, &at) || at.Retry != time.Second {
-		t.Fatal("délai du salon :", err)
-	}
-	b.h.avancer(time.Second)
+	// Une autre connexion entre (3 faux au total : pas de délai du salon).
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "y"); err != nil {
 		t.Fatal("autre connexion :", err)
 	}
+	// Attaque répartie : 10 faux au total (plusieurs connexions) → délai du salon pour tous.
+	for _, q := range []string{"p1", "p1", "p2", "p2", "p3", "p3", "p4"} {
+		b.m.Rejoindre(c.acces, secret(0xEE), nil, q)
+	}
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z"); !errors.As(err, &at) || at.Retry != time.Second {
+		t.Fatal("délai du salon après 10 faux :", err)
+	}
+	b.h.avancer(time.Second)
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z"); err != nil {
+		t.Fatal("après le délai :", err)
+	}
 }
 
-// Essais simultanés d'une même connexion : 9 « essais restants » distincts, puis blocage.
+// Essais simultanés d'une même connexion : 2 « essais restants » distincts, puis blocage.
 func TestEssaisConcurrents(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -536,7 +543,7 @@ func TestEssaisConcurrents(t *testing.T) {
 		var at *Attente
 		switch {
 		case errors.As(err, &bp):
-			if vus[bp.AttemptsLeft] || bp.AttemptsLeft < 1 || bp.AttemptsLeft > 9 {
+			if vus[bp.AttemptsLeft] || bp.AttemptsLeft < 1 || bp.AttemptsLeft > EssaisParConnexion-1 {
 				t.Fatal("essais restants", bp.AttemptsLeft)
 			}
 			vus[bp.AttemptsLeft] = true
@@ -546,7 +553,7 @@ func TestEssaisConcurrents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(vus) != 9 || attentes != 11 {
+	if len(vus) != EssaisParConnexion-1 || attentes != 20-(EssaisParConnexion-1) {
 		t.Fatal("évalués :", len(vus), attentes)
 	}
 }

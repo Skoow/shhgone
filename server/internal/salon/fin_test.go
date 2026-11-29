@@ -189,7 +189,7 @@ func TestDetruireMembreSiPermis(t *testing.T) {
 	}
 }
 
-// Mots de passe faux (29 novembre) : le salon n'est jamais détruit. 10 faux d'une même
+// Mots de passe faux (29 novembre) : le salon n'est jamais détruit. 3 faux d'une même
 // connexion : elle seule est bloquée (Attente de 24 h) ; les connectés ne reçoivent rien ; une
 // autre connexion entre avec le bon mot de passe une fois le délai du salon passé.
 func TestDixFauxNeDetruitPas(t *testing.T) {
@@ -200,15 +200,15 @@ func TestDixFauxNeDetruitPas(t *testing.T) {
 		s := g.salon
 		l0 := b.connecter(e0.Jeton, e0.Seq)
 		synctest.Wait()
-		for i := 1; i <= 9; i++ {
+		for i := 1; i < EssaisParConnexion; i++ {
 			var bp *BadPassword
-			if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &bp) || bp.AttemptsLeft != 10-i {
+			if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &bp) || bp.AttemptsLeft != EssaisParConnexion-i {
 				t.Fatal("essai", i, err)
 			}
 		}
 		var at *Attente
 		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate"); !errors.As(err, &at) || at.Retry != BlocageEssais {
-			t.Fatal("10ᵉ essai : blocage attendu", err)
+			t.Fatal("3ᵉ essai : blocage attendu", err)
 		}
 		// Bloqué même avec le bon mot de passe, et même après le délai du salon.
 		b.h.avancer(2 * time.Second)
@@ -218,7 +218,7 @@ func TestDixFauxNeDetruitPas(t *testing.T) {
 		if s.estFini() {
 			t.Fatal("le salon ne doit pas être détruit")
 		}
-		// Une autre connexion, bon mot de passe, après le délai du salon (10 faux : 1 s).
+		// Une autre connexion, bon mot de passe (3 faux au total : aucun délai du salon).
 		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "ami"); err != nil {
 			t.Fatal("autre connexion :", err)
 		}

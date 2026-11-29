@@ -449,12 +449,9 @@ func TestRejoindreFaux(t *testing.T) {
 	e.creerSalon(t, k, 2)
 	faux := k
 	faux.preuve = rnd(32)
-	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":9}`)
-	expect(t, e.rejoindre(faux, true), 403, `{"error":"bad_password","attempts_left":8}`)
-	for n := 7; n >= 1; n-- {
-		expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":`+strconv.Itoa(n)+`}`)
-	}
-	// 10ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée 24 h,
+	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":2}`)
+	expect(t, e.rejoindre(faux, true), 403, `{"error":"bad_password","attempts_left":1}`)
+	// 3ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée 24 h,
 	// y compris avec la bonne preuve.
 	expect(t, e.rejoindre(faux, false), 429, `{"error":"limit","retry_after_s":86400}`)
 	expect(t, e.rejoindre(k, false), 429, "")

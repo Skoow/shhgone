@@ -42,7 +42,7 @@ var (
 	ErrBase = errors.New("salon: erreur de la base")
 )
 
-// BadPassword : K_preuve_s fausse, avec les essais restants de cette connexion (au 10ᵉ, elle
+// BadPassword : K_preuve_s fausse, avec les essais restants de cette connexion (au 3ᵉ, elle
 // est bloquée pour ce salon : Attente). Champ attempts_left des réponses.
 type BadPassword struct{ AttemptsLeft int }
 
