@@ -71,13 +71,19 @@ func (s *Stripe) Creer(ctx context.Context, d Demande) (Session, error) {
 	v.Set("success_url", d.Retour)
 	v.Set("cancel_url", d.Retour)
 	v.Set("locale", "auto")
+	// Prix en euros seulement : converti dans la monnaie de l'acheteur (« Adaptive Pricing »),
+	// le montant reçu ne serait plus le nôtre et le paiement resterait en anomalie, non crédité.
+	v.Set("adaptive_pricing[enabled]", "false")
+	// Page abandonnée : la commande passe « non aboutie » au bout de 31 min (30 au moins chez
+	// Stripe), au lieu de rester « en attente » 24 h.
+	v.Set("expires_at", strconv.FormatInt(s.now().Add(31*time.Minute).Unix(), 10))
 	if f.Renouvelle {
 		v.Set("mode", "subscription")
-		iv := "month"
-		if f.Jours == JoursAn {
-			iv = "year"
-		}
-		v.Set("line_items[0][price_data][recurring][interval]", iv)
+		// Prélèvement tous les 30 ou 365 jours, comme la période du pass (conception §1 : un
+		// « mois » est une période de 30 jours) : avec « month », Stripe prélevait tous les 28
+		// à 31 jours, et le pass s'arrêtait avant le prélèvement suivant.
+		v.Set("line_items[0][price_data][recurring][interval]", "day")
+		v.Set("line_items[0][price_data][recurring][interval_count]", strconv.Itoa(f.Jours))
 		v.Set("subscription_data[metadata][commande]", c)
 	} else {
 		v.Set("mode", "payment")
@@ -113,6 +119,9 @@ func (s *Stripe) Resilier(ctx context.Context, abonnement string) error {
 	r, err := s.appel(ctx, "/v1/subscriptions/"+url.PathEscape(abonnement), v, "")
 	if err != nil {
 		return err
+	}
+	if r.statut == http.StatusNotFound {
+		return ErrAucunAbonnement // abonnement disparu chez Stripe : plus rien à arrêter
 	}
 	if r.statut != http.StatusOK {
 		return ErrPrestataire

@@ -78,18 +78,12 @@ func (a *activites) ecrire(tv [32]byte, v activite) {
 	a.mu.Unlock()
 }
 
-// avecCred : sessions (t_v) liées en mémoire à la passkey cred. Au mieux : le lien est perdu
-// au redémarrage et pour une session inactive depuis 2 h (balayage).
-func (a *activites) avecCred(cred []byte) [][32]byte {
+// credDe : passkey qui a ouvert la session tv, si on le sait encore (lien en mémoire seulement :
+// perdu au redémarrage et pour une session inactive depuis 2 h, balayage) ; nil sinon.
+func (a *activites) credDe(tv [32]byte) []byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var out [][32]byte
-	for k, v := range a.m {
-		if v.cred != nil && bytes.Equal(v.cred, cred) {
-			out = append(out, k)
-		}
-	}
-	return out
+	return a.m[tv].cred
 }
 
 func (a *activites) oublier(tv [32]byte) {

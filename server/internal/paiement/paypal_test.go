@@ -221,6 +221,20 @@ func TestPayPalVerificationRefus(t *testing.T) {
 	if _, err := p.Lire(context.Background(), entetesPPId("tid-503"), []byte(ppCaptureComplete)); err != errVerif {
 		t.Fatal("panne de PayPal : réessayer", err)
 	}
+	// 401, 403, 429 : nos identifiants ou notre débit, pas la signature : PayPal réessaie, et le
+	// même identifiant de transmission n'est pas retenu comme refusé ; 401 : jeton d'accès jeté.
+	for _, st := range []int{401, 403, 429} {
+		f.verifSt = st
+		jetons := f.jetons
+		for i := 0; i < 2; i++ {
+			if _, err := p.Lire(context.Background(), entetesPPId("tid-nous"), []byte(ppCaptureComplete)); err != errVerif {
+				t.Fatal(st, err)
+			}
+		}
+		if st == 401 && f.jetons == jetons {
+			t.Fatal("401 : jeton d'accès gardé")
+		}
+	}
 	f.verif, f.verifSt = `{"verification_status":"SUCCESS"}`, 200
 	avant := len(f.appels)
 	// Contrôles locaux : aucun appel sortant.
@@ -422,6 +436,17 @@ func TestPayPalEvenements(t *testing.T) {
 	if evs := lirePP(t, p, "CHECKOUT.ORDER.APPROVED", `{"id":"5O190127TN364715T","purchase_units":[{"custom_id":"`+c+`"}]}`); len(evs) != 0 {
 		t.Fatal(evs)
 	}
+	// Capture refusée pour une autre raison (moyen de paiement refusé) : non aboutie tout de suite.
+	f.capture = `{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"INSTRUMENT_DECLINED"}]}`
+	e = un(lirePP(t, p, "CHECKOUT.ORDER.APPROVED", `{"id":"5O190127TN364715T","purchase_units":[{"custom_id":"`+c+`"}]}`))
+	if e.Sorte != NonAbouti || e.Commande != cmdTest || !e.AvecCommande {
+		t.Fatal(e)
+	}
+	// Reversement dont la ressource est le reversement lui-même : la capture est dans « up ».
+	e = un(lirePP(t, p, "PAYMENT.CAPTURE.REVERSED", `{"id":"1JU08902781691411","links":[{"rel":"up","href":"https://api.sandbox.paypal.com/v2/payments/captures/7NW873794T343360M"}]}`))
+	if e.Sorte != Revoque || e.Ref != "7NW873794T343360M" {
+		t.Fatal(e)
+	}
 	if evs := lirePP(t, p, "CHECKOUT.ORDER.APPROVED", `{"id":"5O1","purchase_units":[{"custom_id":"pas-a-nous"}]}`); len(evs) != 0 {
 		t.Fatal(evs)
 	}
@@ -449,7 +474,8 @@ func TestPayPalEvenements(t *testing.T) {
 		t.Fatal("vente hors abonnement", evs)
 	}
 	e = un(lirePP(t, p, "PAYMENT.SALE.REFUNDED", `{"id":"4CF18861HF410323U","state":"completed","amount":{"total":"-5.00","currency":"EUR"},"sale_id":"80021663DE681814L"}`))
-	if e.Sorte != Revoque || e.Ref != "80021663DE681814L" || e.Montant != 0 {
+	// Montant négatif (écriture de PayPal pour un remboursement) : lu en valeur absolue, partiel.
+	if e.Sorte != Revoque || e.Ref != "80021663DE681814L" || e.Montant != 500 {
 		t.Fatal(e)
 	}
 	e = un(lirePP(t, p, "PAYMENT.SALE.REFUNDED", `{"id":"4CF","amount":{"total":"5.00","currency":"EUR"},"sale_id":"80021663DE681814L"}`))

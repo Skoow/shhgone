@@ -24,8 +24,8 @@ func TestReferencementStatique(t *testing.T) {
 		"s.html":           "S",
 		"security.html":    "SECURITE",
 		"en-security.html": "SECURITY",
-		"pricing.html":      "OFFRES",
-		"verify.html":    "VERIFIER",
+		"pricing.html":     "OFFRES",
+		"verify.html":      "VERIFIER",
 		"og-image.png":     "png",
 	} {
 		if err := os.WriteFile(filepath.Join(static, n), []byte(b), 0o600); err != nil {

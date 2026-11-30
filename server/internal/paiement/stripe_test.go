@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,7 @@ func TestStripeCreerPaiementUnique(t *testing.T) {
 		"line_items[0][price_data][product_data][name]": "Shhgone Pro, 365 jours", "payment_method_types[0]": "card",
 		"success_url": d.Retour, "cancel_url": d.Retour, "locale": "auto",
 		"payment_intent_data[metadata][commande]": cmdTest.String(), "invoice_creation[enabled]": "true",
+		"adaptive_pricing[enabled]": "false", "expires_at": strconv.FormatInt(s.now().Add(31*time.Minute).Unix(), 10),
 	}
 	if len(v) != len(want) {
 		t.Errorf("%d paramètres, %d attendus : %v", len(v), len(want), v)
@@ -111,7 +113,8 @@ func TestStripeCreerAbonnement(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := url.ParseQuery(string(f.corps))
-	if v.Get("mode") != "subscription" || v.Get("line_items[0][price_data][recurring][interval]") != "month" ||
+	if v.Get("mode") != "subscription" || v.Get("line_items[0][price_data][recurring][interval]") != "day" ||
+		v.Get("line_items[0][price_data][recurring][interval_count]") != "30" || v.Get("adaptive_pricing[enabled]") != "false" ||
 		v.Get("line_items[0][price_data][unit_amount]") != "700" || v.Get("subscription_data[metadata][commande]") != cmdTest.String() ||
 		v.Get("automatic_tax[enabled]") != "true" || v.Has("invoice_creation[enabled]") || v.Has("payment_intent_data[metadata][commande]") {
 		t.Fatal(v)
@@ -120,7 +123,7 @@ func TestStripeCreerAbonnement(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ = url.ParseQuery(string(f.corps))
-	if v.Get("line_items[0][price_data][recurring][interval]") != "year" {
+	if v.Get("line_items[0][price_data][recurring][interval]") != "day" || v.Get("line_items[0][price_data][recurring][interval_count]") != "365" {
 		t.Fatal(v)
 	}
 }

@@ -521,6 +521,18 @@ func TestMauvaisMotDePasse(t *testing.T) {
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "w", false); err != nil {
 		t.Fatal("créateur :", err)
 	}
+	// Lien de gestion sans le mot de passe : 3 essais comme tout le monde, puis blocage ; la
+	// même connexion sans S_gestion n'est pas bloquée pour autant.
+	for i := 0; i < EssaisParConnexion; i++ {
+		b.m.Rejoindre(c.acces, secret(0xEE), c.gestion, "v", false)
+	}
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "v", false); !errors.As(err, &at) {
+		t.Fatal("S_gestion juste, mots de passe faux : blocage attendu :", err)
+	}
+	var at2 *Attente
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "v", true); errors.As(err, &at2) {
+		t.Fatal("même connexion sans S_gestion : bloquée", err)
+	}
 }
 
 // Essais simultanés d'une même connexion : 2 « essais restants » distincts, puis blocage.

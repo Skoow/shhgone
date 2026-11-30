@@ -61,6 +61,9 @@ export type Deps = {
 };
 
 /** Pourquoi le salon s'arrête pour cet appareil. */
+/** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
+const ATTENTE_ENTREE_MAX_S = 600;
+
 export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable";
 
 /** Événements du client, dans l'ordre où ils arrivent. */
@@ -395,7 +398,18 @@ export class ClientSalon {
       const code = x instanceof api.SalonError ? x.code : "";
       if (code === "not_found" || code === "bad_password") this.#terminer("introuvable");
       else if (code === "full") this.#terminer("introuvable");
-      else this.#planifierReconnexion();
+      else if (code === "limit" || code === "antirobot") {
+        // Connexion bloquée (essais faux, débit) ou preuve anti-robot refusée : ne pas reboucler
+        // (chaque tour prendrait sur le quota d'entrées de la connexion, partagé avec ses voisins).
+        // Attente courte annoncée : une seule nouvelle entrée après elle ; sinon l'écran reprend la main.
+        const s = x instanceof api.SalonError ? x.retryS : undefined;
+        if (code === "limit" && s !== undefined && s <= ATTENTE_ENTREE_MAX_S && !this.#reconnexion) {
+          this.#reconnexion = this.#deps.horloge.plus_tard(s * 1000, () => {
+            this.#reconnexion = undefined;
+            void this.#nouvelleEntree();
+          });
+        } else this.#terminer("interrompu");
+      } else this.#planifierReconnexion();
     }
   }
 

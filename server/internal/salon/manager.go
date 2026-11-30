@@ -693,9 +693,13 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 		return Entree{}, notFound(err)
 	}
 	// Connexion bloquée pour ce salon ; après trop d'essais faux au total, preuve anti-robot
-	// exigée (essais.go). Le créateur (S_gestion juste) n'est jamais concerné.
+	// exigée (essais.go). Le créateur (S_gestion juste) n'est jamais bloqué par les essais des
+	// autres : ses propres essais faux sont comptés sous une clé à part.
 	createurOK := sGestion != nil && share.Match(sGestion, manageV)
-	if d := m.faux.attente(id, qui, now, createurOK); d > 0 {
+	if createurOK {
+		qui = cleCreateur(qui)
+	}
+	if d := m.faux.attente(id, qui, now); d > 0 {
 		return Entree{}, &Attente{Retry: d}
 	}
 	if !antirobot && m.faux.exige(id, createurOK) {
@@ -714,6 +718,7 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	}
 	e, err := m.entrer(s, id, createur, now, exp, maxMembers, mcd, piecesBytes)
 	if err == nil {
+		m.faux.reussi(id, qui)
 		// Jeton rangé avant d'être rendu (persistance.go) : jamais un jeton qu'un plantage
 		// juste après ferait oublier. Échec d'écriture : l'entrée reste (passe suivante).
 		_ = m.persister(s)

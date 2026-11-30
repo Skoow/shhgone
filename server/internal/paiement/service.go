@@ -661,7 +661,9 @@ func (s *Service) appliquer(pr Prestataire, ev Evenement) error {
 		}
 		if ev.Montant != Prix(l.offre, l.jours) || ev.Devise != "eur" || l.etat == etatRevoquee {
 			// Montant ou devise inattendus, ou pass révoqué : aucun crédit (conception §4.4).
-			if l.etat != etatRevoquee {
+			// Commande déjà payée (renouvellement au montant inattendu) : son pass reste valable
+			// jusqu'à sa fin, l'état ne redescend pas ; l'anomalie est seulement comptée.
+			if l.etat != etatRevoquee && l.etat != etatPayee {
 				if _, err := tx.Exec(`UPDATE commandes SET etat=?, garde_jour=? WHERE id=?`, etatAnomalie, auj+gardeLitiges, l.id); err != nil {
 					return err
 				}
@@ -751,6 +753,19 @@ func poserAbonnement(tx *sql.Tx, l ligneCommande, abo string) error {
 	return err
 }
 
+// margeAbonnement : jours pendant lesquels le pass d'un abonnement (commande payée qui porte un
+// identifiant d'abonnement, renouvellement arrêté ou non) donne encore des jetons après fin_jour.
+// fin_jour tombe à minuit UTC, le prélèvement suivant quelques heures plus tard (heure de la
+// souscription, facture en préparation, webhook) : sans marge, l'abonné perdait l'accès chaque
+// mois entre les deux (relecture du 30 novembre). Un paiement reçu pendant la marge s'ajoute à
+// fin_jour ou à aujourd'hui (crediter) : aucune dérive. Jamais pour un paiement unique, un accès
+// offert ni un pass révoqué (fin_jour ramenée à aujourd'hui, commande « révoquée »).
+const margeAbonnement = 2 * jourS
+
+// finAvecMarge : expression SQL de la fin d'un pass pour l'émission des jetons.
+const finAvecMarge = `fin_jour + (SELECT CASE WHEN EXISTS(SELECT 1 FROM commandes c WHERE c.q=passes.q
+	AND c.abonnement IS NOT NULL AND c.etat=2) THEN 172800 ELSE 0 END)`
+
 // crediter : une période de plus pour le pass de la commande (conception §5.4) ; rend la
 // nouvelle fin.
 func crediter(tx *sql.Tx, l ligneCommande, auj int64) (int64, error) {
@@ -787,7 +802,7 @@ func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
 	var offre Offre
 	var fin, recharge int64
 	var jetons, rev, offert int
-	err = tx.QueryRow(`SELECT offre, fin_jour, jetons, recharge_jour, revoque, offert FROM passes WHERE q=?`, q[:]).
+	err = tx.QueryRow(`SELECT offre, `+finAvecMarge+`, jetons, recharge_jour, revoque, offert FROM passes WHERE q=?`, q[:]).
 		Scan(&offre, &fin, &jetons, &recharge, &rev, &offert)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil

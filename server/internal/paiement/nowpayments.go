@@ -60,7 +60,7 @@ func (n *NOWPayments) Creer(ctx context.Context, d Demande) (Session, error) {
 		CancelURL        string      `json:"cancel_url"`
 		IsFixedRate      bool        `json:"is_fixed_rate"`
 		IsFeePaidByUser  bool        `json:"is_fee_paid_by_user"`
-	}{json.Number(euros(Prix(f.Offre, f.Jours))), "eur", d.Commande.String(), f.Description(), d.Webhook, d.Retour, d.Retour, true, false})
+	}{json.Number(euros(Prix(f.Offre, f.Jours))), "eur", d.Commande.String(), descriptionAvecRenonciation(d), d.Webhook, d.Retour, d.Retour, true, false})
 	r, err := n.http.faire(ctx, requete{methode: http.MethodPost, url: n.base + "/v1/invoice",
 		entetes: [][2]string{{"x-api-key", n.cle}, {"Content-Type", "application/json"}}, corps: corps})
 	if err != nil {
@@ -256,7 +256,7 @@ func (n *NOWPayments) Lire(_ context.Context, h http.Header, corps []byte) ([]Ev
 		if ev.Ref == "" {
 			return nil, ErrSignature
 		}
-		ev.Sorte, ev.Montant, ev.Devise = Confirme, centimes(texte(m, "price_amount")), texte(m, "price_currency")
+		ev.Sorte, ev.Montant, ev.Devise = Confirme, centimes(texte(m, "price_amount")), strings.ToLower(texte(m, "price_currency"))
 		// price_amount ne fait que redire le prix de la facture : ce qui a été payé est
 		// actually_paid, en cryptomonnaie, à comparer à pay_amount (audit du 29 novembre). Payé
 		// moins que demandé, ou illisible : anomalie (montant 0), jamais crédité.

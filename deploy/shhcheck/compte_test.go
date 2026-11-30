@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -271,7 +272,7 @@ func connecter(t *testing.T, url, origine, fichier string) {
 	// Compteur de signatures croissant d'une connexion à l'autre (l'heure en secondes) : un
 	// compteur qui stagne est refusé à juste titre (passkey clonée, go-webauthn).
 	var compteur [4]byte
-	binary.BigEndian.PutUint32(compteur[:], uint32(time.Now().Unix()))
+	binary.BigEndian.PutUint32(compteur[:], uint32(time.Now().Unix())+compteurSignatures.Add(1))
 	ad := append(append(rh[:], 0x01|0x04|0x08|0x10), compteur[:]...)
 	cd := clientData("webauthn.get", d.Options.Challenge, origine)
 	hcd := sha256.Sum256(cd)
@@ -312,3 +313,7 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		t.Fatalf("recup : %d", st)
 	}
 }
+
+// compteurSignatures : rang ajouté à l'heure dans le compteur de signatures des passkeys d'essai
+// (deux connexions dans la même seconde restent croissantes).
+var compteurSignatures atomic.Uint32

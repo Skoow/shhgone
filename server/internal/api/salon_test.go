@@ -450,7 +450,7 @@ func TestRejoindreFaux(t *testing.T) {
 	faux := k
 	faux.preuve = rnd(32)
 	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":2}`)
-	expect(t, e.rejoindre(faux, true), 403, `{"error":"bad_password","attempts_left":1}`)
+	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":1}`)
 	// 3ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée 24 h,
 	// y compris avec la bonne preuve.
 	expect(t, e.rejoindre(faux, false), 429, `{"error":"limit","retry_after_s":86400}`)

@@ -19,6 +19,11 @@ import (
 //     un robot paie ce calcul à chaque essai. Le créateur (S_gestion juste) n'en a pas besoin ;
 //     les membres qui reviennent passent par leur preuve de membre (aucun essai de mot de passe).
 //     Une nouvelle invitation remet tout à zéro.
+//   - Les essais d'une connexion sont oubliés à son entrée réussie, et FenetreEssais après le
+//     premier : deux fautes un jour et une trois jours plus tard ne bloquent pas.
+//   - Le créateur (S_gestion juste) n'est jamais bloqué par les essais des autres, mais ses
+//     propres essais faux sont comptés à part (cleCreateur) : qui détient le lien de gestion
+//     sans le mot de passe n'a pas plus d'essais qu'un autre.
 //
 // En mémoire seulement (aucune adresse ni clé de connexion sur le disque) : un redémarrage du
 // serveur remet les compteurs à zéro.
@@ -26,6 +31,7 @@ const (
 	EssaisParConnexion = 3
 	SeuilSalon         = 5
 	BlocageEssais      = 24 * time.Hour
+	FenetreEssais      = 24 * time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
 	connexionsSuiviesMax = 1000
 	salonsSuivisMax      = 20000
@@ -34,8 +40,29 @@ const (
 type essaisSalon struct {
 	total   int
 	dernier time.Time
-	parQui  map[string]int
+	parQui  map[string]essaisQui
 	bloques map[string]time.Time
+}
+
+// essaisQui : essais faux d'une connexion, et l'heure du premier.
+type essaisQui struct {
+	n       int
+	premier time.Time
+}
+
+// cleCreateur : clé des essais faits avec un S_gestion juste, à part de celle de la même
+// connexion sans lui (les voisins de réseau du créateur ne paient pas ses fautes, ni lui les leurs).
+func cleCreateur(qui string) string {
+	if qui == "" {
+		return ""
+	}
+	p := strings.Split(qui, "|")
+	for i := range p {
+		if p[i] != "" {
+			p[i] = "g:" + p[i]
+		}
+	}
+	return strings.Join(p, "|")
 }
 
 type essais struct {
@@ -44,11 +71,8 @@ type essais struct {
 }
 
 // attente : délai avant que qui puisse de nouveau essayer dans le salon id (connexion bloquée) ;
-// 0 : permis. createur : S_gestion juste, jamais bloqué.
-func (e *essais) attente(id, qui string, now time.Time, createur bool) time.Duration {
-	if createur {
-		return 0
-	}
+// 0 : permis.
+func (e *essais) attente(id, qui string, now time.Time) time.Duration {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	x := e.s[id]
@@ -92,7 +116,11 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 		if len(e.s) >= salonsSuivisMax {
 			e.purgerLocked(now)
 		}
-		x = &essaisSalon{parQui: map[string]int{}, bloques: map[string]time.Time{}}
+		if len(e.s) >= salonsSuivisMax {
+			// Borne ferme de la mémoire : ce salon n'est pas suivi (restent les limites de débit).
+			return EssaisParConnexion - 1
+		}
+		x = &essaisSalon{parQui: map[string]essaisQui{}, bloques: map[string]time.Time{}}
 		e.s[id] = x
 	}
 	x.total++
@@ -104,18 +132,37 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 			x.parQui[qui] = n
 		}
 	}
+	if q, ok := x.parQui[qui]; ok && now.Sub(q.premier) >= FenetreEssais {
+		delete(x.parQui, qui) // essais trop anciens : oubliés
+	}
 	if qui == "" {
 		return EssaisParConnexion - 1
 	}
 	if _, suivi := x.parQui[qui]; !suivi && len(x.parQui) >= connexionsSuiviesMax {
 		return EssaisParConnexion - 1 // au-delà de la borne : seul le délai du salon s'applique
 	}
-	x.parQui[qui]++
-	if n := x.parQui[qui]; n < EssaisParConnexion {
-		return EssaisParConnexion - n
+	q := x.parQui[qui]
+	if q.n == 0 {
+		q.premier = now
+	}
+	q.n++
+	x.parQui[qui] = q
+	if q.n < EssaisParConnexion {
+		return EssaisParConnexion - q.n
 	}
 	x.bloques[qui] = now.Add(BlocageEssais)
 	return 0
+}
+
+// reussi : entrée réussie de qui dans le salon id : ses essais faux sont oubliés.
+func (e *essais) reussi(id, qui string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if x := e.s[id]; x != nil {
+		for _, k := range strings.Split(qui, "|") {
+			delete(x.parQui, k)
+		}
+	}
 }
 
 // oublier : salon détruit ou échu.

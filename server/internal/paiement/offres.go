@@ -6,6 +6,8 @@
 // compte. Les webhooks signés des prestataires sont la seule source de vérité d'un paiement.
 package paiement
 
+import "time"
+
 import "fmt"
 
 // Offre : formule payante (1 Plus, 2 Pro), comme le `tier` des partages (spec §38.9.0).
@@ -165,4 +167,13 @@ func (f Formule) Description() string {
 		p = "365 jours"
 	}
 	return f.Offre.Detail().Libelle + ", " + p
+}
+
+// descriptionAvecRenonciation : description d'une vente chez PayPal (paiement unique) et
+// NOWPayments, qui n'ont pas de métadonnées : l'offre, puis la renonciation au droit de
+// rétractation et son heure (conception §3, §9.4 : preuve gardée par le prestataire avec la
+// transaction ; Stripe la reçoit en `metadata`). 127 caractères au plus (borne de PayPal).
+func descriptionAvecRenonciation(d Demande) string {
+	return d.Formule.Description() + " ; renonciation à la rétractation acceptée " +
+		time.Unix(d.RenonciationHeure, 0).UTC().Format(time.RFC3339)
 }

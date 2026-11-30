@@ -250,7 +250,7 @@ func (p *PayPalP) Creer(ctx context.Context, d Demande) (Session, error) {
 		"intent": "CAPTURE",
 		"purchase_units": []any{map[string]any{
 			"custom_id":   c,
-			"description": f.Description(),
+			"description": descriptionAvecRenonciation(d),
 			"amount": map[string]any{"currency_code": "EUR", "value": euros(v.HT + v.TVA),
 				"breakdown": map[string]any{"item_total": eur(v.HT), "tax_total": eur(v.TVA)}},
 			"items": []any{map[string]any{"name": f.Description(), "quantity": "1", "category": "DIGITAL_GOODS",
@@ -283,6 +283,10 @@ func (p *PayPalP) Resilier(ctx context.Context, abonnement string) error {
 		[]byte(`{"reason":"Renouvellement arrêté depuis Shhgone"}`), "")
 	if err != nil {
 		return err
+	}
+	if r.statut == http.StatusUnprocessableEntity || r.statut == http.StatusNotFound {
+		// Déjà annulé ou échu chez PayPal (SUBSCRIPTION_STATUS_INVALID) : plus rien à arrêter.
+		return ErrAucunAbonnement
 	}
 	if r.statut != http.StatusNoContent && r.statut != http.StatusOK {
 		return ErrPrestataire
@@ -376,6 +380,14 @@ func (p *PayPalP) verifierAPI(ctx context.Context, v [len(entetesPayPal)]string,
 	}
 	switch {
 	case r.statut == http.StatusOK:
+	case r.statut == http.StatusUnauthorized:
+		// Jeton d'accès refusé (révoqué avant son échéance) : jeté, PayPal renverra le webhook.
+		p.mu.Lock()
+		p.jeton = ""
+		p.mu.Unlock()
+		return errVerif
+	case r.statut == http.StatusForbidden || r.statut == http.StatusTooManyRequests:
+		return errVerif // nos identifiants ou notre débit, pas la signature : PayPal réessaie
 	case r.statut >= 400 && r.statut < 500:
 		return ErrSignature
 	default:
@@ -501,6 +513,10 @@ func traduirePayPal(corps []byte) (evs []Evenement, ordre string, err error) {
 			ev.Sorte = NonAbouti
 		default:
 			ev.Sorte = Revoque
+			// Ressource possible : le reversement lui-même, la capture étant dans le lien « up ».
+			if c := captureDe(o.Links); c != "" {
+				ev.Ref = c
+			}
 		}
 		return []Evenement{ev}, "", nil
 	case "PAYMENT.CAPTURE.REFUNDED":
@@ -508,7 +524,7 @@ func traduirePayPal(corps []byte) (evs []Evenement, ordre string, err error) {
 		if json.Unmarshal(e.Resource, &o) != nil {
 			return nil, "", ErrSignature
 		}
-		ev := Evenement{Sorte: Revoque, Ref: captureDe(o.Links), Montant: centimes(o.Amount.Value)}
+		ev := Evenement{Sorte: Revoque, Ref: captureDe(o.Links), Montant: centimes(strings.TrimPrefix(o.Amount.Value, "-"))}
 		if ev.Montant < 0 {
 			ev.Montant = 0
 		}
@@ -551,7 +567,7 @@ func traduirePayPal(corps []byte) (evs []Evenement, ordre string, err error) {
 		if json.Unmarshal(e.Resource, &o) != nil {
 			return nil, "", ErrSignature
 		}
-		ev := Evenement{Sorte: Revoque, Ref: o.SaleID, Montant: max(0, centimes(o.Amount.Total))}
+		ev := Evenement{Sorte: Revoque, Ref: o.SaleID, Montant: max(0, centimes(strings.TrimPrefix(o.Amount.Total, "-")))}
 		if ev.Ref == "" {
 			ev.Ref = o.ID
 		}
@@ -594,7 +610,19 @@ func (p *PayPalP) capturer(ctx context.Context, ordre string, c Commande) ([]Eve
 		return nil, err
 	}
 	if r.statut == http.StatusUnprocessableEntity {
-		return nil, nil // déjà capturée (ORDER_ALREADY_CAPTURED) : le webhook de la capture suit
+		var e struct {
+			Details []struct {
+				Issue string `json:"issue"`
+			} `json:"details"`
+		}
+		_ = json.Unmarshal(r.corps, &e)
+		for _, d := range e.Details {
+			if d.Issue == "ORDER_ALREADY_CAPTURED" {
+				return nil, nil // le webhook de la capture suit
+			}
+		}
+		// Moyen de paiement refusé, commande non approuvée… : non aboutie, sans attendre 7 jours.
+		return []Evenement{{Sorte: NonAbouti, Commande: c, AvecCommande: true}}, nil
 	}
 	if r.statut != http.StatusCreated && r.statut != http.StatusOK {
 		return nil, ErrPrestataire

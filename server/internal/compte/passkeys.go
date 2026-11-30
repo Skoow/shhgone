@@ -327,11 +327,38 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 			return err
 		}
 		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
-		// la courante (audit du 29 novembre ; lien gardé en mémoire, au mieux).
-		for _, tv := range s.act.avecCred(credID) {
+		// la courante (audit du 29 novembre). Le lien session → passkey n'est qu'en mémoire
+		// (perdu au redémarrage et après 2 h sans activité) : une session dont on ne sait plus
+		// quelle passkey l'a ouverte est fermée aussi (relecture du 30 novembre) ; seules restent
+		// la courante et celles qu'on sait ouvertes par une autre passkey.
+		rows, err := tx.Query(`SELECT t_v FROM sessions WHERE h=?`, c.H[:])
+		if err != nil {
+			return err
+		}
+		var aFermer [][32]byte
+		for rows.Next() {
+			var b []byte
+			if err := rows.Scan(&b); err != nil {
+				rows.Close()
+				return err
+			}
+			var tv [32]byte
+			if len(b) != len(tv) {
+				continue
+			}
+			copy(tv[:], b)
 			if tv == c.tv {
 				continue
 			}
+			if cred := s.act.credDe(tv); cred != nil && !bytes.Equal(cred, credID) {
+				continue
+			}
+			aFermer = append(aFermer, tv)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, tv := range aFermer {
 			if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=? AND h=?`, tv[:], c.H[:]); err != nil {
 				return err
 			}

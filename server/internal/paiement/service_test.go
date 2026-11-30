@@ -268,6 +268,74 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	}
 }
 
+// Abonnement : fin_jour tombe à minuit UTC, le prélèvement suivant plus tard dans la journée :
+// le pass donne encore des jetons pendant margeAbonnement, et le paiement reçu pendant la marge
+// s'ajoute sans dérive. Jamais pour un paiement unique ni un pass révoqué.
+func TestMargeAbonnement(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.commander(t, passN(1), plusMois)
+	u := b.commander(t, passN(2), Formule{Plus, JoursAn, false, Carte})
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Abonnement: "sub_1", Ref: "in_1", Montant: 700, Devise: "eur"},
+		confirme(u, "pi_u", 7000)); err != nil {
+		t.Fatal(err)
+	}
+	auj := jourDe(b.now)
+	prend := func(p Pass) int {
+		t.Helper()
+		n, _, err := b.s.Prendre(p, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	debut := b.now
+	b.now = debut.Add(365 * 24 * time.Hour) // paiement unique d'un an : aucune marge
+	if prend(passN(2)) != 0 {
+		t.Fatal("paiement unique : pas de marge")
+	}
+	if _, err := b.s.offreDuPass(passN(2)); err != ErrPasDeJetons {
+		t.Fatal(err)
+	}
+	b.now = debut.Add(30 * 24 * time.Hour) // jour de la fin, avant le prélèvement
+	if prend(passN(1)) != 1 {
+		t.Fatal("jour de la fin : l'abonné garde l'accès")
+	}
+	if o, err := b.s.offreDuPass(passN(1)); err != nil || o != Plus {
+		t.Fatal(o, err)
+	}
+	// Prélèvement reçu ce jour-là : 30 jours de plus à partir de la fin, sans dérive.
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_2", Montant: 700, Devise: "eur"}); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(t, passN(1)); e.Fin != auj+60*jourS {
+		t.Fatal(e)
+	}
+	// Renouvellement au montant inattendu : compté en anomalie, le pass payé reste « payee ».
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_3", Montant: 1, Devise: "eur"}); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != auj+60*jourS {
+		t.Fatal(e)
+	}
+	// Sans paiement : la marge s'arrête au bout de 2 jours.
+	b.now = b.now.Add(31 * 24 * time.Hour) // fin + 1 jour
+	if prend(passN(1)) != 1 {
+		t.Fatal("marge")
+	}
+	b.now = b.now.Add(24 * time.Hour) // fin + 2 jours
+	if prend(passN(1)) != 0 {
+		t.Fatal("au-delà de la marge")
+	}
+	// Révoqué : aucune marge.
+	b2 := nouveauBanc(t)
+	c2 := b2.commander(t, passN(3), plusMois)
+	b2.webhook(t, Evenement{Sorte: Confirme, Commande: c2, AvecCommande: true, Abonnement: "sub_2", Ref: "in_1", Montant: 700, Devise: "eur"})
+	b2.webhook(t, Evenement{Sorte: Revoque, Commande: c2, AvecCommande: true})
+	if n, _, _ := b2.s.Prendre(passN(3), 1); n != 0 {
+		t.Fatal("révoqué")
+	}
+}
+
 func TestConfirmeMontantFaux(t *testing.T) {
 	for _, ev := range []Evenement{{Montant: 699, Devise: "eur"}, {Montant: 700, Devise: "usd"}, {Montant: 7000, Devise: "eur"}} {
 		b := nouveauBanc(t)

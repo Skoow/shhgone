@@ -18,8 +18,11 @@ on:
   workflow_call:
 # github.workflow vaut « release » quand release.yml appelle ce workflow : groupe à part, jamais
 # annulé par un push.
+# Lancement de nuit ou à la main : groupe à part aussi, sinon un push pendant la nuit annulait
+# le job ui (≈ 1 h 30) et le lancement de 03:37 annulait la CI d'un push en cours (et donc sa
+# publication par pages.yml).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.event_name || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -333,5 +336,5 @@ jobs:
           go-version-file: server/go.mod
           cache: false
       - name: age et sqlite3
-        run: sudo apt-get install -y --no-install-recommends age sqlite3
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age sqlite3
       - run: sudo env "PATH=$PATH" "GOPATH=$(go env GOPATH)" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" make test-restauration

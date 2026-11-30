@@ -248,6 +248,16 @@ func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.s.lierPasskey(o2.Jeton, cred2) // session ouverte par la deuxième passkey
+	// Session au lien perdu (redémarrage) : fermée aussi ; session d'une autre passkey : gardée.
+	o3, err := b.connecter(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o4, err := b.connecter(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.s.lierPasskey(o4.Jeton, []byte("une-autre-passkey"))
 	c := b.session(t, tok)
 	b.s.rendreRecente(c, nil)
 	c = b.session(t, tok)
@@ -256,6 +266,12 @@ func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
 	}
 	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
 		t.Fatal("session de la passkey retirée encore ouverte :", err)
+	}
+	if _, err := b.s.Session(o3.Jeton); !errors.Is(err, ErrSession) {
+		t.Fatal("session au lien inconnu encore ouverte :", err)
+	}
+	if _, err := b.s.Session(o4.Jeton); err != nil {
+		t.Fatal("session d'une autre passkey fermée :", err)
 	}
 	if _, err := b.s.Session(tok); err != nil {
 		t.Fatal("session courante fermée :", err)

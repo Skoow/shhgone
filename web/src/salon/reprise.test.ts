@@ -216,4 +216,16 @@ describe("reprise après un redémarrage du serveur", () => {
     expect(new TextDecoder().decode(ws2.envoyes[0]!.slice(0, 43))).toBe(nouveau);
     expect(depuis(ws2)).toBe(1n);
   });
+  it("salon perdu (4004) et connexion bloquée 24 h : fin, sans reboucler sur rejoindre", async () => {
+    const b = banc(() => new Response(JSON.stringify({ error: "limit", retry_after_s: 86400 }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "86400" } }));
+    const ws1 = b.sockets[0]!;
+    ws1.ouvrir();
+    accueillir(ws1, 2);
+    ws1.fermer(4004);
+    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(b.appels.filter((u) => u.endsWith("/api/rooms/join"))).toHaveLength(1);
+    expect(b.evs.some((e) => e.k === "fin" && e.raison === "interrompu")).toBe(true);
+    expect(b.sockets).toHaveLength(1); // aucune reconnexion planifiée
+    expect(b.c.fini).toBe(true);
+  });
 });
