@@ -581,8 +581,10 @@ test.describe("police tardive", () => {
         });
         // Ce qui compte d'abord : le titre garde sa place et sa hauteur (le défaut d'origine : un
         // titre qui changeait de nombre de lignes déplaçait tout l'accueil).
-        const titre = (b: string) => b.split(" ; ").find((x) => x.startsWith("h1."));
-        expect(titre(blocsRepli), `${path} à ${width} px : titre, repli contre Mona Sans`).toBe(titre(blocsMona));
+        // Sa hauteur seulement : sur ordinateur le bloc est calé en bas, une ligne d'accroche en
+        // plus remonte le titre (CI, 1024 px : 15 px), ce que borne l'écart de 30 px plus bas.
+        const titre = (b: string) => b.split(" ; ").find((x) => x.startsWith("h1."))?.split("+")[1];
+        expect(titre(blocsRepli), `${path} à ${width} px : hauteur du titre, repli contre Mona Sans`).toBe(titre(blocsMona));
         // L'accroche : une ligne d'écart au plus (30 px). Le repli n'a la largeur de Mona Sans qu'en
         // moyenne ; à certaines largeurs la dernière ligne tient ou non (CI Chromium 1254, 1024 px :
         // 5 lignes contre 4). Plus d'une ligne = le repli ajusté ne joue plus son rôle.
