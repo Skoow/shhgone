@@ -34,3 +34,4 @@ Vendre fait de l'éditeur un professionnel. L'anonymat de la LCEN (art. 1-1, II)
 - Conservation des données de connexion (décret 2021-1362 art. 8, décret 2025-980) : question déjà ouverte (spécification §17.1).
 - Conditions des prestataires (Stripe, PayPal, NOWPayments) : responsables distincts, transferts hors UE (siège de NOWPayments à vérifier).
 - Déclaration ANSSI du moyen de cryptologie (spécification §17), avant l'ouverture au public.
+- Le jour de la vente : retirer l'étiquette « bientôt » de Plus et Pro dans le bloc des offres de l'accueil et de la page d'envoi (`web/src/ui/OffersStrip.svelte`) ; elle est écrite en dur, parce que l'accueil ne fait aucune requête au serveur.
