@@ -11,6 +11,9 @@ import { solveAltcha } from "./altcha";
 import { startServer } from "./server";
 
 const N = Number(process.env.SHH_CHARGE ?? "0");
+// Taille de chaque partage, en Mio (2 par défaut) : SHH_CHARGE_MIO=500 pour de gros fichiers, avec
+// SHH_CHARGE_STOCKAGE_GIO=12 (le quota du jour suit le plafond de stockage, 4 Gio en test).
+const TAILLE = Number(process.env.SHH_CHARGE_MIO ?? "2") * 1024 * 1024;
 const PW = "Kq7!mP2#x?a";
 const MIB = 1048576;
 
@@ -28,7 +31,7 @@ const centile = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.
 
 describe.skipIf(N <= 0)("charge locale", () => {
   it(`${N} personnes simultanées : créer, ouvrir, tout lire`, async () => {
-    const srv = await startServer({ env: { SHH_BEHIND_PROXY: "1", SHH_DISABLE_DUMPABLE_HARDENING: "0", ...(process.env.SHH_CHARGE_GOMEMLIMIT ? { GOMEMLIMIT: process.env.SHH_CHARGE_GOMEMLIMIT, GOMAXPROCS: "2" } : {}) }, timeoutMs: 20_000 });
+    const srv = await startServer({ env: { SHH_BEHIND_PROXY: "1", SHH_DISABLE_DUMPABLE_HARDENING: "0", ...(process.env.SHH_CHARGE_STOCKAGE_GIO ? { SHH_STORAGE_MAX: String(Number(process.env.SHH_CHARGE_STOCKAGE_GIO) * 2 ** 30) } : {}), ...(process.env.SHH_CHARGE_GOMEMLIMIT ? { GOMEMLIMIT: process.env.SHH_CHARGE_GOMEMLIMIT, GOMAXPROCS: "2" } : {}) }, timeoutMs: 20_000 });
     try {
       const avant = rss(srv.pid);
       const cpu0 = cpu(srv.pid);
@@ -57,13 +60,19 @@ describe.skipIf(N <= 0)("charge locale", () => {
             }) as typeof fetch,
           };
           try {
-            const data = new Blob([new Uint8Array(2 * MIB).map((_, j) => (j * (i + 3)) & 255)]);
+            const data = new Blob([new Uint8Array(TAILLE).fill((i + 3) & 255)]);
             const a = Date.now();
             const r = await createShare(srv.origin, [{ kind: "file", name: `f${i}.bin`, mime: "application/octet-stream", data }], { ttlHours: 1, maxOpens: 2, password: PW, solveCaptcha: solveAltcha, ...net });
             const b = Date.now();
             const o = await openShare(r.link, PW, srv.origin, undefined, net);
-            const lu = new Uint8Array(await o.item(0));
-            if (lu.length !== 2 * MIB) throw new Error("taille lue " + lu.length);
+            // Lecture en flux (comme « Enregistrer ») : taille et contenu vérifiés au passage.
+            let n = 0, faux = false;
+            const v = (i + 3) & 255;
+            await o.saveItem(0, (c) => {
+              n += c.length;
+              if (c[0] !== v || c[c.length - 1] !== v) faux = true;
+            });
+            if (n !== TAILLE || faux) throw new Error("lu " + n + (faux ? " (contenu faux)" : ""));
             durees.push({ creer: b - a, ouvrir: Date.now() - b });
           } catch (e) {
             erreurs.push(`${durees.length >= 0 ? "" : ""}${String((e as Error)?.message ?? e)}`);
@@ -76,7 +85,7 @@ describe.skipIf(N <= 0)("charge locale", () => {
       console.log(
         `CHARGE n=${N} en ${((Date.now() - t0) / 1000).toFixed(1)} s ; réussis ${durees.length}, erreurs ${erreurs.length} ${[...new Set(erreurs)].slice(0, 5).join(" | ")}\n` +
           `  créer : médiane ${centile(c, 50)} ms, 95e ${centile(c, 95)} ms, max ${Math.max(0, ...c)} ms (dont ≥ 3 s d'attente anti-robot voulue)\n` +
-          `  ouvrir et lire 2 Mio : médiane ${centile(o, 50)} ms, 95e ${centile(o, 95)} ms, max ${Math.max(0, ...o)} ms\n` +
+          `  ouvrir et tout lire : médiane ${centile(o, 50)} ms, 95e ${centile(o, 95)} ms, max ${Math.max(0, ...o)} ms\n` +
           `  mémoire du serveur : ${(avant.rss / MIB).toFixed(0)} Mio avant, ${(apres.rss / MIB).toFixed(0)} Mio après, pic ${(apres.pic / MIB).toFixed(0)} Mio\n` +
           `  réponses ≥ 400 : ${[...statuts].map(([k, v]) => `${k} ×${v}`).join(", ") || "aucune"}\n` +
           `  processeur du serveur : ${cpuServeur.toFixed(1)} s en tout (le reste du temps : les clients de l'essai, Argon2id et preuve anti-robot)`,

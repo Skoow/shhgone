@@ -32,3 +32,12 @@ Vérifié et sain (extraits) : jetons signés et comparaisons en temps constant,
 | 150, GOMEMLIMIT=900MiB, 2 cœurs | 150/150 (3 passages) | 4,3 s | 333 Mo |
 
 Les délais viennent du client de test (4 cœurs qui calculent l'Argon2id et la preuve anti-robot de 150 appareils). Quelques connexions réutilisées sont fermées pendant les pics (« other side closed », jamais de réponse ≥ 400) ; la reprise du client les rattrape, et tous les partages réussissent. Avec un vrai appareil par personne, ce cas ne vient que d'un client surchargé.
+
+### Gros fichiers (1er décembre)
+
+Même essai avec `SHH_CHARGE_MIO` et `SHH_CHARGE_STOCKAGE_GIO=12` (le quota du jour suit le plafond de stockage, réduit à 4 Gio en test), lecture en flux vérifiée octet de tête et de queue de chaque morceau :
+
+| Envois simultanés | Taille | Réussis | CPU serveur | Mémoire max |
+|---|---|---|---|---|
+| 6 | 500 Mio | 6/6 en 47 s | 16,5 s | 99 Mo |
+| 4 | 1 Gio | 4/4 en 59 s | 7,2 s | 67 Mo |
