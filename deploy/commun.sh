@@ -341,6 +341,13 @@ preflight() {
 	fi
 	if [ "$paiement" = 1 ]; then
 		[ -n "${SHH_TVA:-}" ] || die "paiement activé : SHH_TVA manque dans deploy/.env (franchise, france ou oss, README §13)"
+		# Vente réelle (pas en essai) : jamais avec une note de vente aux mentions du vendeur
+		# encore vides (web/src/paiement/note.ts, conception du paiement §13 point 12). Contrôle
+		# sur le dépôt d'où part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
+		if [ "${essai:-0}" != 1 ] && [ -f "${here:-.}/../web/src/paiement/note.ts" ] &&
+			grep -q 'À COMPLÉTER' "${here:-.}/../web/src/paiement/note.ts"; then
+			die "paiement réel refusé : les mentions du vendeur de la note de vente sont encore « [À COMPLÉTER] » (web/src/paiement/note.ts, README §13.5)"
+		fi
 		[ $((avec_stripe + avec_paypal + avec_nowpayments)) -ge 1 ] ||
 			die "paiement activé : aucun prestataire (fichiers shh_stripe_…, shh_paypal_secret ou shh_nowpayments_… dans $secrets, README §13)"
 		local attendus=()

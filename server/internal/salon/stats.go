@@ -21,7 +21,7 @@ type Stats struct {
 	OctetsConversations int64 `json:"octets_conversations"`
 	// Paniques : paniques récupérées dans l'entretien (Tick) depuis le démarrage.
 	Paniques int64 `json:"paniques_entretien"`
-	// NettoyagesRates : suppressions de lignes échues ou à 10 essais ratées par l'entretien
+	// NettoyagesRates : suppressions de lignes échues ou mortes (salon détruit) ratées par l'entretien
 	// depuis le démarrage (base occupée, disque plein) ; chaque ligne est reprise ensuite.
 	NettoyagesRates int64 `json:"nettoyages_rates"`
 	// AppelsOuverts : salons vivants dont les appels sont ouverts en ce moment (un jeton payant

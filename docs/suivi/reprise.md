@@ -1,10 +1,10 @@
-# Point de reprise du travail (28 novembre 2026)
+# Point de reprise du travail (30 novembre 2026)
 
 À lire en premier pour reprendre le travail là où il s'est arrêté. Les règles du projet restent dans `CLAUDE.md` ; la spécification dans `docs/conception/specs/`.
 
 ## 1. État de `main`
 
-- Dernière version poussée : voir `git log` (tous les travaux du 28 novembre fusionnés).
+- Dernière version poussée : voir `git log` (tous les travaux du 28 au 30 novembre fusionnés).
 - Mise à jour de la préproduction (session sur le serveur) : `git fetch origin puis deploy/preprod.sh <commit complet>` ; le commit complet se lit par `git rev-parse <court>` après le `git fetch`.
 - `shares.db` est au schéma 7 ; le retour arrière restaure désormais une copie des bases (§ 2.2).
 - Prochain numéro de décision libre au registre : **D42-42**.
@@ -15,7 +15,7 @@ Tous fusionnés dans `main` le 28 novembre (plus aucune copie de travail en atte
 
 ### 2.1 Mes partages / Mes salons, pseudo, fenêtres (D42-33) — fusionné
 
-Deux pages `/shares` et `/rooms`, dates « Se termine le … (heure) », étiquettes En cours / Terminé, « Effacer l'historique », pseudo avec règles interactives (`PseudoField.svelte`), fenêtres « Arrêter votre abonnement ? » et « Supprimer définitivement votre compte ? » (« Aucun remboursement possible. »), page Téléchargements retirée, renouvellement arrêté d'office (pass sans jeton émis depuis 365 jours ; compte banni à sa connexion). À décider : seuils de la règle des 12 mois (mensuel : 330 jours éviterait le 13e prélèvement ; annuel : course possible le jour même ; « sans jeton » n'est pas « sans usage »). Playwright `salon`, `appel`, `finition` adaptés mais pas relancés.
+Deux pages `/shares` et `/rooms`, dates « Se termine le … (heure) », étiquettes En cours / Terminé, « Effacer l'historique », pseudo avec règles interactives (`PseudoField.svelte`), fenêtres « Arrêter votre abonnement ? » et « Supprimer définitivement votre compte ? » (« Aucun remboursement possible. »), page Téléchargements retirée, renouvellement arrêté d'office (pass sans jeton émis depuis 365 jours ; compte banni à sa connexion). À décider : seuils de la règle des 12 mois (mensuel : 330 jours éviterait le 13e prélèvement ; annuel : course possible le jour même ; « sans jeton » n'est pas « sans usage »). Playwright `salon`, `appel`, `finition` adaptés le 28 novembre, relancés le 29 avec la suite navigateur complète (§ 2.3).
 
 ### 2.2 Maintenance, reprise restante, retour arrière (D42-32) — fusionné
 
@@ -36,6 +36,7 @@ Suite du 28 novembre (après-midi) :
 - **Compte perdu, rappel de la clé** (D42-35, fait) : question de l'accueil, ligne de Contact, portail client Stripe à régler (README §13.5), « Vérifier ma clé » et rappel tous les 6 mois (vérification sur l'appareil, rien de la clé envoyé).
 - **Essais « utilisateur réel » hors salon** (28 novembre) : compte rendu `docs/suivi/2026-11-28-essais-utilisateur-partages.md` ; les 23 constats corrigés (sauf n° 21, laissé tel quel), ouvertures en direct (D42-36). Seconde campagne le soir : 15 types de fichiers, 300 Mo et 2 Gio (identiques octet pour octet), refus au-delà de 2 Gio, serveur tué pendant l'envoi et le téléchargement (reprises correctes), vocal, photo et vidéo, échéance pendant la lecture ; 5 corrections (élément trop gros, durée des vocaux, quota du jour annoncé comme une coupure, expiré annoncé « supprimé », « Rouvrir ») puis (D42-37) texte brut lisible, limite du jour connue avant l'envoi, « Détails » du nettoyage (constat n° 21), mot de passe masqué et coche animée sur « Lien prêt ». Prochain essai : le salon (vérifier la durée des vocaux dans `routes/salon/Piece.svelte`).
 - **29 novembre** : salon sans destruction par mots de passe faux (D42-38 : 3 essais par connexion puis 24 h ; preuve anti-robot exigée à partir de 5 essais faux au total ; créateur et membres qui reviennent non concernés), adresses des pages et de l'API en anglais (D42-39), tests du compte stabilisés. Suite navigateur complète : 1 167 réussis, 0 échec ; Go, vitest (2 056) et e2e au vert. Non vérifié ici : `deploy/test-preprod.sh` (Caddy absent de la machine de développement ; le `Caddyfile` ne change que le chemin des webhooks).
+- **30 novembre** : audit de sécurité interne (D42-40, `docs/suivi/2026-11-29-audit-securite.md` : aucune faille critique ni élevée, constats corrigés ou acceptés) et relecture générale du paiement, du salon, du compte et de la CI (D42-41) faits et fusionnés. CI : tests navigateur (Playwright, Chromium et WebKit) lancés chaque nuit à 03:37 UTC en plus du lancement à la main, sans s'annuler avec les envois ; test de sauvegarde et de restauration des bases (`make test-restauration`) ajouté à la CI. Test de charge (`web/e2e/charge.test.ts`, lancé à la main, jamais en CI) : 150 utilisateurs simultanés, 150 partages réussis sur 150, mémoire du serveur 353 Mo au plus (résultats dans le document d'audit). **Restent à trancher par le propriétaire** (document d'audit, constats 3, 10, 11 et 12) : signalements (qui a le lien et le mot de passe peut multiplier les ouvertures, donc les voix) ; identifiants du relais d'appel (TURN) valables 6 h, y compris pour un membre exclu ; retour en arrière d'un coffre non détecté d'une connexion à l'autre sans « Rester connecté » ; `K_lien` d'un partage sans mot de passe gardé en clair dans le `sessionStorage` de l'onglet.
 - **Barrière de préproduction** : non levée (voir § 4, « Par le propriétaire » ; demande du 28 novembre en attente des conditions du `deploy/README.md` §15.5).
 
 Restes à décider :
@@ -103,7 +104,7 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 ### Points techniques ouverts
 
 - Test Playwright instable : `ui-e2e/salon.spec.ts` (album de 2 photos), déjà avant le 26 novembre.
-- `pseudo/libre` (invités d'un salon) sans anti-robot, limité à 30 par heure.
+- `POST /api/account/username/available` (ancien `pseudo/libre`, D42-39 ; invités d'un salon) sans anti-robot, limité à 30 par heure.
 - Étape « Vérification anti-robot » encore affichée dans la progression de l'envoi : ne la montrer qu'en cas d'attente.
 - Suppression du compte et arrêt de l'abonnement : les requêtes du pass et du compte se suivent de près (corrélation possible en direct, rien n'est gardé ; écrit dans Confidentialité).
 - Champ `langue` du coffre de profil (gardé pour l'instant) ; règle de contenu sur « ni e-mail ».

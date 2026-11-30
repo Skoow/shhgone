@@ -26,7 +26,7 @@ import (
 //     coupure de courant, une trame illisible arrêterait tout rattrapage) ;
 //  3. une transaction SQLite pour tous les salons de la passe (synchronous=FULL) : chaque
 //     ligne est remplacée d'un coup, jamais à moitié ; un salon dont la ligne de salons n'est
-//     plus vivante (détruit, échu, 10 essais) voit la sienne effacée au lieu d'être écrite.
+//     plus vivante (détruit, échu) voit la sienne effacée au lieu d'être écrite.
 //
 // Quand : à la fin de chaque requête qui change ce qu'un membre ne doit pas perdre (entrée,
 // départ, exclusion, retrait, renouvellement, réglages, ouverture des appels : avant la réponse),

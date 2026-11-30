@@ -16,6 +16,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { CONTENT_MAX, MAX_OPENS, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { lireOffre } from "../paiement/api";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -29,6 +30,12 @@
     x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }),
     t("options.opens.count", { n: x === "free" ? MAX_OPENS : PAID[x].opens }),
   ];
+  // « bientôt » sur Plus et Pro : seulement tant que le serveur ne vend rien (GET /api/payment
+  // sans moyen, injoignable ou démo). Ventes ouvertes : plus d'étiquette (relecture du 30 novembre).
+  let ouvert = $state(false);
+  $effect(() => {
+    void lireOffre().then((o) => (ouvert = o !== null), () => {});
+  });
   const uid = $props.id();
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
   /** Carte de l'accueil : chaque chiffre avec son intitulé. */
@@ -46,7 +53,7 @@
         <a class="tier {x}" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>
           <span class="nm">
             <span class="tn">{name(x)}</span>
-            <span class={["tag", { soon: x !== "free" }]}>{x === "free" ? t("offers.strip.now") : t("foot.soon")}</span>
+            {#if x === "free" || !ouvert}<span class={["tag", { soon: x !== "free" }]}>{x === "free" ? t("offers.strip.now") : t("foot.soon")}</span>{/if}
           </span>
           <span class="pr num" data-price>
             {#if x === "free"}
@@ -86,7 +93,7 @@
         {#snippet body()}
           <span class="nm">
             <span class="tn">{name(x)}</span>
-            <span class={["tag", { soon: x !== "free" }]}>{x === "free" ? t("offers.strip.now") : t("foot.soon")}</span>
+            {#if x === "free" || !ouvert}<span class={["tag", { soon: x !== "free" }]}>{x === "free" ? t("offers.strip.now") : t("foot.soon")}</span>{/if}
           </span>
           <span class="lim num">
             {#each lines(x) as l, i (i)}<span class="l">{l}</span>{/each}

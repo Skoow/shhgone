@@ -4,7 +4,7 @@
 
 ## 1. Description
 
-Shhgone permet d'envoyer des fichiers et messages chiffrés de bout en bout par un lien avec mot de passe qui s'efface, et de discuter (texte, voix, vidéo) dans des salons temporaires. Le chiffrement se fait sur l'appareil ; le serveur ne garde que du contenu illisible et le minimum pour fonctionner (registre des traitements, T1 à T10).
+Shhgone permet d'envoyer des fichiers et messages chiffrés de bout en bout par un lien qui s'efface, protégé en plus par un mot de passe si l'expéditeur l'active (facultatif, désactivé par défaut), et de discuter (texte, voix, vidéo) dans des salons temporaires. Le chiffrement se fait sur l'appareil ; le serveur ne garde que du contenu illisible et le minimum pour fonctionner (registre des traitements, T1 à T10).
 
 ## 2. Nécessité et proportionnalité
 

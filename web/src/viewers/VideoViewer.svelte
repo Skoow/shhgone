@@ -2,6 +2,7 @@
   // Vidéo reçue (UI §9.8, spec §12) : affichée après le téléchargement complet,
   // <video controls playsinline>. « Voir seulement » : ni téléchargement, ni image dans
   // l'image, ni menu contextuel (dissuasion, spec §34).
+  import { retrouverDuree } from "./duree";
   import { stallGuard } from "./stall";
 
   type Props = { url: string; label: string; viewOnly: boolean; onerror: () => void };
@@ -15,6 +16,7 @@
   src={url}
   aria-label={label}
   preload="metadata"
+  onloadedmetadata={retrouverDuree}
   controlslist={viewOnly ? "nodownload" : undefined}
   disablepictureinpicture={viewOnly || undefined}
   class={[viewOnly && "guarded"]}

@@ -56,7 +56,7 @@
     </div>
   {:else if url && p.sorte === "video"}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video src={url} controls preload="metadata" class="img" onplay={() => S.accuserPiece(b, "piece_ouverte")}></video>
+    <video src={url} controls playsinline preload="metadata" class="img" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></video>
   {/if}
   {#if media}
     <div class="legende">

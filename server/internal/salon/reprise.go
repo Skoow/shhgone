@@ -253,7 +253,7 @@ func (r *aReprendre) oublier() {
 	clear(r.index)
 }
 
-// lireReprises : lignes de reprise des salons encore vivants à now (ni échus, ni à 10 essais),
+// lireReprises : lignes de reprise des salons encore vivants à now (ni échus, ni détruits : failed_attempts < maxEssais),
 // ouvertes par la clé maîtresse, blocs compris. Une ligne illisible ou incomplète est ignorée
 // (salon non repris).
 func (m *Manager) lireReprises(now int64) ([]aReprendre, error) {

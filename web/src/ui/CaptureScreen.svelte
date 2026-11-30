@@ -10,7 +10,8 @@
   // Le vocal a son propre écran (VoiceRecorder.svelte).
   import { getLang, t } from "../i18n/i18n.svelte";
   import { formatDuration } from "../i18n/format";
-  import { CAPTURE_MAX_S, CAPTURE_TIER } from "../limits";
+  import { CAPTURE_MAX_S, CAPTURE_TIER, CAPTURE_UPSELL } from "../limits";
+  import { retrouverDuree } from "../viewers/duree";
   import {
     CaptureFailure,
     clock,
@@ -251,7 +252,7 @@
   const canFlip = $derived(ready);
   const showModes = $derived(canVideo && (ready || phase === "error"));
   const upsell = $derived(
-    CAPTURE_TIER === "free" && kind === "video" ? t("cap.upsell", { max: formatDuration(CAPTURE_MAX_S.plus.video, lang) }) : "",
+    CAPTURE_UPSELL && CAPTURE_TIER === "free" && kind === "video" ? t("cap.upsell", { max: formatDuration(CAPTURE_MAX_S.plus.video, lang) }) : "",
   );
 </script>
 
@@ -275,7 +276,7 @@
           <img class="still" src={url} alt={t("cap.preview.photo")} />
         {:else}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video class="still" src={url} controls playsinline></video>
+          <video class="still" src={url} controls playsinline onloadedmetadata={retrouverDuree}></video>
         {/if}
       {/if}
       {#if phase === "starting"}<p class="msg" role="status">{t("cap.starting.cam")}</p>{/if}

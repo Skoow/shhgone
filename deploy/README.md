@@ -992,6 +992,7 @@ puis `deploy/preprod.sh <commit>` (ou `deploy.sh` avec la Release). Hors prépro
 
 ### 13.5 Passer du test au réel
 
+0. Remplir les mentions du vendeur de la note de vente (`VENDEUR`, `web/src/paiement/note.ts`) : tant qu'elles portent « [À COMPLÉTER] », `deploy.sh` refuse un paiement réel (contrôle fait sur le dépôt d'où part l'installation).
 1. Avoir fait la liste « Avant la première vente réelle » de la conception (§13 : statut, régime de TVA, CGV, mentions légales, médiateur, mentions de la note de vente, `cargo audit`, `govulncheck`).
 2. Chez chaque prestataire, en mode **réel** (Stripe : mode test désactivé ; PayPal : interrupteur *Live*, application *Live* ; NOWPayments : compte réel account.nowpayments.io) : **nouvelles** clés (`sk_live_…`/`rk_live_…`, secret *Live*, clé d'API réelle), **nouveaux** webhooks aux mêmes adresses (nouveau `whsec_…`, nouveau *Webhook ID*, nouveau secret IPN), **nouveaux** plans PayPal (nouveaux `P-…`). Rien des comptes de test ne sert en réel.
 3. Sur le serveur : `docker compose down` ; remplacer chaque fichier de `secrets/` par sa valeur réelle (même commande, le propriétaire tape) ; mettre à jour `SHH_PAYPAL_CLIENT_ID`, `SHH_PAYPAL_WEBHOOK_ID`, `SHH_PAYPAL_PLANS` et le vrai `SHH_TVA` dans `deploy/.env`.

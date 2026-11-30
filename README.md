@@ -2,7 +2,7 @@
 
 **Partage chiffré de bout en bout, sans compte, avec des liens qui s'autodétruisent.**
 
-Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par un lien protégé par un mot de passe. Tout est chiffré sur votre appareil avant de partir : le serveur ne garde qu'un bloc illisible, puis l'efface à l'échéance ou après le nombre d'ouvertures choisi.
+Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par un lien chiffré, protégé en plus par un mot de passe si vous l'activez. Tout est chiffré sur votre appareil avant de partir : le serveur ne garde qu'un bloc illisible, puis l'efface à l'échéance (ou plus tôt, si le partage est détruit). Le nombre d'ouvertures choisi limite qui peut entrer.
 
 - Site : [shhgone.com](https://shhgone.com) (en préparation) · démo : [skoow.github.io/shhgone](https://skoow.github.io/shhgone/) (rien n'y est envoyé à un serveur, les partages restent dans l'onglet)
 - Licence : [GNU AGPL-3.0](LICENSE)
@@ -27,24 +27,25 @@ Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par
 
 ## Ce que fait Shhgone
 
-- **Sans compte** : on dépose, on choisit la durée et le nombre d'ouvertures, on partage le lien et le mot de passe. Aucune adresse e-mail n'est demandée.
+- **Sans compte** : on dépose, on choisit la durée et le nombre d'ouvertures, on partage le lien (et le mot de passe, si on l'a activé). Aucune adresse e-mail n'est demandée.
 - **Compte facultatif, pour créer un salon** (pas encore ouvert) : sans e-mail ni mot de passe, par passkey, avec une clé de récupération à noter. Le profil et les listes sont chiffrés sur l'appareil ; le serveur ne garde que les clés publiques des passkeys et un code à sens unique de la clé de récupération.
 - **Tous les contenus** : fichiers, photos, vidéos (pellicule ou appareil photo), notes, mémo vocal, jusqu'à 200 éléments par partage.
 - **Liens qui disparaissent** : durée de 1, 6, 12 ou 24 heures, de 1 à 5 ouvertures ; à l'échéance, plus rien n'est lisible ni stocké.
-- **Mot de passe toujours généré** : il ne part jamais dans le lien partagé ; on l'envoie par un autre moyen (sauf le QR code « en face à face », qui contient les deux).
+- **Mot de passe facultatif, désactivé par défaut** : sans mot de passe, quiconque a le lien peut ouvrir le partage tant qu'il existe et qu'il reste une ouverture. Activé, il est toujours généré, ne part jamais dans le lien partagé, et s'envoie par un autre moyen (sauf le QR code « en face à face », qui contient les deux).
 - **Nettoyage au choix** : retirer les métadonnées (position GPS, auteur, appareil) des photos, vidéos, PDF et documents bureautiques, fichier par fichier. Le fichier nettoyé n'a plus la même empreinte que l'original ; sans nettoyage, le destinataire reçoit les mêmes octets.
 - **Empreinte SHA-256** de chaque fichier, affichée chez l'expéditeur et chez le destinataire, pour comparer avec ses propres outils (`shasum -a 256`, `certutil`).
-- **Droits du destinataire** : voir seulement, enregistrer, ou garder dans le coffre de son téléphone.
-- **Gestion** : un lien de gestion, gardé par l'expéditeur, permet de suivre les ouvertures et de détruire le partage à tout moment.
-- **Historique local** : « Mes partages » vit sur l'appareil, chiffré ; rien n'est gardé côté serveur.
+- **Droits du destinataire** : voir seulement, ou voir et enregistrer (« garder dans le coffre du téléphone » ne concerne que les futures applications).
+- **Gestion** : chaque partage envoyé est gardé d'office dans « Mes partages », avec son lien de gestion, pour suivre les ouvertures et détruire le partage à tout moment.
+- **« Mes partages » sur l'appareil** : la liste est chiffrée sur l'appareil (et, avec un compte, dans son coffre chiffré, que le serveur ne peut pas lire) ; elle ne garde jamais le lien du partage ni le mot de passe, et aucun historique des fichiers reçus n'existe.
+- **Salons** (avec le compte, pas encore ouverts) : discussions de groupe chiffrées de bout en bout (protocole MLS), à durée limitée, où l'on entre par un lien et un mot de passe. Les appels audio et vidéo d'un salon sont réservés à Plus et Pro pour les lancer ; ils passent par notre relais, qui ne peut pas les lire.
 
 ## Comment ça marche
 
 1. **Sur votre appareil**, le navigateur tire une clé aléatoire de 256 bits (`K_lien`) et chiffre chaque élément en **AES-256-GCM**, morceau par morceau (64 Kio), avec une clé propre à chaque élément.
-2. Le **mot de passe** est dérivé par **Argon2id** (64 Mio, 3 passes) ; il protège une enveloppe sans laquelle le lien seul ne suffit pas.
-3. Le lien a la forme `https://shhgone.com/s#<clé>`. La partie après le `#` (le **fragment**) n'est **jamais envoyée au serveur** par le navigateur ; la page la lit, puis la retire de la barre d'adresse et de l'historique.
-4. Le serveur reçoit des segments chiffrés de taille arrondie, une liste de fichiers chiffrée elle aussi, et des vérificateurs dérivés. Il ne peut ni déchiffrer, ni connaître les noms, ni retrouver le mot de passe.
-5. À l'ouverture, le destinataire saisit le mot de passe ; tout est déchiffré **chez lui**. Après la dernière ouverture ou à l'échéance, le serveur efface le partage.
+2. Le **mot de passe**, quand il est activé, est dérivé par **Argon2id** (64 Mio, 3 passes) ; il protège une enveloppe sans laquelle le lien seul ne suffit pas. Sans mot de passe, le lien seul ouvre le partage.
+3. Le lien a la forme `https://shhgone.com/s#<clé>`. La partie après le `#` (le **fragment**) n'est **jamais envoyée au serveur** par le navigateur ; la page la lit, puis la retire de la barre d'adresse. Le navigateur, lui, a déjà pu noter l'adresse complète dans son historique : le site ne peut pas l'en effacer.
+4. Le serveur reçoit des segments chiffrés de taille arrondie, une liste de fichiers chiffrée elle aussi, et des vérificateurs dérivés. Il ne peut ni déchiffrer, ni connaître les noms, ni retrouver le mot de passe, ni savoir avec certitude si un partage en a un.
+5. À l'ouverture, le destinataire saisit le mot de passe seulement si l'expéditeur en a activé un ; tout est déchiffré **chez lui**. Quand toutes les ouvertures sont prises, personne d'autre ne peut entrer ; le contenu chiffré reste sur le serveur jusqu'à l'échéance, pour que ceux qui ont déjà ouvert puissent y revenir depuis le même navigateur, sauf si le partage est détruit avant. À l'échéance, le serveur l'efface.
 
 Aucune cryptographie maison : WebCrypto pour AES-GCM et l'aléa, bibliothèques reconnues de l'écosystème RustCrypto (HKDF, SHA-2, HMAC, Argon2) dans un moteur commun en Rust, compilé en WebAssembly pour le site. Des **vecteurs de test communs** (`engine/vectors/`) garantissent que le site et les futures applications produisent exactement les mêmes résultats.
 
@@ -72,7 +73,7 @@ Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajouten
 | Ouvertures | jusqu'à 5 | jusqu'à 10 | jusqu'à 20 |
 | Prix | 0 € | 7 € / mois ou 70 € / an | 20 € / mois ou 200 € / an |
 
-Le paiement passera par un vendeur officiel (Paddle) : nous ne recevrons ni votre identité, ni votre moyen de paiement. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
+Le paiement se fera par redirection vers la page hébergée du prestataire choisi (Stripe pour la carte, PayPal, ou NOWPayments pour les cryptomonnaies), sans aucun script du prestataire sur nos pages. L'exploitant du site est le vendeur. Le prestataire voit ce que vous lui donnez ; de vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre, le moyen choisi et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
 
 ## Architecture
 

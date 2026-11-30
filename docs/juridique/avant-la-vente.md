@@ -30,7 +30,6 @@ Vendre fait de l'éditeur un professionnel. L'anonymat de la LCEN (art. 1-1, II)
 
 - **Rétractation** : un abonnement d'accès est-il un « contenu numérique » (L221-28 13°, renonciation possible) ou un « service numérique » (L221-28 1° : exclusion seulement s'il est pleinement exécuté ; sinon L221-25 : rétractation possible, paiement au prorata) ? La page Offres demande aujourd'hui une renonciation obligatoire pour payer.
 - **Plateforme européenne de règlement en ligne des litiges (RLL)** : supprimée le 20 juillet 2025 (règlement (UE) 2024/3228) ; ne plus la citer. À confirmer.
-- Information précontractuelle : la réserve de jetons (30 ou 100 partages payants par période de 30 jours) n'est écrite que dans les Conditions, pas sur la page Offres ; l'ajouter au récapitulatif avant le paiement.
 - Anonymat de l'éditeur tant que rien n'est vendu, alors que la page Offres est publique (paiement fermé, « Bientôt ») : acceptable ?
 - Conservation des données de connexion (décret 2021-1362 art. 8, décret 2025-980) : question déjà ouverte (spécification §17.1).
 - Conditions des prestataires (Stripe, PayPal, NOWPayments) : responsables distincts, transferts hors UE (siège de NOWPayments à vérifier).

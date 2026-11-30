@@ -76,3 +76,9 @@ export const CAPTURE_MAX_S: Readonly<Record<CaptureTier, { video: number; voice:
 };
 /** Formule en vigueur : aucune offre payante n'est active, seule la limite gratuite s'applique. */
 export const CAPTURE_TIER: CaptureTier = "free";
+/**
+ * « Avec Plus : jusqu'à … » sous l'enregistrement : jamais tant que la capture applique la limite
+ * gratuite à tous (CAPTURE_TIER) : ce serait promettre ce qui n'est pas codé (relecture du
+ * 30 novembre). À passer à vrai le jour où la formule du pass fixe la durée.
+ */
+export const CAPTURE_UPSELL: boolean = false;

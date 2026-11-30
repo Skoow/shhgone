@@ -32,7 +32,10 @@ import (
 // erreurs remontent à l'appelant, messages fixes.
 
 const (
-	// maxEssais : 10 K_preuve_s fausses détruisent le salon (§39.3.6).
+	// maxEssais : valeur de failed_attempts qui marque une ligne morte (salon détruit par le
+	// créateur, un membre, le compte ou l'administration ; fin.go). Ce n'est plus un nombre
+	// d'essais : depuis D42-38, les K_preuve_s fausses sont comptées en mémoire seulement
+	// (essais.go) et ne détruisent jamais le salon ; rien n'incrémente plus la colonne.
 	maxEssais = 10
 	// reserveCreation : place disque libre exigée pour créer un salon : le budget
 	// de pièces d'un salon (Budget, 2 Gio). Ce n'est pas une réservation : chaque pièce et chaque
@@ -1022,7 +1025,7 @@ func (m *Manager) entretienDisque() {
 // retarder ni entretienMemoire ni entretienDisque) : pièces effacées (fichier puis ligne) ;
 // fins restées à faire achevées (achever : pièces, puis ligne du salon) ; tombes échues
 // oubliées une fois leur fin complète et leurs pièces purgées (un effacement raté est retenté
-// au passage suivant) ; puis passe sur la base (lignes, fin.go : lignes à 10 essais, lignes
+// au passage suivant) ; puis passe sur la base (lignes, fin.go : lignes mortes, lignes
 // échues sans état).
 func (m *Manager) entretienPieces() {
 	now := m.cfg.Now()

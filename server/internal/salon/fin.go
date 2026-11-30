@@ -17,7 +17,8 @@ import (
 )
 
 // Fin de vie d'un salon : échéance, destruction (créateur, membre si
-// permis, 10 mots de passe faux, administrateur), purge au démarrage.
+// permis, compte supprimé ou banni, administrateur), purge au démarrage. Jamais par des mots de passe
+// faux (D42-38, essais.go).
 //
 // Une fin se fait en deux temps :
 //   - oublier, sous le verrou du salon : 0x05 (raison) décidé pour chaque connexion, en direct
@@ -26,7 +27,7 @@ import (
 //     journal, index) ; la tombe reste dans Manager.salons jusqu'à l'échéance + margeTombe et
 //     tant que la fin n'est pas complète ;
 //   - achever, hors de tout verrou : conversation détruite (clé mise à zéro, fichier
-//     supprimé), ligne du salon rendue morte (failed_attempts = 10 : plus aucune requête ne la
+//     supprimé), ligne du salon rendue morte (failed_attempts = maxEssais : plus aucune requête ne la
 //     voit, même si la suite échoue), pièces effacées (fichier puis ligne), ligne du salon
 //     supprimée une fois ses pièces parties. Un échec laisse la fin « à faire » : Tick la
 //     reprend à chaque passage (aucun salon ne reste à moitié détruit sans nouvel essai).
@@ -139,8 +140,8 @@ func (m *Manager) FermerDuCompte(h [16]byte) (int, error) {
 	return len(vs), nil
 }
 
-// detruire : fin en raison 2 du salon id, avec ou sans état en mémoire (10ᵉ mot de passe faux,
-// Detruire). Sans état, une tombe est créée d'abord : etat ne recrée ensuite ni état ni
+// detruire : fin en raison 2 du salon id, avec ou sans état en mémoire (Detruire,
+// DetruireDuCompte, FermerDuCompte). Sans état, une tombe est créée d'abord : etat ne recrée ensuite ni état ni
 // fichier. Sûre sans essaiLock. Rend l'erreur de la partie disque (reprise par Tick).
 func (m *Manager) detruire(id string) error {
 	_, err := m.detruireAvec(id, false)
@@ -361,10 +362,10 @@ func (s *salon) finIncomplete() bool {
 // lotLignes : identifiants par requête IN (bien sous la limite de variables de SQLite).
 const lotLignes = 500
 
-// lignes : passe de l'entretien sur la base (entretienPieces). Lignes à 10 essais supprimées
+// lignes : passe de l'entretien sur la base (entretienPieces). Lignes mortes (failed_attempts = maxEssais) supprimées
 // s'il y en a (sans pièce restante : celles d'une fin en cours sont effacées par achever
 // d'abord) ; lignes échues sans état en mémoire supprimées (echuesSansEtat). Les salons
-// vivants de ce processus dont la ligne vivante a disparu (admin destroy, wipe, 10 essais) sont
+// vivants de ce processus dont la ligne vivante a disparu (admin destroy, wipe) sont
 // finis par la passe disque (disparus).
 func (m *Manager) lignes(now time.Time) {
 	// Lecture d'abord (cas rare) : aucune écriture en base à chaque seconde.
@@ -570,7 +571,7 @@ func (m *Manager) PaniquesTick() int64 { return m.paniquesTick.Load() }
 // et toute pièce d'un salon non repris sont effacés (fichiers d'abord, puis leurs lignes
 // salon_pieces ; pieces_bytes recalculé : 0, ou la somme des pièces gardées d'un salon repris) ;
 // les lignes des salons vivants restent (lien et mot de passe valables) ; salons échus et lignes
-// à 10 essais supprimés. Dossiers ramenés à 0700 (MkdirAll ne resserre pas un dossier
+// mortes (failed_attempts = maxEssais) supprimés. Dossiers ramenés à 0700 (MkdirAll ne resserre pas un dossier
 // existant), puis vidage du WAL.
 func (m *Manager) PurgerAuDemarrage() error {
 	now := m.cfg.Now().Unix()
@@ -718,7 +719,7 @@ const passesHorsLigne = 3
 // salon dont access_v = SHA-256(kAcces), vivant ou non, est détruit. Salon inconnu :
 // ErrNotFound.
 //
-// La ligne est rendue morte D'ABORD (failed_attempts = 10, une seule requête) : dès cet instant
+// La ligne est rendue morte D'ABORD (failed_attempts = maxEssais, une seule requête) : dès cet instant
 // plus aucune requête ne voit le salon, et un serveur en marche le finit à sa passe suivante
 // (lignes disparues : connexions fermées en raison 2, état oublié, place du bloc rendue,
 // pièces et ligne effacées). Ensuite seulement : pièces (fichier puis ligne), fichier de

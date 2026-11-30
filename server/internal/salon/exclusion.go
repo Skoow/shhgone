@@ -48,10 +48,10 @@ var crochetExclure func()
 //     ce nonce_arrivée (réattribué, libre) : ErrStale ; rotation seule avec le journal des
 //     annonces plein : ErrLimit ;
 //   - une transaction remplace access_v, proof_v, salt, kdf_*, rotation_r et remet
-//     failed_attempts à 0, sur la ligne vivante seulement (failed_attempts<10 : une ligne
-//     bloquée ne revit jamais) et si R > rotation_r (en base : un rejeu après un redémarrage
+//     failed_attempts à 0, sur la ligne vivante seulement (failed_attempts<maxEssais : une ligne
+//     morte ne revit jamais) et si R > rotation_r (en base : un rejeu après un redémarrage
 //     est refusé aussi), exactement une ligne ; sinon, relue : vivante → ErrStale (R ≤ dernier
-//     r), morte entre-temps (10 essais, échue) → ErrForbidden ; nouvelle access_v déjà prise :
+//     r), morte entre-temps (détruite, échue) → ErrForbidden ; nouvelle access_v déjà prise :
 //     ErrConflict (n'importe quel salon, celui-ci compris), sauf rejeu exact d'une rotation
 //     de ce salon (access_v actuelle et R ≤ rotation_r) : ErrStale ; erreur de la base :
 //     ErrBase, rien changé ;
@@ -182,7 +182,7 @@ func (m *Manager) tourner(id string, r ExclureReq, now int64) error {
 		return nil
 	}
 	// Aucune ligne touchée : relue dans la même transaction. Vivante : R trop petit (rejeu,
-	// même après un redémarrage : rotation_r est en base), ErrStale. Sinon (10 essais, échue
+	// même après un redémarrage : rotation_r est en base), ErrStale. Sinon (détruite, échue
 	// ou supprimée entre-temps) : ErrForbidden, comme les autres cas « introuvable ».
 	var un int
 	switch err := tx.QueryRow(`SELECT 1 FROM salons WHERE id=? AND manage_v=? AND expires_at>? AND failed_attempts<?`,

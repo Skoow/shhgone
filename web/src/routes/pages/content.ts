@@ -270,7 +270,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "La clé est cachée dans la fin du lien, après le signe #. Les navigateurs n'envoient jamais cette partie à un serveur. Il faut le lien pour ouvrir un partage, et aussi le mot de passe si vous en avez mis un : notre serveur n'a ni l'un ni l'autre.",
           "Sans mot de passe (le réglage par défaut), quiconque a le lien peut ouvrir le partage : une sauvegarde de messagerie ou un historique de navigateur qui garde le lien suffit, tant que le partage existe et qu'il reste une ouverture. Activez le mot de passe et envoyez-le par un autre moyen pour plus de sûreté.",
-          `Avec un mot de passe, après ${v.tries} mots de passe faux, le partage est détruit. Il s'efface aussi à la fin de sa durée (${v.h} h au plus en gratuit) ou après le nombre d'ouvertures choisi (${v.opens} au plus).`,
+          `Avec un mot de passe, après ${v.tries} mots de passe faux, le partage est détruit. Il s'efface aussi à la fin de sa durée (${v.h} h au plus en gratuit). Une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir ; il reste lisible jusqu'à sa fin par les personnes qui l'ont déjà ouvert.`,
         ],
       },
       {
@@ -449,7 +449,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Conditions d'utilisation",
-    lede: "Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le 25 novembre 2026.",
+    lede: "Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le 28 novembre 2026.",
     blocks: [
       {
         h: "Objet",
@@ -461,7 +461,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Le service",
         list: [
           "Vos contenus sont chiffrés dans votre navigateur avant de partir : nous ne pouvons ni les lire, ni les retrouver, ni les rendre.",
-          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit), après le nombre d'ouvertures choisi (${v.opens} au plus), ou après ${v.tries} mots de passe faux. Limites en gratuit : ${v.n} éléments et ${v.size} par partage.`,
+          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage.`,
           "Shhgone n'est pas un service de sauvegarde : gardez vos originaux. Un lien ou un mot de passe perdu ne peut pas être retrouvé, pas même par nous.",
         ],
       },
@@ -675,7 +675,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "The key is hidden at the end of the link, after the # sign. Browsers never send that part to a server. Opening a share takes the link, and also the password if you set one: our server has neither.",
           "Without a password (the default), anyone who has the link can open the share: a messaging backup or a browser history that keeps the link is enough, as long as the share exists and an open is left. Turn on the password and send it another way to be safer.",
-          `With a password, after ${v.tries} wrong passwords, the share is destroyed. It is also erased when its time runs out (${v.h} h at most on the free plan) or after the chosen number of opens (${v.opens} at most).`,
+          `With a password, after ${v.tries} wrong passwords, the share is destroyed. It is also erased when its time runs out (${v.h} h at most on the free plan). Once the chosen number of opens is reached (${v.opens} at most), nobody else can open it; it stays readable until it ends for the people who have already opened it.`,
         ],
       },
       {
@@ -849,7 +849,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Terms of use",
-    lede: "The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on 25 November 2026.",
+    lede: "The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on 28 November 2026.",
     blocks: [
       {
         h: "Purpose",
@@ -861,7 +861,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "The service",
         list: [
           "Your content is encrypted in your browser before it leaves: we can neither read it, find it, nor give it back.",
-          `A share erases itself when it expires (${v.h} h at most on the free plan), after the chosen number of opens (${v.opens} at most), or after ${v.tries} wrong passwords. Free limits: ${v.n} items and ${v.size} per share.`,
+          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share.`,
           "Shhgone is not a backup service: keep your originals. A lost link or password cannot be recovered, not even by us.",
         ],
       },

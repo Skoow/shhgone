@@ -10,7 +10,7 @@
   import { CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, PENDING_MAX } from "../limits";
   import type { Category } from "../flows/kinds";
   import { formatBytes, formatDuration } from "../i18n/format";
-  import { getLang, t } from "../i18n/i18n.svelte";
+  import { getLang, t, type Key } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
   import Button from "../ui/Button.svelte";
@@ -107,29 +107,43 @@
   const indeterminate = $derived(mode === "spin");
   const progress = $derived(s.total > 0 ? s.sent / s.total : 0);
 
-  // Repère des phases (keys · captcha · upload · finalize).
+  // Repère des phases (keys · captcha · upload · finalize). L'étape « Vérification anti-robot »
+  // n'est montrée que si elle fait attendre (plus de CAPTCHA_VISIBLE_MS) : la preuve est
+  // presque toujours prête avant l'envoi, et l'étape passait sans que personne la voie
+  // (point ouvert de la reprise, 30 novembre). Une fois montrée, elle reste.
+  const CAPTCHA_VISIBLE_MS = 1500;
+  let captchaShown = $state(false);
+  $effect(() => {
+    if (phase !== "captcha" || captchaShown) return;
+    const h = setTimeout(() => (captchaShown = true), CAPTCHA_VISIBLE_MS);
+    return () => clearTimeout(h);
+  });
+  type Stage = "keys" | "captcha" | "upload" | "finalize";
+  const stages = $derived<Stage[]>(captchaShown ? ["keys", "captcha", "upload", "finalize"] : ["keys", "upload", "finalize"]);
   const reached = $derived.by(() => {
+    const at = (x: Stage) => Math.max(0, stages.indexOf(x));
     switch (phase) {
       case "idle":
       case "keys":
         return 0;
       case "captcha":
-        return 1;
+        return at("captcha");
       case "upload":
       case "paused":
       case "offline":
-        return 2;
+        return at("upload");
       case "finalize":
-        return 3;
+        return at("finalize");
       case "sealed":
-        return 4;
+        return stages.length;
       default:
-        return s.steps.includes("chiffre") ? 3 : s.createdOnServer ? 2 : 1;
+        return s.steps.includes("chiffre") ? at("finalize") : s.createdOnServer ? at("upload") : at("captcha");
     }
   });
+  const LABELS: Record<Stage, Key> = { keys: "seal.keys", captcha: "seal.phase.captcha", upload: "seal.upload", finalize: "seal.phase.finalize" };
   const phases = $derived(
-    [t("seal.keys"), t("seal.phase.captcha"), t("seal.upload"), t("seal.phase.finalize")].map((label, i) => ({
-      label,
+    stages.map((x, i) => ({
+      label: t(LABELS[x]),
       state: i < reached ? ("done" as const) : i === reached && phase !== "error" && phase !== "cancelled" ? ("doing" as const) : ("todo" as const),
     })),
   );
