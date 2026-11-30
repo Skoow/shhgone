@@ -326,6 +326,19 @@ func TestMargeAbonnement(t *testing.T) {
 	if prend(passN(1)) != 0 {
 		t.Fatal("au-delà de la marge")
 	}
+	// Renouvellement arrêté : aucune marge, le pass s'arrête à sa fin.
+	b3 := nouveauBanc(t)
+	c3 := b3.commander(t, passN(4), plusMois)
+	b3.webhook(t, Evenement{Sorte: Confirme, Commande: c3, AvecCommande: true, Abonnement: "sub_3", Ref: "in_1", Montant: 700, Devise: "eur"})
+	b3.webhook(t, Evenement{Sorte: FinRenouvellement, Commande: c3, AvecCommande: true})
+	b3.now = b3.now.Add(29 * 24 * time.Hour)
+	if n, _, _ := b3.s.Prendre(passN(4), 1); n != 1 {
+		t.Fatal("arrêté : accès jusqu'à la fin")
+	}
+	b3.now = b3.now.Add(24 * time.Hour)
+	if n, _, _ := b3.s.Prendre(passN(4), 1); n != 0 {
+		t.Fatal("arrêté : aucun jour offert après la fin")
+	}
 	// Révoqué : aucune marge.
 	b2 := nouveauBanc(t)
 	c2 := b2.commander(t, passN(3), plusMois)

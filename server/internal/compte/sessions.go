@@ -238,12 +238,26 @@ func (s *Service) rendreRecente(c Courante, cred []byte) {
 	a.recente = now.Add(dureeRecente)
 	if cred != nil {
 		a.cred = bytes.Clone(cred)
+		s.garderCred(c.tv, cred)
 	}
 	s.act.ecrire(c.tv, a)
 }
 
-// lierPasskey : la session du jeton tok (qui vient d'être créée) est liée à la passkey cred.
+// garderCred : passkey liée à la session, écrite aussi en base (sessions.cred) : le lien survit
+// à un redémarrage, pour qu'au retrait d'une passkey seules ses sessions soient fermées. Au
+// mieux : un échec d'écriture laisse l'ancienne valeur (NULL : session fermée au retrait).
+func (s *Service) garderCred(tv [32]byte, cred []byte) {
+	_, _ = s.db.Exec(`UPDATE sessions SET cred=? WHERE t_v=?`, cred, tv[:])
+}
+
+// lierPasskey : la session du jeton tok (qui vient d'être créée) est liée à la passkey cred,
+// en mémoire et en base. Jamais dans une transaction (une seule connexion : voir garderCred).
 func (s *Service) lierPasskey(tok [32]byte, cred []byte) {
+	s.lierPasskeyMemoire(tok, cred)
+	s.garderCred(sha256.Sum256(tok[:]), cred)
+}
+
+func (s *Service) lierPasskeyMemoire(tok [32]byte, cred []byte) {
 	tv := sha256.Sum256(tok[:])
 	a := s.act.lire(tv, s.now())
 	a.cred = bytes.Clone(cred)
@@ -251,7 +265,16 @@ func (s *Service) lierPasskey(tok [32]byte, cred []byte) {
 }
 
 // credDe : la passkey liée à la session c (nil : aucune).
-func (s *Service) credDe(c Courante) []byte { return s.act.lire(c.tv, s.now()).cred }
+func (s *Service) credDe(c Courante) []byte {
+	if cred := s.act.lire(c.tv, s.now()).cred; cred != nil {
+		return cred
+	}
+	var cred []byte
+	if s.db.QueryRow(`SELECT cred FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&cred) != nil {
+		return nil
+	}
+	return cred
+}
 
 // Deconnexion : la session courante est oubliée.
 func (s *Service) Deconnexion(c Courante) error {

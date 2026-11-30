@@ -327,18 +327,18 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 			return err
 		}
 		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
-		// la courante (audit du 29 novembre). Le lien session → passkey n'est qu'en mémoire
-		// (perdu au redémarrage et après 2 h sans activité) : une session dont on ne sait plus
-		// quelle passkey l'a ouverte est fermée aussi (relecture du 30 novembre) ; seules restent
-		// la courante et celles qu'on sait ouvertes par une autre passkey.
-		rows, err := tx.Query(`SELECT t_v FROM sessions WHERE h=?`, c.H[:])
+		// la courante (audit du 29 novembre). Le lien session → passkey est gardé en base
+		// (sessions.cred, 1er décembre) : il survit au redémarrage. Session d'avant cette colonne,
+		// sans lien connu et non ouverte par la clé de récupération : fermée aussi.
+		rows, err := tx.Query(`SELECT t_v, cred, par_recup FROM sessions WHERE h=?`, c.H[:])
 		if err != nil {
 			return err
 		}
 		var aFermer [][32]byte
 		for rows.Next() {
-			var b []byte
-			if err := rows.Scan(&b); err != nil {
+			var b, cred []byte
+			var recup int
+			if err := rows.Scan(&b, &cred, &recup); err != nil {
 				rows.Close()
 				return err
 			}
@@ -350,7 +350,10 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 			if tv == c.tv {
 				continue
 			}
-			if cred := s.act.credDe(tv); cred != nil && !bytes.Equal(cred, credID) {
+			if m := s.act.credDe(tv); m != nil {
+				cred = m
+			}
+			if cred != nil && !bytes.Equal(cred, credID) || cred == nil && recup == 1 {
 				continue
 			}
 			aFermer = append(aFermer, tv)

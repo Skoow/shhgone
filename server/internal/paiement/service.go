@@ -753,18 +753,20 @@ func poserAbonnement(tx *sql.Tx, l ligneCommande, abo string) error {
 	return err
 }
 
-// margeAbonnement : jours pendant lesquels le pass d'un abonnement (commande payée qui porte un
-// identifiant d'abonnement, renouvellement arrêté ou non) donne encore des jetons après fin_jour.
-// fin_jour tombe à minuit UTC, le prélèvement suivant quelques heures plus tard (heure de la
-// souscription, facture en préparation, webhook) : sans marge, l'abonné perdait l'accès chaque
-// mois entre les deux (relecture du 30 novembre). Un paiement reçu pendant la marge s'ajoute à
-// fin_jour ou à aujourd'hui (crediter) : aucune dérive. Jamais pour un paiement unique, un accès
-// offert ni un pass révoqué (fin_jour ramenée à aujourd'hui, commande « révoquée »).
+// margeAbonnement : jours pendant lesquels le pass d'un abonnement **en cours de renouvellement**
+// (commande payée, identifiant d'abonnement, renouvelle = 1) donne encore des jetons après
+// fin_jour. fin_jour tombe à minuit UTC, le prélèvement suivant quelques heures plus tard (heure
+// de la souscription, facture en préparation, webhook) : sans marge, l'abonné perdait l'accès
+// chaque mois entre les deux (relecture du 30 novembre). Un paiement reçu pendant la marge
+// s'ajoute à fin_jour ou à aujourd'hui (crediter) : aucune dérive. Aucune marge, donc aucun jour
+// offert, dès que le renouvellement est arrêté (par la personne, par le prestataire, paiement
+// refusé puis abonnement annulé), ni pour un paiement unique, un accès offert ou un pass révoqué
+// (décision du propriétaire, 1er décembre).
 const margeAbonnement = 2 * jourS
 
 // finAvecMarge : expression SQL de la fin d'un pass pour l'émission des jetons.
 const finAvecMarge = `fin_jour + (SELECT CASE WHEN EXISTS(SELECT 1 FROM commandes c WHERE c.q=passes.q
-	AND c.abonnement IS NOT NULL AND c.etat=2) THEN 172800 ELSE 0 END)`
+	AND c.abonnement IS NOT NULL AND c.renouvelle=1 AND c.etat=2) THEN 172800 ELSE 0 END)`
 
 // crediter : une période de plus pour le pass de la commande (conception §5.4) ; rend la
 // nouvelle fin.

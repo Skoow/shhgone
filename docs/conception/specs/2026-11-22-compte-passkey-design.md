@@ -240,6 +240,7 @@ Schéma 4 : la table `passkeys` garde aussi `sign_count` (compteur de signatures
 | `passkeys` | `cred_id` BLOB(1 à 1 023) clé ; `h` BLOB(16) → `comptes` `ON DELETE CASCADE` ; `cle_pub` BLOB (COSE, ≤ 1 024) ; `alg` INTEGER ; `be` 0/1 ; `env` BLOB(60) NULL ; `etiquette` BLOB(64) NULL (chiffrée par l'appareil) ; `ajoutee_mois` INTEGER (**`env` retirée**, §17) | connexion, liste. **Jamais** : AAGUID (modèle du gestionnaire), transports, attestation, compteur, `BS`, date de dernier usage |
 | `enveloppes` | `cred_id` BLOB → `passkeys` `ON DELETE CASCADE` ; `n` INTEGER 0 à 3 ; `env` BLOB(60) ; clé (`cred_id`, `n`) | enveloppes PRF de la passkey, **4 au plus** (§17). **Jamais** : date, ordre ou appareil d'usage |
 | `sessions` | inchangée, plus `par_recup` 0/1 | montrer aux autres appareils qu'une session vient de la clé de récupération (R4) |
+| `sessions.cred` (schéma 7, 1er décembre) | identifiant de la passkey qui a ouvert ou confirmé la session ; NULL sinon | au retrait d'une passkey, fermer ses sessions et seulement elles, même après un redémarrage (D42-42) |
 | `bannis` | `id` BLOB(8) ; **`h` BLOB(16)** → `comptes` `ON DELETE CASCADE` (remplace `e_canon`) ; `debut_jour` ; `jusqu_jour` ; `actif` ; `motif` ; `salons_fermes` | il n'y a plus d'adresse à bannir (R2) |
 
 Limites : 10 passkeys par compte ; 20 sessions (inchangé).

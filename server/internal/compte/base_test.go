@@ -56,7 +56,7 @@ func TestSchemaComptes(t *testing.T) {
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
-			"par_recup:INTEGER",
+			"par_recup:INTEGER,cred:BLOB",
 		"bannis": "id:BLOB,h:BLOB,debut_jour:INTEGER,jusqu_jour:INTEGER,actif:INTEGER,motif:INTEGER,salons_fermes:INTEGER",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
@@ -78,7 +78,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "6" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "7" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -343,7 +343,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=7`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=8`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -416,7 +416,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "6" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "7" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -469,7 +469,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "6" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "7" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -514,7 +514,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "6" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "7" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -532,5 +532,32 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if c, err := os.ReadFile(f); err == nil && strings.Contains(string(c), nomSecret) {
 			t.Fatalf("%s garde le nom", filepath.Base(f))
 		}
+	}
+}
+
+// Version 6 → 7 : colonne sessions.cred ajoutée en place, NULL pour les sessions existantes.
+func TestMigrationCredSession(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE sessions DROP COLUMN cred`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA user_version=6`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = OuvrirBase(p)
+	if err != nil {
+		t.Fatal("migration 6 → 7 :", err)
+	}
+	defer db.Close()
+	if !colonne(db, "sessions", "cred") {
+		t.Fatal("colonne cred absente")
+	}
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "7" {
+		t.Fatal(v)
 	}
 }

@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS sessions(
   cree_mois INTEGER NOT NULL CHECK(` + moisCheck("cree_mois") + `),
   expire_jour INTEGER NOT NULL CHECK(` + jourCheck("expire_jour") + `),
   persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
-  par_recup INTEGER NOT NULL CHECK(par_recup IN (0,1))) WITHOUT ROWID;
+  par_recup INTEGER NOT NULL CHECK(par_recup IN (0,1)),
+  cred BLOB CHECK(` + credSessionCheck + `)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_sid ON sessions(sid);
 CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 CREATE TABLE IF NOT EXISTS bannis(
@@ -115,7 +116,12 @@ func coffreCheck(col string) string {
 // retirée (décision du propriétaire du 26 novembre ; une base de version 4 passe directement à
 // 6). Les versions 1 et 2 (compte par e-mail) ne sont jamais migrées : le service n'a jamais été
 // ouvert (conception du compte par passkey §15).
-const VersionBase = 6
+// 7 : colonne sessions.cred (passkey qui a ouvert ou confirmé la session ; NULL pour les sessions
+// d'avant et celles ouvertes par la clé de récupération), 1er décembre.
+const VersionBase = 7
+
+// credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
+const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
 
 // signCountCheck : compteur de signatures WebAuthn (entier de 32 bits non signé).
 const signCountCheck = `typeof(sign_count)='integer' AND sign_count BETWEEN 0 AND 4294967295`
@@ -173,6 +179,13 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			signCountCheck + `)`); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migration 3 → 4 de comptes.db : %w", err)
+		}
+	}
+	if v >= 3 && v <= 6 && colonne(db, "sessions", "sid") && !colonne(db, "sessions", "cred") {
+		// Version 6 → 7 : passkey liée à la session, gardée (NULL pour les sessions existantes).
+		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN cred BLOB CHECK(` + credSessionCheck + `)`); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration 6 → 7 de comptes.db : %w", err)
 		}
 	}
 	if v == 5 {

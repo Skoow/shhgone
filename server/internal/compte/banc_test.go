@@ -2,6 +2,7 @@ package compte
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
 	"encoding/hex"
@@ -258,6 +259,13 @@ func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.s.lierPasskey(o4.Jeton, []byte("une-autre-passkey"))
+	// Lien gardé en base : il survit à un redémarrage (mémoire vidée).
+	b.s.act.oublier(sha256.Sum256(o4.Jeton[:]))
+	// Session d'avant la colonne (aucun lien, pas par la clé de récupération) : fermée.
+	if _, err := b.db.Exec(`UPDATE sessions SET cred=NULL WHERE t_v=?`, func() []byte { x := sha256.Sum256(o3.Jeton[:]); return x[:] }()); err != nil {
+		t.Fatal(err)
+	}
+	b.s.act.oublier(sha256.Sum256(o3.Jeton[:]))
 	c := b.session(t, tok)
 	b.s.rendreRecente(c, nil)
 	c = b.session(t, tok)

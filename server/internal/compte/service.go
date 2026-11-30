@@ -2,6 +2,7 @@ package compte
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"errors"
@@ -274,7 +275,12 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	}
 	tok, err := s.creerSessionTx(tx, h, o, false, now)
 	if err == nil {
-		s.lierPasskey(tok, pk.CredID)
+		// Dans la transaction (une seule connexion à la base : s.db y attendrait sans fin).
+		tv := sha256.Sum256(tok[:])
+		if _, err := tx.Exec(`UPDATE sessions SET cred=? WHERE t_v=?`, pk.CredID, tv[:]); err != nil {
+			return [32]byte{}, err
+		}
+		s.lierPasskeyMemoire(tok, pk.CredID)
 	}
 	return tok, err
 }
