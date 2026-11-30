@@ -523,15 +523,29 @@ test.describe("police tardive", () => {
         await page.setViewportSize({ width, height: 860 });
         await page.goto(shh.origin + path);
         await page.evaluate(() => {
-          (window as unknown as { cls: number }).cls = 0;
+          const w = window as unknown as { cls: number; clsQui: string[] };
+          w.cls = 0;
+          w.clsQui = [];
+          type Shift = { value: number; hadRecentInput: boolean; sources?: { node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] };
           new PerformanceObserver((l) => {
-            for (const e of l.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) (window as unknown as { cls: number }).cls += e.value;
+            for (const e of l.getEntries() as unknown as Shift[]) {
+              if (e.hadRecentInput) continue;
+              w.cls += e.value;
+              // Qui a bougé (diagnostic : le décalage dépend de la version de Chromium).
+              for (const src of e.sources ?? []) {
+                const n = src.node instanceof Element ? src.node : src.node?.parentElement;
+                w.clsQui.push(`${e.value.toFixed(3)} ${n ? `${n.tagName.toLowerCase()}.${n.className} « ${(n.textContent ?? "").trim().slice(0, 40)} »` : "?"} y ${Math.round(src.previousRect.y)}→${Math.round(src.currentRect.y)} h ${Math.round(src.previousRect.height)}→${Math.round(src.currentRect.height)}`);
+              }
+            }
           }).observe({ type: "layout-shift", buffered: true });
         });
         await page.waitForFunction(() => document.fonts.check('700 40px "Mona Sans"') && document.fonts.status === "loaded", undefined, { timeout: 10_000 });
         await page.waitForTimeout(300);
-        const cls = await page.evaluate(() => (window as unknown as { cls: number }).cls);
-        expect(cls, `${path} à ${width} px`).toBeLessThan(0.02);
+        const { cls, qui } = await page.evaluate(() => {
+          const w = window as unknown as { cls: number; clsQui: string[] };
+          return { cls: w.cls, qui: w.clsQui.slice(0, 12) };
+        });
+        expect(cls, `${path} à ${width} px ; éléments déplacés : ${qui.join(" | ") || "aucun"}`).toBeLessThan(0.02);
       }
     });
 });

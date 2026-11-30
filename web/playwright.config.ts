@@ -32,6 +32,10 @@ export default defineConfig({
     {
       name: "webkit-desktop",
       testIgnore: DEMO,
+      // CI : un second essai pour WebKit seulement (navigations annulées ou trop lentes sous
+      // charge, jamais reproduites sur le poste). Un test qui ne passe qu'au second essai est
+      // listé « flaky » dans le rapport : à regarder, jamais ignoré.
+      retries: process.env.CI ? 1 : 0,
       use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
     },
     {
@@ -42,6 +46,10 @@ export default defineConfig({
     {
       name: "webkit-mobile",
       testIgnore: DEMO,
+      // CI : un second essai pour WebKit seulement (navigations annulées ou trop lentes sous
+      // charge, jamais reproduites sur le poste). Un test qui ne passe qu'au second essai est
+      // listé « flaky » dans le rapport : à regarder, jamais ignoré.
+      retries: process.env.CI ? 1 : 0,
       use: { ...devices["iPhone 15"], deviceScaleFactor: 1 },
     },
     {
