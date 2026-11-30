@@ -70,8 +70,12 @@ test.describe("fr-FR", () => {
     test.setTimeout(120_000);
     await page.goto(shh.origin + "/send");
     await addFile(page, "doc.bin", 6 * 1048576);
+    // Segments retenus jusqu'à la fin des vérifications (et non 1,5 s chacun : sur une machine
+    // lente, CI WebKit, l'envoi finissait avant la dernière vérification « toujours en cours »).
+    let lacher = (): void => undefined;
+    const retenu = new Promise<void>((ok) => (lacher = ok));
     await page.route(SEG, async (route) => {
-      await sleep(1500);
+      await retenu;
       await route.continue().catch(() => undefined);
     });
     await sendButton(page).click();
@@ -95,6 +99,7 @@ test.describe("fr-FR", () => {
     expect(new URL(page.url()).pathname).toBe("/send");
     // Toujours en cours d'envoi (aucun écran quitté).
     await expect(page.getByRole("heading", { name: "Chiffrement et envoi" })).toBeVisible();
+    lacher();
     await expect(readyHeading(page)).toBeVisible({ timeout: 90_000 });
   });
 
