@@ -9,6 +9,13 @@ on:
   # Lancement à la main (onglet Actions, « Run workflow »), ou chaque nuit (ci-dessous) : seuls
   # moyens de lancer le job ui (Playwright Chromium et WebKit, ≈ 1 h 30).
   workflow_dispatch:
+    inputs:
+      # Diagnostic : ne lancer que les tests navigateur dont le titre contient ce texte
+      # (≈ 10 min au lieu de 1 h 30). Vide : toute la suite.
+      ui_filtre:
+        description: "Tests navigateur : filtre sur le titre (vide = tous)"
+        required: false
+        default: ""
   # Chaque nuit (03:37 UTC) : toute la CI, job ui compris, sur la branche par défaut : une
   # régression des tests navigateur est vue le lendemain sans lancement à la main.
   schedule:
@@ -149,7 +156,11 @@ jobs:
       - run: cd web && npx playwright install --with-deps chromium webkit
         # Miroir apt bloqué : échec rapide plutôt qu'une attente de plusieurs heures.
         timeout-minutes: 15
-      - run: make test-ui
+      # Le filtre passe par l'environnement, jamais par le texte du script (pas d'injection).
+      - run: |
+          if [ -n "$UI_FILTRE" ]; then cd web && npm run test:ui -- --grep "$UI_FILTRE"; else make test-ui; fi
+        env:
+          UI_FILTRE: ${{ inputs.ui_filtre }}
       - name: Captures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -523,9 +523,29 @@ test.describe("police tardive", () => {
         await page.setViewportSize({ width, height: 860 });
         await page.goto(shh.origin + path);
         await page.evaluate(() => {
-          const w = window as unknown as { cls: number; clsQui: string[] };
+          const w = window as unknown as { cls: number; clsQui: string[]; lignes: () => string };
           w.cls = 0;
           w.clsQui = [];
+          // Lignes de l'accroche (diagnostic) : le texte de chaque ligne, telle qu'elle est coupée.
+          w.lignes = () => {
+            const p = document.querySelector("[data-lede]");
+            if (!p) return "";
+            const out: string[] = [];
+            let top = NaN;
+            const it = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let n = it.nextNode(); n; n = it.nextNode()) {
+              const s = n.textContent ?? "";
+              for (let i = 0; i < s.length; i++) {
+                const r = document.createRange();
+                r.setStart(n, i);
+                r.setEnd(n, i + 1);
+                const y = Math.round(r.getBoundingClientRect().top);
+                if (s[i].trim() && y !== top) (out.push(""), (top = y));
+                out[out.length - 1] = (out[out.length - 1] ?? "") + s[i];
+              }
+            }
+            return out.map((l) => l.trim()).join(" / ");
+          };
           type Shift = { value: number; hadRecentInput: boolean; sources?: { node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] };
           new PerformanceObserver((l) => {
             for (const e of l.getEntries() as unknown as Shift[]) {
@@ -542,8 +562,20 @@ test.describe("police tardive", () => {
         await page.waitForFunction(() => document.fonts.check('700 40px "Mona Sans"') && document.fonts.status === "loaded", undefined, { timeout: 10_000 });
         await page.waitForTimeout(300);
         const { cls, qui } = await page.evaluate(() => {
-          const w = window as unknown as { cls: number; clsQui: string[] };
-          return { cls: w.cls, qui: w.clsQui.slice(0, 12) };
+          const w = window as unknown as { cls: number; clsQui: string[]; lignes: () => string };
+          // Les mêmes lignes dans la police de repli seule, puis sans repli ajusté.
+          const p = document.querySelector<HTMLElement>("[data-lede]");
+          const dans = (ff: string) => {
+            if (!p) return "";
+            p.style.fontFamily = ff;
+            const l = w.lignes();
+            p.style.fontFamily = "";
+            return l;
+          };
+          return {
+            cls: w.cls,
+            qui: [...w.clsQui.slice(0, 12), `Mona Sans : ${w.lignes()}`, `repli ajusté : ${dans('"Mona Sans repli", system-ui, sans-serif')}`, `system-ui : ${dans("system-ui, sans-serif")}`],
+          };
         });
         expect(cls, `${path} à ${width} px ; éléments déplacés : ${qui.join(" | ") || "aucun"}`).toBeLessThan(0.02);
       }
