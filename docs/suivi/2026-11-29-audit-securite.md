@@ -33,7 +33,7 @@ Vérifié et sain (extraits) : jetons signés et comparaisons en temps constant,
 
 Les délais viennent du client de test (4 cœurs qui calculent l'Argon2id et la preuve anti-robot de 150 appareils). Quelques connexions réutilisées sont fermées pendant les pics (« other side closed », jamais de réponse ≥ 400) ; la reprise du client les rattrape, et tous les partages réussissent. Avec un vrai appareil par personne, ce cas ne vient que d'un client surchargé.
 
-### Gros fichiers (1er décembre)
+### Gros fichiers (30 novembre)
 
 Même essai avec `SHH_CHARGE_MIO` et `SHH_CHARGE_STOCKAGE_GIO=12` (le quota du jour suit le plafond de stockage, réduit à 4 Gio en test), lecture en flux vérifiée octet de tête et de queue de chaque morceau :
 

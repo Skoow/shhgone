@@ -1,4 +1,4 @@
-# Avant la production : liste pas à pas (1er décembre 2026)
+# Avant la production : liste pas à pas (30 novembre 2026)
 
 Ce qui reste entre l'état du dépôt et une ouverture au public. Chaque ligne dit **qui** agit. Les renvois « README » visent `deploy/README.md`. Aucun secret ne passe par une conversation : le propriétaire les tape dans sa propre fenêtre SSH (`sudo deploy/secret.sh`).
 

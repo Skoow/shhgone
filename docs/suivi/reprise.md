@@ -5,7 +5,7 @@
 ## 1. État de `main`
 
 - Dernière version poussée : voir `git log` (tous les travaux du 28 au 30 novembre fusionnés).
-- **Liste d'ouverture pas à pas** : `docs/suivi/avant-production.md` (1er décembre).
+- **Liste d'ouverture pas à pas** : `docs/suivi/avant-production.md` (30 novembre).
 - Mise à jour de la préproduction (session sur le serveur) : `git fetch origin puis deploy/preprod.sh <commit complet>` ; le commit complet se lit par `git rev-parse <court>` après le `git fetch`.
 - `shares.db` est au schéma 7 ; le retour arrière restaure désormais une copie des bases (§ 2.2).
 - Prochain numéro de décision libre au registre : **D42-43**.

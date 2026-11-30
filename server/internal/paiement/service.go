@@ -761,7 +761,7 @@ func poserAbonnement(tx *sql.Tx, l ligneCommande, abo string) error {
 // s'ajoute à fin_jour ou à aujourd'hui (crediter) : aucune dérive. Aucune marge, donc aucun jour
 // offert, dès que le renouvellement est arrêté (par la personne, par le prestataire, paiement
 // refusé puis abonnement annulé), ni pour un paiement unique, un accès offert ou un pass révoqué
-// (décision du propriétaire, 1er décembre).
+// (décision du propriétaire, 30 novembre).
 const margeAbonnement = 2 * jourS
 
 // finAvecMarge : expression SQL de la fin d'un pass pour l'émission des jetons.

@@ -328,7 +328,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		}
 		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
 		// la courante (audit du 29 novembre). Le lien session → passkey est gardé en base
-		// (sessions.cred, 1er décembre) : il survit au redémarrage. Session d'avant cette colonne,
+		// (sessions.cred, 30 novembre) : il survit au redémarrage. Session d'avant cette colonne,
 		// sans lien connu et non ouverte par la clé de récupération : fermée aussi.
 		rows, err := tx.Query(`SELECT t_v, cred, par_recup FROM sessions WHERE h=?`, c.H[:])
 		if err != nil {

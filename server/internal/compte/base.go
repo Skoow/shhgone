@@ -117,7 +117,7 @@ func coffreCheck(col string) string {
 // 6). Les versions 1 et 2 (compte par e-mail) ne sont jamais migrées : le service n'a jamais été
 // ouvert (conception du compte par passkey §15).
 // 7 : colonne sessions.cred (passkey qui a ouvert ou confirmé la session ; NULL pour les sessions
-// d'avant et celles ouvertes par la clé de récupération), 1er décembre.
+// d'avant et celles ouvertes par la clé de récupération), 30 novembre.
 const VersionBase = 7
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
