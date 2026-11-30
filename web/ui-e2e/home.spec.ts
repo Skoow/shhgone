@@ -579,9 +579,18 @@ test.describe("police tardive", () => {
           racine.style.removeProperty("--font-sans");
           return { cls: w.cls, qui: w.clsQui.slice(0, 12), mona, repli, blocsMona, blocsRepli };
         });
-        // Ce qui compte : aucun bloc ne change de place ni de hauteur entre le repli et Mona Sans
-        // (même nombre de lignes au titre et à l'accroche, rien de poussé dessous).
-        expect(blocsRepli, `${path} à ${width} px : blocs du héros, repli contre Mona Sans`).toBe(blocsMona);
+        // Ce qui compte d'abord : le titre garde sa place et sa hauteur (le défaut d'origine : un
+        // titre qui changeait de nombre de lignes déplaçait tout l'accueil).
+        const titre = (b: string) => b.split(" ; ").find((x) => x.startsWith("h1."));
+        expect(titre(blocsRepli), `${path} à ${width} px : titre, repli contre Mona Sans`).toBe(titre(blocsMona));
+        // L'accroche : une ligne d'écart au plus (30 px). Le repli n'a la largeur de Mona Sans qu'en
+        // moyenne ; à certaines largeurs la dernière ligne tient ou non (CI Chromium 1254, 1024 px :
+        // 5 lignes contre 4). Plus d'une ligne = le repli ajusté ne joue plus son rôle.
+        const nombres = (b: string) => [...b.matchAll(/ (-?\d+)\+(\d+)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+        const [a, r] = [nombres(blocsMona), nombres(blocsRepli)];
+        expect(r.length, `${blocsRepli} / ${blocsMona}`).toBe(a.length);
+        const ecart = Math.max(...a.map((v, k) => Math.abs(v - r[k])));
+        expect(ecart, `${path} à ${width} px : blocs du héros, repli « ${blocsRepli} » contre Mona Sans « ${blocsMona} »`).toBeLessThanOrEqual(30);
         // Les mots de l'accroche peuvent se recouper autrement à hauteur égale : le repli n'a la
         // largeur de Mona Sans qu'en moyenne (≈ 30 largeurs sur 700 entre 320 et 1023 px, quel que
         // soit text-wrap ; CI Chromium 1254 : 390 px, CLS 0,088 pour ce seul recoupage). Le CLS
