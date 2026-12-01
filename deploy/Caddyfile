@@ -250,6 +250,9 @@ www.{$SHH_DOMAIN} {
 			# et ne décompresse rien.
 			compression off
 			dial_timeout 2s
+			# Moins que l'IdleTimeout du serveur Go (60 s) : Caddy ne réutilise jamais une
+			# connexion que le serveur vient de fermer (502 « EOF » sinon).
+			keepalive 50s
 		}
 	}
 }
