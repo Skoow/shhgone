@@ -105,6 +105,8 @@ class Monde {
   appels = new Map<number, Appel>();
   envoyes: { de: number; m: MessageAppel }[] = [];
   pcs = new Map<number, FauxPC[]>();
+  /** Durée de vie des identifiants du relais rendus par le faux serveur. */
+  ttlS = 60;
   refuseMedia = new Set<number>();
   refuseRelais = new Set<number>();
   /** Sièges sans offre Plus ou Pro alors que les appels du salon sont fermés. */
@@ -129,7 +131,7 @@ class Monde {
       relais: async () => {
         if (this.sansOffre.has(siege)) throw new Error("offre_requise");
         if (this.refuseRelais.has(siege)) throw new Error("reseau");
-        return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: 60 };
+        return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS };
       },
       media: async (o) => {
         if (this.refuseMedia.has(siege)) throw new Error("NotAllowedError");
@@ -241,6 +243,34 @@ describe("appel à deux", () => {
     await pause();
     expect(a.participants[0]?.lien).toBe("lie");
     expect(w.pc(0).transceivers[1]?.sender.debit).toBe(500_000);
+  });
+
+  // D42-43 : identifiants du relais de 4 h. Dix minutes avant, l'écran le dit ; à l'échéance on
+  // raccroche proprement (« rappelez »). Identifiants plus courts : ni message ni raccroché.
+  it("appel de 4 heures : message dix minutes avant, puis raccroché avec « duree » ; rappeler marche", async () => {
+    const w = new Monde();
+    w.ttlS = 4 * 3600;
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    await w.avancer((4 * 3600 - 601) * 1000);
+    expect([a.etat, a.finProche, a.erreur]).toEqual(["dans", false, null]);
+    await w.avancer(2000);
+    expect([a.etat, a.finProche]).toEqual(["dans", true]);
+    await w.avancer(600_000);
+    expect([a.etat, a.finProche, a.erreur]).toEqual(["aucun", false, "duree"]);
+    await a.rejoindre(false);
+    expect([a.etat, a.finProche, a.erreur]).toEqual(["dans", false, null]);
+    // Raccroché avant : les minuteurs sont annulés.
+    a.quitter();
+    await w.avancer(5 * 3600 * 1000);
+    expect(a.erreur).toBeNull();
+    // Identifiants plus courts (appels du salon qui ferment avant) : rien ici.
+    const c = new Monde();
+    c.ttlS = 3600;
+    const m = c.membre(0);
+    await m.rejoindre(false);
+    await c.avancer(3600 * 1000);
+    expect([m.finProche, m.erreur]).toEqual([false, null]);
   });
 
   it("raccrocher prévient l'autre, ferme la connexion et éteint micro et caméra", async () => {

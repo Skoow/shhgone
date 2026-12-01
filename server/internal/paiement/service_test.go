@@ -261,18 +261,19 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(auj, 2, quantieme(auj)) {
 		t.Fatal("renouvellement", e)
 	}
-	// Prélèvement arrivé 7 jours après la fin (carte réessayée) : la période payée est celle du
-	// prestataire, elle part de l'ancienne fin (19 janvier → 19 février), pas d'aujourd'hui.
+	// Prélèvement arrivé 7 jours après la fin (carte réessayée) : la période part du jour du
+	// paiement, pas de l'ancienne fin (« ça part du moment où il a payé »).
 	b.now = b.now.Add(40 * 24 * time.Hour)
 	b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_3", Montant: 700, Devise: "eur"})
-	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(auj, 3, quantieme(auj)) {
+	paye := jourDe(b.now)
+	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(paye, 1, quantieme(paye)) {
 		t.Fatal("renouvellement après la fin", e)
 	}
-	// Paiement arrivé quand toute la période suivante est déjà passée : le pass repart d'aujourd'hui.
-	b.now = b.now.Add(90 * 24 * time.Hour)
+	// Prélèvement suivant du prestataire, à son ancienne date (pass en cours) : s'ajoute à la fin.
+	b.now = b.now.Add(24 * 24 * time.Hour)
 	b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_4", Montant: 700, Devise: "eur"})
-	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(jourDe(b.now), 1, quantieme(jourDe(b.now))) {
-		t.Fatal("paiement très tardif", e)
+	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
+		t.Fatal("prélèvement suivant", e)
 	}
 }
 
@@ -741,8 +742,9 @@ func TestAbonnementDeDateADate(t *testing.T) {
 		fin  int64
 	}{
 		{time.Date(2027, 2, 28, 10, 0, 0, 0, time.UTC), j(3, 31)},
-		{time.Date(2027, 4, 1, 2, 0, 0, 0, time.UTC), j(4, 30)}, // prélevé le lendemain de la fin : dans la marge
-		{time.Date(2027, 4, 30, 10, 0, 0, 0, time.UTC), j(5, 31)},
+		{time.Date(2027, 3, 31, 10, 0, 0, 0, time.UTC), j(4, 30)},
+		// Prélevé le lendemain de la fin (accès gardé par la marge) : la période part de ce jour.
+		{time.Date(2027, 5, 1, 2, 0, 0, 0, time.UTC), j(6, 1)},
 	} {
 		b.now = etape.paye
 		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 1 {
@@ -759,7 +761,7 @@ func TestAbonnementDeDateADate(t *testing.T) {
 	if err := func() *sql.Row {
 		q := passN(1).Empreinte()
 		return b.db.QueryRow(`SELECT recharge_jour FROM passes WHERE q=?`, q[:])
-	}().Scan(&recharge); err != nil || recharge != j(5, 31) {
+	}().Scan(&recharge); err != nil || recharge != j(6, 1) {
 		t.Fatal("recharge de date à date", time.Unix(recharge, 0).UTC(), err)
 	}
 }

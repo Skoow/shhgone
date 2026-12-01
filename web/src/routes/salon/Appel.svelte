@@ -19,6 +19,7 @@
   const etat = $derived((void vue.rev, S.appel()?.etat ?? "aucun"));
   const participants = $derived((void vue.rev, S.appel()?.participants ?? []));
   const erreur = $derived((void vue.rev, S.appel()?.erreur ?? null));
+  const finProche = $derived((void vue.rev, S.appel()?.finProche ?? false));
   // « Réservé aux offres Plus et Pro » : bouton touché sans offre sur l'appareil (S.lancerAppel),
   // ou le serveur a dit les appels fermés sans jeton disponible (erreur « offre »).
   const reserve = $derived(erreur === "offre" || (vue.appelReserve && etat === "aucun"));
@@ -117,6 +118,9 @@
   <p class="appel-bandeau" role="status" data-appel="entree">{t("salon.appel.entree")}</p>
 {:else if etat === "dans"}
   <section class="appel" aria-label={t("salon.appel.titre")} data-appel="dans">
+    {#if finProche}
+      <p class="appel-bandeau" role="status" data-appel-fin>{t("salon.appel.fin.proche")}</p>
+    {/if}
     <ul class="tuiles" data-n={participants.length + 1}>
       <li class="tuile moi" use:parole={micro ? local : null}>
         {#if camera && local}

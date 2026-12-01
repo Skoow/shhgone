@@ -401,7 +401,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Le son et l'image sont chiffrés de bout en bout entre les participants (DTLS-SRTP) : notre relais les transmet sans pouvoir les lire.",
           "Ils passent toujours par notre relais : les autres participants ne voient pas votre adresse IP. Le relais, lui, la voit pendant l'appel, avec le volume et les horaires, en mémoire seulement ; rien n'est écrit sur disque.",
-          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (2 heures au plus) qui ne désigne ni le salon, ni la personne.",
+          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (4 heures au plus) qui ne désigne ni le salon, ni la personne.",
         ],
       },
       {
@@ -801,7 +801,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Sound and picture are end-to-end encrypted between participants (DTLS-SRTP): our relay passes them on without being able to read them.",
           "They always go through our relay: the other participants do not see your IP address. The relay itself sees it during the call, with the volume and timing, in memory only; nothing is written to disk.",
-          "To reach the relay, your device gets a temporary identifier (2 hours at most) that names neither the room nor the person.",
+          "To reach the relay, your device gets a temporary identifier (4 hours at most) that names neither the room nor the person.",
         ],
       },
       {

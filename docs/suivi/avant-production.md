@@ -26,6 +26,7 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
 - [ ] `git fetch origin && deploy/preprod.sh <commit>` avec le commit donné par la conversation de développement (README §15.2).
 - [ ] `sudo deploy/lien-acces.sh`, ouvrir le lien sur chaque appareil.
 - [ ] Contrôles de la notice : README §7 (après chaque mise en ligne) et §15.4.
+- [ ] Session Claude du serveur : lui donner `docs/suivi/verification-serveur.md` (contrôles en lecture seule, aucun secret, compte rendu à rapporter ici).
 - [ ] Sur **un iPhone (Safari) et un Android (Chrome)**, en vrai :
   - envoyer une photo, une vidéo filmée, un vocal, un fichier de plus de 1 Gio ; ouvrir le lien sur l'autre appareil ;
   - créer un compte par passkey, se déconnecter, se reconnecter ; ajouter une deuxième passkey ; la retirer ; essayer la clé de récupération ;

@@ -1645,6 +1645,8 @@ export const en = {
   "salon.appel.err.micro": "Microphone or camera blocked. Allow them in your browser, then try again.",
   "salon.appel.err.relais": "Calls are unavailable right now. Try again in a moment.",
   "salon.appel.err.complet": "The call is full ({n} participants at most).",
+  "salon.appel.fin.proche": "A call lasts 4\u00a0hours at most: this one will end for you in 10\u00a0minutes. Just call again.",
+  "salon.appel.err.duree": "The call reached 4\u00a0hours, its maximum length: you have left it. Call again to continue.",
   "salon.appel.err.perdu": "Your microphone stopped (unplugged or permission withdrawn): you left the call.",
   "salon.appel.err.offre": "Reserved for the Plus and Pro plans. A member who has one opens calls for the whole room; joining a call in progress is open to everyone.",
   "salon.appel.offres": "See the plans",

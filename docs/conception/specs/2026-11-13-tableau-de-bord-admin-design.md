@@ -215,4 +215,4 @@ Tout ce qu'un administrateur peut gérer. Ajouté, sous les mêmes règles (agr�
 - **Usage** : partages payants par offre.
 - **Action** : suspendre et rétablir les ventes (`POST /api/payment/suspend|retablir`), en mémoire jusqu'au redémarrage ; nouvelles commandes refusées (503 `busy`), webhooks toujours traités, pass payés intacts. Réversible et sans perte, comme le gel.
 
-Écarté : couper les appels depuis la page (les identifiants déjà donnés valent 2 h : seul l'arrêt du relais coupe, par SSH) ; montant ou chiffre d'affaires ; total cumulé de partages sur disque (§9.5, §35.1) ; sonde du relais TURN depuis le serveur (aucune route vers lui).
+Écarté : couper les appels depuis la page (les identifiants déjà donnés valent 4 h : seul l'arrêt du relais coupe, par SSH) ; montant ou chiffre d'affaires ; total cumulé de partages sur disque (§9.5, §35.1) ; sonde du relais TURN depuis le serveur (aucune route vers lui).

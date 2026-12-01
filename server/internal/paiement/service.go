@@ -769,15 +769,15 @@ const finAvecMarge = `fin_jour + (SELECT CASE WHEN EXISTS(SELECT 1 FROM commande
 
 // crediter : une période de plus pour le pass de la commande (conception §5.4) ; rend la
 // nouvelle fin. De date à date (D42-43) : un mois ou un an du calendrier, au quantième du
-// début du pass (debut_jour ; le 31 : dernier jour des mois plus courts), comme le prestataire
-// prélève.
+// début du pass (debut_jour ; le 29, 30 ou 31 : dernier jour des mois plus courts), comme le
+// prestataire prélève.
 //   - Pass nouveau : commence aujourd'hui, finit à la même date du mois (ou de l'an) suivant.
-//   - Pass en cours : la période s'ajoute à sa fin.
-//   - Pass fini, renouvellement d'un abonnement déjà payé (prélèvement arrivé après la fin :
-//     webhook tardif, carte réessayée) : la période payée est celle du prestataire, elle part de
-//     l'ancienne fin, jamais d'aujourd'hui (aucun jour offert, aucun décalage avec le
-//     prélèvement suivant) ; si elle est déjà passée tout entière, cas suivant.
-//   - Pass fini, autre achat : le pass repart d'aujourd'hui (nouvelle date d'ancrage).
+//   - Pass en cours (payé au plus tard le jour de sa fin) : la période s'ajoute à sa fin.
+//   - Pass fini (paiement arrivé après la fin, abonnement ou non) : la période part du jour du
+//     paiement, qui devient la nouvelle date du pass (décision du propriétaire, 1er décembre :
+//     « ça part du moment où il a payé »). Les jours sans paiement ne sont ni rattrapés ni
+//     facturés ; le prélèvement suivant du prestataire, à son ancienne date, arrive pass en
+//     cours et s'ajoute à la fin.
 func crediter(tx *sql.Tx, l ligneCommande, auj int64) (int64, error) {
 	var debut, fin int64
 	err := tx.QueryRow(`SELECT debut_jour, fin_jour FROM passes WHERE q=?`, l.q).Scan(&debut, &fin)
@@ -791,13 +791,18 @@ func crediter(tx *sql.Tx, l ligneCommande, auj int64) (int64, error) {
 	case err != nil:
 		return 0, err
 	}
-	suite := ajouterMois(fin, mois, quantieme(debut))
-	if fin >= auj || (l.etat == etatPayee && l.abonnement != nil && suite > auj) {
-		_, err = tx.Exec(`UPDATE passes SET fin_jour=? WHERE q=?`, suite, l.q)
-		return suite, err
+	if fin >= auj {
+		fin = ajouterMois(fin, mois, quantieme(debut))
+		_, err = tx.Exec(`UPDATE passes SET fin_jour=? WHERE q=?`, fin, l.q)
+		return fin, err
 	}
 	fin = ajouterMois(auj, mois, quantieme(auj))
-	_, err = tx.Exec(`UPDATE passes SET debut_jour=?, fin_jour=?, recharge_jour=MAX(recharge_jour, ?) WHERE q=?`, auj, fin, auj, l.q)
+	// Réserve : remise à neuf si une recharge était due (pass fini depuis longtemps), sinon
+	// gardée (paiement arrivé dans la marge : pas de seconde réserve) ; prochaine recharge dans
+	// un mois, à la nouvelle date.
+	_, err = tx.Exec(`UPDATE passes SET debut_jour=?, fin_jour=?,
+		jetons=CASE WHEN recharge_jour <= ? THEN ? ELSE jetons END, recharge_jour=? WHERE q=?`,
+		auj, fin, auj, l.offre.Detail().JetonsPeriod, ajouterMois(auj, 1, quantieme(auj)), l.q)
 	return fin, err
 }
 

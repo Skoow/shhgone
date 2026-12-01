@@ -250,3 +250,38 @@ func TestAjouterMois(t *testing.T) {
 		t.Fatal("moisDe")
 	}
 }
+
+// Tous les jours de départ de 2027 à 2029 (2028 bissextile), 40 renouvellements mensuels à
+// l'heure puis 4 annuels : chaque échéance tombe au quantième de départ, ou au dernier jour
+// du mois s'il est plus court ; jamais de recul, jamais de dérive ; 28 à 31 jours par mois.
+func TestAjouterMoisTousLesDeparts(t *testing.T) {
+	dernierJour := func(a int, m time.Month) int { return time.Date(a, m+1, 0, 0, 0, 0, 0, time.UTC).Day() }
+	for d := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC); d.Year() < 2030; d = d.AddDate(0, 0, 1) {
+		ancre, fin := d.Day(), d.Unix()
+		for k := 1; k <= 40; k++ {
+			suite := ajouterMois(fin, 1, ancre)
+			s := time.Unix(suite, 0).UTC()
+			a, m := d.Year(), int(d.Month())-1+k
+			a, m = a+m/12, m%12
+			if s.Year() != a || int(s.Month())-1 != m || s.Day() != min(ancre, dernierJour(a, time.Month(m+1))) {
+				t.Fatalf("départ %s, mois %d : %s", d.Format("2006-01-02"), k, s.Format("2006-01-02"))
+			}
+			if j := (suite - fin) / 86400; j < 28 || j > 31 || (suite-fin)%86400 != 0 {
+				t.Fatalf("départ %s, mois %d : %d jours", d.Format("2006-01-02"), k, j)
+			}
+			fin = suite
+		}
+		fin = d.Unix()
+		for k := 1; k <= 4; k++ {
+			suite := ajouterMois(fin, 12, ancre)
+			s := time.Unix(suite, 0).UTC()
+			if s.Year() != d.Year()+k || s.Month() != d.Month() || s.Day() != min(ancre, dernierJour(d.Year()+k, d.Month())) {
+				t.Fatalf("départ %s, an %d : %s", d.Format("2006-01-02"), k, s.Format("2006-01-02"))
+			}
+			if j := (suite - fin) / 86400; j < 365 || j > 366 {
+				t.Fatalf("départ %s, an %d : %d jours", d.Format("2006-01-02"), k, j)
+			}
+			fin = suite
+		}
+	}
+}

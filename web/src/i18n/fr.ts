@@ -1650,6 +1650,8 @@ export const fr = {
   "salon.appel.err.micro": "Micro ou caméra refusés. Autorisez-les dans votre navigateur, puis réessayez.",
   "salon.appel.err.relais": "Appel indisponible pour l'instant. Réessayez dans un moment.",
   "salon.appel.err.complet": "L'appel est complet ({n} participants au plus).",
+  "salon.appel.fin.proche": "Un appel dure 4\u202fheures au plus\u202f: celui-ci se coupera pour vous dans 10\u202fminutes. Il suffira de rappeler.",
+  "salon.appel.err.duree": "L'appel a atteint 4\u202fheures, sa durée maximale\u202f: vous l'avez quitté. Rappelez pour continuer.",
   "salon.appel.err.perdu": "Le micro s'est arrêté (débranché ou autorisation retirée) : vous avez quitté l'appel.",
   "salon.appel.err.offre": "Réservé aux offres Plus et Pro. Un membre qui en a une ouvre les appels pour tout le salon ; rejoindre un appel en cours est ouvert à tous.",
   "salon.appel.offres": "Voir les offres",

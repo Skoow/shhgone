@@ -60,7 +60,15 @@ export type Participant = { siege: number; video: boolean; flux: MediaStream | n
  * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ; « offre » :
  * appels fermés dans le salon et aucun jeton d'offre Plus ou Pro sur cet appareil.
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "offre";
+export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "offre" | "duree";
+/**
+ * Durée d'un appel pour chacun : celle des identifiants du relais (4 h, D42-43, serveur :
+ * turnTTL). Dix minutes avant, un message le dit (`finProche`) ; à l'échéance on raccroche
+ * proprement avec l'erreur « duree » (« rappelez »), plutôt que d'attendre que le relais coupe.
+ * Identifiants plus courts (appels du salon qui ferment avant) : ni message ni raccroché ici.
+ */
+export const APPEL_DUREE_S = 4 * 3600;
+const AVANT_FIN_MS = 10 * 60_000;
 export type Face = "user" | "environment";
 
 type Paire = {
@@ -136,6 +144,9 @@ export class Appel {
   /** Caméra de face ou de dos (téléphone) ; l'image de face est montrée en miroir. */
   face: Face = "user";
   erreur: ErreurAppel | null = null;
+  /** L'appel atteint bientôt sa durée maximale (4 h) : à dire à l'écran. */
+  finProche = false;
+  #minuteurs: (() => void)[] = [];
 
   constructor(d: DepsAppel) {
     this.#d = d;
@@ -199,6 +210,20 @@ export class Appel {
     for (const t of flux.getTracks()) this.#surveiller(t);
     this.#entree = false;
     this.#dans = true;
+    if (this.#relais.ttlS >= APPEL_DUREE_S - 60) {
+      const ms = this.#relais.ttlS * 1000;
+      this.#minuteurs.push(
+        this.#d.plusTard(ms - AVANT_FIN_MS, () => {
+          this.finProche = true;
+          this.#d.change();
+        }),
+        this.#d.plusTard(ms - 5000, () => {
+          this.quitter();
+          this.erreur = "duree";
+          this.#d.change();
+        }),
+      );
+    }
     if (this.#id === null) this.#adopter(hex(this.#d.alea()));
     this.#annoncer(true);
     for (const s of this.#presents.keys()) if (this.#d.moi < s) void this.#offrir(s);
@@ -209,6 +234,8 @@ export class Appel {
   /** Raccroche : les autres continuent sans nous. */
   quitter(): void {
     if (!this.#dans) return;
+    for (const annuler of this.#minuteurs.splice(0)) annuler();
+    this.finProche = false;
     this.#tot.clear();
     this.#file = [];
     if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id) });
