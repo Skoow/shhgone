@@ -51,7 +51,7 @@
 <!-- Comment ça marche : l'infographie animée (sept étapes, de votre appareil à celui du
      destinataire), seule explication du parcours sur l'accueil. -->
 <section class="sec how fondu fondu-biais filet" id="comment" aria-labelledby="how-title">
-  <div class="head split rv" {@attach reveal}>
+  <div class="head rv" {@attach reveal}>
     <h2 id="how-title" tabindex="-1">{t("home.how.title")}</h2>
     <p>{t("home.how.lede")}</p>
   </div>
@@ -239,7 +239,8 @@
     --lueur-x: 70%;
   }
 
-  /* ---------- Titres : à gauche, sous-titre à côté (grand écran) ---------- */
+  /* ---------- Titres : à gauche, le sous-titre TOUJOURS sous le titre, jamais à côté
+     (demande du propriétaire, 1er décembre), à toutes les largeurs ---------- */
   .head {
     display: grid;
     justify-items: start;
@@ -248,16 +249,6 @@
   }
   .head > * {
     max-width: 100%;
-  }
-  @media (min-width: 1024px) {
-    .head.split {
-      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      align-items: end;
-      column-gap: var(--sp-7);
-    }
-    .head.split p {
-      padding-block-end: 0.6em;
-    }
   }
   .head.centre {
     justify-items: center;

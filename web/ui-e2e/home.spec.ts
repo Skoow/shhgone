@@ -507,6 +507,24 @@ test.describe("en-US", () => {
   });
 });
 
+// Règle du propriétaire (1er décembre) : sur l'accueil, le sous-titre d'une section est toujours
+// SOUS son titre, jamais à côté, du téléphone au grand écran.
+test("accueil : le sous-titre de chaque section est sous son titre, à toutes les largeurs", async ({ page, shh }) => {
+  for (const width of [390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(shh.origin + "/");
+    for (const id of ["how-title", "life-title", "priv-title", "trust-title", "offers-title"]) {
+      const r = await page.locator("#" + id).evaluate((e) => {
+        const p = e.nextElementSibling;
+        if (!p) return null;
+        const [a, b] = [e.getBoundingClientRect(), p.getBoundingClientRect()];
+        return { tag: p.tagName, dessous: b.top >= a.bottom - 1 };
+      });
+      expect(r, `${id} à ${width} px`).toEqual({ tag: "P", dessous: true });
+    }
+  }
+});
+
 // Décalage à l'arrivée de la police (28 novembre) : Mona Sans retardée de 1,2 s, l'accueil ne doit
 // pas bouger (CLS < 0,02 ; 0,18 à 0,35 avant, titre et accroche qui changeaient de nombre de lignes :
 // largeurs maximales en « ch » et titre anglais trop large pour 360 à 405 px). Chromium seul
