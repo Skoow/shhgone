@@ -79,13 +79,23 @@ else
 fi
 
 titre "Certificat HTTPS"
-fin=$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$SHH_DOMAIN" </dev/null 2>/dev/null |
-	openssl x509 -noout -enddate 2>/dev/null | sed -n 's/^notAfter=//p')
-if [ -n "$fin" ] && fin_s=$(date -d "$fin" +%s 2>/dev/null); then
-	jours=$(((fin_s - $(date +%s)) / 86400))
+# Début et fin lus sur le certificat servi. Le site prend des certificats de 6 jours (Caddyfile,
+# profil « shortlived » de Let's Encrypt), que Caddy renouvelle seul vers 2 jours restants : il
+# reste donc normalement 2 à 6 jours. Mêmes seuils que l'alerte (alerte.sh) et la sonde
+# (sonde.yml) : moins de 36 h pour un certificat court, moins de 21 jours pour un certificat de
+# 90 jours (si l'on y revient) : le renouvellement aurait déjà dû se faire.
+cert=$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$SHH_DOMAIN" </dev/null 2>/dev/null |
+	openssl x509 -noout -startdate -enddate 2>/dev/null)
+debut=$(sed -n 's/^notBefore=//p' <<<"$cert")
+fin=$(sed -n 's/^notAfter=//p' <<<"$cert")
+if [ -n "$debut" ] && [ -n "$fin" ] && debut_s=$(date -d "$debut" +%s 2>/dev/null) && fin_s=$(date -d "$fin" +%s 2>/dev/null); then
+	reste=$((fin_s - $(date +%s)))
+	duree=$(((fin_s - debut_s + 43200) / 86400))
 	avis=""
-	[ "$jours" -ge 21 ] || avis="  ← À SURVEILLER (Caddy renouvelle à 30 jours)"
-	echo "  expire le $(date -d "$fin" '+%d/%m/%Y') (dans $jours jours)$avis"
+	seuil=$((21 * 86400))
+	[ "$duree" -gt 10 ] || seuil=$((36 * 3600))
+	[ "$reste" -ge "$seuil" ] || avis="  ← À SURVEILLER : le renouvellement aurait dû se faire (README, « Hébergeur et certificat »)"
+	echo "  expire le $(date -d "$fin" '+%d/%m/%Y') (dans $((reste / 86400)) jours ; certificat de $duree jours, renouvelé seul par Caddy)$avis"
 else
 	echo "  illisible (Caddy arrêté, ou port 443 fermé)"
 fi
