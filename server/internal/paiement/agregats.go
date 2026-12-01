@@ -70,8 +70,7 @@ func (s *Service) valider(tx *sql.Tx, pr Prestataire, e effet) error {
 }
 
 // AgregatsPrestataire : un prestataire, depuis le démarrage. Configure : secrets présents ;
-// Vendable : il prend de nouvelles commandes (la crypto ne vend pas sous le régime OSS, mais ses
-// webhooks restent traités).
+// Vendable : il prend de nouvelles commandes (son prestataire est configuré).
 type AgregatsPrestataire struct {
 	Configure   bool  `json:"configure"`
 	Vendable    bool  `json:"vendable"`

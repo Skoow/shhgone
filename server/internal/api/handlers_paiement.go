@@ -149,27 +149,21 @@ func moyenDe(s string) (paiement.Moyen, bool) {
 	return 0, false
 }
 
-// offre : moyens proposés par ce serveur, état de la vente (venteDe), droits « bientôt », régime
-// de TVA et taux appliqué (un entier ; aucun secret ; la note de vente est faite sur l'appareil,
-// §9.3). D42-52 : aucun prestataire, donc aucun moyen et vente « bientot ».
+// offre : moyens proposés par ce serveur, état de la vente (venteDe) et droits « bientôt »
+// (aucun secret). Plus de régime ni de taux de TVA (D42-53 : franchise en base, la note de
+// vente, faite sur l'appareil, porte des prix sans TVA). D42-52 : aucun prestataire, donc aucun
+// moyen et vente « bientot ».
 func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 	moyens := []string{} // jamais null en JSON
 	for _, m := range a.p.Moyens() {
 		moyens = append(moyens, nomsMoyens[m])
-	}
-	// taux : un entier, en points de base (0 en franchise, 2000 en « france »). Plus de liste de
-	// pays ni de taux par pays : le pays de l'acheteur n'est plus demandé (D42-45).
-	type tva struct {
-		Regime string `json:"regime"`
-		Taux   int64  `json:"taux"`
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V       int      `json:"v"`
 		Moyens  []string `json:"moyens"`
 		Vente   string   `json:"vente"`
 		Bientot []string `json:"bientot"`
-		TVA     tva      `json:"tva"`
-	}{1, moyens, venteDe(moyens), paiement.Bientot, tva{a.p.Regime().String(), paiement.Taux(a.p.Regime())}})
+	}{1, moyens, venteDe(moyens), paiement.Bientot})
 }
 
 // venteDe : « ouverte » si au moins un moyen est proposé, sinon « bientot » (D42-52 : aucun

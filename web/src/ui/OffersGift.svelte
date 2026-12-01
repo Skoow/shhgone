@@ -12,7 +12,7 @@
   import { unb64u, b64u } from "../engine/pure";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { lireEtat, type EtatPaiement } from "../paiement/api";
-  import { garder, idbDuNavigateur, lirePasses, nouvelId } from "../paiement/pass";
+  import { garder, garderEtat, idbDuNavigateur, lirePasses, nouvelId } from "../paiement/pass";
 
   /** Compte (App.svelte, seulement avec __COMPTES__) : session ouverte, et rangement du pass dans le coffre. */
   export type CompteOffert = { connecte: () => boolean; ranger: () => Promise<boolean> };
@@ -66,9 +66,15 @@
       }
       try {
         // Déjà rangé (lien rouvert) : rien en double.
-        if (!(await lirePasses(idb)).some((g) => meme(g.pass, pass))) {
-          await garder(idb, { id: nouvelId(), pass, offre: r.offre, jours: 365, moyen: "offert", enAttente: false, cree: Date.now() });
+        let id = (await lirePasses(idb)).find((g) => meme(g.pass, pass))?.id;
+        if (id === undefined) {
+          id = nouvelId();
+          await garder(idb, { id, pass, offre: r.offre, jours: 365, moyen: "offert", enAttente: false, cree: Date.now() });
         }
+        // S26 : l'état lu est gardé pour la journée, comme au retour d'un achat (OffersReturn) :
+        // la carte « Votre compte » connaît la date de fin sans autre requête. garder() venait de
+        // l'oublier (pass rangé de nouveau) ; sans cela, « date de fin inconnue » jusqu'au lendemain.
+        await garderEtat(idb, id, { ...r, jour: aujourdhui() }).catch(() => {});
         range = true;
         vue = "ok";
       } catch {

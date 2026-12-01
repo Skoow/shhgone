@@ -404,6 +404,10 @@ rm -f "$W/vol/secrets/shh_nowpayments_cle"
 printf 'SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle\n' >>"$D/.env"
 retire >"$o-ret9" 2>&1; echo $? >"$o-ret9.code"
 sed -i '/^SHH_NOWPAYMENTS_CLE_FILE=/d' "$D/.env"
+# D42-53 : SHH_TVA retiré (franchise en base de TVA) ; une ancienne ligne fait refuser.
+printf 'SHH_TVA=france\n' >>"$D/.env"
+retire >"$o-ret10" 2>&1; echo $? >"$o-ret10.code"
+sed -i '/^SHH_TVA=/d' "$D/.env"
 # Mise à jour depuis une version d'avant D42-44 : l'ancien script exportait SHH_HOTE_STRIPE et
 # SHH_HOTE_PAYPAL avant de relancer celui du commit vérifié. Hérités de l'environnement, ils ne
 # font pas refuser (constaté sur le serveur le 1er décembre) ; posés dans deploy/.env, si.
@@ -485,6 +489,7 @@ EOF
 	attendu ret7 1 "shh_nowpayments_ipn ne sert plus (NOWPayments est retiré"
 	attendu ret8 1 "shh_nowpayments_cle ne sert plus"
 	attendu ret9 1 "SHH_NOWPAYMENTS_CLE_FILE ne sert plus"
+	attendu ret10 1 "SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
 	jt=$(tr -d '\r' <"$o-admin" | sed -nE 's/^  ([0-9a-f]{64})$/\1/p')

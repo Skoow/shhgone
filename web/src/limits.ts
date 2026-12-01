@@ -36,7 +36,7 @@ export const CREATES_PER_DAY_NETWORK = 10;
 export const PENDING_MAX = 2;
 
 /**
- * Formules payantes (spec §38.8.1, prix proposés de §38.8.2, TTC, en euros) : présentées par une
+ * Formules payantes (spec §38.8.1, prix proposés de §38.8.2, sans TVA : franchise en base, D42-53 ; en euros) : présentées par une
  * seule ligne discrète du composeur et une feuille « Bientôt disponible » ; rien n'est en
  * vente tant que le paiement n'est pas ouvert. Le nombre d'éléments n'en fait pas
  * partie : MAX_ITEMS vaut pour toutes (D41-17). Aucune n'apporte de sécurité de plus (§38.9.0).

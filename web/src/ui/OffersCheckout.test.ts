@@ -86,7 +86,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
   it("serveur sans prestataire (D42-52) : « Bientôt » sur Plus, Pro et le bouton, aucun paiement possible", async () => {
     const f = vi.fn(async (u: string) => {
       if (String(u).endsWith("/api/payment"))
-        return new Response(JSON.stringify({ v: 1, moyens: [], vente: "bientot", bientot: [], tva: { regime: "france", taux: 2000 } }), { status: 200 });
+        return new Response(JSON.stringify({ v: 1, moyens: [], vente: "bientot", bientot: [] }), { status: 200 });
       return new Response("", { status: 404 });
     });
     vi.stubGlobal("fetch", f);
@@ -116,7 +116,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
         vi.stubGlobal(
           "fetch",
           vi.fn(async (u: string) => {
-            if (String(u).endsWith("/api/payment")) return new Response(JSON.stringify({ v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } }), { status: 200 });
+            if (String(u).endsWith("/api/payment")) return new Response(JSON.stringify({ v: 1, moyens: ["crypto"], bientot: [] }), { status: 200 });
             return new Response("", { status: 404 });
           }),
         );

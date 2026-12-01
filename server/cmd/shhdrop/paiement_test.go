@@ -22,7 +22,7 @@ import (
 
 func cfgPaiement(t *testing.T) config.Config {
 	return config.Config{DataDir: t.TempDir(), Origin: "https://shhgone.test", Now: time.Now, Paiement: true,
-		Pay: config.Paiement{Essai: true, TVA: "france"}}
+		Pay: config.Paiement{Essai: true}}
 }
 
 func TestSetupPaiementDesactive(t *testing.T) {
@@ -58,26 +58,6 @@ func TestSetupPaiement(t *testing.T) {
 	}
 	if p.svc.Jetons() == nil {
 		t.Fatal("jetons absents")
-	}
-}
-
-// Régime OSS : refusé ici aussi (config.FromEnv le refuse déjà), avec un message pour
-// l'exploitant, avant d'ouvrir (donc de créer) paiements.db ; de même un régime inconnu.
-func TestSetupPaiementOSS(t *testing.T) {
-	for nom, change := range map[string]func(*config.Config){
-		"oss":          func(c *config.Config) { c.Pay.TVA = "oss" },
-		"TVA inconnue": func(c *config.Config) { c.Pay.TVA = "belgique" },
-	} {
-		cfg := cfgPaiement(t)
-		change(&cfg)
-		p, err := setupPaiement(cfg)
-		var montre shownError
-		if err == nil || p != nil || !errors.As(err, &montre) || err.Error() == "" {
-			t.Fatal(nom, p, err)
-		}
-		if _, err := os.Stat(filepath.Join(cfg.DataDir, "paiements.db")); !os.IsNotExist(err) {
-			t.Fatal(nom, ": paiements.db créée malgré le refus :", err)
-		}
 	}
 }
 

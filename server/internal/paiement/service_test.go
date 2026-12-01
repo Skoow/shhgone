@@ -41,8 +41,7 @@ type banc struct {
 	now time.Time
 }
 
-// nouveauBanc : service sous le régime « france » (la crypto, seul moyen, n'est pas vendue sous
-// le régime OSS : oss_crypto_test.go).
+// nouveauBanc : service avec un faux prestataire de cryptomonnaie (seul moyen, D42-44).
 func nouveauBanc(t testing.TB) *banc {
 	t.Helper()
 	db, err := OuvrirBase(filepath.Join(t.TempDir(), "paiements.db"))
@@ -51,7 +50,7 @@ func nouveauBanc(t testing.TB) *banc {
 	}
 	t.Cleanup(func() { db.Close() })
 	b := &banc{db: db, f: &faux{moyen: Crypto, url: "https://paie.example/c/1"}, now: time.Date(2026, 11, 19, 15, 4, 5, 0, time.UTC)}
-	b.s, err = NewService(Config{DB: db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: France,
+	b.s, err = NewService(Config{DB: db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test",
 		Prestataires: []Prestataire{b.f}})
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +102,7 @@ func TestCommanderDemande(t *testing.T) {
 	c := b.commander(t, passN(1), plusMois)
 	d := b.f.vu[0]
 	if d.Retour != "https://shhgone.test/pricing/return" || d.Webhook != "https://shhgone.test/api/payment/webhook/faux" ||
-		d.Ventilation.Taux != 2000 || d.Ventilation.HT != 583 || d.Ventilation.TVA != 117 || d.RenonciationHeure != b.now.Unix() {
+		d.Montant != 700 || d.RenonciationHeure != b.now.Unix() {
 		t.Fatalf("%+v", d)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "attente" || e.Offre != Plus || e.Fin != 0 {
@@ -713,11 +712,11 @@ func TestNewServiceRefus(t *testing.T) {
 	defer db.Close()
 	now := time.Now
 	f := &faux{moyen: Crypto}
-	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f}}); err != nil {
+	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}}); err != nil {
 		t.Fatal("configuration complète refusée", err)
 	}
 	// D42-52 : aucun prestataire (la production aujourd'hui) : accepté, rien de vendable.
-	s, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Regime: France, Emetteur: "x"})
+	s, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Emetteur: "x"})
 	if err != nil {
 		t.Fatal("service sans prestataire refusé", err)
 	}
@@ -731,13 +730,12 @@ func TestNewServiceRefus(t *testing.T) {
 		t.Fatal("jetons absents sans prestataire")
 	}
 	for _, c := range []Config{
-		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}},
-		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f, f}},
-		{DB: db, Now: now, Regime: France, Prestataires: []Prestataire{f}},
+		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f, f}},
+		{DB: db, Now: now, Prestataires: []Prestataire{f}},
 		// Moyens retirés (1 et 2, D42-44) ou inconnus : aucun prestataire ne s'y branche.
-		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 1}}},
-		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 2}}},
-		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 0}}},
+		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 1}}},
+		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 2}}},
+		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 0}}},
 	} {
 		if _, err := NewService(c); err == nil {
 			t.Errorf("%+v accepté", c)

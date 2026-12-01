@@ -52,11 +52,13 @@ var (
 
 // Demande : ce que le prestataire reçoit pour créer sa page de paiement (rien de personnel).
 type Demande struct {
-	Commande    Commande
-	Formule     Formule
-	Ventilation Ventilation
-	Retour      string // <SHH_ORIGIN>/pricing/return
-	Webhook     string // <SHH_ORIGIN>/api/payment/webhook/<prestataire>
+	Commande Commande
+	Formule  Formule
+	// Montant : prix du catalogue en centimes d'euro, sans TVA (franchise en base de TVA, art.
+	// 293 B du CGI, D42-53 : aucun régime de TVA à choisir).
+	Montant int64
+	Retour  string // <SHH_ORIGIN>/pricing/return
+	Webhook string // <SHH_ORIGIN>/api/payment/webhook/<prestataire>
 	// RenonciationHeure : secondes Unix de la commande (case cochée), preuve gardée par le
 	// prestataire avec la transaction (conception §9.4).
 	RenonciationHeure int64
@@ -109,7 +111,6 @@ type Config struct {
 	DB      *sql.DB
 	Now     func() time.Time
 	Origine string // SHH_ORIGIN
-	Regime  Regime
 	// Prestataires : aucun en production (D42-52 : aucune vente) ; les tests en posent un faux.
 	Prestataires []Prestataire
 	// Emetteur : issuer_name des jetons anonymes (hôte de SHH_ORIGIN) ; vide : pas de jetons.
@@ -121,7 +122,6 @@ type Service struct {
 	db      *sql.DB
 	now     func() time.Time
 	origine string
-	regime  Regime
 	prest   [4]Prestataire // indexé par Moyen
 	jetons  *Jetons
 
@@ -166,10 +166,10 @@ func (s *Service) nRecentes(now time.Time) int64 {
 // NewService : chaque prestataire une seule fois ; aucun (D42-52) : rien n'est vendable, le
 // reste (pass, jetons, accès offerts, révocation à la main) fonctionne.
 func NewService(c Config) (*Service, error) {
-	if c.DB == nil || c.Now == nil || c.Origine == "" || c.Regime == 0 {
+	if c.DB == nil || c.Now == nil || c.Origine == "" {
 		return nil, errors.New("paiement : configuration incomplète")
 	}
-	s := &Service{db: c.DB, now: c.Now, origine: c.Origine, regime: c.Regime}
+	s := &Service{db: c.DB, now: c.Now, origine: c.Origine}
 	if c.Emetteur != "" {
 		s.jetons = NouveauxJetons(c.DB, c.Now, c.Emetteur)
 	}
@@ -186,10 +186,7 @@ func NewService(c Config) (*Service, error) {
 // Jetons : émission et dépense des jetons anonymes (nil sans Emetteur).
 func (s *Service) Jetons() *Jetons { return s.jetons }
 
-// Regime : régime de TVA choisi par l'exploitant (SHH_TVA).
-func (s *Service) Regime() Regime { return s.regime }
-
-// Moyens proposés : la crypto, ou aucun (aucun prestataire, D42-52 ; régime OSS, voir vendable).
+// Moyens proposés : la crypto, ou aucun (aucun prestataire, D42-52).
 func (s *Service) Moyens() []Moyen {
 	if s.vendable(Crypto) {
 		return []Moyen{Crypto}
@@ -197,12 +194,9 @@ func (s *Service) Moyens() []Moyen {
 	return nil
 }
 
-// vendable : le moyen m peut prendre une nouvelle commande. Jamais sous le régime OSS
-// (conception §9.1) : il exige la TVA du pays de l'acheteur, que le service ne demande plus
-// (D42-45). Le prestataire reste inscrit pour ses webhooks (PrestataireDe) : un paiement tardif
-// ou un remboursement d'une commande passée avant le changement de régime est traité.
+// vendable : le moyen m peut prendre une nouvelle commande (son prestataire est configuré).
 func (s *Service) vendable(m Moyen) bool {
-	return m == Crypto && s.prest[m] != nil && s.regime != OSS
+	return m == Crypto && s.prest[m] != nil
 }
 
 // Prestataire du webhook nommé (nil : inconnu ou non configuré).
@@ -231,10 +225,6 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, renonciation
 		return "", ErrSuspendu
 	}
 	pr := s.prest[f.Moyen]
-	v, err := Ventiler(s.regime, Prix(f.Offre, f.Jours))
-	if err != nil {
-		return "", err
-	}
 	c, err := nouvelleCommande()
 	if err != nil {
 		return "", err
@@ -265,7 +255,7 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, renonciation
 		return "", err
 	}
 	s.compterRecente(now, 1)
-	ses, err := pr.Creer(ctx, Demande{Commande: c, Formule: f, Ventilation: v,
+	ses, err := pr.Creer(ctx, Demande{Commande: c, Formule: f, Montant: Prix(f.Offre, f.Jours),
 		Retour: s.origine + "/pricing/return", Webhook: s.origine + "/api/payment/webhook/" + pr.Nom(),
 		RenonciationHeure: now.Unix()})
 	if err == nil && !adressePermise(ses.URL, pr.Origines()) {

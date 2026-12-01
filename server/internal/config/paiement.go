@@ -14,9 +14,14 @@ import (
 // Aucune variable de prestataire n'est lue (deploy/commun.sh refuse les fichiers secrets des
 // anciens prestataires laissés sur un serveur).
 type Paiement struct {
-	Essai bool   // SHH_PAIEMENT_ESSAI=1 : base marquée « essai » (paiements.db d'essai)
-	TVA   string // SHH_TVA : franchise, france ou oss
+	Essai bool // SHH_PAIEMENT_ESSAI=1 : base marquée « essai » (paiements.db d'essai)
 }
+
+// ErrTVARetiree : SHH_TVA a été retiré (D42-53, 1er décembre 2026 : franchise en base de TVA,
+// art. 293 B du CGI, aucun régime à choisir). Une valeur encore posée fait refuser le démarrage,
+// jamais ignorée en silence : elle vient d'un déploiement ancien (comme sansEmail).
+var ErrTVARetiree = errors.New("SHH_TVA a été retiré le 1er décembre (D42-53 : franchise en base de TVA, aucun réglage) ; " +
+	"effacer la ligne SHH_TVA de deploy/.env")
 
 // paiementFromEnv : comme comptesFromEnv, toute valeur posée est vérifiée même désactivé ; les
 // règles de cohérence ne s'appliquent qu'avec SHH_PAIEMENT=1. Aucun fichier n'est lu ici.
@@ -29,24 +34,11 @@ func paiementFromEnv(c *Config) error {
 	if p.Essai, err = bit("SHH_PAIEMENT_ESSAI"); err != nil {
 		return err
 	}
-	switch v := os.Getenv("SHH_TVA"); v {
-	case "", "franchise", "france", "oss":
-		p.TVA = v
-	default:
-		return fmt.Errorf("SHH_TVA invalide (franchise, france ou oss): %q", v)
+	if os.Getenv("SHH_TVA") != "" {
+		return ErrTVARetiree
 	}
-	if !c.Paiement {
-		return nil
-	}
-	switch {
-	case c.Origin == "":
+	if c.Paiement && c.Origin == "" {
 		return errors.New("SHH_PAIEMENT=1 exige SHH_ORIGIN (émetteur des jetons, liens des accès offerts)")
-	case p.TVA == "":
-		return errors.New("SHH_PAIEMENT=1 exige SHH_TVA (franchise, france ou oss : régime de TVA choisi par l'exploitant)")
-	case p.TVA == "oss":
-		// Sous le régime OSS, un paiement en crypto ne donne qu'une preuve de localisation sur les
-		// deux exigées (conception §9.1) : rien ne serait vendable, même avec BTCPay.
-		return errors.New("SHH_PAIEMENT=1 avec SHH_TVA=oss : aucun moyen de paiement vendable (la crypto, seul moyen, n'est pas vendue sous le régime OSS)")
 	}
 	return nil
 }

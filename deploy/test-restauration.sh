@@ -267,7 +267,7 @@ arreter
 # --- 7. paiements.db ---------------------------------------------------------------------------------
 : >"$work/srv.stdout"
 env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
-	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 SHH_TVA=franchise \
+	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 \
 	setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 	>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 pid_srv=$!

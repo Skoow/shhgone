@@ -127,8 +127,8 @@ services:
       # Pass des offres Plus et Pro (conception du paiement, docs/conception/specs/
       # 2026-11-19-paiement-design.md). D42-52 : AUCUN prestataire, donc aucune vente, tant que
       # le BTCPay Server hébergé par nous n'est pas conçu et codé. Activé ("1") : pass, jetons
-      # anonymes, accès offerts et révocation à la main seulement (paiements.db) ; deploy.sh
-      # refuse d'installer sans SHH_TVA. Comme SHH_COMPTES : la valeur de production est ici
+      # anonymes, accès offerts et révocation à la main seulement (paiements.db). Aucun réglage
+      # de TVA (D42-53 : franchise en base). Comme SHH_COMPTES : la valeur de production est ici
       # (le chiffre après « :- », fichier relu, commité), jamais dans .env. SHH_PAIEMENT_SERVI et SHH_PAIEMENT_ESSAI_SERVI
       # sont posées par deploy.sh : cette valeur, sauf en préproduction (SHH_PREPROD=1), où
       # SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de deploy/.env la remplacent (README §15).
@@ -136,7 +136,6 @@ services:
       # "1" : base paiements.db marquée « essai » (préproduction) ; refusé par deploy.sh sans la
       # barrière de préproduction.
       SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"
-      SHH_TVA: ${SHH_TVA:-}
     networks:
       interne:
         ipv4_address: 172.30.53.2

@@ -112,7 +112,7 @@ func TestOffrirJamaisPSurDisque(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	s, err := NewService(Config{DB: db, Now: time.Now, Origine: "https://shhgone.test", Regime: France,
+	s, err := NewService(Config{DB: db, Now: time.Now, Origine: "https://shhgone.test",
 		Prestataires: []Prestataire{&faux{moyen: Crypto}}})
 	if err != nil {
 		t.Fatal(err)

@@ -83,8 +83,8 @@ type Config struct {
 	AndroidPaquet     string   // SHH_ANDROID_APP_PACKAGE
 	AndroidEmpreintes []string // SHH_ANDROID_APP_SHA256
 	// Paiement (SHH_PAIEMENT=1, conception du paiement §10) : vente de Plus et Pro. Désactivé
-	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN, SHH_TVA
-	// et au moins un prestataire complet (Pay).
+	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN
+	// (Pay). Aucun prestataire aujourd'hui (D42-52) ; aucun réglage de TVA (D42-53).
 	Paiement bool
 	Pay      Paiement
 }

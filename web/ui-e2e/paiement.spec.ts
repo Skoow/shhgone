@@ -82,7 +82,8 @@ test("Retour sans commande ; accès offert rangé par son lien ; capture", async
 
 test("Le vrai serveur : GET /api/payment (aucun moyen, « bientot »), commande refusée, état d'un pass inconnu, ni route d'arrêt ni webhook", async ({ shh, request }) => {
   const o = await (await request.get(shh.origin + "/api/payment")).json();
-  expect(o).toEqual({ v: 1, moyens: [], vente: "bientot", bientot: [], tva: { regime: "france", taux: 2000 } });
+  // D42-53 : plus de régime de TVA dans l'offre (franchise en base, aucun réglage).
+  expect(o).toEqual({ v: 1, moyens: [], vente: "bientot", bientot: [] });
   // Aucune commande possible (aucun moyen) ; une commande qui porte encore un pays est refusée aussi.
   const pass = Buffer.alloc(32, 5).toString("base64url");
   for (const data of [

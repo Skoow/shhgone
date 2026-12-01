@@ -22,23 +22,8 @@ export type Moyen = "crypto";
 export const MOYENS: readonly Moyen[] = ["crypto"];
 export type OffrePayante = "plus" | "pro";
 
-/**
- * Régime de TVA du vendeur et taux appliqué à toutes les ventes (points de base : 0 en franchise,
- * 2000 = 20 % en « france »), pour la note de vente. D42-45 : un seul taux, plus de table par
- * lieu de l'acheteur.
- */
-export type Tva = { regime: "franchise" | "france" | "oss"; taux: number };
-export type OffreServeur = { moyens: Moyen[]; bientot: string[]; tva: Tva | null };
-
-/** Régime et taux lus ; null si absents ou mal formés (la note de vente n'est alors pas proposée). */
-function tvaDe(o: unknown): Tva | null {
-  if (typeof o !== "object" || o === null) return null;
-  const { regime, taux } = o as Record<string, unknown>;
-  if (regime !== "franchise" && regime !== "france" && regime !== "oss") return null;
-  // Un entier seulement (une ancienne table par lieu, un nombre à virgule : mal formé).
-  if (typeof taux !== "number" || !Number.isSafeInteger(taux) || taux < 0 || taux > 10000) return null;
-  return { regime, taux };
-}
+/** Offre du serveur. Plus de régime de TVA (D42-53 : franchise en base, aucun réglage). */
+export type OffreServeur = { moyens: Moyen[]; bientot: string[] };
 
 /**
  * Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur. Vide depuis
@@ -91,7 +76,6 @@ export async function lireOffre(n: Net = netParDefaut()): Promise<OffreServeur |
   return {
     moyens: o.moyens.filter((m): m is Moyen => (MOYENS as readonly string[]).includes(m)),
     bientot: o.bientot,
-    tva: tvaDe(o.tva),
   };
 }
 

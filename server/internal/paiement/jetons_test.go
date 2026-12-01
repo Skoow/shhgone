@@ -96,7 +96,7 @@ func client(t testing.TB, spki []byte, emetteur string) (req []byte, finir func(
 func bancJetons(t testing.TB) (*banc, *Jetons) {
 	b := nouveauBanc(t)
 	var err error
-	b.s, err = NewService(Config{DB: b.db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: France,
+	b.s, err = NewService(Config{DB: b.db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test",
 		Prestataires: []Prestataire{b.f}, Emetteur: "shhgone.test"})
 	if err != nil {
 		t.Fatal(err)

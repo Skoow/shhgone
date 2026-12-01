@@ -77,8 +77,8 @@ export type StartOpts = {
   /**
    * Paiement activé (SHH_PAIEMENT=1, base d'essai, conception du paiement §10). D42-52 : aucun
    * prestataire, donc aucune vente (GET /api/payment : aucun moyen, « bientot ») ; pass, jetons
-   * anonymes et accès offerts seulement. Aucun secret, aucun appel sortant. Régime de TVA
-   * « france » (le serveur refuse de démarrer sous le régime OSS).
+   * anonymes et accès offerts seulement. Aucun secret, aucun appel sortant. Aucun réglage de
+   * TVA (D42-53 : franchise en base).
    */
   paiement?: true;
 };
@@ -118,7 +118,7 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
       Object.assign(salons, { SHH_ADMIN_LISTEN: `127.0.0.1:${p}`, SHH_ADMIN_TOKEN: c.admin });
     }
   }
-  if (opts.paiement) Object.assign(salons, { SHH_PAIEMENT: "1", SHH_PAIEMENT_ESSAI: "1", SHH_TVA: "france" });
+  if (opts.paiement) Object.assign(salons, { SHH_PAIEMENT: "1", SHH_PAIEMENT_ESSAI: "1" });
   if (opts.salons || opts.comptes) {
     if (opts.cleSalons === undefined) {
       secrets ??= mkdtempSync(join(tmpdir(), "shh-e2e-secrets-"));

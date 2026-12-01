@@ -6,7 +6,7 @@
   // de la personne ne prouve rien.
   import { href } from "../app/router.svelte";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { lireEtat, lireOffre, type EtatPaiement } from "../paiement/api";
+  import { lireEtat, type EtatPaiement } from "../paiement/api";
   import { telechargerNote } from "../paiement/note";
   import { garder, garderEtat, idbDuNavigateur, lirePasses, oublier, oublierEtat, type PassGarde } from "../paiement/pass";
 
@@ -62,19 +62,18 @@
   const jusqua = (fin: string) =>
     new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(Date.parse(fin + "T00:00:00Z") - 86400000));
 
-  // Note de vente (conception §9.3, S4) : assemblée ici ; seul GET /api/payment est lu (régime
-  // de TVA, public), rien n'est envoyé.
+  // Note de vente (conception §9.3, S4) : assemblée ici, sans aucune requête (franchise en base
+  // de TVA, D42-53 : plus de régime à lire sur le serveur).
   let noteErr = $state(false);
-  async function noteDeVente(): Promise<void> {
+  function noteDeVente(): void {
     noteErr = false;
-    const o = await lireOffre();
     const x = g;
     // Accès offert : rien n'a été vendu, aucune note.
-    if (!x || x.moyen === "offert" || !e?.fin || !o?.tva) {
+    if (!x || x.moyen === "offert" || !e?.fin) {
       noteErr = true;
       return;
     }
-    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, tva: o.tva, maintenant: Date.now() });
+    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, maintenant: Date.now() });
   }
 
   async function oublierCommande(): Promise<void> {

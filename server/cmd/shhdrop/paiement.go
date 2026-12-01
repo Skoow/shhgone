@@ -30,14 +30,6 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 		return nil, nil
 	}
 	p := cfg.Pay
-	regime, ok := paiement.RegimeDe(p.TVA)
-	if !ok {
-		return nil, shown("SHH_TVA invalide")
-	}
-	// Refus avant d'ouvrir (donc de créer) paiements.db ; config.FromEnv les refuse déjà.
-	if regime == paiement.OSS {
-		return nil, shown("SHH_PAIEMENT=1 avec SHH_TVA=oss : aucun moyen de paiement vendable (la crypto n'est pas vendue sous le régime OSS)")
-	}
 	db, err := paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db"))
 	if errors.Is(err, paiement.ErrBasePlusRecente) {
 		return nil, shown(err.Error())
@@ -57,7 +49,7 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 	if h, _, err := net.SplitHostPort(emetteur); err == nil {
 		emetteur = h
 	}
-	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Regime: regime, Emetteur: emetteur})
+	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Emetteur: emetteur})
 	if err != nil {
 		db.Close()
 		return nil, err

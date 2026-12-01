@@ -20,8 +20,8 @@
 
 | | Plus | Pro |
 |---|---|---|
-| Prix mensuel (TTC) | 7 € | 20 € |
-| Prix annuel (TTC) | 70 € | 200 € |
+| Prix mensuel (sans TVA, franchise, D42-53) | 7 € | 20 € |
+| Prix annuel (sans TVA, franchise, D42-53) | 70 € | 200 € |
 | Taille par partage | 10 Go | 30 Go |
 | Durée d'un partage | 2 ou 3 jours | 2, 3 ou 7 jours |
 | Ouvertures | jusqu'à 10 | jusqu'à 20 |
@@ -186,8 +186,9 @@ Même format : `P` en base64url, en-tête `X-Shh-Pass`, mêmes routes ; stockage
 
 ### 9.1 TVA
 
-- Régime **choisi explicitement** par l'exploitant : `SHH_TVA=franchise|france` (aucune valeur par défaut). **`oss` est refusé** avec le paiement activé (par le serveur et par `deploy.sh`) : un paiement en cryptomonnaie ne donne qu'une preuve de localisation sur les deux exigées par ce régime (S3). Au-delà du seuil de 10 000 € de ventes vers d'autres pays de l'UE : voir `docs/juridique/avant-la-vente.md`.
-- **Prix TTC identiques pour tous** ; franchise : aucune TVA (« TVA non applicable, art. 293 B du CGI ») ; `france` : TVA française (20 %) sur toutes les ventes (D42-45). Calcul en centimes : HT = arrondi au plus proche de TTC × 10 000 / (10 000 + taux en points de base), TVA = TTC − HT (`server/internal/paiement/tva.go`, `Ventiler`).
+- **Franchise en base de TVA, sans réglage (D42-53, décision du propriétaire du 1er décembre 2026)** : le vendeur ne facture aucune TVA (art. 293 B du CGI). Plus aucun régime à choisir : les anciens régimes `franchise`, `france` et `oss`, leur variable, le calcul HT/TVA (`tva.go`, `Ventiler`) et le champ `tva` de `GET /api/payment` sont retirés. Une ancienne valeur de la variable du régime encore posée fait refuser `deploy.sh` (`deploy/commun.sh`) et le démarrage du serveur (`config/paiement.go`, `ErrTVARetiree`), avec un message qui dit de l'effacer.
+- **Prix identiques pour tous, sans TVA** : le prestataire reçoit le prix du catalogue (`Demande.Montant`, centimes) ; la note de vente porte ce prix et la mention « TVA non applicable, art. 293 B du CGI », sans ventilation HT/TVA, sans taux, sans numéro de TVA intracommunautaire.
+- **Risque (gravité moyenne, légal)** : la franchise ne vaut que **sous le seuil de chiffre d'affaires de l'article 293 B** ; au-delà, la TVA est due quel que soit le moyen de paiement (cryptomonnaie comprise), et pour un service numérique vendu à un particulier elle dépend de son pays (que le site ne demande plus, D42-45). À voir avec le comptable **avant l'ouverture des ventes** ; dépasser le seuil exigerait une nouvelle décision et du code (`docs/juridique/avant-la-vente.md`).
 
 ### 9.2 Registre et conservation
 
@@ -196,11 +197,11 @@ Même format : `P` en base64url, en-tête `X-Shh-Pass`, mêmes routes ; stockage
 ### 9.3 Factures et note de vente
 
 - France, particulier : note obligatoire pour une prestation d'au moins 25 € TTC, sinon sur demande. **Les numéros de facture sont tenus dans l'outil comptable de l'exploitant** (S18).
-- **Note de vente sur l'appareil (S4)** : sur `/pricing/return`, paiement reçu, « Télécharger la note de vente » produit un fichier HTML autonome assemblé sur l'appareil (`web/src/paiement/note.ts`) : offre, période, « cryptomonnaie », date de commande, fin du pass, régime et taux publiés par `GET /api/payment`. Aucune requête n'emporte de montant ni d'identité. Mentions du vendeur en « [À COMPLÉTER] » (`VENDEUR`) : tant qu'elles le sont, `deploy.sh` refuse un paiement réel. Aucune note pour un accès offert.
+- **Note de vente sur l'appareil (S4)** : sur `/pricing/return`, paiement reçu, « Télécharger la note de vente » produit un fichier HTML autonome assemblé sur l'appareil (`web/src/paiement/note.ts`) : offre, période, « cryptomonnaie », date de commande, fin du pass, prix sans TVA et mention de la franchise (D42-53). Aucune requête (plus de régime à lire sur le serveur) ; aucune n'emporte de montant ni d'identité. Mentions du vendeur en « [À COMPLÉTER] » (`VENDEUR`) : tant qu'elles le sont, `deploy.sh` refuse un paiement réel. Aucune note pour un accès offert.
 
 ### 9.4 Droit de la consommation
 
-- Information précontractuelle et **CGV** accessibles avant le paiement ; prix TTC, durée, paiement unique sans reconduction.
+- Information précontractuelle et **CGV** accessibles avant le paiement ; prix (sans TVA, franchise), durée, paiement unique sans reconduction.
 - **Rétractation 14 jours** (L221-18) : accès immédiat demandé par une case **non cochée** et renonciation expresse (L221-28 13°) ; sans case cochée, le bouton reste inactif (**DP-10, avis du juriste requis**). La preuve (renonciation et son heure) devra être transmise au serveur de paiement avec la transaction (à concevoir, §4).
 - **Médiateur de la consommation** (L612-1) : nom et adresse dans les CGV et les mentions légales.
 
@@ -216,9 +217,8 @@ Désactivé par défaut : sans `SHH_PAIEMENT=1`, seule `GET /api/payment` répon
 
 | Variable | Rôle |
 |---|---|
-| `SHH_PAIEMENT` | `1` : pass, jetons anonymes, accès offerts et révocation à la main (`paiements.db`) ; exige `SHH_ORIGIN` (émetteur des jetons, liens des accès offerts) et `SHH_TVA`. **Aucune vente** : aucun prestataire (D42-52) |
+| `SHH_PAIEMENT` | `1` : pass, jetons anonymes, accès offerts et révocation à la main (`paiements.db`) ; exige `SHH_ORIGIN` (émetteur des jetons, liens des accès offerts). **Aucune vente** : aucun prestataire (D42-52) |
 | `SHH_PAIEMENT_ESSAI` | `1` : base d'essai (refus de démarrer en réel sur une base d'essai et inversement, S23) |
-| `SHH_TVA` | `franchise` ou `france` ; `oss` refusé avec le paiement (§9.1) |
 
 Aucune variable ni aucun secret de prestataire n'est lu ; d'anciens fichiers secrets ou variables de prestataires laissés sur un serveur font refuser l'installation (`deploy/commun.sh`, `deploy/README.md` §13). **Sortie réseau** : le serveur n'a **aucune route vers Internet** (`compose.yaml`, réseau `internal`), même paiement activé ; plus aucun relais de paiement (`make test-sortie`).
 
@@ -235,7 +235,7 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 | `appel_audio`, `appel_video` | oui (DP-14) | oui | **fait** (24 novembre) |
 
 - Le droit d'appel est un droit **du salon**, ouvert par le premier membre qui lance un appel avec un jeton d'une offre qui le comprend, pour tous les membres jusqu'à la fin du salon ; sans jeton, 402 `offre_requise`. **Paiement fermé : aucun appel** (S22).
-- `GET /api/payment` : `{ "v": 1, "moyens": [...], "vente": "ouverte" | "bientot", "bientot": [...], "tva": { "regime", "taux" } }` (`tva` seulement avec `SHH_PAIEMENT=1`) ; aujourd'hui `"moyens": []` et `"vente": "bientot"`. Un champ ou un droit inconnu est ignoré par un client ancien.
+- `GET /api/payment` : `{ "v": 1, "moyens": [...], "vente": "ouverte" | "bientot", "bientot": [...] }` (plus de champ `tva` depuis D42-53 ; un client ancien qui l'attendait ne propose simplement pas de note de vente) ; aujourd'hui `"moyens": []` et `"vente": "bientot"`. Un champ ou un droit inconnu est ignoré par un client ancien.
 - **Limites payantes** appliquées côté site et côté serveur (`share/tier.go`, paliers `engine/vectors/v5-paliers.json`), quotas du jour à part pour le payant, plafond de sortie par partage (`SHH_SHARE_EGRESS_MAX`). Pas encore faits : `premiere_ouverture`, salons payants, réserve de stockage séparée.
 
 ## 12. Chaîne d'approvisionnement
@@ -248,12 +248,12 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 **Avant la première vente** :
 
 1. La conception, l'installation et l'essai du **BTCPay Server** (§4), puis son branchement.
-2. Statut, SIREN, numéro de TVA intracommunautaire (sauf franchise), **choix du régime de TVA** (`SHH_TVA`).
+2. Statut, SIREN ; **franchise en base de TVA confirmée par le comptable** (D42-53 ; seuil de l'art. 293 B du CGI, §9.1).
 3. Mentions légales d'un professionnel, **CGV**, médiateur de la consommation, texte exact de la renonciation, page Confidentialité complétée (ce que voit le BTCPay Server).
 4. Comptable : registre des ventes et factures, traitement des paiements en cryptomonnaie (valeur en euros à la date de réception).
 5. Validation des DP et des signalements ci-dessous.
 6. **Mentions de la note de vente** (`VENDEUR`, `web/src/paiement/note.ts`).
-7. **Activation** : `SHH_PAIEMENT: "1"` dans `deploy/compose.yaml`, commité ; `SHH_TVA` dans `deploy/.env` ; sauvegarde du §12.4 en place le même jour.
+7. **Activation** : `SHH_PAIEMENT: "1"` dans `deploy/compose.yaml`, commité ; sauvegarde du §12.4 en place le même jour.
 8. `cargo audit` sur `engine/Cargo.lock` et `govulncheck` sur `server/`.
 
 ## 14. Décisions par défaut
@@ -279,7 +279,7 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 |---|---|---|---|---|
 | S1 | **corrigée** (D42-52) | `deploy/compose.yaml` | Sortie réseau du paiement | Plus aucune sortie : aucun prestataire ni relais ; à reprendre avec la conception du BTCPay Server |
 | S2 | **corrigée pour les partages** | `server/internal/share` | Limites Plus/Pro | Fait (§11) ; restent `premiere_ouverture` et les salons payants : ne pas les annoncer comme disponibles |
-| S3 | Élevée, légal ; **corrigée** | §9.1 | Crypto : une seule preuve de localisation | `oss` refusé avec le paiement ; avis du comptable au passage du seuil |
+| S3 | Élevée, légal ; **corrigée** | §9.1 | Crypto : une seule preuve de localisation | `oss` refusé avec le paiement ; depuis D42-53, plus aucun régime de TVA (franchise en base) : avis du comptable au passage du seuil de l'art. 293 B |
 | S4 | Élevée, légal | §9.3 | Note obligatoire dès 25 € TTC | Note de vente sur l'appareil ; mentions du vendeur à compléter ; série continue chez l'exploitant (S18) |
 | S6 | Moyenne, confidentialité | §3 | Données du paiement + notre base : qui a payé quel pass (pas quels partages) | Assumé ; dit sur la page Confidentialité ; purge §5.7 |
 | S7 | **tranchée** (A1) | §6.3 | Paiement dans les apps | Aucun achat dans les apps |
@@ -294,4 +294,4 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 | S22 | Élevée, exploitation | §10, §11 | Paiement fermé : plus personne ne peut appeler, sauf avec un accès offert | Voulu et dit ; ouvrir le paiement (BTCPay) |
 | S23 | **corrigée** | §5.1 | Pass d'essai valables en réel | Base marquée à sa création ; base d'essai à écarter (`deploy/README.md` §13.2) |
 | S25 | **corrigée** | §6.1, §7 | Commande payée restée « en attente » sur l'appareil | `formulesDisponibles` la range comme payée |
-| S26 | Faible, exactitude (D42-52) | §5.8, `OffersGift.svelte` | Un accès offert ouvert par son lien n'a pas de date de fin connue sur l'appareil jusqu'à la relecture de l'état | À corriger si voulu : garder l'état lu par la page d'accès offert |
+| S26 | Faible, exactitude (D42-52) ; **corrigé le 1er décembre 2026** | §5.8, `OffersGift.svelte` | Un accès offert ouvert par son lien n'avait pas de date de fin connue sur l'appareil jusqu'à la relecture de l'état (« date de fin inconnue sur cet appareil » sur la carte « Votre compte ») : la page rangeait le pass par `garder()`, qui oublie l'état gardé, sans jamais appeler `garderEtat()` avec l'état qu'elle venait de lire (contrairement à `OffersReturn.svelte` après un achat) | L'état lu est gardé pour la journée (`garderEtat`, sur l'enregistrement neuf ou déjà rangé) ; tests `OffersGift.test.ts` (S26) et Playwright `partages.spec.ts` (date exigée) |

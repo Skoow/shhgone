@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { b64u } from "../engine/pure";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { setLang } from "../i18n/i18n.svelte";
-import { garder, lirePasses, nouvelId } from "../paiement/pass";
+import { garder, lireEtatGarde, lirePasses, nouvelId } from "../paiement/pass";
+import { offresDe } from "../account/offres";
 import OffersGift from "./OffersGift.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -173,5 +174,30 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));
     expect(await lirePasses(idb)).toHaveLength(1);
+  });
+
+  // S26 : l'état lu à l'ouverture est gardé pour la journée, comme au retour d'un achat
+  // (OffersReturn) : la carte « Votre compte » (offresDe, lecture locale seulement) connaît la date
+  // de fin tout de suite, au lieu de « date de fin inconnue sur cet appareil » jusqu'au lendemain.
+  it("S26 : état lu gardé sur l'appareil ; la carte du compte connaît la date de fin sans autre requête", async () => {
+    const auj = new Date().toISOString().slice(0, 10);
+    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"] });
+    ouvrir("#" + P, { net: s.net });
+    flushSync();
+    await vi.waitFor(() => expect(vue()).toBe("ok"));
+    const [g] = await lirePasses(idb);
+    await vi.waitFor(async () => expect(await lireEtatGarde(idb, g!.id)).toEqual({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], jour: auj }));
+    expect(await offresDe([g!], (id) => lireEtatGarde(idb, id), auj)).toEqual([{ id: g!.id, offre: "pro", fin: DEMAIN_AN, offert: true }]);
+    expect(s.appels).toHaveLength(1);
+  });
+
+  it("S26 : lien rouvert, pass déjà rangé : l'état lu est gardé sur l'enregistrement existant", async () => {
+    const id = nouvelId();
+    await garder(idb, { id, pass, offre: "pro", jours: 365, moyen: "offert", enAttente: false, cree: 1 });
+    expect(await lireEtatGarde(idb, id)).toBeNull();
+    ouvrir("#" + P, { net: serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN }).net });
+    flushSync();
+    await vi.waitFor(() => expect(vue()).toBe("ok"));
+    await vi.waitFor(async () => expect((await lireEtatGarde(idb, id))?.fin).toBe(DEMAIN_AN));
   });
 });

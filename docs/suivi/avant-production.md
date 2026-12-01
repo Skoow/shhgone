@@ -52,9 +52,9 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
 
 ## 6. Paiement et appels (après l'ouverture)
 
-- [ ] Régime de TVA choisi avec le comptable (`SHH_TVA`), CGV relues, médiateur de la consommation, mentions du vendeur dans `web/src/paiement/note.ts` (tant qu'elles portent « [À COMPLÉTER] », `deploy.sh` refuse un paiement réel).
+- [ ] Franchise en base de TVA confirmée avec le comptable (D42-53 : aucun réglage ; seuil de l'art. 293 B du CGI à surveiller), CGV relues, médiateur de la consommation, mentions du vendeur dans `web/src/paiement/note.ts` (tant qu'elles portent « [À COMPLÉTER] », `deploy.sh` refuse un paiement réel).
 - [ ] **D42-44, D42-52 (1er décembre)** : paiement unique en cryptomonnaie seulement, uniquement par un **BTCPay Server hébergé par nous** ; plus aucun prestataire dans le code, aucun paiement possible (offres payantes « Bientôt »). Reste à faire avant toute vente : concevoir puis installer le BTCPay Server (sur cette machine, isolé du site : mémoire à vérifier avec `sudo deploy/etat.sh`) et coder son branchement (interface `Prestataire`, route de webhook, origine de redirection du site) ; choisir les monnaies (Bitcoin d'abord, conseillé).
-- [ ] Régime de TVA : **pas `oss`** avec la crypto (le serveur le refuse) : voir `docs/juridique/avant-la-vente.md`.
+- [ ] TVA (D42-53) : franchise en base, sans réglage ; au-delà du seuil de l'art. 293 B du CGI, la TVA serait due (crypto comprise) : voir `docs/juridique/avant-la-vente.md`. Effacer de `deploy/.env` l'ancienne ligne du régime de TVA, s'il en reste une (refusée par `deploy.sh` et par le serveur, qui disent laquelle).
 - [ ] En préproduction, avec le BTCPay Server : achat, retour « Paiement reçu », envoi Plus ou Pro, paiement partiel ou en retard, remboursement fait à la main (révocation par `shhdrop admin paiement revoquer`).
 - [ ] Appels : ports du relais ouverts (README §14), puis un appel audio et vidéo **entre deux réseaux différents** (4G et Wi-Fi), sur téléphone.
 - [ ] Passage au réel : README §13 (base d'essai écartée) ; retirer l'étiquette « bientôt » de `web/src/ui/OffersStrip.svelte`.

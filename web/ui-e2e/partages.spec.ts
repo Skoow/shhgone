@@ -225,9 +225,9 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ok", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
   // Accès offert Pro pour 30 jours (aide passOffert, D42-52 : aucune vente) : l'offre, rien à
-  // gérer. La page d'accès offert ne garde pas l'état lu : la date de fin n'est connue sur
-  // l'appareil qu'après une lecture de l'état (une fois par jour).
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert (jusqu'au \d{1,2} \S+ \d{4}|\(date de fin inconnue sur cet appareil\))$/);
+  // gérer. La page d'accès offert garde l'état lu (S26, corrigé le 1er décembre 2026) : la date de
+  // fin est connue sur l'appareil tout de suite, jamais « date de fin inconnue ».
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
@@ -237,7 +237,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   const d = page.getByRole("dialog");
   await expect(d).toContainText("Supprimer définitivement votre compte");
   await expect(d.locator("[data-delete-dialog] li")).toHaveCount(3);
-  await expect(d).toContainText(/Votre accès offert Pro(, valable jusqu'au \d{1,2} \S+ \d{4},)? s'arrête aujourd'hui\./);
+  await expect(d).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, s'arrête aujourd'hui\./);
   // Rien n'a été payé : aucune phrase sur les remboursements.
   await expect(d.locator("[data-delete-refund]")).toHaveCount(0);
   await expect(d).not.toContainText(/[Tt]éléchargement/);
@@ -274,7 +274,7 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   });
   await aller(page, "/account");
   const carte = page.locator("[data-carte-compte]");
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert (jusqu'au \d{1,2} \S+ \d{4}|\(date de fin inconnue sur cet appareil\))$/);
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte.locator("[data-carte-arret]")).toHaveCount(0);
   await expect(bouton(page, "Arrêter l'abonnement")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);

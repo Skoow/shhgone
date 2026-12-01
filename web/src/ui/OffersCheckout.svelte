@@ -192,8 +192,8 @@
             {#if freeMonths > 0}<span class="gift">{t("price.freeMonths", { n: freeMonths })}</span>{/if}
           </label>
         </fieldset>
-        <!-- Prix affichés sans « TTC » à chaque ligne : dit une fois ici. -->
-        <p class="ttc" data-ttc>{t("offers.ttc")}</p>
+        <!-- Franchise en base de TVA (D42-53) : dit une fois ici, pas à chaque prix. -->
+        <p class="tva" data-tva>{t("offers.tva")}</p>
       </div>
       <fieldset class="tiers" aria-labelledby="{uid}-pick">
         {#each TIERS as x (x)}
@@ -394,7 +394,7 @@
     margin-block-start: 3px;
     color: var(--accent);
   }
-  .ttc {
+  .tva {
     margin: 0;
     color: var(--text-3);
     font-size: var(--fs-micro);

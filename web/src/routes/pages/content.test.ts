@@ -334,7 +334,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
   };
 
-  test("conditions de vente : prix TTC, partages inclus et durées lus dans le code, rétractation, paiement unique sans reconduction", () => {
+  test("conditions de vente : prix sans TVA (D42-53), partages inclus et durées lus dans le code, rétractation, paiement unique sans reconduction", () => {
     expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 700, An: 7000, JetonsPeriod: 30,/u);
     expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2000, An: 20000, JetonsPeriod: 100,/u);
     for (const comptes of [false, true]) {
@@ -353,8 +353,8 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /Ce n'est pas un abonnement : rien n'est prélevé ensuite/u,
         /en cryptomonnaie seulement/u,
         /« Télécharger la note de vente »/u,
-        /Le même prix TTC pour tous : votre pays n'est ni demandé ni gardé/u,
-        /comprend la TVA française si le vendeur y est soumis ; sinon, aucune TVA n'est appliquée\. La note de vente le dit/u,
+        /Le même prix pour tous : votre pays n'est ni demandé ni gardé/u,
+        /TVA non applicable, art\. 293 B du CGI \(franchise en base de TVA\) : aucune TVA n'est ajoutée\. La note de vente le dit/u,
         /L224-25-12/u,
       ])
         expect(f).toMatch(re);
@@ -372,13 +372,15 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /BTCPay Server, hosted by us/u,
         /“Download the sales receipt”/u,
         /The same price for everyone: your country is neither asked for nor kept/u,
-        /includes French VAT if the seller is subject to it; otherwise no VAT is applied\. The sales receipt says which/u,
+        /No VAT is charged: the seller is exempt from French VAT \(art\. 293 B of the French tax code\)\. The sales receipt says so/u,
       ])
         expect(e).toMatch(re);
       // D42-45 : plus de vente réservée à l'Union européenne, de TVA du pays de l'acheteur ni de pays déclaré.
       for (const lang of ["fr", "en"] as const)
         for (const page of ["conditions", "confidentialite"] as const)
           expect(texte(page, lang, comptes)).not.toMatch(/Union européenne seulement|live in the European Union|TVA de votre pays|your country's VAT|pays que vous déclarez|country you declare|pays déclaré|page sécurisée du prestataire|provider's secure page/iu);
+      // D42-53 : franchise en base de TVA ; plus de prix TTC ni de TVA française.
+      for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, comptes)).not.toMatch(/TTC|TVA française|including VAT|French VAT if/u);
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Nous ne vous demandons pas votre pays\./u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/We do not ask for your country\./u);
     }

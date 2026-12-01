@@ -51,15 +51,13 @@ describe("adresses de redirection", () => {
 });
 
 describe("couche HTTP du paiement", () => {
-  it("offre : moyens du serveur, TVA (régime et taux entier), aucun pays ; 404 ou réponse invalide : null", async () => {
+  it("offre : moyens du serveur, ni TVA ni pays ; 404 ou réponse invalide : null", async () => {
     const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "crypto", "inconnu"], bientot: ["appel_audio"] }));
-    expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], bientot: ["appel_audio"], tva: null });
-    const avec = { v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } };
-    expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } });
-    expect((await A.lireOffre(net(() => rep({ ...avec, tva: { regime: "franchise", taux: 0 } })).n))?.tva).toEqual({ regime: "franchise", taux: 0 });
-    // D42-45 : le taux est un entier (points de base) ; l'ancienne table par pays est mal formée.
-    for (const tva of [{ regime: "autre", taux: 0 }, { regime: "france", taux: 19.5 }, { regime: "france", taux: -1 }, { regime: "france", taux: 20000 }, { regime: "france", taux: "2000" }, { regime: "france", taux: { FR: 2000 } }, { regime: "france" }, "france"])
-      expect((await A.lireOffre(net(() => rep({ ...avec, tva })).n))?.tva).toBeNull();
+    expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], bientot: ["appel_audio"] });
+    const avec = { v: 1, moyens: ["crypto"], bientot: [] };
+    expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["crypto"], bientot: [] });
+    // D42-53 : un ancien serveur qui enverrait encore un régime de TVA : ignoré, jamais rendu.
+    expect(await A.lireOffre(net(() => rep({ ...avec, tva: { regime: "france", taux: 2000 } })).n)).toEqual({ moyens: ["crypto"], bientot: [] });
     // Un ancien serveur qui enverrait encore une liste de pays : elle est ignorée, jamais rendue.
     expect(await A.lireOffre(net(() => rep({ ...avec, pays: ["DE", "FR"] })).n)).not.toHaveProperty("pays");
     expect(seen[0]!.url).toBe("https://shh.test/api/payment");
@@ -67,7 +65,6 @@ describe("couche HTTP du paiement", () => {
     expect(seen[0]!.init.redirect).toBe("error");
     expect(await A.lireOffre(net(() => rep({ error: "not_found" }, 404)).n)).toBeNull();
     // D42-52 : réponse du serveur sans prestataire (aucun moyen, vente « bientot ») : fermé.
-    expect(await A.lireOffre(net(() => rep({ v: 1, moyens: [], vente: "bientot", bientot: [], tva: { regime: "france", taux: 2000 } })).n)).toBeNull();
     expect(await A.lireOffre(net(() => rep({ v: 1, moyens: [], vente: "bientot", bientot: [] })).n)).toBeNull();
     expect(await A.lireOffre(net(() => rep({ v: 2, moyens: [], pays: [], bientot: [] })).n)).toBeNull();
     expect(await A.lireOffre(net(() => Promise.reject(new Error("csp"))).n)).toBeNull();

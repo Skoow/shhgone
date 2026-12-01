@@ -1,11 +1,12 @@
 // Note de vente faite sur l'appareil, après un paiement reçu (conception du paiement §9.3, S4).
 // Rien ne part au serveur : la note est assemblée ici, à partir du pass gardé sur cet appareil
-// (offre, durée, moyen, date de commande), de l'état du pass (fin de la période) et du régime de
-// TVA publié par le serveur (GET /api/payment, aucun secret). Le serveur ne garde ni identité, ni
-// montant, et n'apprend pas qu'une note a été faite. Le lieu de l'acheteur n'est ni demandé ni
-// gardé (D42-45) : la note n'en dit rien.
+// (offre, durée, moyen, date de commande) et de l'état du pass (fin de la période). Le serveur ne
+// garde ni identité, ni montant, et n'apprend pas qu'une note a été faite. Le lieu de l'acheteur
+// n'est ni demandé ni gardé (D42-45) : la note n'en dit rien. TVA (D42-53, 1er décembre 2026) :
+// le vendeur est en franchise en base (art. 293 B du CGI), sans réglage : prix sans TVA, mention
+// légale de la franchise, ni ventilation, ni taux, ni numéro de TVA intracommunautaire.
 //
-// Mentions du vendeur qui dépendent (nom, adresse, SIREN, numéro de TVA,
+// Mentions du vendeur qui dépendent (nom, adresse, SIREN,
 // numéro de la série continue) : « [À COMPLÉTER] » tant qu'il ne les a pas fournies (conception
 // §13). Limite écrite : une série de numéros continue exige un registre tenu par le vendeur ;
 // la note porte une référence unique tirée sur l'appareil, pas un numéro de cette série.
@@ -15,14 +16,13 @@
 // dans le fichier : la règle de check-dist (aucune balise CSP dans un build de production, trace
 // de la démo) l'interdit ; rien dans la note n'en a besoin (aucun code, aucune adresse).
 import { PAID } from "../limits";
-import type { Moyen, OffrePayante, Tva } from "./api";
+import type { Moyen, OffrePayante } from "./api";
 
 /** Mentions du vendeur fournies par (conception §13) ; « [À COMPLÉTER] » sinon. */
 export const VENDEUR = {
   nom: "[À COMPLÉTER : nom ou dénomination du vendeur]",
   adresse: "[À COMPLÉTER : adresse du vendeur]",
   siren: "[À COMPLÉTER : SIREN]",
-  tva: "[À COMPLÉTER : numéro de TVA intracommunautaire]",
   numero: "[À COMPLÉTER : numéro de la série continue des factures du vendeur]",
 } as const;
 
@@ -38,29 +38,17 @@ export type NoteDonnees = {
   cree: number;
   /** Dernier jour du pass, exclu (AAAA-MM-JJ, UTC), donné par le serveur. */
   fin: string;
-  tva: Tva;
   /** Date de la note (millisecondes). */
   maintenant: number;
 };
 
-/** Prix TTC en centimes : celui de la page Offres (le serveur facture le même, offres.go). */
-export function prixTTC(offre: OffrePayante, jours: 30 | 365): number {
+/** Prix en centimes, sans TVA (franchise, D42-53) : celui de la page Offres (le serveur facture le même, offres.go). */
+export function prix(offre: OffrePayante, jours: 30 | 365): number {
   return (jours === 30 ? PAID[offre].month : PAID[offre].year) * 100;
-}
-
-/**
- * HT = arrondi au plus proche (moitié vers le haut) de TTC × 10 000 / (10 000 + taux), TVA =
- * TTC − HT : la règle du serveur (tva.go, Ventiler), en entiers. Taux en points de base.
- */
-export function ventiler(ttc: number, taux: number): { ht: number; tva: number } {
-  const d = 10000 + taux;
-  const ht = Math.floor((ttc * 10000 * 2 + d) / (2 * d));
-  return { ht, tva: ttc - ht };
 }
 
 const eur = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} €`;
 const jour = (ms: number) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(ms));
-const taux = (bp: number) => `${(bp / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NOMS: Record<OffrePayante, string> = { plus: "Shhgone Plus", pro: "Shhgone Pro" };
 const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie" };
@@ -75,7 +63,7 @@ export const nomFichier = (d: Pick<NoteDonnees, "maintenant">) => `note-de-vente
 
 /** Lignes de la note (texte, sans HTML) : testées telles quelles, puis mises en page. */
 export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vente: [string, string][]; mentions: string[] } {
-  const ttc = prixTTC(d.offre, d.jours);
+  const montant = prix(d.offre, d.jours);
   const finMs = Date.parse(d.fin + "T00:00:00Z");
   // Période de date à date (D42-43) : un mois ou un an du calendrier avant la fin, au quantième
   // de la commande (le 31 : dernier jour des mois plus courts), comme le serveur (ajouterMois).
@@ -83,10 +71,6 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
   const mois = f.getUTCFullYear() * 12 + f.getUTCMonth() - (d.jours === 30 ? 1 : 12);
   const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
   const debutMs = Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(new Date(d.cree).getUTCDate(), dernier));
-  // Franchise : aucune TVA ; « france » : TVA française au taux reçu du serveur, pour toutes les
-  // ventes. Autre régime (« oss », que le serveur ne vend plus) : rien n'est inventé.
-  const bp = d.tva.regime === "franchise" ? 0 : d.tva.regime === "france" ? d.tva.taux : undefined;
-  const v = bp === undefined ? null : ventiler(ttc, bp);
   const vente: [string, string][] = [
     ["Numéro", VENDEUR.numero],
     ["Référence", reference(d)],
@@ -97,25 +81,17 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
     ["Période", `du ${jour(debutMs)} au ${jour(finMs - JOUR_MS)} inclus`],
     ["Quantité", "1"],
     ["Moyen de paiement", MOYENS[d.moyen]],
+    // Franchise en base (D42-53) : un seul prix, sans TVA ; ni HT, ni TTC, ni taux.
+    ["Prix", eur(montant)],
+    ["Total", eur(montant)],
   ];
-  if (d.tva.regime === "franchise") {
-    vente.push(["Prix HT", eur(ttc)], ["TVA", "0,00 €"], ["Total TTC", eur(ttc)]);
-  } else if (v === null || bp === undefined) {
-    vente.push(["Prix HT", "[À COMPLÉTER]"], ["TVA", "[À COMPLÉTER]"], ["Total TTC", eur(ttc)]);
-  } else {
-    vente.push(["Prix unitaire HT", eur(v.ht)], [`TVA (${taux(bp)})`, eur(v.tva)], ["Total TTC", eur(ttc)]);
-  }
   const mentions = [
-    d.tva.regime === "franchise"
-      ? "TVA non applicable, art. 293 B du CGI."
-      : d.tva.regime === "france"
-        ? "TVA française."
-        : "TVA : [À COMPLÉTER].",
+    "TVA non applicable, art. 293 B du CGI.",
     "Paiement reçu : rien ne reste dû.",
     "Paiement unique : aucune reconduction, rien n'est prélevé ensuite.",
     "Note établie sur l'appareil du client à partir de sa commande ; le vendeur tient son propre registre des ventes.",
   ];
-  const vendeur = [VENDEUR.nom, VENDEUR.adresse, `SIREN : ${VENDEUR.siren}`, ...(d.tva.regime === "franchise" ? [] : [`TVA intracommunautaire : ${VENDEUR.tva}`])];
+  const vendeur = [VENDEUR.nom, VENDEUR.adresse, `SIREN : ${VENDEUR.siren}`];
   return { titre: "Note de vente", vendeur, vente, mentions };
 }
 

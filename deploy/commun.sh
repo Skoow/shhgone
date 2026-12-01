@@ -121,6 +121,9 @@ for v in $(compgen -v); do
 	# D42-52, 1er décembre 2026) : même règle.
 	SHH_STRIPE_* | SHH_PAYPAL_* | SHH_HOTE_STRIPE | SHH_HOTE_PAYPAL) die "deploy/.env : $v ne sert plus (Stripe et PayPal sont retirés) : l'ôter (README §13)" ;;
 	SHH_NOWPAYMENTS_* | SHH_HOTE_NOWPAYMENTS) die "deploy/.env : $v ne sert plus (NOWPayments est retiré) : l'ôter (README §13)" ;;
+	# Régime de TVA retiré (D42-53, 1er décembre 2026 : franchise en base, aucun réglage) ; le
+	# serveur refuserait aussi de démarrer.
+	SHH_TVA) die "deploy/.env : SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA (README §13)" ;;
 	esac
 done
 # rp.id des passkeys = hôte de SHH_ORIGIN (https://SHH_DOMAIN) : définitif, le changer rend
@@ -360,10 +363,6 @@ preflight() {
 	fi
 	refuser_secrets_retires
 	if [ "$paiement" = 1 ]; then
-		[ -n "${SHH_TVA:-}" ] || die "paiement activé : SHH_TVA manque dans deploy/.env (franchise ou france, README §13)"
-		# D42-44 : la crypto, seul moyen de paiement, n'est pas vendue sous le régime OSS (une seule
-		# preuve de localisation) ; le serveur refuserait de démarrer.
-		[ "${SHH_TVA}" != oss ] || die "paiement activé avec SHH_TVA=oss : aucun moyen de paiement vendable (la crypto n'est pas vendue sous le régime OSS) ; choisir franchise ou france, ou couper le paiement (README §13)"
 		# Vente réelle (pas en essai) : jamais avec une note de vente aux mentions du vendeur
 		# encore vides (web/src/paiement/note.ts, conception du paiement §13 point 12). Contrôle
 		# sur le dépôt d'où part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
