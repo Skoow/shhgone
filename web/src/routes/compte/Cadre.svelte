@@ -64,7 +64,7 @@
       </div>
     </section>
     <aside class="scene" aria-labelledby="scene-promesse" data-scene>
-      <p class="sur"><span class="pt" aria-hidden="true"></span>{t("account.scene.eyebrow")}</p>
+      <!-- Plus de surtitre « Compte par passkey » (retour du propriétaire, 1er décembre). -->
       <p class="promesse" id="scene-promesse">{t("account.scene.promise")}</p>
       <!-- Schéma : appareil (passkey), chiffré, serveur ; décor, dit par les points forts dessous. -->
       <div class="flux" aria-hidden="true">
@@ -273,22 +273,6 @@
     -webkit-mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     pointer-events: none;
-  }
-  .sur {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0;
-    color: var(--accent);
-    font-size: var(--fs-small);
-    font-weight: 600;
-  }
-  .pt {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 4px rgb(95 227 181 / 0.15);
   }
   .promesse {
     margin: 0;
@@ -526,7 +510,7 @@
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "panneau" "scene";
       min-height: 0;
-      margin-block-end: 0;
+      /* Collée au pied de page, comme sur ordinateur (aucune bande vide entre les deux). */
     }
     .scene {
       align-content: start;
@@ -534,7 +518,6 @@
       padding: var(--sp-5) var(--sp-4) var(--sp-6);
       box-shadow: inset 0 1px 0 var(--hair);
     }
-    .sur,
     .promesse,
     .panneau .sous.redit {
       display: none;
@@ -749,7 +732,7 @@
     margin: 0;
     color: var(--text-2);
   }
-  /* Choix de repli discret (sur ordinateur : « Garder le compte sur cet ordinateur ») : texte
+  /* Choix de repli discret (sur ordinateur : « Créer avec cet ordinateur ») : texte
      souligné, centré, cible de 44 px. */
   .cadre :global(button.discret) {
     justify-self: center;

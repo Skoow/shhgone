@@ -227,7 +227,7 @@ describe("inscription par passkey", () => {
 });
 
 // Décision du 25 novembre (conception §18) : sur ordinateur, la passkey est demandée au téléphone
-// (QR du navigateur) ; « Garder le compte sur cet ordinateur » en repli discret ; si la passkey est
+// (QR du navigateur) ; « Créer avec cet ordinateur » en repli discret ; si la passkey est
 // restée sur l'ordinateur, « Ajouter mon téléphone » est proposé à la fin.
 describe("inscription sur ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
@@ -238,7 +238,7 @@ describe("inscription sur ordinateur", () => {
     await presser("Terminer");
   }
 
-  it("écran : « Créer avec mon téléphone » (parcours hybride), le QR expliqué, repli « Garder le compte sur cet ordinateur » (local)", async () => {
+  it("écran : « Créer avec mon téléphone » (parcours hybride), le QR expliqué, repli « Créer avec cet ordinateur » (local)", async () => {
     await monter(Inscription);
     expect(texte()).toContain("Scannez-le avec l'appareil photo de votre téléphone. La passkey reste sur le téléphone et marche ensuite sur le téléphone et sur cet ordinateur (par QR).");
     expect(() => bouton("Créer avec une passkey")).toThrow();
@@ -248,10 +248,10 @@ describe("inscription sur ordinateur", () => {
     expect(C.preparerInscription).toHaveBeenCalledTimes(1); // aucune requête de plus avant la cérémonie
   });
 
-  it("« Garder le compte sur cet ordinateur » : parcours local ; à la fin, « Ajouter mon téléphone » (ajout standard par le QR)", async () => {
+  it("« Créer avec cet ordinateur » : parcours local ; à la fin, « Ajouter mon téléphone » (ajout standard par le QR)", async () => {
     await monter(Inscription);
     saisir("Pseudo", "Lea");
-    await presser("Garder le compte sur cet ordinateur");
+    await presser("Créer avec cet ordinateur");
     expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "local");
     await terminer();
     expect(texte()).toContain("Compte créé.");
@@ -266,7 +266,7 @@ describe("inscription sur ordinateur", () => {
 
   it("téléphone ajouté sans sortie PRF : message honnête (clé de récupération une fois sur le téléphone)", async () => {
     C.ajouterPasskey.mockResolvedValue("sans_prf");
-    await jusquALaCle("Garder le compte sur cet ordinateur");
+    await jusquALaCle("Créer avec cet ordinateur");
     await terminer();
     await presser("Ajouter mon téléphone");
     expect(texte()).toContain("Votre téléphone n'a pas transmis de quoi ouvrir vos données. Sur le téléphone, votre clé de récupération sera demandée une fois");
@@ -284,7 +284,7 @@ describe("inscription sur ordinateur", () => {
 
   it("session plus récente à la fin : pas d'offre (elle reste dans Paramètres → Passkeys)", async () => {
     C.preparerAjout.mockResolvedValue("recent");
-    await jusquALaCle("Garder le compte sur cet ordinateur");
+    await jusquALaCle("Créer avec cet ordinateur");
     await terminer();
     expect(() => bouton("Ajouter mon téléphone")).toThrow();
     expect(bouton("Continuer")).toBeTruthy();
@@ -323,13 +323,13 @@ describe("anti-robot de l'inscription", () => {
 describe("inscription sur ordinateur : chemin retenu", () => {
   beforeEach(() => appareil("ordinateur"));
 
-  it("« cet ordinateur » retenu : « Garder le compte sur cet ordinateur » d'abord, sans le QR ; le téléphone en second", async () => {
+  it("« cet ordinateur » retenu : « Créer avec cet ordinateur » d'abord, sans le QR ; le téléphone en second", async () => {
     C.parcoursRetenu.mockResolvedValue("local");
     await monter(Inscription);
     expect(texte()).not.toContain("Scannez-le avec l'appareil photo");
-    expect(bouton("Garder le compte sur cet ordinateur").getAttribute("type")).toBe("submit");
+    expect(bouton("Créer avec cet ordinateur").getAttribute("type")).toBe("submit");
     saisir("Pseudo", "Lea");
-    await presser("Garder le compte sur cet ordinateur");
+    await presser("Créer avec cet ordinateur");
     expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "local");
     demonter();
     C.parcoursRetenu.mockResolvedValue("local");

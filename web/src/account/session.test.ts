@@ -446,7 +446,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     expect(C.passkeyCreee()).toBe("ici");
   });
 
-  it("« Garder le compte sur cet ordinateur » : indice client-device, aucun attachement imposé ; passkey dite ici même si le navigateur ne dit rien", async () => {
+  it("« Créer avec cet ordinateur » : indice client-device, aucun attachement imposé ; passkey dite ici même si le navigateur ne dit rien", async () => {
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Lea", "fr", "local");
     expect(indices(auth.creations[0] as never)).toEqual(["client-device"]);

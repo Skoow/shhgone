@@ -31,7 +31,8 @@
   // Ouvertures du schéma « La vie d'un lien » (retour du propriétaire, 1er décembre) : on choisit
   // le nombre d'ouvertures permises (1 à MAX_OPENS) en appuyant sur un carré ; les ouvertures se
   // prennent une à une dans l'ordre (1, 2, 3…), « Plus de nouvelle ouverture » s'allume à la
-  // dernière, puis elles s'éteignent dans l'autre sens (…3, 2, 1) et la boucle reprend.
+  // dernière, puis toutes s'éteignent d'un coup et la boucle reprend de la gauche (un seul sens,
+  // de gauche à droite : retour du propriétaire, 1er décembre).
   // `prises` : ouvertures déjà prises ; mouvement réduit ou hors écran : tout est pris, sans boucle.
   let permises = $state<number>(MAX_OPENS);
   let prises = $state<number>(MAX_OPENS);
@@ -45,14 +46,11 @@
       return;
     }
     let k = 0;
-    let sens = 1;
     prises = 0;
     let minuteur: ReturnType<typeof setTimeout>;
     const pas = () => {
-      k += sens;
+      k = k === n ? 0 : k + 1;
       prises = k;
-      if (k === n) sens = -1;
-      else if (k === 0) sens = 1;
       minuteur = setTimeout(pas, k === n ? PAUSE_MS : k === 0 ? PAUSE_MS / 2 : PAS_MS);
     };
     minuteur = setTimeout(pas, PAS_MS);
@@ -160,12 +158,13 @@
     </div>
     <ul class="plist">
       {#each priv as k, i (k)}
-        <li class={["prow", "rv", { soon: k === "room" && !__SALONS__ }]} data-priv-card style:--i="{i * 70}ms" {@attach reveal}>
+        <li class={["prow", "rv"]} data-priv-card style:--i="{i * 70}ms" {@attach reveal}>
           <span class="tile-ic" aria-hidden="true">
             {#if k === "account"}<UserX size={22} strokeWidth={1.8} />{:else if k === "clean"}<Broom size={22} strokeWidth={1.8} />{:else}<TabIcon id="chat" size={22} />{/if}
           </span>
           <div>
-            <h3>{t(`home.priv.${k}.t` as Key)}{#if k === "room" && !__SALONS__}{" "}<span class="pill">{t("foot.soon")}</span>{/if}</h3>
+            <!-- Plus de « bientôt » : le salon existe (retour du propriétaire, 1er décembre). -->
+            <h3>{t(`home.priv.${k}.t` as Key)}</h3>
             <!-- Avec le compte (__COMPTES__) seulement, la ligne dit ce que garde le compte (conception compte §16). -->
             <p>{t((__COMPTES__ && k === "account" ? "home.priv.account.p.comptes" : `home.priv.${k}.p`) as Key)}</p>
           </div>
@@ -212,13 +211,13 @@
   </div>
   <ul class="tcards">
     <li class="tc card-relief rv" style:--i="0ms" {@attach reveal} {@attach lueur}>
-      <span class="tile-ic" aria-hidden="true"><FileText size={22} strokeWidth={1.8} /></span>
+      <span class="tile-ic grand" aria-hidden="true"><FileText size={30} strokeWidth={1.7} /></span>
       <h3>{t("home.trust.code.t")}</h3>
       <p>{t("home.trust.code.p")}</p>
       <a class="more" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{t("home.trust.code.go")}<span class="sr-only"> {t("home.trust.newTab")}</span><ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" /></a>
     </li>
     <li class="tc card-relief rv" style:--i="90ms" {@attach reveal} {@attach lueur}>
-      <span class="tile-ic" aria-hidden="true"><ShieldCheck size={22} strokeWidth={1.8} /></span>
+      <span class="tile-ic grand" aria-hidden="true"><ShieldCheck size={30} strokeWidth={1.7} /></span>
       <h3>{t("home.trust.verify.t")}</h3>
       <p>{t("home.trust.verify.p")}</p>
       <!-- Ce que répondent les deux outils de la page « Vérifier » (cosign, puis le vérificateur). -->
@@ -229,7 +228,7 @@
       <a class="more" href={href("/verify")} onclick={(e) => followLink(e, "/verify")}>{t("home.trust.verify.go")}<ArrowRight size={16} strokeWidth={1.9} aria-hidden="true" /></a>
     </li>
     <li class="tc card-relief rv" style:--i="180ms" {@attach reveal} {@attach lueur}>
-      <span class="tile-ic" aria-hidden="true"><EyeOff size={22} strokeWidth={1.8} /></span>
+      <span class="tile-ic grand" aria-hidden="true"><EyeOff size={30} strokeWidth={1.7} /></span>
       <h3>{t("home.trust.test.t")}</h3>
       <p>{t("home.trust.test.p")}</p>
     </li>
@@ -402,16 +401,13 @@
       inset 0 0 0 1px rgb(141 178 255 / 0.28);
     color: var(--info);
   }
-  .pill {
-    display: inline-block;
-    padding: 1px 8px;
-    border-radius: var(--r-pill);
-    background: rgb(95 227 181 / 0.1);
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    vertical-align: middle;
+  /* Cartes « On n'a pas à nous croire sur parole » : pastille plus grande, centrée au-dessus du
+     titre et du texte, centrés eux aussi (retour du propriétaire, 1er décembre) ; le terminal
+     garde son texte aligné à gauche. */
+  .tile-ic.grand {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
   }
   .more {
     display: inline-flex;
@@ -887,6 +883,8 @@
   .tc {
     display: grid;
     align-content: start;
+    justify-items: center;
+    text-align: center;
     gap: var(--sp-3);
     padding: var(--sp-5);
     min-width: 0;
@@ -912,6 +910,8 @@
     margin: var(--sp-2) 0 0;
   }
   .term {
+    justify-self: stretch;
+    text-align: start;
     margin: 0;
     padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-md);

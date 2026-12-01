@@ -1,5 +1,7 @@
 <script lang="ts">
-  // Création d'un salon (« /room/new », spec §39.6) : durée, places, bascule
+  // Création d'un salon (« /room/new », spec §39.6) : durée (les places sont toujours le maximum
+  // du palier : plus de choix à la création, demande du propriétaire du 1er décembre ; le créateur
+  // peut encore les réduire dans la gestion du salon), bascule
   // « Les participants peuvent détruire le salon », « Garder dans mon historique ». Compte exigé
   // (D42-26, conception compte §10.4) : sans session, l'écran explique le salon (vitrine fictive,
   // Vitrine.svelte : aucun moteur ni requête) et mène à l'inscription ou à la connexion
@@ -14,7 +16,6 @@
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
   import Cadre from "../compte/Cadre.svelte";
   import Segmented from "../../ui/Segmented.svelte";
-  import Stepper from "../../ui/Stepper.svelte";
   import Switch from "../../ui/Switch.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
@@ -30,8 +31,6 @@
     if (h1) untrack(() => h1?.focus({ preventScroll: true }));
   });
   let duree = $state<Duree>(24);
-  let ouvert = $state(true);
-  let places = $state(2);
   // Limites du palier du compte (conception compte §11) : places et durée au plus ; 10 et 24 h sans réponse.
   let maxPlaces = $state(PLACES_MAX);
   let maxHeures = $state(24);
@@ -41,7 +40,6 @@
       .then((e) => {
         maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
         maxHeures = e.limites.heures;
-        places = Math.min(places, maxPlaces);
       })
       .catch(() => undefined);
   });
@@ -50,18 +48,10 @@
   let erreur = $state<ErreurCreation | null>(null);
 
   const durees = $derived(DUREES.filter((d) => d <= maxHeures).map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
-  const choixPlaces = $derived([
-    { value: "ouvert", label: t("salon.new.places.open", { n: maxPlaces }) },
-    { value: "fixe", label: t("salon.new.places") },
-  ]);
-  let mode = $state<"ouvert" | "fixe">("ouvert");
-  $effect(() => {
-    ouvert = mode === "ouvert";
-  });
 
   async function lancer(): Promise<void> {
     erreur = null;
-    const e = await creer({ ttlHours: duree, maxMembers: ouvert ? maxPlaces : places, membersCanDestroy: detruire, onEtape: (x) => (etape = x) });
+    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, membersCanDestroy: detruire, onEtape: (x) => (etape = x) });
     etape = null;
     if (e) {
       erreur = e;
@@ -123,13 +113,6 @@
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
-      <Segmented label={t("salon.new.places")} options={choixPlaces} bind:value={mode} />
-      {#if !ouvert}
-        <div class="places">
-          <Stepper label={t("salon.new.places")} bind:value={places} min={PLACES_MIN} max={maxPlaces} />
-          <span class="val" aria-live="polite">{t("salon.new.places.value", { n: places })}</span>
-        </div>
-      {/if}
       <Switch label={t("salon.new.destroy")} checked={detruire} onchange={(v) => (detruire = v)} />
       <p class="note">{t("salon.new.password")}</p>
       {#if erreur}
@@ -340,7 +323,7 @@
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "vitrine" "action";
       min-height: 0;
-      margin-block-end: 0;
+      /* Collée au pied de page, comme sur ordinateur (aucune bande vide entre les deux). */
     }
     .action {
       align-content: start;
@@ -409,14 +392,5 @@
   .form {
     display: grid;
     gap: var(--sp-5);
-  }
-  .places {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-  }
-  .val {
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
   }
 </style>

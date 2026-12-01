@@ -81,7 +81,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: b
   if (isMobile !== undefined) await capturesPseudo(page, pseudo, isMobile);
   else await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Garder le compte sur cet ordinateur")).click();
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec cet ordinateur")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
   await bouton(page, "Copier").click();
@@ -222,7 +222,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
 
   // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'offre payée.
   await aller(page, "/account");
-  await expect(page.locator("[data-regle=disponible]")).toContainText("C'est votre pseudo actuel", { timeout: 30_000 });
+  await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ok", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
   // Paiement unique pour un mois (aide passPaye) : l'offre et sa date de fin, rien à gérer.
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}$/);
@@ -252,8 +252,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible();
   await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-regle=disponible]")).toHaveAttribute("data-etat", "ko", { timeout: 30_000 });
-  await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko");
+  await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko", { timeout: 30_000 });
   await expect(page.getByText("Déjà pris", { exact: true })).toBeVisible();
   await shot(page, "pseudo-pris", isMobile);
 });

@@ -65,7 +65,6 @@
 
   type Marque = "ok" | "ko" | "neutre" | "verif";
   const marque = (tenue: boolean): Marque => (vide ? "neutre" : tenue ? "ok" : "ko");
-  const dispo = $derived<Marque>(statut === "verif" ? "verif" : libre ? "ok" : statut === "pris" || statut === "pseudo_reserve" || statut === "pseudo_ecritures" ? "ko" : "neutre");
   const ETAT_REGLE: Record<Marque, Parameters<typeof t>[0]> = { ok: "account.pseudo.rule.ok", ko: "account.pseudo.rule.ko", neutre: "account.pseudo.rule.wait", verif: "account.pseudo.rule.checking" };
 
   // Accents (essais du 28 novembre : « Léa » refusé, il fallait tout retaper) : la même chose sans
@@ -139,7 +138,9 @@
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
     {@render regle(marque(regles.caracteres), t("account.pseudo.rule.chars"), "caracteres")}
     {@render regle(marque(regles.longueur), t("account.pseudo.rule.length", { min: PSEUDO_MIN, max: PSEUDO_MAX }), "longueur")}
-    {@render regle(dispo, statut === "plus_tard" ? t("account.pseudo.later") : statut === "actuel" ? t("account.pseudo.rule.current") : t("account.pseudo.rule.free"), "disponible")}
+    <!-- Plus de ligne « Disponible » (retour du propriétaire, 1er décembre) : la coche du carré, dans
+         le champ, le dit déjà ; un pseudo pris est dit en phrase sous le champ, et la région polie
+         ci-dessus le dit aux lecteurs d'écran. -->
     {#if info}
       <li class="info" data-regle="info">
         <span class="ic" aria-hidden="true"><Info size={14} strokeWidth={2} /></span>

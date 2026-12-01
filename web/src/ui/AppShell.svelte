@@ -332,6 +332,13 @@
       padding-top: var(--sp-2);
     }
   }
+  /* Pages du compte et entrée du salon (fond sombre continu) : la barre prenait la lueur bleue du
+     haut de page et ressortait trop (retour du propriétaire, 1er décembre). Juste milieu : un
+     voile du même sombre que la page, à 82 %, et un filet discret dessous. */
+  :global(#app:has([data-panneaux], [data-salon-entree])) .top:not(.scrolled) {
+    background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+    box-shadow: 0 1px 0 rgb(233 236 242 / 0.04);
+  }
   /* Verre mobile (§5.4) : le contenu défile dessous, le flou est donc justifié (K6). */
   .top.scrolled {
     background: var(--glass);
@@ -405,7 +412,9 @@
   main:has(> :global(.home)) {
     padding-block-end: 0;
   }
-  main:has(> :global(.home)) + .foot {
+  main:has(> :global(.home)) + .foot,
+  main:has(:global([data-panneaux])) + .foot,
+  main:has(:global([data-salon-entree])) + .foot {
     margin-block-start: 0;
   }
 
@@ -678,32 +687,22 @@
       justify-self: stretch;
     }
   }
-  /* Grand écran (1100 px et plus) : la marque et les colonnes de liens se répartissent sur toute
-     la largeur du contenu, à intervalles égaux (plus de grand vide entre la marque, à gauche, et
-     les liens) ; la dernière colonne finit au bord droit du contenu, comme « Se connecter » dans
-     l'en-tête. Pistes : marque, vide, colonne, vide, colonne (, vide, colonne) ; les vides se
-     partagent l'espace à parts égales. Les colonnes de liens prennent les pistes de la grille du
-     pied (subgrid) : la nav garde son rôle de repère. Phrase de la marque plus grande.
-     Téléphone et tablette : inchangés. */
+  /* Grand écran (1100 px et plus) : la marque à gauche ; les colonnes de liens groupées, à pas
+     modéré, centrées dans la place qui reste (retour du propriétaire, 1er décembre : avant, elles
+     s'étalaient jusqu'au bord droit et « Aide » touchait la fin du filet). Phrase de la marque
+     plus grande. Téléphone et tablette : inchangés. */
   @media (min-width: 1100px) {
-    @supports (grid-template-columns: subgrid) {
-      .foot-in {
-        grid-template-columns: max-content repeat(3, minmax(0, 1fr) max-content);
-      }
-      .foot-in:has(> .cols.two) {
-        grid-template-columns: max-content repeat(2, minmax(0, 1fr) max-content);
-      }
-      .cols,
-      .cols.two {
-        grid-column: 3 / -1;
-        grid-template-columns: subgrid;
-      }
-      .col:nth-child(2) {
-        grid-column: 3;
-      }
-      .col:nth-child(3) {
-        grid-column: 5;
-      }
+    .foot-in {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .cols,
+    .cols.two {
+      grid-template-columns: repeat(3, max-content);
+      justify-content: center;
+      column-gap: clamp(3rem, 6vw, 6.5rem);
+    }
+    .cols.two {
+      grid-template-columns: repeat(2, max-content);
     }
     .tag {
       max-width: 30ch;

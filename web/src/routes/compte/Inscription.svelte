@@ -132,7 +132,7 @@
   }
 
   // Le geste : aucune requête avant navigator.credentials.create. Ordinateur : téléphone d'abord
-  // (« hybride ») ; « Garder le compte sur cet ordinateur » : « local ».
+  // (« hybride ») ; « Créer avec cet ordinateur » : « local ».
   let enCreation = false;
   async function creer(parcours: Parcours = mobile ? "defaut" : prefere) {
     if (enCreation) return;
@@ -144,6 +144,9 @@
       return;
     }
     bandeau = "";
+    // Pseudo vide : le curseur va au champ, sans le mettre en rouge (retour du propriétaire, 1er
+    // décembre) ; la liste des règles, juste dessous, dit ce qu'il faut.
+    if (pseudo.trim() === "") return focusPseudo();
     // Pseudo déjà refusé à l'écran (règle non tenue, pris, réservé) : rien n'est lancé.
     if (statutPseudo === "pris" || statutPseudo === "regles" || statutPseudo.startsWith("pseudo_")) return focusPseudo();
     enCreation = true;
