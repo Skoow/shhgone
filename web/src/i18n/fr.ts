@@ -1002,7 +1002,7 @@ export const fr = {
   "offers.summary.label": "Récapitulatif",
   "offers.continue": "Payer sur la page sécurisée de {who}",
   "offers.soon": "Bientôt",
-  "offers.who.crypto": "BTCPay Server",
+  "offers.who.crypto": "OxaPay",
   "offers.need.means": "Ce moyen de paiement n'est pas encore proposé.",
   "offers.need.waiver": "Cochez la case de l'accès immédiat pour continuer.",
   "offers.waiver": "Je demande l'accès immédiat à l'offre et je renonce à mon droit de rétractation de 14\u202fjours pour la période commencée.",

@@ -63,9 +63,9 @@ describe("note de vente", () => {
     }
   });
 
-  it("paiement unique en cryptomonnaie, sans nom de prestataire (D42-52) ; aucune reconduction", () => {
+  it("paiement unique en cryptomonnaie, par OxaPay (D42-54) ; aucune reconduction", () => {
     const c = d({});
-    expect(champ(c, "Moyen de paiement")).toBe("cryptomonnaie");
+    expect(champ(c, "Moyen de paiement")).toBe("cryptomonnaie, par OxaPay");
     expect(champ(c, "Désignation")).toBe("Shhgone Plus, 1 mois, paiement unique");
     expect(lignes(c).mentions).toContain("Paiement unique : aucune reconduction, rien n'est prélevé ensuite.");
   });

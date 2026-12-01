@@ -1,6 +1,6 @@
-// Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement ; D42-52 :
-// aucun prestataire tant que le BTCPay Server hébergé par nous n'est pas en place) contre le vrai
-// serveur avec SHH_PAIEMENT=1 (base d'essai, aucun secret, e2e/server.ts) : les offres payantes
+// Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement ; D42-54 :
+// OxaPay, branché seulement quand sa clé marchand est posée) contre le vrai serveur avec
+// SHH_PAIEMENT=1 (base d'essai, aucun secret donc aucun prestataire, e2e/server.ts) : les offres payantes
 // disent « Bientôt », le bouton de paiement reste inactif même la case cochée, aucune commande ni
 // défi anti-robot n'est demandé, aucune autre origine n'est jointe ; page de retour sans commande ;
 // accès offert rangé par son lien ; le vrai serveur ne vend rien (aucun moyen, aucune route de
@@ -93,7 +93,7 @@ test("Le vrai serveur : GET /api/payment (aucun moyen, « bientot »), commande 
     expect((await request.post(shh.origin + "/api/payment/order", { headers: { "X-Shh-Pass": pass, "Content-Type": "application/json" }, data })).status()).toBe(400);
   const e = await request.post(shh.origin + "/api/payment/status", { headers: { "X-Shh-Pass": pass } });
   expect(await e.json()).toEqual({ v: 1, etat: "inconnue", offre: null, fin: null, droits: [] });
-  // Route d'arrêt supprimée (D42-44) ; plus aucune route de webhook (D42-52).
+  // Route d'arrêt supprimée (D42-44) ; sans clé OxaPay, aucun webhook n'est lu, le sien compris (D42-54).
   expect((await request.post(shh.origin + "/api/payment/cancel", { headers: { "X-Shh-Pass": pass } })).status()).toBe(404);
-  for (const nom of ["btcpay", "essai", "x"]) expect((await request.post(shh.origin + `/api/payment/webhook/${nom}`, { data: "{}" })).status(), nom).toBe(404);
+  for (const nom of ["oxapay", "btcpay", "nowpayments", "essai", "x"]) expect((await request.post(shh.origin + `/api/payment/webhook/${nom}`, { data: "{}" })).status(), nom).toBe(404);
 });

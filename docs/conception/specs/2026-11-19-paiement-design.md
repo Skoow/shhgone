@@ -1,13 +1,13 @@
-# Paiement des offres Plus et Pro : pass, jetons anonymes et BTCPay Server à venir (conception)
+# Paiement des offres Plus et Pro : pass, jetons anonymes et OxaPay (conception)
 
-> **État au 1er décembre 2026 (D42-52, décision du propriétaire)** : **aucun paiement n'est possible**. Le paiement se fera **uniquement par un BTCPay Server hébergé par nous**, conçu et codé plus tard (§4). En attendant, la page Offres et la bande d'offres montrent Plus et Pro avec « Bientôt », sans bouton de paiement actif ; `GET /api/payment` rend `"moyens": []` et `"vente": "bientot"`. Tous les anciens prestataires sont retirés du code, du déploiement et du site (D42-44 puis D42-52). Ce document est réduit à ce qui reste vrai : pass au porteur et empreinte seule au serveur, jetons anonymes, limites des offres, TVA et note de vente, accès offerts, révocation à la main. Les numéros de section, de décision (DP-n) et de signalement (S-n) sont gardés, parce que le code les cite ; ceux qui ne s'appliquent plus sont dits « retirés ».
+> **État au 1er décembre 2026 (D42-54, décision du propriétaire)** : le paiement passe par **OxaPay**, par redirection vers sa page de paiement (§4) ; BTCPay Server est abandonné. Tant que la clé marchand d'OxaPay n'est pas posée sur le serveur, **aucun paiement n'est possible** : la page Offres et la bande d'offres montrent Plus et Pro avec « Bientôt », sans bouton de paiement actif ; `GET /api/payment` rend `"moyens": []` et `"vente": "bientot"`. Les anciens prestataires (Stripe, PayPal, NOWPayments) sont retirés (D42-44, D42-52). Ce document est réduit à ce qui reste vrai : pass au porteur et empreinte seule au serveur, jetons anonymes, limites des offres, TVA et note de vente, accès offerts, révocation à la main. Les numéros de section, de décision (DP-n) et de signalement (S-n) sont gardés, parce que le code les cite ; ceux qui ne s'appliquent plus sont dits « retirés ».
 
 **Statut** : conception du 19 novembre 2026, réduite le 1er décembre. Complète la spécification principale §38 (offre payante), §36 (ce que voit le serveur) et la conception du salon v3 §8 (appels).
 
 **Décisions reprises ici** :
 
 1. **Paiement unique en cryptomonnaie seulement** (D42-44) : un mois ou un an, de date à date (D42-43) ; aucun abonnement, aucun prélèvement ; à la fin de la période le pass s'arrête, on rachète si on veut (un pass neuf par achat). **L'exploitant est le vendeur** (TVA, factures, remboursements, droit de la consommation).
-2. **BTCPay Server hébergé par nous** (D42-52) : seul moyen de paiement prévu, à concevoir (§4). Plus aucun tiers de paiement.
+2. **OxaPay** (D42-54) : seul prestataire, par redirection ; aucune identité envoyée (identifiant de commande, prix, description de l'offre) ; aucun remboursement automatique (§4, §5.5).
 3. **Jetons anonymes Privacy Pass (RSA aveugle)** : un achat ne relie jamais les partages à une identité. Moteur Rust : `blind-rsa-signatures` (version épinglée) ; serveur Go : `github.com/cloudflare/circl` (version épinglée) ; mêmes résultats prouvés par des vecteurs communs ; exception écrite dans les règles du projet.
 4. Le compte à rebours « à partir de la première ouverture » est **réservé à Plus et Pro** (pas encore codé).
 5. Appels audio et vidéo des salons : **réservés à Plus et Pro, codés le 24 novembre** : un jeton anonyme ouvre les appels d'un salon pour tous ses membres jusqu'à sa fin (§7, §11 ; conception des appels §5.1). Paiement fermé : aucun appel.
@@ -39,10 +39,10 @@ Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour
 
 1. **Page Offres** (`/pricing`) : offre et durée ; moyen (cryptomonnaie, paiement unique, sans choix à faire) ; case **non cochée** « Je demande l'accès immédiat et je renonce à mon droit de rétractation pour la période commencée » (§9.4). Aujourd'hui : « Bientôt » sur Plus, Pro et le bouton, qui reste inactif.
 2. **Pass** : le navigateur tire `P` (32 octets, `crypto.getRandomValues`) et le range **avant** la redirection dans le stockage de l'appareil (§6.1), avec la commande en attente.
-3. **Commande** : `POST /api/payment/order` (en-tête `X-Shh-Pass: P`, corps : offre, période, moyen, renonciation, preuve anti-robot). Le serveur crée la commande (`id` aléatoire de 16 octets), demande la page de paiement au prestataire et rend son adresse ; le site la revérifie (§4.4), puis `location.assign(url)`. Aujourd'hui : aucun prestataire, la commande est refusée (400) et le site n'appelle pas la route.
-4. **Page de paiement** (BTCPay Server) : la personne paie.
+3. **Commande** : `POST /api/payment/order` (en-tête `X-Shh-Pass: P`, corps : offre, période, moyen, renonciation, preuve anti-robot). Le serveur crée la commande (`id` aléatoire de 16 octets), demande la page de paiement au prestataire et rend son adresse ; le site la revérifie (§4.4), puis `location.assign(url)`. Sans clé OxaPay : aucun prestataire, la commande est refusée (400) et le site n'appelle pas la route.
+4. **Page de paiement** d'OxaPay (`https://pay.oxapay.com/…`) : la personne choisit sa cryptomonnaie et paie.
 5. **Retour** : `/pricing/return` (même adresse en cas de réussite ou d'abandon, **sans paramètre**). La page lit le pass en attente sur l'appareil, interroge `POST /api/payment/status` et affiche « Paiement reçu », « Paiement en attente » ou « Paiement non abouti ».
-6. **Webhook signé** du prestataire → notre serveur : seule source de vérité du paiement (§4). Le retour de la personne ne prouve rien.
+6. **Webhook signé** d'OxaPay → notre serveur, qui **relit le paiement chez OxaPay** avant tout crédit (§4.3). Le retour de la personne ne prouve rien.
 7. **Droit** : paiement confirmé → le pass reçoit sa période et sa réserve de jetons (§5). Les jetons anonymes sont émis plus tard, à la demande de l'appareil, et dépensés à la création d'un partage payant ou à l'ouverture des appels d'un salon (§7).
 
 **Sans compte** : tout marche. **Avec compte** : le pass est en plus rangé dans le coffre **privé** (§6.2), pour le retrouver sur un autre appareil.
@@ -51,7 +51,7 @@ Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour
 
 | Partie | Voit | Ne voit jamais |
 |---|---|---|
-| Serveur de paiement (BTCPay, à concevoir) | à préciser dans sa conception : au moins le montant, la transaction, l'**identifiant de commande** (aléatoire), l'adresse IP de la personne qui paie | `P`, `Q`, jetons, partages, salons, compte |
+| OxaPay (tiers, D42-54) | de nous : l'**identifiant de commande** (aléatoire), le prix en euros, la description de l'offre (avec l'heure de la renonciation) ; sur sa page : l'adresse IP et le navigateur de la personne qui paie, ce qu'elle y saisit, la cryptomonnaie, la transaction et les portefeuilles | `P`, `Q`, jetons, partages, salons, compte |
 | Notre serveur (au repos, `paiements.db`) | `Q` = empreinte du pass, offre, jours de début et de fin, jetons restants, commande (identifiant aléatoire), empreintes SHA-256 des références de paiement, jours ; pour un accès offert, le nom que l'exploitant lui donne (§5.8) | nom, e-mail, adresse, portefeuille, pays, adresse IP, heure précise, montant (déduit de l'offre), lien avec un partage, un salon ou un compte |
 | Notre serveur (en direct) | `P` à l'état, à l'émission des jetons et à la révocation ; l'adresse IP de la requête (mémoire seulement, limites anti-abus) | — |
 | Un voleur du disque | ce que garde `paiements.db` : combien de pass existent, leurs offres et leurs fins | `P` (seul `Q` est gardé : il ne permet ni de demander des jetons ni de lire l'état) |
@@ -61,16 +61,42 @@ Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour
 - **DP-2** : le prestataire reçoit un identifiant de commande aléatoire, jamais `Q` : il n'apprend rien de lié au pass.
 - Qui réunirait les données du paiement et notre base pourrait relier une identité à un pass et à son offre (S6), **jamais** aux partages ni aux salons (jetons aveugles, §7).
 
-## 4. BTCPay Server, à concevoir
+## 4. OxaPay (D42-54)
 
-Le paiement se fera uniquement par un **BTCPay Server hébergé par nous** (D42-52) : sur la machine du site ou une machine voisine, isolé du serveur des partages ; Bitcoin d'abord (conseillé). **Rien n'est codé.** Sa conception devra dire : où il tourne et comment le serveur le joint (le serveur des partages n'a aujourd'hui **aucune** connexion sortante, `deploy/compose.yaml`) ; création de la facture (montant TTC en euros, identifiant de commande, adresses de retour) ; webhook signé et sa route ; paiements partiels, en retard ou en trop ; ce qu'il voit et garde (page Confidentialité, registre des traitements) ; sa sauvegarde ; l'essai en préproduction et le passage au réel. Il se branchera sur l'interface `Prestataire` de `server/internal/paiement/service.go` (création de la page, lecture d'un webhook vérifié en événements « confirmé », « non abouti », « révoqué »), déjà testée avec un prestataire factice, et sur la liste d'origines de redirection du site (`ORIGINES`, `web/src/paiement/api.ts`, vide aujourd'hui).
+Le paiement passe par **OxaPay**, passerelle de paiement en cryptomonnaie (décision du propriétaire du 1er décembre 2026, D42-54 ; BTCPay Server abandonné, `2026-12-01-btcpay-design.md` gardé pour mémoire). Code : `server/internal/paiement/oxapay.go`, repris de l'ancien prestataire NOWPayments (même modèle : facture, redirection, webhook signé, relecture), branché sur l'interface `Prestataire` de `service.go`, sans SDK (bibliothèque standard Go).
 
-### 4.4 Garde-fous communs (gardés pour le futur prestataire)
+### 4.1 Sources lues (1er décembre 2026)
 
-- **Adresse de redirection** vérifiée deux fois (serveur et site) contre une liste fermée d'origines (vide aujourd'hui : aucune redirection possible). Toute autre réponse → 502 `prestataire`.
-- **Montant et devise** vérifiés à chaque confirmation (euros, centimes exacts) ; un écart → commande en « anomalie », aucun crédit.
-- **Webhook** : aucune route aujourd'hui (elle a été retirée avec le dernier prestataire) ; la future route devra borner le corps, sa durée de lecture et ses places, vérifier la signature avant toute lecture de base, et répondre `200` (traité ou ignoré), `400` (signature fausse), `500` (à réessayer) ou `503` (occupé).
+`docs.oxapay.com` n'était pas joignable depuis la machine de développement (réseau limité) : les pages ci-dessous ont été lues par recherche, et le comportement confirmé dans le code des **deux bibliothèques officielles d'OxaPay** (`oxapay-python` 1.1.0, PyPI, `github.com/OxaPay/oxapay-python` ; `n8n-nodes-oxapay` 1.0.x, npm, `github.com/OxaPay/n8n-nodes-oxapay`). À relire par le propriétaire avant l'ouverture, sur le site d'OxaPay :
+
+- `https://docs.oxapay.com/api-reference/payment/generate-invoice` : `POST https://api.oxapay.com/v1/payment/invoice`, en-tête `merchant_api_key` ; champs `amount`, `currency` (monnaie fiat permise : `EUR`), `lifetime` (15 à 2 880 min), `order_id`, `callback_url`, `return_url`, `fee_paid_by_payer`, `under_paid_coverage` (0 à 60 %), `mixed_payment`, `description`, `sandbox`, et `email` (**jamais envoyé**) ; réponse `{ data: { track_id, payment_url, expired_at, date }, message, error, status: 200, version }` ; `payment_url` sur `https://pay.oxapay.com/…`.
+- `https://docs.oxapay.com/api-reference/payment/payment-information` : `GET https://api.oxapay.com/v1/payment/{track_id}`, même en-tête ; `data` porte `track_id`, `type`, `amount`, `currency`, `status`, `order_id`, `under_paid_coverage`, `txs`…
+- `https://docs.oxapay.com/webhook` (et l'ancienne page `…/legacy/webhook`) : POST JSON vers `callback_url` ; en-tête **`HMAC`** = HMAC-SHA-512 du **corps brut**, en hexadécimal ; réponse attendue **200 et « ok »**, sinon jusqu'à 5 nouveaux essais ; un premier webhook « paying », puis « paid ».
+- Statuts (filtre officiel de l'historique des paiements) : `waiting`, `paying`, `paid`, `manual_accept`, `underpaid`, `refunding`, `refunded`, `expired` ; la casse varie dans les webhooks (`Paid`) : ramenés en minuscules (espaces et tirets en `_`).
+- **Clé de signature** : la page actuelle du webhook parle d'une clé « secrète » (`API_SECRET_KEY`), l'ancienne de la clé marchand ; la page actuelle, lue par recherche, dit aussi « your MERCHANT_API_KEY as the HMAC shared secret key », et les deux bibliothèques officielles signent les webhooks de paiement avec la **clé marchand** (et ceux des retraits avec une clé « payout », que nous n'avons pas). **Choix : la clé marchand**, un seul secret (`shh_oxapay_cle`). Si OxaPay donne un jour une clé de signature distincte, il faudra un second fichier : tous les webhooks seraient alors refusés (400), jamais acceptés à tort, et aucun crédit ne serait perdu (OxaPay réessaie ; la commande reste « en attente » 7 jours).
+- **Bac à sable** : champ `sandbox: true` de la facture, même hôte et même clé. Non vérifié : que le bac à sable envoie les webhooks et que la relecture rende ses factures (README deploy §13.4).
+
+### 4.2 Création de la facture
+
+`Creer` : `amount` = prix du catalogue en euros (`Demande.Montant`, `"7.00"`), `currency` `EUR`, `lifetime` 60 min, `fee_paid_by_payer` 0 (le prix payé est le prix affiché), `under_paid_coverage` 0 (aucune tolérance), `mixed_payment` faux, `order_id` = identifiant de commande (32 hexadécimaux), `callback_url` = `<SHH_ORIGIN>/api/payment/webhook/oxapay`, `return_url` = `<SHH_ORIGIN>/pricing/return`, `description` = offre, durée et heure de la renonciation (§9.4), `sandbox` = `SHH_PAIEMENT_ESSAI`. Réponse HTTP 200 **et** `status` 200, sinon `ErrPrestataire` ; `payment_url` vérifiée contre `https://pay.oxapay.com/` (§4.4). Rien de personnel : ni e-mail, ni nom.
+
+### 4.3 Webhook et relecture
+
+Route `POST /api/payment/webhook/oxapay` (`handlers_paiement.go`) : corps lu jusqu'à 16 Kio en 3 s au plus, places équitables (`NewFairSlots`), plafond à part (`AllowWebhook`), exempté du contrôle `Sec-Fetch-Site` ; seul l'en-tête `HMAC` est copié vers le prestataire.
+
+1. **Signature** : exactement un en-tête `HMAC`, 128 chiffres hexadécimaux, égal à HMAC-SHA-512(clé marchand, corps brut), comparé en temps constant (`hmac.Equal`) ; sinon 400, rien n'est lu.
+2. **Lecture minimale** : un seul objet JSON ; `type` autre que `invoice` (retrait…) : rien ; `track_id` de 1 à 64 lettres ou chiffres ASCII, sinon rien (il entre dans le chemin de la relecture).
+3. **Relecture** `GET /v1/payment/{track_id}` : **seule la réponse d'OxaPay décide** (le webhook ne sert qu'à dire « regarde cette facture »). Réponse refusée ou `track_id` différent : erreur 500 (OxaPay renvoie le webhook). `order_id` qui n'est pas une de nos commandes : rien.
+4. **Traduction** : `paid` → « confirmé » avec le montant relu en centimes exacts et la devise ; le service crédite seulement si le montant est **exactement** le prix de la formule et la devise `eur` (sinon anomalie comptée, aucun crédit) ; `under_paid_coverage` relue non nulle → anomalie. `underpaid`, `manual_accept` → anomalie comptée, jamais créditée (le propriétaire règle à la main). `expired` → « non abouti ». `waiting`, `paying` : en attente. `refunding`, `refunded` : **sans effet** (D42-50 : le propriétaire rembourse et révoque à la main). Statut inconnu : rien.
+5. **Idempotence** : l'empreinte de `track_id` (`empreinteRef`, préfixée « oxapay ») est rangée dans `refs` au premier « confirmé » (crédit ou anomalie) ; un rejeu ne change rien. Limite : une facture d'abord relue `underpaid` puis complétée (`paid`) reste en anomalie (référence déjà rangée) : réglée à la main.
+6. Réponse 200 « ok » (texte), exigée par OxaPay.
+
+### 4.4 Garde-fous communs
+
+- **Adresse de redirection** vérifiée deux fois (serveur : `Origines`, `adressePermise` ; site : `ORIGINES`, `adresseSure`) contre la seule origine `https://pay.oxapay.com/` ; toute autre réponse → 502 `prestataire`, la commande s'efface.
+- **Montant et devise** vérifiés à chaque confirmation (euros, centimes exacts), sur la relecture ; un écart → commande en « anomalie », aucun crédit.
 - **Aucun journal** : rien du corps, des en-têtes ni de l'adresse n'est écrit (règle de tout le serveur).
+- **Sortie** : le seul client HTTPS sortant (`http.go` : délai 20 s, aucune redirection suivie, 1 Mio lu au plus, aucune variable de proxy, une connexion par appel, User-Agent fixe) joint `api.oxapay.com` à travers le relais verrouillé `relais-oxapay` (`deploy/compose.yaml`, `shhcheck relais`, seule cible `api.oxapay.com:443`) ; le serveur reste sur le réseau `interne`.
 
 ## 5. Données gardées, idempotence, cycle de vie
 
@@ -180,7 +206,7 @@ Même format : `P` en base64url, en-tête `X-Shh-Pass`, mêmes routes ; stockage
 - **Création de commande** (route gardée pour le futur prestataire) : preuve anti-robot ALTCHA ; 10 par heure et par connexion (/64), 30 par /48 ; 1 000 commandes à la fois « en attente » **et récentes** au plus (au-delà : 503). Aujourd'hui toute commande est refusée (aucun moyen proposé).
 - **État** : limite générale de l'API ; **révocation par le porteur** : limite des commandes.
 - **Pass partagé publiquement** : la réserve de jetons s'épuise ; un abus constaté se révoque (`shhdrop admin paiement revoquer`).
-- **Paiement partiel ou en trop** : jamais crédité automatiquement ; réglé à la main (à préciser avec BTCPay).
+- **Paiement partiel, insuffisant ou accepté à la main chez OxaPay** : anomalie comptée, jamais créditée ; réglé à la main (remboursement, ou accès offert). Paiement en retard (facture expirée) : « non abouti » tant qu'OxaPay ne relit pas la facture comme payée.
 
 ## 9. Conformité (l'exploitant est le vendeur)
 
@@ -202,12 +228,12 @@ Même format : `P` en base64url, en-tête `X-Shh-Pass`, mêmes routes ; stockage
 ### 9.4 Droit de la consommation
 
 - Information précontractuelle et **CGV** accessibles avant le paiement ; prix (sans TVA, franchise), durée, paiement unique sans reconduction.
-- **Rétractation 14 jours** (L221-18) : accès immédiat demandé par une case **non cochée** et renonciation expresse (L221-28 13°) ; sans case cochée, le bouton reste inactif (**DP-10, avis du juriste requis**). La preuve (renonciation et son heure) devra être transmise au serveur de paiement avec la transaction (à concevoir, §4).
+- **Rétractation 14 jours** (L221-18) : accès immédiat demandé par une case **non cochée** et renonciation expresse (L221-28 13°) ; sans case cochée, le bouton reste inactif (**DP-10, avis du juriste requis**). La preuve (renonciation et son heure) est transmise à OxaPay dans la description de la facture (§4.2).
 - **Médiateur de la consommation** (L612-1) : nom et adresse dans les CGV et les mentions légales.
 
 ### 9.5 RGPD
 
-- Responsable de traitement : l'exploitant (pass, commandes, accès offerts, et demain le BTCPay Server). Plus aucun prestataire tiers de paiement.
+- Responsable de traitement : l'exploitant (pass, commandes, accès offerts). OxaPay est responsable de ses propres traitements (paiement, lutte contre la fraude, obligations légales) ; sa juridiction et ses conditions sont à vérifier avant la première vente (risque D42-54).
 - Aucune donnée personnelle dans `paiements.db` (pas d'e-mail, de nom de client, de pays, d'IP), sauf le nom qu'un exploitant donne à un accès offert ; `Q` et l'identifiant de commande sont des pseudonymes.
 - Mentions légales d'un professionnel (LCEN art. 6) : obligatoires avant la première vente.
 
@@ -217,10 +243,11 @@ Désactivé par défaut : sans `SHH_PAIEMENT=1`, seule `GET /api/payment` répon
 
 | Variable | Rôle |
 |---|---|
-| `SHH_PAIEMENT` | `1` : pass, jetons anonymes, accès offerts et révocation à la main (`paiements.db`) ; exige `SHH_ORIGIN` (émetteur des jetons, liens des accès offerts). **Aucune vente** : aucun prestataire (D42-52) |
-| `SHH_PAIEMENT_ESSAI` | `1` : base d'essai (refus de démarrer en réel sur une base d'essai et inversement, S23) |
+| `SHH_PAIEMENT` | `1` : pass, jetons anonymes, accès offerts et révocation à la main (`paiements.db`) ; exige `SHH_ORIGIN` (émetteur des jetons, liens des accès offerts). Vente seulement avec `SHH_OXAPAY_CLE_FILE` |
+| `SHH_PAIEMENT_ESSAI` | `1` : factures du bac à sable d'OxaPay et base d'essai (refus de démarrer en réel sur une base d'essai et inversement, S23) ; refusé par `deploy.sh` sans la barrière de préproduction |
+| `SHH_OXAPAY_CLE_FILE` | chemin absolu, hors de `SHH_DATA_DIR`, du fichier de la clé marchand (posé par `deploy.sh` d'après `secrets/shh_oxapay_cle`) ; vide : aucun prestataire, « Bientôt » |
 
-Aucune variable ni aucun secret de prestataire n'est lu ; d'anciens fichiers secrets ou variables de prestataires laissés sur un serveur font refuser l'installation (`deploy/commun.sh`, `deploy/README.md` §13). **Sortie réseau** : le serveur n'a **aucune route vers Internet** (`compose.yaml`, réseau `internal`), même paiement activé ; plus aucun relais de paiement (`make test-sortie`).
+Le seul secret est la clé OxaPay (fichier, droits 0400, lu au démarrage, message sans valeur) ; d'anciens fichiers secrets ou variables de prestataires retirés font refuser l'installation (`deploy/commun.sh`, `deploy/README.md` §13). **Sortie réseau** : le serveur n'a **aucune route vers Internet** (`compose.yaml`, réseau `internal`), même paiement activé ; sa seule sortie est le relais `relais-oxapay`, vers `api.oxapay.com:443` seulement (`make test-sortie`).
 
 ## 11. Droits et format, pour les apps et le salon
 
@@ -240,16 +267,16 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 
 ## 12. Chaîne d'approvisionnement
 
-- **Aucun SDK de paiement.** Le futur branchement du BTCPay Server devra suivre la même règle (bibliothèque standard Go).
+- **Aucun SDK de paiement.** OxaPay est appelé par la bibliothèque standard Go (`net/http`, `crypto/hmac`, `crypto/sha512`) ; ses bibliothèques officielles ont seulement été lues.
 - **Jetons** : Go `github.com/cloudflare/circl` **v1.6.5** (BSD-3-Clause) ; Rust `blind-rsa-signatures` **0.19.0** (MIT) et ses dépendances (`rsa` 0.10.0, `crypto-bigint` 0.7.11, etc., `Cargo.lock`), licences compatibles. `cargo audit` et `govulncheck` à lancer avant la première vente.
 
 ## 13. Ce que l'exploitant doit fournir
 
 **Avant la première vente** :
 
-1. La conception, l'installation et l'essai du **BTCPay Server** (§4), puis son branchement.
+1. Le compte marchand **OxaPay** : conditions d'utilisation, politique de confidentialité et pays d'établissement lus ; clé posée (`sudo deploy/secret.sh shh_oxapay_cle`) ; couverture des paiements insuffisants à 0 % ; essai dans son bac à sable en préproduction (README deploy §13.4).
 2. Statut, SIREN ; **franchise en base de TVA confirmée par le comptable** (D42-53 ; seuil de l'art. 293 B du CGI, §9.1).
-3. Mentions légales d'un professionnel, **CGV**, médiateur de la consommation, texte exact de la renonciation, page Confidentialité complétée (ce que voit le BTCPay Server).
+3. Mentions légales d'un professionnel, **CGV**, médiateur de la consommation, texte exact de la renonciation, page Confidentialité relue (ce que voit OxaPay, D42-54).
 4. Comptable : registre des ventes et factures, traitement des paiements en cryptomonnaie (valeur en euros à la date de réception).
 5. Validation des DP et des signalements ci-dessous.
 6. **Mentions de la note de vente** (`VENDEUR`, `web/src/paiement/note.ts`).
@@ -277,7 +304,7 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 
 | # | Gravité | Endroit | Problème | Correction |
 |---|---|---|---|---|
-| S1 | **corrigée** (D42-52) | `deploy/compose.yaml` | Sortie réseau du paiement | Plus aucune sortie : aucun prestataire ni relais ; à reprendre avec la conception du BTCPay Server |
+| S1 | Moyenne, sécurité (D42-54) | `deploy/compose.yaml` | Sortie réseau du paiement | Une seule sortie, par le relais verrouillé `relais-oxapay` vers `api.oxapay.com:443` ; serveur sur `interne` (`test-sortie.sh`) ; limite : le relais joint toute adresse que le DNS donne pour ce nom |
 | S2 | **corrigée pour les partages** | `server/internal/share` | Limites Plus/Pro | Fait (§11) ; restent `premiere_ouverture` et les salons payants : ne pas les annoncer comme disponibles |
 | S3 | Élevée, légal ; **corrigée** | §9.1 | Crypto : une seule preuve de localisation | `oss` refusé avec le paiement ; depuis D42-53, plus aucun régime de TVA (franchise en base) : avis du comptable au passage du seuil de l'art. 293 B |
 | S4 | Élevée, légal | §9.3 | Note obligatoire dès 25 € TTC | Note de vente sur l'appareil ; mentions du vendeur à compléter ; série continue chez l'exploitant (S18) |
@@ -291,7 +318,9 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 | S18 | **tranchée** | §9.3 | Série continue des factures | Tenue dans l'outil comptable de l'exploitant |
 | S20 | Moyenne, exploitation | §7, sauvegarde | Une restauration fait tirer de nouvelles clés déjà annoncées : avertissement « clé différente » jusqu'à 8 jours | Au choix de l'exploitant |
 | S21 | Moyenne, confidentialité | §7, §11 | Le jeton qui ouvre les appels dit qu'un siège du salon a Plus ou Pro (créateur : son compte) | Écrit sur la page Confidentialité |
-| S22 | Élevée, exploitation | §10, §11 | Paiement fermé : plus personne ne peut appeler, sauf avec un accès offert | Voulu et dit ; ouvrir le paiement (BTCPay) |
-| S23 | **corrigée** | §5.1 | Pass d'essai valables en réel | Base marquée à sa création ; base d'essai à écarter (`deploy/README.md` §13.2) |
+| S22 | Élevée, exploitation | §10, §11 | Paiement fermé : plus personne ne peut appeler, sauf avec un accès offert | Voulu et dit ; ouvrir le paiement (clé OxaPay posée) |
+| S23 | **corrigée** | §5.1 | Pass d'essai valables en réel | Base marquée à sa création ; base d'essai à écarter (`deploy/README.md` §13.5) |
 | S25 | **corrigée** | §6.1, §7 | Commande payée restée « en attente » sur l'appareil | `formulesDisponibles` la range comme payée |
 | S26 | Faible, exactitude (D42-52) ; **corrigé le 1er décembre 2026** | §5.8, `OffersGift.svelte` | Un accès offert ouvert par son lien n'avait pas de date de fin connue sur l'appareil jusqu'à la relecture de l'état (« date de fin inconnue sur cet appareil » sur la carte « Votre compte ») : la page rangeait le pass par `garder()`, qui oublie l'état gardé, sans jamais appeler `garderEtat()` avec l'état qu'elle venait de lire (contrairement à `OffersReturn.svelte` après un achat) | L'état lu est gardé pour la journée (`garderEtat`, sur l'enregistrement neuf ou déjà rangé) ; tests `OffersGift.test.ts` (S26) et Playwright `partages.spec.ts` (date exigée) |
+| S27 | Élevée tant que non fait, légal (D42-54) | §4, §9.5 | Juridiction, statut et conditions d'OxaPay non vérifiés ; OxaPay voit l'adresse IP et la transaction de l'acheteur | Le propriétaire lit ses conditions avant l'ouverture ; pages Confidentialité et conditions de vente (FR, EN) et registre des traitements le disent |
+| S28 | Moyenne, sécurité (D42-54) | §4.1, §4.3 | Clé de signature des webhooks : clé marchand d'après les bibliothèques officielles, la documentation parlant aussi d'une clé « secrète » | Échec fermé (400, aucun crédit) si OxaPay signe avec une autre clé ; la relecture empêche tout crédit forgé, même avec la clé fuitée ; à confirmer à l'essai (§4.1) |

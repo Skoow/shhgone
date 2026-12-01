@@ -51,7 +51,8 @@ const eur = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2,
 const jour = (ms: number) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(ms));
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NOMS: Record<OffrePayante, string> = { plus: "Shhgone Plus", pro: "Shhgone Pro" };
-const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie" };
+// Prestataire du paiement nommé (D42-54) : OxaPay, seul moyen.
+const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie, par OxaPay" };
 const JOUR_MS = 86400000;
 
 /** Référence unique de la note, tirée sur l'appareil (pas un numéro de la série continue). */

@@ -178,12 +178,15 @@ describe("Confidentialité : section paiement", () => {
     for (const comptes of [false, true]) {
       const t = section("fr", comptes);
       for (const re of [
-        // D42-52 : aucun paiement possible, BTCPay Server hébergé par nous plus tard.
-        /Aucun paiement n'est possible pour l'instant/u,
-        /Quand il sera proposé/u,
+        // D42-54 : par OxaPay, redirection ; ce qu'OxaPay reçoit de nous et voit sur sa page.
+        /quand il est proposé/u,
         /paiement unique en cryptomonnaie/u,
-        /serveur de paiement \(BTCPay Server\) hébergé par nous/u,
-        /aucun script tiers/iu,
+        /page du prestataire OxaPay/u,
+        /Aucun de ses scripts/iu,
+        /jamais votre nom ni votre adresse e-mail/u,
+        /OxaPay voit votre adresse IP/u,
+        /OxaPay est responsable de ses propres traitements/u,
+        /hors de l'Union européenne/u,
         /registre public \(la chaîne de blocs\)/u,
         /code à sens unique tiré du pass/u,
         /Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP/u,
@@ -213,11 +216,14 @@ describe("Confidentialité : section paiement", () => {
     for (const comptes of [false, true]) {
       const t = section("en", comptes);
       for (const re of [
-        /No payment is possible for now/u,
-        /When it is offered/u,
+        /when it is offered/u,
         /one-time payment in cryptocurrency/u,
-        /payment server \(BTCPay Server\) hosted by us/u,
-        /no third-party script/iu,
+        /page of the provider OxaPay/u,
+        /None of its scripts/iu,
+        /never your name or your email address/u,
+        /OxaPay sees your IP address/u,
+        /OxaPay is responsible for its own processing/u,
+        /outside the European Union/u,
         /public ledger \(the blockchain\)/u,
         /one-way code derived from the pass/u,
         /Never your name, your email address, your country, the amount or your IP address/u,
@@ -345,8 +351,9 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /2, 3 ou 7 jours et 20 ouvertures/u,
         /30 \(Plus\) ou 100 \(Pro\) par mois \(de date à date\)/u,
         /de date à date, à partir du jour où le paiement est confirmé/u,
-        /Paiement : pas encore possible/u,
-        /BTCPay Server, hébergé par nous/u,
+        /Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay/u,
+        /« Bientôt »/u,
+        /Un paiement insuffisant ou arrivé après l'expiration de la page de paiement n'active pas l'offre/u,
         /14 jours pour vous rétracter/u,
         /case non cochée d'avance/u,
         /Paiement unique, sans reconduction : un achat donne une seule période/u,
@@ -368,8 +375,8 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
         /in cryptocurrency only/u,
-        /Payment: not possible yet/u,
-        /BTCPay Server, hosted by us/u,
+        /Payment: in cryptocurrency only, on the page of the provider OxaPay/u,
+        /A payment that is too low or arrives after the payment page has expired does not activate the plan/u,
         /“Download the sales receipt”/u,
         /The same price for everyone: your country is neither asked for nor kept/u,
         /No VAT is charged: the seller is exempt from French VAT \(art\. 293 B of the French tax code\)\. The sales receipt says so/u,
@@ -387,14 +394,14 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     // Libellés cités : ceux de l'interface.
     expect([fr["offers.ret.note"], fr["offers.title"]]).toEqual(["Télécharger la note de vente", "Offres"]);
     expect([en["offers.ret.note"], en["offers.title"]]).toEqual(["Download the sales receipt", "Plans"]);
-    // D42-44, D42-52 : plus de carte, d'ancien prestataire, d'abonnement ni de renouvellement, sur
-    // aucune page, dans aucune langue (seule mention permise : « ce n'est pas un abonnement »,
-    // « no automatic renewal »).
+    // D42-44, D42-52, D42-54 : plus de carte, d'ancien prestataire (Stripe, PayPal, NOWPayments,
+    // BTCPay Server), d'abonnement ni de renouvellement, sur aucune page, dans aucune langue (seule
+    // mention permise : « ce n'est pas un abonnement », « no automatic renewal »).
     for (const lang of ["fr", "en"] as const)
       for (const comptes of [false, true])
         for (const nom of PAGES) {
           const t = pageTexte(infoPage(nom, lang, comptes));
-          expect(t, `${nom} ${lang}`).not.toMatch(/prestataire|provider|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
+          expect(t, `${nom} ${lang}`).not.toMatch(/Stripe|PayPal|NOWPayments|BTCPay|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
           expect(t.replace(/Ce n'est pas un abonnement|It is not a subscription|no automatic renewal/gu, ""), `${nom} ${lang}`).not.toMatch(/abonnement|subscription|renouvellement de l'offre|se renouvelle|renews/iu);
         }
   });

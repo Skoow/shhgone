@@ -98,8 +98,10 @@
 #     le propriétaire ouvre ce lien une fois par appareil ;
 #   - une requête qui porte le jeton : témoin __Host-shh_preprod (navigations du propriétaire,
 #     appels du site, fichiers, WebAssembly, WebSocket : le site envoie tout en
-#     credentials: "same-origin"), ou en-tête X-Shh-Preprod (contrôles de deploy.sh et preprod.sh).
-#   Plus d'exception pour un webhook de paiement : aucun prestataire (D42-52).
+#     credentials: "same-origin"), ou en-tête X-Shh-Preprod (contrôles de deploy.sh et preprod.sh) ;
+#   - le webhook d'OxaPay (D42-54 ; POST, un chemin exact, /api/payment/webhook/oxapay) : il arrive
+#     sans témoin ; le serveur Go vérifie sa signature HMAC puis relit le paiement chez OxaPay avant
+#     tout crédit. Aucun autre chemin de webhook ne passe.
 # Aucune exception sur Sec-Fetch-Site (risque PP1, README §15, corrigé) : cet en-tête s'écrit à la
 # main ; seul le jeton ouvre la préproduction.
 # Le défi ACME (port 80, ou TLS-ALPN) est traité par Caddy avant ces blocs : aucune exemption.
@@ -136,6 +138,10 @@
 	@preprod_maintenance {
 		not expression `{http.request.uri.path} == "/acces/{$SHH_PREPROD_JETON}" && "{$SHH_PREPROD_JETON}".matches("^[0-9a-f]{64}$")`
 		not expression `({http.request.header.X-Shh-Preprod} == "{$SHH_PREPROD_JETON}" || {http.request.cookie.__Host-shh_preprod} == "{$SHH_PREPROD_JETON}") && "{$SHH_PREPROD_JETON}".matches("^[0-9a-f]{64}$")`
+		not {
+			method POST
+			path_regexp ^/api/payment/webhook/oxapay$
+		}
 	}
 	handle @preprod_maintenance {
 		import entetes_preprod

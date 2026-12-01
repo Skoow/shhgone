@@ -93,9 +93,9 @@ type Evenement struct {
 }
 
 // Prestataire : un moyen de paiement, création de la page de paiement et vérification des
-// webhooks. Paiement unique seulement (D42-44). Aucune implémentation aujourd'hui (D42-52) : le
-// BTCPay Server hébergé par nous, à concevoir, sera branché ici (avec sa route de webhook) ;
-// seuls les tests en posent un faux.
+// webhooks. Paiement unique seulement (D42-44). Implémentation : oxapay.go (D42-54), branchée
+// seulement quand la clé marchand d'OxaPay est posée (SHH_OXAPAY_CLE_FILE) ; sans elle, aucun
+// prestataire et aucune vente (« Bientôt »).
 type Prestataire interface {
 	Moyen() Moyen
 	Nom() string // nom court du prestataire (chemin de son webhook, empreinte des références)
@@ -111,7 +111,7 @@ type Config struct {
 	DB      *sql.DB
 	Now     func() time.Time
 	Origine string // SHH_ORIGIN
-	// Prestataires : aucun en production (D42-52 : aucune vente) ; les tests en posent un faux.
+	// Prestataires : OxaPay si sa clé est posée (D42-54), sinon aucun (aucune vente).
 	Prestataires []Prestataire
 	// Emetteur : issuer_name des jetons anonymes (hôte de SHH_ORIGIN) ; vide : pas de jetons.
 	Emetteur string
@@ -163,8 +163,8 @@ func (s *Service) nRecentes(now time.Time) int64 {
 	return n
 }
 
-// NewService : chaque prestataire une seule fois ; aucun (D42-52) : rien n'est vendable, le
-// reste (pass, jetons, accès offerts, révocation à la main) fonctionne.
+// NewService : chaque prestataire une seule fois ; aucun (clé OxaPay pas encore posée) : rien
+// n'est vendable, le reste (pass, jetons, accès offerts, révocation à la main) fonctionne.
 func NewService(c Config) (*Service, error) {
 	if c.DB == nil || c.Now == nil || c.Origine == "" {
 		return nil, errors.New("paiement : configuration incomplète")
@@ -186,7 +186,7 @@ func NewService(c Config) (*Service, error) {
 // Jetons : émission et dépense des jetons anonymes (nil sans Emetteur).
 func (s *Service) Jetons() *Jetons { return s.jetons }
 
-// Moyens proposés : la crypto, ou aucun (aucun prestataire, D42-52).
+// Moyens proposés : la crypto (OxaPay, D42-54), ou aucun (clé OxaPay pas encore posée).
 func (s *Service) Moyens() []Moyen {
 	if s.vendable(Crypto) {
 		return []Moyen{Crypto}

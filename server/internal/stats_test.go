@@ -98,6 +98,8 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:insc48":    "conception du compte par passkey §7.2 comptes créés du jour par /48 (10), minuit UTC",
 	"limits/limits.go:inscD64":   "conception du compte par passkey §7.2 inscription/debut de l'heure par connexion (20)",
 	"limits/limits.go:cnx48":     "connexion/debut de la minute par /48 (180)",
+	"limits/limits.go:wh64":      "webhooks de paiement de la minute par connexion (600)",
+	"limits/limits.go:wh48":      "webhooks de paiement de la minute par /48 (6 000)",
 	"limits/limits.go:cnx64":     "conception du compte par passkey §7.2 connexion/debut de la minute par connexion (60)",
 	"limits/limits.go:echec64":   "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par connexion (20)",
 	"limits/limits.go:echec48":   "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par /48 (60)",
@@ -240,12 +242,19 @@ var sortants = map[string]bool{
 // par nom de paquet ci-dessous).
 var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": true, "crypto/tls": true}
 
-// TestNoOutgoingHTTP : aucun client sortant nulle part (plus d'exception du paiement depuis
-// D42-52 : aucun prestataire tant que le BTCPay Server hébergé par nous n'est pas conçu ; plus
-// d'exception SMTP, conception du compte par passkey §8). Aucun saut : le repli reCAPTCHA
-// (spec §26) a été retiré.
+// paiementPermis : ce que internal/paiement/http.go, et lui seul, peut appeler parmi sortants
+// (conception du paiement §4) : le client HTTPS du prestataire (OxaPay, seul depuis D42-54),
+// créé seulement avec SHH_PAIEMENT=1 (TestClientPaiementSeulementAvecPaiement). Rien d'autre :
+// ni net.Dial, ni tls.Dial, ni http.Get ou http.DefaultClient.
+var paiementPermis = map[string]bool{"http.Client": true, "http.Transport": true, "http.NewRequestWithContext": true}
+
+// TestNoOutgoingHTTP : aucun client sortant hors de internal/paiement/http.go (prestataires de
+// paiement seulement) ; aucun client SMTP nulle part (plus d'exception SMTP, conception du compte
+// par passkey §8). Aucun saut : le repli reCAPTCHA (spec §26) a été retiré.
 func TestNoOutgoingHTTP(t *testing.T) {
+	paiementVu := false
 	for _, g := range sources(t, "..") {
+		paiementGo := g.rel == "internal/paiement/http.go"
 		for _, imp := range g.f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			if paquetsReseau[p] && imp.Name != nil {
@@ -261,13 +270,69 @@ func TestNoOutgoingHTTP(t *testing.T) {
 				return true
 			}
 			if id, ok := sel.X.(*ast.Ident); ok {
-				if k := id.Name + "." + sel.Sel.Name; sortants[k] {
+				k := id.Name + "." + sel.Sel.Name
+				switch {
+				case paiementGo && paiementPermis[k]:
+					paiementVu = paiementVu || k == "http.Client"
+				case sortants[k]:
 					t.Errorf("%s : %s (client sortant interdit, spec §35.1)", g.rel, k)
 				}
 			}
 			return true
 		})
 	}
+	if !paiementVu {
+		t.Error("internal/paiement/http.go ne crée plus de http.Client : exemption périmée, à retirer")
+	}
+}
+
+// TestClientPaiementSeulementAvecPaiement : avec SHH_PAIEMENT=0, aucune connexion sortante vers
+// un prestataire. Le seul client (paiement.NouveauClient) n'est créé qu'à l'intérieur d'un
+// « if » qui lit Paiement (cfg.Paiement), dans son corps « alors », hors du paquet paiement.
+func TestClientPaiementSeulementAvecPaiement(t *testing.T) {
+	vu := false
+	for _, g := range sources(t, "..") {
+		if strings.HasPrefix(g.rel, "internal/paiement/") {
+			continue
+		}
+		var pile []ast.Node
+		ast.Inspect(g.f, func(n ast.Node) bool {
+			if n == nil {
+				pile = pile[:len(pile)-1]
+				return true
+			}
+			pile = append(pile, n)
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "paiement" || sel.Sel.Name != "NouveauClient" {
+				return true
+			}
+			vu = true
+			for i := len(pile) - 2; i >= 0; i-- {
+				if st, ok := pile[i].(*ast.IfStmt); ok && litChamp(st.Cond, "Paiement") && pile[i+1] == st.Body {
+					return true
+				}
+			}
+			t.Errorf("%s : paiement.NouveauClient hors d'un « if …Paiement » (avec SHH_PAIEMENT=0, aucune sortie)", g.rel)
+			return true
+		})
+	}
+	if !vu {
+		t.Error("paiement.NouveauClient n'est plus appelé : test périmé")
+	}
+}
+
+func litChamp(e ast.Expr, nom string) bool {
+	vu := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == nom {
+			vu = true
+		}
+		return !vu
+	})
+	return vu
 }
 
 // TestPlusDeCourriel : le paquet internal/courriel n'existe plus, et aucune source du serveur

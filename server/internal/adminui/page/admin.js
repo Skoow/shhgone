@@ -205,9 +205,8 @@ function appels(e) {
 
 // ----- Paiement (SHH_PAIEMENT=1) -----
 
-// D42-52 : aucun prestataire (« non configuré ») tant que le BTCPay Server hébergé par nous
-// n'est pas en place.
-const PRESTATAIRES = [['crypto', 'Cryptomonnaie (BTCPay Server, à venir)']];
+// D42-54 : OxaPay, « non configuré » tant que sa clé marchand n'est pas posée.
+const PRESTATAIRES = [['crypto', 'Cryptomonnaie (OxaPay)']];
 
 function afficherPaiement(a) {
   suspendues = a.ventes_suspendues;

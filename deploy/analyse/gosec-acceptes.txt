@@ -6,12 +6,19 @@
 # G101 (1) : Faux positif : empreinte SHA-256 de la chaîne vide (jeton absent), constante publique, pas un secret.
 G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-# G104 (119) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
+# G104 (127) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
 # un client déjà parti (rien à faire), suppressions et remises de dates en nettoyage d'un chemin d'échec
 # (le chemin d'erreur principal est déjà rendu). Relu le 28 novembre 2026 : Detruire() (salon) oublie la clé
 # avant de supprimer le fichier, une erreur ne laisse que du chiffré illisible ; tx.Commit() de Revoquer
 # termine une transaction en lecture seule ; os.Remove des fichiers de signalement (kill) et des blocs
 # alloués ne portent aucun contenu en clair.
+G104	deploy/shhcheck/relais.go	c.Close()
+G104	deploy/shhcheck/relais.go	c.SetDeadline(fin)
+G104	deploy/shhcheck/relais.go	fermer := func() { une.Do(func() { c.Close(); u.Close() }) }
+G104	deploy/shhcheck/relais.go	fermer := func() { une.Do(func() { c.Close(); u.Close() }) }
+G104	deploy/shhcheck/relais.go	go func() { defer wg.Done(); io.Copy(c, u); fermer() }()
+G104	deploy/shhcheck/relais.go	go func() { defer wg.Done(); io.Copy(u, c); fermer() }()
+G104	deploy/shhcheck/relais.go	u.SetDeadline(fin)
 G104	deploy/shhcheck/turn.go	tcp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
@@ -35,6 +42,7 @@ G104	server/internal/adminui/adminui.go	w.Write(f.body)
 G104	server/internal/api/api.go	p.setLocked(t)
 G104	server/internal/api/api.go	w.Write(b)
 G104	server/internal/api/apps.go	w.Write(corps)
+G104	server/internal/api/handlers_paiement.go	io.WriteString(w, "ok")
 G104	server/internal/blob/blob.go	f.Close()
 G104	server/internal/blob/blob.go	f.Close()
 G104	server/internal/blob/blob.go	f.Close()

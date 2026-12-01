@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # s_* : lues par les scripts qui chargent ce fichier
-# Secrets en fichiers (README « Commandes du quotidien », §12.2, §14, §15) : ceux que la
+# Secrets en fichiers (README « Commandes du quotidien », §12.2, §13.2, §14, §15) : ceux que la
 # machine tire elle-même (tirer_secret, appelé par commun.sh pendant deploy.sh et preprod.sh) et
 # ceux que seul le propriétaire possède (deploy/secret.sh, saisie masquée). Règles communes :
 #   - une valeur n'est jamais affichée, ni passée en argument d'une commande externe (ps la
@@ -18,9 +18,9 @@ readonly SECRETS_ETC=/etc/shhdrop
 
 # Secrets que seul le propriétaire possède (deploy/secret.sh), puis ceux que la machine tire
 # elle-même. Ordre de « deploy/secret.sh --liste » et de deploy/etat.sh.
-# D42-52 : plus aucun secret de prestataire de paiement (NOWPayments retiré ; deploy/commun.sh
-# refuse ses anciens fichiers).
-readonly SECRETS_SAISIS="alerte_smtp_mdp alerte_github_jeton"
+# D42-54 : la clé marchand d'OxaPay (seul secret de paiement ; les anciens fichiers de
+# NOWPayments sont refusés par deploy/commun.sh).
+readonly SECRETS_SAISIS="shh_oxapay_cle alerte_smtp_mdp alerte_github_jeton"
 readonly SECRETS_TIRES="shh_comptes_cle shh_salons_cle shh_turn_secret preprod-jeton"
 
 # fiche_secret <nom> : pose s_fichier, s_proprio (uid:gid), s_mode (sans le 0 de tête, comme
@@ -28,6 +28,7 @@ readonly SECRETS_TIRES="shh_comptes_cle shh_salons_cle shh_turn_secret preprod-j
 fiche_secret() {
 	s_proprio=65532:65532 s_mode=400 s_fichier=${secrets:-?}/$1
 	case $1 in
+	shh_oxapay_cle) s_quoi="OxaPay : clé marchand (merchant API key ; signe aussi les webhooks)" ;;
 	alerte_smtp_mdp) s_quoi="alertes : mot de passe SMTP" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
 	alerte_github_jeton) s_quoi="bilan du lundi : jeton GitHub en lecture seule (github_pat_…, README §4)" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
 	shh_comptes_cle) s_quoi="compte : clé du serveur (tirée par deploy.sh)" ;;
@@ -188,6 +189,15 @@ verifier_format() {
 		return 1
 	fi
 	case $nom in
+	shh_oxapay_cle)
+		# Forme des clés montrées par OxaPay (groupes de lettres et de chiffres séparés par des -,
+		# « XXXXXX-XXXXXX-XXXXXX-XXXXXX » dans sa documentation) ; seulement une faute de collage
+		# est arrêtée ici, la clé est vérifiée par OxaPay au premier appel.
+		[[ $v =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$ ]] && [ "${#v}" -ge 16 ] || {
+			echo "clé marchand OxaPay attendue (groupes de lettres et de chiffres séparés par des -)" >&2
+			return 1
+		}
+		;;
 	alerte_github_jeton)
 		# Jeton « fine-grained » seulement : limité au dépôt et à la lecture (README §4). Un jeton
 		# classique (ghp_…) donne accès à tous les dépôts du compte : refusé.

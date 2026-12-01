@@ -20,16 +20,31 @@ type paiements struct {
 	svc *paiement.Service
 }
 
-// setupPaiement : sans SHH_PAIEMENT=1, rien (nil : aucun fichier lu ni créé). Sinon
-// paiements.db est ouverte (créée en 0600) dans SHH_DATA_DIR, puis le service, SANS aucun
-// prestataire (D42-52 : le BTCPay Server hébergé par nous reste à concevoir) : pass, jetons
-// anonymes, accès offerts et révocation à la main, mais aucune vente (GET /api/payment : aucun
-// moyen, « bientôt »). Aucun secret lu, aucun client sortant.
+// setupPaiement : sans SHH_PAIEMENT=1, rien (nil : aucun fichier lu ni créé, aucun client
+// sortant). Sinon la clé marchand d'OxaPay, si elle est posée (SHH_OXAPAY_CLE_FILE, D42-54),
+// est lue et vérifiée (refus de démarrer, message sans valeur), paiements.db ouverte (créée en
+// 0600) dans SHH_DATA_DIR, puis le service avec OxaPay. Sans clé : aucun prestataire, aucun
+// client sortant, aucune vente (« Bientôt ») ; pass, jetons et accès offerts fonctionnent.
 func setupPaiement(cfg config.Config) (*paiements, error) {
 	if !cfg.Paiement {
 		return nil, nil
 	}
 	p := cfg.Pay
+	var prest []paiement.Prestataire
+	if p.AvecOxaPay() {
+		cle, err := paiement.LireSecret("SHH_OXAPAY_CLE_FILE", p.OxaPayCleFile)
+		if err != nil {
+			return nil, shown(err.Error())
+		}
+		var cl *paiement.Client
+		// Condition redondante avec le retour ci-dessus, gardée exprès :
+		// TestClientPaiementSeulementAvecPaiement vérifie que le seul client sortant n'est créé
+		// que dans un « if …Paiement ».
+		if cfg.Paiement {
+			cl = paiement.NouveauClient()
+		}
+		prest = append(prest, paiement.NouvelOxaPay(cle, p.Essai, cl))
+	}
 	db, err := paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db"))
 	if errors.Is(err, paiement.ErrBasePlusRecente) {
 		return nil, shown(err.Error())
@@ -49,7 +64,8 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 	if h, _, err := net.SplitHostPort(emetteur); err == nil {
 		emetteur = h
 	}
-	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Emetteur: emetteur})
+	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Prestataires: prest,
+		Emetteur: emetteur})
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -58,8 +74,8 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 }
 
 // runPaiement : « shhdrop admin paiement revoquer <commande> » (conception du paiement §5.5) :
-// remboursement fait à la main ou abus constaté. L'identifiant de commande n'est pas un secret
-// (il est dans les métadonnées du prestataire) ; il est lu en argument. paiements.db doit exister.
+// remboursement partiel ou abus constaté. L'identifiant de commande n'est pas un secret (il est
+// dans les métadonnées du prestataire) ; il est lu en argument. paiements.db doit exister.
 func runPaiement(args []string, cfg config.Config, stdout, stderr io.Writer, usage func(string) int, fail func(error) int) int {
 	if len(args) != 3 || args[1] != "revoquer" {
 		return usage("paiement : shhdrop admin paiement revoquer <commande>")

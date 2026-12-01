@@ -1,3 +1,5 @@
+> **Abandonné le 1er décembre (D42-54) : OxaPay à la place ; gardé pour mémoire.**
+
 # BTCPay Server hébergé par nous (conception)
 
 **Statut** : proposition du 1er décembre 2026, à valider par le propriétaire. Rien n'est codé. Complète la conception du paiement (`2026-11-19-paiement-design.md`, §4) et D42-44, D42-52.

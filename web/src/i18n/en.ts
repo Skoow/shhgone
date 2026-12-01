@@ -998,7 +998,7 @@ export const en = {
   "offers.summary.label": "Summary",
   "offers.continue": "Pay on {who}'s secure page",
   "offers.soon": "Soon",
-  "offers.who.crypto": "BTCPay Server",
+  "offers.who.crypto": "OxaPay",
   "offers.need.means": "This payment method is not offered yet.",
   "offers.need.waiver": "Tick the immediate access box to continue.",
   "offers.waiver": "I ask for immediate access to the plan and waive my 14-day right of withdrawal for the period started.",

@@ -25,9 +25,24 @@ const demande: A.Demande = { offre: "pro", jours: 365, moyen: "crypto", renoncia
 const preuve: A.Preuve = { altcha: "eyJzYWx0IjoieCJ9", hp: "", shown_at: "v1.jeton" };
 
 describe("adresses de redirection", () => {
-  it("D42-52 : aucun prestataire, aucune adresse suivie", () => {
-    expect(A.ORIGINES).toEqual([]);
-    for (const u of ["https://paie.example/i/45", "https://btcpay.example/i/45", "/pricing", ""]) expect(A.adresseSure(u), u).toBe(false);
+  it("D42-54 : seulement la page de paiement d'OxaPay", () => {
+    expect(A.ORIGINES).toEqual(["https://pay.oxapay.com/"]);
+    expect(A.adresseSure("https://pay.oxapay.com/13355044/193139644")).toBe(true);
+    for (const u of [
+      "https://pay.oxapay.com/",
+      "http://pay.oxapay.com/13355044/193139644",
+      "https://pay.oxapay.com.evil.example/1",
+      "https://api.oxapay.com/v1/payment/1",
+      "https://oxapay.com/pay/1",
+      "https://user@pay.oxapay.com/1",
+      "https://pay.oxapay.com:8443/1",
+      "https://paie.example/i/45",
+      "https://btcpay.example/i/45",
+      "https://nowpayments.io/payment/?iid=1",
+      "/pricing",
+      "",
+    ])
+      expect(A.adresseSure(u), u).toBe(false);
   });
 
   it("règle de la liste fermée (essayée sur une origine de test) : seulement ses pages", () => {

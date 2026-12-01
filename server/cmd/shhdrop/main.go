@@ -452,7 +452,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if err := brancherComptes(cfg, cpt, lim, sm); err != nil {
 		return err
 	}
-	// Paiement (SHH_PAIEMENT=1) : base à part ouverte avant l'écoute (aucun prestataire, D42-52).
+	// Paiement (SHH_PAIEMENT=1) : base à part ouverte et clé OxaPay lue (si posée, D42-54) avant l'écoute.
 	pai, err := setupPaiement(cfg)
 	if err != nil {
 		return err

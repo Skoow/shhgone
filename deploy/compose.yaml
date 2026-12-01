@@ -21,11 +21,13 @@
 # du client, en IPv4 comme en IPv6, sans dépendre de la traduction d'adresses de Docker).
 # Le serveur Go est sur un réseau Docker interne, sans route vers Internet et sans port
 # publié : seul Caddy, depuis la machine, peut le joindre. Le compte par passkey n'a aucune
-# sortie (ni e-mail ni relais SMTP), le paiement non plus : aucun prestataire tant que le BTCPay
-# Server hébergé par nous n'est pas conçu (D42-52, README §13). Le serveur n'a donc AUCUNE route
-# vers Internet ; rien n'est joignable, même paiement activé.
+# sortie (ni e-mail ni relais SMTP). Paiement activé seulement (SHH_PAIEMENT: "1", ci-dessous)
+# et clé OxaPay posée : le relais d'OxaPay (D42-54 ; même image, « shhcheck relais »,
+# 172.30.53.6, profil « paiement-oxapay »), sur ce réseau interne ET sur le réseau « sortie », vers
+# le seul hôte api.oxapay.com, port 443 (README §13 ; conception du paiement §4). Le serveur n'a
+# donc AUCUNE route vers Internet ; rien d'autre n'est joignable, même paiement activé.
 #
-# Secrets (clé du compte, du salon, du relais des appels) : fichiers de <SHH_DATA_ROOT>/secrets, montés en lecture
+# Secrets (clé du compte, du salon, du relais des appels, clé marchand d'OxaPay) : fichiers de <SHH_DATA_ROOT>/secrets, montés en lecture
 # seule dans /run/secrets, hors de /data (jamais sauvegardés avec la base, jamais en variable
 # d'environnement : docker inspect ne montre que leurs chemins).
 
@@ -125,20 +127,28 @@ services:
       SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}
       SHH_ADMIN_TOKEN_SHA256: ${SHH_ADMIN_TOKEN_SHA256:-}
       # Pass des offres Plus et Pro (conception du paiement, docs/conception/specs/
-      # 2026-11-19-paiement-design.md). D42-52 : AUCUN prestataire, donc aucune vente, tant que
-      # le BTCPay Server hébergé par nous n'est pas conçu et codé. Activé ("1") : pass, jetons
-      # anonymes, accès offerts et révocation à la main seulement (paiements.db). Aucun réglage
-      # de TVA (D42-53 : franchise en base). Comme SHH_COMPTES : la valeur de production est ici
+      # 2026-11-19-paiement-design.md), paiement unique en cryptomonnaie par OxaPay (D42-54).
+      # Activé ("1") : pass, jetons anonymes, accès offerts et révocation à la main ; la vente
+      # seulement si la clé marchand d'OxaPay est dans secrets/ (deploy.sh pose alors son chemin
+      # et démarre son relais ; sans elle, « Bientôt »). Aucun réglage de TVA (D42-53 :
+      # franchise en base). Comme SHH_COMPTES : la valeur de production est ici
       # (le chiffre après « :- », fichier relu, commité), jamais dans .env. SHH_PAIEMENT_SERVI et SHH_PAIEMENT_ESSAI_SERVI
       # sont posées par deploy.sh : cette valeur, sauf en préproduction (SHH_PREPROD=1), où
       # SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de deploy/.env la remplacent (README §15).
       SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-0}"
-      # "1" : base paiements.db marquée « essai » (préproduction) ; refusé par deploy.sh sans la
-      # barrière de préproduction.
+      # "1" : factures OxaPay en bac à sable et base paiements.db marquée « essai »
+      # (préproduction) ; refusé par deploy.sh sans la barrière de préproduction.
       SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"
+      # Chemin posé par deploy.sh d'après secrets/shh_oxapay_cle (vide : aucun prestataire).
+      # Aucune valeur de secret : un chemin …_FILE seulement.
+      SHH_OXAPAY_CLE_FILE: ${SHH_OXAPAY_CLE_FILE:-}
     networks:
       interne:
         ipv4_address: 172.30.53.2
+    # API d'OxaPay : son nom désigne son relais, seule adresse joignable (production et bac à
+    # sable passent par le même hôte). Relais arrêté : rien.
+    extra_hosts:
+      - "api.oxapay.com:172.30.53.6"
     volumes:
       # Sous-dossier du volume chiffré, jamais créé par Docker : si le volume n'est pas
       # déverrouillé et monté, le conteneur ne démarre pas, au lieu d'écrire sur le disque
@@ -148,7 +158,7 @@ services:
         target: /data
         bind:
           create_host_path: false
-      # Secrets (clé du serveur du compte, du salon, du relais des appels) : dossier du volume chiffré,
+      # Secrets (clé du serveur du compte, du salon, du relais des appels, clé OxaPay) : dossier du volume chiffré,
       # root:65532 0750, fichiers 65532 0400 (README §12, §13), lecture seule, hors de /data.
       # Exigé même compte désactivé (dossier vide) : jamais créé par Docker sur le disque
       # système.
@@ -223,6 +233,41 @@ services:
     logging:
       driver: none
 
+  # Relais d'OxaPay (profil « paiement-oxapay », posé par deploy.sh si la clé marchand est
+  # posée, paiement activé ; repris du relais de NOWPayments, retiré). Même image que le serveur
+  # (binaire /shhcheck, deploy/shhcheck/relais.go) : aucune image de plus à épingler. Il recopie
+  # chaque connexion reçue vers une seule cible, api.oxapay.com:443, résolue à chaque connexion,
+  # sans rien laisser choisir au client ; TLS de bout en bout (certificat vérifié par le serveur
+  # pour ce nom, le relais ne voit que des octets chiffrés) ; 16 connexions à la fois, 60 s
+  # chacune au plus (le serveur ouvre une connexion par appel, délai 20 s) ; rien n'est écrit.
+  relais-oxapay:
+    image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
+    profiles: ["paiement-oxapay"]
+    restart: unless-stopped
+    entrypoint: ["/shhcheck"]
+    command: ["relais", "172.30.53.6:443", "api.oxapay.com:443", "16"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    ulimits:
+      core: 0
+      nofile: 1024
+    pids_limit: 64
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.25
+    environment:
+      GOMEMLIMIT: 48MiB
+    networks:
+      interne:
+        ipv4_address: 172.30.53.6
+      sortie: {}
+    logging:
+      driver: none
+
   caddy:
     # Caddy 2.11.9 officiel (2.10 au minimum pour x25519mlkem768), épinglé par empreinte,
     # relevée le 10 novembre 2026. Changer l'étiquette ET l'empreinte ensemble, puis
@@ -283,11 +328,18 @@ services:
 
 networks:
   interne:
-    # Aucune sortie vers Internet depuis le serveur Go, même paiement activé. /29 : .1 passerelle
-    # (Caddy, sur la machine), .2 serveur ; .3 à .6 libres (anciens relais SMTP et de paiement,
-    # retirés ; D42-52 : plus aucun relais de paiement ni réseau « sortie »).
+    # Aucune sortie vers Internet depuis le serveur Go, même paiement activé : il ne joint que le
+    # relais d'OxaPay (.6), sur ce réseau. /29 : .1 passerelle (Caddy, sur la machine), .2
+    # serveur, .3 à .5 libres (anciens relais SMTP, Stripe, PayPal, retirés), .6 relais d'OxaPay.
     internal: true
     ipam:
       config:
         - subnet: 172.30.53.0/29
           gateway: 172.30.53.1
+  # Sortie du seul relais d'OxaPay (réseau créé seulement avec le profil « paiement-oxapay »).
+  # Ni le serveur ni Caddy n'y sont ; aucun port publié.
+  sortie:
+    ipam:
+      config:
+        - subnet: 172.30.53.8/29
+          gateway: 172.30.53.9

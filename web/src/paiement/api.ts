@@ -26,11 +26,12 @@ export type OffrePayante = "plus" | "pro";
 export type OffreServeur = { moyens: Moyen[]; bientot: string[] };
 
 /**
- * Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur. Vide depuis
- * D42-52 : aucun prestataire tant que le BTCPay Server hébergé par nous n'est pas en place ;
- * aucune redirection n'est donc suivie.
+ * Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur
+ * (server/internal/paiement/oxapay.go, Origines) : la page de paiement d'OxaPay seulement
+ * (D42-54 ; ses factures, production comme bac à sable, rendent une adresse
+ * https://pay.oxapay.com/…, docs.oxapay.com/api-reference/payment/generate-invoice).
  */
-export const ORIGINES: readonly string[] = [];
+export const ORIGINES: readonly string[] = ["https://pay.oxapay.com/"];
 
 /** Adresse de redirection sûre : https, d'un prestataire de la liste, rien après l'origine qui sorte de son chemin. */
 export function adresseSure(u: string, origines: readonly string[] = ORIGINES): boolean {

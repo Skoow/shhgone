@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// paiementOK : configuration complète et valide. D42-52 : aucun prestataire (aucune vente) ;
+// paiementOK : configuration complète et valide. Sans clé OxaPay, aucun prestataire (aucune vente) ;
 // SHH_PAIEMENT=1 n'ouvre que les pass, les jetons, les accès offerts et la révocation à la main.
 func paiementOK() map[string]string {
 	return map[string]string{"SHH_DATA_DIR": "/d", "SHH_ORIGIN": "https://shhgone.com", "SHH_PAIEMENT": "1"}
@@ -77,13 +77,30 @@ func TestPaiementTVARetiree(t *testing.T) {
 	}
 }
 
-// D42-52 : aucune variable de prestataire n'est lue. Le seul moyen de vendre serait un
-// prestataire ; la configuration n'en a plus aucun champ (Paiement : Essai seulement), et
-// SHH_PAIEMENT=1 complet donne exactement cette configuration, sans rien d'autre.
+// D42-52 : sans clé OxaPay, aucune variable de prestataire : SHH_PAIEMENT=1 complet donne
+// exactement cette configuration (aucune vente, « Bientôt »).
 func TestPaiementSansPrestataire(t *testing.T) {
 	env(t, paiementOK())
 	c, err := FromEnv()
-	if err != nil || !c.Paiement || c.Pay != (Paiement{}) {
+	if err != nil || !c.Paiement || c.Pay != (Paiement{}) || c.Pay.AvecOxaPay() {
 		t.Fatal(c.Pay, err)
+	}
+}
+
+// D42-54 : SHH_OXAPAY_CLE_FILE (absolu, hors de SHH_DATA_DIR) ajoute OxaPay ; vérifié même
+// paiement désactivé ; un mauvais chemin ne cite que la variable (le fichier n'est pas lu ici).
+func TestPaiementOxaPay(t *testing.T) {
+	env(t, avec(paiementOK(), "SHH_OXAPAY_CLE_FILE", "/run/secrets/oxapay_cle"))
+	c, err := FromEnv()
+	if err != nil || !c.Pay.AvecOxaPay() || c.Pay.OxaPayCleFile != "/run/secrets/oxapay_cle" {
+		t.Fatal(c.Pay, err)
+	}
+	for nom, v := range map[string]string{"relatif": "oxapay_cle", "dans les données": "/d/oxapay_cle"} {
+		for _, actif := range []string{"1", "0"} {
+			env(t, avec(avec(paiementOK(), "SHH_OXAPAY_CLE_FILE", v), "SHH_PAIEMENT", actif))
+			if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "SHH_OXAPAY_CLE_FILE") {
+				t.Errorf("%s (SHH_PAIEMENT=%s) : %v", nom, actif, err)
+			}
+		}
 	}
 }

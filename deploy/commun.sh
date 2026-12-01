@@ -135,9 +135,12 @@ profils=
 secrets=$SHH_DATA_ROOT/secrets
 
 # Paiement (README §13 ; conception du paiement §10) : interrupteurs dans compose.yaml
-# seulement. D42-52 : aucun prestataire (le BTCPay Server hébergé par nous reste à concevoir) ;
-# activé, le paiement n'ouvre que les pass, les jetons anonymes, les accès offerts et la
-# révocation à la main ; rien n'est vendu, aucun relais ni secret.
+# seulement. Un seul prestataire, OxaPay (D42-54, paiement unique en cryptomonnaie, par
+# redirection) : il est configuré quand sa clé marchand est dans secrets/ (shh_oxapay_cle, posée
+# par deploy/secret.sh) ; ce script pose alors son chemin (SHH_OXAPAY_CLE_FILE) et démarre son
+# relais, vers api.oxapay.com (le bac à sable d'OxaPay passe par la même API, champ « sandbox »).
+# Ce que deploy/.env poserait pour ce chemin est remplacé ici. Sans clé : aucun prestataire,
+# aucun relais, aucune vente (« Bientôt ») ; pass, jetons et accès offerts seulement.
 # une_ligne <variable> : valeur "0" ou "1" de l'unique ligne de compose.yaml, écrite
 # « <variable>: "${<variable>_SERVI:-0}" » (ou 1) : le chiffre est la valeur de production, commitée ;
 # <variable>_SERVI est posée par ce script seulement (plus bas).
@@ -166,12 +169,23 @@ if [ "$preprod" = 1 ]; then
 	paiement=${SHH_PREPROD_PAIEMENT:-$paiement}
 	essai=${SHH_PREPROD_PAIEMENT_ESSAI:-$essai}
 fi
-# Verrou : la base d'essai (paiements.db marquée « essai ») n'est jamais servie au public.
+# Verrou : en essai, une facture du bac à sable d'OxaPay « paie » sans argent réel, et la base
+# est marquée « essai » ; le site n'est donc jamais public dans ce mode.
 if [ "$essai" = 1 ] && [ "$preprod" != 1 ]; then
-	die "SHH_PAIEMENT_ESSAI=1 (essai) exige la barrière de préproduction (SHH_PREPROD=1, README §15)"
+	die "SHH_PAIEMENT_ESSAI=1 (bac à sable d'OxaPay : une facture d'essai « paie ») exige la barrière de préproduction (SHH_PREPROD=1, README §13, §15)"
 fi
 SHH_PAIEMENT_SERVI=$paiement SHH_PAIEMENT_ESSAI_SERVI=$essai
 export SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI
+# present <fichier de secrets/> : là (lien symbolique compris : refusé ensuite par preflight).
+present() { [ -e "$secrets/$1" ] || [ -L "$secrets/$1" ]; }
+avec_oxapay=0
+if [ "$paiement" = 1 ] && present shh_oxapay_cle; then avec_oxapay=1; fi
+SHH_OXAPAY_CLE_FILE=""
+if [ "$avec_oxapay" = 1 ]; then
+	profils=${profils:+$profils,}paiement-oxapay
+	SHH_OXAPAY_CLE_FILE=/run/secrets/shh_oxapay_cle
+fi
+export SHH_OXAPAY_CLE_FILE
 
 # Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
 # TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
@@ -273,7 +287,7 @@ ports_turn() {
 #   serveur : mémoire = 1/4 de la machine (1 Gio à 16 Gio), GOMEMLIMIT = 90 % de cette mémoire
 #             (le serveur en tire ses places, README §11), processeurs = tous sauf un ;
 #   Caddy   : mémoire = 1/32 de la machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins).
-# Le reste (sshd, déverrouillage du volume, cache disque, futur BTCPay Server) garde de la marge.
+# Le reste (sshd, déverrouillage du volume, cache disque, relais d'OxaPay) garde de la marge.
 ressources_machine() {
 	local kio n mem caddy
 	kio=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
@@ -314,7 +328,7 @@ refuser_secrets_retires() {
 	done
 	for f in shh_nowpayments_cle shh_nowpayments_ipn; do
 		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
-			die "$secrets/$f ne sert plus (NOWPayments est retiré ; paiement : aucun prestataire, BTCPay Server à venir) : l'effacer (shred -u), puis révoquer cette clé chez NOWPayments (README §13)"
+			die "$secrets/$f ne sert plus (NOWPayments est retiré ; paiement : OxaPay, D42-54) : l'effacer (shred -u), puis révoquer cette clé chez NOWPayments (README §13)"
 		fi
 	done
 }
@@ -380,9 +394,15 @@ preflight() {
 			grep -q 'À COMPLÉTER' "${here:-.}/../web/src/paiement/note.ts"; then
 			die "paiement réel refusé : les mentions du vendeur de la note de vente sont encore « [À COMPLÉTER] » (web/src/paiement/note.ts, README §13)"
 		fi
-		# D42-52 : rien n'est vendu (aucun prestataire) ; dit, sans bloquer : le paiement activé
-		# sert aux accès offerts et aux jetons anonymes.
-		echo "paiement : aucun prestataire, BTCPay Server à venir (pass, jetons et accès offerts seulement ; aucune vente)" >&2
+		if [ "$avec_oxapay" = 1 ]; then
+			[ -f "$secrets/shh_oxapay_cle" ] && [ ! -L "$secrets/shh_oxapay_cle" ] &&
+				[ "$(stat -c '%u %a' "$secrets/shh_oxapay_cle")" = "65532 400" ] ||
+				die "$secrets/shh_oxapay_cle mal réglé : fichier du compte 65532, droits 0400 (README §13)"
+		else
+			# Clé OxaPay pas encore posée : rien n'est vendu (« Bientôt ») ; dit, sans bloquer : le
+			# paiement activé sert aux accès offerts et aux jetons anonymes.
+			echo "paiement : aucun prestataire (clé OxaPay absente : sudo deploy/secret.sh shh_oxapay_cle, README §13) ; pass, jetons et accès offerts seulement, aucune vente" >&2
+		fi
 	fi
 	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
 	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
@@ -574,9 +594,11 @@ mettre_en_service() {
 	fi
 	echo "installation de $new"
 	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
-	# Appels coupés : le relais d'une activation précédente ne doit pas rester (un service hors
-	# profil n'est pas un « orphelin » pour --remove-orphans ; les anciens relais SMTP et de
-	# paiement, retirés de compose.yaml, le sont).
+	# Relais d'OxaPay sans clé ou paiement désactivé, appels coupés : le relais d'une activation
+	# précédente ne doit pas rester (un service hors profil n'est pas un « orphelin » pour
+	# --remove-orphans ; les anciens relais SMTP, Stripe, PayPal et NOWPayments, retirés de
+	# compose.yaml, le sont).
+	if [ "$avec_oxapay" = 0 ]; then dc "$new" rm -sf relais-oxapay >/dev/null 2>&1 || true; fi
 	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
 	if check "$new" "$new_v"; then
 		if [ "$new" != "$cur" ]; then

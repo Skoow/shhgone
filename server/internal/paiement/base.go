@@ -174,7 +174,7 @@ const (
 var (
 	ErrBaseEssai = errors.New("paiements.db vient du mode essai (SHH_PAIEMENT_ESSAI=1 : pass payés avec des " +
 		"moyens de test) : refus de l'ouvrir en production ; serveur arrêté, déplacer data/paiements.db, -wal et -shm " +
-		"hors du volume avant de passer au réel (deploy/README.md §13.2)")
+		"hors du volume avant de passer au réel (deploy/README.md §13.5)")
 	ErrBaseReelle = errors.New("paiements.db vient du mode réel (pass réellement payés) : refus de l'ouvrir en " +
 		"essai (SHH_PAIEMENT_ESSAI=1) ; ne jamais l'effacer, remettre SHH_PAIEMENT_ESSAI à 0")
 )

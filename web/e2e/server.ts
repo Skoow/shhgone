@@ -75,7 +75,7 @@ export type StartOpts = {
    */
   comptes?: { cle: Uint8Array; admin?: string };
   /**
-   * Paiement activé (SHH_PAIEMENT=1, base d'essai, conception du paiement §10). D42-52 : aucun
+   * Paiement activé (SHH_PAIEMENT=1, base d'essai, conception du paiement §10), sans clé OxaPay (D42-54) : aucun
    * prestataire, donc aucune vente (GET /api/payment : aucun moyen, « bientot ») ; pass, jetons
    * anonymes et accès offerts seulement. Aucun secret, aucun appel sortant. Aucun réglage de
    * TVA (D42-53 : franchise en base).

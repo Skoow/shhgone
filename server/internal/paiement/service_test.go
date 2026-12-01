@@ -715,7 +715,7 @@ func TestNewServiceRefus(t *testing.T) {
 	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}}); err != nil {
 		t.Fatal("configuration complète refusée", err)
 	}
-	// D42-52 : aucun prestataire (la production aujourd'hui) : accepté, rien de vendable.
+	// Aucun prestataire (clé OxaPay pas encore posée, D42-54) : accepté, rien de vendable.
 	s, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Emetteur: "x"})
 	if err != nil {
 		t.Fatal("service sans prestataire refusé", err)

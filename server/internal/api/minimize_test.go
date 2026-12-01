@@ -32,10 +32,11 @@ var salonHeaders = []string{"X-Shh-Membre", "X-Shh-Piece", "X-Shh-Access-New"}
 // gardé ni recopié : le serveur n'en garde que SHA-256.
 var compteHeaders = []string{"X-Shh-Session"}
 
-// paiementHeaders : pass au porteur (conception du paiement §5.2), lu seulement dans
-// handlers_paiement.go ; jamais gardé (seule son empreinte Q l'est). D42-52 : plus aucun en-tête
-// de signature de prestataire (aucun prestataire ni route de webhook).
-var paiementHeaders = []string{"X-Shh-Pass"}
+// paiementHeaders : pass au porteur et en-tête de signature du prestataire (conception du
+// paiement §4, §5.2), lus seulement dans handlers_paiement.go, qui copie le second dans un
+// en-tête neuf donné au prestataire ; le pass n'est jamais gardé (seule son empreinte Q l'est).
+// D42-54 : Hmac, l'en-tête de signature d'OxaPay (seul prestataire).
+var paiementHeaders = []string{"X-Shh-Pass", "Hmac"}
 
 // gardeHeaders : origine de la requête et type du corps, lus seulement dans api.go (guard,
 // crossSite, jsonType) pour refuser les requêtes d'un autre site ; seulement comparés à une

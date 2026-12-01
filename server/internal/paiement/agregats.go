@@ -85,9 +85,9 @@ type AgregatsPrestataire struct {
 type Agregats struct {
 	// Suspendu : ventes suspendues par l'exploitant (jusqu'au prochain démarrage).
 	Suspendu bool `json:"ventes_suspendues"`
-	// Crypto : prestataire de la cryptomonnaie, seul moyen (D42-44) ; aucun aujourd'hui (D42-52 :
-	// « non configuré » jusqu'au BTCPay Server hébergé par nous). RevocationsMain : shhdrop
-	// admin paiement revoquer.
+	// Crypto : prestataire de la cryptomonnaie, seul moyen (D42-44) : OxaPay (D42-54), « non
+	// configuré » tant que sa clé n'est pas posée. RevocationsMain : shhdrop admin paiement
+	// revoquer.
 	Crypto          AgregatsPrestataire `json:"crypto"`
 	RevocationsMain int64               `json:"revocations_a_la_main"`
 	// Lus à l'instant dans paiements.db : pass payés valables (non révoqués, non échus) par

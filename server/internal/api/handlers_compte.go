@@ -171,6 +171,12 @@ func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 // envoient au goutte-à-goutte ne bloquent plus l'inscription ni les coffres de tout le monde.
 var grosCorps = limits.NewFairSlots(32, 2, 4)
 
+// corpsWebhook : lectures simultanées de webhooks de paiement (16 Kio chacun, lus en 3 s au
+// plus). Part équitable et réserve des nouveaux venus (revue du 1er décembre) : un seul bloc
+// /48 qui tient des corps au goutte-à-goutte ne bloque plus les IPN du prestataire (paiements
+// reçus mais non crédités) ; le saturer exige au moins 6 blocs, plus un par place réservée.
+var corpsWebhook = limits.NewFairSlots(32, 2, 4)
+
 func sansNull(b []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	for {

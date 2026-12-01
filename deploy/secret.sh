@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
-# §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan (plus aucun secret
-# de prestataire de paiement depuis D42-52). En root, dans SA PROPRE fenêtre SSH (jamais depuis une session partagée) :
+# §4 « Surveillance », §13.2) : clé marchand d'OxaPay (shh_oxapay_cle, D42-54), mot de passe SMTP
+# des alertes, jeton GitHub du bilan. En root, dans SA PROPRE fenêtre SSH (jamais depuis une
+# session partagée, jamais collé dans une conversation) :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà
 #   sudo deploy/secret.sh --remplacer <nom>  remplace celui qui existe (passage du test au réel)
@@ -58,7 +59,7 @@ if [ "$liste" = 1 ]; then
 	echo "Secrets (valeurs jamais affichées) :"
 	liste_secrets "$volume"
 	if [ "$paiement" = 1 ]; then
-		echo "Paiement : activé ($([ "$essai" = 1 ] && echo "essai" || echo "réel")) ; aucun prestataire, BTCPay Server à venir (aucun secret)."
+		echo "Paiement : activé ($([ "$essai" = 1 ] && echo "essai, bac à sable d'OxaPay" || echo "réel")) ; prestataire OxaPay si shh_oxapay_cle est présent, sinon aucune vente (« Bientôt »)."
 	else
 		echo "Paiement : désactivé."
 	fi
