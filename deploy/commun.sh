@@ -30,6 +30,12 @@ mode_jeton=${jeton_preprod:-lire}
 case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
 
 [ -f .env ] || die "deploy/.env absent (copier deploy/env.example et l'adapter)"
+# Hôtes des relais de Stripe et de PayPal : une version d'avant D42-44 les exportait elle-même
+# avant de relancer le script du commit vérifié (preprod.sh, deploy.sh). Hérités de ce
+# processus, ils ne viennent pas de deploy/.env : oubliés ici, pour que le refus plus bas ne
+# vise que ce que deploy/.env pose réellement (constaté le 1er décembre sur le serveur :
+# « SHH_HOTE_PAYPAL ne sert plus » alors que deploy/.env ne le contenait pas).
+unset SHH_HOTE_STRIPE SHH_HOTE_PAYPAL
 # Lu en NOM=valeur, jamais exécuté ; refusé s'il n'est pas à root ou modifiable par d'autres
 # (lire-env.sh). Toutes ses variables sont exportées, comme avant.
 # shellcheck source=deploy/lire-env.sh

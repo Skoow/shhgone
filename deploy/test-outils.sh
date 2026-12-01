@@ -393,6 +393,13 @@ sed -i '/^SHH_PAYPAL_PLANS=/d' "$D/.env"
 printf 'SHH_STRIPE_TAXE=1\n' >>"$D/.env"
 retire >"$o-ret4" 2>&1; echo $? >"$o-ret4.code"
 sed -i '/^SHH_STRIPE_TAXE=/d' "$D/.env"
+# Mise à jour depuis une version d'avant D42-44 : l'ancien script exportait SHH_HOTE_STRIPE et
+# SHH_HOTE_PAYPAL avant de relancer celui du commit vérifié. Hérités de l'environnement, ils ne
+# font pas refuser (constaté sur le serveur le 1er décembre) ; posés dans deploy/.env, si.
+SHH_HOTE_STRIPE=api.stripe.com SHH_HOTE_PAYPAL=api-m.paypal.com retire >"$o-ret5" 2>&1; echo $? >"$o-ret5.code"
+printf 'SHH_HOTE_PAYPAL=api-m.paypal.com\n' >>"$D/.env"
+retire >"$o-ret6" 2>&1; echo $? >"$o-ret6.code"
+sed -i '/^SHH_HOTE_PAYPAL=/d' "$D/.env"
 # lien-acces.sh
 "$D/lien-acces.sh" >"$o-lien-tuyau" 2>&1; echo $? >"$o-lien-tuyau.code"
 pty "$D/lien-acces.sh" -- "effacer l'écran. " "" >"$o-lien" 2>&1; echo $? >"$o-lien.code"
@@ -457,6 +464,8 @@ EOF
 	attendu ret2 1 "shh_stripe_cle ne sert plus"
 	attendu ret3 1 "SHH_PAYPAL_PLANS ne sert plus"
 	attendu ret4 1 "SHH_STRIPE_TAXE ne sert plus"
+	[ "$(code ret5)" = 0 ] || ko "variables héritées d'une ancienne version : refus à tort ($(cat "$o-ret5"))"
+	attendu ret6 1 "SHH_HOTE_PAYPAL ne sert plus"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
 	jt=$(tr -d '\r' <"$o-admin" | sed -nE 's/^  ([0-9a-f]{64})$/\1/p')
