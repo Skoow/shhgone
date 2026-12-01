@@ -372,7 +372,7 @@ describe("check-dist.mjs, production", () => {
     expect(prod({ "assets/index-a.js": both, "assets/petit-AbCd1234.wasm": small }).filter((p) => p.includes("petit"))).toEqual([]);
   });
 
-  it("module du salon : assets/salon-*.wasm d'au plus 430 Ko en brotli ; cité avec son empreinte comme le moteur", () => {
+  it("module du salon : assets/salon-*.wasm d'au plus 450 Ko en brotli (D42-48) ; cité avec son empreinte comme le moteur", () => {
     // Octets peu compressibles (xorshift32) : la variante brotli garde presque toute leur taille.
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
@@ -395,9 +395,9 @@ describe("check-dist.mjs, production", () => {
       return checkDist(d, false);
     };
     expect(prod(bruit(420_000))).toEqual([]);
-    const gros = prod(bruit(440_000));
+    const gros = prod(bruit(455_000));
     expect(gros).toHaveLength(1);
-    expect(gros[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : \d+ octets en brotli, plus que 435 000 \(module du salon\)$/);
+    expect(gros[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : \d+ octets en brotli, plus que 450 000 \(module du salon\)$/);
     // Cité sans son empreinte : refusé comme tout .wasm.
     const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'const a="/assets/salon-AbCd1234.wasm";' });
     writeFileSync(join(d, "assets/salon-AbCd1234.wasm"), "\0asm");
