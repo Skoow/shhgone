@@ -3,6 +3,7 @@ package share
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 )
 
@@ -13,9 +14,12 @@ import (
 // dès que 2 ouvertures sont permises : 1 sur 1, 2 sur 2, 2 sur 3, 3 sur 5, 5 sur 10, 10 sur 20
 // (« 1 sur 2 » laissait un seul destinataire effacer le partage de
 // l'autre). Un seul signalement ne suffit donc jamais pour un partage destiné à plusieurs.
-// Limite assumée :
-// qui a le lien et le mot de passe peut ouvrir lui-même plusieurs fois et voter avec chacune
-// (il pourrait aussi bien prendre toutes les ouvertures).
+// Une voix par connexion (décision du propriétaire, 1er décembre, D42-43) : la même connexion
+// qui signale avec une autre de ses ouvertures ne compte pas une voix de plus, avec ou sans
+// compte. La connexion est la clé pseudonymisée du jour (limits.Connexion : jamais l'adresse),
+// gardée en mémoire seulement, oubliée avec le partage. Limites assumées : un redémarrage du
+// serveur oublie ces clés (les voix, elles, restent) ; qui change de réseau (VPN, 4G) compte
+// comme une autre connexion ; plusieurs personnes derrière la même connexion n'ont qu'une voix.
 //
 // Les voix vivent en mémoire, et dans shares_ouvertures.voix (D42-31 : un redémarrage ne les
 // efface plus) : ni adresse, ni catégorie, ni identité ; seulement le numéro d'ouverture,
@@ -40,11 +44,22 @@ type reportBox struct {
 type reportEntry struct {
 	exp   int64
 	votes map[int]struct{}
+	// Connexions qui ont déjà une voix (clés pseudonymisées, en mémoire seulement) → leur ouverture.
+	qui map[string]int
+}
+
+// partsDe : les clés d'une connexion (« aujourd'hui|hier », limits.Connexion) ; vide : aucune.
+func partsDe(qui string) []string {
+	if qui == "" {
+		return nil
+	}
+	return strings.Split(qui, "|")
 }
 
 // vote inscrit la voix de l'ouverture n ; rend le nombre de voix et si elle est nouvelle (la
-// même ouverture qui signale de nouveau ne compte ni une voix ni un signalement de plus).
-func (b *reportBox) vote(id string, n int, exp int64) (int, bool) {
+// même ouverture qui signale de nouveau, ou la même connexion avec une autre ouverture, ne
+// compte ni une voix ni un signalement de plus). qui vide : pas de contrôle de connexion.
+func (b *reportBox) vote(id string, n int, exp int64, qui string) (int, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.m == nil {
@@ -52,13 +67,24 @@ func (b *reportBox) vote(id string, n int, exp int64) (int, bool) {
 	}
 	e := b.m[id]
 	if e == nil {
-		e = &reportEntry{votes: map[int]struct{}{}}
+		e = &reportEntry{votes: map[int]struct{}{}, qui: map[string]int{}}
 		b.m[id] = e
 	}
 	e.exp = max(e.exp, exp)
-	_, deja := e.votes[n]
+	if _, deja := e.votes[n]; deja {
+		return len(e.votes), false
+	}
+	parts := partsDe(qui)
+	for _, p := range parts {
+		if _, vu := e.qui[p]; vu {
+			return len(e.votes), false
+		}
+	}
 	e.votes[n] = struct{}{}
-	return len(e.votes), !deja
+	for _, p := range parts {
+		e.qui[p] = n
+	}
+	return len(e.votes), true
 }
 
 // purge oublie les voix des partages échus (appelée par Sweep).
@@ -78,6 +104,11 @@ func (b *reportBox) unvote(id string, n int) {
 	defer b.mu.Unlock()
 	if e := b.m[id]; e != nil {
 		delete(e.votes, n)
+		for p, m := range e.qui {
+			if m == n {
+				delete(e.qui, p)
+			}
+		}
 	}
 }
 
@@ -93,6 +124,12 @@ func (b *reportBox) forget(id string) {
 // nouvelle (les compteurs ne comptent qu'une voix nouvelle). Un partage déjà fermé aux
 // ouvertures (échu, essais épuisés, détruit) ou encore en envoi : ErrNotFound, rien n'est coupé.
 func (s *Service) Report(kAcces, kPreuve []byte, grant string) (gone, nouvelle bool, err error) {
+	return s.ReportDe(kAcces, kPreuve, grant, "")
+}
+
+// ReportDe : Report, avec la clé pseudonymisée de la connexion (limits.Connexion) : une voix
+// par connexion et par partage.
+func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nouvelle bool, err error) {
 	v := Verifier(kAcces)
 	if v == nil {
 		return false, false, ErrNotFound
@@ -129,7 +166,7 @@ func (s *Service) Report(kAcces, kPreuve []byte, grant string) (gone, nouvelle b
 	if !ok {
 		return false, false, ErrGrantInvalid
 	}
-	voix, nouvelle := s.reports.vote(id, int(n), exp.Int64)
+	voix, nouvelle := s.reports.vote(id, int(n), exp.Int64, qui)
 	if nouvelle {
 		// Rangée avant la réponse (D42-31) : un redémarrage ne remet pas les voix à zéro.
 		if err := s.rangerVoix(id, int(n)); err != nil {

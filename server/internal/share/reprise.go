@@ -384,7 +384,7 @@ func (s *Service) reprendreOuvertures(now int64) error {
 		s.gone.unlock()
 		s.budget.load(k, l.lus, max(l.exp+graceWindow, now+purgeWindow))
 		if l.voix {
-			s.reports.vote(l.id, l.n, l.exp)
+			s.reports.vote(l.id, l.n, l.exp, "")
 		}
 	}
 	return nil

@@ -28,7 +28,7 @@ import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte } from "./vaults";
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
-import { effacer, idbDuNavigateur, lire, lireCle, lireParcours, oublierSession, sauver, sauverCle, sauverParcours, type ParcoursRetenu } from "./persist";
+import { effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, oublierSession, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours } from "./webauthn";
@@ -313,7 +313,11 @@ function veillerPass(o: Ouverte, ms: number): void {
 async function memoriser(o: Ouverte): Promise<void> {
   const idb = deps.idb();
   // Session oubliée entre-temps (déconnexion ici ou dans un autre onglet) : jamais réécrite.
-  if (!o.persistante || !idb || ouverte !== o) return;
+  if (!idb || ouverte !== o) return;
+  // Plus grands gen vus, même sans « Rester connecté » (D42-43) : retour en arrière refusé à la
+  // connexion suivante.
+  await sauverGens(idb, o.h, { genProfil: o.profil.gen, genPrive: o.prive.gen }).catch(() => undefined);
+  if (!o.persistante || ouverte !== o) return;
   await sauver(idb, { jeton: o.jeton, h: o.h, kCompte: o.kCompte, credId: o.credId, parRecup: account.recupere, genProfil: o.profil.gen, genPrive: o.prive.gen }).catch(() => undefined);
 }
 
@@ -329,8 +333,13 @@ type Source<T> = { blob: Uint8Array; gen: number } | { relire: number } | { vale
 /** Ouvre la session : coffres déjà lus, à relire (`relire`) ou déjà en clair (`valeur`). */
 async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; persistante: boolean; credId: Bytes | null; recupere: boolean; cleLocale: boolean; profil: Source<Profil>; prive: Source<CoffrePrive> }): Promise<void> {
   const cles = await clesDuCompte(s.kCompte);
+  // Coffres donnés par le serveur à la connexion : jamais plus anciens que les derniers vus sur
+  // cet appareil pour ce compte (D42-43 ; sans base, ou autre compte : aucun contrôle).
+  const idb = deps.idb();
+  const vus = idb ? await lireGens(idb, s.h).catch(() => null) : null;
   const coffre = async <T>(sorte: Sorte, src: Source<T>, versJson: (v: T) => Bytes, deJson: (b: Uint8Array) => T, vide: T) => {
     const gen = "relire" in src ? src.relire : src.gen;
+    if ("blob" in src && vus && src.gen < (sorte === "profil" ? vus.genProfil : vus.genPrive)) throw new Error("coffre_recule");
     const valeur = "valeur" in src ? src.valeur : "blob" in src ? deJson(await ouvrir(sorte, cles[sorte], s.h, src.blob, src.gen)) : vide;
     const c = creerCoffre<T>({ sorte, cle: cles[sorte], h: s.h, transport: transport(s.jeton, sorte), versJson, deJson, valeur, gen });
     if ("relire" in src) await c.relire();

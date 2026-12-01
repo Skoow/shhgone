@@ -595,12 +595,12 @@ func (s *server) destroy(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	gone, nouvelle, err := s.svc.Report(ka, kp, *b.Grant)
+	gone, nouvelle, err := s.svc.ReportDe(ka, kp, *b.Grant, s.lim.Connexion(ipOf(r)))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	// Une même ouverture qui signale de nouveau ne compte pas deux fois.
+	// Une même ouverture, ou une même connexion, qui signale de nouveau ne compte pas deux fois.
 	if nouvelle {
 		s.reports.add(s.svc.Now())
 		s.usage.SignalementPartage(cat) // en mémoire seulement : la base n'apprend aucune catégorie

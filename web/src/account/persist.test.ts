@@ -4,7 +4,7 @@
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, effacer, lire, lireCle, oublierSession, sauver, sauverCle, type Sauvegarde } from "./persist";
+import { COMPTE_DB, effacer, lire, lireCle, lireGens, oublierSession, sauver, sauverCle, sauverGens, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -82,5 +82,23 @@ describe("persistance de la session et de la clé locale", () => {
     await sauver(idb, sv());
     for (const [, stores] of idb.raw()) for (const [, m] of stores) for (const [, v] of m) if ((v as { ct?: Uint8Array }).ct) (v as { ct: Uint8Array }).ct[0]! ^= 1;
     expect(await lire(idb)).toBeNull();
+  });
+});
+
+// D42-43 : plus grands gen vus, gardés même sans « Rester connecté ».
+describe("gen vus des coffres", () => {
+  it("jamais moins que déjà retenu ; un autre compte : rien ; h jamais écrit ; effacés avec la base", async () => {
+    const idb = fakeIndexedDB();
+    const h = new Uint8Array(16).fill(0xa7);
+    expect(await lireGens(idb, h)).toBeNull();
+    await sauverGens(idb, h, { genProfil: 4, genPrive: 9 });
+    await sauverGens(idb, h, { genProfil: 3, genPrive: 12 });
+    expect(await lireGens(idb, h)).toEqual({ genProfil: 4, genPrive: 12 });
+    expect(await lireGens(idb, new Uint8Array(16).fill(1))).toBeNull();
+    const d = disque(idb);
+    expect(d.text).not.toContain(Buffer.from(h).toString("base64url"));
+    expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
+    await effacer(idb);
+    expect(await lireGens(idb, h)).toBeNull();
   });
 });

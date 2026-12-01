@@ -147,3 +147,37 @@ func TestReportDuringUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Une voix par connexion (D42-43) : la même connexion qui signale avec une autre de ses
+// ouvertures ne compte pas ; une autre connexion compte ; la clé de la veille est reconnue.
+func TestReportUneVoixParConnexion(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 3) // 3 ouvertures : 2 voix effacent
+	var grants []string
+	for range 3 {
+		o, err := s.UnlockGrant(id, k.acces, k.preuve, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		grants = append(grants, o.Grant)
+	}
+	if gone, nouvelle, err := s.ReportDe(k.acces, k.preuve, grants[0], "a"); err != nil || gone || !nouvelle {
+		t.Fatal(gone, nouvelle, err)
+	}
+	// Même connexion, autre ouverture ; puis le lendemain (« aujourd'hui|hier ») : pas de voix.
+	for _, qui := range []string{"a", "b|a"} {
+		if gone, nouvelle, err := s.ReportDe(k.acces, k.preuve, grants[1], qui); err != nil || gone || nouvelle {
+			t.Fatal(qui, gone, nouvelle, err)
+		}
+	}
+	if rowCount(t, s, id) != 1 {
+		t.Fatal("effacé par une seule connexion")
+	}
+	if gone, nouvelle, err := s.ReportDe(k.acces, k.preuve, grants[2], "c"); err != nil || !gone || !nouvelle {
+		t.Fatal(gone, nouvelle, err)
+	}
+	if rowCount(t, s, id) != 0 {
+		t.Fatal("non effacé par deux connexions")
+	}
+}

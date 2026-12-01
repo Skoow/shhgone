@@ -311,7 +311,9 @@ func TestReportCutsStream(t *testing.T) {
 	// première ne coupe rien.
 	g1, g2 := e.grant(t, k), e.grant(t, k)
 	expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", hdr: access(k), body: reportBody(k, g1, nil)}), 200, `{"detruit":0}`)
-	expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", hdr: access(k), body: reportBody(k, g2, nil)}), 200, `{"detruit":1}`)
+	// Une voix par connexion (D42-43) : la même connexion, avec une autre ouverture, ne compte pas.
+	expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", hdr: access(k), body: reportBody(k, g2, nil)}), 200, `{"detruit":0}`)
+	expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", hdr: access(k), body: reportBody(k, g2, nil), remote: "198.51.100.9:4444"}), 200, `{"detruit":1}`)
 	cn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	n, _ := io.Copy(io.Discard, resp.Body)
 	if n >= int64(share.SegmentSize(80, 0)) {

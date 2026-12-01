@@ -78,6 +78,8 @@ async function inscription(pseudo = "Lea", persistante = false): Promise<string>
   return cle;
 }
 const compte = () => [...srv.comptes.values()][0]!;
+/** Enregistrements de `shhdrop-compte` (identifiants seulement, hors clé de chiffrement de la base). */
+const gardes = () => [...(idb.raw().get("shhdrop-compte")?.values() ?? [])].flatMap((m) => [...m.keys()]).filter((k) => ["session", "cle", "parcours", "gens"].includes(k as string));
 const sha = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest()) as Bytes;
 /** Ce qu'aucune requête ne doit porter : sorties PRF, PRF annoncée en résultat, hmac-secret. */
 function rienDePrf() {
@@ -126,8 +128,9 @@ describe("inscription par passkey", () => {
     expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 1)).pseudo).toBe("Lea");
     expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 1)).salons).toEqual([]);
     expect(await ouvrirEtiquette(cles.etiquette, c.h, lienPasskey(p.id), unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · ordinateur"); // lié à sa passkey (CETQ2)
-    // Rien d'écrit sur l'appareil sans « Rester connecté » (la passkey ouvre les données).
-    expect([...idb.raw().keys()]).toEqual([]);
+    // Sans « Rester connecté » (la passkey ouvre les données) : ni session, ni clé sur l'appareil ;
+    // seulement les plus grands gen vus (D42-43).
+    expect(gardes()).toEqual(["gens"]);
   });
 
   it("PRF seulement annoncé : deuxième geste, l'enveloppe est faite", async () => {
@@ -592,6 +595,35 @@ describe("coffres", () => {
     expect(C.account.erreur).toBe("coffre_illisible");
   });
 
+  // D42-43 : sans « Rester connecté », l'appareil retient quand même les plus grands gen vus ;
+  // à la connexion suivante, un coffre plus ancien donné par le serveur est refusé.
+  it("retour en arrière d'une connexion à l'autre, sans « Rester connecté » : refusé ; « Se déconnecter » l'oublie", async () => {
+    await inscription();
+    const c = compte();
+    const old = c.coffres.profil.blob;
+    await C.ecrireProfil({ langue: "en" });
+    expect(c.coffres.profil.gen).toBe(2);
+    const bon = c.coffres.profil;
+    recharger();
+    // Le même coffre : la connexion marche.
+    await C.preparerConnexion();
+    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    recharger();
+    // Le serveur rend l'ancien coffre : refusé, rien d'ouvert.
+    c.coffres.profil = { blob: old, gen: 1 };
+    await C.preparerConnexion();
+    await expect(C.seConnecter(false, "defaut", P)).rejects.toThrow("coffre_recule");
+    expect(C.account.profil).toBeUndefined();
+    // Ni h, ni clé, ni jeton dans ce que l'appareil garde pour cela ; « Se déconnecter » l'efface.
+    c.coffres.profil = bon;
+    await C.preparerConnexion();
+    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    await C.seDeconnecter();
+    c.coffres.profil = { blob: old, gen: 1 };
+    await C.preparerConnexion();
+    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+  });
+
   // Mes partages (spec §33, D42-30) : fusion de l'appareil et du coffre privé à l'ouverture ;
   // `recus` et `rejoints` (plus gardés) vidés ; ajout ou retrait ici : écriture différée ;
   // déconnexion : les entrées venues du compte quittent l'appareil, celles créées ici restent.
@@ -911,11 +943,11 @@ describe("chemin de passkey retenu sur ordinateur", () => {
     expect(await C.parcoursRetenu()).toBe("local");
   });
 
-  it("parcours « defaut » (téléphone) : rien n'est écrit", async () => {
+  it("parcours « defaut » (téléphone) : aucun chemin retenu (seuls les gen vus, D42-43)", async () => {
     await inscription();
     recharger();
     expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
-    expect([...idb.raw().keys()]).toEqual([]);
+    expect(gardes()).toEqual(["gens"]);
   });
 });
 

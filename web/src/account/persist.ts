@@ -12,6 +12,11 @@
 //   le dernier chemin de passkey qui a marché (« hybride » : téléphone par QR ; « local » : cet
 //   ordinateur), pour le proposer d'abord la fois suivante. Un seul mot, jamais envoyé ; écrit
 //   même sans « Rester connecté » (il ne connecte à rien), effacé par « Se déconnecter » avec le reste.
+// - « gens » (décision du propriétaire du 1er décembre, D42-43) : les plus grands numéros de
+//   version (`gen`) vus des deux coffres du compte, MÊME SANS « Rester connecté » : à la connexion
+//   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
+//   serveur). Deux entiers et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
+//   effacés par « Se déconnecter » avec le reste.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
 // « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
@@ -25,8 +30,14 @@ export const COMPTE_DB = "shhdrop-compte";
 const SESSION = "session";
 const CLE = "cle";
 const PARCOURS = "parcours";
-type Id = typeof SESSION | typeof CLE | typeof PARCOURS;
-const AAD = { [SESSION]: utf8("shhdrop-compte/v2/session"), [CLE]: utf8("shhdrop-compte/v2/cle"), [PARCOURS]: utf8("shhdrop-compte/v2/parcours") };
+const GENS = "gens";
+type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS;
+const AAD = {
+  [SESSION]: utf8("shhdrop-compte/v2/session"),
+  [CLE]: utf8("shhdrop-compte/v2/cle"),
+  [PARCOURS]: utf8("shhdrop-compte/v2/parcours"),
+  [GENS]: utf8("shhdrop-compte/v2/gens"),
+};
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sauvegarde = { jeton: string; h: Uint8Array; kCompte: Uint8Array; credId: Uint8Array | null; parRecup: boolean; genProfil: number; genPrive: number };
@@ -149,7 +160,34 @@ export async function lireParcours(idb: IDBFactory): Promise<ParcoursRetenu | nu
   return o?.p === "hybride" || o?.p === "local" ? o.p : null;
 }
 
-/** Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, clé de chiffrement). */
+export type GensVus = { genProfil: number; genPrive: number };
+
+/** Empreinte du compte pour « gens » : SHA-256(étiquette ‖ h), jamais h lui-même. */
+async function empreinteCompte(h: Uint8Array): Promise<string> {
+  const e = utf8("shhdrop-compte/v2/gens/h");
+  const m = new Uint8Array(e.length + h.length);
+  m.set(e);
+  m.set(h, e.length);
+  return b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", m)));
+}
+
+/** Les plus grands gen vus sur cet appareil pour le compte h, ou null (aucun, autre compte, illisible). */
+export async function lireGens(idb: IDBFactory, h: Uint8Array): Promise<GensVus | null> {
+  const o = await relire(idb, GENS);
+  if (!o || o.c !== (await empreinteCompte(h))) return null;
+  const ok = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+  return ok(o.gen_profil) && ok(o.gen_prive) ? { genProfil: o.gen_profil, genPrive: o.gen_prive } : null;
+}
+
+/** Retient les plus grands gen vus pour le compte h (jamais moins que ceux déjà retenus pour lui). */
+export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Promise<void> {
+  const vus = await lireGens(idb, h);
+  const n = { genProfil: Math.max(g.genProfil, vus?.genProfil ?? 0), genPrive: Math.max(g.genPrive, vus?.genPrive ?? 0) };
+  if (vus && vus.genProfil === n.genProfil && vus.genPrive === n.genPrive) return;
+  await ecrire(idb, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
+}
+
+/** Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, gen vus, clé de chiffrement). */
 export async function effacer(idb: IDBFactory): Promise<void> {
   await base(idb).drop();
 }
