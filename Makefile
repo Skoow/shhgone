@@ -38,8 +38,8 @@ test-repro:
 # de la copie des bases et du retour arrière (deploy/test-bases.sh, sqlite3 exigé) et de la maintenance programmée (deploy/test-maintenance.sh), go vet et tests unitaires de deploy/shhcheck (module à part, hors de test-go : relais de sortie,
 # contrôle « joindre » ; les essais de banc, sans leurs variables, sont sautés).
 lint-deploy:
-	for f in deploy/*.sh web/scripts/*.sh; do bash -n "$$f" || exit 1; done
-	shellcheck deploy/*.sh web/scripts/*.sh
+	for f in deploy/*.sh deploy/essais/*.sh web/scripts/*.sh; do bash -n "$$f" || exit 1; done
+	shellcheck deploy/*.sh deploy/essais/*.sh web/scripts/*.sh
 	deploy/test-alerte.sh
 	deploy/test-integrite.sh
 	deploy/test-ssh-connexion.sh

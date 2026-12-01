@@ -1,0 +1,10 @@
+# Contexte de deploy/essais/Dockerfile (BuildKit lit ce fichier à la place du .dockerignore de la
+# racine, qui ne garde que les sources de l'image du serveur) : tout le commit (git archive de
+# deploy/essais.sh), sauf ce qui serait reconstruit et ce qui ne doit jamais y entrer.
+.git
+**/node_modules
+engine/target
+web/dist*
+web/test-results
+deploy/.env
+deploy/.preprod

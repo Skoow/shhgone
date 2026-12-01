@@ -8,9 +8,28 @@
 
 - **Aucun secret** : ne jamais lancer `deploy/lien-acces.sh`, `deploy/admin-jeton.sh`, `deploy/secret.sh <nom>` ; ne jamais afficher un fichier de `/etc/shhdrop`, de `<SHH_DATA_ROOT>/secrets`, ni `deploy/.env` en entier.
 - **Aucune adresse IP** dans le compte rendu.
-- **Ne rien changer** aux réglages, aux conteneurs ni aux bases. Les seules écritures permises sont le fichier d'essai de la partie 2, effacé aussitôt.
+- **Ne rien changer** aux réglages, aux conteneurs ni aux bases. Les seules écritures permises sont l'image et le conteneur de test de la partie 0 (`deploy/essais.sh`, image `shhdrop-essais:<commit>`, compte rendu sous `/var/lib/shhdrop-essais`) et le fichier d'essai de la partie 2, effacé aussitôt.
 - Chaque mesure est rapportée avec la sortie de la commande, pas avec une impression.
 - Un chiffre anormal se **signale** (gravité, constat, correction proposée) ; il ne se corrige pas ici.
+
+## 0. La série complète des tests, sur cette machine (30 à 90 minutes)
+
+Les mêmes tests que la CI de GitHub (environ 2 600 : moteur Rust, serveur Go, site, bout en bout avec un vrai serveur et l'essai de charge, navigateurs Chromium et WebKit sur ordinateur et téléphone, banc du moteur), lancés **sur ce serveur** pour voir ce que ses processeurs, sa mémoire et son disque changent. Ils tournent dans un conteneur à part, **sans réseau, sans volume** (ni données, ni bases, ni secrets du site), avec une priorité processeur basse : le site en service n'est ni arrêté ni ralenti de façon sensible.
+
+```sh
+cd /opt/shhdrop
+sudo git fetch origin
+sudo deploy/essais.sh <commit complet de 40 chiffres> rapide    # 5 à 15 min : moteur, serveur, site
+sudo deploy/essais.sh <commit complet de 40 chiffres> complet   # tout, navigateurs compris
+```
+
+- Le commit doit être signé par une clé autorisée (même contrôle que `preprod.sh`) ; le prendre dans `sudo deploy/etat.sh` (« en service ») pour tester la version installée.
+- Première fois : la construction de l'image prend 15 à 30 minutes (outils, dépendances, navigateurs) ; ensuite le cache de Docker la rend presque immédiate tant que les verrous ne changent pas.
+- Réglages : `SHH_ESSAIS_CPUS` (défaut : processeurs − 2) et `SHH_ESSAIS_MEM` (défaut : la moitié de la mémoire), par exemple `sudo SHH_ESSAIS_CPUS=8 SHH_ESSAIS_MEM=12g deploy/essais.sh … complet`.
+- 40 Gio libres exigés pour Docker. Après coup : `sudo docker image prune -f` et `sudo docker builder prune -f` rendent la place.
+- Compte rendu : `/var/lib/shhdrop-essais/<date>-<commit>.log` ; la fin donne chaque étape, sa durée et son résultat.
+
+**À rapporter** : le tableau du résumé (étape, durée, réussi ou échec), les lignes de l'essai de charge (`charge.test.ts` : envois et téléchargements par seconde, mémoire du serveur) et du banc du moteur (Mio/s, Argon2id en ms), et pour chaque échec le nom du test et son message. Comparer les durées à celles de la CI (onglet Actions de GitHub) : l'écart dit ce que cette machine apporte. Un test qui échoue ici et passe en CI se signale avec son message complet ; il ne se corrige pas sur le serveur.
 
 ## 1. État de départ (2 minutes)
 
@@ -87,7 +106,7 @@ Après un redémarrage de la machine et le déverrouillage du volume par le prop
 
 ## 5. Ce que ces essais ne disent pas encore
 
-- **Beaucoup de personnes en même temps sur cette machine** : il n'existe pas encore d'outil pour le simuler ici (l'essai de charge de la CI lance son propre serveur jetable, pas celui-ci). Un outil dédié est à écrire dans la conversation de développement.
+- **Beaucoup de personnes en même temps sur le site en service** : la partie 0 mesure l'essai de charge sur un serveur jetable lancé dans le conteneur, avec les processeurs de cette machine, pas le site en service lui-même (jamais de charge sur lui depuis cette session).
 - **Paiement et appels** : désactivés sur ce serveur pour l'instant.
 
 ## Compte rendu attendu
