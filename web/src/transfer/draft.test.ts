@@ -7,7 +7,7 @@ import { findIn, needle } from "../../e2e/scan";
 import { CHUNK_CT, HEADER, SEG_CHUNKS, SEG_PLAIN, utf8 } from "../engine/pure";
 import { createFakeServer } from "../demo/fake-server";
 import { openShare, type CaptchaProof, type Item } from "../index";
-import { createDraft, failedElement } from "./draft";
+import { PUT_IN_FLIGHT, createDraft, failedElement } from "./draft";
 
 const ORIGIN = "https://demo.test";
 const PW = "Kq7!mP2#x?a";
@@ -212,7 +212,45 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(seen.filter((r) => r.path === "/api/captcha")).toHaveLength(1);
   });
 
-  it("A13 : 2 envois de segments en vol au plus, dans l'ordre ; le fichier se relit à l'identique", async () => {
+  it("D42-50 : deux petits fichiers envoyés en même temps, jamais plus ; un grand élément part seul ; tout se relit à l'identique", async () => {
+    const fake = createFakeServer({ rateBytesPerS: 40 * 1048576 });
+    let max = 0;
+    let avecGrand = 0;
+    const ids = ["p1", "p2", "p3", "p4", "p5", "p6", "g", "q"];
+    const actif = (id: string) => ["chiffrement", "envoi"].includes(d.status(id)?.phase ?? "");
+    const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const req = new Request(u, i);
+      if (req.method === "PUT") {
+        const n = ids.filter(actif).length;
+        max = Math.max(max, n);
+        if (actif("g") && n > 1) avecGrand++;
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      return fake.handle(req);
+    }) as typeof globalThis.fetch;
+    const net = { fetch, retryDelayMs: 1 };
+    const petits = [1, 2, 3, 4, 5, 6].map((k) => ({ id: `p${k}`, data: file(150_000 + k * 1000, k) }));
+    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
+    d.sync(petits);
+    await until(() => petits.every((x) => d.status(x.id)?.phase === "pret"));
+    expect(max).toBe(2); // ELEMENTS_IN_FLIGHT
+    const autres = [
+      { id: "g", data: file(2 * SEG_PLAIN + 5000, 9) },
+      { id: "q", data: file(120_000, 11) },
+    ];
+    d.sync([...petits, ...autres]);
+    await until(() => autres.every((x) => d.status(x.id)?.phase === "pret"));
+    expect(avecGrand).toBe(0);
+    const items = [...petits, ...autres];
+    const r = await d.finalize(
+      items.map((x, k) => ({ id: x.id, item: fileItem(`f${k}.bin`, x.data) })),
+      { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha },
+    );
+    const o = await openShare(r.link, PW, ORIGIN, undefined, net);
+    for (const [k, x] of items.entries()) expect(Buffer.from(await o.item(k)).equals(Buffer.from(await x.data.arrayBuffer())), x.id).toBe(true);
+  });
+
+  it("A13 : PUT_IN_FLIGHT (3) envois de segments en vol au plus, dans l'ordre ; le fichier se relit à l'identique", async () => {
     const fake = createFakeServer({ rateBytesPerS: 40 * 1048576 });
     let inFlight = 0;
     let max = 0;
@@ -237,7 +275,7 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
     d.sync([{ id: "a", data: big }]);
     await until(() => d.status("a")?.phase === "pret");
-    expect(max).toBe(2);
+    expect(max).toBe(PUT_IN_FLIGHT);
     expect(order).toEqual([0, 1, 2, 3, 4, 5]);
     expect(d.status("a")!.sent).toBe(d.status("a")!.total);
     const r = await d.finalize([{ id: "a", item: fileItem("g.bin", big) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
@@ -703,7 +741,8 @@ describe("brouillon : redémarrage du serveur (D42-31)", { timeout: 60_000 }, ()
 
   it("le serveur ne connaît plus le brouillon (404 à la reprise) : repli d'avant, nouveau brouillon, partage correct", async () => {
     const r = restarting(1, 0, () => new Response('{"error":"not_found"}', { status: 404, headers: { "Content-Type": "application/json" } }));
-    const data = file(9 * 1048576, 3);
+    // 6 segments : avec 3 envois en vol (D42-50), il en reste à envoyer après le redémarrage.
+    const data = file(22 * 1048576, 3);
     const d = createDraft(ORIGIN, { fetch: r.fetch, retryDelayMs: 1, solveCaptcha, auto: true });
     d.sync([{ id: "a", data }]);
     await until(() => r.stats().resumes > 0 && !d.created); // brouillon oublié (lost), rien n'est montré

@@ -541,18 +541,24 @@ describe("faux serveur de démo : requêtes brutes", () => {
     const auth = { Authorization: `Bearer ${upload_token}` };
     const call = (path: string, init: RequestInit) => fake.handle(new Request(`${ORIGIN}/api/shares${path}`, init));
     const grow = (bucket: number) => call("/grow", { method: "POST", headers: auth, body: JSON.stringify({ bucket }) });
-    expect((await grow(400)).status).toBe(400); // rien reçu : 2 segments de marge, palier 160
-    // Un morceau par palier, au dernier segment plein de la réservation (l'attaque de D42-6).
-    let bucket = 160;
-    for (const next of [400, 800, 1600]) {
+    // Rien reçu : 3 segments de marge (D42-50), soit le palier 400 au plus.
+    expect((await grow(800)).status).toBe(400);
+    expect((await grow(400)).status).toBe(204);
+    // Un morceau par palier, au dernier segment plein de la réservation (l'attaque de D42-6) :
+    // le palier suivant passe, celui d'après est au-delà de la marge.
+    let bucket = 400;
+    for (const [next, trop] of [
+      [800, 1600],
+      [1600, 4000],
+    ] as const) {
       const n = Math.floor((bucket - 1) / 64) - 1;
       expect((await call(`/segments/${n}?from=0`, { method: "PUT", headers: auth, body: new Uint8Array(CHUNK_CT) })).status).toBe(204);
-      expect((await grow(next === 800 ? 1600 : next)).status).toBe(next === 800 ? 400 : 204); // au-delà de la marge
-      if (next === 800) expect((await grow(800)).status).toBe(204);
+      expect((await grow(trop)).status).toBe(400);
+      expect((await grow(next)).status).toBe(204);
       bucket = next;
     }
     const fin = (b: number) => call("/finalize", { method: "POST", headers: auth, body: JSON.stringify({ ...FIN, bucket: b }) });
-    const res = await fin(1600); // 1 596 morceaux d'aléa pour 3 reçus
+    const res = await fin(1600); // presque tout en aléa pour 2 morceaux reçus
     expect([res.status, await res.json()]).toEqual([409, { error: "incomplete" }]);
     expect(fake.inspect()[0]).toMatchObject({ state: "uploading", bucket: 1600 });
   });

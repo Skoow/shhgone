@@ -58,7 +58,7 @@ func TestFormules(t *testing.T) {
 	if growLimit(1<<20, Gratuit) != 32769 || growLimit(1<<20, Plus) != 163841 || growLimit(1<<20, Pro) != 491521 {
 		t.Fatal("growLimit plafonné par la formule")
 	}
-	if growLimit(511, Plus) != 81921 || growLimit(0, Pro) != 160 {
+	if growLimit(511, Plus) != 81921 || growLimit(0, Pro) != 400 { // marge de 3 segments (D42-50)
 		t.Fatal(growLimit(511, Plus), growLimit(0, Pro))
 	}
 	for _, c := range []struct {

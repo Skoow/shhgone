@@ -61,6 +61,9 @@ export type Deps = {
 };
 
 /** Pourquoi le salon s'arrête pour cet appareil. */
+/** Arrivants ajoutés par un même Commit, au plus (moteur : AJOUTS_MAX, D42-50). */
+const AJOUTS_MAX = 4;
+
 /** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
 const ATTENTE_ENTREE_MAX_S = 600;
 
@@ -579,7 +582,7 @@ export class ClientSalon {
       }
       case "keyPackage":
         this.#kps.set(siege, ev.octets);
-        this.#ajouterSiMoi(siege);
+        this.#ajouterEnAttente();
         return;
       case "commitAccepte":
         this.#commitMs = this.#deps.horloge.maintenant();
@@ -691,6 +694,25 @@ export class ClientSalon {
 
   #ajouterEnAttente(): void {
     // Reprise : la nouvelle feuille d'un siège déjà membre est à ajouter aussi ; le moteur tranche.
+    // Plusieurs arrivants en attente (D42-50) : un seul Commit et un seul Welcome pour 4 au plus
+    // (ajouterPlusieurs) ; refusé (un KeyPackage périmé, un siège déjà membre…) : un par un,
+    // comme avant, pour que le moteur dise lequel.
+    const s = this.#salon;
+    if (s && this.#rattrape && this.membres().includes(this.siege)) {
+      const lot = [...this.#kps.keys()].filter((a) => this.#premierEnLigne([a]) === this.siege).slice(0, AJOUTS_MAX);
+      if (lot.length > 1) {
+        let commit: Uint8Array[] | undefined;
+        try {
+          commit = s.ajouterPlusieurs(
+            this.#cles,
+            lot.map((a) => this.#kps.get(a)!),
+          );
+        } catch (e) {
+          if ((e as Error).message === "commit_en_cours") return; // rejoué à son écho
+        }
+        if (commit) return this.#mettreControle(commit);
+      }
+    }
     for (const a of [...this.#kps.keys()]) this.#ajouterSiMoi(a);
   }
 

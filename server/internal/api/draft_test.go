@@ -164,14 +164,14 @@ func TestDraftReceivedBytesQuota(t *testing.T) {
 }
 
 // Grow débite la place au quota du jour (429), et ne dépasse pas les segments
-// reçus de plus de deux segments (400).
+// reçus de plus de trois segments (400, D42-50).
 func TestDraftGrowDebitsQuota(t *testing.T) {
 	e := newEnv(t, false, nil)
 	c := e.create(t, "", newKeys(), 80, 1)
 	grow := func(b int) *httptest.ResponseRecorder {
 		return e.do(req{method: "POST", path: "/api/shares/grow", body: mustJSON(map[string]int{"bucket": b}), hdr: auth(c.UploadToken)})
 	}
-	expect(t, grow(400), 400, "") // aucun segment reçu : 160 au plus
+	expect(t, grow(800), 400, "") // aucun segment reçu : 400 au plus (marge de 3 segments)
 	if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr("203.0.113.7"), "autre", 6<<30-share.ContentBytes(160)+1); err != nil {
 		t.Fatal(err)
 	}

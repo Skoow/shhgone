@@ -5,8 +5,8 @@ use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::politique::{Changements, verifier};
 use shhdrop_salon::{
     ATTENTE_MAX, ClesSalon, EN_TETE_CONTROLE, EnTete, Enveloppe, Error, Evenement, MAX_CHARGE,
-    Message, Regle, Salon, TAILLE_TRAME, cles_salon, lire_en_tete, nouvelle_identite, ouvrir,
-    sceller, sceller_controle,
+    MAX_MORCEAUX, Message, Regle, Salon, TAILLE_TRAME, cles_salon, lire_en_tete, nouvelle_identite,
+    ouvrir, sceller, sceller_controle,
 };
 
 #[path = "support/morceaux.rs"]
@@ -1891,4 +1891,60 @@ fn renouvellement_du_salon_recree_le_groupe() {
     r.message(2, 3);
     r.message(0, 4);
     r.message(1, 5);
+}
+
+/// D42-50 : quatre arrivants ajoutés par un seul Commit (et un seul Welcome, qui tient dans les
+/// morceaux d'un message de contrôle) ; chacun entre et lit le groupe. Cinq, une liste vide ou
+/// deux KeyPackages du même siège : refusés.
+#[test]
+fn quatre_arrivees_en_un_commit() {
+    let mut r = groupe(6);
+    for siege in 6..10u8 {
+        r.annoncer(siege, nonce(siege, 0));
+    }
+    let mut nouveaux = Vec::new();
+    let mut kps = Vec::new();
+    for siege in 6..10u8 {
+        let mut x = r.nouveau(siege, nonce(siege, 0));
+        let kp = x.key_package(&cles()).unwrap();
+        r.publier(siege, &kp);
+        kps.push(mls(&kp));
+        nouveaux.push((siege, x));
+    }
+    let refs: Vec<&[u8]> = kps.iter().map(|k| &k[..]).collect();
+    assert_eq!(
+        r.salon(0).ajouter_plusieurs(&cles(), &[]).unwrap_err(),
+        Error::MlsInvalide
+    );
+    assert_eq!(
+        r.salon(0)
+            .ajouter_plusieurs(&cles(), &[refs[0], refs[0]])
+            .unwrap_err(),
+        Error::MlsInvalide
+    );
+    let cinq = [refs[0], refs[1], refs[2], refs[3], refs[0]];
+    assert_eq!(
+        r.salon(0).ajouter_plusieurs(&cles(), &cinq).unwrap_err(),
+        Error::MlsInvalide
+    );
+    let commit = r.salon(0).ajouter_plusieurs(&cles(), &refs).unwrap();
+    let w = r
+        .commit_accepte(0, &commit, vec![6, 7, 8, 9], vec![])
+        .unwrap();
+    assert!(w.len() <= MAX_MORCEAUX, "{} morceaux", w.len());
+    for (siege, mut x) in nouveaux {
+        assert!(matches!(
+            r.entrer(&mut x, &w, 0),
+            Ok(Evenement::Entree { .. })
+        ));
+        let s = siege as usize;
+        if r.m.len() <= s {
+            r.m.resize_with(s + 1, || None);
+        }
+        r.m[s] = Some(x);
+    }
+    r.meme_epoque();
+    r.message(9, 1);
+    r.message(0, 2);
+    r.message(6, 3);
 }

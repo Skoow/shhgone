@@ -56,11 +56,13 @@ const (
 	dlTotal, dlPer64, dlPer48 = 256, 16, 64
 	ulTotal, ulPer64, ulPer48 = 64, 8, 32
 	// Par envoi (jeton d'envoi) et par ouverture (partage, n° d'ouverture).
-	// Le site envoie un segment à la fois par brouillon (web/src/transfer/draft.ts, pump) et
-	// lit un segment à la fois par ouverture (client.ts, lecture en flux du moteur) : 4 laissent
-	// la place d'un nouvel essai pendant qu'une requête coupée finit côté serveur. Une même
-	// ouverture ou un même envoi ne prend donc jamais toutes les places d'une connexion.
-	ulPerUpload, dlPerOpen = 4, 4
+	// Le site envoie au plus 3 segments à la fois par brouillon (web/src/transfer/draft.ts :
+	// PUT_IN_FLIGHT, ou 2 petits éléments d'une plage chacun) et lit au plus 4 segments à la
+	// fois par ouverture (segments.ts : le segment demandé et READ_AHEAD = 3 d'avance, D42-50) :
+	// une place de plus laisse celle d'un nouvel essai pendant qu'une requête coupée finit côté
+	// serveur. Une même ouverture ou un même envoi ne prend donc jamais toutes les places d'une
+	// connexion (16 et 8).
+	ulPerUpload, dlPerOpen = 4, 5
 	// Débit minimal d'un transfert, mesuré en continu : au moins xferMinRate ×
 	// xferWindow octets (160 Kio) par tranche de xferWindow, sinon la connexion est coupée et
 	// rend sa place. L'ancienne échéance absolue (138 s par segment de 4 Mio) laissait un client

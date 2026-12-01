@@ -930,6 +930,27 @@ impl JsSalon {
             .map_err(js_err)
     }
 
+    /// Trames d'un seul Commit qui ajoute plusieurs arrivants (1 à 4 KeyPackages de sièges
+    /// distincts, octets d'événements `keyPackage` ; D42-50). Un seul refusé refuse tout
+    /// (`deja_membre`, `commit_refuse`, `mls_invalide`…) : l'appelant reprend alors un par un.
+    #[wasm_bindgen(js_name = ajouterPlusieurs, unchecked_return_type = "Uint8Array[]")]
+    pub fn ajouter_plusieurs(
+        &mut self,
+        cles: &JsClesSalon,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] key_packages: &Array,
+    ) -> R<Array> {
+        let kps: Vec<Vec<u8>> = key_packages
+            .iter()
+            .map(|v| v.dyn_into::<Uint8Array>().map(|a| a.to_vec()))
+            .collect::<core::result::Result<_, _>>()
+            .map_err(|_| js_err(salon::Error::MlsInvalide))?;
+        let refs: Vec<&[u8]> = kps.iter().map(|k| &k[..]).collect();
+        self.0
+            .ajouter_plusieurs(&cles.0, &refs)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
     /// Trames du Commit qui retire le siège.
     #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
     pub fn retirer(&mut self, cles: &JsClesSalon, siege: f64) -> R<Array> {

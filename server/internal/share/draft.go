@@ -139,8 +139,10 @@ func validVoid(v [][2]int, bucket int) bool {
 }
 
 // growMargin : segments réservables au-delà du dernier segment reçu : le client
-// agrandit au fil de l'envoi, jamais d'avance pour tout un fichier.
-const growMargin = 2
+// agrandit au fil de l'envoi, jamais d'avance pour tout un fichier. 3 depuis D42-50 (2 avant) :
+// le client tient 3 segments en vol (PUT_IN_FLIGHT) ; un segment de plus réservable par envoi,
+// soit 4 Mio, déjà débités au quota du jour par Grow.
+const growMargin = 3
 
 // growLimit : plus grand palier permis par Grow, le plus petit qui contient les segments
 // jusqu'au plus haut dont un morceau a été reçu (top = 1 + son numéro, voir upload), plus

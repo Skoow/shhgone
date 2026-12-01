@@ -486,6 +486,10 @@ enum Attente {
 /// Taille maximale de la file d'attente (trames et annonces) avant l'entrée : au-delà,
 /// `attente_pleine` (l'arrivant recommence comme nouvel arrivant).
 pub const ATTENTE_MAX: usize = 2000;
+/// Arrivants ajoutés par un même Commit, au plus (`ajouter_plusieurs`, D42-50) : le Welcome porte
+/// l'arbre entier plus un secret par arrivant (≈ 1,2 Ko chacun) ; à 10 membres, 4 arrivants le
+/// gardent sous les 8 morceaux d'un message de contrôle (`MAX_MLS`).
+pub const AJOUTS_MAX: usize = 4;
 /// Octets MLS gardés dans la file d'attente, au plus (D42-48) : un message recollé peut faire
 /// 32 656 octets, contre 4 093 pour une trame ; 2 000 trames pleines tiennent toujours.
 pub const ATTENTE_OCTETS_MAX: usize = ATTENTE_MAX * MAX_CHARGE;
@@ -777,11 +781,11 @@ type Prevision = (Vec<LeafNodeIndex>, Vec<(u8, [u8; 16])>, Vec<u8>);
 /// toujours, les feuilles à retirer (arrivées parties, exclues ou inconnues du serveur :
 /// priorité du retrait, `politique::verifier`), sauf la nôtre (MLS ne laisse pas l'auteur se
 /// retirer ; la politique refuse alors le Commit).
-fn prevoir(groupe: &MlsGroup, registre: &Registre, siege: Option<u8>) -> Result<Prevision> {
+fn prevoir(groupe: &MlsGroup, registre: &Registre, sieges: &[u8]) -> Result<Prevision> {
     let (mut indices, mut retraits, mut restants) = (Vec::new(), Vec::new(), Vec::new());
     for m in groupe.members() {
         let c = lire_credential(&m.credential)?;
-        if m.index != groupe.own_leaf_index() && (siege == Some(c.0) || !registre.admise(&c)) {
+        if m.index != groupe.own_leaf_index() && (sieges.contains(&c.0) || !registre.admise(&c)) {
             indices.push(m.index);
             retraits.push(c);
         } else {
@@ -1274,16 +1278,16 @@ impl Salon {
     fn commit(
         &mut self,
         cles: &ClesSalon,
-        ajout: Option<KeyPackage>,
+        ajouts: Vec<KeyPackage>,
         retraits: Vec<LeafNodeIndex>,
     ) -> Result<Vec<Vec<u8>>> {
         let (createur, moi, role) = (self.suis_createur(), self.moi(), self.createur());
         let groupe = self.groupe.as_mut().ok_or(Error::NonMembre)?;
-        let renouvellement = ajout.is_none() && retraits.is_empty();
+        let renouvellement = ajouts.is_empty() && retraits.is_empty();
         groupe.set_aad(vec![EN_TETE_CONTROLE.drapeaux()]);
         let mut constructeur = groupe.commit_builder().propose_removals(retraits);
-        if let Some(kp) = ajout {
-            constructeur = constructeur.propose_adds([kp]);
+        if !ajouts.is_empty() {
+            constructeur = constructeur.propose_adds(ajouts);
         }
         if renouvellement {
             constructeur = constructeur.force_self_update(true);
@@ -1342,23 +1346,51 @@ impl Salon {
     /// gagnant du Commit (`CommitAccepte { welcome }`) ; si le Commit perd (`CommitPerdu`), il
     /// est jeté : il mènerait l'arrivant sur une branche morte.
     pub fn ajouter(&mut self, cles: &ClesSalon, key_package: &[u8]) -> Result<Vec<Vec<u8>>> {
+        self.ajouter_plusieurs(cles, &[key_package])
+    }
+
+    /// Trames d'un seul Commit qui ajoute plusieurs arrivants (1 à `AJOUTS_MAX` KeyPackages,
+    /// sièges distincts ; D42-50) : un Commit et un Welcome au lieu d'un par arrivant, utile
+    /// quand plusieurs personnes arrivent ensemble (les messages de contrôle post-quantiques
+    /// font plusieurs trames chacun). Mêmes contrôles que `ajouter` pour chaque KeyPackage ; un
+    /// seul refusé refuse tout (l'appelant reprend alors un par un, `ajouter`) ; liste vide, trop
+    /// longue ou deux KeyPackages du même siège : `mls_invalide`.
+    pub fn ajouter_plusieurs(
+        &mut self,
+        cles: &ClesSalon,
+        key_packages: &[&[u8]],
+    ) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
-        let MlsMessageBodyIn::KeyPackage(kp) = lire_mls(key_package)? else {
+        if key_packages.is_empty() || key_packages.len() > AJOUTS_MAX {
             return Err(Error::MlsInvalide);
-        };
-        let kp = lire_key_package(kp, key_package, self.fournisseur.crypto())?;
-        let (siege, nonce) = lire_credential(kp.leaf_node().credential())?;
-        let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
-        if contient(groupe, (siege, nonce)) {
-            return Err(Error::DejaMembre);
         }
-        let (indices, retraits, restants) = prevoir(groupe, &self.registre, Some(siege))?;
-        let prevu = Changements {
-            ajouts: vec![(
+        let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
+        let mut kps = Vec::with_capacity(key_packages.len());
+        let mut ajouts = Vec::with_capacity(key_packages.len());
+        let mut sieges = Vec::with_capacity(key_packages.len());
+        for &octets in key_packages {
+            let MlsMessageBodyIn::KeyPackage(kp) = lire_mls(octets)? else {
+                return Err(Error::MlsInvalide);
+            };
+            let kp = lire_key_package(kp, octets, self.fournisseur.crypto())?;
+            let (siege, nonce) = lire_credential(kp.leaf_node().credential())?;
+            if contient(groupe, (siege, nonce)) {
+                return Err(Error::DejaMembre);
+            }
+            if sieges.contains(&siege) {
+                return Err(Error::MlsInvalide);
+            }
+            sieges.push(siege);
+            ajouts.push((
                 siege,
                 nonce,
                 sha256(kp.leaf_node().signature_key().as_slice()),
-            )],
+            ));
+            kps.push(kp);
+        }
+        let (indices, retraits, restants) = prevoir(groupe, &self.registre, &sieges)?;
+        let prevu = Changements {
+            ajouts,
             retraits,
             restants,
             interdit: false,
@@ -1368,7 +1400,7 @@ impl Salon {
         }
         self.registre
             .verifier(groupe, &prevu, self.suis_createur(), self.moi())?;
-        self.commit(cles, Some(kp), indices)
+        self.commit(cles, kps, indices)
     }
 
     /// Retire toutes les feuilles du siège : réservé au créateur (siège et clé d'identité), sauf
@@ -1382,7 +1414,7 @@ impl Salon {
         {
             return Err(Error::SiegeInconnu);
         }
-        let (indices, retraits, restants) = prevoir(groupe, &self.registre, Some(siege))?;
+        let (indices, retraits, restants) = prevoir(groupe, &self.registre, &[siege])?;
         // MLS ne laisse pas l'auteur se retirer lui-même par son propre Commit.
         if siege == self.identite.siege {
             return Err(Error::CommitRefuse);
@@ -1395,7 +1427,7 @@ impl Salon {
         };
         self.registre
             .verifier(groupe, &prevu, self.suis_createur(), self.moi())?;
-        self.commit(cles, None, indices)
+        self.commit(cles, Vec::new(), indices)
     }
 
     /// Renouvellement (self-update) : nouvelles clés de feuille et de chemin. À la charge de
@@ -1405,8 +1437,8 @@ impl Salon {
     pub fn renouveler(&mut self, cles: &ClesSalon) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
         let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
-        let (indices, ..) = prevoir(groupe, &self.registre, None)?;
-        self.commit(cles, None, indices)
+        let (indices, ..) = prevoir(groupe, &self.registre, &[])?;
+        self.commit(cles, Vec::new(), indices)
     }
 
     /// Message MLS d'une enveloppe (JSON strict de `encoder`), l'octet des drapeaux de sa trame

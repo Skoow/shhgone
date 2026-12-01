@@ -262,9 +262,10 @@ func (n *NOWPayments) Lire(_ context.Context, h http.Header, corps []byte) ([]Ev
 		}
 	case "failed", "expired":
 		ev.Sorte = NonAbouti
-	case "refunded":
-		ev.Sorte = Revoque
 	default:
+		// refunded : sans effet (D42-50, décision du propriétaire) : un remboursement en
+		// cryptomonnaie est un envoi fait à la main par le propriétaire, qui révoque lui-même le
+		// pass s'il le veut (révocation à la main, README §13) ; jamais de révocation automatique.
 		// waiting, confirming, confirmed, sending, partially_paid : en attente, rien n'est
 		// crédité (un paiement partiel se règle à la main, conception §4.3).
 		return nil, nil

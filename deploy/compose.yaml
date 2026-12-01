@@ -58,19 +58,22 @@ services:
     pids_limit: 1024
     # Plafonds : un abus ou une fuite de mémoire ne fait pas tomber la
     # machine (sshd, Caddy, déverrouillage du volume). Pire cas avec les places calculées
-    # d'après GOMEMLIMIT (README §11) : 67 envois simultanés gardés en mémoire (≤ 4 Mio
-    # chacun) = 268 Mio, plus 360 téléchargements avec un tampon de 256 Kio chacun = 90 Mio,
-    # soit 358 Mio de données vivantes ; le ramasse-miettes de Go peut doubler le tas
-    # (GOGC=100) : ≈ 716 Mio, plus SQLite et le reste du serveur. 1 Gio laisse de la marge ; GOMEMLIMIT (un peu en dessous) fait
-    # travailler le ramasse-miettes avant que le noyau ne tue le processus. Au-delà de 1 Gio :
-    # arrêt brutal, puis redémarrage automatique (envois en cours perdus, comme tout redémarrage).
-    # CPU : 1,5 processeur (Go règle GOMAXPROCS d'après cette limite) ; il faut donc au moins
-    # 2 processeurs sur la machine, sinon Docker refuse de démarrer le conteneur (README, §1).
-    mem_limit: 1g
-    memswap_limit: 1g
-    cpus: 1.5
+    # d'après GOMEMLIMIT (README §11) : 270 envois simultanés gardés en mémoire (≤ 4 Mio
+    # chacun) = 1 080 Mio, plus 1 440 téléchargements avec un tampon de 256 Kio chacun =
+    # 360 Mio, soit 1 440 Mio de données vivantes ; le ramasse-miettes de Go peut doubler le tas
+    # (GOGC=100) : ≈ 2,9 Gio, plus SQLite et le reste du serveur. 4 Gio laissent de la marge ;
+    # GOMEMLIMIT (90 %) fait travailler le ramasse-miettes avant que le noyau ne tue le
+    # processus. Au-delà de 4 Gio : arrêt brutal, puis redémarrage automatique (envois en cours
+    # perdus, comme tout redémarrage). Relevé le 1er décembre (D42-50 : 1 Gio et 1,5 processeur
+    # avant) pour la machine de production (31 Gio, plusieurs cœurs) : 4 fois plus d'envois et de
+    # téléchargements simultanés avant le 503 « busy ». Les plafonds par personne ne changent pas.
+    # CPU : 4 processeurs (Go règle GOMAXPROCS d'après cette limite) ; il faut donc au moins
+    # 4 processeurs sur la machine, sinon Docker refuse de démarrer le conteneur (README, §1).
+    mem_limit: 4g
+    memswap_limit: 4g
+    cpus: 4
     environment:
-      GOMEMLIMIT: 900MiB
+      GOMEMLIMIT: 3600MiB
       SHH_DATA_DIR: /data
       SHH_STATIC_DIR: /site
       # Toutes les interfaces DU CONTENEUR (réseau interne + sa boucle locale, pour le
@@ -292,12 +295,13 @@ services:
       core: 0
     pids_limit: 256
     # Caddy relaie les corps sans les garder en entier (tampons de quelques dizaines de Kio par
-    # connexion) ; TLS 1.3 et HTTP/2 pour quelques centaines de connexions tiennent dans
-    # 256 Mio. 1 processeur : AES-GCM (instructions AES du processeur) chiffre plusieurs Gio/s par
-    # cœur, bien plus que le lien réseau d'un serveur loué.
-    mem_limit: 256m
-    memswap_limit: 256m
-    cpus: 1.0
+    # connexion) ; TLS 1.3, HTTP/2 et HTTP/3 pour plusieurs centaines de connexions tiennent dans
+    # 512 Mio. 2,5 processeurs (1 avant le 1er décembre, D42-50) : AES-GCM seul chiffre plusieurs
+    # Gio/s par cœur, mais HTTP/3 (QUIC, chiffrement paquet par paquet) et l'échange de clés
+    # hybride X25519MLKEM768 de chaque connexion coûtent nettement plus de processeur que TCP.
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 2.5
     environment:
       SHH_DOMAIN: ${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       SHH_UPSTREAM: 172.30.53.2:8080

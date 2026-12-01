@@ -36,7 +36,7 @@ func TestGrowChargedChargesUnderClaim(t *testing.T) {
 	})
 	t.Run("demande refusée d'avance : aucun débit", func(t *testing.T) {
 		s, id := newDraft(t)
-		for _, b := range []int{16, 81, 400, 32769} { // plus petit, hors paliers, au-delà de la marge
+		for _, b := range []int{16, 81, 800, 32769} { // plus petit, hors paliers, au-delà de la marge
 			calls := 0
 			if err := s.GrowCharged(id, b, func(int) error { calls++; return nil }); !errors.Is(err, ErrBadRequest) || calls != 0 {
 				t.Fatal(b, err, calls)
@@ -114,7 +114,7 @@ func TestFinalizeDraftBoundedByReceivedSegments(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, b := range []int{4000, 1600, 800, 400} {
+		for _, b := range []int{4000, 1600, 800} {
 			if _, err := s.Finalize(id, draftFin(id, b)); !errors.Is(err, ErrBadRequest) {
 				t.Fatal(b, err)
 			}
@@ -122,7 +122,7 @@ func TestFinalizeDraftBoundedByReceivedSegments(t *testing.T) {
 		if *n != 0 || stateOf(t, s, id) != "uploading" {
 			t.Fatal("aléa écrit pour une finalisation refusée :", *n)
 		}
-		// Sous la marge (2 segments au-delà du dernier reçu, ici aucun) : accepté.
+		// Sous la marge (3 segments au-delà du dernier reçu, ici aucun) : accepté.
 		if _, err := s.Finalize(id, draftFin(id, 160)); err != nil {
 			t.Fatal(err)
 		}

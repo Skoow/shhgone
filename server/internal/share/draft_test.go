@@ -274,7 +274,7 @@ func TestGrowBoundedByReceivedSegments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Grow(id, 400); !errors.Is(err, ErrBadRequest) {
+	if err := s.Grow(id, 800); !errors.Is(err, ErrBadRequest) {
 		t.Fatal("réservation sans segment reçu", err)
 	}
 	if err := s.Grow(id, 160); err != nil {

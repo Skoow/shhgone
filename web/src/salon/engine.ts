@@ -257,6 +257,14 @@ export class Salon extends Poignee<wasm.Salon> {
     octets(keyPackage);
     return cles(c).brut((k) => this.avec((h) => h.ajouter(k, keyPackage)));
   }
+  /**
+   * Trames d'un seul Commit qui ajoute plusieurs arrivants (1 à 4 KeyPackages de sièges
+   * distincts ; D42-50). Un seul refusé refuse tout : l'appelant reprend alors un par un.
+   */
+  ajouterPlusieurs(c: ClesSalon, keyPackages: Uint8Array[]): Uint8Array[] {
+    for (const k of keyPackages) octets(k);
+    return cles(c).brut((k) => this.avec((h) => h.ajouterPlusieurs(k, keyPackages)));
+  }
   /** Trames du Commit qui retire le siège. */
   retirer(c: ClesSalon, siege: number): Uint8Array[] {
     nombre(siege);

@@ -76,8 +76,22 @@ import { SERVER_STALL_MS } from "./upload";
  */
 export const CREATE_SEGMENTS = 6;
 
-/** Envois de segments en vol au plus par élément (A13 ; le serveur accepte 2 segments d'avance). */
-export const PUT_IN_FLIGHT = 2;
+/**
+ * Envois de segments en vol au plus par élément (A13 ; le serveur accepte 3 segments d'avance
+ * depuis D42-50, 2 avant : un segment de 4 Mio passe en 34 ms à 1 Gbit/s, moins que l'aller-retour
+ * et l'écriture sur disque ; deux en vol plafonnaient vers 500 Mbit/s).
+ */
+export const PUT_IN_FLIGHT = 3;
+
+/**
+ * Éléments envoyés en même temps au plus (D42-50) : deux petits fichiers (moins d'un segment)
+ * à la fois ; un grand élément part seul. Le serveur ne laisse réserver que quelques segments
+ * au-delà du dernier reçu (growMargin) et refuse deux agrandissements simultanés : seuls de
+ * petits éléments, voisins dans les segments partagés, tiennent ensemble dans cette marge ; les
+ * agrandissements passent un par un (growChain). Gain : un lot de photos ou de documents ne
+ * paie plus chaque aller-retour et chaque écriture du serveur l'un après l'autre.
+ */
+export const ELEMENTS_IN_FLIGHT = 2;
 
 /** Signe de vie du brouillon (le serveur efface un envoi sans nouvelle depuis 15 min). */
 export const KEEP_MS = 240_000;
@@ -502,20 +516,41 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   async function pump() {
     if (pumping) return;
     pumping = true;
+    // Éléments en cours d'envoi lancés par cette pompe (ELEMENTS_IN_FLIGHT) ; `grand` : l'un
+    // d'eux occupe des segments entiers (il part seul).
+    const actifs = new Set<Promise<void>>();
+    let grand = false;
     try {
       for (;;) {
         const cr = created;
-        if (!cr || closed) return;
+        if (!cr || closed) break;
         const e = [...els.values()].find((x) => x.phase === "attente");
-        if (!e) return;
+        if (!e) break;
+        const petit = isSmall(e.src.size);
+        if (actifs.size > 0 && (!petit || grand || actifs.size >= ELEMENTS_IN_FLIGHT)) {
+          await Promise.race(actifs);
+          continue;
+        }
+        // send passe l'élément en « chiffrement » sans attendre : il n'est plus repris ici.
         const run = send(cr, e);
         e.done = run.catch(() => undefined);
-        await e.done;
+        if (!petit) grand = true;
+        const fin: Promise<void> = e.done.then(() => {
+          actifs.delete(fin);
+          if (!petit) grand = false;
+        });
+        actifs.add(fin);
       }
+      await Promise.all(actifs);
     } finally {
       pumping = false;
     }
+    // Un élément ajouté pendant les derniers envois : repris.
+    if (created && !closed && [...els.values()].some((x) => x.phase === "attente")) void pump();
   }
+
+  /** Agrandissements de la réservation, un à la fois (le serveur refuse deux Grow en même temps). */
+  let growChain: Promise<unknown> = Promise.resolve();
 
   async function send(cr: Created, e: El): Promise<void> {
     const signal = e.ac.signal;
@@ -552,8 +587,14 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
           const n = p.seg;
           if ((n + 1) * SEG_CHUNKS + 1 > cr.bucket) {
             const need = reservationFor(n + 1, palier);
-            await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s)));
-            cr.bucket = need;
+            // Un à la fois, et pas deux fois : un autre élément a pu agrandir pendant l'attente.
+            const g = growChain.then(async () => {
+              if ((n + 1) * SEG_CHUNKS + 1 <= cr.bucket) return;
+              await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s)));
+              cr.bucket = Math.max(cr.bucket, need);
+            });
+            growChain = g.catch(() => undefined);
+            await g;
           }
           const data = await sealer.piece(j);
           // Le chiffrement ne s'interrompt pas : brouillon perdu ou élément retiré entre-temps →

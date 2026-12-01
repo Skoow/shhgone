@@ -76,7 +76,7 @@ describe("segmentSource", () => {
   });
 
   it("A2 : lecture d'avance de READ_AHEAD segments, bornée au dernier segment de l'élément", async () => {
-    expect(READ_AHEAD).toBe(2);
+    expect(READ_AHEAD).toBe(3);
     const s = fake();
     const src = segmentSource(s.fetchOne);
     src.endOpen();
@@ -95,8 +95,8 @@ describe("segmentSource", () => {
     expect(got).toEqual([3, 4, 5, 6, 7]);
     // Chaque segment lu une seule fois ; jamais au-delà de 7 (fin de l'élément).
     expect([...s.calls].sort((x, y) => x - y)).toEqual([3, 4, 5, 6, 7]);
-    expect(s.calls.slice(0, 3)).toEqual([3, 4, 5]); // 4 et 5 demandés avec 3
-    expect(s.maxInFlight).toBe(3);
+    expect(s.calls.slice(0, 4)).toEqual([3, 4, 5, 6]); // 4, 5 et 6 demandés avec 3
+    expect(s.maxInFlight).toBe(1 + READ_AHEAD);
   });
 
   it("hors d'un élément (ouverture) : aucune lecture d'avance", async () => {
@@ -125,12 +125,12 @@ describe("segmentSource", () => {
     const boom = new Error("sink");
     await expect(
       src.within(0, 5, async () => {
-        await src.get(0); // lance 1 et 2 ; 2 échouera, jamais demandé
+        await src.get(0); // lance 1, 2 et 3 ; 2 échouera, jamais demandé
         throw boom;
       }),
     ).rejects.toBe(boom);
     await tick();
-    expect(calls).toEqual([0, 1, 2]);
+    expect(calls).toEqual([0, 1, 2, 3]);
     expect([...made[1]!]).toEqual([0, 0, 0, 0]); // segment 1 lu d'avance puis lâché : effacé
     // Demandée, une lecture d'avance en échec rend son erreur.
     await expect(

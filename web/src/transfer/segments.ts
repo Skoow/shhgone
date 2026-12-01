@@ -14,8 +14,11 @@
 
 type Seg = Uint8Array<ArrayBuffer>;
 
-/** Segments lus d'avance au plus (le serveur accepte 4 lectures simultanées par ouverture). */
-export const READ_AHEAD = 2;
+/**
+ * Segments lus d'avance au plus (D42-50 : 3, 2 avant ; le serveur accepte 5 lectures simultanées
+ * par ouverture) : un lien long et rapide (fibre lointaine, 4G ou 5G) attendait chaque aller-retour.
+ */
+export const READ_AHEAD = 3;
 
 export type SegmentSource = {
   /** Segment n pour le lecteur du moteur. */

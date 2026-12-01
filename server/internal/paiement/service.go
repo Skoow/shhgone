@@ -482,21 +482,6 @@ func (s *Service) appliquer(pr Prestataire, ev Evenement) error {
 		if ev.Montant > 0 && ev.Montant < Prix(l.offre, l.jours) {
 			return nil
 		}
-		// Remboursement d'un paiement nommé (NOWPayments : payment_id, sans montant) : il ne
-		// révoque le pass que s'il est le paiement de cette commande. Paiement inconnu de la
-		// commande, ou commande payée plusieurs fois (un second paiement, d'un montant
-		// inattendu, a pu seul être remboursé) : aucune révocation automatique, l'anomalie est
-		// comptée et le propriétaire tranche (révocation à la main). Revue du 1er décembre.
-		if ev.Ref != "" {
-			var avec, total int
-			if err := tx.QueryRow(`SELECT count(*) FILTER (WHERE r=?), count(*) FROM refs WHERE commande=?`,
-				empreinteRef(pr.Nom(), ev.Ref), l.id).Scan(&avec, &total); err != nil {
-				return err
-			}
-			if avec == 0 || total > 1 {
-				return s.valider(tx, pr, effetAnomalie)
-			}
-		}
 		if _, err := tx.Exec(`UPDATE passes SET revoque=1, jetons=0, fin_jour=MIN(fin_jour, ?) WHERE q=?`, auj, l.q); err != nil {
 			return err
 		}

@@ -111,7 +111,7 @@ func TestNOWPaymentsSignature(t *testing.T) {
 
 func TestNOWPaymentsStatuts(t *testing.T) {
 	n, _ := nouveauNPTest(t)
-	cas := map[string]Sorte{"failed": NonAbouti, "expired": NonAbouti, "refunded": Revoque,
+	cas := map[string]Sorte{"failed": NonAbouti, "expired": NonAbouti, "refunded": 0,
 		"waiting": 0, "confirming": 0, "confirmed": 0, "sending": 0, "partially_paid": 0}
 	for st, sorte := range cas {
 		corps, trie := ipn(st)

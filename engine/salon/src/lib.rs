@@ -20,8 +20,8 @@ pub use cles::{
 pub use effacement::{Etat, etat};
 pub use error::{Error, Result};
 pub use groupe::{
-    ATTENTE_MAX, Evenement, Identite, Rejoue, Salon, cle_publique_role, code_verification,
-    identite_createur, nouvelle_identite,
+    AJOUTS_MAX, ATTENTE_MAX, Evenement, Identite, Rejoue, Salon, cle_publique_role,
+    code_verification, identite_createur, nouvelle_identite,
 };
 pub use message::{
     Enveloppe, Graine, IdMessage, JSON_MAX, Message, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX,

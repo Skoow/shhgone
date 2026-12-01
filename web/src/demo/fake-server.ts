@@ -39,7 +39,7 @@ const MAX_REOPENS = 20; // retours par ouverture sur la vie du lien (D42-22)
 // grow jusqu'à 2 segments au-delà du plus haut segment reçu, aléa de finalize borné par les
 // morceaux reçus (renvois et morceaux effacés compris).
 const CREATE_MAX_BUCKET = 400; // CreateMaxBucket
-const GROW_MARGIN = 2; // growMargin
+const GROW_MARGIN = 3; // growMargin (server/internal/share/draft.go)
 const PAD_FACTOR = 4, PAD_MARGIN = 8 * SEG_CHUNKS; // padFactor, padMargin
 
 function growLimit(top: number): number {
