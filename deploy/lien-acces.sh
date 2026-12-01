@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Affiche le lien d'accès de la préproduction, https://<domaine>/acces/<jeton> (README §15.2).
 # Le lien est un secret : qui l'a voit le site fermé. En root, dans SA PROPRE fenêtre SSH,
-# jamais dans une session Claude :
+# jamais dans une session partagée :
 #
 #   sudo deploy/lien-acces.sh
 #
-# Refusé si la sortie n'est pas un terminal (session Claude, tuyau, fichier) : le lien ne
+# Refusé si la sortie n'est pas un terminal (session sans terminal, tuyau, fichier) : le lien ne
 # s'affiche que sur un écran. Après Entrée, l'écran et son historique de défilement sont effacés.
 # Le jeton est tiré par deploy/preprod.sh (ou deploy.sh) à la première installation.
 set -euo pipefail
@@ -21,7 +21,7 @@ if [ "$(id -u)" != 0 ]; then
 	exit 1
 fi
 if [ ! -t 1 ]; then
-	printf 'erreur: le lien est un secret : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais dans une session Claude, jamais vers un fichier ou un tuyau)\n' >&2
+	printf 'erreur: le lien est un secret : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais dans une session partagée, jamais vers un fichier ou un tuyau)\n' >&2
 	exit 1
 fi
 # shellcheck disable=SC2034 # lue par commun.sh : jeton exigé et contrôlé (lire_jeton_preprod)
@@ -31,7 +31,7 @@ jeton_preprod=lire
 [ "$preprod" = 1 ] || die "pas de préproduction (SHH_PREPROD=1 absent de deploy/.env) : le site est public, aucun lien d'accès"
 
 printf '\nATTENTION : ce lien ouvre le site fermé. Ne le collez dans aucun message, aucune\n'
-printf 'conversation (Claude compris), aucun service en ligne.\n\n'
+printf 'conversation, aucun service en ligne.\n\n'
 printf '  https://%s/acces/%s\n\n' "$SHH_DOMAIN" "$SHH_PREPROD_JETON"
 printf 'Ouvrez-le une fois dans chaque navigateur (iPhone : Safari, pas en navigation privée),\n'
 printf "puis effacez-le de l'historique du navigateur. Il reste valable 30 jours par appareil.\n"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maintenance programmée (D42-32 ; README « Redémarrer la machine ») : annonce un redémarrage au
-# public, sans aucun secret à taper. Peut être lancé depuis une session Claude.
+# public, sans aucun secret à taper. Sans secret : peut être lancé sans terminal.
 #
 #   sudo deploy/maintenance.sh annoncer "AAAA-MM-JJ HH:MM" <durée en min> [<avance en min>]
 #        heure de Paris ; bandeau sur tout le site dès maintenant (heure locale du visiteur) ;

@@ -1,6 +1,6 @@
 # Essais en conditions réelles sur le serveur (préproduction)
 
-À donner tel quel à la session Claude ouverte **sur le serveur**. But : mesurer ce que la CI de GitHub ne peut pas dire, c'est-à-dire ce que tient **cette machine-là**, avec son disque chiffré, son réseau et ses réglages. La CI prouve que le code est juste ; ces essais disent s'il est assez rapide et assez solide ici.
+À donner tel quel à la session de vérification ouverte **sur le serveur**. But : mesurer ce que la CI de GitHub ne peut pas dire, c'est-à-dire ce que tient **cette machine-là**, avec son disque chiffré, son réseau et ses réglages. La CI prouve que le code est juste ; ces essais disent s'il est assez rapide et assez solide ici.
 
 À faire **tant que le site est en préproduction** (fermé au public, aucune donnée réelle). Une fois le site ouvert, ne garder que la partie 1.
 

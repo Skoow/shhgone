@@ -1,6 +1,6 @@
-# Vérification sur le serveur après une mise à jour (session Claude du serveur)
+# Vérification sur le serveur après une mise à jour (session de vérification du serveur)
 
-À donner tel quel à la session Claude ouverte **sur le serveur**, après `deploy/preprod.sh <commit>` ou `deploy/deploy.sh …` lancé par le propriétaire. But : dire, preuves à l'appui, si la version installée tourne comme prévu. Les renvois « README » visent `deploy/README.md`.
+À donner tel quel à la session de vérification ouverte **sur le serveur**, après `deploy/preprod.sh <commit>` ou `deploy/deploy.sh …` lancé par le propriétaire. But : dire, preuves à l'appui, si la version installée tourne comme prévu. Les renvois « README » visent `deploy/README.md`.
 
 ## Règles pour cette session
 

@@ -2,12 +2,12 @@
 # Jeton du tableau de bord d'administration (README §4) : le tire au hasard, met son EMPREINTE
 # (SHA-256) et SHH_ADMIN_LISTEN dans deploy/.env, puis l'affiche UNE seule fois. Le jeton n'est
 # écrit nulle part sur le serveur (seule l'empreinte l'est, dont on ne peut pas le retrouver).
-# En root, dans SA PROPRE fenêtre SSH, jamais dans une session Claude :
+# En root, dans SA PROPRE fenêtre SSH, jamais dans une session partagée :
 #
 #   sudo deploy/admin-jeton.sh               premier jeton
 #   sudo deploy/admin-jeton.sh --remplacer   nouveau jeton (l'ancien ne marche plus)
 #
-# Refusé si l'entrée ou la sortie n'est pas un terminal (session Claude, tuyau, fichier). Après
+# Refusé si l'entrée ou la sortie n'est pas un terminal (session sans terminal, tuyau, fichier). Après
 # Entrée, l'écran et son historique de défilement sont effacés ; puis la commande exacte du
 # tunnel SSH à lancer depuis Windows (PowerShell) est donnée, et la réinstallation qui active
 # le tableau de bord est proposée.
@@ -34,7 +34,7 @@ if [ "$(id -u)" != 0 ]; then
 	exit 1
 fi
 if [ ! -t 0 ] || [ ! -t 1 ]; then
-	printf 'erreur: le jeton est un secret : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais dans une session Claude, jamais vers un fichier ou un tuyau)\n' >&2
+	printf 'erreur: le jeton est un secret : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais dans une session partagée, jamais vers un fichier ou un tuyau)\n' >&2
 	exit 1
 fi
 # shellcheck disable=SC2034 # lue par commun.sh : le site n'est pas joint
@@ -97,7 +97,7 @@ printf '  %s\n\n' "$jeton"
 jeton=
 printf 'Rangez-le maintenant dans votre gestionnaire de mots de passe (site 127.0.0.1,\n'
 printf 'identifiant admin-preprod ou admin-prod). Ne le collez dans aucun message ni\n'
-printf 'conversation (Claude compris). Perdu : relancer sudo deploy/admin-jeton.sh --remplacer.\n'
+printf 'conversation. Perdu : relancer sudo deploy/admin-jeton.sh --remplacer.\n'
 read -rs -p "Une fois rangé, appuyez sur Entrée : l'écran sera effacé. " _ || true
 printf '\033[H\033[2J\033[3J'
 

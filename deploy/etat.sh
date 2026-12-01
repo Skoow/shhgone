@@ -2,7 +2,7 @@
 # Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
 # quotidien ») : version installée, préproduction ou production, conteneurs, certificat HTTPS,
 # disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
-# mises à jour du système. Ne change rien. Peut être lancé depuis une session Claude.
+# mises à jour du système. Ne change rien. Sans secret : peut être lancé sans terminal.
 #
 #   sudo deploy/etat.sh
 set -uo pipefail

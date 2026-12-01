@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
 # §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan (plus aucun secret
-# de prestataire de paiement depuis D42-52). En root, dans SA PROPRE fenêtre SSH (jamais depuis une session Claude) :
+# de prestataire de paiement depuis D42-52). En root, dans SA PROPRE fenêtre SSH (jamais depuis une session partagée) :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà
 #   sudo deploy/secret.sh --remplacer <nom>  remplace celui qui existe (passage du test au réel)
@@ -73,7 +73,7 @@ case " $SECRETS_SAISIS " in
 *) die "$nom est tiré par la machine elle-même (deploy.sh, preprod.sh) : rien à taper" ;;
 esac
 [ -t 0 ] ||
-	die "saisie au clavier exigée : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais depuis une session Claude, jamais avec un tuyau ou un fichier)"
+	die "saisie au clavier exigée : lancez cette commande vous-même, dans votre propre fenêtre SSH (jamais depuis une session partagée, jamais avec un tuyau ou un fichier)"
 
 if [ "${s_fichier#"$SECRETS_ETC"/}" = "$s_fichier" ]; then
 	# Lu par le serveur : sur le volume chiffré, jamais sur le disque du dessous.

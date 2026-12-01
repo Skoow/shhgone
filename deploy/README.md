@@ -345,12 +345,12 @@ deploy/deploy.sh sha256:<empreinte> <x.y.z> <commit>
 
 ## Commandes du quotidien
 
-Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dans **votre propre fenêtre SSH** (PowerShell, `ssh ubuntu@…`), jamais dans une session Claude, et ne se colle dans aucune conversation. Les commandes qui affichent ou demandent un secret refusent de tourner sans terminal (session Claude, tuyau, fichier).
+Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dans **votre propre fenêtre SSH** (PowerShell, `ssh ubuntu@…`), jamais dans une session partagée, et ne se colle dans aucune conversation. Les commandes qui affichent ou demandent un secret refusent de tourner sans terminal (session sans terminal, tuyau, fichier).
 
 | Commande | Ce qu'elle fait | Secret affiché ? |
 |---|---|---|
-| `sudo deploy/etat.sh` | résumé : version, préproduction ou production, maintenance programmée, conteneurs, certificat HTTPS et son échéance, disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord, mises à jour du système | non (utilisable depuis Claude) |
-| `sudo deploy/maintenance.sh annoncer "AAAA-MM-JJ HH:MM" <min>` | annonce une maintenance (heure de Paris, durée en minutes) : bandeau sur le site, puis nouvelles créations refusées 10 min avant (§5) ; `annuler`, `etat` | non (utilisable depuis Claude) |
+| `sudo deploy/etat.sh` | résumé : version, préproduction ou production, maintenance programmée, conteneurs, certificat HTTPS et son échéance, disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord, mises à jour du système | non (utilisable sans terminal) |
+| `sudo deploy/maintenance.sh annoncer "AAAA-MM-JJ HH:MM" <min>` | annonce une maintenance (heure de Paris, durée en minutes) : bandeau sur le site, puis nouvelles créations refusées 10 min avant (§5) ; `annuler`, `etat` | non (utilisable sans terminal) |
 | `sudo deploy/secret.sh --liste` | noms des secrets attendus : présent, absent ou mal réglé | non |
 | `sudo deploy/secret.sh alerte_smtp_mdp` | saisie masquée, deux fois, d'un secret que vous seul possédez ; forme vérifiée ; écrit avec ses droits exacts | non : tapé, jamais affiché |
 | `sudo deploy/secret.sh --remplacer <nom>` | remplace un secret existant | non |
@@ -495,9 +495,9 @@ Elle est servie par un **écouteur à part**, jamais par Caddy, jamais sur le po
 
 #### Le plus simple : `admin-jeton.sh`, sur le serveur
 
-Dans **votre propre fenêtre SSH** (jamais dans une session Claude) : `cd /opt/shhdrop && sudo deploy/admin-jeton.sh`. Le script tire le jeton (256 bits), écrit `SHH_ADMIN_LISTEN=172.30.53.2:9191` et l'**empreinte** dans `deploy/.env` (mêmes propriétaire et droits ; une ancienne ligne `SHH_ADMIN_TOKEN` en clair est retirée), affiche le jeton **une seule fois**, attend Entrée puis efface l'écran et son historique de défilement, donne la commande exacte du tunnel à lancer depuis PowerShell (étape 5 ci-dessous), et propose de réinstaller la version en service (étape 4). Le jeton n'est écrit nulle part sur le serveur. Changer de jeton : `sudo deploy/admin-jeton.sh --remplacer` (sans cette option, un jeton existant n'est jamais remplacé).
+Dans **votre propre fenêtre SSH** (jamais dans une session partagée) : `cd /opt/shhdrop && sudo deploy/admin-jeton.sh`. Le script tire le jeton (256 bits), écrit `SHH_ADMIN_LISTEN=172.30.53.2:9191` et l'**empreinte** dans `deploy/.env` (mêmes propriétaire et droits ; une ancienne ligne `SHH_ADMIN_TOKEN` en clair est retirée), affiche le jeton **une seule fois**, attend Entrée puis efface l'écran et son historique de défilement, donne la commande exacte du tunnel à lancer depuis PowerShell (étape 5 ci-dessous), et propose de réinstaller la version en service (étape 4). Le jeton n'est écrit nulle part sur le serveur. Changer de jeton : `sudo deploy/admin-jeton.sh --remplacer` (sans cette option, un jeton existant n'est jamais remplacé).
 
-Différence avec la méthode ci-dessous : le jeton est tiré **sur le serveur** et passe par sa mémoire et votre terminal. Root du serveur a déjà tout ce que le tableau de bord donne ; une session Claude sur le serveur ne peut pas lancer le script (terminal exigé). Effacer aussi le presse-papiers de Windows (Win+V) après l'avoir rangé.
+Différence avec la méthode ci-dessous : le jeton est tiré **sur le serveur** et passe par sa mémoire et votre terminal. Root du serveur a déjà tout ce que le tableau de bord donne ; une session sans terminal ne peut pas lancer le script (terminal exigé). Effacer aussi le presse-papiers de Windows (Win+V) après l'avoir rangé.
 
 #### Mise en route depuis un poste Windows (PowerShell), préproduction ou production
 
@@ -564,14 +564,14 @@ Le site reste hors service tant que le volume n'est pas déverrouillé (les cont
 #    10 min avant l'heure (réglable : 4e argument, de 1 à 120), le serveur refuse les NOUVELLES
 #    créations (partage, salon, pièce de salon, inscription au compte, commande de paiement) et
 #    le site désactive ces boutons ; ce qui est en cours continue. Sans secret : utilisable
-#    depuis une session Claude.
+#    sans terminal.
 sudo deploy/maintenance.sh annoncer "2026-12-02 06:00" 30
 sudo deploy/maintenance.sh etat          # où en est l'annonce (aussi dans etat.sh)
 # 2. À l'heure : redémarrer.
 sudo reboot
 # 3. Se reconnecter en SSH (1 à 3 min ; l'e-mail « URGENT redemarre » de l'alerte arrive : c'est
 #    vous), puis, dans VOTRE fenêtre SSH (la phrase de passe du volume se tape au clavier, saisie
-#    masquée ; jamais dans une session Claude) :
+#    masquée ; jamais dans une session partagée) :
 sudo cryptsetup open /dev/sdb shhdrop
 sudo mount -o noatime,nodev,nosuid,noexec /dev/mapper/shhdrop /srv/shhdrop
 # 4. Remettre le service (provenance et verrous revérifiés, §3.4, §3.5) :
@@ -993,7 +993,7 @@ git fetch origin
 deploy/preprod.sh <commit>
 
 # 4. Le lien d'accès, à ouvrir sur chaque appareil (ne le coller dans aucun message), dans
-#    VOTRE PROPRE fenêtre SSH (jamais dans une session Claude : le script refuse sans terminal) :
+#    VOTRE PROPRE fenêtre SSH (jamais dans une session partagée : le script refuse sans terminal) :
 sudo deploy/lien-acces.sh
 ```
 

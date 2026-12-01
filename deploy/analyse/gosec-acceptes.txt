@@ -225,7 +225,7 @@ G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXC
 G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE, 0o600)
 
 # G505 (1) : HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), validé par le propriétaire le
-# 22 novembre (CLAUDE.md) ; jamais pour protéger un contenu.
+# 22 novembre (docs/regles-projet.md) ; jamais pour protéger un contenu.
 G505	server/internal/api/handlers_salon_appel.go	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
 
 # G602 (5) : Faux positif : index bornés juste avant (n < nbSieges ; i ≥ 0 et i < len(nomsPlans)).

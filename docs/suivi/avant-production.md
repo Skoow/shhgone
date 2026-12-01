@@ -19,7 +19,7 @@ Ordre conseillé : **ouvrir d'abord sans paiement** (partages, salons, comptes ;
 - [ ] Copie hors ligne de `shh_comptes_cle`.
 - La page Confidentialité annonce déjà cette sauvegarde quotidienne : elle doit être vraie le jour de l'ouverture.
 
-## 3. Essai en préproduction sur le vrai serveur (propriétaire tape, l'assistant vérifie)
+## 3. Essai en préproduction sur le vrai serveur (le propriétaire tape, la vérification suit)
 
 Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglais (D42-39) ni depuis le schéma 7 de `comptes.db` (D42-42 : migration en place, automatique, copie des bases faite avant par `deploy.sh`).
 
@@ -27,7 +27,7 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
 - [ ] `sudo deploy/lien-acces.sh`, ouvrir le lien sur chaque appareil.
 - [ ] Contrôles de la notice : README §7 (après chaque mise en ligne) et §15.4.
 - [ ] Essais en conditions réelles, mesurés sur le serveur : `docs/suivi/essais-serveur-reel.md` (débit du disque chiffré, vrais envois de 2 Go mesurés pendant qu'ils ont lieu, coupure réseau, redémarrage).
-- [ ] Session Claude du serveur : lui donner `docs/suivi/verification-serveur.md` (contrôles en lecture seule, aucun secret, compte rendu à rapporter ici).
+- [ ] Session de vérification du serveur : lui donner `docs/suivi/verification-serveur.md` (contrôles en lecture seule, aucun secret, compte rendu à rapporter ici).
 - [ ] Sur **un iPhone (Safari) et un Android (Chrome)**, en vrai :
   - envoyer une photo, une vidéo filmée, un vocal, un fichier de plus de 1 Gio ; ouvrir le lien sur l'autre appareil ;
   - créer un compte par passkey, se déconnecter, se reconnecter ; ajouter une deuxième passkey ; la retirer ; essayer la clé de récupération ;
@@ -59,7 +59,7 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
 - [ ] Appels : ports du relais ouverts (README §14), puis un appel audio et vidéo **entre deux réseaux différents** (4G et Wi-Fi), sur téléphone.
 - [ ] Passage au réel : README §13 (base d'essai écartée) ; retirer l'étiquette « bientôt » de `web/src/ui/OffersStrip.svelte`.
 
-## Ce que l'assistant a vérifié sans le serveur réel
+## Ce qui a été vérifié sans le serveur réel
 
 - Tests Go, site (unitaires, bout en bout avec le vrai binaire), navigateur (Chromium et WebKit en CI), restauration de sauvegarde, reproductibilité de l'image : au vert en CI.
 - Charge locale (`web/e2e/charge.test.ts`) : 150 personnes simultanées (2 Mio chacune), 6 envois simultanés de 500 Mio et 4 de 1 Gio, relus en entier : aucun refus, mémoire du serveur sous 400 Mo (sous 100 Mo pour les gros fichiers).

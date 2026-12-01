@@ -1,6 +1,6 @@
 # Point de reprise du travail (30 novembre 2026)
 
-À lire en premier pour reprendre le travail là où il s'est arrêté. Les règles du projet restent dans `CLAUDE.md` ; la spécification dans `docs/conception/specs/`.
+À lire en premier pour reprendre le travail là où il s'est arrêté. Les règles du projet restent dans `docs/regles-projet.md` ; la spécification dans `docs/conception/specs/`.
 
 ## 1. État de `main`
 
@@ -112,7 +112,7 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 - Étape « Vérification anti-robot » encore affichée dans la progression de l'envoi : ne la montrer qu'en cas d'attente.
 - Suppression du compte et arrêt de l'abonnement : les requêtes du pass et du compte se suivent de près (corrélation possible en direct, rien n'est gardé ; écrit dans Confidentialité).
 - Champ `langue` du coffre de profil (gardé pour l'instant) ; règle de contenu sur « ni e-mail ».
-- En fin de projet : réécriture de l'historique et clé du propriétaire V4 ; retirer `CLAUDE.md` du dépôt public.
+- En fin de projet : réécriture de l'historique et clé du propriétaire V4.
 
 ## 5. Façon de travailler
 

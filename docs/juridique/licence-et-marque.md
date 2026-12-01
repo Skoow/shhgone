@@ -11,7 +11,7 @@ Besoin : chacun peut lire, auditer et reconstruire le code (page « Vérifier ce
 | Point | Constat |
 |---|---|
 | Licence | AGPL-3.0 (`LICENSE`, `engine/Cargo.toml` `AGPL-3.0-only`, `web/package.json`, `README.md`, `THIRD_PARTY_LICENSES.md`, conditions et mentions légales dans `web/src/routes/pages/content.ts`) |
-| Auteurs (`git log --format='%an %ae'`) | 975 commits de Skoow (adresse anonyme GitHub), 21 commits de fusion signés « Claude » ; aucun autre contributeur |
+| Auteurs (`git log --format='%an %ae'`) | 975 commits de Skoow (adresse anonyme GitHub), 21 commits de fusion automatiques ; aucun autre contributeur |
 | Publication | Dépôt public depuis le 4 novembre 2026, 0 fork visible, aucune Release ni étiquette `web-v*` ; dernier commit `f9a3858` |
 | En-têtes de fichiers | Aucun en-tête `SPDX-License-Identifier` |
 
@@ -93,7 +93,7 @@ En-tête de chaque fichier source (Rust, Go, TypeScript, Svelte, scripts) :
 
 **Droit de changer** : le propriétaire est seul auteur humain ; il peut changer la licence sans accord de tiers. Avant toute contribution extérieure, exiger un accord de contribution (CLA).
 
-**Risque moyen, code écrit avec un assistant** : une grande part du code a été produite avec Claude (committer de 990 commits). En droit européen, seule une « création intellectuelle propre » humaine est protégée ; la licence pourrait être moins opposable sur les parties sans apport humain suffisant. Avocat. La marque n'est pas concernée.
+**Risque moyen, part d'apport humain** : en droit européen, seule une « création intellectuelle propre » humaine est protégée ; la licence pourrait être moins opposable sur les parties générées automatiquement, sans apport humain suffisant. Avocat. La marque n'est pas concernée.
 
 ### Dépendances tierces
 
@@ -173,7 +173,7 @@ Ce document n'est pas un avis juridique. Relecture nécessaire avant la version 
 
 - validité et opposabilité de la FSL (texte anglais, droit américain présumé) en France, face à un concurrent européen ;
 - titularité sous pseudonyme, et apport de droits à une future société ;
-- protection du code produit avec un assistant d'IA ;
+- protection du code généré automatiquement ;
 - libellés des classes et stratégie INPI ou EUIPO, recherche de similarités ;
 - conditions d'utilisation du service : interdire l'usage des serveurs par des clients non officiels, si on le souhaite ;
 - formulation « code source disponible » dans les pages publiques.
