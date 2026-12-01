@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
-# §13.2, §13.4, §4 « Surveillance ») : clés et secrets de Stripe, PayPal, NOWPayments, mot de
-# passe SMTP des alertes. En root, dans SA PROPRE fenêtre SSH (jamais depuis une session Claude) :
+# §13.2, §13.4, §4 « Surveillance ») : clé et secret de NOWPayments, mot de
+# passe SMTP des alertes, jeton GitHub du bilan. En root, dans SA PROPRE fenêtre SSH (jamais depuis une session Claude) :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà
 #   sudo deploy/secret.sh --remplacer <nom>  remplace celui qui existe (passage du test au réel)
@@ -10,7 +10,7 @@
 # La valeur est tapée (ou collée) au clavier, sans écho (read -s), puis retapée pour confirmer ;
 # elle n'apparaît ni à l'écran, ni dans l'historique du shell (ce n'est pas un argument), ni dans
 # la liste des processus (elle ne passe que par des commandes internes du shell). Sa forme est
-# vérifiée (Stripe : clé de test ou réelle selon le mode du paiement), puis elle est écrite de
+# vérifiée, puis elle est écrite de
 # façon atomique, avec ses droits exacts (fichiers-secrets.sh) : compte 65532, 0400 pour ce que
 # lit le serveur (<SHH_DATA_ROOT>/secrets, volume chiffré ouvert exigé), root 0600 pour le mot de
 # passe des alertes (/etc/shhdrop). L'entrée doit être un terminal : rien ne s'enregistre par un
@@ -87,9 +87,6 @@ if [ "$remplacer" = 0 ] && { [ -e "$s_fichier" ] || [ -L "$s_fichier" ]; }; then
 fi
 
 echo "$s_quoi"
-if [ "$nom" = shh_stripe_cle ]; then
-	if [ "$essai" = 1 ]; then echo "Mode essai : clé de TEST attendue (sk_test_… ou rk_test_…)."; else echo "Mode réel : clé RÉELLE attendue (sk_live_… ou rk_live_…)."; fi
-fi
 echo "Collez ou tapez la valeur (rien ne s'affiche, c'est normal), puis Entrée."
 v1='' v2=''
 IFS= read -rs -p "Valeur : " v1 || true
@@ -107,7 +104,7 @@ if [ "$v1" != "$v2" ]; then
 	die "les deux saisies diffèrent : rien n'est enregistré, recommencez"
 fi
 v2=
-raison=$(verifier_format "$nom" "$v1" "$essai" 2>&1) || {
+raison=$(verifier_format "$nom" "$v1" 2>&1) || {
 	v1=
 	die "format refusé : $raison. Rien n'est enregistré."
 }
@@ -134,7 +131,6 @@ else
 		echo "Pris en compte à la prochaine installation (deploy.sh ou preprod.sh)."
 	fi
 	case $nom in
-	shh_stripe_cle | shh_stripe_webhook) autre=" shh_stripe_cle shh_stripe_webhook " ;;
 	shh_nowpayments_cle | shh_nowpayments_ipn) autre=" shh_nowpayments_cle shh_nowpayments_ipn " ;;
 	*) autre= ;;
 	esac

@@ -75,9 +75,6 @@ func (n *NOWPayments) Creer(ctx context.Context, d Demande) (Session, error) {
 	return Session{URL: o.InvoiceURL}, nil
 }
 
-// Resilier : aucun abonnement en crypto.
-func (*NOWPayments) Resilier(context.Context, string) error { return ErrAucunAbonnement }
-
 // verifier : x-nowpayments-sig = HMAC-SHA-512(secret, JSON trié), en hexadécimal ; comparé en
 // temps constant. Deux écritures du JSON trié sont essayées (tableaux gardés, ou changés en
 // objets à clés « 0 », « 1 »… comme le fait la fonction de tri de la documentation) : toutes

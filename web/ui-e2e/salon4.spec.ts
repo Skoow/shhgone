@@ -30,7 +30,7 @@ const test = base.extend<object, { site: string }>({
   shhServer: async ({ site }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },
-      paiement: { webhookStripe: "whsec_e2e_salon4", ipnNOWPayments: "ipn-e2e-salon4" },
+      paiement: { ipnNOWPayments: "ipn-e2e-salon4" },
       env: { SHH_STATIC_DIR: site, SHH_TURN_URLS: "turn:127.0.0.1:3478?transport=udp", SHH_TURN_SECRET_FILE: SECRET },
     }),
 });

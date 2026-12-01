@@ -90,10 +90,10 @@ func TestOffrirDurees(t *testing.T) {
 				t.Fatal("P gardé dans paiements.db")
 			}
 			e := b.etat(t, p)
-			if e.Etat != "payee" || e.Offre != Pro || e.Fin != fin || e.Renouvelle {
+			if e.Etat != "payee" || e.Offre != Pro || e.Fin != fin {
 				t.Fatalf("%+v", e)
 			}
-			// Aucune commande : rien à résilier, aucun prestataire en jeu.
+			// Aucune commande : aucun prestataire en jeu.
 			var n int
 			b.db.QueryRow(`SELECT count(*) FROM commandes`).Scan(&n)
 			if n != 0 {
@@ -112,8 +112,8 @@ func TestOffrirJamaisPSurDisque(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	s, err := NewService(Config{DB: db, Now: time.Now, Origine: "https://shhgone.test", Regime: OSS,
-		Prestataires: []Prestataire{&faux{moyen: Carte}}})
+	s, err := NewService(Config{DB: db, Now: time.Now, Origine: "https://shhgone.test", Regime: France,
+		Prestataires: []Prestataire{&faux{moyen: Crypto}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestOffertReserve1000(t *testing.T) {
 		t.Fatal("recharge", n)
 	}
 	// Un pass Pro payé garde 100.
-	c := b.commander(t, passN(7), Formule{Pro, JoursMois, true, Carte})
+	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2000)); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 func TestRevoquerOffert(t *testing.T) {
 	b, j := bancJetons(t)
 	p, a, _ := b.s.Offrir(JoursOffertSansFin, "")
-	c := b.commander(t, passN(3), Formule{Pro, JoursMois, true, Carte})
+	c := b.commander(t, passN(3), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_3", 2000)); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestRevoquerOffert(t *testing.T) {
 // ni en base64url, ni en hexadécimal) ; échu après sa fin ; réserve rechargée affichée pleine.
 func TestAccesOffertsListe(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(4), Formule{Pro, JoursMois, true, Carte})
+	c := b.commander(t, passN(4), Formule{Pro, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_4", 2000))
 	p1, a1, _ := b.s.Offrir(JoursOffertMois, "")
 	b.now = b.now.Add(24 * time.Hour)
@@ -315,7 +315,7 @@ func TestAccesOffertsListe(t *testing.T) {
 // TestAgregatsOfferts : les accès offerts sont comptés à part, jamais comme pass payés.
 func TestAgregatsOfferts(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(5), Formule{Pro, JoursMois, true, Carte})
+	c := b.commander(t, passN(5), Formule{Pro, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_5", 2000))
 	b.s.Offrir(JoursOffertMois, "")
 	_, a, _ := b.s.Offrir(JoursOffertAn, "")

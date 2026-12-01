@@ -18,9 +18,10 @@ import (
 // passes : q (empreinte du pass) ; offre ; début et fin ; jetons restants de la période ; jour
 // de la prochaine recharge ; révoqué ; jour et nombre des émissions de jetons ; offert (accès
 // offert par l'exploitant, sans commande ni prestataire : offerts.go).
-// commandes : id (aléatoire, donné au prestataire) ; q ; formule ; état ; identifiant
-// d'abonnement du prestataire (seul texte, gardé en octets parce qu'il sert à résilier) ;
-// jours de création et de fin de garde.
+// commandes : id (aléatoire, donné au prestataire) ; q ; formule ; état ; jours de création et
+// de fin de garde. Les colonnes `renouvelle` et `abonnement` datent des abonnements, retirés le
+// 1er décembre 2026 (D42-44) : gardées pour ne pas migrer la base, elles valent toujours 0 et
+// NULL (à retirer à la prochaine migration du schéma).
 // refs : empreinte SHA-256 d'une référence de paiement du prestataire → commande (idempotence
 // des crédits, remboursements et litiges).
 // noms_offerts (schemaNomsOfferts) : nom donné par l'exploitant à un accès offert.

@@ -166,7 +166,7 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes enchaînés sa
   }
 });
 
-test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulatif ; rien n'est demandé ni prélevé ; capture", async ({ page, shh, isMobile }) => {
+test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; rien n'est demandé ni prélevé ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   const lectures: string[] = [];
   page.on("request", (r) => {
@@ -190,11 +190,11 @@ test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulat
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Mensuel par défaut ; annuel au choix. Prix « 7 € / mois », TTC dit une fois.
+  // Un mois par défaut ; un an au choix. Prix « 7 € / mois », TTC dit une fois.
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*\/\s*mois/);
-  await co.locator("[data-billing]").getByText("Annuel").click();
+  await co.locator("[data-billing]").getByText("Un an").click();
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*\/\s*an/);
-  await co.locator("[data-billing]").getByText("Mensuel").click();
+  await co.locator("[data-billing]").getByText("Un mois").click();
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*\/\s*mois/);
   expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/20 €\s*\/\s*mois/);
   // Gratuit : l'offre en cours, rien à choisir.
@@ -202,7 +202,12 @@ test("Offres : facturation, cartes et comparatif, choix de l'offre, récapitulat
   await expect(co.locator("[data-summary]")).toHaveCount(0);
   await co.locator('[data-tier="pro"] .big').click();
   const sum = co.locator("[data-summary]");
-  expect(norm(await sum.innerText())).toMatch(/Pro · Mensuel · 20 € \/ mois/);
+  expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 20 €/);
+  // Un seul moyen, dit sans choix à faire : paiement unique en cryptomonnaie (D42-44).
+  await expect(co.locator("[data-means]")).toHaveCount(1);
+  await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
+  await expect(sum.locator("[data-once]")).toContainText("Paiement unique en cryptomonnaie");
+  expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|carte bancaire|PayPal|Stripe/i);
   // Départ du compte à rebours à la première ouverture : annoncé « bientôt », pas encore codé.
   await expect(co.locator(".adds li").filter({ hasText: "première ouverture" })).toHaveText("Bientôt (pas encore disponible) : le compte à rebours pourra démarrer à la première ouverture");
   // Paiement pas ouvert sur ce serveur (sans SHH_PAIEMENT) : le bouton le dit, aucun prélèvement.

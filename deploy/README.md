@@ -19,7 +19,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `test-proxy.sh` | test du proxy : le Caddyfile devant le vrai serveur (salon activé), sur la boucle locale |
 | `journaux.sh`, `test-journaux.sh` | contrôles des journaux de la machine (aucune adresse IP sur le disque, une heure au plus en mémoire), bloquants dans `deploy.sh` ; leur banc d'essai, sur une machine factice (§1) |
 | `test-sortie.sh` | test des sorties : configuration résolue de `compose.yaml` (aucun relais SMTP, relais du paiement), puis réseau réel avec Docker (§12.1, §13.1) |
-| `compose.yaml` : `relais-stripe`, `relais-paypal`, `relais-nowpayments` | seules sorties du paiement, une par prestataire, paiement activé (§13) |
+| `compose.yaml` : `relais-nowpayments` | seule sortie du paiement, vers NOWPayments, paiement activé (§13) |
 | `systemd/shhdrop-journal.*`, `systemd/00-shhdrop-connexions.conf` | purge du journal de plus d'une heure, tous les quarts d'heure ; registres des connexions (`wtmp`, `btmp`, `lastlog`) vers `/dev/null` (§1) |
 | `sauvegarder.sh`, `systemd/` | sauvegarde quotidienne chiffrée (age) de `comptes.db` et de `paiements.db`, et son minuteur (§12.4) |
 | `restaurer.sh` | vérification mensuelle et restauration d'une sauvegarde (§12.5) |
@@ -353,7 +353,7 @@ Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dan
 | `sudo deploy/etat.sh` | résumé : version, préproduction ou production, maintenance programmée, conteneurs, certificat HTTPS et son échéance, disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord, mises à jour du système | non (utilisable depuis Claude) |
 | `sudo deploy/maintenance.sh annoncer "AAAA-MM-JJ HH:MM" <min>` | annonce une maintenance (heure de Paris, durée en minutes) : bandeau sur le site, puis nouvelles créations refusées 10 min avant (§5) ; `annuler`, `etat` | non (utilisable depuis Claude) |
 | `sudo deploy/secret.sh --liste` | noms des secrets attendus : présent, absent ou mal réglé | non |
-| `sudo deploy/secret.sh shh_stripe_cle` | saisie masquée, deux fois, d'un secret que vous seul possédez ; forme vérifiée ; écrit avec ses droits exacts | non : tapé, jamais affiché |
+| `sudo deploy/secret.sh shh_nowpayments_cle` | saisie masquée, deux fois, d'un secret que vous seul possédez ; forme vérifiée ; écrit avec ses droits exacts | non : tapé, jamais affiché |
 | `sudo deploy/secret.sh --remplacer <nom>` | remplace un secret existant (passage du test au réel, §13.5) | non |
 | `sudo deploy/lien-acces.sh` | lien de la préproduction `https://shhgone.com/acces/<jeton>` (§15.2), puis efface l'écran | **oui** : votre fenêtre seulement |
 | `sudo deploy/admin-jeton.sh` | jeton du tableau de bord (§4) : tiré, empreinte et `SHH_ADMIN_LISTEN` mis dans `deploy/.env`, jeton affiché une fois, puis commande du tunnel depuis Windows et réinstallation proposée | **oui**, une fois : votre fenêtre seulement |
@@ -362,10 +362,7 @@ Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dan
 
 | Nom | Quoi | Où, droits |
 |---|---|---|
-| `shh_stripe_cle` | clé Stripe : `sk_test_`/`rk_test_` en essai (`SHH_PREPROD_PAIEMENT_ESSAI=1`), `sk_live_`/`rk_live_` en réel | `<SHH_DATA_ROOT>/secrets`, compte 65532, 0400 |
-| `shh_stripe_webhook` | secret de signature du webhook Stripe, `whsec_…` | idem |
-| `shh_paypal_secret` | « Secret » de l'application PayPal | idem |
-| `shh_nowpayments_cle`, `shh_nowpayments_ipn` | clé d'API et secret IPN de NOWPayments | idem |
+| `shh_nowpayments_cle`, `shh_nowpayments_ipn` | clé d'API et secret IPN de NOWPayments (ceux du bac à sable en essai, ceux du compte réel sinon) | `<SHH_DATA_ROOT>/secrets`, compte 65532, 0400 |
 | `alerte_smtp_mdp` | mot de passe SMTP des alertes (§4, « Surveillance ») ; ni accent, ni `"`, ni `\` | `/etc/shhdrop`, root, 0600 |
 | `alerte_github_jeton` | jeton GitHub « fine-grained » en lecture seule du bilan du lundi (`github_pat_…`, §4, « Jeton GitHub en lecture seule ») | `/etc/shhdrop`, root, 0600 |
 
@@ -485,7 +482,7 @@ Une page qui réunit tout ce qu'un administrateur peut voir et faire sans SSH, *
 
 - **État** : santé, stockage, activité, appels audio et vidéo (relais configuré, appels proposés, salons aux appels ouverts, identifiants du relais donnés), charge et places, mémoire.
 - **Signalements**, **Bannissements**, **Comptes** (nombre, inscrits aujourd'hui et ces 7 jours, ancienneté, passkeys, sessions, bannis).
-- **Paiement** (avec `SHH_PAIEMENT: "1"`) : pass Plus et Pro valables, abonnements, commandes en attente, anomalies ; par prestataire (Stripe, PayPal, NOWPayments) les pages créées, paiements crédités, remboursements et litiges, **webhooks refusés** ; jetons anonymes émis, dépensés, rendus.
+- **Paiement** (avec `SHH_PAIEMENT: "1"`) : pass Plus et Pro valables, commandes en attente, anomalies ; pour le prestataire (NOWPayments) les pages créées, paiements crédités, remboursements, **webhooks refusés** ; jetons anonymes émis, dépensés, rendus.
 - **Usage** : partages et salons créés, partages payants par offre, volume chiffré reçu et servi, plafond de sortie par partage (`SHH_SHARE_EGRESS_MAX`) et refus à ce plafond.
 - **Actions** : geler et dégeler les créations ; **suspendre et rétablir les ventes** (jusqu'au prochain redémarrage ; les paiements en cours sont crédités, les pass payés gardent leurs droits) ; détruire un lien signalé. `wipe` n'y est pas, volontairement : il reste en ligne de commande. Couper les appels : `sudo docker stop shhdrop-relais-turn-1` par SSH (il repart à la prochaine installation).
 
@@ -896,111 +893,101 @@ Règles et effets :
 
   Aucun moyen de prévenir les personnes : le serveur n'a aucune adresse. L'avis sur le site (§6) leur demande de vérifier leurs passkeys et, au besoin, de retirer de nouveau une passkey et de renouveler leur clé de récupération. À noter dans le registre de l'incident ; un bannissement se repose depuis le tableau de bord ;
 - partages et salons d'avant la perte sont perdus (éphémères, jamais sauvegardés), le lien compte ↔ salon aussi ;
-- **paiements** : la copie n'a **aucune clé de jetons** (retirées à la sauvegarde, et encore à la restauration ; de nouvelles sont tirées à la première demande) : tout jeton émis avant ne passe plus (un jeton dépensé depuis la sauvegarde ne peut donc pas resservir) ; chacun en reprend sans rien faire, dans la limite du jour. **Un pass payé depuis la sauvegarde est inconnu de la copie** (24 h au plus) : sa commande aussi, et un webhook rejoué ensuite ne le recrée pas. La personne le signale au contact avec la date, le montant et le moyen de paiement ; l'exploitant retrouve le paiement dans le tableau de bord du prestataire (qui, lui, connaît l'acheteur) et le rembourse : rien chez nous ne relie un pass à une personne. Une révocation posée à la main depuis la sauvegarde (`shhdrop admin paiement revoquer`) disparaît : la reposer.
+- **paiements** : la copie n'a **aucune clé de jetons** (retirées à la sauvegarde, et encore à la restauration ; de nouvelles sont tirées à la première demande) : tout jeton émis avant ne passe plus (un jeton dépensé depuis la sauvegarde ne peut donc pas resservir) ; chacun en reprend sans rien faire, dans la limite du jour. **Un pass payé depuis la sauvegarde est inconnu de la copie** (24 h au plus) : sa commande aussi, et un webhook rejoué ensuite ne le recrée pas. La personne le signale au contact avec la date, le montant et le moyen de paiement ; l'exploitant retrouve le paiement dans le tableau de bord du prestataire et le rembourse : rien chez nous ne relie un pass à une personne. Une révocation posée à la main depuis la sauvegarde (`shhdrop admin paiement revoquer`) disparaît : la reposer.
 
 ## 13. Paiement des offres Plus et Pro (désactivé) : relais de sortie, secrets, sauvegarde
 
-Conception : `docs/conception/specs/2026-11-19-paiement-design.md`. **Désactivé** : `compose.yaml` pose `SHH_PAIEMENT: "0"` ; ce qui manque avant de l'activer est la liste du §13 de la conception (comptes chez les prestataires, régime de TVA, mentions légales des notes de vente, contrat et CGV). Avec `"0"` : aucune route `/api/payment/*`, aucun fichier de `secrets/` lu pour le paiement, aucun relais de paiement, aucune connexion sortante de plus.
+Conception : `docs/conception/specs/2026-11-19-paiement-design.md`. **Un seul moyen : paiement unique en cryptomonnaie par NOWPayments**, en attendant un BTCPay Server hébergé par nous (pas encore installé). Stripe et PayPal sont retirés, avec tout abonnement et tout prélèvement (décision du propriétaire, 1er décembre 2026, D42-44) : rien ne se renouvelle seul. **Désactivé** : `compose.yaml` pose `SHH_PAIEMENT: "0"` ; ce qui manque avant de l'activer est la liste du §13 de la conception (compte chez le prestataire, régime de TVA, mentions légales des notes de vente, contrat et CGV). Avec `"0"` : aucune route `/api/payment/*`, aucun fichier de `secrets/` lu pour le paiement, aucun relais de paiement, aucune connexion sortante de plus.
 
-### 13.1 Sorties : un relais par prestataire
+**Serveur installé avant le 1er décembre** : `deploy.sh`, `preprod.sh`, `etat.sh` et `secret.sh` refusent tant qu'il reste une variable `SHH_STRIPE_…` ou `SHH_PAYPAL_…` dans `deploy/.env` ; `deploy.sh` et `preprod.sh` refusent tant qu'il reste un fichier `shh_stripe_cle`, `shh_stripe_webhook` ou `shh_paypal_secret` dans `secrets/` (un secret qui ne sert plus ne reste pas). À faire une fois, par le propriétaire :
 
-Un relais par sortie, pour échouer fermé : le serveur reste sur `interne` (`internal: true`), **sans route vers Internet, même paiement activé**. Pour chaque prestataire configuré, `deploy.sh` démarre son relais (même image, `/shhcheck relais`, 16 connexions à la fois, 60 s chacune au plus, compte 65532, lecture seule, sans capacité, aucun journal) :
+```sh
+sudo sed -i '/^SHH_STRIPE_/d;/^SHH_PAYPAL_/d' deploy/.env
+sudo shred -u <SHH_DATA_ROOT>/secrets/shh_stripe_cle <SHH_DATA_ROOT>/secrets/shh_stripe_webhook <SHH_DATA_ROOT>/secrets/shh_paypal_secret
+```
+
+(seulement ceux qui existent), puis révoquer ces clés et supprimer les webhooks dans les tableaux de bord de Stripe et de PayPal. Les anciens relais `relais-stripe` et `relais-paypal` sont arrêtés et retirés par l'installation suivante (`--remove-orphans`).
+
+### 13.1 Sortie : le relais de NOWPayments
+
+Un relais pour la seule sortie, pour échouer fermé : le serveur reste sur `interne` (`internal: true`), **sans route vers Internet, même paiement activé**. Si NOWPayments est configuré, `deploy.sh` démarre son relais (même image, `/shhcheck relais`, 16 connexions à la fois, 60 s chacune au plus, compte 65532, lecture seule, sans capacité, aucun journal) :
 
 | Relais (profil) | Adresse interne | Seule cible (production ; bac à sable avec `SHH_PAIEMENT_ESSAI: "1"`) |
 | --- | --- | --- |
-| `relais-stripe` (`paiement-stripe`) | 172.30.53.4:443 | `api.stripe.com:443` (le même en essai) |
-| `relais-paypal` (`paiement-paypal`) | 172.30.53.5:443 | `api-m.paypal.com:443` (`api-m.sandbox.paypal.com:443`) |
 | `relais-nowpayments` (`paiement-nowpayments`) | 172.30.53.6:443 | `api.nowpayments.io:443` (`api-sandbox.nowpayments.io:443`) |
 
-Dans le conteneur du serveur, `extra_hosts` fait pointer chacun de ces noms vers son relais ; le serveur vérifie le certificat TLS pour ce nom (TLS de bout en bout : le relais ne voit que des octets chiffrés, leur taille et l'heure). Le client HTTP du paiement ouvre une connexion par appel (aucune connexion gardée que le relais couperait au milieu d'un paiement) et ne lit aucune variable de proxy. Les hôtes sont fixés par `deploy.sh` d'après `SHH_PAIEMENT_ESSAI` (dans `compose.yaml`), jamais par `deploy/.env`. Les webhooks des prestataires **entrent** par Caddy, comme le reste du site : rien à ouvrir pour eux. Défense de plus, facultative (comme §12.1) : n'autoriser depuis 172.30.53.8/29 que TCP 443 et la résolution DNS par la machine. **Limite** : un relais joint toute adresse que le DNS donne pour son hôte ; il ne choisit pas l'hôte.
+Dans le conteneur du serveur, `extra_hosts` fait pointer ce nom vers son relais ; le serveur vérifie le certificat TLS pour ce nom (TLS de bout en bout : le relais ne voit que des octets chiffrés, leur taille et l'heure). Le client HTTP du paiement ouvre une connexion par appel (aucune connexion gardée que le relais couperait au milieu d'un paiement) et ne lit aucune variable de proxy. L'hôte est fixé par `deploy.sh` d'après `SHH_PAIEMENT_ESSAI` (dans `compose.yaml`), jamais par `deploy/.env`. Le webhook du prestataire **entre** par Caddy, comme le reste du site : rien à ouvrir pour lui. Défense de plus, facultative (comme §12.1) : n'autoriser depuis 172.30.53.8/29 que TCP 443 et la résolution DNS par la machine. **Limite** : le relais joint toute adresse que le DNS donne pour son hôte ; il ne choisit pas l'hôte.
 
-Tests : `make test-sortie` (configuration résolue : relais, adresses, cibles, profils, aucun port publié, serveur sur `interne` seul ; avec un démon Docker : chaque API jointe à travers son relais en TLS vérifié, injoignable relais arrêté), `make lint-deploy` (tests du relais, dont son plafond de connexions).
+Tests : `make test-sortie` (configuration résolue : relais, adresse, cible, profil, aucun port publié, serveur sur `interne` seul, plus rien de Stripe ni de PayPal ; avec un démon Docker : l'API jointe à travers son relais en TLS vérifié, injoignable relais arrêté), `make lint-deploy` (tests du relais, dont son plafond de connexions).
 
 ### 13.2 Secrets et réglages
 
-Fichiers de `<SHH_DATA_ROOT>/secrets` (compte 65532, droits 0400, comme §12.2), jamais des variables ; un prestataire est **configuré quand ses fichiers sont là** :
+Fichiers de `<SHH_DATA_ROOT>/secrets` (compte 65532, droits 0400, comme §12.2), jamais des variables ; le prestataire est **configuré quand ses fichiers sont là** :
 
 | Prestataire | Fichiers | Dans `deploy/.env` |
 | --- | --- | --- |
-| Stripe (carte) | `shh_stripe_cle` (clé secrète restreinte `rk_…`/`sk_…`), `shh_stripe_webhook` (`whsec_…`) | `SHH_STRIPE_TAXE=1` si Stripe Tax calcule la TVA |
-| PayPal | `shh_paypal_secret` | `SHH_PAYPAL_CLIENT_ID`, `SHH_PAYPAL_WEBHOOK_ID`, `SHH_PAYPAL_PLANS` |
-| NOWPayments (crypto) | `shh_nowpayments_cle`, `shh_nowpayments_ipn` | rien |
+| NOWPayments (crypto) | `shh_nowpayments_cle`, `shh_nowpayments_ipn` (les deux ensemble) | rien |
 
-et, pour tous, `SHH_TVA` (`franchise`, `france` ou `oss` : régime choisi par le propriétaire avec son comptable ; en `oss`, la crypto n'est ni proposée ni acceptée, même avec les secrets NOWPayments en place, car elle ne donne qu'une preuve de localisation : conception du paiement §9.1 ; ses webhooks restent traités). Paiement activé, `deploy.sh` refuse d'installer sans `SHH_TVA`, sans aucun prestataire, ou si un fichier attendu manque, est un lien ou n'a pas le bon propriétaire et les bons droits. Le serveur, lui, refuse de démarrer avec une clé Stripe de production en essai ou l’inverse, ou un prestataire à moitié configuré (message sans valeur).
+et `SHH_TVA` (`franchise` ou `france` : régime choisi par le propriétaire avec son comptable). **Attention** : `oss` est **refusé** avec le paiement activé, par `deploy.sh` comme par le serveur : la crypto, seul moyen de paiement, ne donne qu'une preuve de localisation sur les deux qu'exige ce régime (conception du paiement §9.1). Choisir `franchise` ou `france` ; au-delà du seuil de l'OSS, voir `docs/juridique/avant-la-vente.md`. Paiement activé, `deploy.sh` refuse d'installer sans `SHH_TVA`, sans les secrets de NOWPayments, ou si un fichier attendu manque, est un lien ou n'a pas le bon propriétaire et les bons droits. Le serveur, lui, refuse de démarrer avec un prestataire à moitié configuré (message sans valeur).
 
 ```sh
-sudo deploy/secret.sh shh_stripe_cle   # saisie masquée, deux fois ; forme et droits vérifiés
-sudo deploy/secret.sh --liste          # présent ou absent, jamais la valeur
+sudo deploy/secret.sh shh_nowpayments_cle   # saisie masquée, deux fois ; forme et droits vérifiés
+sudo deploy/secret.sh shh_nowpayments_ipn
+sudo deploy/secret.sh --liste               # présent ou absent, jamais la valeur
 ```
 
-`secret.sh` (section « Commandes du quotidien ») vérifie la forme (Stripe : clé de test en essai, réelle sinon, comme le serveur) et écrit le fichier d'un coup, compte 65532, 0400. Sans lui : `(umask 077 && cat > <SHH_DATA_ROOT>/secrets/<nom>)`, coller, Entrée, Ctrl-D, puis `chown 65532:65532` et `chmod 0400`.
+`secret.sh` (section « Commandes du quotidien ») vérifie la forme et écrit le fichier d'un coup, compte 65532, 0400. Il ne peut pas distinguer une clé du bac à sable d'une clé réelle (même forme) : c'est au propriétaire de taper la bonne (§13.5). Sans lui : `(umask 077 && cat > <SHH_DATA_ROOT>/secrets/<nom>)`, coller, Entrée, Ctrl-D, puis `chown 65532:65532` et `chmod 0400`.
 
 ### 13.3 Sauvegarde et restauration
 
 `paiements.db` (empreintes des pass, commandes en attente, références des prestataires ; aucune identité, aucun montant, aucun pays ; jamais les clés privées des jetons) est sauvegardée **avec `comptes.db`**, chaque jour, dans son propre fichier chiffré (§12.4), et se restaure de la même façon (§12.5 : clés de jetons effacées ; un pass payé depuis la sauvegarde est à rembourser depuis le tableau de bord du prestataire). La sauvegarde doit être en place **le jour de l'activation** : perdre `paiements.db` rendrait inutilisables tous les pass payés.
 
-### 13.4 Essai en préproduction (bacs à sable des prestataires)
+### 13.4 Essai en préproduction (bac à sable de NOWPayments)
 
-But : payer « pour de faux » sur `https://shhgone.com` (barrière d'accès de la préproduction en place) avec les clés de **test** des trois prestataires, et voir le pass s'activer. Aucune adresse n'est à écrire nulle part : le serveur construit lui-même, depuis `SHH_ORIGIN` (`https://${SHH_DOMAIN}`, `compose.yaml`), l'adresse de retour `https://shhgone.com/pricing/return` (réussite et abandon, sans paramètre) et l'adresse IPN de NOWPayments ; les API (production ou bac à sable) sont fixées dans le code d'après `SHH_PAIEMENT_ESSAI`.
+But : payer « pour de faux » sur `https://shhgone.com` (barrière d'accès de la préproduction en place) avec les clés du **bac à sable** de NOWPayments, et voir le pass s'activer. Aucune adresse n'est à écrire nulle part : le serveur construit lui-même, depuis `SHH_ORIGIN` (`https://${SHH_DOMAIN}`, `compose.yaml`), l'adresse de retour `https://shhgone.com/pricing/return` (réussite et abandon, sans paramètre) et l'adresse IPN de NOWPayments ; l'API (production ou bac à sable) est fixée dans le code d'après `SHH_PAIEMENT_ESSAI`.
 
-**Les secrets ne passent jamais par le chat, le dépôt ni `deploy/.env`** : le propriétaire les tape lui-même sur le serveur, dans sa propre fenêtre SSH, un par un : `sudo deploy/secret.sh <nom>` (§13.2 : saisie masquée, compte 65532 parce que c'est lui qui fait tourner le serveur et doit les lire). `deploy/.env` ne reçoit que des réglages publics (identifiants PayPal, régime de TVA).
+**Les secrets ne passent jamais par le chat, le dépôt ni `deploy/.env`** : le propriétaire les tape lui-même sur le serveur, dans sa propre fenêtre SSH, un par un : `sudo deploy/secret.sh <nom>` (§13.2 : saisie masquée, compte 65532 parce que c'est lui qui fait tourner le serveur et doit les lire). `deploy/.env` ne reçoit que des réglages publics (régime de TVA).
 
-**1. Interrupteurs** : le jour où les secrets d'au moins un prestataire sont en place, et seulement alors (sans secret, `deploy.sh` refuse d'installer). **En préproduction** (`SHH_PREPROD=1`, §15), sans commit, dans `deploy/.env` (refusés sans la barrière ; `compose.yaml` garde les valeurs de production, `"0"`) :
+**1. Interrupteurs** : le jour où les deux secrets de NOWPayments sont en place, et seulement alors (sans eux, `deploy.sh` refuse d'installer). **En préproduction** (`SHH_PREPROD=1`, §15), sans commit, dans `deploy/.env` (refusés sans la barrière ; `compose.yaml` garde les valeurs de production, `"0"`) :
 
 ```sh
 SHH_PREPROD_PAIEMENT=1
 SHH_PREPROD_PAIEMENT_ESSAI=1
 ```
 
-puis `deploy/preprod.sh <commit>` (ou `deploy.sh` avec la Release). Hors préproduction, ils se règlent dans `compose.yaml` (commité) : `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` (le chiffre après `:-` est la valeur ; `SHH_PAIEMENT_SERVI` est posée par `deploy.sh` seulement). **`SHH_PAIEMENT_ESSAI=1` sans `SHH_PREPROD=1` est refusé par `deploy.sh`** (en essai, toute carte de test « paie »).
+puis `deploy/preprod.sh <commit>` (ou `deploy.sh` avec la Release). Hors préproduction, ils se règlent dans `compose.yaml` (commité) : `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` (le chiffre après `:-` est la valeur ; `SHH_PAIEMENT_SERVI` est posée par `deploy.sh` seulement). **`SHH_PAIEMENT_ESSAI=1` sans `SHH_PREPROD=1` est refusé par `deploy.sh`** (en essai, un paiement fictif du bac à sable « paie »).
 
 **2. `deploy/.env`** :
 
 | Variable | Valeur en essai |
 | --- | --- |
-| `SHH_TVA` | `franchise` ou `france` pour essayer aussi la crypto (en `oss`, la crypto n'est ni montrée ni acceptée) ; le régime réel est choisi plus tard avec le comptable |
-| `SHH_STRIPE_TAXE` | vide (ou `1` pour essayer Stripe Tax, à activer d'abord dans le tableau de bord de test) |
-| `SHH_PAYPAL_CLIENT_ID` | « Client ID » de l'application PayPal **Sandbox** |
-| `SHH_PAYPAL_WEBHOOK_ID` | « Webhook ID » du webhook Sandbox |
-| `SHH_PAYPAL_PLANS` | `plus-mois=P-…,plus-an=P-…,pro-mois=P-…,pro-an=P-…` (plans Sandbox) |
+| `SHH_TVA` | `franchise` ou `france` (`oss` est refusé avec le paiement) ; le régime réel est choisi plus tard avec le comptable |
 
-**3. Chez chaque prestataire (comptes de test)** — les noms de menus changent souvent : chercher le libellé le plus proche.
+**3. Chez NOWPayments (compte de test)** — les noms de menus changent souvent : chercher le libellé le plus proche.
 
-- **Stripe** (dashboard.stripe.com, **mode test** ou « bac à sable » activé en haut de l'écran) :
-  - *Développeurs → Clés API* : créer une **clé restreinte** `rk_test_…` (droits : *Checkout Sessions* en écriture, *Subscriptions* en écriture, rien d'autre) ou, à défaut, la clé secrète `sk_test_…` → fichier `shh_stripe_cle`.
-  - *Développeurs → Webhooks* (« Destinations d'événements ») → ajouter un point de terminaison : URL **`https://shhgone.com/api/payment/webhook/stripe`**, **version d'API `2026-02-25.clover`**, événements `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice_payment.paid`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created` (cocher **ceux-là seulement**) → révéler le **secret de signature** `whsec_…` → fichier `shh_stripe_webhook`.
-  - Le webhook doit recevoir les événements **complets** (« snapshot », pas « thin »). Le serveur demande lui-même un prix en euros seulement (`adaptive_pricing` désactivé), un abonnement prélevé de date à date (chaque mois ou chaque an, D42-43), et une page de paiement qui expire au bout de 31 min. Dans *Facturation → Abonnements*, régler l'échec de paiement sur **annuler l'abonnement** après les nouveaux essais (sinon il resterait « impayé » sans fin).
-  - Payer avec la carte de test `4242 4242 4242 4242` (date future, CVC quelconque) ; refus : `4000 0000 0000 0002` ; authentification 3-D Secure : `4000 0027 6000 3184`. Remboursement et litige d'essai : depuis la page du paiement dans le tableau de bord (le pass doit passer « Offre arrêtée »).
-  - `stripe trigger …` (CLI) envoie des événements **sans nos métadonnées** : ils reçoivent 200 et ne changent rien ; essayer avec de vrais paiements de test depuis la page Offres.
-- **PayPal** (developer.paypal.com, interrupteur **Sandbox**) :
-  - *Apps & Credentials → Create App* (type marchand) → **Client ID** (`SHH_PAYPAL_CLIENT_ID`) et **Secret** → fichier `shh_paypal_secret`.
-  - Dans l'application, *Add Webhook* : URL **`https://shhgone.com/api/payment/webhook/paypal`**, événements `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `BILLING.SUBSCRIPTION.ACTIVATED`, `BILLING.SUBSCRIPTION.CANCELLED`, `BILLING.SUBSCRIPTION.EXPIRED`, `BILLING.SUBSCRIPTION.SUSPENDED`, `PAYMENT.SALE.COMPLETED`, `PAYMENT.SALE.REFUNDED`, `PAYMENT.SALE.REVERSED`, `CUSTOMER.DISPUTE.CREATED` → **Webhook ID** (`SHH_PAYPAL_WEBHOOK_ID`).
-  - *Testing Tools → Sandbox Accounts* : un compte « Business » (le vendeur, celui de l'application) et un compte « Personal » (l'acheteur, pour payer). Connecté à www.sandbox.paypal.com avec le compte Business : un **produit** (service numérique) et **quatre plans** d'abonnement en EUR, prix **TTC sans taxe ajoutée par PayPal**, sans essai gratuit ni frais d'installation, un seul échec de paiement toléré : Plus 7,00 € **chaque mois**, Plus 70,00 € **chaque an**, Pro 20,00 € chaque mois, Pro 200,00 € chaque an (fréquence de facturation « Month », 1, ou « Year », 1 : de date à date, décision du 1er décembre, D42-43 ; le pass suit la même date. Pas « Day » : le pass ne compte plus en jours) → leurs identifiants `P-…` dans `SHH_PAYPAL_PLANS`. Un montant différent du nôtre met la commande en « anomalie » (aucun crédit).
-  - Le **simulateur de webhooks** de PayPal envoie des événements que l'API de vérification refuse : 400 attendu, sans effet. Essayer avec de vrais paiements Sandbox.
-- **NOWPayments** (compte du **bac à sable**, distinct du compte réel : account-sandbox.nowpayments.io) :
-  - *Settings → Payments → API keys* : clé d'API → fichier `shh_nowpayments_cle` ; *Instant payment notifications* : générer le **secret IPN** → fichier `shh_nowpayments_ipn` ; une adresse de versement (payout) par monnaie activée.
-  - Adresse IPN : rien à déclarer, le serveur la donne à chaque facture (`https://shhgone.com/api/payment/webhook/nowpayments`) ; si le tableau de bord en demande une par défaut, mettre la même.
-  - Le bac à sable ne transfère aucune monnaie : suivre sa documentation pour simuler un paiement « finished » (ou partiel, ou expiré). Un paiement partiel reste « en attente » (jamais crédité, §8 de la conception).
+- Compte du **bac à sable**, distinct du compte réel : account-sandbox.nowpayments.io.
+- *Settings → Payments → API keys* : clé d'API → fichier `shh_nowpayments_cle` ; *Instant payment notifications* : générer le **secret IPN** → fichier `shh_nowpayments_ipn` ; une adresse de versement (payout) par monnaie activée.
+- Adresse IPN : rien à déclarer, le serveur la donne à chaque facture (`https://shhgone.com/api/payment/webhook/nowpayments`) ; si le tableau de bord en demande une par défaut, mettre la même.
+- Le bac à sable ne transfère aucune monnaie : suivre sa documentation pour simuler un paiement « finished » (ou partiel, ou expiré). Un paiement partiel reste « en attente » (jamais crédité, §8 de la conception).
 
-**Adresses des webhooks changées le 29 novembre** (D42-39) : un webhook déclaré avant sur `/api/paiement/webhook/…` reçoit 404 ; le redéclarer sur `/api/payment/webhook/…`.
+**Adresse du webhook changée le 29 novembre** (D42-39) : une adresse déclarée avant sur `/api/paiement/webhook/…` reçoit 404 ; la redéclarer sur `/api/payment/webhook/nowpayments`.
 
-**4. Webhooks et barrière de la préproduction** : les trois adresses `https://shhgone.com/api/payment/webhook/{stripe,paypal,nowpayments}` passent la barrière (POST, chemins exacts, `Caddyfile`, prouvé par `test-preprod.sh`) : les prestataires n'ont pas le témoin ; leur signature est vérifiée par le serveur. Tout le reste, `/pricing/return` compris, reste derrière : le témoin de la préproduction (SameSite=Lax) est envoyé au retour depuis Stripe ou PayPal (navigation de premier niveau). Sans cette exception, les webhooks recevraient la page de maintenance (503) et aucun paiement ne s'activerait.
+**4. Webhook et barrière de la préproduction** : l'adresse `https://shhgone.com/api/payment/webhook/nowpayments` passe la barrière (POST, chemin exact, `Caddyfile`, prouvé par `test-preprod.sh`) : NOWPayments n'a pas le témoin ; sa signature est vérifiée par le serveur. Tout le reste, `/pricing/return` compris, reste derrière : le témoin de la préproduction (SameSite=Lax) est envoyé au retour depuis la page de paiement (navigation de premier niveau). Sans cette exception, le webhook recevrait la page de maintenance (503) et aucun paiement ne s'activerait. Les anciennes adresses `…/webhook/stripe` et `…/webhook/paypal` ne passent plus la barrière (503) et n'existent plus sur le serveur.
 
-**5. Contrôles** après `deploy.sh` : `curl -s -H "X-Shh-Preprod: $(cat /etc/shhdrop/preprod-jeton)" https://shhgone.com/api/payment` (sur le serveur, en root ; jeton de la barrière, §15) rend `"moyens":["carte",…]` ; un webhook mal signé est refusé (`curl -s -o /dev/null -w '%{http_code}' -X POST https://shhgone.com/api/payment/webhook/stripe -d '{}'` : **400**, ni 503 ni 404) ; puis, sur la page Offres : payer, revenir sur « Paiement reçu », faire un envoi Plus ou Pro (Options), arrêter le renouvellement (lien « Une offre est gardée sur cet appareil » de la page Offres), rembourser depuis le tableau de bord → « Offre arrêtée ». Le tableau de bord de chaque prestataire montre l'état de livraison de chaque webhook (code de réponse de notre serveur).
+**5. Contrôles** après `deploy.sh` : `curl -s -H "X-Shh-Preprod: $(cat /etc/shhdrop/preprod-jeton)" https://shhgone.com/api/payment` (sur le serveur, en root ; jeton de la barrière, §15) rend `"moyens":["crypto"]` ; un webhook mal signé est refusé (`curl -s -o /dev/null -w '%{http_code}' -X POST https://shhgone.com/api/payment/webhook/nowpayments -d '{}'` : **400**, ni 503 ni 404) ; puis, sur la page Offres : payer, revenir sur « Paiement reçu », faire un envoi Plus ou Pro (Options). Le tableau de bord de NOWPayments montre l'état de livraison de chaque notification (code de réponse de notre serveur).
 
-**Attention, essai ouvert au public** : en essai, n'importe quelle carte de test « paie ». Ne jamais retirer la barrière d'accès tant que l'essai est actif : `deploy.sh` et `preprod.sh` refusent `SHH_PAIEMENT_ESSAI=1` sans `SHH_PREPROD=1`.
+**Attention, essai ouvert au public** : en essai, un paiement fictif du bac à sable « paie ». Ne jamais retirer la barrière d'accès tant que l'essai est actif : `deploy.sh` et `preprod.sh` refusent `SHH_PAIEMENT_ESSAI=1` sans `SHH_PREPROD=1`.
 
 ### 13.5 Passer du test au réel
 
 0. Remplir les mentions du vendeur de la note de vente (`VENDEUR`, `web/src/paiement/note.ts`) : tant qu'elles portent « [À COMPLÉTER] », `deploy.sh` refuse un paiement réel (contrôle fait sur le dépôt d'où part l'installation).
 1. Avoir fait la liste « Avant la première vente réelle » de la conception (§13 : statut, régime de TVA, CGV, mentions légales, médiateur, mentions de la note de vente, `cargo audit`, `govulncheck`).
-2. Chez chaque prestataire, en mode **réel** (Stripe : mode test désactivé ; PayPal : interrupteur *Live*, application *Live* ; NOWPayments : compte réel account.nowpayments.io) : **nouvelles** clés (`sk_live_…`/`rk_live_…`, secret *Live*, clé d'API réelle), **nouveaux** webhooks aux mêmes adresses (nouveau `whsec_…`, nouveau *Webhook ID*, nouveau secret IPN), **nouveaux** plans PayPal (nouveaux `P-…`). Rien des comptes de test ne sert en réel.
-3. Sur le serveur : `docker compose down` ; remplacer chaque fichier de `secrets/` par sa valeur réelle (même commande, le propriétaire tape) ; mettre à jour `SHH_PAYPAL_CLIENT_ID`, `SHH_PAYPAL_WEBHOOK_ID`, `SHH_PAYPAL_PLANS` et le vrai `SHH_TVA` dans `deploy/.env`.
-4. **Écarter la base d'essai** : `mv <SHH_DATA_ROOT>/data/paiements.db* <dossier hors du volume>/` (puis l'effacer une fois le réel vérifié). Le serveur **refuse de démarrer en réel sur une base créée en essai** (marquée à sa création) : sans cela, les pass « payés » avec des cartes de test resteraient valables. L'inverse (base réelle ouverte en essai) est refusé aussi. La sauvegarde (§12.4) ne doit pas garder d'ancienne copie d'essai comme référence.
-5. `SHH_PAIEMENT_ESSAI: "0"` dans `compose.yaml` (commité), puis `deploy.sh` (le serveur refuse une clé Stripe de test en réel, et l'inverse ; les relais passent aux hôtes de production).
+2. Chez NOWPayments, sur le compte **réel** (account.nowpayments.io) : **nouvelle** clé d'API, **nouveau** secret IPN, adresses de versement réelles. Rien du compte de test ne sert en réel.
+3. Sur le serveur : `docker compose down` ; remplacer les deux fichiers de `secrets/` par leur valeur réelle (`sudo deploy/secret.sh --remplacer shh_nowpayments_cle`, puis `shh_nowpayments_ipn` : le propriétaire tape) ; mettre le vrai `SHH_TVA` dans `deploy/.env`. **Rien ne vérifie qu'une clé est réelle** (même forme que celle du bac à sable) : avec une clé du bac à sable en réel, l'API de production refuse et aucun paiement ne se crée.
+4. **Écarter la base d'essai** : `mv <SHH_DATA_ROOT>/data/paiements.db* <dossier hors du volume>/` (puis l'effacer une fois le réel vérifié). Le serveur **refuse de démarrer en réel sur une base créée en essai** (marquée à sa création) : sans cela, les pass « payés » en essai resteraient valables. L'inverse (base réelle ouverte en essai) est refusé aussi. La sauvegarde (§12.4) ne doit pas garder d'ancienne copie d'essai comme référence.
+5. `SHH_PAIEMENT_ESSAI: "0"` dans `compose.yaml` (commité), puis `deploy.sh` (le relais passe à l'hôte de production).
 6. Sur les appareils d'essai : « Oublier cette commande » (ou effacer les données du site) : leurs pass d'essai sont inconnus du nouveau serveur, et les clés de jetons vues pendant l'essai feraient croire à une clé changée (avertissement « clé de jetons différente », jusqu'à 8 jours).
-7. Premier achat réel de faible montant (Plus mensuel), puis remboursement depuis le tableau de bord : le pass doit passer « Offre arrêtée ».
-8. **Portail client Stripe** (pour une personne qui a perdu l'accès à son compte, FAQ de l'accueil et page Contact) : tableau de bord Stripe, mode réel, Paramètres → Facturation → **Portail client** : activer **seulement** « Annuler les abonnements », en mode **« À la fin de la période de facturation »** ; **désactiver** le changement d'offre, de quantité et les codes promo (le serveur ne connaît que les offres qu'il a créées). Puis Paramètres → Facturation → **E-mails clients** : envoyer les reçus et ajouter le **lien vers le portail client** dans les e-mails (libellés exacts de Stripe à vérifier au moment du réglage). Page hébergée par Stripe : aucun script de Stripe dans nos pages. Une annulation faite là arrive au serveur à la fin de la période payée (`customer.subscription.deleted` : fin du renouvellement) ; jusque-là, l'appareil qui garde encore le pass afficherait « renouvelé automatiquement ». PayPal n'a rien à régler : la personne arrête elle-même dans son compte PayPal (Paiements automatiques).
+7. Premier achat réel de faible montant (Plus, la plus courte durée proposée) : le pass doit s'activer. Un remboursement en cryptomonnaie se fait à la main, depuis le compte NOWPayments ; le pass se révoque alors par `shhdrop admin paiement revoquer` (§12.5).
 
 ## 14. Appels audio et vidéo du salon : relais TURN intégré
 
@@ -1023,7 +1010,7 @@ Réglages facultatifs, dans `deploy/.env` :
 
 ## 15. Préproduction : site fermé au public, version de développement
 
-Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`, mais **le public ne voit qu'une page « en cours de maintenance »**. Le propriétaire, lui, a le vrai site, pour essayer ce qui ne marche que sur le vrai domaine : passkeys (identifiant `shhgone.com`), retours et webhooks de Stripe, PayPal et NOWPayments (§13.4), appels. Et il installe une version de développement en quelques minutes, sans attendre une Release signée.
+Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`, mais **le public ne voit qu'une page « en cours de maintenance »**. Le propriétaire, lui, a le vrai site, pour essayer ce qui ne marche que sur le vrai domaine : passkeys (identifiant `shhgone.com`), retour et webhook de NOWPayments (§13.4), appels. Et il installe une version de développement en quelques minutes, sans attendre une Release signée.
 
 | Élément | Où |
 |---|---|
@@ -1036,9 +1023,9 @@ Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`,
 ### 15.1 Ce que fait la barrière (`SHH_PREPROD=1`)
 
 - **Public** : toute requête reçoit `maintenance.html`, statut **503**, `Retry-After: 3600`, `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`, le marqueur **`X-Shhdrop-Etat: maintenance`**, et les en-têtes de sécurité du site (HSTS, CSP sans aucun script, feuille de style autorisée par son empreinte, etc.). Rien n'est relayé au serveur Go.
-- **Propriétaire** : il ouvre **une fois par appareil et par navigateur** le lien `https://shhgone.com/acces/<jeton>`. Caddy pose le témoin `__Host-shh_preprod=<jeton>` (`Secure`, `HttpOnly`, `SameSite=Lax`, 30 jours) et redirige vers `/`. `Lax` et non `Strict` : le retour depuis Stripe ou PayPal est une navigation venue d'un autre site, où un témoin `Strict` ne serait pas envoyé. Un faux lien rend la page de maintenance, sans témoin. Le témoin est envoyé avec toute requête de même origine qui porte des témoins, même avec son propre `Authorization` (envoi de segments, `Bearer` ; appels, `PrivateToken`) et à l'ouverture du WebSocket du salon. (Une barrière `basic_auth` ne marcherait pas : le navigateur n'ajoute pas ses identifiants à une requête qui a déjà un `Authorization`.)
+- **Propriétaire** : il ouvre **une fois par appareil et par navigateur** le lien `https://shhgone.com/acces/<jeton>`. Caddy pose le témoin `__Host-shh_preprod=<jeton>` (`Secure`, `HttpOnly`, `SameSite=Lax`, 30 jours) et redirige vers `/`. `Lax` et non `Strict` : le retour depuis la page de paiement de NOWPayments est une navigation venue d'un autre site, où un témoin `Strict` ne serait pas envoyé. Un faux lien rend la page de maintenance, sans témoin. Le témoin est envoyé avec toute requête de même origine qui porte des témoins, même avec son propre `Authorization` (envoi de segments, `Bearer` ; appels, `PrivateToken`) et à l'ouverture du WebSocket du salon. (Une barrière `basic_auth` ne marcherait pas : le navigateur n'ajoute pas ses identifiants à une requête qui a déjà un `Authorization`.)
 - **Passent sans témoin, et rien d'autre** :
-  1. les **webhooks** des prestataires : `POST /api/payment/webhook/stripe`, `…/paypal`, `…/nowpayments`, chemins exacts (les prestataires n'ont pas le témoin ; leur signature est vérifiée par le serveur) ;
+  1. le **webhook** du prestataire : `POST /api/payment/webhook/nowpayments`, chemin exact (NOWPayments n'a pas le témoin ; sa signature est vérifiée par le serveur) ;
   2. le **défi ACME** de Let's Encrypt : traité par Caddy lui-même avant la barrière (port 80, ou TLS-ALPN sur 443), sans exemption à écrire ;
   3. les requêtes **qui ne sont pas des navigations et que le navigateur dit venir d'une page de cette origine** (`Sec-Fetch-Site: same-origin`, hors `Sec-Fetch-Mode: navigate`). **Pourquoi** : le site envoie une partie de ses appels (API du salon et du paiement, WebAssembly, preuve anti-robot) avec `credentials: "omit"`, donc **sans aucun témoin** (choix de confidentialité du site, à ne pas changer pour la préproduction). Sans cette exception, ces appels recevraient la page de maintenance et le site ne marcherait pas. Un navigateur n'envoie `same-origin` que depuis une page déjà ouverte sur `shhgone.com`, donc derrière le témoin. **Limite : risque PP1 ci-dessous** ;
   4. les **contrôles automatiques** de `deploy.sh` et `preprod.sh` : en-tête `X-Shh-Preprod: <jeton>` (lu depuis un descripteur, jamais sur la ligne de commande ; `verify-site.mjs` le reçoit par l'environnement, `SHH_PREPROD_JETON`). `alerte.sh` ne passe pas par Caddy (certificat TLS et `deploy.sh health`, dans le conteneur) : rien à changer. La sonde externe et `verifier-site.yml` acceptent la page de maintenance (risque PP3).

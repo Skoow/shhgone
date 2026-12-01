@@ -44,7 +44,7 @@ function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[]
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     appels.push(`${init.method} ${path}`);
-    if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", renouvelle: true, droits: [] });
+    if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", droits: [] });
     if (path === "/api/payment/tokens/keys") return rep({ v: 1, emetteur: PP.issuer_name, cles });
     if (path === "/api/payment/tokens") {
       const { requetes } = JSON.parse(init.body as string) as { requetes: string[] };
@@ -58,7 +58,7 @@ function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[]
 }
 
 async function avecPass(idb: IDBFactory) {
-  await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, renouvelle: true, moyen: "carte", enAttente: false, cree: 1 });
+  await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 1 });
 }
 
 describe("portefeuille de jetons", () => {
@@ -70,7 +70,7 @@ describe("portefeuille de jetons", () => {
 
   it("commande restée « en attente » sur l'appareil (page de retour fermée tôt), payée chez le serveur : rangée comme payée, état gardé", async () => {
     const idb = fakeIndexedDB();
-    await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, renouvelle: true, moyen: "crypto", enAttente: true, cree: 1 });
+    await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: true, cree: 1 });
     const { n, appels } = serveur();
     expect(await formulesDisponibles(idb, n, MAINTENANT)).toEqual(["plus"]);
     expect((await lirePasses(idb)).map((g) => g.enAttente)).toEqual([false]);

@@ -17,31 +17,21 @@ import (
 
 // faux : prestataire de test ; Lire rend les événements posés.
 type faux struct {
-	moyen   Moyen
-	url     string
-	abo     string
-	err     error
-	evs     []Evenement
-	vu      []Demande
-	resilie []string
-	errRes  error // erreur de Resilier seule
+	moyen Moyen
+	url   string
+	err   error
+	evs   []Evenement
+	vu    []Demande
 }
 
 func (f *faux) Moyen() Moyen { return f.moyen }
 func (f *faux) Nom() string  { return "faux" }
 func (f *faux) Creer(_ context.Context, d Demande) (Session, error) {
 	f.vu = append(f.vu, d)
-	return Session{URL: f.url, Abonnement: f.abo}, f.err
+	return Session{URL: f.url}, f.err
 }
 func (f *faux) Lire(context.Context, http.Header, []byte) ([]Evenement, error) { return f.evs, f.err }
-func (f *faux) Resilier(_ context.Context, a string) error {
-	f.resilie = append(f.resilie, a)
-	if f.errRes != nil {
-		return f.errRes
-	}
-	return f.err
-}
-func (f *faux) Origines() []string { return []string{"https://paie.example/"} }
+func (f *faux) Origines() []string                                             { return []string{"https://paie.example/"} }
 
 type banc struct {
 	s   *Service
@@ -50,6 +40,8 @@ type banc struct {
 	now time.Time
 }
 
+// nouveauBanc : service sous le régime « france » (la crypto, seul moyen, n'est pas vendue sous
+// le régime OSS : oss_crypto_test.go).
 func nouveauBanc(t testing.TB) *banc {
 	t.Helper()
 	db, err := OuvrirBase(filepath.Join(t.TempDir(), "paiements.db"))
@@ -57,8 +49,8 @@ func nouveauBanc(t testing.TB) *banc {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	b := &banc{db: db, f: &faux{moyen: Carte, url: "https://paie.example/c/1"}, now: time.Date(2026, 11, 19, 15, 4, 5, 0, time.UTC)}
-	b.s, err = NewService(Config{DB: db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: OSS,
+	b := &banc{db: db, f: &faux{moyen: Crypto, url: "https://paie.example/c/1"}, now: time.Date(2026, 11, 19, 15, 4, 5, 0, time.UTC)}
+	b.s, err = NewService(Config{DB: db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: France,
 		Prestataires: []Prestataire{b.f}})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +66,7 @@ func passN(n byte) Pass {
 	return p
 }
 
-var plusMois = Formule{Plus, JoursMois, true, Carte}
+var plusMois = Formule{Plus, JoursMois, Crypto}
 
 // commander : commande créée, rend son identifiant (vu par le faux prestataire).
 func (b *banc) commander(t testing.TB, p Pass, f Formule) Commande {
@@ -113,17 +105,23 @@ func TestCommanderDemande(t *testing.T) {
 		d.Pays != "FR" || d.Ventilation.HT != 583 || d.Ventilation.TVA != 117 || d.RenonciationHeure != b.now.Unix() {
 		t.Fatalf("%+v", d)
 	}
-	if e := b.etat(t, passN(1)); e.Etat != "attente" || e.Offre != Plus || e.Fin != 0 || e.Renouvelle {
+	if e := b.etat(t, passN(1)); e.Etat != "attente" || e.Offre != Plus || e.Fin != 0 {
 		t.Fatalf("%+v", e)
 	}
-	// La base ne garde que l'empreinte du pass, jamais le pass.
+	// La base ne garde que l'empreinte du pass, jamais le pass ; les colonnes de l'ancien
+	// système d'abonnement (gardées sans migration, D42-44) restent à 0 et NULL.
 	q := passN(1).Empreinte()
 	var n int
-	b.db.QueryRow(`SELECT count(*) FROM commandes WHERE id=? AND q=?`, c[:], q[:]).Scan(&n)
+	b.db.QueryRow(`SELECT count(*) FROM commandes WHERE id=? AND q=? AND moyen=3 AND renouvelle=0 AND abonnement IS NULL`, c[:], q[:]).Scan(&n)
 	if n != 1 {
-		t.Fatal("commande absente")
+		t.Fatal("commande absente, ou colonnes d'abonnement remplies")
 	}
-	_ = c
+	p := passN(1)
+	var pleins int
+	b.db.QueryRow(`SELECT count(*) FROM commandes WHERE q=?`, p[:]).Scan(&pleins)
+	if pleins != 0 {
+		t.Fatal("pass gardé en clair")
+	}
 }
 
 func TestCommanderRefus(t *testing.T) {
@@ -135,11 +133,14 @@ func TestCommanderRefus(t *testing.T) {
 	if _, err := b.s.Commander(ctx, passN(1), plusMois, "GB", true); err != ErrPays {
 		t.Error("hors UE", err)
 	}
-	if _, err := b.s.Commander(ctx, passN(1), Formule{Plus, JoursMois, false, Carte}, "FR", true); err != ErrFormule {
-		t.Error("mensuel sans renouvellement", err)
+	// Moyens retirés (1 : carte, 2 : PayPal, D42-44), période ou offre inconnue : formule refusée.
+	for _, f := range []Formule{{Plus, JoursMois, 1}, {Plus, JoursAn, 2}, {Plus, JoursAn, 0}, {Plus, 31, Crypto}, {0, JoursAn, Crypto}} {
+		if _, err := b.s.Commander(ctx, passN(1), f, "FR", true); err != ErrFormule {
+			t.Errorf("%+v : %v", f, err)
+		}
 	}
-	if _, err := b.s.Commander(ctx, passN(1), Formule{Plus, JoursAn, false, Crypto}, "FR", true); err != ErrMoyen {
-		t.Error("moyen non configuré", err)
+	if len(b.f.vu) != 0 {
+		t.Error("prestataire appelé pour une commande refusée")
 	}
 	b.commander(t, passN(1), plusMois)
 	if _, err := b.s.Commander(ctx, passN(1), plusMois, "FR", true); err != ErrConflit {
@@ -181,7 +182,7 @@ func TestCommanderPlafondEnAttente(t *testing.T) {
 	for i := 0; i < maxEnAttente; i++ {
 		c, _ := nouvelleCommande()
 		q := passI(i).Empreinte()
-		if _, err := b.db.Exec(`INSERT INTO commandes VALUES(?,?,1,30,1,1,1,NULL,0,0)`, c[:], q[:]); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO commandes VALUES(?,?,1,30,0,3,1,NULL,0,0)`, c[:], q[:]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -241,54 +242,75 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 		}
 	}
 	e := b.etat(t, passN(1))
-	if e.Etat != "payee" || e.Offre != Plus || e.Fin != auj+30*jourS || !e.Renouvelle {
+	if e.Etat != "payee" || e.Offre != Plus || e.Fin != auj+30*jourS {
 		t.Fatalf("%+v", e)
 	}
-	// Même paiement apporté par un autre événement sans métadonnées (par l'abonnement) : rien.
-	b.db.Exec(`UPDATE commandes SET abonnement=? WHERE id=?`, []byte("sub_1"), c[:])
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "pi_1", Montant: 700, Devise: "eur"}); err != nil {
+	// Même paiement apporté par un autre événement sans commande (retrouvé par sa référence) : rien.
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Ref: "pi_1", Montant: 700, Devise: "eur"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != auj+30*jourS {
 		t.Fatal("crédité deux fois", e)
 	}
-	// Renouvellement (autre référence), payé deux jours avant la fin : un mois du calendrier de
-	// plus à partir de la fin (19 décembre → 19 janvier, 31 jours).
+	var refs int
+	b.db.QueryRow(`SELECT count(*) FROM refs`).Scan(&refs)
+	if refs != 1 {
+		t.Fatal("références", refs)
+	}
+	// Second paiement de la même commande (autre référence), deux jours avant la fin : un mois
+	// du calendrier de plus à partir de la fin (19 décembre → 19 janvier, 31 jours).
 	b.now = b.now.Add(28 * 24 * time.Hour)
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_2", Montant: 700, Devise: "eur"}); err != nil {
+	if err := b.webhook(t, confirme(c, "in_2", 700)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(auj, 2, quantieme(auj)) {
-		t.Fatal("renouvellement", e)
+		t.Fatal("second paiement avant la fin", e)
 	}
-	// Prélèvement arrivé 7 jours après la fin (carte réessayée) : la période part du jour du
-	// paiement, pas de l'ancienne fin (« ça part du moment où il a payé »).
+	// Paiement arrivé 7 jours après la fin : la période part du jour du paiement, pas de
+	// l'ancienne fin (« ça part du moment où il a payé »).
 	b.now = b.now.Add(40 * 24 * time.Hour)
-	b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_3", Montant: 700, Devise: "eur"})
+	if err := b.webhook(t, confirme(c, "in_3", 700)); err != nil {
+		t.Fatal(err)
+	}
 	paye := jourDe(b.now)
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(paye, 1, quantieme(paye)) {
-		t.Fatal("renouvellement après la fin", e)
+		t.Fatal("paiement après la fin", e)
 	}
-	// Prélèvement suivant du prestataire, à son ancienne date (pass en cours) : s'ajoute à la fin.
+	// Paiement suivant, pass en cours : s'ajoute à la fin.
 	b.now = b.now.Add(24 * 24 * time.Hour)
-	b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_4", Montant: 700, Devise: "eur"})
+	if err := b.webhook(t, confirme(c, "in_4", 700)); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
+		t.Fatal("paiement suivant", e)
+	}
+	// Second paiement au montant inattendu : compté en anomalie, aucun crédit, le pass payé
+	// reste « payee » jusqu'à sa fin.
+	if err := b.webhook(t, confirme(c, "in_5", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
+		t.Fatal("montant inattendu sur un pass payé", e)
+	}
+	// Confirmation sans référence : refusée (rien ne garantirait l'idempotence), aucun crédit.
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Montant: 700, Devise: "eur"}); err == nil {
+		t.Fatal("confirmation sans référence acceptée")
+	}
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
-		t.Fatal("prélèvement suivant", e)
+		t.Fatal("crédit sans référence", e)
 	}
 }
 
-// Abonnement : fin_jour tombe à minuit UTC, le prélèvement suivant plus tard dans la journée :
-// le pass donne encore des jetons pendant margeAbonnement, et le paiement reçu pendant la marge
-// s'ajoute sans dérive. Jamais pour un paiement unique ni un pass révoqué.
-func TestMargeAbonnement(t *testing.T) {
+// D42-44 : plus aucune marge après la fin (elle couvrait le prélèvement d'un abonnement). Le
+// pass s'arrête exactement à fin_jour, pour le mois comme pour l'an : la veille il donne des
+// jetons, le jour de sa fin plus rien ; un pass révoqué ne donne rien.
+func TestPassSArretePileASaFin(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
-	u := b.commander(t, passN(2), Formule{Plus, JoursAn, false, Carte})
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Abonnement: "sub_1", Ref: "in_1", Montant: 700, Devise: "eur"},
-		confirme(u, "pi_u", 7000)); err != nil {
+	u := b.commander(t, passN(2), Formule{Plus, JoursAn, Crypto})
+	if err := b.webhook(t, confirme(c, "in_1", 700), confirme(u, "pi_u", 7000)); err != nil {
 		t.Fatal(err)
 	}
-	auj := jourDe(b.now)
 	prend := func(p Pass) int {
 		t.Helper()
 		n, _, err := b.s.Prendre(p, 1)
@@ -298,63 +320,80 @@ func TestMargeAbonnement(t *testing.T) {
 		return n
 	}
 	debut := b.now
-	b.now = debut.Add(365 * 24 * time.Hour) // paiement unique d'un an : aucune marge
-	if prend(passN(2)) != 0 {
-		t.Fatal("paiement unique : pas de marge")
+	for _, cas := range []struct {
+		p     Pass
+		jours int
+	}{{passN(1), 30}, {passN(2), 365}} {
+		fin := jourDe(debut) + int64(cas.jours)*jourS
+		if e := b.etat(t, cas.p); e.Fin != fin {
+			t.Fatal(cas.jours, e)
+		}
+		// Dernière seconde de la veille de la fin : encore un jeton.
+		b.now = time.Unix(fin-1, 0).UTC()
+		if prend(cas.p) != 1 {
+			t.Fatal(cas.jours, "veille de la fin : accès attendu")
+		}
+		if o, err := b.s.offreDuPass(cas.p); err != nil || o != Plus {
+			t.Fatal(cas.jours, o, err)
+		}
+		// Première seconde du jour de la fin, puis plus tard ce jour-là et les deux jours
+		// suivants (l'ancienne marge) : rien.
+		for _, d := range []time.Duration{0, 15 * time.Hour, 24 * time.Hour, 47 * time.Hour, 48 * time.Hour} {
+			b.now = time.Unix(fin, 0).UTC().Add(d)
+			if prend(cas.p) != 0 {
+				t.Fatal(cas.jours, d, "jeton donné à partir du jour de la fin")
+			}
+			if _, err := b.s.offreDuPass(cas.p); err != ErrPasDeJetons {
+				t.Fatal(cas.jours, d, err)
+			}
+			if n, err := b.s.prendreDuJour(cas.p, 1); n != 0 || err != nil {
+				t.Fatal(cas.jours, d, "émission à partir du jour de la fin", n, err)
+			}
+		}
 	}
-	if _, err := b.s.offreDuPass(passN(2)); err != ErrPasDeJetons {
-		t.Fatal(err)
-	}
-	b.now = debut.Add(30 * 24 * time.Hour) // jour de la fin, avant le prélèvement
-	if prend(passN(1)) != 1 {
-		t.Fatal("jour de la fin : l'abonné garde l'accès")
-	}
-	if o, err := b.s.offreDuPass(passN(1)); err != nil || o != Plus {
-		t.Fatal(o, err)
-	}
-	// Prélèvement reçu ce jour-là : un mois du calendrier de plus à partir de la fin, sans dérive.
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_2", Montant: 700, Devise: "eur"}); err != nil {
-		t.Fatal(err)
-	}
-	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(auj, 2, quantieme(auj)) {
-		t.Fatal(e)
-	}
-	// Renouvellement au montant inattendu : compté en anomalie, le pass payé reste « payee ».
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: "in_3", Montant: 1, Devise: "eur"}); err != nil {
-		t.Fatal(err)
-	}
-	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != ajouterMois(auj, 2, quantieme(auj)) {
-		t.Fatal(e)
-	}
-	// Sans paiement : la marge s'arrête au bout de 2 jours.
-	b.now = b.now.Add(32 * 24 * time.Hour) // fin (19 janvier) + 1 jour
-	if prend(passN(1)) != 1 {
-		t.Fatal("marge")
-	}
-	b.now = b.now.Add(24 * time.Hour) // fin + 2 jours
-	if prend(passN(1)) != 0 {
-		t.Fatal("au-delà de la marge")
-	}
-	// Renouvellement arrêté : aucune marge, le pass s'arrête à sa fin.
-	b3 := nouveauBanc(t)
-	c3 := b3.commander(t, passN(4), plusMois)
-	b3.webhook(t, Evenement{Sorte: Confirme, Commande: c3, AvecCommande: true, Abonnement: "sub_3", Ref: "in_1", Montant: 700, Devise: "eur"})
-	b3.webhook(t, Evenement{Sorte: FinRenouvellement, Commande: c3, AvecCommande: true})
-	b3.now = b3.now.Add(29 * 24 * time.Hour)
-	if n, _, _ := b3.s.Prendre(passN(4), 1); n != 1 {
-		t.Fatal("arrêté : accès jusqu'à la fin")
-	}
-	b3.now = b3.now.Add(24 * time.Hour)
-	if n, _, _ := b3.s.Prendre(passN(4), 1); n != 0 {
-		t.Fatal("arrêté : aucun jour offert après la fin")
-	}
-	// Révoqué : aucune marge.
+	// Révoqué : plus rien, tout de suite.
 	b2 := nouveauBanc(t)
 	c2 := b2.commander(t, passN(3), plusMois)
-	b2.webhook(t, Evenement{Sorte: Confirme, Commande: c2, AvecCommande: true, Abonnement: "sub_2", Ref: "in_1", Montant: 700, Devise: "eur"})
+	b2.webhook(t, confirme(c2, "in_1", 700))
 	b2.webhook(t, Evenement{Sorte: Revoque, Commande: c2, AvecCommande: true})
 	if n, _, _ := b2.s.Prendre(passN(3), 1); n != 0 {
 		t.Fatal("révoqué")
+	}
+}
+
+// Second paiement de la même commande le jour même de la fin (le pass ne donne déjà plus de
+// jeton) : la période s'ajoute à la fin, sans dérive ; le lendemain de la fin : elle repart du
+// jour du paiement.
+func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
+	for _, cas := range []struct {
+		nom    string
+		retard int // jours après la fin
+	}{{"jour de la fin", 0}, {"lendemain de la fin", 1}} {
+		b := nouveauBanc(t)
+		c := b.commander(t, passN(1), plusMois)
+		if err := b.webhook(t, confirme(c, "in_1", 700)); err != nil {
+			t.Fatal(err)
+		}
+		auj := jourDe(b.now)
+		fin := ajouterMois(auj, 1, quantieme(auj))
+		b.now = time.Unix(fin, 0).UTC().Add(time.Duration(cas.retard)*24*time.Hour + 9*time.Hour)
+		if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
+			t.Fatal(cas.nom, "accès avant le second paiement")
+		}
+		if err := b.webhook(t, confirme(c, "in_2", 700)); err != nil {
+			t.Fatal(err)
+		}
+		attendu := ajouterMois(fin, 1, quantieme(auj)) // ajouté à la fin
+		if cas.retard > 0 {
+			paye := jourDe(b.now)
+			attendu = ajouterMois(paye, 1, quantieme(paye)) // repart du jour du paiement
+		}
+		if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != attendu {
+			t.Fatal(cas.nom, time.Unix(e.Fin, 0).UTC(), time.Unix(attendu, 0).UTC())
+		}
+		if n, _, _ := b.s.Prendre(passN(1), 1); n != 1 {
+			t.Fatal(cas.nom, "aucun accès après le second paiement")
+		}
 	}
 }
 
@@ -379,48 +418,27 @@ func TestConfirmeCommandeInconnue(t *testing.T) {
 	if err := b.webhook(t, confirme(c, "pi_1", 700)); err != nil {
 		t.Fatal("commande dans les métadonnées mais inconnue : ignorée", err)
 	}
-	// Retrouvée seulement par l'abonnement : peut-être pas encore posé → réessayer.
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "I-ABC", Ref: "s1", Montant: 700, Devise: "eur"}); err != ErrPasEncore {
-		t.Fatal(err)
+	// Sans commande : référence inconnue, ou rien du tout : ignorée aussi (plus de ErrPasEncore,
+	// qui ne servait qu'aux abonnements, D42-44).
+	for _, ev := range []Evenement{{Sorte: Confirme, Ref: "s1", Montant: 700, Devise: "eur"}, {Sorte: Confirme, Montant: 700, Devise: "eur"},
+		{Sorte: NonAbouti}, {Sorte: Revoque}} {
+		if err := b.webhook(t, ev); err != nil {
+			t.Fatalf("%+v : %v", ev, err)
+		}
 	}
 	if err := b.webhook(t, Evenement{Sorte: Revoque, Ref: "inconnue"}); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func TestPoseAbonnementPuisVente(t *testing.T) {
-	b := nouveauBanc(t)
-	c := b.commander(t, passN(1), Formule{Pro, JoursAn, true, Carte})
-	if err := b.webhook(t, Evenement{Sorte: PoseAbonnement, Commande: c, AvecCommande: true, Abonnement: "I-ABC"}); err != nil {
-		t.Fatal(err)
-	}
-	// Un autre identifiant ne remplace jamais le premier.
-	b.webhook(t, Evenement{Sorte: PoseAbonnement, Commande: c, AvecCommande: true, Abonnement: "I-XYZ"})
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "I-ABC", Ref: "s1", Montant: 20000, Devise: "eur"}); err != nil {
-		t.Fatal(err)
-	}
-	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Offre != Pro || e.Fin != jourDe(b.now)+365*jourS {
-		t.Fatal(e)
-	}
-	if err := b.webhook(t, Evenement{Sorte: PoseAbonnement, Commande: c, AvecCommande: true, Abonnement: "pas valable!"}); err != nil {
-		t.Fatal("identifiant déjà posé : ignoré", err)
-	}
-	// Résiliation : l'abonnement posé part au prestataire.
-	if err := b.s.Resilier(context.Background(), passN(1)); err != nil || len(b.f.resilie) != 1 || b.f.resilie[0] != "I-ABC" {
-		t.Fatal(err, b.f.resilie)
-	}
-	if e := b.etat(t, passN(1)); e.Renouvelle {
-		t.Fatal("toujours renouvelé")
-	}
-	if err := b.s.Resilier(context.Background(), passN(1)); err != ErrAucunAbonnement {
-		t.Fatal("deuxième résiliation", err)
-	}
-	if err := b.s.Resilier(context.Background(), passN(5)); err != ErrAucunAbonnement {
-		t.Fatal("pass inconnu", err)
+	for _, table := range []string{"commandes", "passes", "refs"} {
+		var n int
+		b.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n)
+		if n != 0 {
+			t.Fatal(table, n)
+		}
 	}
 }
 
-func TestNonAboutiEtFinRenouvellement(t *testing.T) {
+func TestNonAbouti(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
 	b.webhook(t, Evenement{Sorte: NonAbouti, Commande: c, AvecCommande: true})
@@ -430,15 +448,14 @@ func TestNonAboutiEtFinRenouvellement(t *testing.T) {
 	c2 := b.commander(t, passN(2), plusMois)
 	b.webhook(t, confirme(c2, "pi_2", 700))
 	b.webhook(t, Evenement{Sorte: NonAbouti, Commande: c2, AvecCommande: true}) // jamais après un paiement
-	b.webhook(t, Evenement{Sorte: FinRenouvellement, Commande: c2, AvecCommande: true})
-	if e := b.etat(t, passN(2)); e.Etat != "payee" || e.Renouvelle {
+	if e := b.etat(t, passN(2)); e.Etat != "payee" || e.Fin != jourDe(b.now)+30*jourS {
 		t.Fatal(e)
 	}
 }
 
 func TestRevocation(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(1), Formule{Pro, JoursAn, false, Carte})
+	c := b.commander(t, passN(1), Formule{Pro, JoursAn, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 20000))
 	if n, _, _ := b.s.Prendre(passN(1), 5); n != 5 {
 		t.Fatal("jetons avant révocation", n)
@@ -484,7 +501,7 @@ func TestRevocation(t *testing.T) {
 
 func TestPrendreRecharge(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursAn, false, Carte})
+	c := b.commander(t, passN(1), Formule{Plus, JoursAn, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 7000))
 	total := 0
 	for {
@@ -614,12 +631,19 @@ func TestNewServiceRefus(t *testing.T) {
 	db, _ := OuvrirBase(filepath.Join(t.TempDir(), "p.db"))
 	defer db.Close()
 	now := time.Now
-	f := &faux{moyen: Carte}
+	f := &faux{moyen: Crypto}
+	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f}}); err != nil {
+		t.Fatal("configuration complète refusée", err)
+	}
 	for _, c := range []Config{
-		{DB: db, Now: now, Origine: "https://x", Regime: OSS},
+		{DB: db, Now: now, Origine: "https://x", Regime: France},
 		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}},
-		{DB: db, Now: now, Origine: "https://x", Regime: OSS, Prestataires: []Prestataire{f, f}},
-		{DB: db, Now: now, Regime: OSS, Prestataires: []Prestataire{f}},
+		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f, f}},
+		{DB: db, Now: now, Regime: France, Prestataires: []Prestataire{f}},
+		// Moyens retirés (1 : carte, 2 : PayPal) ou inconnus : aucun prestataire ne s'y branche.
+		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 1}}},
+		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 2}}},
+		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 0}}},
 	} {
 		if _, err := NewService(c); err == nil {
 			t.Errorf("%+v accepté", c)
@@ -723,15 +747,16 @@ func TestMigrationV2(t *testing.T) {
 	db2.Close()
 }
 
-// D42-43, de date à date : un abonnement pris le 31 janvier finit le 28 février, puis le
-// 31 mars (le quantième de départ est gardé), comme le prestataire prélève ; la réserve de
-// jetons se recharge aux mêmes dates.
-func TestAbonnementDeDateADate(t *testing.T) {
+// D42-43, de date à date : un pass pris le 31 janvier finit le 28 février, puis le 31 mars (le
+// quantième de départ est gardé) quand la même commande est payée de nouveau au plus tard le
+// jour de sa fin ; la réserve de jetons se recharge aux mêmes dates. Aucune marge (D42-44) : le
+// jour de la fin, le pass ne donne plus rien tant que le paiement n'est pas arrivé.
+func TestPeriodesDeDateADate(t *testing.T) {
 	b := nouveauBanc(t)
 	j := func(m time.Month, d int) int64 { return time.Date(2027, m, d, 0, 0, 0, 0, time.UTC).Unix() }
 	b.now = time.Date(2027, 1, 31, 10, 0, 0, 0, time.UTC)
 	c := b.commander(t, passN(1), plusMois)
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Abonnement: "sub_1", Ref: "in_1", Montant: 700, Devise: "eur"}); err != nil {
+	if err := b.webhook(t, confirme(c, "in_1", 700)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != j(2, 28) {
@@ -743,25 +768,26 @@ func TestAbonnementDeDateADate(t *testing.T) {
 	}{
 		{time.Date(2027, 2, 28, 10, 0, 0, 0, time.UTC), j(3, 31)},
 		{time.Date(2027, 3, 31, 10, 0, 0, 0, time.UTC), j(4, 30)},
-		// Prélevé le lendemain de la fin (accès gardé par la marge) : la période part de ce jour.
+		// Payé le lendemain de la fin : la période part de ce jour.
 		{time.Date(2027, 5, 1, 2, 0, 0, 0, time.UTC), j(6, 1)},
 	} {
 		b.now = etape.paye
-		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 1 {
-			t.Fatal("accès au jour du prélèvement", i, n, err)
+		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 0 {
+			t.Fatal("accès à partir du jour de la fin, avant le paiement", i, n, err)
 		}
-		if err := b.webhook(t, Evenement{Sorte: Confirme, Abonnement: "sub_1", Ref: fmt.Sprint("in_r", i), Montant: 700, Devise: "eur"}); err != nil {
+		if err := b.webhook(t, confirme(c, fmt.Sprint("in_r", i), 700)); err != nil {
 			t.Fatal(err)
 		}
 		if e := b.etat(t, passN(1)); e.Fin != etape.fin {
 			t.Fatal(i, time.Unix(e.Fin, 0).UTC())
 		}
+		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 1 {
+			t.Fatal("accès après le paiement", i, n, err)
+		}
 	}
 	var recharge int64
-	if err := func() *sql.Row {
-		q := passN(1).Empreinte()
-		return b.db.QueryRow(`SELECT recharge_jour FROM passes WHERE q=?`, q[:])
-	}().Scan(&recharge); err != nil || recharge != j(6, 1) {
+	q := passN(1).Empreinte()
+	if err := b.db.QueryRow(`SELECT recharge_jour FROM passes WHERE q=?`, q[:]).Scan(&recharge); err != nil || recharge != j(6, 1) {
 		t.Fatal("recharge de date à date", time.Unix(recharge, 0).UTC(), err)
 	}
 }

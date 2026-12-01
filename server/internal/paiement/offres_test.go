@@ -37,28 +37,45 @@ func TestOffresCommeLeSite(t *testing.T) {
 	}
 }
 
+// D42-44 : une offre, une période (un mois ou un an), payée une fois, en crypto seulement.
 func TestFormulesPermises(t *testing.T) {
 	cas := []struct {
 		f  Formule
 		ok bool
 	}{
-		{Formule{Plus, JoursMois, true, Carte}, true},
-		{Formule{Plus, JoursMois, false, Carte}, false}, // mensuel : abonnement seulement (D41-34)
-		{Formule{Pro, JoursAn, false, Carte}, true},
-		{Formule{Pro, JoursAn, true, PayPal}, true},
-		{Formule{Pro, JoursMois, false, PayPal}, false},
-		{Formule{Plus, JoursMois, false, Crypto}, true}, // DP-1
-		{Formule{Plus, JoursAn, true, Crypto}, false},   // aucun prélèvement en crypto
-		{Formule{Plus, 31, true, Carte}, false},
-		{Formule{0, JoursAn, false, Carte}, false},
-		{Formule{Plus, JoursAn, false, 4}, false},
+		{Formule{Plus, JoursMois, Crypto}, true}, // DP-1 ; le mois se paie désormais une fois
+		{Formule{Plus, JoursAn, Crypto}, true},
+		{Formule{Pro, JoursMois, Crypto}, true},
+		{Formule{Pro, JoursAn, Crypto}, true},
+		{Formule{Plus, 31, Crypto}, false},
+		{Formule{Plus, 0, Crypto}, false},
+		{Formule{0, JoursAn, Crypto}, false},
+		{Formule{3, JoursAn, Crypto}, false},
+		{Formule{Plus, JoursAn, 4}, false},
 	}
 	for _, c := range cas {
 		if c.f.Valide() != c.ok {
 			t.Errorf("%+v : Valide = %v", c.f, !c.ok)
 		}
 	}
-	if d := (Formule{Pro, JoursAn, false, Carte}).Description(); d != "Shhgone Pro, 1 an" {
+	// Tout moyen autre que la crypto est refusé : 1 (carte, Stripe) et 2 (PayPal) retirés le
+	// 1er décembre 2026, 0 (absent) et toute autre valeur.
+	for m := 0; m < 256; m++ {
+		for _, o := range []Offre{Plus, Pro} {
+			for _, j := range []int{JoursMois, JoursAn} {
+				if f := (Formule{o, j, Moyen(m)}); f.Valide() != (Moyen(m) == Crypto) {
+					t.Errorf("%+v : Valide = %v", f, f.Valide())
+				}
+			}
+		}
+	}
+	if Crypto != 3 {
+		t.Error("la valeur de Crypto est celle de la colonne commandes.moyen : jamais changée")
+	}
+	if d := (Formule{Pro, JoursAn, Crypto}).Description(); d != "Shhgone Pro, 1 an" {
+		t.Error(d)
+	}
+	if d := (Formule{Plus, JoursMois, Crypto}).Description(); d != "Shhgone Plus, 1 mois" {
 		t.Error(d)
 	}
 }
@@ -225,7 +242,7 @@ func TestCommandeHex(t *testing.T) {
 }
 
 // D42-43 : périodes de date à date. Le quantième d'ancrage est gardé : le 31 retombe sur le
-// dernier jour des mois plus courts puis revient au 31 (règle de Stripe et de PayPal).
+// dernier jour des mois plus courts puis revient au 31.
 func TestAjouterMois(t *testing.T) {
 	j := func(a, m, d int) int64 { return time.Date(a, time.Month(m), d, 0, 0, 0, 0, time.UTC).Unix() }
 	for _, c := range []struct {
@@ -251,7 +268,7 @@ func TestAjouterMois(t *testing.T) {
 	}
 }
 
-// Tous les jours de départ de 2027 à 2029 (2028 bissextile), 40 renouvellements mensuels à
+// Tous les jours de départ de 2027 à 2029 (2028 bissextile), 40 périodes mensuelles à
 // l'heure puis 4 annuels : chaque échéance tombe au quantième de départ, ou au dernier jour
 // du mois s'il est plus court ; jamais de recul, jamais de dérive ; 28 à 31 jours par mois.
 func TestAjouterMoisTousLesDeparts(t *testing.T) {

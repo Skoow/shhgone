@@ -326,7 +326,7 @@ func (s *Service) offreDuPass(p Pass) (Offre, error) {
 	var o Offre
 	var fin int64
 	var rev int
-	err := s.db.QueryRow(`SELECT offre, `+finAvecMarge+`, revoque FROM passes WHERE q=?`, q[:]).Scan(&o, &fin, &rev)
+	err := s.db.QueryRow(`SELECT offre, fin_jour, revoque FROM passes WHERE q=?`, q[:]).Scan(&o, &fin, &rev)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (rev == 1 || jourDe(s.now()) >= fin) {
 		return 0, ErrPasDeJetons
 	}
@@ -346,7 +346,7 @@ func (s *Service) prendreDuJour(p Pass, n int) (int, error) {
 	var offre Offre
 	var debut, fin, recharge, emisJour int64
 	var jetons, rev, emisN, offert int
-	err = tx.QueryRow(`SELECT offre, debut_jour, `+finAvecMarge+`, jetons, recharge_jour, revoque, emis_jour, emis_n, offert FROM passes WHERE q=?`, q[:]).
+	err = tx.QueryRow(`SELECT offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, emis_jour, emis_n, offert FROM passes WHERE q=?`, q[:]).
 		Scan(&offre, &debut, &fin, &jetons, &recharge, &rev, &emisJour, &emisN, &offert)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil

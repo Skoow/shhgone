@@ -1,7 +1,6 @@
 package paiement
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -42,25 +41,7 @@ func LireSecret(nom, chemin string) (string, error) {
 	return s, nil
 }
 
-// VerifierStripe : clé secrète (sk_) ou restreinte (rk_) du mode choisi, secret de webhook whsec_.
-func VerifierStripe(cle, webhook string, essai bool) error {
-	mode := "live_"
-	if essai {
-		mode = "test_"
-	}
-	if !strings.HasPrefix(cle, "sk_"+mode) && !strings.HasPrefix(cle, "rk_"+mode) {
-		return fmt.Errorf("SHH_STRIPE_CLE_FILE : clé sk_%s… ou rk_%s… attendue (SHH_PAIEMENT_ESSAI=%d)", mode, mode, b2i(essai))
-	}
-	if !strings.HasPrefix(webhook, "whsec_") {
-		return fmt.Errorf("SHH_STRIPE_WEBHOOK_FILE : secret whsec_… attendu")
-	}
-	return nil
-}
-
-// Effacer : passe quotidienne (janitor.Quotidien) : purge, puis arrêt du renouvellement des
-// abonnements inactifs depuis 12 mois (ArreterInactifs). Un prestataire injoignable ne fait pas
-// échouer la passe (sinon elle serait refaite à chaque tour) : l'arrêt est réessayé le
-// lendemain, et la journalisation le dit, sans identifiant.
+// Effacer : passe quotidienne (janitor.Quotidien) : purge des commandes, des pass et des jetons.
 func (s *Service) Effacer(time.Time) (int, error) {
 	if err := s.Purger(); err != nil {
 		return 0, err
@@ -70,9 +51,5 @@ func (s *Service) Effacer(time.Time) (int, error) {
 			return 0, err
 		}
 	}
-	ctx, fin := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer fin()
-	arretes, echecs, err := s.ArreterInactifs(ctx)
-	s.journaliserInactifs(arretes, echecs)
-	return 0, err
+	return 0, nil
 }

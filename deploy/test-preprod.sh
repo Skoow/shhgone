@@ -164,8 +164,9 @@ check "public : CSP sans script, style par l'empreinte de la page (sha256-$style
 	test "$(hdr "$work/h-pub" Content-Security-Policy)" = "default-src 'none'; style-src 'sha256-$style'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 check "page de maintenance : ni script ni ressource externe" bash -c "! grep -qiE '<script|src=|href=|@import|url\\(' '$here/maintenance.html'"
 for r in "GET /api/captcha" "POST /api/shares" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
-	"POST /API/PAYMENT/WEBHOOK/STRIPE" "GET /api/payment/webhook/stripe" "POST /api/payment/webhook/faux" \
-	"POST /api/payment/webhook/stripe/x" "POST /api/payment/webhook/stripex" "GET /acces/$faux" "GET /acces/${jeton^^}" \
+	"POST /API/PAYMENT/WEBHOOK/NOWPAYMENTS" "GET /api/payment/webhook/nowpayments" "POST /api/payment/webhook/faux" \
+	"POST /api/payment/webhook/nowpayments/x" "POST /api/payment/webhook/nowpaymentsx" \
+	"POST /api/payment/webhook/stripe" "POST /api/payment/webhook/paypal" "GET /acces/$faux" "GET /acces/${jeton^^}" \
 	"GET /acces/${jeton%?}" "GET /acces/" "GET /acces/$jeton/x" "GET /x/acces/$jeton"; do
 	read -r m p <<<"$r"
 	check "public, $m ${p:0:40} : 503 maintenance" test "$(maint c1 -X "$m" "$P$p")" = 503-maintenance
@@ -217,10 +218,8 @@ check "jeton vide dans la configuration : /acces/ → 503, aucun témoin" \
 	bash -c "test \"\$(curl -sS --noproxy '*' --max-time 20 --cacert '$work/d-v/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_httpsv:127.0.0.1' -D '$work/h-v' -o /dev/null -w '%{http_code}' '$V/acces/')\" = 503 && ! grep -qi '^set-cookie:' '$work/h-v'"
 
 # --- 5. Webhooks ----------------------------------------------------------------------------------
-for p in stripe paypal nowpayments; do
-	c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/payment/webhook/$p"
-	check "webhook $p (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/payment/webhook/$p\$' '$work/b-wh'"
-done
+c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/payment/webhook/nowpayments"
+check "webhook nowpayments (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/payment/webhook/nowpayments\$' '$work/b-wh'"
 
 # --- 6. Sec-Fetch-Site ne suffit pas (risque PP1) ------------------------------------------------
 # Le site envoie tout en credentials: "same-origin" : ses appels portent le témoin.

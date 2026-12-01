@@ -17,9 +17,9 @@ export function netParDefaut(): Net {
   return { origin: globalThis.location?.origin ?? "", fetch: (...a) => globalThis.fetch(...a) };
 }
 
-/** Moyens de paiement, noms de l'API. */
-export type Moyen = "carte" | "paypal" | "crypto";
-export const MOYENS: readonly Moyen[] = ["carte", "paypal", "crypto"];
+/** Moyen de paiement, nom de l'API : paiement unique en cryptomonnaie seulement (D42-44). */
+export type Moyen = "crypto";
+export const MOYENS: readonly Moyen[] = ["crypto"];
 export type OffrePayante = "plus" | "pro";
 
 /** Régime de TVA du vendeur et taux appliqué par pays (points de base : 2000 = 20 %), pour la note de vente. */
@@ -41,9 +41,6 @@ function tvaDe(o: unknown): Tva | null {
 
 /** Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur. */
 export const ORIGINES: readonly string[] = [
-  "https://checkout.stripe.com/",
-  "https://www.paypal.com/",
-  "https://www.sandbox.paypal.com/",
   "https://nowpayments.io/",
   "https://sandbox.nowpayments.io/",
 ];
@@ -97,7 +94,8 @@ export async function lireOffre(n: Net = netParDefaut()): Promise<OffreServeur |
   };
 }
 
-export type Demande = { offre: OffrePayante; jours: 30 | 365; renouvelle: boolean; moyen: Moyen; pays: string; renonciation: boolean };
+/** Un achat = une période (un mois ou un an, de date à date) ; rien n'est reconduit (D42-44). */
+export type Demande = { offre: OffrePayante; jours: 30 | 365; moyen: Moyen; pays: string; renonciation: boolean };
 export type ErreurCommande = "refus" | "conflit" | "limite" | "occupe" | "maintenance" | "prestataire" | "reseau";
 /** Preuve anti-robot ALTCHA (GET /api/captcha résolu), exigée par la commande. */
 export type Preuve = { altcha: string; hp: string; shown_at: string };
@@ -115,7 +113,6 @@ export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuv
     body: JSON.stringify({
       offre: d.offre,
       jours: d.jours,
-      renouvelle: d.renouvelle,
       moyen: d.moyen,
       pays: d.pays,
       renonciation: d.renonciation,
@@ -153,7 +150,6 @@ export type EtatPaiement = {
   offre: OffrePayante | null;
   /** Dernier jour du pass (AAAA-MM-JJ, UTC), exclu. */
   fin: string | null;
-  renouvelle: boolean;
   droits: string[];
 };
 const ETATS: readonly EtatPaiement["etat"][] = ["attente", "payee", "non_aboutie", "anomalie", "revoquee", "inconnue"];
@@ -169,31 +165,19 @@ export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
     !(ETATS as readonly unknown[]).includes(o.etat) ||
     !(o.offre === null || o.offre === "plus" || o.offre === "pro") ||
     !(o.fin === null || (typeof o.fin === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.fin))) ||
-    typeof o.renouvelle !== "boolean" ||
     !chaines(o.droits)
   )
     return null;
-  return { etat: o.etat as EtatPaiement["etat"], offre: o.offre as OffrePayante | null, fin: o.fin as string | null, renouvelle: o.renouvelle, droits: o.droits };
-}
-
-/** Arrêt du renouvellement : « ok », « aucun » (pas d'abonnement en cours) ou « erreur ». */
-export async function resilier(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<"ok" | "aucun" | "erreur"> {
-  const r = await appel(n, "/cancel", { method: "POST", headers: entetePass(pass) });
-  if (r?.status === 204) return "ok";
-  if (r?.status === 409) return "aucun";
-  return "erreur";
+  return { etat: o.etat as EtatPaiement["etat"], offre: o.offre as OffrePayante | null, fin: o.fin as string | null, droits: o.droits };
 }
 
 /**
  * Révocation par le porteur (suppression du compte, conception du paiement §5.6) : « ok » (révoqué,
- * déjà révoqué ou inconnu : le serveur répond pareil), « renouvellement » (arrêter d'abord le
- * renouvellement : resilier) ou « erreur » (réseau, limite, serveur).
+ * déjà révoqué ou inconnu : le serveur répond pareil) ou « erreur » (réseau, limite, serveur).
  */
-export async function revoquer(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<"ok" | "renouvellement" | "erreur"> {
+export async function revoquer(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<"ok" | "erreur"> {
   const r = await appel(n, "/revoke", { method: "POST", headers: entetePass(pass) });
-  if (r?.status === 204) return "ok";
-  if (r?.status === 409) return "renouvellement";
-  return "erreur";
+  return r?.status === 204 ? "ok" : "erreur";
 }
 
 // --- Jetons anonymes (conception du paiement §7) ---------------------------------------------

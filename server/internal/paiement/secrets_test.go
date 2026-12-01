@@ -39,24 +39,3 @@ func TestLireSecret(t *testing.T) {
 		}
 	}
 }
-
-func TestVerifierStripe(t *testing.T) {
-	cas := []struct {
-		cle, wh string
-		essai   bool
-		ok      bool
-	}{
-		{"sk_test_1", "whsec_1", true, true},
-		{"rk_test_1", "whsec_1", true, true},
-		{"sk_live_1", "whsec_1", false, true},
-		{"sk_live_1", "whsec_1", true, false}, // clé réelle en essai
-		{"sk_test_1", "whsec_1", false, false},
-		{"pk_test_1", "whsec_1", true, false}, // clé publique
-		{"sk_test_1", "secret", true, false},
-	}
-	for _, c := range cas {
-		if err := VerifierStripe(c.cle, c.wh, c.essai); (err == nil) != c.ok {
-			t.Errorf("%+v : %v", c, err)
-		}
-	}
-}

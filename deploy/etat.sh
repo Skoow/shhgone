@@ -105,12 +105,10 @@ echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans votre propre f
 titre "Fonctions"
 if [ "$paiement" = 1 ]; then
 	m="réel"
-	[ "$essai" = 0 ] || m="ESSAI (bacs à sable, clés de test)"
-	p=""
-	[ "$avec_stripe" = 0 ] || p="$p Stripe"
-	[ "$avec_paypal" = 0 ] || p="$p PayPal"
-	[ "$avec_nowpayments" = 0 ] || p="$p NOWPayments"
-	echo "  paiement : activé, $m ; prestataires :${p:- aucun}"
+	[ "$essai" = 0 ] || m="ESSAI (bac à sable, clés de test)"
+	p=aucun
+	[ "$avec_nowpayments" = 0 ] || p=NOWPayments
+	echo "  paiement : activé, $m ; prestataire : $p"
 else
 	echo "  paiement : désactivé"
 fi

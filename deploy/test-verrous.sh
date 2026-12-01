@@ -546,7 +546,7 @@ SHH_PAIEMENT_SERVI=1" status
 refuse_pp servi "SHH_PAIEMENT_SERVI est posée par deploy.sh seulement"
 sed -i 's/SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"/SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-1}"/' "$pp/deploy/compose.yaml"
 lance_pp essai-public deploy.sh "$base_env" status
-refuse_pp essai-public "SHH_PAIEMENT_ESSAI=1 (bacs à sable"
+refuse_pp essai-public "SHH_PAIEMENT_ESSAI=1 (bac à sable"
 git -C "$pp" checkout -q -- deploy/compose.yaml
 if [ ! -e "$PREPROD_JETON_FICHIER" ]; then
 	lance_pp sans-jeton deploy.sh "$base_env

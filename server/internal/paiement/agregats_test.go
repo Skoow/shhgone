@@ -14,8 +14,8 @@ import (
 // jetons émis, dépensés, rendus ; aucun montant, aucun pass ni commande dans la réponse.
 func TestAgregats(t *testing.T) {
 	b, j := bancJetons(t)
-	c1 := b.commander(t, passN(1), Formule{Plus, JoursMois, true, Carte})
-	c2 := b.commander(t, passN(2), Formule{Pro, JoursAn, false, Carte})
+	c1 := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
+	c2 := b.commander(t, passN(2), Formule{Pro, JoursAn, Crypto})
 	b.commander(t, passN(3), plusMois) // reste en attente
 	if err := b.webhook(t, confirme(c1, "pi_1", 700)); err != nil {
 		t.Fatal(err)
@@ -52,15 +52,12 @@ func TestAgregats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := a.Stripe
-	if !st.Configure || !st.Vendable || st.Commandes != 3 || st.Credits != 1 || st.Anomalies != 1 || st.Refuses != 1 ||
-		st.Revocations != 0 {
-		t.Fatalf("stripe : %+v", st)
+	np := a.NOWPayments
+	if !np.Configure || !np.Vendable || np.Commandes != 3 || np.Credits != 1 || np.Anomalies != 1 || np.Refuses != 1 ||
+		np.Revocations != 0 {
+		t.Fatalf("nowpayments : %+v", np)
 	}
-	if a.PayPal.Configure || a.NOWPayments.Configure || a.PayPal.Commandes != 0 {
-		t.Fatalf("autres : %+v %+v", a.PayPal, a.NOWPayments)
-	}
-	if a.PassPlus != 1 || a.PassPro != 0 || a.EnAttente != 1 || a.Renouvellement != 1 || a.AnomaliesBase != 1 ||
+	if a.PassPlus != 1 || a.PassPro != 0 || a.EnAttente != 1 || a.AnomaliesBase != 1 ||
 		a.Recentes != 3 || a.RecentesMax != maxEnAttente {
 		t.Fatalf("base : %+v", a)
 	}
@@ -73,7 +70,7 @@ func TestAgregats(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.webhook(t, Evenement{Sorte: Revoque, Ref: "pi_1"}) // déjà révoqué : rien de plus
-	c4 := b.commander(t, passN(4), Formule{Pro, JoursAn, false, Carte})
+	c4 := b.commander(t, passN(4), Formule{Pro, JoursAn, Crypto})
 	b.webhook(t, confirme(c4, "pi_4", 20000))
 	if ok, err := b.s.Revoquer(c4); !ok || err != nil {
 		t.Fatal(ok, err)
@@ -81,11 +78,11 @@ func TestAgregats(t *testing.T) {
 	if a, err = b.s.Agregats(); err != nil {
 		t.Fatal(err)
 	}
-	if a.Stripe.Revocations != 1 || a.RevocationsMain != 1 || a.PassPlus != 0 || a.PassPro != 0 || a.PassRevoques != 2 {
+	if a.NOWPayments.Revocations != 1 || a.RevocationsMain != 1 || a.PassPlus != 0 || a.PassPro != 0 || a.PassRevoques != 2 {
 		t.Fatalf("révocations : %+v", a)
 	}
 	// Pass échu : plus compté valable.
-	c5 := b.commander(t, passN(5), Formule{Plus, JoursMois, true, Carte})
+	c5 := b.commander(t, passN(5), Formule{Plus, JoursMois, Crypto})
 	b.webhook(t, confirme(c5, "pi_5", 700))
 	b.now = b.now.Add(31 * 24 * time.Hour)
 	if a, _ = b.s.Agregats(); a.PassPlus != 0 {

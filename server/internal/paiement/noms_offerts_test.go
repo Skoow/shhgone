@@ -85,7 +85,7 @@ func TestNommerOffert(t *testing.T) {
 	if _, ok := nomEnBase(t, b.db, a.ID); ok {
 		t.Fatal("nom pas effacé")
 	}
-	c := b.commander(t, passN(7), Formule{Pro, JoursMois, true, Carte})
+	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_7", 2000))
 	qPaye := passN(7).Empreinte()
 	for _, id := range []string{"", "zz", a.ID[:6], strings.ToUpper(a.ID), hex.EncodeToString(qPaye[:]), strings.Repeat("0", 64)} {

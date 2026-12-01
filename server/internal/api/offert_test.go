@@ -24,7 +24,7 @@ func TestAccesOffertCommeUnPassPro(t *testing.T) {
 	hp := map[string]string{"X-Shh-Pass": base64.RawURLEncoding.EncodeToString(pass[:])}
 	fin := acces.Fin
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
-		`{"v":1,"etat":"payee","offre":"pro","fin":"`+fin+`","renouvelle":false,"droits":["partage_pro","appel_audio","appel_video"]}`)
+		`{"v":1,"etat":"payee","offre":"pro","fin":"`+fin+`","droits":["partage_pro","appel_audio","appel_video"]}`)
 
 	jp := e.jetonsPour(t, hp["X-Shh-Pass"], "pro", 5)
 	pt := map[string]string{"Authorization": "PrivateToken token=" + jp[0]}
@@ -37,7 +37,7 @@ func TestAccesOffertCommeUnPassPro(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
-		`{"v":1,"etat":"revoquee","offre":"pro","fin":"`+e.clk.Now().UTC().Format("2006-01-02")+`","renouvelle":false,"droits":[]}`)
+		`{"v":1,"etat":"revoquee","offre":"pro","fin":"`+e.clk.Now().UTC().Format("2006-01-02")+`","droits":[]}`)
 	w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: hp, body: mustJSON(map[string]any{"requetes": []string{"AAAA"}})})
 	if w.Code == 200 {
 		t.Fatal("jetons émis après révocation :", w.Body.String())

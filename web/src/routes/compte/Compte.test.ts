@@ -33,8 +33,7 @@ const C = vi.hoisted(() => ({
   pseudoLibre: vi.fn(),
   changerPseudo: vi.fn(),
   verifierSaisie: vi.fn(),
-  abonnements: vi.fn(),
-  arreterAbonnement: vi.fn(),
+  offresDuCompte: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
@@ -62,7 +61,7 @@ beforeEach(() => {
   C.ecrireProfil.mockImplementation(async (p: object) => void (account.profil = { ...account.profil!, ...p }));
   C.pseudoLibre.mockResolvedValue(true);
   C.verifierSaisie.mockResolvedValue({});
-  C.abonnements.mockResolvedValue([]);
+  C.offresDuCompte.mockResolvedValue([]);
   account.etat = "ouvert";
   account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
 });
@@ -74,14 +73,14 @@ afterEach(() => {
 });
 
 describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, sans Abonnement à part ; « Se déconnecter » une seule fois ; ni export, ni « Garder les liens »", async () => {
+  it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; « Se déconnecter » une seule fois ; ni export, ni « Garder les liens »", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
     expect(titres).toEqual(["Profil", "Passkeys", "Clé de récupération", "Appareils", "Confidentialité", "Vos données"]);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
-    // Abonnement dit une fois (carte « Votre compte »).
+    // Offre dite une fois (carte « Votre compte »).
     expect(texte().match(/Voir les offres/g)).toHaveLength(1);
   });
 
@@ -99,7 +98,7 @@ describe("page Compte : une seule page, sans doublon", () => {
 // pas : l'erreur partait dans un bandeau en haut de page. Elle est dite dans la carte, avec
 // « Réessayer » ; une requête sans réponse échoue au bout de 15 s.
 describe("carte « Votre compte »", () => {
-  it("réponse : date, palier, abonnement ; plus de squelette", async () => {
+  it("réponse : date, palier, offre ; plus de squelette", async () => {
     await monter(Compte);
     const carte = document.querySelector("[data-carte-compte]")!;
     expect(carte.getAttribute("aria-busy")).toBeNull();
@@ -143,71 +142,34 @@ describe("carte « Votre compte »", () => {
 });
 
 // Bug du 28 novembre : la carte disait toujours « Gratuit » (elle lisait `profil.pass`, que rien
-// n'écrit). Elle lit l'abonnement comme la suppression du compte (abonnements() : coffre privé et
-// appareil, lecture locale). Gestion dans la carte : « Arrêter l'abonnement » s'il se renouvelle.
-describe("carte « Votre compte » : abonnement", () => {
-  const AB = (o: object = {}) => ({ id: "p1", offre: "plus", fin: "2026-12-27", renouvelle: true, arrete: false, offert: false, ...o });
+// n'écrit). Elle lit l'offre comme la suppression du compte (offresDuCompte() : coffre privé et
+// appareil, lecture locale). Rien à gérer dans la carte (D42-44) : un achat = une période.
+describe("carte « Votre compte » : offre", () => {
+  const AB = (o: object = {}) => ({ id: "p1", offre: "plus", fin: "2026-12-27", offert: false, ...o });
   const offre = () => document.querySelector("[data-carte-offre-texte]")!.textContent!.replace(/\s+/g, " ").trim();
 
-  it("abonnement rangé dans le coffre, profil.pass vide : l'offre et sa date, plus « Gratuit »", async () => {
-    C.abonnements.mockResolvedValue([AB()]);
+  it("offre rangée dans le coffre, profil.pass vide : l'offre et sa date, plus « Gratuit » ; aucun bouton d'arrêt", async () => {
+    C.offresDuCompte.mockResolvedValue([AB()]);
     account.profil = { ...account.profil!, pass: null };
     await monter(Compte);
-    expect(offre()).toBe("Plus jusqu'au 26 décembre 2026 · renouvelé automatiquement");
+    expect(offre()).toBe("Plus jusqu'au 26 décembre 2026");
     expect(document.querySelector("[data-carte-compte]")!.textContent).not.toContain("Gratuit");
     expect(document.querySelector("[data-carte-offre]")!.getAttribute("data-carte-offre")).toBe("plus");
-    // Une seule mention de l'abonnement dans la page : la carte.
+    // Une seule mention de l'offre dans la page : la carte.
     expect(texte().match(/Voir les offres/g)).toHaveLength(1);
+    // Paiement unique : ni renouvellement ni abonnement à l'écran, rien à arrêter.
+    expect(document.querySelector("[data-carte-arret], [data-carte-arret-fait]")).toBeNull();
+    expect(document.querySelector("[data-carte-compte]")!.textContent).not.toMatch(/renouvel|abonnement|Arrêter/i);
   });
 
-  it("accès offert : « Pro offert jusqu'au… », sans bouton ; paiement unique : sans bouton", async () => {
-    C.abonnements.mockResolvedValue([AB({ offre: "pro", renouvelle: false, offert: true })]);
+  it("accès offert : « Pro offert jusqu'au… » ; date de fin inconnue ici : dit", async () => {
+    C.offresDuCompte.mockResolvedValue([AB({ offre: "pro", offert: true })]);
     await monter(Compte);
     expect(offre()).toBe("Pro offert jusqu'au 26 décembre 2026");
-    expect(document.querySelector("[data-carte-arret]")).toBeNull();
     demonter();
-    C.abonnements.mockResolvedValue([AB({ renouvelle: false })]);
+    C.offresDuCompte.mockResolvedValue([AB({ fin: null })]);
     await monter(Compte);
-    expect(offre()).toBe("Plus jusqu'au 26 décembre 2026");
-    expect(document.querySelector("[data-carte-arret]")).toBeNull();
-  });
-
-  it("« Arrêter l'abonnement » : fenêtre Oui / Non, puis arrêt ; la carte dit « ne sera pas renouvelé »", async () => {
-    C.abonnements.mockResolvedValue([AB()]);
-    C.arreterAbonnement.mockImplementation(async () => {
-      C.abonnements.mockResolvedValue([AB({ renouvelle: false, arrete: true })]);
-      return "ok";
-    });
-    await monter(Compte);
-    await presser("Arrêter l'abonnement");
-    const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
-    expect(document.body.textContent).toContain("Arrêter votre abonnement\u202f?");
-    expect(d).toContain("Votre abonnement Plus ne sera pas renouvelé. Vous en profitez jusqu'au 26 décembre 2026, puis votre compte repasse en Gratuit.");
-    // Dernière phrase : « Aucun remboursement possible. »
-    expect(d.trim()).toMatch(/Aucun remboursement possible\. ?Non ?Oui, arrêter$/);
-    // « Non » : rien.
-    await presser("Non");
-    expect(C.arreterAbonnement).not.toHaveBeenCalled();
-    await presser("Arrêter l'abonnement");
-    await presser("Oui, arrêter");
-    expect(C.arreterAbonnement).toHaveBeenCalledWith("p1");
-    expect(offre()).toBe("Plus jusqu'au 26 décembre 2026 · ne sera pas renouvelé");
-    expect(document.querySelector("[data-carte-arret]")).toBeNull();
-    expect(document.querySelector("[data-carte-arret-fait]")!.textContent).toContain("Abonnement arrêté");
-  });
-
-  it("arrêt impossible (réseau) : message clair, « Réessayer »", async () => {
-    C.abonnements.mockResolvedValue([AB()]);
-    C.arreterAbonnement.mockResolvedValueOnce("erreur").mockResolvedValueOnce("ok");
-    await monter(Compte);
-    await presser("Arrêter l'abonnement");
-    await presser("Oui, arrêter");
-    expect(document.querySelector("[data-carte-arret-erreur]")!.textContent).toContain("L'abonnement n'a pas pu être arrêté");
-    expect(offre()).toContain("renouvelé automatiquement");
-    document.querySelector<HTMLButtonElement>("[data-carte-arret-reessayer]")!.click();
-    await attendre();
-    expect(C.arreterAbonnement).toHaveBeenCalledTimes(2);
-    expect(document.querySelector("[data-carte-arret-erreur]")).toBeNull();
+    expect(offre()).toBe("Plus (date de fin inconnue sur cet appareil)");
   });
 });
 
@@ -220,7 +182,7 @@ describe("profil", () => {
   it("avatar (initiale), pseudo actuel, note de confidentialité et son lien", async () => {
     await monter(Compte);
     expect((document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement).value).toBe("Lea");
-    expect(texte()).toContain("Votre pseudo, votre photo et votre abonnement sont chiffrés sur vos appareils : le service ne peut pas les lire.");
+    expect(texte()).toContain("Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire.");
     const liens = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
     expect(liens).toContainEqual(["En savoir plus", "/security"]);
     expect(liens).toContainEqual(["Voir les offres", "/pricing"]);

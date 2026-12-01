@@ -75,12 +75,14 @@ export type StartOpts = {
    */
   comptes?: { cle: Uint8Array; admin?: string };
   /**
-   * Paiement activé (SHH_PAIEMENT=1, bacs à sable, conception du paiement §10) avec Stripe et
-   * NOWPayments : clés d'essai et secrets de webhook écrits dans un dossier à part (0400),
-   * supprimé par dispose(). Les secrets de webhook sont rendus (webhookStripe, ipnNOWPayments)
-   * pour signer de faux webhooks. Aucun appel sortant tant qu'aucune commande n'atteint le serveur.
+   * Paiement activé (SHH_PAIEMENT=1, bac à sable, conception du paiement §10) avec NOWPayments,
+   * seul prestataire (D42-44 : paiement unique en cryptomonnaie) : clé d'essai et secret de
+   * l'IPN écrits dans un dossier à part (0400), supprimé par dispose(). Le secret de l'IPN est
+   * celui donné ici (ipnNOWPayments), pour signer de faux webhooks. Régime de TVA « france » : la
+   * cryptomonnaie n'est pas vendue sous le régime OSS (le serveur refuse alors de démarrer).
+   * Aucun appel sortant tant qu'aucune commande n'atteint le serveur.
    */
-  paiement?: { webhookStripe: string; ipnNOWPayments: string };
+  paiement?: { ipnNOWPayments: string };
 };
 
 /** Port TCP libre sur 127.0.0.1 (ouvert puis refermé : une course est possible, sans conséquence en test). */
@@ -129,9 +131,7 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
     Object.assign(salons, {
       SHH_PAIEMENT: "1",
       SHH_PAIEMENT_ESSAI: "1",
-      SHH_TVA: "oss",
-      SHH_STRIPE_CLE_FILE: f("stripe", "sk_test_e2e"),
-      SHH_STRIPE_WEBHOOK_FILE: f("stripe_webhook", opts.paiement.webhookStripe),
+      SHH_TVA: "france",
       SHH_NOWPAYMENTS_CLE_FILE: f("np", "np-e2e"),
       SHH_NOWPAYMENTS_IPN_FILE: f("np_ipn", opts.paiement.ipnNOWPayments),
     });

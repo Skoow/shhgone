@@ -67,7 +67,7 @@
       try {
         // Déjà rangé (lien rouvert) : rien en double.
         if (!(await lirePasses(idb)).some((g) => meme(g.pass, pass))) {
-          await garder(idb, { id: nouvelId(), pass, offre: r.offre, jours: 365, renouvelle: false, moyen: "offert", enAttente: false, cree: Date.now() });
+          await garder(idb, { id: nouvelId(), pass, offre: r.offre, jours: 365, moyen: "offert", enAttente: false, cree: Date.now() });
         }
         range = true;
         vue = "ok";

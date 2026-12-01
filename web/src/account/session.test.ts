@@ -15,7 +15,7 @@ import { lienPasskey, ouvrirEtiquette } from "./device";
 import { configurerNavigateur } from "./webauthn";
 import { FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
 import * as C from "./session.svelte";
-import { garder, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
+import { garder, garderEtat, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
 import { passEnEntree } from "./pass";
 import { formulesDisponibles } from "../paiement/jetons";
 import { memoryBackend } from "../storage/idb";
@@ -841,7 +841,7 @@ describe("session et déconnexion", () => {
 // Accès offert (conception du paiement, « Accès offerts ») : le compte doit détenir le pass, pour
 // qu'aucun appareil n'ait à repasser par le lien.
 describe("pass d'un accès offert et compte", () => {
-  const offert = () => ({ id: nouvelId(), pass: tirerPass(), offre: "pro" as const, jours: 365 as const, renouvelle: false, moyen: "offert" as const, enAttente: false, cree: 7 });
+  const offert = () => ({ id: nouvelId(), pass: tirerPass(), offre: "pro" as const, jours: 365 as const, moyen: "offert" as const, enAttente: false, cree: 7 });
   const memes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
   const dansCoffre = (p: Uint8Array) => (C.account.prive?.pass ?? []).some((e) => typeof e.p === "string" && memes(unb64u(e.p), p));
 
@@ -900,7 +900,7 @@ describe("pass d'un accès offert et compte", () => {
       fetch: (async (u: string, init: RequestInit) => {
         vus.push(u);
         expect((init.headers as Record<string, string>)["X-Shh-Pass"]).toBe(b64u(g.pass));
-        return new Response(JSON.stringify({ v: 1, etat: "payee", offre: "pro", fin, renouvelle: false, droits: ["partage_pro"] }), { status: 200 });
+        return new Response(JSON.stringify({ v: 1, etat: "payee", offre: "pro", fin, droits: ["partage_pro"] }), { status: 200 });
       }) as unknown as typeof fetch,
     };
     expect(await formulesDisponibles(idb, net)).toEqual(["pro"]);
@@ -1025,23 +1025,21 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
 
 // « Pass et compte » (conception du paiement §6.4, décision du propriétaire du 28 novembre) : le
 // serveur ne relie jamais pass et compte, mais sur l'appareil ils se comportent comme liés. Un test
-// par parcours du tableau de §6.4 qui touche l'appareil ; garantie : ni abonnement perdu ou
-// orphelin, ni prélèvement sans accès.
+// par parcours du tableau de §6.4 qui touche l'appareil ; garantie : aucune offre payée perdue ou
+// orpheline.
 describe("pass et compte : jamais divergents (conception du paiement §6.4)", () => {
-  const paye = (o: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, renouvelle: true, moyen: "carte", enAttente: false, cree: 5, ...o });
+  const paye = (o: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 5, ...o });
   const memes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
   const dansCoffre = (p: Uint8Array) => (C.account.prive?.pass ?? []).some((e) => typeof e.p === "string" && memes(unb64u(e.p), p));
   const ici = async () => (await lirePasses(idb)).map((g) => ({ b: b64u(g.pass), compte: g.compte === true, attente: g.enAttente }));
   let veille: (() => void) | null;
   let log: string[];
-  let paiement: { resilier: ReturnType<typeof vi.fn>; revoquer: ReturnType<typeof vi.fn>; etat: ReturnType<typeof vi.fn> };
+  let paiement: { revoquer: ReturnType<typeof vi.fn> };
   beforeEach(() => {
     veille = null;
     log = [];
     paiement = {
-      resilier: vi.fn(async (p: Uint8Array<ArrayBuffer>) => (log.push(`resilier ${b64u(p)}`), "ok")),
       revoquer: vi.fn(async (p: Uint8Array<ArrayBuffer>) => (log.push(`revoquer ${b64u(p)}`), "ok")),
-      etat: vi.fn(async () => ({ etat: "payee", offre: "plus", fin: "2026-12-29", renouvelle: false, droits: ["partage_plus"] })),
     };
     C.configurerCompte({ paiement: paiement as never, planifierPass: (_ms, f) => ((veille = f), () => (veille = null)) });
   });
@@ -1071,7 +1069,7 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     await inscription(); // sans « Rester connecté »
     recharger(); // onglet fermé
     const attente = paye({ enAttente: true });
-    const horsCompte = paye({ renouvelle: false });
+    const horsCompte = paye();
     await garder(idb, attente);
     await garder(idb, horsCompte);
     await C.restaurer();
@@ -1120,7 +1118,7 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
     const cles = await clesDuCompte(k);
     // L'autre appareil range un pass Pro offert dans le coffre (gen + 1) ; cet appareil ne l'a pas lu.
-    const ailleurs = paye({ offre: "pro", moyen: "offert", renouvelle: false, jours: 365 });
+    const ailleurs = paye({ offre: "pro", moyen: "offert", jours: 365 });
     const v = priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, c.coffres.prive.gen));
     const gen = c.coffres.prive.gen + 1;
     c.coffres.prive = { blob: await sceller("prive", cles.prive, c.h, gen, priveEnJson({ ...v, pass: [passEnEntree(ailleurs)] })), gen };
@@ -1128,13 +1126,13 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     srv.vieillir();
     await C.confirmerParPasskey();
     for await (const _ of C.supprimerTout()) void _;
-    expect(log).toEqual([`revoquer ${b64u(ailleurs.pass)}`]); // accès offert : rien à résilier
+    expect(log).toEqual([`revoquer ${b64u(ailleurs.pass)}`]);
     expect(srv.comptes.size).toBe(0);
   });
 
-  it("suppression : renouvellement arrêté puis pass révoqués, AVANT le compte ; échec réseau : rien supprimé ; réessai : tout part, appareil à zéro", async () => {
+  it("suppression : pass révoqués (rien d'autre : un achat = une période), AVANT le compte ; échec réseau : rien supprimé ; réessai : tout part, appareil à zéro", async () => {
     const g = paye();
-    const offert = paye({ offre: "pro", moyen: "offert", renouvelle: false });
+    const offert = paye({ offre: "pro", moyen: "offert" });
     await garder(idb, g);
     await garder(idb, offert);
     await inscription();
@@ -1143,53 +1141,33 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     paiement.revoquer.mockImplementationOnce(async () => "erreur");
     await expect((async () => {
       for await (const _ of C.supprimerTout()) void _;
-    })()).rejects.toBeInstanceOf(C.ErreurAbonnement);
+    })()).rejects.toBeInstanceOf(C.ErreurPass);
     expect(srv.comptes.size).toBe(1);
     expect(C.account.etat).toBe("ouvert");
     expect(await ici()).toHaveLength(2);
     log.length = 0;
     for await (const _ of C.supprimerTout()) void _;
-    expect(log.slice(0, 2)).toEqual([`resilier ${b64u(g.pass)}`, `revoquer ${b64u(g.pass)}`]);
-    expect(log).toContain(`revoquer ${b64u(offert.pass)}`);
-    expect(log).not.toContain(`resilier ${b64u(offert.pass)}`);
+    expect([...log].sort()).toEqual([`revoquer ${b64u(g.pass)}`, `revoquer ${b64u(offert.pass)}`].sort());
     expect(srv.comptes.size).toBe(0);
     expect(await ici()).toEqual([]);
   });
 
-  it("arrêter l'abonnement : résiliation par le pass (sans session), état relu gardé ici, coffre « non renouvelé » ; la carte dit « ne sera pas renouvelé »", async () => {
+  it("offres du compte (carte « Votre compte ») : lues ici seulement, fin de l'état gardé ; aucune requête de paiement, même pour un compte banni", async () => {
     const g = paye();
+    const ancien = paye({ moyen: "carte", cree: 4 }); // pass d'avant D42-44 : toujours compté
     await garder(idb, g);
+    await garder(idb, ancien);
     await inscription();
-    const [a] = await C.abonnements();
-    expect(a).toMatchObject({ offre: "plus", renouvelle: true, arrete: false });
-    expect(await C.arreterAbonnement(a!.id)).toBe("ok");
-    expect(paiement.resilier).toHaveBeenCalledWith(g.pass);
-    const [b] = await C.abonnements();
-    expect(b).toMatchObject({ renouvelle: false, arrete: true, fin: "2026-12-29" });
-    expect((C.account.prive?.pass ?? []).find((e) => typeof e.p === "string" && memes(unb64u(e.p), g.pass))).toMatchObject({ renouvelle: false });
-    // La résiliation part sans en-tête de session (requêtes du paiement à part).
-    expect(srv.requetes.some((r) => r.path.includes("paiement"))).toBe(false);
-    // Échec réseau : « erreur », rien de changé.
-    paiement.resilier.mockImplementationOnce(async () => "erreur");
-    expect(await C.arreterAbonnement(a!.id)).toBe("erreur");
-  });
-
-  it("compte banni : le renouvellement de chaque pass qui se renouvelle est arrêté ; non banni : rien ; échec : « erreur », réessayé ensuite", async () => {
-    const g = paye();
-    const offert = paye({ offre: "pro", moyen: "offert", renouvelle: false });
-    await garder(idb, g);
-    await garder(idb, offert);
-    await inscription();
-    expect(await C.arreterRenouvellementsSiBanni({ banniJusqu: null })).toBe("rien");
-    expect(paiement.resilier).not.toHaveBeenCalled();
-    paiement.resilier.mockImplementationOnce(async () => "erreur");
-    expect(await C.arreterRenouvellementsSiBanni({ banniJusqu: "2027-01-01" })).toBe("erreur");
-    expect(await C.arreterRenouvellementsSiBanni({ banniJusqu: "2027-01-01" })).toBe("arretes");
-    expect(paiement.resilier).toHaveBeenCalledWith(g.pass);
-    expect(paiement.resilier).not.toHaveBeenCalledWith(offert.pass);
-    expect((await C.abonnements()).filter((a) => a.renouvelle)).toEqual([]);
-    // Plus rien qui se renouvelle : rien à refaire.
-    expect(await C.arreterRenouvellementsSiBanni({ banniJusqu: "2027-01-01" })).toBe("rien");
+    expect(await C.offresDuCompte()).toEqual([
+      { id: g.id, offre: "plus", fin: null, offert: false },
+      { id: ancien.id, offre: "plus", fin: null, offert: false },
+    ]);
+    const fin = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+    await garderEtat(idb, g.id, { etat: "payee", offre: "plus", fin, droits: ["partage_plus"], jour: new Date().toISOString().slice(0, 10) });
+    expect((await C.offresDuCompte())[0]).toEqual({ id: g.id, offre: "plus", fin, offert: false });
+    // Rien à arrêter (D42-44) : aucune requête de paiement n'est partie.
+    expect(paiement.revoquer).not.toHaveBeenCalled();
+    expect(srv.requetes.some((r) => r.path.includes("payment"))).toBe(false);
   });
 });
 

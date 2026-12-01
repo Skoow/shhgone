@@ -112,7 +112,7 @@ describe("Home (UI §9.1)", () => {
     // Prix prévu et sens de chaque chiffre dans les cartes (lus dans PAID).
     const card = (x: string) => document.querySelector(`[data-offer="${x}"]`)!;
     const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
-    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans abonnement");
+    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans compte");
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € / mois ou ${PAID.plus.year} € / an`);
     expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille par partage", "Durée au plus", "Ouvertures au plus", "Appels audio et vidéo"]);
     expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(String(PAID.pro.opens));

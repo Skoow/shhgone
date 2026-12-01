@@ -23,8 +23,14 @@ const AAD = "shhdrop-pass/v1/";
  * tableau de bord, sans paiement ni note de vente : conception du paiement, « Accès offerts »).
  * Même valeur dans le coffre privé du compte (account/pass.ts) ; les apps la liront telle quelle.
  */
-export type OriginePass = Moyen | "offert";
-export const ORIGINES_PASS: readonly OriginePass[] = ["carte", "paypal", "crypto", "offert"];
+export type OriginePass = Moyen | "offert" | AncienMoyen;
+/**
+ * Moyens retirés le 1er décembre 2026 (D42-44 : paiement unique en cryptomonnaie seulement).
+ * Acceptés À LA LECTURE seulement, pour qu'un pass déjà gardé sur un appareil ou dans un coffre
+ * de compte ne soit pas perdu ; aucune commande ne peut plus en porter (api.ts, Moyen).
+ */
+export type AncienMoyen = "carte" | "paypal";
+export const ORIGINES_PASS: readonly OriginePass[] = ["crypto", "offert", "carte", "paypal"];
 
 export type PassGarde = {
   id: string;
@@ -32,7 +38,6 @@ export type PassGarde = {
   offre: OffrePayante;
   /** Période commandée ; sans objet pour un accès offert (365 : sa vraie fin est lue chez le serveur). */
   jours: 30 | 365;
-  renouvelle: boolean;
   moyen: OriginePass;
   /** Commande pas encore confirmée par le serveur (page de retour). */
   enAttente: boolean;
@@ -73,7 +78,7 @@ const nouvelleCle = () => crypto.subtle.generateKey({ name: "AES-GCM", length: 2
 export async function garder(idb: IDBFactory, g: PassGarde, o: { garderEtat?: boolean } = {}): Promise<void> {
   const b = base(idb);
   const key = await b.key(await nouvelleCle());
-  const pt = utf8(JSON.stringify({ p: b64u(g.pass), offre: g.offre, jours: g.jours, renouvelle: g.renouvelle, moyen: g.moyen, en_attente: g.enAttente, cree: g.cree, pays: paysDe(g.pays), ...(g.compte === true ? { compte: true } : {}) }));
+  const pt = utf8(JSON.stringify({ p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, en_attente: g.enAttente, cree: g.cree, pays: paysDe(g.pays), ...(g.compte === true ? { compte: true } : {}) }));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(AAD + g.id) }, key, pt));
@@ -114,19 +119,20 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
         const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
         pt.fill(0);
         const pass = typeof o.p === "string" ? unb64u(o.p) : null;
+        // Ancien enregistrement (avant D42-44) : son champ `renouvelle` est ignoré, son moyen
+        // « carte » ou « paypal » est accepté tel quel (ORIGINES_PASS) : le pass n'est pas perdu.
         if (
           pass === null ||
           pass.length !== 32 ||
           (o.offre !== "plus" && o.offre !== "pro") ||
           (o.jours !== 30 && o.jours !== 365) ||
-          typeof o.renouvelle !== "boolean" ||
           !(ORIGINES_PASS as readonly unknown[]).includes(o.moyen) ||
           typeof o.en_attente !== "boolean" ||
           !Number.isSafeInteger(o.cree)
         )
           continue;
         const pays = paysDe(o.pays);
-        out.push({ id, pass, offre: o.offre, jours: o.jours, renouvelle: o.renouvelle, moyen: o.moyen as OriginePass, enAttente: o.en_attente, cree: o.cree as number, ...(pays ? { pays } : {}), ...(o.compte === true ? { compte: true } : {}) });
+        out.push({ id, pass, offre: o.offre, jours: o.jours, moyen: o.moyen as OriginePass, enAttente: o.en_attente, cree: o.cree as number, ...(pays ? { pays } : {}), ...(o.compte === true ? { compte: true } : {}) });
       } catch {
         // enregistrement abîmé : ignoré
       }
@@ -146,11 +152,11 @@ export async function oublier(idb: IDBFactory, id: string): Promise<void> {
 // POST /api/payment/status envoie P : redemandé à chaque chargement, il datait le pass à chaque
 // visite. L'état lu est gardé chiffré (enregistrement « e:<id du pass> »), avec le jour UTC de sa
 // lecture, et resservi ce jour-là seulement ; oublié quand le pass est rangé de nouveau ou oublié,
-// et sur un événement qui le change (jetons.ts : émission refusée ; OffersReturn : résiliation).
+// et sur un événement qui le change (jetons.ts : émission refusée).
 
 const AAD_ETAT = "shhdrop-pass/v1/etat/";
 
-export type EtatGarde = { etat: string; offre: OffrePayante | null; fin: string | null; renouvelle: boolean; droits: string[]; /** jour UTC de la lecture */ jour: string };
+export type EtatGarde = { etat: string; offre: OffrePayante | null; fin: string | null; droits: string[]; /** jour UTC de la lecture */ jour: string };
 
 export async function garderEtat(idb: IDBFactory, id: string, e: EtatGarde): Promise<void> {
   const b = base(idb);
@@ -178,17 +184,17 @@ export async function lireEtatGarde(idb: IDBFactory, id: string): Promise<EtatGa
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv, additionalData: utf8(AAD_ETAT + rid) }, key, rec.ct));
     const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
     pt.fill(0);
+    // Un état gardé avant D42-44 porte encore `renouvelle` : ignoré.
     if (
       typeof o.etat !== "string" ||
       !(o.offre === null || o.offre === "plus" || o.offre === "pro") ||
       !(o.fin === null || typeof o.fin === "string") ||
-      typeof o.renouvelle !== "boolean" ||
       !Array.isArray(o.droits) ||
       !o.droits.every((d) => typeof d === "string") ||
       typeof o.jour !== "string"
     )
       return null;
-    return { etat: o.etat, offre: o.offre, fin: o.fin, renouvelle: o.renouvelle, droits: o.droits as string[], jour: o.jour };
+    return { etat: o.etat, offre: o.offre, fin: o.fin, droits: o.droits as string[], jour: o.jour };
   } catch {
     return null;
   }
@@ -268,11 +274,11 @@ export async function retirerJeton(idb: IDBFactory, id: string): Promise<void> {
 }
 
 /**
- * Suppression du compte (abonnement perdu) : les pass `ids` (et leur état gardé) quittent cet
+ * Suppression du compte (offre perdue) : les pass `ids` (et leur état gardé) quittent cet
  * appareil, avec tous les jetons gardés (rien ne dit de quel pass vient un jeton ; seuls des pass
  * payés en donnent). Une commande en attente, absente de `ids`, reste. Sans base : rien.
  */
-export async function oublierAbonnements(idb: IDBFactory, ids: readonly string[]): Promise<void> {
+export async function oublierPassEtJetons(idb: IDBFactory, ids: readonly string[]): Promise<void> {
   const b = base(idb);
   if (!(await b.exists().catch(() => false))) return;
   for (const id of ids) await oublier(idb, id);

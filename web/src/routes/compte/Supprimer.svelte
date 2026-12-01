@@ -1,21 +1,22 @@
 <script lang="ts">
   // Supprimer le compte (conception compte §21.12, §21.15.4 point 12 ; suppression simplifiée). Monté seulement avec __COMPTES__, depuis
   // la page Compte. Avant de confirmer, l'écran dit ce qui sera supprimé (salons créés, compte, et
-  // l'abonnement s'il y en a un), honnêtement, ce qui ne peut pas être garanti (messages dans les
+  // l'offre payée s'il y en a une), honnêtement, ce qui ne peut pas être garanti (messages dans les
   // salons d'autrui, partages en cours qui s'effacent à leur échéance, ce que d'autres ont reçu,
   // copies de sauvegarde). Décision du propriétaire du 28 novembre : supprimer le compte supprime
-  // TOUJOURS l'abonnement aussi (pass Plus ou Pro, accès offert, trouvé dans le coffre privé ou sur
-  // l'appareil : account/abonnements.ts), et efface toutes les données du site sur cet appareil
-  // (plus de case : l'appareil revient à zéro, Mes partages créés sans compte compris). Fenêtre (28 novembre) : liste courte de ce qui part, et avec un abonnement « Votre
-  // abonnement {offre}, valable jusqu'au {date}, s'arrête aujourd'hui » (« Aucun remboursement possible. », dernière
-  // ligne avec un abonnement payé, conception du paiement §5.5). Puis geste de passkey (session
-  // « récente », conception du compte par passkey §3.6), et suppression.ts : renouvellement arrêté,
-  // pass révoqué, compte supprimé, pass effacé. Abonnement impossible à arrêter (réseau) : rien
-  // n'est supprimé, le message le dit, « Réessayer » reprend sans nouveau geste. Fin : chaque
-  // passkey est signalée inconnue au gestionnaire là où c'est possible, et l'écran dit de la
-  // supprimer aussi du gestionnaire.
+  // TOUJOURS l'offre aussi (pass Plus ou Pro, accès offert, trouvé dans le coffre privé ou sur
+  // l'appareil : account/offres.ts), et efface toutes les données du site sur cet appareil
+  // (plus de case : l'appareil revient à zéro, Mes partages créés sans compte compris). Fenêtre
+  // (28 novembre) : liste courte de ce qui part, et avec une offre « Votre offre {offre}, valable
+  // jusqu'au {date}, s'arrête aujourd'hui » (« Aucun remboursement possible. », dernière ligne
+  // avec une offre payée, conception du paiement §5.5). Puis geste de passkey (session
+  // « récente », conception du compte par passkey §3.6), et suppression.ts : pass révoqué, compte
+  // supprimé, pass effacé (rien d'autre à arrêter : un achat = une période, D42-44). Pass
+  // impossible à révoquer (réseau) : rien n'est supprimé, le message le dit, « Réessayer » reprend
+  // sans nouveau geste. Fin : chaque passkey est signalée inconnue au gestionnaire là où c'est
+  // possible, et l'écran dit de la supprimer aussi du gestionnaire.
   import { untrack } from "svelte";
-  import { abonnements as abonnementsDuCompte, account, confirmerParPasskey, ErreurAbonnement, preparerReauth, supprimerTout, type Abonnement, type EtatServeur, type Progres } from "../../account/session.svelte";
+  import { account, confirmerParPasskey, ErreurPass, offresDuCompte, preparerReauth, supprimerTout, type OffreCompte, type EtatServeur, type Progres } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
@@ -28,7 +29,7 @@
   type Props = { etat: EtatServeur | null; onretour: () => void };
   let { etat, onretour }: Props = $props();
   let global = $state("");
-  /** L'abonnement n'a pas pu être arrêté : « Réessayer » reprend sans nouveau geste. */
+  /** Le pass n'a pas pu être révoqué : « Réessayer » reprend sans nouveau geste. */
   let reessayer = $state(false);
   let progres = $state.raw<Progres | null>(null);
   let fini = $state.raw<Extract<Progres, { etape: "fini" }> | null>(null);
@@ -45,18 +46,18 @@
   );
 
   // Offres du compte (coffre privé et appareil) : lecture locale (aucune requête).
-  let abonnements = $state.raw<Abonnement[]>([]);
+  let offres = $state.raw<OffreCompte[]>([]);
   $effect(() =>
-    untrack(() => void abonnementsDuCompte().then((l) => (abonnements = l)).catch(() => undefined)),
+    untrack(() => void offresDuCompte().then((l) => (offres = l)).catch(() => undefined)),
   );
   /** Dernier jour valable (`fin` exclue) en toutes lettres. */
   const jusqua = (fin: string) => new Intl.DateTimeFormat(getLang(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(Date.parse(fin + "T00:00:00Z") - 86_400_000));
-  const nomOffre = (a: Abonnement) => t(a.offre === "pro" ? "paid.badge.pro" : "paid.badge.plus");
-  const perte = (a: Abonnement) =>
+  const nomOffre = (a: OffreCompte) => t(a.offre === "pro" ? "paid.badge.pro" : "paid.badge.plus");
+  const perte = (a: OffreCompte) =>
     t(a.offert ? (a.fin ? "account.delete.sub.lose.gift" : "account.delete.sub.lose.gift.nodate") : a.fin ? "account.delete.sub.lose" : "account.delete.sub.lose.nodate", { offre: nomOffre(a), date: a.fin ? jusqua(a.fin) : "" });
   let confirmer = $state(false);
 
-  const enCours = $derived(progres?.etape === "abonnement" ? t("account.delete.progressSub") : progres?.etape === "compte" ? t("account.delete.progressAccount") : "");
+  const enCours = $derived(progres?.etape === "pass" ? t("account.delete.progressSub") : progres?.etape === "compte" ? t("account.delete.progressAccount") : "");
 
   async function supprimer() {
     global = "";
@@ -69,7 +70,7 @@
     }
     await suite();
   }
-  /** Après le geste : abonnement arrêté, puis compte supprimé (suppression.ts). */
+  /** Après le geste : pass révoqué, puis compte supprimé (suppression.ts). */
   async function suite() {
     global = "";
     reessayer = false;
@@ -78,12 +79,12 @@
         if (p.etape === "fini") fini = p;
         else {
           progres = p;
-          announce(p.etape === "abonnement" ? t("account.delete.progressSub") : t("account.delete.progressAccount"));
+          announce(p.etape === "pass" ? t("account.delete.progressSub") : t("account.delete.progressAccount"));
         }
       }
     } catch (e) {
       progres = null;
-      if (e instanceof ErreurAbonnement) {
+      if (e instanceof ErreurPass) {
         reessayer = true;
         global = t("account.delete.sub.error");
         announce(global);
@@ -115,8 +116,8 @@
         <li>{t("account.delete.salons", { n: salons })}</li>
         <li>{t("account.delete.account")}</li>
         <li>{t("account.delete.device.all")}</li>
-        {#each abonnements as a, i (i)}
-          <li data-delete-sub-item>{t(a.offert ? "account.delete.sub.item.gift" : a.renouvelle ? "account.delete.sub.item" : "account.delete.sub.item.once", { offre: nomOffre(a) })}</li>
+        {#each offres as a, i (i)}
+          <li data-delete-sub-item>{t(a.offert ? "account.delete.sub.item.gift" : "account.delete.sub.item.once", { offre: nomOffre(a) })}</li>
         {/each}
       </ul>
     </div>
@@ -144,8 +145,8 @@
       </div>
     </form>
   </Cadre>
-  <!-- Fenêtre (28 novembre) : ce qui part, en liste courte ; l'abonnement à part, en évidence ;
-       « Aucun remboursement possible. » en dernière ligne s'il y a un abonnement payé. -->
+  <!-- Fenêtre (28 novembre) : ce qui part, en liste courte ; l'offre à part, en évidence ;
+       « Aucun remboursement possible. » en dernière ligne s'il y a une offre payée. -->
   <ConfirmDialog bind:open={confirmer} title={t("account.delete.confirm.title")} yesLabel={t("account.delete.yes")} noLabel={t("account.delete.no")} danger onyes={supprimer}>
     <div class="fen" data-delete-dialog>
       <p class="msg">{t("account.delete.will")}</p>
@@ -154,14 +155,13 @@
         {#if salons > 0}<li>{t("account.delete.item.salons", { n: salons })}</li>{/if}
         <li data-delete-device>{t("account.delete.item.device")}</li>
       </ul>
-      {#each abonnements as a, i (i)}
+      {#each offres as a, i (i)}
         <div class="perte" data-delete-sub>
           <p class="warn">{perte(a)}</p>
-          {#if a.renouvelle}<p class="note">{t("account.delete.sub.stops")}</p>{/if}
         </div>
       {/each}
       <p class="msg fin">{t("account.delete.final")}</p>
-      {#if abonnements.some((a) => !a.offert)}<p class="msg fin" data-delete-refund>{t("account.delete.sub.refund")}</p>{/if}
+      {#if offres.some((a) => !a.offert)}<p class="msg fin" data-delete-refund>{t("account.delete.sub.refund")}</p>{/if}
     </div>
   </ConfirmDialog>
 {/if}
@@ -187,8 +187,7 @@
     color: var(--warn);
     font-weight: 600;
   }
-  .msg,
-  .perte .note {
+  .msg {
     margin: 0;
   }
   .fen {

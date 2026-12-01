@@ -6,7 +6,7 @@
   // de la personne ne prouve rien.
   import { href } from "../app/router.svelte";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { lireEtat, lireOffre, resilier, type EtatPaiement } from "../paiement/api";
+  import { lireEtat, lireOffre, type EtatPaiement } from "../paiement/api";
   import { telechargerNote } from "../paiement/note";
   import { garder, garderEtat, idbDuNavigateur, lirePasses, oublier, oublierEtat, type PassGarde } from "../paiement/pass";
 
@@ -14,23 +14,22 @@
   const lang = $derived(getLang());
   let g = $state<PassGarde | null | undefined>(undefined); // undefined : lecture en cours
   let e = $state<EtatPaiement | null>(null);
-  let arret = $state<"rien" | "ok" | "erreur">("rien");
   const FINAUX: readonly EtatPaiement["etat"][] = ["payee", "non_aboutie", "anomalie", "revoquee", "inconnue"];
 
   $effect(() => {
     let vivant = true;
     let minuterie: ReturnType<typeof setTimeout> | undefined;
     const idb = idbDuNavigateur();
-    // Rien dans l'adresse (conception §2 point 5) : PayPal y ajoute son jeton de paiement
-    // (?token=…&PayerID=…) ; retiré de l'historique, jamais lu.
+    // Rien dans l'adresse (conception §2 point 5) : ce qu'un prestataire y ajouterait au retour
+    // est retiré de l'historique, jamais lu.
     if (location.search !== "" || location.hash !== "") history.replaceState(history.state, "", location.pathname);
     void (async () => {
       const tous = idb === null ? [] : await lirePasses(idb);
       if (!vivant) return;
-      // Commande en attente (retour de paiement), sinon l'abonnement le plus récent (arrêt du
-      // renouvellement à tout moment, lien de la page Offres), sinon le pass le plus récent.
+      // Commande en attente (retour de paiement), sinon le pass payé le plus récent (lien de la
+      // page Offres), sinon le pass le plus récent.
       // Un pass payé avant un accès offert (rangé par /pricing/gift) : cette page parle de paiement.
-      const cible = tous.find((x) => x.enAttente) ?? tous.find((x) => x.renouvelle) ?? tous.find((x) => x.moyen !== "offert") ?? tous[0] ?? null;
+      const cible = tous.find((x) => x.enAttente) ?? tous.find((x) => x.moyen !== "offert") ?? tous[0] ?? null;
       g = cible;
       if (cible === null || idb === null) return;
       let essais = 0;
@@ -63,15 +62,6 @@
   const jusqua = (fin: string) =>
     new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(Date.parse(fin + "T00:00:00Z") - 86400000));
 
-  async function arreter(): Promise<void> {
-    if (!g) return;
-    const r = await resilier(g.pass);
-    const idb = idbDuNavigateur();
-    if (idb) await oublierEtat(idb, g.id).catch(() => {});
-    arret = r === "erreur" ? "erreur" : "ok";
-    if (r !== "erreur" && e) e = { ...e, renouvelle: false };
-  }
-
   // Note de vente (conception §9.3, S4) : assemblée ici ; seul GET /api/payment est lu (régime
   // de TVA, public), rien n'est envoyé.
   let noteErr = $state(false);
@@ -84,7 +74,7 @@
       noteErr = true;
       return;
     }
-    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, renouvelle: x.renouvelle, moyen: x.moyen, pays: x.pays, cree: x.cree, fin: e.fin, tva: o.tva, maintenant: Date.now() });
+    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, pays: x.pays, cree: x.cree, fin: e.fin, tva: o.tva, maintenant: Date.now() });
   }
 
   async function oublierCommande(): Promise<void> {
@@ -108,15 +98,8 @@
     <h2>{t("offers.ret.paid")}</h2>
     <p class="body">{t("offers.ret.paid.body", { tier: t(`paid.badge.${e.offre ?? "plus"}`), date: e.fin ? jusqua(e.fin) : "" })}</p>
     <p class="body">{t("offers.ret.use", { tier: t(`paid.badge.${e.offre ?? "plus"}`) })}</p>
-    {#if e.renouvelle}
-      <p class="body">{t("offers.ret.renew")}</p>
-      <button type="button" class="act" onclick={arreter} data-stop>{t("offers.ret.stop")}</button>
-      <!-- Avec un compte, l'abonnement se gère aussi dans la page Compte (28 novembre) ; ce bouton
-           reste pour qui a payé sans compte (le pass n'est alors que sur cet appareil). -->
-      {#if __COMPTES__}<p class="body" data-stop-account><a href={href("/account")}>{t("offers.ret.account")}</a></p>{/if}
-    {/if}
-    {#if arret === "ok"}<p class="body" data-stopped>{t("offers.ret.stopped")}</p>{/if}
-    {#if arret === "erreur"}<p class="err" role="alert">{t("offers.ret.stop.err")}</p>{/if}
+    <!-- Paiement unique (D42-44) : rien n'est reconduit, rien à arrêter. -->
+    {#if g && g.moyen !== "offert"}<p class="body" data-once>{t("offers.ret.once")}</p>{/if}
     {#if g && e.fin && g.moyen !== "offert"}
       <button type="button" class="act" onclick={noteDeVente} data-note>{t("offers.ret.note")}</button>
       <p class="body">{t("offers.ret.note.hint")}</p>

@@ -18,7 +18,7 @@ readonly SECRETS_ETC=/etc/shhdrop
 
 # Secrets que seul le propriétaire possède (deploy/secret.sh), puis ceux que la machine tire
 # elle-même. Ordre de « deploy/secret.sh --liste » et de deploy/etat.sh.
-readonly SECRETS_SAISIS="shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn alerte_smtp_mdp alerte_github_jeton"
+readonly SECRETS_SAISIS="shh_nowpayments_cle shh_nowpayments_ipn alerte_smtp_mdp alerte_github_jeton"
 readonly SECRETS_TIRES="shh_comptes_cle shh_salons_cle shh_turn_secret preprod-jeton"
 
 # fiche_secret <nom> : pose s_fichier, s_proprio (uid:gid), s_mode (sans le 0 de tête, comme
@@ -26,9 +26,6 @@ readonly SECRETS_TIRES="shh_comptes_cle shh_salons_cle shh_turn_secret preprod-j
 fiche_secret() {
 	s_proprio=65532:65532 s_mode=400 s_fichier=${secrets:-?}/$1
 	case $1 in
-	shh_stripe_cle) s_quoi="Stripe : clé secrète (sk_… ou rk_…)" ;;
-	shh_stripe_webhook) s_quoi="Stripe : secret de signature du webhook (whsec_…)" ;;
-	shh_paypal_secret) s_quoi="PayPal : « Secret » de l'application" ;;
 	shh_nowpayments_cle) s_quoi="NOWPayments : clé d'API" ;;
 	shh_nowpayments_ipn) s_quoi="NOWPayments : secret IPN" ;;
 	alerte_smtp_mdp) s_quoi="alertes : mot de passe SMTP" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
@@ -168,11 +165,10 @@ tirer_secret() {
 	fi
 }
 
-# verifier_format <nom> <valeur> <essai 0|1> : 0 si la valeur a la forme attendue pour ce secret ;
-# sinon la raison sur la sortie d'erreur (jamais la valeur), et 1. essai : clés de test (bacs à
-# sable) ou réelles, comme le serveur (server/internal/paiement/secrets.go).
+# verifier_format <nom> <valeur> : 0 si la valeur a la forme attendue pour ce secret ;
+# sinon la raison sur la sortie d'erreur (jamais la valeur), et 1.
 verifier_format() {
-	local nom=$1 v=$2 essai=$3 mode
+	local nom=$1 v=$2
 	if [ "$nom" = alerte_smtp_mdp ]; then
 		# Écrit tel quel dans la configuration de curl (alerte.sh, user = "…:…") : ni guillemet
 		# ni barre oblique inverse, qui la casseraient.
@@ -192,38 +188,6 @@ verifier_format() {
 		return 1
 	fi
 	case $nom in
-	shh_stripe_cle)
-		mode='live'
-		if [ "$essai" = 1 ]; then mode='test'; fi
-		if [[ $v == pk_* ]]; then
-			echo "c'est la clé publique (pk_…) : il faut la clé secrète (sk_$mode…) ou restreinte (rk_$mode…)" >&2
-			return 1
-		fi
-		if [[ $v == whsec_* ]]; then
-			echo "c'est le secret du webhook (whsec_…) : il va dans shh_stripe_webhook" >&2
-			return 1
-		fi
-		if ! [[ $v =~ ^[sr]k_${mode}_[A-Za-z0-9]{10,}$ ]]; then
-			if [ "$essai" = 1 ]; then
-				echo "clé de TEST attendue (sk_test_… ou rk_test_…) : la préproduction est en essai (SHH_PREPROD_PAIEMENT_ESSAI=1)" >&2
-			else
-				echo "clé RÉELLE attendue (sk_live_… ou rk_live_…) : le paiement n'est pas en essai. Pour essayer avec une clé de test : SHH_PREPROD_PAIEMENT=1 et SHH_PREPROD_PAIEMENT_ESSAI=1 dans deploy/.env d'abord (README §13.4)" >&2
-			fi
-			return 1
-		fi
-		;;
-	shh_stripe_webhook)
-		[[ $v =~ ^whsec_[A-Za-z0-9]{10,}$ ]] || {
-			echo "secret de signature du webhook attendu (whsec_…)" >&2
-			return 1
-		}
-		;;
-	shh_paypal_secret)
-		[[ $v =~ ^[A-Za-z0-9_-]{20,}$ ]] || {
-			echo "« Secret » de l'application PayPal attendu (lettres, chiffres, - et _, 20 au moins)" >&2
-			return 1
-		}
-		;;
 	shh_nowpayments_cle)
 		[[ $v =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$ ]] && [ "${#v}" -ge 16 ] || {
 			echo "clé d'API NOWPayments attendue (groupes de lettres et de chiffres séparés par des -)" >&2

@@ -27,8 +27,9 @@
 # compose.yaml) : clé vérifiée avant l'installation, SHH_DOMAIN exigé à shhgone.com (rp.id des
 # passkeys, définitif) ; aucun e-mail, aucun relais (une ancienne variable SHH_SMTP_* ou
 # SHH_MAIL_FROM, ou un ancien secret shh_smtp_mdp, fait refuser l'installation). Paiement
-# activé (SHH_PAIEMENT: "1") : un relais par prestataire dont les secrets sont dans
-# <SHH_DATA_ROOT>/secrets (README §13).
+# activé (SHH_PAIEMENT: "1") : le relais de NOWPayments, dont les secrets sont dans
+# <SHH_DATA_ROOT>/secrets (README §13) ; une ancienne variable ou un ancien secret de Stripe ou
+# de PayPal, retirés, fait refuser l'installation.
 # État : deploy/.release (empreinte en service) et deploy/.release.prev (la précédente), leurs
 # versions dans deploy/.release.version et deploy/.release.prev.version, leurs commits dans
 # deploy/.release.commit et deploy/.release.prev.commit ; manifestes vérifiés dans

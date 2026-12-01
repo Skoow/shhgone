@@ -64,10 +64,20 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     (document.querySelector('[data-tier="plus"] .big') as HTMLElement).click();
     flushSync();
     const sum = document.querySelector("[data-summary]")!;
-    expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Mensuel · ${PAID.plus.month} € / mois`));
+    expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un mois · ${PAID.plus.month} €`));
+    // Paiement unique en cryptomonnaie (D42-44) : dit dans le récapitulatif, jamais « abonnement ».
+    expect(n(sum.querySelector("[data-once]")!.textContent)).toBe("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
     expect(sum.querySelectorAll(".adds li")).toHaveLength(4);
     expect(pay.disabled).toBe(true);
     expect(document.querySelector("[data-waiver]")!.closest("[data-summary]")).toBe(sum);
+    // Un seul moyen, sans choix à faire : ni carte, ni PayPal, ni choix de renouvellement.
+    expect([...document.querySelectorAll("[data-means]")].map((m) => [m.getAttribute("data-means"), n(m.textContent)])).toEqual([["crypto", "Cryptomonnaie Paiement unique pour la durée choisie"]]);
+    expect(document.querySelector("[data-means] input, [data-renew]")).toBeNull();
+    expect(document.querySelector("[data-checkout]")!.textContent).not.toMatch(/abonnement|renouvel|carte bancaire|PayPal|Stripe/iu);
+    (document.querySelectorAll<HTMLInputElement>("[data-billing] input")[1]!).click();
+    flushSync();
+    expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un an · ${PAID.plus.year} €`));
+    expect(document.querySelector("[data-renew]")).toBeNull();
     // Plus de questions fréquentes sur la page Offres (retirées le 25 novembre).
     expect(document.querySelector(".ofaq, details")).toBeNull();
   });

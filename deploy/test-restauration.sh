@@ -265,14 +265,14 @@ check "avec une autre clé du serveur : connexion et récupération réussies (l
 arreter
 
 # --- 7. paiements.db ---------------------------------------------------------------------------------
-printf 'sk_test_restauration' >"$racine/secrets/stripe_cle"
-printf 'whsec_restauration' >"$racine/secrets/stripe_webhook"
-chown 65532:65532 "$racine/secrets/stripe_cle" "$racine/secrets/stripe_webhook"
-chmod 0400 "$racine/secrets/stripe_cle" "$racine/secrets/stripe_webhook"
+printf 'ABC1DEF-GHI2JKL-MNO3PQR-STU4VWX' >"$racine/secrets/nowpayments_cle"
+printf 'ipnDeRestauration0123456789' >"$racine/secrets/nowpayments_ipn"
+chown 65532:65532 "$racine/secrets/nowpayments_cle" "$racine/secrets/nowpayments_ipn"
+chmod 0400 "$racine/secrets/nowpayments_cle" "$racine/secrets/nowpayments_ipn"
 : >"$work/srv.stdout"
 env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
-	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 SHH_TVA=oss \
-	SHH_STRIPE_CLE_FILE="$racine/secrets/stripe_cle" SHH_STRIPE_WEBHOOK_FILE="$racine/secrets/stripe_webhook" \
+	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 SHH_TVA=franchise \
+	SHH_NOWPAYMENTS_CLE_FILE="$racine/secrets/nowpayments_cle" SHH_NOWPAYMENTS_IPN_FILE="$racine/secrets/nowpayments_ipn" \
 	setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 	>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 pid_srv=$!

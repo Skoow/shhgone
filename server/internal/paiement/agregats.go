@@ -12,13 +12,12 @@ import (
 // Aucun montant, même agrégé : le chiffre d'affaires se lit chez le prestataire, jamais ici (le
 // serveur ne garde aucun montant, conception du paiement §5.1).
 
-// indiceDe : indice des compteurs du prestataire pr, son Moyen (1 Stripe, 2 PayPal,
-// 3 NOWPayments) ; 0 : révocation à la main (shhdrop admin paiement revoquer).
+// indiceDe : indice des compteurs du prestataire pr, son Moyen (3 : crypto) ; 0 : révocation à la main (shhdrop admin paiement revoquer).
 func indiceDe(pr Prestataire) int {
 	if _, ok := pr.(revocateur); ok {
 		return 0
 	}
-	if m := pr.Moyen(); m >= Carte && m <= Crypto {
+	if m := pr.Moyen(); m == Crypto {
 		return int(m)
 	}
 	return 0
@@ -32,10 +31,8 @@ type compteursPrestataire struct {
 	commandes, credits, anomalies, revocations, refuses atomic.Int64
 }
 
-// inactifs : renouvellements arrêtés par la règle des 12 mois sans jeton (inactifs.go).
 type compteurs struct {
-	par      [4]compteursPrestataire
-	inactifs atomic.Int64
+	par [4]compteursPrestataire
 }
 
 func (c *compteurs) refuse(pr Prestataire) { c.par[indiceDe(pr)].refuses.Add(1) }
@@ -89,25 +86,19 @@ type AgregatsPrestataire struct {
 type Agregats struct {
 	// Suspendu : ventes suspendues par l'exploitant (jusqu'au prochain démarrage).
 	Suspendu bool `json:"ventes_suspendues"`
-	// Stripe, PayPal, NOWPayments ; RevocationsMain : shhdrop admin paiement revoquer.
-	Stripe          AgregatsPrestataire `json:"stripe"`
-	PayPal          AgregatsPrestataire `json:"paypal"`
+	// NOWPayments (seul prestataire, D42-44) ; RevocationsMain : shhdrop admin paiement revoquer.
 	NOWPayments     AgregatsPrestataire `json:"nowpayments"`
 	RevocationsMain int64               `json:"revocations_a_la_main"`
-	// ArretsInactifs : renouvellements arrêtés depuis le démarrage par la règle des 12 mois sans
-	// jeton (conception du paiement §6.4).
-	ArretsInactifs int64 `json:"renouvellements_arretes_inactifs"`
 	// Lus à l'instant dans paiements.db : pass payés valables (non révoqués, non échus) par
 	// offre ; pass payés révoqués encore gardés ; accès offerts valables (comptés à part : ni
-	// vendus ni payés) ; commandes en attente de paiement (gardées 7 jours) ; abonnements payés
-	// qui se renouvellent ; anomalies gardées pour les litiges.
-	PassPlus       int `json:"pass_plus"`
-	PassPro        int `json:"pass_pro"`
-	PassRevoques   int `json:"pass_revoques"`
-	AccesOfferts   int `json:"acces_offerts"`
-	EnAttente      int `json:"commandes_en_attente"`
-	Renouvellement int `json:"abonnements_renouveles"`
-	AnomaliesBase  int `json:"anomalies_gardees"`
+	// vendus ni payés) ; commandes en attente de paiement (gardées 7 jours) ; anomalies gardées
+	// pour les litiges.
+	PassPlus      int `json:"pass_plus"`
+	PassPro       int `json:"pass_pro"`
+	PassRevoques  int `json:"pass_revoques"`
+	AccesOfferts  int `json:"acces_offerts"`
+	EnAttente     int `json:"commandes_en_attente"`
+	AnomaliesBase int `json:"anomalies_gardees"`
 	// Recentes, RecentesMax : commandes créées ces 4 dernières heures (compteur en mémoire) et
 	// plafond des commandes en attente récentes (§8) ; au plafond, les ventes répondent 503.
 	Recentes    int64 `json:"commandes_recentes"`
@@ -130,8 +121,7 @@ func (s *Service) prestataire(m Moyen) AgregatsPrestataire {
 func (s *Service) Agregats() (Agregats, error) {
 	now := s.now()
 	auj := jourDe(now)
-	a := Agregats{Suspendu: s.suspendu.Load(), Stripe: s.prestataire(Carte), PayPal: s.prestataire(PayPal),
-		NOWPayments: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(), ArretsInactifs: s.cpt.inactifs.Load(),
+	a := Agregats{Suspendu: s.suspendu.Load(), NOWPayments: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
 		Recentes: s.nRecentes(now), RecentesMax: maxEnAttente, JetonsActif: s.jetons != nil}
 	if err := s.db.QueryRow(`SELECT coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=1), 0),
 		coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=2), 0), coalesce(sum(offert=0 AND revoque=1), 0),
@@ -139,9 +129,8 @@ func (s *Service) Agregats() (Agregats, error) {
 		&a.PassPlus, &a.PassPro, &a.PassRevoques, &a.AccesOfferts); err != nil {
 		return Agregats{}, err
 	}
-	if err := s.db.QueryRow(`SELECT coalesce(sum(etat=?1), 0), coalesce(sum(etat=?2 AND renouvelle=1), 0),
-		coalesce(sum(etat=?3), 0) FROM commandes`, etatAttente, etatPayee, etatAnomalie).Scan(
-		&a.EnAttente, &a.Renouvellement, &a.AnomaliesBase); err != nil {
+	if err := s.db.QueryRow(`SELECT coalesce(sum(etat=?1), 0), coalesce(sum(etat=?2), 0) FROM commandes`, etatAttente, etatAnomalie).Scan(
+		&a.EnAttente, &a.AnomaliesBase); err != nil {
 		return Agregats{}, err
 	}
 	if j := s.jetons; j != nil {

@@ -9,7 +9,7 @@ const MAINTENANT = new Date("2026-11-24T10:00:00Z");
 
 async function pass(idb: IDBFactory, p: Partial<PassGarde> = {}): Promise<string> {
   const id = nouvelId();
-  await garder(idb, { id, pass: tirerPass(), offre: "plus", jours: 30, renouvelle: true, moyen: "carte", enAttente: false, cree: 1, ...p });
+  await garder(idb, { id, pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 1, ...p });
   return id;
 }
 
@@ -31,7 +31,7 @@ describe("offresAppel : lu sur l'appareil seulement", () => {
   it("état gardé : échu, révoqué ou sans le droit d'appel → ne compte pas ; payé → compte", async () => {
     const idb = fakeIndexedDB();
     const id = await pass(idb);
-    const etat = { etat: "payee", offre: "plus" as const, fin: "2026-12-20", renouvelle: true, droits: ["partage_plus", "appel_audio", "appel_video"], jour: "2026-11-24" };
+    const etat = { etat: "payee", offre: "plus" as const, fin: "2026-12-20", droits: ["partage_plus", "appel_audio", "appel_video"], jour: "2026-11-24" };
     await garderEtat(idb, id, etat);
     expect(await offresAppel(idb, MAINTENANT)).toEqual(["plus"]);
     await garderEtat(idb, id, { ...etat, fin: "2026-11-24" });
@@ -45,9 +45,9 @@ describe("offresAppel : lu sur l'appareil seulement", () => {
   it("commande en attente sur l'appareil, déjà dite payée par le serveur (état gardé) : compte", async () => {
     const idb = fakeIndexedDB();
     const id = await pass(idb, { enAttente: true });
-    await garderEtat(idb, id, { etat: "attente", offre: "plus", fin: null, renouvelle: false, droits: [], jour: "2026-11-24" });
+    await garderEtat(idb, id, { etat: "attente", offre: "plus", fin: null, droits: [], jour: "2026-11-24" });
     expect(await offresAppel(idb, MAINTENANT)).toEqual([]);
-    await garderEtat(idb, id, { etat: "payee", offre: "plus", fin: "2026-12-20", renouvelle: true, droits: ["partage_plus", "appel_audio", "appel_video"], jour: "2026-11-24" });
+    await garderEtat(idb, id, { etat: "payee", offre: "plus", fin: "2026-12-20", droits: ["partage_plus", "appel_audio", "appel_video"], jour: "2026-11-24" });
     expect(await offresAppel(idb, MAINTENANT)).toEqual(["plus"]);
   });
 });

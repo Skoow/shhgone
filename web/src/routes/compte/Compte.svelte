@@ -2,7 +2,7 @@
   // Compte (/account ; conception compte §21.15.3, §21.15.4) : Profil et Paramètres réunis en une
   // page (25 novembre ; « /account/profile » y mène, app/router.svelte.ts). Monté seulement avec
   // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
-  // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'abonnement),
+  // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'offre),
   // Passkeys, Clé de récupération, Appareils, Confidentialité, Vos données ; puis
   // « Se déconnecter » (seul endroit du site) et « Supprimer le compte » (écran dédié, sans
   // changer l'adresse). Pas de choix de langue : elle suit le navigateur (detectLang). Aucun

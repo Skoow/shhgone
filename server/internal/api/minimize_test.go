@@ -32,11 +32,11 @@ var salonHeaders = []string{"X-Shh-Membre", "X-Shh-Piece", "X-Shh-Access-New"}
 // gardé ni recopié : le serveur n'en garde que SHA-256.
 var compteHeaders = []string{"X-Shh-Session"}
 
-// paiementHeaders : pass au porteur et en-têtes de signature des prestataires (conception du
-// paiement §4, §5.2), lus seulement dans handlers_paiement.go, qui copie les seconds dans un
+// paiementHeaders : pass au porteur et en-tête de signature du prestataire (conception du
+// paiement §4, §5.2), lus seulement dans handlers_paiement.go, qui copie le second dans un
 // en-tête neuf donné au prestataire ; le pass n'est jamais gardé (seule son empreinte Q l'est).
-var paiementHeaders = []string{"X-Shh-Pass", "Stripe-Signature", "Paypal-Auth-Algo", "Paypal-Cert-Url", "Paypal-Transmission-Id",
-	"Paypal-Transmission-Sig", "Paypal-Transmission-Time", "X-Nowpayments-Sig"}
+// D42-44 : plus que X-Nowpayments-Sig (Stripe-Signature et les Paypal-* retirés).
+var paiementHeaders = []string{"X-Shh-Pass", "X-Nowpayments-Sig"}
 
 // gardeHeaders : origine de la requête et type du corps, lus seulement dans api.go (guard,
 // crossSite, jsonType) pour refuser les requêtes d'un autre site ; seulement comparés à une

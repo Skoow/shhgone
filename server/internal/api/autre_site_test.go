@@ -56,7 +56,7 @@ func TestAutreSiteRefuse(t *testing.T) {
 			t.Fatalf("Sec-Fetch-Site %q : %d", v, w.Code)
 		}
 	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`),
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`),
 		hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}}); w.Code == 403 {
 		t.Fatal("webhook refusé comme requête d'un autre site")
 	}
@@ -68,7 +68,7 @@ func TestWebhooksPlafondPropre(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "198.51.100.9:443"
 	for i := range limits.RequestsPerMin + 20 {
-		if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
+		if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
 			t.Fatalf("webhook %d : 429 (limite des requêtes ordinaires)", i+1)
 		}
 	}
@@ -76,9 +76,9 @@ func TestWebhooksPlafondPropre(t *testing.T) {
 		t.Fatal("les webhooks ont pris sur les requêtes ordinaires")
 	}
 	for range limits.WebhooksPerMin {
-		e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)})
+		e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)})
 	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
 		t.Fatal("plafond des webhooks sans effet :", w.Code)
 	}
 }

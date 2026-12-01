@@ -1,12 +1,12 @@
 // Suppression totale du compte (conception compte §21.12 « suppression simplifiée » ; décision du
-// propriétaire du 28 novembre : l'abonnement part toujours avec le compte). Ordre exact : pour
-// chaque pass, (a) arrêt du renouvellement (pas pour un accès offert), (b) révocation ; puis
-// (c) POST supprimer, l'appareil oublie le compte, (d) les pass et jetons quittent l'appareil ;
-// enfin effacement de toutes les données du site sur l'appareil (toujours). Échec de (a) ou (b) :
+// propriétaire du 28 novembre : l'offre payée part toujours avec le compte). Ordre exact : (a)
+// révocation de chaque pass (rien d'autre à arrêter : un achat = une période, D42-44) ; puis
+// (b) POST supprimer, l'appareil oublie le compte, (c) les pass et jetons quittent l'appareil ;
+// enfin effacement de toutes les données du site sur l'appareil (toujours). Échec de (a) :
 // rien n'est supprimé. Aucun partage n'est détruit ici (spec §33).
 import { describe, expect, it, vi } from "vitest";
 import type { PassGarde } from "../paiement/pass";
-import { ErreurAbonnement, supprimerTout, type Progres } from "./suppression";
+import { ErreurPass, supprimerTout, type Progres } from "./suppression";
 
 async function tout(it: AsyncIterable<Progres>): Promise<Progres[]> {
   const out: Progres[] = [];
@@ -14,7 +14,7 @@ async function tout(it: AsyncIterable<Progres>): Promise<Progres[]> {
   return out;
 }
 
-const pass = (id: string, moyen: PassGarde["moyen"], n: number): PassGarde => ({ id, pass: new Uint8Array(32).fill(n), offre: moyen === "offert" ? "pro" : "plus", jours: 30, renouvelle: true, moyen, enAttente: false, cree: n });
+const pass = (id: string, moyen: PassGarde["moyen"], n: number): PassGarde => ({ id, pass: new Uint8Array(32).fill(n), offre: moyen === "offert" ? "pro" : "plus", jours: 30, moyen, enAttente: false, cree: n });
 
 describe("supprimerTout", () => {
   function deps(passes: PassGarde[] = []) {
@@ -24,8 +24,7 @@ describe("supprimerTout", () => {
       d: {
         avant: vi.fn(async () => void log.push("avant")),
         passes: vi.fn(async () => passes),
-        resilier: vi.fn(async (p: Uint8Array) => (log.push(`resilier ${p[0]}`), "ok" as "ok" | "aucun" | "erreur")),
-        revoquer: vi.fn(async (p: Uint8Array) => (log.push(`revoquer ${p[0]}`), "ok" as "ok" | "renouvellement" | "erreur")),
+        revoquer: vi.fn(async (p: Uint8Array) => (log.push(`revoquer ${p[0]}`), "ok" as "ok" | "erreur")),
         supprimerCompte: vi.fn(async () => (log.push("supprimer"), 2)),
         oublierCompte: vi.fn(async () => void log.push("oublier compte")),
         oublierPass: vi.fn(async (ids: readonly string[]) => void log.push(`oublier pass ${ids.join(",")}`)),
@@ -34,46 +33,44 @@ describe("supprimerTout", () => {
     };
   }
 
-  it("sans abonnement : ordre exact ; fin : salons fermés ; aucune requête de pass", async () => {
+  it("sans offre payée : ordre exact ; fin : salons fermés ; aucune requête de pass", async () => {
     const { d, log } = deps();
     const p = await tout(supprimerTout(d));
     expect(log).toEqual(["avant", "supprimer", "oublier compte", "effacer appareil"]);
     expect(p).toEqual([{ etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
-    expect(d.resilier).not.toHaveBeenCalled();
     expect(d.revoquer).not.toHaveBeenCalled();
   });
 
-  it("avec abonnement payé et accès offert : renouvellement arrêté, pass révoqués, PUIS compte supprimé, puis pass effacés", async () => {
-    const { d, log } = deps([pass("A", "carte", 1), pass("B", "offert", 2)]);
+  it("avec pass payé, pass d'avant D42-44 et accès offert : pass révoqués (rien d'autre), PUIS compte supprimé, puis pass effacés", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2), pass("C", "carte", 3)]);
     const p = await tout(supprimerTout(d));
-    expect(log).toEqual(["avant", "resilier 1", "revoquer 1", "revoquer 2", "supprimer", "oublier compte", "oublier pass A,B", "effacer appareil"]);
-    expect(p).toEqual([{ etape: "abonnement" }, { etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
+    expect(log).toEqual(["avant", "revoquer 1", "revoquer 2", "revoquer 3", "supprimer", "oublier compte", "oublier pass A,B,C", "effacer appareil"]);
+    expect(p).toEqual([{ etape: "pass" }, { etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
   });
 
-  it("pas d'abonnement en cours chez le prestataire (« aucun ») : la révocation suit", async () => {
-    const { d, log } = deps([pass("A", "paypal", 1)]);
-    d.resilier.mockImplementationOnce(async () => (log.push("resilier 1"), "aucun"));
+  it("révocation impossible (réseau, serveur) : rien n'est supprimé, ErreurPass ; les pass suivants ne sont pas touchés", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2)]);
+    d.revoquer.mockResolvedValueOnce("erreur");
+    await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurPass);
+    expect(log).toEqual(["avant"]);
+    expect(d.revoquer).toHaveBeenCalledTimes(1);
+    expect(d.supprimerCompte).not.toHaveBeenCalled();
+    expect(d.oublierCompte).not.toHaveBeenCalled();
+    expect(d.oublierPass).not.toHaveBeenCalled();
+    expect(d.effacerAppareil).not.toHaveBeenCalled();
+  });
+
+  it("réessai après un échec : la révocation reprend depuis le début (idempotente), puis tout part", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1)]);
+    d.revoquer.mockResolvedValueOnce("erreur");
+    await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurPass);
+    log.length = 0;
     await tout(supprimerTout(d));
-    expect(log).toEqual(["avant", "resilier 1", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
+    expect(log).toEqual(["avant", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
   });
-
-  for (const [cas, regler] of [
-    ["arrêt du renouvellement impossible (réseau)", (d: ReturnType<typeof deps>["d"]) => d.resilier.mockResolvedValueOnce("erreur")],
-    ["révocation impossible (réseau)", (d: ReturnType<typeof deps>["d"]) => d.revoquer.mockResolvedValueOnce("erreur")],
-    ["révocation refusée (renouvellement encore en cours)", (d: ReturnType<typeof deps>["d"]) => d.revoquer.mockResolvedValueOnce("renouvellement")],
-  ] as const)
-    it(`${cas} : rien n'est supprimé, ErreurAbonnement`, async () => {
-      const { d } = deps([pass("A", "carte", 1)]);
-      regler(d);
-      await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurAbonnement);
-      expect(d.supprimerCompte).not.toHaveBeenCalled();
-      expect(d.oublierCompte).not.toHaveBeenCalled();
-      expect(d.oublierPass).not.toHaveBeenCalled();
-      expect(d.effacerAppareil).not.toHaveBeenCalled();
-    });
 
   it("refus avant (attente après une récupération, réseau) : rien n'est supprimé, aucun pass touché", async () => {
-    const { d, log } = deps([pass("A", "carte", 1)]);
+    const { d, log } = deps([pass("A", "crypto", 1)]);
     d.avant.mockRejectedValueOnce(Object.assign(new Error("attente"), { code: "attente" }));
     await expect(tout(supprimerTout(d))).rejects.toThrow("attente");
     expect(log).toEqual([]);

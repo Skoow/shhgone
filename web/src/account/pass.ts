@@ -11,10 +11,14 @@ import type { CoffrePrive, EntreePrivee } from "./vaults";
 /** Entrée du coffre : identifiant de l'enregistrement de l'appareil, pass, formule et pays déclaré (note de vente). */
 export function passEnEntree(g: PassGarde): EntreePrivee {
   const pays = paysDe(g.pays);
-  return { id: g.id, p: b64u(g.pass), offre: g.offre, jours: g.jours, renouvelle: g.renouvelle, moyen: g.moyen, cree: g.cree, ...(pays ? { pays } : {}) };
+  return { id: g.id, p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, cree: g.cree, ...(pays ? { pays } : {}) };
 }
 
-/** Pass lu dans le coffre ; null s'il est mal formé (ignoré, jamais une erreur de session). */
+/**
+ * Pass lu dans le coffre ; null s'il est mal formé (ignoré, jamais une erreur de session). Une
+ * entrée écrite avant D42-44 porte encore `renouvelle` (ignoré) et peut porter le moyen « carte »
+ * ou « paypal » (accepté à la lecture, ORIGINES_PASS) : le pass n'est pas perdu.
+ */
 export function passDeEntree(e: EntreePrivee): PassGarde | null {
   try {
     const pass = typeof e.p === "string" ? unb64u(e.p) : null;
@@ -23,14 +27,13 @@ export function passDeEntree(e: EntreePrivee): PassGarde | null {
       pass.length !== 32 ||
       (e.offre !== "plus" && e.offre !== "pro") ||
       (e.jours !== 30 && e.jours !== 365) ||
-      typeof e.renouvelle !== "boolean" ||
       !(ORIGINES_PASS as readonly unknown[]).includes(e.moyen) ||
       !Number.isSafeInteger(e.cree)
     )
       return null;
     // Rangé depuis le coffre : une commande d'un autre appareil n'attend plus rien ici.
     const pays = paysDe(e.pays);
-    return { id: e.id, pass, offre: e.offre, jours: e.jours, renouvelle: e.renouvelle, moyen: e.moyen as OriginePass, enAttente: false, cree: e.cree as number, ...(pays ? { pays } : {}) };
+    return { id: e.id, pass, offre: e.offre, jours: e.jours, moyen: e.moyen as OriginePass, enAttente: false, cree: e.cree as number, ...(pays ? { pays } : {}) };
   } catch {
     return null;
   }
@@ -73,19 +76,4 @@ export async function marquerRanges(idb: IDBFactory, prive: CoffrePrive): Promis
     if (!dedans && !g.enAttente) manquent++;
   }
   return manquent;
-}
-
-/** Arrêt du renouvellement : l'entrée du coffre (mêmes octets) ne se dit plus renouvelée. */
-export function sansRenouvellement(pass: Uint8Array): (p: CoffrePrive) => CoffrePrive {
-  return (p) => ({
-    ...p,
-    ...(p.pass ? { pass: p.pass.map((e) => (memeEntree(e, pass) ? { ...e, renouvelle: false } : e)) } : {}),
-  });
-}
-function memeEntree(e: EntreePrivee, pass: Uint8Array): boolean {
-  try {
-    return typeof e.p === "string" && meme(unb64u(e.p), pass);
-  } catch {
-    return false;
-  }
 }

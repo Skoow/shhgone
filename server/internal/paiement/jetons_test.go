@@ -96,7 +96,7 @@ func client(t testing.TB, spki []byte, emetteur string) (req []byte, finir func(
 func bancJetons(t testing.TB) (*banc, *Jetons) {
 	b := nouveauBanc(t)
 	var err error
-	b.s, err = NewService(Config{DB: b.db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: OSS,
+	b.s, err = NewService(Config{DB: b.db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test", Regime: France,
 		Prestataires: []Prestataire{b.f}, Emetteur: "shhgone.test"})
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func TestJetonsClesAvance(t *testing.T) {
 
 func TestJetonsEmissionDepense(t *testing.T) {
 	b, j := bancJetons(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursMois, true, Carte})
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 700))
 	spki := clePour(t, j, Plus, 0)
 	if !bytes.Equal(spki, clePour(t, j, Plus, 0)) {
@@ -247,7 +247,7 @@ func TestJetonsEmissionDepense(t *testing.T) {
 
 func TestJetonsRefus(t *testing.T) {
 	b, j := bancJetons(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursMois, true, Carte})
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 700))
 	spki := clePour(t, j, Plus, 0)
 	r, fin := client(t, spki, "shhgone.test")

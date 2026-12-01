@@ -22,8 +22,8 @@
 # Le serveur Go est sur un réseau Docker interne, sans route vers Internet et sans port
 # publié : seul Caddy, depuis la machine, peut le joindre. Le compte par passkey n'a aucune
 # sortie (ni e-mail ni relais SMTP). Paiement activé seulement
-# (SHH_PAIEMENT: "1", ci-dessous) : un relais par prestataire configuré (même image,
-# « shhcheck relais », 172.30.53.4 Stripe, .5 PayPal, .6 NOWPayments, profils « paiement-… »),
+# (SHH_PAIEMENT: "1", ci-dessous) : le relais du prestataire, NOWPayments, s'il est configuré
+# (même image, « shhcheck relais », 172.30.53.6, profil « paiement-nowpayments »),
 # sur ce réseau interne ET sur le réseau « sortie », vers le seul hôte de l'API du prestataire,
 # port 443 (README §13 ; conception du paiement §4). Le serveur n'a donc AUCUNE route vers
 # Internet ; rien d'autre n'est joignable, même paiement activé.
@@ -126,38 +126,30 @@ services:
       SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}
       SHH_ADMIN_TOKEN_SHA256: ${SHH_ADMIN_TOKEN_SHA256:-}
       # Paiement des offres Plus et Pro (conception du paiement, docs/conception/specs/
-      # 2026-11-19-paiement-design.md) : DÉSACTIVÉ tant que manque ce que liste son §13 (comptes
-      # des prestataires, régime de TVA, mentions des notes de vente). Activé ("1") : deploy.sh
-      # démarre le relais de chaque prestataire dont les secrets sont dans secrets/ (README §13)
+      # 2026-11-19-paiement-design.md), paiement unique en cryptomonnaie par NOWPayments :
+      # DÉSACTIVÉ tant que manque ce que liste son §13 (compte du prestataire, régime de TVA,
+      # mentions des notes de vente). Activé ("1") : deploy.sh
+      # démarre le relais de NOWPayments si ses secrets sont dans secrets/ (README §13)
       # et refuse d'installer sans SHH_TVA ni secrets bien réglés. Comme SHH_COMPTES : la valeur de production est ici (le chiffre après « :- »,
       # fichier relu, commité), jamais dans .env. SHH_PAIEMENT_SERVI et SHH_PAIEMENT_ESSAI_SERVI
       # sont posées par deploy.sh : cette valeur, sauf en préproduction (SHH_PREPROD=1), où
       # SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de deploy/.env la remplacent (README §15).
       SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-0}"
-      # "1" : bacs à sable des prestataires (clés d'essai) ; choisit aussi l'hôte des relais.
-      # Refusé par deploy.sh sans la barrière de préproduction (toute carte de test « paie »).
+      # "1" : bac à sable du prestataire (clés d'essai) ; choisit aussi l'hôte du relais.
+      # Refusé par deploy.sh sans la barrière de préproduction (tout paiement d'essai « paie »).
       SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"
       SHH_TVA: ${SHH_TVA:-}
-      SHH_STRIPE_TAXE: ${SHH_STRIPE_TAXE:-}
-      # Chemins et identifiants posés par deploy.sh d'après les fichiers de secrets/ (vides :
+      # Chemins posés par deploy.sh d'après les fichiers de secrets/ (vides :
       # prestataire absent). Aucune valeur de secret : des chemins …_FILE seulement.
-      SHH_STRIPE_CLE_FILE: ${SHH_STRIPE_CLE_FILE:-}
-      SHH_STRIPE_WEBHOOK_FILE: ${SHH_STRIPE_WEBHOOK_FILE:-}
-      SHH_PAYPAL_CLIENT_ID: ${SHH_PAYPAL_CLIENT_ID:-}
-      SHH_PAYPAL_SECRET_FILE: ${SHH_PAYPAL_SECRET_FILE:-}
-      SHH_PAYPAL_WEBHOOK_ID: ${SHH_PAYPAL_WEBHOOK_ID:-}
-      SHH_PAYPAL_PLANS: ${SHH_PAYPAL_PLANS:-}
       SHH_NOWPAYMENTS_CLE_FILE: ${SHH_NOWPAYMENTS_CLE_FILE:-}
       SHH_NOWPAYMENTS_IPN_FILE: ${SHH_NOWPAYMENTS_IPN_FILE:-}
     networks:
       interne:
         ipv4_address: 172.30.53.2
-    # API des prestataires de paiement : chacune désigne son relais (hôte de production ou de bac
+    # API du prestataire de paiement : son nom désigne son relais (hôte de production ou de bac
     # à sable, choisi par deploy.sh d'après SHH_PAIEMENT_ESSAI), seule adresse joignable. Relais
     # arrêté : rien.
     extra_hosts:
-      - "${SHH_HOTE_STRIPE:-api.stripe.com}:172.30.53.4"
-      - "${SHH_HOTE_PAYPAL:-api-m.paypal.com}:172.30.53.5"
       - "${SHH_HOTE_NOWPAYMENTS:-api.nowpayments.io}:172.30.53.6"
     volumes:
       # Sous-dossier du volume chiffré, jamais créé par Docker : si le volume n'est pas
@@ -241,70 +233,14 @@ services:
     logging:
       driver: none
 
-  # Relais des prestataires de paiement (profils « paiement-stripe », « paiement-paypal »,
-  # « paiement-nowpayments », posés par deploy.sh pour chaque prestataire configuré, paiement
+  # Relais du prestataire de paiement (profil « paiement-nowpayments », posé par deploy.sh si
+  # NOWPayments est configuré, paiement
   # activé). Même image que le serveur (binaire /shhcheck, deploy/shhcheck/relais.go) : aucune
-  # image de plus à épingler. Chacun recopie chaque connexion reçue vers une seule cible, l'hôte
+  # image de plus à épingler. Il recopie chaque connexion reçue vers une seule cible, l'hôte
   # de l'API sur 443, résolu à chaque connexion, sans rien laisser choisir au client ; TLS de bout
   # en bout (certificat vérifié par le serveur pour ce nom, le relais ne voit que des octets
   # chiffrés) ; 16 connexions à la fois, 60 s chacune au plus (le serveur ouvre une connexion par
   # appel, délai 20 s) ; rien n'est écrit.
-  relais-stripe:
-    image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
-    profiles: ["paiement-stripe"]
-    restart: unless-stopped
-    entrypoint: ["/shhcheck"]
-    command: ["relais", "172.30.53.4:443", "${SHH_HOTE_STRIPE:-api.stripe.com}:443", "16"]
-    user: "65532:65532"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    sysctls:
-      net.ipv4.ip_unprivileged_port_start: "0"
-    ulimits:
-      core: 0
-      nofile: 1024
-    pids_limit: 64
-    mem_limit: 64m
-    memswap_limit: 64m
-    cpus: 0.25
-    environment:
-      GOMEMLIMIT: 48MiB
-    networks:
-      interne:
-        ipv4_address: 172.30.53.4
-      sortie: {}
-    logging:
-      driver: none
-
-  relais-paypal:
-    image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
-    profiles: ["paiement-paypal"]
-    restart: unless-stopped
-    entrypoint: ["/shhcheck"]
-    command: ["relais", "172.30.53.5:443", "${SHH_HOTE_PAYPAL:-api-m.paypal.com}:443", "16"]
-    user: "65532:65532"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    sysctls:
-      net.ipv4.ip_unprivileged_port_start: "0"
-    ulimits:
-      core: 0
-      nofile: 1024
-    pids_limit: 64
-    mem_limit: 64m
-    memswap_limit: 64m
-    cpus: 0.25
-    environment:
-      GOMEMLIMIT: 48MiB
-    networks:
-      interne:
-        ipv4_address: 172.30.53.5
-      sortie: {}
-    logging:
-      driver: none
-
   relais-nowpayments:
     image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
     profiles: ["paiement-nowpayments"]

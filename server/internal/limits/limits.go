@@ -81,11 +81,6 @@ const (
 	// Commandes de paiement par heure (conception du paiement §8) : par connexion et par /48.
 	CommandesPer64 = 10
 	CommandesPer48 = 30
-	// Webhooks PayPal par minute : chacun peut coûter un appel sortant authentifié
-	// (verify-webhook-signature) ; par connexion et par /48, à part de la
-	// limite générale. PayPal réessaie après un refus.
-	WebhooksPayPalPer64 = 30
-	WebhooksPayPalPer48 = 60
 	// Trames montantes par minute (fenêtre fixe), toutes connexions WebSocket confondues.
 	// 480 par connexion (IPv4 ou /64) et 960 par /48 : une famille ou un bureau derrière un
 	// même NAT partage une adresse IPv4, et un membre actif envoie environ 48 trames par
@@ -145,11 +140,8 @@ type Limiter struct {
 	inv64   map[string]int
 	inv48   map[string]int
 	// Paiement (conception du paiement §8) : commandes de l'heure.
-	paie64 map[string]int
-	paie48 map[string]int
-	// Webhooks PayPal de la minute.
-	ppw64   map[string]int
-	ppw48   map[string]int
+	paie64  map[string]int
+	paie48  map[string]int
 	frame64 map[string]int
 	frame48 map[string]int
 	// Envois en cours (BeginUpload → FinishUpload / CancelUpload / AbandonUpload) : id →
@@ -373,7 +365,6 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.seg48 = map[string]int{}
 		l.frame64 = map[string]int{}
 		l.frame48 = map[string]int{}
-		l.ppw64, l.ppw48 = map[string]int{}, map[string]int{}
 		l.cnx64, l.cnx48 = map[string]int{}, map[string]int{}
 		l.wh64, l.wh48 = map[string]int{}, map[string]int{}
 	}
@@ -881,16 +872,7 @@ func (l *Limiter) AllowCommande(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.paie64, l.paie48, CommandesPer64, CommandesPer48)
 }
 
-// AllowWebhookPayPal : un webhook PayPal, WebhooksPayPalPer64 par minute (fenêtre fixe) par
-// connexion et WebhooksPayPalPer48 par /48. Refus : MinuteRetry.
-func (l *Limiter) AllowWebhookPayPal(ip netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	return l.allowPairLocked(ip, l.ppw64, l.ppw48, WebhooksPayPalPer64, WebhooksPayPalPer48)
-}
-
-// MinuteRetry : délai jusqu'à la minute suivante (refus d'AllowWebhookPayPal).
+// MinuteRetry : délai jusqu'à la minute suivante (limites à fenêtre d'une minute).
 func (l *Limiter) MinuteRetry() time.Duration {
 	t := l.now().Unix()
 	return time.Duration(60-(t-floorDiv(t, 60)*60)) * time.Second

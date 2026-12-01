@@ -120,7 +120,7 @@ describe("dictionnaires", () => {
   it("profil, paramètres, suppression et signalement : textes exacts", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.profile.privacy": `Votre pseudo, votre photo et votre abonnement sont chiffrés sur vos appareils${N}: le service ne peut pas les lire.`,
+      "account.profile.privacy": `Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils${N}: le service ne peut pas les lire.`,
       "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202ffois par an au plus).",
       "account.card.since": "Membre depuis le {date}",
       "account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
@@ -132,9 +132,6 @@ describe("dictionnaires", () => {
       "account.delete.done": "Compte supprimé.",
       // 28 novembre : « Aucun remboursement possible. », fenêtres courtes ; deux pages.
       "account.delete.sub.refund": "Aucun remboursement possible.",
-      "account.card.stop.refund": "Aucun remboursement possible.",
-      "account.card.stop.title": `Arrêter votre abonnement${N}?`,
-      "account.card.stop.body": "Votre abonnement {offre} ne sera pas renouvelé. Vous en profitez jusqu'au {date}, puis votre compte repasse en Gratuit.",
       "account.delete.confirm.title": `Supprimer définitivement votre compte${N}?`,
       "account.delete.yes": "Supprimer mon compte",
       "account.delete.no": "Annuler",

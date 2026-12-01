@@ -1,5 +1,6 @@
-// Package paiement : vente des offres Plus et Pro par Stripe (carte), PayPal et NOWPayments
-// (crypto), par redirection vers la page hébergée du prestataire (conception du paiement,
+// Package paiement : vente des offres Plus et Pro en paiement unique, en cryptomonnaie
+// (NOWPayments ; Stripe, PayPal et les abonnements retirés le 1er décembre 2026, D42-44), par
+// redirection vers la page hébergée du prestataire (conception du paiement,
 // docs/conception/specs/2026-11-19-paiement-design.md). Le droit est donné à un pass au porteur
 // P (32 octets tirés par l'appareil) ; le serveur n'en garde que l'empreinte Q, dans une base à
 // part (paiements.db) qui ne contient rien qui désigne une personne, un partage, un salon ou un
@@ -22,9 +23,9 @@ const (
 type Moyen uint8
 
 const (
-	Carte  Moyen = 1 // Stripe
-	PayPal Moyen = 2
-	Crypto Moyen = 3 // NOWPayments
+	// Crypto : seul moyen (D42-44, 1er décembre 2026 : carte (1, Stripe) et PayPal (2) retirés ;
+	// la valeur 3 est gardée, c'est celle de la colonne `moyen` de la base).
+	Crypto Moyen = 3 // NOWPayments aujourd'hui ; un BTCPay Server hébergé par nous ensuite
 )
 
 // Périodes vendues (conception §1, D42-43) : de date à date, un mois ou un an du calendrier (le
@@ -139,28 +140,17 @@ func Prix(o Offre, jours int) int64 {
 	return 0
 }
 
-// Formule : ce que la personne choisit (conception §1, D41-34).
+// Formule : ce que la personne choisit (conception §1, D42-44) : une offre et une période,
+// payées une fois, en crypto. Aucun abonnement ni renouvellement.
 type Formule struct {
-	Offre      Offre
-	Jours      int // 30 (un mois) ou 365 (un an) : identifiant de la période, pas une durée
-	Renouvelle bool
-	Moyen      Moyen
+	Offre Offre
+	Jours int // 30 (un mois) ou 365 (un an) : identifiant de la période, pas une durée
+	Moyen Moyen
 }
 
-// Valide : combinaisons permises. Mensuel par carte ou PayPal : abonnement seulement ;
-// annuel par carte ou PayPal : au choix ; crypto : paiement unique (aucun prélèvement
-// possible, DP-1).
+// Valide : offre et période connues, moyen crypto.
 func (f Formule) Valide() bool {
-	if !f.Offre.Valide() || (f.Jours != JoursMois && f.Jours != JoursAn) {
-		return false
-	}
-	switch f.Moyen {
-	case Carte, PayPal:
-		return f.Jours == JoursAn || f.Renouvelle
-	case Crypto:
-		return !f.Renouvelle
-	}
-	return false
+	return f.Offre.Valide() && (f.Jours == JoursMois || f.Jours == JoursAn) && f.Moyen == Crypto
 }
 
 // Description : texte montré par le prestataire (aucune donnée personnelle).
@@ -172,10 +162,9 @@ func (f Formule) Description() string {
 	return f.Offre.Detail().Libelle + ", " + p
 }
 
-// descriptionAvecRenonciation : description d'une vente chez PayPal (paiement unique) et
-// NOWPayments, qui n'ont pas de métadonnées : l'offre, puis la renonciation au droit de
-// rétractation et son heure (conception §3, §9.4 : preuve gardée par le prestataire avec la
-// transaction ; Stripe la reçoit en `metadata`). 127 caractères au plus (borne de PayPal).
+// descriptionAvecRenonciation : description d'une vente chez le prestataire, qui n'a pas de
+// métadonnées : l'offre, puis la renonciation au droit de rétractation et son heure (conception
+// §3, §9.4 : preuve gardée par le prestataire avec la transaction). 127 caractères au plus.
 func descriptionAvecRenonciation(d Demande) string {
 	return d.Formule.Description() + " ; renonciation à la rétractation acceptée " +
 		time.Unix(d.RenonciationHeure, 0).UTC().Format(time.RFC3339)
@@ -191,8 +180,8 @@ func moisDe(jours int) int {
 
 // ajouterMois : le jour (minuit UTC, en secondes Unix) situé n mois du calendrier après jour, au
 // quantième ancre (1 à 31), ramené au dernier jour du mois quand le mois est plus court : avec
-// l'ancre 31, janvier → 28 ou 29 février → 31 mars. C'est la règle de Stripe et de PayPal pour
-// un abonnement : le pass suit le prélèvement, de date à date, sans dérive.
+// l'ancre 31, janvier → 28 ou 29 février → 31 mars. Le pass va de date à
+// date, sans dérive.
 func ajouterMois(jour int64, n, ancre int) int64 {
 	t := time.Unix(jour, 0).UTC()
 	premier := time.Date(t.Year(), t.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)

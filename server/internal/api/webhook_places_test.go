@@ -21,11 +21,11 @@ func TestPaiementWebhookPlacesSousCle(t *testing.T) {
 		}
 		rendre = append(rendre, f)
 	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/stripe", body: corps}); w.Code != 503 || e.p.vuCorps != nil {
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}); w.Code != 503 || e.p.vuCorps != nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for _, f := range rendre {
 		f()
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/stripe", body: corps}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}), 200, `{}`)
 }

@@ -8,8 +8,7 @@ const d = (over: Partial<NoteDonnees> = {}): NoteDonnees => ({
   id: "Ab-c_DEFghij0123",
   offre: "plus",
   jours: 30,
-  renouvelle: true,
-  moyen: "carte",
+  moyen: "crypto",
   pays: "DE",
   cree: Date.parse("2026-11-20T10:00:00Z"),
   fin: "2026-12-20",
@@ -40,7 +39,9 @@ describe("note de vente", () => {
 
   it("OSS : TVA du pays déclaré, période, référence, mentions du vendeur à compléter", () => {
     const n = d();
-    expect(champ(n, "Désignation")).toBe("Shhgone Plus, 1 mois, renouvelé chaque mois");
+    expect(champ(n, "Désignation")).toBe("Shhgone Plus, 1 mois, paiement unique");
+    expect(champ(d({ jours: 365, fin: "2027-11-20" }), "Désignation")).toBe("Shhgone Plus, 1 an, paiement unique");
+    expect(lignes(n).mentions).toContain("Paiement unique : aucune reconduction, rien n'est prélevé ensuite.");
     expect(champ(n, "Période")).toBe("du 20 novembre 2026 au 19 décembre 2026 inclus");
     // De date à date (D42-43) : pris le 31 janvier, le mois finit le 28 février, puis le 31 mars.
     const cree = Date.UTC(2027, 0, 31, 10);
@@ -60,7 +61,7 @@ describe("note de vente", () => {
   });
 
   it("franchise : aucune TVA, mention de l'art. 293 B, pas de numéro de TVA ; France : 20 % partout", () => {
-    const f = d({ tva: { regime: "franchise", taux: { DE: 0 } }, offre: "pro", jours: 365, renouvelle: false, moyen: "crypto" });
+    const f = d({ tva: { regime: "franchise", taux: { DE: 0 } }, offre: "pro", jours: 365 });
     expect(champ(f, "Prix HT")).toBe("200,00 €");
     expect(champ(f, "TVA")).toBe("0,00 €");
     expect(lignes(f).mentions[0]).toBe("TVA non applicable, art. 293 B du CGI.");
@@ -69,6 +70,14 @@ describe("note de vente", () => {
     const fr = d({ tva: { regime: "france", taux: { DE: 2000, FR: 2000 } }, pays: undefined });
     expect(champ(fr, "Prix unitaire HT")).toBe("5,83 €");
     expect(champ(fr, "Pays déclaré")).toBe("[non connu sur cet appareil]");
+  });
+
+  it("pass payé par un moyen retiré (D42-44) : la note dit ce moyen, sans rien affirmer de sa reconduction", () => {
+    const c = d({ moyen: "carte" });
+    expect(champ(c, "Moyen de paiement")).toBe("carte bancaire");
+    expect(champ(c, "Désignation")).toBe("Shhgone Plus, 1 mois");
+    expect(lignes(c).mentions.some((m) => m.includes("Paiement unique"))).toBe(false);
+    expect(champ(d({ moyen: "paypal" }), "Moyen de paiement")).toBe("PayPal");
   });
 
   it("OSS sans pays connu : TVA à compléter, jamais un taux inventé", () => {

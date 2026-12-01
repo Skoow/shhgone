@@ -22,8 +22,7 @@ type paiements struct {
 
 // setupPaiement : sans SHH_PAIEMENT=1, rien (nil : aucun fichier lu ni créé, aucun client
 // sortant). Sinon les secrets sont lus et vérifiés (refus de démarrer, message sans valeur),
-// paiements.db ouverte (créée en 0600) dans SHH_DATA_DIR, puis le service avec les seuls
-// prestataires configurés.
+// paiements.db ouverte (créée en 0600) dans SHH_DATA_DIR, puis le service avec son prestataire.
 func setupPaiement(cfg config.Config) (*paiements, error) {
 	if !cfg.Paiement {
 		return nil, nil
@@ -33,34 +32,19 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 	if !ok {
 		return nil, shown("SHH_TVA invalide")
 	}
+	// Refus avant d'ouvrir (donc de créer) paiements.db ; config.FromEnv les refuse déjà.
+	if regime == paiement.OSS {
+		return nil, shown("SHH_PAIEMENT=1 avec SHH_TVA=oss : aucun moyen de paiement vendable (la crypto n'est pas vendue sous le régime OSS)")
+	}
+	if !p.AvecNOWPayments() {
+		return nil, shown("SHH_PAIEMENT=1 exige le prestataire complet (NOWPayments)")
+	}
 	var prest []paiement.Prestataire
 	var cl *paiement.Client
 	// Condition redondante avec le retour ci-dessus, gardée exprès : TestClientPaiementSeulementAvecPaiement
 	// vérifie que le seul client sortant n'est créé que dans un « if …Paiement ».
 	if cfg.Paiement {
 		cl = paiement.NouveauClient()
-	}
-	if p.AvecStripe() {
-		cle, err := paiement.LireSecret("SHH_STRIPE_CLE_FILE", p.StripeCleFile)
-		if err != nil {
-			return nil, shown(err.Error())
-		}
-		wh, err := paiement.LireSecret("SHH_STRIPE_WEBHOOK_FILE", p.StripeWebhookFile)
-		if err != nil {
-			return nil, shown(err.Error())
-		}
-		if err := paiement.VerifierStripe(cle, wh, p.Essai); err != nil {
-			return nil, shown(err.Error())
-		}
-		prest = append(prest, paiement.NouveauStripe(cle, wh, p.Essai, p.StripeTaxe, cl, cfg.Now))
-	}
-	if p.AvecPayPal() {
-		sec, err := paiement.LireSecret("SHH_PAYPAL_SECRET_FILE", p.PayPalSecretFile)
-		if err != nil {
-			return nil, shown(err.Error())
-		}
-		pl := paiement.Plans{PlusMois: p.PayPalPlans[0], PlusAn: p.PayPalPlans[1], ProMois: p.PayPalPlans[2], ProAn: p.PayPalPlans[3]}
-		prest = append(prest, paiement.NouveauPayPal(p.PayPalClientID, sec, p.PayPalWebhookID, pl, p.Essai, cl, cfg.Now))
 	}
 	if p.AvecNOWPayments() {
 		cle, err := paiement.LireSecret("SHH_NOWPAYMENTS_CLE_FILE", p.NOWPaymentsCleFile)

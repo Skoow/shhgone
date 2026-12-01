@@ -30,7 +30,7 @@ func signeNP(texteTrie string) string {
 func TestNOWPaymentsCreer(t *testing.T) {
 	n, f := nouveauNPTest(t)
 	f.rep = `{"id":"4522625843","token_id":"eX6DjQ","order_id":"` + cmdTest.String() + `","order_description":"Shhgone Plus, 1 mois","price_amount":"7","price_currency":"eur","pay_currency":null,"ipn_callback_url":"https://shhgone.test/api/payment/webhook/nowpayments","invoice_url":"https://sandbox.nowpayments.io/payment/?iid=4522625843","success_url":"https://shhgone.test/pricing/return","cancel_url":"https://shhgone.test/pricing/return","created_at":"2026-11-19T15:00:00.000Z","updated_at":"2026-11-19T15:00:00.000Z"}`
-	ses, err := n.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursMois, false, Crypto},
+	ses, err := n.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursMois, Crypto},
 		Retour: "https://shhgone.test/pricing/return", Webhook: "https://shhgone.test/api/payment/webhook/nowpayments", RenonciationHeure: 1795000000})
 	if err != nil || ses.URL != "https://sandbox.nowpayments.io/payment/?iid=4522625843" || !adressePermise(ses.URL, n.Origines()) {
 		t.Fatal(ses, err)
@@ -44,11 +44,8 @@ func TestNOWPaymentsCreer(t *testing.T) {
 	if string(f.corps) != want {
 		t.Fatalf("%s", f.corps)
 	}
-	if err := n.Resilier(context.Background(), "x"); err != ErrAucunAbonnement {
-		t.Fatal(err)
-	}
 	f.statut = 401
-	if _, err := n.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursMois, false, Crypto}}); err != ErrPrestataire {
+	if _, err := n.Creer(context.Background(), Demande{Commande: cmdTest, Formule: Formule{Plus, JoursMois, Crypto}}); err != ErrPrestataire {
 		t.Fatal(err)
 	}
 }

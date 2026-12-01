@@ -1,5 +1,5 @@
 // « Mes partages » et « Mes salons » (spec §33, D42-30, D42-33), barre du bas, champ pseudo,
-// fenêtres « Arrêter votre abonnement ? » et « Supprimer définitivement votre compte ? » (28 novembre). Vrai binaire
+// fenêtre « Supprimer définitivement votre compte ? » (28 novembre). Vrai binaire
 // Go, site avec compte (SHH_SITE_COMPTES=1), paiement en bac à sable (pass payé : pass-helpers.ts),
 // passkey par l'authentificateur virtuel de Chromium. Captures dans SHH_CAPTURES_PARTAGES si posé
 // (revue visuelle), sinon dans le dossier des captures du banc.
@@ -14,7 +14,7 @@ import { passPaye } from "./pass-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
-  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, paiement: { webhookStripe: "whsec_e2e_partages", ipnNOWPayments: "ipn-e2e-partages" }, env: { SHH_STATIC_DIR: site } }),
+  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, paiement: { ipnNOWPayments: "ipn-e2e-partages" }, env: { SHH_STATIC_DIR: site } }),
 });
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", actionTimeout: 30_000, viewport: async ({ isMobile }, use) => use(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }) });
 test.setTimeout(240_000);
@@ -220,21 +220,22 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
 
-  // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'abonnement.
+  // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'offre payée.
   await aller(page, "/account");
   await expect(page.locator("[data-regle=disponible]")).toContainText("C'est votre pseudo actuel", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
-  // Paiement mensuel par carte : un abonnement (aide passPaye, comme un vrai paiement).
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4} · renouvelé automatiquement$/);
+  // Paiement unique pour un mois (aide passPaye) : l'offre et sa date de fin, rien à gérer.
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}$/);
+  await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();
-  await expect(page.locator("[data-delete-sub-item]")).toContainText(/Votre (abonnement|offre) Plus/); // selon le type (28 novembre, constat n° 9)
+  await expect(page.locator("[data-delete-sub-item]")).toContainText("Votre offre Plus\u202f: désactivée sur notre serveur");
   await bouton(page, "Supprimer définitivement").click();
   const d = page.getByRole("dialog");
   await expect(d).toContainText("Supprimer définitivement votre compte");
   await expect(d.locator("[data-delete-dialog] li")).toHaveCount(3);
-  await expect(d).toContainText(/Votre abonnement Plus, valable jusqu'au \d{1,2} \S+ \d{4}, s'arrête aujourd'hui sur tous vos appareils\./);
+  await expect(d).toContainText(/Votre offre Plus, valable jusqu'au \d{1,2} \S+ \d{4}, s'arrête aujourd'hui sur tous vos appareils\./);
   await expect(d.locator("[data-delete-refund]")).toHaveText("Aucun remboursement possible.");
   await expect(d).not.toContainText(/[Tt]éléchargement/);
   await expect(d.getByRole("button", { name: "Supprimer mon compte" })).toBeVisible();
@@ -257,38 +258,25 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await shot(page, "pseudo-pris", isMobile);
 });
 
-test("abonnement qui se renouvelle : fenêtre « Arrêter votre abonnement ? », puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {
-  await passPaye(page, shh, { renouvelle: true });
+test("offre payée et compte : rien à arrêter sur la carte (aucune requête d'arrêt), puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {
+  await passPaye(page, shh);
   await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   // Attendre la page de suite (création d'un salon) : sinon elle remplace la page Compte.
   await expect(page).not.toHaveURL(/\/account\/sign-up/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Compte créé.");
+  // D42-44 : la route d'arrêt n'existe plus ; le site ne doit jamais l'appeler.
+  const arrets: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/payment/cancel")) arrets.push(r.url());
+  });
   await aller(page, "/account");
   const carte = page.locator("[data-carte-compte]");
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au .+ · renouvelé automatiquement$/);
-  // Arrêter : fenêtre Oui / Non, puis la route d'arrêt (interceptée : le faux paiement n'a pas
-  // d'abonnement chez un prestataire) ; la carte dit « ne sera pas renouvelé ».
-  let arrets = 0;
-  await page.route("**/api/payment/cancel", (route) => {
-    arrets++;
-    expect(route.request().headers()["x-shh-pass"]).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(route.request().headers()["x-shh-session"]).toBeUndefined();
-    return arrets === 1 ? route.abort("failed") : route.fulfill({ status: 204 });
-  });
-  await bouton(page, "Arrêter l'abonnement").click();
-  const d = page.getByRole("dialog");
-  await expect(d).toContainText("Arrêter votre abonnement");
-  await expect(d).toContainText(/Votre abonnement Plus ne sera pas renouvelé\. Vous en profitez jusqu'au .+, puis votre compte repasse en Gratuit\./);
-  await expect(d.locator("[data-carte-arret-remboursement]")).toHaveText("Aucun remboursement possible.");
-  expect(await axe(page)).toEqual([]);
-  await shot(page, "fenetre-arreter-abonnement", isMobile);
-  await d.getByRole("button", { name: "Oui, arrêter" }).click();
-  await expect(carte.locator("[data-carte-arret-erreur]")).toContainText("L'abonnement n'a pas pu être arrêté");
-  await carte.getByRole("button", { name: "Réessayer" }).click();
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au .+ · ne sera pas renouvelé$/);
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte.locator("[data-carte-arret]")).toHaveCount(0);
-  await page.unroute("**/api/payment/cancel");
+  await expect(bouton(page, "Arrêter l'abonnement")).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  await shot(page, "compte-offre-payee", isMobile);
 
   // Suppression du compte : le pass est révoqué au vrai serveur, puis le compte supprimé.
   const revocations: string[] = [];
@@ -297,10 +285,12 @@ test("abonnement qui se renouvelle : fenêtre « Arrêter votre abonnement ? »,
   });
   await bouton(page, "Supprimer le compte").click();
   await bouton(page, "Supprimer définitivement").click();
-  await expect(page.getByRole("dialog")).toContainText("Votre abonnement Plus");
+  await expect(page.getByRole("dialog")).toContainText("Votre offre Plus");
+  await expect(page.getByRole("dialog")).not.toContainText(/abonnement|renouvel/i);
   await bouton(page, "Supprimer mon compte").click();
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   expect(revocations).toHaveLength(1);
+  expect(arrets).toEqual([]);
   const etat = await fetch(shh.origin + "/api/payment/status", { method: "POST", headers: { "X-Shh-Pass": revocations[0]! } });
   expect(((await etat.json()) as { etat: string }).etat).toBe("revoquee");
 });

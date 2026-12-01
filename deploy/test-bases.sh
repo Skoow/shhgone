@@ -129,7 +129,7 @@ lancer() {
 	(
 		cd "$racine"
 		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
-		avec_stripe=1 avec_paypal=1 avec_nowpayments=1 appels=1 issue=$2 migre=$3
+		avec_nowpayments=1 appels=1 issue=$2 migre=$3
 		printf '%s\n' "$cur" >.release
 		etat_valide() { [ -n "$1" ]; }
 		commit_valide() { [ ${#1} = 40 ]; }

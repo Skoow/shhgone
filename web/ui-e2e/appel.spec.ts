@@ -89,7 +89,7 @@ const test = base.extend<{ relais: Relais }, { site: string; shhcheck: string }>
   shhServer: async ({ site, relais }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },
-      paiement: { webhookStripe: "whsec_e2e_appel", ipnNOWPayments: "ipn-e2e-appel" },
+      paiement: { ipnNOWPayments: "ipn-e2e-appel" },
       env: { SHH_STATIC_DIR: site, SHH_TURN_URLS: relais.url, SHH_TURN_SECRET_FILE: relais.secretFile },
     }),
 });

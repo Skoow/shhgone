@@ -374,13 +374,13 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       },
       {
         // Conception du paiement §3, §7, S16 à S19. Relu sur le code : server/internal/paiement
-        // (base.go, stripe.go, jetons.go), web/src/paiement (jetons.ts, pass.ts).
+        // (base.go, jetons.go), web/src/paiement (jetons.ts, pass.ts). D42-44 : paiement unique en cryptomonnaie seulement.
         id: "paiement",
         h: "Offres payantes : le paiement",
         list: [
-          "Le paiement, quand il est proposé, se fait sur la page du prestataire choisi, vers laquelle nous vous envoyons : Stripe pour la carte, PayPal, ou NOWPayments pour les cryptomonnaies. Aucun de leurs scripts n'est chargé sur nos pages.",
-          "Le prestataire voit ce que vous lui donnez (selon le moyen : nom, adresse e-mail, carte, compte PayPal ou portefeuille), votre adresse IP, le montant et un numéro de commande tiré au hasard ; il le garde selon ses propres règles. Le pays que vous déclarez passe par notre serveur pour la TVA, sans y être gardé (pour la carte, nous le transmettons aussi à Stripe).",
-          "Votre appareil tire au hasard un pass, qui ne dit rien de vous. Nous gardons un code à sens unique tiré du pass, l'offre, le moyen choisi (carte, PayPal ou crypto), les dates au jour, le nombre de partages payants restants, le numéro de commande, la référence de l'abonnement chez le prestataire (pour arrêter le renouvellement) et un code à sens unique de ses références de paiement (pour un remboursement ou une contestation). Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP (l'offre et sa durée suffisent pourtant à retrouver le prix).",
+          "Le paiement, quand il est proposé, est un paiement unique en cryptomonnaie. Il se fait sur la page du prestataire NOWPayments, vers laquelle nous vous envoyons. Aucun de ses scripts n'est chargé sur nos pages.",
+          "Le prestataire voit ce que vous lui donnez (par exemple une adresse e-mail, s'il la demande), votre adresse IP, le montant, la transaction et un numéro de commande tiré au hasard ; il le garde selon ses propres règles. Une transaction en cryptomonnaie est inscrite dans un registre public (la chaîne de blocs) : elle peut y être reliée à votre portefeuille. Le pays que vous déclarez passe par notre serveur pour la TVA, sans y être gardé.",
+          "Votre appareil tire au hasard un pass, qui ne dit rien de vous. Nous gardons un code à sens unique tiré du pass, l'offre, le moyen de paiement (cryptomonnaie), les dates au jour, le nombre de partages payants restants, le numéro de commande et un code à sens unique de la référence du paiement chez le prestataire (pour un remboursement). Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP (l'offre et sa durée suffisent pourtant à retrouver le prix).",
           "Qui réunirait les données du prestataire et notre base pourrait relier votre identité à votre pass et à son offre, jamais à vos partages.",
           // Décision du propriétaire du 25 novembre (paiements.db, noms_offerts).
           "Exception : pour une personne qu'il connaît, l'exploitant peut offrir un accès sans paiement et y associer un nom ou une note ; ce nom est gardé sur notre serveur avec le code du pass, et effacé avec lui.",
@@ -391,7 +391,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Limite : la même clé pour tous. Un serveur malveillant pourrait donner une clé par personne et reconnaître ainsi ses preuves. Pour le gêner, notre serveur annonce ses clés sept jours à l'avance ; votre appareil garde celles qu'il a vues et refuse, avec un avertissement, une clé différente pour un jour déjà annoncé. Mais un serveur qui donnerait à votre appareil ses propres clés dès le premier contact ne serait pas détecté par cet appareil seul : il faudrait comparer avec une autre source, par exemple entre le site et les futures apps.",
           // service.go (gardeAttente, gardeLitiges, gardePass), jetons.go (depenses), sauvegarder.sh.
           "Durées : une commande non payée est effacée après 7 jours ; une commande payée est gardée jusqu'à 180 jours après la fin de l'offre (délai des contestations de paiement), puis effacée ; le code du pass, 31 jours après la fin de l'offre. Une preuve utilisée n'est gardée que deux jours, sous forme de code à sens unique, pour qu'elle ne serve qu'une fois. Cette base est sauvegardée chaque jour, chiffrée, chez un autre hébergeur ; chaque copie est effacée après 7 jours.",
-          "Stripe, PayPal et NOWPayments sont responsables de leurs propres traitements (paiement, lutte contre la fraude, obligations légales), selon leurs politiques de confidentialité ; ils peuvent transférer des données hors de l'Union européenne. Les factures et la comptabilité sont tenues à partir de leurs relevés, hors de notre serveur, et gardées 10 ans comme la loi l'exige.",
+          "NOWPayments est responsable de ses propres traitements (paiement, lutte contre la fraude, obligations légales), selon sa politique de confidentialité ; il peut transférer des données hors de l'Union européenne. Les factures et la comptabilité sont tenues à partir de ses relevés, hors de notre serveur, et gardées 10 ans comme la loi l'exige.",
         ],
       },
       {
@@ -472,15 +472,15 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Offres payantes : conditions de vente",
         p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place, de la durée et des ouvertures, et permettent de lancer des appels audio et vidéo dans un salon ; aucune n'ajoute de sécurité."],
         list: [
-          `Prix TTC : Plus ${PAID.plus.month}\u00a0€ par mois ou ${PAID.plus.year}\u00a0€ par an ; Pro ${PAID.pro.month}\u00a0€ par mois ou ${PAID.pro.year}\u00a0€ par an. Le même prix TTC dans tous les pays. Vente aux personnes qui résident dans l'Union européenne seulement.`,
+          `Prix TTC : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix TTC dans tous les pays. Vente aux personnes qui résident dans l'Union européenne seulement.`,
           `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage.`,
-          "Durée : de date à date, à partir du jour où le prestataire confirme le paiement. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts. Un abonnement est prélevé à ces mêmes dates.",
-          "Renouvellement : par carte ou PayPal, le mensuel se renouvelle chaque mois ; l'annuel est, au choix, un paiement unique ou un renouvellement chaque année (jamais choisi pour vous). En cryptomonnaie, c'est toujours un paiement unique, sans renouvellement. « Arrêter le renouvellement », sur l'appareil qui garde l'offre, l'arrête en un geste, sans frais : l'offre va jusqu'à la fin de la période payée, et rien n'est plus prélevé. Le renouvellement s'arrête aussi de lui-même quand l'offre n'a servi à aucun partage payant ni à aucun appel pendant 12 mois. Une période commencée reste due : aucun remboursement possible, sous réserve de la garantie légale ci-dessous.",
-          "Paiement : sur la page du prestataire choisi (Stripe, PayPal ou NOWPayments). L'offre est active quand il nous confirme le paiement.",
+          "Durée : un mois ou un an, de date à date, à partir du jour où le prestataire confirme le paiement. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts.",
+          "Paiement unique, sans reconduction : un achat donne une seule période. Ce n'est pas un abonnement : rien n'est prélevé ensuite. À la fin de la période, l'offre s'arrête d'elle-même ; vous pouvez en acheter une nouvelle si vous le souhaitez. Une période commencée reste due : aucun remboursement possible, sous réserve de la garantie légale ci-dessous.",
+          "Paiement : en cryptomonnaie seulement, sur la page du prestataire NOWPayments. L'offre est active quand il nous confirme le paiement, ce qui peut prendre jusqu'à une heure.",
           "Droit de rétractation : vous avez en principe 14 jours pour vous rétracter. Comme l'offre sert dès le paiement, la page Offres vous demande, avant de payer, de demander l'accès immédiat et de renoncer à ce droit pour la période commencée (case non cochée d'avance) ; sans elle, le paiement ne commence pas.",
-          "Un remboursement total ou une contestation du paiement arrête l'offre.",
+          "Un remboursement total arrête l'offre.",
           "Votre offre est un pass tiré au hasard par votre appareil : nous ne savons pas qui l'a acheté. Sans compte, elle ne vit que sur cet appareil : effacer les données du site la perd, et nous ne pouvons pas la retrouver.",
-          "Facture : Stripe l'envoie à l'adresse donnée lors du paiement ; pour PayPal et les cryptomonnaies, demandez-la à l'adresse de la page Contact, avec le numéro de commande donné par le prestataire. Après le paiement, « Télécharger la note de vente » donne aussi un récapitulatif, fait sur votre appareil.",
+          "Facture : demandez-la à l'adresse de la page Contact, avec le numéro de commande donné par le prestataire. Après le paiement, « Télécharger la note de vente » donne aussi un récapitulatif, fait sur votre appareil.",
           "Vous bénéficiez de la garantie légale de conformité des contenus et services numériques (Code de la consommation, articles L224-25-12 et suivants). Pour toute réclamation, écrivez à l'adresse de la page Contact.",
         ],
       },
@@ -781,9 +781,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "paiement",
         h: "Paid plans: payment",
         list: [
-          "Payment, when it is offered, takes place on the page of the provider you choose, to which we send you: Stripe for cards, PayPal, or NOWPayments for cryptocurrencies. None of their scripts is loaded on our pages.",
-          "The provider sees what you give it (depending on the method: name, email address, card, PayPal account or wallet), your IP address, the amount and a randomly drawn order number; it keeps them under its own rules. The country you declare passes through our server for VAT, without being kept there (for cards, we also pass it on to Stripe).",
-          "Your device draws a random pass, which says nothing about you. We keep a one-way code derived from the pass, the plan, the chosen method (card, PayPal or crypto), the dates to the day, the number of paid shares left, the order number, the provider's subscription reference (to stop the renewal) and a one-way code of its payment references (for a refund or a dispute). Never your name, your email address, your country, the amount or your IP address (the plan and its length are enough, though, to work out the price).",
+          "Payment, when it is offered, is a one-time payment in cryptocurrency. It takes place on the page of the provider NOWPayments, to which we send you. None of its scripts is loaded on our pages.",
+          "The provider sees what you give it (for example an email address, if it asks for one), your IP address, the amount, the transaction and a randomly drawn order number; it keeps them under its own rules. A cryptocurrency transaction is written to a public ledger (the blockchain): it can be linked there to your wallet. The country you declare passes through our server for VAT, without being kept there.",
+          "Your device draws a random pass, which says nothing about you. We keep a one-way code derived from the pass, the plan, the payment method (cryptocurrency), the dates to the day, the number of paid shares left, the order number and a one-way code of the provider's payment reference (for a refund). Never your name, your email address, your country, the amount or your IP address (the plan and its length are enough, though, to work out the price).",
           "Someone who combined the provider's data with our database could link your identity to your pass and its plan, never to your shares.",
           "Exception: for someone they know, the operator can give an access without payment and attach a name or a note to it; that name is kept on our server with the pass's code, and erased with it.",
           "Each paid share uses an anonymous proof, signed “blind” (Privacy Pass): when your device asks for proofs, our server sees the pass and how many it takes; when a share uses one, it sees a proof valid for Plus or Pro, without being able to tell which pass it came from. The proof does not link two shares together either.",
@@ -792,7 +792,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Limit: timing. After each paid share, while the site stays open, your device refills its small reserve of proofs at a randomly drawn time. But with no proof in reserve (first paid share, or after one or two days without one), proofs are requested at the very moment of the share; likewise, the device asks for the pass's status at most once a day (and after a payment or a refusal), when the home page or the send page opens. With few buyers, our server could then link a paid share made right after to your pass by its timing; the same goes for a call started right after (and so for the room where it takes place).",
           "Limit: the same key for everyone. A malicious server could give one key per person and so recognise their proofs. To hinder this, our server announces its keys seven days ahead; your device keeps the ones it has seen and refuses, with a warning, a different key for a day already announced. But a server that gave your device its own keys from the very first contact would not be detected by that device alone: that would take a comparison with another source, for example between the site and the future apps.",
           "Retention: an unpaid order is erased after 7 days; a paid order is kept until 180 days after the plan ends (the time limit for payment disputes), then erased; the pass code, 31 days after the plan ends. A used proof is kept for only two days, as a one-way code, so that it can be used only once. This database is backed up every day, encrypted, with another host; each copy is erased after 7 days.",
-          "Stripe, PayPal and NOWPayments are responsible for their own processing (payment, fraud prevention, legal obligations), under their privacy policies; they may transfer data outside the European Union. Invoices and accounts are kept from their statements, outside our server, for 10 years as the law requires.",
+          "NOWPayments is responsible for its own processing (payment, fraud prevention, legal obligations), under its privacy policy; it may transfer data outside the European Union. Invoices and accounts are kept from its statements, outside our server, for 10 years as the law requires.",
         ],
       },
       {
@@ -870,15 +870,15 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "Paid plans: terms of sale",
         p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space, duration and opens, and let you start audio and video calls in a room; neither adds security."],
         list: [
-          `Prices including VAT: Plus €${PAID.plus.month} a month or €${PAID.plus.year} a year; Pro €${PAID.pro.month} a month or €${PAID.pro.year} a year. The same price including VAT in every country. Sold only to people who live in the European Union.`,
+          `Prices including VAT: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price including VAT in every country. Sold only to people who live in the European Union.`,
           `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share.`,
-          "Length: from date to date, starting the day the provider confirms the payment. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months. A subscription is charged on those same dates.",
-          "Renewal: by card or PayPal, the monthly plan renews every month; the yearly plan is, as you choose, a one-off payment or a yearly renewal (never chosen for you). In cryptocurrency, it is always a one-off payment, with no renewal. “Stop renewal”, on the device that holds the plan, stops it in one step, at no cost: the plan runs until the end of the paid period, and nothing more is charged. Renewal also stops by itself when the plan has not been used for any paid share or call for 12 months. A period that has started is due: no refund is possible, subject to the legal guarantee below.",
-          "Payment: on the page of the provider you choose (Stripe, PayPal or NOWPayments). The plan is active once the provider confirms the payment to us.",
+          "Length: one month or one year, from date to date, starting the day the provider confirms the payment. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
+          "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. A period that has started is due: no refund is possible, subject to the legal guarantee below.",
+          "Payment: in cryptocurrency only, on the page of the provider NOWPayments. The plan is active once the provider confirms the payment to us, which can take up to an hour.",
           "Right of withdrawal: you normally have 14 days to withdraw. Because the plan works as soon as you pay, the Plans page asks you, before paying, to request immediate access and to waive this right for the period started (a box that is not ticked in advance); without it, payment does not start.",
-          "A full refund or a payment dispute stops the plan.",
+          "A full refund stops the plan.",
           "Your plan is a pass drawn at random by your device: we do not know who bought it. Without an account, it lives only on that device: clearing the site's data loses it, and we cannot find it again.",
-          "Invoice: Stripe sends it to the address given when paying; for PayPal and cryptocurrencies, ask us at the address on the Contact page, quoting the order number given by the provider. After payment, “Download the sales receipt” also gives a summary, made on your device.",
+          "Invoice: ask us at the address on the Contact page, quoting the order number given by the provider. After payment, “Download the sales receipt” also gives a summary, made on your device.",
           "You benefit from the legal guarantee of conformity for digital content and services (French Consumer Code, articles L224-25-12 onwards). For any complaint, write to the address on the Contact page.",
         ],
       },
@@ -1059,11 +1059,11 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey : votre téléphone, votre ordinateur ou votre gestionnaire de mots de passe vous reconnaît. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Pour chaque passkey, nous gardons sa clé publique, son identifiant, le mois de son ajout et si elle peut se synchroniser entre vos appareils ; jamais le modèle de votre gestionnaire. Avec l'identifiant tiré au hasard du compte, ce sont des données pseudonymes : elles ne disent pas qui vous êtes, mais restent des données personnelles.",
           "Votre clé de récupération ne quitte jamais votre appareil : le serveur garde seulement un code à sens unique tiré d'elle, qui retrouve le compte quand vous la tapez, et jamais de quoi ouvrir vos données.",
-          "Votre pseudo, votre photo et votre abonnement sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique.",
-          "Votre abonnement est dans un second coffre, chiffré de la même façon : nous ne pouvons pas le lire. Les deux coffres ne s'ouvrent qu'avec une de vos passkeys ou votre clé de récupération. Ce second coffre garde aussi « Mes partages » (liens de gestion de vos partages et de vos salons, liens d'invitation de vos salons, noms, tailles et échéances), pour les retrouver sur vos autres appareils ; jamais le lien d'un partage ni un mot de passe. Son écriture est retardée de 2 à 12 minutes, pour que son heure ne date pas vos partages.",
+          "Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique.",
+          "Votre offre payée est dans un second coffre, chiffré de la même façon : nous ne pouvons pas la lire. Les deux coffres ne s'ouvrent qu'avec une de vos passkeys ou votre clé de récupération. Ce second coffre garde aussi « Mes partages » (liens de gestion de vos partages et de vos salons, liens d'invitation de vos salons, noms, tailles et échéances), pour les retrouver sur vos autres appareils ; jamais le lien d'un partage ni un mot de passe. Son écriture est retardée de 2 à 12 minutes, pour que son heure ne date pas vos partages.",
           "Sur cet appareil, le compte garde, chiffrés : votre session si vous cochez « Rester connecté », et le numéro de version de vos deux coffres, pour refuser qu'une version plus ancienne vous soit présentée plus tard. « Se déconnecter » efface tout cela.",
           // Conception du paiement §6.4 (28 novembre) : pass et compte séparés au serveur, liés sur l'appareil.
-          "Votre abonnement et votre compte restent séparés sur notre serveur : rien n'y relie le pass au compte. Sur vos appareils, l'abonnement rangé dans le compte le suit : il part à la déconnexion et revient à la connexion. Supprimer le compte arrête d'abord le renouvellement de l'abonnement et le désactive sur notre serveur, puis supprime le compte et efface toutes les données du site sur cet appareil. Ces demandes se suivent de près : nous n'en gardons rien, mais quelqu'un qui observerait notre serveur en direct pourrait rapprocher, par l'heure, le pass et le compte. De même pour « Arrêter l'abonnement » depuis la page Compte, et pour l'arrêt du renouvellement que le site fait de lui-même à la connexion d'un compte banni.",
+          "Votre offre payée et votre compte restent séparés sur notre serveur : rien n'y relie le pass au compte. Sur vos appareils, l'offre rangée dans le compte le suit : elle part à la déconnexion et revient à la connexion. Supprimer le compte désactive d'abord l'offre sur notre serveur, puis supprime le compte et efface toutes les données du site sur cet appareil. Ces demandes se suivent de près : nous n'en gardons rien, mais quelqu'un qui observerait notre serveur en direct pourrait rapprocher, par l'heure, le pass et le compte.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo (c'est le nom de la passkey). C'est leur traitement, selon leurs propres règles.",
           "Nous savons quels salons votre compte a créés, le temps de leur vie, pour pouvoir bannir un compte qui nuit ; jamais quels partages.",
           "Dates gardées au jour (création, ancienneté), dernière connexion au mois : aucune heure, aucune adresse IP, aucun nom d'appareil ni de passkey en clair.",
@@ -1105,7 +1105,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       list: [
         "Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte et retirer vos passkeys. Rangez-la hors ligne ou dans votre gestionnaire de mots de passe ; si elle a pu être vue, créez-en une nouvelle dans les paramètres.",
         "Sur un appareil où votre passkey ne peut pas ouvrir vos données, la clé qui les ouvre est gardée sur l'appareil, protégée seulement par son verrouillage ; « Se déconnecter » l'efface.",
-        "Qui peut utiliser une de vos passkeys (votre téléphone déverrouillé, votre gestionnaire de mots de passe) a aussi votre compte : pseudo, photo, abonnement, salons à créer.",
+        "Qui peut utiliser une de vos passkeys (votre téléphone déverrouillé, votre gestionnaire de mots de passe) a aussi votre compte : pseudo, photo, offre payée, salons à créer.",
         "Sans passkey ni clé de récupération, le compte et ses données sont perdus.",
         "Notre serveur sait quels salons votre compte a créés, le temps de leur vie.",
         "Un pseudo ne prouve pas une identité : dans un salon, n'importe qui peut choisir le même.",
@@ -1117,9 +1117,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     blocks: p.blocks.map((b) =>
       b.id === "jamais"
         ? { ...b, p: [b.p![0]!, "Nous ne vous demanderons jamais un mot de passe ni votre clé de récupération de compte."] }
-        : b.id === "pourquoi"
-          ? { ...b, list: [...b.list!, "Un abonnement à arrêter après avoir perdu l'accès à votre compte (passkey et clé de récupération perdues)\u202f: joignez le numéro du reçu de paiement, jamais votre clé."] }
-          : b,
+        : b,
     ),
   }),
 };
@@ -1136,10 +1134,10 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "To create a room, an account with neither email nor password, using a passkey: your phone, your computer or your password manager recognises you. We ask for no address, no phone number and no name.",
           "For each passkey, we keep its public key, its identifier, the month it was added and whether it can sync between your devices; never the model of your password manager. With the account's random identifier, this is pseudonymous data: it does not say who you are, but it is still personal data.",
           "Your recovery key never leaves your device: the server keeps only a one-way code derived from it, which finds the account when you type it, and never anything that opens your data.",
-          "Your nickname, your photo and your subscription are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code.",
-          "Your subscription is in a second vault, encrypted the same way: we cannot read it. Both vaults only open with one of your passkeys or your recovery key. This second vault also keeps “My shares” (management links of your shares and rooms, invitation links of your rooms, names, sizes and deadlines), so you find them on your other devices; never a share's link or a password. It is written 2 to 12 minutes later, so its time doesn't date your shares.",
+          "Your nickname, your photo and your plan are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code.",
+          "Your paid plan is in a second vault, encrypted the same way: we cannot read it. Both vaults only open with one of your passkeys or your recovery key. This second vault also keeps “My shares” (management links of your shares and rooms, invitation links of your rooms, names, sizes and deadlines), so you find them on your other devices; never a share's link or a password. It is written 2 to 12 minutes later, so its time doesn't date your shares.",
           "On this device, the account keeps, encrypted: your session if you tick “Stay signed in”, and the version number of your two vaults, so an older version cannot be presented to you later. “Sign out” erases all of it.",
-          "Your subscription and your account stay separate on our server: nothing there links the pass to the account. On your devices, a subscription kept in the account follows it: it leaves when you sign out and comes back when you sign in. Deleting the account first stops the subscription's renewal and turns it off on our server, then deletes the account and erases all of the site's data on this device. These requests follow each other closely: we keep nothing of them, but someone watching our server live could match the pass and the account by their timing. The same goes for \u201cStop subscription\u201d on the Account page, and for the renewal stop the site makes by itself when a banned account signs in.",
+          "Your paid plan and your account stay separate on our server: nothing there links the pass to the account. On your devices, a plan kept in the account follows it: it leaves when you sign out and comes back when you sign in. Deleting the account first turns the plan off on our server, then deletes the account and erases all of the site's data on this device. These requests follow each other closely: we keep nothing of them, but someone watching our server live could match the pass and the account by their timing.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname (it is the passkey's name). That is their processing, under their own rules.",
           "We know which rooms your account created, for as long as they live, so that an account that does harm can be banned; never which shares.",
           "Dates kept to the day (creation, seniority), last sign-in to the month: no time of day, no IP address, no readable device or passkey name.",
@@ -1181,7 +1179,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       list: [
         "Your recovery key is the key to the account: whoever reads it can take over the account and remove your passkeys. Keep it offline or in your password manager; if it may have been seen, create a new one in the settings.",
         "On a device where your passkey cannot open your data, the key that opens it is kept on the device, protected only by its lock; “Sign out” erases it.",
-        "Whoever can use one of your passkeys (your unlocked phone, your password manager) also has your account: nickname, photo, subscription, rooms to create.",
+        "Whoever can use one of your passkeys (your unlocked phone, your password manager) also has your account: nickname, photo, paid plan, rooms to create.",
         "Without a passkey or the recovery key, the account and its data are lost.",
         "Our server knows which rooms your account created, for as long as they live.",
         "A nickname does not prove an identity: in a room, anyone can pick the same one.",
@@ -1193,9 +1191,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     blocks: p.blocks.map((b) =>
       b.id === "jamais"
         ? { ...b, p: [b.p![0]!, "We will never ask you for a password or for your account recovery key."] }
-        : b.id === "pourquoi"
-          ? { ...b, list: [...b.list!, "A subscription to stop after losing access to your account (passkey and recovery key lost): include the payment receipt number, never your key."] }
-          : b,
+        : b,
     ),
   }),
 };

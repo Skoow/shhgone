@@ -53,7 +53,7 @@ test("captures : offres, paiement fermé", async ({ page, shh, isMobile }) => {
 });
 
 test.describe("paiement ouvert", () => {
-  test.use({ shhServer: { paiement: { webhookStripe: "whsec_e2e_test", ipnNOWPayments: "ipn-e2e" } } });
+  test.use({ shhServer: { paiement: { ipnNOWPayments: "ipn-e2e" } } });
   test("captures : offres, Plus choisi", async ({ page, shh, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(shh.origin + "/pricing");

@@ -1,15 +1,16 @@
 <script lang="ts">
   // Page Offres (maquette du lot 2 de l'audit de design, demande du propriétaire : « le panneau de
-  // prix sur le côté, en haut ») : à gauche, le rythme (mensuel ou annuel), les trois offres (Plus
+  // prix sur le côté, en haut ») : à gauche, la durée (un mois ou un an), les trois offres (Plus
   // mis en avant ; toute la carte choisit l'offre) et le comparatif aligné sur leurs colonnes (les
   // cartes ne disent que le prix et une ligne-clé, le tableau seul porte le détail) ; à droite, le
   // panneau de paiement collant (récapitulatif, moyen, pays, renonciation, bouton). Téléphone :
   // carrousel des offres, panneau de paiement dessous, tableau qui défile en largeur (première
   // colonne fixe). Plus de questions fréquentes (retirées le 25 novembre). Chiffres lus dans PAID et limits.ts.
   //
-  // Paiement (conception du paiement) : le bouton n'est actif que si CE serveur
-  // propose le moyen choisi (GET /api/payment ; démo, serveur sans paiement : inactif, la raison
-  // est dite), le pays (UE) choisi, le rythme de l'annuel choisi (jamais présélectionné) et la
+  // Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement, un
+  // achat = une période, rien n'est reconduit) : le bouton n'est actif que si CE serveur propose
+  // ce moyen (GET /api/payment ; démo, serveur sans paiement : inactif, la raison est dite), le
+  // pays (UE) choisi et la
   // case de renonciation cochée (jamais précochée, §38.1). Au clic : un pass P est tiré et rangé
   // sur l'appareil AVANT la commande, puis la page hébergée du prestataire s'ouvre (redirection,
   // aucun script tiers ici). Rien n'est payé sur Shhgone.
@@ -31,7 +32,7 @@
   import Banner from "./Banner.svelte";
 
   type Billing = "month" | "year";
-  // Mensuel sélectionné par défaut.
+  // Un mois sélectionné par défaut.
   let billing = $state<Billing>("month");
   let chosen = $state<PaidTier | null>(null);
   const uid = $props.id();
@@ -70,12 +71,9 @@
   ]);
   const price = (x: PaidTier) => (billing === "month" ? PAID[x].month : PAID[x].year);
   const per = $derived(billing === "month" ? t("offers.per.month") : t("offers.per.year"));
-  // Moyen de paiement : carte bancaire (Stripe), PayPal, crypto
-  // (NOWPayments). Noms de l'écran (clés de texte) → noms de l'API.
-  type Means = "card" | "paypal" | "crypto";
-  let means = $state<Means>("card");
-  const TOUS: readonly Means[] = ["card", "paypal", "crypto"];
-  const API: Readonly<Record<Means, Moyen>> = { card: "carte", paypal: "paypal", crypto: "crypto" };
+  // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
+  // faire : l'étape 1 le dit, sans bouton.
+  const MOYEN: Moyen = "crypto";
   // Ce que l'offre choisie ajoute au gratuit (lu dans PAID et limits.ts). Le départ du compte à
   // rebours à la première ouverture n'est pas encore codé : dit « bientôt ».
   const adds = $derived(
@@ -96,16 +94,8 @@
   let serveur = $state<OffreServeur | null>(null);
   let lue = $state(false);
   const ferme = $derived(lue && serveur === null);
-  // Moyens montrés : ceux que CE serveur propose (conception §9.1 : sous SHH_TVA=oss, la crypto
-  // n'est pas montrée ; un prestataire non configuré non plus) ; paiement fermé ou pas encore lu :
-  // les trois, pour information (le bouton reste inactif).
-  const MEANS = $derived(serveur === null ? TOUS : TOUS.filter((m) => serveur!.moyens.includes(API[m])));
-  $effect(() => {
-    if (MEANS.length > 0 && !MEANS.includes(means)) means = MEANS[0]!;
-  });
   // Une offre déjà gardée sur cet appareil (lecture locale seulement, aucune requête) : lien vers
-  // sa page (état, arrêt du renouvellement à tout moment, note de vente ; :
-  // la résiliation n'était joignable qu'au retour du paiement).
+  // sa page (état, note de vente).
   let mien = $state(false);
   let detenue = $state<"free" | PaidTier>("free");
   $effect(() => {
@@ -131,10 +121,6 @@
       vivant = false;
     };
   });
-  // Annuel par carte ou PayPal : paiement unique ou renouvellement, au choix, jamais présélectionné.
-  let renew = $state<"once" | "auto" | null>(null);
-  const renewAsked = $derived(billing === "year" && means !== "crypto");
-  const renouvelle = $derived(means === "crypto" ? false : billing === "month" ? true : renew === "auto");
   let pays = $state("");
   // Pays proposé d'avance, une fois la liste du serveur lue : deviné sur l'appareil
   // (fuseau horaire, langue), jamais envoyé avant la commande ; la personne le vérifie.
@@ -154,20 +140,18 @@
     }
     return (serveur?.pays ?? []).map((c) => ({ c, n: dn?.of(c) ?? c })).sort((a, b) => a.n.localeCompare(b.n, lang));
   });
-  const who = $derived(t(`offers.who.${means}`));
+  const who = $derived(t("offers.who.crypto"));
   // Première raison qui empêche de payer (dite sous le bouton), ou null.
   const blocage = $derived(
     serveur === null
       ? t("offers.continue.wait")
-      : !serveur.moyens.includes(API[means])
+      : !serveur.moyens.includes(MOYEN)
         ? t("offers.need.means")
-        : renewAsked && renew === null
-          ? t("offers.need.renew")
-          : pays === ""
-            ? t("offers.need.country")
-            : !waiver
-              ? t("offers.need.waiver")
-              : null,
+        : pays === ""
+          ? t("offers.need.country")
+          : !waiver
+            ? t("offers.need.waiver")
+            : null,
   );
   // Raison dite sous le bouton : paiement fermé d'abord, puis l'offre à choisir, puis le blocage.
   const pourquoi = $derived(serveur !== null && chosen === null ? t("offers.summary.pick") : blocage);
@@ -197,14 +181,14 @@
         return;
       }
       const jours = billing === "month" ? 30 : 365;
-      const g = { id: nouvelId(), pass: tirerPass(), offre: chosen, jours, renouvelle, moyen: API[means], enAttente: true, cree: Date.now(), pays } as const;
+      const g = { id: nouvelId(), pass: tirerPass(), offre: chosen, jours, moyen: MOYEN, enAttente: true, cree: Date.now(), pays } as const;
       try {
         await garder(idb, g);
       } catch {
         erreur = "stockage";
         return;
       }
-      const r = await commander(g.pass, { offre: chosen, jours, renouvelle, moyen: API[means], pays, renonciation: waiver }, preuve);
+      const r = await commander(g.pass, { offre: chosen, jours, moyen: MOYEN, pays, renonciation: waiver }, preuve);
       if ("url" in r) {
         going = true;
         location.assign(r.url);
@@ -283,7 +267,7 @@
       <div class="rc" aria-live="polite">
         <p class="sl">{t("offers.summary.label")}</p>
         {#if chosen}
-          <p class="st"><b>{name(chosen)}</b> · {billing === "month" ? t("offers.billing.month") : t("offers.billing.year")} · <span class="num">{eur(price(chosen))} {per}</span></p>
+          <p class="st"><b>{name(chosen)}</b> · {billing === "month" ? t("offers.billing.month") : t("offers.billing.year")} · <span class="num">{eur(price(chosen))}</span></p>
           <ul class="adds">
             {#each adds as a, i (a)}<li>{#if i === 3}<Timer size={14} strokeWidth={2.2} aria-hidden="true" />{:else}<Check size={14} strokeWidth={2.6} aria-hidden="true" />{/if}<span>{a}</span></li>{/each}
           </ul>
@@ -297,30 +281,11 @@
 
       <section class="stp" aria-labelledby="{uid}-s1">
         <h3 id="{uid}-s1"><span class="n num" aria-hidden="true">1</span>{t("offers.means.title")}</h3>
-        <fieldset class="means">
-          <legend class="sr-only">{t("offers.means.title")}</legend>
-          {#each MEANS as m (m)}
-            <label class={["mn", { on: means === m }]} data-means={m}>
-              <input type="radio" name="{uid}-means" value={m} bind:group={means} />
-              <span class="mt">{t(`offers.means.${m}`)}</span>
-              <span class="ms">{t(`offers.means.${m}.sub`)}</span>
-            </label>
-          {/each}
-        </fieldset>
+        <p class="mn" data-means="crypto">
+          <span class="mt">{t("offers.means.crypto")}</span>
+          <span class="ms">{t("offers.means.crypto.sub")}</span>
+        </p>
         <p class="note">{t("offers.means.note")}</p>
-        {#if renewAsked}
-          <p class="sub">{t("offers.renew.label")}</p>
-          <fieldset class="means" data-renew>
-            <legend class="sr-only">{t("offers.renew.label")}</legend>
-            {#each [["once", "offers.renew.once"], ["auto", "offers.renew.auto"]] as const as [v, k] (v)}
-              <label class={["mn", { on: renew === v }]}>
-                <input type="radio" name="{uid}-renew" value={v} bind:group={renew} />
-                <span class="mt">{t(k)}</span>
-                <span class="ms">{t(`${k}.sub`)}</span>
-              </label>
-            {/each}
-          </fieldset>
-        {/if}
       </section>
 
       <section class="stp">
@@ -341,8 +306,8 @@
       </section>
 
       {#if chosen}
-        <p class="tot"><span>{t("offers.summary.total")}</span><span class="num">{eur(price(chosen))} <small>{per}</small></span></p>
-        <p class="sn">{means === "crypto" ? t("offers.summary.crypto") : billing === "month" ? t("offers.summary.month") : t("offers.summary.year")}</p>
+        <p class="tot"><span>{t("offers.summary.total")}</span><span class="num">{eur(price(chosen))}</span></p>
+        <p class="sn" data-once>{t("offers.summary.once")}</p>
       {/if}
       <!-- Redémarrage annoncé (D42-32) : aucune nouvelle commande d'ici la fin de la maintenance. -->
       <button type="button" class="go" disabled={chosen === null || blocage !== null || busy || going || creationsFermees()} aria-describedby="{uid}-wait" onclick={payer} data-pay>
@@ -671,15 +636,13 @@
     color: var(--on-accent);
   }
   .pick input,
-  .billing input,
-  .mn input {
+  .billing input {
     position: absolute;
     opacity: 0;
     pointer-events: none;
   }
   .pick:has(input:focus-visible),
-  .billing label:has(input:focus-visible),
-  .mn:has(input:focus-visible) {
+  .billing label:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -857,17 +820,7 @@
     font-size: 0.75rem;
     font-weight: 700;
   }
-  .sub {
-    margin: var(--sp-2) 0 0;
-    font-size: var(--fs-small);
-    font-weight: 600;
-  }
-  .means {
-    display: grid;
-    gap: 6px;
-  }
   .mn {
-    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -877,12 +830,8 @@
     padding: 10px var(--sp-3);
     border-radius: var(--r-md);
     background: var(--surface-1);
+    margin: 0;
     box-shadow: inset 0 0 0 1px var(--hair-2);
-    cursor: pointer;
-  }
-  .mn.on {
-    background: rgb(95 227 181 / 0.05);
-    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
   .mt {
     font-weight: 620;
@@ -938,11 +887,6 @@
     border-block-start: 1px solid var(--hair);
     font-size: 1.125rem;
     font-weight: 700;
-  }
-  .tot small {
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    font-weight: 500;
   }
   .go {
     min-height: 52px;
@@ -1064,7 +1008,6 @@
   }
   @media (forced-colors: active) {
     .card.on,
-    .mn.on,
     .billing label.on {
       outline: 2px solid Highlight;
     }

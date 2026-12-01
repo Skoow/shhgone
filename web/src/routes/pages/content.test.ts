@@ -89,7 +89,7 @@ describe("textes publics et compte par passkey", () => {
       /données pseudonymes/u,
       /restent des données personnelles/u,
       /Votre clé de récupération ne quitte jamais votre appareil/u,
-      /Votre pseudo, votre photo et votre abonnement sont chiffrés sur vos appareils : le service ne peut pas les lire\./u,
+      /Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire\./u,
       /second coffre/u,
       /Apple, Google ou votre gestionnaire de mots de passe/u,
       /quels salons votre compte a créés/u,
@@ -179,9 +179,10 @@ describe("Confidentialité : section paiement", () => {
       const t = section("fr", comptes);
       for (const re of [
         /quand il est proposé/u,
-        /page du prestataire/u,
-        /Stripe[^.]*PayPal[^.]*NOWPayments/u,
-        /aucun de leurs scripts/iu,
+        /paiement unique en cryptomonnaie/u,
+        /page du prestataire NOWPayments/u,
+        /aucun de ses scripts/iu,
+        /registre public \(la chaîne de blocs\)/u,
         /voit ce que vous lui donnez[^.]*votre adresse IP/u,
         /code à sens unique tiré du pass/u,
         /Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP/u,
@@ -212,9 +213,10 @@ describe("Confidentialité : section paiement", () => {
       const t = section("en", comptes);
       for (const re of [
         /when it is offered/u,
-        /page of the provider you choose/u,
-        /Stripe[^.]*PayPal[^.]*NOWPayments/u,
-        /none of their scripts/iu,
+        /one-time payment in cryptocurrency/u,
+        /page of the provider NOWPayments/u,
+        /none of its scripts/iu,
+        /public ledger \(the blockchain\)/u,
         /sees what you give it[^.]*your IP address/u,
         /one-way code derived from the pass/u,
         /Never your name, your email address, your country, the amount or your IP address/u,
@@ -331,40 +333,53 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
   };
 
-  test("conditions de vente : prix TTC, partages inclus et durées lus dans le code, rétractation, renouvellement", () => {
+  test("conditions de vente : prix TTC, partages inclus et durées lus dans le code, rétractation, paiement unique sans reconduction", () => {
     expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 700, An: 7000, JetonsPeriod: 30,/u);
     expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2000, An: 20000, JetonsPeriod: 100,/u);
     for (const comptes of [false, true]) {
       const f = bloc("conditions", "fr", "vente", comptes);
       for (const re of [
-        /Plus 7 € par mois ou 70 € par an ; Pro 20 € par mois ou 200 € par an/u,
+        /Plus 7 € pour un mois ou 70 € pour un an ; Pro 20 € pour un mois ou 200 € pour un an/u,
         /2 ou 3 jours et 10 ouvertures/u,
         /2, 3 ou 7 jours et 20 ouvertures/u,
         /30 \(Plus\) ou 100 \(Pro\) par mois \(de date à date\)/u,
         /de date à date, à partir du jour où le prestataire confirme/u,
         /14 jours pour vous rétracter/u,
         /case non cochée d'avance/u,
-        /jamais choisi pour vous/u,
-        /« Arrêter le renouvellement »/u,
+        /Paiement unique, sans reconduction : un achat donne une seule période/u,
+        /Ce n'est pas un abonnement : rien n'est prélevé ensuite/u,
+        /en cryptomonnaie seulement/u,
+        /« Télécharger la note de vente »/u,
         /Union européenne seulement/u,
         /L224-25-12/u,
       ])
         expect(f).toMatch(re);
       const e = bloc("conditions", "en", "vente", comptes);
       for (const re of [
-        /Plus €7 a month or €70 a year; Pro €20 a month or €200 a year/u,
+        /Plus €7 for one month or €70 for one year; Pro €20 for one month or €200 for one year/u,
         /2 or 3 days and 10 opens/u,
         /2, 3 or 7 days and 20 opens/u,
         /30 \(Plus\) or 100 \(Pro\) per month \(from date to date\)/u,
         /14 days to withdraw/u,
-        /“Stop renewal”/u,
+        /One-time payment, no automatic renewal: one purchase gives a single period/u,
+        /It is not a subscription: nothing is charged afterwards/u,
+        /in cryptocurrency only/u,
         /“Download the sales receipt”/u,
       ])
         expect(e).toMatch(re);
     }
     // Libellés cités : ceux de l'interface.
-    expect([fr["offers.ret.stop"], fr["offers.ret.note"], fr["offers.title"]]).toEqual(["Arrêter le renouvellement", "Télécharger la note de vente", "Offres"]);
-    expect([en["offers.ret.stop"], en["offers.ret.note"], en["offers.title"]]).toEqual(["Stop renewal", "Download the sales receipt", "Plans"]);
+    expect([fr["offers.ret.note"], fr["offers.title"]]).toEqual(["Télécharger la note de vente", "Offres"]);
+    expect([en["offers.ret.note"], en["offers.title"]]).toEqual(["Download the sales receipt", "Plans"]);
+    // D42-44 : plus de carte, de PayPal, d'abonnement ni de renouvellement, sur aucune page, dans
+    // aucune langue (seule mention permise : « ce n'est pas un abonnement », « no automatic renewal »).
+    for (const lang of ["fr", "en"] as const)
+      for (const comptes of [false, true])
+        for (const nom of PAGES) {
+          const t = pageTexte(infoPage(nom, lang, comptes));
+          expect(t, `${nom} ${lang}`).not.toMatch(/Stripe|PayPal|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
+          expect(t.replace(/Ce n'est pas un abonnement|It is not a subscription|no automatic renewal/gu, ""), `${nom} ${lang}`).not.toMatch(/abonnement|subscription|renouvellement de l'offre|se renouvelle|renews/iu);
+        }
   });
 
   test("Conditions : aucune coordonnée ni nom d'hébergeur (ui-e2e/pages.spec.ts), aucune case à compléter", () => {
@@ -378,7 +393,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     expect(service).toMatch(/gardePass {4}= 31 \* jourS/u);
     for (const comptes of [false, true]) {
       expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/non payée est effacée après 7 jours[^.]*180 jours après la fin de l'offre[^.]*31 jours après la fin/u);
-      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/responsables de leurs propres traitements/u);
+      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/NOWPayments est responsable de ses propres traitements/u);
       expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/chiffrés de bout en bout[^.]*DTLS-SRTP/u);
       expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/en mémoire seulement ; rien n'est écrit sur disque/u);
       expect(bloc("confidentialite", "fr", "contact", comptes)).toMatch(/hébergée par OVH/u);
@@ -441,10 +456,8 @@ describe("page Contact et adresses e-mail", () => {
     // Avec le compte : la clé de récupération ne s'envoie jamais non plus.
     expect(pageTexte(infoPage("contact", "fr", true))).toMatch(/jamais un mot de passe ni votre clé de récupération/u);
     expect(pageTexte(infoPage("contact", "fr", false))).not.toMatch(/clé de récupération/u);
-    // Avec le compte : un abonnement à arrêter après la perte du compte (numéro du reçu, jamais la clé).
-    expect(pageTexte(infoPage("contact", "fr", true))).toMatch(/joignez le numéro du reçu de paiement, jamais votre clé/u);
-    expect(pageTexte(infoPage("contact", "en", true))).toMatch(/include the payment receipt number, never your key/u);
-    expect(pageTexte(infoPage("contact", "fr", false))).not.toMatch(/reçu de paiement/u);
+    // Plus rien à arrêter après la perte du compte (D42-44 : paiement unique, jamais reconduit).
+    for (const lang of ["fr", "en"] as const) for (const comptes of [false, true]) expect(pageTexte(infoPage("contact", lang, comptes))).not.toMatch(/abonnement|subscription|reçu de paiement|payment receipt/iu);
   });
 
   test("les autres pages renvoient vers la page Contact, plus vers « le contact des mentions légales »", () => {

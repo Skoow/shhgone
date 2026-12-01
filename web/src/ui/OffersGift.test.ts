@@ -23,7 +23,7 @@ function serveur(etat: Record<string, unknown> | null) {
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     appels.push({ url, headers: init.headers as Record<string, string>, body: init.body });
     if (etat === null) throw new TypeError("réseau");
-    return new Response(JSON.stringify({ v: 1, renouvelle: false, droits: [], ...etat }), { status: 200 });
+    return new Response(JSON.stringify({ v: 1, droits: [], ...etat }), { status: 200 });
   });
   return { appels, net: { origin: "https://shh.test", fetch: fetch as unknown as typeof globalThis.fetch } };
 }
@@ -66,7 +66,7 @@ describe("accès offert", () => {
     const l = await lirePasses(idb);
     expect(l).toHaveLength(1);
     expect(Buffer.from(l[0]!.pass).equals(Buffer.from(pass))).toBe(true);
-    expect(l[0]).toMatchObject({ offre: "pro", moyen: "offert", enAttente: false, renouvelle: false });
+    expect(l[0]).toMatchObject({ offre: "pro", moyen: "offert", enAttente: false });
     expect(texte()).toMatch(/Accès Pro offert, jusqu'au/u);
     // Sans compte (site sans comptes) : dit que l'accès reste sur l'appareil.
     expect(texte()).toContain("Sans compte, il reste sur cet appareil seulement");
@@ -155,7 +155,7 @@ describe("accès offert", () => {
       fetch: (async (_u: string, init: RequestInit) => {
         appels.push((init.headers as Record<string, string>)["X-Shh-Pass"]!);
         if (etat.v === null) throw new TypeError("réseau");
-        return new Response(JSON.stringify({ v: 1, renouvelle: false, droits: [], ...etat.v }), { status: 200 });
+        return new Response(JSON.stringify({ v: 1, droits: [], ...etat.v }), { status: 200 });
       }) as unknown as typeof fetch,
     };
     ouvrir("#" + P, { net });
@@ -168,7 +168,7 @@ describe("accès offert", () => {
   });
 
   it("pass déjà rangé (payé ou offert) : pas de doublon", async () => {
-    await garder(idb, { id: nouvelId(), pass, offre: "pro", jours: 365, renouvelle: false, moyen: "offert", enAttente: false, cree: 1 });
+    await garder(idb, { id: nouvelId(), pass, offre: "pro", jours: 365, moyen: "offert", enAttente: false, cree: 1 });
     ouvrir("#" + P, { net: serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN }).net });
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));

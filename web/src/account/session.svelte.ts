@@ -23,7 +23,7 @@
 //   démarrage sans session gardée : les entrées venues du compte sont retirées de l'appareil
 //   (§37.11 A-G8) ; celles créées ici restent.
 import * as api from "./api";
-import { marquerRanges, sansRenouvellement, synchroniserPass } from "./pass";
+import { marquerRanges, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte } from "./vaults";
@@ -37,20 +37,20 @@ import { entreePrf } from "../engine/index";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
-import { lireEtat as lireEtatPass, resilier as resilierPass, revoquer as revoquerPass, type EtatPaiement } from "../paiement/api";
+import { revoquer as revoquerPass } from "../paiement/api";
 import { effacerDonneesAppareil } from "../storage/appareil";
 import { importerPartages, retirerPartages, retirerPartagesDuCompte, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
 import { ajouterEntree, fusionner, retirerEntree } from "./sync";
-import { abonnementsDe, passConnus, type Abonnement } from "./abonnements";
-import { garderEtat, lireEtatGarde, lirePasses, oublierAbonnements, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
+import { offresDe, passConnus, type OffreCompte } from "./offres";
+import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 
 export type { Profil, Reglages, CoffrePrive } from "./vaults";
 export { REGLAGES_DEFAUT } from "./vaults";
 export { CompteError, type Preuve, type EtatServeur } from "./api";
 export type { Progres } from "./suppression";
-export { ErreurAbonnement } from "./suppression";
-export type { Abonnement } from "./abonnements";
+export { ErreurPass } from "./suppression";
+export type { OffreCompte } from "./offres";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
 export type { Parcours, ParcoursRetenu };
@@ -73,11 +73,9 @@ type Deps = {
   partages: PartagesAppareil;
   /** Suppression du compte : effacement des données de l'appareil, si demandé. */
   effacerAppareil: () => Promise<void>;
-  /** Suppression du compte : arrêt du renouvellement et révocation de chaque pass (paiement/api.ts, sans session). */
+  /** Suppression du compte : révocation de chaque pass (paiement/api.ts, sans session). */
   paiement: {
-    resilier: (p: Uint8Array<ArrayBuffer>) => Promise<"ok" | "aucun" | "erreur">;
-    revoquer: (p: Uint8Array<ArrayBuffer>) => Promise<"ok" | "renouvellement" | "erreur">;
-    etat: (p: Uint8Array<ArrayBuffer>) => Promise<EtatPaiement | null>;
+    revoquer: (p: Uint8Array<ArrayBuffer>) => Promise<"ok" | "erreur">;
   };
   /** Veille des pass pas encore rangés dans le coffre (« Pass et compte ») : lance `f` dans `ms`. */
   planifierPass: (ms: number, f: () => void) => () => void;
@@ -108,7 +106,7 @@ const defaut = (): Deps => ({
   },
   partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, retirerCompte: retirerPartagesDuCompte, ecouter: surChangement },
   effacerAppareil: effacerDonneesAppareil,
-  paiement: { resilier: (p) => resilierPass(p), revoquer: (p) => revoquerPass(p), etat: (p) => lireEtatPass(p) },
+  paiement: { revoquer: (p) => revoquerPass(p) },
   planifierPass: (ms, f) => {
     const t = setTimeout(f, ms);
     return () => clearTimeout(t);
@@ -297,7 +295,7 @@ async function rangerPass(o: Ouverte): Promise<number> {
 /**
  * Veille (lecture locale seulement tant qu'il n'y a rien à ranger) : un pass payé pendant la
  * session (retour de paiement, commande confirmée plus tard) ou dont l'écriture a échoué est rangé
- * dans le compte dès que possible, jusqu'à ce qu'il y soit : jamais d'abonnement hors du compte
+ * dans le compte dès que possible, jusqu'à ce qu'il y soit : jamais d'offre payée hors du compte
  * pendant qu'il est ouvert.
  */
 function veillerPass(o: Ouverte, ms: number): void {
@@ -1108,7 +1106,7 @@ async function vider(): Promise<void> {
   if (o && ps.length > 0) await ecrireTout(o, ps);
 }
 
-/** Pass connus : coffre privé du compte et appareil (abonnements.ts), lecture locale. */
+/** Pass connus : coffre privé du compte et appareil (offres.ts), lecture locale. */
 async function passDuCompte(): Promise<PassGarde[]> {
   const idb = deps.idb();
   return passConnus(account.prive, idb ? await lirePasses(idb) : []);
@@ -1117,11 +1115,11 @@ async function passDuCompte(): Promise<PassGarde[]> {
 /**
  * Offres du compte (pass Plus ou Pro, accès offert ; coffre privé et appareil), pour la carte
  * « Votre compte » et la confirmation de la suppression : lecture locale seulement
- * (abonnements.ts), aucune requête.
+ * (offres.ts), aucune requête.
  */
-export async function abonnements(): Promise<Abonnement[]> {
+export async function offresDuCompte(): Promise<OffreCompte[]> {
   const idb = deps.idb();
-  return abonnementsDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), new Date(deps.maintenant()).toISOString().slice(0, 10));
+  return offresDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), new Date(deps.maintenant()).toISOString().slice(0, 10));
 }
 
 async function ecrireTout(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[]): Promise<void> {
@@ -1147,50 +1145,6 @@ export async function rangerPassDansCompte(): Promise<boolean> {
     throw e;
   }
   return ouverte === o;
-}
-
-/**
- * « Arrêter l'abonnement » (carte « Votre compte », 28 novembre) : le renouvellement du pass `id`
- * est arrêté chez le prestataire (POST /api/payment/cancel, en-tête du pass, sans session :
- * conception du paiement §5.6 ; Stripe en fin de période, PayPal tout de suite, l'accès restant
- * jusqu'à la fin payée chez nous). Puis l'état est relu (date de fin) et gardé chiffré ici, et
- * l'entrée du coffre ne se dit plus renouvelée. « erreur » : rien n'est changé ici.
- */
-export async function arreterAbonnement(id: string): Promise<"ok" | "erreur"> {
-  const idb = deps.idb();
-  const g = (await passDuCompte()).find((x) => x.id === id);
-  if (!g || g.moyen === "offert") return "erreur";
-  if ((await deps.paiement.resilier(g.pass)) === "erreur") return "erreur";
-  if (idb) {
-    const e = await deps.paiement.etat(g.pass).catch(() => null);
-    const jour = new Date(deps.maintenant()).toISOString().slice(0, 10);
-    if (e !== null) await garderEtat(idb, g.id, { etat: e.etat, offre: e.offre, fin: e.fin, renouvelle: false, droits: e.droits, jour }).catch(() => undefined);
-    else {
-      const avant = await lireEtatGarde(idb, g.id);
-      if (avant) await garderEtat(idb, g.id, { ...avant, renouvelle: false }).catch(() => undefined);
-    }
-  }
-  const o = ouverte;
-  if (o) await ecrireTout(o, [sansRenouvellement(g.pass)]).catch(() => undefined);
-  return "ok";
-}
-
-/**
- * Compte banni (décision du propriétaire, 28 novembre : « on annule le prélèvement »). Le serveur
- * ne relie pas un compte à son pass (conception du paiement §6.2) : c'est le site qui, à la
- * connexion d'un compte banni, arrête le renouvellement de chaque pass du compte qui se renouvelle
- * (coffre privé et appareil, comme « Arrêter l'abonnement »). « rien » : pas banni, ou rien qui se
- * renouvelle ; « arretes » : tout est arrêté ; « erreur » : au moins un n'a pas pu l'être (réessayé
- * à la connexion suivante). Limite écrite dans la conception du paiement §6.4 : un banni qui ne se
- * reconnecte jamais reste prélevé, jusqu'à la règle des 12 mois sans jeton du serveur.
- */
-export async function arreterRenouvellementsSiBanni(e: Pick<api.EtatServeur, "banniJusqu">): Promise<"rien" | "arretes" | "erreur"> {
-  if (!e.banniJusqu) return "rien";
-  const l = (await abonnements().catch(() => [] as Abonnement[])).filter((a) => a.renouvelle);
-  if (l.length === 0) return "rien";
-  let ok = true;
-  for (const a of l) if ((await arreterAbonnement(a.id).catch(() => "erreur" as const)) !== "ok") ok = false;
-  return ok ? "arretes" : "erreur";
 }
 
 // --- Rechargement, déconnexion ----------------------------------------------------------------
@@ -1339,7 +1293,6 @@ export function supprimerTout(): AsyncGenerator<Progres> {
       if (ouverte === o) account.prive = relu;
     },
     passes: passDuCompte,
-    resilier: (p) => deps.paiement.resilier(p),
     revoquer: (p) => deps.paiement.revoquer(p),
     supprimerCompte: async () => (await garde(() => api.supprimer(deps.net, o.jeton))).salonsFermes,
     oublierCompte: async () => {
@@ -1349,7 +1302,7 @@ export function supprimerTout(): AsyncGenerator<Progres> {
     },
     oublierPass: async (ids) => {
       const idb = deps.idb();
-      if (idb) await oublierAbonnements(idb, ids);
+      if (idb) await oublierPassEtJetons(idb, ids);
     },
     effacerAppareil: () => deps.effacerAppareil(),
   });

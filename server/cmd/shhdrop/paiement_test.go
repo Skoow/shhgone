@@ -32,9 +32,8 @@ func secretTest(t *testing.T, dir, nom, val string) string {
 func cfgPaiement(t *testing.T) config.Config {
 	dir, sec := t.TempDir(), t.TempDir()
 	return config.Config{DataDir: dir, Origin: "https://shhgone.test", Now: time.Now, Paiement: true, Pay: config.Paiement{
-		Essai: true, TVA: "oss",
-		StripeCleFile: secretTest(t, sec, "s", "sk_test_cle"), StripeWebhookFile: secretTest(t, sec, "w", "whsec_x"),
-		NOWPaymentsCleFile: secretTest(t, sec, "n", "np"), NOWPaymentsIPNFile: secretTest(t, sec, "i", "ipn"),
+		Essai: true, TVA: "france",
+		NOWPaymentsCleFile: secretTest(t, sec, "n", "np_cle_secrete"), NOWPaymentsIPNFile: secretTest(t, sec, "i", "ipn_secret"),
 	}}
 }
 
@@ -60,22 +59,52 @@ func TestSetupPaiement(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatal(fi, err)
 	}
-	// Régime OSS : la crypto n'est pas proposée, ses webhooks restent lus.
-	if m := p.svc.Moyens(); len(m) != 1 || m[0] != paiement.Carte || p.svc.PrestataireDe("nowpayments") == nil {
+	// Seul NOWPayments est branché (D42-44) : la crypto est proposée, ses webhooks sont lus ;
+	// Stripe et PayPal n'existent plus.
+	if m := p.svc.Moyens(); len(m) != 1 || m[0] != paiement.Crypto || p.svc.PrestataireDe("nowpayments") == nil {
 		t.Fatal("moyens", m)
+	}
+	for _, nom := range []string{"stripe", "paypal"} {
+		if p.svc.PrestataireDe(nom) != nil {
+			t.Error(nom, "encore branché")
+		}
+	}
+}
+
+// Régime OSS : refusé ici aussi (config.FromEnv le refuse déjà), avec un message pour
+// l'exploitant, avant d'ouvrir (donc de créer) paiements.db ; de même sans NOWPayments.
+func TestSetupPaiementOSS(t *testing.T) {
+	for nom, change := range map[string]func(*config.Config){
+		"oss":              func(c *config.Config) { c.Pay.TVA = "oss" },
+		"sans prestataire": func(c *config.Config) { c.Pay.NOWPaymentsCleFile, c.Pay.NOWPaymentsIPNFile = "", "" },
+	} {
+		cfg := cfgPaiement(t)
+		change(&cfg)
+		p, err := setupPaiement(cfg)
+		var montre shownError
+		if err == nil || p != nil || !errors.As(err, &montre) || err.Error() == "" {
+			t.Fatal(nom, p, err)
+		}
+		if _, err := os.Stat(filepath.Join(cfg.DataDir, "paiements.db")); !os.IsNotExist(err) {
+			t.Fatal(nom, ": paiements.db créée malgré le refus :", err)
+		}
 	}
 }
 
 func TestSetupPaiementRefus(t *testing.T) {
 	cas := map[string]func(*config.Config, string){
-		"clé réelle en essai": func(c *config.Config, d string) { c.Pay.StripeCleFile = secretTest(t, d, "x", "sk_live_cle") },
-		"secret sans whsec_":  func(c *config.Config, d string) { c.Pay.StripeWebhookFile = secretTest(t, d, "y", "abc") },
-		"fichier absent":      func(c *config.Config, d string) { c.Pay.NOWPaymentsIPNFile = filepath.Join(d, "absent") },
+		"fichier absent": func(c *config.Config, d string) { c.Pay.NOWPaymentsIPNFile = filepath.Join(d, "absent") },
+		"clé absente":    func(c *config.Config, d string) { c.Pay.NOWPaymentsCleFile = filepath.Join(d, "absent") },
+		"secret vide":    func(c *config.Config, d string) { c.Pay.NOWPaymentsIPNFile = secretTest(t, d, "v", "") },
+		"secret avec espace": func(c *config.Config, d string) {
+			c.Pay.NOWPaymentsIPNFile = secretTest(t, d, "e", "ipn secret_large")
+		},
 		"droits larges": func(c *config.Config, d string) {
-			p := secretTest(t, d, "z", "np")
+			p := secretTest(t, d, "z", "np_cle_large")
 			os.Chmod(p, 0o644)
 			c.Pay.NOWPaymentsCleFile = p
 		},
+		"TVA inconnue": func(c *config.Config, d string) { c.Pay.TVA = "belgique" },
 	}
 	for nom, mod := range cas {
 		cfg := cfgPaiement(t)
@@ -86,7 +115,9 @@ func TestSetupPaiementRefus(t *testing.T) {
 			t.Errorf("%s accepté", nom)
 			continue
 		}
-		if msg := publicMessage(err); strings.Contains(msg, "sk_live_cle") || msg == "" {
+		// Message montré à l'exploitant : jamais la valeur d'un secret.
+		msg := publicMessage(err)
+		if strings.Contains(msg, "secret_large") || strings.Contains(msg, "ipn_secret") || strings.Contains(msg, "np_cle") || msg == "" {
 			t.Errorf("%s : message %q", nom, msg)
 		}
 		if _, err := os.Stat(filepath.Join(cfg.DataDir, "paiements.db")); !os.IsNotExist(err) {
@@ -104,9 +135,7 @@ func TestSetupPaiementModeBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.db.Close()
-	sec := t.TempDir()
 	cfg.Pay.Essai = false
-	cfg.Pay.StripeCleFile = secretTest(t, sec, "s", "sk_live_cle")
 	p, err = setupPaiement(cfg)
 	if err == nil {
 		p.db.Close()
@@ -116,7 +145,6 @@ func TestSetupPaiementModeBase(t *testing.T) {
 		t.Errorf("message %q", msg)
 	}
 	cfg.Pay.Essai = true
-	cfg.Pay.StripeCleFile = secretTest(t, sec, "t", "sk_test_cle")
 	if p, err = setupPaiement(cfg); err != nil {
 		t.Fatal("retour en essai :", err)
 	}
@@ -166,7 +194,9 @@ func TestAdminPaiementRevoquer(t *testing.T) {
 	}
 	id, _ := paiement.CommandeDe(c)
 	q := make([]byte, 32)
-	if _, err := db.Exec(`INSERT INTO commandes VALUES(?,?,1,30,1,1,2,NULL,0,86400000)`, id[:], q); err != nil {
+	// Ligne d'avant D42-44 (renouvelle=1, moyen=1 : abonnement par carte, encore possible dans une
+	// base installée) : révoquée comme les autres, sans prestataire à joindre.
+	if _, err := db.Exec(`INSERT INTO commandes VALUES(?,?,1,30,1,1,2,?,0,86400000)`, id[:], q, []byte("sub_1Abc")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque) VALUES(?,1,0,8640000000,30,0,0)`, q); err != nil {
@@ -225,15 +255,20 @@ func TestAdminPaiementAgregats(t *testing.T) {
 	}
 	var a paiement.Agregats
 	json.Unmarshal([]byte(body), &a)
-	if !a.Stripe.Configure || !a.Stripe.Vendable || a.PayPal.Configure || !a.NOWPayments.Configure || a.NOWPayments.Vendable ||
-		!a.JetonsActif || a.Suspendu {
+	if !a.NOWPayments.Configure || !a.NOWPayments.Vendable || !a.JetonsActif || a.Suspendu {
 		t.Fatalf("%+v", a)
+	}
+	// Plus aucun champ de Stripe, de PayPal ni des abonnements dans la réponse (D42-44).
+	for _, cle := range []string{"stripe", "paypal", "abonnements_renouveles", "renouvellements_arretes_inactifs"} {
+		if strings.Contains(body, `"`+cle+`"`) {
+			t.Errorf("champ %q encore rendu : %s", cle, body)
+		}
 	}
 	if c, _ := appel("POST", "/api/payment/suspend"); c != 200 {
 		t.Fatal("suspendre", c)
 	}
 	if _, err := p.svc.Commander(context.Background(), paiement.Pass{1}, paiement.Formule{Offre: paiement.Plus,
-		Jours: 30, Renouvelle: true, Moyen: paiement.Carte}, "FR", true); !errors.Is(err, paiement.ErrSuspendu) {
+		Jours: 30, Moyen: paiement.Crypto}, "FR", true); !errors.Is(err, paiement.ErrSuspendu) {
 		t.Fatal("commande pendant la suspension :", err)
 	}
 	if _, body := appel("GET", "/api/payment"); !strings.Contains(body, `"ventes_suspendues":true`) {

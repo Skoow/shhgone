@@ -50,9 +50,6 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:paid48":           "§9.5 octets utiles du jour des partages payants par /48 (spec §38.6)",
 	"limits/limits.go:paie64":           "§9.5 commandes de paiement de l'heure par connexion (conception du paiement §8)",
 	"limits/limits.go:paie48":           "§9.5 commandes de paiement de l'heure par /48 (conception du paiement §8)",
-	"limits/limits.go:ppw64":            "§9.5 webhooks PayPal de la minute par connexion (audit du 20 novembre, S3)",
-	"limits/limits.go:ppw48":            "§9.5 webhooks PayPal de la minute par /48 (audit du 20 novembre, S3)",
-	"paiement/paypal.go:vu":             "§9.5 identifiants de transmission PayPal refusés (SHA-256 → échéance), 1 h, 4 096 au plus (audit du 20 novembre, S3)",
 	"limits/slots.go:c64":               "§9.5 transferts simultanés",
 	"limits/slots.go:c48":               "§9.5 transferts simultanés",
 	"limits/slots.go:n":                 "§9.5 transferts simultanés, par envoi et par ouverture (audit I3, M4 ; id interne, durée du transfert)",
@@ -246,7 +243,7 @@ var sortants = map[string]bool{
 var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": true, "crypto/tls": true}
 
 // paiementPermis : ce que internal/paiement/http.go, et lui seul, peut appeler parmi sortants
-// (conception du paiement §4) : le client HTTPS des prestataires (Stripe, PayPal, NOWPayments),
+// (conception du paiement §4) : le client HTTPS du prestataire (NOWPayments, seul depuis D42-44),
 // créé seulement avec SHH_PAIEMENT=1 (TestClientPaiementSeulementAvecPaiement). Rien d'autre :
 // ni net.Dial, ni tls.Dial, ni http.Get ou http.DefaultClient.
 var paiementPermis = map[string]bool{"http.Client": true, "http.Transport": true, "http.NewRequestWithContext": true}

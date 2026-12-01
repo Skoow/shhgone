@@ -30,7 +30,6 @@ func (a paiementAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/payment", a.offre)
 	mux.HandleFunc("POST /api/payment/order", a.commande)
 	mux.HandleFunc("POST /api/payment/status", a.etat)
-	mux.HandleFunc("POST /api/payment/cancel", a.resilier)
 	mux.HandleFunc("POST /api/payment/revoke", a.revoquer)
 	mux.HandleFunc("POST /api/payment/webhook/{nom}", a.webhook)
 	if a.p.Jetons() != nil {
@@ -142,11 +141,12 @@ func (s *server) rendreJeton(jeton []byte) {
 	}
 }
 
-var nomsMoyens = [...]string{"", "carte", "paypal", "crypto"}
+// Moyens de paiement de l'API : la crypto seule (D42-44 ; « carte » et « paypal » retirés).
+var nomsMoyens = [...]string{"", "", "", "crypto"}
 
 func moyenDe(s string) (paiement.Moyen, bool) {
 	for i, n := range nomsMoyens {
-		if i > 0 && n == s {
+		if n != "" && n == s {
 			return paiement.Moyen(i), true
 		}
 	}
@@ -156,7 +156,7 @@ func moyenDe(s string) (paiement.Moyen, bool) {
 // offre : moyens proposés par ce serveur, pays acceptés, droits « bientôt », régime de TVA et
 // taux appliqué par pays (aucun secret ; la note de vente est faite sur l'appareil, §9.3).
 func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
-	var moyens []string
+	moyens := []string{} // jamais null en JSON
 	for _, m := range a.p.Moyens() {
 		moyens = append(moyens, nomsMoyens[m])
 	}
@@ -191,10 +191,6 @@ func failPaiement(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, "bad_request")
 	case errors.Is(err, paiement.ErrConflit):
 		writeErr(w, http.StatusConflict, "conflit")
-	case errors.Is(err, paiement.ErrAucunAbonnement):
-		writeErr(w, http.StatusConflict, "aucun_abonnement")
-	case errors.Is(err, paiement.ErrRenouvellement):
-		writeErr(w, http.StatusConflict, "renouvellement")
 	case errors.Is(err, paiement.ErrOccupe), errors.Is(err, paiement.ErrSuspendu):
 		// Ventes suspendues par l'exploitant (tableau de bord) : la même réponse qu'un serveur
 		// occupé, que le site sait déjà dire (« réessayer plus tard »).
@@ -219,7 +215,6 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Offre        string `json:"offre"`
 		Jours        int    `json:"jours"`
-		Renouvelle   bool   `json:"renouvelle"`
 		Moyen        string `json:"moyen"`
 		Pays         string `json:"pays"`
 		Renonciation bool   `json:"renonciation"`
@@ -248,7 +243,7 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 		writeLimit(w, a.lim.JoinRetry())
 		return
 	}
-	url, err := a.p.Commander(r.Context(), p, paiement.Formule{Offre: o, Jours: b.Jours, Renouvelle: b.Renouvelle, Moyen: m},
+	url, err := a.p.Commander(r.Context(), p, paiement.Formule{Offre: o, Jours: b.Jours, Moyen: m},
 		b.Pays, b.Renonciation)
 	if err != nil {
 		failPaiement(w, err)
@@ -298,35 +293,17 @@ func (a paiementAPI) etat(w http.ResponseWriter, r *http.Request) {
 		fin = &s
 	}
 	writeJSON(w, http.StatusOK, struct {
-		V          int      `json:"v"`
-		Etat       string   `json:"etat"`
-		Offre      *string  `json:"offre"`
-		Fin        *string  `json:"fin"`
-		Renouvelle bool     `json:"renouvelle"`
-		Droits     []string `json:"droits"`
-	}{1, e.Etat, offre, fin, e.Renouvelle, droits})
-}
-
-func (a paiementAPI) resilier(w http.ResponseWriter, r *http.Request) {
-	p, err := lirePass(r)
-	if err == nil {
-		err = sansCorps(w, r)
-	}
-	if err != nil {
-		failPaiement(w, err)
-		return
-	}
-	if err := a.p.Resilier(r.Context(), p); err != nil {
-		failPaiement(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+		V      int      `json:"v"`
+		Etat   string   `json:"etat"`
+		Offre  *string  `json:"offre"`
+		Fin    *string  `json:"fin"`
+		Droits []string `json:"droits"`
+	}{1, e.Etat, offre, fin, droits})
 }
 
 // revoquer : le porteur révoque son pass (suppression du compte ; conception du paiement §5.6).
 // 204 dans tous les cas où rien ne s'y oppose (pass révoqué maintenant, déjà révoqué ou inconnu :
-// réponse neutre, qui ne dit pas si le pass existait) ; 409 renouvellement : arrêter d'abord le
-// renouvellement (resilier). Limite : celle des commandes (même compteur, par connexion et par
+// réponse neutre, qui ne dit pas si le pass existait). Limite : celle des commandes (même compteur, par connexion et par
 // /48), en plus de la limite générale.
 func (a paiementAPI) revoquer(w http.ResponseWriter, r *http.Request) {
 	p, err := lirePass(r)
@@ -342,10 +319,7 @@ func (a paiementAPI) revoquer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.p.RevoquerPorteur(p); err != nil {
-		if !errors.Is(err, paiement.ErrRenouvellement) {
-			err = errInterne
-		}
-		failPaiement(w, err)
+		failPaiement(w, errInterne)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -367,14 +341,7 @@ func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	// Webhook PayPal : chacun peut coûter un appel sortant authentifié ; limite propre à la
-	// route, avant toute lecture (PayPal réessaie après 429).
 	ip := ipOf(r)
-	if pr.Nom() == "paypal" && !a.lim.AllowWebhookPayPal(ip) {
-		w.Header().Set("Connection", "close")
-		writeLimit(w, a.lim.MinuteRetry())
-		return
-	}
 	k64, k48 := a.lim.Key(ip) // clé HMAC du jour, jamais le préfixe en clair
 	rendre, errPlace := corpsWebhook.Acquire(k64, k48)
 	if errPlace != nil {
@@ -400,12 +367,6 @@ func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
 			h.Add(nom, v)
 		}
 	}
-	ajout("Stripe-Signature", r.Header.Values("Stripe-Signature"))
-	ajout("Paypal-Auth-Algo", r.Header.Values("Paypal-Auth-Algo"))
-	ajout("Paypal-Cert-Url", r.Header.Values("Paypal-Cert-Url"))
-	ajout("Paypal-Transmission-Id", r.Header.Values("Paypal-Transmission-Id"))
-	ajout("Paypal-Transmission-Sig", r.Header.Values("Paypal-Transmission-Sig"))
-	ajout("Paypal-Transmission-Time", r.Header.Values("Paypal-Transmission-Time"))
 	ajout("X-Nowpayments-Sig", r.Header.Values("X-Nowpayments-Sig"))
 	switch err := a.p.Webhook(r.Context(), pr, h, corps); {
 	case err == nil:

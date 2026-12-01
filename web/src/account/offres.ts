@@ -6,11 +6,12 @@
 // la page Compte, rapprocherait le pass du compte). Une commande encore en attente sur
 // l'appareil n'est pas une offre. Un pass que l'état gardé dit fini, révoqué ou non payé n'est pas
 // compté ; sans état gardé ici, la date de fin n'est pas connue (null) : l'écran le dit.
+// Un achat = une période (D42-44) : rien n'est reconduit, rien à arrêter.
 import type { EtatGarde, PassGarde } from "../paiement/pass";
 import { passDeEntree } from "./pass";
 import type { CoffrePrive } from "./vaults";
 
-export type Abonnement = { /** identifiant du pass (appareil, sinon coffre) */ id: string; offre: "plus" | "pro"; /** `fin` du serveur, « AAAA-MM-JJ » UTC, exclue (dernier jour valable : la veille), ou null s'il n'est pas connu ici */ fin: string | null; renouvelle: boolean; /** renouvellement commandé, puis arrêté : « ne sera pas renouvelé » */ arrete: boolean; offert: boolean };
+export type OffreCompte = { /** identifiant du pass (appareil, sinon coffre) */ id: string; offre: "plus" | "pro"; /** `fin` du serveur, « AAAA-MM-JJ » UTC, exclue (dernier jour valable : la veille), ou null s'il n'est pas connu ici */ fin: string | null; offert: boolean };
 
 const meme = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -27,14 +28,12 @@ export function passConnus(prive: CoffrePrive | undefined, ici: readonly PassGar
   return out;
 }
 
-export async function abonnementsDe(connus: readonly PassGarde[], etatGarde: (id: string) => Promise<EtatGarde | null>, aujourdhui: string): Promise<Abonnement[]> {
-  const out: Abonnement[] = [];
+export async function offresDe(connus: readonly PassGarde[], etatGarde: (id: string) => Promise<EtatGarde | null>, aujourdhui: string): Promise<OffreCompte[]> {
+  const out: OffreCompte[] = [];
   for (const g of connus) {
     const etat = await etatGarde(g.id).catch(() => null);
     if (etat !== null && (etat.etat !== "payee" || (etat.fin !== null && etat.fin <= aujourdhui))) continue;
-    const offert = g.moyen === "offert";
-    const renouvelle = !offert && (etat?.renouvelle ?? g.renouvelle);
-    out.push({ id: g.id, offre: etat?.offre ?? g.offre, fin: etat?.fin ?? null, renouvelle, arrete: !offert && g.renouvelle && !renouvelle, offert });
+    out.push({ id: g.id, offre: etat?.offre ?? g.offre, fin: etat?.fin ?? null, offert: g.moyen === "offert" });
   }
   // Pro d'abord, puis la fin la plus lointaine (la carte montre la première).
   return out.sort((a, b) => (a.offre === b.offre ? (b.fin ?? "").localeCompare(a.fin ?? "") : a.offre === "pro" ? -1 : 1));

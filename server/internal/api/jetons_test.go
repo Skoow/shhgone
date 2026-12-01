@@ -23,7 +23,7 @@ func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 	c := e.p.vu[len(e.p.vu)-1]
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c.Commande, AvecCommande: true, Ref: fmt.Sprint("pi_", n),
 		Montant: paiement.Prix(c.Formule.Offre, c.Formule.Jours), Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/stripe", body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
 	e.p.evs = nil
 	return pass
 }
@@ -166,7 +166,7 @@ func TestPartagePayantParJeton(t *testing.T) {
 		t.Error("forme entre guillemets", code)
 	}
 	// Pro : 7 jours, 20 ouvertures.
-	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"renouvelle":true,"moyen":"carte","pays":"FR","renonciation":true}`)
+	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","pays":"FR","renonciation":true}`)
 	jp := e.jetonsPour(t, pro, "pro", 1)
 	_, c = e.creerAvec(t, newKeys(), 1, pt(jp[0]))
 	if code, s := finaliser(e, c, 20, 168); code != 200 || s < 168*3600 {
