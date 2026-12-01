@@ -479,7 +479,7 @@ github() { # <chemin sous /repos/<dépôt>> : JSON sur la sortie ; code non nul 
 # Noms lisibles des jobs de .github/workflows/securite.yml.
 nom_job() {
 	case $1 in
-	go) echo "failles des dépendances Go (govulncheck : serveur, relais)" ;;
+	go) echo "failles des dépendances Go (govulncheck : serveur, relais TURN)" ;;
 	caddy) echo "failles du binaire de Caddy (govulncheck)" ;;
 	outils) echo "outils épinglés à jour (deploy/outils-a-jour.sh)" ;;
 	fuzz) echo "fuzzing des analyseurs" ;;

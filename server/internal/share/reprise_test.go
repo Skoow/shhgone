@@ -49,7 +49,6 @@ func (b *banc) service(t *testing.T) *Service {
 // redemarrer : base de l'ancien service fermée (sans rien ranger), service neuf, purge du démarrage.
 func (b *banc) redemarrer(t *testing.T, old *Service) *Service {
 	t.Helper()
-	old.bgSync.Wait()
 	old.DB.Close()
 	s := b.service(t)
 	if _, err := s.PurgeAtStart(); err != nil {

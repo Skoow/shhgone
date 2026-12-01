@@ -49,7 +49,7 @@ jobs:
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       # Relais TURN des appels (deploy/shhcheck : pion/turn et ses dépendances).
-      - name: govulncheck (relais)
+      - name: govulncheck (relais TURN)
         working-directory: deploy/shhcheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   # Moteur Rust (engine/) : format, clippy (hôte et wasm32), tests, avis de sécurité RustSec.

@@ -105,7 +105,7 @@ COPY server/ ./
 ARG SHH_BUILD_ID
 RUN printf '%s' "$SHH_BUILD_ID" | grep -Eqx '[0-9a-f]{7,40}' || { echo "SHH_BUILD_ID manquant ou invalide : 7 à 40 chiffres hexadécimaux minuscules" >&2; exit 1; } \
  && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.buildID=$SHH_BUILD_ID" -o /out/shhdrop ./cmd/shhdrop
-# shhcheck : contrôle de santé du conteneur, test TLS hybride, relais de sortie et relais TURN
+# shhcheck : contrôle de santé du conteneur, test TLS hybride, contrôle « joindre » et relais TURN
 # des appels (deploy/shhcheck ; dépendances épinglées par go.sum, vérifiées comme celles du serveur).
 WORKDIR /src/shhcheck
 COPY deploy/shhcheck/go.mod deploy/shhcheck/go.sum ./
@@ -118,7 +118,7 @@ RUN mkdir -m 0700 /out/data
 # --- Image finale : rien d'autre que deux binaires, le site et les certificats racine -----
 # scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Le serveur n'a aucune
 # connexion sortante (aucun prestataire de paiement depuis D42-52 ; le compte par passkey n'a
-# aucune sortie). Certificats racine (shhcheck : test TLS, relais de sortie), copiés de l'étape
+# aucune sortie). Certificats racine (shhcheck : test TLS, contrôle « joindre » de test-sortie.sh), copiés de l'étape
 # server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
 # crypto/x509 sous Linux.
 FROM scratch

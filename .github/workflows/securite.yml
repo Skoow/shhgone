@@ -30,7 +30,7 @@ jobs:
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       # Relais TURN des appels (deploy/shhcheck : pion/turn et ses dépendances).
-      - name: govulncheck (relais)
+      - name: govulncheck (relais TURN)
         working-directory: deploy/shhcheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   # Binaire de Caddy (image épinglée de deploy/compose.yaml, ni compilé ni vérifié ailleurs) :
@@ -93,7 +93,7 @@ jobs:
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token
-      - name: relais
+      - name: relais TURN
         working-directory: deploy/shhcheck
         run: go test -run='^$' -fuzz=FuzzGarde -fuzztime=120s .
   web:

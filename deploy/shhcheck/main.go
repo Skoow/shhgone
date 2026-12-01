@@ -1,5 +1,5 @@
-// Commande shhcheck : contrôles pour l'exploitation, relais de sortie (bibliothèque standard
-// seulement) et relais TURN des appels (turn.go, seule dépendance : pion/turn).
+// Commande shhcheck : contrôles pour l'exploitation (bibliothèque standard seulement) et relais
+// TURN des appels (turn.go, seule dépendance : pion/turn).
 //
 //	shhcheck health [hôte:port]
 //	    Santé du serveur Go, de l'intérieur du conteneur (l'image n'a ni shell ni curl) :
@@ -12,21 +12,16 @@
 //	    TLS 1.3, doit réussir la poignée de main avec un certificat valide pour ce nom.
 //	    Autorités : celles du système, ou le fichier désigné par SSL_CERT_FILE.
 //
-//	shhcheck relais <écoute IP:port> <cible hôte:port> [connexions]
-//	    Relais de sortie, seules sorties du serveur Go vers Internet (API des prestataires de
-//	    paiement) : recopie chaque connexion reçue vers la seule cible fixée ici (relais.go), au
-//	    plus [connexions] à la fois (1 à 64, 4 par défaut). Ne rend la main qu'en cas d'erreur.
-//
 //	shhcheck joindre <hôte:port>
 //	    Contrôle d'exploitation : poignée de main TLS vers hôte:port, certificat valide pour hôte,
-//	    rien d'autre n'est envoyé. Lancé dans le conteneur du serveur (deploy/test-sortie.sh), il
-//	    prouve qu'une API n'est joignable qu'à travers son relais.
+//	    rien d'autre n'est envoyé (joindre.go). Lancé dans le conteneur du serveur
+//	    (deploy/test-sortie.sh), il prouve que le serveur n'a aucune route vers Internet.
 //
 //	shhcheck turn
 //	    Relais TURN des appels audio et vidéo du salon (turn.go) ; réglages par l'environnement.
 //
 //	shhcheck stun <hôte:port>
-//	    Contrôle d'exploitation : le relais répond à une requête STUN « Binding » (UDP).
+//	    Contrôle d'exploitation : le relais TURN répond à une requête STUN « Binding » (UDP).
 //
 // Codes de sortie : 0 réussite, 1 échec, 2 erreur d'usage. Rien n'est écrit sur disque.
 package main
@@ -53,10 +48,6 @@ func main() {
 			exit(health(addr))
 		case os.Args[1] == "tls" && len(os.Args) == 4:
 			exit(tlsHybrid(os.Args[2], os.Args[3]))
-		case os.Args[1] == "relais" && len(os.Args) == 4:
-			exit(relaisMain(os.Args[2], os.Args[3], ""))
-		case os.Args[1] == "relais" && len(os.Args) == 5:
-			exit(relaisMain(os.Args[2], os.Args[3], os.Args[4]))
 		case os.Args[1] == "turn" && len(os.Args) == 2:
 			exit(turnMain())
 		case os.Args[1] == "stun" && len(os.Args) == 3:
@@ -66,8 +57,7 @@ func main() {
 		}
 	}
 	fmt.Fprintln(os.Stderr, "usage: shhcheck health [hôte:port] | shhcheck tls <hôte:port> <nom du site>\n"+
-		"       shhcheck relais <écoute IP:port> <cible hôte:port> [connexions] | shhcheck joindre <hôte:port>\n"+
-		"       shhcheck turn")
+		"       shhcheck joindre <hôte:port> | shhcheck turn | shhcheck stun <hôte:port>")
 	os.Exit(2)
 }
 

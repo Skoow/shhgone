@@ -6,7 +6,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 |---|---|
 | `Caddyfile` | TLS 1.3, échange de clés hybride, remplacement de `X-Shh-Client-IP`, aucun journal |
 | `Dockerfile` | image du serveur : binaire Go statique + site, sur `scratch`, compte 65532 |
-| `compose.yaml` | les deux conteneurs (plus les relais du paiement et des appels, §13 et §14), en lecture seule, sans capacité, sans journal |
+| `compose.yaml` | les deux conteneurs (plus le relais des appels, §14), en lecture seule, sans capacité, sans journal |
 | `deploy.sh` | installe une version par empreinte, après vérification de sa provenance (§3), contrôle, revient en arrière ; commandes d'administration |
 | `commun.sh` | partie commune de `deploy.sh` et `preprod.sh` : réglages, verrous, contrôles de la machine, démarrage, contrôle de santé, retour arrière |
 | `bases.sh`, `test-bases.sh` | copie des bases avant chaque mise à jour et remise des bases migrées en cas de retour arrière (§3.4), chargé par `commun.sh` ; son banc d'essai, avec de vraies bases SQLite |
@@ -15,7 +15,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `provenance.sh`, `test-provenance.sh` | vérification de l'image (signée, liée au manifeste par `image.json`) et de la provenance du site (manifeste signé par cosign, spec §28.7), chargée par `deploy.sh` ; son banc d'essai, sans réseau (§3) |
 | `construire-image.sh` | build reproductible de l'image (`ghcr.io/skoow/shhgone`), lancé par `release.yml` sur deux machines et par qui veut refaire l'image (§3.2) |
 | `verrous.sh`, `test-verrous.sh` | verrous de mise en ligne V1 à V3 (commits signés par une clé autorisée, aucune histoire réécrite, commit confirmé par le propriétaire), chargés par `deploy.sh` ; leur banc d'essai, avec un dépôt et des clés SSH temporaires (§3.5) |
-| `shhcheck/` | petit programme Go : santé du conteneur, test TLS hybride, relais de sortie générique (inutilisé depuis D42-52, §13), contrôle d'un hôte joignable en TLS (`joindre`), relais TURN (§14) ; `salonws_test.go` et `compte_test.go` : essais de banc (tests seulement, hors du binaire) |
+| `shhcheck/` | petit programme Go : santé du conteneur, test TLS hybride, contrôle d'un hôte joignable en TLS (`joindre`, preuve qu'Internet est injoignable du serveur, `test-sortie.sh`), relais TURN (§14) ; `salonws_test.go` et `compte_test.go` : essais de banc (tests seulement, hors du binaire) |
 | `test-proxy.sh` | test du proxy : le Caddyfile devant le vrai serveur (salon activé), sur la boucle locale |
 | `journaux.sh`, `test-journaux.sh` | contrôles des journaux de la machine (aucune adresse IP sur le disque, une heure au plus en mémoire), bloquants dans `deploy.sh` ; leur banc d'essai, sur une machine factice (§1) |
 | `test-sortie.sh` | test des sorties : configuration résolue de `compose.yaml` (aucun relais SMTP ni de paiement), puis réseau réel avec Docker (§12.1, §13) |
@@ -673,7 +673,7 @@ La CI fait les deux à chaque push : `deploy-lint` (ShellCheck 0.11.0 épinglé)
 
 ### Vérification de sécurité hebdomadaire
 
-`.github/workflows/securite.yml` tourne chaque lundi à 04:17 UTC et à la demande (onglet Actions, « Run workflow »). Jobs : `govulncheck ./...` (server/, relais), failles du binaire de Caddy, outils épinglés à la main en retard (`deploy/outils-a-jour.sh`, dont gosec et Semgrep), fuzzing, `npm audit --omit=dev --audit-level=moderate` (web/, plus un audit complet informatif qui ne fait pas échouer), `cargo audit --deny warnings` (engine/, mêmes exceptions que la CI : `engine/.cargo/audit.toml`), et, décision du 28 novembre :
+`.github/workflows/securite.yml` tourne chaque lundi à 04:17 UTC et à la demande (onglet Actions, « Run workflow »). Jobs : `govulncheck ./...` (server/, deploy/shhcheck : relais TURN), failles du binaire de Caddy, outils épinglés à la main en retard (`deploy/outils-a-jour.sh`, dont gosec et Semgrep), fuzzing, `npm audit --omit=dev --audit-level=moderate` (web/, plus un audit complet informatif qui ne fait pas échouer), `cargo audit --deny warnings` (engine/, mêmes exceptions que la CI : `engine/.cargo/audit.toml`), et, décision du 28 novembre :
 
 - **gosec** v2.30.0 sur `server/` et `deploy/shhcheck`, et **Semgrep OSS** 1.186.0 (règles publiques `semgrep/semgrep-rules` à un commit épinglé, dossiers `go`, `javascript`, `typescript`) sur Go, TypeScript et JavaScript, **sans compte ni envoi de code** (`--metrics=off`, règles lues depuis leur dépôt). Chaque résultat actuel a été relu le 28 novembre (aucun vrai problème) et figure, avec son motif, dans `deploy/analyse/gosec-acceptes.txt` ou `semgrep-acceptes.txt`, une ligne par résultat (règle, fichier, ligne de code : aucune règle coupée partout). **Un résultat nouveau fait échouer le job** (`deploy/analyse-acceptes.sh`) : le corriger avec un test, ou, faux positif, ajouter sa ligne sous le bon motif ;
 - **contrôle externe du site** (`site`, si `SHH_SONDE_HOTE` est posée) : ports TCP ouverts attendus seulement (22, 80, 443, 3478 ; 80 et 443 exigés), relais des appels en UDP 3478 (STUN ; un balayage UDP ne prouverait rien), TLS 1.3 avec X25519MLKEM768 (`shhcheck`), TLS 1.2 refusé, HTTP redirigé en 308, les 8 en-têtes de sécurité une fois chacun (HSTS long, `nosniff`, CSP sans `unsafe-inline` ni `*`). En préproduction, les en-têtes du serveur sont derrière la barrière : non vérifiés, et c'est dit (aucun jeton dans la CI). La version servie = la version signée est déjà vérifiée toutes les heures par `verifier-site.yml`, et la réponse du site toutes les 15 min par `sonde.yml` : rien de refait. IPv4 seulement.
@@ -763,18 +763,16 @@ Avec `SHH_COMPTES: "0"` : aucune route `/api/account/*` et aucun fichier lu dans
 
 ### 12.1 Aucune sortie SMTP
 
-Le serveur Go reste sur le réseau Docker `interne` (`internal: true`), **sans aucune route vers Internet**. Il n'envoie aucun e-mail : ni relais SMTP, ni profil Compose `comptes`, ni variable d'envoi. Les seules sorties du serveur qui restent sont celles du paiement (§13).
+Le serveur Go reste sur le réseau Docker `interne` (`internal: true`), **sans aucune route vers Internet**. Il n'envoie aucun e-mail : ni relais SMTP, ni profil Compose `comptes`, ni variable d'envoi. Le paiement n'a aucune sortie non plus (§13) : le serveur n'en a aucune.
 
 Garde-fous :
 - le serveur refuse de démarrer si une ancienne variable `SHH_SMTP_*` ou `SHH_MAIL_FROM` est encore posée ;
 - `deploy.sh` refuse ces variables dans `deploy/.env` ;
 - `deploy.sh` refuse aussi un fichier `secrets/shh_smtp_mdp` resté en place : l'effacer avec `shred -u`, puis révoquer le mot de passe chez l'ancien fournisseur.
 
-Le relais générique (`/shhcheck relais`, `shhcheck/relais.go`) sert toujours au paiement.
-
 Tests :
-- `make test-sortie` : configuration résolue (aucun relais SMTP, serveur sur `interne` seul ; relais du paiement, §13) ;
-- `make lint-deploy` : tests du relais.
+- `make test-sortie` : configuration résolue (aucun relais SMTP ni de paiement, serveur sur `interne` seul) ; avec un démon Docker, Internet injoignable depuis le serveur (`shhcheck joindre`) ;
+- `make lint-deploy` : tests de `shhcheck joindre`.
 
 **Nom du site.** Le `rp.id` des passkeys découle de `SHH_ORIGIN`. Une passkey créée pour un nom ne marche jamais pour un autre, et changer de domaine perdrait toutes les passkeys. Avec `SHH_COMPTES=1`, `deploy.sh` refuse donc tout autre nom que `shhgone.com`. Pour les apps futures, le serveur lit `SHH_APPLE_APP_IDS`, `SHH_ANDROID_APP_PACKAGE` et `SHH_ANDROID_APP_SHA256` : les fichiers d'association ne sont servis que si ces variables sont posées. Elles ne sont pas encore dans `compose.yaml` ; les y ajouter quand une app existera (conception §6.5).
 
@@ -967,11 +965,11 @@ Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`,
 - **Passent sans témoin, et rien d'autre** :
   1. plus aucun webhook de paiement (D42-52 : aucun prestataire, aucune route) ;
   2. le **défi ACME** de Let's Encrypt : traité par Caddy lui-même avant la barrière (port 80, ou TLS-ALPN sur 443), sans exemption à écrire ;
-  3. les requêtes **qui ne sont pas des navigations et que le navigateur dit venir d'une page de cette origine** (`Sec-Fetch-Site: same-origin`, hors `Sec-Fetch-Mode: navigate`). **Pourquoi** : le site envoie une partie de ses appels (API du salon et du paiement, WebAssembly, preuve anti-robot) avec `credentials: "omit"`, donc **sans aucun témoin** (choix de confidentialité du site, à ne pas changer pour la préproduction). Sans cette exception, ces appels recevraient la page de maintenance et le site ne marcherait pas. Un navigateur n'envoie `same-origin` que depuis une page déjà ouverte sur `shhgone.com`, donc derrière le témoin. **Limite : risque PP1 ci-dessous** ;
+  3. **plus aucune exception sur `Sec-Fetch-Site`** (risque PP1 ci-dessous, corrigé) : cet en-tête s'écrit à la main, il n'ouvre donc rien, quel que soit `Sec-Fetch-Mode`. Le site envoie tous ses appels (API du partage, du compte, du salon et du paiement, WebAssembly, preuve anti-robot, WebSocket) en `credentials: "same-origin"` : le témoin les accompagne, aucune exception n'est nécessaire (`test-preprod.sh`, partie 6) ;
   4. les **contrôles automatiques** de `deploy.sh` et `preprod.sh` : en-tête `X-Shh-Preprod: <jeton>` (lu depuis un descripteur, jamais sur la ligne de commande ; `verify-site.mjs` le reçoit par l'environnement, `SHH_PREPROD_JETON`). `alerte.sh` ne passe pas par Caddy (certificat TLS et `deploy.sh health`, dans le conteneur) : rien à changer. La sonde externe et `verifier-site.yml` acceptent la page de maintenance (risque PP3).
 - **Aucun cache navigateur** : `Cache-Control: no-store` sur toutes les réponses, fichiers à empreinte de `/assets/` compris ; chaque version se voit au prochain chargement. Le site n'a pas de service worker (spec Q-C1) : rien d'autre ne peut garder une ancienne version. Sans `SHH_PREPROD`, les en-têtes de cache de production sont inchangés (prouvé par `test-preprod.sh`).
 - Ni le jeton, ni le témoin n'atteignent le serveur Go (`Cookie` et `X-Shh-Preprod` retirés vers l'amont) ; aucun journal de Caddy (global `log … discard`, aucun journal d'accès : le jeton n'est écrit nulle part ; `test-preprod.sh` le cherche dans les sorties de Caddy). Le tableau de bord (§4) reste sur son écouteur interne `172.30.53.2:9191` : Caddy ne relaie que vers `:8080`, barrière ou pas.
-- **Ce qui marche derrière la barrière** (même origine, `https://shhgone.com`) : passkeys WebAuthn (le témoin ne change ni l'origine ni l'identifiant), `fetch` du site (témoin, ou exception 3), WebSocket du salon (témoin envoyé à l'ouverture ; **Safari non essayé** : à vérifier sur l'iPhone), appels (relais TURN, hors HTTP), retours de paiement. Prouvé avec un client HTTP (`test-preprod.sh`), **pas avec un vrai navigateur** : liste à faire à la main au §15.4.
+- **Ce qui marche derrière la barrière** (même origine, `https://shhgone.com`) : passkeys WebAuthn (le témoin ne change ni l'origine ni l'identifiant), `fetch` du site (témoin), WebSocket du salon (témoin envoyé à l'ouverture ; **Safari non essayé** : à vérifier sur l'iPhone), appels (relais TURN, hors HTTP), retours de paiement. Prouvé avec un client HTTP (`test-preprod.sh`), **pas avec un vrai navigateur** : liste à faire à la main au §15.4.
 
 **Échec fermé** : `SHH_PREPROD` hors de `0` et `1` est refusé (par `deploy.sh` et par Caddy) ; avec `SHH_PREPROD=1`, sans jeton bien réglé (absent, lien, autre propriétaire, droits plus larges que 0600, contenu hors format), `deploy.sh` et `preprod.sh` refusent de démarrer ; un jeton vide dans Caddy ne laisse rien passer ; après le démarrage, le contrôle de santé exige que `/` et `/api/captcha` rendent la page de maintenance à qui n'a pas le jeton, sinon retour arrière.
 
@@ -1056,7 +1054,7 @@ Rien à installer sur le site : ni balise, ni fichier de vérification, ni scrip
 
 | # | Gravité | Endroit | Problème | Correction |
 |---|---|---|---|---|
-| PP1 | Moyenne | `Caddyfile`, exception 3 | `Sec-Fetch-Site` s'écrit à la main : un client qui n'est pas un navigateur (curl, script) joint l'API et les fichiers du site sans le témoin. Le public « navigateur » ne voit que la maintenance ; un curieux technique peut créer des partages, des salons, des comptes (aux limites habituelles : anti-robot, quotas par adresse) et, paiement d'essai ouvert, des pass d'essai | Préproduction courte ; `deploy.sh admin freeze` si un abus se voit (tableau de bord) ; correction forte possible, non faite : en préproduction seulement, envoyer le témoin avec les appels du site (`credentials: "same-origin"`, code du site à changer et à revoir) puis retirer l'exception 3 |
+| PP1 | Corrigé | `Caddyfile`, ancienne exception `Sec-Fetch-Site: same-origin` | L'en-tête s'écrit à la main : avec l'exception, un client qui n'était pas un navigateur (curl, script) joignait l'API et les fichiers du site sans le témoin | Exception retirée : le site envoie le témoin avec tous ses appels (`credentials: "same-origin"`), seul le jeton ouvre la préproduction ; `test-preprod.sh` (partie 6) prouve qu'une requête `Sec-Fetch-Site: same-origin` sans témoin reçoit la maintenance, quel que soit `Sec-Fetch-Mode` |
 | PP2 | Élevée tant qu'elle dure | `preprod.sh` (spec §28.8, C8) | Image construite sur le serveur, sans signature ni build public : sa provenance n'est pas prouvée | Barrière exigée ; verrous V1 à V3 gardés ; ouverture seulement par `deploy.sh` et une Release signée (§15.5) |
 | PP3 | Faible | `verifier-site.yml`, `sonde.yml` | Tant qu'ils voient exactement la page de maintenance (503, marqueur, corps de `maintenance.html`), ils concluent « préproduction, rien à vérifier » : un serveur compromis qui leur servirait cette page passerait inaperçu | Branches à retirer à l'ouverture (§15.5, étape 2) |
 | PP4 | Faible | Caddy | Comparaison du jeton pas en temps constant | Jeton de 256 bits : une mesure de temps à travers le réseau ne le retrouve pas |

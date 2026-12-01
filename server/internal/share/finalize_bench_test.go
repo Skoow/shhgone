@@ -6,10 +6,7 @@ package share
 //
 //	go test -run '^$' -bench Finalize200Mo -benchtime 5x ./internal/share/
 
-import (
-	"testing"
-	"time"
-)
+import "testing"
 
 func BenchmarkFinalize200Mo(b *testing.B) {
 	const bucket, sent = 4000, 49
@@ -29,9 +26,6 @@ func BenchmarkFinalize200Mo(b *testing.B) {
 				b.Fatal(n, err)
 			}
 		}
-		// Un envoi réel dure des dizaines de secondes : laisser finir l'écriture de fond.
-		s.waitBackgroundSync()
-		time.Sleep(10 * time.Millisecond)
 		r := fin(id) // brouillon : segments 49 à 61 remplis d'aléa
 		b.StartTimer()
 		if _, err := s.Finalize(id, r); err != nil {

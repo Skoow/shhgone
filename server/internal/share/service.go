@@ -239,10 +239,9 @@ type Service struct {
 		// part : segments d'un brouillon reçus en partie, un bit par morceau.
 		part map[string]map[int]uint64
 	}
-	streams Streams        // flux de segments annulables (spec §41.8)
-	bgSync  sync.WaitGroup // synchronisations de fond en cours (syncInBackground)
-	gone    goneState      // ouvertures actives, descripteurs détachés, surveillances, octrois (spec §41.4, §41.8)
-	kill    killKey        // clé des noms de demandes de coupure (kill.go)
+	streams Streams   // flux de segments annulables (spec §41.8)
+	gone    goneState // ouvertures actives, descripteurs détachés, surveillances, octrois (spec §41.4, §41.8)
+	kill    killKey   // clé des noms de demandes de coupure (kill.go)
 	// envoiMu : rangement de l'état d'un envoi (rangerEnvoi), rayé par id : deux rangements
 	// du même envoi se suivent, le dernier écrit l'état le plus récent.
 	envoiMu [64]sync.Mutex
@@ -293,21 +292,7 @@ type upload struct {
 	// (Resume, S_gestion) : tant qu'elle n'est pas ouverte, l'envoi n'accepte rien (uploadOpen).
 	range_ bool
 	scelle []byte
-	// dirty : octets écrits depuis la dernière synchronisation de fond ; syncing : une
-	// synchronisation de fond est en cours.
-	dirty   int64
-	syncing bool
 }
-
-// syncEvery : octets écrits dans un envoi après lesquels son fichier est synchronisé en
-// arrière-plan (fdatasync), pour qu'à Finalize il ne reste que la fin et le bourrage à écrire
-// sur le disque (702 ms au clic pour 200 Mo). 32 Mio : 8 segments. La durabilité reste celle
-// de Finalize, qui synchronise tout le fichier avant « ready » : ces synchronisations ne font
-// qu'avancer le travail.
-const syncEvery = 32 << 20
-
-// bgSyncBlob : synchronisation de fond (variable pour les tests).
-var bgSyncBlob = func(b *blob.Store, id string) error { return b.Sync(id) }
 
 // UploadOpen : l'envoi id est encore ouvert (connu de ce processus, non finalisé, échéance
 // non passée), en mémoire seulement, sans SQL. Vérifié avant de prendre une place de transfert
@@ -320,19 +305,6 @@ func (s *Service) uploadOpen(id string, now int64) bool {
 	defer s.mem.mu.Unlock()
 	u, ok := s.mem.up[id]
 	return ok && u.deadline > now && u.scelle == nil
-}
-
-// syncInBackground synchronise le fichier de l'envoi id (hors de tout verrou), puis permet la
-// suivante. Une erreur (fichier effacé, disque) est ignorée : Finalize resynchronise tout.
-func (s *Service) syncInBackground(id string) {
-	defer s.bgSync.Done()
-	_ = bgSyncBlob(s.Blobs, id)
-	s.mem.mu.Lock()
-	defer s.mem.mu.Unlock()
-	if u, ok := s.mem.up[id]; ok {
-		u.syncing = false
-		s.mem.up[id] = u
-	}
 }
 
 func (s *Service) setUpload(id string, u upload) {
@@ -360,18 +332,14 @@ func (s *Service) touchUpload(id string, now int64) {
 	}
 }
 
-// noteReceived compte k morceaux reçus au segment n de l'envoi id (après leur écriture).
+// noteReceived compte k morceaux reçus au segment n de l'envoi id (après leur écriture, déjà
+// synchronisée par writeSegment, D42-31 : rien à synchroniser ici).
 func (s *Service) noteReceived(id string, n, k int) {
 	s.mem.mu.Lock()
 	defer s.mem.mu.Unlock()
 	if u, ok := s.mem.up[id]; ok {
 		u.recv += int64(k)
 		u.top = max(u.top, n+1)
-		if u.dirty += int64(k) * ChunkCT; u.dirty >= syncEvery && !u.syncing {
-			u.dirty, u.syncing = 0, true
-			s.bgSync.Add(1)
-			go s.syncInBackground(id)
-		}
 		s.mem.up[id] = u
 	}
 }
