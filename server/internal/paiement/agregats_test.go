@@ -124,7 +124,7 @@ func TestSuspendre(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
 	b.s.Suspendre(true)
-	if _, err := b.s.Commander(context.Background(), passN(2), plusMois, "FR", true); !errors.Is(err, ErrSuspendu) {
+	if _, err := b.s.Commander(context.Background(), passN(2), plusMois, true); !errors.Is(err, ErrSuspendu) {
 		t.Fatal("commande pendant la suspension :", err)
 	}
 	var n int

@@ -46,7 +46,7 @@ test("captures : accueil", async ({ page, shh, isMobile }) => {
 test("captures : offres, paiement fermé", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(shh.origin + "/pricing");
-  await expect(page.locator("[data-pay-closed]")).toBeVisible();
+  await expect(page.locator("[data-pay]")).toHaveText("Bientôt");
   await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres-haut.png` });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres.png`, fullPage: true });
@@ -59,7 +59,7 @@ test.describe("paiement ouvert", () => {
     await page.goto(shh.origin + "/pricing");
     const co = page.locator("[data-checkout]");
     await co.locator('[data-tier="plus"] .big').click();
-    await expect(co.locator("[data-pays]")).toHaveValue("FR");
+    await expect(co.locator("[data-summary]")).toBeVisible();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres-plus.png`, fullPage: true });
   });

@@ -70,9 +70,9 @@
       <div class="flux" aria-hidden="true">
         <span class="noeud moi"><span class="ic"><KeyRound size={26} strokeWidth={1.6} /></span>{t("account.scene.device")}</span>
         <span class="fil"><b></b></span>
-        <span class="noeud"><span class="ic"><Lock size={26} strokeWidth={1.6} /></span>{t("account.scene.envelope")}</span>
-        <span class="fil"><b></b></span>
-        <span class="noeud"><span class="ic"><Server size={26} strokeWidth={1.6} /></span>{t("account.scene.server")}</span>
+        <span class="noeud n2"><span class="ic"><Lock size={26} strokeWidth={1.6} /></span>{t("account.scene.envelope")}</span>
+        <span class="fil f2"><b></b></span>
+        <span class="noeud n3"><span class="ic"><Server size={26} strokeWidth={1.6} /></span>{t("account.scene.server")}</span>
       </div>
       <ul class="points" data-points>
         <li><span class="pic" aria-hidden="true"><UserX size={20} strokeWidth={1.8} /></span><span class="ptx"><strong>{t("account.scene.p1")}</strong><span class="pd">{t("account.scene.p1.d")}</span></span></li>
@@ -157,20 +157,39 @@
     min-height: calc(100dvh - 64px);
     margin-inline: calc(50% - 50cqw);
     margin-block: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+    /* Un seul fond pour les deux moitiés (aucune couture entre la scène et le formulaire) :
+       lueur menthe à gauche, bleue en bas au centre et en haut à droite. */
+    background:
+      radial-gradient(40% 60% at 11% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(45% 60% at 52% 96%, rgb(51 102 255 / 0.12), transparent 70%),
+      radial-gradient(30% 45% at 92% 10%, rgb(51 102 255 / 0.08), transparent 70%),
+      var(--bg-deep);
   }
   .panneau {
     grid-area: panneau;
     align-content: center;
     justify-items: center;
     padding: var(--sp-8) clamp(24px, 4vw, 56px);
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0.008)), var(--surface-1);
-    box-shadow: inset 1px 0 0 var(--hair);
+    /* Plus d'aplat gris ni de trait de séparation (retour du propriétaire, 1er décembre) : le
+       fond est celui de .deux, continu sous les deux moitiés ; le formulaire est dans une carte
+       en relief (.col). */
   }
   .col {
     display: grid;
     gap: var(--sp-5);
     width: min(100%, 30rem);
     min-width: 0;
+  }
+  /* Carte du formulaire : le relief des cartes de l'accueil (bord intérieur clair, ombre douce). */
+  .panneau .col {
+    box-sizing: content-box;
+    padding: clamp(24px, 2.4vw, 36px);
+    border-radius: 28px;
+    background: linear-gradient(180deg, #161b25, #0f131a);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      inset 0 0 0 1px rgb(233 236 242 / 0.08),
+      0 40px 80px -40px rgb(0 0 0 / 0.9);
   }
   .panneau .titre {
     font-size: clamp(1.875rem, 1.5rem + 1vw, 2.25rem);
@@ -243,10 +262,6 @@
     align-content: center;
     gap: var(--sp-5);
     padding: var(--sp-8) clamp(40px, 6vw, 112px);
-    background:
-      radial-gradient(70% 60% at 20% 30%, rgb(95 227 181 / 0.1), transparent 70%),
-      radial-gradient(60% 70% at 90% 90%, rgb(51 102 255 / 0.12), transparent 70%),
-      var(--bg-deep);
   }
   /* Trame de points (celle du logo), qui s'efface vers la droite. */
   .scene::before {
@@ -321,7 +336,9 @@
       0 0 0 6px rgb(95 227 181 / 0.06),
       0 16px 32px -16px #000;
   }
-  /* Fil en pointillé, une enveloppe qui passe (arrêtée sous mouvement réduit). */
+  /* Fil en pointillé et UNE seule enveloppe, qui part de l'appareil, allume « Chiffré » en y
+     arrivant, repart, puis allume le serveur (retour du propriétaire, 1er décembre : il y avait
+     deux enveloppes à la fois et rien ne s'allumait). Boucle de 7 s ; arrêtée sous mouvement réduit. */
   .fil {
     position: relative;
     align-self: center;
@@ -340,7 +357,8 @@
     border-radius: 5px;
     background: var(--surface-3);
     box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.5);
-    animation: passe 3.6s var(--ease-out) infinite;
+    opacity: 0;
+    animation: passe-1 7s var(--ease-in-out) infinite;
   }
   .fil b::after {
     content: "";
@@ -350,27 +368,113 @@
     background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 4px);
     opacity: 0.8;
   }
-  .fil + .noeud + .fil b {
-    animation-delay: 1.8s;
+  .f2 b {
+    animation-name: passe-2;
   }
-  @keyframes passe {
-    0% {
+  .n2 .ic {
+    animation: allume-2 7s var(--ease-out) infinite;
+  }
+  .n3 .ic {
+    animation: allume-3 7s var(--ease-out) infinite;
+  }
+  /* Premier fil : de 4 % à 36 % de la boucle. */
+  @keyframes passe-1 {
+    0%,
+    4% {
       left: 0;
       opacity: 0;
     }
-    15%,
-    85% {
+    8%,
+    32% {
       opacity: 1;
     }
+    36%,
     100% {
       left: calc(100% - 26px);
       opacity: 0;
     }
   }
+  /* Second fil : de 46 % à 78 %, après l'arrêt sur « Chiffré ». */
+  @keyframes passe-2 {
+    0%,
+    46% {
+      left: 0;
+      opacity: 0;
+    }
+    50%,
+    74% {
+      opacity: 1;
+    }
+    78%,
+    100% {
+      left: calc(100% - 26px);
+      opacity: 0;
+    }
+  }
+  /* « Chiffré » s'allume à l'arrivée de l'enveloppe et le reste jusqu'à la fin de la boucle. */
+  @keyframes allume-2 {
+    0%,
+    34% {
+      color: var(--text);
+      box-shadow:
+        inset 0 0 0 1px var(--hair-2),
+        var(--edge-hi),
+        0 16px 32px -16px #000;
+    }
+    40%,
+    94% {
+      color: var(--accent);
+      box-shadow:
+        inset 0 0 0 1px rgb(95 227 181 / 0.35),
+        0 0 0 6px rgb(95 227 181 / 0.06),
+        0 16px 32px -16px #000;
+    }
+    100% {
+      color: var(--text);
+      box-shadow:
+        inset 0 0 0 1px var(--hair-2),
+        var(--edge-hi),
+        0 16px 32px -16px #000;
+    }
+  }
+  @keyframes allume-3 {
+    0%,
+    76% {
+      color: var(--text);
+      box-shadow:
+        inset 0 0 0 1px var(--hair-2),
+        var(--edge-hi),
+        0 16px 32px -16px #000;
+    }
+    82%,
+    94% {
+      color: var(--accent);
+      box-shadow:
+        inset 0 0 0 1px rgb(95 227 181 / 0.35),
+        0 0 0 6px rgb(95 227 181 / 0.06),
+        0 16px 32px -16px #000;
+    }
+    100% {
+      color: var(--text);
+      box-shadow:
+        inset 0 0 0 1px var(--hair-2),
+        var(--edge-hi),
+        0 16px 32px -16px #000;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
+    /* Sans mouvement : une seule enveloppe, immobile au milieu du premier fil. */
     .fil b {
       animation: none;
       left: calc(50% - 13px);
+      opacity: 1;
+    }
+    .f2 b {
+      opacity: 0;
+    }
+    .n2 .ic,
+    .n3 .ic {
+      animation: none;
     }
   }
   /* Trois points forts : pastille ronde (icône menthe), titre, une phrase. */
@@ -485,6 +589,14 @@
       align-content: center;
       min-height: calc(100dvh - 64px);
       padding: var(--sp-5) var(--sp-4) var(--sp-6);
+      box-shadow: none;
+    }
+    /* Téléphone et tablette : pas de carte autour du formulaire (toute la largeur lui sert). */
+    .panneau .col {
+      box-sizing: border-box;
+      padding: 0;
+      border-radius: 0;
+      background: none;
       box-shadow: none;
     }
     .panneau .titre {

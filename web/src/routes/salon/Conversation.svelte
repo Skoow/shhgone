@@ -708,18 +708,19 @@
 <div bind:this={salon} class={["salon", { replie: !colonne, seul: autres.length === 0 }]} data-salon>
   <header class="tete">
     <div class="ident">
-      <span class="pile" aria-hidden="true">
-        {#each pile as m (m.s)}<span class={["pp", `c${m.couleur}`]}><Avatar siege={m.s} nom={m.nom} taille={36} /></span>{:else}<span class="pp vide"><Users size={18} /></span>{/each}
-      </span>
+      <!-- Photos des autres dans l'en-tête : seulement quand la colonne des participants n'est
+           pas à l'écran (téléphone, fenêtre étroite) ; sinon elles y seraient deux fois
+           (demande du propriétaire, 1er décembre). -->
+      {#if !colonne}
+        <span class="pile" aria-hidden="true">
+          {#each pile as m (m.s)}<span class={["pp", `c${m.couleur}`]}><Avatar siege={m.s} nom={m.nom} taille={36} /></span>{:else}<span class="pp vide"><Users size={18} /></span>{/each}
+        </span>
+      {/if}
       <div class="titre">
         <h1 tabindex="-1">{t("title.salon")}</h1>
         <p class="etat">
-          <!-- « Noé écrit… » remplace l'état le temps de l'écriture (annoncé poliment). -->
-          <span class="ecrit" aria-live="polite">{#if ecrivent.length === 1}{t("salon.room.typing.un", { nom: nom(ecrivent[0]!) })}{:else if ecrivent.length > 1}{t("salon.room.typing.plusieurs")}{/if}</span>
-          {#if ecrivent.length === 0}
-            <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
-            <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
-          {/if}
+          <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
+          <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
         </p>
       </div>
     </div>
@@ -822,6 +823,19 @@
             {/if}
           {/each}
         </ol>
+      </div>
+      <!-- « Noé écrit… » : en bas à gauche du fil, juste au-dessus de la saisie, dans l'espace
+           réservé sous le dernier message (rien ne bouge quand il apparaît). À plusieurs, une
+           seule ligne : « Noé, Inès sont en train d'écrire… » (trois noms au plus, puis « et
+           N autres »). Demandes du propriétaire, 1er décembre ; avant : dans l'en-tête. -->
+      <div class="ecrivent" aria-live="polite" data-ecrivent>
+        {#if ecrivent.length === 1}
+          <p>{t("salon.room.typing.un", { nom: nom(ecrivent[0]!) })}</p>
+        {:else if ecrivent.length > 1 && ecrivent.length <= 3}
+          <p>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</p>
+        {:else if ecrivent.length > 3}
+          <p>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</p>
+        {/if}
       </div>
       {#if nonLus > 0 && !enBas}
         <button type="button" class="bas" aria-label={`${t("salon.room.unread", { n: nonLus })} · ${t("salon.room.down")}`} onclick={() => aller(true)}><ArrowDown size={16} strokeWidth={2} aria-hidden="true" /><span>{t("salon.room.unread", { n: nonLus })}</span></button>
@@ -1097,13 +1111,28 @@
   .etat .sep {
     color: var(--text-3);
   }
-  .ecrit:empty {
-    margin-inline-end: -6px;
+  .ecrivent {
+    position: absolute;
+    inset: auto auto var(--sp-2) var(--marge);
+    z-index: 2;
+    display: grid;
+    gap: 2px;
+    max-width: calc(100% - 2 * var(--marge));
+    pointer-events: none;
   }
-  .ecrit {
+  .ecrivent p {
+    margin: 0;
+    justify-self: start;
+    max-width: 100%;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgb(9 11 16 / 0.86);
     color: var(--accent);
+    font-size: 0.8125rem;
+    line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .echeance {
     display: inline-flex;
@@ -1410,7 +1439,8 @@
   .fil {
     list-style: none;
     margin: 0;
-    padding: var(--sp-3) var(--marge) var(--sp-4);
+    /* Bas : la place de la ligne « écrit… » (.ecrivent), posée sous le dernier message, jamais dessus. */
+    padding: var(--sp-3) var(--marge) 40px;
     display: flex;
     flex-direction: column;
     /* Peu de messages : ils se posent en bas, contre la saisie, comme dans une messagerie. */

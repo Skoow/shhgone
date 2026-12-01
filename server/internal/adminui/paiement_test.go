@@ -57,7 +57,8 @@ func TestPaiementRoutes(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || v["pass_plus"] != float64(3) {
 		t.Fatal(err, v)
 	}
-	if strings.Contains(w.Body.String(), `"`+"montant") || strings.Contains(w.Body.String(), "pays") {
+	if strings.Contains(w.Body.String(), `"`+"montant") || strings.Contains(strings.ToLower(w.Body.String()), "pays") ||
+		strings.Contains(strings.ToLower(w.Body.String()), "country") {
 		t.Fatal("montant ou pays dans la réponse :", w.Body.String())
 	}
 	for _, c := range chainesDe(v) {

@@ -9,7 +9,8 @@ import (
 
 // TestCryptoRefuseEnOSS : sous le régime OSS, la crypto n'est ni proposée ni acceptée (conception
 // §9.1, S3 : une seule preuve de localisation). Depuis D42-44 c'est le seul moyen : sous OSS plus
-// rien n'est vendable (la configuration refuse ce cas au démarrage, config/paiement.go), mais les
+// rien n'est vendable (la configuration refuse ce cas au démarrage, config/paiement.go ; depuis
+// D42-45 le pays n'est plus demandé et Ventiler refuse aussi ce régime), mais les
 // webhooks restent lus (paiement tardif ou remboursement d'une commande d'avant le changement).
 func TestCryptoRefuseEnOSS(t *testing.T) {
 	for _, r := range []Regime{Franchise, France, OSS} {
@@ -26,7 +27,7 @@ func TestCryptoRefuseEnOSS(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := s.Moyens()
-		_, cerr := s.Commander(context.Background(), passN(byte(r)), Formule{Plus, JoursAn, Crypto}, "FR", true)
+		_, cerr := s.Commander(context.Background(), passN(byte(r)), Formule{Plus, JoursAn, Crypto}, true)
 		if r == OSS {
 			if len(m) != 0 || cerr != ErrMoyen || len(crypto.vu) != 0 {
 				t.Errorf("oss : moyens %v, commande %v, appels %d", m, cerr, len(crypto.vu))

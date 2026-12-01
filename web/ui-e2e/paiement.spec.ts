@@ -1,7 +1,7 @@
 // Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement) contre
 // le vrai serveur avec SHH_PAIEMENT=1 (bac à sable NOWPayments, clés d'essai écrites par
-// e2e/server.ts) : bouton actif seulement quand le moyen est proposé, le pays choisi et la case
-// cochée ; pass dans X-Shh-Pass, jamais dans l'adresse ; redirection seulement vers la page
+// e2e/server.ts) : bouton actif seulement quand le moyen est proposé et la case
+// cochée (aucun pays demandé, D42-45) ; pass dans X-Shh-Pass, jamais dans l'adresse ; redirection seulement vers la page
 // hébergée ; page de retour (reçu, en attente, non abouti ; rien à arrêter). La commande elle-même
 // est interceptée dans le navigateur (aucun appel réel au prestataire depuis les tests ; le
 // serveur est couvert par server/internal/paiement et server/internal/api) ; l'état d'un pass
@@ -35,15 +35,21 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
   await expect(co.locator("[data-means] input, [data-renew]")).toHaveCount(0);
   await expect(sum.locator("[data-once]")).toHaveText("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction\u202f: rien n'est prélevé ensuite. À la fin, l'offre s'arrête\u202f; vous pouvez en racheter une.");
   expect(await co.innerText()).not.toMatch(/abonnement|renouvel|carte bancaire|PayPal|Stripe/i);
-  // Pays proposé d'avance d'après le fuseau horaire de l'appareil, modifiable ;
-  // vidé, il bloque de nouveau.
-  await expect(co.locator("[data-pays]")).toHaveValue("DE");
-  await co.locator("[data-pays]").selectOption("");
-  await expect(pourquoi).toHaveText("Choisissez votre pays de résidence.");
-  // 27 pays de l'UE (plus « Choisir… »), pas le Royaume-Uni.
-  await expect(co.locator("[data-pays] option")).toHaveCount(28);
-  await expect(co.locator('[data-pays] option[value="GB"]')).toHaveCount(0);
-  await co.locator("[data-pays]").selectOption("DE");
+  // D42-45 : aucun pays demandé ni deviné (ni sélecteur, ni phrase) ; deux étapes numérotées
+  // 1 (moyen de paiement) et 2 (accès immédiat) ; les phrases retirées ne sont plus là.
+  await expect(co.locator("[data-pays], select")).toHaveCount(0);
+  await expect(sum.locator("h3")).toHaveText(["1Moyen de paiement", "2Accès immédiat"]);
+  expect(await co.innerText()).not.toMatch(/pays|fuseau horaire|Union européenne|pas encore ouvert|page sécurisée du prestataire, jamais sur Shhgone/i);
+  await expect(page.locator("[data-pay-closed]")).toHaveCount(0);
+  // Lien « Conditions de vente » : soulignement plein, continu.
+  const cgv = sum.getByRole("link", { name: "Conditions de vente" });
+  expect(await cgv.evaluate((a) => { const c = getComputedStyle(a); return [c.textDecorationLine, c.textDecorationStyle]; })).toEqual(["underline", "solid"]);
+  // Contour des trois colonnes fermé jusqu'en bas du comparatif (Gratuit et Pro en gris, Plus en bleu).
+  for (const x of ["free", "plus", "pro"]) {
+    const bas = co.locator(`.cmp tbody:last-of-type tr:last-child td.${x}`);
+    expect(await bas.evaluate((td) => getComputedStyle(td).boxShadow.split("inset").length - 1), x).toBe(3);
+    expect(await co.locator(`[data-tier="${x}"]`).evaluate((c) => getComputedStyle(c).boxShadow.split("inset").length - 1), x).toBeGreaterThanOrEqual(1);
+  }
   // Case de renonciation jamais précochée.
   await expect(sum.locator("[data-waiver]")).not.toBeChecked();
   await expect(pourquoi).toHaveText("Cochez la case de l'accès immédiat pour continuer.");
@@ -65,7 +71,7 @@ test("Offres avec paiement : conditions du bouton, pass dans l'en-tête, erreur 
   expect(vus).toHaveLength(1);
   expect(vus[0]!.headers["x-shh-pass"]).toMatch(PASS);
   // Preuve anti-robot calculée par la page (défi du vrai serveur).
-  expect(JSON.parse(vus[0]!.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", pays: "DE", renonciation: true, altcha: expect.stringMatching(/^[A-Za-z0-9+/]+=*$/), hp: "", shown_at: expect.any(String) });
+  expect(JSON.parse(vus[0]!.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", renonciation: true, altcha: expect.stringMatching(/^[A-Za-z0-9+/]+=*$/), hp: "", shown_at: expect.any(String) });
   expect(vus[0]!.url).toBe(shh.origin + "/api/payment/order");
   expect(vus[0]!.url + vus[0]!.body).not.toContain(vus[0]!.headers["x-shh-pass"]!);
   const garde = () => page.evaluate(() => new Promise<number>((ok) => {
@@ -118,7 +124,6 @@ test("Retour : en attente, puis reçu (paiement unique, rien à arrêter), note 
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   await co.locator('[data-tier="plus"] .big').click();
-  await co.locator("[data-pays]").selectOption("FR");
   await co.locator("[data-waiver]").check();
   await page.route("**/api/payment/order", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: '{"url":"https://sandbox.nowpayments.io/payment/?iid=2"}' }),
@@ -144,16 +149,17 @@ test("Retour : en attente, puis reçu (paiement unique, rien à arrêter), note 
   expect(etats.every((x) => PASS.test(x))).toBe(true);
   expect(new Set(etats).size).toBe(1);
   // Note de vente, faite sur l'appareil (S4) : seul GET /api/payment (régime de TVA du vrai
-  // serveur, france) est lu ; aucune requête n'emporte le pays, le montant ou une identité.
+  // serveur, france) est lu ; aucune requête n'emporte de montant ni d'identité ; la note ne dit aucun pays.
   const lus: string[] = [];
   page.on("request", (r) => lus.push(`${r.method()} ${new URL(r.url()).pathname}`));
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("[data-note]").click()]);
   expect(dl.suggestedFilename()).toMatch(/^note-de-vente-shhgone-\d{4}-\d{2}-\d{2}\.html$/);
   const { readFile } = await import("node:fs/promises");
   const note = await readFile((await dl.path())!, "utf8");
-  for (const x of ["Note de vente", "Shhgone Plus, 1 mois, paiement unique", "cryptomonnaie (NOWPayments)", "TVA (20 %)", "5,83 €", "1,17 €", "7,00 €", "FR", "[À COMPLÉTER : SIREN]", "TVA française.", "Paiement unique : aucune reconduction"])
+  for (const x of ["Note de vente", "Shhgone Plus, 1 mois, paiement unique", "cryptomonnaie (NOWPayments)", "TVA (20 %)", "5,83 €", "1,17 €", "7,00 €", "[À COMPLÉTER : SIREN]", "TVA française.", "Paiement unique : aucune reconduction"])
     expect(note).toContain(x);
   expect(note).not.toMatch(/<script|src=|href=/i);
+  expect(note).not.toMatch(/Pays|OSS/);
   expect(lus.filter((x) => x.includes("/api/"))).toEqual(["GET /api/payment"]);
   // Paiement unique : dit sur la page ; aucun bouton d'arrêt, aucune requête d'arrêt.
   await expect(page.locator('[data-return="payee"] [data-once]')).toHaveText("Paiement unique\u202f: rien n'est prélevé ensuite. L'offre s'arrête seule à cette date\u202f; vous pouvez en racheter une.");
@@ -166,7 +172,10 @@ test("Retour : en attente, puis reçu (paiement unique, rien à arrêter), note 
 
 test("Le vrai serveur : GET /api/payment (crypto seulement), état d'un pass inconnu, route d'arrêt et webhooks retirés, IPN NOWPayments mal signé refusé", async ({ shh, request }) => {
   const o = await (await request.get(shh.origin + "/api/payment")).json();
-  expect(o).toEqual({ v: 1, moyens: ["crypto"], pays: expect.arrayContaining(["DE", "FR"]), bientot: [], tva: { regime: "france", taux: expect.objectContaining({ DE: 2000, FR: 2000 }) } });
+  expect(o).toEqual({ v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } });
+  // D42-45 : une commande qui porte encore un pays est refusée (champ inconnu), avant toute autre vérification utile ici.
+  const refus = await request.post(shh.origin + "/api/payment/order", { headers: { "X-Shh-Pass": Buffer.alloc(32, 6).toString("base64url"), "Content-Type": "application/json" }, data: { offre: "plus", jours: 30, moyen: "crypto", pays: "FR", renonciation: true, altcha: "", hp: "", shown_at: "" } });
+  expect(refus.status()).toBe(400);
   const pass = Buffer.alloc(32, 5).toString("base64url");
   const e = await request.post(shh.origin + "/api/payment/status", { headers: { "X-Shh-Pass": pass } });
   // Plus de champ `renouvelle` (D42-44).

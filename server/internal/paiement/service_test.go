@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +72,7 @@ var plusMois = Formule{Plus, JoursMois, Crypto}
 // commander : commande créée, rend son identifiant (vu par le faux prestataire).
 func (b *banc) commander(t testing.TB, p Pass, f Formule) Commande {
 	t.Helper()
-	u, err := b.s.Commander(context.Background(), p, f, "FR", true)
+	u, err := b.s.Commander(context.Background(), p, f, true)
 	if err != nil || u != b.f.url {
 		t.Fatal(u, err)
 	}
@@ -102,7 +103,7 @@ func TestCommanderDemande(t *testing.T) {
 	c := b.commander(t, passN(1), plusMois)
 	d := b.f.vu[0]
 	if d.Retour != "https://shhgone.test/pricing/return" || d.Webhook != "https://shhgone.test/api/payment/webhook/faux" ||
-		d.Pays != "FR" || d.Ventilation.HT != 583 || d.Ventilation.TVA != 117 || d.RenonciationHeure != b.now.Unix() {
+		d.Ventilation.Taux != 2000 || d.Ventilation.HT != 583 || d.Ventilation.TVA != 117 || d.RenonciationHeure != b.now.Unix() {
 		t.Fatalf("%+v", d)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "attente" || e.Offre != Plus || e.Fin != 0 {
@@ -124,18 +125,98 @@ func TestCommanderDemande(t *testing.T) {
 	}
 }
 
+// D42-45 : le pays de l'acheteur n'est ni demandé, ni transmis au prestataire, ni gardé. Rien
+// dans la demande faite au prestataire, aucune colonne de paiements.db, et après une commande
+// payée aucune valeur de la base n'est un texte (hors la table des noms d'accès offerts, vide ici).
+func TestAucunPays(t *testing.T) {
+	interdits := []string{"pays", "country", "locale", "langue", "adresse", "ip"}
+	var champs func(ty reflect.Type, chemin string)
+	champs = func(ty reflect.Type, chemin string) {
+		for i := 0; i < ty.NumField(); i++ {
+			f := ty.Field(i)
+			for _, m := range interdits {
+				if strings.EqualFold(f.Name, m) || strings.Contains(strings.ToLower(f.Name), "pays") || strings.Contains(strings.ToLower(f.Name), "country") {
+					t.Errorf("champ interdit : %s.%s", chemin, f.Name)
+				}
+			}
+			if f.Type.Kind() == reflect.Struct {
+				champs(f.Type, chemin+"."+f.Name)
+			}
+		}
+	}
+	champs(reflect.TypeOf(Demande{}), "Demande")
+	champs(reflect.TypeOf(Etat{}), "Etat")
+
+	b := nouveauBanc(t)
+	c := b.commander(t, passN(1), plusMois)
+	if err := b.webhook(t, confirme(c, "np_1", 700)); err != nil {
+		t.Fatal(err)
+	}
+	tables, err := b.db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var noms []string
+	for tables.Next() {
+		var n string
+		tables.Scan(&n)
+		noms = append(noms, n)
+	}
+	tables.Close()
+	if len(noms) < 5 {
+		t.Fatal("tables de paiements.db :", noms)
+	}
+	lignes := 0
+	for _, table := range noms {
+		rows, err := b.db.Query(`SELECT * FROM "` + table + `"`)
+		if err != nil {
+			t.Fatal(table, err)
+		}
+		cols, _ := rows.Columns()
+		for _, col := range cols {
+			for _, m := range interdits {
+				if strings.Contains(strings.ToLower(col), m) {
+					t.Errorf("colonne interdite : %s.%s", table, col)
+				}
+			}
+		}
+		for rows.Next() {
+			lignes++
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				t.Fatal(err)
+			}
+			for i, v := range vals {
+				if s, ok := v.(string); ok {
+					t.Errorf("texte gardé dans %s.%s : %q", table, cols[i], s)
+				}
+				// Blobs : identifiants et empreintes de 16 ou 32 octets, clés d'émission ; jamais
+				// un code de pays (2 ou 3 octets).
+				if o, ok := v.([]byte); ok && len(o) < 16 {
+					t.Errorf("valeur courte gardée dans %s.%s : %x", table, cols[i], o)
+				}
+			}
+		}
+		rows.Close()
+	}
+	if lignes < 3 {
+		t.Fatal("base presque vide : le test ne prouve rien", lignes)
+	}
+}
+
 func TestCommanderRefus(t *testing.T) {
 	b := nouveauBanc(t)
 	ctx := context.Background()
-	if _, err := b.s.Commander(ctx, passN(1), plusMois, "FR", false); err != ErrRenonciation {
+	if _, err := b.s.Commander(ctx, passN(1), plusMois, false); err != ErrRenonciation {
 		t.Error("sans renonciation", err)
-	}
-	if _, err := b.s.Commander(ctx, passN(1), plusMois, "GB", true); err != ErrPays {
-		t.Error("hors UE", err)
 	}
 	// Moyens retirés (1 : carte, 2 : PayPal, D42-44), période ou offre inconnue : formule refusée.
 	for _, f := range []Formule{{Plus, JoursMois, 1}, {Plus, JoursAn, 2}, {Plus, JoursAn, 0}, {Plus, 31, Crypto}, {0, JoursAn, Crypto}} {
-		if _, err := b.s.Commander(ctx, passN(1), f, "FR", true); err != ErrFormule {
+		if _, err := b.s.Commander(ctx, passN(1), f, true); err != ErrFormule {
 			t.Errorf("%+v : %v", f, err)
 		}
 	}
@@ -143,14 +224,14 @@ func TestCommanderRefus(t *testing.T) {
 		t.Error("prestataire appelé pour une commande refusée")
 	}
 	b.commander(t, passN(1), plusMois)
-	if _, err := b.s.Commander(ctx, passN(1), plusMois, "FR", true); err != ErrConflit {
+	if _, err := b.s.Commander(ctx, passN(1), plusMois, true); err != ErrConflit {
 		t.Error("même pass deux fois", err)
 	}
 	// Adresse de redirection hors de la liste : refus, commande effacée.
 	for _, u := range []string{"https://evil.example/x", "https://paie.example/", "https://paie.example/a b",
 		"http://paie.example/x", "https://paie.example.evil/x", "https://paie.example/\n"} {
 		b.f.url = u
-		if _, err := b.s.Commander(ctx, passN(2), plusMois, "FR", true); err != ErrPrestataire {
+		if _, err := b.s.Commander(ctx, passN(2), plusMois, true); err != ErrPrestataire {
 			t.Errorf("%q : %v", u, err)
 		}
 	}
@@ -159,7 +240,7 @@ func TestCommanderRefus(t *testing.T) {
 	}
 	// Erreur du prestataire : commande effacée.
 	b.f.url, b.f.err = "https://paie.example/ok", errors.New("panne")
-	if _, err := b.s.Commander(ctx, passN(3), plusMois, "FR", true); err == nil {
+	if _, err := b.s.Commander(ctx, passN(3), plusMois, true); err == nil {
 		t.Error("panne acceptée")
 	}
 	var n int
@@ -189,7 +270,7 @@ func TestCommanderPlafondEnAttente(t *testing.T) {
 	n := 0
 	commander := func() error {
 		n++
-		_, err := b.s.Commander(context.Background(), passI(100000+n), plusMois, "FR", true)
+		_, err := b.s.Commander(context.Background(), passI(100000+n), plusMois, true)
 		return err
 	}
 	// 1 000 commandes récentes, en attente : la suivante est refusée.
@@ -220,13 +301,13 @@ func TestCommanderPlafondEnAttente(t *testing.T) {
 	for i := 0; i < maxEnAttente; i++ {
 		b2.s.compterRecente(b2.now, 1)
 	}
-	if _, err := b2.s.Commander(context.Background(), passN(1), plusMois, "FR", true); err != nil {
+	if _, err := b2.s.Commander(context.Background(), passN(1), plusMois, true); err != nil {
 		t.Fatal("récentes mais pas en attente", err)
 	}
 	// Un échec chez le prestataire efface la commande et la retire du compte.
 	b3 := nouveauBanc(t)
 	b3.f.err = errors.New("panne")
-	b3.s.Commander(context.Background(), passN(2), plusMois, "FR", true)
+	b3.s.Commander(context.Background(), passN(2), plusMois, true)
 	if b3.s.nRecentes(b3.now) != 0 {
 		t.Fatal("commande effacée encore comptée")
 	}

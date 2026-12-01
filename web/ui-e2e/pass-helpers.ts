@@ -46,7 +46,6 @@ export async function passPaye(page: Page, shh: { origin: string; server: { data
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   await co.locator('[data-tier="plus"] .big').click();
-  await co.locator("[data-pays]").selectOption("FR");
   await co.locator("[data-waiver]").check();
   let pass = "";
   await page.route("**/api/payment/order", (route) => {

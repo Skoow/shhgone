@@ -8,9 +8,10 @@ type Regime uint8
 const (
 	// Franchise en base (art. 293 B du CGI) : aucune TVA facturée.
 	Franchise Regime = 1
-	// France : TVA française pour tous les pays de l'UE (sous le seuil de 10 000 €).
+	// France : TVA française sur toutes les ventes (sous le seuil de 10 000 € de ventes à des
+	// particuliers d'autres pays de l'UE ; au-delà : à voir avec le comptable, D42-45).
 	France Regime = 2
-	// OSS : TVA du pays du client (guichet unique).
+	// OSS : TVA du pays du client (guichet unique). Plus vendable : le pays n'est plus demandé.
 	OSS Regime = 3
 )
 
@@ -40,50 +41,17 @@ func (r Regime) String() string {
 	return ""
 }
 
-// TauxAppliques : taux appliqué sous ce régime pour chaque pays de l'UE (points de base), le même
-// que Ventiler. Public (aucun secret) : la note de vente du site le recopie (conception §9.3).
-func TauxAppliques(r Regime) map[string]int64 {
-	out := make(map[string]int64, len(tauxUE))
-	for _, t := range tauxUE {
-		if v, err := Ventiler(r, t.pays, 10000); err == nil {
-			out[t.pays] = v.Taux
-		}
+// tauxFR : taux normal de la TVA française, en points de base (2000 = 20 %), à vérifier par le
+// comptable avant la première vente.
+const tauxFR = 2000
+
+// Taux appliqué sous ce régime, en points de base : le même que Ventiler. Public (aucun secret) :
+// la note de vente du site le recopie (conception §9.3).
+func Taux(r Regime) int64 {
+	if r == France {
+		return tauxFR
 	}
-	return out
-}
-
-// tauxUE : taux normaux de TVA des 27 États membres, en points de base (2000 = 20 %), au
-// 19 novembre 2026, à vérifier par le comptable dans la base TEDB de la Commission avant la
-// première vente et à chaque changement (conception §9.1). Liste triée par code ISO 3166-1.
-var tauxUE = [...]struct {
-	pays string
-	bp   int64
-}{
-	{"AT", 2000}, {"BE", 2100}, {"BG", 2000}, {"CY", 1900}, {"CZ", 2100}, {"DE", 1900}, {"DK", 2500},
-	{"EE", 2400}, {"ES", 2100}, {"FI", 2550}, {"FR", 2000}, {"GR", 2400}, {"HR", 2500}, {"HU", 2700},
-	{"IE", 2300}, {"IT", 2200}, {"LT", 2100}, {"LU", 1700}, {"LV", 2100}, {"MT", 1800}, {"NL", 2100},
-	{"PL", 2300}, {"PT", 2300}, {"RO", 2100}, {"SE", 2500}, {"SI", 2200}, {"SK", 2300},
-}
-
-// ErrPays : pays hors des 27 États membres (ventes limitées à l'UE, DP-9).
-var ErrPays = errors.New("pays non pris en charge")
-
-// Pays : codes des 27 États membres, triés (pour le site et les tests).
-func Pays() []string {
-	out := make([]string, len(tauxUE))
-	for i, t := range tauxUE {
-		out[i] = t.pays
-	}
-	return out
-}
-
-func tauxDe(p string) (int64, bool) {
-	for _, t := range tauxUE {
-		if t.pays == p {
-			return t.bp, true
-		}
-	}
-	return 0, false
+	return 0
 }
 
 // Ventilation d'un prix TTC (centimes) : HT + TVA = TTC.
@@ -93,22 +61,21 @@ type Ventilation struct {
 }
 
 // Ventiler : HT = arrondi au plus proche (moitié vers le haut) de TTC × 10 000 / (10 000 + taux),
-// TVA = TTC − HT (conception §9.1). Prix identique dans tous les pays ; le HT varie.
-func Ventiler(r Regime, pays string, ttc int64) (Ventilation, error) {
-	bp, ok := tauxDe(pays)
-	if !ok {
-		return Ventilation{}, ErrPays
-	}
+// TVA = TTC − HT (conception §9.1). Le pays de l'acheteur n'est ni demandé ni connu (décision
+// du propriétaire, 1er décembre 2026, D42-45 : paiement en cryptomonnaie seulement) : franchise,
+// aucune TVA ; France, TVA française sur toutes les ventes, où que soit l'acheteur. Le régime
+// OSS (TVA du pays du client) n'est donc plus vendable : erreur (le serveur le refuse déjà au
+// démarrage avec le paiement activé).
+func Ventiler(r Regime, ttc int64) (Ventilation, error) {
 	switch r {
 	case Franchise:
 		return Ventilation{HT: ttc}, nil
 	case France:
-		bp, _ = tauxDe("FR")
+		d := int64(10000 + tauxFR)
+		ht := (ttc*10000*2 + d) / (2 * d)
+		return Ventilation{HT: ht, TVA: ttc - ht, Taux: tauxFR}, nil
 	case OSS:
-	default:
-		return Ventilation{}, errors.New("régime de TVA inconnu")
+		return Ventilation{}, errors.New("régime OSS : aucune vente sans le pays de l'acheteur")
 	}
-	d := 10000 + bp
-	ht := (ttc*10000*2 + d) / (2 * d)
-	return Ventilation{HT: ht, TVA: ttc - ht, Taux: bp}, nil
+	return Ventilation{}, errors.New("régime de TVA inconnu")
 }

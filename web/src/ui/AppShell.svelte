@@ -5,7 +5,7 @@
   import { getDemo } from "../app/demo-hooks";
   import { currentPath, followLink, href, navigate, router } from "../app/router.svelte";
   import { SOURCE_URL } from "../routes/pages/depot";
-  import { t } from "../i18n/i18n.svelte";
+  import { t, getLang } from "../i18n/i18n.svelte";
   import Aurora from "./Aurora.svelte";
   import EnglishLink from "./EnglishLink.svelte";
   import { ChevronLeft } from "./Icon";
@@ -85,30 +85,41 @@
   const BACK: ReadonlySet<string> = new Set(["notfound", "manage", "envois", "salons"]);
   // Pied de page sur toutes les pages, ordinateur et téléphone, composeur compris ; sur ordinateur, le composeur tient dans l'écran et le pied est juste dessous.
   type FootLink = { label: string; path?: string; url?: string; soon?: boolean; report?: boolean };
+  // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
+  // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
+  const parLibelle = (l: FootLink[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, getLang(), { sensitivity: "base" }));
   const footCols = $derived<{ id: string; title: string; links: FootLink[] }[]>([
     // Plus d'« Envoyer », de « Mes partages » ni de « Salon bientôt » ;
     // plus d'« Offres » (l'en-tête et le menu y mènent). Plus de colonne « Produit » : elle ne
     // menait qu'à « Téléchargements », retirée le 28 novembre (D42-33).
+    // Trois colonnes resserrées (demande du propriétaire, 1er décembre) : ce qui rassure, ce
+    // qui est légal, et où s'adresser (contact, état du service, signalement).
     {
       id: "trust",
       title: t("foot.trust"),
-      links: [
+      links: parLibelle([
         { label: t("shell.security"), path: "/security" },
         { label: t("shell.privacy"), path: "/privacy" },
         // « Open source sur GitHub » ; la licence (AGPL-3.0) est dite sur GitHub, plus dans le pied.
         { label: t("foot.source"), url: SOURCE_URL },
-        { label: t("foot.report"), path: "/report", report: true },
-      ],
+      ]),
     },
     {
       id: "legal",
       title: t("foot.legal"),
-      links: [
+      links: parLibelle([
         { label: t("foot.terms"), path: "/terms" },
         { label: t("foot.notice"), path: "/legal" },
+      ]),
+    },
+    {
+      id: "help",
+      title: t("foot.help"),
+      links: parLibelle([
         { label: t("foot.contact"), path: "/contact" },
         { label: t("foot.etat"), path: "/status" },
-      ],
+        { label: t("foot.report"), path: "/report", report: true },
+      ]),
     },
   ]);
   // « Envoyer » (/) n'est la page courante que sur l'accueil : un partage ouvert a aussi « / » pour chemin.
@@ -696,7 +707,7 @@
     }
     .tag {
       max-width: 30ch;
-      font-size: 1.125rem;
+      font-size: 0.9375rem; /* 1,125 rem avant : phrase un peu réduite (demande du propriétaire, 1er décembre) */
       line-height: 1.55;
     }
   }

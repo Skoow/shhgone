@@ -914,12 +914,11 @@ func ipOf(r *http.Request) netip.Addr {
 }
 
 // paiementFerme : GET /api/payment quand le paiement n'est pas ouvert : même forme que
-// l'offre, sans moyen ni pays ; le site la lit comme « paiement fermé ».
+// l'offre, sans moyen ; le site la lit comme « paiement fermé ».
 func paiementFerme(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		V       int      `json:"v"`
 		Moyens  []string `json:"moyens"`
-		Pays    []string `json:"pays"`
 		Bientot []string `json:"bientot"`
-	}{1, []string{}, []string{}, []string{}})
+	}{1, []string{}, []string{}})
 }

@@ -56,7 +56,7 @@ func avecJeton(membre, jeton string) map[string]string {
 	return map[string]string{"X-Shh-Membre": membre, "Authorization": "PrivateToken token=" + jeton}
 }
 
-const corpsPro = `{"offre":"pro","jours":30,"moyen":"crypto","pays":"FR","renonciation":true}`
+const corpsPro = `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`
 
 // Sans relais configuré : la route n'existe pas (404 uniforme), même pour un membre.
 func TestAppelSansRelais(t *testing.T) {

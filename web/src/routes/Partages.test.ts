@@ -60,14 +60,15 @@ const jourHeure = (ms: number) => {
 };
 
 describe("Mes partages", () => {
-  it("vide : sous-titre (ce que vous avez envoyé), explication, lien d'envoi, phrase sur la perte sans compte ; aucune base créée", async () => {
+  it("vide : sous-titre (ce que vous avez envoyé), explication, aucun second lien d'envoi, phrase sur la liste sans compte ; aucune base créée", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Mes partages");
     expect(texte()).toContain("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
-    expect(document.querySelector<HTMLAnchorElement>("[data-shares-empty=envoi] a")!.getAttribute("href")).toBe("/send");
+    // Un seul endroit pour créer : le bouton en tête de page ; plus de second lien dans l'encadré vide.
+    expect(document.querySelector("[data-shares-empty=envoi] a")).toBeNull();
     expect(document.querySelector("[data-shares-device]")!.textContent).toContain("Sans compte, cette liste n'existe que dans ce navigateur");
     expect(document.querySelector("[data-history-clear]")).toBeNull();
     expect([...idb.raw().keys()]).toEqual([]);

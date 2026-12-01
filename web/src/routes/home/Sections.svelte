@@ -28,14 +28,51 @@
     { k: "early", p: t("home.life.early.p", { tries: PW_TRIES }) },
   ]);
 
+  // Ouvertures du schéma « La vie d'un lien » (retour du propriétaire, 1er décembre) : on choisit
+  // le nombre d'ouvertures permises (1 à MAX_OPENS) en appuyant sur un carré ; les ouvertures se
+  // prennent une à une dans l'ordre (1, 2, 3…), « Plus de nouvelle ouverture » s'allume à la
+  // dernière, puis elles s'éteignent dans l'autre sens (…3, 2, 1) et la boucle reprend.
+  // `prises` : ouvertures déjà prises ; mouvement réduit ou hors écran : tout est pris, sans boucle.
+  let permises = $state<number>(MAX_OPENS);
+  let prises = $state<number>(MAX_OPENS);
+  let enVue = $state(false);
+  const PAS_MS = 900;
+  const PAUSE_MS = 2200;
+  $effect(() => {
+    const n = permises;
+    if (!enVue) {
+      prises = n;
+      return;
+    }
+    let k = 0;
+    let sens = 1;
+    prises = 0;
+    let minuteur: ReturnType<typeof setTimeout>;
+    const pas = () => {
+      k += sens;
+      prises = k;
+      if (k === n) sens = -1;
+      else if (k === 0) sens = 1;
+      minuteur = setTimeout(pas, k === n ? PAUSE_MS : k === 0 ? PAUSE_MS / 2 : PAS_MS);
+    };
+    minuteur = setTimeout(pas, PAS_MS);
+    return () => clearTimeout(minuteur);
+  });
+
   /** Boucles d'une section : jouées seulement quand elle est près de l'écran (aucune en mouvement réduit). */
   function joue(node: HTMLElement): (() => void) | void {
     if (reducedMotion() || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => node.classList.toggle("joue", e!.isIntersecting), { rootMargin: "200px 0px" });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        node.classList.toggle("joue", e!.isIntersecting);
+        if (node.classList.contains("life")) enVue = e!.isIntersecting;
+      },
+      { rootMargin: "200px 0px" },
+    );
     io.observe(node);
     return () => io.disconnect();
   }
-  /** Lueur qui suit le pointeur sur une carte (variables CSS seulement ; souris, pas au toucher). */
+  /** Lueur qui suit le pointeur sur une carte, le temps du survol (variables CSS seulement ; souris, pas au toucher). */
   function lueur(node: HTMLElement): () => void {
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
@@ -43,8 +80,20 @@
       node.style.setProperty("--mx", `${e.clientX - r.left}px`);
       node.style.setProperty("--my", `${e.clientY - r.top}px`);
     };
+    // La souris sortie de la carte, la lueur s'en va avec elle : sans cela elle restait figée au
+    // dernier endroit survolé (retour du propriétaire, 1er décembre).
+    const quitte = () => {
+      node.style.removeProperty("--mx");
+      node.style.removeProperty("--my");
+    };
     node.addEventListener("pointermove", move);
-    return () => node.removeEventListener("pointermove", move);
+    node.addEventListener("pointerleave", quitte);
+    node.addEventListener("pointercancel", quitte);
+    return () => {
+      node.removeEventListener("pointermove", move);
+      node.removeEventListener("pointerleave", quitte);
+      node.removeEventListener("pointercancel", quitte);
+    };
   }
 </script>
 
@@ -60,25 +109,28 @@
 
 <!-- La vie d'un lien : schéma à gauche, règles à droite (chiffres lus dans limits.ts). -->
 <section class="sec life fondu filet" aria-labelledby="life-title" data-boucle {@attach joue}>
-  <!-- Schéma (décoratif, les règles sont dites à côté) : le temps qui passe jusqu'à l'échéance, les
-       ouvertures qui se prennent une à une, puis l'effacement ; dessous, ce qui l'efface plus tôt. -->
-  <div class="track card-relief rv" aria-hidden="true" {@attach reveal} {@attach lueur}>
-    <div class="row">
+  <!-- Schéma (les règles sont dites à côté) : le temps qui passe jusqu'à l'échéance, les
+       ouvertures qui se prennent une à une, puis l'effacement ; dessous, ce qui l'efface plus tôt.
+       Décoratif (aria-hidden rangée par rangée), sauf le choix du nombre d'ouvertures. -->
+  <div class="track card-relief rv" {@attach reveal} {@attach lueur}>
+    <div class="row" aria-hidden="true">
       <span class="rl">{t("home.life.time")}</span>
       <div class="rail"><span class="fill"></span><span class="end"></span></div>
       <div class="ends num"><span>{t("home.life.start")}</span><span>{t("home.life.end")} · {formatDuration(TTL_HOURS[0] * 3600, lang)} → {formatDuration(TTL_MAX_HOURS * 3600, lang)}</span></div>
     </div>
     <div class="row">
-      <span class="rl">{t("home.life.opens")}</span>
-      <div class="ops">
-        {#each Array.from({ length: MAX_OPENS }, (_, j) => j) as j (j)}<span class="op num" style:--k={j}>{j + 1}</span>{/each}
-        <span class="nomore">{t("home.life.after")}</span>
+      <span class="rl" aria-hidden="true">{t("home.life.opens")}</span>
+      <div class="ops" role="group" aria-label={t("home.life.opens.choix")} data-ouvertures>
+        {#each Array.from({ length: MAX_OPENS }, (_, j) => j + 1) as j (j)}
+          <button type="button" class={["op", "num", { prise: j <= prises && j <= permises, hors: j > permises }]} aria-pressed={j === permises} aria-label={t("home.life.opens.n", { n: j })} onclick={() => (permises = j)}>{j}</button>
+        {/each}
+        <span class={["nomore", { atteint: prises >= permises }]} aria-hidden="true">{t("home.life.after")}</span>
       </div>
     </div>
-    <div class="row gonerow">
+    <div class="row gonerow" aria-hidden="true">
       <span class="dust"></span><span class="gone">{t("home.life.gone")}</span>
     </div>
-    <div class="early">
+    <div class="early" aria-hidden="true">
       <span class="rl">{t("home.life.early.t")}</span>
       <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.manage")}</span>
       <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.recipient")}</span>
@@ -279,6 +331,12 @@
     font-size: 1.0625rem;
     line-height: 1.55;
     text-wrap: pretty;
+  }
+  /* Sous-titre légèrement en retrait sous le titre aligné à gauche (demande du propriétaire,
+     1er décembre) ; pas de retrait sous un titre centré. */
+  .head:not(.centre) p,
+  .big p {
+    padding-inline-start: 0.75rem;
   }
   h3 {
     margin: 0 0 4px;
@@ -635,23 +693,54 @@
     align-items: center;
     gap: var(--sp-2);
   }
+  /* Carré d'une ouverture : un vrai bouton (choix du nombre d'ouvertures permises). Éteint par
+     défaut ; « prise » : l'ouverture a eu lieu ; « hors » : au-delà du nombre choisi. */
   .op {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
     border-radius: 12px;
-    background: var(--accent);
-    color: var(--on-accent);
+    background: #1a2029;
+    color: #8f9cbd;
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     font-weight: 700;
+    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.2);
+    cursor: pointer;
+    transition:
+      background-color 260ms var(--ease-out),
+      color 260ms var(--ease-out),
+      box-shadow 260ms var(--ease-out),
+      opacity 260ms var(--ease-out);
+  }
+  .op.prise {
+    background: var(--accent);
+    color: var(--on-accent);
     box-shadow: 0 0 0 4px rgb(95 227 181 / 0.1);
   }
-  .op:nth-child(n + 4) {
-    background: #1a2029;
-    color: #8f9cbd;
-    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.2);
+  .op.hors {
+    opacity: 0.45;
+    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.12);
+  }
+  .op[aria-pressed="true"] {
+    outline: 2px solid rgb(95 227 181 / 0.55);
+    outline-offset: 3px;
+  }
+  .op:focus-visible {
+    outline: 2px solid var(--focus, var(--accent));
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    .op:hover {
+      opacity: 1;
+      box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.6);
+    }
+    .op.prise:hover {
+      box-shadow: 0 0 0 4px rgb(95 227 181 / 0.22);
+    }
   }
   .nomore {
     margin-inline-start: auto;
@@ -659,6 +748,14 @@
     border-radius: var(--r-pill);
     box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.14);
     font-size: var(--fs-micro);
+    opacity: 0.35;
+    transition:
+      opacity 260ms var(--ease-out),
+      color 260ms var(--ease-out);
+  }
+  .nomore.atteint {
+    opacity: 1;
+    color: #c9d1e6;
   }
   .gonerow {
     display: flex;
@@ -708,14 +805,7 @@
     .life .fill {
       animation: vie 12s var(--ease-in-out) infinite;
     }
-    .life .op {
-      animation: ouvre 12s var(--ease-out) infinite;
-      animation-delay: calc(var(--k) * 1.4s);
-    }
-    .life .nomore {
-      animation: plus 12s var(--ease-out) infinite;
-    }
-    .life:not(:global(.joue)) :is(.fill, .op, .nomore) {
+    .life:not(:global(.joue)) .fill {
       animation-play-state: paused;
     }
   }
@@ -730,37 +820,6 @@
     100% {
       transform: scaleX(1);
       opacity: 0;
-    }
-  }
-  @keyframes ouvre {
-    0%,
-    4% {
-      background: #1a2029;
-      color: #8f9cbd;
-      box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.2);
-    }
-    8%,
-    72% {
-      background: var(--accent);
-      color: var(--on-accent);
-      box-shadow: 0 0 0 4px rgb(95 227 181 / 0.1);
-    }
-    86%,
-    100% {
-      background: #1a2029;
-      color: #8f9cbd;
-      box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.2);
-    }
-  }
-  @keyframes plus {
-    0%,
-    55% {
-      opacity: 0.35;
-    }
-    62%,
-    92% {
-      opacity: 1;
-      color: #c9d1e6;
     }
   }
   .rules {

@@ -5,19 +5,19 @@
 // paiement/pass.ts). Le serveur du compte ne voit qu'un coffre chiffré de plus ; rien ne relie le
 // compte au paiement chez nous (le serveur du paiement ne connaît pas le compte).
 import { b64u, unb64u } from "../engine/pure";
-import { garder, lirePasses, ORIGINES_PASS, paysDe, type OriginePass, type PassGarde } from "../paiement/pass";
+import { garder, lirePasses, ORIGINES_PASS, type OriginePass, type PassGarde } from "../paiement/pass";
 import type { CoffrePrive, EntreePrivee } from "./vaults";
 
-/** Entrée du coffre : identifiant de l'enregistrement de l'appareil, pass, formule et pays déclaré (note de vente). */
+/** Entrée du coffre : identifiant de l'enregistrement de l'appareil, pass et formule ; rien d'autre. */
 export function passEnEntree(g: PassGarde): EntreePrivee {
-  const pays = paysDe(g.pays);
-  return { id: g.id, p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, cree: g.cree, ...(pays ? { pays } : {}) };
+  return { id: g.id, p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, cree: g.cree };
 }
 
 /**
  * Pass lu dans le coffre ; null s'il est mal formé (ignoré, jamais une erreur de session). Une
  * entrée écrite avant D42-44 porte encore `renouvelle` (ignoré) et peut porter le moyen « carte »
- * ou « paypal » (accepté à la lecture, ORIGINES_PASS) : le pass n'est pas perdu.
+ * ou « paypal » (accepté à la lecture, ORIGINES_PASS) : le pass n'est pas perdu. Une entrée
+ * écrite avant D42-45 peut porter un lieu déclaré : ignoré à la lecture, plus jamais écrit.
  */
 export function passDeEntree(e: EntreePrivee): PassGarde | null {
   try {
@@ -32,8 +32,7 @@ export function passDeEntree(e: EntreePrivee): PassGarde | null {
     )
       return null;
     // Rangé depuis le coffre : une commande d'un autre appareil n'attend plus rien ici.
-    const pays = paysDe(e.pays);
-    return { id: e.id, pass, offre: e.offre, jours: e.jours, moyen: e.moyen as OriginePass, enAttente: false, cree: e.cree as number, ...(pays ? { pays } : {}) };
+    return { id: e.id, pass, offre: e.offre, jours: e.jours, moyen: e.moyen as OriginePass, enAttente: false, cree: e.cree as number };
   } catch {
     return null;
   }

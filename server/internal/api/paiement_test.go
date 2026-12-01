@@ -77,7 +77,7 @@ func servicePaiementRegime(t *testing.T, e *env, regime paiement.Regime) (*paiem
 
 func passB64(n byte) string { return base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{n}, 32)) }
 
-const corpsCommande = `{"offre":"plus","jours":30,"moyen":"crypto","pays":"FR","renonciation":true}`
+const corpsCommande = `{"offre":"plus","jours":30,"moyen":"crypto","renonciation":true}`
 
 // preuve : corps de commande avec une preuve anti-robot fraîche.
 func (e envPaiement) preuve(t *testing.T, corps, remote string) []byte {
@@ -90,7 +90,8 @@ func (e envPaiement) preuve(t *testing.T, corps, remote string) []byte {
 // du navigateur) ; toutes les autres routes restent la 404 uniforme.
 func TestPaiementDesactive(t *testing.T) {
 	e := newEnv(t, false, nil)
-	expect(t, e.do(req{method: "GET", path: "/api/payment"}), 200, `{"v":1,"moyens":[],"pays":[],"bientot":[]}`)
+	// Ni liste de pays ni TVA (D42-45) : corps exact.
+	expect(t, e.do(req{method: "GET", path: "/api/payment"}), 200, `{"v":1,"moyens":[],"bientot":[]}`)
 	for _, r := range []req{{method: "POST", path: "/api/payment/order", body: []byte(corpsCommande)},
 		{method: "POST", path: "/api/payment/status", hdr: map[string]string{"X-Shh-Pass": passB64(1)}},
 		{method: "POST", path: "/api/payment/revoke", hdr: map[string]string{"X-Shh-Pass": passB64(1)}},
@@ -107,13 +108,46 @@ func TestPaiementOffre(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/payment"})
 	m := jsonOf(t, w)
 	if w.Code != 200 || m["v"] != 1.0 || len(m["moyens"].([]any)) != 1 || m["moyens"].([]any)[0] != "crypto" ||
-		len(m["pays"].([]any)) != 27 || !strings.Contains(w.Body.String(), `"bientot":[]`) ||
-		!strings.Contains(w.Body.String(), `"tva":{"regime":"france","taux":{"AT":2000,"BE":2000,`) || !strings.Contains(w.Body.String(), `"DE":2000,`) {
+		!strings.Contains(w.Body.String(), `"bientot":[]`) {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	// D42-45 : plus de liste de pays ni de taux par pays ; tva.taux est un entier, en points de
+	// base (2000 sous « france »). Corps exact : aucun autre champ.
+	if _, ok := m["pays"]; ok || strings.Contains(w.Body.String(), "pays") {
+		t.Fatal("pays dans l'offre :", w.Body.String())
+	}
+	if w.Body.String() != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"france","taux":2000}}`+"\n" &&
+		w.Body.String() != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"france","taux":2000}}` {
+		t.Fatal(w.Body.String())
 	}
 	// Plus aucune trace de la carte ni de PayPal dans l'offre (D42-44).
 	if b := w.Body.String(); strings.Contains(b, "carte") || strings.Contains(b, "paypal") || strings.Contains(b, "renouvel") {
 		t.Fatal(b)
+	}
+}
+
+// Régime « franchise » : même offre, taux 0 (un entier, jamais une table ni null), sans pays.
+func TestPaiementOffreFranchise(t *testing.T) {
+	e0 := newEnv(t, false, nil)
+	s, p := servicePaiementRegime(t, e0, paiement.Franchise)
+	e0.h = newHandler(e0.srv, htmlStatic(), Salons{Paiement: s})
+	e := envPaiement{e0, p}
+	w := e.do(req{method: "GET", path: "/api/payment"})
+	if b := strings.TrimSuffix(w.Body.String(), "\n"); w.Code != 200 ||
+		b != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"franchise","taux":0}}` {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	tva := jsonOf(t, w)["tva"].(map[string]any)
+	if taux, ok := tva["taux"].(float64); !ok || taux != 0 {
+		t.Fatalf("taux : %#v", tva["taux"])
+	}
+	// La commande passe sans pays ; le prestataire ne reçoit aucune TVA (HT = TTC).
+	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": passB64(1)},
+		body: e.preuve(t, corpsCommande, "")}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if len(p.vu) != 1 || p.vu[0].Ventilation != (paiement.Ventilation{HT: 700}) {
+		t.Fatalf("%+v", p.vu)
 	}
 }
 
@@ -126,7 +160,7 @@ func TestPaiementOffreOSS(t *testing.T) {
 	e0.h = newHandler(e0.srv, htmlStatic(), Salons{Paiement: s})
 	e := envPaiement{e0, p}
 	w := e.do(req{method: "GET", path: "/api/payment"})
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"regime":"oss"`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"tva":{"regime":"oss","taux":0}`) || strings.Contains(w.Body.String(), "pays") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Aucun moyen. Défaut signalé, non corrigé ici (code de production) : la réponse porte
@@ -149,6 +183,10 @@ func TestPaiementCommandeEtEtat(t *testing.T) {
 	w := e.do(req{method: "POST", path: "/api/payment/order", hdr: hp, body: e.preuve(t, corpsCommande, "")})
 	if w.Code != 200 || w.Body.String() != `{"url":"https://paie.example/i/1"}` {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	// Commande sans pays (D42-45) : le prestataire reçoit la TVA française, où que soit l'acheteur.
+	if len(e.p.vu) != 1 || e.p.vu[0].Ventilation != (paiement.Ventilation{HT: 583, TVA: 117, Taux: 2000}) {
+		t.Fatalf("%+v", e.p.vu)
 	}
 	// Le pass ne part pas au prestataire, ni dans la réponse.
 	if strings.Contains(w.Body.String(), passB64(1)) {
@@ -220,7 +258,15 @@ func TestPaiementCommandeRefus(t *testing.T) {
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `""`, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"moyen":"crypto",`, ``, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"moyen":"crypto"`, `"moyen":3`, 1))},
-		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"FR"`, `"GB"`, 1))},
+		// Le champ « pays » n'existe plus (D42-45) : champ inconnu, quel que soit le pays, vide, nul
+		// ou d'un autre type ; de même « country ».
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"pays":"FR"}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"pays":"DE"}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"pays":"GB"}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"pays":""}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"pays":null}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"Pays":"FR"}`, 1))},
+		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"country":"FR"}`, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"renonciation":true`, `"renonciation":false`, 1))},
 		// Le champ « renouvelle » n'existe plus (D42-44) : champ inconnu, vrai comme faux.
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `}`, `,"renouvelle":true}`, 1))},

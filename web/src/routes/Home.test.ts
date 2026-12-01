@@ -39,7 +39,12 @@ describe("Home (UI §9.1)", () => {
     // Après la dernière ouverture, le contenu reste jusqu'à l'échéance (pages « Confidentialité ») :
     // jamais « effacé après l'ouverture ».
     expect(rules).toContain("Le contenu chiffré reste jusqu'à l'échéance");
-    expect(document.querySelector(".life .track")!.getAttribute("aria-hidden")).toBe("true");
+    // Schéma : décoratif rangée par rangée, sauf le choix du nombre d'ouvertures (vrais boutons).
+    expect(document.querySelector(".life .track")!.getAttribute("aria-hidden")).toBeNull();
+    const ops = [...document.querySelectorAll<HTMLButtonElement>(".life [data-ouvertures] button")];
+    expect(ops.map((b) => b.textContent)).toEqual(Array.from({ length: MAX_OPENS }, (_, i) => String(i + 1)));
+    expect(ops.map((b) => b.getAttribute("aria-pressed"))).toEqual([...Array.from({ length: MAX_OPENS - 1 }, () => "false"), "true"]);
+    expect(ops.every((b) => !b.closest("[aria-hidden]"))).toBe(true);
     expect([...document.querySelectorAll(".sees .sv-col li")].map((l) => l.textContent)).toEqual([
       "des données chiffrées", "leur taille approximative", "l'échéance, au quart d'heure près", "les ouvertures et les essais restants",
       "votre adresse IP", "l'heure des envois et des ouvertures",

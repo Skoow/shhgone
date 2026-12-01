@@ -32,8 +32,11 @@
     el?: HTMLInputElement | undefined;
     relance?: number;
     autocomplete?: "nickname" | "username";
+    /** Ligne « Vu par les membres de vos salons. 3 changements par an au plus. » : dans les
+     *  paramètres seulement ; à l'inscription elle n'est pas montrée (demande du propriétaire, 1er décembre). */
+    info?: boolean;
   };
-  let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname" }: Props = $props();
+  let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname", info = true }: Props = $props();
   const uid = $props.id();
 
   // Erreurs dites en phrase sous le champ ; longueur et caractères sont dits par la liste.
@@ -137,10 +140,12 @@
     {@render regle(marque(regles.caracteres), t("account.pseudo.rule.chars"), "caracteres")}
     {@render regle(marque(regles.longueur), t("account.pseudo.rule.length", { min: PSEUDO_MIN, max: PSEUDO_MAX }), "longueur")}
     {@render regle(dispo, statut === "plus_tard" ? t("account.pseudo.later") : statut === "actuel" ? t("account.pseudo.rule.current") : t("account.pseudo.rule.free"), "disponible")}
-    <li class="info" data-regle="info">
-      <span class="ic" aria-hidden="true"><Info size={14} strokeWidth={2} /></span>
-      <span>{t("account.pseudo.rule.info")}</span>
-    </li>
+    {#if info}
+      <li class="info" data-regle="info">
+        <span class="ic" aria-hidden="true"><Info size={14} strokeWidth={2} /></span>
+        <span>{t("account.pseudo.rule.info")}</span>
+      </li>
+    {/if}
   </ul>
 </div>
 

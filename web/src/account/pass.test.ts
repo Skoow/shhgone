@@ -11,9 +11,6 @@ describe("pass dans le coffre privé", () => {
   it("entrée ↔ pass ; entrée mal formée ignorée", () => {
     const a = g();
     expect(passDeEntree(passEnEntree(a))).toEqual(a);
-    const b = g({ pays: "DE" });
-    expect(passDeEntree(passEnEntree(b))).toEqual(b);
-    expect(passDeEntree({ ...passEnEntree(b), pays: "de" })).toEqual({ ...b, pays: undefined });
     expect(passDeEntree({ ...passEnEntree(a), offre: "max" })).toBeNull();
     expect(passDeEntree({ ...passEnEntree(a), p: "court" })).toBeNull();
     // Accès offert : origine « offert », relue telle quelle ; une origine inconnue est ignorée.
@@ -31,6 +28,18 @@ describe("pass dans le coffre privé", () => {
       expect(passEnEntree(lu!)).toEqual({ ...passEnEntree(a), moyen });
     }
     expect(passEnEntree(a)).not.toHaveProperty("renouvelle");
+  });
+
+  it("entrée d'avant D42-45 (pays déclaré) : toujours lue, `pays` ignoré, plus jamais écrit", () => {
+    const a = g();
+    for (const pays of ["FR", "de", 42]) {
+      const lu = passDeEntree({ ...passEnEntree(a), pays });
+      expect(lu).toEqual(a);
+      expect(lu).not.toHaveProperty("pays");
+      expect(passEnEntree(lu!)).toEqual(passEnEntree(a));
+    }
+    expect(passEnEntree({ ...a, pays: "FR" } as PassGarde)).not.toHaveProperty("pays");
+    expect(Object.keys(passEnEntree(a)).sort()).toEqual(["cree", "id", "jours", "moyen", "offre", "p"]);
   });
 
   it("coffre sans pass : même JSON qu'avant ; avec pass : relu à l'identique", () => {

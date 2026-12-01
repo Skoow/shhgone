@@ -7,9 +7,9 @@
 //   appareil ; cela ne protège que d'une lecture naïve du stockage.
 // - Sans compte, perdre l'appareil (ou effacer les données du site) perd le pass : dit avant le
 //   paiement. Le rangement dans le coffre privé du compte vient ensuite.
-// - Gardé aussi, ici seulement : le pays déclaré à la commande, pour la note de vente faite sur
-//   l'appareil (TVA du pays, conception §9.3) ; il n'est jamais renvoyé au serveur. Rien d'autre :
-//   ni prix, ni adresse de page de paiement.
+// - Rien d'autre n'est gardé : ni prix, ni adresse de page de paiement, ni lieu de l'acheteur
+//   (D42-45 : il n'est plus demandé ; un ancien enregistrement peut en porter un, ignoré à la
+//   lecture et jamais réécrit).
 // Apps (D42-20) : trousseau du système à la place, même contenu.
 import { idbBackend, type Backend } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
@@ -43,8 +43,6 @@ export type PassGarde = {
   enAttente: boolean;
   /** Date de la commande (millisecondes), pour trier ; jamais envoyée. */
   cree: number;
-  /** Pays déclaré à la commande (ISO, deux majuscules), pour la note de vente ; jamais envoyé ensuite. */
-  pays?: string;
   /**
    * Rangé dans le coffre privé du compte (écriture confirmée par le serveur du compte, ou venu du
    * coffre) : ce pass suit le compte sur cet appareil et le quitte à la déconnexion (« Pass et
@@ -52,9 +50,6 @@ export type PassGarde = {
    */
   compte?: boolean;
 };
-
-/** Pays au bon format, ou undefined. */
-export const paysDe = (v: unknown): string | undefined => (typeof v === "string" && /^[A-Z]{2}$/.test(v) ? v : undefined);
 
 /** IndexedDB du navigateur, ou null (refusé : navigation privée de certains navigateurs, cadres). */
 export function idbDuNavigateur(): IDBFactory | null {
@@ -78,7 +73,7 @@ const nouvelleCle = () => crypto.subtle.generateKey({ name: "AES-GCM", length: 2
 export async function garder(idb: IDBFactory, g: PassGarde, o: { garderEtat?: boolean } = {}): Promise<void> {
   const b = base(idb);
   const key = await b.key(await nouvelleCle());
-  const pt = utf8(JSON.stringify({ p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, en_attente: g.enAttente, cree: g.cree, pays: paysDe(g.pays), ...(g.compte === true ? { compte: true } : {}) }));
+  const pt = utf8(JSON.stringify({ p: b64u(g.pass), offre: g.offre, jours: g.jours, moyen: g.moyen, en_attente: g.enAttente, cree: g.cree, ...(g.compte === true ? { compte: true } : {}) }));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(AAD + g.id) }, key, pt));
@@ -121,6 +116,7 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
         const pass = typeof o.p === "string" ? unb64u(o.p) : null;
         // Ancien enregistrement (avant D42-44) : son champ `renouvelle` est ignoré, son moyen
         // « carte » ou « paypal » est accepté tel quel (ORIGINES_PASS) : le pass n'est pas perdu.
+        // Avant D42-45, il peut aussi porter un lieu déclaré : ignoré lui aussi.
         if (
           pass === null ||
           pass.length !== 32 ||
@@ -131,8 +127,7 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
           !Number.isSafeInteger(o.cree)
         )
           continue;
-        const pays = paysDe(o.pays);
-        out.push({ id, pass, offre: o.offre, jours: o.jours, moyen: o.moyen as OriginePass, enAttente: o.en_attente, cree: o.cree as number, ...(pays ? { pays } : {}), ...(o.compte === true ? { compte: true } : {}) });
+        out.push({ id, pass, offre: o.offre, jours: o.jours, moyen: o.moyen as OriginePass, enAttente: o.en_attente, cree: o.cree as number, ...(o.compte === true ? { compte: true } : {}) });
       } catch {
         // enregistrement abîmé : ignoré
       }

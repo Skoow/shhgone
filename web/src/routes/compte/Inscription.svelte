@@ -248,7 +248,7 @@
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
-      <PseudoField bind:value={pseudo} {verifier} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
+      <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
       {#if !mobile && prefere === "hybride"}<IndiceQr texte={t("account.signup.phone.how")} />{/if}
       <!-- Redémarrage annoncé (D42-32) : aucune inscription d'ici la fin de la maintenance (la passkey resterait orpheline). -->
       {#if creationsFermees()}<p class="note" id="inscription-fermee" data-maintenance>{texteBandeau()}</p>{/if}

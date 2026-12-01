@@ -122,8 +122,9 @@
       {#snippet art()}
         {#if salon}<MessagesSquare size={32} strokeWidth={1.5} />{:else}<File size={32} strokeWidth={1.5} />{/if}
       {/snippet}
+      <!-- Pas de second lien ici : « Nouveau partage » (ou « Nouveau salon ») est déjà en tête de
+           page (demande du propriétaire, 1er décembre). -->
       <p>{t(salon ? "shares.rooms.empty.body" : "shares.files.empty.body")}</p>
-      <a class="cta" href={href(nouveau)} onclick={(e) => followLink(e, nouveau)}>{t(salon ? "shares.rooms.empty.cta" : "shares.files.empty.cta")}</a>
     </EmptyState>
   {:else}
     <div class="ph">
@@ -145,7 +146,8 @@
 
   {#if mesPartages.statut === "pret"}
     <div class="foot">
-      <p class="sub">{t("shares.honest")}</p>
+      <!-- Une seule phrase, l'essentiel : où vit cette liste. Le détail de ce qui est gardé est
+           dit sur la page Confidentialité (demande du propriétaire, 1er décembre). -->
       <p class="sub" data-shares-device>{t(accountFlag.connected ? "shares.device.account" : "shares.device.alone")}</p>
     </div>
   {/if}
@@ -355,20 +357,16 @@
     padding-top: var(--sp-2);
   }
   .lnk,
-  .cta {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding-inline: var(--sp-2);
-    color: var(--accent);
-    font-weight: 600;
-    text-underline-offset: 0.2em;
-  }
   .foot {
     display: grid;
     gap: var(--sp-2);
     padding-top: var(--sp-4);
     border-top: 1px solid var(--line);
+  }
+  /* La phrase du bas : sur toute la largeur, en petit (demande du propriétaire, 1er décembre). */
+  .foot .sub {
+    max-width: none;
+    font-size: var(--fs-micro);
   }
   @media (forced-colors: active) {
     .tag {

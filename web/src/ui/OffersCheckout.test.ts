@@ -81,4 +81,46 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     // Plus de questions fréquentes sur la page Offres (retirées le 25 novembre).
     expect(document.querySelector(".ofaq, details")).toBeNull();
   });
+  // D42-45 : le pays de l'acheteur n'est plus demandé ; phrases retirées ; deux étapes.
+  for (const ouvert of [false, true])
+    it(`ni pays ni phrases retirées, étapes 1 et 2 (paiement ${ouvert ? "ouvert : bouton actif sans pays" : "fermé : « Bientôt », sans phrase"})`, async () => {
+      if (ouvert)
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (u: string) => {
+            if (String(u).endsWith("/api/payment")) return new Response(JSON.stringify({ v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } }), { status: 200 });
+            return new Response("", { status: 404 });
+          }),
+        );
+      app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
+      flushSync();
+      await vi.waitFor(() => {
+        flushSync();
+        expect(document.querySelector<HTMLButtonElement>("[data-pay]")!.textContent).toMatch(ouvert ? /Payer/u : /Bientôt/u);
+      });
+      (document.querySelector('[data-tier="plus"] .big') as HTMLElement).click();
+      flushSync();
+      const co = document.querySelector("[data-checkout]")!;
+      expect(co.querySelector("select, [data-pays], [data-pay-closed]")).toBeNull();
+      expect([...co.querySelectorAll(".pay h3")].map((h) => n(h.textContent))).toEqual(["1Moyen de paiement", "2Accès immédiat"]);
+      expect(co.textContent).not.toMatch(/pays|fuseau horaire|Union européenne|pas encore ouvert sur ce serveur|Rien n'est demandé ni prélevé|page sécurisée du prestataire, jamais sur Shhgone/iu);
+      const pay = co.querySelector<HTMLButtonElement>("[data-pay]")!;
+      const attente = co.querySelector("[data-wait]")!;
+      expect(co.querySelector<HTMLAnchorElement>(".dev a")!.textContent).toBe("Conditions de vente");
+      if (!ouvert) {
+        expect(pay.disabled).toBe(true);
+        expect(n(attente.textContent)).toBe("");
+        expect(co.querySelectorAll("[data-soon]")).toHaveLength(2);
+        return;
+      }
+      // Ouvert : seule la case de renonciation manque ; cochée, le bouton est actif (aucun pays).
+      await vi.waitFor(() => {
+        flushSync();
+        expect(n(attente.textContent)).toBe("Cochez la case de l'accès immédiat pour continuer.");
+      });
+      co.querySelector<HTMLInputElement>("[data-waiver]")!.click();
+      flushSync();
+      expect(pay.disabled).toBe(false);
+      expect(n(attente.textContent)).toBe("");
+    });
 });

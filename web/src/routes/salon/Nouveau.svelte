@@ -156,9 +156,17 @@
     min-height: calc(100dvh - 64px);
     margin-inline: calc(50% - 50cqw);
     margin-block: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+    /* Un seul fond sous les deux moitiés, comme les pages du compte (Cadre.svelte) : aucune
+       couture entre la vitrine et le bloc d'action (demande du propriétaire, 1er décembre). */
+    background:
+      radial-gradient(40% 60% at 11% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(45% 60% at 52% 96%, rgb(51 102 255 / 0.12), transparent 70%),
+      radial-gradient(30% 45% at 92% 10%, rgb(51 102 255 / 0.08), transparent 70%),
+      var(--bg-deep);
   }
-  .entree > :global([data-vitrine]) {
+  .entree > :global(.vitrine[data-vitrine]) {
     grid-area: vitrine;
+    background: none;
   }
   .action {
     grid-area: action;
@@ -167,14 +175,25 @@
     justify-items: center;
     min-width: 0;
     padding: var(--sp-6) clamp(24px, 4vw, 56px);
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0.008)), var(--surface-1);
-    box-shadow: inset 1px 0 0 var(--hair);
   }
   .col {
     display: grid;
     gap: var(--sp-5);
     width: min(100%, 30rem);
     min-width: 0;
+  }
+  /* Grand écran : le bloc d'action dans une carte en relief, comme le formulaire du compte. */
+  @media (min-width: 900px) {
+    .action .col {
+      box-sizing: content-box;
+      padding: clamp(24px, 2.4vw, 36px);
+      border-radius: 28px;
+      background: linear-gradient(180deg, #161b25, #0f131a);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        inset 0 0 0 1px rgb(233 236 242 / 0.08),
+        0 40px 80px -40px rgb(0 0 0 / 0.9);
+    }
   }
   .tete {
     display: grid;
@@ -326,7 +345,6 @@
     .action {
       align-content: start;
       padding: var(--sp-5) var(--sp-4) var(--sp-7);
-      box-shadow: inset 0 1px 0 var(--hair);
     }
   }
 

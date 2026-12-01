@@ -1,8 +1,9 @@
 // Note de vente faite sur l'appareil, après un paiement reçu (conception du paiement §9.3, S4).
 // Rien ne part au serveur : la note est assemblée ici, à partir du pass gardé sur cet appareil
-// (offre, durée, moyen, pays déclaré, date de commande), de l'état du pass (fin de la période)
-// et du régime de TVA publié par le serveur (GET /api/payment, aucun secret). Le serveur ne
-// garde ni identité, ni montant, ni pays, et n'apprend pas qu'une note a été faite.
+// (offre, durée, moyen, date de commande), de l'état du pass (fin de la période) et du régime de
+// TVA publié par le serveur (GET /api/payment, aucun secret). Le serveur ne garde ni identité, ni
+// montant, et n'apprend pas qu'une note a été faite. Le lieu de l'acheteur n'est ni demandé ni
+// gardé (D42-45) : la note n'en dit rien.
 //
 // Mentions du vendeur qui dépendent (nom, adresse, SIREN, numéro de TVA,
 // numéro de la série continue) : « [À COMPLÉTER] » tant qu'il ne les a pas fournies (conception
@@ -34,8 +35,6 @@ export type NoteDonnees = {
   jours: 30 | 365;
   /** Moyen du paiement ; « carte » et « paypal » : pass payé avant leur retrait (D42-44), relu tel quel. */
   moyen: Moyen | AncienMoyen;
-  /** Pays déclaré à la commande ; absent pour un pass d'un ancien enregistrement. */
-  pays?: string;
   /** Date de la commande (millisecondes). */
   cree: number;
   /** Dernier jour du pass, exclu (AAAA-MM-JJ, UTC), donné par le serveur. */
@@ -88,7 +87,9 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
   const mois = f.getUTCFullYear() * 12 + f.getUTCMonth() - (d.jours === 30 ? 1 : 12);
   const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
   const debutMs = Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(new Date(d.cree).getUTCDate(), dernier));
-  const bp = d.tva.regime === "franchise" ? 0 : d.pays !== undefined ? d.tva.taux[d.pays] : d.tva.regime === "france" ? d.tva.taux.FR : undefined;
+  // Franchise : aucune TVA ; « france » : TVA française au taux reçu du serveur, pour toutes les
+  // ventes. Autre régime (« oss », que le serveur ne vend plus) : rien n'est inventé.
+  const bp = d.tva.regime === "franchise" ? 0 : d.tva.regime === "france" ? d.tva.taux : undefined;
   const v = bp === undefined ? null : ventiler(ttc, bp);
   const vente: [string, string][] = [
     ["Numéro", VENDEUR.numero],
@@ -100,21 +101,20 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
     ["Période", `du ${jour(debutMs)} au ${jour(finMs - JOUR_MS)} inclus`],
     ["Quantité", "1"],
     ["Moyen de paiement", MOYENS[d.moyen]],
-    ["Pays déclaré", d.pays ?? "[non connu sur cet appareil]"],
   ];
   if (d.tva.regime === "franchise") {
     vente.push(["Prix HT", eur(ttc)], ["TVA", "0,00 €"], ["Total TTC", eur(ttc)]);
   } else if (v === null || bp === undefined) {
-    vente.push(["Prix HT", "[À COMPLÉTER : selon le pays du client]"], ["TVA", "[À COMPLÉTER : taux du pays du client]"], ["Total TTC", eur(ttc)]);
+    vente.push(["Prix HT", "[À COMPLÉTER]"], ["TVA", "[À COMPLÉTER]"], ["Total TTC", eur(ttc)]);
   } else {
     vente.push(["Prix unitaire HT", eur(v.ht)], [`TVA (${taux(bp)})`, eur(v.tva)], ["Total TTC", eur(ttc)]);
   }
   const mentions = [
     d.tva.regime === "franchise"
       ? "TVA non applicable, art. 293 B du CGI."
-      : d.tva.regime === "oss"
-        ? "TVA du pays du client (guichet unique OSS)."
-        : "TVA française.",
+      : d.tva.regime === "france"
+        ? "TVA française."
+        : "TVA : [À COMPLÉTER].",
     "Paiement reçu : rien ne reste dû.",
     ...(unique ? ["Paiement unique : aucune reconduction, rien n'est prélevé ensuite."] : []),
     "Note établie sur l'appareil du client à partir de sa commande ; le vendeur tient son propre registre des ventes.",

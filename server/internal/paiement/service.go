@@ -54,7 +54,6 @@ var (
 type Demande struct {
 	Commande    Commande
 	Formule     Formule
-	Pays        string
 	Ventilation Ventilation
 	Retour      string // <SHH_ORIGIN>/pricing/return
 	Webhook     string // <SHH_ORIGIN>/api/payment/webhook/<prestataire>
@@ -195,11 +194,10 @@ func (s *Service) Moyens() []Moyen {
 	return nil
 }
 
-// vendable : le moyen m peut prendre une nouvelle commande. Sous le régime OSS, jamais la crypto
-// (conception §9.1) : au-delà du seuil, l'OSS exige deux preuves de localisation non
-// contradictoires, et un paiement crypto n'en donne qu'une (le pays déclaré). Le prestataire
-// reste inscrit pour ses webhooks (PrestataireDe) : un paiement tardif ou un remboursement d'une
-// commande passée avant le changement de régime est traité.
+// vendable : le moyen m peut prendre une nouvelle commande. Jamais sous le régime OSS
+// (conception §9.1) : il exige la TVA du pays de l'acheteur, que le service ne demande plus
+// (D42-45). Le prestataire reste inscrit pour ses webhooks (PrestataireDe) : un paiement tardif
+// ou un remboursement d'une commande passée avant le changement de régime est traité.
 func (s *Service) vendable(m Moyen) bool {
 	return m == Crypto && s.prest[m] != nil && s.regime != OSS
 }
@@ -216,7 +214,7 @@ func (s *Service) PrestataireDe(nom string) Prestataire {
 
 // Commander : crée la commande puis la page hébergée du prestataire (conception §2 point 3).
 // Le pass ne doit avoir servi à aucune autre commande (l'appareil en tire un par commande).
-func (s *Service) Commander(ctx context.Context, p Pass, f Formule, pays string, renonciation bool) (string, error) {
+func (s *Service) Commander(ctx context.Context, p Pass, f Formule, renonciation bool) (string, error) {
 	if !f.Valide() {
 		return "", ErrFormule
 	}
@@ -230,7 +228,7 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, pays string,
 		return "", ErrSuspendu
 	}
 	pr := s.prest[f.Moyen]
-	v, err := Ventiler(s.regime, pays, Prix(f.Offre, f.Jours))
+	v, err := Ventiler(s.regime, Prix(f.Offre, f.Jours))
 	if err != nil {
 		return "", err
 	}
@@ -264,7 +262,7 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, pays string,
 		return "", err
 	}
 	s.compterRecente(now, 1)
-	ses, err := pr.Creer(ctx, Demande{Commande: c, Formule: f, Pays: pays, Ventilation: v,
+	ses, err := pr.Creer(ctx, Demande{Commande: c, Formule: f, Ventilation: v,
 		Retour: s.origine + "/pricing/return", Webhook: s.origine + "/api/payment/webhook/" + pr.Nom(),
 		RenonciationHeure: now.Unix()})
 	if err == nil && !adressePermise(ses.URL, pr.Origines()) {

@@ -44,14 +44,11 @@
   <p class="sr-only">{t("salon.vitrine.resume")}</p>
   <div class="ecran" aria-hidden="true" inert data-ui>
     <span class="apercu" data-apercu>{t("salon.vitrine.apercu")}</span>
-    <!-- En-tête compact (Conversation.svelte, .tete) : photos empilées, « Salon », état ou « écrit ». -->
+    <!-- En-tête compact (Conversation.svelte, .tete) : « Salon » et son état. Pas de photos
+         empilées ici : les participants sont déjà listés, avec leur photo, juste à côté
+         (demande du propriétaire, 1er décembre). -->
     <div class="tete">
       <div class="ident">
-        <span class="pile">
-          <span class="pp c1"><img src={CAMILLE.photo} alt="" width="34" height="34" /></span>
-          <span class="pp c2"><img src={NOE.photo} alt="" width="34" height="34" /></span>
-          <span class="pp c3"><img src={INES.photo} alt="" width="34" height="34" /></span>
-        </span>
         <div class="titre">
           <p class="h">{t("title.salon")}</p>
           <p class="etat">
@@ -59,7 +56,6 @@
               <span>{t("salon.room.online", { n: 3 })}</span><span class="sep">·</span><span class="libres">{t("salon.room.free", { n: 2 })}</span><span class="sep libres">·</span>
               <span class="echeance"><Hourglass size={12} strokeWidth={2} /><span class="long">{t("salon.room.expires", { duree })}</span><span class="court">{duree}</span></span>
             </span>
-            <span class="ecrit" data-ecrit>{t("salon.room.typing.un", { nom: NOE.nom })}</span>
           </p>
         </div>
       </div>
@@ -168,6 +164,8 @@
           </div>
         </li>
       </ol>
+      <!-- « Noé écrit… » : en bas à gauche du fil, au-dessus de la saisie (Conversation.svelte, .ecrivent). -->
+      <p class="ecrit" data-ecrit>{t("salon.room.typing.un", { nom: NOE.nom })}</p>
     </div>
 
     <!-- Saisie (Conversation.svelte, .saisie) : trombone, champ arrondi, micro rond. -->
@@ -320,8 +318,7 @@
     line-height: 1.2rem;
     white-space: nowrap;
   }
-  .statut,
-  .ecrit {
+  .statut {
     grid-area: 1 / 1;
     display: flex;
     align-items: center;
@@ -344,9 +341,18 @@
   .court {
     display: none;
   }
-  /* « Noé écrit… » prend la place de l'état, comme dans le vrai salon. */
+  /* « Noé écrit… » : en bas à gauche du fil, comme dans le vrai salon. */
   .ecrit {
+    position: absolute;
+    inset: auto auto var(--sp-2) var(--marge);
+    margin: 0;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgb(9 11 16 / 0.86);
     color: var(--accent);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    white-space: nowrap;
     opacity: 0;
   }
   .boutons {
@@ -490,6 +496,7 @@
 
   /* ---------- Fil (Conversation.svelte, .zone-fil, .msg, .bulle) ---------- */
   .zone-fil {
+    position: relative;
     grid-area: fil;
     min-height: 0;
     overflow: hidden;
@@ -506,7 +513,8 @@
     height: 100%;
     box-sizing: border-box;
     margin: 0;
-    padding: var(--sp-2) var(--marge) var(--sp-3);
+    /* Bas : la place de la ligne « écrit… », posée sous le dernier message, jamais dessus. */
+    padding: var(--sp-2) var(--marge) 40px;
     list-style: none;
     -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px);
     mask-image: linear-gradient(180deg, transparent 0, #000 28px);
@@ -854,9 +862,6 @@
   }
   .fil > li:nth-last-child(2) { animation-delay: 0.5s; }
   .fil > li:nth-last-child(1) { animation-delay: 1.5s; }
-  .statut {
-    animation: sort 0.3s ease-out 2.4s both;
-  }
   .ecrit {
     animation: entre 0.3s ease-out 2.4s both;
   }
@@ -890,8 +895,7 @@
     .onde i {
       animation: none;
     }
-    /* Sans mouvement : l'état reste affiché, « écrit » n'apparaît pas. */
-    .statut,
+    /* Sans mouvement : « écrit » n'apparaît pas. */
     .ecrit {
       animation: none;
     }

@@ -74,7 +74,7 @@
       noteErr = true;
       return;
     }
-    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, pays: x.pays, cree: x.cree, fin: e.fin, tva: o.tva, maintenant: Date.now() });
+    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, tva: o.tva, maintenant: Date.now() });
   }
 
   async function oublierCommande(): Promise<void> {

@@ -116,11 +116,11 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
       .poll(async () => (await mail.getByRole("button", { name: "Adresse copiée" }).count()) > 0 || (await page.evaluate(() => getSelection()?.toString())) === "contact@shhgone.com")
       .toBe(true);
   }
-  // Pied de page : « Contact » dans la colonne « Légal ».
+  // Pied de page : « Contact » dans la colonne « Aide » (1er décembre).
   const foot = page.locator("footer[data-foot]");
-  const legal = foot.getByRole("list", { name: "Légal" });
-  await expect(legal.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact");
-  await expect(legal.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("aria-current", "page");
+  const aide = foot.getByRole("list", { name: "Aide" });
+  await expect(aide.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact");
+  await expect(aide.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("aria-current", "page");
   // Version anglaise.
   await page.goto(shh.origin + "/en/contact");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -138,9 +138,16 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes enchaînés sa
     const foot = page.locator("footer[data-foot]");
     await foot.scrollIntoViewIfNeeded();
     const lists = foot.getByRole("list");
-    // Confiance : Sécurité, Confidentialité, Open source, Signaler ; Légal : Conditions, Mentions, Contact, État du service.
-    await expect(foot.getByRole("list", { name: "Confiance" }).getByRole("listitem")).toHaveCount(4);
-    await expect(foot.getByRole("list", { name: "Légal" }).getByRole("listitem")).toHaveCount(4);
+    // Trois colonnes (1er décembre), liens par ordre alphabétique : Confiance (Confidentialité,
+    // Open source, Sécurité) ; Légal (Conditions, Mentions) ; Aide (Contact, État du service, Signaler).
+    const libelles = (nom: string) => foot.getByRole("list", { name: nom }).getByRole("listitem").allTextContents();
+    const confiance = (await libelles("Confiance")).map((x) => x.trim());
+    expect(confiance).toHaveLength(3);
+    expect(confiance[0]).toBe("Confidentialité");
+    expect(confiance[1]).toContain("Open source sur GitHub");
+    expect(confiance[2]).toBe("Sécurité");
+    expect((await libelles("Légal")).map((x) => x.trim())).toEqual(["Conditions d'utilisation", "Mentions légales"]);
+    expect((await libelles("Aide")).map((x) => x.trim())).toEqual(["Contact", "État du service", "Signaler un abus"]);
     const rows = await lists.evaluateAll((uls) =>
       uls.flatMap((ul) => [...ul.querySelectorAll("li")].map((li) => {
         const r = li.getBoundingClientRect();
@@ -152,15 +159,14 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes enchaînés sa
       const tops = [...new Set(rows.map((r) => r.top))].sort((a, b) => a - b);
       const steps = tops.slice(1).map((t, i) => t - tops[i]!);
       expect(Math.max(...steps) - Math.min(...steps), `${width} : ${steps.join(", ")}`).toBeLessThanOrEqual(1);
-      // Huit liens, deux par ligne : la dernière ligne est pleine (aucun lien seul).
-      const derniere = rows.filter((r) => r.top === rows.at(-1)!.top);
-      expect(derniere).toHaveLength(2);
+      expect(rows).toHaveLength(8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } else {
-      // Ordinateur : deux colonnes titrées, de même hauteur (4 et 4 liens).
-      const cols = await foot.locator(".col").evaluateAll((c) => c.map((e) => e.getBoundingClientRect().height));
-      expect(cols).toHaveLength(2);
-      expect(Math.abs(cols[0]! - cols[1]!)).toBeLessThanOrEqual(48);
+      // Ordinateur : trois colonnes titrées, alignées en haut, côte à côte.
+      const cols = await foot.locator(".col").evaluateAll((c) => c.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), left: Math.round(r.left) })));
+      expect(cols).toHaveLength(3);
+      expect(new Set(cols.map((c) => c.top)).size).toBe(1);
+      expect(cols[0]!.left < cols[1]!.left && cols[1]!.left < cols[2]!.left).toBe(true);
     }
     await captureOf(foot, { path: `${CAPTURES}contact-pied-${width}.png` });
   }
@@ -175,11 +181,14 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
-  // Paiement pas ouvert sur ce serveur : dit en t\u00eate de page, avant
-  // les offres, et les boutons portent \u00ab Bient\u00f4t \u00bb ; une seule lecture de /api/payment.
-  const ferme = co.locator("[data-pay-closed]");
-  await expect(ferme).toHaveText("Le paiement n'est pas encore ouvert sur ce serveur. Rien n'est demand\u00e9 ni pr\u00e9lev\u00e9 aujourd'hui.");
-  expect((await ferme.boundingBox())!.y).toBeLessThan((await co.locator('[data-tier="free"]').boundingBox())!.y);
+  // Paiement pas ouvert sur ce serveur : les cartes et le bouton portent « Bientôt » (bouton
+  // inactif) ; plus de bandeau ni de phrase d'attente (D42-45) ; une seule lecture de /api/payment.
+  await expect(co.locator("[data-pay]")).toHaveText("Bientôt");
+  await expect(co.locator("[data-pay]")).toBeDisabled();
+  await expect(co.locator("[data-pay-closed]")).toHaveCount(0);
+  await expect(co.locator("[data-wait]")).toHaveText("");
+  await expect(co.locator("[data-pays], select")).toHaveCount(0);
+  expect(norm(await co.innerText())).not.toMatch(/pas encore ouvert sur ce serveur|Rien n'est demandé ni prélevé|page sécurisée du prestataire, jamais sur Shhgone|Pays de résidence|fuseau horaire|Union européenne/i);
   for (const x of ["plus", "pro"]) await expect(co.locator(`[data-tier="${x}"] [data-soon]`)).toHaveText("Bient\u00f4t");
   // Appels : inclus dans Plus et Pro, réservés à ces offres ; plus de « bientôt ».
   for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Inclus");
@@ -213,7 +222,8 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   // Paiement pas ouvert sur ce serveur (sans SHH_PAIEMENT) : le bouton le dit, aucun prélèvement.
   const go = sum.getByRole("button", { name: "Bientôt" });
   await expect(go).toBeDisabled();
-  await expect(go).toHaveAccessibleDescription(/Rien n'est demandé ni prélevé aujourd'hui\./);
+  // D42-45 : plus de phrase d'attente sous le bouton (« Bientôt » suffit).
+  await expect(go).toHaveAccessibleDescription("");
   await expect(page.locator("main form, main input[type=email], main input[type=password], main img")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await axe(page)).toEqual([]);

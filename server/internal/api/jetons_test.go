@@ -166,7 +166,7 @@ func TestPartagePayantParJeton(t *testing.T) {
 		t.Error("forme entre guillemets", code)
 	}
 	// Pro : 7 jours, 20 ouvertures.
-	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","pays":"FR","renonciation":true}`)
+	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
 	jp := e.jetonsPour(t, pro, "pro", 1)
 	_, c = e.creerAvec(t, newKeys(), 1, pt(jp[0]))
 	if code, s := finaliser(e, c, 20, 168); code != 200 || s < 168*3600 {

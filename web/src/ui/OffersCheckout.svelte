@@ -3,15 +3,15 @@
   // prix sur le côté, en haut ») : à gauche, la durée (un mois ou un an), les trois offres (Plus
   // mis en avant ; toute la carte choisit l'offre) et le comparatif aligné sur leurs colonnes (les
   // cartes ne disent que le prix et une ligne-clé, le tableau seul porte le détail) ; à droite, le
-  // panneau de paiement collant (récapitulatif, moyen, pays, renonciation, bouton). Téléphone :
+  // panneau de paiement collant (récapitulatif, moyen, renonciation, bouton). Téléphone :
   // carrousel des offres, panneau de paiement dessous, tableau qui défile en largeur (première
   // colonne fixe). Plus de questions fréquentes (retirées le 25 novembre). Chiffres lus dans PAID et limits.ts.
   //
   // Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement, un
   // achat = une période, rien n'est reconduit) : le bouton n'est actif que si CE serveur propose
-  // ce moyen (GET /api/payment ; démo, serveur sans paiement : inactif, la raison est dite), le
-  // pays (UE) choisi et la
-  // case de renonciation cochée (jamais précochée, §38.1). Au clic : un pass P est tiré et rangé
+  // ce moyen (GET /api/payment ; démo, serveur sans paiement : inactif, bouton « Bientôt ») et la
+  // case de renonciation cochée (jamais précochée, §38.1). Le pays de l'acheteur n'est ni demandé
+  // ni deviné (D42-45). Au clic : un pass P est tiré et rangé
   // sur l'appareil AVANT la commande, puis la page hébergée du prestataire s'ouvre (redirection,
   // aucun script tiers ici). Rien n'est payé sur Shhgone.
   //
@@ -24,12 +24,10 @@
   import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { commander, lireOffre, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
-  import { paysProbable } from "../paiement/pays";
   import { formulesDisponibles } from "../paiement/disponibles";
   import { href } from "../app/router.svelte";
   import { LimiteDefi, obtenirPreuve, preparerPreuve } from "../paiement/preuve";
   import { Check, Lock, Timer } from "./Icon";
-  import Banner from "./Banner.svelte";
 
   type Billing = "month" | "year";
   // Un mois sélectionné par défaut.
@@ -88,9 +86,8 @@
   );
 
   // Offre de CE serveur (null : pas de paiement ici, ou pas encore lue). Une seule lecture par
-  // affichage de la page. `ferme` : réponse reçue, paiement non ouvert (404, démo, injoignable) ;
-  // dit en tête de page et sur les boutons « Bientôt », plutôt qu'au
-  // bout du parcours seulement.
+  // affichage de la page. `ferme` : réponse reçue, paiement non ouvert (démo, injoignable) : dit
+  // par « Bientôt » sur les cartes et sur le bouton (D42-45 : plus de phrase d'attente).
   let serveur = $state<OffreServeur | null>(null);
   let lue = $state(false);
   const ferme = $derived(lue && serveur === null);
@@ -121,39 +118,12 @@
       vivant = false;
     };
   });
-  let pays = $state("");
-  // Pays proposé d'avance, une fois la liste du serveur lue : deviné sur l'appareil
-  // (fuseau horaire, langue), jamais envoyé avant la commande ; la personne le vérifie.
-  let propose = false;
-  $effect(() => {
-    if (propose || serveur === null) return;
-    propose = true;
-    if (pays === "") pays = paysProbable(serveur.pays);
-  });
   let waiver = $state(false);
-  const regions = $derived.by(() => {
-    let dn: Intl.DisplayNames | null = null;
-    try {
-      dn = new Intl.DisplayNames([lang], { type: "region" });
-    } catch {
-      dn = null;
-    }
-    return (serveur?.pays ?? []).map((c) => ({ c, n: dn?.of(c) ?? c })).sort((a, b) => a.n.localeCompare(b.n, lang));
-  });
   const who = $derived(t("offers.who.crypto"));
-  // Première raison qui empêche de payer (dite sous le bouton), ou null.
-  const blocage = $derived(
-    serveur === null
-      ? t("offers.continue.wait")
-      : !serveur.moyens.includes(MOYEN)
-        ? t("offers.need.means")
-        : pays === ""
-          ? t("offers.need.country")
-          : !waiver
-            ? t("offers.need.waiver")
-            : null,
-  );
-  // Raison dite sous le bouton : paiement fermé d'abord, puis l'offre à choisir, puis le blocage.
+  // Première raison qui empêche de payer (dite sous le bouton), ou null. Paiement pas ouvert sur
+  // ce serveur (ou pas encore lu) : bloqué sans phrase ("") ; le bouton dit « Bientôt ».
+  const blocage = $derived(serveur === null ? "" : !serveur.moyens.includes(MOYEN) ? t("offers.need.means") : !waiver ? t("offers.need.waiver") : null);
+  // Raison dite sous le bouton : l'offre à choisir d'abord, puis le blocage.
   const pourquoi = $derived(serveur !== null && chosen === null ? t("offers.summary.pick") : blocage);
   let busy = $state(false);
   let erreur = $state<ErreurCommande | "stockage" | null>(null);
@@ -181,14 +151,14 @@
         return;
       }
       const jours = billing === "month" ? 30 : 365;
-      const g = { id: nouvelId(), pass: tirerPass(), offre: chosen, jours, moyen: MOYEN, enAttente: true, cree: Date.now(), pays } as const;
+      const g = { id: nouvelId(), pass: tirerPass(), offre: chosen, jours, moyen: MOYEN, enAttente: true, cree: Date.now() } as const;
       try {
         await garder(idb, g);
       } catch {
         erreur = "stockage";
         return;
       }
-      const r = await commander(g.pass, { offre: chosen, jours, moyen: MOYEN, pays, renonciation: waiver }, preuve);
+      const r = await commander(g.pass, { offre: chosen, jours, moyen: MOYEN, renonciation: waiver }, preuve);
       if ("url" in r) {
         going = true;
         location.assign(r.url);
@@ -204,9 +174,6 @@
 
 <div class="co" data-checkout>
   <div class="top">
-    {#if ferme}
-      <div class="ferme" data-pay-closed><Banner kind="info">{t("offers.continue.wait")}</Banner></div>
-    {/if}
     {#if mien}
       <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{t("offers.mine.link")}</a></p>
     {/if}
@@ -285,20 +252,10 @@
           <span class="mt">{t("offers.means.crypto")}</span>
           <span class="ms">{t("offers.means.crypto.sub")}</span>
         </p>
-        <p class="note">{t("offers.means.note")}</p>
       </section>
 
-      <section class="stp">
-        <h3><span class="n num" aria-hidden="true">2</span><label for="{uid}-pays">{t("offers.country.label")}</label></h3>
-        <select id="{uid}-pays" class="pays" bind:value={pays} aria-describedby="{uid}-pays-note" data-pays>
-          <option value="">{t("offers.country.pick")}</option>
-          {#each regions as r (r.c)}<option value={r.c}>{r.n}</option>{/each}
-        </select>
-        <p id="{uid}-pays-note" class="note">{t("offers.country.note")}</p>
-      </section>
-
-      <section class="stp" aria-labelledby="{uid}-s3">
-        <h3 id="{uid}-s3"><span class="n num" aria-hidden="true">3</span>{t("offers.waiver.title")}</h3>
+      <section class="stp" aria-labelledby="{uid}-s2">
+        <h3 id="{uid}-s2"><span class="n num" aria-hidden="true">2</span>{t("offers.waiver.title")}</h3>
         <label class="waiver">
           <input type="checkbox" bind:checked={waiver} data-waiver />
           <span>{t("offers.waiver")}</span>
@@ -386,8 +343,7 @@
     gap: var(--sp-5);
     min-width: 0;
   }
-  .mine,
-  .ferme {
+  .mine {
     margin: 0;
   }
   h2 {
@@ -490,7 +446,12 @@
     padding: var(--sp-5) var(--sp-4) var(--sp-4);
     border-radius: 20px 20px 0 0;
     background: linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 90%);
-    box-shadow: inset 0 1px 0 var(--hair-2);
+    /* Contour de la colonne (haut et côtés ici, côtés puis bas dans le comparatif) : gris discret
+       pour Gratuit et Pro, bleu pour Plus (D42-45 : les trois colonnes sont fermées jusqu'en bas). */
+    box-shadow:
+      inset 1px 0 0 var(--hair-2),
+      inset -1px 0 0 var(--hair-2),
+      inset 0 1px 0 var(--hair-2);
     transition:
       background-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
@@ -690,19 +651,29 @@
     font-size: 0.875rem;
     font-weight: 650;
   }
-  .cmp td.plus {
-    background: rgb(62 193 245 / 0.04);
-    box-shadow:
-      inset 1px 0 0 rgb(62 193 245 / 0.5),
-      inset -1px 0 0 rgb(62 193 245 / 0.5);
+  /* Contour des colonnes, dans la suite des cartes : --col est la couleur du trait (gris discret
+     pour Gratuit et Pro, bleu pour Plus). */
+  .cmp td.free,
+  .cmp td.pro {
+    --col: var(--hair-2);
   }
-  /* La colonne Plus reste ouverte entre deux groupes (la ligne de groupe n'a qu'une cellule). */
-  .cmp tbody:last-of-type tr:last-child td.plus {
+  .cmp td.plus {
+    --col: rgb(62 193 245 / 0.5);
+    background: rgb(62 193 245 / 0.04);
+  }
+  .cmp td {
+    box-shadow:
+      inset 1px 0 0 var(--col),
+      inset -1px 0 0 var(--col);
+  }
+  /* Les colonnes restent ouvertes entre deux groupes (la ligne de groupe n'a qu'une cellule) ;
+     la dernière ligne les ferme. */
+  .cmp tbody:last-of-type tr:last-child td {
     border-radius: 0 0 20px 20px;
     box-shadow:
-      inset 1px 0 0 rgb(62 193 245 / 0.5),
-      inset -1px 0 0 rgb(62 193 245 / 0.5),
-      inset 0 -1px 0 rgb(62 193 245 / 0.5);
+      inset 1px 0 0 var(--col),
+      inset -1px 0 0 var(--col),
+      inset 0 -1px 0 var(--col);
   }
   .cmp td.no {
     color: var(--text-3);
@@ -840,24 +811,6 @@
     color: var(--text-2);
     font-size: 0.8125rem;
   }
-  .note {
-    margin: 0;
-    color: var(--text-3);
-    font-size: 0.8125rem;
-    line-height: 1.45;
-  }
-  .pays {
-    min-height: 48px;
-    width: 100%;
-    padding: 0 var(--sp-3);
-    border: 0;
-    border-radius: var(--r-md);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--hair-2);
-    color: var(--text);
-    font: inherit;
-  }
-  .pays:focus-visible,
   .waiver:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -912,11 +865,31 @@
     color: var(--text-3);
     font-size: var(--fs-micro);
   }
+  /* Rien à dire (paiement pas ouvert, ou tout est prêt) : pas de ligne vide sous le bouton. */
+  .wait:empty {
+    display: none;
+  }
   .wait.warn {
     color: var(--warn);
   }
+  /* Lien de texte : soulignement plein et net (le défaut du navigateur, à cette petite taille,
+     se hachait sous les lettres). */
   .dev a {
     color: inherit;
+    text-decoration: underline solid currentColor;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  @media (hover: hover) {
+    .dev a:hover {
+      color: var(--text);
+    }
+  }
+  .dev a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
   .err {
     margin: 0;
@@ -996,7 +969,7 @@
       position: sticky;
       inset-inline-start: 0;
     }
-    .cmp tbody:last-of-type tr:last-child td.plus {
+    .cmp tbody:last-of-type tr:last-child td {
       border-radius: 0 0 12px 12px;
     }
   }

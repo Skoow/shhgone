@@ -253,6 +253,9 @@ func TestAdminPaiementAgregats(t *testing.T) {
 	if len(chaines) != 0 {
 		t.Fatalf("chaînes dans les agrégats du paiement : %q", chaines)
 	}
+	if b := strings.ToLower(body); strings.Contains(b, "pays") || strings.Contains(b, "country") || strings.Contains(b, "montant") {
+		t.Fatalf("pays ou montant dans les agrégats du paiement : %s", body)
+	}
 	var a paiement.Agregats
 	json.Unmarshal([]byte(body), &a)
 	if !a.NOWPayments.Configure || !a.NOWPayments.Vendable || !a.JetonsActif || a.Suspendu {
@@ -268,7 +271,7 @@ func TestAdminPaiementAgregats(t *testing.T) {
 		t.Fatal("suspendre", c)
 	}
 	if _, err := p.svc.Commander(context.Background(), paiement.Pass{1}, paiement.Formule{Offre: paiement.Plus,
-		Jours: 30, Moyen: paiement.Crypto}, "FR", true); !errors.Is(err, paiement.ErrSuspendu) {
+		Jours: 30, Moyen: paiement.Crypto}, true); !errors.Is(err, paiement.ErrSuspendu) {
 		t.Fatal("commande pendant la suspension :", err)
 	}
 	if _, body := appel("GET", "/api/payment"); !strings.Contains(body, `"ventes_suspendues":true`) {

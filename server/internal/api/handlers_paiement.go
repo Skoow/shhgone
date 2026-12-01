@@ -153,24 +153,25 @@ func moyenDe(s string) (paiement.Moyen, bool) {
 	return 0, false
 }
 
-// offre : moyens proposés par ce serveur, pays acceptés, droits « bientôt », régime de TVA et
-// taux appliqué par pays (aucun secret ; la note de vente est faite sur l'appareil, §9.3).
+// offre : moyens proposés par ce serveur, droits « bientôt », régime de TVA et taux appliqué
+// (un entier ; aucun secret ; la note de vente est faite sur l'appareil, §9.3).
 func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 	moyens := []string{} // jamais null en JSON
 	for _, m := range a.p.Moyens() {
 		moyens = append(moyens, nomsMoyens[m])
 	}
+	// taux : un entier, en points de base (0 en franchise, 2000 en « france »). Plus de liste de
+	// pays ni de taux par pays : le pays de l'acheteur n'est plus demandé (D42-45).
 	type tva struct {
-		Regime string           `json:"regime"`
-		Taux   map[string]int64 `json:"taux"`
+		Regime string `json:"regime"`
+		Taux   int64  `json:"taux"`
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V       int      `json:"v"`
 		Moyens  []string `json:"moyens"`
-		Pays    []string `json:"pays"`
 		Bientot []string `json:"bientot"`
 		TVA     tva      `json:"tva"`
-	}{1, moyens, paiement.Pays(), paiement.Bientot, tva{a.p.Regime().String(), paiement.TauxAppliques(a.p.Regime())}})
+	}{1, moyens, paiement.Bientot, tva{a.p.Regime().String(), paiement.Taux(a.p.Regime())}})
 }
 
 // lirePass : X-Shh-Pass présent exactement une fois, 32 octets en base64url.
@@ -185,7 +186,7 @@ func lirePass(r *http.Request) (paiement.Pass, error) {
 // failPaiement : erreur → réponse fixe ; toute autre → 502 (prestataire injoignable) ou 500.
 func failPaiement(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, paiement.ErrPass), errors.Is(err, paiement.ErrFormule), errors.Is(err, paiement.ErrPays),
+	case errors.Is(err, paiement.ErrPass), errors.Is(err, paiement.ErrFormule),
 		errors.Is(err, paiement.ErrRenonciation), errors.Is(err, paiement.ErrMoyen), errors.Is(err, errBadRequest),
 		errors.Is(err, captcha.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, "bad_request")
@@ -216,7 +217,6 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 		Offre        string `json:"offre"`
 		Jours        int    `json:"jours"`
 		Moyen        string `json:"moyen"`
-		Pays         string `json:"pays"`
 		Renonciation bool   `json:"renonciation"`
 		Altcha       string `json:"altcha"`
 		HP           string `json:"hp"`
@@ -244,7 +244,7 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url, err := a.p.Commander(r.Context(), p, paiement.Formule{Offre: o, Jours: b.Jours, Moyen: m},
-		b.Pays, b.Renonciation)
+		b.Renonciation)
 	if err != nil {
 		failPaiement(w, err)
 		return

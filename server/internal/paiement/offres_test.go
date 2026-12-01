@@ -100,74 +100,72 @@ func TestDroitsAppels(t *testing.T) {
 	}
 }
 
+// TestVentiler : le pays de l'acheteur n'est plus demandé (D42-45) : franchise, aucune TVA ;
+// France, TVA française (20 %) sur toutes les ventes ; OSS, plus vendable (erreur).
+// La table est lue aussi par web/src/paiement/note.test.ts : une ligne par cas, de la forme
+// {régime, TTC, HT, TVA} en centimes.
 func TestVentiler(t *testing.T) {
 	cas := []struct {
 		r      Regime
-		pays   string
 		ttc    int64
 		ht, tv int64
 	}{
-		{OSS, "FR", 700, 583, 117},      // 7 / 1,2 = 5,8333
-		{OSS, "DE", 700, 588, 112},      // 7 / 1,19 = 5,882
-		{OSS, "HU", 20000, 15748, 4252}, // 200 / 1,27 = 157,48
-		{OSS, "FI", 7000, 5578, 1422},   // 70 / 1,255 = 55,777
-		{OSS, "LU", 2000, 1709, 291},    // 20 / 1,17 = 17,094
-		{France, "DE", 700, 583, 117},
-		{Franchise, "DE", 700, 700, 0},
+		{France, 700, 583, 117},      // 7 / 1,2 = 5,8333
+		{France, 7000, 5833, 1167},   // 70 / 1,2 = 58,333
+		{France, 2000, 1667, 333},    // 20 / 1,2 = 16,6667
+		{France, 20000, 16667, 3333}, // 200 / 1,2 = 166,6667
+		{France, 3, 3, 0},            // 2,5 exactement : moitié vers le haut
+		{France, 9, 8, 1},            // 7,5 exactement : moitié vers le haut
+		{France, 0, 0, 0},
+		{Franchise, 700, 700, 0},
+		{Franchise, 7000, 7000, 0},
+		{Franchise, 2000, 2000, 0},
+		{Franchise, 20000, 20000, 0},
 	}
 	for _, c := range cas {
-		v, err := Ventiler(c.r, c.pays, c.ttc)
-		if err != nil || v.HT != c.ht || v.TVA != c.tv || v.HT+v.TVA != c.ttc {
-			t.Errorf("%v %s %d : %+v %v", c.r, c.pays, c.ttc, v, err)
+		v, err := Ventiler(c.r, c.ttc)
+		if err != nil || v.HT != c.ht || v.TVA != c.tv || v.HT+v.TVA != c.ttc || v.Taux != Taux(c.r) {
+			t.Errorf("%v %d : %+v %v", c.r, c.ttc, v, err)
 		}
 	}
-	for _, p := range []string{"GB", "CH", "fr", "", "EL", "XX"} {
-		if _, err := Ventiler(OSS, p, 700); err != ErrPays {
-			t.Errorf("%q accepté", p)
-		}
-	}
-	if _, err := Ventiler(0, "FR", 700); err == nil {
-		t.Error("régime inconnu accepté")
-	}
-	// Taux publiés pour la note de vente du site : ceux de Ventiler, pour les 27 pays.
-	for _, r := range []Regime{Franchise, France, OSS} {
-		ta := TauxAppliques(r)
-		if len(ta) != 27 {
-			t.Fatalf("%v : %d pays", r, len(ta))
-		}
-		for _, p := range Pays() {
-			v, _ := Ventiler(r, p, 700)
-			if ta[p] != v.Taux {
-				t.Errorf("%v %s : %d, %d attendu", r, p, ta[p], v.Taux)
+	// OSS : plus vendable (aucune vente sans le pays de l'acheteur), quel que soit le prix ;
+	// régime inconnu : refusé. Aucune ventilation rendue avec l'erreur.
+	for _, r := range []Regime{OSS, 0, 4, 255} {
+		for _, ttc := range []int64{0, 700, 2000, 7000, 20000} {
+			if v, err := Ventiler(r, ttc); err == nil || v != (Ventilation{}) {
+				t.Errorf("régime %d, %d : %+v %v", r, ttc, v, err)
 			}
 		}
 	}
-	if TauxAppliques(Franchise)["DE"] != 0 || TauxAppliques(France)["DE"] != 2000 || TauxAppliques(OSS)["DE"] != 1900 {
-		t.Error("taux appliqués")
+	// Taux publié pour la note de vente du site, par régime : celui de Ventiler.
+	for r, taux := range map[Regime]int64{Franchise: 0, France: 2000, OSS: 0, 0: 0, 4: 0} {
+		if Taux(r) != taux {
+			t.Errorf("Taux(%d) = %d, %d attendu", r, Taux(r), taux)
+		}
 	}
 	if Franchise.String() != "franchise" || France.String() != "france" || OSS.String() != "oss" || Regime(0).String() != "" {
 		t.Error("noms des régimes")
 	}
-	// Chaque pays, chaque prix : HT + TVA = TTC, TVA ≥ 0, et l'arrondi est le plus proche.
-	for _, p := range Pays() {
-		for _, ttc := range []int64{700, 2000, 7000, 20000} {
-			v, err := Ventiler(OSS, p, ttc)
-			if err != nil || v.HT+v.TVA != ttc || v.TVA < 0 {
-				t.Fatal(p, ttc, v, err)
-			}
-			exact := float64(ttc) * 10000 / float64(10000+v.Taux)
-			if d := float64(v.HT) - exact; d > 0.5 || d < -0.5 {
-				t.Errorf("%s %d : HT %d, exact %f", p, ttc, v.HT, exact)
+	// Chaque régime vendable, chaque prix du catalogue : HT + TVA = TTC, TVA ≥ 0, et l'arrondi
+	// est le plus proche.
+	for _, r := range []Regime{Franchise, France} {
+		for _, o := range []Offre{Plus, Pro} {
+			for _, j := range []int{JoursMois, JoursAn} {
+				ttc := Prix(o, j)
+				v, err := Ventiler(r, ttc)
+				if err != nil || ttc <= 0 || v.HT+v.TVA != ttc || v.TVA < 0 {
+					t.Fatal(r, ttc, v, err)
+				}
+				exact := float64(ttc) * 10000 / float64(10000+v.Taux)
+				if d := float64(v.HT) - exact; d > 0.5 || d < -0.5 {
+					t.Errorf("%v %d : HT %d, exact %f", r, ttc, v.HT, exact)
+				}
 			}
 		}
 	}
-	if len(Pays()) != 27 {
-		t.Error("27 États membres attendus", len(Pays()))
-	}
-	for i := 1; i < len(tauxUE); i++ {
-		if tauxUE[i-1].pays >= tauxUE[i].pays {
-			t.Error("table non triée", tauxUE[i].pays)
-		}
+	// Les prix de la table ci-dessus sont ceux du catalogue.
+	if Prix(Plus, JoursMois) != 700 || Prix(Plus, JoursAn) != 7000 || Prix(Pro, JoursMois) != 2000 || Prix(Pro, JoursAn) != 20000 {
+		t.Error("la table de TestVentiler ne suit plus les prix du catalogue")
 	}
 }
 

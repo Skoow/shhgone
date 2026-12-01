@@ -21,7 +21,7 @@ function net(reply: (s: Seen) => Response | Promise<Response>) {
 }
 const rep = (v: unknown, status = 200) => new Response(v === null ? null : JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 const P = new Uint8Array(32).fill(7);
-const demande: A.Demande = { offre: "pro", jours: 365, moyen: "crypto", pays: "DE", renonciation: true };
+const demande: A.Demande = { offre: "pro", jours: 365, moyen: "crypto", renonciation: true };
 const preuve: A.Preuve = { altcha: "eyJzYWx0IjoieCJ9", hp: "", shown_at: "v1.jeton" };
 
 describe("adresses de redirection", () => {
@@ -50,13 +50,17 @@ describe("adresses de redirection", () => {
 });
 
 describe("couche HTTP du paiement", () => {
-  it("offre : moyens et pays du serveur ; 404 ou réponse invalide : null", async () => {
-    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "paypal", "crypto", "inconnu"], pays: ["DE", "FR", "fr"], bientot: ["appel_audio"] }));
-    expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], pays: ["DE", "FR"], bientot: ["appel_audio"], tva: null });
-    const avec = { v: 1, moyens: ["crypto"], pays: ["DE"], bientot: [], tva: { regime: "oss", taux: { DE: 1900, FR: 2000 } } };
-    expect((await A.lireOffre(net(() => rep(avec)).n))?.tva).toEqual({ regime: "oss", taux: { DE: 1900, FR: 2000 } });
-    for (const tva of [{ regime: "autre", taux: {} }, { regime: "oss", taux: { DE: 19.5 } }, { regime: "oss", taux: { de: 1900 } }, { regime: "oss", taux: { DE: 20000 } }, "oss"])
+  it("offre : moyens du serveur, TVA (régime et taux entier), aucun pays ; 404 ou réponse invalide : null", async () => {
+    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "paypal", "crypto", "inconnu"], bientot: ["appel_audio"] }));
+    expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], bientot: ["appel_audio"], tva: null });
+    const avec = { v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } };
+    expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } });
+    expect((await A.lireOffre(net(() => rep({ ...avec, tva: { regime: "franchise", taux: 0 } })).n))?.tva).toEqual({ regime: "franchise", taux: 0 });
+    // D42-45 : le taux est un entier (points de base) ; l'ancienne table par pays est mal formée.
+    for (const tva of [{ regime: "autre", taux: 0 }, { regime: "france", taux: 19.5 }, { regime: "france", taux: -1 }, { regime: "france", taux: 20000 }, { regime: "france", taux: "2000" }, { regime: "france", taux: { FR: 2000 } }, { regime: "france" }, "france"])
       expect((await A.lireOffre(net(() => rep({ ...avec, tva })).n))?.tva).toBeNull();
+    // Un ancien serveur qui enverrait encore une liste de pays : elle est ignorée, jamais rendue.
+    expect(await A.lireOffre(net(() => rep({ ...avec, pays: ["DE", "FR"] })).n)).not.toHaveProperty("pays");
     expect(seen[0]!.url).toBe("https://shh.test/api/payment");
     expect(seen[0]!.init.credentials).toBe("same-origin");
     expect(seen[0]!.init.redirect).toBe("error");
@@ -72,9 +76,9 @@ describe("couche HTTP du paiement", () => {
     expect(s.method).toBe("POST");
     expect(s.url).toBe("https://shh.test/api/payment/order");
     expect(s.headers["X-Shh-Pass"]).toBe(b64u(P));
-    expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", pays: "DE", renonciation: true, ...preuve });
+    expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", renonciation: true, ...preuve });
     // Le serveur refuse tout champ inconnu : plus de `renouvelle` (D42-44).
-    expect(Object.keys(JSON.parse(s.body!)).sort()).toEqual(["altcha", "hp", "jours", "moyen", "offre", "pays", "renonciation", "shown_at"]);
+    expect(Object.keys(JSON.parse(s.body!)).sort()).toEqual(["altcha", "hp", "jours", "moyen", "offre", "renonciation", "shown_at"]);
     expect(s.url + s.body).not.toContain(b64u(P));
     // Le serveur rend une adresse hors liste : jamais suivie.
     expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n)).toEqual({ erreur: "prestataire" });
@@ -116,14 +120,13 @@ describe("pass gardés sur l'appareil", () => {
   it("garder, lire (récent d'abord), oublier ; base shhdrop-pass ; aucun pass en clair", async () => {
     const idb = fakeIndexedDB();
     const a = g({ cree: 1000 });
-    const b = g({ cree: 2000, offre: "pro", jours: 365, moyen: "offert", enAttente: false, pays: "DE" });
+    const b = g({ cree: 2000, offre: "pro", jours: 365, moyen: "offert", enAttente: false });
     await garder(idb, a);
     await garder(idb, b);
     expect([...idb.raw().keys()]).toEqual([PASS_DB]);
     const lus = await lirePasses(idb);
     expect(lus.map((x) => x.id)).toEqual([b.id, a.id]);
     expect(lus[0]).toEqual(b);
-    expect(lus[1]!.pays).toBeUndefined();
     // Rien du pass sur « disque » : ni ses octets, ni son base64url.
     let tout = "";
     const octets: Uint8Array[] = [];
@@ -135,7 +138,6 @@ describe("pass gardés sur l'appareil", () => {
     for (const [, stores] of idb.raw()) for (const [, m] of stores) for (const [k, v] of m) (walk(k), walk(v));
     for (const x of [a, b]) {
       expect(tout).not.toContain(b64u(x.pass));
-      expect(tout).not.toContain('"DE"'); // pays chiffré avec le pass
       expect(octets.some((o) => Buffer.from(o).includes(Buffer.from(x.pass)))).toBe(false);
     }
     await oublier(idb, a.id);
@@ -176,12 +178,45 @@ describe("pass gardés sur l'appareil", () => {
     await ecrireAncien(idb, "a3", "shhdrop-pass/v1/", { p: b64u(p3), offre: "pro", jours: 365, renouvelle: false, moyen: "cadeau", en_attente: false, cree: 1 });
     const lus = await lirePasses(idb);
     expect(lus).toEqual([
-      { id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 3, pays: "FR" },
+      { id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 3 },
       { id: "a2", pass: p2, offre: "pro", jours: 365, moyen: "paypal", enAttente: false, cree: 2 },
     ]); // une origine vraiment inconnue reste refusée
     // Rangé de nouveau (marque « dans le compte ») : relu à l'identique, sans `renouvelle`.
     await garder(idb, { ...lus[0]!, compte: true });
     expect((await lirePasses(idb))[0]).toEqual({ ...lus[0]!, compte: true });
+  });
+
+  // Compatibilité (D42-45) : avant le retrait du pays, l'enregistrement portait `pays`.
+  async function clairs(idb: IDBFactory): Promise<Record<string, unknown>[]> {
+    const b = idbBackend(idb, PASS_DB);
+    const key = await b.key(await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
+    const out: Record<string, unknown>[] = [];
+    for (const [id, rec] of await b.all()) {
+      if (/^[jce]:/.test(id)) continue;
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv as Uint8Array<ArrayBuffer>, additionalData: utf8("shhdrop-pass/v1/" + id) }, key, rec.ct as Uint8Array<ArrayBuffer>);
+      out.push(JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>);
+    }
+    return out;
+  }
+
+  it("ancien enregistrement avec `pays` (avant D42-45) : toujours lu, champ ignoré, plus jamais écrit", async () => {
+    const idb = fakeIndexedDB();
+    const [p1, p2] = [tirerPass(), tirerPass()];
+    await ecrireAncien(idb, "b1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, moyen: "crypto", en_attente: false, cree: 2, pays: "FR" });
+    // Valeur quelconque (mal formée) : le pass n'est pas perdu pour autant.
+    await ecrireAncien(idb, "b2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, moyen: "crypto", en_attente: true, cree: 1, pays: 42 });
+    expect((await clairs(idb)).filter((o) => "pays" in o)).toHaveLength(2);
+    const lus = await lirePasses(idb);
+    expect(lus).toEqual([
+      { id: "b1", pass: p1, offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 2 },
+      { id: "b2", pass: p2, offre: "pro", jours: 365, moyen: "crypto", enAttente: true, cree: 1 },
+    ]);
+    for (const x of lus) expect(x).not.toHaveProperty("pays");
+    // Rangé de nouveau, même par un appelant qui porterait encore le champ : il n'est plus écrit.
+    await garder(idb, { ...lus[0]!, pays: "FR" } as PassGarde);
+    await garder(idb, lus[1]!);
+    expect((await clairs(idb)).filter((o) => "pays" in o)).toEqual([]);
+    expect(await lirePasses(idb)).toEqual(lus);
   });
 
   it("ancien état gardé (avec `renouvelle`) : toujours lu, champ ignoré ; nouvel état : sans ce champ", async () => {
