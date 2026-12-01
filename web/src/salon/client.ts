@@ -583,7 +583,7 @@ export class ClientSalon {
         return;
       case "commitAccepte":
         this.#commitMs = this.#deps.horloge.maintenant();
-        if (ev.welcome) this.#mettre(ev.welcome, { volatile: false });
+        if (ev.welcome) this.#mettreControle(ev.welcome);
         {
           // Notre Commit fusionné : arrivées et départs tirés de la différence des membres.
           const apres = this.membres();
@@ -678,7 +678,7 @@ export class ClientSalon {
     const kp = this.#kps.get(arrivant);
     if (!s || !kp || !this.#rattrape || !this.membres().includes(this.siege)) return;
     if (this.#premierEnLigne([arrivant]) !== this.siege) return;
-    let commit: Uint8Array;
+    let commit: Uint8Array[];
     try {
       commit = s.ajouter(this.#cles, kp);
     } catch (e) {
@@ -686,7 +686,7 @@ export class ClientSalon {
       if (m === "deja_membre" || m === "commit_refuse") this.#kps.delete(arrivant);
       return;
     }
-    this.#mettre(commit, { volatile: false });
+    this.#mettreControle(commit);
   }
 
   #ajouterEnAttente(): void {
@@ -699,13 +699,13 @@ export class ClientSalon {
     if (!s || !this.#rattrape || !this.dansLeGroupe()) return;
     const partis = s.aRetirer();
     if (partis.length === 0 || this.#premierEnLigne(partis) !== this.siege) return;
-    let commit: Uint8Array;
+    let commit: Uint8Array[];
     try {
       commit = s.retirer(this.#cles, partis[0]!);
     } catch {
       return; // commit_en_cours : rejoué à son écho
     }
-    this.#mettre(commit, { volatile: false });
+    this.#mettreControle(commit);
   }
 
   #planifierOrphelin(): void {
@@ -991,12 +991,24 @@ export class ClientSalon {
     this.#renouvelerSiBesoin();
   }
 
+  /**
+   * Trames d'un Commit ou d'un Welcome (plusieurs morceaux avec la suite post-quantique, D42-48) :
+   * mises à la suite dans la file, qui en envoie une à la fois dans l'ordre (mêmes octets après
+   * un `0x0B`) ; le moteur des autres membres les recolle par siège.
+   */
+  #mettreControle(ts: Uint8Array[]): void {
+    for (const t of ts) this.#file.push({ octets: trameClient(t), volatile: false, envoye: false });
+    this.#envoyees++;
+    this.#pousser();
+    this.#renouvelerSiBesoin();
+  }
+
   #renouvelerSiBesoin(): void {
     const s = this.#salon;
     if (!s || !this.dansLeGroupe() || !this.#rattrape) return;
     const t = this.#deps.horloge.maintenant();
     if (this.#envoyees < RENOUVELER_TRAMES && t - this.#commitMs < RENOUVELER_MS) return;
-    let c: Uint8Array;
+    let c: Uint8Array[];
     try {
       c = s.renouveler(this.#cles);
     } catch {
@@ -1004,7 +1016,7 @@ export class ClientSalon {
     }
     this.#envoyees = 0;
     this.#commitMs = t;
-    this.#file.push({ octets: trameClient(c), volatile: false, envoye: false });
+    for (const t of c) this.#file.push({ octets: trameClient(t), volatile: false, envoye: false });
     this.#pousser();
   }
 

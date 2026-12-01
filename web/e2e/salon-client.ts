@@ -428,7 +428,7 @@ export class ClientSalon {
         this.#ajouterSiMoi(siege);
         break;
       case "commitAccepte":
-        if (ev.welcome) void this.envoyerTrame(ev.welcome).catch((e) => this.erreurs.push(`Welcome : ${e.message}`));
+        if (ev.welcome) void this.envoyerTrames(ev.welcome).catch((e) => this.erreurs.push(`Welcome : ${e.message}`));
         for (const s of this.#kps.keys()) this.#ajouterSiMoi(s);
         break;
       case "commitPerdu":
@@ -456,7 +456,7 @@ export class ClientSalon {
     if (!kp || !membres.includes(this.siege)) return;
     const enLigne = membres.filter((s) => s !== arrivant && this.presence.get(s) === true);
     if (Math.min(...enLigne) !== this.siege) return;
-    let commit: Uint8Array;
+    let commit: Uint8Array[];
     try {
       commit = this.salon.ajouter(this.cles, kp);
     } catch (e) {
@@ -467,7 +467,7 @@ export class ClientSalon {
       else if (m !== "commit_en_cours") this.erreurs.push(`ajouter ${arrivant} : ${m}`);
       return;
     }
-    void this.envoyerTrame(commit).catch((e) => this.erreurs.push(`Commit : ${e.message}`));
+    void this.envoyerTrames(commit).catch((e) => this.erreurs.push(`Commit : ${e.message}`));
   }
 
   /**
@@ -475,6 +475,14 @@ export class ClientSalon {
    * nouvel envoi des mêmes octets ; `0x0C` : échec. Une trame à la fois. Ni accusé ni refus en
    * `DELAI_ENVOI` : échec, avec les écarts notés par ce client.
    */
+  /**
+   * Trames d'un Commit ou d'un Welcome découpé en morceaux (suite post-quantique, D42-48), à la
+   * suite dans la file ; rend le rang du dernier morceau (le premier échec sinon).
+   */
+  envoyerTrames(ts: Uint8Array[]): Promise<number> {
+    return Promise.all(ts.map((t) => this.envoyerTrame(t))).then((r) => r[r.length - 1]!);
+  }
+
   envoyerTrame(trame: Uint8Array, piece?: Uint8Array): Promise<number> {
     const p = this.#envois.then(() => {
       let enCours: EnCours | undefined;
@@ -546,7 +554,7 @@ export class ClientSalon {
     const partis = this.salon.aRetirer();
     const enLigne = this.salon.membres().filter((s) => !partis.includes(s) && this.presence.get(s) === true);
     if (partis.length === 0 || Math.min(...enLigne) !== this.siege) return;
-    let commit: Uint8Array;
+    let commit: Uint8Array[];
     try {
       commit = this.salon.retirer(this.cles, partis[0]!);
     } catch (e) {
@@ -554,7 +562,7 @@ export class ClientSalon {
       if (m !== "commit_en_cours") this.erreurs.push(`retirer ${partis[0]} : ${m}`);
       return;
     }
-    void this.envoyerTrame(commit).catch((e) => this.erreurs.push(`Commit de retrait : ${e.message}`));
+    void this.envoyerTrames(commit).catch((e) => this.erreurs.push(`Commit de retrait : ${e.message}`));
   }
 
   /** Premier reçu (déjà là ou à venir) qui satisfait `pred`. */

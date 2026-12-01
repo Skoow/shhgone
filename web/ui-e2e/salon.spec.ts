@@ -50,7 +50,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Garder le compte sur cet ordinateur")).click();
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec cet ordinateur")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
   await bouton(page, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
@@ -81,8 +81,9 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   await capture(page, "salon-nouveau");
   expect(await axe(page)).toEqual([]);
   await expect(page).toHaveURL(/\/room\/new$/);
-  // Compte récent : 4 places au plus (conception du compte §11) ; « Ouvert » les prend toutes.
-  await expect(page.getByText("Ouvert, 4 au plus")).toBeVisible();
+  // Plus de choix du nombre de participants (D42-46) : le salon prend toujours les places du
+  // palier du compte (compte récent : 4, conception du compte §11).
+  await expect(page.getByText("Participants, vous compris")).toHaveCount(0);
   // Plus de « Garder dans mon historique » : le salon est gardé d'office dans « Mes partages »
   // (D42-30) ; « Salon prêt » ne montre plus le lien de gestion.
   await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);

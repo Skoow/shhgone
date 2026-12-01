@@ -6,21 +6,26 @@ use shhdrop_salon::politique::{Changements, verifier};
 use shhdrop_salon::{
     ATTENTE_MAX, ClesSalon, EN_TETE_CONTROLE, EnTete, Enveloppe, Error, Evenement, MAX_CHARGE,
     Message, Regle, Salon, TAILLE_TRAME, cles_salon, lire_en_tete, nouvelle_identite, ouvrir,
-    sceller,
+    sceller, sceller_controle,
 };
+
+#[path = "support/morceaux.rs"]
+mod morceaux;
+use morceaux::{RecevoirT, Trames};
 
 fn cles() -> ClesSalon {
     cles_salon(&KLien::from_bytes([1; 32]), &KMdp::from_bytes([2; 32]))
 }
 
 /// Message MLS porté par une trame (KeyPackage à passer à `ajouter`).
-fn mls(t: &[u8]) -> Vec<u8> {
-    ouvrir(&cles(), t).unwrap().1.to_vec()
+fn mls(t: &(impl Trames + ?Sized)) -> Vec<u8> {
+    morceaux::recoller(&cles(), t)
 }
 
-/// Trame de contrôle (en-tête non volatil, désactivé) d'octets MLS quelconques.
-fn trame(mls: &[u8]) -> [u8; TAILLE_TRAME] {
-    sceller(&cles(), EN_TETE_CONTROLE, mls).unwrap()
+/// Trames de contrôle (en-tête non volatil, désactivé ; découpées s'il le faut) d'octets MLS
+/// quelconques.
+fn trame(mls: &[u8]) -> Vec<Vec<u8>> {
+    sceller_controle(&cles(), mls).unwrap()
 }
 
 /// `nonce_arrivee` du siège pour sa `n`-ième arrivée.
@@ -56,24 +61,30 @@ impl Reseau {
     }
 
     /// Le serveur range la trame, envoyée par le siège `de`, au rang suivant et la remet à tous.
-    fn diffuser(&mut self, de: u8, t: &[u8]) -> Vec<(usize, Result<Evenement, Error>)> {
+    fn diffuser(
+        &mut self,
+        de: u8,
+        t: &(impl Trames + ?Sized),
+    ) -> Vec<(usize, Result<Evenement, Error>)> {
         self.seq += 1;
         let seq = self.seq;
         self.m
             .iter_mut()
             .enumerate()
-            .filter_map(|(i, s)| {
-                s.as_mut()
-                    .map(|s| (i, s.recevoir_trame(&cles(), t, seq, de)))
-            })
+            .filter_map(|(i, s)| s.as_mut().map(|s| (i, s.recevoir_t(&cles(), t, seq, de))))
             .collect()
     }
 
     /// Trame du Welcome remise (au rang suivant) à l'arrivant en attente, hors du réseau ; `de` :
     /// siège attesté de son expéditeur (l'auteur du Commit qui ajoute l'arrivant).
-    fn entrer(&mut self, x: &mut Salon, w: &[u8], de: u8) -> Result<Evenement, Error> {
+    fn entrer(
+        &mut self,
+        x: &mut Salon,
+        w: &(impl Trames + ?Sized),
+        de: u8,
+    ) -> Result<Evenement, Error> {
         self.seq += 1;
-        x.recevoir_trame(&cles(), w, self.seq, de)
+        x.recevoir_t(&cles(), w, self.seq, de)
     }
 
     /// Arrivée (0x02) ou reprise (0x0A) annoncée par le serveur.
@@ -158,10 +169,10 @@ impl Reseau {
     fn commit_accepte(
         &mut self,
         de: usize,
-        mls: &[u8],
+        mls: &(impl Trames + ?Sized),
         ajoutes: Vec<u8>,
         retires: Vec<u8>,
-    ) -> Option<Vec<u8>> {
+    ) -> Option<Vec<Vec<u8>>> {
         let mut welcome = None;
         for (i, r) in self.diffuser(de as u8, mls) {
             if i == de {
@@ -242,7 +253,7 @@ fn retrait() {
     let mls = r.salon(1).envoyer(&cles(), &env(1)).unwrap();
     r.seq += 1;
     let seq = r.seq;
-    let lu = r.salon(9).recevoir_trame(&cles(), &mls, seq, 1);
+    let lu = r.salon(9).recevoir_t(&cles(), &mls, seq, 1);
     assert!(
         matches!(lu, Err(Error::NonMembre) | Ok(Evenement::Ignore)),
         "{lu:?}"
@@ -267,7 +278,9 @@ fn renouvellement() {
     let e0 = r.meme_epoque();
     let k0 = r.salon(0).exporter_sframe().unwrap();
     let commit = r.salon(3).renouveler(&cles()).unwrap();
-    assert_eq!(commit.len(), TAILLE_TRAME);
+    // Suite post-quantique (D42-48) : le Commit d'un groupe de 10 part en plusieurs morceaux.
+    assert!((2..=8).contains(&commit.len()), "{} trames", commit.len());
+    assert!(commit.iter().all(|t| t.len() == TAILLE_TRAME));
     r.commit_accepte(3, &commit, vec![], vec![]);
     assert_eq!(r.meme_epoque(), e0 + 1);
     assert_ne!(*r.salon(0).exporter_sframe().unwrap(), *k0);
@@ -445,7 +458,7 @@ fn politique_refuse() {
     r.seq += 1;
     let seq = r.seq;
     assert!(matches!(
-        r.salon(0).recevoir_trame(&cles(), &kp2, seq, 9),
+        r.salon(0).recevoir_t(&cles(), &kp2, seq, 9),
         Ok(Evenement::KeyPackage { .. })
     ));
     let commit = r.salon(0).ajouter(&cles(), &mls(&kp2)).unwrap();
@@ -576,14 +589,14 @@ fn retour_nouvelle_feuille() {
     let kp = nouveau.key_package(&cles()).unwrap();
     r.publier(3, &kp);
     assert!(matches!(
-        ancien.recevoir_trame(&cles(), &kp, r.seq, 3),
+        ancien.recevoir_t(&cles(), &kp, r.seq, 3),
         Ok(Evenement::KeyPackage { .. })
     ));
     let commit = r.salon(1).ajouter(&cles(), &mls(&kp)).unwrap();
     let welcome = r.commit_accepte(1, &commit, vec![3], vec![3]).unwrap();
     r.seq += 1;
     assert_eq!(
-        ancien.recevoir_trame(&cles(), &commit, r.seq, 1),
+        ancien.recevoir_t(&cles(), &commit, r.seq, 1),
         Ok(Evenement::Membres {
             ajoutes: vec![3],
             retires: vec![3],
@@ -603,7 +616,7 @@ fn retour_nouvelle_feuille() {
     let t = r.salon(2).envoyer(&cles(), &env(4)).unwrap();
     r.seq += 1;
     assert!(matches!(
-        ancien.recevoir_trame(&cles(), &t, r.seq, 2),
+        ancien.recevoir_t(&cles(), &t, r.seq, 2),
         Err(Error::NonMembre) | Ok(Evenement::Ignore)
     ));
     // Nouvelle clé, nouveau code, le même chez tous.
@@ -661,9 +674,7 @@ fn octets_aleatoires() {
         r.seq += 1;
         let seq = r.seq;
         assert!(
-            r.salon(1)
-                .recevoir_trame(&cles(), &trame(&x), seq, 2)
-                .is_err(),
+            r.salon(1).recevoir_t(&cles(), &trame(&x), seq, 2).is_err(),
             "{n} octets"
         );
         assert!(r.salon(1).ajouter(&cles(), &x).is_err());
@@ -677,7 +688,7 @@ fn octets_aleatoires() {
     let seq = r.seq;
     assert_eq!(
         r.salon(1)
-            .recevoir_trame(&cles(), &a.octets(TAILLE_TRAME), seq, 2),
+            .recevoir_t(&cles(), &a.octets(TAILLE_TRAME), seq, 2),
         Err(Error::TrameCorrompue)
     );
     // Messages réels altérés d'un octet (dans une trame valide).
@@ -689,9 +700,7 @@ fn octets_aleatoires() {
         r.seq += 1;
         let seq = r.seq;
         assert!(
-            r.salon(1)
-                .recevoir_trame(&cles(), &trame(&x), seq, 2)
-                .is_err(),
+            r.salon(1).recevoir_t(&cles(), &trame(&x), seq, 2).is_err(),
             "octet {p}"
         );
     }
@@ -700,11 +709,11 @@ fn octets_aleatoires() {
         Salon::creer(nouvelle_identite(9, nonce(9, 5)).unwrap(), &cles(), false).unwrap();
     for k in 0..200 {
         let n = (a.suivant() % (MAX_CHARGE as u64 + 1)) as usize;
-        let ev = attente.recevoir_trame(&cles(), &trame(&a.octets(n)), k + 1, 3);
+        let ev = attente.recevoir_t(&cles(), &trame(&a.octets(n)), k + 1, 3);
         assert!(matches!(ev, Err(_) | Ok(Evenement::Ignore)), "{ev:?}");
     }
     assert_eq!(
-        attente.recevoir_trame(&cles(), &trame(&vrai), 201, 2),
+        attente.recevoir_t(&cles(), &trame(&vrai), 201, 2),
         Ok(Evenement::Ignore)
     );
     assert_eq!(attente.epoque(), None);
@@ -721,15 +730,15 @@ fn rejeu_ignore() {
     r.seq += 1;
     let seq = r.seq;
     assert!(matches!(
-        r.salon(1).recevoir_trame(&cles(), &mls, seq, 0),
+        r.salon(1).recevoir_t(&cles(), &mls, seq, 0),
         Ok(Evenement::Message { .. })
     ));
     assert_eq!(
-        r.salon(1).recevoir_trame(&cles(), &mls, seq, 0),
+        r.salon(1).recevoir_t(&cles(), &mls, seq, 0),
         Ok(Evenement::Ignore)
     );
     assert_eq!(
-        r.salon(1).recevoir_trame(&cles(), &mls, seq - 1, 0),
+        r.salon(1).recevoir_t(&cles(), &mls, seq - 1, 0),
         Ok(Evenement::Ignore)
     );
 }
@@ -825,7 +834,7 @@ fn chiffrer_borne() {
                 r.seq += 1;
                 let seq = r.seq;
                 assert_eq!(
-                    r.salon(1).recevoir_trame(&cles(), &mls, seq, 0),
+                    r.salon(1).recevoir_t(&cles(), &mls, seq, 0),
                     Ok(Evenement::Message {
                         de_siege: 0,
                         epoque: r.salon(0).epoque().unwrap(),
@@ -850,7 +859,7 @@ fn etats() {
     assert_eq!(attente.envoyer(&cles(), &env(1)), Err(Error::NonMembre));
     assert_eq!(attente.renouveler(&cles()), Err(Error::NonMembre));
     assert_eq!(
-        attente.recevoir_trame(&cles(), &[0; 10], 1, 0),
+        attente.recevoir_t(&cles(), &[0; 10], 1, 0),
         Err(Error::TrameCorrompue)
     );
     assert_eq!(attente.epoque(), None);
@@ -864,13 +873,13 @@ fn etats() {
     ailleurs.remplacer_annonces(0, &liste);
     attente.remplacer_annonces(0, &liste);
     assert!(matches!(
-        ailleurs.recevoir_trame(&cles(), &kp, 1, 5),
+        ailleurs.recevoir_t(&cles(), &kp, 1, 5),
         Ok(Evenement::KeyPackage { .. })
     ));
     let c = ailleurs.ajouter(&cles(), &mls(&kp)).unwrap();
     let Ok(Evenement::CommitAccepte {
         welcome: Some(w), ..
-    }) = ailleurs.recevoir_trame(&cles(), &c, 2, 0)
+    }) = ailleurs.recevoir_t(&cles(), &c, 2, 0)
     else {
         panic!("Welcome attendu à l'écho");
     };
@@ -930,7 +939,7 @@ fn annonces_completes_tardives() {
     // KeyPackage). Sans elles, il refuserait le Commit (`sans_annonce_refus`).
     coupe.remplacer_annonces(0, &r.liste);
     assert!(matches!(
-        coupe.recevoir_trame(&cles(), &kp, seq_kp, 9),
+        coupe.recevoir_t(&cles(), &kp, seq_kp, 9),
         Ok(Evenement::KeyPackage { .. })
     ));
     r.m[5] = Some(coupe);
@@ -956,7 +965,7 @@ fn sans_annonce_refus() {
     r.commit_accepte(0, &commit, vec![9], vec![]);
     r.seq += 1;
     assert_eq!(
-        coupe.recevoir_trame(&cles(), &commit, r.seq, 0),
+        coupe.recevoir_t(&cles(), &commit, r.seq, 0),
         Err(Error::CommitRefuse)
     );
 }
@@ -983,7 +992,7 @@ fn retrait_d_un_parti() {
     r.seq += 1;
     createur.remplacer_annonces(0, &r.liste);
     assert!(matches!(
-        createur.recevoir_trame(&cles(), &commit, r.seq, 2),
+        createur.recevoir_t(&cles(), &commit, r.seq, 2),
         Ok(Evenement::Membres { .. })
     ));
     assert_eq!(createur.epoque(), r.salon(1).epoque());
@@ -1038,7 +1047,7 @@ fn kp_usurpe_par_un_membre() {
     r.seq += 1;
     let seq = r.seq;
     assert!(matches!(
-        r.salon(3).recevoir_trame(&cles(), &faux, seq, 9),
+        r.salon(3).recevoir_t(&cles(), &faux, seq, 9),
         Ok(Evenement::KeyPackage { .. })
     ));
     let pirate = r.salon(3).ajouter(&cles(), &mls(&faux)).unwrap();
@@ -1088,7 +1097,7 @@ fn retour_du_createur_detourne() {
     r.seq += 1;
     let seq = r.seq;
     assert!(matches!(
-        r.salon(3).recevoir_trame(&cles(), &faux, seq, 0),
+        r.salon(3).recevoir_t(&cles(), &faux, seq, 0),
         Ok(Evenement::KeyPackage { .. })
     ));
     let pirate = r.salon(3).ajouter(&cles(), &mls(&faux)).unwrap();
@@ -1096,7 +1105,7 @@ fn retour_du_createur_detourne() {
     let seq = r.seq;
     for s in [1usize, 2, 4, 5, 6, 7, 8, 9] {
         assert_eq!(
-            r.salon(s).recevoir_trame(&cles(), &pirate, seq, 3),
+            r.salon(s).recevoir_t(&cles(), &pirate, seq, 3),
             Err(Error::CommitRefuse),
             "membre {s}"
         );
@@ -1195,13 +1204,13 @@ fn faux_groupe_refuse() {
     let mut faux = Salon::creer(nouvelle_identite(3, nonce(3, 0)).unwrap(), &cles(), true).unwrap();
     faux.remplacer_annonces(3, &r.liste);
     assert!(matches!(
-        faux.recevoir_trame(&cles(), &kp, 1, 9),
+        faux.recevoir_t(&cles(), &kp, 1, 9),
         Ok(Evenement::KeyPackage { .. })
     ));
     let c = faux.ajouter(&cles(), &mls(&kp)).unwrap();
     let Ok(Evenement::CommitAccepte {
         welcome: Some(w), ..
-    }) = faux.recevoir_trame(&cles(), &c, 2, 3)
+    }) = faux.recevoir_t(&cles(), &c, 2, 3)
     else {
         panic!("Welcome attendu");
     };
@@ -1218,22 +1227,22 @@ fn faux_groupe_refuse() {
         Salon::creer(nouvelle_identite(5, nonce(5, 9)).unwrap(), &cles(), false).unwrap();
     let kp5 = complice.key_package(&cles()).unwrap();
     assert!(matches!(
-        faux0.recevoir_trame(&cles(), &kp5, 1, 5),
+        faux0.recevoir_t(&cles(), &kp5, 1, 5),
         Ok(Evenement::KeyPackage { .. })
     ));
     let c5 = faux0.ajouter(&cles(), &mls(&kp5)).unwrap();
     assert!(matches!(
-        faux0.recevoir_trame(&cles(), &c5, 2, 0),
+        faux0.recevoir_t(&cles(), &c5, 2, 0),
         Ok(Evenement::CommitAccepte { .. })
     ));
     assert!(matches!(
-        faux0.recevoir_trame(&cles(), &kp, 3, 9),
+        faux0.recevoir_t(&cles(), &kp, 3, 9),
         Ok(Evenement::KeyPackage { .. })
     ));
     let c9 = faux0.ajouter(&cles(), &mls(&kp)).unwrap();
     let Ok(Evenement::CommitAccepte {
         welcome: Some(w), ..
-    }) = faux0.recevoir_trame(&cles(), &c9, 4, 0)
+    }) = faux0.recevoir_t(&cles(), &c9, 4, 0)
     else {
         panic!("Welcome attendu");
     };
@@ -1309,7 +1318,7 @@ fn deux_arrivees_rapprochees() {
     r.publier(6, &kp_b);
     // A, en attente, reçoit aussi la trame du KeyPackage de B.
     assert_eq!(
-        a.recevoir_trame(&cles(), &kp_b, r.seq, 6),
+        a.recevoir_t(&cles(), &kp_b, r.seq, 6),
         Ok(Evenement::Ignore)
     );
     let c_a = r.salon(0).ajouter(&cles(), &mls(&kp_a)).unwrap();
@@ -1369,7 +1378,7 @@ fn en_tete_lie_au_contenu() {
             r.seq += 1;
             let seq = r.seq;
             assert_eq!(
-                r.salon(2).recevoir_trame(&cles(), &faux, seq, 0),
+                r.salon(2).recevoir_t(&cles(), &faux, seq, 0),
                 Err(Error::MessageInvalide),
                 "{et:?} rescellé en {autre:?}"
             );
@@ -1391,12 +1400,16 @@ fn en_tete_lie_au_contenu() {
     // Commit : en-tête de contrôle seulement ; rescellé, refusé sans fusion.
     let e0 = r.meme_epoque();
     let c = r.salon(1).renouveler(&cles()).unwrap();
-    assert_eq!(lire_en_tete(&c), Ok(EN_TETE_CONTROLE));
+    for x in &c {
+        assert_eq!(lire_en_tete(x), Ok(EN_TETE_CONTROLE));
+    }
     for autre in huit_en_tetes()
         .into_iter()
         .filter(|x| *x != EN_TETE_CONTROLE)
     {
-        let faux = sceller(&cles(), autre, &mls(&c)).unwrap();
+        // Premier morceau rescellé sous un autre en-tête : refusé dès ce morceau.
+        let charge = ouvrir(&cles(), &c[0]).unwrap().1;
+        let faux = sceller(&cles(), autre, &charge).unwrap();
         for (i, ev) in r.diffuser(1, &faux) {
             assert_eq!(ev, Err(Error::MessageInvalide), "membre {i}, {autre:?}");
         }
@@ -1424,14 +1437,17 @@ fn en_tete_lie_au_contenu() {
     r.publier(3, &kp);
     let commit = r.salon(0).ajouter(&cles(), &mls(&kp)).unwrap();
     let w = r.commit_accepte(0, &commit, vec![3], vec![]).unwrap();
-    assert_eq!(lire_en_tete(&w), Ok(EN_TETE_CONTROLE));
+    for x in &w {
+        assert_eq!(lire_en_tete(x), Ok(EN_TETE_CONTROLE));
+    }
+    // Premier morceau du Welcome rescellé sous un autre en-tête.
     let faux_w = sceller(
         &cles(),
         EnTete {
             volatile: false,
             regle: Regle::UneHeure,
         },
-        &mls(&w),
+        &ouvrir(&cles(), &w[0]).unwrap().1,
     )
     .unwrap();
     assert_eq!(
@@ -1498,6 +1514,8 @@ fn arrivant_suit_le_groupe_avant_son_welcome() {
     let Ok(Evenement::Entree { rejoues }) = &ev[5].1 else {
         panic!("{ev:?}")
     };
+    // Rangs serveur ramenés aux rangs de test (morceaux : `support/morceaux.rs`).
+    let rejoues: &Vec<_> = &rejoues.iter().map(|(s, e)| (s / 16, e.clone())).collect();
     assert_eq!(
         rejoues,
         &vec![
@@ -1584,7 +1602,7 @@ fn attente_pleine() {
         let t = r.salon(1).envoyer(&cles(), &env(k as u32)).unwrap();
         seq += 1;
         assert_eq!(
-            nouveau.recevoir_trame(&cles(), &t, seq, 1),
+            nouveau.recevoir_t(&cles(), &t, seq, 1),
             Ok(Evenement::Ignore),
             "trame {k}"
         );
@@ -1592,7 +1610,7 @@ fn attente_pleine() {
     let t = r.salon(1).envoyer(&cles(), &env(0)).unwrap();
     seq += 1;
     assert_eq!(
-        nouveau.recevoir_trame(&cles(), &t, seq, 1),
+        nouveau.recevoir_t(&cles(), &t, seq, 1),
         Err(Error::AttentePleine)
     );
     r.publier(2, &kp);
@@ -1600,7 +1618,7 @@ fn attente_pleine() {
     let w = r.commit_accepte(0, &commit, vec![2], vec![]).unwrap();
     seq += 1;
     assert_eq!(
-        nouveau.recevoir_trame(&cles(), &w, seq, 0),
+        nouveau.recevoir_t(&cles(), &w, seq, 0),
         Err(Error::AttentePleine)
     );
     assert_eq!(nouveau.epoque(), None);
@@ -1722,7 +1740,7 @@ fn commit_refuse_puis_vrai(atteste_pour_x: u8) {
         assert_eq!(ev, Err(Error::CommitRefuse), "membre {i}");
     }
     assert_eq!(
-        x.recevoir_trame(&cles(), &faux, r.seq, atteste_pour_x),
+        x.recevoir_t(&cles(), &faux, r.seq, atteste_pour_x),
         Ok(Evenement::Ignore)
     );
     r.m[4] = Some(x);
@@ -1773,26 +1791,17 @@ fn n2_welcome_hors_arbre_refuse() {
     let mut x = r.nouveau(3, nonce(3, 0));
     let kp = x.key_package(&cles()).unwrap();
     r.publier(3, &kp);
-    assert_eq!(
-        x.recevoir_trame(&cles(), &kp, r.seq, 3),
-        Ok(Evenement::Ignore)
-    );
+    assert_eq!(x.recevoir_t(&cles(), &kp, r.seq, 3), Ok(Evenement::Ignore));
     let c = r.salon(1).ajouter(&cles(), &mls(&kp)).unwrap();
     let w = r.commit_accepte(1, &c, vec![3], vec![]).unwrap();
-    assert_eq!(
-        x.recevoir_trame(&cles(), &c, r.seq, 1),
-        Ok(Evenement::Ignore)
-    );
+    assert_eq!(x.recevoir_t(&cles(), &c, r.seq, 1), Ok(Evenement::Ignore));
     // Un message après le Commit, gardé dans la file de X.
     let e = env(9);
     let epoque = r.salon(2).epoque().unwrap();
     let t = r.salon(2).envoyer(&cles(), &e).unwrap();
     r.diffuser(2, &t);
     let seq_t = r.seq;
-    assert_eq!(
-        x.recevoir_trame(&cles(), &t, seq_t, 2),
-        Ok(Evenement::Ignore)
-    );
+    assert_eq!(x.recevoir_t(&cles(), &t, seq_t, 2), Ok(Evenement::Ignore));
     // Siège absent de l'arbre, puis notre propre siège : refusés.
     for de in [7, 3] {
         assert_eq!(
@@ -1805,6 +1814,7 @@ fn n2_welcome_hors_arbre_refuse() {
     let Ok(Evenement::Entree { rejoues }) = r.entrer(&mut x, &w, 1) else {
         panic!("entrée attendue");
     };
+    let rejoues: Vec<_> = rejoues.into_iter().map(|(s, e)| (s / 16, e)).collect();
     assert_eq!(
         rejoues.last(),
         Some(&(
@@ -1870,7 +1880,7 @@ fn renouvellement_du_salon_recree_le_groupe() {
     r.seq += 1;
     let seq = r.seq;
     for s in 0..3 {
-        let lu = r.salon(s).recevoir_trame(&cles(), &ancien, seq, 2);
+        let lu = r.salon(s).recevoir_t(&cles(), &ancien, seq, 2);
         assert!(
             !matches!(lu, Ok(Evenement::Message { .. })),
             "siège {s} lit l'ancien groupe : {lu:?}"

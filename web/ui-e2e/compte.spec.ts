@@ -93,7 +93,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, rester = fal
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 }); // preuve anti-robot et cérémonie chargées
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Garder le compte sur cet ordinateur")).click();
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec cet ordinateur")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-pas-encore]")).toHaveText("Le compte n'existe qu'après « Terminer ».");
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");

@@ -37,8 +37,13 @@ const PASSKEY_PROBE = /navigator\??\.credentials/;
  * environ 4,8 Ko de marge pour les corrections, pas pour de nouvelles fonctions ; toute fonction
  * nouvelle du moteur du salon repasse par une décision (ou par le fournisseur crypto réduit).
  * La preuve de membre (D41-26) n'ajoute rien au module (HKDF du moteur de partage, AES-GCM de WebCrypto).
+ * 435 000 → 450 000 (D42-48, 1er décembre, décision du propriétaire : salon post-quantique) :
+ * 442 454 o avec la suite hybride X25519 + ML-KEM-768 (code ML-KEM et X-Wing de hpke-rs désormais
+ * atteint, découpage des Commits et Welcomes en morceaux), +12 Ko pour la protection des messages
+ * contre « enregistrer aujourd'hui, déchiffrer demain ». Environ 7,5 Ko de marge, pour les
+ * corrections seulement.
  */
-const SALON_BROTLI_MAX = 435_000;
+const SALON_BROTLI_MAX = 450_000;
 
 /**
  * Poids maximal du moteur des partages (assets/engine-*.wasm), en brotli : il est chargé par

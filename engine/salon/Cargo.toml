@@ -12,11 +12,19 @@ shhdrop-core = { path = "../core" }
 # XChaCha20-Poly1305 (RustCrypto), déjà dans l'arbre via hpke-rs-rust-crypto (0.10.1 : verrouillée
 # et plus ancienne que 7 jours) ; aucune fonctionnalité utilisée : API « en place » sans alloc.
 chacha20poly1305 = { version = "=0.10.1", default-features = false }
-# OpenMLS épinglé (versions exactes) : suite 0x0001 seulement, fournisseur RustCrypto.
+# OpenMLS épinglé (versions exactes), fournisseur RustCrypto. Suite post-quantique hybride
+# MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519 (0x004F, D42-48) seulement : feature
+# `draft-ietf-mls-pq-ciphersuites` (code provisoire du brouillon IETF) sur openmls_traits (la
+# suite), openmls_rust_crypto (son HPKE) et openmls_basic_credential, pas sur openmls (sa feature
+# ajouterait au Cargo.lock des dépendances facultatives jamais compilées : SQLite, libcrux, tests) ;
+# les capacités de nos feuilles nomment donc la suite elles-mêmes. Aucune crate compilée nouvelle :
+# ml-kem 0.3.4 et x-wing 0.1.1 (RustCrypto) étaient déjà compilés par hpke-rs-rust-crypto
+# (`experimental` toujours actif, spec salon v3 §3.6) ; la feature ne fait que rendre la suite
+# choisissable. Revue : docs/conception/revues/2026-12-01-revue-mls-post-quantique.md.
 openmls = "=0.9.2"
-openmls_rust_crypto = "=0.6.0"
-openmls_basic_credential = "=0.6.0"
-openmls_traits = "=0.6.0"
+openmls_rust_crypto = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_basic_credential = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 # Clé de rôle du créateur (spec salon v3 §15.2) : paire Ed25519 tirée d'une graine
 # (HKDF de S_gestion). Aucune crate nouvelle : ed25519-dalek 2.2.0 est déjà dans l'arbre et
 # compilée (openmls_basic_credential signe avec elle) ; seule l'arête directe est ajoutée au

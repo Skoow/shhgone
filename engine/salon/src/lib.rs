@@ -30,6 +30,6 @@ pub use message::{
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{cle_unicite, nettoyer_nom, nettoyer_texte, verifier_pseudo};
 pub use trame::{
-    EN_TETE_CONTROLE, EnTete, MAX_CHARGE, Regle, TAILLE_O, TAILLE_TRAME, en_tete_coherent,
-    en_tete_de, lire_en_tete, ouvrir, sceller,
+    DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,
+    TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
 };

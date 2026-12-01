@@ -14,7 +14,9 @@
 // - nonces et aléa tirés dans le module (crypto.getRandomValues) : `sceller` ne prend pas de nonce,
 //   `Salon.envoyer` tire l'identifiant du message s'il manque ;
 // - le groupe ne parle qu'en trames : `Salon.envoyer`, `keyPackage`, `ajouter`, `retirer`,
-//   `renouveler` rendent des trames de 4 140 octets dont l'en-tête est tiré du contenu ;
+//   `renouveler` rendent des trames de 4 140 octets dont l'en-tête est tiré du contenu ; un
+//   Commit ou un Welcome en fait plusieurs (morceaux, suite post-quantique, D42-48), à envoyer
+//   dans l'ordre, à la suite ; `recevoirTrame` les recolle (`ignore` tant qu'il en manque) ;
 //   `recevoirTrame` les ouvre et refuse tout écart (`message_invalide`) ; l'arrivant y passe
 //   toutes les trames dès sa création, son Welcome le fait entrer (`entree`, trames rejouées) ;
 // - exclusion et départ (spec salon v3 §15) : le moteur impose l'ordre.
@@ -247,18 +249,21 @@ export class Salon extends Poignee<wasm.Salon> {
   keyPackage(c: ClesSalon): Uint8Array {
     return cles(c).brut((k) => this.avec((h) => h.keyPackage(k)));
   }
-  /** Trame du Commit d'ajout ; `keyPackage` : les octets d'un événement `keyPackage`. */
-  ajouter(c: ClesSalon, keyPackage: Uint8Array): Uint8Array {
+  /**
+   * Trames du Commit d'ajout (suite post-quantique, D42-48 : plusieurs morceaux, à envoyer dans
+   * l'ordre, à la suite) ; `keyPackage` : les octets d'un événement `keyPackage`.
+   */
+  ajouter(c: ClesSalon, keyPackage: Uint8Array): Uint8Array[] {
     octets(keyPackage);
     return cles(c).brut((k) => this.avec((h) => h.ajouter(k, keyPackage)));
   }
-  /** Trame du Commit qui retire le siège. */
-  retirer(c: ClesSalon, siege: number): Uint8Array {
+  /** Trames du Commit qui retire le siège. */
+  retirer(c: ClesSalon, siege: number): Uint8Array[] {
     nombre(siege);
     return cles(c).brut((k) => this.avec((h) => h.retirer(k, siege)));
   }
-  /** Trame du Commit de renouvellement (toutes les 100 trames envoyées et toutes les heures). */
-  renouveler(c: ClesSalon): Uint8Array {
+  /** Trames du Commit de renouvellement (toutes les 100 trames envoyées et toutes les heures). */
+  renouveler(c: ClesSalon): Uint8Array[] {
     return cles(c).brut((k) => this.avec((h) => h.renouveler(k)));
   }
   /**

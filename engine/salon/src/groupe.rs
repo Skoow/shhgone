@@ -119,8 +119,8 @@ use crate::message::{Enveloppe, Message, decoder, encoder};
 use crate::politique::{self, Changements};
 use crate::stockage::Fournisseur;
 use crate::trame::{
-    EN_TETE_CONTROLE, EnTete, MAX_CHARGE, TAILLE_TRAME, en_tete_coherent, en_tete_de, ouvrir,
-    sceller,
+    EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, Recollage, TAILLE_TRAME, en_tete_coherent,
+    en_tete_de, ouvrir, sceller, sceller_controle,
 };
 use openmls::framing::errors::{MessageDecryptionError, SecretTreeError};
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
@@ -130,7 +130,22 @@ use openmls_traits::storage::StorageProvider as _;
 use shhdrop_core::kdf::sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+/// Suite MLS du salon (D42-48, 1er décembre) : X25519 + ML-KEM-768 (hybride post-quantique,
+/// « X-Wing »), AES-128-GCM, SHA-256, Ed25519 ; code provisoire 0x004F du brouillon IETF
+/// draft-ietf-mls-pq-ciphersuites. Un enregistrement d'aujourd'hui ne se déchiffre pas avec un
+/// futur ordinateur quantique ; les signatures restent Ed25519 (elles ne protègent pas contre
+/// l'enregistrement, seulement contre un usurpateur en direct). Avant : 0x0001 (X25519 seul).
+const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519;
+
+/// Trames d'un message de contrôle découpé en morceaux (D42-48), dans l'ordre d'envoi.
+type Trames = Vec<Vec<u8>>;
+
+/// Capacités de toutes nos feuilles : la suite du salon seulement (la liste par défaut d'OpenMLS
+/// ne la nomme qu'avec la feature `draft-ietf-mls-pq-ciphersuites` d'openmls, non activée :
+/// salon/Cargo.toml), et `extensions` en plus des extensions par défaut.
+fn capacites(extensions: Option<&[ExtensionType]>) -> Capabilities {
+    Capabilities::new(None, Some(&[SUITE]), extensions, None, None)
+}
 /// Étiquette de l'exporteur MLS (commune au site et aux apps).
 const SFRAME: &str = "shhdrop/v2/salon/sframe";
 /// Préfixe du code de vérification (spec v3 §9, point 4).
@@ -277,7 +292,9 @@ pub enum Evenement {
     /// un ajout, le Welcome à envoyer maintenant à l'arrivant. `createur_revenu` : comme pour
     /// `Membres` (nous venons d'ajouter la feuille de la clé de rôle).
     CommitAccepte {
-        welcome: Option<Vec<u8>>,
+        /// Trames du Welcome (plusieurs morceaux avec la suite post-quantique, D42-48), à envoyer
+        /// dans l'ordre, à la suite.
+        welcome: Option<Vec<Vec<u8>>>,
         createur_revenu: bool,
     },
     /// KeyPackage d'un arrivant annoncé (valide, suite 0x0001, siège et nonce annoncés, pas
@@ -493,8 +510,10 @@ pub struct Salon {
     rotation_en_vol: Option<([u8; 32], u32)>,
     /// Octets MLS de notre Commit en attente de son écho, et la trame du Welcome qu'il rendra
     /// s'il gagne.
-    commit_en_attente: Option<(Vec<u8>, Option<Vec<u8>>)>,
+    commit_en_attente: Option<(Vec<u8>, Option<Trames>)>,
     dernier_seq: Option<u64>,
+    /// Morceaux des messages de contrôle en cours de recollage, par siège (D42-48).
+    recollage: Recollage,
     /// Références de nos KeyPackages (pour reconnaître le Welcome qui nous est fait).
     nos_key_packages: Vec<KeyPackageRef>,
     /// En attente d'entrer : tout ce qui est arrivé depuis la création, rejoué à l'entrée.
@@ -559,6 +578,7 @@ fn config_creation() -> MlsGroupCreateConfig {
     MlsGroupCreateConfig::builder()
         .lifetime(vie_sans_horloge())
         .ciphersuite(SUITE)
+        .capabilities(capacites(None))
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
         .max_past_epochs(1)
@@ -589,7 +609,7 @@ fn lire_credential(c: &Credential) -> Result<(u8, [u8; 16])> {
 }
 
 fn lire_mls(octets: &[u8]) -> Result<MlsMessageBodyIn> {
-    if octets.len() > MAX_CHARGE {
+    if octets.len() > MAX_MLS {
         return Err(Error::TropGrand);
     }
     MlsMessageIn::tls_deserialize_exact(octets)
@@ -786,6 +806,7 @@ impl Salon {
             rotation_en_vol: None,
             commit_en_attente: None,
             dernier_seq: None,
+            recollage: Recollage::default(),
             nos_key_packages: Vec::new(),
             attente: Vec::new(),
             attente_pleine: false,
@@ -823,13 +844,7 @@ impl Salon {
         // Welcome refusé ne grille donc pas le KeyPackage. L'entrée l'efface ensuite.
         let paquet = KeyPackage::builder()
             .key_package_lifetime(vie_sans_horloge())
-            .leaf_node_capabilities(Capabilities::new(
-                None,
-                None,
-                Some(&[ExtensionType::LastResort]),
-                None,
-                None,
-            ))
+            .leaf_node_capabilities(capacites(Some(&[ExtensionType::LastResort])))
             .mark_as_last_resort()
             .build(
                 SUITE,
@@ -1246,7 +1261,7 @@ impl Salon {
         cles: &ClesSalon,
         ajout: Option<KeyPackage>,
         retraits: Vec<LeafNodeIndex>,
-    ) -> Result<[u8; TAILLE_TRAME]> {
+    ) -> Result<Vec<Vec<u8>>> {
         let (createur, moi, role) = (self.suis_createur(), self.moi(), self.createur());
         let groupe = self.groupe.as_mut().ok_or(Error::NonMembre)?;
         let renouvellement = ajout.is_none() && retraits.is_empty();
@@ -1287,10 +1302,8 @@ impl Salon {
                 .to_welcome_msg()
                 .map(|w| serialiser(&w))
                 .transpose()?;
-            let trame = sceller(cles, EN_TETE_CONTROLE, &commit)?;
-            let welcome = welcome
-                .map(|w| sceller(cles, EN_TETE_CONTROLE, &w).map(|t| t.to_vec()))
-                .transpose()?;
+            let trame = sceller_controle(cles, &commit)?;
+            let welcome = welcome.map(|w| sceller_controle(cles, &w)).transpose()?;
             Ok((commit, welcome, trame))
         })();
         match verdict {
@@ -1313,7 +1326,7 @@ impl Salon {
     /// `deja_membre`. Le Welcome est gardé ici et rendu (en trame) par `recevoir_trame` à l'écho
     /// gagnant du Commit (`CommitAccepte { welcome }`) ; si le Commit perd (`CommitPerdu`), il
     /// est jeté : il mènerait l'arrivant sur une branche morte.
-    pub fn ajouter(&mut self, cles: &ClesSalon, key_package: &[u8]) -> Result<[u8; TAILLE_TRAME]> {
+    pub fn ajouter(&mut self, cles: &ClesSalon, key_package: &[u8]) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
         let MlsMessageBodyIn::KeyPackage(kp) = lire_mls(key_package)? else {
             return Err(Error::MlsInvalide);
@@ -1345,7 +1358,7 @@ impl Salon {
 
     /// Retire toutes les feuilles du siège : réservé au créateur (siège et clé d'identité), sauf
     /// arrivée partie ou exclue. Le même Commit retire aussi toute autre feuille à retirer.
-    pub fn retirer(&mut self, cles: &ClesSalon, siege: u8) -> Result<[u8; TAILLE_TRAME]> {
+    pub fn retirer(&mut self, cles: &ClesSalon, siege: u8) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
         let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
         if !groupe
@@ -1374,7 +1387,7 @@ impl Salon {
     /// l'appelant : toutes les 100 trames envoyées (volatiles comprises) et toutes les heures
     /// (spec v3 §3.1, §3.6.1). S'il reste des feuilles à retirer (`a_retirer`), le Commit les
     /// retire (priorité du retrait) : c'est alors un retrait, plus un simple renouvellement.
-    pub fn renouveler(&mut self, cles: &ClesSalon) -> Result<[u8; TAILLE_TRAME]> {
+    pub fn renouveler(&mut self, cles: &ClesSalon) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
         let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
         let (indices, ..) = prevoir(groupe, &self.registre, None)?;
@@ -1485,7 +1498,11 @@ impl Salon {
             return Ok(Evenement::Ignore);
         }
         self.dernier_seq = Some(seq);
-        let (en_tete, mls) = ouvrir(cles, trame)?;
+        let (en_tete, charge) = ouvrir(cles, trame)?;
+        // Morceau d'un Commit ou d'un Welcome découpé (D42-48) : rien tant qu'il en manque.
+        let Some(mls) = self.recollage.recevoir(siege_emetteur, en_tete, charge)? else {
+            return Ok(Evenement::Ignore);
+        };
         if !en_attente {
             return self.traiter(en_tete, &mls, siege_emetteur);
         }
@@ -1520,7 +1537,7 @@ impl Salon {
 
     /// Message MLS d'une trame ouverte, membre du groupe (voir `recevoir_trame`).
     fn traiter(&mut self, en_tete: EnTete, mls: &[u8], siege_emetteur: u8) -> Result<Evenement> {
-        if mls.len() > MAX_CHARGE {
+        if mls.len() > MAX_MLS {
             return Err(Error::TropGrand);
         }
         if self.commit_en_attente.as_ref().is_some_and(|c| c.0 == mls) {
@@ -1885,9 +1902,14 @@ impl Salon {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/morceaux.rs"]
+mod morceaux_test;
+
+#[cfg(test)]
 mod tests {
     //! Commits et messages hostiles fabriqués avec OpenMLS par un membre (contournant `Salon`) :
     //! refusés avant fusion chez les autres, l'état ne change pas (Review Focus 4).
+    use super::morceaux_test::{RecevoirT, Trames};
     use super::*;
     use crate::cles::cles_salon;
     use crate::message::Message;
@@ -1908,11 +1930,16 @@ mod tests {
     }
 
     /// Le serveur range la trame au rang suivant et la remet à tous.
-    fn diffuser(m: &mut [Salon], seq: &mut u64, trame: &[u8], de: u8) -> Vec<Result<Evenement>> {
+    fn diffuser(
+        m: &mut [Salon],
+        seq: &mut u64,
+        trame: &(impl Trames + ?Sized),
+        de: u8,
+    ) -> Vec<Result<Evenement>> {
         *seq += 1;
         let s = *seq;
         m.iter_mut()
-            .map(|x| x.recevoir_trame(&cles(), trame, s, de))
+            .map(|x| x.recevoir_t(&cles(), trame, s, de))
             .collect()
     }
 
@@ -1967,7 +1994,7 @@ mod tests {
         f: impl FnOnce(
             CommitBuilder<'_, openmls::group::Initial>,
         ) -> CommitBuilder<'_, openmls::group::Initial>,
-    ) -> [u8; TAILLE_TRAME] {
+    ) -> Vec<Vec<u8>> {
         commit_brut_aad(salon, vec![0], f)
     }
 
@@ -1978,7 +2005,7 @@ mod tests {
         f: impl FnOnce(
             CommitBuilder<'_, openmls::group::Initial>,
         ) -> CommitBuilder<'_, openmls::group::Initial>,
-    ) -> [u8; TAILLE_TRAME] {
+    ) -> Vec<Vec<u8>> {
         let g = salon.groupe.as_mut().unwrap();
         g.set_aad(aad);
         let paquet = f(g.commit_builder())
@@ -1995,16 +2022,22 @@ mod tests {
             .unwrap();
         let octets = serialiser(paquet.commit()).unwrap();
         g.clear_pending_commit(salon.fournisseur.storage()).unwrap();
-        sceller(&cles(), EN_TETE_CONTROLE, &octets).unwrap()
+        sceller_controle(&cles(), &octets).unwrap()
     }
 
-    fn refuse_partout(m: &mut [Salon], seq: &mut u64, commit: &[u8], de: u8, attendu: Error) {
+    fn refuse_partout(
+        m: &mut [Salon],
+        seq: &mut u64,
+        commit: &(impl Trames + ?Sized),
+        de: u8,
+        attendu: Error,
+    ) {
         let e0 = m[0].epoque();
         *seq += 1;
         for (i, x) in m.iter_mut().enumerate() {
             if i != de as usize {
                 assert_eq!(
-                    x.recevoir_trame(&cles(), commit, *seq, de),
+                    x.recevoir_t(&cles(), commit, *seq, de),
                     Err(attendu),
                     "membre {i}"
                 );
@@ -2058,7 +2091,7 @@ mod tests {
         seq += 1;
         for i in [0, 2] {
             assert_eq!(
-                m[i].recevoir_trame(&cles(), &t, seq, 1),
+                m[i].recevoir_t(&cles(), &t, seq, 1),
                 Err(Error::RotationRefusee),
                 "membre {i}"
             );
@@ -2088,13 +2121,13 @@ mod tests {
         let t = message_brut(&mut m[0], &rotation());
         seq += 1;
         assert_eq!(
-            m[1].recevoir_trame(&cles(), &t, seq, 0),
+            m[1].recevoir_t(&cles(), &t, seq, 0),
             Err(Error::RotationRefusee)
         );
         let t = message_brut(&mut m[0], &env());
         seq += 1;
         assert!(matches!(
-            m[1].recevoir_trame(&cles(), &t, seq, 0),
+            m[1].recevoir_t(&cles(), &t, seq, 0),
             Ok(Evenement::Message { de_siege: 0, .. })
         ));
         // Le siège exclu retiré, la rotation (renvoyée à la nouvelle époque) passe.
@@ -2102,17 +2135,17 @@ mod tests {
         let c = m[1].retirer(&cles(), 2).unwrap();
         seq += 1;
         assert!(matches!(
-            m[0].recevoir_trame(&cles(), &c, seq, 1),
+            m[0].recevoir_t(&cles(), &c, seq, 1),
             Ok(Evenement::Membres { .. })
         ));
         assert!(matches!(
-            m[1].recevoir_trame(&cles(), &c, seq, 1),
+            m[1].recevoir_t(&cles(), &c, seq, 1),
             Ok(Evenement::CommitAccepte { .. })
         ));
         let t = m[0].envoyer(&cles(), &rotation()).unwrap();
         seq += 1;
         assert!(matches!(
-            m[1].recevoir_trame(&cles(), &t, seq, 0),
+            m[1].recevoir_t(&cles(), &t, seq, 0),
             Ok(Evenement::Message { de_siege: 0, .. })
         ));
     }
@@ -2152,7 +2185,9 @@ mod tests {
             assert_eq!(x.identite.cle_publique(), cle[i]);
             assert_eq!(x.identite.siege, i as u8);
             assert_eq!(x.tag, *autres.tag());
-            assert_eq!(x.dernier_seq, Some(seq));
+            // Dernier rang : celui du dernier morceau de la dernière trame remise au rang `seq`.
+            let d = x.dernier_seq.unwrap();
+            assert!((morceaux_test::rang(seq)..morceaux_test::rang(seq + 1)).contains(&d));
             assert!(x.commit_en_attente.is_none());
             // Identités de l'ancien groupe gardées (sièges 0 et 1 ; le siège 2 est parti).
             // (Seul le siège 0 a reçu le départ du siège 2 dans ce test.)
@@ -2196,15 +2231,12 @@ mod tests {
         let t = message_brut(&mut m[0], &rotation());
         seq += 1;
         assert_eq!(
-            m[1].recevoir_trame(&cles(), &t, seq, 0),
+            m[1].recevoir_t(&cles(), &t, seq, 0),
             Err(Error::RotationRefusee)
         );
         let t = message_brut(&mut m[2], &env());
         seq += 1;
-        assert_eq!(
-            m[1].recevoir_trame(&cles(), &t, seq, 2),
-            Err(Error::NonMembre)
-        );
+        assert_eq!(m[1].recevoir_t(&cles(), &t, seq, 2), Err(Error::NonMembre));
         // Reprise sans départ.
         let (mut m, mut seq) = trois();
         m[1].marquer_exclu(None, 1);
@@ -2213,15 +2245,12 @@ mod tests {
         let t = message_brut(&mut m[0], &rotation());
         seq += 1;
         assert_eq!(
-            m[1].recevoir_trame(&cles(), &t, seq, 0),
+            m[1].recevoir_t(&cles(), &t, seq, 0),
             Err(Error::RotationRefusee)
         );
         let t = message_brut(&mut m[2], &env());
         seq += 1;
-        assert_eq!(
-            m[1].recevoir_trame(&cles(), &t, seq, 2),
-            Err(Error::NonMembre)
-        );
+        assert_eq!(m[1].recevoir_t(&cles(), &t, seq, 2), Err(Error::NonMembre));
     }
 
     /// le flux (0x0A reçu en direct) et la liste complète (0x0D à la reconnexion,
@@ -2242,7 +2271,7 @@ mod tests {
         seq += 1;
         let e = m[0].epoque();
         assert_eq!(
-            m[0].recevoir_trame(&cles(), &c, seq, 1),
+            m[0].recevoir_t(&cles(), &c, seq, 1),
             Err(Error::CommitRefuse)
         );
         assert_eq!(m[0].epoque(), e);
@@ -2304,7 +2333,7 @@ mod tests {
             panic!("{ev:?}")
         };
         let c = m[0].ajouter(&cles(), octets).unwrap();
-        f.recevoir_trame(&cles(), &c, seq + 1, 1).unwrap();
+        f.recevoir_t(&cles(), &c, seq + 1, 1).unwrap();
         let ev = diffuser(&mut m, &mut seq, &c, 1);
         let Ok(Evenement::CommitAccepte {
             welcome: Some(w), ..
@@ -2314,7 +2343,7 @@ mod tests {
         };
         seq += 1;
         assert!(matches!(
-            f.recevoir_trame(&cles(), w, seq, 1),
+            f.recevoir_t(&cles(), w, seq, 1),
             Ok(Evenement::Entree { .. })
         ));
         assert_eq!(f.createur_siege, 0);
@@ -2331,17 +2360,14 @@ mod tests {
         let e = m[0].epoque();
         seq += 1;
         for x in m.iter_mut() {
-            assert_eq!(
-                x.recevoir_trame(&cles(), &c, seq, 0),
-                Err(Error::CommitRefuse)
-            );
+            assert_eq!(x.recevoir_t(&cles(), &c, seq, 0), Err(Error::CommitRefuse));
             assert_eq!(x.epoque(), e);
         }
         let t = message_brut(&mut f, &rotation());
         seq += 1;
         for x in m.iter_mut() {
             assert_eq!(
-                x.recevoir_trame(&cles(), &t, seq, 0),
+                x.recevoir_t(&cles(), &t, seq, 0),
                 Err(Error::RotationRefusee)
             );
         }
@@ -2349,7 +2375,7 @@ mod tests {
         let t = message_brut(&mut f, &env());
         seq += 1;
         assert!(matches!(
-            m[0].recevoir_trame(&cles(), &t, seq, 0),
+            m[0].recevoir_t(&cles(), &t, seq, 0),
             Ok(Evenement::Message { de_siege: 0, .. })
         ));
     }
@@ -2386,21 +2412,20 @@ mod tests {
         x.createur_siege = 0;
         x.createur_cle = Some(cle_createur);
         let kp = m[1].key_package(&autres).unwrap();
-        let Ok(Evenement::KeyPackage { octets }) = m[2].recevoir_trame(&autres, &kp, seq + 1, 1)
-        else {
+        let Ok(Evenement::KeyPackage { octets }) = m[2].recevoir_t(&autres, &kp, seq + 1, 1) else {
             panic!("KeyPackage attendu")
         };
         let c = m[2].ajouter(&autres, &octets).unwrap();
         let Ok(Evenement::CommitAccepte {
             welcome: Some(w), ..
-        }) = m[2].recevoir_trame(&autres, &c, seq + 2, 2)
+        }) = m[2].recevoir_t(&autres, &c, seq + 2, 2)
         else {
             panic!("Welcome attendu")
         };
-        m[1].recevoir_trame(&autres, &kp, seq + 1, 1).unwrap();
-        m[1].recevoir_trame(&autres, &c, seq + 2, 2).unwrap();
+        m[1].recevoir_t(&autres, &kp, seq + 1, 1).unwrap();
+        m[1].recevoir_t(&autres, &c, seq + 2, 2).unwrap();
         assert_eq!(
-            m[1].recevoir_trame(&autres, &w, seq + 3, 2),
+            m[1].recevoir_t(&autres, &w, seq + 3, 2),
             Err(Error::MlsInvalide)
         );
         assert!(m[1].groupe.is_none());
@@ -2444,7 +2469,7 @@ mod tests {
         let e = m[1].epoque();
         seq += 1;
         assert_eq!(
-            m[1].recevoir_trame(&cles(), &c, seq, 1),
+            m[1].recevoir_t(&cles(), &c, seq, 1),
             Err(Error::CommitRefuse)
         );
         assert_eq!((m[1].epoque(), m[1].membres()), (e, vec![1, 2]));
@@ -2457,24 +2482,24 @@ mod tests {
         let t = m[2].envoyer(&cles(), &env()).unwrap();
         seq += 1;
         assert_eq!(
-            m[0].recevoir_trame(&cles(), &t, seq, 1),
+            m[0].recevoir_t(&cles(), &t, seq, 1),
             Err(Error::MessageInvalide)
         );
         let c = m[1].renouveler(&cles()).unwrap();
         let e0 = m[0].epoque();
         seq += 1;
         assert_eq!(
-            m[0].recevoir_trame(&cles(), &c, seq, 2),
+            m[0].recevoir_t(&cles(), &c, seq, 2),
             Err(Error::MessageInvalide)
         );
         assert_eq!(m[0].epoque(), e0);
         // Notre propre Commit renvoyé au nom d'un autre siège : refusé, il reste en attente.
         assert_eq!(
-            m[1].recevoir_trame(&cles(), &c, seq + 1, 2),
+            m[1].recevoir_t(&cles(), &c, seq + 1, 2),
             Err(Error::MessageInvalide)
         );
         assert!(matches!(
-            m[1].recevoir_trame(&cles(), &c, seq + 2, 1),
+            m[1].recevoir_t(&cles(), &c, seq + 2, 1),
             Ok(Evenement::CommitAccepte { welcome: None, .. })
         ));
     }
@@ -2505,7 +2530,7 @@ mod tests {
             let t = sceller(&cles(), et, &serialiser(&msg).unwrap()).unwrap();
             seq += 1;
             assert_eq!(
-                m[0].recevoir_trame(&cles(), &t, seq, 2),
+                m[0].recevoir_t(&cles(), &t, seq, 2),
                 Err(Error::MessageInvalide),
                 "{aad:?}"
             );
@@ -2514,7 +2539,7 @@ mod tests {
         let t = m[2].envoyer(&cles(), &e).unwrap();
         seq += 1;
         assert!(matches!(
-            m[0].recevoir_trame(&cles(), &t, seq, 2),
+            m[0].recevoir_t(&cles(), &t, seq, 2),
             Ok(Evenement::Message { .. })
         ));
         // Commit dont les données authentifiées ne sont pas 0 : refusé, état inchangé.
@@ -2565,11 +2590,11 @@ mod tests {
         let prop = sceller(&cles(), EN_TETE_CONTROLE, &serialiser(&prop).unwrap()).unwrap();
         seq += 1;
         assert_eq!(
-            m[0].recevoir_trame(&cles(), &prop, seq, 1),
+            m[0].recevoir_t(&cles(), &prop, seq, 1),
             Ok(Evenement::Ignore)
         );
         assert_eq!(
-            m[2].recevoir_trame(&cles(), &prop, seq, 1),
+            m[2].recevoir_t(&cles(), &prop, seq, 1),
             Ok(Evenement::Ignore)
         );
         // … donc le Commit qui la cite par référence ne peut pas passer.
@@ -2577,10 +2602,7 @@ mod tests {
         let e0 = m[0].epoque();
         seq += 1;
         for i in [0, 2] {
-            assert!(
-                m[i].recevoir_trame(&cles(), &c, seq, 1).is_err(),
-                "membre {i}"
-            );
+            assert!(m[i].recevoir_t(&cles(), &c, seq, 1).is_err(), "membre {i}");
             assert_eq!(m[i].epoque(), e0);
             assert_eq!(m[i].membres(), vec![0, 1, 2]);
         }
@@ -2619,25 +2641,19 @@ mod tests {
         const COPIES: usize = 40;
         for _ in 0..COPIES {
             seq += 1;
-            assert_eq!(
-                x.recevoir_trame(&cles(), &kp, seq, 2),
-                Ok(Evenement::Ignore)
-            );
+            assert_eq!(x.recevoir_t(&cles(), &kp, seq, 2), Ok(Evenement::Ignore));
             seq += 1;
-            assert_eq!(x.recevoir_trame(&cles(), &c, seq, 0), Ok(Evenement::Ignore));
+            assert_eq!(x.recevoir_t(&cles(), &c, seq, 0), Ok(Evenement::Ignore));
         }
         x.annoncer(2, [9; 16]);
         seq += 1;
-        assert_eq!(
-            x.recevoir_trame(&cles(), &kp, seq, 2),
-            Ok(Evenement::Ignore)
-        );
+        assert_eq!(x.recevoir_t(&cles(), &kp, seq, 2), Ok(Evenement::Ignore));
         seq += 1;
-        assert_eq!(x.recevoir_trame(&cles(), &c, seq, 0), Ok(Evenement::Ignore));
+        assert_eq!(x.recevoir_t(&cles(), &c, seq, 0), Ok(Evenement::Ignore));
         let avant = VALIDATIONS.with(|v| v.get());
         seq += 1;
         assert!(matches!(
-            x.recevoir_trame(&cles(), w, seq, 0),
+            x.recevoir_t(&cles(), w, seq, 0),
             Ok(Evenement::Entree { .. })
         ));
         let faites = VALIDATIONS.with(|v| v.get()) - avant;
@@ -2665,18 +2681,18 @@ mod tests {
                 .is_some()
         };
         assert!(refs.iter().all(|r| stocke(&n, r)));
-        let Ok(Evenement::KeyPackage { octets }) = c.recevoir_trame(&cles(), &kp2, 1, 1) else {
+        let Ok(Evenement::KeyPackage { octets }) = c.recevoir_t(&cles(), &kp2, 1, 1) else {
             panic!("KeyPackage attendu")
         };
         let commit = c.ajouter(&cles(), &octets).unwrap();
         let Ok(Evenement::CommitAccepte {
             welcome: Some(w), ..
-        }) = c.recevoir_trame(&cles(), &commit, 2, 0)
+        }) = c.recevoir_t(&cles(), &commit, 2, 0)
         else {
             panic!("Welcome attendu")
         };
         assert!(matches!(
-            n.recevoir_trame(&cles(), &w, 3, 0),
+            n.recevoir_t(&cles(), &w, 3, 0),
             Ok(Evenement::Entree { .. })
         ));
         for r in &refs {
@@ -2718,10 +2734,11 @@ mod tests {
             suite_annoncee(&octets),
             Some(u16::from(suite).to_be_bytes())
         );
-        // Nos propres KeyPackages : la suite 0x0001 au même endroit.
+        // Nos propres KeyPackages : la suite 0x004F (post-quantique, D42-48) au même endroit ;
+        // la suite d'avant (0x0001) est elle aussi refusée.
         let mut n = Salon::creer(nouvelle_identite(1, [1; 16]).unwrap(), &cles(), false).unwrap();
         let (_, kp) = ouvrir(&cles(), &n.key_package(&cles()).unwrap()).unwrap();
-        assert_eq!(suite_annoncee(&kp), Some([0, 1]));
+        assert_eq!(suite_annoncee(&kp), Some([0, 0x4F]));
         assert_eq!(
             lire_key_package(kin, &octets, f.crypto()).unwrap_err(),
             Error::MlsInvalide

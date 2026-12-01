@@ -12,6 +12,10 @@ use shhdrop_salon::{
     lire_en_tete, nouvelle_identite, ouvrir,
 };
 
+#[path = "support/morceaux.rs"]
+mod morceaux;
+use morceaux::{RecevoirT, Trames};
+
 /// Secret de gestion du salon (lien de gestion `#m…`) : la clé de rôle du créateur en est tirée.
 const S_GESTION: [u8; 32] = [0x5A; 32];
 
@@ -72,7 +76,7 @@ impl Net {
     fn remettre(
         &mut self,
         de: u8,
-        t: &[u8],
+        t: &(impl Trames + ?Sized),
         a: &[usize],
     ) -> Vec<(usize, Result<Evenement, Error>)> {
         self.seq += 1;
@@ -81,7 +85,7 @@ impl Net {
         for &i in a {
             let c = cles(self.inv[i]);
             if let Some(s) = self.m[i].as_mut() {
-                r.push((i, s.recevoir_trame(&c, t, seq, de)));
+                r.push((i, s.recevoir_t(&c, t, seq, de)));
             }
         }
         r
@@ -123,7 +127,7 @@ impl Net {
             }
         }
         self.seq += 1;
-        let entree = x.recevoir_trame(&cles(inv), &welcome.unwrap(), self.seq, 0);
+        let entree = x.recevoir_t(&cles(inv), &welcome.unwrap(), self.seq, 0);
         let s = siege as usize;
         if self.m.len() <= s {
             self.m.resize_with(s + 1, || None);
@@ -503,10 +507,7 @@ fn exclusion_rotation_nouvelle_arrivante() {
     }
     // … et s'il recevait un Welcome du nouveau groupe, il ne l'ouvrirait pas.
     let t = n.s(0).envoyer(&cles(3), &texte(13, SECRET)).unwrap();
-    assert_eq!(
-        z.recevoir_trame(&cles(1), &t, 1, 0),
-        Err(Error::TrameCorrompue)
-    );
+    assert_eq!(z.recevoir_t(&cles(1), &t, 1, 0), Err(Error::TrameCorrompue));
 }
 
 /// Rejeu par le serveur d'une trame applicative déjà lue, sous un nouveau rang.
@@ -797,13 +798,13 @@ fn p3_refondation_garde_les_identites() {
     let mut fc = Salon::creer(nouvelle_identite(0, nonce(0, 0)).unwrap(), &cles(3), true).unwrap();
     fc.remplacer_annonces(0, &liste);
     let kp = n.s(1).key_package(&cles(3)).unwrap();
-    let Ok(Evenement::KeyPackage { octets }) = fc.recevoir_trame(&cles(3), &kp, 1, 1) else {
+    let Ok(Evenement::KeyPackage { octets }) = fc.recevoir_t(&cles(3), &kp, 1, 1) else {
         panic!("KeyPackage attendu")
     };
     let c = fc.ajouter(&cles(3), &octets).unwrap();
     let Ok(Evenement::CommitAccepte {
         welcome: Some(w), ..
-    }) = fc.recevoir_trame(&cles(3), &c, 2, 0)
+    }) = fc.recevoir_t(&cles(3), &c, 2, 0)
     else {
         panic!("Welcome attendu")
     };
@@ -862,7 +863,7 @@ fn p4_reprise_du_siege_du_createur_sans_ses_droits() {
     };
     let c = n.s(1).ajouter(&cles(1), octets).unwrap();
     let seq = n.seq + 1;
-    f.recevoir_trame(&cles(1), &c, seq, 1).unwrap();
+    f.recevoir_t(&cles(1), &c, seq, 1).unwrap();
     let r = n.remettre(1, &c, &[1, 2]);
     let Ok(Evenement::CommitAccepte {
         welcome: Some(w), ..
@@ -872,7 +873,7 @@ fn p4_reprise_du_siege_du_createur_sans_ses_droits() {
     };
     n.seq += 1;
     assert!(matches!(
-        f.recevoir_trame(&cles(1), w, n.seq, 1),
+        f.recevoir_t(&cles(1), w, n.seq, 1),
         Ok(Evenement::Entree { .. })
     ));
     assert_eq!(f.membres(), vec![0, 1, 2]);
@@ -1044,13 +1045,13 @@ impl Net {
         f.remplacer_annonces(0, &self.liste);
         let kp = f.key_package(&cles(1)).unwrap();
         let r = self.remettre(0, &kp, temoins);
-        f.recevoir_trame(&cles(1), &kp, self.seq, 0).unwrap();
+        f.recevoir_t(&cles(1), &kp, self.seq, 0).unwrap();
         let Some((_, Ok(Evenement::KeyPackage { octets }))) = r.iter().find(|x| x.0 == 1) else {
             panic!("{r:?}")
         };
         let c = self.s(1).ajouter(&cles(1), octets).unwrap();
         let r = self.remettre(1, &c, temoins);
-        f.recevoir_trame(&cles(1), &c, self.seq, 1).unwrap();
+        f.recevoir_t(&cles(1), &c, self.seq, 1).unwrap();
         let Some((
             _,
             Ok(Evenement::CommitAccepte {
@@ -1062,7 +1063,7 @@ impl Net {
         };
         let w = w.clone();
         self.remettre(1, &w, temoins);
-        let e = f.recevoir_trame(&cles(1), &w, self.seq, 1);
+        let e = f.recevoir_t(&cles(1), &w, self.seq, 1);
         assert!(matches!(e, Ok(Evenement::Entree { .. })), "{e:?}");
         (r, f)
     }

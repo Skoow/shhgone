@@ -16,11 +16,15 @@
 use serde_json::{Value, json};
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    ClesSalon, Enveloppe, Evenement, Graine, Message, RefPiece, Regle, Salon, cles_salon, encoder,
-    nouvelle_identite,
+    ClesSalon, Enveloppe, Error, Evenement, Graine, Message, RefPiece, Regle, Salon, cles_salon,
+    encoder, nouvelle_identite, ouvrir,
 };
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+#[path = "support/morceaux.rs"]
+mod morceaux;
+use morceaux::{RecevoirT, Trames};
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -35,6 +39,25 @@ fn unhex(s: &str) -> Vec<u8> {
 
 fn champ(v: &Value, k: &str) -> Vec<u8> {
     unhex(v[k].as_str().unwrap_or_else(|| panic!("champ {k} absent")))
+}
+
+/// Trames d'un champ `t_…` : tableau de trames en hex (plusieurs pour un Commit ou un Welcome
+/// découpé en morceaux, D42-48).
+fn trames(v: &Value, k: &str) -> Vec<Vec<u8>> {
+    v[k].as_array()
+        .unwrap_or_else(|| panic!("champ {k} absent"))
+        .iter()
+        .map(|x| unhex(x.as_str().expect("hex")))
+        .collect()
+}
+
+fn hexs(t: &(impl Trames + ?Sized)) -> Value {
+    Value::Array(
+        t.liste()
+            .into_iter()
+            .map(|x| Value::String(hex(x)))
+            .collect(),
+    )
 }
 
 fn fixe<const N: usize>(v: &Value, k: &str) -> [u8; N] {
@@ -93,11 +116,15 @@ fn empreintes(s: &Salon) -> Value {
 
 /// Entrée attendue : les trames d'avant le Welcome (KeyPackage, Commit d'ajout) rejouées en `Ignore`.
 fn entree(ev: Result<Evenement, shhdrop_salon::Error>, k: &str) {
+    // Rangs de test des trames rejouées : le KeyPackage (1) et le Commit recollé (2) ; rangs
+    // serveur ramenés aux rangs de test (support/morceaux.rs).
+    let Ok(Evenement::Entree { rejoues }) = ev else {
+        panic!("{k} : {ev:?}")
+    };
+    let rejoues: Vec<_> = rejoues.into_iter().map(|(s, e)| (s / 16, e)).collect();
     assert_eq!(
-        ev,
-        Ok(Evenement::Entree {
-            rejoues: vec![(1, Ok(Evenement::Ignore)), (2, Ok(Evenement::Ignore))]
-        }),
+        rejoues,
+        vec![(1, Ok(Evenement::Ignore)), (2, Ok(Evenement::Ignore))],
         "{k}"
     );
 }
@@ -124,19 +151,19 @@ fn croise_natif() {
     let mut a = Salon::creer(nouvelle_identite(0, na).unwrap(), &k1, true).unwrap();
     a.remplacer_annonces(0, &[(0, na)]);
     a.annoncer(1, nb);
-    let t_kp_b = champ(&w1, "t_kp_b");
-    let Ok(Evenement::KeyPackage { octets: kp_b }) = a.recevoir_trame(&k1, &t_kp_b, 1, 1) else {
+    let t_kp_b = trames(&w1, "t_kp_b");
+    let Ok(Evenement::KeyPackage { octets: kp_b }) = a.recevoir_t(&k1, &t_kp_b, 1, 1) else {
         panic!("KeyPackage de B")
     };
     let commit = a.ajouter(&k1, &kp_b).unwrap();
     let Ok(Evenement::CommitAccepte {
         welcome: Some(welcome),
         ..
-    }) = a.recevoir_trame(&k1, &commit, 2, 0)
+    }) = a.recevoir_t(&k1, &commit, 2, 0)
     else {
         panic!("écho du Commit de A")
     };
-    assert_eq!(a.recevoir_trame(&k1, &welcome, 3, 0), Ok(Evenement::Ignore));
+    assert_eq!(a.recevoir_t(&k1, &welcome, 3, 0), Ok(Evenement::Ignore));
     let env1 = Enveloppe {
         id: [1; 16],
         heure_ms: 1_700_000_000_001,
@@ -146,38 +173,38 @@ fn croise_natif() {
         },
     };
     let m1 = a.envoyer(&k1, &env1).unwrap();
-    assert_eq!(a.recevoir_trame(&k1, &m1, 4, 0), Ok(Evenement::Ignore));
+    assert_eq!(a.recevoir_t(&k1, &m1, 4, 0), Ok(Evenement::Ignore));
 
     // Salon 2 : D attend d'entrer, publie son KeyPackage (seq 1) et le reçoit en écho.
     let mut d = Salon::creer(nouvelle_identite(1, nd).unwrap(), &k2, false).unwrap();
     d.remplacer_annonces(0, &[(0, nc), (1, nd)]);
     let t_kp_d = d.key_package(&k2).unwrap();
-    assert_eq!(d.recevoir_trame(&k2, &t_kp_d, 1, 1), Ok(Evenement::Ignore));
+    assert_eq!(d.recevoir_t(&k2, &t_kp_d, 1, 1), Ok(Evenement::Ignore));
 
     ecrire(
         &dir,
         "natif-1.json",
         &json!({
-            "t_commit_1": hex(&commit),
-            "t_welcome_1": hex(&welcome),
-            "t_m1": hex(&m1),
+            "t_commit_1": hexs(&commit),
+            "t_welcome_1": hexs(&welcome),
+            "t_m1": hexs(&m1),
             "env1": hex(&encoder(&env1).unwrap()),
             "sframe_1": hex(&*a.exporter_sframe().unwrap()),
             "empreintes_1": empreintes(&a),
-            "t_kp_d": hex(&t_kp_d),
+            "t_kp_d": hexs(&t_kp_d),
         }),
     );
 
     // Salon 1 : B (wasm) a écrit deux messages autour d'un renouvellement (seq 5, 6, 7).
     let w2 = attendre(&dir, "wasm-2.json");
     message(
-        a.recevoir_trame(&k1, &champ(&w2, "t_m2"), 5, 1).unwrap(),
+        a.recevoir_t(&k1, &trames(&w2, "t_m2"), 5, 1).unwrap(),
         1,
         &w2,
         "env2",
     );
     assert_eq!(
-        a.recevoir_trame(&k1, &champ(&w2, "t_c"), 6, 1),
+        a.recevoir_t(&k1, &trames(&w2, "t_c"), 6, 1),
         Ok(Evenement::Membres {
             ajoutes: vec![],
             retires: vec![],
@@ -186,7 +213,7 @@ fn croise_natif() {
     );
     assert_eq!(a.epoque(), Some(2));
     message(
-        a.recevoir_trame(&k1, &champ(&w2, "t_m3"), 7, 1).unwrap(),
+        a.recevoir_t(&k1, &trames(&w2, "t_m3"), 7, 1).unwrap(),
         1,
         &w2,
         "env3",
@@ -199,11 +226,11 @@ fn croise_natif() {
     // Salon 2 : D reçoit le Commit de C (seq 2, gardé), puis son Welcome (seq 3) : il entre,
     // lit le message de C (seq 4) et répond (seq 5).
     assert_eq!(
-        d.recevoir_trame(&k2, &champ(&w2, "t_commit_2"), 2, 0),
+        d.recevoir_t(&k2, &trames(&w2, "t_commit_2"), 2, 0),
         Ok(Evenement::Ignore)
     );
     entree(
-        d.recevoir_trame(&k2, &champ(&w2, "t_welcome_2"), 3, 0),
+        d.recevoir_t(&k2, &trames(&w2, "t_welcome_2"), 3, 0),
         "entrée de D",
     );
     assert_eq!(d.membres(), vec![0, 1]);
@@ -214,7 +241,7 @@ fn croise_natif() {
     );
     assert_eq!(empreintes(&d), w2["empreintes_2"]);
     message(
-        d.recevoir_trame(&k2, &champ(&w2, "t_m4"), 4, 0).unwrap(),
+        d.recevoir_t(&k2, &trames(&w2, "t_m4"), 4, 0).unwrap(),
         0,
         &w2,
         "env4",
@@ -234,12 +261,12 @@ fn croise_natif() {
         },
     };
     let m5 = d.envoyer(&k2, &env5).unwrap();
-    assert_eq!(d.recevoir_trame(&k2, &m5, 5, 1), Ok(Evenement::Ignore));
+    assert_eq!(d.recevoir_t(&k2, &m5, 5, 1), Ok(Evenement::Ignore));
     ecrire(
         &dir,
         "natif-2.json",
         &json!({
-            "t_m5": hex(&m5),
+            "t_m5": hexs(&m5),
             "env5": hex(&encoder(&env5).unwrap()),
         }),
     );

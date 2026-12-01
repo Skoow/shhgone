@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadSalonEngine, type Enveloppe, type Message, type Salon, type SalonEngine } from "./engine";
+import { loadSalonEngine, type ClesSalon, type Enveloppe, type Evenement, type Message, type Salon, type SalonEngine } from "./engine";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** Entiers au-delà de 2^53 − 1 (instants de saturation de `effacement`) lus exactement, en bigint. */
@@ -242,6 +242,21 @@ describe("vecteurs salon-v3.json rejoués par le module WebAssembly", () => {
   });
 });
 
+/**
+ * Remise d'une trame ou des trames d'un Commit ou d'un Welcome découpé (suite post-quantique,
+ * D42-48) : le n-ième morceau du rang de test `seq` part au rang serveur `seq × 16 + n` (rangs
+ * croissants) ; chaque morceau avant le dernier rend `ignore` (une erreur est levée aussitôt).
+ */
+function rt(x: Salon, c: ClesSalon, t: Uint8Array | Uint8Array[], seq: number, de: number): Evenement {
+  const l = Array.isArray(t) ? t : [t];
+  let ev: Evenement = { type: "ignore" };
+  l.forEach((f, k) => {
+    ev = x.recevoirTrame(c, f, seq * 16 + k, de);
+    if (k < l.length - 1 && ev.type !== "ignore") throw new Error(`morceau ${k} : ${ev.type}`);
+  });
+  return ev;
+}
+
 /** Secret de gestion du créateur dans ces tests (lien de gestion `#m…`). */
 const SG = new Uint8Array(32).fill(0x5a);
 
@@ -258,9 +273,9 @@ describe("groupe en trames (I1, I2, M4, M5)", () => {
       { siege: 1, nonce: n(1) },
     ]);
     let seq = 0;
-    const tous = (t: Uint8Array, de: number) => {
+    const tous = (t: Uint8Array | Uint8Array[], de: number) => {
       seq++;
-      return [a.recevoirTrame(cles, t, seq, de), b.recevoirTrame(cles, t, seq, de)];
+      return [rt(a, cles, t, seq, de), rt(b, cles, t, seq, de)];
     };
     const kp = b.keyPackage(cles);
     const [evA] = tous(kp, 1);
@@ -285,15 +300,15 @@ describe("groupe en trames (I1, I2, M4, M5)", () => {
     expect(S.lireEnTete(ecrit)).toEqual({ volatile: true, regle: 0 });
     const faux = S.sceller(cles, { volatile: false, regle: 0 }, S.ouvrir(cles, ecrit).charge);
     seq++;
-    expect(errorOf(() => a.recevoirTrame(cles, faux, seq, 1))).toBe("message_invalide");
+    expect(errorOf(() => rt(a, cles, faux, seq, 1))).toBe("message_invalide");
     seq++;
-    const ev = a.recevoirTrame(cles, ecrit, seq, 1);
+    const ev = rt(a, cles, ecrit, seq, 1);
     expect(ev.type === "message" && ev.enveloppe.message.k).toBe("ecrit");
     // Siège attesté ≠ siège de l'expéditeur (credential MLS) : refusé (le message, déchiffré pour
     // le savoir, est perdu).
     const autre = b.envoyer(cles, { id: new Uint8Array(16), heureMs: 3, regle: 0, message: { k: "texte", x: "b" } }).trame;
     seq++;
-    expect(errorOf(() => a.recevoirTrame(cles, autre, seq, 0))).toBe("message_invalide");
+    expect(errorOf(() => rt(a, cles, autre, seq, 0))).toBe("message_invalide");
     for (const x of [a, b, cles]) x.free();
   });
 });
@@ -308,11 +323,11 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     const liste = [{ siege: 0, nonce: n(0) }];
     m[0]!.remplacerAnnonces(0, liste);
     const r = { m, seq: 0, liste };
-    const tous = (t: Uint8Array, de: number, c = cles) => {
+    const tous = (t: Uint8Array | Uint8Array[], de: number, c = cles) => {
       r.seq++;
       return r.m.map((x) => {
         try {
-          return x.recevoirTrame(c, t, r.seq, de);
+          return rt(x, c, t, r.seq, de);
         } catch (e) {
           return { type: "erreur" as const, erreur: (e as Error).message };
         }
@@ -358,23 +373,23 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     const deX = x.renouveler(cles);
     x.abandonnerCommit();
     r.seq++;
-    for (const y of [c, a]) expect(errorOf(() => y.recevoirTrame(cles, deX, r.seq, 2))).toBe("commit_refuse");
+    for (const y of [c, a]) expect(errorOf(() => rt(y, cles, deX, r.seq, 2))).toBe("commit_refuse");
     expect(c.epoque()).toBe(e0);
     // F1 : retrait en attente de son écho → aucun envoi ; après l'écho, l'envoi passe.
     const retrait = c.retirer(cles, 2);
     expect(errorOf(() => c.envoyer(cles, texteDe("trop tôt")))).toBe("commit_en_cours");
     expect(errorOf(() => c.exporterSframe())).toBe("commit_en_cours");
     r.seq++;
-    expect(c.recevoirTrame(cles, retrait, r.seq, 0).type).toBe("commitAccepte");
-    expect(a.recevoirTrame(cles, retrait, r.seq, 0)).toEqual({ type: "membres", ajoutes: [], retires: [2], createurRevenu: false });
+    expect(rt(c, cles, retrait, r.seq, 0).type).toBe("commitAccepte");
+    expect(rt(a, cles, retrait, r.seq, 0)).toEqual({ type: "membres", ajoutes: [], retires: [2], createurRevenu: false });
     expect(a.aRetirer()).toEqual([]);
     const { trame } = c.envoyer(cles, texteDe("après le retrait"));
     r.seq++;
-    const ev = a.recevoirTrame(cles, trame, r.seq, 0);
+    const ev = rt(a, cles, trame, r.seq, 0);
     expect(ev.type === "message" && ev.epoque).toBe(e0 + 1);
     expect(ev.type === "message" && ev.epoque === a.epoque()).toBe(true);
     // L'exclu (client modifié, resté à l'époque e0) ne le lit pas.
-    expect(errorOf(() => x.recevoirTrame(cles, trame, r.seq, 0))).toBe("epoque_perdue");
+    expect(errorOf(() => rt(x, cles, trame, r.seq, 0))).toBe("epoque_perdue");
     for (const y of [...r.m, cles]) y.free();
   });
 
@@ -429,8 +444,8 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     for (const y of r.m) y.marquerExclu(2, 1);
     r.seq++;
     const retrait = r.m[0]!.retirer(cles, 2);
-    expect(r.m[0]!.recevoirTrame(cles, retrait, r.seq, 0).type).toBe("commitAccepte");
-    expect(r.m[1]!.recevoirTrame(cles, retrait, r.seq, 0).type).toBe("membres");
+    expect(rt(r.m[0]!, cles, retrait, r.seq, 0).type).toBe("commitAccepte");
+    expect(rt(r.m[1]!, cles, retrait, r.seq, 0).type).toBe("membres");
     // Seul le créateur envoie la rotation.
     const cle = S.cleMaitre(lien2, mdp);
     expect(errorOf(() => r.m[1]!.envoyer(cles, { heureMs: 2, regle: 0, message: { k: "rotation", n: 1, cle } }))).toBe("rotation_refusee");
@@ -447,7 +462,7 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     expect(recue.epoque).toBe(r.m[1]!.epoque());
     expect(recue.enveloppe.message.n).toBe(1);
     expect(hex(recue.enveloppe.message.cle)).toBe(hex(cle));
-    expect(errorOf(() => x.recevoirTrame(cles, trame, r.seq, 0))).toBe("epoque_perdue");
+    expect(errorOf(() => rt(x, cles, trame, r.seq, 0))).toBe("epoque_perdue");
     // Nouvelles clés depuis K_maître_s' seule : celles de la nouvelle invitation.
     const cles2 = S.clesDepuisMaitre(recue.enveloppe.message.cle);
     const invitation2 = S.clesSalon(lien2, mdp);
@@ -478,7 +493,7 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     const suite = r.m[2]!.envoyer(invitation2, texteDe("après la rotation")).trame;
     expect(tous(suite, 3, cles2).map((e) => e.type)).toEqual(["message", "message", "ignore"]);
     // L'exclu, avec l'ancienne invitation, n'ouvre même plus l'enveloppe.
-    expect(errorOf(() => x.recevoirTrame(cles, suite, r.seq, 3))).toBe("trame_corrompue");
+    expect(errorOf(() => rt(x, cles, suite, r.seq, 3))).toBe("trame_corrompue");
     expect(errorOf(() => S.ouvrir(cles, suite))).toBe("trame_corrompue");
     for (const y of [...r.m, x, cles, cles2, invitation2]) y.free();
   });

@@ -31,6 +31,20 @@ async function charger(page: Page): Promise<string> {
     const w = window as unknown as Record<string, any>;
     w.hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
     w.unhex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));
+    // Trames d'un Commit ou d'un Welcome découpé (suite post-quantique, D42-48) : tableaux de
+    // trames en hex dans les fichiers échangés ; `rt` remet chaque morceau au rang `seq × 16 + n`
+    // (comme engine/salon/tests/support/morceaux.rs), chacun avant le dernier rendant « ignore ».
+    w.hexs = (t: Uint8Array | Uint8Array[]) => (Array.isArray(t) ? t : [t]).map((x) => w.hex(x));
+    w.unhexs = (l: string[]) => l.map((x) => w.unhex(x));
+    w.rt = (x: any, c: any, t: Uint8Array | Uint8Array[], seq: number, de: number) => {
+      const l = Array.isArray(t) ? t : [t];
+      let ev: any = { type: "ignore" };
+      l.forEach((f, k) => {
+        ev = x.recevoirTrame(c, f, seq * 16 + k, de);
+        if (k < l.length - 1 && ev.type !== "ignore") throw new Error(`morceau ${k} : ${ev.type}`);
+      });
+      return ev;
+    };
     w.ok = (c: unknown, m: string) => {
       if (!c) throw new Error(m);
     };
@@ -80,7 +94,7 @@ test("10 membres : 9 arrivées et 100 messages en trames, en moins de 2 s", asyn
   expect(await charger(page)).toBe("ok");
   const r = await page.evaluate(() => {
     const w = window as unknown as Record<string, any>;
-    const { S, ok, hex } = w;
+    const { S, ok, hex, rt } = w;
     const t0 = performance.now();
     const cles = S.clesSalon(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2));
     const nonce = (s: number) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? s : 0xa0));
@@ -90,9 +104,9 @@ test("10 membres : 9 arrivées et 100 messages en trames, en moins de 2 s", asyn
     let seq = 0;
     // Le serveur range la trame au rang suivant et la remet à tous, expéditeur compris ; chacun
     // l'ouvre lui-même (recevoirTrame : en-tête vérifié contre le contenu).
-    const diffuser = (de: number, trame: Uint8Array) => {
+    const diffuser = (de: number, trame: Uint8Array | Uint8Array[]) => {
       seq++;
-      return m.map((x) => x.recevoirTrame(cles, trame, seq, de));
+      return m.map((x) => rt(x, cles, trame, seq, de));
     };
     for (let s = 1; s < 10; s++) {
       liste.push({ siege: s, nonce: nonce(s) });
@@ -102,10 +116,10 @@ test("10 membres : 9 arrivées et 100 messages en trames, en moins de 2 s", asyn
       const kp = diffuser(s, n.keyPackage(cles));
       ok(kp.every((e: any) => e.type === "keyPackage"), `KeyPackage ${s}`);
       const ev = diffuser(0, m[0].ajouter(cles, kp[0].octets));
-      ok(ev[0].type === "commitAccepte" && ev[0].welcome instanceof Uint8Array, `écho du Commit ${s}`);
+      ok(ev[0].type === "commitAccepte" && Array.isArray(ev[0].welcome) && ev[0].welcome.length >= 2, `écho du Commit ${s} (Welcome en morceaux)`);
       ok(ev.slice(1).every((e: any) => e.type === "membres" && e.ajoutes.join() === String(s) && e.retires.length === 0), `Commit ${s}`);
       ok(diffuser(0, ev[0].welcome).every((e: any) => e.type === "ignore"), `Welcome ${s} chez les membres`);
-      ok(n.recevoirTrame(cles, ev[0].welcome, seq, 0).type === "entree", `entrée ${s}`);
+      ok(rt(n, cles, ev[0].welcome, seq, 0).type === "entree", `entrée ${s}`);
       m.push(n);
     }
     const arrivees = performance.now() - t0;
@@ -176,9 +190,9 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
           { siege: 1, nonce: k.n_b },
         ]);
         const t_kp_b = B.keyPackage(k1);
-        w.ok(S.lireEnTete(t_kp_b).volatile === false && B.recevoirTrame(k1, t_kp_b, 1, 1).type === "ignore", "écho du KeyPackage de B");
+        w.ok(S.lireEnTete(t_kp_b).volatile === false && w.rt(B, k1, t_kp_b, 1, 1).type === "ignore", "écho du KeyPackage de B");
         w.croise = { k, k1, k2, B };
-        return Object.fromEntries(Object.entries({ ...k, t_kp_b }).map(([n, v]) => [n, hex(v)]));
+        return { ...Object.fromEntries(Object.entries(k).map(([n, v]) => [n, hex(v)])), t_kp_b: w.hexs(t_kp_b) };
       }),
     );
     // 2. B entre par le Welcome natif, lit le message de A, écrit, renouvelle ses clés, écrit encore ;
@@ -189,37 +203,38 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
       "wasm-2.json",
       await page.evaluate((n1) => {
         const w = window as unknown as Record<string, any>;
-        const { S, hex, unhex, ok, croise } = w;
+        const { S, hex, unhexs, hexs, ok, croise, rt } = w;
         const { k, k1, k2, B } = croise;
-        ok(B.recevoirTrame(k1, unhex(n1.t_commit_1), 2, 0).type === "ignore", "Commit d'ajout gardé par B");
-        let ev = B.recevoirTrame(k1, unhex(n1.t_welcome_1), 3, 0);
-        ok(ev.type === "entree" && JSON.stringify(ev.rejoues) === JSON.stringify([{ seq: 1, evenement: { type: "ignore" } }, { seq: 2, evenement: { type: "ignore" } }]), "entrée de B");
+        ok(rt(B, k1, unhexs(n1.t_commit_1), 2, 0).type === "ignore", "Commit d'ajout gardé par B");
+        let ev = rt(B, k1, unhexs(n1.t_welcome_1), 3, 0);
+        // Rejoués : le KeyPackage (rang 16) et le Commit recollé (rang de son dernier morceau).
+        ok(ev.type === "entree" && ev.rejoues.length === 2 && ev.rejoues.every((r: any) => r.evenement?.type === "ignore") && ev.rejoues[0].seq === 16 && Math.floor(ev.rejoues[1].seq / 16) === 2, "entrée de B");
         ok(B.epoque() === 1 && B.membres().join() === "0,1", "B dans le salon 1");
         ok(hex(B.exporterSframe()) === n1.sframe_1, "clé SFrame du salon 1");
         ok(JSON.stringify([B.empreinte(0), B.empreinte(1)]) === JSON.stringify(n1.empreintes_1), "codes de vérification du salon 1");
-        ok(JSON.stringify(S.lireEnTete(unhex(n1.t_m1))) === JSON.stringify({ volatile: false, regle: 2 }), "en-tête du message natif");
-        ev = B.recevoirTrame(k1, unhex(n1.t_m1), 4, 0);
+        ok(JSON.stringify(S.lireEnTete(unhexs(n1.t_m1)[0])) === JSON.stringify({ volatile: false, regle: 2 }), "en-tête du message natif");
+        ev = rt(B, k1, unhexs(n1.t_m1), 4, 0);
         ok(ev.type === "message" && ev.deSiege === 0 && hex(S.encoder(ev.enveloppe)) === n1.env1, "message natif lu par le module");
         ok(ev.enveloppe.message.x === "Bonjour du natif, é 😀\nligne 2" && ev.enveloppe.regle === 2, "texte du message natif");
         const env2 = { id: new Uint8Array(16).fill(2), heureMs: 1_700_000_000_002, regle: 1, message: { k: "texte", x: "Réponse du module 🎉" } };
         const m2 = B.envoyer(k1, env2).trame;
-        ok(B.recevoirTrame(k1, m2, 5, 1).type === "ignore", "écho de m2");
+        ok(rt(B, k1, m2, 5, 1).type === "ignore", "écho de m2");
         const c = B.renouveler(k1);
-        ev = B.recevoirTrame(k1, c, 6, 1);
+        ev = rt(B, k1, c, 6, 1);
         ok(ev.type === "commitAccepte" && ev.welcome === null && B.epoque() === 2, "renouvellement de B");
         const env3 = { id: new Uint8Array(16).fill(3), heureMs: 1_700_000_000_003, regle: 0, message: { k: "reaction", cible: new Uint8Array(16).fill(1), emoji: "👍" } };
         const m3 = B.envoyer(k1, env3).trame;
-        ok(B.recevoirTrame(k1, m3, 7, 1).type === "ignore", "écho de m3");
+        ok(rt(B, k1, m3, 7, 1).type === "ignore", "écho de m3");
         const C = S.Salon.creer(0, k.n_c, k2, true, crypto.getRandomValues(new Uint8Array(32))); // secret de gestion du créateur
         C.remplacerAnnonces(0, [{ siege: 0, nonce: k.n_c }]);
         C.annoncer(1, k.n_d);
-        const kp_d = C.recevoirTrame(k2, unhex(n1.t_kp_d), 1, 1);
+        const kp_d = rt(C, k2, unhexs(n1.t_kp_d), 1, 1);
         ok(kp_d.type === "keyPackage", "KeyPackage natif reconnu");
         const c2 = C.ajouter(k2, kp_d.octets);
-        ev = C.recevoirTrame(k2, c2, 2, 0);
-        ok(ev.type === "commitAccepte" && ev.welcome instanceof Uint8Array, "Welcome du module");
+        ev = rt(C, k2, c2, 2, 0);
+        ok(ev.type === "commitAccepte" && Array.isArray(ev.welcome), "Welcome du module");
         const welcome2 = ev.welcome;
-        ok(C.recevoirTrame(k2, welcome2, 3, 0).type === "ignore", "écho du Welcome");
+        ok(rt(C, k2, welcome2, 3, 0).type === "ignore", "écho du Welcome");
         const env4 = {
           id: new Uint8Array(16).fill(4),
           heureMs: 1_700_000_000_004,
@@ -227,18 +242,18 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
           message: { k: "piece", r: new Uint8Array(32).fill(0x44), piece: new Uint8Array(16).fill(0x45), palier: 16, nom: "photo.png", mime: "image/png", taille: 12_345, sorte: "image", dureeMs: null },
         };
         const m4 = C.envoyer(k2, env4).trame;
-        ok(C.recevoirTrame(k2, m4, 4, 0).type === "ignore", "écho de m4");
+        ok(rt(C, k2, m4, 4, 0).type === "ignore", "écho de m4");
         croise.C = C;
         return {
-          t_m2: hex(m2),
+          t_m2: hexs(m2),
           env2: hex(S.encoder(env2)),
-          t_c: hex(c),
-          t_m3: hex(m3),
+          t_c: hexs(c),
+          t_m3: hexs(m3),
           env3: hex(S.encoder(env3)),
           sframe_b: hex(B.exporterSframe()),
-          t_commit_2: hex(c2),
-          t_welcome_2: hex(welcome2),
-          t_m4: hex(m4),
+          t_commit_2: hexs(c2),
+          t_welcome_2: hexs(welcome2),
+          t_m4: hexs(m4),
           env4: hex(S.encoder(env4)),
           sframe_c: hex(C.exporterSframe()),
           empreintes_2: [C.empreinte(0), C.empreinte(1)],
@@ -250,8 +265,8 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
     expect(
       await page.evaluate((n2) => {
         const w = window as unknown as Record<string, any>;
-        const { S, hex, unhex, croise } = w;
-        const ev = croise.C.recevoirTrame(croise.k2, unhex(n2.t_m5), 5, 1);
+        const { S, hex, unhexs, croise, rt } = w;
+        const ev = rt(croise.C, croise.k2, unhexs(n2.t_m5), 5, 1);
         const lu = ev.type === "message" && ev.deSiege === 1 && hex(S.encoder(ev.enveloppe)) === n2.env5 ? ev.enveloppe.message.pseudo : "?";
         for (const x of [croise.B, croise.C, croise.k1, croise.k2]) x.free();
         return lu;

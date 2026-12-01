@@ -85,7 +85,7 @@ export type Evenement =
   /** `createurRevenu` : ce Commit ajoute la feuille de la clé de rôle (le créateur a repris la main : rechargement, retour, autre appareil muni du lien de gestion) ; son ancienne feuille, s'il en avait une, est retirée par ce même Commit. L'écran le dit à tous. */
   | { type: "membres"; ajoutes: number[]; retires: number[]; createurRevenu: boolean }
   | { type: "commitPerdu"; ajoutes: number[]; retires: number[]; createurRevenu: boolean }
-  | { type: "commitAccepte"; welcome: Uint8Array | null; createurRevenu: boolean }
+  | { type: "commitAccepte"; welcome: Uint8Array[] | null; createurRevenu: boolean }
   | { type: "keyPackage"; octets: Uint8Array }
   /** Écho, chez le créateur, de son message `rotation` numéro `n` : les membres l'ont acceptée (il peut refonder). */
   | { type: "rotationAcceptee"; n: number }
@@ -176,6 +176,12 @@ fn set(o: &Object, k: &str, v: impl Into<JsValue>) {
 
 fn octets(b: &[u8]) -> Uint8Array {
     Uint8Array::from(b)
+}
+
+/// Trames d'un Commit ou d'un Welcome (plusieurs morceaux avec la suite post-quantique, D42-48),
+/// à envoyer dans l'ordre, à la suite.
+fn trames(t: &[Vec<u8>]) -> Array {
+    t.iter().map(|x| JsValue::from(octets(x))).collect()
 }
 
 /// Octets publics de longueur exacte (`Uint8Array`), sinon `None`.
@@ -833,7 +839,7 @@ fn evenement_js(ev: Evenement) -> Object {
             set(
                 &o,
                 "welcome",
-                welcome.map_or(JsValue::NULL, |w| octets(&w).into()),
+                welcome.map_or(JsValue::NULL, |w| trames(&w).into()),
             );
         }
         Evenement::RotationAcceptee { n } => {
@@ -913,29 +919,33 @@ impl JsSalon {
             .map_err(js_err)
     }
 
-    /// Trame du Commit d'ajout ; `keyPackage` : les octets d'un événement `keyPackage` (le
-    /// Welcome vient à l'écho gagnant, `commitAccepte`, en trame).
-    pub fn ajouter(&mut self, cles: &JsClesSalon, key_package: &[u8]) -> R<Uint8Array> {
+    /// Trames du Commit d'ajout (à envoyer dans l'ordre, à la suite) ; `keyPackage` : les
+    /// octets d'un événement `keyPackage` (le Welcome vient à l'écho gagnant, `commitAccepte`,
+    /// en trames).
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn ajouter(&mut self, cles: &JsClesSalon, key_package: &[u8]) -> R<Array> {
         self.0
             .ajouter(&cles.0, key_package)
-            .map(|t| octets(&t))
+            .map(|t| trames(&t))
             .map_err(js_err)
     }
 
-    /// Trame du Commit qui retire le siège.
-    pub fn retirer(&mut self, cles: &JsClesSalon, siege: f64) -> R<Uint8Array> {
+    /// Trames du Commit qui retire le siège.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn retirer(&mut self, cles: &JsClesSalon, siege: f64) -> R<Array> {
         let s = self::siege(siege)?;
         self.0
             .retirer(&cles.0, s)
-            .map(|t| octets(&t))
+            .map(|t| trames(&t))
             .map_err(js_err)
     }
 
-    /// Trame du Commit de renouvellement (toutes les 100 trames envoyées et toutes les heures).
-    pub fn renouveler(&mut self, cles: &JsClesSalon) -> R<Uint8Array> {
+    /// Trames du Commit de renouvellement (toutes les 100 trames envoyées et toutes les heures).
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn renouveler(&mut self, cles: &JsClesSalon) -> R<Array> {
         self.0
             .renouveler(&cles.0)
-            .map(|t| octets(&t))
+            .map(|t| trames(&t))
             .map_err(js_err)
     }
 
