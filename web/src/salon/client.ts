@@ -1075,9 +1075,11 @@ export class ClientSalon {
     f.garde?.();
     f.relance?.();
     // Mêmes octets après le délai (relecture) ; le 0x0B ne désigne pas la
-    // trame refusée : c'est la seule en vol.
-    this.#emettre({ k: "ralenti", secondes: secondes + 1 });
-    f.relance = this.#deps.horloge.plus_tard((secondes + 1) * 1000, () => {
+    // trame refusée : c'est la seule en vol. Le serveur arrondit déjà au-dessus (au moins 1 s,
+    // secondesAuDessus) : son délai suffit, plus 150 ms de marge (avant : une seconde entière de
+    // plus, soit la moitié du débit permis une fois la rafale prise, revue du 1er décembre).
+    this.#emettre({ k: "ralenti", secondes });
+    f.relance = this.#deps.horloge.plus_tard(secondes * 1000 + 150, () => {
       f.relance = undefined;
       if (this.#enVol !== f) return;
       this.#envoyerWS(f.octets);

@@ -1132,7 +1132,8 @@ fn kp_brut(siege: u8, n: [u8; 16], vie: openmls::prelude::Lifetime) -> Vec<u8> {
     use openmls::prelude::tls_codec::Serialize as _;
     use openmls::prelude::*;
     use openmls_basic_credential::SignatureKeyPair;
-    let suite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    // Suite du salon (D42-49) : le refus attendu vient de la durée de vie, pas de la suite.
+    let suite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
     let f = shhdrop_salon::Fournisseur::default();
     let sig = SignatureKeyPair::new(suite.signature_algorithm()).unwrap();
     let mut id = vec![siege];
@@ -1143,6 +1144,7 @@ fn kp_brut(siege: u8, n: [u8; 16], vie: openmls::prelude::Lifetime) -> Vec<u8> {
     };
     let kp = KeyPackage::builder()
         .key_package_lifetime(vie)
+        .leaf_node_capabilities(Capabilities::new(None, Some(&[suite]), None, None, None))
         .build(suite, &f, &sig, cwk)
         .unwrap();
     MlsMessageOut::from(kp.key_package().clone())

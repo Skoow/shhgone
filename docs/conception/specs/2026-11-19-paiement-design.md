@@ -129,7 +129,7 @@ Client HTTP : délai total 20 s, TLS vérifié (certificats racine de l'image), 
 
 - **Adresses de redirection** vérifiées deux fois (serveur et site) contre une liste fermée d'origines : `https://checkout.stripe.com/`, `https://www.paypal.com/`, `https://www.sandbox.paypal.com/`, `https://nowpayments.io/`, `https://sandbox.nowpayments.io/`. Toute autre réponse → 502 `prestataire`.
 - **Montant et devise** vérifiés à chaque confirmation (euros, centimes exacts) ; un écart → commande en « anomalie » (affichée « Paiement non abouti, contactez-nous avec le numéro de commande »), aucun crédit.
-- **Corps des webhooks** : 256 Kio au plus, lu en 10 s ; réponse `200 {}` pour un événement traité ou ignoré, `400` pour une signature fausse ou un corps illisible, `500` pour une erreur à nous (le prestataire réessaie), `503` si le serveur est occupé.
+- **Corps des webhooks** : 16 Kio au plus, lu en 3 s (256 Kio et 10 s avant la revue du 1er décembre, D42-49 : des corps au goutte-à-goutte tenaient les places), places réparties par bloc avec réserve des nouveaux venus ; réponse `200 {}` pour un événement traité ou ignoré, `400` pour une signature fausse ou un corps illisible, `500` pour une erreur à nous (le prestataire réessaie), `503` si le serveur est occupé.
 - **Aucun journal** : rien du corps, des en-têtes ni de l'adresse n'est écrit (règle de tout le serveur).
 
 ## 5. Données gardées, idempotence, cycle de vie

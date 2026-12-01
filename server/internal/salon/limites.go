@@ -8,7 +8,7 @@ import (
 // Limites des trames montantes par siège : seaux à jetons, en mémoire seulement, sous s.mu.
 // Les limites par connexion et par /48 (480 et 960 par minute) sont celles de
 // limits.AllowFrame, consultées par Servir avant Recevoir.
-//   - cadence : trames non volatiles, rafale de 20 puis 1 par seconde (60 par minute) ;
+//   - cadence : trames non volatiles, rafale de 60 puis 1 par seconde (60 par minute) ;
 //   - horaire : trames non volatiles, 1 200 puis 1 200 par heure (1 par 3 s) ;
 //   - volatile : trames volatiles (« en train d'écrire », accusés), rafale de 30 puis 2 par
 //     seconde (120 par minute), seau à part (sinon elles consommaient le seau des messages,
@@ -22,7 +22,10 @@ import (
 // « Quitter » puis rejoindre.
 
 const (
-	rafaleSiege    = 20
+	// rafaleSiege : 60 depuis D42-48 (20 avant) : un Commit et un Welcome post-quantiques
+	// prennent chacun 2 à 5 trames ; une arrivée et un renouvellement vidaient la rafale de 20.
+	// Le disque reste borné par le seau horaire et par les plafonds par connexion et par /48.
+	rafaleSiege    = 60
 	cadenceSeconde = 1.0
 	// horaireMax, horaireParHeure : les messages sont illimités pour un usage normal ; ce seau
 	// n'arrête que les abus. Plein au départ, il laisse passer une rafale : sur une heure

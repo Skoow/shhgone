@@ -321,6 +321,11 @@ impl Recollage {
             return Ok(None);
         };
         let e = &mut self.en_cours[p];
+        // Morceau déjà reçu (le client renvoie les mêmes octets après une coupure, le serveur le
+        // range une seconde fois) : sans effet, le message continue.
+        if e.id == id && e.total == n && i < e.suivant {
+            return Ok(None);
+        }
         if e.id != id || e.total != n || e.suivant != i {
             self.en_cours.remove(p);
             return Ok(None);
@@ -330,7 +335,12 @@ impl Recollage {
         if e.suivant < e.total {
             return Ok(None);
         }
-        Ok(Some(self.en_cours.remove(p).octets))
+        let octets = self.en_cours.remove(p).octets;
+        // Forme unique : un message qui tient dans une charge n'est jamais découpé.
+        if octets.len() <= MAX_CHARGE {
+            return Err(Error::MessageInvalide);
+        }
+        Ok(Some(octets))
     }
 }
 
@@ -672,6 +682,32 @@ mod tests {
         assert_eq!(recoller(&mut r, 2, &c[1]).unwrap(), None);
         assert_eq!(recoller(&mut r, 1, &c[1]).unwrap(), None);
         assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), Some(mls(9_000)));
+    }
+
+    #[test]
+    fn morceau_en_double_sans_effet() {
+        // Coupure avant l'accusé : le client renvoie le même morceau, rangé deux fois.
+        let m = mls(12_000);
+        let c = decouper(&m, [5; 8]).unwrap();
+        assert_eq!(c.len(), 3);
+        let mut r = Recollage::default();
+        for k in [0, 1, 1, 0, 1] {
+            assert_eq!(recoller(&mut r, 1, &c[k]).unwrap(), None);
+        }
+        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), Some(m));
+        // Le dernier en double, après le message : sans début connu, ignoré.
+        assert_eq!(recoller(&mut r, 1, &c[2]).unwrap(), None);
+    }
+
+    #[test]
+    fn morceaux_d_un_message_qui_tient_refuses() {
+        // 2 morceaux pour 4 083 octets : forme non unique, refusée au recollage.
+        let mut a = vec![0xF5, 9, 9, 9, 9, 9, 9, 9, 9, 0, 2];
+        a.extend_from_slice(&[0; DONNEES_MORCEAU]);
+        let b = vec![0xF5, 9, 9, 9, 9, 9, 9, 9, 9, 1, 2, 7];
+        let mut r = Recollage::default();
+        assert_eq!(recoller(&mut r, 1, &a).unwrap(), None);
+        assert_eq!(recoller(&mut r, 1, &b).unwrap_err(), Error::MessageInvalide);
     }
 
     #[test]

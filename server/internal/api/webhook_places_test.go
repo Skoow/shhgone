@@ -14,7 +14,7 @@ func TestPaiementWebhookPlacesSousCle(t *testing.T) {
 	corps := []byte(`{"id":"evt_1","object":"event"}`)
 	k64, k48 := e.srv.lim.Key(netip.MustParseAddr("203.0.113.7")) // adresse de e.do par défaut
 	var rendre []func()
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 2; i++ { // 2 places par connexion (NewFairSlots(32, 2, 4))
 		f, err := corpsWebhook.Acquire(k64, k48)
 		if err != nil {
 			t.Fatal(err)
@@ -28,4 +28,31 @@ func TestPaiementWebhookPlacesSousCle(t *testing.T) {
 		f()
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}), 200, `{}`)
+}
+
+// Revue du 1er décembre : des corps au goutte-à-goutte d'un seul bloc /48 (plusieurs /64) ne
+// prennent que sa part (4 places) ; le webhook signé du prestataire, depuis un autre bloc, passe.
+func TestPaiementWebhookUnBlocNeBloquePas(t *testing.T) {
+	e := newEnvPaiement(t)
+	var rendre []func()
+	defer func() {
+		for _, f := range rendre {
+			f()
+		}
+	}()
+	pris := 0
+	for i := 0; i < 16; i++ {
+		ip := netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 0, 1, 0, byte(i), 0, 0, 0, 0, 0, 0, 0, 1})
+		k64, k48 := e.srv.lim.Key(ip)
+		for j := 0; j < 2; j++ {
+			if f, err := corpsWebhook.Acquire(k64, k48); err == nil {
+				rendre = append(rendre, f)
+				pris++
+			}
+		}
+	}
+	if pris != 4 {
+		t.Fatal("places prises par un seul /48 :", pris)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{"id":"evt_1","object":"event"}`)}), 200, `{}`)
 }

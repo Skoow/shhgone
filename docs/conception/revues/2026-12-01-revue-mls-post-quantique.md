@@ -3,7 +3,7 @@
 ## Décision
 
 Le salon passe de la suite MLS 0x0001 (X25519, AES-128-GCM, SHA-256, Ed25519) à la suite hybride
-**MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519** (code provisoire 0x004F du brouillon IETF
+**MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519** (code provisoire 0x004E du brouillon IETF ; d’abord 0x004F, la même en AES-128, puis 0x004E le jour même, D42-49, pour AES-256 partout
 `draft-ietf-mls-pq-ciphersuites`). But : qu'un enregistrement du trafic fait aujourd'hui ne puisse pas
 être déchiffré plus tard avec un ordinateur quantique (« harvest now, decrypt later »).
 
@@ -18,10 +18,10 @@ Le salon passe de la suite MLS 0x0001 (X25519, AES-128-GCM, SHA-256, Ed25519) à
   `openmls`, elle ajoutait au Cargo.lock des dépendances facultatives jamais compilées
   (`openmls_libcrux_crypto` 0.4.0, `openmls_sqlite_storage`, `openmls_test`, SQLite, libcrux), donc
   examinées par `cargo audit` pour rien (dont `libcrux-kem` et l'avis RUSTSEC-2026-0331). Conséquence :
-  la liste des suites par défaut d'OpenMLS ne nomme pas 0x004F ; nos feuilles déclarent donc
+  la liste des suites par défaut d'OpenMLS ne nomme pas 0x004E ; nos feuilles déclarent donc
   elles-mêmes leurs capacités (`capacites()` dans `engine/salon/src/groupe.rs`).
 - **libcrux non utilisé** : la suite X-Wing 0x004D d'OpenMLS passe par `openmls_libcrux_crypto` ; la
-  suite 0x004F, elle, est servie par `openmls_rust_crypto` (RustCrypto), conforme à la règle du projet.
+  suite 0x004E (comme 0x004F), elle, est servie par `openmls_rust_crypto` (RustCrypto), conforme à la règle du projet.
 
 ## Risques
 

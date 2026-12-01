@@ -18,7 +18,9 @@
 //! premier Commit de l'époque dans l'ordre `seq` gagne chez tous. Si un Commit d'un autre
 //! membre arrive avant l'écho du nôtre, le nôtre est abandonné (`clear_pending_commit`) et
 //! `recevoir_trame` rend `CommitPerdu` : l'appelant rejoue son intention (ajout, retrait,
-//! renouvellement). Les Commits plus anciens que l'époque courante sont ignorés.
+//! renouvellement). Les Commits plus anciens que l'époque courante sont ignorés. Un Commit
+//! découpé en morceaux (D42-48) prend le rang de son **dernier** morceau : c'est à lui qu'il est
+//! recollé et traité, chez tous dans le même ordre.
 //!
 //! Notre Commit gagnant revient en `CommitAccepte { welcome }` : le Welcome d'un ajout n'est
 //! rendu qu'à ce moment, jamais avec le Commit.
@@ -130,12 +132,13 @@ use openmls_traits::storage::StorageProvider as _;
 use shhdrop_core::kdf::sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-/// Suite MLS du salon (D42-48, 1er décembre) : X25519 + ML-KEM-768 (hybride post-quantique,
-/// « X-Wing »), AES-128-GCM, SHA-256, Ed25519 ; code provisoire 0x004F du brouillon IETF
-/// draft-ietf-mls-pq-ciphersuites. Un enregistrement d'aujourd'hui ne se déchiffre pas avec un
-/// futur ordinateur quantique ; les signatures restent Ed25519 (elles ne protègent pas contre
-/// l'enregistrement, seulement contre un usurpateur en direct). Avant : 0x0001 (X25519 seul).
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519;
+/// Suite MLS du salon (D42-48 et D42-49, 1er décembre) : X25519 + ML-KEM-768 (hybride
+/// post-quantique, « X-Wing »), AES-256-GCM (comme tout autre contenu du site), SHA-384, Ed25519 ;
+/// code provisoire 0x004E du brouillon IETF draft-ietf-mls-pq-ciphersuites. Un enregistrement
+/// d'aujourd'hui ne se déchiffre pas avec un futur ordinateur quantique ; les signatures restent
+/// Ed25519 (elles ne protègent pas contre l'enregistrement, seulement contre un usurpateur en
+/// direct). Avant : 0x0001 (X25519 seul), puis 0x004F (même chose en AES-128-GCM, SHA-256).
+const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Trames d'un message de contrôle découpé en morceaux (D42-48), dans l'ordre d'envoi.
 type Trames = Vec<Vec<u8>>;
@@ -483,6 +486,18 @@ enum Attente {
 /// Taille maximale de la file d'attente (trames et annonces) avant l'entrée : au-delà,
 /// `attente_pleine` (l'arrivant recommence comme nouvel arrivant).
 pub const ATTENTE_MAX: usize = 2000;
+/// Octets MLS gardés dans la file d'attente, au plus (D42-48) : un message recollé peut faire
+/// 32 656 octets, contre 4 093 pour une trame ; 2 000 trames pleines tiennent toujours.
+pub const ATTENTE_OCTETS_MAX: usize = ATTENTE_MAX * MAX_CHARGE;
+
+fn octets_en_attente(a: &[Attente]) -> usize {
+    a.iter()
+        .map(|x| match x {
+            Attente::Trame { mls, .. } => mls.len(),
+            _ => 0,
+        })
+        .sum()
+}
 
 /// Résultat d'une trame rejouée à l'entrée : son rang `seq` et ce qu'elle a donné.
 pub type Rejoue = (u64, Result<Evenement>);
@@ -1516,7 +1531,10 @@ impl Salon {
                 Ok(Evenement::Entree { rejoues })
             }
             corps => {
-                if self.attente_pleine || self.attente.len() >= ATTENTE_MAX {
+                if self.attente_pleine
+                    || self.attente.len() >= ATTENTE_MAX
+                    || octets_en_attente(&self.attente) + mls.len() > ATTENTE_OCTETS_MAX
+                {
                     self.attente_pleine = true;
                     return Err(Error::AttentePleine);
                 }
@@ -2734,11 +2752,11 @@ mod tests {
             suite_annoncee(&octets),
             Some(u16::from(suite).to_be_bytes())
         );
-        // Nos propres KeyPackages : la suite 0x004F (post-quantique, D42-48) au même endroit ;
-        // la suite d'avant (0x0001) est elle aussi refusée.
+        // Nos propres KeyPackages : la suite 0x004E (post-quantique, AES-256, D42-49) au même
+        // endroit ; les suites d'avant (0x0001, 0x004F) sont elles aussi refusées.
         let mut n = Salon::creer(nouvelle_identite(1, [1; 16]).unwrap(), &cles(), false).unwrap();
         let (_, kp) = ouvrir(&cles(), &n.key_package(&cles()).unwrap()).unwrap();
-        assert_eq!(suite_annoncee(&kp), Some([0, 0x4F]));
+        assert_eq!(suite_annoncee(&kp), Some([0, 0x4E]));
         assert_eq!(
             lire_key_package(kin, &octets, f.crypto()).unwrap_err(),
             Error::MlsInvalide

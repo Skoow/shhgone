@@ -42,31 +42,31 @@ func (b *banc) essai(t *testing.T, mb Membre, trame []byte) time.Duration {
 	return 0
 }
 
-// 20 messages (non volatils) d'un coup acceptés ; le 21ᵉ → Attente d'une seconde, aucun rang consommé ; une
+// `rafaleSiege` messages (non volatils) d'un coup acceptés ; le suivant → Attente d'une seconde, aucun rang consommé ; une
 // seconde plus tard, une de plus passe. Par le WebSocket : 0x0B de 1 s, connexion ouverte.
-func TestRafale20(t *testing.T) {
+func TestRafale(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := bancLimite(t)
 		c := b.creer(t, 4)
 		eg, g := b.entrerMembre(t, c, true)
 		s := g.salon
-		for i := range 20 {
+		for i := range rafaleSiege {
 			if d := b.essai(t, g, trameD(0, i)); d != 0 {
 				t.Fatal("refusée dans la rafale :", i, d)
 			}
 		}
 		avant := dernierSeq(s)
-		if d := b.essai(t, g, trameD(0, 20)); d != time.Second {
+		if d := b.essai(t, g, trameD(0, rafaleSiege)); d != time.Second {
 			t.Fatal("21ᵉ :", d)
 		}
 		if dernierSeq(s) != avant {
 			t.Fatal("rang consommé par un refus")
 		}
 		b.h.avancer(time.Second)
-		if d := b.essai(t, g, trameD(0, 21)); d != 0 {
+		if d := b.essai(t, g, trameD(0, rafaleSiege+1)); d != 0 {
 			t.Fatal("après 1 s :", d)
 		}
-		if d := b.essai(t, g, trameD(0, 22)); d != time.Second {
+		if d := b.essai(t, g, trameD(0, rafaleSiege+2)); d != time.Second {
 			t.Fatal("seconde suivante :", d)
 		}
 		lg := b.connecter(eg.Jeton, eg.Seq)
@@ -103,9 +103,9 @@ func TestSoixanteParMinute(t *testing.T) {
 	if n := b.cadence(t, g, 600, 0, time.Second, 0); n != 600 {
 		t.Fatal("1 par seconde :", n, "acceptées sur 600")
 	}
-	// Rafale de 20 et 0,5 jeton par essai : épuisée avant le 40ᵉ essai.
-	if n := b.cadence(t, a, 1200, 100, 500*time.Millisecond, 0); n != 550 {
-		t.Fatal("2 par seconde :", n, "acceptées sur 1 100 après la rafale")
+	// Rafale de 60 et 0,5 jeton par essai : épuisée avant le 120ᵉ essai ; compté à partir du 200ᵉ.
+	if n := b.cadence(t, a, 1200, 200, 500*time.Millisecond, 0); n != 500 {
+		t.Fatal("2 par seconde :", n, "acceptées sur 1 000 après la rafale")
 	}
 }
 
@@ -167,19 +167,19 @@ func TestLimiteParSiege(t *testing.T) {
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	_, a := b.entrerMembre(t, c, false)
-	for i := range 20 {
+	for i := range rafaleSiege {
 		b.essai(t, g, trameD(0, i))
 	}
-	if b.essai(t, g, trameD(0, 20)) == 0 {
+	if b.essai(t, g, trameD(0, rafaleSiege)) == 0 {
 		t.Fatal("G non limité")
 	}
-	for i := range 20 {
+	for i := range rafaleSiege {
 		if d := b.essai(t, a, trameD(0, i)); d != 0 {
 			t.Fatal("A gêné par G :", i, d)
 		}
 	}
 	_, g2 := b.entrerMembre(t, c, true) // reprise du siège 0 : nouveau jeton, même siège
-	if b.essai(t, g2, trameD(0, 21)) == 0 {
+	if b.essai(t, g2, trameD(0, rafaleSiege+1)) == 0 {
 		t.Fatal("reprise : compte du siège remis à zéro")
 	}
 }
@@ -188,7 +188,7 @@ func TestLimiteParSiege(t *testing.T) {
 func TestSeauHorlogeRecule(t *testing.T) {
 	now := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
 	b := nouvelleLimite().cadence
-	for range 20 {
+	for range rafaleSiege {
 		b.prendre(now)
 	}
 	now = now.Add(-time.Hour)
@@ -335,10 +335,10 @@ func TestLimiteNouvelOccupant(t *testing.T) {
 		ea, a := b.entrerMembre(t, c, false)
 		vider := func(mb Membre) {
 			t.Helper()
-			for i := range 20 {
+			for i := range rafaleSiege {
 				b.essai(t, mb, trameD(0, i))
 			}
-			if b.essai(t, mb, trameD(0, 20)) == 0 {
+			if b.essai(t, mb, trameD(0, rafaleSiege)) == 0 {
 				t.Fatal("seau non vidé")
 			}
 		}
@@ -346,7 +346,7 @@ func TestLimiteNouvelOccupant(t *testing.T) {
 		// Reprise par WebSocket : même siège, compteurs gardés.
 		lr := b.connecter(ea.Jeton, DepuisReprise)
 		synctest.Wait()
-		if b.essai(t, a, trameD(0, 21)) == 0 {
+		if b.essai(t, a, trameD(0, rafaleSiege+1)) == 0 {
 			t.Fatal("reprise par WebSocket : compteurs remis à zéro")
 		}
 		finir(t, lr)
@@ -358,7 +358,7 @@ func TestLimiteNouvelOccupant(t *testing.T) {
 		if n.siege != a.siege {
 			t.Fatal("siège :", n.siege)
 		}
-		for i := range 20 {
+		for i := range rafaleSiege {
 			if d := b.essai(t, n, trameD(0, i)); d != 0 {
 				t.Fatal("nouvel occupant : compte hérité", i, d)
 			}
@@ -396,7 +396,7 @@ func TestRefusCadenceSansJetonHoraire(t *testing.T) {
 	b := bancLimite(t)
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
-	for i := range 20 {
+	for i := range rafaleSiege {
 		b.essai(t, g, trameD(0, i))
 	}
 	h0 := limiteDe(g).horaire.jetons
@@ -442,7 +442,7 @@ func TestRefusDisqueSansJeton(t *testing.T) {
 		}
 	}
 	partages.Store(0)
-	for i := range 20 {
+	for i := range rafaleSiege {
 		if d := b.essai(t, g, trameD(0, i)); d != 0 {
 			t.Fatal("jetons pris par des refus « disque plein » :", i, d)
 		}
@@ -463,7 +463,7 @@ func TestENOSPCRendLeJeton(t *testing.T) {
 	}
 	h := limiteDe(g).horaire.jetons
 	f.ecriturePartielle = false
-	for i := range 20 {
+	for i := range rafaleSiege {
 		if d := b.essai(t, g, trameD(0, i)); d != 0 {
 			t.Fatal("jetons non rendus après ENOSPC :", i, d)
 		}
@@ -533,10 +533,10 @@ func TestLimiteCreateurRevenu(t *testing.T) {
 		b := bancLimite(t)
 		c := b.creer(t, 4)
 		_, g := b.entrerMembre(t, c, true)
-		for i := range 20 {
+		for i := range rafaleSiege {
 			b.essai(t, g, trameD(0, i))
 		}
-		if b.essai(t, g, trameD(0, 20)) == 0 {
+		if b.essai(t, g, trameD(0, rafaleSiege)) == 0 {
 			t.Fatal("seau non vidé")
 		}
 		if err := b.m.Quitter(g); err != nil {
@@ -546,10 +546,10 @@ func TestLimiteCreateurRevenu(t *testing.T) {
 		if g2.siege != 0 {
 			t.Fatal("siège du créateur :", g2.siege)
 		}
-		if b.essai(t, g2, trameD(0, 21)) == 0 {
+		if b.essai(t, g2, trameD(0, rafaleSiege+1)) == 0 {
 			t.Fatal("créateur revenu : rafale remise à neuf")
 		}
-		if h := limiteDe(g2).horaire.jetons; h > horaireMax-20 {
+		if h := limiteDe(g2).horaire.jetons; h > horaireMax-rafaleSiege {
 			t.Fatal("créateur revenu : seau horaire remis à neuf :", h)
 		}
 	})
@@ -571,14 +571,14 @@ func TestSeauVolatile(t *testing.T) {
 	if d := b.essai(t, g, trameD(dVolatile, 30)); d != 500*time.Millisecond {
 		t.Fatal("31ᵉ volatile :", d)
 	}
-	// Les 20 messages de la rafale passent encore.
-	for i := range 20 {
+	// Les messages de la rafale passent encore.
+	for i := range rafaleSiege {
 		if d := b.essai(t, g, trameD(0, i)); d != 0 {
 			t.Fatal("message retenu par les volatiles :", i, d)
 		}
 	}
-	if b.essai(t, g, trameD(0, 21)) == 0 {
-		t.Fatal("21ᵉ message accepté")
+	if b.essai(t, g, trameD(0, rafaleSiege+1)) == 0 {
+		t.Fatal("message hors rafale accepté")
 	}
 	// Seau des messages vide : une volatile passe dès qu'elle a son jeton.
 	b.h.avancer(500 * time.Millisecond)

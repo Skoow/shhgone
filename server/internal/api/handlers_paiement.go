@@ -23,8 +23,13 @@ type paiementAPI struct {
 	p *paiement.Service
 }
 
-// maxWebhook : corps d'un webhook (conception §4.4).
-const maxWebhook = 256 << 10
+// maxWebhook : corps d'un webhook (conception §4.4). Un IPN de NOWPayments fait moins de 2 Kio :
+// 16 Kio depuis la revue du 1er décembre (256 Kio avant). webhookReadTimeout : un corps aussi
+// petit arrive en entier en bien moins de 3 s ; au-delà, la place est rendue (contre les
+// lectures au goutte-à-goutte qui tenaient les places 10 s).
+const maxWebhook = 16 << 10
+
+var webhookReadTimeout = 3 * time.Second
 
 func (a paiementAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/payment", a.offre)
@@ -351,7 +356,7 @@ func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rendre()
 	rc := http.NewResponseController(w)
-	if err := rc.SetReadDeadline(time.Now().Add(jsonReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+	if err := rc.SetReadDeadline(time.Now().Add(webhookReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		writeErr(w, http.StatusBadRequest, "bad_request")
 		return
 	}
