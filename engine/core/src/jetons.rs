@@ -20,7 +20,7 @@ use blind_rsa_signatures::{
 };
 use rsa_rng::fill;
 use sha2::{Digest, Sha256};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Type de jeton (RFC 9578 §6) et taille de l'authentificateur (Nk, 2 048 bits).
 pub const TOKEN_TYPE: u16 = 0x0002;
@@ -95,7 +95,7 @@ pub fn preparer(spki: &[u8], emetteur: &str) -> Result<Demande> {
     let mut nonce = [0u8; 32];
     fill(&mut nonce);
     let msg = entree(&nonce, emetteur, &kid)?;
-    let br = pk
+    let mut br = pk
         .blind(&mut DefaultRng, &msg)
         .map_err(|_| Error::JetonInvalide)?;
     let mut requete = Vec::with_capacity(REQUETE_LEN);
@@ -108,6 +108,8 @@ pub fn preparer(spki: &[u8], emetteur: &str) -> Result<Demande> {
     let mut etat = Zeroizing::new(Vec::with_capacity(ETAT_LEN));
     etat.extend_from_slice(&nonce);
     etat.extend_from_slice(&br.secret);
+    // Facteur d'aveuglement : il relierait le jeton à la demande ; seule la copie de `etat` reste.
+    br.secret.0.zeroize();
     Ok(Demande { requete, etat })
 }
 
@@ -121,14 +123,14 @@ pub fn finaliser(spki: &[u8], emetteur: &str, etat: &[u8], reponse: &[u8]) -> Re
     let kid = cle_id(spki);
     let nonce: [u8; 32] = etat[..32].try_into().map_err(|_| Error::JetonInvalide)?;
     let msg = entree(&nonce, emetteur, &kid)?;
-    let br = BlindingResult {
+    let mut br = BlindingResult {
         blind_message: blind_rsa_signatures::BlindMessage(Vec::new()),
         secret: Secret(etat[32..].to_vec()),
         msg_randomizer: None,
     };
-    let sig = pk
-        .finalize(&BlindSignature(reponse.to_vec()), &br, &msg)
-        .map_err(|_| Error::JetonInvalide)?;
+    let sig = pk.finalize(&BlindSignature(reponse.to_vec()), &br, &msg);
+    br.secret.0.zeroize();
+    let sig = sig.map_err(|_| Error::JetonInvalide)?;
     let mut jeton = msg;
     jeton.extend_from_slice(&sig);
     debug_assert_eq!(jeton.len(), JETON_LEN);
