@@ -86,8 +86,10 @@ type AgregatsPrestataire struct {
 type Agregats struct {
 	// Suspendu : ventes suspendues par l'exploitant (jusqu'au prochain démarrage).
 	Suspendu bool `json:"ventes_suspendues"`
-	// NOWPayments (seul prestataire, D42-44) ; RevocationsMain : shhdrop admin paiement revoquer.
-	NOWPayments     AgregatsPrestataire `json:"nowpayments"`
+	// Crypto : prestataire de la cryptomonnaie, seul moyen (D42-44) ; aucun aujourd'hui (D42-52 :
+	// « non configuré » jusqu'au BTCPay Server hébergé par nous). RevocationsMain : shhdrop
+	// admin paiement revoquer.
+	Crypto          AgregatsPrestataire `json:"crypto"`
 	RevocationsMain int64               `json:"revocations_a_la_main"`
 	// Lus à l'instant dans paiements.db : pass payés valables (non révoqués, non échus) par
 	// offre ; pass payés révoqués encore gardés ; accès offerts valables (comptés à part : ni
@@ -121,7 +123,7 @@ func (s *Service) prestataire(m Moyen) AgregatsPrestataire {
 func (s *Service) Agregats() (Agregats, error) {
 	now := s.now()
 	auj := jourDe(now)
-	a := Agregats{Suspendu: s.suspendu.Load(), NOWPayments: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
+	a := Agregats{Suspendu: s.suspendu.Load(), Crypto: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
 		Recentes: s.nRecentes(now), RecentesMax: maxEnAttente, JetonsActif: s.jetons != nil}
 	if err := s.db.QueryRow(`SELECT coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=1), 0),
 		coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=2), 0), coalesce(sum(offert=0 AND revoque=1), 0),

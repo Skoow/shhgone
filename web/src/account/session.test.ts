@@ -1154,7 +1154,7 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
 
   it("offres du compte (carte « Votre compte ») : lues ici seulement, fin de l'état gardé ; aucune requête de paiement, même pour un compte banni", async () => {
     const g = paye();
-    const ancien = paye({ moyen: "carte", cree: 4 }); // pass d'avant D42-44 : toujours compté
+    const ancien = paye({ cree: 4 }); // second pass payé : compté aussi
     await garder(idb, g);
     await garder(idb, ancien);
     await inscription();

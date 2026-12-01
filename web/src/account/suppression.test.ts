@@ -41,8 +41,8 @@ describe("supprimerTout", () => {
     expect(d.revoquer).not.toHaveBeenCalled();
   });
 
-  it("avec pass payé, pass d'avant D42-44 et accès offert : pass révoqués (rien d'autre), PUIS compte supprimé, puis pass effacés", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2), pass("C", "carte", 3)]);
+  it("avec deux pass payés et un accès offert : pass révoqués (rien d'autre), PUIS compte supprimé, puis pass effacés", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2), pass("C", "crypto", 3)]);
     const p = await tout(supprimerTout(d));
     expect(log).toEqual(["avant", "revoquer 1", "revoquer 2", "revoquer 3", "supprimer", "oublier compte", "oublier pass A,B,C", "effacer appareil"]);
     expect(p).toEqual([{ etape: "pass" }, { etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);

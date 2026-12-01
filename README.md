@@ -73,7 +73,7 @@ Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajouten
 | Ouvertures | jusqu'à 5 | jusqu'à 10 | jusqu'à 20 |
 | Prix | 0 € | 7 € / mois ou 70 € / an | 20 € / mois ou 200 € / an |
 
-Le paiement se fera en une fois (aucun abonnement, aucun prélèvement), en cryptomonnaie seulement, par redirection vers une page de paiement, sans aucun script du prestataire sur nos pages (décision du 1er décembre 2026 : carte et PayPal retirés ; un BTCPay Server hébergé par nous remplacera le prestataire NOWPayments). L'exploitant du site est le vendeur. Le prestataire voit ce que vous lui donnez ; de vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre, le moyen choisi et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
+Aucun paiement n'est possible pour l'instant : les offres payantes s'affichent avec « Bientôt ». Le paiement se fera en une fois (aucun abonnement, aucun prélèvement), en cryptomonnaie seulement, par redirection vers la page d'un BTCPay Server hébergé par nous, sans aucun script tiers sur nos pages (décisions du 1er décembre 2026, D42-44 et D42-52). L'exploitant du site est le vendeur. De vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre, le moyen choisi et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
 
 ## Architecture
 

@@ -78,7 +78,7 @@ func (a *admin) ralentirPaiement(frais paiement.Agregats) paiement.Agregats {
 	ag.Suspendu, ag.JetonsActif, ag.RecentesMax = frais.Suspendu, frais.JetonsActif, frais.RecentesMax
 	// Accès offerts : ne changent que par l'exploitant (ni vente ni achat à dater), lus à l'instant.
 	ag.AccesOfferts = frais.AccesOfferts
-	ag.NOWPayments.Configure, ag.NOWPayments.Vendable = frais.NOWPayments.Configure, frais.NOWPayments.Vendable
+	ag.Crypto.Configure, ag.Crypto.Vendable = frais.Crypto.Configure, frais.Crypto.Vendable
 	return ag
 }
 

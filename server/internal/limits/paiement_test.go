@@ -106,8 +106,7 @@ func TestAllowCommandeHeure(t *testing.T) {
 	}
 }
 
-// TestMinuteRetry : délai jusqu'à la minute suivante (repris du test de la limite des webhooks
-// PayPal, retirée le 1er décembre 2026, D42-44 ; MinuteRetry sert encore aux limites du compte).
+// TestMinuteRetry : délai jusqu'à la minute suivante (MinuteRetry sert aux limites du compte).
 func TestMinuteRetry(t *testing.T) {
 	now := time.Date(2026, 11, 20, 10, 0, 15, 0, time.UTC)
 	l := newLim(&now)

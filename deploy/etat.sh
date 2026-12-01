@@ -115,10 +115,8 @@ echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans votre propre f
 titre "Fonctions"
 if [ "$paiement" = 1 ]; then
 	m="réel"
-	[ "$essai" = 0 ] || m="ESSAI (bac à sable, clés de test)"
-	p=aucun
-	[ "$avec_nowpayments" = 0 ] || p=NOWPayments
-	echo "  paiement : activé, $m ; prestataire : $p"
+	[ "$essai" = 0 ] || m="ESSAI (base d'essai)"
+	echo "  paiement : activé, $m ; aucun prestataire, BTCPay Server à venir (pass, jetons et accès offerts ; aucune vente)"
 else
 	echo "  paiement : désactivé"
 fi

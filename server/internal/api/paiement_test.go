@@ -13,9 +13,11 @@ import (
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
-// prestTest : prestataire de test (le paquet paiement teste le vrai) ; garde l'en-tête reçu. Se
-// présente comme NOWPayments, seul prestataire depuis D42-44 (crypto, webhook « nowpayments »).
+// prestTest : prestataire factice (D42-52 : aucun vrai prestataire tant que le BTCPay Server
+// hébergé par nous n'est pas conçu ; aucune route de webhook). Ses webhooks sont donnés
+// directement au service (webhook), comme le fera la future route.
 type prestTest struct {
+	svc     *paiement.Service
 	url     string
 	errC    error
 	errL    error
@@ -27,7 +29,7 @@ type prestTest struct {
 }
 
 func (p *prestTest) Moyen() paiement.Moyen { return paiement.Crypto }
-func (p *prestTest) Nom() string           { return "nowpayments" }
+func (p *prestTest) Nom() string           { return "essai" }
 func (p *prestTest) Origines() []string    { return []string{"https://paie.example/"} }
 func (p *prestTest) Creer(_ context.Context, d paiement.Demande) (paiement.Session, error) {
 	p.vu = append(p.vu, d)
@@ -72,7 +74,22 @@ func servicePaiementRegime(t *testing.T, e *env, regime paiement.Regime) (*paiem
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.svc = s
 	return s, p
+}
+
+// webhook : un webhook du prestataire factice, lu et appliqué par le service (ce que fera la
+// route du webhook du futur prestataire).
+func (e envPaiement) webhook(corps []byte) error {
+	return e.p.svc.Webhook(context.Background(), e.p, http.Header{}, corps)
+}
+
+// crediter : webhook accepté (événements e.p.evs appliqués).
+func (e envPaiement) crediter(t *testing.T, corps []byte) {
+	t.Helper()
+	if err := e.webhook(corps); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func passB64(n byte) string { return base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{n}, 32)) }
@@ -91,14 +108,12 @@ func (e envPaiement) preuve(t *testing.T, corps, remote string) []byte {
 func TestPaiementDesactive(t *testing.T) {
 	e := newEnv(t, false, nil)
 	// Ni liste de pays ni TVA (D42-45) : corps exact.
-	expect(t, e.do(req{method: "GET", path: "/api/payment"}), 200, `{"v":1,"moyens":[],"bientot":[]}`)
+	expect(t, e.do(req{method: "GET", path: "/api/payment"}), 200, `{"v":1,"moyens":[],"vente":"bientot","bientot":[]}`)
 	for _, r := range []req{{method: "POST", path: "/api/payment/order", body: []byte(corpsCommande)},
 		{method: "POST", path: "/api/payment/status", hdr: map[string]string{"X-Shh-Pass": passB64(1)}},
 		{method: "POST", path: "/api/payment/revoke", hdr: map[string]string{"X-Shh-Pass": passB64(1)}},
 		{method: "POST", path: "/api/payment/cancel", hdr: map[string]string{"X-Shh-Pass": passB64(1)}},
-		{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)},
-		{method: "POST", path: "/api/payment/webhook/stripe", body: []byte(`{}`)},
-		{method: "POST", path: "/api/payment/webhook/paypal", body: []byte(`{}`)}, {method: "GET", path: "/api/payment/tokens/keys"}} {
+		{method: "POST", path: "/api/payment/webhook/essai", body: []byte(`{}`)}, {method: "GET", path: "/api/payment/tokens/keys"}} {
 		expect(t, e.do(r), 404, `{"error":"not_found"}`)
 	}
 }
@@ -107,7 +122,7 @@ func TestPaiementOffre(t *testing.T) {
 	e := newEnvPaiement(t)
 	w := e.do(req{method: "GET", path: "/api/payment"})
 	m := jsonOf(t, w)
-	if w.Code != 200 || m["v"] != 1.0 || len(m["moyens"].([]any)) != 1 || m["moyens"].([]any)[0] != "crypto" ||
+	if w.Code != 200 || m["v"] != 1.0 || len(m["moyens"].([]any)) != 1 || m["moyens"].([]any)[0] != "crypto" || m["vente"] != "ouverte" ||
 		!strings.Contains(w.Body.String(), `"bientot":[]`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -116,12 +131,11 @@ func TestPaiementOffre(t *testing.T) {
 	if _, ok := m["pays"]; ok || strings.Contains(w.Body.String(), "pays") {
 		t.Fatal("pays dans l'offre :", w.Body.String())
 	}
-	if w.Body.String() != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"france","taux":2000}}`+"\n" &&
-		w.Body.String() != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"france","taux":2000}}` {
+	if b := strings.TrimSuffix(w.Body.String(), "\n"); b != `{"v":1,"moyens":["crypto"],"vente":"ouverte","bientot":[],"tva":{"regime":"france","taux":2000}}` {
 		t.Fatal(w.Body.String())
 	}
-	// Plus aucune trace de la carte ni de PayPal dans l'offre (D42-44).
-	if b := w.Body.String(); strings.Contains(b, "carte") || strings.Contains(b, "paypal") || strings.Contains(b, "renouvel") {
+	// Plus aucune trace d'un moyen retiré ni d'un abonnement dans l'offre (D42-44).
+	if b := w.Body.String(); strings.Contains(b, "carte") || strings.Contains(b, "renouvel") {
 		t.Fatal(b)
 	}
 }
@@ -134,7 +148,7 @@ func TestPaiementOffreFranchise(t *testing.T) {
 	e := envPaiement{e0, p}
 	w := e.do(req{method: "GET", path: "/api/payment"})
 	if b := strings.TrimSuffix(w.Body.String(), "\n"); w.Code != 200 ||
-		b != `{"v":1,"moyens":["crypto"],"bientot":[],"tva":{"regime":"franchise","taux":0}}` {
+		b != `{"v":1,"moyens":["crypto"],"vente":"ouverte","bientot":[],"tva":{"regime":"franchise","taux":0}}` {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	tva := jsonOf(t, w)["tva"].(map[string]any)
@@ -152,7 +166,7 @@ func TestPaiementOffreFranchise(t *testing.T) {
 }
 
 // Régime OSS (refusé au démarrage par la configuration ; ici le service est monté à la main) :
-// aucun moyen proposé, toute commande refusée en 400, rien de créé ;
+// aucun moyen proposé (vente « bientot »), toute commande refusée en 400, rien de créé ;
 // le webhook reste lu.
 func TestPaiementOffreOSS(t *testing.T) {
 	e0 := newEnv(t, false, nil)
@@ -163,10 +177,8 @@ func TestPaiementOffreOSS(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"tva":{"regime":"oss","taux":0}`) || strings.Contains(w.Body.String(), "pays") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	// Aucun moyen. Défaut signalé, non corrigé ici (code de production) : la réponse porte
-	// "moyens":null et non "moyens":[] comme avec le paiement désactivé (handlers_paiement.go,
-	// offre : « var moyens []string » jamais initialisée quand Moyens() est vide).
-	if m, _ := jsonOf(t, w)["moyens"].([]any); len(m) != 0 {
+	// Aucun moyen : "moyens":[] (jamais null), vente « bientot ».
+	if m, ok := jsonOf(t, w)["moyens"].([]any); !ok || len(m) != 0 || jsonOf(t, w)["vente"] != "bientot" {
 		t.Fatalf("moyen proposé sous OSS : %s", w.Body.String())
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": passB64(1)},
@@ -174,7 +186,7 @@ func TestPaiementOffreOSS(t *testing.T) {
 	if len(p.vu) != 0 {
 		t.Fatal("commande transmise sous OSS")
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{}`))
 }
 
 func TestPaiementCommandeEtEtat(t *testing.T) {
@@ -199,7 +211,7 @@ func TestPaiementCommandeEtEtat(t *testing.T) {
 	// Webhook confirmé : payée, fin dans 30 jours, droits.
 	c := e.p.vu[0].Commande
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 700, Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{"id":"evt"}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{"id":"evt"}`))
 	w = e.do(req{method: "POST", path: "/api/payment/status", hdr: hp, body: []byte(`{}`)})
 	if w.Code != 200 || w.Body.String() != `{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video"]}` {
 		t.Fatal(w.Code, w.Body.String())
@@ -229,7 +241,7 @@ func TestPaiementCancelRetire(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[0].Commande, AvecCommande: true, Ref: "np_1", Montant: 700, Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{}`))
 	inconnue := e.do(req{method: "POST", path: "/api/payment/inconnue", hdr: hp})
 	for _, r := range []req{{method: "POST", hdr: hp}, {method: "POST", hdr: hp, body: []byte(`{}`)}, {method: "POST"}, {method: "GET"}} {
 		r.path = "/api/payment/cancel"
@@ -253,7 +265,6 @@ func TestPaiementCommandeRefus(t *testing.T) {
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `"card"`, 1))},
 		// Moyens retirés (D42-44), casse, moyen vide ou absent : 400.
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `"carte"`, 1))},
-		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `"paypal"`, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `"Crypto"`, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"crypto"`, `""`, 1))},
 		{hdr: map[string]string{"X-Shh-Pass": passB64(1)}, body: []byte(strings.Replace(corpsCommande, `"moyen":"crypto",`, ``, 1))},
@@ -326,38 +337,22 @@ func TestPaiementCommandesLimitees(t *testing.T) {
 	}
 }
 
-func TestPaiementWebhook(t *testing.T) {
+// D42-52 : aucune route de webhook (aucun prestataire) : la 404 uniforme des routes inconnues,
+// quel que soit le nom (anciens prestataires compris) ou la méthode ; rien n'est lu.
+func TestPaiementWebhookRetire(t *testing.T) {
 	e := newEnvPaiement(t)
-	corps := []byte(`{"payment_id":1,"payment_status":"finished"}`)
-	hdr := map[string]string{"Stripe-Signature": "t=1,v1=ab", "Cookie": "x=1", "X-Shh-Pass": passB64(1), "Authorization": "Bearer y",
-		"Paypal-Transmission-Id": "tid", "Paypal-Transmission-Sig": "s", "Paypal-Cert-Url": "https://evil.example/c", "X-Nowpayments-Sig": "sig"}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", hdr: hdr, body: corps}), 200, `{}`)
-	// Seul l'en-tête de signature de NOWPayments arrive au prestataire (plus ceux de Stripe ni
-	// de PayPal, D42-44) ; le corps, brut.
-	if len(e.p.vuH) != 1 || e.p.vuH.Get("X-Nowpayments-Sig") != "sig" || !bytes.Equal(e.p.vuCorps, corps) {
-		t.Fatal(e.p.vuH, string(e.p.vuCorps))
-	}
-	e.p.errL = paiement.ErrSignature
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}), 400, `{"error":"bad_request"}`)
-	e.p.errL = errors.New("erreur quelconque")
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}), 500, `{"error":"internal"}`)
-	e.p.errL = paiement.ErrOccupe
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: corps}); w.Code != 503 {
-		t.Fatal(w.Code)
-	}
-	e.p.errL = nil
-	// Prestataires retirés (Stripe, PayPal) ou inconnus : 404, rien de lu ; corps trop grand :
-	// 400 ; GET : 404 uniforme.
-	e.p.lus = 0
-	for _, nom := range []string{"stripe", "paypal", "inconnu", "admin", "faux", "NOWPayments"} {
-		expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/" + nom, hdr: hdr, body: corps}), 404, `{"error":"not_found"}`)
+	inconnue := e.do(req{method: "POST", path: "/api/payment/inconnue", body: []byte(`{}`)})
+	for _, nom := range []string{"essai", "btcpay", "admin", "inconnu"} {
+		for _, m := range []string{"POST", "GET"} {
+			w := e.do(req{method: m, path: "/api/payment/webhook/" + nom, body: []byte(`{}`)})
+			expect(t, w, 404, `{"error":"not_found"}`)
+			if w.Body.String() != inconnue.Body.String() {
+				t.Fatal("réponse différente d'une route inconnue :", w.Body.String())
+			}
+		}
 	}
 	if e.p.lus != 0 {
-		t.Fatal("webhook d'un prestataire retiré lu :", e.p.lus)
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: bytes.Repeat([]byte("a"), 256<<10+1)}), 400, `{"error":"bad_request"}`)
-	if w := e.do(req{method: "GET", path: "/api/payment/webhook/nowpayments"}); w.Code != 404 {
-		t.Fatal(w.Code)
+		t.Fatal("webhook lu :", e.p.lus)
 	}
 }
 
@@ -372,11 +367,13 @@ func TestPaiementWebhookSignatureEtRejeu(t *testing.T) {
 	c := e.p.vu[0].Commande
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "np_1", Montant: 700, Devise: "eur"}}
 	e.p.errL = paiement.ErrSignature
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 400, `{"error":"bad_request"}`)
+	if err := e.webhook([]byte(`{}`)); !errors.Is(err, paiement.ErrSignature) {
+		t.Fatal(err)
+	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200, `{"v":1,"etat":"attente","offre":"plus","fin":null,"droits":[]}`)
 	e.p.errL = nil
 	for range 3 {
-		expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
+		e.crediter(t, []byte(`{}`))
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
 		`{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video"]}`)
@@ -386,6 +383,6 @@ func TestPaiementWebhookSignatureEtRejeu(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[1].Commande, AvecCommande: true, Ref: "np_2", Montant: 699, Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{}`))
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp2}), 200, `{"v":1,"etat":"anomalie","offre":"plus","fin":null,"droits":[]}`)
 }

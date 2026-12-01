@@ -19,8 +19,8 @@
 #   4. le témoin ou l'en-tête X-Shh-Preprod portant le jeton : relayé, Authorization: Bearer
 #      compris (transmis tel quel) ; témoin ou en-tête faux, tronqué, vide : maintenance ; ni le
 #      jeton ni le témoin n'atteignent l'amont ; jeton vide dans la configuration : rien ne passe ;
-#   5. webhooks des trois prestataires (POST, chemin exact) : relayés sans témoin ; GET, autre
-#      nom, majuscules, suffixe : maintenance ;
+#   5. plus aucune exception de webhook de paiement (D42-52, aucun prestataire) : tout chemin
+#      /api/payment/webhook/… sans témoin est en maintenance (contrôlé avec le public, point 2) ;
 #   6. Sec-Fetch-Site: same-origin sans témoin (en-tête forgeable, risque PP1) : maintenance, quel
 #      que soit Sec-Fetch-Mode ; avec le témoin : relayé ;
 #   7. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
@@ -164,9 +164,8 @@ check "public : CSP sans script, style par l'empreinte de la page (sha256-$style
 	test "$(hdr "$work/h-pub" Content-Security-Policy)" = "default-src 'none'; style-src 'sha256-$style'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 check "page de maintenance : ni script ni ressource externe" bash -c "! grep -qiE '<script|src=|href=|@import|url\\(' '$here/maintenance.html'"
 for r in "GET /api/captcha" "POST /api/shares" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
-	"POST /API/PAYMENT/WEBHOOK/NOWPAYMENTS" "GET /api/payment/webhook/nowpayments" "POST /api/payment/webhook/faux" \
-	"POST /api/payment/webhook/nowpayments/x" "POST /api/payment/webhook/nowpaymentsx" \
-	"POST /api/payment/webhook/stripe" "POST /api/payment/webhook/paypal" "GET /acces/$faux" "GET /acces/${jeton^^}" \
+	"POST /api/payment/webhook/btcpay" "GET /api/payment/webhook/btcpay" "POST /api/payment/webhook/faux" \
+	"POST /api/payment/order" "GET /acces/$faux" "GET /acces/${jeton^^}" \
 	"GET /acces/${jeton%?}" "GET /acces/" "GET /acces/$jeton/x" "GET /x/acces/$jeton"; do
 	read -r m p <<<"$r"
 	check "public, $m ${p:0:40} : 503 maintenance" test "$(maint c1 -X "$m" "$P$p")" = 503-maintenance
@@ -216,10 +215,6 @@ check "jeton vide dans la configuration : en-tête vide → 503" test "$(maint c
 check "jeton vide dans la configuration : témoin vide → 503" test "$(maint cv -H "Cookie: __Host-shh_preprod=" "$V/")" = 503-maintenance
 check "jeton vide dans la configuration : /acces/ → 503, aucun témoin" \
 	bash -c "test \"\$(curl -sS --noproxy '*' --max-time 20 --cacert '$work/d-v/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_httpsv:127.0.0.1' -D '$work/h-v' -o /dev/null -w '%{http_code}' '$V/acces/')\" = 503 && ! grep -qi '^set-cookie:' '$work/h-v'"
-
-# --- 5. Webhooks ----------------------------------------------------------------------------------
-c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/payment/webhook/nowpayments"
-check "webhook nowpayments (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/payment/webhook/nowpayments\$' '$work/b-wh'"
 
 # --- 6. Sec-Fetch-Site ne suffit pas (risque PP1) ------------------------------------------------
 # Le site envoie tout en credentials: "same-origin" : ses appels portent le témoin.

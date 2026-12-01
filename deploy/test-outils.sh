@@ -127,11 +127,6 @@ format_ko() { # <nom> <valeur> <motif attendu>
 		[ -z "$2" ] || ! grep -qF -- "$2" <<<"$m" || ko "format $1 : la valeur est dans le message"
 	fi
 }
-format_ok shh_nowpayments_cle ABC1DEF-GHI2JKL-MNO3PQR-STU4VWX
-format_ko shh_nowpayments_cle ABC1DEFGHI2JKLMNO3PQR "NOWPayments"
-format_ko shh_nowpayments_cle "ABC1DEF GHI2JKL-MNO3PQR" "espace"
-format_ok shh_nowpayments_ipn AbCdEfGhIjKlMnOpQrStUvWx
-format_ko shh_nowpayments_ipn court "IPN"
 format_ok alerte_smtp_mdp 'mot de passe: avec $ et ;'
 format_ko alerte_smtp_mdp 'avec"guillemet' "guillemet"
 format_ko alerte_smtp_mdp 'avec\barre' "barre oblique"
@@ -140,20 +135,23 @@ format_ko alerte_smtp_mdp "" "vide"
 format_ok alerte_github_jeton github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234
 format_ko alerte_github_jeton ghp_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ "classique"
 format_ko alerte_github_jeton jeton_court "fine-grained"
+format_ko alerte_github_jeton "github_pat_11ABCDEFG0123456789 abcdefghij" "espace"
 format_ko shh_turn_secret abcdefabcdefabcdef "inconnu"
 format_ko shh_stripe_cle sk_live_51AbcdEFGhij0123456789 "inconnu"
 format_ko shh_paypal_secret EKx-0123456789_abcdefghijABCDEFGHIJ "inconnu"
+format_ko shh_nowpayments_cle ABC1DEF-GHI2JKL-MNO3PQR-STU4VWX "inconnu"
+format_ko shh_nowpayments_ipn AbCdEfGhIjKlMnOpQrStUvWx "inconnu"
 
-# fiche_secret : emplacements et droits attendus (README §12.2, §13.2, §14, §15, §4).
+# fiche_secret : emplacements et droits attendus (README §12.2, §14, §15, §4).
 secrets=$work/vol/secrets
-fiche_secret shh_nowpayments_cle && [ "$s_fichier $s_proprio $s_mode" = "$secrets/shh_nowpayments_cle 65532:65532 400" ] ||
-	ko "fiche shh_nowpayments_cle : $s_fichier $s_proprio $s_mode"
+fiche_secret shh_comptes_cle && [ "$s_fichier $s_proprio $s_mode" = "$secrets/shh_comptes_cle 65532:65532 400" ] ||
+	ko "fiche shh_comptes_cle : $s_fichier $s_proprio $s_mode"
 fiche_secret alerte_smtp_mdp && [ "$s_fichier $s_proprio $s_mode" = "/etc/shhdrop/alerte_smtp_mdp 0:0 600" ] ||
 	ko "fiche alerte_smtp_mdp : $s_fichier $s_proprio $s_mode"
 fiche_secret preprod-jeton && [ "$s_fichier" = "$PREPROD_JETON_FICHIER" ] || ko "fiche preprod-jeton : $s_fichier"
 grep -qF '/etc/shhdrop/alerte_smtp_mdp' "$here/alerte.sh" || ko "alerte.sh ne lit plus /etc/shhdrop/alerte_smtp_mdp"
 fiche_secret inconnu && ko "fiche : nom inconnu accepté"
-for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret; do
+for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn; do
 	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
 done
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do fiche_secret "$n" || ko "fiche $n absente"; done
@@ -212,15 +210,15 @@ ecrire_secret "$work/ouvert/s" "$moi_g" 400 0 "x" 2>/dev/null && ko "ecrire_secr
 [ "$(etat_secret "$d/rien" "$moi_g" 400)" = absent ] || ko "etat_secret : absent"
 [[ "$(etat_secret "$d/s" "$moi_g" 600)" == "mal réglé"* ]] || ko "etat_secret : mauvais droits"
 mkdir -p "$secrets"
-printf 'VALEURLISTE0123456789\n' >"$secrets/shh_nowpayments_ipn"
-chmod 0400 "$secrets/shh_nowpayments_ipn"
+printf 'VALEURLISTE0123456789\n' >"$secrets/shh_salons_cle"
+chmod 0400 "$secrets/shh_salons_cle"
 l=$(liste_secrets 1)
-grep -qE '^  shh_nowpayments_cle +absent ' <<<"$l" || ko "liste : shh_nowpayments_cle absent"
-grep -qE '^  shh_nowpayments_ipn +(présent|mal réglé)' <<<"$l" || ko "liste : shh_nowpayments_ipn"
+grep -qE '^  shh_comptes_cle +absent ' <<<"$l" || ko "liste : shh_comptes_cle absent"
+grep -qE '^  shh_salons_cle +(présent|mal réglé)' <<<"$l" || ko "liste : shh_salons_cle"
 grep -q VALEURLISTE <<<"$l" && ko "liste : valeur affichée"
-grep -qE '^  shh_nowpayments_cle +inconnu' <<<"$(liste_secrets 0)" || ko "liste : volume fermé non dit"
+grep -qE '^  shh_comptes_cle +inconnu' <<<"$(liste_secrets 0)" || ko "liste : volume fermé non dit"
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do grep -qE "^  $n " <<<"$l" || ko "liste : $n absent"; done
-grep -qiE 'stripe|paypal' <<<"$l" && ko "liste : Stripe ou PayPal (retirés) encore listés"
+grep -qiE 'stripe|paypal|nowpayments' <<<"$l" && ko "liste : ancien prestataire de paiement (retiré) encore listé"
 
 # --- 3. contexte_du_commit : fichiers suivis du commit, rien d'autre ----------------------------
 g=$work/depot
@@ -348,20 +346,23 @@ chmod 0644 "$D/.env"
 pty() { python3 -I "$W/pty.py" "$@"; }
 o=$W/o
 # secret.sh
-pty "$D/secret.sh" shh_nowpayments_cle -- "Valeur : " VALEURFORME0123456789 "confirmer : " VALEURFORME0123456789 >"$o-forme" 2>&1; echo $? >"$o-forme.code"
+GH=github_pat_11ABCDEFG0123456789_VALEURTEST_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTU
+GH2=github_pat_11ABCDEFG0123456789_VALEURREMPL_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS
+pty "$D/secret.sh" alerte_github_jeton -- "Valeur : " VALEURFORME0123456789 "confirmer : " VALEURFORME0123456789 >"$o-forme" 2>&1; echo $? >"$o-forme.code"
 pty "$D/secret.sh" shh_stripe_cle -- >"$o-retire" 2>&1; echo $? >"$o-retire.code"
-pty "$D/secret.sh" shh_nowpayments_cle -- "Valeur : " ABC1DEF-VALEURTEST-MNO3PQR "confirmer : " ABC1DEF-VALEURAUTRE-MNO3PQR >"$o-diff" 2>&1; echo $? >"$o-diff.code"
-pty "$D/secret.sh" shh_nowpayments_cle -- "Valeur : " " ABC1DEF-VALEURTEST-MNO3PQR " "confirmer : " ABC1DEF-VALEURTEST-MNO3PQR >"$o-bon" 2>&1; echo $? >"$o-bon.code"
-stat -c '%u:%g %a' "$W/vol/secrets/shh_nowpayments_cle" >"$o-bon.stat" 2>&1
-cat "$W/vol/secrets/shh_nowpayments_cle" >"$o-bon.contenu" 2>&1
-pty "$D/secret.sh" shh_nowpayments_cle -- >"$o-encore" 2>&1; echo $? >"$o-encore.code"
-cat "$W/vol/secrets/shh_nowpayments_cle" >"$o-encore.contenu" 2>&1
-pty "$D/secret.sh" --remplacer shh_nowpayments_cle -- "Valeur : " ABC1DEF-VALEURREMPL-MNO3PQR "confirmer : " ABC1DEF-VALEURREMPL-MNO3PQR >"$o-rempl" 2>&1; echo $? >"$o-rempl.code"
-cat "$W/vol/secrets/shh_nowpayments_cle" >"$o-rempl.contenu" 2>&1
+pty "$D/secret.sh" shh_nowpayments_cle -- >"$o-retire2" 2>&1; echo $? >"$o-retire2.code"
+pty "$D/secret.sh" alerte_github_jeton -- "Valeur : " "$GH" "confirmer : " "${GH}x" >"$o-diff" 2>&1; echo $? >"$o-diff.code"
+pty "$D/secret.sh" alerte_github_jeton -- "Valeur : " " $GH " "confirmer : " "$GH" >"$o-bon" 2>&1; echo $? >"$o-bon.code"
+stat -c '%u:%g %a' /etc/shhdrop/alerte_github_jeton >"$o-bon.stat" 2>&1
+cat /etc/shhdrop/alerte_github_jeton >"$o-bon.contenu" 2>&1
+pty "$D/secret.sh" alerte_github_jeton -- >"$o-encore" 2>&1; echo $? >"$o-encore.code"
+cat /etc/shhdrop/alerte_github_jeton >"$o-encore.contenu" 2>&1
+pty "$D/secret.sh" --remplacer alerte_github_jeton -- "Valeur : " "$GH2" "confirmer : " "$GH2" >"$o-rempl" 2>&1; echo $? >"$o-rempl.code"
+cat /etc/shhdrop/alerte_github_jeton >"$o-rempl.contenu" 2>&1
 pty "$D/secret.sh" alerte_smtp_mdp -- "Valeur : " "VALEURSMTP mdp" "confirmer : " "VALEURSMTP mdp" >"$o-smtp" 2>&1; echo $? >"$o-smtp.code"
 stat -c '%u:%g %a' /etc/shhdrop/alerte_smtp_mdp >"$o-smtp.stat" 2>&1
 cat /etc/shhdrop/alerte_smtp_mdp >"$o-smtp.contenu" 2>&1
-printf 'VALEURTUYAU0123456789\nVALEURTUYAU0123456789\n' | "$D/secret.sh" shh_nowpayments_ipn >"$o-tuyau" 2>&1; echo $? >"$o-tuyau.code"
+printf 'VALEURTUYAU0123456789\nVALEURTUYAU0123456789\n' | "$D/secret.sh" alerte_smtp_mdp >"$o-tuyau" 2>&1; echo $? >"$o-tuyau.code"
 pty "$D/secret.sh" shh_turn_secret -- >"$o-tire" 2>&1; echo $? >"$o-tire.code"
 pty "$D/secret.sh" --liste -- >"$o-liste" 2>&1; echo $? >"$o-liste.code"
 # secrets_auto (commun.sh, comme preflight l'appelle) : tout tiré, puis tout présent.
@@ -378,7 +379,8 @@ touch "$W/vol/data/comptes.db"
 auto "$o-auto3.jeton" >"$o-auto3" 2>&1; echo $? >"$o-auto3.code"
 [ ! -e "$W/vol/secrets/shh_comptes_cle" ]; echo $? >"$o-auto3.absente"
 mv "$W/cle-de-cote" "$W/vol/secrets/shh_comptes_cle"
-# Stripe et PayPal retirés : un ancien secret ou une ancienne variable fait refuser (commun.sh).
+# Anciens prestataires (Stripe et PayPal, D42-44 ; NOWPayments, D42-52) : un ancien secret ou une
+# ancienne variable fait refuser (commun.sh).
 retire() { (cd "$D" && here=$PWD jeton_preprod=sans bash -c '. ./commun.sh && refuser_secrets_retires'); }
 retire >"$o-ret0" 2>&1; echo $? >"$o-ret0.code"
 printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_paypal_secret"
@@ -393,10 +395,21 @@ sed -i '/^SHH_PAYPAL_PLANS=/d' "$D/.env"
 printf 'SHH_STRIPE_TAXE=1\n' >>"$D/.env"
 retire >"$o-ret4" 2>&1; echo $? >"$o-ret4.code"
 sed -i '/^SHH_STRIPE_TAXE=/d' "$D/.env"
+printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_nowpayments_ipn"
+retire >"$o-ret7" 2>&1; echo $? >"$o-ret7.code"
+rm -f "$W/vol/secrets/shh_nowpayments_ipn"
+ln -s /dev/null "$W/vol/secrets/shh_nowpayments_cle"
+retire >"$o-ret8" 2>&1; echo $? >"$o-ret8.code"
+rm -f "$W/vol/secrets/shh_nowpayments_cle"
+printf 'SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle\n' >>"$D/.env"
+retire >"$o-ret9" 2>&1; echo $? >"$o-ret9.code"
+sed -i '/^SHH_NOWPAYMENTS_CLE_FILE=/d' "$D/.env"
 # Mise à jour depuis une version d'avant D42-44 : l'ancien script exportait SHH_HOTE_STRIPE et
 # SHH_HOTE_PAYPAL avant de relancer celui du commit vérifié. Hérités de l'environnement, ils ne
 # font pas refuser (constaté sur le serveur le 1er décembre) ; posés dans deploy/.env, si.
-SHH_HOTE_STRIPE=api.stripe.com SHH_HOTE_PAYPAL=api-m.paypal.com retire >"$o-ret5" 2>&1; echo $? >"$o-ret5.code"
+SHH_HOTE_STRIPE=api.stripe.com SHH_HOTE_PAYPAL=api-m.paypal.com SHH_HOTE_NOWPAYMENTS=api.nowpayments.io \
+	SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle SHH_NOWPAYMENTS_IPN_FILE=/run/secrets/shh_nowpayments_ipn \
+	retire >"$o-ret5" 2>&1; echo $? >"$o-ret5.code"
 printf 'SHH_HOTE_PAYPAL=api-m.paypal.com\n' >>"$D/.env"
 retire >"$o-ret6" 2>&1; echo $? >"$o-ret6.code"
 sed -i '/^SHH_HOTE_PAYPAL=/d' "$D/.env"
@@ -422,25 +435,28 @@ EOF
 		[ "$(code "$1")" = "$2" ] || ko "$1 : code $(code "$1") (attendu $2) : $(tr -d '\r' <"$o-$1")"
 		grep -qF -- "$3" "$o-$1" || ko "$1 : « $3 » absent de : $(tr -d '\r' <"$o-$1")"
 	}
-	attendu forme 1 "clé d'API NOWPayments attendue"
+	GH=github_pat_11ABCDEFG0123456789_VALEURTEST_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTU
+	GH2=github_pat_11ABCDEFG0123456789_VALEURREMPL_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS
+	attendu forme 1 "jeton GitHub « fine-grained » attendu"
 	attendu retire 2 "nom inconnu"
+	attendu retire2 2 "nom inconnu"
 	attendu diff 1 "les deux saisies diffèrent"
-	attendu bon 0 "Enregistré : shh_nowpayments_cle"
-	[ "$(cat "$o-bon.stat")" = "65532:65532 400" ] || ko "secret.sh : droits $(cat "$o-bon.stat")"
-	[ "$(cat "$o-bon.contenu")" = ABC1DEF-VALEURTEST-MNO3PQR ] || ko "secret.sh : contenu écrit faux"
+	attendu bon 0 "Enregistré : alerte_github_jeton"
+	[ "$(cat "$o-bon.stat")" = "0:0 600" ] || ko "secret.sh : droits $(cat "$o-bon.stat")"
+	[ "$(cat "$o-bon.contenu")" = "$GH" ] || ko "secret.sh : contenu écrit faux"
 	attendu encore 1 "existe déjà"
-	[ "$(cat "$o-encore.contenu")" = ABC1DEF-VALEURTEST-MNO3PQR ] || ko "secret.sh : secret existant écrasé"
-	attendu rempl 0 "Enregistré : shh_nowpayments_cle"
-	[ "$(cat "$o-rempl.contenu")" = ABC1DEF-VALEURREMPL-MNO3PQR ] || ko "secret.sh --remplacer : non remplacé"
-	grep -q "À faire aussi : sudo deploy/secret.sh shh_nowpayments_ipn" "$o-rempl" || ko "secret.sh : second secret de NOWPayments non rappelé"
+	[ "$(cat "$o-encore.contenu")" = "$GH" ] || ko "secret.sh : secret existant écrasé"
+	attendu rempl 0 "Enregistré : alerte_github_jeton"
+	[ "$(cat "$o-rempl.contenu")" = "$GH2" ] || ko "secret.sh --remplacer : non remplacé"
 	attendu smtp 0 "Enregistré : alerte_smtp_mdp"
 	[ "$(cat "$o-smtp.stat")" = "0:0 600" ] || ko "secret.sh smtp : droits $(cat "$o-smtp.stat")"
 	[ "$(cat "$o-smtp.contenu")" = "VALEURSMTP mdp" ] || ko "secret.sh smtp : contenu faux"
 	attendu tuyau 1 "saisie au clavier exigée"
 	attendu tire 1 "tiré par la machine"
 	attendu liste 0 "Secrets (valeurs jamais affichées)"
-	grep -qE '^  shh_nowpayments_cle +présent' "$o-liste" || ko "--liste : shh_nowpayments_cle non présent"
-	grep -qE '^  shh_nowpayments_ipn +absent' "$o-liste" || ko "--liste : shh_nowpayments_ipn non absent"
+	grep -qE '^  alerte_github_jeton +présent' "$o-liste" || ko "--liste : alerte_github_jeton non présent"
+	grep -qE '^  shh_comptes_cle +absent' "$o-liste" || ko "--liste : shh_comptes_cle non absent"
+	grep -q "aucun prestataire, BTCPay Server à venir" "$o-liste" || ko "--liste : paiement sans prestataire non dit"
 	grep -qE '^  alerte_smtp_mdp +présent' "$o-liste" || ko "--liste : alerte_smtp_mdp non présent"
 	attendu auto1 0 "compte : clé du serveur : créé"
 	grep -qx "appels : secret du relais : créé" "$o-auto1" || ko "secrets_auto : relais non créé ($(cat "$o-auto1"))"
@@ -466,6 +482,9 @@ EOF
 	attendu ret4 1 "SHH_STRIPE_TAXE ne sert plus"
 	[ "$(code ret5)" = 0 ] || ko "variables héritées d'une ancienne version : refus à tort ($(cat "$o-ret5"))"
 	attendu ret6 1 "SHH_HOTE_PAYPAL ne sert plus"
+	attendu ret7 1 "shh_nowpayments_ipn ne sert plus (NOWPayments est retiré"
+	attendu ret8 1 "shh_nowpayments_cle ne sert plus"
+	attendu ret9 1 "SHH_NOWPAYMENTS_CLE_FILE ne sert plus"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
 	jt=$(tr -d '\r' <"$o-admin" | sed -nE 's/^  ([0-9a-f]{64})$/\1/p')

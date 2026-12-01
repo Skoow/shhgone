@@ -30,12 +30,12 @@ mode_jeton=${jeton_preprod:-lire}
 case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
 
 [ -f .env ] || die "deploy/.env absent (copier deploy/env.example et l'adapter)"
-# Hôtes des relais de Stripe et de PayPal : une version d'avant D42-44 les exportait elle-même
-# avant de relancer le script du commit vérifié (preprod.sh, deploy.sh). Hérités de ce
-# processus, ils ne viennent pas de deploy/.env : oubliés ici, pour que le refus plus bas ne
-# vise que ce que deploy/.env pose réellement (constaté le 1er décembre sur le serveur :
-# « SHH_HOTE_PAYPAL ne sert plus » alors que deploy/.env ne le contenait pas).
-unset SHH_HOTE_STRIPE SHH_HOTE_PAYPAL
+# Hôtes et chemins des anciens prestataires (retirés : D42-44, puis D42-52) : une version
+# d'avant les exportait elle-même avant de relancer le script du commit vérifié (preprod.sh,
+# deploy.sh). Hérités de ce processus, ils ne viennent pas de deploy/.env : oubliés ici, pour que
+# le refus plus bas ne vise que ce que deploy/.env pose réellement (constaté le 1er décembre sur
+# le serveur : « SHH_HOTE_PAYPAL ne sert plus » alors que deploy/.env ne le contenait pas).
+unset SHH_HOTE_STRIPE SHH_HOTE_PAYPAL SHH_HOTE_NOWPAYMENTS SHH_NOWPAYMENTS_CLE_FILE SHH_NOWPAYMENTS_IPN_FILE
 # Lu en NOM=valeur, jamais exécuté ; refusé s'il n'est pas à root ou modifiable par d'autres
 # (lire-env.sh). Toutes ses variables sont exportées, comme avant.
 # shellcheck source=deploy/lire-env.sh
@@ -117,8 +117,10 @@ comptes=$(sed -nE 's/^ +SHH_COMPTES: "([01])"$/\1/p' compose.yaml)
 for v in $(compgen -v); do
 	case $v in
 	SHH_SMTP_* | SHH_MAIL_FROM) die "deploy/.env : $v ne sert plus (le compte se crée par passkey) : l'ôter (README §12)" ;;
-	# Stripe et PayPal retirés (1er décembre 2026, D42-44) : même règle.
+	# Anciens prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments par
+	# D42-52, 1er décembre 2026) : même règle.
 	SHH_STRIPE_* | SHH_PAYPAL_* | SHH_HOTE_STRIPE | SHH_HOTE_PAYPAL) die "deploy/.env : $v ne sert plus (Stripe et PayPal sont retirés) : l'ôter (README §13)" ;;
+	SHH_NOWPAYMENTS_* | SHH_HOTE_NOWPAYMENTS) die "deploy/.env : $v ne sert plus (NOWPayments est retiré) : l'ôter (README §13)" ;;
 	esac
 done
 # rp.id des passkeys = hôte de SHH_ORIGIN (https://SHH_DOMAIN) : définitif, le changer rend
@@ -130,10 +132,9 @@ profils=
 secrets=$SHH_DATA_ROOT/secrets
 
 # Paiement (README §13 ; conception du paiement §10) : interrupteurs dans compose.yaml
-# seulement. Un seul prestataire, NOWPayments (paiement unique en cryptomonnaie) : il est
-# configuré quand ses fichiers de secrets sont là ; ce script pose
-# alors ses chemins (…_FILE) et démarre son relais, vers l'hôte de son API (production ou bac à
-# sable). Tout ce qui vient de deploy/.env pour ces chemins et cet hôte est remplacé ici.
+# seulement. D42-52 : aucun prestataire (le BTCPay Server hébergé par nous reste à concevoir) ;
+# activé, le paiement n'ouvre que les pass, les jetons anonymes, les accès offerts et la
+# révocation à la main ; rien n'est vendu, aucun relais ni secret.
 # une_ligne <variable> : valeur "0" ou "1" de l'unique ligne de compose.yaml, écrite
 # « <variable>: "${<variable>_SERVI:-0}" » (ou 1) : le chiffre est la valeur de production, commitée ;
 # <variable>_SERVI est posée par ce script seulement (plus bas).
@@ -150,8 +151,8 @@ for v in SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI; do
 	[ -z "${!v+x}" ] || die "deploy/.env : $v est posée par deploy.sh seulement : l'ôter (préproduction : SHH_PREPROD_PAIEMENT, README §15)"
 done
 # Préproduction seulement (README §15) : SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de
-# deploy/.env remplacent les valeurs de compose.yaml, pour essayer le bac à sable du
-# prestataire derrière la barrière, sans commit. Hors préproduction, leur présence est refusée :
+# deploy/.env remplacent les valeurs de compose.yaml, pour essayer le paiement (pass, jetons,
+# accès offerts) derrière la barrière, sans commit. Hors préproduction, leur présence est refusée :
 # à l'ouverture, rien ne reste ouvert en douce.
 for v in SHH_PREPROD_PAIEMENT SHH_PREPROD_PAIEMENT_ESSAI; do
 	[ -n "${!v+x}" ] || continue
@@ -162,30 +163,12 @@ if [ "$preprod" = 1 ]; then
 	paiement=${SHH_PREPROD_PAIEMENT:-$paiement}
 	essai=${SHH_PREPROD_PAIEMENT_ESSAI:-$essai}
 fi
-# Verrou : en essai, un paiement fictif du bac à sable « paie » ; le site n'est donc
-# jamais public dans ce mode.
+# Verrou : la base d'essai (paiements.db marquée « essai ») n'est jamais servie au public.
 if [ "$essai" = 1 ] && [ "$preprod" != 1 ]; then
-	die "SHH_PAIEMENT_ESSAI=1 (bac à sable : un paiement fictif « paie ») exige la barrière de préproduction (SHH_PREPROD=1, README §13.4, §15)"
+	die "SHH_PAIEMENT_ESSAI=1 (essai) exige la barrière de préproduction (SHH_PREPROD=1, README §15)"
 fi
 SHH_PAIEMENT_SERVI=$paiement SHH_PAIEMENT_ESSAI_SERVI=$essai
 export SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI
-SHH_HOTE_NOWPAYMENTS=api.nowpayments.io
-if [ "$essai" = 1 ]; then
-	SHH_HOTE_NOWPAYMENTS=api-sandbox.nowpayments.io
-fi
-export SHH_HOTE_NOWPAYMENTS
-# present <fichier de secrets/> : là (lien symbolique compris : refusé ensuite par preflight).
-present() { [ -e "$secrets/$1" ] || [ -L "$secrets/$1" ]; }
-avec_nowpayments=0
-if [ "$paiement" = 1 ]; then
-	if present shh_nowpayments_cle || present shh_nowpayments_ipn; then avec_nowpayments=1; fi
-fi
-SHH_NOWPAYMENTS_CLE_FILE="" SHH_NOWPAYMENTS_IPN_FILE=""
-if [ "$avec_nowpayments" = 1 ]; then
-	profils=${profils:+$profils,}paiement-nowpayments
-	SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle SHH_NOWPAYMENTS_IPN_FILE=/run/secrets/shh_nowpayments_ipn
-fi
-export SHH_NOWPAYMENTS_CLE_FILE SHH_NOWPAYMENTS_IPN_FILE
 
 # Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
 # TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
@@ -316,14 +299,19 @@ dc() {
 }
 need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }
 
-# Anciens secrets de Stripe et de PayPal (retirés le 1er décembre 2026, D42-44) : comme l'ancien
-# mot de passe SMTP, un secret qui ne sert plus ne reste pas, paiement activé ou non. Appelé par
-# preflight (essayé par test-outils.sh).
+# Anciens secrets des prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments
+# par D42-52, 1er décembre 2026) : comme l'ancien mot de passe SMTP, un secret qui ne sert plus
+# ne reste pas, paiement activé ou non. Appelé par preflight (essayé par test-outils.sh).
 refuser_secrets_retires() {
 	local f
 	for f in shh_stripe_cle shh_stripe_webhook shh_paypal_secret; do
 		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
 			die "$secrets/$f ne sert plus (Stripe et PayPal sont retirés) : l'effacer (shred -u), puis révoquer cette clé chez le prestataire (README §13)"
+		fi
+	done
+	for f in shh_nowpayments_cle shh_nowpayments_ipn; do
+		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
+			die "$secrets/$f ne sert plus (NOWPayments est retiré ; paiement : aucun prestataire, BTCPay Server à venir) : l'effacer (shred -u), puis révoquer cette clé chez NOWPayments (README §13)"
 		fi
 	done
 }
@@ -371,7 +359,6 @@ preflight() {
 		die "$secrets/shh_smtp_mdp ne sert plus (le compte se crée par passkey) : l'effacer (shred -u), puis révoquer ce mot de passe chez le fournisseur (README §12)"
 	fi
 	refuser_secrets_retires
-	local f
 	if [ "$paiement" = 1 ]; then
 		[ -n "${SHH_TVA:-}" ] || die "paiement activé : SHH_TVA manque dans deploy/.env (franchise ou france, README §13)"
 		# D42-44 : la crypto, seul moyen de paiement, n'est pas vendue sous le régime OSS (une seule
@@ -382,14 +369,11 @@ preflight() {
 		# sur le dépôt d'où part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
 		if [ "${essai:-0}" != 1 ] && [ -f "${here:-.}/../web/src/paiement/note.ts" ] &&
 			grep -q 'À COMPLÉTER' "${here:-.}/../web/src/paiement/note.ts"; then
-			die "paiement réel refusé : les mentions du vendeur de la note de vente sont encore « [À COMPLÉTER] » (web/src/paiement/note.ts, README §13.5)"
+			die "paiement réel refusé : les mentions du vendeur de la note de vente sont encore « [À COMPLÉTER] » (web/src/paiement/note.ts, README §13)"
 		fi
-		[ "$avec_nowpayments" = 1 ] ||
-			die "paiement activé : prestataire absent (fichiers shh_nowpayments_cle et shh_nowpayments_ipn dans $secrets, README §13)"
-		for f in shh_nowpayments_cle shh_nowpayments_ipn; do
-			[ -f "$secrets/$f" ] && [ ! -L "$secrets/$f" ] && [ "$(stat -c '%u %a' "$secrets/$f")" = "65532 400" ] ||
-				die "$secrets/$f absent ou mal réglé : fichier du compte 65532, droits 0400 (README §13)"
-		done
+		# D42-52 : rien n'est vendu (aucun prestataire) ; dit, sans bloquer : le paiement activé
+		# sert aux accès offerts et aux jetons anonymes.
+		echo "paiement : aucun prestataire, BTCPay Server à venir (pass, jetons et accès offerts seulement ; aucune vente)" >&2
 	fi
 	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
 	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
@@ -581,10 +565,9 @@ mettre_en_service() {
 	fi
 	echo "installation de $new"
 	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
-	# Relais du prestataire absent ou paiement désactivé : celui d'une activation précédente ne
-	# doit pas rester (un service hors profil n'est pas un « orphelin » pour --remove-orphans ;
-	# les anciens relais SMTP, Stripe et PayPal, retirés de compose.yaml, le sont).
-	if [ "$avec_nowpayments" = 0 ]; then dc "$new" rm -sf relais-nowpayments >/dev/null 2>&1 || true; fi
+	# Appels coupés : le relais d'une activation précédente ne doit pas rester (un service hors
+	# profil n'est pas un « orphelin » pour --remove-orphans ; les anciens relais SMTP et de
+	# paiement, retirés de compose.yaml, le sont).
 	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
 	if check "$new" "$new_v"; then
 		if [ "$new" != "$cur" ]; then

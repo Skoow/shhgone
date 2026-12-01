@@ -10,11 +10,11 @@ import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { sendShare } from "./open-helpers";
-import { passPaye } from "./pass-helpers";
+import { passOffert } from "./pass-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
-  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, paiement: { ipnNOWPayments: "ipn-e2e-partages" }, env: { SHH_STATIC_DIR: site } }),
+  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, paiement: true, env: { SHH_STATIC_DIR: site } }),
 });
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", actionTimeout: 30_000, viewport: async ({ isMobile }, use) => use(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }) });
 test.setTimeout(240_000);
@@ -164,7 +164,7 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
 });
 
 test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
-  await passPaye(page, shh);
+  await passOffert(page, shh);
   const pseudo = `Lea${randomBytes(3).toString("hex")}`;
   await inscrire(page, shh.origin, pseudo, isMobile);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
@@ -220,23 +220,26 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
 
-  // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'offre payée.
+  // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'accès offert.
   await aller(page, "/account");
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ok", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
-  // Paiement unique pour un mois (aide passPaye) : l'offre et sa date de fin, rien à gérer.
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}$/);
+  // Accès offert Pro pour 30 jours (aide passOffert, D42-52 : aucune vente) : l'offre, rien à
+  // gérer. La page d'accès offert ne garde pas l'état lu : la date de fin n'est connue sur
+  // l'appareil qu'après une lecture de l'état (une fois par jour).
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert (jusqu'au \d{1,2} \S+ \d{4}|\(date de fin inconnue sur cet appareil\))$/);
   await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();
-  await expect(page.locator("[data-delete-sub-item]")).toContainText("Votre offre Plus\u202f: désactivée sur notre serveur");
+  await expect(page.locator("[data-delete-sub-item]")).toContainText("Votre accès offert Pro\u202f: désactivé sur notre serveur");
   await bouton(page, "Supprimer définitivement").click();
   const d = page.getByRole("dialog");
   await expect(d).toContainText("Supprimer définitivement votre compte");
   await expect(d.locator("[data-delete-dialog] li")).toHaveCount(3);
-  await expect(d).toContainText(/Votre offre Plus, valable jusqu'au \d{1,2} \S+ \d{4}, s'arrête aujourd'hui sur tous vos appareils\./);
-  await expect(d.locator("[data-delete-refund]")).toHaveText("Aucun remboursement possible.");
+  await expect(d).toContainText(/Votre accès offert Pro(, valable jusqu'au \d{1,2} \S+ \d{4},)? s'arrête aujourd'hui\./);
+  // Rien n'a été payé : aucune phrase sur les remboursements.
+  await expect(d.locator("[data-delete-refund]")).toHaveCount(0);
   await expect(d).not.toContainText(/[Tt]éléchargement/);
   await expect(d.getByRole("button", { name: "Supprimer mon compte" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
@@ -257,8 +260,8 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await shot(page, "pseudo-pris", isMobile);
 });
 
-test("offre payée et compte : rien à arrêter sur la carte (aucune requête d'arrêt), puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {
-  await passPaye(page, shh);
+test("accès offert et compte : rien à arrêter sur la carte (aucune requête d'arrêt), puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {
+  await passOffert(page, shh);
   await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   // Attendre la page de suite (création d'un salon) : sinon elle remplace la page Compte.
@@ -271,7 +274,7 @@ test("offre payée et compte : rien à arrêter sur la carte (aucune requête d'
   });
   await aller(page, "/account");
   const carte = page.locator("[data-carte-compte]");
-  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Plus jusqu'au \d{1,2} \S+ \d{4}$/);
+  await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert (jusqu'au \d{1,2} \S+ \d{4}|\(date de fin inconnue sur cet appareil\))$/);
   await expect(carte.locator("[data-carte-arret]")).toHaveCount(0);
   await expect(bouton(page, "Arrêter l'abonnement")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
@@ -284,7 +287,7 @@ test("offre payée et compte : rien à arrêter sur la carte (aucune requête d'
   });
   await bouton(page, "Supprimer le compte").click();
   await bouton(page, "Supprimer définitivement").click();
-  await expect(page.getByRole("dialog")).toContainText("Votre offre Plus");
+  await expect(page.getByRole("dialog")).toContainText("Votre accès offert Pro");
   await expect(page.getByRole("dialog")).not.toContainText(/abonnement|renouvel/i);
   await bouton(page, "Supprimer mon compte").click();
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });

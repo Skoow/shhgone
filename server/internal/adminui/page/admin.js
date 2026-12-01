@@ -205,7 +205,9 @@ function appels(e) {
 
 // ----- Paiement (SHH_PAIEMENT=1) -----
 
-const PRESTATAIRES = [['stripe', 'Stripe (carte)'], ['paypal', 'PayPal'], ['nowpayments', 'NOWPayments (crypto)']];
+// D42-52 : aucun prestataire (« non configuré ») tant que le BTCPay Server hébergé par nous
+// n'est pas en place.
+const PRESTATAIRES = [['crypto', 'Cryptomonnaie (BTCPay Server, à venir)']];
 
 function afficherPaiement(a) {
   suspendues = a.ventes_suspendues;
@@ -215,7 +217,6 @@ function afficherPaiement(a) {
   chiffre(p, 'Pass Pro valables', a.pass_pro);
   chiffre(p, 'Pass révoqués gardés', a.pass_revoques);
   chiffre(p, 'Accès offerts valables (à part)', a.acces_offerts);
-  chiffre(p, 'Abonnements qui se renouvellent', a.abonnements_renouveles);
   const c = $('commandes');
   vider(c);
   compte(c, 'Commandes récentes en attente (4 h)', a.commandes_recentes, a.commandes_recentes_max);
@@ -252,8 +253,7 @@ function afficherPaiement(a) {
     tb.append(tr);
   }
   $('revocations-main').textContent = 'Révocations à la main (shhdrop admin paiement revoquer) depuis le démarrage : ' +
-    nombre.format(a.revocations_a_la_main) + '. Renouvellements arrêtés après 12 mois sans jeton : ' +
-    nombre.format(a.renouvellements_arretes_inactifs ?? 0) + '.';
+    nombre.format(a.revocations_a_la_main) + '.';
   if (!armeVentes) boutonVentes();
 }
 

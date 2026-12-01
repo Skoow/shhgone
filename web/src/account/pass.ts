@@ -15,9 +15,8 @@ export function passEnEntree(g: PassGarde): EntreePrivee {
 
 /**
  * Pass lu dans le coffre ; null s'il est mal formé (ignoré, jamais une erreur de session). Une
- * entrée écrite avant D42-44 porte encore `renouvelle` (ignoré) et peut porter le moyen « carte »
- * ou « paypal » (accepté à la lecture, ORIGINES_PASS) : le pass n'est pas perdu. Une entrée
- * écrite avant D42-45 peut porter un lieu déclaré : ignoré à la lecture, plus jamais écrit.
+ * entrée écrite avant D42-44 porte encore `renouvelle` (ignoré). Une entrée écrite avant D42-45
+ * peut porter un lieu déclaré : ignoré à la lecture, plus jamais écrit. Origines : ORIGINES_PASS.
  */
 export function passDeEntree(e: EntreePrivee): PassGarde | null {
   try {

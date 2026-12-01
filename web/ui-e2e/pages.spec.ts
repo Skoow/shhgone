@@ -216,7 +216,7 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-means]")).toHaveCount(1);
   await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
   await expect(sum.locator("[data-once]")).toContainText("Paiement unique en cryptomonnaie");
-  expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|carte bancaire|PayPal|Stripe/i);
+  expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|carte bancaire/i);
   // Départ du compte à rebours à la première ouverture : annoncé « bientôt », pas encore codé.
   await expect(co.locator(".adds li").filter({ hasText: "première ouverture" })).toHaveText("Bientôt (pas encore disponible) : le compte à rebours pourra démarrer à la première ouverture");
   // Paiement pas ouvert sur ce serveur (sans SHH_PAIEMENT) : le bouton le dit, aucun prélèvement.

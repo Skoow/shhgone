@@ -90,12 +90,13 @@ type Evenement struct {
 	Devise  string
 }
 
-// Prestataire : un moyen de paiement, appels sortants et vérification des webhooks. Paiement
-// unique seulement (D42-44 : Stripe, PayPal et les abonnements retirés le 1er décembre 2026).
-// Implémentation : nowpayments.go (un BTCPay Server hébergé par nous le remplacera).
+// Prestataire : un moyen de paiement, création de la page de paiement et vérification des
+// webhooks. Paiement unique seulement (D42-44). Aucune implémentation aujourd'hui (D42-52) : le
+// BTCPay Server hébergé par nous, à concevoir, sera branché ici (avec sa route de webhook) ;
+// seuls les tests en posent un faux.
 type Prestataire interface {
 	Moyen() Moyen
-	Nom() string // « nowpayments » (chemin du webhook)
+	Nom() string // nom court du prestataire (chemin de son webhook, empreinte des références)
 	Creer(ctx context.Context, d Demande) (Session, error)
 	// Lire vérifie la signature (ErrSignature sinon) puis traduit le webhook en événements.
 	Lire(ctx context.Context, h http.Header, corps []byte) ([]Evenement, error)
@@ -105,10 +106,11 @@ type Prestataire interface {
 
 // Config du service.
 type Config struct {
-	DB           *sql.DB
-	Now          func() time.Time
-	Origine      string // SHH_ORIGIN
-	Regime       Regime
+	DB      *sql.DB
+	Now     func() time.Time
+	Origine string // SHH_ORIGIN
+	Regime  Regime
+	// Prestataires : aucun en production (D42-52 : aucune vente) ; les tests en posent un faux.
 	Prestataires []Prestataire
 	// Emetteur : issuer_name des jetons anonymes (hôte de SHH_ORIGIN) ; vide : pas de jetons.
 	Emetteur string
@@ -161,9 +163,10 @@ func (s *Service) nRecentes(now time.Time) int64 {
 	return n
 }
 
-// NewService : au moins un prestataire, chacun une seule fois.
+// NewService : chaque prestataire une seule fois ; aucun (D42-52) : rien n'est vendable, le
+// reste (pass, jetons, accès offerts, révocation à la main) fonctionne.
 func NewService(c Config) (*Service, error) {
-	if c.DB == nil || c.Now == nil || c.Origine == "" || c.Regime == 0 || len(c.Prestataires) == 0 {
+	if c.DB == nil || c.Now == nil || c.Origine == "" || c.Regime == 0 {
 		return nil, errors.New("paiement : configuration incomplète")
 	}
 	s := &Service{db: c.DB, now: c.Now, origine: c.Origine, regime: c.Regime}
@@ -186,7 +189,7 @@ func (s *Service) Jetons() *Jetons { return s.jetons }
 // Regime : régime de TVA choisi par l'exploitant (SHH_TVA).
 func (s *Service) Regime() Regime { return s.regime }
 
-// Moyens proposés : la crypto, ou aucun (régime OSS, voir vendable).
+// Moyens proposés : la crypto, ou aucun (aucun prestataire, D42-52 ; régime OSS, voir vendable).
 func (s *Service) Moyens() []Moyen {
 	if s.vendable(Crypto) {
 		return []Moyen{Crypto}

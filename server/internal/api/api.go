@@ -448,21 +448,17 @@ func (s *server) guard(next http.Handler) http.Handler {
 			writeErr(w, http.StatusInternalServerError, "internal")
 			return
 		}
-		webhook := isWebhook(r)
 		// Requête d'un autre site (Sec-Fetch-Site posé par le navigateur, jamais par un
 		// script) : refusée avant le limiteur, pour qu'un site tiers ne puisse pas faire
 		// consommer les quotas d'une adresse partagée par des POST « simples » (sans
 		// préflight). Sans l'en-tête (apps, curl, Caddy qui le retire) : rien ne change ; le
-		// type de contenu exigé des corps JSON (jsonType) couvre alors ce cas. Webhooks : appelés
-		// par les prestataires, pas par un navigateur.
-		if !webhook && crossSite(r) {
+		// type de contenu exigé des corps JSON (jsonType) couvre alors ce cas.
+		if crossSite(r) {
 			writeErr(w, http.StatusForbidden, "cross_site")
 			return
 		}
 		allowed := false
 		switch {
-		case webhook:
-			allowed = s.lim.AllowWebhook(ip)
 		case s.validSegmentToken(r):
 			allowed = s.lim.AllowSegment(ip)
 		default:
@@ -477,12 +473,6 @@ func (s *server) guard(next http.Handler) http.Handler {
 		r.Header.Del("X-Shh-Client-IP") // plus aucune lecture en aval
 		next.ServeHTTP(w, withIP(r, ip))
 	})
-}
-
-// isWebhook : webhook de paiement (POST /api/payment/webhook/{nom}), limité à part
-// (AllowWebhook), sans contrôle de Sec-Fetch-Site.
-func isWebhook(r *http.Request) bool {
-	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/payment/webhook/")
 }
 
 // crossSite : au moins un en-tête Sec-Fetch-Site vaut « cross-site ».
@@ -916,11 +906,12 @@ func ipOf(r *http.Request) netip.Addr {
 }
 
 // paiementFerme : GET /api/payment quand le paiement n'est pas ouvert : même forme que
-// l'offre, sans moyen ; le site la lit comme « paiement fermé ».
+// l'offre, sans moyen, vente « bientot » (D42-52) ; le site la lit comme « paiement fermé ».
 func paiementFerme(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		V       int      `json:"v"`
 		Moyens  []string `json:"moyens"`
+		Vente   string   `json:"vente"`
 		Bientot []string `json:"bientot"`
-	}{1, []string{}, []string{}})
+	}{1, []string{}, venteDe(nil), []string{}})
 }

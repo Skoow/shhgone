@@ -71,18 +71,17 @@ describe("note de vente", () => {
     expect(champ(f, "TVA")).toBe("0,00 €");
     expect(lignes(f).mentions[0]).toBe("TVA non applicable, art. 293 B du CGI.");
     expect(lignes(f).vendeur.some((x) => x.includes("TVA"))).toBe(false);
-    expect(champ(f, "Moyen de paiement")).toBe("cryptomonnaie (NOWPayments)");
+    expect(champ(f, "Moyen de paiement")).toBe("cryptomonnaie");
     expect(champ(f, "Total TTC")).toBe("200,00 €");
     expect(champ(f, "Pays déclaré")).toBeUndefined();
     expect(JSON.stringify(lignes(f))).not.toMatch(/pays|OSS|guichet/i);
   });
 
-  it("pass payé par un moyen retiré (D42-44) : la note dit ce moyen, sans rien affirmer de sa reconduction", () => {
-    const c = d({ moyen: "carte" });
-    expect(champ(c, "Moyen de paiement")).toBe("carte bancaire");
-    expect(champ(c, "Désignation")).toBe("Shhgone Plus, 1 mois");
-    expect(lignes(c).mentions.some((m) => m.includes("Paiement unique"))).toBe(false);
-    expect(champ(d({ moyen: "paypal" }), "Moyen de paiement")).toBe("PayPal");
+  it("paiement unique en cryptomonnaie, sans nom de prestataire (D42-52) ; aucune reconduction", () => {
+    const c = d({});
+    expect(champ(c, "Moyen de paiement")).toBe("cryptomonnaie");
+    expect(champ(c, "Désignation")).toBe("Shhgone Plus, 1 mois, paiement unique");
+    expect(lignes(c).mentions).toContain("Paiement unique : aucune reconduction, rien n'est prélevé ensuite.");
   });
 
   it("régime OSS (plus vendu par le serveur) : TVA à compléter, jamais un taux inventé, aucun pays", () => {

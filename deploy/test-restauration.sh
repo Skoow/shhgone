@@ -21,7 +21,7 @@
 #      de profil ; avec une autre clé du serveur aussi (depuis le compte par passkey, K_serveur ne
 #      sert plus qu'à l'unicité des pseudos : sa perte ne perd pas les comptes, conception §7.4) ;
 #   6. le pseudo n'est nulle part dans la base restaurée ni dans les sorties du serveur ;
-#   7. paiements.db (créée par le vrai serveur, SHH_PAIEMENT=1 en bac à sable, un pass factice) :
+#   7. paiements.db (créée par le vrai serveur, SHH_PAIEMENT=1 en essai, sans prestataire, un pass factice) :
 #      sauvegardée dans son propre fichier chiffré, sans l'empreinte du pass en clair ;
 #      restaurée (65532, 0600), pass gardé, clés de jetons effacées.
 #
@@ -265,14 +265,9 @@ check "avec une autre clé du serveur : connexion et récupération réussies (l
 arreter
 
 # --- 7. paiements.db ---------------------------------------------------------------------------------
-printf 'ABC1DEF-GHI2JKL-MNO3PQR-STU4VWX' >"$racine/secrets/nowpayments_cle"
-printf 'ipnDeRestauration0123456789' >"$racine/secrets/nowpayments_ipn"
-chown 65532:65532 "$racine/secrets/nowpayments_cle" "$racine/secrets/nowpayments_ipn"
-chmod 0400 "$racine/secrets/nowpayments_cle" "$racine/secrets/nowpayments_ipn"
 : >"$work/srv.stdout"
 env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
 	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 SHH_TVA=franchise \
-	SHH_NOWPAYMENTS_CLE_FILE="$racine/secrets/nowpayments_cle" SHH_NOWPAYMENTS_IPN_FILE="$racine/secrets/nowpayments_ipn" \
 	setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 	>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 pid_srv=$!

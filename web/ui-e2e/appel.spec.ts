@@ -6,7 +6,7 @@
 // connexion directe : paires de candidats « relay » des deux côtés), micro et caméra se coupent,
 // raccrocher retire la tuile chez les autres. Rien à installer : Go suffit (déjà exigé par les tests).
 // Appels réservés aux offres Plus et Pro : sans pass, « Appel audio » explique
-// « Réservé aux offres Plus et Pro » sans rien demander ; A, qui a un pass Plus payé (pass-helpers.ts),
+// « Réservé aux offres Plus et Pro » sans rien demander ; A, qui a un accès offert Pro (pass-helpers.ts),
 // lance l'appel avec un jeton anonyme (seule requête qui en porte un) ; B et C le rejoignent sans offre.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
-import { passPaye } from "./pass-helpers";
+import { passOffert } from "./pass-helpers";
 
 const SHHCHECK = fileURLToPath(new URL("../../deploy/shhcheck", import.meta.url));
 
@@ -84,12 +84,12 @@ const test = base.extend<{ relais: Relais }, { site: string; shhcheck: string }>
       rmSync(dir, { recursive: true, force: true });
     }
   },
-  // Paiement activé (bacs à sable, aucun appel sortant) : les appels sont réservés aux offres
+  // Paiement activé (sans prestataire, D42-52 ; aucun appel sortant) : les appels sont réservés aux offres
   // Plus et Pro ; sans paiement, le serveur ne les propose pas.
   shhServer: async ({ site, relais }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },
-      paiement: { ipnNOWPayments: "ipn-e2e-appel" },
+      paiement: true,
       env: { SHH_STATIC_DIR: site, SHH_TURN_URLS: relais.url, SHH_TURN_SECRET_FILE: relais.secretFile },
     }),
 });
@@ -194,10 +194,10 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   const r = randomBytes(4).toString("hex");
   await espionner(context);
 
-  // --- A range un pass Plus payé sur son appareil, crée son compte, puis le salon, et y entre ----------
+  // --- A range un accès offert Pro sur son appareil, crée son compte, puis le salon, et y entre -----
   // (Le pass est d'abord : il appartient à l'appareil, pas au compte, et la session du compte ne
-  // survit pas aux pages chargées par passPaye.)
-  await passPaye(page, shh);
+  // survit pas aux pages chargées par passOffert. D42-52 : aucune vente, seul l'accès offert existe.)
+  await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   await bouton(page, "Créer le salon").click();
@@ -246,7 +246,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     await capture(b.page, "appel-reserve");
     expect(demandes).toEqual([]);
 
-    // --- A (pass Plus) lance un appel vidéo ; B et C le voient et le rejoignent sans offre ----------
+    // --- A (accès offert Pro) lance un appel vidéo ; B et C le voient et le rejoignent sans offre ----------
     await bouton(page, "Appel vidéo").click();
     await expect(appel(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("En attente des autres participants…")).toBeVisible();

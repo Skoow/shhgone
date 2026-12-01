@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
-# §13.2, §13.4, §4 « Surveillance ») : clé et secret de NOWPayments, mot de
-# passe SMTP des alertes, jeton GitHub du bilan. En root, dans SA PROPRE fenêtre SSH (jamais depuis une session Claude) :
+# §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan (plus aucun secret
+# de prestataire de paiement depuis D42-52). En root, dans SA PROPRE fenêtre SSH (jamais depuis une session Claude) :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà
 #   sudo deploy/secret.sh --remplacer <nom>  remplace celui qui existe (passage du test au réel)
@@ -58,9 +58,9 @@ if [ "$liste" = 1 ]; then
 	echo "Secrets (valeurs jamais affichées) :"
 	liste_secrets "$volume"
 	if [ "$paiement" = 1 ]; then
-		echo "Paiement : activé ($([ "$essai" = 1 ] && echo "essai, clés de TEST" || echo "réel, clés RÉELLES"))."
+		echo "Paiement : activé ($([ "$essai" = 1 ] && echo "essai" || echo "réel")) ; aucun prestataire, BTCPay Server à venir (aucun secret)."
 	else
-		echo "Paiement : désactivé (ses secrets ne servent pas encore)."
+		echo "Paiement : désactivé."
 	fi
 	echo "Enregistrer : sudo deploy/secret.sh <nom>, dans votre propre fenêtre SSH."
 	exit 0
@@ -130,15 +130,6 @@ else
 	else
 		echo "Pris en compte à la prochaine installation (deploy.sh ou preprod.sh)."
 	fi
-	case $nom in
-	shh_nowpayments_cle | shh_nowpayments_ipn) autre=" shh_nowpayments_cle shh_nowpayments_ipn " ;;
-	*) autre= ;;
-	esac
-	for a in $autre; do
-		fiche_secret "$a"
-		[ "$(etat_secret "$s_fichier" "$s_proprio" "$s_mode")" = présent ] ||
-			echo "À faire aussi : sudo deploy/secret.sh $a (les deux vont ensemble)."
-	done
 fi
 # Nouvelle base d'intégrité (README, « Intégrité du serveur ») : un secret ajouté est un
 # changement voulu ; l'e-mail « Intégrité : base refaite » le liste (chemin seulement). Seulement

@@ -178,12 +178,13 @@ describe("Confidentialité : section paiement", () => {
     for (const comptes of [false, true]) {
       const t = section("fr", comptes);
       for (const re of [
-        /quand il est proposé/u,
+        // D42-52 : aucun paiement possible, BTCPay Server hébergé par nous plus tard.
+        /Aucun paiement n'est possible pour l'instant/u,
+        /Quand il sera proposé/u,
         /paiement unique en cryptomonnaie/u,
-        /page du prestataire NOWPayments/u,
-        /aucun de ses scripts/iu,
+        /serveur de paiement \(BTCPay Server\) hébergé par nous/u,
+        /aucun script tiers/iu,
         /registre public \(la chaîne de blocs\)/u,
-        /voit ce que vous lui donnez[^.]*votre adresse IP/u,
         /code à sens unique tiré du pass/u,
         /Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP/u,
         /jamais à vos partages/u,
@@ -212,12 +213,12 @@ describe("Confidentialité : section paiement", () => {
     for (const comptes of [false, true]) {
       const t = section("en", comptes);
       for (const re of [
-        /when it is offered/u,
+        /No payment is possible for now/u,
+        /When it is offered/u,
         /one-time payment in cryptocurrency/u,
-        /page of the provider NOWPayments/u,
-        /none of its scripts/iu,
+        /payment server \(BTCPay Server\) hosted by us/u,
+        /no third-party script/iu,
         /public ledger \(the blockchain\)/u,
-        /sees what you give it[^.]*your IP address/u,
         /one-way code derived from the pass/u,
         /Never your name, your email address, your country, the amount or your IP address/u,
         /never to your shares/u,
@@ -343,7 +344,9 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /2 ou 3 jours et 10 ouvertures/u,
         /2, 3 ou 7 jours et 20 ouvertures/u,
         /30 \(Plus\) ou 100 \(Pro\) par mois \(de date à date\)/u,
-        /de date à date, à partir du jour où le prestataire confirme/u,
+        /de date à date, à partir du jour où le paiement est confirmé/u,
+        /Paiement : pas encore possible/u,
+        /BTCPay Server, hébergé par nous/u,
         /14 jours pour vous rétracter/u,
         /case non cochée d'avance/u,
         /Paiement unique, sans reconduction : un achat donne une seule période/u,
@@ -365,6 +368,8 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
         /in cryptocurrency only/u,
+        /Payment: not possible yet/u,
+        /BTCPay Server, hosted by us/u,
         /“Download the sales receipt”/u,
         /The same price for everyone: your country is neither asked for nor kept/u,
         /includes French VAT if the seller is subject to it; otherwise no VAT is applied\. The sales receipt says which/u,
@@ -380,13 +385,14 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     // Libellés cités : ceux de l'interface.
     expect([fr["offers.ret.note"], fr["offers.title"]]).toEqual(["Télécharger la note de vente", "Offres"]);
     expect([en["offers.ret.note"], en["offers.title"]]).toEqual(["Download the sales receipt", "Plans"]);
-    // D42-44 : plus de carte, de PayPal, d'abonnement ni de renouvellement, sur aucune page, dans
-    // aucune langue (seule mention permise : « ce n'est pas un abonnement », « no automatic renewal »).
+    // D42-44, D42-52 : plus de carte, d'ancien prestataire, d'abonnement ni de renouvellement, sur
+    // aucune page, dans aucune langue (seule mention permise : « ce n'est pas un abonnement »,
+    // « no automatic renewal »).
     for (const lang of ["fr", "en"] as const)
       for (const comptes of [false, true])
         for (const nom of PAGES) {
           const t = pageTexte(infoPage(nom, lang, comptes));
-          expect(t, `${nom} ${lang}`).not.toMatch(/Stripe|PayPal|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
+          expect(t, `${nom} ${lang}`).not.toMatch(/prestataire|provider|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
           expect(t.replace(/Ce n'est pas un abonnement|It is not a subscription|no automatic renewal/gu, ""), `${nom} ${lang}`).not.toMatch(/abonnement|subscription|renouvellement de l'offre|se renouvelle|renews/iu);
         }
   });
@@ -402,7 +408,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     expect(service).toMatch(/gardePass {4}= 31 \* jourS/u);
     for (const comptes of [false, true]) {
       expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/non payée est effacée après 7 jours[^.]*180 jours après la fin de l'offre[^.]*31 jours après la fin/u);
-      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/NOWPayments est responsable de ses propres traitements/u);
+      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/gardées 10 ans comme la loi l'exige/u);
       expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/chiffrés de bout en bout[^.]*DTLS-SRTP/u);
       expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/en mémoire seulement ; rien n'est écrit sur disque/u);
       expect(bloc("confidentialite", "fr", "contact", comptes)).toMatch(/hébergée par OVH/u);

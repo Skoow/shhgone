@@ -23,14 +23,12 @@ const AAD = "shhdrop-pass/v1/";
  * tableau de bord, sans paiement ni note de vente : conception du paiement, « Accès offerts »).
  * Même valeur dans le coffre privé du compte (account/pass.ts) ; les apps la liront telle quelle.
  */
-export type OriginePass = Moyen | "offert" | AncienMoyen;
+export type OriginePass = Moyen | "offert";
 /**
- * Moyens retirés le 1er décembre 2026 (D42-44 : paiement unique en cryptomonnaie seulement).
- * Acceptés À LA LECTURE seulement, pour qu'un pass déjà gardé sur un appareil ou dans un coffre
- * de compte ne soit pas perdu ; aucune commande ne peut plus en porter (api.ts, Moyen).
+ * Origines lues. Les moyens retirés le 1er décembre 2026 (D42-44) ne sont plus acceptés, même à
+ * la lecture (D42-52) : aucun pass n'a jamais été vendu par eux (paiement jamais ouvert).
  */
-export type AncienMoyen = "carte" | "paypal";
-export const ORIGINES_PASS: readonly OriginePass[] = ["crypto", "offert", "carte", "paypal"];
+export const ORIGINES_PASS: readonly OriginePass[] = ["crypto", "offert"];
 
 export type PassGarde = {
   id: string;
@@ -114,9 +112,8 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
         const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
         pt.fill(0);
         const pass = typeof o.p === "string" ? unb64u(o.p) : null;
-        // Ancien enregistrement (avant D42-44) : son champ `renouvelle` est ignoré, son moyen
-        // « carte » ou « paypal » est accepté tel quel (ORIGINES_PASS) : le pass n'est pas perdu.
-        // Avant D42-45, il peut aussi porter un lieu déclaré : ignoré lui aussi.
+        // Ancien enregistrement (avant D42-44) : son champ `renouvelle` est ignoré. Avant
+        // D42-45, il peut aussi porter un lieu déclaré : ignoré lui aussi.
         if (
           pass === null ||
           pass.length !== 32 ||

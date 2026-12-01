@@ -23,7 +23,7 @@ func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 	c := e.p.vu[len(e.p.vu)-1]
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c.Commande, AvecCommande: true, Ref: fmt.Sprint("pi_", n),
 		Montant: paiement.Prix(c.Formule.Offre, c.Formule.Jours), Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{}`))
 	e.p.evs = nil
 	return pass
 }

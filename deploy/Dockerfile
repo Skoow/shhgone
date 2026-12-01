@@ -116,11 +116,11 @@ RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/shhche
 RUN mkdir -m 0700 /out/data
 
 # --- Image finale : rien d'autre que deux binaires, le site et les certificats racine -----
-# scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Connexions sortantes du
-# serveur : l'API de chaque prestataire de paiement configuré, avec SHH_PAIEMENT=1 seulement
-# (compose.yaml ; le compte par passkey n'a aucune sortie) ; elles exigent les certificats
-# racine, copiés de l'étape server (paquet ca-certificates de l'image golang épinglée
-# ci-dessus), au chemin que lit crypto/x509 sous Linux.
+# scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Le serveur n'a aucune
+# connexion sortante (aucun prestataire de paiement depuis D42-52 ; le compte par passkey n'a
+# aucune sortie). Certificats racine (shhcheck : test TLS, relais de sortie), copiés de l'étape
+# server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
+# crypto/x509 sous Linux.
 FROM scratch
 # Relie le paquet ghcr.io/skoow/shhgone à son dépôt (page du paquet sur GitHub).
 LABEL org.opencontainers.image.source=https://github.com/Skoow/shhgone

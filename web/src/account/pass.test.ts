@@ -19,15 +19,16 @@ describe("pass dans le coffre privé", () => {
     expect(passDeEntree({ ...passEnEntree(o), moyen: "cadeau" })).toBeNull();
   });
 
-  it("entrée d'avant D42-44 (renouvelle, moyen carte ou paypal) : toujours lue, `renouvelle` ignoré, plus jamais écrit", () => {
+  it("entrée d'avant D42-44 (renouvelle) : toujours lue, `renouvelle` ignoré, plus jamais écrit ; moyen retiré : ignorée (D42-52)", () => {
     const a = g();
-    for (const [moyen, renouvelle] of [["carte", true], ["paypal", false]] as const) {
-      const lu = passDeEntree({ ...passEnEntree(a), renouvelle, moyen });
-      expect(lu).toEqual({ ...a, moyen });
+    for (const renouvelle of [true, false]) {
+      const lu = passDeEntree({ ...passEnEntree(a), renouvelle });
+      expect(lu).toEqual(a);
       expect(lu).not.toHaveProperty("renouvelle");
-      expect(passEnEntree(lu!)).toEqual({ ...passEnEntree(a), moyen });
+      expect(passEnEntree(lu!)).toEqual(passEnEntree(a));
     }
     expect(passEnEntree(a)).not.toHaveProperty("renouvelle");
+    expect(passDeEntree({ ...passEnEntree(a), moyen: "carte" })).toBeNull();
   });
 
   it("entrée d'avant D42-45 (pays déclaré) : toujours lue, `pays` ignoré, plus jamais écrit", () => {

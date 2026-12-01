@@ -75,14 +75,12 @@ export type StartOpts = {
    */
   comptes?: { cle: Uint8Array; admin?: string };
   /**
-   * Paiement activé (SHH_PAIEMENT=1, bac à sable, conception du paiement §10) avec NOWPayments,
-   * seul prestataire (D42-44 : paiement unique en cryptomonnaie) : clé d'essai et secret de
-   * l'IPN écrits dans un dossier à part (0400), supprimé par dispose(). Le secret de l'IPN est
-   * celui donné ici (ipnNOWPayments), pour signer de faux webhooks. Régime de TVA « france » : la
-   * cryptomonnaie n'est pas vendue sous le régime OSS (le serveur refuse alors de démarrer).
-   * Aucun appel sortant tant qu'aucune commande n'atteint le serveur.
+   * Paiement activé (SHH_PAIEMENT=1, base d'essai, conception du paiement §10). D42-52 : aucun
+   * prestataire, donc aucune vente (GET /api/payment : aucun moyen, « bientot ») ; pass, jetons
+   * anonymes et accès offerts seulement. Aucun secret, aucun appel sortant. Régime de TVA
+   * « france » (le serveur refuse de démarrer sous le régime OSS).
    */
-  paiement?: { ipnNOWPayments: string };
+  paiement?: true;
 };
 
 /** Port TCP libre sur 127.0.0.1 (ouvert puis refermé : une course est possible, sans conséquence en test). */
@@ -120,22 +118,7 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
       Object.assign(salons, { SHH_ADMIN_LISTEN: `127.0.0.1:${p}`, SHH_ADMIN_TOKEN: c.admin });
     }
   }
-  if (opts.paiement) {
-    secrets ??= mkdtempSync(join(tmpdir(), "shh-e2e-secrets-"));
-    const f = (nom: string, v: string) => {
-      const p = join(secrets!, nom);
-      writeFileSync(p, v);
-      chmodSync(p, 0o400);
-      return p;
-    };
-    Object.assign(salons, {
-      SHH_PAIEMENT: "1",
-      SHH_PAIEMENT_ESSAI: "1",
-      SHH_TVA: "france",
-      SHH_NOWPAYMENTS_CLE_FILE: f("np", "np-e2e"),
-      SHH_NOWPAYMENTS_IPN_FILE: f("np_ipn", opts.paiement.ipnNOWPayments),
-    });
-  }
+  if (opts.paiement) Object.assign(salons, { SHH_PAIEMENT: "1", SHH_PAIEMENT_ESSAI: "1", SHH_TVA: "france" });
   if (opts.salons || opts.comptes) {
     if (opts.cleSalons === undefined) {
       secrets ??= mkdtempSync(join(tmpdir(), "shh-e2e-secrets-"));

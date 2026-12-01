@@ -12,31 +12,22 @@ import (
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
-// Routes du paiement (conception du paiement §2, §4, §5.6), enregistrées seulement avec
-// SHH_PAIEMENT=1 (sinon la 404 uniforme des routes inconnues). Le pass n'est lu qu'ici
-// (X-Shh-Pass, minimize_test.go), comme les en-têtes de signature des prestataires, copiés dans
-// un en-tête neuf qui ne contient qu'eux avant d'être donnés au prestataire. Rien de la requête
-// n'est gardé ni écrit (aucun journal).
+// Routes du paiement (conception du paiement §2, §5.6), enregistrées seulement avec
+// SHH_PAIEMENT=1 (sinon GET /api/payment « fermé » et la 404 uniforme des autres). Le pass n'est
+// lu qu'ici (X-Shh-Pass, minimize_test.go). Rien de la requête n'est gardé ni écrit (aucun
+// journal). D42-52 : aucun prestataire, donc aucune route de webhook (elle reviendra avec le
+// BTCPay Server hébergé par nous) ; une commande est refusée (aucun moyen proposé).
 
 type paiementAPI struct {
 	*server
 	p *paiement.Service
 }
 
-// maxWebhook : corps d'un webhook (conception §4.4). Un IPN de NOWPayments fait moins de 2 Kio :
-// 16 Kio depuis la revue du 1er décembre (256 Kio avant). webhookReadTimeout : un corps aussi
-// petit arrive en entier en bien moins de 3 s ; au-delà, la place est rendue (contre les
-// lectures au goutte-à-goutte qui tenaient les places 10 s).
-const maxWebhook = 16 << 10
-
-var webhookReadTimeout = 3 * time.Second
-
 func (a paiementAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/payment", a.offre)
 	mux.HandleFunc("POST /api/payment/order", a.commande)
 	mux.HandleFunc("POST /api/payment/status", a.etat)
 	mux.HandleFunc("POST /api/payment/revoke", a.revoquer)
-	mux.HandleFunc("POST /api/payment/webhook/{nom}", a.webhook)
 	if a.p.Jetons() != nil {
 		mux.HandleFunc("GET /api/payment/tokens/keys", a.cles)
 		mux.HandleFunc("POST /api/payment/tokens", a.emettre)
@@ -146,7 +137,7 @@ func (s *server) rendreJeton(jeton []byte) {
 	}
 }
 
-// Moyens de paiement de l'API : la crypto seule (D42-44 ; « carte » et « paypal » retirés).
+// Moyens de paiement de l'API : la crypto seule (D42-44).
 var nomsMoyens = [...]string{"", "", "", "crypto"}
 
 func moyenDe(s string) (paiement.Moyen, bool) {
@@ -158,8 +149,9 @@ func moyenDe(s string) (paiement.Moyen, bool) {
 	return 0, false
 }
 
-// offre : moyens proposés par ce serveur, droits « bientôt », régime de TVA et taux appliqué
-// (un entier ; aucun secret ; la note de vente est faite sur l'appareil, §9.3).
+// offre : moyens proposés par ce serveur, état de la vente (venteDe), droits « bientôt », régime
+// de TVA et taux appliqué (un entier ; aucun secret ; la note de vente est faite sur l'appareil,
+// §9.3). D42-52 : aucun prestataire, donc aucun moyen et vente « bientot ».
 func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 	moyens := []string{} // jamais null en JSON
 	for _, m := range a.p.Moyens() {
@@ -174,9 +166,20 @@ func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		V       int      `json:"v"`
 		Moyens  []string `json:"moyens"`
+		Vente   string   `json:"vente"`
 		Bientot []string `json:"bientot"`
 		TVA     tva      `json:"tva"`
-	}{1, moyens, paiement.Bientot, tva{a.p.Regime().String(), paiement.Taux(a.p.Regime())}})
+	}{1, moyens, venteDe(moyens), paiement.Bientot, tva{a.p.Regime().String(), paiement.Taux(a.p.Regime())}})
+}
+
+// venteDe : « ouverte » si au moins un moyen est proposé, sinon « bientot » (D42-52 : aucun
+// paiement possible tant que le BTCPay Server hébergé par nous n'est pas en place ; le site et
+// les apps affichent alors les offres payantes avec « Bientôt », sans bouton de paiement actif).
+func venteDe(moyens []string) string {
+	if len(moyens) == 0 {
+		return "bientot"
+	}
+	return "ouverte"
 }
 
 // lirePass : X-Shh-Pass présent exactement une fois, 32 octets en base64url.
@@ -328,59 +331,4 @@ func (a paiementAPI) revoquer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// webhook : corps brut (≤ 256 Kio, lu en 10 s), en-têtes de signature seuls, puis le service.
-// 200 : traité ou ignoré ; 400 : signature fausse ; 500 : à réessayer ; 503 : occupé.
-func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
-	pr := a.p.PrestataireDe(r.PathValue("nom"))
-	if pr == nil {
-		writeErr(w, http.StatusNotFound, "not_found")
-		return
-	}
-	// Place prise avant toute lecture (comme lire) : sans elle, des
-	// centaines de corps de 256 Kio envoyés au ralenti tenaient la mémoire. Occupé : 503, le
-	// prestataire réessaie.
-	if r.ContentLength > maxWebhook {
-		w.Header().Set("Connection", "close")
-		writeErr(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	ip := ipOf(r)
-	k64, k48 := a.lim.Key(ip) // clé HMAC du jour, jamais le préfixe en clair
-	rendre, errPlace := corpsWebhook.Acquire(k64, k48)
-	if errPlace != nil {
-		w.Header().Set("Connection", "close")
-		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
-		return
-	}
-	defer rendre()
-	rc := http.NewResponseController(w)
-	if err := rc.SetReadDeadline(time.Now().Add(webhookReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		writeErr(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	corps, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhook))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	// Noms écrits un à un (minimize_test.go : seuls des littéraux de la liste paiementHeaders).
-	h := http.Header{}
-	ajout := func(nom string, vals []string) {
-		for _, v := range vals {
-			h.Add(nom, v)
-		}
-	}
-	ajout("X-Nowpayments-Sig", r.Header.Values("X-Nowpayments-Sig"))
-	switch err := a.p.Webhook(r.Context(), pr, h, corps); {
-	case err == nil:
-		writeJSON(w, http.StatusOK, struct{}{})
-	case errors.Is(err, paiement.ErrSignature):
-		writeErr(w, http.StatusBadRequest, "bad_request")
-	case errors.Is(err, paiement.ErrOccupe):
-		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
-	default:
-		writeErr(w, http.StatusInternalServerError, "internal")
-	}
 }

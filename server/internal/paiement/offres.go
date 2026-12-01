@@ -1,7 +1,8 @@
-// Package paiement : vente des offres Plus et Pro en paiement unique, en cryptomonnaie
-// (NOWPayments ; Stripe, PayPal et les abonnements retirés le 1er décembre 2026, D42-44), par
-// redirection vers la page hébergée du prestataire (conception du paiement,
-// docs/conception/specs/2026-11-19-paiement-design.md). Le droit est donné à un pass au porteur
+// Package paiement : offres Plus et Pro en paiement unique, en cryptomonnaie seulement (D42-44),
+// par redirection vers la page hébergée du prestataire (conception du paiement,
+// docs/conception/specs/2026-11-19-paiement-design.md). D42-52 : aucun prestataire tant que le
+// BTCPay Server hébergé par nous n'est pas conçu et codé ; rien n'est vendu, les pass viennent
+// des accès offerts. Le droit est donné à un pass au porteur
 // P (32 octets tirés par l'appareil) ; le serveur n'en garde que l'empreinte Q, dans une base à
 // part (paiements.db) qui ne contient rien qui désigne une personne, un partage, un salon ou un
 // compte. Les webhooks signés des prestataires sont la seule source de vérité d'un paiement.
@@ -23,9 +24,9 @@ const (
 type Moyen uint8
 
 const (
-	// Crypto : seul moyen (D42-44, 1er décembre 2026 : carte (1, Stripe) et PayPal (2) retirés ;
-	// la valeur 3 est gardée, c'est celle de la colonne `moyen` de la base).
-	Crypto Moyen = 3 // NOWPayments aujourd'hui ; un BTCPay Server hébergé par nous ensuite
+	// Crypto : seul moyen (D42-44, 1er décembre 2026 : les valeurs 1 et 2 sont retirées ; la
+	// valeur 3 est gardée, c'est celle de la colonne `moyen` de la base).
+	Crypto Moyen = 3 // le BTCPay Server hébergé par nous, à concevoir (D42-52)
 )
 
 // Périodes vendues (conception §1, D42-43) : de date à date, un mois ou un an du calendrier (le

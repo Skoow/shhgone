@@ -52,10 +52,10 @@ func TestAgregats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	np := a.NOWPayments
+	np := a.Crypto
 	if !np.Configure || !np.Vendable || np.Commandes != 3 || np.Credits != 1 || np.Anomalies != 1 || np.Refuses != 1 ||
 		np.Revocations != 0 {
-		t.Fatalf("nowpayments : %+v", np)
+		t.Fatalf("crypto : %+v", np)
 	}
 	if a.PassPlus != 1 || a.PassPro != 0 || a.EnAttente != 1 || a.AnomaliesBase != 1 ||
 		a.Recentes != 3 || a.RecentesMax != maxEnAttente {
@@ -78,7 +78,7 @@ func TestAgregats(t *testing.T) {
 	if a, err = b.s.Agregats(); err != nil {
 		t.Fatal(err)
 	}
-	if a.NOWPayments.Revocations != 1 || a.RevocationsMain != 1 || a.PassPlus != 0 || a.PassPro != 0 || a.PassRevoques != 2 {
+	if a.Crypto.Revocations != 1 || a.RevocationsMain != 1 || a.PassPlus != 0 || a.PassPro != 0 || a.PassRevoques != 2 {
 		t.Fatalf("révocations : %+v", a)
 	}
 	// Pass échu : plus compté valable.

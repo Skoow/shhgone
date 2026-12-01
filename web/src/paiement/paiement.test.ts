@@ -25,33 +25,34 @@ const demande: A.Demande = { offre: "pro", jours: 365, moyen: "crypto", renoncia
 const preuve: A.Preuve = { altcha: "eyJzYWx0IjoieCJ9", hp: "", shown_at: "v1.jeton" };
 
 describe("adresses de redirection", () => {
-  it("seulement les pages hébergées du prestataire (cryptomonnaie)", () => {
-    expect(A.ORIGINES).toEqual(["https://nowpayments.io/", "https://sandbox.nowpayments.io/"]);
-    for (const u of ["https://nowpayments.io/payment/?iid=45", "https://sandbox.nowpayments.io/payment/?iid=45#x"]) expect(A.adresseSure(u), u).toBe(true);
+  it("D42-52 : aucun prestataire, aucune adresse suivie", () => {
+    expect(A.ORIGINES).toEqual([]);
+    for (const u of ["https://paie.example/i/45", "https://btcpay.example/i/45", "/pricing", ""]) expect(A.adresseSure(u), u).toBe(false);
+  });
+
+  it("règle de la liste fermée (essayée sur une origine de test) : seulement ses pages", () => {
+    const L = ["https://paie.example/", "https://essai.paie.example/"];
+    for (const u of ["https://paie.example/i/?iid=45", "https://essai.paie.example/i/?iid=45#x"]) expect(A.adresseSure(u, L), u).toBe(true);
     for (const u of [
-      "https://nowpayments.io/",
-      "http://nowpayments.io/payment/?iid=45",
-      "https://nowpayments.io.evil.example/payment",
-      "https://evil.example/https://nowpayments.io/",
-      "https://user@nowpayments.io/payment",
+      "https://paie.example/",
+      "http://paie.example/i/?iid=45",
+      "https://paie.example.evil.example/i",
+      "https://evil.example/https://paie.example/",
+      "https://user@paie.example/i",
       "javascript:alert(1)",
-      "https://nowpayments.io/payment x",
-      "https://nowpayments.io/payment\n",
-      "https://nowpaymènts.io/payment",
-      // Prestataires retirés (D42-44) : plus jamais suivis.
-      "https://checkout.stripe.com/c/pay/cs_test_a1",
-      "https://www.paypal.com/checkoutnow?token=5O1",
-      "https://www.sandbox.paypal.com/checkoutnow?token=5O1",
+      "https://paie.example/i x",
+      "https://paie.example/i\n",
+      "https://paiè.example/i",
       "/pricing",
       "",
     ])
-      expect(A.adresseSure(u), u).toBe(false);
+      expect(A.adresseSure(u, L), u).toBe(false);
   });
 });
 
 describe("couche HTTP du paiement", () => {
   it("offre : moyens du serveur, TVA (régime et taux entier), aucun pays ; 404 ou réponse invalide : null", async () => {
-    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "paypal", "crypto", "inconnu"], bientot: ["appel_audio"] }));
+    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "crypto", "inconnu"], bientot: ["appel_audio"] }));
     expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], bientot: ["appel_audio"], tva: null });
     const avec = { v: 1, moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } };
     expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["crypto"], bientot: [], tva: { regime: "france", taux: 2000 } });
@@ -65,13 +66,17 @@ describe("couche HTTP du paiement", () => {
     expect(seen[0]!.init.credentials).toBe("same-origin");
     expect(seen[0]!.init.redirect).toBe("error");
     expect(await A.lireOffre(net(() => rep({ error: "not_found" }, 404)).n)).toBeNull();
+    // D42-52 : réponse du serveur sans prestataire (aucun moyen, vente « bientot ») : fermé.
+    expect(await A.lireOffre(net(() => rep({ v: 1, moyens: [], vente: "bientot", bientot: [], tva: { regime: "france", taux: 2000 } })).n)).toBeNull();
+    expect(await A.lireOffre(net(() => rep({ v: 1, moyens: [], vente: "bientot", bientot: [] })).n)).toBeNull();
     expect(await A.lireOffre(net(() => rep({ v: 2, moyens: [], pays: [], bientot: [] })).n)).toBeNull();
     expect(await A.lireOffre(net(() => Promise.reject(new Error("csp"))).n)).toBeNull();
   });
 
-  it("commande : pass dans X-Shh-Pass seulement, corps exact, adresse vérifiée", async () => {
-    const { n, seen } = net(() => rep({ url: "https://nowpayments.io/payment/?iid=1" }));
-    expect(await A.commander(P, demande, preuve, n)).toEqual({ url: "https://nowpayments.io/payment/?iid=1" });
+  it("commande : pass dans X-Shh-Pass seulement, corps exact, adresse vérifiée (aucune suivie, D42-52)", async () => {
+    const { n, seen } = net(() => rep({ url: "https://paie.example/i/?iid=1" }));
+    // Aucun prestataire (D42-52) : même une réponse 200 n'ouvre aucune page.
+    expect(await A.commander(P, demande, preuve, n)).toEqual({ erreur: "prestataire" });
     const s = seen[0]!;
     expect(s.method).toBe("POST");
     expect(s.url).toBe("https://shh.test/api/payment/order");
@@ -159,9 +164,9 @@ describe("pass gardés sur l'appareil", () => {
     expect(await lirePasses(idb)).toEqual([]);
   });
 
-  // Compatibilité (D42-44) : un enregistrement écrit avant le retrait de la carte, de PayPal et
-  // de l'abonnement porte `renouvelle` et peut porter moyen « carte » ou « paypal ». Il doit
-  // rester lisible : personne ne perd son pass.
+  // Compatibilité (D42-44) : un enregistrement écrit avant le retrait de l'abonnement porte
+  // `renouvelle` ; il reste lisible. Un moyen retiré (« carte ») n'est plus lu (D42-52 : aucun
+  // pass n'a jamais été vendu par lui).
   async function ecrireAncien(idb: IDBFactory, id: string, aad: string, clair: Record<string, unknown>): Promise<void> {
     const b = idbBackend(idb, PASS_DB);
     const key = await b.key(await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
@@ -170,17 +175,14 @@ describe("pass gardés sur l'appareil", () => {
     await b.put(id, { iv, ct });
   }
 
-  it("ancien enregistrement (renouvelle, moyen carte ou paypal) : toujours lu, `renouvelle` ignoré, moyen gardé", async () => {
+  it("ancien enregistrement (renouvelle) : toujours lu, `renouvelle` ignoré ; moyen retiré ou inconnu : refusé", async () => {
     const idb = fakeIndexedDB();
     const [p1, p2, p3] = [tirerPass(), tirerPass(), tirerPass()];
-    await ecrireAncien(idb, "a1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, renouvelle: true, moyen: "carte", en_attente: false, cree: 3, pays: "FR" });
-    await ecrireAncien(idb, "a2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, renouvelle: false, moyen: "paypal", en_attente: false, cree: 2 });
+    await ecrireAncien(idb, "a1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, renouvelle: true, moyen: "crypto", en_attente: false, cree: 3, pays: "FR" });
+    await ecrireAncien(idb, "a2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, renouvelle: false, moyen: "carte", en_attente: false, cree: 2 });
     await ecrireAncien(idb, "a3", "shhdrop-pass/v1/", { p: b64u(p3), offre: "pro", jours: 365, renouvelle: false, moyen: "cadeau", en_attente: false, cree: 1 });
     const lus = await lirePasses(idb);
-    expect(lus).toEqual([
-      { id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 3 },
-      { id: "a2", pass: p2, offre: "pro", jours: 365, moyen: "paypal", enAttente: false, cree: 2 },
-    ]); // une origine vraiment inconnue reste refusée
+    expect(lus).toEqual([{ id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 3 }]);
     // Rangé de nouveau (marque « dans le compte ») : relu à l'identique, sans `renouvelle`.
     await garder(idb, { ...lus[0]!, compte: true });
     expect((await lirePasses(idb))[0]).toEqual({ ...lus[0]!, compte: true });

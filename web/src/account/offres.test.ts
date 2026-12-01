@@ -42,9 +42,9 @@ describe("offresDe", () => {
     expect(await offresDe([pass(1), pass(2), pass(3), pass(4)], async (id) => etats[id] ?? null, AUJ)).toEqual([]);
   });
 
-  it("pass payé, pass d'avant D42-44 (moyen carte) et accès offert ; Pro d'abord", async () => {
+  it("deux pass payés et un accès offert ; Pro d'abord", async () => {
     const l = await offresDe(
-      [pass(1), pass(2, { moyen: "carte" }), pass(3, { offre: "pro", moyen: "offert" })],
+      [pass(1), pass(2), pass(3, { offre: "pro", moyen: "offert" })],
       async (id) => (id === "id1" ? etat() : id === "id3" ? etat({ offre: "pro" }) : null),
       AUJ,
     );

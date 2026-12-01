@@ -18,7 +18,7 @@ func TestPaiementRevoquer(t *testing.T) {
 	}
 	c := e.p.vu[0].Commande
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 700, Devise: "eur"}}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", body: []byte(`{"id":"evt"}`)}), 200, `{}`)
+	e.crediter(t, []byte(`{"id":"evt"}`))
 
 	for range 2 { // révoqué, puis déjà révoqué : même réponse
 		w := e.do(req{method: "POST", path: "/api/payment/revoke", hdr: hp})

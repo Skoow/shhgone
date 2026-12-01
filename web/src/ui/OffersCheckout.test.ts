@@ -70,16 +70,44 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(sum.querySelectorAll(".adds li")).toHaveLength(4);
     expect(pay.disabled).toBe(true);
     expect(document.querySelector("[data-waiver]")!.closest("[data-summary]")).toBe(sum);
-    // Un seul moyen, sans choix à faire : ni carte, ni PayPal, ni choix de renouvellement.
+    // Un seul moyen, sans choix à faire : ni carte, ni autre prestataire, ni choix de renouvellement.
     expect([...document.querySelectorAll("[data-means]")].map((m) => [m.getAttribute("data-means"), n(m.textContent)])).toEqual([["crypto", "Cryptomonnaie Paiement unique pour la durée choisie"]]);
     expect(document.querySelector("[data-means] input, [data-renew]")).toBeNull();
-    expect(document.querySelector("[data-checkout]")!.textContent).not.toMatch(/abonnement|renouvel|carte bancaire|PayPal|Stripe/iu);
+    expect(document.querySelector("[data-checkout]")!.textContent).not.toMatch(/abonnement|renouvel|carte bancaire/iu);
     (document.querySelectorAll<HTMLInputElement>("[data-billing] input")[1]!).click();
     flushSync();
     expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un an · ${PAID.plus.year} €`));
     expect(document.querySelector("[data-renew]")).toBeNull();
     // Plus de questions fréquentes sur la page Offres (retirées le 25 novembre).
     expect(document.querySelector(".ofaq, details")).toBeNull();
+  });
+  // D42-52 : réponse réelle du serveur sans prestataire (aucun moyen, vente « bientot ») : les
+  // offres payantes disent « Bientôt », le bouton de paiement aussi, inactif, même case cochée.
+  it("serveur sans prestataire (D42-52) : « Bientôt » sur Plus, Pro et le bouton, aucun paiement possible", async () => {
+    const f = vi.fn(async (u: string) => {
+      if (String(u).endsWith("/api/payment"))
+        return new Response(JSON.stringify({ v: 1, moyens: [], vente: "bientot", bientot: [], tva: { regime: "france", taux: 2000 } }), { status: 200 });
+      return new Response("", { status: 404 });
+    });
+    vi.stubGlobal("fetch", f);
+    app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
+    flushSync();
+    const pay = document.querySelector<HTMLButtonElement>("[data-pay]")!;
+    await vi.waitFor(() => {
+      flushSync();
+      expect(pay.textContent).toMatch(/Bientôt/u);
+    });
+    const co = document.querySelector("[data-checkout]")!;
+    expect([...co.querySelectorAll("[data-soon]")].map((x) => x.closest("[data-tier]")?.getAttribute("data-tier"))).toEqual(["plus", "pro"]);
+    (co.querySelector('[data-tier="plus"] .big') as HTMLElement).click();
+    flushSync();
+    co.querySelector<HTMLInputElement>("[data-waiver]")!.click();
+    flushSync();
+    expect(pay.disabled).toBe(true);
+    pay.click();
+    flushSync();
+    // Seule l'offre a été lue : aucune commande, aucun défi anti-robot.
+    expect(f.mock.calls.map((c) => String(c[0])).filter((u) => !u.endsWith("/api/payment"))).toEqual([]);
   });
   // D42-45 : le pays de l'acheteur n'est plus demandé ; phrases retirées ; deux étapes.
   for (const ouvert of [false, true])

@@ -44,7 +44,7 @@ func TestCryptoRefuseEnOSS(t *testing.T) {
 		if s.PrestataireDe("faux") != Prestataire(crypto) {
 			t.Error(r, "webhooks de la crypto plus lus")
 		}
-		if s.PrestataireDe("stripe") != nil || s.PrestataireDe("paypal") != nil || s.PrestataireDe("") != nil {
+		if s.PrestataireDe("inconnu") != nil || s.PrestataireDe("") != nil {
 			t.Error(r, "prestataire retiré encore reconnu")
 		}
 	}

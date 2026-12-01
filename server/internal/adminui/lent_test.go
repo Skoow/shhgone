@@ -30,7 +30,7 @@ func TestCompteursLents(t *testing.T) {
 	}
 	pai := func() (paiement.Agregats, error) {
 		p := paiement.AgregatsPrestataire{Configure: gele, Vendable: gele, Commandes: n, Credits: n}
-		return paiement.Agregats{Suspendu: gele, NOWPayments: p, PassPlus: int(n), Recentes: n,
+		return paiement.Agregats{Suspendu: gele, Crypto: p, PassPlus: int(n), Recentes: n,
 			RecentesMax: int(n), JetonsActif: gele, JetonsEmis: [2]int64{n, n}, JetonsDepenses: [2]int64{n, n}}, nil
 	}
 	cpt := func() (Agregats, error) {
@@ -79,8 +79,8 @@ func TestCompteursLents(t *testing.T) {
 		{"/api/state", []any{"usage", "identifiants_turn"}, true},
 		{"/api/state", []any{"salon", "salons_appels_ouverts"}, true},
 		{"/api/state", []any{"salon", "connexions"}, false},
-		{"/api/payment", []any{"nowpayments", "commandes"}, true},
-		{"/api/payment", []any{"nowpayments", "paiements_credites"}, true},
+		{"/api/payment", []any{"crypto", "commandes"}, true},
+		{"/api/payment", []any{"crypto", "paiements_credites"}, true},
 		{"/api/payment", []any{"pass_plus"}, true},
 		{"/api/payment", []any{"commandes_recentes"}, true},
 		{"/api/payment", []any{"jetons_emis", 0}, true},
@@ -98,8 +98,8 @@ func TestCompteursLents(t *testing.T) {
 		{"/api/accounts", []any{"salons_de_comptes"}, false},
 	}
 	booleens := [][]any{{"/api/state", "sante", "creations_gelees"}, {"/api/payment", "ventes_suspendues"},
-		{"/api/payment", "jetons_actif"}, {"/api/payment", "nowpayments", "configure"},
-		{"/api/payment", "nowpayments", "vendable"}}
+		{"/api/payment", "jetons_actif"}, {"/api/payment", "crypto", "configure"},
+		{"/api/payment", "crypto", "vendable"}}
 	verifier := func(quand string, lents, frais float64) {
 		t.Helper()
 		vus := map[string]map[string]any{}

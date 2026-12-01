@@ -214,7 +214,7 @@ func TestCommanderRefus(t *testing.T) {
 	if _, err := b.s.Commander(ctx, passN(1), plusMois, false); err != ErrRenonciation {
 		t.Error("sans renonciation", err)
 	}
-	// Moyens retirés (1 : carte, 2 : PayPal, D42-44), période ou offre inconnue : formule refusée.
+	// Moyens retirés (1 et 2, D42-44), période ou offre inconnue : formule refusée.
 	for _, f := range []Formule{{Plus, JoursMois, 1}, {Plus, JoursAn, 2}, {Plus, JoursAn, 0}, {Plus, 31, Crypto}, {0, JoursAn, Crypto}} {
 		if _, err := b.s.Commander(ctx, passN(1), f, true); err != ErrFormule {
 			t.Errorf("%+v : %v", f, err)
@@ -716,12 +716,25 @@ func TestNewServiceRefus(t *testing.T) {
 	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f}}); err != nil {
 		t.Fatal("configuration complète refusée", err)
 	}
+	// D42-52 : aucun prestataire (la production aujourd'hui) : accepté, rien de vendable.
+	s, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Regime: France, Emetteur: "x"})
+	if err != nil {
+		t.Fatal("service sans prestataire refusé", err)
+	}
+	if m := s.Moyens(); len(m) != 0 || s.PrestataireDe("") != nil {
+		t.Fatal("moyen proposé sans prestataire :", m)
+	}
+	if _, err := s.Commander(context.Background(), passN(1), plusMois, true); !errors.Is(err, ErrMoyen) {
+		t.Fatal("commande sans prestataire :", err)
+	}
+	if s.Jetons() == nil {
+		t.Fatal("jetons absents sans prestataire")
+	}
 	for _, c := range []Config{
-		{DB: db, Now: now, Origine: "https://x", Regime: France},
 		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}},
 		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{f, f}},
 		{DB: db, Now: now, Regime: France, Prestataires: []Prestataire{f}},
-		// Moyens retirés (1 : carte, 2 : PayPal) ou inconnus : aucun prestataire ne s'y branche.
+		// Moyens retirés (1 et 2, D42-44) ou inconnus : aucun prestataire ne s'y branche.
 		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 1}}},
 		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 2}}},
 		{DB: db, Now: now, Origine: "https://x", Regime: France, Prestataires: []Prestataire{&faux{moyen: 0}}},

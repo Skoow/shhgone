@@ -58,8 +58,8 @@ func TestFormulesPermises(t *testing.T) {
 			t.Errorf("%+v : Valide = %v", c.f, !c.ok)
 		}
 	}
-	// Tout moyen autre que la crypto est refusé : 1 (carte, Stripe) et 2 (PayPal) retirés le
-	// 1er décembre 2026, 0 (absent) et toute autre valeur.
+	// Tout moyen autre que la crypto est refusé : 1 et 2 retirés le 1er décembre 2026 (D42-44),
+	// 0 (absent) et toute autre valeur.
 	for m := 0; m < 256; m++ {
 		for _, o := range []Offre{Plus, Pro} {
 			for _, j := range []int{JoursMois, JoursAn} {

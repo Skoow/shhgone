@@ -40,14 +40,15 @@ function tvaDe(o: unknown): Tva | null {
   return { regime, taux };
 }
 
-/** Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur. */
-export const ORIGINES: readonly string[] = [
-  "https://nowpayments.io/",
-  "https://sandbox.nowpayments.io/",
-];
+/**
+ * Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur. Vide depuis
+ * D42-52 : aucun prestataire tant que le BTCPay Server hébergé par nous n'est pas en place ;
+ * aucune redirection n'est donc suivie.
+ */
+export const ORIGINES: readonly string[] = [];
 
 /** Adresse de redirection sûre : https, d'un prestataire de la liste, rien après l'origine qui sorte de son chemin. */
-export function adresseSure(u: string): boolean {
+export function adresseSure(u: string, origines: readonly string[] = ORIGINES): boolean {
   if (u.length > 2048 || /[\u0000- \u007f-￿]/.test(u)) return false;
   let url: URL;
   try {
@@ -55,7 +56,7 @@ export function adresseSure(u: string): boolean {
   } catch {
     return false;
   }
-  return url.protocol === "https:" && url.username === "" && url.password === "" && ORIGINES.some((o) => u.startsWith(o) && u.length > o.length && url.origin + "/" === o);
+  return url.protocol === "https:" && url.username === "" && url.password === "" && origines.some((o) => u.startsWith(o) && u.length > o.length && url.origin + "/" === o);
 }
 
 type Obj = Record<string, unknown>;

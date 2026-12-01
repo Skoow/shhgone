@@ -16,7 +16,6 @@
 // de la démo) l'interdit ; rien dans la note n'en a besoin (aucun code, aucune adresse).
 import { PAID } from "../limits";
 import type { Moyen, OffrePayante, Tva } from "./api";
-import type { AncienMoyen } from "./pass";
 
 /** Mentions du vendeur fournies par (conception §13) ; « [À COMPLÉTER] » sinon. */
 export const VENDEUR = {
@@ -33,8 +32,8 @@ export type NoteDonnees = {
   offre: OffrePayante;
   /** Identifiant de la période : 30 = un mois, 365 = un an (de date à date, D42-43). */
   jours: 30 | 365;
-  /** Moyen du paiement ; « carte » et « paypal » : pass payé avant leur retrait (D42-44), relu tel quel. */
-  moyen: Moyen | AncienMoyen;
+  /** Moyen du paiement : la cryptomonnaie seulement (D42-44). */
+  moyen: Moyen;
   /** Date de la commande (millisecondes). */
   cree: number;
   /** Dernier jour du pass, exclu (AAAA-MM-JJ, UTC), donné par le serveur. */
@@ -64,7 +63,7 @@ const jour = (ms: number) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "long
 const taux = (bp: number) => `${(bp / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NOMS: Record<OffrePayante, string> = { plus: "Shhgone Plus", pro: "Shhgone Pro" };
-const MOYENS: Record<Moyen | AncienMoyen, string> = { crypto: "cryptomonnaie (NOWPayments)", carte: "carte bancaire", paypal: "PayPal" };
+const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie" };
 const JOUR_MS = 86400000;
 
 /** Référence unique de la note, tirée sur l'appareil (pas un numéro de la série continue). */
@@ -77,9 +76,6 @@ export const nomFichier = (d: Pick<NoteDonnees, "maintenant">) => `note-de-vente
 /** Lignes de la note (texte, sans HTML) : testées telles quelles, puis mises en page. */
 export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vente: [string, string][]; mentions: string[] } {
   const ttc = prixTTC(d.offre, d.jours);
-  // Pass payé par un moyen retiré (D42-44) : la note ne dit rien de son ancien mode de
-  // reconduction, que l'appareil ne garde plus.
-  const unique = d.moyen === "crypto";
   const finMs = Date.parse(d.fin + "T00:00:00Z");
   // Période de date à date (D42-43) : un mois ou un an du calendrier avant la fin, au quantième
   // de la commande (le 31 : dernier jour des mois plus courts), comme le serveur (ajouterMois).
@@ -97,7 +93,7 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
     ["Date de la note", jour(d.maintenant)],
     ["Date de la commande", jour(d.cree)],
     ["Client", "particulier ; Shhgone ne recueille pas son identité (nom porté à sa demande seulement)"],
-    ["Désignation", `${NOMS[d.offre]}, ${d.jours === 30 ? "1 mois" : "1 an"}${unique ? ", paiement unique" : ""}`],
+    ["Désignation", `${NOMS[d.offre]}, ${d.jours === 30 ? "1 mois" : "1 an"}, paiement unique`],
     ["Période", `du ${jour(debutMs)} au ${jour(finMs - JOUR_MS)} inclus`],
     ["Quantité", "1"],
     ["Moyen de paiement", MOYENS[d.moyen]],
@@ -116,7 +112,7 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
         ? "TVA française."
         : "TVA : [À COMPLÉTER].",
     "Paiement reçu : rien ne reste dû.",
-    ...(unique ? ["Paiement unique : aucune reconduction, rien n'est prélevé ensuite."] : []),
+    "Paiement unique : aucune reconduction, rien n'est prélevé ensuite.",
     "Note établie sur l'appareil du client à partir de sa commande ; le vendeur tient son propre registre des ventes.",
   ];
   const vendeur = [VENDEUR.nom, VENDEUR.adresse, `SIREN : ${VENDEUR.siren}`, ...(d.tva.regime === "franchise" ? [] : [`TVA intracommunautaire : ${VENDEUR.tva}`])];

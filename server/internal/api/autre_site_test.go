@@ -38,7 +38,8 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 }
 
 // Sec-Fetch-Site: cross-site : 403 avant le limiteur (rien compté) ; same-origin, same-site,
-// none ou absent (apps, curl) : servis. Les webhooks de paiement n'y sont pas soumis.
+// none ou absent (apps, curl) : servis. Plus d'exception pour les webhooks de paiement : la
+// route n'existe plus (D42-52, aucun prestataire).
 func TestAutreSiteRefuse(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "203.0.113.70:1"
@@ -56,29 +57,8 @@ func TestAutreSiteRefuse(t *testing.T) {
 			t.Fatalf("Sec-Fetch-Site %q : %d", v, w.Code)
 		}
 	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`),
-		hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}}); w.Code == 403 {
-		t.Fatal("webhook refusé comme requête d'un autre site")
-	}
-}
-
-// Webhooks : leur propre plafond (AllowWebhook), plus large que les 60 requêtes par minute ; ils
-// ne prennent rien aux requêtes de la même adresse.
-func TestWebhooksPlafondPropre(t *testing.T) {
-	e := newEnv(t, false, nil)
-	const ip = "198.51.100.9:443"
-	for i := range limits.RequestsPerMin + 20 {
-		if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
-			t.Fatalf("webhook %d : 429 (limite des requêtes ordinaires)", i+1)
-		}
-	}
-	if w := e.do(req{method: "GET", path: "/api/inconnue", remote: ip}); w.Code == 429 {
-		t.Fatal("les webhooks ont pris sur les requêtes ordinaires")
-	}
-	for range limits.WebhooksPerMin {
-		e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)})
-	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/nowpayments", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
-		t.Fatal("plafond des webhooks sans effet :", w.Code)
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/essai", remote: ip, body: []byte(`{}`),
+		hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}}); w.Code != 403 {
+		t.Fatal("ancienne route de webhook encore exemptée :", w.Code)
 	}
 }

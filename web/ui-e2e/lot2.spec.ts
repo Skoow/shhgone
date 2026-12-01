@@ -1,5 +1,5 @@
 // Lot 2 de l'audit de design (Offres et Accueil) : captures PC (1440) et téléphone (390) de
-// l'accueil et de la page Offres (paiement fermé, puis ouvert avec Plus choisi), dans
+// l'accueil et de la page Offres (paiement fermé, puis activé sans prestataire avec Plus choisi), dans
 // test-results/captures/lot2-<LOT2_TAG>/ (« avant » ou « apres »). Pleine page en mouvement réduit
 // (les révélations au défilement ne cachent alors rien), et le premier écran tel quel.
 import { fileURLToPath } from "node:url";
@@ -52,14 +52,16 @@ test("captures : offres, paiement fermé", async ({ page, shh, isMobile }) => {
   await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres.png`, fullPage: true });
 });
 
-test.describe("paiement ouvert", () => {
-  test.use({ shhServer: { paiement: { ipnNOWPayments: "ipn-e2e" } } });
+// D42-52 : paiement activé, mais aucun prestataire : « Bientôt », aucune vente.
+test.describe("paiement activé, sans prestataire", () => {
+  test.use({ shhServer: { paiement: true } });
   test("captures : offres, Plus choisi", async ({ page, shh, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(shh.origin + "/pricing");
     const co = page.locator("[data-checkout]");
     await co.locator('[data-tier="plus"] .big').click();
     await expect(co.locator("[data-summary]")).toBeVisible();
+    await expect(co.locator("[data-pay]")).toHaveText("Bientôt");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: `${SHOTS}${w(isMobile)}-offres-plus.png`, fullPage: true });
   });
