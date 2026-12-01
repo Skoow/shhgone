@@ -280,10 +280,38 @@ ports_turn() {
 # dépôt.
 # Même raison pour COMPOSE_PROFILES : posé ici, d'après compose.yaml seulement (une valeur venue
 # de deploy/.env démarrerait un relais, compte ou paiement désactivé).
+# ressources_machine : limites des conteneurs tirées de la machine (D42-51), relues à chaque
+# lancement de docker compose (installation, relance) : une machine plus grosse donne plus aux
+# conteneurs sans rien changer aux fichiers. Docker garde ces limites aux redémarrages de la
+# machine (restart: unless-stopped) jusqu'au prochain lancement par ces scripts.
+#   serveur : mémoire = 1/4 de la machine (1 Gio à 16 Gio), GOMEMLIMIT = 90 % de cette mémoire
+#             (le serveur en tire ses places, README §11), processeurs = tous sauf un ;
+#   Caddy   : mémoire = 1/32 de la machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins).
+# Le reste (sshd, déverrouillage du volume, cache disque, futur BTCPay Server) garde de la marge.
+ressources_machine() {
+	local kio n mem caddy
+	kio=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	n=$(nproc)
+	if ! [[ $kio =~ ^[0-9]+$ && $n =~ ^[0-9]+$ ]]; then
+		die "mémoire ou processeurs de la machine illisibles"
+	fi
+	mem=$((kio / 1024 / 4))
+	mem=$((mem < 1024 ? 1024 : mem > 16384 ? 16384 : mem))
+	caddy=$((kio / 1024 / 32))
+	caddy=$((caddy < 256 ? 256 : caddy > 1024 ? 1024 : caddy))
+	SHH_SERVEUR_MEM=${mem}m
+	SHH_SERVEUR_GOMEM=$((mem * 9 / 10))MiB
+	SHH_SERVEUR_CPUS=$((n > 1 ? n - 1 : 1))
+	SHH_CADDY_MEM=${caddy}m
+	SHH_CADDY_CPUS=$((n >= 2 ? n / 2 : 1))
+	export SHH_SERVEUR_MEM SHH_SERVEUR_GOMEM SHH_SERVEUR_CPUS SHH_CADDY_MEM SHH_CADDY_CPUS
+}
+
 dc() {
 	local image
 	image=$(ref_image "$1") || die "état d'image illisible : « $1 »"
 	shift
+	ressources_machine
 	COMPOSE_PROFILES="$profils" SHH_IMAGE="$image" docker compose -f compose.yaml "$@"
 }
 need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }

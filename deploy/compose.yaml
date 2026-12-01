@@ -57,23 +57,22 @@ services:
     # la moitié (README §11).
     pids_limit: 1024
     # Plafonds : un abus ou une fuite de mémoire ne fait pas tomber la
-    # machine (sshd, Caddy, déverrouillage du volume). Pire cas avec les places calculées
-    # d'après GOMEMLIMIT (README §11) : 270 envois simultanés gardés en mémoire (≤ 4 Mio
-    # chacun) = 1 080 Mio, plus 1 440 téléchargements avec un tampon de 256 Kio chacun =
-    # 360 Mio, soit 1 440 Mio de données vivantes ; le ramasse-miettes de Go peut doubler le tas
-    # (GOGC=100) : ≈ 2,9 Gio, plus SQLite et le reste du serveur. 4 Gio laissent de la marge ;
-    # GOMEMLIMIT (90 %) fait travailler le ramasse-miettes avant que le noyau ne tue le
-    # processus. Au-delà de 4 Gio : arrêt brutal, puis redémarrage automatique (envois en cours
-    # perdus, comme tout redémarrage). Relevé le 1er décembre (D42-50 : 1 Gio et 1,5 processeur
-    # avant) pour la machine de production (31 Gio, plusieurs cœurs) : 4 fois plus d'envois et de
-    # téléchargements simultanés avant le 503 « busy ». Les plafonds par personne ne changent pas.
-    # CPU : 4 processeurs (Go règle GOMAXPROCS d'après cette limite) ; il faut donc au moins
-    # 4 processeurs sur la machine, sinon Docker refuse de démarrer le conteneur (README, §1).
-    mem_limit: 4g
-    memswap_limit: 4g
-    cpus: 4
+    # machine (sshd, Caddy, déverrouillage du volume). Ressources ADAPTÉES À LA MACHINE
+    # (D42-51) : calculées par deploy/commun.sh (ressources_machine) à chaque installation ou
+    # relance, d'après sa mémoire et ses processeurs : mémoire = un quart de la machine (1 Gio
+    # au moins, 16 Gio au plus), GOMEMLIMIT = 90 % de cette mémoire, processeurs = tous sauf
+    # un. Le serveur calcule à son tour ses places (envois, lectures, WebSocket, trames du
+    # salon) d'après GOMEMLIMIT (README §11) : une machine plus grosse donne plus de places, sans
+    # rien changer ici. La mémoire n'est prise qu'au besoin (le ramasse-miettes de Go la rend) ;
+    # GOMEMLIMIT le fait travailler avant que le noyau ne tue le processus. Au-delà de la limite :
+    # arrêt brutal, puis redémarrage automatique (envois en cours perdus, comme tout
+    # redémarrage). Valeurs par défaut ci-dessous : seulement pour lire ce fichier hors de
+    # commun.sh (docker compose config, bancs d'essai).
+    mem_limit: ${SHH_SERVEUR_MEM:-4096m}
+    memswap_limit: ${SHH_SERVEUR_MEM:-4096m}
+    cpus: ${SHH_SERVEUR_CPUS:-4}
     environment:
-      GOMEMLIMIT: 3600MiB
+      GOMEMLIMIT: ${SHH_SERVEUR_GOMEM:-3686MiB}
       SHH_DATA_DIR: /data
       SHH_STATIC_DIR: /site
       # Toutes les interfaces DU CONTENEUR (réseau interne + sa boucle locale, pour le
@@ -295,13 +294,13 @@ services:
       core: 0
     pids_limit: 256
     # Caddy relaie les corps sans les garder en entier (tampons de quelques dizaines de Kio par
-    # connexion) ; TLS 1.3, HTTP/2 et HTTP/3 pour plusieurs centaines de connexions tiennent dans
-    # 512 Mio. 2,5 processeurs (1 avant le 1er décembre, D42-50) : AES-GCM seul chiffre plusieurs
-    # Gio/s par cœur, mais HTTP/3 (QUIC, chiffrement paquet par paquet) et l'échange de clés
-    # hybride X25519MLKEM768 de chaque connexion coûtent nettement plus de processeur que TCP.
-    mem_limit: 512m
-    memswap_limit: 512m
-    cpus: 2.5
+    # connexion). Ressources adaptées à la machine (D42-51, commun.sh) : mémoire = 1/32 de la
+    # machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins) : HTTP/3 (QUIC, chiffrement
+    # paquet par paquet) et l'échange de clés hybride X25519MLKEM768 de chaque connexion coûtent
+    # plus de processeur que TCP.
+    mem_limit: ${SHH_CADDY_MEM:-512m}
+    memswap_limit: ${SHH_CADDY_MEM:-512m}
+    cpus: ${SHH_CADDY_CPUS:-2}
     environment:
       SHH_DOMAIN: ${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       SHH_UPSTREAM: 172.30.53.2:8080
