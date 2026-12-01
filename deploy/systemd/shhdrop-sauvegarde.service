@@ -1,11 +1,11 @@
-# Sauvegarde quotidienne chiffrée de comptes.db (deploy/sauvegarder.sh ; README §12).
+# Sauvegarde quotidienne chiffrée de comptes.db et paiements.db (deploy/sauvegarder.sh ; README §12).
 # Installation : copier ce fichier et shhdrop-sauvegarde.timer dans /etc/systemd/system/, en
 # remplaçant /opt/shhdrop par le chemin de la copie du dépôt sur la machine, puis :
 #   systemctl daemon-reload && systemctl enable --now shhdrop-sauvegarde.timer
 # Sortie : journald, en mémoire (Storage=volatile, README §1) ; elle ne contient que le nom et
 # la taille du fichier envoyé, ou la raison d'un refus.
 [Unit]
-Description=Sauvegarde chiffrée de comptes.db (Shhdrop)
+Description=Sauvegarde chiffrée de comptes.db et paiements.db (Shhdrop)
 After=network-online.target
 Wants=network-online.target
 

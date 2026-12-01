@@ -344,6 +344,16 @@ preflight() {
 		die "net.ipv4.ip_unprivileged_port_start vaut $port : le poser à 80 (README §1, Caddy non root)"
 	[ "$(wc -l </proc/swaps)" -le 1 ] ||
 		die "mémoire d'échange active (swapon --show) : la désactiver (spec §22)"
+	# Avertissements seulement (rien n'est refusé) : petite machine, tampons UDP de HTTP/3.
+	local kio rmem
+	kio=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	if [[ $kio =~ ^[0-9]+$ ]] && { [ "$kio" -lt 3800000 ] || [ "$(nproc)" -lt 2 ]; }; then
+		printf 'attention : machine petite (%s Mio, %s processeurs) ; 4 Gio et 2 processeurs au moins conseillés\n' "$((kio / 1024))" "$(nproc)" >&2
+	fi
+	rmem=$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)
+	if [[ $rmem =~ ^[0-9]+$ ]] && [ "$rmem" -lt 7500000 ]; then
+		printf 'attention : net.core.rmem_max vaut %s : HTTP/3 bridé ; poser net.core.rmem_max et net.core.wmem_max à 7500000 (README §1)\n' "$rmem" >&2
+	fi
 	# Secrets du compte (README §12) : dossier exigé même compte désactivé (monté dans le
 	# conteneur, jamais créé par Docker).
 	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||

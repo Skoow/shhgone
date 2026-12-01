@@ -107,8 +107,8 @@ check "relais TURN : même image, /shhcheck turn, réseau de la machine" \
 	j '.services["relais-turn"].image == .services.shhdrop.image and (.services["relais-turn"] | .entrypoint == ["/shhcheck"] and .command == ["turn"] and .network_mode == "host" and .profiles == ["appels"])' "$P"
 check "relais TURN : compte 65532, lecture seule, sans capacité, no-new-privileges, sans journal" \
 	j '.services["relais-turn"] | .user == "65532:65532" and .read_only == true and .cap_drop == ["ALL"] and .security_opt == ["no-new-privileges:true"] and .logging.driver == "none" and .cap_add == null and .privileged != true' "$P"
-check "relais TURN : seul montage, les secrets en lecture seule (ni données, ni socket Docker)" \
-	j '[.services["relais-turn"].volumes[] | .target] == ["/run/secrets"] and (.services["relais-turn"].volumes[0].read_only == true)' "$P"
+check "relais TURN : seul montage, son seul secret en lecture seule (ni les autres secrets, ni données, ni socket Docker)" \
+	j '[.services["relais-turn"].volumes[] | .target] == ["/run/secrets/shh_turn_secret"] and (.services["relais-turn"].volumes[0].source | endswith("/secrets/shh_turn_secret")) and (.services["relais-turn"].volumes[0].read_only == true)' "$P"
 check "relais TURN : secret par fichier seulement" \
 	j '.services["relais-turn"].environment.SHH_TURN_SECRET_FILE == "/run/secrets/shh_turn_secret" and ([.services["relais-turn"].environment | keys[] | select(test("SECRET") and (endswith("_FILE") | not))] == [])' "$P"
 

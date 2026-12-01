@@ -3,7 +3,7 @@
 # démarrage suivant, puis refusée par le script tant que le volume chiffré n'est pas monté :
 # la suivante a lieu le lendemain.
 [Unit]
-Description=Sauvegarde quotidienne chiffrée de comptes.db (Shhdrop)
+Description=Sauvegarde quotidienne chiffrée de comptes.db et paiements.db (Shhdrop)
 
 [Timer]
 OnCalendar=*-*-* 03:17:00 UTC

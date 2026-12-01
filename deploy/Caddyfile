@@ -172,6 +172,7 @@ http://{$SHH_DOMAIN}, http://www.{$SHH_DOMAIN} {
 www.{$SHH_DOMAIN} {
 	import tls_shh
 	header -Server
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 	redir https://{$SHH_DOMAIN}{uri} 308
 }
 
@@ -194,7 +195,8 @@ www.{$SHH_DOMAIN} {
 	# retiré ici, sur le port 80 et dans handle_errors (rien ne dit quel logiciel répond). Tous
 	# les en-têtes de sécurité (CSP, HSTS, etc.) viennent du serveur Go (server/internal/api/
 	# headers.go) : ne pas les répéter ici, ils seraient en double.
-	# Les réponses que Caddy fabrique lui-même sont vides et ne portent aucun de ces en-têtes.
+	# Les réponses que Caddy fabrique lui-même (413, 502) sont vides : elles reçoivent seulement
+	# HSTS et nosniff, dans handle_errors ci-dessous.
 	header -Via
 	header -Server
 
@@ -202,6 +204,8 @@ www.{$SHH_DOMAIN} {
 	# écrit dans le corps (vide, comme sans ce bloc).
 	handle_errors {
 		header -Server
+		header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		header X-Content-Type-Options nosniff
 	}
 
 	# Barrière de préproduction (plus haut) : vide en production.

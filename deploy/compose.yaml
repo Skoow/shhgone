@@ -212,9 +212,11 @@ services:
       SHH_TURN_ALLOCATIONS: ${SHH_TURN_ALLOCATIONS:-}
       SHH_TURN_KBPS: ${SHH_TURN_KBPS:-}
     volumes:
+      # Le seul secret du relais : exposé à Internet, il ne voit ni la clé des comptes ni celle
+      # des salons, rangées dans le même dossier.
       - type: bind
-        source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/secrets
-        target: /run/secrets
+        source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/secrets/shh_turn_secret
+        target: /run/secrets/shh_turn_secret
         read_only: true
         bind:
           create_host_path: false

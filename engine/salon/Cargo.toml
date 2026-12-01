@@ -13,7 +13,7 @@ shhdrop-core = { path = "../core" }
 # et plus ancienne que 7 jours) ; aucune fonctionnalité utilisée : API « en place » sans alloc.
 chacha20poly1305 = { version = "=0.10.1", default-features = false }
 # OpenMLS épinglé (versions exactes), fournisseur RustCrypto. Suite post-quantique hybride
-# MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519 (0x004F, D42-48) seulement : feature
+# MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519 (0x004E, D42-48 et D42-49) seulement : feature
 # `draft-ietf-mls-pq-ciphersuites` (code provisoire du brouillon IETF) sur openmls_traits (la
 # suite), openmls_rust_crypto (son HPKE) et openmls_basic_credential, pas sur openmls (sa feature
 # ajouterait au Cargo.lock des dépendances facultatives jamais compilées : SQLite, libcrux, tests) ;
