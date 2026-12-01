@@ -709,6 +709,66 @@
       "reserve": false
     },
     {
+      "affiche_hex": "4a65616e2d4c7563",
+      "entree_hex": "4a65616e2d4c7563",
+      "label": "tiret",
+      "p_canon_hex": "6a65616e6c7563",
+      "reserve": false
+    },
+    {
+      "affiche_hex": "6a65616e5f6c7563",
+      "entree_hex": "6a65616e5f6c7563",
+      "label": "souligne",
+      "p_canon_hex": "6a65616e6c7563",
+      "reserve": false
+    },
+    {
+      "affiche_hex": "4a65616e4c7563",
+      "entree_hex": "4a65616e4c7563",
+      "label": "sans_separateur_meme_cle",
+      "p_canon_hex": "6a65616e6c7563",
+      "reserve": false
+    },
+    {
+      "affiche_hex": "782d312d79",
+      "entree_hex": "782d312d79",
+      "label": "separateurs_multiples",
+      "p_canon_hex": "786c79",
+      "reserve": false
+    },
+    {
+      "entree_hex": "2d616263",
+      "error": "pseudo_caracteres",
+      "label": "separateur_debut"
+    },
+    {
+      "entree_hex": "6162635f",
+      "error": "pseudo_caracteres",
+      "label": "separateur_fin"
+    },
+    {
+      "entree_hex": "61622d2d6364",
+      "error": "pseudo_caracteres",
+      "label": "separateurs_doubles"
+    },
+    {
+      "entree_hex": "612d5f62",
+      "error": "pseudo_caracteres",
+      "label": "separateurs_mixtes"
+    },
+    {
+      "entree_hex": "2d2d",
+      "error": "pseudo_caracteres",
+      "label": "separateurs_seuls"
+    },
+    {
+      "affiche_hex": "61642d6d696e",
+      "entree_hex": "61642d6d696e",
+      "label": "reserve_avec_tiret",
+      "p_canon_hex": "6164726e6c6e",
+      "reserve": true
+    },
+    {
       "entree_hex": "4ce2808bc3a961e280ae",
       "error": "pseudo_caracteres",
       "label": "invisibles_retires"
@@ -836,9 +896,11 @@
       "reserve": true
     },
     {
+      "affiche_hex": "5368682d44726f70",
       "entree_hex": "5368682d44726f70",
-      "error": "pseudo_caracteres",
-      "label": "reserve_espace_et_tiret"
+      "label": "reserve_espace_et_tiret",
+      "p_canon_hex": "73686864726f70",
+      "reserve": true
     },
     {
       "entree_hex": "4d6f64c3a9726174657572",

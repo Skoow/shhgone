@@ -165,6 +165,26 @@
     width: min(100%, 30rem);
     min-width: 0;
   }
+  /* Grand écran : contenu aligné sur les bords de la barre du haut, comme les pages du compte
+     (Cadre.svelte, même calcul ; retour du propriétaire, 1er décembre). */
+  @media (min-width: 900px) {
+    .entree {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + var(--sp-5));
+      padding-inline: var(--bord);
+    }
+    .action {
+      justify-items: end;
+      padding-inline: clamp(24px, 3vw, 48px) 0;
+    }
+    .entree :global(section.vitrine) {
+      padding-inline-start: 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .entree {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + 40px);
+    }
+  }
   /* Grand écran : le bloc d'action dans une carte en relief, comme le formulaire du compte. */
   @media (min-width: 900px) {
     .action .col {

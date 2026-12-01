@@ -302,11 +302,14 @@ mod tests {
 
     #[test]
     fn pseudo_regles() {
-        // A-Z, a-z et 0-9 seulement ; blancs en bord rognés, invisibles retirés.
+        // A-Z, a-z, 0-9, `-` et `_` entre deux signes (D42-47) ; blancs en bord rognés,
+        // invisibles retirés.
         assert_eq!(verifier_pseudo("Lea").unwrap(), "Lea");
         assert_eq!(verifier_pseudo("  Lea \u{a0}\t").unwrap(), "Lea");
         assert_eq!(verifier_pseudo("L\u{200B}ea\u{202E}").unwrap(), "Lea");
-        for ok in ["JeanLuc", "ONeil", "Zoe42", "42", "ab"] {
+        for ok in [
+            "JeanLuc", "ONeil", "Zoe42", "42", "ab", "Jean-Luc", "x_y", "a-b_c",
+        ] {
             assert_eq!(verifier_pseudo(ok).unwrap(), ok, "{ok}");
         }
         for ko in [
@@ -321,7 +324,10 @@ mod tests {
             "𝓛ea",
             "ＬＥＡ",
             "Lea Dupont",
-            "Jean-Luc",
+            "-Jean",
+            "Jean_",
+            "a--b",
+            "a_-b",
             "O'Neil",
             "x_y.z",
             "A",

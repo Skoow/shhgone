@@ -9,8 +9,9 @@
 //! de tout `Default_Ignorable_Code_Point` (l'apostrophe typographique U+2019 devient `'`) ; 3. NFC ;
 //! 4. toute espace Unicode (`White_Space`) devient U+0020, regroupées et rognées ; 5. 2 à 24
 //! graphèmes (UAX #29), 8 points de code au plus par graphème (contre l'empilement de marques) ;
-//! 6. seulement A-Z, a-z et 0-9 (ni accent, ni autre
-//! écriture, ni espace, ni signe) ; 7. une seule écriture (UAX #24 : intersection
+//! 6. seulement A-Z, a-z, 0-9, et les séparateurs `-` et `_` (décision du propriétaire du
+//! 1er décembre, D42-47) ni au début, ni à la fin, ni deux à la suite (ni accent, ni autre
+//! écriture, ni espace, ni autre signe) ; 7. une seule écriture (UAX #24 : intersection
 //! des `Script_Extension` de tous les caractères, **plus strict** que le niveau « Highly
 //! Restrictive » d'UTS #39 ; seuls Han avec hiragana et katakana, avec bopomofo ou avec hangul sont
 //! permis) ; 8. pas d'émoji : blocs de pictogrammes refusés par plages (`est_pictogramme`).
@@ -20,7 +21,8 @@
 //!
 //! **Forme canonique** (`pseudo_canon`, clé d'unicité) : NFKC, minuscules, squelette UTS #39
 //! (sosies : « А » cyrillique = « A », « 0 » = « o », « 1 » = « l », « m » = « rn »), minuscules,
-//! NFKC, puis seuls restent lettres, chiffres et marques non ASCII.
+//! NFKC, puis seuls restent lettres, chiffres et marques non ASCII : `-` et `_` disparaissent de
+//! la clé, donc « jean-luc », « jean_luc » et « jeanluc » sont un seul pseudo.
 use crate::error::{Error, Result};
 use unicode_normalization::UnicodeNormalization;
 use unicode_script::{Script, ScriptExtension, UnicodeScript};
@@ -31,6 +33,11 @@ use unicode_segmentation::UnicodeSegmentation;
 pub const PSEUDO_MIN: usize = 2;
 pub const PSEUDO_MAX: usize = 24;
 const PSEUDO_POINTS_PAR_GRAPHEME: usize = 8;
+/// Séparateurs permis dans un pseudo, entre deux lettres ou chiffres (D42-47).
+fn est_separateur(c: char) -> bool {
+    c == '-' || c == '_'
+}
+
 /// Entrée brute au-delà de laquelle un pseudo est refusé sans l'examiner (24 graphèmes).
 const PSEUDO_BRUT_MAX: usize = 4096;
 
@@ -129,9 +136,21 @@ pub fn pseudo_valide(s: &str) -> Result<String> {
     if !(PSEUDO_MIN..=PSEUDO_MAX).contains(&n) {
         return Err(Error::PseudoLongueur);
     }
-    // A-Z, a-z et 0-9 seulement : ni accent, ni autre
-    // écriture, ni espace, ni signe. Les contrôles suivants restent, sans effet sur l'ASCII.
-    if !p.chars().all(|c| c.is_ascii_alphanumeric()) {
+    // A-Z, a-z, 0-9, `-` et `_` seulement : ni accent, ni autre écriture, ni espace, ni autre
+    // signe. Les contrôles suivants restent, sans effet sur l'ASCII.
+    if !p
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || est_separateur(c))
+    {
+        return Err(Error::PseudoCaracteres);
+    }
+    // Séparateur ni au début, ni à la fin, ni deux à la suite (« -a », « a_ », « a--b », « a-_b »).
+    let b = p.as_bytes();
+    if b.first().is_some_and(|&c| est_separateur(c as char))
+        || b.last().is_some_and(|&c| est_separateur(c as char))
+        || b.windows(2)
+            .any(|w| est_separateur(w[0] as char) && est_separateur(w[1] as char))
+    {
         return Err(Error::PseudoCaracteres);
     }
     let mut a_un_signe = false;
@@ -152,10 +171,9 @@ pub fn pseudo_valide(s: &str) -> Result<String> {
                 return Err(Error::PseudoCaracteres);
             }
             let ok = if i == 0 {
-                // Lettres et chiffres seulement : plus
-                // d'espace ni de « - _ . ' ».
+                // Lettres, chiffres, `-` et `_` (placés plus haut) : ni espace, ni « . ' ».
                 if c.is_ascii() {
-                    c.is_ascii_alphanumeric()
+                    c.is_ascii_alphanumeric() || est_separateur(c)
                 } else {
                     (c.is_alphabetic() || c.is_numeric()) && !se_lie(c)
                 }

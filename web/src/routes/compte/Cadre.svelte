@@ -180,6 +180,29 @@
     width: min(100%, 30rem);
     min-width: 0;
   }
+  /* Grand écran : le fond va d'un bord à l'autre, mais le contenu s'aligne sur les bords de la
+     barre du haut (logo à gauche, « Se connecter » à droite : même calcul que .wrap d'AppShell,
+     1 520 px au plus, marges de 20 puis 40 px). Avant, scène et carte débordaient de la barre
+     (retour du propriétaire, 1er décembre). */
+  @media (min-width: 900px) {
+    .deux {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + var(--sp-5));
+      padding-inline: var(--bord);
+    }
+    .deux .scene {
+      justify-content: start;
+      padding-inline: 0 clamp(32px, 4vw, 72px);
+    }
+    .deux .panneau {
+      justify-items: end;
+      padding-inline: clamp(24px, 3vw, 48px) 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .deux {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + 40px);
+    }
+  }
   /* Carte du formulaire : le relief des cartes de l'accueil (bord intérieur clair, ombre douce). */
   .panneau .col {
     box-sizing: content-box;

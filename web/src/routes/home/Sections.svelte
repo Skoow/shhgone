@@ -35,6 +35,9 @@
   // de gauche à droite : retour du propriétaire, 1er décembre).
   // `prises` : ouvertures déjà prises ; mouvement réduit ou hors écran : tout est pris, sans boucle.
   let permises = $state<number>(MAX_OPENS);
+  // Aucun carré n'est marqué « choisi » avant un appui (retour du propriétaire, 1er décembre : le
+  // 5 paraissait présélectionné) ; l'animation joue sur MAX_OPENS en attendant.
+  let choisi = $state(false);
   let prises = $state<number>(MAX_OPENS);
   let enVue = $state(false);
   const PAS_MS = 900;
@@ -120,7 +123,7 @@
       <span class="rl" aria-hidden="true">{t("home.life.opens")}</span>
       <div class="ops" role="group" aria-label={t("home.life.opens.choix")} data-ouvertures>
         {#each Array.from({ length: MAX_OPENS }, (_, j) => j + 1) as j (j)}
-          <button type="button" class={["op", "num", { prise: j <= prises && j <= permises, hors: j > permises }]} aria-pressed={j === permises} aria-label={t("home.life.opens.n", { n: j })} onclick={() => (permises = j)}>{j}</button>
+          <button type="button" class={["op", "num", { prise: j <= prises && j <= permises, hors: j > permises }]} aria-pressed={choisi && j === permises} aria-label={t("home.life.opens.n", { n: j })} onclick={() => ((permises = j), (choisi = true))}>{j}</button>
         {/each}
         <span class={["nomore", { atteint: prises >= permises }]} aria-hidden="true">{t("home.life.after")}</span>
       </div>

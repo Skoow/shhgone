@@ -109,6 +109,50 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         ("arabe", "علي".into(), P::Err("pseudo_caracteres")),
         ("devanagari", "हिन्दी".into(), P::Err("pseudo_caracteres")),
         ("chiffres_seuls", "42".into(), P::Id("42")),
+        // Séparateurs `-` et `_` (D42-47, 1er décembre) : entre deux lettres ou chiffres ; ils
+        // disparaissent de p_canon (« Jean-Luc », « jean_luc » et « JeanLuc » : un seul pseudo).
+        (
+            "tiret",
+            "Jean-Luc".into(),
+            P::Ok("Jean-Luc", "jeanluc", false),
+        ),
+        (
+            "souligne",
+            "jean_luc".into(),
+            P::Ok("jean_luc", "jeanluc", false),
+        ),
+        (
+            "sans_separateur_meme_cle",
+            "JeanLuc".into(),
+            P::Ok("JeanLuc", "jeanluc", false),
+        ),
+        (
+            "separateurs_multiples",
+            "x-1-y".into(),
+            P::Ok("x-1-y", "xly", false),
+        ),
+        (
+            "separateur_debut",
+            "-abc".into(),
+            P::Err("pseudo_caracteres"),
+        ),
+        ("separateur_fin", "abc_".into(), P::Err("pseudo_caracteres")),
+        (
+            "separateurs_doubles",
+            "ab--cd".into(),
+            P::Err("pseudo_caracteres"),
+        ),
+        (
+            "separateurs_mixtes",
+            "a-_b".into(),
+            P::Err("pseudo_caracteres"),
+        ),
+        (
+            "separateurs_seuls",
+            "--".into(),
+            P::Err("pseudo_caracteres"),
+        ),
+        ("reserve_avec_tiret", "ad-min".into(), P::Reserve),
         (
             "invisibles_retires",
             "L\u{200B}éa\u{202E}".into(),
@@ -206,7 +250,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "reserve_espace_et_tiret",
             "Shh-Drop".into(),
-            P::Err("pseudo_caracteres"), // lettres et chiffres seulement
+            P::Reserve, // tiret permis depuis D42-47 : refusé comme réservé (« shhdrop »)
         ),
         (
             "reserve_moderateur_accent",

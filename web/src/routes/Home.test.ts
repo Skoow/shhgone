@@ -43,7 +43,7 @@ describe("Home (UI §9.1)", () => {
     expect(document.querySelector(".life .track")!.getAttribute("aria-hidden")).toBeNull();
     const ops = [...document.querySelectorAll<HTMLButtonElement>(".life [data-ouvertures] button")];
     expect(ops.map((b) => b.textContent)).toEqual(Array.from({ length: MAX_OPENS }, (_, i) => String(i + 1)));
-    expect(ops.map((b) => b.getAttribute("aria-pressed"))).toEqual([...Array.from({ length: MAX_OPENS - 1 }, () => "false"), "true"]);
+    expect(ops.map((b) => b.getAttribute("aria-pressed"))).toEqual(Array.from({ length: MAX_OPENS }, () => "false"));
     expect(ops.every((b) => !b.closest("[aria-hidden]"))).toBe(true);
     expect([...document.querySelectorAll(".sees .sv-col li")].map((l) => l.textContent)).toEqual([
       "des données chiffrées", "leur taille approximative", "l'échéance, au quart d'heure près", "les ouvertures et les essais restants",

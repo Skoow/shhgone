@@ -46,7 +46,7 @@ describe("PseudoField", () => {
     expect([regle("caracteres"), regle("longueur")]).toEqual(["neutre", "neutre"]);
     expect(document.querySelector("[data-regle=disponible]")).toBeNull();
     const regles = [...document.querySelectorAll("[data-pseudo-regles] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim());
-    expect(regles[0]).toContain("Lettres sans accent et chiffres seulement (A-Z, 0-9)");
+    expect(regles[0]).toContain("Lettres sans accent, chiffres, - et _ (A-Z, 0-9)");
     expect(regles[1]).toContain("De 2 à 24 caractères");
     expect(regles[2]).toBe("Vu par les membres de vos salons. 3 changements par an au plus.");
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");
