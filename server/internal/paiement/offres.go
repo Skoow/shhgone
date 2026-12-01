@@ -27,7 +27,9 @@ const (
 	Crypto Moyen = 3 // NOWPayments
 )
 
-// Périodes vendues, en jours (conception §1) : un « mois » est 30 jours, un « an » 365.
+// Périodes vendues (conception §1, D42-43) : de date à date, un mois ou un an du calendrier (le
+// 5 mars → le 5 avril ; le 31 janvier → le 28 ou 29 février, puis le 31 mars). 30 et 365 ne
+// sont plus que les identifiants des deux périodes (API, base, prestataires), plus des durées.
 const (
 	JoursMois = 30
 	JoursAn   = 365
@@ -39,7 +41,7 @@ type Detail struct {
 	Nom          string // « plus », « pro » (API, métadonnées du prestataire)
 	Libelle      string // nom montré par le prestataire
 	Mois, An     int64  // prix TTC en centimes
-	JetonsPeriod int    // jetons par période de 30 jours (§5.4)
+	JetonsPeriod int    // jetons par mois, de date à date (§5.4)
 	Droits       []string
 }
 
@@ -122,7 +124,8 @@ func OffreDe(s string) (Offre, bool) {
 	return 0, false
 }
 
-// Prix TTC en centimes de l'offre o pour une période de jours (30 ou 365) ; 0 sinon.
+// Prix TTC en centimes de l'offre o pour la période d'identifiant jours (30 : un mois ; 365 :
+// un an) ; 0 sinon.
 func Prix(o Offre, jours int) int64 {
 	if !o.Valide() {
 		return 0
@@ -139,7 +142,7 @@ func Prix(o Offre, jours int) int64 {
 // Formule : ce que la personne choisit (conception §1, D41-34).
 type Formule struct {
 	Offre      Offre
-	Jours      int // 30 ou 365
+	Jours      int // 30 (un mois) ou 365 (un an) : identifiant de la période, pas une durée
 	Renouvelle bool
 	Moyen      Moyen
 }
@@ -162,9 +165,9 @@ func (f Formule) Valide() bool {
 
 // Description : texte montré par le prestataire (aucune donnée personnelle).
 func (f Formule) Description() string {
-	p := "30 jours"
+	p := "1 mois"
 	if f.Jours == JoursAn {
-		p = "365 jours"
+		p = "1 an"
 	}
 	return f.Offre.Detail().Libelle + ", " + p
 }
@@ -177,3 +180,25 @@ func descriptionAvecRenonciation(d Demande) string {
 	return d.Formule.Description() + " ; renonciation à la rétractation acceptée " +
 		time.Unix(d.RenonciationHeure, 0).UTC().Format(time.RFC3339)
 }
+
+// moisDe : nombre de mois du calendrier de la période d'identifiant jours (30 → 1, 365 → 12).
+func moisDe(jours int) int {
+	if jours == JoursAn {
+		return 12
+	}
+	return 1
+}
+
+// ajouterMois : le jour (minuit UTC, en secondes Unix) situé n mois du calendrier après jour, au
+// quantième ancre (1 à 31), ramené au dernier jour du mois quand le mois est plus court : avec
+// l'ancre 31, janvier → 28 ou 29 février → 31 mars. C'est la règle de Stripe et de PayPal pour
+// un abonnement : le pass suit le prélèvement, de date à date, sans dérive.
+func ajouterMois(jour int64, n, ancre int) int64 {
+	t := time.Unix(jour, 0).UTC()
+	premier := time.Date(t.Year(), t.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
+	dernier := premier.AddDate(0, 1, -1).Day()
+	return time.Date(premier.Year(), premier.Month(), min(ancre, dernier), 0, 0, 0, 0, time.UTC).Unix()
+}
+
+// quantieme : le jour du mois (1 à 31) de jour (minuit UTC).
+func quantieme(jour int64) int { return time.Unix(jour, 0).UTC().Day() }

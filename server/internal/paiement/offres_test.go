@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // TestOffresCommeLeSite : prix du serveur = PAID de web/src/limits.ts (euros entiers TTC).
@@ -57,7 +58,7 @@ func TestFormulesPermises(t *testing.T) {
 			t.Errorf("%+v : Valide = %v", c.f, !c.ok)
 		}
 	}
-	if d := (Formule{Pro, JoursAn, false, Carte}).Description(); d != "Shhgone Pro, 365 jours" {
+	if d := (Formule{Pro, JoursAn, false, Carte}).Description(); d != "Shhgone Pro, 1 an" {
 		t.Error(d)
 	}
 }
@@ -220,5 +221,32 @@ func TestCommandeHex(t *testing.T) {
 		if _, ok := CommandeDe(s); ok {
 			t.Errorf("%q accepté", s)
 		}
+	}
+}
+
+// D42-43 : périodes de date à date. Le quantième d'ancrage est gardé : le 31 retombe sur le
+// dernier jour des mois plus courts puis revient au 31 (règle de Stripe et de PayPal).
+func TestAjouterMois(t *testing.T) {
+	j := func(a, m, d int) int64 { return time.Date(a, time.Month(m), d, 0, 0, 0, 0, time.UTC).Unix() }
+	for _, c := range []struct {
+		de       int64
+		n, ancre int
+		want     int64
+	}{
+		{j(2026, 3, 5), 1, 5, j(2026, 4, 5)},
+		{j(2027, 1, 31), 1, 31, j(2027, 2, 28)},
+		{j(2027, 2, 28), 1, 31, j(2027, 3, 31)},
+		{j(2028, 1, 31), 1, 31, j(2028, 2, 29)}, // année bissextile
+		{j(2026, 12, 19), 1, 19, j(2027, 1, 19)},
+		{j(2026, 11, 19), 12, 19, j(2027, 11, 19)},
+		{j(2028, 2, 29), 12, 29, j(2029, 2, 28)},
+		{j(2029, 2, 28), 12, 29, j(2030, 2, 28)},
+	} {
+		if got := ajouterMois(c.de, c.n, c.ancre); got != c.want {
+			t.Errorf("ajouterMois(%s, %d, %d) = %s", time.Unix(c.de, 0).UTC().Format("2006-01-02"), c.n, c.ancre, time.Unix(got, 0).UTC().Format("2006-01-02"))
+		}
+	}
+	if moisDe(JoursMois) != 1 || moisDe(JoursAn) != 12 {
+		t.Fatal("moisDe")
 	}
 }

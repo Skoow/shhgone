@@ -76,7 +76,7 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 ## 5. Serveur (`server/internal/api/handlers_salon_appel.go`)
 
 - `POST /api/rooms/call` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s}`. Route absente sans relais configuré **ou sans paiement** (§5.1).
-- Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<16 octets aléatoires>`, mot de passe = `base64(HMAC-SHA1(secret, nom))`. Le nom ne désigne ni salon, ni siège, ni compte. Valables 6 heures au plus, **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
+- Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<16 octets aléatoires>`, mot de passe = `base64(HMAC-SHA1(secret, nom))`. Le nom ne désigne ni salon, ni siège, ni compte. Valables 2 heures au plus (D42-43), **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
 - `rejoindre` répond `calls: true` quand le relais **et** les jetons anonymes (paiement ouvert) sont configurés : le site n'affiche les boutons que dans ce cas.
 
 ### 5.1 Appels réservés aux offres Plus et Pro
@@ -85,7 +85,7 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 
 | Cas | Réponse |
 |---|---|
-| Appels ouverts | 200, identifiants jusqu'à min(6 h, fermeture) |
+| Appels ouverts | 200, identifiants jusqu'à min(2 h, fermeture) |
 | Fermés, sans `Authorization` | **402 `offre_requise`** |
 | Fermés, jeton valable d'une offre avec `appel_audio` | jeton dépensé, appels ouverts jusqu'à la fin du salon, 200 |
 | Jeton mal formé, faux, déjà dépensé, ou offre sans le droit | 400 `bad_request` (jeton rendu dans le dernier cas) |
@@ -133,9 +133,9 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 |---|---|---|
 | Moyenne | **Bande passante.** Un appel vidéo à 6 demande environ 15 Mbit/s au relais dans chaque sens | Plafond par défaut environ 150 Mbit/s (réglable) ; à surveiller avec l'usage |
 | Moyenne | **Réseaux qui bloquent l'UDP et le port 3478** (certaines entreprises) : l'appel échoue | TURN sur TCP 3478 prévu ; TURN sur TLS 443 demanderait de partager le port de Caddy : pas fait |
-| Faible | **Identifiants non révocables.** Un membre exclu garde l'accès au relais jusqu'à 6 heures | Il n'y gagne qu'un relais bridé, sans accès au salon ni aux appels |
+| Faible | **Identifiants non révocables.** Un membre exclu garde l'accès au relais jusqu'à 2 heures (6 avant le 1er décembre, D42-43) | Il n'y gagne qu'un relais bridé, sans accès au salon ni aux appels |
 | Faible | **Métadonnées.** Le relais sait qu'une adresse IP a été en appel, et quand | Inévitable avec un relais ; rien n'est gardé |
-| Faible | **Appel de plus de 6 heures** coupé à l'échéance des identifiants | Rappeler |
+| Faible | **Appel de plus de 2 heures** coupé à l'échéance des identifiants | Rappeler |
 | Faible | **Safari** : non testé (les tests utilisent le micro et la caméra factices de Chromium) | À essayer sur un vrai iPhone |
 | Faible | **Cadre légal** d'un service d'appels (v3 §8) | Avis du juriste, comme pour le salon |
 | **Élevée, exploitation** | **Paiement fermé (`SHH_PAIEMENT=0`) : aucun appel possible** (§5.1) ; le relais tourne pour rien | Voulu (règle d'honnêteté) ; ouvrir le paiement, ou ne pas déployer le relais d'ici là |

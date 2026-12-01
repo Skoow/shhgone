@@ -89,7 +89,7 @@ func (s *Service) Offrir(jours int, n string) (Pass, AccesOffert, error) {
 		}
 		defer tx.Rollback()
 		if _, err := tx.Exec(`INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, offert)
-			VALUES(?,?,?,?,?,?,0,1)`, q[:], Pro, auj, fin, JetonsOffert, auj+periodeJetons); err != nil {
+			VALUES(?,?,?,?,?,?,0,1)`, q[:], Pro, auj, fin, JetonsOffert, ajouterMois(auj, 1, quantieme(auj))); err != nil {
 			return err
 		}
 		if n != "" {

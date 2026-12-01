@@ -79,7 +79,7 @@ func TestOffrirDurees(t *testing.T) {
 				t.Fatal(err)
 			}
 			if offre != int(Pro) || offert != 1 || rev != 0 || jetons != JetonsOffert || debut != auj ||
-				fin != auj+int64(jours)*jourS || recharge != auj+periodeJetons {
+				fin != auj+int64(jours)*jourS || recharge != ajouterMois(auj, 1, quantieme(auj)) {
 				t.Fatal(offre, offert, rev, jetons, debut, fin, recharge)
 			}
 			if a.ID != hex.EncodeToString(q[:]) || a.Court != a.ID[:6] || a.Cree != "2026-11-19" ||

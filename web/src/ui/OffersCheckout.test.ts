@@ -46,7 +46,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Taille par partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
       ["Durée au plus", "24 h", "3 jours", "7 jours"],
       ["Ouvertures au plus", String(MAX_OPENS), String(PAID.plus.opens), String(PAID.pro.opens)],
-      ["Partages inclus", `${CREATES_PER_DAY} par jour`, `${PAID.plus.shares} par 30 jours`, `${PAID.pro.shares} par 30 jours`],
+      ["Partages inclus", `${CREATES_PER_DAY} par jour`, `${PAID.plus.shares} par mois`, `${PAID.pro.shares} par mois`],
       ["Appels audio et vidéo", "Non inclus", "Inclus", "Inclus"],
       ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
     ]);

@@ -114,7 +114,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	if got := clesDe(r); !reflect.DeepEqual(got, []string{"credential", "ttl_s", "urls", "username"}) {
 		t.Fatalf("clés : %v", got)
 	}
-	// Salon d'une heure (quart d'heure supérieur) : identifiants jusqu'à sa fin, pas 6 h.
+	// Salon d'une heure (quart d'heure supérieur) : identifiants jusqu'à sa fin, pas 2 h.
 	ttl := int64(r["ttl_s"].(float64))
 	if ttl < 3600 || ttl > 3600+900 {
 		t.Fatalf("ttl_s : %d", ttl)
@@ -261,5 +261,13 @@ func TestAppelLimite(t *testing.T) {
 	autre := entrerAppel(t, e.env, k)
 	if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`); r.code != 200 {
 		t.Fatalf("autre membre : %d %q", r.code, r.body)
+	}
+}
+
+// D42-43 : identifiants du relais valables 2 h au plus (6 avant) : un membre exclu ne les garde
+// pas plus longtemps. Changer cette durée est une décision du propriétaire.
+func TestTurnTTLDeuxHeures(t *testing.T) {
+	if turnTTL != 2*time.Hour {
+		t.Fatalf("turnTTL = %v", turnTTL)
 	}
 }

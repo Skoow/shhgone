@@ -45,8 +45,10 @@ func (t Turn) now() time.Time {
 func (t Turn) actif() bool { return len(t.URLs) != 0 && len(t.Secret) != 0 }
 
 // turnTTL : durée de vie des identifiants. Le relais les vérifie à chaque renouvellement de
-// l'allocation : un appel de plus de 6 heures est coupé (le client en redemande en rappelant).
-const turnTTL = 6 * time.Hour
+// l'allocation : un appel de plus de 2 heures est coupé (le client en redemande en rappelant).
+// 2 h et non 6 (décision du propriétaire, 1er décembre, D42-43) : un membre exclu garde ses
+// identifiants jusqu'à leur échéance (le relais ne connaît personne, rien n'est révocable).
+const turnTTL = 2 * time.Hour
 
 // identifiantsTurn : nom et mot de passe temporaires valables jusqu'à exp.
 func identifiantsTurn(secret []byte, exp time.Time, alea []byte) (nom, mdp string) {
@@ -72,7 +74,7 @@ var errOffreRequise = errors.New("offre requise")
 // jeton anonyme d'une offre qui comprend `appel_audio` (Plus et Pro, offres.go) ; il est
 // dépensé et ouvre les appels du salon jusqu'à sa fin, pour tous ses membres (le droit est
 // celui du salon, jamais d'un pass ni d'un compte : conception du paiement §11). Appels déjà
-// ouverts : aucun jeton n'est lu ni dépensé. Identifiants valables 6 h au plus, jamais au-delà
+// ouverts : aucun jeton n'est lu ni dépensé. Identifiants valables 2 h au plus, jamais au-delà
 // de la fermeture des appels.
 //
 // En-tête absent ou mal formé, corps autre que {}, jeton invalide ou déjà dépensé, offre sans

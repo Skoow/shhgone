@@ -344,10 +344,10 @@ func (s *Service) prendreDuJour(p Pass, n int) (int, error) {
 	}
 	defer tx.Rollback()
 	var offre Offre
-	var fin, recharge, emisJour int64
+	var debut, fin, recharge, emisJour int64
 	var jetons, rev, emisN, offert int
-	err = tx.QueryRow(`SELECT offre, `+finAvecMarge+`, jetons, recharge_jour, revoque, emis_jour, emis_n, offert FROM passes WHERE q=?`, q[:]).
-		Scan(&offre, &fin, &jetons, &recharge, &rev, &emisJour, &emisN, &offert)
+	err = tx.QueryRow(`SELECT offre, debut_jour, `+finAvecMarge+`, jetons, recharge_jour, revoque, emis_jour, emis_n, offert FROM passes WHERE q=?`, q[:]).
+		Scan(&offre, &debut, &fin, &jetons, &recharge, &rev, &emisJour, &emisN, &offert)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -358,7 +358,7 @@ func (s *Service) prendreDuJour(p Pass, n int) (int, error) {
 		return 0, nil
 	}
 	for recharge <= auj {
-		jetons, recharge = reserve(offre, offert == 1), recharge+periodeJetons
+		jetons, recharge = reserve(offre, offert == 1), ajouterMois(recharge, 1, quantieme(debut))
 	}
 	if emisJour != auj {
 		emisJour, emisN = auj, 0

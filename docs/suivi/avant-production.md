@@ -51,9 +51,8 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
 ## 6. Paiement et appels (après l'ouverture)
 
 - [ ] Régime de TVA choisi avec le comptable (`SHH_TVA`), CGV relues, médiateur de la consommation, mentions du vendeur dans `web/src/paiement/note.ts` (tant qu'elles portent « [À COMPLÉTER] », `deploy.sh` refuse un paiement réel).
-- [ ] Clés de **test** des trois prestataires, tapées sur le serveur ; webhooks déclarés sur `/api/payment/webhook/…` ; plans PayPal **en jours** (30 et 365) : README §13.4.
+- [ ] Clés de **test** des trois prestataires, tapées sur le serveur ; webhooks déclarés sur `/api/payment/webhook/…` ; plans PayPal **au mois et à l'an** (« Month » 1, « Year » 1 ; de date à date, D42-43) : README §13.4.
 - [ ] En préproduction, pour chaque prestataire : achat, retour « Paiement reçu », envoi Plus ou Pro, **renouvellement** (le pass doit rester valable entre sa fin et le prélèvement, et s'arrêter à sa fin une fois le renouvellement arrêté), arrêt, remboursement total et partiel, litige. Le code n'a jamais tourné contre les vrais bacs à sable : points à regarder dans `docs/suivi/reprise.md` (« Paiement, état au 30 novembre »).
-- [ ] **Avant d'ouvrir les appels** (D42-43, à coder puis essayer sur le serveur) : le relais doit refuser un membre dès son exclusion du salon (aujourd'hui ses identifiants restent valables 6 h au plus ; il ne peut rien écouter).
 - [ ] Appels : ports du relais ouverts (README §14), puis un appel audio et vidéo **entre deux réseaux différents** (4G et Wi-Fi), sur téléphone.
 - [ ] Passage au réel : README §13.5 (nouvelles clés, base d'essai écartée, portail client Stripe) ; retirer l'étiquette « bientôt » de `web/src/ui/OffersStrip.svelte`.
 

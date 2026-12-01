@@ -79,11 +79,15 @@ func (s *Stripe) Creer(ctx context.Context, d Demande) (Session, error) {
 	v.Set("expires_at", strconv.FormatInt(s.now().Add(31*time.Minute).Unix(), 10))
 	if f.Renouvelle {
 		v.Set("mode", "subscription")
-		// Prélèvement tous les 30 ou 365 jours, comme la période du pass (conception §1 : un
-		// « mois » est une période de 30 jours) : avec « month », Stripe prélevait tous les 28
-		// à 31 jours, et le pass s'arrêtait avant le prélèvement suivant.
-		v.Set("line_items[0][price_data][recurring][interval]", "day")
-		v.Set("line_items[0][price_data][recurring][interval_count]", strconv.Itoa(f.Jours))
+		// Prélèvement de date à date (décision du propriétaire, 1er décembre, D42-43) : chaque
+		// mois ou chaque an du calendrier, à la date de la souscription (le 31 : dernier jour
+		// des mois plus courts). Le pass suit la même règle (crediter, ajouterMois).
+		intervalle := "month"
+		if f.Jours == JoursAn {
+			intervalle = "year"
+		}
+		v.Set("line_items[0][price_data][recurring][interval]", intervalle)
+		v.Set("line_items[0][price_data][recurring][interval_count]", "1")
 		v.Set("subscription_data[metadata][commande]", c)
 	} else {
 		v.Set("mode", "payment")

@@ -96,7 +96,7 @@ function remplacer(blocks: Block[], h: string, nouveau: Block): Block[] {
   return blocks.map((b) => (b.h === h ? nouveau : b));
 }
 
-/** Partages inclus par période de 30 jours (server/internal/paiement/offres.go, JetonsPeriod ; test). */
+/** Partages inclus par mois, de date à date (server/internal/paiement/offres.go, JetonsPeriod ; test). */
 export const PLUS_JETONS = 30;
 export const PRO_JETONS = 100;
 /** « 2 ou 3 », « 2, 3 ou 7 ». */
@@ -401,7 +401,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Le son et l'image sont chiffrés de bout en bout entre les participants (DTLS-SRTP) : notre relais les transmet sans pouvoir les lire.",
           "Ils passent toujours par notre relais : les autres participants ne voient pas votre adresse IP. Le relais, lui, la voit pendant l'appel, avec le volume et les horaires, en mémoire seulement ; rien n'est écrit sur disque.",
-          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (6 heures au plus) qui ne désigne ni le salon, ni la personne.",
+          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (2 heures au plus) qui ne désigne ni le salon, ni la personne.",
         ],
       },
       {
@@ -473,8 +473,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place, de la durée et des ouvertures, et permettent de lancer des appels audio et vidéo dans un salon ; aucune n'ajoute de sécurité."],
         list: [
           `Prix TTC : Plus ${PAID.plus.month}\u00a0€ par mois ou ${PAID.plus.year}\u00a0€ par an ; Pro ${PAID.pro.month}\u00a0€ par mois ou ${PAID.pro.year}\u00a0€ par an. Le même prix TTC dans tous les pays. Vente aux personnes qui résident dans l'Union européenne seulement.`,
-          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par période de 30 jours, sans report ; ouvrir les appels d'un salon compte comme un partage.`,
-          "Durée : un mois compte 30 jours, un an 365 jours, à partir du jour où le prestataire confirme le paiement.",
+          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage.`,
+          "Durée : de date à date, à partir du jour où le prestataire confirme le paiement. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts. Un abonnement est prélevé à ces mêmes dates.",
           "Renouvellement : par carte ou PayPal, le mensuel se renouvelle chaque mois ; l'annuel est, au choix, un paiement unique ou un renouvellement chaque année (jamais choisi pour vous). En cryptomonnaie, c'est toujours un paiement unique, sans renouvellement. « Arrêter le renouvellement », sur l'appareil qui garde l'offre, l'arrête en un geste, sans frais : l'offre va jusqu'à la fin de la période payée, et rien n'est plus prélevé. Le renouvellement s'arrête aussi de lui-même quand l'offre n'a servi à aucun partage payant ni à aucun appel pendant 12 mois. Une période commencée reste due : aucun remboursement possible, sous réserve de la garantie légale ci-dessous.",
           "Paiement : sur la page du prestataire choisi (Stripe, PayPal ou NOWPayments). L'offre est active quand il nous confirme le paiement.",
           "Droit de rétractation : vous avez en principe 14 jours pour vous rétracter. Comme l'offre sert dès le paiement, la page Offres vous demande, avant de payer, de demander l'accès immédiat et de renoncer à ce droit pour la période commencée (case non cochée d'avance) ; sans elle, le paiement ne commence pas.",
@@ -801,7 +801,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Sound and picture are end-to-end encrypted between participants (DTLS-SRTP): our relay passes them on without being able to read them.",
           "They always go through our relay: the other participants do not see your IP address. The relay itself sees it during the call, with the volume and timing, in memory only; nothing is written to disk.",
-          "To reach the relay, your device gets a temporary identifier (6 hours at most) that names neither the room nor the person.",
+          "To reach the relay, your device gets a temporary identifier (2 hours at most) that names neither the room nor the person.",
         ],
       },
       {
@@ -871,8 +871,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space, duration and opens, and let you start audio and video calls in a room; neither adds security."],
         list: [
           `Prices including VAT: Plus €${PAID.plus.month} a month or €${PAID.plus.year} a year; Pro €${PAID.pro.month} a month or €${PAID.pro.year} a year. The same price including VAT in every country. Sold only to people who live in the European Union.`,
-          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per 30-day period, not carried over; opening calls in a room counts as one share.`,
-          "Length: a month is 30 days, a year 365 days, from the day the provider confirms the payment.",
+          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share.`,
+          "Length: from date to date, starting the day the provider confirms the payment. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months. A subscription is charged on those same dates.",
           "Renewal: by card or PayPal, the monthly plan renews every month; the yearly plan is, as you choose, a one-off payment or a yearly renewal (never chosen for you). In cryptocurrency, it is always a one-off payment, with no renewal. “Stop renewal”, on the device that holds the plan, stops it in one step, at no cost: the plan runs until the end of the paid period, and nothing more is charged. Renewal also stops by itself when the plan has not been used for any paid share or call for 12 months. A period that has started is due: no refund is possible, subject to the legal guarantee below.",
           "Payment: on the page of the provider you choose (Stripe, PayPal or NOWPayments). The plan is active once the provider confirms the payment to us.",
           "Right of withdrawal: you normally have 14 days to withdraw. Because the plan works as soon as you pay, the Plans page asks you, before paying, to request immediate access and to waive this right for the period started (a box that is not ticked in advance); without it, payment does not start.",

@@ -40,8 +40,13 @@ describe("note de vente", () => {
 
   it("OSS : TVA du pays déclaré, période, référence, mentions du vendeur à compléter", () => {
     const n = d();
-    expect(champ(n, "Désignation")).toBe("Shhgone Plus, 30 jours, renouvelé chaque mois");
+    expect(champ(n, "Désignation")).toBe("Shhgone Plus, 1 mois, renouvelé chaque mois");
     expect(champ(n, "Période")).toBe("du 20 novembre 2026 au 19 décembre 2026 inclus");
+    // De date à date (D42-43) : pris le 31 janvier, le mois finit le 28 février, puis le 31 mars.
+    const cree = Date.UTC(2027, 0, 31, 10);
+    expect(champ(d({ cree, fin: "2027-02-28" }), "Période")).toBe("du 31 janvier 2027 au 27 février 2027 inclus");
+    expect(champ(d({ cree, fin: "2027-03-31" }), "Période")).toBe("du 28 février 2027 au 30 mars 2027 inclus");
+    expect(champ(d({ cree, fin: "2028-01-31", jours: 365 }), "Période")).toBe("du 31 janvier 2027 au 30 janvier 2028 inclus");
     expect(champ(n, "Prix unitaire HT")).toBe("5,88 €");
     expect(champ(n, "TVA")).toBe("1,12 €");
     expect(lignes(n).vente.some(([k]) => k === "TVA (19 %)")).toBe(true);

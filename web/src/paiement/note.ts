@@ -29,6 +29,7 @@ export type NoteDonnees = {
   /** Identifiant de l'enregistrement du pass sur l'appareil (aléatoire, sans lien avec le pass). */
   id: string;
   offre: OffrePayante;
+  /** Identifiant de la période : 30 = un mois, 365 = un an (de date à date, D42-43). */
   jours: 30 | 365;
   renouvelle: boolean;
   moyen: Moyen;
@@ -77,7 +78,12 @@ export const nomFichier = (d: Pick<NoteDonnees, "maintenant">) => `note-de-vente
 export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vente: [string, string][]; mentions: string[] } {
   const ttc = prixTTC(d.offre, d.jours);
   const finMs = Date.parse(d.fin + "T00:00:00Z");
-  const debutMs = finMs - d.jours * JOUR_MS;
+  // Période de date à date (D42-43) : un mois ou un an du calendrier avant la fin, au quantième
+  // de la commande (le 31 : dernier jour des mois plus courts), comme le serveur (ajouterMois).
+  const f = new Date(finMs);
+  const mois = f.getUTCFullYear() * 12 + f.getUTCMonth() - (d.jours === 30 ? 1 : 12);
+  const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
+  const debutMs = Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(new Date(d.cree).getUTCDate(), dernier));
   const bp = d.tva.regime === "franchise" ? 0 : d.pays !== undefined ? d.tva.taux[d.pays] : d.tva.regime === "france" ? d.tva.taux.FR : undefined;
   const v = bp === undefined ? null : ventiler(ttc, bp);
   const vente: [string, string][] = [
@@ -86,7 +92,7 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
     ["Date de la note", jour(d.maintenant)],
     ["Date de la commande", jour(d.cree)],
     ["Client", "particulier ; Shhgone ne recueille pas son identité (nom porté à sa demande seulement)"],
-    ["Désignation", `${NOMS[d.offre]}, ${d.jours} jours${d.renouvelle ? (d.jours === 30 ? ", renouvelé chaque mois" : ", renouvelé chaque année") : ""}`],
+    ["Désignation", `${NOMS[d.offre]}, ${d.jours === 30 ? "1 mois" : "1 an"}${d.renouvelle ? (d.jours === 30 ? ", renouvelé chaque mois" : ", renouvelé chaque année") : ""}`],
     ["Période", `du ${jour(debutMs)} au ${jour(finMs - JOUR_MS)} inclus`],
     ["Quantité", "1"],
     ["Moyen de paiement", MOYENS[d.moyen]],

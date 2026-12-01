@@ -35,7 +35,6 @@ const (
 	// heuresRecentes-1 suivantes (3 à 4 h). Seules les récentes bloquent les ventes ; la
 	// ligne reste 7 jours (gardeAttente) pour un paiement tardif.
 	heuresRecentes = 4
-	periodeJetons  = 30 * jourS
 )
 
 func jourDe(t time.Time) int64 { return t.Unix() / jourS * jourS }
@@ -758,7 +757,7 @@ func poserAbonnement(tx *sql.Tx, l ligneCommande, abo string) error {
 // fin_jour. fin_jour tombe à minuit UTC, le prélèvement suivant quelques heures plus tard (heure
 // de la souscription, facture en préparation, webhook) : sans marge, l'abonné perdait l'accès
 // chaque mois entre les deux (relecture du 30 novembre). Un paiement reçu pendant la marge
-// s'ajoute à fin_jour ou à aujourd'hui (crediter) : aucune dérive. Aucune marge, donc aucun jour
+// prolonge le pass jusqu'à l'échéance suivante du calendrier (crediter) : aucune dérive. Aucune marge, donc aucun jour
 // offert, dès que le renouvellement est arrêté (par la personne, par le prestataire, paiement
 // refusé puis abonnement annulé), ni pour un paiement unique, un accès offert ou un pass révoqué
 // (décision du propriétaire, 30 novembre).
@@ -769,27 +768,41 @@ const finAvecMarge = `fin_jour + (SELECT CASE WHEN EXISTS(SELECT 1 FROM commande
 	AND c.abonnement IS NOT NULL AND c.renouvelle=1 AND c.etat=2) THEN 172800 ELSE 0 END)`
 
 // crediter : une période de plus pour le pass de la commande (conception §5.4) ; rend la
-// nouvelle fin.
+// nouvelle fin. De date à date (D42-43) : un mois ou un an du calendrier, au quantième du
+// début du pass (debut_jour ; le 31 : dernier jour des mois plus courts), comme le prestataire
+// prélève.
+//   - Pass nouveau : commence aujourd'hui, finit à la même date du mois (ou de l'an) suivant.
+//   - Pass en cours : la période s'ajoute à sa fin.
+//   - Pass fini, renouvellement d'un abonnement déjà payé (prélèvement arrivé après la fin :
+//     webhook tardif, carte réessayée) : la période payée est celle du prestataire, elle part de
+//     l'ancienne fin, jamais d'aujourd'hui (aucun jour offert, aucun décalage avec le
+//     prélèvement suivant) ; si elle est déjà passée tout entière, cas suivant.
+//   - Pass fini, autre achat : le pass repart d'aujourd'hui (nouvelle date d'ancrage).
 func crediter(tx *sql.Tx, l ligneCommande, auj int64) (int64, error) {
-	var fin int64
-	err := tx.QueryRow(`SELECT fin_jour FROM passes WHERE q=?`, l.q).Scan(&fin)
-	jours := int64(l.jours) * jourS
+	var debut, fin int64
+	err := tx.QueryRow(`SELECT debut_jour, fin_jour FROM passes WHERE q=?`, l.q).Scan(&debut, &fin)
+	mois := moisDe(l.jours)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		fin = auj + jours
+		fin = ajouterMois(auj, mois, quantieme(auj))
 		_, err = tx.Exec(`INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque) VALUES(?,?,?,?,?,?,0)`,
-			l.q, l.offre, auj, fin, l.offre.Detail().JetonsPeriod, auj+periodeJetons)
+			l.q, l.offre, auj, fin, l.offre.Detail().JetonsPeriod, ajouterMois(auj, 1, quantieme(auj)))
 		return fin, err
 	case err != nil:
 		return 0, err
 	}
-	fin = max(fin, auj) + jours
-	_, err = tx.Exec(`UPDATE passes SET fin_jour=? WHERE q=?`, fin, l.q)
+	suite := ajouterMois(fin, mois, quantieme(debut))
+	if fin >= auj || (l.etat == etatPayee && l.abonnement != nil && suite > auj) {
+		_, err = tx.Exec(`UPDATE passes SET fin_jour=? WHERE q=?`, suite, l.q)
+		return suite, err
+	}
+	fin = ajouterMois(auj, mois, quantieme(auj))
+	_, err = tx.Exec(`UPDATE passes SET debut_jour=?, fin_jour=?, recharge_jour=MAX(recharge_jour, ?) WHERE q=?`, auj, fin, auj, l.q)
 	return fin, err
 }
 
 // Prendre : jusqu'à n jetons de la réserve du pass de p (émission des jetons
-// anonymes). La réserve est remise à sa valeur à chaque période de 30 jours commencée avant la
+// anonymes). La réserve est remise à sa valeur à chaque mois (de date à date) commencé avant la
 // fin (sans report). Rend le nombre pris (0 : pass inconnu, révoqué, échu ou réserve vide).
 func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
 	if n <= 0 {
@@ -802,10 +815,10 @@ func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
 	}
 	defer tx.Rollback()
 	var offre Offre
-	var fin, recharge int64
+	var debut, fin, recharge int64
 	var jetons, rev, offert int
-	err = tx.QueryRow(`SELECT offre, `+finAvecMarge+`, jetons, recharge_jour, revoque, offert FROM passes WHERE q=?`, q[:]).
-		Scan(&offre, &fin, &jetons, &recharge, &rev, &offert)
+	err = tx.QueryRow(`SELECT offre, debut_jour, `+finAvecMarge+`, jetons, recharge_jour, revoque, offert FROM passes WHERE q=?`, q[:]).
+		Scan(&offre, &debut, &fin, &jetons, &recharge, &rev, &offert)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}
@@ -817,7 +830,7 @@ func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
 		return 0, offre, nil
 	}
 	for recharge <= auj {
-		jetons, recharge = reserve(offre, offert == 1), recharge+periodeJetons
+		jetons, recharge = reserve(offre, offert == 1), ajouterMois(recharge, 1, quantieme(debut))
 	}
 	pris := min(n, jetons)
 	if _, err := tx.Exec(`UPDATE passes SET jetons=?, recharge_jour=? WHERE q=?`, jetons-pris, recharge, q[:]); err != nil {

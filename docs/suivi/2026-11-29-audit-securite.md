@@ -13,7 +13,7 @@ Trois relectures indépendantes, en lecture seule, du code : chiffrement côté 
 | 7 | Faible | « Mes partages » en direct : chaque ouverture réveillait toutes les surveillances (charge de la base) | **Corrigé** : une relecture par seconde au plus par surveillance |
 | 8 | Faible | Trusted Types acceptait toute adresse `blob:` de notre origine comme script | **Corrigé** : seules les adresses déclarées par nos chargeurs de Worker vérifiés (SRI) |
 | 9 | Faible | Liste des extensions à risque incomplète (macOS, XSL, scripts Windows) | **Corrigé** (test) |
-| 10 | Faible | Identifiants du relais d'appel valables 6 h pour un membre exclu | **À corriger avant l'ouverture des appels** (décision du 1er décembre, D42-43) : relais coupé dès l'exclusion ; le média reste chiffré de bout en bout en attendant |
+| 10 | Faible | Identifiants du relais d'appel valables 6 h pour un membre exclu | **Réduit le 1er décembre (D42-43)** : identifiants valables 2 h au lieu de 6 (appel de plus de 2 h coupé, à relancer) ; l'exclu voit l'écran « Vous avez été exclu », ne lit ni n'entend plus rien ; pas de révocation immédiate (le relais ne connaît personne) |
 | 11 | Faible | Retour en arrière d'un coffre non détecté d'une connexion à l'autre sans « Rester connecté » | **Corrigé le 1er décembre (D42-43)** : plus grands `gen` vus gardés sur l'appareil même sans « Rester connecté » (effacés par « Se déconnecter ») ; test |
 | 12 | Faible | `K_lien` d'un partage sans mot de passe gardé en clair dans `sessionStorage` (retour sur l'onglet) | **Accepté pour l'instant** : le lien est déjà dans l'historique du navigateur ; à chiffrer par une clé non extractible plus tard |
 | 13 | Faible | Référence d'abonnement gardée au serveur | **Déjà dit** honnêtement sur la page Confidentialité |

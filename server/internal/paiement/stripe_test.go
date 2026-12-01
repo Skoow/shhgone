@@ -86,7 +86,7 @@ func TestStripeCreerPaiementUnique(t *testing.T) {
 		"metadata[pays_declare]": "DE", "metadata[renonciation]": "oui", "metadata[renonciation_heure]": "1795000000",
 		"line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "eur",
 		"line_items[0][price_data][unit_amount]": "20000", "line_items[0][price_data][tax_behavior]": "inclusive",
-		"line_items[0][price_data][product_data][name]": "Shhgone Pro, 365 jours", "payment_method_types[0]": "card",
+		"line_items[0][price_data][product_data][name]": "Shhgone Pro, 1 an", "payment_method_types[0]": "card",
 		"success_url": d.Retour, "cancel_url": d.Retour, "locale": "auto",
 		"payment_intent_data[metadata][commande]": cmdTest.String(), "invoice_creation[enabled]": "true",
 		"adaptive_pricing[enabled]": "false", "expires_at": strconv.FormatInt(s.now().Add(31*time.Minute).Unix(), 10),
@@ -113,8 +113,8 @@ func TestStripeCreerAbonnement(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := url.ParseQuery(string(f.corps))
-	if v.Get("mode") != "subscription" || v.Get("line_items[0][price_data][recurring][interval]") != "day" ||
-		v.Get("line_items[0][price_data][recurring][interval_count]") != "30" || v.Get("adaptive_pricing[enabled]") != "false" ||
+	if v.Get("mode") != "subscription" || v.Get("line_items[0][price_data][recurring][interval]") != "month" ||
+		v.Get("line_items[0][price_data][recurring][interval_count]") != "1" || v.Get("adaptive_pricing[enabled]") != "false" ||
 		v.Get("line_items[0][price_data][unit_amount]") != "700" || v.Get("subscription_data[metadata][commande]") != cmdTest.String() ||
 		v.Get("automatic_tax[enabled]") != "true" || v.Has("invoice_creation[enabled]") || v.Has("payment_intent_data[metadata][commande]") {
 		t.Fatal(v)
@@ -123,7 +123,7 @@ func TestStripeCreerAbonnement(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ = url.ParseQuery(string(f.corps))
-	if v.Get("line_items[0][price_data][recurring][interval]") != "day" || v.Get("line_items[0][price_data][recurring][interval_count]") != "365" {
+	if v.Get("line_items[0][price_data][recurring][interval]") != "year" || v.Get("line_items[0][price_data][recurring][interval_count]") != "1" {
 		t.Fatal(v)
 	}
 }

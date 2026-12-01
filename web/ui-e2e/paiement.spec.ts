@@ -153,7 +153,7 @@ test("Retour : reçu, puis arrêt du renouvellement ; en attente ; sans commande
   expect(dl.suggestedFilename()).toMatch(/^note-de-vente-shhgone-\d{4}-\d{2}-\d{2}\.html$/);
   const { readFile } = await import("node:fs/promises");
   const note = await readFile((await dl.path())!, "utf8");
-  for (const x of ["Note de vente", "Shhgone Plus, 30 jours, renouvelé chaque mois", "TVA (20 %)", "5,83 €", "1,17 €", "7,00 €", "FR", "[À COMPLÉTER : SIREN]", "guichet unique OSS"])
+  for (const x of ["Note de vente", "Shhgone Plus, 1 mois, renouvelé chaque mois", "TVA (20 %)", "5,83 €", "1,17 €", "7,00 €", "FR", "[À COMPLÉTER : SIREN]", "guichet unique OSS"])
     expect(note).toContain(x);
   expect(note).not.toMatch(/<script|src=|href=/i);
   expect(lus.filter((x) => x.includes("/api/"))).toEqual(["GET /api/payment"]);
