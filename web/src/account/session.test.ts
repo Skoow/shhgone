@@ -791,9 +791,12 @@ describe("session et déconnexion", () => {
     espion.onmessage = (e) => vus.push(e.data);
     try {
       const autre = new BroadcastChannel("shh-compte-onglets");
+      expect(accountFlag.connected).toBe(true);
       autre.postMessage("deconnexion");
       autre.close();
       await vi.waitFor(() => expect(C.account.etat).toBe("absent"));
+      // La coque suit : plus de « Mon compte » ni de « Déconnexion » (le drapeau restait vrai).
+      expect(accountFlag.connected).toBe(false);
       expect(vus).toEqual(["deconnexion"]);
     } finally {
       arret();

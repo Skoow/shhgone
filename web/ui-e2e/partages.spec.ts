@@ -203,11 +203,12 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Menu ☰ : Mes partages, puis Mes salons ; plus de Téléchargements.
+    // Menu ☰ : Mes partages, Mes salons, Offres, puis Mon compte ; plus de Téléchargements, ni de
+    // Sécurité (pied de page) ni de Salon (Mes salons → Nouveau salon), décision du 2 décembre.
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link", { name: /^Mes salons/ })).toBeVisible();
-    await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
+    await expect(menu.getByRole("link")).toHaveText(["Mes partages", "Mes salons", "Offres", "Mon compte"]);
+    await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);
     await page.keyboard.press("Escape");
   } else {

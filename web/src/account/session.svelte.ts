@@ -209,6 +209,9 @@ function oublierMemoire(): void {
   ouverte = null;
   oublierEtapes();
   account.etat = "absent";
+  // La coque (« Mon compte », « Déconnexion ») suit l'état, par tous les chemins : déconnexion
+  // ici ou dans un autre onglet (ecouterAutresOnglets n'appelait que oublierMemoire), session échue.
+  deps.signalerOuvert(false);
   account.profil = account.prive = account.erreur = undefined;
   account.recupere = false;
   account.persistante = false;
@@ -234,20 +237,18 @@ async function oublierAppareil(): Promise<void> {
   oublierMemoire();
   const idb = deps.idb();
   if (idb) await effacer(idb).catch(() => undefined);
-  deps.signalerOuvert(false);
   await deps.partages.retirerCompte().catch(() => undefined);
   if (idb) await retirerPassDuCompte(idb).catch(() => 0);
 }
 
 /**
- * À l'ouverture : la coque apprend que le compte est ouvert ; « Mes partages » de l'appareil et
+ * À l'ouverture (la coque le sait déjà, ouvrirSession) : « Mes partages » de l'appareil et
  * les listes du coffre privé sont fusionnés (sync.ts ; les listes `recus` et `rejoints`, plus
  * gardées, sont vidées), puis chaque ajout ou retrait fait ici part dans l'écriture différée ;
  * enfin le pass des offres. Au mieux : un échec laisse la session ouverte, la prochaine connexion
  * refusionne.
  */
 async function synchroniser(o: Ouverte): Promise<void> {
-  deps.signalerOuvert(true);
   const h = deps.partages;
   arreterEcoute?.();
   arreterEcoute = h.ecouter((c) => {
@@ -379,6 +380,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; persi
   account.profil = profil.valeur;
   account.prive = prive.valeur;
   account.etat = "ouvert";
+  deps.signalerOuvert(true); // avec l'état, ni avant ni après (la barre du bas suit l'état)
   account.supprime = false;
   account.recupere = s.recupere;
   account.cleLocale = s.cleLocale;

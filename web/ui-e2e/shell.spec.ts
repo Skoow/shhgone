@@ -29,11 +29,18 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   const foot = page.locator("footer[data-foot]");
   await foot.scrollIntoViewIfNeeded();
   await expect(foot).toBeVisible();
-  // Ordinateur : trois colonnes titrées ; téléphone : un seul bloc, les
-  // titres restent pour les lecteurs d'écran (chaque liste garde son nom).
-  for (const c of ["Confiance", "Légal"]) {
-    if (isMobile) await expect(foot.getByRole("list", { name: c })).toBeVisible();
-    else await expect(foot.getByText(c, { exact: true })).toBeVisible();
+  // Trois groupes titrés, ordinateur comme téléphone (2 décembre : sur téléphone, deux colonnes
+  // alignées à gauche, plus de liens centrés deux par deux) ; chaque liste garde son nom.
+  for (const c of ["Confiance", "Légal", "Aide"]) {
+    await expect(foot.getByText(c, { exact: true })).toBeVisible();
+    await expect(foot.getByRole("list", { name: c })).toBeVisible();
+  }
+  if (isMobile) {
+    // Téléphone : liens alignés à gauche de leur colonne, deux colonnes, cibles de 44 px, sans défilement horizontal.
+    const boites = await foot.locator(".fl").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round(r.left), h: r.height })));
+    expect(new Set(boites.map((b) => b.x)).size).toBe(2);
+    for (const b of boites) expect(b.h).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   // Sans compte, plus de colonne « Produit » (« Offres » retiré du pied).
   await expect(foot.getByText("Produit", { exact: true })).toHaveCount(0);

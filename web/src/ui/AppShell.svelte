@@ -204,7 +204,7 @@
     </div>
     <nav class={["cols", { two: footCols.length === 2 }]} aria-label={t("shell.nav")}>
       {#each footCols as col (col.id)}
-        <div class="col">
+        <div class="col" data-col={col.id}>
           <p class="ch" id="foot-{col.id}">{col.title}</p>
           <ul aria-labelledby="foot-{col.id}">
             {#each col.links as l (l.label)}
@@ -627,64 +627,56 @@
     font-size: var(--fs-body);
     font-weight: 650;
   }
-  /* Téléphone et tablette : un seul bloc centré, plus
-     de colonnes. Marque et phrase, puis tous les liens à la suite ; les intitulés de colonne
-     restent pour les lecteurs d'écran (chaque liste garde son nom) ; « À propos » redisait la
-     phrase de la marque : retiré ici. */
+  /* Téléphone et tablette (retour du propriétaire, 2 décembre : les liens centrés deux par deux,
+     avec un lien seul au milieu d'une ligne, faisaient désordonné) : comme sur ordinateur, des
+     groupes titrés, alignés à gauche, la marque et sa phrase au-dessus. Tablette : les trois
+     groupes côte à côte ; téléphone : deux colonnes (Confiance | Aide, puis Juridique sous
+     Confiance), lues colonne par colonne dans l'ordre du code. Cibles d'appui de 44 px. */
   @media (max-width: 899px) {
     .foot {
       padding-block-start: var(--sp-6);
     }
     .foot-in {
-      grid-template-columns: 1fr;
-      justify-items: center;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--sp-5);
-      text-align: center;
-    }
-    .brand {
-      justify-items: center;
     }
     .tag {
       max-width: 34ch;
     }
-    /* Une seule grille de deux colonnes, chaque lien centré dans la sienne, comme la marque et la
-       phrase au-dessus ; les listes partagent les mêmes colonnes. */
     .cols,
     .cols.two {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
-      width: min(100%, 22rem);
-      text-align: center;
-    }
-    .col li {
-      display: flex;
-      justify-content: center;
+      gap: var(--sp-4) var(--sp-5);
     }
     .ch {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .col ul {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: var(--sp-4);
-    }
-    /* Liste de longueur impaire : son dernier lien prend toute la ligne, centré, au lieu de
-       laisser une case vide avant le groupe suivant (les groupes s'enchaînent à pas égal). */
-    .col li:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
+      margin-block-end: var(--sp-1);
     }
     .fl,
     .off {
       min-height: 44px;
+      line-height: 1.3;
     }
-    .base {
-      justify-self: stretch;
+    .fl::after {
+      inset: 0;
+    }
+  }
+  @media (max-width: 767px) {
+    .cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-areas:
+        "trust help"
+        "legal .";
+    }
+    .cols.two {
+      grid-template-areas: none;
+    }
+    .cols:not(.two) > [data-col="trust"] {
+      grid-area: trust;
+    }
+    .cols:not(.two) > [data-col="legal"] {
+      grid-area: legal;
+    }
+    .cols:not(.two) > [data-col="help"] {
+      grid-area: help;
     }
   }
   /* Grand écran (1100 px et plus) : la marque à gauche ; les colonnes de liens groupées, à pas

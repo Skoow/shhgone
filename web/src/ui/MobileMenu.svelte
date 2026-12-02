@@ -9,15 +9,12 @@
   import { accountFlag } from "../app/account-flag.svelte";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
-  import { ChevronDown, ChevronRight, Clock, Compass, MessagesSquare, Server, ShieldCheck, Tag, User, Users } from "./Icon";
-  import { allerSection } from "./section";
+  import { ChevronRight, Clock, Tag, User, Users } from "./Icon";
   import type { Component } from "svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
 
   let open = $state(false);
-  /** Entrée à sous-menu dépliée (son chemin) ; toutes repliées à chaque ouverture du menu. */
-  let deplie = $state<string | null>(null);
   let wrap: HTMLElement | undefined = $state();
   let button: HTMLButtonElement | undefined = $state();
   const uid = $props.id();
@@ -28,25 +25,14 @@
   // connecté, « Se déconnecter » est dans la barre du bas, 26 novembre). « Mes partages » en tête
   // (D42-30), avec ou sans compte. Confidentialité, Conditions, Signaler…
   // restent dans le pied de page.
-  // `subs` : sections de l'accueil sous une entrée (Sécurité : « Comment ça marche », « Ce que voit
-  // le serveur », comme le menu Sécurité de l'ordinateur, TopNav.svelte ; ui/section.ts).
-  type Sub = { id: string; label: string; icon: Component; section: string; faq?: boolean };
-  type Link = { label: string; path: string; icon: Component; soon?: string; subs?: Sub[]; page?: string };
+  // Plus de « Sécurité » ni de « Salon » sur le téléphone (décision du propriétaire, 2 décembre) :
+  // la Sécurité est dans le pied de page ; un salon se crée depuis « Mes salons » (onglet
+  // « Salons » de la barre du bas, ou l'entrée ci-dessous). Le menu de l'ordinateur (TopNav.svelte)
+  // garde les deux.
+  type Link = { label: string; path: string; icon: Component; soon?: string };
   const links = $derived<Link[]>([
     { label: t("nav.shares"), path: "/shares", icon: Clock },
     ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
-    // Salon : la création ; « bientôt » seulement sans __SALONS__ (démo, site sans compte).
-    __SALONS__ ? { label: t("nav.room"), path: "/room/new", icon: MessagesSquare } : { label: t("nav.room"), path: "", icon: MessagesSquare, soon: t("tabs.soon.chat") },
-    {
-      label: t("nav.security"),
-      path: "/security",
-      icon: ShieldCheck,
-      page: t("nav.sec.page.t"),
-      subs: [
-        { id: "how", label: t("nav.sec.how.t"), icon: Compass, section: "comment" },
-        { id: "server", label: t("nav.sec.server.t"), icon: Server, section: "serveur" },
-      ],
-    },
     { label: t("nav.offers"), path: "/pricing", icon: Tag },
     // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
     ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
@@ -54,10 +40,6 @@
   const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/account", icon: User }] : []);
   const here = (p: string) => (currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
 
-  function versSection(s: Sub) {
-    close();
-    void allerSection(s.section, s.faq);
-  }
 
   function close(focusBack = false) {
     if (!open) return;
@@ -118,7 +100,6 @@
     onclick={() => {
       if (busy) return;
       open = !open;
-      deplie = null;
     }}
     data-menu-button
   >
@@ -138,61 +119,19 @@
             </button>
             <span id="{uid}-soon-{i}" class="sr-only">{l.soon}</span>
           {:else}
-            {#if l.subs}
-              <!-- Accordéon : replié à l'ouverture du menu, déplié au toucher (aria-expanded) ; la
-                   page de l'entrée devient la dernière ligne de la liste. -->
-              <button
-                type="button"
-                class="mm-l"
-                aria-expanded={deplie === l.path}
-                aria-controls="{uid}-sub-{i}"
-                onclick={() => (deplie = deplie === l.path ? null : l.path)}
-                data-mm-toggle
-              >
-                <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
-                <span class="mm-t">{l.label}</span>
-                <span class="mm-chev" aria-hidden="true"><ChevronDown size={18} strokeWidth={1.9} /></span>
-              </button>
-              <ul class="mm-sub" id="{uid}-sub-{i}" hidden={deplie !== l.path}>
-                {#each l.subs as s (s.id)}
-                  <li>
-                    <button type="button" class="mm-l mm-s" onclick={() => versSection(s)} data-mm-sec={s.id}>
-                      <span class="mm-ic" aria-hidden="true"><s.icon size={16} strokeWidth={1.9} /></span>
-                      <span class="mm-t">{s.label}</span>
-                    </button>
-                  </li>
-                {/each}
-                <li>
-                  <a
-                    class="mm-l mm-s"
-                    href={href(l.path)}
-                    aria-current={here(l.path)}
-                    onclick={(e) => {
-                      close();
-                      followLink(e, l.path);
-                    }}
-                    data-mm-page
-                  >
-                    <span class="mm-ic" aria-hidden="true"><l.icon size={16} strokeWidth={1.9} /></span>
-                    <span class="mm-t">{l.page ?? l.label}</span>
-                  </a>
-                </li>
-              </ul>
-            {:else}
-              <a
-                class="mm-l"
-                href={href(l.path)}
-                aria-current={here(l.path)}
-                onclick={(e) => {
-                  close();
-                  followLink(e, l.path);
-                }}
-              >
-                <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
-                <span class="mm-t">{l.label}</span>
-                <ChevronRight size={18} strokeWidth={1.9} aria-hidden="true" />
-              </a>
-            {/if}
+            <a
+              class="mm-l"
+              href={href(l.path)}
+              aria-current={here(l.path)}
+              onclick={(e) => {
+                close();
+                followLink(e, l.path);
+              }}
+            >
+              <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
+              <span class="mm-t">{l.label}</span>
+              <ChevronRight size={18} strokeWidth={1.9} aria-hidden="true" />
+            </a>
           {/if}
         </li>
       {/each}
@@ -456,39 +395,6 @@
     color: var(--mint);
     font-size: var(--fs-micro);
     font-weight: 600;
-  }
-  /* Sections de l'accueil sous « Sécurité » : en retrait, plus petites. */
-  .mm-sub:not([hidden]) {
-    display: grid;
-    gap: 2px;
-    padding-inline-start: 26px;
-  }
-  /* Chevron de l'accordéon : tourne quand la liste est dépliée. */
-  .mm-chev {
-    display: grid;
-    color: var(--text-3);
-    transition: transform var(--dur-base) var(--ease-out);
-  }
-  [aria-expanded="true"] .mm-chev {
-    transform: rotate(180deg);
-  }
-  [aria-expanded="true"] .mm-chev :global(svg) {
-    color: var(--accent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .mm-chev {
-      transition: none;
-    }
-  }
-  .mm-s {
-    min-height: 44px;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-  }
-  .mm-s .mm-ic {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
   }
   .mm-acct {
     margin-block-start: var(--sp-3);

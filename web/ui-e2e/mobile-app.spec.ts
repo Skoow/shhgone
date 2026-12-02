@@ -94,17 +94,12 @@ test.describe("téléphone façon app", () => {
     await expect(closeButton).toHaveAttribute("aria-expanded", "true");
     const menu = page.locator("[data-menu]");
     // Menu (25 novembre : plus de « Nouveau partage » ni d'« Accueil » ; 26 novembre, D42-30 :
-    // « Mes partages » en tête) : Mes partages, Salon (bientôt, un bouton), Sécurité, Offres ; le
-    // reste est dans le pied de page.
-    // Sécurité : accordéon replié à l'ouverture du menu ; un toucher le déplie (ses sections de
-    // l'accueil, puis la page « Sécurité en détail »).
+    // « Mes partages » en tête) : Mes partages, Offres, « Se connecter » (bientôt) ; le reste est
+    // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
+    // page) ni de « Salon » sur le téléphone.
     await expect(menu.getByRole("link")).toHaveText(["Mes partages", "Offres"]);
-    const sec = menu.getByRole("button", { name: "Sécurité", exact: true });
-    await expect(sec).toHaveAttribute("aria-expanded", "false");
-    await sec.click();
-    await expect(sec).toHaveAttribute("aria-expanded", "true");
-    await expect(menu.getByRole("link")).toHaveText(["Mes partages", "Sécurité en détail", "Offres"]);
-    await expect(menu.getByRole("button", { name: /^Salon/ })).toHaveAttribute("aria-disabled", "true");
+    await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
+    await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
     expect(await smallTargets(page, "header")).toEqual([]);
     await shot(page, "menu-ouvert");
