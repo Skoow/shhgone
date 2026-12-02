@@ -163,7 +163,7 @@
   const pct = $derived(cur && cur.size > 0 ? Math.min(100, Math.floor((got / cur.size) * 100)) : 0);
 </script>
 
-<dialog bind:this={dlg} class={["vp", viewOnly && "vo"]} aria-labelledby="{uid}-t" aria-roledescription="carousel" onclose={closed} onclick={backdrop} onkeydown={key}>
+<dialog bind:this={dlg} class={["vp", viewOnly && "vp-voir"]} aria-labelledby="{uid}-t" aria-roledescription="carousel" onclose={closed} onclick={backdrop} onkeydown={key}>
   {#if cur}
     <div class="head">
       <!-- Nom lu d'un seul tenant (aria-label) ; texte affiché une seule fois (pas de copie masquée). -->
@@ -256,8 +256,10 @@
   }
   /* « Voir seulement » : l'aperçu ne s'imprime pas (D42-58 ; dissuasion seulement). */
   @media print {
-    .vp.vo,
-    .vp.vo[open] {
+    /* Classe à part : « .vo » (mention « voir seulement ») est en display: flex, et
+       appliquée au <dialog> fermé, elle le laissait affiché par-dessus la page. */
+    .vp.vp-voir,
+    .vp.vp-voir[open] {
       display: none !important;
     }
   }
