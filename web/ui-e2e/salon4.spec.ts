@@ -162,6 +162,29 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
     await bulle(page, fin).getByRole("button", { name: "Réagir 👍" }).click();
     await expect(bulle(pageB, fin).locator(".reactions")).toContainText("👍 1", { timeout: 30_000 });
+    // Menu d'un message (2 décembre) : fermé après une réaction, par un appui ailleurs (la saisie,
+    // une autre bulle), par Échap ; un seul ouvert à la fois ; icônes et « ⋮ » à côté de la bulle.
+    const menus = page.locator("[data-menu-msg]");
+    await expect(menus).toHaveCount(0);
+    await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
+    await expect(menus).toHaveCount(1);
+    await expect(menus.locator(".acts .btn .ic svg").first()).toBeVisible();
+    await photo(page, "menu-message-pc");
+    await bulle(pageB, fin).getByRole("button", { name: "Actions du message" }).click();
+    await photo(pageB, "menu-message-tel");
+    await pageB.keyboard.press("Escape");
+    await expect(pageB.locator("[data-menu-msg]")).toHaveCount(0);
+    await saisie(page).click();
+    await expect(menus).toHaveCount(0);
+    await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
+    await bulle(page, m[1][1]).getByRole("button", { name: "Actions du message" }).click();
+    await expect(menus).toHaveCount(1);
+    await expect(bulle(page, m[1][1]).locator("[data-menu-msg]")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(menus).toHaveCount(0);
+    await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
+    await fil(page).click({ position: { x: 4, y: 4 } });
+    await expect(menus).toHaveCount(0);
     await expect(bulle(page, m[1][1]).locator(".coche")).toHaveText(/Vu/, { timeout: 30_000 });
 
     // Mise en page d'application : la page ne défile pas, le fil oui ; en-tête en haut, saisie

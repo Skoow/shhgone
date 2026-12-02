@@ -115,6 +115,24 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(C.etatCompte).toHaveBeenCalled();
   });
 
+  it("nombre de personnes lu dans le palier du compte (gratuit : neuf 4, confirmé 10), jamais deviné", async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    let fin!: (v: unknown) => void;
+    C.etatCompte.mockReturnValueOnce(new Promise((r) => (fin = r)));
+    await monter(Nouveau);
+    expect(document.querySelector("[data-places]")).toBeNull();
+    fin({ limites: { salons: 1, places: 4, heures: 24 } });
+    await attendre();
+    expect(document.querySelector("[data-places]")!.textContent).toBe("Jusqu'à 4\u202fpersonnes, vous compris.");
+    demonter();
+    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 3, places: 10, heures: 24 } });
+    setLang("en");
+    await monter(Nouveau);
+    await attendre();
+    expect(document.querySelector("[data-places]")!.textContent).toBe("Up to 10\u00a0people, including you.");
+  });
+
   it("redémarrage annoncé imminent (D42-32) : « Créer le salon » désactivé, avec la raison et l'heure de retour", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";

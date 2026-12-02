@@ -328,6 +328,22 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         link: { label: "Vérifier que ce site sert bien le code public", path: "/verify", section: "verifier" },
       },
       {
+        // Détail de l'écran d'entrée d'un salon (routes/salon/Explication.svelte, « Comment ça
+        // marche ») : ce qui y était écrit jusqu'au 2 décembre.
+        id: "dans-un-salon",
+        h: "Dans un salon",
+        list: [
+          "Chaque appareil chiffre et déchiffre : le serveur ne fait que transmettre des messages qu'il ne peut pas lire. Ils sont écrits chiffrés sur son disque, illisibles pour lui, et tout s'efface au plus tard à la fin du salon, ou plus tôt s'il est détruit ; une mise à jour, un redémarrage ou une panne du serveur les garde.",
+          "Chaque message s'efface 5 minutes après avoir été lu par tous (le salon peut choisir une autre règle). L'effacement se fait sur les appareils des participants : une capture, une photo de l'écran ou une app modifiée peuvent garder un message. N'écrivez que ce que vous accepteriez de voir copié.",
+          "Vous ne voyez pas les messages envoyés avant votre arrivée.",
+          "Shhgone ne vérifie l'identité de personne : le nom affiché dans un salon est choisi librement.",
+          "Les autres voient quand vous écrivez, quand vous avez reçu et lu leurs messages, et quand vous étiez en ligne pour la dernière fois. Le serveur ne peut pas lire vos messages, mais il voit quand vous êtes actif.",
+          "Le salon change de clés de chiffrement toutes les 100 messages, toutes les heures et à chaque arrivée ou départ. C'est automatique et invisible : cela ne limite ni le nombre de messages, ni la durée de la conversation.",
+          "Le créateur gère les places, peut exclure quelqu'un et lui seul peut détruire le salon. Une personne exclue garde ce qu'elle a déjà vu, mais ne peut plus lire les messages suivants : l'invitation change, avec de nouvelles clés pour tous.",
+          "Si vous rechargez ou fermez la page, rouvrez le lien d'invitation et redonnez le mot de passe : vous retrouvez votre place, sur ce même navigateur. Depuis un autre appareil, ou si les données du navigateur ont été effacées, vous entrez sur une nouvelle place.",
+        ],
+      },
+      {
         id: "qr",
         h: "QR code et partage en un geste",
         p: [
@@ -548,12 +564,12 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         // (web/src/limits.ts) et offres.go (partages inclus).
         id: "vente",
         h: "Offres payantes : conditions de vente",
-        p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place, de la durée et des ouvertures, et permettent de lancer des appels audio et vidéo dans un salon ; aucune n'ajoute de sécurité."],
+        p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place, de la durée et des ouvertures, et permettent de lancer des appels audio et vidéo dans un salon et de donner une nouvelle durée à un salon ; aucune n'ajoute de sécurité."],
         list: [
           "Vendeur : l'éditeur de Shhgone, entrepreneur individuel (voir les mentions légales). Pour nous écrire : page Contact.",
           "Pour utiliser une offre : un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo, avec votre accord dans le navigateur.",
           `Prix : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix pour tous : votre pays n'est ni demandé ni gardé.`,
-          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage.`,
+          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage, de même que donner une nouvelle durée à un salon (« Renouveler le salon », réservé à Plus et Pro).`,
           "Durée : un mois ou un an, de date à date, à partir du jour où le paiement est confirmé. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts.",
           "Paiement unique, sans reconduction : un achat donne une seule période. Ce n'est pas un abonnement : rien n'est prélevé ensuite. À la fin de la période, l'offre s'arrête d'elle-même ; vous pouvez en acheter une nouvelle si vous le souhaitez. Hors garantie légale, une période commencée n'est pas remboursée. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation (Code de la consommation, article L221-28) : sans cette case, le paiement ne commence pas.",
           // oxapay.go (Creer) : prix en EUR, facture valable 60 min, fee_paid_by_payer 0 (frais
@@ -679,12 +695,12 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         ],
       },
       {
-        // Salon : « Quitter et signaler » (routes/salon/Gestion.svelte, salon/fin.go) ; fermeture
+        // Salon : « Signaler ce salon » puis « Quitter et signaler » (routes/salon/Gestion.svelte, ui/ReportSheet.svelte, salon/fin.go) ; fermeture
         // par l'administration depuis le lien d'invitation (adminui : Destroy, Bannir).
         id: "salon",
         h: "Depuis un salon",
         list: [
-          "Dans les réglages du salon, choisissez « Quitter et signaler », puis confirmez : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie. Nous ne pouvons pas lire les messages.",
+          "Dans les réglages du salon, choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie. Nous ne pouvons pas lire les messages. Le créateur du salon n'a pas ce bouton : il peut le détruire.",
           "Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation du salon : nous pouvons fermer le salon.",
         ],
       },
@@ -803,6 +819,21 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Hide your IP address from the server and the host while you are connected.",
         ],
         link: { label: "Check that this site serves the public code", path: "/verify", section: "verifier" },
+      },
+      {
+        // Detail of a room's entry screen (routes/salon/Explication.svelte, “How it works”).
+        id: "dans-un-salon",
+        h: "In a room",
+        list: [
+          "Each device encrypts and decrypts: the server only passes along messages it cannot read. They are written encrypted on its disk, unreadable to it, and everything is erased at the latest when the room ends, or sooner if it is destroyed; a server update, restart or crash keeps them.",
+          "Each message erases itself 5 minutes after everyone has read it (the room can choose another rule). Erasing happens on the participants' devices: a screenshot, a photo of the screen or a modified app can keep a message. Only write what you would accept to see copied.",
+          "You do not see messages sent before you arrived.",
+          "Shhgone checks nobody's identity: the name shown in a room is freely chosen.",
+          "Others see when you are typing, when you received and read their messages, and when you were last online. The server cannot read your messages, but it sees when you are active.",
+          "The room changes its encryption keys every 100 messages, every hour and at each arrival or departure. It is automatic and invisible: it limits neither the number of messages nor the length of the conversation.",
+          "The creator manages the seats, can remove someone and is the only one who can destroy the room. A removed person keeps what they have already seen, but can no longer read the following messages: the invitation changes, with new keys for everyone.",
+          "If you reload or close the page, open the invitation link again and re-enter the password: you get your seat back, in this same browser. From another device, or if the browser's data was cleared, you enter on a new seat.",
+        ],
       },
       {
         id: "qr",
@@ -1012,12 +1043,12 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         id: "vente",
         h: "Paid plans: terms of sale",
-        p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space, duration and opens, and let you start audio and video calls in a room; neither adds security."],
+        p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space, duration and opens, and let you start audio and video calls in a room and give a room a new lifetime; neither adds security."],
         list: [
           "Seller: Shhgone's publisher, a sole trader (see the legal notice). To write to us: Contact page.",
           "To use a plan: a recent browser, with nothing to install; for calls, a microphone, and a camera for video, with your consent in the browser.",
           `Prices: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price for everyone: your country is neither asked for nor kept.`,
-          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share.`,
+          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share, and so does giving a room a new lifetime (“Renew the room”, Plus and Pro only).`,
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
           "Payment: in cryptocurrency only, on the page of the provider OxaPay, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate, and that amount is only valid for a limited time (the page expires after one hour). OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you. The plan is active once OxaPay confirms the payment to us, which can take up to an hour. An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
@@ -1134,7 +1165,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "salon",
         h: "From a room",
         list: [
-          "In the room's settings, choose “Leave and report”, then confirm: you leave the room, and we count this report for that room, with nothing that identifies you. We cannot read the messages.",
+          "In the room's settings, choose “Report this room”, say what is happening, then “Leave and report”: you leave the room, and we count this report for that room, with nothing that identifies you. We cannot read the messages. The room's creator does not have this button: they can destroy it.",
           "For illegal content, also write to us (Contact page) with the room's invitation link: we can close the room.",
         ],
       },

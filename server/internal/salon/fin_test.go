@@ -13,18 +13,21 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/share"
 )
 
 // Fin de vie, destruction, purge au démarrage.
 
-// creerPermis : salon de max membres dont les participants peuvent détruire.
-func (b *banc) creerPermis(t *testing.T, max int) cles {
+// creerAncienneOption : salon de max membres créé avant D42-62 avec l'ancien réglage « Les
+// participants peuvent détruire le salon » (members_can_destroy = 1 en base, comme une ligne
+// d'avant ; Creer n'écrit plus que 0).
+func (b *banc) creerAncienneOption(t *testing.T, max int) cles {
 	t.Helper()
-	c := nouvellesCles()
-	r := reqValide(c)
-	r.MaxMembers, r.MembersCanDestroy = max, true
-	if _, err := b.m.Creer(r); err != nil {
+	c := b.creer(t, max)
+	if r, err := b.db.Exec(`UPDATE salons SET members_can_destroy=1 WHERE manage_v=?`, share.Verifier(c.gestion)); err != nil {
 		t.Fatal(err)
+	} else if n, _ := r.RowsAffected(); n != 1 {
+		t.Fatal("ligne du salon :", n)
 	}
 	return c
 }
@@ -151,15 +154,16 @@ func TestDetruireCreateur(t *testing.T) {
 	})
 }
 
-// Jeton de membre : seulement si members_can_destroy (sinon ErrForbidden, rien changé) ;
-// exclu : ErrExcluded ; inconnu : ErrNotFound ; ni S_gestion ni jeton : ErrForbidden.
-func TestDetruireMembreSiPermis(t *testing.T) {
+// Jeton de membre : jamais (D42-62), même pour un salon créé avec l'ancien réglage
+// members_can_destroy : ErrForbidden, rien changé ; exclu : ErrExcluded ; inconnu :
+// ErrNotFound ; ni S_gestion ni jeton : ErrForbidden. Le créateur, lui, détruit toujours.
+func TestDetruireMembreJamais(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	ea := b.entrer(t, c, false)
 	if err := b.m.Detruire(nil, ea.Jeton[:]); !errors.Is(err, ErrForbidden) {
-		t.Fatal("membre sans permission :", err)
+		t.Fatal("membre :", err)
 	}
 	if err := b.m.Detruire(nil, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatal("sans rien :", err)
@@ -171,8 +175,10 @@ func TestDetruireMembreSiPermis(t *testing.T) {
 		t.Fatal("salon touché par un refus")
 	}
 
-	cp := b.creerPermis(t, 4)
-	_, gp := b.entrerMembre(t, cp, true)
+	// Salon créé avec l'ancienne option : le membre est refusé quand même, avec ou sans
+	// signalement ; le jeton du siège 0 (créateur) ne détruit pas non plus sans S_gestion.
+	cp := b.creerAncienneOption(t, 4)
+	e0, gp := b.entrerMembre(t, cp, true)
 	eb := b.entrer(t, cp, false)
 	ec := b.entrer(t, cp, false)
 	if err := b.m.Exclure(reqExclure(cp, invitation(cp), siegeP(ec.Siege), &ec.Nonce, 1)); err != nil {
@@ -181,11 +187,23 @@ func TestDetruireMembreSiPermis(t *testing.T) {
 	if err := b.m.Detruire(nil, ec.Jeton[:]); !errors.Is(err, ErrExcluded) {
 		t.Fatal("exclu :", err)
 	}
-	if err := b.m.Detruire(nil, eb.Jeton[:]); err != nil {
-		t.Fatal("membre permis :", err)
+	if err := b.m.Detruire(nil, eb.Jeton[:]); !errors.Is(err, ErrForbidden) {
+		t.Fatal("membre, ancienne option :", err)
+	}
+	if sig, err := b.m.DetruireSignaler(nil, eb.Jeton[:]); !errors.Is(err, ErrForbidden) || sig.Premier {
+		t.Fatal("membre, ancienne option, avec signalement :", err, sig.Premier)
+	}
+	if err := b.m.Detruire(nil, e0.Jeton[:]); !errors.Is(err, ErrForbidden) {
+		t.Fatal("jeton du siège 0 :", err)
+	}
+	if gp.salon.estFini() || b.lignes(t, "salons", gp.salon.id) != 1 {
+		t.Fatal("salon détruit par un membre")
+	}
+	if err := b.m.Detruire(cp.gestion, nil); err != nil {
+		t.Fatal("créateur :", err)
 	}
 	if !gp.salon.estFini() || b.lignes(t, "salons", gp.salon.id) != 0 {
-		t.Fatal("salon non détruit")
+		t.Fatal("salon non détruit par le créateur")
 	}
 }
 

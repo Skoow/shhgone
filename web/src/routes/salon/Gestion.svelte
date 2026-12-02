@@ -1,9 +1,10 @@
 <script lang="ts">
   // Réglages du salon : règle d'effacement (tout participant, v3 §5), puis pour le
   // créateur : places, renouvellement, nouvelle invitation (étapes (a) puis (d) à (h) ; le salon peut raccourcir : dit avant de confirmer, §14.7),
-  // destruction ; pour un membre : destruction si le salon le permet ; pour tous : « Quitter »,
-  // « Quitter et signaler » (spec §39.5).
+  // destruction (le créateur seul, D42-62) ; pour tous : « Quitter » ; pour un participant
+  // (jamais le créateur) : « Signaler ce salon » (feuille de signalement, puis départ, spec §39.5).
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { href } from "../../app/router.svelte";
   import { formatDuration } from "../../i18n/format";
   import * as S from "../../salon/salon.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
@@ -14,6 +15,7 @@
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import CopyField from "../../ui/CopyField.svelte";
   import QrCode from "../../ui/QrCode.svelte";
+  import ReportSheet from "../../ui/ReportSheet.svelte";
 
   const vue = S.vue;
   const lang = $derived(getLang());
@@ -26,6 +28,7 @@
   let places = $state(vue.places);
   let duree = $state<Duree>(24);
   let message = $state("");
+  let signalement = $state(false);
   const durees = $derived(DUREES.map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
 
@@ -35,7 +38,7 @@
   }
   function erreur(code: string | null): string {
     if (code === null) return "";
-    if (code === "occupied" || code === "limit") return t(`salon.gestion.err.${code}`);
+    if (code === "occupied" || code === "limit" || code === "offre_requise") return t(`salon.gestion.err.${code}`);
     return t("salon.gestion.err.generique");
   }
 </script>
@@ -62,6 +65,7 @@
           message = e === null ? t("salon.gestion.places.fait") : erreur(e);
         }}>{t("salon.gestion.places.ok")}</Button>
     </div>
+    {#if vue.offrePayante}
     <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={4} />
     <InlineConfirm
       label={t("salon.gestion.renouveler")}
@@ -73,6 +77,10 @@
         message = erreur(await S.renouveler(duree));
       }}
     />
+    {:else}
+      <!-- Offre gratuite (D42-64) : pas de bouton, la raison et les offres (nouvel onglet : le salon reste ouvert ici). -->
+      <p class="note" data-renouveler-offre>{t("salon.gestion.renouveler.offre")} <a href={href("/pricing")} target="_blank" rel="noopener">{t("salon.gestion.renouveler.offres")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a></p>
+    {/if}
     <InlineConfirm
       label={t("salon.invitation.nouvelle")}
       message={t("salon.invitation.confirm")}
@@ -103,12 +111,20 @@
 {/if}
 
 <section class="bloc fin">
-  {#if vue.createur || vue.membresPeuventDetruire}
+  {#if vue.createur}
     <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={async () => void (await S.detruire())} />
   {/if}
   <InlineConfirm label={t("salon.room.quit")} message={t("salon.room.quit.confirm")} confirmLabel={t("salon.room.quit")} kind="danger" triggerVariant="secondary" onconfirm={S.quitter} />
-  <InlineConfirm label={t("report.room.confirm")} message={t("report.room.body")} confirmLabel={t("report.room.confirm")} kind="danger" triggerVariant="ghost" onconfirm={async () => void (await S.quitterEtSignaler())} />
+  <!-- Signaler (2 décembre) : bouton à part, jamais pour le créateur ; la feuille de signalement
+       (catégories) dit qu'on quitte le salon en signalant (une voix par place : le jeton est
+       oublié aussitôt, §39.5). -->
+  {#if !vue.createur}
+    <Button variant="ghost" onpress={() => void (signalement = true)}>{t("salon.report.open")}</Button>
+  {/if}
 </section>
+{#if !vue.createur}
+  <ReportSheet bind:open={signalement} sorte="salon" onconfirm={async (c) => ((await S.quitterEtSignaler(c)) ? null : t("salon.gestion.err.generique"))} />
+{/if}
 
 <style>
   .bloc {
@@ -158,7 +174,8 @@
     font-size: 0.875rem;
   }
   .qr {
-    justify-self: start;
+    justify-self: center;
+    width: 100%;
     max-width: 220px;
   }
   .fin {

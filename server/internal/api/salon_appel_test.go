@@ -114,9 +114,9 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	if got := clesDe(r); !reflect.DeepEqual(got, []string{"credential", "ttl_s", "urls", "username"}) {
 		t.Fatalf("clés : %v", got)
 	}
-	// Salon d'une heure (quart d'heure supérieur) : identifiants jusqu'à sa fin, pas 4 h.
+	// Salon d'une heure (quart d'heure inférieur, D42-63) : identifiants jusqu'à sa fin, pas 4 h.
 	ttl := int64(r["ttl_s"].(float64))
-	if ttl < 3600 || ttl > 3600+900 {
+	if ttl < 3600-900 || ttl > 3600 {
 		t.Fatalf("ttl_s : %d", ttl)
 	}
 	nom := r["username"].(string)

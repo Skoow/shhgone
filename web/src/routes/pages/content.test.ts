@@ -650,13 +650,14 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       for (const comptes of [false, true]) for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes))).not.toMatch(/\bRLL\b|\bODR\b|ec\.europa\.eu\/consumers\/odr|règlement en ligne des litiges|online dispute resolution/iu);
   });
 
-  test("Signaler un abus : depuis un salon (« Quitter et signaler ») ; avec le compte, bannir le créateur", () => {
+  test("Signaler un abus : depuis un salon (« Signaler ce salon », puis « Quitter et signaler ») ; avec le compte, bannir le créateur", () => {
     expect(fr["report.room.confirm"]).toBe("Quitter et signaler");
+    expect(fr["salon.report.open"]).toBe("Signaler ce salon");
     const f = bloc("signaler", "fr", "salon", false);
-    expect(f).toMatch(/choisissez « Quitter et signaler », puis confirmez : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie/u);
+    expect(f).toMatch(/choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie/u);
     expect(f).toMatch(/lien d'invitation du salon : nous pouvons fermer le salon\.$/u);
     expect(bloc("signaler", "fr", "salon", true)).toMatch(/nous pouvons fermer le salon et bannir le compte qui l'a créé\./u);
-    expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Leave and report”/u);
+    expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Report this room”, say what is happening, then “Leave and report”/u);
     expect(bloc("signaler", "en", "salon", true)).toMatch(/ban the account that created it/u);
   });
 });

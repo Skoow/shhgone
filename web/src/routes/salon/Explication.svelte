@@ -15,7 +15,7 @@
   import TextField from "../../ui/TextField.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
-  import { ChevronDown } from "../../ui/Icon";
+  import { href } from "../../app/router.svelte";
 
   const refuse = untrack(() => conversation()?.pseudoRefuse === true);
   let pseudo = $state(untrack(() => vue.monPseudo ?? pseudoPropose()));
@@ -62,52 +62,44 @@
 
 <Cadre titre={t("salon.intro.title")}>
   {#if refuse}<Banner kind="warn">{t("salon.pseudo.err.refuse")}</Banner>{/if}
-  <!-- Trois points essentiels visibles (chiffrement, effacement du
-       salon, effacement des messages et limite des captures), les autres sous « En savoir plus »,
-       toujours dans la page (aucun texte retiré) ; le champ du pseudonyme remonte. -->
+  <!-- Trois lignes courtes (décision du propriétaire, 2 décembre) ; le détail est sur la page
+       Sécurité (section « Dans un salon »), ouverte dans un nouvel onglet : quitter cette page
+       fermerait le salon ici. -->
   <ul class="points" data-points-essentiels>
-    <li>{t("salon.intro.1")}</li>
-    <li>{t("salon.intro.2", { duree })}</li>
-    <li>{t("salon.intro.9")}</li>
+    <li>{t("salon.intro.l1")}</li>
+    <li>{t("salon.intro.l2", { duree })}</li>
+    <li>{t("salon.intro.l3")}</li>
   </ul>
-  <details class="plus" data-points-plus>
-    <summary><span>{t("salon.intro.more")}</span><ChevronDown size={18} aria-hidden="true" /></summary>
-    <ul class="points">
-      <li>{t("salon.intro.3")}</li>
-      <li>{t("salon.intro.4")}</li>
-      <li>{t("salon.intro.5")}</li>
-      <li>{t("salon.intro.6")}</li>
-      <li>{t("salon.intro.7")}</li>
-      <li>{t("salon.intro.8")}</li>
-      <li>{t("salon.intro.10")}</li>
-    </ul>
-  </details>
+  <p class="comment"><a href={href("/security")} target="_blank" rel="noopener" data-comment>{t("salon.intro.how")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a></p>
   <div class="form">
-    <TextField
-      label={t("salon.intro.pseudo")}
-      hint={t("salon.intro.pseudo.hint")}
-      bind:value={pseudo}
-      bind:el={champ}
-      readonly={fige || undefined}
-      aria-readonly={fige ? "true" : undefined}
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck={false}
-      maxlength={96}
-      enterkeyhint="go"
-      error={erreur || undefined}
-      oninput={() => (errCompte = "")}
-      onkeydown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          void go();
-        }
-      }}
-    />
+    <!-- Compte avec son pseudo : pas de champ, le salon prend le pseudo du compte (décision du
+         propriétaire, 2 décembre) ; le champ ne sert qu'à un invité (ou si ce pseudo est refusé). -->
+    {#if fige}
+      <p class="compte" data-pseudo-compte>{t("salon.intro.pseudo.compte")} <strong><bdi>{pseudo}</bdi></strong></p>
+    {:else}
+      <TextField
+        label={t("salon.intro.pseudo")}
+        hint={t("salon.intro.pseudo.hint")}
+        bind:value={pseudo}
+        bind:el={champ}
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        maxlength={96}
+        enterkeyhint="go"
+        error={erreur || undefined}
+        oninput={() => (errCompte = "")}
+        onkeydown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void go();
+          }
+        }}
+      />
+    {/if}
     <!-- Photo pour ce salon (v3 §7.2), facultative : ré-encodée sur l'appareil, envoyée chiffrée. -->
     <!-- Un seul libellé : celui du choix de photo, nommé pour le salon. -->
     <AvatarPicker bind:photo initiale={[...pseudo.trim()][0] ?? ""} libelle={t("salon.avatar.photo")} />
-    {#if fige}<p class="note" data-pseudo-fige>{t("salon.intro.pseudo.fige")}</p>{/if}
     <div class="actions"><Button onpress={go}>{t("salon.intro.enter")}</Button></div>
     {#if !vue.dansLeGroupe && !vue.createur}<p class="note" role="status">{t("salon.intro.wait")}</p>{/if}
   </div>
@@ -125,42 +117,11 @@
     display: grid;
     gap: var(--sp-4);
   }
-  .plus {
-    margin-top: calc(-1 * var(--sp-2));
+  .comment,
+  .compte {
+    margin: 0;
   }
-  .plus summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    list-style: none;
-    cursor: pointer;
-    color: var(--text);
-    font-weight: 560;
-  }
-  .plus summary::-webkit-details-marker {
-    display: none;
-  }
-  .plus summary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: var(--r-sm);
-  }
-  .plus summary :global(svg) {
-    flex: none;
-    color: var(--text-2);
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .plus[open] summary :global(svg) {
-    transform: rotate(180deg);
-  }
-  .plus .points {
-    margin-top: var(--sp-2);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .plus summary :global(svg) {
-      transition: none;
-    }
+  .comment a {
+    font-size: var(--fs-small);
   }
 </style>

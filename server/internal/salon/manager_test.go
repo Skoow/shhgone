@@ -171,13 +171,13 @@ func TestCreerValide(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := nouvellesCles()
 	r := reqValide(c)
-	r.TTLHours, r.MaxMembers, r.MembersCanDestroy = 6, 4, true
+	r.TTLHours, r.MaxMembers = 6, 4
 	d, err := b.m.Creer(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 10:07:30 + 6 h → 16:15:00.
-	if d != 6*time.Hour+7*time.Minute+30*time.Second {
+	// 10:07:30 + 6 h → 16:00:00 (quart d'heure inférieur, D42-63).
+	if d != 5*time.Hour+52*time.Minute+30*time.Second {
 		t.Fatal("expires_in", d)
 	}
 	var (
@@ -195,8 +195,9 @@ func TestCreerValide(t *testing.T) {
 		t.Fatal("id", id)
 	}
 	if !bytes.Equal(av, r.AccessV) || !bytes.Equal(mv, r.ManageV) || !bytes.Equal(pv, r.ProofV) || !bytes.Equal(salt, r.Salt) ||
-		ops != 3 || mem != 67108864 || max != 4 || mcd != 1 || fa != 0 || pb != 0 ||
-		exp != time.Date(2026, 11, 12, 16, 15, 0, 0, time.UTC).Unix() {
+		ops != 3 || mem != 67108864 || max != 4 || mcd != 0 || // members_can_destroy toujours 0 (D42-62)
+		fa != 0 || pb != 0 ||
+		exp != time.Date(2026, 11, 12, 16, 0, 0, 0, time.UTC).Unix() {
 		t.Fatal("ligne", ops, mem, max, mcd, fa, pb, exp)
 	}
 	m, err := b.m.Meta(c.acces)
@@ -312,7 +313,8 @@ func TestEcheanceAuQuart(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT expires_at FROM salons`).Scan(&exp); err != nil {
 		t.Fatal(err)
 	}
-	if want := time.Date(2026, 11, 12, 11, 15, 0, 0, time.UTC); exp != want.Unix() || d != want.Sub(b.h.Now()) {
+	// 10:07:30 + 1 h → 11:00 : jamais plus que la durée choisie (D42-63).
+	if want := time.Date(2026, 11, 12, 11, 0, 0, 0, time.UTC); exp != want.Unix() || d != want.Sub(b.h.Now()) || d > time.Hour {
 		t.Fatal(time.Unix(exp, 0).UTC(), d)
 	}
 }
@@ -352,8 +354,8 @@ func TestRejoindreCreateurSiege0(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	e := b.entrer(t, c, true)
-	if e.Siege != 0 || e.MaxMembers != 4 || e.MembersCanDestroy || e.BudgetLeft != 2147483648 ||
-		e.ExpiresIn != 24*time.Hour+7*time.Minute+30*time.Second {
+	if e.Siege != 0 || e.MaxMembers != 4 || e.BudgetLeft != 2147483648 ||
+		e.ExpiresIn != 23*time.Hour+52*time.Minute+30*time.Second {
 		t.Fatalf("créateur : %+v", e)
 	}
 	g := b.entrer(t, c, false)
@@ -627,7 +629,7 @@ func TestGestion(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	d, n, err := b.m.Gestion(c.gestion)
-	if err != nil || n != 0 || d != 24*time.Hour+7*time.Minute+30*time.Second {
+	if err != nil || n != 0 || d != 23*time.Hour+52*time.Minute+30*time.Second {
 		t.Fatal(d, n, err)
 	}
 	b.entrer(t, c, true)
@@ -695,7 +697,7 @@ func siegeReserveHorsLigne(t *testing.T) {
 		b.h.avancer(time.Hour)
 		b.m.Tick()
 	}
-	b.h.avancer(59 * time.Minute) // échéance à 10:15 le lendemain : encore vivant
+	b.h.avancer(44 * time.Minute) // échéance à 10:00 le lendemain (D42-63) : encore vivant
 	b.m.Tick()
 	mb, err := b.m.Membre(g.Jeton[:])
 	if err != nil {

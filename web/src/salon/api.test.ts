@@ -41,7 +41,7 @@ describe("salon/api", () => {
     const rep = { member_token: "T".repeat(43), seat: 0, seq: 4, nonce_arrivee: b64(new Uint8Array(16).fill(3)), expires_in_s: 60, max_members: 4, members_can_destroy: false, budget_left: 10 };
     const { n, vus } = net(200, rep);
     const e = await rejoindre(n, k32, new Uint8Array(32).fill(5), new Uint8Array(32).fill(6));
-    expect(e).toMatchObject({ jeton: "T".repeat(43), siege: 0, seq: 4, maxMembers: 4, membersCanDestroy: false });
+    expect(e).toMatchObject({ jeton: "T".repeat(43), siege: 0, seq: 4, maxMembers: 4 });
     expect(h(vus[0]!)["X-Shh-Manage"]).toBe(b64(new Uint8Array(32).fill(6)));
     expect(JSON.parse(String(vus[0]!.init.body))).toEqual({ proof: b64(new Uint8Array(32).fill(5)) });
   });
@@ -59,10 +59,11 @@ describe("salon/api", () => {
     let r = net(200, { expires_in_s: 10, present: 2 });
     expect(await gestion(r.n, k32)).toEqual({ expiresInS: 10, present: 2 });
     r = net(200, {});
-    await detruire(r.n, { jeton: "J".repeat(43) }, true);
-    expect(h(r.vus[0]!)).toMatchObject({ "X-Shh-Membre": "J".repeat(43) });
+    await detruire(r.n, k32, true);
+    expect(h(r.vus[0]!)).toMatchObject({ "X-Shh-Manage": b64(k32) });
+    expect(h(r.vus[0]!)["X-Shh-Membre"]).toBeUndefined();
     expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ reason: "report" });
-    await detruire(r.n, { jGestion: k32 });
+    await detruire(r.n, k32);
     expect(h(r.vus[1]!)).toMatchObject({ "X-Shh-Manage": b64(k32) });
     await signaler(r.n, "J".repeat(43));
     expect(r.vus[2]!.url).toMatch(/\/report$/);

@@ -41,6 +41,20 @@ body {
   color: var(--text);
 }
 
+/* Liens dans le texte, partout (décision du propriétaire, 2 décembre) : couleur du texte
+   principal, soulignement fin et discret ; au survol, à peine plus épais. Sélecteurs sans
+   poids (:where) : un lien stylé par son composant (bouton, menu, onglet, pied de page) garde
+   son propre style. Focus clavier : règle :focus-visible ci-dessous. */
+:where(a) {
+  color: var(--text);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+:where(a):hover {
+  text-decoration-thickness: 2px;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

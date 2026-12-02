@@ -47,11 +47,12 @@ var crochetOublier func()
 // production.
 var crochetAchever func(*salon)
 
-// Detruire : POST /api/rooms/destroy. sGestion (créateur) s'il est donné, sinon jeton (membre,
-// seulement si members_can_destroy). S_gestion ou jeton inconnu, salon échu ou détruit :
-// ErrNotFound ; jeton révoqué : ErrExcluded ; membre sans la permission, ni S_gestion ni
-// jeton : ErrForbidden. Le salon est fini en raison 2 ; une erreur de la partie disque est
-// reprise par Tick (pas rendue : le salon est déjà détruit pour tous).
+// Detruire : POST /api/rooms/destroy. Seul le créateur détruit (sGestion) : depuis D42-62
+// (2 décembre), un jeton de membre est toujours refusé, même pour un salon créé avec l'ancien
+// réglage members_can_destroy (colonne gardée en base, jamais lue ici). S_gestion ou jeton
+// inconnu, salon échu ou détruit : ErrNotFound ; jeton révoqué : ErrExcluded ; jeton valable
+// ou ni S_gestion ni jeton : ErrForbidden. Le salon est fini en raison 2 ; une erreur de la
+// partie disque est reprise par Tick (pas rendue : le salon est déjà détruit pour tous).
 func (m *Manager) Detruire(sGestion, jeton []byte) error {
 	_, _, err := m.detruireDemande(sGestion, jeton, false)
 	return err
@@ -88,20 +89,11 @@ func (m *Manager) detruireDemande(sGestion, jeton []byte, signaler bool) (bool, 
 		premier, _ := m.detruireAvec(id, signaler) // partie disque ratée : reprise par Tick
 		return premier, compteDe(c), nil
 	case jeton != nil:
-		mb, err := m.Membre(jeton)
-		if err != nil {
+		// Membre : jamais (D42-62). Le jeton est quand même vérifié pour garder les mêmes codes
+		// qu'avant (inconnu : 404, révoqué : 403 excluded, valable : 403 forbidden).
+		if _, err := m.Membre(jeton); err != nil {
 			return false, nil, err
 		}
-		var mcd int
-		if err := m.cfg.DB.QueryRow(`SELECT members_can_destroy, compte FROM salons WHERE id=? AND expires_at>? AND failed_attempts<?`,
-			mb.salon.id, now, maxEssais).Scan(&mcd, &c); err != nil {
-			return false, nil, notFound(err)
-		}
-		if mcd != 1 {
-			return false, nil, ErrForbidden
-		}
-		premier, _ := m.finirAvec(mb.salon, RaisonDetruit, signaler) // partie disque ratée : reprise par Tick
-		return premier, compteDe(c), nil
 	}
 	return false, nil, ErrForbidden
 }

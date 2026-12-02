@@ -31,6 +31,7 @@
 
 {#if vue.pret}
   <Cadre titre={t("salon.ready.title")} sous={t("salon.ready.sub", { duree: formatDuration(reste, getLang(), { coarse: true }) })}>
+    <p class="note" data-places>{t("salon.places.max", { n: vue.places })}</p>
     <CopyField label={t("salon.ready.link")} value={vue.pret.lien} />
     <div class="qr"><QrCode text={vue.pret.lien} label={t("salon.ready.link")} /></div>
     <div class="mdp">
@@ -58,7 +59,9 @@
 
 <style>
   .qr {
+    justify-self: center;
     width: min(100%, 12rem);
+    margin-inline: auto;
   }
   .mdp,
   .gestion {
@@ -67,10 +70,5 @@
   }
   .ligne {
     margin: 0;
-  }
-  .ligne a {
-    color: var(--accent);
-    font-weight: 600;
-    text-underline-offset: 0.2em;
   }
 </style>

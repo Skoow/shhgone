@@ -113,9 +113,9 @@ func TestPieceEnvoiLecture(t *testing.T) {
 	const p = 160 // 3 segments
 	id, tok := e.pieceCreee(t, j[0], p, false)
 	// Jeton d'envoi signé SalonPiece, valable au plus 6 h (ici, jusqu'à la fin du salon).
-	// Salon d'une heure (échéance 11:15:00) : le jeton s'arrête à la fin du salon.
+	// Salon d'une heure (échéance 11:00:00, D42-63) : le jeton s'arrête à la fin du salon.
 	if got, _, exp, err := e.sig.SubjectExp(tok, 'p'); err != nil || got != id ||
-		!exp.Equal(time.Date(2026, 11, 4, 11, 15, 0, 0, time.UTC)) {
+		!exp.Equal(time.Date(2026, 11, 4, 11, 0, 0, 0, time.UTC)) {
 		t.Fatal("jeton d'envoi :", got, exp, err)
 	}
 	if _, _, err := e.sig.Subject(tok, 'u'); err == nil {

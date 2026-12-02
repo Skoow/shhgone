@@ -27,7 +27,7 @@
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
   import VoiceRecorder from "../../ui/VoiceRecorder.svelte";
-  import { ArrowDown, Clock, Ellipsis, Folder, Hourglass, Mic, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, Volume, VolumeX, X } from "../../ui/Icon";
+  import { ArrowDown, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Mic, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, Volume, VolumeX, X } from "../../ui/Icon";
   import { rangs, sorteJour } from "./fil";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
@@ -607,6 +607,35 @@
     return t(`salon.room.sys.${e.quoi}`, { nom: nomDe(e) });
   }
   const attente = $derived(vue.attenteDepuis === null ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t("salon.room.wait.short") : "");
+  // Menu d'un message (2 décembre) : un seul ouvert ; il se ferme à un appui hors de lui (autre
+  // bulle, fil, saisie ; pas dans une feuille ouverte depuis lui : « Retirer pour tous » sur
+  // téléphone), à Échap (ci-dessous), quand on fait défiler le fil (molette, doigt, clavier ;
+  // pas le défilement que le fil fait de lui-même quand le menu l'agrandit) et après une action.
+  $effect(() => {
+    if (menu === null) return;
+    const dehors = (ev: Event) => {
+      const c = ev.target;
+      if (!(c instanceof Element)) return;
+      if (c.closest("[data-menu-msg], [data-plus], dialog, [role='dialog']")) return;
+      menu = null;
+    };
+    const defilement = (ev: Event) => {
+      if (ev instanceof KeyboardEvent && !/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End| )$/.test(ev.key)) return;
+      if (ev instanceof KeyboardEvent && ev.target instanceof Element && ev.target.closest("input, textarea, [data-menu-msg]")) return;
+      menu = null;
+    };
+    const zone = zoneFil;
+    document.addEventListener("pointerdown", dehors, true);
+    zone?.addEventListener("wheel", defilement, { passive: true });
+    zone?.addEventListener("touchmove", defilement, { passive: true });
+    zone?.addEventListener("keydown", defilement);
+    return () => {
+      document.removeEventListener("pointerdown", dehors, true);
+      zone?.removeEventListener("wheel", defilement);
+      zone?.removeEventListener("touchmove", defilement);
+      zone?.removeEventListener("keydown", defilement);
+    };
+  });
   /** Échap, où que soit le focus dans le salon : ferme le sélecteur d'émojis ou le menu d'un message. */
   function echappe(e: KeyboardEvent): void {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -674,7 +703,8 @@
           </p>
         </div>
         {#if !e.retire && e.id}
-          <button type="button" class="plus" aria-label={t("salon.room.actions")} aria-expanded={menu === e.cle} onclick={() => (menu = menu === e.cle ? null : e.cle)}><Ellipsis size={18} aria-hidden="true" /></button>
+          <!-- « ⋮ » : côté extérieur de la bulle (à droite d'un message reçu, à gauche d'un des nôtres, collés au bord droit). -->
+          <button type="button" class="plus" data-plus aria-label={t("salon.room.actions")} aria-expanded={menu === e.cle} onclick={() => (menu = menu === e.cle ? null : e.cle)}><EllipsisVertical size={18} aria-hidden="true" /></button>
         {/if}
       </div>
       {#if e.reactions.length > 0}
@@ -685,18 +715,20 @@
         </ul>
       {/if}
       {#if !e.retire && e.id && menu === e.cle}
-        <div class="actions-msg" role="group" aria-label={t("salon.room.actions")}>
+        <div class="actions-msg" role="group" aria-label={t("salon.room.actions")} data-menu-msg>
           <div class="rapides">
             {#each QUICK as q (q)}<button type="button" aria-label="{t('salon.room.react')} {q}" onclick={() => reagir(e, q)}>{q}</button>{/each}
           </div>
-          <Button variant="ghost" dense onpress={() => repondre(e)}>{t("salon.room.reply")}</Button>
-          {#if selectionnable(e)}<Button variant="ghost" dense onpress={() => selectionner(e)}>{t("salon.sel.choisir")}</Button>{/if}
-          <Button variant="ghost" dense onpress={() => copier(e)}>{t("salon.room.copy")}</Button>
-          {#if e.moi && e.seq !== null}
-            <Button variant="ghost" dense onpress={() => ouvrirInfos(e)}>{t("salon.infos")}</Button>
-            <Button variant="ghost" dense onpress={() => editer(e)}>{t("salon.room.edit")}</Button>
-            <InlineConfirm label={t("salon.room.retract")} message={t("salon.room.retract.confirm")} confirmLabel={t("salon.room.retract")} kind="danger" triggerVariant="ghost" onconfirm={() => ((menu = null), S.retirer(e))} />
-          {/if}
+          <div class="acts">
+            <Button variant="ghost" dense onpress={() => repondre(e)}>{#snippet icon()}<Reply size={16} />{/snippet}{t("salon.room.reply")}</Button>
+            {#if selectionnable(e)}<Button variant="ghost" dense onpress={() => selectionner(e)}>{#snippet icon()}<Check size={16} />{/snippet}{t("salon.sel.choisir")}</Button>{/if}
+            <Button variant="ghost" dense onpress={() => copier(e)}>{#snippet icon()}<Copy size={16} />{/snippet}{t("salon.room.copy")}</Button>
+            {#if e.moi && e.seq !== null}
+              <Button variant="ghost" dense onpress={() => ouvrirInfos(e)}>{#snippet icon()}<Info size={16} />{/snippet}{t("salon.infos")}</Button>
+              <Button variant="ghost" dense onpress={() => editer(e)}>{#snippet icon()}<Pencil size={16} />{/snippet}{t("salon.room.edit")}</Button>
+              <span class="retirer"><InlineConfirm label={t("salon.room.retract")} message={t("salon.room.retract.confirm")} confirmLabel={t("salon.room.retract")} kind="danger" triggerVariant="ghost" dense onconfirm={() => ((menu = null), S.retirer(e))}>{#snippet icon()}<Trash2 size={16} />{/snippet}</InlineConfirm></span>
+            {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -1368,6 +1400,24 @@
       font-size: 0.8125rem;
     }
   }
+  /* Téléphone : photos seules dans la ligne des participants, comme la vitrine ; le nom et
+     l'état restent lus par les lecteurs d'écran. */
+  @media (max-width: 599px) {
+    .presents {
+      gap: var(--sp-2);
+    }
+    .pq {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .bulle.media {
+      width: min(100%, 12.5rem);
+    }
+  }
 
   /* ---------- Conversation : au-dessus du fil, fil, saisie ---------- */
   .conv {
@@ -1523,7 +1573,7 @@
     flex-direction: column;
     align-items: flex-start;
     min-width: 0;
-    max-width: min(78%, 36rem);
+    max-width: min(78%, 26rem); /* comme la vitrine (Vitrine.svelte, .bulle) */
   }
   .moi > .contenu {
     align-items: flex-end;
@@ -1588,7 +1638,7 @@
      les largeurs de ses enfants). */
   .bulle.media {
     display: block;
-    width: min(100%, 22rem);
+    width: min(100%, 16rem); /* vignette proche de la vitrine (200 px) */
     padding: 4px 4px 6px;
   }
   .bulle.media :global(.img) {
@@ -1625,10 +1675,6 @@
     margin: 0;
     white-space: pre-wrap;
     line-height: 1.4;
-  }
-  .texte a {
-    color: var(--accent);
-    text-underline-offset: 2px;
   }
   .retire {
     margin: 0;
@@ -1733,13 +1779,14 @@
       0 0 0 2px #090b10,
       inset 0 0 0 1px rgb(95 227 181 / 0.55);
   }
-  /* « ⋯ » : à côté de la bulle ; sur ordinateur, il apparaît au survol ou au clavier. */
+  /* « ⋮ » : à côté de la bulle ; sur ordinateur, il apparaît au survol ou au clavier ; sur
+     téléphone, toujours là, cible de 44 px. */
   .plus {
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     border: 0;
     border-radius: 50%;
     background: transparent;
@@ -1776,14 +1823,30 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  /* Au doigt : « ⋮ » étroit à l'œil (24 px, la bulle garde sa place), cible de 44 px par une
+     zone transparente qui déborde de chaque côté. */
+  @media (pointer: coarse) {
+    .plus {
+      position: relative;
+      width: 24px;
+      height: 44px;
+    }
+    .plus::after {
+      content: "";
+      position: absolute;
+      inset: 0 -10px;
+    }
+  }
+  /* Menu d'un message, compact (2 décembre) : réactions serrées, actions sur une ligne (icône et
+     libellé court), 32 px sur ordinateur, 44 px au doigt. */
   .actions-msg {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    max-width: min(100%, 26rem);
-    margin-top: 6px;
-    padding: var(--sp-2);
-    border-radius: 14px;
+    display: grid;
+    gap: 2px;
+    width: max-content;
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 4px;
+    border-radius: 12px;
     background: var(--surface-2);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
@@ -1791,16 +1854,40 @@
   }
   .rapides {
     display: flex;
-    gap: var(--sp-1);
     flex-wrap: wrap;
-    flex-basis: 100%;
+    gap: 2px;
   }
   .rapides button {
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 1.25rem;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0 4px;
+    font-size: 1.0625rem;
     box-shadow: none;
+    background: transparent;
+  }
+  .rapides button:hover {
     background: var(--surface-3);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .acts :global(.btn) {
+    min-height: 32px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: var(--fs-small);
+  }
+  .retirer > :global(.btn) {
+    color: var(--danger);
+  }
+  @media (pointer: coarse) {
+    .rapides button,
+    .acts :global(.btn) {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
   input.sel {
     align-self: center;

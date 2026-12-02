@@ -158,7 +158,7 @@ func TestCreerSalonHTTP(t *testing.T) {
 	body := k.salonBody(3, alt, shown)
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(body)})
 	// 10:02:03 + 1 h = 11:02:03, arrondi au quart d'heure : 11:15:00, soit 4 377 s.
-	expect(t, w, 201, `{"expires_in_s":4377}`)
+	expect(t, w, 201, `{"expires_in_s":3477}`)
 	// Meta : exactement expires_in_s, salt (celui envoyé), kdf_ops, kdf_mem.
 	mw := e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)})
 	expect(t, mw, 200, "")
@@ -166,7 +166,7 @@ func TestCreerSalonHTTP(t *testing.T) {
 	if got := clesDe(m); !reflect.DeepEqual(got, []string{"expires_in_s", "kdf_mem", "kdf_ops", "salt"}) {
 		t.Fatalf("clés de meta : %v", got)
 	}
-	if m["salt"] != body["salt"] || m["kdf_ops"] != 3.0 || m["kdf_mem"] != 67108864.0 || m["expires_in_s"] != 4377.0 {
+	if m["salt"] != body["salt"] || m["kdf_ops"] != 3.0 || m["kdf_mem"] != 67108864.0 || m["expires_in_s"] != 3477.0 {
 		t.Fatalf("meta : %v", m)
 	}
 	// Meta avec un en-tête mal formé : 400 (comme les partages).
@@ -212,9 +212,7 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 		func(b map[string]any) { b["salt"] = enc.EncodeToString(rnd(15)) },
 		func(b map[string]any) { b["proof_v"] = enc.EncodeToString(rnd(31)) },
 		func(b map[string]any) { b["proof_v"] = v(nil) },
-		func(b map[string]any) { delete(b, "members_can_destroy") },
-		func(b map[string]any) { b["members_can_destroy"] = nil },
-		func(b map[string]any) { b["members_can_destroy"] = 1 },
+		func(b map[string]any) { b["members_can_destroy"] = 1 }, // toujours un booléen s'il est donné
 	} {
 		b := k.salonBody(2, alt, shown)
 		bad(b)
@@ -227,7 +225,7 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 	}
 	// Le défi sert encore : rien n'a été consommé.
 	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}),
-		201, `{"expires_in_s":4377}`)
+		201, `{"expires_in_s":3477}`)
 	// Et une seule fois.
 	k2 := newKeys()
 	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}),
@@ -416,7 +414,7 @@ func TestRejoindreHTTP(t *testing.T) {
 		}
 		// Aucune horloge avancée depuis la création : même échéance que sa réponse.
 		if r["calls"] != false || r["seat"] != float64(i) || r["max_members"] != 3.0 || r["members_can_destroy"] != false ||
-			r["budget_left"] != 2147483648.0 || r["expires_in_s"] != 4377.0 {
+			r["budget_left"] != 2147483648.0 || r["expires_in_s"] != 3477.0 {
 			t.Fatalf("réponse : %v", r)
 		}
 		s, ok := r["seq"].(float64)
@@ -496,10 +494,10 @@ func TestGestionHTTP(t *testing.T) {
 	g := func() *httptest.ResponseRecorder {
 		return e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
 	}
-	expect(t, g(), 200, `{"expires_in_s":4377,"present":0}`)
+	expect(t, g(), 200, `{"expires_in_s":3477,"present":0}`)
 	expect(t, e.rejoindre(k, true), 200, "")
 	expect(t, e.rejoindre(k, false), 200, "")
-	expect(t, g(), 200, `{"expires_in_s":4377,"present":2}`)
+	expect(t, g(), 200, `{"expires_in_s":3477,"present":2}`)
 	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(newKeys())}), 404, notFound)
 	// K_accès à la place de S_gestion : introuvable.
 	expect(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: map[string]string{"X-Shh-Manage": enc.EncodeToString(k.acces)}}),

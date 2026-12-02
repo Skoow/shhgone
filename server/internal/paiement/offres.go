@@ -48,6 +48,7 @@ type Detail struct {
 }
 
 // details : par offre (tableau indexé, pas de table : rien qui ressemble à un compteur).
+// salon_nouvelle_duree : renouveler un salon (POST /api/rooms/settings, D42-64).
 // Droits : seulement ceux qui marchent aujourd'hui (rendus par POST /api/payment/status, lus
 // par le site et plus tard par les apps). `premiere_ouverture`, `salon_plus` et `salon_pro`
 // (conception §11) ne sont pas encore codés : ils seront ajoutés ici le jour où ils le seront,
@@ -55,9 +56,9 @@ type Detail struct {
 var details = [3]Detail{
 	{},
 	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 700, An: 7000, JetonsPeriod: 30,
-		Droits: []string{"partage_plus", "appel_audio", "appel_video"}},
+		Droits: []string{"partage_plus", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2000, An: 20000, JetonsPeriod: 100,
-		Droits: []string{"partage_pro", "appel_audio", "appel_video"}},
+		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 
 // Accès offerts par l'exploitant (offerts.go) : formule Pro, sans commande. « Illimité » en

@@ -101,6 +101,9 @@ export const GLYPHS = {
   // Sélecteur d'émojis de la saisie du salon.
   "smile": [RING, { d: "M8.6 14.2a4.2 4.2 0 0 0 6.8 0" }, { c: [9.2, 10, 1.15], dot: true }, { c: [14.8, 10, 1.15], dot: true }],
   "users": [{ c: [9, 8.5, 3.25] }, { d: "M3 19.5a6 6 0 0 1 12 0" }, { d: "M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.5 13.9a6 6 0 0 1 3.5 5.6" }],
+  // Menu d'un message du salon : bouton « ⋮ » et « Répondre ».
+  "ellipsis-vertical": [{ c: [12, 6, 1.4], dot: true }, { c: [12, 12, 1.4], dot: true }, { c: [12, 18, 1.4], dot: true }],
+  "reply": [{ d: "M9.5 6.5L4.5 11.5l5 5" }, { d: "M4.5 11.5h9.5a5.5 5.5 0 0 1 5.5 5.5v1.5" }],
 } as const satisfies Record<string, readonly GlyphEl[]>;
 
 export type GlyphName = keyof typeof GLYPHS;

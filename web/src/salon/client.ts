@@ -217,7 +217,7 @@ export class ClientSalon {
    * d'habitude ; après un redémarrage propre, le jeton reste valable (spec v3 §5.2).
    */
   static reprendre(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; jeton: string; siege: number; sGestion?: Uint8Array }): ClientSalon {
-    const e: api.Entree = { jeton: o.jeton, siege: o.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: 0, maxMembers: 0, membersCanDestroy: false, budgetLeft: 0, appels: false };
+    const e: api.Entree = { jeton: o.jeton, siege: o.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: 0, maxMembers: 0, budgetLeft: 0, appels: false };
     const c = new ClientSalon(deps, o.cles, o.kLien, o.sGestion, e);
     c.#repriseBase = true;
     c.#connecter(DEPUIS_REPRISE);

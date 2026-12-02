@@ -8,6 +8,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
@@ -110,12 +111,13 @@ func failSalon(w http.ResponseWriter, err error) {
 }
 
 // creerBody : POST /api/rooms. K_accès_s et S_gestion passent en en-tête (X-Shh-Access,
-// X-Shh-Manage) ; le serveur en calcule access_v et manage_v. members_can_destroy est exigé
-// (null ou absent → 400).
+// X-Shh-Manage) ; le serveur en calcule access_v et manage_v. members_can_destroy : accepté
+// (booléen, null ou absent) et ignoré depuis D42-62 (seul le créateur détruit) ; gardé pour les
+// clients d'avant, qui l'envoient toujours.
 type creerBody struct {
 	TTLHours          int    `json:"ttl_hours"`
 	MaxMembers        int    `json:"max_members"`
-	MembersCanDestroy *bool  `json:"members_can_destroy"`
+	MembersCanDestroy *bool  `json:"members_can_destroy"` // ignoré (D42-62)
 	Salt              string `json:"salt"`
 	KdfOps            int    `json:"kdf_ops"`
 	KdfMem            int    `json:"kdf_mem"`
@@ -141,7 +143,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b creerBody
-	if err := readJSON(w, r, &b); err != nil || b.MembersCanDestroy == nil {
+	if err := readJSON(w, r, &b); err != nil {
 		failSalon(w, errBadRequest)
 		return
 	}
@@ -151,7 +153,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 	sg, errs[1] = headerSecret(r, "X-Shh-Manage")
 	ip := ipOf(r)
 	req := salon.CreerReq{AccessV: share.Verifier(ka), ManageV: share.Verifier(sg), TTLHours: b.TTLHours,
-		MaxMembers: b.MaxMembers, KdfOps: b.KdfOps, KdfMem: b.KdfMem, MembersCanDestroy: *b.MembersCanDestroy,
+		MaxMembers: b.MaxMembers, KdfOps: b.KdfOps, KdfMem: b.KdfMem,
 		Bloc: a.lim.CleBloc(ip)}
 	req.Salt, errs[2] = secret(b.Salt, 16)
 	req.ProofV, errs[3] = secret(b.ProofV, 32)
@@ -277,11 +279,11 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 		Nonce             string `json:"nonce_arrivee"`
 		ExpiresIn         int64  `json:"expires_in_s"`
 		MaxMembers        int    `json:"max_members"`
-		MembersCanDestroy bool   `json:"members_can_destroy"`
+		MembersCanDestroy bool   `json:"members_can_destroy"` // toujours false (D42-62), gardé pour les clients d'avant
 		BudgetLeft        int64  `json:"budget_left"`
 		Calls             bool   `json:"calls"`
 	}{b64.EncodeToString(e.Jeton[:]), int(e.Siege), e.Seq, b64.EncodeToString(e.Nonce[:]), secs(e.ExpiresIn),
-		e.MaxMembers, e.MembersCanDestroy, e.BudgetLeft, a.appels()})
+		e.MaxMembers, false, e.BudgetLeft, a.appels()})
 }
 
 // gestion : GET /api/rooms/manage (X-Shh-Manage) ; present = sièges occupés.
@@ -316,6 +318,12 @@ var errQuotaSalon = errors.New("quota de création de salons")
 // vérifiés (salon.Manager.Regler, fonction avant) : une demande refusée avant ne consomme ni
 // le défi ni le quota. Quota rendu si le renouvellement échoue ensuite ; succès : difficulté
 // suivante comptée (RecordCreate), comme creer.
+// Renouvellement réservé aux offres Plus et Pro (décision du propriétaire, 2 décembre,
+// D42-64) : comme l'ouverture des appels, un jeton anonyme « Authorization: PrivateToken »
+// d'une offre qui a le droit salon_nouvelle_duree, dépensé après la preuve anti-robot ; sans
+// jeton (ou sans paiement sur ce serveur) : 402 offre_requise ; jeton invalide, dépensé ou
+// d'une offre sans le droit : 400. Jamais lié au compte ni au pass : le droit est vérifié
+// sur le jeton seul. Jeton rendu si le renouvellement échoue ensuite.
 func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		MaxMembers  *int   `json:"max_members"`
@@ -351,14 +359,27 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := ipOf(r)
 	pris := false
+	var jp []byte // jeton anonyme dépensé (renouvellement), rendu si rien n'est renouvelé
 	var avant func() error
 	if req.Heures != 0 {
 		avant = func() error {
 			if a.svc.Frozen() {
 				return share.ErrFrozen
 			}
+			// Sans jeton : 402 avant la preuve anti-robot, qui n'est pas consommée.
+			if len(r.Header.Values("Authorization")) == 0 {
+				return errOffreRequise
+			}
 			if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 				return err
+			}
+			tier, j, err := a.jetonDeCreation(r)
+			if err != nil {
+				return err
+			}
+			jp = j
+			if !paiement.Offre(tier).A("salon_nouvelle_duree") {
+				return errBadRequest
 			}
 			if !a.lim.AllowSalonCreate(ip) {
 				return errQuotaSalon
@@ -366,13 +387,19 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 			pris = true
 			return nil
 		}
+	} else if len(r.Header.Values("Authorization")) != 0 {
+		failSalon(w, errBadRequest) // jeton sans renouvellement : corps et en-têtes stricts
+		return
 	}
 	res, err := a.m.Regler(sg, req, avant)
 	if err != nil {
 		if pris {
 			a.lim.RefundSalonCreate(ip) // rien de renouvelé
 		}
+		a.rendreJeton(jp)
 		switch {
+		case errors.Is(err, errOffreRequise):
+			writeErr(w, http.StatusPaymentRequired, "offre_requise")
 		case errors.Is(err, share.ErrFrozen):
 			fail(w, err)
 		case errors.Is(err, errQuotaSalon):
@@ -448,9 +475,9 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// detruire : POST /api/rooms/destroy (X-Shh-Manage du créateur, ou X-Shh-Membre si
-// members_can_destroy ; exactement l'un des deux ; corps {reason?: "report"}) → {} (spec
-// §39.3.9). Ni l'un ni l'autre, ou membre sans la permission : 403 forbidden ; les deux,
+// detruire : POST /api/rooms/destroy (X-Shh-Manage du créateur seulement ; X-Shh-Membre
+// toujours refusé depuis D42-62 ; exactement l'un des deux ; corps {reason?: "report"}) → {}
+// (spec §39.3.9). Ni l'un ni l'autre, ou jeton de membre valable : 403 forbidden ; les deux,
 // en-tête mal formé, raison autre que "report" : 400 ; salon inconnu, échu ou détruit, jeton
 // inconnu : 404 ; jeton révoqué : 403 excluded. Un signalement réussi compte dans l'entier
 // horaire des signalements (§9.5, sans identifiant), comme les partages,

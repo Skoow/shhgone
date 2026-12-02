@@ -153,7 +153,7 @@ export class ClientSalon {
    * `J_gestion` = `jetonGestion(S_gestion)`, jamais `S_gestion` (spec salon v3 §15.2).
    */
   /** `session` : jeton du compte (SHH_COMPTES=1), envoyé en X-Shh-Session sur POST /api/rooms seulement. */
-  static async creer(srv: Srv, opts: { maxMembers?: number; membersCanDestroy?: boolean; mdp?: string; session?: string } = {}): Promise<{ createur: ClientSalon; lien: Uint8Array; mdp: string; sGestion: Uint8Array; secretGestion: Uint8Array }> {
+  static async creer(srv: Srv, opts: { maxMembers?: number; mdp?: string; session?: string } = {}): Promise<{ createur: ClientSalon; lien: Uint8Array; mdp: string; sGestion: Uint8Array; secretGestion: Uint8Array }> {
     const mdp = opts.mdp ?? MDP;
     const eng = await loadSalonEngine();
     const lien = alea(32);
@@ -179,7 +179,7 @@ export class ClientSalon {
       {
         ttl_hours: 1,
         max_members: opts.maxMembers ?? 4,
-        members_can_destroy: opts.membersCanDestroy ?? false,
+        members_can_destroy: false,
         salt: b64u(salt),
         kdf_ops: KDF.ops,
         kdf_mem: KDF.mem,
@@ -707,7 +707,7 @@ export class ClientSalon {
  * `POST /api/rooms/settings` (créateur, `sGestion` = `J_gestion` rendu par `ClientSalon.creer`) : places et/ou renouvellement ; un
  * renouvellement porte une preuve anti-robot (comme une création). Rend `{ max_members, expires_in_s, depuis }`.
  */
-export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMembers?: number; renouvelerH?: number }): Promise<{ max_members: number; expires_in_s: number; depuis: number }> {
+export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMembers?: number; renouvelerH?: number; jeton?: string }): Promise<{ max_members: number; expires_in_s: number; depuis: number }> {
   const corps: Record<string, unknown> = {};
   if (opts.maxMembers !== undefined) corps.max_members = opts.maxMembers;
   if (opts.renouvelerH !== undefined) {
@@ -719,7 +719,10 @@ export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMem
     if (preuve.kind !== "pow") throw new Error("preuve inattendue");
     Object.assign(corps, { renouveler_h: opts.renouvelerH, altcha: preuve.payload, hp: "", shown_at });
   }
-  return json(srv, "POST", "/api/rooms/settings", { "X-Shh-Manage": b64u(sGestion) }, corps);
+  // Renouvellement réservé à Plus et Pro (D42-64) : jeton anonyme (e2e/jetons-essai.ts).
+  const h: Record<string, string> = { "X-Shh-Manage": b64u(sGestion) };
+  if (opts.jeton !== undefined) h.Authorization = `PrivateToken token=${opts.jeton}`;
+  return json(srv, "POST", "/api/rooms/settings", h, corps);
 }
 
 /** Taille du conteneur d'une pièce au palier `bucket` : 48 + B × 65 552 octets. */

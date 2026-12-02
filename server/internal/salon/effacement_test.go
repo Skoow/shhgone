@@ -269,7 +269,7 @@ func TestDesactiveReste(t *testing.T) {
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	seq := b.recevoir(t, g, trameD(0, 1))
-	b.h.avancer(23*time.Hour + 59*time.Minute)
+	b.h.avancer(23*time.Hour + 50*time.Minute) // échéance à 10:00 le lendemain (D42-63)
 	b.m.Tick()
 	if !servie(t, g.salon, seq) {
 		t.Fatal("trame « désactivé » effacée")

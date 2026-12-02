@@ -59,8 +59,7 @@ const (
 	// « Entré » : un Rejoindre réussi (créateur ou invité) ; le siège 0,
 	// gardé au créateur, ne compte pas tant qu'il n'est pas entré.
 	videMax = 15 * time.Minute
-	// quart : arrondi des échéances (share.Ceil15) ; un salon ne peut pas échoir avant le
-	// prochain multiple.
+	// quart : arrondi des échéances (plancher15) : toujours un multiple de quart.
 	quart = 900
 )
 
@@ -408,7 +407,6 @@ func base(err error) error {
 type CreerReq struct {
 	AccessV, ManageV, ProofV, Salt       []byte
 	TTLHours, MaxMembers, KdfOps, KdfMem int
-	MembersCanDestroy                    bool
 	Bloc                                 [32]byte
 	Compte                               *[16]byte
 }
@@ -434,12 +432,18 @@ func (r CreerReq) Valide() bool {
 // palier, et une création qui lit le palier après l'effacement du compte est refusée (la
 // seconde passe de fermeture de compte.Supprimer prend ce verrou après l'effacement).
 // *PalierDepasse au-delà (places, durée, salons vivants).
+// plancher15 : échéance arrondie au quart d'heure inférieur (D42-63, 2 décembre) : un salon ne
+// vit jamais plus que la durée choisie (au plus 15 min de moins) ; l'heure de création reste
+// masquée au quart d'heure sur le disque. Avant : quart d'heure supérieur (share.Ceil15), qui
+// faisait afficher « 24 h 03 » à un salon de 24 h.
+func plancher15(t int64) int64 { return t - t%quart }
+
 func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if !r.Valide() {
 		return 0, ErrBadRequest
 	}
 	now := m.cfg.Now().Unix()
-	exp := share.Ceil15(now + int64(r.TTLHours)*3600)
+	exp := plancher15(now + int64(r.TTLHours)*3600)
 	m.createMu.Lock()
 	defer m.createMu.Unlock()
 	var un int
@@ -494,17 +498,13 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if !pris {
 		return 0, &Attente{Retry: secs(quart - (now%quart+quart)%quart)}
 	}
-	mcd := 0
-	if r.MembersCanDestroy {
-		mcd = 1
-	}
 	var compte any // NULL sans compte
 	if r.Compte != nil {
 		compte = r.Compte[:]
 	}
 	if _, err := m.cfg.DB.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,
-		max_members,members_can_destroy,compte) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, id, r.AccessV, r.ManageV, r.ProofV,
-		r.Salt, r.KdfOps, r.KdfMem, exp, r.MaxMembers, mcd, compte); err != nil {
+		max_members,members_can_destroy,compte) VALUES(?,?,?,?,?,?,?,?,?,0,?)`, id, r.AccessV, r.ManageV, r.ProofV,
+		r.Salt, r.KdfOps, r.KdfMem, exp, r.MaxMembers, compte); err != nil {
 		m.avecMu(func() { m.finirLocked(id) })
 		return 0, base(err)
 	}
@@ -651,14 +651,13 @@ func (m *Manager) Meta(kAcces []byte) (Meta, error) {
 // Entree : réponse de rejoindre (§39.3.3). Seq : rang de l'annonce (0x02, ou
 // 0x0A quand le créateur reprend le siège 0) ; Nonce : nonce_arrivée de cette annonce.
 type Entree struct {
-	Jeton             [32]byte
-	Siege             uint8
-	Seq               uint64
-	Nonce             [16]byte
-	ExpiresIn         time.Duration
-	MaxMembers        int
-	MembersCanDestroy bool
-	BudgetLeft        int64
+	Jeton      [32]byte
+	Siege      uint8
+	Seq        uint64
+	Nonce      [16]byte
+	ExpiresIn  time.Duration
+	MaxMembers int
+	BudgetLeft int64
 }
 
 // Rejoindre : POST /api/rooms/join. sGestion (nil si absent) juste : siège 0, repris
@@ -692,10 +691,10 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	// Relu sous le verrou : un essai concurrent a pu détruire le salon.
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
-	var maxMembers, mcd int
-	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, members_can_destroy, pieces_bytes
+	var maxMembers int
+	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, pieces_bytes
 		FROM salons WHERE id=? AND access_v=? AND expires_at>? AND failed_attempts<?`, id, v, now.Unix(), maxEssais).
-		Scan(&proofV, &manageV, &exp, &maxMembers, &mcd, &piecesBytes); err != nil {
+		Scan(&proofV, &manageV, &exp, &maxMembers, &piecesBytes); err != nil {
 		return Entree{}, notFound(err)
 	}
 	// Connexion bloquée pour ce salon ; après trop d'essais faux au total, preuve anti-robot
@@ -722,7 +721,7 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	if err != nil {
 		return Entree{}, err
 	}
-	e, err := m.entrer(s, id, createur, now, exp, maxMembers, mcd, piecesBytes)
+	e, err := m.entrer(s, id, createur, now, exp, maxMembers, piecesBytes)
 	if err == nil {
 		m.faux.reussi(id, qui)
 		// Jeton rangé avant d'être rendu (persistance.go) : jamais un jeton qu'un plantage
@@ -733,7 +732,7 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 }
 
 // entrer : partie mémoire de Rejoindre, sous le verrou du salon.
-func (m *Manager) entrer(s *salon, id string, createur bool, now time.Time, exp int64, maxMembers, mcd int,
+func (m *Manager) entrer(s *salon, id string, createur bool, now time.Time, exp int64, maxMembers int,
 	piecesBytes int64) (Entree, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -772,7 +771,7 @@ func (m *Manager) entrer(s *salon, id string, createur bool, now time.Time, exp 
 	m.marquerEntre(id) // sous essaiLock : effacerVides ne peut plus le prendre pour vide
 	return Entree{
 		Jeton: jeton, Siege: n, Seq: x.emis, Nonce: x.nonce, ExpiresIn: secs(exp - now.Unix()),
-		MaxMembers: maxMembers, MembersCanDestroy: mcd == 1, BudgetLeft: Budget - piecesBytes,
+		MaxMembers: maxMembers, BudgetLeft: Budget - piecesBytes,
 	}, nil
 }
 

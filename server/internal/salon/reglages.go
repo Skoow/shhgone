@@ -20,7 +20,7 @@ import (
 //     la création) ; le plafond des arrivées suit (arriveesParMembre × N), les arrivées déjà
 //     comptées restent.
 //   - Renouvellement (« prolonger = renouveler ») : nouvelle durée de 1, 6, 12 ou 24 h comptée
-//     depuis maintenant (au quart d'heure supérieur), et toute la conversation effacée :
+//     depuis maintenant (au quart d'heure inférieur, plancher15), et toute la conversation effacée :
 //     trames, pièces, échéances, lectures attendues, 0x0E en attente. Restent le lien, le mot
 //     de passe, les membres à leur place (jetons, sièges, journal des annonces, seaux) et le
 //     compteur seq, qui continue de croître (aucun rang réutilisé). Anti-abus : compté comme
@@ -135,7 +135,7 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func() error) (Re
 		}
 	}
 	if r.Heures != 0 {
-		exp = share.Ceil15(now.Unix() + int64(r.Heures)*3600)
+		exp = plancher15(now.Unix() + int64(r.Heures)*3600)
 	}
 	res, err := m.cfg.DB.Exec(`UPDATE salons SET expires_at=?, max_members=? WHERE id=? AND expires_at>? AND failed_attempts<?`,
 		exp, places, id, now.Unix(), maxEssais)

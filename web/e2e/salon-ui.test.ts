@@ -3,6 +3,7 @@
 // membres qui échangent des messages chiffrés dans les deux sens, accusés, reconnexion avec
 // `depuis` sans perte ni doublon, reprise (nouvelle identité au même siège), départ. Les
 // parcours par l'interface, dans de vrais navigateurs : web/ui-e2e/salon.spec.ts.
+import { jetonsPro, passOffertPro } from "./jetons-essai";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { passwordKey, generatePassword } from "../src/engine";
 import { loadSalonEngine, type SalonEngine } from "../src/salon/engine";
@@ -77,7 +78,7 @@ describe("salon : client de production, vrai serveur", () => {
 
   it("création, puis deux invités ajoutés au groupe, messages dans tous les sens", async () => {
     mdp = generatePassword();
-    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4, membersCanDestroy: false });
+    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4 });
     kLien = p.kLien.slice();
     secret.sGestion = p.sGestion.slice();
     const cap = await (await fetch(srv.origin + "/api/captcha")).json();
@@ -188,7 +189,7 @@ describe("salon : renouvellement (22)", () => {
   let eng: SalonEngine;
   const fermer: ClientSalon[] = [];
   beforeAll(async () => {
-    srv = await startServer({ salons: true });
+    srv = await startServer({ salons: true, paiement: true });
     eng = await loadSalonEngine();
   });
   afterAll(async () => {
@@ -207,7 +208,7 @@ describe("salon : renouvellement (22)", () => {
 
   it("le créateur renouvelle : tout est effacé, le groupe MLS est recréé, la conversation reprend", async () => {
     const mdp = generatePassword();
-    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4, membersCanDestroy: false });
+    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4 });
     const r = await fetch(srv.origin + "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Shh-Access": p.entetes.acces, "X-Shh-Manage": p.entetes.gestion },
@@ -233,7 +234,9 @@ describe("salon : renouvellement (22)", () => {
     await attendre(b, texteRecu("avant"));
     const codeA = b.c.empreinte(0);
     const j = a.c.jetonGestion()!;
-    const reg = await api.reglages(net, j, { renouvelerH: 6, preuve: await preuve() });
+    // Renouvellement réservé à Plus et Pro (D42-64) : jeton anonyme d'un accès offert Pro.
+    const [jetonPro] = await jetonsPro(srv.origin, await passOffertPro(srv.dataDir), 1);
+    const reg = await api.reglages(net, j, { renouvelerH: 6, preuve: await preuve(), jetonAnonyme: jetonPro });
     j.fill(0);
     expect(reg.depuis).toBeGreaterThan(0);
     await attendre(a, (e) => e.k === "renouvellement");
@@ -266,7 +269,7 @@ describe("salon : exclusion et nouvelle invitation", () => {
   it("le créateur exclut C : C ne reçoit plus rien, le groupe est refondé, l'ancienne invitation est morte, la nouvelle fait entrer", async () => {
     const net = { origin: srv.origin, fetch: (...x: Parameters<typeof fetch>) => fetch(...x) };
     const mdp = generatePassword();
-    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 5, membersCanDestroy: false });
+    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 5 });
     const cap = await (await fetch(srv.origin + "/api/captcha")).json();
     const recu = Date.now();
     const { shown_at, ...defi } = cap;
@@ -347,7 +350,7 @@ describe("salon : lien de gestion collé dans la conversation (32)", () => {
   it("créateur revenu sans S_gestion : simple membre ; un lien d'un autre salon est refusé ; le sien rend le rôle au siège 0 et libère l'ancienne place", async () => {
     const net = { origin: srv.origin, fetch: (...x: Parameters<typeof fetch>) => fetch(...x) };
     const mdp = generatePassword();
-    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 5, membersCanDestroy: false });
+    const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 5 });
     const cap = await (await fetch(srv.origin + "/api/captcha")).json();
     const recu = Date.now();
     const { shown_at, ...defi } = cap;

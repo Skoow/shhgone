@@ -48,6 +48,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Ouvertures au plus", String(MAX_OPENS), String(PAID.plus.opens), String(PAID.pro.opens)],
       ["Partages inclus", `${CREATES_PER_DAY} par jour`, `${PAID.plus.shares} par mois`, `${PAID.pro.shares} par mois`],
       ["Appels audio et vidéo", "Non inclus", "Inclus", "Inclus"],
+      ["Nouvelle durée pour un salon", "Non inclus", "Inclus", "Inclus"], // D42-64 (« renouveler » : jamais sur cette page, D42-44)
       ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
     ]);
     expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);

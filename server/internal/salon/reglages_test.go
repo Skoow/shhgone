@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
-	"github.com/skoow/shhdrop/server/internal/share"
 )
 
 // Réglages du salon (spec 2026-11-13) : places et renouvellement.
@@ -104,7 +103,7 @@ func TestRenouvelerEfface(t *testing.T) {
 		}
 		res := b.regler(t, c, ReglagesReq{Heures: 6})
 		now := b.h.Now().Unix()
-		exp := share.Ceil15(now + 6*3600)
+		exp := plancher15(now + 6*3600)
 		if res.Depuis != d || res.MaxMembers != 4 || res.ExpiresIn != secs(exp-now) {
 			t.Fatalf("réponse %+v, départ attendu %d", res, d)
 		}
@@ -284,7 +283,7 @@ func TestReglerPlaces(t *testing.T) {
 		if !servie(t, s, vieux) {
 			t.Fatal("conversation effacée par un changement de places")
 		}
-		if e, p := b.expiresAt(t, s.id); p != 10 || e != share.Ceil15(b.h.Now().Unix()+24*3600) {
+		if e, p := b.expiresAt(t, s.id); p != 10 || e != plancher15(b.h.Now().Unix()+24*3600) {
 			t.Fatal("base", e, p)
 		}
 		finir(t, lg)

@@ -12,6 +12,7 @@ import { ClientSalon, type EvClient, type Fin } from "./client";
 import { Conversation, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
 import { offresAppel, relaisReserve } from "./appel-offre";
+import { jetonAppel } from "../paiement/appel";
 import { AFFICHE_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
 import { IMAGES_SURES, typeAffichage } from "./affichage";
 import { previewable } from "../media/dimensions";
@@ -67,7 +68,6 @@ export const vue = $state({
   fin: null as Fin | null,
   /** Heure (ms, horloge de l'appareil) où cette page a vu le salon se terminer, ou null : affichage seulement. */
   finLe: null as number | null,
-  membresPeuventDetruire: false,
   /** Créateur délogé : « Reprendre la main ici » est proposé (le lien lui-même n'est pas dans cet état : reprendreLaMain). */
   reprise: false,
   /** Le serveur offre les appels audio et vidéo (relais TURN configuré et paiement ouvert). */
@@ -78,6 +78,11 @@ export const vue = $state({
    * Plus et Pro » sans rien demander ; rejoindre un appel en cours reste ouvert à tous.
    */
   offreAppel: false,
+  /**
+   * Un pass Plus ou Pro payé est gardé sur cet appareil (lecture locale) : « Renouveler le salon »
+   * est proposé au créateur (D42-64 ; le serveur exige un jeton anonyme de ces offres).
+   */
+  offrePayante: false,
   /** « Appel audio » ou « Appel vidéo » touché sans offre sur cet appareil : l'explication est affichée. */
   appelReserve: false,
   /**
@@ -131,7 +136,7 @@ export async function detruireApresDelogement(): Promise<boolean> {
   const j = eng.jetonGestion(g);
   g.fill(0);
   try {
-    await api.detruire(net(), { jGestion: j });
+    await api.detruire(net(), j);
     vue.fin = "detruit";
     vue.finLe = Date.now();
     vue.reprise = false;
@@ -209,7 +214,7 @@ export function oublier(): void {
   s.sGestion?.fill(0);
   s = undefined;
   oublierPieces();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, appelReserve: false, gestionCollee: null, detruireFin: null, alerteFin: null });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, appelReserve: false, gestionCollee: null, detruireFin: null, alerteFin: null });
   lienReprise = null;
   oublierGestionCollee();
 }
@@ -346,7 +351,7 @@ export async function detruireParGestion(): Promise<boolean> {
   if (!eng) return false;
   const j = eng.jetonGestion(gestionColle);
   try {
-    await api.detruire(net(), { jGestion: j });
+    await api.detruire(net(), j);
     oublierGestion();
     vue.gestionSeule = null;
     vue.fin = "detruit";
@@ -391,7 +396,7 @@ export type ErreurCreation =
  * puis « Salon prêt » (lien d'invitation, mot de passe et lien de gestion montrés, jamais gardés).
  * Rend l'erreur, ou null.
  */
-export async function creer(o: { ttlHours: Duree; maxMembers: number; membersCanDestroy: boolean; onEtape?: (e: "cles" | "robot" | "envoi") => void }): Promise<ErreurCreation | null> {
+export async function creer(o: { ttlHours: Duree; maxMembers: number; onEtape?: (e: "cles" | "robot" | "envoi") => void }): Promise<ErreurCreation | null> {
   oublier();
   const eng = await loadSalonEngine().catch(() => null);
   if (!eng) return { code: "reseau" };
@@ -460,18 +465,19 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
   vue.finMs = Date.now() + e.expiresInS * 1000;
   vue.places = e.maxMembers;
   vue.createur = c.createur;
-  vue.membresPeuventDetruire = e.membersCanDestroy;
   vue.fin = null;
   vue.finLe = null;
   vue.appels = e.appels;
   vue.appelReserve = false;
   // Lecture locale seulement (aucune requête) : un pass payé est-il gardé sur cet appareil ?
-  if (e.appels)
-    void offresAppel()
-      .then((l) => {
-        if (s === x) vue.offreAppel = l.length > 0;
-      })
-      .catch(() => undefined);
+  // (appels si le serveur les offre ; renouvellement du salon pour le créateur)
+  void offresAppel()
+    .then((l) => {
+      if (s !== x) return;
+      vue.offrePayante = l.length > 0;
+      if (e.appels) vue.offreAppel = l.length > 0;
+    })
+    .catch(() => undefined);
   x.appel?.fermer();
   x.appel = nouvelAppel(x, c);
   x.stop.push(c.ecouter((ev) => surEvenement(x, ev)));
@@ -776,7 +782,7 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.cles?.free();
   x.cles = cles;
   const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: c.jeton, siege: c.siege, sGestion: x.sGestion });
-  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: vue.places, membersCanDestroy: false, budgetLeft: 0, appels: c.appels === true });
+  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: c.appels === true });
   vue.monPseudo = c.pseudo;
   vue.silence = c.silence ?? 0;
   envoyerProfil(x);
@@ -1283,13 +1289,14 @@ export function verifie(siege: number): boolean {
   return c !== null && s?.conv?.verifies.get(siege) === c;
 }
 
-/** Destruction (créateur : J_gestion ; membre : si le salon le permet). Rend vrai si faite. */
+/** Destruction par le créateur (J_gestion) ; un membre ne détruit jamais (D42-62). Rend vrai si faite. */
 export async function detruire(signaler = false): Promise<boolean> {
   const x = s;
   if (!x?.client) return false;
   const j = x.client.jetonGestion();
+  if (!j) return false;
   try {
-    await api.detruire(net(), j ? { jGestion: j } : { jeton: x.client.jeton }, signaler);
+    await api.detruire(net(), j, signaler);
     return true;
   } catch {
     return false;
@@ -1318,11 +1325,11 @@ export async function exclureSiege(siege?: number): Promise<string | null> {
 }
 
 /** « Quitter et signaler » (spec §39.5) : le serveur fait partir le membre et compte le signalement. */
-export async function quitterEtSignaler(): Promise<boolean> {
+export async function quitterEtSignaler(categorie?: number): Promise<boolean> {
   const x = s;
   if (!x?.client) return false;
   try {
-    await api.signaler(net(), x.client.jeton);
+    await api.signaler(net(), x.client.jeton, categorie);
   } catch {
     return false;
   }
@@ -1360,8 +1367,15 @@ export async function renouveler(h: Duree): Promise<string | null> {
   await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
   const j = x.client.jetonGestion();
   if (!j) return "forbidden";
+  // Réservé à Plus et Pro (D42-64) : un jeton anonyme de ces offres (le même portefeuille que
+  // les appels : les deux offres ont les deux droits), jamais le pass ni le compte.
+  const jeton = await jetonAppel().catch(() => null);
+  if (jeton === null) {
+    j.fill(0);
+    return "offre_requise";
+  }
   try {
-    const r = await api.reglages(net(), j, { renouvelerH: h, preuve: { altcha: p.payload, hp: "", shown_at: cap.shownAt } });
+    const r = await api.reglages(net(), j, { renouvelerH: h, preuve: { altcha: p.payload, hp: "", shown_at: cap.shownAt }, jetonAnonyme: jeton });
     vue.finMs = Date.now() + r.expiresInS * 1000;
     return null;
   } catch (e) {

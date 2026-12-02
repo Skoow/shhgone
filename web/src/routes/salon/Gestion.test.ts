@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+// Réglages du salon : « Détruire le salon » au créateur seulement (D42-62) ; « Signaler ce
+// salon » aux participants seulement ; « Renouveler le salon » au créateur qui a Plus ou Pro sur
+// cet appareil, sinon la raison et le lien vers les offres (D42-64).
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang } from "../../i18n/i18n.svelte";
+import { fr } from "../../i18n/fr";
+import { vue } from "../../salon/salon.svelte";
+import Gestion from "./Gestion.svelte";
+
+let app: Record<string, unknown> | null = null;
+function montrer(o: { createur: boolean; offrePayante: boolean }): void {
+  setLang("fr");
+  vue.createur = o.createur;
+  vue.offrePayante = o.offrePayante;
+  vue.places = 4;
+  vue.finMs = Date.now() + 3600_000;
+  app = mount(Gestion as never, { target: document.body }) as Record<string, unknown>;
+  flushSync();
+}
+afterEach(() => {
+  if (app) void unmount(app);
+  app = null;
+  vue.createur = false;
+  vue.offrePayante = false;
+  document.body.innerHTML = "";
+});
+const boutons = () => [...document.querySelectorAll("button")].map((b) => b.textContent!.trim());
+
+describe("Réglages du salon : destruction, signalement, renouvellement", () => {
+  it("participant : ni « Détruire le salon » ni renouvellement ; « Signaler ce salon » à part, plus de « Quitter et signaler »", () => {
+    montrer({ createur: false, offrePayante: true });
+    expect(boutons()).not.toContain(fr["salon.gestion.detruire"]);
+    expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
+    expect(boutons()).toContain(fr["salon.report.open"]);
+    expect(boutons()).not.toContain(fr["report.room.confirm"]);
+    expect(boutons()).toContain(fr["salon.room.quit"]);
+  });
+
+  it("créateur en offre gratuite : « Détruire le salon », pas de « Renouveler le salon » mais la raison et les offres ; pas de signalement", () => {
+    montrer({ createur: true, offrePayante: false });
+    expect(boutons()).toContain(fr["salon.gestion.detruire"]);
+    expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
+    expect(boutons()).not.toContain(fr["salon.report.open"]);
+    const n = document.querySelector("[data-renouveler-offre]")!;
+    expect(n.textContent).toContain(fr["salon.gestion.renouveler.offre"]);
+    const a = n.querySelector("a")!;
+    expect(a.getAttribute("href")).toBe("/pricing");
+    expect(a.target).toBe("_blank");
+  });
+
+  it("créateur avec Plus ou Pro sur cet appareil : « Renouveler le salon » proposé", () => {
+    montrer({ createur: true, offrePayante: true });
+    expect(boutons()).toContain(fr["salon.gestion.renouveler"]);
+    expect(document.querySelector("[data-renouveler-offre]")).toBeNull();
+  });
+});

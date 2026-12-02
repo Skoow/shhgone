@@ -32,7 +32,7 @@ const alea = (n: number) => crypto.getRandomValues(new Uint8Array(n));
  * Prépare la création : clés tirées, Argon2id fait. L'appelant garde `kLien`, `sGestion` et
  * `cles` (entrée dans le salon), puis les efface ; s'il abandonne : `oublier(p)`.
  */
-export async function preparer(eng: SalonEngine, motDePasse: string, o: { ttlHours: Duree; maxMembers: number; membersCanDestroy: boolean }): Promise<Preparation> {
+export async function preparer(eng: SalonEngine, motDePasse: string, o: { ttlHours: Duree; maxMembers: number }): Promise<Preparation> {
   if (!DUREES.includes(o.ttlHours) || !Number.isInteger(o.maxMembers) || o.maxMembers < PLACES_MIN || o.maxMembers > PLACES_MAX) throw new Error("argument_invalide");
   const kLien = alea(32);
   const sGestion = alea(32);
@@ -57,7 +57,7 @@ export async function preparer(eng: SalonEngine, motDePasse: string, o: { ttlHou
       corps: {
         ttl_hours: o.ttlHours,
         max_members: o.maxMembers,
-        members_can_destroy: o.membersCanDestroy,
+        members_can_destroy: false, // seul le créateur détruit (D42-62)
         salt: b64u(salt),
         kdf_ops: KDF_CREATE.ops,
         kdf_mem: KDF_CREATE.mem,

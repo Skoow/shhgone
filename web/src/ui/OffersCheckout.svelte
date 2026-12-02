@@ -55,7 +55,7 @@
   // Comparatif, par groupes : seulement ce que les cartes ne disent pas en détail. La durée de
   // vidéo filmée par offre (CAPTURE_MAX_S) n'y est pas : la capture applique encore la limite
   // gratuite à tous (CAPTURE_TIER), ce serait promettre ce qui n'est pas codé.
-  type Row = { k: string; v: (x: Tier) => string; calls?: true; same?: true };
+  type Row = { k: string; v: (x: Tier) => string; calls?: true; renew?: true; same?: true };
   const groups = $derived<{ g: string; rows: Row[] }[]>([
     {
       g: t("offers.cmp.g.shares"),
@@ -64,7 +64,14 @@
         { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].shares })) },
       ],
     },
-    { g: t("offers.cmp.g.onsite"), rows: [{ k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), calls: true }] },
+    {
+      g: t("offers.cmp.g.onsite"),
+      rows: [
+        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), calls: true },
+        // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
+        { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
+      ],
+    },
     { g: t("offers.cmp.g.security"), rows: [{ k: t("offers.cmp.e2e"), v: () => t("offers.cmp.same"), same: true }] },
   ]);
   const price = (x: PaidTier) => (billing === "month" ? PAID[x].month : PAID[x].year);
@@ -296,7 +303,7 @@
           {#each gr.rows as r (r.k)}
             <tr>
               <th scope="row">{r.k}</th>
-              {#each TIERS as x (x)}<td class={[x, { no: r.calls && x === "free", eq: r.same }]} data-calls={r.calls ? x : undefined}>{r.v(x)}</td>{/each}
+              {#each TIERS as x (x)}<td class={[x, { no: (r.calls || r.renew) && x === "free", eq: r.same }]} data-calls={r.calls ? x : undefined} data-salon-renouveler={r.renew ? x : undefined}>{r.v(x)}</td>{/each}
             </tr>
           {/each}
         </tbody>

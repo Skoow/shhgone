@@ -19,6 +19,7 @@ let app: Record<string, unknown> | null = null;
 async function montrer() {
   setLang("fr");
   vue.finMs = Date.now() + 3600_000;
+  vue.places = 4;
   vue.pret = { lien: LIEN, mdp: MDP, gestion: GESTION };
   app = mount(Pret as never, { target: document.body }) as Record<string, unknown>;
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
@@ -37,6 +38,7 @@ describe("Salon prêt : Mes partages", () => {
     configurerPartages(memoryBackend());
     await montrer();
     expect(document.querySelector("[data-manage]")).toBeNull();
+    expect(document.querySelector("[data-places]")!.textContent).toBe("Jusqu'à 4\u202fpersonnes, vous compris.");
     expect(document.body.textContent).not.toContain(GESTION);
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent).toContain("Retrouvez ce salon dans Mes salons");

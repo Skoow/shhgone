@@ -107,9 +107,13 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
   await bouton(page, "Entrer dans le salon").click();
   await expect(titre(page, "Un salon qui s'efface")).toBeVisible();
-  // Compte avec son pseudo (choisi à l'inscription) : le salon le prend, non modifiable ici.
-  await expect(champ(page, "Pseudonyme pour ce salon")).toHaveValue(pseudoA);
-  await expect(page.locator("[data-pseudo-fige]")).toBeVisible();
+  // Compte avec son pseudo (choisi à l'inscription) : le salon le prend, sans champ (D42-63).
+  await expect(page.locator("[data-pseudo-compte]")).toContainText(pseudoA);
+  await expect(champ(page, "Pseudonyme pour ce salon")).toHaveCount(0);
+  // Trois lignes et « Comment ça marche » (page Sécurité, nouvel onglet) ; jamais plus que 24 h.
+  await expect(page.locator("[data-points-essentiels] li")).toHaveCount(3);
+  await expect(page.locator("[data-points-essentiels]")).not.toContainText(/24\s*h\s*0[1-9]/u);
+  await expect(page.locator("a[data-comment]")).toHaveAttribute("href", "/security");
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 
@@ -342,6 +346,15 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(pageB.getByText(`Voir le code de ${pseudoA} · Code vérifié`)).toBeVisible();
     await captureB("salon-participants");
     expect(await axe(pageB)).toEqual([]);
+    // Destruction : créateur seulement (D42-62) ; « Signaler ce salon » : participants seulement (D42-63).
+    const panneauB = pageB.getByRole("dialog", { name: "Paramètres du salon" });
+    await expect(panneauB.getByRole("button", { name: "Détruire le salon" })).toHaveCount(0);
+    await expect(panneauB.getByRole("button", { name: "Signaler ce salon" })).toBeVisible();
+    await expect(panneauB.getByRole("button", { name: "Quitter et signaler" })).toHaveCount(0);
+    const panneauA = page.getByRole("dialog", { name: "Paramètres du salon" });
+    if (!(await panneauA.isVisible())) await bouton(page, "Paramètres du salon").click();
+    await expect(panneauA.getByRole("button", { name: "Détruire le salon" })).toBeVisible();
+    await expect(panneauA.getByRole("button", { name: "Signaler ce salon" })).toHaveCount(0);
     expect(erreursB).toEqual([]);
 
     const cle = (l: string) => l.slice(l.lastIndexOf("#") + 2);

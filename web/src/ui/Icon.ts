@@ -74,3 +74,5 @@ export { default as VolumeX } from "./icons/VolumeX.svelte";
 export { default as Folder } from "./icons/Folder.svelte";
 export { default as Users } from "./icons/Users.svelte";
 export { default as Smile } from "./icons/Smile.svelte";
+export { default as EllipsisVertical } from "./icons/EllipsisVertical.svelte";
+export { default as Reply } from "./icons/Reply.svelte";

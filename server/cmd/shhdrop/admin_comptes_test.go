@@ -138,7 +138,7 @@ func (f *fixtureComptes) salonDe(t *testing.T, h *[16]byte) ([]byte, []byte, str
 		t.Fatal("lien")
 	}
 	kp := alea(32)
-	r := salon.CreerReq{AccessV: hash(ka), ManageV: hash(alea(32)), ProofV: hash(kp), Salt: alea(16), TTLHours: 6,
+	r := salon.CreerReq{AccessV: hash(ka), ManageV: hash(alea(32)), ProofV: hash(kp), Salt: alea(16), TTLHours: 12,
 		MaxMembers: 4, KdfOps: 3, KdfMem: 67108864, Bloc: [32]byte(alea(32)), Compte: h}
 	if _, err := f.d.sm.Creer(r); err != nil {
 		t.Fatal(err)

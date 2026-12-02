@@ -123,7 +123,7 @@ function moteur() {
 }
 
 const cles = { kPreuve: () => new Uint8Array(32), free() {} } as unknown as ClesSalon;
-const entree: Entree = { jeton: JETON, siege: 1, seq: 2, nonce: NONCE1, expiresInS: 3600, maxMembers: 4, membersCanDestroy: false, budgetLeft: 0, appels: false };
+const entree: Entree = { jeton: JETON, siege: 1, seq: 2, nonce: NONCE1, expiresInS: 3600, maxMembers: 4, budgetLeft: 0, appels: false };
 
 function banc(rejoindre?: () => Response) {
   const { h, tout } = horloge();

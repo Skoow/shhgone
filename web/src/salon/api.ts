@@ -107,7 +107,6 @@ export type Entree = {
   nonce: Bytes;
   expiresInS: number;
   maxMembers: number;
-  membersCanDestroy: boolean;
   budgetLeft: number;
   /** Appels audio et vidéo offerts par ce serveur (relais TURN configuré et paiement ouvert : appels réservés à Plus et Pro). */
   appels: boolean;
@@ -126,7 +125,8 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
   const corps = preuve ? { proof: cle(kPreuve), altcha: preuve.altcha, hp: preuve.hp, shown_at: preuve.shown_at } : { proof: cle(kPreuve) };
   const o = await appel(n, "POST", "/join", h, corps);
   const jeton = o.member_token;
-  if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton) || typeof o.members_can_destroy !== "boolean") throw invalide();
+  if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton)) throw invalide();
+  // members_can_destroy (toujours false depuis D42-62 : seul le créateur détruit) : ignoré.
   const siege = entier(o, "seat");
   if (siege > 9) throw invalide();
   return {
@@ -136,7 +136,6 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
     nonce: octets(o, "nonce_arrivee", 16),
     expiresInS: entier(o, "expires_in_s"),
     maxMembers: entier(o, "max_members"),
-    membersCanDestroy: o.members_can_destroy,
     budgetLeft: entier(o, "budget_left"),
     appels: o.calls === true,
   };
@@ -148,10 +147,9 @@ export async function gestion(n: Net, jGestion: Uint8Array): Promise<{ expiresIn
   return { expiresInS: entier(o, "expires_in_s"), present: entier(o, "present") };
 }
 
-/** POST /api/rooms/destroy : créateur (J_gestion) ou membre (jeton) si le salon le permet. */
-export async function detruire(n: Net, qui: { jGestion: Uint8Array } | { jeton: string }, signaler = false): Promise<void> {
-  const h: Record<string, string> = "jGestion" in qui ? { "X-Shh-Manage": cle(qui.jGestion) } : { "X-Shh-Membre": qui.jeton };
-  await appel(n, "POST", "/destroy", h, signaler ? { reason: "report" } : {});
+/** POST /api/rooms/destroy : créateur seulement (J_gestion) ; un membre ne détruit jamais (D42-62). */
+export async function detruire(n: Net, jGestion: Uint8Array, signaler = false): Promise<void> {
+  await appel(n, "POST", "/destroy", { "X-Shh-Manage": cle(jGestion) }, signaler ? { reason: "report" } : {});
 }
 
 /** Identifiants temporaires du relais TURN des appels (rien qui désigne le salon ni le membre). */
@@ -176,8 +174,8 @@ export async function relaisAppel(n: Net, jeton: string, jetonAnonyme?: string):
 }
 
 /** POST /api/rooms/report : « Quitter et signaler » (le membre part comme par un 0x03). */
-export async function signaler(n: Net, jeton: string): Promise<void> {
-  await appel(n, "POST", "/report", { "X-Shh-Membre": jeton }, {});
+export async function signaler(n: Net, jeton: string, categorie?: number): Promise<void> {
+  await appel(n, "POST", "/report", { "X-Shh-Membre": jeton }, categorie === undefined ? {} : { categorie });
 }
 
 export type Preuve = { altcha: string; hp: ""; shown_at: string };
@@ -186,12 +184,15 @@ export type Preuve = { altcha: string; hp: ""; shown_at: string };
 export async function reglages(
   n: Net,
   jGestion: Uint8Array,
-  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24; preuve?: Preuve },
+  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24; preuve?: Preuve; jetonAnonyme?: string },
 ): Promise<{ maxMembers: number; expiresInS: number; depuis: number }> {
   const body: Obj = {};
   if (r.maxMembers !== undefined) body.max_members = r.maxMembers;
   if (r.renouvelerH !== undefined) Object.assign(body, { renouveler_h: r.renouvelerH }, r.preuve ?? {});
-  const o = await appel(n, "POST", "/settings", { "X-Shh-Manage": cle(jGestion) }, body);
+  const h: Record<string, string> = { "X-Shh-Manage": cle(jGestion) };
+  // Renouvellement : jeton anonyme Plus ou Pro (D42-64, comme l'ouverture des appels).
+  if (r.renouvelerH !== undefined && r.jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${r.jetonAnonyme}`;
+  const o = await appel(n, "POST", "/settings", h, body);
   return { maxMembers: entier(o, "max_members"), expiresInS: entier(o, "expires_in_s"), depuis: entier(o, "depuis") };
 }
 
@@ -266,7 +267,8 @@ export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg:
 export type CorpsCreation = {
   ttl_hours: 1 | 6 | 12 | 24;
   max_members: number;
-  members_can_destroy: boolean;
+  /** Toujours false : ancien réglage, ignoré par le serveur depuis D42-62 ; envoyé pour les serveurs d'avant, qui l'exigeaient. */
+  members_can_destroy: false;
   salt: string;
   kdf_ops: number;
   kdf_mem: number;

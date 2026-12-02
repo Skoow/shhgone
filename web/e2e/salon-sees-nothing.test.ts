@@ -14,6 +14,7 @@
 // AES-256-GCM (WebCrypto) sous une graine R de 32 octets, glissé dans un conteneur aléatoire de
 // la taille exacte du palier : le serveur ne reçoit que ce conteneur, et R voyage dans le
 // message `piece` chiffré, comme en C-3.
+import { jetonsPro, passOffertPro } from "./jetons-essai";
 import { createHash, hkdfSync, webcrypto } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -514,7 +515,9 @@ describe("le serveur ne voit rien : renouvellement du salon", () => {
   const disque = () => listFiles(srv.dataDir).map((f) => readFileSync(f));
 
   it("après un renouvellement : rien d'avant sur le disque, membres gardés, 0x10 chez tous", async () => {
-    srv = await startServer({ salons: true });
+    srv = await startServer({ salons: true, paiement: true });
+    // Renouvellement réservé à Plus et Pro (D42-64) : un jeton anonyme d'un accès offert Pro.
+    const [jetonPro] = await jetonsPro(srv.origin, await passOffertPro(srv.dataDir), 1);
     const s: Srv = { origin: srv.origin };
     const cr = await ClientSalon.creer(s, { maxMembers: 3, mdp: MDP });
     const a = cr.createur;
@@ -545,7 +548,7 @@ describe("le serveur ne voit rien : renouvellement du salon", () => {
     expect(b0.salons[0]!.p).toBeGreaterThan(0);
 
     const depart = a.dernierSeq;
-    const rep = await reglerSalon(s, cr.sGestion, { renouvelerH: 6 });
+    const rep = await reglerSalon(s, cr.sGestion, { renouvelerH: 6, jeton: jetonPro });
     expect(rep.depuis).toBe(depart);
     expect(rep.max_members).toBe(3);
     expect(rep.expires_in_s).toBeGreaterThan(5 * 3600);

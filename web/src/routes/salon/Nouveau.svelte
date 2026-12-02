@@ -16,7 +16,6 @@
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
   import Cadre from "../compte/Cadre.svelte";
   import Segmented from "../../ui/Segmented.svelte";
-  import Switch from "../../ui/Switch.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
   import { untrack } from "svelte";
@@ -33,16 +32,18 @@
   // Limites du palier du compte (conception compte §11) : places et durée au plus ; 10 et 24 h sans réponse.
   let maxPlaces = $state(PLACES_MAX);
   let maxHeures = $state(24);
+  // Nombre de places dit à l'écran seulement une fois lu dans le palier du compte (jamais deviné).
+  let placesConnues = $state(false);
   $effect(() => {
     if (!connecte) return;
     void etatCompte()
       .then((e) => {
         maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
+        placesConnues = true;
         maxHeures = e.limites.heures;
       })
       .catch(() => undefined);
   });
-  let detruire = $state(false);
   let etape = $state<"cles" | "robot" | "envoi" | null>(null);
   let erreur = $state<ErreurCreation | null>(null);
 
@@ -50,7 +51,7 @@
 
   async function lancer(): Promise<void> {
     erreur = null;
-    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, membersCanDestroy: detruire, onEtape: (x) => (etape = x) });
+    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, onEtape: (x) => (etape = x) });
     etape = null;
     if (e) {
       erreur = e;
@@ -110,7 +111,7 @@
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
-      <Switch label={t("salon.new.destroy")} checked={detruire} onchange={(v) => (detruire = v)} />
+      {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note">{t("salon.new.password")}</p>
       {#if erreur}
         <Banner kind="danger">{texteErreur(erreur)}</Banner>

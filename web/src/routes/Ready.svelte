@@ -657,10 +657,11 @@
   .qr {
     margin: var(--sp-4) 0 0;
     display: grid;
-    justify-items: start;
+    justify-items: center;
     gap: var(--sp-2);
   }
   .qr figcaption {
+    text-align: center;
     font-size: var(--fs-small);
     color: var(--text-2);
   }
@@ -680,11 +681,6 @@
   .kept-line {
     margin: 0;
     color: var(--text);
-  }
-  .kept-line a {
-    color: var(--accent);
-    font-weight: 600;
-    text-underline-offset: 0.2em;
   }
   .done {
     display: grid;

@@ -457,6 +457,8 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     "volume-x", "folder", "users",
     // Saisie du salon (sélecteur d'émojis).
     "smile",
+    // Menu d'un message du salon.
+    "ellipsis-vertical", "reply",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");
