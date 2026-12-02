@@ -81,7 +81,7 @@ describe("textes publics et compte par passkey", () => {
     }
   });
 
-  test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey (clés publiques pseudonymes, clé de récupération, profil illisible, deux coffres, gestionnaires, salons, catégories, recours, sauvegardes 7 jours, 13 mois)", () => {
+  test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey (clés publiques pseudonymes, clé de récupération, profil illisible, deux coffres, gestionnaires, salons, catégories, sauvegardes 7 jours, 13 mois)", () => {
     const f = texte("confidentialite", "fr", true);
     for (const re of [
       /Sans compte pour envoyer, recevoir ou rejoindre un salon/u,
@@ -98,7 +98,6 @@ describe("textes publics et compte par passkey", () => {
       /au jour/u,
       /catégorie/u,
       /bannissement/u,
-      /recours/u,
       /7 jours/u,
       /13 mois/u,
       /la page Compte montre ce que nous gardons/u,
@@ -107,7 +106,7 @@ describe("textes publics et compte par passkey", () => {
     // Le séquestre a disparu (conception §8) : plus rien ne dit que le service peut lire le profil.
     expect(f).not.toMatch(/peut donc les lire|peut lire votre profil|mot de passe oublié|adresse e-mail n'est gardée|fournisseur d'envoi/u);
     const e = texte("confidentialite", "en", true);
-    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /Your recovery key never leaves your device/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /appeal/u, /erased after 7 days/u, /in these copies for up to 7 days/u, /13 months/u]) expect(e).toMatch(re);
+    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /Your recovery key never leaves your device/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /erased after 7 days/u, /in these copies for up to 7 days/u, /13 months/u]) expect(e).toMatch(re);
     expect(e).not.toMatch(/can therefore read them|can read your profile|forgotten password|email delivery/u);
     expect(texte("conditions", "fr", true)).toMatch(/au moins 15 ans/u);
     expect(texte("conditions", "fr", true)).toMatch(/Sans passkey ni clé de récupération, le compte ne peut pas être récupéré/u);

@@ -1229,7 +1229,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         ],
       }),
       {
-        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment. Pour un recours contre un bannissement, écrivez-nous (page Contact).",
+        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment.",
         bases: [
           "Compte : l'exécution du service (article 6.1.b). Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion.",
           // compte/bannir.go (D42-60, D42-61) : définitif, gardé après l'effacement du compte, levé seulement à la main (LeverBan).
@@ -1311,7 +1311,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         ],
       }),
       {
-        droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time. To appeal against a ban, write to us (Contact page).",
+        droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time.",
         bases: [
           "Account: performance of the service (article 6.1.b). Kept until it is deleted, or erased at the latest at the start of the 14th month without sign-in.",
           "Bans: our legitimate interest in protecting the service and its users, and in preventing a banned account from coming back (article 6.1.f). Permanent: the date, the category, a one-way code of the exact nickname and, for each passkey, a one-way code of its identifier and its public key are kept as long as the ban is not lifted, even after the account is erased.",
