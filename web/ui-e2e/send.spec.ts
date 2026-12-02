@@ -220,10 +220,13 @@ test.describe("fr-FR", () => {
     const m = manageFrom(page, shh.origin);
     // Barrière posée AVANT les ajouts (comme au commit 3fa680f) : le brouillon envoie chaque
     // fichier dès son ajout (spec §41.14) ; posée après, tout pouvait être déjà parti.
+    // 3 segments en vol (PUT_IN_FLIGHT, D42-50) : 10 Mio partaient en un seul tour de 1,5 s, et
+    // WebKit avait parfois fini l'envoi avant le clic sur « Annuler ». 40 Mio : 10 segments, au
+    // moins 4 tours, soit 6 s ou plus d'envoi.
     await slowSegments(page, 1500);
     await page.goto(shh.origin + "/");
     await addText(page, "Texte à garder");
-    await addFile(page, "doc.bin", 10 * MIB);
+    await addFile(page, "doc.bin", 40 * MIB);
     await sendButton(page).click();
     await expect(page.getByRole("heading", { name: "Chiffrement et envoi" })).toBeVisible({ timeout: 30_000 });
     // S9 : pendant l'envoi, Ctrl/Cmd + V (fichier ou texte) n'ajoute rien au composeur caché.
