@@ -153,7 +153,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   await page.screenshot({ path: `${CAPTURES}contact-en-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("pied de page : colonnes équilibrées (ordinateur), groupes enchaînés sans case vide (téléphone, 390 et 360) ; captures", async ({ page, shh, isMobile }) => {
+test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur deux colonnes (téléphone, 390 et 360) ; captures", async ({ page, shh, isMobile }) => {
   for (const width of isMobile ? [390, 360] : [1440]) {
     await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
     await page.goto(shh.origin + "/contact");
@@ -177,11 +177,12 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes enchaînés sa
       })),
     );
     if (isMobile) {
-      // Téléphone : les lignes se suivent à pas égal, sans trou entre les groupes.
-      const tops = [...new Set(rows.map((r) => r.top))].sort((a, b) => a - b);
-      const steps = tops.slice(1).map((t, i) => t - tops[i]!);
-      expect(Math.max(...steps) - Math.min(...steps), `${width} : ${steps.join(", ")}`).toBeLessThanOrEqual(1);
+      // Téléphone (2 décembre) : groupes titrés sur deux colonnes, alignés à gauche ; cibles
+      // tactiles de 44 px au moins ; aucun lien seul au milieu d'une ligne.
       expect(rows).toHaveLength(8);
+      for (const r of rows) expect(r.bottom - r.top, `${width} : hauteur d'un lien`).toBeGreaterThanOrEqual(44);
+      const gauches = [...new Set(rows.map((r) => r.left))];
+      expect(gauches.length, `${width} : colonnes ${gauches.join(", ")}`).toBe(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } else {
       // Ordinateur : trois colonnes titrées, alignées en haut, côte à côte.
