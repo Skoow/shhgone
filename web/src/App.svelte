@@ -15,6 +15,7 @@
   import Partages from "./routes/Partages.svelte";
   import NotFound from "./routes/NotFound.svelte";
   import Offert from "./routes/Offert.svelte";
+  import Achat from "./routes/Achat.svelte";
   import SendFlow from "./routes/SendFlow.svelte";
   import Unsupported from "./routes/Unsupported.svelte";
   import PageRedirect from "./pages/PageRedirect.svelte";
@@ -24,7 +25,7 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, connecte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, commanderOffre, connecte, connecteApresRestauration, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
   import { Salon, SalonNouveau } from "./routes/salon/pages";
@@ -117,7 +118,7 @@
   $effect(() => watchKeyboard(window, (open) => document.documentElement.classList.toggle("kbd-open", open)));
   // Entrée d'onglet (K_lien) effacée après 30 min sans activité, sur tous les écrans.
   $effect(() => watchOpenGrant(window));
-  // « Rester connecté » (conception compte §9) : la session gardée sur cet appareil est rouverte
+  // Session toujours gardée (conception compte §9 ; D42-65) : la session gardée sur cet appareil est rouverte
   // au démarrage ; échue ou fermée ailleurs, elle est oubliée. Seulement avec __COMPTES__.
   if (__COMPTES__ && supported) {
     restaurer().catch(() => undefined);
@@ -175,6 +176,9 @@
     <Salon />
   {:else if router.current.name === "salonnouveau"}
     <SalonNouveau />
+  {:else if router.current.name === "achat"}
+    <!-- Achat d'une offre payante (D42-65 : compte exigé) : seulement avec __COMPTES__. -->
+    <Achat compte={{ connecte, commander: commanderOffre }} {connecteApresRestauration} />
   {:else if router.current.name === "offert"}
     <Offert compte={__COMPTES__ ? { connecte, ranger: rangerPassDansCompte } : undefined} />
   {:else if PAGE_ROUTES.has(router.current.name)}

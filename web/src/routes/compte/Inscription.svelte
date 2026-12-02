@@ -23,7 +23,7 @@
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
-  import { followLink, href, navigate, suite } from "../../app/router.svelte";
+  import { apresConnexion, avecSuite, followLink, href, navigate, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -32,7 +32,6 @@
   import { User } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
-  import Case from "./Case.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import CleRecup from "./CleRecup.svelte";
   import IndiceQr from "./IndiceQr.svelte";
@@ -40,7 +39,7 @@
   import { obtenirPreuve } from "./preuve";
   import VerifCle from "./VerifCle.svelte";
 
-  // Seul paramètre lu dans l'adresse : « ?next=room » (suite(), router.svelte.ts).
+  // Seul paramètre lu dans l'adresse : « ?next=room » ou l'offre à acheter (suite(), router.svelte.ts).
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
@@ -60,9 +59,6 @@
   let pret = $state(false);
   /** Clic avant la fin de la préparation (preuve anti-robot, inscription/debut) : « Vérification en cours… ». */
   let attentePreuve = $state(false);
-  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
-  let rester = $state(true);
-  let gardee = $state(false);
   /** Clé copiée ou téléchargée (CleRecup) : gardé ici, « Revoir la clé » ne le perd pas. */
   let cleSauvee = $state(false);
   let texte = $state("");
@@ -181,7 +177,7 @@
   async function terminer() {
     bandeau = "";
     try {
-      await terminerInscription(rester);
+      await terminerInscription();
     } catch (e) {
       bandeau = erreur(e, "inscription").texte;
       announce(bandeau);
@@ -192,7 +188,6 @@
       }
       return;
     }
-    gardee = rester;
     etape = "fini";
     announce(t("account.created"));
     // Passkey restée sur l'ordinateur : « Ajouter mon téléphone » (cérémonie chargée avant le clic ;
@@ -234,13 +229,42 @@
     etape = "saisie";
     void preparer();
   }
-  const versConnexion = apres === "salon" ? "/account/sign-in?next=room" : "/account/sign-in";
+  const versConnexion = avecSuite("/account/sign-in", apres);
   // Barre d'étapes (Cadre) : à partir de la passkey créée ; ni sur la saisie ni après un échec.
-  const ETAPE_NUM = { second: 1, cle: 2, verif: 3, fini: 4 } as const;
+  // Écran final : plus de barre (2 décembre, D42-65).
+  const ETAPE_NUM = { second: 1, cle: 2, verif: 3 } as const;
   const numero = $derived(etape in ETAPE_NUM ? ETAPE_NUM[etape as keyof typeof ETAPE_NUM] : undefined);
   const titre = $derived(etape === "fini" ? t("account.created") : etape === "cle" ? t("account.key.title") : etape === "verif" ? t("account.verify.title") : t("account.signup.title"));
 </script>
 
+{#if etape === "fini"}
+  <!-- Écran final (2 décembre, D42-65) : sans barre d'étapes, centré dans la page ; la session
+       est gardée sur l'appareil ; « Continuer » mène à l'accueil (ou reprend l'achat d'une offre
+       choisie, ou la création d'un salon). -->
+  <div class="centre" data-fin-inscription>
+    <Cadre {titre}>
+      {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
+      <p class="note" data-session-note>{t("account.connected")}</p>
+      {#if account.cleLocale}<p class="note" data-cle-locale>{ou === "telephone" ? t("account.phone.noprf.created") : t("account.localKey")}</p>{/if}
+      {#if tel === "propose"}
+        <div class="tel" data-ajout-telephone>
+          <p class="note">{t("account.phone.offer")}</p>
+          <IndiceQr />
+          <div class="actions"><Button onpress={ajouterTelephone}>{t("account.phone.add")}</Button></div>
+        </div>
+      {:else if tel === "second"}
+        <p class="note">{t("account.second.body")}</p>
+        <div class="actions"><Button onpress={secondTelephone}>{t("account.second.go")}</Button></div>
+      {:else if tel === "ajoute" || tel === "sans_prf"}
+        <p class="ok" role="status" data-telephone-ajoute>{t("account.phone.added")}</p>
+        {#if tel === "sans_prf"}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
+      {/if}
+      <div class="actions">
+        <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apresConnexion(apres, "/"))}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
+      </div>
+    </Cadre>
+  </div>
+{:else}
 <Cadre forme="panneaux" {titre} etape={numero} sous={etape === "saisie" ? t("account.signup.sub") : undefined} sousRedit>
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
 
@@ -249,7 +273,7 @@
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
-      {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.signup.phone.how")} />{/if}
+      {#if !mobile}<IndiceQr suite={t("account.qr.sansBluetooth")} />{/if}
       <!-- Redémarrage annoncé (D42-32) : aucune inscription d'ici la fin de la maintenance (la passkey resterait orpheline). -->
       {#if creationsFermees()}<p class="note" id="inscription-fermee" data-maintenance>{texteBandeau()}</p>{/if}
       <Button type="submit" busy={attentePreuve} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "inscription-fermee" : undefined} onpress={() => creer()}>{attentePreuve ? t("account.robot.wait") : (getDemo()?.signupPasskey ?? (mobile ? t("account.signup.passkey") : t("account.signup.phone")))}</Button>
@@ -273,35 +297,25 @@
   {:else if etape === "cle"}
     <CleRecup {texte} avertissement={t("account.key.notyet")} bind:sauvee={cleSauvee} onnotee={() => void (etape = "verif")} />
   {:else if etape === "verif"}
-    <VerifCle {texte} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")}>
-      <Case label={t("account.stay")} bind:checked={rester} hint={rester ? undefined : t("account.stay.off")} />
-    </VerifCle>
+    <VerifCle {texte} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
   {:else if etape === "echec"}
     {#if orpheline}<p class="note" data-orpheline>{t("account.signup.orphan", { pseudo: pseudoCree })}</p>{/if}
     <div class="actions"><Button onpress={recommencer}>{t("account.restart")}</Button></div>
-  {:else}
-    <p class="note" data-session-note>{gardee ? t("account.created.session.gardee") : t("account.created.session.memoire")}</p>
-    {#if account.cleLocale}<p class="note" data-cle-locale>{ou === "telephone" ? t("account.phone.noprf.created") : t("account.localKey")}</p>{/if}
-    {#if tel === "propose"}
-      <div class="tel" data-ajout-telephone>
-        <p class="note">{t("account.phone.offer")}</p>
-        <IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />
-        <div class="actions"><Button onpress={ajouterTelephone}>{t("account.phone.add")}</Button></div>
-      </div>
-    {:else if tel === "second"}
-      <p class="note">{t("account.second.body")}</p>
-      <div class="actions"><Button onpress={secondTelephone}>{t("account.second.go")}</Button></div>
-    {:else if tel === "ajoute" || tel === "sans_prf"}
-      <p class="ok" role="status" data-telephone-ajoute>{t("account.phone.added")}</p>
-      {#if tel === "sans_prf"}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
-    {/if}
-    <div class="actions">
-      <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/account")}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
-    </div>
   {/if}
 </Cadre>
+{/if}
 
 <style>
+  /* Écran final centré dans la page, dans les deux sens. */
+  .centre {
+    display: grid;
+    place-items: center;
+    min-height: calc(100dvh - 160px);
+    text-align: center;
+  }
+  .centre :global(.actions) {
+    justify-content: center;
+  }
   .tel {
     display: grid;
     gap: var(--sp-4);

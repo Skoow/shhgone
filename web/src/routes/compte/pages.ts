@@ -4,10 +4,10 @@
 export { default as Connexion } from "./Connexion.svelte";
 export { default as Inscription } from "./Inscription.svelte";
 export { default as Recuperation } from "./Recuperation.svelte";
-export { ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, verifierAuRetour } from "../../account/session.svelte";
+export { commanderOffre, connecteApresRestauration, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, verifierAuRetour } from "../../account/session.svelte";
 export { default as Compte } from "./Compte.svelte";
 import { account } from "../../account/session.svelte";
-/** Session en cours d'ouverture (« Rester connecté » relu au démarrage) : attendre avant de conclure. */
+/** Session en cours d'ouverture (session gardée relue au démarrage) : attendre avant de conclure. */
 export const ouvertureEnCours = (): boolean => account.etat === "verrouille";
 /** Rappel des 6 mois de la clé de récupération dû (compte ouvert). */
 export { rappelCle } from "../../account/session.svelte";

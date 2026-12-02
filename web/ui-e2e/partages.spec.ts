@@ -46,7 +46,7 @@ async function capturesPseudo(page: Page, pseudo: string, isMobile: boolean): Pr
   await shot(page, "pseudo-vide", isMobile);
   await c.fill("Lé");
   await expect(etat).toHaveAttribute("data-field-status", "ko");
-  await expect(page.locator("[data-regle=caracteres]")).toHaveAttribute("data-etat", "ko");
+  await expect(page.locator("[data-regle=lettres]")).toHaveAttribute("data-etat", "ko");
   await expect(c).toHaveAttribute("aria-invalid", "true");
   await shot(page, "pseudo-invalide", isMobile);
   await c.fill("admin");
@@ -221,8 +221,11 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
 
-  // Page Compte : champ pseudo (pseudo actuel), carte, fenêtre de suppression avec l'accès offert.
+  // Page Compte : pseudo en texte, crayon pour le modifier (D42-65), carte, écran de suppression
+  // avec l'accès offert.
   await aller(page, "/account");
+  await expect(page.locator("[data-pseudo-lu]")).toContainText(pseudo);
+  await page.locator("[data-pseudo-crayon]").click();
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ok", { timeout: 30_000 });
   const carte = page.locator("[data-carte-compte]");
   // Accès offert Pro pour 30 jours (aide passOffert, D42-52 : aucune vente) : l'offre, rien à
@@ -233,22 +236,22 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await page.locator("#sec-profil").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();
-  await expect(page.locator("[data-delete-sub-item]")).toContainText("Votre accès offert Pro\u202f: désactivé sur notre serveur");
-  await bouton(page, "Supprimer définitivement").click();
-  const d = page.getByRole("dialog");
-  await expect(d).toContainText("Supprimer définitivement votre compte");
-  await expect(d.locator("[data-delete-dialog] li")).toHaveCount(3);
-  await expect(d).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, est perdu\s*:\s*il s'arrête aujourd'hui\./);
+  // Deux étapes (D42-65) : un seul écran dit tout, puis « Confirmer la suppression de mon compte ».
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const d = page.locator("main");
+  await expect(d.locator("[data-delete-sub]")).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, est perdu\s*:\s*il s'arrête aujourd'hui\./);
+  await expect(d).toContainText("fermés pour tous leurs membres");
+  await expect(d).toContainText("Cette action ne peut pas être annulée.");
   // Rien n'a été payé : aucune phrase sur les remboursements.
-  await expect(d.locator("[data-delete-refund]")).toHaveCount(0);
-  await expect(d).not.toContainText(/[Tt]éléchargement/);
-  await expect(d.getByRole("button", { name: "Supprimer mon compte" })).toBeVisible();
+  await expect(d.locator("[data-delete-sub]")).not.toContainText("remboursement");
+  await expect(d).not.toContainText(/[Tt]éléchargement|Supprimer définitivement/);
+  await expect(d.getByRole("button", { name: "Confirmer la suppression de mon compte" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
-  await shot(page, "fenetre-supprimer-compte", isMobile);
+  await shot(page, "ecran-supprimer-compte", isMobile);
   await d.getByRole("button", { name: "Annuler", exact: true }).click();
-  await expect(d).toBeHidden();
+  await expect(titre(page, "Compte")).toBeVisible();
 
-  // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
+  // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Ce pseudo est déjà pris ».
   await aller(page, "/rooms");
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
@@ -257,7 +260,8 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko", { timeout: 30_000 });
-  await expect(page.getByText("Ce pseudo n'est pas disponible", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-pseudo-err]")).toHaveText("Ce pseudo est déjà pris");
+  await expect(page.locator("[data-pseudo-tip]")).toHaveAttribute("aria-label", "Déjà pris");
   await shot(page, "pseudo-pris", isMobile);
 });
 
@@ -287,10 +291,9 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
     if (r.url().endsWith("/api/payment/revoke")) revocations.push(r.headers()["x-shh-pass"] ?? "");
   });
   await bouton(page, "Supprimer le compte").click();
-  await bouton(page, "Supprimer définitivement").click();
-  await expect(page.getByRole("dialog")).toContainText("Votre accès offert Pro");
-  await expect(page.getByRole("dialog")).not.toContainText(/abonnement|renouvel/i);
-  await bouton(page, "Supprimer mon compte").click();
+  await expect(page.locator("[data-delete-sub]")).toContainText("Votre accès offert Pro");
+  await expect(page.locator("main")).not.toContainText(/abonnement|renouvel/i);
+  await bouton(page, "Confirmer la suppression de mon compte").click();
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   expect(revocations).toHaveLength(1);
   expect(arrets).toEqual([]);

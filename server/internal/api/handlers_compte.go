@@ -206,6 +206,13 @@ func sessionCreation(c *compte.Service, r *http.Request) (compte.Courante, error
 	return compteAPI{c: c}.session(r)
 }
 
+// sessionAchat : la session de X-Shh-Session pour POST /api/payment/order (D42-65 : une offre
+// s'achète avec un compte), seule autre route hors de /api/account/* où ce jeton part ; appelée
+// seulement par paiementAPI.commande (TestSessionJamaisLueAilleurs).
+func sessionAchat(c *compte.Service, r *http.Request) (compte.Courante, error) {
+	return compteAPI{c: c}.session(r)
+}
+
 func b32(s string) ([32]byte, error) {
 	b, err := secret(s, 32)
 	if err != nil {

@@ -60,14 +60,16 @@ afterEach(() => {
 });
 
 describe("connexion par passkey", () => {
-  it("écran : bouton, « Rester connecté » cochée d'office, liens ; cérémonie chargée à l'ouverture ; un clic ouvre", async () => {
+  it("écran : bouton, liens, plus de case « Rester connecté » (D42-65) ; cérémonie chargée à l'ouverture ; un clic ouvre", async () => {
     await monter(Connexion);
+    expect(document.querySelector("input[type=checkbox]")).toBeNull();
+    expect(texte()).not.toMatch(/Rester connecté|vous déconnecte/);
     expect(C.preparerConnexion).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("J'ai ma clé de récupération");
     expect(texte()).toContain("Créer un compte");
     expect(texte()).not.toMatch(/Mot de passe|Adresse e-mail/);
     await presser("Se connecter avec une passkey");
-    expect(C.seConnecter).toHaveBeenCalledWith(true, "defaut", expect.any(Function));
+    expect(C.seConnecter).toHaveBeenCalledWith("defaut", expect.any(Function));
     expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
   });
 
@@ -170,7 +172,7 @@ describe("récupération par la clé", () => {
     saisir("Clé de récupération", "AB12-…");
     account.recupere = true;
     await presser("Ouvrir");
-    expect(C.ouvrirAvecCle).toHaveBeenCalledWith("AB12-…", expect.any(Function), true);
+    expect(C.ouvrirAvecCle).toHaveBeenCalledWith("AB12-…", expect.any(Function));
     expect(texte()).toContain("Créez une passkey sur cet appareil");
     expect(C.preparerAjout).toHaveBeenCalled();
     await presser("Créer la passkey");
@@ -200,8 +202,10 @@ describe("récupération par la clé", () => {
     await presser("Ouvrir");
     expect(texte()).toContain("Créez une passkey sur votre téléphone");
     expect(texte()).not.toContain("Créez une passkey sur cet appareil");
-    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
-    expect(texte()).toContain("Bluetooth");
+    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
+    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
+    expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
     expect(texte()).toContain("Téléphone ajouté.");
@@ -216,12 +220,14 @@ describe("connexion sur ordinateur", () => {
 
   it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; plus de passkey de cet ordinateur", async () => {
     await monter(Connexion);
-    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
-    expect(texte()).toContain("Scannez-le avec l'appareil photo du téléphone qui garde votre passkey");
-    expect(texte()).toContain("gardez le Bluetooth activé sur les deux appareils");
+    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
+    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
+    expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
+    expect(document.querySelector("[data-indice-suite]")).toBeNull(); // « Pas de Bluetooth ? » : inscription seulement
     expect(() => bouton("Se connecter avec une passkey")).toThrow();
     await presser("Se connecter avec mon téléphone");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(true, "hybride", expect.any(Function));
+    expect(C.seConnecter).toHaveBeenLastCalledWith("hybride", expect.any(Function));
     expect(C.preparerConnexion).toHaveBeenCalledTimes(1);
     expect(texte()).not.toContain("passkey de cet ordinateur");
   });
@@ -236,9 +242,9 @@ describe("connexion sur ordinateur : plus de passkey de cet ordinateur", () => {
     C.parcoursRetenu.mockResolvedValue("local");
     await monter(Connexion);
     expect(texte()).not.toContain("passkey de cet ordinateur");
-    expect(texte()).toContain("Scannez-le avec l'appareil photo");
+    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
     await presser("Se connecter avec mon téléphone");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(true, "hybride", expect.any(Function));
+    expect(C.seConnecter).toHaveBeenLastCalledWith("hybride", expect.any(Function));
   });
 });
 
@@ -247,7 +253,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     await monter(Connexion);
     expect(PV.preparerPreuve).toHaveBeenCalled();
     expect(PV.obtenirPreuve).not.toHaveBeenCalled();
-    C.seConnecter.mockImplementation(async (_r: boolean, _p: string, f: () => Promise<unknown>) => {
+    C.seConnecter.mockImplementation(async (_p: string, f: () => Promise<unknown>) => {
       expect(PV.obtenirPreuve).not.toHaveBeenCalled(); // rien avant la cérémonie
       expect(await f()).toEqual(PREUVE);
       account.etat = "ouvert";
@@ -264,7 +270,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     let finir!: (p: unknown) => void;
     PV.obtenirPreuve.mockReturnValue(new Promise((r) => (finir = r)));
     let fin!: Promise<unknown>;
-    C.seConnecter.mockImplementation((_r: boolean, _p: string, f: () => Promise<unknown>) => {
+    C.seConnecter.mockImplementation((_p: string, f: () => Promise<unknown>) => {
       fin = f().then(() => {
         account.etat = "ouvert";
         return "ouvert";
@@ -290,7 +296,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     C.ouvrirAvecCle.mockRejectedValue(new Error("pow_indisponible"));
     saisir("Clé de récupération", "AB12");
     await presser("Ouvrir");
-    expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("AB12", expect.any(Function), true);
+    expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("AB12", expect.any(Function));
     expect(texte()).toContain("La vérification anti-robot n'a pas pu se faire sur cet appareil.");
   });
 });

@@ -85,24 +85,27 @@ describe("couche HTTP du paiement", () => {
     expect(await A.lireOffre(net(() => Promise.reject(new Error("csp"))).n)).toBeNull();
   });
 
-  it("commande : pass dans X-Shh-Pass seulement, corps exact, adresse vérifiée (aucune suivie, D42-52)", async () => {
+  it("commande : pass dans X-Shh-Pass seulement, en-tête de session transmis, corps exact, adresse vérifiée (aucune suivie, D42-52)", async () => {
     const { n, seen } = net(() => rep({ url: "https://paie.example/i/?iid=1" }));
+    // En-tête de la session du compte (D42-65), donné par account/api.ts (enteteSession).
+    const SES = { "X-Essai-Session": "jeton" };
     // Aucun prestataire (D42-52) : même une réponse 200 n'ouvre aucune page.
-    expect(await A.commander(P, demande, preuve, n)).toEqual({ erreur: "prestataire" });
+    expect(await A.commander(P, demande, preuve, n, SES)).toEqual({ erreur: "prestataire" });
     const s = seen[0]!;
     expect(s.method).toBe("POST");
     expect(s.url).toBe("https://shh.test/api/payment/order");
     expect(s.headers["X-Shh-Pass"]).toBe(b64u(P));
+    expect(s.headers["X-Essai-Session"]).toBe("jeton");
     expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", renonciation: true, ...preuve });
     // Le serveur refuse tout champ inconnu : plus de `renouvelle` (D42-44).
     expect(Object.keys(JSON.parse(s.body!)).sort()).toEqual(["altcha", "hp", "jours", "moyen", "offre", "renonciation", "shown_at"]);
     expect(s.url + s.body).not.toContain(b64u(P));
     // Le serveur rend une adresse hors liste : jamais suivie.
-    expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n)).toEqual({ erreur: "prestataire" });
-    for (const [st, e] of [[400, "refus"], [409, "conflit"], [429, "limite"], [503, "occupe"], [502, "prestataire"], [500, "prestataire"]] as const)
-      expect(await A.commander(P, demande, preuve, net(() => rep({ error: "x" }, st)).n)).toEqual({ erreur: e });
-    expect(await A.commander(P, demande, preuve, net(() => Promise.reject(new Error("x"))).n)).toEqual({ erreur: "reseau" });
-    await expect(A.commander(new Uint8Array(31), demande, preuve, n)).rejects.toThrow("pass_invalide");
+    expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n, SES)).toEqual({ erreur: "prestataire" });
+    for (const [st, e] of [[400, "refus"], [401, "compte"], [409, "conflit"], [429, "limite"], [503, "occupe"], [502, "prestataire"], [500, "prestataire"]] as const)
+      expect(await A.commander(P, demande, preuve, net(() => rep({ error: "x" }, st)).n, SES)).toEqual({ erreur: e });
+    expect(await A.commander(P, demande, preuve, net(() => Promise.reject(new Error("x"))).n, SES)).toEqual({ erreur: "reseau" });
+    await expect(A.commander(new Uint8Array(31), demande, preuve, n, SES)).rejects.toThrow("pass_invalide");
   });
 
   it("état et révocation", async () => {

@@ -4,7 +4,7 @@
 // SHH_SITE_COMPTES=1 (web/dist-comptes, comptes-site.ts). Passkeys : authentificateur virtuel de
 // Chromium (CDP WebAuthn.addVirtualAuthenticator, avec ou sans PRF). Chaque test a son serveur neuf.
 // Couvert : inscription (pseudo, passkey, clé de récupération notée, un groupe retapé), connexion en
-// un clic, rechargement sans « Rester connecté », nouvel appareil par la clé de récupération (puis
+// un clic, rechargement (session gardée, D42-65), nouvel appareil par la clé de récupération (puis
 // passkey créée sur cet appareil, retrait de l'ancienne, nouvelle clé), passkey sans PRF (clé locale
 // effacée par « Se déconnecter »), réparation des enveloppes (même passkey, autre sortie PRF : clé
 // demandée une fois, enveloppe ajoutée, connexion suivante sans la clé), suppression du compte par
@@ -88,7 +88,7 @@ async function authentificateur(page: Page, prf: boolean): Promise<{ cdp: CDPSes
 }
 
 /** Inscription par la page ; rend la clé de récupération affichée (« XXXX-…-XXX »). */
-async function inscrire(page: Page, origin: string, pseudo: string, rester = false): Promise<string> {
+async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
   await page.goto(origin + "/account/sign-up");
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
@@ -103,7 +103,8 @@ async function inscrire(page: Page, origin: string, pseudo: string, rester = fal
   const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
   const k = Number(/n°\s*(\d)/u.exec(label)![1]);
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[k - 1]!.toLowerCase());
-  if (rester) await page.getByLabel("Rester connecté sur cet appareil").check();
+  // Plus de case « Rester connecté » (D42-65) : la session est toujours gardée.
+  await expect(page.getByLabel("Rester connecté sur cet appareil")).toHaveCount(0);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
   return cle;
@@ -141,7 +142,7 @@ async function deconnecter(page: Page, origin: string): Promise<void> {
 const formesCle = (c: string): Needle[] => [needle("clé (groupée)", c), needle("clé (texte)", c.replaceAll("-", "")), needle("clé (minuscules)", c.toLowerCase()), needle("clé (minuscules, texte)", c.replaceAll("-", "").toLowerCase())];
 const sortiesPrf = async (page: Page): Promise<Needle[]> => ((await page.evaluate(() => (window as unknown as { __prf: string[] }).__prf)) ?? []).map((b, i) => needle(`sortie PRF ${i}`, new Uint8Array(Buffer.from(b, "base64"))));
 
-test("inscription, déconnexion, connexion en un clic ; session oubliée au rechargement sans « Rester connecté »", async ({ page, shh, requetes }) => {
+test("inscription, déconnexion, connexion en un clic ; session gardée au rechargement (D42-65), oubliée par « Se déconnecter »", async ({ page, shh, requetes }) => {
   await crochetPrf(page.context());
   await authentificateur(page, true);
   const pseudo = `Zoe${randomBytes(3).toString("hex")}`;
@@ -151,7 +152,11 @@ test("inscription, déconnexion, connexion en un clic ; session oubliée au rech
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   await page.reload();
   await page.goto(shh.origin + "/account");
-  await expect(titre(page, "Se connecter")).toBeVisible(); // rien de gardé sans « Rester connecté »
+  await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 }); // session gardée (plus de case)
+  await deconnecter(page, shh.origin);
+  await page.reload();
+  await page.goto(shh.origin + "/account");
+  await expect(titre(page, "Se connecter")).toBeVisible(); // « Se déconnecter » a tout effacé
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   // Aucune requête vers /api/account entre le clic et la cérémonie : la feuille est partie sans attendre
   // (couvert par source-rules.test.ts) ; ici, aucune requête ne porte une sortie PRF ni la clé.
@@ -199,8 +204,11 @@ test("inscription : sur ordinateur, passkey demandée au téléphone (cross-plat
   await expect(bouton(page, "Créer avec cet ordinateur")).toHaveCount(0);
   if (isMobile) await expect(page.locator("[data-indice-qr]")).toHaveCount(0);
   else {
-    await expect(page.locator("[data-indice-titre]")).toHaveText("Scannez le code avec l'appareil photo de votre téléphone");
-    await expect(page.locator("[data-indice-qr]")).toContainText("Bluetooth");
+    // Encadré court (D42-65) : titre, deux étapes, note Bluetooth, et à l'inscription « Pas de Bluetooth ? ».
+    await expect(page.locator("[data-indice-titre]")).toHaveText("Utilisez votre téléphone");
+    await expect(page.locator("[data-indice-etapes] li")).toHaveCount(2);
+    await expect(page.locator("[data-indice-note]")).toHaveText("Bluetooth activé sur les deux appareils");
+    await expect(page.locator("[data-indice-suite]")).toContainText("Créez le compte depuis votre téléphone");
   }
   await inscrire(page, shh.origin, `Tel${randomBytes(3).toString("hex")}`);
   const o = JSON.parse((await page.evaluate(() => sessionStorage.getItem("test-options"))) ?? "{}") as { attachement: string | null; indices: string[] | null };
@@ -260,8 +268,8 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
   await parametres(page, shh.origin);
   await page.getByRole("button", { name: /^Renommer / }).click();
   await champ(page, "Nom de la passkey").fill("Premier appareil");
-  await page.getByRole("region", { name: "Passkeys" }).getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Passkeys" }).getByText("Premier appareil")).toBeVisible();
+  await page.getByRole("region", { name: "Appareils et passkeys" }).getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Appareils et passkeys" }).getByText("Premier appareil")).toBeVisible();
 
   // Autre appareil (autre navigateur, autre authentificateur, sans la passkey).
   const ctx = await browser.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
@@ -283,16 +291,17 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
     await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
     await parametres(p2, shh.origin);
-    const pks = p2.getByRole("region", { name: "Passkeys" }).locator("li");
+    const pks = p2.getByRole("region", { name: "Appareils et passkeys" }).locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(2);
     // Retrait de la passkey du premier appareil ; session récente (clé de récupération).
-    await expect(p2.getByRole("region", { name: "Passkeys" }).getByText("Premier appareil")).toBeVisible();
+    await expect(p2.getByRole("region", { name: "Appareils et passkeys" }).getByText("Premier appareil")).toBeVisible();
     await bouton(p2, "Retirer Premier appareil").click();
     await expect(p2.getByText("Retirer cette passkey ? Elle ne pourra plus ouvrir ce compte.")).toBeVisible();
-    await p2.getByRole("region", { name: "Passkeys" }).getByRole("button", { name: "Retirer", exact: true }).last().click();
-    await expect(p2.getByRole("region", { name: "Passkeys" }).locator("p.ok")).toContainText("Passkey retirée", { timeout: 30_000 });
+    await p2.getByRole("region", { name: "Appareils et passkeys" }).getByRole("button", { name: "Retirer", exact: true }).last().click();
+    await expect(p2.getByRole("region", { name: "Appareils et passkeys" }).locator("p.ok")).toContainText("Passkey retirée", { timeout: 30_000 });
     await expect(pks).toHaveCount(1);
-    await expect(p2.getByText("Ajoutez d'abord une autre passkey : la dernière ne se retire pas.")).toBeVisible();
+    await expect(p2.locator("[data-passkey-seule]")).toHaveText("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
+    await expect(p2.locator("[data-retirer-seule]")).toBeDisabled();
     // Nouvelle clé de récupération (proposée après usage, Q10).
     await bouton(p2, "Créer une nouvelle clé").click();
     const nouvelle = (await p2.locator("[data-cle] .g").allTextContents()).join("-");
@@ -344,8 +353,10 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   const cle = await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
   // Téléphone : « vos données s'ouvrent grâce à une clé gardée ici » ; ordinateur (passkey du téléphone, D42-59) : « elles s'ouvrent grâce à une clé gardée ici ».
   await expect(page.locator("[data-cle-locale]")).toContainText(/s'ouvrent grâce à une clé gardée ici/);
+  // Session gardée (D42-65) : rouverte au rechargement, la clé locale ouvre les données, sans clé de récupération.
   await page.reload();
-  expect(await connecter(page, shh.origin)).toBe("ouvert");
+  await page.goto(shh.origin + "/account/sign-in");
+  await expect(connecte(page)).toBeVisible({ timeout: 30_000 });
   await parametres(page, shh.origin);
   await expect(page.locator("[data-deconnexion-cle]")).toBeVisible();
   await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click();
@@ -359,8 +370,8 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   await crochetPrf(page.context());
   await authentificateur(page, true);
   const pseudo = `Ines${randomBytes(3).toString("hex")}`;
-  const cle = await inscrire(page, shh.origin, pseudo, true);
-  await page.reload(); // « Rester connecté »
+  const cle = await inscrire(page, shh.origin, pseudo);
+  await page.reload(); // session toujours gardée (D42-65)
   await parametres(page, shh.origin);
   const reperes = [...(await sortiesPrf(page)), ...formesCle(cle), needle("pseudo affiché", pseudo)];
   expect(reperes.length).toBeGreaterThan(5);
@@ -368,8 +379,7 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   expect(scanDir(dir, reperes)).toEqual([]);
   await bouton(page, "Supprimer le compte").click();
   await expect(page.getByText("Une confirmation par passkey vous sera demandée.")).toBeVisible();
-  await bouton(page, "Supprimer définitivement").click();
-  await bouton(page, "Supprimer mon compte").click(); // fenêtre Oui / Non (D42-30)
+  await bouton(page, "Confirmer la suppression de mon compte").click(); // deux étapes (D42-65)
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprimez aussi la passkey « ${pseudo} »`);
   await page.goto(shh.origin + "/account/sign-in");
@@ -405,13 +415,13 @@ for (const ralenti of [1, 4]) {
     const { cdp } = await authentificateur(page, true);
     if (ralenti > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: ralenti });
     const cle = await inscrire(page, shh.origin, `Ana${randomBytes(3).toString("hex")}`);
+    // Session gardée (D42-65) : « Se déconnecter » d'abord. Ordinateur : le téléphone seulement (D42-59).
+    await deconnecter(page, shh.origin);
     if (!isMobile) {
-      // Page rechargée (session en mémoire seulement : oubliée) ; le téléphone, qui a servi, d'abord.
-      await page.goto(shh.origin + "/account/sign-in");
       await expect(bouton(page, "Se connecter avec mon téléphone")).toHaveAttribute("type", "submit");
-      await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveAttribute("type", "button");
+      await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveCount(0);
       await expect(page.locator("[data-indice-qr]")).toBeVisible();
-    } else await deconnecter(page, shh.origin);
+    }
     expect(await connecter(page, shh.origin)).toBe("ouvert");
     await deconnecter(page, shh.origin);
     await page.goto(shh.origin + "/account/recovery");

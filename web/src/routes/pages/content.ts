@@ -575,7 +575,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           // oxapay.go (Creer) : prix en EUR, facture valable 60 min, fee_paid_by_payer 0 (frais
           // d'OxaPay à notre charge), under_paid_coverage 0 (aucune tolérance).
           "Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay, vers laquelle nous vous envoyons (tant que la vente n'est pas ouverte, les offres payantes sont marquées « Bientôt »). Le prix est fixé en euros ; la page de paiement le convertit dans la cryptomonnaie que vous choisissez, au cours du moment, et ce montant ne vaut que pour une durée limitée (la page expire au bout d'une heure). Les frais d'OxaPay sont à notre charge ; les frais de réseau de la transaction, que votre portefeuille ajoute à l'envoi, sont à votre charge. L'offre est active quand OxaPay nous confirme le paiement, ce qui peut prendre jusqu'à une heure. Un montant reçu trop faible, ou arrivé après l'expiration de la page de paiement, n'active pas l'offre : écrivez-nous (page Contact) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons.",
-          "Votre offre est un pass tiré au hasard par votre appareil : nous ne savons pas qui l'a acheté. Sans compte, elle ne vit que sur cet appareil : effacer les données du site la perd, et nous ne pouvons pas la retrouver.",
+          "Une offre s'achète avec un compte : elle est rattachée au compte dès la commande et vous suit sur les appareils où vous vous connectez. Votre offre est un pass tiré au hasard par votre appareil, gardé chiffré dans votre compte.",
           "Facture : demandez-la à l'adresse de la page Contact, avec le numéro de commande donné sur la page de paiement. Après le paiement, « Télécharger la note de vente » donne aussi un récapitulatif, fait sur votre appareil.",
           "Garantie légale de conformité : pendant toute la durée de l'offre, nous devons vous fournir un service conforme à ce qui est décrit ici (Code de la consommation, articles L224-25-12 et suivants). En cas de défaut, écrivez-nous (page Contact) : nous mettons le service en conformité ; à défaut, vous avez droit à une réduction du prix ou à la résolution du contrat, avec remboursement.",
         ],
@@ -1052,7 +1052,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
           "Payment: in cryptocurrency only, on the page of the provider OxaPay, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate, and that amount is only valid for a limited time (the page expires after one hour). OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you. The plan is active once OxaPay confirms the payment to us, which can take up to an hour. An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
-          "Your plan is a pass drawn at random by your device: we do not know who bought it. Without an account, it lives only on that device: clearing the site's data loses it, and we cannot find it again.",
+          "A plan is bought with an account: it is tied to the account from the order and follows you on the devices where you sign in. Your plan is a pass drawn at random by your device, kept encrypted in your account.",
           "Invoice: ask us at the address on the Contact page, quoting the order number given on the payment page. After payment, “Download the sales receipt” also gives a summary, made on your device.",
           "Legal guarantee of conformity: for the whole length of the plan, we must provide a service that matches what is described here (French Consumer Code, articles L224-25-12 onwards). If something is wrong, write to us (Contact page): we bring the service into conformity; failing that, you are entitled to a price reduction or to terminate the contract, with a refund.",
         ],
@@ -1238,17 +1238,18 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     blocks: avecCompte(
       inserer(p.blocks, "Ce que nous ne gardons pas", {
         id: "compte",
-        h: "Si vous créez un compte (pour créer des salons)",
+        h: "Si vous créez un compte (pour créer des salons ou acheter une offre)",
         list: [
-          "Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey : votre téléphone (ou son gestionnaire de mots de passe) vous reconnaît. Depuis un ordinateur, la passkey est créée sur votre téléphone, par un QR code. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
+          "Pour créer un salon ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey : votre téléphone (ou son gestionnaire de mots de passe) vous reconnaît. Depuis un ordinateur, la passkey est créée sur votre téléphone, par un QR code. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Pour chaque passkey, nous gardons sa clé publique, son identifiant, le mois de son ajout et si elle peut se synchroniser entre vos appareils ; jamais le modèle de votre gestionnaire. Avec l'identifiant tiré au hasard du compte, ce sont des données pseudonymes : elles ne disent pas qui vous êtes, mais restent des données personnelles.",
           "Votre clé de récupération ne quitte jamais votre appareil : le serveur garde seulement un code à sens unique tiré d'elle, qui retrouve le compte quand vous la tapez, et jamais de quoi ouvrir vos données.",
           "Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique ; et, pour qu'un compte banni ne puisse pas le reprendre, un code à sens unique du pseudo exact.",
           "Votre offre payée est dans un second coffre, chiffré de la même façon : nous ne pouvons pas la lire. Les deux coffres ne s'ouvrent qu'avec une de vos passkeys ou votre clé de récupération. Ce second coffre garde aussi « Mes partages » (liens de gestion de vos partages et de vos salons, liens d'invitation de vos salons, noms, tailles et échéances), pour les retrouver sur vos autres appareils ; jamais le lien d'un partage ni un mot de passe. Son écriture est retardée de 2 à 12 minutes, pour que son heure ne date pas vos partages.",
-          "Sur cet appareil, le compte garde, chiffrés : votre session si vous cochez « Rester connecté », et le numéro de version de vos deux coffres, pour refuser qu'une version plus ancienne vous soit présentée plus tard. « Se déconnecter » efface tout cela.",
+          "Sur cet appareil, le compte garde, chiffrés : votre session (vous restez connecté jusqu'à « Se déconnecter »), et le numéro de version de vos deux coffres, pour refuser qu'une version plus ancienne vous soit présentée plus tard. « Se déconnecter » efface tout cela.",
           // Conception du paiement §6.4 (28 novembre) : pass et compte séparés au serveur, liés sur l'appareil.
-          // compte/pass.go (D42-61, décision du propriétaire) : lien empreinte du pass → compte.
-          "Si vous êtes connecté, votre offre payante est rattachée à votre compte : notre serveur garde un code à sens unique tiré du pass, relié au compte (ni montant, ni date). Ce lien sert à arrêter l'offre si le compte est supprimé ou banni : elle est alors perdue, sans remboursement, puis le lien est effacé avec le compte. Les partages payants restent anonymes : les preuves anonymes qui les paient sont signées « en aveugle », et rien ne relie un partage à un pass ni à un compte. Notre serveur sait seulement combien de preuves le pass a demandées, et quand (au jour). Sur vos appareils, l'offre rangée dans le compte le suit : elle part à la déconnexion et revient à la connexion.",
+          // compte/pass.go (D42-61, décision du propriétaire) : lien empreinte du pass → compte ;
+          // D42-65 : posé dès la commande (handlers_paiement.go, commande exige une session).
+          "Une offre payante s'achète avec un compte : dès la commande, notre serveur relie au compte un code à sens unique tiré du pass. Ce lien ne porte ni montant ni date, mais la commande gardée pour le paiement porte l'offre et sa date : notre serveur peut donc savoir quelle offre votre compte a achetée, et quand. Qui réunirait les données d'OxaPay et notre base pourrait ainsi relier votre identité à votre compte, et aux salons qu'il a créés ; jamais à vos partages. Ce lien sert à arrêter l'offre si le compte est supprimé ou banni : elle est alors perdue, sans remboursement, puis le lien est effacé avec le compte. Les partages payants restent anonymes : les preuves anonymes qui les paient sont signées « en aveugle », et rien ne relie un partage à un pass ni à un compte. Notre serveur sait seulement combien de preuves le pass a demandées, et quand (au jour). Sur vos appareils, l'offre rangée dans le compte le suit : elle part à la déconnexion et revient à la connexion.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo (c'est le nom de la passkey). C'est leur traitement, selon leurs propres règles.",
           "Nous savons quels salons votre compte a créés, le temps de leur vie, pour pouvoir bannir un compte qui nuit ; jamais quels partages.",
           "Dates gardées au jour (création, ancienneté), dernière connexion au mois : aucune heure, aucune adresse IP, aucun nom d'appareil ni de passkey en clair.",
@@ -1276,7 +1277,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       id: "compte",
       h: "Compte",
       p: [
-        "Un compte gratuit sert seulement à créer des salons ; partager, ouvrir un lien et rejoindre un salon restent sans compte. Il faut avoir au moins 15 ans.",
+        "Un compte gratuit sert à créer des salons et à acheter une offre payante (Plus ou Pro) ; partager, ouvrir un lien et rejoindre un salon restent sans compte. Il faut avoir au moins 15 ans.",
         "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
         // compte/bannir.go, effacement.go, pass.go (D42-60, D42-61) : pass rattaché révoqué au bannissement et à la suppression.
         "Un compte qui crée des salons pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
@@ -1285,7 +1286,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         "Un compte sans connexion pendant 13 mois est effacé, au plus tard au début du 14e mois.",
       ],
     }),
-    "Compte supprimé ou banni : si vous êtes connecté, l'offre est rattachée à votre compte. Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses salons sont supprimés et l'offre est perdue, sans remboursement.",
+    "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses salons sont supprimés et l'offre est perdue, sans remboursement.",
     ),
   }),
   securite: (p) => ({
@@ -1324,15 +1325,15 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     blocks: avecCompte(
       inserer(p.blocks, "What we don't keep", {
         id: "compte",
-        h: "If you create an account (to create rooms)",
+        h: "If you create an account (to create rooms or buy a plan)",
         list: [
-          "To create a room, an account with neither email nor password, using a passkey: your phone (or its password manager) recognises you. From a computer, the passkey is created on your phone, through a QR code. We ask for no address, no phone number and no name.",
+          "To create a room or buy a plan, an account with neither email nor password, using a passkey: your phone (or its password manager) recognises you. From a computer, the passkey is created on your phone, through a QR code. We ask for no address, no phone number and no name.",
           "For each passkey, we keep its public key, its identifier, the month it was added and whether it can sync between your devices; never the model of your password manager. With the account's random identifier, this is pseudonymous data: it does not say who you are, but it is still personal data.",
           "Your recovery key never leaves your device: the server keeps only a one-way code derived from it, which finds the account when you type it, and never anything that opens your data.",
           "Your nickname, your photo and your plan are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code; and, so that a banned account cannot take it again, a one-way code of the exact nickname.",
           "Your paid plan is in a second vault, encrypted the same way: we cannot read it. Both vaults only open with one of your passkeys or your recovery key. This second vault also keeps “My shares” (management links of your shares and rooms, invitation links of your rooms, names, sizes and deadlines), so you find them on your other devices; never a share's link or a password. It is written 2 to 12 minutes later, so its time doesn't date your shares.",
-          "On this device, the account keeps, encrypted: your session if you tick “Stay signed in”, and the version number of your two vaults, so an older version cannot be presented to you later. “Sign out” erases all of it.",
-          "If you are signed in, your paid plan is tied to your account: our server keeps a one-way code derived from the pass, linked to the account (no amount, no date). This link is used to stop the plan if the account is deleted or banned: the plan is then lost, with no refund, and the link is erased with the account. Paid shares stay anonymous: the anonymous proofs that pay for them are signed “blind”, and nothing links a share to a pass or to an account. Our server only knows how many proofs the pass requested, and when (to the day). On your devices, a plan kept in the account follows it: it leaves when you sign out and comes back when you sign in.",
+          "On this device, the account keeps, encrypted: your session (you stay signed in until “Sign out”), and the version number of your two vaults, so an older version cannot be presented to you later. “Sign out” erases all of it.",
+          "A paid plan is bought with an account: from the order, our server links to the account a one-way code derived from the pass. This link carries no amount and no date, but the order kept for the payment carries the plan and its date: our server can therefore know which plan your account bought, and when. Someone who combined OxaPay's data with our database could thus link your identity to your account, and to the rooms it created; never to your shares. This link is used to stop the plan if the account is deleted or banned: the plan is then lost, with no refund, and the link is erased with the account. Paid shares stay anonymous: the anonymous proofs that pay for them are signed “blind”, and nothing links a share to a pass or to an account. Our server only knows how many proofs the pass requested, and when (to the day). On your devices, a plan kept in the account follows it: it leaves when you sign out and comes back when you sign in.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname (it is the passkey's name). That is their processing, under their own rules.",
           "We know which rooms your account created, for as long as they live, so that an account that does harm can be banned; never which shares.",
           "Dates kept to the day (creation, seniority), last sign-in to the month: no time of day, no IP address, no readable device or passkey name.",
@@ -1357,14 +1358,14 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       id: "compte",
       h: "Account",
       p: [
-        "A free account is only used to create rooms; sharing, opening a link and joining a room need no account. You must be at least 15.",
+        "A free account is used to create rooms and to buy a paid plan (Plus or Pro); sharing, opening a link and joining a room need no account. You must be at least 15.",
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
         "An account that creates rooms to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
         "Deleting your account also stops the paid plan (Plus or Pro) tied to it: it is lost, with no refund.",
         "An account with no sign-in for 13 months is erased, at the latest at the start of the 14th month.",
       ],
     }),
-    "Account deleted or banned: if you are signed in, the plan is tied to your account. If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its rooms are deleted and the plan is lost, with no refund.",
+    "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its rooms are deleted and the plan is lost, with no refund.",
     ),
   }),
   securite: (p) => ({

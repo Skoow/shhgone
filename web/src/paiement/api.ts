@@ -82,7 +82,8 @@ export async function lireOffre(n: Net = netParDefaut()): Promise<OffreServeur |
 
 /** Un achat = une période (un mois ou un an, de date à date) ; rien n'est reconduit (D42-44). */
 export type Demande = { offre: OffrePayante; jours: 30 | 365; moyen: Moyen; renonciation: boolean };
-export type ErreurCommande = "refus" | "conflit" | "limite" | "occupe" | "maintenance" | "prestataire" | "reseau";
+/** « compte » : session du compte absente ou échue (401 ; D42-65, une commande exige un compte). */
+export type ErreurCommande = "refus" | "conflit" | "limite" | "occupe" | "maintenance" | "prestataire" | "reseau" | "compte";
 /** Preuve anti-robot ALTCHA (GET /api/captcha résolu), exigée par la commande. */
 export type Preuve = { altcha: string; hp: string; shown_at: string };
 
@@ -91,11 +92,15 @@ const entetePass = (pass: Uint8Array<ArrayBuffer>) => {
   return { "X-Shh-Pass": b64u(pass) };
 };
 
-/** Commande : adresse de la page hébergée du prestataire (déjà vérifiée), ou la raison du refus. */
-export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve, n: Net = netParDefaut()): Promise<{ url: string } | { erreur: ErreurCommande }> {
+/**
+ * Commande : adresse de la page hébergée du prestataire (déjà vérifiée), ou la raison du refus.
+ * `session` : en-tête de la session du compte (account/api.ts, enteteSession), exigé par le
+ * serveur depuis D42-65 ; seul account/session.svelte.ts appelle cette fonction (commanderOffre).
+ */
+export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve, n: Net, session: Readonly<Record<string, string>>): Promise<{ url: string } | { erreur: ErreurCommande }> {
   const r = await appel(n, "/order", {
     method: "POST",
-    headers: { ...entetePass(pass), "Content-Type": "application/json" },
+    headers: { ...session, ...entetePass(pass), "Content-Type": "application/json" },
     body: JSON.stringify({
       offre: d.offre,
       jours: d.jours,
@@ -115,6 +120,8 @@ export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuv
   switch (r.status) {
     case 400:
       return { erreur: "refus" };
+    case 401:
+      return { erreur: "compte" };
     case 409:
       return { erreur: "conflit" };
     case 429:

@@ -39,7 +39,7 @@ export type Returns = {
   forget(tag: string): Promise<void>;
   /** Démarrage de l'application : retire les entrées échues, sans rien créer. */
   sweep(): Promise<void>;
-  /** « Effacer les données de cet appareil » (storage/appareil.ts) : tout retirer, base comprise. */
+  /** Données de cet appareil effacées (storage/appareil.ts, suppression du compte) : tout retirer, base comprise. */
   clear(): Promise<void>;
 };
 

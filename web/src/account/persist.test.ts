@@ -1,10 +1,10 @@
 // Ce que le compte garde sur l'appareil (conception compte §9, D7 ; conception du compte par
-// passkey §5.5) : session gardée (« Rester connecté ») et clé locale (passkey qui n'ouvre pas les
+// passkey §5.5) : session gardée (toujours, D42-65) et clé locale (passkey qui n'ouvre pas les
 // données ici), chiffrées par une clé AES-GCM NON EXTRACTIBLE dans IndexedDB `shhdrop-compte` ;
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, effacer, lire, lireCle, lireGens, oublierSession, sauver, sauverCle, sauverGens, type Sauvegarde } from "./persist";
+import { COMPTE_DB, effacer, lire, lireCle, lireGens, sauver, sauverCle, sauverGens, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -65,14 +65,12 @@ describe("persistance de la session et de la clé locale", () => {
     expect(await lire(idb)).toMatchObject({ credId: null, parRecup: true });
   });
 
-  it("oublierSession : la session gardée part, la clé locale reste ; effacer : tout part", async () => {
+  it("effacer (« Se déconnecter ») : session gardée et clé locale partent", async () => {
     const idb = fakeIndexedDB();
     await sauver(idb, sv());
     await sauverCle(idb, { h: sv().h, kCompte: sv().kCompte });
-    await oublierSession(idb);
-    expect(await lire(idb)).toBeNull();
-    expect(await lireCle(idb, sv().h)).toEqual(sv().kCompte);
     await effacer(idb);
+    expect(await lire(idb)).toBeNull();
     expect([...idb.raw().keys()]).toEqual([]);
     expect(await lireCle(idb, sv().h)).toBeNull();
   });
@@ -85,7 +83,7 @@ describe("persistance de la session et de la clé locale", () => {
   });
 });
 
-// D42-43 : plus grands gen vus, gardés même sans « Rester connecté ».
+// D42-43 : plus grands gen vus, gardés à part de la session.
 describe("gen vus des coffres", () => {
   it("jamais moins que déjà retenu ; un autre compte : rien ; h jamais écrit ; effacés avec la base", async () => {
     const idb = fakeIndexedDB();

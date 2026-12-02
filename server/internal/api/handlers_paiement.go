@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
@@ -21,6 +22,9 @@ import (
 type paiementAPI struct {
 	*server
 	p *paiement.Service
+	// comptes : service du compte (SHH_COMPTES=1) ; une commande l'exige (D42-65). nil : aucune
+	// commande possible (401 compte_requis).
+	comptes *compte.Service
 }
 
 // maxWebhook : corps d'un webhook (conception §4.4). Un webhook d'OxaPay fait moins de 2 Kio
@@ -244,6 +248,17 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 		failPaiement(w, errBadRequest)
 		return
 	}
+	// Compte exigé (D42-65, décision du propriétaire du 2 décembre) : session du compte valide,
+	// vérifiée avant la preuve anti-robot (une requête sans session ne consomme pas le défi).
+	if a.comptes == nil {
+		writeErr(w, http.StatusUnauthorized, "compte_requis")
+		return
+	}
+	c, err := sessionAchat(a.comptes, r)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "compte_requis")
+		return
+	}
 	// Preuve anti-robot (conception du paiement §8), comme une création de partage ou de
 	// salon : défi consommé, puis la limite par connexion et par /48.
 	ip := ipOf(r)
@@ -259,6 +274,17 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 		b.Renonciation)
 	if err != nil {
 		failPaiement(w, err)
+		return
+	}
+	// Pass rattaché au compte dès la commande (D42-61, D42-65) : seule son empreinte Q est gardée.
+	// Échec (base des comptes, compte supprimé entre-temps) : la page de paiement n'est pas
+	// donnée ; la commande reste en attente, jamais payée, effacée après 7 jours.
+	if err := a.comptes.LierCommande(c, p.Empreinte()); err != nil {
+		if errors.Is(err, compte.ErrSession) {
+			writeErr(w, http.StatusUnauthorized, "compte_requis")
+			return
+		}
+		failPaiement(w, errInterne)
 		return
 	}
 	a.cap.RecordCreate(ip) // difficulté qui double pour l'heure suivante (§22 D4)

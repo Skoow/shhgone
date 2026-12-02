@@ -21,7 +21,7 @@
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
   import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
-  import { followLink, href, navigate, suite } from "../../app/router.svelte";
+  import { apresConnexion, avecSuite, followLink, href, navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
@@ -29,13 +29,12 @@
   import { KeyRound, User } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
   import Cadre from "./Cadre.svelte";
-  import Case from "./Case.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import { annulee, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
-  // Seul paramètre lu dans l'adresse : « ?next=room » (suite(), router.svelte.ts).
+  // Seul paramètre lu dans l'adresse : « ?next=room » ou l'offre à acheter (suite(), router.svelte.ts).
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
@@ -46,8 +45,6 @@
   const prefere: ParcoursRetenu = "hybride";
 
   let vue = $state<"form" | "cle" | "connecte">(account.etat === "ouvert" ? "connecte" : "form");
-  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
-  let rester = $state(true);
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state<{ kind: "info" | "danger"; texte: string } | null>(null);
@@ -78,13 +75,13 @@
     }),
   );
 
-  // « Rester connecté » : la session gardée est rouverte au démarrage (App.svelte, restaurer()).
+  // Session toujours gardée sur l'appareil (D42-65) : rouverte au démarrage (App.svelte, restaurer()).
   $effect(() => {
     if (account.etat === "ouvert" && vue === "form" && !envoi) vue = "connecte";
   });
 
-  const versInscription = apres === "salon" ? "/account/sign-up?next=room" : "/account/sign-up";
-  const versCle = apres === "salon" ? "/account/recovery?next=room" : "/account/recovery";
+  const versInscription = avecSuite("/account/sign-up", apres);
+  const versCle = avecSuite("/account/recovery", apres);
 
   async function ouvert() {
     cle = "";
@@ -109,7 +106,7 @@
     bandeau = null;
     envoi = true;
     try {
-      const r = await seConnecter(rester, parcours, preuve);
+      const r = await seConnecter(parcours, preuve);
       if (r === "cle_requise") {
         vue = "cle";
         announce(t("account.fallback.body"));
@@ -161,7 +158,7 @@
     <p class="note" data-connecte>{t("account.connected")}</p>
     {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
     <div class="actions">
-      <Button onpress={() => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/")}>{t("account.continue")}</Button>
+      <Button onpress={() => navigate(apresConnexion(apres, "/"))}>{t("account.continue")}</Button>
     </div>
   {:else if vue === "cle"}
     <p class="note" data-repli>{t("account.fallback.body")}</p>
@@ -174,13 +171,12 @@
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
     <ul class="liens"><li><a href={href(versCle)} onclick={(e) => followLink(e, versCle)}>{t("account.login.key")}</a></li></ul>
   {:else}
-    <!-- « Rester connecté » sous le bouton ; les deux autres chemins
-         en boutons secondaires, après un séparateur « ou ». -->
+    <!-- Les deux autres chemins en boutons secondaires, après un séparateur « ou ». La session
+         est toujours gardée sur l'appareil (D42-65 : plus de case « Rester connecté »). -->
     <form novalidate class="connexion" onsubmit={(e) => e.preventDefault()}>
-      {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.login.phone.how")} />{/if}
+      {#if !mobile}<IndiceQr />{/if}
       <Button type="submit" busy={attente} onpress={() => connecter()}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : t("account.login.phone")}</Button>
       <NoteDemo />
-      <Case label={t("account.stay")} bind:checked={rester} hint={rester ? undefined : t("account.stay.off")} />
     </form>
     <p class="ou" aria-hidden="true"><span>{t("account.login.or")}</span></p>
     <ul class="autres">
@@ -191,12 +187,8 @@
 </Cadre>
 
 <style>
-  /* « Rester connecté » sous le bouton, au bord gauche de la colonne (panneau de droite). */
   .connexion {
     gap: var(--sp-3);
-  }
-  .connexion :global(.case) {
-    justify-self: start;
   }
   /* Séparateur « ou » et boutons secondaires (.ou, .autres, .autre) : Cadre.svelte. */
 </style>

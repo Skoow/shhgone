@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -15,6 +16,20 @@ func newEnvComptePaiement(t *testing.T) (envCompte, *paiement.Service) {
 	t.Helper()
 	e := newEnv(t, false, nil)
 	ps, _ := servicePaiement(t, e)
+	db, c, s := baseCompte(t, e, ps)
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Comptes: s, Paiement: ps})
+	return envCompte{e, db, c, s}, ps
+}
+
+// serviceCompte : service du compte de test branché sur le paiement ps (crochets des pass).
+func serviceCompte(t *testing.T, e *env, ps *paiement.Service) *compte.Service {
+	t.Helper()
+	_, _, s := baseCompte(t, e, ps)
+	return s
+}
+
+func baseCompte(t *testing.T, e *env, ps *paiement.Service) (*sql.DB, compte.Cles, *compte.Service) {
+	t.Helper()
 	db, err := compte.OuvrirBase(filepath.Join(e.dir, "comptes.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -27,8 +42,7 @@ func newEnvComptePaiement(t *testing.T) (envCompte, *paiement.Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Comptes: s, Paiement: ps})
-	return envCompte{e, db, c, s}, ps
+	return db, c, s
 }
 
 func passOffert(t *testing.T, ps *paiement.Service) paiement.Pass {
@@ -109,4 +123,39 @@ func TestPassRevoqueALaSuppression(t *testing.T) {
 	if n := compter(t, e, "comptes_pass"); n != 0 {
 		t.Fatal("lien gardé :", n)
 	}
+}
+
+// D42-65 : une commande exige la session d'un compte (401 compte_requis sinon, avant la preuve
+// anti-robot, qui n'est pas consommée) ; le pass est rattaché au compte dès la commande
+// (empreinte Q seule), puis révoqué avec le compte comme un pass rattaché par l'appareil.
+func TestCommandeExigeUnCompteEtRattacheLePass(t *testing.T) {
+	e, ps := newEnvComptePaiement(t)
+	in := e.inscrire(t, remoteA, "lea")
+	ep := envPaiement{e.env, nil}
+	pass := passB64(7)
+	corps := ep.preuve(t, corpsCommande, "")
+	for _, h := range []map[string]string{{"X-Shh-Pass": pass}, {"X-Shh-Pass": pass, "X-Shh-Session": enc.EncodeToString(rnd(32))}} {
+		expect(t, e.do(req{method: "POST", path: "/api/payment/order", hdr: h, body: corps}), 401, `{"error":"compte_requis"}`)
+	}
+	if n := compter(t, e, "comptes_pass"); n != 0 {
+		t.Fatal("lien sans session :", n)
+	}
+	// Même preuve : pas consommée par les refus sans session.
+	expect(t, e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": pass, "X-Shh-Session": in.session}, body: corps}), 200, "")
+	p, err := paiement.PassDe(pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := p.Empreinte()
+	h, _ := enc.DecodeString(in.h)
+	var x int
+	if err := e.cdb.QueryRow(`SELECT count(*) FROM comptes_pass WHERE q=? AND h=?`, q[:], h).Scan(&x); err != nil || x != 1 {
+		t.Fatal("pass non rattaché dès la commande", x, err)
+	}
+	// Suppression du compte : le lien part avec lui.
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: sess(in.session), body: []byte(`{}`)}), 200, "")
+	if n := compter(t, e, "comptes_pass"); n != 0 {
+		t.Fatal("lien gardé :", n)
+	}
+	_ = ps
 }

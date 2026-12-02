@@ -23,11 +23,36 @@ function graphemes(s: string): number {
   return Seg ? [...new Seg(undefined, { granularity: "grapheme" }).segment(s)].length : [...s].length;
 }
 
-export type Regles = { caracteres: boolean; longueur: boolean };
+/**
+ * Règles montrées (2 décembre, D42-65 : liste découpée) : `lettres` (aucune lettre ni aucun
+ * chiffre hors de A-Z a-z 0-9 : pas d'accent), `longueur`, `speciaux` (aucun autre caractère que
+ * - et _, chacun entre deux lettres ou chiffres) ; `caracteres` : les deux à la fois (règle de
+ * caractères du moteur).
+ */
+export type Regles = { lettres: boolean; speciaux: boolean; caracteres: boolean; longueur: boolean };
+
+/** Pourquoi la forme de `v` est refusée (2 décembre : dit sous le champ et dans la bulle). */
+export type RaisonPseudo = "caracteres" | "separateur" | "court" | "long";
+
+/**
+ * La première règle de forme que `v` ne tient pas, ou null (tenues toutes, ou saisie vide : rien
+ * n'est dit tant que le champ est vide). Caractères hors de A-Z a-z 0-9 - _ d'abord, puis
+ * séparateur (« - » ou « _ ») au bord ou doublé, puis longueur.
+ */
+export function raisonPseudo(v: string): RaisonPseudo | null {
+  const p = nettoyer(v);
+  if (p === "") return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(p)) return "caracteres";
+  if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(p)) return "separateur";
+  const n = graphemes(p);
+  return n < PSEUDO_MIN ? "court" : n > PSEUDO_MAX ? "long" : null;
+}
 
 /** Chaque règle tenue ou non par la saisie `v` (vide : aucune n'est tenue). */
 export function reglesPseudo(v: string): Regles {
   const p = nettoyer(v);
   const n = graphemes(p);
-  return { caracteres: p !== "" && /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(p), longueur: n >= PSEUDO_MIN && n <= PSEUDO_MAX };
+  const lettres = p !== "" && !/[^\P{L}A-Za-z]|[^\P{N}0-9]|\p{M}/u.test(p);
+  const speciaux = p !== "" && /^[\p{L}\p{N}\p{M}]+(?:[-_][\p{L}\p{N}\p{M}]+)*$/u.test(p);
+  return { lettres, speciaux, caracteres: lettres && speciaux, longueur: n >= PSEUDO_MIN && n <= PSEUDO_MAX };
 }

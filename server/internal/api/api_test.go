@@ -50,6 +50,10 @@ type env struct {
 	clk *clock
 	dir string
 	db  *sql.DB
+	// sessionCommande : session d'un compte de test, ajoutée d'office aux commandes
+	// (POST /api/payment/order) qui n'en portent pas (D42-65 : compte exigé ; newEnvPaiement).
+	// hdr["X-Shh-Session"] = "" : aucune session envoyée.
+	sessionCommande string
 }
 
 func rnd(n int) []byte {
@@ -136,6 +140,11 @@ func (e *env) do(r req) *httptest.ResponseRecorder {
 	// segments l'ignorent. Un en-tête donné par le test l'emporte (vide : retiré).
 	if r.body != nil {
 		hr.Header.Set("Content-Type", "application/json")
+	}
+	if r.path == "/api/payment/order" && e.sessionCommande != "" {
+		if _, ok := r.hdr["X-Shh-Session"]; !ok {
+			hr.Header.Set("X-Shh-Session", e.sessionCommande)
+		}
 	}
 	for k, v := range r.hdr {
 		hr.Header.Set(k, v)

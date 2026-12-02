@@ -7,14 +7,16 @@
   // « Copier » ni « Télécharger » n'a servi ; cliqué quand même, une phrase courte dit pourquoi
   // (role=status, annoncée) et le focus va sur « Copier ». 28 novembre (essais) : troisième geste
   // « Je l'ai recopiée à la main », pour qui la note sur papier sans passer par le presse-papiers ;
-  // une phrase dit dès l'arrivée ce que le bouton attend.
+  // une phrase dit dès l'arrivée ce que le bouton attend. 2 décembre (D42-65, demande du
+  // propriétaire) : « Copier » dans le champ de la clé, à droite (comme les champs de « Lien
+  // prêt ») ; « Télécharger (.txt) » juste dessous ; mêmes fichier et contenu qu'avant.
   import { tick } from "svelte";
   import { fichierTexte } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
   import { copyText } from "../../ui/clipboard";
-  import { Copy, Download } from "../../ui/Icon";
+  import { Check, Copy, Download } from "../../ui/Icon";
   import { clickDownload } from "../../viewers/save";
 
   /** `sauvee` : « Copier » ou « Télécharger » a servi (gardé par l'écran : « Revoir la clé » ne le perd pas). */
@@ -22,6 +24,10 @@
   let { texte, onnotee, avertissement, sauvee = $bindable(false) }: Props = $props();
 
   let rappel = $state(false);
+  /** « Copié » montré 2 s sur le bouton après une copie réussie. */
+  let copiee = $state(false);
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(minuteur));
   let elCopier: HTMLButtonElement | undefined = $state();
 
   async function notee() {
@@ -35,7 +41,11 @@
   async function copier() {
     sauvee = true;
     rappel = false;
-    announce((await copyText(texte)) === "copied" ? t("account.key.copied") : t("account.key.manual"));
+    const ok = (await copyText(texte)) === "copied";
+    announce(ok ? t("account.key.copied") : t("account.key.manual"));
+    clearTimeout(minuteur);
+    copiee = ok;
+    if (ok) minuteur = setTimeout(() => (copiee = false), 2000);
   }
   function recopiee() {
     sauvee = true;
@@ -54,42 +64,65 @@
 </script>
 
 <p class="note">{t("account.key.body")}</p>
-<p class="cle" data-cle translate="no">
-  {#each texte.split("-") as g, i (i)}<span class="g">{g}</span>{/each}
-</p>
-<p class="note">{t("account.key.store")}</p>
-{#if avertissement}<p class="note warn" data-pas-encore>{avertissement}</p>{/if}
-<!-- Juste au-dessus de « Copier » (qui prend le focus) : visible sans défiler sur téléphone. -->
+<!-- Juste au-dessus du champ (« Copier » y prend le focus) : visible sans défiler sur téléphone. -->
 <p class="note rappel" role="status" data-rappel>{rappel ? t("account.key.first") : ""}</p>
-<div class="actions">
-  <Button variant="secondary" onpress={copier} bind:el={elCopier}>
-    {#snippet icon()}<Copy size={18} strokeWidth={1.75} aria-hidden="true" />{/snippet}
-    {t("account.key.copy")}
+<!-- Champ de la clé, « Copier » dedans, à droite (dessous sur un écran étroit). -->
+<div class="champ" data-cle-champ>
+  <p class="cle" data-cle translate="no">
+    {#each texte.split("-") as g, i (i)}<span class="g">{g}</span>{/each}
+  </p>
+  <Button variant="secondary" dense onpress={copier} bind:el={elCopier} data-cle-copier>
+    {#snippet icon()}{#if copiee}<Check size={18} strokeWidth={2.25} aria-hidden="true" />{:else}<Copy size={18} strokeWidth={1.75} aria-hidden="true" />{/if}{/snippet}
+    {copiee ? t("common.copied") : t("account.key.copy")}
   </Button>
-  <Button variant="secondary" onpress={telecharger}>
+</div>
+<div class="sous">
+  <Button variant="secondary" onpress={telecharger} data-cle-telecharger>
     {#snippet icon()}<Download size={18} strokeWidth={1.75} aria-hidden="true" />{/snippet}
     {t("account.key.download")}
   </Button>
+</div>
+<p class="note">{t("account.key.store")}</p>
+{#if avertissement}<p class="note warn" data-pas-encore>{avertissement}</p>{/if}
+<div class="actions">
   <Button variant="ghost" onpress={recopiee} data-recopiee>{t("account.key.byhand")}</Button>
   <Button softDisabled={!sauvee} onpress={notee}>{t("account.key.noted")}</Button>
 </div>
 {#if !sauvee && !rappel}<p class="note" data-attente>{t("account.key.waiting")}</p>{/if}
 
 <style>
+  .champ {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: rgb(255 255 255 / 0.04);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
   .cle {
+    flex: 1 1 16rem;
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-4);
-    border-radius: var(--r-lg);
-    background: rgb(255 255 255 / 0.04);
-    box-shadow: inset 0 0 0 1px var(--hair);
     font-family: var(--font-mono);
     font-size: 1.15rem;
     letter-spacing: 0.06em;
     overflow-wrap: anywhere;
+  }
+  /* Écran étroit : « Copier » sous la clé, toute la largeur du champ. */
+  @media (max-width: 479px) {
+    .champ {
+      padding: var(--sp-3);
+    }
+    .champ :global(button) {
+      flex: 1 1 100%;
+    }
+  }
+  .sous {
+    display: flex;
   }
   .rappel {
     color: var(--warn);

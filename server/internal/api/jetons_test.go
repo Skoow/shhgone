@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -14,10 +15,28 @@ import (
 )
 
 // passPaye : un pass Plus (ou Pro) payé par un faux webhook.
+// Sans compte de test (environnements des salons, où un compte changerait la création des
+// salons) : la commande est passée au service directement (la route exige une session, D42-65).
 func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 	t.Helper()
 	pass := passB64(n)
-	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": pass}, body: e.preuve(t, corps, "")}); w.Code != 200 {
+	if e.sessionCommande == "" {
+		var f struct {
+			Offre string `json:"offre"`
+			Jours int    `json:"jours"`
+		}
+		if err := json.Unmarshal([]byte(corps), &f); err != nil {
+			t.Fatal(err)
+		}
+		o, _ := paiement.OffreDe(f.Offre)
+		p, err := paiement.PassDe(pass)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.p.svc.Commander(context.Background(), p, paiement.Formule{Offre: o, Jours: f.Jours, Moyen: paiement.Crypto}, true); err != nil {
+			t.Fatal(err)
+		}
+	} else if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": pass}, body: e.preuve(t, corps, "")}); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	c := e.p.vu[len(e.p.vu)-1]

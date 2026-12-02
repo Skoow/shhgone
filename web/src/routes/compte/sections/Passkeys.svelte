@@ -9,8 +9,13 @@
   // §18) : « Ajouter mon téléphone » = le même ajout, demandé au téléphone par le QR du navigateur
   // (parcours « hybride ») ; aucun transfert de clé. Depuis D42-59 (2 décembre), c'est le seul
   // ajout proposé sur ordinateur (plus de passkey créée sur l'ordinateur lui-même).
+  // 2 décembre (D42-65) : « Appareils et passkeys » : cette liste, puis les connexions ouvertes
+  // (Appareils.svelte) sous le même titre ; badge neutre « Utilisée ici » sur la passkey de la
+  // session (sur ordinateur, c'est souvent celle du téléphone : « Cet appareil » serait faux) ;
+  // nom proposé à l'ajout : navigateur et système (nomAppareilIci), modifiable ; la seule passkey
+  // du compte : « Retirer » désactivé, avec la raison à côté.
   import { tick, untrack } from "svelte";
-  import { account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue } from "../../../account/session.svelte";
+  import { account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -19,6 +24,7 @@
   import TextField from "../../../ui/TextField.svelte";
   import { annulee, codeDe, erreur, moisLong } from "../erreurs";
   import IndiceQr from "../IndiceQr.svelte";
+  import Appareils from "./Appareils.svelte";
   import Section from "./Section.svelte";
 
   let liste = $state.raw<PasskeyVue[] | null>(null);
@@ -67,7 +73,7 @@
   async function ouvrirAjout() {
     global = ok = "";
     sansPrf = false;
-    nom = cible === "hybride" ? t("account.phone.name") : "";
+    nom = cible === "hybride" ? t("account.phone.name") : nomAppareilIci();
     try {
       ajout = (await preparerAjout()) === "pret" ? "pret" : "recent";
     } catch (e) {
@@ -167,7 +173,7 @@
   {#if liste === null && !global}
     <p class="note" aria-busy="true">{t("account.passkeys.loading")}</p>
   {:else if liste}
-    <ul class="pks">
+    <ul class="pks" data-passkeys>
       {#each liste as p (p.id)}
         <li class="ligne">
           <div class="lib">
@@ -190,13 +196,15 @@
               <Button variant="ghost" dense aria-label={t("account.passkeys.renameName", { nom: nomDe(p) })} onpress={() => void ((renomme = p.id), (nouveauNom = p.nom ?? ""))}>{t("account.passkeys.rename")}</Button>
               {#if liste.length > 1}
                 <InlineConfirm dense label={t("account.passkeys.remove")} triggerName={t("account.passkeys.removeName", { nom: nomDe(p) })} message={t("account.passkeys.remove.confirm")} confirmLabel={t("account.passkeys.remove")} kind="danger" onconfirm={() => retirer(p.id)} />
+              {:else}
+                <Button variant="ghost" dense disabled aria-describedby="pk-seule" data-retirer-seule>{t("account.passkeys.remove")}</Button>
               {/if}
             </div>
+            {#if liste.length === 1}<p class="note seule" id="pk-seule" data-passkey-seule>{t("account.passkeys.last")}</p>{/if}
           {/if}
         </li>
       {/each}
     </ul>
-    {#if liste.length === 1}<p class="note">{t("account.passkeys.last")}</p>{/if}
   {/if}
 
   {#if aRetirer || ajout === "recent"}
@@ -211,7 +219,7 @@
     </div>
   {:else if ajout === "pret"}
     <form class="form" novalidate onsubmit={(e) => e.preventDefault()}>
-      {#if cible === "hybride"}<IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />{/if}
+      {#if cible === "hybride"}<IndiceQr />{/if}
       <TextField label={t("account.passkeys.name")} hint={t("account.passkeys.name.hint")} maxlength={35} bind:value={nom} bind:el={elNom} />
       <div class="actions">
         <Button type="submit" onpress={creer}>{t("account.passkeys.create")}</Button>
@@ -225,6 +233,7 @@
   {#if ok}<p class="ok" role="status">{ok}</p>{/if}
   {#if ok && sansPrf}<p class="note" data-sans-prf>{cible === "hybride" ? t("account.phone.noprf") : t("account.passkeys.noprf")}</p>{/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}
+  <Appareils />
 </Section>
 
 <style>
@@ -244,13 +253,19 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  /* Badge neutre (plus de fond vert, 2 décembre). */
   .puce {
     padding: 2px 8px;
     border-radius: 999px;
-    background: var(--accent-tint);
-    color: var(--accent);
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text-2);
     font-size: var(--fs-micro);
     font-weight: 600;
+  }
+  .seule {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--fs-small);
   }
   .acts {
     display: flex;

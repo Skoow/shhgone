@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
@@ -46,11 +47,16 @@ type envPaiement struct {
 	p *prestTest
 }
 
+// newEnvPaiement : paiement et compte branchés (une commande exige une session, D42-65) ; un
+// compte de test est inscrit et sa session part d'office avec chaque commande (env.do).
 func newEnvPaiement(t *testing.T) envPaiement {
 	t.Helper()
 	e := newEnv(t, false, nil)
 	s, p := servicePaiement(t, e)
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Paiement: s})
+	cs := serviceCompte(t, e, s)
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Paiement: s, Comptes: cs})
+	in := envCompte{e, nil, compte.Cles{}, cs}.inscrire(t, remoteC, "acheteur")
+	e.sessionCommande = in.session
 	return envPaiement{e, p}
 }
 
@@ -85,6 +91,9 @@ func (e envPaiement) crediter(t *testing.T, corps []byte) {
 }
 
 func passB64(n byte) string { return base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{n}, 32)) }
+
+// remoteC : adresse de l'inscription du compte de test des commandes (newEnvPaiement).
+const remoteC = "198.51.100.3:1"
 
 const corpsCommande = `{"offre":"plus","jours":30,"moyen":"crypto","renonciation":true}`
 

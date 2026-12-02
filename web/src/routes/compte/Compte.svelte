@@ -3,15 +3,19 @@
   // page (25 novembre ; « /account/profile » y mène, app/router.svelte.ts). Monté seulement avec
   // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
   // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'offre),
-  // Passkeys, Clé de récupération, Appareils, Confidentialité, Vos données ; puis
+  // Appareils et passkeys, Clé de récupération, Vos données ; puis
   // « Se déconnecter » (seul endroit du site) et « Supprimer le compte » (écran dédié, sans
   // changer l'adresse). Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
   // pseudo dans le titre de l'onglet ni dans l'adresse de la page.
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
   // Pseudo obligatoire, unique parmi les comptes : règle du salon sur l'appareil, puis
-  // « Disponible » / « Ce pseudo n'est pas disponible » ; « Enregistrer » (3 fois par an au plus).
-  import { untrack } from "svelte";
+  // « Disponible » / « Ce pseudo est déjà pris » ; « Enregistrer » (3 fois par an au plus).
+  // 2 décembre (D42-65) : le pseudo s'affiche en texte, avec un crayon « Modifier le pseudo » ;
+  // seul ce crayon ouvre l'édition (champ, règles, « Enregistrer », « Annuler »). Plus de section
+  // Confidentialité (pseudo et photo toujours proposés dans les salons, « Rester connecté »
+  // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
+  import { tick, untrack } from "svelte";
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
@@ -19,13 +23,13 @@
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
+  import IconButton from "../../ui/IconButton.svelte";
+  import { Pencil } from "../../ui/Icon";
   import { reducedMotion } from "../../ui/motion";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
-  import Appareils from "./sections/Appareils.svelte";
-  import Confidentialite from "./sections/Confidentialite.svelte";
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
@@ -45,6 +49,24 @@
   let errPhoto = $state("");
   let ok = $state("");
   let el: HTMLInputElement | undefined = $state();
+  /** Édition du pseudo ouverte (crayon) ; fermée à l'arrivée et après « Enregistrer » ou « Annuler ». */
+  let edition = $state(false);
+  let elCrayon: HTMLButtonElement | undefined = $state();
+  async function ouvrirEdition() {
+    pseudo = actuel();
+    errPseudo = undefined;
+    ok = "";
+    edition = true;
+    await tick();
+    el?.focus();
+  }
+  async function fermerEdition() {
+    edition = false;
+    errPseudo = undefined;
+    pseudo = actuel();
+    await tick();
+    elCrayon?.focus();
+  }
 
   async function chargerEtat(): Promise<void> {
     erreurEtat = "";
@@ -74,7 +96,7 @@
   async function enregistrer() {
     errPseudo = undefined;
     ok = "";
-    if (pseudo.trim() === actuel()) return;
+    if (pseudo.trim() === actuel()) return void fermerEdition();
     try {
       await changerPseudo(pseudo);
     } catch (e) {
@@ -88,6 +110,7 @@
     }
     ok = t("account.profile.saved");
     announce(ok);
+    await fermerEdition();
   }
 
   async function photoChangee(p: Uint8Array | null) {
@@ -110,8 +133,6 @@
     ["sec-profil", "account.section.profile"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
-    ["sec-devices", "account.section.devices"],
-    ["sec-privacy", "account.section.privacy"],
     ["sec-data", "account.section.data"],
   ] as const;
   function aller(id: string) {
@@ -144,13 +165,25 @@
       <div class="secs">
         <Section id="sec-profil" titre={t("account.section.profile")}>
           <div class="profil">
-            <AvatarPicker grand bind:photo initiale={pseudo.trim()} onchange={photoChangee} />
+            <AvatarPicker grand bind:photo initiale={actuel().trim()} onchange={photoChangee} />
             {#if errPhoto}<p class="err" role="alert">{errPhoto}</p>{/if}
-            <form novalidate onsubmit={(e) => e.preventDefault()}>
-              <PseudoField bind:value={pseudo} {verifier} error={errPseudo} bind:el onsaisie={() => ((errPseudo = undefined), (ok = ""))} />
-              {#if ok}<p class="ok" role="status">{ok}</p>{/if}
-              <div class="actions"><Button type="submit" variant="secondary" onpress={enregistrer}>{t("account.profile.save")}</Button></div>
-            </form>
+            {#if edition}
+              <form novalidate onsubmit={(e) => e.preventDefault()} data-pseudo-edition>
+                <PseudoField bind:value={pseudo} {verifier} error={errPseudo} bind:el onsaisie={() => ((errPseudo = undefined), (ok = ""))} />
+                <div class="actions">
+                  <Button type="submit" variant="secondary" onpress={enregistrer}>{t("account.profile.save")}</Button>
+                  <Button variant="ghost" onpress={fermerEdition}>{t("common.cancel")}</Button>
+                </div>
+              </form>
+            {:else}
+              <div class="pseudo-lu" data-pseudo-lu>
+                <span class="pl-lbl">{t("account.pseudo")}</span>
+                <span class="pl-val"><bdi>{actuel()}</bdi>
+                  <IconButton label={t("account.pseudo.edit")} title={t("account.pseudo.edit")} bind:el={elCrayon} onpress={ouvrirEdition} data-pseudo-crayon><Pencil size={18} strokeWidth={1.9} /></IconButton>
+                </span>
+              </div>
+            {/if}
+            {#if ok}<p class="ok" role="status">{ok}</p>{/if}
           </div>
           <CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} />
           <p class="note">
@@ -160,8 +193,6 @@
         </Section>
         <Passkeys />
         <Recuperation />
-        <Appareils />
-        <Confidentialite />
         <Donnees />
         <div class="fin">
           <Button variant="secondary" onpress={deconnecter}>{t("account.logout")}</Button>
@@ -187,6 +218,24 @@
     display: grid;
     gap: var(--sp-3);
     min-width: 0;
+  }
+  .pseudo-lu {
+    display: grid;
+    gap: var(--sp-1);
+  }
+  .pl-lbl {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 600;
+  }
+  .pl-val {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
   }
   .note .lien {
     display: inline;

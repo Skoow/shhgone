@@ -1,4 +1,4 @@
-// « Effacer les données de cet appareil » (page Compte, suppression du compte) : ce que le site
+// Suppression du compte (account/suppression.ts) : ce que le site
 // garde dans ce navigateur, hors session du compte (account/persist.ts, oubliée à part) :
 // - les retours gardés sur les partages ouverts (storage/returns.ts, D42-22) ;
 // - les preuves de membre des salons et leur réglage « silencieux » (salon/preuve.ts) ;

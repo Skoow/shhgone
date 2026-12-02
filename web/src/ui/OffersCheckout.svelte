@@ -15,24 +15,40 @@
   // sur l'appareil AVANT la commande, puis la page hébergée du prestataire s'ouvre (redirection,
   // aucun script tiers ici). Rien n'est payé sur Shhgone.
   //
+  // Compte exigé pour acheter (D42-65, décision du propriétaire du 2 décembre) : la commande part
+  // avec la session du compte (`compte.commander`, account/session.svelte.ts), et le serveur
+  // rattache le pass au compte dès la commande. Cette page vit à deux endroits : « /pricing »
+  // (page d'information, sans le module du compte) et « /pricing/buy » (application, `compte`
+  // donné par App.svelte). Vente ouverte : sur « /pricing », « Choisir Plus » mène à
+  // « /pricing/buy?offer=plus-month » ; là, sans session, à la connexion (« ?next=plus-month »),
+  // qui ramène à l'offre choisie. Vente fermée (« Bientôt ») : le choix reste sur place.
+  //
   // Preuve anti-robot : la commande porte une preuve de travail ALTCHA
   // (défi lu et calculé dans son Worker dès que le bouton peut servir, comme les pages du compte) ;
   // aucun repli tiers ici (le pass est sur cette page).
+  import { untrack } from "svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
   import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
-  import { commander, lireOffre, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
+  import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
-  import { href } from "../app/router.svelte";
+  import { avecSuite, followLink, href, navigate, type Achat } from "../app/router.svelte";
   import { LimiteDefi, obtenirPreuve, preparerPreuve } from "../paiement/preuve";
   import { Check, Lock, Timer } from "./Icon";
 
+  /** Compte (seulement sur « /pricing/buy », avec __COMPTES__) : session ouverte, et commande avec elle. */
+  export type CompteAchat = {
+    connecte: () => boolean;
+    commander: (pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve) => Promise<{ url: string } | { erreur: ErreurCommande | "compte" }>;
+  };
   type Billing = "month" | "year";
-  // Un mois sélectionné par défaut.
-  let billing = $state<Billing>("month");
-  let chosen = $state<PaidTier | null>(null);
+  let { compte, offre = null }: { compte?: CompteAchat; offre?: Achat | null } = $props();
+  // Offre venue de « ?offer=… » (« /pricing/buy ») ; sinon un mois, rien de choisi.
+  const depart = untrack(() => offre);
+  let billing = $state<Billing>(depart?.endsWith("-year") ? "year" : "month");
+  let chosen = $state<PaidTier | null>(depart === null ? null : depart.startsWith("pro") ? "pro" : "plus");
   const uid = $props.id();
   const lang = $derived(getLang());
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
@@ -97,7 +113,24 @@
   // par « Bientôt » sur les cartes et sur le bouton (D42-45 : plus de phrase d'attente).
   let serveur = $state<OffreServeur | null>(null);
   let lue = $state(false);
-  const ferme = $derived(lue && serveur === null);
+  // Site construit sans le compte : aucun achat possible (compte exigé), « Bientôt » comme une vente fermée.
+  const ferme = $derived(lue && (serveur === null || (!compte && !__COMPTES__)));
+  /**
+   * Où mène « Choisir » quand l'offre ne se paie pas ici (vente ouverte seulement) : l'achat dans
+   * l'application (« /pricing ») ou la connexion (« /pricing/buy » sans session). null : choisie ici.
+   */
+  function ailleurs(x: PaidTier): string | null {
+    if (!lue || ferme) return null;
+    const a: Achat = `${x}-${billing}`;
+    if (!compte) return `/pricing/buy?offer=${a}`;
+    return compte.connecte() ? null : avecSuite("/account/sign-in", a);
+  }
+  function choisir(e: MouseEvent, x: PaidTier): void {
+    if (e.defaultPrevented) return; // lien « Choisir … » déjà suivi (followLink)
+    const vers = ailleurs(x);
+    if (vers === null) chosen = x;
+    else navigate(vers);
+  }
   // Une offre déjà gardée sur cet appareil (lecture locale seulement, aucune requête) : lien vers
   // sa page (état, note de vente).
   let mien = $state(false);
@@ -133,7 +166,7 @@
   // Raison dite sous le bouton : l'offre à choisir d'abord, puis le blocage.
   const pourquoi = $derived(serveur !== null && chosen === null ? t("offers.summary.pick") : blocage);
   let busy = $state(false);
-  let erreur = $state<ErreurCommande | "stockage" | null>(null);
+  let erreur = $state<ErreurCommande | "compte" | "stockage" | null>(null);
   // Preuve calculée à l'avance, dès que rien n'empêche plus de payer.
   $effect(() => {
     if (chosen !== null && blocage === null) preparerPreuve();
@@ -141,7 +174,7 @@
   let going = $state(false);
 
   async function payer(): Promise<void> {
-    if (chosen === null || blocage !== null || busy) return;
+    if (chosen === null || blocage !== null || busy || !compte) return;
     busy = true;
     erreur = null;
     try {
@@ -165,7 +198,7 @@
         erreur = "stockage";
         return;
       }
-      const r = await commander(g.pass, { offre: chosen, jours, moyen: MOYEN, renonciation: waiver }, preuve);
+      const r = await compte.commander(g.pass, { offre: chosen, jours, moyen: MOYEN, renonciation: waiver }, preuve);
       if ("url" in r) {
         going = true;
         location.assign(r.url);
@@ -179,7 +212,7 @@
   }
 </script>
 
-<div class="co" data-checkout>
+<div class="co" data-checkout data-vente={lue ? (ferme ? "fermee" : "ouverte") : undefined}>
   <div class="top">
     {#if mien}
       <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{t("offers.mine.link")}</a></p>
@@ -205,7 +238,7 @@
           <!-- Toute la carte choisit l'offre : clic n'importe où ; le clavier passe par le bouton
                radio du bas de la carte (« Choisir Plus »). -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class={["card", x, { on: chosen === x, pickable: x !== "free" }]} data-tier={x} onclick={x === "free" ? undefined : () => (chosen = x)}>
+          <div class={["card", x, { on: chosen === x, pickable: x !== "free" }]} data-tier={x} onclick={x === "free" ? undefined : (e) => choisir(e, x)}>
             {#if x === "plus"}<span class="badge">{t("offers.badge.plus")}</span>{/if}
             <p class="nm">{name(x)}{#if x !== "free" && ferme}<span class="sbadge" data-soon>{t("offers.soon")}</span>{/if}</p>
             {#if x === "free"}
@@ -221,10 +254,16 @@
               <span class="cta cur"><span class="cap">{x === detenue ? t("offers.free.now") : "\u00a0"}</span></span>
             {:else}
               {@const tier = x}
-              <label class="cta pick">
-                <input type="radio" name="{uid}-tier" value={tier} bind:group={chosen} />
-                {#if chosen === tier}<Check size={16} strokeWidth={3} aria-hidden="true" />{t("offers.picked", { tier: name(tier) })}{:else}{t("offers.pick", { tier: name(tier) })}{/if}
-              </label>
+              {@const vers = ailleurs(tier)}
+              {#if vers !== null}
+                <!-- Vente ouverte, offre payée ailleurs (achat dans l'application, ou connexion d'abord). -->
+                <a class="cta pick" href={href(vers)} onclick={(e) => followLink(e, vers)} data-pick-link>{t("offers.pick", { tier: name(tier) })}</a>
+              {:else}
+                <label class="cta pick">
+                  <input type="radio" name="{uid}-tier" value={tier} bind:group={chosen} />
+                  {#if chosen === tier}<Check size={16} strokeWidth={3} aria-hidden="true" />{t("offers.picked", { tier: name(tier) })}{:else}{t("offers.pick", { tier: name(tier) })}{/if}
+                </label>
+              {/if}
             {/if}
           </div>
         {/each}
@@ -276,7 +315,7 @@
         {ferme ? t("offers.soon") : going ? t("offers.going", { who }) : t("offers.continue", { who })}
       </button>
       {#if erreur}
-        <p class="err" role="alert" data-pay-error>{erreur === "maintenance" ? texteBandeau() || t("offers.err.maintenance") : t(`offers.err.${erreur}`)}</p>
+        <p class="err" role="alert" data-pay-error>{erreur === "maintenance" ? texteBandeau() || t("offers.err.maintenance") : t(`offers.err.${erreur}`)}{#if erreur === "compte" && chosen}{" "}<a href={href(avecSuite("/account/sign-in", `${chosen}-${billing}`))}>{t("offers.err.compte.link")}</a>{/if}</p>
       {:else if creationsFermees()}
         <p class="err" data-pay-maintenance>{texteBandeau()}</p>
       {/if}
@@ -437,6 +476,29 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
+  /* Couleur de chaque colonne (D42-65, demande du propriétaire du 2 décembre) : Gratuit dans son
+     gris, Plus en bleu ciel, Pro en bleu profond ; contour (--col, épaisseur --col-w) et fond
+     teinté (--col-bg) sur toute la hauteur, de la carte (en-tête) à la dernière ligne du
+     comparatif. Plus reste au premier plan : contour double, teinte plus forte, pastille
+     « Conseillé ». Textes sur ces fonds : contraste AA (tokens.test.ts pour --plus et --pro). */
+  .free {
+    --col: rgb(166 174 189 / 0.42);
+    --col-top: rgb(166 174 189 / 0.1);
+    --col-bg: rgb(166 174 189 / 0.04);
+    --col-w: 1px;
+  }
+  .plus {
+    --col: rgb(62 193 245 / 0.8);
+    --col-top: rgb(62 193 245 / 0.17);
+    --col-bg: rgb(62 193 245 / 0.07);
+    --col-w: 2px;
+  }
+  .pro {
+    --col: rgb(92 128 255 / 0.62);
+    --col-top: rgb(92 128 255 / 0.13);
+    --col-bg: rgb(92 128 255 / 0.05);
+    --col-w: 1px;
+  }
   .card {
     position: relative;
     display: grid;
@@ -445,26 +507,16 @@
     min-width: 0;
     padding: var(--sp-5) var(--sp-4) var(--sp-4);
     border-radius: 20px 20px 0 0;
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 90%);
-    /* Contour de la colonne (haut et côtés ici, côtés puis bas dans le comparatif) : gris discret
-       pour Gratuit et Pro, bleu pour Plus (D42-45 : les trois colonnes sont fermées jusqu'en bas). */
+    background: linear-gradient(180deg, var(--col-top), var(--col-bg) 90%);
+    /* Contour de la colonne : haut et côtés ici, côtés puis bas dans le comparatif (D42-45 : les
+       trois colonnes sont fermées jusqu'en bas). */
     box-shadow:
-      inset 1px 0 0 var(--hair-2),
-      inset -1px 0 0 var(--hair-2),
-      inset 0 1px 0 var(--hair-2);
+      inset var(--col-w) 0 0 var(--col),
+      inset calc(-1 * var(--col-w)) 0 0 var(--col),
+      inset 0 var(--col-w) 0 var(--col);
     transition:
       background-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
-  }
-  .card.plus {
-    background: linear-gradient(180deg, rgb(62 193 245 / 0.13), rgb(62 193 245 / 0.03) 90%);
-    box-shadow:
-      inset 1px 0 0 rgb(62 193 245 / 0.5),
-      inset -1px 0 0 rgb(62 193 245 / 0.5),
-      inset 0 1px 0 rgb(62 193 245 / 0.5);
-  }
-  .card.pro {
-    background: linear-gradient(180deg, rgb(92 128 255 / 0.1), transparent 90%);
   }
   .card.pickable {
     cursor: pointer;
@@ -510,6 +562,9 @@
     margin: 0;
     font-size: 1.0625rem;
     font-weight: 700;
+  }
+  .free .nm {
+    color: var(--text-2);
   }
   .plus .nm {
     color: var(--plus);
@@ -591,6 +646,16 @@
     box-shadow: none;
     color: #04121b;
   }
+  .pro .pick {
+    box-shadow: inset 0 0 0 1px var(--pro-line);
+  }
+  a.pick {
+    text-decoration: none;
+  }
+  a.pick:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .card.on .pick {
     background: var(--accent);
     box-shadow: none;
@@ -651,29 +716,22 @@
     font-size: 0.875rem;
     font-weight: 650;
   }
-  /* Contour des colonnes, dans la suite des cartes : --col est la couleur du trait (gris discret
-     pour Gratuit et Pro, bleu pour Plus). */
-  .cmp td.free,
-  .cmp td.pro {
-    --col: var(--hair-2);
-  }
-  .cmp td.plus {
-    --col: rgb(62 193 245 / 0.5);
-    background: rgb(62 193 245 / 0.04);
-  }
+  /* Contour et fond des colonnes, dans la suite des cartes (--col, --col-w, --col-bg : .free,
+     .plus, .pro plus haut). */
   .cmp td {
+    background: var(--col-bg);
     box-shadow:
-      inset 1px 0 0 var(--col),
-      inset -1px 0 0 var(--col);
+      inset var(--col-w) 0 0 var(--col),
+      inset calc(-1 * var(--col-w)) 0 0 var(--col);
   }
   /* Les colonnes restent ouvertes entre deux groupes (la ligne de groupe n'a qu'une cellule) ;
      la dernière ligne les ferme. */
   .cmp tbody:last-of-type tr:last-child td {
     border-radius: 0 0 20px 20px;
     box-shadow:
-      inset 1px 0 0 var(--col),
-      inset -1px 0 0 var(--col),
-      inset 0 -1px 0 var(--col);
+      inset var(--col-w) 0 0 var(--col),
+      inset calc(-1 * var(--col-w)) 0 0 var(--col),
+      inset 0 calc(-1 * var(--col-w)) 0 var(--col);
   }
   .cmp td.no {
     color: var(--text-3);
@@ -687,6 +745,9 @@
     border-block-start: 0;
     font-size: var(--fs-small);
     font-weight: 700;
+  }
+  .chd th.free {
+    color: var(--text-2);
   }
   .chd th.plus {
     color: var(--plus);
@@ -933,10 +994,7 @@
       border-radius: 20px;
     }
     .card {
-      box-shadow: inset 0 0 0 1px var(--hair-2);
-    }
-    .card.plus {
-      box-shadow: inset 0 0 0 1px rgb(62 193 245 / 0.5);
+      box-shadow: inset 0 0 0 var(--col-w) var(--col);
     }
     .card.on {
       box-shadow: inset 0 0 0 2px var(--accent);

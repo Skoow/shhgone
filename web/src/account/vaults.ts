@@ -76,11 +76,14 @@ export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: 
 // --- Contenu ---------------------------------------------------------------------------------
 
 /**
- * Réglages du compte (§21.15.4 ; ceux de l'appareil seul, comme « Rester connecté », n'y sont pas).
+ * Réglages du compte (§21.15.4 ; ceux de l'appareil seul n'y sont pas).
  * `garder_salons` et `garder_recus` (« Garder les liens que j'ouvre ») retirés avec l'historique
  * local des liens (25 novembre, spec §33) : un coffre ancien qui les porte est lu sans erreur
  * (champ inconnu ignoré) et réécrit sans eux.
  */
+// `proposer_profil` : plus de réglage depuis le 2 décembre (D42-65 : pseudo et photo toujours
+// proposés dans les salons) ; toujours écrit `true` (forme du coffre inchangée, vecteurs communs
+// compte-v3.json et apps, D42-20) ; une valeur `false` d'un ancien coffre est lue sans effet.
 export type Reglages = { proposerProfil: boolean };
 export const REGLAGES_DEFAUT: Reglages = { proposerProfil: true };
 
@@ -130,13 +133,12 @@ function lireJson(b: Uint8Array): Record<string, unknown> {
 export function profilEnJson(p: Profil): Bytes {
   if (typeof p.pseudo !== "string" || p.pseudo === "" || !LANGUES.includes(p.langue)) throw new Error("profil_invalide");
   if (p.photo !== null && p.photo.length > PHOTO_MAX) throw new Error("photo_trop_grande");
-  const r = p.reglages;
   return enc({
     v: 1,
     pseudo: p.pseudo,
     photo: p.photo === null ? null : b64u(p.photo as Bytes),
     langue: p.langue,
-    reglages: { proposer_profil: r.proposerProfil === true },
+    reglages: { proposer_profil: true },
     pass: typeof p.pass === "string" ? p.pass : null,
   });
 }

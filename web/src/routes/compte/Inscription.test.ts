@@ -85,7 +85,7 @@ describe("inscription par passkey", () => {
     expect(texte()).not.toMatch(/e-mail\b.*Adresse|Mot de passe/);
   });
 
-  it("pseudo vérifié pendant la saisie : « Disponible » / « Ce pseudo n'est pas disponible » ; pris : refus avant la feuille", async () => {
+  it("pseudo vérifié pendant la saisie : « Disponible » / « Ce pseudo est déjà pris » ; pris : refus avant la feuille", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const etat = () => document.querySelector("[data-field-status]")?.getAttribute("data-field-status") ?? null;
     try {
@@ -111,10 +111,10 @@ describe("inscription par passkey", () => {
       // Pris : croix dans le champ, raison visible et reliée au champ.
       expect(etat()).toBe("ko");
       expect(document.querySelector("[data-dispo]")!.textContent).toBe("");
-      expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
+      expect(erreurDe("Pseudo")).toBe("Ce pseudo est déjà pris");
       await presser("Créer avec une passkey");
       expect(C.creerPasskey).not.toHaveBeenCalled();
-      expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
+      expect(erreurDe("Pseudo")).toBe("Ce pseudo est déjà pris");
     } finally {
       vi.useRealTimers();
     }
@@ -131,7 +131,7 @@ describe("inscription par passkey", () => {
       expect(document.querySelector("[data-field-status]")!.getAttribute("data-field-status")).toBe("ko");
       // La règle non tenue est barrée dans la liste reliée au champ, sans requête.
       expect(champ("Pseudo").getAttribute("aria-invalid")).toBe("true");
-      expect(document.querySelector("[data-regle=caracteres]")!.getAttribute("data-etat")).toBe("ko");
+      expect(document.querySelector("[data-regle=lettres]")!.getAttribute("data-etat")).toBe("ko");
       expect(C.pseudoLibre).not.toHaveBeenCalled();
       await presser("Créer avec une passkey");
       expect(C.creerPasskey).not.toHaveBeenCalled();
@@ -150,6 +150,11 @@ describe("inscription par passkey", () => {
     expect([...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent)).toEqual(CLE.split("-"));
     expect(bouton("Copier")).toBeTruthy();
     expect(bouton("Télécharger (.txt)")).toBeTruthy();
+    // « Copier » dans le champ de la clé ; « Télécharger » juste dessous (2 décembre, D42-65).
+    const champ = document.querySelector("[data-cle-champ]")!;
+    expect(champ.contains(bouton("Copier"))).toBe(true);
+    expect(champ.contains(bouton("Télécharger (.txt)"))).toBe(false);
+    expect(champ.compareDocumentPosition(bouton("Télécharger (.txt)")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Demande du 25 novembre : « Je l'ai notée » grisé (aria-disabled, focalisable) tant que la clé
     // n'a été ni copiée ni téléchargée ; cliqué quand même : la raison (role=status), focus sur « Copier ».
     const note = bouton("Je l'ai notée");
@@ -175,9 +180,16 @@ describe("inscription par passkey", () => {
     await presser("Je l'ai notée");
     saisir(LG, "cd34");
     await presser("Terminer");
-    expect(C.terminerInscription).toHaveBeenCalledWith(true); // « Rester connecté » coché d'office
+    expect(C.terminerInscription).toHaveBeenCalledWith(); // session toujours gardée (D42-65)
     expect(texte()).toContain("Compte créé.");
-    expect(texte()).toContain("Vous restez connecté sur cet appareil.");
+    expect(texte()).not.toMatch(/Rester connecté|sur cette page seulement/);
+    // Écran final (D42-65) : sans barre d'étapes, centré ; connecté sur cet appareil ;
+    // « Continuer » mène à l'accueil.
+    expect(document.querySelector("[data-etapes]")).toBeNull();
+    expect(document.querySelector("[data-fin-inscription]")).not.toBeNull();
+    expect(document.querySelector("[data-session-note]")!.textContent).toBe("Vous êtes connecté sur cet appareil.");
+    // « Continuer » : l'accueil (apresConnexion(null, "/"), router.test.ts).
+    expect(document.querySelector("[data-fin-inscription] .actions")!.textContent).toContain("Continuer");
   });
 
   it("deuxième confirmation quand le gestionnaire annonce PRF sans le rendre", async () => {
@@ -240,9 +252,11 @@ describe("inscription sur ordinateur", () => {
 
   it("écran : « Créer avec mon téléphone » (parcours hybride), consigne du QR mise en avant, Bluetooth expliqué, aucun repli « cet ordinateur »", async () => {
     await monter(Inscription);
-    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Scannez le code avec l'appareil photo de votre téléphone");
-    expect(texte()).toContain("gardez le Bluetooth activé sur le téléphone et sur cet ordinateur");
-    expect(texte()).toContain("La passkey est créée et reste sur le téléphone");
+    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
+    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
+    expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
+    expect(document.querySelector("[data-indice-suite]")!.textContent).toBe("Pas de Bluetooth\u202f? Créez le compte depuis votre téléphone.");
     expect(() => bouton("Créer avec une passkey")).toThrow();
     expect(() => bouton("Créer avec cet ordinateur")).toThrow();
     expect(document.querySelector("[data-autre]")).toBeNull();
@@ -337,7 +351,7 @@ describe("inscription sur ordinateur : chemin retenu ignoré", () => {
     C.parcoursRetenu.mockResolvedValue("local");
     await monter(Inscription);
     await attendre();
-    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
+    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
     expect(bouton("Créer avec mon téléphone").getAttribute("type")).toBe("submit");
     expect(() => bouton("Créer avec cet ordinateur")).toThrow();
     saisir("Pseudo", "Lea");

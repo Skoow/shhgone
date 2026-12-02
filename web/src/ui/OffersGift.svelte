@@ -87,7 +87,7 @@
     void verifier();
   });
 
-  // Compte ouvert (tout de suite, ou une fois « Rester connecté » relu au démarrage) : le pass
+  // Compte ouvert (tout de suite, ou une fois la session gardée relue au démarrage) : le pass
   // part dans le coffre privé. Sans compte : à la prochaine connexion ou inscription.
   $effect(() => {
     if (!range || !compte?.connecte() || dansCompte !== "rien") return;

@@ -130,7 +130,7 @@ describe("règles de sources", () => {
   });
   // Conception compte §8.5, §9, §15 : web/src/account/ est le seul détenteur du jeton
   // de session, de K_compte et de s_profil. Une seule couche réseau (account/api.ts) : X-Shh-Session
-  // n'est écrit que là ; la base `shhdrop-compte` (« Rester connecté », exception écrite, chiffrée
+  // n'est écrit que là ; la base `shhdrop-compte` (session gardée, exception écrite, chiffrée
   // par une clé non extractible) n'est nommée et lue que par account/persist.ts ; aucun cookie.
   it("compte : X-Shh-Session seulement dans account/api.ts, seul fichier du compte qui fait des requêtes", () => {
     expect(offenders(/X-Shh-Session/i, (r) => r !== "account/api.ts")).toEqual([]);
@@ -199,7 +199,7 @@ describe("règles de sources", () => {
     const geste = cx.slice(cx.search(/async function connecter\(/));
     const avantSc = geste.slice(0, geste.search(/seConnecter\(/));
     expect(avantSc.replace(/await $/, "")).not.toMatch(/preuve\(|obtenirPreuve|fetch|preparer[A-Z]|await /);
-    expect(geste).toMatch(/seConnecter\(rester, parcours, preuve\)/);
+    expect(geste).toMatch(/seConnecter\(parcours, preuve\)/);
   });
   it("compte : s_profil et K_compte seulement dans account/", () => {
     expect(offenders(/s_profil|sProfil|kCompte|K_compte/, (r) => !r.startsWith("account/") && !r.startsWith("engine/"))).toEqual([]);

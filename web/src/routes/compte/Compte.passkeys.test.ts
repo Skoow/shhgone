@@ -67,10 +67,13 @@ afterEach(() => {
 });
 
 describe("paramètres", () => {
-  it("sections : Passkeys et Clé de récupération ; plus d'adresse, de mot de passe ni de double authentification", async () => {
+  it("sections : Appareils et passkeys (une seule section, connexions ouvertes dedans) et Clé de récupération ; plus d'adresse, de mot de passe ni de double authentification", async () => {
     await monter(Compte);
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(titres).toContain("Passkeys");
+    expect(titres).toContain("Appareils et passkeys");
+    expect(titres).not.toContain("Appareils");
+    expect(titres).not.toContain("Passkeys");
+    expect(document.querySelector("#sec-passkeys")!.closest("section")!.querySelector("[data-connexions]")).not.toBeNull();
     expect(titres).toContain("Clé de récupération");
     expect(texte()).not.toMatch(/Adresse e-mail|Mot de passe|Double authentification/);
     expect(C.preparerReauth).toHaveBeenCalled(); // geste de confirmation sans requête avant
@@ -84,19 +87,22 @@ describe("paramètres", () => {
     expect(texte()).not.toMatch(/Langue du site|English/);
   });
 
-  it("passkeys : libellé, mois, « liée à cet appareil », « ouvre vos données », « cette passkey »", async () => {
+  it("passkeys : libellé, mois, « liée à cet appareil », « ouvre vos données », « Utilisée ici » (badge neutre)", async () => {
     await monter(Compte);
-    expect(texte()).toContain("iPhoneCette passkey");
+    expect(texte()).toContain("iPhoneUtilisée ici");
+    expect(texte()).not.toContain("Cette passkey");
     expect(texte()).toContain("Ajoutée en novembre 2026 · ouvre vos données");
     expect(texte()).toContain("Passkey sans nom");
     expect(texte()).toContain("Ajoutée en novembre 2026 · liée à cet appareil");
   });
 
-  it("une seule passkey : pas de « Retirer » ; toutes liées à un appareil : bandeau", async () => {
+  it("une seule passkey : « Retirer » désactivé, la raison à côté ; toutes liées à un appareil : bandeau", async () => {
     C.listePasskeys.mockResolvedValue([PK({ synchronisable: false })]);
     await monter(Compte);
     expect(() => bouton("Retirer iPhone")).toThrow();
-    expect(texte()).toContain("Ajoutez d'abord une autre passkey");
+    const r = document.querySelector<HTMLButtonElement>("[data-retirer-seule]")!;
+    expect(r.disabled).toBe(true);
+    expect(document.getElementById(r.getAttribute("aria-describedby")!)!.textContent).toBe("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
     expect(texte()).toContain("Chacune de vos passkeys ne marche que sur son appareil");
   });
 
@@ -155,29 +161,24 @@ describe("suppression du compte", () => {
   }
   const AB = (o: object = {}) => ({ id: "p1", offre: "plus", fin: "2026-12-27", offert: false, ...o });
 
-  it("geste de passkey (session récente), puis suppression ; fenêtre « Supprimer définitivement votre compte ? » ; données de l'appareil toujours effacées, sans case ; fin : supprimer la passkey du gestionnaire", async () => {
+  it("deux étapes (D42-65) : un seul écran dit ce qui part et ce qui ne peut pas être garanti ; « Confirmer la suppression de mon compte » : geste de passkey puis suppression ; données de l'appareil toujours effacées ; fin : supprimer la passkey du gestionnaire", async () => {
     C.supprimerTout.mockImplementation(() => fin());
     await monter(Compte);
     await presser("Supprimer le compte");
     expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
-    expect(texte()).not.toMatch(/Mot de passe|adresse bannie|service d'envoi des codes/);
-    // Plus de case « Effacer aussi les données de cet appareil » (28 novembre) : toujours effacées.
+    expect(texte()).toContain("Cette action ne peut pas être annulée.");
+    expect(texte()).toContain("fermés pour tous leurs membres");
+    expect(document.querySelector("[data-delete-device]")!.textContent).toContain("Toutes les données du site sur cet appareil sont aussi effacées");
+    expect(texte()).toContain("Ce qui ne peut pas être garanti");
+    expect(texte()).not.toMatch(/Mot de passe|adresse bannie|service d'envoi des codes|[Tt]éléchargement/);
+    // Plus de case ni de fenêtre de confirmation.
     expect(document.querySelector("input[type=checkbox]")).toBeNull();
-    await presser("Supprimer définitivement");
-    const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
-    expect(document.querySelector("[role=dialog] h2, dialog h2")?.textContent ?? d).toContain("Supprimer définitivement votre compte");
-    // Liste courte de ce qui part ; plus aucune mention des téléchargements (D42-33).
-    const items = [...document.querySelectorAll("[data-delete-dialog] li")].map((x) => x.textContent!.trim());
-    expect(items[0]).toBe("votre compte, votre pseudo et vos appareils connectés\u202f;");
-    expect(items.at(-1)).toBe("toutes les données du site sur cet appareil, Mes partages compris.");
-    expect(items.length).toBeLessThanOrEqual(3);
-    expect(d).toContain("Cette action ne peut pas être annulée.");
-    expect(d).not.toMatch(/[Tt]éléchargement/);
+    expect(texte()).not.toContain("Supprimer définitivement");
     // Sans offre payée, rien sur une offre ni sur un remboursement.
     expect(document.querySelector("[data-delete-sub]")).toBeNull();
-    expect(document.querySelector("[data-delete-refund]")).toBeNull();
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
-    await presser("Supprimer mon compte");
+    await presser("Confirmer la suppression de mon compte");
+    expect(document.querySelector("[data-confirm-dialog]")).toBeNull();
     expect(C.confirmerParPasskey).toHaveBeenCalled();
     expect(C.supprimerTout).toHaveBeenCalledWith();
     expect(texte()).toContain("Compte supprimé.");
@@ -188,8 +189,7 @@ describe("suppression du compte", () => {
     C.confirmerParPasskey.mockRejectedValue(new Error("annule"));
     await monter(Compte);
     await presser("Supprimer le compte");
-    await presser("Supprimer définitivement");
-    await presser("Supprimer mon compte");
+    await presser("Confirmer la suppression de mon compte");
     expect(C.supprimerTout).not.toHaveBeenCalled();
     expect(document.querySelector("[role=alert]")).toBeNull();
   });
@@ -197,36 +197,28 @@ describe("suppression du compte", () => {
   it("« Annuler » : rien n'est demandé ni supprimé", async () => {
     await monter(Compte);
     await presser("Supprimer le compte");
-    await presser("Supprimer définitivement");
     await presser("Annuler");
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
     expect(C.supprimerTout).not.toHaveBeenCalled();
   });
 
   // Décision du 28 novembre : l'offre payée part toujours avec le compte (pass révoqué ; rien
-  // d'autre à arrêter, D42-44) ; date de fin = veille de `fin` (exclue) ; une période commencée
-  // est due : « Aucun remboursement possible. », dernière ligne.
-  it("offre payée : « Votre offre Plus, valable jusqu'au…, est perdue : elle s'arrête aujourd'hui », « Aucun remboursement possible. » en dernier ; ni abonnement ni renouvellement", async () => {
+  // d'autre à arrêter, D42-44) ; date de fin = veille de `fin` (exclue) ; sans remboursement.
+  it("offre payée : « Votre offre Plus, valable jusqu'au…, est perdue […], sans remboursement », dite une fois ; ni abonnement ni renouvellement", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
     await monter(Compte);
     await presser("Supprimer le compte");
-    expect(document.querySelector("[data-delete-sub-item]")!.textContent).toContain("Votre offre Plus\u202f: désactivée sur notre serveur et perdue, sans remboursement\u202f; elle ne marche plus sur aucun de vos appareils.");
-    // Plus de bloc « Votre offre » à part sur la page.
-    expect(document.querySelector("[data-delete-subs]")).toBeNull();
-    await presser("Supprimer définitivement");
-    const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
+    const d = texte().replace(/\s+/g, " ");
     expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui sur tous vos appareils, sans remboursement.");
+    expect(d.split("Votre offre Plus").length - 1).toBe(1);
     expect(d).not.toMatch(/renouvellement|abonnement|prélèvement/);
-    expect(texte()).not.toMatch(/renouvellement|abonnement/);
-    expect(d).toMatch(/Cette action ne peut pas être annulée\. ?Aucun remboursement possible\. ?Annuler ?Supprimer mon compte$/);
   });
 
   it("accès offert sans date connue ici : perdu, ni remboursement ni renouvellement", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "pro", fin: null, offert: true })]);
     await monter(Compte);
     await presser("Supprimer le compte");
-    await presser("Supprimer définitivement");
-    const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
+    const d = document.querySelector("[data-delete-sub]")!.textContent!.replace(/\s+/g, " ");
     expect(d).toContain("Votre accès offert Pro est perdu : il s'arrête aujourd'hui.");
     expect(d).not.toContain("remboursement");
     expect(d).not.toContain("renouvellement");
@@ -244,8 +236,7 @@ describe("suppression du compte", () => {
     });
     await monter(Compte);
     await presser("Supprimer le compte");
-    await presser("Supprimer définitivement");
-    await presser("Supprimer mon compte");
+    await presser("Confirmer la suppression de mon compte");
     expect(document.querySelector("[data-delete-error]")!.textContent).toContain("Votre offre n'a pas pu être désactivée");
     expect(document.querySelector("[data-delete-error]")!.textContent).toContain("Rien n'a été supprimé");
     expect(texte()).not.toContain("Compte supprimé.");
@@ -265,7 +256,8 @@ describe("passkeys sur ordinateur", () => {
     C.ajouterPasskey.mockResolvedValue("sans_prf");
     await monter(Compte);
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Scannez-le avec l'appareil photo de votre téléphone, puis confirmez sur le téléphone ; gardez le Bluetooth activé sur les deux appareils."); // espace fine ramenée à une espace par texte()
+    expect(texte()).toContain("Utilisez votre téléphone");
+    expect(texte()).toContain("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
     expect(texte()).toContain("Téléphone ajouté.");
@@ -278,8 +270,8 @@ describe("passkeys sur ordinateur", () => {
     expect(() => bouton("Ajouter une passkey")).toThrow();
     expect(bouton("Ajouter mon téléphone")).toBeTruthy();
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
-    expect(texte()).toContain("gardez le Bluetooth activé sur les deux appareils");
+    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
+    expect(texte()).toContain("Bluetooth activé sur les deux appareils");
   });
 });
 

@@ -2,7 +2,7 @@
 // un faux serveur en mémoire et un faux authentificateur (passkey.test-helper.ts) : inscription
 // (PRF à la création, deuxième geste, sans PRF), connexion (enveloppes essayées une à une),
 // repli par la clé locale ou la clé de récupération, réparation des enveloppes, passkeys,
-// nouvelle clé, coffres, « Rester connecté », déconnexion qui efface tout (clé locale comprise).
+// nouvelle clé, coffres, session gardée sur l'appareil (toujours, D42-65), déconnexion qui efface tout (clé locale comprise).
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
@@ -17,6 +17,7 @@ import { FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
 import * as C from "./session.svelte";
 import { garder, garderEtat, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
 import { passEnEntree } from "./pass";
+import { effacer as effacerCompteAppareil } from "./persist";
 import { formulesDisponibles } from "../paiement/jetons";
 import { memoryBackend } from "../storage/idb";
 import { configurerPartages, garderPartage, retirerPartage, tousLesPartages } from "../storage/partages.svelte";
@@ -69,12 +70,12 @@ afterEach(async () => {
 });
 
 /** Inscription complète ; rend la clé de récupération affichée. */
-async function inscription(pseudo = "Lea", persistante = false): Promise<string> {
+async function inscription(pseudo = "Lea"): Promise<string> {
   await C.preparerInscription(PREUVE);
   const r = await C.creerPasskey(pseudo, "fr");
   if (r === "second") await C.deuxiemeGeste();
   const cle = C.cleAffichee();
-  await C.terminerInscription(persistante);
+  await C.terminerInscription();
   return cle;
 }
 const compte = () => [...srv.comptes.values()][0]!;
@@ -130,9 +131,11 @@ describe("inscription par passkey", () => {
     expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 1)).pseudo).toBe("Lea");
     expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 1)).salons).toEqual([]);
     expect(await ouvrirEtiquette(cles.etiquette, c.h, lienPasskey(p.id), unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · ordinateur"); // lié à sa passkey (CETQ2)
-    // Sans « Rester connecté » (la passkey ouvre les données) : ni session, ni clé sur l'appareil ;
-    // seulement les plus grands gen vus (D42-43).
-    expect(gardes()).toEqual(["gens"]);
+    // Session toujours gardée (D42-65), chiffrée ; la passkey ouvre les données : aucune clé
+    // locale ; les plus grands gen vus (D42-43).
+    expect(gardes().sort()).toEqual(["gens", "session"]);
+    // Chaque ouverture de session est demandée persistante au serveur.
+    expect((srv.requetes.find((r) => r.path.endsWith("signup/finish"))!.body as { persistante: boolean }).persistante).toBe(true);
   });
 
   it("PRF seulement annoncé : deuxième geste, l'enveloppe est faite", async () => {
@@ -141,7 +144,7 @@ describe("inscription par passkey", () => {
     expect(await C.creerPasskey("Lea", "fr")).toBe("second");
     auth.o.prf = "creation";
     expect(await C.deuxiemeGeste()).toBe(true);
-    await C.terminerInscription(false);
+    await C.terminerInscription();
     expect(compte().passkeys[0]!.envs).toHaveLength(1);
     expect(C.account.cleLocale).toBe(false);
     rienDePrf();
@@ -157,12 +160,12 @@ describe("inscription par passkey", () => {
     // Rechargement : la passkey connecte, la clé locale ouvre les données, sans clé de récupération.
     recharger();
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(C.account.cleLocale).toBe(true);
     // Déconnexion : clé locale effacée ; la connexion suivante demande la clé de récupération.
     await C.seDeconnecter();
     expect([...idb.raw().keys()]).toEqual([]);
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(C.cleRequise()).toBe(true);
   });
 
@@ -192,7 +195,7 @@ describe("inscription par passkey", () => {
     await C.creerPasskey("Lea", "fr");
     expect(await C.abandonnerInscription()).toBe(true);
     expect(signalees).toEqual([{ rpId: "shh.test", credentialId: b64u(auth.passkeys[0]!.id) }]);
-    await expect(C.terminerInscription(false)).rejects.toThrow("aucune_etape");
+    await expect(C.terminerInscription()).rejects.toThrow("aucune_etape");
   });
 
   it("pseudoLibre : pendant l'inscription par l'étape, ensuite par la session ; réservé : jamais libre, sans requête", async () => {
@@ -202,7 +205,7 @@ describe("inscription par passkey", () => {
     expect(await C.pseudoLibre("Support")).toBe(false);
     expect(srv.requetes.length).toBe(n);
     await C.creerPasskey("Lea", "fr");
-    await C.terminerInscription(false);
+    await C.terminerInscription();
     expect(await C.pseudoLibre("LEA")).toBe(false);
     const last = srv.requetes.at(-1)!;
     expect(last.headers["X-Shh-Session"]).toBeTruthy();
@@ -217,7 +220,7 @@ describe("1Password et sorties PRF non conformes", () => {
       await inscription();
       expect(compte().passkeys[0]!.envs).toHaveLength(1);
       recharger();
-      expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+      expect(await C.seConnecter("defaut", P)).toBe("ouvert");
       expect(C.account.cleLocale).toBe(false);
       rienDePrf();
     });
@@ -239,10 +242,10 @@ describe("connexion et réparation des enveloppes", () => {
     recharger();
     await C.preparerConnexion();
     const n = srv.requetes.length;
-    expect(await C.seConnecter(true, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(srv.requetes[n]!.path).toBe("/api/account/signin/finish"); // aucune requête avant le geste
     expect(C.account.profil?.pseudo).toBe("Lea");
-    expect(C.account.persistante).toBe(true);
+    expect(gardes()).toContain("session");
     expect(srv.requetes.some((r) => r.path.endsWith("passkeys/envelope"))).toBe(false);
     rienDePrf();
   });
@@ -254,7 +257,7 @@ describe("connexion et réparation des enveloppes", () => {
     auth.o.prf = "creation";
     auth.passkeys[0]!.secret = new Uint8Array(32).fill(3) as Bytes;
     recharger();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     const p = compte().passkeys[0]!;
     expect(p.envs).toHaveLength(1);
     const kc = await ouvrirEnveloppesPrf(auth.sortie(auth.passkeys[0]!, await entreePrf())!, compte().h, auth.passkeys[0]!.id, p.envs.map(unb64u));
@@ -262,7 +265,7 @@ describe("connexion et réparation des enveloppes", () => {
     expect(C.account.cleLocale).toBe(false);
     // Sans la clé locale, la connexion suivante s'ouvre par l'enveloppe.
     await C.seDeconnecter();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(C.cleRequise()).toBe(false);
     rienDePrf();
   });
@@ -271,7 +274,7 @@ describe("connexion et réparation des enveloppes", () => {
     const texte = await inscription();
     await C.seDeconnecter();
     auth.changerSortie(auth.passkeys[0]!); // iCloud en QR, autre version d'iOS
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(C.account.etat).toBe("absent");
     const avant = compte().passkeys[0]!.envs.length;
     expect(await C.ouvrirAvecCle(texte.toLowerCase(), P)).toBe("posee");
@@ -288,7 +291,7 @@ describe("connexion et réparation des enveloppes", () => {
     expect([...srv.sessions.values()].filter((s) => s.parRecup)).toHaveLength(1);
     // La connexion suivante s'ouvre sans la clé.
     await C.seDeconnecter();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     rienDePrf();
   });
 
@@ -297,7 +300,7 @@ describe("connexion et réparation des enveloppes", () => {
     await C.seDeconnecter();
     srv.reglages.enveloppesMax = 1; // plein
     auth.changerSortie(auth.passkeys[0]!);
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(await C.ouvrirAvecCle(texte, P)).toBe("plein");
     expect(C.account.etat).toBe("ouvert");
     expect(C.account.cleLocale).toBe(true);
@@ -313,7 +316,7 @@ describe("connexion et réparation des enveloppes", () => {
     await C.seDeconnecter();
     brancher(authLea);
     authLea.changerSortie(authLea.passkeys[0]!);
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     await expect(C.ouvrirAvecCle(cleBob, P)).rejects.toThrow("cle_autre_compte");
     expect(C.account.etat).toBe("absent");
   });
@@ -329,7 +332,7 @@ describe("connexion et réparation des enveloppes", () => {
     await inscription();
     await C.seDeconnecter();
     auth.changerSortie(auth.passkeys[0]!);
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(srv.sessions.size).toBe(1);
     await C.annulerCle();
     expect(srv.sessions.size).toBe(0);
@@ -341,9 +344,9 @@ describe("récupération et nouvelle clé", () => {
   it("par la clé seule : session marquée, coffres ouverts ; nouvelle clé enregistrée, l'ancienne ne sert plus", async () => {
     const texte = await inscription();
     await C.seDeconnecter();
-    expect(await C.ouvrirAvecCle(texte, P, true)).toBe("recup");
+    expect(await C.ouvrirAvecCle(texte, P)).toBe("recup");
     expect(C.account.recupere).toBe(true);
-    expect(C.account.persistante).toBe(true);
+    expect(gardes()).toContain("session");
     expect((await C.appareils()).filter((a) => a.parRecup)).toHaveLength(1);
     const nouvelle = await C.preparerNouvelleCle();
     expect(nouvelle).not.toBe(texte);
@@ -433,7 +436,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     expect(indices(o as never)).toEqual(["hybrid"]);
     expect(o.authenticatorSelection?.authenticatorAttachment).toBe("cross-platform");
     expect(C.passkeyCreee()).toBe("telephone");
-    await C.terminerInscription(false);
+    await C.terminerInscription();
     expect(compte().passkeys[0]!.envs).toHaveLength(1);
     const tout = srv.requetes.map((r) => r.brut).join("\n");
     expect(tout).not.toMatch(/hybrid|cross-platform|authenticatorAttachment|hints/);
@@ -463,7 +466,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     // Le téléphone (autre appareil, sans clé locale) : la passkey connecte, la clé de récupération ouvre.
     C._oublierMemoire();
     idb = fakeIndexedDB();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(await C.ouvrirAvecCle(cle, P)).toBe("sans_prf");
     expect(C.account.etat).toBe("ouvert");
     rienDePrf();
@@ -481,7 +484,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     await inscription();
     for (const [p, h] of [["hybride", ["hybrid"]], ["local", ["client-device"]], ["defaut", undefined]] as const) {
       await C.seDeconnecter();
-      expect(await C.seConnecter(false, p, P)).toBe("ouvert");
+      expect(await C.seConnecter(p, P)).toBe("ouvert");
       expect(indices(auth.assertions.at(-1) as never)).toEqual(h);
     }
   });
@@ -498,7 +501,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     expect((await C.listePasskeys()).map((p) => p.nom)).toEqual(["Firefox · ordinateur", "Téléphone"]);
     // Le téléphone ouvre ensuite les données avec sa propre sortie PRF.
     await C.seDeconnecter();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(C.account.cleLocale).toBe(false);
     rienDePrf();
   });
@@ -527,7 +530,7 @@ describe("pseudo d'un invité du salon", () => {
     expect(await C.pseudoLibreSalon("Admin")).toBe(false);
     expect(srv.requetes.length).toBe(n);
     expect(await C.pseudoLibreSalon("Leo")).toBe(true);
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     const m = srv.requetes.length;
     expect(await C.pseudoLibreSalon("LEA")).toBe(true);
     expect(srv.requetes.length).toBe(m);
@@ -589,9 +592,9 @@ describe("coffres", () => {
     expect(C.account.erreur).toBe("coffre_illisible");
   });
 
-  // D42-43 : sans « Rester connecté », l'appareil retient quand même les plus grands gen vus ;
-  // à la connexion suivante, un coffre plus ancien donné par le serveur est refusé.
-  it("retour en arrière d'une connexion à l'autre, sans « Rester connecté » : refusé ; « Se déconnecter » l'oublie", async () => {
+  // D42-43 : l'appareil retient les plus grands gen vus ; à la connexion suivante, un coffre plus
+  // ancien donné par le serveur est refusé.
+  it("retour en arrière d'une connexion à l'autre : refusé ; « Se déconnecter » l'oublie", async () => {
     await inscription();
     const c = compte();
     const old = c.coffres.profil.blob;
@@ -601,21 +604,21 @@ describe("coffres", () => {
     recharger();
     // Le même coffre : la connexion marche.
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     recharger();
     // Le serveur rend l'ancien coffre : refusé, rien d'ouvert.
     c.coffres.profil = { blob: old, gen: 1 };
     await C.preparerConnexion();
-    await expect(C.seConnecter(false, "defaut", P)).rejects.toThrow("coffre_recule");
+    await expect(C.seConnecter("defaut", P)).rejects.toThrow("coffre_recule");
     expect(C.account.profil).toBeUndefined();
     // Ni h, ni clé, ni jeton dans ce que l'appareil garde pour cela ; « Se déconnecter » l'efface.
     c.coffres.profil = bon;
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     await C.seDeconnecter();
     c.coffres.profil = { blob: old, gen: 1 };
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
   });
 
   // Mes partages (spec §33, D42-30) : fusion de l'appareil et du coffre privé à l'ouverture ;
@@ -624,7 +627,7 @@ describe("coffres", () => {
   // Rappel des 6 mois (28 novembre) : un compte créé maintenant porte le mois de la clé notée ; un
   // compte d'avant (coffre sans ce mois) le reçoit à l'ouverture (le compte à rebours part de là).
   it("rappel de la clé : mois noté à l'inscription ; compte d'avant : noté à l'ouverture", async () => {
-    const texte = await inscription("Lea", true);
+    const texte = await inscription("Lea");
     const c = compte();
     const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
     const cles = await clesDuCompte(k);
@@ -642,7 +645,7 @@ describe("coffres", () => {
     let planifie: (() => void) | null = null;
     C.configurerCompte({ planifier: (_ms, f) => ((planifie = f), () => (planifie = null)) });
     try {
-      const texte = await inscription("Lea", true);
+      const texte = await inscription("Lea");
       const c = compte();
       const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
       const cles = await clesDuCompte(k);
@@ -700,8 +703,8 @@ describe("coffres", () => {
 });
 
 describe("session et déconnexion", () => {
-  it("« Rester connecté » : restaurer après un rechargement rouvre le compte sans geste", async () => {
-    await inscription("Lea", true);
+  it("session toujours gardée (D42-65) : restaurer après un rechargement rouvre le compte sans geste", async () => {
+    await inscription("Lea");
     expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
     recharger();
     expect(C.account.etat).toBe("absent");
@@ -714,7 +717,7 @@ describe("session et déconnexion", () => {
   });
 
   it("restaurer avec une session échue : base effacée, état absent", async () => {
-    await inscription("Lea", true);
+    await inscription("Lea");
     srv.sessions.clear();
     recharger();
     await C.restaurer();
@@ -723,7 +726,7 @@ describe("session et déconnexion", () => {
   });
 
   it("déconnexion : le serveur oublie la session, shhdrop-compte effacée, K_compte mise à zéro", async () => {
-    await inscription("Lea", true);
+    await inscription("Lea");
     expect(tires.length).toBeGreaterThanOrEqual(1);
     await C.seDeconnecter();
     expect(srv.sessions.size).toBe(0);
@@ -733,19 +736,8 @@ describe("session et déconnexion", () => {
     expect(tires.some((t) => t.every((x) => x === 0))).toBe(true);
   });
 
-  it("« Rester connecté » coupé : la session gardée est effacée, la clé locale reste", async () => {
-    brancher(new FauxAuthentificateur({ prf: "absent" }));
-    await inscription("Lea", true);
-    await C.arreterResterConnecte();
-    expect(C.account.persistante).toBe(false);
-    recharger();
-    await C.restaurer();
-    expect(C.account.etat).toBe("absent");
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert"); // clé locale toujours là
-  });
-
   it("aucune requête hors de /api/account/* ; jeton seulement en X-Shh-Session", async () => {
-    await inscription("Lea", true);
+    await inscription("Lea");
     await C.ecrireProfil({ langue: "en" });
     await C.seDeconnecter();
     for (const r of srv.requetes) {
@@ -757,7 +749,7 @@ describe("session et déconnexion", () => {
   it("appareils : noms déchiffrés sur l'appareil, « cet appareil » ; déconnecter un appareil ou tous les autres", async () => {
     await inscription();
     recharger();
-    await C.seConnecter(false, "defaut", P);
+    await C.seConnecter("defaut", P);
     const l = await C.appareils();
     expect(l).toHaveLength(2);
     expect(l.map((a) => a.nom)).toEqual(["Firefox · ordinateur", "Firefox · ordinateur"]);
@@ -770,7 +762,7 @@ describe("session et déconnexion", () => {
   it("suppression : après un geste de passkey, le serveur efface le compte ; passkeys signalées ; l'écran de fin reste", async () => {
     const effacerAppareil = vi.fn(async () => undefined);
     C.configurerCompte({ effacerAppareil });
-    await inscription("Lea", true);
+    await inscription("Lea");
     srv.vieillir();
     await C.confirmerParPasskey();
     const etapes: string[] = [];
@@ -805,7 +797,7 @@ describe("session et déconnexion", () => {
   });
 
   it("déconnexion : part avec keepalive ; sans réseau, réessayée ; l'appareil efface quand même tout", async () => {
-    await inscription("Lea", true);
+    await inscription("Lea");
     const f = srv.fetch;
     let tentatives = 0;
     const vues: RequestInit[] = [];
@@ -872,7 +864,7 @@ describe("pass d'un accès offert et compte", () => {
     const g2 = offert();
     await garder(idb, g2);
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(dansCoffre(g.pass) && dansCoffre(g2.pass)).toBe(true);
   });
 
@@ -886,7 +878,7 @@ describe("pass d'un accès offert et compte", () => {
     idb = fakeIndexedDB();
     expect(await lirePasses(idb)).toHaveLength(0);
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     const l = await lirePasses(idb);
     expect(l).toHaveLength(1);
     expect(memes(l[0]!.pass, g.pass)).toBe(true);
@@ -922,19 +914,19 @@ describe("chemin de passkey retenu sur ordinateur", () => {
     expect(await C.parcoursRetenu()).toBeNull();
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Lea", "fr", "hybride");
-    await C.terminerInscription(false);
+    await C.terminerInscription();
     expect(await C.parcoursRetenu()).toBe("hybride");
     expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
     // Connexion par « Utiliser une passkey de cet ordinateur » (le navigateur ne dit pas où était
     // la passkey) : « local », toujours lu et proposé d'abord à la connexion suivante.
     recharger();
-    expect(await C.seConnecter(false, "local", P)).toBe("ouvert");
+    expect(await C.seConnecter("local", P)).toBe("ouvert");
     expect(await C.parcoursRetenu()).toBe("local");
     // Rien de ce choix ne part au serveur.
     expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride|"local"/);
     // Connexion par le téléphone : « hybride ».
     recharger();
-    expect(await C.seConnecter(false, "hybride", P)).toBe("ouvert");
+    expect(await C.seConnecter("hybride", P)).toBe("ouvert");
     expect(await C.parcoursRetenu()).toBe("hybride");
     await C.seDeconnecter();
     expect(await C.parcoursRetenu()).toBeNull();
@@ -943,15 +935,15 @@ describe("chemin de passkey retenu sur ordinateur", () => {
     brancher(new FauxAuthentificateur({ prf: "creation", attachement: "platform" }));
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Zoe", "fr", "hybride");
-    await C.terminerInscription(false);
+    await C.terminerInscription();
     expect(await C.parcoursRetenu()).toBe("local");
   });
 
-  it("parcours « defaut » (téléphone) : aucun chemin retenu (seuls les gen vus, D42-43)", async () => {
+  it("parcours « defaut » (téléphone) : aucun chemin retenu (seuls les gen vus, D42-43, et la session gardée, D42-65)", async () => {
     await inscription();
     recharger();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
-    expect(gardes()).toEqual(["gens"]);
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
+    expect(gardes().sort()).toEqual(["gens", "session"]);
   });
 });
 
@@ -986,7 +978,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
     await C.preparerConnexion();
     const n = srv.requetes.length;
     const p0 = preuvesDemandees;
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(vu).toEqual([{ requetes: n, preuves: p0 }]); // rien avant navigator.credentials.get
     expect(preuvesDemandees).toBe(p0 + 1); // une seule, après
     const fin = srv.requetes[n]!;
@@ -1001,7 +993,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
     recharger();
     await C.preparerConnexion();
     const n = srv.requetes.length;
-    await expect(C.seConnecter(false, "defaut", () => Promise.reject(new Error("pow_indisponible")))).rejects.toThrow("pow_indisponible");
+    await expect(C.seConnecter("defaut", () => Promise.reject(new Error("pow_indisponible")))).rejects.toThrow("pow_indisponible");
     expect(srv.requetes.length).toBe(n);
     expect(C.account.etat).toBe("absent");
   });
@@ -1010,7 +1002,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
     await inscription();
     recharger();
     await C.preparerConnexion();
-    await expect(C.seConnecter(false, "defaut", async () => ({ altcha: "", hp: "", shown_at: "" }))).rejects.toMatchObject({ code: "bad_request" });
+    await expect(C.seConnecter("defaut", async () => ({ altcha: "", hp: "", shown_at: "" }))).rejects.toMatchObject({ code: "bad_request" });
     expect(C.account.etat).toBe("absent");
   });
 
@@ -1063,15 +1055,16 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     await C.seDeconnecter();
     expect(await ici()).toEqual([]);
     await C.preparerConnexion();
-    expect(await C.seConnecter(false, "defaut", P)).toBe("ouvert");
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(await ici()).toEqual([{ b: b64u(g.pass), compte: true, attente: false }]);
   });
 
   it("démarrage sans session gardée : les pass du compte quittent l'appareil ; une commande en attente et un pass pas encore rangé restent", async () => {
     const g = paye();
     await garder(idb, g);
-    await inscription(); // sans « Rester connecté »
-    recharger(); // onglet fermé
+    await inscription();
+    recharger();
+    await effacerCompteAppareil(idb); // session gardée absente (stockage effacé, refusé)
     const attente = paye({ enAttente: true });
     const horsCompte = paye();
     await garder(idb, attente);
@@ -1207,9 +1200,9 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
       agent: () => UA,
       rpId: () => "shh.test",
     });
-    await expect(C.terminerInscription(false)).rejects.toThrow();
+    await expect(C.terminerInscription()).rejects.toThrow();
     expect(srv.comptes.size).toBe(1);
-    await expect(C.terminerInscription(false)).rejects.toMatchObject({ code: "not_found" });
+    await expect(C.terminerInscription()).rejects.toMatchObject({ code: "not_found" });
     expect(await C.abandonnerInscription()).toBe(false);
     expect(signalees).toEqual([]);
   });
@@ -1218,7 +1211,7 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Lea", "fr");
     srv.redemarrer();
-    await expect(C.terminerInscription(false)).rejects.toMatchObject({ code: "not_found" });
+    await expect(C.terminerInscription()).rejects.toMatchObject({ code: "not_found" });
     expect(await C.abandonnerInscription()).toBe(true);
     expect(signalees).toHaveLength(1);
   });

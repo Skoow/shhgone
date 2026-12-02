@@ -32,6 +32,20 @@ func (s *Service) LierPass(c Courante, q [32]byte) error {
 	if !ok {
 		return ErrPassInconnu
 	}
+	return s.lier(c, q)
+}
+
+// LierCommande : le pass d'empreinte q d'une commande que le serveur vient de créer pour la
+// session c (POST /api/payment/order) est rattaché au compte dès la commande (D42-65,
+// décision du propriétaire du 2 décembre : une offre s'achète avec un compte). Le pass n'est
+// pas encore payé (absent de la table des pass) : pas de contrôle passConnu, l'appelant vient
+// de créer la commande. Commande jamais payée : le lien reste sans effet (révoquer un pass
+// inconnu ne change rien) et part avec le compte.
+func (s *Service) LierCommande(c Courante, q [32]byte) error {
+	return s.lier(c, q)
+}
+
+func (s *Service) lier(c Courante, q [32]byte) error {
 	return s.tx(func(tx *sql.Tx) error {
 		var x int
 		if err := tx.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, c.H[:]).Scan(&x); err != nil {

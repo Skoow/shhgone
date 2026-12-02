@@ -6,11 +6,14 @@
   // copies de sauvegarde). Décision du propriétaire du 28 novembre : supprimer le compte supprime
   // TOUJOURS l'offre aussi (pass Plus ou Pro, accès offert, trouvé dans le coffre privé ou sur
   // l'appareil : account/offres.ts), et efface toutes les données du site sur cet appareil
-  // (plus de case : l'appareil revient à zéro, Mes partages créés sans compte compris). Fenêtre
-  // (28 novembre) : liste courte de ce qui part, et avec une offre « Votre offre {offre}, valable
-  // jusqu'au {date}, s'arrête aujourd'hui » (« Aucun remboursement possible. », dernière ligne
-  // avec une offre payée, conception du paiement §5.5). Puis geste de passkey (session
-  // « récente », conception du compte par passkey §3.6), et suppression.ts : pass révoqué, compte
+  // (plus de case : l'appareil revient à zéro, Mes partages créés sans compte compris).
+  // Deux étapes seulement (2 décembre, D42-65, décision du propriétaire ; avant : écran, puis
+  // fenêtre de confirmation qui répétait la liste) : « Supprimer le compte » des paramètres ouvre
+  // cet écran, qui dit une fois ce qui part (salons fermés pour tous, compte, données de
+  // l'appareil, l'offre « perdue […], sans remboursement », conception du paiement §5.5) et ce qui
+  // ne peut pas être garanti ; « Confirmer la suppression de mon compte » lance aussitôt le geste
+  // de passkey (session « récente », conception du compte par passkey §3.6 : exigée par le
+  // serveur, sans écran de plus), puis suppression.ts : pass révoqué, compte
   // supprimé, pass effacé (rien d'autre à arrêter : un achat = une période, D42-44). Pass
   // impossible à révoquer (réseau) : rien n'est supprimé, le message le dit, « Réessayer » reprend
   // sans nouveau geste. Fin : chaque passkey est signalée inconnue au gestionnaire là où c'est
@@ -19,7 +22,6 @@
   import { account, confirmerParPasskey, ErreurPass, offresDuCompte, preparerReauth, supprimerTout, type OffreCompte, type EtatServeur, type Progres } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
-  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
   import DestroyedArt from "../../ui/DestroyedArt.svelte";
@@ -55,7 +57,6 @@
   const nomOffre = (a: OffreCompte) => t(a.offre === "pro" ? "paid.badge.pro" : "paid.badge.plus");
   const perte = (a: OffreCompte) =>
     t(a.offert ? (a.fin ? "account.delete.sub.lose.gift" : "account.delete.sub.lose.gift.nodate") : a.fin ? "account.delete.sub.lose" : "account.delete.sub.lose.nodate", { offre: nomOffre(a), date: a.fin ? jusqua(a.fin) : "" });
-  let confirmer = $state(false);
 
   const enCours = $derived(progres?.etape === "pass" ? t("account.delete.progressSub") : progres?.etape === "compte" ? t("account.delete.progressAccount") : "");
 
@@ -115,11 +116,14 @@
       <ul>
         <li>{t("account.delete.salons", { n: salons })}</li>
         <li>{t("account.delete.account")}</li>
-        <li>{t("account.delete.device.all")}</li>
-        {#each offres as a, i (i)}
-          <li data-delete-sub-item>{t(a.offert ? "account.delete.sub.item.gift" : "account.delete.sub.item.once", { offre: nomOffre(a) })}</li>
-        {/each}
+        <li data-delete-device>{t("account.delete.device.all")}</li>
       </ul>
+      <!-- L'offre à part, en évidence : perdue, sans remboursement (offre payée). -->
+      {#each offres as a, i (i)}
+        <div class="perte" data-delete-sub>
+          <p class="warn">{perte(a)}</p>
+        </div>
+      {/each}
     </div>
     <div class="bloc">
       <h2>{t("account.delete.stays")}</h2>
@@ -132,38 +136,19 @@
     </div>
 
     <form novalidate onsubmit={(e) => e.preventDefault()}>
-      <p class="note">{t("account.delete.gesture")}</p>
+      <p class="note fin">{t("account.delete.final")} {t("account.delete.gesture")}</p>
       {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
       {#if enCours}<p class="note" aria-busy="true">{enCours}</p>{/if}
       <div class="actions">
         {#if reessayer}
           <Button variant="danger" disabled={progres !== null} onpress={suite} data-delete-retry>{t("account.delete.retry")}</Button>
         {:else}
-          <Button variant="danger" disabled={etat === null || progres !== null} aria-haspopup="dialog" onpress={() => void (confirmer = true)} data-delete-open>{t("account.delete.button")}</Button>
+          <Button variant="danger" disabled={etat === null || progres !== null} onpress={supprimer} data-delete-confirm>{t("account.delete.confirm")}</Button>
         {/if}
-        <Button variant="ghost" onpress={onretour}>{t("account.delete.back")}</Button>
+        <Button variant="ghost" disabled={progres !== null} onpress={onretour}>{t("common.cancel")}</Button>
       </div>
     </form>
   </Cadre>
-  <!-- Fenêtre (28 novembre) : ce qui part, en liste courte ; l'offre à part, en évidence ;
-       « Aucun remboursement possible. » en dernière ligne s'il y a une offre payée. -->
-  <ConfirmDialog bind:open={confirmer} title={t("account.delete.confirm.title")} yesLabel={t("account.delete.yes")} noLabel={t("account.delete.no")} danger onyes={supprimer}>
-    <div class="fen" data-delete-dialog>
-      <p class="msg">{t("account.delete.will")}</p>
-      <ul class="liste">
-        <li>{t("account.delete.item.account")}</li>
-        {#if salons > 0}<li>{t("account.delete.item.salons", { n: salons })}</li>{/if}
-        <li data-delete-device>{t("account.delete.item.device")}</li>
-      </ul>
-      {#each offres as a, i (i)}
-        <div class="perte" data-delete-sub>
-          <p class="warn">{perte(a)}</p>
-        </div>
-      {/each}
-      <p class="msg fin">{t("account.delete.final")}</p>
-      {#if offres.some((a) => !a.offert)}<p class="msg fin" data-delete-refund>{t("account.delete.sub.refund")}</p>{/if}
-    </div>
-  </ConfirmDialog>
 {/if}
 
 <style>
@@ -186,16 +171,6 @@
     margin: 0;
     color: var(--warn);
     font-weight: 600;
-  }
-  .msg {
-    margin: 0;
-  }
-  .fen {
-    display: grid;
-    gap: var(--sp-3);
-  }
-  .liste {
-    color: var(--text);
   }
   .fin {
     font-weight: 600;

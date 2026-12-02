@@ -5,14 +5,16 @@
   // « Déconnecter » par ligne et « Déconnecter tous les autres appareils ». Fermer un AUTRE
   // appareil exige une session récente (audit du 29 novembre) : sinon « Confirmer avec une
   // passkey » (cérémonie chargée d'avance : aucune requête entre le geste et la passkey), puis
-  // le geste demandé repart.
+  // le geste demandé repart. 2 décembre (D42-65) : plus une section à part, mais la partie
+  // « Connexions ouvertes » de « Appareils et passkeys » (sections/Passkeys.svelte) ; la liste
+  // du serveur ne dit pas quelle passkey a ouvert quelle session (sessions ≠ passkeys) : les
+  // deux listes restent distinctes, réunies sous un même titre.
   import { untrack } from "svelte";
   import { appareils, confirmerParPasskey, deconnecterAppareil, deconnecterAutres, preparerReauth, type Appareil } from "../../../account/session.svelte";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Button from "../../../ui/Button.svelte";
   import { codeDe, erreur } from "../erreurs";
-  import Section from "./Section.svelte";
 
   let liste = $state.raw<Appareil[] | null>(null);
   let global = $state("");
@@ -82,7 +84,8 @@
   }
 </script>
 
-<Section id="sec-devices" titre={t("account.section.devices")}>
+<div class="sous" data-connexions>
+  <h3 class="st">{t("account.devices.title")}</h3>
   {#if liste === null && !global}
     <p class="note" aria-busy="true">{t("account.devices.loading")}</p>
   {:else if liste}
@@ -91,7 +94,7 @@
         <li class="ligne">
           <div class="lib">
             <span class="nom"><bdi>{a.nom ?? t("account.devices.unnamed")}</bdi>{#if a.courante}<span class="puce">{t("account.devices.this")}</span>{/if}</span>
-            <span class="val">{t("account.devices.added", { mois: mois(a.ajoutee) })}{#if a.persistante}{" · "}{t("account.devices.stay")}{/if}</span>
+            <span class="val">{t("account.devices.added", { mois: mois(a.ajoutee) })}</span>
           </div>
           {#if !a.courante}
             <Button variant="secondary" dense aria-label={t("account.devices.logoutName", { nom: a.nom ?? t("account.devices.unnamed") })} onpress={() => fermer(a)}>{t("account.devices.logout")}</Button>
@@ -110,9 +113,20 @@
     {/if}
   {/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}
-</Section>
+</div>
 
 <style>
+  .sous {
+    display: grid;
+    gap: var(--sp-3);
+    padding-top: var(--sp-4);
+    border-top: 1px solid var(--hair);
+  }
+  .st {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+  }
   .apps {
     display: grid;
     gap: var(--sp-1);

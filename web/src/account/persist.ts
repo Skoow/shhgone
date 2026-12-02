@@ -3,17 +3,16 @@
 // IndexedDB `shhdrop-compte`, nommée et lue seulement ici. Deux enregistrements, chacun chiffré
 // AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base (même mécanisme que
 // l'historique, history/store.ts) :
-// - « session » : seulement si la personne coche « Rester connecté » (décochée par défaut) :
-//   jeton de session, h, K_compte, passkey de la session, plus grands gen vus ;
-// - « cle » : clé locale de l'appareil (h, K_compte), gardée MÊME SANS « Rester connecté » quand
-//   la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
+// - « session » : toujours (plus de case « Rester connecté » depuis D42-65, 2 décembre) : jeton
+//   de session, h, K_compte, passkey de la session, plus grands gen vus ; effacée par « Se
+//   déconnecter » ;
+// - « cle » : clé locale de l'appareil (h, K_compte), gardée quand la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
 //   connexion redemanderait la clé de récupération (§5.5). L'écran le dit.
 // - « parcours » (décision du 26 novembre, conception du compte §19) : sur ordinateur seulement,
 //   le dernier chemin de passkey qui a marché (« hybride » : téléphone par QR ; « local » : cet
-//   ordinateur), pour le proposer d'abord la fois suivante. Un seul mot, jamais envoyé ; écrit
-//   même sans « Rester connecté » (il ne connecte à rien), effacé par « Se déconnecter » avec le reste.
+//   ordinateur), pour le proposer d'abord la fois suivante. Un seul mot, jamais envoyé ; effacé par « Se déconnecter » avec le reste.
 // - « gens » (décision du propriétaire du 1er décembre, D42-43) : les plus grands numéros de
-//   version (`gen`) vus des deux coffres du compte, MÊME SANS « Rester connecté » : à la connexion
+//   version (`gen`) vus des deux coffres du compte : à la connexion
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
 //   serveur). Deux entiers et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
 //   effacés par « Se déconnecter » avec le reste.
@@ -118,12 +117,6 @@ export async function lire(idb: IDBFactory): Promise<Sauvegarde | null> {
   } catch {
     return null;
   }
-}
-
-/** Coupe « Rester connecté » : la session gardée est oubliée, la clé locale reste. */
-export async function oublierSession(idb: IDBFactory): Promise<void> {
-  const b = base(idb);
-  if (await b.exists().catch(() => false)) await b.del(SESSION);
 }
 
 export async function sauverCle(idb: IDBFactory, c: CleLocale): Promise<void> {

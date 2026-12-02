@@ -85,7 +85,7 @@ describe("textes publics et compte par passkey", () => {
     const f = texte("confidentialite", "fr", true);
     for (const re of [
       /Sans compte pour envoyer, recevoir ou rejoindre un salon/u,
-      /Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey/u,
+      /Pour créer un salon ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey/u,
       /clé publique/u,
       /données pseudonymes/u,
       /restent des données personnelles/u,
@@ -623,8 +623,17 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
     for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/recours|appeal/iu);
     // Pass rattaché au compte (D42-61), partages payants toujours anonymes.
-    expect(texte("confidentialite", "fr", true)).toMatch(/Si vous êtes connecté, votre offre payante est rattachée à votre compte[^\n]*rien ne relie un partage à un pass ni à un compte/u);
-    expect(texte("confidentialite", "en", true)).toMatch(/If you are signed in, your paid plan is tied to your account[^\n]*nothing links a share to a pass or to an account/u);
+    // D42-65 : une offre s'achète avec un compte, rattachée dès la commande ; ce que le serveur peut en déduire est dit.
+    expect(texte("confidentialite", "fr", true)).toMatch(/Une offre payante s'achète avec un compte : dès la commande[^\n]*quelle offre votre compte a achetée, et quand[^\n]*rien ne relie un partage à un pass ni à un compte/u);
+    expect(texte("confidentialite", "en", true)).toMatch(/A paid plan is bought with an account: from the order[^\n]*which plan your account bought, and when[^\n]*nothing links a share to a pass or to an account/u);
+    // Plus de « Sans compte, elle ne vit que sur cet appareil » dans les Conditions de vente.
+    for (const c of [true, false]) {
+      expect(texte("conditions", "fr", c)).not.toMatch(/ne vit que sur cet appareil/u);
+      expect(texte("conditions", "fr", c)).toMatch(/Une offre s'achète avec un compte/u);
+      expect(texte("conditions", "en", c)).toMatch(/A plan is bought with an account/u);
+    }
+    expect(texte("confidentialite", "fr", true)).not.toMatch(/Rester connecté/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/vous restez connecté jusqu'à « Se déconnecter »/u);
     for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, true)).not.toMatch(/rien n'y relie le pass au compte|nothing there links the pass to the account/u);
     expect(bloc("confidentialite", "fr", "droits", true)).toMatch(/Avec un compte : la page Compte montre ce que nous gardons/u);
   });

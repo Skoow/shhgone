@@ -319,6 +319,7 @@ var compteRoutes = map[string]bool{
 	"/account/sign-up":  true,
 	"/account/sign-in":  true,
 	"/account/recovery": true,
+	"/pricing/buy":      true, // achat d'une offre payante, compte exigé (D42-65)
 	"/account/profile":  true, // ancienne page Profil : le client la remplace par « /account »
 }
 

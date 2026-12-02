@@ -84,13 +84,14 @@ test("Le vrai serveur : GET /api/payment (aucun moyen, « bientot »), commande 
   const o = await (await request.get(shh.origin + "/api/payment")).json();
   // D42-53 : plus de régime de TVA dans l'offre (franchise en base, aucun réglage).
   expect(o).toEqual({ v: 1, moyens: [], vente: "bientot", bientot: [] });
-  // Aucune commande possible (aucun moyen) ; une commande qui porte encore un pays est refusée aussi.
+  // Aucune commande possible : sans session du compte, 401 compte_requis (D42-65) ; une commande
+  // qui porte encore un pays est refusée (400) avant.
   const pass = Buffer.alloc(32, 5).toString("base64url");
-  for (const data of [
-    { offre: "plus", jours: 30, moyen: "crypto", renonciation: true, altcha: "", hp: "", shown_at: "" },
-    { offre: "plus", jours: 30, moyen: "crypto", pays: "FR", renonciation: true, altcha: "", hp: "", shown_at: "" },
-  ])
-    expect((await request.post(shh.origin + "/api/payment/order", { headers: { "X-Shh-Pass": pass, "Content-Type": "application/json" }, data })).status()).toBe(400);
+  const ordre = (data: object) => request.post(shh.origin + "/api/payment/order", { headers: { "X-Shh-Pass": pass, "Content-Type": "application/json" }, data });
+  const sans = await ordre({ offre: "plus", jours: 30, moyen: "crypto", renonciation: true, altcha: "", hp: "", shown_at: "" });
+  expect(sans.status()).toBe(401);
+  expect(await sans.json()).toEqual({ error: "compte_requis" });
+  expect((await ordre({ offre: "plus", jours: 30, moyen: "crypto", pays: "FR", renonciation: true, altcha: "", hp: "", shown_at: "" })).status()).toBe(400);
   const e = await request.post(shh.origin + "/api/payment/status", { headers: { "X-Shh-Pass": pass } });
   expect(await e.json()).toEqual({ v: 1, etat: "inconnue", offre: null, fin: null, droits: [] });
   // Route d'arrêt supprimée (D42-44) ; sans clé OxaPay, aucun webhook n'est lu, le sien compris (D42-54).

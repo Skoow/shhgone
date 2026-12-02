@@ -419,7 +419,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		compteAPI{server: s, c: sal.Comptes}.routes(api)
 	}
 	if sal.Paiement != nil {
-		paiementAPI{server: s, p: sal.Paiement}.routes(api)
+		paiementAPI{server: s, p: sal.Paiement, comptes: sal.Comptes}.routes(api)
 	} else {
 		// Paiement fermé : l'offre répond 200 « aucun moyen » plutôt qu'une 404 que le
 		// navigateur affichait en erreur dans la console. Rien d'autre.

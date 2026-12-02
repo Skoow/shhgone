@@ -52,7 +52,7 @@ export const INFO_PATHS: Readonly<Record<string, InfoRoute>> = {
 };
 
 /** Pages du compte, seulement si __COMPTES__ : chemin → route. */
-export type CompteRoute = "compte" | "inscription" | "connexion" | "recuperation";
+export type CompteRoute = "compte" | "inscription" | "connexion" | "recuperation" | "achat";
 
 /**
  * Pages du salon, seulement si __SALONS__ (site avec compte, hors démo) : « /room »
@@ -75,6 +75,9 @@ const COMPTE_PATHS: Readonly<Record<string, CompteRoute>> = {
   "/account/sign-up": "inscription",
   "/account/sign-in": "connexion",
   "/account/recovery": "recuperation",
+  // Achat d'une offre payante (D42-65 : compte exigé) : la page Offres, dans l'application, où la
+  // session du compte est ouverte ; « /pricing » (page d'information) y mène au choix d'une offre.
+  "/pricing/buy": "achat",
   // Ancienne page Profil, réunie à la page Compte (25 novembre) : adresse remplacée (ANCIENNES).
   "/account/profile": "compte",
 };
@@ -84,13 +87,39 @@ export type Route = {
   name: "home" | "envoyer" | "envois" | "open" | "manage" | InfoRoute | "offres" | "offert" | CompteRoute | SalonRoute | "notfound";
 };
 
+/** Offre payante à acheter, avec sa durée (« plus-month »…). */
+export type Achat = `${"plus" | "pro"}-${"month" | "year"}`;
+const ACHAT = /^(?:plus|pro)-(?:month|year)$/;
+export const estAchat = (v: string): v is Achat => ACHAT.test(v);
+/** Où revenir après la connexion : le salon à créer, ou l'offre choisie. */
+export type Suite = "salon" | Achat;
+
 /**
- * Seul paramètre d'adresse du site (conception compte §10.4) : « ?next=room », exactement,
- * posé par « Créer un salon » sans session. Aucune donnée : il dit seulement où revenir après la
- * connexion. Toute autre requête est ignorée (jamais lue, jamais recopiée).
+ * Seuls paramètres d'adresse du site (conception compte §10.4 ; D42-65) : « ?next=room » (posé
+ * par « Créer un salon » sans session) ou « ?next=<offre>-<durée> » (posé par le choix d'une offre
+ * payante, compte exigé), exactement, sur la connexion, l'inscription et la récupération ; et
+ * « ?offer=<offre>-<durée> » sur « /pricing/buy » (offreChoisie). Aucune donnée : ils disent
+ * seulement où revenir après la connexion. Toute autre requête est ignorée (jamais lue, jamais
+ * recopiée).
  */
-export function suite(search: string): "salon" | null {
-  return search === "?next=room" ? "salon" : null;
+export function suite(search: string): Suite | null {
+  if (search === "?next=room") return "salon";
+  const m = /^\?next=([a-z-]+)$/.exec(search);
+  return m && estAchat(m[1]!) ? m[1] : null;
+}
+/** « ?offer=plus-month » de « /pricing/buy » : l'offre choisie sur la page Offres, ou null. */
+export function offreChoisie(search: string): Achat | null {
+  const m = /^\?offer=([a-z-]+)$/.exec(search);
+  return m && estAchat(m[1]!) ? m[1] : null;
+}
+/** `chemin` (connexion, inscription, récupération) avec son « ?next=… ». */
+export function avecSuite(chemin: string, s: Suite | null): string {
+  return s === null ? chemin : `${chemin}?next=${s === "salon" ? "room" : s}`;
+}
+/** Où « Continuer » mène après la connexion : le salon à créer, l'offre choisie, sinon `defaut`. */
+export function apresConnexion(s: Suite | null, defaut: string, salons: boolean = __SALONS__): string {
+  if (s === "salon") return salons ? "/room/new" : defaut;
+  return s === null ? defaut : `/pricing/buy?offer=${s}`;
 }
 
 export function match(pathname: string, hash = "", base: string = import.meta.env.BASE_URL, reopen = false, comptes: boolean = __COMPTES__, salons: boolean = __SALONS__, bilingue: boolean = BILINGUE): Route {
@@ -246,10 +275,13 @@ export function href(path: string, lang: Lang = getLang(), bilingue: boolean = B
 
 /**
  * Chemin interne seulement : « /… », sans « // », « \ », « # » ni « ? » (aucun secret ne transite
- * ici) ; seule exception, « ?next=room » sur la connexion et l'inscription (suite()).
+ * ici) ; seules exceptions, « ?next=… » sur la connexion, l'inscription et la récupération, et
+ * « ?offer=… » sur « /pricing/buy » (suite(), offreChoisie()).
  */
 export function navigate(path: string, opts: { back?: boolean } = {}): void {
-  const nu = path.replace(/^(\/account\/(?:sign-in|sign-up))\?next=room$/, "$1");
+  const nu = path
+    .replace(/^(\/account\/(?:sign-in|sign-up|recovery))\?next=(?:room|(?:plus|pro)-(?:month|year))$/, "$1")
+    .replace(/^(\/pricing\/buy)\?offer=(?:plus|pro)-(?:month|year)$/, "$1");
   if (!/^\/(?!\/)[^\\#?]*$/.test(nu)) throw new Error("chemin interne attendu");
   // Envoi en cours ou « Lien prêt » pas encore copié : la même confirmation que le Retour.
   const leave = leaveGuard?.leave() ?? { go: true, replace: false };

@@ -2,7 +2,7 @@
   // Récupération par la clé (/account/recovery ; conception du compte par passkey §3.3 c,
   // §3.4, §5.4). Page montée seulement si __COMPTES__ (App.svelte).
   // 1. La clé (collage permis ; contrôle sur l'appareil avant tout envoi : « Clé mal recopiée »),
-  //    « Rester connecté » ; seul A_r part (route recup) : jamais la clé.
+  //    seul A_r part (route recup) : jamais la clé.
   // 2. « Créez une passkey sur cet appareil » : la cérémonie d'ajout est chargée dès la session
   //    ouverte (récente), le clic appelle navigator.credentials.create sans requête avant.
   //    Sur ordinateur (D42-59, 2 décembre) : « Créez une passkey sur votre téléphone », par le QR
@@ -12,14 +12,13 @@
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
   import { account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
-  import { navigate, suite } from "../../app/router.svelte";
+  import { apresConnexion, navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
   import TextField from "../../ui/TextField.svelte";
   import Cadre from "./Cadre.svelte";
-  import Case from "./Case.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import { annulee, erreur } from "./erreurs";
@@ -32,8 +31,6 @@
   let vue = $state<"cle" | "passkey" | "second" | "fini">(account.etat === "ouvert" ? "fini" : "cle");
   let cle = $state("");
   let errCle = $state("");
-  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
-  let rester = $state(true);
   let bandeau = $state("");
   let envoi = $state(false);
   let pret = $state(false);
@@ -67,7 +64,7 @@
     bandeau = "";
     envoi = true;
     try {
-      await ouvrirAvecCle(cle, preuve, rester);
+      await ouvrirAvecCle(cle, preuve);
     } catch (e) {
       const x = erreur(e, "cle");
       if (x.champ === "cle") {
@@ -112,7 +109,7 @@
     vue = "fini";
     announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
   }
-  const continuer = () => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/account");
+  const continuer = () => navigate(apresConnexion(apres, "/account"));
 </script>
 
 <Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
@@ -122,13 +119,12 @@
   {#if vue === "cle"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
-      <Case label={t("account.stay")} bind:checked={rester} hint={rester ? undefined : t("account.stay.off")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
       <NoteDemo />
     </form>
   {:else if vue === "passkey"}
     <p class="note">{t("account.recover.passkey.body")}</p>
-    {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />{/if}
+    {#if !mobile}<IndiceQr />{/if}
     <div class="actions">
       <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
       <Button variant="ghost" onpress={() => void (vue = "fini")}>{t("account.later")}</Button>

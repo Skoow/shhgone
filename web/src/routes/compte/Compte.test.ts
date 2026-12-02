@@ -77,7 +77,10 @@ describe("page Compte : une seule page, sans doublon", () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(titres).toEqual(["Profil", "Passkeys", "Clé de récupération", "Appareils", "Confidentialité", "Vos données"]);
+    // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
+    // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
+    expect(titres).toEqual(["Profil", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
     // Offre dite une fois (carte « Votre compte »).
@@ -155,8 +158,11 @@ describe("carte « Votre compte » : offre", () => {
     expect(offre()).toBe("Plus jusqu'au 26 décembre 2026");
     expect(document.querySelector("[data-carte-compte]")!.textContent).not.toContain("Gratuit");
     expect(document.querySelector("[data-carte-offre]")!.getAttribute("data-carte-offre")).toBe("plus");
-    // Une seule mention de l'offre dans la page : la carte.
-    expect(texte().match(/Voir les offres/g)).toHaveLength(1);
+    // Encadré « Votre offre » (D42-65) : nom en grand, ce qu'elle donne ; Plus : « Changer d'offre ».
+    expect(document.querySelector("[data-votre-offre]")!.getAttribute("data-votre-offre")).toBe("plus");
+    expect(document.querySelector("[data-votre-offre]")!.textContent).toContain("Appels audio et vidéo inclus");
+    expect(texte().match(/Changer d'offre/g)).toHaveLength(1);
+    expect(texte()).not.toContain("Voir les offres");
     // Paiement unique : ni renouvellement ni abonnement à l'écran, rien à arrêter.
     expect(document.querySelector("[data-carte-arret], [data-carte-arret-fait]")).toBeNull();
     expect(document.querySelector("[data-carte-compte]")!.textContent).not.toMatch(/renouvel|abonnement|Arrêter/i);
@@ -179,9 +185,22 @@ describe("profil", () => {
     await attendre();
   }
 
-  it("avatar (initiale), pseudo actuel, note de confidentialité et son lien", async () => {
+  it("avatar (initiale), pseudo actuel en texte (crayon pour le modifier, aucun champ ni règle avant), note de confidentialité et son lien", async () => {
     await monter(Compte);
+    expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
+    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
+    expect(document.querySelector("[data-pseudo-regles]")).toBeNull();
+    expect(() => bouton("Enregistrer")).toThrow();
+    await presser("Modifier le pseudo");
     expect((document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement).value).toBe("Lea");
+    expect(document.activeElement).toBe(document.querySelector('input[autocomplete="nickname"]'));
+    expect(document.querySelector("[data-pseudo-regles]")).not.toBeNull();
+    // « Annuler » : retour à l'affichage, le crayon reprend le focus.
+    saisir("Pseudo", "Zoe");
+    await presser("Annuler");
+    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
+    expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
+    expect(document.activeElement).toBe(document.querySelector("[data-pseudo-crayon]"));
     expect(texte()).toContain("Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire.");
     const liens = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
     expect(liens).toContainEqual(["En savoir plus", "/security"]);
@@ -206,8 +225,9 @@ describe("profil", () => {
     expect(C.ecrireProfil).toHaveBeenLastCalledWith({ photo: null });
   });
 
-  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo n'est pas disponible » ; limite : date du prochain changement", async () => {
+  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo est déjà pris » ; limite : date du prochain changement", async () => {
     await monter(Compte);
+    await presser("Modifier le pseudo");
     saisir("Pseudo", "LeaB");
     await apres400();
     expect(C.pseudoLibre).toHaveBeenCalledWith("LeaB");
@@ -215,15 +235,19 @@ describe("profil", () => {
     await presser("Enregistrer");
     expect(C.changerPseudo).toHaveBeenCalledWith("LeaB");
     expect(texte()).toContain("Pseudo enregistré.");
+    // Enregistré : l'édition se ferme.
+    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
     C.changerPseudo.mockRejectedValueOnce(new CompteError(409, "pseudo_pris"));
+    await presser("Modifier le pseudo");
     saisir("Pseudo", "Max");
     await apres400();
     await presser("Enregistrer");
-    expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
+    expect(erreurDe("Pseudo")).toBe("Ce pseudo est déjà pris");
   });
 
   it("pseudo inchangé : aucune vérification ni enregistrement", async () => {
     await monter(Compte);
+    await presser("Modifier le pseudo");
     await apres400();
     expect(C.pseudoLibre).not.toHaveBeenCalled();
     await presser("Enregistrer");

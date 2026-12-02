@@ -432,6 +432,15 @@ export async function supprimer(n: Net, session: string): Promise<{ salonsFermes
 // --- Salon ----------------------------------------------------------------------------------
 
 /**
+ * En-tête de la session pour POST /api/payment/order (D42-65 : une offre s'achète avec un
+ * compte ; le serveur rattache le pass au compte dès la commande). Donné à paiement/api.ts
+ * (commander) par session.svelte.ts seulement (commanderOffre).
+ */
+export function enteteSession(session: string): Readonly<Record<string, string>> {
+  return { "X-Shh-Session": session };
+}
+
+/**
  * Création d'un salon avec la session du compte (conception §10.4 ; SHH_COMPTES=1 l'exige) :
  * POST /api/rooms, seule route hors de /api/account qui reçoit X-Shh-Session. `acces` :
  * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;

@@ -237,7 +237,7 @@ export async function retirerPartagesDuCompte(): Promise<void> {
   await retirerPartages(list.filter((p) => p.origine === "compte").map((p) => p.id));
 }
 
-/** « Effacer les données de cet appareil » : toute la liste, clé comprise. */
+/** Données de cet appareil effacées (suppression du compte) : toute la liste, clé comprise. */
 export async function effacerPartages(): Promise<void> {
   await backend()?.drop();
   ouverture = undefined;

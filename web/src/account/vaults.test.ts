@@ -71,8 +71,15 @@ describe("forme des coffres (vecteurs)", () => {
 
 describe("contenu du coffre de profil", () => {
   it("aller-retour exact (photo comprise)", () => {
-    const p = profil({ photo: new Uint8Array([1, 2, 3, 250]), pass: "jeton-du-pass", reglages: { proposerProfil: false } });
+    const p = profil({ photo: new Uint8Array([1, 2, 3, 250]), pass: "jeton-du-pass", reglages: { proposerProfil: true } });
     expect(profilDeJson(profilEnJson(p))).toEqual(p);
+  });
+
+  it("« proposer_profil » sans effet depuis D42-65 : toujours écrit vrai (forme du coffre inchangée) ; un ancien « false » se lit", () => {
+    const p = profil({ reglages: { proposerProfil: false } });
+    expect(JSON.parse(new TextDecoder().decode(profilEnJson(p))).reglages).toEqual({ proposer_profil: true });
+    const ancien = new TextEncoder().encode(JSON.stringify({ v: 1, pseudo: "Léa", photo: null, langue: "fr", reglages: { proposer_profil: false }, pass: null }));
+    expect(profilDeJson(ancien).pseudo).toBe("Léa");
   });
 
   it("« garder_salons » et « garder_recus » retirés : un coffre ancien qui les porte se lit, et se réécrit sans eux", () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { href, match, moveToLinkPage, navigate, otherEntry, router, setEntry, shownPath, suite } from "./router.svelte";
+import { apresConnexion, avecSuite, href, match, moveToLinkPage, navigate, offreChoisie, otherEntry, router, setEntry, shownPath, suite } from "./router.svelte";
 
 const KEY = "A".repeat(42) + "Q"; // 43 caractères base64url (forme seulement)
 
@@ -108,13 +108,31 @@ describe("pages du compte", () => {
   it("suite : « ?next=room » exactement, sinon rien", () => {
     expect(suite("?next=room")).toBe("salon");
     for (const q of ["", "?", "?next=", "?next=Salon", "?next=room&x=1", "?x=1&next=salon", "?next=room#k", "?email=lea@exemple.fr"]) expect(suite(q), q).toBeNull();
+    // D42-65 : l'offre choisie (compte exigé pour acheter), exactement.
+    expect(suite("?next=plus-month")).toBe("plus-month");
+    expect(suite("?next=pro-year")).toBe("pro-year");
+    for (const q of ["?next=gold-month", "?next=plus", "?next=plus-month&x=1", "?next=PLUS-month"]) expect(suite(q), q).toBeNull();
+    expect(offreChoisie("?offer=plus-year")).toBe("plus-year");
+    for (const q of ["", "?offer=", "?offer=plus", "?offer=pro-week", "?next=plus-month"]) expect(offreChoisie(q), q).toBeNull();
+    expect(avecSuite("/account/sign-in", "plus-month")).toBe("/account/sign-in?next=plus-month");
+    expect(avecSuite("/account/sign-up", "salon")).toBe("/account/sign-up?next=room");
+    expect(avecSuite("/account/sign-up", null)).toBe("/account/sign-up");
+    expect(apresConnexion("pro-year", "/")).toBe("/pricing/buy?offer=pro-year");
+    expect(apresConnexion("salon", "/", true)).toBe("/room/new");
+    expect(apresConnexion("salon", "/", false)).toBe("/");
+    expect(apresConnexion(null, "/")).toBe("/");
+    // « /pricing/buy » : page de l'application, avec le compte seulement.
+    expect(match("/pricing/buy", "", "/", false, true)).toEqual({ name: "achat" });
+    expect(match("/pricing/buy", "", "/", false, false)).toEqual({ name: "notfound" });
   });
-  it("navigate : « ?next=room » admis sur la connexion et l'inscription seulement", () => {
+  it("navigate : « ?next=room » ou une offre (D42-65) admis sur la connexion, l'inscription et la récupération ; « ?offer= » sur /pricing/buy seulement", () => {
     navigate("/account/sign-in?next=room");
     expect(location.pathname + location.search).toBe("/account/sign-in?next=room");
     navigate("/account/sign-up?next=room");
     expect(location.search).toBe("?next=room");
-    for (const p of ["/account/sign-in?next=x", "/account/sign-in?email=a@b.fr", "/security?next=room", "/account/recovery?next=room", "/account/sign-in?next=room#k"])
+    navigate("/account/recovery?next=plus-month");
+    expect(location.search).toBe("?next=plus-month");
+    for (const p of ["/account/sign-in?next=x", "/account/sign-in?email=a@b.fr", "/security?next=room", "/account/sign-in?next=room#k", "/account/sign-in?next=plus", "/pricing?offer=plus-month", "/pricing/buy?offer=gold-month", "/account?next=plus-month"])
       expect(() => navigate(p), p).toThrow();
     navigate("/");
   });

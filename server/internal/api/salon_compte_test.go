@@ -370,24 +370,28 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 			t.Errorf("%s %s : %q sans session, %q avec", r.method, r.path, rep[0], rep[1])
 		}
 	}
-	// Sources : sessionCreation (seule lecture de X-Shh-Session hors de handlers_compte.go)
-	// n'est appelée que par creer, dans handlers_salon.go.
-	vu := 0
+	// Sources : sessionCreation et sessionAchat (seules lectures de X-Shh-Session hors de
+	// handlers_compte.go) ne sont appelées que par creer, dans handlers_salon.go, et par
+	// commande, dans handlers_paiement.go (D42-65 : une offre s'achète avec un compte).
+	permis := map[string][2]string{"sessionCreation": {"handlers_salon.go", "creer"}, "sessionAchat": {"handlers_paiement.go", "commande"}}
+	vu := map[string]int{}
 	for _, sf := range serverSources(t) {
 		ast.Inspect(sf.f, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "sessionCreation" {
-					vu++
-					if filepath.Base(sf.path) != "handlers_salon.go" || enclosing(sf.f, c.Pos()) != "creer" {
-						t.Errorf("%s : sessionCreation hors de la création de salon", sf.fset.Position(c.Pos()))
+				if id, ok := c.Fun.(*ast.Ident); ok {
+					if p, ok := permis[id.Name]; ok {
+						vu[id.Name]++
+						if filepath.Base(sf.path) != p[0] || enclosing(sf.f, c.Pos()) != p[1] {
+							t.Errorf("%s : %s hors de %s", sf.fset.Position(c.Pos()), id.Name, p[1])
+						}
 					}
 				}
 			}
 			return true
 		})
 	}
-	if vu != 1 {
-		t.Fatal("appels de sessionCreation :", vu)
+	if vu["sessionCreation"] != 1 || vu["sessionAchat"] != 1 {
+		t.Fatal("appels :", vu)
 	}
 }
 

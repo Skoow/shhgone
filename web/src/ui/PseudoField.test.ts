@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Pseudo du compte (conception compte §21.5, §21.15.2 ; liste de règles du 28 novembre) : règles
 // cochées pendant la frappe, sans requête ; vérification 400 ms après la dernière frappe, seulement
-// quand les règles sont tenues ; « Disponible » ou « Ce pseudo n'est pas disponible » (erreur reliée au champ) ; petit
-// carré dans le champ (vide, rond, coche, croix) ; une réponse en retard (frappe suivante) est ignorée.
+// quand les règles sont tenues ; « Disponible » ou « Ce pseudo est déjà pris » (erreur reliée au champ) ; petit
+// carré dans le champ (vide, rond, coche, croix), avec sa bulle (2 décembre) ; ligne rouge du
+// motif précis sous le champ (2 décembre) ; une réponse en retard (frappe suivante) est ignorée.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
@@ -37,18 +38,31 @@ const settle = async (ms: number) => {
 const status = () => document.querySelector("[data-pseudo-status]")?.textContent?.trim() ?? "";
 const carre = () => document.querySelector("[data-field-status]")!.getAttribute("data-field-status");
 const regle = (id: string) => document.querySelector(`[data-regle=${id}]`)!.getAttribute("data-etat");
+/** Ligne rouge sous le champ (vide si rien ne va mal). */
+const ligne = () => document.querySelector("[data-pseudo-err]")!.textContent!.trim();
+/** Bulle du carré : bouton nommé, et texte de la bulle (role="tooltip", reliée au bouton). */
+function bulle(): { nom: string; texte: string } | null {
+  const b = document.querySelector<HTMLButtonElement>("[data-pseudo-tip]");
+  if (!b) return null;
+  const tip = document.getElementById(b.getAttribute("aria-describedby")!)!;
+  expect(tip.getAttribute("role")).toBe("tooltip");
+  return { nom: b.getAttribute("aria-label")!, texte: tip.textContent!.trim() };
+}
 
 describe("PseudoField", () => {
   it("vide : règles affichées, rien coché ni barré, carré vide ; plus de paragraphe d'aide", () => {
     const { input } = show(async () => "libre");
     expect(document.querySelector("label")!.textContent).toBe("Pseudo");
     expect(carre()).toBe("vide");
-    expect([regle("caracteres"), regle("longueur")]).toEqual(["neutre", "neutre"]);
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["neutre", "neutre", "neutre"]);
     expect(document.querySelector("[data-regle=disponible]")).toBeNull();
     const regles = [...document.querySelectorAll("[data-pseudo-regles] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim());
-    expect(regles[0]).toContain("Lettres sans accent, chiffres, - et _ (A-Z, 0-9)");
+    // Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, majuscules et
+    // minuscules avec les caractères spéciaux, puis l'information.
+    expect(regles[0]).toContain("Lettres sans accent et chiffres (A-Z, 0-9)");
     expect(regles[1]).toContain("De 2 à 24 caractères");
-    expect(regles[2]).toBe("Vu par les membres de vos salons. 3 changements par an au plus.");
+    expect(regles[2]).toContain("Majuscules et minuscules ; - et _ seulement, entre deux lettres ou chiffres");
+    expect(regles[3]).toBe("Vu par les membres de vos salons. 3 changements par an au plus.");
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");
     // Les règles décrivent le champ.
     expect(input.getAttribute("aria-describedby")).toContain(document.querySelector("[data-pseudo-regles]")!.id);
@@ -57,12 +71,16 @@ describe("PseudoField", () => {
   it("frappe : règles cochées ou barrées tout de suite, état dit en texte ; aucune requête tant qu'elles ne sont pas tenues", async () => {
     const { input, v } = show(async () => "libre");
     type(input, "L");
-    expect([regle("caracteres"), regle("longueur")]).toEqual(["ok", "ko"]);
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ko", "ok"]);
     expect(document.querySelector("[data-regle=longueur]")!.textContent).toContain("non respectée");
     expect(carre()).toBe("ko");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     type(input, "Lé");
-    expect([regle("caracteres"), regle("longueur")]).toEqual(["ko", "ok"]);
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ko", "ok", "ok"]);
+    type(input, "Le-");
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ko"]);
+    type(input, "Le!a");
+    expect([regle("lettres"), regle("speciaux")]).toEqual(["ok", "ko"]);
     await settle(1000);
     expect(v).not.toHaveBeenCalled();
   });
@@ -79,17 +97,76 @@ describe("PseudoField", () => {
     expect(v).toHaveBeenCalledWith("Lea");
     expect(status()).toBe("Disponible");
     expect(carre()).toBe("ok");
-    expect([regle("caracteres"), regle("longueur")]).toEqual(["ok", "ok"]);
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
     expect(input.getAttribute("aria-invalid")).toBeNull();
   });
-  it("« Ce pseudo n'est pas disponible » : croix, erreur reliée au champ", async () => {
+  it("« Ce pseudo est déjà pris » : croix, ligne rouge reliée au champ (région polie), bulle « Déjà pris »", async () => {
     const { input } = show(async () => "pris");
     type(input, "Lea");
     await settle(400);
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(carre()).toBe("ko");
     const ids = input.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo n'est pas disponible");
+    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo est déjà pris");
+    expect(ligne()).toBe("Ce pseudo est déjà pris");
+    const err = document.querySelector("[data-pseudo-err]")!;
+    expect(err.getAttribute("aria-live")).toBe("polite");
+    expect(err.querySelector("svg")).not.toBeNull(); // petite croix
+    expect(bulle()).toEqual({ nom: "Déjà pris", texte: "Déjà pris" });
+  });
+  it("bulle de la coche : « Disponible » (survol, focus, lecteurs d'écran) ; aucune bulle pendant la vérification ni champ vide", async () => {
+    const { input } = show(async () => "libre");
+    expect(bulle()).toBeNull();
+    type(input, "Lea");
+    expect(bulle()).toBeNull(); // rond qui tourne
+    await settle(400);
+    expect(bulle()).toEqual({ nom: "Disponible", texte: "Disponible" });
+    expect(ligne()).toBe("");
+    // Survol à la souris : la bulle s'ouvre.
+    const b = document.querySelector<HTMLButtonElement>("[data-pseudo-tip]")!;
+    const tip = document.getElementById(b.getAttribute("aria-describedby")!)!;
+    expect(tip.hidden).toBe(true);
+    const ev = new Event("pointerenter") as Event & { pointerType: string };
+    Object.defineProperty(ev, "pointerType", { value: "mouse" });
+    b.dispatchEvent(ev);
+    flushSync();
+    expect(tip.hidden).toBe(false);
+  });
+  it("forme refusée : motif précis sous le champ et dans la bulle, sans requête ; rien tant que le champ est vide", async () => {
+    const { input, v } = show(async () => "libre");
+    const cas: [string, string, string][] = [
+      ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés"],
+      ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés"],
+      ["L", "2\u202fcaractères au moins", "Trop court"],
+      ["A".repeat(25), "24\u202fcaractères au plus", "Trop long"],
+      ["-Lea", "Pas de - ou _ au début, à la fin ou deux à la suite", "Séparateur mal placé"],
+      ["Le__a", "Pas de - ou _ au début, à la fin ou deux à la suite", "Séparateur mal placé"],
+    ];
+    for (const [saisie, msg, court] of cas) {
+      type(input, saisie);
+      expect(ligne(), saisie).toBe(msg);
+      expect(bulle(), saisie).toEqual({ nom: court, texte: court });
+      expect(input.getAttribute("aria-describedby"), saisie).toContain(document.querySelector("[data-pseudo-err]")!.id);
+    }
+    type(input, "");
+    expect(ligne()).toBe("");
+    expect(bulle()).toBeNull();
+    expect(input.getAttribute("aria-describedby")).not.toContain(document.querySelector("[data-pseudo-err]")!.id);
+    await settle(1000);
+    expect(v).not.toHaveBeenCalled();
+  });
+  it("anglais : « This username is already taken », bulle « Already taken » ; « Available »", async () => {
+    setLang("en");
+    const { input } = show(async (p) => (p === "Lea" ? "pris" : "libre"));
+    type(input, "Lea");
+    await settle(400);
+    expect(ligne()).toBe("This username is already taken");
+    expect(bulle()).toEqual({ nom: "Already taken", texte: "Already taken" });
+    type(input, "Lea!");
+    expect(ligne()).toBe("Characters not allowed: only A-Z, 0-9, -\u00a0and\u00a0_");
+    type(input, "Leo");
+    await settle(400);
+    expect(bulle()).toEqual({ nom: "Available", texte: "Available" });
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
     for (const [code, msg] of [["pseudo_ecritures", "Une seule écriture à la fois."], ["pseudo_reserve", "Ce pseudo est réservé."]]) {

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Pseudo du compte (conception compte §21.5, §21.15.2 ; création de compte et page Compte).
   // Liste de règles à cocher, mise à jour à chaque frappe (28 novembre, décision du propriétaire) :
-  // caractères permis et longueur (ui/regles-pseudo.ts, mêmes règles que le moteur), puis
+  // lettres et chiffres, longueur, majuscules et minuscules avec les caractères spéciaux
+  // (ui/regles-pseudo.ts, mêmes règles que le moteur ; liste découpée le 2 décembre), puis
   // « Disponible » (vérifiée par `verifier` 400 ms après la dernière frappe, seulement quand les
   // deux premières sont tenues : aucune requête pour un pseudo déjà refusé ici), et en
   // information non bloquante « 3 changements par an au plus ». Chaque règle a sa coche verte ou
@@ -9,17 +10,27 @@
   // coché ni barré.
   // Dans le champ, à droite, un petit carré : coche blanche sur fond vert quand le pseudo est
   // valide et libre, rond qui tourne pendant la vérification, croix rouge s'il est pris ou
-  // invalide. Décoratif : l'état passe par aria-invalid, les règles (aria-describedby), l'erreur
-  // (role="alert") et une région polie qui dit seulement « Disponible ».
+  // invalide. Coche et croix ont une bulle (ui/Tip.svelte : survol, focus clavier, appui ; nommée
+  // pour les lecteurs d'écran ; 2 décembre, décision du propriétaire) : « Disponible », « Déjà
+  // pris », ou le motif précis du refus (« Caractères non autorisés », « Trop court »…).
+  // Sous le champ (2 décembre), une ligne rouge avec une petite croix dit précisément le problème
+  // (« Ce pseudo est déjà pris », « Caractères non autorisés : seulement A-Z, 0-9, - et _ »,
+  // « 2 caractères au moins », « Pas de - ou _ au début, à la fin ou deux à la suite »), y
+  // compris pour la forme : la liste des règles dit ce qui est permis, la ligne dit ce qui ne va
+  // pas dans CE pseudo (le séparateur mal placé n'apparaît pas dans la liste). Rien tant que le
+  // champ est vide (décision du 1er décembre), rien quand tout va bien (la coche suffit). Région
+  // polie (aria-live), reliée au champ par aria-describedby ; une autre région polie dit
+  // seulement « Disponible ».
   // Réponses de `verifier` : « libre », « actuel » (pseudo actuel du compte : rien à changer),
   // « pris », « plus_tard » (pas encore d'étape : rien n'est affirmé), un code pseudo_* (message
   // de §39.4) ou « erreur » (rien d'affirmé). Une réponse d'une frappe précédente est ignorée.
   // `error` (venu de l'écran, ex. pseudo_pris à la fin) l'emporte. `relance` : changer sa valeur
   // refait la vérification (étape prête après la frappe).
   import { untrack } from "svelte";
-  import { PSEUDO_MAX, PSEUDO_MIN, reglesPseudo } from "./regles-pseudo";
+  import { PSEUDO_MAX, PSEUDO_MIN, raisonPseudo, reglesPseudo } from "./regles-pseudo";
   import { t } from "../i18n/i18n.svelte";
   import { Check, Info, X } from "./Icon";
+  import Tip from "./Tip.svelte";
 
   type Props = {
     value?: string;
@@ -39,12 +50,17 @@
   let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname", info = true }: Props = $props();
   const uid = $props.id();
 
-  // Erreurs dites en phrase sous le champ ; longueur et caractères sont dits par la liste.
-  const MESSAGES: Record<string, Parameters<typeof t>[0]> = {
+  // Refus venus de la vérification (serveur, moteur), dits sous le champ ; la bulle du carré
+  // prend la forme courte quand il y en a une.
+  type Cle = Parameters<typeof t>[0];
+  const MESSAGES: Record<string, Cle> = {
     pris: "account.pseudo.taken",
     pseudo_ecritures: "account.err.pseudoEcritures",
     pseudo_reserve: "account.err.pseudoReserve",
+    pseudo_caracteres: "account.err.pseudoCaracteres",
+    pseudo_longueur: "account.err.pseudoLongueur",
   };
+  const BULLES: Record<string, Cle> = { pris: "account.pseudo.tip.taken", pseudo_reserve: "account.pseudo.tip.reserve" };
   // "", "regles" (règles locales non tenues), "verif", "libre", "actuel", "plus_tard", "erreur",
   // ou un code (pris, pseudo_*).
   let statut = $state("");
@@ -55,13 +71,35 @@
   const regles = $derived(reglesPseudo(value));
   const vide = $derived(value.trim() === "");
   const reglesOk = $derived(regles.caracteres && regles.longueur);
-  const mine = $derived(MESSAGES[statut] ? t(MESSAGES[statut]!) : "");
-  const shown = $derived(error ?? mine);
+  /** Règle de forme non tenue (null : aucune, ou champ vide). */
+  const raison = $derived(raisonPseudo(value));
+  const mine = $derived(
+    vide
+      ? ""
+      : raison !== null
+        ? t(`account.pseudo.err.${raison}`, { min: PSEUDO_MIN, max: PSEUDO_MAX })
+        : MESSAGES[statut]
+          ? t(MESSAGES[statut]!)
+          : "",
+  );
+  const shown = $derived(error || mine);
   const libre = $derived(statut === "libre" || statut === "actuel");
   /** Refus : règle non tenue (après la frappe), pseudo pris ou refusé par le moteur, erreur de l'écran. */
   const refus = $derived(!!shown || (!vide && !reglesOk) || statut.startsWith("pseudo_"));
   const carre = $derived(vide && !shown ? "vide" : refus ? "ko" : statut === "verif" ? "verif" : libre ? "ok" : "attente");
   const describedBy = $derived([`${uid}-regles`, shown ? `${uid}-err` : ""].filter(Boolean).join(" "));
+  /** Texte de la bulle du carré (coche ou croix seulement). */
+  const bulle = $derived(
+    carre === "ok"
+      ? t("account.pseudo.free")
+      : carre !== "ko"
+        ? ""
+        : !error && raison !== null
+          ? t(`account.pseudo.tip.${raison}`)
+          : !error && BULLES[statut]
+            ? t(BULLES[statut]!)
+            : shown,
+  );
 
   type Marque = "ok" | "ko" | "neutre" | "verif";
   const marque = (tenue: boolean): Marque => (vide ? "neutre" : tenue ? "ok" : "ko");
@@ -127,17 +165,25 @@
       aria-invalid={refus ? "true" : undefined}
       aria-describedby={describedBy}
     />
-    <span class={["carre", carre]} aria-hidden="true" data-field-status={carre}>
-      {#if carre === "verif"}<span class="spin"></span>{:else if carre === "ok"}<Check size={16} strokeWidth={2.8} />{:else if carre === "ko"}<X size={16} strokeWidth={2.6} />{/if}
-    </span>
+    {#if bulle}
+      <span class="coin">
+        <Tip label={bulle} tip={bulle} class="pf-tip" data-pseudo-tip={carre}>{@render marqueCarre()}</Tip>
+      </span>
+    {:else}
+      <span class="coin fixe">{@render marqueCarre()}</span>
+    {/if}
   </div>
-  {#if shown}<p id="{uid}-err" class="err" role="alert">{shown}</p>{/if}
+  <!-- Toujours présente (région polie annoncée à chaque changement) ; vide tant que rien ne va mal. -->
+  <p id="{uid}-err" class="err" aria-live="polite" data-pseudo-err>{#if shown}<span class="err-ic" aria-hidden="true"><X size={12} strokeWidth={3} /></span><span>{shown}</span>{/if}</p>
   {#if proposer}<p class="proposition"><button type="button" class="lien-bouton" onclick={prendreSansAccent} data-sans-accent>{t("account.pseudo.noAccent", { pseudo: sansAccent })}</button></p>{/if}
   <!-- Région polie, sobre : elle ne dit que « Disponible » (ou « vérifié plus tard »). -->
   <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : statut === "plus_tard" ? t("account.pseudo.later") : ""}</p>
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
-    {@render regle(marque(regles.caracteres), t("account.pseudo.rule.chars"), "caracteres")}
+    <!-- Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, puis majuscules et
+         minuscules (toujours acceptées) avec les caractères spéciaux permis. -->
+    {@render regle(marque(regles.lettres), t("account.pseudo.rule.letters"), "lettres")}
     {@render regle(marque(regles.longueur), t("account.pseudo.rule.length", { min: PSEUDO_MIN, max: PSEUDO_MAX }), "longueur")}
+    {@render regle(marque(regles.speciaux), t("account.pseudo.rule.special"), "speciaux")}
     <!-- Plus de ligne « Disponible » (retour du propriétaire, 1er décembre) : la coche du carré, dans
          le champ, le dit déjà ; un pseudo pris est dit en phrase sous le champ, et la région polie
          ci-dessus le dit aux lecteurs d'écran. -->
@@ -149,6 +195,12 @@
     {/if}
   </ul>
 </div>
+
+{#snippet marqueCarre()}
+  <span class={["carre", carre]} aria-hidden="true" data-field-status={carre}>
+    {#if carre === "verif"}<span class="spin"></span>{:else if carre === "ok"}<Check size={16} strokeWidth={2.8} />{:else if carre === "ko"}<X size={16} strokeWidth={2.6} />{/if}
+  </span>
+{/snippet}
 
 {#snippet regle(m: Marque, texte: string, id: string)}
   <li class={["r", m]} data-regle={id} data-etat={m}>
@@ -210,12 +262,23 @@
   .input.invalid {
     border-color: var(--danger);
   }
-  /* Le petit carré dans le champ. */
-  .carre {
+  /* Le petit carré dans le champ, à droite ; avec une bulle, dans un bouton de 44 px (Tip). */
+  .coin {
     position: absolute;
     inset-block: 0;
+    inset-inline-end: 3px;
+    display: grid;
+    place-items: center;
+  }
+  .coin.fixe {
     inset-inline-end: 12px;
-    margin-block: auto;
+    pointer-events: none;
+  }
+  .coin :global(.pf-tip) {
+    margin: 0;
+    border-radius: var(--r-md);
+  }
+  .carre {
     display: grid;
     place-items: center;
     width: 26px;
@@ -260,10 +323,28 @@
     }
   }
   .err {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
     margin: 0;
     font-size: var(--fs-small);
     line-height: var(--lh-small);
+    font-weight: 560;
     color: var(--danger);
+  }
+  .err:empty {
+    display: none;
+  }
+  .err-ic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border-radius: 50%;
+    background: var(--danger-tint);
+    box-shadow: inset 0 0 0 1.5px var(--danger);
   }
   .regles {
     display: grid;
