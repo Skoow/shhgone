@@ -833,6 +833,69 @@
       },
       {
         "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_sonne\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"pour\":[0,7]}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "appel": "7bf971929bcafbdd6e4811df5a193073",
+            "k": "appel_sonne",
+            "pour": [
+              0,
+              7
+            ],
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_sonne"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_sonne\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"pour\":[]}"
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_pour_vide"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_sonne\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"pour\":[7,0]}"
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_pour_desordre"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_sonne\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"pour\":[256]}"
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_pour_256"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_refus\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\"}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "appel": "7bf971929bcafbdd6e4811df5a193073",
+            "k": "appel_refus"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_refus"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_refus\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"pour\":[1]}"
+        },
+        "error": "message_invalide",
+        "label": "appel_refus_champ_en_trop"
+      },
+      {
+        "bytes": {
           "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_fin\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":false}"
         },
         "error": "message_invalide",
@@ -2216,6 +2279,108 @@
         },
         "label": "appel_fin",
         "len": 106
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a2277484879374b496d6539566171733051355133554351222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f736f6e6e65222c2263223a226f6e3559613159437267447742586777556857644751222c22766964656f223a66616c73652c22706f7572223a5b312c342c3235345d7d",
+        "envelope": {
+          "e": 0,
+          "id": "c071f2eca2267bd55aaacd10e50dd409",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_sonne",
+            "pour": [
+              1,
+              4,
+              254
+            ],
+            "video": false
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_sonne",
+        "len": 139
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "2f8f2210784967f37abf8227cd362245",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_sonne",
+            "pour": [],
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_vide"
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "acf9161a33c9c4cedf2045a62ac8b81b",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_sonne",
+            "pour": [
+              4,
+              1
+            ],
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_desordre"
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "f8378f5d4eed5d8e011ec81d544d3bb5",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_sonne",
+            "pour": [
+              2,
+              2
+            ],
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_doublon"
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "879b3f217a99332992b2b17b3842e01c",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_sonne",
+            "pour": [
+              255
+            ],
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "appel_sonne_siege_255"
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a225247787378653132793171744e3941785935655f4951222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f7265667573222c2263223a226f6e3559613159437267447742586777556857644751227d",
+        "envelope": {
+          "e": 0,
+          "id": "446c6cc5ed76cb5aad37d0316397bf21",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_refus"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_refus",
+        "len": 108
       },
       {
         "encoded_hex": "7b2276223a332c226964223a2231745737634d58584b75477657384f3562454d6e5651222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f7369676e616c222c2263223a226f6e3559613159437267447742586777556857644751222c22706f7572223a332c2273223a226f66667265222c2269223a302c226e223a322c2278223a22763d305c725c6e6f3d2d2031203220494e20495034203132372e302e302e315c725c6e227d",

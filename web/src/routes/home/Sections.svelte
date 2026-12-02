@@ -99,9 +99,10 @@
 </script>
 
 <!-- Comment ça marche : l'infographie animée (sept étapes, de votre appareil à celui du
-     destinataire), seule explication du parcours sur l'accueil. -->
+     destinataire), seule explication du parcours sur l'accueil. Titre centré au-dessus de
+     l'infographie, elle-même centrée, à toutes les largeurs (retour du propriétaire, 2 décembre). -->
 <section class="sec how fondu fondu-biais filet" id="comment" aria-labelledby="how-title">
-  <div class="head rv" {@attach reveal}>
+  <div class="head centre rv" {@attach reveal}>
     <h2 id="how-title" tabindex="-1">{t("home.how.title")}</h2>
     <p>{t("home.how.lede")}</p>
   </div>
@@ -622,12 +623,6 @@
       column-gap: clamp(40px, 5vw, 88px);
     }
   }
-  /* Téléphone : le titre avant le schéma. */
-  @media (max-width: 1023px) {
-    .ltx {
-      order: -1;
-    }
-  }
   .ltx {
     display: grid;
     gap: var(--sp-5);
@@ -858,6 +853,27 @@
     font-size: 0.9375rem;
   }
 
+  /* Téléphone et tablette : le titre et sa phrase, puis le schéma, puis les règles (retour du
+     propriétaire, 2 décembre : tout le texte avant le schéma faisait un pavé). Mêmes textes que
+     sur ordinateur, seul l'ordre change. */
+  @media (max-width: 1023px) {
+    .life {
+      row-gap: var(--sp-6);
+    }
+    .ltx {
+      display: contents;
+    }
+    .ltx > .head {
+      order: -1;
+    }
+    .rules {
+      order: 1;
+    }
+    .endp {
+      order: 2;
+    }
+  }
+
   /* ---------- Grande typographie : on n'a pas à nous croire sur parole ---------- */
   .big {
     display: grid;
@@ -939,6 +955,49 @@
   .offers :global([data-offer-cards]) {
     width: 100%;
   }
+  /* ---------- Téléphone et tablette : titres et sous-titres centrés, comme le héros (retour du
+     propriétaire, 2 décembre : « Comment ça marche » calé à gauche, tailles disparates) ---------- */
+  @media (max-width: 1023px) {
+    .head,
+    .big {
+      justify-items: center;
+      text-align: center;
+    }
+    .head:not(.centre) p,
+    .big p {
+      padding-inline-start: 0;
+      text-wrap: balance;
+    }
+  }
+  /* Téléphone : une seule échelle de titres sur tout l'accueil. Titre du héros (34 à 44 px) >
+     titres de section, tous à 30 px (« On n'a pas à nous croire sur parole » et « Vos questions »
+     compris : 36 et 40 px avant) > titres de carte, 17 px > texte, 16 px ; moins d'air vide entre
+     les sections (plus de 200 px avant). */
+  @media (max-width: 639px) {
+    .sec {
+      gap: var(--sp-6);
+      padding-block: 72px 80px;
+    }
+    .fondu-biais {
+      padding-block: calc(72px + var(--pente)) calc(80px + var(--pente));
+    }
+    h2,
+    .big h2 {
+      font-size: 1.875rem;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+    }
+    .head p,
+    .big p {
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    h3,
+    .prow h3 {
+      font-size: 1.0625rem;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .more :global(svg),
     .tc,

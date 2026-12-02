@@ -12,7 +12,7 @@ import { ClientSalon, type EvClient, type Fin } from "./client";
 import { Conversation, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
 import { offresAppel, relaisAppel } from "./appel-offre";
-import { signalAppel } from "./sons";
+import { signalAppel, sonnerieAppel } from "./sons";
 import { jetonAppel } from "../paiement/appel";
 import { AFFICHE_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
 import { IMAGES_SURES, typeAffichage } from "./affichage";
@@ -510,8 +510,8 @@ function alerteFin(x: Session): void {
  * besoin avec un jeton d'un pass Plus ou Pro de cet appareil, sinon appel gratuit (2 min, puis
  * 30 min d'attente, comptés par le serveur : appel-offre.ts).
  */
-export async function lancerAppel(video: boolean): Promise<void> {
-  await s?.appel?.rejoindre(video);
+export async function lancerAppel(video: boolean, pour: number[] = []): Promise<void> {
+  await s?.appel?.rejoindre(video, pour);
 }
 
 // Onglet fermé ou quitté (aussi vers le cache de retour arrière) : on raccroche en le disant,
@@ -540,6 +540,7 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     },
     change: () => vue.rev++,
     annonce: (a) => signalAppel(a),
+    sonnerie: (m) => sonnerieAppel(m),
   });
 }
 
@@ -588,7 +589,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       break;
     case "message": {
       const m = ev.enveloppe.message;
-      if (m.k === "appel_present" || m.k === "appel_fin" || m.k === "appel_signal") {
+      if (m.k === "appel_present" || m.k === "appel_fin" || m.k === "appel_signal" || m.k === "appel_sonne" || m.k === "appel_refus") {
         x.appel?.recu(ev.siege, m);
         break;
       }

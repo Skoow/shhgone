@@ -61,6 +61,9 @@ export type Message =
   /** Appels (conception des appels), volatils. `appel` : identifiant de l'appel, 16 octets. Présence : envoyée à l'entrée puis à intervalle régulier. */
   | { k: "appel_present"; appel: Uint8Array; video: boolean }
   | { k: "appel_fin"; appel: Uint8Array }
+  /** Sonnerie (D42-67) : sièges appelés, croissants, sans doublon, 1 à 50. */
+  | { k: "appel_sonne"; appel: Uint8Array; video: boolean; pour: number[] }
+  | { k: "appel_refus"; appel: Uint8Array }
   /** Signalisation WebRTC pour le siège `pour` : morceau `i` sur `n` (au plus 8, 3 600 octets ASCII chacun) d'une offre ou d'une réponse SDP, ou un candidat ICE (`n` = 1). */
   | { k: "appel_signal"; appel: Uint8Array; pour: number; sorte: "offre" | "reponse" | "glace"; i: number; n: number; x: string }
   | { k: "recu"; ids: Uint8Array[] }
@@ -239,6 +242,18 @@ fn ids(v: &JsValue) -> Option<Vec<IdMessage>> {
     a.iter().map(|x| fixe::<16>(&x)).collect()
 }
 
+/// Sièges d'une sonnerie : tableau de 64 entiers au plus (le moteur vérifie ensuite les bornes).
+fn sieges_lus(v: &JsValue) -> Option<Vec<u8>> {
+    if !Array::is_array(v) {
+        return None;
+    }
+    let a: &Array = v.unchecked_ref();
+    if a.length() > IDS_LUS {
+        return None;
+    }
+    a.iter().map(|x| entier(&x, 255).map(|n| n as u8)).collect()
+}
+
 fn lire_message(m: &JsValue) -> Option<Message> {
     let id = |k: &str| fixe::<16>(&get(m, k));
     let k = get(m, "k").as_string()?;
@@ -289,6 +304,14 @@ fn lire_message(m: &JsValue) -> Option<Message> {
             video: get(m, "video").as_bool()?,
         },
         "appel_fin" => Message::AppelFin {
+            appel: id("appel")?,
+        },
+        "appel_sonne" => Message::AppelSonne {
+            appel: id("appel")?,
+            video: get(m, "video").as_bool()?,
+            pour: sieges_lus(&get(m, "pour"))?,
+        },
+        "appel_refus" => Message::AppelRefus {
             appel: id("appel")?,
         },
         "appel_signal" => Message::AppelSignal {
@@ -434,6 +457,20 @@ fn message_js(m: &Message) -> Object {
         }
         Message::AppelFin { appel } => {
             k(&o, "appel_fin");
+            set(&o, "appel", id_js(appel));
+        }
+        Message::AppelSonne { appel, video, pour } => {
+            k(&o, "appel_sonne");
+            set(&o, "appel", id_js(appel));
+            set(&o, "video", *video);
+            set(
+                &o,
+                "pour",
+                pour.iter().map(|p| JsValue::from(*p)).collect::<Array>(),
+            );
+        }
+        Message::AppelRefus { appel } => {
+            k(&o, "appel_refus");
             set(&o, "appel", id_js(appel));
         }
         Message::AppelSignal {

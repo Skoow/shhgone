@@ -128,6 +128,8 @@ pub const SIGNAL_MAX: usize = 3600;
 pub const SIGNAL_MORCEAUX: u8 = 8;
 /// Dernier siège qui peut recevoir un signal (0xFF est réservé).
 const SIEGE_MAX: u8 = 254;
+/// Sièges appelés par une sonnerie, au plus (`appel_sonne`, D42-67).
+pub const SONNE_MAX: usize = 50;
 
 /// ASCII imprimable, retour chariot et saut de ligne : tout ce qu'un SDP ou un candidat contient.
 fn signal_valide(x: &str) -> bool {
@@ -208,6 +210,17 @@ pub enum Message {
     },
     /// « Je quitte l'appel `appel`. »
     AppelFin {
+        appel: IdMessage,
+    },
+    /// Sonnerie (D42-67) : « j'appelle les sièges `pour` dans l'appel `appel` » ; `video` : appel
+    /// vidéo. Sièges croissants, sans doublon, 1 à `SONNE_MAX`. Les autres membres l'ignorent.
+    AppelSonne {
+        appel: IdMessage,
+        video: bool,
+        pour: Vec<u8>,
+    },
+    /// « Je refuse l'appel `appel`. »
+    AppelRefus {
         appel: IdMessage,
     },
     /// Signalisation WebRTC pour le siège `pour` : morceau `i` sur `n` d'une offre ou d'une
@@ -321,10 +334,22 @@ fn verifier(e: &Enveloppe) -> Result<()> {
                 Err(Error::MessageInvalide)
             }
         }
+        Message::AppelSonne { pour, .. } => {
+            let croissants = pour.windows(2).all(|p| p[0] < p[1]);
+            if (1..=SONNE_MAX).contains(&pour.len())
+                && croissants
+                && pour.iter().all(|p| *p <= SIEGE_MAX)
+            {
+                Ok(())
+            } else {
+                Err(Error::MessageInvalide)
+            }
+        }
         Message::Retrait { .. }
         | Message::Ecrit
         | Message::AppelPresent { .. }
         | Message::AppelFin { .. }
+        | Message::AppelRefus { .. }
         | Message::Regle { .. }
         | Message::Depart
         | Message::Rotation { .. } => Ok(()),
@@ -464,6 +489,19 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
         }
         Message::AppelFin { appel } => {
             k(w, "appel_fin")?;
+            cle_id(w, "c", appel)?;
+        }
+        Message::AppelSonne { appel, video, pour } => {
+            k(w, "appel_sonne")?;
+            cle_id(w, "c", appel)?;
+            write!(w, ",\"video\":{video},\"pour\":[")?;
+            for (i, p) in pour.iter().enumerate() {
+                write!(w, "{}{p}", if i == 0 { "" } else { "," })?;
+            }
+            w.write_all(b"]")?;
+        }
+        Message::AppelRefus { appel } => {
+            k(w, "appel_refus")?;
             cle_id(w, "c", appel)?;
         }
         Message::AppelSignal {
@@ -763,6 +801,29 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             },
         },
         "appel_fin" => Message::AppelFin { appel: id(o, "c")? },
+        "appel_sonne" => Message::AppelSonne {
+            appel: id(o, "c")?,
+            video: match prendre(o, "video")? {
+                Value::Bool(b) => b,
+                _ => return invalide(),
+            },
+            pour: {
+                let Value::Array(a) = prendre(o, "pour")? else {
+                    return invalide();
+                };
+                if !(1..=SONNE_MAX).contains(&a.len()) {
+                    return invalide();
+                }
+                a.iter()
+                    .map(|v| {
+                        v.as_u64()
+                            .and_then(|n| u8::try_from(n).ok())
+                            .map_or_else(invalide, Ok)
+                    })
+                    .collect::<Result<Vec<u8>>>()?
+            },
+        },
+        "appel_refus" => Message::AppelRefus { appel: id(o, "c")? },
         "appel_signal" => Message::AppelSignal {
             appel: id(o, "c")?,
             pour: u8::try_from(entier(o, "pour")?).map_or_else(|_| invalide(), Ok)?,
@@ -856,6 +917,8 @@ pub fn est_volatile(m: &Message) -> bool {
         Message::Ecrit
             | Message::AppelPresent { .. }
             | Message::AppelFin { .. }
+            | Message::AppelSonne { .. }
+            | Message::AppelRefus { .. }
             | Message::AppelSignal { .. }
             | Message::Recu { .. }
             | Message::Vu { .. }
@@ -1391,6 +1454,66 @@ mod tests {
         assert_eq!(g, g.clone());
         assert_ne!(g, Graine::new([0xAC; 32]));
         assert_eq!(g.as_bytes(), &[0xAB; 32]);
+    }
+
+    #[test]
+    fn sonnerie_et_refus() {
+        let c = [9u8; 16];
+        for m in [
+            Message::AppelSonne {
+                appel: c,
+                video: true,
+                pour: vec![0, 3, 254],
+            },
+            Message::AppelSonne {
+                appel: c,
+                video: false,
+                pour: (0..50).collect(),
+            },
+            Message::AppelRefus { appel: c },
+        ] {
+            let e = env(m);
+            assert_eq!(decoder(&encoder(&e).unwrap()).unwrap(), e);
+            assert!(est_volatile(&e.message));
+        }
+        assert_eq!(
+            json(&env(Message::AppelSonne {
+                appel: c,
+                video: false,
+                pour: vec![1, 2]
+            }))["pour"],
+            serde_json::json!([1, 2])
+        );
+        for pour in [vec![], vec![2, 1], vec![1, 1], vec![255], (0..51).collect()] {
+            assert_eq!(
+                encoder(&env(Message::AppelSonne {
+                    appel: c,
+                    video: false,
+                    pour: pour.clone()
+                }))
+                .unwrap_err(),
+                Error::MessageInvalide,
+                "{pour:?}"
+            );
+        }
+        let id = r#""c":"CQkJCQkJCQkJCQkJCQkJCQ""#;
+        for corps in [
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[3,1]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[1,1]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[256]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[255]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[-1]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":["1"]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":1"#),
+            format!(r#""k":"appel_sonne",{id},"video":1,"pour":[1]"#),
+            format!(r#""k":"appel_sonne",{id},"pour":[1]"#),
+            format!(r#""k":"appel_sonne",{id},"video":true,"pour":[1],"x":1"#),
+            format!(r#""k":"appel_refus",{id},"video":true"#),
+            r#""k":"appel_refus""#.to_string(),
+        ] {
+            refuse(&corps);
+        }
     }
 
     #[test]

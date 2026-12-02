@@ -81,6 +81,8 @@ function envDe(v: Cas): Enveloppe {
     ecrit: () => ({ k: "ecrit" }),
     appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video }),
     appel_fin: () => ({ k: "appel_fin", appel: id("appel") }),
+    appel_sonne: () => ({ k: "appel_sonne", appel: id("appel"), video: m.video, pour: m.pour }),
+    appel_refus: () => ({ k: "appel_refus", appel: id("appel") }),
     appel_signal: () => ({ k: "appel_signal", appel: id("appel"), pour: m.pour, sorte: m.sorte, i: m.i, n: m.n, x: m.x }),
     recu: () => ({ k: "recu", ids: m.ids.map(unhex) }),
     vu: () => ({ k: "vu", ids: m.ids.map(unhex) }),

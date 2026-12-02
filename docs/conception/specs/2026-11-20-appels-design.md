@@ -35,15 +35,17 @@ La v3 §8 écrivait : « chiffrés de bout en bout par SFrame (RFC 9605), avec u
 
 ## 3. Messages (moteur, `engine/salon/src/message.rs`)
 
-Trois sortes, toutes **volatiles** (relayées, jamais rangées) :
+Cinq sortes, toutes **volatiles** (relayées, jamais rangées) :
 
 | Sorte | Champs (JSON) | Sens |
 |---|---|---|
 | `appel_present` | `c` (identifiant de l'appel, 16 octets), `video` (booléen) | « Je suis dans cet appel », à l'entrée puis toutes les 15 s |
 | `appel_fin` | `c` | « Je quitte cet appel » |
+| `appel_sonne` | `c`, `video` (booléen), `pour` (sièges appelés, croissants, sans doublon, 1 à 50, chacun ≤ 254) | « J'appelle ces sièges » (D42-67) : ça sonne chez eux seulement |
+| `appel_refus` | `c` | « Je refuse cet appel » (D42-67) |
 | `appel_signal` | `c`, `pour` (siège, 0 à 254), `s` (`offre`, `reponse`, `glace`), `i`, `n`, `x` | Morceau `i` sur `n` d'une offre ou d'une réponse SDP (8 morceaux au plus), ou un candidat ICE (`n` = 1) |
 
-Règles du moteur : `x` de 1 à 3 600 octets, ASCII imprimable et fins de ligne seulement ; `i` < `n` ; champs en trop refusés. Vecteurs communs : `engine/vectors/salon-v3.json` (21 cas « appel »), rejoués par le site.
+Règles du moteur : `pour` d'`appel_sonne` croissant, sans doublon, de 1 à 50 sièges ≤ 254 ; `x` de 1 à 3 600 octets, ASCII imprimable et fins de ligne seulement ; `i` < `n` ; champs en trop refusés. Vecteurs communs : `engine/vectors/salon-v3.json` (21 cas « appel »), rejoués par le site.
 
 Les apps natives utiliseront les mêmes messages : WebRTC existe sur iOS et Android (bibliothèque du système ou `flutter_webrtc`). Rien ici ne dépend du navigateur.
 
@@ -56,6 +58,7 @@ Les apps natives utiliseront les mêmes messages : WebRTC existe sur iOS et Andr
 5. **Connexion perdue.** Le plus petit siège repropose : trois fois vite, puis à chaque présence redite.
 6. **Départ ou exclusion du salon.** La connexion d'appel de ce siège est fermée aussitôt, sans attendre.
 7. **Raccrocher.** `appel_fin`, connexions fermées, micro et caméra arrêtés.
+8. **Sonnerie (D42-67).** Qui lance un appel choisit qui appeler parmi les membres en ligne (seuls eux reçoivent une trame volatile) : personne d'autre en ligne, l'appel part sans sonnerie ; une seule personne, elle sonne ; plusieurs, une liste à cocher, « Tout le monde » coché par défaut. Une fois dans l'appel, `appel_sonne` part pour ces sièges ; « Ajouter un participant » en renvoie un pendant l'appel (seulement pour ceux qui n'y sont pas). Chez l'appelé hors de l'appel : une carte au milieu du salon (qui appelle, sa photo, audio ou vidéo), sonnerie et vibration, « Décrocher » (vert : rejoindre, avec la caméra si l'appel est vidéo) ou « Refuser » (rouge : `appel_refus`). La sonnerie s'arrête après 30 s, ou si l'appelant raccroche ou part. Chez l'appelant : « Ça sonne chez … », « … a refusé l'appel », « … ne répond pas », et une tonalité de retour d'appel tant qu'il est seul. Ceux qui ne sont pas appelés voient toujours « Appel en cours » et peuvent rejoindre. Le serveur ne voit ni qui appelle ni qui est appelé (messages chiffrés par MLS) ; les autres membres du groupe, eux, peuvent lire la liste `pour` (tout membre déchiffre tous les messages du salon).
 
 Défense en profondeur sur les adresses IP : tout candidat qui n'est pas « relay » est jeté, à l'envoi comme à la réception, dans le SDP comme en candidat seul, même si le navigateur respecte déjà la politique « relais seulement ».
 

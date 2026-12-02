@@ -24,6 +24,7 @@
   import Appel from "./Appel.svelte";
   import Panneau from "./Panneau.svelte";
   import Avatar from "./Avatar.svelte";
+  import ChoixAppel from "./ChoixAppel.svelte";
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
   import VoiceRecorder from "../../ui/VoiceRecorder.svelte";
@@ -80,6 +81,16 @@
       .map((s) => ({ s, nom: nom(s), couleur: conv.couleur(s), enLigne: conv.presence.get(s)?.enLigne === true }))
       .sort((a, b) => Number(b.enLigne) - Number(a.enLigne) || a.s - b.s);
   });
+  // Lancer un appel (D42-67) : personne d'autre en ligne, l'appel part sans sonnerie ; une seule
+  // personne en ligne, elle sonne ; plusieurs, on choisit qui (tout le monde par défaut).
+  let choixAppel = $state(false);
+  let videoAppel = $state(false);
+  const enLigneAutres = $derived(autres.filter((m) => m.enLigne).map((m) => m.s));
+  function appeler(video: boolean): void {
+    videoAppel = video;
+    if (enLigneAutres.length <= 1) void S.lancerAppel(video, enLigneAutres);
+    else choixAppel = true;
+  }
   // Fin proche : compte à rebours visible à la seconde pendant la dernière minute ; l'alerte des
   // minutes reste affichée ici pendant un appel (le fil, lui, peut être hors de vue). Le lecteur
   // d'écran n'entend que les alertes et, à la fin, 30 s et 10 s.
@@ -764,10 +775,12 @@
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
              décompte est dit sous l'en-tête (Appel.svelte). -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => void S.lancerAppel(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => void S.lancerAppel(true)}><Video size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
         </div>
       {/if}
+      <!-- Dans .salon : les couleurs des participants (--p0…) y sont définies. -->
+      <ChoixAppel bind:open={choixAppel} sieges={enLigneAutres} onchoix={(pour) => void S.lancerAppel(videoAppel, pour)} />
       {#if silencieux}
         <button type="button" class="ic coupe" aria-label={t("salon.son.reactiver")} onclick={() => S.silencieux(null)}><VolumeX size={20} aria-hidden="true" /></button>
       {:else}

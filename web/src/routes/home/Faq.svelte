@@ -158,4 +158,19 @@
       transition: none;
     }
   }
+  /* Téléphone : même échelle que les autres titres de l'accueil (Sections.svelte) : titre à 30 px,
+     questions à 17 px ; même air au-dessus. */
+  @media (max-width: 639px) {
+    .faq {
+      padding-block: 72px 96px;
+    }
+    h2 {
+      font-size: 1.875rem;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+    }
+    summary {
+      font-size: 1.0625rem;
+    }
+  }
 </style>

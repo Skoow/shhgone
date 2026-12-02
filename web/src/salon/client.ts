@@ -922,8 +922,8 @@ export class ClientSalon {
     this.#volatil({ k: "ecrit" });
   }
 
-  /** Message d'un appel (présence, fin, signalisation) : volatile ; faux si le moteur refuse pour l'instant. */
-  appel(m: Extract<Message, { k: "appel_present" | "appel_fin" | "appel_signal" }>): boolean {
+  /** Message d'un appel (présence, fin, signalisation, sonnerie, refus) : volatile ; faux si le moteur refuse pour l'instant. */
+  appel(m: Extract<Message, { k: "appel_present" | "appel_fin" | "appel_signal" | "appel_sonne" | "appel_refus" }>): boolean {
     if (!this.dansLeGroupe() || !this.#rattrape) return false;
     return this.#volatil(m);
   }

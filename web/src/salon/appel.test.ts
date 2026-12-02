@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -114,6 +114,7 @@ class Monde {
   attenteS = 32 * 60;
   enAttente = new Set<number>();
   annonces: { de: number; a: string }[] = [];
+  sons: { de: number; mode: string | null }[] = [];
   refuseFace = new Set<string>();
   moteurOccupe = false;
   /** Sièges dont plus rien ne sort (onglet fermé sans prévenir). */
@@ -159,6 +160,7 @@ class Monde {
       },
       change: () => {},
       annonce: (a) => void this.annonces.push({ de: siege, a }),
+      sonnerie: (mode) => void this.sons.push({ de: siege, mode }),
     };
     const a = new Appel(d);
     this.appels.set(siege, a);
@@ -638,5 +640,102 @@ describe("membre malveillant", () => {
     for (let i = 0; i < n; i++) v.recu(0, { k: "appel_signal", appel: id, pour: 1, sorte: "offre", i, n, x: x.slice(i * 3000, (i + 1) * 3000) });
     await pause();
     expect(w.pcs.get(1)?.length ?? 0).toBe(avant);
+  });
+});
+
+describe("sonnerie (D42-67)", () => {
+  const sonnes = (w: Monde) => w.envoyes.filter((e) => e.m.k === "appel_sonne").map((e) => ({ de: e.de, pour: (e.m as { pour: number[] }).pour, video: (e.m as { video: boolean }).video }));
+
+  it("A appelle B et C : ça sonne chez eux seulement ; B décroche, C refuse ; A entend le retour d'appel jusqu'à la réponse", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    const c = w.membre(2);
+    const d = w.membre(3);
+    await a.rejoindre(true, [2, 1, 0, 1]);
+    expect(sonnes(w)).toEqual([{ de: 0, pour: [1, 2], video: true }]);
+    expect([b.sonnerie, c.sonnerie, d.sonnerie]).toEqual([{ de: 0, video: true }, { de: 0, video: true }, null]);
+    expect([...a.appeles]).toEqual([
+      [1, "sonne"],
+      [2, "sonne"],
+    ]);
+    const parSiege = (n: number) => w.sons.filter((x) => x.de === n).map((x) => x.mode);
+    expect([parSiege(0), parSiege(1), parSiege(2), parSiege(3)]).toEqual([["sortant"], ["entrant"], ["entrant"], []]);
+    await b.decrocher();
+    expect([b.etat, b.sonnerie, b.camera]).toEqual(["dans", null, true]);
+    expect(a.appeles.has(1)).toBe(false);
+    c.refuser();
+    expect(c.sonnerie).toBe(null);
+    expect(a.appeles.get(2)).toBe("refus");
+    expect([parSiege(0), parSiege(1), parSiege(2)]).toEqual([
+      ["sortant", null],
+      ["entrant", null],
+      ["entrant", null],
+    ]);
+    // « A refusé » s'efface ; C peut encore rejoindre l'appel lui-même.
+    await w.avancer(10_000);
+    expect(a.appeles.size).toBe(0);
+    expect(c.etat).toBe("sonne");
+  });
+
+  it("sans réponse : la sonnerie s'arrête après 30 s des deux côtés, « Pas de réponse » chez qui appelle", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false, [1]);
+    expect(b.sonnerie).toEqual({ de: 0, video: false });
+    await w.avancer(SONNERIE_MS - 1_000);
+    expect(b.sonnerie).not.toBe(null);
+    await w.avancer(1_000);
+    expect([b.sonnerie, a.appeles.get(1)]).toEqual([null, "absent"]);
+    expect(w.sons.at(-1)).toEqual({ de: 0, mode: null });
+    expect(w.sons.filter((x) => x.de === 1)).toEqual([
+      { de: 1, mode: "entrant" },
+      { de: 1, mode: null },
+    ]);
+  });
+
+  it("qui appelle raccroche avant la réponse : la sonnerie s'arrête ; un refus d'un non-appelé ou d'un autre appel ne change rien", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    const c = w.membre(2);
+    await a.rejoindre(false, [1]);
+    c.recu(2, { k: "appel_refus", appel: new Uint8Array(16).fill(1) });
+    a.recu(2, { k: "appel_refus", appel: new Uint8Array(16).fill(1) });
+    a.recu(1, { k: "appel_refus", appel: new Uint8Array(16).fill(9) });
+    expect([...a.appeles]).toEqual([[1, "sonne"]]);
+    a.quitter();
+    expect([b.sonnerie, b.etat, a.appeles.size]).toEqual([null, "aucun", 0]);
+    expect(w.sons.filter((x) => x.de === 1).at(-1)).toEqual({ de: 1, mode: null });
+  });
+
+  it("ajouter un participant en cours d'appel : seuls les absents de l'appel sonnent ; rien hors de l'appel ; déjà dans l'appel : pas de sonnerie", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    const c = w.membre(2);
+    a.sonner([1]);
+    expect(sonnes(w)).toEqual([]);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    a.sonner([1, 2, 0]);
+    expect(sonnes(w)).toEqual([{ de: 0, pour: [2], video: false }]);
+    expect([b.sonnerie, c.sonnerie]).toEqual([null, { de: 0, video: false }]);
+    // Déjà dans l'appel au moment où ça sonne : rien.
+    w.envoyes = [];
+    b.recu(0, { k: "appel_sonne", appel: new Uint8Array(16).fill(1), video: false, pour: [1] });
+    expect(b.sonnerie).toBe(null);
+    // A seul n'entend pas le retour d'appel : B est déjà là.
+    expect(w.sons.filter((x) => x.de === 0)).toEqual([]);
+  });
+
+  it("une sonnerie d'un autre appel que celui connu est ignorée", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    b.recu(0, { k: "appel_sonne", appel: new Uint8Array(16).fill(7), video: false, pour: [1] });
+    expect(b.sonnerie).toBe(null);
   });
 });

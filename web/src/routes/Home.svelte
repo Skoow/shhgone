@@ -442,12 +442,17 @@
   .mk :global(svg) {
     color: var(--accent);
   }
-  /* Téléphone : deux lignes réservées à chaque libellé. Sans cela, à 412 px (Pixel 7, accueil
-     anglais), « Photo or video » tient sur une ligne en Mona Sans mais pas dans la police de repli :
-     les trois boutons grandissaient puis rétrécissaient à l'arrivée de la police (décalage). */
+  /* Téléphone : hauteur fixe des trois carrés, assez grande pour un libellé sur deux lignes (avec
+     la pastille « bientôt » du Salon). Sans cela, à 412 px (Pixel 7, accueil anglais), « Photo or
+     video » tient sur une ligne en Mona Sans mais pas dans la police de repli : les trois boutons
+     grandissaient puis rétrécissaient à l'arrivée de la police (décalage). L'icône et le libellé
+     restent centrés ensemble dans chaque carré (retour du propriétaire, 2 décembre : « Vocal » et
+     « Salon » étaient calés en haut, sous une seconde ligne vide réservée). */
   @media (max-width: 479px) {
+    .home .mk {
+      min-height: 96px;
+    }
     .mk > span:not(.pill) {
-      min-height: 3em;
       line-height: 1.5;
     }
   }

@@ -24,7 +24,18 @@
 import type { Message } from "./engine";
 import type { Relais } from "./api";
 
-export type MessageAppel = Extract<Message, { k: "appel_present" | "appel_fin" | "appel_signal" }>;
+export type MessageAppel = Extract<Message, { k: "appel_present" | "appel_fin" | "appel_signal" | "appel_sonne" | "appel_refus" }>;
+
+/** Une sonnerie dure au plus ce temps (sans réponse : elle s'arrête des deux côtés). D42-67. */
+export const SONNERIE_MS = 30_000;
+/** Sièges appelés par une même sonnerie, au plus (moteur : `SONNE_MAX`). */
+const SONNE_MAX = 50;
+/** « A refusé » et « Pas de réponse » restent affichés ce temps. */
+const REPONSE_VUE_MS = 6_000;
+/** Sonnerie reçue (on nous appelle) : qui appelle, appel vidéo ou non. */
+export type Sonnerie = { de: number; video: boolean };
+/** État d'une personne qu'on appelle : ça sonne chez elle, elle a refusé, pas de réponse. */
+export type Appele = "sonne" | "refus" | "absent";
 
 /** Participants d'un appel, au plus (maillage : chacun envoie son flux à tous les autres). */
 export const APPEL_MAX = 6;
@@ -64,6 +75,11 @@ export type DepsAppel = {
    * « gratuit » : appel gratuit terminé (message dit à voix haute).
    */
   annonce?(a: "arrivee" | "depart" | "fin" | "gratuit"): void;
+  /**
+   * Son de sonnerie (facultatif, D42-67) : « entrant » quand on nous appelle, « sortant » (retour
+   * d'appel) quand nous attendons seuls ceux que nous appelons, null : silence.
+   */
+  sonnerie?(mode: "entrant" | "sortant" | null): void;
 };
 
 /** Appel gratuit refusé : attendre `secondes` (serveur, appel-offre.ts). */
@@ -175,6 +191,13 @@ export class Appel {
   /** Prochain appel gratuit possible à cette heure (horloge des dépendances) ; null : pas d'attente connue. */
   rappel: number | null = null;
   #minuteurs: (() => void)[] = [];
+  /** On nous appelle (D42-67) ; null sinon. */
+  sonnerie: Sonnerie | null = null;
+  #finSonnerie: (() => void) | null = null;
+  /** Ceux que nous appelons, et où en est chacun. */
+  appeles = new Map<number, Appele>();
+  #minuteursAppeles = new Map<number, () => void>();
+  #son: "entrant" | "sortant" | null = null;
 
   constructor(d: DepsAppel) {
     this.#d = d;
@@ -215,10 +238,14 @@ export class Appel {
 
   // --- Actions ------------------------------------------------------------------------------------
 
-  /** Lance un appel ou rejoint celui en cours. `video` : caméra allumée dès l'entrée. */
-  async rejoindre(video: boolean): Promise<void> {
+  /**
+   * Lance un appel ou rejoint celui en cours. `video` : caméra allumée dès l'entrée. `pour` :
+   * sièges à faire sonner une fois dans l'appel (D42-67).
+   */
+  async rejoindre(video: boolean, pour: number[] = []): Promise<void> {
     if (this.#dans || this.#entree) return;
     this.erreur = null;
+    this.#arreterSonnerie();
     if (this.#presents.size >= APPEL_MAX - 1) {
       this.erreur = "complet";
       this.#d.change();
@@ -288,7 +315,73 @@ export class Appel {
     this.#annoncer(true);
     for (const s of this.#presents.keys()) if (this.#d.moi < s) void this.#offrir(s);
     this.#veiller();
+    this.sonner(pour);
     this.#d.change();
+  }
+
+  /**
+   * Fait sonner ces sièges (dans l'appel seulement) : une sonnerie chiffrée comme tout message,
+   * que les autres membres ignorent. Sans réponse en 30 s : « Pas de réponse ».
+   */
+  sonner(pour: number[]): void {
+    if (!this.#dans || this.#id === null) return;
+    const l = [...new Set(pour)].filter((s) => Number.isInteger(s) && s >= 0 && s <= 254 && s !== this.#d.moi && !this.#presents.has(s)).sort((a, b) => a - b).slice(0, SONNE_MAX);
+    if (l.length === 0) return;
+    this.#mettre({ k: "appel_sonne", appel: deHex(this.#id), video: this.camera, pour: l });
+    for (const s of l) {
+      this.#appele(s, "sonne");
+      this.#minuteursAppeles.set(
+        s,
+        this.#d.plusTard(SONNERIE_MS, () => this.#appele(s, "absent")),
+      );
+    }
+    this.#majSon();
+    this.#d.change();
+  }
+
+  /** Décroche : rejoint l'appel qui sonne, en vidéo si c'est un appel vidéo. */
+  async decrocher(): Promise<void> {
+    const s = this.sonnerie;
+    if (!s) return;
+    await this.rejoindre(s.video);
+  }
+
+  /** Refuse l'appel qui sonne : la personne qui appelle le voit. */
+  refuser(): void {
+    if (!this.sonnerie) return;
+    this.#arreterSonnerie();
+    if (this.#id !== null) this.#mettre({ k: "appel_refus", appel: deHex(this.#id) });
+    this.#d.change();
+  }
+
+  /** Change l'état d'un appelé ; « refus » et « absent » s'effacent après quelques secondes. */
+  #appele(s: number, e: Appele | null): void {
+    this.#minuteursAppeles.get(s)?.();
+    this.#minuteursAppeles.delete(s);
+    if (e === null) this.appeles.delete(s);
+    else {
+      this.appeles.set(s, e);
+      if (e !== "sonne") this.#minuteursAppeles.set(s, this.#d.plusTard(REPONSE_VUE_MS, () => this.#appele(s, null)));
+    }
+    this.#majSon();
+    this.#d.change();
+  }
+
+  #arreterSonnerie(): void {
+    this.#finSonnerie?.();
+    this.#finSonnerie = null;
+    if (this.sonnerie === null) return;
+    this.sonnerie = null;
+    this.#majSon();
+  }
+
+  /** Son voulu : sonnerie entrante, retour d'appel (seuls, des appelés qui sonnent), ou rien. */
+  #majSon(): void {
+    const attend = this.#dans && this.#presents.size === 0 && [...this.appeles.values()].includes("sonne");
+    const mode = this.sonnerie && !this.#dans && !this.#entree ? "entrant" : attend ? "sortant" : null;
+    if (mode === this.#son) return;
+    this.#son = mode;
+    this.#d.sonnerie?.(mode);
   }
 
   /** Raccroche : les autres continuent sans nous. */
@@ -302,8 +395,10 @@ export class Appel {
     this.#file = [];
     if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id) });
     this.#dans = false;
+    for (const s of [...this.appeles.keys()]) this.#appele(s, null);
     for (const s of [...this.#paires.keys()]) this.#fermer(s);
     this.#lacher();
+    this.#majSon();
     if (this.#presents.size === 0) {
       this.#id = null;
       this.#bascules.clear();
@@ -314,6 +409,7 @@ export class Appel {
   /** Fin du salon ou départ de la page : tout est fermé, rien n'est gardé. */
   fermer(): void {
     this.quitter();
+    this.#arreterSonnerie();
     this.#presents.clear();
     this.#id = null;
     this.#bascules.clear();
@@ -424,6 +520,11 @@ export class Appel {
 
   /** Un siège a quitté le salon ou en a été exclu : sa connexion est fermée aussitôt. */
   parti(siege: number): void {
+    if (this.sonnerie?.de === siege) {
+      // Celui qui nous appelait a raccroché : la sonnerie s'arrête.
+      this.#arreterSonnerie();
+      this.#d.change();
+    }
     const etait = this.#presents.delete(siege);
     if (!etait && !this.#paires.has(siege)) return;
     if (etait && this.#dans) this.#d.annonce?.("depart");
@@ -437,8 +538,13 @@ export class Appel {
     if (siege === this.#d.moi) return;
     const id = hex(m.appel);
     if (m.k === "appel_present") return this.#present(siege, id, m.video);
+    if (m.k === "appel_sonne") return this.#sonne(siege, id, m.video, m.pour);
     if (id !== this.#id) return;
     if (m.k === "appel_fin") return this.parti(siege);
+    if (m.k === "appel_refus") {
+      if (this.#dans && this.appeles.get(siege) === "sonne") this.#appele(siege, "refus");
+      return;
+    }
     if (!this.#dans || m.pour !== this.#d.moi || !this.#presents.has(siege)) return;
     if (m.sorte === "glace") return this.#glace(siege, m.x);
     const cle = `${siege}:${m.sorte}`;
@@ -463,6 +569,23 @@ export class Appel {
     else void this.#reponse(siege, sdp);
   }
 
+  /** Sonnerie reçue : seulement si elle nous vise, pour l'appel connu, et hors de l'appel. */
+  #sonne(siege: number, id: string, video: boolean, pour: number[]): void {
+    if (!pour.includes(this.#d.moi) || this.#dans || this.#entree) return;
+    if (this.#id === null) this.#adopter(id);
+    if (id !== this.#id) return;
+    this.#finSonnerie?.();
+    this.sonnerie = { de: siege, video };
+    this.#finSonnerie = this.#d.plusTard(SONNERIE_MS, () => {
+      this.#finSonnerie = null;
+      this.#arreterSonnerie();
+      this.#d.change();
+    });
+    this.#veiller();
+    this.#majSon();
+    this.#d.change();
+  }
+
   #present(siege: number, id: string, video: boolean): void {
     if (this.#id === null) this.#adopter(id);
     else if (id !== this.#id) {
@@ -480,6 +603,7 @@ export class Appel {
     }
     const avant = this.#presents.get(siege);
     this.#presents.set(siege, { vu: this.#d.maintenant(), video, essais: avant?.essais ?? 0 });
+    if (this.appeles.has(siege)) this.#appele(siege, null);
     if (this.#dans) {
       // Un nouveau venu ne sait pas encore qui est là : on se redit aussitôt.
       if (!avant) {
@@ -695,6 +819,10 @@ export class Appel {
 
   #finSiVide(): void {
     if (this.#presents.size === 0 && !this.#dans) {
+      if (this.sonnerie) {
+        this.#arreterSonnerie();
+        this.#d.change();
+      }
       this.#id = null;
       this.#bascules.clear();
       this.#tic?.();

@@ -588,6 +588,19 @@ fn env_de(v: &Value) -> Enveloppe {
         "appel_fin" => Message::AppelFin {
             appel: id16(&m["appel"]),
         },
+        "appel_sonne" => Message::AppelSonne {
+            appel: id16(&m["appel"]),
+            video: m["video"].as_bool().unwrap(),
+            pour: m["pour"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_u64().unwrap() as u8)
+                .collect(),
+        },
+        "appel_refus" => Message::AppelRefus {
+            appel: id16(&m["appel"]),
+        },
         "appel_signal" => Message::AppelSignal {
             appel: id16(&m["appel"]),
             pour: m["pour"].as_u64().unwrap() as u8,
@@ -656,6 +669,10 @@ fn env_vers(e: &Enveloppe) -> Value {
             json!({ "k": "appel_present", "appel": hex(appel), "video": video })
         }
         Message::AppelFin { appel } => json!({ "k": "appel_fin", "appel": hex(appel) }),
+        Message::AppelSonne { appel, video, pour } => {
+            json!({ "k": "appel_sonne", "appel": hex(appel), "video": video, "pour": pour })
+        }
+        Message::AppelRefus { appel } => json!({ "k": "appel_refus", "appel": hex(appel) }),
         Message::AppelSignal {
             appel,
             pour,
@@ -891,6 +908,37 @@ fn messages() -> Value {
             0,
             json!({ "k": "appel_fin", "appel": h("messages/appel", 16) }),
         ),
+        // Sonnerie et refus (D42-67).
+        (
+            "appel_sonne",
+            0,
+            json!({ "k": "appel_sonne", "appel": h("messages/appel", 16), "video": false, "pour": [1, 4, 254] }),
+        ),
+        (
+            "appel_sonne_vide",
+            0,
+            json!({ "k": "appel_sonne", "appel": h("messages/appel", 16), "video": true, "pour": [] }),
+        ),
+        (
+            "appel_sonne_desordre",
+            0,
+            json!({ "k": "appel_sonne", "appel": h("messages/appel", 16), "video": true, "pour": [4, 1] }),
+        ),
+        (
+            "appel_sonne_doublon",
+            0,
+            json!({ "k": "appel_sonne", "appel": h("messages/appel", 16), "video": true, "pour": [2, 2] }),
+        ),
+        (
+            "appel_sonne_siege_255",
+            0,
+            json!({ "k": "appel_sonne", "appel": h("messages/appel", 16), "video": true, "pour": [255] }),
+        ),
+        (
+            "appel_refus",
+            0,
+            json!({ "k": "appel_refus", "appel": h("messages/appel", 16) }),
+        ),
         (
             "appel_offre",
             0,
@@ -994,6 +1042,30 @@ fn messages() -> Value {
         (
             "appel_present_video_pas_booleen",
             json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":1}}", head("appel_present")) }),
+        ),
+        (
+            "appel_sonne",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"pour\":[0,7]}}", head("appel_sonne")) }),
+        ),
+        (
+            "appel_sonne_pour_vide",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"pour\":[]}}", head("appel_sonne")) }),
+        ),
+        (
+            "appel_sonne_pour_desordre",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"pour\":[7,0]}}", head("appel_sonne")) }),
+        ),
+        (
+            "appel_sonne_pour_256",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"pour\":[256]}}", head("appel_sonne")) }),
+        ),
+        (
+            "appel_refus",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\"}}", head("appel_refus")) }),
+        ),
+        (
+            "appel_refus_champ_en_trop",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"pour\":[1]}}", head("appel_refus")) }),
         ),
         (
             "appel_fin_champ_en_trop",

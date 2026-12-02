@@ -30,7 +30,7 @@ export const NOTES: Record<"arrivee" | "depart" | "fin", [number, number, number
 
 let ctx: AudioContext | null = null;
 
-function jouerNotes(notes: [number, number, number][]): void {
+function jouerNotes(notes: [number, number, number][], volume = 0.12): void {
   try {
     const AC = globalThis.AudioContext;
     if (!AC) return;
@@ -43,8 +43,8 @@ function jouerNotes(notes: [number, number, number][]): void {
       osc.type = "sine";
       osc.frequency.setValueAtTime(f, t0 + debut);
       gain.gain.setValueAtTime(0.0001, t0 + debut);
-      gain.gain.exponentialRampToValueAtTime(0.12, t0 + debut + 0.015);
-      gain.gain.setValueAtTime(0.12, t0 + debut + duree - 0.03);
+      gain.gain.exponentialRampToValueAtTime(volume, t0 + debut + 0.015);
+      gain.gain.setValueAtTime(volume, t0 + debut + duree - 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + debut + duree);
       osc.connect(gain).connect(ctx.destination);
       osc.start(t0 + debut);
@@ -83,4 +83,50 @@ export function signalAppel(a: SignalAppel): void {
   // Chrome charge la liste des voix plus tard : la demander dès les bips de fin.
   if (a === "fin") void globalThis.speechSynthesis?.getVoices?.();
   jouerNotes(NOTES[a]);
+}
+
+/**
+ * Sonneries (D42-67), répétées jusqu'à l'arrêt : « entrant », quatre notes vives toutes les
+ * 2,5 s (et une vibration du téléphone, où le navigateur le permet) ; « sortant », la tonalité de
+ * retour d'appel, une note douce d'une seconde toutes les 4 s. Sons originaux, synthétisés ici.
+ */
+export const SONNERIES: Record<"entrant" | "sortant", { notes: [number, number, number][]; tous: number; volume: number }> = {
+  entrant: {
+    notes: [
+      [784, 0, 0.16],
+      [988, 0.2, 0.16],
+      [784, 0.4, 0.16],
+      [988, 0.6, 0.28],
+    ],
+    tous: 2500,
+    volume: 0.14,
+  },
+  sortant: { notes: [[440, 0, 1]], tous: 4000, volume: 0.06 },
+};
+
+let boucle: ReturnType<typeof setInterval> | null = null;
+
+/** Lance (ou arrête, avec null) la sonnerie de l'appel. */
+export function sonnerieAppel(mode: "entrant" | "sortant" | null): void {
+  if (boucle !== null) clearInterval(boucle);
+  boucle = null;
+  try {
+    globalThis.navigator?.vibrate?.(0);
+  } catch {
+    // pas de vibration
+  }
+  if (mode === null) return;
+  const s = SONNERIES[mode];
+  const un = () => {
+    jouerNotes(s.notes, s.volume);
+    if (mode === "entrant") {
+      try {
+        globalThis.navigator?.vibrate?.([300, 150, 300]);
+      } catch {
+        // pas de vibration
+      }
+    }
+  };
+  un();
+  boucle = setInterval(un, s.tous);
 }

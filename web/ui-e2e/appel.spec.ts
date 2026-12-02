@@ -255,16 +255,49 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     // Plus de badge sur les boutons d'appel (D42-66) : tout le monde peut appeler.
     for (const p of [page, b.page, c.page]) await expect(p.locator("[data-appels] .badge")).toHaveCount(0);
 
-    // --- A lance un appel vidéo ; B et C le voient et le rejoignent ----------------------------------
+    // --- A choisit qui appeler (D42-67) : B seulement ; ça sonne chez B, pas chez C ---------------
+    const nomB = `Hugo${r.slice(4, 8)}`;
+    const nomC = `Nora${r.slice(2, 6)}`;
     await bouton(page, "Appel vidéo").click();
+    const choix = page.getByRole("dialog", { name: "Qui appeler\u202f?" });
+    await expect(choix).toBeVisible();
+    await expect(choix.getByRole("checkbox", { name: "Tout le monde", exact: true })).toBeChecked();
+    await expect(choix.getByRole("button", { name: "Appeler", exact: true })).toBeInViewport({ ratio: 1 });
+    await page.waitForFunction(() => (document.querySelector("dialog[open]")?.getAnimations({ subtree: true }) ?? []).every((x) => x.playState !== "running"), undefined, { timeout: 5_000 }).catch(() => undefined);
+    await capture(page, "appel-choix");
+    await choix.getByRole("checkbox", { name: nomC, exact: true }).uncheck();
+    await expect(choix.getByRole("checkbox", { name: "Tout le monde", exact: true })).not.toBeChecked();
+    await choix.getByRole("button", { name: "Appeler", exact: true }).click();
     await expect(appel(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("En attente des autres participants…")).toBeVisible();
-    for (const p of [b.page, c.page]) await expect(p.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
+    await expect(appel(page).locator("[data-appeles]")).toContainText(`Ça sonne chez ${nomB}…`);
+    const sonnerie = b.page.locator("[data-sonnerie]");
+    await expect(sonnerie).toBeVisible({ timeout: 30_000 });
+    await expect(sonnerie).toContainText("vous appelle");
+    await expect(sonnerie).toContainText("Appel vidéo entrant");
+    await expect(c.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
+    await expect(c.page.locator("[data-sonnerie]")).toHaveCount(0);
     // A : une demande sans rien (aucun droit payant encore, 402), puis la même avec un jeton anonyme.
     expect(demandes).toEqual([{ qui: "A", jeton: false, gratuit: false }, { qui: "A", jeton: true, gratuit: false }]);
-    await capture(b.page, "appel-bandeau");
-    await bouton(b.page, "Rejoindre avec la caméra").click();
+    expect(await axe(b.page)).toEqual([]);
+    await capture(b.page, "appel-sonnerie");
+    await capture(c.page, "appel-bandeau");
+    // B décroche : appel vidéo, donc avec la caméra.
+    await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
     await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
+    await expect(sonnerie).toHaveCount(0);
+    await expect(appel(page).locator("[data-appeles]")).toHaveCount(0, { timeout: 30_000 });
+
+    // --- A ajoute C pendant l'appel ; C refuse (A le voit), puis rejoint de lui-même sans caméra ---
+    await bouton(page, "Ajouter un participant").click();
+    const ajout = page.getByRole("dialog", { name: "Ajouter à l'appel" });
+    await expect(ajout.getByRole("checkbox")).toHaveCount(1);
+    await ajout.getByRole("button", { name: "Appeler", exact: true }).click();
+    const sonnerieC = c.page.locator("[data-sonnerie]");
+    await expect(sonnerieC).toBeVisible({ timeout: 30_000 });
+    await sonnerieC.getByRole("button", { name: "Refuser", exact: true }).click();
+    await expect(sonnerieC).toHaveCount(0);
+    await expect(appel(page).locator("[data-appeles]")).toContainText(`${nomC} a refusé l'appel`, { timeout: 30_000 });
     await expect(c.page.getByText("Appel en cours (2)")).toBeVisible({ timeout: 30_000 });
     await bouton(c.page, "Rejoindre").click(); // sans caméra
     await expect(appel(c.page)).toBeVisible({ timeout: 30_000 });
@@ -307,15 +340,15 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     // Un seul appareil photo factice : pas de bouton pour changer de caméra.
     await expect(bouton(b.page, "Changer de caméra (face ou dos)")).toHaveCount(0);
     // C est entré sans caméra : pas d'image, son initiale à la place.
-    await expect(tuiles(page).filter({ hasText: `Nora${r.slice(2, 6)}` }).locator(".pastille")).toBeVisible();
+    await expect(tuiles(page).filter({ hasText: `Nora${r.slice(2, 6)}` }).locator(".avatar")).toBeVisible();
 
     // --- Micro et caméra ---------------------------------------------------------------------------
     await bouton(b.page, "Couper le micro").click();
     await expect(bouton(b.page, "Réactiver le micro")).toBeVisible();
     await bouton(b.page, "Éteindre la caméra").click();
-    await expect(tuiles(page).filter({ hasText: `Hugo${r.slice(4, 8)}` }).locator(".pastille")).toBeVisible({ timeout: 30_000 });
+    await expect(tuiles(page).filter({ hasText: `Hugo${r.slice(4, 8)}` }).locator(".avatar")).toBeVisible({ timeout: 30_000 });
     await bouton(c.page, "Allumer la caméra").click();
-    await expect(tuiles(page).filter({ hasText: `Nora${r.slice(2, 6)}` }).locator(".pastille")).toHaveCount(0, { timeout: 30_000 });
+    await expect(tuiles(page).filter({ hasText: `Nora${r.slice(2, 6)}` }).locator(".avatar")).toHaveCount(0, { timeout: 30_000 });
 
     // --- Raccrocher -----------------------------------------------------------------------------------
     await bouton(page, "Raccrocher").click();
@@ -349,10 +382,13 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
   const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
   try {
     const demandes = suivreDemandes([["A", page], ["B", b.page]]);
+    // Une seule autre personne en ligne : pas de choix, ça sonne chez elle.
     await bouton(page, "Appel audio").click();
     await expect(appel(page)).toBeVisible({ timeout: 30_000 });
-    await expect(b.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
-    await bouton(b.page, "Rejoindre").click();
+    const sonnerie = b.page.locator("[data-sonnerie]");
+    await expect(sonnerie).toBeVisible({ timeout: 30_000 });
+    await expect(sonnerie).toContainText("Appel audio entrant");
+    await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
     await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
     expect(demandes.filter((d) => d.qui === "B")).toEqual([
       { qui: "B", jeton: false, gratuit: false },
@@ -367,6 +403,10 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     // Écran réduit puis agrandi : la conversation revient, l'appel continue.
     await bouton(b.page, "Réduire l'appel").click();
     await expect(fil(b.page)).toBeInViewport();
+    // Réduit : les participants restent visibles en petit au-dessus de la conversation.
+    await expect(appel(b.page).locator("li.tuile")).toHaveCount(2);
+    for (const x of await appel(b.page).locator("li.tuile").all()) await expect(x).toBeInViewport();
+    await capture(b.page, "appel-reduit");
     await bouton(b.page, "Agrandir").click();
 
     // À 2 min : B est coupé, A reste (seul).

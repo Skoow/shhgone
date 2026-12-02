@@ -35,6 +35,10 @@ describe("Home (UI §9.1)", () => {
     const rules = n(document.querySelector(".life .rules")!.textContent);
     for (const h of TTL_HOURS) expect(rules).toContain(n(formatDuration(h * 3600, "fr")));
     expect(rules).toContain(`à ${MAX_OPENS}.`);
+    // Le compte à rebours de la durée part de la fin de l'envoi, dit sans détour (retour du
+    // propriétaire, 2 décembre : « comptée à partir de la fin de l'envoi » n'était pas clair).
+    expect(rules).toContain("Le compte à rebours démarre quand l'envoi est terminé.");
+    expect(n(document.querySelector(".life .ends")!.textContent)).toMatch(/^Envoi terminé/);
     expect(rules).toContain(`après ${PW_TRIES} mots de passe faux`);
     // Après la dernière ouverture, le contenu reste jusqu'à l'échéance (pages « Confidentialité ») :
     // jamais « effacé après l'ouverture ».
@@ -105,6 +109,10 @@ describe("Home (UI §9.1)", () => {
     const priv = [...document.querySelectorAll("[data-priv-card]")];
     expect(priv).toHaveLength(3);
     expect(priv.map((c) => c.querySelector("h3")!.textContent!.trim())).toEqual(["Aucune identité demandée", "Fichiers nettoyés", "Salon éphémère"]);
+    // Salon : pour soi seul ou à plusieurs (retour du propriétaire, 2 décembre).
+    expect(priv[2]!.querySelector("p")!.textContent).toMatch(/seul ou à plusieurs/);
+    // « Comment ça marche » : titre centré au-dessus de l'infographie, à toutes les largeurs.
+    expect(document.querySelector("#comment > .head")!.classList.contains("centre")).toBe(true);
     // Questions : seulement ce qui n'est dit nulle part ailleurs sur la page.
     expect([...document.querySelectorAll("#faq details")].map((d) => d.id)).toEqual(["faq-lost", "faq-copy"]); // sans __COMPTES__ (tests) : pas la question du compte
     expect(document.getElementById("serveur")!.querySelector("h2")!.id).toBe("priv-title");
