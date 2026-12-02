@@ -1,0 +1,57 @@
+package api
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/usage"
+)
+
+// mesurer (tableau de bord, D42-57) : réponses 5xx comptées, durées notées hors flux longs, le
+// WebSocket du salon jamais enveloppé, Flush et copie directe toujours atteints.
+func TestMesurer(t *testing.T) {
+	s := &server{usage: &usage.Counters{}, latences: &usage.Latences{}}
+	var vu http.ResponseWriter
+	code := 0
+	h := s.mesurer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		vu = w
+		switch {
+		case code == 0:
+			io.Copy(w, strings.NewReader("corps")) // ReadFrom, code implicite 200
+		case code == 1:
+			if err := http.NewResponseController(w).Flush(); err != nil {
+				t.Errorf("Flush : %v", err)
+			}
+		default:
+			w.WriteHeader(code)
+			w.WriteHeader(200) // ignoré : le premier code compte
+		}
+	}))
+	faire := func(methode, chemin string, c int) {
+		code = c
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(methode, chemin, nil))
+	}
+	faire("POST", "/api/shares", 0)
+	faire("GET", "/api/shares/watch", 1)
+	faire("POST", "/api/shares/finalize", 500)
+	faire("GET", "/api/shares/segments/3", 503)
+	faire("POST", "/api/shares", 429)
+	faire("POST", "/api/shares", 404)
+	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2} {
+		t.Fatalf("5xx : %v, attendu 2 partages", n)
+	}
+	// Durées : ni la surveillance ni les segments (débit ou attente du client).
+	if n := s.latences.Lire().Requetes; n != 4 {
+		t.Fatalf("durées notées : %d, attendu 4", n)
+	}
+	faire("GET", "/api/rooms/ws", 500)
+	if _, enveloppe := vu.(*statutW); enveloppe {
+		t.Fatal("WebSocket du salon enveloppé : la mise à niveau perdrait la connexion")
+	}
+	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2} {
+		t.Fatalf("WebSocket compté : %v", n)
+	}
+}

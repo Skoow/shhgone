@@ -1,0 +1,35 @@
+//! Moteur du salon Shhdrop : commun au site (WebAssembly) et aux futures apps. Comme
+//! `shhdrop-core`, il n'a aucune dépendance au navigateur, à l'horloge, aux fichiers ni au
+//! réseau : l'aléa vient de la plateforme (getrandom).
+#![forbid(unsafe_code)]
+
+mod cles;
+mod effacement;
+mod emoji;
+mod error;
+mod groupe;
+mod message;
+pub mod politique;
+mod stockage;
+mod texte;
+mod trame;
+
+pub use cles::{
+    CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
+};
+pub use effacement::{Etat, etat};
+pub use error::{Error, Result};
+pub use groupe::{
+    AJOUTS_MAX, ATTENTE_MAX, Evenement, Identite, Rejoue, Salon, cle_publique_role,
+    code_verification, identite_createur, nouvelle_identite,
+};
+pub use message::{
+    Enveloppe, Graine, IdMessage, JSON_MAX, Message, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX,
+    SortePiece, SorteSignal, decoder, encoder, est_volatile, nouvel_id,
+};
+pub use stockage::{Fournisseur, Stockage};
+pub use texte::{cle_unicite, nettoyer_nom, nettoyer_texte, verifier_pseudo};
+pub use trame::{
+    DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,
+    TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
+};

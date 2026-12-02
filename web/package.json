@@ -1,0 +1,35 @@
+{
+  "name": "shhdrop-web",
+  "private": true,
+  "version": "0.0.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.2.0"
+  },
+  "scripts": {
+    "build:engine": "node scripts/build-engine.mjs",
+    "build": "npm run build:engine && vite build && vite build -c vite.pdf-frame.config.ts",
+    "check": "npm run build:engine && tsc --noEmit && npm --prefix tools/svelte-check exec -- svelte-check --workspace . --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "npm run build:engine && tsc --noEmit && vitest run src scripts",
+    "test:e2e": "npm run build:engine && vitest run e2e --testTimeout=120000 --hookTimeout=120000",
+    "test:ui": "playwright test",
+    "build:demo": "npm run build:engine && vite build --mode demo && vite build -c vite.pdf-frame.config.ts --mode demo"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "svelte": "5.59.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/mona-sans": "5.3.0",
+    "@playwright/test": "1.65.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@types/node": "26.6.11",
+    "happy-dom": "21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

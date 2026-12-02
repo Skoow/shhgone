@@ -1,0 +1,416 @@
+<script lang="ts">
+  // Création d'un salon (« /room/new », spec §39.6) : durée (les places sont toujours le maximum
+  // du palier : plus de choix à la création, demande du propriétaire du 1er décembre ; le créateur
+  // peut encore les réduire dans la gestion du salon), bascule
+  // « Les participants peuvent détruire le salon », « Garder dans mon historique ». Compte exigé
+  // (D42-26, conception compte §10.4) : sans session, l'écran explique le salon (vitrine fictive,
+  // Vitrine.svelte : aucun moteur ni requête) et mène à l'inscription ou à la connexion
+  // (« ?next=room ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est
+  // tiré sur l'appareil (forme générée seulement).
+  // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
+  import { t, getLang } from "../../i18n/i18n.svelte";
+  import { followLink, href, navigate } from "../../app/router.svelte";
+  import { account, etatCompte } from "../../account/session.svelte";
+  import { creer, type ErreurCreation } from "../../salon/salon.svelte";
+  import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
+  import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
+  import Cadre from "../compte/Cadre.svelte";
+  import Segmented from "../../ui/Segmented.svelte";
+  import Switch from "../../ui/Switch.svelte";
+  import Button from "../../ui/Button.svelte";
+  import Banner from "../../ui/Banner.svelte";
+  import { formatDayTime } from "../../i18n/format";
+  import { untrack } from "svelte";
+  import Vitrine from "./Vitrine.svelte";
+  import { Hourglass, Link2, Lock, Phone, UserX } from "../../ui/Icon";
+
+  const connecte = $derived(__COMPTES__ && account.etat === "ouvert");
+  // Sans session : le titre prend le focus à l'arrivée, comme celui de Cadre.svelte.
+  let h1: HTMLHeadingElement | undefined = $state();
+  $effect(() => {
+    if (h1) untrack(() => h1?.focus({ preventScroll: true }));
+  });
+  let duree = $state<Duree>(24);
+  // Limites du palier du compte (conception compte §11) : places et durée au plus ; 10 et 24 h sans réponse.
+  let maxPlaces = $state(PLACES_MAX);
+  let maxHeures = $state(24);
+  $effect(() => {
+    if (!connecte) return;
+    void etatCompte()
+      .then((e) => {
+        maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
+        maxHeures = e.limites.heures;
+      })
+      .catch(() => undefined);
+  });
+  let detruire = $state(false);
+  let etape = $state<"cles" | "robot" | "envoi" | null>(null);
+  let erreur = $state<ErreurCreation | null>(null);
+
+  const durees = $derived(DUREES.filter((d) => d <= maxHeures).map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
+
+  async function lancer(): Promise<void> {
+    erreur = null;
+    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, membersCanDestroy: detruire, onEtape: (x) => (etape = x) });
+    etape = null;
+    if (e) {
+      erreur = e;
+      return;
+    }
+    navigate("/room");
+  }
+
+  function texteErreur(e: ErreurCreation): string {
+    switch (e.code) {
+      case "palier":
+        return t("salon.new.err.palier", { salons: e.salons, places: e.places, heures: e.heures });
+      case "banni":
+        return t("salon.new.err.banni", { date: e.jusqu ? formatDayTime(Date.parse(e.jusqu), getLang()) : "" });
+      case "compte_requis":
+        return t("salon.new.err.compte");
+      case "maintenance":
+        return texteBandeau() || t("salon.new.err.serveur");
+      default:
+        return t(`salon.new.err.${e.code}`);
+    }
+  }
+</script>
+
+{#if !connecte}
+  <!-- Sans session : à droite (dessous sur téléphone) ce qu'il faut faire, à gauche (dessus) la
+       vitrine. Dans le DOM, le bloc d'action vient d'abord : son titre prend le focus. -->
+  <div class="entree" data-salon-entree>
+    <section class="action" aria-labelledby="salon-entree-titre">
+      <div class="col">
+        <div class="tete titre-bandeau">
+          <h1 id="salon-entree-titre" class="titre" tabindex="-1" data-large-title bind:this={h1}>{t("salon.vitrine.title")}</h1>
+          <p class="sous">{t("salon.vitrine.sub")}</p>
+        </div>
+        <ul class="points" data-points>
+          <li><span class="pic" aria-hidden="true"><Lock size={18} strokeWidth={1.8} /></span><span class="ptx"><strong>{t("salon.vitrine.p1")}</strong><span class="pd">{t("salon.vitrine.p1.d")}</span></span></li>
+          <li><span class="pic" aria-hidden="true"><UserX size={18} strokeWidth={1.8} /></span><span class="ptx"><strong>{t("salon.vitrine.p2")}</strong><span class="pd">{t("salon.vitrine.p2.d")}</span></span></li>
+          <li><span class="pic" aria-hidden="true"><Hourglass size={18} strokeWidth={1.8} /></span><span class="ptx"><strong>{t("salon.vitrine.p3")}</strong><span class="pd">{t("salon.vitrine.p3.d")}</span></span></li>
+          <li><span class="pic" aria-hidden="true"><Phone size={18} strokeWidth={1.8} /></span><span class="ptx"><strong>{t("salon.vitrine.p4")}</strong><span class="pd">{t("salon.vitrine.p4.d")}</span></span></li>
+        </ul>
+        <!-- Liens de navigation : l'élément reste <a> ; « Créer un compte » en principal. -->
+        <div class="entrer">
+          <a class="b-entrer principal" data-inscription href={href("/account/sign-up?next=room")} onclick={(e) => followLink(e, "/account/sign-up?next=room")}>{t("account.signup.title")}</a>
+          <a class="lien" data-connexion href={href("/account/sign-in?next=room")} onclick={(e) => followLink(e, "/account/sign-in?next=room")}>{t("salon.vitrine.login")}</a>
+        </div>
+        <!-- Rejoindre sans compte (D42-26 (2)) : carte à part, « sans compte » mis en avant. -->
+        <aside class="rejoindre" data-rejoindre aria-labelledby="salon-rejoindre-t">
+          <span class="ricone" aria-hidden="true"><Link2 size={20} strokeWidth={1.8} /></span>
+          <div class="rtx">
+            <p class="rtitre"><span id="salon-rejoindre-t">{t("salon.vitrine.join.titre")}</span> <span class="sans">{t("salon.vitrine.join.badge")}</span></p>
+            <p class="rd">{t("salon.vitrine.join.texte")}</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <Vitrine />
+  </div>
+{:else}
+  <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
+    <div class="form">
+      <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
+      <Switch label={t("salon.new.destroy")} checked={detruire} onchange={(v) => (detruire = v)} />
+      <p class="note">{t("salon.new.password")}</p>
+      {#if erreur}
+        <Banner kind="danger">{texteErreur(erreur)}</Banner>
+      {:else if creationsFermees()}
+        <!-- Redémarrage annoncé (D42-32) : aucune création d'ici la fin de la maintenance. -->
+        <p class="note" id="salon-ferme" data-maintenance>{texteBandeau()}</p>
+      {/if}
+      <div class="actions">
+        <Button onpress={lancer} busy={etape !== null} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
+      </div>
+    </div>
+  </Cadre>
+{/if}
+
+<style>
+  /* ---------- Sans session : bloc d'action et vitrine ---------- */
+  /* Comme les pages du compte (Cadre.svelte, « panneaux ») : d'un bord à l'autre de la fenêtre
+     (100cqw, pas 100vw : pas de défilement horizontal), collée sous l'en-tête et sur le pied. */
+  .entree {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(min(100%, 30rem), 0.8fr);
+    grid-template-areas: "vitrine action";
+    min-height: calc(100dvh - 64px);
+    margin-inline: calc(50% - 50cqw);
+    margin-block: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+    /* Un seul fond sous les deux moitiés, comme les pages du compte (Cadre.svelte) : aucune
+       couture entre la vitrine et le bloc d'action (demande du propriétaire, 1er décembre). */
+    background:
+      radial-gradient(40% 60% at 11% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(45% 60% at 52% 96%, rgb(51 102 255 / 0.12), transparent 70%),
+      radial-gradient(30% 45% at 92% 10%, rgb(51 102 255 / 0.08), transparent 70%),
+      var(--bg-deep);
+  }
+  .entree > :global(.vitrine[data-vitrine]) {
+    grid-area: vitrine;
+    background: none;
+  }
+  .action {
+    grid-area: action;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-width: 0;
+    padding: var(--sp-6) clamp(24px, 4vw, 56px);
+  }
+  .col {
+    display: grid;
+    gap: var(--sp-5);
+    width: min(100%, 30rem);
+    min-width: 0;
+  }
+  /* Grand écran : contenu aligné sur les bords de la barre du haut, comme les pages du compte
+     (Cadre.svelte, même calcul ; retour du propriétaire, 1er décembre). */
+  @media (min-width: 900px) {
+    .entree {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + var(--sp-5));
+      padding-inline: var(--bord);
+    }
+    .action {
+      justify-items: end;
+      padding-inline: clamp(24px, 3vw, 48px) 0;
+    }
+    .entree :global(section.vitrine) {
+      padding-inline-start: 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .entree {
+      --bord: calc(max(0px, (100cqw - 1520px) / 2) + 40px);
+    }
+  }
+  /* Grand écran : le bloc d'action dans une carte en relief, comme le formulaire du compte. */
+  @media (min-width: 900px) {
+    .action .col {
+      box-sizing: content-box;
+      padding: clamp(24px, 2.4vw, 36px);
+      border-radius: 28px;
+      background: linear-gradient(180deg, #161b25, #0f131a);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        inset 0 0 0 1px rgb(233 236 242 / 0.08),
+        0 40px 80px -40px rgb(0 0 0 / 0.9);
+    }
+  }
+  .tete {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .titre {
+    margin: 0;
+    font-size: clamp(1.625rem, 1.2rem + 0.9vw, 2rem);
+    font-weight: 680;
+    font-stretch: 108%;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  .titre:focus {
+    outline: none;
+  }
+  .sous {
+    margin: 0;
+    color: var(--text-2);
+    text-wrap: pretty;
+  }
+  /* Avantages : icône au trait (couleur du texte secondaire, sans pastille), titre, une phrase. */
+  .points {
+    display: grid;
+    gap: var(--sp-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .points li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: var(--sp-3);
+  }
+  .pic {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 24px;
+    color: var(--text-2);
+  }
+  .ptx {
+    display: grid;
+    gap: 2px;
+  }
+  .ptx strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .pd {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .lien {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 200px;
+    min-height: 48px;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--hair-2);
+    text-underline-offset: 4px;
+    border-radius: 12px;
+  }
+  @media (hover: hover) {
+    .lien:hover {
+      color: var(--accent);
+      text-decoration-color: currentColor;
+    }
+  }
+  .lien:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Rejoindre : carte à part, sous les actions ; icône de lien, « sans compte » en pastille menthe. */
+  .rejoindre {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: var(--sp-3);
+    margin-top: var(--sp-2);
+    padding: var(--sp-4);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgb(95 227 181 / 0.07), rgb(95 227 181 / 0.015) 60%), var(--bg);
+    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.16);
+  }
+  .ricone {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgb(95 227 181 / 0.12);
+    color: var(--accent);
+  }
+  .rtx {
+    display: grid;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .rtitre {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-2);
+    margin: 0;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .sans {
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--fs-micro, 0.75rem);
+    font-weight: 650;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .rd {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  @media (forced-colors: active) {
+    .rejoindre {
+      border: 1px solid CanvasText;
+    }
+    .sans {
+      border: 1px solid CanvasText;
+    }
+  }
+  /* Tablette et téléphone : la vitrine passe au-dessus, le bloc d'action dessous. */
+  @media (max-width: 899px) {
+    .entree {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "vitrine" "action";
+      min-height: 0;
+      /* Collée au pied de page, comme sur ordinateur (aucune bande vide entre les deux). */
+    }
+    .action {
+      align-content: start;
+      padding: var(--sp-5) var(--sp-4) var(--sp-7);
+    }
+  }
+
+  /* Mêmes mesures que Button.svelte (48 px, rayon 12 px), en lien. */
+  .entrer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+  .b-entrer {
+    flex: 1 1 200px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0 20px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    font-size: 0.9375rem;
+    font-weight: 560;
+    line-height: 1.2;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  .principal {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.4),
+      inset 0 -1px 0 rgb(0 0 0 / 0.14),
+      0 10px 24px -14px rgb(0 0 0 / 0.9);
+  }
+  @media (hover: hover) {
+    .principal:hover {
+      background: var(--accent-hover);
+    }
+  }
+  .b-entrer:active {
+    transform: scale(0.97);
+  }
+  .b-entrer:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .b-entrer {
+      transition: none;
+    }
+    .b-entrer:active {
+      transform: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .b-entrer {
+      border-color: LinkText;
+    }
+  }
+  .form {
+    display: grid;
+    gap: var(--sp-5);
+  }
+</style>

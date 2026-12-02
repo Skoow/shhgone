@@ -1,0 +1,127 @@
+// Formats d'affichage (UI §10). Arrondis toujours vers le haut pour les durées : jamais « 0 »
+// avant l'échéance. Tailles en base 1024 (Ko, Mo, Go) : un « Mo » vaut 1 048 576 octets ici.
+export type Lang = "fr" | "en";
+
+// Espaces insécables produites par les formateurs eux-mêmes : les écrans n'ont pas à poser de CSS.
+// FR : espace fine insécable U+202F ; EN : espace insécable U+00A0.
+const sp = (lang: Lang) => (lang === "fr" ? "\u202f" : "\u00a0");
+
+export function plural(lang: Lang, n: number): "one" | "other" {
+  return new Intl.PluralRules(lang).select(n) === "one" ? "one" : "other";
+}
+
+export type DurationOpts = {
+  /** Sous une minute : « moins d'une minute » au lieu des secondes (annonces, textes longs). */
+  coarse?: boolean;
+  /** Sous 5 min, à la seconde (« 4 min 05 s »), UI §11 ; à partir de 5 min, format inchangé. */
+  precise?: boolean;
+};
+
+export function formatDuration(seconds: number, lang: Lang, opts: DurationOpts = {}): string {
+  const less = lang === "fr" ? "moins d'une minute" : "less than a minute";
+  if (!Number.isFinite(seconds) || seconds <= 0) return less;
+  const sec = Math.ceil(seconds);
+  if (sec < 60) return opts.coarse ? less : `${sec}${sp(lang)}s`;
+  if (opts.precise && sec < 300) {
+    const m = Math.floor(sec / 60);
+    const r = sec % 60;
+    const x = sp(lang);
+    return r === 0 ? `${m}${x}min` : `${m}${x}min${x}${String(r).padStart(2, "0")}${x}s`;
+  }
+  const totalMin = Math.ceil(sec / 60);
+  if (totalMin < 60) return `${totalMin}${sp(lang)}min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (lang === "fr") {
+    const x = sp(lang);
+    return m === 0 ? `${h}${x}h` : `${h}${x}h${x}${String(m).padStart(2, "0")}`;
+  }
+  return m === 0 ? `${h}h` : `${h}h${sp(lang)}${m}m`;
+}
+
+const UNITS: Record<Lang, readonly string[]> = {
+  fr: ["Ko", "Mo", "Go"],
+  en: ["KB", "MB", "GB"],
+};
+
+export function formatBytes(n: number, lang: Lang): string {
+  if (!Number.isFinite(n) || n <= 0) return `0${sp(lang)}${lang === "fr" ? "octet" : "bytes"}`;
+  if (n < 1024) {
+    const k = Math.round(n);
+    const word = lang === "fr" ? (k > 1 ? "octets" : "octet") : k === 1 ? "byte" : "bytes";
+    return `${k}${sp(lang)}${word}`;
+  }
+  let i = 0;
+  let v = n / 1024;
+  while (v >= 1024 && i < 2) {
+    v /= 1024;
+    i++;
+  }
+  const digits = (x: number) => (x < 10 ? 1 : 0);
+  const round = (x: number) => Number(x.toFixed(digits(x)));
+  if (round(v) >= 1024 && i < 2) {
+    v /= 1024;
+    i++;
+  }
+  const num = new Intl.NumberFormat(lang, { maximumFractionDigits: digits(v), minimumFractionDigits: 0 });
+  return `${num.format(round(v))}${sp(lang)}${UNITS[lang][i]}`;
+}
+
+export function formatRate(bytesPerS: number, lang: Lang): string {
+  return `${formatBytes(bytesPerS, lang)}/s`;
+}
+
+/**
+ * Décompte vivant : « 23 h 50 min » à partir d'une heure (minutes arrondies vers
+ * le haut), « 12 min 05 s » en dessous (à la seconde). Jamais négatif.
+ */
+export function formatCountdown(seconds: number, lang: Lang): string {
+  const x = sp(lang);
+  const sec = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0;
+  const two = (v: number) => String(v).padStart(2, "0");
+  if (sec >= 3600) {
+    const totalMin = Math.ceil(sec / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m === 0 ? `${h}${x}h` : `${h}${x}h${x}${two(m)}${x}min`;
+  }
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m === 0 ? `${s}${x}s` : `${m}${x}min${x}${two(s)}${x}s`;
+}
+
+/** Date et heure exactes de fin : « Se termine le 9 nov. à 14 h 32 » ; « Ends Nov 9 at 2:32 PM ». */
+export function formatEndsAt(epochMs: number, lang: Lang): string {
+  return lang === "fr" ? `Se termine le ${formatDayTime(epochMs, lang)}` : `Ends ${formatDayTime(epochMs, lang)}`;
+}
+
+/** Heure seule (dernière lecture d'un état) : « 9 h 41 » ; « 9:41 AM ». */
+export function formatClock(epochMs: number, lang: Lang): string {
+  const d = new Date(epochMs);
+  if (lang === "fr") return `${d.getHours()}${sp(lang)}h${sp(lang)}${String(d.getMinutes()).padStart(2, "0")}`;
+  return new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(d);
+}
+
+/**
+ * Date et heure, format unique du site (fin d'un lien, historique,
+ * état lu) : « 5 nov. à 21 h 14 » ; « Nov 5 at 9:14 PM ». Insécable entre le jour et le mois.
+ */
+export function formatDayTime(epochMs: number, lang: Lang): string {
+  const d = new Date(epochMs);
+  if (lang === "fr") {
+    const month = new Intl.DateTimeFormat("fr", { month: "short" }).format(d);
+    return `${d.getDate()} ${month} à ${formatClock(epochMs, lang)}`;
+  }
+  const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
+  return `${date} at ${formatClock(epochMs, lang)}`;
+}
+
+/**
+ * Date, puis l'heure entre parenthèses (Mes partages, Mes salons ; 28 novembre) :
+ * « 29 nov. (12 h 14) » ; « Nov 29 (12:14 PM) ». Insécable entre le jour et le mois.
+ */
+export function formatDayParen(epochMs: number, lang: Lang): string {
+  const d = new Date(epochMs);
+  const day = lang === "fr" ? `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}` : new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
+  return `${day} (${formatClock(epochMs, lang)})`;
+}

@@ -1,0 +1,186 @@
+/* Jetons « Nuit chiffrée » (UI §3.1, §4.2, §5, §7.2), direction artistique v2 (UI §20.3). Un seul thème, sombre. */
+:root {
+  color-scheme: dark;
+
+  /* §3.1 couleurs */
+  --bg: #0B0D12;
+  --surface-1: #12151C;
+  --surface-2: #191D27;
+  --surface-3: #202533;
+  --glass: rgb(18 21 28 / 0.80);
+  --line: #262B36;
+  --line-strong: #68728A;
+  --text: #E9ECF2;
+  --text-2: #A6AEBD;
+  --text-3: #8A93A4;
+  --text-disabled: #5A6275;
+  --accent: #5FE3B5;
+  --accent-hover: #86EDC9;
+  --on-accent: #05140F;
+  --accent-tint: #102A23;
+  --danger: #FF8A80;
+  --on-danger: #1A0605;
+  --danger-tint: #2A1414;
+  --warn: #F2C46D;
+  --warn-tint: #2A2312;
+  --info: #8DB2FF;
+  /* Formules payantes (deux bleus depuis BLUE) : jamais le vert de l'action ni le
+     violet. Plus = bleu ciel, Pro = bleu profond, plus intense ; chaque élément prend le jeu de
+     SON offre. Texte (--plus, --pro) ≥ 4,5:1 sur tous les fonds ; --*-line (pointillés,
+     bordures) ≥ 3:1 (tokens.test.ts). */
+  --plus: #3EC1F5;
+  --plus-tint: #0B2433;
+  --plus-line: #1FA8E6;
+  --pro: #5C80FF;
+  --pro-tint: #121B40;
+  --pro-line: #3461FF;
+  /* Refonte de l'accueil : bleu vif des boutons pleins (texte blanc ≥ 4,5:1). */
+  --sig-blue: #3366FF;
+  --sig-blue-hover: #2A55E8;
+  /* Icônes de format : une pastille de couleur par famille, libellé toujours
+     écrit en --on-fmt (≥ 4,5:1 sur chacune). Teintes écartées du vert « vérifié » (--accent)
+     et des bleus Plus et Pro : 12° au moins sur la roue, plus clair (tokens.test.ts). */
+  --fmt-pdf: #F87171;
+  --fmt-doc: #6AB0FF;
+  --fmt-sheet: #86D36A;
+  --fmt-slides: #FB9B50;
+  --fmt-archive: #F5B940;
+  --fmt-image: #B89CFF;
+  --fmt-video: #F589C6;
+  --fmt-audio: #3FDCD6;
+  --fmt-other: #A6AEBD;
+  --on-fmt: #0B0D12;
+  --selection: rgb(95 227 181 / 0.28);
+  --scrim: rgb(5 7 10 / 0.72);
+
+  /* §20.3 profondeur et matière */
+  --bg-deep: #07080C;
+  --hair: rgb(233 236 242 / 0.08);
+  --hair-2: rgb(233 236 242 / 0.13);
+  /* Verre statique : remplissage seul, jamais de backdrop-filter (K6). */
+  --vessel: rgb(17 20 27 / 0.62);
+  --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --seal-light: #C9FBE8;
+  --paper: #EEF1F5;
+  --ink: #0B0D12;
+
+  /* §20.3 lumière d'ambiance (aurore) : plafond de luminance K5 */
+  --aur-mint-o: 0.18;
+  --aur-tide-o: 0.34;
+  --aur-ink-o: 0.32;
+
+  /* §4.1 familles */
+  --font-sans: "Mona Sans", "Mona Sans repli", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* §4.2 échelle : taille, interligne, poids, largeur (font-stretch) */
+  --wd-display: 116%;
+  --fs-h1: 1.75rem;
+  --lh-h1: 1.15;
+  --fw-h1: 650;
+  --wd-h1: 108%;
+  --fs-h2: 1.4375rem;
+  --lh-h2: 1.2;
+  --fw-h2: 620;
+  --wd-h2: 104%;
+  --fs-h3: 1.1875rem;
+  --lh-h3: 1.3;
+  --fw-h3: 600;
+  --wd-h3: 100%;
+  --fs-body: 1rem;
+  --lh-body: 1.5;
+  --fw-body: 430;
+  --wd-body: 100%;
+  --fs-small: 0.875rem;
+  --lh-small: 1.45;
+  --fs-micro: 0.75rem;
+  --lh-micro: 1.4;
+  --fs-mono: 1.0625rem;
+  --fs-figure: clamp(3.5rem, 2rem + 6vw, 5.5rem);
+  --lh-figure: 1;
+  --fw-figure: 560;
+  --wd-figure: 112%;
+  --ls-figure: -0.04em;
+  --fs-ready: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+  --wd-ready: 114%;
+  --ls-ready: -0.03em;
+  --fs-screen: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
+  --wd-screen: 112%;
+
+  /* §5.1 espacement */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* §5.2 rayons */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --r-2xl: 32px;
+  --r-pill: 999px;
+
+  /* §5.3 élévation */
+  --e-2: 0 8px 24px -8px rgb(0 0 0 / 0.60), 0 2px 6px rgb(0 0 0 / 0.35);
+  --e-3: 0 24px 64px -16px rgb(0 0 0 / 0.70);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --e-vessel: 0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5);
+
+  /* §7.2 mouvement */
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 240ms;
+  --dur-slow: 400ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* §20.3 mouvement v2 */
+  --dur-press: 90ms;
+  --dur-view: 420ms;
+  --dur-orbit: 7.2s;
+  --dur-ambient: 46s;
+  --dur-ambient-2: 58s;
+  --dur-ambient-3: 64s;
+  --ease-view: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Accueil v3 (UI §9.1, §20.4) : titres de section ; courbe « qui se pose » (ressort très
+     amorti, sans dépassement ni rebond : la règle v1 tient), échantillonnée en linear(). */
+  --ease-settle: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.281 6.7%, 0.723 15.4%, 0.856 19.4%, 0.938 23.6%, 0.977 28%, 0.994 33.4%, 1);
+}
+
+/* §3.3 contraste forcé : couleurs système, ni ombres ni verre. */
+@media (forced-colors: active) {
+  :root {
+    --accent: Highlight;
+    --accent-hover: Highlight;
+    --on-accent: HighlightText;
+    --line-strong: CanvasText;
+    --text-disabled: GrayText;
+    --selection: Highlight;
+    --glass: Canvas;
+    --vessel: Canvas;
+    --hair: CanvasText;
+    --hair-2: CanvasText;
+    --paper: Canvas;
+    --ink: CanvasText;
+    --seal-light: Highlight;
+    --e-2: none;
+    --e-3: none;
+    --e-vessel: none;
+    --edge: none;
+    --edge-hi: none;
+  }
+  :focus-visible {
+    outline: 2px solid CanvasText;
+  }
+  /* Plus spécifique que `::selection` de base.css (chargé après) : texte sélectionné lisible. */
+  :root ::selection {
+    color: HighlightText;
+  }
+}

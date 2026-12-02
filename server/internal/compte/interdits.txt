@@ -1,0 +1,116 @@
+# Pseudos interdits côté serveur (demande du propriétaire, 14 novembre), en plus de reserves.txt
+# (liste commune au moteur, inchangée : vecteurs communs). Formes canoniques produites par
+# pseudo_canon du moteur (cleUnicite du module wasm du salon) : NFKC, minuscules, squelette
+# UTS #39 (« m » → « rn », « 1 » et « i » → « l », « 0 » → « o », depuis le 22 novembre pour « i »), sans espaces ni ponctuation ; le mot
+# d'origine en commentaire de fin de ligne n'est pas lu (tout ce qui suit la forme).
+#
+#   exact <forme>     refusé si p_canon est exactement la forme ;
+#   contient <forme>  refusé si p_canon contient la forme (mots longs et sans ambiguïté
+#                     seulement : « nazi » est dans « Nazim », « rapist » dans « therapist »,
+#                     « pute » dans « dispute », « cunt » dans « Scunthorpe » : ceux-là sont
+#                     en « exact »).
+#
+# Le serveur répond « pseudo_pris » (409) ou « libre: false » pour un pseudo interdit, comme
+# pour un pseudo pris : rien ne dit qu'un mot est sur cette liste.
+
+# Rôles et équipe (reserves.txt a déjà admin, administrateur, modérateur, modération, support,
+# aide, équipe, officiel, système, sécurité, contact, shhgone, shhdrop).
+exact staff
+exact tearn  team
+exact root
+exact owner
+exact fondateur
+exact founder
+exact offlclal
+exact help
+exact lnfo
+exact noreply  no-reply, no reply
+exact postrnaster  postmaster
+exact abuse
+exact securlty
+exact systern  system
+exact adrnlnlstrator  administrator
+exact rnoderator  moderator
+exact webrnaster  webmaster
+exact hostrnaster  hostmaster
+exact sysadrnln  sysadmin
+exact superuser
+
+# Autorités usurpables.
+exact pollce
+exact gendarrnerle  gendarmerie
+exact justlce
+exact pharos
+exact gouvernernent  gouvernement
+exact gouv
+exact gouvfr  gouv.fr
+exact lnterpol
+exact europol
+exact cnll
+exact arcorn  arcom
+
+# Marques, en sous-chaîne (« shhgone_officiel », « Shh Drop support »).
+contient shhgone
+contient shhdrop
+
+# Insultes et termes haineux courants, français.
+contient connard
+contient connasse
+contient salope
+contient enculé
+contient encule
+contient batard
+contient bâtard
+contient salaud
+contient pédophlle
+contient pedophlle
+contient nlquetarnère  nique ta mère
+contient nlquetarnere  nique ta mere
+contient putaln
+contient pétasse
+contient petasse
+contient goulne
+contient bougnoule
+contient youpln
+contient salearabe  sale arabe
+contient salenolr  sale noir
+contient salejulf  sale juif
+exact ntrn  ntm
+exact fdp
+exact pute
+exact pédé
+exact pede
+exact tapette
+exact nègre
+exact negre
+exact nazl
+
+# Insultes et termes haineux courants, anglais.
+contient fuck
+contient bltch
+contient asshole
+contient nlgger
+contient nlgga
+contient faggot
+contient whore
+contient dlckhead
+contient tranny
+contient wetback
+contient whltepower  white power
+contient hltler
+contient sleghell  sieg heil
+exact cunt
+exact fag
+exact retard
+exact slut
+exact shlt
+exact rape
+exact raplst
+exact pedo
+exact paedo
+exact klke
+exact chlnk
+exact splc
+exact kys
+exact kkk
+exact l488  1488

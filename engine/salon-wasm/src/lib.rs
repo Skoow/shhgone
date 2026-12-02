@@ -1,0 +1,1120 @@
+//! Liaison WebAssembly du moteur du salon (`shhdrop-salon`) pour le site : module à part du
+//! moteur des partages (`shhdrop-wasm`), chargé seulement par le salon (web/src/salon/engine.ts).
+//! Fonctions et classes exportées par `wasm-bindgen`, sans fournisseur JavaScript : tout le calcul
+//! (HKDF, XChaCha20-Poly1305, MLS) est fait par les bibliothèques Rust du moteur ; l'aléa vient de
+//! `crypto.getRandomValues` (getrandom, `wasm_js`).
+//!
+//! Règles aux frontières (comme `shhdrop-wasm`) :
+//! - Erreurs : une `Error` JavaScript dont le message est celui du moteur (`trame_corrompue`,
+//!   `message_invalide`…). Un argument hors de son domaine (siège hors de 0 à 255, règle hors de
+//!   0 à 3, octets de mauvaise longueur, nombre qui n'est pas un entier sûr) donne
+//!   `argument_invalide` : il n'est jamais tronqué ni arrondi (`wasm-bindgen` ferait de 300 un
+//!   siège 44). Dans une enveloppe, tout champ invalide donne `message_invalide`, comme un JSON
+//!   invalide.
+//! - Secrets venus de JavaScript (`K_lien`, `K_mdp`, `K_maître_s`, `S_gestion`) : copiés dans un tampon
+//!   `Zeroizing`. Aucun secret n'est rendu à JavaScript, sauf ce que le serveur doit recevoir
+//!   (`K_accès_s`, `K_preuve_s`, comme pour un partage), la clé SFrame de l'époque
+//!   (`exporterSframe`, pour les appels), les graines `R` des pièces dans les enveloppes lues et
+//!   `K_maître_s` (`cleMaitre` chez le créateur, champ `cle` d'un message `rotation` lu : elle va
+//!   dans le message de rotation et dans la preuve de membre chiffrée, D41-26) et `J_gestion`
+//!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon) : l'appelant met
+//!   ces tableaux à zéro (`fill(0)`) dès qu'il n'en a plus besoin. `K_trame`, `K_salon` et l'état MLS restent
+//!   dans le module, derrière des poignées (`ClesSalon`, `Salon`) à libérer par `free()`, qui
+//!   les efface.
+//! - Le nonce d'une trame (24 octets) et l'identifiant d'un message absent (16 octets) sont tirés
+//!   par le moteur (getrandom → `crypto.getRandomValues`) : aucun nonce n'entre de JavaScript (la
+//!   forme à nonce donné est interne au moteur, pour ses vecteurs).
+//! - Le groupe ne parle qu'en trames (`Salon.envoyer`, `recevoirTrame`…) : l'en-tête de chaque
+//!   trame est tiré de son contenu et vérifié à la réception (engine/salon/src/groupe.rs).
+#![forbid(unsafe_code)]
+
+use core::cell::RefCell;
+use js_sys::{Array, Function, Object, Reflect, Uint8Array};
+use shhdrop_core::format::MAX_SAFE;
+use shhdrop_core::{KLien, KMdp};
+use shhdrop_salon::{
+    self as salon, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message, RefPiece, Regle,
+    SortePiece, SorteSignal,
+};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
+
+type R<T> = core::result::Result<T, JsValue>;
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_TYPES: &str = r#"
+/** Règle d'effacement : 0 jusqu'à la fin ou au renouvellement ; 1, 2, 3 : 1 min, 5 min, 1 h après la dernière lecture par les lecteurs attendus (le 0x0E du serveur fait foi). */
+export type Regle = 0 | 1 | 2 | 3;
+/** En-tête d'une trame, lisible sans clé (le serveur le lit), authentifié. */
+export type EnTete = { volatile: boolean; regle: Regle };
+export type SortePiece = "fichier" | "image" | "video" | "vocal";
+/** Message du salon (spec salon v3 §4.1). Identifiants : 16 octets ; graine `r` : 32 octets. */
+export type Message =
+  | { k: "texte"; x: string }
+  | { k: "piece"; r: Uint8Array; piece: Uint8Array; palier: number; nom: string; mime: string; taille: number; sorte: SortePiece; dureeMs: number | null }
+  | { k: "reaction"; cible: Uint8Array; emoji: string }
+  | { k: "reponse"; cible: Uint8Array; x: string }
+  | { k: "modif"; cible: Uint8Array; x: string }
+  | { k: "retrait"; cible: Uint8Array }
+  | { k: "ecrit" }
+  /** Appels (conception des appels), volatils. `appel` : identifiant de l'appel, 16 octets. Présence : envoyée à l'entrée puis à intervalle régulier. */
+  | { k: "appel_present"; appel: Uint8Array; video: boolean }
+  | { k: "appel_fin"; appel: Uint8Array }
+  /** Signalisation WebRTC pour le siège `pour` : morceau `i` sur `n` (au plus 8, 3 600 octets ASCII chacun) d'une offre ou d'une réponse SDP, ou un candidat ICE (`n` = 1). */
+  | { k: "appel_signal"; appel: Uint8Array; pour: number; sorte: "offre" | "reponse" | "glace"; i: number; n: number; x: string }
+  | { k: "recu"; ids: Uint8Array[] }
+  | { k: "vu"; ids: Uint8Array[] }
+  /** Accusés « Ouvert » et « Téléchargé » d'une pièce (salon v3 §14.2). */
+  | { k: "piece_ouverte"; ids: Uint8Array[] }
+  | { k: "piece_telechargee"; ids: Uint8Array[] }
+  | { k: "regle"; regle: Regle }
+  | { k: "profil"; pseudo: string; couleur: number; avatar: { r: Uint8Array; piece: Uint8Array; palier: number } | null }
+  | { k: "depart" }
+  /** Rotation de l'invitation : numéro `n` (le `r` du dernier 0x09, donné par `marquerExclu` : le moteur le vérifie) et `K_maître_s'` (32 octets, SECRET : à mettre à zéro après `clesDepuisMaitre`). Envoyée par le créateur seulement ; lue seulement à l'époque courante. */
+  | { k: "rotation"; n: number; cle: Uint8Array }
+  /** Sorte inconnue de ce moteur (lue, ignorée ; jamais encodée). */
+  | { k: "inconnu"; sorte: string };
+export type Enveloppe = { id: Uint8Array; heureMs: number; regle: Regle; message: Message };
+/** Résultat de Salon.recevoirTrame (engine/salon/src/groupe.rs, `Evenement`). */
+export type Evenement =
+  /** `epoque` : époque MLS à laquelle le message a été chiffré (la courante ou la précédente : écrit avant le dernier Commit). */
+  | { type: "message"; deSiege: number; epoque: number; enveloppe: Enveloppe }
+  /** Entrée dans le groupe (Welcome reçu) : les trames gardées en attente, rejouées dans l'ordre `seq`. */
+  | { type: "entree"; rejoues: Rejoue[] }
+  /** `createurRevenu` : ce Commit ajoute la feuille de la clé de rôle (le créateur a repris la main : rechargement, retour, autre appareil muni du lien de gestion) ; son ancienne feuille, s'il en avait une, est retirée par ce même Commit. L'écran le dit à tous. */
+  | { type: "membres"; ajoutes: number[]; retires: number[]; createurRevenu: boolean }
+  | { type: "commitPerdu"; ajoutes: number[]; retires: number[]; createurRevenu: boolean }
+  | { type: "commitAccepte"; welcome: Uint8Array[] | null; createurRevenu: boolean }
+  | { type: "keyPackage"; octets: Uint8Array }
+  /** Écho, chez le créateur, de son message `rotation` numéro `n` : les membres l'ont acceptée (il peut refonder). */
+  | { type: "rotationAcceptee"; n: number }
+  /** Écho, chez le créateur, de son message `rotation` numéro `n` : les membres l'ont refusée (Commit, départ ou reprise passés entre l'envoi et l'écho) ; ne pas refonder, régler `aRetirer()`, puis la renvoyer. */
+  | { type: "rotationARenvoyer"; n: number }
+  | { type: "ignore" };
+/** Trame gardée en attente puis rejouée à l'entrée : ce qu'elle a donné, ou son erreur (code snake_case). */
+export type Rejoue = { seq: number; evenement: Evenement } | { seq: number; erreur: string };
+/** Enveloppe à envoyer : `id` facultatif (tiré par le moteur s'il manque). */
+export type EnveloppeEnvoi = Omit<Enveloppe, "id"> & { id?: Uint8Array };
+export type Annonce = { siege: number; nonce: Uint8Array };
+/** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
+export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
+"#;
+
+// ---------------------------------------------------------------------------------------------
+// Panique (comme shhdrop-wasm)
+// ---------------------------------------------------------------------------------------------
+
+thread_local! {
+    static ON_PANIC: RefCell<Option<Function>> = const { RefCell::new(None) };
+}
+
+/// Fonction JavaScript appelée (sans argument, ni message : rien de ce qui a paniqué ne sort) juste
+/// avant l'arrêt de l'instance sur une panique (un bogue : le moteur ne panique sur aucune entrée).
+/// Sur wasm32, une panique arrête l'instance (`RuntimeError: unreachable`) sans exécuter aucun
+/// `Drop` : la couche TypeScript (web/src/salon/engine.ts) marque alors le module cassé, met sa
+/// mémoire à zéro (clés, état MLS, clés privées) et refuse tout appel suivant (`salon_casse`).
+#[wasm_bindgen(js_name = setPanicHandler)]
+pub fn set_panic_handler(f: Function) {
+    ON_PANIC.with(|h| *h.borrow_mut() = Some(f));
+    std::panic::set_hook(Box::new(|_| {
+        // try_borrow : jamais une seconde panique pendant la première.
+        let f = ON_PANIC.with(|h| h.try_borrow().ok().and_then(|g| g.clone()));
+        if let Some(f) = f {
+            let _ = f.call0(&JsValue::NULL);
+        }
+    }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Conversions aux frontières
+// ---------------------------------------------------------------------------------------------
+
+const ARGUMENT_INVALIDE: &str = "argument_invalide";
+
+fn js_err(e: salon::Error) -> JsValue {
+    JsError::new(&e.to_string()).into()
+}
+
+fn arg() -> JsValue {
+    JsError::new(ARGUMENT_INVALIDE).into()
+}
+
+/// Entier de 0 à `max` (`Number.isSafeInteger`), sinon `None`.
+fn entier(v: &JsValue, max: u64) -> Option<u64> {
+    let x = v.as_f64()?;
+    (x.is_finite() && x >= 0.0 && x.fract() == 0.0 && x <= max.min(MAX_SAFE) as f64)
+        .then_some(x as u64)
+}
+
+fn siege(x: f64) -> R<u8> {
+    entier(&JsValue::from_f64(x), 255)
+        .map(|n| n as u8)
+        .ok_or_else(arg)
+}
+
+fn regle_de(v: &JsValue) -> Option<Regle> {
+    Some(match entier(v, 3)? {
+        0 => Regle::Desactive,
+        1 => Regle::UneMinute,
+        2 => Regle::CinqMinutes,
+        _ => Regle::UneHeure,
+    })
+}
+
+fn get(o: &JsValue, k: &str) -> JsValue {
+    if !o.is_object() {
+        return JsValue::UNDEFINED;
+    }
+    Reflect::get(o, &JsValue::from_str(k)).unwrap_or(JsValue::UNDEFINED)
+}
+
+fn set(o: &Object, k: &str, v: impl Into<JsValue>) {
+    // Reflect.set sur un objet ordinaire neuf ne peut pas échouer.
+    let _ = Reflect::set(o, &JsValue::from_str(k), &v.into());
+}
+
+fn octets(b: &[u8]) -> Uint8Array {
+    Uint8Array::from(b)
+}
+
+/// Trames d'un Commit ou d'un Welcome (plusieurs morceaux avec la suite post-quantique, D42-48),
+/// à envoyer dans l'ordre, à la suite.
+fn trames(t: &[Vec<u8>]) -> Array {
+    t.iter().map(|x| JsValue::from(octets(x))).collect()
+}
+
+/// Octets publics de longueur exacte (`Uint8Array`), sinon `None`.
+fn fixe<const N: usize>(v: &JsValue) -> Option<[u8; N]> {
+    let a = v.dyn_ref::<Uint8Array>()?;
+    if a.length() as usize != N {
+        return None;
+    }
+    let mut out = [0u8; N];
+    a.copy_to(&mut out);
+    Some(out)
+}
+
+/// Secret de 32 octets venu de JavaScript, recopié dans un tampon effacé après usage.
+fn secret32(a: &Uint8Array) -> R<Zeroizing<Vec<u8>>> {
+    if a.length() != 32 {
+        return Err(arg());
+    }
+    Ok(Zeroizing::new(a.to_vec()))
+}
+
+fn sieges(s: &[u8]) -> Array {
+    s.iter().map(|&x| JsValue::from(x)).collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Enveloppes : objet JavaScript ↔ `Enveloppe`
+// ---------------------------------------------------------------------------------------------
+
+/// Nombre d'identifiants lus au plus dans `ids` (le moteur en admet 50 ; au-delà, refus sans
+/// tout parcourir).
+const IDS_LUS: u32 = 64;
+
+fn texte(m: &JsValue, k: &str) -> Option<String> {
+    get(m, k).as_string()
+}
+
+/// Graine copiée de JavaScript directement dans sa place (`Graine::remplir`), sans tampon de pile.
+fn graine(v: &JsValue) -> Option<Graine> {
+    let a = v.dyn_ref::<Uint8Array>()?;
+    if a.length() != 32 {
+        return None;
+    }
+    Some(Graine::remplir(|g| a.copy_to(&mut g[..])))
+}
+
+fn ids(v: &JsValue) -> Option<Vec<IdMessage>> {
+    if !Array::is_array(v) {
+        return None;
+    }
+    let a: &Array = v.unchecked_ref();
+    if a.length() > IDS_LUS {
+        return None;
+    }
+    a.iter().map(|x| fixe::<16>(&x)).collect()
+}
+
+fn lire_message(m: &JsValue) -> Option<Message> {
+    let id = |k: &str| fixe::<16>(&get(m, k));
+    let k = get(m, "k").as_string()?;
+    Some(match k.as_str() {
+        "texte" => Message::Texte { x: texte(m, "x")? },
+        "piece" => {
+            let duree = get(m, "dureeMs");
+            Message::Piece {
+                r: graine(&get(m, "r"))?,
+                piece: id("piece")?,
+                palier: entier(&get(m, "palier"), u32::MAX.into())? as u32,
+                nom: texte(m, "nom")?,
+                mime: texte(m, "mime")?,
+                // Au-delà de 2^53 − 1 : u64::MAX, que le moteur refuse (message_invalide).
+                taille: entier(&get(m, "taille"), MAX_SAFE).unwrap_or(u64::MAX),
+                sorte: match texte(m, "sorte")?.as_str() {
+                    "fichier" => SortePiece::Fichier,
+                    "image" => SortePiece::Image,
+                    "video" => SortePiece::Video,
+                    "vocal" => SortePiece::Vocal,
+                    _ => return None,
+                },
+                duree_ms: if duree.is_null() {
+                    None
+                } else {
+                    Some(entier(&duree, u32::MAX.into())? as u32)
+                },
+            }
+        }
+        "reaction" => Message::Reaction {
+            cible: id("cible")?,
+            emoji: texte(m, "emoji")?,
+        },
+        "reponse" => Message::Reponse {
+            cible: id("cible")?,
+            x: texte(m, "x")?,
+        },
+        "modif" => Message::Modif {
+            cible: id("cible")?,
+            x: texte(m, "x")?,
+        },
+        "retrait" => Message::Retrait {
+            cible: id("cible")?,
+        },
+        "ecrit" => Message::Ecrit,
+        "appel_present" => Message::AppelPresent {
+            appel: id("appel")?,
+            video: get(m, "video").as_bool()?,
+        },
+        "appel_fin" => Message::AppelFin {
+            appel: id("appel")?,
+        },
+        "appel_signal" => Message::AppelSignal {
+            appel: id("appel")?,
+            pour: entier(&get(m, "pour"), 255)? as u8,
+            sorte: SorteSignal::depuis_nom(&texte(m, "sorte")?)?,
+            i: entier(&get(m, "i"), 255)? as u8,
+            n: entier(&get(m, "n"), 255)? as u8,
+            x: texte(m, "x")?,
+        },
+        "recu" => Message::Recu {
+            ids: ids(&get(m, "ids"))?,
+        },
+        "vu" => Message::Vu {
+            ids: ids(&get(m, "ids"))?,
+        },
+        "piece_ouverte" => Message::PieceOuverte {
+            ids: ids(&get(m, "ids"))?,
+        },
+        "piece_telechargee" => Message::PieceTelechargee {
+            ids: ids(&get(m, "ids"))?,
+        },
+        "regle" => Message::Regle {
+            regle: regle_de(&get(m, "regle"))?,
+        },
+        "profil" => {
+            let a = get(m, "avatar");
+            Message::Profil {
+                pseudo: texte(m, "pseudo")?,
+                couleur: entier(&get(m, "couleur"), 255)? as u8,
+                avatar: if a.is_null() {
+                    None
+                } else {
+                    Some(RefPiece {
+                        r: graine(&get(&a, "r"))?,
+                        piece: fixe::<16>(&get(&a, "piece"))?,
+                        palier: entier(&get(&a, "palier"), u32::MAX.into())? as u32,
+                    })
+                },
+            }
+        }
+        "depart" => Message::Depart,
+        "rotation" => Message::Rotation {
+            n: entier(&get(m, "n"), u32::MAX.into())? as u32,
+            cle: graine(&get(m, "cle"))?,
+        },
+        "inconnu" => Message::Inconnu {
+            sorte: texte(m, "sorte")?,
+        },
+        _ => return None,
+    })
+}
+
+/// Enveloppe venue de JavaScript ; tout champ absent ou mal typé : `message_invalide`.
+fn lire_enveloppe(v: &JsValue) -> R<Enveloppe> {
+    lire_enveloppe_id(v, false)
+}
+
+/// Même chose ; avec `tirer`, un `id` absent (`undefined`) est tiré par le moteur (`nouvel_id`).
+fn lire_enveloppe_id(v: &JsValue, tirer: bool) -> R<Enveloppe> {
+    let id = if tirer && get(v, "id").is_undefined() {
+        Some(salon::nouvel_id().map_err(js_err)?)
+    } else {
+        fixe::<16>(&get(v, "id"))
+    };
+    let e = (|| {
+        Some(Enveloppe {
+            id: id?,
+            // Au-delà de 2^53 − 1 : u64::MAX, que le moteur refuse (message_invalide).
+            heure_ms: entier(&get(v, "heureMs"), MAX_SAFE).unwrap_or(u64::MAX),
+            regle: regle_de(&get(v, "regle"))?,
+            message: lire_message(&get(v, "message"))?,
+        })
+    })();
+    e.ok_or_else(|| js_err(salon::Error::MessageInvalide))
+}
+
+fn id_js(id: &[u8]) -> JsValue {
+    octets(id).into()
+}
+
+fn message_js(m: &Message) -> Object {
+    let o = Object::new();
+    let k = |o: &Object, k: &str| set(o, "k", k);
+    match m {
+        Message::Texte { x } => {
+            k(&o, "texte");
+            set(&o, "x", x.as_str());
+        }
+        Message::Piece {
+            r,
+            piece,
+            palier,
+            nom,
+            mime,
+            taille,
+            sorte,
+            duree_ms,
+        } => {
+            k(&o, "piece");
+            set(&o, "r", octets(r.as_bytes()));
+            set(&o, "piece", id_js(piece));
+            set(&o, "palier", *palier);
+            set(&o, "nom", nom.as_str());
+            set(&o, "mime", mime.as_str());
+            set(&o, "taille", *taille as f64);
+            set(
+                &o,
+                "sorte",
+                match sorte {
+                    SortePiece::Fichier => "fichier",
+                    SortePiece::Image => "image",
+                    SortePiece::Video => "video",
+                    SortePiece::Vocal => "vocal",
+                },
+            );
+            set(&o, "dureeMs", duree_ms.map_or(JsValue::NULL, JsValue::from));
+        }
+        Message::Reaction { cible, emoji } => {
+            k(&o, "reaction");
+            set(&o, "cible", id_js(cible));
+            set(&o, "emoji", emoji.as_str());
+        }
+        Message::Reponse { cible, x } => {
+            k(&o, "reponse");
+            set(&o, "cible", id_js(cible));
+            set(&o, "x", x.as_str());
+        }
+        Message::Modif { cible, x } => {
+            k(&o, "modif");
+            set(&o, "cible", id_js(cible));
+            set(&o, "x", x.as_str());
+        }
+        Message::Retrait { cible } => {
+            k(&o, "retrait");
+            set(&o, "cible", id_js(cible));
+        }
+        Message::Ecrit => k(&o, "ecrit"),
+        Message::AppelPresent { appel, video } => {
+            k(&o, "appel_present");
+            set(&o, "appel", id_js(appel));
+            set(&o, "video", *video);
+        }
+        Message::AppelFin { appel } => {
+            k(&o, "appel_fin");
+            set(&o, "appel", id_js(appel));
+        }
+        Message::AppelSignal {
+            appel,
+            pour,
+            sorte,
+            i,
+            n,
+            x,
+        } => {
+            k(&o, "appel_signal");
+            set(&o, "appel", id_js(appel));
+            set(&o, "pour", *pour);
+            set(&o, "sorte", sorte.nom());
+            set(&o, "i", *i);
+            set(&o, "n", *n);
+            set(&o, "x", x.as_str());
+        }
+        Message::Recu { ids }
+        | Message::Vu { ids }
+        | Message::PieceOuverte { ids }
+        | Message::PieceTelechargee { ids } => {
+            k(
+                &o,
+                match m {
+                    Message::Recu { .. } => "recu",
+                    Message::Vu { .. } => "vu",
+                    Message::PieceOuverte { .. } => "piece_ouverte",
+                    _ => "piece_telechargee",
+                },
+            );
+            set(&o, "ids", ids.iter().map(|i| id_js(i)).collect::<Array>());
+        }
+        Message::Regle { regle } => {
+            k(&o, "regle");
+            set(&o, "regle", *regle as u8);
+        }
+        Message::Profil {
+            pseudo,
+            couleur,
+            avatar,
+        } => {
+            k(&o, "profil");
+            set(&o, "pseudo", pseudo.as_str());
+            set(&o, "couleur", *couleur);
+            let a = match avatar {
+                None => JsValue::NULL,
+                Some(a) => {
+                    let x = Object::new();
+                    set(&x, "r", octets(a.r.as_bytes()));
+                    set(&x, "piece", id_js(&a.piece));
+                    set(&x, "palier", a.palier);
+                    x.into()
+                }
+            };
+            set(&o, "avatar", a);
+        }
+        Message::Depart => k(&o, "depart"),
+        Message::Rotation { n, cle } => {
+            k(&o, "rotation");
+            set(&o, "n", *n);
+            set(&o, "cle", octets(cle.as_bytes()));
+        }
+        Message::Inconnu { sorte } => {
+            k(&o, "inconnu");
+            set(&o, "sorte", sorte.as_str());
+        }
+    }
+    o
+}
+
+fn enveloppe_js(e: &Enveloppe) -> Object {
+    let o = Object::new();
+    set(&o, "id", id_js(&e.id));
+    set(&o, "heureMs", e.heure_ms as f64);
+    set(&o, "regle", e.regle as u8);
+    set(&o, "message", message_js(&e.message));
+    o
+}
+
+fn en_tete_js(e: EnTete) -> Object {
+    let o = Object::new();
+    set(&o, "volatile", e.volatile);
+    set(&o, "regle", e.regle as u8);
+    o
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fonctions pures : constantes, clés, trames, messages, texte, effacement
+// ---------------------------------------------------------------------------------------------
+
+/// Tailles du format (mêmes noms que `engine/vectors/salon-v3.json`).
+#[wasm_bindgen(
+    unchecked_return_type = "{ TAILLE_TRAME: number; TAILLE_O: number; MAX_CHARGE: number; JSON_MAX: number }"
+)]
+pub fn constantes() -> Object {
+    let o = Object::new();
+    set(&o, "TAILLE_TRAME", salon::TAILLE_TRAME as u32);
+    set(&o, "TAILLE_O", salon::TAILLE_O as u32);
+    set(&o, "MAX_CHARGE", salon::MAX_CHARGE as u32);
+    set(&o, "JSON_MAX", salon::JSON_MAX as u32);
+    o
+}
+
+/// `K_accès_s` (montrée au serveur, en-tête `X-Shh-Access`) et `V_accès_s` = SHA-256 : copies
+/// que l'appelant efface.
+#[wasm_bindgen(
+    js_name = cleAcces,
+    unchecked_return_type = "{ k: Uint8Array; v: Uint8Array }"
+)]
+pub fn cle_acces(k_lien: &Uint8Array) -> R<Object> {
+    let l = KLien::from_slice(&secret32(k_lien)?).map_err(|_| arg())?;
+    let a = salon::cle_acces(&l);
+    let o = Object::new();
+    set(&o, "k", octets(&a.k));
+    set(&o, "v", octets(&a.v));
+    Ok(o)
+}
+
+/// Clés d'un salon (`K_trame`, étiquette, `K_preuve_s`) derrière une poignée ; `free()` les efface.
+#[wasm_bindgen(js_name = ClesSalon)]
+pub struct JsClesSalon(salon::ClesSalon);
+
+#[wasm_bindgen(js_class = ClesSalon)]
+impl JsClesSalon {
+    /// `K_preuve_s` (32 octets), montrée au serveur pour détruire le salon ; copie à effacer.
+    #[wasm_bindgen(js_name = kPreuve)]
+    pub fn k_preuve(&self) -> Uint8Array {
+        octets(self.0.k_preuve())
+    }
+
+    /// `V_preuve_s` = SHA-256(`K_preuve_s`), donnée au serveur à la création.
+    #[wasm_bindgen(js_name = vPreuve)]
+    pub fn v_preuve(&self) -> Uint8Array {
+        octets(&self.0.v_preuve())
+    }
+
+    /// Identifiant public du salon (16 octets).
+    pub fn tag(&self) -> Uint8Array {
+        octets(self.0.tag())
+    }
+}
+
+/// Clés du salon tirées de `K_lien` et `K_mdp` (32 octets chacune).
+#[wasm_bindgen(js_name = clesSalon)]
+pub fn cles_salon(k_lien: &Uint8Array, k_mdp: &Uint8Array) -> R<JsClesSalon> {
+    let l = KLien::from_slice(&secret32(k_lien)?).map_err(|_| arg())?;
+    let m = KMdp::from_slice(&secret32(k_mdp)?).map_err(|_| arg())?;
+    Ok(JsClesSalon(salon::cles_salon(&l, &m)))
+}
+
+/// `K_maître_s` (32 octets) de l'invitation : chez le créateur, pour le message `rotation` ;
+/// SECRET, copie que l'appelant met à zéro. Jamais `K_lien`, `K_mdp` ni le mot de passe dans un
+/// message : ils donnent le droit d'entrer.
+#[wasm_bindgen(js_name = cleMaitre)]
+pub fn cle_maitre(k_lien: &Uint8Array, k_mdp: &Uint8Array) -> R<Uint8Array> {
+    let l = KLien::from_slice(&secret32(k_lien)?).map_err(|_| arg())?;
+    let m = KMdp::from_slice(&secret32(k_mdp)?).map_err(|_| arg())?;
+    Ok(octets(&salon::cle_maitre(&l, &m)[..]))
+}
+
+/// `J_gestion` = HKDF(`S_gestion`, « shhdrop/v2/salon/gestion-serveur ») (32 octets) : ce qui va
+/// dans `X-Shh-Manage` pour toutes les routes du salon, **jamais `S_gestion`** (le serveur en
+/// tirerait la clé de rôle du créateur ; spec salon v3 §15.2). SECRET, copie à effacer.
+#[wasm_bindgen(js_name = jetonGestion)]
+pub fn jeton_gestion(s_gestion: &Uint8Array) -> R<Uint8Array> {
+    let s = gestion(s_gestion)?;
+    Ok(octets(&salon::jeton_gestion(&s)[..]))
+}
+
+/// Clé publique de rôle (Ed25519, 32 octets) tirée de `S_gestion` : la clé d'identité du
+/// créateur dans le groupe (son code de vérification : `codeVerification`). Publique.
+#[wasm_bindgen(js_name = clePubliqueRole)]
+pub fn cle_publique_role(s_gestion: &Uint8Array) -> R<Uint8Array> {
+    let s = gestion(s_gestion)?;
+    Ok(octets(&salon::cle_publique_role(&s)))
+}
+
+/// `S_gestion` (32 octets) venu de JavaScript, dans un tampon effacé.
+fn gestion(a: &Uint8Array) -> R<Zeroizing<[u8; 32]>> {
+    let v = secret32(a)?;
+    let mut s = Zeroizing::new([0u8; 32]);
+    s.copy_from_slice(&v);
+    Ok(s)
+}
+
+/// Clés du salon tirées de `K_maître_s` seule (reçue dans un message `rotation`, ou gardée par
+/// la preuve de membre) : les mêmes que `clesSalon` pour la même invitation.
+#[wasm_bindgen(js_name = clesDepuisMaitre)]
+pub fn cles_depuis_maitre(k_maitre: &Uint8Array) -> R<JsClesSalon> {
+    let k = secret32(k_maitre)?;
+    let mut m = Zeroizing::new([0u8; 32]);
+    m.copy_from_slice(&k);
+    Ok(JsClesSalon(salon::cles_depuis_maitre(&m)))
+}
+
+fn lire_en_tete_js(v: &JsValue) -> R<EnTete> {
+    let volatile = get(v, "volatile").as_bool().ok_or_else(arg)?;
+    let regle = regle_de(&get(v, "regle")).ok_or_else(arg)?;
+    Ok(EnTete { volatile, regle })
+}
+
+/// Trame de 4 140 octets ; le nonce (24 octets) est tiré par le moteur (`crypto.getRandomValues`).
+/// Les trames du groupe se font par `Salon` (en-tête tiré du contenu).
+#[wasm_bindgen]
+pub fn sceller(
+    cles: &JsClesSalon,
+    #[wasm_bindgen(unchecked_param_type = "EnTete")] en_tete: &JsValue,
+    charge: &Uint8Array,
+) -> R<Uint8Array> {
+    let en_tete = lire_en_tete_js(en_tete)?;
+    let charge = Zeroizing::new(charge.to_vec());
+    let t = salon::sceller(&cles.0, en_tete, &charge).map_err(js_err)?;
+    Ok(octets(&t))
+}
+
+/// L'en-tête dit-il ce que dit le contenu (`engine/salon/src/trame.rs`, `en_tete_coherent`) ?
+/// `enveloppe` : `null` pour un message de contrôle MLS (Commit, Welcome, KeyPackage). Écart :
+/// `message_invalide`. `Salon.recevoirTrame` le fait déjà ; exposé pour les vecteurs.
+#[wasm_bindgen(js_name = enTeteCoherent)]
+pub fn en_tete_coherent(
+    #[wasm_bindgen(unchecked_param_type = "EnTete")] en_tete: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Enveloppe | null")] enveloppe: &JsValue,
+) -> R<()> {
+    let et = lire_en_tete_js(en_tete)?;
+    let e = if enveloppe.is_null() {
+        None
+    } else {
+        Some(lire_enveloppe(enveloppe)?)
+    };
+    salon::en_tete_coherent(et, e.as_ref()).map_err(js_err)
+}
+
+/// Ouvre une trame : `{ volatile, regle, charge }` ; tout échec est `trame_corrompue`.
+#[wasm_bindgen(unchecked_return_type = "EnTete & { charge: Uint8Array }")]
+pub fn ouvrir(cles: &JsClesSalon, trame: &[u8]) -> R<Object> {
+    let (e, charge) = salon::ouvrir(&cles.0, trame).map_err(js_err)?;
+    let o = en_tete_js(e);
+    set(&o, "charge", octets(&charge));
+    Ok(o)
+}
+
+/// En-tête lu sans clé (ce que lit le serveur).
+#[wasm_bindgen(js_name = lireEnTete, unchecked_return_type = "EnTete")]
+pub fn lire_en_tete(trame: &[u8]) -> R<Object> {
+    salon::lire_en_tete(trame).map(en_tete_js).map_err(js_err)
+}
+
+/// Charge utile JSON d'une enveloppe (textes déjà nettoyés, sinon `message_invalide`).
+#[wasm_bindgen]
+pub fn encoder(#[wasm_bindgen(unchecked_param_type = "Enveloppe")] e: &JsValue) -> R<Uint8Array> {
+    let e = lire_enveloppe(e)?;
+    salon::encoder(&e).map(|b| octets(&b)).map_err(js_err)
+}
+
+/// Lit une charge utile (sorte inconnue : `{ k: "inconnu", sorte }`, sans erreur).
+#[wasm_bindgen(unchecked_return_type = "Enveloppe")]
+pub fn decoder(octets_json: &[u8]) -> R<Object> {
+    salon::decoder(octets_json)
+        .map(|e| enveloppe_js(&e))
+        .map_err(js_err)
+}
+
+/// Message qui ne se range pas dans l'historique (bit volatil de l'en-tête de sa trame).
+#[wasm_bindgen(js_name = estVolatile)]
+pub fn est_volatile(#[wasm_bindgen(unchecked_param_type = "Message")] m: &JsValue) -> R<bool> {
+    let m = lire_message(m).ok_or_else(|| js_err(salon::Error::MessageInvalide))?;
+    Ok(salon::est_volatile(&m))
+}
+
+#[wasm_bindgen(js_name = nettoyerTexte)]
+pub fn nettoyer_texte(s: &str) -> R<String> {
+    salon::nettoyer_texte(s).map_err(js_err)
+}
+
+/// Nom de fichier d'une pièce, sous la forme qu'exige l'encodeur.
+#[wasm_bindgen(js_name = nettoyerNom)]
+pub fn nettoyer_nom(s: &str) -> String {
+    salon::nettoyer_nom(s)
+}
+
+#[wasm_bindgen(js_name = verifierPseudo)]
+pub fn verifier_pseudo(s: &str) -> R<String> {
+    salon::verifier_pseudo(s).map_err(js_err)
+}
+
+/// Clé d'unicité d'un pseudonyme déjà vérifié (sosies confondus) : c'est aussi le `p_canon` du
+/// compte (`shhdrop_core::compte::pseudo_canon`, même fonction).
+#[wasm_bindgen(js_name = cleUnicite)]
+pub fn cle_unicite(s: &str) -> String {
+    salon::cle_unicite(s)
+}
+
+// Pseudo du compte (conception compte v2 §21.5) : exposé ici et non par le moteur des partages
+// (`shhdrop-wasm`), chargé sur toutes les pages de partage, pour ne pas y mettre les tables
+// Unicode de la règle du pseudo (+50 Ko en brotli, mesuré le 14 novembre) ; ce module les a déjà.
+// Même règle que `verifierPseudo` (`shhdrop_core::texte`), avec l'erreur détaillée.
+
+/// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`, `pseudo_ecritures`.
+#[wasm_bindgen(js_name = pseudoValide)]
+pub fn pseudo_valide(s: &str) -> R<String> {
+    use shhdrop_core::Error as E;
+    // Codes écrits ici plutôt que par `Error::message`, qui lierait au module la table de tous les
+    // messages du moteur des partages (plafond du salon, web/scripts/check-dist.mjs). Les trois
+    // seules erreurs de `pseudo_valide` (engine/core/src/texte.rs) : la troisième est
+    // `PseudoEcritures` (bras générique : un quatrième code de repli faisait passer le module
+    // au-dessus du plafond, mesuré le 14 novembre). Une erreur nouvelle de `pseudo_valide` devra
+    // être ajoutée ici (rappel en tête de `pseudo_valide`).
+    shhdrop_core::compte::pseudo_valide(s).map_err(|e| {
+        let m = match e {
+            E::PseudoLongueur => "pseudo_longueur",
+            E::PseudoCaracteres => "pseudo_caracteres",
+            _ => "pseudo_ecritures",
+        };
+        JsError::new(m).into()
+    })
+}
+
+/// Vrai si la forme canonique (`cleUnicite`) est celle d'un pseudo réservé.
+#[wasm_bindgen(js_name = pseudoReserve)]
+pub fn pseudo_reserve(canon: &str) -> bool {
+    shhdrop_core::compte::pseudo_reserve(canon)
+}
+
+/// Code de vérification d'une clé publique Ed25519 (32 octets).
+#[wasm_bindgen(js_name = codeVerification)]
+pub fn code_verification(cle: &[u8]) -> R<String> {
+    let c: &[u8; 32] = cle.try_into().map_err(|_| arg())?;
+    Ok(salon::code_verification(c))
+}
+
+/// État d'un message à l'écran (`engine/salon/src/effacement.rs`) : `vu_par_moi_ms`, instant
+/// (horloge de cet appareil) où cet appareil l'a vu ; `efface_par_serveur`, `0x0E` reçu (fait
+/// foi pour les règles 1 à 3) ; instants en millisecondes, en `bigint` (la couche TypeScript les
+/// vérifie : web/src/salon/engine.ts).
+#[wasm_bindgen(js_name = etatEffacement, unchecked_return_type = "EtatEffacementBrut")]
+pub fn etat_effacement(
+    regle: f64,
+    maintenant_ms: u64,
+    vu_par_moi_ms: Option<u64>,
+    efface_par_serveur: bool,
+) -> R<Object> {
+    let regle = regle_de(&JsValue::from_f64(regle)).ok_or_else(arg)?;
+    let o = Object::new();
+    match salon::etat(regle, maintenant_ms, vu_par_moi_ms, efface_par_serveur) {
+        Etat::Visible => set(&o, "etat", "visible"),
+        Etat::Rebours { fin_ms } => {
+            set(&o, "etat", "rebours");
+            set(&o, "finMs", JsValue::from(fin_ms));
+        }
+        Etat::Efface => set(&o, "etat", "efface"),
+    }
+    Ok(o)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Groupe MLS
+// ---------------------------------------------------------------------------------------------
+
+fn nonce_arrivee(a: &JsValue) -> R<[u8; 16]> {
+    fixe::<16>(a).ok_or_else(arg)
+}
+
+fn evenement_js(ev: Evenement) -> Object {
+    let o = Object::new();
+    match ev {
+        Evenement::Message {
+            de_siege,
+            epoque,
+            enveloppe,
+        } => {
+            set(&o, "type", "message");
+            set(&o, "deSiege", de_siege);
+            set(&o, "epoque", epoque as f64);
+            set(&o, "enveloppe", enveloppe_js(&enveloppe));
+        }
+        Evenement::Membres {
+            ajoutes,
+            retires,
+            createur_revenu,
+        } => {
+            set(&o, "type", "membres");
+            set(&o, "ajoutes", sieges(&ajoutes));
+            set(&o, "retires", sieges(&retires));
+            set(&o, "createurRevenu", createur_revenu);
+        }
+        Evenement::CommitPerdu {
+            ajoutes,
+            retires,
+            createur_revenu,
+        } => {
+            set(&o, "type", "commitPerdu");
+            set(&o, "ajoutes", sieges(&ajoutes));
+            set(&o, "retires", sieges(&retires));
+            set(&o, "createurRevenu", createur_revenu);
+        }
+        Evenement::CommitAccepte {
+            welcome,
+            createur_revenu,
+        } => {
+            set(&o, "type", "commitAccepte");
+            set(&o, "createurRevenu", createur_revenu);
+            set(
+                &o,
+                "welcome",
+                welcome.map_or(JsValue::NULL, |w| trames(&w).into()),
+            );
+        }
+        Evenement::RotationAcceptee { n } => {
+            set(&o, "type", "rotationAcceptee");
+            set(&o, "n", n);
+        }
+        Evenement::RotationARenvoyer { n } => {
+            set(&o, "type", "rotationARenvoyer");
+            set(&o, "n", n);
+        }
+        Evenement::KeyPackage { octets: kp } => {
+            set(&o, "type", "keyPackage");
+            set(&o, "octets", octets(&kp));
+        }
+        Evenement::Entree { rejoues } => {
+            set(&o, "type", "entree");
+            let a: Array = rejoues
+                .into_iter()
+                .map(|(seq, r)| {
+                    let x = Object::new();
+                    set(&x, "seq", seq as f64);
+                    match r {
+                        Ok(ev) => set(&x, "evenement", evenement_js(ev)),
+                        Err(e) => set(&x, "erreur", e.to_string()),
+                    }
+                    JsValue::from(x)
+                })
+                .collect();
+            set(&o, "rejoues", a);
+        }
+        Evenement::Ignore => set(&o, "type", "ignore"),
+    }
+    o
+}
+
+/// Un participant du salon et son état MLS (engine/salon/src/groupe.rs : contrat de l'appelant
+/// sur les annonces du serveur et l'ordre `seq`). `free()` efface l'état et la clé privée.
+#[wasm_bindgen(js_name = Salon)]
+pub struct JsSalon(salon::Salon);
+
+#[wasm_bindgen(js_class = Salon)]
+impl JsSalon {
+    /// Nouveau participant au siège donné par le serveur. `s_gestion` (32 octets, le secret du
+    /// lien de gestion) : identité du créateur, la clé de rôle tirée de lui (même clé, même code
+    /// de vérification à chaque retour) ; sans lui, identité éphémère neuve (membre ordinaire).
+    /// `createur` : il crée le groupe (`s_gestion` exigé, sinon `argument_invalide`) ; sinon il
+    /// publie la trame de `keyPackage` et passe toutes les trames à `recevoirTrame` : son Welcome
+    /// le fait entrer (`entree`). Un créateur qui revient (rechargement, « Quitter » puis
+    /// retour, autre appareil) passe `s_gestion` avec `createur = false` : son rôle est rendu
+    /// dès le Commit qui l'ajoute (`createurRevenu`).
+    pub fn creer(
+        siege: f64,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array")] nonce_arrivee: &JsValue,
+        cles: &JsClesSalon,
+        createur: bool,
+        s_gestion: Option<Uint8Array>,
+    ) -> R<JsSalon> {
+        let siege = self::siege(siege)?;
+        let nonce = self::nonce_arrivee(nonce_arrivee)?;
+        let identite = match s_gestion {
+            Some(s) => salon::identite_createur(siege, nonce, &*gestion(&s)?),
+            None if createur => return Err(arg()),
+            None => salon::nouvelle_identite(siege, nonce),
+        }
+        .map_err(js_err)?;
+        salon::Salon::creer(identite, &cles.0, createur)
+            .map(JsSalon)
+            .map_err(js_err)
+    }
+
+    /// Trame du KeyPackage à publier à l'arrivée.
+    #[wasm_bindgen(js_name = keyPackage)]
+    pub fn key_package(&mut self, cles: &JsClesSalon) -> R<Uint8Array> {
+        self.0
+            .key_package(&cles.0)
+            .map(|t| octets(&t))
+            .map_err(js_err)
+    }
+
+    /// Trames du Commit d'ajout (à envoyer dans l'ordre, à la suite) ; `keyPackage` : les
+    /// octets d'un événement `keyPackage` (le Welcome vient à l'écho gagnant, `commitAccepte`,
+    /// en trames).
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn ajouter(&mut self, cles: &JsClesSalon, key_package: &[u8]) -> R<Array> {
+        self.0
+            .ajouter(&cles.0, key_package)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Trames d'un seul Commit qui ajoute plusieurs arrivants (1 à 4 KeyPackages de sièges
+    /// distincts, octets d'événements `keyPackage` ; D42-50). Un seul refusé refuse tout
+    /// (`deja_membre`, `commit_refuse`, `mls_invalide`…) : l'appelant reprend alors un par un.
+    #[wasm_bindgen(js_name = ajouterPlusieurs, unchecked_return_type = "Uint8Array[]")]
+    pub fn ajouter_plusieurs(
+        &mut self,
+        cles: &JsClesSalon,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] key_packages: &Array,
+    ) -> R<Array> {
+        let kps: Vec<Vec<u8>> = key_packages
+            .iter()
+            .map(|v| v.dyn_into::<Uint8Array>().map(|a| a.to_vec()))
+            .collect::<core::result::Result<_, _>>()
+            .map_err(|_| js_err(salon::Error::MlsInvalide))?;
+        let refs: Vec<&[u8]> = kps.iter().map(|k| &k[..]).collect();
+        self.0
+            .ajouter_plusieurs(&cles.0, &refs)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Trames du Commit qui retire le siège.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn retirer(&mut self, cles: &JsClesSalon, siege: f64) -> R<Array> {
+        let s = self::siege(siege)?;
+        self.0
+            .retirer(&cles.0, s)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Trames du Commit de renouvellement (toutes les 100 trames envoyées et toutes les heures).
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn renouveler(&mut self, cles: &JsClesSalon) -> R<Array> {
+        self.0
+            .renouveler(&cles.0)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Trame d'une enveloppe (en-tête tiré du contenu) et son identifiant (tiré par le moteur si
+    /// `id` manque). Refus : `commit_en_cours` (un Commit de ce membre attend son écho),
+    /// `retrait_en_attente` (un siège parti ou exclu est encore dans l'arbre : `aRetirer`,
+    /// `retirer`), `rotation_refusee` (message `rotation` d'un autre que le créateur, d'un
+    /// numéro qui n'est pas celui du dernier `marquerExclu` ou qui a déjà servi, ou tant que la
+    /// rotation précédente attend son écho). L'écho d'une rotation envoyée rend
+    /// `rotationAcceptee` ou `rotationARenvoyer`.
+    #[wasm_bindgen(unchecked_return_type = "{ trame: Uint8Array; id: Uint8Array }")]
+    pub fn envoyer(
+        &mut self,
+        cles: &JsClesSalon,
+        #[wasm_bindgen(unchecked_param_type = "EnveloppeEnvoi")] e: &JsValue,
+    ) -> R<Object> {
+        let e = lire_enveloppe_id(e, true)?;
+        let t = self.0.envoyer(&cles.0, &e).map_err(js_err)?;
+        let o = Object::new();
+        set(&o, "trame", octets(&t));
+        set(&o, "id", id_js(&e.id));
+        Ok(o)
+    }
+
+    /// Trame rangée au rang `seq` (entier sûr), envoyée par `siegeEmetteur` (attesté par le
+    /// serveur) ; à appeler pour chaque trame, en attente d'entrer comprise.
+    #[wasm_bindgen(js_name = recevoirTrame, unchecked_return_type = "Evenement")]
+    pub fn recevoir_trame(
+        &mut self,
+        cles: &JsClesSalon,
+        trame: &[u8],
+        seq: f64,
+        siege_emetteur: f64,
+    ) -> R<Object> {
+        let seq = entier(&JsValue::from_f64(seq), MAX_SAFE).ok_or_else(arg)?;
+        let de = self::siege(siege_emetteur)?;
+        self.0
+            .recevoir_trame(&cles.0, trame, seq, de)
+            .map(evenement_js)
+            .map_err(js_err)
+    }
+
+    /// Arrivée (0x02) ou reprise (0x0A) annoncée par le serveur.
+    pub fn annoncer(
+        &mut self,
+        siege: f64,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array")] nonce_arrivee: &JsValue,
+    ) -> R<()> {
+        let s = self::siege(siege)?;
+        let n = self::nonce_arrivee(nonce_arrivee)?;
+        self.0.annoncer(s, n);
+        Ok(())
+    }
+
+    /// Liste complète des sièges occupés, donnée à l'accueil du WebSocket.
+    #[wasm_bindgen(js_name = remplacerAnnonces)]
+    pub fn remplacer_annonces(
+        &mut self,
+        createur_siege: f64,
+        #[wasm_bindgen(unchecked_param_type = "Annonce[]")] liste: &JsValue,
+    ) -> R<()> {
+        let c = self::siege(createur_siege)?;
+        if !Array::is_array(liste) {
+            return Err(arg());
+        }
+        let a: &Array = liste.unchecked_ref();
+        if a.length() > 256 {
+            return Err(arg());
+        }
+        let l = a
+            .iter()
+            .map(|x| {
+                let s = get(&x, "siege").as_f64().ok_or_else(arg)?;
+                Ok((self::siege(s)?, self::nonce_arrivee(&get(&x, "nonce"))?))
+            })
+            .collect::<R<Vec<_>>>()?;
+        self.0.remplacer_annonces(c, &l);
+        Ok(())
+    }
+
+    /// Siège annoncé parti (0x03). Pour un 0x09 : `marquerExclu`.
+    #[wasm_bindgen(js_name = marquerParti)]
+    pub fn marquer_parti(&mut self, siege: f64) -> R<()> {
+        let s = self::siege(siege)?;
+        self.0.marquer_parti(s);
+        Ok(())
+    }
+
+    /// Exclusion ou rotation de l'invitation annoncée par le serveur (0x09) : siège exclu
+    /// (`undefined` pour le siège `0xFF`, nouveau lien sans exclu) et numéro `r` (entier de 0 à
+    /// 2^32 − 1). Un message `rotation` n'est envoyé et accepté que si son `n` est ce numéro.
+    #[wasm_bindgen(js_name = marquerExclu)]
+    pub fn marquer_exclu(&mut self, siege: Option<f64>, r: f64) -> R<()> {
+        let s = siege.map(self::siege).transpose()?;
+        let r = entier(&JsValue::from_f64(r), u64::from(u32::MAX)).ok_or_else(arg)? as u32;
+        self.0.marquer_exclu(s, r);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = abandonnerCommit)]
+    pub fn abandonner_commit(&mut self) -> R<()> {
+        self.0.abandonner_commit().map_err(js_err)
+    }
+
+    /// Clé SFrame de l'époque (32 octets) : SECRET, copie que l'appelant met à zéro après usage.
+    /// Mêmes refus qu'`envoyer` : `commit_en_cours`, `retrait_en_attente`, `non_membre`.
+    #[wasm_bindgen(js_name = exporterSframe)]
+    pub fn exporter_sframe(&self) -> R<Uint8Array> {
+        self.0
+            .exporter_sframe()
+            .map(|k| octets(&k[..]))
+            .map_err(js_err)
+    }
+
+    /// Code de vérification du siège (5 groupes de 5 chiffres).
+    pub fn empreinte(&self, siege: f64) -> R<String> {
+        let s = self::siege(siege)?;
+        self.0.empreinte(s).map_err(js_err)
+    }
+
+    /// Sièges des membres, en ordre croissant (vide hors du groupe).
+    #[wasm_bindgen(unchecked_return_type = "number[]")]
+    pub fn membres(&self) -> Array {
+        sieges(&self.0.membres())
+    }
+
+    /// Époque MLS (`undefined` hors du groupe).
+    pub fn epoque(&self) -> Option<f64> {
+        self.0.epoque().map(|e| e as f64)
+    }
+
+    /// Sièges des feuilles parties (0x03) ou exclues (0x09) encore dans l'arbre, en ordre
+    /// croissant (suivi par arrivée : une nouvelle annonce sur le siège n'efface rien ; l'ancienne
+    /// feuille d'une reprise, 0x0A, y figure jusqu'au Commit qui la remplace) : tant
+    /// qu'il en reste, `envoyer` est refusé (`retrait_en_attente`) et tout Commit doit les
+    /// retirer ; tout membre les retire (`retirer` de l'un les retire tous).
+    #[wasm_bindgen(js_name = aRetirer, unchecked_return_type = "number[]")]
+    pub fn a_retirer(&self) -> Array {
+        sieges(&self.0.a_retirer())
+    }
+
+    /// Refonde le salon sous d'autres clés (rotation de l'invitation) : cette poignée est
+    /// consommée (son état MLS est effacé), la nouvelle garde l'identité (même code de
+    /// vérification), les annonces et le dernier rang vu. Le créateur recrée le groupe ; les
+    /// autres publient un nouveau `keyPackage` et attendent leur Welcome. Les clés d'identité de
+    /// l'ancien groupe sont gardées : un siège connu ne revient qu'avec la même clé, et l'on
+    /// n'entre que dans le groupe du créateur connu. Chez le créateur : à `rotationAcceptee`.
+    pub fn refonder(self, cles: &JsClesSalon) -> R<JsSalon> {
+        self.0.refonder(&cles.0).map(JsSalon).map_err(js_err)
+    }
+}

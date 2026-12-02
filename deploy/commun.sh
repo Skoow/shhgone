@@ -1,0 +1,659 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2034 # here, args, relance : posées par deploy.sh et preprod.sh ; prev* : lues par deploy.sh
+# Partie commune de deploy.sh (Release signée) et de preprod.sh (version de développement en
+# préproduction, README §15) : réglages de deploy/.env, verrous V1 et V2, contrôles de la machine,
+# démarrage, contrôle de santé, retour arrière. Chargé par ces deux scripts seulement, depuis leur
+# dossier, après qu'ils ont posé :
+#   here     dossier du script (deploy/ de la copie du dépôt ; le script s'y est placé)
+#   args     ses arguments, pour relancer le script du commit vérifié (verrous)
+#   relance  nom du script à relancer (deploy.sh ou preprod.sh)
+# Aucune option, variable ni commande ici ne saute un verrou ou un contrôle.
+#
+# État (deploy/.release et voisins, README §3) : « sha256:<64> » pour une image de Release
+# (ghcr.io/skoow/shhgone@sha256:…, provenance vérifiée par deploy.sh), « preprod:<commit> » pour
+# une image construite sur le serveur par preprod.sh (étiquette locale shhdrop-preprod:<commit>,
+# sans signature : compromis de la préproduction, README §15).
+
+# shellcheck source=deploy/journaux.sh
+. ./journaux.sh
+
+die() {
+	printf 'erreur: %s\n' "$1" >&2
+	exit "${2:-1}"
+}
+
+# jeton_preprod (posée par le script appelant, avant ce fichier ; lue avant deploy/.env) :
+# « lire » (défaut) : jeton de préproduction exigé dès maintenant ; « installer » (deploy.sh et
+# preprod.sh qui installent) : s'il manque, il est tiré par preflight (secrets_auto), après les
+# verrous ; « sans » (outils qui ne joignent pas le site : secret.sh, etat.sh, admin-jeton.sh).
+mode_jeton=${jeton_preprod:-lire}
+case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
+
+[ -f .env ] || die "deploy/.env absent (copier deploy/env.example et l'adapter)"
+# Hôtes et chemins des anciens prestataires (retirés : D42-44, puis D42-52) : une version
+# d'avant les exportait elle-même avant de relancer le script du commit vérifié (preprod.sh,
+# deploy.sh). Hérités de ce processus, ils ne viennent pas de deploy/.env : oubliés ici, pour que
+# le refus plus bas ne vise que ce que deploy/.env pose réellement (constaté le 1er décembre sur
+# le serveur : « SHH_HOTE_PAYPAL ne sert plus » alors que deploy/.env ne le contenait pas).
+unset SHH_HOTE_STRIPE SHH_HOTE_PAYPAL SHH_HOTE_NOWPAYMENTS SHH_NOWPAYMENTS_CLE_FILE SHH_NOWPAYMENTS_IPN_FILE
+# Lu en NOM=valeur, jamais exécuté ; refusé s'il n'est pas à root ou modifiable par d'autres
+# (lire-env.sh). Toutes ses variables sont exportées, comme avant.
+# shellcheck source=deploy/lire-env.sh
+. ./lire-env.sh
+lire_env ./.env 1 || die "deploy/.env refusé (voir ci-dessus)"
+: "${SHH_DOMAIN:?SHH_DOMAIN manquant dans deploy/.env}"
+: "${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant dans deploy/.env}"
+# Après deploy/.env : ses constantes (dépôt, identité, image, cosign épinglé) sont en lecture
+# seule et l'emportent sur toute variable du même nom venue de deploy/.env.
+# shellcheck source=deploy/provenance.sh
+. ./provenance.sh
+# Image : ghcr.io/skoow/shhgone seulement (publiée et signée par release.yml, README §3.2) ;
+# SHH_IMAGE_REPO, s'il reste dans deploy/.env, doit valoir exactement cela.
+SHH_IMAGE_REPO=${SHH_IMAGE_REPO:-$PROVENANCE_IMAGE}
+depot_image_valide "$SHH_IMAGE_REPO" || exit 1
+# shellcheck source=deploy/verrous.sh
+. ./verrous.sh
+# shellcheck source=deploy/fichiers-secrets.sh
+. ./fichiers-secrets.sh
+# shellcheck source=deploy/bases.sh
+. ./bases.sh
+# Copie du dépôt vérifiée par les verrous : celle de ce script (ses Caddyfile, compose.yaml et
+# verify-site.mjs sont ceux qu'utilise l'installation), jamais une autre.
+depot=$(cd "$here/.." && pwd)
+# Autorités pour le contrôle TLS. Changé seulement par les essais (autorité interne de Caddy).
+ca=${SHH_CHECK_CA:-/etc/ssl/certs/ca-certificates.crt}
+
+# Caddyfile et page de maintenance (montés tous deux dans Caddy) : si l'un change, le conteneur
+# est recréé (un fichier monté seul garde l'ancien contenu après un git merge).
+SHH_CADDYFILE_SHA256=$(cat Caddyfile maintenance.html | sha256sum | cut -d' ' -f1)
+export SHH_CADDYFILE_SHA256
+
+cur=$(cat .release 2>/dev/null || true)
+prev=$(cat .release.prev 2>/dev/null || true)
+cur_v=$(cat .release.version 2>/dev/null || true)
+prev_v=$(cat .release.prev.version 2>/dev/null || true)
+cur_c=$(cat .release.commit 2>/dev/null || true)
+prev_c=$(cat .release.prev.commit 2>/dev/null || true)
+# valid : image de Release (empreinte). etat_valide : Release ou préproduction.
+valid() { [[ $1 =~ ^sha256:[0-9a-f]{64}$ ]]; }
+etat_valide() { valid "$1" || [[ $1 =~ ^preprod:[0-9a-f]{40}$ ]]; }
+# ref_image <état> : référence Docker de l'image d'un état.
+ref_image() {
+	case $1 in
+	sha256:*) printf '%s@%s' "$SHH_IMAGE_REPO" "$1" ;;
+	preprod:*) printf 'shhdrop-preprod:%s' "${1#preprod:}" ;;
+	*) return 1 ;;
+	esac
+}
+
+# Préproduction (README §15) : SHH_PREPROD=1 dans deploy/.env met la barrière du Caddyfile (le
+# public ne voit que la page de maintenance). Échec fermé : sans jeton bien réglé, rien ne
+# démarre (aucune ouverture au public par erreur). Le jeton ne vient jamais de deploy/.env :
+# seulement du fichier root 0600 de /etc/shhdrop, lu ici par root et donné à Caddy par son
+# environnement (Caddy ne lit pas le fichier).
+preprod=${SHH_PREPROD:-0}
+[ "$preprod" = 0 ] || [ "$preprod" = 1 ] || die "SHH_PREPROD doit valoir 0 ou 1 (deploy/.env, README §15)"
+[ -z "${SHH_PREPROD_JETON+x}" ] || die "deploy/.env : SHH_PREPROD_JETON n'a rien à y faire (le jeton est dans $PREPROD_JETON_FICHIER, README §15) : l'ôter"
+SHH_PREPROD_JETON=""
+if [ "$preprod" = 1 ] && [ "$mode_jeton" != sans ]; then
+	if [ "$mode_jeton" = installer ] && [ ! -e "$PREPROD_JETON_FICHIER" ] && [ ! -L "$PREPROD_JETON_FICHIER" ]; then
+		: # absent : tiré par preflight (secrets_auto), après les verrous ; rien ne démarre avant
+	else
+		SHH_PREPROD_JETON=$(lire_jeton_preprod "$PREPROD_JETON_FICHIER" 0) ||
+			die "SHH_PREPROD=1 : jeton de préproduction illisible ($PREPROD_JETON_FICHIER, README §15) : rien ne démarre sans lui"
+	fi
+fi
+SHH_PREPROD=$preprod
+export SHH_PREPROD SHH_PREPROD_JETON
+
+# Compte par passkey (README §12) : activé seulement par compose.yaml (SHH_COMPTES: "1", fichier
+# relu et commité), jamais par deploy/.env. Aucun relais : le compte n'a aucune sortie.
+[ "$(grep -cE '^ +SHH_COMPTES:' compose.yaml)" = 1 ] ||
+	die "compose.yaml : une seule ligne SHH_COMPTES attendue"
+comptes=$(sed -nE 's/^ +SHH_COMPTES: "([01])"$/\1/p' compose.yaml)
+[ "$comptes" = 0 ] || [ "$comptes" = 1 ] || die "compose.yaml : SHH_COMPTES doit valoir \"0\" ou \"1\""
+# Compte par e-mail retiré : une variable d'envoi d'e-mails restée dans deploy/.env désigne
+# un secret qui traîne ou une installation ancienne ; elle fait refuser, jamais ignorer.
+for v in $(compgen -v); do
+	case $v in
+	SHH_SMTP_* | SHH_MAIL_FROM) die "deploy/.env : $v ne sert plus (le compte se crée par passkey) : l'ôter (README §12)" ;;
+	# Anciens prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments par
+	# D42-52, 1er décembre 2026) : même règle.
+	SHH_STRIPE_* | SHH_PAYPAL_* | SHH_HOTE_STRIPE | SHH_HOTE_PAYPAL) die "deploy/.env : $v ne sert plus (Stripe et PayPal sont retirés) : l'ôter (README §13)" ;;
+	SHH_NOWPAYMENTS_* | SHH_HOTE_NOWPAYMENTS) die "deploy/.env : $v ne sert plus (NOWPayments est retiré) : l'ôter (README §13)" ;;
+	# Régime de TVA retiré (D42-53, 1er décembre 2026 : franchise en base, aucun réglage) ; le
+	# serveur refuserait aussi de démarrer.
+	SHH_TVA) die "deploy/.env : SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA (README §13)" ;;
+	esac
+done
+# rp.id des passkeys = hôte de SHH_ORIGIN (https://SHH_DOMAIN) : définitif, le changer rend
+# toutes les passkeys inutilisables (conception du compte par passkey).
+if [ "$comptes" = 1 ] && [ "$SHH_DOMAIN" != shhgone.com ]; then
+	die "compte activé : SHH_DOMAIN doit valoir shhgone.com (identifiant des passkeys, définitif ; README §12)"
+fi
+profils=
+secrets=$SHH_DATA_ROOT/secrets
+
+# Paiement (README §13 ; conception du paiement §10) : interrupteurs dans compose.yaml
+# seulement. Un seul prestataire, OxaPay (D42-54, paiement unique en cryptomonnaie, par
+# redirection) : il est configuré quand sa clé marchand est dans secrets/ (shh_oxapay_cle, posée
+# par deploy/secret.sh) ; ce script pose alors son chemin (SHH_OXAPAY_CLE_FILE) et démarre son
+# relais, vers api.oxapay.com (le bac à sable d'OxaPay passe par la même API, champ « sandbox »).
+# Ce que deploy/.env poserait pour ce chemin est remplacé ici. Sans clé : aucun prestataire,
+# aucun relais, aucune vente (« Bientôt ») ; pass, jetons et accès offerts seulement.
+# une_ligne <variable> : valeur "0" ou "1" de l'unique ligne de compose.yaml, écrite
+# « <variable>: "${<variable>_SERVI:-0}" » (ou 1) : le chiffre est la valeur de production, commitée ;
+# <variable>_SERVI est posée par ce script seulement (plus bas).
+une_ligne() {
+	[ "$(grep -cE "^ +$1:" compose.yaml)" = 1 ] || die "compose.yaml : une seule ligne $1 attendue"
+	local v
+	v=$(sed -nE "s/^ +$1: \"\\$\\{$1_SERVI:-([01])\\}\"\$/\\1/p" compose.yaml)
+	[ "$v" = 0 ] || [ "$v" = 1 ] || die "compose.yaml : $1 doit valoir \"\${$1_SERVI:-0}\" ou \"\${$1_SERVI:-1}\""
+	printf '%s' "$v"
+}
+paiement=$(une_ligne SHH_PAIEMENT)
+essai=$(une_ligne SHH_PAIEMENT_ESSAI)
+for v in SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI; do
+	[ -z "${!v+x}" ] || die "deploy/.env : $v est posée par deploy.sh seulement : l'ôter (préproduction : SHH_PREPROD_PAIEMENT, README §15)"
+done
+# Préproduction seulement (README §15) : SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de
+# deploy/.env remplacent les valeurs de compose.yaml, pour essayer le paiement (pass, jetons,
+# accès offerts) derrière la barrière, sans commit. Hors préproduction, leur présence est refusée :
+# à l'ouverture, rien ne reste ouvert en douce.
+for v in SHH_PREPROD_PAIEMENT SHH_PREPROD_PAIEMENT_ESSAI; do
+	[ -n "${!v+x}" ] || continue
+	[ "$preprod" = 1 ] || die "deploy/.env : $v ne sert qu'en préproduction (SHH_PREPROD=1) : l'ôter (README §15)"
+	[ "${!v}" = 0 ] || [ "${!v}" = 1 ] || die "deploy/.env : $v doit valoir 0 ou 1"
+done
+if [ "$preprod" = 1 ]; then
+	paiement=${SHH_PREPROD_PAIEMENT:-$paiement}
+	essai=${SHH_PREPROD_PAIEMENT_ESSAI:-$essai}
+fi
+# Verrou : en essai, une facture du bac à sable d'OxaPay « paie » sans argent réel, et la base
+# est marquée « essai » ; le site n'est donc jamais public dans ce mode.
+if [ "$essai" = 1 ] && [ "$preprod" != 1 ]; then
+	die "SHH_PAIEMENT_ESSAI=1 (bac à sable d'OxaPay : une facture d'essai « paie ») exige la barrière de préproduction (SHH_PREPROD=1, README §13, §15)"
+fi
+SHH_PAIEMENT_SERVI=$paiement SHH_PAIEMENT_ESSAI_SERVI=$essai
+export SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI
+# present <fichier de secrets/> : là (lien symbolique compris : refusé ensuite par preflight).
+present() { [ -e "$secrets/$1" ] || [ -L "$secrets/$1" ]; }
+avec_oxapay=0
+if [ "$paiement" = 1 ] && present shh_oxapay_cle; then avec_oxapay=1; fi
+SHH_OXAPAY_CLE_FILE=""
+if [ "$avec_oxapay" = 1 ]; then
+	profils=${profils:+$profils,}paiement-oxapay
+	SHH_OXAPAY_CLE_FILE=/run/secrets/shh_oxapay_cle
+fi
+export SHH_OXAPAY_CLE_FILE
+
+# Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
+# TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
+# ici à la première installation et gardé sur le volume chiffré. SHH_APPELS=0 dans deploy/.env :
+# coupés (relais arrêté, aucune route ni bouton d'appel).
+appels=${SHH_APPELS:-1}
+[ "$appels" = 0 ] || [ "$appels" = 1 ] || die "SHH_APPELS doit valoir 0 ou 1 (deploy/.env)"
+SHH_TURN_URLS="" SHH_TURN_SECRET_FILE=""
+if [ "$appels" = 1 ]; then
+	profils=${profils:+$profils,}appels
+	SHH_TURN_URLS="turn:$SHH_DOMAIN:3478?transport=udp,turn:$SHH_DOMAIN:3478?transport=tcp"
+	SHH_TURN_SECRET_FILE=/run/secrets/shh_turn_secret
+fi
+export SHH_TURN_URLS SHH_TURN_SECRET_FILE
+
+# secrets_auto : tire les secrets que la machine peut tirer seule, s'ils manquent (fichiers-secrets.sh :
+# jamais affichés, jamais écrasés, droits exacts ; une ligne « créé » ou « présent » chacun,
+# sans la valeur). Appelé par preflight seulement : volume chiffré monté, secrets/ contrôlé,
+# après les verrous.
+secrets_auto() {
+	local cle=$secrets/shh_comptes_cle
+	if [ "$comptes" = 1 ]; then
+		# Clé du serveur du compte (README §12.2) : tirée seulement s'il n'existe encore aucun
+		# compte. Une base de comptes sans sa clé, c'est une restauration où la clé manque : en
+		# tirer une autre perdrait l'unicité des pseudos sans rien dire. Refus : la remettre.
+		if [ ! -e "$cle" ] && [ ! -L "$cle" ] && [ -e "$SHH_DATA_ROOT/data/comptes.db" ]; then
+			die "$cle absente, mais $SHH_DATA_ROOT/data/comptes.db existe : remettre la clé depuis sa copie hors ligne (base64 -d, README §12.2), jamais en tirer une autre"
+		fi
+		tirer_secret "$cle" 65532:65532 400 octets32 "compte : clé du serveur" ||
+			die "$cle absent ou mal réglé : fichier du compte 65532, droits 0400 (README §12)"
+		if [ "$secret_cree" = 1 ]; then
+			echo "  à faire une fois : une copie hors ligne de cette clé, dans votre propre fenêtre SSH (README §12.2)"
+		fi
+	fi
+	# Clé maîtresse des salons persistants (conception du salon v3 §5.2, README « Salons
+	# persistants ») : enveloppe, le temps d'un redémarrage, la clé de chaque conversation ouverte.
+	# La perdre ne perd que les salons ouverts à ce moment-là (repli : les membres rentrent) : elle
+	# se tire sans condition et ne se sauvegarde pas.
+	tirer_secret "$secrets/shh_salons_cle" 65532:65532 400 octets32 "salons : clé maîtresse" ||
+		die "$secrets/shh_salons_cle mal réglé : fichier du compte 65532, droits 0400 (README, salons persistants)"
+	if [ "$appels" = 1 ]; then
+		tirer_secret "$secrets/shh_turn_secret" 65532:65532 400 hex24 "appels : secret du relais" ||
+			die "$secrets/shh_turn_secret mal réglé : fichier du compte 65532, droits 0400 (README §14)"
+	fi
+	if [ "$preprod" = 1 ]; then
+		if [ -n "$SHH_PREPROD_JETON" ]; then
+			# Déjà lu et contrôlé au chargement (lire_jeton_preprod : 0600 ou 0400).
+			secret_cree=0
+			echo "préproduction : jeton d'accès : présent"
+		else
+			tirer_secret "$PREPROD_JETON_FICHIER" 0:0 600 hex32 "préproduction : jeton d'accès" ||
+				die "jeton de préproduction : $PREPROD_JETON_FICHIER mal réglé (README §15)"
+			SHH_PREPROD_JETON=$(lire_jeton_preprod "$PREPROD_JETON_FICHIER" 0) ||
+				die "SHH_PREPROD=1 : jeton de préproduction illisible ($PREPROD_JETON_FICHIER, README §15) : rien ne démarre sans lui"
+			export SHH_PREPROD_JETON
+		fi
+		if [ "$secret_cree" = 1 ]; then
+			echo "  lien d'accès : sudo deploy/lien-acces.sh, dans votre propre fenêtre SSH (README §15)"
+		fi
+	fi
+}
+
+# commande_reinstallation : la commande qui réinstalle la version en service (prise en compte
+# d'un secret ou d'un réglage) ; vide si aucune version n'est installée.
+commande_reinstallation() {
+	case $cur in
+	preprod:*) printf 'sudo deploy/preprod.sh %s' "${cur#preprod:}" ;;
+	sha256:*) printf 'sudo deploy/deploy.sh %s' "$cur" ;;
+	esac
+}
+
+# ports_turn : ports du relais ouverts dans le pare-feu de la machine. ufw actif : les règles
+# manquantes sont ajoutées (et dites) ; autre pare-feu : un avertissement avec les ports.
+ports_turn() {
+	[ "$appels" = 1 ] || return 0
+	local r
+	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+		for r in 3478/udp 3478/tcp 49160:49999/udp; do
+			if ! ufw status 2>/dev/null | grep -qE "^${r}[[:space:]]+ALLOW"; then
+				ufw allow "$r" >/dev/null && echo "appels : pare-feu ouvert pour $r (relais TURN)"
+			fi
+		done
+	else
+		echo "appels : si un pare-feu filtre la machine, ouvrir 3478 (UDP et TCP) et 49160 à 49999 (UDP) pour le relais (README §14)."
+	fi
+}
+
+# dc <état> <arguments de docker compose…>
+# « -f compose.yaml » explicite : sans lui, docker compose fusionne de lui-même un
+# compose.override.yaml posé à côté et suit COMPOSE_FILE (deploy/.env), qui pourraient changer
+# l'environnement du serveur sans rien dire. Un seul fichier fait foi : celui de la copie du
+# dépôt.
+# Même raison pour COMPOSE_PROFILES : posé ici, d'après compose.yaml seulement (une valeur venue
+# de deploy/.env démarrerait un relais, compte ou paiement désactivé).
+# ressources_machine : limites des conteneurs tirées de la machine (D42-51), relues à chaque
+# lancement de docker compose (installation, relance) : une machine plus grosse donne plus aux
+# conteneurs sans rien changer aux fichiers. Docker garde ces limites aux redémarrages de la
+# machine (restart: unless-stopped) jusqu'au prochain lancement par ces scripts.
+#   serveur : mémoire = 1/4 de la machine (1 Gio à 16 Gio), GOMEMLIMIT = 90 % de cette mémoire
+#             (le serveur en tire ses places, README §11), processeurs = tous sauf un ;
+#   Caddy   : mémoire = 1/32 de la machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins).
+# Le reste (sshd, déverrouillage du volume, cache disque, relais d'OxaPay) garde de la marge.
+ressources_machine() {
+	local kio n mem caddy
+	kio=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	n=$(nproc)
+	if ! [[ $kio =~ ^[0-9]+$ && $n =~ ^[0-9]+$ ]]; then
+		die "mémoire ou processeurs de la machine illisibles"
+	fi
+	mem=$((kio / 1024 / 4))
+	mem=$((mem < 1024 ? 1024 : mem > 16384 ? 16384 : mem))
+	caddy=$((kio / 1024 / 32))
+	caddy=$((caddy < 256 ? 256 : caddy > 1024 ? 1024 : caddy))
+	SHH_SERVEUR_MEM=${mem}m
+	SHH_SERVEUR_GOMEM=$((mem * 9 / 10))MiB
+	SHH_SERVEUR_CPUS=$((n > 1 ? n - 1 : 1))
+	SHH_CADDY_MEM=${caddy}m
+	SHH_CADDY_CPUS=$((n >= 2 ? n / 2 : 1))
+	export SHH_SERVEUR_MEM SHH_SERVEUR_GOMEM SHH_SERVEUR_CPUS SHH_CADDY_MEM SHH_CADDY_CPUS
+}
+
+dc() {
+	local image
+	image=$(ref_image "$1") || die "état d'image illisible : « $1 »"
+	shift
+	ressources_machine
+	COMPOSE_PROFILES="$profils" SHH_IMAGE="$image" docker compose -f compose.yaml "$@"
+}
+need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }
+
+# Anciens secrets des prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments
+# par D42-52, 1er décembre 2026) : comme l'ancien mot de passe SMTP, un secret qui ne sert plus
+# ne reste pas, paiement activé ou non. Appelé par preflight (essayé par test-outils.sh).
+refuser_secrets_retires() {
+	local f
+	for f in shh_stripe_cle shh_stripe_webhook shh_paypal_secret; do
+		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
+			die "$secrets/$f ne sert plus (Stripe et PayPal sont retirés) : l'effacer (shred -u), puis révoquer cette clé chez le prestataire (README §13)"
+		fi
+	done
+	for f in shh_nowpayments_cle shh_nowpayments_ipn; do
+		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
+			die "$secrets/$f ne sert plus (NOWPayments est retiré ; paiement : OxaPay, D42-54) : l'effacer (shred -u), puis révoquer cette clé chez NOWPayments (README §13)"
+		fi
+	done
+}
+
+# Contrôles de la machine, bloquants (spec §15.1, §22).
+preflight() {
+	local opts src
+	docker compose version >/dev/null 2>&1 || die "docker compose introuvable"
+	# Copie des bases avant une mise à jour (bases.sh) : sqlite3 et setpriv, vérifiés avant
+	# d'arrêter quoi que ce soit.
+	if ! command -v sqlite3 >/dev/null 2>&1 || ! command -v setpriv >/dev/null 2>&1; then
+		die "sqlite3 et setpriv exigés (copie des bases avant une mise à jour) : apt install sqlite3 util-linux (README §1)"
+	fi
+	mountpoint -q "$SHH_DATA_ROOT" ||
+		die "$SHH_DATA_ROOT n'est pas un point de montage : volume chiffré non déverrouillé ?"
+	opts=$(findmnt -no OPTIONS -T "$SHH_DATA_ROOT")
+	[[ ",$opts," == *,noatime,* ]] ||
+		die "$SHH_DATA_ROOT n'est pas monté avec noatime (options : $opts)"
+	[ -d "$SHH_DATA_ROOT/data" ] && [ -d "$SHH_DATA_ROOT/caddy" ] ||
+		die "$SHH_DATA_ROOT doit contenir data/ et caddy/ (compte 65532) : voir le README"
+	# Caddy non root : son dossier lui appartient, et la machine laisse un
+	# compte ordinaire écouter sur 80 et 443.
+	[ "$(stat -c '%u:%g %a' "$SHH_DATA_ROOT/caddy")" = "65532:65532 700" ] ||
+		die "$SHH_DATA_ROOT/caddy doit appartenir à 65532:65532, mode 0700 (Caddy non root) : chown -R 65532:65532 $SHH_DATA_ROOT/caddy && chmod 0700 $SHH_DATA_ROOT/caddy"
+	port=$(sysctl -n net.ipv4.ip_unprivileged_port_start 2>/dev/null || echo 1024)
+	[ "$port" -le 80 ] ||
+		die "net.ipv4.ip_unprivileged_port_start vaut $port : le poser à 80 (README §1, Caddy non root)"
+	[ "$(wc -l </proc/swaps)" -le 1 ] ||
+		die "mémoire d'échange active (swapon --show) : la désactiver (spec §22)"
+	# Avertissements seulement (rien n'est refusé) : petite machine, tampons UDP de HTTP/3.
+	local kio rmem
+	kio=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	if [[ $kio =~ ^[0-9]+$ ]] && { [ "$kio" -lt 3800000 ] || [ "$(nproc)" -lt 2 ]; }; then
+		printf 'attention : machine petite (%s Mio, %s processeurs) ; 4 Gio et 2 processeurs au moins conseillés\n' "$((kio / 1024))" "$(nproc)" >&2
+	fi
+	rmem=$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)
+	if [[ $rmem =~ ^[0-9]+$ ]] && [ "$rmem" -lt 7500000 ]; then
+		printf 'attention : net.core.rmem_max vaut %s : HTTP/3 bridé ; poser net.core.rmem_max et net.core.wmem_max à 7500000 (README §1)\n' "$rmem" >&2
+	fi
+	# Secrets du compte (README §12) : dossier exigé même compte désactivé (monté dans le
+	# conteneur, jamais créé par Docker).
+	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||
+		die "$secrets absent ou mal réglé : install -d -o root -g 65532 -m 0750 $secrets (README §12)"
+	secrets_auto
+	if [ "$comptes" = 1 ]; then
+		grep -qE '^ +SHH_SALONS: "1"$' compose.yaml || die "SHH_COMPTES=1 exige SHH_SALONS: \"1\" dans compose.yaml"
+		[ -f "$secrets/shh_comptes_cle" ] && [ ! -L "$secrets/shh_comptes_cle" ] &&
+			[ "$(stat -c '%u %a' "$secrets/shh_comptes_cle")" = "65532 400" ] ||
+			die "$secrets/shh_comptes_cle absent ou mal réglé : fichier du compte 65532, droits 0400 (README §12)"
+		[ "$(stat -c %s "$secrets/shh_comptes_cle")" = 32 ] ||
+			die "$secrets/shh_comptes_cle : 32 octets attendus (README §12)"
+	fi
+	# Ancien mot de passe SMTP (compte par e-mail, retiré) : un secret qui ne sert plus ne reste pas.
+	if [ -e "$secrets/shh_smtp_mdp" ] || [ -L "$secrets/shh_smtp_mdp" ]; then
+		die "$secrets/shh_smtp_mdp ne sert plus (le compte se crée par passkey) : l'effacer (shred -u), puis révoquer ce mot de passe chez le fournisseur (README §12)"
+	fi
+	refuser_secrets_retires
+	if [ "$paiement" = 1 ]; then
+		# Vente réelle (pas en essai) : jamais avec des emplacements « [À COMPLÉTER : …] » (ou
+		# « [à vérifier …] », « [à désigner …] » et leurs formes anglaises) encore dans la note de
+		# vente ou les pages juridiques (web/src/paiement/note.ts, web/src/routes/pages/content.ts ;
+		# conception du paiement §13 point 12 ; docs/juridique/avant-la-vente.md). Lignes de
+		# commentaire ignorées (elles citent la forme des emplacements). Contrôle sur le dépôt d'où
+		# part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
+		if [ "${essai:-0}" != 1 ]; then
+			for f in web/src/paiement/note.ts web/src/routes/pages/content.ts; do
+				[ -f "${here:-.}/../$f" ] || continue
+				if grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f" |
+					grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)'; then
+					die "paiement réel refusé : emplacements « [À COMPLÉTER : …] » encore dans $f (docs/juridique/avant-la-vente.md, README §13)"
+				fi
+			done
+		fi
+		if [ "$avec_oxapay" = 1 ]; then
+			[ -f "$secrets/shh_oxapay_cle" ] && [ ! -L "$secrets/shh_oxapay_cle" ] &&
+				[ "$(stat -c '%u %a' "$secrets/shh_oxapay_cle")" = "65532 400" ] ||
+				die "$secrets/shh_oxapay_cle mal réglé : fichier du compte 65532, droits 0400 (README §13)"
+		else
+			# Clé OxaPay pas encore posée : rien n'est vendu (« Bientôt ») ; dit, sans bloquer : le
+			# paiement activé sert aux accès offerts et aux jetons anonymes.
+			echo "paiement : aucun prestataire (clé OxaPay absente : sudo deploy/secret.sh shh_oxapay_cle, README §13) ; pass, jetons et accès offerts seulement, aucune vente" >&2
+		fi
+	fi
+	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
+	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
+	# journaux (qui exige le minuteur de purge). Un échec est dit, sans bloquer l'installation.
+	"$here/installer-surveillance.sh" ||
+		echo "AVERTISSEMENT : surveillance incomplète (ci-dessus) ; l'intégrité de la nuit et le bilan du lundi le diront." >&2
+	# Journaux de la machine (README §1, journaux.sh) :
+	# aucun syslog ni ancien journal sur le disque, journald en mémoire une heure au plus, sshd
+	# silencieux, ufw sans journal, suivi des connexions ramené à 30 min, registres des connexions
+	# (wtmp, btmp, lastlog, wtmpdb, lastlog2) vers /dev/null, minuteur de purge du journal. Bloquant.
+	local sshd_t=absent pbs
+	if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then
+		sshd_t=$(PATH=$PATH:/usr/sbin sshd -T 2>/dev/null) || sshd_t=
+	fi
+	pbs=$(controle_journaux "" "$sshd_t") ||
+		die "journaux de la machine (adresses IP), à corriger avant d'installer (README §1) :
+$pbs"
+	# Simple avertissement : la détection ne connaît que dm-crypt (LUKS), pas d'autre montage.
+	src=$(findmnt -no SOURCE -T "$SHH_DATA_ROOT")
+	if ! lsblk -s -n -o TYPE "$src" 2>/dev/null | grep -qx crypt; then
+		printf 'AVERTISSEMENT : %s (%s) ne semble pas être sur un volume LUKS (spec §22).\n' "$SHH_DATA_ROOT" "$src" >&2
+	fi
+}
+
+# manifeste_etat <état> <version> : manifeste du site de cet état. Release : celui de la Release
+# signée, vérifié par deploy.sh (.provenance/<x.y.z>/) ; préproduction : celui que preprod.sh a
+# calculé du /site de l'image qu'il a construite (.preprod/<commit>/, non signé).
+manifeste_etat() {
+	case $1 in
+	sha256:*) version_valide "$2" && printf '%s' "$here/.provenance/$2/release.json" ;;
+	preprod:*) printf '%s' "$here/.preprod/${1#preprod:}/release.json" ;;
+	*) return 1 ;;
+	esac
+}
+
+# site <arguments de curl…> : curl vers https://SHH_DOMAIN, résolu en 127.0.0.1, sans proxy. En
+# préproduction, avec le jeton (en-tête X-Shh-Preprod, lu depuis un descripteur : jamais sur la
+# ligne de commande, que ps montre).
+site() {
+	if [ "$preprod" = 1 ]; then
+		curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" \
+			-H @<(printf 'X-Shh-Preprod: %s\n' "$SHH_PREPROD_JETON") "$@"
+	else
+		curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" "$@"
+	fi
+}
+
+# Contrôle de santé d'une version en service : check <état> <version>. Rend 0 si tout passe.
+check() {
+	local i code node image manifeste
+	image=$(ref_image "$1") || return 1
+	# 1. Le conteneur du serveur se dit en bonne santé (/healthz local, via shhcheck).
+	dc "$1" up -d --wait --wait-timeout 120 >/dev/null 2>&1 || {
+		echo "contrôle : conteneurs pas en bonne santé (attente : 120 s au plus)" >&2
+		return 1
+	}
+	# 2. De bout en bout à travers Caddy, sans dépendre du DNS : /api ne répond 200 que si
+	#    Caddy pose X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min :
+	#    à la première installation, Caddy doit d'abord obtenir son certificat.
+	code=000
+	for i in $(seq 1 40); do
+		code=$(site -o /dev/null -w '%{http_code}' "https://$SHH_DOMAIN/api/captcha" 2>/dev/null) || true
+		[ "$code" = 200 ] && break
+		sleep 3
+	done
+	[ "$code" = 200 ] || {
+		echo "contrôle : https://$SHH_DOMAIN/api/captcha répond $code après $i essais (attendu : 200)" >&2
+		return 1
+	}
+	# 3. La page d'accueil arrive avec les en-têtes du serveur Go.
+	site -o /dev/null -D - "https://$SHH_DOMAIN/" | grep -qi '^strict-transport-security:' || {
+		echo "contrôle : page d'accueil sans Strict-Transport-Security" >&2
+		return 1
+	}
+	# 3 bis. Préproduction : la barrière est en place. Sans le jeton, l'accueil et l'API ne
+	#    rendent que la page de maintenance (503, marqueur) : jamais d'ouverture par erreur.
+	if [ "$preprod" = 1 ]; then
+		for i in / /api/captcha; do
+			curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" \
+				-o /dev/null -D - "https://$SHH_DOMAIN$i" | tr -d '\r' | grep -qix 'x-shhdrop-etat: maintenance' || {
+				echo "contrôle : préproduction, mais https://$SHH_DOMAIN$i ne rend pas la page de maintenance au public" >&2
+				return 1
+			}
+		done
+	fi
+	# 4. Test bloquant de la spec §30 : échange de clés hybride X25519MLKEM768.
+	docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+		--log-driver none -v "$ca:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem --entrypoint /shhcheck \
+		"$image" tls 127.0.0.1:443 "$SHH_DOMAIN" || {
+		echo "contrôle : pas d'échange de clés X25519MLKEM768 en TLS 1.3" >&2
+		return 1
+	}
+	# 5. Appels : le relais TURN répond sur la machine (requête STUN « Binding » en UDP, sans
+	#    identifiants). Simple avertissement : sans lui, les appels échouent, le reste marche.
+	if [ "$appels" = 1 ]; then
+		docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+			--log-driver none --entrypoint /shhcheck "$image" stun 127.0.0.1:3478 ||
+			echo "AVERTISSEMENT : le relais des appels ne répond pas sur 127.0.0.1:3478 (README §14) : les appels ne marcheront pas." >&2
+	fi
+	# 6. Le site servi à travers Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses
+	#    variantes compressées et le repli monopage (web/scripts/verify-site.mjs de la copie du
+	#    dépôt, lancé par le Node épinglé du Dockerfile). Release : manifeste signé ;
+	#    préproduction : manifeste du /site de l'image construite.
+	if ! manifeste=$(manifeste_etat "$1" "$2") || [ ! -f "$manifeste" ]; then
+		echo "contrôle : aucun manifeste vérifié pour « $1 » (version « $2 » ; installée avant la vérification de provenance ?)" >&2
+		return 1
+	fi
+	node=$(image_node Dockerfile) || return 1
+	verifier_site_servi docker "$node" "$here/../web/scripts/verify-site.mjs" "$manifeste" "$SHH_DOMAIN" "$ca" || {
+		echo "contrôle : le site servi par https://$SHH_DOMAIN n'est pas celui du manifeste $manifeste" >&2
+		return 1
+	}
+}
+
+# verrous <commit> <suite|retour> : V1 et V2 (deploy/verrous.sh, README §3.5), puis la copie du
+# dépôt au bon commit. suite : nouveau commit ; si la copie n'y est pas encore, elle y est
+# avancée, puis le script de ce commit (vérifié) est relancé avec les mêmes arguments et refait
+# tout. retour : retour arrière ou réinstallation ; la copie doit être sur le commit installé
+# (ou sur un descendant qui passe V1 et V2).
+verrous() {
+	local c=$1 mode=$2 installe
+	if ! command -v git >/dev/null 2>&1 || ! command -v ssh-keygen >/dev/null 2>&1; then
+		die "git et ssh-keygen exigés par les verrous (paquets git et openssh-client, README §3.5)"
+	fi
+	controle_signataires "$VERROUS_SIGNATAIRES" 0 || die "installation refusée : signataires autorisés (V1, README §3.5)"
+	installe=$(lire_commit_installe "$VERROUS_COMMIT_INSTALLE" 0) || die "installation refusée : commit installé illisible (V2, README §3.5)"
+	verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||
+		die "installation refusée : commit $c non vérifié (README §3.5)"
+	if [ "$mode" = retour ]; then
+		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
+			die "refusé : la copie du dépôt doit être sur le commit installé $installe (ou un descendant vérifié), sans modification (README §3.5)"
+		integrite_apres "$relance $c (réinstallation)"
+		return 0
+	fi
+	if ! copie_au_commit "$depot" "$VERROUS_SIGNATAIRES" "$c" 2>/dev/null; then
+		avancer_copie "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" ||
+			die "installation refusée : copie du dépôt à remettre sur le commit installé (README §3.5)"
+		echo "copie du dépôt avancée au commit $c (signé, vérifié) : relance du $relance de ce commit"
+		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
+		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
+		exec 9>&-
+		# Sans les variables que ce fichier pose lui-même (sinon le script relancé les croirait
+		# venues de deploy/.env et refuserait, test-verrous.sh).
+		exec env -u SHH_PREPROD_JETON -u SHH_PAIEMENT_SERVI -u SHH_PAIEMENT_ESSAI_SERVI "$here/$relance" "${args[@]}"
+	fi
+	resume_changements "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c"
+	integrite_apres "$relance $c"
+}
+
+# integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base
+# d'intégrité (integrite.sh refaire, README « Intégrité du serveur ») : après les verrous, la
+# copie du dépôt, les unités, la configuration de sshd et les secrets tirés ont pu changer
+# légitimement. L'e-mail « Intégrité : base refaite » liste ce que la base accepte. preprod.sh,
+# qui pose son propre « trap EXIT », y rappelle integrite_fin.
+integrite_raison=""
+integrite_apres() {
+	integrite_raison=$1
+	trap integrite_fin EXIT
+}
+integrite_fin() {
+	[ -n "$integrite_raison" ] || return 0
+	local sortie
+	if sortie=$("$here/integrite.sh" refaire "$integrite_raison" 2>&1); then
+		printf '%s\n' "$sortie" | grep -m1 "^Base d'intégrité :" | sed 's/^/intégrité : /' || true
+	else
+		printf 'AVERTISSEMENT : base d'"'"'intégrité non refaite (%s) : sudo deploy/integrite.sh refaire\n' \
+			"$(printf '%s' "$sortie" | tail -n 1)" >&2
+	fi
+}
+
+# mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image de cet état, la
+# contrôle (check), puis note l'état ; si le contrôle échoue, remet la version en service avant.
+# Appelé seulement après les verrous et les vérifications propres à chaque chemin (provenance et
+# V3 pour deploy.sh ; construction depuis le commit vérifié pour preprod.sh).
+# Bases (D42-32, bases.sh) : avant de changer d'image, le serveur en service est arrêté
+# proprement et ses bases copiées (copie cohérente, volume chiffré) ; si le contrôle échoue, les
+# bases dont le schéma a changé sont remises à cette copie avant de relancer l'ancienne image
+# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue.
+mettre_en_service() {
+	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
+	if [ "$new" != "$cur" ] && etat_valide "$cur"; then
+		echo "arrêt de $cur et copie des bases (retour arrière possible même après une migration de schéma)"
+		dc "$cur" stop shhdrop || true
+		if ! copie_bases "$donnees" "$retour"; then
+			dc "$cur" up -d --remove-orphans || true
+			die "copie des bases impossible : mise à jour annulée, $cur relancée"
+		fi
+		copie=1
+	fi
+	echo "installation de $new"
+	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
+	# Relais d'OxaPay sans clé ou paiement désactivé, appels coupés : le relais d'une activation
+	# précédente ne doit pas rester (un service hors profil n'est pas un « orphelin » pour
+	# --remove-orphans ; les anciens relais SMTP, Stripe, PayPal et NOWPayments, retirés de
+	# compose.yaml, le sont).
+	if [ "$avec_oxapay" = 0 ]; then dc "$new" rm -sf relais-oxapay >/dev/null 2>&1 || true; fi
+	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
+	if check "$new" "$new_v"; then
+		if [ "$new" != "$cur" ]; then
+			if etat_valide "$cur"; then
+				printf '%s\n' "$cur" >.release.prev
+				printf '%s\n' "$cur_v" >.release.prev.version
+				if commit_valide "$cur_c"; then printf '%s\n' "$cur_c" >.release.prev.commit; else rm -f .release.prev.commit; fi
+			fi
+			printf '%s\n' "$new" >.release.tmp && mv .release.tmp .release
+		fi
+		printf '%s\n' "$new_v" >.release.version.tmp && mv .release.version.tmp .release.version
+		printf '%s\n' "$new_c" >.release.commit.tmp && mv .release.commit.tmp .release.commit
+		# V2 : le commit installé n'avance qu'après une installation réussie, et jamais en arrière
+		# (un retour arrière ou une réinstallation le laisse tel quel).
+		if [ "$mode" = suite ]; then
+			ecrire_commit_installe "$VERROUS_COMMIT_INSTALLE" "$new_c" ||
+				die "en service, mais $VERROUS_COMMIT_INSTALLE n'a pas pu être écrit : le corriger avant la prochaine installation (README §3.5)"
+		fi
+		if [ "$new_v" = preprod ]; then
+			echo "en service : $new (préproduction, commit $new_c)"
+		else
+			echo "en service : $new (web-v$new_v, commit $new_c)"
+		fi
+		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
+		return 0
+	fi
+
+	if etat_valide "$cur" && [ "$cur" != "$new" ]; then
+		echo "ÉCHEC du contrôle : retour à $cur" >&2
+		if [ "$copie" = 1 ]; then
+			# Serveur de la nouvelle image arrêté, puis bases remises si leur schéma a changé.
+			dc "$new" stop shhdrop || true
+			if restaurer_bases "$donnees" "$retour" >&2; then
+				effacer_copie "$retour"
+			else
+				echo "ATTENTION : une base n'a pas pu être remise (copie gardée dans $retour) : l'ancienne image peut refuser de démarrer." >&2
+			fi
+		fi
+		dc "$cur" up -d --remove-orphans || true
+		if check "$cur" "$cur_v"; then
+			echo "retour arrière fait : $cur est en service" >&2
+		else
+			echo "ATTENTION : le retour arrière échoue aussi au contrôle. Site à vérifier à la main." >&2
+		fi
+	else
+		echo "ÉCHEC du contrôle, et aucune autre version à remettre : pile arrêtée." >&2
+		dc "$new" down || true
+	fi
+	exit 1
+}

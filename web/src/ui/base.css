@@ -1,0 +1,453 @@
+/* Base : fond, sélection, focus, chiffres, transitions de vue (UI §2, §3, §4, §20). La lumière
+   d'ambiance est l'aurore (Aurora.svelte, UI §20.4). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Pas de zoom au double-toucher (réponse immédiate au toucher) ; le pincement reste permis
+     (WCAG 1.4.4 : zoom rétabli). */
+  touch-action: manipulation;
+}
+
+/* Accueil v4 : les fonds de section s'étendent sur 100cqw de ce conteneur (pas de 100vw, qui
+   compte la barre de défilement et créerait un défilement horizontal). Sur #app et non sur
+   <body> : un conteneur sur <body> empêche son fond de passer au canevas et cacherait l'aurore. */
+#app {
+  container: page / inline-size;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-body);
+  font-stretch: var(--wd-body);
+  caret-color: var(--accent);
+  scrollbar-color: var(--line-strong) var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* L'anneau s'accroche en 180 ms (UI §20.7). */
+@media (prefers-reduced-motion: no-preference) {
+  :focus-visible {
+    animation: focus-snap var(--dur-fast) var(--ease-out);
+  }
+}
+@keyframes focus-snap {
+  from {
+    outline-offset: 5px;
+    outline-color: transparent;
+  }
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--fs-h1);
+  line-height: var(--lh-h1);
+  font-weight: var(--fw-h1);
+  font-stretch: var(--wd-h1);
+}
+h2 {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: var(--fw-h2);
+  font-stretch: var(--wd-h2);
+}
+h3 {
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: var(--fw-h3);
+  font-stretch: var(--wd-h3);
+}
+p {
+  text-wrap: pretty;
+  max-width: 65ch;
+}
+
+/* Chiffres tabulaires : jauge, progression, vitesse, compte à rebours, tailles. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transitions de vue du même document (UI §20.2 K2, viewTransition.ts) : l'aurore ne bouge pas,
+   la page sort en 200 ms et entre en 420 ms ; mouvement réduit : fondu de 120 ms. */
+::view-transition-group(*) {
+  animation-duration: var(--dur-view);
+  animation-timing-function: var(--ease-view);
+}
+::view-transition-old(root) {
+  animation: vt-out 200ms var(--ease-in) both;
+}
+::view-transition-new(root) {
+  animation: vt-in var(--dur-view) var(--ease-view) 80ms both;
+}
+::view-transition-group(aurora) {
+  animation: none;
+}
+::view-transition-old(aurora) {
+  display: none;
+}
+::view-transition-new(aurora) {
+  animation: none;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* Téléphone (< 900 px), façon app : l'écran suivant glisse depuis la droite, le précédent
+   part vers la gauche ; en arrière (html.vt-back), l'inverse. Mouvement réduit : le fondu
+   ci-dessous l'emporte (même spécificité, déclaré après). */
+@media (max-width: 899px) {
+  ::view-transition-old(root) {
+    animation: vt-slide-out 260ms var(--ease-in-out) both;
+  }
+  ::view-transition-new(root) {
+    animation: vt-slide-in 360ms var(--ease-view) both;
+  }
+  html.vt-back::view-transition-old(root) {
+    animation-name: vt-slide-out-back;
+  }
+  html.vt-back::view-transition-new(root) {
+    animation-name: vt-slide-in-back;
+  }
+}
+@keyframes vt-slide-out {
+  to {
+    opacity: 0.4;
+    transform: translateX(-30%);
+  }
+}
+@keyframes vt-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes vt-slide-out-back {
+  to {
+    opacity: 0.4;
+    transform: translateX(30%);
+  }
+}
+@keyframes vt-slide-in-back {
+  from {
+    transform: translateX(-100%);
+  }
+}
+/* Mouvement réduit : les groupes nommés (titre, capsule) ne se déplacent ni ne changent de
+   taille ; seul le fondu des captures ancienne et nouvelle reste (UI §20.7). */
+html.vt-reduced::view-transition-group(*) {
+  animation: none;
+}
+html.vt-reduced::view-transition-old(root) {
+  animation: vt-fade 120ms linear both reverse;
+}
+html.vt-reduced::view-transition-new(root) {
+  animation: vt-fade 120ms linear both;
+}
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Téléphone (< 900 px), façon app (jusqu'à la vraie version mobile) : ni rebond ni « tirer pour
+   rafraîchir » seulement quand une actualisation ferait perdre quelque chose (classe no-pull :
+   composeur ouvert, envoi, page d'un partage),
+   aucun défilement horizontal, pas de délai ni de surlignage gris au toucher
+   (chaque élément touchable a son propre état :active), champs à 16 px au moins (iOS ne zoome
+   pas), place réservée à la barre d'onglets. */
+#app {
+  overflow-x: clip;
+}
+/* Squelette d'app.html (U13, pages/ShellStatic.svelte) : avant le script, seuls l'ambiance et le
+   logo (un lien ordinaire) se voient ; menus, boutons et pied, en français et inertes sans
+   script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts). */
+#app[data-squelette] > :not(.night, .aurora, .grain, header),
+#app[data-squelette] > header .bar > :not(.logo) {
+  visibility: hidden;
+}
+@media (max-width: 899px) {
+  html.no-pull,
+  html.no-pull body {
+    overscroll-behavior: none;
+  }
+  a,
+  button,
+  summary,
+  label,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  a:active,
+  summary:active {
+    opacity: 0.72;
+  }
+  html.has-tabbar body {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Tablette (768 à 899 px) : la barre du haut remplace la barre d'onglets. */
+@media (min-width: 768px) {
+  html.has-tabbar body {
+    padding-bottom: 0;
+  }
+}
+
+/* Barre d'actions collée en bas sur téléphone (classe .dock, UI §9). Elle repasse dans le flux
+   quand le clavier virtuel est ouvert (html.kbd-open, app/viewport.ts) pour ne jamais couvrir
+   le champ actif, et en paysage sur téléphone. */
+.dock {
+  position: sticky;
+  inset-block-end: 0;
+}
+html.kbd-open .dock {
+  position: static;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .dock {
+    position: static;
+  }
+}
+
+/* Texte réservé aux lecteurs d'écran. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Listes compactes : libellé de bouton visible sur ordinateur, réservé aux lecteurs
+   d'écran sur téléphone (l'icône reste ; le nom accessible du bouton ne change pas). */
+@media (max-width: 560px) {
+  .hide-narrow {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+/* Accueil v3 : révélations au défilement (UI §20.4). Animées par la vue où le navigateur sait
+   le faire (animation-timeline: view()) ; sinon repli IntersectionObserver (ui/attach.ts,
+   classes rv-wait puis in). Jamais en mouvement réduit ; le contenu n'est jamais caché sans JS.
+   Jamais caché non plus hors du défilement (audit du 25 novembre) : `forwards` et non `both`,
+   donc rien n'est appliqué avant l'entrée dans l'écran (capture pleine page, élément plus bas
+   que l'écran) ; l'élément visé par l'ancre, et tout à l'impression, sans animation. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rv {
+      animation: rv-in linear forwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 25%;
+    }
+  }
+  .rv-wait {
+    transition:
+      opacity 380ms var(--ease-out),
+      transform 440ms var(--ease-settle);
+    /* Cartes d'une même rangée : légèrement décalées (--i). */
+    transition-delay: var(--i, 0ms);
+  }
+  .rv-wait:not(.in) {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.rv:target,
+:target .rv {
+  animation: none;
+}
+.rv-wait:target,
+:target .rv-wait {
+  opacity: 1;
+  transform: none;
+}
+@media print {
+  .rv {
+    animation: none !important;
+  }
+  .rv-wait {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+@keyframes rv-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Sections de l'accueil, lot 2 : `.fondu`, fond qui part du fond de la page et y revient (aucun
+   bord), avec la lueur propre à la section (--lueur, --lueur-x, --lueur-y) et la trame de points du
+   logo, très discrète, au milieu. `.fondu-biais` : coupure oblique douce (--pente : environ 3° sur
+   ordinateur, moins de 2° sur téléphone), le fond ne revient pas au noir le long du biais mais reste
+   d'une teinte à peine plus claire (fondu continu) ; `.fondu-biais-inv` : pente dans l'autre sens.
+   `.filet` : filet lumineux d'un pixel en haut de la section (le long de la pente en biais). Décor
+   seul, jamais animé. */
+.fondu {
+  --pente: 3cqw;
+  position: relative;
+  isolation: isolate;
+}
+@media (min-width: 1024px) {
+  .fondu {
+    --pente: 5cqw;
+  }
+}
+.fondu::before,
+.fondu.filet::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  width: 100cqw;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.fondu::before {
+  inset-block: 0;
+  background:
+    radial-gradient(circle, rgb(233 236 242 / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(95 227 181 / 0.06)), transparent 75%),
+    #0f131b;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
+}
+.fondu-biais::before {
+  background:
+    radial-gradient(circle, rgb(233 236 242 / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(95 227 181 / 0.06)), transparent 75%),
+    linear-gradient(180deg, #0e1219, #11151e 30%, #11151e 70%, #0e1219);
+  -webkit-mask-image: none;
+  mask-image: none;
+  clip-path: polygon(0 var(--pente), 100% 0, 100% calc(100% - var(--pente)), 0 100%);
+}
+.fondu-biais-inv::before {
+  clip-path: polygon(0 0, 100% var(--pente), 100% 100%, 0 calc(100% - var(--pente)));
+}
+.fondu.filet::after {
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(95 227 181 / 0.35) 30%, rgb(141 178 255 / 0.3) 70%, transparent);
+}
+/* Le long de la pente : tourné de atan(pente / largeur), depuis le coin bas de la pente. */
+.fondu-biais.filet::after {
+  top: var(--pente);
+  transform-origin: 0 0;
+  rotate: -1.72deg;
+}
+.fondu-biais-inv.filet::after {
+  top: 0;
+  rotate: 1.72deg;
+}
+/* Section droite juste sous une section en biais : son filet suit la coupe du bas de la section
+   d'au-dessus (jamais un trait droit sous une pente). Coupe du bas de `.fondu-biais` : du bas à
+   gauche jusqu'à --pente plus haut à droite ; de `.fondu-biais-inv` : l'inverse. */
+.fondu-biais:not(.fondu-biais-inv) + .fondu.filet:not(.fondu-biais)::after {
+  top: 0;
+  transform-origin: 0 0;
+  rotate: -1.72deg;
+}
+.fondu-biais-inv + .fondu.filet:not(.fondu-biais)::after {
+  top: calc(-1 * var(--pente));
+  transform-origin: 0 0;
+  rotate: 1.72deg;
+}
+@media (min-width: 1024px) {
+  .fondu-biais.filet::after,
+  .fondu-biais:not(.fondu-biais-inv) + .fondu.filet:not(.fondu-biais)::after {
+    rotate: -2.86deg;
+  }
+  .fondu-biais-inv.filet::after,
+  .fondu-biais-inv + .fondu.filet:not(.fondu-biais)::after {
+    rotate: 2.86deg;
+  }
+}
+@media (forced-colors: active) {
+  .fondu::before,
+  .fondu.filet::after {
+    display: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .fondu::before {
+    background: #0f1218;
+  }
+}
+
+/* Bandeau des titres principaux : un voile léger derrière le bloc titre + sous-titre de chaque
+   page (classe unique, posée sur l'élément qui contient le h1 et son sous-titre). Il va d'un
+   bord à l'autre de la colonne de contenu (dans la marge latérale de la page, jamais jusqu'aux
+   bords de l'écran), avec une marge intérieure de chaque côté et en haut et en bas. Pas de
+   fond sombre : menthe et bleu nuit transparents (8 à 14 %) qui s'estompent vers le centre et
+   les bords, un filet à peine visible, coins arrondis. L'alignement du texte (centré ou à
+   gauche) reste à l'écran. Contraste : le titre et le
+   sous-titre restent au-dessus de AA (le voile éclaircit à peine le fond). Contraste renforcé
+   ou couleurs forcées : pas de voile. CSS seul. */
+.titre-bandeau {
+  box-sizing: border-box;
+  justify-self: stretch;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  padding: clamp(18px, 3vw, 32px) clamp(20px, 3.5vw, 40px);
+  border-radius: clamp(16px, 2.5vw, 24px);
+  background:
+    radial-gradient(90% 120% at 0% 0%, rgb(95 227 181 / 0.14), transparent 65%),
+    radial-gradient(90% 120% at 100% 100%, rgb(85 150 248 / 0.11), transparent 65%),
+    rgb(233 236 242 / 0.02);
+  box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.06);
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .titre-bandeau {
+    background: none;
+    box-shadow: none;
+  }
+}
