@@ -1068,7 +1068,6 @@ export const fr = {
   "offers.card.month": "/ mois",
   "offers.card.year": "ou {price} / an",
   "offers.card.cta": "Voir l'offre",
-  "offers.tva": "TVA non applicable (art. 293\u00a0B du CGI).",
   "offers.badge.plus": "Conseillé",
   "offers.pick": "Choisir {tier}",
   "offers.picked": "{tier} choisi",

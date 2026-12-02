@@ -192,8 +192,6 @@
             {#if freeMonths > 0}<span class="gift">{t("price.freeMonths", { n: freeMonths })}</span>{/if}
           </label>
         </fieldset>
-        <!-- Franchise en base de TVA (D42-53) : dit une fois ici, pas à chaque prix. -->
-        <p class="tva" data-tva>{t("offers.tva")}</p>
       </div>
       <fieldset class="tiers" aria-labelledby="{uid}-pick">
         {#each TIERS as x (x)}
@@ -393,11 +391,6 @@
     flex: none;
     margin-block-start: 3px;
     color: var(--accent);
-  }
-  .tva {
-    margin: 0;
-    color: var(--text-3);
-    font-size: var(--fs-micro);
   }
   /* Rythme : interrupteur segmenté. */
   .billing {

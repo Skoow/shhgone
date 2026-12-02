@@ -341,7 +341,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
   };
 
-  test("conditions de vente : prix sans TVA (D42-53), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
+  test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
     expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 700, An: 7000, JetonsPeriod: 30,/u);
     expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2000, An: 20000, JetonsPeriod: 100,/u);
     for (const comptes of [false, true]) {
@@ -369,7 +369,6 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /en cryptomonnaie seulement/u,
         /« Télécharger la note de vente »/u,
         /Le même prix pour tous : votre pays n'est ni demandé ni gardé/u,
-        /TVA non applicable, art\. 293 B du CGI \(franchise en base de TVA\) : aucune TVA n'est ajoutée\. La note de vente le dit/u,
         /L224-25-12/u,
       ])
         expect(f).toMatch(re);
@@ -391,12 +390,15 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /^Seller: Shhgone's publisher, a sole trader \(see the legal notice\)\. To write to us: Contact page\./mu,
         /“Download the sales receipt”/u,
         /The same price for everyone: your country is neither asked for nor kept/u,
-        /No VAT is charged: the seller is exempt from French VAT \(art\. 293 B of the French tax code\)\. The sales receipt says so/u,
       ])
         expect(e).toMatch(re);
       // Plus de « aucun remboursement possible » ni de « sans frais cachés ».
       for (const lang of ["fr", "en"] as const)
         expect(texte("conditions", lang, comptes) + texte("confidentialite", lang, comptes)).not.toMatch(/aucun remboursement possible|no refund is possible|frais cachés|hidden fees/iu);
+      // Décision du propriétaire (2 décembre) : aucune mention de TVA sur les pages (la note de
+      // vente, document remis après l'achat, garde la mention légale de la franchise).
+      for (const lang of ["fr", "en"] as const)
+        for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes)), `${nom} ${lang}`).not.toMatch(/\bTVA\b|\bVAT\b|293 B/u);
       // D42-56 : ni section ni formulaire de rétractation, ni « micro-entreprise », sur aucune page ;
       // seule la phrase de renonciation des conditions parle de rétractation.
       for (const lang of ["fr", "en"] as const)
@@ -464,7 +466,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
 
   // Revue juridique du 1er décembre 2026 : éditeur entrepreneur individuel (LCEN art. 1-1, I ;
   // C. com. R526-26) ; emplacements à compléter retirés (décision du propriétaire, 2 décembre 2026).
-  test("Mentions légales : éditeur EI, directeur de la publication, franchise de TVA, hébergeur OVH, bandeau retiré", () => {
+  test("Mentions légales : éditeur EI, directeur de la publication, hébergeur OVH, bandeau retiré", () => {
     for (const lang of ["fr", "en"] as const) {
       expect(infoPage("mentions", lang).draft).toBeFalsy();
       const t = texte("mentions", lang, true);
@@ -478,13 +480,11 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
       "Shhgone est édité par un entrepreneur individuel (EI).",
       "Contact : contact@shhgone.com (en français ou en anglais).",
       "Directeur de la publication : l'éditeur.",
-      "TVA non applicable, art. 293 B du CGI.",
     ]);
     expect(infoPage("mentions", "en").blocks.find((b) => b.id === "editeur")!.list!).toEqual([
       "Shhgone is published by a sole trader (entrepreneur individuel, EI).",
       "Contact: contact@shhgone.com (in French or English).",
       "Publication director: the publisher.",
-      "No VAT charged: VAT exemption, art. 293 B of the French tax code (CGI).",
     ]);
     for (const lang of ["fr", "en"] as const) {
       const h = infoPage("mentions", lang).blocks.find((b) => b.h === (lang === "fr" ? "Hébergeur" : "Host"))!.list!.join("\n");

@@ -1064,7 +1064,6 @@ export const en = {
   "offers.card.month": "/ month",
   "offers.card.year": "or {price} / year",
   "offers.card.cta": "See the plan",
-  "offers.tva": "No VAT charged (French VAT exemption, art. 293\u00a0B CGI).",
   "offers.badge.plus": "Recommended",
   "offers.pick": "Choose {tier}",
   "offers.picked": "{tier} selected",

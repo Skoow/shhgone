@@ -548,7 +548,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Vendeur : l'éditeur de Shhgone, entrepreneur individuel (voir les mentions légales). Pour nous écrire : page Contact.",
           "Pour utiliser une offre : un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo, avec votre accord dans le navigateur.",
-          `Prix : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix pour tous : votre pays n'est ni demandé ni gardé. TVA non applicable, art. 293 B du CGI (franchise en base de TVA) : aucune TVA n'est ajoutée. La note de vente le dit.`,
+          `Prix : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix pour tous : votre pays n'est ni demandé ni gardé.`,
           `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage.`,
           "Durée : un mois ou un an, de date à date, à partir du jour où le paiement est confirmé. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts.",
           "Paiement unique, sans reconduction : un achat donne une seule période. Ce n'est pas un abonnement : rien n'est prélevé ensuite. À la fin de la période, l'offre s'arrête d'elle-même ; vous pouvez en acheter une nouvelle si vous le souhaitez. Hors garantie légale, une période commencée n'est pas remboursée. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation (Code de la consommation, article L221-28) : sans cette case, le paiement ne commence pas.",
@@ -638,7 +638,6 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Shhgone est édité par un entrepreneur individuel (EI).",
           "Contact : contact@shhgone.com (en français ou en anglais).",
           "Directeur de la publication : l'éditeur.",
-          "TVA non applicable, art. 293 B du CGI.",
         ],
       },
       {
@@ -1013,7 +1012,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Seller: Shhgone's publisher, a sole trader (see the legal notice). To write to us: Contact page.",
           "To use a plan: a recent browser, with nothing to install; for calls, a microphone, and a camera for video, with your consent in the browser.",
-          `Prices: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price for everyone: your country is neither asked for nor kept. No VAT is charged: the seller is exempt from French VAT (art. 293 B of the French tax code). The sales receipt says so.`,
+          `Prices: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price for everyone: your country is neither asked for nor kept.`,
           `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share.`,
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
@@ -1097,7 +1096,6 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Shhgone is published by a sole trader (entrepreneur individuel, EI).",
           "Contact: contact@shhgone.com (in French or English).",
           "Publication director: the publisher.",
-          "No VAT charged: VAT exemption, art. 293 B of the French tax code (CGI).",
         ],
       },
       { h: "Host", list: ["OVH SAS", "2 rue Kellermann, 59100 Roubaix, France", "Phone: +33 9 72 10 10 07", "Dedicated server in France. The domain name, its DNS and the mailbox are also with OVH SAS."] },

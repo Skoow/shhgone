@@ -64,7 +64,7 @@ Ces mesures réduisent fortement les risques ; aucune ne rend un service invuln�
 
 ## Offres
 
-Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajoutent **aucune sécurité** : seulement de la capacité et du confort (prix sans TVA : TVA non applicable, art. 293 B du CGI ; prévus, pas encore en vente).
+Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajoutent **aucune sécurité** : seulement de la capacité et du confort (prix prévus, pas encore en vente).
 
 | | Gratuit | Plus | Pro |
 |---|---|---|---|

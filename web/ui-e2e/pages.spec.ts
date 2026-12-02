@@ -55,7 +55,7 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
   await expect(page.locator("main")).toContainText("contact@shhgone.com");
   await expect(page.locator("main")).toContainText("OVH SAS");
   await expect(page.locator("main")).toContainText("entrepreneur individuel");
-  await expect(page.locator("main")).toContainText("TVA non applicable, art. 293 B du CGI.");
+  await expect(page.locator("main")).not.toContainText("TVA"); // aucune mention de TVA sur les pages (2 décembre)
   await expect(page.locator("main")).toContainText("Shhgone est édité par un entrepreneur individuel (EI).");
   await expect(page.locator("main")).toContainText("Directeur de la publication : l'éditeur.");
   await expect(page.locator("main")).not.toContainText("article 1-1, II");
@@ -221,7 +221,7 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Un mois par défaut ; un an au choix. Prix « 7 € / mois », franchise de TVA dite une fois (D42-53).
+  // Un mois par défaut ; un an au choix. Prix « 7 € / mois », sans mention de TVA.
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*\/\s*mois/);
   await co.locator("[data-billing]").getByText("Un an").click();
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*\/\s*an/);
