@@ -118,16 +118,16 @@ test("destinataire : plus de « Signaler » en haut ; le lien du pied ouvre la c
   await expect(page.locator("li.row").filter({ hasText: "contrat.pdf" })).toBeVisible();
 });
 
-test("pied de page : logo au bord intérieur de l'en-tête, liens sans soulignement, trait au survol, mouvement réduit ; Signaler ailleurs → page ; capture", async ({ page, shh, isMobile }) => {
+test("pied de page : logo au bord intérieur de l'en-tête (ordinateur) ou des liens (téléphone), liens sans soulignement, trait au survol, mouvement réduit ; Signaler ailleurs → page ; capture", async ({ page, shh, isMobile }) => {
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(shh.origin + "/");
   const foot = page.locator("footer[data-foot]");
   await foot.scrollIntoViewIfNeeded();
   const [fl, hl] = [await foot.locator(".foot-logo").boundingBox(), await page.locator("header a.logo").boundingBox()];
-  // Téléphone (< 900 px) : pied d'un seul bloc centré, logo au centre.
+  // Téléphone (< 900 px, 2 décembre) : pied aligné à gauche, logo au bord gauche des groupes de liens.
   if (w(isMobile) < 900) {
-    const fb = (await foot.boundingBox())!;
-    expect(Math.abs(fl!.x + fl!.width / 2 - (fb.x + fb.width / 2))).toBeLessThanOrEqual(1);
+    const lb = (await foot.getByRole("list", { name: "Confiance" }).boundingBox())!;
+    expect(Math.abs(fl!.x - lb.x), `logo ${fl!.x}, liens ${lb.x}`).toBeLessThanOrEqual(1);
   } else expect(Math.abs(fl!.x - hl!.x)).toBeLessThanOrEqual(1);
   const link = foot.getByRole("link", { name: /^Signaler un abus/ });
   expect(await link.evaluate((e) => getComputedStyle(e).textDecorationLine)).toBe("none");

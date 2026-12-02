@@ -208,7 +208,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   const lien =(await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await bouton(page, "Entrer dans le salon").click();
-  await expect(champ(page, "Pseudonyme pour ce salon")).toHaveValue(`Lea${r.slice(0, 4)}`); // pseudo du compte
+  await expect(page.locator("[data-pseudo-compte]")).toContainText(`Lea${r.slice(0, 4)}`); // pseudo du compte, sans champ (2 décembre)
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 

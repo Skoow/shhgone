@@ -87,9 +87,9 @@ test.describe("compte de la démo", () => {
     await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
 
     await aller(page, demo.url, "account");
+    // Suppression en 2 étapes (2 décembre) : le bouton des paramètres, puis la confirmation.
     await page.getByRole("button", { name: "Supprimer le compte" }).click();
-    await page.getByRole("button", { name: "Supprimer définitivement" }).click();
-    await page.getByRole("button", { name: "Supprimer mon compte", exact: true }).click();
+    await page.getByRole("button", { name: "Confirmer la suppression de mon compte" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Compte supprimé." })).toBeVisible({ timeout: 30_000 });
     await aller(page, demo.url, "account/recovery");
     await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle);
