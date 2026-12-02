@@ -84,7 +84,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   expect(await photosVitrine.evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await expect(ecranVitrine.locator(".membres li").filter({ hasText: "Inès" }).locator(".point.hors")).toHaveCount(1);
   await expect(ecranVitrine.locator(".membres li").filter({ hasText: "Inès" })).toContainText("vu il y a 12\u202fmin");
-  await expect(ecranVitrine.locator("[data-appels] .badge")).toHaveText("Plus · Pro");
+  await expect(ecranVitrine.locator("[data-appels] .badge")).toHaveCount(0); // appels gratuits pour tous (D42-66)
   await expect(ecranVitrine.getByText(/se ferme dans/)).toHaveCount(0);
   // Heure puis coches, dans mes bulles.
   expect(await ecranVitrine.locator(".msg.moi .meta > *").evaluateAll((l) => l.map((e) => e.tagName.toLowerCase()))).toEqual(["time", "span"]);
@@ -172,6 +172,11 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     // Décompte de l'effacement (règle par défaut : 5 min après lecture) : en haut de la bulle.
     await expect(bulle(page, t2b).locator("[data-decompte]")).toBeVisible({ timeout: 30_000 });
     await expect(bulle(page, t2b).locator("[data-decompte]")).toContainText(/\d (min|s)/);
+    await expect(bulle(page, t2b).locator(".haut-bulle [data-decompte]")).toHaveCSS("font-style", "italic");
+    // Le décompte est au-dessus de l'heure.
+    const yDc = (await bulle(page, t2b).locator("[data-decompte]").boundingBox())!.y;
+    const yH = (await bulle(page, t2b).locator(".meta time").boundingBox())!.y;
+    expect(yDc).toBeLessThan(yH);
     const t3 = `Je garde une place près de l'allée ${r}`;
     await envoyer(page, t3);
     await expect(bulle(pageB, t3)).toBeVisible({ timeout: 30_000 });

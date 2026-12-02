@@ -581,14 +581,16 @@
     return (c === "recu" || c === "envoye") && b.attendus.length > 1 && b.vus.length > 0;
   }
   /** Décompte court d'un message éphémère (« 42 s », « 4 min »), ou null hors décompte. */
-  function decompte(b: Bulle): { court: string; long: string } | null {
+  function decompte(b: Bulle): { court: string; long: string; resteMs: number } | null {
     if (b.regle === 0 || b.retire) return null;
     const ef = S.effacement(b, maintenant);
     if (ef.etat !== "rebours") return null;
-    if (ef.finMs <= maintenant) return { court: "", long: t("salon.room.attente.lecture") };
+    if (ef.finMs <= maintenant) return { court: "", long: t("salon.room.attente.lecture"), resteMs: 0 };
     const d = formatDuration((ef.finMs - maintenant) / 1000, lang);
-    return { court: d, long: t("salon.room.rebours", { duree: d }) };
+    return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs: ef.finMs - maintenant };
   }
+  /** Fin de vie d'un message éphémère : ses 6 dernières secondes, la bulle s'estompe peu à peu. */
+  const FIN_DE_VIE_MS = 6_000;
   /**
    * Message effacé (règle du salon) qui quitte le fil : il se défait en trame de points qui
    * dérive vers le haut, comme l'effet « efface » du site (ui/DestroyedArt.svelte), avec un fondu.
@@ -597,7 +599,7 @@
   function dissoudre(_n: HTMLElement) {
     if (reducedMotion()) return { duration: 0 };
     return {
-      duration: 640,
+      duration: 900,
       css: (x: number) => {
         const p = 1 - x;
         const r = 4.4 * (1 - p * p);
@@ -676,8 +678,14 @@
         {#if selection && selectionnable(e)}
           <input type="checkbox" class="sel" id="sel-{e.cle}" checked={choix.has(e.cle)} aria-label={t("salon.files.choisir", { nom: nomPiece(e) })} onchange={() => basculer(e.cle)} />
         {/if}
-        <div class={["bulle", { media }]}>
-          {#if !e.moi && premier && !album}<span class="auteur">{nomDe(e)}</span>{/if}
+        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs <= FIN_DE_VIE_MS }]}>
+          {#if (!e.moi && premier && !album) || dc}
+            <!-- Haut de la bulle : l'auteur à gauche, le temps avant effacement à droite (petit, en italique). -->
+            <div class="haut-bulle">
+              {#if !e.moi && premier && !album}<span class="auteur">{nomDe(e)}</span>{/if}
+              {#if dc}<span class="minuteur" data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" />{#if dc.court}<span aria-hidden="true">{dc.court}</span>{/if}<span class="sr-only">{dc.long}</span></span>{/if}
+            </div>
+          {/if}
           {#if e.retire}
             <p class="retire">{t("salon.room.retracted")}</p>
           {:else}
@@ -693,8 +701,6 @@
           {/if}
           {#if e.etat === "echec" && e.echec}<p class="err" role="status">{echec(e.echec)}</p>
             {#if e.echec === "trop_grand" && !e.piece && e.texte}<Button variant="secondary" dense onpress={() => enFichier(e.texte)}>{t("salon.room.toolong.txt")}</Button>{/if}{/if}
-          <!-- Effacement (règle du salon) : sablier et temps restant, avant l'heure. -->
-          {#if dc}<span class="minuteur" data-decompte><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{#if dc.court}<span aria-hidden="true">{dc.court}</span>{/if}<span class="sr-only">{dc.long}</span></span>{/if}
           <!-- Bas de la bulle, à droite : « modifié », heure, puis accusés (nos messages). -->
           <p class="meta">
             {#if e.modifie && !e.retire}<span class="modifie">{t("salon.room.edited")}</span>{/if}
@@ -1622,9 +1628,18 @@
     flex-basis: auto;
     max-width: 100%;
   }
-  .bulle > .minuteur,
   .bulle > .meta {
     flex-basis: auto;
+  }
+  /* Haut de la bulle : auteur à gauche, temps avant effacement à droite. */
+  .haut-bulle {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .haut-bulle .auteur {
+    margin-bottom: 1px;
   }
   .bulle > .meta {
     margin-inline-start: auto;
@@ -1642,13 +1657,8 @@
     object-fit: cover;
     border-radius: 14px;
   }
-  .bulle.media > .minuteur {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .bulle.media > .auteur,
+  .bulle.media > .haut-bulle,
   .bulle.media > .meta,
-  .bulle.media > .minuteur,
   .bulle.media > .cite {
     margin-inline: 8px;
   }
@@ -1699,12 +1709,33 @@
     gap: 3px;
     margin-inline-start: auto;
     color: var(--text-3);
-    font-size: 0.6875rem;
-    line-height: 1rem;
+    font-size: 0.625rem;
+    font-style: italic;
+    line-height: 0.9rem;
     white-space: nowrap;
   }
-  .minuteur + .meta {
-    margin-inline-start: 0;
+  /* Fin de vie : la bulle pâlit et se brouille un peu, puis se défait en points (dissoudre). */
+  .bulle.findevie {
+    animation: findevie 6s linear forwards;
+  }
+  @keyframes findevie {
+    from {
+      opacity: 1;
+      filter: none;
+    }
+    to {
+      opacity: 0.45;
+      filter: saturate(0.3) blur(0.4px);
+    }
+  }
+  .bulle.findevie .minuteur {
+    color: var(--warn);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bulle.findevie {
+      animation: none;
+      opacity: 0.7;
+    }
   }
   .minuteur :global(svg) {
     flex: none;

@@ -100,6 +100,8 @@ export const GLYPHS = {
   "folder": [{ d: "M3.5 7a2 2 0 0 1 2-2h3.6a1.5 1.5 0 0 1 1.2.6L11.5 7.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" }],
   // Sélecteur d'émojis de la saisie du salon.
   "smile": [RING, { d: "M8.6 14.2a4.2 4.2 0 0 0 6.8 0" }, { c: [9.2, 10, 1.15], dot: true }, { c: [14.8, 10, 1.15], dot: true }],
+  // Appel réduit : agrandir l'écran d'appel.
+  "maximize": [{ d: "M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6" }],
   // Appel : ajouter un participant (D42-67).
   "user-plus": [{ c: [9.5, 8.5, 3.5] }, { d: "M3 20a6.5 6.5 0 0 1 13 0" }, { d: "M19 8v6M16 11h6" }],
   "users": [{ c: [9, 8.5, 3.25] }, { d: "M3 19.5a6 6 0 0 1 12 0" }, { d: "M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.5 13.9a6 6 0 0 1 3.5 5.6" }],

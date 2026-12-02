@@ -388,6 +388,10 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     const sonnerie = b.page.locator("[data-sonnerie]");
     await expect(sonnerie).toBeVisible({ timeout: 30_000 });
     await expect(sonnerie).toContainText("Appel audio entrant");
+    // Décrocher (vert) à gauche, Refuser (rouge) à droite.
+    const xDec = (await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).boundingBox())!.x;
+    const xRef = (await sonnerie.getByRole("button", { name: "Refuser", exact: true }).boundingBox())!.x;
+    expect(xDec).toBeLessThan(xRef);
     await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
     await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
     expect(demandes.filter((d) => d.qui === "B")).toEqual([
@@ -406,6 +410,12 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     // Réduit : les participants restent visibles en petit au-dessus de la conversation.
     await expect(appel(b.page).locator("li.tuile")).toHaveCount(2);
     for (const x of await appel(b.page).locator("li.tuile").all()) await expect(x).toBeInViewport();
+    // Barre réduite : téléphone à gauche, boutons de même taille, chacun avec son libellé dessous.
+    await expect(appel(b.page).locator(".tel")).toBeVisible();
+    const cmds = appel(b.page).locator("[data-commandes] .cmd");
+    await expect(cmds.locator(".lib")).toHaveText(["Micro", "Agrandir", "Raccrocher"]);
+    const tailles = await cmds.locator("button").evaluateAll((els) => els.map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+    expect(new Set(tailles).size).toBe(1);
     await capture(b.page, "appel-reduit");
     await bouton(b.page, "Agrandir").click();
 

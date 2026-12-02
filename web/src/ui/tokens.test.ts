@@ -452,7 +452,7 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     // Menu du téléphone, compte et offres.
     "log-out", "tag",
     // Appels du salon.
-    "phone", "phone-off", "user-plus", "video", "video-off", "mic-off",
+    "phone", "phone-off", "user-plus", "maximize", "video", "video-off", "mic-off",
     // En-tête du salon sur téléphone.
     "volume-x", "folder", "users",
     // Saisie du salon (sélecteur d'émojis).

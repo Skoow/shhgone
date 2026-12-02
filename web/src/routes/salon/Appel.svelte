@@ -1,7 +1,7 @@
 <script lang="ts">
   // Appel audio ou vidéo du salon (conception des appels ; logique : salon/appel.ts).
-  // On nous appelle (D42-67) : une carte au milieu du salon, qui appelle, décrocher (vert) ou
-  // refuser (rouge). Bandeau « Appel en cours » pour qui n'y est pas ; dans l'appel, un écran
+  // On nous appelle (D42-67) : une carte au milieu du salon, qui appelle, décrocher (vert, à
+  // gauche) ou refuser (rouge, à droite). Bandeau « Appel en cours » pour qui n'y est pas ; dans l'appel, un écran
   // plein écran (D42-66) : participants au centre (photo du profil, halo de sa couleur quand il
   // parle), durée, temps restant d'un appel gratuit (barre qui se vide), gros boutons ronds :
   // micro, caméra, sortie du son (quand le navigateur sait la choisir), ajouter un participant,
@@ -17,7 +17,7 @@
   import IconButton from "../../ui/IconButton.svelte";
   import Avatar from "./Avatar.svelte";
   import ChoixAppel from "./ChoixAppel.svelte";
-  import { Mic, MicOff, Video, VideoOff, Phone, PhoneOff, SwitchCamera, Volume, Users, ChevronDown, UserPlus } from "../../ui/Icon";
+  import { Mic, MicOff, Video, VideoOff, Phone, PhoneOff, SwitchCamera, Volume, Users, ChevronDown, UserPlus, Maximize } from "../../ui/Icon";
 
   const vue = S.vue;
   const conv = S.conversation()!;
@@ -192,14 +192,14 @@
     <p class="sorte" id="sonnerie-sorte">{t(sonnerie.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}</p>
     <div class="repondre">
       <span class="choix-rond">
-        <button type="button" class="rond rouge" aria-label={t("salon.appel.refuser")} onclick={() => S.appel()?.refuser()}><PhoneOff size={26} aria-hidden="true" /></button>
-        <span aria-hidden="true">{t("salon.appel.refuser")}</span>
-      </span>
-      <span class="choix-rond">
         <button type="button" class="rond vert" aria-label={t("salon.appel.decrocher")} disabled={attente > 0} onclick={() => void S.appel()?.decrocher()}>
           {#if sonnerie.video}<Video size={26} aria-hidden="true" />{:else}<Phone size={26} aria-hidden="true" />{/if}
         </button>
         <span aria-hidden="true">{t("salon.appel.decrocher")}</span>
+      </span>
+      <span class="choix-rond">
+        <button type="button" class="rond rouge" aria-label={t("salon.appel.refuser")} onclick={() => S.appel()?.refuser()}><PhoneOff size={26} aria-hidden="true" /></button>
+        <span aria-hidden="true">{t("salon.appel.refuser")}</span>
       </span>
     </div>
   </div>
@@ -234,34 +234,26 @@
     {#if temps.reste !== null}
       <div class={["jauge", { fin: temps.reste <= 15 }]} aria-hidden="true"><span style:transform={`scaleX(${part})`}></span></div>
     {/if}
+    {#if reduit}<span class="tel" aria-hidden="true"><Phone size={24} /></span>{/if}
     <header class="haut">
       <p class="infos">
-        <span class="nb" data-appel-nb><Users size={16} aria-hidden="true" />{t("salon.appel.participants", { n: participants.length + 1 })}</span>
+        <span class="nb" data-appel-nb><Users size={16} aria-hidden="true" />{#if reduit}<span aria-hidden="true">{participants.length + 1}</span><span class="sr-only">{t("salon.appel.participants", { n: participants.length + 1 })}</span>{:else}{t("salon.appel.participants", { n: participants.length + 1 })}{/if}</span>
         {#if temps.duree !== null}<span class="duree" data-appel-duree><span class="sr-only">{t("salon.appel.duree")} </span>{horloge(temps.duree)}</span>{/if}
         {#if temps.reste !== null}
-          <span class={["gratuit", { fin: temps.reste <= 15 }]} data-appel-reste>{t("salon.appel.gratuit.reste", { duree: horloge(temps.reste) })}</span>
+          <span class={["gratuit", { fin: temps.reste <= 15 }]} data-appel-reste>{t(reduit ? "salon.appel.gratuit.court" : "salon.appel.gratuit.reste", { duree: horloge(temps.reste) })}</span>
         {/if}
       </p>
-      {#if reduit}
-        <span class="actions">
-          <IconButton label={t(micro ? "salon.appel.micro.couper" : "salon.appel.micro.activer")} variant="secondary" aria-pressed={!micro} onpress={() => S.appel()?.basculerMicro()}>
-            {#if micro}<Mic size={18} />{:else}<MicOff size={18} />{/if}
-          </IconButton>
-          <Button variant="secondary" dense onpress={() => {
-              reduit = false;
-            }}>{t("salon.appel.agrandir")}</Button>
-          <span class="raccrocher"><IconButton label={t("salon.appel.raccrocher")} variant="danger" onpress={() => S.appel()?.quitter()}><PhoneOff size={18} /></IconButton></span>
-        </span>
-      {:else}
+      {#if !reduit}
         <IconButton label={t("salon.appel.reduire")} variant="secondary" onpress={() => {
             reduit = true;
           }}><ChevronDown size={20} /></IconButton>
       {/if}
     </header>
-    {#if finProche}
+    {#if finProche && !reduit}
       <p class="avis" role="status" data-appel-fin>{t("salon.appel.fin.proche")}</p>
     {/if}
     <div class="centre">
+      <!-- Les tuiles restent montées en réduit : le son des autres passe par leur <video>. -->
       <ul class="tuiles" data-n={participants.length + 1}>
         <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && local }]} use:parole={micro ? local : null}>
           {#if camera && local}
@@ -273,53 +265,82 @@
         </li>
         {#each participants as p (p.siege)}
           <li class={["tuile", `c${conv.couleur(p.siege)}`, { video: p.video }]} data-siege={p.siege} data-lien={p.lien} use:parole={p.flux}>
-            <!-- Toujours présent : il joue le son même quand la caméra est éteinte ou l'écran réduit. -->
             <video use:flux={p.flux} playsinline autoplay class:cache={!p.video} aria-hidden="true"></video>
             {#if !p.video}<Avatar siege={p.siege} nom={nom(p.siege)} taille={88} />{/if}
             <span class="nom">{nom(p.siege)}{#if p.lien !== "lie"}<span class="lien"> · {t(p.lien === "coupe" ? "salon.appel.coupe" : "salon.appel.connexion")}</span>{/if}</span>
           </li>
         {/each}
       </ul>
-      {#if appeles.length > 0}
-        <ul class="appeles" aria-live="polite" data-appeles>
-          {#each appeles as [s, e] (s)}
-            <li class={e}>{t(`salon.appel.appele.${e}`, { nom: nom(s) })}</li>
-          {/each}
-        </ul>
+      {#if !reduit}
+        {#if appeles.length > 0}
+          <ul class="appeles" aria-live="polite" data-appeles>
+            {#each appeles as [s, e] (s)}
+              <li class={e}>{t(`salon.appel.appele.${e}`, { nom: nom(s) })}</li>
+            {/each}
+          </ul>
+        {/if}
+        <!-- Seul dans l'appel : l'attente et le rappel de ce qui protège l'appel. -->
+        {#if participants.length === 0}
+          <div class="seul">
+            <p role="status">{t("salon.appel.seul")}</p>
+            <p class="note">{t("salon.appel.note")}</p>
+          </div>
+        {/if}
       {/if}
-      <!-- Seul dans l'appel : l'attente et le rappel de ce qui protège l'appel. -->
-      {#if participants.length === 0}
-        <div class="seul">
-          <p role="status">{t("salon.appel.seul")}</p>
-          <p class="note">{t("salon.appel.note")}</p>
-        </div>
-      {/if}
-      <div class="commandes">
+    </div>
+    <!-- Boutons : tous de la même taille, ronds, leur nom dessous. -->
+    <div class="commandes" data-commandes>
+      <span class="cmd">
         <IconButton label={t(micro ? "salon.appel.micro.couper" : "salon.appel.micro.activer")} variant="secondary" aria-pressed={!micro} onpress={() => S.appel()?.basculerMicro()}>
-          {#if micro}<Mic size={26} />{:else}<MicOff size={26} />{/if}
+          {#if micro}<Mic size={24} />{:else}<MicOff size={24} />{/if}
         </IconButton>
-        <IconButton label={t(camera ? "salon.appel.camera.eteindre" : "salon.appel.camera.allumer")} variant="secondary" aria-pressed={camera} onpress={() => void S.appel()?.basculerCamera()}>
-          {#if camera}<Video size={26} />{:else}<VideoOff size={26} />{/if}
-        </IconButton>
-        {#if camera && deuxCameras}
-          <IconButton label={t("salon.appel.camera.retourner")} variant="secondary" onpress={() => void S.appel()?.retournerCamera()}>
-            <SwitchCamera size={26} />
+        <span class="lib" aria-hidden="true">{t("salon.appel.lib.micro")}</span>
+      </span>
+      {#if !reduit}
+        <span class="cmd">
+          <IconButton label={t(camera ? "salon.appel.camera.eteindre" : "salon.appel.camera.allumer")} variant="secondary" aria-pressed={camera} onpress={() => void S.appel()?.basculerCamera()}>
+            {#if camera}<Video size={24} />{:else}<VideoOff size={24} />{/if}
           </IconButton>
+          <span class="lib" aria-hidden="true">{t("salon.appel.lib.camera")}</span>
+        </span>
+        {#if camera && deuxCameras}
+          <span class="cmd">
+            <IconButton label={t("salon.appel.camera.retourner")} variant="secondary" onpress={() => void S.appel()?.retournerCamera()}>
+              <SwitchCamera size={24} />
+            </IconButton>
+            <span class="lib" aria-hidden="true">{t("salon.appel.lib.retourner")}</span>
+          </span>
         {/if}
         {#if sorties.length > 1}
-          <IconButton label={t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" })} variant="secondary" onpress={changerSortie} data-appel-sortie>
-            <Volume size={26} />
-          </IconButton>
+          <span class="cmd">
+            <IconButton label={t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" })} variant="secondary" onpress={changerSortie} data-appel-sortie>
+              <Volume size={24} />
+            </IconButton>
+            <span class="lib" aria-hidden="true">{t("salon.appel.lib.son")}</span>
+          </span>
         {/if}
-        <IconButton label={t("salon.appel.ajouter")} variant="secondary" onpress={() => (ajout = true)} data-appel-ajouter>
-          <UserPlus size={26} />
-        </IconButton>
-        <span class="raccrocher">
-          <IconButton label={t("salon.appel.raccrocher")} variant="danger" onpress={() => S.appel()?.quitter()}>
-            <PhoneOff size={26} />
+        <span class="cmd">
+          <IconButton label={t("salon.appel.ajouter")} variant="secondary" onpress={() => (ajout = true)} data-appel-ajouter>
+            <UserPlus size={24} />
           </IconButton>
+          <span class="lib" aria-hidden="true">{t("salon.appel.lib.ajouter")}</span>
         </span>
-      </div>
+      {:else}
+        <span class="cmd">
+          <IconButton label={t("salon.appel.agrandir")} variant="secondary" onpress={() => {
+              reduit = false;
+            }}>
+            <Maximize size={24} />
+          </IconButton>
+          <span class="lib" aria-hidden="true">{t("salon.appel.lib.agrandir")}</span>
+        </span>
+      {/if}
+      <span class="cmd raccrocher">
+        <IconButton label={t("salon.appel.raccrocher")} variant="danger" onpress={() => S.appel()?.quitter()}>
+          <PhoneOff size={24} />
+        </IconButton>
+        <span class="lib" aria-hidden="true">{t("salon.appel.lib.raccrocher")}</span>
+      </span>
     </div>
   </section>
 {/if}
@@ -452,8 +473,8 @@
     position: fixed;
     inset: 0;
     z-index: 50;
-    display: grid;
-    grid-template-rows: auto auto 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     background: var(--bg-deep);
@@ -518,14 +539,21 @@
     font-size: var(--fs-small);
   }
   /* Le centre de l'écran : participants, état des appelés, boutons, ensemble au milieu. */
+  /* Participants et boutons ensemble au milieu de l'écran (marges automatiques de part et d'autre). */
   .centre {
     display: flex;
+    flex: 0 1 auto;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 20px;
     min-height: 0;
+    margin-top: auto;
     overflow: auto;
+  }
+  .ecran:not(.reduit) .commandes {
+    margin-bottom: auto;
+    padding-top: 16px;
   }
   .tuiles {
     display: flex;
@@ -649,17 +677,31 @@
     color: var(--text-3);
     font-size: var(--fs-micro);
   }
-  /* Commandes : gros boutons ronds au centre ; raccrocher rond et rouge. */
+  /* Commandes : boutons ronds tous de la même taille, leur nom dessous ; raccrocher en rouge. */
   .commandes {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 16px;
+    gap: 14px 18px;
+    padding-bottom: 8px;
   }
-  .commandes :global(.ib) {
+  .cmd {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 64px;
+  }
+  .cmd :global(.ib) {
     width: 64px;
     height: 64px;
     border-radius: 50%;
+  }
+  .lib {
+    color: var(--text-2);
+    font-size: var(--fs-micro);
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
   }
   .raccrocher :global(.ib) {
     border-color: transparent;
@@ -671,93 +713,112 @@
   }
   @media (max-width: 420px) {
     .commandes {
-      gap: 12px;
+      gap: 12px 10px;
     }
-    .commandes :global(.ib) {
+    .cmd {
+      width: 58px;
+    }
+    .cmd :global(.ib) {
       width: 58px;
       height: 58px;
     }
   }
 
-  /* Écran réduit : une barre au-dessus de la conversation, les participants en petit (les tuiles
-     restent montées : le son passe par elles), micro, agrandir, raccrocher. */
+  /* Écran réduit : une barre au-dessus de la conversation. À gauche un grand téléphone, au
+     milieu les participants (photos) avec le nombre et la durée dessous, à droite les boutons. */
   .ecran.reduit {
     position: relative;
     inset: auto;
     z-index: 2;
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tel gens cmd"
+      "tel infos cmd";
     align-items: center;
-    gap: 8px 12px;
-    padding: 8px 12px;
+    gap: 2px 12px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--surface-2);
   }
-  /* Une ligne : participants à gauche, boutons à droite ; durée et temps restant dessous. */
-  .ecran.reduit {
+  .tel {
+    grid-area: tel;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 12px;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
   }
   .ecran.reduit .haut {
-    display: contents;
+    grid-area: infos;
+    min-width: 0;
+    align-self: start;
   }
   .ecran.reduit .infos {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    gap: 2px 10px;
     font-size: var(--fs-micro);
+    white-space: nowrap;
   }
-  .ecran.reduit .actions {
-    grid-column: 2;
-    grid-row: 1;
-    flex-wrap: nowrap;
+  .ecran.reduit .nb {
+    gap: 4px;
   }
-  .ecran.reduit .actions :global(.ib) {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+  .ecran.reduit .gratuit {
+    padding: 1px 8px;
   }
   .ecran.reduit .centre {
-    grid-column: 1;
-    grid-row: 1;
+    grid-area: gens;
     flex-direction: row;
     justify-content: flex-start;
-    overflow: hidden;
-  }
-  .ecran.reduit .tuiles {
-    overflow-x: auto;
+    align-self: end;
+    margin: 0;
   }
   .ecran.reduit .tuiles {
     flex-wrap: nowrap;
-    gap: 6px;
+    justify-content: flex-start;
+    gap: 4px;
     width: auto;
-    padding: 4px;
+    padding: 6px;
+    overflow-x: auto;
   }
   .ecran.reduit .tuile,
   .ecran.reduit .tuile.video {
-    width: 40px;
+    width: 32px;
     aspect-ratio: 1;
     border-radius: 50%;
   }
   .ecran.reduit .tuile:global([data-parle]) {
     box-shadow:
       0 0 0 2px var(--pc, var(--accent)),
-      0 0 12px 2px color-mix(in srgb, var(--pc, var(--accent)) 50%, transparent);
+      0 0 10px 2px color-mix(in srgb, var(--pc, var(--accent)) 50%, transparent);
   }
   .ecran.reduit .tuile :global(.avatar) {
-    --t: 40px !important;
+    --t: 32px !important;
   }
-  .ecran.reduit .nom,
-  .ecran.reduit .commandes,
-  .ecran.reduit .seul,
-  .ecran.reduit .appeles,
-  .ecran.reduit .avis {
+  .ecran.reduit .nom {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
-    pointer-events: none;
+  }
+  .ecran.reduit .commandes {
+    grid-area: cmd;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 0;
+  }
+  .ecran.reduit .cmd {
+    gap: 3px;
+    width: 54px;
+  }
+  .ecran.reduit .cmd :global(.ib) {
+    width: 40px;
+    height: 40px;
+  }
+  .ecran.reduit .lib {
+    font-size: 0.625rem;
   }
   .ecran.reduit .jauge {
     inset: auto 0 0;
