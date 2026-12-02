@@ -53,19 +53,26 @@ function chiffre(dl, nom, valeur) {
   dl.append(d);
 }
 
-// jauge : valeur face à son plafond. Au-delà de 80 % : ambre ; de 95 % : rouge (couleurs
-// du navigateur pour <meter>).
+// jauge : valeur face à son plafond. Au-delà de 80 % : ambre ; de 95 % : rouge. Largeur posée
+// par CSSOM (style.width), permis par la CSP, qui n'interdit que les attributs style.
 function jauge(parent, nom, valeur, max, texte) {
   const j = el('div', undefined, 'jauge');
   const l = el('div', undefined, 'ligne');
   l.append(el('span', nom), el('span', texte));
   j.append(l);
   if (max > 0) {
-    const m = document.createElement('meter');
-    m.min = 0; m.max = max; m.value = Math.min(valeur, max);
-    m.low = max * 0.8; m.high = max * 0.95; m.optimum = 0;
-    m.setAttribute('aria-label', nom);
-    j.append(m);
+    const r = Math.min(Math.max(valeur / max, 0), 1);
+    const b = el('div', undefined, 'barre-jauge ' + (r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok'));
+    b.setAttribute('role', 'meter');
+    b.setAttribute('aria-label', nom);
+    b.setAttribute('aria-valuemin', '0');
+    b.setAttribute('aria-valuemax', String(max));
+    b.setAttribute('aria-valuenow', String(Math.min(valeur, max)));
+    b.setAttribute('aria-valuetext', texte);
+    const f = el('div', undefined, 'rempli');
+    f.style.width = (r * 100).toFixed(1) + '%';
+    b.append(f);
+    j.append(b);
   }
   parent.append(j);
 }
@@ -80,15 +87,15 @@ function afficher(e) {
 
   const p = $('pastilles');
   vider(p);
-  p.append(el('li', 'Serveur en marche', 'ok'));
-  p.append(gele ? el('li', 'Créations gelées', 'attention') : el('li', 'Créations ouvertes', 'ok'));
+  p.append(el('li', 'Serveur en marche', 'badge ok'));
+  p.append(gele ? el('li', 'Créations gelées', 'badge attention') : el('li', 'Créations ouvertes', 'badge ok'));
   p.append(s.alerte_signalements
-    ? el('li', 'Signalements : 5 ou plus dans l’heure', 'attention')
-    : el('li', 'Signalements : pas d’alerte', 'ok'));
-  p.append(el('li', s.salon_actif ? 'Salon activé' : 'Salon désactivé'));
+    ? el('li', 'Signalements : 5 ou plus dans l’heure', 'badge grave')
+    : el('li', 'Signalements : pas d’alerte', 'badge ok'));
+  p.append(el('li', s.salon_actif ? 'Salon activé' : 'Salon désactivé', 'badge'));
   if (s.vidages_wal_rates > 0) {
     p.append(el('li', 'Vidages de la base ratés : ' + nombre.format(s.vidages_wal_rates) +
-      ' (un autre programme lit-il shares.db ?)', 'attention'));
+      ' (un autre programme lit-il shares.db ?)', 'badge attention'));
   }
 
   const d = $('sante');
@@ -157,10 +164,18 @@ function afficher(e) {
     nombre.format(u.lectures_en_cours) + ' / ' + nombre.format(c.lectures_max) + ' (pic ' + nombre.format(u.lectures_pic) + ')');
   compte(ch, 'Surveillances tenues', c.surveillances, c.surveillances_max);
   compte(ch, 'Appels disque en cours', c.appels_disque, c.appels_disque_max);
+  const sc = $('salons-charge');
+  vider(sc);
   if (e.salon) {
-    compte(ch, 'Connexions du salon', e.salon.connexions, c.websocket_max);
-    compte(ch, 'Salons vivants', e.salon.salons_vivants, e.salon.salons_max);
-    compte(ch, 'Trames du salon en mémoire', e.salon.trames_en_memoire, e.salon.trames_max);
+    compte(sc, 'Salons vivants', e.salon.salons_vivants, e.salon.salons_max);
+    compte(sc, 'Connexions du salon', e.salon.connexions, c.websocket_max);
+    compte(sc, 'Trames du salon en mémoire', e.salon.trames_en_memoire, e.salon.trames_max);
+    const sd = el('dl', undefined, 'faits');
+    fait(sd, 'Sièges occupés', nombre.format(e.salon.sieges_occupes));
+    fait(sd, 'Conversations en mémoire', octets(e.salon.octets_conversations));
+    fait(sd, 'Créés depuis le démarrage', nombre.format(u.salons_crees));
+    fait(sd, 'Entrées depuis le démarrage', nombre.format(u.entrees_salon));
+    sc.append(sd);
   }
   const cd = el('dl', undefined, 'faits');
   fait(cd, 'Octrois de lecture actifs', nombre.format(c.octrois_lecture));
@@ -194,9 +209,9 @@ function appels(e) {
   $('carte-appels').hidden = !s.salon_actif;
   const p = $('appels-pastilles');
   vider(p);
-  p.append(s.relais_turn ? el('li', 'Relais configuré', 'ok') : el('li', 'Relais non configuré'));
-  p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'ok')
-    : el('li', s.relais_turn ? 'Appels non proposés : paiement fermé' : 'Appels non proposés'));
+  p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
+  p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'badge ok')
+    : el('li', s.relais_turn ? 'Appels non proposés : paiement fermé' : 'Appels non proposés', 'badge'));
   const d = $('appels');
   vider(d);
   if (e.salon) fait(d, 'Salons aux appels ouverts', nombre.format(e.salon.salons_appels_ouverts));
@@ -210,6 +225,7 @@ function appels(e) {
 const PRESTATAIRES = [['crypto', 'Cryptomonnaie (OxaPay)']];
 
 function afficherPaiement(a) {
+  dernierPaiement = a;
   suspendues = a.ventes_suspendues;
   const p = $('pass');
   vider(p);
@@ -246,15 +262,17 @@ function afficherPaiement(a) {
     const tr = el('tr', undefined, x.webhooks_refuses > 0 || x.anomalies > 0 ? 'grave' : undefined);
     const th = el('th', nom);
     th.scope = 'row';
-    const etat = !x.configure ? 'non configuré' : (x.vendable ? 'vend' : 'webhooks seulement');
-    tr.append(th, el('td', etat), el('td', nombre.format(x.commandes), 'n'), el('td', nombre.format(x.paiements_credites), 'n'),
-      el('td', nombre.format(x.anomalies), 'n'), el('td', nombre.format(x.revocations), 'n'),
-      el('td', nombre.format(x.webhooks_refuses), 'n'));
+    const etat = cellule(undefined, undefined, 'État');
+    etat.append(!x.configure ? el('span', 'non configuré', 'badge') : (x.vendable ? el('span', 'vend', 'badge ok') : el('span', 'webhooks seulement', 'badge attention')));
+    tr.append(th, etat, cellule(nombre.format(x.commandes), 'n', 'Pages créées'), cellule(nombre.format(x.paiements_credites), 'n', 'Payés, crédités'),
+      cellule(nombre.format(x.anomalies), 'n', 'Anomalies'), cellule(nombre.format(x.revocations), 'n', 'Remboursés, litiges'),
+      cellule(nombre.format(x.webhooks_refuses), 'n', 'Webhooks refusés'));
     tb.append(tr);
   }
   $('revocations-main').textContent = 'Révocations à la main (shhdrop admin paiement revoquer) depuis le démarrage : ' +
     nombre.format(a.revocations_a_la_main) + '.';
   if (!armeVentes) boutonVentes();
+  majFeux();
 }
 
 function boutonVentes() {
@@ -280,7 +298,7 @@ function fermer(message) {
   echecs = 0;
   if (minuterie) { clearInterval(minuterie); minuterie = 0; }
   oublierLienOffert();
-  dernierEtat = null; jours = []; nbSignales = 0; tours = 0;
+  dernierEtat = null; dernierPaiement = null; jours = []; nbSignales = 0; tours = 0;
   $('tableau').hidden = true;
   $('perdu').hidden = true;
   $('entree').hidden = false;
@@ -484,15 +502,16 @@ function palier(p) { return p === 'confirme' ? 'Confirmé' : 'Récent'; }
 function sections(s) {
   salonsActifs = s.salon_actif;
   comptesActifs = !!s.comptes_actif;
-  for (const id of ['onglet-bannissements', 'onglet-comptes', 'bannissements', 'comptes', 'carte-bannir',
-    'carte-bannis', 'carte-comptes']) {
+  for (const id of ['nav-comptes', 'carte-bannir', 'carte-bannis', 'carte-comptes']) {
     $(id).hidden = !comptesActifs;
   }
+  $('nav-salons').hidden = !salonsActifs;
   $('carte-signales').hidden = !salonsActifs;
   paiementActif = !!s.paiement_actif;
-  for (const id of ['onglet-paiement', 'paiement', 'carte-pass', 'carte-jetons', 'carte-prestataires', 'action-ventes', 'carte-offerts']) {
+  for (const id of ['nav-paiement', 'carte-pass', 'carte-jetons', 'carte-prestataires', 'action-ventes', 'carte-offerts']) {
     $(id).hidden = !paiementActif;
   }
+  montrerVue();
 }
 
 // categories : tableau 10 lignes × partage / salon (compteurs en mémoire, depuis le démarrage).
@@ -590,7 +609,10 @@ async function chargerSignales() {
 
 function ligneSignale(s) {
   const li = el('li', undefined, s.categories[0] + s.categories[1] > 0 ? 'grave' : undefined);
-  li.append(el('p', resume(s.categories), 'tete'));
+  const tete = el('p', undefined, 'tete');
+  if (s.categories[0] + s.categories[1] > 0) tete.append(el('span', 'grave', 'badge grave'));
+  tete.append(el('span', resume(s.categories)));
+  li.append(tete);
   li.append(el('p', s.sieges + ' sur ' + s.places + ' places occupées · s’efface ' +
     (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans 6 à 24 h'), 'meta'));
   const c = s.createur;
@@ -684,8 +706,7 @@ function dansCinqAns() { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear
 function ligneBanni(b) {
   const li = el('li');
   const tete = el('p', undefined, 'tete');
-  tete.append(el('span', b.id, 'code'), document.createTextNode(' · '),
-    el('span', b.actif ? 'actif' : 'suspendu', b.actif ? 'etat-actif' : 'etat-suspendu'));
+  tete.append(el('span', b.id, 'code'), el('span', b.actif ? 'actif' : 'suspendu', b.actif ? 'badge grave' : 'badge attention'));
   li.append(tete);
   li.append(el('p', 'Du ' + dateFr(b.debut) + ' au ' + dateFr(b.jusqu) + ' · motif : ' + CATEGORIES[b.motif - 1] +
     ' · ' + b.salons_fermes + ' salon(s) fermé(s)', 'meta'));
@@ -794,7 +815,7 @@ function afficherComptes(a) {
 // de la page, jamais dans une variable, effacé par « Transmis », par une nouvelle création et à
 // la fermeture de la session. La liste ne reçoit que des empreintes.
 
-const ETATS_OFFERT = { actif: ['actif', 'etat-ok'], revoque: ['révoqué', 'etat-actif'], echu: ['échu', 'etat-echu'] };
+const ETATS_OFFERT = { actif: ['actif', 'badge ok'], revoque: ['révoqué', 'badge grave'], echu: ['échu', 'badge'] };
 
 // Noms des accès offerts : gardés sur le serveur avec l'accès (décision du propriétaire, 25
 // novembre), effacés avec lui. Avant, ils restaient dans ce navigateur (localStorage, clé
@@ -839,8 +860,8 @@ function ligneOffert(o) {
   const tete = el('p', undefined, 'tete');
   const [etat, classe] = ETATS_OFFERT[o.etat] || [o.etat, ''];
   const nom = typeof o.nom === 'string' ? o.nom : '';
-  if (nom) tete.append(el('span', nom, 'nom'), document.createTextNode(' · '));
-  tete.append(el('span', o.court, 'code'), document.createTextNode(' · '), el('span', etat, classe));
+  if (nom) tete.append(el('span', nom, 'nom'));
+  tete.append(el('span', o.court, 'code'), el('span', etat, classe || 'badge'));
   li.append(tete);
   // Révoqué : la fin a été ramenée au jour de la révocation (ligne purgée 31 jours après).
   const suite = o.etat === 'actif'
@@ -936,14 +957,16 @@ confirmer($('offrir-bouton'), 'offrir un accès Pro', async () => {
 $('offrir').addEventListener('submit', (ev) => { ev.preventDefault(); $('offrir-bouton').click(); });
 
 // ---------------------------------------------------------------------------------------
-// Accueil, alertes, courbes, erreurs et versions (D42-57). Tout vient de /api/state (résumé
-// recalculé une fois par minute), /api/history (90 jours, relu chaque minute) et /api/versions
-// (une fois). Les jours sont des entiers (minuit UTC en secondes) ; les courbes sont du SVG
-// dessiné ici, sans bibliothèque ni ressource externe.
+// Vue d'ensemble, alertes, feux, indicateurs, courbes, erreurs et versions (D42-57). Tout vient
+// de /api/state (résumé recalculé une fois par minute), /api/history (90 jours, relu chaque
+// minute) et /api/versions (une fois). Les jours sont des entiers (minuit UTC en secondes) ;
+// les courbes sont du SVG dessiné ici, sans bibliothèque ni ressource externe. Positions des
+// info-bulles : propriétés CSSOM (el.style.*), jamais d'attribut style (CSP sans style en ligne).
 
 const SVG = 'http://www.w3.org/2000/svg'; // espace de noms XML, jamais chargé
 let dernierEtat = null;
-let jours = []; // /api/history, du plus ancien au plus récent
+let dernierPaiement = null; // /api/payment, pour le feu des ventes
+let jours = []; // /api/history, du plus ancien au plus récent (90 jours, aujourd'hui compris)
 let periode = 30;
 let nbSignales = 0; // salons signalés en attente (liste de /api/reports)
 let tours = 0;
@@ -951,6 +974,7 @@ let tours = 0;
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 function euro(centimes) { return euros.format(centimes / 100); }
 function jourFr(s) { return new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+function jourLong(s) { return new Date(s * 1000).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 function heureFr(s) {
   return new Date(s * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
 }
@@ -958,6 +982,7 @@ function erreurs5xx(c) {
   return c.erreurs_5xx_partages + c.erreurs_5xx_salons + c.erreurs_5xx_compte + c.erreurs_5xx_paiement + c.erreurs_5xx_autres;
 }
 function passVendus(c) { return c.ventes_plus_mois + c.ventes_plus_an + c.ventes_pro_mois + c.ventes_pro_an; }
+const somme = (t) => t.reduce((a, b) => a + b, 0);
 
 const SALON = (s) => s.salon_actif, COMPTES = (s) => s.comptes_actif, PAIEMENT = (s) => s.paiement_actif;
 
@@ -984,11 +1009,11 @@ const INDICATEURS = [
   ['Pass Pro vendus, 1 an', (c) => c.ventes_pro_an, undefined, PAIEMENT],
   ['Signalements de partages', (c) => c.signalements_partage],
   ['Signalements de salons', (c) => c.signalements_salon, undefined, SALON],
-  ['Erreurs serveur (5xx)', erreurs5xx],
-  ['Refus par la limite de débit', (c) => c.refus_debit],
+  ['Erreurs serveur (5xx)', erreurs5xx, undefined, undefined, -1],
+  ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, -1],
 ];
 
-// Catégories d'« Erreurs et problèmes » : clé (nom JSON), libellé, condition.
+// Catégories d'« Erreurs » : clé (nom JSON), libellé, condition.
 const ERREURS = [
   ['erreurs_5xx_partages', 'Erreurs 5xx : partages'],
   ['erreurs_5xx_salons', 'Erreurs 5xx : salons', SALON],
@@ -1007,26 +1032,56 @@ const ERREURS = [
   ['refus_debit', 'Refus : limite de débit (429)'],
   ['refus_sortie', 'Refus : plafond de sortie d’un partage'],
 ];
+// Refus de débit et de sortie : le service qui se protège, pas une panne (hors du feu).
+const REFUS = new Set(['refus_debit', 'refus_sortie']);
 
-// Courbes : libellé, lecture d'un jour, format, condition.
+// Courbes de « Activité » : libellé, lecture d'un jour, format, condition, options
+// (barres : valeurs rares, un trait par jour ; parJour : moyenne au lieu du total).
 const COURBES = [
   ['Partages créés', (c) => c.partages_crees],
   ['Ouvertures', (c) => c.ouvertures],
   ['Volume chiffré reçu', (c) => c.octets_recus, octets],
   ['Volume chiffré servi', (c) => c.octets_servis, octets],
-  ['Expéditeurs distincts', (c) => c.expediteurs, undefined, undefined, true],
+  ['Expéditeurs distincts', (c) => c.expediteurs, undefined, undefined, { parJour: true }],
+  ['Salons créés', (c) => c.salons_crees, undefined, SALON, { barres: true }],
+  ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES, { barres: true }],
+  ['Pass vendus', passVendus, undefined, PAIEMENT, { barres: true }],
+  ['Chiffre d’affaires estimé', (c) => c.ca_estime, euro, PAIEMENT, { barres: true }],
+  ['Erreurs serveur (5xx)', erreurs5xx, undefined, undefined, { barres: true, mauvais: true }],
+  ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, { barres: true, mauvais: true }],
+];
+
+// Cartes d'indicateurs de la vue d'ensemble : libellé, lecture d'un jour, format, condition,
+// sens (1 : monter est bon ; -1 : monter est mauvais).
+const KPIS = [
+  ['Partages créés', (c) => c.partages_crees],
+  ['Ouvertures', (c) => c.ouvertures],
+  ['Volume chiffré reçu', (c) => c.octets_recus, octets],
   ['Salons créés', (c) => c.salons_crees, undefined, SALON],
-  ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES],
-  ['Pass vendus', passVendus, undefined, PAIEMENT],
+  ['Inscriptions', (c) => c.inscriptions, undefined, COMPTES],
   ['Chiffre d’affaires estimé', (c) => c.ca_estime, euro, PAIEMENT],
-  ['Erreurs serveur (5xx)', erreurs5xx],
-  ['Refus par la limite de débit', (c) => c.refus_debit],
 ];
 
 function evolution(a, b) {
   if (b === 0) return a === 0 ? '=' : 'nouveau';
   const p = Math.round((a - b) / b * 100);
   return (p > 0 ? '+' : '') + p + ' %';
+}
+
+// variation : pastille « ▲ +12 % » colorée selon que la hausse est bonne ou mauvaise ; le
+// sens est aussi dit par la flèche et le signe (pas par la couleur seule).
+function variation(a, b, sens) {
+  const t = evolution(a, b);
+  const fleche = a > b ? '▲ ' : a < b ? '▼ ' : '';
+  const v = el('span', fleche + t, 'variation');
+  if (a !== b) v.classList.add((a > b) === (sens !== -1) ? 'bonne' : 'mauvaise');
+  return v;
+}
+
+function cellule(texte, classe, etiquette) {
+  const td = el('td', texte, classe);
+  if (etiquette) td.dataset.l = etiquette;
+  return td;
 }
 
 function afficherAccueil(e) {
@@ -1037,20 +1092,22 @@ function afficherAccueil(e) {
   $('carte-ca').hidden = !h || !s.paiement_actif;
   majAlertes();
   afficherIndicateurs(e);
+  dessinerKpis();
   if (!h) return;
 
   const tb = $('resume');
   vider(tb);
-  for (const [nom, lire, format, si] of INDICATEURS) {
+  for (const [nom, lire, format, si, sens] of INDICATEURS) {
     if (si && !si(s)) continue;
     const f = format || ((n) => nombre.format(n));
     const a = lire(h.sept_jours), b = lire(h.sept_jours_avant);
     const tr = el('tr');
     const th = el('th', nom);
     th.scope = 'row';
-    const ev = el('td', evolution(a, b), 'n');
-    if (a > b) ev.classList.add('hausse'); else if (a < b) ev.classList.add('baisse');
-    tr.append(th, el('td', f(lire(h.aujourdhui)), 'n'), el('td', f(lire(h.hier)), 'n'), el('td', f(a), 'n'), el('td', f(b), 'n'), ev);
+    const ev = cellule(undefined, 'n', 'Évolution');
+    ev.append(variation(a, b, sens));
+    tr.append(th, cellule(f(lire(h.aujourdhui)), 'n', 'Aujourd’hui'), cellule(f(lire(h.hier)), 'n', 'Hier'),
+      cellule(f(a), 'n', '7 jours'), cellule(f(b), 'n', '7 jours d’avant'), ev);
     tb.append(tr);
   }
 
@@ -1073,11 +1130,15 @@ function afficherAccueil(e) {
   for (const [cle, nom, si] of ERREURS) {
     if (si && !si(s)) continue;
     const x = h.erreurs[cle];
-    const tr = el('tr', undefined, x.aujourdhui > 0 ? 'grave' : undefined);
+    const tr = el('tr', undefined, x.aujourdhui > 0 ? (REFUS.has(cle) ? 'surveiller' : 'grave') : undefined);
     const th = el('th', nom);
     th.scope = 'row';
-    tr.append(th, el('td', nombre.format(x.depuis_demarrage), 'n'), el('td', nombre.format(x.aujourdhui), 'n'),
-      el('td', nombre.format(h.sept_jours[cle]), 'n'), el('td', x.derniere_heure > 0 ? heureFr(x.derniere_heure) : '—', 'n'));
+    const auj = cellule(undefined, 'n', 'Aujourd’hui');
+    auj.append(x.aujourdhui > 0 ? el('span', nombre.format(x.aujourdhui), REFUS.has(cle) ? 'badge attention' : 'badge grave')
+      : el('span', '0', 'zero'));
+    tr.append(th, cellule(nombre.format(x.depuis_demarrage), 'n', 'Depuis le démarrage'), auj,
+      cellule(nombre.format(h.sept_jours[cle]), 'n', '7 jours'),
+      cellule(x.derniere_heure > 0 ? heureFr(x.derniere_heure) : '—', 'n', 'Dernière fois'));
     te.append(tr);
   }
 }
@@ -1098,10 +1159,10 @@ function afficherIndicateurs(e) {
     fait(d, 'Refus de débit / au plafond de sortie, aujourd’hui', nombre.format(h.aujourdhui.refus_debit) + ' / ' + nombre.format(h.aujourdhui.refus_sortie));
     fait(d, 'Erreurs 5xx aujourd’hui', nombre.format(erreurs5xx(h.aujourdhui)));
   }
-  fait(d, 'Erreurs 5xx depuis le démarrage', nombre.format((e.usage.erreurs_serveur || []).reduce((a, b) => a + b, 0)));
+  fait(d, 'Erreurs 5xx depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
   if (api.requetes_heure > 0) {
-    fait(d, 'Temps de réponse de l’API, dernière heure', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms en moyenne');
-    fait(d, '95 % des requêtes en moins de', api.latence_p95_us < 0 ? 'plus de 60 s' : nombre.format(api.latence_p95_us / 1000) + ' ms');
+    fait(d, 'Temps de réponse de l’API, dernière heure', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms en moyenne');
+    fait(d, '95 % des requêtes en moins de', api.latence_p95_us < 0 ? 'plus de 60 s' : nombre.format(api.latence_p95_us / 1000) + ' ms');
     fait(d, 'Requêtes mesurées (dernière heure)', nombre.format(api.requetes_heure));
   } else {
     fait(d, 'Temps de réponse de l’API', 'aucune requête dans l’heure');
@@ -1113,7 +1174,13 @@ function afficherIndicateurs(e) {
   fait(d, 'Dernière sauvegarde réussie', 'illisible ici : voir alerte.sh');
 }
 
-// majAlertes : bandeau en haut de page, depuis le dernier état et la liste des signalés.
+// categoriesDuJour : catégories d'erreurs (hors refus) qui ont compté aujourd'hui.
+function categoriesDuJour(h) {
+  return Object.entries(h.erreurs).filter(([cle, x]) => x.aujourdhui > 0 && !REFUS.has(cle)).length;
+}
+
+// majAlertes : bandeau en haut de page, feux et pastilles de la navigation, depuis le dernier
+// état, le dernier relevé du paiement et la liste des signalés.
 function majAlertes() {
   const e = dernierEtat;
   if (!e) return;
@@ -1124,85 +1191,332 @@ function majAlertes() {
     if (ancre) { const l = el('a', texte); l.href = ancre; li.append(l); } else li.textContent = texte;
     ul.append(li);
   };
-  if (e.alertes.disque_bas) a('Disque bas : moins de 10 % libre, ou plein dans moins de 14 jours.', true, '#etat');
-  if (nbSignales > 0) a(nombre.format(nbSignales) + ' salon(s) signalé(s) en attente d’une décision.', true, '#signalements');
-  if (s.alerte_signalements) a('5 signalements ou plus dans l’heure.', true, '#signalements');
+  if (e.alertes.disque_bas) a('Disque bas : moins de 10 % libre, ou plein dans moins de 14 jours.', true, '#ensemble');
+  if (nbSignales > 0) a(nombre.format(nbSignales) + ' salon(s) signalé(s) en attente d’une décision.', true, '#moderation');
+  if (s.alerte_signalements) a('5 signalements ou plus dans l’heure.', true, '#moderation');
   if (s.creations_gelees) a('Créations gelées : aucun nouveau partage ni salon.', false, '#actions');
   if (e.alertes.ventes_suspendues) a('Ventes suspendues jusqu’au prochain redémarrage.', false, '#actions');
   if (!h) a('Historique indisponible (stats.db).', false);
   else if (h.ecriture_ratee) a('Historique : le dernier relevé n’a pas pu écrire stats.db.', false);
   if (s.vidages_wal_rates > 0) a('Vidages de la base ratés : un autre programme lit-il shares.db ?', false, '#erreurs');
-  if (h) {
-    const n = Object.values(h.erreurs).filter((x) => x.aujourdhui > 0 && x !== h.erreurs.refus_debit && x !== h.erreurs.refus_sortie).length;
-    if (n > 0) a(n + ' catégorie(s) d’erreurs aujourd’hui.', false, '#erreurs');
-  }
+  const n = h ? categoriesDuJour(h) : 0;
+  if (n > 0) a(n + ' catégorie(s) d’erreurs aujourd’hui.', false, '#erreurs');
   ul.hidden = !ul.firstChild;
+  pastilleNav('nav-erreurs-n', n);
+  pastilleNav('nav-moderation-n', nbSignales);
+  majFeux();
 }
 
-function boutonsPeriode() {
-  const g = $('periodes');
-  vider(g);
-  for (const n of [7, 30, 90]) {
-    const b = el('button', n + ' jours');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(n === periode));
-    b.addEventListener('click', () => { periode = n; boutonsPeriode(); dessinerCourbes(); });
-    g.append(b);
+function pastilleNav(id, n) {
+  const p = $(id);
+  p.hidden = n === 0;
+  p.textContent = n > 0 ? nombre.format(n) : '';
+  p.setAttribute('aria-label', n > 0 ? nombre.format(n) + ' à voir' : '');
+}
+
+// Feux : vert (ok), orange (attention), rouge (grave), gris (sans objet). Toujours avec un mot.
+const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter', neutre: 'Sans objet' };
+
+function feuDisque(e) {
+  const st = e.stockage;
+  const occupe = st.disque_total > 0 ? (st.disque_total - st.disque_libre) / st.disque_total : 0;
+  const plafond = st.plafond > 0 ? st.utilise / st.plafond : 0;
+  const niveau = e.alertes.disque_bas ? 'grave' : (occupe >= 0.8 || plafond >= 0.8 ? 'attention' : 'ok');
+  return ['Disque', niveau, octets(st.disque_libre) + ' libres', '#ensemble'];
+}
+
+function feuMemoire(e) {
+  const m = e.memoire;
+  if (!(m.limite > 0)) return ['Mémoire', 'ok', octets(m.utilisee) + ', sans limite', '#ensemble'];
+  const r = m.utilisee / m.limite;
+  return ['Mémoire', r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok', pourcent(m.utilisee, m.limite) + ' de la limite', '#ensemble'];
+}
+
+function feuErreurs(e) {
+  const h = e.historique;
+  if (!h) return ['Erreurs', e.sante.vidages_wal_rates > 0 ? 'attention' : 'neutre', 'historique indisponible', '#erreurs'];
+  const cinq = erreurs5xx(h.aujourdhui), n = categoriesDuJour(h);
+  const niveau = cinq >= 10 || h.aujourdhui.paniques > 0 ? 'grave'
+    : (n > 0 || e.sante.vidages_wal_rates > 0 || h.ecriture_ratee ? 'attention' : 'ok');
+  return ['Erreurs', niveau, n === 0 ? 'aucune aujourd’hui' : nombre.format(cinq) + ' 5xx, ' + n + ' catégorie(s)', '#erreurs'];
+}
+
+function feuVentes(e) {
+  if (!e.sante.paiement_actif) return ['Ventes', 'neutre', 'paiement désactivé', '#paiement'];
+  const a = dernierPaiement;
+  if (!a) return ['Ventes', 'neutre', 'lecture en cours', '#paiement'];
+  if (a.anomalies_gardees > 0 || a.crypto.anomalies > 0 || a.crypto.webhooks_refuses > 0) {
+    return ['Ventes', 'grave', 'anomalie ou webhook refusé', '#paiement'];
   }
+  if (a.ventes_suspendues) return ['Ventes', 'attention', 'suspendues', '#actions'];
+  if (!a.crypto.configure) return ['Ventes', 'neutre', 'clé marchand non posée', '#paiement'];
+  if (!a.crypto.vendable) return ['Ventes', 'attention', 'webhooks seulement', '#paiement'];
+  return ['Ventes', 'ok', 'ouvertes', '#paiement'];
 }
 
-// courbe : barres d'une valeur par jour (un trait par jour, de la plus ancienne à aujourd'hui).
-// parJour : valeur qui ne s'additionne pas d'un jour à l'autre (expéditeurs distincts) : la
-// moyenne par jour remplace le total.
-function courbe(nom, lire, format, js, parJour) {
-  const f = format || ((n) => nombre.format(n));
-  const vals = js.map(lire);
-  const max = Math.max(0, ...vals), total = vals.reduce((a, b) => a + b, 0);
-  const d = el('div', undefined, 'courbe');
-  const l = el('div', undefined, 'ligne');
-  l.append(el('span', nom), el('span', parJour ? 'moyenne ' + f(Math.round(total / js.length)) + ' / jour' : 'total ' + f(total)));
-  d.append(l);
-  const W = js.length * 10, H = 100;
+function feuModeration(e) {
+  if (nbSignales > 0 || e.sante.alerte_signalements) {
+    return ['Modération', 'grave', nbSignales > 0 ? nombre.format(nbSignales) + ' salon(s) signalé(s)' : '5 signalements dans l’heure', '#moderation'];
+  }
+  return ['Modération', 'ok', 'rien en attente', '#moderation'];
+}
+
+function majFeux() {
+  const e = dernierEtat;
+  if (!e) return;
+  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e)];
+  const ul = $('feux');
+  vider(ul);
+  for (const [nom, niveau, detail, ancre] of feux) {
+    const li = el('li', undefined, 'feu ' + niveau);
+    const a = el('a');
+    a.href = ancre;
+    a.append(el('span', undefined, 'lampe'), el('span', nom, 'feu-nom'), el('span', NIVEAUX[niveau], 'feu-niveau'), el('span', detail, 'feu-detail'));
+    li.append(a);
+    ul.append(li);
+  }
+  const rouges = feux.filter((f) => f[1] === 'grave').length, oranges = feux.filter((f) => f[1] === 'attention').length;
+  const v = $('pouls-verdict');
+  v.className = 'verdict ' + (rouges ? 'grave' : oranges ? 'attention' : 'ok');
+  v.textContent = rouges ? (rouges === 1 ? 'Un point à traiter' : rouges + ' points à traiter')
+    : oranges ? (oranges === 1 ? 'Un point à surveiller' : oranges + ' points à surveiller')
+      : (e.sante.creations_gelees ? 'Tout va bien, créations gelées' : 'Tout va bien');
+}
+
+// ----- Indicateurs (cartes) -----
+
+// fenetres : la période choisie et celle d'avant (null si l'historique n'est pas assez long :
+// 90 jours ne laissent pas de période d'avant pour 90).
+function fenetres() {
+  const js = jours.slice(-periode);
+  const avant = jours.length >= 2 * periode ? jours.slice(-2 * periode, -periode) : null;
+  return [js, avant];
+}
+
+function kpi(nom, valeur, vals, pied, sens) {
+  const k = el('div', undefined, 'kpi');
+  k.append(el('p', nom, 'kpi-nom'), el('p', valeur, 'kpi-valeur'));
+  const p = el('div', undefined, 'kpi-pied');
+  for (const x of pied) p.append(x);
+  k.append(p);
+  k.append(etincelle(vals, sens === -1));
+  return k;
+}
+
+function dessinerKpis() {
+  const box = $('kpis');
+  const e = dernierEtat;
+  vider(box);
+  if (!e || !e.historique) return;
+  const s = e.sante, h = e.historique;
+  const [js, avant] = fenetres();
+  $('kpis-note').textContent = jours.length
+    ? 'Sur les ' + periode + ' derniers jours UTC, aujourd’hui compris jusqu’au dernier relevé'
+      + (avant ? ', comparés aux ' + periode + ' jours d’avant.' : ' ; l’historique rendu (90 jours) ne laisse pas de période d’avant à comparer.')
+    : 'Courbes en cours de lecture.';
+  if (!jours.length) return;
+  for (const [nom, lire, format, si] of KPIS) {
+    if (si && !si(s)) continue;
+    const f = format || ((n) => nombre.format(n));
+    const vals = js.map(lire), total = somme(vals);
+    const pied = [];
+    if (avant) {
+      pied.push(variation(total, somme(avant.map(lire)), 1), el('span', 'vs ' + periode + ' j d’avant', 'kpi-ref'));
+    } else pied.push(el('span', 'aujourd’hui ' + f(lire(h.aujourdhui)), 'kpi-ref'));
+    box.append(kpi(nom, f(total), vals, pied, 1));
+  }
+  // Erreurs du jour : aujourd'hui face à hier (une hausse est mauvaise).
+  const auj = erreurs5xx(h.aujourdhui), hier = erreurs5xx(h.hier);
+  const k = kpi('Erreurs serveur aujourd’hui', nombre.format(auj), js.map(erreurs5xx),
+    [variation(auj, hier, -1), el('span', 'hier ' + nombre.format(hier), 'kpi-ref')], -1);
+  if (auj > 0) k.classList.add('alerte');
+  box.append(k);
+}
+
+// etincelle : petite courbe sans axe, décorative (la valeur est écrite à côté).
+function etincelle(vals, mauvais) {
+  const W = 100, H = 30;
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
   svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', nom + ' par jour, ' + js.length + ' jours : ' + (parJour ? '' : 'total ' + f(total) + ', ') + 'au plus ' + f(max) + ' un jour');
-  const axe = document.createElementNS(SVG, 'line');
-  axe.setAttribute('x1', '0'); axe.setAttribute('x2', String(W)); axe.setAttribute('y1', String(H - 0.5)); axe.setAttribute('y2', String(H - 0.5));
-  axe.setAttribute('class', 'axe');
-  svg.append(axe);
-  js.forEach((j, i) => {
-    const v = vals[i];
-    const hBar = max > 0 ? Math.max(v > 0 ? 2 : 1, v / max * (H - 4)) : 1;
-    const r = document.createElementNS(SVG, 'rect');
-    r.setAttribute('x', String(i * 10 + 1));
-    r.setAttribute('width', '8');
-    r.setAttribute('y', String(H - hBar));
-    r.setAttribute('height', String(hBar));
-    r.setAttribute('class', v > 0 ? 'barre' : 'zero');
-    const t = document.createElementNS(SVG, 'title');
-    t.textContent = jourFr(j.jour) + ' : ' + f(v);
-    r.append(t);
-    svg.append(r);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'etincelle' + (mauvais ? ' mauvais' : ''));
+  if (vals.length < 2) return svg;
+  const max = Math.max(1, ...vals);
+  const pts = vals.map((v, i) => [i / (vals.length - 1) * W, H - 1 - v / max * (H - 3)]);
+  const ligne = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' ');
+  svg.append(chemin(ligne + ' L' + W + ' ' + H + ' L0 ' + H + ' Z', 'aire'), chemin(ligne, 'trait'));
+  return svg;
+}
+
+function chemin(d, classe) {
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', d);
+  p.setAttribute('class', classe);
+  p.setAttribute('vector-effect', 'non-scaling-stroke');
+  return p;
+}
+
+// ----- Courbes -----
+
+// arrondi : plafond « rond » de l'axe (1, 2, 2,5, 5 × 10^n), pour des graduations lisibles.
+function arrondi(m) {
+  if (m <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(m)));
+  for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= m) return k * p;
+  return 10 * p;
+}
+
+function boutonsPeriode() {
+  for (const id of ['periodes', 'periodes-2']) {
+    const g = $(id);
+    if (!g) continue;
+    vider(g);
+    for (const n of [7, 30, 90]) {
+      const b = el('button', n + ' jours');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(n === periode));
+      b.addEventListener('click', () => { periode = n; boutonsPeriode(); dessinerCourbes(); dessinerKpis(); });
+      g.append(b);
+    }
+  }
+}
+
+// courbe : une valeur par jour, de la plus ancienne à aujourd'hui. Aire et trait, ou barres
+// pour les valeurs rares ; période d'avant en pointillés quand elle existe. parJour : valeur
+// qui ne s'additionne pas d'un jour à l'autre (expéditeurs distincts) : moyenne par jour.
+function courbe(nom, lire, format, js, opts, avant) {
+  const o = opts || {};
+  const f = format || ((n) => nombre.format(n));
+  const vals = js.map(lire), prec = avant ? avant.map(lire) : null;
+  const total = somme(vals), max = Math.max(0, ...vals);
+  const haut = arrondi(Math.max(max, prec ? Math.max(0, ...prec) : 0));
+  const n = js.length, W = 600, H = 200;
+
+  const d = el('figure', undefined, 'courbe' + (o.mauvais ? ' mauvais' : ''));
+  const t = el('figcaption', undefined, 'courbe-tete');
+  t.append(el('span', nom, 'courbe-nom'), el('span', o.parJour ? f(Math.round(total / n)) + ' / jour en moyenne' : f(total), 'courbe-total'));
+  d.append(t);
+
+  const zone = el('div', undefined, 'zone');
+  zone.tabIndex = 0;
+  zone.setAttribute('role', 'img');
+  zone.setAttribute('aria-label', nom + ' par jour, ' + n + ' jours : ' + (o.parJour ? '' : 'total ' + f(total) + ', ') +
+    'au plus ' + f(max) + ' un jour. Flèches gauche et droite : valeur de chaque jour.');
+  const graduations = el('div', undefined, 'graduations');
+  graduations.setAttribute('aria-hidden', 'true');
+  // Moitié non entière d'un compte (« 0,5 erreur ») : pas de graduation du milieu.
+  graduations.append(el('span', f(haut)), el('span', format || Number.isInteger(haut / 2) ? f(haut / 2) : ''), el('span', '0'));
+  zone.append(graduations);
+
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const y of [0, H / 2, H]) {
+    const g = document.createElementNS(SVG, 'line');
+    g.setAttribute('x1', '0'); g.setAttribute('x2', String(W));
+    g.setAttribute('y1', String(y === H ? H - 0.5 : y + 0.5)); g.setAttribute('y2', String(y === H ? H - 0.5 : y + 0.5));
+    g.setAttribute('class', y === H ? 'base' : 'grille');
+    g.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(g);
+  }
+  const y = (v) => H - v / haut * (H - 2);
+  const x = o.barres ? (i) => (i + 0.5) * W / n : (i) => (n === 1 ? W / 2 : i / (n - 1) * W);
+  const barres = [];
+  if (o.barres) {
+    const l = Math.max(1, W / n * 0.62);
+    vals.forEach((v, i) => {
+      const hb = v > 0 ? Math.max(3, H - y(v)) : 0;
+      const r = document.createElementNS(SVG, 'rect');
+      r.setAttribute('x', (x(i) - l / 2).toFixed(2));
+      r.setAttribute('width', l.toFixed(2));
+      r.setAttribute('y', (H - hb).toFixed(2));
+      r.setAttribute('height', hb.toFixed(2));
+      r.setAttribute('rx', '1.5');
+      r.setAttribute('class', 'barre');
+      svg.append(r);
+      barres.push(r);
+    });
+  } else {
+    if (prec) svg.append(chemin(prec.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(v).toFixed(2)).join(' '), 'avant'));
+    const ligne = vals.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(v).toFixed(2)).join(' ');
+    svg.append(chemin(ligne + ' L' + x(n - 1).toFixed(2) + ' ' + H + ' L' + x(0).toFixed(2) + ' ' + H + ' Z', 'aire'), chemin(ligne, 'trait'));
+  }
+  const guide = document.createElementNS(SVG, 'line');
+  guide.setAttribute('y1', '0'); guide.setAttribute('y2', String(H));
+  guide.setAttribute('class', 'guide');
+  guide.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(guide);
+  zone.append(svg);
+
+  const point = el('span', undefined, 'point-courbe');
+  const bulle = el('div', undefined, 'bulle');
+  point.setAttribute('aria-hidden', 'true');
+  bulle.setAttribute('aria-hidden', 'true');
+  zone.append(point, bulle);
+
+  let actif = -1;
+  const montrer = (i) => {
+    actif = Math.max(0, Math.min(n - 1, i));
+    const px = x(actif) / W * 100;
+    guide.setAttribute('x1', x(actif).toFixed(2)); guide.setAttribute('x2', x(actif).toFixed(2));
+    zone.classList.add('survol');
+    barres.forEach((b, j) => b.classList.toggle('actif', j === actif));
+    point.hidden = !!o.barres;
+    point.style.left = px + '%';
+    point.style.top = (y(vals[actif]) / H * 100) + '%';
+    vider(bulle);
+    bulle.append(el('span', jourLong(js[actif].jour), 'bulle-jour'), el('span', f(vals[actif]), 'bulle-valeur'));
+    if (prec) bulle.append(el('span', 'période d’avant : ' + f(prec[actif]), 'bulle-avant'));
+    bulle.style.left = px + '%';
+    bulle.classList.toggle('droite', px > 55);
+  };
+  const cacher = () => { actif = -1; zone.classList.remove('survol'); barres.forEach((b) => b.classList.remove('actif')); };
+  zone.addEventListener('pointermove', (ev) => {
+    const r = zone.getBoundingClientRect();
+    const u = (ev.clientX - r.left) / r.width;
+    montrer(o.barres ? Math.floor(u * n) : Math.round(u * (n - 1)));
   });
-  d.append(svg);
+  zone.addEventListener('pointerleave', cacher);
+  zone.addEventListener('focus', () => montrer(n - 1));
+  zone.addEventListener('blur', cacher);
+  zone.addEventListener('keydown', (ev) => {
+    const pas = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+    if (pas) { ev.preventDefault(); montrer((actif < 0 ? n - 1 : actif) + pas); }
+    else if (ev.key === 'Home') { ev.preventDefault(); montrer(0); }
+    else if (ev.key === 'End') { ev.preventDefault(); montrer(n - 1); }
+  });
+  d.append(zone);
+
   const b = el('div', undefined, 'bornes');
-  b.append(el('span', jourFr(js[0].jour)), el('span', 'max ' + f(max)), el('span', jourFr(js[js.length - 1].jour)));
+  b.setAttribute('aria-hidden', 'true');
+  b.append(el('span', jourFr(js[0].jour)), el('span', jourFr(js[Math.floor((n - 1) / 2)].jour)), el('span', jourFr(js[n - 1].jour)));
   d.append(b);
+  if (prec) {
+    const leg = el('p', undefined, 'legende-courbe');
+    leg.append(el('span', 'cette période', 'cle-trait'), el('span', 'période d’avant', 'cle-avant'));
+    d.append(leg);
+  }
   return d;
 }
 
 function dessinerCourbes() {
-  const c = $('courbes');
+  const c = $('courbes'), p = $('principale');
   vider(c);
+  vider(p);
   const s = dernierEtat && dernierEtat.sante;
-  if (!s || jours.length === 0) { c.append(el('p', 'Historique indisponible.', 'note')); return; }
-  const js = jours.slice(-periode);
-  for (const [nom, lire, format, si, parJour] of COURBES) {
+  if (!s || jours.length === 0) {
+    c.append(el('p', 'Historique indisponible.', 'note'));
+    p.append(el('p', 'Historique indisponible.', 'note'));
+    return;
+  }
+  const [js, avant] = fenetres();
+  p.append(courbe('Partages créés par jour', (x) => x.partages_crees, undefined, js, {}, avant));
+  for (const [nom, lire, format, si, opts] of COURBES) {
     if (si && !si(s)) continue;
-    c.append(courbe(nom, lire, format, js, parJour));
+    c.append(courbe(nom, lire, format, js, opts, opts && opts.barres ? null : avant));
   }
 }
 
@@ -1211,6 +1525,7 @@ async function chargerHistorique() {
   if (!r) return;
   jours = r.ok && r.json && Array.isArray(r.json.jours) ? r.json.jours : [];
   dessinerCourbes();
+  dessinerKpis();
 }
 
 async function chargerVersions() {
@@ -1231,5 +1546,38 @@ async function chargerVersions() {
     tb.append(tr);
   }
 }
+
+// ----- Navigation : une section à la fois, choisie par l'ancre de l'adresse (#activite…). -----
+
+const VUES = ['ensemble', 'activite', 'erreurs', 'salons', 'comptes', 'paiement', 'moderation', 'actions', 'versions'];
+
+function disponible(v) {
+  if (v === 'salons') return salonsActifs;
+  if (v === 'comptes') return comptesActifs;
+  if (v === 'paiement') return paiementActif;
+  return true;
+}
+
+function vueCourante() {
+  const v = location.hash.slice(1);
+  return VUES.includes(v) && disponible(v) ? v : 'ensemble';
+}
+
+function montrerVue() {
+  const v = vueCourante();
+  for (const x of VUES) $('s-' + x).hidden = x !== v;
+  for (const a of document.querySelectorAll('.nav a')) {
+    if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+addEventListener('hashchange', () => {
+  montrerVue();
+  scrollTo(0, 0);
+  const h = $('s-' + vueCourante()).querySelector('h2');
+  h.tabIndex = -1;
+  h.focus({ preventScroll: true });
+});
 
 boutonsPeriode();
