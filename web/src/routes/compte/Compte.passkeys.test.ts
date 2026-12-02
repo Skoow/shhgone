@@ -265,20 +265,21 @@ describe("passkeys sur ordinateur", () => {
     C.ajouterPasskey.mockResolvedValue("sans_prf");
     await monter(Compte);
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Scannez-le avec l'appareil photo de votre téléphone, puis confirmez sur le téléphone.");
+    expect(texte()).toContain("Scannez-le avec l'appareil photo de votre téléphone, puis confirmez sur le téléphone ; gardez le Bluetooth activé sur les deux appareils."); // espace fine ramenée à une espace par texte()
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
     expect(texte()).toContain("Téléphone ajouté.");
     expect(texte()).toContain("Votre téléphone n'a pas transmis de quoi ouvrir vos données.");
   });
 
-  it("« Ajouter une passkey sur cet ordinateur » : parcours local, nom vide (nom d'appareil par défaut)", async () => {
+  it("D42-59 : plus d'ajout « sur cet ordinateur » ; « Ajouter mon téléphone » est le seul ajout proposé", async () => {
     await monter(Compte);
-    await presser("Ajouter une passkey sur cet ordinateur");
-    expect(texte()).not.toContain("Scannez-le");
-    await presser("Créer la passkey");
-    expect(C.ajouterPasskey).toHaveBeenCalledWith("", "local");
-    expect(texte()).toContain("Passkey ajoutée.");
+    expect(() => bouton("Ajouter une passkey sur cet ordinateur")).toThrow();
+    expect(() => bouton("Ajouter une passkey")).toThrow();
+    expect(bouton("Ajouter mon téléphone")).toBeTruthy();
+    await presser("Ajouter mon téléphone");
+    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
+    expect(texte()).toContain("gardez le Bluetooth activé sur les deux appareils");
   });
 });
 

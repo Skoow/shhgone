@@ -82,7 +82,7 @@ async function authentificateur(page: Page, prf: boolean): Promise<{ cdp: CDPSes
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: prf },
+    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: base.info().project.use.isMobile ? "internal" : "usb" /* ordinateur : authentificateur externe (D42-59, passkey créée sur le téléphone, cross-platform) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: prf },
   });
   return { cdp, id: authenticatorId };
 }
@@ -93,7 +93,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, rester = fal
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 }); // preuve anti-robot et cérémonie chargées
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec cet ordinateur")).click();
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-pas-encore]")).toHaveText("Le compte n'existe qu'après « Terminer ».");
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
@@ -113,7 +113,7 @@ async function inscrire(page: Page, origin: string, pseudo: string, rester = fal
 async function connecter(page: Page, origin: string): Promise<"ouvert" | "cle"> {
   await page.goto(origin + "/account/sign-in");
   await expect(titre(page, "Se connecter")).toBeVisible();
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
   const cle = page.locator("[data-repli]");
   await expect(connecte(page).or(cle)).toBeVisible({ timeout: 30_000 });
   return (await cle.isVisible()) ? "cle" : "ouvert";
@@ -161,6 +161,37 @@ test("inscription, déconnexion, connexion en un clic ; session oubliée au rech
     expect(r.body, r.url).not.toMatch(/"results"|hmacGetSecret/);
     expect(findIn(Buffer.from(r.body), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
   }
+});
+
+// D42-59 (2 décembre) : sur ordinateur, la passkey du compte est toujours créée sur le téléphone
+// (QR du navigateur) : options `authenticatorAttachment: "cross-platform"` et `hints: ["hybrid"]`,
+// aucun choix « Créer avec cet ordinateur ». Téléphone : options inchangées (ni indice ni attachement).
+// Le vrai QR et le vrai téléphone ne se testent pas ici (authentificateur virtuel) : passage manuel.
+test("inscription : sur ordinateur, passkey demandée au téléphone (cross-platform, indice hybrid) ; sur téléphone, options inchangées", async ({ page, shh, isMobile }) => {
+  await page.context().addInitScript(() => {
+    const c = navigator.credentials;
+    if (!c) return;
+    const create = c.create.bind(c);
+    c.create = async (o?: CredentialCreationOptions) => {
+      const pk = o?.publicKey as (PublicKeyCredentialCreationOptions & { hints?: string[] }) | undefined;
+      sessionStorage.setItem("test-options", JSON.stringify({ attachement: pk?.authenticatorSelection?.authenticatorAttachment ?? null, indices: pk?.hints ?? null }));
+      return create(o);
+    };
+  });
+  await authentificateur(page, true);
+  await page.goto(shh.origin + "/account/sign-up");
+  await expect(titre(page, "Créer un compte")).toBeVisible();
+  await expect(bouton(page, "Créer avec cet ordinateur")).toHaveCount(0);
+  if (isMobile) await expect(page.locator("[data-indice-qr]")).toHaveCount(0);
+  else {
+    await expect(page.locator("[data-indice-titre]")).toHaveText("Scannez le code avec l'appareil photo de votre téléphone");
+    await expect(page.locator("[data-indice-qr]")).toContainText("Bluetooth");
+  }
+  await inscrire(page, shh.origin, `Tel${randomBytes(3).toString("hex")}`);
+  const o = JSON.parse((await page.evaluate(() => sessionStorage.getItem("test-options"))) ?? "{}") as { attachement: string | null; indices: string[] | null };
+  expect(o).toEqual(isMobile ? { attachement: null, indices: null } : { attachement: "cross-platform", indices: ["hybrid"] });
+  // Passkey externe (le téléphone) : aucune offre « Ajouter mon téléphone » après la création.
+  await expect(page.locator("[data-ajout-telephone]")).toHaveCount(0);
 });
 
 test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal recopiée refusée ; rappel dû 6 mois après, bandeau, puis plus après vérification", async ({ page, shh, requetes }) => {
@@ -231,9 +262,10 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.getByText("Clé mal recopiée : vérifiez chaque groupe.")).toBeVisible();
     await champ(p2, "Clé de récupération").fill(cle.toLowerCase().replaceAll("-", " "));
     await bouton(p2, "Ouvrir").click();
-    await expect(titre(p2, "Créez une passkey sur cet appareil")).toBeVisible({ timeout: 30_000 });
+    // Ordinateur (D42-59) : la passkey est créée sur le téléphone (QR), jamais sur l'ordinateur.
+    await expect(titre(p2, info.project.use.isMobile ? "Créez une passkey sur cet appareil" : "Créez une passkey sur votre téléphone")).toBeVisible({ timeout: 30_000 });
     await bouton(p2, "Créer la passkey").click();
-    await expect(p2.getByText("Passkey ajoutée.").first()).toBeVisible({ timeout: 30_000 });
+    await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
     await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
     await parametres(p2, shh.origin);
     const pks = p2.getByRole("region", { name: "Passkeys" }).locator("li");
@@ -265,7 +297,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await ctx.close();
   }
   await page.goto(shh.origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
   await expect(page.getByText("Cette passkey n'est liée à aucun compte.")).toBeVisible({ timeout: 30_000 });
 });
 
@@ -295,7 +327,8 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   await crochetPrf(page.context());
   await authentificateur(page, false);
   const cle = await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
-  await expect(page.locator("[data-cle-locale]")).toContainText("vos données s'ouvrent grâce à une clé gardée ici");
+  // Téléphone : « vos données s'ouvrent grâce à une clé gardée ici » ; ordinateur (passkey du téléphone, D42-59) : « elles s'ouvrent grâce à une clé gardée ici ».
+  await expect(page.locator("[data-cle-locale]")).toContainText(/s'ouvrent grâce à une clé gardée ici/);
   await page.reload();
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   await parametres(page, shh.origin);
@@ -325,10 +358,10 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprimez aussi la passkey « ${pseudo} »`);
   await page.goto(shh.origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")).click();
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
   // signalUnknownCredential a pu faire oublier la passkey à l'authentificateur : soit aucune passkey,
   // soit « liée à aucun compte » ; dans les deux cas, rien ne s'ouvre.
-  await expect(page.getByText("Cette passkey n'est liée à aucun compte.").or(bouton(page, "Se connecter avec une passkey").or(bouton(page, "Utiliser une passkey de cet ordinateur")))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Cette passkey n'est liée à aucun compte.").or(bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")))).toBeVisible({ timeout: 30_000 });
   await expect(connecte(page)).toHaveCount(0);
   for (const r of requetes) expect(r.body, r.url).not.toMatch(/"results"|hmacGetSecret/);
   expect(scanDir(dir, reperes)).toEqual([]);
@@ -348,8 +381,9 @@ function preuveDe(body: string): { took: number; niveau: number } {
 
 // Décision du 26 novembre : anti-robot ALTCHA sur la création de compte (inscription/debut, avant le
 // geste), la connexion (connexion/fin, après le geste) et la récupération (recup) ; temps de calcul
-// mesurés tels quels, puis avec le processeur ralenti 4 fois (téléphone moyen). Sur ordinateur, le
-// chemin « cet ordinateur » qui a servi est ensuite proposé d'abord.
+// mesurés tels quels, puis avec le processeur ralenti 4 fois (téléphone moyen). Sur ordinateur, la
+// passkey est créée sur le téléphone (D42-59) : la connexion propose ensuite le téléphone d'abord
+// (QR expliqué), « cet ordinateur » en second.
 for (const ralenti of [1, 4]) {
   test(`anti-robot du compte : preuve jointe, calculée avant le geste (processeur ×${ralenti})`, async ({ page, shh, requetes, isMobile }) => {
     await crochetPrf(page.context());
@@ -357,17 +391,18 @@ for (const ralenti of [1, 4]) {
     if (ralenti > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: ralenti });
     const cle = await inscrire(page, shh.origin, `Ana${randomBytes(3).toString("hex")}`);
     if (!isMobile) {
-      // Page rechargée (session en mémoire seulement : oubliée) ; « cet ordinateur », qui a servi, d'abord.
+      // Page rechargée (session en mémoire seulement : oubliée) ; le téléphone, qui a servi, d'abord.
       await page.goto(shh.origin + "/account/sign-in");
-      await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveAttribute("type", "submit");
-      await expect(page.locator("[data-indice-qr]")).toHaveCount(0);
+      await expect(bouton(page, "Se connecter avec mon téléphone")).toHaveAttribute("type", "submit");
+      await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveAttribute("type", "button");
+      await expect(page.locator("[data-indice-qr]")).toBeVisible();
     } else await deconnecter(page, shh.origin);
     expect(await connecter(page, shh.origin)).toBe("ouvert");
     await deconnecter(page, shh.origin);
     await page.goto(shh.origin + "/account/recovery");
     await champ(page, "Clé de récupération").fill(cle);
     await bouton(page, "Ouvrir").click();
-    await expect(titre(page, "Créez une passkey sur cet appareil")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, isMobile ? "Créez une passkey sur cet appareil" : "Créez une passkey sur votre téléphone")).toBeVisible({ timeout: 30_000 });
     const de = (fin: string) => requetes.filter((r) => new URL(r.url).pathname === "/api/account/" + fin).map((r) => preuveDe(r.body));
     const [ins, cx, rc] = [de("signup/begin"), de("signin/finish"), de("recovery")];
     expect(ins.length).toBeGreaterThanOrEqual(1);

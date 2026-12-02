@@ -1205,7 +1205,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         id: "compte",
         h: "Si vous créez un compte (pour créer des salons)",
         list: [
-          "Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey : votre téléphone, votre ordinateur ou votre gestionnaire de mots de passe vous reconnaît. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
+          "Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey : votre téléphone (ou son gestionnaire de mots de passe) vous reconnaît. Depuis un ordinateur, la passkey est créée sur votre téléphone, par un QR code. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Pour chaque passkey, nous gardons sa clé publique, son identifiant, le mois de son ajout et si elle peut se synchroniser entre vos appareils ; jamais le modèle de votre gestionnaire. Avec l'identifiant tiré au hasard du compte, ce sont des données pseudonymes : elles ne disent pas qui vous êtes, mais restent des données personnelles.",
           "Votre clé de récupération ne quitte jamais votre appareil : le serveur garde seulement un code à sens unique tiré d'elle, qui retrouve le compte quand vous la tapez, et jamais de quoi ouvrir vos données.",
           "Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique.",
@@ -1282,7 +1282,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         id: "compte",
         h: "If you create an account (to create rooms)",
         list: [
-          "To create a room, an account with neither email nor password, using a passkey: your phone, your computer or your password manager recognises you. We ask for no address, no phone number and no name.",
+          "To create a room, an account with neither email nor password, using a passkey: your phone (or its password manager) recognises you. From a computer, the passkey is created on your phone, through a QR code. We ask for no address, no phone number and no name.",
           "For each passkey, we keep its public key, its identifier, the month it was added and whether it can sync between your devices; never the model of your password manager. With the account's random identifier, this is pseudonymous data: it does not say who you are, but it is still personal data.",
           "Your recovery key never leaves your device: the server keeps only a one-way code derived from it, which finds the account when you type it, and never anything that opens your data.",
           "Your nickname, your photo and your plan are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code.",

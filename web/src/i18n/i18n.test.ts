@@ -76,7 +76,7 @@ describe("dictionnaires", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
       "account.signup.title": "Créer un compte",
-      "account.signup.sub": "Sans e-mail ni mot de passe. Votre téléphone ou votre ordinateur vous reconnaît.",
+      "account.signup.sub": "Sans e-mail ni mot de passe. Votre téléphone vous reconnaît.",
       "account.signup.passkey": "Créer avec une passkey",
       "account.signup.have": "J'ai déjà un compte",
       "account.second.body": "Une deuxième confirmation est nécessaire pour chiffrer vos données.",

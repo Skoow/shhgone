@@ -32,8 +32,8 @@ const READY_NOTE = {
 /** Pages du compte : aucune passkey créée, le compte n'existe que dans cet onglet. Une ligne
  *  courte (audit du 25 novembre), plus un paragraphe de quatre lignes. */
 const COMPTE_NOTE = {
-  fr: "Dans la démo, aucune passkey n'est créée\u202f; ce compte disparaît avec cet onglet.",
-  en: "In the demo, no passkey is created; this account disappears with this tab.",
+  fr: "Dans la démo, aucune passkey n'est créée (ni QR code ni téléphone)\u202f; ce compte disparaît avec cet onglet.",
+  en: "In the demo, no passkey is created (no QR code, no phone); this account disappears with this tab.",
 } as const;
 /** Bouton de l'inscription : la démo ne crée aucune vraie passkey. */
 const SIGNUP_PASSKEY = {

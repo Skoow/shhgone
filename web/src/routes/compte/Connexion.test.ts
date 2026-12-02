@@ -177,15 +177,35 @@ describe("récupération par la clé", () => {
     expect(C.ajouterPasskey).not.toHaveBeenCalled();
     expect(bouton("Continuer")).toBeTruthy();
   });
+
+  // D42-59 (2 décembre) : sur ordinateur, la passkey est créée sur le téléphone (QR), jamais sur l'ordinateur.
+  it("sur ordinateur : « Créez une passkey sur votre téléphone », QR et Bluetooth expliqués, parcours hybride ; sans PRF : message honnête", async () => {
+    appareil("ordinateur");
+    C.ajouterPasskey.mockResolvedValue("sans_prf");
+    await monter(Recuperation);
+    saisir("Clé de récupération", "AB12-…");
+    await presser("Ouvrir");
+    expect(texte()).toContain("Créez une passkey sur votre téléphone");
+    expect(texte()).not.toContain("Créez une passkey sur cet appareil");
+    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
+    expect(texte()).toContain("Bluetooth");
+    await presser("Créer la passkey");
+    expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
+    expect(texte()).toContain("Téléphone ajouté.");
+    expect(texte()).toContain("Votre téléphone n'a pas transmis de quoi ouvrir vos données.");
+  });
 });
 
-// Décision du 25 novembre (conception §18) : sur ordinateur, le téléphone d'abord (QR), puis cet ordinateur.
+// Décision du 25 novembre (conception §18) : sur ordinateur, le téléphone d'abord (QR), puis cet
+// ordinateur (passkeys d'ordinateur déjà existantes : toujours utilisables, D42-59).
 describe("connexion sur ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
   it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; « Utiliser une passkey de cet ordinateur » (local)", async () => {
     await monter(Connexion);
+    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
     expect(texte()).toContain("Scannez-le avec l'appareil photo du téléphone qui garde votre passkey");
+    expect(texte()).toContain("gardez le Bluetooth activé sur les deux appareils");
     expect(() => bouton("Se connecter avec une passkey")).toThrow();
     await presser("Se connecter avec mon téléphone");
     expect(C.seConnecter).toHaveBeenLastCalledWith(false, "hybride", expect.any(Function));

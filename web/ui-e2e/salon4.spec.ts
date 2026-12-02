@@ -58,12 +58,12 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: base.info().project.use.isMobile ? "internal" : "usb" /* ordinateur : authentificateur externe (D42-59, passkey créée sur le téléphone, cross-platform) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
   await page.goto(origin + "/account/sign-up?next=room");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec cet ordinateur")).click();
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
   await bouton(page, "Copier").click(); // « Je l'ai notée » attend la clé copiée ou téléchargée

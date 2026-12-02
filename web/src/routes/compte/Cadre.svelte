@@ -755,7 +755,7 @@
     margin: 0;
     color: var(--text-2);
   }
-  /* Choix de repli discret (sur ordinateur : « Créer avec cet ordinateur ») : texte
+  /* Choix de repli discret (connexion sur ordinateur : l'autre chemin de passkey) : texte
      souligné, centré, cible de 44 px. */
   .cadre :global(button.discret) {
     justify-self: center;

@@ -87,15 +87,16 @@ describe("options", () => {
     expect(optionsAssertion({ challenge: "AAAA", allowCredentials: [{ type: "public-key", id: "AQID" }] }, E).allowCredentials).toEqual([{ type: "public-key", id: new Uint8Array([1, 2, 3]) }]);
   });
 
-  // Décision du 25 novembre (§18) : sur ordinateur, téléphone d'abord (QR), « cet ordinateur » en repli.
-  it("parcours : « hybride » = hints hybrid (+ cross-platform à la création) ; « local » = hints client-device sans attachement ; défaut = rien", () => {
+  // Décision du 25 novembre (§18) : sur ordinateur, téléphone d'abord (QR), « cet ordinateur » en
+  // repli à la connexion seulement ; D42-59 (2 décembre) : aucune création sur l'ordinateur.
+  it("parcours : « hybride » = hints hybrid (+ cross-platform à la création) ; « local » = hints client-device, à la connexion seulement ; défaut = rien", () => {
     const h = (o: unknown) => (o as { hints?: string[] }).hints;
     const hyb = optionsCreation(creation, "Lea", E, "hybride");
     expect(h(hyb)).toEqual(["hybrid"]);
     expect(hyb.authenticatorSelection).toEqual({ residentKey: "required", requireResidentKey: true, userVerification: "required", authenticatorAttachment: "cross-platform" });
-    const loc = optionsCreation(creation, "Lea", E, "local");
-    expect(h(loc)).toEqual(["client-device"]);
-    expect(loc.authenticatorSelection).toEqual({ residentKey: "required", requireResidentKey: true, userVerification: "required" });
+    // @ts-expect-error D42-59 : une passkey n'est jamais créée « sur cet ordinateur ».
+    const jamais = () => optionsCreation(creation, "Lea", E, "local");
+    void jamais;
     const def = optionsCreation(creation, "Lea", E);
     expect("hints" in def).toBe(false);
     expect(def.authenticatorSelection).toEqual({ residentKey: "required", requireResidentKey: true, userVerification: "required" });
@@ -104,10 +105,8 @@ describe("options", () => {
     expect(h(optionsAssertion(a, E, "local"))).toEqual(["client-device"]);
     expect("hints" in optionsAssertion(a, E)).toBe(false);
     // Le reste ne change pas avec le parcours (E_prf, vérification).
-    for (const p of ["hybride", "local", "defaut"] as const) {
-      expect((optionsAssertion(a, E, p).extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first).toEqual(E);
-      expect((optionsCreation(creation, "Lea", E, p).extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first).toEqual(E);
-    }
+    for (const p of ["hybride", "local", "defaut"] as const) expect((optionsAssertion(a, E, p).extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first).toEqual(E);
+    for (const p of ["hybride", "defaut"] as const) expect((optionsCreation(creation, "Lea", E, p).extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first).toEqual(E);
   });
 
   it("options mal formées : options_invalides", () => {

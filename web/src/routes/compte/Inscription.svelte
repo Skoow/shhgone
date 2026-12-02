@@ -14,15 +14,15 @@
   // 4. Un groupe de la clé à retaper, « Terminer » : inscription/fin ; le compte n'existe qu'ici.
   // Annuler la feuille de passkey n'affiche rien et ne crée rien. Page quittée après la création
   // de la passkey sans « Terminer » : le gestionnaire est prié de l'oublier (signalUnknownCredential).
-  // Sur ordinateur (décision du 25 novembre, conception §18) : la passkey est demandée sur le
-  // téléphone (QR du navigateur, parcours « hybride »), avec un repli discret « Garder le compte
-  // sur cet ordinateur » ; si elle est restée sur l'ordinateur, « Ajouter mon téléphone » est
-  // proposé à la fin (ajout de passkey standard, aucun transfert de clé). Téléphone : inchangé.
-  // Le chemin qui a marché la dernière fois sur cet ordinateur (lu sur l'appareil, jamais envoyé ;
-  // décision du 26 novembre) est proposé d'abord.
+  // Sur ordinateur (décision du 25 novembre, conception §19 ; D42-59, 2 décembre) : la passkey est
+  // TOUJOURS créée sur le téléphone (QR du navigateur, parcours « hybride » : indice `hybrid` et
+  // attachement `cross-platform`) ; plus de choix « Créer avec cet ordinateur », et le chemin
+  // retenu sur l'appareil ne change rien ici (il ne sert qu'à la connexion). Si le navigateur a
+  // quand même gardé la passkey sur l'ordinateur, « Ajouter mon téléphone » est proposé à la fin
+  // (ajout de passkey standard, aucun transfert de clé). Téléphone et tablette : inchangé.
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
-  import { abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, parcoursRetenu, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie, type Parcours, type ParcoursRetenu } from "../../account/session.svelte";
+  import { abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
   import { followLink, href, navigate, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
   import { getLang, t } from "../../i18n/i18n.svelte";
@@ -44,10 +44,6 @@
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
-  /** Sur ordinateur : le chemin proposé d'abord (téléphone par QR, sauf si « cet ordinateur » a marché la dernière fois). */
-  let prefere = $state<ParcoursRetenu>("hybride");
-  const autre = $derived<ParcoursRetenu>(prefere === "local" ? "hybride" : "local");
-  if (!mobile) void parcoursRetenu().then((p) => void (p && etape === "saisie" && (prefere = p)));
   /** Où est la passkey créée (lu sur l'appareil) : sert à proposer « Ajouter mon téléphone ». */
   let ou = $state<"telephone" | "ici">("ici");
   /** « Ajouter mon téléphone » après la création : non proposé, proposé, deuxième geste, fait (avec ou sans PRF). */
@@ -131,10 +127,10 @@
     elPseudo?.focus();
   }
 
-  // Le geste : aucune requête avant navigator.credentials.create. Ordinateur : téléphone d'abord
-  // (« hybride ») ; « Créer avec cet ordinateur » : « local ».
+  // Le geste : aucune requête avant navigator.credentials.create. Ordinateur : toujours le
+  // téléphone (« hybride ») ; téléphone ou tablette : la passkey de l'appareil (« defaut »).
   let enCreation = false;
-  async function creer(parcours: Parcours = mobile ? "defaut" : prefere) {
+  async function creer() {
     if (enCreation) return;
     // Pas encore prête : rien n'est lancé (une cérémonie après une attente serait refusée par Safari).
     if (!pret || !inscriptionPrete()) {
@@ -151,7 +147,7 @@
     if (statutPseudo === "pris" || statutPseudo === "regles" || statutPseudo.startsWith("pseudo_")) return focusPseudo();
     enCreation = true;
     try {
-      const r = await creerPasskey(pseudo, getLang(), parcours);
+      const r = await creerPasskey(pseudo, getLang(), mobile ? "defaut" : "hybride");
       ou = mobile ? "ici" : passkeyCreee();
       texte = cleAffichee();
       cleSauvee = false;
@@ -252,16 +248,15 @@
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
-      {#if !mobile && prefere === "hybride"}<IndiceQr texte={t("account.signup.phone.how")} />{/if}
+      {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.signup.phone.how")} />{/if}
       <!-- Redémarrage annoncé (D42-32) : aucune inscription d'ici la fin de la maintenance (la passkey resterait orpheline). -->
       {#if creationsFermees()}<p class="note" id="inscription-fermee" data-maintenance>{texteBandeau()}</p>{/if}
-      <Button type="submit" busy={attentePreuve} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "inscription-fermee" : undefined} onpress={() => creer()}>{attentePreuve ? t("account.robot.wait") : (getDemo()?.signupPasskey ?? (mobile ? t("account.signup.passkey") : prefere === "local" ? t("account.signup.here") : t("account.signup.phone")))}</Button>
+      <Button type="submit" busy={attentePreuve} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "inscription-fermee" : undefined} onpress={() => creer()}>{attentePreuve ? t("account.robot.wait") : (getDemo()?.signupPasskey ?? (mobile ? t("account.signup.passkey") : t("account.signup.phone")))}</Button>
       <p class="sr-only" role="status" data-attente-preuve>{attentePreuve ? t("account.robot.wait") : ""}</p>
       <NoteDemo />
       <p class="legal" data-legal>
         {t("account.signup.legal.a")}<a class="lien-t" href={href("/terms")} target="_blank" rel="noopener noreferrer">{t("account.signup.legal.link")}</a>{t("account.signup.legal.b")}
       </p>
-      {#if !mobile}<button type="button" class="discret" onclick={() => void creer(autre)} data-autre={autre}>{autre === "local" ? t("account.signup.here") : t("account.signup.phone")}</button>{/if}
     </form>
     <!-- Même forme que les autres chemins de « Se connecter » (séparateur « ou », bouton secondaire). -->
     <p class="ou" aria-hidden="true"><span>{t("account.login.or")}</span></p>
@@ -289,7 +284,7 @@
     {#if tel === "propose"}
       <div class="tel" data-ajout-telephone>
         <p class="note">{t("account.phone.offer")}</p>
-        <IndiceQr texte={t("account.phone.how")} />
+        <IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />
         <div class="actions"><Button onpress={ajouterTelephone}>{t("account.phone.add")}</Button></div>
       </div>
     {:else if tel === "second"}

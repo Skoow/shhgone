@@ -26,7 +26,7 @@ async function aller(page: Page, url: string, chemin: string) {
 
 async function inscrire(page: Page, url: string): Promise<string> {
   await aller(page, url, "account/sign-up");
-  await expect(page.locator("[data-demo-note]")).toContainText("Dans la démo, aucune passkey n'est créée");
+  await expect(page.locator("[data-demo-note]")).toContainText("Dans la démo, aucune passkey n'est créée (ni QR code ni téléphone)");
   await page.getByLabel("Pseudo", { exact: true }).fill(PSEUDO);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
   // Démo : le bouton dit qu'il simule la passkey (aucune n'est créée), jamais le libellé du site.
@@ -81,7 +81,8 @@ test.describe("compte de la démo", () => {
     await aller(page, demo.url, "account/recovery");
     await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle.toLowerCase());
     await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Créez une passkey sur cet appareil" })).toBeVisible({ timeout: 30_000 });
+    // Ordinateur (D42-59) : la passkey est demandée au téléphone (QR), simulée ici.
+    await expect(page.getByRole("heading", { level: 1, name: "Créez une passkey sur votre téléphone" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Plus tard", exact: true }).click();
     await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
 

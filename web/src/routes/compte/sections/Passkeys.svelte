@@ -7,9 +7,10 @@
   // récente : sinon « Confirmer avec une passkey » d'abord. Chaque cérémonie est chargée avant le
   // clic qui appelle le navigateur (Safari). Sur ordinateur (décision du 25 novembre, conception
   // §18) : « Ajouter mon téléphone » = le même ajout, demandé au téléphone par le QR du navigateur
-  // (parcours « hybride ») ; aucun transfert de clé.
+  // (parcours « hybride ») ; aucun transfert de clé. Depuis D42-59 (2 décembre), c'est le seul
+  // ajout proposé sur ordinateur (plus de passkey créée sur l'ordinateur lui-même).
   import { tick, untrack } from "svelte";
-  import { account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type Parcours, type PasskeyVue } from "../../../account/session.svelte";
+  import { account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -27,8 +28,8 @@
   let ajout = $state<"ferme" | "recent" | "pret" | "second">("ferme");
   let nom = $state("");
   const mobile = estMobile();
-  /** Où la passkey à ajouter est demandée : téléphone (QR) sur ordinateur, ou cet appareil. */
-  let cible = $state<Parcours>("defaut");
+  /** Où la passkey à ajouter est demandée : toujours le téléphone (QR) sur ordinateur ; sur téléphone ou tablette, l'appareil. */
+  const cible: ParcoursCreation = mobile ? "defaut" : "hybride";
   /** Dernier ajout sans sortie PRF : la passkey connecte mais n'ouvre pas encore les données. */
   let sansPrf = $state(false);
   /** Retrait en attente d'une confirmation par passkey. */
@@ -63,11 +64,10 @@
     announce(global);
   }
 
-  async function ouvrirAjout(c: Parcours = "defaut") {
+  async function ouvrirAjout() {
     global = ok = "";
     sansPrf = false;
-    cible = c;
-    nom = c === "hybride" ? t("account.phone.name") : "";
+    nom = cible === "hybride" ? t("account.phone.name") : "";
     try {
       ajout = (await preparerAjout()) === "pret" ? "pret" : "recent";
     } catch (e) {
@@ -207,12 +207,11 @@
     </div>
   {:else if ajout === "ferme"}
     <div class="actions">
-      {#if !mobile}<Button variant="secondary" onpress={() => ouvrirAjout("hybride")}>{t("account.phone.add")}</Button>{/if}
-      <Button variant={mobile ? "secondary" : "ghost"} onpress={() => ouvrirAjout(mobile ? "defaut" : "local")}>{mobile ? t("account.passkeys.add") : t("account.passkeys.add.here")}</Button>
+      <Button variant="secondary" onpress={ouvrirAjout}>{mobile ? t("account.passkeys.add") : t("account.phone.add")}</Button>
     </div>
   {:else if ajout === "pret"}
     <form class="form" novalidate onsubmit={(e) => e.preventDefault()}>
-      {#if cible === "hybride"}<IndiceQr texte={t("account.phone.how")} />{/if}
+      {#if cible === "hybride"}<IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />{/if}
       <TextField label={t("account.passkeys.name")} hint={t("account.passkeys.name.hint")} maxlength={35} bind:value={nom} bind:el={elNom} />
       <div class="actions">
         <Button type="submit" onpress={creer}>{t("account.passkeys.create")}</Button>

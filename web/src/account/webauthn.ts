@@ -21,6 +21,8 @@
 //   `authenticatorAttachment: "cross-platform"` pour les navigateurs qui ignorent les indices, comme
 //   le recommande la norme) ; « local » (« cet ordinateur » : `hints: ["client-device"]`, sans
 //   imposer d'attachement, pour qu'un ordinateur sans passkey de plateforme garde ses autres choix).
+//   Depuis D42-59 (2 décembre), « local » ne vaut plus qu'à la connexion (passkeys d'ordinateur
+//   déjà existantes) : une passkey n'est jamais CRÉÉE sur l'ordinateur (ParcoursCreation).
 //   Les indices ne sont que des indices : le navigateur peut les ignorer, la cérémonie reste valable.
 //   Rien de cela ne part au serveur (il ne vérifie pas l'attachement).
 // - Aucun appel réseau ici : les options sont chargées AVANT le clic (Safari annule une cérémonie
@@ -101,6 +103,8 @@ export function sansSortiePrf(credential: Obj): Obj {
 
 /** Où la passkey est demandée (voir l'en-tête) ; « defaut » : options inchangées. */
 export type Parcours = "defaut" | "hybride" | "local";
+/** Où une passkey peut être créée (D42-59) : l'appareil s'il est un téléphone ou une tablette, sinon le téléphone par QR. */
+export type ParcoursCreation = Exclude<Parcours, "local">;
 
 const INDICES: Record<Parcours, readonly string[] | null> = { defaut: null, hybride: ["hybrid"], local: ["client-device"] };
 const indices = (p: Parcours): { hints?: string[] } => {
@@ -119,7 +123,7 @@ const bytes = (v: unknown): Bytes => {
 const descripteurs = (l: unknown) => (Array.isArray(l) ? l.map((d: Obj) => ({ type: "public-key" as const, id: bytes(d.id) })) : undefined);
 
 /** Options de création (JSON du serveur) pour navigator.credentials.create ; nom affiché = pseudo. */
-export function optionsCreation(o: Obj, pseudo: string, ePrf: Uint8Array, parcours: Parcours = "defaut"): PublicKeyCredentialCreationOptions {
+export function optionsCreation(o: Obj, pseudo: string, ePrf: Uint8Array, parcours: ParcoursCreation = "defaut"): PublicKeyCredentialCreationOptions {
   const rp = o.rp as Obj;
   const user = o.user as Obj;
   if (typeof rp !== "object" || rp === null || typeof user !== "object" || user === null || !Array.isArray(o.pubKeyCredParams)) throw new Error("options_invalides");

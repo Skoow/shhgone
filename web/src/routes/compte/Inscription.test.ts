@@ -70,7 +70,7 @@ describe("inscription par passkey", () => {
   it("écran 1 : textes de la conception ; cérémonie chargée à l'ouverture avec la preuve anti-robot", async () => {
     await monter(Inscription);
     expect(texte()).toContain("Créer un compte");
-    expect(texte()).toContain("Sans e-mail ni mot de passe. Votre téléphone ou votre ordinateur vous reconnaît.");
+    expect(texte()).toContain("Sans e-mail ni mot de passe. Votre téléphone vous reconnaît.");
     expect(texte()).toContain("En créant un compte, vous confirmez avoir au moins 15");
     expect(texte()).toContain("J'ai déjà un compte");
     // Même forme que les autres chemins de « Se connecter » : séparateur « ou », bouton secondaire avec icône.
@@ -226,9 +226,9 @@ describe("inscription par passkey", () => {
   });
 });
 
-// Décision du 25 novembre (conception §18) : sur ordinateur, la passkey est demandée au téléphone
-// (QR du navigateur) ; « Créer avec cet ordinateur » en repli discret ; si la passkey est
-// restée sur l'ordinateur, « Ajouter mon téléphone » est proposé à la fin.
+// Décision du 25 novembre (conception §18) et D42-59 (2 décembre) : sur ordinateur, la passkey est
+// TOUJOURS créée sur le téléphone (QR du navigateur) ; plus de « Créer avec cet ordinateur » ; si le
+// navigateur l'a quand même gardée sur l'ordinateur, « Ajouter mon téléphone » est proposé à la fin.
 describe("inscription sur ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
@@ -238,21 +238,27 @@ describe("inscription sur ordinateur", () => {
     await presser("Terminer");
   }
 
-  it("écran : « Créer avec mon téléphone » (parcours hybride), le QR expliqué, repli « Créer avec cet ordinateur » (local)", async () => {
+  it("écran : « Créer avec mon téléphone » (parcours hybride), consigne du QR mise en avant, Bluetooth expliqué, aucun repli « cet ordinateur »", async () => {
     await monter(Inscription);
-    expect(texte()).toContain("Scannez-le avec l'appareil photo de votre téléphone. La passkey reste sur le téléphone et marche ensuite sur le téléphone et sur cet ordinateur (par QR).");
+    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Scannez le code avec l'appareil photo de votre téléphone");
+    expect(texte()).toContain("gardez le Bluetooth activé sur le téléphone et sur cet ordinateur");
+    expect(texte()).toContain("La passkey est créée et reste sur le téléphone");
     expect(() => bouton("Créer avec une passkey")).toThrow();
+    expect(() => bouton("Créer avec cet ordinateur")).toThrow();
+    expect(document.querySelector("[data-autre]")).toBeNull();
+    expect(C.parcoursRetenu).not.toHaveBeenCalled();
     saisir("Pseudo", "Lea");
     await presser("Créer avec mon téléphone");
     expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "hybride");
     expect(C.preparerInscription).toHaveBeenCalledTimes(1); // aucune requête de plus avant la cérémonie
   });
 
-  it("« Créer avec cet ordinateur » : parcours local ; à la fin, « Ajouter mon téléphone » (ajout standard par le QR)", async () => {
+  it("passkey gardée sur l'ordinateur malgré la demande (navigateur) : à la fin, « Ajouter mon téléphone » (ajout standard par le QR)", async () => {
+    C.passkeyCreee.mockReturnValue("ici");
     await monter(Inscription);
     saisir("Pseudo", "Lea");
-    await presser("Créer avec cet ordinateur");
-    expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "local");
+    await presser("Créer avec mon téléphone");
+    expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "hybride");
     await terminer();
     expect(texte()).toContain("Compte créé.");
     expect(C.preparerAjout).toHaveBeenCalledTimes(1);
@@ -266,7 +272,8 @@ describe("inscription sur ordinateur", () => {
 
   it("téléphone ajouté sans sortie PRF : message honnête (clé de récupération une fois sur le téléphone)", async () => {
     C.ajouterPasskey.mockResolvedValue("sans_prf");
-    await jusquALaCle("Créer avec cet ordinateur");
+    C.passkeyCreee.mockReturnValue("ici");
+    await jusquALaCle("Créer avec mon téléphone");
     await terminer();
     await presser("Ajouter mon téléphone");
     expect(texte()).toContain("Votre téléphone n'a pas transmis de quoi ouvrir vos données. Sur le téléphone, votre clé de récupération sera demandée une fois");
@@ -284,7 +291,8 @@ describe("inscription sur ordinateur", () => {
 
   it("session plus récente à la fin : pas d'offre (elle reste dans Paramètres → Passkeys)", async () => {
     C.preparerAjout.mockResolvedValue("recent");
-    await jusquALaCle("Créer avec cet ordinateur");
+    C.passkeyCreee.mockReturnValue("ici");
+    await jusquALaCle("Créer avec mon téléphone");
     await terminer();
     expect(() => bouton("Ajouter mon téléphone")).toThrow();
     expect(bouton("Continuer")).toBeTruthy();
@@ -320,20 +328,18 @@ describe("anti-robot de l'inscription", () => {
   });
 });
 
-describe("inscription sur ordinateur : chemin retenu", () => {
+// D42-59 : un « cet ordinateur » retenu (écrit avant le 2 décembre, ou par une connexion avec une
+// passkey d'ordinateur) ne change rien à l'inscription : toujours le téléphone.
+describe("inscription sur ordinateur : chemin retenu ignoré", () => {
   beforeEach(() => appareil("ordinateur"));
 
-  it("« cet ordinateur » retenu : « Créer avec cet ordinateur » d'abord, sans le QR ; le téléphone en second", async () => {
+  it("« cet ordinateur » retenu : toujours « Créer avec mon téléphone », QR expliqué", async () => {
     C.parcoursRetenu.mockResolvedValue("local");
     await monter(Inscription);
-    expect(texte()).not.toContain("Scannez-le avec l'appareil photo");
-    expect(bouton("Créer avec cet ordinateur").getAttribute("type")).toBe("submit");
-    saisir("Pseudo", "Lea");
-    await presser("Créer avec cet ordinateur");
-    expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "local");
-    demonter();
-    C.parcoursRetenu.mockResolvedValue("local");
-    await monter(Inscription);
+    await attendre();
+    expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
+    expect(bouton("Créer avec mon téléphone").getAttribute("type")).toBe("submit");
+    expect(() => bouton("Créer avec cet ordinateur")).toThrow();
     saisir("Pseudo", "Lea");
     await presser("Créer avec mon téléphone");
     expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "hybride");

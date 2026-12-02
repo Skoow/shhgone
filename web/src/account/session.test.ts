@@ -446,14 +446,6 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     expect(C.passkeyCreee()).toBe("ici");
   });
 
-  it("« Créer avec cet ordinateur » : indice client-device, aucun attachement imposé ; passkey dite ici même si le navigateur ne dit rien", async () => {
-    await C.preparerInscription(PREUVE);
-    await C.creerPasskey("Lea", "fr", "local");
-    expect(indices(auth.creations[0] as never)).toEqual(["client-device"]);
-    expect(auth.creations[0]!.authenticatorSelection?.authenticatorAttachment).toBeUndefined();
-    expect(C.passkeyCreee()).toBe("ici");
-  });
-
   it("le navigateur prime sur le parcours demandé (choix fait dans sa feuille)", async () => {
     brancher(new FauxAuthentificateur({ prf: "creation", attachement: "platform" }));
     await C.preparerInscription(PREUVE);
@@ -919,16 +911,21 @@ describe("REGLAGES_DEFAUT", () => {
 // marché est retenu sur l'appareil (base shhdrop-compte, chiffré, jamais envoyé), effacé par « Se
 // déconnecter » ; rien sur téléphone (parcours « defaut »).
 describe("chemin de passkey retenu sur ordinateur", () => {
-  it("création « local » retenue ; passkey de plateforme demandée par le téléphone : « local » ; connexion par QR : « hybride » ; déconnexion : oublié", async () => {
+  it("création par le téléphone : « hybride » ; connexion par une passkey d'ordinateur déjà existante : « local » (D42-59) ; passkey de plateforme demandée par le téléphone : « local » ; déconnexion : oublié", async () => {
     expect(await C.parcoursRetenu()).toBeNull();
     await C.preparerInscription(PREUVE);
-    await C.creerPasskey("Lea", "fr", "local");
+    await C.creerPasskey("Lea", "fr", "hybride");
     await C.terminerInscription(false);
-    expect(await C.parcoursRetenu()).toBe("local");
+    expect(await C.parcoursRetenu()).toBe("hybride");
     expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
+    // Connexion par « Utiliser une passkey de cet ordinateur » (le navigateur ne dit pas où était
+    // la passkey) : « local », toujours lu et proposé d'abord à la connexion suivante.
+    recharger();
+    expect(await C.seConnecter(false, "local", P)).toBe("ouvert");
+    expect(await C.parcoursRetenu()).toBe("local");
     // Rien de ce choix ne part au serveur.
     expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride|"local"/);
-    // Connexion par le téléphone (le navigateur ne dit pas où était la passkey) : « hybride ».
+    // Connexion par le téléphone : « hybride ».
     recharger();
     expect(await C.seConnecter(false, "hybride", P)).toBe("ouvert");
     expect(await C.parcoursRetenu()).toBe("hybride");

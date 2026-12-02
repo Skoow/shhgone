@@ -12,6 +12,9 @@
   // navigateur, parcours « hybride »), puis « Utiliser une passkey de cet ordinateur » (« local »).
   // Le chemin qui a marché la dernière fois sur cet ordinateur (lu sur l'appareil, jamais envoyé ;
   // décision du 26 novembre, conception §19) est proposé d'abord, l'autre reste en second.
+  // Depuis D42-59 (2 décembre), aucune passkey n'est plus créée sur l'ordinateur : « cet
+  // ordinateur » ne sert plus qu'aux passkeys d'ordinateur déjà existantes (ou synchronisées sur
+  // cet ordinateur), qui restent utilisables.
   // Anti-robot (décision du 26 novembre) : la preuve est calculée en tâche de fond dès l'ouverture
   // de la page (preparerPreuve) et ne part qu'avec connexion/fin, APRÈS la cérémonie ; rien ne
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
@@ -186,7 +189,7 @@
     <!-- « Rester connecté » sous le bouton ; les deux autres chemins
          en boutons secondaires, après un séparateur « ou ». -->
     <form novalidate class="connexion" onsubmit={(e) => e.preventDefault()}>
-      {#if !mobile && prefere === "hybride"}<IndiceQr texte={t("account.login.phone.how")} />{/if}
+      {#if !mobile && prefere === "hybride"}<IndiceQr titre={t("account.qr.title")} texte={t("account.login.phone.how")} />{/if}
       <Button type="submit" busy={attente} onpress={() => connecter()}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : prefere === "local" ? t("account.login.here") : t("account.login.phone")}</Button>
       <NoteDemo />
       <Case label={t("account.stay")} bind:checked={rester} hint={rester ? undefined : t("account.stay.off")} />

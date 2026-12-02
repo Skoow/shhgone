@@ -31,7 +31,7 @@ import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scel
 import { effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, oublierSession, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
-import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours } from "./webauthn";
+import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours, type ParcoursCreation } from "./webauthn";
 import { b64u, unb64u } from "../engine/pure";
 import { entreePrf } from "../engine/index";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
@@ -53,7 +53,7 @@ export { ErreurPass } from "./suppression";
 export type { OffreCompte } from "./offres";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
-export type { Parcours, ParcoursRetenu };
+export type { Parcours, ParcoursCreation, ParcoursRetenu };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type PseudoMoteur = Pick<SalonEngine, "pseudoValide" | "cleUnicite" | "pseudoReserve">;
@@ -170,10 +170,10 @@ let salonCharge: PseudoMoteur | null = null;
 // incertaine : un essai d'inscription/fin s'est fini sans réponse lisible (coupure, 5xx) : le
 // compte existe peut-être déjà avec cette passkey ; elle n'est alors jamais signalée inconnue
 // au gestionnaire (abandonnerInscription), qui la supprimerait.
-type Creee = { etape: string; h: Bytes; c: Creation; parcours: Parcours; prf: Bytes | null; affiche: string; pCanon: string; profil: Profil; kCompte: Bytes; r: Bytes; texte: string; incertaine?: boolean };
+type Creee = { etape: string; h: Bytes; c: Creation; parcours: ParcoursCreation; prf: Bytes | null; affiche: string; pCanon: string; profil: Profil; kCompte: Bytes; r: Bytes; texte: string; incertaine?: boolean };
 let creee: Creee | null = null;
 /** Ajout de passkey en cours (deuxième geste attendu pour la sortie PRF). */
-let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: Parcours; incertain?: boolean } | null = null;
+let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursCreation; incertain?: boolean } | null = null;
 /** Connexion par passkey dont les données ne s'ouvrent pas ici : clé de récupération attendue. */
 let cleAttendue: { ouv: api.Ouverture; prf: Bytes | null; persistante: boolean } | null = null;
 /** Nouvelle clé de récupération montrée, pas encore enregistrée. */
@@ -435,10 +435,10 @@ export function inscriptionPrete(): boolean {
  * Geste « Créer avec une passkey » : navigator.credentials.create tout de suite (aucune requête
  * avant). « cle » : la clé de récupération est prête (cleAffichee) ; « second » : le gestionnaire
  * annonce PRF sans l'avoir rendu, un deuxième geste est nécessaire (deuxiemeGeste). Annulation :
- * Error("annule"), rien n'est créé. `parcours` (§19) : « hybride » sur ordinateur (passkey sur le
- * téléphone, QR), « local » (« cet ordinateur »), « defaut » sur téléphone ou tablette.
+ * Error("annule"), rien n'est créé. `parcours` (§19, D42-59) : « hybride » sur ordinateur (passkey
+ * sur le téléphone, QR), « defaut » sur téléphone ou tablette ; jamais « cet ordinateur ».
  */
-export async function creerPasskey(pseudo: string, langue: string, parcours: Parcours = "defaut"): Promise<"cle" | "second"> {
+export async function creerPasskey(pseudo: string, langue: string, parcours: ParcoursCreation = "defaut"): Promise<"cle" | "second"> {
   const ins = inscription;
   if (!ins || !fraiche(ins) || !salonCharge) throw new Error("aucune_etape");
   const { affiche, pCanon } = pseudoCanonDe(salonCharge, pseudo);
@@ -798,7 +798,7 @@ export async function preparerAjout(): Promise<"pret" | "recent"> {
  * PRF de la passkey du téléphone, si elle revient par le QR, sert à poser son enveloppe ; sinon la
  * passkey est ajoutée sans enveloppe (repli §5.5 sur le téléphone) : « sans_prf ».
  */
-export async function ajouterPasskey(nom: string, parcours: Parcours = "defaut"): Promise<"ajoutee" | "sans_prf" | "second"> {
+export async function ajouterPasskey(nom: string, parcours: ParcoursCreation = "defaut"): Promise<"ajoutee" | "sans_prf" | "second"> {
   ouverteOuErreur();
   const p = ajoutPret;
   ajoutPret = null;

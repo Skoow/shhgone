@@ -5,11 +5,13 @@
   //    « Rester connecté » ; seul A_r part (route recup) : jamais la clé.
   // 2. « Créez une passkey sur cet appareil » : la cérémonie d'ajout est chargée dès la session
   //    ouverte (récente), le clic appelle navigator.credentials.create sans requête avant.
+  //    Sur ordinateur (D42-59, 2 décembre) : « Créez une passkey sur votre téléphone », par le QR
+  //    du navigateur (parcours « hybride »), jamais sur l'ordinateur lui-même.
   //    « Plus tard » reste possible (la personne a peut-être ses passkeys sur un autre appareil).
   // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
-  import { account, ajouterPasskey, deuxiemeGesteAjout, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
+  import { account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
   import { navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -18,12 +20,14 @@
   import TextField from "../../ui/TextField.svelte";
   import Cadre from "./Cadre.svelte";
   import Case from "./Case.svelte";
+  import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import { annulee, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
+  const mobile = estMobile();
 
   let vue = $state<"cle" | "passkey" | "second" | "fini">(account.etat === "ouvert" ? "fini" : "cle");
   let cle = $state("");
@@ -33,6 +37,8 @@
   let envoi = $state(false);
   let pret = $state(false);
   let ajoutee = $state(false);
+  /** Téléphone ajouté (ordinateur) sans sortie PRF : la clé lui sera demandée une fois (§19). */
+  let sansPrf = $state(false);
   let elCle: HTMLInputElement | undefined = $state();
   /** La preuve anti-robot n'était pas finie à l'envoi : « Vérification en cours… ». */
   let attente = $state(false);
@@ -83,11 +89,12 @@
   async function creer() {
     bandeau = "";
     try {
-      const r = await ajouterPasskey("");
+      const r = mobile ? await ajouterPasskey("") : await ajouterPasskey(t("account.phone.name"), "hybride");
       if (r === "second") return void (vue = "second");
+      sansPrf = r === "sans_prf";
       ajoutee = true;
       vue = "fini";
-      announce(t("account.passkeys.added"));
+      announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
     } catch (e) {
       if (!annulee(e)) bandeau = erreur(e, "parametres").texte;
       pret = (await preparerAjout().catch(() => "echec")) === "pret";
@@ -95,19 +102,19 @@
   }
   async function second() {
     try {
-      await deuxiemeGesteAjout();
+      sansPrf = !(await deuxiemeGesteAjout());
     } catch (e) {
       bandeau = erreur(e, "parametres").texte;
       return;
     }
     ajoutee = true;
     vue = "fini";
-    announce(t("account.passkeys.added"));
+    announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
   }
   const continuer = () => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/account");
 </script>
 
-<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : t("account.recover.passkey.title")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
+<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
 
@@ -120,6 +127,7 @@
     </form>
   {:else if vue === "passkey"}
     <p class="note">{t("account.recover.passkey.body")}</p>
+    {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.phone.how")} />{/if}
     <div class="actions">
       <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
       <Button variant="ghost" onpress={() => void (vue = "fini")}>{t("account.later")}</Button>
@@ -128,7 +136,8 @@
     <p class="note">{t("account.second.body")}</p>
     <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
   {:else}
-    {#if ajoutee}<p class="note" role="status">{t("account.passkeys.added")}</p>{/if}
+    {#if ajoutee}<p class="note" role="status">{mobile ? t("account.passkeys.added") : t("account.phone.added")}</p>{/if}
+    {#if ajoutee && sansPrf && !mobile}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
     {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.banner")}</p>{/if}
     <div class="actions"><Button onpress={continuer}>{t("account.continue")}</Button></div>
   {/if}

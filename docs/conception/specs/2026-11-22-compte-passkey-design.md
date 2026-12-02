@@ -53,7 +53,7 @@ Règles d'écran communes de la conception du compte (§12, §21.15) inchangées
 
 | # | Écran | Ce que fait la personne | Ce qui se passe |
 |---|---|---|---|
-| 1 | « Créer un compte » — sous-titre : « Sans e-mail ni mot de passe. Votre téléphone ou votre ordinateur vous reconnaît. » ; champ **Pseudo** (vérifié pendant la saisie : « Disponible » / « Déjà pris ») ; case « J'ai au moins 15 ans et j'accepte les conditions d'utilisation » ; bouton **« Créer avec une passkey »** ; lien « J'ai déjà un compte » | tape le pseudo (1), coche (2), clique (3) | preuve ALTCHA calculée dès l'ouverture ; `signup/begin` appelé dès qu'elle est prête (rend `etape` et les options) ; `username/check` réserve le pseudo pour l'étape |
+| 1 | « Créer un compte » — sous-titre : « Sans e-mail ni mot de passe. Votre téléphone vous reconnaît. » (avant D42-59 : « Votre téléphone ou votre ordinateur vous reconnaît. ») ; champ **Pseudo** (vérifié pendant la saisie : « Disponible » / « Déjà pris ») ; case « J'ai au moins 15 ans et j'accepte les conditions d'utilisation » ; bouton **« Créer avec une passkey »** ; lien « J'ai déjà un compte » | tape le pseudo (1), coche (2), clique (3) | preuve ALTCHA calculée dès l'ouverture ; `signup/begin` appelé dès qu'elle est prête (rend `etape` et les options) ; `username/check` réserve le pseudo pour l'étape |
 | 2 | **Feuille du système** : « Créer une passkey pour shhgone.com ? » (iCloud, Google, Windows Hello, gestionnaire, ou « Utiliser un autre appareil » : QR) | Face ID, empreinte ou code de l'appareil (4) | `create` avec `prf.eval.first = E_prf` ; tirage de `K_compte` et de `R` sur l'appareil |
 | 2 bis | seulement si le gestionnaire n'a pas rendu la sortie PRF à la création mais l'annonce (`prf.enabled`) : « Une deuxième confirmation est nécessaire pour chiffrer vos données. » | un geste de plus (4 bis) | `get` limité à cette passkey |
 | 3 | **« Votre clé de récupération »** : 7 groupes en police à chasse fixe ; « Elle remplace vos passkeys si vous les perdez toutes. Nous ne pouvons pas la retrouver : sans elle et sans passkey, le compte est perdu. » ; boutons « Copier », « Télécharger (.txt) » ; bouton « Je l'ai notée » | note la clé (5 : copier, télécharger ou recopier), clique (6) | rien n'est envoyé |
@@ -478,6 +478,8 @@ Ajoutés le 25 novembre (limites posées par l'exploitant au tableau de bord, re
 
 ## 19. Sur ordinateur, la passkey sur le téléphone (décision du 25 novembre)
 
+> **Modifié le 2 décembre (D42-59, décision du propriétaire)** : la passkey est **toujours** créée sur le téléphone. Sur ordinateur, plus de repli « Créer avec cet ordinateur » ni « Ajouter une passkey sur cet ordinateur » ; création, ajout (« Ajouter mon téléphone ») et passkey créée après une récupération passent par le QR (`cross-platform`, `hints: ["hybrid"]`), avec la consigne « Scannez le code avec l'appareil photo de votre téléphone » et l'explication du Bluetooth. À la connexion, « Utiliser une passkey de cet ordinateur » reste en second pour les passkeys d'ordinateur déjà existantes. Ce qui suit décrit l'état du 25 novembre.
+
 **Décision du propriétaire** : « Si le QR facilite, fais-le ; si ça facilite la création sur PC, on peut passer que par ça. » Un compte créé sur PC avec Windows Hello reste sur ce PC ; le but est que le compte vive sur le téléphone et serve aussi sur l'ordinateur.
 
 - **Téléphone ou ordinateur** (`estMobile`, `web/src/account/device.ts`) : `navigator.userAgentData.mobile === true`, sinon pointeur principal grossier (`matchMedia("(pointer: coarse)")`). Aucun reniflage de l'agent. Dans le doute : ordinateur (le repli reste offert et la feuille du navigateur garde ses choix).
@@ -526,6 +528,8 @@ Remplace, pour le site, les écrans de la conception compte §21.15.1 (accueil c
 - **Démo** : son faux serveur exige les champs, la preuve est factice (aucun Worker livré).
 
 ### 21.2 Chemin de passkey retenu sur ordinateur (§19)
+
+> **Depuis D42-59 (2 décembre)** : le chemin retenu ne sert plus qu'à la **connexion** ; l'inscription l'ignore (toujours le téléphone). Un « local » déjà enregistré se lit toujours (passkey d'ordinateur existante proposée d'abord) ; le format de l'enregistrement ne change pas.
 
 - Sur ordinateur seulement, après une cérémonie **réussie** (compte créé ; connexion par passkey), l'appareil retient le chemin qui a marché : « local » si le navigateur dit que la passkey était de plateforme (`authenticatorAttachment: "platform"`, passkey synchronisée sur ce Mac ou ce Chrome, même demandée « par le téléphone »), « hybride » si elle était sur un autre appareil, sinon le chemin demandé. La fois suivante, à la connexion comme à la création, ce chemin est le bouton principal ; l'autre reste en second (le QR n'est expliqué que si le téléphone est proposé d'abord).
 - **Rangé dans la base `shhdrop-compte`** (`persist.ts`, enregistrement « parcours », chiffré comme les autres par la clé non extractible) plutôt que dans un nouveau stockage : `source-rules.test.ts` interdit `localStorage` et toute autre base au compte. Un mot (« hybride » ou « local »), jamais envoyé ; écrit même sans « Rester connecté » ; **effacé par « Se déconnecter »** (la base entière part, comme le veut la règle de `docs/regles-projet.md`). Téléphone et tablette : rien n'est écrit.

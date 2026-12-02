@@ -1,14 +1,16 @@
 <script lang="ts">
-  // Sur ordinateur (décision du 25 novembre, conception du compte §19) : ce qui va se passer quand
-  // le navigateur montre son QR « utiliser un téléphone ». Texte seul ; l'icône est un décor.
+  // Sur ordinateur (décision du 25 novembre, conception du compte §19 ; passkey toujours sur le
+  // téléphone, D42-59) : ce qui va se passer quand le navigateur montre son QR « utiliser un
+  // téléphone ». `titre` : la consigne mise en avant (« Scannez le code… ») ; `texte` : QR,
+  // téléphone, Bluetooth. Texte seul ; l'icône est un décor.
   import { QrCode } from "../../ui/Icon";
 
-  let { texte }: { texte: string } = $props();
+  let { titre, texte }: { titre?: string; texte: string } = $props();
 </script>
 
 <p class="indice-qr" data-indice-qr>
   <span class="ic" aria-hidden="true"><QrCode size={20} strokeWidth={1.8} /></span>
-  <span>{texte}</span>
+  <span class="txt">{#if titre}<strong class="titre" data-indice-titre>{titre}</strong>{/if}<span>{texte}</span></span>
 </p>
 
 <style>
@@ -25,6 +27,16 @@
     font-size: var(--fs-small);
     line-height: 1.5;
     text-wrap: pretty;
+  }
+  .txt {
+    display: grid;
+    gap: var(--sp-1);
+  }
+  .titre {
+    color: var(--text);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.35;
   }
   .ic {
     display: grid;
