@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -157,13 +158,14 @@ func PseudoExactForme(p []byte) bool {
 	return true
 }
 
-// EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché),
-// casse comprise (D42-61) : seul ce pseudo exact d'un compte banni reste indisponible, jamais
-// ses sosies (« Lea » banni : « lea » et « LEA » restent possibles). Forme fausse :
-// ErrPseudoCanon. Jamais le pseudo en clair sur le disque.
+// EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché
+// en minuscules) : le pseudo d'un compte banni reste indisponible quelle que soit la casse
+// (« Lea » banni : « lea » et « LEA » aussi, décision du propriétaire du 2 décembre), mais pas
+// ses autres sosies (« le-a », « Le_a » restent possibles). Forme fausse : ErrPseudoCanon.
+// Jamais le pseudo en clair sur le disque.
 func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
 	if !PseudoExactForme(p) {
 		return [32]byte{}, ErrPseudoCanon
 	}
-	return empreinte(c.Pseudo[:], "pseudo-exact", p), nil
+	return empreinte(c.Pseudo[:], "pseudo-exact", bytes.ToLower(p)), nil
 }

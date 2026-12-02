@@ -31,7 +31,7 @@ import { Authentificateur, type Passkey } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const ADMIN = "JetonAdminRepere_" + randomBytes(32).toString("base64url");
-const PSEUDO_A = "LeaRepereQx7"; // tel qu'affiché ; seul p_canon part
+const PSEUDO_A = "LeaRepereQx7"; // tel qu'affiché : jamais envoyé ; partent p_canon et la forme en minuscules
 const PSEUDO_B = "BobRepereVw2";
 const PHOTO_MARQUE = "PhotoRepereHt5wQ";
 const ETIQ_PK_A = "iPhoneRepereKz4";
@@ -122,7 +122,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const { etape, options } = d.corps;
     expect(options.user.name).toBe("");
     expect(options.rp.id).toBe("localhost");
-    expect((await json("POST", "/api/account/username/check", { etape, p_canon: pCanon })).corps).toEqual({ libre: true });
+    expect((await json("POST", "/api/account/username/check", { etape, p_canon: pCanon, pseudo: pseudo.toLowerCase() })).corps).toEqual({ libre: true });
     const auth = new Authentificateur(-7, true);
     options.user.name = pseudo; // le site met le pseudo dans la feuille du système (Q6) ; jamais envoyé
     const { credential: brut, passkey, sortie } = auth.creer(options, web);
@@ -145,6 +145,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       etape,
       credential,
       p_canon: pCanon,
+      pseudo: pseudo.toLowerCase(), // seule forme envoyée : la casse affichée reste sur l'appareil
       env: b64u(env),
       v_r: b64u(vR as Bytes),
       env_r: b64u(envR),

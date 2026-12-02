@@ -106,7 +106,7 @@ describe("inscription par passkey", () => {
     expect(auth.creations[0]!.user.name).toBe("Lea");
     const fin = srv.requetes.find((r) => r.path.endsWith("signup/finish"))!;
     expect(fin.body.p_canon).toBe("lea");
-    expect(fin.body.pseudo).toBe("Lea");
+    expect(fin.body.pseudo).toBe("lea") // seule forme envoyée : en minuscules;
     const lisibles = JSON.stringify(srv.requetes.map((r) => r.body), (k, v) => (k === "pseudo" || (typeof v === "string" && /^[A-Za-z0-9_-]{40,}$/.test(v)) ? "" : v));
     expect(lisibles).not.toContain("Lea");
     // Entrée PRF : E_prf du moteur, pas celle (fausse) des options du serveur.
@@ -206,7 +206,7 @@ describe("inscription par passkey", () => {
     expect(await C.pseudoLibre("LEA")).toBe(false);
     const last = srv.requetes.at(-1)!;
     expect(last.headers["X-Shh-Session"]).toBeTruthy();
-    expect(last.body).toEqual({ p_canon: "lea", pseudo: "LEA" });
+    expect(last.body).toEqual({ p_canon: "lea", pseudo: "lea" });
   });
 });
 
@@ -521,7 +521,7 @@ describe("pseudo d'un invité du salon", () => {
     const r = srv.requetes.at(-1)!;
     expect(r.path).toBe("/api/account/username/available");
     expect(r.headers["X-Shh-Session"]).toBeUndefined();
-    expect(r.body).toEqual({ p_canon: "lea", pseudo: "LEA" });
+    expect(r.body).toEqual({ p_canon: "lea", pseudo: "lea" });
     for (const p of ["Lea", "lEA", "LeA", "1ea", "Iea"]) expect(await C.pseudoLibreSalon(p), p).toBe(false);
     const n = srv.requetes.length;
     expect(await C.pseudoLibreSalon("Admin")).toBe(false);
@@ -693,7 +693,7 @@ describe("coffres", () => {
   it("changerPseudo : p_canon envoyé, puis le profil chiffré porte le nouveau pseudo", async () => {
     await inscription();
     await C.changerPseudo("Zoe");
-    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe", pseudo: "Zoe" });
+    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe", pseudo: "zoe" });
     expect(C.account.profil?.pseudo).toBe("Zoe");
     expect(compte().coffres.profil.gen).toBe(2);
   });

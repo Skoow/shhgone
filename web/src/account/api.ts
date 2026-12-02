@@ -172,7 +172,7 @@ export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ sessi
       etape: b.etape,
       credential: cred(b.credential),
       p_canon: b.pCanon,
-      pseudo: b.pseudo,
+      pseudo: b.pseudo.toLowerCase(),
       env: opt(b.env),
       v_r: b64u(b.vR),
       env_r: b64u(b.envR),
@@ -356,26 +356,27 @@ export async function ecrireCoffre(n: Net, session: string, sorte: "profil" | "p
 
 /**
  * Pseudo libre ? Pendant l'inscription par l'étape, ensuite par la session. `pseudo` : le pseudo
- * exact affiché (casse comprise), refusé s'il est celui d'un compte banni (D42-61).
+ * en minuscules (seule forme envoyée : la casse affichée ne quitte pas l'appareil), refusé s'il
+ * est celui d'un compte banni, quelle que soit la casse (D42-61).
  */
 export async function pseudoVerifier(n: Net, par: { jeton: string } | { etape: string }, pCanon: string, pseudo: string): Promise<boolean> {
   const o =
     "jeton" in par
-      ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon, pseudo } })
-      : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon, pseudo } });
+      ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } })
+      : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 /** Invité d'un salon : pseudo ni pris par un compte, ni réservé, ni interdit ? Sans session ni salon. */
 export async function pseudoLibreInvite(n: Net, pCanon: string, pseudo: string): Promise<boolean> {
-  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon, pseudo } });
+  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 export async function changerPseudo(n: Net, session: string, pCanon: string, pseudo: string): Promise<void> {
-  await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo } });
+  await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
 }
 
 /**

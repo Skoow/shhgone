@@ -154,12 +154,14 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	}
 	// Rien de lisible du compte ne reste dans les fichiers (base et WAL) : ni h, ni v_r, ni
 	// Env_r, ni coffres, ni identifiants de passkey en clair. Seules restent les empreintes.
-	// Pseudo exact du banni (« lea ») : indisponible ; ses sosies (« Lea », « LEA ») : libres
-	// (D42-61), sa forme canonique n'étant plus gardée par aucun compte.
-	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte("lea")); err != nil || libre {
-		t.Fatal("pseudo exact du banni disponible :", libre, err)
+	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; ses autres sosies
+	// (« le-a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
+	for _, meme := range []string{"lea", "Lea", "LEA"} {
+		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(meme)); err != nil || libre {
+			t.Fatal("pseudo du banni disponible :", meme, libre, err)
+		}
 	}
-	for _, sosie := range []string{"Lea", "LEA", "le-a"} {
+	for _, sosie := range []string{"le-a", "Le_a"} {
 		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(sosie)); err != nil || !libre {
 			t.Fatal("sosie du pseudo banni indisponible :", sosie, libre, err)
 		}
@@ -227,11 +229,11 @@ func TestBannissementDefinitif(t *testing.T) {
 		t.Fatal(n)
 	}
 	// Le pseudo exact du banni reste indisponible, à l'inscription comme pour un invité de salon ;
-	// le même en majuscules est libre (D42-61).
+	// en majuscules aussi (même pseudo, autre casse : décision du propriétaire du 2 décembre).
 	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(lettres(2))); err != nil || libre {
 		t.Fatal(libre, err)
 	}
-	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(strings.ToUpper(lettres(2)))); err != nil || !libre {
+	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(strings.ToUpper(lettres(2)))); err != nil || libre {
 		t.Fatal(libre, err)
 	}
 }
@@ -266,7 +268,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h3, passkeyTest(), b.clk.Now()) }); err != nil {
 		t.Fatal("ajout d'une autre passkey refusé :", err)
 	}
-	// Inscription avec le pseudo exact banni ; avec un sosie (« Lea ») : permise.
+	// Inscription avec le pseudo exact banni : refusée.
 	err = b.s.tx(func(tx *sql.Tx) error {
 		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), OptionsSession{}, b.clk.Now())
 		return err
@@ -281,8 +283,11 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
 		t.Fatal("changement vers le pseudo exact d'un banni :", err)
 	}
-	// Vers un sosie : permis ; puis, même canon, vers le pseudo exact banni : refusé aussi.
-	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("Lea")); err != nil {
+	// Vers le même pseudo dans une autre casse : refusé ; vers un autre sosie (« le-a ») : permis.
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("Lea")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("changement vers le pseudo banni, autre casse :", err)
+	}
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le-a")); err != nil {
 		t.Fatal("changement vers un sosie du pseudo banni :", err)
 	}
 	b.clk.Add(time.Duration(PseudoEcart+jourS) * time.Second) // 3 changements par an au plus
@@ -294,14 +299,14 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
 		t.Fatal("même canon, pseudo exact banni :", err)
 	}
-	// Changement de casse seulement : le pseudo exact gardé suit, sans compter comme un changement.
-	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("LEA")); err != nil {
-		t.Fatal(err)
+	// Changement de casse vers le pseudo banni : refusé aussi.
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("LEA")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("changement de casse vers le pseudo banni :", err)
 	}
 	var px []byte
 	b.db.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h3[:]).Scan(&px)
-	if want, _ := b.s.cles.EmpreinteExacte([]byte("LEA")); !bytes.Equal(px, want[:]) {
-		t.Fatal("p_exact non suivi")
+	if want, _ := b.s.cles.EmpreinteExacte([]byte("Le-A")); !bytes.Equal(px, want[:]) {
+		t.Fatal("p_exact non suivi, ou sensible à la casse")
 	}
 }
 

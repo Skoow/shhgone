@@ -226,9 +226,10 @@ func TestBannissementHTTP(t *testing.T) {
 		body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}),
 		403, `{"error":"identifiants"}`)
 	// Pseudo exact du banni (« lea ») : pas disponible pour une nouvelle inscription ni pour un
-	// invité de salon (même réponse qu'un pseudo pris) ; ses sosies (« Lea ») : libres (D42-61).
+	// invité de salon (même réponse qu'un pseudo pris), quelle que soit la casse ; ses autres
+	// sosies (« le-a ») : libres.
 	etape, _ := e.debutInscription(t, remoteB)
-	for _, c := range []struct{ exact, libre string }{{"lea", "false"}, {"Lea", "true"}} {
+	for _, c := range []struct{ exact, libre string }{{"lea", "false"}, {"Lea", "false"}, {"le-a", "true"}} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remoteB,
 			body: mustJSON(map[string]any{"etape": etape, "p_canon": "lea", "pseudo": c.exact})}), 200, `{"libre":`+c.libre+`}`)
 		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remoteB,

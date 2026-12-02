@@ -79,6 +79,9 @@ func TestExport(t *testing.T) {
 		t.Fatal("clé publique de l'export")
 	}
 	js, _ := json.Marshal(x)
+	// La clé publique est exportée exprès (tirée au hasard, son base64 peut contenir « lea ») :
+	// retirée avant de chercher les valeurs qui ne doivent pas sortir.
+	js = bytes.ReplaceAll(js, []byte(base64.StdEncoding.EncodeToString(pub)), nil)
 	for _, s := range [][]byte{[]byte("lea"), h[:], env, vr, envr, cred, pe, bp[:64], bv[:64]} {
 		for _, f := range [][]byte{s, []byte(base64.StdEncoding.EncodeToString(s)), []byte(base64.RawURLEncoding.EncodeToString(s))} {
 			if len(f) > 0 && bytes.Contains(js, f) {

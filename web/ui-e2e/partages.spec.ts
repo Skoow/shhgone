@@ -237,7 +237,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   const d = page.getByRole("dialog");
   await expect(d).toContainText("Supprimer définitivement votre compte");
   await expect(d.locator("[data-delete-dialog] li")).toHaveCount(3);
-  await expect(d).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, s'arrête aujourd'hui\./);
+  await expect(d).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, est perdu\s*:\s*il s'arrête aujourd'hui\./);
   // Rien n'a été payé : aucune phrase sur les remboursements.
   await expect(d.locator("[data-delete-refund]")).toHaveCount(0);
   await expect(d).not.toContainText(/[Tt]éléchargement/);
