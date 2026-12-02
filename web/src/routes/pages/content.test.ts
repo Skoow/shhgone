@@ -362,7 +362,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /Hors garantie légale, une période commencée n'est pas remboursée\. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation \(Code de la consommation, article L221-28\)/u,
         /Garantie légale de conformité : pendant toute la durée de l'offre[^.]*\. En cas de défaut[^.]*mettons le service en conformité ; à défaut, vous avez droit à une réduction du prix ou à la résolution du contrat/u,
         // Vendeur et informations précontractuelles en tête.
-        /^Vendeur : l'éditeur de Shhgone, entrepreneur individuel ; son nom, son adresse, son numéro SIREN et son téléphone sont dans les mentions légales/mu,
+        /^Vendeur : l'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\. Pour nous écrire : page Contact\./mu,
         /un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo/u,
         /Paiement unique, sans reconduction : un achat donne une seule période/u,
         /Ce n'est pas un abonnement : rien n'est prélevé ensuite/u,
@@ -388,7 +388,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you/u,
         /Apart from the legal guarantee, a period that has started is not refunded\./u,
         /Legal guarantee of conformity: for the whole length of the plan/u,
-        /^Seller: Shhgone's publisher, a sole trader; their name/mu,
+        /^Seller: Shhgone's publisher, a sole trader \(see the legal notice\)\. To write to us: Contact page\./mu,
         /“Download the sales receipt”/u,
         /The same price for everyone: your country is neither asked for nor kept/u,
         /No VAT is charged: the seller is exempt from French VAT \(art\. 293 B of the French tax code\)\. The sales receipt says so/u,
@@ -462,9 +462,9 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     }
   });
 
-  // Revue juridique du 1er décembre 2026 : éditeur entrepreneur individuel, plus d'anonymat (LCEN art. 1-1, I ;
-  // C. com. R526-26) ; emplacements visibles tant que le propriétaire n'a rien fourni.
-  test("Mentions légales : éditeur EI identifié (emplacements), directeur de la publication, franchise de TVA, hébergeur OVH, bandeau retiré", () => {
+  // Revue juridique du 1er décembre 2026 : éditeur entrepreneur individuel (LCEN art. 1-1, I ;
+  // C. com. R526-26) ; emplacements à compléter retirés (décision du propriétaire, 2 décembre 2026).
+  test("Mentions légales : éditeur EI, directeur de la publication, franchise de TVA, hébergeur OVH, bandeau retiré", () => {
     for (const lang of ["fr", "en"] as const) {
       expect(infoPage("mentions", lang).draft).toBeFalsy();
       const t = texte("mentions", lang, true);
@@ -475,16 +475,21 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
     }
     const f = infoPage("mentions", "fr").blocks.find((b) => b.id === "editeur")!.list!;
     expect(f).toEqual([
-      "Shhgone est édité par [À COMPLÉTER : prénom et nom] EI, entrepreneur individuel.",
-      "Adresse : [À COMPLÉTER : adresse postale]",
-      "Immatriculation au registre national des entreprises (RNE), SIREN : [À COMPLÉTER : numéro SIREN]",
-      "Téléphone : [À COMPLÉTER : numéro de téléphone]",
+      "Shhgone est édité par un entrepreneur individuel (EI).",
       "Contact : contact@shhgone.com (en français ou en anglais).",
-      "Directeur de la publication : [À COMPLÉTER : prénom et nom]",
+      "Directeur de la publication : l'éditeur.",
       "TVA non applicable, art. 293 B du CGI.",
     ]);
-    const e = infoPage("mentions", "en").blocks.find((b) => b.id === "editeur")!.list!.join("\n");
-    for (const re of [/\] EI, sole trader/u, /Address: \[/u, /SIREN: \[/u, /Phone: \[/u, /Publication director: \[/u, /art\. 293 B/u]) expect(e).toMatch(re);
+    expect(infoPage("mentions", "en").blocks.find((b) => b.id === "editeur")!.list!).toEqual([
+      "Shhgone is published by a sole trader (entrepreneur individuel, EI).",
+      "Contact: contact@shhgone.com (in French or English).",
+      "Publication director: the publisher.",
+      "No VAT charged: VAT exemption, art. 293 B of the French tax code (CGI).",
+    ]);
+    for (const lang of ["fr", "en"] as const) {
+      const h = infoPage("mentions", lang).blocks.find((b) => b.h === (lang === "fr" ? "Hébergeur" : "Host"))!.list!.join("\n");
+      expect(h).toMatch(lang === "fr" ? /^Serveur dédié en France\. Le nom de domaine/mu : /^Dedicated server in France\. The domain name/mu);
+    }
   });
 });
 
@@ -566,7 +571,7 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       expect(ids).toEqual(expect.arrayContaining(["salons", "responsable", "bases", "destinataires", "transferts", "droits"]));
       expect(infoPage("confidentialite", "en", comptes).blocks.map((b) => b.id)).toEqual(ids);
       const resp = bloc("confidentialite", "fr", "responsable", comptes);
-      expect(resp).toMatch(/l'éditeur de Shhgone, entrepreneur individuel, dont le nom et l'adresse sont dans les mentions légales/u);
+      expect(resp).toMatch(/l'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\./u);
       expect(resp).toMatch(/pas désigné de délégué à la protection des données/u);
       expect(infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "responsable")?.link?.path).toBe("/legal");
       const bases = bloc("confidentialite", "fr", "bases", comptes);
@@ -580,8 +585,10 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       ])
         expect(bases).toMatch(re);
       const dest = bloc("confidentialite", "fr", "destinataires", comptes);
-      for (const re of [/OVH SAS/u, /\[à désigner, dans l'UE\]/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
-      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Nous ne transférons aucune donnée hors de l'Union européenne[^\n]*Seule exception possible, le paiement : OxaPay \(\[à vérifier : pays d'établissement et garanties\]\)/u);
+      for (const re of [/OVH SAS/u, /sauvegardes chiffrées, un hébergeur établi dans l'Union européenne, qui ne peut pas les lire ;/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
+      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Nous ne transférons aucune donnée hors de l'Union européenne[^\n]*Seule exception possible, le paiement : OxaPay peut être établi ou traiter des données hors de l'Union européenne\./u);
+      expect(bloc("confidentialite", "en", "destinataires", comptes)).toMatch(/encrypted backups, a host established in the European Union, which cannot read them;/u);
+      expect(bloc("confidentialite", "en", "transferts", comptes)).toMatch(/The only possible exception is payment: OxaPay may be established or process data outside the European Union\./u);
       const droits = bloc("confidentialite", "fr", "droits", comptes);
       for (const re of [
         /^Sans compte, et hors des messages que vous nous écrivez, nous ne gardons rien qui permette de vous identifier/mu,
@@ -636,52 +643,47 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   });
 });
 
-// Emplacements visibles à remplir par le propriétaire avant la vente (avant-la-vente.md). Le mode
-// paiement s'ouvre sur le serveur (SHH_PAIEMENT et clé OxaPay), sans drapeau de construction du
-// site : ce test fige la liste exacte des emplacements restants (en retirer ou en ajouter un est un
-// choix explicite) et échoue s'il en reste quand SHH_PAIEMENT=1 est donné aux tests
-// (`SHH_PAIEMENT=1 npx vitest run src/routes/pages`), à lancer avant d'ouvrir la vente.
-describe("emplacements « [À COMPLÉTER : …] » restants (pages juridiques et note de vente)", () => {
-  const EMPLACEMENT = /\[(?:À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)[^\]]*\]/gu;
-  const trouves = () => {
-    const out = new Set<string>();
-    for (const comptes of [false, true])
-      for (const lang of ["fr", "en"] as const) for (const nom of PAGES) for (const m of pageTexte(infoPage(nom, lang, comptes)).matchAll(EMPLACEMENT)) out.add(m[0]);
-    const note = lignes({ id: "x", offre: "plus", jours: 30, moyen: "crypto", cree: 0, fin: "1970-01-31", maintenant: 0 });
-    for (const m of JSON.stringify(note).matchAll(EMPLACEMENT)) out.add(m[0]);
-    return [...out].sort();
+// Emplacements à compléter : retirés de toutes les pages et de tout texte affiché (décision du
+// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante. Seule la
+// note de vente (web/src/paiement/note.ts, pas une page) en garde : liste figée, et ce test échoue
+// s'il en reste quand SHH_PAIEMENT=1 est donné aux tests (`SHH_PAIEMENT=1 npx vitest run
+// src/routes/pages`), à lancer avant d'ouvrir la vente (deploy/commun.sh refuse aussi la vente réelle).
+describe("emplacements à compléter : aucun dans les pages ni les textes affichés ; note de vente seulement", () => {
+  // Toute forme entre crochets, quelle que soit la casse : « [À COMPLÉTER », « [a completer »,
+  // « [TO BE COMPLETED », « [to be appointed », « [à désigner », « [à vérifier », « [to be checked »…
+  const EMPLACEMENT = /\[\s*(?:[àa]\s+(?:compl[ée]ter|d[ée]signer|v[ée]rifier|remplir|pr[ée]ciser|confirmer)|to\s+be\s+(?:completed|appointed|checked|confirmed|filled|defined)|todo|tbd)(?![\p{L}])[^\]]*\]/giu;
+  const textesAffiches = () => {
+    const out: string[] = [];
+    for (const comptes of [false, true]) for (const lang of ["fr", "en"] as const) for (const nom of PAGES) out.push(pageTexte(infoPage(nom, lang, comptes)));
+    out.push(...Object.values(fr), ...Object.values(en));
+    return out;
   };
-  const EMPLACEMENTS = [
-    "[TO BE COMPLETED: SIREN number]",
-    "[TO BE COMPLETED: data centre]",
-    "[TO BE COMPLETED: first name and last name]",
-    "[TO BE COMPLETED: phone number]",
-    "[TO BE COMPLETED: postal address]",
-    "[to be appointed, in the EU]",
-    "[to be checked: country of establishment and safeguards]",
-    "[À COMPLÉTER : SIREN]",
-    "[À COMPLÉTER : adresse du vendeur]",
-    "[À COMPLÉTER : adresse postale]",
-    "[À COMPLÉTER : centre de données]",
-    "[À COMPLÉTER : numéro SIREN]",
-    "[À COMPLÉTER : numéro de la série continue des factures du vendeur]",
-    "[À COMPLÉTER : numéro de téléphone]",
-    "[À COMPLÉTER : prénom et nom du vendeur]",
-    "[À COMPLÉTER : prénom et nom]",
-    "[à désigner, dans l'UE]",
-    "[à vérifier : pays d'établissement et garanties]",
-  ].sort();
+  const dans = (textes: string[]) => [...new Set(textes.flatMap((t) => [...t.matchAll(EMPLACEMENT)].map((m) => m[0])))].sort();
+  const note = () => JSON.stringify(lignes({ id: "x", offre: "plus", jours: 30, moyen: "crypto", cree: 0, fin: "1970-01-31", maintenant: 0 }));
 
-  test("liste exacte des emplacements restants ; aucun bandeau « En cours de rédaction »", () => {
-    expect(trouves()).toEqual(EMPLACEMENTS);
-    for (const lang of ["fr", "en"] as const) {
-      const m = infoPage("mentions", lang);
-      expect(m.draft).toBeFalsy(); // bandeau retiré (décision du propriétaire, 2 décembre)
-      EMPLACEMENT.lastIndex = 0;
-    }
+  test("le motif reconnaît les formes connues (garde-fou du test)", () => {
+    for (const f of ["[À COMPLÉTER : nom]", "[à compléter]", "[A COMPLETER: x]", "[TO BE COMPLETED: SIREN number]", "[to be appointed, in the EU]", "[À DÉSIGNER]", "[à désigner, dans l'UE]", "[à vérifier : pays]", "[to be checked: country]"])
+      expect(dans([`x ${f} y`])).toEqual([f]);
+    expect(dans(["[voir plus haut]", "a [b] c", "[à vérifiera]"])).toEqual([]);
   });
 
-  test("aucun emplacement quand la vente va s'ouvrir (SHH_PAIEMENT=1)", () => {
-    if (process.env.SHH_PAIEMENT === "1") expect(trouves()).toEqual([]);
+  test("aucun emplacement dans les pages (FR, EN, avec et sans compte) ni dans les textes de l'interface", () => {
+    expect(dans(textesAffiches())).toEqual([]);
+    for (const lang of ["fr", "en"] as const) expect(infoPage("mentions", lang).draft).toBeFalsy(); // bandeau retiré (2 décembre)
+  });
+
+  test("note de vente : liste exacte des emplacements restants", () => {
+    expect(dans([note()])).toEqual(
+      [
+        "[À COMPLÉTER : SIREN]",
+        "[À COMPLÉTER : adresse du vendeur]",
+        "[À COMPLÉTER : numéro de la série continue des factures du vendeur]",
+        "[À COMPLÉTER : prénom et nom du vendeur]",
+      ].sort(),
+    );
+  });
+
+  test("aucun emplacement dans la note de vente quand la vente va s'ouvrir (SHH_PAIEMENT=1)", () => {
+    if (process.env.SHH_PAIEMENT === "1") expect(dans([note()])).toEqual([]);
   });
 });

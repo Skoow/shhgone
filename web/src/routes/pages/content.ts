@@ -2,8 +2,8 @@
 // d'utilisation, Mentions légales, Signaler un abus, Contact. Textes relus sur la spécification
 // (docs/conception/specs/2026-11-03-shhdrop-design.md : §2, §5.3, §7, §9, §18, §35, §36, §41.4,
 // §41.8, D41-28, D41-29). Règles : jamais « 100 % », aucune allégation d'audit ni de pays
-// d'hébergement, aucune identité d'éditeur ni d'hébergeur inventée (emplacements « [À
-// COMPLÉTER : …] »), aucune adresse e-mail hors des pages Contact et Mentions légales (CONTACT_EMAIL).
+// d'hébergement, aucune identité d'éditeur ni d'hébergeur inventée, aucun emplacement entre
+// crochets à compléter (décision du propriétaire, 2 décembre 2026), aucune adresse e-mail hors des pages Contact et Mentions légales (CONTACT_EMAIL).
 // Chiffres lus dans les constantes.
 // « Vérifier cette version » (spec §28.4), section de la page Sécurité (l'adresse « /verify » y
 // mène) : comment n'importe qui vérifie que le site servi est le build public signé ; elle n'affiche aucune empreinte calculée par elle-même (une
@@ -12,9 +12,9 @@
 // DÉCRIVENT le compte ne s'ajoutent qu'avec __COMPTES__ (COMPTE_FR, COMPTE_EN) : le site public
 // n'annonce pas une fonction absente. Les phrases communes restent vraies dans les deux cas.
 // Revue juridique du 1er décembre 2026 : l'éditeur est un entrepreneur individuel (EI) en
-// franchise de TVA ; il ne peut pas rester anonyme (LCEN art. 1-1, I ; C. com. R526-26) : son identité porte
-// des emplacements visibles « [À COMPLÉTER : …] », et le bandeau « En cours de rédaction » reste
-// tant qu'il en existe (liste exacte figée par content.test.ts, EMPLACEMENTS). Hébergement en
+// franchise de TVA (LCEN art. 1-1, I ; C. com. R526-26). Emplacements à compléter retirés des pages
+// (décision du propriétaire, 2 décembre 2026) : les phrases se passent de l'information manquante,
+// sans rien inventer ; content.test.ts échoue si un emplacement réapparaît. Hébergement en
 // France chez OVH ; conditions de vente (D42-56) et
 // confidentialité (RGPD art. 13 : responsable, bases légales, durées, destinataires, transferts,
 // droits) complétées selon le code. Ce qui manque avant la vente réelle :
@@ -460,7 +460,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "responsable",
         h: "Responsable du traitement",
         p: [
-          "Le responsable de ces traitements est l'éditeur de Shhgone, entrepreneur individuel, dont le nom et l'adresse sont dans les mentions légales. Nous n'avons pas désigné de délégué à la protection des données, qui n'est pas obligatoire pour ce service : pour toute question, écrivez-nous (page Contact).",
+          "Le responsable de ces traitements est l'éditeur de Shhgone, entrepreneur individuel (voir les mentions légales). Nous n'avons pas désigné de délégué à la protection des données, qui n'est pas obligatoire pour ce service : pour toute question, écrivez-nous (page Contact).",
         ],
         link: { label: "Mentions légales", path: "/legal" },
       },
@@ -485,7 +485,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: ["Personne d'autre que nous, sauf :"],
         list: [
           "OVH SAS, notre hébergeur, en France (serveur, nom de domaine, messagerie), qui agit pour notre compte (sous-traitant) ;",
-          "le fournisseur du stockage de nos sauvegardes chiffrées, qui ne peut pas les lire : [à désigner, dans l'UE] ;",
+          "le fournisseur du stockage de nos sauvegardes chiffrées, un hébergeur établi dans l'Union européenne, qui ne peut pas les lire ;",
           "OxaPay, pour le paiement des offres payantes, responsable de ses propres traitements (voir « Offres payantes : le paiement ») ;",
           "les autorités, seulement sur demande légale (voir « Demandes des autorités »).",
         ],
@@ -494,7 +494,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "transferts",
         h: "Transferts hors de l'Union européenne",
         p: [
-          "Nous ne transférons aucune donnée hors de l'Union européenne : notre serveur et notre messagerie sont en France, et nos sauvegardes restent dans l'Union européenne. Seule exception possible, le paiement : OxaPay ([à vérifier : pays d'établissement et garanties]) peut être établi ou traiter des données hors de l'Union européenne. Notre serveur ne lui envoie que le numéro de commande, le prix, le nom de l'offre et l'heure de votre demande d'exécution immédiate ; ce que vous saisissez sur sa page, vous le lui donnez directement.",
+          "Nous ne transférons aucune donnée hors de l'Union européenne : notre serveur et notre messagerie sont en France, et nos sauvegardes restent dans l'Union européenne. Seule exception possible, le paiement : OxaPay peut être établi ou traiter des données hors de l'Union européenne. Notre serveur ne lui envoie que le numéro de commande, le prix, le nom de l'offre et l'heure de votre demande d'exécution immédiate ; ce que vous saisissez sur sa page, vous le lui donnez directement.",
         ],
       },
       {
@@ -546,7 +546,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Offres payantes : conditions de vente",
         p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place, de la durée et des ouvertures, et permettent de lancer des appels audio et vidéo dans un salon ; aucune n'ajoute de sécurité."],
         list: [
-          "Vendeur : l'éditeur de Shhgone, entrepreneur individuel ; son nom, son adresse, son numéro SIREN et son téléphone sont dans les mentions légales. Pour nous écrire : page Contact.",
+          "Vendeur : l'éditeur de Shhgone, entrepreneur individuel (voir les mentions légales). Pour nous écrire : page Contact.",
           "Pour utiliser une offre : un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo, avec votre accord dans le navigateur.",
           `Prix : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix pour tous : votre pays n'est ni demandé ni gardé. TVA non applicable, art. 293 B du CGI (franchise en base de TVA) : aucune TVA n'est ajoutée. La note de vente le dit.`,
           `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage, ${jours(PAID.plus.ttlDays, "ou")} jours et ${PAID.plus.opens} ouvertures ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")}, ${jours(PAID.pro.ttlDays, "ou")} jours et ${PAID.pro.opens} ouvertures. Partages inclus : ${PLUS_JETONS} (Plus) ou ${PRO_JETONS} (Pro) par mois (de date à date), sans report ; ouvrir les appels d'un salon compte comme un partage.`,
@@ -631,22 +631,19 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
     blocks: [
       {
         // LCEN (loi n° 2004-575) art. 1-1, I ; C. com. R526-26 (nom précédé ou suivi de « EI ») ;
-        // CGI art. 293 B. Emplacements « [À COMPLÉTER : …] » : bandeau gardé tant qu'il en reste.
+        // CGI art. 293 B. Sans emplacement à compléter (décision du propriétaire, 2 décembre 2026).
         id: "editeur",
         h: "Éditeur",
         list: [
-          "Shhgone est édité par [À COMPLÉTER : prénom et nom] EI, entrepreneur individuel.",
-          "Adresse : [À COMPLÉTER : adresse postale]",
-          "Immatriculation au registre national des entreprises (RNE), SIREN : [À COMPLÉTER : numéro SIREN]",
-          "Téléphone : [À COMPLÉTER : numéro de téléphone]",
+          "Shhgone est édité par un entrepreneur individuel (EI).",
           "Contact : contact@shhgone.com (en français ou en anglais).",
-          "Directeur de la publication : [À COMPLÉTER : prénom et nom]",
+          "Directeur de la publication : l'éditeur.",
           "TVA non applicable, art. 293 B du CGI.",
         ],
       },
       {
         h: "Hébergeur",
-        list: ["OVH SAS", "2 rue Kellermann, 59100 Roubaix, France", "Téléphone : +33 9 72 10 10 07", "Serveur dédié en France ([À COMPLÉTER : centre de données]). Le nom de domaine, ses DNS et la messagerie sont aussi chez OVH SAS."],
+        list: ["OVH SAS", "2 rue Kellermann, 59100 Roubaix, France", "Téléphone : +33 9 72 10 10 07", "Serveur dédié en France. Le nom de domaine, ses DNS et la messagerie sont aussi chez OVH SAS."],
       },
       {
         h: "Contact et contenus illicites",
@@ -932,7 +929,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "responsable",
         h: "Controller",
         p: [
-          "The controller of this processing is Shhgone's publisher, a sole trader, whose name and address are in the legal notice. We have not appointed a data protection officer, which is not required for this service: for any question, write to us (Contact page).",
+          "The controller of this processing is Shhgone's publisher, a sole trader (see the legal notice). We have not appointed a data protection officer, which is not required for this service: for any question, write to us (Contact page).",
         ],
         link: { label: "Legal notice", path: "/legal" },
       },
@@ -955,7 +952,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: ["Nobody but us, except:"],
         list: [
           "OVH SAS, our host, in France (server, domain name, mailbox), acting on our behalf (processor);",
-          "the provider storing our encrypted backups, which cannot read them: [to be appointed, in the EU];",
+          "the provider storing our encrypted backups, a host established in the European Union, which cannot read them;",
           "OxaPay, for the payment of paid plans, responsible for its own processing (see “Paid plans: payment”);",
           "authorities, only on a lawful request (see “Requests from authorities”).",
         ],
@@ -964,7 +961,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "transferts",
         h: "Transfers outside the European Union",
         p: [
-          "We transfer no data outside the European Union: our server and our mailbox are in France, and our backups stay in the European Union. The only possible exception is payment: OxaPay ([to be checked: country of establishment and safeguards]) may be established or process data outside the European Union. Our server only sends it the order number, the price, the plan's name and the time you asked for immediate performance; what you enter on its page, you give to it directly.",
+          "We transfer no data outside the European Union: our server and our mailbox are in France, and our backups stay in the European Union. The only possible exception is payment: OxaPay may be established or process data outside the European Union. Our server only sends it the order number, the price, the plan's name and the time you asked for immediate performance; what you enter on its page, you give to it directly.",
         ],
       },
       {
@@ -1014,7 +1011,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "Paid plans: terms of sale",
         p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space, duration and opens, and let you start audio and video calls in a room; neither adds security."],
         list: [
-          "Seller: Shhgone's publisher, a sole trader; their name, address, SIREN number and phone number are in the legal notice. To write to us: Contact page.",
+          "Seller: Shhgone's publisher, a sole trader (see the legal notice). To write to us: Contact page.",
           "To use a plan: a recent browser, with nothing to install; for calls, a microphone, and a camera for video, with your consent in the browser.",
           `Prices: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price for everyone: your country is neither asked for nor kept. No VAT is charged: the seller is exempt from French VAT (art. 293 B of the French tax code). The sales receipt says so.`,
           `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share, ${jours(PAID.plus.ttlDays, "or")} days and ${PAID.plus.opens} opens; Pro, up to ${formatBytes(PAID.pro.bytes, "en")}, ${jours(PAID.pro.ttlDays, "or")} days and ${PAID.pro.opens} opens. Shares included: ${PLUS_JETONS} (Plus) or ${PRO_JETONS} (Pro) per month (from date to date), not carried over; opening calls in a room counts as one share.`,
@@ -1097,16 +1094,13 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "editeur",
         h: "Publisher",
         list: [
-          "Shhgone is published by [TO BE COMPLETED: first name and last name] EI, sole trader.",
-          "Address: [TO BE COMPLETED: postal address]",
-          "Registered in the French national business register (RNE), SIREN: [TO BE COMPLETED: SIREN number]",
-          "Phone: [TO BE COMPLETED: phone number]",
+          "Shhgone is published by a sole trader (entrepreneur individuel, EI).",
           "Contact: contact@shhgone.com (in French or English).",
-          "Publication director: [TO BE COMPLETED: first name and last name]",
+          "Publication director: the publisher.",
           "No VAT charged: VAT exemption, art. 293 B of the French tax code (CGI).",
         ],
       },
-      { h: "Host", list: ["OVH SAS", "2 rue Kellermann, 59100 Roubaix, France", "Phone: +33 9 72 10 10 07", "Dedicated server in France ([TO BE COMPLETED: data centre]). The domain name, its DNS and the mailbox are also with OVH SAS."] },
+      { h: "Host", list: ["OVH SAS", "2 rue Kellermann, 59100 Roubaix, France", "Phone: +33 9 72 10 10 07", "Dedicated server in France. The domain name, its DNS and the mailbox are also with OVH SAS."] },
       {
         h: "Contact and illegal content",
         p: [

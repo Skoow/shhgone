@@ -33,7 +33,7 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, ong
   await page.screenshot({ path: `${SHOTS}securite-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En cours de rédaction » (Mentions seulement), aucun e-mail ni identité inventée", async ({ page, shh }) => {
+test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau « En cours de rédaction », aucun e-mail ni identité inventée", async ({ page, shh }) => {
   await page.goto(shh.origin + "/privacy");
   await expect(page.locator("main")).toContainText("Aucun cookie");
   await expect(page.locator("main")).toContainText("Votre adresse IP n'est pas enregistrée.");
@@ -45,9 +45,9 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En
   await expect(page.locator("main")).toContainText("Signaler");
   // Signalement complet par écrit (DSA art. 16) : lien, explication, nom et e-mail, bonne foi.
   await expect(page.locator("main")).toContainText("de bonne foi");
-  // Mentions légales : éditeur entrepreneur individuel (EI) identifié, emplacements « [À COMPLÉTER : …] »
-  // tant que le propriétaire n'a rien fourni (LCEN art. 1-1, I), point de contact unique du DSA
-  // (art. 11 et 12), hébergeur OVH .
+  // Mentions légales : éditeur entrepreneur individuel (EI) (LCEN art. 1-1, I), sans emplacement à
+  // compléter (décision du propriétaire, 2 décembre 2026), point de contact unique du DSA (art. 11
+  // et 12), hébergeur OVH.
   await page.goto(shh.origin + "/legal");
   await expect(page.getByRole("heading", { level: 1, name: "Mentions légales" })).toBeVisible();
   await expect(page.locator("[data-draft]")).toHaveCount(0); // bandeau retiré (2 décembre)
@@ -56,6 +56,8 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En
   await expect(page.locator("main")).toContainText("OVH SAS");
   await expect(page.locator("main")).toContainText("entrepreneur individuel");
   await expect(page.locator("main")).toContainText("TVA non applicable, art. 293 B du CGI.");
+  await expect(page.locator("main")).toContainText("Shhgone est édité par un entrepreneur individuel (EI).");
+  await expect(page.locator("main")).toContainText("Directeur de la publication : l'éditeur.");
   await expect(page.locator("main")).not.toContainText("article 1-1, II");
   await expect(page.locator("main")).not.toContainText("micro-entreprise");
   expect(await axe(page)).toEqual([]);
@@ -86,6 +88,18 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, bandeau « En
     await expect(page.locator('main a[href="/contact"]').first()).toBeVisible();
     await expect(page.locator("main")).not.toContainText("contact des mentions légales");
   }
+});
+
+// Emplacements à compléter retirés de toutes les pages (décision du propriétaire, 2 décembre 2026) :
+// aucune forme entre crochets, en français comme en anglais.
+test("pages d'information (FR et EN) : aucun emplacement « [À COMPLÉTER » ni semblable", async ({ page, shh }) => {
+  const EMPLACEMENT = /\[\s*(?:[àa]\s+(?:compl[ée]ter|d[ée]signer|v[ée]rifier)|to\s+be\s+(?:completed|appointed|checked))/iu;
+  for (const p of ["/security", "/privacy", "/terms", "/legal", "/report", "/contact"])
+    for (const pre of ["", "/en"]) {
+      await page.goto(shh.origin + pre + p);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await page.locator("main").innerText(), pre + p).not.toMatch(EMPLACEMENT);
+    }
 });
 
 test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrire, ce qu'il ne faut jamais envoyer ; sans adresse postale ni délai ; pied de page ; captures", async ({ page, shh, isMobile, context, browserName }) => {

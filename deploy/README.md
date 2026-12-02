@@ -971,7 +971,7 @@ But : payer « pour de faux » sur `https://shhgone.com` (barrière de la prépr
 
 ### 13.5 Passer de l'essai au réel
 
-0. Mentions du vendeur de la note de vente (`web/src/paiement/note.ts`) et emplacements des pages juridiques (`web/src/routes/pages/content.ts`) remplis (`cd web && SHH_PAIEMENT=1 npx vitest run src/routes/pages` passe) ; liste « Avant la première vente réelle » de la conception (§13) faite ; conditions d'OxaPay lues (§13.2, point 1) ; pages légales relues.
+0. Mentions du vendeur de la note de vente (`web/src/paiement/note.ts`) remplies (`cd web && SHH_PAIEMENT=1 npx vitest run src/routes/pages` passe ; `deploy.sh` refuse la vente réelle sinon) et identité de l'éditeur ajoutée aux mentions légales (`web/src/routes/pages/content.ts`, sans emplacement depuis le 2 décembre 2026) ; liste « Avant la première vente réelle » de la conception (§13) faite ; conditions d'OxaPay lues (§13.2, point 1) ; pages légales relues.
 1. **Écarter la base d'essai** : `mv <SHH_DATA_ROOT>/data/paiements.db* <dossier hors du volume>/`. Le serveur refuse de démarrer en réel sur une base créée en essai (et l'inverse).
 2. `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` et `SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"` dans `compose.yaml` (commité), puis `deploy.sh`. La clé est la même (OxaPay distingue l'essai par le champ `sandbox`) ; pour en changer : `sudo deploy/secret.sh --remplacer shh_oxapay_cle`.
 3. Sur les appareils d'essai : « Oublier cette commande » (ou effacer les données du site).

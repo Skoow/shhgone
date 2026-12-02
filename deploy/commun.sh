@@ -389,18 +389,18 @@ preflight() {
 	if [ "$paiement" = 1 ]; then
 		# Vente réelle (pas en essai) : jamais avec des emplacements « [À COMPLÉTER : …] » (ou
 		# « [à vérifier …] », « [à désigner …] » et leurs formes anglaises) encore dans la note de
-		# vente ou les pages juridiques (web/src/paiement/note.ts, web/src/routes/pages/content.ts ;
-		# conception du paiement §13 point 12 ; docs/juridique/avant-la-vente.md). Lignes de
+		# vente (web/src/paiement/note.ts ; conception du paiement §13 point 12 ;
+		# docs/juridique/avant-la-vente.md). Les pages n'en ont plus (décision du propriétaire,
+		# 2 décembre 2026 ; content.test.ts échoue si un emplacement y réapparaît). Lignes de
 		# commentaire ignorées (elles citent la forme des emplacements). Contrôle sur le dépôt d'où
 		# part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
 		if [ "${essai:-0}" != 1 ]; then
-			for f in web/src/paiement/note.ts web/src/routes/pages/content.ts; do
-				[ -f "${here:-.}/../$f" ] || continue
-				if grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f" |
-					grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)'; then
-					die "paiement réel refusé : emplacements « [À COMPLÉTER : …] » encore dans $f (docs/juridique/avant-la-vente.md, README §13)"
-				fi
-			done
+			f=web/src/paiement/note.ts
+			if [ -f "${here:-.}/../$f" ] &&
+				grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f" |
+				grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)'; then
+				die "paiement réel refusé : emplacements « [À COMPLÉTER : …] » encore dans $f (docs/juridique/avant-la-vente.md, README §13)"
+			fi
 		fi
 		if [ "$avec_oxapay" = 1 ]; then
 			[ -f "$secrets/shh_oxapay_cle" ] && [ ! -L "$secrets/shh_oxapay_cle" ] &&
