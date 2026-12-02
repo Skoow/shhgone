@@ -979,7 +979,7 @@ But : payer « pour de faux » sur `https://shhgone.com` (barrière de la prépr
 
 ## 14. Appels audio et vidéo du salon : relais TURN intégré
 
-Conception : `docs/conception/specs/2026-11-20-appels-design.md`. Les appels sont **activés par défaut** et **rien n'est à installer**, ni sur la machine ni chez les utilisateurs : le relais fait partie de notre image (`/shhcheck turn`, `deploy/shhcheck/turn.go`, bibliothèque pion/turn épinglée), lancé par `compose.yaml` (service `relais-turn`, profil « appels »). **Les appels sont réservés aux offres Plus et Pro** (conception des appels §5.1) : le serveur ne les propose (route `/api/rooms/call`, `calls: true`, boutons) que si le paiement est aussi ouvert (`SHH_PAIEMENT=1`). Paiement fermé, le relais tourne sans servir : `SHH_APPELS=0` l'arrête d'ici là.
+Conception : `docs/conception/specs/2026-11-20-appels-design.md`. Les appels sont **activés par défaut** et **rien n'est à installer**, ni sur la machine ni chez les utilisateurs : le relais fait partie de notre image (`/shhcheck turn`, `deploy/shhcheck/turn.go`, bibliothèque pion/turn épinglée), lancé par `compose.yaml` (service `relais-turn`, profil « appels »). **Appels gratuits de 2 minutes, puis 30 minutes d'attente ; sans limite pour un siège Plus ou Pro** (conception des appels §5.1, D42-66) : le serveur les propose dès que le relais est configuré, paiement ouvert ou non. Le relais coupe lui-même chaque allocation à l'échéance de ses identifiants. `SHH_APPELS=0` arrête les appels.
 
 `deploy.sh` fait tout à chaque installation :
 

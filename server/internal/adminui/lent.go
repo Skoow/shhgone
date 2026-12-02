@@ -45,10 +45,11 @@ type lents struct {
 }
 
 // etatLent : ce qui, dans /api/state, date un achat ou un appel : jetons dépensés (partages
-// payants, appels ouverts), identifiants du relais, salons aux appels ouverts.
+// payants, appels ouverts), appels gratuits lancés, identifiants du relais, salons aux appels ouverts.
 type etatLent struct {
 	partagesPayants  [2]int64
 	appelsOuverts    int64
+	appelsGratuits   int64
 	identifiantsTurn int64
 	salonAppels      int
 }
@@ -56,12 +57,13 @@ type etatLent struct {
 // ralentirEtat : st avec ses compteurs lents.
 func (a *admin) ralentirEtat(st State) State {
 	f := etatLent{partagesPayants: st.Usage.PartagesPayants, appelsOuverts: st.Usage.AppelsOuverts,
-		identifiantsTurn: st.Usage.IdentifiantsTurn}
+		appelsGratuits: st.Usage.AppelsGratuits, identifiantsTurn: st.Usage.IdentifiantsTurn}
 	if st.Salon != nil {
 		f.salonAppels = st.Salon.AppelsOuverts
 	}
 	l := a.lents.etat.lire(a.now(), f)
 	st.Usage.PartagesPayants, st.Usage.AppelsOuverts, st.Usage.IdentifiantsTurn = l.partagesPayants, l.appelsOuverts, l.identifiantsTurn
+	st.Usage.AppelsGratuits = l.appelsGratuits
 	if st.Salon != nil {
 		salon := *st.Salon
 		salon.AppelsOuverts = l.salonAppels

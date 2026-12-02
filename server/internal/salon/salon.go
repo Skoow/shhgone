@@ -148,12 +148,14 @@ type salon struct {
 	depart uint64
 	gen    atomic.Uint64
 	regle  bool
-	// appelsJusqua : appels ouverts dans ce salon jusqu'à cette heure (appels.go : un membre a
-	// dépensé un jeton d'offre payante) ; zéro : fermés. En mémoire seulement, sans identifiant
-	// ni siège : rien ne dit qui l'a ouvert ; perdu avec l'état du salon (fin, redémarrage).
-	appelsJusqua time.Time
-	// appelsFin : appelsJusqua en secondes Unix, lu sans verrou par Stats (tableau de bord :
-	// nombre de salons aux appels ouverts) ; remis à 0 à la fin du salon.
+	// appelsPayes : droit d'appel payant par siège (appels.go), clé : empreinte du jeton de
+	// membre, valeur : fin du droit. appelLibre : début de la dernière fenêtre d'appel gratuit
+	// (zéro : aucune). En mémoire seulement : perdus avec l'état du salon (fin, redémarrage).
+	appelsPayes map[[32]byte]time.Time
+	appelLibre  time.Time
+	// appelsFin : fin la plus lointaine d'un droit d'appel donné (payant ou fenêtre gratuite), en
+	// secondes Unix, lue sans verrou par Stats (tableau de bord : salons où l'on peut appeler en
+	// ce moment) ; remise à 0 à la fin du salon.
 	appelsFin atomic.Int64
 	// rotation : numéro de la dernière rotation de l'invitation appliquée (0x09, exclusion.go),
 	// comparé à salons.rotation_r à la reprise (persistance.go).

@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, APPEL_MAX, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -109,8 +109,11 @@ class Monde {
   ttlS = 60;
   refuseMedia = new Set<number>();
   refuseRelais = new Set<number>();
-  /** Sièges sans offre Plus ou Pro alors que les appels du salon sont fermés. */
-  sansOffre = new Set<number>();
+  /** Sièges en appel gratuit (identifiants de ttlS, attente de attenteS) ; sièges refusés pendant l'attente. */
+  gratuits = new Set<number>();
+  attenteS = 32 * 60;
+  enAttente = new Set<number>();
+  annonces: { de: number; a: string }[] = [];
   refuseFace = new Set<string>();
   moteurOccupe = false;
   /** Sièges dont plus rien ne sort (onglet fermé sans prévenir). */
@@ -129,9 +132,10 @@ class Monde {
         return true;
       },
       relais: async () => {
-        if (this.sansOffre.has(siege)) throw new Error("offre_requise");
+        if (this.enAttente.has(siege)) throw new AttenteAppel(this.attenteS);
         if (this.refuseRelais.has(siege)) throw new Error("reseau");
-        return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS };
+        const g = this.gratuits.has(siege);
+        return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS, gratuit: g, attenteS: g ? this.attenteS : 0 };
       },
       media: async (o) => {
         if (this.refuseMedia.has(siege)) throw new Error("NotAllowedError");
@@ -154,6 +158,7 @@ class Monde {
         return () => void (m.morte = true);
       },
       change: () => {},
+      annonce: (a) => void this.annonces.push({ de: siege, a }),
     };
     const a = new Appel(d);
     this.appels.set(siege, a);
@@ -407,16 +412,56 @@ describe("cas limites", () => {
     expect(w.envoyes).toEqual([]);
   });
 
-  it("appels fermés et aucune offre Plus ou Pro : erreur « offre », rien n'est envoyé ni ne reste allumé", async () => {
+  // D42-66 : appel gratuit de 2 min. Bips 3 s avant, puis raccroché avec « gratuit » et le
+  // message dit ; le décompte de l'attente part de la réponse du serveur ; le payant reste.
+  it("appel gratuit : bips avant la fin, raccroché à l'échéance, attente décomptée ; le payant reste", async () => {
     const w = new Monde();
+    w.ttlS = 120;
+    w.gratuits.add(0);
     const a = w.membre(0);
-    w.sansOffre.add(0);
+    const b = w.membre(1);
+    await b.rejoindre(false);
+    await a.rejoindre(false);
+    expect(a.temps()).toEqual({ duree: 0, reste: 120, attente: 32 * 60 });
+    expect(w.annonces).toEqual([{ de: 1, a: "arrivee" }]);
+    await w.avancer(116_000);
+    expect(a.temps()).toEqual({ duree: 116, reste: 4, attente: 32 * 60 - 116 });
+    expect(w.annonces.filter((x) => x.de === 0)).toEqual([]);
+    await w.avancer(1_000);
+    expect(w.annonces.filter((x) => x.de === 0)).toEqual([{ de: 0, a: "fin" }]);
+    expect(a.etat).toBe("dans");
+    await w.avancer(3_000);
+    expect([a.etat, a.erreur]).toEqual(["sonne", "gratuit"]);
+    expect(w.annonces.filter((x) => x.de === 0)).toEqual([{ de: 0, a: "fin" }, { de: 0, a: "gratuit" }]);
+    expect(w.annonces.filter((x) => x.de === 1)).toEqual([{ de: 1, a: "arrivee" }, { de: 1, a: "depart" }]);
+    expect(a.temps()).toEqual({ duree: null, reste: null, attente: 30 * 60 });
+    expect(w.locaux.get(0)![0]!.getTracks().every((p) => p.arretee)).toBe(true);
+    // L'autre (payant) reste dans l'appel et entend le départ.
+    expect([b.etat, b.participants]).toEqual(["dans", []]);
+    // Raccroché avant la fin : ni bips ni message.
+    const c = new Monde();
+    c.gratuits.add(0);
+    const m = c.membre(0);
+    await m.rejoindre(false);
+    m.quitter();
+    await c.avancer(10 * 60_000);
+    expect([m.erreur, c.annonces]).toEqual([null, []]);
+  });
+
+  it("appel gratuit refusé pendant l'attente : erreur « attente », rien ne reste allumé ni n'est envoyé", async () => {
+    const w = new Monde();
+    w.enAttente.add(0);
+    w.attenteS = 600;
+    const a = w.membre(0);
     await a.rejoindre(true);
-    expect([a.etat, a.erreur]).toEqual(["aucun", "offre"]);
+    expect([a.etat, a.erreur, a.temps().attente]).toEqual(["aucun", "attente", 600]);
     expect(w.locaux.get(0)![0]!.getTracks().every((p) => p.arretee)).toBe(true);
     expect(w.envoyes).toEqual([]);
-    // Une fois l'offre là (ou les appels ouverts par un autre), l'appel part et l'erreur s'efface.
-    w.sansOffre.clear();
+    await w.avancer(599_500);
+    expect(a.temps().attente).toBe(1);
+    await w.avancer(500);
+    expect(a.temps().attente).toBe(0);
+    w.enAttente.clear();
     await a.rejoindre(false);
     expect([a.etat, a.erreur]).toEqual(["dans", null]);
   });

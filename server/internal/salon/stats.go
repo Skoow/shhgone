@@ -24,8 +24,8 @@ type Stats struct {
 	// NettoyagesRates : suppressions de lignes échues ou mortes (salon détruit) ratées par l'entretien
 	// depuis le démarrage (base occupée, disque plein) ; chaque ligne est reprise ensuite.
 	NettoyagesRates int64 `json:"nettoyages_rates"`
-	// AppelsOuverts : salons vivants dont les appels sont ouverts en ce moment (un jeton payant
-	// dépensé). Ce n'est pas le nombre d'appels en cours : le serveur ne voit pas les appels
+	// AppelsOuverts : salons vivants où un droit d'appel court en ce moment (fenêtre gratuite
+	// ouverte ou siège payant, appels.go). Ce n'est pas le nombre d'appels en cours : le serveur ne voit pas les appels
 	// (signalisation chiffrée, média par le relais).
 	AppelsOuverts int `json:"salons_appels_ouverts"`
 	// PersistanceRatee : passes de persistance des salons (reprise après redémarrage) qui n'ont

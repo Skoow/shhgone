@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// Appels réservés aux offres payantes : fermés à la création ; ouverts par un
-// membre jusqu'à la fin du salon, pour tous ; un second ouvreur l'apprend (deja) pour rendre son
-// jeton ; un membre parti, exclu ou un salon échu n'ouvre ni ne lit rien.
-func TestAppelsOuverture(t *testing.T) {
+// Droit payant par siège : absent à l'entrée ; ouvert pour CE siège jusqu'à la fin du salon ;
+// une seconde ouverture l'apprend (deja) pour rendre son jeton ; un autre membre n'en profite
+// pas ; un membre exclu, parti ou un salon échu n'ouvre ni ne lit rien.
+func TestAppelPayeParSiege(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	ea := b.entrer(t, c, false)
@@ -23,37 +23,33 @@ func TestAppelsOuverture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := b.m.AppelsOuverts(ma); ok || err != nil {
-		t.Fatalf("fermés à la création : %v %v", ok, err)
+	if _, ok, err := b.m.AppelPaye(ma); ok || err != nil {
+		t.Fatalf("aucun droit à l'entrée : %v %v", ok, err)
 	}
 	if n := b.m.Stats().AppelsOuverts; n != 0 {
-		t.Fatal("tableau de bord, avant l'ouverture :", n)
+		t.Fatal("tableau de bord, avant :", n)
 	}
 	s := b.etat(t, c)
 	var fin time.Time
 	sous(s, func() { fin = s.expires })
 
-	reste, deja, err := b.m.OuvrirAppels(ma)
+	reste, deja, err := b.m.OuvrirAppelPaye(ma)
 	if err != nil || deja || reste != fin.Sub(b.h.Now()) {
 		t.Fatalf("ouverture : %v %v %v", reste, deja, err)
 	}
-	// Ouverts pour tous les membres, jusqu'à la fin du salon.
-	if r, ok, err := b.m.AppelsOuverts(mbb); !ok || err != nil || r != fin.Sub(b.h.Now()) {
-		t.Fatalf("autre membre : %v %v %v", r, ok, err)
+	if r, ok, err := b.m.AppelPaye(ma); !ok || err != nil || r != fin.Sub(b.h.Now()) {
+		t.Fatalf("droit du siège : %v %v %v", r, ok, err)
+	}
+	// L'autre membre n'a rien gagné.
+	if _, ok, err := b.m.AppelPaye(mbb); ok || err != nil {
+		t.Fatalf("autre membre : %v %v", ok, err)
 	}
 	if n := b.m.Stats().AppelsOuverts; n != 1 {
-		t.Fatal("tableau de bord, salons aux appels ouverts :", n)
+		t.Fatal("tableau de bord :", n)
 	}
-	// Second ouvreur : déjà ouverts (son jeton est à rendre).
-	if _, deja, err := b.m.OuvrirAppels(mbb); err != nil || !deja {
-		t.Fatalf("second ouvreur : %v %v", deja, err)
+	if _, deja, err := b.m.OuvrirAppelPaye(ma); err != nil || !deja {
+		t.Fatalf("seconde ouverture : %v %v", deja, err)
 	}
-	// Rien qui désigne l'ouvreur : seule l'heure de fin est gardée.
-	sous(s, func() {
-		if !s.appelsJusqua.Equal(fin) {
-			t.Fatalf("fin des appels : %v, salon : %v", s.appelsJusqua, fin)
-		}
-	})
 
 	// Membre exclu (jeton révoqué) : refusé.
 	h := sha256.Sum256(eb.Jeton[:])
@@ -61,59 +57,74 @@ func TestAppelsOuverture(t *testing.T) {
 		delete(s.jetons, h)
 		s.revoques[h] = struct{}{}
 	})
-	if _, _, err := b.m.AppelsOuverts(mbb); !errors.Is(err, ErrExcluded) {
+	if _, _, err := b.m.AppelPaye(mbb); !errors.Is(err, ErrExcluded) {
 		t.Fatal("exclu :", err)
 	}
-	if _, _, err := b.m.OuvrirAppels(mbb); !errors.Is(err, ErrExcluded) {
+	if _, _, err := b.m.OuvrirAppelPaye(mbb); !errors.Is(err, ErrExcluded) {
 		t.Fatal("exclu, ouverture :", err)
+	}
+	if _, _, _, err := b.m.AppelGratuit(mbb); !errors.Is(err, ErrExcluded) {
+		t.Fatal("exclu, gratuit :", err)
 	}
 	// Membre parti (siège libéré) : introuvable.
 	b.depart(s, ma.siege)
-	if _, _, err := b.m.AppelsOuverts(ma); !errors.Is(err, ErrNotFound) {
+	if _, _, err := b.m.AppelPaye(ma); !errors.Is(err, ErrNotFound) {
 		t.Fatal("parti :", err)
 	}
-	// Membre zéro (jamais donné par Membre) : introuvable.
-	if _, _, err := b.m.OuvrirAppels(Membre{}); !errors.Is(err, ErrNotFound) {
+	if _, _, err := b.m.OuvrirAppelPaye(Membre{}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("membre vide :", err)
 	}
-	// Salon échu : introuvable.
-	ec := b.entrer(t, c, false)
-	mc, err := b.m.Membre(ec.Jeton[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.h.avancer(fin.Sub(b.h.Now()))
-	if _, _, err := b.m.AppelsOuverts(mc); !errors.Is(err, ErrNotFound) {
-		t.Fatal("échu :", err)
-	}
-	if n := b.m.Stats().AppelsOuverts; n != 0 {
-		t.Fatal("tableau de bord, salon échu :", n)
+	if _, _, _, err := b.m.AppelGratuit(Membre{}); !errors.Is(err, ErrNotFound) {
+		t.Fatal("membre vide, gratuit :", err)
 	}
 }
 
-// Fermés dans la dernière seconde : rien à donner (des identifiants de moins d'une seconde ne
-// serviraient pas) ; un membre qui a une offre les rouvre alors jusqu'à la fin, s'il en reste.
-func TestAppelsDerniereSeconde(t *testing.T) {
+// Fenêtre gratuite : 2 min par salon, ouverte par la première demande ; un second membre y entre
+// pour le temps qui reste ; trop près de la fin (moins de 10 s), puis pendant 30 min : refus avec
+// le délai exact ; ensuite une nouvelle fenêtre. Tout est compté sur l'horloge du serveur.
+func TestAppelGratuitFenetre(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
-	e := b.entrer(t, c, false)
-	mb, err := b.m.Membre(e.Jeton[:])
-	if err != nil {
-		t.Fatal(err)
+	ea := b.entrer(t, c, false)
+	eb := b.entrer(t, c, false)
+	ma, _ := b.m.Membre(ea.Jeton[:])
+	mbb, _ := b.m.Membre(eb.Jeton[:])
+
+	ttl, attente, nouveau, err := b.m.AppelGratuit(ma)
+	if err != nil || !nouveau || ttl != AppelGratuitDuree || attente != AppelGratuitDuree+AttenteGratuite {
+		t.Fatalf("ouverture : %v %v %v %v", ttl, attente, nouveau, err)
 	}
-	s := b.etat(t, c)
-	sous(s, func() { s.appelsJusqua = b.h.Now().Add(500 * time.Millisecond) })
-	if _, ok, err := b.m.AppelsOuverts(mb); ok || err != nil {
-		t.Fatalf("moins d'une seconde : %v %v", ok, err)
+	if n := b.m.Stats().AppelsOuverts; n != 1 {
+		t.Fatal("tableau de bord :", n)
 	}
-	if _, deja, err := b.m.OuvrirAppels(mb); deja || err != nil {
-		t.Fatalf("réouverture : %v %v", deja, err)
+	b.h.avancer(90 * time.Second)
+	ttl, attente, nouveau, err = b.m.AppelGratuit(mbb)
+	if err != nil || nouveau || ttl != 30*time.Second || attente != 30*time.Second+AttenteGratuite {
+		t.Fatalf("second membre : %v %v %v %v", ttl, attente, nouveau, err)
+	}
+	b.h.avancer(25 * time.Second) // 5 s avant la fin : trop tard pour entrer
+	ttl, attente, _, err = b.m.AppelGratuit(mbb)
+	if err != nil || ttl != 0 || attente != 5*time.Second+AttenteGratuite {
+		t.Fatalf("trop tard : %v %v %v", ttl, attente, err)
+	}
+	b.h.avancer(5 * time.Second)
+	if n := b.m.Stats().AppelsOuverts; n != 0 {
+		t.Fatal("tableau de bord, fenêtre finie :", n)
+	}
+	b.h.avancer(AttenteGratuite - time.Second)
+	ttl, attente, _, err = b.m.AppelGratuit(ma)
+	if err != nil || ttl != 0 || attente != time.Second {
+		t.Fatalf("attente : %v %v %v", ttl, attente, err)
+	}
+	b.h.avancer(time.Second)
+	ttl, _, nouveau, err = b.m.AppelGratuit(mbb)
+	if err != nil || !nouveau || ttl != AppelGratuitDuree {
+		t.Fatalf("nouvelle fenêtre : %v %v %v", ttl, nouveau, err)
 	}
 }
 
-// Renouvellement qui raccourcit le salon (places-durée) : les appels ouverts avant ne donnent
-// jamais d'identifiants au-delà de la nouvelle fin du salon (conception des appels §5 : « jamais
-// au-delà de la fermeture des appels du salon, donc de sa fin »).
+// Les droits ne vont jamais au-delà de la fin du salon (un renouvellement peut la rapprocher) ;
+// moins d'une seconde : rien à donner.
 func TestAppelsBornesParLaFinDuSalon(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -122,17 +133,23 @@ func TestAppelsBornesParLaFinDuSalon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.m.OuvrirAppels(mb); err != nil {
+	if _, _, err := b.m.OuvrirAppelPaye(mb); err != nil {
 		t.Fatal(err)
 	}
 	s := b.etat(t, c)
-	nouvelle := b.h.Now().Add(time.Hour)
-	sous(s, func() { s.expires = nouvelle }) // comme un renouvellement pour 1 h
-	r, ok, err := b.m.AppelsOuverts(mb)
-	if err != nil || !ok || r != time.Hour {
+	sous(s, func() { s.expires = b.h.Now().Add(time.Hour) })
+	if r, ok, err := b.m.AppelPaye(mb); err != nil || !ok || r != time.Hour {
 		t.Fatalf("après raccourcissement : %v %v %v", r, ok, err)
 	}
-	if r, deja, err := b.m.OuvrirAppels(mb); err != nil || !deja || r != time.Hour {
+	if r, deja, err := b.m.OuvrirAppelPaye(mb); err != nil || !deja || r != time.Hour {
 		t.Fatalf("seconde ouverture : %v %v %v", r, deja, err)
+	}
+	sous(s, func() { s.expires = b.h.Now().Add(time.Minute) })
+	if ttl, _, _, err := b.m.AppelGratuit(mb); err != nil || ttl != time.Minute {
+		t.Fatalf("gratuit borné : %v %v", ttl, err)
+	}
+	sous(s, func() { s.expires = b.h.Now().Add(500 * time.Millisecond) })
+	if _, ok, err := b.m.AppelPaye(mb); ok || err != nil {
+		t.Fatalf("moins d'une seconde : %v %v", ok, err)
 	}
 }

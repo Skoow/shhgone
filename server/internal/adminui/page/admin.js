@@ -214,8 +214,9 @@ function appels(e) {
     : el('li', s.relais_turn ? 'Appels non proposés : paiement fermé' : 'Appels non proposés', 'badge'));
   const d = $('appels');
   vider(d);
-  if (e.salon) fait(d, 'Salons aux appels ouverts', nombre.format(e.salon.salons_appels_ouverts));
-  fait(d, 'Appels ouverts par un jeton, depuis le démarrage', nombre.format(u.appels_ouverts));
+  if (e.salon) fait(d, 'Salons où l\'on peut appeler en ce moment', nombre.format(e.salon.salons_appels_ouverts));
+  fait(d, 'Appels gratuits lancés, depuis le démarrage', nombre.format(u.appels_gratuits ?? 0));
+  fait(d, 'Droits d\'appel payants pris (un jeton), depuis le démarrage', nombre.format(u.appels_ouverts));
   fait(d, 'Identifiants du relais donnés, depuis le démarrage', nombre.format(u.identifiants_turn));
 }
 
@@ -947,7 +948,8 @@ const INDICATEURS = [
   ['Pic de lectures simultanées', (c) => c.pic_lectures],
   ['Salons créés', (c) => c.salons_crees, undefined, SALON],
   ['Entrées dans un salon', (c) => c.entrees_salon, undefined, SALON],
-  ['Appels ouverts', (c) => c.appels_ouverts, undefined, SALON],
+  ['Appels gratuits', (c) => c.appels_gratuits ?? 0, undefined, SALON],
+  ['Appels payants', (c) => c.appels_ouverts, undefined, SALON],
   ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES],
   ['Partages payants Plus', (c) => c.partages_plus, undefined, PAIEMENT],
   ['Partages payants Pro', (c) => c.partages_pro, undefined, PAIEMENT],

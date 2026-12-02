@@ -2,7 +2,7 @@
 
 20 novembre 2026. Appels audio et vidéo à plusieurs dans le salon. Complète la spécification du salon v3 §8 (`2026-11-11-salon-v3-design.md`), qui posait les contraintes et renvoyait à ce document.
 
-**État.** Codé et testé (moteur, serveur, site, relais). Sans rien à installer (21 novembre : « il ne faut pas que les utilisateurs aient quoi que ce soit à installer, il faut que cela marche directement ») : le relais TURN fait partie de notre image et `deploy.sh` le met en place (`deploy/README.md` §14). **Réservé aux offres Plus et Pro depuis le 24 novembre** : §5.1. **Conséquence : tant que le paiement est fermé (`SHH_PAIEMENT=0`, la production actuelle), le serveur ne propose aucun appel** (ni route, ni boutons) et le relais reste inutilisé.
+**État.** Codé et testé (moteur, serveur, site, relais). Sans rien à installer (21 novembre : « il ne faut pas que les utilisateurs aient quoi que ce soit à installer, il faut que cela marche directement ») : le relais TURN fait partie de notre image et `deploy.sh` le met en place (`deploy/README.md` §14). **Depuis le 2 décembre (D42-66)** : appels gratuits de 2 minutes puis 30 minutes d'attente, sans limite pour le siège qui a Plus ou Pro (§5.1). Les appels sont proposés dès que le relais est configuré, paiement ouvert ou non.
 
 ## 1. Ce que fait la fonction
 
@@ -49,7 +49,7 @@ Les apps natives utiliseront les mêmes messages : WebRTC existe sur iOS et Andr
 
 ## 4. Déroulement (site, `web/src/salon/appel.ts`)
 
-1. **Entrer.** Le micro (et la caméra) sont demandés, puis les identifiants du relais (`POST /api/rooms/call`, d'abord sans jeton ; sur 402 seulement, avec un jeton anonyme : §5.1). Sans l'un des deux : pas d'appel, rien ne reste allumé. **Lancer** un appel (aucun appel en cours) sans pass payé sur l'appareil : ni micro ni requête, l'écran explique « Réservé aux offres Plus et Pro » avec un lien vers `/pricing` (ouvert dans un autre onglet, le salon reste ouvert).
+1. **Entrer.** Le micro (et la caméra) sont demandés, puis les identifiants du relais (`POST /api/rooms/call`, d'abord sans jeton ; sur 402, avec un jeton anonyme si l'appareil a un pass, sinon la demande gratuite : §5.1). Sans l'un des deux : pas d'appel, rien ne reste allumé. Pendant l'attente de 30 minutes : boutons désactivés, décompte et lien vers `/pricing`.
 2. **Se dire présent.** `appel_present` part aussitôt, puis toutes les 15 s. Un participant muet 40 s est retiré.
 3. **Se connecter.** Entre deux sièges, **le plus petit numéro propose**, l'autre répond : jamais deux offres croisées. Une offre venue d'un siège plus grand est ignorée.
 4. **Deux appels lancés en même temps.** Le plus petit identifiant l'emporte ; l'autre s'y rallie.
@@ -75,36 +75,38 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 
 ## 5. Serveur (`server/internal/api/handlers_salon_appel.go`)
 
-- `POST /api/rooms/call` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s}`. Route absente sans relais configuré **ou sans paiement** (§5.1).
+- `POST /api/rooms/call` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s, gratuit, attente_s}` ; corps `{"gratuit":true}` pour la fenêtre gratuite. Route absente sans relais configuré (§5.1).
 - Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<16 octets aléatoires>`, mot de passe = `base64(HMAC-SHA1(secret, nom))`. Le nom ne désigne ni salon, ni siège, ni compte. Valables 4 heures au plus (D42-43), **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
-- `rejoindre` répond `calls: true` quand le relais **et** les jetons anonymes (paiement ouvert) sont configurés : le site n'affiche les boutons que dans ce cas.
+- `rejoindre` répond `calls: true` dès que le relais est configuré.
 
-### 5.1 Appels réservés aux offres Plus et Pro
+### 5.1 Appels gratuits de 2 minutes, sans limite avec Plus ou Pro (D42-66, 2 décembre)
 
-**Règle.** Les appels d'un salon sont **fermés** à sa création. Un membre qui a Plus ou Pro les **ouvre** en présentant un jeton anonyme (Privacy Pass, RFC 9578 type 2, le même que pour les partages payants : conception du paiement §7) sur `POST /api/rooms/call` ; le jeton est dépensé et les appels restent ouverts **pour tous les membres du salon, jusqu'à sa fin**. Appels déjà ouverts : aucun jeton n'est lu ni dépensé.
+Remplace la règle du 24 novembre (appels réservés aux offres, ouverts pour tout le salon par un seul jeton).
 
-| Cas | Réponse |
+**Règle.**
+
+- **Gratuit, par salon.** La première demande gratuite (`{"gratuit":true}`) ouvre une **fenêtre de 2 minutes** (`AppelGratuitDuree`). Tout membre sans droit payant la rejoint, pour le temps qui en reste (moins de 10 s restantes : refusé). À la fin de la fenêtre, **30 minutes d'attente** (`AttenteGratuite`) avant la suivante : 429 `appel_attente` avec `retry_after_s`.
+- **Payant, par siège.** Un membre qui a Plus ou Pro présente un jeton anonyme (Privacy Pass, comme pour les partages payants) : jeton dépensé, **ce siège** appelle sans limite jusqu'à la fin du salon. Les autres restent en gratuit : seuls les gratuits sont coupés, les payants restent dans l'appel.
+- **Coupure faite par le serveur, pas par le site.** Les identifiants gratuits expirent à la fin de la fenêtre ; le relais (`deploy/shhcheck/turn.go`) ferme l'allocation à l'échéance des identifiants (§7). Tout le média passe par le relais : modifier le site (inspecteur) ou l'heure de l'appareil ne prolonge rien. Le décompte du site utilise une horloge monotone (`performance.now()`) et les durées dites par le serveur, jamais l'heure de l'appareil.
+
+| Demande | Réponse |
 |---|---|
-| Appels ouverts | 200, identifiants jusqu'à min(4 h, fermeture) |
-| Fermés, sans `Authorization` | **402 `offre_requise`** |
-| Fermés, jeton valable d'une offre avec `appel_audio` | jeton dépensé, appels ouverts jusqu'à la fin du salon, 200 |
-| Jeton mal formé, faux, déjà dépensé, ou offre sans le droit | 400 `bad_request` (jeton rendu dans le dernier cas) |
-| Deux membres ouvrent en même temps | le premier ouvre ; le jeton du second est rendu (`Rendre`), il resert |
-| Membre inconnu, corps faux, limite atteinte | 404, 400, 429 avant toute dépense |
+| `{}`, siège avec le droit payant | 200, identifiants jusqu'à min(4 h, fin du salon), `gratuit: false` |
+| `{}`, sans droit, sans `Authorization` | 402 `offre_requise` |
+| `{}` + jeton valable (offre avec `appel_audio`) | jeton dépensé, droit payant du siège, 200 |
+| Jeton faux, mal formé, déjà dépensé, sans le droit ; jeton avec `{"gratuit":true}` ; `{"gratuit":false}` | 400 `bad_request` |
+| `{"gratuit":true}`, fenêtre ouverte ou libre | 200, `ttl_s` = temps restant de la fenêtre, `gratuit: true`, `attente_s` |
+| `{"gratuit":true}` pendant l'attente (ou moins de 10 s restantes) | 429 `appel_attente`, `retry_after_s` |
+| `{"gratuit":true}` d'un siège payant | 200 payant (`gratuit: false`) |
 
-**Ce que garde le serveur** : l'heure de fin des appels du salon, **en mémoire seulement** (`salon.appelsJusqua`, `server/internal/salon/appels.go`) : ni le jeton (seule son empreinte, dans `depenses` de `paiements.db`, comme pour un partage, purgée après deux jours), ni l'offre, ni le siège qui l'a ouvert. Perdue au redémarrage du serveur : le prochain qui lance un appel avec une offre les rouvre (les identifiants déjà donnés restent valables jusqu'à leur échéance). Un renouvellement du salon ne les prolonge pas : ils se ferment à la fin prévue au moment de l'ouverture.
+**Ce que garde le serveur, en mémoire seulement** (`server/internal/salon/appels.go`) : la fin de la fenêtre gratuite du salon (`appelLibre`) et, pour chaque siège payant, l'empreinte de son jeton de siège avec la fin du salon (`appelsPayes`). Rien sur disque (l'ancien champ de `salons.db` est écrit à 0 et ignoré). Perdu au redémarrage : l'attente de 30 minutes repart de zéro, un payant redépense un jeton.
 
-**Choix, et pourquoi.**
+**Site.** `web/src/salon/appel-offre.ts` : `{}` d'abord ; sur 402, un jeton si l'appareil a un pass ; sinon (ou jeton refusé) `{"gratuit":true}`. Écran d'appel plein écran (`web/src/routes/salon/Appel.svelte`) : nombre de participants, durée, temps gratuit restant (jauge), micro, caméra, sortie du son (seulement si le navigateur sait la changer et qu'il y a au moins deux sorties), réduire. Sons synthétisés sur l'appareil (`web/src/salon/sons.ts`) : arrivée, départ, trois bips sur les 3 dernières secondes ; puis le message dit à voix haute par une **voix locale** seulement (`localService`, aucune voix en ligne : ressource tierce). Pendant l'attente : décompte sous les boutons, boutons d'appel désactivés, lien vers `/pricing`.
 
-1. **Qui doit avoir le droit : la personne qui lance l'appel, une fois pour le salon.** Pas chaque participant : un appel se fait à plusieurs, et la règle de §38.1 de la spécification (« le destinataire ne voit jamais l'offre », jamais besoin de compte pour recevoir) vaut ici : qui rejoint n'a besoin de rien. Pas le créateur du salon seulement : (a) les salons payants (jeton dépensé à la création, conception du paiement §11) ne sont pas codés ; (b) la création d'un salon exige une session de compte, et un jeton dépensé dans la même requête relierait au compte le fait d'avoir payé, à chaque salon ; ici, un membre quelconque peut ouvrir. Le droit est celui **du salon**, jamais d'un pass ni d'un compte (conception du paiement §11 : « les appels liront ce niveau »). Quand les salons payants existeront, un salon créé avec un jeton Plus ou Pro aura ses appels ouverts d'emblée (aucun second jeton).
-2. **Audio seul et vidéo : même règle.** Plus et Pro comprennent tous deux `appel_audio` et `appel_video` (décision du 24 novembre, `offres.go`). Le serveur ne voit pas si de l'image passe (média chiffré de bout en bout par DTLS-SRTP, à travers le relais) : une règle par média ne serait pas vérifiable. Le serveur exige donc `appel_audio` ; caméra allumée ou non reste un choix de chaque participant. Si une offre future n'avait que l'audio, il faudrait un autre mécanisme (le site seul ne le garantirait pas).
-3. **Paiement fermé : pas d'appels du tout**, plutôt que des boutons qui mèneraient à une offre impossible à acheter (règle d'honnêteté, spécification §38.1 ; conception du paiement §11 : « jamais vendus ni promis comme disponibles » tant qu'on ne peut pas les obtenir). Aucun drapeau de plus : la condition est `relais configuré ET SHH_PAIEMENT=1` (`salonAPI.appels`).
-
-**Site.** Le portefeuille de l'appareil (`web/src/paiement/appel.ts`) dit, **sans requête**, si un pass payé est gardé (état gardé du jour s'il existe : échu, révoqué ou sans le droit ne compte pas). La demande d'identifiants part d'abord sans jeton ; sur 402 seulement, un jeton est pris (d'abord un jeton gardé « mûr », sinon un lot obtenu tout de suite) et la même demande repart avec lui (`web/src/salon/appel-offre.ts`) ; ensuite, réapprovisionnement à une heure tirée au hasard (S16). Sans jeton : « Réservé aux offres Plus et Pro » et le lien vers `/pricing`.
-
-**Ce que voit le serveur, en plus** : qu'un siège de ce salon a dépensé, à cette heure, un jeton Plus ou Pro (l'offre se lit à la clé), jamais lequel des pass. **Limites, écrites aussi sur la page Confidentialité** : (a) si c'est le **créateur** qui ouvre, le serveur, qui connaît le compte du créateur, apprend que ce compte a Plus ou Pro (pas quel pass) ; (b) S16 résiduel : sans jeton en réserve, l'émission (qui présente le pass) et la dépense se suivent de quelques secondes et peuvent être rapprochées par l'heure, ce qui relierait ce pass à ce salon ; (c) un jeton ouvre les appels d'un salon de 24 h au plus aujourd'hui : il est pris sur la réserve des partages payants (30 par période pour Plus, 100 pour Pro ; 10 ou 20 émis par jour au plus).
+**Ce que voit le serveur, en plus** : qu'un siège a ouvert la fenêtre gratuite, à cette heure ; qu'un siège a dépensé un jeton Plus ou Pro (jamais de quel pass). Limites (page Confidentialité) : si le **créateur** dépense un jeton, le serveur relie son compte au fait d'avoir Plus ou Pro ; S16 résiduel (émission puis dépense rapprochées par l'heure sans jeton en réserve).
 
 Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; rien de propre au navigateur.
+
 - Configuration : `SHH_TURN_URLS`, `SHH_TURN_SECRET_FILE` (les deux ou aucune ; fichier 0400 ou 0600 hors du dossier de données).
 
 **HMAC-SHA1** est imposé par le protocole TURN (identifiants temporaires « REST ») pour ces identifiants. Ce n'est pas un choix de chiffrement du projet : il ne protège que l'accès au relais. À ajouter aux exceptions écrites des règles du projet.
@@ -113,7 +115,7 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 
 | Qui | Voit | Ne voit pas |
 |---|---|---|
-| Serveur Go | Qu'un membre a demandé des identifiants de relais ; des trames volatiles chiffrées ; qu'un siège de ce salon a dépensé un jeton Plus ou Pro pour ouvrir les appels (§5.1), et l'heure de fin des appels (en mémoire) | Qui appelle qui, le son, l'image, la signalisation ; de quel pass vient le jeton |
+| Serveur Go | Qu'un membre a demandé des identifiants de relais ; des trames volatiles chiffrées ; qu'un siège a ouvert la fenêtre gratuite ou dépensé un jeton Plus ou Pro (§5.1), et les échéances (en mémoire) | Qui appelle qui, le son, l'image, la signalisation ; de quel pass vient le jeton |
 | Relais TURN | Les adresses IP des deux bouts, le volume et les horaires, en mémoire | Le son, l'image, le salon, l'identité |
 | Autres participants | Votre son et votre image ; l'adresse du relais | Votre adresse IP |
 | Disque | Rien | |
@@ -124,6 +126,7 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 - Adresse publique : `SHH_TURN_IP`, sinon celle de la route par défaut ; une adresse détectée privée est refusée (machine derrière un routeur), avec un message qui dit quoi faire.
 - Destinations : adresses publiques seulement ; la machine elle-même seulement sur sa plage relayée (un participant joint l'autre par son allocation). Jamais d'adresse privée, de boucle locale, de réseau interne Docker ni d'autre service de la machine.
 - Bornes : 60 allocations simultanées, 2,5 Mbit/s par allocation (paquets au-delà jetés) ; réglables.
+- **Coupure à l'échéance** : chaque allocation est fermée à l'heure d'échéance de ses identifiants (`echeances`, D42-66) ; c'est ce qui coupe un appel gratuit à 2 minutes même si le site est modifié.
 - Aucun journal : le journaliseur de la bibliothèque est coupé ; conteneur sans journal.
 - Tests : `deploy/shhcheck/turn_test.go` (vrai client TURN : relais entre deux allocations, destinations interdites, débit, plafond, identifiants faux ou échus) et `web/ui-e2e/appel.spec.ts` (trois navigateurs, ce même relais).
 
@@ -138,11 +141,13 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 | Faible | **Appel de plus de 4 heures** coupé (le site prévient dix minutes avant) à l'échéance des identifiants | Rappeler |
 | Faible | **Safari** : non testé (les tests utilisent le micro et la caméra factices de Chromium) | À essayer sur un vrai iPhone |
 | Faible | **Cadre légal** d'un service d'appels (v3 §8) | Avis du juriste, comme pour le salon |
-| **Élevée, exploitation** | **Paiement fermé (`SHH_PAIEMENT=0`) : aucun appel possible** (§5.1) ; le relais tourne pour rien | Voulu (règle d'honnêteté) ; ouvrir le paiement, ou ne pas déployer le relais d'ici là |
+| Moyenne, exploitation | **Le relais sert désormais en production** (appels gratuits) : bande passante et 60 allocations simultanées | À surveiller dans le tableau de bord (« Appels gratuits lancés ») |
+| Faible, contournement | **Fenêtre et attente par salon, en mémoire** : un redémarrage du serveur remet l'attente à zéro ; créer un autre salon donne une autre fenêtre | Accepté (un salon demande un compte, limité par jour) |
+| Faible | **Voix** : sans voix locale dans la langue du site (Chrome sur ordinateur n'en a parfois que d'en ligne), rien n'est dit ; le message écrit et les bips restent | Voulu (aucune ressource tierce) |
 | Moyenne, confidentialité | **Créateur qui ouvre les appels** : le serveur relie son compte au fait d'avoir Plus ou Pro (en mémoire, le temps de la requête) | Écrit sur la page Confidentialité ; correction possible : ne jamais présenter le jeton depuis le siège 0 (un autre membre ouvre), au prix d'un appel impossible au créateur seul |
 | Moyenne, confidentialité | **S16 résiduel** : sans jeton en réserve, émission (avec le pass) puis dépense à quelques secondes : rapprochement possible du pass et du salon par l'heure | Écrit ; le réapprovisionnement à heure tirée au hasard réduit les cas suivants |
-| Faible, exploitation | **Redémarrage du serveur** : les appels ouverts se referment (état en mémoire) ; un nouveau jeton est demandé au prochain lancement | Rare ; garder l'heure de fin dans `salons.db` si cela gêne (une colonne, sans identifiant) |
-| Faible, économie | Un jeton par salon ouvert, pris sur la réserve des partages payants (30 par période pour Plus) | À valider (réserve à part pour les appels si besoin) |
+| Faible, exploitation | **Redémarrage du serveur** : les droits payants sont perdus (en mémoire) ; un nouveau jeton est dépensé au prochain appel | Rare |
+| Faible, économie | Un jeton **par siège payant et par salon**, pris sur la réserve des partages payants (30 par période pour Plus) | À valider |
 
 ## 9. Preuves
 
@@ -151,5 +156,7 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 - Serveur : `go test ./...` (`salon_appel_test.go` : sans relais, sans paiement, 402 sans jeton, ouverture par un jeton Plus ou Pro pour tout le salon, jeton en trop non dépensé, jetons faux, dépense jamais avant les refus du membre ; `salon/appels_test.go` ; `paiement/offres_test.go`, `TestDroitsAppels` ; `config/appels_test.go`).
 - Site : `src/salon/appel.test.ts` (appel à deux, à plusieurs, candidats filtrés, appels simultanés, exclusion, reprise, cadence, erreur « offre »), `src/salon/appel-offre.test.ts` (jeton seulement sur 402), `src/paiement/appel.test.ts` (pass lu sur l'appareil seulement).
 - Relais : `go test -race ./...` dans `deploy/shhcheck`.
-- De bout en bout : `ui-e2e/appel.spec.ts`, trois navigateurs, vrai serveur (paiement activé), notre relais : B sans offre voit « Réservé aux offres Plus et Pro » sans aucune requête ; A, avec un pass Plus rangé par la vraie page (`ui-e2e/pass-helpers.ts`), lance l'appel (une demande sans jeton, puis une avec) ; B et C rejoignent sans jeton ; image et son reçus, paires de candidats « relay » des deux côtés sur chaque connexion.
+- Relais : `TestCoupureAEcheance`, `TestEcheanceNom` (`deploy/shhcheck/turn_test.go`, avec `-race`).
+- Gratuit : `salon/appels_test.go` (`TestAppelGratuitFenetre`, `TestAppelPayeParSiege`), `api/salon_appel_test.go` (`TestAppelGratuit`), `ui-e2e/appel.spec.ts` « appel gratuit » (A payant, B gratuit : coupé à 2 minutes, A reste, décompte de l'attente, boutons désactivés).
+- De bout en bout : `ui-e2e/appel.spec.ts`, trois navigateurs, vrai serveur (paiement activé), notre relais : A, B et C ont chacun un pass Plus rangé par la vraie page (`ui-e2e/pass-helpers.ts`) et font chacun une demande sans jeton (402) puis une avec ; trois dans l'appel ; image et son reçus, paires de candidats « relay » des deux côtés sur chaque connexion.
 - Déploiement : `deploy/test-sortie.sh` (contrôles statiques du service `relais-turn`).

@@ -152,25 +152,31 @@ export async function detruire(n: Net, jGestion: Uint8Array, signaler = false): 
   await appel(n, "POST", "/destroy", { "X-Shh-Manage": cle(jGestion) }, signaler ? { reason: "report" } : {});
 }
 
-/** Identifiants temporaires du relais TURN des appels (rien qui désigne le salon ni le membre). */
-export type Relais = { urls: string[]; username: string; credential: string; ttlS: number };
+/**
+ * Identifiants temporaires du relais TURN des appels (rien qui désigne le salon ni le membre).
+ * `gratuit` : appel gratuit (D42-66), coupé par le relais à `ttlS` ; `attenteS` : délai avant le
+ * prochain appel gratuit dans ce salon, compté depuis la réponse (0 pour un droit payant).
+ */
+export type Relais = { urls: string[]; username: string; credential: string; ttlS: number; gratuit: boolean; attenteS: number };
 
 const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\?transport=(udp|tcp))?$/;
 
 /**
- * POST /api/rooms/call : identifiants du relais pour ce membre. Appels réservés aux offres Plus
- * et Pro : tant qu'ils sont fermés dans le salon, `jetonAnonyme` (Privacy Pass,
- * « Authorization: PrivateToken », jamais un pass ni un compte) les ouvre pour tout le salon.
- * 402 offre_requise : fermés et aucun jeton ; 404 : pas d'appels sur ce serveur ; 429 : trop de demandes.
+ * POST /api/rooms/call : identifiants du relais pour ce membre (conception des appels §5.1).
+ * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonAnonyme` (Privacy Pass,
+ * « Authorization: PrivateToken », jamais un pass ni un compte) ; 402 offre_requise sans droit
+ * ni jeton. `gratuit` : fenêtre d'appel gratuit du salon (2 min) ; 429 appel_attente (retryS)
+ * pendant les 30 min qui suivent. 404 : pas d'appels sur ce serveur ; 429 limit : trop de demandes.
  */
-export async function relaisAppel(n: Net, jeton: string, jetonAnonyme?: string): Promise<Relais> {
+export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: string; gratuit?: boolean } = {}): Promise<Relais> {
   const h: Record<string, string> = { "X-Shh-Membre": jeton };
-  if (jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${jetonAnonyme}`;
-  const o = await appel(n, "POST", "/call", h, {});
-  const { urls, username, credential } = o;
+  if (o.jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${o.jetonAnonyme}`;
+  const r = await appel(n, "POST", "/call", h, o.gratuit ? { gratuit: true } : {});
+  const { urls, username, credential, gratuit } = r;
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 4 || !urls.every((u) => typeof u === "string" && URL_RELAIS.test(u))) throw invalide();
   if (typeof username !== "string" || !/^[0-9]{1,12}:[0-9a-f]{32}$/.test(username) || typeof credential !== "string" || !/^[A-Za-z0-9+/]{27}=$/.test(credential)) throw invalide();
-  return { urls: urls as string[], username, credential, ttlS: entier(o, "ttl_s") };
+  if (typeof gratuit !== "boolean") throw invalide();
+  return { urls: urls as string[], username, credential, ttlS: entier(r, "ttl_s"), gratuit, attenteS: entier(r, "attente_s") };
 }
 
 /** POST /api/rooms/report : « Quitter et signaler » (le membre part comme par un 0x03). */

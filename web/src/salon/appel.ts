@@ -15,6 +15,11 @@
 // - Un seul appel par salon : si deux personnes en lancent un en même temps, le plus petit
 //   identifiant l'emporte et l'autre s'y rallie.
 //
+// - Appel gratuit (D42-66) : identifiants du relais pour 2 min (le relais coupe à l'échéance,
+//   quoi que fasse ce code) ; ici, des bips 3 s avant, puis on raccroche en le disant, et le
+//   décompte de l'attente (30 min, dit par le serveur) est montré. Horloge monotone des
+//   dépendances : changer l'heure de l'appareil ne change rien.
+//
 // Ce fichier ne touche ni au réseau ni au DOM : tout passe par `DepsAppel` (tests : appel.test.ts).
 import type { Message } from "./engine";
 import type { Relais } from "./api";
@@ -53,14 +58,31 @@ export type DepsAppel = {
   plusTard(ms: number, f: () => void): () => void;
   /** L'état affiché a changé. */
   change(): void;
+  /**
+   * Signal sonore ou vocal (facultatif) : « arrivee » / « depart » d'un participant pendant que
+   * nous sommes dans l'appel ; « fin » : bips de fin, 3 s avant la coupure d'un appel gratuit ;
+   * « gratuit » : appel gratuit terminé (message dit à voix haute).
+   */
+  annonce?(a: "arrivee" | "depart" | "fin" | "gratuit"): void;
 };
+
+/** Appel gratuit refusé : attendre `secondes` (serveur, appel-offre.ts). */
+export class AttenteAppel extends Error {
+  constructor(readonly secondes: number) {
+    super("appel_attente");
+  }
+}
+
+/** Les bips de fin d'un appel gratuit commencent ce délai avant la coupure. */
+export const BIPS_AVANT_MS = 3_000;
 
 export type Participant = { siege: number; video: boolean; flux: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
 /**
- * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ; « offre » :
- * appels fermés dans le salon et aucun jeton d'offre Plus ou Pro sur cet appareil.
+ * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ;
+ * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
+ * pendant l'attente (`rappel` dit quand).
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "offre" | "duree";
+export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente";
 /**
  * Durée d'un appel pour chacun : celle des identifiants du relais (4 h, D42-43, serveur :
  * turnTTL). Dix minutes avant, un message le dit (`finProche`) ; à l'échéance on raccroche
@@ -146,6 +168,12 @@ export class Appel {
   erreur: ErreurAppel | null = null;
   /** L'appel atteint bientôt sa durée maximale (4 h) : à dire à l'écran. */
   finProche = false;
+  /** Entrée dans l'appel (horloge des dépendances) ; null hors de l'appel. */
+  debut: number | null = null;
+  /** Appel gratuit : coupure à cette heure (horloge des dépendances) ; null sinon. */
+  finGratuite: number | null = null;
+  /** Prochain appel gratuit possible à cette heure (horloge des dépendances) ; null : pas d'attente connue. */
+  rappel: number | null = null;
   #minuteurs: (() => void)[] = [];
 
   constructor(d: DepsAppel) {
@@ -161,6 +189,19 @@ export class Appel {
   }
   get local(): MediaStream | null {
     return this.#local;
+  }
+  /**
+   * Temps, en secondes entières, à l'instant (pour l'écran, relu chaque seconde) : `duree` dans
+   * l'appel, `reste` de l'appel gratuit, `attente` avant le prochain appel gratuit (0 : aucune).
+   */
+  temps(): { duree: number | null; reste: number | null; attente: number } {
+    const t = this.#d.maintenant();
+    const s = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
+    return {
+      duree: this.debut === null ? null : Math.max(0, Math.floor((t - this.debut) / 1000)),
+      reste: this.finGratuite === null ? null : s(this.finGratuite - t),
+      attente: this.rappel === null ? 0 : s(this.rappel - t),
+    };
   }
   /** Les autres participants, par numéro de siège. */
   get participants(): Participant[] {
@@ -199,18 +240,37 @@ export class Appel {
     } catch (e) {
       for (const t of flux.getTracks()) t.stop();
       this.#entree = false;
-      // Appels réservés aux offres payantes (salon/appel-offre.ts, OFFRE_REQUISE).
-      this.erreur = e instanceof Error && e.message === "offre_requise" ? "offre" : "relais";
+      if (e instanceof AttenteAppel) {
+        this.erreur = "attente";
+        this.rappel = this.#d.maintenant() + e.secondes * 1000;
+      } else this.erreur = "relais";
       this.#d.change();
       return;
     }
+    const t0 = this.#d.maintenant();
     this.#local = flux;
     this.micro = true;
     this.camera = flux.getVideoTracks().length > 0;
     for (const t of flux.getTracks()) this.#surveiller(t);
     this.#entree = false;
     this.#dans = true;
-    if (this.#relais.ttlS >= APPEL_DUREE_S - 60) {
+    this.debut = t0;
+    if (this.#relais.gratuit) {
+      // Appel gratuit : le relais coupe à l'échéance des identifiants ; ici on prévient (bips),
+      // puis on raccroche en le disant, et l'attente avant le prochain appel gratuit commence.
+      const ms = this.#relais.ttlS * 1000;
+      this.finGratuite = t0 + ms;
+      this.rappel = t0 + this.#relais.attenteS * 1000;
+      this.#minuteurs.push(
+        this.#d.plusTard(Math.max(0, ms - BIPS_AVANT_MS), () => this.#d.annonce?.("fin")),
+        this.#d.plusTard(ms, () => {
+          this.quitter();
+          this.erreur = "gratuit";
+          this.#d.annonce?.("gratuit");
+          this.#d.change();
+        }),
+      );
+    } else if (this.#relais.ttlS >= APPEL_DUREE_S - 60) {
       const ms = this.#relais.ttlS * 1000;
       this.#minuteurs.push(
         this.#d.plusTard(ms - AVANT_FIN_MS, () => {
@@ -236,6 +296,8 @@ export class Appel {
     if (!this.#dans) return;
     for (const annuler of this.#minuteurs.splice(0)) annuler();
     this.finProche = false;
+    this.debut = null;
+    this.finGratuite = null;
     this.#tot.clear();
     this.#file = [];
     if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id) });
@@ -362,7 +424,9 @@ export class Appel {
 
   /** Un siège a quitté le salon ou en a été exclu : sa connexion est fermée aussitôt. */
   parti(siege: number): void {
-    if (!this.#presents.delete(siege) && !this.#paires.has(siege)) return;
+    const etait = this.#presents.delete(siege);
+    if (!etait && !this.#paires.has(siege)) return;
+    if (etait && this.#dans) this.#d.annonce?.("depart");
     this.#fermer(siege);
     this.#finSiVide();
     this.#d.change();
@@ -418,7 +482,10 @@ export class Appel {
     this.#presents.set(siege, { vu: this.#d.maintenant(), video, essais: avant?.essais ?? 0 });
     if (this.#dans) {
       // Un nouveau venu ne sait pas encore qui est là : on se redit aussitôt.
-      if (!avant) this.#annoncer(false);
+      if (!avant) {
+        this.#annoncer(false);
+        this.#d.annonce?.("arrivee");
+      }
       if (!this.#paires.has(siege) && this.#d.moi < siege && this.#paires.size < APPEL_MAX - 1) void this.#offrir(siege);
     }
     this.#veiller();
@@ -660,6 +727,7 @@ export class Appel {
         if (t - p.vu > PRESENCE_PERDUE_MS) {
           this.#presents.delete(s);
           this.#fermer(s);
+          if (this.#dans) this.#d.annonce?.("depart");
           change = true;
         }
       }

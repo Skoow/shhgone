@@ -60,9 +60,8 @@
         </div>
       </div>
       <div class="boutons">
-        <!-- Appels : réservés à Plus et Pro, dans leur cadre étiqueté (Conversation.svelte, .appels). -->
+        <!-- Appels (Conversation.svelte, .appels) : gratuits 2 min, sans limite avec Plus ou Pro. -->
         <span class="appels" data-appels>
-          <span class="badge">{t("salon.appel.badge")}</span>
           <span class="ic"><Phone size={20} /></span>
           <span class="ic"><Video size={20} /></span>
         </span>
@@ -379,37 +378,12 @@
       color: var(--text);
     }
   }
-  /* Appels réservés à Plus et Pro (Conversation.svelte, .appels.reserve). */
+  /* Boutons d'appel (Conversation.svelte, .appels). */
   .appels {
-    position: relative;
     display: flex;
     gap: 2px;
     margin-inline-end: 6px;
-    padding: 3px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, rgb(62 193 245 / 0.08), rgb(92 128 255 / 0.1));
-    box-shadow: inset 0 0 0 1px rgb(92 160 255 / 0.42);
-  }
-  .appels .ic {
-    color: #b8d9ff;
-  }
-  .badge {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    translate: -50% -58%;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--plus-tint), var(--pro-tint));
-    box-shadow:
-      inset 0 0 0 1px rgb(92 160 255 / 0.55),
-      0 0 0 2px var(--surface-1);
-    color: #d6e9ff;
-    font-size: 0.625rem;
-    font-weight: 700;
-    line-height: 0.9375rem;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
+    padding: 2px;
   }
 
   /* ---------- Participants (Conversation.svelte, .cote) ---------- */
@@ -950,9 +924,7 @@
   }
   @media (forced-colors: active) {
     .bulle,
-    .ecran,
-    .appels,
-    .badge {
+    .ecran {
       border: 1px solid CanvasText;
     }
   }

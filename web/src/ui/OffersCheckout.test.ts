@@ -47,7 +47,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Durée au plus", "24 h", "3 jours", "7 jours"],
       ["Ouvertures au plus", String(MAX_OPENS), String(PAID.plus.opens), String(PAID.pro.opens)],
       ["Partages inclus", `${CREATES_PER_DAY} par jour`, `${PAID.plus.shares} par mois`, `${PAID.pro.shares} par mois`],
-      ["Appels audio et vidéo", "Non inclus", "Inclus", "Inclus"],
+      ["Appels audio et vidéo", "2 min par appel", "Sans limite", "Sans limite"], // D42-66 : 2 min gratuites, sans limite payant
       ["Nouvelle durée pour un salon", "Non inclus", "Inclus", "Inclus"], // D42-64 (« renouveler » : jamais sur cette page, D42-44)
       ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
     ]);

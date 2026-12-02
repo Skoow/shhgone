@@ -5,9 +5,10 @@
 // chacun reçoit vraiment l'image et le son des autres, TOUT le média passe par le relais (aucune
 // connexion directe : paires de candidats « relay » des deux côtés), micro et caméra se coupent,
 // raccrocher retire la tuile chez les autres. Rien à installer : Go suffit (déjà exigé par les tests).
-// Appels réservés aux offres Plus et Pro : sans pass, « Appel audio » explique
-// « Réservé aux offres Plus et Pro » sans rien demander ; A, qui a un accès offert Pro (pass-helpers.ts),
-// lance l'appel avec un jeton anonyme (seule requête qui en porte un) ; B et C le rejoignent sans offre.
+// Droits d'appel (D42-66) : avec un accès offert Pro (pass-helpers.ts), un siège prend le droit
+// payant avec un jeton anonyme (une seule requête en porte un par siège) ; sans pass, l'appel est
+// gratuit : 2 min, compté par le serveur, puis coupé (message, décompte de 30 min, boutons
+// inactifs) pendant que le siège payant reste dans l'appel.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -173,10 +174,11 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
-async function inviter(browser: Browser, use: object, lien: string, mdp: string, pseudo: string): Promise<{ ctx: BrowserContext; page: Page; erreurs: string[] }> {
+async function inviter(browser: Browser, use: object, lien: string, mdp: string, pseudo: string, pass?: Parameters<typeof passOffert>[1]): Promise<{ ctx: BrowserContext; page: Page; erreurs: string[] }> {
   const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris", permissions: ["camera", "microphone"] });
   await espionner(ctx);
   const page = await ctx.newPage();
+  if (pass) await passOffert(page, pass);
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("console", (m) => /Refused to|Content Security Policy/.test(m.text()) && erreurs.push(m.text()));
@@ -188,6 +190,33 @@ async function inviter(browser: Browser, use: object, lien: string, mdp: string,
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   return { ctx, page, erreurs };
+}
+
+/** A : accès offert Pro, compte, salon créé, entré ; rend le lien et le mot de passe du salon. */
+async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { origin: string }, r: string): Promise<{ lien: string; mdp: string }> {
+  await passOffert(page, shh);
+  await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
+  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await bouton(page, "Créer le salon").click();
+  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
+  const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
+  await bouton(page, "Entrer dans le salon").click();
+  await expect(page.locator("[data-pseudo-compte]")).toContainText(`Lea${r.slice(0, 4)}`);
+  await bouton(page, "Entrer dans le salon").click();
+  await expect(fil(page)).toBeVisible();
+  return { lien, mdp };
+}
+
+/** Demandes d'identifiants du relais de la page : jeton anonyme présenté ? demande gratuite ? */
+function suivreDemandes(pages: [string, Page][]): { qui: string; jeton: boolean; gratuit: boolean }[] {
+  const demandes: { qui: string; jeton: boolean; gratuit: boolean }[] = [];
+  for (const [qui, p] of pages)
+    p.on("request", (q) => {
+      if (new URL(q.url()).pathname === "/api/rooms/call")
+        demandes.push({ qui, jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? ""), gratuit: q.postData() === '{"gratuit":true}' });
+    });
+  return demandes;
 }
 
 test("appel vidéo à trois : tout passe par le relais, qui parle, micro, caméra, raccrocher, onglet fermé", async ({ page, context, shh, browser }, info) => {
@@ -212,8 +241,9 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 
-  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
-  const c = await inviter(browser as Browser, info.project.use, lien, mdp, `Nora${r.slice(2, 6)}`);
+  // Les trois ont un pass : ce test-ci porte sur le média, sans la coupure des 2 min (test suivant).
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
+  const c = await inviter(browser as Browser, info.project.use, lien, mdp, `Nora${r.slice(2, 6)}`, shh);
   try {
     // Les trois sont dans le groupe chiffré : un message de A arrive chez B et C.
     await page.getByLabel("Message", { exact: true }).fill(`Avant l'appel ${r}`);
@@ -221,40 +251,17 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     for (const p of [b.page, c.page]) await expect(fil(p).getByText(`Avant l'appel ${r}`, { exact: true })).toBeVisible({ timeout: 60_000 });
 
     // --- Demandes d'identifiants du relais, sur les trois pages : qui porte un jeton anonyme ? -------
-    const demandes: { qui: string; jeton: boolean }[] = [];
-    for (const [qui, p] of [["A", page], ["B", b.page], ["C", c.page]] as const)
-      p.on("request", (q) => {
-        if (new URL(q.url()).pathname === "/api/rooms/call") demandes.push({ qui, jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? "") });
-      });
+    const demandes = suivreDemandes([["A", page], ["B", b.page], ["C", c.page]]);
+    // Plus de badge sur les boutons d'appel (D42-66) : tout le monde peut appeler.
+    for (const p of [page, b.page, c.page]) await expect(p.locator("[data-appels] .badge")).toHaveCount(0);
 
-    // --- Badge « Plus · Pro » sur les boutons d'appel, sans pass sur l'appareil (B, C), pas chez A ---
-    for (const p of [b.page, c.page]) {
-      await expect(p.locator("[data-appels] .badge")).toHaveText("Plus · Pro");
-      await expect(bouton(p, "Appel audio")).toHaveAccessibleDescription("Réservé aux offres Plus et Pro.");
-    }
-    await expect(page.locator("[data-appels] .badge")).toHaveCount(0, { timeout: 30_000 });
-    await expect(bouton(page, "Appel vidéo")).toHaveAccessibleDescription("");
-    await capture(b.page, "appel-badge");
-
-    // --- B, sans offre, touche « Appel audio » : l'explication, sans micro ni requête ---------------
-    await bouton(b.page, "Appel audio").click();
-    const reserve = b.page.locator("[data-appel-reserve]");
-    await expect(reserve).toContainText("Réservé aux offres Plus et Pro.");
-    await expect(reserve.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/pricing");
-    await expect(appel(b.page)).toHaveCount(0);
-    expect(await axe(b.page)).toEqual([]);
-    await capture(b.page, "appel-reserve");
-    expect(demandes).toEqual([]);
-
-    // --- A (accès offert Pro) lance un appel vidéo ; B et C le voient et le rejoignent sans offre ----------
+    // --- A lance un appel vidéo ; B et C le voient et le rejoignent ----------------------------------
     await bouton(page, "Appel vidéo").click();
     await expect(appel(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("En attente des autres participants…")).toBeVisible();
     for (const p of [b.page, c.page]) await expect(p.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
-    // L'appel sonne chez B : l'explication s'efface, « Rejoindre » est ouvert à tous.
-    await expect(reserve).toHaveCount(0);
-    // A : une demande sans jeton (appels fermés, 402), puis la même avec un jeton anonyme.
-    expect(demandes).toEqual([{ qui: "A", jeton: false }, { qui: "A", jeton: true }]);
+    // A : une demande sans rien (aucun droit payant encore, 402), puis la même avec un jeton anonyme.
+    expect(demandes).toEqual([{ qui: "A", jeton: false, gratuit: false }, { qui: "A", jeton: true, gratuit: false }]);
     await capture(b.page, "appel-bandeau");
     await bouton(b.page, "Rejoindre avec la caméra").click();
     await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
@@ -267,11 +274,13 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
       await expect(tuiles(p)).toHaveCount(3, { timeout: 60_000 });
       await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(2, { timeout: 90_000 });
     }
-    // B et C sont entrés sans jeton : les appels sont ouverts pour tout le salon ; un seul jeton dépensé.
-    expect(demandes.filter((d) => d.qui !== "A")).toEqual([{ qui: "B", jeton: false }, { qui: "C", jeton: false }]);
-    expect(demandes.filter((d) => d.jeton)).toHaveLength(1);
-    // Le panneau d'appel reste collé sous la barre du site, même la page défilée.
+    // Chacun prend son propre droit payant (un jeton par siège), jamais de demande gratuite.
+    for (const qui of ["B", "C"]) expect(demandes.filter((d) => d.qui === qui)).toEqual([{ qui, jeton: false, gratuit: false }, { qui, jeton: true, gratuit: false }]);
+    // Écran d'appel plein écran : nombre de participants, durée, pas de temps restant (payant).
     await expect(appel(page)).toBeInViewport();
+    await expect(appel(page).locator("[data-appel-nb]")).toHaveText("3\u202fdans l'appel");
+    await expect(appel(page).locator("[data-appel-duree]")).toBeVisible();
+    await expect(appel(page).locator("[data-appel-reste]")).toHaveCount(0);
     await capture(page, "appel-a-trois");
     expect(await axe(page)).toEqual([]);
 
@@ -327,5 +336,56 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   } finally {
     await b.ctx.close();
     await c.ctx.close();
+  }
+});
+
+// D42-66 : appel gratuit. A (pass Pro) appelle ; B, sans pass, rejoint en gratuit : temps restant
+// affiché, coupé à 2 min (compté par le serveur), message et décompte de 30 min, boutons
+// inactifs ; A reste dans l'appel. B ne présente jamais de jeton : {} (402) puis {"gratuit":true}.
+test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de l'attente", async ({ page, context, shh, browser }, info) => {
+  const r = randomBytes(4).toString("hex");
+  await espionner(context);
+  const { lien, mdp } = await salonDeA(page, shh, r);
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
+  try {
+    const demandes = suivreDemandes([["A", page], ["B", b.page]]);
+    await bouton(page, "Appel audio").click();
+    await expect(appel(page)).toBeVisible({ timeout: 30_000 });
+    await expect(b.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
+    await bouton(b.page, "Rejoindre").click();
+    await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
+    expect(demandes.filter((d) => d.qui === "B")).toEqual([
+      { qui: "B", jeton: false, gratuit: false },
+      { qui: "B", jeton: false, gratuit: true },
+    ]);
+    await expect(appel(b.page).locator("[data-appel-reste]")).toContainText(/Appel gratuit\s*: encore 1:[0-5]\d/u);
+    await expect(appel(page).locator("[data-appel-reste]")).toHaveCount(0);
+    for (const p of [page, b.page]) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+    expect(await axe(b.page)).toEqual([]);
+    await capture(b.page, "appel-gratuit");
+
+    // Écran réduit puis agrandi : la conversation revient, l'appel continue.
+    await bouton(b.page, "Réduire l'appel").click();
+    await expect(fil(b.page)).toBeInViewport();
+    await bouton(b.page, "Agrandir").click();
+
+    // À 2 min : B est coupé, A reste (seul).
+    await expect(appel(b.page)).toHaveCount(0, { timeout: 150_000 });
+    const attente = b.page.locator("[data-appel-attente]");
+    await expect(attente).toContainText("Appel gratuit terminé");
+    await expect(attente).toContainText(/Prochain appel gratuit dans ce salon dans (29|30):\d\d/u);
+    await expect(attente.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/pricing");
+    await expect(appel(page)).toBeVisible();
+    await expect(tuiles(page)).toHaveCount(1, { timeout: 30_000 });
+    // Pendant l'attente : rejoindre est inactif pour B.
+    await expect(b.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
+    await expect(bouton(b.page, "Rejoindre")).toBeDisabled();
+    expect(await axe(b.page)).toEqual([]);
+    await capture(b.page, "appel-attente");
+    await bouton(page, "Raccrocher").click();
+    await expect(bouton(b.page, "Appel audio")).toBeDisabled({ timeout: 30_000 });
+    expect(b.erreurs).toEqual([]);
+  } finally {
+    await b.ctx.close();
   }
 });

@@ -34,9 +34,9 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
       flushSync();
       for (const x of ["plus", "pro"]) {
         const c = document.querySelector(`[data-calls="${x}"]`)!;
-        expect(c.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.yes"]}`);
+        expect(c.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.illimite"]}`.replace(/\s+/g, " "));
         expect(c.textContent).not.toMatch(/bientôt|soon/iu);
       }
-      expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.no"]}`);
+      expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.libre"]}`.replace(/\s+/g, " "));
     });
 });

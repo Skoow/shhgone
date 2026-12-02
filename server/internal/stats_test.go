@@ -79,6 +79,7 @@ var allowedMaps = map[string]string{
 	"salon/manager.go:salons":           "§39.3.6 état d'un salon vivant (pas une statistique au sens de §9.5), effacé avec le salon",
 	"salon/manager.go:index":            "§39.3.6 empreintes des jetons de membre → salon vivant, effacées avec le salon",
 	"salon/salon.go:jetons":             "§39.3.6 empreintes des jetons de membre → siège, effacées avec le salon",
+	"salon/salon.go:appelsPayes":        "§9.5 droits d'appel d'un salon vivant : SHA-256 du jeton de membre → fin du droit payant (D42-66), effacés avec le salon",
 	"salon/salon.go:revoques":           "§39.3.6 empreintes des jetons révoqués (exclusion, §39.13), effacées avec le salon",
 	"salon/salon.go:pieces":             "§39.3.4 auteur d'une pièce en mémoire : rang de la trame → pièce liée (plan, point 2), effacé avec le salon",
 	"salon/salon.go:lesPieces":          "§9.5 état d'un salon vivant : pièces vivantes par id, effacées avec elles ou le salon",

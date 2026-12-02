@@ -34,7 +34,7 @@ func releveHistorique(cfg config.Config, d adminDeps) historique.Compteurs {
 	c := historique.Compteurs{PartagesCrees: u.PartagesCrees, EnvoisTermines: u.EnvoisTermines,
 		Ouvertures: u.Deverrouillages, OctetsRecus: u.OctetsRecus, OctetsServis: u.OctetsServis,
 		Destructions: u.Destructions, SalonsCrees: u.SalonsCrees, EntreesSalon: u.EntreesSalon,
-		AppelsOuverts: u.AppelsOuverts, PartagesPlus: u.PartagesPayants[0], PartagesPro: u.PartagesPayants[1],
+		AppelsOuverts: u.AppelsOuverts, AppelsGratuits: u.AppelsGratuits, PartagesPlus: u.PartagesPayants[0], PartagesPro: u.PartagesPayants[1],
 		RefusDebit: u.RefusDebit, RefusSortie: d.svc.RefusSortie.Load(),
 		Expediteurs: int64(d.lim.DistinctCreators())}
 	// Erreurs et problèmes : catégories fixes, comptées depuis le démarrage.

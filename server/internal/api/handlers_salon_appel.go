@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -60,33 +61,44 @@ func identifiantsTurn(secret []byte, exp time.Time, alea []byte) (nom, mdp strin
 	return nom, base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// appels : les appels sont offerts par ce serveur : relais configuré ET jetons anonymes
-// disponibles (SHH_PAIEMENT=1). Les appels sont réservés aux offres Plus et Pro (conception
-// des appels §5.1) : paiement fermé, personne ne pourrait en ouvrir, donc ni route ni
-// boutons (`calls: false`), plutôt qu'une fonction montrée et impossible à obtenir.
-func (a salonAPI) appels() bool { return a.turn.actif() && a.jetons != nil }
+// appels : les appels sont offerts par ce serveur dès que le relais est configuré (D42-66) :
+// gratuits, 2 min par salon puis 30 min d'attente (salon/appels.go) ; sans limite pour le siège
+// qui présente un jeton Plus ou Pro (paiement ouvert seulement).
+func (a salonAPI) appels() bool { return a.turn.actif() }
 
-// errOffreRequise : appels fermés dans ce salon et aucun jeton présenté (402 offre_requise).
+// errOffreRequise : aucun droit payant sur ce siège et aucun jeton présenté (402 offre_requise).
 var errOffreRequise = errors.New("offre requise")
 
-// appel : POST /api/rooms/call (X-Shh-Membre, corps {}, et facultatif « Authorization:
-// PrivateToken token=<base64url> », RFC 9577) → {urls, username, credential, ttl_s}.
+// appel : POST /api/rooms/call (X-Shh-Membre ; corps {} ou {"gratuit":true} ; avec {} seulement,
+// facultatif « Authorization: PrivateToken token=<base64url> », RFC 9577) →
+// {urls, username, credential, ttl_s, gratuit, attente_s}.
 //
-// Appels réservés aux offres payantes : tant que les appels du salon sont fermés, il faut un
-// jeton anonyme d'une offre qui comprend `appel_audio` (Plus et Pro, offres.go) ; il est
-// dépensé et ouvre les appels du salon jusqu'à sa fin, pour tous ses membres (le droit est
-// celui du salon, jamais d'un pass ni d'un compte : conception du paiement §11). Appels déjà
-// ouverts : aucun jeton n'est lu ni dépensé. Identifiants valables 4 h au plus, jamais au-delà
-// de la fermeture des appels.
+// Droits (conception des appels §5.1, D42-66), comptés avec l'horloge du serveur :
+//   - siège qui a déjà le droit payant : identifiants jusqu'à min(4 h, fin du salon), aucun jeton lu ;
+//   - corps {} avec un jeton d'une offre qui comprend `appel_audio` (Plus, Pro) : jeton dépensé,
+//     droit payant pour CE siège jusqu'à la fin du salon (jeton rendu si le droit existait déjà) ;
+//   - corps {} sans jeton : 402 offre_requise (rien n'est ouvert : un site qui a un pass présente
+//     alors un jeton, sans quoi il redemande en gratuit, sans gâcher la fenêtre gratuite) ;
+//   - corps {"gratuit":true} : fenêtre gratuite du salon (2 min, puis 30 min d'attente) ;
+//     identifiants jusqu'à sa fin (le relais coupe alors l'allocation), `gratuit` vrai et
+//     `attente_s`, délai avant le prochain appel gratuit ; hors fenêtre : 429 appel_attente avec
+//     retry_after_s.
 //
-// En-tête absent ou mal formé, corps autre que {}, jeton invalide ou déjà dépensé, offre sans
-// le droit : 400 ; jeton de membre inconnu, salon échu : 404 ; jeton révoqué : 403 excluded ;
-// plus de 20 demandes par heure pour ce membre : 429 (avant toute dépense) ; appels fermés
-// sans jeton : 402 offre_requise. Route absente (404 uniforme) sans relais ou sans paiement.
+// En-tête absent ou mal formé, corps autre, jeton invalide ou déjà dépensé, offre sans le droit,
+// jeton avec {"gratuit":true} : 400 ; jeton de membre inconnu, salon échu : 404 ; jeton révoqué :
+// 403 excluded ; plus de 20 demandes par heure pour ce membre : 429 limit (avant toute dépense).
+// Route absente (404 uniforme) sans relais.
 func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
-	var b struct{}
+	var b struct {
+		Gratuit *bool `json:"gratuit"`
+	}
 	if err := readJSON(w, r, &b); err != nil {
 		failSalon(w, err)
+		return
+	}
+	gratuit := b.Gratuit != nil && *b.Gratuit
+	if (b.Gratuit != nil && !gratuit) || (gratuit && len(r.Header.Values("Authorization")) != 0) {
+		failSalon(w, errBadRequest)
 		return
 	}
 	mb, jeton, err := a.membre(r)
@@ -99,13 +111,31 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 		writeLimit(w, time.Hour)
 		return
 	}
-	reste, ouverts, err := a.m.AppelsOuverts(mb)
+	reste, paye, err := a.m.AppelPaye(mb)
 	if err != nil {
 		failSalon(w, err)
 		return
 	}
-	if !ouverts {
-		if reste, err = a.ouvrirAppels(r, mb); err != nil {
+	var attente time.Duration
+	switch {
+	case paye:
+		gratuit = false // droit payant : le corps {"gratuit":true} ne le réduit pas
+	case gratuit:
+		var nouveau bool
+		reste, attente, nouveau, err = a.m.AppelGratuit(mb)
+		if err != nil {
+			failSalon(w, err)
+			return
+		}
+		if reste == 0 {
+			writeRetry(w, http.StatusTooManyRequests, "appel_attente", attente)
+			return
+		}
+		if nouveau {
+			a.usage.AppelsGratuits()
+		}
+	default:
+		if reste, err = a.ouvrirAppelPaye(r, mb); err != nil {
 			if errors.Is(err, errOffreRequise) {
 				writeErr(w, http.StatusPaymentRequired, "offre_requise")
 				return
@@ -128,13 +158,21 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 		Username   string   `json:"username"`
 		Credential string   `json:"credential"`
 		TTL        int64    `json:"ttl_s"`
-	}{a.turn.URLs, nom, mdp, int64(ttl / time.Second)})
+		Gratuit    bool     `json:"gratuit"`
+		Attente    int64    `json:"attente_s"`
+	}{a.turn.URLs, nom, mdp, int64(ttl / time.Second), gratuit, int64(math.Ceil(attente.Seconds()))})
 }
 
-// ouvrirAppels : dépense le jeton présenté (errOffreRequise sans en-tête) et ouvre les appels du
-// salon de mb ; le jeton est rendu si son offre n'a pas le droit, si l'ouverture échoue, ou si un
-// autre membre les a ouverts entre-temps. Rend le temps restant avant leur fermeture.
-func (a salonAPI) ouvrirAppels(r *http.Request, mb salon.Membre) (time.Duration, error) {
+// ouvrirAppelPaye : dépense le jeton présenté (errOffreRequise sans en-tête ou sans jetons
+// configurés) et donne le droit payant au siège de mb ; le jeton est rendu si son offre n'a pas le
+// droit, si l'ouverture échoue, ou si le siège l'avait déjà. Rend le temps restant du droit.
+func (a salonAPI) ouvrirAppelPaye(r *http.Request, mb salon.Membre) (time.Duration, error) {
+	if a.jetons == nil {
+		if len(r.Header.Values("Authorization")) != 0 {
+			return 0, errBadRequest
+		}
+		return 0, errOffreRequise
+	}
 	tier, jp, err := a.jetonDeCreation(r)
 	if err != nil {
 		return 0, err
@@ -146,7 +184,7 @@ func (a salonAPI) ouvrirAppels(r *http.Request, mb salon.Membre) (time.Duration,
 		a.rendreJeton(jp)
 		return 0, errBadRequest
 	}
-	reste, deja, err := a.m.OuvrirAppels(mb)
+	reste, deja, err := a.m.OuvrirAppelPaye(mb)
 	if err != nil || deja {
 		a.rendreJeton(jp)
 	} else {

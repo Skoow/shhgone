@@ -461,3 +461,73 @@ func FuzzGarde(f *testing.F) {
 		_ = c.garde(b)
 	})
 }
+
+// D42-66 : une allocation est fermée par le relais à l'échéance de son identifiant (appel gratuit
+// de 2 min), sans attendre sa durée de vie TURN : plus rien ne lui parvient et sa place est
+// rendue ; une allocation à l'identifiant plus long continue.
+func TestCoupureAEcheance(t *testing.T) {
+	_, adresse := demarrer(t, 2)
+	nomCourt, mdpCourt := identifiants(secretTest, time.Now().Add(2*time.Second))
+	nom, mdp := identifiants(secretTest, time.Now().Add(time.Hour))
+	ra, err := client(t, adresse, nomCourt, mdpCourt).Allocate()
+	if err != nil {
+		t.Fatal("allocation courte :", err)
+	}
+	defer ra.Close()
+	rb, err := client(t, adresse, nom, mdp).Allocate()
+	if err != nil {
+		t.Fatal("allocation longue :", err)
+	}
+	defer rb.Close()
+	recoit := func(dst, src net.PacketConn, mot string) bool {
+		buf := make([]byte, 64)
+		for range 5 {
+			_, _ = dst.WriteTo([]byte("ouvre"), src.LocalAddr())
+			_, _ = src.WriteTo([]byte(mot), dst.LocalAddr())
+			_ = dst.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+			for {
+				n, _, err := dst.ReadFrom(buf)
+				if err != nil {
+					break
+				}
+				if string(buf[:n]) == mot {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !recoit(ra, rb, "avant") {
+		t.Fatal("rien reçu avant l'échéance")
+	}
+	// Plafond de 2 atteint : une troisième allocation est refusée.
+	c3 := client(t, adresse, nom, mdp)
+	if r, err := c3.Allocate(); err == nil {
+		r.Close()
+		t.Fatal("troisième allocation acceptée au-delà du plafond")
+	}
+	time.Sleep(time.Until(time.Unix(time.Now().Add(2*time.Second).Unix(), 0).Add(1500 * time.Millisecond)))
+	if recoit(ra, rb, "apres") {
+		t.Fatal("l'allocation échue reçoit encore")
+	}
+	// Sa place est rendue : une nouvelle allocation passe ; la longue relaie toujours.
+	r3, err := client(t, adresse, nom, mdp).Allocate()
+	if err != nil {
+		t.Fatal("place non rendue après l'échéance :", err)
+	}
+	defer r3.Close()
+	if !recoit(r3, rb, "toujours") {
+		t.Fatal("l'allocation longue ne relaie plus")
+	}
+}
+
+func TestEcheanceNom(t *testing.T) {
+	if e, ok := echeanceNom("1700000000:00ff"); !ok || e.Unix() != 1700000000 {
+		t.Fatal(e, ok)
+	}
+	for _, n := range []string{"", "abc", "abc:00", "-5:00", "0:00", "1700000000"} {
+		if _, ok := echeanceNom(n); ok {
+			t.Fatal(n)
+		}
+	}
+}

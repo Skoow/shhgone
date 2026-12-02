@@ -17,7 +17,7 @@ func (s *salon) encoderV1Locked() []byte {
 	b = binary.BigEndian.AppendUint64(b, s.depart)
 	b = binary.BigEndian.AppendUint64(b, s.gen.Load())
 	b = append(b, bit(s.regle))
-	b = binary.BigEndian.AppendUint64(b, uint64(ms(s.appelsJusqua)))
+	b = binary.BigEndian.AppendUint64(b, 0)
 	b = append(b, uint8(s.occupesLocked()))
 	for n, x := range s.sieges {
 		if x == nil {

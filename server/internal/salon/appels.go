@@ -2,10 +2,28 @@ package salon
 
 import "time"
 
-// Appels réservés aux offres payantes (conception des appels §5.1) : un membre qui a Plus ou Pro
-// dépense un jeton anonyme pour ouvrir les appels du salon, puis tous ses membres peuvent
-// appeler jusqu'à la fin du salon. Le gestionnaire ne garde que l'heure de fin (en mémoire) : ni
-// le jeton, ni l'offre, ni le siège qui l'a ouvert.
+// Appels du salon (conception des appels §5.1, D42-66) : deux droits, comptés par le serveur
+// avec son horloge (rien ne dépend de l'heure de l'appareil).
+//
+//   - Payant : un membre qui a Plus ou Pro dépense un jeton anonyme ; SON siège appelle alors
+//     sans limite jusqu'à la fin du salon. En mémoire seulement (empreinte du jeton de membre et
+//     heure de fin) : ni le jeton anonyme, ni l'offre ; perdu au redémarrage (un nouveau jeton
+//     est alors présenté au prochain appel).
+//   - Gratuit : une fenêtre de AppelGratuitDuree par salon, ouverte par la première demande
+//     gratuite ; tout membre sans droit payant y entre jusqu'à sa fin ; puis AttenteGratuite
+//     sans appel gratuit dans ce salon. En mémoire seulement (une heure par salon).
+//
+// La coupure ne dépend pas du site : les identifiants du relais donnés pour la fenêtre gratuite
+// échoient à sa fin, et le relais ferme alors l'allocation (deploy/shhcheck/turn.go).
+
+const (
+	// AppelGratuitDuree : durée d'un appel gratuit (décision du propriétaire, 2 décembre).
+	AppelGratuitDuree = 2 * time.Minute
+	// AttenteGratuite : attente après un appel gratuit avant le suivant, dans le même salon.
+	AttenteGratuite = 30 * time.Minute
+	// gratuitMin : en deçà, la fenêtre est trop près de sa fin pour y entrer (attente).
+	gratuitMin = 10 * time.Second
+)
 
 // membreActuelLocked : mb occupe encore son siège (ni parti, ni exclu, ni remplacé) dans un
 // salon vivant à now. Appelé sous s.mu.
@@ -22,18 +40,24 @@ func membreActuelLocked(s *salon, mb Membre, now time.Time) error {
 	return nil
 }
 
-// finAppelsLocked : fermeture effective des appels, jamais après la fin du salon (un
-// renouvellement peut la rapprocher : conception des appels §5). Sous s.mu.
-func finAppelsLocked(s *salon) time.Time {
-	if s.expires.Before(s.appelsJusqua) {
-		return s.expires
+// avant : la plus proche de deux heures.
+func avant(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
 	}
-	return s.appelsJusqua
+	return a
 }
 
-// AppelsOuverts : temps restant avant la fermeture des appels du salon de mb (au moins une
-// seconde), ou faux s'ils sont fermés. Erreur si mb n'est plus membre (comme Membre).
-func (m *Manager) AppelsOuverts(mb Membre) (time.Duration, bool, error) {
+// noterFinAppelLocked : tableau de bord (Stats lit appelsFin sans verrou). Sous s.mu.
+func noterFinAppelLocked(s *salon, fin time.Time) {
+	if fin.Unix() > s.appelsFin.Load() {
+		s.appelsFin.Store(fin.Unix())
+	}
+}
+
+// AppelPaye : temps restant du droit payant du siège de mb (jamais au-delà de la fin du salon,
+// qu'un renouvellement peut rapprocher), ou faux s'il n'en a pas. Erreur si mb n'est plus membre.
+func (m *Manager) AppelPaye(mb Membre) (time.Duration, bool, error) {
 	s := mb.salon
 	if s == nil {
 		return 0, false, ErrNotFound
@@ -44,34 +68,70 @@ func (m *Manager) AppelsOuverts(mb Membre) (time.Duration, bool, error) {
 	if err := membreActuelLocked(s, mb, now); err != nil {
 		return 0, false, err
 	}
-	reste := finAppelsLocked(s).Sub(now)
+	fin, ok := s.appelsPayes[mb.jetonV]
+	if !ok {
+		return 0, false, nil
+	}
+	reste := avant(fin, s.expires).Sub(now)
 	if reste < time.Second {
 		return 0, false, nil
 	}
 	return reste, true, nil
 }
 
-// OuvrirAppels : ouvre les appels du salon de mb jusqu'à sa fin (après la vérification d'un
-// jeton payant par l'appelant). Rend le temps restant et deja = vrai s'ils étaient déjà
-// ouverts (deux membres en même temps : le second jeton est à rendre). Un renouvellement
-// ultérieur du salon ne les prolonge pas : ils se ferment à la fin prévue au moment de
-// l'ouverture, et un membre qui a une offre payante les rouvre.
-func (m *Manager) OuvrirAppels(mb Membre) (reste time.Duration, deja bool, err error) {
+// OuvrirAppelPaye : droit payant pour le siège de mb jusqu'à la fin du salon (après la
+// vérification d'un jeton payant par l'appelant). deja : le siège l'avait déjà (deux demandes en
+// même temps : le second jeton est à rendre). Un renouvellement ne le prolonge pas.
+func (m *Manager) OuvrirAppelPaye(mb Membre) (reste time.Duration, deja bool, err error) {
 	s := mb.salon
 	if s == nil {
 		return 0, false, ErrNotFound
 	}
-	defer func() { _ = m.persister(s) }() // jeton payant dépensé : rangé avant la réponse
 	now := m.cfg.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := membreActuelLocked(s, mb, now); err != nil {
 		return 0, false, err
 	}
-	if r := finAppelsLocked(s).Sub(now); r >= time.Second {
-		return r, true, nil
+	if fin, ok := s.appelsPayes[mb.jetonV]; ok && avant(fin, s.expires).Sub(now) >= time.Second {
+		return avant(fin, s.expires).Sub(now), true, nil
 	}
-	s.appelsJusqua = s.expires
-	s.appelsFin.Store(s.expires.Unix())
+	if s.appelsPayes == nil {
+		s.appelsPayes = map[[32]byte]time.Time{}
+	}
+	s.appelsPayes[mb.jetonV] = s.expires
+	noterFinAppelLocked(s, s.expires)
 	return s.expires.Sub(now), false, nil
+}
+
+// AppelGratuit : entrée dans la fenêtre gratuite du salon de mb. ttl > 0 : durée des
+// identifiants (jusqu'à la fin de la fenêtre, jamais au-delà de la fin du salon) et attente,
+// délai avant le prochain appel gratuit compté depuis maintenant ; ttl = 0 : refus, attente
+// dit quand réessayer. nouveau : cette demande a ouvert la fenêtre.
+func (m *Manager) AppelGratuit(mb Membre) (ttl, attente time.Duration, nouveau bool, err error) {
+	s := mb.salon
+	if s == nil {
+		return 0, 0, false, ErrNotFound
+	}
+	now := m.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := membreActuelLocked(s, mb, now); err != nil {
+		return 0, 0, false, err
+	}
+	fin := s.appelLibre.Add(AppelGratuitDuree)
+	rappel := fin.Add(AttenteGratuite)
+	switch {
+	case s.appelLibre.IsZero() || !now.Before(rappel):
+		s.appelLibre, nouveau = now, true
+		fin, rappel = now.Add(AppelGratuitDuree), now.Add(AppelGratuitDuree+AttenteGratuite)
+	case fin.Sub(now) < gratuitMin:
+		return 0, rappel.Sub(now), false, nil
+	}
+	ttl = avant(fin, s.expires).Sub(now)
+	if ttl < time.Second {
+		return 0, rappel.Sub(now), false, nil
+	}
+	noterFinAppelLocked(s, now.Add(ttl))
+	return ttl, rappel.Sub(now), nouveau, nil
 }

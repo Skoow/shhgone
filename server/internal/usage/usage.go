@@ -24,9 +24,10 @@ type Counters struct {
 	salonsCrees, entreesSalon                                    atomic.Int64
 	// partagesPayants : partages créés avec un jeton anonyme, indice 0 = Plus, 1 = Pro.
 	partagesPayants [2]atomic.Int64
-	// appelsOuverts : salons dont les appels ont été ouverts par un jeton ; identifiantsTurn :
+	// appelsOuverts : sièges qui ont pris le droit d'appel payant (un jeton dépensé) ;
+	// appelsGratuits : fenêtres d'appel gratuit ouvertes (D42-66) ; identifiantsTurn :
 	// identifiants temporaires du relais délivrés.
-	appelsOuverts, identifiantsTurn atomic.Int64
+	appelsOuverts, appelsGratuits, identifiantsTurn atomic.Int64
 	// signalementsPartage, signalementsSalon : indice = code de la catégorie − 1.
 	signalementsPartage, signalementsSalon [NbCategories]atomic.Int64
 	// erreursServeur : réponses 5xx de l'API (/api/*) par groupe de routes (Groupe*), sans dire
@@ -64,9 +65,11 @@ type Snapshot struct {
 	// PartagesPayants : partages créés avec un jeton anonyme d'une offre payante (indice 0 =
 	// Plus, 1 = Pro) ; comptés aussi dans PartagesCrees. Jamais lequel ni par qui.
 	PartagesPayants [2]int64 `json:"partages_payants"`
-	// AppelsOuverts : salons dont les appels ont été ouverts (un jeton payant dépensé) ;
+	// AppelsOuverts : droits d'appel payants pris (un jeton payant dépensé, pour un siège) ;
+	// AppelsGratuits : appels gratuits lancés (fenêtres de 2 min, D42-66) ;
 	// IdentifiantsTurn : identifiants temporaires du relais délivrés à un membre.
 	AppelsOuverts    int64 `json:"appels_ouverts"`
+	AppelsGratuits   int64 `json:"appels_gratuits"`
 	IdentifiantsTurn int64 `json:"identifiants_turn"`
 	// ErreursServeur : réponses 5xx de l'API depuis le démarrage, par groupe de routes
 	// (indice : GroupePartages, GroupeSalons, GroupeCompte, GroupePaiement, GroupeAutres ;
@@ -84,6 +87,7 @@ func (c *Counters) Servi(octets int64) { c.octetsServis.Add(octets) }
 func (c *Counters) SalonCree()         { c.salonsCrees.Add(1) }
 func (c *Counters) EntreeSalon()       { c.entreesSalon.Add(1) }
 func (c *Counters) AppelsOuverts()     { c.appelsOuverts.Add(1) }
+func (c *Counters) AppelsGratuits()    { c.appelsGratuits.Add(1) }
 func (c *Counters) IdentifiantsTurn()  { c.identifiantsTurn.Add(1) }
 
 // Groupes de routes des erreurs 5xx (indices de Snapshot.ErreursServeur).
@@ -147,7 +151,7 @@ func (c *Counters) Snapshot() Snapshot {
 		SalonsCrees: c.salonsCrees.Load(), EntreesSalon: c.entreesSalon.Load(),
 		SignalementsPartage: lire(&c.signalementsPartage), SignalementsSalon: lire(&c.signalementsSalon),
 		PartagesPayants: [2]int64{c.partagesPayants[0].Load(), c.partagesPayants[1].Load()},
-		AppelsOuverts:   c.appelsOuverts.Load(), IdentifiantsTurn: c.identifiantsTurn.Load(),
+		AppelsOuverts:   c.appelsOuverts.Load(), AppelsGratuits: c.appelsGratuits.Load(), IdentifiantsTurn: c.identifiantsTurn.Load(),
 		ErreursServeur: lireGroupes(&c.erreursServeur),
 	}
 }

@@ -1,31 +1,42 @@
-// Appels réservés aux offres Plus et Pro (conception des
-// appels §5.1) : demande des identifiants du relais, avec un jeton anonyme seulement si le serveur
-// dit les appels du salon fermés (402). Le portefeuille (pass, jetons) est dans paiement/appel.ts.
+// Droits d'appel (conception des appels §5.1, D42-66) : demande des identifiants du relais. Un
+// siège qui a déjà le droit payant les reçoit sans rien présenter ; sinon, avec un pass Plus ou
+// Pro sur cet appareil, un jeton anonyme prend ce droit ; sinon, l'appel est gratuit (2 min par
+// salon, puis 30 min d'attente, comptés par le serveur). Le portefeuille est dans paiement/appel.ts.
 import { jetonAppel } from "../paiement/appel";
 import { SalonError, type Relais } from "./api";
+import { AttenteAppel } from "./appel";
 
 export { offresAppel } from "../paiement/appel";
 
-/** Message de l'erreur rendue quand les appels du salon sont fermés et qu'aucun jeton n'est disponible (lu par appel.ts). */
-export const OFFRE_REQUISE = "offre_requise";
+export type DemandeRelais = (o: { jetonAnonyme?: string; gratuit?: boolean }) => Promise<Relais>;
+
+const refus = (e: unknown, ...statuts: number[]) => e instanceof SalonError && statuts.includes(e.status);
 
 /**
- * Identifiants du relais : d'abord sans jeton (appels peut-être déjà ouverts dans le salon : rien
- * n'est dépensé) ; seulement sur 402, un jeton anonyme, puis la même demande avec lui. Erreur
- * OFFRE_REQUISE sans jeton disponible (ou toujours 402) ; toute autre erreur telle quelle.
+ * Identifiants du relais : d'abord sans rien (droit payant déjà pris par ce siège : rien n'est
+ * dépensé) ; sur 402, un jeton anonyme s'il y en a un (refusé : on continue) ; sinon, ou refusé,
+ * la demande gratuite, qui seule ouvre la fenêtre gratuite du salon (jamais gâchée par un siège
+ * payant). Attente en cours : AttenteAppel (secondes dites par le serveur) ; toute autre erreur
+ * telle quelle.
  */
-export async function relaisReserve(demander: (jetonAnonyme?: string) => Promise<Relais>, jeton: () => Promise<string | null> = () => jetonAppel()): Promise<Relais> {
+export async function relaisAppel(demander: DemandeRelais, jeton: () => Promise<string | null> = () => jetonAppel()): Promise<Relais> {
   try {
-    return await demander();
+    return await demander({});
   } catch (e) {
-    if (!(e instanceof SalonError && e.status === 402)) throw e;
+    if (!refus(e, 402)) throw e;
   }
-  const j = await jeton();
-  if (j === null) throw new Error(OFFRE_REQUISE);
+  const j = await jeton().catch(() => null);
+  if (j !== null) {
+    try {
+      return await demander({ jetonAnonyme: j });
+    } catch (e) {
+      if (!refus(e, 400, 402)) throw e;
+    }
+  }
   try {
-    return await demander(j);
+    return await demander({ gratuit: true });
   } catch (e) {
-    if (e instanceof SalonError && e.status === 402) throw new Error(OFFRE_REQUISE);
+    if (e instanceof SalonError && e.status === 429 && e.code === "appel_attente") throw new AttenteAppel(Math.max(1, e.retryS ?? 60));
     throw e;
   }
 }

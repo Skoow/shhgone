@@ -65,7 +65,7 @@ describe("Salon, sans session : vitrine et bloc d'action", () => {
     expect(v.querySelectorAll(".vocal .onde i").length).toBeGreaterThan(10);
     for (const k of ["salon.vitrine.photo", "salon.vitrine.pdf", "salon.vitrine.zip"] as const) expect(vt).toContain(fr[k]);
     expect(v.querySelector("[data-ecrit]")!.textContent).toContain("Noé écrit…");
-    expect(v.querySelector("[data-appels] .badge")!.textContent).toBe(fr["salon.appel.badge"]);
+    expect(v.querySelector("[data-appels] .badge")).toBeNull();
     // L'échéance n'est dite qu'à un endroit : l'en-tête (pas de bandeau « se ferme dans » en plus).
     // En-tête compact (comme le vrai salon) : en ligne, places libres, échéance (forme longue ;
     // la forme courte « 15 min » ne sert que sur téléphone).

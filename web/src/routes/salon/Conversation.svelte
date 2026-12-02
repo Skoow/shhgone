@@ -70,6 +70,8 @@
   const libres = $derived((void vue.rev, Math.max(0, vue.places - conv.presents.size)));
   const reste = $derived(Math.max(0, (vue.finMs - maintenant) / 1000));
   const etatAppel = $derived((void vue.rev, S.appel()?.etat ?? "aucun"));
+  // Attente des appels gratuits (secondes, serveur) ; avec un pass Plus ou Pro, jamais bloquant.
+  const attenteAppel = $derived((void vue.rev, void maintenant, vue.offreAppel ? 0 : (S.appel()?.temps().attente ?? 0)));
   // Présence des autres participants (v3 §14.1, d'après 0x07 et 0x0D seulement) : en ligne d'abord.
   const autres = $derived.by(() => {
     void vue.rev;
@@ -758,13 +760,12 @@
     </div>
     <div class="boutons">
       {#if vue.appels && etatAppel === "aucun"}
-        <!-- Lancer un appel : réservé à Plus et Pro. Sans pass sur cet appareil, les deux boutons
-             sont dans un cadre étiqueté « Plus · Pro » (et la description des boutons le dit aux
-             lecteurs d'écran) ; rejoindre un appel en cours reste ouvert à tous. -->
-        <div class={["appels", { reserve: !vue.offreAppel }]} role="group" aria-label={t("salon.appel.groupe")} data-appels>
-          {#if !vue.offreAppel}<span class="badge" aria-hidden="true">{t("salon.appel.badge")}</span><span class="sr-only" id="appels-reserve">{t("salon.appel.reserve")}</span>{/if}
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-describedby={vue.offreAppel ? undefined : "appels-reserve"} onclick={() => void S.lancerAppel(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-describedby={vue.offreAppel ? undefined : "appels-reserve"} onclick={() => void S.lancerAppel(true)}><Video size={20} aria-hidden="true" /></button>
+        <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
+             l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
+             décompte est dit sous l'en-tête (Appel.svelte). -->
+        <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => void S.lancerAppel(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => void S.lancerAppel(true)}><Video size={20} aria-hidden="true" /></button>
         </div>
       {/if}
       {#if silencieux}
@@ -998,6 +999,10 @@
     overflow: hidden;
     overscroll-behavior: none;
   }
+  /* Écran d'appel plein écran : le salon (qui le contient) au-dessus de la barre du site. */
+  :global(html.appel-plein) .salon {
+    z-index: 60 !important;
+  }
   :global(html.salon-app footer[data-foot]) {
     display: none;
   }
@@ -1223,8 +1228,11 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  /* Appels réservés à Plus et Pro : les deux boutons dans un cadre aux couleurs des offres,
-     l'étiquette « Plus · Pro » posée sur le filet du haut. Avec un pass : pas de cadre. */
+  /* Boutons d'appel ; inactifs pendant l'attente des appels gratuits. */
+  .appels .ic:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
   .appels {
     position: relative;
     display: flex;
@@ -1233,33 +1241,7 @@
     padding: 2px;
     border-radius: 14px;
   }
-  .appels.reserve {
-    padding: 3px;
-    background: linear-gradient(135deg, rgb(62 193 245 / 0.08), rgb(92 128 255 / 0.1));
-    box-shadow: inset 0 0 0 1px rgb(92 160 255 / 0.42);
-  }
-  .appels.reserve .ic {
-    color: #b8d9ff;
-  }
-  .badge {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    translate: -50% -58%;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--plus-tint), var(--pro-tint));
-    box-shadow:
-      inset 0 0 0 1px rgb(92 160 255 / 0.55),
-      0 0 0 2px var(--surface-1);
-    color: #d6e9ff;
-    font-size: 0.625rem;
-    font-weight: 700;
-    line-height: 0.9375rem;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    pointer-events: none;
-  }
+
   @media (max-width: 599px) {
     .tete {
       gap: var(--sp-2);
@@ -2225,10 +2207,7 @@
   @media (forced-colors: active) {
     .bulle,
     .champ,
-    .appels.reserve,
-    .badge {
-      border: 1px solid CanvasText;
-    }
+
     .ic,
     .rond {
       border: 1px solid ButtonText;

@@ -73,8 +73,10 @@ type Compteurs struct {
 	Destructions int64 `json:"destructions" agg:"somme"`
 	SalonsCrees  int64 `json:"salons_crees" agg:"somme"`
 	EntreesSalon int64 `json:"entrees_salon" agg:"somme"`
-	// AppelsOuverts : salons dont les appels ont été ouverts par un jeton.
-	AppelsOuverts int64 `json:"appels_ouverts" agg:"somme"`
+	// AppelsOuverts : droits d'appel payants pris (un jeton dépensé pour un siège) ;
+	// AppelsGratuits : appels gratuits lancés (D42-66).
+	AppelsOuverts  int64 `json:"appels_ouverts" agg:"somme"`
+	AppelsGratuits int64 `json:"appels_gratuits" agg:"somme"`
 	// Inscriptions : comptes créés (SHH_COMPTES=1, sinon 0).
 	Inscriptions int64 `json:"inscriptions" agg:"somme"`
 	// Partages payants par offre (jetons dépensés).

@@ -200,10 +200,10 @@ describe("Confidentialité : section paiement", () => {
         /annonce ses clés sept jours à l'avance/u,
         /refuse, avec un avertissement, une clé différente pour un jour déjà annoncé/u,
         /dès le premier contact ne serait pas détecté par cet appareil seul/u,
-        // Appels réservés à Plus et Pro : une preuve anonyme ouvre les appels du salon ; ce
-        // que voit le serveur, y compris quand c'est le créateur (connu par son compte).
-        /appels audio et vidéo des salons sont réservés à Plus et Pro/u,
-        /ouvre les appels pour tout le salon jusqu'à sa fin ; les autres participants n'ont besoin d'aucune offre/u,
+        // Appels (D42-66) : gratuits 2 min ; une preuve anonyme donne l'appel sans limite dans ce
+        // salon ; ce que voit le serveur, y compris quand c'est le créateur (connu par son compte).
+        /appels audio et vidéo des salons sont ouverts à tous : 2 minutes par appel en gratuit/u,
+        /vous appelez alors sans limite dans ce salon jusqu'à sa fin ; les autres participants n'ont besoin d'aucune offre pour vous rejoindre/u,
         // Accès offert nommé par l'exploitant (noms_offerts, 25 novembre) : dit sur la page.
         /offrir un accès sans paiement et y associer un nom ou une note/u,
         /si c'est le créateur du salon[^.]*ce compte a Plus ou Pro/u,
@@ -236,8 +236,8 @@ describe("Confidentialité : section paiement", () => {
         /announces its keys seven days ahead/u,
         /refuses, with a warning, a different key for a day already announced/u,
         /from the very first contact would not be detected by that device alone/u,
-        /calls in rooms are reserved for Plus and Pro/u,
-        /opens calls for the whole room until it ends; the other participants need no plan/u,
+        /calls in rooms are open to everyone: 2 minutes per call for free/u,
+        /you then call without limit in that room until it ends; the other participants need no plan to join you/u,
         /give an access without payment and attach a name or a note to it/u,
         /if it is the room's creator[^.]*this account has Plus or Pro/u,
         /the same goes for a call started right after/u,

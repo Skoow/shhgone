@@ -83,7 +83,7 @@
     {
       g: t("offers.cmp.g.onsite"),
       rows: [
-        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), calls: true },
+        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre") : t("offers.calls.illimite")), calls: true },
         // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
         { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
       ],

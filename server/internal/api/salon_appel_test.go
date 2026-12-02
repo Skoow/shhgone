@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/json"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -14,8 +15,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// ---- Appels du salon : identifiants temporaires du relais (conception des appels), réservés
-// aux offres Plus et Pro (conception des appels §5.1) ----
+// ---- Appels du salon : identifiants temporaires du relais (conception des appels) ; gratuits
+// 2 min par salon puis 30 min d'attente, sans limite pour le siège qui a Plus ou Pro (§5.1,
+// D42-66) ----
 
 var secretTurn = []byte("0123456789abcdef0123456789abcdef")
 
@@ -69,9 +71,8 @@ func TestAppelSansRelais(t *testing.T) {
 	}
 }
 
-// Relais configuré mais paiement fermé (SHH_PAIEMENT=0, la production d'aujourd'hui) : personne
-// ne pourrait ouvrir d'appel, donc ni route ni annonce (`calls: false` : le site n'affiche pas
-// les boutons).
+// Relais configuré, paiement fermé (SHH_PAIEMENT=0) : appels annoncés (D42-66), gratuits
+// seulement ; {} : 402 (aucun droit payant) ; un jeton présenté : 400 (rien pour le lire).
 func TestAppelSansPaiement(t *testing.T) {
 	e, m := salonEnv(t)
 	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: "https://shhdrop.app", M: m, Turn: Turn{URLs: urlsTurn, Secret: secretTurn}})
@@ -79,16 +80,24 @@ func TestAppelSansPaiement(t *testing.T) {
 	e.creerSalon(t, k, 3)
 	w := e.rejoindre(k, false)
 	r := jsonOf(t, w)
-	if w.Code != 200 || r["calls"] != false {
+	if w.Code != 200 || r["calls"] != true {
 		t.Fatalf("calls sans paiement : %d %v", w.Code, r["calls"])
 	}
 	tok := r["member_token"].(string)
-	if r := e.appel(map[string]string{"X-Shh-Membre": tok}, `{}`); r.code != 404 || strings.TrimSpace(r.body) != notFound {
-		t.Fatalf("sans paiement : %d %q", r.code, r.body)
+	if r := e.appel(map[string]string{"X-Shh-Membre": tok}, `{}`); r.code != 402 || strings.TrimSpace(r.body) != `{"error":"offre_requise"}` {
+		t.Fatalf("sans paiement, {} : %d %q", r.code, r.body)
+	}
+	if r := e.appel(avecJeton(tok, enc.EncodeToString(rnd(354))), `{}`); r.code != 400 {
+		t.Fatalf("sans paiement, jeton : %d %q", r.code, r.body)
+	}
+	g := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{"gratuit":true}`)}))
+	if g["gratuit"] != true || g["ttl_s"] != float64(120) {
+		t.Fatalf("sans paiement, gratuit : %v", g)
 	}
 }
 
-// Appels fermés : sans jeton, 402 offre_requise, et rien n'est ouvert.
+// Siège sans droit payant : sans jeton, 402 offre_requise, et rien n'est ouvert (ni droit payant,
+// ni fenêtre gratuite : elle n'est ouverte que par {"gratuit":true}).
 func TestAppelReserveAuxOffres(t *testing.T) {
 	e, _, tok := appelEnv(t)
 	for i := 0; i < 2; i++ {
@@ -96,11 +105,15 @@ func TestAppelReserveAuxOffres(t *testing.T) {
 			t.Fatalf("sans jeton : %d %q", r.code, r.body)
 		}
 	}
+	if u := e.srv.usage.Snapshot(); u.AppelsGratuits != 0 || u.IdentifiantsTurn != 0 {
+		t.Fatalf("rien d'ouvert : %+v", u)
+	}
 }
 
-// Un membre qui a Plus ouvre les appels avec un jeton (dépensé) ; ensuite tout membre du salon
-// reçoit des identifiants sans jeton, jusqu'à la fin du salon et jamais au-delà ; un jeton
-// présenté quand les appels sont ouverts n'est pas dépensé.
+// Un membre qui a Plus prend le droit payant avec un jeton (dépensé) : SON siège reçoit ensuite
+// des identifiants sans jeton, jusqu'à la fin du salon et jamais au-delà ; un autre membre n'en
+// profite pas (402, puis gratuit) ; un jeton présenté par un siège qui a déjà le droit n'est pas
+// dépensé.
 func TestAppelOuvertParUnJeton(t *testing.T) {
 	e, k, tok := appelEnv(t)
 	jetons := e.jetonsPour(t, e.passPaye(t, 1, corpsCommande), "plus", 3)
@@ -111,7 +124,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 		t.Fatalf("Cache-Control : %q", cc)
 	}
 	r := jsonOf(t, w)
-	if got := clesDe(r); !reflect.DeepEqual(got, []string{"credential", "ttl_s", "urls", "username"}) {
+	if got := clesDe(r); !reflect.DeepEqual(got, []string{"attente_s", "credential", "gratuit", "ttl_s", "urls", "username"}) {
 		t.Fatalf("clés : %v", got)
 	}
 	// Salon d'une heure (quart d'heure inférieur, D42-63) : identifiants jusqu'à sa fin, pas 4 h.
@@ -136,14 +149,24 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 		t.Fatal("le jeton de membre ou le jeton anonyme est dans la réponse")
 	}
 
-	// Un autre membre, sans jeton : identifiants (appels ouverts pour tout le salon), autre nom.
-	autre := entrerAppel(t, e.env, k)
-	r2 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": autre}, body: []byte(`{}`)}))
-	if r2["username"] == nom || r2["ttl_s"] != float64(ttl) {
-		t.Fatalf("autre membre : %v", r2)
+	if r["gratuit"] != false || r["attente_s"] != float64(0) {
+		t.Fatalf("droit payant : %v", r)
 	}
-	// Jeton présenté alors que les appels sont ouverts : pas lu, pas dépensé (il sert ailleurs).
-	if r := e.appel(avecJeton(autre, jetons[1]), `{}`); r.code != 200 {
+	// Un autre membre, sans jeton : rien de payant pour lui ; en gratuit, 2 min, autre nom.
+	autre := entrerAppel(t, e.env, k)
+	if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`); r.code != 402 {
+		t.Fatalf("autre membre, {} : %d %q", r.code, r.body)
+	}
+	r2 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": autre}, body: []byte(`{"gratuit":true}`)}))
+	if r2["username"] == nom || r2["ttl_s"] != float64(120) || r2["gratuit"] != true || r2["attente_s"] != float64(32*60) {
+		t.Fatalf("autre membre, gratuit : %v", r2)
+	}
+	// Le siège payant qui demande en gratuit garde son droit payant (et n'est pas compté gratuit).
+	if r := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{"gratuit":true}`)})); r["gratuit"] != false || r["ttl_s"] != float64(ttl) {
+		t.Fatalf("payant en gratuit : %v", r)
+	}
+	// Jeton présenté par un siège qui a déjà le droit : pas lu, pas dépensé (il sert ailleurs).
+	if r := e.appel(avecJeton(tok, jetons[1]), `{}`); r.code != 200 {
 		t.Fatalf("jeton en trop : %d %q", r.code, r.body)
 	}
 	// Plus tard : le temps restant diminue avec l'horloge, jamais au-delà de la fin du salon.
@@ -166,9 +189,9 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	if r := e.appel(avecJeton(tok2, jetons[1]), `{}`); r.code != 200 {
 		t.Fatalf("jeton non dépensé : %d %q", r.code, r.body)
 	}
-	// Tableau de bord : deux salons aux appels ouverts, cinq identifiants délivrés.
-	if u := e.srv.usage.Snapshot(); u.AppelsOuverts != 2 || u.IdentifiantsTurn != 5 {
-		t.Fatalf("compteurs : appels ouverts %d, identifiants %d", u.AppelsOuverts, u.IdentifiantsTurn)
+	// Tableau de bord : deux droits payants, un appel gratuit, six identifiants délivrés.
+	if u := e.srv.usage.Snapshot(); u.AppelsOuverts != 2 || u.AppelsGratuits != 1 || u.IdentifiantsTurn != 6 {
+		t.Fatalf("compteurs : payants %d, gratuits %d, identifiants %d", u.AppelsOuverts, u.AppelsGratuits, u.IdentifiantsTurn)
 	}
 
 	// Salon échu : plus rien.
@@ -259,8 +282,58 @@ func TestAppelLimite(t *testing.T) {
 		t.Fatalf("au-delà : %d %q", r.code, r.body)
 	}
 	autre := entrerAppel(t, e.env, k)
-	if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`); r.code != 200 {
+	if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{"gratuit":true}`); r.code != 200 {
 		t.Fatalf("autre membre : %d %q", r.code, r.body)
+	}
+}
+
+// Appel gratuit (D42-66) : fenêtre de 2 min par salon, comptée par l'horloge du serveur ; un
+// second membre y entre pour le temps qui reste ; ensuite 429 appel_attente avec le délai exact
+// jusqu'à 30 min après la fin ; puis une nouvelle fenêtre. Corps faux ou jeton avec le corps
+// gratuit : 400.
+func TestAppelGratuit(t *testing.T) {
+	e, k, tok := appelEnv(t)
+	gratuit := func(m string) *httpResp { return e.appel(map[string]string{"X-Shh-Membre": m}, `{"gratuit":true}`) }
+	for _, c := range []struct {
+		hdr  map[string]string
+		body string
+	}{
+		{map[string]string{"X-Shh-Membre": tok}, `{"gratuit":false}`},
+		{map[string]string{"X-Shh-Membre": tok}, `{"gratuit":1}`},
+		{avecJeton(tok, enc.EncodeToString(rnd(354))), `{"gratuit":true}`},
+	} {
+		if r := e.appel(c.hdr, c.body); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
+			t.Fatalf("%s : %d %q", c.body, r.code, r.body)
+		}
+	}
+	r := gratuit(tok)
+	g := jsonDe(t, r)
+	if r.code != 200 || g["gratuit"] != true || g["ttl_s"] != float64(120) || g["attente_s"] != float64(32*60) {
+		t.Fatalf("ouverture : %d %v", r.code, g)
+	}
+	nom := g["username"].(string)
+	if !strings.HasPrefix(nom, strconv.FormatInt(e.clk.Now().Unix()+120, 10)+":") {
+		t.Fatalf("échéance des identifiants : %q", nom)
+	}
+	e.clk.Add(100 * time.Second)
+	autre := entrerAppel(t, e.env, k)
+	if g := jsonDe(t, gratuit(autre)); g["ttl_s"] != float64(20) || g["attente_s"] != float64(20+30*60) {
+		t.Fatalf("second membre : %v", g)
+	}
+	e.clk.Add(15 * time.Second) // 5 s avant la fin : refusé
+	if r := gratuit(tok); r.code != 429 || strings.TrimSpace(r.body) != `{"error":"appel_attente","retry_after_s":1805}` {
+		t.Fatalf("trop tard : %d %q", r.code, r.body)
+	}
+	e.clk.Add(5*time.Second + 30*time.Minute - time.Second)
+	if r := gratuit(autre); r.code != 429 || strings.TrimSpace(r.body) != `{"error":"appel_attente","retry_after_s":1}` {
+		t.Fatalf("attente : %d %q", r.code, r.body)
+	}
+	e.clk.Add(time.Second)
+	if g := jsonDe(t, gratuit(autre)); g["ttl_s"] != float64(120) {
+		t.Fatalf("nouvelle fenêtre : %v", g)
+	}
+	if u := e.srv.usage.Snapshot(); u.AppelsGratuits != 2 || u.AppelsOuverts != 0 {
+		t.Fatalf("compteurs : %+v", u)
 	}
 }
 
@@ -271,4 +344,14 @@ func TestTurnTTLQuatreHeures(t *testing.T) {
 	if turnTTL != 4*time.Hour {
 		t.Fatalf("turnTTL = %v", turnTTL)
 	}
+}
+
+// jsonDe : le corps JSON d'une réponse de e.appel.
+func jsonDe(t *testing.T, r *httpResp) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(r.body), &m); err != nil {
+		t.Fatalf("JSON invalide (%d): %q", r.code, r.body)
+	}
+	return m
 }

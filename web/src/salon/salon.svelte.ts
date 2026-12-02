@@ -11,7 +11,8 @@ import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EvClient, type Fin } from "./client";
 import { Conversation, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
-import { offresAppel, relaisReserve } from "./appel-offre";
+import { offresAppel, relaisAppel } from "./appel-offre";
+import { signalAppel } from "./sons";
 import { jetonAppel } from "../paiement/appel";
 import { AFFICHE_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
 import { IMAGES_SURES, typeAffichage } from "./affichage";
@@ -70,12 +71,11 @@ export const vue = $state({
   finLe: null as number | null,
   /** Créateur délogé : « Reprendre la main ici » est proposé (le lien lui-même n'est pas dans cet état : reprendreLaMain). */
   reprise: false,
-  /** Le serveur offre les appels audio et vidéo (relais TURN configuré et paiement ouvert). */
+  /** Le serveur offre les appels audio et vidéo (relais TURN configuré ; gratuits 2 min, D42-66). */
   appels: false,
   /**
-   * Appels réservés aux offres Plus et Pro : un pass payé est gardé sur cet appareil
-   * (lecture locale, salon/appel-offre.ts). Faux : lancer un appel explique « Réservé aux offres
-   * Plus et Pro » sans rien demander ; rejoindre un appel en cours reste ouvert à tous.
+   * Un pass Plus ou Pro payé est gardé sur cet appareil (lecture locale, salon/appel-offre.ts) :
+   * appels sans limite ; les boutons restent actifs pendant l'attente des appels gratuits.
    */
   offreAppel: false,
   /**
@@ -83,8 +83,6 @@ export const vue = $state({
    * est proposé au créateur (D42-64 ; le serveur exige un jeton anonyme de ces offres).
    */
   offrePayante: false,
-  /** « Appel audio » ou « Appel vidéo » touché sans offre sur cet appareil : l'explication est affichée. */
-  appelReserve: false,
   /**
    * Lien de gestion collé dans la conversation (32), jamais envoyé : « proposee »
    * (membre : retrouver les droits ?), « deja » (déjà créateur), « autre » (pas ce salon),
@@ -214,7 +212,7 @@ export function oublier(): void {
   s.sGestion?.fill(0);
   s = undefined;
   oublierPieces();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, appelReserve: false, gestionCollee: null, detruireFin: null, alerteFin: null });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null });
   lienReprise = null;
   oublierGestionCollee();
 }
@@ -468,7 +466,6 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
   vue.fin = null;
   vue.finLe = null;
   vue.appels = e.appels;
-  vue.appelReserve = false;
   // Lecture locale seulement (aucune requête) : un pass payé est-il gardé sur cet appareil ?
   // (appels si le serveur les offre ; renouvellement du salon pour le créateur)
   void offresAppel()
@@ -509,18 +506,11 @@ function alerteFin(x: Session): void {
 }
 
 /**
- * « Appel audio » ou « Appel vidéo » (aucun appel en cours) : réservés aux offres Plus et Pro.
- * Sans pass payé sur cet appareil, l'explication est affichée et rien n'est demandé (ni micro,
- * ni réseau) ; sinon l'appel est lancé (un jeton anonyme l'ouvre au besoin, appel-offre.ts).
+ * « Appel audio » ou « Appel vidéo » (aucun appel en cours) : droit payant du siège, pris au
+ * besoin avec un jeton d'un pass Plus ou Pro de cet appareil, sinon appel gratuit (2 min, puis
+ * 30 min d'attente, comptés par le serveur : appel-offre.ts).
  */
 export async function lancerAppel(video: boolean): Promise<void> {
-  // Relu sur l'appareil si la première lecture (demarrer) n'a rien trouvé ou n'est pas finie.
-  if (!vue.offreAppel) vue.offreAppel = (await offresAppel().catch(() => [])).length > 0;
-  if (!vue.offreAppel) {
-    vue.appelReserve = true;
-    return;
-  }
-  vue.appelReserve = false;
   await s?.appel?.rejoindre(video);
 }
 
@@ -533,7 +523,7 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
   return new Appel({
     moi: c.siege,
     envoyer: (m) => x.client?.appel(m) ?? false,
-    relais: () => relaisReserve((j) => api.relaisAppel(net(), c.jeton, j)),
+    relais: () => relaisAppel((o) => api.relaisAppel(net(), c.jeton, o)),
     media: (o) =>
       navigator.mediaDevices.getUserMedia({
         audio: o.audio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
@@ -542,12 +532,14 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     pair: (cfg) => new RTCPeerConnection(cfg),
     flux: () => new MediaStream(),
     alea: () => crypto.getRandomValues(new Uint8Array(16)),
-    maintenant: () => Date.now(),
+    // Horloge monotone : changer l'heure de l'appareil ne change ni la durée ni l'attente.
+    maintenant: () => performance.now(),
     plusTard: (ms, f) => {
       const t = setTimeout(f, ms);
       return () => clearTimeout(t);
     },
     change: () => vue.rev++,
+    annonce: (a) => signalAppel(a),
   });
 }
 
@@ -598,8 +590,6 @@ function surEvenement(x: Session, ev: EvClient): void {
       const m = ev.enveloppe.message;
       if (m.k === "appel_present" || m.k === "appel_fin" || m.k === "appel_signal") {
         x.appel?.recu(ev.siege, m);
-        // Un appel sonne : l'explication « Réservé aux offres » touchée avant n'a plus lieu d'être.
-        if (m.k === "appel_present") vue.appelReserve = false;
         break;
       }
       const r = conv.message(ev.seq, ev.siege, ev.epoque, ev.enveloppe);

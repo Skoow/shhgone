@@ -21,6 +21,11 @@ package main
 // temporaires vérifiés par son LongTermTURNRESTAuthHandler : nom « <échéance>:<aléa> », mot de
 // passe base64(HMAC-SHA1(secret, nom)), calculés par le serveur Go (handlers_salon_appel.go).
 //
+// Échéance (D42-66) : une allocation est fermée à l'échéance de l'identifiant qui l'a créée,
+// même si la bibliothèque l'aurait laissée vivre jusqu'à sa durée de vie TURN (10 min,
+// renouvelable) : un appel gratuit (identifiants de 2 min) est coupé par le relais lui-même, quoi
+// que fasse le site ; un appel payant l'est à 4 h au plus, comme avant.
+//
 // Ce qu'il ne fait jamais : écrire quoi que ce soit (aucun journal : le journaliseur de la
 // bibliothèque est coupé), ni relayer vers autre chose que ses propres allocations. Tous les
 // participants d'un appel passent par ce relais (politique « relais seulement » du site) : le
@@ -192,6 +197,63 @@ type connBridee struct {
 	jetons   float64
 	dernier  time.Time
 	maintien func() time.Time
+	// adresse : adresse relayée (clé dans ech) ; fin : minuteur de l'échéance de l'identifiant.
+	adresse string
+	ech     *echeances
+	fin     *time.Timer
+}
+
+// echeances : prises relayées vivantes par adresse relayée, pour fermer chacune à l'échéance de
+// l'identifiant de son allocation (en mémoire seulement).
+type echeances struct {
+	mu sync.Mutex
+	m  map[string]*connBridee
+}
+
+func (e *echeances) noter(b *connBridee) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.m[b.adresse] = b
+}
+
+func (e *echeances) retirer(b *connBridee) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.m[b.adresse] == b {
+		delete(e.m, b.adresse)
+	}
+	if b.fin != nil {
+		b.fin.Stop()
+	}
+}
+
+// echeanceNom : échéance d'un identifiant temporaire « <échéance Unix>:<aléa> » (déjà vérifié
+// par le gestionnaire d'authentification) ; faux si illisible.
+func echeanceNom(nom string) (time.Time, bool) {
+	t, _, ok := strings.Cut(nom, ":")
+	if !ok {
+		return time.Time{}, false
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n <= 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(n, 0), true
+}
+
+// armer : la prise de l'adresse relayée est fermée à exp (aussitôt si exp est passée ; la
+// bibliothèque efface alors l'allocation). Identifiant illisible : fermée aussitôt.
+func (e *echeances) armer(adresse, nom string, now time.Time) {
+	exp, ok := echeanceNom(nom)
+	e.mu.Lock()
+	b := e.m[adresse]
+	if b != nil && ok && exp.After(now) {
+		b.fin = time.AfterFunc(exp.Sub(now), func() { _ = b.Close() })
+	}
+	e.mu.Unlock()
+	if b != nil && (!ok || !exp.After(now)) {
+		_ = b.Close()
+	}
 }
 
 // permis : destination joignable par le relais : une autre allocation de ce relais seulement
@@ -232,7 +294,12 @@ func (p *parOrigine) ajouter(a net.Addr, d int) {
 
 // Close : la prise rendue, l'allocation ne compte plus.
 func (b *connBridee) Close() error {
-	b.ferme.Do(func() { b.compte.Add(-1) })
+	b.ferme.Do(func() {
+		b.compte.Add(-1)
+		if b.ech != nil {
+			b.ech.retirer(b)
+		}
+	})
 	return b.PacketConn.Close()
 }
 
@@ -263,6 +330,7 @@ type generateur struct {
 	turn.RelayAddressGeneratorPortRange
 	c      *confTurn
 	compte *atomic.Int64
+	ech    *echeances
 }
 
 var errPlein = errors.New("relais plein")
@@ -279,7 +347,9 @@ func (g *generateur) AllocatePacketConn(network string, requestedPort int) (net.
 		g.compte.Add(-1)
 		return nil, nil, err
 	}
-	return &connBridee{PacketConn: pc, c: g.c, compte: g.compte, jetons: float64(g.c.octetsSecond), maintien: time.Now}, addr, nil
+	b := &connBridee{PacketConn: pc, c: g.c, compte: g.compte, jetons: float64(g.c.octetsSecond), maintien: time.Now, adresse: addr.String(), ech: g.ech}
+	g.ech.noter(b)
+	return b, addr, nil
 }
 
 // serveurTurn : écoute UDP et TCP sur ip:port ; rend le serveur (à fermer) et les écoutes.
@@ -294,8 +364,9 @@ func serveurTurn(c confTurn, ecoute string) (*turn.Server, error) {
 		return nil, err
 	}
 	compte := &atomic.Int64{}
+	ech := &echeances{m: map[string]*connBridee{}}
 	gen := func() *generateur {
-		return &generateur{c: &c, compte: compte, RelayAddressGeneratorPortRange: turn.RelayAddressGeneratorPortRange{
+		return &generateur{c: &c, compte: compte, ech: ech, RelayAddressGeneratorPortRange: turn.RelayAddressGeneratorPortRange{
 			RelayAddress: net.IP(c.ip.AsSlice()), Address: ecoute, MinPort: uint16(c.min), MaxPort: uint16(c.max),
 		}}
 	}
@@ -316,9 +387,10 @@ func serveurTurn(c confTurn, ecoute string) (*turn.Server, error) {
 			return compte.Load() < int64(c.allocations) && origines.nombre(src) < c.parIP && noms.nombre(nom) < c.parNom
 		},
 		EventHandler: turn.EventHandler{
-			OnAllocationCreated: func(src, _ net.Addr, _, nom, _ string, _ net.Addr, _ int) {
+			OnAllocationCreated: func(src, _ net.Addr, _, nom, _ string, relais net.Addr, _ int) {
 				origines.ajouter(src, 1)
 				noms.ajouter(nom, 1)
+				ech.armer(relais.String(), nom, time.Now())
 			},
 			OnAllocationDeleted: func(src, _ net.Addr, _, nom, _ string) {
 				origines.ajouter(src, -1)

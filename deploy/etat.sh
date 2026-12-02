@@ -123,7 +123,7 @@ else
 	echo "  paiement : désactivé"
 fi
 if [ "$appels" = 1 ]; then
-	if [ "$paiement" = 1 ]; then echo "  appels : activés"; else echo "  appels : relais en marche, appels proposés seulement avec le paiement (README §14)"; fi
+	if [ "$paiement" = 1 ]; then echo "  appels : activés (gratuits 2 min, sans limite avec Plus ou Pro)"; else echo "  appels : activés (gratuits 2 min seulement, paiement fermé)"; fi
 else
 	echo "  appels : désactivés (SHH_APPELS=0)"
 fi

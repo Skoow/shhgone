@@ -29,7 +29,7 @@ import (
 //     plus vivante (détruit, échu) voit la sienne effacée au lieu d'être écrite.
 //
 // Quand : à la fin de chaque requête qui change ce qu'un membre ne doit pas perdre (entrée,
-// départ, exclusion, retrait, renouvellement, réglages, ouverture des appels : avant la réponse),
+// départ, exclusion, retrait, renouvellement, réglages, avant la réponse),
 // et chaque seconde pour tout le reste (trames, lectures, échéances, pièces). Une passe ne
 // récrit que les blocs changés : un salon actif écrit sa tête et son dernier bloc d'index
 // (environ 10 Ko) au plus une fois par seconde ; un salon calme n'écrit rien.
@@ -500,7 +500,8 @@ func (s *salon) encoderChampsLocked(b []byte) []byte {
 	b = binary.BigEndian.AppendUint64(b, s.depart)
 	b = binary.BigEndian.AppendUint64(b, s.gen.Load())
 	b = append(b, bit(s.regle))
-	return binary.BigEndian.AppendUint64(b, uint64(ms(s.appelsJusqua)))
+	// Ancien champ « appels jusqu'à » (salon entier, avant D42-66) : toujours 0, relu et ignoré.
+	return binary.BigEndian.AppendUint64(b, 0)
 }
 
 func (s *salon) encoderSiegesLocked(b []byte) []byte {

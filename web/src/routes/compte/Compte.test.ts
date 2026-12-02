@@ -160,7 +160,7 @@ describe("carte « Votre compte » : offre", () => {
     expect(document.querySelector("[data-carte-offre]")!.getAttribute("data-carte-offre")).toBe("plus");
     // Encadré « Votre offre » (D42-65) : nom en grand, ce qu'elle donne ; Plus : « Changer d'offre ».
     expect(document.querySelector("[data-votre-offre]")!.getAttribute("data-votre-offre")).toBe("plus");
-    expect(document.querySelector("[data-votre-offre]")!.textContent).toContain("Appels audio et vidéo inclus");
+    expect(document.querySelector("[data-votre-offre]")!.textContent).toContain("Appels audio et vidéo sans limite");
     expect(texte().match(/Changer d'offre/g)).toHaveLength(1);
     expect(texte()).not.toContain("Voir les offres");
     // Paiement unique : ni renouvellement ni abonnement à l'écran, rien à arrêter.

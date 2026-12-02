@@ -223,6 +223,8 @@ func (m *Manager) oublier(s *salon, raison uint8, signaler bool) (fait, premier 
 	s.sieges = [nbSieges]*siege{}
 	s.occ.Store(0)
 	s.appelsFin.Store(0)
+	clear(s.appelsPayes)
+	s.appelLibre = time.Time{}
 	s.journal = nil
 	s.viderAEcraserLocked() // la conversation entière est détruite par achever
 	clear(s.p.cle[:])       // ligne effacée par la passe suivante (persistance.go)
