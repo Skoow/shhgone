@@ -36,7 +36,7 @@ Chaque signalement donne la gravité, l'endroit, le problème et une correction 
 
 ## Git
 
-- Commits : auteur = adresse anonyme GitHub du propriétaire (`git commit --author="Skoow <190851638+Skoow@users.noreply.github.com>"`), committer = identité signée de l'environnement (configuration globale, ne pas la remplacer), pour que GitHub affiche « Verified ». Jamais l'e-mail personnel du propriétaire.
+- Commits : auteur ET committer = adresse anonyme GitHub du propriétaire (`Skoow <190851638+Skoow@users.noreply.github.com>`, réglée dans la configuration locale du dépôt : `git config user.name Skoow` et `git config user.email 190851638+Skoow@users.noreply.github.com`), signés par la clé de l'environnement de développement (acceptée par le serveur, verrou V1). Jamais l'e-mail personnel du propriétaire. Aucune ligne Co-Authored-By ni mention d'outil dans les messages (décision du propriétaire, 2 décembre 2026 ; historique remplacé par un seul commit le même jour).
 - Travail poussé régulièrement sur GitHub : la machine de développement peut être réinitialisée à tout moment.
 - Tout le travail se fait directement sur la branche `main` (décision du propriétaire) : pas de branche de travail, tests au vert avant chaque push.
 
