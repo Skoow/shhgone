@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"go/ast"
 	"path/filepath"
 	"strings"
@@ -165,20 +166,50 @@ func TestPalierConfirmeHTTP(t *testing.T) {
 	}
 }
 
-// Compte banni : 403 banni, avec l'échéance ; rien de créé.
-func TestCreationBannieRefusee(t *testing.T) {
+// Bannissement définitif (D42-60), par HTTP de bout en bout : le salon du compte est fermé, le
+// compte effacé ; sa session, sa passkey et sa clé de récupération ne servent plus à rien ;
+// aucune création de salon ; son pseudo n'est plus disponible à l'inscription (même réponse
+// qu'un pseudo pris).
+func TestBannissementHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
-	h, _ := enc.DecodeString(in.h)
-	jour := e.clk.Now().Unix() / 86400 * 86400
-	if _, err := e.cdb.Exec(`INSERT INTO bannis VALUES(?, ?, ?, ?, 1, 6, 0)`, rnd(8), h, jour, jour+30*86400); err != nil {
-		t.Fatal(err)
-	}
-	code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 4)
-	want := `{"error":"banni","jusqu":"` + time.Unix(jour+30*86400, 0).UTC().Format("2006-01-02") + `"}`
-	if code != 403 || body != want {
+	k := newKeys()
+	if code, body := e.creerAvec(t, k, in.session, remoteA, 4); code != 201 {
 		t.Fatal(code, body)
 	}
+	h, _ := enc.DecodeString(in.h)
+	b, err := e.svc.Bannir([16]byte(h), 6)
+	if err != nil || b.SalonsFermes != 1 {
+		t.Fatal(b, err)
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 404, notFound)
+	if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 4); code != 401 || body != `{"error":"compte_requis"}` {
+		t.Fatal("création après le bannissement :", code, body)
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 401, `{"error":"session"}`)
+	// Passkey : inconnue (le compte est effacé).
+	w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remoteA, body: []byte(`{}`)})
+	expect(t, w, 200, "")
+	var d struct {
+		Etape   string          `json:"etape"`
+		Options json.RawMessage `json:"options"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &d)
+	cred, err := in.auth.Obtenir(d.Options, origineCompte, in.pk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: mustJSON(e.preuve(t, remoteA,
+		map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}),
+		403, `{"error":"identifiants"}`)
+	// Clé de récupération : inconnue.
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
+		body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}),
+		403, `{"error":"identifiants"}`)
+	// Pseudo du banni : pas disponible pour une nouvelle inscription.
+	etape, _ := e.debutInscription(t, remoteB)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remoteB,
+		body: mustJSON(map[string]any{"etape": etape, "p_canon": "lea"})}), 200, `{"libre":false}`)
 }
 
 // Un signalement d'un salon du compte le remet au palier neuf.

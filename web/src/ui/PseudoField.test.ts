@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Pseudo du compte (conception compte §21.5, §21.15.2 ; liste de règles du 28 novembre) : règles
 // cochées pendant la frappe, sans requête ; vérification 400 ms après la dernière frappe, seulement
-// quand les règles sont tenues ; « Disponible » ou « Déjà pris » (erreur reliée au champ) ; petit
+// quand les règles sont tenues ; « Disponible » ou « Ce pseudo n'est pas disponible » (erreur reliée au champ) ; petit
 // carré dans le champ (vide, rond, coche, croix) ; une réponse en retard (frappe suivante) est ignorée.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,14 +82,14 @@ describe("PseudoField", () => {
     expect([regle("caracteres"), regle("longueur")]).toEqual(["ok", "ok"]);
     expect(input.getAttribute("aria-invalid")).toBeNull();
   });
-  it("« Déjà pris » : croix, erreur reliée au champ", async () => {
+  it("« Ce pseudo n'est pas disponible » : croix, erreur reliée au champ", async () => {
     const { input } = show(async () => "pris");
     type(input, "Lea");
     await settle(400);
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(carre()).toBe("ko");
     const ids = input.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Déjà pris");
+    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo n'est pas disponible");
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
     for (const [code, msg] of [["pseudo_ecritures", "Une seule écriture à la fois."], ["pseudo_reserve", "Ce pseudo est réservé."]]) {

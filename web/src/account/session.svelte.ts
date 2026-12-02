@@ -967,7 +967,7 @@ export { groupeAVerifier, groupeJuste, fichierTexte } from "./recup";
 
 // --- État du compte ---------------------------------------------------------------------------
 
-/** GET /api/account : palier, dates, bannissement. */
+/** GET /api/account : palier, dates. */
 export async function etatCompte(): Promise<api.EtatServeur> {
   const o = ouverteOuErreur();
   return garde(() => api.etat(deps.net, o.jeton));

@@ -574,7 +574,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// Salon : entretien chaque seconde, passe mémoire et passe disque dans deux boucles
 	// (échéances, sièges hors ligne, pièces, salons échus, lignes supprimées par
 	// l'administrateur), arrêté avant la fermeture de la base.
-	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, sessions et bannissements échus),
+	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, et sessions échues ; les bannissements sont définitifs, D42-60),
 	// au démarrage puis au premier tour de chaque jour UTC.
 	edone := make(chan struct{})
 	if cpt != nil && cpt.svc != nil {

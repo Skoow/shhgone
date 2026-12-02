@@ -1,7 +1,7 @@
 <script lang="ts">
   // Carte « Votre compte » (conception compte §11, §21.15.3 ; monté seulement avec
   // __COMPTES__) : ancienneté (« Membre »), palier et limites (du serveur, GET /api/account),
-  // offre, bannissement avec sa date et son motif. Les limites du palier confirmé
+  // offre. Plus de bannissement ici : un compte banni est effacé (D42-60). Les limites du palier confirmé
   // (3 salons, 10 places) sont celles du serveur (conception §11), rappelées ici pour un compte
   // récent, qui ne les reçoit pas encore.
   // Trois états : chargement (squelette), état reçu, ou erreur (`erreur`) avec « Réessayer ».
@@ -14,8 +14,7 @@
   // Rien à gérer ici (D42-44) : un achat = une période, l'offre s'arrête seule à sa date de fin.
   import { account, offresDuCompte, type OffreCompte, type EtatServeur } from "../../account/session.svelte";
   import { followLink, href } from "../../app/router.svelte";
-  import { getLang, t, type Key } from "../../i18n/i18n.svelte";
-  import Banner from "../../ui/Banner.svelte";
+  import { getLang, t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import { jourLong } from "./erreurs";
 
@@ -62,9 +61,6 @@
         {t("account.card.confirme", { salons: etat.limites.salons, places: etat.limites.places })}
       {/if}
     </p>
-    {#if etat.banniJusqu}
-      <Banner kind="warn">{t("account.banned", { date: jourLong(etat.banniJusqu), motif: t(`report.cat.${etat.banniMotif ?? 10}` as Key), id: etat.banniId ?? "" })}</Banner>
-    {/if}
   {:else if erreur}
     <p class="err" role="alert" data-carte-erreur>{erreur}</p>
     {#if onretry}<div><Button variant="secondary" dense onpress={onretry}>{t("account.card.retry")}</Button></div>{/if}

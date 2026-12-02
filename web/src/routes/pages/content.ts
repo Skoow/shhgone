@@ -1216,17 +1216,18 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo (c'est le nom de la passkey). C'est leur traitement, selon leurs propres règles.",
           "Nous savons quels salons votre compte a créés, le temps de leur vie, pour pouvoir bannir un compte qui nuit ; jamais quels partages.",
           "Dates gardées au jour (création, ancienneté), dernière connexion au mois : aucune heure, aucune adresse IP, aucun nom d'appareil ni de passkey en clair.",
-          "Signalements : seulement leur catégorie, comptée en mémoire. Un bannissement est lié au compte, avec sa durée (3 ans par défaut) et sa catégorie, montrée à la personne avec un identifiant pour un recours.",
+          // compte/bannir.go (D42-60) : bannissement définitif, compte et salons effacés, entrée minimale gardée.
+          "Signalements : seulement leur catégorie, comptée en mémoire. Un bannissement est définitif : le compte banni et ses salons sont effacés aussitôt ; nous ne gardons que sa date, sa catégorie et des codes à sens unique de son pseudo et de ses passkeys, pour qu'ils ne puissent plus servir.",
           "La base des comptes est sauvegardée chaque jour, chiffrée, chez un autre hébergeur ; chaque copie est effacée après 7 jours. Un compte supprimé peut donc rester jusqu'à 7 jours dans ces copies.",
           "Sans connexion pendant 13 mois, le compte est effacé, au plus tard au début du 14e mois. Nous ne pouvons pas vous prévenir : nous n'avons aucun moyen de vous joindre.",
         ],
       }),
       {
-        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment. Pour un recours contre un bannissement, écrivez-nous en donnant l'identifiant montré à la connexion (page Contact).",
+        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment. Pour un recours contre un bannissement, écrivez-nous (page Contact).",
         bases: [
           "Compte : l'exécution du service (article 6.1.b). Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion.",
-          // compte/bannir.go : dureesBan (30, 365, 1 095 jours) ; ActionBan « echeance » : jusqu'à aujourd'hui + 5 ans.
-          "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs (article 6.1.f). 30 jours, 1 an ou 3 ans (par défaut) ; l'échéance peut être changée à la main, jusqu'à 5 ans à partir du jour du changement ; effacé avec le compte.",
+          // compte/bannir.go (D42-60) : définitif, gardé après l'effacement du compte, levé seulement à la main (LeverBan).
+          "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs, et à empêcher le retour d'un compte banni (article 6.1.f). Définitifs : la date, la catégorie et les codes à sens unique du pseudo et des passkeys sont gardés tant que le bannissement n'est pas levé, même après l'effacement du compte.",
         ],
       },
     ),
@@ -1239,7 +1240,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       p: [
         "Un compte gratuit sert seulement à créer des salons ; partager, ouvrir un lien et rejoindre un salon restent sans compte. Il faut avoir au moins 15 ans.",
         "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
-        "Un compte qui crée des salons pour nuire peut être banni : il ne peut plus créer de salon et ses salons sont fermés, pendant la durée du bannissement (3 ans par défaut). Le motif est montré à la connexion ; un recours est possible en nous écrivant (page Contact).",
+        "Un compte qui crée des salons pour nuire peut être banni, définitivement : ses salons sont fermés et effacés, le compte est effacé, et son pseudo et ses passkeys ne peuvent plus servir à un compte. Un recours est possible en nous écrivant (page Contact).",
         "Un compte sans connexion pendant 13 mois est effacé, au plus tard au début du 14e mois.",
       ],
     }),
@@ -1292,16 +1293,16 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname (it is the passkey's name). That is their processing, under their own rules.",
           "We know which rooms your account created, for as long as they live, so that an account that does harm can be banned; never which shares.",
           "Dates kept to the day (creation, seniority), last sign-in to the month: no time of day, no IP address, no readable device or passkey name.",
-          "Reports: only their category, counted in memory. A ban is tied to the account, with its length (3 years by default) and its category, shown to the person with an identifier for an appeal.",
+          "Reports: only their category, counted in memory. A ban is permanent: the banned account and its rooms are erased at once; we keep only its date, its category and one-way codes of its nickname and passkeys, so that they can no longer be used.",
           "The accounts database is backed up every day, encrypted, with another host; each copy is erased after 7 days. A deleted account can therefore remain in these copies for up to 7 days.",
           "With no sign-in for 13 months, the account is erased, at the latest at the start of the 14th month. We cannot warn you: we have no way to reach you.",
         ],
       }),
       {
-        droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time. To appeal against a ban, write to us quoting the identifier shown at sign-in (Contact page).",
+        droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time. To appeal against a ban, write to us (Contact page).",
         bases: [
           "Account: performance of the service (article 6.1.b). Kept until it is deleted, or erased at the latest at the start of the 14th month without sign-in.",
-          "Bans: our legitimate interest in protecting the service and its users (article 6.1.f). 30 days, 1 year or 3 years (by default); the end date can be changed by hand, up to 5 years from the day of the change; erased with the account.",
+          "Bans: our legitimate interest in protecting the service and its users, and in preventing a banned account from coming back (article 6.1.f). Permanent: the date, the category and the one-way codes of the nickname and passkeys are kept as long as the ban is not lifted, even after the account is erased.",
         ],
       },
     ),
@@ -1314,7 +1315,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       p: [
         "A free account is only used to create rooms; sharing, opening a link and joining a room need no account. You must be at least 15.",
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
-        "An account that creates rooms to do harm can be banned: it can no longer create rooms and its rooms are closed, for the length of the ban (3 years by default). The reason is shown at sign-in; an appeal is possible by writing to us (Contact page).",
+        "An account that creates rooms to do harm can be banned, permanently: its rooms are closed and erased, the account is erased, and its nickname and passkeys can no longer be used for an account. An appeal is possible by writing to us (Contact page).",
         "An account with no sign-in for 13 months is erased, at the latest at the start of the 14th month.",
       ],
     }),

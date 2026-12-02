@@ -85,17 +85,17 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	}
 	if d.sm != nil {
 		c.Signales = func() ([]adminui.Signale, error) { return adminSignales(d) }
-		c.ActionSalon = func(cle, action string, duree int, motif uint8) (adminui.Resultat, error) {
-			return adminActionSalon(d, cle, action, duree, motif)
+		c.ActionSalon = func(cle, action string, motif uint8) (adminui.Resultat, error) {
+			return adminActionSalon(d, cle, action, motif)
 		}
 	}
 	if d.cpt != nil {
 		c.Comptes = &adminui.Comptes{
 			Agregats: func() (adminui.Agregats, error) { return adminAgregats(d) },
 			Liste:    d.cpt.ListeBans,
-			Action:   d.cpt.ActionBan,
-			Bannir: func(lien []byte, duree int, motif uint8) (adminui.Resultat, error) {
-				return adminBannir(d, lien, duree, motif)
+			Lever:    d.cpt.LeverBan,
+			Bannir: func(lien []byte, motif uint8) (adminui.Resultat, error) {
+				return adminBannir(d, lien, motif)
 			},
 		}
 	}
@@ -148,7 +148,7 @@ func adminSignales(d adminDeps) ([]adminui.Signale, error) {
 // adminActionSalon : action sur un salon signalé désigné par sa ref (identifiant interne
 // retrouvé par la page) : « detruire » (comme par un lien), « bannir » (le compte créateur ;
 // salon sans compte, ou comptes désactivés : « aucun »), « anciennete » (rendue au créateur).
-func adminActionSalon(d adminDeps, id, action string, duree int, motif uint8) (adminui.Resultat, error) {
+func adminActionSalon(d adminDeps, id, action string, motif uint8) (adminui.Resultat, error) {
 	if action == "detruire" {
 		complet, err := d.sm.DetruireAdminID(id)
 		if errors.Is(err, salon.ErrNotFound) {
@@ -168,7 +168,7 @@ func adminActionSalon(d adminDeps, id, action string, duree int, motif uint8) (a
 	}
 	switch action {
 	case "bannir":
-		return bannirCompte(d, h, duree, motif)
+		return bannirCompte(d, h, motif)
 	case "anciennete":
 		if h == nil || d.cpt == nil {
 			return adminui.Resultat{Anciennete: "aucun"}, nil
@@ -185,11 +185,11 @@ func adminActionSalon(d adminDeps, id, action string, duree int, motif uint8) (a
 }
 
 // bannirCompte : bannissement du compte h (nil : salon sans compte → « aucun »).
-func bannirCompte(d adminDeps, h *[16]byte, duree int, motif uint8) (adminui.Resultat, error) {
+func bannirCompte(d adminDeps, h *[16]byte, motif uint8) (adminui.Resultat, error) {
 	if h == nil || d.cpt == nil {
 		return adminui.Resultat{Banni: "aucun"}, nil
 	}
-	b, err := d.cpt.Bannir(*h, duree, motif)
+	b, err := d.cpt.Bannir(*h, motif)
 	if errors.Is(err, compte.ErrEtape) {
 		return adminui.Resultat{Banni: "aucun"}, nil // compte supprimé entre-temps
 	}
@@ -201,7 +201,7 @@ func bannirCompte(d adminDeps, h *[16]byte, duree int, motif uint8) (adminui.Res
 
 // adminBannir : par lien d'invitation d'un salon (traité en octets : seule K_accès_s en est
 // tirée, effacée au retour) ; plus de bannissement par adresse (compte sans e-mail).
-func adminBannir(d adminDeps, lien []byte, duree int, motif uint8) (adminui.Resultat, error) {
+func adminBannir(d adminDeps, lien []byte, motif uint8) (adminui.Resultat, error) {
 	k, estSalon, err := cleAccesDuLien(lien)
 	if err != nil || !estSalon {
 		clear(k)
@@ -218,7 +218,7 @@ func adminBannir(d adminDeps, lien []byte, duree int, motif uint8) (adminui.Resu
 	if err != nil {
 		return adminui.Resultat{}, err
 	}
-	return bannirCompte(d, h, duree, motif)
+	return bannirCompte(d, h, motif)
 }
 
 // adminAgregats : agrégats des comptes, salons vivants créés par un compte.

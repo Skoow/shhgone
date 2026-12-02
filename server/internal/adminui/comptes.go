@@ -44,8 +44,8 @@ type signaleVue struct {
 }
 
 // Resultat : réponse d'une action sur un salon signalé ou d'un bannissement. Detruit
-// (« salon », Reste : un effacement de fichier se finit en arrière-plan) ; Banni (« compte »,
-// ou « aucun » : salon sans compte), Ban ; Anciennete (« rendue »).
+// (« salon », Reste : un effacement de fichier se finit en arrière-plan) ; Banni (« compte » :
+// banni pour toujours et effacé, ou « aucun » : salon sans compte), Ban ; Anciennete (« rendue »).
 type Resultat struct {
 	Detruit      string         `json:"detruit,omitempty"`
 	Reste        bool           `json:"reste,omitempty"`
@@ -63,14 +63,14 @@ type Agregats struct {
 
 // Comptes : crochets du compte (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
 // Le tampon du lien est effacé par la page au retour : les crochets n'en gardent aucune copie.
-// Plus de recherche ni de bannissement par adresse (compte sans e-mail) : le recours
-// passe par l'identifiant B-… que la personne bannie voit (conception du compte par passkey §7.4).
+// Plus de recherche ni de bannissement par adresse (compte sans e-mail). Bannissement définitif
+// (D42-60) : le compte est effacé, seule reste une entrée « B-… » qu'on peut lever.
 type Comptes struct {
 	Agregats func() (Agregats, error)
-	Liste    func(filtre string, page int) ([]compte.BanVue, int, error)
-	Action   func(id, action, jusqu string) (avant compte.BanVue, apres *compte.BanVue, err error)
+	Liste    func(page int) ([]compte.BanVue, int, error)
+	Lever    func(id string) (avant compte.BanVue, err error)
 	// Bannir : le compte créateur du salon de ce lien d'invitation.
-	Bannir func(lien []byte, dureeJours int, motif uint8) (Resultat, error)
+	Bannir func(lien []byte, motif uint8) (Resultat, error)
 }
 
 // dureeRef : une ref de salon signalé vaut 10 min (conception §21.14.3).
@@ -215,14 +215,11 @@ func brut(m json.RawMessage) ([]byte, bool) {
 	return s, true
 }
 
-func dureeOK(j int) bool { return j == 30 || j == 365 || j == 1095 }
-
 func motifOK(m uint8) bool { return m >= 1 && m <= 10 }
 
 // erreurAction : réponse d'une action refusée ou échouée. « Introuvable » répond 200 : un
 // 404 se confondrait avec le refus uniforme, qui fait oublier le jeton à la page.
 func erreurAction(w http.ResponseWriter, err error) {
-	var deja compte.ErrDejaBanni
 	var lim compte.ErrLimit
 	switch {
 	case errors.Is(err, compte.ErrRequete):
@@ -233,12 +230,6 @@ func erreurAction(w http.ResponseWriter, err error) {
 		write(w, http.StatusOK, []byte(`{"introuvable":true}`))
 	case errors.As(err, &lim):
 		write(w, http.StatusTooManyRequests, []byte(`{"error":"limit"}`))
-	case errors.As(err, &deja):
-		b, _ := json.Marshal(struct {
-			Error string        `json:"error"`
-			Ban   compte.BanVue `json:"ban"`
-		}{"deja_banni", deja.Vue})
-		write(w, http.StatusConflict, b)
 	default:
 		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 	}
@@ -248,12 +239,11 @@ func requeteFausse(w http.ResponseWriter) {
 	write(w, http.StatusBadRequest, []byte(`{"error":"bad_request"}`))
 }
 
-// actionSalon : { ref, action: "detruire"|"bannir"|"anciennete", duree_jours?, motif? }.
+// actionSalon : { ref, action: "detruire"|"bannir"|"anciennete", motif? } (bannir : définitif).
 func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Ref    string `json:"ref"`
 		Action string `json:"action"`
-		Duree  int    `json:"duree_jours"`
 		Motif  uint8  `json:"motif"`
 	}
 	tampon, ok := lireJSON(r, &q)
@@ -266,9 +256,9 @@ func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 	case q.Action == "bannir":
-		ok = dureeOK(q.Duree) && motifOK(q.Motif)
+		ok = motifOK(q.Motif)
 	case q.Action == "detruire", q.Action == "anciennete":
-		ok = q.Duree == 0 && q.Motif == 0
+		ok = q.Motif == 0
 	default:
 		ok = false
 	}
@@ -281,7 +271,7 @@ func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 		erreurAction(w, ErrIntrouvable)
 		return
 	}
-	res, err := a.c.ActionSalon(cle, q.Action, q.Duree, q.Motif)
+	res, err := a.c.ActionSalon(cle, q.Action, q.Motif)
 	if err != nil {
 		erreurAction(w, err)
 		return
@@ -289,11 +279,10 @@ func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res)
 }
 
-// bannisListe : { filtre, page } (dans le corps : aucun paramètre d'URL n'est accepté).
+// bannisListe : { page } (dans le corps : aucun paramètre d'URL n'est accepté).
 func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Filtre string `json:"filtre"`
-		Page   int    `json:"page"`
+		Page int `json:"page"`
 	}
 	tampon, ok := lireJSON(r, &q)
 	clear(tampon)
@@ -301,7 +290,7 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 		requeteFausse(w)
 		return
 	}
-	l, tot, err := a.c.Comptes.Liste(q.Filtre, q.Page)
+	l, tot, err := a.c.Comptes.Liste(q.Page)
 	if err != nil {
 		erreurAction(w, err)
 		return
@@ -314,46 +303,44 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	}{l, tot, q.Page, 50})
 }
 
-// bannisAction : { id, action, jusqu? } ; rend l'état d'avant et d'après (null : effacé).
+// bannisAction : { id, action: "lever" } (seule action : bannissement définitif, D42-60) ; rend
+// l'état d'avant (la ligne est effacée).
 func (a *admin) bannisAction(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		ID     string `json:"id"`
 		Action string `json:"action"`
-		Jusqu  string `json:"jusqu"`
 	}
 	tampon, ok := lireJSON(r, &q)
 	clear(tampon)
-	if !ok {
+	if !ok || q.Action != "lever" {
 		requeteFausse(w)
 		return
 	}
-	avant, apres, err := a.c.Comptes.Action(q.ID, q.Action, q.Jusqu)
+	avant, err := a.c.Comptes.Lever(q.ID)
 	if err != nil {
 		erreurAction(w, err)
 		return
 	}
 	writeJSON(w, struct {
-		Avant compte.BanVue  `json:"avant"`
-		Apres *compte.BanVue `json:"apres"`
-	}{avant, apres})
+		Avant compte.BanVue `json:"avant"`
+	}{avant})
 }
 
-// bannir : { lien, duree_jours, motif } (lien d'invitation d'un salon : son créateur est banni).
+// bannir : { lien, motif } (lien d'invitation d'un salon : son créateur est banni pour toujours).
 func (a *admin) bannir(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Lien  json.RawMessage `json:"lien"`
-		Duree int             `json:"duree_jours"`
 		Motif uint8           `json:"motif"`
 	}
 	tampon, ok := lireJSON(r, &q)
 	defer clear(tampon)
 	defer clear(q.Lien)
 	l, okL := brut(q.Lien)
-	if !ok || !okL || l == nil || !dureeOK(q.Duree) || !motifOK(q.Motif) {
+	if !ok || !okL || l == nil || !motifOK(q.Motif) {
 		requeteFausse(w)
 		return
 	}
-	res, err := a.c.Comptes.Bannir(l, q.Duree, q.Motif)
+	res, err := a.c.Comptes.Bannir(l, q.Motif)
 	if err != nil {
 		erreurAction(w, err)
 		return

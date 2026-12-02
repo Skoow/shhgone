@@ -23,7 +23,6 @@ export function netParDefaut(): Net {
 }
 
 export class CompteError extends Error {
-  readonly jusqu?: string;
   readonly gen?: number;
   readonly retryAfterS?: number;
   /** Refus `palier` d'une création de salon (409) : limites du palier du compte. */
@@ -31,7 +30,7 @@ export class CompteError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    extra: { jusqu?: string; gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number } } = {},
+    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number } } = {},
   ) {
     super(code);
     Object.assign(this, extra);
@@ -78,7 +77,6 @@ async function erreur(r: Response): Promise<CompteError> {
   const int = (x: unknown) => (Number.isSafeInteger(x) ? (x as number) : undefined);
   const ra = r.headers.get("Retry-After")?.trim() ?? "";
   return new CompteError(r.status, typeof j.error === "string" ? j.error : `http_${r.status}`, {
-    jusqu: typeof j.jusqu === "string" ? j.jusqu : undefined,
     gen: int(j.gen),
     retryAfterS: int(j.retry_after_s) ?? (/^\d{1,9}$/.test(ra) ? Number(ra) : undefined),
     palier:
@@ -308,16 +306,13 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 
 // --- État du compte (session) --------------------------------------------------------------------
 
-/** GET /api/account : dates au jour (« 2026-11-14 ») ou null ; motif 1 à 10 ou null ; banniId (« B-… ») ou null. */
+/** GET /api/account : dates au jour (« 2026-11-14 ») ou null. Plus de bannissement : un compte banni est effacé (D42-60). */
 export type EtatServeur = {
   creeLe: string;
   palier: "neuf" | "confirme";
   confirmeLe: string | null;
   limites: { salons: number; places: number; heures: number };
   salonsActifs: number;
-  banniId: string | null;
-  banniJusqu: string | null;
-  banniMotif: number | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -328,28 +323,17 @@ function jour(o: Obj, k: string): string {
   return v;
 }
 const jourOuNull = (o: Obj, k: string) => (o[k] === null || o[k] === undefined ? null : jour(o, k));
-function motif(o: Obj): number | null {
-  const m = o.banni_motif;
-  if (m === null || m === undefined) return null;
-  if (!(Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 10)) throw invalide();
-  return m as number;
-}
 
 export async function etat(n: Net, session: string): Promise<EtatServeur> {
   const o = await appel(n, "GET", "", { session });
   const l = o.limites;
   if (typeof l !== "object" || l === null || (o.palier !== "neuf" && o.palier !== "confirme")) throw invalide();
-  const id = o.banni_id;
-  if (id !== null && id !== undefined && (typeof id !== "string" || !/^B-[A-Za-z0-9_-]{1,64}$/.test(id))) throw invalide();
   return {
     creeLe: jour(o, "cree_le"),
     palier: o.palier,
     confirmeLe: jourOuNull(o, "confirme_le"),
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
-    banniId: typeof id === "string" ? id : null,
-    banniJusqu: jourOuNull(o, "banni_jusqu"),
-    banniMotif: motif(o),
   };
 }
 
@@ -433,7 +417,7 @@ export async function supprimer(n: Net, session: string): Promise<{ salonsFermes
  * POST /api/rooms, seule route hors de /api/account qui reçoit X-Shh-Session. `acces` :
  * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;
  * le corps vient de salon/api.ts (CorpsCreation). Refus : 409 palier (CompteError.palier),
- * 403 banni (jusqu), 401 compte_requis, 429 limit, 400 bad_request (preuve anti-robot).
+ * 401 compte_requis (aussi pour un compte banni : il est effacé, D42-60), 429 limit, 400 bad_request (preuve anti-robot).
  */
 export async function creerSalon(n: Net, session: string, entetes: { acces: string; gestion: string }, corps: Obj): Promise<{ expiresInS: number }> {
   let r: Response;

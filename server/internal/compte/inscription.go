@@ -186,8 +186,8 @@ func (s *Service) passkeyDe(credID []byte) ([16]byte, Passkey, error) {
 // ConnexionFin : connexion/fin. L'étape sert une fois, juste ou fausse. Passkey inconnue,
 // signature fausse, userHandle d'un autre compte, BE changé : ErrIdentifiants (même réponse),
 // compté dans les échecs de la connexion (20 par heure, 60 par /48). Juste : session, enveloppe
-// PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. Un compte banni se connecte
-// (export et suppression, §13). La session est liée à cette passkey (passkeys/enveloppe).
+// PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. Un compte banni a été effacé
+// (D42-60) : sa passkey est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
 func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies

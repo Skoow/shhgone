@@ -35,9 +35,9 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 	usage := func(msg string) int {
 		fmt.Fprintln(stderr, msg)
 		fmt.Fprintln(stderr, "usage: shhdrop admin freeze|unfreeze|destroy - (lien lu sur l'entrée standard)|wipe --yes")
-		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--duree 30|365|1095] [--motif 1..10] (lien de salon sur l'entrée standard)")
+		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (lien de salon sur l'entrée standard ; définitif, compte effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer <commande> (32 caractères hexadécimaux, lus chez le prestataire)")
-		fmt.Fprintln(stderr, "       shhdrop admin bannis liste [actifs|suspendus|bientot] | suspendre|reactiver|lever|annuler <B-…> | echeance <B-…> <AAAA-MM-JJ>")
+		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
 		return 2
 	}
 	fail := func(err error) int {
@@ -188,15 +188,15 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 // conception du compte par passkey §7.4 : par compte seulement, plus d'adresse).
 // Exige SHH_COMPTES=1 (clé du serveur) et une comptes.db existante. Le lien se lit sur l'entrée
 // standard, jamais en argument (historique du shell, /proc/<pid>/cmdline) ; la sortie ne le
-// reprend jamais : seulement l'identifiant B-…. Le recours d'une personne bannie passe par cet
-// identifiant (« bannis lever|annuler|… <B-…> »).
+// reprend jamais : seulement l'identifiant B-…. Bannissement définitif (D42-60) : les salons du
+// compte et le compte lui-même sont effacés ; « bannis lever <B-…> » corrige une erreur.
 // Les salons du compte sont détruits hors ligne (le serveur en marche ferme leurs connexions
 // à sa passe suivante). La limite de 20 bannissements par heure ne vaut ici que pour cette
 // commande (mémoire du processus) : qui l'exécute a déjà la machine.
 func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr io.Writer,
 	usage func(string) int, fail func(error) int) int {
-	duree, motif := compte.DureeBanDefaut, uint8(10)
-	var filtre, id, jusqu, action string
+	motif := uint8(10)
+	var id, action string
 	if args[0] == "bannir" {
 		if len(args) < 2 || args[1] != "-" {
 			return usage("bannir lit le lien du salon sur l'entrée standard : shhdrop admin bannir -")
@@ -209,12 +209,10 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 			switch {
 			case err != nil:
 				return usage("valeur non numérique")
-			case r[0] == "--duree" && (n == 30 || n == 365 || n == 1095):
-				duree = n
 			case r[0] == "--motif" && n >= 1 && n <= 10:
 				motif = uint8(n)
 			default:
-				return usage("--duree 30, 365 ou 1095 ; --motif 1 à 10")
+				return usage("--motif 1 à 10 (plus de durée : bannissement définitif)")
 			}
 		}
 	} else {
@@ -223,14 +221,9 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 		}
 		action = args[1]
 		switch {
-		case action == "liste" && len(args) <= 3:
-			if len(args) == 3 {
-				filtre = args[2]
-			}
-		case (action == "suspendre" || action == "reactiver" || action == "lever" || action == "annuler") && len(args) == 3:
+		case action == "liste" && len(args) == 2:
+		case action == "lever" && len(args) == 3:
 			id = args[2]
-		case action == "echeance" && len(args) == 4:
-			id, jusqu = args[2], args[3]
 		default:
 			return usage("bannis : action ou arguments inconnus")
 		}
@@ -292,21 +285,17 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 		return fail(err)
 	}
 	if args[0] == "bannis" {
-		return bannisCmd(cs, action, filtre, id, jusqu, dir, stdout, stderr, usage, fail)
+		return bannisCmd(cs, action, id, dir, stdout, stderr, usage, fail)
 	}
-	return bannirCmd(cs, svc, lu, duree, motif, dir, stdout, stderr, usage, fail)
+	return bannirCmd(cs, svc, lu, motif, dir, stdout, stderr, usage, fail)
 }
 
 func etatBan(v compte.BanVue) string {
-	e := "actif"
-	if !v.Actif {
-		e = "suspendu"
-	}
-	return fmt.Sprintf("%s %s, du %s au %s, motif %d, salons fermés : %d", v.ID, e, v.Debut, v.Jusqu, v.Motif, v.SalonsFermes)
+	return fmt.Sprintf("%s définitif depuis le %s, motif %d, salons fermés : %d", v.ID, v.Debut, v.Motif, v.SalonsFermes)
 }
 
 // bannirCmd : lien de salon (#c<43>) : son compte créateur est banni.
-func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, duree int, motif uint8, dir string,
+func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, motif uint8, dir string,
 	stdout, stderr io.Writer, usage func(string) int, fail func(error) int) int {
 	ligne, ok := seuleLigne(lu)
 	if !ok {
@@ -335,12 +324,8 @@ func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, duree int, mot
 		fmt.Fprintf(stderr, "aucun compte à bannir : salon créé sans compte ; « shhdrop admin destroy - » le détruit (%s)\n", dir)
 		return 1
 	}
-	b, err := cs.Bannir([16]byte(cb), duree, motif)
-	var deja compte.ErrDejaBanni
+	b, err := cs.Bannir([16]byte(cb), motif)
 	switch {
-	case errors.As(err, &deja):
-		fmt.Fprintf(stderr, "déjà banni : %s (agir sur lui : shhdrop admin bannis …)\n", etatBan(deja.Vue))
-		return 1
 	case errors.Is(err, compte.ErrEtape):
 		fmt.Fprintf(stderr, "aucun compte à bannir : le compte du salon n'existe plus (%s)\n", dir)
 		return 1
@@ -351,21 +336,17 @@ func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, duree int, mot
 	if b.SalonsFermes == 1 {
 		pl = "salon fermé"
 	}
-	fmt.Fprintf(stdout, "compte banni %s jusqu'au %s (motif %d) ; %d %s ; sessions fermées (%s)\n", b.Vue.ID, b.Vue.Jusqu,
+	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %d %s ; compte effacé (%s)\n", b.Vue.ID,
 		b.Vue.Motif, b.SalonsFermes, pl, dir)
 	return 0
 }
 
-// bannisCmd : liste (toutes les pages) ou action sur un bannissement ; l'état d'avant est
-// affiché, pour pouvoir revenir en arrière.
-func bannisCmd(cs *compte.Service, action, filtre, id, jusqu, dir string, stdout, stderr io.Writer,
+// bannisCmd : liste (toutes les pages) ou levée d'un bannissement ; l'état d'avant est affiché.
+func bannisCmd(cs *compte.Service, action, id, dir string, stdout, stderr io.Writer,
 	usage func(string) int, fail func(error) int) int {
 	if action == "liste" {
 		for page := 0; ; page++ {
-			l, total, err := cs.ListeBans(filtre, page)
-			if errors.Is(err, compte.ErrRequete) {
-				return usage("filtre : actifs, suspendus ou bientot")
-			}
+			l, total, err := cs.ListeBans(page)
 			if err != nil {
 				return fail(err)
 			}
@@ -378,22 +359,18 @@ func bannisCmd(cs *compte.Service, action, filtre, id, jusqu, dir string, stdout
 			}
 		}
 	}
-	avant, apres, err := cs.ActionBan(id, action, jusqu)
+	avant, err := cs.LeverBan(id)
 	switch {
 	case errors.Is(err, compte.ErrRequete):
-		return usage("identifiant B-XXXX-XXXX-XXXXX, ou date (demain à aujourd'hui + 5 ans, AAAA-MM-JJ) invalides")
+		return usage("identifiant B-XXXX-XXXX-XXXXX invalide")
 	case errors.Is(err, compte.ErrEtape):
-		fmt.Fprintf(stderr, "introuvable : aucun bannissement en cours sous cet identifiant (%s)\n", dir)
+		fmt.Fprintf(stderr, "introuvable : aucun bannissement sous cet identifiant (%s)\n", dir)
 		return 1
 	case err != nil:
 		return fail(err)
 	}
 	fmt.Fprintln(stdout, "avant :", etatBan(avant))
-	if apres == nil {
-		fmt.Fprintf(stdout, "après : effacé (%s)\n", dir)
-	} else {
-		fmt.Fprintf(stdout, "après : %s (%s)\n", etatBan(*apres), dir)
-	}
+	fmt.Fprintf(stdout, "après : levé (pseudo et passkeys de nouveau disponibles ; le compte effacé ne revient pas) (%s)\n", dir)
 	return 0
 }
 

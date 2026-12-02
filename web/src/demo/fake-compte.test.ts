@@ -107,7 +107,7 @@ describe("faux serveur du compte (démo)", () => {
     expect(s.v).toBe(2);
     expect(JSON.stringify(s)).not.toMatch(/"results"|K_compte/);
     const r = monter(undefined, JSON.parse(JSON.stringify(s)));
-    expect(await A.etat(r.net, session)).toMatchObject({ palier: "neuf", banniId: null });
+    expect(await A.etat(r.net, session)).toMatchObject({ palier: "neuf", salonsActifs: 0 });
     const { etape } = await A.inscriptionDebut(r.net, PREUVE);
     expect(await A.pseudoVerifier(r.net, { etape }, "lea")).toBe(false);
     await A.supprimer(r.net, session);

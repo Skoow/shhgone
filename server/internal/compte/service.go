@@ -116,11 +116,6 @@ type ErrLimit struct{ Retry time.Duration }
 
 func (e ErrLimit) Error() string { return "limit" }
 
-// ErrBanni : compte banni jusqu'au jour Jusqu (« 2029-11-14 »).
-type ErrBanni struct{ Jusqu string }
-
-func (e ErrBanni) Error() string { return "banni" }
-
 // ErrConflit : if_gen périmé ; Gen est celui du serveur (409 conflict).
 type ErrConflit struct{ Gen uint64 }
 
@@ -285,8 +280,15 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	return tok, err
 }
 
-// insererPasskeyTx : une ligne passkeys pour h (mois d'ajout seulement).
+// insererPasskeyTx : une ligne passkeys pour h (mois d'ajout seulement). Passkey d'un compte
+// banni (empreinte dans bannis_passkeys, D42-60) : ErrRequete, la même réponse qu'une passkey
+// déjà connue.
 func insererPasskeyTx(tx *sql.Tx, h [16]byte, pk Passkey, now time.Time) error {
+	if b, err := credBannieTx(tx, pk.CredID); err != nil {
+		return err
+	} else if b {
+		return ErrRequete
+	}
 	if _, err := tx.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count)
 		VALUES(?,?,?,?,?,?,?,?)`, pk.CredID, h[:], pk.ClePub, pk.Alg, boolInt(pk.BE), nulle(pk.Etiquette), moisDe(now),
 		int64(pk.SignCount)); err != nil {
@@ -297,19 +299,6 @@ func insererPasskeyTx(tx *sql.Tx, h [16]byte, pk Passkey, now time.Time) error {
 	}
 	_, err := tx.Exec(`INSERT INTO enveloppes(cred_id, n, env) VALUES(?,0,?)`, pk.CredID, pk.Env)
 	return err
-}
-
-// bannieTx : un bannissement actif et non échu pour le compte h (suspendu ou échu : non) ; rend
-// son identifiant, son échéance et son motif.
-func bannieTx(q interface {
-	QueryRow(string, ...any) *sql.Row
-}, h [16]byte, now time.Time) (id []byte, jusqu, motif int64, banni bool, err error) {
-	err = q.QueryRow(`SELECT id, jusqu_jour, motif FROM bannis WHERE h=? AND actif=1 AND jusqu_jour>?`,
-		h[:], jourDe(now)).Scan(&id, &jusqu, &motif)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, 0, 0, false, nil
-	}
-	return id, jusqu, motif, err == nil && len(id) == 8, err
 }
 
 // tx : f dans une transaction (validée si f ne rend pas d'erreur).
@@ -325,10 +314,13 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// pseudoPrisTx : un compte a déjà cette empreinte de pseudo (empreinte nulle : jamais).
+// pseudoPrisTx : un compte a déjà cette empreinte de pseudo, ou un bannissement la garde (pseudo
+// d'un compte banni, D42-60 : même réponse qu'un pseudo pris, « pas disponible ») ; empreinte
+// nulle : jamais.
 func pseudoPrisTx(tx *sql.Tx, pe [32]byte) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=?`, pe[:]).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=?1 UNION ALL SELECT 1 FROM bannis WHERE p_empreinte=?1 LIMIT 1`,
+		pe[:]).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

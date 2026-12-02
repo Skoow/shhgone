@@ -246,10 +246,6 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
           confirme_le: confirme,
           limites: palier === "neuf" ? { salons: 1, places: 4, heures: 24 } : { salons: 3, places: 8, heures: 72 },
           salons_actifs: 0,
-          banni: false,
-          banni_id: null,
-          banni_jusqu: null,
-          banni_motif: null,
         };
       }
       case "POST reauth/begin":
@@ -350,8 +346,6 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
           cree_le: c.creeLe,
           anciennete_depuis: c.creeLe,
           vu_mois: mois(now()),
-          banni_jusqu: null,
-          banni_motif: null,
           salons_actifs: 0,
           sessions: [...sessions.values()].filter((v) => v.h === s.h).map((v) => ({ ajoutee: v.ajoutee, persistante: v.persistante, par_recup: v.parRecup })),
           passkeys: c.passkeys.map((p) => ({ ajoutee: p.ajoutee, be: true, prf: p.envs.length > 0, cle_pub: "" })),

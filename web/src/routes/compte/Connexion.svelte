@@ -6,8 +6,7 @@
   // si elle n'ouvre pas les données sur cet appareil (pas de PRF, ou sortie PRF différente) et que
   // l'appareil n'en garde aucune clé, la clé de récupération est demandée UNE fois, avec la raison
   // (jamais de repli silencieux) ; l'enveloppe de la passkey est alors réparée.
-  // Compte banni : la connexion reste permise (exporter, supprimer), avec la date, le motif et
-  // l'identifiant B-… à donner pour un recours (§7.4).
+  // Compte banni : effacé au bannissement (D42-60) ; sa passkey n'ouvre plus aucun compte.
   // Sur ordinateur (décision du 25 novembre, conception §18) : le téléphone d'abord (QR du
   // navigateur, parcours « hybride »), puis « Utiliser une passkey de cet ordinateur » (« local »).
   // Le chemin qui a marché la dernière fois sur cet ordinateur (lu sur l'appareil, jamais envoyé ;
@@ -20,7 +19,7 @@
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
-  import { account, annulerCle, cleRequise, estMobile, etatCompte, ouvrirAvecCle, parcoursRetenu, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
+  import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, parcoursRetenu, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
   import { followLink, href, navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -32,7 +31,7 @@
   import Case from "./Case.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
-  import { annulee, erreur, jourLong } from "./erreurs";
+  import { annulee, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
   // Seul paramètre lu dans l'adresse : « ?next=room » (suite(), router.svelte.ts).
@@ -48,7 +47,6 @@
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state<{ kind: "info" | "danger"; texte: string } | null>(null);
-  let banni = $state<{ date: string; motif: number | null; id: string } | null>(null);
   let envoi = $state(false);
   /** La preuve anti-robot n'était pas finie au moment de partir : « Vérification en cours… ». */
   let attente = $state(false);
@@ -84,19 +82,9 @@
 
   const versInscription = apres === "salon" ? "/account/sign-up?next=room" : "/account/sign-up";
   const versCle = apres === "salon" ? "/account/recovery?next=room" : "/account/recovery";
-  const MOTIFS = ["report.cat.1", "report.cat.2", "report.cat.3", "report.cat.4", "report.cat.5", "report.cat.6", "report.cat.7", "report.cat.8", "report.cat.9", "report.cat.10"] as const;
 
   async function ouvert() {
     cle = "";
-    banni = null;
-    try {
-      const e = await etatCompte();
-      if (e.banniJusqu) {
-        banni = { date: e.banniJusqu, motif: e.banniMotif, id: e.banniId ?? "" };
-      }
-    } catch {
-      // état indisponible (réseau) : la session est ouverte, rien d'autre à dire ici
-    }
     vue = "connecte";
     announce(t("account.connected"));
   }
@@ -169,9 +157,6 @@
   {#if vue === "connecte"}
     <p class="note" data-connecte>{t("account.connected")}</p>
     {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
-    {#if banni}
-      <Banner kind="warn">{t("account.banned", { date: jourLong(banni.date), motif: t(MOTIFS[(banni.motif ?? 10) - 1] ?? "report.cat.10"), id: banni.id })}</Banner>
-    {/if}
     <div class="actions">
       <Button onpress={() => navigate(apres === "salon" && __SALONS__ ? "/room/new" : "/")}>{t("account.continue")}</Button>
     </div>

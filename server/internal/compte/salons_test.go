@@ -10,7 +10,7 @@ import (
 // à zéro par un signalement, salons du compte désignés par des ref éphémères.
 
 // Palier : neuf (1 salon, 4 places, 24 h) puis confirmé 7 jours pleins après compte_des ;
-// adresse bannie (bannissement actif non échu) : ErrBanni ; compte inconnu : ErrSession.
+// compte inconnu ou banni (effacé, D42-60) : ErrSession.
 func TestPalierDuCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
@@ -24,20 +24,9 @@ func TestPalierDuCompte(t *testing.T) {
 	if _, err := b.s.Palier([16]byte{1}); !errors.Is(err, ErrSession) {
 		t.Fatal("compte inconnu :", err)
 	}
-	j := jourDe(b.clk.Now())
-	if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,?,?,1,8,0)`, alea8(), h[:], j, j+30*jourS); err != nil {
-		t.Fatal(err)
-	}
-	var bn ErrBanni
-	if _, err := b.s.Palier(h); !errors.As(err, &bn) || bn.Jusqu != dateJour(j+30*jourS) {
+	b.ban(t, h, 8)
+	if _, err := b.s.Palier(h); !errors.Is(err, ErrSession) {
 		t.Fatal("banni :", err)
-	}
-	// Suspendu : plus d'effet.
-	if _, err := b.db.Exec(`UPDATE bannis SET actif=0`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.Palier(h); err != nil {
-		t.Fatal("suspendu :", err)
 	}
 }
 

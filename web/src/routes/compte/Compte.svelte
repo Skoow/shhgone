@@ -10,7 +10,7 @@
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
   // Pseudo obligatoire, unique parmi les comptes : règle du salon sur l'appareil, puis
-  // « Disponible » / « Déjà pris » ; « Enregistrer » (3 fois par an au plus).
+  // « Disponible » / « Ce pseudo n'est pas disponible » ; « Enregistrer » (3 fois par an au plus).
   import { untrack } from "svelte";
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
   import { followLink, href, navigate } from "../../app/router.svelte";

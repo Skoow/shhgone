@@ -13,8 +13,7 @@ import (
 // d'abord les salons créés par le compte (crochet du salon ; un échec arrête tout, le
 // compte reste et la personne peut réessayer ; une seconde passe suit l'effacement), puis efface
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
-// passkeys (clés publiques, enveloppes), ses sessions et son bannissement (cascade : il ne
-// protégeait plus rien, conception §7.4) ; WAL vidé ensuite. Les partages créés sont détruits
+// passkeys (clés publiques, enveloppes) et ses sessions (cascade) ; WAL vidé ensuite. Les partages créés sont détruits
 // par l'appareil avant cet appel (§21.12) : le serveur ne sait pas lesquels viennent du compte.
 // Rend le nombre de salons fermés.
 func (s *Service) Supprimer(c Courante) (int, error) {
@@ -70,8 +69,8 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 const moisInactif = 14
 
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois (et leurs
-// passkeys, sessions et bannissement, par cascade), sessions échues, bannissements échus
-// (suspendus compris) ; WAL vidé ensuite. Rend
+// passkeys et sessions, par cascade), sessions échues ; WAL vidé ensuite. Les bannissements
+// n'échoient plus (définitifs, D42-60). Rend
 // le nombre de comptes effacés (aucun identifiant n'en sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
@@ -82,10 +81,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		n, _ = r.RowsAffected()
-		if _, err := tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {
-			return err
-		}
-		_, err = tx.Exec(`DELETE FROM bannis WHERE jusqu_jour<=?`, jourDe(now))
+		_, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix())
 		return err
 	})
 	if err != nil {

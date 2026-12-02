@@ -85,7 +85,7 @@ describe("inscription par passkey", () => {
     expect(texte()).not.toMatch(/e-mail\b.*Adresse|Mot de passe/);
   });
 
-  it("pseudo vérifié pendant la saisie : « Disponible » / « Déjà pris » ; pris : refus avant la feuille", async () => {
+  it("pseudo vérifié pendant la saisie : « Disponible » / « Ce pseudo n'est pas disponible » ; pris : refus avant la feuille", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const etat = () => document.querySelector("[data-field-status]")?.getAttribute("data-field-status") ?? null;
     try {
@@ -111,10 +111,10 @@ describe("inscription par passkey", () => {
       // Pris : croix dans le champ, raison visible et reliée au champ.
       expect(etat()).toBe("ko");
       expect(document.querySelector("[data-dispo]")!.textContent).toBe("");
-      expect(erreurDe("Pseudo")).toBe("Déjà pris");
+      expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
       await presser("Créer avec une passkey");
       expect(C.creerPasskey).not.toHaveBeenCalled();
-      expect(erreurDe("Pseudo")).toBe("Déjà pris");
+      expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
     } finally {
       vi.useRealTimers();
     }

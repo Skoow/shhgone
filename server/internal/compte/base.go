@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/store"
 )
@@ -33,9 +34,12 @@ import (
 // sessions : t_v (SHA-256 du jeton) ; sid (identifiant montré) ; h (effacées avec le compte) ;
 // etiquette (nom d'appareil chiffré par le client, 64) ; mois d'ajout ; jour d'échéance ;
 // par_recup (session ouverte par la clé de récupération).
-// bannis : id (8, montré au fondateur) ; h (effacé avec le compte : un nouveau compte se crée
-// sans coût) ; début et échéance ; actif ; motif (catégorie 1 à 10, §21.10.1) ; salons
-// fermés.
+// bannis (bannissement définitif, D42-60 ; le compte banni est effacé, la ligne lui survit) : id
+// (8, montré au fondateur) ; p_empreinte (empreinte à clé du pseudo du compte au moment du
+// bannissement : ce pseudo reste indisponible) ; jour du bannissement ; motif (catégorie 1 à 10,
+// §21.10.1) ; salons fermés. Ni h, ni identité ; aucune échéance : levé seulement à la main.
+// bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
+// refusée ensuite à l'inscription et à l'ajout ; effacées avec le bannissement.
 var schemaComptes = `
 CREATE TABLE IF NOT EXISTS comptes(
   h BLOB PRIMARY KEY CHECK(` + blobN("h", 16) + `),
@@ -79,15 +83,26 @@ CREATE TABLE IF NOT EXISTS sessions(
   cred BLOB CHECK(` + credSessionCheck + `)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_sid ON sessions(sid);
 CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
-CREATE TABLE IF NOT EXISTS bannis(
+` + ddlBannis("bannis") + `;
+CREATE INDEX IF NOT EXISTS bannis_p_empreinte ON bannis(p_empreinte);
+` + ddlBannisPasskeys + `;
+CREATE INDEX IF NOT EXISTS bannis_passkeys_id ON bannis_passkeys(id)`
+
+// ddlBannisPasskeys : empreintes des passkeys des comptes bannis (schéma 8).
+var ddlBannisPasskeys = `CREATE TABLE IF NOT EXISTS bannis_passkeys(
+  cred_e BLOB PRIMARY KEY CHECK(` + blobN("cred_e", 32) + `),
+  id BLOB NOT NULL REFERENCES bannis(id) ON DELETE CASCADE) WITHOUT ROWID`
+
+// ddlBannis : table des bannissements définitifs (schéma 8), sous le nom donné (la migration
+// 7 → 8 la crée à côté de l'ancienne avant de la renommer).
+func ddlBannis(nom string) string {
+	return `CREATE TABLE IF NOT EXISTS ` + nom + `(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 8) + `),
-  h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE,
+  p_empreinte BLOB NOT NULL CHECK(` + blobN("p_empreinte", 32) + `),
   debut_jour INTEGER NOT NULL CHECK(` + jourCheck("debut_jour") + `),
-  jusqu_jour INTEGER NOT NULL CHECK(` + jourCheck("jusqu_jour") + `),
-  actif INTEGER NOT NULL CHECK(actif IN (0,1)),
   motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 10),
-  salons_fermes INTEGER NOT NULL CHECK(salons_fermes >= 0)) WITHOUT ROWID;
-CREATE UNIQUE INDEX IF NOT EXISTS bannis_h ON bannis(h)`
+  salons_fermes INTEGER NOT NULL CHECK(salons_fermes >= 0)) WITHOUT ROWID`
+}
 
 func blobN(col string, n int) string {
 	return fmt.Sprintf("typeof(%s)='blob' AND length(%s)=%d", col, col, n)
@@ -118,7 +133,9 @@ func coffreCheck(col string) string {
 // ouvert (conception du compte par passkey §15).
 // 7 : colonne sessions.cred (passkey qui a ouvert ou confirmé la session ; NULL pour les sessions
 // d'avant et celles ouvertes par la clé de récupération), 30 novembre.
-const VersionBase = 7
+// 8 : bannissement définitif (D42-60, 2 décembre) : bannis sans h, sans échéance ni suspension,
+// avec l'empreinte du pseudo ; table bannis_passkeys ; le compte banni est effacé (migrerBannis).
+const VersionBase = 8
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -195,6 +212,13 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, fmt.Errorf("migration 5 → 6 de comptes.db : %w", err)
 		}
 	}
+	if colonne(db, "bannis", "jusqu_jour") {
+		// Version 7 (ou avant) → 8 : bannissements définitifs.
+		if err := migrerBannis(db, time.Now()); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration 7 → 8 de comptes.db (bannissements) : %w", err)
+		}
+	}
 	if _, err := db.Exec(schemaComptes); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création du schéma de comptes.db : %w", err)
@@ -259,6 +283,71 @@ func retirerSurMesure(db *sql.DB) error {
 	for _, q := range []string{`UPDATE sur_mesure SET nom=zeroblob(length(nom))`, `DELETE FROM sur_mesure`,
 		`DROP TABLE sur_mesure`} {
 		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return store.Checkpoint(db)
+}
+
+// migrerBannis (version 7 → 8, D42-60), dans une transaction : les bannissements échus
+// (échéance passée, que la passe quotidienne aurait effacés) et suspendus (mis hors d'effet par
+// le fondateur) sont effacés : les rendre définitifs imposerait une sanction déjà finie ou
+// écartée. Les autres (actifs, non échus) deviennent définitifs, avec l'empreinte du pseudo et
+// celles des passkeys de leur compte, et ce compte est effacé (passkeys, enveloppes, sessions
+// par cascade), comme le fait désormais Bannir. Leurs salons avaient été fermés au bannissement
+// et toute création leur était refusée depuis ; un salon créé avant reste impossible à créer de
+// nouveau (compte inconnu) et finit à son échéance.
+func migrerBannis(db *sql.DB, now time.Time) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM bannis WHERE jusqu_jour<=? OR actif=0`, jourDe(now)); err != nil {
+		return err
+	}
+	// Empreintes des passkeys lues avant l'effacement des comptes.
+	type paire struct {
+		id []byte
+		e  [32]byte
+	}
+	rows, err := tx.Query(`SELECT b.id, p.cred_id FROM bannis b JOIN passkeys p ON p.h = b.h`)
+	if err != nil {
+		return err
+	}
+	var ps []paire
+	for rows.Next() {
+		var id, cred []byte
+		if err := rows.Scan(&id, &cred); err != nil {
+			rows.Close()
+			return err
+		}
+		ps = append(ps, paire{id, empreinteCred(cred)})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, q := range []string{
+		ddlBannis("bannis_v8"),
+		`INSERT INTO bannis_v8(id, p_empreinte, debut_jour, motif, salons_fermes)
+			SELECT b.id, c.p_empreinte, b.debut_jour, b.motif, b.salons_fermes FROM bannis b JOIN comptes c ON c.h = b.h`,
+		`CREATE TEMP TABLE bannis_h8 AS SELECT h FROM bannis`,
+		`DELETE FROM comptes WHERE h IN (SELECT h FROM temp.bannis_h8)`,
+		`DROP TABLE temp.bannis_h8`,
+		`DROP TABLE bannis`,
+		`ALTER TABLE bannis_v8 RENAME TO bannis`,
+		ddlBannisPasskeys,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	for _, p := range ps {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO bannis_passkeys(cred_e, id) VALUES(?,?)`, p.e[:], p.id); err != nil {
 			return err
 		}
 	}

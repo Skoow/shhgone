@@ -178,7 +178,7 @@ func (f *fixtureComptes) req(t *testing.T, method, path, corps string) (int, str
 
 // Bout en bout, vrais services : un salon signalé apparaît par sa ref avec son créateur
 // (palier, ancienneté, autres salons) ; « Bannir le créateur » ferme tous ses salons et
-// bannit le compte ; bannir par lien collé ; plus de bannissement ni de recherche par adresse ;
+// bannit le compte pour toujours (compte effacé, D42-60) ; bannir par lien collé ; plus de bannissement ni de recherche par adresse ;
 // les agrégats ; et aucune réponse ne contient un h, une empreinte de pseudo, un pseudo, un
 // identifiant ou une clé de passkey, un lien ni un identifiant de salon.
 func TestTableauDeBordComptes(t *testing.T) {
@@ -226,11 +226,15 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if code, _ := f.req(t, "POST", "/api/banned/search", `{"email":"a@b.fr"}`); code != ref {
 		t.Fatal("recherche par adresse encore servie :", code)
 	}
+	// Valeurs à chercher dans les réponses, lues avant le bannissement (qui les efface).
+	var vr, pe, cred, pub []byte
+	f.cpt.db.QueryRow(`SELECT v_r, p_empreinte FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
+	f.cpt.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
 	// Rendre l'ancienneté, puis bannir le créateur depuis la liste.
 	if c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"anciennete"}`)); c != `{"anciennete":"rendue"}` {
 		t.Fatal(c)
 	}
-	c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"bannir","duree_jours":365,"motif":2}`))
+	c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"bannir","motif":2}`))
 	var res adminui.Resultat
 	if json.Unmarshal([]byte(c), &res) != nil || res.Banni != "compte" || res.SalonsFermes != 1 || res.Ban == nil || res.Ban.Motif != 2 {
 		t.Fatal(c)
@@ -238,25 +242,28 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if _, err := f.d.sm.Meta(ka); !errors.Is(err, salon.ErrNotFound) {
 		t.Fatal("salon du banni encore vivant :", err)
 	}
-	if _, err := f.cpt.svc.Palier(h); !errors.As(err, new(compte.ErrBanni)) {
-		t.Fatal(err)
+	if _, err := f.cpt.svc.Palier(h); !errors.Is(err, compte.ErrSession) {
+		t.Fatal("compte banni encore là :", err)
+	}
+	if n := lignesCompte(t, f.cpt.db, h); n != 0 {
+		t.Fatal("lignes du compte banni gardées :", n)
 	}
 	note(f.req(t, "GET", "/api/reports", ""))
 	// Par lien collé (salon d'un autre compte), puis lien d'un salon disparu ; jamais par adresse.
-	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien2+`","duree_jours":30,"motif":10}`)); !strings.HasPrefix(c, `{"banni":"compte"`) {
+	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien2+`","motif":10}`)); !strings.HasPrefix(c, `{"banni":"compte"`) {
 		t.Fatal(c)
 	}
-	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien+`","duree_jours":30,"motif":10}`)); c != `{"introuvable":true}` {
+	if c := note(f.req(t, "POST", "/api/ban", `{"lien":"`+lien+`","motif":10}`)); c != `{"introuvable":true}` {
 		t.Fatal(c)
 	}
-	if code, c := f.req(t, "POST", "/api/ban", `{"lien":"https://shhgone.com/#m`+strings.Repeat("A", 43)+`","duree_jours":30,"motif":10}`); code != 400 ||
+	if code, c := f.req(t, "POST", "/api/ban", `{"lien":"https://shhgone.com/#m`+strings.Repeat("A", 43)+`","motif":10}`); code != 400 ||
 		c != `{"error":"lien_invalide"}` {
 		t.Fatal(code, c)
 	}
-	if code, c := f.req(t, "POST", "/api/ban", `{"email":"inconnue@exemple.fr","duree_jours":365,"motif":8}`); code != 400 {
+	if code, c := f.req(t, "POST", "/api/ban", `{"email":"inconnue@exemple.fr","motif":8}`); code != 400 {
 		t.Fatal("bannissement par adresse :", code, c)
 	}
-	l := note(f.req(t, "POST", "/api/banned", `{"filtre":"actifs","page":0}`))
+	l := note(f.req(t, "POST", "/api/banned", `{"page":0}`))
 	var liste struct {
 		Bannis []compte.BanVue `json:"bannis"`
 		Total  int             `json:"total"`
@@ -264,11 +271,12 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if json.Unmarshal([]byte(l), &liste) != nil || liste.Total != 2 {
 		t.Fatal(l)
 	}
-	note(f.req(t, "POST", "/api/banned/action", `{"id":"`+liste.Bannis[0].ID+`","action":"suspendre"}`))
+	note(f.req(t, "POST", "/api/banned/action", `{"id":"`+liste.Bannis[0].ID+`","action":"lever"}`))
 	ag := note(f.req(t, "GET", "/api/accounts", ""))
 	var a adminui.Agregats
-	if json.Unmarshal([]byte(ag), &a) != nil || a.Comptes != 2 || a.BannisActifs != 1 || a.BannisSuspendus != 1 ||
-		a.Passkeys != 2 || a.SalonsDeComptes != 0 {
+	// Comptes et passkeys : lus lentement (valeur de la première lecture, avant les bannissements) ;
+	// bannissements : à l'instant.
+	if json.Unmarshal([]byte(ag), &a) != nil || a.Comptes != 2 || a.Bannis != 1 || a.SalonsDeComptes != 0 {
 		t.Fatal(ag)
 	}
 	if e := note(f.req(t, "GET", "/api/state", "")); !strings.Contains(e, `"comptes_actif":true`) {
@@ -276,9 +284,6 @@ func TestTableauDeBordComptes(t *testing.T) {
 	}
 	// Fouille : rien qui désigne une personne, un salon ou un contenu.
 	tout := strings.ToLower(toutes.String())
-	var vr, pe, cred, pub []byte
-	f.cpt.db.QueryRow(`SELECT v_r, p_empreinte FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
-	f.cpt.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
 	interdits := []string{pseudo, "bidulon", salonID, lien[strings.IndexByte(lien, '#')+2:],
 		lien2[strings.IndexByte(lien2, '#')+2:]}
 	for _, b := range [][]byte{h[:], h2[:], vr, pe, cred, pub, ka} {
@@ -317,8 +322,8 @@ func TestTableauDeBordSansComptes(t *testing.T) {
 
 // Ligne de commande : « shhdrop admin bannir - » lit un lien de salon sur l'entrée standard
 // (jamais en argument ; plus d'adresse), ferme les salons du compte, et n'affiche pas le lien :
-// seulement l'identifiant B-… ; « bannis liste|suspendre|… <B-…> » agissent par cet identifiant
-// (recours de la personne bannie, conception du compte par passkey §7.4).
+// seulement l'identifiant B-… ; bannissement définitif, compte effacé (D42-60) ; « bannis
+// liste|lever <B-…> » (levée : correction d'une erreur).
 func TestAdminBannirStdin(t *testing.T) {
 	cfg, svc := adminSetup(t)
 	cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, cleCompteTest(t), 10
@@ -337,8 +342,8 @@ func TestAdminBannirStdin(t *testing.T) {
 	if _, err := svc.DB.Exec(`UPDATE salons SET compte=? WHERE id=?`, h[:], s.id); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut := runIn(cfg, s.lien+"\n", "bannir", "-", "--duree", "365", "--motif", "6")
-	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") {
+	code, out, errOut := runIn(cfg, s.lien+"\n", "bannir", "-", "--motif", "6")
+	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") || !strings.Contains(out, "compte effacé") {
 		t.Fatal(code, out, errOut)
 	}
 	if strings.Contains(out+errOut, s.lien[strings.IndexByte(s.lien, '#')+2:]) || strings.Contains(out+errOut, s.id) {
@@ -347,6 +352,14 @@ func TestAdminBannirStdin(t *testing.T) {
 	if salonLignes(t, svc.DB, s.id) != 0 {
 		t.Fatal("salon du banni gardé")
 	}
+	cdb, err = compte.OuvrirBase(filepath.Join(cfg.DataDir, "comptes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := lignesCompte(t, cdb, h); n != 0 {
+		t.Fatal("compte du banni gardé :", n)
+	}
+	cdb.Close()
 	// Une adresse n'est plus une cible : erreur d'usage, rien n'est fait.
 	code, out2, errOut := runIn(cfg, " Lea@Exemple.fr \n", "bannir", "-")
 	if code != 2 || strings.Contains(strings.ToLower(out2+errOut), "lea@") {
@@ -361,14 +374,15 @@ func TestAdminBannirStdin(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	id := out[:17]
-	for _, a := range [][]string{{"suspendre", id}, {"reactiver", id}, {"echeance", id, time.Now().UTC().AddDate(1, 0, 0).Format("2006-01-02")},
-		{"annuler", id}} {
-		if code, out, errOut := runIn(cfg, "", append([]string{"bannis"}, a...)...); code != 0 || !strings.Contains(out, "avant :") {
-			t.Fatal(a, code, out, errOut)
-		}
+	if code, out, errOut := runIn(cfg, "", "bannis", "lever", id); code != 0 || !strings.Contains(out, "avant :") {
+		t.Fatal(code, out, errOut)
 	}
-	for _, args := range [][]string{{"bannir", "lea@exemple.fr"}, {"bannir", "-", "--duree", "12"}, {"bannir", "-", "--motif", "0"},
-		{"bannis"}, {"bannis", "lever"}, {"bannis", "effacer", id}, {"bannis", "echeance", id}} {
+	if code, _, errOut := runIn(cfg, "", "bannis", "lever", id); code != 1 || !strings.Contains(errOut, "introuvable") {
+		t.Fatal("levée deux fois :", code, errOut)
+	}
+	for _, args := range [][]string{{"bannir", "lea@exemple.fr"}, {"bannir", "-", "--duree", "365"}, {"bannir", "-", "--motif", "0"},
+		{"bannis"}, {"bannis", "lever"}, {"bannis", "effacer", id}, {"bannis", "suspendre", id}, {"bannis", "echeance", id, "2030-01-01"},
+		{"bannis", "liste", "actifs"}} {
 		if code, _, _ := runIn(cfg, "lea@exemple.fr\n", args...); code != 2 {
 			t.Errorf("%v : %d", args, code)
 		}
@@ -378,4 +392,18 @@ func TestAdminBannirStdin(t *testing.T) {
 	if code, _, errOut := runIn(cfg, s.lien+"\n", "bannir", "-"); code != 2 || !strings.Contains(errOut, "SHH_COMPTES") {
 		t.Fatal(code, errOut)
 	}
+}
+
+// lignesCompte : lignes du compte h dans comptes, passkeys et sessions.
+func lignesCompte(t *testing.T, db *sql.DB, h [16]byte) int {
+	t.Helper()
+	n := 0
+	for _, table := range []string{"comptes", "passkeys", "sessions"} {
+		var k int
+		if err := db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		n += k
+	}
+	return n
 }

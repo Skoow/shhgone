@@ -89,6 +89,6 @@ func (a *admin) ralentirPaiement(frais paiement.Agregats) paiement.Agregats {
 func (a *admin) ralentirComptes(frais Agregats) Agregats {
 	ag := a.lents.comptes.lire(a.now(), frais)
 	ag.Max, ag.SalonsDeComptes = frais.Max, frais.SalonsDeComptes
-	ag.BannisActifs, ag.BannisSuspendus, ag.BannisBientot = frais.BannisActifs, frais.BannisSuspendus, frais.BannisBientot
+	ag.Bannis = frais.Bannis
 	return ag
 }

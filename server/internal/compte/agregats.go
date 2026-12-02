@@ -31,7 +31,7 @@ type AgregatsComptes struct {
 	Anciennete [5]int `json:"anciennete"`
 	// InscritsJour, Inscrits7Jours : comptes encore présents créés aujourd'hui (jour UTC) et ces
 	// 7 derniers jours (aujourd'hui compris), lus dans cree_jour (au jour, déjà gardé) ; Neufs
-	// compte l'ancienneté (compte_des, remise à zéro par un bannissement), pas la création.
+	// compte l'ancienneté (compte_des, remise à zéro par un signalement), pas la création.
 	InscritsJour   int `json:"inscrits_aujourdhui"`
 	Inscrits7Jours int `json:"inscrits_7_jours"`
 	// Passkeys enregistrées, dont avec enveloppe PRF ; comptes sans aucune passkey
@@ -44,10 +44,8 @@ type AgregatsComptes struct {
 	SessionsPersistantes int `json:"sessions_persistantes"`
 	// EffacesDernierPassage : comptes effacés pour inactivité à la dernière passe (0 avant).
 	EffacesDernierPassage int `json:"effaces_inactivite_dernier_passage"`
-	// Bannissements en cours : actifs, suspendus, actifs échéant dans les 30 jours.
-	BannisActifs    int `json:"bannis_actifs"`
-	BannisSuspendus int `json:"bannis_suspendus"`
-	BannisBientot   int `json:"bannis_echeant_30_jours"`
+	// Bannis : bannissements définitifs (D42-60), comptes déjà effacés.
+	Bannis int `json:"bannis"`
 	// Depuis le démarrage : inscriptions menées au bout, connexions par passkey réussies, échecs
 	// (passkey ou clé de récupération refusée), récupérations par la clé, suppressions de compte.
 	Inscriptions    int64 `json:"inscriptions"`
@@ -86,9 +84,7 @@ func (s *Service) Agregats() (AgregatsComptes, error) {
 		now.Unix()).Scan(&a.Sessions, &a.SessionsPersistantes); err != nil {
 		return AgregatsComptes{}, err
 	}
-	if err := s.db.QueryRow(`SELECT coalesce(sum(actif=1), 0), coalesce(sum(actif=0), 0),
-		coalesce(sum(actif=1 AND jusqu_jour<=?1+30*86400), 0) FROM bannis WHERE jusqu_jour>?1`, auj).Scan(
-		&a.BannisActifs, &a.BannisSuspendus, &a.BannisBientot); err != nil {
+	if err := s.db.QueryRow(`SELECT count(*) FROM bannis`).Scan(&a.Bannis); err != nil {
 		return AgregatsComptes{}, err
 	}
 	return a, nil

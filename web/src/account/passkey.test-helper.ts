@@ -355,7 +355,7 @@ export function fauxServeur() {
       }
       case "GET ":
         if (!c) return err(401, "session");
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, banni: false, banni_id: null, banni_jusqu: null, banni_motif: null });
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 });
       case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;
@@ -369,7 +369,7 @@ export function fauxServeur() {
         return ok({});
       case "GET export":
         if (!c) return err(401, "session");
-        return ok({ cree_le: "2026-11-14", anciennete_depuis: "2026-11-14", vu_mois: "2026-11", banni_jusqu: null, banni_motif: null, salons_actifs: 1, sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
+        return ok({ cree_le: "2026-11-14", anciennete_depuis: "2026-11-14", vu_mois: "2026-11", salons_actifs: 1, sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
       case "POST delete": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");

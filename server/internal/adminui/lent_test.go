@@ -36,7 +36,7 @@ func TestCompteursLents(t *testing.T) {
 	cpt := func() (Agregats, error) {
 		var a Agregats
 		a.Comptes, a.InscritsJour, a.Inscrits7Jours, a.Sessions, a.Inscriptions = int(n), int(n), int(n), int(n), n
-		a.Max, a.BannisActifs, a.BannisSuspendus, a.BannisBientot, a.SalonsDeComptes = int(n), int(n), int(n), int(n), int(n)
+		a.Max, a.Bannis, a.SalonsDeComptes = int(n), int(n), int(n)
 		return a, nil
 	}
 	b := &banc{}
@@ -92,9 +92,7 @@ func TestCompteursLents(t *testing.T) {
 		{"/api/accounts", []any{"sessions"}, true},
 		{"/api/accounts", []any{"inscriptions"}, true},
 		{"/api/accounts", []any{"comptes_max"}, false},
-		{"/api/accounts", []any{"bannis_actifs"}, false},
-		{"/api/accounts", []any{"bannis_suspendus"}, false},
-		{"/api/accounts", []any{"bannis_echeant_30_jours"}, false},
+		{"/api/accounts", []any{"bannis"}, false},
 		{"/api/accounts", []any{"salons_de_comptes"}, false},
 	}
 	booleens := [][]any{{"/api/state", "sante", "creations_gelees"}, {"/api/payment", "ventes_suspendues"},

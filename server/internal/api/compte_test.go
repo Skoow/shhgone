@@ -406,15 +406,15 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "banni,banni_id,banni_jusqu,banni_motif,confirme_le,cree_le,h,limites,palier,salons_actifs" ||
-		et["h"] != a.h || et["palier"] != "neuf" || et["banni_motif"] != nil ||
+	if cles(et) != "confirme_le,cree_le,h,limites,palier,salons_actifs" ||
+		et["h"] != a.h || et["palier"] != "neuf" ||
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:4 salons:1]" {
 		t.Fatal(w.Body.String())
 	}
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "anciennete_depuis,banni_jusqu,banni_motif,cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
+	if cles(x) != "anciennete_depuis,cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
 		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"par_recup":false`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {
 		t.Fatal(w.Body.String())

@@ -29,7 +29,7 @@ vi.mock("./preuve", () => PV);
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Connexion } = await import("./Connexion.svelte");
 const { default: Recuperation } = await import("./Recuperation.svelte");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: null, limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, banniId: null, banniJusqu: null, banniMotif: null };
+const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: null, limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0 };
 
 beforeEach(() => {
   setLang("fr");
@@ -124,19 +124,16 @@ describe("connexion par passkey", () => {
     expect(bouton("Se connecter avec une passkey")).toBeTruthy();
   });
 
-  it("clé locale : dit à l'écran ; compte banni : date, motif et identifiant de recours", async () => {
+  it("clé locale : dit à l'écran ; plus de bannissement à montrer (compte banni effacé, D42-60)", async () => {
     C.seConnecter.mockImplementation(async () => {
       account.etat = "ouvert";
       account.cleLocale = true;
       return "ouvert";
     });
-    C.etatCompte.mockResolvedValue({ ...ETAT, banniId: "B-ABCD-EFGH-JKMNP", banniJusqu: "2027-01-01", banniMotif: 6 });
     await monter(Connexion);
     await presser("Se connecter avec une passkey");
     expect(texte()).toContain("vos données s'ouvrent grâce à une clé gardée ici");
-    expect(texte()).toContain("B-ABCD-EFGH-JKMNP");
-    // Compte banni : rien d'autre à dire ni à arrêter (un achat = une période, D42-44).
-    expect(document.querySelector("[data-banni-arret], [data-banni-arret-erreur]")).toBeNull();
+    expect(texte()).not.toMatch(/B-|banni/);
   });
 
   it("navigateur sans passkeys : message, et le lien de la clé de récupération reste", async () => {

@@ -71,16 +71,10 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 // failCompte : erreur du service → réponse fixe (§8.6) ; toute autre → 500 sans détail.
 func failCompte(w http.ResponseWriter, err error) {
 	var lim compte.ErrLimit
-	var bn compte.ErrBanni
 	var cl compte.ErrConflit
 	switch {
 	case errors.As(err, &lim):
 		writeLimit(w, lim.Retry)
-	case errors.As(err, &bn):
-		writeJSON(w, http.StatusForbidden, struct {
-			Error string `json:"error"`
-			Jusqu string `json:"jusqu"`
-		}{"banni", bn.Jusqu})
 	case errors.As(err, &cl):
 		writeJSON(w, http.StatusConflict, struct {
 			Error string `json:"error"`
@@ -545,13 +539,6 @@ func ouNull(s string) *string {
 	return &s
 }
 
-func motifOuNull(m uint8) *uint8 {
-	if m == 0 {
-		return nil
-	}
-	return &m
-}
-
 // etat : GET /api/account (§8.6, §21.6.2).
 func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
@@ -576,19 +563,14 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		ConfirmeLe   *string `json:"confirme_le"`
 		Limites      limites `json:"limites"`
 		SalonsActifs int     `json:"salons_actifs"`
-		Banni        bool    `json:"banni"`
-		BanniID      *string `json:"banni_id"`
-		BanniJusqu   *string `json:"banni_jusqu"`
-		BanniMotif   *uint8  `json:"banni_motif"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe, et.Palier, ouNull(et.ConfirmeLe),
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Banni,
-		ouNull(et.BanniID), ouNull(et.BanniJusqu), motifOuNull(et.BanniMotif)})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
 // dates, appareils (au mois, « Rester connecté », ouverts par la clé de récupération), passkeys
 // (mois, liée ou synchronisable, avec ou sans enveloppe PRF, clé publique COSE en base64url pour
-// la portabilité), salons, bannissement. Ni empreinte, ni enveloppe, ni coffre.
+// la portabilité), salons. Ni empreinte, ni enveloppe, ni coffre.
 func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -623,12 +605,10 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		CreeLe           string     `json:"cree_le"`
 		AncienneteDepuis string     `json:"anciennete_depuis"`
 		VuMois           string     `json:"vu_mois"`
-		BanniJusqu       *string    `json:"banni_jusqu"`
-		BanniMotif       *uint8     `json:"banni_motif"`
 		SalonsActifs     int        `json:"salons_actifs"`
 		Sessions         []appareil `json:"sessions"`
 		Passkeys         []passkey  `json:"passkeys"`
-	}{x.CreeLe, x.AncienneteDepuis, x.VuMois, ouNull(x.BanniJusqu), motifOuNull(x.BanniMotif), x.SalonsActifs, ss, ps})
+	}{x.CreeLe, x.AncienneteDepuis, x.VuMois, x.SalonsActifs, ss, ps})
 }
 
 // supprimer : {} → { salons_fermes } (session récente ; plus d'attente).

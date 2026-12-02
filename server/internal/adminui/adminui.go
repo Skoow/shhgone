@@ -57,11 +57,11 @@ type Config struct {
 	// Comptes (conception du compte §21.14). Now : horloge des refs (nil :
 	// time.Now). Signales, ActionSalon : salons signalés en cours (SHH_SALONS=1 ; nil sinon :
 	// routes refusées comme inconnues) ; ActionSalon reçoit l'identifiant interne retrouvé par la
-	// ref et l'action « detruire », « bannir » (durée, motif vérifiés) ou « anciennete ».
+	// ref et l'action « detruire », « bannir » (définitif, motif vérifié) ou « anciennete ».
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon).
 	Now         func() time.Time
 	Signales    func() ([]Signale, error)
-	ActionSalon func(cle, action string, dureeJours int, motif uint8) (Resultat, error)
+	ActionSalon func(cle, action string, motif uint8) (Resultat, error)
 	Comptes     *Comptes
 	// Paiement : agrégats et suspension des ventes (SHH_PAIEMENT=1 ; nil sinon : routes refusées
 	// comme inconnues).
@@ -183,10 +183,10 @@ type file struct {
 //	POST /api/freeze, /api/unfreeze   gel et dégel des créations
 //	POST /api/destroy              lien signalé dans le CORPS (text/plain), jamais dans l'URL
 //	GET  /api/reports          salons signalés en cours, par ref éphémère
-//	POST /api/rooms/action         { ref, action, duree_jours?, motif? }
-//	POST /api/banned                { filtre, page } (liste ; jamais de paramètre d'URL)
-//	POST /api/banned/action         { id, action, jusqu? }
-//	POST /api/ban                { lien, duree_jours, motif }
+//	POST /api/rooms/action         { ref, action, motif? }
+//	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
+//	POST /api/banned/action         { id, action: "lever" }
+//	POST /api/ban                { lien, motif } (bannissement définitif)
 //	GET  /api/accounts               agrégats des comptes
 //	GET  /api/payment              agrégats du paiement (SHH_PAIEMENT=1)
 //	POST /api/payment/suspend    ventes suspendues jusqu'au redémarrage (réversible)

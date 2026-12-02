@@ -247,7 +247,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await d.getByRole("button", { name: "Annuler", exact: true }).click();
   await expect(d).toBeHidden();
 
-  // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Déjà pris ».
+  // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
   await aller(page, "/rooms");
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
@@ -256,7 +256,7 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko", { timeout: 30_000 });
-  await expect(page.getByText("Déjà pris", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ce pseudo n'est pas disponible", { exact: true })).toBeVisible();
   await shot(page, "pseudo-pris", isMobile);
 });
 

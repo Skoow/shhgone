@@ -21,7 +21,7 @@ const CRED = { id: S(20, 5), rawId: S(20, 5), type: "public-key", response: { cl
 const CRED_NET = { ...CRED, clientExtensionResults: { prf: { enabled: true } } };
 const SORTIE = S(32, 0xee);
 
-const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, banni: false, banni_id: null, banni_jusqu: null, banni_motif: null };
+const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
 
 function net(reply: (s: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
@@ -150,11 +150,9 @@ describe("réponses", () => {
     await expect(A.supprimer(net(() => ok({ salons_fermes: -1 })).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
-  it("GET /api/account : état décodé (dates ou null, motif, identifiant de bannissement), forme stricte", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, banniId: null, banniJusqu: null, banniMotif: null });
-    const banni = await A.etat(net(() => ok({ ...ETAT, banni: true, banni_id: "B-ABCD-EFGH-JKMNP", banni_jusqu: "2029-11-14", banni_motif: 6 })).n, JETON);
-    expect(banni).toMatchObject({ banniId: "B-ABCD-EFGH-JKMNP", banniJusqu: "2029-11-14", banniMotif: 6 });
-    for (const bad of [{ ...ETAT, banni_jusqu: 3 }, { ...ETAT, banni_motif: 11 }, { ...ETAT, palier: "or" }, { ...ETAT, banni_id: "X" }])
+  it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0 });
+    for (const bad of [{ ...ETAT, confirme_le: 3 }, { ...ETAT, palier: "or" }, { ...ETAT, salons_actifs: -1 }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
@@ -175,7 +173,6 @@ describe("réponses", () => {
     const id = await err(ok({ error: "identifiants" }, 403));
     expect([id.status, id.code]).toEqual([403, "identifiants"]);
     expect(id).toBeInstanceOf(A.CompteError);
-    expect((await err(ok({ error: "banni", jusqu: "2026-11-21" }, 403))).jusqu).toBe("2026-11-21");
     expect((await err(ok({ error: "conflict", gen: 7 }, 409))).gen).toBe(7);
     const lim = await err(new Response(JSON.stringify({ error: "limit" }), { status: 429, headers: { "Retry-After": "120" } }));
     expect([lim.code, lim.retryAfterS]).toEqual(["limit", 120]);

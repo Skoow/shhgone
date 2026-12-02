@@ -8,7 +8,7 @@
   // (« ?next=room ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est
   // tiré sur l'appareil (forme générée seulement).
   // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
-  import { t, getLang } from "../../i18n/i18n.svelte";
+  import { t } from "../../i18n/i18n.svelte";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte } from "../../account/session.svelte";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
@@ -19,7 +19,6 @@
   import Switch from "../../ui/Switch.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
-  import { formatDayTime } from "../../i18n/format";
   import { untrack } from "svelte";
   import Vitrine from "./Vitrine.svelte";
   import { Hourglass, Link2, Lock, Phone, UserX } from "../../ui/Icon";
@@ -64,8 +63,6 @@
     switch (e.code) {
       case "palier":
         return t("salon.new.err.palier", { salons: e.salons, places: e.places, heures: e.heures });
-      case "banni":
-        return t("salon.new.err.banni", { date: e.jusqu ? formatDayTime(Date.parse(e.jusqu), getLang()) : "" });
       case "compte_requis":
         return t("salon.new.err.compte");
       case "maintenance":

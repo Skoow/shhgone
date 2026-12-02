@@ -383,7 +383,6 @@ async function preuveRobot(): Promise<api.PreuveRobot> {
 
 export type ErreurCreation =
   | { code: "palier"; salons: number; places: number; heures: number }
-  | { code: "banni"; jusqu: string }
   | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "robot" | "maintenance"; retryS?: number };
 
 /**
@@ -425,7 +424,6 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; membersCan
     if (p && !s) oublierPreparation(p);
     if (e instanceof CompteError) {
       if (e.code === "palier" && e.palier) return { code: "palier", ...e.palier };
-      if (e.code === "banni") return { code: "banni", jusqu: e.jusqu ?? "" };
       if (e.code === "compte_requis" || e.code === "aucune_session") return { code: "compte_requis" };
       if (e.code === "limit") return { code: "limite", retryS: e.retryAfterS };
       if (e.code === "busy") return { code: "occupe", retryS: e.retryAfterS };

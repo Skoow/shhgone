@@ -9,7 +9,7 @@ import (
 )
 
 // Suppression du compte et effacements (conception du compte §8.5, §12.4, §21.12 ; conception du
-// compte par passkey §3.6 : plus d'attente, bannissement effacé avec le compte).
+// compte par passkey §3.6 : plus d'attente).
 
 // Suppression : lignes du compte, de ses passkeys, de ses sessions et de son bannissement,
 // coffres, v_r, Env_r, enveloppes, clés publiques et pseudo effacés (fichier et WAL, après
@@ -27,10 +27,6 @@ func TestSuppressionEfface(t *testing.T) {
 	_, jLeo, _ := b.inscrire(t, "leo")
 	h, j, _ := b.inscrire(t, "lea")
 	b.connecter(h)
-	if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,?,?,1,4,0)`, alea8(), h[:], jourDe(b.clk.Now()),
-		jourDe(b.clk.Now())+30*jourS); err != nil {
-		t.Fatal(err)
-	}
 	var vr, envr, pe, bp, bv, cred, pub, env []byte
 	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 		&vr, &envr, &pe, &bp, &bv)
@@ -45,7 +41,7 @@ func TestSuppressionEfface(t *testing.T) {
 	if err != nil || n != 2 || len(fermes) != 2 || fermes[0] != h || fermes[1] != h {
 		t.Fatal(n, err, fermes)
 	}
-	for _, table := range []string{"comptes", "sessions", "passkeys", "bannis"} {
+	for _, table := range []string{"comptes", "sessions", "passkeys"} {
 		var k int
 		b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
 		if k != 0 {
@@ -119,29 +115,19 @@ func TestInactifs13Mois(t *testing.T) {
 	}
 }
 
-// Bannissements échus (échéance passée, suspendus compris) effacés ; les autres gardés.
-func TestBannisEchus(t *testing.T) {
+// Bannissements définitifs (D42-60) : la passe quotidienne n'en efface aucun, même des années
+// après.
+func TestBannisSansEcheance(t *testing.T) {
 	b := nouveauBanc(t)
-	aujourd := jourDe(b.clk.Now())
-	for i, v := range []struct {
-		jusqu int64
-		actif int
-	}{{aujourd, 1}, {aujourd - jourS, 0}, {aujourd + jourS, 1}, {aujourd + jourS, 0}} {
-		h := b.compte(t, i)
-		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,?,?,?,10,0)`, []byte{byte(i), 1, 2, 3, 4, 5, 6, 7}, h[:],
-			aujourd-30*jourS, v.jusqu, v.actif); err != nil {
-			t.Fatal(err)
-		}
+	for i := range 3 {
+		b.ban(t, b.compte(t, i), 10)
 	}
+	b.clk.Add(20 * 366 * 24 * time.Hour)
 	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	b.db.QueryRow(`SELECT count(*) FROM bannis WHERE jusqu_jour > ?`, aujourd).Scan(&n)
-	var tous int
-	b.db.QueryRow(`SELECT count(*) FROM bannis`).Scan(&tous)
-	if n != 2 || tous != 2 {
-		t.Fatal(n, tous)
+	if n := lignes(t, b.db, `SELECT count(*) FROM bannis`); n[0] != "3" {
+		t.Fatal(n)
 	}
 }
 

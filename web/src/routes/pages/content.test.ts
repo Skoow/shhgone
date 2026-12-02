@@ -554,8 +554,10 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(`../../../../${chemin}`, import.meta.url)), "utf8");
 
   test("durées et règles citées : lues dans le code serveur", () => {
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/dureesBan = \[\.\.\.\]int\{30, 365, 1095\}/u);
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/AddDate\(5, 0, 0\)/u);
+    // Bannissement définitif (D42-60) : aucune échéance dans le code, compte effacé, levée à la main.
+    expect(lire("server/internal/compte/bannir.go")).not.toMatch(/jusqu_jour|dureesBan/u);
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
     expect(lire("server/internal/compte/effacement.go")).toMatch(/début du 14e mois/u);
     expect(lire("server/internal/salon/essais.go")).toMatch(/BlocageEssais\s+= 24 \* time\.Hour/u);
     expect(lire("server/internal/paiement/oxapay.go")).toMatch(/oxapayDuree = 60\b/u);
@@ -603,11 +605,16 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       // Plus aucune phrase absolue « nous ne gardons rien qui permette de vous identifier ».
       for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, comptes)).not.toMatch(/^(Nous ne gardons rien|Sans compte, nous ne gardons rien|We keep nothing|Without an account, we keep nothing)/mu);
     }
-    // Avec le compte : compte (14e mois) et bannissements (30 j, 1 an, 3 ans ; jusqu'à 5 ans à la main).
+    // Avec le compte : compte (14e mois) et bannissements (définitifs, D42-60).
     const b = bloc("confidentialite", "fr", "bases", true);
     expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion/u);
-    expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. 30 jours, 1 an ou 3 ans \(par défaut\) ; l'échéance peut être changée à la main, jusqu'à 5 ans à partir du jour du changement/u);
-    expect(bloc("confidentialite", "en", "bases", true)).toMatch(/up to 5 years from the day of the change/u);
+    expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. Définitifs : [^\n]*tant que le bannissement n'est pas levé, même après l'effacement du compte/u);
+    expect(bloc("confidentialite", "en", "bases", true)).toMatch(/Permanent: [^\n]*as long as the ban is not lifted, even after the account is erased/u);
+    for (const lang of ["fr", "en"] as const)
+      for (const nom of ["confidentialite", "conditions"] as const)
+        expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/peut être banni, définitivement : ses salons sont fermés et effacés, le compte est effacé/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/can be banned, permanently: its rooms are closed and erased, the account is erased/u);
     expect(bloc("confidentialite", "fr", "droits", true)).toMatch(/Avec un compte : la page Compte montre ce que nous gardons/u);
   });
 

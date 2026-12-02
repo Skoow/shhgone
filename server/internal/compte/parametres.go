@@ -31,38 +31,27 @@ func palier(compteDes int64, now time.Time) (string, Limites, string) {
 	return "neuf", limitesNeuf, dateJour(j)
 }
 
-// Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON) ; BanniMotif 0 : aucun.
-// Plus de TOTP, d'attente de récupération ni de retrait de TOTP. BanniID :
-// l'identifiant B-… du bannissement, montré à la personne pour son recours (elle le donne à
-// l'adresse de contact ; le fondateur agit par lui, conception du compte par passkey §7.4).
+// Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON). Plus de TOTP,
+// d'attente de récupération ni de retrait de TOTP ; plus de bannissement : un compte banni est
+// effacé (D42-60), il n'a plus d'état.
 type Etat struct {
 	H                          [16]byte
 	CreeLe, Palier, ConfirmeLe string
 	Limites                    Limites
 	SalonsActifs               int
-	Banni                      bool
-	BanniID, BanniJusqu        string
-	BanniMotif                 uint8
 }
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
 type ligneEtat struct {
-	cree, des, vuMois      int64
-	banniID                []byte
-	banniJusqu, banniMotif int64
-	banni                  bool
+	cree, des, vuMois int64
 }
 
-func (s *Service) lireEtat(h [16]byte, now time.Time) (ligneEtat, error) {
+func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
 	err := s.db.QueryRow(`SELECT cree_jour, compte_des, vu_mois FROM comptes WHERE h=?`, h[:]).Scan(&l.cree, &l.des, &l.vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
-	if err != nil {
-		return l, err
-	}
-	l.banniID, l.banniJusqu, l.banniMotif, l.banni, err = bannieTx(s.db, h, now)
 	return l, err
 }
 
@@ -76,7 +65,7 @@ func (s *Service) nSalonsActifs(h [16]byte) (int, error) {
 // Etat : état du compte de la session.
 func (s *Service) Etat(c Courante) (Etat, error) {
 	now := s.now()
-	l, err := s.lireEtat(c.H, now)
+	l, err := s.lireEtat(c.H)
 	if err != nil {
 		return Etat{}, err
 	}
@@ -84,11 +73,8 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if err != nil {
 		return Etat{}, err
 	}
-	et := Etat{H: c.H, CreeLe: dateJour(l.cree), SalonsActifs: n, Banni: l.banni}
+	et := Etat{H: c.H, CreeLe: dateJour(l.cree), SalonsActifs: n}
 	et.Palier, et.Limites, et.ConfirmeLe = palier(l.des, now)
-	if l.banni {
-		et.BanniID, et.BanniJusqu, et.BanniMotif = idBan([8]byte(l.banniID)), dateJour(l.banniJusqu), uint8(l.banniMotif)
-	}
 	return et, nil
 }
 
@@ -108,13 +94,11 @@ type PasskeyExport struct {
 	ClePub  []byte
 }
 
-// Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons,
-// bannissement. Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
+// Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons.
+// Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
 	CreeLe, AncienneteDepuis, VuMois string
-	BanniJusqu                       string
-	BanniMotif                       uint8
 	SalonsActifs                     int
 	Sessions                         []SessionExport
 	Passkeys                         []PasskeyExport
@@ -125,7 +109,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	l, err := s.lireEtat(c.H, s.now())
+	l, err := s.lireEtat(c.H)
 	if err != nil {
 		return Export{}, err
 	}
@@ -134,8 +118,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 		return Export{}, err
 	}
 	x := Export{CreeLe: et.CreeLe, AncienneteDepuis: dateJour(l.des), VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
-		BanniJusqu: et.BanniJusqu, BanniMotif: et.BanniMotif, SalonsActifs: et.SalonsActifs,
-		Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}}
+		SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}}
 	for _, v := range vs {
 		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup})
 	}

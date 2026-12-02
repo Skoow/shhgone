@@ -1,10 +1,12 @@
 package salon
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/share"
@@ -278,6 +280,56 @@ func TestFermerDuCompte(t *testing.T) {
 	if n, err := b.m.FermerDuCompte(*h); err != nil || n != 0 {
 		t.Fatal("seconde passe :", n, err)
 	}
+}
+
+// Bannissement (D42-60) : FermerDuCompte arrête et efface tout de suite tout salon créé par le
+// compte : WebSocket coupés (0x05 raison 2 puis 1000), lecture de pièce en cours coupée,
+// conversation, pièces (prêtes et en cours), lignes de reprise et ligne du salon effacées,
+// jetons refusés ; les salons des autres continuent.
+func TestFermerDuCompteEffaceTout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := paliersConfirme
+		b := bancCompte(t, &p, nil)
+		h := compteTest(1)
+		c, err := b.creerPour(h, 4, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		autre, _ := b.creerPour(compteTest(2), 4, 24)
+		e0, g := b.entrerMembre(t, c, true)
+		ea, ma := b.entrerMembre(t, c, false)
+		s := g.salon
+		prete := b.pretePiece(t, g, 1, false)
+		b.lier(t, g, 0, prete)
+		enCours := b.creerPiece(t, ma, 1, false)
+		b.recevoir(t, g, trameD(0, 1))
+		lecture, err := b.m.OuvrirSegment(context.Background(), ma, prete, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lecture.Close()
+		if _, err := b.db.Exec(`INSERT INTO salons_reprise(salon_id,cle,etat) VALUES(?,randomblob(60),randomblob(100))`,
+			s.id); err != nil {
+			t.Fatal(err)
+		}
+		l0, la := b.connecter(e0.Jeton, e0.Seq), b.connecter(ea.Jeton, ea.Seq)
+		synctest.Wait()
+		if n, err := b.m.FermerDuCompte(*h); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		finRecue(t, "créateur", l0, RaisonDetruit)
+		finRecue(t, "invité", la, RaisonDetruit)
+		if !errors.Is(context.Cause(lecture.Context()), share.ErrRevoked) {
+			t.Fatal("lecture de pièce non coupée")
+		}
+		b.toutEfface(t, s, []string{prete, enCours}, e0.Jeton, ea.Jeton)
+		if n := b.lignes(t, "salons_reprise", s.id); n != 0 {
+			t.Fatal("lignes de reprise gardées :", n)
+		}
+		if _, err := b.m.Meta(autre.acces); err != nil {
+			t.Fatal("salon d'un autre compte fermé :", err)
+		}
+	})
 }
 
 // Le lien compte ↔ salon disparaît avec le salon : destruction (ligne rendue morte : colonne

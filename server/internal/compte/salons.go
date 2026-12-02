@@ -36,17 +36,13 @@ type refSalon struct {
 	expire time.Time
 }
 
-// Palier : limites du compte h pour créer ou régler un salon (§11). Adresse bannie
-// (bannissement actif, non échu, lu dans bannis comme Etat) : ErrBanni ; compte inconnu
-// (supprimé entre-temps) : ErrSession.
+// Palier : limites du compte h pour créer ou régler un salon (§11). Compte inconnu (supprimé,
+// effacé ou banni entre-temps : un compte banni est effacé, D42-60) : ErrSession.
 func (s *Service) Palier(h [16]byte) (Limites, error) {
 	now := s.now()
-	l, err := s.lireEtat(h, now)
+	l, err := s.lireEtat(h)
 	if err != nil {
 		return Limites{}, err
-	}
-	if l.banni {
-		return Limites{}, ErrBanni{dateJour(l.banniJusqu)}
 	}
 	_, lim, _ := palier(l.des, now)
 	return lim, nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -33,18 +34,10 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil || et != want {
 		t.Fatalf("%+v %v", et, err)
 	}
-	// Banni (actif, non échu) : échéance et motif ; suspendu : rien.
-	if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,?,?,1,6,0)`, alea8(), h[:], jourDe(b.clk.Now()),
-		jourDe(b.clk.Now())+30*jourS); err != nil {
+	// Banni : le compte est effacé, sa session ne sert plus (D42-60).
+	b.ban(t, h, 6)
+	if _, err := b.s.Session(ov.Jeton); !errors.Is(err, ErrSession) {
 		t.Fatal(err)
-	}
-	et, _ = b.s.Etat(b.session(t, ov.Jeton))
-	if !et.Banni || et.BanniJusqu != "2026-12-21" || et.BanniMotif != 6 {
-		t.Fatalf("%+v", et)
-	}
-	b.db.Exec(`UPDATE bannis SET actif=0`)
-	if et, _ = b.s.Etat(b.session(t, ov.Jeton)); et.Banni || et.BanniJusqu != "" || et.BanniMotif != 0 {
-		t.Fatalf("suspendu : %+v", et)
 	}
 }
 

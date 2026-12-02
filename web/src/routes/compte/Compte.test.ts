@@ -42,7 +42,7 @@ const AV = vi.hoisted(() => ({ reencoder: vi.fn() }));
 vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }));
 const { CompteError, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, banniId: null, banniJusqu: null, banniMotif: null };
+const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1 };
 
 beforeEach(() => {
   setLang("fr");
@@ -133,11 +133,11 @@ describe("carte « Votre compte »", () => {
     }
   });
 
-  it("palier confirmé ; compte banni : bandeau avec la date et le motif", async () => {
-    C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 3, places: 10, heures: 24 }, banniJusqu: "2029-11-14", banniMotif: 6 });
+  it("palier confirmé ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
+    C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 3, places: 10, heures: 24 } });
     await monter(Compte);
     expect(texte()).toContain("Confirmé : 3 salons à la fois, 10 places.");
-    expect(texte()).toContain("Ce compte ne peut plus créer de salon jusqu'au 14 novembre 2029. Motif : Harcèlement.");
+    expect(texte()).not.toMatch(/banni|ne peut plus créer de salon/i);
   });
 });
 
@@ -206,7 +206,7 @@ describe("profil", () => {
     expect(C.ecrireProfil).toHaveBeenLastCalledWith({ photo: null });
   });
 
-  it("pseudo libre : « Disponible » puis enregistré ; pris : « Déjà pris » ; limite : date du prochain changement", async () => {
+  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo n'est pas disponible » ; limite : date du prochain changement", async () => {
     await monter(Compte);
     saisir("Pseudo", "LeaB");
     await apres400();
@@ -219,7 +219,7 @@ describe("profil", () => {
     saisir("Pseudo", "Max");
     await apres400();
     await presser("Enregistrer");
-    expect(erreurDe("Pseudo")).toBe("Déjà pris");
+    expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
   });
 
   it("pseudo inchangé : aucune vérification ni enregistrement", async () => {

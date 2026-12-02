@@ -59,7 +59,6 @@ func failSalon(w http.ResponseWriter, err error) {
 	var bp *salon.BadPassword
 	var at *salon.Attente
 	var pd *salon.PalierDepasse
-	var bn compte.ErrBanni
 	switch {
 	case errors.As(err, &pd) && pd != nil:
 		writeJSON(w, http.StatusConflict, struct {
@@ -68,11 +67,6 @@ func failSalon(w http.ResponseWriter, err error) {
 			Places int    `json:"places"`
 			Heures int    `json:"heures"`
 		}{"palier", pd.Salons, pd.Places, pd.Heures})
-	case errors.As(err, &bn):
-		writeJSON(w, http.StatusForbidden, struct {
-			Error string `json:"error"`
-			Jusqu string `json:"jusqu"`
-		}{"banni", bn.Jusqu})
 	case errors.Is(err, errCompteRequis), errors.Is(err, compte.ErrSession):
 		// Compte supprimé entre la session et la création : même réponse que sans session.
 		writeErr(w, http.StatusUnauthorized, "compte_requis")
@@ -136,7 +130,7 @@ type creerBody struct {
 // ou une session absente ne consomme ni le défi ni le quota. access_v ou manage_v déjà pris :
 // 400 comme une création invalide (§29.8), compté au quota et dans la difficulté. Refus du
 // gestionnaire sans faute du client (503 busy, plafond des salons vivants du bloc : 429
-// limit) et refus du compte (409 palier, 403 banni, 401 compte_requis : compte supprimé
+// limit) et refus du compte (409 palier, 401 compte_requis : compte supprimé ou banni
 // entre-temps) : quota du jour rendu.
 //
 // SHH_COMPTES=1 (conception du compte §8.6) : X-Shh-Session exigé (sessionCreation, seule
@@ -189,11 +183,10 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var at *salon.Attente
 		var pd *salon.PalierDepasse
-		var bn compte.ErrBanni
 		switch {
 		case errors.Is(err, salon.ErrConflict):
 			a.cap.RecordCreate(ip)
-		case errors.Is(err, salon.ErrBusy), errors.As(err, &at), errors.As(err, &pd), errors.As(err, &bn),
+		case errors.Is(err, salon.ErrBusy), errors.As(err, &at), errors.As(err, &pd),
 			errors.Is(err, compte.ErrSession):
 			a.lim.RefundSalonCreate(ip)
 		}
