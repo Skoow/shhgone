@@ -141,10 +141,15 @@ func (s *Service) blocIP(ip netip.Addr) string {
 // blocCompte : bloc d'un ajout de passkey (session du compte h, pas d'adresse).
 func blocCompte(h [16]byte) string { return "h|" + string(h[:]) }
 
-// pseudoReserveLocked : une inscription vivante autre que sauf a réservé l'empreinte pe.
-func (s *Service) pseudoReserveLocked(pe [32]byte, sauf [32]byte, now time.Time) bool {
+// pseudoReserveLocked : une inscription vivante autre que sauf, venue d'un AUTRE bloc, a réservé
+// l'empreinte pe. Une inscription du même bloc (même connexion, clé HMAC du jour) ne bloque pas :
+// sans cela, recharger la page ou recommencer une inscription rendait son propre pseudo
+// « pas disponible » pendant 15 min (décision du 2 décembre). L'unicité finale reste garantie par
+// la base à inscription/fin.
+func (s *Service) pseudoReserveLocked(pe [32]byte, sauf [32]byte, bloc string, now time.Time) bool {
 	for k, e := range s.et.m {
-		if k != sauf && e.sorte == etapeInscription && e.pe == pe && pe != [32]byte{} && now.Before(e.expire) {
+		if k != sauf && e.sorte == etapeInscription && e.pe == pe && pe != [32]byte{} && now.Before(e.expire) &&
+			(bloc == "" || e.bloc != bloc) {
 			return true
 		}
 	}

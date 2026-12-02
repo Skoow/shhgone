@@ -419,7 +419,7 @@ func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon, exact []byte) (boo
 	if s.et.trouverLocked(jeton, etapeInscription, now) == nil {
 		return false, ErrEtape
 	}
-	if s.pseudoReserveLocked(pe, k, now) {
+	if s.pseudoReserveLocked(pe, k, e.bloc, now) {
 		return false, nil
 	}
 	e.pe = pe

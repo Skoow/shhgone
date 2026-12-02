@@ -124,10 +124,11 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.et.trouverLocked(jeton, etapeInscription, now) == nil {
+	ei := s.et.trouverLocked(jeton, etapeInscription, now)
+	if ei == nil {
 		return [32]byte{}, [16]byte{}, ErrEtape
 	}
-	if s.pseudoReserveLocked(pe, k, now) {
+	if s.pseudoReserveLocked(pe, k, ei.bloc, now) {
 		return [32]byte{}, [16]byte{}, ErrPseudoPris
 	}
 	if s.plafondJourLocked(now) {
