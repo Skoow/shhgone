@@ -206,16 +206,16 @@ describe("suppression du compte", () => {
   // Décision du 28 novembre : l'offre payée part toujours avec le compte (pass révoqué ; rien
   // d'autre à arrêter, D42-44) ; date de fin = veille de `fin` (exclue) ; une période commencée
   // est due : « Aucun remboursement possible. », dernière ligne.
-  it("offre payée : « Votre offre Plus, valable jusqu'au…, s'arrête aujourd'hui », « Aucun remboursement possible. » en dernier ; ni abonnement ni renouvellement", async () => {
+  it("offre payée : « Votre offre Plus, valable jusqu'au…, est perdue : elle s'arrête aujourd'hui », « Aucun remboursement possible. » en dernier ; ni abonnement ni renouvellement", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
     await monter(Compte);
     await presser("Supprimer le compte");
-    expect(document.querySelector("[data-delete-sub-item]")!.textContent).toContain("Votre offre Plus\u202f: désactivée sur notre serveur, elle ne marche plus sur aucun de vos appareils.");
+    expect(document.querySelector("[data-delete-sub-item]")!.textContent).toContain("Votre offre Plus\u202f: désactivée sur notre serveur et perdue, sans remboursement\u202f; elle ne marche plus sur aucun de vos appareils.");
     // Plus de bloc « Votre offre » à part sur la page.
     expect(document.querySelector("[data-delete-subs]")).toBeNull();
     await presser("Supprimer définitivement");
     const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
-    expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, s'arrête aujourd'hui sur tous vos appareils.");
+    expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui sur tous vos appareils, sans remboursement.");
     expect(d).not.toMatch(/renouvellement|abonnement|prélèvement/);
     expect(texte()).not.toMatch(/renouvellement|abonnement/);
     expect(d).toMatch(/Cette action ne peut pas être annulée\. ?Aucun remboursement possible\. ?Annuler ?Supprimer mon compte$/);
@@ -227,7 +227,7 @@ describe("suppression du compte", () => {
     await presser("Supprimer le compte");
     await presser("Supprimer définitivement");
     const d = document.querySelector("[data-confirm-dialog]")!.textContent!.replace(/\s+/g, " ");
-    expect(d).toContain("Votre accès offert Pro s'arrête aujourd'hui.");
+    expect(d).toContain("Votre accès offert Pro est perdu : il s'arrête aujourd'hui.");
     expect(d).not.toContain("remboursement");
     expect(d).not.toContain("renouvellement");
   });

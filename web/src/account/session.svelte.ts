@@ -289,7 +289,35 @@ async function rangerPass(o: Ouverte): Promise<number> {
   if (!idb || ouverte !== o) return 0;
   const patch = await synchroniserPass(idb, o.prive.valeur);
   if (patch && ouverte === o) await ecrireTout(o, [patch]);
+  if (ouverte === o) await lierPass(o, idb);
   return ouverte === o ? marquerRanges(idb, o.prive.valeur) : 0;
+}
+
+/** Pass déjà présentés au serveur pendant cette session (une fois chacun). */
+const passLies = new WeakMap<Ouverte, Set<string>>();
+
+/**
+ * Rattache au compte, sur le serveur, chaque pass payé de l'appareil (D42-61, décision du
+ * propriétaire) : le serveur garde son empreinte, pour le révoquer si le compte est banni ou
+ * supprimé. Une fois par pass et par session ; une commande en attente n'est pas encore un pass.
+ * Pass inconnu du serveur (404) : rien n'est gardé, pas de nouvel essai dans cette session ;
+ * réseau : réessayé à la veille suivante.
+ */
+async function lierPass(o: Ouverte, idb: IDBFactory): Promise<void> {
+  let faits = passLies.get(o);
+  if (!faits) passLies.set(o, (faits = new Set()));
+  for (const g of await lirePasses(idb)) {
+    if (g.enAttente || ouverte !== o) continue;
+    const k = b64u(g.pass);
+    if (faits.has(k)) continue;
+    try {
+      await garde(() => api.lierPass(deps.net, o.jeton, g.pass));
+      faits.add(k);
+    } catch (e) {
+      if (e instanceof api.CompteError && e.code === "not_found") faits.add(k);
+      else throw e;
+    }
+  }
 }
 
 /**
@@ -506,6 +534,7 @@ export async function terminerInscription(persistante: boolean): Promise<void> {
         etape: c.etape,
         credential: c.c.credential,
         pCanon: c.pCanon,
+        pseudo: c.affiche,
         env,
         vR,
         envR,
@@ -977,18 +1006,18 @@ export async function etatCompte(): Promise<api.EtatServeur> {
 
 /** Pseudo libre parmi les comptes ? Réservé : false, sans requête. Règle non tenue : erreur pseudo_*. */
 export async function pseudoLibre(p: string): Promise<boolean> {
-  let canon: string;
+  let canon: string, affiche: string;
   try {
-    canon = (await pseudoCanon(p)).pCanon;
+    ({ pCanon: canon, affiche } = await pseudoCanon(p));
   } catch (e) {
     if (e instanceof Error && e.message === "pseudo_reserve") return false;
     throw e;
   }
   if (ouverte) {
     const jeton = ouverte.jeton;
-    return garde(() => api.pseudoVerifier(deps.net, { jeton }, canon));
+    return garde(() => api.pseudoVerifier(deps.net, { jeton }, canon, affiche));
   }
-  if (inscription) return api.pseudoVerifier(deps.net, { etape: inscription.etape }, canon);
+  if (inscription) return api.pseudoVerifier(deps.net, { etape: inscription.etape }, canon, affiche);
   throw new Error("aucune_session");
 }
 
@@ -997,9 +1026,9 @@ export async function pseudoLibre(p: string): Promise<boolean> {
  * libre si aucun AUTRE compte ne l'a et qu'il n'est ni réservé ni interdit. Le sien est toujours permis. Requête sans session ni salon.
  */
 export async function pseudoLibreSalon(p: string): Promise<boolean> {
-  let canon: string;
+  let canon: string, affiche: string;
   try {
-    canon = (await pseudoCanon(p)).pCanon;
+    ({ pCanon: canon, affiche } = await pseudoCanon(p));
   } catch (e) {
     if (e instanceof Error && e.message === "pseudo_reserve") return false;
     throw e;
@@ -1010,7 +1039,7 @@ export async function pseudoLibreSalon(p: string): Promise<boolean> {
     if (k === canon) return true;
   }
   try {
-    return await api.pseudoLibreInvite(deps.net, canon);
+    return await api.pseudoLibreInvite(deps.net, canon, affiche);
   } catch (e) {
     // Serveur sans comptes ouverts (route absente) : aucun pseudo de compte à protéger.
     if (e instanceof api.CompteError && e.status === 404) return true;
@@ -1034,7 +1063,7 @@ export function pseudoInviteRetenu(): string | null {
 export async function changerPseudo(p: string): Promise<void> {
   const o = ouverteOuErreur();
   const { affiche, pCanon } = await pseudoCanon(p);
-  await garde(() => api.changerPseudo(deps.net, o.jeton, pCanon));
+  await garde(() => api.changerPseudo(deps.net, o.jeton, pCanon, affiche));
   await ecrireProfil({ pseudo: affiche });
 }
 

@@ -5,14 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
 
 // Bannissement définitif (D42-60), par compte seulement (conception du compte par passkey §7.4) :
-// identifiant opaque B-…, compte et salons effacés tout de suite, entrée minimale (empreinte du
-// pseudo, empreintes des passkeys, jour, motif) gardée jusqu'à la levée à la main ; 20 par heure
-// au plus.
+// identifiant opaque B-…, compte et salons effacés tout de suite, entrée minimale (passkeys :
+// empreinte, clé publique, algorithme, BE ; jour, motif ; plus d'empreinte du pseudo, D42-61)
+// gardée jusqu'à la levée à la main ; 20 par heure au plus.
 
 // ban : bannissement réussi (échoue sinon).
 func (b *banc) ban(t *testing.T, h [16]byte, motif uint8) Ban {
@@ -64,8 +65,8 @@ func (b *banc) credsDe(t *testing.T, h [16]byte) [][]byte {
 
 // Bannir : salons du compte fermés (crochet du salon, deux passes comme la suppression), puis le
 // compte effacé avec tout ce qui le touche (coffres, v_r, Env_r, passkeys, enveloppes,
-// sessions) ; il ne reste qu'une ligne bannis (empreinte du pseudo, jour, motif, salons fermés)
-// et les empreintes de ses passkeys. Plus de connexion (passkey ou clé de récupération
+// sessions) ; il ne reste qu'une ligne bannis (jour, motif, salons fermés) et ses passkeys
+// (empreinte, clé publique, algorithme, BE) ; son pseudo redevient libre (D42-61). Plus de connexion (passkey ou clé de récupération
 // inconnues), plus de création de salon (compte inconnu).
 func TestBannirEffaceToutLeCompte(t *testing.T) {
 	b := nouveauBanc(t)
@@ -78,6 +79,14 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 		t.Fatal(err)
 	}
 	creds := b.credsDe(t, h)
+	cles := map[string]Passkey{}
+	for _, c := range creds {
+		_, p, err := b.s.passkeyDe(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cles[string(c)] = p
+	}
 	var vr, envr, pe, bp, bv []byte
 	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 		&vr, &envr, &pe, &bp, &bv)
@@ -97,10 +106,9 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	if r.Vue.Debut != dateJour(auj) || r.Vue.Motif != 6 || r.Vue.SalonsFermes != 3 || r.Vue.ID == "" {
 		t.Fatalf("%+v", r.Vue)
 	}
-	var bpe []byte
 	var debut, motif, sf int64
-	if err := b.db.QueryRow(`SELECT p_empreinte, debut_jour, motif, salons_fermes FROM bannis`).Scan(&bpe, &debut, &motif,
-		&sf); err != nil || !bytes.Equal(bpe, pe) || debut != auj || motif != 6 || sf != 3 {
+	if err := b.db.QueryRow(`SELECT debut_jour, motif, salons_fermes FROM bannis`).Scan(&debut, &motif,
+		&sf); err != nil || debut != auj || motif != 6 || sf != 3 {
 		t.Fatal(debut, motif, sf, err)
 	}
 	if got := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); got[0] != "2" {
@@ -108,8 +116,13 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	}
 	for _, c := range creds {
 		e := empreinteCred(c)
-		if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=?`, e[:]); n[0] != "1" {
-			t.Fatal("passkey sans empreinte")
+		if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=? AND cle_pub=? AND alg=? AND be=?`,
+			e[:], cles[string(c)].ClePub, cles[string(c)].Alg, boolInt(cles[string(c)].BE)); n[0] != "1" {
+			t.Fatal("passkey bannie sans empreinte ni clé publique")
+		}
+		if p, err := b.s.passkeyBannie(c); err != nil || !bytes.Equal(p.ClePub, cles[string(c)].ClePub) ||
+			p.Alg != cles[string(c)].Alg || p.BE != cles[string(c)].BE {
+			t.Fatal("passkeyBannie :", p, err)
 		}
 	}
 	for _, table := range []string{"comptes", "sessions", "passkeys"} {
@@ -141,12 +154,19 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	}
 	// Rien de lisible du compte ne reste dans les fichiers (base et WAL) : ni h, ni v_r, ni
 	// Env_r, ni coffres, ni identifiants de passkey en clair. Seules restent les empreintes.
-	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea")); err != nil || libre {
-		t.Fatal("pseudo du banni disponible :", libre, err)
+	// Pseudo exact du banni (« lea ») : indisponible ; ses sosies (« Lea », « LEA ») : libres
+	// (D42-61), sa forme canonique n'étant plus gardée par aucun compte.
+	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte("lea")); err != nil || libre {
+		t.Fatal("pseudo exact du banni disponible :", libre, err)
+	}
+	for _, sosie := range []string{"Lea", "LEA", "le-a"} {
+		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(sosie)); err != nil || !libre {
+			t.Fatal("sosie du pseudo banni indisponible :", sosie, libre, err)
+		}
 	}
 	b.db.Close()
 	f := b.fichiers(t)
-	vus := map[string][]byte{"h": h[:], "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
+	vus := map[string][]byte{"h": h[:], "p_empreinte": pe, "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
 	for i, c := range creds {
 		vus["cred_id "+string(rune('0'+i))] = c
 	}
@@ -206,16 +226,21 @@ func TestBannissementDefinitif(t *testing.T) {
 	if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); n[0] != "1" {
 		t.Fatal(n)
 	}
-	// Le pseudo du banni reste indisponible, à l'inscription comme pour un invité de salon.
-	if libre, err := b.s.pseudoLibre([]byte(lettres(2))); err != nil || libre {
+	// Le pseudo exact du banni reste indisponible, à l'inscription comme pour un invité de salon ;
+	// le même en majuscules est libre (D42-61).
+	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(lettres(2))); err != nil || libre {
+		t.Fatal(libre, err)
+	}
+	if libre, err := b.s.pseudoLibre([]byte(lettres(2)), []byte(strings.ToUpper(lettres(2)))); err != nil || !libre {
 		t.Fatal(libre, err)
 	}
 }
 
 // Inscription et ajout d'une passkey : une passkey dont l'identifiant est banni est refusée
-// (ErrRequete, la même réponse qu'une passkey déjà connue) ; un pseudo banni aussi (ErrPseudoPris,
-// « pas disponible »), à l'inscription comme au changement de pseudo.
-func TestPasskeyEtPseudoBannisRefuses(t *testing.T) {
+// (ErrRequete, la même réponse qu'une passkey déjà connue). Le pseudo exact du banni aussi
+// (ErrPseudoPris, « pas disponible »), à l'inscription comme au changement de pseudo ; ses sosies
+// sont libres (D42-61).
+func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	creds := b.credsDe(t, h)
@@ -232,14 +257,6 @@ func TestPasskeyEtPseudoBannisRefuses(t *testing.T) {
 	if !errors.Is(err, ErrRequete) {
 		t.Fatal("inscription avec une passkey bannie :", err)
 	}
-	// Inscription avec le pseudo banni.
-	err = b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), OptionsSession{}, b.clk.Now())
-		return err
-	})
-	if !errors.Is(err, ErrPseudoPris) {
-		t.Fatal("inscription avec un pseudo banni :", err)
-	}
 	// Ajout d'une passkey (insererPasskeyTx, la transaction de PasskeysFin) à un autre compte.
 	h3, j3, _ := b.inscrire(t, "zoe")
 	err = b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h3, pk, b.clk.Now()) })
@@ -249,16 +266,46 @@ func TestPasskeyEtPseudoBannisRefuses(t *testing.T) {
 	if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h3, passkeyTest(), b.clk.Now()) }); err != nil {
 		t.Fatal("ajout d'une autre passkey refusé :", err)
 	}
-	// Changement de pseudo vers le pseudo banni ; vérification pendant l'inscription.
-	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
-		t.Fatal("changement vers un pseudo banni :", err)
+	// Inscription avec le pseudo exact banni ; avec un sosie (« Lea ») : permise.
+	err = b.s.tx(func(tx *sql.Tx) error {
+		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), OptionsSession{}, b.clk.Now())
+		return err
+	})
+	if !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("inscription avec le pseudo exact d'un banni :", err)
 	}
-	if libre, err := b.s.PseudoVerifier(b.session(t, j3), []byte("lea")); err != nil || libre {
+	// Changement vers le pseudo exact banni : refusé ; vérification : pas libre.
+	if libre, err := b.s.PseudoVerifier(b.session(t, j3), []byte("lea"), []byte("lea")); err != nil || libre {
 		t.Fatal(libre, err)
+	}
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("changement vers le pseudo exact d'un banni :", err)
+	}
+	// Vers un sosie : permis ; puis, même canon, vers le pseudo exact banni : refusé aussi.
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("Lea")); err != nil {
+		t.Fatal("changement vers un sosie du pseudo banni :", err)
+	}
+	b.clk.Add(time.Duration(PseudoEcart+jourS) * time.Second) // 3 changements par an au plus
+	o3, err := b.connecter(h3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j3 = o3.Jeton
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("même canon, pseudo exact banni :", err)
+	}
+	// Changement de casse seulement : le pseudo exact gardé suit, sans compter comme un changement.
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("LEA")); err != nil {
+		t.Fatal(err)
+	}
+	var px []byte
+	b.db.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h3[:]).Scan(&px)
+	if want, _ := b.s.cles.EmpreinteExacte([]byte("LEA")); !bytes.Equal(px, want[:]) {
+		t.Fatal("p_exact non suivi")
 	}
 }
 
-// Lever (erreur) : ligne et empreintes effacées ; le pseudo et les passkeys redeviennent
+// Lever (erreur) : ligne et passkeys bannies effacées ; les passkeys redeviennent
 // disponibles ; le compte effacé ne revient pas. Identifiant inconnu ou mal formé : refus.
 func TestLever(t *testing.T) {
 	b := nouveauBanc(t)
@@ -284,7 +331,7 @@ func TestLever(t *testing.T) {
 		return err
 	})
 	if err != nil {
-		t.Fatal("pseudo et passkey toujours refusés après la levée :", err)
+		t.Fatal("passkey toujours refusée après la levée :", err)
 	}
 	if _, err := b.s.LeverBan(r.Vue.ID); !errors.Is(err, ErrEtape) {
 		t.Fatal("deux fois :", err)
@@ -347,7 +394,7 @@ func TestListeBans(t *testing.T) {
 	b := nouveauBanc(t)
 	auj := b.aujourdhui()
 	for i := range 53 {
-		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,?,10,0)`, alea8(), alea32SQL(), auj-int64(i)*jourS); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL)`, alea8(), auj-int64(i)*jourS); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -367,8 +414,6 @@ func TestListeBans(t *testing.T) {
 		}
 	}
 }
-
-func alea32SQL() []byte { k := alea32(); return k[:] }
 
 // Identifiant montré : les 8 octets en base32 de Crockford, « B-XXXX-XXXX-XXXXX » ; relu
 // exactement (minuscules acceptées), rien d'autre.

@@ -101,11 +101,13 @@ describe("inscription par passkey", () => {
     expect(C.account.profil?.pseudo).toBe("Lea");
     expect(C.account.cleLocale).toBe(false);
     expect(texte).toMatch(/^([0-9A-Z*~$=]{4}-){6}[0-9A-Z*~$=]{3}$/);
-    // Le pseudo est dans la feuille du système (Q6), jamais dans une requête (seul p_canon part).
+    // Le pseudo est dans la feuille du système (Q6) ; au serveur ne partent que p_canon et, pour
+    // le blocage du pseudo exact d'un banni (D42-61), le pseudo exact dans le champ `pseudo`.
     expect(auth.creations[0]!.user.name).toBe("Lea");
     const fin = srv.requetes.find((r) => r.path.endsWith("signup/finish"))!;
     expect(fin.body.p_canon).toBe("lea");
-    const lisibles = JSON.stringify(srv.requetes.map((r) => r.body), (_k, v) => (typeof v === "string" && /^[A-Za-z0-9_-]{40,}$/.test(v) ? "" : v));
+    expect(fin.body.pseudo).toBe("Lea");
+    const lisibles = JSON.stringify(srv.requetes.map((r) => r.body), (k, v) => (k === "pseudo" || (typeof v === "string" && /^[A-Za-z0-9_-]{40,}$/.test(v)) ? "" : v));
     expect(lisibles).not.toContain("Lea");
     // Entrée PRF : E_prf du moteur, pas celle (fausse) des options du serveur.
     expect(b64u(auth.entrees[0]!)).toBe(b64u(await entreePrf()));
@@ -204,7 +206,7 @@ describe("inscription par passkey", () => {
     expect(await C.pseudoLibre("LEA")).toBe(false);
     const last = srv.requetes.at(-1)!;
     expect(last.headers["X-Shh-Session"]).toBeTruthy();
-    expect(last.body).toEqual({ p_canon: "lea" });
+    expect(last.body).toEqual({ p_canon: "lea", pseudo: "LEA" });
   });
 });
 
@@ -519,7 +521,7 @@ describe("pseudo d'un invité du salon", () => {
     const r = srv.requetes.at(-1)!;
     expect(r.path).toBe("/api/account/username/available");
     expect(r.headers["X-Shh-Session"]).toBeUndefined();
-    expect(r.body).toEqual({ p_canon: "lea" });
+    expect(r.body).toEqual({ p_canon: "lea", pseudo: "LEA" });
     for (const p of ["Lea", "lEA", "LeA", "1ea", "Iea"]) expect(await C.pseudoLibreSalon(p), p).toBe(false);
     const n = srv.requetes.length;
     expect(await C.pseudoLibreSalon("Admin")).toBe(false);
@@ -691,7 +693,7 @@ describe("coffres", () => {
   it("changerPseudo : p_canon envoyé, puis le profil chiffré porte le nouveau pseudo", async () => {
     await inscription();
     await C.changerPseudo("Zoe");
-    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe" });
+    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe", pseudo: "Zoe" });
     expect(C.account.profil?.pseudo).toBe("Zoe");
     expect(compte().coffres.profil.gen).toBe(2);
   });
@@ -846,9 +848,11 @@ describe("pass d'un accès offert et compte", () => {
     expect(await C.rangerPassDansCompte()).toBe(true);
     expect(dansCoffre(g.pass)).toBe(true);
     expect(compte().coffres.prive.gen).toBe(gen + 1);
-    // Le serveur ne reçoit qu'un coffre chiffré : ni le pass, ni son encodage.
-    const tout = srv.requetes.map((r) => r.brut).join("\n");
-    expect(tout).not.toContain(b64u(g.pass));
+    // Le coffre part chiffré ; le pass n'est envoyé qu'à POST /api/account/pass, pour être
+    // rattaché au compte (D42-61), une fois par session.
+    const avec = srv.requetes.filter((r) => r.brut.includes(b64u(g.pass)));
+    expect(avec.map((r) => r.path)).toEqual(["/api/account/pass"]);
+    expect(avec[0]!.body).toEqual({ pass: b64u(g.pass) });
     // Déjà rangé : rien de plus à écrire.
     expect(await C.rangerPassDansCompte()).toBe(true);
     expect(compte().coffres.prive.gen).toBe(gen + 1);

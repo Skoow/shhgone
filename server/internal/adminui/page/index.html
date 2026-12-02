@@ -260,7 +260,7 @@
 
         <section class="carte" aria-labelledby="t-bannir" id="carte-bannir" hidden>
           <h3 class="titre" id="t-bannir">Bannir définitivement</h3>
-          <p class="note">Le lien d'invitation d'un salon (signalement reçu par la page de contact) : son créateur est banni pour toujours. Tout de suite, ses salons sont fermés et effacés et son compte est effacé ; il ne reste qu'une entrée « B-… » (empreintes de son pseudo et de ses passkeys, date, motif), qui rend ce pseudo et ces passkeys inutilisables. Le champ est vidé aussitôt ; rien n'est gardé ni affiché ensuite. Une erreur se corrige par « Lever » dans la liste (le compte effacé ne revient pas).</p>
+          <p class="note">Le lien d'invitation d'un salon (signalement reçu par la page de contact) : son créateur est banni pour toujours. Tout de suite, ses salons sont fermés et effacés et son compte est effacé ; il ne reste qu'une entrée « B-… » (date, motif, empreinte de son pseudo exact, empreintes et clés publiques de ses passkeys), qui rend ce pseudo exact et ces passkeys inutilisables pour un compte ; la personne qui se connecte avec l'une d'elles lit que son compte a été banni et effacé. Les pass payés rattachés au compte sont révoqués. Le champ est vidé aussitôt ; rien n'est gardé ni affiché ensuite. Une erreur se corrige par « Lever » dans la liste (le compte effacé ne revient pas).</p>
           <form id="bannir" class="formulaire" autocomplete="off">
             <label for="bannir-cible">Lien d'invitation</label>
             <input id="bannir-cible" type="password" autocomplete="off" spellcheck="false" required>

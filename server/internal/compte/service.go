@@ -42,6 +42,10 @@ type Service struct {
 	fermerSalons, salonsActifs func(h [16]byte) (int, error)
 	salonsVivants              func(h [16]byte) ([]SalonVivant, error)
 	detruireSalon              func(h [16]byte, id string) error
+	// Crochets du paiement (D42-61) : pass connu de paiements.db, révocation d'un pass par son
+	// empreinte. nil (paiement désactivé, tests) : aucun pass rattaché, rien à révoquer.
+	passConnu    func(q [32]byte) (bool, error)
+	revoquerPass func(q [32]byte) error
 	// refs : salons du compte désignés par une ref éphémère (salons.go), sous refsMu.
 	refsMu sync.Mutex
 	refs   map[[16]byte]refSalon
@@ -71,6 +75,10 @@ type Config struct {
 	FermerSalons, SalonsActifs func(h [16]byte) (int, error)
 	SalonsVivants              func(h [16]byte) ([]SalonVivant, error)
 	DetruireSalon              func(h [16]byte, id string) error
+	// Crochets du paiement (SHH_PAIEMENT=1), nil sinon : pass connu (empreinte Q dans
+	// paiements.db), révocation d'un pass par son empreinte (bannissement, D42-61).
+	PassConnu    func(q [32]byte) (bool, error)
+	RevoquerPass func(q [32]byte) error
 }
 
 // ComptesJourDefaut : plafond global de comptes créés par jour (conception §7.2).
@@ -89,7 +97,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
 		fermerSalons: c.FermerSalons, salonsActifs: c.SalonsActifs, salonsVivants: c.SalonsVivants,
-		detruireSalon: c.DetruireSalon, refs: map[[16]byte]refSalon{}}
+		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, refs: map[[16]byte]refSalon{}}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parBloc = map[string]int{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
@@ -109,6 +117,9 @@ var (
 	ErrBusy         = errors.New("busy")
 	ErrPseudoPris   = errors.New("pseudo_pris")
 	ErrDerniere     = errors.New("derniere")
+	// ErrBanni : connexion par une passkey d'un compte banni, après vérification de sa signature
+	// (D42-61) : le site dit à la personne que son compte a été banni et effacé.
+	ErrBanni = errors.New("banni")
 )
 
 // ErrLimit : limite atteinte, à réessayer après Retry.
@@ -204,10 +215,11 @@ func (p Passkey) valide() bool {
 }
 
 // NouveauCompte : ce que l'appareil envoie à inscription/fin, hors passkey (conception §6.4) :
-// pseudo canonique (jamais gardé : seulement son empreinte), v_r, Env_r, les deux coffres.
-// Rien qui ouvre un coffre : ni sortie PRF, ni R, ni A_r, ni K_compte.
+// pseudo canonique et pseudo exact (jamais gardés : seulement leurs empreintes), v_r, Env_r, les
+// deux coffres. Rien qui ouvre un coffre : ni sortie PRF, ni R, ni A_r, ni K_compte.
 type NouveauCompte struct {
 	PCanon     []byte
+	PExact     []byte
 	VR         [32]byte
 	EnvR       [60]byte
 	BlobProfil []byte
@@ -234,7 +246,11 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err != nil {
 		return [32]byte{}, err
 	}
-	if pris, err := pseudoPrisTx(tx, pe); err != nil {
+	px, err := s.cles.EmpreinteExacte(nc.PExact)
+	if err != nil {
+		return [32]byte{}, ErrRequete
+	}
+	if pris, err := pseudoPrisTx(tx, pe, px); err != nil {
 		return [32]byte{}, err
 	} else if pris || pe == [32]byte{} {
 		return [32]byte{}, ErrPseudoPris
@@ -261,8 +277,8 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	}
 	j, m := jourDe(now), moisDe(now)
 	if _, err := tx.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil,
-		blob_prive, gen_prive, cree_jour, compte_des, vu_mois) VALUES(?,?,0,?,?,?,1,?,1,?,?,?)`,
-		h[:], pe[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, j, m); err != nil {
+		blob_prive, gen_prive, cree_jour, compte_des, vu_mois, p_exact) VALUES(?,?,0,?,?,?,1,?,1,?,?,?,?)`,
+		h[:], pe[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, j, m, px[:]); err != nil {
 		return [32]byte{}, err
 	}
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {
@@ -314,13 +330,24 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// pseudoPrisTx : un compte a déjà cette empreinte de pseudo, ou un bannissement la garde (pseudo
-// d'un compte banni, D42-60 : même réponse qu'un pseudo pris, « pas disponible ») ; empreinte
-// nulle : jamais.
-func pseudoPrisTx(tx *sql.Tx, pe [32]byte) (bool, error) {
+// pseudoPrisTx : un compte a déjà cette empreinte de pseudo (forme canonique : sosies compris),
+// ou un bannissement garde ce pseudo exact (px, casse comprise ; D42-61 : seulement le pseudo
+// exact du banni, jamais ses sosies) : même réponse qu'un pseudo pris, « pas disponible ».
+// Empreinte nulle : jamais.
+func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=?1 UNION ALL SELECT 1 FROM bannis WHERE p_empreinte=?1 LIMIT 1`,
-		pe[:]).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`,
+		pe[:], px[:]).Scan(&x)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// pseudoExactBanniTx : un bannissement garde ce pseudo exact.
+func pseudoExactBanniTx(tx *sql.Tx, px [32]byte) (bool, error) {
+	var x int
+	err := tx.QueryRow(`SELECT 1 FROM bannis WHERE p_exact=?`, px[:]).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -340,16 +367,21 @@ func (s *Service) empreintePseudo(pCanon []byte) ([32]byte, error) {
 	return pe, nil
 }
 
-// pseudoLibre : p_canon libre ? Réservé ou interdit : pris (même réponse, même requête).
-func (s *Service) pseudoLibre(pCanon []byte) (bool, error) {
+// pseudoLibre : p_canon libre et pseudo exact pas banni ? Réservé ou interdit : pris (même
+// réponse, même requête). Pseudo exact mal formé : ErrRequete.
+func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	pe, err := s.empreintePseudo(pCanon)
 	if err != nil {
 		return false, err
 	}
+	px, err := s.cles.EmpreinteExacte(exact)
+	if err != nil {
+		return false, ErrRequete
+	}
 	var pris bool
 	err = s.tx(func(tx *sql.Tx) error {
 		var err error
-		pris, err = pseudoPrisTx(tx, pe)
+		pris, err = pseudoPrisTx(tx, pe, px)
 		return err
 	})
 	return err == nil && !pris && pe != [32]byte{}, err
@@ -359,7 +391,7 @@ func (s *Service) pseudoLibre(pCanon []byte) (bool, error) {
 // et par étape (§21.5). Libre : le pseudo est réservé à cette étape jusqu'à son échéance
 // (conception du compte par passkey §6.4 : évite une passkey créée pour un pseudo pris
 // entre-temps) ; réservé par une autre inscription vivante : pris (même réponse).
-func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon []byte) (bool, error) {
+func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	if len(pCanon) == 0 {
 		return false, ErrRequete
 	}
@@ -374,7 +406,7 @@ func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon []byte) (bool, erro
 	if !s.lim.AllowPseudoVerifier(k[:]) {
 		return false, ErrLimit{heureSuivante(now)}
 	}
-	libre, err := s.pseudoLibre(pCanon)
+	libre, err := s.pseudoLibre(pCanon, exact)
 	if err != nil || !libre {
 		return false, err
 	}
@@ -396,7 +428,7 @@ func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon []byte) (bool, erro
 
 // PseudoVerifier : pseudo/verifier avec une session, 30 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
-func (s *Service) PseudoVerifier(c Courante, pCanon []byte) (bool, error) {
+func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
 	if len(pCanon) == 0 {
 		return false, ErrRequete
 	}
@@ -404,21 +436,21 @@ func (s *Service) PseudoVerifier(c Courante, pCanon []byte) (bool, error) {
 	if !s.lim.AllowPseudoVerifier(c.H[:]) {
 		return false, ErrLimit{heureSuivante(now)}
 	}
-	return s.pseudoLibre(pCanon)
+	return s.pseudoLibre(pCanon, exact)
 }
 
 // PseudoVerifierInvite : pseudo d'un invité du salon (unique dans sa conversation, et jamais
 // le pseudo d'un compte, ni réservé, ni interdit). Sans compte ni salon : la requête ne dit
 // pas de quel salon il s'agit et rien n'est gardé ; bornée par connexion
 // (limits.AllowPseudoInvite) contre l'énumération des pseudos des comptes.
-func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon []byte) (bool, error) {
+func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon, exact []byte) (bool, error) {
 	if len(pCanon) == 0 {
 		return false, ErrRequete
 	}
 	if !s.lim.AllowPseudoInvite(ip) {
 		return false, ErrLimit{heureSuivante(s.now())}
 	}
-	return s.pseudoLibre(pCanon)
+	return s.pseudoLibre(pCanon, exact)
 }
 
 // PseudoEcart : temps minimal entre deux changements de pseudo (« 3 fois par an au plus ») ;
@@ -429,12 +461,17 @@ const PseudoEcart = 123 * jourS
 // ChangerPseudo : au plus un changement par PseudoEcart, l'attente ne courant qu'à partir d'un
 // premier changement (pseudo_jour vaut 0 tant que le pseudo n'a jamais changé ; le premier,
 // depuis le pseudo de l'inscription, est donc libre) ; l'ancien pseudo est libéré aussitôt
-// (§21.5). Pris, réservé ou interdit : ErrPseudoPris (le nouveau doit toujours être libre). Le
-// même pseudo que le sien : rien à faire.
-func (s *Service) ChangerPseudo(c Courante, pCanon []byte) error {
+// (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris (le nouveau doit
+// toujours être libre). Le même pseudo canonique que le sien : seul le pseudo exact gardé change
+// (casse, séparateurs), sans compter comme un changement, sauf s'il est celui d'un banni.
+func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	pe, err := s.empreintePseudo(pCanon)
 	if err != nil {
 		return err
+	}
+	px, err := s.cles.EmpreinteExacte(exact)
+	if err != nil {
+		return ErrRequete
 	}
 	now := s.now()
 	return s.tx(func(tx *sql.Tx) error {
@@ -450,18 +487,25 @@ func (s *Service) ChangerPseudo(c Courante, pCanon []byte) error {
 			return ErrLimit{time.Unix(pj+PseudoEcart, 0).Sub(now)}
 		}
 		if pe != [32]byte{} && subtle.ConstantTimeCompare(actuel, pe[:]) == 1 {
-			return nil
+			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
+				if err == nil {
+					err = ErrPseudoPris
+				}
+				return err
+			}
+			_, err := tx.Exec(`UPDATE comptes SET p_exact=? WHERE h=?`, px[:], c.H[:])
+			return err
 		}
 		// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier.
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
 			return ErrLimit{heureSuivante(now)}
 		}
-		if pris, err := pseudoPrisTx(tx, pe); err != nil {
+		if pris, err := pseudoPrisTx(tx, pe, px); err != nil {
 			return err
 		} else if pris || pe == [32]byte{} {
 			return ErrPseudoPris
 		}
-		_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, pseudo_jour=? WHERE h=?`, pe[:], jourDe(now), c.H[:])
+		_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=? WHERE h=?`, pe[:], px[:], jourDe(now), c.H[:])
 		return err
 	})
 }

@@ -613,8 +613,20 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     for (const lang of ["fr", "en"] as const)
       for (const nom of ["confidentialite", "conditions"] as const)
         expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/peut être banni, définitivement : ses salons sont fermés et effacés, le compte est effacé/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/can be banned, permanently: its rooms are closed and erased, the account is erased/u);
+    // D42-61 : bannissement définitif, compte et salons supprimés, offre payante perdue sans
+    // remboursement (aussi à la suppression) ; plus de recours écrit dans les Conditions.
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est perdue, sans remboursement/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan \(Plus or Pro\) tied to that account is lost, with no refund/u);
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Supprimer votre compte arrête aussi l'offre payante \(Plus ou Pro\) rattachée au compte : elle est perdue, sans remboursement/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/Deleting your account also stops the paid plan \(Plus or Pro\) tied to it: it is lost, with no refund/u);
+    expect(bloc("conditions", "fr", "vente", true)).toMatch(/Compte supprimé ou banni : [^\n]*l'offre est perdue, sans remboursement/u);
+    expect(bloc("conditions", "en", "vente", true)).toMatch(/Account deleted or banned: [^\n]*the plan is lost, with no refund/u);
+    expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
+    for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/recours|appeal/iu);
+    // Pass rattaché au compte (D42-61), partages payants toujours anonymes.
+    expect(texte("confidentialite", "fr", true)).toMatch(/Si vous êtes connecté, votre offre payante est rattachée à votre compte[^\n]*rien ne relie un partage à un pass ni à un compte/u);
+    expect(texte("confidentialite", "en", true)).toMatch(/If you are signed in, your paid plan is tied to your account[^\n]*nothing links a share to a pass or to an account/u);
+    for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, true)).not.toMatch(/rien n'y relie le pass au compte|nothing there links the pass to the account/u);
     expect(bloc("confidentialite", "fr", "droits", true)).toMatch(/Avec un compte : la page Compte montre ce que nous gardons/u);
   });
 

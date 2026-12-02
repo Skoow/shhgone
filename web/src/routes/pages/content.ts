@@ -108,6 +108,10 @@ function avecCompte(blocks: Block[], ajout: { droits: string; bases: string[] })
         : b,
   );
 }
+/** Conditions de vente avec le compte : `ajout` à la fin de la liste « vente » (bannissement, D42-61). */
+function venteAvecCompte(blocks: Block[], ajout: string): Block[] {
+  return blocks.map((b) => (b.id === "vente" && b.list ? { ...b, list: [...b.list, ajout] } : b));
+}
 /** Signaler un abus avec le compte : un salon signalé par écrit peut aussi faire bannir son créateur. */
 function salonBanni(blocks: Block[], phrase: string): Block[] {
   return blocks.map((b) => (b.id === "salon" && b.list ? { ...b, list: [b.list[0]!, phrase] } : b));
@@ -1208,16 +1212,18 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "Pour créer un salon, un compte sans e-mail ni mot de passe, par passkey : votre téléphone (ou son gestionnaire de mots de passe) vous reconnaît. Depuis un ordinateur, la passkey est créée sur votre téléphone, par un QR code. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Pour chaque passkey, nous gardons sa clé publique, son identifiant, le mois de son ajout et si elle peut se synchroniser entre vos appareils ; jamais le modèle de votre gestionnaire. Avec l'identifiant tiré au hasard du compte, ce sont des données pseudonymes : elles ne disent pas qui vous êtes, mais restent des données personnelles.",
           "Votre clé de récupération ne quitte jamais votre appareil : le serveur garde seulement un code à sens unique tiré d'elle, qui retrouve le compte quand vous la tapez, et jamais de quoi ouvrir vos données.",
-          "Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique.",
+          "Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire. Pour vérifier qu'il est unique, une forme simplifiée de votre pseudo est aussi gardée, sous forme d'un code à sens unique ; et, pour qu'un compte banni ne puisse pas le reprendre, un code à sens unique du pseudo exact.",
           "Votre offre payée est dans un second coffre, chiffré de la même façon : nous ne pouvons pas la lire. Les deux coffres ne s'ouvrent qu'avec une de vos passkeys ou votre clé de récupération. Ce second coffre garde aussi « Mes partages » (liens de gestion de vos partages et de vos salons, liens d'invitation de vos salons, noms, tailles et échéances), pour les retrouver sur vos autres appareils ; jamais le lien d'un partage ni un mot de passe. Son écriture est retardée de 2 à 12 minutes, pour que son heure ne date pas vos partages.",
           "Sur cet appareil, le compte garde, chiffrés : votre session si vous cochez « Rester connecté », et le numéro de version de vos deux coffres, pour refuser qu'une version plus ancienne vous soit présentée plus tard. « Se déconnecter » efface tout cela.",
           // Conception du paiement §6.4 (28 novembre) : pass et compte séparés au serveur, liés sur l'appareil.
-          "Votre offre payée et votre compte restent séparés sur notre serveur : rien n'y relie le pass au compte. Sur vos appareils, l'offre rangée dans le compte le suit : elle part à la déconnexion et revient à la connexion. Supprimer le compte désactive d'abord l'offre sur notre serveur, puis supprime le compte et efface toutes les données du site sur cet appareil. Ces demandes se suivent de près : nous n'en gardons rien, mais quelqu'un qui observerait notre serveur en direct pourrait rapprocher, par l'heure, le pass et le compte.",
+          // compte/pass.go (D42-61, décision du propriétaire) : lien empreinte du pass → compte.
+          "Si vous êtes connecté, votre offre payante est rattachée à votre compte : notre serveur garde un code à sens unique tiré du pass, relié au compte (ni montant, ni date). Ce lien sert à arrêter l'offre si le compte est supprimé ou banni : elle est alors perdue, sans remboursement, puis le lien est effacé avec le compte. Les partages payants restent anonymes : les preuves anonymes qui les paient sont signées « en aveugle », et rien ne relie un partage à un pass ni à un compte. Notre serveur sait seulement combien de preuves le pass a demandées, et quand (au jour). Sur vos appareils, l'offre rangée dans le compte le suit : elle part à la déconnexion et revient à la connexion.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo (c'est le nom de la passkey). C'est leur traitement, selon leurs propres règles.",
           "Nous savons quels salons votre compte a créés, le temps de leur vie, pour pouvoir bannir un compte qui nuit ; jamais quels partages.",
           "Dates gardées au jour (création, ancienneté), dernière connexion au mois : aucune heure, aucune adresse IP, aucun nom d'appareil ni de passkey en clair.",
-          // compte/bannir.go (D42-60) : bannissement définitif, compte et salons effacés, entrée minimale gardée.
-          "Signalements : seulement leur catégorie, comptée en mémoire. Un bannissement est définitif : le compte banni et ses salons sont effacés aussitôt ; nous ne gardons que sa date, sa catégorie et des codes à sens unique de son pseudo et de ses passkeys, pour qu'ils ne puissent plus servir.",
+          // compte/bannir.go (D42-60, D42-61) : bannissement définitif, compte et salons effacés, entrée
+          // minimale gardée (passkeys : empreinte de l'identifiant et clé publique ; plus de pseudo).
+          "Signalements : seulement leur catégorie, comptée en mémoire. Un bannissement est définitif : le compte banni et ses salons sont effacés aussitôt ; nous ne gardons que sa date, sa catégorie et, pour chacune de ses passkeys, un code à sens unique de son identifiant et sa clé publique : elles ne peuvent plus servir à un compte, et qui se connecte avec l'une d'elles apprend que le compte a été banni. Un code à sens unique de son pseudo exact (majuscules comprises) est aussi gardé : ce pseudo exact ne peut plus être pris ; les pseudos qui lui ressemblent restent possibles.",
           "La base des comptes est sauvegardée chaque jour, chiffrée, chez un autre hébergeur ; chaque copie est effacée après 7 jours. Un compte supprimé peut donc rester jusqu'à 7 jours dans ces copies.",
           "Sans connexion pendant 13 mois, le compte est effacé, au plus tard au début du 14e mois. Nous ne pouvons pas vous prévenir : nous n'avons aucun moyen de vous joindre.",
         ],
@@ -1226,24 +1232,30 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment. Pour un recours contre un bannissement, écrivez-nous (page Contact).",
         bases: [
           "Compte : l'exécution du service (article 6.1.b). Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion.",
-          // compte/bannir.go (D42-60) : définitif, gardé après l'effacement du compte, levé seulement à la main (LeverBan).
-          "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs, et à empêcher le retour d'un compte banni (article 6.1.f). Définitifs : la date, la catégorie et les codes à sens unique du pseudo et des passkeys sont gardés tant que le bannissement n'est pas levé, même après l'effacement du compte.",
+          // compte/bannir.go (D42-60, D42-61) : définitif, gardé après l'effacement du compte, levé seulement à la main (LeverBan).
+          "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs, et à empêcher le retour d'un compte banni (article 6.1.f). Définitifs : la date, la catégorie, un code à sens unique du pseudo exact et, pour chaque passkey, un code à sens unique de son identifiant et sa clé publique sont gardés tant que le bannissement n'est pas levé, même après l'effacement du compte.",
         ],
       },
     ),
   }),
   conditions: (p) => ({
     ...p,
-    blocks: inserer(p.blocks, "Signalement", {
+    blocks: venteAvecCompte(
+      inserer(p.blocks, "Signalement", {
       id: "compte",
       h: "Compte",
       p: [
         "Un compte gratuit sert seulement à créer des salons ; partager, ouvrir un lien et rejoindre un salon restent sans compte. Il faut avoir au moins 15 ans.",
         "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
-        "Un compte qui crée des salons pour nuire peut être banni, définitivement : ses salons sont fermés et effacés, le compte est effacé, et son pseudo et ses passkeys ne peuvent plus servir à un compte. Un recours est possible en nous écrivant (page Contact).",
+        // compte/bannir.go, effacement.go, pass.go (D42-60, D42-61) : pass rattaché révoqué au bannissement et à la suppression.
+        "Un compte qui crée des salons pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
+        // compte/effacement.go (D42-61) : le pass rattaché est révoqué à la suppression aussi.
+        "Supprimer votre compte arrête aussi l'offre payante (Plus ou Pro) rattachée au compte : elle est perdue, sans remboursement.",
         "Un compte sans connexion pendant 13 mois est effacé, au plus tard au début du 14e mois.",
       ],
     }),
+    "Compte supprimé ou banni : si vous êtes connecté, l'offre est rattachée à votre compte. Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses salons sont supprimés et l'offre est perdue, sans remboursement.",
+    ),
   }),
   securite: (p) => ({
     ...p,
@@ -1286,14 +1298,14 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "To create a room, an account with neither email nor password, using a passkey: your phone (or its password manager) recognises you. From a computer, the passkey is created on your phone, through a QR code. We ask for no address, no phone number and no name.",
           "For each passkey, we keep its public key, its identifier, the month it was added and whether it can sync between your devices; never the model of your password manager. With the account's random identifier, this is pseudonymous data: it does not say who you are, but it is still personal data.",
           "Your recovery key never leaves your device: the server keeps only a one-way code derived from it, which finds the account when you type it, and never anything that opens your data.",
-          "Your nickname, your photo and your plan are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code.",
+          "Your nickname, your photo and your plan are encrypted on your devices: the service cannot read them. To check that your nickname is unique, a simplified form of it is also kept, as a one-way code; and, so that a banned account cannot take it again, a one-way code of the exact nickname.",
           "Your paid plan is in a second vault, encrypted the same way: we cannot read it. Both vaults only open with one of your passkeys or your recovery key. This second vault also keeps “My shares” (management links of your shares and rooms, invitation links of your rooms, names, sizes and deadlines), so you find them on your other devices; never a share's link or a password. It is written 2 to 12 minutes later, so its time doesn't date your shares.",
           "On this device, the account keeps, encrypted: your session if you tick “Stay signed in”, and the version number of your two vaults, so an older version cannot be presented to you later. “Sign out” erases all of it.",
-          "Your paid plan and your account stay separate on our server: nothing there links the pass to the account. On your devices, a plan kept in the account follows it: it leaves when you sign out and comes back when you sign in. Deleting the account first turns the plan off on our server, then deletes the account and erases all of the site's data on this device. These requests follow each other closely: we keep nothing of them, but someone watching our server live could match the pass and the account by their timing.",
+          "If you are signed in, your paid plan is tied to your account: our server keeps a one-way code derived from the pass, linked to the account (no amount, no date). This link is used to stop the plan if the account is deleted or banned: the plan is then lost, with no refund, and the link is erased with the account. Paid shares stay anonymous: the anonymous proofs that pay for them are signed “blind”, and nothing links a share to a pass or to an account. Our server only knows how many proofs the pass requested, and when (to the day). On your devices, a plan kept in the account follows it: it leaves when you sign out and comes back when you sign in.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname (it is the passkey's name). That is their processing, under their own rules.",
           "We know which rooms your account created, for as long as they live, so that an account that does harm can be banned; never which shares.",
           "Dates kept to the day (creation, seniority), last sign-in to the month: no time of day, no IP address, no readable device or passkey name.",
-          "Reports: only their category, counted in memory. A ban is permanent: the banned account and its rooms are erased at once; we keep only its date, its category and one-way codes of its nickname and passkeys, so that they can no longer be used.",
+          "Reports: only their category, counted in memory. A ban is permanent: the banned account and its rooms are erased at once; we keep only its date, its category and, for each of its passkeys, a one-way code of its identifier and its public key: they can no longer be used for an account, and whoever signs in with one of them is told that the account has been banned. A one-way code of its exact nickname (capital letters included) is also kept: that exact nickname can no longer be taken; nicknames that look like it remain possible.",
           "The accounts database is backed up every day, encrypted, with another host; each copy is erased after 7 days. A deleted account can therefore remain in these copies for up to 7 days.",
           "With no sign-in for 13 months, the account is erased, at the latest at the start of the 14th month. We cannot warn you: we have no way to reach you.",
         ],
@@ -1302,23 +1314,27 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time. To appeal against a ban, write to us (Contact page).",
         bases: [
           "Account: performance of the service (article 6.1.b). Kept until it is deleted, or erased at the latest at the start of the 14th month without sign-in.",
-          "Bans: our legitimate interest in protecting the service and its users, and in preventing a banned account from coming back (article 6.1.f). Permanent: the date, the category and the one-way codes of the nickname and passkeys are kept as long as the ban is not lifted, even after the account is erased.",
+          "Bans: our legitimate interest in protecting the service and its users, and in preventing a banned account from coming back (article 6.1.f). Permanent: the date, the category, a one-way code of the exact nickname and, for each passkey, a one-way code of its identifier and its public key are kept as long as the ban is not lifted, even after the account is erased.",
         ],
       },
     ),
   }),
   conditions: (p) => ({
     ...p,
-    blocks: inserer(p.blocks, "Reporting", {
+    blocks: venteAvecCompte(
+      inserer(p.blocks, "Reporting", {
       id: "compte",
       h: "Account",
       p: [
         "A free account is only used to create rooms; sharing, opening a link and joining a room need no account. You must be at least 15.",
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
-        "An account that creates rooms to do harm can be banned, permanently: its rooms are closed and erased, the account is erased, and its nickname and passkeys can no longer be used for an account. An appeal is possible by writing to us (Contact page).",
+        "An account that creates rooms to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
+        "Deleting your account also stops the paid plan (Plus or Pro) tied to it: it is lost, with no refund.",
         "An account with no sign-in for 13 months is erased, at the latest at the start of the 14th month.",
       ],
     }),
+    "Account deleted or banned: if you are signed in, the plan is tied to your account. If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its rooms are deleted and the plan is lost, with no refund.",
+    ),
   }),
   securite: (p) => ({
     ...p,

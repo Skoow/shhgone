@@ -114,6 +114,9 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
 	}
+	if !PseudoExactForme(nc.PExact) {
+		return [32]byte{}, [16]byte{}, ErrRequete
+	}
 	k := cleEtape(jeton)
 	// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier, par étape.
 	if !s.lim.AllowPseudoVerifier(k[:]) {
@@ -183,11 +186,24 @@ func (s *Service) passkeyDe(credID []byte) ([16]byte, Passkey, error) {
 	return h, p, err
 }
 
+// chercherConnexion : la passkey credID et son compte ; sinon une passkey bannie gardée avec sa
+// clé publique (banni vrai) ; sinon ErrIdentifiants.
+func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, bool, error) {
+	h, p, err := s.passkeyDe(credID)
+	if !errors.Is(err, ErrIdentifiants) {
+		return h, p, false, err
+	}
+	p, err = s.passkeyBannie(credID)
+	return [16]byte{}, p, err == nil, err
+}
+
 // ConnexionFin : connexion/fin. L'étape sert une fois, juste ou fausse. Passkey inconnue,
 // signature fausse, userHandle d'un autre compte, BE changé : ErrIdentifiants (même réponse),
 // compté dans les échecs de la connexion (20 par heure, 60 par /48). Juste : session, enveloppe
 // PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. Un compte banni a été effacé
-// (D42-60) : sa passkey est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
+// (D42-60) : sa passkey, gardée avec sa clé publique, reçoit ErrBanni après la vérification de sa
+// signature (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée
+// sans clé (schéma 8) est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
 func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies
@@ -206,7 +222,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 	if e == nil {
 		return Ouverture{}, ErrEtape
 	}
-	h, credID, n, err := s.wa.verifierAssertion(e.defi, credential, s.passkeyDe, nil, nil)
+	h, credID, n, err := s.wa.verifierAssertion(e.defi, credential, s.chercherConnexion, nil, nil)
 	if errors.Is(err, ErrIdentifiants) {
 		s.lim.NoterEchecConnexion(ip)
 		s.cpt.echecs.Add(1)

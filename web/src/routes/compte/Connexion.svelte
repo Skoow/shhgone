@@ -6,7 +6,8 @@
   // si elle n'ouvre pas les données sur cet appareil (pas de PRF, ou sortie PRF différente) et que
   // l'appareil n'en garde aucune clé, la clé de récupération est demandée UNE fois, avec la raison
   // (jamais de repli silencieux) ; l'enveloppe de la passkey est alors réparée.
-  // Compte banni : effacé au bannissement (D42-60) ; sa passkey n'ouvre plus aucun compte.
+  // Compte banni : effacé au bannissement (D42-60) ; sa passkey reçoit « banni » après vérification
+  // de sa signature (D42-61) : message clair (account.err.banni, erreurs.ts).
   // Sur ordinateur (décision du 25 novembre, conception §18) : le téléphone d'abord (QR du
   // navigateur, parcours « hybride »), puis « Utiliser une passkey de cet ordinateur » (« local »).
   // Le chemin qui a marché la dernière fois sur cet ordinateur (lu sur l'appareil, jamais envoyé ;

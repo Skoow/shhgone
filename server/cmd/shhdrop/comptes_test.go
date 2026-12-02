@@ -62,7 +62,7 @@ func TestSetupComptesActive(t *testing.T) {
 
 // SHH_COMPTES=0 : ni service, ni routes du compte.
 func TestBrancherComptesDesactive(t *testing.T) {
-	if err := brancherComptes(config.Config{}, nil, nil, nil); err != nil {
+	if err := brancherComptes(config.Config{}, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := salonsOf(config.Config{Salons: true}, nil, &comptes{}, api.Turn{}); s.Comptes != nil {
@@ -83,7 +83,7 @@ func TestBrancherComptesActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cpt.db.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil); err != nil || cpt.svc == nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, nil); err != nil || cpt.svc == nil {
 		t.Fatal(err)
 	}
 	if s := salonsOf(cfg, nil, cpt, api.Turn{}); s.Comptes != cpt.svc {
@@ -120,7 +120,7 @@ func TestBrancherComptesSalons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := brancherComptes(cfg, cpt, lim, sm); err != nil {
+	if err := brancherComptes(cfg, cpt, lim, sm, nil); err != nil {
 		t.Fatal(err)
 	}
 	h := [16]byte{7}

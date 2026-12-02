@@ -52,7 +52,7 @@ func TestSuppressionEfface(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pseudo libre aussitôt.
-	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea")); err != nil || !libre {
+	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte("lea")); err != nil || !libre {
 		t.Fatal("pseudo encore pris :", err)
 	}
 	b.db.Close()

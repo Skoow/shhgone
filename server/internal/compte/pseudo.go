@@ -135,3 +135,35 @@ func (c Cles) EmpreintePseudo(pCanon []byte) ([32]byte, error) {
 	}
 	return empreinte(c.Pseudo[:], "pseudo", pCanon), nil
 }
+
+// PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur, D42-47) :
+// 2 à 24 caractères A-Z, a-z, 0-9, « - » et « _ », un séparateur ni au début, ni à la fin, ni
+// deux à la suite. Le serveur ne recalcule ni la règle Unicode ni le canon : il ne fait que
+// borner ce qu'il hache.
+func PseudoExactForme(p []byte) bool {
+	if len(p) < pseudoCanonMin || len(p) > 24 {
+		return false
+	}
+	sep := func(b byte) bool { return b == '-' || b == '_' }
+	for i, b := range p {
+		alnum := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+		if !alnum && !sep(b) {
+			return false
+		}
+		if sep(b) && (i == 0 || i == len(p)-1 || sep(p[i-1])) {
+			return false
+		}
+	}
+	return true
+}
+
+// EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché),
+// casse comprise (D42-61) : seul ce pseudo exact d'un compte banni reste indisponible, jamais
+// ses sosies (« Lea » banni : « lea » et « LEA » restent possibles). Forme fausse :
+// ErrPseudoCanon. Jamais le pseudo en clair sur le disque.
+func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
+	if !PseudoExactForme(p) {
+		return [32]byte{}, ErrPseudoCanon
+	}
+	return empreinte(c.Pseudo[:], "pseudo-exact", p), nil
+}

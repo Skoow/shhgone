@@ -685,7 +685,7 @@ function ligneBanni(b) {
   const outils = el('div', undefined, 'outils');
   const lever = el('button', 'Lever le bannissement', 'detruire');
   lever.type = 'button';
-  confirmer(lever, 'lever (pseudo et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
+  confirmer(lever, 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
     const r = await envoyer('POST', '/api/banned/action', { id: b.id, action: 'lever' });
     if (!r) return;
     const res = $('bannis-resultat');

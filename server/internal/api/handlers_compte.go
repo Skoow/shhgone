@@ -11,6 +11,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // Routes du compte (conception du compte §8.6, §21.6.2 ; conception du compte par passkey §6.4),
@@ -60,6 +61,7 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/username/check", a.pseudoVerifier)
 	mux.HandleFunc("POST /api/account/username", a.pseudo)
 	mux.HandleFunc("POST /api/account/username/available", a.pseudoInvite)
+	mux.HandleFunc("POST /api/account/pass", a.lierPass)
 	mux.HandleFunc("GET /api/account", a.etat)
 	mux.HandleFunc("GET /api/account/export", a.export)
 	mux.HandleFunc("POST /api/account/delete", a.supprimer)
@@ -86,6 +88,9 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusUnauthorized, "session")
 	case errors.Is(err, compte.ErrIdentifiants):
 		writeErr(w, http.StatusForbidden, "identifiants")
+	case errors.Is(err, compte.ErrBanni):
+		// Connexion par une passkey d'un compte banni, signature vérifiée (D42-61).
+		writeErr(w, http.StatusForbidden, "banni")
 	case errors.Is(err, compte.ErrRecent):
 		writeErr(w, http.StatusForbidden, "recent")
 	case errors.Is(err, compte.ErrEtape):
@@ -453,11 +458,13 @@ func (a compteAPI) ecrireCoffre(sorte compte.Coffre) http.HandlerFunc {
 	}
 }
 
-// pseudoVerifier : { p_canon } avec une session, ou { etape, p_canon } pendant l'inscription.
+// pseudoVerifier : { p_canon, pseudo } avec une session, ou { etape, p_canon, pseudo } pendant
+// l'inscription. pseudo : le pseudo exact affiché (D42-61), pour refuser le pseudo exact d'un banni.
 func (a compteAPI) pseudoVerifier(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Etape  *string `json:"etape"`
 		PCanon string  `json:"p_canon"`
+		Pseudo string  `json:"pseudo"`
 	}
 	var c compte.Courante
 	var err error
@@ -476,10 +483,10 @@ func (a compteAPI) pseudoVerifier(w http.ResponseWriter, r *http.Request) {
 	case b.Etape != nil:
 		var e [32]byte
 		if e, err = b32(*b.Etape); err == nil {
-			libre, err = a.c.PseudoVerifierEtape(e, []byte(b.PCanon))
+			libre, err = a.c.PseudoVerifierEtape(e, []byte(b.PCanon), []byte(b.Pseudo))
 		}
 	case c.H != [16]byte{}:
-		libre, err = a.c.PseudoVerifier(c, []byte(b.PCanon))
+		libre, err = a.c.PseudoVerifier(c, []byte(b.PCanon), []byte(b.Pseudo))
 	default:
 		err = compte.ErrSession
 	}
@@ -492,16 +499,17 @@ func (a compteAPI) pseudoVerifier(w http.ResponseWriter, r *http.Request) {
 	}{libre})
 }
 
-// pseudoInvite : { p_canon } → { libre }, pour l'invité d'un salon (sans compte ni salon).
+// pseudoInvite : { p_canon, pseudo } → { libre }, pour l'invité d'un salon (sans compte ni salon).
 func (a compteAPI) pseudoInvite(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		PCanon string `json:"p_canon"`
+		Pseudo string `json:"pseudo"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
 		return
 	}
-	libre, err := a.c.PseudoVerifierInvite(ipOf(r), []byte(b.PCanon))
+	libre, err := a.c.PseudoVerifierInvite(ipOf(r), []byte(b.PCanon), []byte(b.Pseudo))
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -519,12 +527,46 @@ func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		PCanon string `json:"p_canon"`
+		Pseudo string `json:"pseudo"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
 		return
 	}
-	if err := a.c.ChangerPseudo(c, []byte(b.PCanon)); err != nil {
+	if err := a.c.ChangerPseudo(c, []byte(b.PCanon), []byte(b.Pseudo)); err != nil {
+		failCompte(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// lierPass : { pass } (P en base64url, 43 caractères) avec une session : le pass détenu par cet
+// appareil est rattaché au compte (D42-61), pour être révoqué si le compte est banni. Pass
+// inconnu du paiement : 404 not_found, rien n'est gardé. Seule l'empreinte Q est gardée.
+func (a compteAPI) lierPass(w http.ResponseWriter, r *http.Request) {
+	c, err := a.session(r)
+	if err != nil {
+		failCompte(w, err)
+		return
+	}
+	var b struct {
+		Pass string `json:"pass"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failCompte(w, err)
+		return
+	}
+	p, err := paiement.PassDe(b.Pass)
+	if err != nil {
+		failCompte(w, errBadRequest)
+		return
+	}
+	q := p.Empreinte()
+	clear(p[:])
+	if err := a.c.LierPass(c, q); err != nil {
+		if errors.Is(err, compte.ErrPassInconnu) {
+			err = compte.ErrEtape
+		}
 		failCompte(w, err)
 		return
 	}

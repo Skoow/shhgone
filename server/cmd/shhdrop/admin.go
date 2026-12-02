@@ -18,6 +18,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -269,8 +270,21 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	if now == nil {
 		now = time.Now
 	}
+	// Pass rattachés au compte (D42-61) : révoqués dans paiements.db, si elle existe (paiement
+	// jamais activé : aucun pass à révoquer).
+	var revoquerPass func(q [32]byte) error
+	if cp := filepath.Join(dir, "paiements.db"); args[0] == "bannir" {
+		if fi, err := os.Stat(cp); err == nil && fi.Mode().IsRegular() {
+			pdb, err := paiement.OuvrirBase(cp)
+			if err != nil {
+				return fail(err)
+			}
+			defer pdb.Close()
+			revoquerPass = func(q [32]byte) error { return paiement.RevoquerEmpreinteBase(pdb, now, q) }
+		}
+	}
 	cs, err := compte.NewService(compte.Config{DB: cdb, Cles: cles, Limites: limits.New(now), Now: now,
-		Max: max(1, cfg.ComptesMax),
+		Max: max(1, cfg.ComptesMax), RevoquerPass: revoquerPass,
 		FermerSalons: func(h [16]byte) (int, error) {
 			if err := store.RequireCurrent(svc.DB); err != nil {
 				return 0, err
@@ -370,7 +384,7 @@ func bannisCmd(cs *compte.Service, action, id, dir string, stdout, stderr io.Wri
 		return fail(err)
 	}
 	fmt.Fprintln(stdout, "avant :", etatBan(avant))
-	fmt.Fprintf(stdout, "après : levé (pseudo et passkeys de nouveau disponibles ; le compte effacé ne revient pas) (%s)\n", dir)
+	fmt.Fprintf(stdout, "après : levé (pseudo exact et passkeys de nouveau disponibles ; le compte effacé ne revient pas) (%s)\n", dir)
 	return 0
 }
 

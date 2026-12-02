@@ -338,10 +338,32 @@ func (s *Service) EtatDe(p Pass) (Etat, error) {
 // RevoquerPorteur : le porteur de p révoque son pass (suppression du compte, conception §5.6) :
 // `revoque` = 1, réserve vidée, `fin_jour` ramenée à aujourd'hui ; sa commande payée passe
 // « révoquée ». Pass inconnu ou déjà
-// révoqué : rien, sans erreur (réponse neutre). Aucun remboursement. Rien ne relie ce pass à un
-// compte.
+// révoqué : rien, sans erreur (réponse neutre). Aucun remboursement.
 func (s *Service) RevoquerPorteur(p Pass) error {
-	q := p.Empreinte()
+	return s.RevoquerEmpreinte(p.Empreinte())
+}
+
+// Connu : un pass d'empreinte q existe (payé ou offert, révoqué ou non), pour le rattacher à un
+// compte (D42-61). Une commande seulement en attente n'est pas un pass.
+func (s *Service) Connu(q [32]byte) (bool, error) {
+	var x int
+	err := s.db.QueryRow(`SELECT 1 FROM passes WHERE q=?`, q[:]).Scan(&x)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// RevoquerEmpreinteBase : RevoquerEmpreinte sur une base ouverte hors du serveur (shhdrop admin
+// bannir -).
+func RevoquerEmpreinteBase(db *sql.DB, now func() time.Time, q [32]byte) error {
+	return (&Service{db: db, now: now}).RevoquerEmpreinte(q)
+}
+
+// RevoquerEmpreinte : comme RevoquerPorteur, par l'empreinte du pass : bannissement du compte
+// auquel le pass est rattaché (D42-61). Plus de jetons émis, plus de droits ; ceux déjà émis
+// meurent au plus tard le surlendemain (jour de leur clé et lendemain).
+func (s *Service) RevoquerEmpreinte(q [32]byte) error {
 	auj := jourDe(s.now())
 	tx, err := s.db.Begin()
 	if err != nil {

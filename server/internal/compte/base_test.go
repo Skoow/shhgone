@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 func ouvrir(t *testing.T) (*sql.DB, string) {
@@ -47,24 +49,33 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 // signatures WebAuthn (refus d'un compteur qui recule, demande de l'audit du 25 novembre).
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
-	const wantMaster = "index:bannis_p_empreinte,index:bannis_passkeys_id,index:comptes_p_empreinte,index:comptes_v_r," +
-		"index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys,table:comptes," +
-		"table:enveloppes,table:passkeys,table:sessions"
+	const wantMaster = "index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_empreinte,index:comptes_pass_h," +
+		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys," +
+		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:sessions"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_empreinte:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,blob_profil:BLOB,gen_profil:INTEGER," +
-			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,compte_des:INTEGER,vu_mois:INTEGER",
+			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,compte_des:INTEGER,vu_mois:INTEGER,p_exact:BLOB",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
 			"par_recup:INTEGER,cred:BLOB",
-		"bannis":          "id:BLOB,p_empreinte:BLOB,debut_jour:INTEGER,motif:INTEGER,salons_fermes:INTEGER",
-		"bannis_passkeys": "cred_e:BLOB,id:BLOB",
+		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,salons_fermes:INTEGER,p_exact:BLOB",
+		"comptes_pass":    "q:BLOB,h:BLOB",
+		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
 		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon"}
+	// Bannissements : ni h, ni pseudo ni empreinte de pseudo (D42-61), ni identifiant de passkey en clair.
+	for _, table := range []string{"bannis", "bannis_passkeys"} {
+		for _, n := range []string{"h", "p_empreinte", "cred_id"} {
+			if colonne(db, table, n) {
+				t.Errorf("%s.%s : colonne interdite", table, n)
+			}
+		}
+	}
 	for table, w := range want {
 		got := strings.Join(lignes(t, db, `SELECT name || ':' || type FROM pragma_table_info(?) ORDER BY cid`, table), ",")
 		if got != w {
@@ -82,7 +93,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "8" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "9" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -95,7 +106,7 @@ func TestSchemaComptes(t *testing.T) {
 
 func TestComptesWithoutRowid(t *testing.T) {
 	db, _ := ouvrir(t)
-	for _, table := range []string{"comptes", "passkeys", "sessions", "bannis", "bannis_passkeys"} {
+	for _, table := range []string{"comptes", "passkeys", "sessions", "bannis", "bannis_passkeys", "comptes_pass"} {
 		var v int
 		if err := db.QueryRow("SELECT rowid FROM " + table).Scan(&v); err == nil || !strings.Contains(err.Error(), "rowid") {
 			t.Errorf("%s a un rowid : %v", table, err)
@@ -300,12 +311,12 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 		t.Error("étiquette NULL refusée :", err)
 	}
 	insB := func(v ...string) error {
-		_, err := db.Exec(`INSERT INTO bannis(id,p_empreinte,debut_jour,motif,salons_fermes) VALUES(` +
+		_, err := db.Exec(`INSERT INTO bannis(id,debut_jour,motif,salons_fermes) VALUES(` +
 			strings.Join(v, ",") + `)`)
 		return err
 	}
-	okB := []string{"x'0102030405060708'", "randomblob(32)", itoa(jour), "10", "0"}
-	for i, bad := range []string{"randomblob(9)", "randomblob(31)", itoa(jour + 1), "0", "-1"} {
+	okB := []string{"x'0102030405060708'", itoa(jour), "10", "0"}
+	for i, bad := range []string{"randomblob(9)", itoa(jour + 1), "0", "-1"} {
 		v := append([]string(nil), okB...)
 		v[i] = bad
 		if err := insB(v...); err == nil {
@@ -313,21 +324,35 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 		}
 	}
 	v = append([]string(nil), okB...)
-	v[3] = "11"
+	v[2] = "11"
 	if err := insB(v...); err == nil {
 		t.Error("motif 11 accepté")
 	}
 	if err := insB(okB...); err != nil {
 		t.Fatal("bannissement valide refusé :", err)
 	}
-	insP := func(e, id string) error {
-		_, err := db.Exec(`INSERT INTO bannis_passkeys(cred_e,id) VALUES(` + e + `,` + id + `)`)
+	insP := func(e, id string, cle ...string) error {
+		if cle == nil {
+			cle = []string{"NULL", "NULL", "NULL"}
+		}
+		_, err := db.Exec(`INSERT INTO bannis_passkeys(cred_e,id,cle_pub,alg,be) VALUES(` + e + `,` + id + `,` +
+			strings.Join(cle, ",") + `)`)
 		return err
 	}
 	if insP("randomblob(31)", "x'0102030405060708'") == nil || insP("randomblob(32)", "x'0807060504030201'") == nil {
 		t.Error("bannis_passkeys : empreinte courte ou bannissement inconnu acceptés")
 	}
+	// Clé publique, algorithme et BE : tous les trois ou aucun ; mêmes bornes que passkeys.
+	for _, bad := range [][]string{{"x'01'", "NULL", "NULL"}, {"NULL", "-7", "1"}, {"x'01'", "-7", "NULL"},
+		{"x''", "-7", "1"}, {"randomblob(1025)", "-7", "1"}, {"x'01'", "-35", "1"}, {"x'01'", "-7", "2"}} {
+		if insP("randomblob(32)", "x'0102030405060708'", bad...) == nil {
+			t.Errorf("bannis_passkeys : %v accepté", bad)
+		}
+	}
 	if err := insP("randomblob(32)", "x'0102030405060708'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := insP("randomblob(32)", "x'0102030405060708'", "randomblob(77)", "-8", "0"); err != nil {
 		t.Fatal(err)
 	}
 	// Compte supprimé : ses sessions avec lui ; les bannissements ne lui sont pas liés.
@@ -362,7 +387,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=9`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=10`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -435,7 +460,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "8" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -488,7 +513,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "8" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -533,7 +558,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "8" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -576,14 +601,15 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "8" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
 		t.Fatal(v)
 	}
 }
 
-// Version 7 → 8 (D42-60) : bannissements échus et suspendus effacés ; actifs rendus définitifs
-// (empreinte du pseudo, empreintes des passkeys), leur compte effacé (passkeys, enveloppes,
-// sessions) ; les autres comptes intacts.
+// Version 7 → 9 (D42-60, D42-61) : bannissements échus et suspendus effacés ; actifs rendus
+// définitifs (passkeys : empreinte, clé publique, algorithme, BE ; plus d'empreinte de pseudo),
+// leur compte effacé (passkeys, enveloppes, sessions) ; les autres comptes intacts ; schéma
+// identique à celui d'une base neuve.
 func TestMigrationBannisDefinitifs(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "comptes.db")
 	db, err := OuvrirBase(p)
@@ -624,18 +650,22 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 	db.Close()
 	db, err = OuvrirBase(p)
 	if err != nil {
-		t.Fatal("migration 7 → 8 :", err)
+		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "8" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
 		t.Fatal(v)
 	}
-	got := lignes(t, db, `SELECT hex(id) || ' ' || hex(p_empreinte) || ' ' || motif || ' ' || salons_fermes FROM bannis`)
-	if len(got) != 1 || got[0] != "0001010101010101 "+strings.Repeat("01", 32)+" 6 2" {
+	if got := schemaTexte(t, db); got != schemaNeuf(t) {
+		t.Fatalf("schéma migré :\n%s\nneuve :\n%s", got, schemaNeuf(t))
+	}
+	got := lignes(t, db, `SELECT hex(id) || ' ' || debut_jour || ' ' || motif || ' ' || salons_fermes FROM bannis`)
+	if len(got) != 1 || got[0] != "0001010101010101 "+strconv.FormatInt(auj-10*jourS, 10)+" 6 2" {
 		t.Fatal(got)
 	}
 	e := empreinteCred([]byte{0, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9})
-	if n := lignes(t, db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=? AND id=x'0001010101010101'`, e[:]); n[0] != "1" ||
+	if n := lignes(t, db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=? AND id=x'0001010101010101'
+		AND cle_pub=x'01' AND alg=-7 AND be=1`, e[:]); n[0] != "1" ||
 		lignes(t, db, `SELECT count(*) FROM bannis_passkeys`)[0] != "1" {
 		t.Fatal("empreintes de passkeys :", n)
 	}
@@ -648,6 +678,110 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		}
 		if n := lignes(t, db, `SELECT count(*) FROM `+table); n[0] != "3" {
 			t.Errorf("%s des autres comptes : %v", table, n)
+		}
+	}
+}
+
+// schemaTexte : le texte exact du schéma (tables et index), pour comparer une base migrée à une
+// base neuve.
+func schemaTexte(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	return strings.Join(lignes(t, db, `SELECT type || ':' || name || ':' || coalesce(sql,'') FROM sqlite_master ORDER BY name`), "\n")
+}
+
+// schemaSauf : schemaTexte sans la table nom.
+func schemaSauf(t *testing.T, db *sql.DB, nom string) string {
+	t.Helper()
+	return strings.Join(lignes(t, db, `SELECT type || ':' || name || ':' || coalesce(sql,'') FROM sqlite_master
+		WHERE name<>? ORDER BY name`, nom), "\n")
+}
+
+func schemaNeuf(t *testing.T) string {
+	t.Helper()
+	db, _ := ouvrir(t)
+	return schemaTexte(t, db)
+}
+
+// Version 8 → 9 (D42-61) : l'empreinte du pseudo quitte les bannissements (colonne et index
+// retirés, valeur absente des fichiers : le pseudo d'un banni redevient libre) ; bannissements et
+// empreintes de passkeys gardés, sans clé publique (le compte est déjà effacé) : toujours refusées
+// à l'inscription, jamais « banni » à la connexion ; schéma identique à celui d'une base neuve ;
+// rejouée sans erreur.
+func TestMigrationBannisSansPseudo(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pe := []byte(strings.Repeat("Empreinte-Pseudo", 2)) // 32 octets, reconnaissables dans les fichiers
+	cred := []byte("identifiant-de-passkey-bannie")
+	e := empreinteCred(cred)
+	for _, q := range []string{`DROP TABLE bannis_passkeys`, `DROP TABLE bannis`,
+		`CREATE TABLE bannis(id BLOB PRIMARY KEY CHECK(typeof(id)='blob' AND length(id)=8),
+			p_empreinte BLOB NOT NULL CHECK(typeof(p_empreinte)='blob' AND length(p_empreinte)=32),
+			debut_jour INTEGER NOT NULL, motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 10),
+			salons_fermes INTEGER NOT NULL) WITHOUT ROWID`,
+		`CREATE INDEX bannis_p_empreinte ON bannis(p_empreinte)`,
+		`CREATE TABLE bannis_passkeys(cred_e BLOB PRIMARY KEY, id BLOB NOT NULL REFERENCES bannis(id) ON DELETE CASCADE) WITHOUT ROWID`,
+		`CREATE INDEX bannis_passkeys_id ON bannis_passkeys(id)`, `DROP TABLE comptes_pass`,
+		`ALTER TABLE comptes DROP COLUMN p_exact`, `PRAGMA user_version=8`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO bannis VALUES(x'0102030405060708',?,?,4,3)`, pe, jour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO bannis_passkeys VALUES(?,x'0102030405060708')`, e[:]); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	neuve, _ := ouvrir(t)
+	wantSauf := schemaSauf(t, neuve, "comptes")
+	for range 2 {
+		db, err := OuvrirBase(p)
+		if err != nil {
+			t.Fatal("migration 8 → 9 :", err)
+		}
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "9" {
+			t.Fatal(v)
+		}
+		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
+		if got := schemaSauf(t, db, "comptes"); got != wantSauf {
+			t.Fatalf("schéma migré :\n%s\nneuve :\n%s", got, wantSauf)
+		}
+		if !colonne(db, "comptes", "p_exact") {
+			t.Fatal("comptes.p_exact absente")
+		}
+		if got := lignes(t, db, `SELECT hex(id) || ' ' || debut_jour || ' ' || motif || ' ' || salons_fermes || ' ' || (p_exact IS NULL) FROM bannis`); len(got) != 1 ||
+			got[0] != "0102030405060708 "+itoa(jour)+" 4 3 1" {
+			t.Fatal(got)
+		}
+		if n := lignes(t, db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=? AND id=x'0102030405060708'
+			AND cle_pub IS NULL AND alg IS NULL AND be IS NULL`, e[:]); n[0] != "1" {
+			t.Fatal("empreinte de passkey :", n)
+		}
+		s, err := NewService(Config{DB: db, Cles: clesTest(1), Limites: limits.New(time.Now), Max: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.passkeyBannie(cred); !errors.Is(err, ErrIdentifiants) {
+			t.Fatal("passkey bannie sans clé :", err)
+		}
+		if err := s.tx(func(tx *sql.Tx) error {
+			b, err := credBannieTx(tx, cred)
+			if err == nil && !b {
+				err = errors.New("passkey bannie oubliée")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+	}
+	for _, f := range []string{p, p + "-wal"} {
+		if c, err := os.ReadFile(f); err == nil && strings.Contains(string(c), string(pe)) {
+			t.Fatalf("%s garde l'empreinte du pseudo", filepath.Base(f))
 		}
 	}
 }

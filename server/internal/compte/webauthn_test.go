@@ -71,11 +71,11 @@ func connexion(c *Ceremonies, a *webauthntest.Authentificateur, p *webauthntest.
 	if modifier != nil {
 		rep = modifier(rep)
 	}
-	return c.finAssertion(sd, rep, func(id []byte) ([16]byte, Passkey, error) {
+	return c.finAssertion(sd, rep, func(id []byte) ([16]byte, Passkey, bool, error) {
 		if !bytes.Equal(id, pk.CredID) {
-			return [16]byte{}, Passkey{}, ErrIdentifiants
+			return [16]byte{}, Passkey{}, false, ErrIdentifiants
 		}
-		return h, pk, nil
+		return h, pk, false, nil
 	}, nil, nil)
 }
 
@@ -110,7 +110,7 @@ func TestCeremoniesParAlgorithme(t *testing.T) {
 		pk.SignCount, p.Compteur = 5, 5
 		opts, sd, _ := c.debutAssertion(nil, nil)
 		rep, _ := a.Obtenir(opts, origineTest, p)
-		if _, _, n, err := c.verifierAssertion(sd, rep, func([]byte) ([16]byte, Passkey, error) { return h, pk, nil }, nil, nil); err != nil || n != 6 {
+		if _, _, n, err := c.verifierAssertion(sd, rep, func([]byte) ([16]byte, Passkey, bool, error) { return h, pk, false, nil }, nil, nil); err != nil || n != 6 {
 			t.Fatal("compteur qui progresse :", n, err)
 		}
 		for _, recu := range []uint32{4, 3, math.MaxUint32} { // signatures 5, 4 et 0
@@ -317,11 +317,11 @@ func TestConnexionRefusee(t *testing.T) {
 			if err != nil {
 				return [16]byte{}, nil, err
 			}
-			return c.finAssertion(sd, rep, func(id []byte) ([16]byte, Passkey, error) {
+			return c.finAssertion(sd, rep, func(id []byte) ([16]byte, Passkey, bool, error) {
 				if !bytes.Equal(id, pk.CredID) {
-					return [16]byte{}, Passkey{}, ErrIdentifiants
+					return [16]byte{}, Passkey{}, false, ErrIdentifiants
 				}
-				return h, pk, nil
+				return h, pk, false, nil
 			}, nil, nil)
 		}
 	}
@@ -352,7 +352,7 @@ func TestConnexionRefusee(t *testing.T) {
 		opts, _, _ := c.debutAssertion(nil, nil)
 		_, sd2, _ := c.debutAssertion(nil, nil)
 		rep, _ := a.Obtenir(opts, origineTest, p)
-		return c.finAssertion(sd2, rep, func([]byte) ([16]byte, Passkey, error) { return h, pk, nil }, nil, nil)
+		return c.finAssertion(sd2, rep, func([]byte) ([16]byte, Passkey, bool, error) { return h, pk, false, nil }, nil, nil)
 	})
 	// Réauthentification (passkeys du compte nommées) : une passkey d'un autre compte refusée.
 	autre := webauthntest.Nouveau(webauthntest.EdDSA)

@@ -324,8 +324,9 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 
 // brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
 // limiteur de l'API. sm (SHH_SALONS=1, sinon nil) : crochets des salons du
-// compte (fermeture, nombre, liste, destruction).
-func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *salon.Manager) error {
+// compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
+// pass rattachés au compte (pass connu, révocation au bannissement ; D42-61).
+func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *salon.Manager, pai *paiements) error {
 	if cfg.Comptes && cpt != nil {
 		wa, err := compte.NouvellesCeremonies(cfg.Origin, cfg.WebAuthnOriginesApps)
 		if err != nil {
@@ -335,6 +336,9 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			Jour: cfg.ComptesJour}
 		if sm != nil {
 			api.BrancherSalonsDuCompte(&cc, sm)
+		}
+		if pai != nil {
+			cc.PassConnu, cc.RevoquerPass = pai.svc.Connu, pai.svc.RevoquerEmpreinte
 		}
 		svc, err := compte.NewService(cc)
 		if err != nil {
@@ -453,16 +457,17 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := brancherComptes(cfg, cpt, lim, sm); err != nil {
-		return err
-	}
-	// Paiement (SHH_PAIEMENT=1) : base à part ouverte et clé OxaPay lue (si posée, D42-54) avant l'écoute.
+	// Paiement (SHH_PAIEMENT=1) : base à part ouverte et clé OxaPay lue (si posée, D42-54) avant
+	// l'écoute, et avant le service du compte, qui en reçoit les crochets des pass (D42-61).
 	pai, err := setupPaiement(cfg)
 	if err != nil {
 		return err
 	}
 	if pai != nil {
 		defer pai.db.Close()
+	}
+	if err := brancherComptes(cfg, cpt, lim, sm, pai); err != nil {
+		return err
 	}
 	// Vidage du WAL au démarrage, APRÈS les purges (partages : PurgeAtStart et Reconcile ;
 	// salons : PurgerAuDemarrage) et avant l'écoute : ni un -wal laissé par un arrêt brutal ni

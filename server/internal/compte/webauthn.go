@@ -252,8 +252,9 @@ func (c *Ceremonies) finCreation(h [16]byte, sd *defi, reponse []byte) (Passkey,
 	return out, nil
 }
 
-// chercheur : la passkey cred_id et son compte, ou ErrIdentifiants.
-type chercheur func(credID []byte) ([16]byte, Passkey, error)
+// chercheur : la passkey cred_id et son compte, ou ErrIdentifiants ; banni : passkey d'un compte
+// banni (compte effacé, h inconnu : seule sa signature est vérifiée, puis ErrBanni).
+type chercheur func(credID []byte) (h [16]byte, p Passkey, banni bool, err error)
 
 // verifierAssertion : réponse de navigator.credentials.get vérifiée. h nul : connexion découvrable
 // (le userHandle doit être le h de la passkey) ; sinon le compte h (reauth : passkey de ce
@@ -261,7 +262,9 @@ type chercheur func(credID []byte) ([16]byte, Passkey, error)
 // (Service.noterCompteur). Compteur qui ne progresse pas alors que la passkey en tient un (gardé
 // ou reçu non nul : clone possible, WebAuthn §6.1.1) : refus. Passkey synchronisée (compteur
 // toujours 0) : jamais refusée pour cela. Toute erreur de vérification : ErrIdentifiants (même
-// réponse, conception §6.4).
+// réponse, conception §6.4). Passkey d'un compte banni (chercheur) : ErrBanni, seulement après
+// la vérification complète de la signature avec sa clé publique gardée (D42-61) : sans la passkey,
+// on ne peut pas apprendre qu'un identifiant a été banni.
 func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche chercheur, h *[16]byte, permises []Passkey) ([16]byte, []byte, uint32, error) {
 	p, err := protocol.ParseCredentialRequestResponseBytes(reponse)
 	if err != nil {
@@ -272,10 +275,19 @@ func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche cherche
 	}
 	var trouve [16]byte
 	var cr *webauthn.Credential
+	banni := false
 	if h == nil {
 		cr, err = c.w.ValidateDiscoverableLogin(func(rawID, userHandle []byte) (webauthn.User, error) {
-			hh, pk, err := cherche(rawID)
-			if err != nil || !bytes.Equal(userHandle, hh[:]) {
+			hh, pk, b, err := cherche(rawID)
+			if err != nil {
+				return nil, ErrIdentifiants
+			}
+			if b {
+				// Compte effacé : son h n'est plus gardé, le userHandle reçu est pris tel quel.
+				banni = true
+				return utilisateur{h: bytes.Clone(userHandle), pk: []webauthn.Credential{credentialDe(pk)}}, nil
+			}
+			if !bytes.Equal(userHandle, hh[:]) {
 				return nil, ErrIdentifiants
 			}
 			trouve = hh
@@ -293,6 +305,9 @@ func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche cherche
 	// compteur gardé, sauf s'ils valent 0 tous les deux.
 	if err != nil || cr == nil || cr.Authenticator.CloneWarning {
 		return [16]byte{}, nil, 0, ErrIdentifiants
+	}
+	if banni {
+		return [16]byte{}, nil, 0, ErrBanni
 	}
 	return trouve, bytes.Clone(p.RawID), cr.Authenticator.SignCount, nil
 }

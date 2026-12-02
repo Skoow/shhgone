@@ -94,7 +94,11 @@ func canonTest(p string) string {
 
 // nouveauCompteTest : ce que l'appareil enverrait (v_r, Env_r, coffres au palier 4 Kio).
 func nouveauCompteTest(pseudo string) NouveauCompte {
-	nc := NouveauCompte{PCanon: []byte(canonTest(pseudo)), VR: alea32(),
+	exact := pseudo
+	if len(exact) == 1 {
+		exact += "x"
+	}
+	nc := NouveauCompte{PCanon: []byte(canonTest(pseudo)), PExact: []byte(exact), VR: alea32(),
 		BlobProfil: coffreTest("SHH-PROF1", 1, 4096), BlobPrive: coffreTest("SHH-ACCT1", 1, 4096)}
 	rand.Read(nc.EnvR[:])
 	return nc

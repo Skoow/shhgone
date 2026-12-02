@@ -157,9 +157,24 @@ test("inscription, déconnexion, connexion en un clic ; session oubliée au rech
   // (couvert par source-rules.test.ts) ; ici, aucune requête ne porte une sortie PRF ni la clé.
   const prf = await sortiesPrf(page);
   expect(prf.length).toBeGreaterThanOrEqual(3);
+  // Le pseudo exact ne part que dans le champ `pseudo` des requêtes du pseudo et de l'inscription
+  // (blocage du pseudo exact d'un banni, D42-61 : le serveur n'en garde qu'un HMAC), jamais ailleurs.
+  const sansChampPseudo = (b: string) => {
+    try {
+      const o = JSON.parse(b) as Record<string, unknown>;
+      if (o && typeof o === "object" && "pseudo" in o) {
+        expect(o.pseudo).toBe(pseudo);
+        delete o.pseudo;
+        return JSON.stringify(o);
+      }
+    } catch {
+      // corps non JSON : tel quel
+    }
+    return b;
+  };
   for (const r of requetes) {
     expect(r.body, r.url).not.toMatch(/"results"|hmacGetSecret/);
-    expect(findIn(Buffer.from(r.body), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
+    expect(findIn(Buffer.from(sansChampPseudo(r.body)), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
   }
 });
 

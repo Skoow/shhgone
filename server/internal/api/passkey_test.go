@@ -175,7 +175,7 @@ func TestPseudoReserveAEtape(t *testing.T) {
 	e1, _ := e.debutInscription(t, "203.0.113.83:1")
 	e2, o2 := e.debutInscription(t, "203.0.113.84:1")
 	v := func(etape, p string) string {
-		return e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": etape, "p_canon": p})}).Body.String()
+		return e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": etape, "p_canon": p, "pseudo": p})}).Body.String()
 	}
 	if v(e1, "zoe") != `{"libre":true}` || v(e2, "zoe") != `{"libre":false}` || v(e1, "zoe") != `{"libre":true}` {
 		t.Fatal("réservation")
@@ -195,7 +195,7 @@ func TestPseudoReserveAEtape(t *testing.T) {
 	if v(e3, "zoe") != `{"libre":true}` {
 		t.Fatal("réservation d'une étape échue")
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": e1, "p_canon": "zoe"})}), 404, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": e1, "p_canon": "zoe", "pseudo": "zoe"})}), 404, "")
 }
 
 // Limites §7.2 : 3 comptes par jour et par connexion (inscription/debut refusé ensuite) ; plafond

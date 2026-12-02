@@ -108,7 +108,7 @@ func (e envCompte) preuve(t *testing.T, remote string, m map[string]any) map[str
 // ouvre jamais) ; aR : A_r tiré pour ce compte.
 func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]any {
 	vr := sha256.Sum256(aR)
-	return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo,
+	return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo, "pseudo": pseudo,
 		"env": enc.EncodeToString(rnd(60)), "v_r": enc.EncodeToString(vr[:]), "env_r": enc.EncodeToString(rnd(60)),
 		"blob_profil": coffreB64("SHH-PROF1", 1), "blob_prive": coffreB64("SHH-ACCT1", 1), "persistante": false,
 		"etiquette": "", "cred_etiquette": enc.EncodeToString(rnd(64))}
@@ -120,7 +120,7 @@ func (e envCompte) inscrire(t *testing.T, remote, pseudo string) inscrit {
 	t.Helper()
 	etape, opts := e.debutInscription(t, remote)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remote,
-		body: mustJSON(map[string]any{"etape": etape, "p_canon": pseudo})}), 200, `{"libre":true}`)
+		body: mustJSON(map[string]any{"etape": etape, "p_canon": pseudo, "pseudo": pseudo})}), 200, `{"libre":true}`)
 	a := webauthntest.Nouveau(webauthntest.ES256)
 	cred, p, err := a.Creer(opts, origineCompte, "")
 	if err != nil {
@@ -307,26 +307,26 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	}
 	// Pseudo.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
-		body: []byte(`{"p_canon":"lea"}`)}), 200, `{"libre":false}`)
+		body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
-		body: []byte(`{"p_canon":"connard"}`)}), 200, `{"libre":false}`)
+		body: []byte(`{"p_canon":"connard","pseudo":"connard"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
-		body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
+		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	// Invité d'un salon : sans session ; pseudo d'un compte, réservé ou interdit
 	// refusés de la même façon ; 30 par heure et par connexion.
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"lea"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"adrnln"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":""}`)}), 400, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 200, `{"libre":false}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"adrnln","pseudo":"adrnln"}`)}), 200, `{"libre":false}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"","pseudo":""}`)}), 400, "")
 	for i := 3; i < 30; i++ { // la requête vide n'est pas comptée
-		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 200, `{"libre":true}`)
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo"}`)}), 429, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 429, "")
 	// Premier changement permis le jour de l'inscription (faute de frappe), le suivant attend.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
-		body: []byte(`{"p_canon":"leo"}`)}), 200, `{}`)
+		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
-		body: []byte(`{"p_canon":"lea"}`)}), 429, "")
+		body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 429, "")
 	// Fermer les autres, puis se déconnecter.
 	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/close", hdr: sess(s2),
 		body: []byte(`{"autres":true}`)}), 200, `{}`)

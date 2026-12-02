@@ -82,6 +82,24 @@ describe("connexion par passkey", () => {
     expect(texte()).toContain("Cette passkey n'est liée à aucun compte.");
   });
 
+  it("passkey d'un compte banni (403 banni, signature vérifiée par le serveur, D42-61) : message clair, en français et en anglais", async () => {
+    C.seConnecter.mockRejectedValue(new CompteError(403, "banni"));
+    await monter(Connexion);
+    await presser("Se connecter avec une passkey");
+    expect(texte()).toContain(
+      "Ce compte a été banni définitivement pour non-respect des conditions d'utilisation. Il a été supprimé avec ses salons, et l'offre payante qui y était attachée est perdue, sans remboursement.",
+    );
+    expect(texte()).not.toContain("Cette passkey n'est liée à aucun compte.");
+    expect(document.querySelector("[data-connecte]")).toBeNull();
+    demonter();
+    setLang("en");
+    await monter(Connexion);
+    await presser("Sign in with a passkey");
+    expect(texte()).toContain("This account has been permanently banned for breaching the terms of use.");
+    expect(texte()).toContain("the paid plan attached to it is lost, with no refund.");
+    expect(texte()).not.toMatch(/contact@|appeal|contester/u);
+  });
+
   it("données pas ouvertes ici : la raison est dite, la clé est demandée une fois ; erreurs sur le champ ; annuler ferme la session", async () => {
     C.seConnecter.mockResolvedValue("cle_requise");
     await monter(Connexion);

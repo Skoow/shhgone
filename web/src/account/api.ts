@@ -151,6 +151,8 @@ export type FinInscription = {
   etape: string;
   credential: Obj;
   pCanon: string;
+  /** Pseudo exact affiché (casse comprise), D42-61 : refusé s'il est celui d'un compte banni. */
+  pseudo: string;
   /** Enveloppe PRF de la passkey (60 octets) ou null (passkey sans PRF). */
   env: Bytes | null;
   vR: Bytes;
@@ -170,6 +172,7 @@ export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ sessi
       etape: b.etape,
       credential: cred(b.credential),
       p_canon: b.pCanon,
+      pseudo: b.pseudo,
       env: opt(b.env),
       v_r: b64u(b.vR),
       env_r: b64u(b.envR),
@@ -351,22 +354,37 @@ export async function ecrireCoffre(n: Net, session: string, sorte: "profil" | "p
   return entier(await appel(n, "PUT", `vault/${SORTE[sorte]}`, { session, body: { if_gen: ifGen, blob: b64u(blob) } }), "gen");
 }
 
-/** Pseudo libre ? Pendant l'inscription par l'étape, ensuite par la session. */
-export async function pseudoVerifier(n: Net, par: { jeton: string } | { etape: string }, pCanon: string): Promise<boolean> {
-  const o = "jeton" in par ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon } }) : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon } });
+/**
+ * Pseudo libre ? Pendant l'inscription par l'étape, ensuite par la session. `pseudo` : le pseudo
+ * exact affiché (casse comprise), refusé s'il est celui d'un compte banni (D42-61).
+ */
+export async function pseudoVerifier(n: Net, par: { jeton: string } | { etape: string }, pCanon: string, pseudo: string): Promise<boolean> {
+  const o =
+    "jeton" in par
+      ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon, pseudo } })
+      : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon, pseudo } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 /** Invité d'un salon : pseudo ni pris par un compte, ni réservé, ni interdit ? Sans session ni salon. */
-export async function pseudoLibreInvite(n: Net, pCanon: string): Promise<boolean> {
-  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon } });
+export async function pseudoLibreInvite(n: Net, pCanon: string, pseudo: string): Promise<boolean> {
+  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon, pseudo } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
-export async function changerPseudo(n: Net, session: string, pCanon: string): Promise<void> {
-  await appel(n, "POST", "username", { session, body: { p_canon: pCanon } });
+export async function changerPseudo(n: Net, session: string, pCanon: string, pseudo: string): Promise<void> {
+  await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo } });
+}
+
+/**
+ * POST /api/account/pass (D42-61) : rattache au compte un pass payé que détient cet appareil ; le
+ * serveur n'en garde que l'empreinte, pour le révoquer si le compte est banni ou supprimé.
+ * 404 not_found : pass inconnu du serveur, rien n'est gardé.
+ */
+export async function lierPass(n: Net, session: string, pass: Bytes): Promise<void> {
+  await appel(n, "POST", "pass", { session, body: { pass: b64u(pass) } });
 }
 
 /**

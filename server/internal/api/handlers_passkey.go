@@ -80,7 +80,7 @@ func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
 	ecrireEtapeOptions(w, e, opts)
 }
 
-// inscriptionFin : { etape, credential, p_canon, env, v_r, env_r, blob_profil, blob_prive,
+// inscriptionFin : { etape, credential, p_canon, pseudo, env, v_r, env_r, blob_profil, blob_prive,
 // persistante, etiquette, cred_etiquette } → 201 { session, h }. env, etiquette, cred_etiquette :
 // "" pour « aucune ». Réussie, la difficulté de la preuve anti-robot de cette connexion double
 // pour l'heure qui suit (captcha.RecordCreate, comme une création de partage ou de salon).
@@ -89,6 +89,7 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		Etape         string          `json:"etape"`
 		Credential    json.RawMessage `json:"credential"`
 		PCanon        string          `json:"p_canon"`
+		Pseudo        string          `json:"pseudo"`
 		Env           *string         `json:"env"`
 		VR            string          `json:"v_r"`
 		EnvR          string          `json:"env_r"`
@@ -121,7 +122,7 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, errBadRequest)
 		return
 	}
-	nc.PCanon, nc.VR, nc.EnvR = []byte(b.PCanon), vr, [60]byte(envR)
+	nc.PCanon, nc.PExact, nc.VR, nc.EnvR = []byte(b.PCanon), []byte(b.Pseudo), vr, [60]byte(envR)
 	ip := ipOf(r)
 	tok, h, err := a.c.InscriptionFin(ip, e, nc, f, o)
 	if err != nil {

@@ -37,9 +37,9 @@ const assertion = (o: Record<string, unknown>) => optionsAssertion(o, E);
 
 async function inscrire(net: A.Net, pk = passkeysSimulees(), pCanon = "lea") {
   const { etape, options } = await A.inscriptionDebut(net, PREUVE);
-  expect(await A.pseudoVerifier(net, { etape }, pCanon)).toBe(true);
+  expect(await A.pseudoVerifier(net, { etape }, pCanon, pCanon)).toBe(true);
   const c = await pk.credentials.create({ publicKey: creation(options) });
-  const r = await A.inscriptionFin(net, { etape, credential: await cred(c), pCanon, env: octets(60, 1), vR: VR, envR: octets(60, 2), blobProfil: octets(50), blobPrive: octets(40), persistante: false, etiquette: null, credEtiquette: octets(64) });
+  const r = await A.inscriptionFin(net, { etape, credential: await cred(c), pCanon, pseudo: pCanon, env: octets(60, 1), vR: VR, envR: octets(60, 2), blobProfil: octets(50), blobPrive: octets(40), persistante: false, etiquette: null, credEtiquette: octets(64) });
   return { ...r, pk };
 }
 
@@ -109,8 +109,8 @@ describe("faux serveur du compte (démo)", () => {
     const r = monter(undefined, JSON.parse(JSON.stringify(s)));
     expect(await A.etat(r.net, session)).toMatchObject({ palier: "neuf", salonsActifs: 0 });
     const { etape } = await A.inscriptionDebut(r.net, PREUVE);
-    expect(await A.pseudoVerifier(r.net, { etape }, "lea")).toBe(false);
+    expect(await A.pseudoVerifier(r.net, { etape }, "lea", "lea")).toBe(false);
     await A.supprimer(r.net, session);
-    expect(await A.pseudoVerifier(r.net, { etape }, "lea")).toBe(true);
+    expect(await A.pseudoVerifier(r.net, { etape }, "lea", "lea")).toBe(true);
   });
 });

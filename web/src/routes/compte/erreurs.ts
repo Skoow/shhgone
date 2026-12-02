@@ -45,6 +45,9 @@ export function erreur(e: unknown, moment: Moment): Erreur {
   switch (code) {
     case "identifiants":
       return moment === "cle" ? { champ: "cle", texte: t("account.err.cleInconnue") } : { texte: t("account.err.identifiants") };
+    // Passkey d'un compte banni, signature vérifiée par le serveur (D42-61) : compte effacé.
+    case "banni":
+      return { texte: t("account.err.banni") };
     case "not_found":
     case "aucune_etape":
       return { texte: t("account.err.etape") };

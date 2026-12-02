@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"go/ast"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
@@ -166,10 +168,11 @@ func TestPalierConfirmeHTTP(t *testing.T) {
 	}
 }
 
-// Bannissement définitif (D42-60), par HTTP de bout en bout : le salon du compte est fermé, le
-// compte effacé ; sa session, sa passkey et sa clé de récupération ne servent plus à rien ;
-// aucune création de salon ; son pseudo n'est plus disponible à l'inscription (même réponse
-// qu'un pseudo pris).
+// Bannissement définitif (D42-60, D42-61), par HTTP de bout en bout : le salon du compte est
+// fermé, le compte effacé ; sa session et sa clé de récupération ne servent plus à rien ; aucune
+// création de salon. Sa passkey reçoit 403 « banni », seulement après la vérification de sa
+// signature : le même identifiant signé par une autre clé reçoit « identifiants ». Son pseudo
+// exact reste indisponible (inscription, invité de salon), ses sosies redeviennent libres.
 func TestBannissementHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -187,29 +190,50 @@ func TestBannissementHTTP(t *testing.T) {
 		t.Fatal("création après le bannissement :", code, body)
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 401, `{"error":"session"}`)
-	// Passkey : inconnue (le compte est effacé).
-	w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remoteA, body: []byte(`{}`)})
-	expect(t, w, 200, "")
-	var d struct {
-		Etape   string          `json:"etape"`
-		Options json.RawMessage `json:"options"`
+	// Passkey : signature vérifiée avec la clé publique gardée, puis « banni » ; aucune session.
+	connexion := func(auth *webauthntest.Authentificateur, pk *webauthntest.Passkey) *httptest.ResponseRecorder {
+		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: remoteA, body: []byte(`{}`)})
+		expect(t, w, 200, "")
+		var d struct {
+			Etape   string          `json:"etape"`
+			Options json.RawMessage `json:"options"`
+		}
+		json.Unmarshal(w.Body.Bytes(), &d)
+		var o struct {
+			Challenge string `json:"challenge"`
+			RPID      string `json:"rpId"`
+		}
+		json.Unmarshal(d.Options, &o)
+		cred, err := auth.Signer(o.Challenge, o.RPID, origineCompte, pk, pk.UserHandle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: mustJSON(e.preuve(t, remoteA,
+			map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
 	}
-	json.Unmarshal(w.Body.Bytes(), &d)
-	cred, err := in.auth.Obtenir(d.Options, origineCompte, in.pk)
-	if err != nil {
-		t.Fatal(err)
+	sessions := compter(t, e.envCompte, "sessions")
+	expect(t, connexion(in.auth, in.pk), 403, `{"error":"banni"}`)
+	if compter(t, e.envCompte, "sessions") != sessions {
+		t.Fatal("session ouverte pour un banni")
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remoteA, body: mustJSON(e.preuve(t, remoteA,
-		map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}),
-		403, `{"error":"identifiants"}`)
+	// Le même identifiant de passkey, signé par une autre clé (sans la passkey bannie) : rien ne
+	// dit que cet identifiant a été banni.
+	autre := e.inscrire(t, remoteB, "zoe")
+	autre.pk.ID = in.pk.ID
+	expect(t, connexion(autre.auth, autre.pk), 403, `{"error":"identifiants"}`)
 	// Clé de récupération : inconnue.
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
 		body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}),
 		403, `{"error":"identifiants"}`)
-	// Pseudo du banni : pas disponible pour une nouvelle inscription.
+	// Pseudo exact du banni (« lea ») : pas disponible pour une nouvelle inscription ni pour un
+	// invité de salon (même réponse qu'un pseudo pris) ; ses sosies (« Lea ») : libres (D42-61).
 	etape, _ := e.debutInscription(t, remoteB)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remoteB,
-		body: mustJSON(map[string]any{"etape": etape, "p_canon": "lea"})}), 200, `{"libre":false}`)
+	for _, c := range []struct{ exact, libre string }{{"lea", "false"}, {"Lea", "true"}} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remoteB,
+			body: mustJSON(map[string]any{"etape": etape, "p_canon": "lea", "pseudo": c.exact})}), 200, `{"libre":`+c.libre+`}`)
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remoteB,
+			body: mustJSON(map[string]any{"p_canon": "lea", "pseudo": c.exact})}), 200, `{"libre":`+c.libre+`}`)
+	}
 }
 
 // Un signalement d'un salon du compte le remet au palier neuf.
