@@ -60,13 +60,12 @@ afterEach(() => {
 });
 
 describe("connexion par passkey", () => {
-  it("écran : bouton, « Rester connecté » décochée, liens ; cérémonie chargée à l'ouverture ; un clic ouvre", async () => {
+  it("écran : bouton, « Rester connecté » cochée d'office, liens ; cérémonie chargée à l'ouverture ; un clic ouvre", async () => {
     await monter(Connexion);
     expect(C.preparerConnexion).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("J'ai ma clé de récupération");
     expect(texte()).toContain("Créer un compte");
     expect(texte()).not.toMatch(/Mot de passe|Adresse e-mail/);
-    cocher("Rester connecté sur cet appareil");
     await presser("Se connecter avec une passkey");
     expect(C.seConnecter).toHaveBeenCalledWith(true, "defaut", expect.any(Function));
     expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
@@ -169,7 +168,6 @@ describe("récupération par la clé", () => {
     expect(texte()).toContain("Clé de récupération");
     expect(texte()).toContain("Elle n'est jamais envoyée");
     saisir("Clé de récupération", "AB12-…");
-    cocher("Rester connecté sur cet appareil");
     account.recupere = true;
     await presser("Ouvrir");
     expect(C.ouvrirAvecCle).toHaveBeenCalledWith("AB12-…", expect.any(Function), true);
@@ -216,52 +214,31 @@ describe("récupération par la clé", () => {
 describe("connexion sur ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
-  it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; « Utiliser une passkey de cet ordinateur » (local)", async () => {
+  it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; plus de passkey de cet ordinateur", async () => {
     await monter(Connexion);
     expect(texte()).toContain("Scannez le code avec l'appareil photo de votre téléphone");
     expect(texte()).toContain("Scannez-le avec l'appareil photo du téléphone qui garde votre passkey");
     expect(texte()).toContain("gardez le Bluetooth activé sur les deux appareils");
     expect(() => bouton("Se connecter avec une passkey")).toThrow();
     await presser("Se connecter avec mon téléphone");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(false, "hybride", expect.any(Function));
+    expect(C.seConnecter).toHaveBeenLastCalledWith(true, "hybride", expect.any(Function));
     expect(C.preparerConnexion).toHaveBeenCalledTimes(1);
-    account.etat = "absent";
-    demonter();
-    await monter(Connexion);
-    await presser("Utiliser une passkey de cet ordinateur");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(false, "local", expect.any(Function));
+    expect(texte()).not.toContain("passkey de cet ordinateur");
   });
 });
 
-// Décision du 26 novembre : le chemin qui a marché la dernière fois sur cet ordinateur est proposé
-// d'abord (lu sur l'appareil par parcoursRetenu) ; l'autre reste en second.
-describe("connexion sur ordinateur : chemin retenu", () => {
+// Depuis le 2 décembre (décision du propriétaire) : sur ordinateur, toujours par le téléphone ;
+// un « cet ordinateur » retenu d'avant n'est plus lu, et aucun bouton « cet ordinateur ».
+describe("connexion sur ordinateur : plus de passkey de cet ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
-  it("« cet ordinateur » retenu : la passkey locale d'abord, sans le QR ; le téléphone en second", async () => {
+  it("aucun bouton « Utiliser une passkey de cet ordinateur », un seul chemin : le téléphone", async () => {
     C.parcoursRetenu.mockResolvedValue("local");
     await monter(Connexion);
-    expect(texte()).not.toContain("Scannez-le avec l'appareil photo");
-    const boutons = [...document.querySelectorAll("form.connexion button")].map((b) => b.textContent!.trim());
-    expect(boutons.indexOf("Utiliser une passkey de cet ordinateur")).toBeLessThan(boutons.indexOf("Se connecter avec mon téléphone"));
-    expect(bouton("Utiliser une passkey de cet ordinateur").getAttribute("type")).toBe("submit");
-    await presser("Utiliser une passkey de cet ordinateur");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(false, "local", expect.any(Function));
-    account.etat = "absent";
-    demonter();
-    await monter(Connexion);
+    expect(texte()).not.toContain("passkey de cet ordinateur");
+    expect(texte()).toContain("Scannez-le avec l'appareil photo");
     await presser("Se connecter avec mon téléphone");
-    expect(C.seConnecter).toHaveBeenLastCalledWith(false, "hybride", expect.any(Function));
-  });
-
-  it("téléphone retenu ou rien retenu : le téléphone d'abord (QR expliqué)", async () => {
-    for (const r of ["hybride", null] as const) {
-      C.parcoursRetenu.mockResolvedValue(r);
-      await monter(Connexion);
-      expect(texte()).toContain("Scannez-le avec l'appareil photo du téléphone");
-      expect(bouton("Se connecter avec mon téléphone").getAttribute("type")).toBe("submit");
-      demonter();
-    }
+    expect(C.seConnecter).toHaveBeenLastCalledWith(true, "hybride", expect.any(Function));
   });
 });
 
@@ -313,7 +290,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     C.ouvrirAvecCle.mockRejectedValue(new Error("pow_indisponible"));
     saisir("Clé de récupération", "AB12");
     await presser("Ouvrir");
-    expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("AB12", expect.any(Function), false);
+    expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("AB12", expect.any(Function), true);
     expect(texte()).toContain("La vérification anti-robot n'a pas pu se faire sur cet appareil.");
   });
 });

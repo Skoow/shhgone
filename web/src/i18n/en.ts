@@ -1725,7 +1725,6 @@ export const en = {
   "account.signup.phone.how": "Your browser will show a QR code; keep Bluetooth on, on both the phone and this computer (it only checks that they are close to each other). The passkey is created and stays on the phone: it then opens your account on the phone, and on a computer through a QR code. No Bluetooth on this computer? Open shhgone.com on your phone to create the account.",
   "account.login.phone": "Sign in with my phone",
   "account.login.phone.how": "Your browser will show a QR code. Scan it with the camera of the phone that holds your passkey, then confirm on the phone; keep Bluetooth on, on both devices.",
-  "account.login.here": "Use a passkey on this computer",
   "account.phone.add": "Add my phone",
   "account.phone.offer": "Your passkey is kept on this computer. Add your phone to open your account from it too, and from any computer by QR.",
   "account.phone.how": "Your browser will show a QR code. Scan it with your phone's camera, then confirm on the phone; keep Bluetooth on, on both devices.",

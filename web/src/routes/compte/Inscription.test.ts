@@ -175,9 +175,9 @@ describe("inscription par passkey", () => {
     await presser("Je l'ai notée");
     saisir(LG, "cd34");
     await presser("Terminer");
-    expect(C.terminerInscription).toHaveBeenCalledWith(false);
+    expect(C.terminerInscription).toHaveBeenCalledWith(true); // « Rester connecté » coché d'office
     expect(texte()).toContain("Compte créé.");
-    expect(texte()).toContain("redemandera votre passkey");
+    expect(texte()).toContain("Vous restez connecté sur cet appareil.");
   });
 
   it("deuxième confirmation quand le gestionnaire annonce PRF sans le rendre", async () => {

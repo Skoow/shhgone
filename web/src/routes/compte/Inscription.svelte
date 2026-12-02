@@ -60,7 +60,8 @@
   let pret = $state(false);
   /** Clic avant la fin de la préparation (preuve anti-robot, inscription/debut) : « Vérification en cours… ». */
   let attentePreuve = $state(false);
-  let rester = $state(false);
+  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
+  let rester = $state(true);
   let gardee = $state(false);
   /** Clé copiée ou téléchargée (CleRecup) : gardé ici, « Revoir la clé » ne le perd pas. */
   let cleSauvee = $state(false);

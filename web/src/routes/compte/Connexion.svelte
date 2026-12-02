@@ -20,7 +20,7 @@
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
-  import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, parcoursRetenu, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
+  import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
   import { followLink, href, navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -40,11 +40,14 @@
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
   /** Sur ordinateur : le chemin proposé d'abord (téléphone par QR, sauf si « cet ordinateur » a marché la dernière fois). */
-  let prefere = $state<ParcoursRetenu>("hybride");
-  const autre = $derived<ParcoursRetenu>(prefere === "local" ? "hybride" : "local");
+  // Sur ordinateur, toujours par le téléphone (QR) : plus de choix « passkey de cet ordinateur »
+  // (décision du propriétaire du 2 décembre ; le navigateur propose quand même une passkey
+  // synchronisée sur l'ordinateur s'il en a une).
+  const prefere: ParcoursRetenu = "hybride";
 
   let vue = $state<"form" | "cle" | "connecte">(account.etat === "ouvert" ? "connecte" : "form");
-  let rester = $state(false);
+  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
+  let rester = $state(true);
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state<{ kind: "info" | "danger"; texte: string } | null>(null);
@@ -62,7 +65,6 @@
   $effect(() =>
     untrack(() => {
       preparer();
-      if (!mobile) void parcoursRetenu().then((p) => void (p && !envoi && (prefere = p)));
       const m = setInterval(preparer, 240_000);
       // Preuve gardée fraîche (un défi vit 2 min) : jamais d'attente au clic.
       const p = setInterval(() => account.etat !== "ouvert" && preparerPreuve(), 30_000);
@@ -175,11 +177,10 @@
     <!-- « Rester connecté » sous le bouton ; les deux autres chemins
          en boutons secondaires, après un séparateur « ou ». -->
     <form novalidate class="connexion" onsubmit={(e) => e.preventDefault()}>
-      {#if !mobile && prefere === "hybride"}<IndiceQr titre={t("account.qr.title")} texte={t("account.login.phone.how")} />{/if}
-      <Button type="submit" busy={attente} onpress={() => connecter()}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : prefere === "local" ? t("account.login.here") : t("account.login.phone")}</Button>
+      {#if !mobile}<IndiceQr titre={t("account.qr.title")} texte={t("account.login.phone.how")} />{/if}
+      <Button type="submit" busy={attente} onpress={() => connecter()}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : t("account.login.phone")}</Button>
       <NoteDemo />
       <Case label={t("account.stay")} bind:checked={rester} hint={rester ? undefined : t("account.stay.off")} />
-      {#if !mobile}<button type="button" class="discret" onclick={() => void connecter(autre)} data-autre={autre}>{autre === "local" ? t("account.login.here") : t("account.login.phone")}</button>{/if}
     </form>
     <p class="ou" aria-hidden="true"><span>{t("account.login.or")}</span></p>
     <ul class="autres">

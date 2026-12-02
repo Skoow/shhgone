@@ -32,7 +32,8 @@
   let vue = $state<"cle" | "passkey" | "second" | "fini">(account.etat === "ouvert" ? "fini" : "cle");
   let cle = $state("");
   let errCle = $state("");
-  let rester = $state(false);
+  // « Rester connecté » coché d'office (décision du propriétaire du 2 décembre) : décocher reste possible.
+  let rester = $state(true);
   let bandeau = $state("");
   let envoi = $state(false);
   let pret = $state(false);
