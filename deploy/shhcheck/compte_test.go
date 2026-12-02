@@ -225,7 +225,7 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 		H       string `json:"h"`
 	}
 	if st := appel(t, url, "/api/account/signup/finish", map[string]any{"etape": d.Etape, "credential": reponse,
-		"p_canon": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
+		"p_canon": comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
 		"blob_profil": profil, "blob_prive": coffre("SHH-ACCT1"), "persistante": false, "etiquette": "",
 		"cred_etiquette": ""}, &f); st != http.StatusCreated {
 		t.Fatalf("inscription/fin : %d", st)
