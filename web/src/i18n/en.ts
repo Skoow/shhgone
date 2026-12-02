@@ -1723,7 +1723,7 @@ export const en = {
   // account design §19; no creation on the computer since 2 December, D42-59).
   "account.qr.title": "Scan the code with your phone's camera",
   "account.signup.phone": "Create with my phone",
-  "account.signup.phone.how": "Your browser will show a QR code; keep Bluetooth on, on both the phone and this computer (it only checks that they are close to each other). The passkey is created and stays on the phone: it then opens your account on the phone, and on a computer through a QR code.",
+  "account.signup.phone.how": "Your browser will show a QR code; keep Bluetooth on, on both the phone and this computer (it only checks that they are close to each other). The passkey is created and stays on the phone: it then opens your account on the phone, and on a computer through a QR code. No Bluetooth on this computer? Open shhgone.com on your phone to create the account.",
   "account.login.phone": "Sign in with my phone",
   "account.login.phone.how": "Your browser will show a QR code. Scan it with the camera of the phone that holds your passkey, then confirm on the phone; keep Bluetooth on, on both devices.",
   "account.login.here": "Use a passkey on this computer",

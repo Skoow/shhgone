@@ -1728,7 +1728,7 @@ export const fr = {
   // conception compte §19 ; plus de création sur l'ordinateur depuis le 2 décembre, D42-59).
   "account.qr.title": "Scannez le code avec l'appareil photo de votre téléphone",
   "account.signup.phone": "Créer avec mon téléphone",
-  "account.signup.phone.how": "Votre navigateur va afficher un QR code\u202f; gardez le Bluetooth activé sur le téléphone et sur cet ordinateur (il vérifie seulement qu'ils sont proches). La passkey est créée et reste sur le téléphone\u202f: elle ouvre ensuite votre compte sur le téléphone, et sur un ordinateur par un QR code.",
+  "account.signup.phone.how": "Votre navigateur va afficher un QR code\u202f; gardez le Bluetooth activé sur le téléphone et sur cet ordinateur (il vérifie seulement qu'ils sont proches). La passkey est créée et reste sur le téléphone\u202f: elle ouvre ensuite votre compte sur le téléphone, et sur un ordinateur par un QR code. Pas de Bluetooth sur cet ordinateur\u202f? Ouvrez shhgone.com sur votre téléphone pour créer le compte.",
   "account.login.phone": "Se connecter avec mon téléphone",
   "account.login.phone.how": "Votre navigateur va afficher un QR code. Scannez-le avec l'appareil photo du téléphone qui garde votre passkey, puis confirmez sur le téléphone\u202f; gardez le Bluetooth activé sur les deux appareils.",
   "account.login.here": "Utiliser une passkey de cet ordinateur",
