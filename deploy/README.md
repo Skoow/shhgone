@@ -204,11 +204,11 @@ deploy/deploy.sh sha256:<empreinte> 1.0.0 <commit>
 
 Pour les versions suivantes, la même suite, avec `web-v<x.y.z>` et `<x.y.z>`.
 
-**cosign sur le serveur** (une fois, puis à chaque montée de version ; version et empreinte épinglées, les mêmes que `deploy/provenance.sh`, qui refuse tout autre binaire) : cosign **v3.1.4** (publiée le 20 octobre 2026 ; empreinte relevée le 24 novembre 2026 dans `cosign_checksums.txt` de la Release et recalculée sur le binaire téléchargé). La v3.1.5, publiée le 24 novembre, est trop récente (règle des 7 jours, spec §24) : à réexaminer.
+**cosign sur le serveur** (une fois, puis à chaque montée de version ; version et empreinte épinglées, les mêmes que `deploy/provenance.sh`, qui refuse tout autre binaire) : cosign **v3.1.5** (publiée le 24 novembre 2026 : sigstore/sigstore v1.11.4, go-jose v4.1.9, golang.org/x/crypto v0.59.0 ; empreinte relevée le 2 décembre 2026 dans `cosign_checksums.txt` de la Release et recalculée sur le binaire téléchargé). Un serveur qui a encore la v3.1.4 : relancer les trois commandes ci-dessous avant le prochain `deploy.sh` (qui refuse tout autre binaire). La v3.1.6, publiée le 25 novembre, était trop récente le 2 décembre (règle des 7 jours, spec §24) : à réexaminer.
 
 ```sh
-curl -fsSL -o /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
-echo "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  /tmp/cosign" | sha256sum -c -
+curl -fsSL -o /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
+echo "912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6  /tmp/cosign" | sha256sum -c -
 install -m 0755 -o root -g root /tmp/cosign /usr/local/bin/cosign && rm /tmp/cosign
 ```
 

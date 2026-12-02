@@ -106,7 +106,7 @@ Elles gardent leur licence. Relevé du 1er décembre 2026 :
 | Go (outil de déploiement) | `deploy/shhcheck/go.mod` | MIT (`pion/*`), BSD-3 | Non. |
 | npm | `web/package-lock.json`, `web/tools/svelte-check/package-lock.json` | MIT, Apache-2.0, ISC, BSD, OFL-1.1 (polices) ; MPL-2.0 seulement en développement (`lightningcss`, `axe-core`) | Non. Aucune GPL. |
 
-Obligations : garder mentions et textes de licence (`NOTICE` d'Apache, OFL). `THIRD_PARTY_LICENSES.md` le fait ; corriger son introduction (AGPL) et deux versions périmées (`modernc.org/sqlite` v1.62.0 noté contre v1.64.0 dans `go.mod`, `golang.org/x/crypto` v0.57.0 contre v0.59.0).
+Obligations : garder mentions et textes de licence (`NOTICE` d'Apache, OFL). `THIRD_PARTY_LICENSES.md` le fait ; corriger son introduction (AGPL) et deux versions périmées (`modernc.org/sqlite` et `golang.org/x/crypto` : corrigées le 2 décembre 2026, v1.63.0 et v0.59.0, avec la dernière mise à jour des dépendances).
 
 ## 4. Marque
 

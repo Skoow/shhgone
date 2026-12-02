@@ -210,13 +210,13 @@ jobs:
       # crane v0.22.1 (go-containerregistry, publiée le 4 septembre 2026) : empreinte de l'archive
       # relevée le 25 novembre 2026 dans checksums.txt de la Release et recalculée (identiques).
       # crane pousse les octets de l'archive tels quels : l'empreinte publiée est celle des builds.
-      - name: crane v0.22.1 et cosign v3.1.4
+      - name: crane v0.22.1 et cosign v3.1.5
         run: |
           curl -fsSL -o "$RUNNER_TEMP/crane.tar.gz" https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz
           echo "0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0  $RUNNER_TEMP/crane.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/crane.tar.gz" -C "$RUNNER_TEMP" crane
-          curl -fsSL -o "$RUNNER_TEMP/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
-          echo "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  $RUNNER_TEMP/cosign" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
+          echo "912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6  $RUNNER_TEMP/cosign" | sha256sum -c -
           chmod 0755 "$RUNNER_TEMP/cosign"
       - name: Publication sur ghcr.io
         env:
@@ -281,12 +281,12 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
-      # cosign v3.1.4, même version et même empreinte que deploy/provenance.sh (vérifié par
+      # cosign v3.1.5, même version et même empreinte que deploy/provenance.sh (vérifié par
       # deploy/test-provenance.sh).
-      - name: cosign v3.1.4
+      - name: cosign v3.1.5
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
-          echo "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  $RUNNER_TEMP/cosign" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
+          echo "912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6  $RUNNER_TEMP/cosign" | sha256sum -c -
           chmod 0755 "$RUNNER_TEMP/cosign"
       # Avant de signer : le manifeste nomme ce commit et cette version, l'archive est exactement
       # le manifeste (manifeste_de, en shell : ce que fera deploy.sh sur le serveur), SHA256SUMS

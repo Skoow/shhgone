@@ -8,7 +8,8 @@
 # empreintes de dist/ soient les mêmes que celles de la CI (spec §28).
 #
 # Images de base épinglées par empreinte (index multi-architecture), relevées le
-# 10 novembre 2026 sur registry-1.docker.io et mirror.gcr.io. À chaque montée de version :
+# 10 novembre 2026 sur registry-1.docker.io et mirror.gcr.io (node 26.13.1 et golang 1.27.4,
+# reconstruite le 16 novembre : relevées le 2 décembre 2026, identiques sur les deux). À chaque montée de version :
 # changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
 # « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
 # télécharge rien). Node : version exacte, ≥ 22.2.0 (web/package.json), majeure de la CI.
@@ -62,7 +63,7 @@ COPY --from=engine /out/salon/pkg /salon/pkg
 COPY --from=engine /out/paiement/pkg /paiement/pkg
 
 # --- Site -------------------------------------------------------------------------------
-FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS web
+FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
 ENV TZ=UTC LANG=C.UTF-8 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 # Hash court du commit construit, 7 à 40 chiffres hexadécimaux minuscules : sans lui, l'image
 # s'arrête ici (vite.config.ts, buildId, refuse aussi un build sans identifiant).
@@ -92,7 +93,7 @@ FROM scratch AS web-dist
 COPY --from=web /src/web/dist /dist
 
 # --- Serveur ----------------------------------------------------------------------------
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS server
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS server
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 WORKDIR /src/server
 COPY server/go.mod server/go.sum ./
