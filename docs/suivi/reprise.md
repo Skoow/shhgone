@@ -103,6 +103,7 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 
 ### 2.6 À faire ensuite (demandes du 3 décembre)
 
+- **Reste du 3 décembre (après D42-86)** : (1) verrou réglé UNIQUEMENT dans les paramètres du compte (interrupteur ; choix du code visible seulement à l'activation ; supprimer les textes « 10 000 codes » et autres explications ; dans Salons et Partages, seulement l'écran de déverrouillage) : pas fait ; (2) textes du site pour la limite mensuelle des salons, FAQ, CGV, §38.8, conception du paiement ; (3) Playwright à adapter : `capacites.spec.ts` (cadrans), `go-mois.spec.ts` (durées Pro sur deux rangées, test écrit non lancé), `salons-rejoints.spec.ts` (instrumenter les POST /join si l'échec CI revient ; correctif `metaPatient` posé) ; (4) décisions attendues : accès offert à 300 Go par mois au lieu de 1 000 ? renouvellement d'un salon lié à l'offre du compte (amende D42-64) et `GET /api/account` qui renvoie l'offre (le serveur sait qu'un compte a payé, pas ce qu'il partage) : à faire valider.
 - **Conversation du salon sur téléphone, façon WhatsApp** : plein écran, en-tête fixe (nom du salon, appels), saisie collée au clavier (clavier virtuel compris), bulles ajustées à la largeur, défilement fluide, rien qui saute à l'ouverture du clavier ; vérifier à 320, 375, 393, 402, 412, 430 de large et en paysage (Chromium et WebKit).
 - **Décisions en attente du propriétaire** : cadre « Votre offre » sous la barre d'envoi à 320×640.
 
