@@ -197,10 +197,11 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
     expect(await entiers()).toEqual([]);
     await shot(page, "barre-du-bas-390", isMobile);
     await page.setViewportSize({ width: 320, height: 700 });
-    expect(await entiers()).toEqual([]);
+    // Mise en page refaite après le changement de taille de la fenêtre : attendue, pas lue au vol.
+    await expect.poll(entiers).toEqual([]);
     await expect(tab.locator("[data-tab-logout] .lb:visible")).toHaveText("Quitter");
     await expect(tab.locator("[data-tab-logout]")).toHaveAccessibleName("Quitter");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
     // Menu ☰ : Mes partages, Mes salons, Offres, puis Mon compte ; plus de Téléchargements, ni de
@@ -270,8 +271,11 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   // Attendre la page de suite (création d'un salon) : sinon elle remplace la page Compte.
+  // Attente positive (page « Créer un salon » affichée) : les deux attentes négatives seules
+  // passaient aussi pendant la transition de page, sans titre (téléphone : transition de vue).
   await expect(page).not.toHaveURL(/\/account\/sign-up/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Compte créé.");
+  await expect(titre(page, "Créer un salon")).toBeVisible();
   // D42-44 : la route d'arrêt n'existe plus ; le site ne doit jamais l'appeler.
   const arrets: string[] = [];
   page.on("request", (r) => {

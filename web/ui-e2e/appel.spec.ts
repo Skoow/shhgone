@@ -139,8 +139,14 @@ async function etatDesConnexions(page: Page) {
       let distant = "";
       let audio = 0;
       let video = 0;
+      // Paire choisie par le transport (selectedCandidatePairId) ; « nominated » seul peut encore
+      // manquer d'un côté juste après la connexion (statistiques en retard sous charge).
+      let choisie = "";
       stats.forEach((s) => {
-        if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") {
+        if (s.type === "transport" && s.selectedCandidatePairId) choisie = s.selectedCandidatePairId;
+      });
+      stats.forEach((s) => {
+        if (s.type === "candidate-pair" && (choisie ? s.id === choisie : s.nominated && s.state === "succeeded")) {
           local = stats.get(s.localCandidateId)?.candidateType ?? "";
           distant = stats.get(s.remoteCandidateId)?.candidateType ?? "";
         }
@@ -327,11 +333,14 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
         { timeout: 60_000 },
       )
       .toBe(true);
-    for (const p of [page, b.page, c.page]) {
-      const e = await etatDesConnexions(p);
-      expect(e.length).toBe(2);
-      for (const x of e) expect([x.politique, x.local, x.distant]).toEqual(["relay", "relay", "relay"]);
-    }
+    // Chez chacun : deux connexions, chacune par le relais des deux côtés. Attendu jusqu'à ce que la
+    // paire choisie soit connue partout (seul A est attendu plus haut ; B et C peuvent finir de se
+    // connecter un peu après, sous charge) ; une paire directe ferait toujours échouer.
+    const relais = ["relay", "relay", "relay"];
+    for (const p of [page, b.page, c.page])
+      await expect
+        .poll(async () => (await etatDesConnexions(p)).map((x) => [x.politique, x.local, x.distant]), { timeout: 60_000 })
+        .toEqual([relais, relais]);
     // A voit l'image de B (caméra allumée) : la vidéo distante avance.
     const videoDeB = tuiles(page).filter({ hasText: `Hugo${r.slice(4, 8)}` }).locator("video");
     await expect.poll(() => videoDeB.evaluate((v: HTMLVideoElement) => v.videoWidth > 0 && v.currentTime > 0), { timeout: 30_000 }).toBe(true);

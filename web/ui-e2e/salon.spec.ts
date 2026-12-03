@@ -293,13 +293,18 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await captureB("salon-album");
     // Mode sélection dans la conversation (v3 §14.3) : appui long sur une photo de l'album, toucher
     // sur la seconde, « Télécharger (2) » en une archive .zip ; puis au clavier (menu « Sélectionner »).
+    // Appui maintenu jusqu'à l'entrée en sélection (minuteur de 500 ms du site), puis relâché : sous
+    // charge, un relâchement à heure fixe (800 ms) pouvait passer avant le minuteur en retard
+    // (Chromium traite les entrées avant les minuteurs) et l'annuler. Photos décodées d'abord : leur
+    // taille ne change plus le fil (défilement automatique) entre la visée et l'appui.
     const photo1 = fil(pageB).locator("li.msg.album").first().locator(".bulle");
-    const zoneP = (await photo1.boundingBox())!;
-    await pageB.mouse.move(zoneP.x + zoneP.width / 2, zoneP.y + zoneP.height / 2);
+    await expect.poll(() => fil(pageB).locator("li.msg.album img.img").evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    await photo1.hover();
     await pageB.mouse.down();
-    await pageB.waitForTimeout(800);
-    await pageB.mouse.up();
     const barre = pageB.getByRole("group", { name: "Sélection" });
+    await expect(barre.getByText(/Pièces choisies\s*: 1\b/u)).toBeVisible();
+    await pageB.mouse.up();
+    // Le relâchement qui suit l'appui long ne coche ni ne décoche rien.
     await expect(barre.getByText("Pièces choisies : 1")).toBeVisible();
     await fil(pageB).locator("li.msg.album").nth(1).locator(".bulle").click();
     await expect(barre.getByText("Pièces choisies : 2")).toBeVisible();

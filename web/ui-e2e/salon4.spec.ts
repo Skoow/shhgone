@@ -190,6 +190,15 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     // Mise en page d'application : la page ne défile pas, le fil oui ; en-tête en haut, saisie
     // collée en bas de la fenêtre ; aucun défilement horizontal (ordinateur et téléphone).
     for (const [p, w, h] of [[page, 1440, 900], [pageB, 390, 844]] as const) {
+      // Le fil revient en bas à l'image suivante (ResizeObserver du site) quand il grandit (coche
+      // « Vu », réaction, photo décodée) : attendu, puis mesuré ; sous charge, une mesure prise
+      // entre le changement et cette image voyait le fil quelques pixels au-dessus du bas.
+      await expect
+        .poll(() => p.evaluate(() => {
+          const z = document.querySelector<HTMLElement>("[role=log]")!;
+          return z.scrollHeight - z.scrollTop - z.clientHeight;
+        }))
+        .toBeLessThanOrEqual(2);
       const mes = await p.evaluate(() => {
         const z = document.querySelector<HTMLElement>("[role=log]")!;
         const s = document.querySelector<HTMLElement>(".saisie")!.getBoundingClientRect();
