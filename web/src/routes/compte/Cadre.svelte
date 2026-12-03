@@ -536,6 +536,9 @@
       /* Collée au pied de page, comme sur ordinateur (aucune bande vide entre les deux). */
     }
     .scene {
+      /* Même colonne que le formulaire au-dessus (30 rem au plus, centrée) : les points forts
+         commencent au même bord que le titre (décalés de 40 px en tablette avant). */
+      grid-template-columns: minmax(0, 30rem);
       align-content: start;
       gap: var(--sp-3);
       padding: var(--sp-5) var(--sp-4) var(--sp-6);

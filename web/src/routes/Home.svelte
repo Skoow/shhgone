@@ -492,6 +492,9 @@
     .pick {
       width: 100%;
       min-height: 52px;
+      /* Pleine largeur : la marge de 32 px n'apporte rien et coupait « Choisir des fichiers » en
+         deux lignes à 320 px. */
+      padding-inline: var(--sp-4);
     }
     .mk {
       min-height: 72px;

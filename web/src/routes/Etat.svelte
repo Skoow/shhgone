@@ -102,9 +102,13 @@
     border-radius: var(--r-lg);
     box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.1);
   }
+  /* Nom à gauche, état à droite ; sur un écran étroit, l'état passe sous le nom au lieu de le
+     couper sur trois lignes (« Appels / audio et / vidéo » à 320 px). */
   .ligne {
-    display: grid;
-    grid-template-columns: 1fr auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--sp-1) var(--sp-3);
     padding: var(--sp-3) var(--sp-4);
   }
@@ -117,6 +121,7 @@
     overflow-wrap: anywhere;
   }
   .valeur {
+    margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
@@ -124,7 +129,7 @@
     text-align: end;
   }
   .detail {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
     color: var(--text-3);
     font-size: var(--fs-small);
   }

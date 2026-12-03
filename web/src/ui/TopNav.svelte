@@ -322,8 +322,10 @@
       align-items: center;
       justify-content: space-between;
       gap: var(--sp-4);
-      min-width: 0;
-      margin-inline-start: var(--sp-5);
+      /* Jamais rognée : si les menus et les actions (Mes partages, Mes salons, Se connecter) ne
+         tiennent pas à côté du logo (tablette en portrait, 768 px), la barre passe sur sa propre
+         ligne, sous le logo, au lieu de cacher « Se connecter » hors de l'écran. */
+      min-width: max-content;
     }
   }
   ul {
@@ -589,6 +591,14 @@
       overflow: hidden;
       color: transparent;
       background: var(--accent);
+    }
+  }
+  /* Tablette tactile (iPad) et téléphone en paysage : cibles d'appui de 44 px (36 et 40 px à la
+     souris). */
+  @media (pointer: coarse) {
+    .nl,
+    .btn {
+      min-height: 44px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

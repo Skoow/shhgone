@@ -1190,6 +1190,13 @@
     flex: 1 1 auto;
     min-height: 260px;
   }
+  /* Écran bas (téléphone en paysage, 390 px) : la zone de dépôt remplit la place libre sans
+     dépasser de sa colonne (son bord du bas était rogné). */
+  @media (max-height: 560px) {
+    .dz-box.fill {
+      min-height: 160px;
+    }
+  }
   .dz-box .dropzone.empty {
     border: 0;
     min-height: 0;
@@ -1885,6 +1892,20 @@
     .sendbar {
       background: Canvas;
       border-top: 1px solid CanvasText;
+    }
+  }
+  /* Deux colonnes sur un écran bas (téléphone en paysage, 390 px de haut) : l'app ne tient pas
+     dans l'écran sans réduire la colonne des options à une fenêtre de 160 px qui défile seule
+     (durée, ouvertures et mot de passe cachés dessous). Elle prend sa hauteur naturelle et la
+     page défile ; déclaré après la règle « ≥ 760 px » pour l'emporter. */
+  @media (min-width: 760px) and (max-height: 560px) {
+    .app {
+      height: auto;
+      min-height: var(--app-h, auto);
+    }
+    .lc-scroll,
+    .side-scroll {
+      overflow-y: visible;
     }
   }
 </style>

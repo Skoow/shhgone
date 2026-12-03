@@ -450,8 +450,16 @@
     outline-offset: 2px;
   }
   .more {
+    position: relative;
     color: var(--accent);
     font-weight: 600;
+  }
+  /* Lien seul sur sa ligne : cible d'appui de 44 px de haut par une zone invisible, sans changer
+     l'espacement du texte (comme « Version » du pied de page). */
+  .more::after {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
   }
   /* Détails techniques : un terminal replié. */
   .tech {

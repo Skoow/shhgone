@@ -392,6 +392,14 @@
   .logo[aria-disabled="true"] {
     cursor: not-allowed;
   }
+  /* Ordinateur et tablette : l'écart entre le logo et la barre de navigation est porté par le
+     logo ; si la barre passe à la ligne (TopNav, tablette), elle commence alors au bord, alignée
+     sous le logo. */
+  @media (min-width: 768px) {
+    .logo {
+      margin-inline-end: var(--sp-5);
+    }
+  }
   /* Page courte : le pied de page descend en bas de l'écran au lieu de laisser une bande vide
      dessous. */
   :global(#app:has(> footer[data-foot])) {
@@ -659,6 +667,14 @@
       inset: 0;
     }
   }
+  /* Écran tactile large (iPad Pro, 1024 px et plus) : la même cible de 44 px qu'en dessous de
+     900 px ; la souris garde les liens resserrés. */
+  @media (pointer: coarse) {
+    .fl,
+    .off {
+      min-height: 44px;
+    }
+  }
   @media (max-width: 767px) {
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -791,6 +807,16 @@
     }
     main {
       padding-block: var(--sp-3) var(--sp-6);
+    }
+  }
+  /* Tablette (768 à 899 px) : la barre du haut complète peut passer sous le logo (TopNav) ; le
+     retour, à la place du logo, garde le même écart avec elle. */
+  @media (min-width: 768px) and (max-width: 899px) {
+    .bar {
+      flex-wrap: wrap;
+    }
+    .back {
+      margin-inline-end: var(--sp-5);
     }
   }
 

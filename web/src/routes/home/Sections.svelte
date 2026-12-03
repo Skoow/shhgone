@@ -892,13 +892,20 @@
     font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
     line-height: 1.55;
   }
+  /* Une colonne, puis les trois côte à côte : jamais deux plus une seule en dessous (tablette en
+     portrait, 768 px, et téléphone en paysage : la troisième restait seule à gauche). */
   .tcards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  @media (min-width: 900px) {
+    .tcards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .tc {
     display: grid;
@@ -995,6 +1002,21 @@
     h3,
     .prow h3 {
       font-size: 1.0625rem;
+    }
+  }
+  /* Petits téléphones (320 à 359 px) : les cinq ouvertures (5 × 44 px) tiennent sur une ligne,
+     au lieu de laisser la cinquième seule sous les autres. */
+  @media (max-width: 359px) {
+    .track {
+      padding-inline: var(--sp-4);
+    }
+    /* « https://shhgone.com/s » sur une seule ligne (le « s » final passait seul à la ligne). */
+    .lk-a,
+    .lk-b {
+      padding-inline: var(--sp-4);
+    }
+    .lk-v {
+      font-size: 0.9375rem;
     }
   }
 
