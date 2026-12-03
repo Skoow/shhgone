@@ -32,16 +32,18 @@
     await tick();
     crayon?.focus();
   }
+  // Refus AVANT l'envoi (nom invalide, ancienne version dans le groupe) : dit dans le formulaire.
+  // Envoyé : le succès n'est annoncé qu'à l'écho du Commit (`vue.renommage` « accepte »).
   function valider(e: SubmitEvent) {
     e.preventDefault();
     const r = S.renommerSalon(brouillon);
-    if (r !== "ok") {
-      erreur = t(r === "invalide" ? "salon.nom.invalide" : "salon.nom.impossible");
-      return;
-    }
-    announce(t("salon.nom.envoye"));
-    void fermer();
+    if (r === "ok" || r === "deja") return void fermer();
+    erreur = t(r === "invalide" ? "salon.nom.invalide" : r === "ancienne_version" ? "salon.nom.ancienne" : "salon.nom.impossible");
   }
+  $effect(() => {
+    const r = vue.renommage;
+    if (r?.etat === "accepte") announce(t("salon.nom.envoye"));
+  });
 </script>
 
 {#if edition}
@@ -56,10 +58,12 @@
 {:else}
   <div class="nom">
     <h1 tabindex="-1" data-salon-nom>{#if vue.nom}<bdi translate="no">{vue.nom}</bdi>{:else}{t("title.salon")}{/if}</h1>
+    {#if vue.renommage?.etat === "attente"}<span class="etat" role="status" data-salon-nom-etat="attente">{t("salon.nom.attente")}</span>{/if}
     {#if peutRenommer}
       <button type="button" class="crayon" bind:this={crayon} aria-label={t(vue.nom ? "salon.nom.renommer" : "salon.nom.nommer")} onclick={() => void ouvrir()} data-salon-renommer><Pencil size={14} aria-hidden="true" /></button>
     {/if}
   </div>
+  {#if vue.renommage?.etat === "refuse"}<p class="err" role="alert" data-salon-nom-etat="refuse">{t(vue.renommage.raison === "ancienne_version" ? "salon.nom.ancienne" : "salon.nom.abandon")}</p>{/if}
 {/if}
 
 <style>
@@ -141,6 +145,11 @@
     flex-basis: 100%;
     margin: 0;
     color: var(--danger);
+    font-size: 0.8125rem;
+  }
+  .etat {
+    flex: none;
+    color: var(--text-3);
     font-size: 0.8125rem;
   }
   .sr {

@@ -57,6 +57,11 @@ export const vue = $state({
   /** Nom du salon (contexte du groupe MLS, chiffré, D42-69), ou null : « Salon » est affiché. */
   nom: null as string | null,
   /**
+   * Renommage demandé ici (créateur) : en attente de l'écho de son Commit, accepté (le nom est
+   * celui du groupe), ou refusé après coup ; null : rien en cours. Le succès n'est dit qu'à l'écho.
+   */
+  renommage: null as null | { etat: "attente" | "accepte" | "refuse"; nom: string; raison?: "ancienne_version" | "abandon" },
+  /**
    * Salon prêt (créateur) : lien d'invitation, mot de passe, lien de gestion (affichés, jamais
    * gardés : le lien de gestion est montré d'emblée, pour être gardé à la main).
    */
@@ -746,7 +751,11 @@ function surEvenement(x: Session, ev: EvClient): void {
       break;
     case "nom":
       vue.nom = ev.nom;
+      if (vue.renommage?.etat === "attente" && vue.renommage.nom === ev.nom) vue.renommage = { etat: "accepte", nom: ev.nom };
       memoriser(x);
+      break;
+    case "nomRefuse":
+      if (vue.renommage?.etat === "attente") vue.renommage = { etat: "refuse", nom: vue.renommage.nom, raison: ev.raison };
       break;
     case "rotation":
       conv.invitationChangee();
@@ -918,7 +927,7 @@ export function entrer(pseudo: string): boolean {
  * nettoyage (1 à 40 caractères) ; « impossible » : pas créateur, ou hors du groupe. Le nouveau nom
  * s'affiche à l'écho de son Commit (événement `nom`), comme chez tous les membres.
  */
-export function renommerSalon(brut: string): "ok" | "invalide" | "impossible" {
+export function renommerSalon(brut: string): "ok" | "deja" | "invalide" | "impossible" | "ancienne_version" {
   const x = s;
   if (!x?.client || !x.client.createur || !vue.dansLeGroupe) return "impossible";
   let nom: string;
@@ -927,8 +936,12 @@ export function renommerSalon(brut: string): "ok" | "invalide" | "impossible" {
   } catch {
     return "invalide";
   }
-  x.client.renommer(nom);
-  return "ok";
+  const r = x.client.renommer(nom);
+  if (r === "envoi") {
+    vue.renommage = { etat: "attente", nom };
+    return "ok";
+  }
+  return r;
 }
 
 /** Règle d'effacement des nouveaux messages (C-5 : réglable par tout participant ; 5 min par défaut). */

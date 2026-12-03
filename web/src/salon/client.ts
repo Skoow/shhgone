@@ -95,6 +95,8 @@ export type EvClient =
   | { k: "rotation"; kMaitre: Uint8Array }
   /** Nom du salon changé (contexte du groupe MLS, D42-69), ou lu à l'entrée. */
   | { k: "nom"; nom: string }
+  /** Renommage voulu par ce créateur et abandonné après coup (rejoué après un Commit en cours). */
+  | { k: "nomRefuse"; raison: "ancienne_version" | "abandon" }
   | { k: "fin"; raison: Fin };
 
 /** Enveloppe lue (types du moteur). */
@@ -124,6 +126,9 @@ const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 /** Trame à envoyer ; `att` : le message d'origine (rechiffré après une reprise ou une nouvelle entrée). */
 type EnVol = { octets: Uint8Array<ArrayBuffer>; local?: number; id?: Uint8Array; att?: EnAttente; volatile: boolean; envoye: boolean; relance?: () => void; garde?: () => void };
 type EnAttente = { local: number; e: EnveloppeEnvoi; piece?: Uint8Array; depuis: number };
+
+/** Résultat immédiat d'un renommage (créateur, D42-69). */
+export type Renommage = "envoi" | "deja" | "ancienne_version" | "impossible";
 
 export class ClientSalon {
   #siege: number;
@@ -1011,16 +1016,22 @@ export class ClientSalon {
    * dès que le moteur le permet, et repart s'il perd la course ; le nouveau nom arrive chez tous
    * (et ici) par l'événement `nom`, à l'écho du Commit.
    */
-  renommer(nom: string): void {
-    if (!this.createur) return;
+  renommer(nom: string): Renommage {
+    if (!this.createur) return "impossible";
     this.#nomVoulu = nom;
-    this.#essayerNom();
+    return this.#essayerNom(false) ?? "envoi";
   }
 
-  #essayerNom(): void {
+  /**
+   * Un essai : « envoi » (Commit parti, ou rejoué après l'écho d'un Commit en cours), « deja »
+   * (même nom), « ancienne_version » (une feuille du groupe ne connaît pas le nom : refusé par le
+   * moteur AVANT l'envoi), « impossible » (autre refus) ; undefined : pas encore prêt, rejoué.
+   * Rejoué plus tard (`differe`) et refusé : événement `nomRefuse`, jamais un succès.
+   */
+  #essayerNom(differe = true): Renommage | undefined {
     const nom = this.#nomVoulu;
     const s = this.#salon;
-    if (nom === undefined || !s || !this.dansLeGroupe() || !this.#rattrape) return;
+    if (nom === undefined || !s || !this.dansLeGroupe() || !this.#rattrape) return undefined;
     let t: Uint8Array[];
     try {
       t = s.renommer(this.#cles, nom);
@@ -1028,11 +1039,18 @@ export class ClientSalon {
       const code = (e as Error).message;
       if (code === "retrait_en_attente") this.#retirerPartis();
       // commit_en_cours, retrait_en_attente : rejoué après l'écho ; sinon abandonné.
-      if (code !== "commit_en_cours" && code !== "retrait_en_attente") this.#nomVoulu = undefined;
-      return;
+      if (code === "commit_en_cours" || code === "retrait_en_attente") return "envoi";
+      this.#nomVoulu = undefined;
+      const r: Renommage = code === "nom_ancienne_version" ? "ancienne_version" : "impossible";
+      if (differe) this.#emettre({ k: "nomRefuse", raison: r === "ancienne_version" ? r : "abandon" });
+      return r;
     }
-    if (t.length === 0) this.#nomVoulu = undefined;
-    else this.#mettreControle(t);
+    if (t.length === 0) {
+      this.#nomVoulu = undefined;
+      return "deja";
+    }
+    this.#mettreControle(t);
+    return "envoi";
   }
 
   /** Nom lu dans le groupe : annoncé s'il a changé. */

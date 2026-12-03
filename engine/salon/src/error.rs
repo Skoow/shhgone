@@ -54,6 +54,10 @@ pub enum Error {
     /// Nom du salon vide après nettoyage ou trop long (`nettoyer_nom_salon`), ou extension de
     /// nom du contexte du groupe mal formée.
     NomSalonInvalide,
+    /// Renommage refusé avant tout envoi : une feuille qui restera dans le groupe n'annonce pas
+    /// la capacité du nom (`EXTENSION_NOM`, membre entré avec une version d'avant le 3 décembre) ;
+    /// le Commit serait refusé par tous. Possible après le renouvellement du salon.
+    NomVersionAncienne,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -80,6 +84,7 @@ impl fmt::Display for Error {
             Error::MlsInterne => "mls_interne",
             Error::AttentePleine => "attente_pleine",
             Error::NomSalonInvalide => "nom_salon_invalide",
+            Error::NomVersionAncienne => "nom_ancienne_version",
         })
     }
 }
@@ -111,5 +116,9 @@ mod tests {
         assert_eq!(Error::MlsInterne.to_string(), "mls_interne");
         assert_eq!(Error::AttentePleine.to_string(), "attente_pleine");
         assert_eq!(Error::NomSalonInvalide.to_string(), "nom_salon_invalide");
+        assert_eq!(
+            Error::NomVersionAncienne.to_string(),
+            "nom_ancienne_version"
+        );
     }
 }

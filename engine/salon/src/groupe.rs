@@ -150,8 +150,25 @@ type Trames = Vec<Vec<u8>>;
 /// plus des extensions par défaut.
 fn capacites(extensions: &[ExtensionType]) -> Capabilities {
     let mut e = vec![TYPE_NOM];
+    #[cfg(test)]
+    if ANCIENNE_VERSION.with(|v| v.get()) {
+        e.clear();
+    }
     e.extend_from_slice(extensions);
     Capabilities::new(None, Some(&[SUITE]), Some(&e), None, None)
+}
+
+/// Toutes les feuilles qui resteront après le Commit (hors `retirees`) annoncent `EXTENSION_NOM`.
+fn capacite_nom_partout(groupe: &MlsGroup, retirees: &[LeafNodeIndex]) -> bool {
+    groupe
+        .members()
+        .filter(|m| !retirees.contains(&m.index))
+        .all(|m| {
+            groupe
+                .public_group()
+                .leaf(m.index)
+                .is_some_and(|l| l.capabilities().extensions().contains(&TYPE_NOM))
+        })
 }
 
 /// Type de l'extension du contexte du groupe qui porte le **nom du salon** (D42-69) : plage
@@ -627,6 +644,12 @@ fn vie_acceptee(kp: &KeyPackage) -> bool {
 /// (RFC 9420 §6, §10). Lue dans les octets reçus, sans réencoder.
 fn suite_annoncee(mls: &[u8]) -> Option<[u8; 2]> {
     mls.get(6..8)?.try_into().ok()
+}
+
+#[cfg(test)]
+thread_local! {
+    // Feuilles faites comme par une version d'avant le nom du salon (sans `EXTENSION_NOM`).
+    static ANCIENNE_VERSION: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -1554,6 +1577,11 @@ impl Salon {
             return Ok(Vec::new());
         }
         let (indices, retraits, restants) = prevoir(groupe, &self.registre, &[])?;
+        // Feuille qui reste sans la capacité du nom (version d'avant le nom) : le Commit
+        // GroupContextExtensions serait invalide (RequiredCapabilities) ; refus avant l'envoi.
+        if !capacite_nom_partout(groupe, &indices) {
+            return Err(Error::NomVersionAncienne);
+        }
         let prevu = Changements {
             ajouts: vec![],
             retraits,
@@ -2170,6 +2198,27 @@ mod tests {
             );
         }
         (m, seq)
+    }
+
+    /// Salon ouvert avec une version d'avant le nom (feuilles sans `EXTENSION_NOM`) : le
+    /// renommage est refusé AVANT l'envoi (`nom_ancienne_version`), sans trame ni Commit en
+    /// attente ; le salon continue (message envoyé ensuite). Feuilles à jour : accepté.
+    #[test]
+    fn renommage_refuse_si_feuille_ancienne() {
+        ANCIENNE_VERSION.with(|v| v.set(true));
+        let (mut m, mut seq) = trois();
+        ANCIENNE_VERSION.with(|v| v.set(false));
+        assert_eq!(
+            m[0].renommer(&cles(), "Famille"),
+            Err(Error::NomVersionAncienne)
+        );
+        assert_eq!(m[0].nom(), None);
+        // Aucun Commit en attente : le créateur écrit toujours, les autres lisent.
+        let t = m[0].envoyer(&cles(), &env()).unwrap();
+        let ev = diffuser(&mut m, &mut seq, &t, 0);
+        assert!(matches!(ev[1], Ok(Evenement::Message { .. })), "{ev:?}");
+        let (mut n, _) = trois();
+        assert!(!n[0].renommer(&cles(), "Famille").unwrap().is_empty());
     }
 
     /// Commit brut du membre (OpenMLS directement), en trame, puis abandon chez lui.
