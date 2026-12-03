@@ -714,16 +714,19 @@
     background: var(--pc);
     color: var(--on-fmt, #0b0d12);
   }
+  /* L'onde rétrécit (barres jusqu'à 1 px, le surplus coupé net) ; la durée ne se coupe jamais. */
   .onde {
     display: flex;
     align-items: center;
     gap: 2px;
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 48px;
+    overflow: hidden;
     height: 30px;
   }
   .onde i {
-    flex: 1;
-    min-width: 2px;
+    flex: 1 0 1px;
+    min-width: 1px;
     max-width: 4px;
     border-radius: 2px;
     background: var(--pc);
@@ -762,6 +765,8 @@
   .b95 { height: 95%; }
   .b100 { height: 100%; }
   .duree {
+    flex: none;
+    white-space: nowrap;
     color: var(--text-2);
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
