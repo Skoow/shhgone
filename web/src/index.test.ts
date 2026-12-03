@@ -54,6 +54,7 @@ describe("interface publique", () => {
         "generatePassword",
         "LimitError",
         "NotFoundError",
+        "ModeratedError",
         "PREVIEW_MAX",
         "SERVER_STALL_MS",
         "cleanName",
