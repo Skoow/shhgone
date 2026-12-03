@@ -565,7 +565,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			v ok "Service : à jour avec GitHub"
 		fi
 		if [ -z "${SHH_ALERTE_GITHUB:-}" ] && [ ! -r "$jeton_gh" ]; then
-			v av "GitHub : non configuré (jeton en lecture seule absent : README §4, sudo deploy/secret.sh alerte_github_jeton)"
+			v ok "GitHub : facultatif, non configuré (les failles des dépendances sont vérifiées sans GitHub, section Entretien du tableau de bord)"
 		elif ! command -v jq >/dev/null 2>&1; then
 			v av "GitHub : jq absent (deploy.sh l'installe)"
 		else

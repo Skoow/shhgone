@@ -222,13 +222,13 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Un mois par défaut ; un an au choix. Prix « 7 € / mois », sans mention de TVA.
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*\/\s*mois/);
+  // Un mois par défaut ; un an au choix. Prix « 7 € pour 1 mois », sans mention de TVA.
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*pour 1\s*mois/);
   await co.locator("[data-billing]").getByText("Un an").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*\/\s*an/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*pour 1\s*an/);
   await co.locator("[data-billing]").getByText("Un mois").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*\/\s*mois/);
-  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/20 €\s*\/\s*mois/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/20 €\s*pour 1\s*mois/);
   // Gratuit : l'offre en cours, rien à choisir.
   await expect(co.locator('[data-tier="free"] input')).toHaveCount(0);
   await expect(co.locator("[data-summary]")).toHaveCount(0);

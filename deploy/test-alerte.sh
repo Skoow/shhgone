@@ -437,7 +437,7 @@ sain
 unset SHH_ALERTE_GITHUB
 export SHH_ALERTE_GITHUB_JETON="$work/pas-de-jeton"
 courriel sans-jeton
-grep -qF "⚠️ GitHub : non configuré (jeton en lecture seule absent" "$work/sans-jeton.mail" || ko "sans-jeton : section GitHub"
+grep -qF "✅ GitHub : facultatif, non configuré" "$work/sans-jeton.mail" || ko "sans-jeton : section GitHub"
 grep -qF "Version servie = Release signée" "$work/sans-jeton.mail" && ko "sans-jeton : contrôle GitHub inventé"
 # Seulement des ⚠️ : état global « À voir ».
 grep -q '^❌' "$work/sans-jeton.mail" && ko "sans-jeton : ❌ inattendu"
