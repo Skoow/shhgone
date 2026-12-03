@@ -117,12 +117,18 @@
     const r = dayOf?.()?.left ?? (composer.count === 0 ? resteLu : null);
     return r !== null && r !== undefined && r < options.limites.contentMax ? r : null;
   });
+  // Suit la liste reçue seulement : le setter de `options.formules` relit l'état qu'il vient
+  // d'écrire (formule payante choisie) ; suivi, il relançait cet effet sans fin
+  // (effect_update_depth_exceeded avec un pass, 3 décembre).
   $effect(() => {
-    options.formules = formules;
-    if (!formuleAuto && formules.length > 0 && untrack(() => composer.count) === 0 && options.formule === "free") {
-      formuleAuto = true;
-      options.formule = formules.includes("pro") ? "pro" : formules[0]!;
-    }
+    const l = formules;
+    untrack(() => {
+      options.formules = l;
+      if (!formuleAuto && l.length > 0 && composer.count === 0 && options.formule === "free") {
+        formuleAuto = true;
+        options.formule = l.includes("pro") ? "pro" : l[0]!;
+      }
+    });
   });
   $effect(() => onformule?.(options.formule));
 
