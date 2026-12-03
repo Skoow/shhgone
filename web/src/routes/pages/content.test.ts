@@ -349,12 +349,12 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
   };
 
   test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
-    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1000, An: 7000, JetonsPeriod: 30,/u);
-    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2800, An: 20000, JetonsPeriod: 100,/u);
+    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1500, An: 15000, JetonsPeriod: 30,/u);
+    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 22500, JetonsPeriod: 100,/u);
     for (const comptes of [false, true]) {
       const f = bloc("conditions", "fr", "vente", comptes);
       for (const re of [
-        /Plus 10 € pour un mois ou 70 € pour un an ; Pro 28 € pour un mois ou 200 € pour un an/u,
+        /Plus 15 € pour un mois ou 150 € pour un an ; Pro 25 € pour un mois ou 225 € pour un an/u,
         /2 ou 3 jours et 10 ouvertures/u,
         /2, 3 ou 7 jours et 20 ouvertures/u,
         /30 \(Plus\) ou 100 \(Pro\) par mois \(de date à date\)/u,
@@ -381,7 +381,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         expect(f).toMatch(re);
       const e = bloc("conditions", "en", "vente", comptes);
       for (const re of [
-        /Plus €10 for one month or €70 for one year; Pro €28 for one month or €200 for one year/u,
+        /Plus €15 for one month or €150 for one year; Pro €25 for one month or €225 for one year/u,
         /2 or 3 days and 10 opens/u,
         /2, 3 or 7 days and 20 opens/u,
         /30 \(Plus\) or 100 \(Pro\) per month \(from date to date\)/u,

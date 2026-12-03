@@ -52,12 +52,11 @@
   const uid = $props.id();
   const lang = $derived(getLang());
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
-  /** Mois offerts par l'annuel (12 mois au prix mensuel, moins le prix annuel), arrondis vers le
-   *  bas : jamais plus que la vérité (D42-76 : Plus 5 mois tout ronds, Pro 4,86 → « jusqu'à 5 »). */
-  const offerts = (["plus", "pro"] as const).map((x) => Math.floor((12 * PAID[x].month - PAID[x].year) / PAID[x].month));
-  const freeMonths = Math.max(...offerts);
-  const freeKey = offerts.every((n) => n === freeMonths) ? "price.freeMonths" : "price.freeMonthsUpTo";
-  /** Équivalent mensuel de l'achat d'un an, au centime (D42-76 : « soit 5,83 € par mois »). */
+  /** Mois offerts par l'an d'une offre (12 mois au prix mensuel, moins le prix annuel), arrondis
+   *  vers le bas : jamais plus que la vérité. Dits sur chaque carte, exacts (D42-80 : Plus 2 mois,
+   *  Pro 3 mois ; avant, une seule étiquette « jusqu'à 5 mois offerts » sur l'interrupteur). */
+  const offerts = (x: PaidTier) => Math.floor((12 * PAID[x].month - PAID[x].year) / PAID[x].month);
+  /** Équivalent mensuel de l'achat d'un an, au centime (D42-80 : « soit 12,50 € par mois »). */
   const eurCt = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
   /** Ligne discrète sous le prix d'un an : l'équivalent mensuel et l'économie sur douze mois. */
   const yearEq = (x: PaidTier) => t("offers.card.yearEq", { price: eurCt(Math.round(PAID[x].year * 100 / 12) / 100), save: eur(12 * PAID[x].month - PAID[x].year) });
@@ -236,7 +235,6 @@
           </label>
           <label class={{ on: billing === "year" }}>
             <input type="radio" name="{uid}-billing" value="year" bind:group={billing} />{t("offers.billing.year")}
-            {#if freeMonths > 0}<span class="gift" data-gift>{t(freeKey, { n: freeMonths })}</span>{/if}
           </label>
         </fieldset>
       </div>
@@ -247,7 +245,11 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class={["card", x, { on: chosen === x, pickable: x !== "free" }]} data-tier={x} onclick={x === "free" ? undefined : (e) => choisir(e, x)}>
             {#if x === "plus"}<span class="badge">{t("offers.badge.plus")}</span>{/if}
-            <p class="nm">{name(x)}{#if x !== "free" && ferme}<span class="sbadge" data-soon>{t("offers.soon")}</span>{/if}</p>
+            <p class="nm">
+              {name(x)}{#if x !== "free" && ferme}<span class="sbadge" data-soon>{t("offers.soon")}</span>{/if}
+              <!-- Sur « 1 an » seulement : les mois offerts de CETTE offre, exacts (D42-80). -->
+              {#if x !== "free" && billing === "year" && offerts(x) > 0}<span class="gift" data-mois-offerts={x}>{t("price.freeMonths", { n: offerts(x) })}</span>{/if}
+            </p>
             {#if x === "free"}
               <p class="big num"><span class="pv">{eur(0)}</span>{" "}<span class="pu">{t("offers.card.free")}</span></p>
               <p class="alt" aria-hidden="true">&nbsp;</p>

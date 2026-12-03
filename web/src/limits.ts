@@ -32,6 +32,9 @@ export const CREATES_PER_DAY = 3;
 /** Même plafond pour tout un réseau (limits.CreatesPer48 du serveur : bloc IPv6 /48). Le serveur
  *  ne dit pas lequel des deux a refusé : le message cite les deux. */
 export const CREATES_PER_DAY_NETWORK = 10;
+/** Salons gratuits créés par jour (UTC) et par compte (D42-78 ; limits.SalonCreatesParCompte du
+ *  serveur), en plus des limites par connexion. Un renouvellement (Plus, Pro) n'y compte pas. */
+export const SALONS_PAR_JOUR = 1;
 /** Envois en préparation (non finalisés) à la fois par connexion (spec §29.5 ; limits.PendingPer64). */
 export const PENDING_MAX = 2;
 
@@ -47,8 +50,8 @@ export const PAID: Readonly<Record<PaidTier, { bytes: number; opens: number; ttl
   // Durées : Plus jusqu'à 3 jours, Pro 7 jours ;
   // ouvertures gratuit 5, Plus 10, Pro 20, et Pro 30 Go (50 avant).
   // shares : partages payants (jetons) par mois (de date à date), sans report (offres.go, JetonsPeriod).
-  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], shares: 30, month: 10, year: 70 },
-  pro: { bytes: 30 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], shares: 100, month: 28, year: 200 },
+  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], shares: 30, month: 15, year: 150 },
+  pro: { bytes: 30 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], shares: 100, month: 25, year: 225 },
 };
 
 /**

@@ -208,4 +208,62 @@ describe("verrou de Salons", () => {
     expect(l[0]!.gestion).toBe(GESTION);
     expect(l[0]!.retour).toBeUndefined();
   });
+
+  // D42-79 : « Verrouiller aussi Reçus », réglage à part, désactivé par défaut, même code.
+  const LIEN_RECU = "https://x.example/s#" + "r".repeat(43);
+  const recevoir = async () => {
+    await P.memoriserRecu({ lien: LIEN_RECU, nom: "Photos", taille: 10, elements: 2, echeance: Date.now() + 3600_000, restantes: 1 });
+    return (await P.tousLesPartages()).filter((p) => p.sorte === "recu").length;
+  };
+
+  it("Reçus (D42-79) : désactivé par défaut ; activable seulement verrou mis ; désactivable seulement verrou ouvert ; gardé au rechargement", async () => {
+    await monter();
+    expect(V.verrou.recus).toBe(false);
+    expect(await V.verrouillerRecus(true)).toBe(false); // aucun verrou : rien
+    await V.activer("2468", false);
+    expect(V.verrou.recus).toBe(false);
+    expect(await V.verrouillerRecus(true)).toBe(true);
+    expect(V.verrou.recus).toBe(true);
+    V.verrouiller();
+    // Verrou fermé : impossible de démasquer « Reçus » sans le code.
+    expect(await V.verrouillerRecus(false)).toBe(false);
+    expect(V.verrou.recus).toBe(true);
+    // Rechargement : réglage gardé, verrou fermé.
+    vi.resetModules();
+    await monter();
+    expect(V.verrou.statut).toBe("verrouille");
+    expect(V.verrou.recus).toBe(true);
+    // Un seul déverrouillage pour Salons et Reçus ; mauvais code compté comme pour Salons.
+    expect(await V.deverrouiller("0000")).toBe("mauvais");
+    expect(V.verrou.echecs).toBe(1);
+    expect(await V.deverrouiller("2468")).toBe("ok");
+    expect(V.verrou.statut).toBe("ouvert");
+    expect(V.verrou.recus).toBe(true);
+    expect(await V.verrouillerRecus(false)).toBe(true);
+    expect(V.verrou.recus).toBe(false);
+    // Activé depuis « Reçus » : le verrou mis masque aussi Reçus ; retirer le verrou retire le réglage.
+    expect(await V.desactiver("2468")).toBe("ok");
+    expect(await V.activer("1357", false, true)).toBe("ok");
+    expect(V.verrou.recus).toBe(true);
+    expect(await V.desactiver("1357")).toBe("ok");
+    expect(V.verrou.recus).toBe(false);
+  });
+
+  it("Reçus : « Code oublié » oublie aussi les reçus quand ils sont verrouillés ; sinon ils restent", async () => {
+    await monter();
+    await rejoindre();
+    expect(await recevoir()).toBe(1);
+    await V.activer("1357", false);
+    V.verrouiller();
+    // Reçus non verrouillés : seuls les salons rejoints partent.
+    expect(await V.reinitialiser()).toBe(1);
+    expect((await P.tousLesPartages()).map((p) => p.sorte)).toEqual(["recu"]);
+    // Reçus verrouillés : ils partent aussi (sinon oublier le code les démasquerait).
+    await rejoindre(INV2, RETOUR2);
+    await V.activer("1357", false, true);
+    V.verrouiller();
+    expect(await V.reinitialiser()).toBe(2);
+    expect(await P.tousLesPartages()).toEqual([]);
+    expect(V.verrou.recus).toBe(false);
+  });
 });

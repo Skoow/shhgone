@@ -186,7 +186,7 @@ func TestOffertReserve1000(t *testing.T) {
 	}
 	// Un pass Pro payé garde 100.
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
-	if err := b.webhook(t, confirme(c, "pi_7", 2800)); err != nil {
+	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
 	if n, _, _ := b.s.Prendre(passN(7), 5000); n != 100 {
@@ -243,7 +243,7 @@ func TestRevoquerOffert(t *testing.T) {
 	b, j := bancJetons(t)
 	p, a, _ := b.s.Offrir(JoursOffertSansFin, "")
 	c := b.commander(t, passN(3), Formule{Pro, JoursMois, Crypto})
-	if err := b.webhook(t, confirme(c, "pi_3", 2800)); err != nil {
+	if err := b.webhook(t, confirme(c, "pi_3", 2500)); err != nil {
 		t.Fatal(err)
 	}
 	qPaye := passN(3).Empreinte()
@@ -288,7 +288,7 @@ func TestRevoquerOffert(t *testing.T) {
 func TestAccesOffertsListe(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(4), Formule{Pro, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_4", 2800))
+	b.webhook(t, confirme(c, "pi_4", 2500))
 	p1, a1, _ := b.s.Offrir(JoursOffertMois, "")
 	b.now = b.now.Add(24 * time.Hour)
 	p2, a2, _ := b.s.Offrir(JoursOffertAn, "")
@@ -316,7 +316,7 @@ func TestAccesOffertsListe(t *testing.T) {
 func TestAgregatsOfferts(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(5), Formule{Pro, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_5", 2800))
+	b.webhook(t, confirme(c, "pi_5", 2500))
 	b.s.Offrir(JoursOffertMois, "")
 	_, a, _ := b.s.Offrir(JoursOffertAn, "")
 	b.s.RevoquerOffert(a.ID)

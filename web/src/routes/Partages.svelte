@@ -7,7 +7,9 @@
   // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
   // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
   // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts). Verrou
-  // facultatif de la liste des salons (D42-70, VerrouSalons.svelte) : verrouillée, elle n'est pas montrée.
+  // facultatif des listes (D42-70, VerrouListes.svelte) : liste des salons verrouillée, elle n'est
+  // pas montrée ; « Reçus » de même si « Verrouiller aussi Reçus » est mis (D42-79) : ni cartes, ni
+  // « Rouvrir », ni nombre dans le sélecteur, tant que le verrou n'est pas ouvert.
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, une relecture
   // des envois actifs dont l'état date de plus de 5 min, l'un après l'autre, après une gigue
   // (storage/partages-relecture.ts). Jamais en arrière-plan, aucune boucle.
@@ -52,7 +54,7 @@
   import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, SlidersHorizontal, Trash2, Upload, X } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
-  import VerrouSalons from "./VerrouSalons.svelte";
+  import VerrouListes from "./VerrouListes.svelte";
 
   let { sorte = "envoi" }: { sorte?: "envoi" | "salon" } = $props();
   const salon = $derived(sorte === "salon");
@@ -65,7 +67,8 @@
         if (document.visibilityState === "visible") await relirePartages().catch(() => undefined);
       }),
     );
-    if (untrack(() => salon)) void chargerVerrou();
+    // Lecture locale de l'état du verrou (Salons, et Reçus de Partages : D42-79) ; aucune requête.
+    void chargerVerrou();
     // Temps restant mis à jour chaque minute (au début de la minute suivante).
     let id: ReturnType<typeof setTimeout>;
     const tic = () => {
@@ -101,8 +104,12 @@
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
   let onglet = $state<"on" | "off">("on");
   const montres = $derived(onglet === "on" ? actifs : termines);
-  /** Liste cachée : salons verrouillés (D42-70), ou état du verrou pas encore lu. */
-  const cachee = $derived(salon && !sansCompte && (verrou.statut === "verrouille" || verrou.statut === "lecture"));
+  /** Verrou fermé, ou son état pas encore lu. */
+  const ferme = $derived(verrou.statut === "verrouille" || verrou.statut === "lecture");
+  /** « Reçus » masqués (D42-79) : réglage mis et verrou fermé (ou pas encore lu : jamais montrés avant). */
+  const recusCaches = $derived(avecVues && (verrou.statut === "lecture" || (verrou.recus && ferme)));
+  /** Liste cachée : salons verrouillés (D42-70), reçus verrouillés (D42-79), ou état du verrou pas encore lu. */
+  const cachee = $derived((salon && !sansCompte && ferme) || (vue === "recu" && recusCaches));
 
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
@@ -203,17 +210,23 @@
     <ul class="list" role="list" aria-label={t("shares.loading")}>
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
-  {:else if cachee}
-    <VerrouSalons mode="ecran" />
+  {:else if cachee && salon}
+    <VerrouListes mode="ecran" />
   {:else}
-    {#if salon && liste.length > 0}<VerrouSalons mode="reglage" />{/if}
+    <!-- Verrou mis (même depuis « Reçus », D42-79) : réglage montré même sans salon, pour pouvoir le retirer. -->
+    {#if salon && (liste.length > 0 || verrou.statut !== "inactif")}<VerrouListes mode="reglage" />{/if}
     {#if avecVues}
       <div class="vues" role="tablist" aria-label={t("shares.vues")} data-vues>
         <button type="button" role="tab" id="vue-envoi" class="vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>
-        <button type="button" role="tab" id="vue-recu" class="vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.recu", { n: recus.length })}</span></button>
+        <button type="button" role="tab" id="vue-recu" class="vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={18} strokeWidth={1.75} aria-hidden="true" /><span>{recusCaches ? t("shares.vue.recu.ferme") : t("shares.vue.recu", { n: recus.length })}</span></button>
       </div>
     {/if}
     <div class="vue-panneau" id={avecVues ? "vue-panneau" : undefined} role={avecVues ? "tabpanel" : undefined} aria-labelledby={avecVues ? (vue === "recu" ? "vue-recu" : "vue-envoi") : undefined}>
+    {#if cachee}
+      <!-- « Reçus » verrouillés (D42-79) : rien de la liste, ni « Rouvrir » ; le même code. -->
+      {#if verrou.statut !== "lecture"}<VerrouListes mode="ecran" liste="recus" />{/if}
+    {:else}
+    {#if avecVues && vue === "recu" && (recus.length > 0 || verrou.recus)}<VerrouListes mode="reglage" liste="recus" />{/if}
     {#if liste.length === 0}
       {@const recu = avecVues && vue === "recu"}
       <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : recu ? "shares.recus.empty.title" : "shares.files.empty.title")} data-shares-empty={recu ? "recu" : sorte}>
@@ -249,6 +262,7 @@
           </ul>
         {/if}
       </div>
+    {/if}
     {/if}
     </div>
   {/if}

@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,16 +60,30 @@ func newEnvSalonCompte(t *testing.T) envSalonCompte {
 	return envSalonCompte{envCompte{e, db, c, svc}, m, svc, db}
 }
 
-// creerAvec : POST /api/rooms depuis remote, avec la session s ("" : sans en-tête).
+// creerAvec : POST /api/rooms depuis remote, avec la session s ("" : sans en-tête), pour 1 h.
 func (e envSalonCompte) creerAvec(t *testing.T, k keys, s, remote string, max int) (int, string) {
+	t.Helper()
+	return e.creerPour(t, k, s, remote, max, 1)
+}
+
+// creerPour : creerAvec pour ttl heures.
+func (e envSalonCompte) creerPour(t *testing.T, k keys, s, remote string, max, ttl int) (int, string) {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
 	h := k.createHdr()
 	if s != "" {
 		h["X-Shh-Session"] = s
 	}
-	w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remote, body: mustJSON(k.salonBody(max, alt, shown))})
+	b := k.salonBody(max, alt, shown)
+	b["ttl_hours"] = ttl
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remote, body: mustJSON(b)})
 	return w.Code, strings.TrimSpace(w.Body.String())
+}
+
+// jusquAMinuit : Retry-After attendu d'un refus du quota du jour des salons (minuit UTC).
+func (e envSalonCompte) jusquAMinuit() int64 {
+	n := e.clk.Now().Unix()
+	return 86400 - n%86400
 }
 
 // reconnecter : nouvelle session (la session simple ne dure que 2 h sans usage).
@@ -90,15 +106,55 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*) FROM salons`).Scan(&n); err != nil || n != 0 {
 		t.Fatal("salons :", n, err)
 	}
-	// Le quota du jour n'a pas été pris (5 créations par connexion) : 5 créations passent
-	// encore pour cette connexion, une fois connecté (compte confirmé : 3 salons à la fois).
+	// Le quota du jour n'a pas été pris : deux comptes derrière la même connexion créent
+	// chacun leur salon gratuit du jour (1 par compte, D42-78) ; le 2e du même compte : 429
+	// limit jusqu'à minuit UTC.
+	in := e.inscrire(t, remoteA, "lea")
+	in2 := e.inscrire(t, remoteB, "zoe")
+	e.clk.Add(8 * 24 * time.Hour)
+	s, s2 := e.reconnecter(t, in), e.reconnecter(t, in2)
+	for i, x := range []string{s, s2} {
+		if code, body := e.creerAvec(t, newKeys(), x, remoteA, 4); code != 201 {
+			t.Fatalf("création %d : %d %s", i, code, body)
+		}
+	}
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 429 ||
+		body != fmt.Sprintf(`{"error":"limit","retry_after_s":%d}`, e.jusquAMinuit()) {
+		t.Fatal("2e salon du compte :", code, body)
+	}
+}
+
+// 1 salon gratuit par jour UTC et par compte (D42-78) : le 2e est refusé (429 limit, Retry-After
+// jusqu'à minuit UTC, même depuis une autre connexion), sans rien créer ni prendre au quota de la
+// connexion ; le lendemain, de nouveau 1. (Un refus du palier rend la création du jour :
+// TestPalierNeufHTTP, 5 places refusées puis 4 acceptées.)
+func TestSalonGratuitParJourHTTP(t *testing.T) {
+	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(8 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
-	for i := range 3 {
-		if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 201 {
-			t.Fatalf("création %d : %d %s", i, code, body)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 10); code != 201 {
+		t.Fatal("1er salon :", code, body)
+	}
+	for _, r := range []string{remoteA, remoteB} {
+		if code, body := e.creerAvec(t, newKeys(), s, r, 4); code != 429 ||
+			body != fmt.Sprintf(`{"error":"limit","retry_after_s":%d}`, e.jusquAMinuit()) {
+			t.Fatal("2e salon :", r, code, body)
 		}
+	}
+	var n int
+	if err := e.db.QueryRow(`SELECT count(*) FROM salons`).Scan(&n); err != nil || n != 1 {
+		t.Fatal("salons :", n, err)
+	}
+	// La connexion n'a pris qu'une création (sur 5) : un autre compte crée encore.
+	if !e.srv.lim.AllowSalonCreate(netip.MustParseAddr("198.51.100.1"), nil) {
+		t.Fatal("quota de la connexion pris par un refus du compte")
+	}
+	// Le lendemain (minuit UTC passé) : de nouveau 1.
+	e.clk.Add(time.Duration(e.jusquAMinuit()) * time.Second)
+	s = e.reconnecter(t, in)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteB, 4); code != 201 {
+		t.Fatal("lendemain :", code, body)
 	}
 }
 
@@ -131,10 +187,13 @@ func TestPalierNeufHTTP(t *testing.T) {
 		t.Fatal("5 places :", code, body)
 	}
 	k := newKeys()
-	if code, body := e.creerAvec(t, k, in.session, remoteA, 4); code != 201 {
+	if code, body := e.creerPour(t, k, in.session, remoteA, 4, 24); code != 201 {
 		t.Fatal("4 places :", code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 2); code != 409 || body != palier {
+	// 2e salon le lendemain (1 par jour et par compte, D42-78), le 1er encore vivant.
+	e.clk.Add(time.Duration(e.jusquAMinuit()+60) * time.Second)
+	s := e.reconnecter(t, in)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 2); code != 409 || body != palier {
 		t.Fatal("2e salon :", code, body)
 	}
 	var col []byte
@@ -142,7 +201,7 @@ func TestPalierNeufHTTP(t *testing.T) {
 		enc.EncodeToString(col) != in.h {
 		t.Fatal("colonne compte :", col, err)
 	}
-	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
+	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
 	if et["salons_actifs"] != 1.0 || et["palier"] != "neuf" {
 		t.Fatal(et)
 	}
@@ -151,20 +210,20 @@ func TestPalierNeufHTTP(t *testing.T) {
 	expect(t, w, 409, palier)
 }
 
-// Palier confirmé (7 jours pleins) : 3 salons, 10 places ; le 4e refusé.
+// Palier confirmé (7 jours pleins) : 10 places. Depuis D42-78 (1 salon par jour et par compte,
+// 24 h au plus), les 3 salons vivants du palier ne s'atteignent plus par la création seule : le
+// plafond de 3 est vérifié par salon/compte (paliers), pas ici.
 func TestPalierConfirmeHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(7 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
-	for i := range 3 {
-		if code, body := e.creerAvec(t, newKeys(), s, remoteA, 10); code != 201 {
-			t.Fatal(i, code, body)
-		}
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 10); code != 201 {
+		t.Fatal(code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteB, 10); code != 409 ||
-		body != `{"error":"palier","salons":3,"places":10,"heures":24}` {
-		t.Fatal("4e :", code, body)
+	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
+	if et["palier"] != "confirme" || et["salons_actifs"] != 1.0 {
+		t.Fatal(et)
 	}
 }
 

@@ -484,6 +484,24 @@ export async function oublierSalonsRejoints(): Promise<number> {
   return n;
 }
 
+/**
+ * « Code oublié » avec « Reçus » verrouillés (D42-79) : les partages reçus partent de cet appareil
+ * (et du compte). Rend le nombre retiré.
+ */
+export async function oublierRecus(): Promise<number> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return 0;
+  let n = 0;
+  for (const p of await s.liste()) {
+    if (p.sorte !== "recu") continue;
+    await s.retirer(p.id).catch(() => undefined);
+    signaler({ sorte: "retrait", partage: p });
+    n++;
+  }
+  await recharger(s).catch(() => undefined);
+  return n;
+}
+
 /** Relit la liste (verrou ouvert ou fermé : retours et noms visibles ou non). */
 export async function relireListe(): Promise<void> {
   const s = await lireSansCreer();

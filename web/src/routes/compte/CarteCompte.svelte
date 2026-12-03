@@ -21,7 +21,7 @@
   import { getLang, t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import { formatBytes, formatDuration } from "../../i18n/format";
-  import { CONTENT_MAX, MAX_OPENS, PAID, TTL_MAX_HOURS } from "../../limits";
+  import { CONTENT_MAX, MAX_OPENS, PAID, SALONS_PAR_JOUR, TTL_MAX_HOURS } from "../../limits";
   import { jourLong } from "./erreurs";
 
   type Props = { etat: EtatServeur | null; erreur?: string; onretry?: () => void };
@@ -89,6 +89,7 @@
         {t("account.card.confirme", { salons: etat.limites.salons, places: etat.limites.places })}
       {/if}
     </p>
+    <p data-salons-jour>{t("account.card.jour", { n: SALONS_PAR_JOUR })}</p>
   {:else if erreur}
     <p class="err" role="alert" data-carte-erreur>{erreur}</p>
     {#if onretry}<div><Button variant="secondary" dense onpress={onretry}>{t("account.card.retry")}</Button></div>{/if}

@@ -12,6 +12,8 @@ const C = vi.hoisted(() => ({ etatCompte: vi.fn() }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 const E = vi.hoisted(() => ({ loadSalonEngine: vi.fn() }));
 vi.mock("../../salon/engine", async (orig) => ({ ...(await orig<object>()), ...E }));
+const S = vi.hoisted(() => ({ creer: vi.fn() }));
+vi.mock("../../salon/salon.svelte", async (orig) => ({ ...(await orig<object>()), creer: (...a: unknown[]) => S.creer(...a) }));
 const { account } = await import("../../account/session.svelte");
 const { default: Nouveau } = await import("./Nouveau.svelte");
 
@@ -149,5 +151,27 @@ describe("Salon, avec une session : l'écran de création", () => {
     } finally {
       maintenance.annonce = null;
     }
+  });
+
+  it("2e salon gratuit du jour (D42-78) : « 1 salon gratuit par jour », délai jusqu'à minuit UTC, FR et EN", async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    S.creer.mockResolvedValue({ code: "limite", retryS: 5 * 3600 + 120 });
+    const essai = async () => {
+      await monter(Nouveau);
+      [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(fr["salon.new.create"]) || b.textContent!.includes(en["salon.new.create"]))!.click();
+      await attendre();
+      return document.querySelector("[role=alert], .banner, [data-kind=danger]")?.textContent ?? texte();
+    };
+    expect(await essai()).toContain("1\u202fsalon gratuit par jour. Réessayez dans 5\u202fh");
+    expect(texte()).toContain("renouvelez un salon en cours avec Plus ou Pro.");
+    demonter();
+    setLang("en");
+    expect(await essai()).toContain("1\u00a0free room a day. Try again in 5");
+    demonter();
+    // Sans délai : « Réessayez demain ».
+    setLang("fr");
+    S.creer.mockResolvedValue({ code: "limite" });
+    expect(await essai()).toContain("1\u202fsalon gratuit par jour. Réessayez demain");
   });
 });

@@ -1,4 +1,7 @@
-// Verrou de « Mes salons » (D42-70) pour l'écran /rooms : état, activation (code à 4 chiffres
+// Verrou des listes (D42-70 pour « Salons », étendu à « Reçus » par D42-79) pour les écrans /rooms
+// et /shares (vue « Reçus ») : un seul code, une seule Face ID, un seul déverrouillage pour les
+// deux listes (K_L en mémoire), même reverrouillage. « Verrouiller aussi Reçus » : réglage à part,
+// désactivé par défaut, gardé dans l'état du verrou (rien sans verrou). État, activation (code à 4 chiffres
 // confirmé, et au choix Face ID ou empreinte sur téléphone), déverrouillage, désactivation (code
 // demandé), « Code oublié » (les salons rejoints de cet appareil et du compte sont oubliés), et
 // reverrouillage après REVERROU_MS onglet caché (ou à la fermeture : K_L n'est qu'en mémoire).
@@ -10,7 +13,7 @@
 // l'ordinateur).
 import { cleVerrouCode, cleVerrouPrf } from "../engine/index";
 import { creer, obtenir, plateformeDisponible, prfApresCreation } from "../account/webauthn";
-import { REGLAGE_VERROU, ecrireReglage, lireReglage, oublierSalonsRejoints, reecrireSalons, relireListe } from "../storage/partages.svelte";
+import { REGLAGE_VERROU, ecrireReglage, lireReglage, oublierRecus, oublierSalonsRejoints, reecrireSalons, relireListe } from "../storage/partages.svelte";
 import { cleListe, poserActif, poserCle } from "../storage/verrou-cle";
 import { REVERROU_MS, ajouterBio, creerVerrou, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, selBio, type Derivations, type EtatVerrou } from "../storage/verrou";
 
@@ -49,7 +52,7 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   deps = d === null ? defaut() : { ...defaut(), ...d };
   etat = null;
   poserCle(null);
-  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, attenteJusqua: 0, echecs: 0 });
+  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, recus: false, attenteJusqua: 0, echecs: 0 });
 }
 
 export const verrou = $state({
@@ -58,6 +61,8 @@ export const verrou = $state({
   bio: false,
   /** Face ID ou empreinte proposable sur cet appareil (téléphone avec authentificateur intégré). */
   bioPossible: false,
+  /** « Verrouiller aussi Reçus » (D42-79) : la liste « Reçus » est masquée tant que le verrou est fermé. */
+  recus: false,
   attenteJusqua: 0,
   echecs: 0,
 });
@@ -66,6 +71,7 @@ let etat: EtatVerrou | null = null;
 function refleter(): void {
   verrou.statut = etat === null ? "inactif" : cleListe() ? "ouvert" : "verrouille";
   verrou.bio = !!etat?.bio;
+  verrou.recus = etat?.recus === true;
   verrou.attenteJusqua = etat?.attenteJusqua ?? 0;
   verrou.echecs = etat?.echecs ?? 0;
 }
@@ -131,7 +137,7 @@ export type Activation = "ok" | "stockage" | "bio";
  * l'appareil le permet (la cérémonie vient d'abord, au geste) ; « bio » : verrou mis, mais sans
  * Face ID (refusé ou sans PRF). Toutes les entrées des salons sont scellées.
  */
-export async function activer(code: string, bio: boolean): Promise<Activation> {
+export async function activer(code: string, bio: boolean, recus = false): Promise<Activation> {
   const kl = nouvelleCleListe();
   let pk: Awaited<ReturnType<typeof creerPasskey>> = null;
   let bioRate = false;
@@ -143,6 +149,7 @@ export async function activer(code: string, bio: boolean): Promise<Activation> {
     const r = await creerVerrou(code, deps.derivations, kl);
     let e = r.etat;
     if (pk) e = await ajouterBio(e, r.brut, pk.id, pk.sel, pk.sortie, deps.derivations);
+    if (recus) e = { ...e, recus: true };
     r.brut.fill(0);
     if (!(await ecrireReglage(REGLAGE_VERROU, e))) return "stockage";
     etat = e;
@@ -221,14 +228,30 @@ export async function desactiver(code: string): Promise<Ouverture> {
 }
 
 /**
+ * « Verrouiller aussi Reçus » (D42-79). Activer : toujours permis (le verrou doit être mis) ;
+ * si le verrou est fermé, « Reçus » est masqué tout de suite. Désactiver : seulement verrou ouvert
+ * (sinon quiconque démasquerait la liste sans le code). Faux : refusé ou stockage refusé.
+ */
+export async function verrouillerRecus(oui: boolean): Promise<boolean> {
+  if (!etat || (!oui && !cleListe())) return false;
+  const { recus: _r, ...sans } = etat;
+  const e: EtatVerrou = oui ? { ...sans, recus: true } : sans;
+  if (!(await ecrireReglage(REGLAGE_VERROU, e))) return false;
+  etat = e;
+  refleter();
+  return true;
+}
+
+/**
  * « Code oublié » : le verrou est retiré et les salons REJOINTS sont oubliés (cet appareil et
- * compte) ; les salons créés restent, sans retour (leur lien de gestion y ramène). Rend le nombre
- * de salons oubliés.
+ * compte) ; les salons créés restent, sans retour (leur lien de gestion y ramène). « Reçus »
+ * verrouillés aussi (D42-79) : les partages reçus sont oubliés de même (sinon oublier le code les
+ * démasquerait). Rend le nombre d'entrées oubliées.
  */
 export async function reinitialiser(): Promise<number> {
   poserCle(null);
   // Scellés encore fermés : retirés d'abord, tant que le verrou est mis (rien n'est écrit en clair).
-  const n = await oublierSalonsRejoints();
+  const n = (await oublierSalonsRejoints()) + (etat?.recus ? await oublierRecus() : 0);
   await ecrireReglage(REGLAGE_VERROU, null);
   etat = null;
   poserActif(false);

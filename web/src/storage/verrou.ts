@@ -1,4 +1,6 @@
-// Verrou facultatif de « Mes salons » (D42-70), propre à l'appareil, désactivé par défaut.
+// Verrou des listes (D42-70, étendu à « Reçus » par D42-79) : verrou facultatif de « Salons »,
+// propre à l'appareil, désactivé par défaut ; au choix, le même verrou (même code, même Face ID,
+// mêmes délais) masque aussi la liste « Reçus » de « Partages » (`recus`, désactivé par défaut).
 // Demande du propriétaire : quelqu'un qui prend le téléphone ne doit pas pouvoir rentrer dans les
 // salons où l'on est déjà entré (retour d'un clic, D42-69). Ce n'est pas qu'un masque d'écran :
 // - K_L (« clé de la liste », 32 octets aléatoires de WebCrypto) scelle le retour et le nom de
@@ -15,7 +17,13 @@
 // Honnêtement : un code de 4 chiffres protège de quelqu'un qui prend le téléphone déverrouillé ;
 // pas de quelqu'un qui copie les données du navigateur et a du temps (10 000 codes, environ une
 // seconde chacun : quelques heures au plus ; la limite d'essais ne vaut que dans le site).
+// « Reçus » (D42-79) : masqués à l'écran tant que le verrou n'est pas ouvert (liste et « Rouvrir »
+// jamais affichés) ; leurs liens ne sont PAS scellés par K_L (ils restent sous la clé de la base,
+// dans le coffre du compte et dans l'historique du navigateur) : un masque contre quelqu'un qui
+// prend l'appareil déverrouillé, pas contre une lecture des données du navigateur.
 // Format local à l'appareil (comme la preuve de membre) : aucun échange avec le serveur ni les apps.
+// Les noms (« salons » dans les données associées, REGLAGE_VERROU) restent ceux de D42-70 : les
+// verrous déjà mis s'ouvrent sans migration.
 import type { Scelle } from "./partages";
 
 export const CODE = /^[0-9]{4}$/;
@@ -39,6 +47,8 @@ export type EtatVerrou = {
   attenteJusqua: number;
   /** Passkey locale (Face ID, empreinte) : identifiant, sel PRF (aléatoire, public), enveloppe de K_L. */
   bio?: { id: string; sel: string; enveloppe: Enveloppe };
+  /** « Verrouiller aussi Reçus » (D42-79) ; absent : non (valeur par défaut, et verrous d'avant). */
+  recus?: true;
 };
 
 /** Dérivations du moteur (engine/index.ts), remplaçables en test. */
@@ -102,7 +112,7 @@ export function lireEtat(x: unknown): EtatVerrou | null {
   if (!Number.isSafeInteger(o.echecs) || (o.echecs as number) < 0 || !Number.isSafeInteger(o.attenteJusqua) || (o.attenteJusqua as number) < 0) return null;
   const b = o.bio as Record<string, unknown> | undefined;
   const bio = b && typeof b.id === "string" && typeof b.sel === "string" && enveloppe(b.enveloppe) ? { id: b.id, sel: b.sel, enveloppe: b.enveloppe } : undefined;
-  return { v: 1, sel: o.sel, code: o.code, echecs: o.echecs as number, attenteJusqua: o.attenteJusqua as number, ...(bio ? { bio } : {}) };
+  return { v: 1, sel: o.sel, code: o.code, echecs: o.echecs as number, attenteJusqua: o.attenteJusqua as number, ...(bio ? { bio } : {}), ...(o.recus === true ? { recus: true as const } : {}) };
 }
 
 /**

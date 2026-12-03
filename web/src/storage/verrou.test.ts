@@ -155,5 +155,9 @@ describe("verrou de Salons", () => {
     expect(lireEtat({ v: 2 })).toBeNull();
     expect(lireEtat({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: -1, attenteJusqua: 0 })).toBeNull();
     expect(lireEtat({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0, bio: { id: 1 } })).toEqual({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0 });
+    // « Verrouiller aussi Reçus » (D42-79) : seulement `true` ; absent (verrous d'avant) ou autre valeur : non.
+    const base = { v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0 };
+    expect(lireEtat({ ...base, recus: true })).toEqual({ ...base, recus: true });
+    for (const recus of [false, 1, "oui", null]) expect(lireEtat({ ...base, recus })).toEqual(base);
   });
 });

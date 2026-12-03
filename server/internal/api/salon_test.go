@@ -565,11 +565,11 @@ func TestCreerSalonBusyRembourse(t *testing.T) {
 	// 1 création réussie : il en reste 4 pour la connexion aujourd'hui.
 	ip := netip.MustParseAddr("203.0.113.7")
 	for i := 0; i < 4; i++ {
-		if !e.srv.lim.AllowSalonCreate(ip) {
+		if !e.srv.lim.AllowSalonCreate(ip, nil) {
 			t.Fatalf("quota non rendu : création %d refusée", i+2)
 		}
 	}
-	if e.srv.lim.AllowSalonCreate(ip) {
+	if e.srv.lim.AllowSalonCreate(ip, nil) {
 		t.Fatal("quota rendu en trop")
 	}
 }
@@ -604,12 +604,12 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 	// Quota du jour de r2 rendu : 5 créations encore permises pour sa connexion.
 	a2 := netip.MustParseAddr("2001:db8:77:2::1")
 	for i := 0; i < 5; i++ {
-		if !e.srv.lim.AllowSalonCreate(a2) {
+		if !e.srv.lim.AllowSalonCreate(a2, nil) {
 			t.Fatal("quota du jour pris par un refus du plafond", i)
 		}
 	}
 	for i := 0; i < 5; i++ {
-		e.srv.lim.RefundSalonCreate(a2)
+		e.srv.lim.RefundSalonCreate(a2, nil)
 	}
 	// Destruction : une place revient.
 	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(premier), body: []byte(`{}`)}), 200, `{}`)

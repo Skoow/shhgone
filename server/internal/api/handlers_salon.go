@@ -177,7 +177,9 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		failSalon(w, err)
 		return
 	}
-	if !a.lim.AllowSalonCreate(ip) {
+	// Quota du jour : par connexion et par /48 et, avec un compte, 1 salon par jour et par
+	// compte (D42-78) ; même réponse 429 limit jusqu'à minuit UTC.
+	if !a.lim.AllowSalonCreate(ip, req.Compte) {
 		writeLimit(w, a.lim.SalonCreateRetry())
 		return
 	}
@@ -190,7 +192,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			a.cap.RecordCreate(ip)
 		case errors.Is(err, salon.ErrBusy), errors.As(err, &at), errors.As(err, &pd),
 			errors.Is(err, compte.ErrSession):
-			a.lim.RefundSalonCreate(ip)
+			a.lim.RefundSalonCreate(ip, req.Compte)
 		}
 		failSalon(w, err)
 		return
@@ -392,7 +394,9 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 			if !paiement.Offre(tier).A("salon_nouvelle_duree") {
 				return errBadRequest
 			}
-			if !a.lim.AllowSalonCreate(ip) {
+			// Renouvellement payé par jeton anonyme, sans compte : hors de la limite gratuite
+			// par compte (D42-78), seulement les limites par connexion.
+			if !a.lim.AllowSalonCreate(ip, nil) {
 				return errQuotaSalon
 			}
 			pris = true
@@ -405,7 +409,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	res, err := a.m.Regler(sg, req, avant)
 	if err != nil {
 		if pris {
-			a.lim.RefundSalonCreate(ip) // rien de renouvelé
+			a.lim.RefundSalonCreate(ip, nil) // rien de renouvelé
 		}
 		a.rendreJeton(jp)
 		switch {

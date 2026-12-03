@@ -70,6 +70,10 @@ const (
 	// Créations de salons par jour (UTC).
 	SalonCreatesPer64 = 5
 	SalonCreatesPer48 = 15
+	// SalonCreatesParCompte : salons créés (POST /api/rooms) par jour (UTC) et par compte
+	// (D42-78), en plus des limites par connexion. Seulement les créations : un renouvellement
+	// (réservé à Plus et Pro, payé par jeton anonyme, sans compte) n'y compte pas.
+	SalonCreatesParCompte = 1
 	// Entrées (POST /api/rooms/join) par heure (fenêtre fixe UTC).
 	JoinsPer64 = 20
 	JoinsPer48 = 60
@@ -134,11 +138,13 @@ type Limiter struct {
 	// Salon : créations du jour, entrées de l'heure, trames de la minute.
 	salon64 map[string]int
 	salon48 map[string]int
-	hour    int64 // heure courante (heures depuis 1970)
-	join64  map[string]int
-	join48  map[string]int
-	inv64   map[string]int
-	inv48   map[string]int
+	// salonCpt : salons créés du jour par compte (D42-78), clé cleLocked("salon", h).
+	salonCpt map[string]int
+	hour     int64 // heure courante (heures depuis 1970)
+	join64   map[string]int
+	join48   map[string]int
+	inv64    map[string]int
+	inv48    map[string]int
 	// Paiement (conception du paiement §8) : commandes de l'heure.
 	paie64  map[string]int
 	paie48  map[string]int
@@ -316,6 +322,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.aband48 = map[string]int64{}
 		l.salon64 = map[string]int{}
 		l.salon48 = map[string]int{}
+		l.salonCpt = map[string]int{}
 		l.join64 = map[string]int{}
 		l.join48 = map[string]int{}
 		l.inv64, l.inv48 = map[string]int{}, map[string]int{}
@@ -785,19 +792,35 @@ func (l *Limiter) allowPairLocked(ip netip.Addr, c64, c48 map[string]int, max64,
 // AllowSalonCreate : création de salon, 5 par jour (UTC) par connexion et 15 par /48 (spec
 // §39.3.6), renouvellements compris (POST /api/rooms/settings avec renouveler_h : compté
 // comme une création), comptée à l'appel (avant la création : un conflit ou un refus du
-// gestionnaire reste compté).
-func (l *Limiter) AllowSalonCreate(ip netip.Addr) bool {
+// gestionnaire reste compté). compte (création avec session, SHH_COMPTES=1) : en plus,
+// SalonCreatesParCompte par jour et par compte (D42-78), clé HMAC du jour sur h (jamais h en
+// clair) ; nil (renouvellement, ou serveur sans comptes) : limite par compte non appliquée.
+// Tout ou rien : un refus ne compte nulle part.
+func (l *Limiter) AllowSalonCreate(ip netip.Addr, compte *[16]byte) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	return l.allowPairLocked(ip, l.salon64, l.salon48, SalonCreatesPer64, SalonCreatesPer48)
+	var kc string
+	if compte != nil {
+		kc = l.cleLocked("salon", compte[:])
+		if l.salonCpt[kc] >= SalonCreatesParCompte {
+			return false
+		}
+	}
+	if !l.allowPairLocked(ip, l.salon64, l.salon48, SalonCreatesPer64, SalonCreatesPer48) {
+		return false
+	}
+	if compte != nil {
+		l.salonCpt[kc]++
+	}
+	return true
 }
 
-// RefundSalonCreate rend une création comptée par AllowSalonCreate quand le gestionnaire l'a
-// refusée sans faute du client (service occupé, plafond de salons vivants). Un compteur à
-// zéro reste à zéro. Une requête à cheval sur minuit UTC rend la création au compteur du
-// jour neuf (au plus une création de plus, ce jour-là).
-func (l *Limiter) RefundSalonCreate(ip netip.Addr) {
+// RefundSalonCreate rend une création comptée par AllowSalonCreate (même ip, même compte) quand
+// le gestionnaire l'a refusée sans faute du client (service occupé, plafond de salons vivants,
+// palier du compte). Un compteur à zéro reste à zéro. Une requête à cheval sur minuit UTC rend
+// la création au compteur du jour neuf (au plus une création de plus, ce jour-là).
+func (l *Limiter) RefundSalonCreate(ip netip.Addr, compte *[16]byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
@@ -807,6 +830,11 @@ func (l *Limiter) RefundSalonCreate(ip netip.Addr) {
 	}
 	if l.salon48[k48] > 0 {
 		decr(l.salon48, k48)
+	}
+	if compte != nil {
+		if kc := l.cleLocked("salon", compte[:]); l.salonCpt[kc] > 0 {
+			decr(l.salonCpt, kc)
+		}
 	}
 }
 

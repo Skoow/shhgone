@@ -8,7 +8,9 @@
   // (« ?next=room ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est
   // tiré sur l'appareil (forme générée seulement).
   // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
-  import { t } from "../../i18n/i18n.svelte";
+  import { getLang, t } from "../../i18n/i18n.svelte";
+  import { formatDuration } from "../../i18n/format";
+  import { SALONS_PAR_JOUR } from "../../limits";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte } from "../../account/session.svelte";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
@@ -71,6 +73,10 @@
         return t("salon.new.err.compte");
       case "maintenance":
         return texteBandeau() || t("salon.new.err.serveur");
+      case "limite":
+        // 1 salon gratuit par jour et par compte (D42-78) ; Retry-After : jusqu'à minuit UTC.
+        if (e.retryS) return t("salon.new.err.limite.duree", { n: SALONS_PAR_JOUR, duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
+        return t("salon.new.err.limite", { n: SALONS_PAR_JOUR });
       default:
         return t(`salon.new.err.${e.code}`);
     }

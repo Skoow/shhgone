@@ -222,23 +222,26 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Un mois par défaut ; un an au choix. Prix « 10 € pour 1 mois », sans mention de TVA.
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
+  // Un mois par défaut ; un an au choix. Prix « 15 € pour 1 mois », sans mention de TVA.
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/15 €\s*pour 1\s*mois/);
+  await expect(co.locator("[data-mois-offerts]")).toHaveCount(0);
   await co.locator("[data-billing]").getByText("Un an").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*pour 1\s*an/);
-  // D42-76 : l'an nettement plus intéressant ; sous son prix, l'équivalent mensuel et l'économie.
-  await expect(co.locator('[data-tier="plus"] [data-alt]')).toHaveText("soit 5,83 € par mois, 50 € d'économie");
-  await expect(co.locator('[data-tier="pro"] [data-alt]')).toHaveText("soit 16,67 € par mois, 136 € d'économie");
-  await expect(co.locator("[data-gift]")).toHaveText("jusqu'à 5 mois offerts");
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/150 €\s*pour 1\s*an/);
+  // D42-80 : sous le prix d'un an, l'équivalent mensuel et l'économie ; mois offerts exacts par carte.
+  await expect(co.locator('[data-tier="plus"] [data-alt]')).toHaveText("soit 12,50 € par mois, 30 € d'économie");
+  await expect(co.locator('[data-tier="pro"] [data-alt]')).toHaveText("soit 18,75 € par mois, 75 € d'économie");
+  await expect(co.locator('[data-tier="plus"] [data-mois-offerts]')).toHaveText("2 mois offerts");
+  await expect(co.locator('[data-tier="pro"] [data-mois-offerts]')).toHaveText("3 mois offerts");
+  await expect(co.locator("[data-billing] [data-mois-offerts], [data-billing] .gift")).toHaveCount(0);
   await co.locator("[data-billing]").getByText("Un mois").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
-  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/28 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/15 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/25 €\s*pour 1\s*mois/);
   // Gratuit : l'offre en cours, rien à choisir.
   await expect(co.locator('[data-tier="free"] input')).toHaveCount(0);
   await expect(co.locator("[data-summary]")).toHaveCount(0);
   await co.locator('[data-tier="pro"] .big').click();
   const sum = co.locator("[data-summary]");
-  expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 28 €/);
+  expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 25 €/);
   // Un seul moyen, dit sans choix à faire : paiement unique en cryptomonnaie (D42-44).
   await expect(co.locator("[data-means]")).toHaveCount(1);
   await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
@@ -257,11 +260,11 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await page.screenshot({ path: `${SHOTS}offres-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("Offres à 320 et 402 px, un mois puis un an (D42-76) : prix et équivalent mensuel sans débordement ; captures FR et EN", async ({ page, shh, isMobile }) => {
+test("Offres à 320 et 402 px, un mois puis un an (D42-76, D42-80) : prix et équivalent mensuel sans débordement ; captures FR et EN", async ({ page, shh, isMobile }) => {
   test.skip(!isMobile, "largeurs de téléphone");
   for (const [lang, path, an, alt] of [
-    ["fr", "/pricing", "Un an", /soit\s5,83\s€\spar mois, 50\s€\sd'économie/],
-    ["en", "/en/pricing", "One year", /just\s€5\.83\sa month, save\s€50/],
+    ["fr", "/pricing", "Un an", /soit\s12,50\s€\spar mois, 30\s€\sd'économie/],
+    ["en", "/en/pricing", "One year", /just\s€12\.50\sa month, save\s€30/],
   ] as const) {
     for (const width of [320, 402]) {
       await page.setViewportSize({ width, height: 800 });
