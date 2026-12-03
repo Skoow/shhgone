@@ -98,6 +98,11 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 5. **Listes « reçus » et « salons rejoints »** : elles avaient été retirées (D42-27, liste `rejoints` vidée en D42-30) ; les rétablir, simplifiées, avec ces seules actions. Confidentialité : lien gardé chiffré, jamais le mot de passe.
 6. À combiner avec le § 2.4 (noms, images, ordre, couleurs). Prochain numéro de décision libre : D42-75.
 
+### 2.6 À faire ensuite (demandes du 3 décembre)
+
+- **Conversation du salon sur téléphone, façon WhatsApp** : plein écran, en-tête fixe (nom du salon, appels), saisie collée au clavier (clavier virtuel compris), bulles ajustées à la largeur, défilement fluide, rien qui saute à l'ouverture du clavier ; vérifier à 320, 375, 393, 402, 412, 430 de large et en paysage (Chromium et WebKit).
+- **Décisions en attente du propriétaire** : prix « 7 € / mois, ou 70 € / an » (sonne comme un abonnement ; proposé « 7 € pour 1 mois, ou 70 € pour 1 an ») ; pastille `.meta` de l'accueil à 9-10 px sous 480 px (proposé : deux lignes en 12 px) ; liste des partages reçus (avec compte) ; cadre « Votre offre » sous la barre d'envoi à 320×640.
+
 ## 3. Décisions déjà prises (rappel)
 
 - Mot de passe des partages facultatif, désactivé par défaut (D42-28). Anti-robot ALTCHA partout, chemin de passkey retenu sur ordinateur (D42-29). « Mes partages » automatique, lien de gestion retiré de « Lien prêt » (D42-30). Rien perdu au redémarrage (D42-31).
