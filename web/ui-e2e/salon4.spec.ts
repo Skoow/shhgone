@@ -4,7 +4,7 @@
 // personne sur ordinateur. Vérifie la mise en page d'application : en-tête et saisie fixes, seul
 // le fil défile, aucun défilement de la page ; séries de bulles (nom et photo sur le premier
 // message d'une série), séparateur du jour, messages système centrés ; boutons d'appel dans leur
-// cadre « Plus · Pro » sans pass ; saisie collée en bas, clavier virtuel compris. Captures
+// cadre des appels, ouverts à tous ; saisie collée en bas, clavier virtuel compris. Captures
 // test-results/captures/salon4-*.png (ou SALON4_CAPTURES). Chromium seulement (passkey).
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -217,10 +217,10 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     expect(await ecart(pageC, m[1][1], m[2][1])).toBeGreaterThanOrEqual(8); // entre deux séries : de l'air
     await photo(pageC, "debut-pc-invite");
     await fil(pageC).evaluate((z) => (z.scrollTop = z.scrollHeight));
-    // Appels : un groupe « Appels » encadré, étiqueté « Plus · Pro » (aucun pass ici).
+    // Appels : un groupe « Appels » encadré, ouvert à tous sans étiquette d'offre (appels gratuits, D42-66).
     const appels = page.getByRole("group", { name: "Appels", exact: true });
-    await expect(appels.locator(".badge")).toHaveText("Plus · Pro");
-    await expect(appels.getByRole("button", { name: "Appel audio", exact: true })).toHaveAccessibleDescription("Réservé aux offres Plus et Pro.");
+    await expect(appels.locator(".badge")).toHaveCount(0);
+    await expect(appels.getByRole("button", { name: "Appel audio", exact: true })).toBeEnabled();
     // Bouton rond : « Envoyer » dès qu'il y a du texte, sinon « Message vocal ».
     await expect(zone(page).getByRole("button", { name: "Envoyer", exact: true })).toHaveCount(0);
     await expect(zone(page).getByRole("button", { name: "Message vocal", exact: true })).toBeVisible();

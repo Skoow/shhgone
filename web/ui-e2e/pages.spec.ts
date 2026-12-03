@@ -214,8 +214,8 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   expect(norm(await co.innerText())).not.toMatch(/pas encore ouvert sur ce serveur|Rien n'est demandé ni prélevé|page sécurisée du prestataire, jamais sur Shhgone|Pays de résidence|fuseau horaire|Union européenne/i);
   for (const x of ["plus", "pro"]) await expect(co.locator(`[data-tier="${x}"] [data-soon]`)).toHaveText("Bient\u00f4t");
   // Appels : inclus dans Plus et Pro, réservés à ces offres ; plus de « bientôt ».
-  for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Inclus");
-  await expect(co.locator('td[data-calls="free"]')).toHaveText("Non inclus");
+  for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Sans limite"); // appels gratuits limités à 2 min (D42-66)
+  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par appel");
   await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels audio et vidéo");
   expect(lectures).toEqual([shh.origin + "/api/payment"]);
   // Trois offres, une carte chacune ; le détail est dans le comparatif aligné, pas dans les cartes.

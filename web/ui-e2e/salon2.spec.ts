@@ -77,7 +77,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   expect(bv.y).toBeGreaterThanOrEqual(64 + 48);
   expect(bv.y + bv.height).toBeLessThanOrEqual(900 - 48);
   // Photos de profil (images du site, même origine, jamais d'initiales), présence (Inès hors ligne,
-  // pastille rouge, « vu il y a 12 min »), badge « Plus · Pro » sur les appels, échéance dite une fois.
+  // pastille rouge, « vu il y a 12 min »), appels sans badge d'offre (D42-66), échéance dite une fois.
   const photosVitrine = ecranVitrine.locator(".membres .pastille img");
   await expect(photosVitrine).toHaveCount(4);
   for (const src of await photosVitrine.evaluateAll((l) => l.map((i) => (i as HTMLImageElement).src))) expect(new URL(src).origin).toBe(shh.origin);
