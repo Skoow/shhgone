@@ -302,6 +302,11 @@ func TestRepriseFormule(t *testing.T) {
 	if rp2, err := s2.Resume(k.gestion); err != nil || rp2.ID != id || rp2.Tier != Pro {
 		t.Fatal(rp2, err)
 	}
+	// D42-85 : jetons payés refaits depuis le plus haut segment reçu (rien reçu : le jeton de la
+	// création), sans colonne qui les garde.
+	if rp.Payes != 1 || s2.Payes(id) != 1 {
+		t.Fatal("jetons payés après la reprise", rp.Payes, s2.Payes(id))
+	}
 }
 
 // Brouillon échu pendant l'arrêt : purgé au démarrage (fichier et ligne). Brouillon jamais repris :

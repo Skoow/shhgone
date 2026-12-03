@@ -140,11 +140,14 @@ type Limiter struct {
 	salon48 map[string]int
 	// salonCpt : salons créés du jour par compte (D42-78), clé cleLocked("salon", h).
 	salonCpt map[string]int
-	hour     int64 // heure courante (heures depuis 1970)
-	join64   map[string]int
-	join48   map[string]int
-	inv64    map[string]int
-	inv48    map[string]int
+	// mois : salons créés du mois par compte Plus ou Pro (D42-86, salons_mois.go), clé tirée au
+	// démarrage (pas remplacée à minuit : le compteur vit le mois de l'offre).
+	mois   *moisSalons
+	hour   int64 // heure courante (heures depuis 1970)
+	join64 map[string]int
+	join48 map[string]int
+	inv64  map[string]int
+	inv48  map[string]int
 	// Paiement (conception du paiement §8) : commandes de l'heure.
 	paie64  map[string]int
 	paie48  map[string]int

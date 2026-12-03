@@ -43,14 +43,15 @@ type Detail struct {
 	Nom          string // « plus », « pro » (API, métadonnées du prestataire)
 	Libelle      string // nom montré par le prestataire
 	Mois, An     int64  // prix TTC en centimes
-	JetonsPeriod int    // jetons par mois, de date à date (§5.4) ; 1 jeton = 1 Gio (D42-81)
+	JetonsPeriod int    // jetons par mois, de date à date (§5.4) ; 1 jeton = 100 Mio (D42-85)
 	Droits       []string
 }
 
 // details : par offre (tableau indexé, pas de table : rien qui ressemble à un compteur).
-// D42-81 (3 décembre 2026) : les jetons se comptent en Go (1 jeton = 1 Gio de réservation d'un
-// partage payant, share.CoutGo) : Plus 100 Go, Pro 300 Go par mois, de date à date, sans
-// report ; plus de nombre de partages. Un appel ou un renouvellement de salon dépense 1 jeton.
+// D42-81 (3 décembre 2026) : les jetons se comptent en volume, sans nombre de partages ; D42-85 :
+// 1 jeton = 100 Mio réellement envoyés (share.OctetsParJeton) : Plus 1 024 jetons (100 Gio,
+// « 100 Go »), Pro 3 072 (300 Gio) par mois, de date à date, sans report. Un appel dépense 1 jeton ; créer ou
+// renouveler un salon n'en dépense aucun (D42-86 : offre du compte).
 // salon_nouvelle_duree : renouveler un salon (POST /api/rooms/settings, D42-64).
 // Droits : seulement ceux qui marchent aujourd'hui (rendus par POST /api/payment/status, lus
 // par le site et plus tard par les apps). `premiere_ouverture`, `salon_plus` et `salon_pro`
@@ -58,9 +59,9 @@ type Detail struct {
 // jamais annoncés avant (avant, l'état les rendait déjà).
 var details = [3]Detail{
 	{},
-	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1500, An: 15000, JetonsPeriod: 100,
+	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1500, An: 15000, JetonsPeriod: 1024,
 		Droits: []string{"partage_plus", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
-	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2500, An: 22500, JetonsPeriod: 300,
+	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2500, An: 22500, JetonsPeriod: 3072,
 		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 
@@ -70,12 +71,12 @@ var details = [3]Detail{
 // même clé du jour que ceux des pass Pro payés : rien ne distingue, au partage ou au salon, un
 // jeton d'accès offert d'un jeton payé.
 const (
-	// JetonsOffert : jetons (Go) par période (Pro payé : 300), recharge normale.
-	JetonsOffert = 1000
-	// EmisParJourOffert : jetons émis au plus par jour UTC (Pro payé : 60). Borne aussi ce qui
-	// survit à une révocation : les jetons émis la veille et le jour même (2 × 100 au plus)
-	// restent dépensables tant que leur clé vaut (jetons.go).
-	EmisParJourOffert = 100
+	// JetonsOffert : jetons (100 Mio) par période (Pro payé : 3 072), recharge normale : 1 000 Gio.
+	JetonsOffert = 10240
+	// EmisParJourOffert : jetons émis au plus par jour UTC (Pro payé : 640). Borne aussi ce qui
+	// survit à une révocation : les jetons émis la veille et le jour même (2 × 1 024 au plus,
+	// 200 Gio) restent dépensables tant que leur clé vaut (jetons.go).
+	EmisParJourOffert = 1024
 )
 
 // reserve : jetons d'une période pour un pass de l'offre o (offert : accès offert).

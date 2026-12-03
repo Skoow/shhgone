@@ -151,10 +151,11 @@ func TestFinalizeDraftBoundedByReceivedSegments(t *testing.T) {
 	})
 }
 
-// D42-81 : un brouillon payant ne grandit jamais au-delà de ce qu'il a payé. Sans paiement
-// (GrowCharged), un agrandissement qui coûte des Go est refusé ; avec, le paiement reçoit la
-// formule et les deux paliers, et son refus laisse tout en l'état ; une erreur ensuite le rend.
-func TestGrowPaidJamaisSansPayer(t *testing.T) {
+// D42-85 : un envoi payant paie ses segments, pas son palier. Le jeton de la création couvre
+// les 25 premiers segments (100 Mio) ; au-delà, rien n'est écrit sans Payer (*NonPaye, avec ce
+// qui manque) ; agrandir ne coûte rien ; Payer est borné (1 à 10, total au plus MaxJetons,
+// jamais pour un envoi gratuit) et ne change rien si la dépense échoue.
+func TestEnvoiPayantParSegments(t *testing.T) {
 	s, _ := newSvc(t)
 	s.Blobs.CreuxPourTests = true
 	r := newKeys().req(400, 24, 1)
@@ -163,9 +164,13 @@ func TestGrowPaidJamaisSansPayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if s.Payes(id) != 1 || SegsParJeton != 25 || Plus.MaxJetons() != 103 || Pro.MaxJetons() != 205 || Gratuit.MaxJetons() != 0 {
+		t.Fatal("jetons de départ ou bornes", s.Payes(id), SegsParJeton, Plus.MaxJetons(), Pro.MaxJetons())
+	}
+	morceau := make([]byte, ChunkCT)
 	b := 400
-	for _, next := range []int{800, 1600, 4000, 8000, 16385} { // jusqu'à 1 Gio : rien à payer
-		if err := s.PutChunks(id, (b-1)/SegChunks-1, 0, make([]byte, ChunkCT)); err != nil {
+	for _, next := range []int{800, 1600, 4000} { // agrandir ne coûte aucun jeton
+		if err := s.PutChunks(id, min((b-1)/SegChunks-1, 24), 0, morceau); err != nil {
 			t.Fatal(b, err)
 		}
 		if err := s.GrowCharged(id, next, nil); err != nil {
@@ -173,28 +178,59 @@ func TestGrowPaidJamaisSansPayer(t *testing.T) {
 		}
 		b = next
 	}
-	if err := s.PutChunks(id, (b-1)/SegChunks-1, 0, make([]byte, ChunkCT)); err != nil {
-		t.Fatal(err)
+	var np *NonPaye
+	if err := s.PutChunks(id, 25, 0, morceau); !errors.As(err, &np) || np.Manque != 1 {
+		t.Fatal("segment 25 sans payer", err)
 	}
-	if err := s.GrowCharged(id, 32769, nil); !errors.Is(err, ErrBadRequest) {
-		t.Fatal("agrandi sans payer", err)
+	if err := s.PutChunks(id, 60, 0, morceau); !errors.As(err, &np) || np.Manque != 2 {
+		t.Fatal("segment 60 sans payer", err)
+	}
+	if err := s.PutSegment(id, 30, make([]byte, SegmentSize(4000, 30))); !errors.As(err, &np) {
+		t.Fatal("segment entier sans payer", err)
+	}
+	if _, top := s.received(id); top != 24 {
+		t.Fatal("écrit sans être payé : top", top)
 	}
 	refus := errors.New("refus")
-	var vu [3]int
-	if err := s.GrowPaid(id, 32769, nil, func(t Tier, old, next int) (func(), error) {
-		vu = [3]int{int(t), old, next}
-		return nil, refus
-	}); !errors.Is(err, refus) || vu != [3]int{int(Plus), 16385, 32769} {
-		t.Fatal(err, vu)
+	var vu Tier
+	if _, err := s.Payer(id, 1, func(t Tier) (func(), error) { vu = t; return nil, refus }); !errors.Is(err, refus) || vu != Plus || s.Payes(id) != 1 {
+		t.Fatal("dépense refusée", err, vu, s.Payes(id))
 	}
-	rendu := false
-	quota := errors.New("quota")
-	if err := s.GrowPaid(id, 32769, func(int) error { return quota }, func(Tier, int, int) (func(), error) {
-		return func() { rendu = true }, nil
-	}); !errors.Is(err, quota) || !rendu {
-		t.Fatal("paiement non rendu après un refus du quota", err, rendu)
+	paye := func(n int) (int, error) { return s.Payer(id, n, func(Tier) (func(), error) { return func() {}, nil }) }
+	for _, n := range []int{0, -1, JetonsParPaiement + 1} {
+		if _, err := paye(n); !errors.Is(err, ErrBadRequest) {
+			t.Fatal("nombre hors bornes accepté", n, err)
+		}
 	}
-	if bb, _ := s.UploadBucket(id); bb != 16385 {
-		t.Fatal("agrandi malgré les refus", bb)
+	if total, err := paye(1); err != nil || total != 2 {
+		t.Fatal(total, err)
+	}
+	if err := s.PutChunks(id, 25, 0, morceau); err != nil {
+		t.Fatal("segment payé refusé", err)
+	}
+	for s.Payes(id)+10 <= Plus.MaxJetons() {
+		if _, err := paye(10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := paye(Plus.MaxJetons() - s.Payes(id) + 1); !errors.Is(err, ErrBadRequest) {
+		t.Fatal("payé au-delà de la plus grande taille Plus", s.Payes(id), err)
+	}
+	if total, err := paye(Plus.MaxJetons() - s.Payes(id)); err != nil || total != 103 {
+		t.Fatal(total, err)
+	}
+	// Envoi gratuit : aucun paiement, aucune borne de jetons sur ses segments.
+	g, _, err := s.create(newKeys().req(400, 24, 1), validCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Payer(g, 1, func(Tier) (func(), error) { t.Fatal("dépense d'un envoi gratuit"); return nil, nil }); !errors.Is(err, ErrBadRequest) {
+		t.Fatal(err)
+	}
+	if s.Payes(g) != 0 {
+		t.Fatal(s.Payes(g))
+	}
+	if _, err := s.Payer("inconnu", 1, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
 	}
 }

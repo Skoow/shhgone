@@ -47,6 +47,12 @@ var (
 	ErrEgressLimit = errors.New("plafond de téléchargement du partage atteint")
 )
 
+// NonPaye (D42-85) : segment d'un envoi payant au-delà des jetons payés (402 jetons, rien n'est
+// écrit) ; Manque : jetons à payer pour l'accepter.
+type NonPaye struct{ Manque int }
+
+func (e *NonPaye) Error() string { return "segment non payé" }
+
 // BadPassword : mot de passe faux, avec les essais restants (0 = partage détruit).
 type BadPassword struct{ AttemptsLeft int }
 
@@ -288,6 +294,10 @@ type upload struct {
 	// tier et window : formule de l'envoi et sa fenêtre d'envoi (secondes).
 	tier   Tier
 	window int64
+	// payes (D42-85) : jetons payés par un envoi Plus ou Pro (1 à la création, puis Payer) ; ses
+	// segments restent sous payes × SegsParJeton. En mémoire seulement : après un redémarrage,
+	// Resume le refait depuis top (JetonsPour), sans colonne qui dirait qu'un envoi est payé.
+	payes int
 	// rangé : l'envoi a sa ligne dans shares_envoi (repris après un redémarrage) ; scelle :
 	// formule chiffrée d'un envoi relu au démarrage et pas encore repris par son expéditeur
 	// (Resume, S_gestion) : tant qu'elle n'est pas ouverte, l'envoi n'accepte rien (uploadOpen).
@@ -316,6 +326,68 @@ func (s *Service) setUpload(id string, u upload) {
 	}
 	s.mem.up[id] = u
 }
+
+// payeJusqua (D42-85) : le segment n d'un envoi payant est couvert par ses jetons payés ;
+// *NonPaye sinon (rien n'est écrit). Envoi gratuit : toujours.
+func (s *Service) payeJusqua(id string, n int) error {
+	s.mem.mu.Lock()
+	defer s.mem.mu.Unlock()
+	u := s.mem.up[id]
+	if u.tier == Gratuit || n < u.payes*SegsParJeton {
+		return nil
+	}
+	return &NonPaye{Manque: JetonsPour(n+1) - u.payes}
+}
+
+// Jetons payés de l'envoi id (0 : gratuit ou inconnu).
+func (s *Service) Payes(id string) int {
+	s.mem.mu.Lock()
+	defer s.mem.mu.Unlock()
+	return s.mem.up[id].payes
+}
+
+// Payer (D42-85) : n jetons (1 à JetonsParPaiement) de plus pour l'envoi payant id. spend dépense
+// les jetons de la requête pour la formule de l'envoi (couche HTTP) ; son undo les rend si
+// l'envoi a disparu entre-temps. Sous la réservation de l'envoi (claimFinalize : ni Grow, ni
+// Erase, ni Finalize, ni autre paiement en même temps). Envoi gratuit, n hors bornes, ou total
+// au-delà de MaxJetons (rien de plus à envoyer) : ErrBadRequest, rien n'est dépensé. Rend le
+// total payé.
+func (s *Service) Payer(id string, n int, spend func(t Tier) (undo func(), err error)) (total int, err error) {
+	if !validID(id) {
+		return 0, ErrNotFound
+	}
+	if !s.claimFinalize(id) {
+		return 0, ErrBusy
+	}
+	defer s.releaseFinalize(id)
+	if _, _, err := s.draftRow(id); err != nil {
+		return 0, err
+	}
+	s.mem.mu.Lock()
+	u := s.mem.up[id]
+	s.mem.mu.Unlock()
+	if u.tier == Gratuit || n < 1 || n > JetonsParPaiement || u.payes+n > u.tier.MaxJetons() {
+		return 0, ErrBadRequest
+	}
+	undo, err := spend(u.tier)
+	if err != nil {
+		return 0, err
+	}
+	s.mem.mu.Lock()
+	defer s.mem.mu.Unlock()
+	v, ok := s.mem.up[id]
+	if !ok {
+		undo()
+		return 0, ErrNotFound
+	}
+	v.payes += n
+	v.progress = minute(s.now())
+	s.mem.up[id] = v
+	return v.payes, nil
+}
+
+// JetonsParPaiement : jetons au plus par POST /api/shares/pay (1 Gio).
+const JetonsParPaiement = 10
 
 // tierOf : formule de l'envoi id (Gratuit s'il est inconnu de la mémoire).
 func (s *Service) tierOf(id string) Tier {
@@ -643,7 +715,12 @@ func (s *Service) create(r CreateReq, valid func(CreateReq) error) (string, int,
 	if len(r.Manage) == 32 && subtle.ConstantTimeCompare(Verifier(r.Manage), r.ManageV) == 1 {
 		scelle = scellerFormule(r.Manage, id, r.Tier)
 	}
-	s.setUpload(id, upload{deadline: deadline, tier: r.Tier, window: r.Tier.UploadWindow(), range_: scelle != nil})
+	// Envoi payant : le jeton dépensé à la création (couche HTTP) paie les 100 premiers Mio.
+	payes := 0
+	if r.Tier != Gratuit {
+		payes = 1
+	}
+	s.setUpload(id, upload{deadline: deadline, tier: r.Tier, window: r.Tier.UploadWindow(), payes: payes, range_: scelle != nil})
 	if err = s.insertUpload(id, r, segs, deadline, scelle); err != nil {
 		s.forget(id)
 		return "", 0, errors.Join(err, s.Blobs.Delete(id))
@@ -674,6 +751,9 @@ func (s *Service) PutSegment(id string, n int, body []byte) error {
 	}
 	if n < 0 || n >= SegmentCount(bucket) || len(body) != SegmentSize(bucket, n) {
 		return ErrBadSegment
+	}
+	if err := s.payeJusqua(id, n); err != nil {
+		return err // D42-85 : jamais écrit au-delà de ce qui est payé
 	}
 	// Sur le disque avant le masque et la réponse (D42-31) : un segment acquitté survit à un
 	// plantage ou à une coupure de courant, le client ne le renvoie jamais (il ne peut plus le

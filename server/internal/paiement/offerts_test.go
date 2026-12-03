@@ -168,42 +168,42 @@ func TestOffrirDureeInvalide(t *testing.T) {
 	}
 }
 
-// TestOffertReserve1000 : 1000 jetons par période de 30 jours (Pro payé : 100), recharge
-// normale, sans report.
+// TestOffertReserve1000 : 10 240 jetons (1 000 Gio) par période de 30 jours (Pro payé : 3 072),
+// recharge normale, sans report.
 func TestOffertReserve1000(t *testing.T) {
 	b := nouveauBanc(t)
 	p, _, _ := b.s.Offrir(JoursOffertAn, "")
-	n, o, err := b.s.Prendre(p, 5000)
-	if err != nil || n != JetonsOffert || o != Pro || JetonsOffert != 1000 {
+	n, o, err := b.s.Prendre(p, 50000)
+	if err != nil || n != JetonsOffert || o != Pro || JetonsOffert != 10240 {
 		t.Fatal(n, o, err)
 	}
 	if n, _, _ := b.s.Prendre(p, 1); n != 0 {
 		t.Fatal("réserve vide attendue", n)
 	}
 	b.now = b.now.Add(30 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(p, 5000); n != JetonsOffert {
+	if n, _, _ := b.s.Prendre(p, 50000); n != JetonsOffert {
 		t.Fatal("recharge", n)
 	}
-	// Un pass Pro payé garde 300 (Go, D42-81).
+	// Un pass Pro payé garde 3 072 (300 Gio, D42-85).
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
-	if n, _, _ := b.s.Prendre(passN(7), 5000); n != 300 {
+	if n, _, _ := b.s.Prendre(passN(7), 50000); n != 3072 {
 		t.Fatal("Pro payé", n)
 	}
 }
 
-// TestOffertEmissionsDuJour : un accès offert reçoit jusqu'à EmisParJourOffert (100) jetons par
+// TestOffertEmissionsDuJour : un accès offert reçoit jusqu'à EmisParJourOffert (1 024) jetons par
 // jour, signés par la même clé Pro du jour qu'un pass payé (rien ne les distingue à la dépense) ;
-// un pass Pro payé reste à 60 (D42-81).
+// un pass Pro payé reste à 640 (D42-85).
 func TestOffertEmissionsDuJour(t *testing.T) {
 	b, j := bancJetons(t)
 	p, _, _ := b.s.Offrir(JoursOffertMois, "")
 	spki := clePour(t, j, Pro, 0)
 	var finir func([]byte) []byte
-	for lot := 0; lot < EmisParJourOffert/5; lot++ {
-		reqs := make([][]byte, 5)
+	for lot := 0; lot < EmisParJourOffert/32; lot++ {
+		reqs := make([][]byte, 32)
 		var fins []func([]byte) []byte
 		for i := range reqs {
 			var f func([]byte) []byte
@@ -211,7 +211,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 			fins = append(fins, f)
 		}
 		sigs, o, err := j.Emettre(b.s, p, reqs)
-		if err != nil || o != Pro || len(sigs) != 5 {
+		if err != nil || o != Pro || len(sigs) != 32 {
 			t.Fatal(lot, o, err)
 		}
 		if lot == 0 {
@@ -224,7 +224,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	}
 	req, _ := client(t, spki, "shhgone.test")
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrPasDeJetons) {
-		t.Fatal("101e jeton du jour émis :", err)
+		t.Fatal("1 025e jeton du jour émis :", err)
 	}
 	b.now = b.now.Add(24 * time.Hour)
 	spki = clePour(t, j, Pro, 0)
@@ -232,7 +232,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); err != nil {
 		t.Fatal("lendemain :", err)
 	}
-	if EmisParJour(Pro) != 60 || emisParJour(Pro, false) != 60 || emisParJour(Pro, true) != 100 || EmisParJour(Plus) != 30 {
+	if EmisParJour(Pro) != 640 || emisParJour(Pro, false) != 640 || emisParJour(Pro, true) != 1024 || EmisParJour(Plus) != 320 {
 		t.Fatal("bornes")
 	}
 }

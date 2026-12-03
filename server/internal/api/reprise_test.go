@@ -79,7 +79,7 @@ func TestRepriseEnvoiHTTP(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil || r.Bucket != bucket || r.Segments != 7 || r.Token == "" {
 		t.Fatal(w.Body.String())
 	}
-	if m := jsonOf(t, w); len(m) != 3 {
+	if m := jsonOf(t, w); len(m) != 4 || m["payes"] != float64(0) { // D42-85 : payes (0 : gratuit)
 		t.Fatal("réponse de reprise :", m)
 	}
 	if id, _, exp, err := e2.sig.SubjectExp(r.Token, token.Upload); err != nil || id != c.ID ||

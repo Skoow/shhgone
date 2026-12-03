@@ -64,6 +64,9 @@ func (s *Service) PutChunks(id string, n, from int, body []byte) error {
 	if len(body)-pre <= 0 || (len(body)-pre)%ChunkCT != 0 || from+k > chunks {
 		return ErrBadSegment
 	}
+	if err := s.payeJusqua(id, n); err != nil {
+		return err // D42-85 : jamais écrit au-delà de ce qui est payé
+	}
 	start := chunkOffset(bucket, n, from) - int64(pre)
 	// Sur le disque avant la réponse (D42-31), comme PutSegment.
 	if err := writeSegment(s.Blobs, id, start, body); err != nil {
@@ -163,18 +166,6 @@ func growLimit(top int, t Tier) int {
 // Grow : GrowCharged sans débit de quota.
 func (s *Service) Grow(id string, bucket int) error { return s.GrowCharged(id, bucket, nil) }
 
-// GrowCharged : GrowPaid sans paiement (envoi gratuit ; tests du quota). Un envoi payant n'y
-// grandit pas au-delà de ce qu'il a payé (refus).
-func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) error) error {
-	return s.GrowPaid(id, bucket, charge, nil)
-}
-
-// Payer (D42-81) : paiement d'un agrandissement, appelé par GrowPaid sous la réservation de
-// l'envoi, la demande reconnue valable, avant le quota et le fichier, avec la formule de l'envoi
-// et les deux paliers. Son erreur refuse l'agrandissement ; undo (non nil sans erreur) rend ce
-// qui a été payé si la suite échoue.
-type Payer func(t Tier, old, bucket int) (undo func(), err error)
-
 // GrowCharged porte la réservation de l'envoi id au palier bucket (strictement plus grand) :
 // place vérifiée contre StorageMax comme à la création, fichier agrandi, masque prolongé
 // (segments reçus gardés). Refusé pendant un Finalize ou un autre Grow (ErrBusy).
@@ -185,10 +176,10 @@ type Payer func(t Tier, old, bucket int) (undo func(), err error)
 // l'agrandissement. Si la suite échoue, il est rappelé avec l'ancien palier, lu sous la même
 // réservation (jamais plus tôt) : le quota ne passe pas sous ce que le disque réserve.
 //
-// pay (D42-81) : paiement en jetons de la différence de coût (CoutGo) entre les deux paliers,
-// appelé pour tout envoi (un envoi gratuit ou sans différence n'accepte aucun jeton). Sans lui,
-// un envoi payant ne grandit pas au-delà de ce qu'il a déjà payé.
-func (s *Service) GrowPaid(id string, bucket int, charge func(bucket int) error, pay Payer) (err error) {
+// Envoi payant (D42-85) : agrandir ne coûte rien ; ce qui est payé, ce sont les segments
+// envoyés (Payer, payeJusqua). growLimit borne la réservation à ce qui est reçu plus la marge :
+// le disque réserve au plus le palier suivant ce qui est payé.
+func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) error) (err error) {
 	if !validID(id) {
 		return ErrNotFound
 	}
@@ -213,21 +204,6 @@ func (s *Service) GrowPaid(id string, bucket int, charge func(bucket int) error,
 	}
 	if !bucketAllowed(bucket, t) || bucket <= old || bucket > growLimit(top, t) {
 		return ErrBadRequest
-	}
-	if pay != nil {
-		// Pas de := ici : le defer lit l'erreur rendue par GrowPaid (nommée), pas une copie
-		// locale toujours nulle (TestGrowPaidJamaisSansPayer).
-		var undo func()
-		if undo, err = pay(t, old, bucket); err != nil {
-			return err
-		}
-		defer func() {
-			if err != nil {
-				undo()
-			}
-		}()
-	} else if t != Gratuit && CoutGo(bucket) > CoutGo(old) {
-		return ErrBadRequest // envoi payant : jamais plus grand que ce qui est payé
 	}
 	if charge != nil {
 		if err := charge(bucket); err != nil {
@@ -355,6 +331,11 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 	// Le client finalise au plus petit palier qui contient son dernier morceau envoyé
 	// (bucketFor), toujours sous cette borne.
 	if b > growLimit(top, s.tierOf(id)) {
+		return 0, ErrBadRequest
+	}
+	// D42-85 : rien de reçu au-delà de ce qui est payé (déjà refusé à l'écriture ; gardé ici
+	// pour qu'aucun chemin futur ne finalise un envoi payant sans l'avoir payé).
+	if s.tierOf(id) != Gratuit && top > s.Payes(id)*SegsParJeton {
 		return 0, ErrBadRequest
 	}
 	segs := SegmentCount(b)

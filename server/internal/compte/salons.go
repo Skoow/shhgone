@@ -45,7 +45,11 @@ func (s *Service) Palier(h [16]byte) (Limites, error) {
 		return Limites{}, err
 	}
 	_, lim, _ := palier(l.des, now)
-	return lim, nil
+	o, r, err := s.OffreDuCompte(h)
+	if err != nil {
+		return Limites{}, err
+	}
+	return avecOffre(lim, o, r), nil
 }
 
 // Signale : premier signalement d'un salon du compte h : compte_des = aujourd'hui (§11).

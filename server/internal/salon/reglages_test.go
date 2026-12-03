@@ -299,7 +299,7 @@ func TestReglerSansGestion(t *testing.T) {
 	s := g.salon
 	seq := b.recevoir(t, g, trameD(0, 1))
 	appels := 0
-	avant := func() error { appels++; return errors.New("refus") }
+	avant := func(bool) error { appels++; return errors.New("refus") }
 	for _, sg := range [][]byte{nil, aleatoire(), c.acces, c.preuve, {1, 2}} {
 		if _, err := b.m.Regler(sg, ReglagesReq{Heures: 1}, avant); !errors.Is(err, ErrNotFound) {
 			t.Fatal("S_gestion faux :", err)

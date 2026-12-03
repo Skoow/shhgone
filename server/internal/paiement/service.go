@@ -367,6 +367,32 @@ func (s *Service) Connu(q [32]byte) (bool, error) {
 	return err == nil, err
 }
 
+// OffreActive (D42-86) : offre d'un pass valable d'empreinte q (payé ou offert, non révoqué, non
+// échu) et jour UTC (secondes Unix) de sa prochaine remise à neuf mensuelle, de date à date ;
+// (0, 0) sinon. Lecture seule : rien n'est écrit (la remise à neuf est calculée comme Prendre).
+// Sert aux limites des salons d'un compte dont le pass est rattaché (D42-61).
+func (s *Service) OffreActive(q [32]byte) (Offre, int64, error) {
+	var o Offre
+	var debut, fin, recharge int64
+	var rev int
+	err := s.db.QueryRow(`SELECT offre, debut_jour, fin_jour, recharge_jour, revoque FROM passes WHERE q=?`, q[:]).
+		Scan(&o, &debut, &fin, &recharge, &rev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	auj := jourDe(s.now())
+	if rev == 1 || auj >= fin || !o.Valide() {
+		return 0, 0, nil
+	}
+	for recharge <= auj {
+		recharge = ajouterMois(recharge, 1, quantieme(debut))
+	}
+	return o, recharge, nil
+}
+
 // RevoquerEmpreinteBase : RevoquerEmpreinte sur une base ouverte hors du serveur (shhdrop admin
 // bannir -).
 func RevoquerEmpreinteBase(db *sql.DB, now func() time.Time, q [32]byte) error {

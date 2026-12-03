@@ -176,6 +176,9 @@ type Reprise struct {
 	Deadline time.Time
 	Tier     Tier
 	Mask     []byte
+	// Payes (D42-85) : jetons payés de l'envoi (0 : gratuit). Relu au démarrage depuis top
+	// (JetonsPour) : une tranche payée dont aucun segment n'était encore reçu est à repayer.
+	Payes int
 }
 
 // Resume : l'expéditeur (S_gestion) reprend son envoi en cours, après un redémarrage du serveur
@@ -214,10 +217,13 @@ func (s *Service) Resume(sGestion []byte) (Reprise, error) {
 			return Reprise{}, ErrNotFound
 		}
 		u.tier, u.window, u.scelle = t, t.UploadWindow(), nil
+		if t != Gratuit {
+			u.payes = min(JetonsPour(u.top), t.MaxJetons())
+		}
 	}
 	u.progress = minute(now)
 	s.mem.up[id] = u
-	return Reprise{ID: id, Bucket: bucket, Deadline: time.Unix(u.deadline, 0), Tier: u.tier, Mask: mask}, nil
+	return Reprise{ID: id, Bucket: bucket, Deadline: time.Unix(u.deadline, 0), Tier: u.tier, Mask: mask, Payes: u.payes}, nil
 }
 
 // PurgeAtStart, à appeler au démarrage du serveur (jamais par une commande

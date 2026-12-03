@@ -72,10 +72,10 @@ func (a paiementAPI) cles(w http.ResponseWriter, _ *http.Request) {
 	}{1, a.p.Jetons().Emetteur(), out})
 }
 
-// maxEmettreJSON : 10 demandes de 259 octets (348 caractères base64url) et l'enveloppe.
-const maxEmettreJSON = 8 << 10
+// maxEmettreJSON : 50 demandes de 259 octets (348 caractères base64url) et l'enveloppe.
+const maxEmettreJSON = 24 << 10
 
-// emettre : jusqu'à paiement.MaxRequetes (10) demandes de jetons (TokenRequest, base64url) signées en aveugle avec la clé
+// emettre : jusqu'à paiement.MaxRequetes (50) demandes de jetons (TokenRequest, base64url) signées en aveugle avec la clé
 // du jour de la formule du pass ; réserve du pass décomptée. 409 aucun_jeton : pass inconnu,
 // révoqué, échu ou réserve épuisée (du mois ou du jour).
 func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
@@ -333,8 +333,8 @@ func (a paiementAPI) etat(w http.ResponseWriter, r *http.Request) {
 		s := time.Unix(e.Fin, 0).UTC().Format("2006-01-02")
 		fin = &s
 	}
-	// D42-81 : Go encore à obtenir ce mois-ci et jour de remise à neuf (pass payé valable
-	// seulement ; absents sinon). Le porteur du pass les connaît déjà ; rien de plus n'est gardé.
+	// D42-81, D42-85 : jetons (100 Mio) encore à obtenir ce mois-ci et jour de remise à neuf
+	// (pass payé valable seulement ; absents sinon). Le porteur du pass les connaît déjà ; rien de plus n'est gardé.
 	var reste *int
 	var recharge *string
 	if e.Etat == "payee" && e.Recharge > 0 {
@@ -349,7 +349,7 @@ func (a paiementAPI) etat(w http.ResponseWriter, r *http.Request) {
 		Offre    *string  `json:"offre"`
 		Fin      *string  `json:"fin"`
 		Droits   []string `json:"droits"`
-		Go       *int     `json:"go_restants,omitempty"`
+		Jetons   *int     `json:"jetons_restants,omitempty"`
 		Recharge *string  `json:"recharge,omitempty"`
 	}{1, e.Etat, offre, fin, droits, reste, recharge})
 }

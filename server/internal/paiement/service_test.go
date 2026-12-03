@@ -585,7 +585,7 @@ func TestPrendreRecharge(t *testing.T) {
 	b.webhook(t, confirme(c, "pi_1", 15000))
 	total := 0
 	for {
-		n, o, err := b.s.Prendre(passN(1), 5)
+		n, o, err := b.s.Prendre(passN(1), 50)
 		if err != nil || o != Plus {
 			t.Fatal(err, o)
 		}
@@ -594,29 +594,29 @@ func TestPrendreRecharge(t *testing.T) {
 		}
 		total += n
 	}
-	// D42-81 : 100 Go (jetons) par mois pour Plus (30 partages avant).
-	if total != 100 {
+	// D42-85 : 1 024 jetons de 100 Mio (100 Gio) par mois pour Plus (100 jetons de 1 Gio avant).
+	if total != 1024 {
 		t.Fatal("réserve de la première période", total)
 	}
 	// État : 0 Go restant, remise à neuf le 19 décembre (de date à date, achat le 19 novembre).
 	if e, err := b.s.EtatDe(passN(1)); err != nil || e.Reste != 0 || e.Recharge != time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC).Unix() {
 		t.Fatal("état après épuisement", e, err)
 	}
-	// 29 jours plus tard : toujours vide ; un mois : remise à 100 (sans report).
+	// 29 jours plus tard : toujours vide ; un mois : remise à 1 024 (sans report).
 	b.now = b.now.Add(29 * 24 * time.Hour)
 	if n, _, _ := b.s.Prendre(passN(1), 5); n != 0 {
 		t.Fatal("rechargé trop tôt")
 	}
 	b.now = b.now.Add(2 * 24 * time.Hour)
-	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 100 {
+	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 1024 {
 		t.Fatal("état après la remise à neuf", e)
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 500); n != 100 {
+	if n, _, _ := b.s.Prendre(passN(1), 5000); n != 1024 {
 		t.Fatal("recharge", n)
 	}
 	// Plusieurs périodes sans demande : une seule réserve, pas de cumul.
 	b.now = b.now.Add(95 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 500); n != 100 {
+	if n, _, _ := b.s.Prendre(passN(1), 5000); n != 1024 {
 		t.Fatal("cumul", n)
 	}
 	// Après la fin : rien.

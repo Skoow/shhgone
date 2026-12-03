@@ -64,7 +64,8 @@ func (s *server) manageResume(w http.ResponseWriter, r *http.Request) {
 		Token    string `json:"upload_token"`
 		Bucket   int    `json:"bucket"`
 		Segments int    `json:"segments"`
-	}{s.sig.Issue(token.Upload, rp.ID, 0, rp.Deadline), rp.Bucket, share.SegmentCount(rp.Bucket)})
+		Payes    int    `json:"payes"` // D42-85 : jetons payés de l'envoi (0 : gratuit)
+	}{s.sig.Issue(token.Upload, rp.ID, 0, rp.Deadline), rp.Bucket, share.SegmentCount(rp.Bucket), rp.Payes})
 }
 
 // POST /api/manage/destroy : destruction par l'expéditeur (aussi l'abandon d'un envoi,

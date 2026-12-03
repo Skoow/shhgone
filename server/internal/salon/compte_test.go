@@ -181,7 +181,7 @@ func TestReglagesSuiventLePalier(t *testing.T) {
 	}
 	p = paliersNeuf // signalé entre-temps : palier neuf
 	appels := 0
-	avant := func() error { appels++; return nil }
+	avant := func(bool) error { appels++; return nil }
 	for _, r := range []ReglagesReq{{Places: 5}, {Heures: 1}, {Places: 10, Heures: 6}} {
 		if _, err := b.m.Regler(c.gestion, r, avant); !palierDepasse(err) {
 			t.Fatalf("%+v sur un compte neuf : %v", r, err)

@@ -18,6 +18,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
@@ -36,7 +37,19 @@ type envSalonCompte struct {
 
 func newEnvSalonCompte(t *testing.T) envSalonCompte {
 	t.Helper()
+	e, _ := newEnvSalonCompteAvec(t, false)
+	return e
+}
+
+// newEnvSalonCompteAvec : avec paiement (true), branché comme dans cmd/shhdrop : offre des pass
+// rattachés (D42-86, OffreDuPass) et POST /api/account/pass.
+func newEnvSalonCompteAvec(t *testing.T, paye bool) (envSalonCompte, *paiement.Service) {
+	t.Helper()
 	e := newEnv(t, false, nil)
+	var ps *paiement.Service
+	if paye {
+		ps, _ = servicePaiement(t, e)
+	}
 	db, err := compte.OuvrirBase(filepath.Join(e.dir, "comptes.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -52,12 +65,19 @@ func newEnvSalonCompte(t *testing.T) envSalonCompte {
 		t.Fatal(err)
 	}
 	cc := compte.Config{DB: db, Cles: c, Ceremonies: ceremoniesTest(t), Limites: e.srv.lim, Now: e.clk.Now, Max: 100}
+	if ps != nil {
+		cc.PassConnu, cc.RevoquerPass = ps.Connu, ps.RevoquerEmpreinte
+		cc.OffreDuPass = func(q [32]byte) (int, int64, error) {
+			o, r, err := ps.OffreActive(q)
+			return int(o), r, err
+		}
+	}
 	BrancherSalonsDuCompte(&cc, m)
 	if svc, err = compte.NewService(cc); err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: "https://shhdrop.app", M: m, Comptes: svc})
-	return envSalonCompte{envCompte{e, db, c, svc}, m, svc, db}
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: "https://shhdrop.app", M: m, Comptes: svc, Paiement: ps})
+	return envSalonCompte{envCompte{e, db, c, svc}, m, svc, db}, ps
 }
 
 // creerAvec : POST /api/rooms depuis remote, avec la session s ("" : sans en-tête), pour 1 h.

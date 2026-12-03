@@ -47,21 +47,22 @@ const (
 	maxRequetes = MaxRequetes
 )
 
-// MaxRequetes : jetons au plus par demande d'émission (§7) : 10 depuis D42-81 (5 avant), le
-// plus grand agrandissement d'un partage payant (10 → 20 Gio) en une seule demande. Coût :
-// 10 signatures RSA-2048 au plus, pour un pass valable (jetons_bench_test.go : 3,6 ms environ pour
-// une demande d'un jeton, transaction comprise ; 300 Go par mois pour Pro : 30 demandes de 10,
-// une à deux secondes de calcul par pass et par mois).
-const MaxRequetes = 10
+// MaxRequetes : jetons au plus par demande d'émission (§7) : 50 depuis D42-85 (10 avant ; 1 jeton
+// = 100 Mio : 5 Go par demande). Coût : 50 signatures RSA-2048 au plus par demande, pour un pass
+// valable (jetons_bench_test.go : 3,6 ms environ par jeton, transaction comprise : 180 ms par
+// demande pleine). Pro : 3 072 jetons par mois, 62 demandes, environ 11 s de calcul par pass et
+// par mois ; EmisParJour (640) borne un pass à environ 2,3 s par jour.
+const MaxRequetes = 50
 
-// EmisParJour : jetons (Go) émis au plus par pass et par jour UTC (borne de ce qui survit à une
-// révocation : 2 jours d'émission). D42-81 : Plus 30, Pro 60 (trois partages de la plus grande
-// taille par jour) ; la réserve de la période (100 ou 300) reste la limite du mois.
+// EmisParJour : jetons (100 Mio) émis au plus par pass et par jour UTC (borne de ce qui survit à
+// une révocation : 2 jours d'émission). D42-85 : Plus 320 (31,25 Gio), Pro 640 (62,5 Gio) : trois
+// partages de la plus grande taille par jour (3 × 103 et 3 × 205 jetons) ; la réserve de la
+// période (1 024 ou 3 072) reste la limite du mois.
 func EmisParJour(o Offre) int {
 	if o == Pro {
-		return 60
+		return 640
 	}
-	return 30
+	return 320
 }
 
 // emisParJour : borne du jour d'un pass (accès offert : EmisParJourOffert).

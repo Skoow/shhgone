@@ -23,8 +23,9 @@ func TestOffresCommeLeSite(t *testing.T) {
 		if m == nil {
 			t.Fatalf("%s introuvable dans PAID (limits.ts)", o)
 		}
-		if n, _ := strconv.Atoi(string(m[1])); n != o.Detail().JetonsPeriod {
-			t.Errorf("%s : %d jetons (Go) par période au serveur, %d Go sur le site", o, o.Detail().JetonsPeriod, n)
+		// D42-85 : 1 jeton = 100 Mio ; « goMois » Go (Gio) du site = JetonsPeriod × 100 / 1 024.
+		if n, _ := strconv.Atoi(string(m[1])); n*1024 != o.Detail().JetonsPeriod*100 {
+			t.Errorf("%s : %d jetons (100 Mio) par période au serveur, %d Go sur le site", o, o.Detail().JetonsPeriod, n)
 		}
 		mois, _ := strconv.ParseInt(string(m[2]), 10, 64)
 		an, _ := strconv.ParseInt(string(m[3]), 10, 64)
@@ -112,8 +113,8 @@ func TestDroitsAppels(t *testing.T) {
 	if Bientot == nil || len(Bientot) != 0 {
 		t.Errorf("bientôt : %#v", Bientot)
 	}
-	if Plus.Detail().JetonsPeriod != 100 || Pro.Detail().JetonsPeriod != 300 {
-		t.Error("réserves de jetons en Go (spec §38.8.1, D42-81)")
+	if Plus.Detail().JetonsPeriod != 1024 || Pro.Detail().JetonsPeriod != 3072 {
+		t.Error("réserves de jetons de 100 Mio (spec §38.8.1, D42-85)")
 	}
 }
 

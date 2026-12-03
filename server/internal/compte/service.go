@@ -46,6 +46,9 @@ type Service struct {
 	// empreinte. nil (paiement désactivé, tests) : aucun pass rattaché, rien à révoquer.
 	passConnu    func(q [32]byte) (bool, error)
 	revoquerPass func(q [32]byte) error
+	// offreDuPass (D42-86) : offre (0 aucune, 1 Plus, 2 Pro) et prochaine remise à neuf d'un
+	// pass rattaché ; nil (paiement désactivé, tests) : aucun compte n'a d'offre.
+	offreDuPass func(q [32]byte) (int, int64, error)
 	// refs : salons du compte désignés par une ref éphémère (salons.go), sous refsMu.
 	refsMu sync.Mutex
 	refs   map[[16]byte]refSalon
@@ -79,6 +82,9 @@ type Config struct {
 	// paiements.db), révocation d'un pass par son empreinte (bannissement, D42-61).
 	PassConnu    func(q [32]byte) (bool, error)
 	RevoquerPass func(q [32]byte) error
+	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
+	// UTC de sa prochaine remise à neuf mensuelle (paiement.Service.OffreActive) ; (0, 0) sinon.
+	OffreDuPass func(q [32]byte) (int, int64, error)
 }
 
 // ComptesJourDefaut : plafond global de comptes créés par jour (conception §7.2).
@@ -97,7 +103,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
 		fermerSalons: c.FermerSalons, salonsActifs: c.SalonsActifs, salonsVivants: c.SalonsVivants,
-		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, refs: map[[16]byte]refSalon{}}
+		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{}}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parBloc = map[string]int{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()

@@ -94,17 +94,31 @@ func bucketAllowed(b int, t Tier) bool {
 // allBuckets : paliers gratuits puis payants, croissants.
 func allBuckets() []int { return append(append([]int(nil), Buckets...), PaidBuckets...) }
 
-// Gio : un jeton des offres payantes vaut 1 Gio (« 1 Go » à l'écran, D42-81).
-const Gio = int64(1) << 30
+// OctetsParJeton (D42-85, amende D42-81) : un jeton des offres payantes paie 100 Mio de données
+// envoyées (10,24 jetons par Gio, « Go » à l'écran : Plus 1 024 jetons = 100 Go par mois, Pro
+// 3 072 = 300 Go). Un
+// partage payant coûte ses octets réellement envoyés, arrondis aux 100 Mio supérieurs (au moins 1
+// jeton, celui de la création), et plus son palier : le bourrage jusqu'au palier, rempli par le
+// serveur à finalize, n'est jamais payé. Le serveur ne l'apprend pas : il voit déjà les segments
+// reçus (quotas, growLimit).
+const OctetsParJeton = int64(100) << 20
 
-// CoutGo (D42-81) : jetons que coûte la réservation d'un palier : sa capacité en données
-// (ContentBytes), arrondie au Gio supérieur, au moins 1. Le serveur ne connaît que le palier
-// (taille déclarée, arrondie aux paliers pour cacher la taille exacte) : c'est lui qui est payé,
-// jamais une taille plus fine. Jusqu'à 1 Gio : 1 ; 2 Gio : 2 ; 5, 10, 20 Gio : 5, 10, 20.
-func CoutGo(bucket int) int {
-	n := int((ContentBytes(bucket) + Gio - 1) / Gio)
-	if n < 1 {
-		return 1
+// SegsParJeton : segments de données (64 morceaux de 64 Kio, 4 Mio) payés par un jeton : 25.
+// Envoyer au segment n demande n < jetons payés × SegsParJeton (PutChunks, PutSegment) : le
+// serveur paie le plus haut segment reçu (top). Un élément retiré pendant son envoi garde ce
+// qu'il a envoyé (comme growLimit) : ses jetons ne sont pas rendus.
+const SegsParJeton = int(OctetsParJeton / (SegChunks * 65536))
+
+// JetonsPour : jetons que coûtent des données qui s'étendent sur top segments (au moins 1).
+func JetonsPour(top int) int {
+	return max(1, (top+SegsParJeton-1)/SegsParJeton)
+}
+
+// MaxJetons : jetons qu'un envoi de la formule t peut payer au plus : sa plus grande capacité en
+// données (MaxBucket) en tranches de 100 Mio (Plus 103, Pro 205) ; 0 en gratuit.
+func (t Tier) MaxJetons() int {
+	if t != Plus && t != Pro {
+		return 0
 	}
-	return n
+	return int((ContentBytes(t.MaxBucket()) + OctetsParJeton - 1) / OctetsParJeton)
 }

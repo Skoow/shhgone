@@ -339,6 +339,11 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 		}
 		if pai != nil {
 			cc.PassConnu, cc.RevoquerPass = pai.svc.Connu, pai.svc.RevoquerEmpreinte
+			// D42-86 : limites des salons selon l'offre d'un pass rattaché au compte.
+			cc.OffreDuPass = func(q [32]byte) (int, int64, error) {
+				o, r, err := pai.svc.OffreActive(q)
+				return int(o), r, err
+			}
 		}
 		svc, err := compte.NewService(cc)
 		if err != nil {

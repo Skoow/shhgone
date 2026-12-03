@@ -392,6 +392,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	api.HandleFunc("PUT /api/shares/segments/{n}", s.putSegment)
 	api.HandleFunc("POST /api/shares/finalize", s.finalize)
 	api.HandleFunc("POST /api/shares/grow", s.grow)
+	api.HandleFunc("POST /api/shares/pay", s.pay)
 	api.HandleFunc("POST /api/shares/erase", s.erase)
 	api.HandleFunc("POST /api/shares/keep", s.keep)
 	api.HandleFunc("GET /api/shares/meta", s.meta)
@@ -758,7 +759,14 @@ func (s *server) xferSlot(w http.ResponseWriter, r *http.Request, per *limits.Ke
 // fail traduit une erreur du service ; toute erreur inattendue → 500 sans détail.
 func fail(w http.ResponseWriter, err error) {
 	var bp *share.BadPassword
+	var np *share.NonPaye
 	switch {
+	case errors.As(err, &np) && np != nil:
+		// D42-85 : segment au-delà des jetons payés de l'envoi (POST /api/shares/pay d'abord).
+		writeJSON(w, http.StatusPaymentRequired, struct {
+			Error  string `json:"error"`
+			Manque int    `json:"manque"`
+		}{"jetons", np.Manque})
 	case errors.As(err, &bp) && bp.AttemptsLeft > 0:
 		writeJSON(w, http.StatusForbidden, struct {
 			Error string `json:"error"`

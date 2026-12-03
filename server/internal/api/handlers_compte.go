@@ -600,6 +600,13 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
+	var mois, moisMax *int
+	var recharge *string
+	if o := et.Limites.Offre; o != 0 {
+		n, m := a.lim.SalonsMoisLeft(c.H, o, et.Limites.Recharge), limits.SalonsParMois(o)
+		d := time.Unix(et.Limites.Recharge, 0).UTC().Format("2006-01-02")
+		mois, moisMax, recharge = &n, &m, &d
+	}
 	type limites struct {
 		Salons int `json:"salons"`
 		Places int `json:"places"`
@@ -615,8 +622,16 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		// D42-82 : nouveaux salons encore possibles aujourd'hui (UTC) pour ce compte depuis
 		// cette connexion (mêmes compteurs que la création ; lecture seule, rien d'écrit).
 		SalonsJour int `json:"salons_jour"`
+		// D42-86 : offre Plus (1) ou Pro (2) d'un pass valable rattaché au compte, 0 sinon ;
+		// avec une offre : nouveaux salons encore possibles ce mois-ci, limite du mois et jour
+		// de la remise à neuf (null sans offre). La personne les connaît déjà ; rien d'écrit.
+		Offre         int     `json:"offre"`
+		SalonsMois    *int    `json:"salons_mois"`
+		SalonsMoisMax *int    `json:"salons_mois_max"`
+		Recharge      *string `json:"recharge"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe, et.Palier, ouNull(et.ConfirmeLe),
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, a.lim.SalonsLeft(ipOf(r), c.H)})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, a.lim.SalonsLeft(ipOf(r), c.H),
+		et.Limites.Offre, mois, moisMax, recharge})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :

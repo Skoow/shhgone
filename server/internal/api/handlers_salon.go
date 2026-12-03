@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -165,6 +166,9 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		fail(w, share.ErrFrozen)
 		return
 	}
+	// D42-86 : offre Plus ou Pro valable d'un pass rattaché au compte (0 : gratuit).
+	var offre int
+	var recharge int64
 	if a.comptes != nil {
 		c, err := sessionCreation(a.comptes, r)
 		if err != nil {
@@ -172,14 +176,28 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Compte = &c.H
+		l, err := a.comptes.Palier(c.H)
+		if err != nil {
+			failSalon(w, err)
+			return
+		}
+		offre, recharge = l.Offre, l.Recharge
 	}
 	if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 		failSalon(w, err)
 		return
 	}
-	// Quota du jour : par connexion et par /48 et, avec un compte, 1 salon par jour et par
-	// compte (D42-78) ; même réponse 429 limit jusqu'à minuit UTC.
-	if !a.lim.AllowSalonCreate(ip, req.Compte) {
+	// Quota : compte Plus ou Pro (D42-86), limite du mois de son offre jusqu'à sa remise à neuf
+	// (429 limit, Retry-After jusqu'au jour de la remise à neuf) ; sinon (D42-78) par connexion
+	// et par /48 et, avec un compte, 1 salon par jour et par compte, jusqu'à minuit UTC.
+	rendre := func() { a.lim.RefundSalonCreate(ip, req.Compte) }
+	if offre != 0 {
+		if !a.lim.AllowSalonMois(*req.Compte, offre, recharge) {
+			writeLimit(w, time.Unix(recharge, 0).Sub(a.svc.Now()))
+			return
+		}
+		rendre = func() { a.lim.RefundSalonMois(*req.Compte, recharge) }
+	} else if !a.lim.AllowSalonCreate(ip, req.Compte) {
 		writeLimit(w, a.lim.SalonCreateRetry())
 		return
 	}
@@ -192,7 +210,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			a.cap.RecordCreate(ip)
 		case errors.Is(err, salon.ErrBusy), errors.As(err, &at), errors.As(err, &pd),
 			errors.Is(err, compte.ErrSession):
-			a.lim.RefundSalonCreate(ip, req.Compte)
+			rendre()
 		}
 		failSalon(w, err)
 		return
@@ -332,11 +350,12 @@ var errQuotaSalon = errors.New("quota de création de salons")
 // le défi ni le quota. Quota rendu si le renouvellement échoue ensuite ; succès : difficulté
 // suivante comptée (RecordCreate), comme creer.
 // Renouvellement réservé aux offres Plus et Pro (décision du propriétaire, 2 décembre,
-// D42-64) : comme l'ouverture des appels, un jeton anonyme « Authorization: PrivateToken »
-// d'une offre qui a le droit salon_nouvelle_duree, dépensé après la preuve anti-robot ; sans
-// jeton (ou sans paiement sur ce serveur) : 402 offre_requise ; jeton invalide, dépensé ou
-// d'une offre sans le droit : 400. Jamais lié au compte ni au pass : le droit est vérifié
-// sur le jeton seul. Jeton rendu si le renouvellement échoue ensuite.
+// D42-64). D42-86 : salon créé par un compte dont l'offre Plus ou Pro est valable (pass rattaché,
+// D42-61) : aucun jeton, aucun Go dépensé ; un jeton envoyé quand même n'est pas lu. Autre salon
+// (compte gratuit, serveur sans comptes) : comme l'ouverture des appels, un jeton anonyme
+// « Authorization: PrivateToken » d'une offre qui a le droit salon_nouvelle_duree, dépensé après
+// la preuve anti-robot ; sans jeton (ou sans paiement sur ce serveur) : 402 offre_requise ; jeton
+// invalide, dépensé ou d'une offre sans le droit : 400 ; rendu si le renouvellement échoue.
 func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		MaxMembers  *int   `json:"max_members"`
@@ -373,28 +392,30 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	ip := ipOf(r)
 	pris := false
 	var jp []byte // jeton anonyme dépensé (renouvellement), rendu si rien n'est renouvelé
-	var avant func() error
+	var avant func(payant bool) error
 	if req.Heures != 0 {
-		avant = func() error {
+		avant = func(payant bool) error {
 			if a.svc.Frozen() {
 				return share.ErrFrozen
 			}
-			// Sans jeton : 402 avant la preuve anti-robot, qui n'est pas consommée.
-			if len(r.Header.Values("Authorization")) == 0 {
+			// Sans offre du compte ni jeton : 402 avant la preuve anti-robot, qui n'est pas consommée.
+			if !payant && len(r.Header.Values("Authorization")) == 0 {
 				return errOffreRequise
 			}
 			if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 				return err
 			}
-			tier, j, err := a.jetonDeCreation(r)
-			if err != nil {
-				return err
+			if !payant {
+				tier, j, err := a.jetonDeCreation(r)
+				if err != nil {
+					return err
+				}
+				jp = j
+				if !paiement.Offre(tier).A("salon_nouvelle_duree") {
+					return errBadRequest
+				}
 			}
-			jp = j
-			if !paiement.Offre(tier).A("salon_nouvelle_duree") {
-				return errBadRequest
-			}
-			// Renouvellement payé par jeton anonyme, sans compte : hors de la limite gratuite
+			// Renouvellement payé (offre du compte ou jeton anonyme) : hors de la limite gratuite
 			// par compte (D42-78), seulement les limites par connexion.
 			if !a.lim.AllowSalonCreate(ip, nil) {
 				return errQuotaSalon
@@ -625,7 +646,7 @@ func PalierDuCompte(svc **compte.Service) func(h [16]byte) (salon.Palier, error)
 			return salon.Palier{}, salon.ErrBase
 		}
 		l, err := (*svc).Palier(h)
-		return salon.Palier{Salons: l.Salons, Places: l.Places, Heures: l.Heures}, err
+		return salon.Palier{Salons: l.Salons, Places: l.Places, Heures: l.Heures, Offre: l.Offre, Recharge: l.Recharge}, err
 	}
 }
 

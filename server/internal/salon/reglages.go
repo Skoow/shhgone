@@ -92,7 +92,10 @@ type Reglages struct {
 // une remise à 0 forcée qui retirerait le budget d'une pièce créée juste après). Si la conversation
 // ne peut pas être recréée (ou l'ancienne détruite), le salon est fini (raison 7, « interrompu par
 // le serveur ») : Tick reprend sa partie disque comme pour toute fin de vie.
-func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func() error) (Reglages, error) {
+//
+// avant reçoit payant (D42-86) : le salon a été créé par un compte dont l'offre Plus ou Pro est
+// valable (Config.Palier) ; un renouvellement ne demande alors aucun jeton.
+func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func(payant bool) error) (Reglages, error) {
 	v := share.Verifier(sGestion)
 	if v == nil {
 		return Reglages{}, ErrNotFound
@@ -126,11 +129,12 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func() error) (Re
 		}
 		places = r.Places
 	}
-	if err := m.palierReglages(compteDe(compte), places, r.Heures); err != nil {
+	payant, err := m.palierReglages(compteDe(compte), places, r.Heures)
+	if err != nil {
 		return Reglages{}, err
 	}
 	if avant != nil {
-		if err := avant(); err != nil {
+		if err := avant(payant); err != nil {
 			return Reglages{}, err
 		}
 	}
@@ -204,18 +208,19 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func() error) (Re
 // celles du salon pour un renouvellement seul : un compte revenu au palier neuf ne renouvelle
 // pas un salon de 10 places) et durée d'un renouvellement. Salon sans compte, ou sans crochet
 // (SHH_COMPTES=0) : rien.
-func (m *Manager) palierReglages(compte *[16]byte, places, heures int) error {
+// Rend aussi si le compte a une offre Plus ou Pro valable (D42-86).
+func (m *Manager) palierReglages(compte *[16]byte, places, heures int) (bool, error) {
 	if compte == nil || m.cfg.Palier == nil {
-		return nil
+		return false, nil
 	}
 	p, err := m.cfg.Palier(*compte)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if places > p.Places || heures > p.Heures {
-		return &PalierDepasse{p}
+		return false, &PalierDepasse{p}
 	}
-	return nil
+	return p.Offre != 0, nil
 }
 
 // remplacer : partie disque d'un renouvellement, hors de tout verrou de salon (sous essaiLock) :

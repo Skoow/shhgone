@@ -107,8 +107,14 @@ type Config struct {
 }
 
 // Palier : ce que le compte créateur permet (conception du compte §11) : salons vivants à la
-// fois, places (max_members, créateur compris), durée en heures au plus.
-type Palier struct{ Salons, Places, Heures int }
+// fois, places (max_members, créateur compris), durée en heures au plus. Offre (D42-86) : 0
+// gratuit, 1 Plus, 2 Pro (pass valable rattaché au compte) ; Recharge : jour UTC de sa remise à
+// neuf mensuelle (0 en gratuit).
+type Palier struct {
+	Salons, Places, Heures int
+	Offre                  int
+	Recharge               int64
+}
 
 // PalierDepasse : création ou réglage au-delà du palier du compte (409 palier, avec les
 // limites).
@@ -453,9 +459,16 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	case !errors.Is(err, sql.ErrNoRows):
 		return 0, base(err)
 	}
+	parBloc := m.parBlocMax()
 	if r.Compte != nil {
-		if err := m.palierCreationLocked(r); err != nil {
+		p, err := m.palierCreationLocked(r)
+		if err != nil {
 			return 0, err
+		}
+		// D42-86 : un compte Plus ou Pro garde ses salons ouverts à la fois (5, 10) même
+		// derrière une seule adresse, sans dépasser la part équitable de Max (1/FairShare).
+		if p.Offre != 0 {
+			parBloc = max(parBloc, min(p.Salons, max(1, m.cfg.Max/limits.FairShare)))
 		}
 	}
 	var vivants int
@@ -490,7 +503,7 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	var pris bool
 	m.avecMu(func() {
 		m.echusLocked(now)
-		if pris = m.parBloc[r.Bloc] < m.parBlocMax(); pris {
+		if pris = m.parBloc[r.Bloc] < parBloc; pris {
 			m.vivants[id] = vivant{bloc: r.Bloc, exp: exp, ne: now}
 			m.parBloc[r.Bloc]++
 		}
@@ -513,25 +526,25 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 
 // palierCreationLocked : palier du compte de r (Config.Palier) : places, durée, puis salons
 // vivants du compte. Sous createMu.
-func (m *Manager) palierCreationLocked(r CreerReq) error {
+func (m *Manager) palierCreationLocked(r CreerReq) (Palier, error) {
 	if m.cfg.Palier == nil {
-		return ErrBase // compte sans crochet : refus fermé
+		return Palier{}, ErrBase // compte sans crochet : refus fermé
 	}
 	p, err := m.cfg.Palier(*r.Compte)
 	if err != nil {
-		return err
+		return Palier{}, err
 	}
 	if r.MaxMembers > p.Places || r.TTLHours > p.Heures {
-		return &PalierDepasse{p}
+		return Palier{}, &PalierDepasse{p}
 	}
 	n, err := m.SalonsDuCompte(*r.Compte)
 	if err != nil {
-		return err
+		return Palier{}, err
 	}
 	if n >= p.Salons {
-		return &PalierDepasse{p}
+		return Palier{}, &PalierDepasse{p}
 	}
-	return nil
+	return p, nil
 }
 
 // SalonsDuCompte : salons vivants (ni échus, ni détruits) créés par le compte h.

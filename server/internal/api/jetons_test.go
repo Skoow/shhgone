@@ -221,13 +221,17 @@ func TestJetonSansPaiement(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/payment/tokens/keys"}), 404, `{"error":"not_found"}`)
 }
 
-// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand (11, D42-81 : 10 au plus) → 400.
+// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand (51, D42-85 : 50 au plus) → 400.
 func TestEmissionRefus(t *testing.T) {
 	e := newEnvPaiement(t)
 	h := map[string]string{"X-Shh-Pass": passB64(7)}
 	r := enc.EncodeToString(make([]byte, 259))
+	trop := make([]string, paiement.MaxRequetes+1)
+	for i := range trop {
+		trop[i] = r
+	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{}})}), 400, `{"error":"bad_request"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r, r, r, r, r, r, r, r, r, r, r}})}), 400, `{"error":"bad_request"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": trop})}), 400, `{"error":"bad_request"}`)
 	e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
 	if w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}); w.Code != 409 && w.Code != 400 {
 		t.Fatal(w.Code, w.Body.String())
