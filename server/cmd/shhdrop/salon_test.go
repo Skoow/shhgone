@@ -449,6 +449,15 @@ func TestAdminDestroySalonHorsLigne(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, "salons", autre.id)); err != nil {
 		t.Fatal("conversation d'un autre salon touchée :", err)
 	}
+	// D42-95 : même pierre tombale que le tableau de bord (D42-77), pour ce salon seulement.
+	k, _, err := cleAccesDuLien([]byte(s.lien))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ka, _, _ := cleAccesDuLien([]byte(autre.lien))
+	if !share.EstModere(db, share.Verifier(k), time.Now()) || share.EstModere(db, share.Verifier(ka), time.Now()) {
+		t.Fatal("pierre tombale du salon absente, ou posée pour un autre")
+	}
 }
 
 func salonLignes(t *testing.T, db *sql.DB, id string) int {

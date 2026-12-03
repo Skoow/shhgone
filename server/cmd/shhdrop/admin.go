@@ -120,7 +120,9 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		if estSalon {
 			return destroySalon(svc, dir, kAcces, stdout, stderr, fail)
 		}
-		if err := svc.DestroyAdmin(kAcces); err != nil {
+		// D42-95 : même pierre tombale que le bouton « Détruire » du tableau de bord (D42-77) :
+		// le lien dira « supprimé par Shhgone » pendant 30 jours.
+		if err := svc.ModererAdmin(kAcces); err != nil {
 			if errors.Is(err, share.ErrNotFound) {
 				fmt.Fprintf(stderr, "introuvable (%s ; 0 partage détruit)\n", dir)
 				return 1
@@ -544,7 +546,8 @@ func openService(cfg config.Config, dir string) (*share.Service, func(), error) 
 }
 
 // destroySalon : destroy - d'un lien de salon : ligne rendue morte, puis pièces, conversation
-// et ligne supprimées (salon.DetruireHorsLigne), puis vidage du WAL ; le serveur en marche
+// et ligne supprimées (salon.DetruireHorsLigne), pierre tombale de modération (D42-95), puis
+// vidage du WAL ; le serveur en marche
 // ferme les connexions en raison 2 à sa passe suivante. Exige le schéma courant (tables du salon). Ni le lien ni l'identifiant ne sont
 // affichés.
 func destroySalon(svc *share.Service, dir string, kAcces []byte, stdout, stderr io.Writer, fail func(error) int) int {
@@ -559,6 +562,12 @@ func destroySalon(svc *share.Service, dir string, kAcces []byte, stdout, stderr 
 	}
 	if err != nil {
 		return fail(err)
+	}
+	// D42-95 : pierre tombale de modération, comme le tableau de bord (D42-77) ; posée dès que le
+	// salon est mort pour tous, même si un effacement de pièce reste à finir.
+	if err := share.PoserModeration(svc.DB, share.Verifier(kAcces), svc.Now()); err != nil {
+		fmt.Fprintf(stderr, "salon détruit, mais la marque « supprimé par Shhgone » n'a pas pu être écrite : son lien dira "+
+			"seulement « n'existe plus » (%s)\n", dir)
 	}
 	if !complet {
 		// Jamais « détruit » pour une ligne encore en base.

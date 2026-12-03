@@ -112,6 +112,16 @@ func TestAdminDestroy(t *testing.T) {
 	if count(t, s) != 1 {
 		t.Fatal("partage non détruit, ou un autre détruit")
 	}
+	// D42-95 : même pierre tombale que le tableau de bord (D42-77) ; aucune pour l'autre partage.
+	ka, _ := accessKeyOf(link)
+	if !s.Modere(ka) {
+		t.Fatal("pierre tombale absente après destroy")
+	}
+	var nm int
+	s.DB.QueryRow(`SELECT count(*) FROM moderations`).Scan(&nm)
+	if nm != 1 {
+		t.Fatal("pierres tombales :", nm)
+	}
 	if _, err := os.Stat(filepath.Join(s.Blobs.Dir, id)); err == nil {
 		t.Fatal("fichier présent")
 	}
@@ -123,10 +133,14 @@ func TestAdminDestroy(t *testing.T) {
 	if code, _, errOut := runIn(cfg, link2[strings.LastIndexByte(link2, '#')+1:]+"\n", "destroy", "-"); code != 0 || rowExists(t, s, id2) {
 		t.Fatal(code, errOut)
 	}
-	// Lien bien formé d'un partage inexistant : introuvable (code 1).
+	// Lien bien formé d'un partage inexistant : introuvable (code 1), aucune pierre tombale.
 	code, _, errOut = runIn(cfg, link+"\n", "destroy", "-")
 	if code != 1 || !strings.Contains(errOut, "introuvable") {
 		t.Fatal(code, errOut)
+	}
+	s.DB.QueryRow(`SELECT count(*) FROM moderations`).Scan(&nm)
+	if nm != 2 {
+		t.Fatal("pierre tombale posée pour un lien introuvable :", nm)
 	}
 	// Spec §32 : le lien ne contient que la clé ; en argument, elle irait dans l'historique du
 	// shell. Tout argument autre que « - » est une erreur d'usage, et rien n'est détruit.

@@ -381,7 +381,7 @@ deploy/deploy.sh admin destroy -     # signalement : coller le lien, Entrée, pu
 deploy/deploy.sh admin wipe --yes    # urgence : gèle, puis efface tous les partages
 ```
 
-Le lien signalé ne se donne **jamais** en argument (il irait dans l'historique du shell) : toujours sur l'entrée standard.
+Le lien signalé ne se donne **jamais** en argument (il irait dans l'historique du shell) : toujours sur l'entrée standard. Comme « Détruire » du tableau de bord, `destroy` pose la pierre tombale de modération (D42-77, D42-95) : pendant 30 jours, ce lien affiche « supprimé par Shhgone ».
 
 ### Surveillance
 
