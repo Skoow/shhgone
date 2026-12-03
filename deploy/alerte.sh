@@ -135,7 +135,8 @@ envoyer() { # $1 : sujet (nom du fichier d'état), $2 : période en secondes, $3
 	restauration) niveau="Rappel" ;;
 	*) niveau="URGENT" ;;
 	esac
-	case $niveau in Bilan | Rappel) ;; *) constats+=("$niveau · $cle : $texte") ;; esac
+	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>texte ».
+	case $niveau in Bilan | Rappel) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$texte") ;; esac
 	[ -f "$etat/$cle" ] && last=$(cat "$etat/$cle")
 	[[ $last =~ ^[0-9]+$ ]] || last=0
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
@@ -535,11 +536,12 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		"") v av "Fichiers des paquets Debian : pas encore vérifiés" ;;
 		*) v ko "Fichiers des paquets Debian : $integ_paquets fichier(s) différent(s) des paquets officiels" ;;
 		esac
+		version=$(cat "$here/.release.version" 2>/dev/null || true)
 		case $integ_image in
-		ok) v ok "Image en cours = image signée vérifiée par deploy.sh (et Caddy épinglé)" ;;
-		"serveur arrêté" | "aucune version installée") v av "Image : $integ_image" ;;
-		"") v av "Image : pas encore vérifiée" ;;
-		*) v ko "Image : $integ_image" ;;
+		ok) v ok "Image en cours${version:+ (web-v$version)} = image signée vérifiée par deploy.sh (et Caddy épinglé)" ;;
+		"serveur arrêté" | "aucune version installée") v av "Image${version:+ (web-v$version)} : $integ_image" ;;
+		"") v av "Image${version:+ (web-v$version)} : pas encore vérifiée" ;;
+		*) v ko "Image${version:+ (web-v$version)} : $integ_image" ;;
 		esac
 		printf '   Base d%sintégrité : %s%s (doit être celle du dernier e-mail « Intégrité : base »)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
 	)
@@ -599,9 +601,6 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 				n=$(printf '%s\n' "$prs" | grep -c .)
 				v av "Dependabot : $n proposition(s) ouverte(s), à relire puis fusionner :"
 				printf '%s\n' "$prs" | net | head -n 15 | sed 's/^/     - /'
-				if printf '%s\n' "$prs" | grep -qi 'caddy'; then
-					v av "Image de Caddy : nouvelle version proposée (ci-dessus)"
-				fi
 			fi
 		fi
 	)
@@ -682,11 +681,6 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 				v ko "Site : https://$SHH_DOMAIN/ ne répond pas (${code_site:-aucune réponse})"
 			fi
 		fi
-		version=$(cat "$here/.release.version" 2>/dev/null || true)
-		case $integ_image in
-		ok) v ok "Version servie : ${version:+web-v$version, }image signée vérifiée par deploy.sh, en cours d'exécution" ;;
-		*) v av "Version servie : ${version:+web-v$version, }image ${integ_image:-pas encore vérifiée}" ;;
-		esac
 		# Contrôle horaire de GitHub (verifier-site.yml) : site en ligne = une Release signée.
 		if gh_pret; then
 			vs=$(github "/actions/workflows/verifier-site.yml/runs?per_page=1&status=completed" 2>/dev/null |
@@ -733,7 +727,6 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		esac
 		demarrage=$(lire SHH_ALERTE_DEMARRAGE uptime -s)
 		printf '   Dernier redémarrage de la machine : %s\n' "$(printf '%s' "${demarrage:-?}" | net)"
-		printf '   Mises à jour en attente : %s (dont sécurité : %s) ; redémarrage nécessaire : %s (section 2)\n' "${n_maj:-?}" "${n_secu:-?}" "$redemarrage_demande"
 	)
 	# 4. Connexions SSH de la semaine (registre de ssh-connexion.sh).
 	registre_ssh=${SHH_ALERTE_SSH:-/var/lib/shhdrop-ssh/connexions}
@@ -748,8 +741,21 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			done
 		fi
 	)
-	n_ko=$(printf '%s\n%s\n%s\n' "$s1" "$s2" "$s3" | grep -c '^❌' || true)
-	n_av=$(printf '%s\n%s\n%s\n' "$s1" "$s2" "$s3" | grep -c '^⚠️' || true)
+	# 5. Autres alertes en cours : seulement les constats que les sections 1 à 3 ne disent pas
+	# déjà (chaque information une seule fois dans le bilan, D42-72).
+	s5=$(
+		for c in "${constats[@]}"; do
+			IFS=$'\t' read -r c_niv c_cle c_txt <<<"$c"
+			case $c_cle in
+			sauvegarde | memoire | redemarrage | maj-securite | maj-service | integrite-* | \
+				certificat | certificat-bientot | domaine | domaine-bientot | domaine-illisible | \
+				hebergement | hebergement-bientot | disque-données | disque-données-bientot) continue ;;
+			esac
+			if [ "$c_niv" = URGENT ]; then v ko "$c_txt"; else v av "$c_txt"; fi
+		done
+	)
+	n_ko=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^❌' || true)
+	n_av=$(printf '%s\n%s\n%s\n%s\n' "$s1" "$s2" "$s3" "$s5" | grep -c '^⚠️' || true)
 	bilan="Bilan du lundi de la machine (deploy/alerte.sh). ✅ bon, ⚠️ à voir, ❌ à traiter.
 
 1. Intégrité du serveur
@@ -763,11 +769,10 @@ $s3
 
 4. Connexions SSH de la semaine (jamais d'adresse IP)
 $s4"
-	if [ ${#constats[@]} -gt 0 ]; then
-		bilan+=$'\n\nConstats en cours (alertes de la semaine encore vraies) :'
-		for c in "${constats[@]}"; do bilan+=$'\n- '"$c"; done
+	if [ -n "$s5" ]; then
+		bilan+=$'\n\n5. Autres alertes en cours (encore vraies à ce passage)\n'"$s5"
 	fi
-	if [ "$n_ko" = 0 ] && [ "$n_av" = 0 ] && [ ${#constats[@]} -eq 0 ]; then
+	if [ "$n_ko" = 0 ] && [ "$n_av" = 0 ]; then
 		bilan+=$'\n\nRien à signaler : tout va bien.'
 		objet_bilan="Shhgone Bilan du lundi : tout va bien"
 	else

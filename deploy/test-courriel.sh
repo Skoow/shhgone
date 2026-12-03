@@ -79,6 +79,18 @@ grep -q '^Subject: Shhgone URGENT : <script>  Bcc: espion@exemple.test$' "$w/pie
 titre objet "À prévoir"
 grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : sous-titre en double"
 
+# doublons <fichier HTML> <nom> : chaque information une seule fois (D42-72) ; échoue si une
+# même ligne de texte (balises retirées) apparaît deux fois.
+repetees() {
+	sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' "$1" | grep -v '^$' |
+		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|✓ tout bon|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d
+}
+doublons() {
+	local d
+	d=$(repetees "$1")
+	[ -z "$d" ] || ko "$2 : lignes répétées dans l'e-mail : $d"
+}
+
 # 4. État global d'un bilan : verdicts du texte ; problèmes en premier.
 bilan="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
 
@@ -92,27 +104,39 @@ bilan="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
    1 connexion(s) :
      - 2026-11-28, compte debian
 
-Constats en cours (alertes de la semaine encore vraies) :
-- À prévoir · disque-bientot : disque à 78 %
-- URGENT · sauvegarde : aucune sauvegarde depuis 26 h"
-envoi rouge Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 1 à voir"
+3. Autres alertes en cours (encore vraies à ce passage)
+⚠️ disque système à 78 %"
+envoi rouge Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 2 à voir"
 titre rouge "À traiter"
 [ "$(cat "$w/rouge.txt")" = "$bilan" ] || ko "rouge : partie texte modifiée"
 n=$(grep -n 'aria-label="Problème"\|aria-label="À voir"\|aria-label="Bon"' "$w/rouge.html" | sed -n 's/.*aria-label="\([^"]*\)".*/\1/p' | tr '\n' ' ')
-# En-tête, puis en premier : ❌ puis ⚠️ ; constats : URGENT puis À prévoir ; section : ❌, ⚠️, ✅.
-[ "$n" = "Problème Problème À voir Problème À voir Problème À voir Bon " ] || ko "rouge : ordre des pastilles « $n »"
+# En-tête, puis chaque section, problèmes en premier : ❌, ⚠️, ✅ ; aucun bloc qui répète
+# les points (D42-72) ; l'en-tête ne donne que l'état et les nombres.
+[ "$n" = "Problème Problème À voir Bon À voir " ] || ko "rouge : ordre des pastilles « $n »"
+grep -qF '>En premier<' "$w/rouge.html" && ko "rouge : bloc qui répète les points"
+grep -qF '>Bilan du lundi : 1 à traiter, 2 à voir<' "$w/rouge.html" || ko "rouge : nombres absents de l'en-tête"
+doublons "$w/rouge.html" "rouge"
 grep -qF '✓ bon · ! à voir · ✕ à traiter' "$w/rouge.html" || ko "rouge : légende (symbole et mot) absente"
 grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?:' "$w/rouge.html" && ko "rouge : ressource externe ou script"
 grep -qF '>&middot;' "$w/rouge.html" && ko "rouge : entité inattendue"
 grep -qF '>2026-11-28, compte debian<' "$w/rouge.html" || ko "rouge : détail de liste absent"
 envoi jaune Bilan bilan "${bilan//❌/⚠️}"$'\n' ""
-titre jaune "À traiter" # constat URGENT encore vrai
+titre jaune "À voir"
 envoi jaune2 Bilan bilan "Bilan.
 
 1. Santé
 ✅ Mémoire : 60 %
 ⚠️ DKIM : introuvable"
 titre jaune2 "À voir"
+# Le contrôle des doublons voit bien une ligne répétée.
+envoi double Bilan bilan "Bilan.
+
+1. Santé
+⚠️ DKIM : introuvable
+
+2. Courrier
+⚠️ DKIM : introuvable"
+[ -n "$(repetees "$w/double.html")" ] || ko "doublons : ligne répétée non vue"
 envoi vert Bilan bilan "Bilan.
 
 1. Santé
@@ -142,6 +166,12 @@ rc=0
 rc=0
 SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || rc=$?
 [ "$rc" = 1 ] || ko "code envoi raté : $rc"
+
+# Aucun e-mail produit ici ne répète une ligne (sauf celui fait exprès).
+for f in "$w"/*.html; do
+	case ${f##*/} in double.html | long.html) continue ;; esac # répétitions voulues (doublons, lignes longues)
+	doublons "$f" "${f##*/}"
+done
 
 [ "$echec" = 0 ] && printf 'test-courriel : ok\n'
 exit "$echec"

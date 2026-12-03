@@ -375,35 +375,16 @@ EOF
 	printf '<div style="font-size:14px;line-height:20px;color:#ffffff;">%s</div>' "$_ce"
 	printf '</td></tr></table></td></tr>\n'
 
-	local n=$i b ouvert=0 vu_premier=0 s_ko s_av r_ok resume passe a_liste r_ko=0 r_av=0
+	local n=$i b ouvert=0 vu_premier=0 s_ko s_av r_ok resume passe a_liste
 	if [ "$bilan" = 1 ]; then
-		# Bilan : d'abord ce qui ne va pas (points à traiter, puis à voir ; comptés comme dans
-		# l'objet), puis les constats en cours (listes hors section), puis chaque section, ses
-		# points triés (à traiter, à voir, bons), puis les autres paragraphes dans l'ordre du texte.
+		# Bilan : chaque information une seule fois (D42-72). L'en-tête ne donne que l'état
+		# global et les nombres (sous-titre tiré de l'objet) ; puis les listes hors section, puis
+		# chaque section, ses points triés (à traiter, à voir, bons), puis les autres paragraphes.
 		for ((j = 0; j < n; j++)); do
 			if [ "${T[j]}" != P ] || [ "${BL[j]}" != 0 ]; then continue; fi
 			l=${V[j]/ ✅ bon, ⚠️ à voir, ❌ à traiter./}
 			_courriel_paragraphe "$l" doux 14 '#57606a'
 		done
-		for ((j = 0; j < n; j++)); do
-			[ "${T[j]}" = R ] || continue
-			case ${E[j]} in ko) r_ko=$((r_ko + 1)) ;; av) r_av=$((r_av + 1)) ;; esac
-		done
-		if [ $((r_ko + r_av)) -gt 0 ]; then
-			resume=""
-			[ "$r_ko" -gt 0 ] && resume="$r_ko à traiter"
-			[ "$r_av" -gt 0 ] && resume+="${resume:+ · }$r_av à voir"
-			e=av
-			[ "$r_ko" = 0 ] || e=ko
-			_courriel_titre_section "En premier" "$resume" "$e"
-			_courriel_ouvrir_rangs
-			for e in ko av; do
-				for ((j = 0; j < n; j++)); do
-					if [ "${T[j]}" = R ] && [ "${E[j]}" = "$e" ]; then _courriel_rang "$e" "${V[j]}"; fi
-				done
-			done
-			_courriel_fermer_rangs
-		fi
 		for passe in 1 2; do
 			b=""
 			for ((j = 0; j < n; j++)); do

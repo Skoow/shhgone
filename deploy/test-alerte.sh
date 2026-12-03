@@ -176,7 +176,17 @@ echo $((NOW - 30 * 3600)) >"$work/sauvegarde-ok"
 lance urgent
 attendu urgent "Bilan bilan,URGENT certificat,URGENT certificat-inconnu,URGENT conteneur,URGENT disque-données,URGENT disque-données-inodes,URGENT disque-système,URGENT disque-système-inodes,URGENT dns,URGENT domaine,URGENT hebergement,URGENT memoire,URGENT sauvegarde,URGENT serveur,URGENT smart,Rappel restauration"
 grep -q "203.0.113.99\|192.0.2.10" "$work/urgent.out" && ko "urgent : une adresse IP dans l'alerte"
-grep -q "Constats en cours" "$work/urgent.out" || ko "urgent : bilan sans les constats"
+grep -q "^5. Autres alertes en cours" "$work/urgent.out" || ko "urgent : bilan sans les autres alertes"
+# Chaque information une seule fois (D42-72) : la sauvegarde, la mémoire, le certificat, le
+# domaine sont dans « Santé », pas répétés dans les autres alertes ; aucune ligne en double.
+# Un sujet : sa ligne de section, ou le texte de son alerte (jamais les deux).
+for mot in "Sauvegarde :|aucune sauvegarde réussie" "Mémoire :|mémoire disponible" "Certificat HTTPS|certificat TLS" \
+	"Hébergement :|location du serveur"; do
+	n=$(grep -E '^(✅|⚠️|❌) ' "$work/urgent.out" | grep -cE -- "$mot" || true)
+	[ "$n" -le 1 ] || ko "urgent : « $mot » dit $n fois dans le bilan"
+done
+d=$(grep -E '^(✅|⚠️|❌) ' "$work/urgent.out" | sort | uniq -d)
+[ -z "$d" ] || ko "urgent : lignes répétées : $d"
 # Une heure plus tard : les urgences reviennent (période 1 h), pas le bilan ; la sauvegarde
 # (6 h) non plus.
 SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance urgent
@@ -326,6 +336,15 @@ verifier_html() {
 		ko "$1 : script, image, lien ou ressource externe dans le HTML"
 	return 0
 }
+# repete <nom> : aucune ligne répétée, ni dans le texte (verdicts) ni dans le HTML (D42-72).
+repete() {
+	local d
+	d=$(grep -E '^(✅|⚠️|❌) ' "$work/$1.mail" | sort | uniq -d)
+	[ -z "$d" ] || ko "$1 : lignes répétées dans le texte : $d"
+	d=$(html "$work/$1.mail" | sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' |
+		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|✓ tout bon|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
+	[ -z "$d" ] || ko "$1 : lignes répétées dans le HTML : $d"
+}
 propre() { # aucun secret, aucune adresse IP dans le bilan
 	grep -qE '192\.0\.2\.10|203\.0\.113' "$work/$1.mail" && ko "$1 : adresse IP dans le bilan"
 	grep -qF 'jeton-secret-de-test' "$work/$1.mail" && ko "$1 : jeton dans le bilan"
@@ -340,7 +359,7 @@ for s in "1. Intégrité du serveur" "2. Mises à jour à faire" "3. Santé" "4.
 	grep -q "^$s" "$m" || ko "vert : section « $s » absente"
 done
 grep -q '^⚠️\|^❌' "$m" && ko "vert : avertissement dans un bilan tout vert : $(grep '^⚠️\|^❌' "$m" | head -3)"
-for l in "✅ Empreinte du serveur : rien de changé" "✅ Fichiers des paquets Debian conformes" "✅ Image en cours = image signée" \
+for l in "✅ Empreinte du serveur : rien de changé" "✅ Fichiers des paquets Debian conformes" "✅ Image en cours" \
 	"   Base d'intégrité : 3f2a-91c0-77de-0b12" "✅ Système à jour" "✅ Aucun redémarrage nécessaire" \
 	"✅ analyse de notre code Go (gosec) : rien trouvé" "✅ Dependabot : aucune proposition ouverte" \
 	"✅ DNSSEC : actif" "✅ CAA : présent, lié au compte ACME" "✅ SPF : présent" "✅ DKIM : présent (sélecteur default)" \
@@ -354,6 +373,7 @@ done
 grep -qF "vieille" "$m" && ko "vert : connexion de plus de 7 jours listée"
 grep -q "^To: alerte@exemple.test" "$work/courriels" || ko "vert : destinataire"
 propre vert
+repete vert
 verifier_html vert "Tout va bien"
 grep -q 'aria-label="Bon"' <(html "$m") || ko "vert : pastille sans mot pour les lecteurs d'écran"
 grep -q 'aria-label="Problème"\|aria-label="À voir"' <(html "$m") && ko "vert : pastille d'avertissement dans un bilan tout vert"
@@ -390,16 +410,22 @@ grep -q "^Subject: Shhgone Bilan du lundi : [1-9][0-9]* à traiter, [1-9][0-9]* 
 for l in "⚠️ Système : 1 mise(s) à jour de sécurité en attente (sur 2)" "⚠️ Redémarrage nécessaire" \
 	"❌ analyse de notre code Go (gosec) : failure" "❌ outils épinglés à jour (deploy/outils-a-jour.sh) : failure" \
 	"⚠️ contrôle externe du site (ports, TLS, en-têtes) : sauté" "⚠️ Dependabot : 1 proposition(s) ouverte(s)" \
-	"     - build(deps): bump caddy from 2.11.9 to 2.11.10 in /deploy" "⚠️ Image de Caddy : nouvelle version proposée" \
+	"     - build(deps): bump caddy from 2.11.9 to 2.11.10 in /deploy" \
 	"⚠️ DKIM : introuvable"; do
 	grep -qF -- "$l" "$m" || ko "avert : « $l » absent"
 done
 grep -qF "autre" "$m" && ko "avert : proposition qui n'est pas de Dependabot listée"
 propre avert
 verifier_html avert "À traiter"
-# Problèmes en premier : bloc « En premier », puis, dans sa section, le ❌ avant les ✅.
+# Problèmes en premier dans chaque section (le ❌ avant les ✅), sans bloc qui les répète
+# (D42-72) ; aucune ligne du HTML ni du texte en double.
 h=$(html "$m")
-grep -q '>En premier<' <<<"$h" || ko "avert : bloc « En premier » absent"
+grep -q '>En premier<' <<<"$h" && ko "avert : bloc « En premier » qui répète les points"
+for mot in "gosec" "Dependabot" "Système :"; do
+	n=$(printf '%s\n' "$h" | sed -e 's/<[^>]*>//g' | grep -c -- "$mot" || true)
+	[ "$n" = 1 ] || ko "avert : « $mot » $n fois dans le HTML"
+done
+repete avert
 p_sec=$(awk '/Mises à jour à faire/ {print NR; exit}' <<<"$h")
 p_go=$(awk -v s="${p_sec:-0}" 'NR > s && /analyse de notre code Go \(gosec\)/ {print NR; exit}' <<<"$h")
 p_ok=$(awk -v s="${p_sec:-0}" 'NR > s && /aria-label="Bon"/ {print NR; exit}' <<<"$h")
@@ -434,13 +460,16 @@ courriel echecs
 m=$work/echecs.mail
 for l in "❌ Empreinte du serveur : 5 différence(s)" "❌ Fichiers des paquets Debian : 2 fichier(s)" "❌ Image : conteneur inattendu" \
 	"❌ Sauvegarde : dernière réussie le" "❌ Certificat HTTPS (Let's Encrypt) : fin le $(jour 3) 12:00 UTC, renouvellement automatique EN ÉCHEC" \
-	"❌ Site : https://exemple.test/ ne répond pas" "Constats en cours"; do
+	"❌ Site : https://exemple.test/ ne répond pas" "5. Autres alertes en cours"; do
 	grep -qF -- "$l" "$m" || ko "echecs : « $l » absent"
 done
 grep -q "^ALERTE URGENT integrite-differences" "$work/echecs.out" || ko "echecs : pas de rappel URGENT des différences"
 propre echecs
 verifier_html echecs "À traiter"
-grep -qF 'Constats en cours' <(html "$work/echecs.mail") || ko "echecs : constats absents du HTML"
+grep -qF 'Autres alertes en cours' <(html "$work/echecs.mail") || ko "echecs : autres alertes absentes du HTML"
+n=$(grep -E '^(✅|⚠️|❌) ' "$work/echecs.mail" | grep -cE 'Sauvegarde :|aucune sauvegarde réussie' || true)
+[ "$n" = 1 ] || ko "echecs : sauvegarde dite $n fois"
+repete echecs
 sain
 printf "resultat=ok\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=0\n" $((NOW - 40 * 3600)) >"$work/integrite-etat"
 courriel muette
