@@ -20,7 +20,7 @@ export const MAX_OPENS = 10;
  *  avant ce changement s'ouvre encore ; jamais pour en créer un. (D42-90 : 10 est aussi la
  *  limite de toutes les offres depuis le 3 décembre ; un partage Pro créé avant, à plus de
  *  10 ouvertures restantes, reste refusé ici : signalé au registre.) */
-export const OPENS_SEEN_MAX = 10;
+export const OPENS_SEEN_MAX = 20; // partages Pro créés à 20 ouvertures avant D42-90
 /** Mots de passe faux avant destruction (spec §4). */
 export const PW_TRIES = 5;
 /** Images plus grosses : non lues en mémoire pour le nettoyage des métadonnées (UI §9.2.6). */

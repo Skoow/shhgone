@@ -290,7 +290,7 @@ describe("valeurs de meta bornées aux maxima de l'offre", () => {
     ["échéance au-delà de 24 h + 15 min", { expires_in_s: 24 * 3600 + 901 }],
     ["échéance négative", { expires_in_s: -1 }],
     ["999 999 ouvertures", { opens_left: 999_999 }],
-    ["11 ouvertures", { opens_left: 11 }],
+    ["21 ouvertures", { opens_left: 21 }],
   ])("%s → BadResponse", async (_, over) => {
     await expect(call({ ...META, ...over })).rejects.toBeInstanceOf(BadResponse);
   });
