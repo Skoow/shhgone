@@ -137,7 +137,9 @@ test.describe("fr-FR", () => {
         await expect(page.getByRole("heading", { level: 1, name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
         await expect(page.getByText("(normal en démo : un partage n'existe que dans l'onglet qui l'a créé)")).toBeVisible();
       } else {
-        await expect(page.getByRole("heading", { level: 1, name: "Supprimé" })).toBeVisible();
+        // Page de suivi du lien de suppression (D42-74) : le faux serveur ne connaît pas ce partage.
+        await expect(page.getByRole("heading", { level: 1, name: "Suivi du partage" })).toBeVisible();
+        await expect(page.getByText("Ce partage n'existe plus sur le serveur (supprimé ou arrivé à échéance).")).toBeVisible();
       }
       await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toHaveCount(0);
       await expect(page.getByText("Cette page n'existe pas.")).toHaveCount(0);

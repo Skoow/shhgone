@@ -356,13 +356,15 @@ test.describe("fr-FR", () => {
 
   test("limite d'envois (429) : Réessayer désactivé avec compte à rebours", async ({ page, shh }) => {
     test.setTimeout(60_000);
-    await page.goto(shh.origin + "/");
-    await addText(page, "limite");
+    // Refus posé AVANT l'ajout du texte : l'envoi anticipé peut créer le partage dès l'ajout
+    // (vu sur WebKit), avant le clic sur « Envoyer ».
     await page.route("**/api/shares", (route) =>
       route.request().method() === "POST"
         ? route.fulfill({ status: 429, contentType: "application/json", body: '{"error":"rate_limited","retry_after_s":120}' })
         : route.continue(),
     );
+    await page.goto(shh.origin + "/");
+    await addText(page, "limite");
     await sendButton(page).click();
     // La règle d'abord : refus à la création au-delà de 60 s → quota du jour.
     await expect(page.getByRole("alert")).toHaveText(/^Limite du jour atteinte\s: 3\spartages gratuits par jour et par connexion, 10\spour tout un réseau\. .* Réessayez dans 2\smin\.$/, { timeout: 30_000 });
