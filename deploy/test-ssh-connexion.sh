@@ -4,7 +4,8 @@
 # On vérifie : e-mail avec l'heure, le compte et l'empreinte de la clé, SANS adresse IP même si
 # PAM_RHOST et SSH_CONNECTION sont fournis ; registre de la semaine sans adresse ; rien à la
 # fermeture de session ; un envoi qui échoue ou qui traîne ne retient pas la connexion ; aucune
-# variable de l'environnement de PAM n'atteint l'envoi.
+# variable de l'environnement de PAM n'atteint l'envoi ; le vrai message (courriel.sh) a ses deux parties,
+# texte et HTML, sans balise venue de PAM.
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,14 +25,20 @@ sed "s|^registre=/var/lib/shhdrop-ssh/connexions\$|registre=$w/registre/connexio
 grep -q "^registre=$w/registre/connexions\$" "$d/ssh-connexion.sh" || ko "registre : ligne introuvable dans ssh-connexion.sh"
 printf 'SHH_ALERTE_A=alerte@exemple.test\n' >"$d/.env"
 chmod 0644 "$d/.env"
-# Faux envoi : écrit l'objet, le texte et l'environnement reçu ; sinon attend ou échoue.
+# Faux envoi : écrit l'environnement reçu, puis le vrai message de courriel.sh (texte et HTML,
+# rendu lisible) avec un faux SMTP ; sinon attend ou échoue.
+cp "$here/courriel.sh" "$d/courriel-vrai.sh"
 cat >"$d/courriel.sh" <<EOF
+. "$d/courriel-vrai.sh"
+eval "courriel_vrai() \$(declare -f courriel_envoyer | tail -n +2)"
 courriel_envoyer() {
 	case \$(cat "$w/mode" 2>/dev/null) in
 	lent) sleep 20 ;;
 	echec) return 1 ;;
 	esac
-	{ printf 'OBJET %s\n%s\n' "\$4" "\$3"; env; } >>"$w/courriel"
+	env >>"$w/courriel"
+	SHH_ALERTE_SMTP_HOST=smtp.exemple.test SHH_ALERTE_SMTP_USER=u SHH_ALERTE_FROM=a@exemple.test \\
+		SHH_COURRIEL_ENVOI=". '$d/courriel-vrai.sh'; courriel_lisible >>'$w/courriel'" courriel_vrai "\$@"
 }
 EOF
 ssh-keygen -t ed25519 -N '' -q -f "$w/cle" -C proprietaire
@@ -58,8 +65,15 @@ attendre() { # <fichier> : jusqu'à 10 s
 # 1. Ouverture de session : e-mail, sans IP.
 debut=$(date +%s)
 pam open_session || ko "ouverture : code $?"
-attendre "$w/courriel" || ko "ouverture : aucun e-mail"
-grep -q "^OBJET Shhgone Connexion SSH : debian, " "$w/courriel" || ko "ouverture : objet ($(head -1 "$w/courriel"))"
+# Message entier (fin de la dernière partie MIME), pas seulement un fichier non vide.
+for _ in $(seq 1 50); do
+	grep -q "^--=_shhgone_[0-9a-f]*--$" "$w/courriel" 2>/dev/null && break
+	sleep 0.2
+done
+grep -q "^--=_shhgone_[0-9a-f]*--$" "$w/courriel" || ko "ouverture : aucun e-mail"
+grep -q "^Subject: Shhgone Connexion SSH : debian, " "$w/courriel" || ko "ouverture : objet ($(grep "^Subject" "$w/courriel"))"
+grep -qF ">Connexion au serveur</div>" "$w/courriel" || ko "ouverture : partie HTML absente ou sans état"
+grep -q "^Content-Type: text/plain; charset=utf-8$" "$w/courriel" || ko "ouverture : partie texte absente"
 grep -q "^Compte : debian$" "$w/courriel" || ko "ouverture : compte"
 grep -qF "Clé utilisée : $empreinte" "$w/courriel" || ko "ouverture : empreinte de la clé ($empreinte)"
 grep -q "^Heure : $(date -u +%Y-%m-%d)" "$w/courriel" || ko "ouverture : heure"
@@ -95,7 +109,7 @@ pam open_session || ko "sans-env : code non nul"
 printf 'SHH_ALERTE_A=alerte@exemple.test\n' >"$d/.env"
 chmod 0644 "$d/.env"
 : >"$w/courriel"
-env -i PATH="$PATH" PAM_TYPE=open_session PAM_USER=$'x\nSubject: faux' PAM_RHOST="$IP" /bin/bash -p "$d/ssh-connexion.sh" || ko "sans-cle : code"
+env -i PATH="$PATH" PAM_TYPE=open_session PAM_USER=$'<script>alert("x")</script>\nSubject: faux' PAM_RHOST="$IP" /bin/bash -p "$d/ssh-connexion.sh" || ko "sans-cle : code"
 # Un envoi détaché des étapes précédentes peut arriver en retard dans le même fichier : on attend
 # l'e-mail de cette connexion-ci, pas seulement un fichier non vide.
 for _ in $(seq 1 50); do
@@ -105,6 +119,7 @@ done
 grep -q "^Compte : inconnu$" "$w/courriel" || ko "sans-cle : compte non nettoyé"
 grep -q "Clé utilisée : inconnue" "$w/courriel" || ko "sans-cle : empreinte"
 grep -q "^Subject: faux" "$w/courriel" && ko "sans-cle : en-tête injecté"
+grep -q "<script" "$w/courriel" && ko "sans-cle : balise venue de PAM dans l'e-mail"
 grep -qF "$IP" "$w/courriel" && ko "sans-cle : adresse IP"
 
 [ "$echec" = 0 ] && printf 'test-ssh-connexion : ok\n'

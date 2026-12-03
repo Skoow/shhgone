@@ -100,7 +100,7 @@ export SHH_ENV_FILE=$w/env SHH_INTEGRITE_RACINE=$r SHH_INTEGRITE_ETAT=$w/etat SH
 export SHH_INTEGRITE_DOCKER=$w/docker SHH_INTEGRITE_MONTE=oui SHH_INTEGRITE_COMPTE=$moi
 export SHH_INTEGRITE_SSHD_T='printf "loglevel QUIET\npasswordauthentication no\nkbdinteractiveauthentication no\n"'
 export SHH_INTEGRITE_DPKG_VERIFY='true'
-export SHH_COURRIEL_ENVOI="cat >>'$w/courriels'"
+export SHH_COURRIEL_ENVOI=". '$depot/deploy/courriel.sh'; courriel_lisible >>'$w/courriels'"
 export PAM_RHOST=$IP SSH_CONNECTION="$IP 50000 192.0.2.1 22"
 
 # lance <nom> <commande…> : sortie dans $w/<nom>.out, e-mails de ce passage dans $w/<nom>.mail.
@@ -130,6 +130,7 @@ grep -q '^Subject: Shhgone Intégrité : base refaite' "$w/base.mail" || ko "bas
 b1=$(etat base)
 [[ $b1 =~ ^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$ ]] || ko "base : empreinte « $b1 »"
 grep -q "Base d'intégrité : $b1 (précédente : aucune)" "$w/base.mail" || ko "base : empreinte absente de l'e-mail"
+grep -qF '>Pour information</div>' "$w/base.mail" || ko "base : état « Pour information » absent du HTML"
 propre base
 
 # 2. Rien de changé : silence (aucun e-mail), même empreinte.
@@ -143,9 +144,15 @@ propre rien
 printf 'PermitRootLogin yes\n%s\n' "$SECRET" >>"$r/etc/ssh/sshd_config"
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIattaquant\n' >>"$r/home/debian/.ssh/authorized_keys"
 printf 'porte\n' >"$r/usr/bin/porte"
+# Nom de fichier choisi par un intrus, avec du HTML : échappé dans la partie HTML de l'e-mail.
+printf 'x\n' >"$r/usr/bin/<b>piege\"'"
 printf 'autre-%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_salons_cle"
 lance change verifier
 grep -q '^Subject: Shhgone URGENT intégrité : ' "$w/change.mail" || ko "change : pas d'URGENT"
+h=$(sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
+grep -qF '>Problème urgent</div>' <<<"$h" || ko "change : état « Problème urgent » absent du HTML"
+grep -qF '/usr/bin/&lt;b&gt;piege&quot;&#39;' <<<"$h" || ko "change : nom de fichier piégé absent ou non échappé dans le HTML ($(grep -o 'usr/bin/[^ ]*piege[^ ]*' "$w/change.mail" | head -3))"
+grep -qF '<b>piege' <<<"$h" && ko "change : HTML d'un nom de fichier inséré tel quel"
 for p in "changé : /etc/ssh/sshd_config" "changé : /home/debian/.ssh/authorized_keys" "ajouté : /usr/bin/porte" \
 	"changé : /srv/shhdrop/secrets/shh_salons_cle"; do
 	grep -qF -- "- $p" "$w/change.mail" || ko "change : « $p » absent de l'e-mail"

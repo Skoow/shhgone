@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Banc d'essai de deploy/courriel.sh (make lint-deploy) : message MIME multipart/alternative
+# (partie texte inchangée, partie HTML), échappement de tout texte inséré dans le HTML, état
+# global selon le niveau ou les verdicts, problèmes en premier, frontière tirée au hasard et
+# absente du contenu, objet sur une ligne et encodé (RFC 2047), lignes en CRLF de moins de 998
+# octets, aucune ressource externe. Sans réseau : SHH_COURRIEL_ENVOI garde le message.
+set -euo pipefail
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+w=$(mktemp -d)
+trap 'rm -rf -- "$w"' EXIT
+echec=0
+ko() {
+	printf 'ÉCHEC : %s\n' "$*" >&2
+	echec=1
+}
+# shellcheck source=deploy/courriel.sh
+. "$here/courriel.sh"
+export SHH_ALERTE_A=alerte@exemple.test SHH_ALERTE_SMTP_HOST=smtp.exemple.test SHH_ALERTE_SMTP_USER=u
+export SHH_ALERTE_FROM='Shhgone <a@exemple.test>'
+
+# envoi <nom> <niveau> <clé> <texte> [<objet>] : message brut dans $w/<nom>.brut, lisible dans
+# $w/<nom>.eml, partie HTML dans $w/<nom>.html, partie texte dans $w/<nom>.txt.
+envoi() {
+	local nom=$1
+	shift
+	SHH_COURRIEL_ENVOI="cat >'$w/$nom.brut'" courriel_envoyer "$@" || ko "$nom : code $?"
+	courriel_lisible <"$w/$nom.brut" >"$w/$nom.eml"
+	sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.html"
+	sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.txt"
+}
+titre() { # <nom> <titre attendu>
+	grep -qF ">$2</div>" "$w/$1.html" || ko "$1 : état global « $2 » absent ($(grep -o 'font-size:22px[^>]*>[^<]*' "$w/$1.html"))"
+}
+
+# 1. Texte piégé : échappé dans le HTML, intact dans la partie texte ; objet piégé : une ligne.
+piege=$'le disque <script>alert(\'x\')</script> & "guillemets" <img src=x onerror=y>\nCompte : <b>moi</b>'
+envoi piege URGENT disque "$piege" $'Shhgone URGENT : <script>\r\nBcc: espion@exemple.test'
+grep -qF -- '&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;guillemets&quot; &lt;img src=x onerror=y&gt;' "$w/piege.html" ||
+	ko "piege : texte non échappé dans le HTML ($(grep -o 'disque[^<]*' "$w/piege.html" | head -1))"
+grep -qF '&lt;b&gt;moi&lt;/b&gt;' "$w/piege.html" || ko "piege : nom : valeur non échappé"
+grep -qiE '<script|<img|<b>|onerror=y>' "$w/piege.html" && ko "piege : balise insérée telle quelle"
+[ "$(cat "$w/piege.txt")" = "$piege" ] || ko "piege : partie texte modifiée ($(cat "$w/piege.txt"))"
+grep -q '^Bcc:' "$w/piege.eml" && ko "piege : en-tête injecté par l'objet"
+grep -qF '&lt;script&gt;' <(grep '<title>' "$w/piege.html") || ko "piege : objet non échappé dans <title>"
+titre piege "Problème urgent"
+
+# 2. Structure MIME, frontière, CRLF, longueur des lignes, aucune ressource externe.
+f=$(sed -n 's/^Content-Type: multipart\/alternative; boundary="\(=_shhgone_[0-9a-f]\{48\}\)"$/\1/p' "$w/piege.eml")
+[ -n "$f" ] || ko "mime : frontière absente ou mal formée"
+[ "$(grep -c -- "^--$f\$" "$w/piege.eml")" = 2 ] || ko "mime : deux parties attendues"
+[ "$(grep -c -- "^--$f--\$" "$w/piege.eml")" = 1 ] || ko "mime : fin absente"
+[ "$(grep -c -- "$f" "$w/piege.eml")" = 4 ] || ko "mime : frontière ailleurs que dans les délimiteurs"
+grep -q '^MIME-Version: 1.0$' "$w/piege.eml" || ko "mime : MIME-Version"
+grep -q '^Date: ' "$w/piege.eml" || ko "mime : Date"
+[ "$(grep -c '^Content-Transfer-Encoding: 8bit$' "$w/piege.eml")" = 2 ] || ko "mime : encodage des parties"
+grep -q $'[^\r]$' "$w/piege.brut" && ko "mime : ligne sans CRLF"
+awk 'length($0) > 998 {e = 1} END {exit !e}' "$w/piege.brut" && ko "mime : ligne de plus de 998 octets"
+envoi piege2 URGENT disque "$piege"
+f2=$(sed -n 's/^Content-Type: multipart\/alternative; boundary="\(.*\)"$/\1/p' "$w/piege2.eml")
+[ "$f" != "$f2" ] || ko "mime : frontière identique d'un message à l'autre"
+# (plus bas, sur un message sans texte piégé : rouge)
+grep -q 'prefers-color-scheme: dark' "$w/piege.html" || ko "mime : mode sombre absent"
+grep -q 'max-width:600px' "$w/piege.html" || ko "mime : largeur maximale absente"
+# Ligne très longue (chemin sans espace) : coupée sous 998 octets.
+long=$(printf 'a%.0s' $(seq 1 3000))
+envoi long URGENT integrite "chemin : /$long"
+awk 'length($0) > 998 {e = 1} END {exit !e}' "$w/long.brut" && ko "long : ligne de plus de 998 octets"
+
+# 3. Objet non ASCII : encodé (RFC 2047), en ASCII sur le fil, relu à l'identique.
+objet="Shhgone À prévoir : échéance du nom de domaine dans 30 jours, à renouveler — « vite »"
+envoi objet "À prévoir" domaine-bientot "domaine à 30 jours" "$objet"
+grep -q $'^Subject: =?UTF-8?B?' "$w/objet.brut" || ko "objet : non encodé"
+sed -n '/^Subject:/,/^[^ ]/p' "$w/objet.brut" | sed '$d' | grep -q $'[^\t\r -~]' && ko "objet : octet non ASCII sur le fil"
+awk '/^Subject:/ || /^ =\?UTF-8/ {if (length($0) > 78) e = 1} END {exit !e}' "$w/objet.brut" && ko "objet : mot encodé trop long"
+grep -qxF "Subject: $objet" "$w/objet.eml" || ko "objet : relu « $(grep '^Subject' "$w/objet.eml") »"
+grep -q '^Subject: Shhgone URGENT : &lt;script&gt;' "$w/piege.eml" && ko "objet : échappé à tort dans l'en-tête"
+grep -q '^Subject: Shhgone URGENT : <script>  Bcc: espion@exemple.test$' "$w/piege.eml" || ko "objet ASCII : $(grep '^Subject' "$w/piege.eml")"
+titre objet "À prévoir"
+grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : sous-titre en double"
+
+# 4. État global d'un bilan : verdicts du texte ; problèmes en premier.
+bilan="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
+
+1. Santé
+✅ Mémoire : 60 % disponible
+⚠️ DKIM : introuvable
+❌ Sauvegarde : aucune réussie
+   Dernier redémarrage : hier
+
+2. Connexions
+   1 connexion(s) :
+     - 2026-11-28, compte debian
+
+Constats en cours (alertes de la semaine encore vraies) :
+- À prévoir · disque-bientot : disque à 78 %
+- URGENT · sauvegarde : aucune sauvegarde depuis 26 h"
+envoi rouge Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 1 à voir"
+titre rouge "À traiter"
+[ "$(cat "$w/rouge.txt")" = "$bilan" ] || ko "rouge : partie texte modifiée"
+n=$(grep -n 'aria-label="Problème"\|aria-label="À voir"\|aria-label="Bon"' "$w/rouge.html" | sed -n 's/.*aria-label="\([^"]*\)".*/\1/p' | tr '\n' ' ')
+# En-tête, puis en premier : ❌ puis ⚠️ ; constats : URGENT puis À prévoir ; section : ❌, ⚠️, ✅.
+[ "$n" = "Problème Problème À voir Problème À voir Problème À voir Bon " ] || ko "rouge : ordre des pastilles « $n »"
+grep -qF '✓ bon · ! à voir · ✕ à traiter' "$w/rouge.html" || ko "rouge : légende (symbole et mot) absente"
+grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?:' "$w/rouge.html" && ko "rouge : ressource externe ou script"
+grep -qF '>&middot;' "$w/rouge.html" && ko "rouge : entité inattendue"
+grep -qF '>2026-11-28, compte debian<' "$w/rouge.html" || ko "rouge : détail de liste absent"
+envoi jaune Bilan bilan "${bilan//❌/⚠️}"$'\n' ""
+titre jaune "À traiter" # constat URGENT encore vrai
+envoi jaune2 Bilan bilan "Bilan.
+
+1. Santé
+✅ Mémoire : 60 %
+⚠️ DKIM : introuvable"
+titre jaune2 "À voir"
+envoi vert Bilan bilan "Bilan.
+
+1. Santé
+✅ Mémoire : 60 %
+✅ Disque : 20 %
+
+Rien à signaler : tout va bien." "Shhgone Bilan du lundi : tout va bien"
+titre vert "Tout va bien"
+grep -q 'aria-label="Problème"\|aria-label="À voir"' "$w/vert.html" && ko "vert : pastille d'avertissement"
+
+# 5. Autres niveaux.
+envoi rappel Rappel restauration "essayer une restauration"
+titre rappel "Rappel"
+envoi info Info integrite-base $'Nouvelle base.\nBase d\'intégrité : 1234'
+titre info "Pour information"
+envoi ssh Connexion ssh $'Connexion SSH ouverte.\nCompte : debian'
+titre ssh "Connexion au serveur"
+grep -qF '>Compte</td>' "$w/ssh.html" || ko "ssh : tableau nom : valeur"
+
+# 6. Codes : sans destinataire 2, réglages incomplets 3, envoi raté 1.
+rc=0
+(unset SHH_ALERTE_A; courriel_envoyer URGENT x y) || rc=$?
+[ "$rc" = 2 ] || ko "code sans destinataire : $rc"
+rc=0
+(unset SHH_ALERTE_FROM; courriel_envoyer URGENT x y) || rc=$?
+[ "$rc" = 3 ] || ko "code réglages incomplets : $rc"
+rc=0
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || rc=$?
+[ "$rc" = 1 ] || ko "code envoi raté : $rc"
+
+[ "$echec" = 0 ] && printf 'test-courriel : ok\n'
+exit "$echec"

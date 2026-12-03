@@ -265,11 +265,25 @@ sed -i '/^SHH_ALERTE_A=/d' "$work/env"
 	printf 'SHH_ALERTE_A=alerte@exemple.test\nSHH_ALERTE_SMTP_HOST=smtp.exemple.test\nSHH_ALERTE_SMTP_USER=u\n'
 	printf "SHH_ALERTE_FROM='Shhgone <a@exemple.test>'\n"
 } >>"$work/env"
-export SHH_COURRIEL_ENVOI="cat >>'$work/courriels'"
+# Message rendu lisible (courriel.sh : CRLF retirés, objet décodé), parties texte et HTML.
+export SHH_COURRIEL_ENVOI=". '$here/courriel.sh'; courriel_lisible >>'$work/courriels'"
 courriel() { # <essai> : lance, puis garde le bilan envoyé dans $work/<essai>.mail
 	: >"$work/courriels"
 	lance "$1"
 	sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels" >"$work/$1.mail"
+}
+# html <fichier> : partie HTML du message (courriel.sh) ; verifier_html <essai> <titre attendu>.
+html() { sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$1"; }
+verifier_html() {
+	local m=$work/$1.mail h
+	h=$(html "$m")
+	grep -q '^Content-Type: multipart/alternative; boundary="=_shhgone_[0-9a-f]\{48\}"$' "$work/courriels" || ko "$1 : pas de multipart/alternative"
+	grep -q '^Content-Type: text/plain; charset=utf-8$' "$m" || ko "$1 : partie texte absente"
+	[ -n "$h" ] || ko "$1 : partie HTML absente"
+	grep -qF ">$2</div>" <<<"$h" || ko "$1 : état global « $2 » absent du HTML"
+	grep -v 'https://exemple.test/' <<<"$h" | grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' &&
+		ko "$1 : script, image, lien ou ressource externe dans le HTML"
+	return 0
 }
 propre() { # aucun secret, aucune adresse IP dans le bilan
 	grep -qE '192\.0\.2\.10|203\.0\.113' "$work/$1.mail" && ko "$1 : adresse IP dans le bilan"
@@ -299,6 +313,9 @@ done
 grep -qF "vieille" "$m" && ko "vert : connexion de plus de 7 jours listée"
 grep -q "^To: alerte@exemple.test" "$work/courriels" || ko "vert : destinataire"
 propre vert
+verifier_html vert "Tout va bien"
+grep -q 'aria-label="Bon"' <(html "$m") || ko "vert : pastille sans mot pour les lecteurs d'écran"
+grep -q 'aria-label="Problème"\|aria-label="À voir"' <(html "$m") && ko "vert : pastille d'avertissement dans un bilan tout vert"
 grep -qF "✅ Maintenance programmée : aucune maintenance annoncée" "$m" || ko "vert : maintenance programmée absente du bilan"
 # Maintenance programmée (deploy/maintenance.sh, D42-32) : annoncée (✅, avec son heure),
 # dépassée sans redémarrage du serveur (⚠️), faite (✅).
@@ -338,6 +355,15 @@ for l in "⚠️ Système : 1 mise(s) à jour de sécurité en attente (sur 2)" 
 done
 grep -qF "autre" "$m" && ko "avert : proposition qui n'est pas de Dependabot listée"
 propre avert
+verifier_html avert "À traiter"
+# Problèmes en premier : bloc « En premier », puis, dans sa section, le ❌ avant les ✅.
+h=$(html "$m")
+grep -q '>En premier<' <<<"$h" || ko "avert : bloc « En premier » absent"
+p_sec=$(awk '/Mises à jour à faire/ {print NR; exit}' <<<"$h")
+p_go=$(awk -v s="${p_sec:-0}" 'NR > s && /analyse de notre code Go \(gosec\)/ {print NR; exit}' <<<"$h")
+p_ok=$(awk -v s="${p_sec:-0}" 'NR > s && /aria-label="Bon"/ {print NR; exit}' <<<"$h")
+[ -n "$p_go" ] || ko "avert : point ❌ absent de sa section"
+[ -z "$p_go" ] || [ -z "$p_ok" ] || [ "$p_go" -lt "$p_ok" ] || ko "avert : ✅ avant ❌ dans la section"
 rm -f "$work/sans-dkim" "$work/redemarrage"
 # Jeton absent (aucun remplacement, fichier introuvable) : « non configuré », sans échouer.
 sain
@@ -346,6 +372,9 @@ export SHH_ALERTE_GITHUB_JETON="$work/pas-de-jeton"
 courriel sans-jeton
 grep -qF "⚠️ GitHub : non configuré (jeton en lecture seule absent" "$work/sans-jeton.mail" || ko "sans-jeton : section GitHub"
 grep -qF "Version servie = Release signée" "$work/sans-jeton.mail" && ko "sans-jeton : contrôle GitHub inventé"
+# Seulement des ⚠️ : état global « À voir ».
+grep -q '^❌' "$work/sans-jeton.mail" && ko "sans-jeton : ❌ inattendu"
+verifier_html sans-jeton "À voir"
 # API en panne : dit, sans échouer.
 sain
 echo panne >"$work/gh-mode"
@@ -369,6 +398,8 @@ for l in "❌ Empreinte du serveur : 5 différence(s)" "❌ Fichiers des paquets
 done
 grep -q "^ALERTE URGENT integrite-differences" "$work/echecs.out" || ko "echecs : pas de rappel URGENT des différences"
 propre echecs
+verifier_html echecs "À traiter"
+grep -qF 'Constats en cours' <(html "$work/echecs.mail") || ko "echecs : constats absents du HTML"
 sain
 printf "resultat=ok\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=0\n" $((NOW - 40 * 3600)) >"$work/integrite-etat"
 courriel muette
