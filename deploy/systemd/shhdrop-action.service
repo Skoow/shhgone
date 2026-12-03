@@ -1,0 +1,19 @@
+# Actions d'entretien demandées depuis le tableau de bord (deploy/entretien-action.sh, D42-72 ;
+# README §4, « Boutons d'action ») : sauvegarde, mises à jour du système, vérification de la
+# dernière version du site. Liste fermée, sans paramètre ; une même action au plus une fois par
+# 15 min ; un e-mail à chaque action. Posé et activé par deploy/installer-surveillance.sh.
+[Unit]
+Description=Actions d'entretien demandées depuis le tableau de bord (Shhgone)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/shhdrop/deploy/entretien-action.sh
+UMask=0077
+# Dates de la dernière action et du dernier refus (limite de fréquence), verrou.
+StateDirectory=shhdrop-actions
+# root sans autre restriction : apt-get écrit partout dans le système (paquets Debian).
+PrivateTmp=yes
+# Sauvegarde (2 h) + mises à jour (2 × 1 h) + vérification du site, au pire.
+TimeoutStartSec=5h

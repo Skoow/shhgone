@@ -85,25 +85,12 @@ function afficher(e) {
   const s = e.sante;
   gele = s.creations_gelees;
 
-  const p = $('pastilles');
-  vider(p);
-  p.append(el('li', 'Serveur en marche', 'badge ok'));
-  p.append(gele ? el('li', 'Créations gelées', 'badge attention') : el('li', 'Créations ouvertes', 'badge ok'));
-  p.append(s.alerte_signalements
-    ? el('li', 'Signalements : 5 ou plus dans l’heure', 'badge grave')
-    : el('li', 'Signalements : pas d’alerte', 'badge ok'));
-  p.append(el('li', s.salon_actif ? 'Salon activé' : 'Salon désactivé', 'badge'));
-  if (s.vidages_wal_rates > 0) {
-    p.append(el('li', 'Vidages de la base ratés : ' + nombre.format(s.vidages_wal_rates) +
-      ' (un autre programme lit-il shares.db ?)', 'badge attention'));
-  }
-
+  // Chaque information une seule fois (D42-72) : gel, signalements et erreurs sont dans leurs
+  // feux et leurs sections ; Go et le build dans « Ce qui tourne ».
   const d = $('sante');
   vider(d);
   fait(d, 'En marche depuis', duree(s.en_marche_depuis_s));
   fait(d, 'Site', s.origine || 'origine non configurée');
-  fait(d, 'Version de Go', s.go);
-  fait(d, 'Compilation', s.revision || 'empreinte absente');
 
   const st = e.stockage, sto = $('stockage');
   vider(sto);
@@ -116,6 +103,10 @@ function afficher(e) {
   fait(sd, 'Salon (pièces et conversations)', octets(st.octets_salon));
   fait(sd, 'Place restante sous le plafond', octets(st.restant));
   fait(sd, 'Dont réservée aux nouveaux venus', octets(st.reserve_nouveaux_venus));
+  if (e.historique) {
+    fait(sd, 'Disque plein dans', joursRestants(e.historique.jours_disque_restants));
+    fait(sd, 'Plafond de stockage atteint dans', joursRestants(e.historique.jours_plafond_restants));
+  }
   sto.append(sd);
 
   const a = $('activite');
@@ -124,10 +115,6 @@ function afficher(e) {
   chiffre(a, 'Partages prêts', pa.prets);
   chiffre(a, 'Envois en cours', pa.envois_en_cours);
   chiffre(a, 'En fin de lecture', pa.fin_de_lecture);
-  if (e.salon) {
-    chiffre(a, 'Salons vivants', e.salon.salons_vivants);
-    chiffre(a, 'Sièges occupés', e.salon.sieges_occupes);
-  }
 
   const u = e.usage, us = $('usage-chiffres');
   $('usage-note').textContent = 'Compté depuis ' + duree(s.en_marche_depuis_s)
@@ -152,9 +139,7 @@ function afficher(e) {
   vider(ud);
   fait(ud, 'Volume chiffré reçu', octets(u.octets_recus));
   fait(ud, 'Volume chiffré servi', octets(u.octets_servis));
-  fait(ud, 'Requêtes refusées par la limite de débit', nombre.format(u.refus_debit));
   fait(ud, 'Plafond de sortie, par partage', octets(e.capacite.plafond_sortie_partage));
-  fait(ud, 'Refus au plafond de sortie', nombre.format(u.refus_plafond_sortie));
 
   const c = e.capacite, ch = $('charge');
   vider(ch);
@@ -173,8 +158,6 @@ function afficher(e) {
     const sd = el('dl', undefined, 'faits');
     fait(sd, 'Sièges occupés', nombre.format(e.salon.sieges_occupes));
     fait(sd, 'Conversations en mémoire', octets(e.salon.octets_conversations));
-    fait(sd, 'Créés depuis le démarrage', nombre.format(u.salons_crees));
-    fait(sd, 'Entrées depuis le démarrage', nombre.format(u.entrees_salon));
     sc.append(sd);
   }
   const cd = el('dl', undefined, 'faits');
@@ -191,8 +174,6 @@ function afficher(e) {
   fait(md, 'Fils du système', m.fils_systeme > 0 ? nombre.format(m.fils_systeme) : 'illisible ici');
   fait(md, 'Passes du ramasse-miettes', nombre.format(m.passes_gc));
   fait(md, 'Dernière pause', (m.derniere_pause_gc_ns / 1e6).toFixed(2).replace('.', ',') + '\u00a0ms');
-  if (e.salon) fait(md, 'Paniques récupérées (entretien du salon)', nombre.format(e.salon.paniques_entretien));
-  if (e.salon) fait(md, 'Nettoyages de la base ratés (entretien du salon)', nombre.format(e.salon.nettoyages_rates));
   me.append(md);
 
   appels(e);
@@ -273,7 +254,7 @@ function afficherPaiement(a) {
   $('revocations-main').textContent = 'Révocations à la main (shhdrop admin paiement revoquer) depuis le démarrage : ' +
     nombre.format(a.revocations_a_la_main) + '.';
   if (!armeVentes) boutonVentes();
-  majFeux();
+  majAlertes();
 }
 
 function boutonVentes() {
@@ -1107,8 +1088,6 @@ function afficherIndicateurs(e) {
     const c = h.sept_jours;
     const abandon = c.partages_crees > 0 ? Math.round((c.partages_crees - c.envois_termines) / c.partages_crees * 100) + ' %' : '—';
     fait(d, 'Envois abandonnés, 7 jours (créés − terminés)', abandon);
-    fait(d, 'Refus de débit / au plafond de sortie, aujourd’hui', nombre.format(h.aujourdhui.refus_debit) + ' / ' + nombre.format(h.aujourdhui.refus_sortie));
-    fait(d, 'Erreurs 5xx aujourd’hui', nombre.format(erreurs5xx(h.aujourdhui)));
   }
   fait(d, 'Erreurs 5xx depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
   if (api.requetes_heure > 0) {
@@ -1118,12 +1097,6 @@ function afficherIndicateurs(e) {
   } else {
     fait(d, 'Temps de réponse de l’API', 'aucune requête dans l’heure');
   }
-  if (h) {
-    fait(d, 'Disque plein dans', joursRestants(h.jours_disque_restants));
-    fait(d, 'Plafond de stockage atteint dans', joursRestants(h.jours_plafond_restants));
-  }
-  const sv = dernierEntretien && dernierEntretien.sauvegarde;
-  fait(d, 'Dernière sauvegarde réussie', sv && sv.reussite > 0 ? heureFr(sv.reussite) : 'voir « Entretien »');
 }
 
 // categoriesDuJour : catégories d'erreurs (hors refus) qui ont compté aujourd'hui.
@@ -1131,35 +1104,44 @@ function categoriesDuJour(h) {
   return Object.entries(h.erreurs).filter(([cle, x]) => x.aujourdhui > 0 && !REFUS.has(cle)).length;
 }
 
-// majAlertes : bandeau en haut de page, feux et pastilles de la navigation, depuis le dernier
-// état, le dernier relevé du paiement et la liste des signalés.
+// majAlertes : feux, pastilles de la navigation et, hors de la vue d'ensemble (qui montre déjà les
+// feux), une seule ligne qui les résume avec un lien vers chaque section (D42-72 : le détail
+// n'est dit qu'une fois, dans son feu et sa section).
 function majAlertes() {
   const e = dernierEtat;
   if (!e) return;
-  const ul = $('alertes'), s = e.sante, h = e.historique;
-  vider(ul);
-  const a = (texte, grave, ancre) => {
-    const li = el('li', undefined, grave ? 'grave' : undefined);
-    if (ancre) { const l = el('a', texte); l.href = ancre; li.append(l); } else li.textContent = texte;
-    ul.append(li);
-  };
-  if (e.alertes.disque_bas) a('Disque bas : moins de 10 % libre, ou plein dans moins de 14 jours.', true, '#ensemble');
-  if (nbSignales > 0) a(nombre.format(nbSignales) + ' salon(s) signalé(s) en attente d’une décision.', true, '#moderation');
-  if (s.alerte_signalements) a('5 signalements ou plus dans l’heure.', true, '#moderation');
-  if (s.creations_gelees) a('Créations gelées : aucun nouveau partage ni salon.', false, '#actions');
-  if (e.alertes.ventes_suspendues) a('Ventes suspendues jusqu’au prochain redémarrage.', false, '#actions');
-  if (!h) a('Historique indisponible (stats.db).', false);
-  else if (h.ecriture_ratee) a('Historique : le dernier relevé n’a pas pu écrire stats.db.', false);
-  if (s.vidages_wal_rates > 0) a('Vidages de la base ratés : un autre programme lit-il shares.db ?', false, '#erreurs');
+  const h = e.historique;
   const n = h ? categoriesDuJour(h) : 0;
-  if (n > 0) a(n + ' catégorie(s) d’erreurs aujourd’hui.', false, '#erreurs');
-  const ent = dernierEntretien && dernierEntretien.fichier === 'lu'
-    ? pointsEntretien(dernierEntretien).filter((q) => q[1] === 'grave').map((q) => NOMS_ENTRETIEN[q[0]]) : [];
-  if (ent.length) a('Entretien à traiter : ' + ent.join(', ') + '.', true, '#entretien');
-  ul.hidden = !ul.firstChild;
   pastilleNav('nav-erreurs-n', n);
   pastilleNav('nav-moderation-n', nbSignales);
-  majFeux();
+  const feux = majFeux();
+  const ul = $('alertes');
+  vider(ul);
+  const li = el('li'), t = el('span'); // un seul enfant : la puce garde son écart
+  const groupe = (niveau, mot) => {
+    const f = feux.filter((x) => x[1] === niveau);
+    if (!f.length) return;
+    if (t.firstChild) t.append(' · ');
+    t.append(mot + ' : ');
+    f.forEach((x, k) => {
+      if (k) t.append(', ');
+      const a = el('a', x[0]);
+      a.href = x[3];
+      t.append(a);
+    });
+  };
+  groupe('grave', 'À traiter');
+  groupe('attention', 'À surveiller');
+  if (e.sante.creations_gelees) {
+    if (t.firstChild) t.append(' · ');
+    const a = el('a', 'Créations gelées');
+    a.href = '#actions';
+    t.append(a);
+  }
+  if (feux.some((x) => x[1] === 'grave')) li.className = 'grave';
+  li.append(t);
+  if (t.firstChild) ul.append(li);
+  ul.hidden = !t.firstChild || vueCourante() === 'ensemble';
 }
 
 function pastilleNav(id, n) {
@@ -1177,23 +1159,28 @@ function feuDisque(e) {
   const occupe = st.disque_total > 0 ? (st.disque_total - st.disque_libre) / st.disque_total : 0;
   const plafond = st.plafond > 0 ? st.utilise / st.plafond : 0;
   const niveau = e.alertes.disque_bas ? 'grave' : (occupe >= 0.8 || plafond >= 0.8 ? 'attention' : 'ok');
-  return ['Disque', niveau, octets(st.disque_libre) + ' libres', '#ensemble'];
+  const detail = niveau === 'grave' ? 'moins de 10 % libre, ou plein sous 14 j' : niveau === 'attention' ? 'plus de 80 % occupé' : 'place suffisante';
+  return ['Disque', niveau, detail, '#ensemble'];
 }
 
 function feuMemoire(e) {
   const m = e.memoire;
-  if (!(m.limite > 0)) return ['Mémoire', 'ok', octets(m.utilisee) + ', sans limite', '#ensemble'];
+  if (!(m.limite > 0)) return ['Mémoire', 'ok', 'sans limite', '#ensemble'];
   const r = m.utilisee / m.limite;
-  return ['Mémoire', r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok', pourcent(m.utilisee, m.limite) + ' de la limite', '#ensemble'];
+  return ['Mémoire', r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok',
+    r >= 0.95 ? 'plus de 95 % de la limite' : r >= 0.8 ? 'plus de 80 % de la limite' : 'sous la limite', '#ensemble'];
 }
 
 function feuErreurs(e) {
   const h = e.historique;
-  if (!h) return ['Erreurs', e.sante.vidages_wal_rates > 0 ? 'attention' : 'neutre', 'historique indisponible', '#erreurs'];
+  if (!h) return ['Erreurs', e.sante.vidages_wal_rates > 0 ? 'attention' : 'neutre', 'historique indisponible (stats.db)', '#erreurs'];
   const cinq = erreurs5xx(h.aujourdhui), n = categoriesDuJour(h);
   const niveau = cinq >= 10 || h.aujourdhui.paniques > 0 ? 'grave'
     : (n > 0 || e.sante.vidages_wal_rates > 0 || h.ecriture_ratee ? 'attention' : 'ok');
-  return ['Erreurs', niveau, n === 0 ? 'aucune aujourd’hui' : nombre.format(cinq) + ' 5xx, ' + n + ' catégorie(s)', '#erreurs'];
+  const detail = n > 0 ? nombre.format(cinq) + ' 5xx, ' + n + ' catégorie(s)'
+    : h.ecriture_ratee ? 'dernier relevé non écrit (stats.db)'
+      : e.sante.vidages_wal_rates > 0 ? 'vidages de la base ratés' : 'aucune aujourd’hui';
+  return ['Erreurs', niveau, detail, '#erreurs'];
 }
 
 function feuVentes(e) {
@@ -1218,7 +1205,7 @@ function feuModeration(e) {
 
 function majFeux() {
   const e = dernierEtat;
-  if (!e) return;
+  if (!e) return [];
   const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e), feuEntretien()];
   const ul = $('feux');
   vider(ul);
@@ -1233,9 +1220,10 @@ function majFeux() {
   const rouges = feux.filter((f) => f[1] === 'grave').length, oranges = feux.filter((f) => f[1] === 'attention').length;
   const v = $('pouls-verdict');
   v.className = 'verdict ' + (rouges ? 'grave' : oranges ? 'attention' : 'ok');
-  v.textContent = rouges ? (rouges === 1 ? 'Un point à traiter' : rouges + ' points à traiter')
-    : oranges ? (oranges === 1 ? 'Un point à surveiller' : oranges + ' points à surveiller')
-      : (e.sante.creations_gelees ? 'Tout va bien, créations gelées' : 'Tout va bien');
+  v.textContent = (rouges ? (rouges === 1 ? 'Un point à traiter' : rouges + ' points à traiter')
+    : oranges ? (oranges === 1 ? 'Un point à surveiller' : oranges + ' points à surveiller') : 'Tout va bien')
+    + (e.sante.creations_gelees ? ', créations gelées' : '');
+  return feux;
 }
 
 // ----- Indicateurs (cartes) -----
@@ -1487,6 +1475,8 @@ async function chargerVersions() {
   const r = await envoyer('GET', '/api/versions');
   if (!r || !r.ok || !r.json) return;
   const v = r.json, d = $('versions-faits');
+  revisionBuild = v.revision || '';
+  if (dernierEntretien) afficherEntretien(dernierEntretien);
   vider(d);
   fait(d, 'Version de Go', v.go);
   fait(d, 'Build du serveur et du site', v.revision || 'identifiant absent');
@@ -1506,6 +1496,12 @@ async function chargerVersions() {
 // calculés par le serveur (seuils de deploy/alerte.sh) ; la page les dit, toujours avec un mot. -----
 
 let dernierEntretien = null;
+let revisionBuild = ''; // build en service (/api/versions), pour ne pas le redire
+
+// autreBuild : vrai si le commit n'est pas (ou pas sûrement) le build en service.
+function autreBuild(c) {
+  return !(revisionBuild.length >= 7 && c && c.slice(0, revisionBuild.length) === revisionBuild.slice(0, c.length));
+}
 
 const ETATS_ENTRETIEN = {
   sauvegarde: { inconnu: 'Inconnue', reussie: 'Réussie', ancienne: 'Trop ancienne', echec: 'Dernier essai raté', aucune: 'Jamais réussie' },
@@ -1591,7 +1587,7 @@ function afficherEntretien(x) {
   if (d.etat !== 'inconnu') {
     fait(dd, 'Date', ilYa(d.date));
     fait(dd, 'Version', d.version === 'preprod' ? 'préproduction' : 'web-v' + d.version);
-    fait(dd, 'Commit', courtCommit(d.commit));
+    if (autreBuild(d.commit)) fait(dd, 'Commit (autre que le build en service)', courtCommit(d.commit));
   }
   fait(dd, 'Par', 'deploy.sh ou preprod.sh (contrôle de santé, retour arrière automatique)');
 
@@ -1614,7 +1610,9 @@ function afficherEntretien(x) {
   faitPastille(dp, 'État', p.niveau, ETATS_ENTRETIEN.dependances[p.etat] || p.etat);
   if (p.etat !== 'inconnu') fait(dp, 'Dernier contrôle réussi', quand(p.controle));
   if (p.essai_rate) fait(dp, 'Dernier essai', 'raté (OSV injoignable, réponse invalide ou hors délai) ; nouvel essai dans l’heure');
-  if (p.commit) fait(dp, 'Version vérifiée (commit)', courtCommit(p.commit));
+  if (p.commit && autreBuild(p.commit) && p.commit !== x.deploiement.commit) fait(dp, 'Version vérifiée (autre que le build en service)', courtCommit(p.commit));
+  // Pas de bouton (D42-72) : une dépendance se corrige dans le code, puis tests, CI et version signée.
+  if (p.failles.some((f) => !f.acceptee)) fait(dp, 'Correction', 'à corriger dans le code (dépendance mise à jour, tests, CI, version signée), pas depuis cette page');
   fait(dp, 'Source', 'base publique OSV (avis de Go, RustSec, GitHub, npm…), une fois par jour, sans jeton');
 
   const te = $('ent-ecosystemes');
@@ -1647,9 +1645,57 @@ function afficherEntretien(x) {
   }
   $('ent-failles-table').hidden = p.failles.length === 0;
 
+  afficherActions(x.actions);
+
   const n = x.fichier === 'lu' ? pointsEntretien(x).filter((q) => q[1] === 'grave' || q[1] === 'attention').length : 0;
   pastilleNav('nav-entretien-n', n);
   majAlertes();
+}
+
+// ----- Boutons d'action (D42-72) : le serveur dépose une demande (liste fermée), la machine la
+// prend dans la minute (deploy/entretien-action.sh), une fois par 15 min au plus. -----
+
+const ETATS_ACTION = {
+  aucune: ['neutre', 'Jamais lancée d’ici'], en_cours: ['attention', 'En cours'], interrompue: ['attention', 'Interrompue (machine redémarrée ?)'],
+  reussie: ['ok', 'Réussie'], echec: ['grave', 'Échec (détail dans l’e-mail)'], a_jour: ['ok', 'Déjà la plus récente en service'],
+  pret: ['attention', 'Vérifiée, à installer par SSH'],
+};
+const FREQUENCE_ACTION = 15 * 60;
+
+function afficherActions(ac) {
+  $('carte-ent-actions').hidden = !ac.possibles;
+  if (!ac.possibles) return;
+  const maintenant = Math.floor(Date.now() / 1000);
+  for (const nom of ['sauvegarde', 'systeme', 'site']) {
+    const a = ac[nom], d = $('act-' + nom), b = $('btn-' + nom);
+    vider(d);
+    const [niveau, mot] = ETATS_ACTION[a.etat] || ['neutre', a.etat];
+    faitPastille(d, 'État', a.en_attente ? 'attention' : niveau, a.en_attente ? 'Demandée, prise dans la minute' : mot);
+    if (a.debut > 0) fait(d, 'Dernière', ilYa(a.debut));
+    if (nom === 'systeme' && (a.etat === 'reussie' || a.etat === 'echec')) fait(d, 'Paquets mis à jour', nombre.format(a.paquets));
+    if (nom === 'site' && a.version) fait(d, 'Version', 'web-v' + a.version);
+    if (nom === 'site' && a.etat === 'pret') fait(d, 'Empreinte vérifiée', a.empreinte);
+    if (a.refus > a.debut) fait(d, 'Dernière demande refusée', ilYa(a.refus) + ' (moins de 15 min après la précédente)');
+    const prochaine = a.debut + FREQUENCE_ACTION;
+    const occupe = a.en_attente || a.etat === 'en_cours' || prochaine > maintenant;
+    if (!b.dataset.arme) b.disabled = occupe;
+    if (!a.en_attente && a.etat !== 'en_cours' && prochaine > maintenant) fait(d, 'De nouveau possible', heureFr(prochaine));
+  }
+}
+
+for (const b of document.querySelectorAll('#carte-ent-actions button[data-action]')) {
+  const nom = b.dataset.action;
+  confirmer(b, b.textContent.toLowerCase(), async () => {
+    // Corps : le nom seul, en text/plain (aucun paramètre, aucune autre donnée).
+    const r = await appel('POST', '/api/entretien/action', nom).catch(() => ({ ok: false, statut: 0, json: null }));
+    if (r.statut === 404) {
+      fermer('Session fermée : le serveur a refusé le jeton. Le jeton a été oublié.');
+      return;
+    }
+    $('ent-actions-resultat').textContent = r.statut === 202 ? 'Demande déposée : la machine la prend dans la minute ; un e-mail suit.'
+      : r.statut === 409 ? 'Déjà demandée : la machine ne l’a pas encore prise.' : 'Échec : aucune demande déposée.';
+    setTimeout(chargerEntretien, 0); // après la réactivation du bouton par confirmer
+  });
 }
 
 // jourAccepte : date de réexamen d'une exception (minuit UTC de ce jour), en toutes lettres.
@@ -1690,6 +1736,7 @@ function montrerVue() {
 
 addEventListener('hashchange', () => {
   montrerVue();
+  majAlertes();
   scrollTo(0, 0);
   const h = $('s-' + vueCourante()).querySelector('h2');
   h.tabIndex = -1;

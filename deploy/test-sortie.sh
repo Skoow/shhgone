@@ -101,6 +101,8 @@ check "Stripe, PayPal et NOWPayments retirés : aucune variable (SHH_STRIPE_*, S
 	j '[.services[] | .environment // {} | keys[] | select(test("STRIPE|PAYPAL|NOWPAYMENTS"))] == [] and [.services | keys[] | select(test("stripe|paypal|nowpayments"))] == []' "$T"
 check "secrets : /run/secrets en lecture seule, hors de /data, jamais créé par Docker" \
 	j '[.services.shhdrop.volumes[] | select(.target == "/run/secrets")] | length == 1 and .[0].read_only == true and .[0].bind.create_host_path == false and (.[0].source | endswith("/secrets"))' "$S"
+check "écriture : /data et le dossier des demandes d'action (D42-72) seulement, tous deux sur le volume chiffré, jamais créés par Docker" \
+	j '[.services.shhdrop.volumes[] | select(.read_only != true)] | (map(.target) | sort) == ["/data", "/run/demandes"] and all(.bind.create_host_path == false) and (map(.source) | all(endswith("/data") or endswith("/demandes")))' "$S"
 check "secrets : chemins seulement (…_FILE sous /run/secrets)" \
 	j '.services.shhdrop.environment.SHH_COMPTES_CLE_FILE == "/run/secrets/shh_comptes_cle"' "$S"
 # Exceptions : …_SHA256 (empreinte d'un jeton, jamais le jeton : tableau de bord, README §4) ;

@@ -309,6 +309,11 @@ button:disabled { opacity: .5; cursor: default; }
 .action > .note { flex: 1; }
 .action button { align-self: flex-start; }
 .action.danger { border-color: rgb(255 138 128 / .25); }
+/* Boutons d'action de l'entretien (D42-72) : trois colonnes, une seule sur téléphone. */
+.actions-ent { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); margin-top: .75rem; }
+.action-ent { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.action-ent button { align-self: flex-start; margin-top: auto; max-width: 100%; white-space: normal; text-align: left; }
+#carte-ent-actions .resultat { margin-top: .75rem; }
 
 /* ----- Mouvement : seulement s'il est souhaité ----- */
 @media (prefers-reduced-motion: no-preference) {

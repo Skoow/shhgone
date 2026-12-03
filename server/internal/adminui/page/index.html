@@ -54,8 +54,6 @@
         <ul class="feux" id="feux"></ul>
       </div>
 
-      <p class="bandeau" id="historique-absent" role="alert" hidden>Historique indisponible : stats.db est illisible ou vient d’une version plus récente. Le service n’est pas touché ; voir deploy/README.md, « Tableau de bord d’administration ».</p>
-
       <div class="kpis" id="kpis"></div>
       <p class="note legende" id="kpis-note"></p>
 
@@ -123,6 +121,7 @@
         <h2 id="t-erreurs-v">Erreurs</h2>
         <p class="note">Des catégories fixes et des nombres : jamais le texte d’une erreur, une route exacte, une adresse ni un identifiant. Feu « Erreurs » : orange dès une erreur du jour, rouge à partir de 10 erreurs serveur ou d’une panique dans la journée.</p>
       </header>
+      <p class="bandeau" id="historique-absent" role="alert" hidden>Historique indisponible : stats.db est illisible ou vient d’une version plus récente. Le service n’est pas touché ; voir deploy/README.md, « Tableau de bord d’administration ».</p>
       <section class="carte" aria-labelledby="t-erreurs">
         <h3 class="titre" id="t-erreurs">Ce que le serveur sait d’anormal</h3>
         <p class="note">« Dernière fois » : l’heure (UTC, à l’heure près) du relevé où le nombre a monté, depuis le démarrage seulement ; les jours d’avant se lisent dans les courbes.</p>
@@ -133,7 +132,7 @@
       </section>
       <section class="carte" aria-labelledby="t-indicateurs">
         <h3 class="titre" id="t-indicateurs">Santé du service</h3>
-        <p class="note">Temps de réponse : requêtes courtes de l’API sur la dernière heure, en mémoire (ni transferts de segments, ni surveillances). La dernière sauvegarde réussie est notée sur la machine, hors du conteneur : le serveur ne peut pas la lire ; l’alerte quotidienne (<code>alerte.sh</code>) la surveille.</p>
+        <p class="note">Temps de réponse : requêtes courtes de l’API sur la dernière heure, en mémoire (ni transferts de segments, ni surveillances).</p>
         <dl class="faits" id="indicateurs"></dl>
       </section>
     </section>
@@ -355,6 +354,31 @@
             <tbody id="ent-failles"></tbody>
           </table>
         </section>
+        <section class="carte plein" aria-labelledby="t-ent-actions" id="carte-ent-actions" hidden>
+          <h3 class="titre" id="t-ent-actions">Actions sur la machine</h3>
+          <p class="note">Le serveur ne lance rien lui-même : il dépose une demande (liste fermée, sans paramètre) que la machine prend dans la minute. Chaque action : une fois par 15 minutes au plus, un e-mail à chaque fois, second appui dans les 5 secondes. Les dépendances du code ne se mettent pas à jour d’ici : correction dans le code, tests, CI, puis version signée.</p>
+          <p class="resultat encart" id="ent-actions-resultat" role="status"></p>
+          <div class="actions-ent">
+            <div class="action-ent">
+              <h4 class="sous-titre">Sauvegarde maintenant</h4>
+              <p class="note">La sauvegarde chiffrée de la nuit, lancée tout de suite (même unité, mêmes protections).</p>
+              <dl class="faits ent" id="act-sauvegarde"></dl>
+              <button class="attention" type="button" id="btn-sauvegarde" data-action="sauvegarde">Lancer une sauvegarde maintenant</button>
+            </div>
+            <div class="action-ent">
+              <h4 class="sous-titre">Paquets du système</h4>
+              <p class="note">Mises à jour Debian, sans supprimer ni ajouter de paquet. Jamais de redémarrage : s’il en faut un, il est dit ci-dessus, à prévoir par vous.</p>
+              <dl class="faits ent" id="act-systeme"></dl>
+              <button class="attention" type="button" id="btn-systeme" data-action="systeme">Installer les mises à jour du système</button>
+            </div>
+            <div class="action-ent">
+              <h4 class="sous-titre">Dernière version du site</h4>
+              <p class="note">Vérifie la dernière version publiée et signée, seulement si elle est plus récente que celle en service. L’installation reste par SSH : elle exige le commit donné par la conversation de développement (verrou V3) ; la commande arrive par e-mail.</p>
+              <dl class="faits ent" id="act-site"></dl>
+              <button class="attention" type="button" id="btn-site" data-action="site">Vérifier la dernière version du site</button>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -367,7 +391,6 @@
       <div class="grille">
         <section class="carte" aria-labelledby="t-sante">
           <h3 class="titre" id="t-sante">En marche</h3>
-          <ul class="badges" id="pastilles"></ul>
           <dl class="faits" id="sante"></dl>
         </section>
         <section class="carte deux-tiers" aria-labelledby="t-versions">

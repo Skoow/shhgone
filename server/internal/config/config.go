@@ -67,6 +67,10 @@ type Config struct {
 	// jour ; deploy/entretien.sh), monté en lecture seule, affiché par le tableau de bord
 	// (D42-71). Vide : section « Entretien » en « inconnu ».
 	EntretienFile string
+	// DemandesDir (SHH_ENTRETIEN_DEMANDES, chemin absolu ; lu seulement avec SHH_ADMIN_LISTEN) :
+	// dossier monté en écriture où le tableau de bord dépose une demande d'action de la liste
+	// fermée (D42-72 ; deploy/entretien-action.sh la traite sur la machine). Vide : aucun bouton.
+	DemandesDir string
 	// Comptes (SHH_COMPTES=1, conception du compte par passkey) : compte par passkey et clé de
 	// récupération pour créer un salon. Désactivé par défaut (aucune route, aucun fichier) ; exige
 	// SHH_SALONS=1 (donc SHH_ORIGIN, dont l'hôte est le rp.id des passkeys, RPID).
@@ -163,6 +167,9 @@ func FromEnv() (Config, error) {
 	}
 	if c.AdminListen != "" {
 		if c.EntretienFile, err = absDir("SHH_ENTRETIEN_FILE", os.Getenv("SHH_ENTRETIEN_FILE")); err != nil {
+			return Config{}, err
+		}
+		if c.DemandesDir, err = absDir("SHH_ENTRETIEN_DEMANDES", os.Getenv("SHH_ENTRETIEN_DEMANDES")); err != nil {
 			return Config{}, err
 		}
 	}

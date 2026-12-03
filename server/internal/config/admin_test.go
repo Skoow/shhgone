@@ -186,3 +186,23 @@ func TestAdminEntretienFile(t *testing.T) {
 		t.Fatalf("vide : %q %v", c.EntretienFile, err)
 	}
 }
+
+// Demandes d'action (D42-72) : lues seulement avec le tableau de bord ; chemin absolu exigé.
+func TestAdminDemandesDir(t *testing.T) {
+	t.Setenv("SHH_DATA_DIR", "/d")
+	t.Setenv("SHH_ADMIN_TOKEN", jetonTest)
+	t.Setenv("SHH_ADMIN_LISTEN", "")
+	t.Setenv("SHH_ENTRETIEN_FILE", "")
+	t.Setenv("SHH_ENTRETIEN_DEMANDES", "relatif")
+	if c, err := FromEnv(); err != nil || c.DemandesDir != "" {
+		t.Fatalf("sans tableau de bord : %q %v", c.DemandesDir, err)
+	}
+	t.Setenv("SHH_ADMIN_LISTEN", "127.0.0.1:9191")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("chemin relatif accepté")
+	}
+	t.Setenv("SHH_ENTRETIEN_DEMANDES", "/run/demandes/")
+	if c, err := FromEnv(); err != nil || c.DemandesDir != "/run/demandes" {
+		t.Fatalf("%q %v", c.DemandesDir, err)
+	}
+}

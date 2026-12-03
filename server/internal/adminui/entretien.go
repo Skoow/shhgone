@@ -31,6 +31,8 @@ type Entretien struct {
 	Redemarrage EntRedemarrage `json:"redemarrage"`
 	Service     EntService     `json:"service"`
 	Dependances EntDependances `json:"dependances"`
+	// Actions : boutons d'action (D42-72), résultat écrit par deploy/entretien-action.sh.
+	Actions EntActions `json:"actions"`
 	// Ecrit : date d'écriture de chaque section lue (clés fixes : sauvegarde, deploiement,
 	// systeme, dependances).
 	Ecrit EntEcrit `json:"ecrit"`
@@ -136,6 +138,34 @@ type FailleDep struct {
 	Acceptee      bool   `json:"acceptee"`
 }
 
+// EntActions : actions demandées depuis la page (D42-72 : liste fermée, Actions). Possibles :
+// dossier des demandes configuré (SHH_ENTRETIEN_DEMANDES) ; sinon la page n'a pas de boutons.
+type EntActions struct {
+	Possibles  bool      `json:"possibles"`
+	Sauvegarde EntAction `json:"sauvegarde"`
+	Systeme    EntAction `json:"systeme"`
+	Site       EntAction `json:"site"`
+}
+
+// EntAction : Etat « aucune » (jamais lancée), « en_cours », « interrompue » (en cours depuis
+// plus d'ActionInterrompue : machine redémarrée, unité arrêtée), « reussie », « echec »,
+// « a_jour » (site : la version en service est déjà la plus récente) ou « pret » (site : dernière
+// version vérifiée, à installer par SSH). Debut, Fin : dernière action lancée ; Refus : dernière
+// demande refusée (moins de 15 min après la précédente). EnAttente : une demande est déposée et
+// pas encore prise par la machine (dans la minute). Paquets, Redemarrage : systeme ; Version,
+// Empreinte : site.
+type EntAction struct {
+	Etat        string `json:"etat"`
+	Debut       int64  `json:"debut"`
+	Fin         int64  `json:"fin"`
+	Refus       int64  `json:"refus"`
+	EnAttente   bool   `json:"en_attente"`
+	Paquets     int64  `json:"paquets"`
+	Redemarrage bool   `json:"redemarrage"`
+	Version     string `json:"version"`
+	Empreinte   string `json:"empreinte"`
+}
+
 // Seuils (deploy/alerte.sh, systemd/shhdrop-sauvegarde.timer : une sauvegarde par jour, vers
 // 03:17 UTC à 30 min près ; alerte.sh toutes les 15 min ; contrôle OSV une fois par jour).
 const (
@@ -151,6 +181,9 @@ const (
 	DependancesVieux = 3 * 24 * time.Hour
 	// MaxEntretien : taille maximale du fichier.
 	MaxEntretien = 64 << 10
+	// ActionInterrompue : une action « en cours » depuis plus longtemps a été interrompue
+	// (systemd/shhdrop-action.service : 5 h au plus).
+	ActionInterrompue = 6 * time.Hour
 	// avance : une date dans le futur au-delà de ceci rend le fichier invalide (horloges).
 	avance     = 10 * time.Minute
 	maxNombre  = 1_000_000
@@ -164,6 +197,25 @@ type fichierEntretien struct {
 	Deploiement *ficDeploiement `json:"deploiement"`
 	Systeme     *ficSysteme     `json:"systeme"`
 	Dependances *ficDependances `json:"dependances"`
+	Actions     *ficActions     `json:"actions"`
+}
+
+type ficActions struct {
+	Ecrit      int64      `json:"ecrit"`
+	Sauvegarde *ficAction `json:"sauvegarde"`
+	Systeme    *ficAction `json:"systeme"`
+	Site       *ficAction `json:"site"`
+}
+
+type ficAction struct {
+	Etat        string `json:"etat"`
+	Debut       int64  `json:"debut"`
+	Fin         int64  `json:"fin"`
+	Refus       int64  `json:"refus"`
+	Paquets     int64  `json:"paquets"`
+	Redemarrage bool   `json:"redemarrage"`
+	Version     string `json:"version"`
+	Empreinte   string `json:"empreinte"`
 }
 
 type ficSauvegarde struct {
@@ -226,6 +278,10 @@ var (
 	reVersionDep = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$`)
 	reAvis       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$`)
 	reGravite    = regexp.MustCompile(`^(|LOW|MODERATE|MEDIUM|HIGH|CRITICAL)$`)
+	// Actions (D42-72) : états écrits par entretien-action.sh ; version d'une Release signée.
+	reEtatAction  = regexp.MustCompile(`^(en_cours|reussie|echec|a_jour|pret)$`)
+	reVersionSite = regexp.MustCompile(`^(|[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})$`)
+	reEmpreinte   = regexp.MustCompile(`^(|sha256:[0-9a-f]{64})$`)
 )
 
 var errEntretien = errors.New("adminui : état d'entretien invalide")
@@ -270,6 +326,8 @@ func inconnu() Entretien {
 		Redemarrage: EntRedemarrage{Niveau: NivNeutre, Etat: "inconnu"},
 		Service:     EntService{Niveau: NivNeutre, Etat: "inconnu"},
 		Dependances: EntDependances{Niveau: NivNeutre, Etat: "inconnu", Ecosystemes: []Ecosyst{}, Failles: []FailleDep{}},
+		Actions: EntActions{Sauvegarde: EntAction{Etat: "aucune"}, Systeme: EntAction{Etat: "aucune"},
+			Site: EntAction{Etat: "aucune"}},
 	}
 }
 
@@ -336,7 +394,39 @@ func analyserEntretien(b []byte, now time.Time) (fichierEntretien, error) {
 			}
 		}
 	}
+	if s := f.Actions; s != nil {
+		if !date(s.Ecrit) || s.Ecrit == 0 {
+			return f, errEntretien
+		}
+		for _, x := range []*ficAction{s.Sauvegarde, s.Systeme, s.Site} {
+			if x == nil {
+				continue
+			}
+			// Un refus peut être noté avant toute action : état vide, sans date de début.
+			if !date(x.Debut, x.Fin, x.Refus) || !nombre(x.Paquets) || !reVersionSite.MatchString(x.Version) ||
+				!reEmpreinte.MatchString(x.Empreinte) || (x.Etat == "" && x.Debut != 0) ||
+				(x.Etat != "" && (!reEtatAction.MatchString(x.Etat) || x.Debut == 0)) {
+				return f, errEntretien
+			}
+		}
+	}
 	return f, nil
+}
+
+// action : état d'une action lu dans le fichier (nil : jamais lancée ni refusée).
+func action(x *ficAction, n int64) EntAction {
+	if x == nil {
+		return EntAction{Etat: "aucune"}
+	}
+	a := EntAction{Etat: x.Etat, Debut: x.Debut, Fin: x.Fin, Refus: x.Refus, Paquets: x.Paquets,
+		Redemarrage: x.Redemarrage, Version: x.Version, Empreinte: x.Empreinte}
+	switch {
+	case a.Etat == "":
+		a.Etat = "aucune"
+	case a.Etat == "en_cours" && n-a.Debut > int64(ActionInterrompue/time.Second):
+		a.Etat = "interrompue"
+	}
+	return a
 }
 
 func evaluer(e *Entretien, f fichierEntretien, now time.Time) {
@@ -421,5 +511,8 @@ func evaluer(e *Entretien, f fichierEntretien, now time.Time) {
 			d.Niveau, d.Etat = NivOK, "aucune"
 		}
 		e.Dependances = d
+	}
+	if s := f.Actions; s != nil {
+		e.Actions.Sauvegarde, e.Actions.Systeme, e.Actions.Site = action(s.Sauvegarde, n), action(s.Systeme, n), action(s.Site, n)
 	}
 }

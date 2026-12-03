@@ -274,7 +274,9 @@ func TestEntretienQueDesFormesFixes(t *testing.T) {
 		"Etat":    regexp.MustCompile(`^[a-z_]{2,24}$`),
 		"Version": regexp.MustCompile(`^(|preprod|[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}|` + reVersionDep.String()[1:len(reVersionDep.String())-1] + `)$`),
 		"Commit":  regexp.MustCompile(`^(|[0-9a-f]{40})$`),
-		"Nom":     reEco, "Eco": reEco, "Paquet": rePaquetDep, "Avis": reAvis, "Gravite": reGravite,
+		// Actions (D42-72) : empreinte d'image d'une Release signée.
+		"Empreinte": reEmpreinte,
+		"Nom":       reEco, "Eco": reEco, "Paquet": rePaquetDep, "Avis": reAvis, "Gravite": reGravite,
 	}
 	var voir func(nom string, v reflect.Value)
 	voir = func(nom string, v reflect.Value) {
@@ -314,6 +316,16 @@ func TestEntretienQueDesFormesFixes(t *testing.T) {
 		}
 	}
 	voir("", reflect.ValueOf(LireEntretien("", maintenant)))
+	// Avec les résultats des boutons d'action (D42-72).
+	act := fmt.Sprintf(`,"actions":{"ecrit":%d,"site":{"etat":"pret","debut":%d,"fin":%d,"refus":0,"version":"1.5.0","empreinte":"sha256:%064x"},`+
+		`"systeme":{"etat":"reussie","debut":%d,"fin":%d,"refus":0,"paquets":3,"redemarrage":true}}}`,
+		ilYa(time.Minute), ilYa(time.Hour), ilYa(time.Hour), 9, ilYa(time.Hour), ilYa(time.Hour))
+	c := complet("", "", "", "")
+	e := LireEntretien(ecrireEntretien(t, c[:len(c)-1]+act), maintenant)
+	if e.Fichier != "lu" || e.Actions.Site.Etat != "pret" {
+		t.Fatalf("actions : %q %+v", e.Fichier, e.Actions)
+	}
+	voir("", reflect.ValueOf(e))
 }
 
 // Route : GET /api/entretien, jeton exigé (refus uniforme sans lui), fichier relu à chaque

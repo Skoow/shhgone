@@ -382,6 +382,13 @@ preflight() {
 	if [ -L "$ent" ] || ! install -d -o root -g root -m 0755 "$ent"; then
 		die "$ent : dossier impossible (install -d -o root -g root -m 0755 $ent)"
 	fi
+	# Boutons d'action du tableau de bord (D42-72) : dossier des demandes, sur le volume chiffré,
+	# monté EN ÉCRITURE dans le conteneur (compose.yaml) ; lu par entretien-action.sh (noms
+	# seulement). Un lien ou un autre propriétaire : refus.
+	local dem=$SHH_DATA_ROOT/demandes
+	if [ -L "$dem" ] || ! install -d -o root -g 65532 -m 0770 "$dem"; then
+		die "$dem : dossier impossible (install -d -o root -g 65532 -m 0770 $dem)"
+	fi
 	if [ "$comptes" = 1 ]; then
 		grep -qE '^ +SHH_SALONS: "1"$' compose.yaml || die "SHH_COMPTES=1 exige SHH_SALONS: \"1\" dans compose.yaml"
 		[ -f "$secrets/shh_comptes_cle" ] && [ ! -L "$secrets/shh_comptes_cle" ] &&

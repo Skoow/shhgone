@@ -129,6 +129,8 @@ services:
       # Section « Entretien » du tableau de bord (D42-71) : état écrit par les scripts de la
       # machine (deploy/entretien.sh), lu seulement si SHH_ADMIN_LISTEN est posé.
       SHH_ENTRETIEN_FILE: /run/entretien/entretien.json
+      # Boutons d'action de la section « Entretien » (D42-72) : dossier des demandes (ci-dessous).
+      SHH_ENTRETIEN_DEMANDES: /run/demandes
       # Pass des offres Plus et Pro (conception du paiement, docs/conception/specs/
       # 2026-11-19-paiement-design.md), paiement unique en cryptomonnaie par OxaPay (D42-54).
       # Activé ("1") : pass, jetons anonymes, accès offerts et révocation à la main ; la vente
@@ -179,6 +181,17 @@ services:
         source: /var/lib/shhdrop-entretien
         target: /run/entretien
         read_only: true
+        bind:
+          create_host_path: false
+      # Demandes d'action du tableau de bord (D42-72) : le serveur n'y écrit qu'un fichier nommé
+      # d'après une action de la liste fermée (sauvegarde, systeme, site) ; sur la machine,
+      # deploy/entretien-action.sh (minuteur shhdrop-action.timer, chaque minute) ne regarde que
+      # ces noms, jamais le contenu, et efface tout le reste. Dossier du volume chiffré (pas le
+      # disque système : le conteneur ne peut remplir que ce qu'il peut déjà remplir), root:65532
+      # 0770, créé par deploy.sh (preflight), jamais par Docker.
+      - type: bind
+        source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/demandes
+        target: /run/demandes
         bind:
           create_host_path: false
     # Fichiers temporaires éventuels : en mémoire, jamais sur disque.

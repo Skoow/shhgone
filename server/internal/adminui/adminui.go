@@ -2,7 +2,8 @@
 // docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
 // agrégats : aucun identifiant, aucune adresse, aucun contenu, aucune date de partage ; il
-// n'écrit rien sur disque hors du fichier de gel, et ne garde rien (ni journal ni dernier
+// n'écrit rien sur disque hors du fichier de gel et des demandes d'action (actions.go : un nom
+// de la liste fermée, D42-72), et ne garde rien (ni journal ni dernier
 // accès), sauf, en mémoire et une minute au plus, les compteurs lents (lent.go). L'historique
 // quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire. Pas d'effacement d'urgence ici : « wipe » reste en ligne de commande.
 package adminui
@@ -74,6 +75,9 @@ type Config struct {
 	// EntretienFile : état d'entretien écrit par la machine (SHH_ENTRETIEN_FILE, monté en
 	// lecture seule ; D42-71), relu à chaque GET /api/entretien ; vide : « non configuré ».
 	EntretienFile string
+	// DemandesDir : dossier des demandes d'action (SHH_ENTRETIEN_DEMANDES, monté en écriture ;
+	// D42-72, actions.go) ; vide : aucun bouton, POST /api/entretien/action refusé comme inconnu.
+	DemandesDir string
 }
 
 // Historique : réponse de GET /api/history. Que des entiers : un jour (minuit UTC, secondes
@@ -183,6 +187,9 @@ type file struct {
 //	GET  /api/state                  état agrégé (State)
 //	GET  /api/history                totaux des 90 derniers jours (historique.Jour, D42-57)
 //	GET  /api/versions               Go, révision, modules du binaire (Versions, D42-57)
+//	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
+//	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
+//	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
 //	POST /api/freeze, /api/unfreeze   gel et dégel des créations
 //	POST /api/destroy              lien signalé dans le CORPS (text/plain), jamais dans l'URL
 //	GET  /api/reports          salons signalés en cours, par ref éphémère
@@ -327,7 +334,11 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, a.c.Versions())
 	case "GET /api/entretien":
-		writeJSON(w, LireEntretien(a.c.EntretienFile, a.now()))
+		e := LireEntretien(a.c.EntretienFile, a.now())
+		a.demandesEnAttente(&e)
+		writeJSON(w, e)
+	case "POST /api/entretien/action":
+		a.demanderAction(w, r)
 	case "POST /api/freeze":
 		a.act(w, r, a.c.Freeze)
 	case "POST /api/unfreeze":

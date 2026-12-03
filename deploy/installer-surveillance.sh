@@ -6,7 +6,8 @@
 #   1. AIDE (paquet Debian, sans ses recommandations) ; le contrôle quotidien d'aide-common, s'il
 #      est là, est masqué (il couvrirait tout /etc avec sa propre base : doublon bruyant) ;
 #   2. unités systemd de deploy/systemd : alerte (toutes les 15 min), purge du journal (tous les
-#      quarts d'heure), intégrité (chaque nuit), avec le chemin de cette copie du dépôt ;
+#      quarts d'heure), intégrité (chaque nuit), actions du tableau de bord (chaque minute,
+#      D42-72), avec le chemin de cette copie du dépôt ;
 #   3. alerte à chaque connexion SSH : ligne pam_exec « optional » dans /etc/pam.d/sshd, et
 #      « user_readenv=1 » retiré (l'environnement d'un compte ne doit pas atteindre un
 #      programme lancé en root par PAM) ;
@@ -62,7 +63,7 @@ done
 recharger=0
 actives=()
 for u in shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shhdrop-journal.timer \
-	shhdrop-integrite.service shhdrop-integrite.timer; do
+	shhdrop-integrite.service shhdrop-integrite.timer shhdrop-action.service shhdrop-action.timer; do
 	neuf=$(sed "s#/opt/shhdrop/#$depot/#g" "$here/systemd/$u") || {
 		pb "deploy/systemd/$u illisible"
 		continue

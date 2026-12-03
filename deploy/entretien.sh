@@ -4,7 +4,8 @@
 # et des dépendances. Chargé (« . entretien.sh ») par sauvegarder.sh, commun.sh (mise en ligne)
 # et alerte.sh, sur la machine, en root.
 #
-#   entretien_ecrire <section> <objet JSON>     sections : sauvegarde, deploiement, systeme, dependances
+#   entretien_ecrire <section> <objet JSON>     sections : sauvegarde, deploiement, systeme, dependances,
+#                                               actions (entretien-action.sh, D42-72)
 #
 # Écrit <SHH_ENTRETIEN_DIR>/entretien.json (défaut /var/lib/shhdrop-entretien), monté EN LECTURE
 # SEULE dans le conteneur (compose.yaml : /run/entretien), que le serveur relit et valide
@@ -20,7 +21,7 @@
 
 entretien_ecrire() {
 	local section=$1 objet=$2 d=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}
-	case $section in sauvegarde | deploiement | systeme | dependances) ;; *) return 1 ;; esac
+	case $section in sauvegarde | deploiement | systeme | dependances | actions) ;; *) return 1 ;; esac
 	if ! command -v jq >/dev/null 2>&1; then
 		echo "entretien : jq absent, état non écrit (installer-surveillance.sh l'installe, à chaque deploy.sh)" >&2
 		return 1

@@ -1,0 +1,12 @@
+# Une minute après la fin du passage précédent (deploy/entretien-action.sh) : une demande du
+# tableau de bord est prise en charge dans la minute.
+[Unit]
+Description=Actions d'entretien du tableau de bord, chaque minute (Shhgone)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

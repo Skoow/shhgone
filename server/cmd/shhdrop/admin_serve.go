@@ -111,6 +111,7 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	versions := adminui.LireVersions(buildID) // fixé à la compilation : lu une fois
 	c.Versions = func() adminui.Versions { return versions }
 	c.EntretienFile = cfg.EntretienFile // D42-71 : écrit par la machine, monté en lecture seule
+	c.DemandesDir = cfg.DemandesDir     // D42-72 : demandes d'action, traitées par la machine
 	return c
 }
 
