@@ -279,7 +279,7 @@ test.describe("ordinateur : rien ne change", () => {
     const banner = page.getByRole("banner");
     await expect(banner.getByRole("button", { name: /Réglages|Settings|Langue|Language|Français|English/ })).toHaveCount(0);
     // « Se connecter · bientôt » tant que le compte n'est pas ouvert.
-    expect(await banner.getByRole("button").allTextContents()).toEqual(["Envoyer", "Salonbientôt", "Sécurité", "Se connecterbientôt"]);
+    expect(await banner.getByRole("button").allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
     await expect(foot(page).getByText("À propos", { exact: true })).toHaveCount(0); // pied B2
     for (const n of ["Langue", "Fichiers"]) await expect(foot(page).getByText(n, { exact: true })).toHaveCount(0); // retirés
     await expect(footLink(page, "Sécurité")).toBeVisible();

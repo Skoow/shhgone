@@ -102,7 +102,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Gérer le salon »).
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
-  const gestion = (await liste.locator("[data-share-card][data-sorte=salon] a[data-room-manage]").getAttribute("href"))!;
+  const gestion = new URL((await liste.locator("[data-share-card][data-sorte=salon] a[data-room-manage]").getAttribute("href"))!, shh.origin).href;
   await liste.close();
   expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
   await bouton(page, "Entrer dans le salon").click();

@@ -37,6 +37,19 @@ const valueOf = async (page: Page, card: ReturnType<typeof linkCard>) => {
   return (await card.locator(".sr-only").first().textContent()) ?? "";
 };
 
+
+/**
+ * Stockage du navigateur (D42-73) : rien dans localStorage ; dans sessionStorage, seulement la
+ * liste « Partages » de cet onglet (clés « shhdrop-partages: »), chiffrée : ni le lien ni le mot de
+ * passe n'y paraissent en clair.
+ */
+async function stockageOnglet(page: import("@playwright/test").Page, ...secrets: string[]): Promise<void> {
+  const st = await page.evaluate(() => ({ local: localStorage.length, cles: Object.keys(sessionStorage), tout: Object.values(sessionStorage).join("\n") }));
+  expect(st.local).toBe(0);
+  for (const k of st.cles) expect(k.startsWith("shhdrop-partages:")).toBe(true);
+  for (const x of secrets) expect(st.tout).not.toContain(x);
+}
+
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
@@ -143,7 +156,7 @@ test.describe("fr-FR", () => {
     expect(body).not.toContain(link);
     expect(body).not.toContain(password);
     expect(await armed(page)).toBe(false);
-    expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+    await stockageOnglet(page, link, password);
   });
 
   test("rien de copié : « Nouveau partage » demande confirmation (texte clair) ; Continuer → composeur vide", async ({ page, shh, context }) => {
@@ -290,7 +303,7 @@ test.describe("fr-FR", () => {
     await expect(pwCard(page).locator(".gsep, .g")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Épeler" })).toHaveCount(0);
     expect(logs.join("\n")).not.toContain(password);
-    expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+    await stockageOnglet(page, password);
     expect(await page.title()).toBe("Lien prêt · Shhgone");
   });
 
