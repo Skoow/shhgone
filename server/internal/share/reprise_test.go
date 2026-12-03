@@ -522,7 +522,9 @@ func TestRepriseOuvertureTerminee(t *testing.T) {
 }
 
 // Pro : 20 ouvertures, toutes lisibles et terminables (maxOpenN valait 10 : les ouvertures 11 à 20
-// étaient consommées puis refusées).
+// étaient consommées puis refusées). Depuis D42-90, plus aucun partage neuf n'a plus de 10
+// ouvertures (ValidateFinalizeTier refuse 11) ; un partage Pro d'avant, à 20 ouvertures (posé ici
+// directement en base), reste lisible jusqu'à sa fin.
 func TestVingtOuvertures(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
@@ -539,7 +541,14 @@ func TestVingtOuvertures(t *testing.T) {
 	}
 	f := fin(id)
 	f.MaxOpens = 20
+	if _, err := s.Finalize(id, f); err != ErrBadRequest {
+		t.Fatal("20 ouvertures acceptées pour un partage neuf (D42-90)", err)
+	}
+	f.MaxOpens = 10
 	if _, err := s.Finalize(id, f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`UPDATE shares SET max_opens=20, opens_left=20 WHERE id=?`, id); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 20; i++ {

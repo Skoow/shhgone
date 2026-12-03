@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -166,9 +165,8 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		fail(w, share.ErrFrozen)
 		return
 	}
-	// D42-86 : offre Plus ou Pro valable d'un pass rattaché au compte (0 : gratuit).
+	// D42-86, D42-87 : offre Plus ou Pro valable d'un pass rattaché au compte (0 : gratuit).
 	var offre int
-	var recharge int64
 	if a.comptes != nil {
 		c, err := sessionCreation(a.comptes, r)
 		if err != nil {
@@ -181,25 +179,26 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			failSalon(w, err)
 			return
 		}
-		offre, recharge = l.Offre, l.Recharge
+		offre = l.Offre
 	}
 	if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 		failSalon(w, err)
 		return
 	}
-	// Quota : compte Plus ou Pro (D42-86), limite du mois de son offre jusqu'à sa remise à neuf
-	// (429 limit, Retry-After jusqu'au jour de la remise à neuf) ; sinon (D42-78) par connexion
-	// et par /48 et, avec un compte, 1 salon par jour et par compte, jusqu'à minuit UTC.
-	rendre := func() { a.lim.RefundSalonCreate(ip, req.Compte) }
-	if offre != 0 {
-		if !a.lim.AllowSalonMois(*req.Compte, offre, recharge) {
-			writeLimit(w, time.Unix(recharge, 0).Sub(a.svc.Now()))
-			return
-		}
-		rendre = func() { a.lim.RefundSalonMois(*req.Compte, recharge) }
-	} else if !a.lim.AllowSalonCreate(ip, req.Compte) {
+	// Quota (D42-87) : la seule limite d'offre est le nombre de salons ouverts à la fois (palier
+	// du compte, vérifié par le gestionnaire : 409 palier). Compte gratuit ou serveur sans
+	// comptes : en plus, la limite anti-robots par connexion et par /48 (429 limit jusqu'à minuit
+	// UTC). Compte Plus ou Pro : identifié et payant, pas de limite du jour (sinon ses 5 ou 10
+	// salons ouverts à la fois ne seraient pas atteignables depuis une connexion).
+	pris := offre == 0
+	if pris && !a.lim.AllowSalonCreate(ip) {
 		writeLimit(w, a.lim.SalonCreateRetry())
 		return
+	}
+	rendre := func() {
+		if pris {
+			a.lim.RefundSalonCreate(ip)
+		}
 	}
 	left, err := a.m.Creer(req)
 	if err != nil {
@@ -415,9 +414,9 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 					return errBadRequest
 				}
 			}
-			// Renouvellement payé (offre du compte ou jeton anonyme) : hors de la limite gratuite
-			// par compte (D42-78), seulement les limites par connexion.
-			if !a.lim.AllowSalonCreate(ip, nil) {
+			// Renouvellement payé (offre du compte ou jeton anonyme) : limites anti-robots par
+			// connexion seulement.
+			if !a.lim.AllowSalonCreate(ip) {
 				return errQuotaSalon
 			}
 			pris = true
@@ -430,7 +429,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	res, err := a.m.Regler(sg, req, avant)
 	if err != nil {
 		if pris {
-			a.lim.RefundSalonCreate(ip, nil) // rien de renouvelé
+			a.lim.RefundSalonCreate(ip) // rien de renouvelé
 		}
 		a.rendreJeton(jp)
 		switch {

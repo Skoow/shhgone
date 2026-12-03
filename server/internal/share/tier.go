@@ -40,14 +40,10 @@ func (t Tier) MaxBucket() int {
 	return Buckets[len(Buckets)-1]
 }
 
-// MaxOpensOf : ouvertures au plus (gratuit 5, Plus 10, Pro 20 ; PAID de web/src/limits.ts).
+// MaxOpensOf : ouvertures au plus, les mêmes pour toutes les formules depuis le 3 décembre
+// (D42-90 : 10 ; avant : gratuit 5, Plus 10, Pro 20). Gardée pour que la borne reste dite par
+// formule si elle changeait un jour.
 func (t Tier) MaxOpensOf() int {
-	switch t {
-	case Plus:
-		return 10
-	case Pro:
-		return 20
-	}
 	return MaxOpens
 }
 

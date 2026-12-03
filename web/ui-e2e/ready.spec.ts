@@ -282,7 +282,8 @@ test.describe("fr-FR", () => {
     await addText(p2, "options");
     if (isMobile) await p2.getByRole("button", { name: /^Options · / }).click(); // téléphone : options en feuille
     await p2.getByRole("radiogroup", { name: "Durée" }).getByRole("radio", { name: /^6\sh$/ }).evaluate((e: HTMLInputElement) => e.click());
-    await p2.getByRole("radiogroup", { name: "Ouvertures" }).getByRole("radio", { name: "3", exact: true }).evaluate((e: HTMLInputElement) => e.click());
+    for (let k = 0; k < 2; k++) await p2.getByRole("group", { name: "Ouvertures" }).getByRole("button", { name: "Augmenter" }).evaluate((e: HTMLButtonElement) => e.click());
+    await expect(p2.getByRole("group", { name: "Ouvertures" }).locator(".value")).toHaveText("3");
     if (isMobile) await p2.keyboard.press("Escape");
     await protectOn(p2); // D42-28 : mot de passe désactivé par défaut
     await sendButton(p2).click();

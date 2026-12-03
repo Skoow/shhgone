@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS_OUVERTS, SALONS_OUVERTS_GRATUIT, SALONS_PAR_JOUR, SALONS_PAR_MOIS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
@@ -13,19 +13,25 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
   it("partages par jour et envois en préparation à la fois, par connexion", () => {
     const lim = go("limits/limits.go");
     expect(/CreatesPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(CREATES_PER_DAY));
-    expect(/SalonCreatesParCompte\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(SALONS_PAR_JOUR));
+    // D42-87 : plus aucune limite de nouveaux salons par compte (ni du jour, ni du mois).
+    expect(lim).not.toMatch(/SalonCreatesParCompte|salonCpt/);
     expect(/CreatesPer48\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(CREATES_PER_DAY_NETWORK));
     expect(/PendingPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(PENDING_MAX));
     expect(/pendingRetry\s*=\s*60 \* time\.Second/.test(lim)).toBe(true); // seuil « en cours » de send.svelte.ts
   });
-  it("D42-86 : salons des offres payantes (par mois, ouverts à la fois)", () => {
-    const mois = go("limits/salons_mois.go");
-    expect(/SalonsParMoisPlus\s*=\s*(\d+)/.exec(mois)?.[1]).toBe(String(SALONS_PAR_MOIS.plus));
-    expect(/SalonsParMoisPro\s*=\s*(\d+)/.exec(mois)?.[1]).toBe(String(SALONS_PAR_MOIS.pro));
+  it("D42-87 : salons ouverts à la fois et places, par offre", () => {
     const p = go("compte/parametres.go");
-    expect(/limitesPlus\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS.plus));
-    expect(/limitesPro\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS.pro));
-    expect(/limitesConfirme\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS_GRATUIT));
+    const lu = (nom: string) => {
+      const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+)`).exec(p);
+      return { ouverts: Number(m?.[1]), places: Number(m?.[2]) };
+    };
+    expect(lu("limitesNeuf")).toEqual(SALONS.free);
+    expect(lu("limitesConfirme")).toEqual(SALONS.free);
+    expect(lu("limitesPlus")).toEqual(SALONS.plus);
+    expect(lu("limitesPro")).toEqual(SALONS.pro);
+    // 10 places au plus : sièges 0 à 9 (salon/api.ts), plafond technique du serveur.
+    expect(/\tnbSieges\s*=\s*(\d+)/.exec(go("salon/salon.go"))?.[1]).toBe("10");
+    for (const f of ["free", "plus", "pro"] as const) expect(SALONS[f].places).toBeLessThanOrEqual(10);
   });
   it("essais de mot de passe", () => {
     expect(/maxAttempts\s*=\s*(\d+)/.exec(service)?.[1]).toBe(String(PW_TRIES));

@@ -12,7 +12,8 @@
 #                    (défaut : 250 Gio, au moins 32 Gio ; README §11)
 #   SHH_UPLOADS_MAX, SHH_DOWNLOADS_MAX, SHH_WATCH_MAX, SHH_WS_MAX, SHH_DISK_OPS_MAX : capacité
 #                    (défaut : calculée d'après GOMEMLIMIT et nofile, README §11)
-#   SHH_SALONS_MAX   salons vivants au plus (défaut : 200 ; 50 proposé pour un usage personnel),
+#   SHH_SALONS_MAX   salons vivants au plus (défaut : 1 000, ramené à ce que la mémoire porte,
+#                    D42-90 ; 50 proposé pour un usage personnel),
 #                    sans effet tant que le salon est désactivé (SHH_SALONS, ci-dessous)
 #   SHH_COMPTES_MAX, SHH_COMPTES_JOUR : compte par passkey (README §12), sans effet tant que le
 #                    compte est désactivé (SHH_COMPTES)
@@ -92,7 +93,8 @@ services:
       # Vérifiée même salon coupé : une valeur refusée (majuscules dans SHH_DOMAIN, par exemple)
       # empêche le serveur de démarrer ET « shhdrop admin » de tourner (deploy/README.md §10).
       SHH_ORIGIN: https://${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
-      SHH_SALONS_MAX: ${SHH_SALONS_MAX:-200}
+      # Vide : 1 000, ramené à ce que GOMEMLIMIT porte (config.SalonsPossibles, D42-90).
+      SHH_SALONS_MAX: ${SHH_SALONS_MAX:-}
       # Salons persistants : clé maîtresse tirée par deploy.sh (secrets_auto), lue en lecture
       # seule ; un arrêt propre range les salons ouverts, le démarrage suivant les reprend.
       SHH_SALONS_CLE_FILE: /run/secrets/shh_salons_cle

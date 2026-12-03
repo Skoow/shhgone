@@ -13,6 +13,9 @@ export const ecouterAutresOnglets = (): (() => void) => () => undefined;
 export const verifierAuRetour = async (): Promise<void> => undefined;
 export const seDeconnecter = async (): Promise<void> => undefined;
 export const Compte = absente;
+export const etatCompte = async (): Promise<never> => {
+  throw new Error("compte_absent");
+};
 export const connecte = (): boolean => false;
 export const ouvertureEnCours = (): boolean => false;
 export const rangerPassDansCompte = async (): Promise<boolean> => false;

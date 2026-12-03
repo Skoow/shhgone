@@ -74,9 +74,10 @@ test("D42-81 : cartes en Go par mois (Plus 100 Go, Pro 300 Go, 20 Go par partage
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   const cle = (x: string) => co.locator(`[data-tier="${x}"] .key`);
-  await expect(cle("plus")).toHaveText(/^100\sGo par mois\s·\s10\sGo par partage\s·\s3\sjours\s·\s10\souvertures$/u);
-  await expect(cle("pro")).toHaveText(/^300\sGo par mois\s·\s20\sGo par partage\s·\s7\sjours\s·\s20\souvertures$/u);
-  await expect(cle("free")).toHaveText(/^2\sGo par partage\s·\s24\sh\s·\s5\souvertures$/u);
+  // D42-90 : ouvertures les mêmes pour toutes (10), dites au comparatif, plus sur les cartes.
+  await expect(cle("plus")).toHaveText(/^100\sGo par mois\s·\s10\sGo par partage\s·\s3\sjours$/u);
+  await expect(cle("pro")).toHaveText(/^300\sGo par mois\s·\s20\sGo par partage\s·\s7\sjours$/u);
+  await expect(cle("free")).toHaveText(/^2\sGo par partage\s·\s24\sh$/u);
   for (const [duree, nom] of [["Un mois", "mois"], ["Un an", "an"]] as const) {
     await co.locator("[data-billing]").getByText(duree, { exact: true }).click();
     // Cartes en défilement horizontal au téléphone : une capture par carte.

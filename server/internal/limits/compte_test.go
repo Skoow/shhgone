@@ -226,7 +226,7 @@ func TestAllowBannir(t *testing.T) {
 // mapsCompte : les compteurs du compte, par nom de champ ; tout champ ajouté au Limiter sans
 // être listé ici fait échouer TestLimitesCompteOublieesALaRotation (-1).
 var mapsCompte = []string{"insc64", "insc48", "inscD64", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
-	"pseudoCpt", "cnx64", "salonCpt"}
+	"pseudoCpt", "cnx64"}
 
 func compteMaps(l *Limiter) map[string]int {
 	v := reflect.ValueOf(l).Elem()
@@ -259,8 +259,6 @@ func remplir(l *Limiter) {
 	l.NoterEchecConnexion(a)
 	l.AllowRecup(a)
 	l.AllowEcritureCoffre(hDe("a"))
-	hs := hDe("s")
-	l.AllowSalonCreate(a, &hs)
 	l.AllowPseudoVerifier([]byte("etape"))
 	l.AllowConnexionDebut(a)
 	l.AllowBannir()
@@ -284,7 +282,7 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 	// À l'heure suivante : les compteurs de l'heure sont vides, ceux du jour restent.
 	now = t0.Add(time.Hour)
 	l.AllowBannir() // déclenche la rotation
-	jour := map[string]bool{"insc64": true, "insc48": true, "salonCpt": true}
+	jour := map[string]bool{"insc64": true, "insc48": true}
 	for n, v := range compteMaps(l) {
 		if !jour[n] && v != 0 {
 			t.Errorf("%s non vidé à l'heure suivante (%d)", n, v)
@@ -326,7 +324,6 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowEcritureCoffre(h)
 	l.AllowAjoutPasskey(h)
 	l.AllowPseudoVerifier(h[:])
-	l.AllowSalonCreate(a, &h)
 	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::"}
 	v := reflect.ValueOf(l).Elem()
 	for _, n := range mapsCompte {

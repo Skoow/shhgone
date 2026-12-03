@@ -1,5 +1,5 @@
 // Nom du salon (D42-69), salons rejoints dans « Salons » (retour d'un clic) et verrou de
-// « Salons » (D42-70), pages /shares et /rooms revues le 3 décembre (état vide, onglets,
+// « Salons » (D42-70 ; réglé dans Paramètres depuis D42-88), pages /shares et /rooms revues le 3 décembre (état vide, onglets,
 // dates, boutons). Vrai binaire Go (SHH_SALONS=1, SHH_COMPTES=1), site avec compte
 // (comptes-site.ts), comme salon4.spec.ts. La créatrice sur ordinateur (avec compte, passkey de
 // l'authentificateur virtuel), un membre sur téléphone (avec compte : « Salons » n'existe qu'avec
@@ -218,23 +218,24 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(sA.getByRole("link", { name: "Gérer le salon", exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    // --- Verrou de Salons (membre, téléphone) -------------------------------------------------
+    // --- Verrou (D42-88 : réglé dans Paramètres ; « Salons » protégé) (membre, téléphone) ---------
     await pageB.goto(shh.origin + "/rooms");
-    await expect(pageB.locator("[data-lock-row=inactif]")).toBeVisible();
-    await pageB.locator("[data-lock-activate]").click();
-    await expect(pageB.locator("[data-lock-setup]")).toContainText("10 000 codes");
-    await pageB.locator("[data-lock-new] input, input[data-lock-new]").fill("2580");
-    await pageB.locator("[data-lock-new2] input, input[data-lock-new2]").fill("2581");
+    await expect(pageB.locator("[data-lock-setup], [data-lock-screen], [data-lock-row]")).toHaveCount(0); // plus aucun réglage ici
+    await pageB.goto(shh.origin + "/account");
+    const reglage = pageB.locator("[data-lock-settings]");
+    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
+    await reglage.getByRole("switch", { name: "Verrou", exact: true }).click();
+    await pageB.locator("input[data-lock-new]").fill("2580");
+    await pageB.locator("input[data-lock-new2]").fill("2581");
     await pageB.locator("[data-lock-save]").click();
     await expect(pageB.locator("[data-lock-setup]")).toContainText("Les deux codes ne sont pas les mêmes");
-    await pageB.locator("[data-lock-new2] input, input[data-lock-new2]").fill("2580");
+    await pageB.locator("input[data-lock-new2]").fill("2580");
     await pageB.locator("[data-lock-save]").click();
-    await expect(pageB.locator("[data-lock-row=ouvert]")).toBeVisible({ timeout: 30_000 });
-    await expect(cartes(pageB)).toHaveCount(1);
-    await photo(pageB, "verrou-ouvert-tel");
-    // Rechargement : verrouillé ; liste et retour d'un clic cachés.
-    await pageB.reload();
-    await expect(pageB.getByRole("heading", { name: "La liste des salons est verrouillée" })).toBeVisible();
+    await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
+    await expect(pageB.locator("[data-lock-page=salons] [role=switch]")).toHaveAttribute("aria-checked", "true");
+    await pageB.goto(shh.origin + "/rooms");
+    // Rechargement (goto) : verrouillé ; seulement l'écran compact, ni liste ni retour d'un clic.
+    await expect(pageB.locator("[data-lock-screen=salons]")).toBeVisible();
     await expect(cartes(pageB)).toHaveCount(0);
     await expect(pageB.locator("main")).not.toContainText(nom2);
     expect(await axe(pageB)).toEqual([]);
@@ -243,21 +244,25 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await pageB.goto(lien);
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
     await pageB.goto(shh.origin + "/rooms");
-    const code = pageB.locator("input[data-lock-code], [data-lock-code] input");
+    const code = pageB.locator("input[data-lock-code]");
     await code.fill("1111");
     await pageB.locator("[data-lock-unlock]").click();
-    await expect(pageB.locator("[data-rooms-locked]")).toContainText("Code incorrect. Encore 4 essais avant une attente.");
+    await expect(pageB.locator("[data-lock-screen=salons]")).toContainText("Code incorrect. Encore 4 essais avant une attente.");
     await photo(pageB, "verrou-mauvais-code-tel");
     await code.fill("2580");
     await pageB.locator("[data-lock-unlock]").click();
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
-    // Retirer le verrou : code demandé.
-    await pageB.locator("[data-lock-disable]").click();
-    await pageB.locator("input[data-lock-code], [data-lock-code] input").fill("2580");
+    // Retirer le verrou (Paramètres) : code demandé.
+    await pageB.evaluate(() => {
+      history.pushState(null, "", "/account");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await reglage.getByRole("switch", { name: "Verrou", exact: true }).click();
+    await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("2580");
     await pageB.locator("[data-lock-remove-ok]").click();
-    await expect(pageB.locator("[data-lock-row=inactif]")).toBeVisible({ timeout: 30_000 });
-    await pageB.reload();
+    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif", { timeout: 30_000 });
+    await pageB.goto(shh.origin + "/rooms");
     await expect(cartes(pageB)).toHaveCount(1);
 
     // --- Se déconnecter (D42-73) : plus aucun salon sur l'appareil ; reconnexion : il revient -----

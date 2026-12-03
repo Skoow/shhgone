@@ -46,10 +46,20 @@ const AV = vi.hoisted(() => ({ reencoder: vi.fn() }));
 vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }));
 const { CompteError, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, salonsJour: 1, offre: 0, salonsMois: null };
+// Verrou (D42-88) : réglage lu dans les listes du compte (en mémoire ici), dérivation du code par
+// SHA-256 (Argon2id est éprouvé par storage/verrou.test.ts).
+const { configurerPartages } = await import("../../storage/partages.svelte");
+const { memoryBackend } = await import("../../storage/idb");
+const V = await import("../../salon/verrou.svelte");
+const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, offre: 0 };
 
 beforeEach(() => {
   setLang("fr");
+  configurerPartages(memoryBackend());
+  const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
+  const e = (x: string) => new TextEncoder().encode(x);
+  V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
+  V.verrouiller();
   for (const f of [...Object.values(C), ...Object.values(AV), ...Object.values(J)]) f.mockReset();
   J.freeDayToday.mockResolvedValue({ octets: 3 * 1024 ** 3, creations: 2 });
   C.goDuCompte.mockResolvedValue(null);
@@ -85,7 +95,7 @@ describe("page Compte : une seule page, sans doublon", () => {
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
     // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
-    expect(titres).toEqual(["Profil", "Mes capacités", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect(titres).toEqual(["Profil", "Mes capacités", "Verrou", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
@@ -143,9 +153,9 @@ describe("carte « Votre compte »", () => {
   });
 
   it("palier confirmé ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
-    C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 3, places: 10, heures: 24 } });
+    C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 5, places: 10, heures: 24 } });
     await monter(Compte);
-    expect(texte()).toContain("Confirmé : 3 salons à la fois, 10 places.");
+    expect(document.querySelector("[data-carte-salons]")!.textContent).toBe("Salons\u202f: 5\u202fouverts à la fois, 10\u202fplaces.");
     expect(texte()).not.toMatch(/banni|ne peut plus créer de salon/i);
   });
 });
@@ -185,93 +195,106 @@ describe("carte « Votre compte » : offre", () => {
   });
 });
 
-describe("Mes capacités (D42-82, cadrans D42-84)", () => {
+describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
   const AB = (o: object = {}) => ({ id: "p1", offre: "pro", fin: "2027-12-27", offert: false, ...o });
   const cap = (id: string) => document.querySelector(`[data-cap="${id}"]`);
   const val = (id: string) => cap(id)?.querySelector("[data-cap-val]")?.textContent?.replace(/\s+/g, " ").trim();
-  const cadran = (id: string) => document.querySelector(`[data-cadran="${id}"]`);
+  const cadran = (id: string) => document.querySelector(`#sec-capacites ~ * [data-cadran="${id}"], [data-capacites] [data-cadran="${id}"]`);
   const meter = (id: string) => cadran(id)?.querySelector('[role="meter"]');
   const centre = (id: string) => cadran(id)?.querySelector("[data-cadran-reste]")?.textContent?.replace(/\s+/g, " ").trim();
   const det = (id: string) => [...(cadran(id)?.querySelectorAll(".det") ?? [])].map((e) => e.textContent!.replace(/\s+/g, " ").trim());
-  const cadrans = () => [...document.querySelectorAll("[data-cadran]")].map((e) => e.getAttribute("data-cadran"));
+  const cadrans = () => [...document.querySelectorAll("[data-capacites] [data-cadran]")].map((e) => e.getAttribute("data-cadran"));
   const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
 
-  it("Gratuit : un cadran par limite qui se consomme (utilisé, reste, limite, retour), limites fixes en pastilles ; pas de Go", async () => {
+  it("Gratuit : deux cadrans (partages du jour, salons ouverts) qui montrent ce qui RESTE ; pastilles ; comparatif replié ; jamais d'octets bruts", async () => {
     await monter(Compte);
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
-    expect(cadrans()).toEqual(["partages", "octets", "salons-jour", "salons"]);
-    expect(pastilles()).toEqual(["taille", "duree", "ouvertures", "elements", "places", "salon-duree", "appels", "renouveler"]);
-    // Partages : 2 restants sur 3 → 1 utilisé ; meter nommé, valeur = utilisé.
+    expect(cadrans()).toEqual(["partages", "salons"]);
+    expect(pastilles()).toEqual(["taille", "duree", "ouvertures", "places", "appels"]);
+    // Partages : 2 restants sur 3 ; meter nommé, valeur = reste.
     expect(centre("partages")).toBe("2");
-    expect(det("partages")[0]).toBe("1 utilisés sur 3");
+    expect(det("partages")[0]).toBe("1 utilisé sur 3");
     expect(det("partages")[1]).toMatch(/^De nouveau à \d{1,2}\sh\s\d\d$/u);
     const m = meter("partages")!;
-    expect(m.getAttribute("aria-valuenow")).toBe("1");
+    expect(m.getAttribute("aria-valuenow")).toBe("2");
+    expect(m.getAttribute("aria-valuemin")).toBe("0");
     expect(m.getAttribute("aria-valuemax")).toBe("3");
-    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Partages gratuits du jour : encore 2 sur 3\. De nouveau à /u);
-    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Partages gratuits du jour");
-    expect(centre("octets")).toBe("3 Go");
-    expect(det("octets")[0]).toBe("3 utilisés sur 6 Go".replace("3 utilisés", det("octets")[0]!.split(" utilisés")[0]! + " utilisés"));
-    expect(centre("salons-jour")).toBe("1");
-    // 1 salon ouvert sur 1 : plein (alerte).
+    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Partages du jour : encore 2 sur 3\. De nouveau à /u);
+    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Partages du jour");
+    expect(cadran("partages")!.getAttribute("data-niveau")).toBe("normal");
+    // Salons : 1 ouvert sur 1 → reste 0, épuisé.
     expect(centre("salons")).toBe("0");
-    expect(cadran("salons")!.classList.contains("plein")).toBe(true);
+    expect(det("salons")).toEqual(["1 ouvert sur 1"]);
+    expect(cadran("salons")!.getAttribute("data-niveau")).toBe("epuise");
     expect(val("taille")).toBe("2 Go");
     expect(val("duree")).toMatch(/^24\sh$/u);
-    expect(val("ouvertures")).toBe("5");
-    expect(val("elements")).toBe("200");
+    expect(val("ouvertures")).toBe("10"); // D42-90
     expect(val("places")).toBe("4");
     expect(val("appels")).toBe("2 min par appel");
-    expect(val("renouveler")).toBe("Non inclus");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
-    // Aucun long texte : ni l'ancienne introduction ni la note sur l'anonymat.
-    expect(document.querySelector("#sec-capacites")?.closest("section")?.textContent).not.toContain("UTC");
+    // Plus de compteurs retirés (D42-87) : ni données du jour, ni nouveaux salons par jour ou par mois.
+    const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
+    expect(sec).not.toMatch(/octets|Données du jour|salons du mois|nouveaux salons|UTC/iu);
+    expect(sec).not.toMatch(/\d{7,}/u);
     // Comparaison discrète, fermée.
     const cmp = document.querySelector<HTMLDetailsElement>("[data-cap-cmp]")!;
     expect(cmp.open).toBe(false);
+    expect(cmp.querySelector("summary")!.textContent).toBe("Comparer Gratuit, Plus et Pro");
     expect(cmp.querySelectorAll("thead th")).toHaveLength(3);
+    expect([...cmp.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent!.replace(/\s+/g, " ").trim()))).toEqual([
+      ["Partages", "3 partages par jour", "100 Go par mois", "300 Go par mois"],
+      ["Taille par partage", "2 Go", "10 Go", "20 Go"],
+      ["Durée au plus", "24 h", "3 jours", "7 jours"],
+      ["Ouvertures au plus", "10", "10", "10"],
+      ["Salons ouverts à la fois", "1", "5", "10"],
+      ["Places par salon", "4", "10", "10"],
+      ["Appels audio et vidéo", "2 min par appel", "Sans limite", "Sans limite"],
+    ]);
     expect(C.goDuCompte).not.toHaveBeenCalled();
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
   });
 
-  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête), salons du mois lus au serveur ; partages épuisés : en alerte", async () => {
+  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête) et salons ouverts lus au serveur ; pas de partages du jour", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
     C.goDuCompte.mockResolvedValue({ reste: 2170, recharge: "2027-01-03", prochaine: "2027-01-03" });
-    C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2, salonsMois: { reste: 190, max: 200, recharge: "2027-01-03" } });
-    J.freeDayToday.mockResolvedValue({ octets: 0, creations: 0 });
+    C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
     await monter(Compte);
     await attendre();
-    expect(cadrans()).toEqual(["go", "partages", "octets", "salons-mois", "salons"]);
+    expect(cadrans()).toEqual(["go", "salons"]);
     expect(centre("go")).toBe("211,9");
     expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Remis à neuf le 3 janv."]);
     expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Remis à neuf le 3 janv.");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
-    expect(centre("salons-mois")).toBe("190");
-    expect(det("salons-mois")).toEqual(["10 utilisés sur 200", "Remis à neuf le 3 janv."]);
     expect(centre("salons")).toBe("9");
+    expect(det("salons")).toEqual(["1 ouvert sur 10"]);
+    expect(cadran("salons")!.getAttribute("data-niveau")).toBe("normal");
     expect(val("taille")).toBe("20 Go");
-    expect(val("ouvertures")).toBe("20");
+    expect(val("ouvertures")).toBe("10");
     expect(val("duree")).toMatch(/^7\sjours$/u);
+    expect(val("places")).toBe("10");
     expect(val("appels")).toBe("Sans limite");
-    expect(val("renouveler")).toBe("Inclus");
-    expect(cadran("partages")!.classList.contains("plein")).toBe(true);
     expect(document.querySelector("[data-cap-go-note]")!.textContent).toBe("Go restants estimés sur cet appareil.");
+    expect(J.freeDayToday).not.toHaveBeenCalled();
   });
 
-  it("restes inconnus (serveur plus ancien, état jamais lu) : « — » et la limite seule, dite", async () => {
+  it("restes inconnus : « — » et la limite seule, dite ; arc vide, sans valeur", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "plus" })]);
-    J.freeDayToday.mockResolvedValue(null);
-    C.etatCompte.mockResolvedValue({ ...ETAT, salonsJour: null });
     await monter(Compte);
     await attendre();
     expect(centre("go")).toBe("—");
     expect(det("go")).toEqual(["Limite : 100 Go"]);
     expect(meter("go")!.hasAttribute("aria-valuenow")).toBe(false);
     expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 100 Go.");
-    expect(centre("partages")).toBe("—");
-    expect(centre("salons-jour")).toBe("—");
+    expect(cadran("go")!.getAttribute("data-niveau")).toBe("inconnu");
     expect(val("taille")).toBe("10 Go");
+    demonter();
+    C.offresDuCompte.mockResolvedValue([]);
+    J.freeDayToday.mockResolvedValue(null);
+    await monter(Compte);
+    await attendre();
+    expect(centre("partages")).toBe("—");
+    expect(det("partages")).toEqual(["Limite : 3"]);
   });
 
   it("anglais", async () => {
@@ -279,8 +302,105 @@ describe("Mes capacités (D42-82, cadrans D42-84)", () => {
     await monter(Compte);
     await attendre();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
-    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Today's free shares: 2 left of 3\. Again at /u);
+    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Shares today: 2 left of 3\. Again at /u);
     expect(det("partages")[0]).toBe("1 used of 3");
+  });
+});
+
+// Verrou (D42-88) : réglé seulement ici ; un interrupteur ; activé : code (deux fois), puis
+// « Protéger : Paramètres / Salons / Partages » ; aucun texte explicatif.
+describe("Verrou", () => {
+  const sec = () => document.querySelector("[data-lock-settings]")!;
+  const sw = (root: ParentNode) => root.querySelector<HTMLElement>("[role=switch]")!;
+  const champ = (sel: string, v: string) => {
+    const i = document.querySelector<HTMLInputElement>(`input${sel}`)!;
+    i.value = v;
+    i.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const activer = async (a = "2468", b = a) => {
+    sw(sec()).click();
+    await attendre();
+    champ("[data-lock-new]", a);
+    champ("[data-lock-new2]", b);
+    document.querySelector<HTMLElement>("[data-lock-save]")!.click();
+    await attendre();
+  };
+
+  it("désactivé : un interrupteur seul ; activé : code confirmé puis les trois pages, toutes protégées ; aucun texte explicatif", async () => {
+    await monter(Compte);
+    await attendre();
+    expect(sec().getAttribute("data-lock-settings")).toBe("inactif");
+    expect(sw(sec()).getAttribute("aria-checked")).toBe("false");
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou");
+    // Codes différents, puis trop courts : erreurs seulement.
+    await activer("2468", "2469");
+    expect(texte()).toContain("Les deux codes ne sont pas les mêmes.");
+    expect(V.verrou.statut).toBe("inactif");
+    champ("[data-lock-new]", "12");
+    champ("[data-lock-new2]", "12");
+    document.querySelector<HTMLElement>("[data-lock-save]")!.click();
+    await attendre();
+    expect(texte()).toContain("Le code compte 4 chiffres.");
+    champ("[data-lock-new]", "2468");
+    champ("[data-lock-new2]", "2468");
+    document.querySelector<HTMLElement>("[data-lock-save]")!.click();
+    await attendre();
+    expect(V.verrou.statut).toBe("ouvert");
+    expect(sw(sec()).getAttribute("aria-checked")).toBe("true");
+    const pages = [...document.querySelectorAll("[data-lock-page]")];
+    expect(pages.map((p) => p.getAttribute("data-lock-page"))).toEqual(["parametres", "salons", "partages"]);
+    expect(pages.map((p) => sw(p).getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
+    expect(document.querySelector("[data-lock-pages] legend")!.textContent).toBe("Protéger");
+    // Ni phrase d'explication, ni code affiché.
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou Protéger Paramètres Salons Partages");
+    expect(document.body.innerHTML).not.toContain("2468");
+    // « Partages » non protégé.
+    sw(document.querySelector("[data-lock-page=partages]")!).click();
+    await attendre();
+    expect(V.verrou.pages).toEqual({ parametres: true, salons: true, partages: false });
+  });
+
+  it("Paramètres protégé, verrou fermé : seulement l'écran de déverrouillage ; le code rouvre la page", async () => {
+    await monter(Compte);
+    await attendre();
+    await activer();
+    demonter();
+    V.verrouiller();
+    await monter(Compte);
+    await attendre();
+    expect(document.querySelector("[data-lock-screen=parametres]")).not.toBeNull();
+    expect(document.querySelectorAll("h2")).toHaveLength(1);
+    expect(texte()).not.toMatch(/Mes capacités|Appareils et passkeys|Lea/u);
+    champ("[data-lock-code]", "1111");
+    document.querySelector<HTMLElement>("[data-lock-unlock]")!.click();
+    await attendre();
+    expect(texte()).toContain("Code incorrect");
+    champ("[data-lock-code]", "2468");
+    document.querySelector<HTMLElement>("[data-lock-unlock]")!.click();
+    await attendre();
+    expect(document.querySelector("[data-lock-screen]")).toBeNull();
+    expect(texte()).toContain("Mes capacités");
+  });
+
+  it("Paramètres non protégé, verrou fermé : la page s'affiche ; le réglage du verrou demande le code", async () => {
+    await monter(Compte);
+    await attendre();
+    await activer();
+    sw(document.querySelector("[data-lock-page=parametres]")!).click();
+    await attendre();
+    V.verrouiller();
+    await attendre();
+    expect(texte()).toContain("Mes capacités");
+    expect(sec().querySelector("[data-lock-screen=reglage]")).not.toBeNull();
+    expect(sec().querySelector("[data-lock-pages]")).toBeNull();
+    // Retirer le verrou : le code d'abord.
+    sw(sec()).click();
+    await attendre();
+    champ("[data-lock-code]", "2468");
+    document.querySelector<HTMLElement>("[data-lock-remove-ok]")!.click();
+    await attendre();
+    expect(V.verrou.statut).toBe("inactif");
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou");
   });
 });
 

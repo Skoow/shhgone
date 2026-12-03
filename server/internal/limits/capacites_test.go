@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// D42-82 (« Mes capacités ») : CreationsLeft et SalonsLeft lisent les mêmes compteurs que la
+// D42-82 (« Mes capacités ») : CreationsLeft lit les mêmes compteurs que la
 // création, sans rien compter ; ils suivent les créations et repartent à minuit UTC.
 func TestCreationsLeft(t *testing.T) {
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
@@ -41,37 +41,5 @@ func TestCreationsLeft(t *testing.T) {
 	now = time.Date(2026, 12, 4, 0, 0, 1, 0, time.UTC)
 	if got := l.CreationsLeft(a); got != CreatesPer64 {
 		t.Fatalf("lendemain : %d", got)
-	}
-}
-
-func TestSalonsLeft(t *testing.T) {
-	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
-	l := newLim(&now)
-	a := ip("2001:db8:8:1::1")
-	h1, h2 := [16]byte{1}, [16]byte{2}
-	if l.SalonsLeft(a, h1) != SalonCreatesParCompte || l.SalonsLeft(a, h1) != 1 {
-		t.Fatal("au départ : 1 salon")
-	}
-	if !l.AllowSalonCreate(a, &h1) {
-		t.Fatal("création refusée")
-	}
-	if l.SalonsLeft(a, h1) != 0 || l.SalonsLeft(ip("198.51.100.4"), h1) != 0 {
-		t.Fatal("compte : plus aucun salon aujourd'hui, quelle que soit la connexion")
-	}
-	if l.SalonsLeft(a, h2) != 1 {
-		t.Fatal("autre compte : le sien")
-	}
-	// Connexion pleine (renouvellements) : 0 même pour un compte neuf.
-	for i := 0; i < SalonCreatesPer64-1; i++ {
-		if !l.AllowSalonCreate(a, nil) {
-			t.Fatal("renouvellement", i)
-		}
-	}
-	if l.SalonsLeft(a, h2) != 0 {
-		t.Fatal("connexion pleine : 0")
-	}
-	now = time.Date(2026, 12, 4, 0, 0, 1, 0, time.UTC)
-	if l.SalonsLeft(a, h1) != 1 {
-		t.Fatal("lendemain : 1")
 	}
 }

@@ -77,8 +77,8 @@ func TestFormules(t *testing.T) {
 		ttl, opens int
 		t          Tier
 		ok         bool
-	}{{24, 5, Gratuit, true}, {48, 5, Gratuit, false}, {24, 6, Gratuit, false}, {72, 10, Plus, true}, {168, 10, Plus, false},
-		{48, 11, Plus, false}, {168, 20, Pro, true}, {168, 21, Pro, false}, {96, 1, Pro, false}} {
+	}{{24, 10, Gratuit, true}, {48, 5, Gratuit, false}, {24, 11, Gratuit, false}, {72, 10, Plus, true}, {168, 10, Plus, false},
+		{48, 11, Plus, false}, {168, 10, Pro, true}, {168, 11, Pro, false}, {168, 20, Pro, false}, {96, 1, Pro, false}} {
 		r := ok
 		r.TTLHours, r.MaxOpens = c.ttl, c.opens
 		if (ValidateFinalizeTier(r, c.t) == nil) != c.ok {

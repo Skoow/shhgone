@@ -126,12 +126,12 @@ describe("Home (UI §9.1)", () => {
     const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
     expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans compte");
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Inclus", "Taille par partage", "Durée au plus", "Ouvertures au plus", "Appels audio et vidéo"]);
+    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Inclus", "Taille par partage", "Durée au plus", "Appels audio et vidéo"]); // D42-90 : plus d'ouvertures (10 pour toutes)
     // D42-81 : Go par mois pour les offres payantes, partages par jour en gratuit.
     expect(norm(card("pro").querySelectorAll(".dv")[0]!.textContent)).toBe(`${PAID.pro.goMois} Go par mois`);
     expect(norm(card("plus").querySelectorAll(".dv")[0]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);
     expect(norm(card("free").querySelectorAll(".dv")[0]!.textContent)).toBe("3 partages par jour");
-    expect(norm(card("pro").querySelectorAll(".dv")[3]!.textContent)).toBe(String(PAID.pro.opens));
+    expect(card("pro").textContent).not.toMatch(/ouverture/iu);
     // Appels (D42-66) : 2 min par appel en gratuit, sans limite avec Plus et Pro.
     expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel");
     for (const x of ["plus", "pro"]) expect(norm(card(x).querySelector("[data-calls] .dv")!.textContent)).toBe("Sans limite");

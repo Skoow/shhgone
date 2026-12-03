@@ -245,8 +245,8 @@ describe("Partages", () => {
     expect(cartes()).toHaveLength(2);
     const admin = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
     expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
-    // Verrou : réglage présent, désactivé par défaut.
-    expect(document.querySelector("[data-lock-row=inactif]")!.textContent).toContain("Verrouiller la liste des salons");
+    // Verrou (D42-88) : plus aucun réglage ici (seulement dans Paramètres).
+    expect(document.querySelector("[data-lock-setup], [data-lock-pages], [data-lock-screen]")).toBeNull();
   });
 
   it("Salons verrouillé : ni liste, ni onglets, ni retour ; écran du code", async () => {
@@ -260,7 +260,7 @@ describe("Partages", () => {
     expect(await V.activer("2580", false)).toBe("ok");
     V.verrouiller();
     await page("salon");
-    expect(document.querySelector("[data-rooms-locked]")).not.toBeNull();
+    expect(document.querySelector("[data-lock-screen=salons]")).not.toBeNull();
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
@@ -349,8 +349,9 @@ describe("Reçus (D42-75)", () => {
     expect(c!.querySelector("[data-recu-open]")).toBeNull();
   });
 
-  // D42-79 : « Verrouiller aussi Reçus » (même verrou que Salons, désactivé par défaut).
-  it("verrou des Reçus : désactivé par défaut ; mis, verrou fermé : ni cartes, ni « Rouvrir », ni nombre ; le même code rouvre Salons et Reçus", async () => {
+  // D42-88 : une page protégée et le verrou fermé : seulement l'écran de déverrouillage ; un seul
+  // déverrouillage pour toutes les pages ; une page non protégée reste visible verrou fermé.
+  it("verrou par page : Partages protégé → seulement l'écran (ni cartes, ni « Rouvrir », ni nombre) ; Salons non protégé → visible ; le code rouvre tout", async () => {
     const { memoriserRecu, memoriserSalon } = await import("../storage/partages.svelte");
     const V = await import("../salon/verrou.svelte");
     const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
@@ -359,57 +360,46 @@ describe("Reçus (D42-75)", () => {
     await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: Date.now() + 7200_000, restantes: 2 });
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
     await V.chargerVerrou();
-    // Sans verrou : réglage proposé dans « Reçus », la liste reste visible.
+    // Sans verrou : aucun réglage sur cette page, la liste est visible.
     await page();
     await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
-    expect(document.querySelector("[data-lock-recus=off]")!.textContent).toContain("Verrouiller la liste des reçus");
+    expect(document.querySelector("[data-lock-screen], [data-lock-setup]")).toBeNull();
     expect(cartes()).toHaveLength(1);
-    // Verrou de Salons mis : « Reçus » reste visible tant que le réglage n'est pas mis.
+    // Verrou activé (les trois pages protégées), puis Salons retiré ; fermé.
     expect(await V.activer("2580", false)).toBe("ok");
+    expect(await V.protegerPage("salons", false)).toBe(true);
     V.verrouiller();
     await settle();
-    expect(cartes()).toHaveLength(1);
-    expect(document.querySelector("[data-lock-recus-on]")).not.toBeNull();
-    // « Verrouiller aussi Reçus » : masqués tout de suite (verrou fermé).
-    await click(document.querySelector<HTMLElement>("[data-lock-recus-on]")!);
-    expect(V.verrou.recus).toBe(true);
-    expect(document.querySelector("[data-recus-locked]")).not.toBeNull();
+    expect(document.querySelector("[data-lock-screen=partages]")).not.toBeNull();
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-recu-open]")).toBeNull();
+    expect(document.querySelector("[data-vue]")).toBeNull();
     expect(texte()).not.toContain("Photos de Lou");
+    expect(texte()).not.toContain("Verrouiller");
     expect(document.body.innerHTML).not.toContain("k".repeat(43));
-    expect(document.querySelector("[data-vue=recu]")!.textContent!.trim()).toBe("Reçus");
-    expect(texte()).toContain("La liste des reçus est verrouillée");
-    // « Envoyés » reste visible.
-    await click(document.querySelector<HTMLElement>("[data-vue=envoi]")!);
-    expect(document.querySelector("[data-recus-locked]")).toBeNull();
-    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
-    // Mauvais code : refusé ; bon code : la liste revient.
-    const champ = document.querySelector<HTMLInputElement>("[data-recus-locked] input")!;
+    // Mauvais code : refusé ; bon code : la page revient.
+    const champ = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
     champ.value = "1111";
     champ.dispatchEvent(new Event("input", { bubbles: true }));
     await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
     expect(cartes()).toEqual([]);
     expect(texte()).toContain("Code incorrect");
-    const champ2 = document.querySelector<HTMLInputElement>("[data-recus-locked] input")!;
+    const champ2 = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
     champ2.value = "2580";
     champ2.dispatchEvent(new Event("input", { bubbles: true }));
     await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
     expect(V.verrou.statut).toBe("ouvert");
+    expect(document.querySelector("[data-lock-screen]")).toBeNull();
+    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
     expect(cartes()).toHaveLength(1);
     expect(document.querySelector("[data-vue=recu]")!.textContent!.trim()).toBe("Reçus (1)");
-    expect(document.querySelector("[data-lock-recus=on]")).not.toBeNull();
-    // Le même déverrouillage vaut pour Salons.
+    // Salons, non protégé : visible même verrou fermé.
+    V.verrouiller();
     if (app) void svelte.unmount(app);
     document.body.innerHTML = "";
     await page("salon");
-    expect(document.querySelector("[data-rooms-locked]")).toBeNull();
+    expect(document.querySelector("[data-lock-screen]")).toBeNull();
     expect(cartes()).toHaveLength(1);
-    // Réglage dans Salons : interrupteur « Verrouiller aussi « Reçus » », mis.
-    const sw = document.querySelector<HTMLElement>("[data-lock-recus-switch] [role=switch]")!;
-    expect(sw.getAttribute("aria-checked")).toBe("true");
-    await click(sw);
-    expect(V.verrou.recus).toBe(false);
   });
 });
 

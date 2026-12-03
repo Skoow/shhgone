@@ -154,10 +154,16 @@ describe("verrou de Salons", () => {
     expect(lireEtat(null)).toBeNull();
     expect(lireEtat({ v: 2 })).toBeNull();
     expect(lireEtat({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: -1, attenteJusqua: 0 })).toBeNull();
-    expect(lireEtat({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0, bio: { id: 1 } })).toEqual({ v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0 });
-    // « Verrouiller aussi Reçus » (D42-79) : seulement `true` ; absent (verrous d'avant) ou autre valeur : non.
+    // Verrou d'avant D42-88 (sans `pages`) : Salons protégé, Partages seulement si « Reçus » était verrouillé (`true`).
     const base = { v: 1, sel: "x", code: { iv: "a", ct: "b" }, echecs: 0, attenteJusqua: 0 };
-    expect(lireEtat({ ...base, recus: true })).toEqual({ ...base, recus: true });
-    for (const recus of [false, 1, "oui", null]) expect(lireEtat({ ...base, recus })).toEqual(base);
+    const ancien = { parametres: false, salons: true, partages: false };
+    expect(lireEtat({ ...base, bio: { id: 1 } })).toEqual({ ...base, pages: ancien });
+    expect(lireEtat({ ...base, recus: true })).toEqual({ ...base, pages: { ...ancien, partages: true } });
+    for (const recus of [false, 1, "oui", null]) expect(lireEtat({ ...base, recus })).toEqual({ ...base, pages: ancien });
+    // D42-88 : `pages` relu tel quel ; mal formé : tout protégé (jamais moins).
+    const p = { parametres: true, salons: false, partages: true };
+    expect(lireEtat({ ...base, pages: p, recus: false })).toEqual({ ...base, pages: p });
+    for (const pages of [null, 1, { parametres: true }, { parametres: 1, salons: false, partages: false }])
+      expect(lireEtat({ ...base, pages })).toEqual({ ...base, pages: { parametres: true, salons: true, partages: true } });
   });
 });

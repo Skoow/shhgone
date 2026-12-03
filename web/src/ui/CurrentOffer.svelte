@@ -9,8 +9,12 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { limitesDe, type Formule } from "../limits";
   import { ArrowRight } from "./Icon";
+  import Cadran from "./Cadran.svelte";
+  import type { CadranDonnees } from "./capacites";
 
-  let { newTab = false, formule = "free" }: { newTab?: boolean; formule?: Formule } = $props();
+  // D42-89 : `cadran` (page d'envoi) : petit cadran de ce qui reste (partages du jour ou Go du
+  // mois), à gauche du cadre, discret ; absent ailleurs.
+  let { newTab = false, formule = "free", cadran = null }: { newTab?: boolean; formule?: Formule; cadran?: CadranDonnees | null } = $props();
   const lang = $derived(getLang());
   const lim = $derived(limitesDe(formule));
   const limits = $derived([formatBytes(lim.contentMax, lang), formatDuration(Math.max(...lim.ttlHours) * 3600, lang), t("options.opens.count", { n: lim.maxOpens })]);
@@ -18,9 +22,13 @@
   const uid = $props.id();
 </script>
 
-<section class="cur" aria-labelledby="{uid}-t" data-current-offer>
+<section class={["cur", cadran && "avec-cadran"]} aria-labelledby="{uid}-t" data-current-offer>
+  {#if cadran}
+    <div class="cad" data-envoi-cadran={cadran.id}><Cadran mini id={cadran.id} lib={cadran.lib} reste={cadran.reste} max={cadran.max} texteReste={cadran.texteReste} unite={cadran.unite} details={cadran.details} texte={cadran.texte} /></div>
+  {/if}
   <p class="nm" id="{uid}-t"><span class="k">{t("offers.current")}</span> <b>{nom}</b></p>
   <p class="lim num">{limits.join(" · ")}</p>
+  {#if cadran}<p class="cl num" aria-hidden="true">{cadran.lib}{#if cadran.details[0]} · {cadran.details[0]}{/if}</p>{/if}
   {#if newTab}
     <a class="more" href={href("/pricing")} target="_blank" rel="noopener" data-offer-link>{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span><ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
   {:else}
@@ -74,6 +82,33 @@
   .more:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+  /* Avec le cadran (page d'envoi) : disque à gauche, trois lignes, lien à droite. */
+  .avec-cadran {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--sp-2);
+    padding-inline: 10px 14px;
+  }
+  .cad {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    display: flex;
+  }
+  .avec-cadran .nm,
+  .avec-cadran .lim,
+  .cl {
+    grid-column: 2;
+  }
+  .cl {
+    margin: 0;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: var(--fs-micro);
+    overflow-wrap: anywhere;
+  }
+  .avec-cadran .more {
+    grid-column: 3;
+    grid-row: 1 / span 3;
   }
   @media (forced-colors: active) {
     .cur {

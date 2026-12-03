@@ -122,8 +122,9 @@ describe("dictionnaires", () => {
       "account.profile.privacy": `Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils${N}: le service ne peut pas les lire.`,
       "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202ffois par an au plus).",
       "account.card.since": "Membre depuis le {date}",
-      "account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
-      "account.card.confirme": `Confirmé${N}: {salons}${N}salons à la fois, {places}${N}places.`,
+      // D42-87 : une ligne des salons, plus de palier « confirmé » différent.
+      "account.card.salons.one": `Salons${N}: {n}${N}ouvert à la fois, {places}${N}places.`,
+      "account.card.salons.other": `Salons${N}: {n}${N}ouverts à la fois, {places}${N}places.`,
       "account.recovery.body": "Elle remplace vos passkeys si vous les perdez toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
       "account.data.inactive": `Sans connexion pendant 13${N}mois, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de vous joindre.`,
       "account.delete.done": "Compte supprimé.",

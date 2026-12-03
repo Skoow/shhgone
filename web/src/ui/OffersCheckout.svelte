@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -67,12 +67,12 @@
   const details = (x: Tier) => [
     { k: t("offers.card.size"), v: formatBytes(x === "free" ? CONTENT_MAX : PAID[x].bytes, lang) },
     { k: t("offers.card.ttl"), v: x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }) },
-    { k: t("offers.card.opens"), v: String(x === "free" ? MAX_OPENS : PAID[x].opens) },
   ];
-  /** Ligne-clé de la carte : « 100 Go par mois · 10 Go par partage · 3 jours · 10 ouvertures » (D42-81 : Go par mois d'abord). */
+  /** Ligne-clé de la carte : « 100 Go par mois · 10 Go par partage · 3 jours » (D42-81 : Go par
+   *  mois d'abord ; D42-90 : ouvertures les mêmes pour toutes, dites une fois au comparatif). */
   const key = (x: Tier) => {
     const [size, ttl] = details(x);
-    const base = `${t("offers.card.perShare", { size: size!.v })} · ${ttl!.v} · ${t("options.opens.count", { n: x === "free" ? MAX_OPENS : PAID[x].opens })}`;
+    const base = `${t("offers.card.perShare", { size: size!.v })} · ${ttl!.v}`;
     return x === "free" ? base : `${t("offers.cmp.perPeriod", { n: PAID[x].goMois })} · ${base}`;
   };
   // Comparatif, par groupes : seulement ce que les cartes ne disent pas en détail. La durée de
@@ -85,11 +85,16 @@
       rows: [
         ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
         { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
+        // D42-90 : 10 ouvertures pour toutes les offres ; une seule mention, marquée identique.
+        { k: t("offers.card.opens"), v: () => String(MAX_OPENS), same: true },
       ],
     },
     {
       g: t("offers.cmp.g.onsite"),
       rows: [
+        // D42-87 : salons ouverts à la fois et places par salon (compte.limites* du serveur).
+        { k: t("account.cap.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
+        { k: t("account.cap.places"), v: (x: Tier) => String(SALONS[x].places) },
         { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre") : t("offers.calls.illimite")), calls: true },
         // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
         { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
@@ -109,7 +114,6 @@
       ? [
           t("offers.adds.size", { size: formatBytes(PAID[chosen].bytes, lang), free: formatBytes(CONTENT_MAX, lang) }),
           t("offers.adds.ttl", { n: Math.max(...PAID[chosen].ttlDays), free: formatDuration(TTL_MAX_HOURS * 3600, lang) }),
-          t("offers.adds.opens", { n: PAID[chosen].opens, free: MAX_OPENS }),
           t("offers.adds.first"),
         ]
       : [],

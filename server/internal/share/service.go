@@ -621,9 +621,9 @@ func validCreate(r CreateReq) error {
 // refuse d'ouvrir tout autre réglage, l'accepter ici créerait un partage que personne n'ouvre.
 const kdfOps, kdfMem = 3, 64 << 20
 
-// MaxOpens : ouvertures au plus d'un partage gratuit (spec §4 ; web/src/limits.ts, MAX_OPENS,
-// même valeur).
-const MaxOpens = 5
+// MaxOpens : ouvertures au plus d'un partage, toutes formules (spec §4, D42-90 du 3 décembre :
+// 10 pour tous ; web/src/limits.ts, MAX_OPENS, même valeur).
+const MaxOpens = 10
 
 // ValidateFinalize vérifie les champs d'une finalisation qui ne dépendent pas du palier
 // (le bourrage est vérifié par Finalize, contre le palier du partage).

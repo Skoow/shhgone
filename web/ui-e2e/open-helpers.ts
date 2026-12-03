@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures";
 import { addText, cleanAll, openFilePicker, readyHeading, sendButton } from "./send-helpers";
 
@@ -84,14 +84,7 @@ export async function sendShare(
     }
     // Nom du partage : premier champ des options.
     if (o.title !== undefined) await opts.getByLabel("Nom du partage (facultatif)").fill(o.title);
-    if (o.opens !== undefined) {
-      // Contrôle segmenté : au clavier, comme une personne (flèches depuis le choix courant).
-      const group = opts.getByRole("radiogroup", { name: "Ouvertures" });
-      const target = group.getByRole("radio", { name: String(o.opens), exact: true });
-      await group.getByRole("radio", { checked: true }).focus();
-      for (let k = 0; k < 10 && !(await target.isChecked()); k++) await page.keyboard.press("ArrowRight");
-      await expect(target).toBeChecked();
-    }
+    if (o.opens !== undefined) await choisirOuvertures(page, opts, o.opens);
     if (o.download === false) {
       const sw = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
       await sw.click();
@@ -175,4 +168,20 @@ export async function goSecurity(page: Page) {
   const foot = page.locator("footer.foot").getByRole("link", { name: "Sécurité", exact: true });
   await foot.scrollIntoViewIfNeeded();
   await foot.click();
+}
+
+/**
+ * Nombre d'ouvertures (D42-90 : 10 pour toutes les offres, donc « − n + » au lieu du contrôle
+ * segmenté, Options.svelte) : « Augmenter » ou « Diminuer », comme une personne, jusqu'à n.
+ */
+export async function choisirOuvertures(page: Page, opts: Locator, n: number): Promise<void> {
+  const groupe = opts.getByRole("group", { name: "Ouvertures" });
+  const valeur = groupe.locator(".value");
+  for (let k = 0; k < 20; k++) {
+    const v = Number(await valeur.textContent());
+    if (v === n) break;
+    await groupe.getByRole("button", { name: v < n ? "Augmenter" : "Diminuer" }).click();
+    await expect(valeur).not.toHaveText(String(v));
+  }
+  await expect(valeur).toHaveText(String(n));
 }

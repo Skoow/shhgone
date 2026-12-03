@@ -30,7 +30,7 @@ func TestEtatCompte(t *testing.T) {
 	b.clk.Add(7 * 24 * time.Hour)
 	ov, _ := b.connecter(h)
 	et, err = b.s.Etat(b.session(t, ov.Jeton))
-	want.Palier, want.ConfirmeLe, want.Limites = "confirme", "", Limites{Salons: 3, Places: 10, Heures: 24}
+	want.Palier, want.ConfirmeLe, want.Limites = "confirme", "", Limites{Salons: 1, Places: 4, Heures: 24} // D42-87
 	if err != nil || et != want {
 		t.Fatalf("%+v %v", et, err)
 	}

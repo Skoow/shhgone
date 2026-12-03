@@ -1,35 +1,35 @@
 <script lang="ts">
-  // « Mes capacités » (D42-82 ; cadrans D42-84, demande du propriétaire, 3 décembre ; monté
-  // seulement avec __COMPTES__, dans la page Compte). Un cadran par limite qui se consomme
-  // (utilisé, reste, limite, retour), les limites fixes en pastilles, et une comparaison discrète
-  // Gratuit, Plus, Pro. Valeurs fixes : constantes de limits.ts (comparées au code Go). Restes lus
-  // au serveur sans rien écrire : partages et octets gratuits du jour de CETTE connexion
-  // (GET /api/shares/day-left, sans session), salons du jour ou du mois du compte
-  // (GET /api/account, `etat`) ; Go des offres payantes estimés sur l'appareil (goDuCompte,
-  // aucune requête : les lire au serveur relierait le pass au compte).
+  // « Mes capacités » (D42-82 ; cadrans D42-84 ; simplifiés par D42-87 et D42-89, décisions du
+  // propriétaire du 3 décembre ; monté seulement avec __COMPTES__, dans Paramètres). Deux cadrans,
+  // les seuls compteurs qui se consomment (ui/capacites.ts) : partages du jour (Gratuit, lus au
+  // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête), et
+  // salons ouverts (GET /api/account, `etat`). Puis les limites fixes de l'offre en pastilles
+  // (taille, durée, ouvertures, places, appels) et « Comparer Gratuit, Plus et Pro », replié.
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
-  import { formatBytes, formatClock, formatDuration } from "../../../i18n/format";
+  import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { freeDayToday } from "../../../index";
-  import { CONTENT_MAX, CREATES_PER_DAY, MAX_ITEMS, MAX_OPENS, PAID, SALONS_OUVERTS, SALONS_OUVERTS_GRATUIT, SALONS_PAR_JOUR, SALONS_PAR_MOIS, limitesDe } from "../../../limits";
-  import { goDeJetons } from "../../../engine/pure";
-  import { texteGo } from "../../../paiement/go";
+  import { CREATES_PER_DAY, PAID, SALONS, limitesDe, type Formule } from "../../../limits";
   import Cadran from "../../../ui/Cadran.svelte";
+  import { cadranPartages, cadranSalons } from "../../../ui/capacites";
   import Section from "./Section.svelte";
 
   type Props = { etat: EtatServeur | null };
   let { etat }: Props = $props();
 
   let offres = $state.raw<OffreCompte[]>([]);
+  /** Offre lue (ou sa lecture échouée) : pas de requête des partages du jour avant de la connaître. */
+  let offreLue = $state(false);
   let lecture = 0;
   $effect(() => {
     void account.prive;
     const n = ++lecture;
     offresDuCompte()
       .then((l) => void (n === lecture && (offres = l)))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => void (n === lecture && (offreLue = true)));
   });
-  const tier = $derived<"free" | "plus" | "pro">(offres[0]?.offre ?? "free");
+  const tier = $derived<Formule>(offres[0]?.offre ?? "free");
 
   /** Jetons (100 Mo) restants ce mois-ci, estimés sur l'appareil ; null : inconnus. */
   let go = $state.raw<{ reste: number; recharge: string } | null>(null);
@@ -46,118 +46,51 @@
     };
   });
 
-  // Reste gratuit du jour de cette connexion : lu une fois à l'arrivée (null : inconnu).
-  let jour = $state.raw<{ octets: number; creations: number | null } | null>(null);
+  // Partages gratuits restants du jour de cette connexion : lus une fois à l'arrivée (null : inconnu).
+  let creations = $state<number | null>(null);
   $effect(() => {
+    if (!offreLue || tier !== "free") return;
     let vivant = true;
-    void freeDayToday(location.origin).then((j) => void (vivant && (jour = j)));
+    void freeDayToday(location.origin).then((j) => void (vivant && (creations = j?.creations ?? null)));
     return () => {
       vivant = false;
     };
   });
 
   const lang = $derived(getLang());
-  /** Heure locale de la prochaine remise à zéro des compteurs du jour (minuit UTC). */
-  const minuit = $derived.by(() => {
-    const d = new Date();
-    return formatClock(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1), lang);
-  });
-  /** « 2027-01-03 » → « 3 janv. » (jour de la remise à neuf, UTC). */
-  const leJour = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const lim = $derived(limitesDe(tier));
-  const nombre = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n);
+  const cadrans = $derived([cadranPartages(tier, creations, go, lang), ...(etat ? [cadranSalons(etat)] : [])]);
 
-  type C = { id: string; lib: string; utilise: number | null; max: number; reste: string; unite?: string; limite: string; retour?: string; /** « utilisé » déjà mis en forme (octets). */ utiliseTexte?: string };
-  const cadrans = $derived.by((): C[] => {
-    const l: C[] = [];
-    if (tier !== "free") {
-      const max = PAID[tier].goMois;
-      const r = go === null ? null : Math.min(max, goDeJetons(go.reste));
-      l.push({
-        id: "go",
-        lib: t("account.cap.g.go"),
-        utilise: r === null ? null : Math.max(0, max - r),
-        max,
-        reste: go === null ? "—" : texteGo(go.reste),
-        unite: "Go",
-        limite: `${max} Go`,
-        ...(go ? { retour: t("account.cap.g.date", { date: leJour(go.recharge) }) } : {}),
-      });
-    }
-    const c = jour?.creations ?? null;
-    l.push({ id: "partages", lib: t("account.cap.g.shares"), utilise: c === null ? null : CREATES_PER_DAY - Math.min(c, CREATES_PER_DAY), max: CREATES_PER_DAY, reste: c === null ? "—" : String(c), limite: String(CREATES_PER_DAY), retour: t("account.cap.g.heure", { heure: minuit }) });
-    const maxOctets = CREATES_PER_DAY * CONTENT_MAX;
-    l.push({
-      id: "octets",
-      lib: t("account.cap.g.bytes"),
-      utilise: jour ? maxOctets - Math.min(jour.octets, maxOctets) : null,
-      max: maxOctets,
-      reste: jour ? formatBytes(jour.octets, lang) : "—",
-      limite: formatBytes(maxOctets, lang),
-      utiliseTexte: jour ? formatBytes(maxOctets - Math.min(jour.octets, maxOctets), lang) : undefined,
-      retour: t("account.cap.g.heure", { heure: minuit }),
-    });
-    if (etat) {
-      const m = etat.salonsMois;
-      if (m) l.push({ id: "salons-mois", lib: t("account.cap.g.roomsMonth"), utilise: m.max - m.reste, max: m.max, reste: String(m.reste), limite: String(m.max), retour: t("account.cap.g.date", { date: leJour(m.recharge) }) });
-      else {
-        const s = etat.salonsJour;
-        l.push({ id: "salons-jour", lib: t("account.cap.g.roomsDay"), utilise: s === null ? null : SALONS_PAR_JOUR - Math.min(s, SALONS_PAR_JOUR), max: SALONS_PAR_JOUR, reste: s === null ? "—" : String(s), limite: String(SALONS_PAR_JOUR), retour: t("account.cap.g.heure", { heure: minuit }) });
-      }
-      const o = etat.limites.salons;
-      l.push({ id: "salons", lib: t("account.cap.g.live"), utilise: Math.min(etat.salonsActifs, o), max: o, reste: String(Math.max(0, o - etat.salonsActifs)), limite: String(o) });
-    }
-    return l;
-  });
-
-  /** Phrase complète d'un cadran (lecteurs d'écran). */
-  const texte = (c: C) =>
-    c.utilise === null
-      ? t("account.cap.g.sr.inconnu", { lib: c.lib, max: c.limite })
-      : `${t("account.cap.g.sr", { lib: c.lib, reste: c.unite ? `${c.reste} ${c.unite}` : c.reste, max: c.limite })}${c.retour ? ` ${c.retour}${c.retour.endsWith(".") ? "" : "."}` : ""}`;
-  const details = (c: C) => [
-    c.utilise === null ? t("account.cap.g.limite", { max: c.limite }) : t("account.cap.g.utilise", { u: c.utiliseTexte ?? (c.unite ? `${nombre(c.utilise)} ${c.unite}` : nombre(c.utilise)), max: c.limite }),
-    ...(c.retour ? [c.retour] : []),
-  ];
-
-  // Limites fixes : pastilles.
-  const pastilles = $derived.by(() => {
-    const h = Math.max(...lim.ttlHours);
-    const p = [
-      { id: "taille", lib: t("offers.card.size"), val: formatBytes(lim.contentMax, lang) },
-      { id: "duree", lib: t("offers.card.ttl"), val: h >= 48 && h % 24 === 0 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang) },
-      { id: "ouvertures", lib: t("offers.card.opens"), val: String(lim.maxOpens) },
-      { id: "elements", lib: t("account.cap.items"), val: String(MAX_ITEMS) },
-    ];
-    if (etat) {
-      p.push({ id: "places", lib: t("account.cap.places"), val: String(etat.limites.places) });
-      p.push({ id: "salon-duree", lib: t("account.cap.roomTtl"), val: formatDuration(etat.limites.heures * 3600, lang) });
-    }
-    p.push({ id: "appels", lib: t("offers.calls.label"), val: tier === "free" ? t("offers.calls.libre") : t("offers.calls.illimite") });
-    p.push({ id: "renouveler", lib: t("offers.renew.label"), val: tier === "free" ? t("offers.calls.no") : t("offers.calls.yes") });
-    return p;
-  });
-
-  // Comparaison discrète des trois offres (fermée par défaut).
-  const offresCmp = ["free", "plus", "pro"] as const;
-  const jours = (f: (typeof offresCmp)[number]) => {
+  const duree = (f: Formule) => {
     const h = Math.max(...limitesDe(f).ttlHours);
-    return h >= 48 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang);
+    return h >= 48 && h % 24 === 0 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang);
   };
+  const appels = (f: Formule) => (f === "free" ? t("offers.calls.libre") : t("offers.calls.illimite"));
+  // Limites fixes de l'offre : pastilles. Places : celles du serveur (etat) dès qu'elles sont lues.
+  const pastilles = $derived([
+    { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },
+    { id: "duree", lib: t("offers.card.ttl"), val: duree(tier) },
+    { id: "ouvertures", lib: t("offers.card.opens"), val: String(limitesDe(tier).maxOpens) },
+    { id: "places", lib: t("account.cap.places"), val: String(etat?.limites.places ?? SALONS[tier].places) },
+    { id: "appels", lib: t("offers.calls.label"), val: appels(tier) },
+  ]);
+
+  // Comparaison des trois offres (fermée par défaut) : le tableau des offres (D42-87).
+  const offresCmp = ["free", "plus", "pro"] as const;
   const lignesCmp = $derived([
-    { k: t("offers.card.size"), v: (f: (typeof offresCmp)[number]) => formatBytes(limitesDe(f).contentMax, lang) },
-    { k: t("offers.card.ttl"), v: jours },
-    { k: t("offers.card.opens"), v: (f: (typeof offresCmp)[number]) => String(f === "free" ? MAX_OPENS : PAID[f].opens) },
-    { k: t("account.cap.cmp.go"), v: (f: (typeof offresCmp)[number]) => (f === "free" ? t("account.cap.cmp.free") : `${PAID[f].goMois} Go`) },
-    { k: t("account.cap.cmp.rooms"), v: (f: (typeof offresCmp)[number]) => (f === "free" ? t("account.cap.cmp.roomsFree", { n: SALONS_PAR_JOUR }) : String(SALONS_PAR_MOIS[f])) },
-    { k: t("account.cap.g.live"), v: (f: (typeof offresCmp)[number]) => String(f === "free" ? SALONS_OUVERTS_GRATUIT : SALONS_OUVERTS[f]) },
+    { k: t("account.cap.shares"), v: (f: Formule) => (f === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[f].goMois })) },
+    { k: t("offers.card.size"), v: (f: Formule) => formatBytes(limitesDe(f).contentMax, lang) },
+    { k: t("offers.card.ttl"), v: duree },
+    { k: t("offers.card.opens"), v: (f: Formule) => String(limitesDe(f).maxOpens) },
+    { k: t("account.cap.salons"), v: (f: Formule) => String(SALONS[f].ouverts) },
+    { k: t("account.cap.places"), v: (f: Formule) => String(SALONS[f].places) },
+    { k: t("offers.calls.label"), v: appels },
   ]);
 </script>
 
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
   <div class="cadrans" data-capacites={tier}>
     {#each cadrans as c (c.id)}
-      <Cadran id={c.id} lib={c.lib} utilise={c.utilise} max={c.max} reste={c.reste} unite={c.unite} details={details(c)} texte={texte(c)} />
+      <Cadran id={c.id} lib={c.lib} reste={c.reste} max={c.max} texteReste={c.texteReste} unite={c.unite} details={c.details} texte={c.texte} />
     {/each}
   </div>
   {#if tier !== "free"}<p class="note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
@@ -192,8 +125,9 @@
 <style>
   .cadrans {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3);
+    max-width: 26rem;
   }
   .note {
     margin: var(--sp-2) 0 0;

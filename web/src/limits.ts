@@ -12,11 +12,14 @@ export const TTL_MAX_HOURS = 24;
 /** Valeurs par défaut des options (UI §9.3). */
 export const TTL_DEFAULT: TtlHours = 12;
 export const OPENS_DEFAULT = 1;
-/** Ouvertures au choix, de 1 à MAX_OPENS (spec §4) ; 5 (10
- * avant). Le serveur refuse au-delà (share.MaxOpens, même valeur). */
-export const MAX_OPENS = 5;
+/** Ouvertures au choix, de 1 à MAX_OPENS (spec §4), les mêmes pour toutes les offres depuis le
+ * 3 décembre (D42-90 ; avant : gratuit 5, Plus 10, Pro 20). Le serveur refuse au-delà
+ * (share.MaxOpens, même valeur). */
+export const MAX_OPENS = 10;
 /** Plus grand nombre d'ouvertures qu'un partage existant peut avoir : 10, l'ancienne limite. Sert seulement à vérifier les réponses du serveur, pour qu'un partage créé
- *  avant ce changement s'ouvre encore ; jamais pour en créer un. */
+ *  avant ce changement s'ouvre encore ; jamais pour en créer un. (D42-90 : 10 est aussi la
+ *  limite de toutes les offres depuis le 3 décembre ; un partage Pro créé avant, à plus de
+ *  10 ouvertures restantes, reste refusé ici : signalé au registre.) */
 export const OPENS_SEEN_MAX = 10;
 /** Mots de passe faux avant destruction (spec §4). */
 export const PW_TRIES = 5;
@@ -32,9 +35,6 @@ export const CREATES_PER_DAY = 3;
 /** Même plafond pour tout un réseau (limits.CreatesPer48 du serveur : bloc IPv6 /48). Le serveur
  *  ne dit pas lequel des deux a refusé : le message cite les deux. */
 export const CREATES_PER_DAY_NETWORK = 10;
-/** Salons gratuits créés par jour (UTC) et par compte (D42-78 ; limits.SalonCreatesParCompte du
- *  serveur), en plus des limites par connexion. Un renouvellement (Plus, Pro) n'y compte pas. */
-export const SALONS_PAR_JOUR = 1;
 /** Envois en préparation (non finalisés) à la fois par connexion (spec §29.5 ; limits.PendingPer64). */
 export const PENDING_MAX = 2;
 
@@ -46,24 +46,27 @@ export const PENDING_MAX = 2;
  * Ouvertures et tailles : voir la table ci-dessous.
  */
 export type PaidTier = "plus" | "pro";
-export const PAID: Readonly<Record<PaidTier, { bytes: number; opens: number; ttlDays: readonly number[]; goMois: number; month: number; year: number }>> = {
-  // Durées : Plus jusqu'à 3 jours, Pro 7 jours ;
-  // ouvertures gratuit 5, Plus 10, Pro 20 ; Pro 20 Go par partage (30 avant D42-81).
+export const PAID: Readonly<Record<PaidTier, { bytes: number; ttlDays: readonly number[]; goMois: number; month: number; year: number }>> = {
+  // Durées : Plus jusqu'à 3 jours, Pro 7 jours ; ouvertures : MAX_OPENS pour toutes les offres
+  // (D42-90) ; Pro 20 Go par partage (30 avant D42-81).
   // goMois (D42-81) : Go par mois, de date à date, sans report ; D42-85 : comptés en jetons de
   // 100 Mo envoyés (offres.go, JetonsPeriod = goMois × 1 024 / 100) ; plus de nombre de partages.
-  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], goMois: 100, month: 15, year: 150 },
-  pro: { bytes: 20 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 225 },
+  plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 100, month: 15, year: 150 },
+  pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 225 },
 };
 
 /**
- * Salons des offres payantes (D42-86 ; limits.SalonsParMoisPlus et Pro, compte.limitesPlus et
- * limitesPro du serveur) : nouveaux salons par mois de l'offre, de date à date, et salons ouverts
- * à la fois. Places (10) et durée (24 h) restent celles d'un compte confirmé (plafonds techniques).
+ * Salons par offre (D42-87, tableau des offres du 3 décembre ; compte.limitesNeuf, limitesConfirme,
+ * limitesPlus et limitesPro du serveur, comparés par limits.test.ts) : salons ouverts à la fois et
+ * places par salon (créateur compris ; 10 = le plafond technique, sièges 0 à 9). Plus de nouveaux
+ * salons par jour ni par mois (D42-78 et D42-86 retirés) ; la durée d'un salon (24 h) est la même
+ * pour tous et la nouvelle durée (Plus, Pro) n'est qu'un avantage dit en texte.
  */
-export const SALONS_PAR_MOIS: Readonly<Record<PaidTier, number>> = { plus: 60, pro: 200 };
-export const SALONS_OUVERTS: Readonly<Record<PaidTier, number>> = { plus: 5, pro: 10 };
-/** Salons ouverts à la fois d'un compte gratuit confirmé (compte.limitesConfirme). */
-export const SALONS_OUVERTS_GRATUIT = 3;
+export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; places: number }>> = {
+  free: { ouverts: 1, places: 4 },
+  plus: { ouverts: 5, places: 10 },
+  pro: { ouverts: 10, places: 10 },
+};
 
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées
@@ -74,7 +77,7 @@ export type Formule = "free" | PaidTier;
 export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly number[]; maxOpens: number; palier: Palier } {
   if (f === "free") return { contentMax: CONTENT_MAX, ttlHours: TTL_HOURS, maxOpens: MAX_OPENS, palier: 0 };
   const palier: Palier = f === "plus" ? 1 : 2;
-  return { contentMax: contentMaxOf(palier), ttlHours: [...TTL_HOURS, ...PAID[f].ttlDays.map((d) => d * 24)], maxOpens: PAID[f].opens, palier };
+  return { contentMax: contentMaxOf(palier), ttlHours: [...TTL_HOURS, ...PAID[f].ttlDays.map((d) => d * 24)], maxOpens: MAX_OPENS, palier };
 }
 
 /**

@@ -183,7 +183,7 @@ test.describe("fr-FR", () => {
         await page.waitForTimeout(700);
         expect(await composerFits(page), `${size.width} : le composeur tient dans l'écran, pied dessous`).toBe(true);
         expect(await inViewport(send(page)), `${size.width} : bouton visible`).toBe(true);
-        for (const l of [page.locator(".top .ht"), page.getByRole("radiogroup", { name: "Durée" }), page.getByRole("radiogroup", { name: "Ouvertures" }), page.getByRole("switch", { name: "Autoriser le téléchargement" }), page.locator(".summary")])
+        for (const l of [page.locator(".top .ht"), page.getByRole("radiogroup", { name: "Durée" }), page.getByRole("group", { name: "Ouvertures" }), page.getByRole("switch", { name: "Autoriser le téléchargement" }), page.locator(".summary")])
           expect(await inViewport(l), `${size.width} : ${await l.first().evaluate((e) => e.className)}`).toBe(true);
       }
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -272,7 +272,12 @@ test.describe("fr-FR", () => {
     await open(page, shh.origin);
     await browse(page, [f("contrat.pdf")]);
     const cur = page.locator("[data-current-offer]").filter({ visible: true });
-    await expect(cur).toHaveText(/^Votre offre\u202f:\s*Gratuit\s*2\u202fGo · 24\u202fh · 5\u202fouvertures\s*Voir les offres/);
+    await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Gratuit$/);
+    await expect(cur.locator(".lim")).toHaveText("2\u202fGo · 24\u202fh · 10\u202fouvertures");
+    // D42-89 : petit cadran de ce qui reste (partages du jour de cette connexion).
+    const m = cur.locator("[data-envoi-cadran=partages] [role=meter]");
+    await expect(m).toHaveAttribute("aria-valuemax", "3");
+    await expect(m).toHaveAttribute("aria-valuetext", /^Partages du jour\u202f: encore \d sur 3\. De nouveau à /u);
     await expect(page.locator("[data-offer-strip], [data-locked], [data-paid-space]")).toHaveCount(0);
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
     const want = createHash("sha256").update(readFileSync(f("contrat.pdf"))).digest("hex");
@@ -292,16 +297,22 @@ test.describe("fr-FR", () => {
     await browse(page, [f("plage-nuit.jpg")]);
     let opts = await options(page, isMobile);
     const ttl = opts.getByRole("radiogroup", { name: "Durée" });
-    const opens = opts.getByRole("radiogroup", { name: "Ouvertures" });
+    // D42-90 : 10 ouvertures au plus pour toutes les offres : « − n + » (Stepper).
+    const opens = opts.getByRole("group", { name: "Ouvertures" });
     await expect(ttl.getByRole("radio", { name: "12 h" })).toBeChecked();
-    await expect(opens.getByRole("radio", { name: "1", exact: true })).toBeChecked();
+    await expect(opens.locator(".value")).toHaveText("1");
+    await expect(opens.getByRole("button", { name: "Diminuer" })).toHaveAttribute("aria-disabled", "true");
     const summary = opts.locator(".summary");
     await expect(summary).toHaveText("S'efface dans 12 h ou après 1 ouverture, au premier des deux.");
     await ttl.getByRole("radio", { name: "12 h" }).focus();
     await page.keyboard.press("ArrowRight");
-    await opens.getByRole("radio", { name: "1", exact: true }).focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
+    await opens.getByRole("button", { name: "Augmenter" }).click();
+    await opens.getByRole("button", { name: "Augmenter" }).click();
+    await expect(summary).toHaveText("S'efface dans 24 h ou après 3 ouvertures, au premier des deux.");
+    for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Augmenter" }).click();
+    await expect(opens.locator(".value")).toHaveText("10");
+    await expect(opens.getByRole("button", { name: "Augmenter" })).toHaveAttribute("aria-disabled", "true");
+    for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Diminuer" }).click();
     await expect(summary).toHaveText("S'efface dans 24 h ou après 3 ouvertures, au premier des deux.");
     const dl = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
     await expect(dl).toHaveAttribute("aria-checked", "true");

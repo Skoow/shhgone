@@ -34,6 +34,9 @@
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
+  import VerrouReglage from "./sections/Verrou.svelte";
+  import VerrouEcran from "../VerrouEcran.svelte";
+  import { chargerVerrou, verrou } from "../../salon/verrou.svelte";
   import Section from "./sections/Section.svelte";
   import Supprimer from "./Supprimer.svelte";
 
@@ -84,6 +87,10 @@
     }
   }
   $effect(() => untrack(() => void chargerEtat()));
+  // Verrou (D42-88) : lecture locale de son état (aucune requête) ; « Paramètres » protégé et
+  // verrou fermé (ou pas encore lu) : seulement l'écran de déverrouillage.
+  $effect(() => untrack(() => void chargerVerrou()));
+  const ferme = $derived(verrou.statut === "lecture" || (verrou.statut === "verrouille" && verrou.pages.parametres));
 
   const actuel = () => account.profil?.pseudo ?? "";
 
@@ -133,6 +140,7 @@
   const SOMMAIRE = [
     ["sec-profil", "account.section.profile"],
     ["sec-capacites", "account.section.capacities"],
+    ["sec-verrou", "verrou.titre"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
@@ -149,7 +157,11 @@
   }
 </script>
 
-{#if vue === "supprimer"}
+{#if ferme}
+  <Cadre forme="large" titre={t("account.page.title")}>
+    {#if verrou.statut !== "lecture"}<VerrouEcran page="parametres" />{/if}
+  </Cadre>
+{:else if vue === "supprimer"}
   <Supprimer {etat} onretour={() => void (vue = "page")} />
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
@@ -194,6 +206,7 @@
           </p>
         </Section>
         <Capacites {etat} />
+        <VerrouReglage />
         <Passkeys />
         <Recuperation />
         <Donnees />

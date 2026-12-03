@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -866,34 +867,34 @@ func TestAllowSalonCreateJour(t *testing.T) {
 	l := newLim(&now)
 	for i := 0; i < 5; i++ {
 		// Deux adresses du même /64 partagent le compteur.
-		if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:1::%x", i+1)), nil) {
+		if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:1::%x", i+1))) {
 			t.Fatalf("création %d refusée", i+1)
 		}
 	}
-	if l.AllowSalonCreate(ip("2001:db8:5:1::ff"), nil) {
+	if l.AllowSalonCreate(ip("2001:db8:5:1::ff")) {
 		t.Fatal("6e création du /64 acceptée")
 	}
 	// /48 découpé en /64 : 15 au plus pour le bloc.
 	for p := 2; p <= 3; p++ {
 		for i := 0; i < 5; i++ {
-			if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:%x::1", p)), nil) {
+			if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:%x::1", p))) {
 				t.Fatalf("/64 n° %d, création %d refusée", p, i+1)
 			}
 		}
 	}
-	if l.AllowSalonCreate(ip("2001:db8:5:ff::1"), nil) {
+	if l.AllowSalonCreate(ip("2001:db8:5:ff::1")) {
 		t.Fatal("/48 plein mais création acceptée depuis un /64 neuf")
 	}
-	if !l.AllowSalonCreate(ip("2001:db8:6::1"), nil) || !l.AllowSalonCreate(ip("198.51.100.1"), nil) {
+	if !l.AllowSalonCreate(ip("2001:db8:6::1")) || !l.AllowSalonCreate(ip("198.51.100.1")) {
 		t.Fatal("autre bloc refusé")
 	}
 	// Une heure plus tard, même jour : toujours refusé ; minuit UTC : remis à zéro.
 	now = time.Date(2026, 11, 4, 23, 59, 59, 0, time.UTC)
-	if l.AllowSalonCreate(ip("2001:db8:5:1::1"), nil) {
+	if l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
 		t.Fatal("quota du jour remis à zéro avant minuit")
 	}
 	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
-	if !l.AllowSalonCreate(ip("2001:db8:5:1::1"), nil) {
+	if !l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
 		t.Fatal("pas de remise à zéro à minuit UTC")
 	}
 	// Indépendant des créations de partages (compteurs à part).
@@ -1048,7 +1049,7 @@ func TestCompteursSalonEffaces(t *testing.T) {
 	for _, a := range []string{"2001:db8:1:1::1", "198.51.100.9"} {
 		l.AllowFrame(ip(a))
 		l.AllowJoin(ip(a))
-		l.AllowSalonCreate(ip(a), nil)
+		l.AllowSalonCreate(ip(a))
 	}
 	if m, h, d := lens(); m != 4 || h != 4 || d != 4 {
 		t.Fatal("compteurs non remplis", m, h, d)
@@ -1070,23 +1071,23 @@ func TestRefundSalonCreate(t *testing.T) {
 	l := newLim(&now)
 	a := ip("2001:db8:7:1::1")
 	for i := 0; i < SalonCreatesPer64; i++ {
-		if !l.AllowSalonCreate(a, nil) {
+		if !l.AllowSalonCreate(a) {
 			t.Fatal("création", i+1)
 		}
 	}
-	if l.AllowSalonCreate(a, nil) {
+	if l.AllowSalonCreate(a) {
 		t.Fatal("6e création acceptée")
 	}
-	l.RefundSalonCreate(a, nil)
-	if !l.AllowSalonCreate(a, nil) {
+	l.RefundSalonCreate(a)
+	if !l.AllowSalonCreate(a) {
 		t.Fatal("quota non rendu")
 	}
-	if l.AllowSalonCreate(a, nil) {
+	if l.AllowSalonCreate(a) {
 		t.Fatal("rendu deux fois")
 	}
 	// Rendre sans création comptée : sans effet (aucun compteur négatif, aucune clé gardée).
 	b := ip("198.51.100.77")
-	l.RefundSalonCreate(b, nil)
+	l.RefundSalonCreate(b)
 	l.mu.Lock()
 	k64, k48 := l.keyLocked(b)
 	_, ok64 := l.salon64[k64]
@@ -1096,11 +1097,11 @@ func TestRefundSalonCreate(t *testing.T) {
 		t.Fatal("compteur créé par un remboursement")
 	}
 	for i := 0; i < SalonCreatesPer64; i++ {
-		if !l.AllowSalonCreate(b, nil) {
+		if !l.AllowSalonCreate(b) {
 			t.Fatal("autre connexion, création", i+1)
 		}
 	}
-	if l.AllowSalonCreate(b, nil) {
+	if l.AllowSalonCreate(b) {
 		t.Fatal("remboursement à vide compté comme crédit")
 	}
 }
@@ -1385,66 +1386,31 @@ func TestDayLeft(t *testing.T) {
 	}
 }
 
-// Salons gratuits par compte (D42-78) : 1 par jour UTC et par compte, en plus des limites par
-// connexion ; deux comptes derrière la même connexion ont chacun le leur ; un renouvellement
-// (compte nil) n'y compte pas ; un refus ne compte nulle part ; rendu avec la création ;
-// repart à minuit UTC.
-func TestSalonCreateParCompte(t *testing.T) {
+// D42-87 : plus aucune limite de salons par compte (ni du jour, D42-78, ni du mois, D42-86) ;
+// seule la limite anti-robots par connexion reste. Garde-fou contre un retour silencieux.
+func TestPlusDeSalonsParCompte(t *testing.T) {
+	ty := reflect.TypeFor[Limiter]()
+	for _, n := range []string{"salonCpt", "mois"} {
+		if _, ok := ty.FieldByName(n); ok {
+			t.Errorf("compteur %s encore là", n)
+		}
+	}
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	l := newLim(&now)
 	a := ip("2001:db8:9:1::1")
-	h1, h2 := [16]byte{1}, [16]byte{2}
-	if !l.AllowSalonCreate(a, &h1) {
-		t.Fatal("1re création du compte refusée")
-	}
-	if l.AllowSalonCreate(a, &h1) {
-		t.Fatal("2e création du même compte acceptée")
-	}
-	// Même compte, autre connexion : toujours refusé (limite du compte, pas de la connexion).
-	if l.AllowSalonCreate(ip("198.51.100.9"), &h1) {
-		t.Fatal("2e création du compte depuis une autre connexion acceptée")
-	}
-	// Le refus du compte n'a rien compté sur la connexion : 1 prise sur 5.
-	l.mu.Lock()
-	k64, _ := l.keyLocked(a)
-	n := l.salon64[k64]
-	l.mu.Unlock()
-	if n != 1 {
-		t.Fatalf("connexion : %d créations comptées, attendu 1", n)
-	}
-	// Autre compte derrière la même connexion : le sien.
-	if !l.AllowSalonCreate(a, &h2) || l.AllowSalonCreate(a, &h2) {
-		t.Fatal("deuxième compte : 1 création attendue")
-	}
-	// Renouvellement (jeton payant, sans compte) : seulement la connexion (3 de plus → 5).
-	for i := 0; i < SalonCreatesPer64-2; i++ {
-		if !l.AllowSalonCreate(a, nil) {
-			t.Fatal("renouvellement", i+1)
+	for i := 0; i < SalonCreatesPer64; i++ {
+		if !l.AllowSalonCreate(a) {
+			t.Fatal("création", i+1)
 		}
 	}
-	// Connexion pleine : un 3e compte est refusé sans que son compteur bouge.
-	h3 := [16]byte{3}
-	if l.AllowSalonCreate(a, &h3) {
+	if l.AllowSalonCreate(a) {
 		t.Fatal("connexion pleine : création acceptée")
 	}
-	if !l.AllowSalonCreate(ip("203.0.113.3"), &h3) {
-		t.Fatal("refus de la connexion compté sur le compte")
+	l.RefundSalonCreate(a)
+	if !l.AllowSalonCreate(a) {
+		t.Fatal("création non rendue")
 	}
-	// Création rendue (refus du gestionnaire) : le compte peut recréer.
-	l.RefundSalonCreate(ip("203.0.113.3"), &h3)
-	if !l.AllowSalonCreate(ip("203.0.113.3"), &h3) {
-		t.Fatal("création du compte non rendue")
-	}
-	// Retry-After : jusqu'à minuit UTC.
 	if r := l.SalonCreateRetry(); r != 14*time.Hour {
 		t.Fatal("Retry-After :", r)
-	}
-	// Le lendemain : de nouveau 1.
-	now = time.Date(2026, 12, 4, 0, 0, 1, 0, time.UTC)
-	if !l.AllowSalonCreate(a, &h1) || l.AllowSalonCreate(a, &h1) {
-		t.Fatal("lendemain : 1 création attendue")
-	}
-	if SalonCreatesParCompte != 1 {
-		t.Fatal("D42-78 : 1 salon gratuit par jour et par compte")
 	}
 }

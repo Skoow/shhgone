@@ -22,10 +22,13 @@ type Limites struct {
 }
 
 var (
+	// D42-87 (tableau des offres du 3 décembre) : Gratuit, 1 salon ouvert à la fois et 4 places,
+	// que le compte soit neuf ou confirmé (le palier confirmé à 3 salons et 10 places est retiré ;
+	// les deux noms restent dans l'API, mêmes limites).
 	limitesNeuf     = Limites{Salons: 1, Places: 4, Heures: 24}
-	limitesConfirme = Limites{Salons: 3, Places: 10, Heures: 24}
-	// D42-86 : salons ouverts à la fois Plus 5, Pro 10 ; places (10) et durée (24 h) sont déjà
-	// les plafonds techniques des salons (salon.SalonPlacesMax, durées 1, 6, 12, 24 h, D42-64) :
+	limitesConfirme = Limites{Salons: 1, Places: 4, Heures: 24}
+	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 10 (déjà le plafond
+	// technique des salons, salon.SalonPlacesMax) ; durée 24 h (durées 1, 6, 12, 24 h, D42-64) :
 	// aucune offre ne les dépasse.
 	limitesPlus = Limites{Salons: 5, Places: 10, Heures: 24, Offre: 1}
 	limitesPro  = Limites{Salons: 10, Places: 10, Heures: 24, Offre: 2}

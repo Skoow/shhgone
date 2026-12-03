@@ -6,7 +6,7 @@
   import { flushSync, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
-  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, dayLeftToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
+  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
   import { limitesDe, type Formule } from "../limits";
   import { jetonsPour, segmentsNeeded } from "../engine/pure";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
@@ -33,6 +33,7 @@
   import VoiceRecorder, { type Voice } from "../ui/VoiceRecorder.svelte";
   import TextField from "../ui/TextField.svelte";
   import CurrentOffer from "../ui/CurrentOffer.svelte";
+  import { cadranPartages } from "../ui/capacites";
   import CleanConfirm from "../ui/CleanConfirm.svelte";
   import IconButton from "../ui/IconButton.svelte";
   import { cleanWhatKey, isCleanFailure } from "../media/clean-label";
@@ -119,20 +120,22 @@
   // novembre : une personne Pro n'a plus à choisir « Pro » à chaque envoi). Une fois des
   // éléments ajoutés, rien ne change tout seul (changer de formule recommence l'envoi).
   let formuleAuto = false;
-  // Limite du jour dite avant l'ajout (D42-37) : lue une fois à l'arrivée sur la page d'envoi
-  // (formule gratuite) ; affichée seulement si elle est plus petite que l'offre. Puis le
-  // brouillon la tient à jour (dayOf).
-  let resteLu = $state<number | null>(null);
+  // Cadran de la page d'envoi (D42-89) : ce qui reste avant d'envoyer, dans le cadre « Votre
+  // offre ». Gratuit : partages restants du jour de cette connexion, lus une fois à l'arrivée
+  // (GET /api/shares/day-left, sans session) ; Plus, Pro : Go restants estimés sur l'appareil
+  // (jetonsRestants, aucune requête). La limite d'octets du jour n'est plus affichée à part
+  // (D42-87 : doublon de 3 partages de 2 Go) ; le brouillon la garde (dayOf).
+  let creationsLues = $state<number | null>(null);
   $effect(() => {
     if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
     let vivant = true;
-    void dayLeftToday(location.origin).then((n) => vivant && (resteLu = n));
+    void freeDayToday(location.origin).then((j) => vivant && (creationsLues = j?.creations ?? null));
     return () => void (vivant = false);
   });
-  const resteVisible = $derived.by(() => {
-    void uploadVersion;
-    const r = dayOf?.()?.left ?? (composer.count === 0 ? resteLu : null);
-    return r !== null && r !== undefined && r < options.limites.contentMax ? r : null;
+  const cadran = $derived.by(() => {
+    if (!sendPage) return null;
+    const f = options.formule;
+    return cadranPartages(f, creationsLues, f === "free" ? null : (jetonsRestants[f] ?? null), lang);
   });
   // Suit la liste reçue seulement : le setter de `options.formules` relit l'état qu'il vient
   // d'écrire (formule payante choisie) ; suivi, il relançait cet effet sans fin
@@ -719,7 +722,7 @@
 {/snippet}
 
 <!-- Offre en cours : un petit cadre, plus la bande Gratuit / Plus / Pro. -->
-{#snippet offers()}<CurrentOffer newTab={filled} formule={options.formule} />{/snippet}
+{#snippet offers()}<CurrentOffer newTab={filled} formule={options.formule} {cadran} />{/snippet}
 
 {#snippet app()}
   <div class={["app", { narrow }]} data-composer {@attach fitViewport}>
@@ -755,7 +758,6 @@
         <div class="cap">
           <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
         </div>
-        {#if resteVisible !== null}<p class="reste-jour" data-day-left>{t("compose.dayLeft", { left: formatBytes(resteVisible, lang) })}</p>{/if}
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
       </div>
       <!-- Ordinateur : « Créer sur place » en haut, bien visible, au-dessus de la zone de dépôt

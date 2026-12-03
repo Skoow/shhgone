@@ -147,6 +147,28 @@ func SalonFramesShare(total, max, perSalon int) int {
 	return min(total/2/max, perSalon)
 }
 
+// SalonsMaxDefaut : salons vivants au plus quand SHH_SALONS_MAX n'est pas réglé (spec §39.3.2 ;
+// 1 000 depuis le 3 décembre, D42-90, décision du coordinateur ; 200 avant), ramené à
+// SalonsPossibles.
+const SalonsMaxDefaut = 1000
+
+// SalonsPossibles : plus grand SHH_SALONS_MAX que checkSalons accepte avec cette capacité et
+// cette mémoire (au moins 1) : journaux dans 10 % de GOMEMLIMIT (sans limite connue : aucune
+// borne de ce côté) et part de trames garantie d'au moins min(salonPartMin, SalonFrames).
+// Exemples (D42-90) : GOMEMLIMIT de 922 Mio (machine de 4 Gio) → 368 ; 3 686 Mio (compose.yaml,
+// machine de 16 Gio) → 1 474 ; 7 373 Mio (machine de 32 Gio) → 2 949 ; sans GOMEMLIMIT
+// (1 000 000 de trames) → 500.
+func SalonsPossibles(c Capacity, mem int64) int {
+	n := capMax
+	if mem > 0 && mem < math.MaxInt64 {
+		n = int(min(int64(n), mem/10/SalonJournalMem))
+	}
+	if part := min(salonPartMin, c.SalonFrames); part > 0 {
+		n = min(n, c.SalonFramesTotal/2/part)
+	}
+	return max(1, n)
+}
+
 // checkSalons refuse un SHH_SALONS_MAX que la mémoire ne porte pas (aucun garde-fou de
 // démarrage ne croisait SHH_SALONS_MAX et la mémoire) :
 //   - journaux des annonces (hors du plafond global des trames) : SHH_SALONS_MAX ×

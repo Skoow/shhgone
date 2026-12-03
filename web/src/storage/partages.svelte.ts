@@ -20,7 +20,7 @@ import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
 import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, estSalon, fragmentInvitation, fragmentRecu, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
 import { cleListe, poserActif, verrouActif } from "./verrou-cle";
-import { lireEtat, ouvrirEntree, scellerEntree } from "./verrou";
+import { lireEtat, ouvrirEntree, protege, scellerEntree } from "./verrou";
 
 /** Nom du réglage du verrou de « Mes salons » dans la base (D42-70, verrou.ts). */
 export const REGLAGE_VERROU = "verrou";
@@ -182,7 +182,7 @@ async function lireVerrou(): Promise<void> {
   const b = backend();
   let v = false;
   try {
-    if (b && mesPartages.mode === "compte" && (await b.exists())) v = lireEtat(await b.flag(REGLAGE_VERROU)) !== null;
+    if (b && mesPartages.mode === "compte" && (await b.exists())) v = protege(lireEtat(await b.flag(REGLAGE_VERROU)), "salons"); // D42-88 : scellé seulement si « Salons » est protégé
   } catch {
     v = false;
   }

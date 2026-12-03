@@ -29,8 +29,8 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
     expect([...document.querySelectorAll("[data-tier]")].map((c) => c.getAttribute("data-tier"))).toEqual(["free", "plus", "pro"]);
-    expect(n(document.querySelector('[data-tier="free"] .key')!.textContent)).toBe(n(`${formatBytes(CONTENT_MAX, "fr")} par partage · 24 h · ${MAX_OPENS} ouvertures`));
-    expect(n(document.querySelector('[data-tier="pro"] .key')!.textContent)).toBe(n(`${PAID.pro.goMois} Go par mois · ${formatBytes(PAID.pro.bytes, "fr")} par partage · 7 jours · ${PAID.pro.opens} ouvertures`)); // D42-81
+    expect(n(document.querySelector('[data-tier="free"] .key')!.textContent)).toBe(n(`${formatBytes(CONTENT_MAX, "fr")} par partage · 24 h`));
+    expect(n(document.querySelector('[data-tier="pro"] .key')!.textContent)).toBe(n(`${PAID.pro.goMois} Go par mois · ${formatBytes(PAID.pro.bytes, "fr")} par partage · 7 jours`)); // D42-81 ; D42-90 : plus d'ouvertures sur les cartes (les mêmes pour toutes)
     expect(document.querySelectorAll(".badge")).toHaveLength(1);
     expect(document.querySelector('[data-tier="plus"] .badge')!.textContent).toBe("Conseillé");
     expect(document.querySelector('[data-tier="free"] input')).toBeNull();
@@ -45,8 +45,10 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(rows).toEqual([
       ["Taille par partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
       ["Durée au plus", "24 h", "3 jours", "7 jours"],
-      ["Ouvertures au plus", String(MAX_OPENS), String(PAID.plus.opens), String(PAID.pro.opens)],
       ["Inclus", `${CREATES_PER_DAY} partages par jour`, `${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois} Go par mois`], // D42-81 : Go par mois
+      ["Ouvertures au plus", ...Array(3).fill(String(MAX_OPENS))], // D42-90 : 10 pour toutes, une seule mention
+      ["Salons ouverts à la fois", "1", "5", "10"], // D42-87
+      ["Places par salon", "4", "10", "10"],
       ["Appels audio et vidéo", "2 min par appel", "Sans limite", "Sans limite"], // D42-66 : 2 min gratuites, sans limite payant
       ["Nouvelle durée pour un salon", "Non inclus", "Inclus", "Inclus"], // D42-64 (« renouveler » : jamais sur cette page, D42-44)
       ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
@@ -68,7 +70,8 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un mois · ${PAID.plus.month} €`));
     // Paiement unique en cryptomonnaie (D42-44) : dit dans le récapitulatif, jamais « abonnement ».
     expect(n(sum.querySelector("[data-once]")!.textContent)).toBe("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
-    expect(sum.querySelectorAll(".adds li")).toHaveLength(4);
+    expect(sum.querySelectorAll(".adds li")).toHaveLength(3); // taille, durée, bientôt (D42-90 : plus d'ouvertures en plus)
+    expect(sum.querySelector(".adds")!.textContent).not.toMatch(/ouvertures/u);
     expect(pay.disabled).toBe(true);
     expect(document.querySelector("[data-waiver]")!.closest("[data-summary]")).toBe(sum);
     // Un seul moyen, sans choix à faire : ni carte, ni autre prestataire, ni choix de renouvellement.

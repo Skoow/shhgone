@@ -209,61 +209,79 @@ describe("verrou de Salons", () => {
     expect(l[0]!.retour).toBeUndefined();
   });
 
-  // D42-79 : « Verrouiller aussi Reçus », réglage à part, désactivé par défaut, même code.
+  it("pages protégées (D42-88) : les trois à l'activation ; changées seulement verrou ouvert ; gardées au rechargement ; un seul déverrouillage", async () => {
+    await monter();
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
+    expect(await V.protegerPage("partages", true)).toBe(false); // aucun verrou : rien
+    await V.activer("2468", false);
+    expect(V.verrou.pages).toEqual({ parametres: true, salons: true, partages: true });
+    expect(await V.protegerPage("parametres", false)).toBe(true);
+    expect(V.verrou.pages.parametres).toBe(false);
+    V.verrouiller();
+    // Verrou fermé : impossible de retirer (ni d'ajouter) une protection sans le code.
+    expect(await V.protegerPage("partages", false)).toBe(false);
+    expect(await V.protegerPage("parametres", true)).toBe(false);
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: true, partages: true });
+    // Rechargement : réglage gardé, verrou fermé.
+    vi.resetModules();
+    await monter();
+    expect(V.verrou.statut).toBe("verrouille");
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: true, partages: true });
+    expect(await V.deverrouiller("0000")).toBe("mauvais");
+    expect(V.verrou.echecs).toBe(1);
+    expect(await V.deverrouiller("2468")).toBe("ok");
+    expect(V.verrou.statut).toBe("ouvert");
+    expect(await V.desactiver("2468")).toBe("ok");
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
+  });
+
+  it("« Salons » non protégé (D42-88) : retours réécrits sans le scellé, lisibles verrou fermé ; reprotégé : scellés de nouveau", async () => {
+    await monter();
+    await rejoindre();
+    await V.activer("2468", false);
+    expect(await V.protegerPage("salons", false)).toBe(true);
+    V.verrouiller();
+    expect(await retourDe()).toEqual(RETOUR);
+    vi.resetModules();
+    await monter();
+    expect(await retourDe()).toEqual(RETOUR); // rechargement : toujours lisible, sans le code
+    expect(await V.deverrouiller("2468")).toBe("ok");
+    expect(await V.protegerPage("salons", true)).toBe(true);
+    V.verrouiller();
+    expect(await retourDe()).toBeNull();
+  });
+
+  it("migration douce (D42-88) : un verrou d'avant (sans pages) protège Salons, et Partages si « Reçus » était verrouillé", async () => {
+    const { lireEtat } = await import("../storage/verrou");
+    const ancien = { v: 1, sel: "AA", code: { iv: "AA", ct: "AA" }, echecs: 0, attenteJusqua: 0 };
+    expect(lireEtat(ancien)?.pages).toEqual({ parametres: false, salons: true, partages: false });
+    expect(lireEtat({ ...ancien, recus: true })?.pages).toEqual({ parametres: false, salons: true, partages: true });
+    expect(lireEtat({ ...ancien, pages: { parametres: true, salons: false, partages: false } })?.pages).toEqual({ parametres: true, salons: false, partages: false });
+    // Mal formé : tout protégé, jamais moins.
+    expect(lireEtat({ ...ancien, pages: { parametres: "oui" } })?.pages).toEqual({ parametres: true, salons: true, partages: true });
+  });
+
+  // « Code oublié » : reçus oubliés seulement si « Partages » est protégé.
   const LIEN_RECU = "https://x.example/s#" + "r".repeat(43);
   const recevoir = async () => {
     await P.memoriserRecu({ lien: LIEN_RECU, nom: "Photos", taille: 10, elements: 2, echeance: Date.now() + 3600_000, restantes: 1 });
     return (await P.tousLesPartages()).filter((p) => p.sorte === "recu").length;
   };
 
-  it("Reçus (D42-79) : désactivé par défaut ; activable seulement verrou mis ; désactivable seulement verrou ouvert ; gardé au rechargement", async () => {
-    await monter();
-    expect(V.verrou.recus).toBe(false);
-    expect(await V.verrouillerRecus(true)).toBe(false); // aucun verrou : rien
-    await V.activer("2468", false);
-    expect(V.verrou.recus).toBe(false);
-    expect(await V.verrouillerRecus(true)).toBe(true);
-    expect(V.verrou.recus).toBe(true);
-    V.verrouiller();
-    // Verrou fermé : impossible de démasquer « Reçus » sans le code.
-    expect(await V.verrouillerRecus(false)).toBe(false);
-    expect(V.verrou.recus).toBe(true);
-    // Rechargement : réglage gardé, verrou fermé.
-    vi.resetModules();
-    await monter();
-    expect(V.verrou.statut).toBe("verrouille");
-    expect(V.verrou.recus).toBe(true);
-    // Un seul déverrouillage pour Salons et Reçus ; mauvais code compté comme pour Salons.
-    expect(await V.deverrouiller("0000")).toBe("mauvais");
-    expect(V.verrou.echecs).toBe(1);
-    expect(await V.deverrouiller("2468")).toBe("ok");
-    expect(V.verrou.statut).toBe("ouvert");
-    expect(V.verrou.recus).toBe(true);
-    expect(await V.verrouillerRecus(false)).toBe(true);
-    expect(V.verrou.recus).toBe(false);
-    // Activé depuis « Reçus » : le verrou mis masque aussi Reçus ; retirer le verrou retire le réglage.
-    expect(await V.desactiver("2468")).toBe("ok");
-    expect(await V.activer("1357", false, true)).toBe("ok");
-    expect(V.verrou.recus).toBe(true);
-    expect(await V.desactiver("1357")).toBe("ok");
-    expect(V.verrou.recus).toBe(false);
-  });
-
-  it("Reçus : « Code oublié » oublie aussi les reçus quand ils sont verrouillés ; sinon ils restent", async () => {
+  it("« Code oublié » : oublie les salons rejoints (Salons protégé) et les reçus (Partages protégé), rien d'une page non protégée", async () => {
     await monter();
     await rejoindre();
     expect(await recevoir()).toBe(1);
     await V.activer("1357", false);
+    expect(await V.protegerPage("partages", false)).toBe(true);
     V.verrouiller();
-    // Reçus non verrouillés : seuls les salons rejoints partent.
     expect(await V.reinitialiser()).toBe(1);
     expect((await P.tousLesPartages()).map((p) => p.sorte)).toEqual(["recu"]);
-    // Reçus verrouillés : ils partent aussi (sinon oublier le code les démasquerait).
     await rejoindre(INV2, RETOUR2);
-    await V.activer("1357", false, true);
+    await V.activer("1357", false);
     V.verrouiller();
     expect(await V.reinitialiser()).toBe(2);
     expect(await P.tousLesPartages()).toEqual([]);
-    expect(V.verrou.recus).toBe(false);
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
   });
 });

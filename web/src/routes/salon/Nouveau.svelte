@@ -10,7 +10,6 @@
   // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";
-  import { SALONS_PAR_JOUR } from "../../limits";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte } from "../../account/session.svelte";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
@@ -68,17 +67,17 @@
   function texteErreur(e: ErreurCreation): string {
     switch (e.code) {
       case "palier":
-        return t("salon.new.err.palier", { salons: e.salons, places: e.places, heures: e.heures });
+        return t("salon.new.err.palier", { n: e.salons, places: e.places });
       case "compte_requis":
         return t("salon.new.err.compte");
       case "maintenance":
         return texteBandeau() || t("salon.new.err.serveur");
       case "limite":
-        // 1 salon gratuit par jour et par compte (D42-78) ; Retry-After : jusqu'à minuit UTC.
-        // Plus et Pro (D42-86) : limite du mois ; Retry-After au-delà d'un jour, jusqu'à la remise à neuf.
-        if (e.retryS && e.retryS > 86_400) return t("salon.new.err.limite.mois", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
-        if (e.retryS) return t("salon.new.err.limite.duree", { n: SALONS_PAR_JOUR, duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
-        return t("salon.new.err.limite", { n: SALONS_PAR_JOUR });
+        // D42-87 : plus de limite de salons par jour ni par mois du compte ; un 429 vient de la
+        // limite anti-robots de la connexion (jusqu'à minuit UTC) ou du plafond de salons vivants
+        // par réseau (quart d'heure) : message générique, sans en faire une limite d'offre.
+        if (e.retryS) return t("salon.new.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
+        return t("salon.new.err.limite");
       default:
         return t(`salon.new.err.${e.code}`);
     }

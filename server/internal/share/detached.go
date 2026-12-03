@@ -29,8 +29,9 @@ import (
 const (
 	activeWindow = 120      // secondes sans segment au-delà desquelles une ouverture n'est plus active
 	graceWindow  = 2 * 3600 // grâce maximale après l'événement
-	// maxOpenN : ouvertures au plus d'un partage, toutes formules (Pro : 20, Tier.MaxOpensOf ;
-	// 10 jusqu'au 28 novembre : les ouvertures 11 à 20 d'un partage Pro ne lisaient rien).
+	// maxOpenN : ouvertures au plus d'un partage existant, toutes formules. 20 : les partages Pro
+	// créés avant le 3 décembre (D42-90 : 10 pour tous depuis, Tier.MaxOpensOf) restent lisibles
+	// jusqu'à leur fin (10 jusqu'au 28 novembre : les ouvertures 11 à 20 ne lisaient rien).
 	maxOpenN = 20
 )
 

@@ -15,7 +15,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { CONTENT_MAX, CREATES_PER_DAY, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -27,7 +27,6 @@
   const lines = (x: Tier) => [
     formatBytes(x === "free" ? CONTENT_MAX : PAID[x].bytes, lang),
     x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }),
-    t("options.opens.count", { n: x === "free" ? MAX_OPENS : PAID[x].opens }),
   ];
   const uid = $props.id();
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
@@ -37,7 +36,6 @@
     { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois }) },
     { k: t("offers.card.size"), v: lines(x)[0]! },
     { k: t("offers.card.ttl"), v: lines(x)[1]! },
-    { k: t("offers.card.opens"), v: String(x === "free" ? MAX_OPENS : PAID[x].opens) },
   ];
 </script>
 

@@ -1,16 +1,17 @@
-// Verrou des listes étendu à « Reçus » (D42-79, décision du propriétaire du 3 décembre) : réglage
-// séparé, désactivé par défaut ; depuis « Reçus », « Activer » pose le verrou (même code que
-// « Salons ») et masque aussi « Reçus » ; verrouillé : ni cartes, ni « Rouvrir », ni nombre ;
-// rechargement : toujours verrouillé ; un seul déverrouillage vaut pour Salons et Reçus ; mauvais
-// code refusé. Rien n'est envoyé au serveur. Vrai binaire Go, site avec compte (comptes-site.ts),
-// passkey de l'authentificateur virtuel de Chromium. Captures téléphone 390×844 :
-// test-results/captures/recus-verrou-*.png.
+// Verrou (D42-88, décision du propriétaire du 3 décembre) : réglé seulement dans Paramètres. Un
+// interrupteur « Verrou » ; activé : le code (deux fois), puis « Protéger : Paramètres / Salons /
+// Partages », toutes protégées à l'activation ; aucun texte explicatif. Une page protégée, verrou
+// fermé (rechargement) : seulement l'écran de déverrouillage compact ; mauvais code refusé ; un
+// seul déverrouillage vaut pour toutes les pages ; une page non protégée reste visible. Rien
+// n'est envoyé au serveur. Vrai binaire Go, site avec compte (comptes-site.ts), passkey de
+// l'authentificateur virtuel de Chromium. Captures téléphone 390×844 :
+// test-results/captures/verrou-*.png.
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
-import { axe, expect, test as base } from "./fixtures";
+import { axe, captureOf, expect, test as base } from "./fixtures";
 import { openButton, sendShare } from "./open-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
@@ -54,7 +55,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
-test("Reçus verrouillés (D42-79) : activé depuis Reçus, masqués sans le code, rechargement, un seul déverrouillage pour Salons et Reçus ; captures 390×844", async ({ page, shh, browser }) => {
+test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ; écran compact ; un seul déverrouillage ; captures 390×844", async ({ page, shh, browser }) => {
   const r = randomBytes(3).toString("hex");
   page.on("dialog", (d) => void d.accept());
   const sans = await sendShare(page, shh.origin + "/send", { text: "Adresse.", title: `Adresse ${r}`, opens: 2, protect: false });
@@ -67,71 +68,81 @@ test("Reçus verrouillés (D42-79) : activé depuis Reçus, masqués sans le cod
     await p.goto(sans.link);
     await openButton(p).click();
     await expect(contenu(p)).toBeVisible({ timeout: 30_000 });
+    mkdirSync(CAPTURES, { recursive: true });
+    const photo = async (nom: string) => {
+      await reglage.scrollIntoViewIfNeeded();
+      await p.waitForTimeout(250);
+      await captureOf(reglage.locator("xpath=ancestor::section[1]"), { path: `${CAPTURES}/verrou-${nom}-390.png` });
+    };
 
-    // --- Désactivé par défaut : la liste est visible, le réglage proposé -------------------------
+    // --- Plus aucun réglage dans Partages ni Salons ---------------------------------------------
     await p.goto(shh.origin + "/shares");
     await p.locator("[data-vue=recu]").click();
     await expect(cartes(p)).toHaveCount(1);
-    const rangee = p.locator("[data-lock-recus]");
-    await expect(rangee).toHaveAttribute("data-lock-recus", "off");
-    await expect(rangee).toContainText("Verrouiller la liste des reçus");
-    mkdirSync(CAPTURES, { recursive: true });
-    await p.screenshot({ path: `${CAPTURES}/recus-verrou-1-desactive-390.png`, fullPage: true });
+    await expect(p.locator("[data-lock-setup], [data-lock-screen], [data-lock-recus]")).toHaveCount(0);
 
-    // --- Activer depuis Reçus : même code que Salons ; Reçus verrouillés aussi --------------------
+    // --- Paramètres : désactivé, un interrupteur seul ----------------------------------------------
     p.on("request", (q) => {
       if (q.url().startsWith(shh.origin + "/api/")) requetes.push(q.url());
     });
-    await rangee.getByRole("button", { name: "Activer", exact: true }).click();
-    await expect(p.locator("[data-lock-recus-note]")).toHaveText("Le même code verrouille aussi la liste « Salons ».");
-    await p.locator("input[data-lock-new]").fill("4826");
-    await p.locator("input[data-lock-new2]").fill("4826");
-    await p.screenshot({ path: `${CAPTURES}/recus-verrou-2-choix-390.png`, fullPage: true });
-    await bouton(p, "Activer le verrou").click();
-    await expect(p.locator("[data-lock-recus]")).toHaveAttribute("data-lock-recus", "on");
-    await expect(cartes(p)).toHaveCount(1);
-    await expect(p.locator("[data-vue=recu]")).toHaveText("Reçus (1)");
-    expect(await axe(p)).toEqual([]);
-    await p.screenshot({ path: `${CAPTURES}/recus-verrou-3-ouvert-390.png`, fullPage: true });
+    await aller(p, "/account");
+    const reglage = p.locator("[data-lock-settings]");
+    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
+    const inter = reglage.getByRole("switch", { name: "Verrou", exact: true });
+    await expect(inter).toHaveAttribute("aria-checked", "false");
+    await expect(reglage).toHaveText("Verrou");
+    await photo("1-desactive");
 
-    // --- Verrouiller maintenant : ni cartes, ni « Rouvrir », ni nombre -----------------------------
-    await bouton(p, "Verrouiller maintenant").click();
-    await expect(p.locator("[data-recus-locked]")).toBeVisible();
-    await expect(p.getByRole("heading", { name: "La liste des reçus est verrouillée" })).toBeVisible();
+    // --- Activer : cadre compact du code ; erreurs seulement -------------------------------------
+    await inter.click();
+    await p.locator("input[data-lock-new]").fill("4826");
+    await p.locator("input[data-lock-new2]").fill("4827");
+    await bouton(p, "Activer").click();
+    await expect(p.locator("[data-lock-setup]")).toContainText("Les deux codes ne sont pas les mêmes.");
+    await p.locator("input[data-lock-new2]").fill("4826");
+    await photo("2-code");
+    await bouton(p, "Activer").click();
+    await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
+    for (const pg of ["parametres", "salons", "partages"]) await expect(p.locator(`[data-lock-page=${pg}] [role=switch]`)).toHaveAttribute("aria-checked", "true");
+    expect((await reglage.innerText()).replace(/\s+/g, " ").trim()).toBe("Verrou Protéger Paramètres Salons Partages");
+    expect(await axe(p)).toEqual([]);
+    await photo("3-pages");
+    // Paramètres non protégé.
+    await p.locator("[data-lock-page=parametres] [role=switch]").click();
+    await expect(p.locator("[data-lock-page=parametres] [role=switch]")).toHaveAttribute("aria-checked", "false");
+
+    // --- Rechargement : verrou fermé ; Partages et Salons : seulement l'écran compact -------------
+    await p.reload();
+    await expect(reglage.locator("[data-lock-screen=reglage]")).toBeVisible();
+    await expect(p.locator("[data-lock-pages]")).toHaveCount(0);
+    await expect(p.locator("[data-capacites]")).toBeVisible(); // Paramètres non protégé : visible
+    await photo("4-ferme");
+    await aller(p, "/shares");
+    await expect(p.locator("[data-lock-screen=partages]")).toBeVisible();
     await expect(cartes(p)).toHaveCount(0);
-    await expect(p.locator("[data-recu-open]")).toHaveCount(0);
-    await expect(p.locator("[data-vue=recu]")).toHaveText("Reçus");
+    await expect(p.locator("[data-vue]")).toHaveCount(0);
     expect(await p.locator("main").innerText()).not.toContain(`Adresse ${r}`);
     expect(await p.locator("main").innerHTML()).not.toContain(sans.link.slice(sans.link.indexOf("#")));
     expect(await axe(p)).toEqual([]);
-    await p.screenshot({ path: `${CAPTURES}/recus-verrou-4-verrouille-390.png`, fullPage: true });
-    // « Envoyés » reste visible.
-    await p.locator("[data-vue=envoi]").click();
-    await expect(p.locator("[data-recus-locked]")).toHaveCount(0);
-
-    // --- Rechargement : toujours verrouillé ; Salons aussi -----------------------------------------
-    await p.reload();
-    await p.locator("[data-vue=recu]").click();
-    await expect(p.locator("[data-recus-locked]")).toBeVisible();
-    await expect(cartes(p)).toHaveCount(0);
+    await p.screenshot({ path: `${CAPTURES}/verrou-5-partages-ferme-390.png` });
     await aller(p, "/rooms");
-    await expect(p.locator("[data-rooms-locked]")).toBeVisible();
+    await expect(p.locator("[data-lock-screen=salons]")).toBeVisible();
     await aller(p, "/shares");
-    await p.locator("[data-vue=recu]").click();
 
-    // --- Mauvais code refusé ; bon code : Reçus, puis Salons sans le redemander --------------------
-    await p.locator("[data-recus-locked] input[data-lock-code]").fill("1111");
+    // --- Mauvais code refusé ; bon code : Partages, puis Salons sans le redemander ----------------
+    await p.locator("[data-lock-screen] input[data-lock-code]").fill("1111");
     await bouton(p, "Déverrouiller").click();
-    await expect(p.locator("[data-recus-locked]")).toContainText("Code incorrect");
+    await expect(p.locator("[data-lock-screen]")).toContainText("Code incorrect");
     await expect(cartes(p)).toHaveCount(0);
-    await p.screenshot({ path: `${CAPTURES}/recus-verrou-5-mauvais-code-390.png`, fullPage: true });
-    await p.locator("[data-recus-locked] input[data-lock-code]").fill("4826");
+    await p.locator("[data-lock-screen] input[data-lock-code]").fill("4826");
     await bouton(p, "Déverrouiller").click();
+    await p.locator("[data-vue=recu]").click();
     await expect(cartes(p)).toHaveCount(1);
     await expect(cartes(p).locator("[data-recu-open]")).toBeVisible();
     await aller(p, "/rooms");
-    await expect(p.locator("[data-rooms-locked]")).toHaveCount(0);
-    await expect(p.locator("[data-shares-empty]")).toBeVisible();
+    await expect(p.locator("[data-lock-screen]")).toHaveCount(0);
+    await aller(p, "/account");
+    await expect(p.locator("[data-lock-pages]")).toBeVisible();
 
     // Rien n'a été demandé au serveur pour le verrou (aucune route du verrou n'existe).
     expect(requetes.filter((u) => /lock|verrou/i.test(u))).toEqual([]);

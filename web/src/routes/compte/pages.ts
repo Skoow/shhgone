@@ -6,6 +6,8 @@ export { default as Inscription } from "./Inscription.svelte";
 export { default as Recuperation } from "./Recuperation.svelte";
 export { commanderOffre, connecteApresRestauration, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, verifierAuRetour } from "../../account/session.svelte";
 export { default as Compte } from "./Compte.svelte";
+/** État du compte (GET /api/account) : cadran des salons ouverts de la page Salons (D42-89). */
+export { etatCompte } from "../../account/session.svelte";
 import { account } from "../../account/session.svelte";
 /** Session en cours d'ouverture (session gardée relue au démarrage) : attendre avant de conclure. */
 export const ouvertureEnCours = (): boolean => account.etat === "verrouille";

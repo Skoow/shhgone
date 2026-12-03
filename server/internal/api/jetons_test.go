@@ -142,8 +142,9 @@ func finaliser(e envPaiement, c created, opens, ttl int) (int, float64) {
 	return w.Code, s
 }
 
-// TestPartagePayantParJeton : un jeton Plus permet 10 ouvertures et 3 jours (jamais 7) ; sans
-// jeton, les limites gratuites ; un jeton ne sert qu'une fois ; une création refusée le rend.
+// TestPartagePayantParJeton : un jeton Plus permet 3 jours (jamais 7) ; 10 ouvertures au plus
+// pour toutes les offres (D42-90 : une requête forgée à 11 est refusée en Gratuit, Plus et Pro) ;
+// sans jeton, les limites gratuites ; un jeton ne sert qu'une fois ; une création refusée le rend.
 func TestPartagePayantParJeton(t *testing.T) {
 	e := newEnvPaiement(t)
 	pass := e.passPaye(t, 1, corpsCommande)
@@ -172,13 +173,16 @@ func TestPartagePayantParJeton(t *testing.T) {
 	if code, _ := finaliser(e, c, 10, 48); code != 200 {
 		t.Fatal("Plus à 2 jours", code)
 	}
-	// Sans jeton : limites gratuites.
+	// Sans jeton : limites gratuites ; 10 ouvertures (D42-90), jamais 11.
 	_, c = e.creerAvec(t, newKeys(), 1, nil)
-	if code, _ := finaliser(e, c, 6, 1); code != 400 {
-		t.Fatal("gratuit à 6 ouvertures", code)
+	if code, _ := finaliser(e, c, 11, 1); code != 400 {
+		t.Fatal("gratuit à 11 ouvertures", code)
 	}
-	if code, _ := finaliser(e, c, 5, 48); code != 400 {
+	if code, _ := finaliser(e, c, 10, 48); code != 400 {
 		t.Fatal("gratuit à 2 jours", code)
+	}
+	if code, _ := finaliser(e, c, 10, 24); code != 200 {
+		t.Fatal("gratuit à 10 ouvertures", code)
 	}
 	// Création refusée après la dépense (palier invalide) : jeton rendu, resert.
 	if code, _ := e.creerAvec(t, newKeys(), 3, pt(jetons[2])); code != 400 {
@@ -197,12 +201,17 @@ func TestPartagePayantParJeton(t *testing.T) {
 	if code, _ := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": `PrivateToken token="` + jetons[3] + `"`}); code != 201 {
 		t.Error("forme entre guillemets", code)
 	}
-	// Pro : 7 jours, 20 ouvertures.
+	// Pro : 7 jours ; 10 ouvertures au plus (20 avant D42-90 : 11 et 20 refusés).
 	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
 	jp := e.jetonsPour(t, pro, "pro", 1)
 	_, c = e.creerAvec(t, newKeys(), 1, pt(jp[0]))
-	if code, s := finaliser(e, c, 20, 168); code != 200 || s < 168*3600 {
-		t.Fatal("Pro : 20 ouvertures, 7 jours", code, s)
+	for _, n := range []int{11, 20} {
+		if code, _ := finaliser(e, c, n, 168); code != 400 {
+			t.Fatal("Pro à", n, "ouvertures", code)
+		}
+	}
+	if code, s := finaliser(e, c, 10, 168); code != 200 || s < 168*3600 {
+		t.Fatal("Pro : 10 ouvertures, 7 jours", code, s)
 	}
 	// Tableau de bord : partages payants par offre (4 Plus, 1 Pro), les gratuits à part.
 	if u := e.srv.usage.Snapshot(); u.PartagesPayants != [2]int64{4, 1} || u.PartagesCrees != 6 {

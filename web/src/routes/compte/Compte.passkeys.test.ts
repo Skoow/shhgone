@@ -37,10 +37,14 @@ vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object
 vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
 const { CompteError, ErreurPass, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
+// Verrou (D42-88) : son réglage se lit dans les listes du compte, en mémoire ici (aucun verrou).
+const { configurerPartages } = await import("../../storage/partages.svelte");
+const { memoryBackend } = await import("../../storage/idb");
 const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1 };
 
 beforeEach(() => {
   setLang("fr");
+  configurerPartages(memoryBackend());
   appareil("telephone"); // téléphone : parcours inchangé ; ordinateur : tests « sur ordinateur » plus bas
   for (const f of Object.values(C)) f.mockReset();
   C.etatCompte.mockResolvedValue(ETAT);

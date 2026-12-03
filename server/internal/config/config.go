@@ -36,7 +36,10 @@ type Config struct {
 	// Désactivé par défaut dans le code ; activé au public par compose.yaml (Q-SAL8, décision du
 	// propriétaire du 2 décembre 2026, risque juridique assumé).
 	Salons bool
-	// SalonsMax (SHH_SALONS_MAX, 1 à 10 000, défaut 200) : salons vivants au plus (spec §39.3.2).
+	// SalonsMax (SHH_SALONS_MAX, 1 à 10 000) : salons vivants au plus (spec §39.3.2). Non réglé :
+	// SalonsMaxDefaut (1 000 depuis le 3 décembre, D42-90 ; 200 avant), ramené à ce que la mémoire
+	// porte (SalonsPossibles) pour que le serveur démarre sur toute machine ; réglé : tel quel,
+	// et refusé au démarrage si la mémoire ne le porte pas (checkSalons).
 	SalonsMax int
 	// Origin (SHH_ORIGIN, obligatoire avec SHH_SALONS=1) : origine publique du site, comparée
 	// à l'en-tête Origin du WebSocket et copiée dans la CSP (connect-src wss://hôte).
@@ -108,7 +111,6 @@ func FromEnv() (Config, error) {
 	c := Config{
 		Listen:          "127.0.0.1:8080",
 		StorageMaxBytes: 214748364800, // 200 Gio (spec §24, §41.2)
-		SalonsMax:       200,          // spec §39.3.2
 		ComptesMax:      10000,        // conception du compte §8.1
 		ComptesJour:     500,          // conception du compte par passkey §7.2
 		Now:             time.Now,
@@ -183,7 +185,9 @@ func FromEnv() (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("SHH_SALONS invalide (0 ou 1): %q", v)
 	}
+	salonsRegle := false
 	if v := os.Getenv("SHH_SALONS_MAX"); v != "" {
+		salonsRegle = true
 		n, err := strconv.Atoi(v)
 		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 10000 {
 			return Config{}, fmt.Errorf("SHH_SALONS_MAX invalide (entier de 1 à 10000): %q", v)
@@ -225,6 +229,9 @@ func FromEnv() (Config, error) {
 	}
 	if err := checkThreads(c.Capacity, pidsMax(pidsFile)); err != nil {
 		return Config{}, err
+	}
+	if !salonsRegle {
+		c.SalonsMax = min(SalonsMaxDefaut, SalonsPossibles(c.Capacity, memLimit()))
 	}
 	if c.Salons {
 		if err := checkSalons(c.SalonsMax, c.Capacity, memLimit()); err != nil {

@@ -29,8 +29,12 @@ func TestAccesOffertCommeUnPassPro(t *testing.T) {
 	jp := e.jetonsPour(t, hp["X-Shh-Pass"], "pro", 5)
 	pt := map[string]string{"Authorization": "PrivateToken token=" + jp[0]}
 	_, c := e.creerAvec(t, newKeys(), 1, pt)
-	if code, sec := finaliser(e, c, 20, 168); code != 200 || sec < 168*3600 {
-		t.Fatal("accès offert : 20 ouvertures, 7 jours", code, sec)
+	// D42-90 : 10 ouvertures au plus, comme toutes les offres (20 refusées).
+	if code, _ := finaliser(e, c, 20, 168); code != 400 {
+		t.Fatal("accès offert : 20 ouvertures acceptées", code)
+	}
+	if code, sec := finaliser(e, c, 10, 168); code != 200 || sec < 168*3600 {
+		t.Fatal("accès offert : 10 ouvertures, 7 jours", code, sec)
 	}
 
 	if ok, err := s.RevoquerOffert(acces.ID); !ok || err != nil {

@@ -316,15 +316,12 @@ export type EtatServeur = {
   confirmeLe: string | null;
   limites: { salons: number; places: number; heures: number };
   salonsActifs: number;
-  /** D42-82 : nouveaux salons encore possibles aujourd'hui (UTC) ; null : serveur plus ancien. */
-  salonsJour: number | null;
   /**
-   * D42-86 : offre d'un pass valable rattaché au compte (0 gratuit, 1 Plus, 2 Pro) et, avec une
-   * offre, nouveaux salons encore possibles ce mois-ci, limite du mois et jour (AAAA-MM-JJ, UTC)
-   * de la remise à neuf ; null sans offre ou serveur plus ancien.
+   * D42-86 : offre d'un pass valable rattaché au compte (0 gratuit, 1 Plus, 2 Pro). D42-87 : plus
+   * de compteurs de nouveaux salons du jour ni du mois (les champs d'un serveur plus ancien sont
+   * ignorés).
    */
   offre: 0 | 1 | 2;
-  salonsMois: { reste: number; max: number; recharge: string } | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -346,17 +343,14 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
     confirmeLe: jourOuNull(o, "confirme_le"),
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
-    salonsJour: o.salons_jour === undefined ? null : entier(o, "salons_jour"),
-    ...offreDe(o),
+    offre: offreDe(o),
   };
 }
 
-function offreDe(o: Obj): Pick<EtatServeur, "offre" | "salonsMois"> {
-  if (o.offre === undefined || o.offre === 0) return { offre: 0, salonsMois: null };
+function offreDe(o: Obj): 0 | 1 | 2 {
+  if (o.offre === undefined || o.offre === 0) return 0;
   if (o.offre !== 1 && o.offre !== 2) throw invalide();
-  const reste = entier(o, "salons_mois"), max = entier(o, "salons_mois_max");
-  if (reste > max) throw invalide();
-  return { offre: o.offre, salonsMois: { reste, max, recharge: jour(o, "recharge") } };
+  return o.offre;
 }
 
 // --- Coffres, pseudo, déconnexion (session) ---------------------------------------------------

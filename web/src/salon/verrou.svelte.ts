@@ -1,10 +1,12 @@
-// Verrou des listes (D42-70 pour « Salons », étendu à « Reçus » par D42-79) pour les écrans /rooms
-// et /shares (vue « Reçus ») : un seul code, une seule Face ID, un seul déverrouillage pour les
-// deux listes (K_L en mémoire), même reverrouillage. « Verrouiller aussi Reçus » : réglage à part,
-// désactivé par défaut, gardé dans l'état du verrou (rien sans verrou). État, activation (code à 4 chiffres
-// confirmé, et au choix Face ID ou empreinte sur téléphone), déverrouillage, désactivation (code
-// demandé), « Code oublié » (les salons rejoints de cet appareil et du compte sont oubliés), et
-// reverrouillage après REVERROU_MS onglet caché (ou à la fermeture : K_L n'est qu'en mémoire).
+// Verrou (D42-70, D42-79 ; réglé seulement dans Paramètres depuis D42-88) : un code à 4 chiffres
+// (et au choix Face ID ou empreinte sur téléphone) qui protège, au choix, Paramètres, Salons et
+// Partages. Un seul code, une seule Face ID, un seul déverrouillage pour toutes les pages (K_L en
+// mémoire), même reverrouillage. État, activation (code confirmé ; les trois pages protégées),
+// pages protégées (changées seulement verrou ouvert), déverrouillage, désactivation (code
+// demandé), « Code oublié » (salons rejoints et partages reçus des pages protégées oubliés, de cet
+// appareil et du compte), reverrouillage après REVERROU_MS onglet caché (ou à la fermeture : K_L
+// n'est qu'en mémoire). « Salons » protégé : retours et noms scellés par K_L ; sinon en clair sous
+// la clé de la base (reecrireSalons à chaque changement).
 // Passkey locale : par account/webauthn.ts (navigator.credentials n'est touché que par
 // account/navigateur.ts ; passkey simulée dans la démo) ; exception écrite à « seulement
 // account/session.svelte hors du compte » (source-rules.test.ts) : la passkey du verrou ne dépend
@@ -15,7 +17,7 @@ import { cleVerrouCode, cleVerrouPrf } from "../engine/index";
 import { creer, obtenir, plateformeDisponible, prfApresCreation } from "../account/webauthn";
 import { REGLAGE_VERROU, ecrireReglage, lireReglage, oublierRecus, oublierSalonsRejoints, reecrireSalons, relireListe } from "../storage/partages.svelte";
 import { cleListe, poserActif, poserCle } from "../storage/verrou-cle";
-import { REVERROU_MS, ajouterBio, creerVerrou, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, selBio, type Derivations, type EtatVerrou } from "../storage/verrou";
+import { PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, creerVerrou, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** Cérémonies de la passkey locale (account/webauthn.ts), remplaçables en test. */
@@ -52,7 +54,7 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   deps = d === null ? defaut() : { ...defaut(), ...d };
   etat = null;
   poserCle(null);
-  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, recus: false, attenteJusqua: 0, echecs: 0 });
+  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, pages: { parametres: false, salons: false, partages: false }, attenteJusqua: 0, echecs: 0 });
 }
 
 export const verrou = $state({
@@ -61,8 +63,8 @@ export const verrou = $state({
   bio: false,
   /** Face ID ou empreinte proposable sur cet appareil (téléphone avec authentificateur intégré). */
   bioPossible: false,
-  /** « Verrouiller aussi Reçus » (D42-79) : la liste « Reçus » est masquée tant que le verrou est fermé. */
-  recus: false,
+  /** Pages protégées (D42-88) ; toutes à faux sans verrou. */
+  pages: { parametres: false, salons: false, partages: false } as PagesVerrou,
   attenteJusqua: 0,
   echecs: 0,
 });
@@ -71,7 +73,7 @@ let etat: EtatVerrou | null = null;
 function refleter(): void {
   verrou.statut = etat === null ? "inactif" : cleListe() ? "ouvert" : "verrouille";
   verrou.bio = !!etat?.bio;
-  verrou.recus = etat?.recus === true;
+  verrou.pages = etat ? { ...etat.pages } : { parametres: false, salons: false, partages: false };
   verrou.attenteJusqua = etat?.attenteJusqua ?? 0;
   verrou.echecs = etat?.echecs ?? 0;
 }
@@ -79,7 +81,7 @@ function refleter(): void {
 /** Lecture locale de l'état (aucune requête). */
 export async function chargerVerrou(): Promise<void> {
   etat = lireEtat(await lireReglage(REGLAGE_VERROU));
-  poserActif(etat !== null);
+  poserActif(protege(etat, "salons"));
   if (etat === null) poserCle(null);
   refleter();
   verrou.bioPossible = await bioDisponible();
@@ -135,9 +137,10 @@ export type Activation = "ok" | "stockage" | "bio";
 /**
  * Active le verrou avec ce code (déjà confirmé par l'écran). `bio` : Face ID ou empreinte, si
  * l'appareil le permet (la cérémonie vient d'abord, au geste) ; « bio » : verrou mis, mais sans
- * Face ID (refusé ou sans PRF). Toutes les entrées des salons sont scellées.
+ * Face ID (refusé ou sans PRF). Les trois pages sont protégées (PAGES_PAR_DEFAUT) ; toutes les
+ * entrées des salons sont scellées.
  */
-export async function activer(code: string, bio: boolean, recus = false): Promise<Activation> {
+export async function activer(code: string, bio: boolean): Promise<Activation> {
   const kl = nouvelleCleListe();
   let pk: Awaited<ReturnType<typeof creerPasskey>> = null;
   let bioRate = false;
@@ -149,7 +152,7 @@ export async function activer(code: string, bio: boolean, recus = false): Promis
     const r = await creerVerrou(code, deps.derivations, kl);
     let e = r.etat;
     if (pk) e = await ajouterBio(e, r.brut, pk.id, pk.sel, pk.sortie, deps.derivations);
-    if (recus) e = { ...e, recus: true };
+    e = { ...e, pages: { ...PAGES_PAR_DEFAUT } };
     r.brut.fill(0);
     if (!(await ecrireReglage(REGLAGE_VERROU, e))) return "stockage";
     etat = e;
@@ -216,7 +219,7 @@ export async function desactiver(code: string): Promise<Ouverture> {
   poserActif(false);
   await reecrireSalons();
   if (!(await ecrireReglage(REGLAGE_VERROU, null))) {
-    poserActif(true);
+    poserActif(protege(etat, "salons"));
     await reecrireSalons();
     refleter();
     return "stockage";
@@ -228,30 +231,44 @@ export async function desactiver(code: string): Promise<Ouverture> {
 }
 
 /**
- * « Verrouiller aussi Reçus » (D42-79). Activer : toujours permis (le verrou doit être mis) ;
- * si le verrou est fermé, « Reçus » est masqué tout de suite. Désactiver : seulement verrou ouvert
- * (sinon quiconque démasquerait la liste sans le code). Faux : refusé ou stockage refusé.
+ * Protéger ou non une page (D42-88), seulement verrou OUVERT (sinon quiconque retirerait la
+ * protection sans le code). « Salons » : entrées scellées par K_L (oui) ou réécrites sans le
+ * scellé (non). Faux : refusé ou stockage refusé (rien de changé).
  */
-export async function verrouillerRecus(oui: boolean): Promise<boolean> {
-  if (!etat || (!oui && !cleListe())) return false;
-  const { recus: _r, ...sans } = etat;
-  const e: EtatVerrou = oui ? { ...sans, recus: true } : sans;
-  if (!(await ecrireReglage(REGLAGE_VERROU, e))) return false;
+export async function protegerPage(page: PageVerrou, oui: boolean): Promise<boolean> {
+  if (!etat || !cleListe()) return false;
+  if (etat.pages[page] === oui) return true;
+  const e: EtatVerrou = { ...etat, pages: { ...etat.pages, [page]: oui } };
+  if (page === "salons" && !oui) {
+    poserActif(false);
+    await reecrireSalons();
+    if (!(await ecrireReglage(REGLAGE_VERROU, e))) {
+      poserActif(true);
+      await reecrireSalons();
+      return false;
+    }
+  } else {
+    if (!(await ecrireReglage(REGLAGE_VERROU, e))) return false;
+    if (page === "salons") {
+      poserActif(true);
+      await reecrireSalons();
+    }
+  }
   etat = e;
   refleter();
   return true;
 }
 
 /**
- * « Code oublié » : le verrou est retiré et les salons REJOINTS sont oubliés (cet appareil et
- * compte) ; les salons créés restent, sans retour (leur lien de gestion y ramène). « Reçus »
- * verrouillés aussi (D42-79) : les partages reçus sont oubliés de même (sinon oublier le code les
- * démasquerait). Rend le nombre d'entrées oubliées.
+ * « Code oublié » : le verrou est retiré ; « Salons » protégé : les salons REJOINTS sont oubliés
+ * (cet appareil et compte), les salons créés restent, sans retour (leur lien de gestion y
+ * ramène) ; « Partages » protégé : les partages reçus sont oubliés de même (sinon oublier le code
+ * les démasquerait). Rend le nombre d'entrées oubliées.
  */
 export async function reinitialiser(): Promise<number> {
   poserCle(null);
   // Scellés encore fermés : retirés d'abord, tant que le verrou est mis (rien n'est écrit en clair).
-  const n = (await oublierSalonsRejoints()) + (etat?.recus ? await oublierRecus() : 0);
+  const n = (protege(etat, "salons") ? await oublierSalonsRejoints() : 0) + (protege(etat, "partages") ? await oublierRecus() : 0);
   await ecrireReglage(REGLAGE_VERROU, null);
   etat = null;
   poserActif(false);

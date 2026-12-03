@@ -74,7 +74,7 @@ test("premier écran : titre, zone de dépôt compacte, offres et Salon, sans d�
   const offers = page.locator("[data-current-offer]");
   await expect(offers).toBeInViewport({ ratio: 1 });
   const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
-  expect(norm(await offers.innerText())).toMatch(/Votre offre :[\s\S]*Gratuit[\s\S]*2 Go · 24 h · 5 ouvertures/);
+  expect(norm(await offers.locator(".nm, .lim").allInnerTexts().then((l) => l.join("\n")))).toMatch(/Votre offre :[\s\S]*Gratuit[\s\S]*2 Go · 24 h · 10 ouvertures/);
   await expect(offers.getByRole("link", { name: /^Voir les offres/ })).toHaveAttribute("href", "/pricing");
   await expect(offers.locator("input, form, button")).toHaveCount(0);
   // Salon : plus en haut de la page ; avec les autres actions (rangée sur

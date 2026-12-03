@@ -239,3 +239,47 @@ func TestSalonsContreMemoire(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// D42-90 : 1 000 salons par défaut. SalonsPossibles est exactement la borne de checkSalons ; la
+// valeur par défaut (min(1 000, SalonsPossibles)) passe donc toujours. 1 000 tiennent avec la
+// mémoire de compose.yaml (3 686 Mio) et sur une machine de 32 Gio (serveur : un quart, 8 Gio ;
+// GOMEMLIMIT 90 %) ; pas avec 922 Mio (machine de 4 Gio : 368) ni sans GOMEMLIMIT (500).
+func TestSalonsParDefaut(t *testing.T) {
+	if SalonsMaxDefaut != 1000 {
+		t.Fatal(SalonsMaxDefaut)
+	}
+	for _, c := range []struct {
+		nom   string
+		mem   int64
+		max   int
+		mille bool
+	}{
+		{"4 Gio (serveur 1 Gio)", 1 << 30 * 9 / 10, 368, false},
+		{"compose.yaml", 3686 << 20, 1474, true},
+		{"32 Gio (serveur 8 Gio)", 8 << 30 * 9 / 10, 2949, true},
+		{"sans GOMEMLIMIT", math.MaxInt64, 500, false},
+	} {
+		cap := computeCapacity(c.mem, 65536)
+		n := SalonsPossibles(cap, c.mem)
+		if n != c.max {
+			t.Errorf("%s : %d salons possibles, attendu %d", c.nom, n, c.max)
+		}
+		if err := checkSalons(n, cap, c.mem); err != nil {
+			t.Errorf("%s : %d refusé : %v", c.nom, n, err)
+		}
+		if err := checkSalons(n+1, cap, c.mem); err == nil {
+			t.Errorf("%s : %d accepté", c.nom, n+1)
+		}
+		if err := checkSalons(SalonsMaxDefaut, cap, c.mem); (err == nil) != c.mille {
+			t.Errorf("%s : 1 000 salons : %v", c.nom, err)
+		}
+		if d := min(SalonsMaxDefaut, n); checkSalons(d, cap, c.mem) != nil {
+			t.Errorf("%s : défaut %d refusé", c.nom, d)
+		}
+		if c.mille {
+			if part := SalonFramesShare(cap.SalonFramesTotal, SalonsMaxDefaut, cap.SalonFrames); part < salonPartMin {
+				t.Errorf("%s : part de trames %d", c.nom, part)
+			}
+		}
+	}
+}

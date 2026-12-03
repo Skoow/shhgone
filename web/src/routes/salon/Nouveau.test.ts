@@ -117,7 +117,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(C.etatCompte).toHaveBeenCalled();
   });
 
-  it("nombre de personnes lu dans le palier du compte (gratuit : neuf 4, confirmé 10), jamais deviné", async () => {
+  it("nombre de personnes lu dans les limites du compte (gratuit 4, Plus et Pro 10), jamais deviné", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";
     let fin!: (v: unknown) => void;
@@ -128,7 +128,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     await attendre();
     expect(document.querySelector("[data-places]")!.textContent).toBe("Jusqu'à 4\u202fpersonnes, vous compris.");
     demonter();
-    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 3, places: 10, heures: 24 } });
+    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 5, places: 10, heures: 24 } });
     setLang("en");
     await monter(Nouveau);
     await attendre();
@@ -153,7 +153,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     }
   });
 
-  it("2e salon gratuit du jour (D42-78) : « 1 salon gratuit par jour », délai jusqu'à minuit UTC, FR et EN", async () => {
+  it("D42-87 : 429 limit → message générique de la connexion (plus de « 1 salon gratuit par jour »), FR et EN ; 409 palier → limite de l'offre", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";
     S.creer.mockResolvedValue({ code: "limite", retryS: 5 * 3600 + 120 });
@@ -163,15 +163,18 @@ describe("Salon, avec une session : l'écran de création", () => {
       await attendre();
       return document.querySelector("[role=alert], .banner, [data-kind=danger]")?.textContent ?? texte();
     };
-    expect(await essai()).toContain("1\u202fsalon gratuit par jour. Réessayez dans 5\u202fh");
-    expect(texte()).toContain("renouvelez un salon en cours avec Plus ou Pro.");
+    expect(await essai()).toContain("Trop de nouveaux salons depuis cette connexion. Réessayez dans 5\u202fh");
+    expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");
-    expect(await essai()).toContain("1\u00a0free room a day. Try again in 5");
+    expect(await essai()).toContain("Too many new rooms from this connection. Try again in 5");
     demonter();
-    // Sans délai : « Réessayez demain ».
     setLang("fr");
     S.creer.mockResolvedValue({ code: "limite" });
-    expect(await essai()).toContain("1\u202fsalon gratuit par jour. Réessayez demain");
+    expect(await essai()).toContain("Réessayez plus tard.");
+    demonter();
+    S.creer.mockResolvedValue({ code: "palier", salons: 5, places: 10, heures: 24 });
+    expect(await essai()).toContain("Limite de votre offre\u202f: 5\u202fsalons ouverts à la fois, 10\u202fplaces par salon.");
   });
+
 });

@@ -77,15 +77,21 @@ func TestFromEnvProxyEtStatique(t *testing.T) {
 	}
 }
 
-// Salon : désactivé par défaut, 200 salons vivants au plus (spec §39.3.2).
+// Salon : désactivé par défaut ; 1 000 salons vivants au plus (spec §39.3.2, D42-90), ramenés à
+// ce que la mémoire porte (sans GOMEMLIMIT ici : 500).
 func TestSalonsDefautDesactive(t *testing.T) {
 	env(t, map[string]string{"SHH_DATA_DIR": "/d"})
 	c, err := FromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Salons || c.SalonsMax != 200 || c.Origin != "" {
+	if want := min(SalonsMaxDefaut, SalonsPossibles(c.Capacity, memLimit())); c.Salons || c.SalonsMax != want || c.Origin != "" {
 		t.Fatalf("défauts du salon : Salons=%v SalonsMax=%d Origin=%q", c.Salons, c.SalonsMax, c.Origin)
+	}
+	// Salon activé sans SHH_SALONS_MAX : la valeur par défaut démarre toujours.
+	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhdrop.app"})
+	if c, err := FromEnv(); err != nil || !c.Salons || c.SalonsMax < 1 || c.SalonsMax > SalonsMaxDefaut {
+		t.Fatalf("salon activé, valeur par défaut : %+v %v", c, err)
 	}
 	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "0"})
 	if c, err := FromEnv(); err != nil || c.Salons {

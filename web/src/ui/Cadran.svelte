@@ -1,49 +1,68 @@
+<script lang="ts" module>
+  /** Niveau d'un cadran (D42-89) : normal, bientôt épuisé (un tiers ou moins), épuisé. */
+  export type Niveau = "normal" | "bas" | "epuise";
+  export function niveauDe(reste: number | null, max: number): Niveau | null {
+    if (reste === null || max <= 0) return null;
+    if (reste <= 0) return "epuise";
+    return reste * 3 <= max ? "bas" : "normal";
+  }
+</script>
+
 <script lang="ts">
-  // Cadran rond (D42-84, « Mes capacités ») : arc de 270° rempli à proportion de ce qui est
-  // utilisé, reste au centre. SVG seul, sans attribut style (CSP) : la longueur de l'arc passe
-  // par stroke-dasharray sur un chemin de longueur 100. Accessible : role="meter" nommé par son
-  // libellé, valeur (utilisé), bornes et phrase complète (aria-valuetext) ; le dessin est muet.
+  // Cadran rond (D42-84, refait par D42-89) : jauge qui montre ce qui RESTE, comme une jauge
+  // d'essence : l'arc de 270° est plein au départ et se vide à mesure qu'on consomme ; le reste
+  // est écrit au centre. Couleur selon le niveau (tokens du site) : normal (accent), bientôt épuisé
+  // (avertissement), épuisé (danger). SVG seul, sans attribut style (CSP) : la longueur de l'arc
+  // passe par stroke-dasharray sur un chemin de longueur 100. Accessible : role="meter" nommé par
+  // son libellé, valeur = reste, bornes et phrase complète (aria-valuetext) ; le dessin est muet.
+  // `petit` : disque de 52 px avec le libellé à côté (page Salons) ; `mini` : disque de 44 px seul,
+  // libellé gardé pour les lecteurs d'écran (page d'envoi, dans le cadre « Votre offre », qui dit
+  // le libellé à côté).
   type Props = {
     lib: string;
-    /** Utilisé et limite, dans la même unité ; null : reste inconnu (rien n'est dessiné). */
-    utilise: number | null;
+    /** Reste et limite, dans la même unité ; null : reste inconnu (arc vide, « — »). */
+    reste: number | null;
     max: number;
-    /** Reste affiché au centre (déjà formaté) et son unité (« Go », « » …). */
-    reste: string;
+    /** Reste affiché au centre (déjà formaté, lisible : jamais d'octets bruts) et son unité. */
+    texteReste: string;
     unite?: string;
-    /** Ligne courte sous le libellé : « 2 sur 3 », « retour à 1 h 00 »… */
+    /** Lignes courtes sous le libellé : « 2 utilisés sur 3 », « De nouveau à 1 h 00 »… */
     details?: string[];
     /** Phrase complète pour les lecteurs d'écran. */
     texte: string;
     /** Nom stable pour les tests (data-cadran). */
     id: string;
+    petit?: boolean;
+    mini?: boolean;
   };
-  let { lib, utilise, max, reste, unite = "", details = [], texte, id }: Props = $props();
+  let { lib, reste, max, texteReste, unite = "", details = [], texte, id, petit = false, mini = false }: Props = $props();
   const uid = $props.id();
-  const part = $derived(utilise === null || max <= 0 ? 0 : Math.min(1, Math.max(0, utilise / max)));
-  const plein = $derived(utilise !== null && max > 0 && utilise >= max);
+  const part = $derived(reste === null || max <= 0 ? 0 : Math.min(1, Math.max(0, reste / max)));
+  const niveau = $derived(niveauDe(reste, max));
   // Arc de 135° à 45° (sens horaire), rayon 50, centre (60, 60).
   const ARC = "M 24.645 95.355 A 50 50 0 1 1 95.355 95.355";
 </script>
 
-<div class={["cadran", plein && "plein", utilise === null && "inconnu"]} data-cadran={id}>
+<div class={["cadran", (petit || mini) && "petit", mini && "mini", niveau ?? "inconnu"]} data-cadran={id} data-niveau={niveau ?? "inconnu"}>
   <div
     class="disque"
     role="meter"
     aria-labelledby="{uid}-l"
     aria-valuemin="0"
     aria-valuemax={max}
-    aria-valuenow={utilise === null ? undefined : Math.min(utilise, max)}
+    aria-valuenow={reste === null ? undefined : Math.max(0, Math.min(reste, max))}
     aria-valuetext={texte}
   >
     <svg viewBox="0 0 120 106" aria-hidden="true" focusable="false">
       <path class="fond" d={ARC} pathLength="100" />
       {#if part > 0}<path class="arc" d={ARC} pathLength="100" stroke-dasharray="{part * 100} 100" />{/if}
     </svg>
-    <p class="centre" aria-hidden="true"><b class="num" data-cadran-reste>{reste}</b>{#if unite}<span class="u">{unite}</span>{/if}</p>
+    <p class="centre" aria-hidden="true"><b class="num" data-cadran-reste>{texteReste}</b>{#if unite && !petit && !mini}<span class="u">{unite}</span>{/if}</p>
   </div>
-  <p class="lib" id="{uid}-l">{lib}</p>
-  {#each details as d, i (i)}<p class="det num">{d}</p>{/each}
+  <div class={["tx", mini && "sr-only"]}>
+    <p class="lib" id="{uid}-l">{lib}</p>
+    {#each details as d, i (i)}<p class="det num">{d}</p>{/each}
+  </div>
 </div>
 
 <style>
@@ -81,7 +100,7 @@
     stroke: var(--accent);
     transition: stroke-dasharray var(--dur-base) var(--ease-out);
   }
-  .plein .arc {
+  .bas .arc {
     stroke: var(--warn);
   }
   .centre {
@@ -99,8 +118,11 @@
     font-weight: 700;
     color: var(--text);
   }
-  .plein .centre b {
+  .bas .centre b {
     color: var(--warn);
+  }
+  .epuise .centre b {
+    color: var(--danger);
   }
   .inconnu .centre b {
     color: var(--text-3);
@@ -108,6 +130,11 @@
   .u {
     font-size: var(--fs-small);
     color: var(--text-2);
+  }
+  .tx {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
   }
   .lib {
     margin: var(--sp-1) 0 0;
@@ -124,9 +151,46 @@
     color: var(--text-2);
     overflow-wrap: anywhere;
   }
+  /* Petit : disque à gauche, libellé à droite, sans cadre (posé dans un autre encadré). */
+  .petit {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    text-align: start;
+  }
+  .petit .disque {
+    width: 52px;
+  }
+  .petit path {
+    stroke-width: 12;
+  }
+  .petit .centre b {
+    font-size: var(--fs-small);
+  }
+  .petit .lib {
+    margin: 0;
+  }
+  .mini .disque {
+    width: 44px;
+  }
+  .mini .centre b {
+    font-size: var(--fs-micro);
+  }
   @media (prefers-reduced-motion: reduce) {
     .arc {
       transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .arc {
+      stroke: Highlight;
+    }
+    .fond {
+      stroke: GrayText;
     }
   }
 </style>
