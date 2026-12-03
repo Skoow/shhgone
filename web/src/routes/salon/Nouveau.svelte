@@ -18,6 +18,7 @@
   import Segmented from "../../ui/Segmented.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
+  import TextField from "../../ui/TextField.svelte";
   import { untrack } from "svelte";
   import Vitrine from "./Vitrine.svelte";
   import { Hourglass, Link2, Lock, Phone, UserX } from "../../ui/Icon";
@@ -29,6 +30,8 @@
     if (h1) untrack(() => h1?.focus({ preventScroll: true }));
   });
   let duree = $state<Duree>(24);
+  // Nom du salon, facultatif (D42-69) : jamais envoyé au serveur, mis dans le groupe MLS chiffré.
+  let nom = $state("");
   // Limites du palier du compte (conception compte §11) : places et durée au plus ; 10 et 24 h sans réponse.
   let maxPlaces = $state(PLACES_MAX);
   let maxHeures = $state(24);
@@ -51,7 +54,7 @@
 
   async function lancer(): Promise<void> {
     erreur = null;
-    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, onEtape: (x) => (etape = x) });
+    const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, nom, onEtape: (x) => (etape = x) });
     etape = null;
     if (e) {
       erreur = e;
@@ -110,10 +113,11 @@
 {:else}
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
+      <TextField label={t("salon.new.nom")} hint={t("salon.new.nom.hint")} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
       {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note">{t("salon.new.password")}</p>
-      {#if erreur}
+      {#if erreur && erreur.code !== "nom"}
         <Banner kind="danger">{texteErreur(erreur)}</Banner>
       {:else if creationsFermees()}
         <!-- Redémarrage annoncé (D42-32) : aucune création d'ici la fin de la maintenance. -->

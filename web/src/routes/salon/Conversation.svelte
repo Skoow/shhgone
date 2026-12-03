@@ -33,6 +33,7 @@
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
   import { SvelteSet } from "svelte/reactivity";
+  import NomSalon from "./NomSalon.svelte";
 
   const vue = S.vue;
   const conv = S.conversation()!;
@@ -768,7 +769,8 @@
         </span>
       {/if}
       <div class="titre">
-        <h1 tabindex="-1">{t("title.salon")}</h1>
+        <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; crayon pour le créateur seul. -->
+        <NomSalon />
         <p class="etat">
           <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
           <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
@@ -1138,19 +1140,6 @@
   }
   .titre {
     min-width: 0;
-  }
-  .tete h1 {
-    margin: 0;
-    font-size: 1.0625rem;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tete h1:focus {
-    outline: none;
   }
   .etat {
     display: flex;

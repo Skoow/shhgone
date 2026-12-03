@@ -232,6 +232,16 @@ describe("vecteurs salon-v3.json rejoués par le module WebAssembly", () => {
     for (const c of V.empreinte as Cas[]) expect(S.codeVerification(unhex(c.public_key)), c.label).toBe(c.code);
   });
 
+  it("nom du salon (nettoyerNomSalon, D42-69) : même nettoyage, même refus que le moteur natif", () => {
+    expect(V.nom.length).toBeGreaterThanOrEqual(10);
+    for (const c of V.nom as Cas[]) {
+      const s = new TextDecoder("utf-8", { fatal: true }).decode(unhex(c.in_hex));
+      const err = errorOf(() => S.nettoyerNomSalon(s));
+      if (c.error) expect(err, c.label).toBe(c.error);
+      else expect(texteOut(S.nettoyerNomSalon(s)), c.label).toEqual({ out_hex: c.out_hex });
+    }
+  });
+
   it("rôle du créateur : clé publique de rôle, son code, jeton de gestion montré au serveur", () => {
     expect(V.role.length).toBe(5);
     for (const c of V.role as Cas[]) {
@@ -351,6 +361,40 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     expect(arrivee(2).type).toBe("entree");
     return { r, tous, arrivee };
   }
+
+  it("nom du salon (D42-69) : donné à la création, changé par le créateur seul, lu par tous et par qui entre ensuite", () => {
+    const cles = S.clesSalon(new Uint8Array(32).fill(21), new Uint8Array(32).fill(22));
+    const { r, tous, arrivee } = trio(cles);
+    const [c, a] = r.m as [Salon, Salon, Salon];
+    expect(r.m.map((x) => x.nom())).toEqual([undefined, undefined, undefined]);
+    // Un membre ne peut pas renommer ; un nom non nettoyé est refusé.
+    expect(errorOf(() => a.renommer(cles, "Pirate"))).toBe("commit_refuse");
+    expect(errorOf(() => c.renommer(cles, " Famille"))).toBe("nom_salon_invalide");
+    expect(errorOf(() => c.renommer(cles, "x".repeat(41)))).toBe("nom_salon_invalide");
+    const t = c.renommer(cles, "Famille");
+    expect(t.length).toBeGreaterThan(0);
+    // En attente de l'écho : pas encore changé chez le créateur.
+    expect(c.nom()).toBeUndefined();
+    const evs = tous(t, 0);
+    expect(evs[0]!.type).toBe("commitAccepte");
+    expect(r.m.map((x) => x.nom())).toEqual(["Famille", "Famille", "Famille"]);
+    // Même nom : rien à envoyer.
+    expect(c.renommer(cles, "Famille")).toEqual([]);
+    // Qui entre ensuite le lit dans son Welcome.
+    expect(arrivee(3).type).toBe("entree");
+    expect(r.m[3]!.nom()).toBe("Famille");
+    // Le nouvel arrivant n'est pas créateur : refusé lui aussi.
+    expect(errorOf(() => r.m[3]!.renommer(cles, "Autre"))).toBe("commit_refuse");
+    for (const y of [...r.m, cles]) y.free();
+  });
+
+  it("nom donné à la création (Salon.creer) : dans le groupe dès sa fondation", () => {
+    const cles = S.clesSalon(new Uint8Array(32).fill(23), new Uint8Array(32).fill(24));
+    const x = S.Salon.creer(0, n(0), cles, true, SG, "Équipe");
+    expect(x.nom()).toBe("Équipe");
+    expect(errorOf(() => S.Salon.creer(0, n(0), cles, true, SG, ""))).toBe("nom_salon_invalide");
+    for (const y of [x, cles]) y.free();
+  });
 
   it("envoi refusé tant qu'un Commit attend son écho ou qu'un exclu est dans l'arbre ; l'événement dit l'époque du message", () => {
     const cles = S.clesSalon(new Uint8Array(32).fill(5), new Uint8Array(32).fill(6));

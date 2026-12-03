@@ -18,6 +18,12 @@
 //! **Nom** (`nettoyer_nom`) : port de `safeName` (web/src/transfer/safety.ts), même ordre
 //! (retrait, puis NFC, puis espaces) ; seul écart : 255 octets UTF-8 au plus en plus des
 //! 120 points de code.
+//!
+//! **Nom du salon** (`nettoyer_nom_salon`, D42-69) : le nettoyage du nom d'un partage
+//! (`shhdrop_core::manifest::title_for_seal`, une seule copie de la règle : espaces Unicode
+//! ramenées à U+0020, commandes et invisibles retirés sauf U+200D et U+FE0F, NFC, espaces
+//! regroupées et rognées), puis 1 à `NOM_SALON_MAX` (40) points de code ; sinon
+//! `nom_salon_invalide`.
 use crate::error::{Error, Result};
 use shhdrop_core::texte::{est_ignorable, pseudo_canon, pseudo_valide, se_lie};
 use unicode_normalization::UnicodeNormalization;
@@ -29,6 +35,8 @@ const NOM_POINTS: usize = 120;
 const NOM_OCTETS: usize = 255;
 const NOM_EXT_MAX: usize = 16;
 const EMOJI_OCTETS: usize = 64;
+/// Nom du salon : 40 points de code au plus après nettoyage (D42-69).
+pub const NOM_SALON_MAX: usize = 40;
 
 fn est_inversion_de_sens(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
@@ -93,6 +101,15 @@ pub fn nettoyer_texte(s: &str) -> Result<String> {
 /// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`).
 pub fn verifier_pseudo(s: &str) -> Result<String> {
     pseudo_valide(s).map_err(|_| Error::PseudoInvalide)
+}
+
+/// Nom du salon nettoyé (voir l'en-tête du module) ou `nom_salon_invalide` (vide après
+/// nettoyage, ou plus de `NOM_SALON_MAX` points de code).
+pub fn nettoyer_nom_salon(s: &str) -> Result<String> {
+    match shhdrop_core::manifest::title_for_seal(s) {
+        Ok(Some(t)) if t.as_str().chars().count() <= NOM_SALON_MAX => Ok(t.as_str().to_owned()),
+        _ => Err(Error::NomSalonInvalide),
+    }
 }
 
 /// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_canon`

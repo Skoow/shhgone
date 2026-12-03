@@ -1,0 +1,154 @@
+<script lang="ts">
+  // Nom du salon dans l'en-tête de la conversation (D42-69) : « Salon » tant qu'il n'a pas de nom.
+  // Le créateur seul (rôle rendu par le moteur, dans le groupe) a un petit crayon : le nom est
+  // nettoyé par le moteur (1 à 40 points de code), puis part dans un Commit MLS chiffré ; il
+  // s'affiche ici à l'écho, comme chez tous les membres (et chez qui entrera plus tard : il est
+  // dans le contexte du groupe, donné à l'arrivant par son Welcome).
+  import { tick } from "svelte";
+  import { t } from "../../i18n/i18n.svelte";
+  import { announce } from "../../ui/announce";
+  import { Check, Pencil, X } from "../../ui/Icon";
+  import * as S from "../../salon/salon.svelte";
+
+  const vue = S.vue;
+  let edition = $state(false);
+  let brouillon = $state("");
+  let erreur = $state("");
+  let champ: HTMLInputElement | undefined = $state();
+  let crayon: HTMLButtonElement | undefined = $state();
+
+  const peutRenommer = $derived(vue.createur && vue.dansLeGroupe);
+
+  async function ouvrir() {
+    brouillon = vue.nom ?? "";
+    erreur = "";
+    edition = true;
+    await tick();
+    champ?.focus();
+    champ?.select();
+  }
+  async function fermer() {
+    edition = false;
+    await tick();
+    crayon?.focus();
+  }
+  function valider(e: SubmitEvent) {
+    e.preventDefault();
+    const r = S.renommerSalon(brouillon);
+    if (r !== "ok") {
+      erreur = t(r === "invalide" ? "salon.nom.invalide" : "salon.nom.impossible");
+      return;
+    }
+    announce(t("salon.nom.envoye"));
+    void fermer();
+  }
+</script>
+
+{#if edition}
+  <form class="nom-ed" onsubmit={valider} data-salon-nom-form>
+    <label class="sr" for="salon-nom">{t("salon.nom.label")}</label>
+    <!-- 40 points de code après nettoyage : le moteur tranche ; la limite du champ n'est qu'une aide. -->
+    <input id="salon-nom" bind:this={champ} bind:value={brouillon} maxlength="80" autocomplete="off" spellcheck="false" placeholder={t("salon.nom.exemple")} aria-invalid={erreur ? "true" : undefined} aria-describedby={erreur ? "salon-nom-err" : undefined} onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), void fermer())} />
+    <button type="submit" class="ic" aria-label={t("salon.nom.enregistrer")}><Check size={18} aria-hidden="true" /></button>
+    <button type="button" class="ic" aria-label={t("salon.nom.annuler")} onclick={() => void fermer()}><X size={18} aria-hidden="true" /></button>
+    {#if erreur}<p class="err" id="salon-nom-err" role="alert">{erreur}</p>{/if}
+  </form>
+{:else}
+  <div class="nom">
+    <h1 tabindex="-1" data-salon-nom>{#if vue.nom}<bdi translate="no">{vue.nom}</bdi>{:else}{t("title.salon")}{/if}</h1>
+    {#if peutRenommer}
+      <button type="button" class="crayon" bind:this={crayon} aria-label={t(vue.nom ? "salon.nom.renommer" : "salon.nom.nommer")} onclick={() => void ouvrir()} data-salon-renommer><Pencil size={14} aria-hidden="true" /></button>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .nom {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    min-width: 0;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  h1:focus {
+    outline: none;
+  }
+  .crayon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .crayon:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .crayon:focus-visible,
+  .ic:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .nom-ed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .nom-ed input {
+    flex: 1 1 8rem;
+    min-width: 0;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--hair-2);
+    border-radius: 8px;
+    background: var(--vessel);
+    color: var(--text);
+    font: inherit;
+    font-size: 1rem;
+  }
+  .ic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .err {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.8125rem;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

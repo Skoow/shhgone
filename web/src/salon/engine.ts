@@ -53,6 +53,9 @@
 //   `ClesSalon.kPreuve()` (montrées au serveur), `Salon.exporterSframe()` (clé des appels), les
 //   graines `r` des pièces dans les enveloppes lues, `cleMaitre()` et le champ `cle` d'un message
 //   `rotation` lu (`K_maître_s`) ;
+// - nom du salon (D42-69) : dans le contexte du groupe MLS, changé par le seul créateur
+//   (`Salon.renommer`, un Commit), lu par `Salon.nom()` à chaque époque, donné à l'arrivant par
+//   son Welcome ; nettoyé par `nettoyerNomSalon` ;
 // - textes : passer par `nettoyerTexte`, `verifierPseudo`, `cleUnicite` et `nettoyerNom` du
 //   moteur (jamais une règle refaite en TypeScript) ; l'encodeur refuse un texte non nettoyé ;
 // - groupe MLS : contrat de l'appelant sur les annonces du serveur et l'ordre `seq`
@@ -275,6 +278,19 @@ export class Salon extends Poignee<wasm.Salon> {
     return cles(c).brut((k) => this.avec((h) => h.renouveler(k)));
   }
   /**
+   * Trames du Commit qui nomme ou renomme le salon (D42-69) : créateur seulement
+   * (`commit_refuse`), nom déjà nettoyé par `nettoyerNomSalon` (`nom_salon_invalide`) ; liste
+   * vide si c'est déjà son nom. Écho attendu comme pour tout Commit ; à rejouer s'il perd.
+   */
+  renommer(c: ClesSalon, nom: string): Uint8Array[] {
+    texte(nom);
+    return cles(c).brut((k) => this.avec((h) => h.renommer(k, nom)));
+  }
+  /** Nom du salon à l'époque courante (contexte du groupe MLS, D42-69), ou `undefined`. */
+  nom(): string | undefined {
+    return this.avec((h) => h.nom());
+  }
+  /**
    * Trame d'une enveloppe (en-tête tiré du contenu) et son identifiant (tiré s'il manque).
    * Refus à traiter, jamais à contourner : `commit_en_cours` (attendre l'écho de notre Commit),
    * `retrait_en_attente` (retirer d'abord les sièges de `aRetirer()`), `rotation_refusee`
@@ -394,6 +410,8 @@ export type SalonEngine = {
   estVolatile(m: Message): boolean;
   nettoyerTexte(s: string): string;
   nettoyerNom(s: string): string;
+  /** Nom du salon (D42-69) : 1 à 40 points de code après nettoyage, sinon `nom_salon_invalide`. */
+  nettoyerNomSalon(s: string): string;
   verifierPseudo(s: string): string;
   /** Clé d'unicité d'un pseudonyme vérifié ; c'est aussi le `p_canon` du compte (envoyé au serveur). */
   cleUnicite(s: string): string;
@@ -429,8 +447,9 @@ export type SalonEngine = {
      * renouvellement) exige `sGestion` (`argument_invalide` sinon). Le créateur qui revient
      * (rechargement, « Quitter » puis retour, autre appareil) passe `sGestion` avec
      * `createur = false` : son rôle est rendu dès le Commit qui l'ajoute (`createurRevenu`).
+     * `nom` (déjà nettoyé) : nom du salon du groupe que fonde le créateur (D42-69), ignoré sinon.
      */
-    creer(siege: number, nonceArrivee: Uint8Array, cles: ClesSalon, createur: boolean, sGestion?: Uint8Array): Salon;
+    creer(siege: number, nonceArrivee: Uint8Array, cles: ClesSalon, createur: boolean, sGestion?: Uint8Array, nom?: string): Salon;
   };
 };
 
@@ -472,6 +491,7 @@ function moteur(g: number): SalonEngine {
     estVolatile: (m) => (objet(m), a(() => wasm.estVolatile(m))),
     nettoyerTexte: (s) => (texte(s), a(() => wasm.nettoyerTexte(s))),
     nettoyerNom: (s) => (texte(s), a(() => wasm.nettoyerNom(s))),
+    nettoyerNomSalon: (s) => (texte(s), a(() => wasm.nettoyerNomSalon(s))),
     verifierPseudo: (s) => (texte(s), a(() => wasm.verifierPseudo(s))),
     cleUnicite: (s) => (texte(s), a(() => wasm.cleUnicite(s))),
     pseudoValide: (s) => (texte(s), a(() => wasm.pseudoValide(s))),
@@ -487,13 +507,14 @@ function moteur(g: number): SalonEngine {
       return r.etat === "rebours" ? { etat: "rebours", finMs: Number(r.finMs) } : r;
     },
     Salon: {
-      creer: (siege, nonceArrivee, c, createur, sGestion) => {
+      creer: (siege, nonceArrivee, c, createur, sGestion, nom) => {
         nombre(siege);
         octets(nonceArrivee);
         booleen(createur);
         if (sGestion !== undefined) octets(sGestion);
+        if (nom !== undefined) texte(nom);
         return new Salon(
-          cles(c).brut((h) => wasm.Salon.creer(siege, nonceArrivee, h, createur, sGestion)),
+          cles(c).brut((h) => wasm.Salon.creer(siege, nonceArrivee, h, createur, sGestion, nom)),
           g,
         );
       },

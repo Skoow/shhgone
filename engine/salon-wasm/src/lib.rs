@@ -752,6 +752,13 @@ pub fn nettoyer_nom(s: &str) -> String {
     salon::nettoyer_nom(s)
 }
 
+/// Nom du salon (D42-69) : 1 à 40 points de code après nettoyage (règle du nom d'un partage),
+/// sinon `nom_salon_invalide`.
+#[wasm_bindgen(js_name = nettoyerNomSalon)]
+pub fn nettoyer_nom_salon(s: &str) -> R<String> {
+    salon::nettoyer_nom_salon(s).map_err(js_err)
+}
+
 #[wasm_bindgen(js_name = verifierPseudo)]
 pub fn verifier_pseudo(s: &str) -> R<String> {
     salon::verifier_pseudo(s).map_err(js_err)
@@ -926,13 +933,16 @@ impl JsSalon {
     /// publie la trame de `keyPackage` et passe toutes les trames à `recevoirTrame` : son Welcome
     /// le fait entrer (`entree`). Un créateur qui revient (rechargement, « Quitter » puis
     /// retour, autre appareil) passe `s_gestion` avec `createur = false` : son rôle est rendu
-    /// dès le Commit qui l'ajoute (`createurRevenu`).
+    /// dès le Commit qui l'ajoute (`createurRevenu`). `nom` (déjà nettoyé : `nettoyerNomSalon`,
+    /// sinon `nom_salon_invalide`) : nom du salon mis dans le groupe que fonde le créateur
+    /// (D42-69) ; ignoré si `createur` est faux.
     pub fn creer(
         siege: f64,
         #[wasm_bindgen(unchecked_param_type = "Uint8Array")] nonce_arrivee: &JsValue,
         cles: &JsClesSalon,
         createur: bool,
         s_gestion: Option<Uint8Array>,
+        nom: Option<String>,
     ) -> R<JsSalon> {
         let siege = self::siege(siege)?;
         let nonce = self::nonce_arrivee(nonce_arrivee)?;
@@ -942,7 +952,7 @@ impl JsSalon {
             None => salon::nouvelle_identite(siege, nonce),
         }
         .map_err(js_err)?;
-        salon::Salon::creer(identite, &cles.0, createur)
+        salon::Salon::creer_avec_nom(identite, &cles.0, createur, nom.as_deref())
             .map(JsSalon)
             .map_err(js_err)
     }
@@ -1005,6 +1015,23 @@ impl JsSalon {
             .renouveler(&cles.0)
             .map(|t| trames(&t))
             .map_err(js_err)
+    }
+
+    /// Trames du Commit qui nomme ou renomme le salon (D42-69) : créateur seulement
+    /// (`commit_refuse`), nom déjà nettoyé (`nom_salon_invalide`) ; liste vide si c'est déjà le
+    /// nom du salon. En attente de son écho comme tout Commit (`commitAccepte`) ; à rejouer s'il
+    /// perd (`commitPerdu`).
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn renommer(&mut self, cles: &JsClesSalon, nom: &str) -> R<Array> {
+        self.0
+            .renommer(&cles.0, nom)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Nom du salon à l'époque courante (D42-69), ou `undefined`.
+    pub fn nom(&self) -> Option<String> {
+        self.0.nom()
     }
 
     /// Trame d'une enveloppe (en-tête tiré du contenu) et son identifiant (tiré par le moteur si

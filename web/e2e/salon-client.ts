@@ -585,6 +585,20 @@ export class ClientSalon {
     });
   }
 
+  /** Créateur : nomme le salon (D42-69), Commit envoyé tel quel (aucun autre Commit en cours dans ces tests). */
+  async renommer(nom: string): Promise<void> {
+    await this.envoyerTrames(this.salon.renommer(this.cles, nom));
+  }
+
+  /** Attend que le nom du salon (contexte du groupe MLS) soit `nom` chez ce client. */
+  async attendreNom(nom: string, ms = 30_000): Promise<void> {
+    const fin = Date.now() + ms;
+    while (this.#salon?.nom() !== nom) {
+      if (Date.now() > fin) throw new Error(`siège ${this.siege} : nom ${JSON.stringify(this.#salon?.nom())} ; écarts : ${JSON.stringify(this.erreurs)}`);
+      await dormir(20);
+    }
+  }
+
   /** Attend que le groupe MLS de ce client compte exactement ces sièges. */
   async attendreMembres(sieges: number[], ms = 30_000): Promise<void> {
     const ok = () => this.#salon !== undefined && JSON.stringify(this.#salon.membres()) === JSON.stringify(sieges);

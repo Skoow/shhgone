@@ -2677,6 +2677,88 @@
       }
     ]
   },
+  "nom": [
+    {
+      "extensions_hex": "1200030502f5a10000f5a10746616d696c6c65",
+      "in_hex": "46616d696c6c65",
+      "label": "simple",
+      "out_hex": "46616d696c6c65"
+    },
+    {
+      "extensions_hex": "1e00030502f5a10000f5a113456e74726520616d697320c3a0204e6fc3ab6c",
+      "in_hex": "456e74726520616d697320c3a0204e6fc3ab6c",
+      "label": "accents_et_espace",
+      "out_hex": "456e74726520616d697320c3a0204e6fc3ab6c"
+    },
+    {
+      "extensions_hex": "1800030502f5a10000f5a10d50726f6a65742070726976c3a9",
+      "in_hex": "50726f6a6574207072697665cc81",
+      "label": "nfc",
+      "out_hex": "50726f6a65742070726976c3a9"
+    },
+    {
+      "extensions_hex": "1e00030502f5a10000f5a113436172726f73736572696520647520636f696e",
+      "in_hex": "2020436172726f73736572696520090a2064752020636f696e2020",
+      "label": "blancs_regroupes_et_rognes",
+      "out_hex": "436172726f73736572696520647520636f696e"
+    },
+    {
+      "extensions_hex": "1000030502f5a10000f5a1056162632064",
+      "in_hex": "6100627f63c28564",
+      "label": "commandes_retirees",
+      "out_hex": "6162632064"
+    },
+    {
+      "extensions_hex": "1200030502f5a10000f5a10767706a2e657865",
+      "in_hex": "e280ae67706a2e657865",
+      "label": "inversion_de_sens_retiree",
+      "out_hex": "67706a2e657865"
+    },
+    {
+      "extensions_hex": "0e00030502f5a10000f5a103616263",
+      "in_hex": "61e2808b62efbbbf63",
+      "label": "largeur_nulle_retiree",
+      "out_hex": "616263"
+    },
+    {
+      "extensions_hex": "2800030502f5a10000f5a11d46616d696c6c6520f09f91a8e2808df09f91a9e2808df09f91a7efb88f",
+      "in_hex": "46616d696c6c6520f09f91a8e2808df09f91a9e2808df09f91a7efb88f",
+      "label": "emoji_zwj_garde",
+      "out_hex": "46616d696c6c6520f09f91a8e2808df09f91a9e2808df09f91a7efb88f"
+    },
+    {
+      "extensions_hex": "405c00030502f5a10000f5a14050c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9",
+      "in_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9",
+      "label": "quarante_points",
+      "out_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9"
+    },
+    {
+      "error": "nom_salon_invalide",
+      "in_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9",
+      "label": "quarante_et_un_points"
+    },
+    {
+      "extensions_hex": "3300030502f5a10000f5a12861616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "in_hex": "2020616161616161616161616161616161616161616161616161616161616161616161616161616161612020",
+      "label": "quarante_apres_nettoyage",
+      "out_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161"
+    },
+    {
+      "error": "nom_salon_invalide",
+      "in_hex": "",
+      "label": "vide"
+    },
+    {
+      "error": "nom_salon_invalide",
+      "in_hex": "2009c2a0e3808020",
+      "label": "blancs_seulement"
+    },
+    {
+      "error": "nom_salon_invalide",
+      "in_hex": "e2808be281a6f3a08181",
+      "label": "invisibles_seulement"
+    }
+  ],
   "pseudo": [
     {
       "in": {

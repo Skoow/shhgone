@@ -51,6 +51,9 @@ pub enum Error {
     /// En attente d'entrer, la file des trames et annonces gardées (2 000 au plus) est pleine :
     /// l'arrivant ne pourra pas suivre le groupe et doit recommencer comme nouvel arrivant.
     AttentePleine,
+    /// Nom du salon vide après nettoyage ou trop long (`nettoyer_nom_salon`), ou extension de
+    /// nom du contexte du groupe mal formée.
+    NomSalonInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -76,6 +79,7 @@ impl fmt::Display for Error {
             Error::SiegeInconnu => "siege_inconnu",
             Error::MlsInterne => "mls_interne",
             Error::AttentePleine => "attente_pleine",
+            Error::NomSalonInvalide => "nom_salon_invalide",
         })
     }
 }
@@ -106,5 +110,6 @@ mod tests {
         assert_eq!(Error::SiegeInconnu.to_string(), "siege_inconnu");
         assert_eq!(Error::MlsInterne.to_string(), "mls_interne");
         assert_eq!(Error::AttentePleine.to_string(), "attente_pleine");
+        assert_eq!(Error::NomSalonInvalide.to_string(), "nom_salon_invalide");
     }
 }

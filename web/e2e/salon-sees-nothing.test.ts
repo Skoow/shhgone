@@ -1,7 +1,8 @@
 // « Le serveur ne voit rien », étendu au salon (spec §14, §39.3.8, v3 §5.1) —
 // CE TEST BLOQUE TOUTE MISE EN LIGNE.
 // Trois clients (vrai moteur du salon, vrai binaire Go) échangent un profil (pseudonyme et
-// avatar), un texte, un fichier, un vocal et une réaction, tous porteurs de repères. On fouille
+// avatar), un texte, un fichier, un vocal et une réaction, et le créateur nomme le salon (D42-69),
+// tous porteurs de repères. On fouille
 // ensuite, en octets bruts et en base64url/base64 : le dossier de données (shares.db, son WAL,
 // salons/, salon-pieces/, blobs/), stdout et stderr du serveur, chaque requête et chaque
 // réponse, et la mémoire du processus serveur. La conversation sur disque est sous une seconde
@@ -36,6 +37,8 @@ const REF = "https://repere-referer.example/ReperRefSalon";
 const PSEUDO = "PseudoSalonQx5c9d";
 const TEXTE = "TexteSalonWk8a83f";
 const NOM = "NomFichierZj4b7e.pdf";
+/** Nom du salon (D42-69) : dans le contexte du groupe MLS, chiffré ; jamais vu du serveur. */
+const NOM_SALON = "NomSalonRq3m8w";
 const CONTENU_PIECE = "ContenuPieceHv61d0";
 const CONTENU_VOCAL = "ContenuVocalYb0e95";
 const CONTENU_AVATAR = "ContenuAvatarFt7a21";
@@ -232,6 +235,10 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     await c.envoyer(reaction);
     await lit(a, reaction, 2);
     await lit(b, reaction, 2);
+    // Nom du salon donné par le créateur : lu par les deux membres.
+    await a.renommer(NOM_SALON);
+    await Promise.all(clients.map((x) => x.attendreNom(NOM_SALON)));
+    releverSframe("nom du salon");
     for (const x of clients) await x.ping(); // toutes les demandes traitées
     releverSframe("fin, avant la destruction");
     // Trames non volatiles relayées (vues par le créateur, présent depuis le début, écho compris).
@@ -266,6 +273,8 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       ...fenetres("texte", TEXTE),
       needle("nom de fichier", NOM),
       ...fenetres("nom de fichier", NOM),
+      needle("nom du salon", NOM_SALON),
+      ...fenetres("nom du salon", NOM_SALON),
       needle("contenu de pièce", CONTENU_PIECE),
       needle("contenu de vocal", CONTENU_VOCAL),
       needle("contenu d'avatar", CONTENU_AVATAR),

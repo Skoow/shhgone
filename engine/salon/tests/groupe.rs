@@ -489,6 +489,7 @@ fn politique_regles() {
             retraits: retraits.iter().map(|&s| (s, nonce(s, 0))).collect(),
             restants: restants.to_vec(),
             interdit: false,
+            nom: false,
         };
     let v =
         |ajouts: &[(u8, [u8; 16])], retraits: &[u8], restants: &[u8], auteur: u8, partis: &[u8]| {
@@ -562,6 +563,20 @@ fn politique_regles() {
     let sans_kp = ch(vec![(4, nonce(4, 0), [4; 32])], &[], &[0, 1]);
     assert_eq!(
         verifier(&sans_kp, true, (0, nonce(0, 0)), &annonces, &[], &[]),
+        refus
+    );
+    // Nom du salon (D42-69) : seul le créateur le change.
+    let nom = Changements {
+        nom: true,
+        restants: vec![0, 4],
+        ..Changements::default()
+    };
+    assert_eq!(
+        verifier(&nom, true, (0, nonce(0, 0)), &annonces, &[], &kps),
+        Ok(())
+    );
+    assert_eq!(
+        verifier(&nom, false, (4, nonce(4, 0)), &annonces, &[], &kps),
         refus
     );
     // Proposition interdite.
@@ -1947,4 +1962,109 @@ fn quatre_arrivees_en_un_commit() {
     r.message(9, 1);
     r.message(0, 2);
     r.message(6, 3);
+}
+
+/// Nom du salon (D42-69) : le créateur le met dans le contexte du groupe par un Commit ; chaque
+/// membre le lit après fusion, et un arrivant ajouté ensuite par un AUTRE membre que le
+/// créateur le lit dans son Welcome. Un membre ne peut pas renommer ; un nom non nettoyé est
+/// refusé avant tout Commit.
+#[test]
+fn nom_du_salon() {
+    let mut r = groupe(3);
+    assert!(r.m.iter().flatten().all(|s| s.nom().is_none()));
+    // Refus avant tout Commit : membre, nom vide ou non nettoyé, trop long.
+    assert_eq!(
+        r.salon(1).renommer(&cles(), "Famille"),
+        Err(Error::CommitRefuse)
+    );
+    let trop_long = "a".repeat(41);
+    for faux in ["", " Famille", "Fa\u{202E}mille", trop_long.as_str()] {
+        assert_eq!(
+            r.salon(0).renommer(&cles(), faux),
+            Err(Error::NomSalonInvalide),
+            "{faux:?}"
+        );
+    }
+    let e0 = r.meme_epoque();
+    let c = r.salon(0).renommer(&cles(), "Famille").unwrap();
+    assert!(!c.is_empty());
+    // Tant que l'écho manque, rien n'a changé.
+    assert_eq!(r.salon(0).nom(), None);
+    r.commit_accepte(0, &c, vec![], vec![]);
+    assert_eq!(r.meme_epoque(), e0 + 1);
+    for s in 0..3 {
+        assert_eq!(r.salon(s).nom().as_deref(), Some("Famille"), "membre {s}");
+    }
+    // Même nom : rien à envoyer.
+    assert_eq!(r.salon(0).renommer(&cles(), "Famille"), Ok(vec![]));
+    // Arrivant ajouté par le siège 2 (le créateur n'y est pour rien) : il lit le nom.
+    r.arrivee(2, 3, 0, vec![]);
+    assert_eq!(r.salon(3).nom().as_deref(), Some("Famille"));
+    // Renommé encore (40 points de code, emoji compris), puis lu partout, arrivant compris.
+    let long = format!("{}👨\u{200D}👩\u{200D}👧", "é".repeat(35));
+    assert_eq!(long.chars().count(), 40);
+    let c = r.salon(0).renommer(&cles(), &long).unwrap();
+    r.commit_accepte(0, &c, vec![], vec![]);
+    for s in 0..4 {
+        assert_eq!(
+            r.salon(s).nom().as_deref(),
+            Some(long.as_str()),
+            "membre {s}"
+        );
+    }
+    r.message(3, 1);
+    r.message(1, 2);
+}
+
+/// Le renommage est un Commit comme un autre : s'il perd la course, l'auteur le sait
+/// (`CommitPerdu`) et le rejoue.
+#[test]
+fn nom_perdu_puis_rejoue() {
+    let mut r = groupe(3);
+    let a = r.salon(2).renouveler(&cles()).unwrap();
+    let b = r.salon(0).renommer(&cles(), "Projet privé").unwrap();
+    for (i, ev) in r.diffuser(2, &a) {
+        if i == 0 {
+            assert!(matches!(ev, Ok(Evenement::CommitPerdu { .. })), "{ev:?}");
+        }
+    }
+    for (_, ev) in r.diffuser(0, &b) {
+        assert!(matches!(ev, Ok(Evenement::Ignore)), "{ev:?}");
+    }
+    assert!(r.m.iter().flatten().all(|s| s.nom().is_none()));
+    let b = r.salon(0).renommer(&cles(), "Projet privé").unwrap();
+    r.commit_accepte(0, &b, vec![], vec![]);
+    for s in 0..3 {
+        assert_eq!(r.salon(s).nom().as_deref(), Some("Projet privé"));
+    }
+}
+
+/// Nom donné à la création (créateur qui fonde le groupe) et gardé à la refondation.
+#[test]
+fn nom_a_la_creation_et_a_la_refondation() {
+    let id = nouvelle_identite(0, nonce(0, 0)).unwrap();
+    let mut x = Salon::creer_avec_nom(id, &cles(), true, Some("Carrosserie")).unwrap();
+    x.remplacer_annonces(0, &[(0, nonce(0, 0))]);
+    assert_eq!(x.nom().as_deref(), Some("Carrosserie"));
+    let mut r = Reseau {
+        m: vec![Some(x)],
+        seq: 0,
+        liste: vec![(0, nonce(0, 0))],
+    };
+    r.arrivee(0, 1, 0, vec![]);
+    assert_eq!(r.salon(1).nom().as_deref(), Some("Carrosserie"));
+    let createur = r.m[0].take().unwrap();
+    let neuf = createur.refonder(&cles()).unwrap();
+    assert_eq!(neuf.nom().as_deref(), Some("Carrosserie"));
+    // Nom non nettoyé à la création : refusé.
+    assert_eq!(
+        Salon::creer_avec_nom(
+            nouvelle_identite(0, nonce(0, 1)).unwrap(),
+            &cles(),
+            true,
+            Some(" x ")
+        )
+        .map(|_| ()),
+        Err(Error::NomSalonInvalide)
+    );
 }

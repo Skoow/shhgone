@@ -120,6 +120,7 @@ use crate::error::{Error, Result};
 use crate::message::{Enveloppe, Message, decoder, encoder};
 use crate::politique::{self, Changements};
 use crate::stockage::Fournisseur;
+use crate::texte::nettoyer_nom_salon;
 use crate::trame::{
     EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, Recollage, TAILLE_TRAME, en_tete_coherent,
     en_tete_de, ouvrir, sceller, sceller_controle,
@@ -145,9 +146,72 @@ type Trames = Vec<Vec<u8>>;
 
 /// Capacités de toutes nos feuilles : la suite du salon seulement (la liste par défaut d'OpenMLS
 /// ne la nomme qu'avec la feature `draft-ietf-mls-pq-ciphersuites` d'openmls, non activée :
-/// salon/Cargo.toml), et `extensions` en plus des extensions par défaut.
-fn capacites(extensions: Option<&[ExtensionType]>) -> Capabilities {
-    Capabilities::new(None, Some(&[SUITE]), extensions, None, None)
+/// salon/Cargo.toml), l'extension du nom du salon (`EXTENSION_NOM`, D42-69) et `extensions` en
+/// plus des extensions par défaut.
+fn capacites(extensions: &[ExtensionType]) -> Capabilities {
+    let mut e = vec![TYPE_NOM];
+    e.extend_from_slice(extensions);
+    Capabilities::new(None, Some(&[SUITE]), Some(&e), None, None)
+}
+
+/// Type de l'extension du contexte du groupe qui porte le **nom du salon** (D42-69) : plage
+/// d'usage privé de RFC 9420 (§17.3, 0xF000 à 0xFFFF). Données : octets UTF-8 du nom, déjà
+/// nettoyé (`nettoyer_nom_salon`). Le nom vit dans le contexte du groupe : chiffré de bout en
+/// bout (Commit en `PrivateMessage`, contexte donné à l'arrivant dans la partie chiffrée du
+/// Welcome), le même chez tous à chaque époque, donné à tout arrivant par son Welcome (quel que
+/// soit le membre qui l'ajoute, créateur absent compris) et repris à chaque refondation par le
+/// créateur. Seul le créateur le change (Commit `GroupContextExtensions`, politique).
+pub const EXTENSION_NOM: u16 = 0xF5A1;
+const TYPE_NOM: ExtensionType = ExtensionType::Unknown(EXTENSION_NOM);
+
+/// Extensions du contexte qui portent `nom` (forme unique) : `required_capabilities` (le seul
+/// type `EXTENSION_NOM`, aucune proposition, aucune credential : toute feuille ajoutée ensuite
+/// doit le connaître), puis `EXTENSION_NOM` (octets UTF-8 du nom). `nom_salon_invalide` si `nom`
+/// n'est pas déjà sous sa forme nettoyée.
+fn contexte_nom(nom: &str) -> Result<Extensions<GroupContext>> {
+    if nettoyer_nom_salon(nom).as_deref() != Ok(nom) {
+        return Err(Error::NomSalonInvalide);
+    }
+    Extensions::from_vec(vec![
+        Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(&[TYPE_NOM], &[], &[])),
+        Extension::Unknown(EXTENSION_NOM, UnknownExtension(nom.as_bytes().to_vec())),
+    ])
+    .map_err(|_| Error::MlsInterne)
+}
+
+/// Octets (TLS, RFC 9420) des extensions du contexte qui portent `nom` : vecteurs communs
+/// (`salon-v3.json`, section `nom`) ; les apps doivent écrire exactement ces octets.
+pub fn extensions_nom(nom: &str) -> Result<Vec<u8>> {
+    contexte_nom(nom)?
+        .tls_serialize_detached()
+        .map_err(|_| Error::MlsInterne)
+}
+
+/// Nom du salon lu dans les extensions du contexte : `None` sans extension ; la forme de
+/// `contexte_nom` exactement (deux extensions, nom nettoyé), sinon `nom_salon_invalide`.
+fn lire_nom(ext: &Extensions<GroupContext>) -> Result<Option<String>> {
+    let n = ext.iter().count();
+    if n == 0 {
+        return Ok(None);
+    }
+    let refus = Err(Error::NomSalonInvalide);
+    let Some(rc) = ext.required_capabilities() else {
+        return refus;
+    };
+    if n != 2
+        || rc.extension_types() != [TYPE_NOM]
+        || !rc.proposal_types().is_empty()
+        || !rc.credential_types().is_empty()
+    {
+        return refus;
+    }
+    let Some(u) = ext.unknown(EXTENSION_NOM) else {
+        return refus;
+    };
+    match core::str::from_utf8(&u.0) {
+        Ok(nom) if nettoyer_nom_salon(nom).as_deref() == Ok(nom) => Ok(Some(nom.to_owned())),
+        _ => refus,
+    }
 }
 /// Étiquette de l'exporteur MLS (commune au site et aux apps).
 const SFRAME: &str = "shhdrop/v2/salon/sframe";
@@ -593,15 +657,18 @@ fn lire_key_package(
     Ok(kp)
 }
 
-fn config_creation() -> MlsGroupCreateConfig {
-    MlsGroupCreateConfig::builder()
+fn config_creation(nom: Option<&str>) -> Result<MlsGroupCreateConfig> {
+    let mut c = MlsGroupCreateConfig::builder()
         .lifetime(vie_sans_horloge())
         .ciphersuite(SUITE)
-        .capabilities(capacites(None))
+        .capabilities(capacites(&[]))
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
-        .max_past_epochs(1)
-        .build()
+        .max_past_epochs(1);
+    if let Some(nom) = nom {
+        c = c.with_group_context_extensions(contexte_nom(nom)?);
+    }
+    Ok(c.build())
 }
 
 fn config_jonction() -> MlsGroupJoinConfig {
@@ -695,6 +762,12 @@ fn changements(groupe: &MlsGroup, commit: &StagedCommit, auteur: LeafNodeIndex) 
                     None => ch.interdit = true,
                 }
             }
+            // Nom du salon (D42-69) : seulement la forme de `contexte_nom` ; la politique le
+            // réserve au créateur.
+            Proposal::GroupContextExtensions(g) => match lire_nom(g.extensions()) {
+                Ok(Some(_)) => ch.nom = true,
+                _ => ch.interdit = true,
+            },
             _ => ch.interdit = true,
         }
     }
@@ -812,6 +885,18 @@ impl Salon {
     /// rechargement. Les liaisons (site : `Salon.creer(…, createur, sGestion)` ; apps : même
     /// règle) refusent `createur` sans `S_gestion`.
     pub fn creer(identite: Identite, cles: &ClesSalon, createur: bool) -> Result<Salon> {
+        Salon::creer_avec_nom(identite, cles, createur, None)
+    }
+
+    /// `creer`, et pour le créateur qui fonde le groupe, le nom du salon (déjà nettoyé :
+    /// `nettoyer_nom_salon`, sinon `nom_salon_invalide`) mis dès la première époque dans le
+    /// contexte du groupe (D42-69). Ignoré si `createur` est faux.
+    pub fn creer_avec_nom(
+        identite: Identite,
+        cles: &ClesSalon,
+        createur: bool,
+        nom: Option<&str>,
+    ) -> Result<Salon> {
         let mut salon = Salon {
             fournisseur: Fournisseur::default(),
             tag: *cles.tag(),
@@ -840,10 +925,11 @@ impl Salon {
             id.push(salon.identite.siege);
             id.extend_from_slice(&cle);
             salon.createur_cle = Some(cle);
+            let config = config_creation(nom)?;
             let groupe = MlsGroup::new_with_group_id(
                 &salon.fournisseur,
                 &salon.identite.signataire,
-                &config_creation(),
+                &config,
                 GroupId::from_slice(&id),
                 salon.identite.credential(),
             )
@@ -863,7 +949,7 @@ impl Salon {
         // Welcome refusé ne grille donc pas le KeyPackage. L'entrée l'efface ensuite.
         let paquet = KeyPackage::builder()
             .key_package_lifetime(vie_sans_horloge())
-            .leaf_node_capabilities(capacites(Some(&[ExtensionType::LastResort])))
+            .leaf_node_capabilities(capacites(&[ExtensionType::LastResort]))
             .mark_as_last_resort()
             .build(
                 SUITE,
@@ -892,7 +978,8 @@ impl Salon {
 
     /// Entre dans le groupe par un Welcome (arbre inclus) fait pour notre KeyPackage, envoyé par
     /// `siege_welcome` (siège attesté par le serveur), puis rejoue la file d'attente. Refus :
-    /// autre salon, autre suite, extensions de contexte (expéditeurs externes…), siège attesté
+    /// autre salon, autre suite, extensions de contexte autres que le nom du salon (expéditeurs
+    /// externes…, nom mal formé), siège attesté
     /// sans feuille dans l'arbre ou égal au nôtre, credential illisible, siège en double dans
     /// l'arbre, créateur, nonce ou clé autres que ceux annoncés **au rang du Commit qui nous
     /// ajoute** (les annonces arrivées entre ce Commit et le Welcome ne s'appliquent qu'après).
@@ -927,7 +1014,7 @@ impl Salon {
         if contexte.ciphersuite() != SUITE
             || id.len() != TAILLE_ID_GROUPE
             || id[..16] != self.tag
-            || contexte.extensions().iter().next().is_some()
+            || lire_nom(contexte.extensions()).is_err()
         {
             return Err(Error::MlsInvalide);
         }
@@ -1280,14 +1367,20 @@ impl Salon {
         cles: &ClesSalon,
         ajouts: Vec<KeyPackage>,
         retraits: Vec<LeafNodeIndex>,
+        nom: Option<Extensions<GroupContext>>,
     ) -> Result<Vec<Vec<u8>>> {
         let (createur, moi, role) = (self.suis_createur(), self.moi(), self.createur());
         let groupe = self.groupe.as_mut().ok_or(Error::NonMembre)?;
-        let renouvellement = ajouts.is_empty() && retraits.is_empty();
+        let renouvellement = ajouts.is_empty() && retraits.is_empty() && nom.is_none();
         groupe.set_aad(vec![EN_TETE_CONTROLE.drapeaux()]);
         let mut constructeur = groupe.commit_builder().propose_removals(retraits);
         if !ajouts.is_empty() {
             constructeur = constructeur.propose_adds(ajouts);
+        }
+        if let Some(e) = nom {
+            constructeur = constructeur
+                .propose_group_context_extensions(e)
+                .map_err(|_| Error::MlsInterne)?;
         }
         if renouvellement {
             constructeur = constructeur.force_self_update(true);
@@ -1394,13 +1487,14 @@ impl Salon {
             retraits,
             restants,
             interdit: false,
+            nom: false,
         };
         if ajout_de_role_hors_siege(&prevu, self.createur()) {
             return Err(Error::CommitRefuse);
         }
         self.registre
             .verifier(groupe, &prevu, self.suis_createur(), self.moi())?;
-        self.commit(cles, kps, indices)
+        self.commit(cles, kps, indices, None)
     }
 
     /// Retire toutes les feuilles du siège : réservé au créateur (siège et clé d'identité), sauf
@@ -1424,10 +1518,11 @@ impl Salon {
             retraits,
             restants,
             interdit: false,
+            nom: false,
         };
         self.registre
             .verifier(groupe, &prevu, self.suis_createur(), self.moi())?;
-        self.commit(cles, Vec::new(), indices)
+        self.commit(cles, Vec::new(), indices, None)
     }
 
     /// Renouvellement (self-update) : nouvelles clés de feuille et de chemin. À la charge de
@@ -1438,7 +1533,44 @@ impl Salon {
         self.groupe_libre()?;
         let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
         let (indices, ..) = prevoir(groupe, &self.registre, &[])?;
-        self.commit(cles, Vec::new(), indices)
+        self.commit(cles, Vec::new(), indices, None)
+    }
+
+    /// Nomme ou renomme le salon (D42-69) : Commit `GroupContextExtensions` du **créateur**
+    /// (siège et clé de rôle ; sinon `commit_refuse`), qui met `nom` (déjà nettoyé :
+    /// `nettoyer_nom_salon`, sinon `nom_salon_invalide`) dans le contexte du groupe. Comme tout
+    /// Commit : en attente jusqu'à son écho (`CommitAccepte`) ; s'il perd (`CommitPerdu`),
+    /// l'appelant le rejoue ; il retire aussi les feuilles à retirer (priorité du retrait). Chez
+    /// les autres membres, la politique refuse ce Commit s'il ne vient pas du créateur. Même nom
+    /// que le contexte actuel : aucune trame (liste vide).
+    pub fn renommer(&mut self, cles: &ClesSalon, nom: &str) -> Result<Vec<Vec<u8>>> {
+        self.groupe_libre()?;
+        let ext = contexte_nom(nom)?;
+        if !self.suis_createur() {
+            return Err(Error::CommitRefuse);
+        }
+        let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
+        if lire_nom(groupe.extensions()).ok().flatten().as_deref() == Some(nom) {
+            return Ok(Vec::new());
+        }
+        let (indices, retraits, restants) = prevoir(groupe, &self.registre, &[])?;
+        let prevu = Changements {
+            ajouts: vec![],
+            retraits,
+            restants,
+            interdit: false,
+            nom: true,
+        };
+        self.registre.verifier(groupe, &prevu, true, self.moi())?;
+        self.commit(cles, Vec::new(), indices, Some(ext))
+    }
+
+    /// Nom du salon à l'époque courante (contexte du groupe, D42-69), ou `None` (aucun nom, ou
+    /// hors du groupe).
+    pub fn nom(&self) -> Option<String> {
+        self.groupe_actif()
+            .ok()
+            .and_then(|g| lire_nom(g.extensions()).ok().flatten())
     }
 
     /// Message MLS d'une enveloppe (JSON strict de `encoder`), l'octet des drapeaux de sa trame
@@ -1903,6 +2035,8 @@ impl Salon {
     /// En cas d'erreur (`mls_interne`), l'ancien état est perdu : repartir d'un `Salon` neuf.
     pub fn refonder(self, cles: &ClesSalon) -> Result<Salon> {
         let createur = self.groupe.is_some() && self.suis_createur();
+        // Le nom du salon (D42-69) passe au nouveau groupe, fondé par le créateur.
+        let nom = if createur { self.nom() } else { None };
         let identites: Vec<politique::Arrivee> = match self.groupe.as_ref() {
             Some(g) => g
                 .members()
@@ -1924,7 +2058,7 @@ impl Salon {
             dernier_seq,
             ..
         } = self;
-        let mut neuf = Salon::creer(identite, cles, createur)?;
+        let mut neuf = Salon::creer_avec_nom(identite, cles, createur, nom.as_deref())?;
         neuf.dernier_seq = dernier_seq;
         if !createur {
             neuf.createur_attendu = createur_attendu;
@@ -2119,6 +2253,48 @@ mod tests {
         sceller(&cles(), et, &serialiser(&msg).unwrap()).unwrap()
     }
 
+    /// D42-69 : un nom mis dans le contexte par un membre (client modifié, OpenMLS directement)
+    /// est refusé partout ; une extension de nom mal formée l'est aussi, même du créateur ; un
+    /// Welcome dont le contexte porte une autre extension que le nom est refusé.
+    #[test]
+    fn nom_reserve_au_createur_et_bien_forme() {
+        let (mut m, mut seq) = trois();
+        let c = commit_brut(&mut m[1], |b| {
+            b.propose_group_context_extensions(contexte_nom("Pirate").unwrap())
+                .unwrap()
+        });
+        refuse_partout(&mut m, &mut seq, &c, 1, Error::CommitRefuse);
+        let mal_forme = Extensions::from_vec(vec![
+            Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(
+                &[TYPE_NOM],
+                &[],
+                &[],
+            )),
+            Extension::Unknown(EXTENSION_NOM, UnknownExtension(b" x ".to_vec())),
+        ])
+        .unwrap();
+        assert_eq!(lire_nom(&mal_forme), Err(Error::NomSalonInvalide));
+        let c = commit_brut(&mut m[0], |b| {
+            b.propose_group_context_extensions(mal_forme).unwrap()
+        });
+        let e0 = m[1].epoque();
+        let ev = diffuser(&mut m, &mut seq, &c, 0);
+        assert_eq!(ev[1], Err(Error::CommitRefuse));
+        assert_eq!(ev[2], Err(Error::CommitRefuse));
+        assert_eq!(m[1].epoque(), e0);
+        assert!(m.iter().all(|x| x.nom().is_none()));
+        // Lecture : rien, ou la forme exacte.
+        assert_eq!(lire_nom(&Extensions::empty()), Ok(None));
+        assert_eq!(
+            lire_nom(&contexte_nom("Famille").unwrap()),
+            Ok(Some("Famille".into()))
+        );
+        let seule = Extensions::single(Extension::RequiredCapabilities(
+            RequiredCapabilitiesExtension::new(&[TYPE_NOM], &[], &[]),
+        ))
+        .unwrap();
+        assert_eq!(lire_nom(&seule), Err(Error::NomSalonInvalide));
+    }
     fn rotation() -> Enveloppe {
         Enveloppe {
             message: Message::Rotation {
@@ -2453,7 +2629,7 @@ mod tests {
             MlsGroup::new_with_group_id(
                 &x.fournisseur,
                 &x.identite.signataire,
-                &config_creation(),
+                &config_creation(None).unwrap(),
                 GroupId::from_slice(&id),
                 x.identite.credential(),
             )

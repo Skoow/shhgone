@@ -17,8 +17,8 @@ use shhdrop_salon::{
     ClesSalon, EN_TETE_CONTROLE, EnTete, Enveloppe, Error, Etat, Graine, JSON_MAX, MAX_CHARGE,
     Message, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_O, TAILLE_TRAME, cle_acces,
     cle_maitre, cle_publique_role, cle_unicite, cles_depuis_maitre, cles_salon, code_verification,
-    decoder, en_tete_coherent, en_tete_de, encoder, etat, jeton_gestion, lire_en_tete,
-    nettoyer_texte, ouvrir, sceller, verifier_pseudo,
+    decoder, en_tete_coherent, en_tete_de, encoder, etat, extensions_nom, jeton_gestion,
+    lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir, sceller, verifier_pseudo,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/salon-v3.json");
@@ -1640,6 +1640,60 @@ fn empreinte() -> Value {
         .collect()
 }
 
+// ----------------------------------------------------------------------------- nom du salon
+
+/// Nom du salon (D42-69) : `nettoyer_nom_salon` (règle du nom d'un partage, 1 à 40 points de
+/// code), puis, s'il est valable, les octets TLS (RFC 9420) des extensions du contexte du groupe
+/// MLS qui le portent (`required_capabilities` puis l'extension 0xF5A1) : les apps doivent écrire
+/// exactement ces octets.
+fn nom_case(c: &Value) -> Value {
+    let s = String::from_utf8(unhex(c["in_hex"].as_str().unwrap())).expect("entrée UTF-8");
+    match nettoyer_nom_salon(&s) {
+        Ok(n) => json!({
+            "out_hex": hex(n.as_bytes()),
+            "extensions_hex": hex(&extensions_nom(&n).unwrap()),
+        }),
+        Err(e) => err(e),
+    }
+}
+
+fn nom() -> Value {
+    let cases: Vec<(&str, String)> = vec![
+        ("simple", "Famille".into()),
+        ("accents_et_espace", "Entre amis à Noël".into()),
+        ("nfc", "Projet prive\u{301}".into()),
+        (
+            "blancs_regroupes_et_rognes",
+            "  Carrosserie \t\n du  coin  ".into(),
+        ),
+        ("commandes_retirees", "a\u{0}b\u{7f}c\u{85}d".into()),
+        ("inversion_de_sens_retiree", "\u{202E}gpj.exe".into()),
+        ("largeur_nulle_retiree", "a\u{200B}b\u{FEFF}c".into()),
+        (
+            "emoji_zwj_garde",
+            "Famille 👨\u{200D}👩\u{200D}👧\u{FE0F}".into(),
+        ),
+        ("quarante_points", "é".repeat(40)),
+        ("quarante_et_un_points", "é".repeat(41)),
+        (
+            "quarante_apres_nettoyage",
+            format!("  {}  ", "a".repeat(40)),
+        ),
+        ("vide", String::new()),
+        ("blancs_seulement", " \t\u{a0}\u{3000} ".into()),
+        ("invisibles_seulement", "\u{200B}\u{2066}\u{E0041}".into()),
+    ];
+    cases
+        .into_iter()
+        .map(|(label, s)| {
+            let mut c = json!({ "label": label, "in_hex": hex(s.as_bytes()) });
+            let x = nom_case(&c);
+            merge(&mut c, x);
+            c
+        })
+        .collect()
+}
+
 // ----------------------------------------------------------------------------------- rôle
 
 /// Clé de rôle du créateur et jeton de gestion (spec salon v3 §15.2) : graine =
@@ -1748,6 +1802,7 @@ fn build() -> Value {
         "effacement": effacement(),
         "empreinte": empreinte(),
         "role": role(),
+        "nom": nom(),
     })
 }
 
@@ -1848,6 +1903,14 @@ fn replay_file(v: &Value) {
     }
     for c in lines(&v["empreinte"]) {
         assert_eq!(empreinte_case(&c), outputs(&c, &["code"]), "{}", c["label"]);
+    }
+    for c in lines(&v["nom"]) {
+        assert_eq!(
+            nom_case(&c),
+            outputs(&c, &["out_hex", "extensions_hex", "error"]),
+            "{}",
+            c["label"]
+        );
     }
     for c in lines(&v["role"]) {
         assert_eq!(

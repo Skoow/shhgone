@@ -48,6 +48,8 @@ export const vue = $state({
   finMs: 0,
   places: 0,
   createur: false,
+  /** Nom du salon (contexte du groupe MLS, chiffré, D42-69), ou null : « Salon » est affiché. */
+  nom: null as string | null,
   /**
    * Salon prêt (créateur) : lien d'invitation, mot de passe, lien de gestion (affichés, jamais
    * gardés : le lien de gestion est montré d'emblée, pour être gardé à la main).
@@ -212,7 +214,7 @@ export function oublier(): void {
   s.sGestion?.fill(0);
   s = undefined;
   oublierPieces();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null });
   lienReprise = null;
   oublierGestionCollee();
 }
@@ -386,7 +388,7 @@ async function preuveRobot(): Promise<api.PreuveRobot> {
 
 export type ErreurCreation =
   | { code: "palier"; salons: number; places: number; heures: number }
-  | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "robot" | "maintenance"; retryS?: number };
+  | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "robot" | "maintenance" | "nom"; retryS?: number };
 
 /**
  * Crée le salon (compte exigé, conception §10.4) : clés et mot de passe tirés ici, preuve
@@ -394,10 +396,20 @@ export type ErreurCreation =
  * puis « Salon prêt » (lien d'invitation, mot de passe et lien de gestion montrés, jamais gardés).
  * Rend l'erreur, ou null.
  */
-export async function creer(o: { ttlHours: Duree; maxMembers: number; onEtape?: (e: "cles" | "robot" | "envoi") => void }): Promise<ErreurCreation | null> {
+export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: string; onEtape?: (e: "cles" | "robot" | "envoi") => void }): Promise<ErreurCreation | null> {
   oublier();
   const eng = await loadSalonEngine().catch(() => null);
   if (!eng) return { code: "reseau" };
+  // Nom facultatif (D42-69) : nettoyé ici ; il n'est jamais envoyé au serveur, seulement mis dans
+  // le groupe MLS fondé par le créateur (chiffré pour les membres).
+  let nom: string | undefined;
+  if (o.nom?.trim()) {
+    try {
+      nom = eng.nettoyerNomSalon(o.nom);
+    } catch {
+      return { code: "nom" };
+    }
+  }
   const mdp = generatePassword();
   o.onEtape?.("cles");
   let p: Awaited<ReturnType<typeof preparer>> | undefined;
@@ -419,7 +431,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; onEtape?: 
     void preparerPreuve(s, mdp);
     const d = deps(eng);
     const entree = await ClientSalon.rejoindre(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion });
-    demarrer(s, ClientSalon.ouvrir(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, creerGroupe: true }, entree), entree);
+    demarrer(s, ClientSalon.ouvrir(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, creerGroupe: true, nom }, entree), entree);
     vue.pret = { lien, mdp, gestion };
     vue.etape = "pret";
     return null;
@@ -463,6 +475,8 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
   vue.finMs = Date.now() + e.expiresInS * 1000;
   vue.places = e.maxMembers;
   vue.createur = c.createur;
+  // Nom déjà dans le groupe (fondé à la création) : lu ici, l'événement `nom` étant parti avant l'écoute.
+  vue.nom = c.nom ?? null;
   vue.fin = null;
   vue.finLe = null;
   vue.appels = e.appels;
@@ -637,6 +651,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       vue.finMs = Date.now() + ev.secondes * 1000;
       vue.places = ev.places;
       break;
+    case "nom":
+      vue.nom = ev.nom;
+      break;
     case "rotation":
       conv.invitationChangee();
       void preuveRotation(x, ev.kMaitre).finally(() => ev.kMaitre.fill(0));
@@ -791,6 +808,24 @@ export function entrer(pseudo: string): boolean {
   vue.etape = "conversation";
   ecrirePreuve(x);
   return true;
+}
+
+/**
+ * Créateur : nomme ou renomme le salon (D42-69). « invalide » : nom vide ou trop long après
+ * nettoyage (1 à 40 caractères) ; « impossible » : pas créateur, ou hors du groupe. Le nouveau nom
+ * s'affiche à l'écho de son Commit (événement `nom`), comme chez tous les membres.
+ */
+export function renommerSalon(brut: string): "ok" | "invalide" | "impossible" {
+  const x = s;
+  if (!x?.client || !x.client.createur || !vue.dansLeGroupe) return "impossible";
+  let nom: string;
+  try {
+    nom = x.eng.nettoyerNomSalon(brut);
+  } catch {
+    return "invalide";
+  }
+  x.client.renommer(nom);
+  return "ok";
 }
 
 /** Règle d'effacement des nouveaux messages (C-5 : réglable par tout participant ; 5 min par défaut). */

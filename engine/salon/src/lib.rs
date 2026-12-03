@@ -20,15 +20,17 @@ pub use cles::{
 pub use effacement::{Etat, etat};
 pub use error::{Error, Result};
 pub use groupe::{
-    AJOUTS_MAX, ATTENTE_MAX, Evenement, Identite, Rejoue, Salon, cle_publique_role,
-    code_verification, identite_createur, nouvelle_identite,
+    AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, Evenement, Identite, Rejoue, Salon, cle_publique_role,
+    code_verification, extensions_nom, identite_createur, nouvelle_identite,
 };
 pub use message::{
     Enveloppe, Graine, IdMessage, JSON_MAX, Message, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX,
     SortePiece, SorteSignal, decoder, encoder, est_volatile, nouvel_id,
 };
 pub use stockage::{Fournisseur, Stockage};
-pub use texte::{cle_unicite, nettoyer_nom, nettoyer_texte, verifier_pseudo};
+pub use texte::{
+    NOM_SALON_MAX, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte, verifier_pseudo,
+};
 pub use trame::{
     DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,
     TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,

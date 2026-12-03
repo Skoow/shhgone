@@ -35,8 +35,11 @@ pub struct Changements {
     /// référence ou d'un autre membre, autre type (Update, PSK, ReInit, ExternalInit,
     /// GroupContextExtensions, SelfRemove, Custom), credential illisible, KeyPackage d'une
     /// autre durée de vie que (0, u64::MAX), ou chemin qui change la credential ou la clé de
-    /// signature de l'auteur.
+    /// signature de l'auteur. Une proposition `GroupContextExtensions` n'est admise que sous la
+    /// forme du nom du salon (`nom`, D42-69).
     pub interdit: bool,
+    /// Le Commit change le nom du salon (extension du contexte, D42-69) : réservé au créateur.
+    pub nom: bool,
 }
 
 /// Vérifie un Commit ; `Err(CommitRefuse)` sinon (sans fusion).
@@ -62,6 +65,10 @@ pub fn verifier(
 ) -> Result<()> {
     let refus = Err(Error::CommitRefuse);
     if commit.interdit || a_retirer.contains(&auteur) {
+        return refus;
+    }
+    // Nom du salon (D42-69) : seul le créateur le change.
+    if commit.nom && !auteur_createur {
         return refus;
     }
     if a_retirer.iter().any(|f| !commit.retraits.contains(f)) {

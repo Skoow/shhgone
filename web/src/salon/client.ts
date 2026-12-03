@@ -93,6 +93,8 @@ export type EvClient =
   | { k: "renouvellement"; depart: number }
   /** Invitation changée : groupe refondé ; `kMaitre` (K_maître_s', SECRET : copie à effacer) pour la preuve de membre. */
   | { k: "rotation"; kMaitre: Uint8Array }
+  /** Nom du salon changé (contexte du groupe MLS, D42-69), ou lu à l'entrée. */
+  | { k: "nom"; nom: string }
   | { k: "fin"; raison: Fin };
 
 /** Enveloppe lue (types du moteur). */
@@ -178,6 +180,12 @@ export class ClientSalon {
   #lienValide = true;
   #attenteNotee = false;
   #reglages: { depart: number; secondes: number; places: number } | undefined;
+  /** Nom du salon demandé par le créateur (D42-69), en attente de son Commit ou de son écho. */
+  #nomVoulu: string | undefined;
+  /** Dernier nom lu dans le groupe (ou donné à la création) : repris quand le créateur fonde un groupe neuf. */
+  #nomConnu: string | undefined;
+  /** Dernier nom annoncé par un événement `nom`. */
+  #nomVu: string | undefined;
 
   private constructor(deps: Deps, cles: ClesSalon, kLien: Uint8Array, sGestion: Uint8Array | undefined, e: api.Entree) {
     this.#deps = { horloge: horlogeParDefaut, alea: aleaParDefaut, ...deps };
@@ -197,7 +205,7 @@ export class ClientSalon {
    * l'état MLS (`creerGroupe` : création du salon, le créateur fonde le groupe), puis le
    * WebSocket. `cles` reste au client (libéré par `fermer`). Rend aussi l'entrée du serveur.
    */
-  static async entrer(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; creerGroupe?: boolean }): Promise<{ client: ClientSalon; entree: api.Entree }> {
+  static async entrer(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; creerGroupe?: boolean; nom?: string }): Promise<{ client: ClientSalon; entree: api.Entree }> {
     const entree = await ClientSalon.rejoindre(deps, o);
     return { client: ClientSalon.ouvrir(deps, o, entree), entree };
   }
@@ -227,9 +235,13 @@ export class ClientSalon {
   #repriseBase = false;
 
   /** État MLS et WebSocket d'une entrée déjà faite (`rejoindre`). */
-  static ouvrir(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; creerGroupe?: boolean }, entree: api.Entree): ClientSalon {
+  static ouvrir(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; creerGroupe?: boolean; nom?: string }, entree: api.Entree): ClientSalon {
     const c = new ClientSalon(deps, o.cles, o.kLien, o.sGestion, entree);
-    c.#salon = deps.eng.Salon.creer(entree.siege, entree.nonce, o.cles, o.creerGroupe === true, o.sGestion);
+    // Nom donné à la création (D42-69) : dans le groupe dès sa fondation.
+    const nom = o.creerGroupe === true ? o.nom : undefined;
+    c.#nomConnu = nom;
+    c.#salon = deps.eng.Salon.creer(entree.siege, entree.nonce, o.cles, o.creerGroupe === true, o.sGestion, nom);
+    c.#verifierNom();
     c.#connecter(BigInt(entree.seq));
     return c;
   }
@@ -561,6 +573,7 @@ export class ClientSalon {
     }
     if (!avant && ev.type === "ignore") return; // gardée par le moteur, rejouée à l'entrée
     this.#evenement(seq, siege, recuMs, ev, regle);
+    this.#verifierNom();
   }
 
   #erreurTrame(seq: number, siege: number, code: string, regle: Regle): void {
@@ -761,7 +774,8 @@ export class ClientSalon {
   #refonder(): void {
     if (!this.#sGestion || this.dansLeGroupe()) return;
     this.#salon?.free();
-    this.#salon = this.#deps.eng.Salon.creer(this.siege, this.#nonce, this.#cles, true, this.#sGestion);
+    this.#salon = this.#deps.eng.Salon.creer(this.siege, this.#nonce, this.#cles, true, this.#sGestion, this.#nomConnu);
+    this.#verifierNom();
     this.#salon.remplacerAnnonces(
       0,
       [...this.#annonces].map(([siege, nonce]) => ({ siege, nonce })),
@@ -787,7 +801,8 @@ export class ClientSalon {
     this.#reprendreLaFile();
     this.#emettre({ k: "renouvellement", depart });
     const fonder = this.createur && this.#sGestion !== undefined;
-    this.#salon = this.#deps.eng.Salon.creer(this.siege, this.#nonce, this.#cles, fonder, this.#sGestion);
+    this.#salon = this.#deps.eng.Salon.creer(this.siege, this.#nonce, this.#cles, fonder, this.#sGestion, fonder ? this.#nomConnu : undefined);
+    this.#verifierNom();
     this.#salon.remplacerAnnonces(
       0,
       [...this.#annonces].map(([siege, nonce]) => ({ siege, nonce })),
@@ -854,6 +869,7 @@ export class ClientSalon {
     this.#kps.clear();
     this.#regles.clear();
     this.#salon = s.refonder(cles);
+    this.#verifierNom();
     this.#cles.free();
     this.#cles = cles;
     if (kLien) {
@@ -983,9 +999,61 @@ export class ClientSalon {
     this.#envoyerWS(retirerTrame(seq));
   }
 
+  // --- Nom du salon (D42-69) -------------------------------------------------------------------
+
+  /** Nom du salon (contexte du groupe MLS), ou undefined. */
+  get nom(): string | undefined {
+    return this.#nomVu;
+  }
+
+  /**
+   * Créateur : nomme ou renomme le salon (nom déjà nettoyé par `nettoyerNomSalon`). Le Commit part
+   * dès que le moteur le permet, et repart s'il perd la course ; le nouveau nom arrive chez tous
+   * (et ici) par l'événement `nom`, à l'écho du Commit.
+   */
+  renommer(nom: string): void {
+    if (!this.createur) return;
+    this.#nomVoulu = nom;
+    this.#essayerNom();
+  }
+
+  #essayerNom(): void {
+    const nom = this.#nomVoulu;
+    const s = this.#salon;
+    if (nom === undefined || !s || !this.dansLeGroupe() || !this.#rattrape) return;
+    let t: Uint8Array[];
+    try {
+      t = s.renommer(this.#cles, nom);
+    } catch (e) {
+      const code = (e as Error).message;
+      if (code === "retrait_en_attente") this.#retirerPartis();
+      // commit_en_cours, retrait_en_attente : rejoué après l'écho ; sinon abandonné.
+      if (code !== "commit_en_cours" && code !== "retrait_en_attente") this.#nomVoulu = undefined;
+      return;
+    }
+    if (t.length === 0) this.#nomVoulu = undefined;
+    else this.#mettreControle(t);
+  }
+
+  /** Nom lu dans le groupe : annoncé s'il a changé. */
+  #verifierNom(): void {
+    let n: string | undefined;
+    try {
+      n = this.#salon?.nom();
+    } catch {
+      return;
+    }
+    if (n === undefined || n === this.#nomVu) return;
+    this.#nomVu = n;
+    this.#nomConnu = n;
+    if (n === this.#nomVoulu) this.#nomVoulu = undefined;
+    this.#emettre({ k: "nom", nom: n });
+  }
+
   /** Chiffre ce que la boîte peut : dans l'ordre, et s'arrête au premier refus du moteur. */
   #vider(): void {
     this.#essayerRotation();
+    this.#essayerNom();
     const s = this.#salon;
     while (s && this.#boite.length > 0 && this.dansLeGroupe() && this.#rattrape) {
       const m = this.#boite[0]!;
