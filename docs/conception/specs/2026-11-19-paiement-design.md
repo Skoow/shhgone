@@ -24,9 +24,10 @@
 | Prix annuel (sans TVA, franchise, D42-53 ; D42-80) : 2 et 3 mois offerts | 150 € | 225 € |
 | Taille par partage | 10 Go | 20 Go (D42-81) |
 | Durée d'un partage | 2 ou 3 jours | 2, 3 ou 7 jours |
-| Ouvertures | jusqu'à 10 | jusqu'à 20 |
+| Ouvertures (D42-90 : 10 pour toutes les offres, gratuit compris) | jusqu'à 10 | jusqu'à 10 |
 | Compte à rebours à la première ouverture | oui (à coder) | oui (à coder) |
-| Go inclus par mois (jetons, 1 jeton = 1 Go, D42-81) | 100 | 300 |
+| Go inclus par mois (D42-85 : jetons de 100 Mo, un partage coûte ses octets réellement envoyés, par tranches de 100 Mo) | 100 (1 024 jetons) | 300 (3 072 jetons) |
+| Salons ouverts à la fois et places (D42-86, D42-87 ; gratuit : 1 et 4) | 5, 10 places | 10, 10 places |
 | Appels audio et vidéo dans un salon (lancer un appel ; rejoindre est ouvert à tous) | **oui** (DP-14, même réserve de jetons) | **oui** |
 
 Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour le site, `server/internal/paiement/offres.go` (`Offres`) pour le serveur ; un test compare les deux (prix, périodes, jetons).
@@ -100,7 +101,7 @@ Route `POST /api/payment/webhook/oxapay` (`handlers_paiement.go`) : corps lu jus
 
 ## 5. Données gardées, idempotence, cycle de vie
 
-### 5.1 `paiements.db` (schéma 4)
+### 5.1 `paiements.db` (schéma 5 : `passes.jetons` compte des jetons de 100 Mo, D42-85)
 
 ```
 passes(q BLOB(32) PK, offre INTEGER (1 Plus, 2 Pro), debut_jour, fin_jour,
@@ -198,8 +199,8 @@ Même format : `P` en base64url, en-tête `X-Shh-Pass`, mêmes routes ; stockage
 - **Protocole** : Privacy Pass, émission RFC 9578 type **0x0002** (RSA aveugle publiquement vérifiable), **RSABSSA-SHA384-PSS-Deterministic**, module de 2 048 bits (RFC 9474 ; S8). Défi (`TokenChallenge`) : `0x0002 ‖ len(issuer) ‖ issuer ‖ 0x00 ‖ 0x0000`, `issuer` = hôte de `SHH_ORIGIN` ; `token_key_id` = SHA-256 de la clé publique SPKI ; jeton de 354 octets.
 - **Bibliothèques** : site et apps, moteur Rust `blind-rsa-signatures` **= 0.19.0** (module wasm à part, `engine/jetons-wasm`) ; serveur, `github.com/cloudflare/circl` **v1.6.5** (`blindsign/blindrsa`). Vecteurs communs : `engine/vectors/privacypass.json`, rejoués en Rust, en wasm et en Go.
 - **Clés d'émission (S9, S17)** : une paire par **offre** et par **jour UTC**, tirée **7 jours à l'avance** et gardée dans `paiements.db` (`cles_jetons`) ; un jeton n'est accepté que **le jour de sa clé et le lendemain**. `GET /api/payment/tokens/keys` sert les clés d'aujourd'hui à J+7. L'appareil garde les clés vues et refuse, avec un avertissement, une clé différente pour un jour déjà annoncé.
-- **Émission** : `POST /api/payment/tokens` (`X-Shh-Pass`, 1 à **10** `TokenRequest`, D42-81) ; réserve décrémentée dans la même transaction, tout ou rien ; **au plus 30 (Plus) ou 60 (Pro) jetons par pass et par jour UTC** (100 pour un accès offert). Le site ramène sa demande aux Go restants du dernier état lu.
-- **Coût en Go (D42-81)** : 1 jeton = 1 Go ; un partage coûte `CoutGo` de son palier (1, 2, 5, 10 ou 20) : 1 jeton à la création (palier ≤ 400), puis, à chaque agrandissement, la différence de Go entre les deux paliers, jointe dans le corps de `POST /api/shares/grow` (`jetons`, nombre exact exigé, tous rendus en cas d'échec). Le serveur ne connaît que le palier : il fait payer le palier, jamais la taille exacte. **S16** : réapprovisionnement à une heure tirée au hasard après chaque partage payant ; jetons « mûrs » dépensés d'abord.
+- **Émission** : `POST /api/payment/tokens` (`X-Shh-Pass`, 1 à **50** `TokenRequest`, D42-85) ; réserve décrémentée dans la même transaction, tout ou rien ; **au plus 320 (Plus) ou 640 (Pro) jetons par pass et par jour UTC** (`EmisParJour` ; un accès offert comme un pass Pro, D42-92). Le site ramène sa demande aux Go restants du dernier état lu.
+- **Coût en Go (D42-85, remplace D42-81)** : 1 jeton = 100 Mio (`share.OctetsParJeton`, 25 segments) ; un partage payant coûte ses octets **réellement envoyés**, arrondis aux 100 Mio supérieurs : 1 jeton à la création, puis `POST /api/shares/pay {"jetons":[…]}` (1 à 10, tout ou rien, rendus au refus) avant d'écrire un segment au-delà des tranches payées (sinon 402 `{"error":"jetons","manque":n}`) ; `grow` ne prend plus de jeton ; le bourrage jusqu'au palier n'est jamais payé. Ouvrir les appels d'un salon ou renouveler un salon : 1 jeton. **S16** : réapprovisionnement à une heure tirée au hasard après chaque partage payant ; jetons « mûrs » dépensés d'abord.
 - **Dépense** : `Authorization: PrivateToken token=<base64url>` sur `POST /api/shares` (ou l'ouverture des appels d'un salon) ; la formule est celle de la clé ; jeton déjà vu refusé (`depenses`, purgée après deux jours) ; rendu si la création échoue ; rien ne relie le partage au jeton.
 - **Révocation (S9)** : un pass révoqué ne reçoit plus aucun jeton ; ceux déjà reçus meurent au plus tard le surlendemain. Un jeton émis ne peut pas être annulé seul sans relier jeton et pass.
 - **Limites honnêtes**, dites sur la page Confidentialité : le jour de la clé réduit l'ensemble d'anonymat (S19) ; sans jeton en réserve, émission et dépense se suivent (S16, résiduel) ; une clé personnelle dès le premier contact n'est pas détectée par un seul appareil (S17, résiduel).
@@ -259,7 +260,7 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 | Droit | Plus | Pro | Disponible |
 |---|---|---|---|
 | `partage_plus` (10 Gio, 2 ou 3 j, 10 ouvertures) | oui | — | **fait** |
-| `partage_pro` (30 Gio, 2, 3 ou 7 j, 20 ouvertures) | — | oui | **fait** |
+| `partage_pro` (20 Gio depuis D42-81, 2, 3 ou 7 j, 10 ouvertures depuis D42-90) | — | oui | **fait** |
 | `premiere_ouverture` | oui | oui | à coder |
 | `salon_plus`, `salon_pro` | `salon_plus` | `salon_pro` | à coder |
 | `appel_audio`, `appel_video` | oui (DP-14) | oui | **fait** (24 novembre) |
