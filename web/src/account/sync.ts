@@ -7,13 +7,18 @@
 //   entrée, D42-69) { id, cree, expire, invitation, libelle, + retour? }. `libelle` d'un salon : son
 //   nom (D42-69), "" s'il n'en a pas. Retour d'un clic : { jeton, siege, k_maitre, pseudo, couleur }
 //   (K_maître_s vaut le mot de passe pour ce salon : il n'existe que dans ce coffre chiffré, que le
-//   serveur ne peut pas ouvrir). `recus` (liens reçus, plus gardés) est vidé ; un ancien `rejoints`
-//   (format de l'historique retiré le 25 novembre) est mal formé et retiré.
+//   serveur ne peut pas ouvrir). `recus` (partages reçus et ouverts avec le compte connecté,
+//   D42-75) { id, f: 2, cree, expire, lien, taille, elements, restantes, libelle? } (`restantes` :
+//   ouvertures encore possibles pour d'autres à la première ouverture, date `cree`) : `lien` est le lien de
+//   partage (K_lien ; sans mot de passe, il suffit à ouvrir), JAMAIS le mot de passe ; `f: 2`
+//   distingue ce format de celui de l'historique retiré le 25 novembre. Une entrée d'un ancien
+//   format (`recus` ou `rejoints` de cet historique) est mal formée et retirée.
 // - Une entrée est identifiée d'un appareil à l'autre par son lien de gestion (salon rejoint : son
 //   lien d'invitation) ; son `id` est celui de l'appareil qui l'a créée. JAMAIS le lien de partage
 //   ni le mot de passe (nettoyer à la relecture). L'état des relectures (ouvertures, « détruit »)
 //   n'est pas synchronisé : chaque appareil relit.
-// - Fusion : les entrées créées ici et absentes du coffre y entrent ; celles du coffre absentes de
+// - Fusion : les entrées créées ici et absentes du coffre y entrent (partages reçus : par
+//   l'écriture différée, `differer`) ; celles du coffre absentes de
 //   l'appareil y viennent (origine « compte ») ; une entrée « compte » absente du coffre a été
 //   retirée sur un autre appareil et part d'ici ; une entrée finie depuis 7 jours part du coffre ;
 //   un salon de l'appareil sans retour (gardé verrouillé, D42-70) reprend celui du coffre.
@@ -22,14 +27,17 @@
 import { cleDe, nettoyer, nettoyerRetour, perime, type Partage, type Retour } from "../storage/partages";
 import type { CoffrePrive, EntreePrivee } from "./vaults";
 
-type Liste = "envois" | "salons" | "rejoints";
-const LISTES: readonly Liste[] = ["envois", "salons", "rejoints"];
-const listeDe = (p: Pick<Partage, "sorte">): Liste => (p.sorte === "envoi" ? "envois" : p.sorte === "salon" ? "salons" : "rejoints");
+type Liste = "envois" | "salons" | "rejoints" | "recus";
+const LISTES: readonly Liste[] = ["envois", "salons", "rejoints", "recus"];
+const listeDe = (p: Pick<Partage, "sorte">): Liste => (p.sorte === "envoi" ? "envois" : p.sorte === "salon" ? "salons" : p.sorte === "recu" ? "recus" : "rejoints");
+/** Format des entrées `recus` (D42-75). */
+const FORMAT_RECU = 2;
 
 const retourVers = (r: Retour | undefined) => (r ? { jeton: r.jeton, siege: r.siege, k_maitre: r.kMaitre, pseudo: r.pseudo, couleur: r.couleur } : {});
 const retourDe = (v: EntreePrivee): Retour | undefined => nettoyerRetour({ jeton: v.jeton, siege: v.siege, kMaitre: v.k_maitre, pseudo: v.pseudo, couleur: v.couleur });
 
 export function versCoffre(p: Partage): EntreePrivee {
+  if (p.sorte === "recu") return { id: p.id, f: FORMAT_RECU, cree: p.creeLe, expire: p.echeance, lien: p.lien, taille: p.taille, elements: p.elements, restantes: p.ouvertures, ...(p.nom !== "" ? { libelle: p.nom } : {}) };
   if (p.sorte === "rejoint") return { id: p.id, cree: p.creeLe, expire: p.echeance, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour) };
   const base = { id: p.id, cree: p.creeLe, expire: p.echeance, gestion: p.gestion };
   if (p.sorte === "envoi") return { ...base, taille: p.taille, elements: p.elements, ouvertures_max: p.ouverturesMax, ...(p.nom !== "" ? { libelle: p.nom } : {}) };
@@ -39,24 +47,27 @@ export function versCoffre(p: Partage): EntreePrivee {
 /** Entrée du coffre en entrée de l'appareil (origine « compte ») ; mal formée : null. */
 export function deCoffre(liste: Liste, v: EntreePrivee, now: number): Partage | null {
   const envoi = liste === "envois";
+  const recu = liste === "recus";
+  if (recu && v.f !== FORMAT_RECU) return null;
   return nettoyer({
     id: v.id,
-    sorte: envoi ? "envoi" : liste === "salons" ? "salon" : "rejoint",
+    sorte: envoi ? "envoi" : recu ? "recu" : liste === "salons" ? "salon" : "rejoint",
     origine: "compte",
-    gestion: liste === "rejoints" ? "" : v.gestion,
-    invitation: envoi ? "" : v.invitation,
+    gestion: liste === "rejoints" || recu ? "" : v.gestion,
+    invitation: envoi || recu ? "" : v.invitation,
+    ...(recu ? { lien: v.lien } : {}),
     nom: (v.libelle ?? "") as string,
-    taille: envoi ? v.taille : 0,
-    elements: envoi ? v.elements : 0,
+    taille: envoi || recu ? v.taille : 0,
+    elements: envoi || recu ? v.elements : 0,
     creeLe: v.cree,
     echeance: v.expire,
-    ouvertures: 0,
+    ouvertures: recu ? v.restantes : 0,
     ouverturesMax: envoi ? v.ouvertures_max : 0,
     etat: "actif",
     vuLe: typeof v.cree === "number" ? Math.min(now, v.cree) : v.cree,
     finLe: 0,
     detruitIci: false,
-    retour: envoi ? undefined : retourDe(v),
+    retour: envoi || recu ? undefined : retourDe(v),
   });
 }
 
@@ -99,9 +110,14 @@ export function remplacerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
   return ajouterEntree(retirerEntree(c, p), p);
 }
 
-export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: number): { coffre: CoffrePrive | null; importer: Partage[]; retirer: string[]; completer: Partage[] } {
-  // Liens reçus (plus gardés) : vidés.
-  let change = coffre.recus.length > 0;
+/**
+ * `differer` (D42-75) : partages reçus ouverts sur la page « /s » (origine « local », absents du
+ * coffre) ; la session les écrit par l'écriture DIFFÉRÉE (2 à 12 min, §37.11 A-G2), jamais avec
+ * l'écriture immédiate de l'ouverture de session : l'heure d'écriture du coffre ne suit pas de
+ * près l'ouverture du partage.
+ */
+export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: number): { coffre: CoffrePrive | null; importer: Partage[]; retirer: string[]; completer: Partage[]; differer: Partage[] } {
+  let change = false;
   // Tout ce qui n'est pas une des quatre listes (pass, mois de la clé vérifiée) est gardé tel quel.
   const garde: CoffrePrive = { ...coffre, salons: [], recus: [], rejoints: [], envois: [] };
   const duCoffre: Partage[] = [];
@@ -123,13 +139,19 @@ export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: n
   // Salon gardé ici sans retour ni scellé (écrit pendant que la liste était verrouillée) : celui du coffre.
   const completer: Partage[] = [];
   for (const p of local) {
-    if (p.sorte === "envoi" || p.retour || p.scelle) continue;
+    if (p.sorte === "envoi" || p.sorte === "recu" || p.retour || p.scelle) continue;
     const v = duCoffre.find((x) => cleDe(x) === cleDe(p));
     if (v?.retour) completer.push({ ...p, nom: p.nom || v.nom, retour: v.retour });
   }
   let c = garde;
+  const differer: Partage[] = [];
   for (const p of local) {
     if (p.origine !== "local" || cles.has(cleDe(p)) || perime(p, now)) continue;
+    if (p.sorte === "recu") {
+      differer.push(p);
+      cles.add(cleDe(p));
+      continue;
+    }
     const next = ajouterEntree(c, p);
     if (next !== c) {
       c = next;
@@ -137,5 +159,5 @@ export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: n
       change = true;
     }
   }
-  return { coffre: change ? c : null, importer, retirer, completer };
+  return { coffre: change ? c : null, importer, retirer, completer, differer };
 }

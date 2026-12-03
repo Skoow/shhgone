@@ -252,8 +252,8 @@ async function oublierAppareil(): Promise<void> {
 
 /**
  * À l'ouverture (la coque le sait déjà, ouvrirSession) : « Mes partages » de l'appareil et
- * les listes du coffre privé sont fusionnés (sync.ts ; les listes `recus` et `rejoints`, plus
- * gardées, sont vidées), puis chaque ajout ou retrait fait ici part dans l'écriture différée ;
+ * les listes du coffre privé sont fusionnés (sync.ts ; entrées d'un ancien format des listes
+ * `recus` et `rejoints` retirées), puis chaque ajout ou retrait fait ici part dans l'écriture différée ;
  * enfin le pass des offres. Au mieux : un échec laisse la session ouverte, la prochaine connexion
  * refusionne.
  */
@@ -271,6 +271,8 @@ async function synchroniser(o: Ouverte): Promise<void> {
     if (r.retirer.length > 0) await h.retirer(r.retirer);
     if (r.importer.length > 0) await h.importer(r.importer);
     if (r.completer.length > 0) await h.completer?.(r.completer);
+    // Partages reçus ouverts sur la page « /s » (D42-75) : écriture différée, comme un ajout ici.
+    for (const p of r.differer) void ecrirePrive((c) => ajouterEntree(c, p), { differe: true }).catch(() => undefined);
     // Sur 409, la fusion est refaite sur le coffre relu.
     if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant()).coffre ?? p]);
   } catch {

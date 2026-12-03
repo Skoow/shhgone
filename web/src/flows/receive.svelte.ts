@@ -20,9 +20,15 @@
 // l'étiquette du partage. Rouvrir le lien du message dans ce navigateur, même après avoir
 // fermé l'onglet, passe à l'état « reopen » (mot de passe ressaisi, aucune ouverture de plus).
 // Octroi gardé mais partage introuvable : « return_lost » (retour impossible, dit clairement).
+//
+// « Partages », onglet « Reçus » (D42-75) : un déverrouillage réussi est remis à `recu.ouvert`
+// (lien, nom, taille, échéance, ouvertures restantes ; JAMAIS le mot de passe), qui ne garde
+// rien sans compte connecté ; un retour sur un partage introuvable le note « Terminé »
+// (`recu.fini`). Aucune requête de plus.
 import type { LinkState } from "../app/link";
 import { isNoPasswordLink } from "../engine/pure";
 import { pageReturns, type Returns } from "../storage/returns";
+import { finirRecu, memoriserRecu, type Recu } from "../storage/partages.svelte";
 import {
   BadPasswordError,
   GrantInvalidError,
@@ -111,6 +117,8 @@ export type ReceiverDeps = {
   navType: () => string;
   /** Sortie de la page (pagehide) ; rend l'arrêt. */
   onHide: (f: () => void) => () => void;
+  /** « Partages », onglet « Reçus » (D42-75) : rien n'est gardé sans compte connecté. */
+  recu: { ouvert: (r: Recu) => Promise<void> | void; fini: (lien: string) => void };
 };
 
 export type Receiver = {
@@ -163,6 +171,13 @@ export type Receiver = {
 
 const isCode = (e: unknown, code: string) => e instanceof Error && e.message === code;
 
+/** Ce que « Reçus » garde d'une ouverture réussie (D42-75) : ni mot de passe, ni nom d'élément, ni contenu. */
+function recuDe(lien: string, o: Opened, echeance: number): Recu {
+  const items = Array.isArray(o.manifest?.items) ? o.manifest.items : [];
+  const taille = items.reduce((n, i) => n + (Number.isSafeInteger(i?.size) && i.size > 0 ? i.size : 0), 0);
+  return { lien, nom: typeof o.manifest?.title === "string" ? o.manifest.title : "", taille, elements: items.length, echeance, restantes: o.opensLeft };
+}
+
 /** Fragment d'un lien de partage `${origin}/s#<clé>` : K_lien (43 caractères), précédé de « l » sans mot de passe (D42-28). */
 const keyOf = (l: string) => l.slice(l.lastIndexOf("#") + 1);
 
@@ -197,6 +212,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       addEventListener("pagehide", f);
       return () => removeEventListener("pagehide", f);
     },
+    recu: { ouvert: (r) => memoriserRecu(r), fini: (l) => void finirRecu(l) },
     ...deps,
   };
 
@@ -260,6 +276,8 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
   };
 
   const end = (state: "invalid" | "destroyed_by_password" | "incomplete" | "return_lost" | "corrupt" | "egress") => {
+    // Partage qui n'existe plus : son entrée « Reçus » (s'il y en a une) passe « Terminé ».
+    if (secret !== null && (state === "invalid" || state === "return_lost" || state === "destroyed_by_password")) d.recu.fini(secret);
     secret = null;
     drop();
     s.state = state;
@@ -489,6 +507,10 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
         }
         // L'octroi n'est écrit qu'après un déverrouillage réussi (jamais le mot de passe).
         await keep(o, keyOf(l), tag);
+        // « Reçus » (D42-75) : le lien (jamais le mot de passe), gardé seulement avec un compte.
+        // Attendu (au plus SAVE_WAIT_MS) avant d'afficher le contenu, comme le retour : quitter la
+        // page aussitôt après ne perd pas l'entrée. Échec : silencieux.
+        if (!disposed && expiresAt > 0) await Promise.race([Promise.resolve(d.recu.ouvert(recuDe(l, o, expiresAt))).catch(() => undefined), d.wait(SAVE_WAIT_MS)]);
         if (disposed) {
           // Écran quitté pendant l'écriture : rien n'est gardé (comme avant le déverrouillage).
           if (tag !== null) await d.returns.forget(tag).catch(() => undefined);

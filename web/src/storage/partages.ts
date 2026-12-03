@@ -22,6 +22,11 @@
 //   l'appareil à la déconnexion).
 // - Verrou de « Mes salons » actif (D42-70) : le retour et le nom d'un salon sont écrits SCELLÉS
 //   (`scelle`, verrou.ts) ; tant que la liste est verrouillée, l'entrée est lue sans eux.
+// - Partage REÇU (D42-75, seulement avec un compte connecté) : le lien de partage tel qu'ouvert
+//   (« https://…/s#<K_lien> » ou « …/s#l<K_lien> » sans mot de passe), qui suffit à rouvrir ;
+//   JAMAIS le mot de passe (un lien qui le porte, « #<K_lien>.<mdp> » du QR code, est refusé) ;
+//   le nom du partage, la taille, le nombre d'éléments, l'échéance et les ouvertures restantes au
+//   dernier passage (`ouvertures`, jamais relues en arrière-plan).
 // - Stockage absent ou refusé : ouvrirPartages rend null et le site marche sans la liste.
 // Aucune requête réseau ici (relectures : partages-relecture.ts).
 import { TITLE_MAX } from "../limits";
@@ -35,8 +40,11 @@ export const PARTAGES_DB = "shhdrop-partages";
 export const PARTAGES_ONGLET = "shhdrop-partages";
 export const PARTAGES_ONGLET_DB = "shhdrop-partages-onglet";
 
-/** envoi : partage envoyé ; salon : salon créé (lien de gestion) ; rejoint : salon où l'on est entré (D42-69). */
-export type Sorte = "envoi" | "salon" | "rejoint";
+/**
+ * envoi : partage envoyé ; salon : salon créé (lien de gestion) ; rejoint : salon où l'on est entré
+ * (D42-69) ; recu : partage reçu et ouvert avec un compte connecté (D42-75).
+ */
+export type Sorte = "envoi" | "salon" | "rejoint" | "recu";
 export type Origine = "local" | "compte";
 /** actif ; epuise : toutes les ouvertures utilisées (téléchargement en cours) ; detruit ; expire. */
 export type Etat = "actif" | "epuise" | "detruit" | "expire";
@@ -53,14 +61,19 @@ export type Partage = {
   id: string;
   sorte: Sorte;
   origine: Origine;
-  /** Envoi : « https://…#m<S_gestion> » ; salon : « https://…/salon#s<S_gestion> » ; rejoint : "". */
+  /** Envoi : « https://…#m<S_gestion> » ; salon : « https://…/salon#s<S_gestion> » ; rejoint, recu : "". */
   gestion: string;
   /**
    * Salon et rejoint : « https://…#c<K_lien> » (rejoint : le lien par lequel on est entré, qui
-   * identifie l'entrée ; salon : l'invitation courante) ; envoi : "" (jamais le lien de partage).
+   * identifie l'entrée ; salon : l'invitation courante) ; envoi, recu : "" (jamais le lien de partage).
    */
   invitation: string;
-  /** Envoi : titre du partage (TITLE_MAX points de code au plus) ; salon, rejoint : nom du salon (40 au plus) ou "". */
+  /**
+   * Recu seulement (D42-75) : le lien de partage ouvert, « https://…/s#<K_lien> » ou « …/s#l<K_lien> »
+   * (jamais le mot de passe) ; SECRET : sans mot de passe, il suffit à ouvrir le partage.
+   */
+  lien?: string;
+  /** Envoi, recu : titre du partage (TITLE_MAX points de code au plus) ; salon, rejoint : nom du salon (40 au plus) ou "". */
   nom: string;
   /** Salon, rejoint : retour d'un clic (D42-69), absent si inconnu, fini ou encore scellé. */
   retour?: Retour;
@@ -72,8 +85,9 @@ export type Partage = {
   creeLe: number;
   /** Échéance (ms), d'après le serveur. */
   echeance: number;
+  /** Envoi : ouvertures utilisées ; recu : ouvertures restantes pour d'autres à `vuLe` (dernier passage). */
   ouvertures: number;
-  /** Envoi : 1 au moins ; salon : 0. */
+  /** Envoi : 1 au moins ; salon, rejoint, recu : 0. */
   ouverturesMax: number;
   etat: Etat;
   /** Dernier état connu (création ou dernière relecture réussie). */
@@ -83,7 +97,7 @@ export type Partage = {
   /** Détruit depuis ce site (sinon : constaté absent du serveur). */
   detruitIci: boolean;
 };
-export type NouveauPartage = Pick<Partage, "sorte" | "gestion" | "creeLe" | "echeance"> & Partial<Pick<Partage, "invitation" | "nom" | "taille" | "elements" | "ouverturesMax">>;
+export type NouveauPartage = Pick<Partage, "sorte" | "gestion" | "creeLe" | "echeance"> & Partial<Pick<Partage, "invitation" | "lien" | "nom" | "taille" | "elements" | "ouvertures" | "ouverturesMax">>;
 export type NouveauPartageSalon = NouveauPartage & { retour?: Retour };
 /**
  * Champs modifiables. `nom` et `retour` (null : oublié) : salons seulement ; `invitation` :
@@ -97,6 +111,8 @@ export const GARDE_APRES_FIN_MS = 7 * 86_400_000;
 const GESTION_ENVOI = /^https?:\/\/[^#\s]+#m[A-Za-z0-9_-]{43}$/;
 const GESTION_SALON = /^https?:\/\/[^#\s]+#s[A-Za-z0-9_-]{43}$/;
 const INVITATION = /^https?:\/\/[^#\s]+#c[A-Za-z0-9_-]{43}$/;
+/** Lien de partage reçu : « …/s#<K_lien> » ou « …/s#l<K_lien> » ; jamais « #<K_lien>.<mot de passe> ». */
+export const LIEN_RECU = /^https?:\/\/[^#\s]+\/s#l?[A-Za-z0-9_-]{43}$/;
 const CONTROLES = /[\u0000-\u001f\u007f-\u009f]/;
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const ETATS: readonly Etat[] = ["actif", "epuise", "detruit", "expire"];
@@ -131,19 +147,23 @@ export function nettoyer(x: unknown): Partage | null {
   if (typeof x !== "object" || x === null) return null;
   const o = x as Record<string, unknown>;
   if (typeof o.id !== "string" || !ID.test(o.id)) return null;
-  if (o.sorte !== "envoi" && o.sorte !== "salon" && o.sorte !== "rejoint") return null;
+  if (o.sorte !== "envoi" && o.sorte !== "salon" && o.sorte !== "rejoint" && o.sorte !== "recu") return null;
   if (o.origine !== "local" && o.origine !== "compte") return null;
   const { gestion, invitation, nom } = o;
   if (typeof gestion !== "string" || typeof invitation !== "string" || typeof nom !== "string") return null;
-  if (o.sorte === "envoi") {
-    if (!GESTION_ENVOI.test(gestion) || invitation !== "") return null;
+  const recu = o.sorte === "recu";
+  if (recu && (typeof o.lien !== "string" || !LIEN_RECU.test(o.lien))) return null;
+  if (o.sorte === "envoi" || recu) {
+    if (recu ? gestion !== "" : !GESTION_ENVOI.test(gestion)) return null;
+    if (invitation !== "") return null;
     if ([...nom].length > TITLE_MAX || CONTROLES.test(nom)) return null;
   } else {
     if (o.sorte === "salon" ? !GESTION_SALON.test(gestion) : gestion !== "") return null;
     if (!INVITATION.test(invitation) || [...nom].length > NOM_SALON_MAX || CONTROLES.test(nom)) return null;
   }
-  const retour = o.sorte === "envoi" ? undefined : nettoyerRetour(o.retour);
-  const scelle = o.sorte === "envoi" ? undefined : nettoyerScelle(o.scelle);
+  const salon = o.sorte === "salon" || o.sorte === "rejoint";
+  const retour = salon ? nettoyerRetour(o.retour) : undefined;
+  const scelle = salon ? nettoyerScelle(o.scelle) : undefined;
   for (const k of ["taille", "elements", "creeLe", "echeance", "ouvertures", "vuLe", "finLe"]) if (!entier(o[k])) return null;
   if (!entier(o.ouverturesMax, o.sorte === "envoi" ? 1 : 0)) return null;
   if (!ETATS.includes(o.etat as Etat) || typeof o.detruitIci !== "boolean") return null;
@@ -164,6 +184,7 @@ export function nettoyer(x: unknown): Partage | null {
     vuLe: o.vuLe as number,
     finLe: o.finLe as number,
     detruitIci: o.detruitIci,
+    ...(recu ? { lien: o.lien as string } : {}),
     ...(retour ? { retour } : {}),
     ...(scelle ? { scelle } : {}),
   };
@@ -171,16 +192,20 @@ export function nettoyer(x: unknown): Partage | null {
 
 /**
  * Ce qui identifie une entrée d'un appareil à l'autre : le fragment de son lien de gestion ; pour
- * un salon rejoint (aucun lien de gestion), celui de son lien d'invitation.
+ * un salon rejoint (aucun lien de gestion), celui de son lien d'invitation ; pour un partage reçu,
+ * celui de son lien de partage (« #K » ou « #lK » : jamais égal à « #m… », « #s… », « #c… », de
+ * longueur 45).
  */
-export const cleDe = (p: Pick<Partage, "gestion"> & Partial<Pick<Partage, "invitation">>): string => {
-  const l = p.gestion || p.invitation || "";
+export const cleDe = (p: Pick<Partage, "gestion"> & Partial<Pick<Partage, "invitation" | "lien">>): string => {
+  const l = p.gestion || p.invitation || p.lien || "";
   return l.slice(l.lastIndexOf("#"));
 };
 /** Fragment « #c… » d'un lien d'invitation (ou "") : relie un lien ouvert à son entrée. */
 export const fragmentInvitation = (lien: string): string => (INVITATION.test(lien) ? lien.slice(lien.lastIndexOf("#")) : "");
+/** Fragment « #K » ou « #lK » d'un lien de partage reçu (ou "") : relie un lien ouvert à son entrée. */
+export const fragmentRecu = (lien: string): string => (LIEN_RECU.test(lien) ? lien.slice(lien.lastIndexOf("#")) : "");
 /** Salon (créé ou rejoint). */
-export const estSalon = (p: Pick<Partage, "sorte">): boolean => p.sorte !== "envoi";
+export const estSalon = (p: Pick<Partage, "sorte">): boolean => p.sorte === "salon" || p.sorte === "rejoint";
 
 // ---------- État affiché, tri ----------
 
@@ -272,7 +297,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
   /** Retour et nom d'un salon scellés si le verrou est actif ; sinon gardés tels quels. */
   async function corpsScelle(p: Partage): Promise<Partage> {
     const v = deps.sceau?.();
-    if (p.sorte === "envoi" || !v?.actif()) {
+    if (!estSalon(p) || !v?.actif()) {
       // Scellé encore fermé (clé absente) : gardé tel quel, jamais perdu.
       if (p.scelle && !p.retour && p.nom === "") return p;
       const { scelle: _s, ...q } = p;
@@ -345,6 +370,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       const t = now();
       const p = nettoyer({
         retour: n.retour,
+        lien: n.lien,
         id: idAuHasard(),
         sorte: n.sorte,
         origine: "local",
@@ -355,7 +381,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
         elements: n.elements ?? 0,
         creeLe: n.creeLe,
         echeance: n.echeance,
-        ouvertures: 0,
+        ouvertures: n.ouvertures ?? 0,
         ouverturesMax: n.ouverturesMax ?? 0,
         etat: "actif",
         vuLe: Math.min(t, n.creeLe),
@@ -379,7 +405,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     async modifier(id, patch) {
       const old = await s.get(id);
       if (!old) return null;
-      const salon = old.sorte !== "envoi";
+      const salon = estSalon(old);
       const { retour, ...reste } = patch;
       const p = nettoyer({
         ...old,
@@ -388,6 +414,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
         sorte: old.sorte,
         origine: old.origine,
         gestion: old.gestion,
+        lien: old.lien,
         invitation: old.sorte === "salon" && patch.invitation !== undefined ? patch.invitation : old.invitation,
         nom: salon && patch.nom !== undefined ? patch.nom : old.nom,
         retour: salon && retour !== undefined ? (retour ?? undefined) : old.retour,

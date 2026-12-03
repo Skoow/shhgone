@@ -91,8 +91,9 @@ export type Profil = { pseudo: string; photo: Uint8Array | null; langue: string;
 
 /**
  * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) venaient
- * de l'historique local des liens, retiré le 25 novembre (spec §33) : le format les garde, vides
- * (session.svelte.ts vide un coffre ancien à l'ouverture), pour ne pas changer la forme du coffre.
+ * de l'historique local des liens, retiré le 25 novembre (spec §33) ; elles servent de nouveau
+ * (envois, salons : D42-30 ; rejoints : D42-69 ; recus : D42-75), contenu fixé par account/sync.ts,
+ * forme du coffre inchangée ; une entrée d'un ancien format est retirée à l'ouverture.
  */
 export type EntreePrivee = { id: string } & Record<string, unknown>;
 /**

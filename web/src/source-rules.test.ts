@@ -104,7 +104,9 @@ describe("règles de sources", () => {
   // chiffrée par storage/partages.ts) ; sans compte (D42-73), la liste vit dans sessionStorage
   // (même chiffrement, effacée à la fermeture de l'onglet) ; jamais localStorage ni cookie. Liste
   // fermée des champs d'une entrée : lien de gestion et, pour un salon, d'invitation ; jamais le
-  // lien de partage (K_lien d'un envoi), un mot de passe, un nom d'élément ni un contenu.
+  // lien de partage d'un envoi (K_lien), un mot de passe, un nom d'élément ni un contenu.
+  // Exception écrite (D42-75) : un partage REÇU garde son lien (`lien`, sorte « recu », avec un
+  // compte seulement), jamais le mot de passe : la forme « #K.mdp » est refusée par nettoyer.
   it("Partages : indexedDB lu par storage/partages.svelte.ts seulement, liste fermée des champs, ni mot de passe ni lien de partage", () => {
     const live = files.find((f) => f.rel === "storage/partages.svelte.ts")!;
     expect(live.text).toMatch(/indexedDB/);
@@ -113,9 +115,12 @@ describe("règles de sources", () => {
     const store = files.find((f) => f.rel === "storage/partages.ts")!.text;
     expect(store).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket/);
     const type = store.match(/export type Partage = \{([\s\S]*?)\n\};/)![1]!;
-    const fields = [...type.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
-    expect(fields).toEqual(["id", "sorte", "origine", "gestion", "invitation", "nom", "taille", "elements", "creeLe", "echeance", "ouvertures", "ouverturesMax", "etat", "vuLe", "finLe", "detruitIci"]);
-    expect(fields.join(" ")).not.toMatch(/password|motDePasse|mdp|link\b|lien\b|items\b|contenu|content/i);
+    const fields = [...type.matchAll(/^\s+(\w+)\??:/gm)].map((m) => m[1]);
+    expect(fields).toEqual(["id", "sorte", "origine", "gestion", "invitation", "lien", "nom", "retour", "scelle", "taille", "elements", "creeLe", "echeance", "ouvertures", "ouverturesMax", "etat", "vuLe", "finLe", "detruitIci"]);
+    expect(fields.filter((f) => f !== "lien").join(" ")).not.toMatch(/password|motDePasse|mdp|link\b|lien\b|items\b|contenu|content/i);
+    // `lien` : partage reçu seulement, sans mot de passe (« #K » ou « #lK », jamais « #K.mdp »).
+    expect(store).toMatch(/const recu = o\.sorte === "recu";\n\s+if \(recu && \(typeof o\.lien !== "string" \|\| !LIEN_RECU\.test\(o\.lien\)\)\) return null;/);
+    expect(store).toMatch(/export const LIEN_RECU = \/\^https\?:\\\/\\\/\[\^#\\s\]\+\\\/s#l\?\[A-Za-z0-9_-\]\{43\}\$\/;/);
   });
   // D42-22 : exception écrite, l'octroi d'ouverture gardé chiffré pour revenir jusqu'à
   // l'échéance (storage/returns.ts, mécanisme de storage/idb.ts : AES-GCM, clé non
@@ -224,7 +229,14 @@ describe("règles de sources", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
     // Exception écrite (D42-70) : le verrou de « Salons » crée et utilise une passkey PUREMENT
     // LOCALE (Face ID, empreinte) par account/webauthn.ts, sans compte ni serveur.
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts")) {
+    // Exception écrite (D42-75) : la page « /s » (open/main.ts) lit LOCALEMENT si une session est
+    // gardée (account/persist.ts, sessionGardee : rien de déchiffré, aucune requête), pour garder
+    // un partage reçu seulement avec un compte connecté ; jamais le reste du compte.
+    const o = files.find((f) => f.rel === "open/main.ts")!;
+    expect([...o.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["persist"]);
+    expect(o.text).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
+    expect(o.text).toMatch(/__COMPTES__/);
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts" && x.rel !== "open/main.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

@@ -115,7 +115,7 @@ const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("ta
 test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Salons à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
+  await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Ceux que vous recevez ne sont gardés qu'avec un compte.");
   await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
   await expect(page.locator("[data-shares-empty=salon]")).toHaveCount(0);
   // Plus de phrase du bas sur la liste et le compte (3 décembre).

@@ -20,7 +20,7 @@ import { passEnEntree } from "./pass";
 import { effacer as effacerCompteAppareil } from "./persist";
 import { formulesDisponibles } from "../paiement/jetons";
 import { memoryBackend } from "../storage/idb";
-import { configurerPartages, garderPartage, retirerPartage, tousLesPartages } from "../storage/partages.svelte";
+import { configurerPartages, garderPartage, memoriserRecu, retirerPartage, tousLesPartages } from "../storage/partages.svelte";
 
 const PREUVE = { altcha: "preuve", hp: "", shown_at: "t" };
 /** Preuve anti-robot de connexion/fin et de recup : comptée, pour savoir QUAND elle est demandée. */
@@ -692,6 +692,41 @@ describe("coffres", () => {
       expect(c.coffres.prive.gen).toBe(5);
       expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 5)).envois.map((v) => v.gestion).sort()).toEqual([dernier, ici].sort());
       expect(accountFlag.connected).toBe(false);
+      expect(await tousLesPartages()).toEqual([]);
+    } finally {
+      configurerPartages(undefined);
+      C.configurerCompte({ planifier: (ms, f) => {
+        const t = setTimeout(f, ms);
+        return () => clearTimeout(t);
+      } });
+    }
+  });
+
+  // Partages reçus (D42-75) : un reçu ouvert sur la page « /s » (écrit sur l'appareil, origine
+  // « local ») entre dans le coffre par l'écriture DIFFÉRÉE à l'ouverture de session (jamais par
+  // l'écriture immédiate) ; lien gardé, jamais de mot de passe ; déconnexion : effacé de l'appareil.
+  it("Partages reçus : écrits dans le coffre par l'écriture différée, jamais tout de suite ; déconnexion", async () => {
+    configurerPartages(memoryBackend(), { mode: "compte" });
+    let planifie: (() => void) | null = null;
+    C.configurerCompte({ planifier: (_ms, f) => ((planifie = f), () => (planifie = null)) });
+    try {
+      const texte = await inscription("Lea");
+      const c = compte();
+      const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
+      const cles = await clesDuCompte(k);
+      const gen0 = c.coffres.prive.gen;
+      const lien = "https://shh.test/s#" + "R".repeat(43);
+      await memoriserRecu({ lien, nom: "Photos", taille: 10, elements: 2, echeance: Date.now() + 3600_000, restantes: 1 });
+      recharger();
+      await C.restaurer();
+      expect(C.account.etat).toBe("ouvert");
+      expect(c.coffres.prive.gen).toBe(gen0); // rien d'écrit à l'ouverture
+      expect(planifie).not.toBeNull();
+      planifie!();
+      await vi.waitFor(() => expect(c.coffres.prive.gen).toBe(gen0 + 1));
+      const relu = priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, gen0 + 1));
+      expect(relu.recus).toEqual([expect.objectContaining({ f: 2, lien, libelle: "Photos", restantes: 1 })]);
+      await C.seDeconnecter();
       expect(await tousLesPartages()).toEqual([]);
     } finally {
       configurerPartages(undefined);

@@ -2,10 +2,10 @@
 // prêt ») et pour la synchronisation du compte (account/session.svelte.ts). Deux modes (D42-73,
 // décision du propriétaire du 3 décembre) :
 // - « compte » (session du compte gardée sur l'appareil) : base IndexedDB PARTAGES_DB, cache du
-//   coffre privé ; partages, salons créés et rejoints. « Se déconnecter » l'EFFACE en entier (elle
+//   coffre privé ; partages envoyés et reçus (D42-75), salons créés et rejoints. « Se déconnecter » l'EFFACE en entier (elle
 //   revient du coffre à la reconnexion) ; au chargement sans session, elle est effacée aussi
 //   (restes d'une version précédente, onglet fermé sans se déconnecter).
-// - « onglet » (sans compte) : partages envoyés SEULEMENT, jamais un salon ; entrées dans
+// - « onglet » (sans compte) : partages envoyés SEULEMENT, jamais un salon ni un partage reçu ; entrées dans
 //   sessionStorage (ongletBackend), effacées à la fermeture de l'onglet ; à la connexion, elles
 //   passent dans le compte.
 // Le mode est donné par la coque ou la session (passerSansCompte, passerAuCompte, quitterCompte) ;
@@ -14,9 +14,10 @@
 // lien de gestion. Une simple visite ne crée rien ; lire la liste ne fait aucune requête ; le
 // suivi en direct passe par partages-relecture.ts (page affichée et visible).
 import { getDemo } from "../app/demo-hooks";
+import { TITLE_MAX } from "../limits";
 import { destroyShare, watchShares } from "../index";
 import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
-import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, fragmentInvitation, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
+import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, estSalon, fragmentInvitation, fragmentRecu, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
 import { cleListe, poserActif, verrouActif } from "./verrou-cle";
 import { lireEtat, ouvrirEntree, scellerEntree } from "./verrou";
@@ -427,7 +428,7 @@ async function finirMaintenant(o: { gestion?: string; invitation: string }, rais
   if (!s || s === "absent") return;
   try {
     const cle = o.gestion !== undefined ? cleDe({ gestion: o.gestion }) : fragmentInvitation(o.invitation);
-    const p = (await s.liste()).find((x) => x.sorte !== "envoi" && cleDe(x) === cle);
+    const p = (await s.liste()).find((x) => estSalon(x) && cleDe(x) === cle);
     if (!p) return;
     if (raison === "parti" && p.sorte === "rejoint") {
       await s.retirer(p.id);
@@ -450,14 +451,14 @@ export async function retourPour(invitation: string, now = Date.now()): Promise<
   const s = await lireSansCreer();
   if (!s || s === "absent" || mesPartages.mode !== "compte") return null;
   const l = await s.liste().catch(() => [] as Partage[]);
-  return l.find((p) => p.sorte !== "envoi" && p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f) ?? null;
+  return l.find((p) => estSalon(p) && p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f) ?? null;
 }
 
 /** Verrou mis ou retiré (D42-70) : toutes les entrées des salons sont réécrites (scellées ou en clair). */
 export async function reecrireSalons(): Promise<void> {
   const s = await lireSansCreer();
   if (!s || s === "absent") return;
-  for (const p of await s.liste()) if (p.sorte !== "envoi") await s.modifier(p.id, {});
+  for (const p of await s.liste()) if (estSalon(p)) await s.modifier(p.id, {});
   await recharger(s).catch(() => undefined);
 }
 
@@ -488,6 +489,85 @@ export async function relireListe(): Promise<void> {
   const s = await lireSansCreer();
   if (!s || s === "absent") return;
   await recharger(s).catch(() => undefined);
+}
+
+// ---------- Partages reçus (D42-75) ----------
+
+/** Page « /s » : la session est-elle encore gardée sur l'appareil (relu avant chaque écriture) ? */
+let sessionIci: (() => Promise<boolean>) | null = null;
+
+/**
+ * Page « /s » (s.html) : elle ne charge pas le compte (aucune requête du compte depuis la page
+ * d'un partage) ; le mode vient d'une lecture LOCALE (une session est-elle gardée sur cet
+ * appareil, account/persist.ts). Rien n'est effacé ni migré ici (la coque de l'application le fait
+ * à son chargement). Les reçus écrits ici (origine « local ») entrent dans le coffre à la
+ * prochaine ouverture de session de l'application, par l'écriture différée (sync.ts).
+ */
+export async function modePageDuLien(session: () => Promise<boolean>): Promise<void> {
+  sessionIci = session;
+  const compte = await session().catch(() => false);
+  await basculer(compte ? "compte" : "onglet");
+}
+
+/** Ce que l'écran d'ouverture sait d'un partage ouvert avec succès (jamais le mot de passe). */
+export type Recu = { lien: string; nom: string; taille: number; elements: number; echeance: number; restantes: number };
+
+/**
+ * Partage ouvert avec succès (déverrouillage, retour) : AVEC un compte connecté seulement, gardé
+ * dans « Partages », onglet « Reçus » (coffre du compte, écriture différée) ; déjà là : son dernier
+ * état connu (ouvertures restantes, échéance) est mis à jour ICI seulement (aucune écriture du
+ * coffre : l'état n'est pas synchronisé, chaque appareil garde son dernier passage). Sans compte :
+ * rien. Aucune requête.
+ */
+export function memoriserRecu(o: Recu): Promise<void> {
+  return enFile(() => memoriserRecuMaintenant(o));
+}
+async function memoriserRecuMaintenant(o: Recu): Promise<void> {
+  await modeConnu;
+  if (mesPartages.mode !== "compte") return;
+  const f = fragmentRecu(o.lien);
+  if (!f) return;
+  // Déconnecté entre-temps (autre onglet) : rien n'est écrit.
+  if (sessionIci && !(await sessionIci().catch(() => false))) return;
+  const s = await stock();
+  if (!s) return;
+  try {
+    const t = Date.now();
+    const deja = (await s.liste()).find((p) => p.sorte === "recu" && cleDe(p) === f);
+    const restantes = Number.isSafeInteger(o.restantes) && o.restantes >= 0 ? o.restantes : 0;
+    const echeance = Math.round(o.echeance);
+    if (deja) await s.modifier(deja.id, { ouvertures: restantes, echeance, vuLe: t, etat: "actif", finLe: 0 });
+    else {
+      const nom = [...o.nom].length <= TITLE_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(o.nom) ? o.nom : "";
+      const p = await s.ajouter({ sorte: "recu", gestion: "", lien: o.lien, nom, taille: Math.max(0, Math.round(o.taille)), elements: Math.max(0, Math.round(o.elements)), creeLe: t, echeance, ouvertures: restantes });
+      signaler({ sorte: "ajout", partage: p });
+    }
+    await recharger(s).catch(() => undefined);
+  } catch {
+    // stockage plein ou refusé : le partage s'ouvre sans la liste
+  }
+}
+
+/**
+ * Partage reçu introuvable au retour (détruit, échu, effacé) : son entrée passe « Terminé » (ici
+ * seulement), jamais créée. Aucune requête.
+ */
+export function finirRecu(lien: string): Promise<void> {
+  return enFile(async () => {
+    const f = fragmentRecu(lien);
+    if (!f || mesPartages.mode !== "compte") return;
+    const s = await lireSansCreer();
+    if (!s || s === "absent") return;
+    try {
+      const t = Date.now();
+      const p = (await s.liste()).find((x) => x.sorte === "recu" && cleDe(x) === f);
+      if (!p || !estActif(p, t)) return;
+      await s.modifier(p.id, { etat: "detruit", finLe: t, vuLe: t });
+      await recharger(s).catch(() => undefined);
+    } catch {
+      // rien
+    }
+  });
 }
 
 // ---------- Compte (account/session.svelte.ts) ----------

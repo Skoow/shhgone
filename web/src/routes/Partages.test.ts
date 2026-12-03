@@ -69,7 +69,7 @@ describe("Partages", () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(texte()).toContain("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
+    expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
     // Un seul endroit pour créer : le bouton en tête de page ; plus de second lien dans l'encadré vide.
@@ -286,6 +286,70 @@ describe("Partages", () => {
   });
 });
 
+// D42-75 (3 décembre) : avec un compte, « Envoyés » / « Reçus » au-dessus de « En cours » /
+// « Terminés » ; carte d'un reçu : fin, état du dernier passage avec sa date, mot de passe redemandé,
+// « Rouvrir » (lien de CE site) et « Retirer de ma liste » ; jamais « Supprimer le partage ».
+describe("Reçus (D42-75)", () => {
+  const LIEN = "https://x.example/s#" + "k".repeat(43);
+  const LIEN_L = "https://x.example/s#l" + "q".repeat(43);
+  it("sélecteur Envoyés / Reçus, cartes des reçus, Rouvrir, mot de passe redemandé, Retirer de ma liste", async () => {
+    const { garderPartage, memoriserRecu, tousLesPartages } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Envoyé" });
+    await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: now + 7200_000, restantes: 2 });
+    await memoriserRecu({ lien: LIEN_L, nom: "", taille: 10, elements: 1, echeance: now + 7200_000, restantes: 0 });
+    await page();
+    expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
+    const vues = [...document.querySelectorAll<HTMLElement>("[data-vues] [role=tab]")];
+    expect(vues.map((v) => v.textContent!.trim())).toEqual(["Envoyés (1)", "Reçus (2)"]);
+    expect(vues[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Envoyé"]);
+    await click(vues[1]!);
+    expect(vues[1]!.getAttribute("aria-selected")).toBe("true");
+    const [a, b] = cartes();
+    expect(cartes()).toHaveLength(2);
+    expect(a!.dataset.sorte).toBe("recu");
+    expect(a!.querySelector("h3")!.textContent).toBe("Photos de Lou");
+    expect(b!.querySelector("h3")!.textContent).toBe("Partage sans nom");
+    expect(a!.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
+    expect(a!.querySelector("[data-share-end]")!.textContent!.replace(/\s+/g, " ")).toMatch(/^Se termine le .+ \(dans .+\)$/);
+    expect(a!.querySelector("[data-recu-vu]")!.textContent).toMatch(/^État au .+ : encore 2 nouvelles ouvertures possibles$/);
+    expect(b!.querySelector("[data-recu-vu]")!.textContent).toMatch(/plus de nouvelle ouverture possible$/);
+    // Mot de passe redemandé (lien « #K ») ; sans mot de passe (« #lK ») : rien.
+    expect(a!.querySelector("[data-recu-mdp]")!.textContent).toBe("Protégé par un mot de passe : il vous sera redemandé.");
+    expect(b!.querySelector("[data-recu-mdp]")).toBeNull();
+    // Rouvrir : le lien sur ce site ; jamais « Supprimer le partage ».
+    expect(a!.querySelector<HTMLAnchorElement>("[data-recu-open]")!.getAttribute("href")).toBe("/s#" + "k".repeat(43));
+    expect(a!.querySelector<HTMLAnchorElement>("[data-recu-open]")!.textContent!.trim()).toBe("Rouvrir");
+    expect(bouton(/^Supprimer le partage$/, a!)).toBeUndefined();
+    // Retirer de ma liste (confirmation qui le dit) : le partage n'est pas détruit.
+    await click(bouton(/^Retirer de ma liste$/, a!));
+    expect(texte()).toContain("Il reste disponible jusqu'à son échéance pour ceux qui ont le lien");
+    await click(bouton(/^Retirer$/, a!));
+    expect(net.destroyShare).not.toHaveBeenCalled();
+    expect((await tousLesPartages()).filter((p) => p.sorte === "recu").map((p) => p.lien)).toEqual([LIEN_L]);
+    expect(vues[1]!.textContent!.trim()).toBe("Reçus (1)");
+  });
+
+  it("aucun reçu : état vide propre ; reçu introuvable au dernier passage : « Terminé », dit honnêtement", async () => {
+    const { finirRecu, memoriserRecu } = await import("../storage/partages.svelte");
+    await page();
+    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
+    expect(document.querySelector("[data-shares-empty=recu]")!.textContent).toContain("Aucun partage reçu");
+    if (app) void svelte.unmount(app);
+    document.body.innerHTML = "";
+    await memoriserRecu({ lien: LIEN, nom: "Devis", taille: 1, elements: 1, echeance: Date.now() + 3600_000, restantes: 1 });
+    await finirRecu(LIEN);
+    await page();
+    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
+    await onglet("off");
+    const [c] = cartes();
+    expect(c!.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
+    expect(c!.textContent).toContain("Introuvable à votre dernier passage");
+    expect(c!.querySelector("[data-recu-open]")).toBeNull();
+  });
+});
+
 // D42-73 (3 décembre) : sans compte, aucune liste de salons ; la liste des partages vit dans l'onglet.
 describe("sans compte", () => {
   beforeEach(async () => {
@@ -304,6 +368,9 @@ describe("sans compte", () => {
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
     expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
+    // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
+    expect(document.querySelector("[data-vues]")).toBeNull();
+    expect(texte()).toContain("Ceux que vous recevez ne sont gardés qu'avec un compte.");
     // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);

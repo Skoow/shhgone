@@ -4,7 +4,7 @@
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, effacer, lire, lireCle, lireGens, sauver, sauverCle, sauverGens, type Sauvegarde } from "./persist";
+import { COMPTE_DB, effacer, lire, lireCle, lireGens, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -98,5 +98,21 @@ describe("gen vus des coffres", () => {
     expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
     await effacer(idb);
     expect(await lireGens(idb, h)).toBeNull();
+  });
+});
+
+// Page « /s » (D42-75) : savoir si une session est gardée, sans rien créer ni déchiffrer.
+describe("sessionGardee", () => {
+  it("sans base : faux, rien créé ; clé locale seule : faux ; session gardée : vrai ; déconnexion : faux", async () => {
+    const idb = fakeIndexedDB();
+    expect(await sessionGardee(idb)).toBe(false);
+    expect([...idb.raw().keys()]).toEqual([]);
+    await sauverCle(idb, { h: new Uint8Array(16), kCompte: new Uint8Array(32) });
+    expect(await sessionGardee(idb)).toBe(false);
+    await sauver(idb, sv());
+    expect(await sessionGardee(idb)).toBe(true);
+    await effacer(idb);
+    expect(await sessionGardee(idb)).toBe(false);
+    expect(COMPTE_DB).toBe("shhdrop-compte");
   });
 });

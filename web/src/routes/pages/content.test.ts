@@ -134,15 +134,21 @@ describe("textes publics et compte par passkey", () => {
   test("Confidentialité, « Sur votre appareil » : Partages (texte exact, D42-73), jamais le lien d'un partage ni un mot de passe", () => {
     for (const comptes of [false, true]) {
       const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.h === "Sur votre appareil")!.list!;
-      expect(fr).toContain("Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais le lien d'un partage, ni un mot de passe, ni le nom d'un fichier. Sans compte, cette liste ne vit que dans le stockage de l'onglet : elle s'efface quand vous fermez le navigateur, et avec elle la gestion de ces partages, sauf si vous avez gardé leur lien de suppression. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste. Aucune liste des liens reçus n'est gardée.");
+      expect(fr).toContain("Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais le lien d'un partage envoyé, ni un mot de passe, ni le nom d'un fichier. Sans compte, cette liste ne vit que dans le stockage de l'onglet : elle s'efface quand vous fermez le navigateur, et avec elle la gestion de ces partages, sauf si vous avez gardé leur lien de suppression. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste, ni aucune liste des partages reçus.");
       expect(fr.join(" ")).not.toMatch(/Garder dans mon historique|Garder ce partage/u);
       const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.h === "On your device")!.list!;
       expect(en.join(" ")).toMatch(/Shares: every share you send is kept encrypted in this browser/u);
       expect(en.join(" ")).toMatch(/it is erased when you close the browser/u);
-      expect(en.join(" ")).toMatch(/No list of the links you receive is kept/u);
+      expect(en.join(" ")).toMatch(/nor any list of the shares you receive/u);
     }
     expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Partages » et « Salons »/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter » les efface de l'appareil/u);
+    // Partages reçus (D42-75) : lien gardé dans le coffre, jamais le mot de passe, aucune requête de plus.
+    expect(texte("confidentialite", "fr", true)).toMatch(/pour les partages que vous avez reçus et ouverts en étant connecté, leur lien/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/celui d'un partage reçu vous est redemandé à chaque réouverture/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/aucune requête ne relie votre compte à ce partage/u);
+    expect(texte("confidentialite", "en", true)).toMatch(/for the shares you received and opened while signed in, their link/u);
+    expect(texte("confidentialite", "fr", false)).not.toMatch(/reçus et ouverts en étant connecté/u);
     expect(texte("confidentialite", "fr", true)).not.toMatch(/exporter vos données/u);
     expect(texte("confidentialite", "en", true)).not.toMatch(/export your data/u);
   });

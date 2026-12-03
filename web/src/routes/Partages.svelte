@@ -6,7 +6,7 @@
   // dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
   // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
   // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
-  // connecter. Jamais un lien seulement reçu. Gardés d'office (storage/partages.svelte.ts). Verrou
+  // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts). Verrou
   // facultatif de la liste des salons (D42-70, VerrouSalons.svelte) : verrouillée, elle n'est pas montrée.
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, une relecture
   // des envois actifs dont l'état date de plus de 5 min, l'un après l'autre, après une gigue
@@ -25,8 +25,18 @@
   //     gestion du créateur (elle seule peut le fermer) ;
   //   - terminé : « Retirer » un par un, et « Effacer l'historique » (Oui / Non) retire tous les
   //     terminés de la page, les actifs restent.
-  // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le lien de partage ni le
-  // mot de passe.
+  // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le mot de passe.
+  // Reçus (D42-75, demande du propriétaire du 3 décembre) : AVEC un compte connecté, la page
+  // Partages a deux vues, « Envoyés (n) » et « Reçus (n) », choisies par un sélecteur en tête
+  // (ligne d'onglets soulignés, premier niveau), au-dessus des onglets « En cours » / « Terminés »
+  // (pastilles, second niveau) : on choisit d'abord QUOI (ce que j'ai envoyé, ce qu'on m'a
+  // envoyé), puis QUAND ; les deux niveaux ont deux formes différentes pour ne pas se confondre.
+  // Sans compte, aucun sélecteur (aucun reçu n'est gardé). Carte d'un reçu : même forme ; l'état
+  // est celui du DERNIER passage (ouverture ou retour), dit avec sa date, jamais relu en
+  // arrière-plan (aucune requête qui relierait ces partages entre eux ou au compte) ; actions
+  // « Rouvrir » (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) et
+  // « Retirer de ma liste ». Supprimer un reçu reste à l'expéditeur, sauf la dernière ouverture
+  // permise (D42-22), qui le peut depuis le contenu rouvert.
   import { untrack } from "svelte";
   import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
@@ -34,17 +44,17 @@
   import { SALON_PATH } from "../salon/liens";
   import { chargerVerrou, verrou } from "../salon/verrou.svelte";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, retirerPartage, retirerTermines } from "../storage/partages.svelte";
-  import { estActif, estSalon, etatVu, finDe, fragmentInvitation, type Partage, type Sorte } from "../storage/partages";
+  import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import EmptyState from "../ui/EmptyState.svelte";
-  import { ArrowRight, Copy, Crown, File, MessagesSquare, Plus, SlidersHorizontal, Trash2, X } from "../ui/Icon";
+  import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, SlidersHorizontal, Trash2, Upload, X } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
   import VerrouSalons from "./VerrouSalons.svelte";
 
-  let { sorte = "envoi" }: { sorte?: Exclude<Sorte, "rejoint"> } = $props();
+  let { sorte = "envoi" }: { sorte?: "envoi" | "salon" } = $props();
   const salon = $derived(sorte === "salon");
 
   const lang = $derived(getLang());
@@ -78,14 +88,19 @@
     };
   });
 
-  /** Entrées de la page (Mes salons : créés et rejoints), dans l'ordre de la liste (storage/partages.ts trier). */
-  const liste = $derived(mesPartages.liste.filter((p) => (salon ? estSalon(p) : p.sorte === "envoi")));
+  /** Sans compte (D42-73) : aucune liste de salons ; la liste des partages vit dans l'onglet. */
+  const sansCompte = $derived(mesPartages.mode === "onglet");
+  /** Envoyés / Reçus (D42-75) : avec un compte, page Partages. */
+  const avecVues = $derived(!salon && mesPartages.mode === "compte");
+  let vue = $state<"envoi" | "recu">("envoi");
+  const envois = $derived(mesPartages.liste.filter((p) => p.sorte === "envoi"));
+  const recus = $derived(mesPartages.liste.filter((p) => p.sorte === "recu"));
+  /** Entrées de la page (Salons : créés et rejoints), dans l'ordre de la liste (storage/partages.ts trier). */
+  const liste = $derived(salon ? mesPartages.liste.filter(estSalon) : vue === "recu" && avecVues ? recus : envois);
   const actifs = $derived(liste.filter((p) => estActif(p, now)));
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
   let onglet = $state<"on" | "off">("on");
   const montres = $derived(onglet === "on" ? actifs : termines);
-  /** Sans compte (D42-73) : aucune liste de salons ; la liste des partages vit dans l'onglet. */
-  const sansCompte = $derived(mesPartages.mode === "onglet");
   /** Liste cachée : salons verrouillés (D42-70), ou état du verrou pas encore lu. */
   const cachee = $derived(salon && !sansCompte && (verrou.statut === "verrouille" || verrou.statut === "lecture"));
 
@@ -112,7 +127,7 @@
     announce(t("shares.removed"));
   }
   async function effacerHistorique() {
-    const n = await retirerTermines(sorte);
+    const n = await retirerTermines(salon ? "salon" : vue === "recu" && avecVues ? "recu" : "envoi");
     if (salon) await retirerTermines("rejoint").then((m) => announce(t("shares.history.cleared", { n: n + m })));
     else announce(t("shares.history.cleared", { n }));
   }
@@ -123,6 +138,25 @@
     announce(copie.texte);
   }
   const nouveau = $derived(salon ? "/room/new" : "/send");
+  /** Lien d'un partage reçu sur CE site (jamais une autre origine, même lue dans le coffre). */
+  const lienRecuIci = (p: Partage) => href("/s") + fragmentRecu(p.lien ?? "");
+  /** Reçu sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
+  const recuSansMdp = (p: Partage) => fragmentRecu(p.lien ?? "").startsWith("#l");
+
+  // Envoyés / Reçus : même clavier que les onglets.
+  let vueEnv: HTMLButtonElement | undefined = $state();
+  let vueRec: HTMLButtonElement | undefined = $state();
+  function choisirVue(v: "envoi" | "recu") {
+    if (vue === v) return;
+    vue = v;
+    onglet = "on";
+  }
+  function clavierVue(e: KeyboardEvent) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    choisirVue(e.key === "Home" ? "envoi" : e.key === "End" ? "recu" : vue === "envoi" ? "recu" : "envoi");
+    (vue === "envoi" ? vueEnv : vueRec)?.focus();
+  }
 
   // Onglets : flèches gauche et droite, Début et Fin (motif « tabs » de l'APG).
   let tabOn: HTMLButtonElement | undefined = $state();
@@ -136,7 +170,7 @@
 </script>
 
 <section class="parts" aria-labelledby="p-title" data-shares-page={sorte} aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>
-  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? "rooms.sub" : "shares.sub")} bind:titleEl={title}>
+  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? "rooms.sub" : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
     {#snippet actions()}
       <Button variant="primary" onpress={() => navigate(nouveau)}>
         {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
@@ -173,14 +207,22 @@
     <VerrouSalons mode="ecran" />
   {:else}
     {#if salon && liste.length > 0}<VerrouSalons mode="reglage" />{/if}
+    {#if avecVues}
+      <div class="vues" role="tablist" aria-label={t("shares.vues")} data-vues>
+        <button type="button" role="tab" id="vue-envoi" class="vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>
+        <button type="button" role="tab" id="vue-recu" class="vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.recu", { n: recus.length })}</span></button>
+      </div>
+    {/if}
+    <div class="vue-panneau" id={avecVues ? "vue-panneau" : undefined} role={avecVues ? "tabpanel" : undefined} aria-labelledby={avecVues ? (vue === "recu" ? "vue-recu" : "vue-envoi") : undefined}>
     {#if liste.length === 0}
-      <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : "shares.files.empty.title")} data-shares-empty={sorte}>
+      {@const recu = avecVues && vue === "recu"}
+      <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : recu ? "shares.recus.empty.title" : "shares.files.empty.title")} data-shares-empty={recu ? "recu" : sorte}>
         {#snippet art()}
-          {#if salon}<MessagesSquare size={22} strokeWidth={1.6} />{:else}<File size={22} strokeWidth={1.6} />{/if}
+          {#if salon}<MessagesSquare size={22} strokeWidth={1.6} />{:else if recu}<Download size={22} strokeWidth={1.6} />{:else}<File size={22} strokeWidth={1.6} />{/if}
         {/snippet}
         <!-- Pas de second lien ici : « Nouveau partage » (ou « Nouveau salon ») est déjà en tête de
              page (demande du propriétaire, 1er décembre). -->
-        <p>{t(salon ? "shares.rooms.empty.body" : "shares.files.empty.body")}</p>
+        <p>{t(salon ? "shares.rooms.empty.body" : recu ? "shares.recus.empty.body" : "shares.files.empty.body")}</p>
       </EmptyState>
     {:else}
       <div class="ph">
@@ -208,6 +250,7 @@
         {/if}
       </div>
     {/if}
+    </div>
   {/if}
 </section>
 
@@ -225,10 +268,11 @@
   {@const actif = vu === "actif" || vu === "epuise"}
   {@const err = erreurTexte(p)}
   {@const sal = estSalon(p)}
+  {@const recu = p.sorte === "recu"}
   <li class={["card", { fini: !actif }]} data-share-card data-sorte={p.sorte} data-state={vu}>
     <div class="hd">
-      <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : "fichier"}>
-        {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else}<File size={20} strokeWidth={1.75} />{/if}
+      <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : recu ? "recu" : "fichier"}>
+        {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else if recu}<Download size={20} strokeWidth={1.75} />{:else}<File size={20} strokeWidth={1.75} />{/if}
       </span>
       {#if sal}
         <h3 class="name" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</h3>
@@ -245,10 +289,14 @@
       {#if p.sorte === "envoi"}
         <li data-opens>{t("shares.opens", { u: p.ouvertures, max: p.ouverturesMax })}</li>
         <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
+      {:else if recu}
+        {#if actif}<li data-recu-vu>{t(p.ouvertures === 0 ? "shares.recu.vu.none" : "shares.recu.vu", { date: formatDayTime(p.vuLe, lang), n: p.ouvertures })}</li>{/if}
+        <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
       {/if}
     </ul>
+    {#if recu && actif && !recuSansMdp(p)}<p class="sub mdp" data-recu-mdp><KeyRound size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.mdp")}</span></p>{/if}
     {#if vu === "epuise"}<p class="sub">{t("manage.draining")}</p>{/if}
-    {#if vu === "detruit"}<p class="sub">{t(p.detruitIci ? "shares.gone.here" : "shares.gone")}</p>{/if}
+    {#if vu === "detruit"}<p class="sub">{t(recu ? "shares.recu.gone" : p.detruitIci ? "shares.gone.here" : "shares.gone")}</p>{/if}
     {#if !actif}<p class="sub">{t("shares.autoremove")}</p>{/if}
     {#if err}<p class="stale" role="status" data-stale>{err}</p>{/if}
 
@@ -257,6 +305,8 @@
         <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense onconfirm={() => supprimer(p)}>
           {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
         </InlineConfirm>
+      {:else if actif && recu}
+        <a class="act principal" href={lienRecuIci(p)} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></a>
       {:else if actif}
         {#if p.retour}
           <a class="act principal" href={lienSalonIci(p)} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></a>
@@ -271,7 +321,7 @@
       {/if}
       <div class="retrait">
         {#if actif}
-          <InlineConfirm label={t("shares.remove")} message={t(p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : p.sorte === "salon" ? "shares.remove.confirm.room" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense onconfirm={() => retirer(p)}>
+          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : p.sorte === "salon" ? "shares.remove.confirm.room" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
           </InlineConfirm>
         {:else}
@@ -348,6 +398,63 @@
     .tab:not([aria-selected="true"]):hover {
       color: var(--text);
     }
+  }
+  /* Envoyés / Reçus (D42-75) : premier niveau, onglets soulignés (les pastilles « En cours » /
+     « Terminés » restent le second niveau). */
+  .vues {
+    display: flex;
+    gap: var(--sp-1);
+    min-width: 0;
+    border-bottom: 1px solid var(--hair-2);
+  }
+  .vue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    min-height: 44px;
+    margin-bottom: -1px;
+    padding: 0 var(--sp-3);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+  .vue[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+  .vue:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: 6px 6px 0 0;
+  }
+  @media (hover: hover) {
+    .vue:not([aria-selected="true"]):hover {
+      color: var(--text);
+    }
+  }
+  .vue-panneau {
+    display: grid;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .sub.mdp {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .sub.mdp :global(svg) {
+    flex: none;
   }
   .session {
     margin: 0;
@@ -551,6 +658,9 @@
     color: var(--text-2);
   }
   @media (forced-colors: active) {
+    .vue[aria-selected="true"] {
+      border-bottom-color: Highlight;
+    }
     .tag,
     .admin {
       border: 1px solid CanvasText;
@@ -568,6 +678,11 @@
   @media (max-width: 559px) {
     .tabs {
       width: 100%;
+    }
+    .vue {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 0 var(--sp-2);
     }
     .acts {
       display: grid;

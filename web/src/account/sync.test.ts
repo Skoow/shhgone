@@ -1,6 +1,6 @@
 // « Partages » ↔ coffre privé du compte (spec §33, D42-30) : format des listes `envois` et
 // `salons` (celui d'avant le 25 novembre), jamais de lien de partage ni de mot de passe ; fusion à
-// l'ouverture ; `recus` et `rejoints` vidés ; entrée finie depuis 7 jours retirée du coffre.
+// l'ouverture ; anciens formats de `recus` et `rejoints` retirés ; reçus (D42-75) au format f: 2 ; entrée finie depuis 7 jours retirée du coffre.
 import { describe, expect, it } from "vitest";
 import { GARDE_APRES_FIN_MS, nettoyer, type Partage } from "../storage/partages";
 import { ajouterEntree, deCoffre, fusionner, remplacerEntree, retirerEntree, versCoffre } from "./sync";
@@ -90,6 +90,33 @@ describe("Partages ↔ coffre privé", () => {
     expect(r.coffre!.cleVerifiee).toBe("2026-11"); // mois de la clé vérifiée gardé (rappel des 6 mois)
     // Rien de changé : pas d'écriture.
     expect(fusionner([envoi("a")], { ...priveVide(), envois: [versCoffre(envoi("a"))] }, T0).coffre).toBeNull();
+  });
+
+  // Partages reçus (D42-75) : liste `recus` au format `f: 2` (lien de partage, jamais le mot de
+  // passe) ; une entrée d'un ancien format est retirée ; un reçu de la page « /s » (origine
+  // « local ») entre dans le coffre par l'écriture DIFFÉRÉE, jamais par l'écriture immédiate.
+  it("reçus (D42-75) : aller-retour au format f: 2 ; ancien format retiré ; reçu local → différé", () => {
+    const LIEN = "https://shh.test/s#" + "k".repeat(43);
+    const r0 = nettoyer({ id: "r".repeat(22), sorte: "recu", origine: "local", gestion: "", invitation: "", lien: LIEN, nom: "Photos", taille: 10, elements: 2, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 4, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false })!;
+    const v = versCoffre(r0);
+    expect(v).toEqual({ id: "r".repeat(22), f: 2, cree: T0, expire: T0 + 3600_000, lien: LIEN, taille: 10, elements: 2, restantes: 4, libelle: "Photos" });
+    expect(JSON.stringify(v)).not.toMatch(/mot|pass|gestion|invitation/);
+    expect(deCoffre("recus", v, T0)).toMatchObject({ sorte: "recu", origine: "compte", lien: LIEN, nom: "Photos", ouvertures: 4, vuLe: T0 });
+    // Ancien format (historique retiré le 25 novembre), lien avec mot de passe : refusés.
+    expect(deCoffre("recus", { ...v, f: undefined }, T0)).toBeNull();
+    expect(deCoffre("recus", { ...v, lien: LIEN + ".mdp" }, T0)).toBeNull();
+    const c = ajouterEntree(priveVide(), r0);
+    expect(c.recus).toEqual([v]);
+    expect(retirerEntree(c, r0).recus).toEqual([]);
+    // Fusion : reçu du coffre importé ; reçu local absent du coffre → différé, pas dans l'écriture immédiate.
+    const autre = { ...r0, id: "s".repeat(22), lien: "https://shh.test/s#l" + "q".repeat(43) };
+    const f = fusionner([autre], { ...priveVide(), recus: [v, { id: "vieux", lien: "x" }] }, T0);
+    expect(f.importer.map((p) => p.lien)).toEqual([LIEN]);
+    expect(f.differer.map((p) => p.lien)).toEqual([autre.lien]);
+    expect(f.coffre!.recus).toEqual([v]); // ancien retiré, local pas encore écrit
+    expect(fusionner([autre], { ...priveVide(), recus: [v] }, T0).coffre).toBeNull();
+    // Déjà dans le coffre : rien à différer.
+    expect(fusionner([r0], { ...priveVide(), recus: [v] }, T0).differer).toEqual([]);
   });
 
   it("fini depuis 7 jours : retiré du coffre, pas importé", () => {

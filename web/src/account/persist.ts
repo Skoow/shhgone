@@ -184,3 +184,18 @@ export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Pr
 export async function effacer(idb: IDBFactory): Promise<void> {
   await base(idb).drop();
 }
+
+/**
+ * Page d'un partage (« /s », D42-75) : une session est-elle gardée sur cet appareil ? Lecture
+ * locale, sans rien déchiffrer ni créer (ni jeton ni K_compte en mémoire), aucune requête.
+ */
+export async function sessionGardee(idb: IDBFactory): Promise<boolean> {
+  const b = base(idb);
+  try {
+    if (!(await b.exists())) return false;
+    const rec = (await b.all()).find(([k]) => k === SESSION)?.[1];
+    return rec?.iv instanceof Uint8Array && rec.ct instanceof Uint8Array;
+  } catch {
+    return false;
+  }
+}

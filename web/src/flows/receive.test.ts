@@ -43,6 +43,7 @@ function setup(over: Partial<ReceiverDeps> = {}, link: string | null = LINK) {
     answerTabs: () => () => undefined,
     every,
     returns,
+    recu: { ouvert: () => undefined, fini: () => undefined },
     ...over,
   };
   const r = createReceiver(link === null ? { kind: "incomplete" } : { kind: "s", link }, deps);
@@ -734,3 +735,38 @@ describe("dispose (écran démonté)", () => {
   });
 });
 
+
+// « Partages », onglet « Reçus » (D42-75) : un déverrouillage réussi remet le lien (jamais le mot
+// de passe), le nom, la taille, l'échéance et les ouvertures restantes ; un partage introuvable
+// au retour est noté fini ; un échec (mauvais mot de passe) ne garde rien.
+describe("Reçus (D42-75)", () => {
+  it("ouverture réussie : lien, nom, taille, éléments, échéance, restantes ; jamais le mot de passe", async () => {
+    const ouvert = vi.fn();
+    const fini = vi.fn();
+    const opened = { manifest: { v: 2, rights: "enregistrer", title: "Photos", items: [{ size: 3 }, { size: 4 }] }, grant: GRANT, opensLeft: 2 } as unknown as Opened;
+    const { r } = setup({ recu: { ouvert, fini }, openShare: vi.fn(async () => opened) });
+    await flush();
+    await r.unlock(PW);
+    expect(r.state).toBe("open");
+    expect(ouvert).toHaveBeenCalledTimes(1);
+    expect(ouvert.mock.calls[0]![0]).toEqual({ lien: LINK, nom: "Photos", taille: 7, elements: 2, echeance: 1_000_000 + 3600_000, restantes: 2 });
+    expect(JSON.stringify(ouvert.mock.calls)).not.toContain(PW);
+    expect(fini).not.toHaveBeenCalled();
+  });
+
+  it("mauvais mot de passe : rien gardé ; partage introuvable au retour : noté fini", async () => {
+    const ouvert = vi.fn();
+    const fini = vi.fn();
+    const a = setup({ recu: { ouvert, fini }, openShare: vi.fn(async () => Promise.reject(new BadPasswordError(4))) });
+    await flush();
+    await a.r.unlock("faux");
+    expect(ouvert).not.toHaveBeenCalled();
+    expect(fini).not.toHaveBeenCalled();
+    const b = setup({ recu: { ouvert, fini }, fetchMeta: vi.fn(async () => Promise.reject(new NotFoundError())), returns: memReturns({ [TAG]: GRANT }) });
+    await flush();
+    await flush();
+    expect(b.r.state).toBe("return_lost");
+    expect(fini).toHaveBeenCalledWith(LINK);
+    expect(ouvert).not.toHaveBeenCalled();
+  });
+});
