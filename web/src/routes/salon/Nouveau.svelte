@@ -75,6 +75,8 @@
         return texteBandeau() || t("salon.new.err.serveur");
       case "limite":
         // 1 salon gratuit par jour et par compte (D42-78) ; Retry-After : jusqu'à minuit UTC.
+        // Plus et Pro (D42-86) : limite du mois ; Retry-After au-delà d'un jour, jusqu'à la remise à neuf.
+        if (e.retryS && e.retryS > 86_400) return t("salon.new.err.limite.mois", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
         if (e.retryS) return t("salon.new.err.limite.duree", { n: SALONS_PAR_JOUR, duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
         return t("salon.new.err.limite", { n: SALONS_PAR_JOUR });
       default:
