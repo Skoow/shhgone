@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detruire, exclure, gestion, meta, reglages, rejoindre, SalonError, signaler, type Net } from "./api";
+import { detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, type Net } from "./api";
 import { creerSalon } from "../account/api";
 import { CompteError } from "../account/api";
 
@@ -54,6 +54,24 @@ describe("salon/api", () => {
     expect(l).toMatchObject({ code: "limit", retryS: 30 });
     const coupe: Net = { origin: "", fetch: async () => Promise.reject(new TypeError("x")) };
     await expect(meta(coupe, k32)).rejects.toThrow("reseau");
+  });
+  it("metaPatient : un 429 limit court est attendu une fois, puis meta repart ; long ou répété : rendu tel quel", async () => {
+    const ok = { expires_in_s: 3600, salt: b64(new Uint8Array(16).fill(2)), kdf_ops: 3, kdf_mem: 67108864 };
+    const reponses = [new Response(JSON.stringify({ error: "limit", retry_after_s: 12 }), { status: 429, headers: { "Retry-After": "12" } }), new Response(JSON.stringify(ok), { status: 200 })];
+    const appels: string[] = [];
+    const n: Net = { origin: "https://shhgone.test", fetch: async (u) => (appels.push(String(u)), reponses.shift()!) };
+    const attentes: number[] = [];
+    const m = await metaPatient(n, k32, async (ms) => void attentes.push(ms));
+    expect(m.expiresInS).toBe(3600);
+    expect(attentes).toEqual([12_000]);
+    expect(appels).toEqual(["https://shhgone.test/api/rooms/meta", "https://shhgone.test/api/rooms/meta"]);
+    // Attente longue (blocage d'une heure) : aucun second essai.
+    const long = await metaPatient(net(429, { error: "limit", retry_after_s: 3600 }, { "Retry-After": "3600" }).n, k32, async () => expect.unreachable()).catch((x) => x);
+    expect(long).toMatchObject({ code: "limit", retryS: 3600 });
+    // Second refus : rendu, pas de boucle.
+    const { n: n2, vus } = net(429, { error: "limit", retry_after_s: 5 }, { "Retry-After": "5" });
+    expect(await metaPatient(n2, k32, async () => undefined).catch((x) => x)).toMatchObject({ code: "limit" });
+    expect(vus).toHaveLength(2);
   });
   it("gestion, détruire, signaler, réglages, exclure", async () => {
     let r = net(200, { expires_in_s: 10, present: 2 });

@@ -318,6 +318,13 @@ export type EtatServeur = {
   salonsActifs: number;
   /** D42-82 : nouveaux salons encore possibles aujourd'hui (UTC) ; null : serveur plus ancien. */
   salonsJour: number | null;
+  /**
+   * D42-86 : offre d'un pass valable rattaché au compte (0 gratuit, 1 Plus, 2 Pro) et, avec une
+   * offre, nouveaux salons encore possibles ce mois-ci, limite du mois et jour (AAAA-MM-JJ, UTC)
+   * de la remise à neuf ; null sans offre ou serveur plus ancien.
+   */
+  offre: 0 | 1 | 2;
+  salonsMois: { reste: number; max: number; recharge: string } | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -340,7 +347,16 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
     salonsJour: o.salons_jour === undefined ? null : entier(o, "salons_jour"),
+    ...offreDe(o),
   };
+}
+
+function offreDe(o: Obj): Pick<EtatServeur, "offre" | "salonsMois"> {
+  if (o.offre === undefined || o.offre === 0) return { offre: 0, salonsMois: null };
+  if (o.offre !== 1 && o.offre !== 2) throw invalide();
+  const reste = entier(o, "salons_mois"), max = entier(o, "salons_mois_max");
+  if (reste > max) throw invalide();
+  return { offre: o.offre, salonsMois: { reste, max, recharge: jour(o, "recharge") } };
 }
 
 // --- Coffres, pseudo, déconnexion (session) ---------------------------------------------------

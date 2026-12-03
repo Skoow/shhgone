@@ -23,6 +23,7 @@
   import { formatBytes, formatDuration } from "../../i18n/format";
   import { CONTENT_MAX, MAX_OPENS, PAID, SALONS_PAR_JOUR, TTL_MAX_HOURS } from "../../limits";
   import { jourLong } from "./erreurs";
+  import { texteGo } from "../../paiement/go";
 
   type Props = { etat: EtatServeur | null; erreur?: string; onretry?: () => void };
   let { etat, erreur = "", onretry }: Props = $props();
@@ -88,7 +89,7 @@
   <p class="vo-nom" data-carte-offre={offre ? offre.offre : "gratuit"}>{nomOffre}</p>
   {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
   <p class="vo-donne">{donne}</p>
-  {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: go.reste, date: jusqua(go.recharge) })}</p>{/if}
+  {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: texteGo(go.reste), date: jusqua(go.recharge) })}</p>{/if}
   <p class="vo-donne">{tier === "free" ? t("account.offer.calls.no") : t("account.offer.calls.yes")}</p>
   {#if tier === "free" || (tier === "plus" && !offre?.offert)}
     <a class="vo-btn" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-voir-offres>{tier === "free" ? t("account.offers") : t("account.offer.change")}</a>

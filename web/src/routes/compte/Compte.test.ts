@@ -46,7 +46,7 @@ const AV = vi.hoisted(() => ({ reencoder: vi.fn() }));
 vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }));
 const { CompteError, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, salonsJour: 1 };
+const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, salonsJour: 1, offre: 0, salonsMois: null };
 
 beforeEach(() => {
   setLang("fr");
@@ -185,67 +185,92 @@ describe("carte « Votre compte » : offre", () => {
   });
 });
 
-describe("Mes capacités (D42-82)", () => {
+describe("Mes capacités (D42-82, cadrans D42-84)", () => {
   const AB = (o: object = {}) => ({ id: "p1", offre: "pro", fin: "2027-12-27", offert: false, ...o });
   const cap = (id: string) => document.querySelector(`[data-cap="${id}"]`);
   const val = (id: string) => cap(id)?.querySelector("[data-cap-val]")?.textContent?.replace(/\s+/g, " ").trim();
-  const reste = (id: string) => cap(id)?.querySelector("[data-cap-reste]")?.textContent?.replace(/\s+/g, " ").trim();
-  const ids = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
+  const cadran = (id: string) => document.querySelector(`[data-cadran="${id}"]`);
+  const meter = (id: string) => cadran(id)?.querySelector('[role="meter"]');
+  const centre = (id: string) => cadran(id)?.querySelector("[data-cadran-reste]")?.textContent?.replace(/\s+/g, " ").trim();
+  const det = (id: string) => [...(cadran(id)?.querySelectorAll(".det") ?? [])].map((e) => e.textContent!.replace(/\s+/g, " ").trim());
+  const cadrans = () => [...document.querySelectorAll("[data-cadran]")].map((e) => e.getAttribute("data-cadran"));
+  const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
 
-  it("Gratuit : toutes les limites ; restes du jour lus au serveur (connexion, compte) ; pas de Go", async () => {
+  it("Gratuit : un cadran par limite qui se consomme (utilisé, reste, limite, retour), limites fixes en pastilles ; pas de Go", async () => {
     await monter(Compte);
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
-    expect(ids()).toEqual(["taille", "duree", "ouvertures", "elements", "partages", "octets", "salons-jour", "salons", "places", "salon-duree", "appels", "renouveler"]);
+    expect(cadrans()).toEqual(["partages", "octets", "salons-jour", "salons"]);
+    expect(pastilles()).toEqual(["taille", "duree", "ouvertures", "elements", "places", "salon-duree", "appels", "renouveler"]);
+    // Partages : 2 restants sur 3 → 1 utilisé ; meter nommé, valeur = utilisé.
+    expect(centre("partages")).toBe("2");
+    expect(det("partages")[0]).toBe("1 utilisés sur 3");
+    expect(det("partages")[1]).toMatch(/^De nouveau à \d{1,2}\sh\s\d\d$/u);
+    const m = meter("partages")!;
+    expect(m.getAttribute("aria-valuenow")).toBe("1");
+    expect(m.getAttribute("aria-valuemax")).toBe("3");
+    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Partages gratuits du jour : encore 2 sur 3\. De nouveau à /u);
+    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Partages gratuits du jour");
+    expect(centre("octets")).toBe("3 Go");
+    expect(det("octets")[0]).toBe("3 utilisés sur 6 Go".replace("3 utilisés", det("octets")[0]!.split(" utilisés")[0]! + " utilisés"));
+    expect(centre("salons-jour")).toBe("1");
+    // 1 salon ouvert sur 1 : plein (alerte).
+    expect(centre("salons")).toBe("0");
+    expect(cadran("salons")!.classList.contains("plein")).toBe(true);
     expect(val("taille")).toBe("2 Go");
     expect(val("duree")).toMatch(/^24\sh$/u);
     expect(val("ouvertures")).toBe("5");
     expect(val("elements")).toBe("200");
-    expect(val("partages")).toBe("3 par jour, par connexion");
-    expect(reste("partages")).toMatch(/^Encore 2 aujourd'hui depuis cette connexion\s; de nouveau à \d{1,2}\sh\s\d\d\.$/u);
-    expect(val("octets")).toBe("Encore 3 Go depuis cette connexion");
-    expect(val("salons-jour")).toBe("1 par jour");
-    expect(reste("salons-jour")).toMatch(/^Encore 1 aujourd'hui pour ce compte/u);
-    expect(val("salons")).toBe("1");
-    expect(reste("salons")).toBe("En ce moment : 1.");
-    expect(cap("salons")!.querySelector(".vide")).not.toBeNull(); // 1 sur 1 : plus de place
     expect(val("places")).toBe("4");
     expect(val("appels")).toBe("2 min par appel");
     expect(val("renouveler")).toBe("Non inclus");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
+    // Aucun long texte : ni l'ancienne introduction ni la note sur l'anonymat.
+    expect(document.querySelector("#sec-capacites")?.closest("section")?.textContent).not.toContain("UTC");
+    // Comparaison discrète, fermée.
+    const cmp = document.querySelector<HTMLDetailsElement>("[data-cap-cmp]")!;
+    expect(cmp.open).toBe(false);
+    expect(cmp.querySelectorAll("thead th")).toHaveLength(3);
     expect(C.goDuCompte).not.toHaveBeenCalled();
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
   });
 
-  it("Pro : Go par mois et reste estimé sur l'appareil (aucune requête), limites Pro ; plus de partage gratuit restant : en alerte", async () => {
+  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête), salons du mois lus au serveur ; partages épuisés : en alerte", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
-    C.goDuCompte.mockResolvedValue({ reste: 120, recharge: "2027-01-03", prochaine: "2027-01-03" });
+    C.goDuCompte.mockResolvedValue({ reste: 2170, recharge: "2027-01-03", prochaine: "2027-01-03" });
+    C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2, salonsMois: { reste: 190, max: 200, recharge: "2027-01-03" } });
     J.freeDayToday.mockResolvedValue({ octets: 0, creations: 0 });
     await monter(Compte);
     await attendre();
-    expect(ids()[0]).toBe("go");
-    expect(val("go")).toBe("300 Go par mois");
-    expect(reste("go")).toBe("Il vous reste 120 Go ce mois-ci (jusqu'au 2 janvier 2027).");
+    expect(cadrans()).toEqual(["go", "partages", "octets", "salons-mois", "salons"]);
+    expect(centre("go")).toBe("211,9");
+    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Remis à neuf le 3 janv."]);
+    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Remis à neuf le 3 janv.");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
+    expect(centre("salons-mois")).toBe("190");
+    expect(det("salons-mois")).toEqual(["10 utilisés sur 200", "Remis à neuf le 3 janv."]);
+    expect(centre("salons")).toBe("9");
     expect(val("taille")).toBe("20 Go");
     expect(val("ouvertures")).toBe("20");
     expect(val("duree")).toMatch(/^7\sjours$/u);
     expect(val("appels")).toBe("Sans limite");
     expect(val("renouveler")).toBe("Inclus");
-    expect(cap("partages")!.querySelector(".vide")).not.toBeNull();
-    expect(document.querySelector("[data-cap-go-note]")!.textContent).toContain("relierait votre offre à votre compte");
+    expect(cadran("partages")!.classList.contains("plein")).toBe(true);
+    expect(document.querySelector("[data-cap-go-note]")!.textContent).toBe("Go restants estimés sur cet appareil.");
   });
 
-  it("restes inconnus (serveur plus ancien, état jamais lu) : la limite seule, dite", async () => {
+  it("restes inconnus (serveur plus ancien, état jamais lu) : « — » et la limite seule, dite", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "plus" })]);
     J.freeDayToday.mockResolvedValue(null);
     C.etatCompte.mockResolvedValue({ ...ETAT, salonsJour: null });
     await monter(Compte);
     await attendre();
-    expect(reste("go")).toContain("Reste affiché après la première lecture");
-    expect(reste("partages")).toBeUndefined();
-    expect(cap("octets")).toBeNull();
-    expect(reste("salons-jour")).toBeUndefined();
+    expect(centre("go")).toBe("—");
+    expect(det("go")).toEqual(["Limite : 100 Go"]);
+    expect(meter("go")!.hasAttribute("aria-valuenow")).toBe(false);
+    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 100 Go.");
+    expect(centre("partages")).toBe("—");
+    expect(centre("salons-jour")).toBe("—");
     expect(val("taille")).toBe("10 Go");
   });
 
@@ -254,8 +279,8 @@ describe("Mes capacités (D42-82)", () => {
     await monter(Compte);
     await attendre();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
-    expect(val("partages")).toBe("3 a day, per connection");
-    expect(reste("partages")).toMatch(/^2 more today from this connection; again at /u);
+    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Today's free shares: 2 left of 3\. Again at /u);
+    expect(det("partages")[0]).toBe("1 used of 3");
   });
 });
 

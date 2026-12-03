@@ -253,7 +253,11 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   if (!s) return;
   const acces = eng.cleAcces(kLien);
   try {
-    s.meta = await api.meta(net(), acces.k);
+    // 429 court (requêtes par minute de la connexion) : attendu une fois, sans rien essayer.
+    const x = s;
+    const m = await api.metaPatient(net(), acces.k);
+    if (s !== x) return; // autre lien ouvert (ou salon quitté) pendant l'attente
+    s.meta = m;
     // Lien de gestion ouvert juste avant dans cet onglet (« #s » seul, 32).
     if (gestionColle) {
       s.sGestion = gestionColle.slice();

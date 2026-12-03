@@ -24,7 +24,7 @@
 //   puis chaque ajout ou retrait part dans l'écriture différée. Déconnexion, session échue, ou
 //   démarrage sans session gardée : les entrées venues du compte sont retirées de l'appareil
 //   (§37.11 A-G8) ; celles créées ici restent.
-import { goRestantsLocal } from "../paiement/disponibles";
+import { jetonsRestantsLocal } from "../paiement/disponibles";
 import * as api from "./api";
 import * as paiementApi from "../paiement/api";
 import { marquerRanges, synchroniserPass } from "./pass";
@@ -1169,7 +1169,7 @@ async function passDuCompte(): Promise<PassGarde[]> {
  */
 export async function goDuCompte(offre: "plus" | "pro"): Promise<{ reste: number; recharge: string } | null> {
   const idb = deps.idb();
-  return idb ? goRestantsLocal(idb, offre, new Date(deps.maintenant())) : null;
+  return idb ? jetonsRestantsLocal(idb, offre, new Date(deps.maintenant())) : null;
 }
 
 export async function offresDuCompte(): Promise<OffreCompte[]> {

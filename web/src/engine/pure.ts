@@ -239,13 +239,31 @@ export function reservationFor(used: number, palier: Palier = 0): number {
 }
 
 /**
- * Coût en Go (jetons, 1 jeton = 1 Gio) de la réservation d'un palier (D42-81) : sa capacité en
- * données arrondie au Gio supérieur, au moins 1 (share.CoutGo du serveur). Le serveur ne connaît
- * que le palier : c'est lui qui est payé. Jusqu'à 1 Gio : 1 ; 2 Gio : 2 ; 5, 10, 20 Gio : 5, 10, 20.
+ * D42-85 : un jeton paie une tranche de 100 Mio envoyée (share.OctetsParJeton du serveur), soit
+ * 25 segments de 4 Mio (share.SegsParJeton). Le serveur facture les segments réellement écrits,
+ * jamais la réservation (le palier).
  */
-export function coutGo(bucket: number): number {
-  if (!Number.isSafeInteger(bucket) || bucket < 1) throw new Error("taille_invalide");
-  return Math.max(1, Math.ceil(((bucket - 1) * CHUNK) / 2 ** 30));
+export const OCTETS_PAR_JETON = 100 * 2 ** 20;
+export const SEGS_PAR_JETON = OCTETS_PAR_JETON / (SEG_CHUNKS * CHUNK);
+
+/**
+ * Jetons d'un envoi de `segments` segments de données (share.JetonsPour du serveur) : au moins
+ * 1 (payé à la création), puis 1 par tranche de 25 segments commencée.
+ */
+export function jetonsPour(segments: number): number {
+  if (!Number.isSafeInteger(segments) || segments < 0) throw new Error("taille_invalide");
+  return Math.max(1, Math.ceil(segments / SEGS_PAR_JETON));
+}
+
+/**
+ * Go (convention Go = Gio, D42-81) d'un nombre de jetons de 100 Mio : 1 024 jetons = 100 Go,
+ * arrondi au dixième le plus proche, jamais 0 pour un jeton ou plus (1 jeton : 0,1 Go). Le
+ * même arrondi pour ce qu'un partage utilise et ce qu'il reste : « 0,1 Go sur vos 0,1 Go » ne
+ * se lit jamais comme un manque.
+ */
+export function goDeJetons(jetons: number): number {
+  if (!Number.isSafeInteger(jetons) || jetons < 0) throw new Error("taille_invalide");
+  return jetons === 0 ? 0 : Math.max(1, Math.round((jetons * 1000) / 1024)) / 10;
 }
 
 /** Morceaux de données au plus (2 Gio). */

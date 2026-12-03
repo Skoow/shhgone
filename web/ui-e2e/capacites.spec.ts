@@ -64,7 +64,7 @@ test("Gratuit : limites, partages et salons du jour restants lus au serveur ; ca
 });
 
 test("Pro (accès offert) : Go par mois et reste estimé sur l'appareil, limites Pro ; captures", async ({ page, shh }) => {
-  await passOffert(page, shh, 300, 365);
+  await passOffert(page, shh, 3072, 365);
   await inscrireVite(page, shh.origin, false);
   const statut: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));

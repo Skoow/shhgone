@@ -302,9 +302,11 @@ const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
  * avec son palier réservé. Tout ce que le serveur a acquitté est gardé. 404 : brouillon inconnu
  * (échu, effacé), à recommencer. Rejouable (aucun effet de plus).
  */
-export async function resume(c: Ctx, sGestion: SGestion): Promise<{ uploadToken: string; bucket: number; segments: number }> {
+export async function resume(c: Ctx, sGestion: SGestion): Promise<{ uploadToken: string; bucket: number; segments: number; payes: number }> {
   const o = await send(c, { method: "POST", path: "/api/manage/resume", headers: { "X-Shh-Manage": b64u(sGestion) }, retry: true }, readJSON);
-  return { uploadToken: str(o, "upload_token"), bucket: num(o, "bucket"), segments: num(o, "segments") };
+  // D42-85 : tranches de 100 Mio payées (partage payant ; 0 en gratuit). Serveur plus ancien : 0.
+  const payes = typeof o.payes === "number" ? num(o, "payes") : 0;
+  return { uploadToken: str(o, "upload_token"), bucket: num(o, "bucket"), segments: num(o, "segments"), payes };
 }
 
 /**
@@ -349,15 +351,30 @@ export type FinalizeBody = {
 
 /** Un seul essai (le budget de coupure de createShare réessaie). */
 /**
- * Agrandit la réservation d'un brouillon au palier `bucket` (un essai). Partage payant (D42-81) :
- * `jetons` porte exactement le coût en Go de l'agrandissement (coutGo), dépensés ensemble ou pas
- * du tout ; 402 « jetons » si le nombre est faux (rien n'est dépensé).
+ * Agrandit la réservation d'un brouillon au palier `bucket` (un essai). Gratuit pour tous depuis
+ * D42-85 : un partage payant paie ce qu'il envoie (pay), pas sa réservation.
  */
-export async function grow(c: Ctx, token: string, bucket: number, signal?: AbortSignal, jetons?: readonly string[]): Promise<void> {
-  if (jetons !== undefined && !jetons.every((j) => /^[A-Za-z0-9_-]{472}$/.test(j))) throw new Error("jeton_invalide");
-  const q: Req = { method: "POST", path: "/api/shares/grow", ...json(jetons !== undefined && jetons.length > 0 ? { bucket, jetons } : { bucket }), signal };
+export async function grow(c: Ctx, token: string, bucket: number, signal?: AbortSignal): Promise<void> {
+  const q: Req = { method: "POST", path: "/api/shares/grow", ...json({ bucket }), signal };
   q.headers = { ...q.headers, ...bearer(token) };
   await send(c, q, none);
+}
+
+/** Jetons par paiement au plus (share.JetonsParPaiement du serveur). */
+export const JETONS_PAR_PAIEMENT = 10;
+
+/**
+ * D42-85 : paie 1 à 10 tranches de 100 Mio de plus d'un envoi payant (1 jeton anonyme de la
+ * formule par tranche), avant d'en envoyer les segments ; tous dépensés ou aucun (400 : refusés,
+ * rendus par le serveur). Un seul essai, jamais rejoué : un jeton ne se dépense qu'une fois.
+ * Rend le total des tranches payées.
+ */
+export async function pay(c: Ctx, token: string, jetons: readonly string[], signal?: AbortSignal): Promise<number> {
+  if (jetons.length < 1 || jetons.length > JETONS_PAR_PAIEMENT || !jetons.every((j) => /^[A-Za-z0-9_-]{472}$/.test(j))) throw new Error("jeton_invalide");
+  const q: Req = { method: "POST", path: "/api/shares/pay", ...json({ jetons }), signal };
+  q.headers = { ...q.headers, ...bearer(token) };
+  const o = await send(c, q, readJSON);
+  return num(o, "payes");
 }
 
 /** Efface sur le serveur les segments [from, to) d'un élément retiré (un essai). */

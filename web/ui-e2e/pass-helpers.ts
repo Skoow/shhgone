@@ -30,7 +30,7 @@ async function inscrireOffert(dataDir: string, p: Buffer, jetons: number, jours:
       2,
       auj,
       auj + jours * JOUR,
-      jetons, // Go restants (JetonsOffert = 1000, offres.go ; D42-81 : 1 jeton = 1 Go)
+      jetons, // jetons restants (JetonsOffert = 10240, offres.go ; D42-85 : 1 jeton = 100 Mo)
       auj + Math.min(30, jours) * JOUR,
     );
   } finally {
@@ -40,9 +40,10 @@ async function inscrireOffert(dataDir: string, p: Buffer, jetons: number, jours:
 
 /**
  * Range sur l'appareil de `page` un accès offert Pro (30 jours), par le lien d'accès offert.
- * `shh` : le serveur de test (paiement activé, sans prestataire). `jetons` : Go restants ce mois-ci.
+ * `shh` : le serveur de test (paiement activé, sans prestataire). `jetons` : jetons de 100 Mo
+ * restants ce mois-ci (1 024 = 100 Go).
  */
-export async function passOffert(page: Page, shh: { origin: string; server: { dataDir: string } }, jetons = 1000, jours = 30): Promise<void> {
+export async function passOffert(page: Page, shh: { origin: string; server: { dataDir: string } }, jetons = 10240, jours = 30): Promise<void> {
   const p = randomBytes(32);
   await inscrireOffert(shh.server.dataDir, p, jetons, jours);
   await page.goto(shh.origin + "/pricing/gift#" + p.toString("base64url"));

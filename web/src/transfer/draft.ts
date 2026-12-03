@@ -13,6 +13,7 @@ import {
   HEADER,
   KDF_CREATE,
   SEG_CHUNKS,
+  SEGS_PAR_JETON,
   TEXT_BYTES_MAX,
   TEXT_MAX,
   accessKeys,
@@ -20,13 +21,13 @@ import {
   checkOrigin,
   cleanTitle,
   contentKeys,
-  coutGo,
   dataSegmentsOf,
   deriveAccess,
   elementSealer,
   fileSha256,
   footprintFor,
   forget,
+  jetonsPour,
   isGeneratedPassword,
   isSmall,
   manageLink,
@@ -133,12 +134,11 @@ export type DraftOpts = api.Net & {
    */
   jeton?: () => Promise<string>;
   /**
-   * D42-81 : `n` jetons de la formule (1 jeton = 1 Go ; `total` : Go du partage à ce palier) pour un agrandissement qui coûte des Go
-   * (coutGo du nouveau palier moins celui de l'ancien), dépensés ensemble dans la même requête ;
-   * `rendre` les remet si l'agrandissement n'a pas lieu. Sans lui, un partage payant ne grandit
-   * pas au-delà de 1 Gio (erreur « aucun_jeton »).
+   * D42-85 : `n` jetons de la formule (1 jeton = 1 tranche de 100 Mio envoyée, n ≤ 10), payés
+   * ensemble (api.pay) avant d'envoyer les segments de ces tranches ; `rendre` les remet si le
+   * serveur les a refusés. Sans lui, un partage payant ne dépasse pas 100 Mio (« aucun_jeton »).
    */
-  jetons?: (n: number, total: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>;
+  jetons?: (n: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>;
   keepMs?: number;
 };
 
@@ -175,6 +175,8 @@ type Created = {
   sGestion: SGestion;
   token: string;
   bucket: number;
+  /** D42-85 : tranches de 100 Mio payées (partage payant : 1 dès la création ; 0 en gratuit). */
+  payes: number;
   /** Reprise en cours après un redémarrage du serveur (resumeDraft), commune à tous les appels. */
   resuming?: Promise<boolean>;
 };
@@ -314,7 +316,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       const r = await api.create(c, acc.kAcces, sGestion, { bucket, hp: "", shown_at: cap.shownAt, ...fields }, jeton);
       // Place du jour : cette réservation plus ce que la connexion peut encore réserver.
       if (r.dayLeft !== undefined) allowance = (bucket - 1) * CHUNK + r.dayLeft;
-      return { kLien, sGestion, token: r.uploadToken, bucket };
+      return { kLien, sGestion, token: r.uploadToken, bucket, payes: palier === 0 ? 0 : 1 };
     } catch (e) {
       kLien.fill(0);
       sGestion.fill(0);
@@ -430,6 +432,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
         (r) => {
           cr.token = r.uploadToken;
           cr.bucket = Math.max(cr.bucket, r.bucket);
+          // D42-85 : le serveur relu (un redémarrage peut perdre une tranche payée non écrite).
+          cr.payes = r.payes;
           return true;
         },
         (e: unknown) => {
@@ -601,22 +605,14 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
             // Un à la fois, et pas deux fois : un autre élément a pu agrandir pendant l'attente.
             const g = growChain.then(async () => {
               if ((n + 1) * SEG_CHUNKS + 1 <= cr.bucket) return;
-              // D42-81 : partage payant, l'agrandissement se paie en Go (jetons), tous dans la
-              // même requête ; rendus au portefeuille si le serveur ne l'a pas fait.
-              const k = goAPayer(palier, cr.bucket, need);
-              if (k > 0 && !o.jetons) throw new Error("aucun_jeton");
-              const lot = k > 0 ? await o.jetons!(k, coutGo(need)) : undefined;
-              try {
-                await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s, lot?.jetons)));
-              } catch (e) {
-                await lot?.rendre().catch(() => undefined);
-                throw e;
-              }
+              await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s)));
               cr.bucket = Math.max(cr.bucket, need);
             });
             growChain = g.catch(() => undefined);
             await g;
           }
+          // D42-85 : partage payant, les tranches de 100 Mio de ce segment payées avant l'envoi.
+          if (palier !== 0 && n >= cr.payes * SEGS_PAR_JETON) await payerJusqua(cr, n, false, signal);
           const data = await sealer.piece(j);
           // Le chiffrement ne s'interrompt pas : brouillon perdu ou élément retiré entre-temps →
           // on s'arrête ici, sans remettre l'élément en « envoi ».
@@ -628,14 +624,22 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
           e.reach = Math.max(e.reach, n * SEG_CHUNKS + p.from + p.chunks);
           // Segment entier : envoi simple ; sinon, plage de morceaux (?from).
           const from = p.from === 0 && p.chunks === SEG_CHUNKS ? undefined : p.from;
-          const put = withBudget(deadline, { signal, onRetry: (r) => hooks.onRetry?.(r) }, (s) =>
-            authed(cr, (t) =>
-              api.putSegment(c, t, n, data, (b) => {
-                sending.set(j, Math.min(b, data.length));
-                show();
-              }, s, from),
-            ),
-          ).then(
+          const putOnce = () =>
+            withBudget(deadline, { signal, onRetry: (r) => hooks.onRetry?.(r) }, (s) =>
+              authed(cr, (t) =>
+                api.putSegment(c, t, n, data, (b) => {
+                  sending.set(j, Math.min(b, data.length));
+                  show();
+                }, s, from),
+              ),
+            );
+          // 402 « jetons » : le serveur n'a pas (ou plus) cette tranche payée (paiement coupé,
+          // redémarrage) : payée, puis un seul nouvel envoi.
+          const put = putOnce().catch(async (err: unknown) => {
+            if (!(palier !== 0 && err instanceof api.HttpError && err.status === 402 && err.code === "jetons")) throw err;
+            await payerJusqua(cr, n, true, signal);
+            return putOnce();
+          }).then(
             () => {
               sending.delete(j);
               e.acked += data.length;
@@ -669,6 +673,34 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       e.error = senderError(err);
       changed();
     }
+  }
+
+  /**
+   * D42-85 : paie les tranches de 100 Mio jusqu'au segment n compris (jetonsPour(n + 1)), par
+   * paiements de 10 jetons au plus, un paiement à la fois (et pas deux fois : un autre élément a
+   * pu payer pendant l'attente). `refuse` : le serveur vient de répondre 402 pour n, il a au plus
+   * ⌊n / 25⌋ tranches. Jetons refusés par le serveur (réponse HTTP) : rendus au portefeuille ;
+   * coupure : ils ont pu être dépensés, jamais rendus (un jeton dépensé échouerait plus tard) ni
+   * rejoués.
+   */
+  let payChain: Promise<unknown> = Promise.resolve();
+  function payerJusqua(cr: Created, n: number, refuse: boolean, signal: AbortSignal): Promise<void> {
+    const g = payChain.then(async () => {
+      if (refuse) cr.payes = Math.min(cr.payes, Math.floor(n / SEGS_PAR_JETON));
+      while (n >= cr.payes * SEGS_PAR_JETON) {
+        throwIfAborted(signal);
+        if (!o.jetons) throw new Error("aucun_jeton");
+        const lot = await o.jetons(Math.min(api.JETONS_PAR_PAIEMENT, jetonsPour(n + 1) - cr.payes));
+        try {
+          cr.payes = Math.max(cr.payes, await authed(cr, (t) => api.pay(c, t, lot.jetons)));
+        } catch (e) {
+          if (e instanceof api.HttpError) await lot.rendre().catch(() => undefined);
+          throw e;
+        }
+      }
+    });
+    payChain = g.catch(() => undefined);
+    return g;
   }
 
   /**
@@ -1142,10 +1174,3 @@ function canRestart(e: unknown): boolean {
 /** Plages de void envoyées au plus (limite du serveur) ; au-delà, restent indéchiffrables. */
 export const MAX_VOID = 512;
 
-
-/** D42-81 : jetons (Go) à joindre pour agrandir la réservation de `ancien` à `nouveau` : la
- *  différence de Go des deux paliers pour une formule payante, 0 en gratuit (même calcul que le
- *  serveur, api.grow : besoin = CoutGo(nouveau) − CoutGo(ancien)). */
-export function goAPayer(palier: number, ancien: number, nouveau: number): number {
-  return palier === 0 ? 0 : Math.max(0, coutGo(nouveau) - coutGo(ancien));
-}

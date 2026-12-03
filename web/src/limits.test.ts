@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS_PAR_JOUR, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS_OUVERTS, SALONS_OUVERTS_GRATUIT, SALONS_PAR_JOUR, SALONS_PAR_MOIS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
@@ -17,6 +17,15 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(/CreatesPer48\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(CREATES_PER_DAY_NETWORK));
     expect(/PendingPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(PENDING_MAX));
     expect(/pendingRetry\s*=\s*60 \* time\.Second/.test(lim)).toBe(true); // seuil « en cours » de send.svelte.ts
+  });
+  it("D42-86 : salons des offres payantes (par mois, ouverts à la fois)", () => {
+    const mois = go("limits/salons_mois.go");
+    expect(/SalonsParMoisPlus\s*=\s*(\d+)/.exec(mois)?.[1]).toBe(String(SALONS_PAR_MOIS.plus));
+    expect(/SalonsParMoisPro\s*=\s*(\d+)/.exec(mois)?.[1]).toBe(String(SALONS_PAR_MOIS.pro));
+    const p = go("compte/parametres.go");
+    expect(/limitesPlus\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS.plus));
+    expect(/limitesPro\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS.pro));
+    expect(/limitesConfirme\s*=\s*Limites\{Salons: (\d+)/.exec(p)?.[1]).toBe(String(SALONS_OUVERTS_GRATUIT));
   });
   it("essais de mot de passe", () => {
     expect(/maxAttempts\s*=\s*(\d+)/.exec(service)?.[1]).toBe(String(PW_TRIES));

@@ -76,9 +76,10 @@ CREATE TABLE IF NOT EXISTS noms_offerts(
 
 // VersionBase : version du schéma de paiements.db (PRAGMA user_version). 2 : jetons anonymes
 // (clés d'émission du jour, jetons dépensés, émissions du jour par pass) ; 3 : accès offerts
-// (colonne passes.offert) ; 4 : noms des accès offerts (table noms_offerts). Une base d'une version plus ancienne est migrée à l'ouverture, une
-// version après l'autre, dans une seule transaction.
-const VersionBase = 4
+// (colonne passes.offert) ; 4 : noms des accès offerts (table noms_offerts) ; 5 (D42-85) :
+// passes.jetons compte des jetons de 100 Mio (avant : 1 jeton = 1 Gio). Une base d'une version
+// plus ancienne est migrée à l'ouverture, une version après l'autre, dans une seule transaction.
+const VersionBase = 5
 
 // ErrBasePlusRecente : paiements.db écrite par une version plus récente ; message fixe.
 var ErrBasePlusRecente = errors.New("paiements.db créée par une version plus récente de Shhgone : refus d'ouvrir " +
@@ -140,6 +141,10 @@ ALTER TABLE passes ADD COLUMN emis_n INTEGER NOT NULL DEFAULT 0 CHECK(typeof(emi
 	`ALTER TABLE passes ADD COLUMN offert INTEGER NOT NULL DEFAULT 0 CHECK(offert IN (0,1))`,
 	// 3 → 4 : noms des accès offerts (aucun nom pour les accès d'avant).
 	schemaNomsOfferts,
+	// 4 → 5 (D42-85) : jetons restants de la période convertis de Gio en jetons de 100 Mio
+	// (× 1 024 / 100, arrondi en dessous) : la réserve gardée vaut autant d'octets qu'avant, à
+	// moins de 100 Mio près. Les jetons déjà émis (portefeuilles) valent désormais 100 Mio.
+	`UPDATE passes SET jetons = (jetons * 1024) / 100`,
 }
 
 // migrer : de la version v à VersionBase, tout ou rien (la version est posée dans la même

@@ -154,8 +154,8 @@ export type EtatGarde = {
   fin: string | null;
   droits: string[];
   /** jour UTC de la lecture */ jour: string;
-  /** D42-81 : Go encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
-  goRestants?: number;
+  /** D42-85 : jetons (100 Mo ; un état gardé avant D42-85, en Go, n'est pas relu) encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
+  jetonsRestants?: number;
   recharge?: string;
 };
 
@@ -196,8 +196,8 @@ export async function lireEtatGarde(idb: IDBFactory, id: string): Promise<EtatGa
     )
       return null;
     const e: EtatGarde = { etat: o.etat, offre: o.offre, fin: o.fin, droits: o.droits as string[], jour: o.jour };
-    if (Number.isSafeInteger(o.goRestants) && (o.goRestants as number) >= 0 && typeof o.recharge === "string") {
-      e.goRestants = o.goRestants as number;
+    if (Number.isSafeInteger(o.jetonsRestants) && (o.jetonsRestants as number) >= 0 && typeof o.recharge === "string") {
+      e.jetonsRestants = o.jetonsRestants as number;
       e.recharge = o.recharge;
     }
     return e;

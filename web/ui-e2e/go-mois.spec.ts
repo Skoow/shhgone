@@ -1,8 +1,9 @@
-// D42-81 : offres payantes comptées en Go par mois (1 jeton = 1 Go), contre le vrai serveur
-// (SHH_PAIEMENT=1, accès offert Pro inscrit avec un nombre de Go choisi) : « Ce partage utilisera
-// {x} Go sur vos {n} Go restants » dans les options ; refus du serveur quand il n'en reste plus
-// (« Il vous reste 0 Go ce mois-ci ; ce partage en fait 1… ») ; jauge de la page Compte, lue sur
-// l'appareil sans requête. Captures à 402 px.
+// D42-81, D42-85 : offres payantes comptées en Go par mois (1 jeton = 100 Mo envoyés, 1 024 =
+// 100 Go), contre le vrai serveur (SHH_PAIEMENT=1, accès offert Pro inscrit avec un nombre de
+// jetons choisi) : « Ce partage utilisera {x} Go sur vos {n} Go restants » dans les options ;
+// refus du serveur quand il n'en reste plus (« Il vous reste 0 Go ce mois-ci ; ce partage en
+// fait 0,1… ») ; jauge de la page Compte, lue sur l'appareil sans requête. Captures à 402 px.
+// Feuille « Options » Pro (7 durées) : jamais plus large que l'écran, à 320 et 390 px.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -33,7 +34,7 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "a.bin", 50_000);
   let go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 1 Go sur vos 1 Go restants.");
+  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0,1 Go restants.");
   await expect(go).not.toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   expect(await axe(page)).toEqual([]);
@@ -47,20 +48,20 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "b.bin", 50_000);
   go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 1 Go sur vos 0 Go restants.");
+  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0 Go restants.");
   await expect(go).toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}options-go-0-402.png` });
   await page.keyboard.press("Escape");
   await sendButton(page).click();
   const alerte = page.locator(".err-msg[role=alert]");
-  await expect(alerte).toHaveText(/^Il vous reste 0 Go ce mois-ci ; ce partage en fait 1\. Réessayez le \d{1,2} \S+ ou réduisez la taille\.$/u, { timeout: 60_000 });
+  await expect(alerte).toHaveText(/^Il vous reste 0 Go ce mois-ci ; ce partage en fait 0,1\. Réessayez le \d{1,2} \S+ ou réduisez la taille\.$/u, { timeout: 60_000 });
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}refus-go-402.png` });
 });
 
 test("page Compte : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », sans requête de l'état du pass ; capture", async ({ page, shh }) => {
-  await passOffert(page, shh, 300);
+  await passOffert(page, shh, 3072);
   await inscrireVite(page, shh.origin, true);
   const statut: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));
@@ -74,3 +75,27 @@ test("page Compte : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », 
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}compte-jauge-402.png` });
 });
+
+// Correctif du 3 décembre : les 7 durées Pro tiennent dans la feuille « Options » sur téléphone
+// étroit (deux rangées égales) : rien ne dépasse de l'écran ni de la feuille ; captures.
+for (const largeur of [320, 390]) {
+  test(`Options Pro : 7 durées sans débordement à ${largeur} px ; capture`, async ({ page, shh }) => {
+    await page.setViewportSize({ width: largeur, height: 844 });
+    await passOffert(page, shh);
+    await page.goto(shh.origin + "/send");
+    await addFile(page, "a.bin", 50_000);
+    await page.getByRole("button", { name: /^Options · / }).click();
+    const feuille = page.getByRole("dialog", { name: "Options" });
+    // Formule Pro choisie (étiquette cliquée : le bouton radio est masqué).
+    await feuille.getByRole("radiogroup", { name: "Formule de ce partage" }).locator("label", { hasText: "Pro" }).click();
+    const durees = feuille.getByRole("radiogroup", { name: "Durée" });
+    await expect(durees.getByRole("radio")).toHaveCount(7);
+    const bords = await durees.getByRole("radio").evaluateAll((l) => l.map((e) => (e.closest("label") ?? e).getBoundingClientRect().right));
+    for (const d of bords) expect(d).toBeLessThanOrEqual(largeur);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const f = await feuille.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(f.sw).toBeLessThanOrEqual(f.cw);
+    await durees.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SHOTS}options-pro-durees-${largeur}.png` });
+  });
+}

@@ -41,7 +41,7 @@ export async function formulesDisponibles(idb: IDBFactory, n: Net = netParDefaut
 
 
 /**
- * Go encore disponibles ce mois-ci pour la formule `offre` (D42-81), sans aucune requête : Go
+ * Jetons (100 Mo, D42-85) encore disponibles ce mois-ci pour la formule `offre` (D42-81), sans aucune requête : jetons
  * que le serveur doit encore émettre selon le dernier état lu (décomptés ici à chaque lot obtenu)
  * plus les jetons valables du portefeuille. `recharge` : jour (AAAA-MM-JJ) de remise à neuf le
  * plus proche (la fin de l'offre s'il n'y en a plus avant elle) ; `prochaine` : vraie remise à
@@ -50,7 +50,7 @@ export async function formulesDisponibles(idb: IDBFactory, n: Net = netParDefaut
  * Estimation de cet appareil : un autre appareil qui dépense le même pass n'y est vu qu'à la
  * prochaine lecture de l'état (une fois par jour au plus).
  */
-export async function goRestantsLocal(idb: IDBFactory, offre: OffrePayante, maintenant: Date = new Date()): Promise<{ reste: number; recharge: string; prochaine: string | null } | null> {
+export async function jetonsRestantsLocal(idb: IDBFactory, offre: OffrePayante, maintenant: Date = new Date()): Promise<{ reste: number; recharge: string; prochaine: string | null } | null> {
   const auj = jour(maintenant);
   const veille = jour(new Date(maintenant.getTime() - 86_400_000));
   let reste = 0;
@@ -59,11 +59,11 @@ export async function goRestantsLocal(idb: IDBFactory, offre: OffrePayante, main
   for (const g of await lirePasses(idb)) {
     if (g.offre !== offre || g.enAttente) continue;
     const e = await lireEtatGarde(idb, g.id).catch(() => null);
-    if (e === null || e.etat !== "payee" || e.goRestants === undefined || e.recharge === undefined || (e.fin !== null && e.fin <= auj)) continue;
+    if (e === null || e.etat !== "payee" || e.jetonsRestants === undefined || e.recharge === undefined || (e.fin !== null && e.fin <= auj)) continue;
     // Remise à neuf passée depuis la lecture : état périmé, rien n'est affiché pour ce pass
     // jusqu'à la prochaine lecture (formulesDisponibles, une fois par jour au plus).
     if (e.recharge <= auj) continue;
-    reste += e.goRestants;
+    reste += e.jetonsRestants;
     if (recharge === null || e.recharge < recharge) recharge = e.recharge;
     // Le serveur borne la remise à neuf à la fin de l'offre : à cette date, rien ne revient.
     if ((e.fin === null || e.recharge < e.fin) && (prochaine === null || e.recharge < prochaine)) prochaine = e.recharge;

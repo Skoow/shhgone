@@ -11,6 +11,7 @@
   import type { Category } from "../flows/kinds";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t, type Key } from "../i18n/i18n.svelte";
+  import { texteGo } from "../paiement/go";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
   import Button from "../ui/Button.svelte";
@@ -203,10 +204,10 @@
         const g = s.goManque;
         if (g && g.reste !== null && g.recharge !== null) {
           const date = new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${g.recharge}T00:00:00Z`));
-          return t("err.go", { n: g.reste, x: g.besoin, date });
+          return t("err.go", { n: texteGo(g.reste), x: texteGo(g.besoin), date });
         }
         // Aucune remise à neuf avant la fin de l'offre : pas de « Réessayez le … ».
-        if (g && g.reste !== null) return t("err.go.fin", { n: g.reste, x: g.besoin });
+        if (g && g.reste !== null) return t("err.go.fin", { n: texteGo(g.reste), x: texteGo(g.besoin) });
         return t("err.included");
       }
       case "element":

@@ -12,6 +12,7 @@
   import type { Options } from "../flows/options.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteGo } from "../paiement/go";
   import Button from "../ui/Button.svelte";
   import CopyField from "../ui/CopyField.svelte";
   import { RefreshCw, ShieldAlert, TriangleAlert } from "../ui/Icon";
@@ -124,15 +125,23 @@
         <Segmented label={t("options.formule.label")} options={formuleOptions} bind:value={() => options.formule, (v) => (options.formule = v)} />
         <p class="hint">{t("options.formule.hint")}</p>
         {#if go && options.formule !== "free"}
+          <!-- D42-85 : x et n en jetons de 100 Mo, affichés en Go au dixième. -->
           <p class={["hint", "go", go.n !== null && go.x > go.n && "over"]} data-go-utilise={go.x}>
-            {go.n === null ? t("options.formule.go.sans", { x: go.x }) : t("options.formule.go", { x: go.x, n: go.n })}
+            {go.n === null ? t("options.formule.go.sans", { x: texteGo(go.x) }) : t("options.formule.go", { x: texteGo(go.x), n: texteGo(go.n) })}
           </p>
         {/if}
       </div>
     {/if}
     <div class="ctl">
       <span class="cl" aria-hidden="true">{t("options.ttl.label")}</span>
-      <Segmented label={t("options.ttl.label")} options={ttlOptions} bind:value={() => options.ttlHours, (v) => (options.ttlHours = v)} />
+      <!-- Plus de 4 durées (Plus, Pro) : deux rangées égales, jamais plus large que l'écran
+           (correctif du 3 décembre : les 7 durées Pro dépassaient sur téléphone). -->
+      <Segmented
+        label={t("options.ttl.label")}
+        options={ttlOptions}
+        columns={ttlOptions.length > 4 ? Math.ceil(ttlOptions.length / 2) : undefined}
+        bind:value={() => options.ttlHours, (v) => (options.ttlHours = v)}
+      />
       <p class="hint">{t("options.ttl.hint")}</p>
     </div>
     <div class="ctl">

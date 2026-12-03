@@ -17,9 +17,9 @@
   import { formatBytes } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { createDraft, destroyShare, type Draft, type TtlHours } from "../index";
-  import { bucketFor, coutGo } from "../engine/pure";
+  import { jetonsPour, segmentsNeeded } from "../engine/pure";
   import { limitesDe, type Formule } from "../limits";
-  import { formulesDisponibles, GoManquants, goRestantsLocal, planifierReapprovisionnement, prendreJeton, prendreJetons, refusCles } from "../paiement/jetons";
+  import { formulesDisponibles, GoManquants, jetonsRestantsLocal, planifierReapprovisionnement, prendreJeton, prendreJetons, refusCles } from "../paiement/jetons";
   import { idbDuNavigateur } from "../paiement/pass";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
@@ -70,11 +70,11 @@
   let cleDifferente = $state(false);
   // D42-81 : Go encore disponibles ce mois-ci, par formule (estimés sur l'appareil, sans requête
   // de plus : l'état lu par formulesDisponibles) ; relus après chaque dépense.
-  let goRestants = $state.raw<Partial<Record<"plus" | "pro", { reste: number; recharge: string; prochaine: string | null } | null>>>({});
+  let jetonsRestants = $state.raw<Partial<Record<"plus" | "pro", { reste: number; recharge: string; prochaine: string | null } | null>>>({});
   async function relireGo(idb: NonNullable<ReturnType<typeof idbDuNavigateur>>, l: readonly Formule[]) {
     const out: Partial<Record<"plus" | "pro", { reste: number; recharge: string; prochaine: string | null } | null>> = {};
-    for (const f of l) if (f !== "free") out[f] = await goRestantsLocal(idb, f).catch(() => null);
-    goRestants = out;
+    for (const f of l) if (f !== "free") out[f] = await jetonsRestantsLocal(idb, f).catch(() => null);
+    jetonsRestants = out;
   }
   $effect(() => {
     const idb = demo ? null : idbDuNavigateur();
@@ -100,7 +100,7 @@
       const idb = idbDuNavigateur();
       if (idb === null) throw new Error("aucun_jeton");
       // D42-81 : Go restants lus avant la dépense (un refus oublie l'état gardé).
-      const avant = goRestants[f] ?? null;
+      const avant = jetonsRestants[f] ?? null;
       try {
         const j = await prendreJeton(idb, f);
         planifierReapprovisionnement(idb, f);
@@ -110,7 +110,7 @@
         // Plus aucun Go selon le dernier état lu : « Il vous reste 0 Go ; ce partage en fait {x} »,
         // x estimé sur les fichiers de la liste ; estimation contredite : message général.
         if (e instanceof Error && e.message === "aucun_jeton" && avant !== null && avant.reste < 1) {
-          throw new GoManquants(f, goDeLaListe(f), avant.reste, avant.prochaine);
+          throw new GoManquants(f, goDeLaListe(), avant.reste, avant.prochaine);
         }
         if (e instanceof Error && e.message === "cle_differente") {
           cleDifferente = true;
@@ -120,19 +120,19 @@
       }
     };
   }
-  /** Go du partage d'après les fichiers de la liste (palier de la formule), au moins 1. */
-  function goDeLaListe(f: Formule): number {
+  /** D42-85 : jetons (100 Mo) du partage d'après les fichiers de la liste, au moins 1. */
+  function goDeLaListe(): number {
     try {
-      return coutGo(bucketFor(lastList.reduce((s, x) => s + x.data.size, 0), limitesDe(f).palier));
+      return jetonsPour(segmentsNeeded(lastList.map((x) => x.data.size)));
     } catch {
       return 1;
     }
   }
-  // D42-81 : jetons d'un agrandissement (1 jeton = 1 Go), pris ensemble ; GoManquants si la
+  // D42-85 : jetons d'un paiement (1 jeton = 100 Mo envoyés), pris ensemble ; GoManquants si la
   // réserve du mois ne suffit pas (message « Il vous reste … Go »).
-  function jetonsDe(f: Formule): ((n: number, total: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>) | undefined {
+  function jetonsDe(f: Formule): ((n: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>) | undefined {
     if (f === "free") return undefined;
-    return async (n, total) => {
+    return async (n) => {
       const idb = idbDuNavigateur();
       if (idb === null) throw new Error("aucun_jeton");
       try {
@@ -142,7 +142,7 @@
         return lot;
       } catch (e) {
         // « ce partage en fait {x} » : Go du partage entier à ce palier, pas seulement ce qui manque.
-        if (e instanceof GoManquants) throw new GoManquants(f, total, e.reste, e.recharge);
+        if (e instanceof GoManquants) throw new GoManquants(f, goDeLaListe(), e.reste, e.recharge);
         if (e instanceof Error && e.message === "cle_differente") {
           cleDifferente = true;
           formules = formules.filter((x) => x !== f);
@@ -429,7 +429,7 @@
       {onpassword}
       {onformule}
       {formules}
-      {goRestants}
+      {jetonsRestants}
       uploadOf={(id) => draft.status(id)}
       dayOf={() => draft.day()}
       {uploadVersion}

@@ -100,6 +100,25 @@ export async function meta(n: Net, kAcces: Uint8Array): Promise<Meta> {
   return { expiresInS: entier(o, "expires_in_s"), salt: octets(o, "salt", 16), kdfOps: entier(o, "kdf_ops"), kdfMem: entier(o, "kdf_mem") };
 }
 
+/** Attente au plus avant un second essai de `meta` (limite des requêtes par minute du serveur). */
+export const META_ATTENTE_MAX_S = 60;
+
+/**
+ * `meta` à l'ouverture d'une invitation : un refus 429 `limit` court (la limite des requêtes par
+ * minute de la connexion, partagée par tous ses onglets et appareils ; `meta` ne compte aucun
+ * essai de mot de passe) est attendu une fois, puis la lecture repart. Avant, le lien affichait
+ * « Trop d'essais depuis cette connexion » sans rien avoir essayé (e2e salons-rejoints en CI).
+ */
+export async function metaPatient(n: Net, kAcces: Uint8Array, attendre: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Meta> {
+  try {
+    return await meta(n, kAcces);
+  } catch (e) {
+    if (!(e instanceof SalonError) || e.code !== "limit" || e.retryS === undefined || e.retryS > META_ATTENTE_MAX_S) throw e;
+    await attendre(Math.max(1, e.retryS) * 1000);
+    return meta(n, kAcces);
+  }
+}
+
 export type Entree = {
   jeton: string;
   siege: number;

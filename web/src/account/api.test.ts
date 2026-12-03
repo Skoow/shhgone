@@ -152,9 +152,17 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, salonsJour: null });
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, salonsJour: null, offre: 0, salonsMois: null });
     // D42-82 : salons du jour restants (absent : serveur plus ancien → null).
     expect((await A.etat(net(() => ok({ ...ETAT, salons_jour: 1 })).n, JETON)).salonsJour).toBe(1);
+    // D42-86 : offre du compte et salons du mois.
+    expect(await A.etat(net(() => ok({ ...ETAT, offre: 0, salons_mois: null, salons_mois_max: null, recharge: null })).n, JETON)).toMatchObject({ offre: 0, salonsMois: null });
+    expect(await A.etat(net(() => ok({ ...ETAT, offre: 2, salons_mois: 190, salons_mois_max: 200, recharge: "2027-01-03" })).n, JETON)).toMatchObject({
+      offre: 2,
+      salonsMois: { reste: 190, max: 200, recharge: "2027-01-03" },
+    });
+    for (const bad of [{ offre: 3 }, { offre: 1, salons_mois: 61, salons_mois_max: 60, recharge: "2027-01-03" }, { offre: 1, salons_mois: 2, salons_mois_max: 60, recharge: null }, { offre: "1" }])
+      await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
     for (const bad of [{ ...ETAT, confirme_le: 3 }, { ...ETAT, palier: "or" }, { ...ETAT, salons_actifs: -1 }, { ...ETAT, salons_jour: -1 }, { ...ETAT, salons_jour: "1" }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });

@@ -143,8 +143,8 @@ export type EtatPaiement = {
   /** Dernier jour du pass (AAAA-MM-JJ, UTC), exclu. */
   fin: string | null;
   droits: string[];
-  /** D42-81 : Go (jetons) encore à obtenir du serveur dans la période en cours (pass payé seulement). */
-  goRestants?: number;
+  /** D42-85 : jetons (100 Mo chacun) encore à obtenir du serveur dans la période en cours (pass payé seulement). */
+  jetonsRestants?: number;
   /** D42-81 : jour (AAAA-MM-JJ, UTC) où cette réserve est remise à neuf (au plus `fin`). */
   recharge?: string;
 };
@@ -166,8 +166,8 @@ export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
     return null;
   const e: EtatPaiement = { etat: o.etat as EtatPaiement["etat"], offre: o.offre as OffrePayante | null, fin: o.fin as string | null, droits: o.droits };
   // D42-81 : facultatifs (serveur plus ancien) ; ignorés s'ils sont mal formés.
-  if (Number.isSafeInteger(o.go_restants) && (o.go_restants as number) >= 0 && typeof o.recharge === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.recharge)) {
-    e.goRestants = o.go_restants as number;
+  if (Number.isSafeInteger(o.jetons_restants) && (o.jetons_restants as number) >= 0 && typeof o.recharge === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.recharge)) {
+    e.jetonsRestants = o.jetons_restants as number;
     e.recharge = o.recharge;
   }
   return e;

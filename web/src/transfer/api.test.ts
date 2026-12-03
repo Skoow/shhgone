@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, meta, putSegment, report, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
-import { goAPayer } from "./draft";
-import type { KAcces, KPreuve, SGestion } from "../engine/pure";
+import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { goDeJetons, jetonsPour, SEGS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
   salt: "s".repeat(22),
@@ -329,36 +328,49 @@ describe("dayLeft (D42-37)", () => {
   });
 });
 
-describe("D42-81 : agrandissement payé en Go", () => {
-  it("grow : jetons joints dans le corps (pas dans l'en-tête), absents sans jeton ; jeton mal formé refusé sans requête", async () => {
+describe("D42-85 : Go payés par tranches de 100 Mo envoyées", () => {
+  it("jetonsPour : 1 jeton par tranche de 25 segments commencée, au moins 1 ; Go affichés au dixième", () => {
+    expect(SEGS_PAR_JETON).toBe(25);
+    expect([0, 1, 25, 26, 50, 51, 538, 2560, 5120].map(jetonsPour)).toEqual([1, 1, 1, 2, 2, 3, 22, 103, 205]);
+    for (const b of [-1, 1.5, Number.NaN]) expect(() => jetonsPour(b)).toThrow("taille_invalide");
+    // 1 024 jetons = 100 Go ; 22 jetons (2,1 Gio envoyés) : 2,1 Go ; 1 jeton : 0,1 Go, jamais 0.
+    expect([1024, 3072, 22, 1, 0, 2170].map(goDeJetons)).toEqual([100, 300, 2.1, 0.1, 0, 211.9]);
+  });
+
+  it("grow : corps {bucket} seul, jamais de jeton ; pay : jetons dans le corps (pas dans l'en-tête), total rendu ; mal formés refusés sans requête", async () => {
     const corps: unknown[] = [];
     const entetes: string[] = [];
     const f = vi.fn(async (u: RequestInfo | URL, i?: RequestInit) => {
       const r = new Request(u, i);
-      corps.push(JSON.parse(await r.text()));
+      corps.push([new URL(r.url).pathname, JSON.parse(await r.text())]);
       entetes.push(JSON.stringify([...r.headers]));
-      return new Response(null, { status: 204 });
+      return new URL(r.url).pathname === "/api/shares/pay" ? new Response('{"payes":3}', { status: 200 }) : new Response(null, { status: 204 });
     });
     const c = ctx("http://x", { fetch: f as unknown as typeof fetch });
     const j = ["A".repeat(472), "B".repeat(472)];
-    await grow(c, "t", 81921, undefined, j);
-    await grow(c, "t", 800);
-    await grow(c, "t", 800, undefined, []);
-    expect(corps).toEqual([{ bucket: 81921, jetons: j }, { bucket: 800 }, { bucket: 800 }]);
+    await grow(c, "t", 81921);
+    expect(await pay(c, "t", j)).toBe(3);
+    expect(corps).toEqual([["/api/shares/grow", { bucket: 81921 }], ["/api/shares/pay", { jetons: j }]]);
     expect(entetes.some((h) => h.includes("PrivateToken"))).toBe(false);
-    await expect(grow(c, "t", 81921, undefined, ["A".repeat(471)])).rejects.toThrow("jeton_invalide");
-    await expect(grow(c, "t", 81921, undefined, ["A".repeat(471) + "="])).rejects.toThrow("jeton_invalide");
-    expect(f).toHaveBeenCalledTimes(3);
+    for (const bad of [[], ["A".repeat(471)], ["A".repeat(471) + "="], Array(11).fill("A".repeat(472))]) {
+      await expect(pay(c, "t", bad)).rejects.toThrow("jeton_invalide");
+    }
+    expect(f).toHaveBeenCalledTimes(2);
   });
 
-  it("goAPayer : différence de Go des paliers en Plus et Pro ; rien en gratuit ni au même coût", () => {
-    expect(goAPayer(0, 400, 32769)).toBe(0);
-    expect(goAPayer(1, 400, 16385)).toBe(0); // 1 Gio : déjà payé par le jeton de création
-    expect(goAPayer(1, 16385, 32769)).toBe(1);
-    expect(goAPayer(1, 32769, 81921)).toBe(3);
-    expect(goAPayer(1, 81921, 163841)).toBe(5);
-    expect(goAPayer(2, 163841, 327681)).toBe(10);
-    expect(goAPayer(2, 327681, 327681)).toBe(0);
+  it("pay : un seul essai (jamais rejoué : un jeton ne se dépense qu'une fois) ; resume lit payes (0 si absent)", async () => {
+    let n = 0;
+    const f = vi.fn(async () => {
+      n++;
+      return new Response(null, { status: 503 });
+    });
+    const c = ctx("http://x", { fetch: f as unknown as typeof fetch, retryDelayMs: 1 });
+    await expect(pay(c, "t", ["A".repeat(472)])).rejects.toBeInstanceOf(HttpError);
+    expect(n).toBe(1);
+    const r = (o: unknown) => ctx("http://x", { fetch: (async () => new Response(JSON.stringify(o), { status: 200 })) as unknown as typeof fetch });
+    const sg = new Uint8Array(32) as unknown as SGestion;
+    expect(await resume(r({ upload_token: "u", bucket: 400, segments: 512, payes: 4 }), sg)).toMatchObject({ payes: 4 });
+    expect(await resume(r({ upload_token: "u", bucket: 400, segments: 512 }), sg)).toMatchObject({ payes: 0 });
   });
 });
 

@@ -133,6 +133,25 @@ func TestNomEffaceAvecLePass(t *testing.T) {
 
 func mustHex(s string) []byte { b, _ := hex.DecodeString(s); return b }
 
+// TestMigrationV4 (D42-85) : les jetons restants d'une base de la version 4 (1 jeton = 1 Gio)
+// sont convertis en jetons de 100 Mio, une seule fois (rouverte : rien ne change).
+func TestMigrationV4(t *testing.T) {
+	chemin := baseAncienne(t, schemaPaiements+";"+schemaNomsOfferts, `INSERT INTO passes VALUES(?,2,0,86400,1000,0,0,0,0,1)`, 4)
+	for range 2 {
+		db, err := OuvrirBase(chemin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v, j int
+		db.QueryRow(`PRAGMA user_version`).Scan(&v)
+		db.QueryRow(`SELECT jetons FROM passes`).Scan(&j)
+		db.Close()
+		if v != 5 || j != JetonsOffert {
+			t.Fatal(v, j)
+		}
+	}
+}
+
 // TestMigrationV3 : une base de la version 3 (accès offerts sans noms) reçoit la table
 // noms_offerts, ses pass gardés ; la cascade y vaut comme dans une base neuve.
 func TestMigrationV3(t *testing.T) {
@@ -145,7 +164,7 @@ func TestMigrationV3(t *testing.T) {
 	var v, n int
 	db.QueryRow(`PRAGMA user_version`).Scan(&v)
 	db.QueryRow(`SELECT count(*) FROM passes WHERE offert=1`).Scan(&n)
-	if VersionBase != 4 || v != VersionBase || n != 1 {
+	if VersionBase != 5 || v != VersionBase || n != 1 {
 		t.Fatal(v, n)
 	}
 	q := make([]byte, 32)
