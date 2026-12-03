@@ -67,7 +67,7 @@
   const lim = $derived(limitesDe(tier));
   const nombre = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n);
 
-  type C = { id: string; lib: string; utilise: number | null; max: number; reste: string; unite?: string; limite: string; retour?: string };
+  type C = { id: string; lib: string; utilise: number | null; max: number; reste: string; unite?: string; limite: string; retour?: string; /** « utilisé » déjà mis en forme (octets). */ utiliseTexte?: string };
   const cadrans = $derived.by((): C[] => {
     const l: C[] = [];
     if (tier !== "free") {
@@ -94,6 +94,7 @@
       max: maxOctets,
       reste: jour ? formatBytes(jour.octets, lang) : "—",
       limite: formatBytes(maxOctets, lang),
+      utiliseTexte: jour ? formatBytes(maxOctets - Math.min(jour.octets, maxOctets), lang) : undefined,
       retour: t("account.cap.g.heure", { heure: minuit }),
     });
     if (etat) {
@@ -115,7 +116,7 @@
       ? t("account.cap.g.sr.inconnu", { lib: c.lib, max: c.limite })
       : `${t("account.cap.g.sr", { lib: c.lib, reste: c.unite ? `${c.reste} ${c.unite}` : c.reste, max: c.limite })}${c.retour ? ` ${c.retour}${c.retour.endsWith(".") ? "" : "."}` : ""}`;
   const details = (c: C) => [
-    c.utilise === null ? t("account.cap.g.limite", { max: c.limite }) : t("account.cap.g.utilise", { u: c.unite ? `${nombre(c.utilise)} ${c.unite}` : nombre(c.utilise), max: c.limite }),
+    c.utilise === null ? t("account.cap.g.limite", { max: c.limite }) : t("account.cap.g.utilise", { u: c.utiliseTexte ?? (c.unite ? `${nombre(c.utilise)} ${c.unite}` : nombre(c.utilise)), max: c.limite }),
     ...(c.retour ? [c.retour] : []),
   ];
 
