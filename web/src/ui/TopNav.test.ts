@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("TopNav", () => {
-  it("menus, Salon bientôt, Offres, « Mes partages » ; pas de bouton « Partager »", () => {
+  it("menus, sans « Salon », Offres, « Mes partages » ; pas de bouton « Partager »", () => {
     show();
     const nav = document.querySelector("nav")!;
     expect(nav.getAttribute("aria-label")).toBe("Menu principal");
@@ -39,9 +39,8 @@ describe("TopNav", () => {
       expect(b.getAttribute("aria-expanded")).toBe("false");
       expect(panel(b).hidden).toBe(true);
     }
-    const room = [...nav.querySelectorAll("button")].find((b) => b.textContent!.includes("Salon"))!;
-    expect(room.getAttribute("aria-disabled")).toBe("true");
-    expect(room.textContent).toContain("bientôt");
+    // « Salon » retiré de la barre (doublon avec « Mes salons », 3 décembre).
+    expect([...nav.querySelectorAll("a, button")].filter((e) => /^Salon/.test(e.textContent!.trim()))).toHaveLength(0);
     const links = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
     expect(links).toEqual(expect.arrayContaining([["Offres", "/pricing"]]));
     // « Mes partages » revient (26 novembre, D42-30), avec ou sans compte.

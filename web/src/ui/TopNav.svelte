@@ -261,17 +261,8 @@
 <nav class="topnav" aria-label={t("nav.label")} bind:this={wrap}>
   <ul class="main">
     <li>{@render menu("share", t("nav.share"), shareItems)}</li>
-    <li>
-      {#if __SALONS__}
-        <!-- Salon : création, compte exigé (la page mène à la connexion sans session). -->
-        <a class="nl room" href={href("/room/new")} aria-current={here("/room/new")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/room/new"))} {...off}>{t("nav.room")}</a>
-      {:else}
-        <button type="button" class="nl room" aria-disabled="true" aria-describedby="{uid}-room" onclick={() => announce(t("tabs.soon.chat"))}>
-          {t("nav.room")}<span class="soon">{t("foot.soon")}</span>
-        </button>
-        <span id="{uid}-room" class="sr-only">{t("tabs.soon.chat")}</span>
-      {/if}
-    </li>
+    <!-- « Salon » retiré de la barre (3 décembre, demande du propriétaire) : doublon avec « Mes salons »,
+         d'où part « Nouveau salon ». -->
     <li>{@render menu("security", t("nav.security"), secItems)}</li>
     <li>
       <a class="nl" href={href("/pricing")} aria-current={here("/pricing")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/pricing"))} {...off}>{t("nav.offers")}</a>
