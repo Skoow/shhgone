@@ -153,5 +153,5 @@ export function ping(n: Uint8Array): Octets {
   return b;
 }
 
-/** Raisons du `0x05` de fin ; 3 réservé, jamais émis. */
-export const RAISONS_FIN = { expire: 1, detruit: 2, remplace: 4, exclu: 5, lent: 6, interrompu: 7 } as const;
+/** Raisons du `0x05` de fin ; 3 réservé, jamais émis ; 8 : salon détruit par l'administration (D42-77). */
+export const RAISONS_FIN = { expire: 1, detruit: 2, remplace: 4, exclu: 5, lent: 6, interrompu: 7, modere: 8 } as const;

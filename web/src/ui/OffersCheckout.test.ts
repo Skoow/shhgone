@@ -82,6 +82,32 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     // Plus de questions fréquentes sur la page Offres (retirées le 25 novembre).
     expect(document.querySelector(".ofaq, details")).toBeNull();
   });
+  // D42-76 : l'an nettement plus intéressant que le mois ; sous le prix d'un an, l'équivalent
+  // mensuel au centime et l'économie sur douze mois, en français et en anglais.
+  it("un an : « soit 5,83 € par mois, 50 € d'économie » ; mois offerts jamais arrondis vers le haut (FR, EN)", () => {
+    expect([PAID.plus.month, PAID.plus.year, PAID.pro.month, PAID.pro.year]).toEqual([10, 70, 28, 200]);
+    // « ~ » : espace insécable (U+00A0 ou U+202F), jamais une espace simple avant € ni entre nombre et unité.
+    const raw = (s: string | null | undefined) => (s ?? "").trim().replace(/[\u00a0\u202f]/g, "~");
+    for (const [lang, attendus, mois, an, gift] of [
+      ["fr", ["soit 5,83~€ par mois, 50~€ d'économie", "soit 16,67~€ par mois, 136~€ d'économie"], ["ou 70~€ pour 1~an", "ou 200~€ pour 1~an"], "Un an", "jusqu'à 5~mois offerts"],
+      ["en", ["just €5.83 a month, save €50", "just €16.67 a month, save €136"], ["or €70 for 1~year", "or €200 for 1~year"], "One year", "up to 5~months free"],
+    ] as const) {
+      setLang(lang);
+      app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
+      flushSync();
+      const alt = () => (["plus", "pro"] as const).map((x) => raw(document.querySelector(`[data-tier="${x}"] [data-alt]`)!.textContent));
+      expect(alt()).toEqual(mois);
+      expect(raw(document.querySelector("[data-gift]")!.textContent)).toBe(gift);
+      (document.querySelectorAll<HTMLInputElement>("[data-billing] input")[1]!).click();
+      flushSync();
+      expect(document.querySelector("[data-billing] label.on")!.textContent).toContain(an);
+      expect(alt()).toEqual(attendus);
+      void unmount(app);
+      app = null;
+      document.body.innerHTML = "";
+    }
+    setLang("fr");
+  });
   // D42-52 : réponse réelle du serveur sans prestataire (aucun moyen, vente « bientot ») : les
   // offres payantes disent « Bientôt », le bouton de paiement aussi, inactif, même case cochée.
   it("serveur sans prestataire (D42-52) : « Bientôt » sur Plus, Pro et le bouton, aucun paiement possible", async () => {

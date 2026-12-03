@@ -8,7 +8,8 @@
 - **Liste d'ouverture pas à pas** : `docs/suivi/avant-production.md` (30 novembre).
 - Mise à jour de la préproduction (session sur le serveur) : `git fetch origin puis deploy/preprod.sh <commit complet>` ; le commit complet se lit par `git rev-parse <court>` après le `git fetch`.
 - `shares.db` est au schéma 7 ; le retour arrière restaure désormais une copie des bases (§ 2.2).
-- Prochain numéro de décision libre au registre : **D42-76**.
+- Prochain numéro de décision libre au registre : **D42-78**.
+- **Prix, assurances de l'accueil, modération (3 décembre, D42-76, D42-77)** : Plus 10 € pour un mois ou 70 € pour un an, Pro 28 € ou 200 € ; sur « 1 an », équivalent mensuel et économie ; assurances de l'accueil masquées sous 480 px. « Détruire » du tableau de bord : le lien affiche « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » (membres connectés d'un salon compris, raison 8), empreinte du lien gardée 30 à 31 jours, sans oracle. Reste à valider : signalements de D42-76 et D42-77 (notamment `shhdrop admin destroy` sans pierre tombale, raison 8 à reprendre dans les apps).
 - **Partages reçus (3 décembre, D42-75)** : avec un compte connecté seulement, un partage ouvert est gardé dans « Partages », vue « Reçus » (sélecteur « Envoyés / Reçus » au-dessus de « En cours / Terminés ») : lien chiffré dans le coffre (écriture différée), jamais le mot de passe (redemandé à « Rouvrir ») ; état du dernier passage, aucune relecture en arrière-plan ; « Retirer de ma liste » ; jamais « Supprimer » (sauf « Détruire » de la dernière ouverture, D42-22, dans le contenu rouvert) ; effacé à la déconnexion, revient à la reconnexion. Reste à valider : signalements (a) à (e) de D42-75 (notamment : verrou facultatif pour les reçus, comme « Salons »).
 - **Listes selon le compte, lien de suppression (3 décembre, D42-73, D42-74)** : « Salons » seulement avec un compte connecté ; « Partages » sans compte gardés le temps de l'onglet (sessionStorage chiffré), avec compte dans le coffre ; « Se déconnecter » efface tout de l'appareil (écritures différées envoyées d'abord), chargement sans session : ancienne base effacée ; noms courts « Partages », « Salons » ; « Copier le lien de suppression » sur « Lien prêt » ; page de gestion en carte. Reste à valider : signalements (a) à (d) de D42-73.
 - **Nom du salon, salons rejoints, verrou (3 décembre, D42-69, D42-70)** : nom facultatif à la création, changé par le créateur seul (crayon de l'en-tête), chiffré dans le contexte du groupe MLS (extension `0xF5A1`, vecteurs `salon-v3.json` section `nom`), vu par les arrivants ; « Mes salons » liste aussi les salons où l'on est entré, avec la couronne « Vous êtes l'admin » sur ceux qu'on a créés et « Ouvrir le salon » sans mot de passe tant qu'il dure (jeton de retour et `K_maître_s` gardés, jamais le mot de passe ; appareil sans compte, coffre du compte avec) ; verrou facultatif de « Mes salons » (code à 4 chiffres, Argon2id, Face ID ou empreinte sur téléphone). Pages `/shares` et `/rooms` revues : état vide (icône à gauche du titre), onglets « En cours (n) » / « Terminés (n) », « Se termine le … (dans …) », boutons alignés, phrase du bas retirée. Reste à valider par le propriétaire : retour d'un clic gardé sans case « Se souvenir de ce salon » (proposée au § 2.5, point 4) ; « Code oublié » qui oublie aussi les salons rejoints du compte ; Face ID réservé au téléphone ; essai sur de vrais téléphones (Face ID, empreinte).
@@ -80,7 +81,7 @@ Points de conception à trancher avant de coder (proposer au propriétaire) :
 2. **Nom d'un partage** : il existe déjà (§29.3), chiffré dans le manifeste, posé à la création et vu par le destinataire. Le changer après coup **pour le destinataire** demande une nouveauté (étiquette chiffrée modifiable par le lien de gestion, que le serveur garde sans pouvoir la lire). Le renommer **seulement dans sa propre liste** est simple (coffre local / compte).
 3. **Les membres n'ont pas de liste de leurs salons** : « Mes salons » ne liste que ceux qu'on a créés (D42-30, liste `rejoints` vidée). Pour qu'un membre voie ses salons avec leur nom, il faut une liste « salons rejoints » (appareil + coffre du compte), à décider (confidentialité : lien d'invitation gardé, jamais le mot de passe).
 4. **Ordre, épingle, couleur** : préférences de chaque personne, gardées sur l'appareil et dans le coffre du compte ; rien sur le serveur.
-5. Prochain numéro de décision libre : D42-76.
+5. Prochain numéro de décision libre : D42-78.
 
 ### 2.5 Listes du créateur, du destinataire et du membre (demande du 28 novembre) — retour du membre fait (D42-69, D42-70, 3 décembre)
 
@@ -97,12 +98,12 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 3. **Avec compte** : ce secret de retour est gardé dans le **coffre privé chiffré** du compte (comme « Mes partages », D42-30), sur tous ses appareils ; jamais le mot de passe en clair, rien de lisible par le serveur.
 4. **Sans compte** : le garder sur l'appareil, chiffré par une **clé non extractible** du navigateur (comme la session « Rester connecté »), avec un choix explicite « Se souvenir de ce salon sur cet appareil ». Le serveur n'y gagne rien. Limite à dire honnêtement : quelqu'un qui utilise l'appareil déverrouillé peut rentrer dans le salon ; effacer les données du site l'oublie. C'est faisable et sûr dans ces limites.
 5. **Listes « reçus » et « salons rejoints »** : elles avaient été retirées (D42-27, liste `rejoints` vidée en D42-30) ; les rétablir, simplifiées, avec ces seules actions. Confidentialité : lien gardé chiffré, jamais le mot de passe.
-6. À combiner avec le § 2.4 (noms, images, ordre, couleurs). Prochain numéro de décision libre : D42-76.
+6. À combiner avec le § 2.4 (noms, images, ordre, couleurs). Prochain numéro de décision libre : D42-78.
 
 ### 2.6 À faire ensuite (demandes du 3 décembre)
 
 - **Conversation du salon sur téléphone, façon WhatsApp** : plein écran, en-tête fixe (nom du salon, appels), saisie collée au clavier (clavier virtuel compris), bulles ajustées à la largeur, défilement fluide, rien qui saute à l'ouverture du clavier ; vérifier à 320, 375, 393, 402, 412, 430 de large et en paysage (Chromium et WebKit).
-- **Décisions en attente du propriétaire** : prix « 7 € / mois, ou 70 € / an » (sonne comme un abonnement ; proposé « 7 € pour 1 mois, ou 70 € pour 1 an ») ; pastille `.meta` de l'accueil à 9-10 px sous 480 px (proposé : deux lignes en 12 px) ; cadre « Votre offre » sous la barre d'envoi à 320×640.
+- **Décisions en attente du propriétaire** : cadre « Votre offre » sous la barre d'envoi à 320×640.
 
 ## 3. Décisions déjà prises (rappel)
 

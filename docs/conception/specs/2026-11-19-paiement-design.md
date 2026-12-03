@@ -20,8 +20,8 @@
 
 | | Plus | Pro |
 |---|---|---|
-| Prix mensuel (sans TVA, franchise, D42-53) | 7 € | 20 € |
-| Prix annuel (sans TVA, franchise, D42-53) | 70 € | 200 € |
+| Prix mensuel (sans TVA, franchise, D42-53 ; D42-76) | 10 € | 28 € |
+| Prix annuel (sans TVA, franchise, D42-53 ; D42-76) | 70 € | 200 € |
 | Taille par partage | 10 Go | 30 Go |
 | Durée d'un partage | 2 ou 3 jours | 2, 3 ou 7 jours |
 | Ouvertures | jusqu'à 10 | jusqu'à 20 |

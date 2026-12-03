@@ -197,7 +197,7 @@ func TestJetonsClesAvance(t *testing.T) {
 func TestJetonsEmissionDepense(t *testing.T) {
 	b, j := bancJetons(t)
 	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 700))
+	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	if !bytes.Equal(spki, clePour(t, j, Plus, 0)) {
 		t.Fatal("clé du jour pas stable")
@@ -248,7 +248,7 @@ func TestJetonsEmissionDepense(t *testing.T) {
 func TestJetonsRefus(t *testing.T) {
 	b, j := bancJetons(t)
 	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 700))
+	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	r, fin := client(t, spki, "shhgone.test")
 	// Lot vide ou trop grand, demande d'une autre clé, d'un autre type : refus, rien de décompté.

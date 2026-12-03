@@ -10,7 +10,7 @@ import "testing"
 func BenchmarkJetons(b *testing.B) {
 	bc, j := bancJetons(b)
 	c := bc.commander(b, passN(1), Formule{Plus, JoursMois, Crypto})
-	if err := bc.webhook(b, confirme(c, "pi_1", 700)); err != nil {
+	if err := bc.webhook(b, confirme(c, "pi_1", 1000)); err != nil {
 		b.Fatal(err)
 	}
 	spki := clePour(b, j, Plus, 0)

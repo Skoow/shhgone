@@ -14,6 +14,7 @@ export {
   grantTag,
   LimitError,
   NotFoundError,
+  ModeratedError,
   ReadBudgetError,
   EgressLimitError,
   ServerError,

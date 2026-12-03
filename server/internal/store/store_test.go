@@ -218,9 +218,9 @@ func masterNames(t *testing.T, db *sql.DB) []string {
 
 // wantMaster : contenu exact de sqlite_master au schéma 4 (partages et salon ; index du lien
 // compte ↔ salons, conception du compte §8.2 ; table de reprise des salons, vide en marche,
-// conception du salon v3 §5.2), rien d'autre.
+// conception du salon v3 §5.2 ; pierres tombales de la modération, D42-77), rien d'autre.
 const wantMaster = "index:salon_pieces_salon,index:salons_access_v,index:salons_compte,index:salons_manage_v," +
-	"index:shares_access_v,index:shares_manage_v,table:salon_pieces,table:salons,table:salons_reprise,table:salons_reprise_blocs,table:shares,table:shares_envoi,table:shares_ouvertures"
+	"index:shares_access_v,index:shares_manage_v,table:moderations,table:salon_pieces,table:salons,table:salons_reprise,table:salons_reprise_blocs,table:shares,table:shares_envoi,table:shares_ouvertures"
 
 // Spec §36 S5, S12 : progress_at, upload_deadline et purge_at vivent en
 // mémoire ; la base ne garde qu'une date (expires_at). sqlite_master : shares et ses index.

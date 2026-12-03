@@ -388,6 +388,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Le contenu chiffré et le strict nécessaire pour le servir : sa taille arrondie, son échéance arrondie au quart d'heure, le nombre d'ouvertures restantes et d'essais ratés, des vérificateurs qui ne permettent pas de déchiffrer.",
           "Rien de cela ne contient votre nom, votre adresse e-mail, votre adresse IP, le nom de vos fichiers ou leur contenu en clair.",
+          "Partage ou salon supprimé par l'éditeur pour un contenu non conforme (voir les conditions d'utilisation, « Modération ») : 30 jours, un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date, pour dire à qui l'ouvre qu'il a été supprimé par Shhgone.",
           `Tout est effacé à l'échéance (${v.h} h au plus en gratuit), ou plus tôt à la destruction. Après la dernière ouverture, le contenu chiffré reste jusqu'à l'échéance, pour que le destinataire puisse y revenir, sauf s'il le détruit.`,
         ],
       },
@@ -544,7 +545,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Conditions d'utilisation",
-    lede: "Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le 2 décembre 2026.",
+    lede: "Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le 3 décembre 2026.",
     blocks: [
       {
         h: "Objet",
@@ -609,6 +610,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Modération",
         p: [
           "Nous ne lisons pas les partages ni les salons (ils sont chiffrés sur votre appareil) et n'utilisons aucun outil automatique de modération. Les seules mesures possibles sont la suppression d'un partage ou d'un salon : par les signalements des personnes qui l'ont ouvert (règle ci-dessus), ou par l'éditeur, en personne, après un signalement écrit qui joint le lien, ou sur demande d'une autorité.",
+          // D42-77 : pierre tombale (server/internal/share/moderation.go), 30 à 31 jours.
+          "Quand l'éditeur supprime ainsi un contenu signalé et jugé non conforme à ces conditions, la personne qui ouvre ensuite son lien en est informée : « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » Les membres connectés à un salon à ce moment-là lisent le même message. Pour cela, le serveur garde 30 jours un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date ; rien d'autre.",
           "Toute décision peut être contestée en écrivant à l'adresse de la page Contact : elle est réexaminée par une personne.",
         ],
       },
@@ -881,6 +884,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "The encrypted content and only what is needed to serve it: its rounded size, its expiry rounded to the quarter hour, the opens and failed attempts left, and verifiers that cannot decrypt anything.",
           "None of it holds your name, email address, IP address, file names or readable content.",
+          "A share or room deleted by the publisher for non-compliant content (see the terms of use, “Moderation”): for 30 days, a code derived from the link, which can neither open it nor recover the content, and the date, to tell whoever opens it that it was removed by Shhgone.",
           `Everything is erased when it expires (${v.h} h at most on the free plan), or sooner when destroyed. After the last open, the encrypted content stays until it expires, so the recipient can come back to it, unless they destroy it.`,
         ],
       },
@@ -1026,7 +1030,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Terms of use",
-    lede: "The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on 2 December 2026.",
+    lede: "The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on 3 December 2026.",
     blocks: [
       {
         h: "Purpose",
@@ -1087,6 +1091,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "Moderation",
         p: [
           "We do not read shares or rooms (they are encrypted on your device) and use no automated moderation tool. The only possible measures are deleting a share or a room: through reports from the people who opened it (rule above), or by the publisher, in person, after a written report that includes the link, or at the request of an authority.",
+          "When the publisher deletes in this way a reported content found not to comply with these terms, whoever opens its link afterwards is told: “This link was removed by Shhgone for use that does not comply with the terms of use.” Members connected to a room at that moment read the same message. To do so, the server keeps for 30 days a code derived from the link, which can neither open it nor recover the content, and the date; nothing else.",
           "Any decision can be challenged by writing to the address on the Contact page: a person reviews it again.",
         ],
       },

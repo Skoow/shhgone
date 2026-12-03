@@ -211,7 +211,7 @@ func (a salonAPI) meta(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := a.m.Meta(ka)
 	if err != nil {
-		failSalon(w, err)
+		a.failEntree(w, err, ka)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -220,6 +220,17 @@ func (a salonAPI) meta(w http.ResponseWriter, r *http.Request) {
 		KdfOps    int    `json:"kdf_ops"`
 		KdfMem    int    `json:"kdf_mem"`
 	}{secs(m.ExpiresIn), b64.EncodeToString(m.Salt), m.KdfOps, m.KdfMem})
+}
+
+// failEntree : failSalon, sauf pour un salon introuvable que l'administration a détruit
+// (pierre tombale, D42-77) : 404 {"error":"moderated"} (même longueur que not_found). Seul qui
+// a le lien peut le demander ; tout autre lien inconnu garde la réponse uniforme.
+func (a salonAPI) failEntree(w http.ResponseWriter, err error, ka []byte) {
+	if errors.Is(err, salon.ErrNotFound) && a.m.Modere(ka) {
+		writeErr(w, http.StatusNotFound, "moderated")
+		return
+	}
+	failSalon(w, err)
 }
 
 // rejoindre : POST /api/rooms/join (X-Shh-Access, X-Shh-Manage facultatif pour le
@@ -268,7 +279,7 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 	}
 	e, err := a.m.Rejoindre(ka, kp, sg, a.lim.Connexion(ipOf(r)), antirobot)
 	if err != nil {
-		failSalon(w, err)
+		a.failEntree(w, err, ka)
 		return
 	}
 	a.usage.EntreeSalon()

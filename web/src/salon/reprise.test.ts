@@ -256,3 +256,34 @@ describe("reprise après un redémarrage du serveur", () => {
     expect(b.c.fini).toBe(true);
   });
 });
+
+// D42-77 : salon détruit par l'administration. Connecté : 0x05 raison 8 → fin « modere », sans
+// reconnexion ; salon perdu (4004) puis rejoindre refusé en 404 « moderated » : fin « modere ».
+describe("modération (D42-77)", () => {
+  it("0x05 raison 8 : fin « modere », aucune reconnexion", () => {
+    const b = banc();
+    const ws1 = b.sockets[0]!;
+    ws1.ouvrir();
+    accueillir(ws1, 2);
+    const fin = new Uint8Array(10);
+    fin[0] = 0x05;
+    u64(fin, 1, 3);
+    fin[9] = 8;
+    ws1.recevoir(fin);
+    expect(b.evs.filter((e) => e.k === "fin")).toEqual([{ k: "fin", raison: "modere" }]);
+    expect(b.sockets).toHaveLength(1);
+    expect(b.c.fini).toBe(true);
+  });
+
+  it("salon perdu (4004), rejoindre → 404 moderated : fin « modere », sans reboucler", async () => {
+    const b = banc(() => new Response(JSON.stringify({ error: "moderated" }), { status: 404, headers: { "Content-Type": "application/json" } }));
+    const ws1 = b.sockets[0]!;
+    ws1.ouvrir();
+    accueillir(ws1, 2);
+    ws1.fermer(4004);
+    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(b.appels.filter((u) => u.endsWith("/api/rooms/join"))).toHaveLength(1);
+    expect(b.evs.filter((e) => e.k === "fin")).toEqual([{ k: "fin", raison: "modere" }]);
+    expect(b.sockets).toHaveLength(1);
+  });
+});

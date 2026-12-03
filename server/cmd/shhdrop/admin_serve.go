@@ -330,7 +330,8 @@ func adminDestroy(cfg config.Config, d adminDeps, body []byte) (string, error) {
 	}
 	defer clear(k)
 	if !estSalon {
-		if err := d.svc.DestroyAdmin(k); err != nil {
+		// D42-77 : partage détruit, puis pierre tombale (le lien dira « supprimé par Shhgone »).
+		if err := d.svc.ModererAdmin(k); err != nil {
 			if errors.Is(err, share.ErrNotFound) {
 				return "", adminui.ErrIntrouvable
 			}
@@ -347,6 +348,10 @@ func adminDestroy(cfg config.Config, d adminDeps, body []byte) (string, error) {
 	} else {
 		complet, err = salon.DetruireHorsLigne(d.db, &blob.Store{Dir: filepath.Join(cfg.DataDir, dirSalonPieces), Gate: d.gate},
 			filepath.Join(cfg.DataDir, dirSalons), k)
+		if err == nil {
+			// D42-77 : pierre tombale aussi sans gestionnaire (aucun membre connecté à prévenir).
+			_ = share.PoserModeration(d.db, share.Verifier(k), cfg.Now())
+		}
 		d.svc.Vidage.Demander() // lignes effacées ou récrites : vidage regroupé, sans attendre
 		if err == nil && !complet {
 			err = errSalonMort // sans gestionnaire, personne ne finirait l'effacement

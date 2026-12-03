@@ -292,6 +292,12 @@ func TestAdminDestroyDepuisLaPage(t *testing.T) {
 	if count(t, svc) != 1 {
 		t.Fatal("un partage a disparu")
 	}
+	// D42-77 : une pierre tombale par lien détruit (partage, salon sans gestionnaire), aucune pour
+	// un lien inconnu ou invalide.
+	var n int
+	if err := svc.DB.QueryRow(`SELECT count(*) FROM moderations`).Scan(&n); err != nil || n != 2 {
+		t.Fatal("pierres tombales :", n, err)
+	}
 }
 
 // Le tableau de bord montre le nombre de vidages du WAL ratés (un entier en mémoire). Un autre

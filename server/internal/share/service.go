@@ -1361,8 +1361,10 @@ func (s *Service) Sweep() (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
+	// Pierres tombales de la modération échues (D42-77, moderation.go).
+	_, perr := PurgerModerations(s.DB, s.Now())
 	removed := 0
-	errs := []error{s.sweepOrphanUploads()}
+	errs := []error{s.sweepOrphanUploads(), perr}
 	for _, id := range ids {
 		ok, err := s.sweepOne(id, now)
 		if err != nil {

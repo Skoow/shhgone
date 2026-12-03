@@ -64,6 +64,13 @@ export class NotFoundError extends Error {
 }
 
 /**
+ * Partage détruit par l'administration de Shhgone (404 {"error":"moderated"}, D42-77) : le
+ * serveur ne le dit que pour ce lien précis. Reste un NotFoundError (tout code qui ne le
+ * distingue pas le traite comme « introuvable ») ; le texte affiché est fixe, choisi par le client.
+ */
+export class ModeratedError extends NotFoundError {}
+
+/**
  * Contenu refusé parce qu'il a été modifié en route : enveloppe, en-tête, palier,
  * manifeste ou segment qui ne s'authentifie pas, segment tronqué. Rien n'a été affiché. Texte
  * fixe, choisi par le client : jamais confondu avec « ce lien n'existe pas ».
@@ -184,6 +191,7 @@ function readerError(e: unknown): Error {
   if (api.isBudget(e)) return new ReadBudgetError();
   if (api.isEgressLimit(e)) return new EgressLimitError();
   if (e instanceof api.HttpError) {
+    if (e.status === 404 && e.code === "moderated") return new ModeratedError();
     if (e.status === 409 && e.code === "grant_invalid") return new GrantInvalidError();
     if (e.status === 429 && e.code === "reopen_limit") return new ReopenLimitError();
     if (e.status >= 500 && e.status <= 599) return new ServerError(e.status === 503 && e.code === "frozen");

@@ -128,6 +128,10 @@ const (
 	RaisonExclu      uint8 = 5
 	RaisonTropLent   uint8 = 6
 	RaisonInterrompu uint8 = 7
+	// RaisonModere (D42-77) : salon détruit par l'administration (modération) ; comme 2,
+	// fermeture 1000, le salon n'existe plus. Un client qui ne la connaît pas l'ignore, voit la
+	// fermeture 1000, se reconnecte et reçoit 404 moderated.
+	RaisonModere uint8 = 8
 )
 
 // Codes de fermeture du WebSocket ; 1011 : CodeInterne (connexion.go) ; 1009 : posé par la

@@ -149,7 +149,7 @@ func TestPaiementCommandeEtEtat(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Commande sans pays (D42-45) : le prestataire reçoit le prix du catalogue, sans TVA (D42-53).
-	if len(e.p.vu) != 1 || e.p.vu[0].Montant != 700 {
+	if len(e.p.vu) != 1 || e.p.vu[0].Montant != 1000 {
 		t.Fatalf("%+v", e.p.vu)
 	}
 	// Le pass ne part pas au prestataire, ni dans la réponse.
@@ -162,7 +162,7 @@ func TestPaiementCommandeEtEtat(t *testing.T) {
 	}
 	// Webhook confirmé : payée, fin dans 30 jours, droits.
 	c := e.p.vu[0].Commande
-	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 700, Devise: "eur"}}
+	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 1000, Devise: "eur"}}
 	e.crediter(t, []byte(`{"id":"evt"}`))
 	w = e.do(req{method: "POST", path: "/api/payment/status", hdr: hp, body: []byte(`{}`)})
 	if w.Code != 200 || w.Body.String() != `{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"]}` {
@@ -192,7 +192,7 @@ func TestPaiementCancelRetire(t *testing.T) {
 	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: hp, body: e.preuve(t, corpsCommande, "")}); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[0].Commande, AvecCommande: true, Ref: "np_1", Montant: 700, Devise: "eur"}}
+	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[0].Commande, AvecCommande: true, Ref: "np_1", Montant: 1000, Devise: "eur"}}
 	e.crediter(t, []byte(`{}`))
 	inconnue := e.do(req{method: "POST", path: "/api/payment/inconnue", hdr: hp})
 	for _, r := range []req{{method: "POST", hdr: hp}, {method: "POST", hdr: hp, body: []byte(`{}`)}, {method: "POST"}, {method: "GET"}} {
@@ -344,7 +344,7 @@ func TestPaiementWebhookSignatureEtRejeu(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	c := e.p.vu[0].Commande
-	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "np_1", Montant: 700, Devise: "eur"}}
+	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "np_1", Montant: 1000, Devise: "eur"}}
 	e.p.errL = paiement.ErrSignature
 	expect(t, e.webhook([]byte(`{}`)), 400, `{"error":"bad_request"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200, `{"v":1,"etat":"attente","offre":"plus","fin":null,"droits":[]}`)
@@ -359,7 +359,7 @@ func TestPaiementWebhookSignatureEtRejeu(t *testing.T) {
 	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: hp2, body: e.preuve(t, corpsCommande, "")}); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[1].Commande, AvecCommande: true, Ref: "np_2", Montant: 699, Devise: "eur"}}
+	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: e.p.vu[1].Commande, AvecCommande: true, Ref: "np_2", Montant: 999, Devise: "eur"}}
 	e.crediter(t, []byte(`{}`))
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp2}), 200, `{"v":1,"etat":"anomalie","offre":"plus","fin":null,"droits":[]}`)
 }

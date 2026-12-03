@@ -211,7 +211,7 @@
 
 {#snippet costIcon()}<Info size={16} strokeWidth={1.9} aria-hidden="true" />{/snippet}
 
-{#if r.state === "invalid" || r.state === "incomplete" || r.state === "return_lost" || r.state === "corrupt" || r.state === "egress"}
+{#if r.state === "invalid" || r.state === "incomplete" || r.state === "return_lost" || r.state === "corrupt" || r.state === "egress" || r.state === "moderated"}
   <Invalid kind={r.state} limit={r.state === "return_lost" && r.error === "reopen_limit"} />
 {:else if r.state === "error"}
   <!-- fetchMeta impossible : page d'erreur (tâche UP) ; le lien reste en mémoire pour Réessayer. -->

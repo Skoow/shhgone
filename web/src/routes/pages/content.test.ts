@@ -349,12 +349,12 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
   };
 
   test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
-    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 700, An: 7000, JetonsPeriod: 30,/u);
-    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2000, An: 20000, JetonsPeriod: 100,/u);
+    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1000, An: 7000, JetonsPeriod: 30,/u);
+    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2800, An: 20000, JetonsPeriod: 100,/u);
     for (const comptes of [false, true]) {
       const f = bloc("conditions", "fr", "vente", comptes);
       for (const re of [
-        /Plus 7 € pour un mois ou 70 € pour un an ; Pro 20 € pour un mois ou 200 € pour un an/u,
+        /Plus 10 € pour un mois ou 70 € pour un an ; Pro 28 € pour un mois ou 200 € pour un an/u,
         /2 ou 3 jours et 10 ouvertures/u,
         /2, 3 ou 7 jours et 20 ouvertures/u,
         /30 \(Plus\) ou 100 \(Pro\) par mois \(de date à date\)/u,
@@ -381,7 +381,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         expect(f).toMatch(re);
       const e = bloc("conditions", "en", "vente", comptes);
       for (const re of [
-        /Plus €7 for one month or €70 for one year; Pro €20 for one month or €200 for one year/u,
+        /Plus €10 for one month or €70 for one year; Pro €28 for one month or €200 for one year/u,
         /2 or 3 days and 10 opens/u,
         /2, 3 or 7 days and 20 opens/u,
         /30 \(Plus\) or 100 \(Pro\) per month \(from date to date\)/u,
@@ -658,10 +658,18 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   });
 
   test("Conditions : date, objet élargi aux salons ; aucune plateforme RLL", () => {
-    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 2 décembre 2026\.$/u);
-    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 2 December 2026\.$/u);
+    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 3 décembre 2026\.$/u);
+    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 3 December 2026\.$/u);
     expect(texte("conditions", "fr", false)).toMatch(/discuter dans des salons temporaires \(texte, voix, vidéo\)/u);
     expect(texte("conditions", "en", false)).toMatch(/talk in temporary rooms \(text, voice, video\)/u);
+    // D42-77 : suppression par l'éditeur d'un contenu signalé non conforme, visiteur informé (le
+    // message exact du site), empreinte et date gardées 30 jours (conditions et confidentialité).
+    for (const comptes of [false, true]) {
+      expect(texte("conditions", "fr", comptes)).toContain(`la personne qui ouvre ensuite son lien en est informée : « ${fr["moderated.hint"]} »`);
+      expect(texte("conditions", "en", comptes)).toContain(`whoever opens its link afterwards is told: “${en["moderated.hint"]}”`);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/30 jours, un code tiré du lien[^\n]*et la date/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/for 30 days, a code derived from the link[^\n]*and the date/u);
+    }
     // Aucune mention de la plateforme européenne de règlement en ligne des litiges (supprimée).
     for (const lang of ["fr", "en"] as const)
       for (const comptes of [false, true]) for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes))).not.toMatch(/\bRLL\b|\bODR\b|ec\.europa\.eu\/consumers\/odr|règlement en ligne des litiges|online dispute resolution/iu);

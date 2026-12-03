@@ -45,9 +45,9 @@ describe("note de vente", () => {
 
   it("franchise en base (D42-53) : prix sans TVA, mention de l'art. 293 B ; ni HT, ni TTC, ni taux, ni numéro de TVA", () => {
     for (const [offre, jours, attendu] of [
-      ["plus", 30, "7,00 €"],
+      ["plus", 30, "10,00 €"],
       ["plus", 365, "70,00 €"],
-      ["pro", 30, "20,00 €"],
+      ["pro", 30, "28,00 €"],
       ["pro", 365, "200,00 €"],
     ] as const) {
       const f = d({ offre, jours, fin: jours === 30 ? "2026-12-20" : "2027-11-20" });
@@ -88,7 +88,7 @@ describe("note de vente", () => {
     expect(h).not.toMatch(/<script|src=|href=|url\(|http-equiv/i);
     expect(noteHtml(d({ fin: "2026-12-20" })).match(/<[a-z0-9]+/g)!.every((t) => ["<html", "<head", "<meta", "<title", "<style", "<body", "<h1", "<p", "<br", "<table", "<tr", "<th", "<td", "<ul", "<li"].includes(t))).toBe(true);
     expect(h).toContain("Note de vente");
-    expect(h).toContain("7,00 €");
+    expect(h).toContain("10,00 €");
     expect(h).toContain("SG-20261120-SCRIPTX");
   });
 });

@@ -19,7 +19,7 @@
 // - fermetures : 1001 (arrêt ou mise à jour du serveur : salon repris avec le même jeton, spec v3
 //   §5.2), 1011, 4006, coupure → reconnexion avec `depuis` (1 s, 2 s… 30 s) ;
 //   4004 → nouvelle entrée par `rejoindre` (16) ; 4005 → arrêt sans reconnexion (35) ; 4002 ou
-//   `0x05` raison 5 → exclusion ; `0x05` raisons 1, 2, 7 → fin du salon ;
+//   `0x05` raison 5 → exclusion ; `0x05` raisons 1, 2, 7, 8 (modéré, D42-77) → fin du salon ;
 // - groupe orphelin (17) : le créateur hors du groupe recrée le groupe à la fin
 //   du rattrapage si aucun autre siège n'est en ligne, sinon 10 s plus tard sans Welcome.
 // Secrets : K_lien et S_gestion gardés en mémoire de la page seulement, mis à zéro à `fermer` ;
@@ -67,7 +67,7 @@ const AJOUTS_MAX = 4;
 /** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
 const ATTENTE_ENTREE_MAX_S = 600;
 
-export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable";
+export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere";
 
 /** Événements du client, dans l'ordre où ils arrivent. */
 export type EvClient =
@@ -429,7 +429,8 @@ export class ClientSalon {
       this.#connecter(BigInt(e.seq));
     } catch (x) {
       const code = x instanceof api.SalonError ? x.code : "";
-      if (code === "not_found" || code === "bad_password") this.#terminer("introuvable");
+      if (code === "moderated") this.#terminer("modere"); // D42-77 : supprimé par l'administration
+      else if (code === "not_found" || code === "bad_password") this.#terminer("introuvable");
       else if (code === "full") this.#terminer("introuvable");
       else if (code === "limit" || code === "antirobot") {
         // Connexion bloquée (essais faux, débit) ou preuve anti-robot refusée : ne pas reboucler
@@ -503,6 +504,7 @@ export class ClientSalon {
         if (r.raison === RAISONS_FIN.expire) return this.#terminer("expire");
         if (r.raison === RAISONS_FIN.detruit) return this.#terminer("detruit");
         if (r.raison === RAISONS_FIN.interrompu) return this.#terminer("interrompu");
+        if (r.raison === RAISONS_FIN.modere) return this.#terminer("modere"); // D42-77
         return; // RAISONS_FIN.lent : trop lent, la fermeture 4006 suit (reconnexion)
       case 0x0b:
         return this.#limite(r.secondes);

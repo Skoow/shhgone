@@ -125,7 +125,7 @@
 {:else if vue.etape === "fin"}
   <!-- Salon expiré ou détruit : « Cette conversation est terminée », avec l'heure où cette page l'a
        vu finir ; autres fins (exclusion, place reprise, départ) : « Fin du salon ». -->
-  {@const terminee = vue.fin === "expire" || vue.fin === "detruit"}
+  {@const terminee = vue.fin === "expire" || vue.fin === "detruit" || vue.fin === "modere"}
   <Termine titre={terminee ? t("salon.termine.titre") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise}>
     {#if vue.reprise}<div class="actions"><Button onpress={() => reprendreLaMain()}>{t("salon.end.reprendre")}</Button></div>{/if}
     {#if vue.reprise && vue.detruireFin === "possible"}
@@ -147,6 +147,9 @@
   </Cadre>
 {:else if vue.etape === "chargement"}
   <Cadre titre={t("salon.join.title")}><p class="note" aria-busy="true">…</p></Cadre>
+{:else if vue.erreur?.code === "modere"}
+  <!-- Salon détruit par l'administration (D42-77) : le serveur ne le dit que pour ce lien. -->
+  <Termine titre={t("salon.termine.inconnu.titre")} texte={t("salon.end.modere")} />
 {:else if vue.erreur?.code === "introuvable"}
   <!-- Lien d'un salon fini, détruit ou inconnu : le serveur ne les distingue pas (aucun oracle),
        la page non plus ; aucune date (rien de sûr sur cet appareil). -->

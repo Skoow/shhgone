@@ -35,6 +35,7 @@ import {
   LimitError,
   CorruptError,
   NotFoundError,
+  ModeratedError,
   ReopenLimitError,
   EgressLimitError,
   ServerError,
@@ -69,6 +70,7 @@ export type ReceiveState =
   | "incomplete"
   | "corrupt" // contenu modifié en route : refusé, rien n'a été affiché
   | "egress" // limite de téléchargement du partage atteinte (403 egress_limit) : définitif
+  | "moderated" // partage supprimé par l'administration (404 moderated, D42-77) : définitif
   | "return_lost" // octroi gardé ici, mais le serveur ne connaît plus le partage (D42-22)
   | "error"; // fetchMeta impossible (réseau, limite, serveur, maintenance) : page d'erreur, Réessayer
 
@@ -275,9 +277,9 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     return tagP.then((t) => (t === null ? undefined : d.returns.forget(t))).catch(() => undefined);
   };
 
-  const end = (state: "invalid" | "destroyed_by_password" | "incomplete" | "return_lost" | "corrupt" | "egress") => {
+  const end = (state: "invalid" | "destroyed_by_password" | "incomplete" | "return_lost" | "corrupt" | "egress" | "moderated") => {
     // Partage qui n'existe plus : son entrée « Reçus » (s'il y en a une) passe « Terminé ».
-    if (secret !== null && (state === "invalid" || state === "return_lost" || state === "destroyed_by_password")) d.recu.fini(secret);
+    if (secret !== null && (state === "invalid" || state === "return_lost" || state === "destroyed_by_password" || state === "moderated")) d.recu.fini(secret);
     secret = null;
     drop();
     s.state = state;
@@ -352,7 +354,9 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       // Octroi présenté (rechargement, retour gardé, autre onglet) et partage introuvable : la
       // personne l'avait ouvert, mais ne peut plus y revenir (détruit ou expiré ; un redémarrage
       // du serveur garde les octrois depuis D42-31) : écran dédié (D42-22).
-      if (e instanceof NotFoundError && grant !== null) end("return_lost");
+      // Supprimé par l'administration (D42-77) : dit tel quel, même avec un octroi gardé.
+      if (e instanceof ModeratedError) end("moderated");
+      else if (e instanceof NotFoundError && grant !== null) end("return_lost");
       else if (e instanceof NotFoundError || isCode(e, "lien_invalide") || isCode(e, "origine_invalide")) end("invalid");
       else if (e instanceof LimitError) {
         s.retryAfterS = e.retryAfterS;
@@ -535,6 +539,8 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
         } else if (e instanceof EgressLimitError) {
           // Limite de téléchargement du partage : définitive, aucun nouvel essai proposé.
           end("egress");
+        } else if (e instanceof ModeratedError) {
+          end("moderated");
         } else if (e instanceof NotFoundError) {
           // A23 : le dernier essai a échoué → le partage vient d'être détruit (la personne sait qu'il existait).
           end(s.attemptsLeft === 1 ? "destroyed_by_password" : grant !== null ? "return_lost" : "invalid");

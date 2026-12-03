@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, NotFoundError, ReopenLimitError, ServerError, type Opened } from "../index";
+import { BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, ModeratedError, NotFoundError, ReopenLimitError, ServerError, type Opened } from "../index";
 import type { OpenGrantEntry } from "../session/open-grant";
 import { createReceiver, type ReceiverDeps } from "./receive.svelte";
 
@@ -500,6 +500,23 @@ describe("rechargement et autres onglets (spec §41.4, UI §9.7.1)", () => {
     expect(r.otherTab).toBe(true);
     expect(fetchMeta).toHaveBeenCalledWith(LINK, "https://x.test", GRANT2);
     expect(returns.find).not.toHaveBeenCalled();
+  });
+
+  it("D42-77 : partage supprimé par l'administration (ModeratedError) → « moderated », définitif, même avec un retour gardé ; au déverrouillage aussi", async () => {
+    const { r, fetchMeta } = setup({ fetchMeta: vi.fn(async () => Promise.reject(new ModeratedError())) });
+    await flush();
+    expect([r.state, r.error]).toEqual(["moderated", null]);
+    expect(fetchMeta).toHaveBeenCalledTimes(1);
+    const returns = memReturns({ [TAG]: GRANT });
+    const g = setup({ returns, fetchMeta: vi.fn(async () => Promise.reject(new ModeratedError())) });
+    await flush();
+    await flush();
+    expect(g.r.state).toBe("moderated");
+    expect(returns.m.size).toBe(0);
+    const o = setup({ openShare: vi.fn(async () => Promise.reject(new ModeratedError())) });
+    await flush();
+    await o.r.unlock(PW);
+    expect([o.r.state, o.r.error]).toEqual(["moderated", null]);
   });
 
   it("retour gardé mais partage introuvable (détruit, expiré, serveur redémarré) : « retour impossible », retour oublié", async () => {

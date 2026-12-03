@@ -47,8 +47,8 @@ export const PAID: Readonly<Record<PaidTier, { bytes: number; opens: number; ttl
   // Durées : Plus jusqu'à 3 jours, Pro 7 jours ;
   // ouvertures gratuit 5, Plus 10, Pro 20, et Pro 30 Go (50 avant).
   // shares : partages payants (jetons) par mois (de date à date), sans report (offres.go, JetonsPeriod).
-  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], shares: 30, month: 7, year: 70 },
-  pro: { bytes: 30 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], shares: 100, month: 20, year: 200 },
+  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], shares: 30, month: 10, year: 70 },
+  pro: { bytes: 30 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], shares: 100, month: 28, year: 200 },
 };
 
 /**

@@ -751,6 +751,13 @@
       line-height: 1.5;
     }
   }
+  /* Sous 480 px, la capsule « Gratuit • Partage sans compte • Effacement automatique » tombait à
+     ≈ 9 px (320 px) : illisible ; masquée (D42-76, 3 décembre 2026). Gardée à 480 px et plus. */
+  @media (max-width: 479.98px) {
+    .home:not(.compact) .meta {
+      display: none;
+    }
+  }
   /* Ordinateur : titre, phrase et assurances à gauche ; le cadre d'envoi à droite (maquette « La
      trame ») ; toute la largeur utile (« trop compressé »). */
   @media (min-width: 1024px) {

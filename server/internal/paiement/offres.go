@@ -55,9 +55,9 @@ type Detail struct {
 // jamais annoncés avant (avant, l'état les rendait déjà).
 var details = [3]Detail{
 	{},
-	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 700, An: 7000, JetonsPeriod: 30,
+	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1000, An: 7000, JetonsPeriod: 30,
 		Droits: []string{"partage_plus", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
-	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2000, An: 20000, JetonsPeriod: 100,
+	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2800, An: 20000, JetonsPeriod: 100,
 		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 

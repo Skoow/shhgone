@@ -222,19 +222,23 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Un mois par défaut ; un an au choix. Prix « 7 € pour 1 mois », sans mention de TVA.
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*pour 1\s*mois/);
+  // Un mois par défaut ; un an au choix. Prix « 10 € pour 1 mois », sans mention de TVA.
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
   await co.locator("[data-billing]").getByText("Un an").click();
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/70 €\s*pour 1\s*an/);
+  // D42-76 : l'an nettement plus intéressant ; sous son prix, l'équivalent mensuel et l'économie.
+  await expect(co.locator('[data-tier="plus"] [data-alt]')).toHaveText("soit 5,83 € par mois, 50 € d'économie");
+  await expect(co.locator('[data-tier="pro"] [data-alt]')).toHaveText("soit 16,67 € par mois, 136 € d'économie");
+  await expect(co.locator("[data-gift]")).toHaveText("jusqu'à 5 mois offerts");
   await co.locator("[data-billing]").getByText("Un mois").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/7 €\s*pour 1\s*mois/);
-  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/20 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/28 €\s*pour 1\s*mois/);
   // Gratuit : l'offre en cours, rien à choisir.
   await expect(co.locator('[data-tier="free"] input')).toHaveCount(0);
   await expect(co.locator("[data-summary]")).toHaveCount(0);
   await co.locator('[data-tier="pro"] .big').click();
   const sum = co.locator("[data-summary]");
-  expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 20 €/);
+  expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 28 €/);
   // Un seul moyen, dit sans choix à faire : paiement unique en cryptomonnaie (D42-44).
   await expect(co.locator("[data-means]")).toHaveCount(1);
   await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
@@ -251,6 +255,33 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}offres-${w(isMobile)}.png`, fullPage: true });
+});
+
+test("Offres à 320 et 402 px, un mois puis un an (D42-76) : prix et équivalent mensuel sans débordement ; captures FR et EN", async ({ page, shh, isMobile }) => {
+  test.skip(!isMobile, "largeurs de téléphone");
+  for (const [lang, path, an, alt] of [
+    ["fr", "/pricing", "Un an", /soit\s5,83\s€\spar mois, 50\s€\sd'économie/],
+    ["en", "/en/pricing", "One year", /just\s€5\.83\sa month, save\s€50/],
+  ] as const) {
+    for (const width of [320, 402]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(shh.origin + path);
+      const co = page.locator("[data-checkout]");
+      await expect(co.locator('[data-tier="plus"] [data-price]')).toBeVisible();
+      await page.screenshot({ path: `${CAPTURES}offres-mois-${lang}-${width}.png` });
+      await co.locator("[data-billing]").getByText(an).click();
+      const plus = co.locator('[data-tier="plus"] [data-alt]');
+      await expect(plus).toHaveText(alt);
+      // Une ligne discrète qui tient dans sa carte (au plus deux lignes, rien qui dépasse).
+      const r = await plus.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).fontSize) }));
+      expect(r.sw, `${lang} ${width}`).toBeLessThanOrEqual(r.cw + 1);
+      expect(r.h, `${lang} ${width}`).toBeLessThan(3.2 * r.lh);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `${CAPTURES}offres-an-${lang}-${width}.png` });
+      // Cartes Plus et Pro en entier (carrousel horizontal sur téléphone).
+      for (const tier of ["plus", "pro"]) await co.locator(`[data-tier="${tier}"]`).screenshot({ path: `${CAPTURES}offres-an-${lang}-${width}-${tier}.png` });
+    }
+  }
 });
 
 test("en-tête : air au-dessus du logo, sans roue des Réglages ; pied de page ; captures", async ({ page, shh, isMobile }) => {

@@ -596,7 +596,7 @@ Autres messages de contrôle (`0x02`–`0x05`) : 600 par minute et par WebSocket
 | `0x01` trame | siège (1) ‖ reçue à (8, ms Unix) ‖ trame (4 140) — 4 158 octets en tout | oui |
 | `0x02` arrivée | siège (1) ‖ `nonce_arrivée` (16) | oui |
 | `0x03` départ | siège (1) | oui |
-| `0x05` fin | raison (1) : 1 expiré, 2 détruit, 4 remplacé, 5 exclu, 6 trop lent, 7 interrompu par le serveur (renouvellement impossible) | non |
+| `0x05` fin | raison (1) : 1 expiré, 2 détruit, 4 remplacé, 5 exclu, 6 trop lent, 7 interrompu par le serveur (renouvellement impossible), 8 supprimé par l'exploitant (D42-77 : le client affiche le motif ; un ancien client l'ignore et le 404 `moderated` de la reconnexion le dit) | non |
 | `0x07` présence | siège (1) ‖ 1 en ligne / 0 hors ligne ‖ dernière connexion (8, minutes Unix arrondies à la minute inférieure, 0 = inconnue ou en ligne) — 19 octets en tout | non |
 | `0x08` pong | les 8 octets du ping | non |
 | `0x09` exclusion | siège (1, `0xFF` sans exclu) ‖ `nonce_arrivée` (16) ‖ `r` (4) | oui |

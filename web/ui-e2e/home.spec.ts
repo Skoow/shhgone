@@ -32,8 +32,10 @@ test.describe("fr-FR", () => {
     await page.goto(shh.origin + "/");
     await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
     await expect(page.locator("[data-lede]")).toHaveText(/^Vos fichiers, mais aussi des messages vocaux, des notes et bientôt un salon de discussion/);
+    // Assurances (« Gratuit • Partage sans compte • Effacement automatique ») : masquées sous
+    // 480 px (D42-76 : ≈ 9 px à 320, illisibles), gardées au-dessus.
     const certs = page.getByRole("list", { name: "En bref" }).getByRole("listitem");
-    await expect(certs).toHaveCount(3);
+    await expect(certs).toHaveCount(isMobile ? 0 : 3);
     // Cadre d'envoi : « Choisir des fichiers », puis Photo ou vidéo, Vocal, Salon. Plus de « Parcourir ».
     await expect(page.getByRole("button", { name: /^Choisir des fichiers/ })).toBeVisible();
     await expect(page.getByRole("group", { name: "Ou créer sur place" }).getByRole("button")).toHaveText([/Photo ou vidéo/, /Vocal/, /Salon/]);
@@ -96,6 +98,25 @@ test.describe("fr-FR", () => {
     const c = (await cadre.boundingBox())!;
     const t = (await cadre.locator(".cap:not(.gabarit)").boundingBox())!;
     expect(Math.abs(t.x + t.width / 2 - (c.x + c.width / 2))).toBeLessThan(2);
+  });
+
+  test("assurances : masquées sous 480 px, visibles à 480 px et plus, toujours sur une ligne lisible", async ({ page, shh }) => {
+    const meta = page.locator("[data-meta]");
+    for (const width of [320, 375, 402, 479]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(shh.origin + "/");
+      await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
+      await expect(meta, `${width} px`).toBeHidden();
+    }
+    for (const width of [480, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(shh.origin + "/");
+      await expect(meta, `${width} px`).toBeVisible();
+      await expect(meta.getByRole("listitem")).toHaveCount(3);
+      const { h, fs } = await meta.evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) }));
+      expect(fs, `${width} px`).toBeGreaterThanOrEqual(11.5);
+      expect(h, `${width} px : une seule ligne`).toBeLessThan(2.5 * fs + 12);
+    }
   });
 
   test("320 px : rien ne déborde ; capture", async ({ page, shh }) => {

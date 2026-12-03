@@ -376,6 +376,17 @@ type kdfJSON struct {
 	Mem int `json:"mem"`
 }
 
+// failLecture : fail, sauf pour un partage introuvable que l'administration a détruit (pierre
+// tombale, D42-77) : 404 {"error":"moderated"}, de la même longueur que not_found. Seul qui a
+// le lien (K_accès) peut le demander ; tout autre lien inconnu garde la réponse uniforme.
+func (s *server) failLecture(w http.ResponseWriter, err error, ka []byte) {
+	if errors.Is(err, share.ErrNotFound) && s.svc.Modere(ka) {
+		writeErr(w, http.StatusNotFound, "moderated")
+		return
+	}
+	fail(w, err)
+}
+
 func (s *server) meta(w http.ResponseWriter, r *http.Request) {
 	ka, err := headerSecret(r, "X-Shh-Access")
 	if err != nil {
@@ -389,7 +400,7 @@ func (s *server) meta(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := s.svc.MetaGrant(ka, g)
 	if err != nil {
-		fail(w, err)
+		s.failLecture(w, err, ka)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -430,7 +441,7 @@ func (s *server) unlock(w http.ResponseWriter, r *http.Request) {
 	// valable). Une clé d'accès fausse échoue ici sans compter d'essai.
 	m, err := s.svc.MetaGrant(ka, g)
 	if err != nil {
-		fail(w, err)
+		s.failLecture(w, err, ka)
 		return
 	}
 	id := m.ID

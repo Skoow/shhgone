@@ -93,6 +93,7 @@ import {
   CorruptError,
   LimitError,
   NotFoundError,
+  ModeratedError,
   ReadBudgetError,
   EgressLimitError,
   ServerError,
@@ -363,6 +364,13 @@ describe("A10 : meta lu à l'arrivée réutilisé à l'ouverture", () => {
 describe("fetchMeta, shareStatus, destroyShare : correspondance des erreurs", () => {
   it("fetchMeta", async () => {
     expect(await reject(fetchMeta(LINK, ORIGIN, server(() => j(404, { error: "not_found" })).net))).toBeInstanceOf(NotFoundError);
+    expect(await reject(fetchMeta(LINK, ORIGIN, server(() => j(404, { error: "not_found" })).net))).not.toBeInstanceOf(ModeratedError);
+    // D42-77 : supprimé par l'administration, seulement sur un 404 « moderated » ; reste un NotFoundError.
+    const mod = await reject(fetchMeta(LINK, ORIGIN, server(() => j(404, { error: "moderated" })).net));
+    expect(mod).toBeInstanceOf(ModeratedError);
+    expect(mod).toBeInstanceOf(NotFoundError);
+    for (const [code, body] of [[400, { error: "moderated" }], [403, { error: "moderated" }], [410, { error: "moderated" }]] as const)
+      expect(await reject(fetchMeta(LINK, ORIGIN, server(() => j(code, body)).net)), String(code)).not.toBeInstanceOf(ModeratedError);
     expect(await reject(fetchMeta(LINK, ORIGIN, server(() => j(429, { error: "limit", retry_after_s: 0 })).net))).toBeInstanceOf(LimitError);
     expect(await reject(fetchMeta(LINK, ORIGIN, server(() => "net").net))).toEqual(new Error("reseau"));
     expect(await reject(fetchMeta(LINK, ORIGIN, server(() => j(200, { nope: 1 })).net))).toBeInstanceOf(NotFoundError);

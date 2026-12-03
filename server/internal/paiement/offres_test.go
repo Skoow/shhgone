@@ -37,6 +37,22 @@ func TestOffresCommeLeSite(t *testing.T) {
 	}
 }
 
+// TestAnNettementPlusInteressant (D42-76, 3 décembre 2026) : Plus 10 € le mois ou 70 € l'an ;
+// Pro 28 € le mois ou 200 € l'an. Un an coûte au plus 7,5 mois au prix du mois (≈ 5 mois
+// offerts) : un achat d'un an nettement plus intéressant que douze achats d'un mois.
+func TestAnNettementPlusInteressant(t *testing.T) {
+	attendus := map[Offre][2]int64{Plus: {1000, 7000}, Pro: {2800, 20000}}
+	for o, p := range attendus {
+		if Prix(o, JoursMois) != p[0] || Prix(o, JoursAn) != p[1] {
+			t.Errorf("%s : %d/%d centimes, attendu %d/%d", o, Prix(o, JoursMois), Prix(o, JoursAn), p[0], p[1])
+		}
+		// 12 mois au prix du mois moins l'an : au moins 4,5 mois offerts.
+		if 2*(12*Prix(o, JoursMois)-Prix(o, JoursAn)) < 9*Prix(o, JoursMois) {
+			t.Errorf("%s : l'an n'offre pas au moins 4,5 mois", o)
+		}
+	}
+}
+
 // D42-44 : une offre, une période (un mois ou un an), payée une fois, en crypto seulement.
 func TestFormulesPermises(t *testing.T) {
 	cas := []struct {

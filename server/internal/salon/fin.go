@@ -142,6 +142,12 @@ func (m *Manager) detruire(id string) error {
 
 // detruireAvec : detruire, avec le signalement de finirAvec.
 func (m *Manager) detruireAvec(id string, signaler bool) (premier bool, err error) {
+	return m.detruireAvecRaison(id, RaisonDetruit, signaler)
+}
+
+// detruireAvecRaison : detruireAvec, avec la raison annoncée aux membres connectés
+// (RaisonDetruit, ou RaisonModere pour une destruction par l'administration, D42-77).
+func (m *Manager) detruireAvecRaison(id string, raison uint8, signaler bool) (premier bool, err error) {
 	var s *salon
 	m.avecMu(func() {
 		if s = m.salons[id]; s == nil {
@@ -150,7 +156,7 @@ func (m *Manager) detruireAvec(id string, signaler bool) (premier bool, err erro
 			m.salons[id] = s
 		}
 	})
-	return m.finirAvec(s, RaisonDetruit, signaler)
+	return m.finirAvec(s, raison, signaler)
 }
 
 // finir : fin commune (raison 1 expiration, 2 destruction) : place du bloc rendue, état
@@ -827,21 +833,32 @@ func (m *Manager) DetruireAdmin(kAcces []byte) (complet bool, err error) {
 	if err := m.cfg.DB.QueryRow(`SELECT id FROM salons WHERE access_v=?`, v).Scan(&id); err != nil {
 		return false, notFound(err)
 	}
-	return m.detruireAdmin(id)
+	return m.detruireAdmin(id, v)
 }
 
 // DetruireAdminID : DetruireAdmin d'un salon désigné par son identifiant interne (salon
 // signalé choisi dans le tableau de bord par sa ref éphémère) ; mêmes réponses.
 func (m *Manager) DetruireAdminID(id string) (complet bool, err error) {
-	var un int
-	if err := m.cfg.DB.QueryRow(`SELECT 1 FROM salons WHERE id=?`, id).Scan(&un); err != nil {
+	var v []byte
+	if err := m.cfg.DB.QueryRow(`SELECT access_v FROM salons WHERE id=?`, id).Scan(&v); err != nil {
 		return false, notFound(err)
 	}
-	return m.detruireAdmin(id)
+	return m.detruireAdmin(id, v)
 }
 
-func (m *Manager) detruireAdmin(id string) (complet bool, err error) {
-	_ = m.detruire(id) // partie disque ratée : état lu ci-dessous, reprise par l'entretien
+// Modere : le salon de K_accès a été détruit par l'administration (pierre tombale non échue,
+// D42-77). L'API ne le demande qu'après ErrNotFound : un salon vivant n'est jamais « modéré ».
+func (m *Manager) Modere(kAcces []byte) bool {
+	return share.EstModere(m.cfg.DB, share.Verifier(kAcces), m.cfg.Now())
+}
+
+func (m *Manager) detruireAdmin(id string, v []byte) (complet bool, err error) {
+	// Pierre tombale d'abord (D42-77) : dès que le salon n'existe plus pour personne, son lien
+	// dit « supprimé par Shhgone ». Une erreur d'écriture n'empêche jamais la destruction : le
+	// lien dirait alors seulement « n'existe plus ».
+	_ = share.PoserModeration(m.cfg.DB, v, m.cfg.Now())
+	// Membres connectés : 0x05 raison 8 (RaisonModere), puis fermeture 1000.
+	_, _ = m.detruireAvecRaison(id, RaisonModere, false) // partie disque ratée : état lu ci-dessous, reprise par l'entretien
 	// Déjà une tombe (fin commencée avant cet appel) : sa partie disque est reprise ici.
 	if s := func() *salon { m.mu.Lock(); defer m.mu.Unlock(); return m.salons[id] }(); s != nil {
 		m.reprendreFin(s)

@@ -52,8 +52,15 @@
   const uid = $props.id();
   const lang = $derived(getLang());
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
-  /** Mois offerts par l'annuel (12 mois au prix mensuel, moins le prix annuel), le plus grand des deux offres. */
-  const freeMonths = Math.max(...(["plus", "pro"] as const).map((x) => Math.round((12 * PAID[x].month - PAID[x].year) / PAID[x].month)));
+  /** Mois offerts par l'annuel (12 mois au prix mensuel, moins le prix annuel), arrondis vers le
+   *  bas : jamais plus que la vérité (D42-76 : Plus 5 mois tout ronds, Pro 4,86 → « jusqu'à 5 »). */
+  const offerts = (["plus", "pro"] as const).map((x) => Math.floor((12 * PAID[x].month - PAID[x].year) / PAID[x].month));
+  const freeMonths = Math.max(...offerts);
+  const freeKey = offerts.every((n) => n === freeMonths) ? "price.freeMonths" : "price.freeMonthsUpTo";
+  /** Équivalent mensuel de l'achat d'un an, au centime (D42-76 : « soit 5,83 € par mois »). */
+  const eurCt = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  /** Ligne discrète sous le prix d'un an : l'équivalent mensuel et l'économie sur douze mois. */
+  const yearEq = (x: PaidTier) => t("offers.card.yearEq", { price: eurCt(Math.round(PAID[x].year * 100 / 12) / 100), save: eur(12 * PAID[x].month - PAID[x].year) });
 
   type Tier = "free" | PaidTier;
   const TIERS: readonly Tier[] = ["free", "plus", "pro"];
@@ -229,7 +236,7 @@
           </label>
           <label class={{ on: billing === "year" }}>
             <input type="radio" name="{uid}-billing" value="year" bind:group={billing} />{t("offers.billing.year")}
-            {#if freeMonths > 0}<span class="gift">{t("price.freeMonths", { n: freeMonths })}</span>{/if}
+            {#if freeMonths > 0}<span class="gift" data-gift>{t(freeKey, { n: freeMonths })}</span>{/if}
           </label>
         </fieldset>
       </div>
@@ -246,7 +253,7 @@
               <p class="alt" aria-hidden="true">&nbsp;</p>
             {:else}
               <p class="big num" data-price><span class="pv">{eur(price(x))}</span>{" "}<span class="pu">{per}</span></p>
-              <p class="alt num">{billing === "month" ? t("offers.card.year", { price: eur(PAID[x].year) }) : t("offers.card.monthAlt", { price: eur(PAID[x].month) })}</p>
+              <p class="alt num" data-alt>{billing === "month" ? t("offers.card.year", { price: eur(PAID[x].year) }) : yearEq(x)}</p>
             {/if}
             <p class="key num">{key(x)}</p>
             {#if x === detenue && x !== "free"}<p class="cur-mark" data-current-tier>{t("offers.free.now")}</p>{/if}

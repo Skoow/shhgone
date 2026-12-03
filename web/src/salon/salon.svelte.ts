@@ -43,7 +43,7 @@ import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
 
 export type Etape = "vide" | "chargement" | "motdepasse" | "explication" | "pret" | "conversation" | "fin" | "gestion";
-export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
+export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "modere" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
 
 /** Ce que les écrans lisent (réactif). `rev` change à chaque événement du fil. */
 export const vue = $state({
@@ -275,6 +275,7 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
 function erreurEntree(e: unknown): ErreurEntree {
   if (e instanceof api.SalonError) {
     if (e.code === "bad_password") return { code: "bad_password", essais: e.attemptsLeft ?? 0 };
+    if (e.code === "moderated") return { code: "modere" }; // D42-77 : supprimé par l'administration
     if (e.code === "not_found") return { code: "introuvable" };
     if (e.code === "full") return { code: "complet" };
     if (e.code === "limit") return { code: "limite", retryS: e.retryS };
@@ -399,7 +400,7 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
     return true;
   } catch (e) {
     vue.erreur = erreurEntree(e);
-    if (vue.erreur.code === "introuvable") vue.etape = "vide";
+    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") vue.etape = "vide";
     return false;
   } finally {
     kMdp?.fill(0);
@@ -799,7 +800,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       // l'entrée d'un salon rejoint part (un salon créé reste, sans retour).
       if (ev.raison !== "remplace" && ev.raison !== "interrompu") {
         const ref = x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitation: lienEntree(x) } : { invitation: lienEntree(x) };
-        void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" ? "detruit" : "parti");
+        void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" || ev.raison === "modere" ? "detruit" : "parti");
       }
       // Secrets effacés tout de suite ; ce qui est à l'écran reste jusqu'à ce que la personne parte
       // (sauf exclusion : tout disparaît, spec §39.13.1b).

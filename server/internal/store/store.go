@@ -149,6 +149,15 @@ CREATE TABLE IF NOT EXISTS shares_ouvertures(
   voix INTEGER NOT NULL DEFAULT 0 CHECK(voix IN (0,1)),
   PRIMARY KEY(share_id, n)) WITHOUT ROWID`
 
+// ModerationsSchema : pierres tombales de la modération (D42-77, share/moderation.go) :
+// empreinte du vérificateur d'un partage ou d'un salon détruit par l'administration, et jour
+// de fin (minuit UTC, 30 à 31 jours après la destruction). Rien d'autre. Table neuve, créée
+// vide ; un binaire plus ancien l'ignore (pas de changement de SchemaVersion : rien à migrer,
+// aucune donnée qu'il perdrait ou lirait mal).
+const ModerationsSchema = `CREATE TABLE IF NOT EXISTS moderations(
+  empreinte BLOB PRIMARY KEY CHECK(typeof(empreinte)='blob' AND length(empreinte)=32),
+  fin INTEGER NOT NULL CHECK(fin > 0 AND fin % 86400 = 0)) WITHOUT ROWID`
+
 // Les PRAGMA passent par le DSN pour s'appliquer à chaque connexion. synchronous(FULL) :
 // valeur par défaut, écrite pour qu'un changement du pilote ne l'abaisse pas en silence
 // (NORMAL perdrait les dernières transactions à une coupure de courant).
@@ -327,6 +336,10 @@ func Open(path string) (*sql.DB, error) {
 	if _, err := db.Exec(partagesRepriseSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création des tables de reprise des partages : %w", err)
+	}
+	if _, err := db.Exec(ModerationsSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("création de la table de modération : %w", err)
 	}
 	if version < SchemaVersion {
 		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, SchemaVersion)); err != nil {

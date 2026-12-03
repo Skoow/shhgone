@@ -428,10 +428,10 @@ $('detruire').addEventListener('submit', async (ev) => {
   const r = await appel('POST', '/api/destroy', lien).catch(() => ({ ok: false, statut: 0, json: null }));
   b.disabled = false;
   const res = $('resultat');
-  if (r.ok && r.json && r.json.detruit === 'partage') res.textContent = '1 partage détruit.';
+  if (r.ok && r.json && r.json.detruit === 'partage') res.textContent = '1 partage détruit. Qui ouvre ce lien lit qu’il a été supprimé par Shhgone (30 jours).';
   else if (r.ok && r.json && r.json.detruit === 'salon' && r.json.reste) {
     res.textContent = '1 salon détruit : plus personne ne peut y entrer ni y lire. L’effacement d’un de ses fichiers se termine en arrière-plan (repris chaque seconde).';
-  } else if (r.ok && r.json && r.json.detruit === 'salon') res.textContent = '1 salon détruit.';
+  } else if (r.ok && r.json && r.json.detruit === 'salon') res.textContent = '1 salon détruit. Ses membres et qui ouvre ce lien lisent qu’il a été supprimé par Shhgone (30 jours).';
   else if (r.ok) res.textContent = 'Introuvable : déjà détruit, expiré, ou lien inconnu. Rien n’a été détruit.';
   else if (r.statut === 400) res.textContent = 'Ce n’est pas un lien de partage ou de salon. Rien n’a été détruit.';
   else res.textContent = 'Échec : le serveur n’a pas confirmé la destruction.';
