@@ -876,6 +876,10 @@ const base = (s: ReturnType<typeof sender>) => ({
 
 // Fait avancer l'horloge simulée seulement quand plus rien d'autre ne tourne (le chiffrement
 // et les promesses avancent en temps réel ; seules les attentes sont sautées).
+// Vraie minuterie, gardée avant les fausses : `drive` laisse le vrai travail asynchrone (chiffrement
+// WebCrypto, hors de la boucle) finir avant d'avancer l'horloge simulée ; sinon, sur une machine
+// chargée, l'échéance simulée pouvait tomber pendant le chiffrement d'un segment (échec intermittent).
+const vraiSetTimeout = globalThis.setTimeout;
 async function drive<T>(p: Promise<T>): Promise<T> {
   let settled = false;
   p.then(
@@ -883,6 +887,8 @@ async function drive<T>(p: Promise<T>): Promise<T> {
     () => (settled = true),
   );
   while (!settled) {
+    for (let i = 0; i < 20 && !settled; i++) await new Promise((r) => setImmediate(r));
+    if (!settled) await new Promise((r) => vraiSetTimeout(r, 2));
     for (let i = 0; i < 20 && !settled; i++) await new Promise((r) => setImmediate(r));
     if (!settled && vi.getTimerCount() > 0) await vi.advanceTimersToNextTimerAsync();
   }
