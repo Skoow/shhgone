@@ -6,10 +6,10 @@
 // le vendeur est en franchise en base (art. 293 B du CGI), sans réglage : prix sans TVA, mention
 // légale de la franchise, ni ventilation, ni taux, ni numéro de TVA intracommunautaire.
 //
-// Mentions du vendeur qui dépendent (nom, adresse, SIREN,
-// numéro de la série continue) : « [À COMPLÉTER] » tant qu'il ne les a pas fournies (conception
-// §13). Limite écrite : une série de numéros continue exige un registre tenu par le vendeur ;
-// la note porte une référence unique tirée sur l'appareil, pas un numéro de cette série.
+// Vendeur (D42-98, décision du propriétaire du 3 décembre 2026, comme les pages le 2 décembre) :
+// aucun emplacement « [À COMPLÉTER] » ; la note désigne le vendeur comme les mentions légales
+// (entrepreneur individuel, EI), sans nom, adresse, SIREN ni numéro de série continue. La note
+// porte une référence unique tirée sur l'appareil ; le vendeur tient son propre registre.
 //
 // Document HTML autonome : aucune ressource externe, aucun script, toutes les valeurs échappées,
 // en français (langue des mentions légales), imprimable en PDF depuis le navigateur. Pas de CSP
@@ -18,17 +18,8 @@
 import { PAID } from "../limits";
 import type { Moyen, OffrePayante } from "./api";
 
-/**
- * Mentions du vendeur, entrepreneur individuel : nom suivi de « EI » (C. com.
- * R526-26), adresse, SIREN (conception §13) ; « [À COMPLÉTER : …] » tant qu'il ne les a pas
- * fournies (liste figée par routes/pages/content.test.ts, EMPLACEMENTS).
- */
-export const VENDEUR = {
-  nom: "[À COMPLÉTER : prénom et nom du vendeur] EI",
-  adresse: "[À COMPLÉTER : adresse du vendeur]",
-  siren: "[À COMPLÉTER : SIREN]",
-  numero: "[À COMPLÉTER : numéro de la série continue des factures du vendeur]",
-} as const;
+/** Vendeur, désigné comme dans les mentions légales (D42-98). */
+export const VENDEUR = "Shhgone, édité par un entrepreneur individuel (EI)";
 
 export type NoteDonnees = {
   /** Identifiant de l'enregistrement du pass sur l'appareil (aléatoire, sans lien avec le pass). */
@@ -60,6 +51,8 @@ const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie, par OxaPay" };
 const JOUR_MS = 86400000;
 /** Conditions de vente (page Conditions d'utilisation), en texte : la note n'a aucun lien. */
 export const CONDITIONS_URL = "https://shhgone.com/terms";
+/** Mentions légales du vendeur, en texte. */
+export const MENTIONS_URL = "https://shhgone.com/legal";
 
 /** Référence unique de la note, tirée sur l'appareil (pas un numéro de la série continue). */
 export const reference = (d: Pick<NoteDonnees, "id" | "cree">) =>
@@ -79,7 +72,6 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
   const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
   const debutMs = Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(new Date(d.cree).getUTCDate(), dernier));
   const vente: [string, string][] = [
-    ["Numéro", VENDEUR.numero],
     ["Référence", reference(d)],
     ["Date de la note", jour(d.maintenant)],
     ["Date de la commande", jour(d.cree)],
@@ -102,7 +94,7 @@ export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vent
     `Conditions de vente : ${CONDITIONS_URL}`,
     "Note établie sur l'appareil du client à partir de sa commande ; le vendeur tient son propre registre des ventes.",
   ];
-  const vendeur = [VENDEUR.nom, VENDEUR.adresse, `SIREN : ${VENDEUR.siren}`];
+  const vendeur = [VENDEUR, `Mentions légales : ${MENTIONS_URL}`];
   return { titre: "Note de vente", vendeur, vente, mentions };
 }
 

@@ -36,11 +36,12 @@ describe("note de vente", () => {
     // D42-45 : ni « Pays déclaré », ni mention du pays du client ou du guichet unique.
     expect(JSON.stringify(lignes(n))).not.toMatch(/pays|OSS|guichet/i);
     expect(noteHtml(n)).not.toMatch(/pays|OSS|guichet/i);
-    expect(champ(n, "Numéro")).toBe(VENDEUR.numero);
+    expect(lignes(n).vente.map(([k]) => k)).not.toContain("Numéro");
     expect(reference(n)).toBe("SG-20261120-ABCDEFGHIJ");
     expect(nomFichier(n)).toBe("note-de-vente-shhgone-2026-11-20.html");
-    expect(lignes(n).vendeur).toEqual([VENDEUR.nom, VENDEUR.adresse, `SIREN : ${VENDEUR.siren}`]);
-    for (const v of Object.values(VENDEUR)) expect(v.startsWith("[À COMPLÉTER")).toBe(true);
+    // D42-98 : vendeur désigné comme dans les mentions légales, sans emplacement.
+    expect(lignes(n).vendeur).toEqual([VENDEUR, "Mentions légales : https://shhgone.com/legal"]);
+    expect(noteHtml(n)).not.toMatch(/COMPL[ÉE]TER|\[/);
   });
 
   it("franchise en base (D42-53) : prix sans TVA, mention de l'art. 293 B ; ni HT, ni TTC, ni taux, ni numéro de TVA", () => {
@@ -78,8 +79,8 @@ describe("note de vente", () => {
     expect(JSON.stringify(lignes(d()))).not.toMatch(/prorata|déjà écoulée|micro-entreprise|aucun remboursement/iu);
     expect(noteHtml(d())).toContain("Exécution immédiate demandée et renonciation expresse au droit de rétractation par le client.");
     expect(noteHtml(d())).not.toMatch(/micro-entreprise/iu);
-    // Vendeur entrepreneur individuel : nom suivi de « EI » (C. com. R526-26).
-    expect(VENDEUR.nom).toMatch(/\] EI$/u);
+    // Vendeur entrepreneur individuel, « EI » (C. com. R526-26).
+    expect(VENDEUR).toMatch(/\(EI\)$/u);
     expect(noteHtml(d())).toContain("Conditions de vente : https://shhgone.com/terms");
   });
 

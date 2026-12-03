@@ -689,11 +689,9 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
 });
 
 // Emplacements à compléter : retirés de toutes les pages et de tout texte affiché (décision du
-// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante. Seule la
-// note de vente (web/src/paiement/note.ts, pas une page) en garde : liste figée, et ce test échoue
-// s'il en reste quand SHH_PAIEMENT=1 est donné aux tests (`SHH_PAIEMENT=1 npx vitest run
-// src/routes/pages`), à lancer avant d'ouvrir la vente (deploy/commun.sh refuse aussi la vente réelle).
-describe("emplacements à compléter : aucun dans les pages ni les textes affichés ; note de vente seulement", () => {
+// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante. Note de vente
+// aussi depuis le 3 décembre (D42-98). deploy/commun.sh refuse toujours la vente réelle s'il en revient un.
+describe("emplacements à compléter : aucun dans les pages, les textes affichés ni la note de vente", () => {
   // Toute forme entre crochets, quelle que soit la casse : « [À COMPLÉTER », « [a completer »,
   // « [TO BE COMPLETED », « [to be appointed », « [à désigner », « [à vérifier », « [to be checked »…
   const EMPLACEMENT = /\[\s*(?:[àa]\s+(?:compl[ée]ter|d[ée]signer|v[ée]rifier|remplir|pr[ée]ciser|confirmer)|to\s+be\s+(?:completed|appointed|checked|confirmed|filled|defined)|todo|tbd)(?![\p{L}])[^\]]*\]/giu;
@@ -717,18 +715,7 @@ describe("emplacements à compléter : aucun dans les pages ni les textes affich
     for (const lang of ["fr", "en"] as const) expect(infoPage("mentions", lang).draft).toBeFalsy(); // bandeau retiré (2 décembre)
   });
 
-  test("note de vente : liste exacte des emplacements restants", () => {
-    expect(dans([note()])).toEqual(
-      [
-        "[À COMPLÉTER : SIREN]",
-        "[À COMPLÉTER : adresse du vendeur]",
-        "[À COMPLÉTER : numéro de la série continue des factures du vendeur]",
-        "[À COMPLÉTER : prénom et nom du vendeur]",
-      ].sort(),
-    );
-  });
-
-  test("aucun emplacement dans la note de vente quand la vente va s'ouvrir (SHH_PAIEMENT=1)", () => {
-    if (process.env.SHH_PAIEMENT === "1") expect(dans([note()])).toEqual([]);
+  test("aucun emplacement dans la note de vente (D42-98)", () => {
+    expect(dans([note()])).toEqual([]);
   });
 });
