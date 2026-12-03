@@ -49,7 +49,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Ouvertures au plus", ...Array(3).fill(String(MAX_OPENS))], // D42-90 : 10 pour toutes, une seule mention
       ["Salons ouverts à la fois", "1", "5", "10"], // D42-87
       ["Places par salon", "4", "10", "10"],
-      ["Appels audio et vidéo", "2 min par appel", "Sans limite", "Sans limite"], // D42-66 : 2 min gratuites, sans limite payant
+      ["Appels audio et vidéo", "2 min par appel, puis 30 min d'attente", "Sans limite", "Sans limite"], // D42-66 : 2 min gratuites, sans limite payant
       ["Nouvelle durée pour un salon", "Non inclus", "Inclus", "Inclus"], // D42-64 (« renouveler » : jamais sur cette page, D42-44)
       ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
     ]);

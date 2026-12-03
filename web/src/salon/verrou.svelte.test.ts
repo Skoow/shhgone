@@ -3,7 +3,7 @@
 // IndexedDB simulé) : activer, retour d'un clic caché une fois verrouillé, mauvais code, bon code,
 // reverrouillage après 5 min onglet caché, Face ID par une passkey simulée (sortie PRF jamais
 // gardée, cérémonie refusée : verrou mis sans Face ID, jamais proposé sur ordinateur),
-// désactiver (code demandé), « Code oublié » (salons rejoints oubliés, salons créés gardés).
+// désactiver (code demandé), « Code oublié » (D42-91 : la déconnexion efface le code d'accès).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import type { Derivations } from "../storage/verrou";
@@ -195,18 +195,34 @@ describe("verrou de Salons", () => {
     expect(await retourDe()).toEqual(RETOUR);
   });
 
-  it("« Code oublié » : verrou retiré, salons rejoints oubliés, salons créés gardés (sans retour)", async () => {
+  it("« Code oublié » (D42-91) : la déconnexion efface le code d'accès (base et mémoire) ; reconnecté, il est à refaire", async () => {
     await monter();
     await rejoindre();
     await P.memoriserSalon({ gestion: GESTION, invitation: INV2, nom: "Le mien", retour: RETOUR2, echeance: Date.now() + 3600_000 });
-    await V.activer("1357", false);
+    await V.activer("1357", true);
+    expect(V.verrou.bio).toBe(true);
     V.verrouiller();
-    expect(await V.reinitialiser()).toBe(1);
+    expect(V.verrou.statut).toBe("verrouille");
+    expect(V.verrou.pages).toEqual({ parametres: true, salons: true, partages: true });
+    const cle = await import("../storage/verrou-cle");
+    await P.quitterCompte();
+    // Mémoire : plus d'état, plus de K_L, plus de page protégée, écran du code fermé.
     expect(V.verrou.statut).toBe("inactif");
-    const l = await P.tousLesPartages();
-    expect(l.map((p) => p.sorte)).toEqual(["salon"]);
-    expect(l[0]!.gestion).toBe(GESTION);
-    expect(l[0]!.retour).toBeUndefined();
+    expect(V.verrou.bio).toBe(false);
+    expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
+    expect(cle.cleListe()).toBeNull();
+    expect(cle.verrouActif()).toBeUndefined();
+    // Reconnexion avec la passkey : base du compte neuve, aucun code d'accès (ni code, ni Face ID).
+    await P.passerAuCompte();
+    expect(await P.lireReglage(P.REGLAGE_VERROU)).toBeUndefined();
+    await V.chargerVerrou();
+    expect(V.verrou.statut).toBe("inactif");
+    vi.resetModules();
+    await monter();
+    expect(V.verrou.statut).toBe("inactif");
+    // À refaire : un nouveau code s'active normalement.
+    expect(await V.activer("2468", false)).toBe("ok");
+    expect(V.verrou.statut).toBe("ouvert");
   });
 
   it("pages protégées (D42-88) : les trois à l'activation ; changées seulement verrou ouvert ; gardées au rechargement ; un seul déverrouillage", async () => {
@@ -259,29 +275,5 @@ describe("verrou de Salons", () => {
     expect(lireEtat({ ...ancien, pages: { parametres: true, salons: false, partages: false } })?.pages).toEqual({ parametres: true, salons: false, partages: false });
     // Mal formé : tout protégé, jamais moins.
     expect(lireEtat({ ...ancien, pages: { parametres: "oui" } })?.pages).toEqual({ parametres: true, salons: true, partages: true });
-  });
-
-  // « Code oublié » : reçus oubliés seulement si « Partages » est protégé.
-  const LIEN_RECU = "https://x.example/s#" + "r".repeat(43);
-  const recevoir = async () => {
-    await P.memoriserRecu({ lien: LIEN_RECU, nom: "Photos", taille: 10, elements: 2, echeance: Date.now() + 3600_000, restantes: 1 });
-    return (await P.tousLesPartages()).filter((p) => p.sorte === "recu").length;
-  };
-
-  it("« Code oublié » : oublie les salons rejoints (Salons protégé) et les reçus (Partages protégé), rien d'une page non protégée", async () => {
-    await monter();
-    await rejoindre();
-    expect(await recevoir()).toBe(1);
-    await V.activer("1357", false);
-    expect(await V.protegerPage("partages", false)).toBe(true);
-    V.verrouiller();
-    expect(await V.reinitialiser()).toBe(1);
-    expect((await P.tousLesPartages()).map((p) => p.sorte)).toEqual(["recu"]);
-    await rejoindre(INV2, RETOUR2);
-    await V.activer("1357", false);
-    V.verrouiller();
-    expect(await V.reinitialiser()).toBe(2);
-    expect(await P.tousLesPartages()).toEqual([]);
-    expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
   });
 });

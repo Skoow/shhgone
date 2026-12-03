@@ -10,7 +10,8 @@
   // (D42-88, réglé seulement dans Paramètres) : page « Salons » ou « Partages » protégée et verrou
   // fermé (ou son état pas encore lu) : seulement l'écran de déverrouillage compact (VerrouEcran).
   // Page Salons (D42-89) : un petit cadran des salons ouverts (reste = limite de l'offre − ouverts,
-  // GET /api/account).
+  // GET /api/account). Page Partages (D42-91) : le petit cadran de la page d'envoi (partages du jour
+  // en Gratuit, Go du mois en Plus et Pro), sans requête qui relierait le compte au pass.
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, une relecture
   // des envois actifs dont l'état date de plus de 5 min, l'un après l'autre, après une gigue
   // (storage/partages-relecture.ts). Jamais en arrière-plan, aucune boucle.
@@ -57,7 +58,12 @@
   import PageHeader from "../ui/PageHeader.svelte";
   import VerrouEcran from "./VerrouEcran.svelte";
   import Cadran from "../ui/Cadran.svelte";
-  import { cadranSalons } from "../ui/capacites";
+  import { cadranPartages, cadranSalons } from "../ui/capacites";
+  import { getDemo } from "../app/demo-hooks";
+  import { offreGardee, jetonsRestantsLocal } from "../paiement/disponibles";
+  import { idbDuNavigateur } from "../paiement/pass";
+  import { freeDayToday } from "../index";
+  import type { Formule } from "../limits";
   import type { EtatServeur } from "../account/session.svelte";
 
   // `etatCompte` (D42-89, cadran des salons) : donné par App.svelte, qui le tient de
@@ -127,6 +133,33 @@
     return () => void (vivant = false);
   });
   const cadranS = $derived(etat ? cadranSalons(etat) : null);
+
+  // Cadran de la page Partages (D42-91) : le même que sur la page d'envoi (D42-89). Formule lue sur
+  // l'appareil seulement (offreGardee : dernier état gardé du pass, aucune requête, rien du
+  // compte). Plus, Pro : Go restants estimés sur l'appareil (aucune requête) ; Gratuit : partages
+  // restants du jour de cette connexion (GET /api/shares/day-left, sans session). Démo : aucun pass.
+  let offreP = $state<Formule | null>(null);
+  let goP = $state.raw<{ reste: number; recharge: string } | null>(null);
+  let creationsP = $state<number | null>(null);
+  $effect(() => {
+    if (salon || typeof location === "undefined") return;
+    let vivant = true;
+    const idb = getDemo() ? null : idbDuNavigateur();
+    void (async () => {
+      const o = idb ? await offreGardee(idb).catch(() => null) : null;
+      if (!vivant) return;
+      if (o && idb) {
+        const g = await jetonsRestantsLocal(idb, o).catch(() => null);
+        if (vivant) [offreP, goP] = [o, g];
+        return;
+      }
+      offreP = "free";
+      const j = await freeDayToday(location.origin).catch(() => null);
+      if (vivant) creationsP = j?.creations ?? null;
+    })();
+    return () => void (vivant = false);
+  });
+  const cadranP = $derived(offreP === null ? null : cadranPartages(offreP, creationsP, goP, lang));
 
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
@@ -232,6 +265,8 @@
   {:else}
     {#if salon && cadranS}
       <div class="cadran-salons" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>
+    {:else if !salon && cadranP}
+      <div class="cadran-salons" data-partages-cadran={cadranP.id}><Cadran petit id={cadranP.id} lib={cadranP.lib} reste={cadranP.reste} max={cadranP.max} texteReste={cadranP.texteReste} details={cadranP.details} texte={cadranP.texte} /></div>
     {/if}
     {#if avecVues}
       <div class="vues" role="tablist" aria-label={t("shares.vues")} data-vues>

@@ -3,9 +3,11 @@
 // Partages. Un seul code, une seule Face ID, un seul déverrouillage pour toutes les pages (K_L en
 // mémoire), même reverrouillage. État, activation (code confirmé ; les trois pages protégées),
 // pages protégées (changées seulement verrou ouvert), déverrouillage, désactivation (code
-// demandé), « Code oublié » (salons rejoints et partages reçus des pages protégées oubliés, de cet
-// appareil et du compte), reverrouillage après REVERROU_MS onglet caché (ou à la fermeture : K_L
-// n'est qu'en mémoire). « Salons » protégé : retours et noms scellés par K_L ; sinon en clair sous
+// demandé), reverrouillage après REVERROU_MS onglet caché (ou à la fermeture : K_L n'est qu'en
+// mémoire). Nommé « Code d'accès » dans l'interface depuis D42-91 (les noms du code restent).
+// « Code oublié » (D42-91) : ne retire plus rien ici ; l'écran propose « Se déconnecter », qui
+// efface la base du compte (état du verrou compris) et la mémoire (verrou-cle.ts oublierVerrou,
+// suivi ici par surOubli) ; après la reconnexion avec la passkey, le code est à refaire. « Salons » protégé : retours et noms scellés par K_L ; sinon en clair sous
 // la clé de la base (reecrireSalons à chaque changement).
 // Passkey locale : par account/webauthn.ts (navigator.credentials n'est touché que par
 // account/navigateur.ts ; passkey simulée dans la démo) ; exception écrite à « seulement
@@ -15,8 +17,8 @@
 // l'ordinateur).
 import { cleVerrouCode, cleVerrouPrf } from "../engine/index";
 import { creer, obtenir, plateformeDisponible, prfApresCreation } from "../account/webauthn";
-import { REGLAGE_VERROU, ecrireReglage, lireReglage, oublierRecus, oublierSalonsRejoints, reecrireSalons, relireListe } from "../storage/partages.svelte";
-import { cleListe, poserActif, poserCle } from "../storage/verrou-cle";
+import { REGLAGE_VERROU, ecrireReglage, lireReglage, reecrireSalons, relireListe } from "../storage/partages.svelte";
+import { cleListe, poserActif, poserCle, surOubli } from "../storage/verrou-cle";
 import { PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, creerVerrou, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -259,22 +261,12 @@ export async function protegerPage(page: PageVerrou, oui: boolean): Promise<bool
   return true;
 }
 
-/**
- * « Code oublié » : le verrou est retiré ; « Salons » protégé : les salons REJOINTS sont oubliés
- * (cet appareil et compte), les salons créés restent, sans retour (leur lien de gestion y
- * ramène) ; « Partages » protégé : les partages reçus sont oubliés de même (sinon oublier le code
- * les démasquerait). Rend le nombre d'entrées oubliées.
- */
-export async function reinitialiser(): Promise<number> {
-  poserCle(null);
-  // Scellés encore fermés : retirés d'abord, tant que le verrou est mis (rien n'est écrit en clair).
-  const n = (protege(etat, "salons") ? await oublierSalonsRejoints() : 0) + (protege(etat, "partages") ? await oublierRecus() : 0);
-  await ecrireReglage(REGLAGE_VERROU, null);
+// Déconnexion (D42-91, « Code oublié » compris) : la base est effacée ; l'état lu et l'écran
+// l'oublient aussi (aucun code d'accès jusqu'à ce qu'il soit refait).
+surOubli(() => {
   etat = null;
-  poserActif(false);
   refleter();
-  return n;
-}
+});
 
 /** Reverrouille tout de suite (bouton, ou onglet caché trop longtemps). */
 export function verrouiller(): void {

@@ -37,6 +37,7 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
         expect(c.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.illimite"]}`.replace(/\s+/g, " "));
         expect(c.textContent).not.toMatch(/bientôt|soon/iu);
       }
-      expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.libre"]}`.replace(/\s+/g, " "));
+      expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.calls.label"]} ${d["offers.calls.libre"].replace("{min}", "2").replace("{attente}", "30")}`.replace(/\s+/g, " "));
+      expect(document.querySelector('[data-calls="free"]')!.textContent).toMatch(lang === "fr" ? /2\s*min par appel, puis 30\s*min d'attente/u : /2\s*min per call, then a 30-min wait/u);
     });
 });

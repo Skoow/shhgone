@@ -68,6 +68,12 @@ export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; place
   pro: { ouverts: 10, places: 10 },
 };
 
+/** Appel gratuit d'un salon (D42-66, D42-91) : minutes par appel, puis minutes d'attente avant le
+ *  suivant dans le même salon (salon.AppelGratuitDuree et salon.AttenteGratuite du serveur,
+ *  comparés par limits.test.ts). Plus et Pro : sans limite. */
+export const APPEL_GRATUIT_MIN = 2;
+export const APPEL_ATTENTE_MIN = 30;
+
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées
  * proposées (heures) et ouvertures au plus. Mêmes valeurs que le serveur (share.Tier : MaxBucket,

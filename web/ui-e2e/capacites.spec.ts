@@ -56,7 +56,7 @@ test("Gratuit : deux cadrans (partages du jour, salons ouverts), pastilles, comp
   await expect(val(page, "duree")).toHaveText(/^24\sh$/u);
   await expect(val(page, "ouvertures")).toHaveText("10");
   await expect(val(page, "places")).toHaveText("4");
-  await expect(val(page, "appels")).toHaveText(/^2\smin par appel$/u);
+  await expect(val(page, "appels")).toHaveText(/^2\smin par appel, puis 30\smin d'attente$/u);
   const sec = page.locator('section[aria-labelledby="sec-capacites"]');
   await expect(sec).not.toContainText(/Données du jour|salons du mois|nouveaux salons/iu);
   const cmp = page.locator("[data-cap-cmp]");

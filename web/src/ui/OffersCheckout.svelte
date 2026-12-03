@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -95,7 +95,7 @@
         // D42-87 : salons ouverts à la fois et places par salon (compte.limites* du serveur).
         { k: t("account.cap.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
         { k: t("account.cap.places"), v: (x: Tier) => String(SALONS[x].places) },
-        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre") : t("offers.calls.illimite")), calls: true },
+        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.calls.illimite")), calls: true },
         // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
         { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
       ],

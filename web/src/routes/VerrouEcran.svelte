@@ -2,12 +2,15 @@
   // Écran de déverrouillage compact (D42-88) : seul contenu d'une page protégée (Paramètres,
   // Salons, Partages) tant que le verrou est fermé ; aussi dans le réglage du verrou de
   // Paramètres, quand Paramètres n'est pas protégé mais que le verrou est fermé. Code masqué
-  // (jamais gardé), Face ID au choix, « Code oublié ». Aucun texte explicatif : seulement les
+  // (jamais gardé), Face ID au choix, « Code oublié » (propose « Se déconnecter », D42-91). Nommé
+  // « Code d'accès » dans l'interface (D42-91). Aucun texte explicatif : seulement les
   // messages d'erreur utiles (code incorrect, attente). Un déverrouillage vaut pour toutes les
   // pages pendant la session (K_L en mémoire, salon/verrou.svelte.ts).
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
-  import { deverrouiller, deverrouillerBio, reinitialiser, verrou } from "../salon/verrou.svelte";
+  import { accountFlag } from "../app/account-flag.svelte";
+  import { navigate } from "../app/router.svelte";
+  import { deverrouiller, deverrouillerBio, verrou } from "../salon/verrou.svelte";
   import type { PageVerrou } from "../storage/verrou";
   import { texteEchec } from "./verrou-texte";
   import { announce } from "../ui/announce";
@@ -47,9 +50,14 @@
     erreur = "";
     if ((await deverrouillerBio()) !== "ok") erreur = t("verrou.bio.echec");
   }
+  // « Code oublié » (D42-91) : « Se déconnecter » (confirmé) ; la déconnexion efface la base du
+  // compte, code d'accès compris ; à la reconnexion avec la passkey, il est à refaire. La page ne
+  // passe à la connexion qu'après la déconnexion (comme Compte.svelte).
   async function oublier() {
-    const n = await reinitialiser();
-    announce(t("verrou.oubli.fait", { n }));
+    if (!accountFlag.logout) return;
+    await accountFlag.logout();
+    announce(t("account.logout.done"));
+    navigate("/account/sign-in");
   }
 </script>
 

@@ -95,7 +95,7 @@ describe("page Compte : une seule page, sans doublon", () => {
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
     // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
-    expect(titres).toEqual(["Profil", "Mes capacités", "Verrou", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect(titres).toEqual(["Profil", "Mes capacités", "Code d'accès", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
@@ -231,7 +231,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(val("duree")).toMatch(/^24\sh$/u);
     expect(val("ouvertures")).toBe("10"); // D42-90
     expect(val("places")).toBe("4");
-    expect(val("appels")).toBe("2 min par appel");
+    expect(val("appels")).toBe("2 min par appel, puis 30 min d'attente");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
     // Plus de compteurs retirés (D42-87) : ni données du jour, ni nouveaux salons par jour ou par mois.
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
@@ -249,7 +249,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
       ["Ouvertures au plus", "10", "10", "10"],
       ["Salons ouverts à la fois", "1", "5", "10"],
       ["Places par salon", "4", "10", "10"],
-      ["Appels audio et vidéo", "2 min par appel", "Sans limite", "Sans limite"],
+      ["Appels audio et vidéo", "2 min par appel, puis 30 min d'attente", "Sans limite", "Sans limite"],
     ]);
     expect(C.goDuCompte).not.toHaveBeenCalled();
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
@@ -331,7 +331,7 @@ describe("Verrou", () => {
     await attendre();
     expect(sec().getAttribute("data-lock-settings")).toBe("inactif");
     expect(sw(sec()).getAttribute("aria-checked")).toBe("false");
-    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou");
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès");
     // Codes différents, puis trop courts : erreurs seulement.
     await activer("2468", "2469");
     expect(texte()).toContain("Les deux codes ne sont pas les mêmes.");
@@ -352,7 +352,7 @@ describe("Verrou", () => {
     expect(pages.map((p) => sw(p).getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
     expect(document.querySelector("[data-lock-pages] legend")!.textContent).toBe("Protéger");
     // Ni phrase d'explication, ni code affiché.
-    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou Protéger Paramètres Salons Partages");
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès Protéger Paramètres Salons Partages");
     expect(document.body.innerHTML).not.toContain("2468");
     // « Partages » non protégé.
     sw(document.querySelector("[data-lock-page=partages]")!).click();
@@ -400,7 +400,7 @@ describe("Verrou", () => {
     document.querySelector<HTMLElement>("[data-lock-remove-ok]")!.click();
     await attendre();
     expect(V.verrou.statut).toBe("inactif");
-    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Verrou");
+    expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès");
   });
 });
 

@@ -8,6 +8,7 @@ import { b64u, unb64u } from "../engine/pure";
 import { JETONS_PAR_PAIEMENT } from "../transfer/api";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { lireEtat, type Net } from "./api";
+import { offreGardee } from "./disponibles";
 import { formulesDisponibles, GoManquants, jetonsRestantsLocal, JETONS_MAX_LOT, JETONS_PAR_LOT, prendreJeton, prendreJetons, reapprovisionner } from "./jetons";
 import { garder, garderJeton, lireJetons, nouvelId, tirerPass } from "./pass";
 
@@ -65,6 +66,19 @@ describe("D42-81 : état du pass, Go restants", () => {
     // Remise à neuf passée depuis la lecture : état périmé, rien n'est affiché.
     expect(await jetonsRestantsLocal(idb, "plus", new Date("2026-12-20T00:00:01Z"))).toBeNull();
     expect(lots).toEqual([]);
+  });
+
+  it("offreGardee (D42-91, cadran de la page Partages) : dernier état gardé seulement, aucune requête ; Pro avant Plus ; échue : rien", async () => {
+    const idb = fakeIndexedDB();
+    expect(await offreGardee(idb, MAINTENANT)).toBeNull();
+    await avecPass(idb);
+    expect(await offreGardee(idb, MAINTENANT)).toBeNull(); // état jamais lu ici : rien (et aucune lecture)
+    await formulesDisponibles(idb, serveur(100).n, MAINTENANT);
+    expect(await offreGardee(idb, MAINTENANT)).toBe("plus");
+    expect(await offreGardee(idb, new Date("2027-11-20T00:00:01Z"))).toBeNull(); // fin atteinte
+    await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "pro", jours: 30, moyen: "crypto", enAttente: false, cree: 1 });
+    await formulesDisponibles(idb, serveur(100, { offre: "pro" }).n, MAINTENANT);
+    expect(await offreGardee(idb, MAINTENANT)).toBe("pro");
   });
 });
 

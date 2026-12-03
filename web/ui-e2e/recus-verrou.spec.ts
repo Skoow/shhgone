@@ -35,7 +35,7 @@ const aller = (page: Page, chemin: string) =>
     dispatchEvent(new PopStateEvent("popstate"));
   }, chemin);
 
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
+async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -53,6 +53,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
+  return cle;
 }
 
 test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ; écran compact ; un seul déverrouillage ; captures 390×844", async ({ page, shh, browser }) => {
@@ -64,7 +65,7 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
   try {
     const p = await ctx.newPage();
     const requetes: string[] = [];
-    await inscrire(p, shh.origin, `Verr${r.slice(0, 3)}`);
+    const cle = await inscrire(p, shh.origin, `Verr${r.slice(0, 3)}`);
     await p.goto(sans.link);
     await openButton(p).click();
     await expect(contenu(p)).toBeVisible({ timeout: 30_000 });
@@ -88,9 +89,9 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
     await aller(p, "/account");
     const reglage = p.locator("[data-lock-settings]");
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
-    const inter = reglage.getByRole("switch", { name: "Verrou", exact: true });
+    const inter = reglage.getByRole("switch", { name: "Code d'accès", exact: true });
     await expect(inter).toHaveAttribute("aria-checked", "false");
-    await expect(reglage).toHaveText("Verrou");
+    await expect(reglage).toHaveText("Code d'accès");
     await photo("1-desactive");
 
     // --- Activer : cadre compact du code ; erreurs seulement -------------------------------------
@@ -104,7 +105,7 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
     await bouton(p, "Activer").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
     for (const pg of ["parametres", "salons", "partages"]) await expect(p.locator(`[data-lock-page=${pg}] [role=switch]`)).toHaveAttribute("aria-checked", "true");
-    expect((await reglage.innerText()).replace(/\s+/g, " ").trim()).toBe("Verrou Protéger Paramètres Salons Partages");
+    expect((await reglage.innerText()).replace(/\s+/g, " ").trim()).toBe("Code d'accès Protéger Paramètres Salons Partages");
     expect(await axe(p)).toEqual([]);
     await photo("3-pages");
     // Paramètres non protégé.
@@ -146,6 +147,52 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
 
     // Rien n'a été demandé au serveur pour le verrou (aucune route du verrou n'existe).
     expect(requetes.filter((u) => /lock|verrou/i.test(u))).toEqual([]);
+
+    // --- « Code oublié » (D42-91) : « Se déconnecter » (confirmé), reconnexion, code à refaire ---
+    await p.reload();
+    await aller(p, "/shares");
+    const ecran = p.locator("[data-lock-screen=partages]");
+    await expect(ecran).toBeVisible();
+    await ecran.getByRole("button", { name: "Code oublié ?", exact: true }).click();
+    await expect(ecran).toContainText("Se déconnecter ? À la reconnexion avec votre passkey, le code d'accès sera effacé : refaites-le dans Paramètres.");
+    await p.waitForTimeout(250);
+    await ecran.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await p.waitForTimeout(250);
+    await p.screenshot({ path: `${CAPTURES}/verrou-6-code-oublie-390.png` });
+    await ecran.locator("[data-lock-forgot]").getByRole("button", { name: "Se déconnecter", exact: true }).click();
+    await expect(p).toHaveURL(/\/account\/sign-in$/, { timeout: 30_000 });
+    // Rien du compte ni du code d'accès ne reste sur l'appareil.
+    expect(await p.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "shhdrop-partages"))).toEqual([]);
+    await bouton(p, "Se connecter avec une passkey").or(bouton(p, "Se connecter avec mon téléphone")).click();
+    const repli = p.locator("[data-repli]");
+    await expect(p.locator("[data-connecte]").or(repli)).toBeVisible({ timeout: 30_000 });
+    if (await repli.isVisible()) {
+      await champ(p, "Clé de récupération").fill(cle);
+      await bouton(p, "Ouvrir").click();
+      await expect(p.locator("[data-connecte]")).toBeVisible({ timeout: 30_000 });
+    }
+    await aller(p, "/account");
+    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
+    await expect(inter).toHaveAttribute("aria-checked", "false");
+    await aller(p, "/shares");
+    await expect(p.locator("[data-lock-screen]")).toHaveCount(0);
+    // Le reçu revient du coffre (la passkey prouve la personne) ; rien n'est caché.
+    await p.locator("[data-vue=recu]").click();
+    await expect(cartes(p)).toHaveCount(1, { timeout: 30_000 });
+
+    // --- Cadran de la page Partages (D42-91) : partages restants du jour (Gratuit) --------------
+    await p.locator("[data-vue=envoi]").click();
+    const cad = p.locator("[data-partages-cadran=partages]");
+    await expect(cad).toBeVisible();
+    await expect(cad.locator("[data-cadran-reste]")).toHaveText(/^[0-3]$/);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await axe(p)).toEqual([]);
+    await p.waitForTimeout(250);
+    await captureOf(p.locator("main"), { path: `${CAPTURES}/partages-cadran-390.png` });
+    await p.setViewportSize({ width: 320, height: 700 });
+    await expect(cad).toBeVisible();
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await captureOf(p.locator("main"), { path: `${CAPTURES}/partages-cadran-320.png` });
   } finally {
     await ctx.close();
   }

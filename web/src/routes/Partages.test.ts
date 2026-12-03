@@ -16,7 +16,7 @@ const SALON_G = "https://x.example/salon#s" + "s".repeat(43);
 const SALON_I = "https://x.example/salon#c" + "c".repeat(43);
 let svelte: typeof import("svelte");
 let app: Record<string, unknown> | null = null;
-const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn() }));
+const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), freeDayToday: vi.fn(async (): Promise<{ octets: number; creations: number | null } | null> => null) }));
 const copies: string[] = [];
 
 beforeEach(async () => {
@@ -24,6 +24,7 @@ beforeEach(async () => {
   vi.stubGlobal("indexedDB", fakeIndexedDB());
   net.destroyShare.mockReset().mockResolvedValue(undefined);
   net.shareStatus.mockReset();
+  net.freeDayToday.mockReset().mockResolvedValue(null);
   copies.length = 0;
   vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), ...net }));
   vi.doMock("../ui/clipboard", () => ({ copyText: async (s: string) => (copies.push(s), "copied") }));
@@ -265,6 +266,53 @@ describe("Partages", () => {
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
     expect(document.querySelector("[data-lock-bio]")).toBeNull();
+  });
+
+  it("« Code oublié » (D42-91) : propose « Se déconnecter » (confirmé) ; la déconnexion efface le code d'accès, puis la connexion", async () => {
+    const P = await import("../storage/partages.svelte");
+    const V = await import("../salon/verrou.svelte");
+    const { accountFlag } = await import("../app/account-flag.svelte");
+    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
+    const e = (x: string) => new TextEncoder().encode(x);
+    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
+    await P.memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
+    await V.chargerVerrou();
+    expect(await V.activer("2580", false)).toBe("ok");
+    V.verrouiller();
+    const logout = vi.fn(async () => P.quitterCompte());
+    accountFlag.logout = logout;
+    try {
+      await page("salon");
+      expect(document.querySelector("[data-lock-screen=salons]")).not.toBeNull();
+      await click(bouton(/^Code oublié \?$/));
+      expect(texte()).toContain("Se déconnecter ? À la reconnexion avec votre passkey, le code d'accès sera effacé : refaites-le dans Paramètres.");
+      // Rien n'est retiré avant la confirmation.
+      expect(logout).not.toHaveBeenCalled();
+      expect(V.verrou.statut).toBe("verrouille");
+      await click(bouton(/^Se déconnecter$/, document.querySelector("[data-lock-forgot]")!));
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(V.verrou.statut).toBe("inactif");
+      expect(await P.lireReglage(P.REGLAGE_VERROU)).toBeUndefined();
+      expect(location.pathname).toMatch(/\/account\/sign-in$/);
+      expect(document.querySelector("[data-lock-screen]")).toBeNull();
+    } finally {
+      accountFlag.logout = null;
+    }
+  });
+
+  it("cadran de la page Partages (D42-91) : partages restants du jour en Gratuit, comme la page d'envoi ; aucun sur Salons", async () => {
+    net.freeDayToday.mockResolvedValue({ octets: 0, creations: 2 });
+    await page();
+    const c = document.querySelector("[data-partages-cadran=partages]")!;
+    expect(c).not.toBeNull();
+    expect(c.querySelector("[role=meter]")!.getAttribute("aria-valuenow")).toBe("2");
+    expect(c.querySelector("[role=meter]")!.getAttribute("aria-valuemax")).toBe("3");
+    expect(net.freeDayToday).toHaveBeenCalledTimes(1);
+    if (app) void svelte.unmount(app);
+    document.body.innerHTML = "";
+    await page("salon");
+    expect(document.querySelector("[data-partages-cadran]")).toBeNull();
+    expect(net.freeDayToday).toHaveBeenCalledTimes(1);
   });
 
   it("Supprimer sans réseau : l'erreur est dite, l'état reste", async () => {

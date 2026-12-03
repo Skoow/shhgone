@@ -9,7 +9,7 @@
   import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { freeDayToday } from "../../../index";
-  import { CREATES_PER_DAY, PAID, SALONS, limitesDe, type Formule } from "../../../limits";
+  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CREATES_PER_DAY, PAID, SALONS, limitesDe, type Formule } from "../../../limits";
   import Cadran from "../../../ui/Cadran.svelte";
   import { cadranPartages, cadranSalons } from "../../../ui/capacites";
   import Section from "./Section.svelte";
@@ -64,7 +64,7 @@
     const h = Math.max(...limitesDe(f).ttlHours);
     return h >= 48 && h % 24 === 0 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang);
   };
-  const appels = (f: Formule) => (f === "free" ? t("offers.calls.libre") : t("offers.calls.illimite"));
+  const appels = (f: Formule) => (f === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.calls.illimite"));
   // Limites fixes de l'offre : pastilles. Places : celles du serveur (etat) dès qu'elles sont lues.
   const pastilles = $derived([
     { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },

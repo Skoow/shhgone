@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
@@ -31,6 +31,11 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     // 10 places au plus : sièges 0 à 9 (salon/api.ts), plafond technique du serveur.
     expect(/\tnbSieges\s*=\s*(\d+)/.exec(go("salon/salon.go"))?.[1]).toBe("10");
     for (const f of ["free", "plus", "pro"] as const) expect(SALONS[f].places).toBeLessThanOrEqual(10);
+  });
+  it("D42-91 : appel gratuit, minutes par appel puis minutes d'attente", () => {
+    const a = go("salon/appels.go");
+    expect(/AppelGratuitDuree\s*=\s*(\d+) \* time\.Minute/.exec(a)?.[1]).toBe(String(APPEL_GRATUIT_MIN));
+    expect(/AttenteGratuite\s*=\s*(\d+) \* time\.Minute/.exec(a)?.[1]).toBe(String(APPEL_ATTENTE_MIN));
   });
   it("essais de mot de passe", () => {
     expect(/maxAttempts\s*=\s*(\d+)/.exec(service)?.[1]).toBe(String(PW_TRIES));

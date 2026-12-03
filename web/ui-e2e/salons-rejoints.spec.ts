@@ -224,7 +224,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await pageB.goto(shh.origin + "/account");
     const reglage = pageB.locator("[data-lock-settings]");
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
-    await reglage.getByRole("switch", { name: "Verrou", exact: true }).click();
+    await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
     await pageB.locator("input[data-lock-new]").fill("2580");
     await pageB.locator("input[data-lock-new2]").fill("2581");
     await pageB.locator("[data-lock-save]").click();
@@ -258,7 +258,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
       history.pushState(null, "", "/account");
       dispatchEvent(new PopStateEvent("popstate"));
     });
-    await reglage.getByRole("switch", { name: "Verrou", exact: true }).click();
+    await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
     await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("2580");
     await pageB.locator("[data-lock-remove-ok]").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif", { timeout: 30_000 });

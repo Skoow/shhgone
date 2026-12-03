@@ -19,7 +19,7 @@ import { destroyShare, watchShares } from "../index";
 import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
 import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, estSalon, fragmentInvitation, fragmentRecu, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
-import { cleListe, poserActif, verrouActif } from "./verrou-cle";
+import { cleListe, oublierVerrou, poserActif, verrouActif } from "./verrou-cle";
 import { lireEtat, ouvrirEntree, protege, scellerEntree } from "./verrou";
 
 /** Nom du réglage du verrou de « Mes salons » dans la base (D42-70, verrou.ts). */
@@ -145,11 +145,14 @@ export async function passerAuCompte(): Promise<void> {
 /**
  * « Se déconnecter », session échue ou fermée ailleurs : tout ce qui appartient au compte part de
  * l'appareil (base du compte entière : partages, salons, verrou) ; la liste repart vide, sans compte.
+ * Le code d'accès (D42-91) part avec la base, et de la mémoire (oublierVerrou) : à refaire après
+ * la reconnexion avec la passkey.
  */
 export async function quitterCompte(): Promise<void> {
   relect?.arreter();
   relect = undefined;
   ouverture = undefined;
+  oublierVerrou();
   await backendDe("compte")?.drop().catch(() => undefined);
   await backendDe("onglet")?.drop().catch(() => undefined);
   if (mesPartages.mode !== "onglet") await basculer("onglet");
@@ -460,46 +463,6 @@ export async function reecrireSalons(): Promise<void> {
   if (!s || s === "absent") return;
   for (const p of await s.liste()) if (estSalon(p)) await s.modifier(p.id, {});
   await recharger(s).catch(() => undefined);
-}
-
-/**
- * « Code oublié » (D42-70) : les salons rejoints partent de cet appareil (et du compte) ; les
- * salons créés restent, sans retour ni nom (le lien de gestion y ramène). Rend le nombre retiré.
- */
-export async function oublierSalonsRejoints(): Promise<number> {
-  const s = await lireSansCreer();
-  if (!s || s === "absent") return 0;
-  let n = 0;
-  for (const p of await s.liste()) {
-    if (p.sorte === "rejoint") {
-      await s.retirer(p.id).catch(() => undefined);
-      signaler({ sorte: "retrait", partage: p });
-      n++;
-    } else if (p.sorte === "salon" && (p.retour || p.scelle)) {
-      const q = await s.modifier(p.id, { retour: null, nom: "" }).catch(() => null);
-      if (q) signaler({ sorte: "maj", partage: q });
-    }
-  }
-  await recharger(s).catch(() => undefined);
-  return n;
-}
-
-/**
- * « Code oublié » avec « Reçus » verrouillés (D42-79) : les partages reçus partent de cet appareil
- * (et du compte). Rend le nombre retiré.
- */
-export async function oublierRecus(): Promise<number> {
-  const s = await lireSansCreer();
-  if (!s || s === "absent") return 0;
-  let n = 0;
-  for (const p of await s.liste()) {
-    if (p.sorte !== "recu") continue;
-    await s.retirer(p.id).catch(() => undefined);
-    signaler({ sorte: "retrait", partage: p });
-    n++;
-  }
-  await recharger(s).catch(() => undefined);
-  return n;
 }
 
 /** Relit la liste (verrou ouvert ou fermé : retours et noms visibles ou non). */

@@ -132,8 +132,8 @@ describe("Home (UI §9.1)", () => {
     expect(norm(card("plus").querySelectorAll(".dv")[0]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);
     expect(norm(card("free").querySelectorAll(".dv")[0]!.textContent)).toBe("3 partages par jour");
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
-    // Appels (D42-66) : 2 min par appel en gratuit, sans limite avec Plus et Pro.
-    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel");
+    // Appels (D42-66, D42-91) : 2 min par appel en gratuit, puis 30 min d'attente ; sans limite avec Plus et Pro.
+    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel, puis 30 min d'attente");
     for (const x of ["plus", "pro"]) expect(norm(card(x).querySelector("[data-calls] .dv")!.textContent)).toBe("Sans limite");
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement
