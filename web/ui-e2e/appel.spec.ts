@@ -237,8 +237,8 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
-  // Salon gardé d'office dans « Mes salons » (D42-30, D42-33) : plus de lien de gestion affiché.
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Mes salons");
+  // Salon gardé d'office dans « Salons » (D42-30, D42-33) : plus de lien de gestion affiché.
+  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   const lien =(await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();

@@ -46,8 +46,8 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   await expect(foot.getByText("Produit", { exact: true })).toHaveCount(0);
   // Plus de « Téléchargements » (page retirée, D42-33).
   await expect(foot.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
-  // Plus d'« Envoyer », de « Mes partages » ni de « Salon » dans le pied : le logo, l'en-tête et le menu y mènent.
-  for (const l of ["Envoyer", "Mes partages"]) await expect(foot.getByRole("link", { name: new RegExp(`^${l}$`) })).toHaveCount(0);
+  // Plus d'« Envoyer », de « Partages » ni de « Salon » dans le pied : le logo, l'en-tête et le menu y mènent.
+  for (const l of ["Envoyer", "Partages"]) await expect(foot.getByRole("link", { name: new RegExp(`^${l}$`) })).toHaveCount(0);
   await expect(foot.getByText(/^Salon/)).toHaveCount(0);
   // Phrase de l'hébergeur de la démo : dans la démo seulement.
   await expect(foot.locator("[data-demo-host]")).toHaveCount(0);

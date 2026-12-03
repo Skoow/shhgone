@@ -99,15 +99,16 @@ describe("règles de sources", () => {
     expect(offenders(/shhdrop-history|shhdrop-telechargements/, (r) => r !== "storage/ancien-historique.ts")).toEqual([]);
     expect(offenders(/\bIDB(?:Factory|Database|ObjectStore|Transaction)\b/, (r) => !r.startsWith("storage/") && !r.startsWith("account/") && !r.startsWith("paiement/") && r !== "salon/preuve.ts")).toEqual([]);
   });
-  // Spec §33, D42-30 : exception écrite, « Mes partages » (partages envoyés et salons créés,
+  // Spec §33, D42-30 : exception écrite, « Partages » (partages envoyés et salons créés,
   // gardés d'office). Seul storage/partages.svelte.ts lit `indexedDB` (base `shhdrop-partages`,
-  // chiffrée par storage/partages.ts) ; jamais localStorage, sessionStorage ni cookie. Liste
+  // chiffrée par storage/partages.ts) ; sans compte (D42-73), la liste vit dans sessionStorage
+  // (même chiffrement, effacée à la fermeture de l'onglet) ; jamais localStorage ni cookie. Liste
   // fermée des champs d'une entrée : lien de gestion et, pour un salon, d'invitation ; jamais le
   // lien de partage (K_lien d'un envoi), un mot de passe, un nom d'élément ni un contenu.
-  it("Mes partages : indexedDB lu par storage/partages.svelte.ts seulement, liste fermée des champs, ni mot de passe ni lien de partage", () => {
+  it("Partages : indexedDB lu par storage/partages.svelte.ts seulement, liste fermée des champs, ni mot de passe ni lien de partage", () => {
     const live = files.find((f) => f.rel === "storage/partages.svelte.ts")!;
     expect(live.text).toMatch(/indexedDB/);
-    expect(live.text).not.toMatch(/localStorage|document\.cookie|sessionStorage/);
+    expect(live.text).not.toMatch(/localStorage|document\.cookie/);
     expect(offenders(/shhdrop-partages/, (r) => r !== "storage/partages.ts")).toEqual([]);
     const store = files.find((f) => f.rel === "storage/partages.ts")!.text;
     expect(store).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket/);
@@ -213,7 +214,7 @@ describe("règles de sources", () => {
   });
   // Les écrans ne voient du compte que son état (account/session.svelte.ts), et seulement derrière
   // le drapeau de construction __COMPTES__ (faux par défaut : aucun code du compte dans le site).
-  it("verrou de Mes salons : seulement account/webauthn, jamais le reste du compte (D42-70)", () => {
+  it("verrou de Salons : seulement account/webauthn, jamais le reste du compte (D42-70)", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
     const v = files.find((f) => f.rel === "salon/verrou.svelte.ts")!;
     expect([...v.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["webauthn"]);
@@ -221,7 +222,7 @@ describe("règles de sources", () => {
   });
   it("compte : les écrans n'importent que account/session.svelte, et tout import du compte est derrière __COMPTES__", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
-    // Exception écrite (D42-70) : le verrou de « Mes salons » crée et utilise une passkey PUREMENT
+    // Exception écrite (D42-70) : le verrou de « Salons » crée et utilise une passkey PUREMENT
     // LOCALE (Face ID, empreinte) par account/webauthn.ts, sans compte ni serveur.
     for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
@@ -259,8 +260,8 @@ describe("règles de sources", () => {
   });
   // ui/section.ts : identifiant de section de l'accueil (lettres, chiffres, tirets), le temps
   // d'un rechargement ; rien de secret.
-  it("sessionStorage seulement dans session/open-grant.ts et ui/section.ts", () =>
-    expect(offenders(/sessionStorage/, (r) => r !== "session/open-grant.ts" && r !== "ui/section.ts")).toEqual([]));
+  it("sessionStorage seulement dans session/open-grant.ts, ui/section.ts et storage/partages.svelte.ts (partages sans compte, D42-73)", () =>
+    expect(offenders(/sessionStorage/, (r) => r !== "session/open-grant.ts" && r !== "ui/section.ts" && r !== "storage/partages.svelte.ts")).toEqual([]));
   it("pas de console.log", () => expect(offenders(/console\.log/)).toEqual([]));
   // Exception démo (UI §14.3) : le faux serveur de la démo garde son état (ce que garderait le
   // vrai serveur : empreintes, segments chiffrés) en IndexedDB, rangé par onglet (identifiant

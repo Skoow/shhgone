@@ -1,4 +1,4 @@
-// Verrou de « Mes salons » (D42-70), partie pure : enveloppe de K_L par la clé du code, mauvais
+// Verrou de « Salons » (D42-70), partie pure : enveloppe de K_L par la clé du code, mauvais
 // code, limite d'essais (5 libres puis 30 s, 1 min, 5 min, 15 min, 1 h), échec écrit avant le
 // calcul, seconde enveloppe par la sortie PRF d'une passkey locale, scellé des entrées. Les
 // dérivations du moteur sont remplacées par SHA-256 de WebCrypto (prouvées à part :
@@ -29,7 +29,7 @@ async function memeCle(a: CryptoKey, b: CryptoKey) {
   expect(await ouvrirEntree(b, s)).toEqual(clair);
 }
 
-describe("verrou de Mes salons", () => {
+describe("verrou de Salons", () => {
   it("activation : K_L enveloppée par la clé du code ; rien de secret dans l'état ; le bon code rouvre la même K_L", async () => {
     const { etat, cle, brut } = await creerVerrou("0427", D);
     expect(brut).toHaveLength(32);

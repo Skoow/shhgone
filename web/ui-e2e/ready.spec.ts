@@ -17,7 +17,7 @@ async function toReady(page: Page, context: BrowserContext, origin: string, text
   await protectOn(page); // D42-28 : mot de passe désactivé par défaut
   await sendButton(page).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
-  // La gestion est gardée dans Mes partages (IndexedDB, chiffrement) peu après l'affichage : tant
+  // La gestion est gardée dans Partages (IndexedDB, chiffrement) peu après l'affichage : tant
   // que ce n'est pas fait, la garde de sortie l'attend encore. Attendre cet état (et non un délai) :
   // sous charge (série complète, téléphone), un test qui copiait tout puis vérifiait la garde
   // tombait avant la fin de l'écriture.
@@ -73,12 +73,13 @@ test.describe("fr-FR", () => {
     await expect(pwCard(page).locator("[data-masked]")).toHaveCount(1);
     await expect(pwCard(page).locator("[data-reveal]")).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("[data-ready-left]")).toHaveText(/^\(dans \d+\u202f(h|min)\)$/);
-    // D42-30 : gardé d'office dans « Mes partages » ; plus de lien de gestion affiché ni d'interrupteur.
+    // D42-30 : gardé d'office dans « Partages » ; plus de lien de gestion affiché ni d'interrupteur.
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
     await expect(page.locator("[data-manage]")).toHaveCount(0);
-    await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Mes partages.");
+    await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Partages.");
     await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
-    await expect(page.locator("[data-kept-device]")).toContainText("effacer les données du site fait perdre sa gestion");
+    // Sans compte (D42-73, D42-74) : la liste s'efface à la fermeture du navigateur ; lien de suppression à part.
+    await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste s'efface à la fermeture du navigateur");
     // Plus d'avertissement « par un autre moyen ».
     await expect(page.locator(".ready").getByText("autre moyen", { exact: false })).toHaveCount(0);
 

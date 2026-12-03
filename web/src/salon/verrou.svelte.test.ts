@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Verrou de « Mes salons » (D42-70), écran et stockage ensemble (base de « Mes partages » sur un
+// Verrou de « Salons » (D42-70), écran et stockage ensemble (base de « Partages » sur un
 // IndexedDB simulé) : activer, retour d'un clic caché une fois verrouillé, mauvais code, bon code,
 // reverrouillage après 5 min onglet caché, Face ID par une passkey simulée (sortie PRF jamais
 // gardée, cérémonie refusée : verrou mis sans Face ID, jamais proposé sur ordinateur),
@@ -39,6 +39,8 @@ const passkey = {
 async function monter(mobile = true) {
   V = await import("./verrou.svelte");
   P = await import("../storage/partages.svelte");
+  // Liste des salons : seulement avec un compte (D42-73).
+  await P.passerAuCompte();
   V.configurerVerrou({ derivations: D, passkey, maintenant: () => now, mobile: () => mobile });
   await V.chargerVerrou();
 }
@@ -59,7 +61,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("verrou de Mes salons", () => {
+describe("verrou de Salons", () => {
   it("désactivé par défaut : rien n'est créé, le retour d'un clic marche", async () => {
     await monter();
     expect(V.verrou.statut).toBe("inactif");

@@ -459,7 +459,7 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     "smile",
     // Menu d'un message du salon.
     "ellipsis-vertical", "reply",
-    // Mes salons : admin (D42-69), Face ID du verrou (D42-70).
+    // Salons : admin (D42-69), Face ID du verrou (D42-70).
     "crown", "scan-face",
   ];
   const pascal = (s: string) =>

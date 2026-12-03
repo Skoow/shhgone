@@ -1,4 +1,4 @@
-// « Mes partages » (spec §33, D42-30) : entrées chiffrées sur l'appareil (AES-256-GCM, clé non
+// « Partages » (spec §33, D42-30) : entrées chiffrées sur l'appareil (AES-256-GCM, clé non
 // extractible), liste fermée des champs (jamais le lien de partage ni le mot de passe), tri,
 // échéance vue sans requête, retrait 7 jours après la fin, stockage refusé → null.
 import { describe, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ function dump(m: Map<string, Map<string, Map<IDBValidKey, unknown>>>): string {
   return out.join("\n");
 }
 
-describe("Mes partages : stockage chiffré", () => {
+describe("Partages : stockage chiffré", () => {
   it("ajout puis lecture ; rien en clair sur disque (ni lien de gestion, ni nom, ni taille)", async () => {
     const idb = fakeIndexedDB();
     const persist = vi.fn(async () => true);

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-// « Mes partages » (/shares) et « Mes salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
+// « Partages » (/shares) et « Salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
 // 28 novembre) : vide (sans rien créer sur l'appareil), sous-titre « ce que vous avez créé »,
 // onglets « En cours (n) » / « Terminés (n) », lignes (étiquette En cours / Terminé, « Se termine
 // le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
 // de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
 // salon (« Gérer le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
-// (D42-69), verrou de Mes salons (D42-70) ; stockage refusé dit à l'écran.
+// (D42-69), verrou de Salons (D42-70) ; stockage refusé dit à l'écran.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 
@@ -29,6 +29,9 @@ beforeEach(async () => {
   vi.doMock("../ui/clipboard", () => ({ copyText: async (s: string) => (copies.push(s), "copied") }));
   svelte = await import("svelte");
   (await import("../i18n/i18n.svelte")).setLang("fr");
+  // Avec un compte ouvert (D42-73) ; « sans compte » : describe plus bas.
+  sessionStorage.clear();
+  await (await import("../storage/partages.svelte")).passerAuCompte();
 });
 afterEach(() => {
   if (app) void svelte.unmount(app);
@@ -61,11 +64,11 @@ const jourHeure = (ms: number) => {
 };
 const onglet = (o: "on" | "off") => click(document.querySelector<HTMLElement>(`[data-tab=${o}]`)!);
 
-describe("Mes partages", () => {
+describe("Partages", () => {
   it("vide : sous-titre (ce que vous avez envoyé), titre et icône sur la même ligne, aucun second lien d'envoi, plus de phrase du bas ; aucune base créée", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     await page();
-    expect(document.querySelector("h1")!.textContent).toBe("Mes partages");
+    expect(document.querySelector("h1")!.textContent).toBe("Partages");
     expect(texte()).toContain("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
@@ -83,7 +86,7 @@ describe("Mes partages", () => {
     expect([...idb.raw().keys()]).toEqual([]);
   });
 
-  it("une page par sorte : les salons ne sont jamais dans Mes partages, ni les envois dans Mes salons", async () => {
+  it("une page par sorte : les salons ne sont jamais dans Partages, ni les envois dans Salons", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Devis" });
@@ -93,8 +96,8 @@ describe("Mes partages", () => {
     svelte.unmount(app!);
     app = null;
     await page("salon");
-    expect(document.querySelector("h1")!.textContent).toBe("Mes salons");
-    expect(texte()).toContain("Les salons que vous avez créés et ceux où vous êtes entré.");
+    expect(document.querySelector("h1")!.textContent).toBe("Salons");
+    expect(texte()).toContain("Les salons que vous avez créés et ceux où vous êtes entré, avec votre compte.");
     expect(cartes().map((c) => c.getAttribute("data-sorte"))).toEqual(["salon"]);
   });
 
@@ -193,7 +196,7 @@ describe("Mes partages", () => {
     expect(net.destroyShare).not.toHaveBeenCalled();
   });
 
-  it("Mes salons : « Gérer le salon » (page du créateur), « Copier l'invitation », étiquette et date de fin", async () => {
+  it("Salons : « Gérer le salon » (page du créateur), « Copier l'invitation », étiquette et date de fin", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const echeance = now + 24 * 3600_000;
@@ -216,7 +219,7 @@ describe("Mes partages", () => {
     expect(document.querySelector<HTMLAnchorElement>("[data-shares-page=salon] .ph a, [data-shares-page=salon] header a")).toBeNull();
   });
 
-  it("Mes salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion ; verrou (D42-70) : liste cachée", async () => {
+  it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion ; verrou (D42-70) : liste cachée", async () => {
     const { memoriserSalon, garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const retour = { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 };
@@ -243,10 +246,10 @@ describe("Mes partages", () => {
     const admin = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
     expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
     // Verrou : réglage présent, désactivé par défaut.
-    expect(document.querySelector("[data-lock-row=inactif]")!.textContent).toContain("Verrouiller Mes salons");
+    expect(document.querySelector("[data-lock-row=inactif]")!.textContent).toContain("Verrouiller la liste des salons");
   });
 
-  it("Mes salons verrouillé : ni liste, ni onglets, ni retour ; écran du code", async () => {
+  it("Salons verrouillé : ni liste, ni onglets, ni retour ; écran du code", async () => {
     const { memoriserSalon } = await import("../storage/partages.svelte");
     const V = await import("../salon/verrou.svelte");
     const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
@@ -280,5 +283,40 @@ describe("Mes partages", () => {
     vi.stubGlobal("indexedDB", undefined);
     await page();
     expect(document.querySelector("[data-shares-unavailable]")).not.toBeNull();
+  });
+});
+
+// D42-73 (3 décembre) : sans compte, aucune liste de salons ; la liste des partages vit dans l'onglet.
+describe("sans compte", () => {
+  beforeEach(async () => {
+    const P = await import("../storage/partages.svelte");
+    await P.quitterCompte();
+  });
+  it("Partages : la ligne honnête, et le partage gardé dans l'onglet seulement (rien dans IndexedDB)", async () => {
+    const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
+    const { garderPartage, memoriserSalon } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Devis" });
+    // Un salon n'est jamais gardé sans compte.
+    expect(await garderPartage({ sorte: "salon", gestion: SALON_G, invitation: SALON_I, creeLe: now, echeance: now + 3600_000 })).toBeNull();
+    await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
+    await page();
+    expect(document.querySelector("h1")!.textContent).toBe("Partages");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
+    expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
+    // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
+    expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);
+    // Le contenu de l'onglet est chiffré : ni le lien de gestion ni le nom en clair.
+    expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/Devis|#m/);
+  });
+  it("Salons : aucune liste ; la page invite à se connecter", async () => {
+    await page("salon");
+    expect(document.querySelector("h1")!.textContent).toBe("Salons");
+    const e = document.querySelector("[data-rooms-signin]")!;
+    expect(e.textContent).toContain("Connectez-vous pour retrouver vos salons");
+    expect(e.querySelector<HTMLAnchorElement>("[data-rooms-signin-link]")!.getAttribute("href")).toBe("/account/sign-in");
+    expect(document.querySelector("[data-lock-row]")).toBeNull();
+    expect(cartes()).toEqual([]);
   });
 });

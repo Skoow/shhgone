@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// « Salon prêt » et « Mes partages » (spec §33, D42-30) : le salon est gardé d'office (lien de
+// « Salon prêt » et « Partages » (spec §33, D42-30) : le salon est gardé d'office (lien de
 // gestion et lien d'invitation, jamais le mot de passe) ; l'écran dit seulement « Retrouvez ce
-// salon dans Mes partages ». L'appareil ne peut rien garder : le lien de gestion est montré
+// salon dans Partages ». L'appareil ne peut rien garder : le lien de gestion est montré
 // d'emblée, avec l'avertissement, pour être gardé à la main.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
@@ -33,19 +33,20 @@ afterEach(() => {
   configurerPartages(undefined);
 });
 
-describe("Salon prêt : Mes partages", () => {
-  it("gardé : « Retrouvez ce salon dans Mes salons » (nouvel onglet), aucun lien de gestion affiché ; l'entrée n'a ni mot de passe", async () => {
+describe("Salon prêt : Salons", () => {
+  it("gardé : « Retrouvez ce salon dans Salons » (nouvel onglet), aucun lien de gestion affiché ; l'entrée n'a ni mot de passe", async () => {
     configurerPartages(memoryBackend());
     await montrer();
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.querySelector("[data-places]")!.textContent).toBe("Jusqu'à 4\u202fpersonnes, vous compris.");
     expect(document.body.textContent).not.toContain(GESTION);
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent).toContain("Retrouvez ce salon dans Mes salons");
+    expect(k.textContent).toContain("Retrouvez ce salon dans Salons");
     const a = k.querySelector<HTMLAnchorElement>("a[data-shares-link]")!;
     expect(a.getAttribute("href")).toBe("/rooms");
     expect(a.target).toBe("_blank");
-    expect(k.textContent).toContain(fr["ready.kept.device"]);
+    // Salons : seulement avec un compte (D42-73) ; plus de phrase « sans compte ».
+    expect(document.querySelector("[data-kept-device]")).toBeNull();
     const [p] = await tousLesPartages();
     expect(p).toMatchObject({ sorte: "salon", gestion: GESTION, invitation: LIEN, origine: "local" });
     expect(JSON.stringify(p)).not.toContain(MDP);

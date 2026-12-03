@@ -129,8 +129,8 @@ describe("dictionnaires", () => {
       "account.delete.done": "Compte supprimé.",
       // 2 décembre (D42-65) : deux étapes, un seul bouton de confirmation.
       "account.delete.confirm": "Confirmer la suppression de mon compte",
-      "shares.title": "Mes partages",
-      "rooms.title": "Mes salons",
+      "shares.title": "Partages",
+      "rooms.title": "Salons",
       "shares.sub": "Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.",
       "shares.destroy": "Supprimer le partage",
       "shares.remove": "Retirer de la liste",
@@ -383,7 +383,7 @@ describe("annonces", () => {
 });
 
 describe("décompte et échéance (deux lignes, date et heure exactes puis décompte)", () => {
-  it("formatEcart (Mes partages, Mes salons) : arrondi vers le bas à la minute ; heures, puis jours", async () => {
+  it("formatEcart (Partages, Salons) : arrondi vers le bas à la minute ; heures, puis jours", async () => {
     const { formatEcart } = await import("./format");
     const f = "\u202f", e = "\u00a0";
     expect(formatEcart(59_999, "fr")).toBe("moins d'une minute");

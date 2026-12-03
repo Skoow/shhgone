@@ -100,7 +100,7 @@ test("finition : envoi, ouverture, contenu, suivi", async ({ page, shh, isMobile
   await m.goto(sent.manage);
   await expect(m.getByRole("heading", { name: "Suivi du partage" })).toBeVisible({ timeout: 20_000 });
   await shot(m, isMobile, "suivi");
-  await m.getByRole("button", { name: "Supprimer maintenant" }).click();
+  await m.getByRole("button", { name: "Supprimer ce partage" }).click();
   await shot(m, isMobile, "suivi-confirmer");
   await m.getByRole("button", { name: "Supprimer", exact: true }).click();
   await expect(m.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });

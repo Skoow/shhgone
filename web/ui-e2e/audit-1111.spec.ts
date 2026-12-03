@@ -129,7 +129,7 @@ test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune
   test.setTimeout(90_000);
   await page.goto(shh.origin + "/");
   // M18 (règle) : visible dès deux onglets utiles ; sans compte, aucun onglet : pas de barre, le
-  // menu ☰ la remplace (Mes partages y est).
+  // menu ☰ la remplace (Partages y est).
   await expect(page.getByRole("navigation", { name: "Navigation principale" })).toHaveCount(0);
   await shot(page, "m18-accueil-onglets", isMobile);
   await addText(page, "Le code de la porte est 4471.");

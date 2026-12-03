@@ -621,7 +621,7 @@ describe("coffres", () => {
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
   });
 
-  // Mes partages (spec §33, D42-30) : fusion de l'appareil et du coffre privé à l'ouverture ;
+  // Partages (spec §33, D42-30) : fusion de l'appareil et du coffre privé à l'ouverture ;
   // `recus` et `rejoints` (plus gardés) vidés ; ajout ou retrait ici : écriture différée ;
   // déconnexion : les entrées venues du compte quittent l'appareil, celles créées ici restent.
   // Rappel des 6 mois (28 novembre) : un compte créé maintenant porte le mois de la clé notée ; un
@@ -640,8 +640,9 @@ describe("coffres", () => {
     expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 3)).cleVerifiee).toBe(C.moisDe(Date.now()));
   });
 
-  it("Mes partages : fusion à l'ouverture, recus et rejoints vidés, pass gardé ; écriture différée ; déconnexion", async () => {
-    configurerPartages(memoryBackend());
+  it("Partages : fusion à l'ouverture, recus et rejoints vidés, pass gardé ; écriture différée ; déconnexion", async () => {
+    // Sans compte d'abord (D42-73) : le partage vit dans l'onglet, puis passe dans le compte.
+    configurerPartages(memoryBackend(), { mode: "onglet" });
     let planifie: (() => void) | null = null;
     C.configurerCompte({ planifier: (_ms, f) => ((planifie = f), () => (planifie = null)) });
     try {
@@ -680,10 +681,18 @@ describe("coffres", () => {
       planifie!();
       await vi.waitFor(() => expect(c.coffres.prive.gen).toBe(4));
       expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 4)).envois.map((v) => v.gestion)).toEqual([ici]);
-      // Déconnexion : l'entrée locale reste.
+      // Un partage envoyé juste avant de se déconnecter : son écriture différée part tout de suite
+      // (l'appareil efface ensuite les listes du compte, D42-73).
+      const dernier = "https://shh.test/s#m" + "D".repeat(43);
+      await garderPartage({ sorte: "envoi", gestion: dernier, creeLe: Date.now(), echeance: tard, ouverturesMax: 1, taille: 5, elements: 1 });
+      expect(c.coffres.prive.gen).toBe(4);
+      // Déconnexion (D42-73) : rien du compte ne reste sur l'appareil, même les entrées créées ici
+      // (elles sont dans le coffre et reviendront à la connexion).
       await C.seDeconnecter();
+      expect(c.coffres.prive.gen).toBe(5);
+      expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 5)).envois.map((v) => v.gestion).sort()).toEqual([dernier, ici].sort());
       expect(accountFlag.connected).toBe(false);
-      expect((await tousLesPartages()).map((p) => p.gestion)).toEqual([ici]);
+      expect(await tousLesPartages()).toEqual([]);
     } finally {
       configurerPartages(undefined);
       C.configurerCompte({ planifier: (ms, f) => {

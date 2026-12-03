@@ -25,9 +25,9 @@ describe("match", () => {
     // Page d'envoi vide (retours DROP) : « Commencer » y mène ; un « # » n'y ouvre rien.
     expect(match("/send")).toEqual({ name: "envoyer" });
     expect(match("/send", `#${KEY}`)).toEqual({ name: "envoyer" });
-    // « Mes partages » (spec §33, D42-30).
+    // « Partages » (spec §33, D42-30).
     expect(match("/shares")).toEqual({ name: "envois" });
-    // Page « Téléchargements » retirée (D42-33) : introuvable ; « Mes salons » seulement avec les salons.
+    // Page « Téléchargements » retirée (D42-33) : introuvable ; « Salons » seulement avec les salons.
     expect(match("/downloads")).toEqual({ name: "notfound" });
     expect(match("/rooms", "", "/", false, true, true)).toEqual({ name: "salons" });
     expect(match("/rooms", "", "/", false, true, false)).toEqual({ name: "notfound" });

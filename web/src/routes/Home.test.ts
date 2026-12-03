@@ -113,7 +113,7 @@ describe("Home (UI §9.1)", () => {
     // « Comment ça marche » : titre centré au-dessus de l'infographie, à toutes les largeurs.
     expect(document.querySelector("#comment > .head")!.classList.contains("centre")).toBe(true);
     // Questions : seulement ce qui n'est dit nulle part ailleurs sur la page.
-    expect([...document.querySelectorAll("#faq details")].map((d) => d.id)).toEqual(["faq-lost", "faq-copy"]); // sans __COMPTES__ (tests) : pas la question du compte
+    expect([...document.querySelectorAll("#faq details")].map((d) => d.id)).toEqual(["faq-lost", "faq-copy", "faq-liste"]); // sans __COMPTES__ (tests) : pas la question du compte
     expect(document.getElementById("serveur")!.querySelector("h2")!.id).toBe("priv-title");
     for (const c of [...document.querySelectorAll("[data-priv-card]")]) expect(c.querySelector(".tile-ic svg")).not.toBeNull();
 
@@ -131,7 +131,7 @@ describe("Home (UI §9.1)", () => {
     // Appels (D42-66) : 2 min par appel en gratuit, sans limite avec Plus et Pro.
     expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel");
     for (const x of ["plus", "pro"]) expect(norm(card(x).querySelector("[data-calls] .dv")!.textContent)).toBe("Sans limite");
-    expect(document.querySelectorAll("details[name=faq]")).toHaveLength(2);
+    expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement
   });
 

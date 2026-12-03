@@ -159,19 +159,20 @@ test("ouverture non dernière : ni « Détruire » ni « Terminer » ; « Ce lie
   expect((await fetchMeta(sent.link, shh.origin)).opensLeft).toBe(2);
 });
 
-test("gestion (#m…) : état, ouvertures, Supprimer maintenant → « Supprimé » ; captures", async ({ page, shh, browser }) => {
+test("gestion (#m…) : carte (état, fin, ouvertures), Supprimer ce partage → « Supprimé » ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const sent = await opened(browser, shh.origin, 3);
   await page.goto(sent.manage);
   await expect(page.getByRole("heading", { name: "Suivi du partage" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
-  await expect(page.getByText(/^Ouvert 0 \/ 3$/)).toBeVisible();
-  await expect(page.locator("[data-deadline]")).toContainText(/^Se termine le \d+\s\S+ à \d+\sh\s\d{2}/);
-  await expect(page.locator("[data-rim-offset]")).toHaveAttribute("data-notches", "3");
+  // Carte au visuel de « Partages » (D42-74).
+  await expect(page.locator("[data-opens]")).toHaveText("Ouvert 0 / 3");
+  await expect(page.locator("[data-share-tag]")).toHaveText("En cours");
+  await expect(page.locator("[data-share-end]")).toContainText(/^Se termine le \d+\s\S+ à \d+\sh\s\d{2}/);
   await settle(page);
   expect(await axe(page)).toEqual([]);
   await capture(page, "manage");
-  await page.getByRole("button", { name: "Supprimer maintenant" }).click();
+  await page.getByRole("button", { name: "Supprimer ce partage" }).click();
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });
   await expect(fetchMeta(sent.link, shh.origin)).rejects.toBeInstanceOf(NotFoundError);

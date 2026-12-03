@@ -97,7 +97,7 @@ function passkeyDuNavigateur(): PasskeyLocale {
     async creer(sel) {
       const c = await creer({
         rp: { name: "Shhgone", id: rp() },
-        user: { id: alea(16), name: "Mes salons", displayName: "Mes salons" },
+        user: { id: alea(16), name: "Salons", displayName: "Salons" },
         challenge: alea(32),
         pubKeyCredParams: [
           { type: "public-key", alg: -7 },

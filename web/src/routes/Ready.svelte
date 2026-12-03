@@ -4,8 +4,10 @@
   // (masqué à l'arrivée), chacun avec sa copie ; ordinateur : l'échéance et la gestion dans une
   // colonne à droite (audit design, lot 2) ; puis « Partager » (feuille : envoyer vers une app, copier le lien et le mot
   // de passe, QR code du lien et du mot de passe, D41-29) et « Copier le lien et le mot de
-  // passe » ; la gestion gardée d'office dans « Mes partages » (D42-30 : plus de lien de gestion
-  // affiché, sauf si l'appareil ne peut rien garder) ; Supprimer ce partage ; « Nouveau partage », discret (rien
+  // passe » ; la gestion gardée d'office dans « Partages » (D42-30 : plus de lien de gestion
+  // affiché, sauf si l'appareil ne peut rien garder) ; « Copier le lien de suppression » (D42-74,
+  // amende D42-30 : bouton discret à part, jamais dans Partager ni dans la copie du lien, mis en
+  // avant sans compte, la liste s'effaçant à la fermeture du navigateur) ; Supprimer ce partage ; « Nouveau partage », discret (rien
   // à valider : le lien marche déjà ; confirmation seulement tant que le lien et le mot de passe
   // n'ont pas été copiés, ready-copies.ts). Les valeurs ne viennent que des props (Copier lit l'état, jamais le
   // DOM) ; rien n'est écrit dans la console, le titre, l'URL ou un stockage. Sans mot de passe
@@ -13,9 +15,8 @@
   // Partager et QR du lien seul), et la phrase « quiconque a ce lien peut ouvrir ».
   import { tick, untrack } from "svelte";
   import { getDemo } from "../app/demo-hooks";
-  import { accountFlag } from "../app/account-flag.svelte";
   import { followLink, href } from "../app/router.svelte";
-  import { garderPartage, noterDetruit } from "../storage/partages.svelte";
+  import { garderPartage, mesPartages, noterDetruit } from "../storage/partages.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { NotFoundError, destroyShare, shareLinkWithPassword } from "../index";
@@ -25,7 +26,7 @@
   import { copyText } from "../ui/clipboard";
   import CopyField from "../ui/CopyField.svelte";
   import Deadline from "../ui/Deadline.svelte";
-  import { Copy, Eye, Lock, Plus, QrCode as QrIcon, Send, Share2, Trash2 } from "../ui/Icon";
+  import { Copy, Eye, KeyRound, Lock, Plus, QrCode as QrIcon, Send, Share2, Trash2 } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import Logo from "../ui/Logo.svelte";
   import QrCode from "../ui/QrCode.svelte";
@@ -154,6 +155,19 @@
     copyNote = r === "copied" ? t(noPw ? "ready.share.copied.link" : "ready.share.copied") : t(noPw ? "ready.share.manual.link" : "ready.share.manual");
     announce(copyNote);
   }
+  // ---------- Lien de suppression (D42-74) ----------
+  // Le lien de gestion (« #m… ») : il supprime le partage. Copié seul, par son propre bouton,
+  // jamais avec le lien à partager ni dans la feuille « Partager » (aperçu natif compris).
+  let deletionNote = $state("");
+  async function copyDeletion() {
+    if (!result) return;
+    const r = await copyText(result.manage);
+    if (r === "copied") copied("manage");
+    deletionNote = r === "copied" ? t("ready.deletion.copied") : t("shares.copy.manual");
+    announce(deletionNote);
+  }
+  /** Sans compte (ou session pas encore lue) : la liste s'efface à la fermeture du navigateur. */
+  const sansCompte = $derived(mesPartages.mode !== "compte");
   function openSheet() {
     qrShown = false;
     copyNote = "";
@@ -301,7 +315,17 @@
               <p class="kept-line">
                 {t("ready.kept.before")}<a href={href("/shares")} onclick={(e) => followLink(e, "/shares")} data-shares-link>{t("nav.shares")}</a>{t("ready.kept.after")}
               </p>
-              {#if !accountFlag.connected}<p class="hint" data-kept-device>{t("ready.kept.device")}</p>{/if}
+            </div>
+            <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
+                 en avant sans compte (la liste s'efface à la fermeture du navigateur). -->
+            <div class={["deletion", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
+              {#if sansCompte}<p class="hint" data-deletion-keep>{t("ready.deletion.keep")}</p>{/if}
+              <Button variant={sansCompte ? "secondary" : "ghost"} dense onpress={copyDeletion} data-deletion-copy>
+                {#snippet icon()}<KeyRound size={18} strokeWidth={1.75} />{/snippet}
+                {t("ready.deletion.copy")}
+              </Button>
+              <p class="deletion-warn" data-deletion-warn>{t("ready.deletion.warn")}</p>
+              {#if deletionNote}<p class="hint" role="status" data-deletion-note>{deletionNote}</p>{/if}
             </div>
           {/if}
 
@@ -374,6 +398,26 @@
 {/if}
 
 <style>
+  .deletion {
+    display: grid;
+    justify-items: start;
+    gap: var(--sp-2);
+  }
+  .deletion.avant {
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--warn) 6%, transparent);
+  }
+  .deletion .hint {
+    margin: 0;
+  }
+  .deletion-warn {
+    margin: 0;
+    color: var(--warn);
+    font-size: var(--fs-small);
+    font-weight: 560;
+  }
   .name {
     margin: 0;
     font-weight: 600;

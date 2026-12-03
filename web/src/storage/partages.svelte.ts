@@ -1,14 +1,22 @@
-// État de « Mes partages » pour les écrans (pages /shares et /rooms, « Lien prêt », « Salon prêt ») et pour
-// la synchronisation du compte (account/session.svelte.ts). Ouvre le stockage une seule fois :
-// IndexedDB en production (base PARTAGES_DB), mémoire dans la démo (origine partagée de
-// GitHub Pages : rien n'y est écrit) ; indisponible → `statut: "indisponible"`, et « Lien prêt »
-// montre alors le lien de gestion. Une simple visite de « Mes partages » ne crée rien ; le premier
-// envoi (ou salon) crée la base. Lire la liste ne fait aucune requête ; le suivi en direct passe
-// par partages-relecture.ts (page affichée et visible).
+// État de « Partages » et « Salons » pour les écrans (pages /shares et /rooms, « Lien prêt », « Salon
+// prêt ») et pour la synchronisation du compte (account/session.svelte.ts). Deux modes (D42-73,
+// décision du propriétaire du 3 décembre) :
+// - « compte » (session du compte gardée sur l'appareil) : base IndexedDB PARTAGES_DB, cache du
+//   coffre privé ; partages, salons créés et rejoints. « Se déconnecter » l'EFFACE en entier (elle
+//   revient du coffre à la reconnexion) ; au chargement sans session, elle est effacée aussi
+//   (restes d'une version précédente, onglet fermé sans se déconnecter).
+// - « onglet » (sans compte) : partages envoyés SEULEMENT, jamais un salon ; entrées dans
+//   sessionStorage (ongletBackend), effacées à la fermeture de l'onglet ; à la connexion, elles
+//   passent dans le compte.
+// Le mode est donné par la coque ou la session (passerSansCompte, passerAuCompte, quitterCompte) ;
+// avant, lectures et écritures attendent. Mémoire dans la démo (origine partagée de GitHub Pages :
+// rien n'y est écrit) ; indisponible → `statut: "indisponible"`, et « Lien prêt » montre alors le
+// lien de gestion. Une simple visite ne crée rien ; lire la liste ne fait aucune requête ; le
+// suivi en direct passe par partages-relecture.ts (page affichée et visible).
 import { getDemo } from "../app/demo-hooks";
 import { destroyShare, watchShares } from "../index";
-import { idbBackend, memoryBackend, type Backend } from "./idb";
-import { PARTAGES_DB, cleDe, estActif, fragmentInvitation, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
+import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
+import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, fragmentInvitation, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
 import { cleListe, poserActif, verrouActif } from "./verrou-cle";
 import { lireEtat, ouvrirEntree, scellerEntree } from "./verrou";
@@ -16,7 +24,12 @@ import { lireEtat, ouvrirEntree, scellerEntree } from "./verrou";
 /** Nom du réglage du verrou de « Mes salons » dans la base (D42-70, verrou.ts). */
 export const REGLAGE_VERROU = "verrou";
 
+/** Avec un compte ouvert sur l'appareil, ou sans (D42-73). */
+export type Mode = "compte" | "onglet";
+
 export const mesPartages = $state({
+  /** « attente » : pas encore connu (restauration de la session en cours). */
+  mode: "attente" as "attente" | Mode,
   statut: "attente" as "attente" | "lecture" | "pret" | "indisponible",
   liste: [] as Partage[],
   /** Dernière relecture ou suppression échouée, par identifiant : l'entrée garde son dernier état connu. */
@@ -39,30 +52,113 @@ function signaler(c: Changement): void {
     }
 }
 
-function choisir(): Backend | null {
+function choisir(m: Mode): Backend | null {
   if (getDemo()) return memoryBackend();
   try {
     const idb = globalThis.indexedDB;
-    return idb ? idbBackend(idb, PARTAGES_DB) : null;
+    if (m === "compte") return idb ? idbBackend(idb, PARTAGES_DB) : null;
+    const ss = globalThis.sessionStorage;
+    return ss ? ongletBackend(ss, idb ? idbBackend(idb, PARTAGES_ONGLET_DB) : null, PARTAGES_ONGLET) : null;
   } catch {
     return null; // accès refusé (navigation privée stricte, cadres)
   }
 }
-let choisi: Backend | null | undefined;
-const backend = () => (choisi === undefined ? (choisi = choisir()) : choisi);
+let choisis: Partial<Record<Mode, Backend | null>> = {};
+const backendDe = (m: Mode): Backend | null => (m in choisis ? choisis[m]! : (choisis[m] = choisir(m)));
+/** Stockage du mode courant ; null tant que le mode n'est pas connu (jamais appelé avant `modeConnu`). */
+const backend = (): Backend | null => (mesPartages.mode === "attente" ? null : backendDe(mesPartages.mode));
 
-/** Tests : remplace le stockage (null : indisponible) et oublie l'ouverture en cours. */
-export function configurerPartages(b: Backend | null | undefined): void {
-  choisi = b;
+let modeOk: () => void = () => undefined;
+let modeConnu = new Promise<void>((r) => (modeOk = r));
+
+/** Change de mode : rien de l'autre mode ne reste en mémoire ; la liste affichée est relue. */
+async function basculer(m: Mode): Promise<void> {
+  if (mesPartages.mode === m) return;
+  mesPartages.mode = m;
+  relect?.arreter();
+  relect = undefined;
+  ouverture = undefined;
+  poserActif(undefined);
+  mesPartages.liste = [];
+  mesPartages.erreurs = {};
+  modeOk();
+  if (mesPartages.statut !== "attente") await chargerPartages();
+}
+
+/**
+ * Tests : remplace les stockages (null : indisponible ; `onglet` : celui sans compte, sinon en
+ * mémoire) et pose le mode (« compte » par défaut) ; `undefined` : retour à la production (mode
+ * inconnu jusqu'à la coque ou la session).
+ */
+export function configurerPartages(b: Backend | null | undefined, o: { mode?: Mode; onglet?: Backend | null } = {}): void {
+  choisis = b === undefined ? {} : { compte: b, onglet: o.onglet === undefined ? memoryBackend() : o.onglet };
   poserActif(undefined);
   ouverture = undefined;
   relect = undefined;
   mesPartages.statut = "attente";
   mesPartages.liste = [];
   mesPartages.erreurs = {};
+  if (b === undefined) {
+    mesPartages.mode = "attente";
+    modeConnu = new Promise<void>((r) => (modeOk = r));
+  } else {
+    mesPartages.mode = o.mode ?? "compte";
+    modeOk();
+    modeConnu = Promise.resolve();
+  }
 }
 
-const persister = async (): Promise<unknown> => globalThis.navigator?.storage?.persist?.();
+/**
+ * Aucune session de compte sur l'appareil (chargement, site sans comptes) : la base du compte est
+ * effacée (restes d'une version précédente : partages et salons gardés durablement, entrées d'un
+ * compte non déconnecté), puis la liste vit dans l'onglet.
+ */
+export async function passerSansCompte(): Promise<void> {
+  if (mesPartages.mode === "compte") return quitterCompte();
+  await backendDe("compte")?.drop().catch(() => undefined);
+  await basculer("onglet");
+}
+
+/**
+ * Session du compte gardée ou ouverte : la base du compte sert ; les partages faits sans compte
+ * dans cet onglet y passent (origine « local » : la synchronisation les range dans le coffre).
+ */
+export async function passerAuCompte(): Promise<void> {
+  if (mesPartages.mode === "compte") return;
+  const o = backendDe("onglet");
+  let avant: Partage[] = [];
+  try {
+    if (o && (await o.exists())) avant = (await (await ouvrirPartages({ backend: o }))?.liste()) ?? [];
+  } catch {
+    avant = [];
+  }
+  await basculer("compte");
+  if (avant.length > 0) {
+    const s = await stock();
+    if (s) for (const p of avant) if (p.sorte === "envoi") await s.garder(p).catch(() => false);
+    if (s) await recharger(s).catch(() => undefined);
+  }
+  await o?.drop().catch(() => undefined);
+}
+
+/**
+ * « Se déconnecter », session échue ou fermée ailleurs : tout ce qui appartient au compte part de
+ * l'appareil (base du compte entière : partages, salons, verrou) ; la liste repart vide, sans compte.
+ */
+export async function quitterCompte(): Promise<void> {
+  relect?.arreter();
+  relect = undefined;
+  ouverture = undefined;
+  await backendDe("compte")?.drop().catch(() => undefined);
+  await backendDe("onglet")?.drop().catch(() => undefined);
+  if (mesPartages.mode !== "onglet") await basculer("onglet");
+  else {
+    mesPartages.liste = [];
+    mesPartages.erreurs = {};
+  }
+}
+
+const persister = async (): Promise<unknown> => (mesPartages.mode === "compte" ? globalThis.navigator?.storage?.persist?.() : undefined);
 
 /**
  * Verrou de « Mes salons » (D42-70) : retours et noms des salons scellés par K_L (verrou-cle.ts,
@@ -85,7 +181,7 @@ async function lireVerrou(): Promise<void> {
   const b = backend();
   let v = false;
   try {
-    if (b && (await b.exists())) v = lireEtat(await b.flag(REGLAGE_VERROU)) !== null;
+    if (b && mesPartages.mode === "compte" && (await b.exists())) v = lireEtat(await b.flag(REGLAGE_VERROU)) !== null;
   } catch {
     v = false;
   }
@@ -94,8 +190,9 @@ async function lireVerrou(): Promise<void> {
 
 /** Réglage propre à l'appareil, dans la même base (verrou de « Mes salons ») ; absent : undefined. */
 export async function lireReglage(nom: string): Promise<unknown> {
+  await modeConnu;
   const b = backend();
-  if (!b) return undefined;
+  if (!b || mesPartages.mode !== "compte") return undefined;
   try {
     if (!(await b.exists())) return undefined;
     return await b.flag(nom);
@@ -117,7 +214,8 @@ export async function ecrireReglage(nom: string, v: unknown): Promise<boolean> {
 let ouverture: Promise<Partages | null> | undefined;
 /** Ouvre en créant au besoin (clé, base) : seulement pour écrire. Un échec n'est pas gardé. */
 function stock(): Promise<Partages | null> {
-  return (ouverture ??= lireVerrou()
+  return (ouverture ??= modeConnu
+    .then(lireVerrou)
     .then(() => ouvrirPartages({ backend: backend(), persist: persister, sceau: () => sceau }))
     .catch(() => null)
     .then((s) => {
@@ -127,6 +225,7 @@ function stock(): Promise<Partages | null> {
 }
 /** Ouvre sans rien créer ; « absent » : aucune base encore sur cet appareil. */
 async function lireSansCreer(): Promise<Partages | null | "absent"> {
+  await modeConnu;
   if (ouverture) return ouverture;
   const b = backend();
   if (!b) return null;
@@ -165,6 +264,9 @@ export async function chargerPartages(): Promise<void> {
  * partage ni le mot de passe). Rend l'identifiant, ou null si l'appareil ne peut rien garder.
  */
 export async function garderPartage(n: NouveauPartage): Promise<string | null> {
+  await modeConnu;
+  // Sans compte : jamais un salon (créer un salon exige un compte).
+  if (n.sorte !== "envoi" && mesPartages.mode !== "compte") return null;
   const s = await stock();
   if (!s) {
     mesPartages.statut = "indisponible";
@@ -281,6 +383,9 @@ export function memoriserSalon(o: { gestion?: string; invitation: string; invita
   return enFile(() => memoriserMaintenant(o));
 }
 async function memoriserMaintenant(o: Parameters<typeof memoriserSalon>[0]): Promise<void> {
+  await modeConnu;
+  // Sans compte : aucun salon gardé, ni retour d'un clic (D42-73).
+  if (mesPartages.mode !== "compte") return;
   const s = await stock();
   if (!s) return;
   try {
@@ -343,7 +448,7 @@ export async function retourPour(invitation: string, now = Date.now()): Promise<
   const f = fragmentInvitation(invitation);
   if (!f) return null;
   const s = await lireSansCreer();
-  if (!s || s === "absent") return null;
+  if (!s || s === "absent" || mesPartages.mode !== "compte") return null;
   const l = await s.liste().catch(() => [] as Partage[]);
   return l.find((p) => p.sorte !== "envoi" && p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f) ?? null;
 }
@@ -421,15 +526,14 @@ export async function retirerPartages(ids: readonly string[]): Promise<void> {
   await recharger(s).catch(() => undefined);
 }
 
-/** Déconnexion : les entrées venues du compte partent ; celles créées ici restent. */
-export async function retirerPartagesDuCompte(): Promise<void> {
-  const list = await tousLesPartages();
-  await retirerPartages(list.filter((p) => p.origine === "compte").map((p) => p.id));
-}
-
-/** Données de cet appareil effacées (suppression du compte) : toute la liste, clé comprise. */
+/** Données de cet appareil effacées (suppression du compte) : toute la liste, clé comprise, des deux modes. */
 export async function effacerPartages(): Promise<void> {
-  await backend()?.drop();
+  await backendDe("compte")?.drop();
+  await backendDe("onglet")?.drop();
+  if (!getDemo()) {
+    const idb = globalThis.indexedDB;
+    if (idb) await idbBackend(idb, PARTAGES_ONGLET_DB).drop().catch(() => undefined);
+  }
   poserActif(undefined);
   ouverture = undefined;
   relect = undefined;

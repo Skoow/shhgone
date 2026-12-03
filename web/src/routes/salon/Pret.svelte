@@ -5,7 +5,6 @@
   // partages » (D42-30 : lien de gestion et lien d'invitation, jamais le mot de passe) ; le lien de
   // gestion n'est montré, avec l'avertissement, que si l'appareil ne peut rien garder.
   import { untrack } from "svelte";
-  import { accountFlag } from "../../app/account-flag.svelte";
   import { href } from "../../app/router.svelte";
   import { garderPartage } from "../../storage/partages.svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
@@ -50,7 +49,6 @@
         <p class="ligne">
           {t("salon.ready.kept.before")}<a href={href("/rooms")} target="_blank" rel="noopener" data-shares-link>{t("nav.rooms")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a>{t("ready.kept.after")}
         </p>
-        {#if !accountFlag.connected}<p class="note" data-kept-device>{t("ready.kept.device")}</p>{/if}
       </div>
     {/if}
     <div class="actions"><Button onpress={versExplication}>{t("salon.ready.enter")}</Button></div>

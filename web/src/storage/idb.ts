@@ -162,3 +162,75 @@ export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
     },
   };
 }
+
+// ---------- Onglet (partages sans compte, D42-73) ----------
+// Le stockage de l'onglet est passé par storage/partages.svelte.ts (seul à le nommer).
+
+const b64 = (u: Uint8Array): string => btoa(String.fromCharCode(...u));
+const deB64 = (s: unknown): Uint8Array<ArrayBuffer> | null => {
+  if (typeof s !== "string") return null;
+  try {
+    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Liste d'une personne sans compte (D42-73) : les enregistrements, déjà chiffrés, vivent dans
+ * `store` (le stockage de l'onglet : effacé quand il est fermé) ; la clé AES NON
+ * EXTRACTIBLE est gardée par `cles` (petite base IndexedDB qui ne contient qu'elle : seule, elle
+ * ne révèle rien) ou, à défaut, en mémoire de la page (un rechargement rend alors les entrées
+ * illisibles : elles sont retirées). `drop` n'efface que cet onglet (la clé sert aux autres).
+ */
+export function ongletBackend(store: Storage, cles: Backend | null, prefixe: string): Backend {
+  const E = prefixe + ":e:";
+  const F = prefixe + ":f:";
+  const OUVERTE = prefixe + ":ouverte";
+  let memoire: CryptoKey | undefined;
+  const noms = (p: string) => {
+    const out: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k?.startsWith(p)) out.push(k);
+    }
+    return out;
+  };
+  return {
+    exists: async () => store.getItem(OUVERTE) !== null,
+    async key(fresh) {
+      let k: CryptoKey;
+      try {
+        k = cles ? await cles.key(fresh) : (memoire ??= fresh);
+      } catch {
+        k = memoire ??= fresh;
+      }
+      store.setItem(OUVERTE, "1");
+      return k;
+    },
+    async all() {
+      return noms(E).map((n): [string, Rec] => {
+        let o: { iv?: unknown; ct?: unknown } = {};
+        try {
+          o = JSON.parse(store.getItem(n) ?? "{}") as typeof o;
+        } catch {
+          // abîmé : illisible, retiré à la lecture
+        }
+        const vide = new Uint8Array(0);
+        return [n.slice(E.length), { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide }];
+      });
+    },
+    put: async (id, rec) => store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct) })),
+    del: async (id) => store.removeItem(E + id),
+    clear: async () => noms(E).forEach((n) => store.removeItem(n)),
+    async flag(name) {
+      const v = store.getItem(F + name);
+      return v === null ? undefined : (JSON.parse(v) as unknown);
+    },
+    setFlag: async (name, v) => (v === undefined ? store.removeItem(F + name) : store.setItem(F + name, JSON.stringify(v))),
+    drop: async () => {
+      noms(prefixe + ":").forEach((n) => store.removeItem(n));
+      memoire = undefined;
+    },
+  };
+}

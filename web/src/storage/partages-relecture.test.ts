@@ -1,4 +1,4 @@
-// Suivi en direct de « Mes partages » (décision du propriétaire, 28 novembre) : une surveillance
+// Suivi en direct de « Partages » (décision du propriétaire, 28 novembre) : une surveillance
 // pour tous les envois actifs, relancée dès sa réponse, tant que la page est visible ; changement
 // écrit tout de suite ; absent du serveur → effacé ou échu ; erreurs dites, puis pause et reprise ;
 // « Supprimer » par le lien de gestion seul.
@@ -40,7 +40,7 @@ async function monter(reponses: (Etat[] | Error)[], o: Partial<DepsRelecture> = 
 }
 const etat = (opensUsed: number, state = "ready"): Etat => ({ opensUsed, maxOpens: 3, expiresInS: 3600, state });
 
-describe("suivi en direct de Mes partages", () => {
+describe("suivi en direct de Partages", () => {
   it("dès la page affichée : une surveillance pour tous les envois actifs, l'ouverture écrite tout de suite, puis relancée", async () => {
     const m = await monter([[etat(1), etat(0)], [etat(1), etat(2)]]);
     const a = await m.s.ajouter(envoi("a"));

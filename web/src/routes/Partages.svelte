@@ -1,12 +1,13 @@
 <script lang="ts">
-  // « Mes partages » (/shares) et « Mes salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
-  // 28 novembre, décision du propriétaire) : une page par sorte, rien de mélangé. Mes partages :
-  // les partages que la personne a ELLE-MÊME envoyés ; Mes salons (D42-69) : une seule liste des
-  // salons qu'elle a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée (rien de
-  // plus), avec leur nom et le retour d'un clic, sans mot de passe, tant que le salon dure. Sur cet
-  // appareil et dans son compte s'il est ouvert ; jamais un lien seulement reçu. Gardés d'office
-  // (storage/partages.svelte.ts). Verrou facultatif de Mes salons (D42-70, VerrouSalons.svelte) :
-  // verrouillée, la liste n'est pas montrée.
+  // « Partages » (/shares) et « Salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
+  // 28 novembre, décision du propriétaire ; noms courts et listes revues le 3 décembre, D42-73) :
+  // une page par sorte, rien de mélangé. Partages : les partages que la personne a ELLE-MÊME
+  // envoyés ; sans compte, la liste ne vit que dans l'onglet (une ligne le dit) ; avec un compte,
+  // dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
+  // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
+  // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
+  // connecter. Jamais un lien seulement reçu. Gardés d'office (storage/partages.svelte.ts). Verrou
+  // facultatif de la liste des salons (D42-70, VerrouSalons.svelte) : verrouillée, elle n'est pas montrée.
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, une relecture
   // des envois actifs dont l'état date de plus de 5 min, l'un après l'autre, après une gigue
   // (storage/partages-relecture.ts). Jamais en arrière-plan, aucune boucle.
@@ -27,7 +28,7 @@
   // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le lien de partage ni le
   // mot de passe.
   import { untrack } from "svelte";
-  import { href, navigate } from "../app/router.svelte";
+  import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH } from "../salon/liens";
@@ -83,8 +84,10 @@
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
   let onglet = $state<"on" | "off">("on");
   const montres = $derived(onglet === "on" ? actifs : termines);
-  /** Liste cachée : Mes salons verrouillé (D42-70), ou état du verrou pas encore lu. */
-  const cachee = $derived(salon && (verrou.statut === "verrouille" || verrou.statut === "lecture"));
+  /** Sans compte (D42-73) : aucune liste de salons ; la liste des partages vit dans l'onglet. */
+  const sansCompte = $derived(mesPartages.mode === "onglet");
+  /** Liste cachée : salons verrouillés (D42-70), ou état du verrou pas encore lu. */
+  const cachee = $derived(salon && !sansCompte && (verrou.statut === "verrouille" || verrou.statut === "lecture"));
 
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
@@ -142,11 +145,27 @@
     {/snippet}
   </PageHeader>
 
-  {#if mesPartages.statut === "indisponible"}
+  {#if !salon && sansCompte}
+    <p class="session" data-shares-session>
+      {t("shares.session")}
+      {#if __COMPTES__}<a href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")}>{t("shares.session.compte")}</a>{/if}
+    </p>
+  {/if}
+
+  {#if salon && sansCompte}
+    <EmptyState level="p" title={t("rooms.signin.title")} data-rooms-signin>
+      {#snippet art()}<MessagesSquare size={22} strokeWidth={1.6} />{/snippet}
+      <p>{t("rooms.signin.body")}</p>
+      <div class="acts">
+        <a class="act principal" href={href("/account/sign-in")} onclick={(e) => followLink(e, "/account/sign-in")} data-rooms-signin-link><span>{t("rooms.signin.cta")}</span></a>
+        <a class="act" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")}><span>{t("rooms.signup.cta")}</span></a>
+      </div>
+    </EmptyState>
+  {:else if mesPartages.statut === "indisponible"}
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
       <p>{t("shares.unavailable.body")}</p>
     </EmptyState>
-  {:else if mesPartages.statut !== "pret" || (salon && verrou.statut === "lecture")}
+  {:else if mesPartages.statut !== "pret" || mesPartages.mode === "attente" || (salon && verrou.statut === "lecture")}
     <ul class="list" role="list" aria-label={t("shares.loading")}>
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
@@ -329,6 +348,14 @@
     .tab:not([aria-selected="true"]):hover {
       color: var(--text);
     }
+  }
+  .session {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .session a {
+    color: var(--accent);
   }
   .vide-onglet {
     margin: 0;

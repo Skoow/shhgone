@@ -15,7 +15,7 @@ describe("barre d'onglets (téléphone)", () => {
     expect(tabsFor(false)).toEqual([]);
     for (const route of ["home", "envoyer", "salons", "securite", "confidentialite", "notfound"] as const) expect(tabBarVisible({ ...base, route })).toBe(false);
   });
-  it("connecté : visible sur l'accueil, la page d'envoi, Mes partages, Mes salons, Compte, Sécurité, Confidentialité et la 404", () => {
+  it("connecté : visible sur l'accueil, la page d'envoi, Partages, Salons, Compte, Sécurité, Confidentialité et la 404", () => {
     for (const route of ["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "notfound"] as const) expect(tabBarVisible({ ...base, route, connected: true })).toBe(true);
   });
   it("masquée chez le destinataire (ouverture, contenu) et sur la gestion", () => {
@@ -28,8 +28,8 @@ describe("barre d'onglets (téléphone)", () => {
     expect(tabBarVisible({ ...base, route: "home", connected: true, supported: false })).toBe(false);
   });
 
-  // 26 novembre (D42-30) : Mes partages revient ; « Se déconnecter » à droite (bouton, TabBar.svelte).
-  // 28 novembre : « Fichiers » (Téléchargements, D42-33) retiré ; « Salons » (Mes salons) avec __SALONS__.
+  // 26 novembre (D42-30) : Partages revient ; « Se déconnecter » à droite (bouton, TabBar.svelte).
+  // 28 novembre : « Fichiers » (Téléchargements, D42-33) retiré ; « Salons » (Salons) avec __SALONS__.
   it("connecté : Nouveau, Partages, Salons (avec les salons), Compte ; chemins et onglet courant", () => {
     expect(tabsFor(true, true).map((t) => `${t.id}${t.soon ? "*" : ""}`)).toEqual(["send", "shares", "rooms", "profile"]);
     expect(tabsFor(true, true).map((t) => tabPath(t.id))).toEqual(["/send", "/shares", "/rooms", "/account"]);

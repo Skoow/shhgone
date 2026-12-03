@@ -129,18 +129,20 @@ describe("textes publics et compte par passkey", () => {
     expect(texte("confidentialite", "en", false)).toMatch(/No history of the files you receive is kept/u);
   });
 
-  // 26 novembre (spec §33, D42-30) : « Mes partages » gardé d'office, ce qui y est (et jamais), la
+  // 26 novembre (spec §33, D42-30) : « Partages » gardé d'office, ce qui y est (et jamais), la
   // perte sans compte ; aucune liste des liens reçus.
-  test("Confidentialité, « Sur votre appareil » : Mes partages (texte exact), jamais le lien d'un partage ni un mot de passe", () => {
+  test("Confidentialité, « Sur votre appareil » : Partages (texte exact, D42-73), jamais le lien d'un partage ni un mot de passe", () => {
     for (const comptes of [false, true]) {
       const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.h === "Sur votre appareil")!.list!;
-      expect(fr).toContain("Mes partages et Mes salons : chaque partage que vous envoyez et chaque salon que vous créez sont gardés chiffrés sur cet appareil, pour les suivre et les supprimer : le lien de gestion, le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures ; pour un salon, son lien de gestion et son lien d'invitation. Les salons où vous êtes entré (créés ou rejoints) y sont aussi, pour y revenir d'un clic tant qu'ils durent : leur nom, le lien d'invitation, votre code de membre, le nom que vous y portez et la clé du salon, mais jamais son mot de passe. Jamais le lien d'un partage, ni un mot de passe, ni le nom d'un fichier. Une entrée s'efface 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, effacer les données de ce navigateur efface la liste, et avec elle la gestion de ces partages. Aucune liste des liens reçus n'est gardée.");
+      expect(fr).toContain("Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais le lien d'un partage, ni un mot de passe, ni le nom d'un fichier. Sans compte, cette liste ne vit que dans le stockage de l'onglet : elle s'efface quand vous fermez le navigateur, et avec elle la gestion de ces partages, sauf si vous avez gardé leur lien de suppression. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste. Aucune liste des liens reçus n'est gardée.");
       expect(fr.join(" ")).not.toMatch(/Garder dans mon historique|Garder ce partage/u);
       const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.h === "On your device")!.list!;
-      expect(en.join(" ")).toMatch(/My shares and My rooms: every share you send and every room you create are kept encrypted on this device/u);
+      expect(en.join(" ")).toMatch(/Shares: every share you send is kept encrypted in this browser/u);
+      expect(en.join(" ")).toMatch(/it is erased when you close the browser/u);
       expect(en.join(" ")).toMatch(/No list of the links you receive is kept/u);
     }
-    expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Mes partages »/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Partages » et « Salons »/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter » les efface de l'appareil/u);
     expect(texte("confidentialite", "fr", true)).not.toMatch(/exporter vos données/u);
     expect(texte("confidentialite", "en", true)).not.toMatch(/export your data/u);
   });

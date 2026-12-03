@@ -148,7 +148,7 @@ test("audit : tous les écrans", async ({ page, shh, browser }) => {
   await m.goto(manage);
   await expect(m.getByRole("heading", { name: "Suivi du partage" })).toBeVisible({ timeout: 20_000 });
   await shot(m, "12-gestion");
-  await m.getByRole("button", { name: "Supprimer maintenant" }).click();
+  await m.getByRole("button", { name: "Supprimer ce partage" }).click();
   await shot(m, "13-gestion-confirmer");
   await m.getByRole("button", { name: "Supprimer", exact: true }).click();
   await expect(m.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });

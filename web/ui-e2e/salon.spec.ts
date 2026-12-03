@@ -84,7 +84,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // Plus de choix du nombre de participants (D42-46) : le salon prend toujours les places du
   // palier du compte (compte récent : 4, conception du compte §11).
   await expect(page.getByText("Participants, vous compris")).toHaveCount(0);
-  // Plus de « Garder dans mon historique » : le salon est gardé d'office dans « Mes partages »
+  // Plus de « Garder dans mon historique » : le salon est gardé d'office dans « Partages »
   // (D42-30) ; « Salon prêt » ne montre plus le lien de gestion.
   await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
   await bouton(page, "Créer le salon").click();
@@ -98,8 +98,8 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(mdp).toMatch(/^.{11}$/);
   expect(page.url()).not.toContain("#");
   await expect(page.locator("[data-manage]")).toHaveCount(0);
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Mes salons");
-  // Lien de gestion relu dans « Mes salons » (autre onglet du même navigateur : « Gérer le salon »).
+  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
+  // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Gérer le salon »).
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
   const gestion = (await liste.locator("[data-share-card][data-sorte=salon] a[data-room-manage]").getAttribute("href"))!;

@@ -42,7 +42,7 @@ import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
 import { effacerDonneesAppareil } from "../storage/appareil";
-import { completerPartages, importerPartages, retirerPartages, retirerPartagesDuCompte, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
+import { completerPartages, importerPartages, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
 import { ajouterEntree, fusionner, remplacerEntree, retirerEntree } from "./sync";
 import { offresDe, passConnus, type OffreCompte } from "./offres";
@@ -92,7 +92,14 @@ export type PartagesAppareil = {
   lister(): Promise<Partage[]>;
   importer(ps: readonly Partage[]): Promise<void>;
   retirer(ids: readonly string[]): Promise<void>;
-  retirerCompte(): Promise<void>;
+  /**
+   * Modes de la liste (D42-73) : session du compte gardée ou ouverte (base du compte ; les
+   * partages faits sans compte dans l'onglet y passent) ; aucune session (base du compte effacée,
+   * liste dans l'onglet) ; déconnexion (tout ce qui vient du compte part de l'appareil).
+   */
+  auCompte(): Promise<void>;
+  sansCompte(): Promise<void>;
+  quitterCompte(): Promise<void>;
   ecouter(f: (c: Changement) => void): () => void;
   /** Salons gardés ici sans retour : complétés par le coffre (D42-69, D42-70). */
   completer?(ps: readonly Partage[]): Promise<void>;
@@ -109,7 +116,7 @@ const defaut = (): Deps => ({
     const t = setTimeout(f, ms);
     return () => clearTimeout(t);
   },
-  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, retirerCompte: retirerPartagesDuCompte, ecouter: surChangement, completer: completerPartages },
+  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, auCompte: passerAuCompte, sansCompte: passerSansCompte, quitterCompte, ecouter: surChangement, completer: completerPartages },
   effacerAppareil: effacerDonneesAppareil,
   paiement: { revoquer: (p) => revoquerPass(p) },
   planifierPass: (ms, f) => {
@@ -238,7 +245,8 @@ async function oublierAppareil(): Promise<void> {
   oublierMemoire();
   const idb = deps.idb();
   if (idb) await effacer(idb).catch(() => undefined);
-  await deps.partages.retirerCompte().catch(() => undefined);
+  // Partages et salons du compte : effacés de l'appareil (ils reviennent du coffre, D42-73).
+  await deps.partages.quitterCompte().catch(() => undefined);
   if (idb) await retirerPassDuCompte(idb).catch(() => 0);
 }
 
@@ -386,6 +394,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   account.cleLocale = s.cleLocale;
   const o = ouverte;
   await memoriser(o);
+  await deps.partages.auCompte().catch(() => undefined);
   await synchroniser(o);
   // Compte d'avant le rappel (aucun mois connu) : le compte à rebours des 6 mois part d'ici.
   if (o.prive.valeur.cleVerifiee === undefined && ouverte === o) void noterCleVerifiee({ differe: false }).catch(() => undefined);
@@ -1116,8 +1125,8 @@ function delai(): number {
  * Modifie le coffre privé. `differe` (ajout ou retrait dans « Mes partages ») : la modification
  * attend 2 à 12 min, pour que l'heure d'écriture du coffre ne date pas le partage (§37.11 A-G2) ;
  * celles qui arrivent entre-temps partent avec elle. Une écriture immédiate emporte aussi celles
- * qui attendaient. Déconnexion avant l'échéance : abandonnées (elles restent sur l'appareil,
- * fusionnées à la connexion suivante).
+ * qui attendaient. « Se déconnecter » avant l'échéance : écrites tout de suite (l'appareil efface
+ * ensuite les listes du compte, D42-73) ; session échue ou fermée ailleurs : abandonnées.
  */
 export async function ecrirePrive(patch: (p: CoffrePrive) => CoffrePrive, opts: { differe: boolean }): Promise<void> {
   const o = ouverteOuErreur();
@@ -1215,13 +1224,15 @@ async function restaurerSession(): Promise<void> {
   if (ouverte) return;
   const idb = deps.idb();
   const s = idb ? await lire(idb) : null;
-  // Aucune session gardée : rien d'un compte ne reste dans « Mes partages » de l'appareil (onglet
-  // fermé sans se déconnecter, session en mémoire seulement).
+  // Aucune session gardée : rien d'un compte ne reste dans « Partages » ni « Salons » de
+  // l'appareil (base du compte effacée, restes des versions précédentes compris, D42-73).
   if (!s) {
     // De même, les pass rangés dans le compte suivent le compte : ils reviennent à la connexion.
     if (idb) await retirerPassDuCompte(idb).catch(() => 0);
-    return void (await deps.partages.retirerCompte().catch(() => undefined));
+    return void (await deps.partages.sansCompte().catch(() => undefined));
   }
+  // Session gardée : la liste du compte (cache du coffre) se lit tout de suite, même sans réseau.
+  await deps.partages.auCompte().catch(() => undefined);
   account.etat = "verrouille";
   const local = idb ? await lireCle(idb, s.h) : null;
   const cleLocale = local !== null;
@@ -1247,6 +1258,10 @@ async function restaurerSession(): Promise<void> {
 export async function seDeconnecter(): Promise<void> {
   const jeton = ouverte?.jeton;
   const enAttente = cleAttendue?.ouv.session;
+  // Partages et salons ajoutés ou changés pendant la session et pas encore écrits dans le coffre
+  // (écriture différée de 2 à 12 min, §37.11 A-G2) : écrits maintenant, car l'appareil les efface
+  // (D42-73) ; sans cela ils seraient perdus. Sans réseau : perdus (dit dans la conception).
+  await vider().catch(() => undefined);
   await oublierAppareil();
   annoncerDeconnexion();
   for (const j of [jeton, enAttente]) if (j !== undefined) await revoquer(j);
@@ -1293,7 +1308,9 @@ export function ecouterAutresOnglets(): () => void {
   const c = canal();
   if (!c) return () => undefined;
   c.onmessage = (e) => {
-    if (e.data === "deconnexion" && ouverte) oublierMemoire();
+    if (e.data !== "deconnexion") return;
+    if (ouverte) oublierMemoire();
+    void deps.partages.quitterCompte().catch(() => undefined);
   };
   return () => c.close();
 }

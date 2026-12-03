@@ -1,4 +1,4 @@
-// « Mes partages » ↔ coffre privé du compte (spec §33, D42-30) : format des listes `envois` et
+// « Partages » ↔ coffre privé du compte (spec §33, D42-30) : format des listes `envois` et
 // `salons` (celui d'avant le 25 novembre), jamais de lien de partage ni de mot de passe ; fusion à
 // l'ouverture ; `recus` et `rejoints` vidés ; entrée finie depuis 7 jours retirée du coffre.
 import { describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ const INV = (c: string) => "https://shh.test/room#c" + c.repeat(43);
 const rejoint = (c: string, o: Partial<Partage> = {}): Partage =>
   nettoyer({ id: c.repeat(22), sorte: "rejoint", origine: "local", gestion: "", invitation: INV(c), nom: "Famille", taille: 0, elements: 0, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 0, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false, retour: RETOUR, ...o })!;
 
-describe("Mes partages ↔ coffre privé", () => {
+describe("Partages ↔ coffre privé", () => {
   it("salons rejoints (D42-69) : liste rejoints, nom et retour d'un clic, jamais de lien de gestion ni de mot de passe ; aller-retour", () => {
     const v = versCoffre(rejoint("e"));
     expect(v).toEqual({ id: "e".repeat(22), cree: T0, expire: T0 + 3600_000, invitation: INV("e"), libelle: "Famille", jeton: RETOUR.jeton, siege: 4, k_maitre: RETOUR.kMaitre, pseudo: "Lou", couleur: 3 });

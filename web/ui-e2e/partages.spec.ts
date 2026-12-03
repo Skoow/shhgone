@@ -1,4 +1,4 @@
-// « Mes partages » et « Mes salons » (spec §33, D42-30, D42-33), barre du bas, champ pseudo,
+// « Partages » et « Salons » (spec §33, D42-30, D42-33), barre du bas, champ pseudo,
 // fenêtre « Supprimer définitivement votre compte ? » (28 novembre). Vrai binaire
 // Go, site avec compte (SHH_SITE_COMPTES=1), paiement en bac à sable (pass payé : pass-helpers.ts),
 // passkey par l'authentificateur virtuel de Chromium. Captures dans SHH_CAPTURES_PARTAGES si posé
@@ -71,7 +71,7 @@ async function capturesPseudo(page: Page, pseudo: string, isMobile: boolean): Pr
   await shot(page, "pseudo-valide", isMobile);
 }
 
-async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: boolean): Promise<void> {
+async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: boolean): Promise<string> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -90,15 +90,31 @@ async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: b
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
+  return cle;
 }
+/** Reconnexion par la passkey (clé de récupération si cet appareil ne l'ouvre pas). */
+async function connecter(page: Page, origin: string, cle: string): Promise<void> {
+  await page.goto(origin + "/account/sign-in");
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
+  const repli = page.locator("[data-repli]");
+  const connecte = page.locator("[data-connecte]");
+  await expect(connecte.or(repli).first()).toBeVisible({ timeout: 30_000 });
+  if (await repli.isVisible()) {
+    await champ(page, "Clé de récupération").fill(cle);
+    await bouton(page, "Ouvrir").click();
+  }
+  await expect(connecte).toBeVisible({ timeout: 30_000 });
+}
+/** Bases IndexedDB de l'origine. */
+const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
 
 /** « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) » / « Terminé le … (il y a …) » (3 décembre). */
 const FIN = /^(Se termine|Terminé) le \d{1,2}\s\S+ à \d{1,2}\sh\s\d\d \((dans|il y a) [^)]+\)$/u;
 const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("tab", { name: new RegExp(`^${nom} \\(\\d+\\)$`) });
 
-test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Mes salons à part", async ({ page, shh, isMobile }) => {
+test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Salons à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
-  await expect(titre(page, "Mes partages")).toBeVisible();
+  await expect(titre(page, "Partages")).toBeVisible();
   await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
   await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
   await expect(page.locator("[data-shares-empty=salon]")).toHaveCount(0);
@@ -108,12 +124,12 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   await shot(page, "mes-partages-vide", isMobile);
 
   const sent = await sendShare(page, shh.origin + "/send", { text: "Le code de la porte est 4471.", title: "Code de la porte", opens: 3, isMobile });
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Mes partages.");
+  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Partages.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
   await sendShare(page, shh.origin + "/send", { text: "Deuxième note.", title: "Deuxième note", isMobile });
   page.once("dialog", (d) => void d.accept());
   await page.locator("[data-kept] a[data-shares-link]").click();
-  await expect(titre(page, "Mes partages")).toBeVisible();
+  await expect(titre(page, "Partages")).toBeVisible();
   const cartes = page.locator("[data-share-card]");
   await expect(cartes).toHaveCount(2);
   const c = cartes.filter({ hasText: "Code de la porte" });
@@ -162,33 +178,34 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   await expect(cartes).toHaveCount(1);
   await expect(cartes.first()).toContainText("Deuxième note");
   await shot(page, "mes-partages-historique-efface", isMobile);
-  // Rechargement : la liste vient de l'appareil.
+  // Rechargement : la liste vient de l'onglet (D42-73 : sans compte, rien de durable).
   await page.reload();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
-  // Mes salons : à part, vide (aucun salon créé ici) ; jamais les partages de fichiers.
+  await expect(page.locator("[data-shares-session]")).toContainText("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
+  expect(await bases(page)).not.toContain("shhdrop-partages");
+  // Salons : seulement avec un compte ; sans compte, la page invite à se connecter.
   await page.goto(shh.origin + "/rooms");
-  await expect(titre(page, "Mes salons")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les salons que vous avez créés et ceux où vous êtes entré.");
+  await expect(titre(page, "Salons")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await expect(page.locator("[data-shares-empty=salon]")).toBeVisible();
+  await expect(page.locator("[data-rooms-signin]")).toContainText("Connectez-vous pour retrouver vos salons");
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-vide", isMobile);
 });
 
-test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
+test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
   await passOffert(page, shh);
   const pseudo = `Lea${randomBytes(3).toString("hex")}`;
-  await inscrire(page, shh.origin, pseudo, isMobile);
+  const cle = await inscrire(page, shh.origin, pseudo, isMobile);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("[data-manage]")).toHaveCount(0);
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Mes salons");
+  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
   await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/rooms");
 
-  // Mes salons : le salon, « Gérer le salon », « En cours », date de fin ; jamais dans Mes partages.
+  // Salons : le salon, « Gérer le salon », « En cours », date de fin ; jamais dans Partages.
   await aller(page, "/rooms");
-  await expect(titre(page, "Mes salons")).toBeVisible();
+  await expect(titre(page, "Salons")).toBeVisible();
   const s = page.locator("[data-share-card][data-sorte=salon]");
   await expect(s).toBeVisible();
   await expect(s.locator("[data-share-icon=salon]")).toHaveCount(1);
@@ -219,23 +236,24 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Menu ☰ : Mes partages, Mes salons, Offres, puis Mon compte ; plus de Téléchargements, ni de
-    // Sécurité (pied de page) ni de Salon (Mes salons → Nouveau salon), décision du 2 décembre.
+    // Menu ☰ : Partages, Salons, Offres, puis Mon compte ; plus de Téléchargements, ni de
+    // Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link")).toHaveText(["Mes partages", "Mes salons", "Offres", "Mon compte"]);
+    await expect(menu.getByRole("link")).toHaveText(["Partages", "Salons", "Offres", "Mon compte"]);
     await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);
     await page.keyboard.press("Escape");
   } else {
     const haut = page.getByRole("banner");
-    await expect(haut.getByRole("link", { name: "Mes partages" })).toBeVisible();
-    await expect(haut.getByRole("link", { name: "Mes salons" })).toHaveAttribute("aria-current", "page");
+    await expect(haut.getByRole("link", { name: "Partages" })).toBeVisible();
+    await expect(haut.getByRole("link", { name: "Salons" })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("[data-nav-logout]")).toBeVisible();
     await shot(page, "ligne-du-haut-connecte", isMobile);
   }
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await expect(page.locator("[data-shares-session]")).toHaveCount(0);
 
   // Page Compte : pseudo en texte, crayon pour le modifier (D42-65), carte, écran de suppression
   // avec l'accès offert.
@@ -267,18 +285,42 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await d.getByRole("button", { name: "Annuler", exact: true }).click();
   await expect(titre(page, "Compte")).toBeVisible();
 
-  // Se déconnecter, puis le même pseudo à la création d'un autre compte : « Ce pseudo est déjà pris ».
+  // Un partage envoyé connecté : il appartient au compte (D42-73).
+  await sendShare(page, shh.origin + "/send", { text: "Note du compte.", title: "Note du compte", isMobile });
+  await expect(page.locator("[data-deletion]")).toHaveAttribute("data-deletion", "discret");
+  page.once("dialog", (d) => void d.accept());
+  await page.locator("[data-kept] a[data-shares-link]").click();
+  await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1);
+
+  // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo est déjà pris ».
   await aller(page, "/rooms");
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
-  await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible();
+  await expect(page.locator("[data-rooms-signin]")).toBeVisible();
+  await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await expect.poll(() => bases(page)).not.toContain("shhdrop-partages");
+  await aller(page, "/shares");
+  await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
+  await page.goto(shh.origin + "/rooms");
+  await expect(page.locator("[data-rooms-signin]")).toBeVisible();
+  await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await shot(page, "salons-deconnecte", isMobile);
   await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko", { timeout: 30_000 });
   await expect(page.locator("[data-pseudo-err]")).toHaveText("Ce pseudo est déjà pris");
   await expect(page.locator("[data-pseudo-tip]")).toHaveAttribute("aria-label", "Déjà pris");
   await shot(page, "pseudo-pris", isMobile);
+
+  // Reconnexion : le salon et le partage reviennent du coffre.
+  await connecter(page, shh.origin, cle);
+  await aller(page, "/rooms");
+  await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
+  await aller(page, "/shares");
+  await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1, { timeout: 30_000 });
 });
 
 test("accès offert et compte : rien à arrêter sur la carte (aucune requête d'arrêt), puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {

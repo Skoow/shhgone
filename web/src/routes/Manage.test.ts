@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
-// Suivi de l'expéditeur (UI §9.6.4, §9.6.5) : relecture toutes les 60 s page visible, heure de
-// la dernière lecture ; une relecture en vol ne fait pas réapparaître un partage
-// supprimé.
+// Page de gestion (UI §9.6, refondue le 3 décembre, D42-74) : une carte au visuel de celles de
+// « Partages » : état en mot (En cours / Terminé), « Se termine le … (dans …) » mis à jour chaque
+// minute, ouvertures, « Supprimer ce partage » avec confirmation, puis « Supprimé » ; aucun nom de
+// fichier ni contenu. Relecture toutes les 60 s page visible ; une relecture en vol ne fait pas
+// réapparaître un partage supprimé.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
+import { NotFoundError } from "../index";
 
 const status = vi.fn();
 const destroy = vi.fn();
@@ -16,7 +19,7 @@ vi.mock("../index", async (orig) => ({
 const { default: Manage } = await import("./Manage.svelte");
 
 const LINK = "https://x.test/#m" + "B".repeat(43);
-const S = { opensUsed: 0, maxOpens: 1, expiresInS: 3600, state: "ready" };
+const S = { opensUsed: 1, maxOpens: 3, expiresInS: 3600, state: "ready" };
 const settle = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve();
   flushSync();
@@ -40,58 +43,74 @@ const show = () => {
   flushSync();
 };
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
+const confirmer = async () => {
+  button("Supprimer ce partage").click();
+  await settle();
+  [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Supprimer").at(-1)!.click();
+  await settle();
+};
+const fin = () => document.querySelector("[data-share-end]")!.textContent!.replace(/[ \n\t]+/g, " ").trim();
 
 describe("Manage", () => {
-  it("aucun contexte local (historique des liens retiré) : rien de l'appareil n'est lu ni montré", async () => {
+  it("carte comme dans Partages : En cours, fin sur une ligne (parenthèses en italique), ouvertures ; aucun nom de fichier", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 3, 9, 41, 0));
     status.mockResolvedValue(S);
     show();
     await settle();
-    expect(document.querySelector("[data-manage-context]")).toBeNull();
-  });
-
-  it("pastille d'état ; « Supprimer maintenant » en contour corail, puis confirmation", async () => {
-    status.mockResolvedValue(S);
-    show();
-    await settle();
-    expect(document.querySelector("[data-state-chip]")!.textContent!.trim()).toBe("Actif");
-    const del = button("Supprimer maintenant");
+    const carte = document.querySelector("[data-manage-card]")!;
+    expect(carte.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
+    expect(fin()).toBe("Se termine le 3 déc. à 10 h 41 (dans 1 h)");
+    expect(carte.querySelector("[data-share-end] .rel")).not.toBeNull();
+    expect(carte.querySelector("[data-opens]")!.textContent).toBe("Ouvert 1 / 3");
+    expect(carte.querySelector("h2")!.textContent).toBe("Votre partage");
+    // Supprimer : bouton destructif en contour, confirmation d'abord.
+    const del = button("Supprimer ce partage");
     expect(del.classList.contains("danger-line")).toBe(true);
-    expect(del.classList.contains("danger")).toBe(false);
     del.click();
     await settle();
     expect(destroy).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Supprimer ce partage pour tout le monde");
+    // Plus de bouton « Actualiser » ni d'heure de lecture : relu seul chaque minute.
+    expect(document.querySelector("[data-read-at]")).toBeNull();
   });
 
-  it("M13 : heure de la dernière lecture affichée ; relue toutes les 60 s page visible", async () => {
+  it("temps restant mis à jour chaque minute ; relu toutes les 60 s page visible", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 10, 11, 9, 41, 0));
+    vi.setSystemTime(new Date(2026, 11, 3, 9, 41, 0));
     status.mockResolvedValue(S);
     show();
     await settle();
     expect(status).toHaveBeenCalledTimes(1);
-    expect(document.querySelector("[data-read-at]")!.textContent).toContain("9\u202fh\u202f41");
-    vi.setSystemTime(new Date(2026, 10, 11, 9, 42, 0));
+    expect(fin()).toContain("(dans 1 h)");
+    status.mockResolvedValue({ ...S, expiresInS: 3540, opensUsed: 2 });
     await vi.advanceTimersByTimeAsync(60_000);
     await settle();
     expect(status).toHaveBeenCalledTimes(2);
-    expect(document.querySelector("[data-read-at]")!.textContent).toContain("9\u202fh\u202f43");
+    expect(fin()).toContain("(dans 59 min)");
+    expect(document.querySelector("[data-opens]")!.textContent).toBe("Ouvert 2 / 3");
   });
 
-  it("relecture en vol pendant « Supprimer maintenant » : l'écran reste « Supprimé »", async () => {
+  it("absent du serveur (échu ou supprimé ailleurs) : Terminé, sans bouton de suppression", async () => {
+    status.mockRejectedValue(new NotFoundError());
+    show();
+    await settle();
+    expect(document.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
+    expect(document.querySelector("[data-manage-ended]")!.textContent).toContain("n'existe plus");
+    expect(button("Supprimer ce partage")).toBeUndefined();
+  });
+
+  it("relecture en vol pendant la suppression : l'écran reste « Supprimé »", async () => {
+    vi.useFakeTimers();
     status.mockResolvedValueOnce(S);
     show();
     await settle();
     let late!: (s: typeof S) => void;
     status.mockReturnValueOnce(new Promise((r) => (late = r)));
     destroy.mockResolvedValue(undefined);
-    button("Actualiser").click();
-    await settle();
-    button("Supprimer maintenant").click();
-    await settle();
-    [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Supprimer").at(-1)!.click();
-    await settle();
-    await new Promise((r) => setTimeout(r, 300));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await confirmer();
+    await vi.advanceTimersByTimeAsync(300);
     await settle();
     expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
     late(S);
@@ -99,18 +118,16 @@ describe("Manage", () => {
     expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
   });
 
-  it("le lien de gestion seul suffit : suppression par son secret, puis « Supprimé »", async () => {
+  it("le lien de gestion seul suffit : suppression par son secret, puis « Supprimé » clair", async () => {
     status.mockResolvedValueOnce(S);
     show();
     await settle();
     destroy.mockResolvedValue(undefined);
-    button("Supprimer maintenant").click();
-    await settle();
-    [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Supprimer").at(-1)!.click();
-    await settle();
+    await confirmer();
     await new Promise((r) => setTimeout(r, 50));
     await settle();
     expect(destroy).toHaveBeenCalledWith(LINK, expect.any(String));
-    expect(document.body.textContent).toMatch(/supprimé/i);
+    expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
+    expect(document.querySelector("[data-manage-deleted]")!.textContent).toContain("Ce partage est supprimé pour tout le monde");
   });
 });

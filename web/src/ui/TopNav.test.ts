@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("TopNav", () => {
-  it("menus, sans « Salon », Offres, « Mes partages » ; pas de bouton « Partager »", () => {
+  it("menus, sans « Salon », Offres, « Partages » ; pas de bouton « Partager »", () => {
     show();
     const nav = document.querySelector("nav")!;
     expect(nav.getAttribute("aria-label")).toBe("Menu principal");
@@ -39,12 +39,12 @@ describe("TopNav", () => {
       expect(b.getAttribute("aria-expanded")).toBe("false");
       expect(panel(b).hidden).toBe(true);
     }
-    // « Salon » retiré de la barre (doublon avec « Mes salons », 3 décembre).
+    // « Salon » retiré de la barre (doublon avec « Salons », 3 décembre).
     expect([...nav.querySelectorAll("a, button")].filter((e) => /^Salon/.test(e.textContent!.trim()))).toHaveLength(0);
     const links = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
     expect(links).toEqual(expect.arrayContaining([["Offres", "/pricing"]]));
-    // « Mes partages » revient (26 novembre, D42-30), avec ou sans compte.
-    expect(links).toEqual(expect.arrayContaining([["Mes partages", "/shares"]]));
+    // « Partages » revient (26 novembre, D42-30), avec ou sans compte.
+    expect(links).toEqual(expect.arrayContaining([["Partages", "/shares"]]));
     const named = (n: string) => [...nav.querySelectorAll("a, button")].filter((e) => e.textContent!.trim() === n);
     expect(named("Partager")).toHaveLength(0);
   });
@@ -317,16 +317,16 @@ describe("TopNav au survol", () => {
   });
 });
 
-// 25 novembre : connecté, plus d'« Accueil » dans l'en-tête (le logo y mène) ; « Mes partages »
+// 25 novembre : connecté, plus d'« Accueil » dans l'en-tête (le logo y mène) ; « Partages »
 // revient le 26 novembre (D42-30). « Se déconnecter » n'existe qu'avec __COMPTES__ (faux ici).
 describe("TopNav connecté", () => {
-  it("pas d'« Accueil » ; « Mes partages », compte ouvert ou non", () => {
+  it("pas d'« Accueil » ; « Partages », compte ouvert ou non", () => {
     const noms = () => [...document.querySelectorAll<HTMLAnchorElement>(".acts a")].map((a) => a.textContent!.trim());
     accountFlag.connected = true;
     try {
       show();
       expect(noms()).not.toContain("Accueil");
-      expect(noms()).toContain("Mes partages");
+      expect(noms()).toContain("Partages");
       expect(document.querySelector("[data-nav-logout]")).toBeNull();
     } finally {
       accountFlag.connected = false;

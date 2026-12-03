@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Menu du téléphone (décision du propriétaire, 2 décembre) : ni « Sécurité » (pied de page) ni
-// « Salon » (créé depuis Mes salons) ; Mes partages et Offres, sans accordéon.
+// « Salon » (créé depuis Salons) ; Partages et Offres, sans accordéon.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe("MobileMenu", () => {
-  it("ni Sécurité ni Salon ; Mes partages, Offres ; aucun accordéon", () => {
+  it("ni Sécurité ni Salon ; Partages, Offres ; aucun accordéon", () => {
     const b = document.querySelector<HTMLButtonElement>("[data-menu-button]")!;
     b.click();
     flushSync();
@@ -27,7 +27,7 @@ describe("MobileMenu", () => {
     const menu = document.querySelector("[data-menu]")!;
     const texte = (e: Element) => e.querySelector(".mm-t")!.textContent!.trim();
     const liens = [...menu.querySelectorAll(".mm-list > li > a")].map(texte);
-    expect(liens).toEqual(__SALONS__ ? ["Mes partages", "Mes salons", "Offres"] : ["Mes partages", "Offres"]);
+    expect(liens).toEqual(__SALONS__ ? ["Partages", "Salons", "Offres"] : ["Partages", "Offres"]);
     const tout = [...menu.querySelectorAll(".mm-l")].map(texte);
     expect(tout.some((x) => /^Sécurité|^Salon$/.test(x))).toBe(false);
     expect(menu.querySelector('a[href$="/security"], a[href$="/room/new"]')).toBeNull();

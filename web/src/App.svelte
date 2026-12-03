@@ -12,6 +12,7 @@
   import Banner from "./ui/Banner.svelte";
   import { watchKeyboard } from "./app/viewport";
   import { watchOpenGrant } from "./session/open-grant";
+  import { mesPartages, passerSansCompte } from "./storage/partages.svelte";
   import Partages from "./routes/Partages.svelte";
   import NotFound from "./routes/NotFound.svelte";
   import Offert from "./routes/Offert.svelte";
@@ -120,8 +121,12 @@
   $effect(() => watchOpenGrant(window));
   // Session toujours gardée (conception compte §9 ; D42-65) : la session gardée sur cet appareil est rouverte
   // au démarrage ; échue ou fermée ailleurs, elle est oubliée. Seulement avec __COMPTES__.
+  // Listes « Partages » et « Salons » (D42-73) : la restauration dit si elles sont celles du compte ;
+  // sans comptes (ou sans session lisible), elles vivent dans l'onglet, base durable effacée.
   if (__COMPTES__ && supported) {
-    restaurer().catch(() => undefined);
+    restaurer().catch(() => {
+      if (mesPartages.mode === "attente") void passerSansCompte();
+    });
     // Déconnexion faite dans un autre onglet, session fermée ailleurs.
     ecouterAutresOnglets();
     document.addEventListener("visibilitychange", () => {
@@ -131,7 +136,7 @@
     // n'importe rien du compte, elle appelle ceci. On reste sur la page (la page Compte montre
     // alors la connexion).
     accountFlag.logout = seDeconnecter;
-  }
+  } else void passerSansCompte();
 </script>
 
 <svelte:window onhashchange={onHashChange} />

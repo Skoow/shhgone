@@ -7,7 +7,10 @@
   import { ChevronDown } from "../../ui/Icon";
 
   // « J'ai perdu l'accès à mon compte » : seulement avec le compte (__COMPTES__ ; ni démo, ni site sans compte).
-  const qs = __COMPTES__ ? (["lost", "copy", "compte"] as const) : (["lost", "copy"] as const);
+  // « Où retrouver mes partages ? » (D42-73) : la liste sans compte s'efface à la fermeture du
+  // navigateur ; la phrase sur le compte seulement avec __COMPTES__.
+  const qs = __COMPTES__ ? (["lost", "copy", "liste", "compte"] as const) : (["lost", "copy", "liste"] as const);
+  const reponse = (k: (typeof qs)[number]) => t(`home.faq.${k}.a` as Key) + (k === "liste" && __COMPTES__ ? " " + t("home.faq.liste.compte") : "");
 </script>
 
 <!-- Fond raccordé (.fondu, ui/base.css) ; titre centré, questions centrées dessous. -->
@@ -19,7 +22,7 @@
     {#each qs as k (k)}
       <details name="faq" id="faq-{k}" class="rv" {@attach reveal}>
         <summary><span>{t(`home.faq.${k}.q` as Key)}</span><ChevronDown size={22} strokeWidth={1.75} aria-hidden="true" /></summary>
-        <div class="a"><p>{t(`home.faq.${k}.a` as Key)}</p></div>
+        <div class="a"><p>{reponse(k)}</p></div>
       </details>
     {/each}
   </div>

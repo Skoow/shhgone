@@ -53,7 +53,7 @@ export async function sendShare(
   } = {},
 ): Promise<Sent> {
   const protect = o.protect !== false;
-  // Lien de gestion : plus affiché sur « Lien prêt » (gardé dans « Mes partages », D42-30) ; le
+  // Lien de gestion : plus affiché sur « Lien prêt » (gardé dans « Partages », D42-30) ; le
   // test le déduit de l'en-tête X-Shh-Manage de la création (S_gestion), comme send.spec.ts. La
   // création part dès l'ajout du premier élément (envoi anticipé, D41-19) : écoute posée avant.
   let manage = "";

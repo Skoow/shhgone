@@ -33,7 +33,7 @@ describe("ready-copies : logique", () => {
       expect(confirmLeave(c)).toBe(false);
     }
   });
-  // D42-30 : la gestion gardée dans « Mes partages » compte ; sans elle (stockage refusé), le
+  // D42-30 : la gestion gardée dans « Partages » compte ; sans elle (stockage refusé), le
   // lien de gestion est à copier comme le lien et le mot de passe.
   it("lien et mot de passe copiés, gestion ni gardée ni copiée : toujours avertissement et confirmation", () => {
     const c = noteCopy(NOTHING_COPIED, "both");
@@ -54,6 +54,8 @@ let Ready: unknown;
 let clip: "copied" | "manual";
 let shared: "shared" | "cancelled";
 const copies: string[] = [];
+/** Textes donnés à la feuille de partage native. */
+const natifs: string[] = [];
 const mounted: Record<string, unknown>[] = [];
 const LINK = "https://x.example/s#" + "k".repeat(43);
 const PW = "Abcdef-1234";
@@ -98,16 +100,20 @@ beforeEach(async () => {
   clip = "copied";
   shared = "shared";
   copies.length = 0;
+  natifs.length = 0;
   vi.doMock("../ui/clipboard", () => ({
     copyText: async (s: string) => {
       if (clip === "copied") copies.push(s);
       return clip;
     },
   }));
-  vi.doMock("../ui/native", async (orig) => ({ ...(await orig<typeof import("../ui/native")>()), canShareLink: () => true, shareText: async () => shared }));
+  vi.doMock("../ui/native", async (orig) => ({ ...(await orig<typeof import("../ui/native")>()), canShareLink: () => true, shareText: async (x: string) => (natifs.push(x), shared) }));
   svelte = await import("svelte");
   (await import("../i18n/i18n.svelte")).setLang("fr");
   Ready = (await import("./Ready.svelte")).default;
+  // Sans compte (D42-73) : la liste vit dans l'onglet.
+  sessionStorage.clear();
+  await (await import("../storage/partages.svelte")).passerSansCompte();
 });
 afterEach(() => {
   while (mounted.length) void svelte.unmount(mounted.pop()!);
@@ -206,17 +212,20 @@ describe("Lien prêt : copié ou non", () => {
   });
 });
 
-// D42-30 : le partage est gardé d'office dans « Mes partages » ; plus de lien de gestion affiché.
-describe("Lien prêt : Mes partages", () => {
+// D42-30 : le partage est gardé d'office dans « Partages » ; plus de lien de gestion affiché.
+describe("Lien prêt : Partages", () => {
   const MANAGE = "https://x.example/s#m" + "m".repeat(43);
-  it("gardé : « Retrouvez ce partage dans Mes partages », lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
+  it("gardé : « Retrouvez ce partage dans Partages », lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
     await show(props({ result: { link: LINK, manage: MANAGE, expiresInS: 3600, password: PW, title: "Devis" }, maxOpens: 2, itemsCount: 3, sizeBytes: 4096 }));
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez ce partage dans Mes partages.");
+    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez ce partage dans Partages.");
     expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
-    expect(k.querySelector("[data-kept-device]")!.textContent).toContain("effacer les données du site fait perdre sa gestion");
+    // Sans compte : la liste s'efface à la fermeture du navigateur (D42-73) ; rien dans IndexedDB.
+    expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste s'efface à la fermeture du navigateur.");
+    const idb = globalThis.indexedDB as unknown as { raw(): Map<string, unknown> };
+    expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     const { tousLesPartages } = await import("../storage/partages.svelte");
     const [p] = await tousLesPartages();
     expect(p).toMatchObject({ sorte: "envoi", gestion: MANAGE, nom: "Devis", elements: 3, taille: 4096, ouverturesMax: 2 });
@@ -226,6 +235,7 @@ describe("Lien prêt : Mes partages", () => {
 
   it("stockage refusé : lien de gestion montré, et la garde de sortie l'attend aussi", async () => {
     vi.stubGlobal("indexedDB", undefined);
+    vi.stubGlobal("sessionStorage", undefined);
     const ondone = vi.fn();
     const onsecured = vi.fn();
     await show(props({ ondone, onsecured }));
@@ -242,13 +252,14 @@ describe("Lien prêt : Mes partages", () => {
     expect(onsecured).toHaveBeenCalledTimes(1);
   });
 
-  it("Supprimer : l'entrée de Mes partages est notée détruite", async () => {
+  it("Supprimer : l'entrée de Partages est notée détruite", async () => {
     vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), destroyShare: async () => undefined }));
     try {
       vi.resetModules();
       svelte = await import("svelte");
       (await import("../i18n/i18n.svelte")).setLang("fr");
       Ready = (await import("./Ready.svelte")).default;
+      await (await import("../storage/partages.svelte")).passerSansCompte();
       await show();
       await click(button(/^Supprimer ce partage/));
       await click(button(/^Supprimer$/));
@@ -270,3 +281,37 @@ function liveProps() {
     enumerable: true,
   }) as Omit<ReturnType<typeof props>, "result"> & { result: unknown };
 }
+
+// D42-74 (amende D42-30) : « Copier le lien de suppression », à part, jamais dans Partager.
+describe("Lien prêt : lien de suppression", () => {
+  const MANAGE = "https://x.example/s#m" + "m".repeat(43);
+  it("copie le lien de gestion seul, distinct du lien à partager ; avertissement ; jamais dans Partager ni dans la copie du lien", async () => {
+    await show();
+    const zone = document.querySelector<HTMLElement>("[data-deletion]")!;
+    expect(zone.dataset.deletion).toBe("avant"); // sans compte : mis en avant
+    expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Ne l'envoyez à personne\u202f: il permet de supprimer le partage.");
+    // Jamais affiché en clair.
+    expect(document.body.textContent).not.toContain(MANAGE);
+    await click(button(/^Copier le lien de suppression$/, zone));
+    expect(copies).toEqual([MANAGE]);
+    expect(zone.querySelector("[data-deletion-note]")!.textContent).toBe("Lien de suppression copié. Ne l'envoyez à personne.");
+    // Pas dans le même bouton que le lien à partager, ni dans la feuille Partager (aperçu natif compris).
+    await click(button(/^Copier le lien et le mot de passe$/, document.querySelector(".ready .send")!));
+    await click(button(/^Partager$/, document.querySelector(".ready .send")!));
+    await click(button(/^Envoyer vers une app/));
+    expect(copies.slice(1).join(" ")).not.toContain("#m");
+    expect(natifs.length).toBe(1);
+    expect(natifs.join(" ")).not.toContain("#m");
+    expect(copies[1]).toContain(LINK);
+  });
+
+  it("avec un compte : bouton discret, sans la phrase « sans compte »", async () => {
+    const P = await import("../storage/partages.svelte");
+    P.configurerPartages((await import("../storage/idb")).memoryBackend());
+    await show();
+    const zone = document.querySelector<HTMLElement>("[data-deletion]")!;
+    expect(zone.dataset.deletion).toBe("discret");
+    expect(zone.querySelector("[data-deletion-keep]")).toBeNull();
+    expect(zone.querySelector("[data-deletion-warn]")).not.toBeNull();
+  });
+});

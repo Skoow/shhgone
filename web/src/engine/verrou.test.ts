@@ -1,4 +1,4 @@
-// Verrou de « Mes salons » (D42-70) : dérivations du moteur. Clé du code = HKDF-SHA-256(Argon2id(
+// Verrou de « Salons » (D42-70) : dérivations du moteur. Clé du code = HKDF-SHA-256(Argon2id(
 // code, sel de 16 octets, 64 Mio, 3 passes), « shhdrop/v3/salons/verrou/code ») ; clé PRF =
 // HKDF-SHA-256(sortie PRF, « shhdrop/v3/salons/verrou/prf »). HKDF du moteur (RustCrypto, build
 // WebAssembly sous Node) comparé à celui de WebCrypto ; Argon2id remplacé par un double (son
@@ -22,7 +22,7 @@ async function hkdf(ikm: Uint8Array, info: string): Promise<string> {
 
 beforeEach(() => void (kdf.calls.length = 0));
 
-describe("verrou de Mes salons : dérivations", () => {
+describe("verrou de Salons : dérivations", () => {
   it("clé du code : Argon2id (64 Mio, 3 passes, sel donné) puis HKDF « shhdrop/v3/salons/verrou/code »", async () => {
     const { cleVerrouCode } = await import("./index");
     const sel = new Uint8Array(16).fill(7);

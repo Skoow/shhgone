@@ -68,7 +68,7 @@ describe("ancien historique des liens (retiré le 25 novembre)", () => {
     await partages.put("garde", rec());
     await effacerAncienHistorique(idb);
     expect(idb.raw().has(ANCIENS_TELECHARGEMENTS)).toBe(false);
-    // Les autres bases restent (Mes partages).
+    // Les autres bases restent (Partages).
     expect(idb.raw().has("shhdrop-partages")).toBe(true);
   });
   it("aucune base : rien n'est créé, aucune erreur ; IndexedDB absent ou qui lève : aucune erreur", async () => {

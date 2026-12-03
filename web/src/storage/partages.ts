@@ -28,6 +28,12 @@ import { TITLE_MAX } from "../limits";
 import type { Backend, Rec } from "./idb";
 
 export const PARTAGES_DB = "shhdrop-partages";
+/**
+ * Sans compte (D42-73) : entrées dans le stockage de l'onglet (préfixe PARTAGES_ONGLET), clé seule dans
+ * la base PARTAGES_ONGLET_DB (storage/idb.ts ongletBackend).
+ */
+export const PARTAGES_ONGLET = "shhdrop-partages";
+export const PARTAGES_ONGLET_DB = "shhdrop-partages-onglet";
 
 /** envoi : partage envoyé ; salon : salon créé (lien de gestion) ; rejoint : salon où l'on est entré (D42-69). */
 export type Sorte = "envoi" | "salon" | "rejoint";

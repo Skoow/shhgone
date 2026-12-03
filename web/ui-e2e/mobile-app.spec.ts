@@ -94,10 +94,10 @@ test.describe("téléphone façon app", () => {
     await expect(closeButton).toHaveAttribute("aria-expanded", "true");
     const menu = page.locator("[data-menu]");
     // Menu (25 novembre : plus de « Nouveau partage » ni d'« Accueil » ; 26 novembre, D42-30 :
-    // « Mes partages » en tête) : Mes partages, Offres, « Se connecter » (bientôt) ; le reste est
+    // « Partages » en tête) : Partages, Offres, « Se connecter » (bientôt) ; le reste est
     // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
     // page) ni de « Salon » sur le téléphone.
-    await expect(menu.getByRole("link")).toHaveText(["Mes partages", "Offres"]);
+    await expect(menu.getByRole("link")).toHaveText(["Partages", "Offres"]);
     await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
     await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
@@ -109,9 +109,9 @@ test.describe("téléphone façon app", () => {
     await expect(menuButton).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    // « /shares » : Mes partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
+    // « /shares » : Partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
     await page.goto(shh.origin + "/shares");
-    await expect(page.getByRole("heading", { level: 1, name: "Mes partages" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Partages" })).toBeVisible();
     await expect(page.locator("[data-shares-empty]")).toBeVisible();
     await expect(tabbar(page)).toHaveCount(0);
     await page.goto(shh.origin + "/");
