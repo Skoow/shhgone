@@ -42,6 +42,20 @@ export function configurerNavigateur(n: (() => Navigateur) | null): void {
   nav = n ?? navigateurParDefaut;
 }
 
+/**
+ * Authentificateur de l'appareil avec vérification (Face ID, empreinte) : seul cas où le verrou de
+ * « Mes salons » propose une passkey locale (D42-70, salon/verrou.svelte.ts).
+ */
+export async function plateformeDisponible(): Promise<boolean> {
+  const n = nav();
+  if (!n.credentials || !n.plateforme) return false;
+  try {
+    return (await n.plateforme()) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Le navigateur sait faire des passkeys (sinon : message de la conception §9). */
 export function passkeysDisponibles(): boolean {
   return nav().credentials !== null;

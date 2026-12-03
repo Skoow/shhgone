@@ -1,9 +1,11 @@
 // État du salon pour les écrans : relie le client (client.ts), le fil
 // (conversation.ts) et les étapes de l'interface (lien, mot de passe, explication, salon prêt,
-// conversation, fin). Une seule session de salon par page, en mémoire seulement : rien n'est
-// gardé dans le stockage du navigateur (hors l'historique local chiffré, sur demande : lien
-// d'invitation, pour le créateur, lien de gestion, jamais le mot de passe). Les secrets
-// (K_lien, S_gestion, clés) sont effacés à `oublier` (fin, départ, exclusion, page quittée).
+// conversation, fin). Une seule session de salon par page, en mémoire seulement. Gardés sur
+// l'appareil : la preuve de membre (preuve.ts) et, dans « Mes salons » (D42-69,
+// storage/partages.svelte.ts), le retour d'un clic du salon où l'on est entré (jeton, siège,
+// pseudonyme, couleur, K_maître_s courante : vaut le mot de passe pour ce salon ; scellé par le
+// verrou facultatif, D42-70), jamais le mot de passe. Les secrets (K_lien, S_gestion, clés) sont
+// effacés de la mémoire à `oublier` (fin, départ, exclusion, page quittée).
 import { generatePassword, passwordKey } from "../engine/index";
 import { loadSalonEngine, type ClesSalon, type Regle, type SalonEngine } from "./engine";
 import * as api from "./api";
@@ -35,6 +37,10 @@ import { cleMembreLocal, indexMembre } from "../engine/index";
 import { KDF_CREATE } from "../engine/pure";
 
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
+import { finirSalon, memoriserSalon, retourPour } from "../storage/partages.svelte";
+import { surDeverrouillage } from "../storage/verrou-cle";
+import type { Partage } from "../storage/partages";
+import { unb64u } from "../engine/pure";
 
 export type Etape = "vide" | "chargement" | "motdepasse" | "explication" | "pret" | "conversation" | "fin" | "gestion";
 export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
@@ -184,6 +190,8 @@ type Session = {
   alerteJusqua?: number;
   /** Arrête la minuterie des alertes de fin. */
   arretAlerte?: () => void;
+  /** Dernière entrée écrite dans « Mes salons » (D42-69) : rien n'est réécrit si rien n'a changé. */
+  memorise?: string;
   stop: (() => void)[];
 };
 let s: Session | undefined;
@@ -232,6 +240,12 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
     return;
   }
   s = { eng, kLien: kLien.slice(), stop: [] };
+  // Salon gardé dans « Mes salons » avec son retour (D42-69 ; caché tant que la liste est
+  // verrouillée, D42-70) : la place est reprise sans mot de passe, sans `meta` (après un
+  // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
+  const garde = await retourPour(lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL)).catch(() => null);
+  if (garde && s && (await reprendreParLeRetour(s, garde))) return;
+  if (!s) return;
   const acces = eng.cleAcces(kLien);
   try {
     s.meta = await api.meta(net(), acces.k);
@@ -262,6 +276,84 @@ function erreurEntree(e: unknown): ErreurEntree {
     return { code: e.status >= 500 ? "serveur" : "indisponible" };
   }
   return { code: "reseau" };
+}
+
+/**
+ * Retour d'un clic depuis « Mes salons » (D42-69) : K_maître_s gardée redonne les clés du salon,
+ * le jeton gardé reprend la place (même siège, même pseudonyme) ; créateur : S_gestion vient du
+ * lien de gestion gardé. Rend faux si l'entrée est illisible.
+ */
+async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
+  const r = p.retour;
+  if (!r) return false;
+  let kMaitre: Uint8Array<ArrayBuffer>;
+  try {
+    kMaitre = unb64u(r.kMaitre) as Uint8Array<ArrayBuffer>;
+  } catch {
+    return false;
+  }
+  if (kMaitre.length !== 32) return false;
+  if (p.sorte === "salon") {
+    const g = lireFragment(p.gestion.slice(p.gestion.lastIndexOf("#")));
+    if (g?.sorte !== "s") {
+      kMaitre.fill(0);
+      return false;
+    }
+    x.sGestion = g.cle;
+  }
+  // Entrée « rejoint » : sa clé est le lien d'origine (celui par lequel on est entré).
+  if (p.sorte === "rejoint") x.lienOrigine = x.kLien.slice();
+  x.kMaitre = kMaitre;
+  x.couleur = r.couleur;
+  const cles = x.eng.clesDepuisMaitre(kMaitre);
+  x.cles?.free();
+  x.cles = cles;
+  vue.finMs = p.echeance;
+  if (p.nom) vue.nom = p.nom;
+  const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: r.jeton, siege: r.siege, sGestion: x.sGestion });
+  demarrer(x, client, { jeton: r.jeton, siege: r.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (p.echeance - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: false });
+  if (p.nom && !client.nom) vue.nom = p.nom;
+  vue.monPseudo = r.pseudo;
+  envoyerProfil(x);
+  vue.etape = "conversation";
+  x.memorise = undefined;
+  memoriser(x);
+  return true;
+}
+
+// Liste de « Mes salons » déverrouillée (D42-70) : le salon ouvert, gardé sans retour pendant le
+// verrou, réécrit son entrée.
+surDeverrouillage(() => {
+  if (!s) return;
+  s.memorise = undefined;
+  memoriser(s);
+});
+
+/** Lien d'invitation par lequel on est entré (clé d'une entrée « rejoint »). */
+function lienEntree(x: Session): string {
+  return lienSalon(location.origin, "c", origineLien(x), import.meta.env.BASE_URL);
+}
+
+/**
+ * Garde ou met à jour le salon dans « Mes salons » (D42-69) : seulement une fois entré (pseudonyme
+ * accepté), avec le retour d'un clic ; créateur : son entrée « salon » (lien de gestion), avec
+ * l'invitation courante.
+ */
+function memoriser(x: Session): void {
+  const c = x.client;
+  if (s !== x || !c || !vue.monPseudo || !x.kMaitre || vue.etape !== "conversation") return;
+  const retour = { jeton: c.jeton, siege: c.siege, kMaitre: b64u(x.kMaitre), pseudo: vue.monPseudo, couleur: x.couleur ?? 0 };
+  const o = {
+    ...(x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitationActuelle: lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL) } : {}),
+    invitation: lienEntree(x),
+    nom: vue.nom ?? "",
+    retour,
+    echeance: Math.round(vue.finMs / 60_000) * 60_000,
+  };
+  const sig = JSON.stringify(o);
+  if (sig === x.memorise) return;
+  x.memorise = sig;
+  void memoriserSalon(o);
 }
 
 /** Mot de passe tapé : Argon2id, `rejoindre` (une place est prise), WebSocket ; puis la page d'explication. */
@@ -650,9 +742,11 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "reglages":
       vue.finMs = Date.now() + ev.secondes * 1000;
       vue.places = ev.places;
+      memoriser(x);
       break;
     case "nom":
       vue.nom = ev.nom;
+      memoriser(x);
       break;
     case "rotation":
       conv.invitationChangee();
@@ -691,6 +785,12 @@ function surEvenement(x: Session, ev: EvClient): void {
         const g = gestionLocale();
         vue.detruireFin = g ? "possible" : "lien";
         g?.fill(0);
+      }
+      // « Mes salons » (D42-69) : détruit ou échu → « Terminé », retour oublié ; exclu ou parti →
+      // l'entrée d'un salon rejoint part (un salon créé reste, sans retour).
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu") {
+        const ref = x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitation: lienEntree(x) } : { invitation: lienEntree(x) };
+        void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" ? "detruit" : "parti");
       }
       // Secrets effacés tout de suite ; ce qui est à l'écran reste jusqu'à ce que la personne parte
       // (sauf exclusion : tout disparaît, spec §39.13.1b).
@@ -759,6 +859,8 @@ function origineLien(x: Session): Uint8Array {
   return x.lienOrigine ?? x.kLien;
 }
 function ecrirePreuve(x: Session): void {
+  // Mêmes moments (entrée, rotation, nouvelle place, droits retrouvés) : « Mes salons » aussi.
+  memoriser(x);
   const c = x.client;
   if (!x.preuve?.cle || !x.preuve.sel || !c || !vue.monPseudo || !x.kMaitre) return;
   void preuve.ecrire(x.preuve.index, x.preuve.cle, x.preuve.sel, { jeton: c.jeton, siege: c.siege, pseudo: vue.monPseudo, couleur: x.couleur ?? 0, kMaitre: x.kMaitre, sGestion: x.sGestion, silence: vue.silence, appels: vue.appels, averti: x.averti ?? null }, vue.finMs);
@@ -795,6 +897,7 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   vue.silence = c.silence ?? 0;
   envoyerProfil(x);
   vue.etape = "conversation";
+  memoriser(x);
   return true;
 }
 

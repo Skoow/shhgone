@@ -1,4 +1,4 @@
-# Point de reprise du travail (30 novembre 2026)
+# Point de reprise du travail (3 décembre 2026)
 
 À lire en premier pour reprendre le travail là où il s'est arrêté. Les règles du projet restent dans `docs/regles-projet.md` ; la spécification dans `docs/conception/specs/`.
 
@@ -8,7 +8,8 @@
 - **Liste d'ouverture pas à pas** : `docs/suivi/avant-production.md` (30 novembre).
 - Mise à jour de la préproduction (session sur le serveur) : `git fetch origin puis deploy/preprod.sh <commit complet>` ; le commit complet se lit par `git rev-parse <court>` après le `git fetch`.
 - `shares.db` est au schéma 7 ; le retour arrière restaure désormais une copie des bases (§ 2.2).
-- Prochain numéro de décision libre au registre : **D42-69**.
+- Prochain numéro de décision libre au registre : **D42-71**.
+- **Nom du salon, salons rejoints, verrou (3 décembre, D42-69, D42-70)** : nom facultatif à la création, changé par le créateur seul (crayon de l'en-tête), chiffré dans le contexte du groupe MLS (extension `0xF5A1`, vecteurs `salon-v3.json` section `nom`), vu par les arrivants ; « Mes salons » liste aussi les salons où l'on est entré, avec la couronne « Vous êtes l'admin » sur ceux qu'on a créés et « Ouvrir le salon » sans mot de passe tant qu'il dure (jeton de retour et `K_maître_s` gardés, jamais le mot de passe ; appareil sans compte, coffre du compte avec) ; verrou facultatif de « Mes salons » (code à 4 chiffres, Argon2id, Face ID ou empreinte sur téléphone). Pages `/shares` et `/rooms` revues : état vide (icône à gauche du titre), onglets « En cours (n) » / « Terminés (n) », « Se termine le … (dans …) », boutons alignés, phrase du bas retirée. Reste à valider par le propriétaire : retour d'un clic gardé sans case « Se souvenir de ce salon » (proposée au § 2.5, point 4) ; « Code oublié » qui oublie aussi les salons rejoints du compte ; Face ID réservé au téléphone ; essai sur de vrais téléphones (Face ID, empreinte).
 - **Compte et offres (2 décembre, D42-65, décisions du propriétaire)** : « Rester connecté » retiré (session toujours gardée sur l'appareil, chiffrée, jusqu'à « Se déconnecter ») ; « Effacer les données de cet appareil » retiré de la page Compte ; encadré du QR code court (titre, deux étapes, note Bluetooth) ; champ Pseudo : bulle sur la coche ou la croix, ligne rouge du motif précis ; page Offres : les trois colonnes mises en valeur ; **compte exigé pour acheter** : `/pricing` mène à `/pricing/buy` (application), qui demande la connexion, et la commande exige la session (`X-Shh-Session`), le pass étant rattaché au compte dès la commande. Reste : avis de l'avocat (T9 : lien compte ↔ offre achetée) ; essai réel du parcours d'achat avec OxaPay.
 - **Appels gratuits (2 décembre, D42-66, version 1.0.2)** : 2 minutes par appel puis 30 minutes d'attente par salon, coupure faite par le relais à l'échéance des identifiants ; Plus ou Pro : sans limite pour ce siège (un jeton par siège et par salon) ; écran d'appel plein écran, sons, message vocal (voix locale seulement). Reste : essai sur un vrai iPhone et un vrai Android ; surveiller la charge du relais.
 - **Retouches salon et appels (2 décembre, D42-68)** : décompte de la bulle en haut, en italique, bulle qui pâlit avant de s'effacer ; Décrocher à gauche ; boutons d'appel nommés et de même taille ; barre réduite revue ; textes de l'accueil (lien prêt, salon à deux ou plus).
@@ -63,7 +64,9 @@ Restes à décider :
 
 Audit SEO initial (titres, descriptions, `hreflang`, `canonical`, `noindex` des écrans d'application, sitemap, `robots.txt`, Open Graph, JSON-LD sans donnée personnelle, préproduction non indexée) et mesures Lighthouse avant/après (mobile et ordinateur) avec améliorations (poids JS, chargement différé du moteur, images, police, compression, cache en production seulement ; préproduction gardée en `no-store`). Liste de ce que le propriétaire fera à l'ouverture (Search Console et Bing par enregistrement DNS TXT, sitemap).
 
-### 2.4 À lancer ensuite : noms, images et rangement des partages et des salons (demande du 28 novembre)
+### 2.4 Noms, images et rangement des partages et des salons (demande du 28 novembre) — nom du salon fait (D42-69, 3 décembre)
+
+Fait le 3 décembre : nom du salon (point 1, sans l'image), chiffré dans le contexte du groupe MLS, changé par le créateur seul, vu par tous les membres et les arrivants ; liste des salons rejoints (point 3, voir § 2.5). Reste : image du salon, nom d'un partage changé après coup (point 2), ordre, épingle et couleur (point 4).
 
 Demande du propriétaire :
 - Nommer un partage de fichiers ou un salon (facultatif) à la création, ou après coup dans « Mes partages » / « Mes salons » (petit crayon), par son créateur. Exemples : « Entre amis », « Projet privé », « Carrosserie ».
@@ -75,9 +78,11 @@ Points de conception à trancher avant de coder (proposer au propriétaire) :
 2. **Nom d'un partage** : il existe déjà (§29.3), chiffré dans le manifeste, posé à la création et vu par le destinataire. Le changer après coup **pour le destinataire** demande une nouveauté (étiquette chiffrée modifiable par le lien de gestion, que le serveur garde sans pouvoir la lire). Le renommer **seulement dans sa propre liste** est simple (coffre local / compte).
 3. **Les membres n'ont pas de liste de leurs salons** : « Mes salons » ne liste que ceux qu'on a créés (D42-30, liste `rejoints` vidée). Pour qu'un membre voie ses salons avec leur nom, il faut une liste « salons rejoints » (appareil + coffre du compte), à décider (confidentialité : lien d'invitation gardé, jamais le mot de passe).
 4. **Ordre, épingle, couleur** : préférences de chaque personne, gardées sur l'appareil et dans le coffre du compte ; rien sur le serveur.
-5. Prochain numéro de décision libre : D42-61.
+5. Prochain numéro de décision libre : D42-71.
 
-### 2.5 À lancer ensuite : listes du créateur, du destinataire et du membre (demande du 28 novembre)
+### 2.5 Listes du créateur, du destinataire et du membre (demande du 28 novembre) — retour du membre fait (D42-69, D42-70, 3 décembre)
+
+Fait le 3 décembre : le membre retrouve ses salons dans « Mes salons » et y revient d'un clic, sans mot de passe, tant que le salon dure (points 2 à 5) ; avec compte dans le coffre, sans compte sur l'appareil ; verrou facultatif de la liste (D42-70). Écart avec le point 4 : pas de case « Se souvenir de ce salon sur cet appareil », le retour est gardé dès l'entrée (demande du 3 décembre) ; le verrou et « Retirer de la liste » en tiennent lieu, à confirmer. Reste : nombre de membres pour le créateur (point 1), liste « reçus » (point 5).
 
 Demande du propriétaire :
 - **Créateur** (partages et salons) : tout voir dans son compte. Partage : combien de personnes l'ont ouvert, le supprimer en avance. Salon : combien de personnes sont entrées, et y **revenir** d'un clic.
@@ -90,7 +95,7 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 3. **Avec compte** : ce secret de retour est gardé dans le **coffre privé chiffré** du compte (comme « Mes partages », D42-30), sur tous ses appareils ; jamais le mot de passe en clair, rien de lisible par le serveur.
 4. **Sans compte** : le garder sur l'appareil, chiffré par une **clé non extractible** du navigateur (comme la session « Rester connecté »), avec un choix explicite « Se souvenir de ce salon sur cet appareil ». Le serveur n'y gagne rien. Limite à dire honnêtement : quelqu'un qui utilise l'appareil déverrouillé peut rentrer dans le salon ; effacer les données du site l'oublie. C'est faisable et sûr dans ces limites.
 5. **Listes « reçus » et « salons rejoints »** : elles avaient été retirées (D42-27, liste `rejoints` vidée en D42-30) ; les rétablir, simplifiées, avec ces seules actions. Confidentialité : lien gardé chiffré, jamais le mot de passe.
-6. À combiner avec le § 2.4 (noms, images, ordre, couleurs). Prochain numéro de décision libre : D42-59.
+6. À combiner avec le § 2.4 (noms, images, ordre, couleurs). Prochain numéro de décision libre : D42-71.
 
 ## 3. Décisions déjà prises (rappel)
 

@@ -42,9 +42,9 @@ import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
 import { effacerDonneesAppareil } from "../storage/appareil";
-import { importerPartages, retirerPartages, retirerPartagesDuCompte, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
+import { completerPartages, importerPartages, retirerPartages, retirerPartagesDuCompte, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
-import { ajouterEntree, fusionner, retirerEntree } from "./sync";
+import { ajouterEntree, fusionner, remplacerEntree, retirerEntree } from "./sync";
 import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 
@@ -94,6 +94,8 @@ export type PartagesAppareil = {
   retirer(ids: readonly string[]): Promise<void>;
   retirerCompte(): Promise<void>;
   ecouter(f: (c: Changement) => void): () => void;
+  /** Salons gardés ici sans retour : complétés par le coffre (D42-69, D42-70). */
+  completer?(ps: readonly Partage[]): Promise<void>;
 };
 
 const defaut = (): Deps => ({
@@ -107,7 +109,7 @@ const defaut = (): Deps => ({
     const t = setTimeout(f, ms);
     return () => clearTimeout(t);
   },
-  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, retirerCompte: retirerPartagesDuCompte, ecouter: surChangement },
+  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, retirerCompte: retirerPartagesDuCompte, ecouter: surChangement, completer: completerPartages },
   effacerAppareil: effacerDonneesAppareil,
   paiement: { revoquer: (p) => revoquerPass(p) },
   planifierPass: (ms, f) => {
@@ -252,7 +254,7 @@ async function synchroniser(o: Ouverte): Promise<void> {
   arreterEcoute?.();
   arreterEcoute = h.ecouter((c) => {
     if (ouverte !== o) return;
-    const f = (p: CoffrePrive) => (c.sorte === "ajout" ? ajouterEntree(p, c.partage) : retirerEntree(p, c.partage));
+    const f = (p: CoffrePrive) => (c.sorte === "ajout" ? ajouterEntree(p, c.partage) : c.sorte === "maj" ? remplacerEntree(p, c.partage) : retirerEntree(p, c.partage));
     void ecrirePrive(f, { differe: true }).catch(() => undefined);
   });
   try {
@@ -260,6 +262,7 @@ async function synchroniser(o: Ouverte): Promise<void> {
     const r = fusionner(local, o.prive.valeur, deps.maintenant());
     if (r.retirer.length > 0) await h.retirer(r.retirer);
     if (r.importer.length > 0) await h.importer(r.importer);
+    if (r.completer.length > 0) await h.completer?.(r.completer);
     // Sur 409, la fusion est refaite sur le coffre relu.
     if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant()).coffre ?? p]);
   } catch {

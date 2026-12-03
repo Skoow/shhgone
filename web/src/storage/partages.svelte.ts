@@ -8,8 +8,13 @@
 import { getDemo } from "../app/demo-hooks";
 import { destroyShare, watchShares } from "../index";
 import { idbBackend, memoryBackend, type Backend } from "./idb";
-import { PARTAGES_DB, estActif, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Sorte } from "./partages";
+import { PARTAGES_DB, cleDe, estActif, fragmentInvitation, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
+import { cleListe, poserActif, verrouActif } from "./verrou-cle";
+import { lireEtat, ouvrirEntree, scellerEntree } from "./verrou";
+
+/** Nom du réglage du verrou de « Mes salons » dans la base (D42-70, verrou.ts). */
+export const REGLAGE_VERROU = "verrou";
 
 export const mesPartages = $state({
   statut: "attente" as "attente" | "lecture" | "pret" | "indisponible",
@@ -18,8 +23,8 @@ export const mesPartages = $state({
   erreurs: {} as Record<string, ErreurRelecture>,
 });
 
-/** Ajout ou retrait fait sur cet appareil (synchronisation du compte). */
-export type Changement = { sorte: "ajout" | "retrait"; partage: Partage };
+/** Ajout, retrait ou mise à jour (salon : nom, retour, fin) faits sur cet appareil (synchronisation du compte). */
+export type Changement = { sorte: "ajout" | "retrait" | "maj"; partage: Partage };
 const auditeurs = new Set<(c: Changement) => void>();
 export function surChangement(f: (c: Changement) => void): () => void {
   auditeurs.add(f);
@@ -49,6 +54,7 @@ const backend = () => (choisi === undefined ? (choisi = choisir()) : choisi);
 /** Tests : remplace le stockage (null : indisponible) et oublie l'ouverture en cours. */
 export function configurerPartages(b: Backend | null | undefined): void {
   choisi = b;
+  poserActif(undefined);
   ouverture = undefined;
   relect = undefined;
   mesPartages.statut = "attente";
@@ -58,10 +64,61 @@ export function configurerPartages(b: Backend | null | undefined): void {
 
 const persister = async (): Promise<unknown> => globalThis.navigator?.storage?.persist?.();
 
+/**
+ * Verrou de « Mes salons » (D42-70) : retours et noms des salons scellés par K_L (verrou-cle.ts,
+ * en mémoire une fois la liste déverrouillée). L'état du verrou est lu dans la base avant toute
+ * écriture (`stock`).
+ */
+const sceau: Sceau = {
+  actif: () => verrouActif() === true,
+  sceller: async (c) => {
+    const k = cleListe();
+    return k ? scellerEntree(k, c) : null;
+  },
+  ouvrir: async (x) => {
+    const k = cleListe();
+    return k ? ouvrirEntree(k, x) : null;
+  },
+};
+async function lireVerrou(): Promise<void> {
+  if (verrouActif() !== undefined) return;
+  const b = backend();
+  let v = false;
+  try {
+    if (b && (await b.exists())) v = lireEtat(await b.flag(REGLAGE_VERROU)) !== null;
+  } catch {
+    v = false;
+  }
+  if (verrouActif() === undefined) poserActif(v);
+}
+
+/** Réglage propre à l'appareil, dans la même base (verrou de « Mes salons ») ; absent : undefined. */
+export async function lireReglage(nom: string): Promise<unknown> {
+  const b = backend();
+  if (!b) return undefined;
+  try {
+    if (!(await b.exists())) return undefined;
+    return await b.flag(nom);
+  } catch {
+    return undefined;
+  }
+}
+export async function ecrireReglage(nom: string, v: unknown): Promise<boolean> {
+  const s = await stock();
+  if (!s) return false;
+  try {
+    await backend()!.setFlag(nom, v);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let ouverture: Promise<Partages | null> | undefined;
 /** Ouvre en créant au besoin (clé, base) : seulement pour écrire. Un échec n'est pas gardé. */
 function stock(): Promise<Partages | null> {
-  return (ouverture ??= ouvrirPartages({ backend: backend(), persist: persister })
+  return (ouverture ??= lireVerrou()
+    .then(() => ouvrirPartages({ backend: backend(), persist: persister, sceau: () => sceau }))
     .catch(() => null)
     .then((s) => {
       if (s === null) ouverture = undefined;
@@ -204,6 +261,130 @@ export async function detruirePartage(id: string): Promise<boolean> {
   return e === null;
 }
 
+// ---------- Salons créés et rejoints (D42-69) ----------
+
+/** Écritures des salons l'une après l'autre (une fin ne passe jamais avant l'entrée qui la précède). */
+let file: Promise<unknown> = Promise.resolve();
+function enFile(f: () => Promise<void>): Promise<void> {
+  const r = file.then(f, f);
+  file = r.catch(() => undefined);
+  return r;
+}
+
+/**
+ * Salon où la personne est entrée (créateur : `gestion` donné, entrée « salon » ; sinon « rejoint »,
+ * identifiée par le lien d'invitation par lequel elle est entrée). Garde le nom et le retour d'un
+ * clic ; met à jour une entrée existante. Créateur : une entrée « rejoint » du même lien part (il
+ * a retrouvé ses droits). Rien n'est gardé si l'appareil ne peut rien garder.
+ */
+export function memoriserSalon(o: { gestion?: string; invitation: string; invitationActuelle?: string; nom: string; retour: Retour; echeance: number; creeLe?: number }): Promise<void> {
+  return enFile(() => memoriserMaintenant(o));
+}
+async function memoriserMaintenant(o: Parameters<typeof memoriserSalon>[0]): Promise<void> {
+  const s = await stock();
+  if (!s) return;
+  try {
+    const tous = await s.liste();
+    const createur = o.gestion !== undefined;
+    const cle = createur ? cleDe({ gestion: o.gestion! }) : fragmentInvitation(o.invitation);
+    const deja = tous.find((p) => p.sorte === (createur ? "salon" : "rejoint") && cleDe(p) === cle);
+    const echeance = Math.round(o.echeance);
+    if (deja) {
+      const p = await s.modifier(deja.id, { nom: o.nom, retour: o.retour, echeance, ...(createur && o.invitationActuelle ? { invitation: o.invitationActuelle } : {}) });
+      if (p && (deja.nom !== p.nom || JSON.stringify(deja.retour) !== JSON.stringify(p.retour) || deja.invitation !== p.invitation || deja.echeance !== p.echeance)) signaler({ sorte: "maj", partage: p });
+    } else {
+      const p = await s.ajouter({ sorte: createur ? "salon" : "rejoint", gestion: o.gestion ?? "", invitation: createur ? (o.invitationActuelle ?? o.invitation) : o.invitation, nom: o.nom, creeLe: o.creeLe ?? Date.now(), echeance, retour: o.retour });
+      signaler({ sorte: "ajout", partage: p });
+    }
+    if (createur) {
+      const f = fragmentInvitation(o.invitation);
+      for (const r of tous.filter((p) => p.sorte === "rejoint" && cleDe(p) === f)) {
+        await s.retirer(r.id).catch(() => undefined);
+        signaler({ sorte: "retrait", partage: r });
+      }
+    }
+    await recharger(s).catch(() => undefined);
+  } catch {
+    // stockage plein ou refusé : le salon marche sans la liste
+  }
+}
+
+/**
+ * Fin d'un salon vue de l'intérieur : détruit ou échu (« Terminé », retour oublié) ; exclu ou
+ * parti (« Quitter ») : l'entrée « rejoint » part de la liste (un salon créé reste, terminé pour
+ * lui : il ne peut plus y revenir).
+ */
+export function finirSalon(o: { gestion?: string; invitation: string }, raison: "detruit" | "expire" | "parti"): Promise<void> {
+  return enFile(() => finirMaintenant(o, raison));
+}
+async function finirMaintenant(o: { gestion?: string; invitation: string }, raison: "detruit" | "expire" | "parti"): Promise<void> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return;
+  try {
+    const cle = o.gestion !== undefined ? cleDe({ gestion: o.gestion }) : fragmentInvitation(o.invitation);
+    const p = (await s.liste()).find((x) => x.sorte !== "envoi" && cleDe(x) === cle);
+    if (!p) return;
+    if (raison === "parti" && p.sorte === "rejoint") {
+      await s.retirer(p.id);
+      signaler({ sorte: "retrait", partage: p });
+    } else {
+      const t = Date.now();
+      const q = await s.modifier(p.id, { retour: null, ...(raison === "parti" ? {} : { etat: raison, finLe: t, vuLe: t }) });
+      if (q) signaler({ sorte: "maj", partage: q });
+    }
+    await recharger(s).catch(() => undefined);
+  } catch {
+    // rien
+  }
+}
+
+/** Entrée d'un salon (créé ou rejoint) à rouvrir par ce lien d'invitation, avec son retour ; sinon null. */
+export async function retourPour(invitation: string, now = Date.now()): Promise<Partage | null> {
+  const f = fragmentInvitation(invitation);
+  if (!f) return null;
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return null;
+  const l = await s.liste().catch(() => [] as Partage[]);
+  return l.find((p) => p.sorte !== "envoi" && p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f) ?? null;
+}
+
+/** Verrou mis ou retiré (D42-70) : toutes les entrées des salons sont réécrites (scellées ou en clair). */
+export async function reecrireSalons(): Promise<void> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return;
+  for (const p of await s.liste()) if (p.sorte !== "envoi") await s.modifier(p.id, {});
+  await recharger(s).catch(() => undefined);
+}
+
+/**
+ * « Code oublié » (D42-70) : les salons rejoints partent de cet appareil (et du compte) ; les
+ * salons créés restent, sans retour ni nom (le lien de gestion y ramène). Rend le nombre retiré.
+ */
+export async function oublierSalonsRejoints(): Promise<number> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return 0;
+  let n = 0;
+  for (const p of await s.liste()) {
+    if (p.sorte === "rejoint") {
+      await s.retirer(p.id).catch(() => undefined);
+      signaler({ sorte: "retrait", partage: p });
+      n++;
+    } else if (p.sorte === "salon" && (p.retour || p.scelle)) {
+      const q = await s.modifier(p.id, { retour: null, nom: "" }).catch(() => null);
+      if (q) signaler({ sorte: "maj", partage: q });
+    }
+  }
+  await recharger(s).catch(() => undefined);
+  return n;
+}
+
+/** Relit la liste (verrou ouvert ou fermé : retours et noms visibles ou non). */
+export async function relireListe(): Promise<void> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return;
+  await recharger(s).catch(() => undefined);
+}
+
 // ---------- Compte (account/session.svelte.ts) ----------
 
 /** Toutes les entrées (lecture locale) ; aucune base : []. */
@@ -219,6 +400,15 @@ export async function importerPartages(list: readonly Partage[]): Promise<void> 
   const s = await stock();
   if (!s) return;
   for (const p of list) await s.garder(p).catch(() => false);
+  await recharger(s).catch(() => undefined);
+}
+
+/** Salons gardés ici sans retour : complétés par celui du coffre (sync.ts `completer`), sans signal. */
+export async function completerPartages(list: readonly Partage[]): Promise<void> {
+  if (list.length === 0) return;
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return;
+  for (const p of list) await s.modifier(p.id, { nom: p.nom, retour: p.retour ?? null }).catch(() => null);
   await recharger(s).catch(() => undefined);
 }
 
@@ -240,6 +430,7 @@ export async function retirerPartagesDuCompte(): Promise<void> {
 /** Données de cet appareil effacées (suppression du compte) : toute la liste, clé comprise. */
 export async function effacerPartages(): Promise<void> {
   await backend()?.drop();
+  poserActif(undefined);
   ouverture = undefined;
   relect = undefined;
   mesPartages.liste = [];

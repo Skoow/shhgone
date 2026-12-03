@@ -3,7 +3,7 @@
 // l'ouverture ; `recus` et `rejoints` vidés ; entrée finie depuis 7 jours retirée du coffre.
 import { describe, expect, it } from "vitest";
 import { GARDE_APRES_FIN_MS, nettoyer, type Partage } from "../storage/partages";
-import { ajouterEntree, deCoffre, fusionner, retirerEntree, versCoffre } from "./sync";
+import { ajouterEntree, deCoffre, fusionner, remplacerEntree, retirerEntree, versCoffre } from "./sync";
 import { priveVide, type CoffrePrive } from "./vaults";
 
 const T0 = Date.UTC(2026, 10, 26, 9, 0);
@@ -14,7 +14,48 @@ function envoi(c: string, o: Partial<Partage> = {}): Partage {
 const salon = (c: string): Partage =>
   nettoyer({ id: c.repeat(22), sorte: "salon", origine: "local", gestion: "https://shh.test/room#s" + c.repeat(43), invitation: "https://shh.test/room#c" + c.repeat(43), nom: "", taille: 0, elements: 0, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 0, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false })!;
 
+const RETOUR = { jeton: "j".repeat(43), siege: 4, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 3 };
+const INV = (c: string) => "https://shh.test/room#c" + c.repeat(43);
+const rejoint = (c: string, o: Partial<Partage> = {}): Partage =>
+  nettoyer({ id: c.repeat(22), sorte: "rejoint", origine: "local", gestion: "", invitation: INV(c), nom: "Famille", taille: 0, elements: 0, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 0, ouverturesMax: 0, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false, retour: RETOUR, ...o })!;
+
 describe("Mes partages ↔ coffre privé", () => {
+  it("salons rejoints (D42-69) : liste rejoints, nom et retour d'un clic, jamais de lien de gestion ni de mot de passe ; aller-retour", () => {
+    const v = versCoffre(rejoint("e"));
+    expect(v).toEqual({ id: "e".repeat(22), cree: T0, expire: T0 + 3600_000, invitation: INV("e"), libelle: "Famille", jeton: RETOUR.jeton, siege: 4, k_maitre: RETOUR.kMaitre, pseudo: "Lou", couleur: 3 });
+    expect(deCoffre("rejoints", v, T0)).toMatchObject({ sorte: "rejoint", origine: "compte", gestion: "", invitation: INV("e"), nom: "Famille", retour: RETOUR });
+    // Salon créé : son retour aussi.
+    expect(deCoffre("salons", versCoffre({ ...salon("b"), retour: RETOUR, nom: "Projet" }), T0)).toMatchObject({ sorte: "salon", nom: "Projet", retour: RETOUR });
+    // Retour mal formé : l'entrée reste, sans retour.
+    expect(deCoffre("rejoints", { ...v, jeton: "court" }, T0)!.retour).toBeUndefined();
+    let c = ajouterEntree(priveVide(), rejoint("e"));
+    expect(c.rejoints).toHaveLength(1);
+    expect(ajouterEntree(c, { ...rejoint("e"), id: "z".repeat(22) })).toBe(c);
+    c = retirerEntree(c, rejoint("e"));
+    expect(c.rejoints).toEqual([]);
+  });
+
+  it("remplacerEntree : nouveau nom ou retour oublié remplacent l'entrée ; entrée scellée fermée ici : le coffre garde la sienne", () => {
+    const c = ajouterEntree(priveVide(), rejoint("e"));
+    const renomme = remplacerEntree(c, rejoint("e", { nom: "Amis" }));
+    expect(renomme.rejoints.map((v) => v.libelle)).toEqual(["Amis"]);
+    const oublie = remplacerEntree(c, rejoint("e", { retour: undefined }));
+    expect(oublie.rejoints[0]).not.toHaveProperty("jeton");
+    const ferme = { ...rejoint("e", { retour: undefined, nom: "" }), scelle: { iv: "aaaa", ct: "bbbb" } };
+    expect(remplacerEntree(c, ferme)).toBe(c);
+  });
+
+  it("fusion : un salon gardé ici sans retour reprend celui du coffre (completer) ; les rejoints valides restent", () => {
+    const coffre: CoffrePrive = { ...priveVide(), rejoints: [versCoffre(rejoint("e")), { id: "ancien" }] };
+    const r = fusionner([rejoint("e", { retour: undefined, nom: "" })], coffre, T0);
+    expect(r.completer).toHaveLength(1);
+    expect(r.completer[0]).toMatchObject({ nom: "Famille", retour: RETOUR });
+    expect(r.importer).toEqual([]);
+    expect(r.coffre!.rejoints).toHaveLength(1);
+    // Scellé ici (verrou) : rien à compléter.
+    expect(fusionner([{ ...rejoint("e", { retour: undefined }), scelle: { iv: "aaaa", ct: "bbbb" } }], coffre, T0).completer).toEqual([]);
+  });
+
   it("format du coffre : envoi et salon (champs fixés) ; aller-retour sans perte des champs gardés", () => {
     expect(versCoffre(envoi("a"))).toEqual({ id: "a".repeat(22), cree: T0, expire: T0 + 3600_000, gestion: G("a"), taille: 9, elements: 2, ouvertures_max: 3, libelle: "Devis" });
     expect(versCoffre(envoi("a", { nom: "" }))).not.toHaveProperty("libelle");
@@ -36,7 +77,7 @@ describe("Mes partages ↔ coffre privé", () => {
     expect(c.envois).toEqual([]);
   });
 
-  it("fusion : l'appareil reçoit le coffre, le coffre reçoit l'appareil ; retiré ailleurs → retiré ici ; recus/rejoints vidés ; pass gardé", () => {
+  it("fusion : l'appareil reçoit le coffre, le coffre reçoit l'appareil ; retiré ailleurs → retiré ici ; recus vidé, ancien rejoints mal formé retiré ; pass gardé", () => {
     const local = [envoi("a"), { ...envoi("c"), origine: "compte" as const }];
     const coffre: CoffrePrive = { ...priveVide(), envois: [versCoffre(envoi("b"))], salons: [versCoffre(salon("d"))], recus: [{ id: "r" }], rejoints: [{ id: "j" }], pass: [{ id: "p" }], cleVerifiee: "2026-11" };
     const r = fusionner(local, coffre, T0);

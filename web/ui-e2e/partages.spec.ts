@@ -92,8 +92,9 @@ async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: b
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
-/** « Se termine le 29 nov. (12 h 14) » / « Terminé le … » */
-const FIN = /^(Se termine|Terminé) le \d{1,2} \S+ \(\d{1,2} h \d\d\)$/u;
+/** « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) » / « Terminé le … (il y a …) » (3 décembre). */
+const FIN = /^(Se termine|Terminé) le \d{1,2}\s\S+ à \d{1,2}\sh\s\d\d \((dans|il y a) [^)]+\)$/u;
+const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("tab", { name: new RegExp(`^${nom} \\(\\d+\\)$`) });
 
 test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Mes salons à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
@@ -101,7 +102,8 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Jamais ceux que vous avez reçus.");
   await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
   await expect(page.locator("[data-shares-empty=salon]")).toHaveCount(0);
-  await expect(page.locator("[data-shares-device]")).toContainText("Sans compte, cette liste n'existe que dans ce navigateur");
+  // Plus de phrase du bas sur la liste et le compte (3 décembre).
+  await expect(page.locator("[data-shares-device]")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-partages-vide", isMobile);
 
@@ -128,6 +130,13 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   const confirmation = isMobile ? page.getByRole("dialog") : c.getByRole("group");
   await expect(confirmation).toContainText("Supprimer ce partage pour tout le monde");
   await confirmation.getByRole("button", { name: "Supprimer", exact: true }).click();
+  // Terminé : il passe dans l'onglet « Terminés » (onglets accessibles, 3 décembre).
+  await expect(onglet(page, "Terminés")).toHaveText("Terminés (1)");
+  await expect(onglet(page, "En cours")).toHaveText("En cours (1)");
+  await expect(onglet(page, "En cours")).toHaveAttribute("aria-selected", "true");
+  await onglet(page, "Terminés").click();
+  await expect(onglet(page, "Terminés")).toHaveAttribute("aria-selected", "true");
+  await expect(cartes).toHaveCount(1);
   await expect(c).toHaveAttribute("data-state", "detruit");
   await expect(c.locator("[data-share-tag]")).toHaveText("Terminé");
   await expect(c.locator("[data-share-end]")).toContainText("Terminé le");
@@ -143,12 +152,15 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   await expect(question).toContainText("Ceux en cours restent.");
   await shot(page, "effacer-historique", isMobile);
   await question.getByRole("button", { name: "Non", exact: true }).click();
-  await expect(cartes).toHaveCount(2);
+  await expect(cartes).toHaveCount(1);
   await zone.getByRole("button", { name: "Effacer l'historique" }).click();
   await (isMobile ? page.getByRole("dialog") : zone.getByRole("group")).getByRole("button", { name: "Oui", exact: true }).click();
+  await expect(cartes).toHaveCount(0);
+  await expect(page.locator("[data-history-clear]")).toHaveCount(0);
+  await expect(onglet(page, "Terminés")).toHaveText("Terminés (0)");
+  await onglet(page, "En cours").click();
   await expect(cartes).toHaveCount(1);
   await expect(cartes.first()).toContainText("Deuxième note");
-  await expect(page.locator("[data-history-clear]")).toHaveCount(0);
   await shot(page, "mes-partages-historique-efface", isMobile);
   // Rechargement : la liste vient de l'appareil.
   await page.reload();
@@ -156,7 +168,7 @@ test("sans compte : Mes partages (vide, en cours, terminé), Supprimer le partag
   // Mes salons : à part, vide (aucun salon créé ici) ; jamais les partages de fichiers.
   await page.goto(shh.origin + "/rooms");
   await expect(titre(page, "Mes salons")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les salons que vous avez créés.");
+  await expect(page.locator("main")).toContainText("Les salons que vous avez créés et ceux où vous êtes entré.");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect(page.locator("[data-shares-empty=salon]")).toBeVisible();
   expect(await axe(page)).toEqual([]);
@@ -184,7 +196,10 @@ test("connecté : champ pseudo, Mes salons, barre du bas, fenêtre de suppressio
   await expect(s.locator("[data-share-end]")).toHaveText(FIN);
   await expect(s.locator("a[data-room-manage]")).toHaveText("Gérer le salon");
   await expect(s.locator("a[data-room-manage]")).toHaveAttribute("href", /\/room#s[A-Za-z0-9_-]{43}$/);
-  await expect(page.locator("[data-shares-device]")).toContainText("Avec votre compte");
+  await expect(page.locator("[data-shares-device]")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("Avec votre compte");
+  // Créé ici : couronne « Vous êtes l'admin » (D42-69).
+  await expect(s.getByRole("img", { name: "Vous êtes l'admin", exact: true })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-en-cours", isMobile);
   const tab = page.getByRole("navigation", { name: "Navigation principale" });

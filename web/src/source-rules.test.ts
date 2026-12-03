@@ -213,9 +213,17 @@ describe("règles de sources", () => {
   });
   // Les écrans ne voient du compte que son état (account/session.svelte.ts), et seulement derrière
   // le drapeau de construction __COMPTES__ (faux par défaut : aucun code du compte dans le site).
+  it("verrou de Mes salons : seulement account/webauthn, jamais le reste du compte (D42-70)", () => {
+    const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
+    const v = files.find((f) => f.rel === "salon/verrou.svelte.ts")!;
+    expect([...v.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["webauthn"]);
+    expect(v.text).not.toMatch(/\bfetch\b|api\.|WebSocket/);
+  });
   it("compte : les écrans n'importent que account/session.svelte, et tout import du compte est derrière __COMPTES__", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
-    for (const f of files.filter((x) => !x.rel.startsWith("account/"))) {
+    // Exception écrite (D42-70) : le verrou de « Mes salons » crée et utilise une passkey PUREMENT
+    // LOCALE (Face ID, empreinte) par account/webauthn.ts, sans compte ni serveur.
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

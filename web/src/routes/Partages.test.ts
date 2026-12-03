@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 // « Mes partages » (/shares) et « Mes salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
 // 28 novembre) : vide (sans rien créer sur l'appareil), sous-titre « ce que vous avez créé »,
-// lignes (étiquette En cours / Terminé, « Se termine le 29 nov. (12 h 14) »), « Supprimer le
-// partage » par le lien de gestion, « Retirer de la liste », « Retirer » un terminé, « Effacer
-// l'historique » (Oui / Non, garde les actifs), salon (« Gérer le salon », « Copier
-// l'invitation ») ; la phrase sur la perte sans compte ; stockage refusé dit à l'écran.
+// onglets « En cours (n) » / « Terminés (n) », lignes (étiquette En cours / Terminé, « Se termine
+// le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
+// de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
+// salon (« Gérer le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
+// (D42-69), verrou de Mes salons (D42-70) ; stockage refusé dit à l'écran.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 
@@ -53,14 +54,15 @@ const click = async (b: HTMLElement) => {
   await settle();
 };
 const cartes = () => [...document.querySelectorAll<HTMLElement>("[data-share-card]")];
-/** « 29 nov. (12 h 14) » à l'heure locale, comme la page. */
+/** « 29 nov. à 12 h 14 » à l'heure locale, comme la page. */
 const jourHeure = (ms: number) => {
   const d = new Date(Math.round(ms / 60_000) * 60_000);
-  return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} (${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")})`;
+  return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
 };
+const onglet = (o: "on" | "off") => click(document.querySelector<HTMLElement>(`[data-tab=${o}]`)!);
 
 describe("Mes partages", () => {
-  it("vide : sous-titre (ce que vous avez envoyé), explication, aucun second lien d'envoi, phrase sur la liste sans compte ; aucune base créée", async () => {
+  it("vide : sous-titre (ce que vous avez envoyé), titre et icône sur la même ligne, aucun second lien d'envoi, plus de phrase du bas ; aucune base créée", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Mes partages");
@@ -69,8 +71,15 @@ describe("Mes partages", () => {
     expect(texte()).toContain("Aucun partage de fichiers");
     // Un seul endroit pour créer : le bouton en tête de page ; plus de second lien dans l'encadré vide.
     expect(document.querySelector("[data-shares-empty=envoi] a")).toBeNull();
-    expect(document.querySelector("[data-shares-device]")!.textContent).toContain("Sans compte, cette liste n'existe que dans ce navigateur");
+    // L'icône et le titre dans le même en-tête ; la phrase dessous.
+    const vide = document.querySelector("[data-shares-empty=envoi]")!;
+    expect(vide.querySelector(".hd")!.textContent!.trim()).toBe("Aucun partage de fichiers");
+    expect(vide.querySelector(".hd .art svg")).not.toBeNull();
+    // Plus de phrase du bas sur la liste et le compte (3 décembre).
+    expect(document.querySelector("[data-shares-device]")).toBeNull();
+    expect(texte()).not.toMatch(/Avec votre compte|Sans compte, cette liste/);
     expect(document.querySelector("[data-history-clear]")).toBeNull();
+    expect(document.querySelector("[data-tabs]")).toBeNull();
     expect([...idb.raw().keys()]).toEqual([]);
   });
 
@@ -85,7 +94,7 @@ describe("Mes partages", () => {
     app = null;
     await page("salon");
     expect(document.querySelector("h1")!.textContent).toBe("Mes salons");
-    expect(texte()).toContain("Les salons que vous avez créés. Jamais ceux où l'on vous a invité.");
+    expect(texte()).toContain("Les salons que vous avez créés et ceux où vous êtes entré.");
     expect(cartes().map((c) => c.getAttribute("data-sorte"))).toEqual(["salon"]);
   });
 
@@ -101,7 +110,10 @@ describe("Mes partages", () => {
     const tag = e!.querySelector("[data-share-tag]")!;
     expect(tag.getAttribute("data-share-tag")).toBe("en-cours");
     expect(tag.textContent).toBe("En cours");
-    expect(e!.querySelector("[data-share-end]")!.textContent).toBe(`Se termine le ${jourHeure(echeance)}`);
+    const fin = e!.querySelector("[data-share-end]")!;
+    expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d|3\u202fh)\\)$`));
+    // Le temps restant, entre parenthèses, en italique (CSS de .rel).
+    expect(fin.querySelector(".rel")!.textContent).toMatch(/^\(dans /);
     expect(e!.textContent).toContain("Ouvert 0 / 3");
     expect(e!.textContent).toContain("2\u202féléments");
     // Plus de « s'efface dans » ni de « créé le ».
@@ -113,10 +125,15 @@ describe("Mes partages", () => {
     expect(texte()).toContain("Supprimer ce partage pour tout le monde ? Plus personne ne pourra l'ouvrir.".replace(/\s+/g, " "));
     await click(bouton(/^Supprimer$/, e));
     expect(net.destroyShare).toHaveBeenCalledWith(MANAGE, location.origin);
-    await vi.waitFor(() => expect(cartes()[0]!.getAttribute("data-state")).toBe("detruit"));
+    // Détruit : il passe dans l'onglet « Terminés ».
+    await vi.waitFor(() => expect(document.querySelector("[data-tab=off]")!.textContent).toBe("Terminés (1)"));
+    expect(document.querySelector("[data-tab=on]")!.textContent).toBe("En cours (0)");
+    await onglet("off");
+    expect(document.querySelector("[data-tab=off]")!.getAttribute("aria-selected")).toBe("true");
     const fini = cartes()[0]!;
+    expect(fini.getAttribute("data-state")).toBe("detruit");
     expect(fini.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
-    expect(fini.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le \d+ \S+ \(\d+ h \d\d\)$/);
+    expect(fini.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le \d+\s\S+ à \d+\u202fh\u202f\d\d \(il y a moins d'une minute\)$/);
     expect(fini.textContent).toContain("Supprimé depuis ce site.");
   });
 
@@ -144,7 +161,14 @@ describe("Mes partages", () => {
     await noterDetruit(b!);
     await noterDetruit(c!);
     await page();
-    expect(document.querySelector("[data-counts]")!.textContent).toContain("1 actif · 2 terminés");
+    // Onglets : « En cours » par défaut ; les terminés dans le second.
+    expect(document.querySelector("[data-tab=on]")!.textContent).toBe("En cours (1)");
+    expect(document.querySelector("[data-tab=off]")!.textContent).toBe("Terminés (2)");
+    expect(document.querySelector("[data-tab=on]")!.getAttribute("aria-selected")).toBe("true");
+    expect(cartes().map((x) => x.querySelector("h3")!.textContent)).toEqual(["Actif"]);
+    expect(document.querySelector("[data-history-clear]")).toBeNull();
+    await onglet("off");
+    expect(cartes().map((x) => x.querySelector("h3")!.textContent).sort()).toEqual(["Fini 1", "Fini 2"]);
     // Un terminé : « Retirer » (nom accessible « Retirer de la liste »), sans confirmation.
     const fini = cartes().find((x) => x.textContent!.includes("Fini 2"))!;
     const retirer = fini.querySelector<HTMLButtonElement>("[data-share-remove]")!;
@@ -162,8 +186,10 @@ describe("Mes partages", () => {
     await click(bouton(/^Oui$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
     // L'actif reste ; le salon terminé (autre page) aussi.
     expect((await tousLesPartages()).map((p) => p.sorte + ":" + (p.nom || "salon")).sort()).toEqual(["envoi:Actif", "salon:salon"]);
-    expect(cartes().map((x) => x.querySelector("h3")!.textContent)).toEqual(["Actif"]);
+    expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-history-clear]")).toBeNull();
+    await onglet("on");
+    expect(cartes().map((x) => x.querySelector("h3")!.textContent)).toEqual(["Actif"]);
     expect(net.destroyShare).not.toHaveBeenCalled();
   });
 
@@ -177,13 +203,65 @@ describe("Mes partages", () => {
     expect(s.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("salon");
     expect(s.querySelector("h3")!.textContent).toBe("Salon");
     expect(s.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
-    expect(s.querySelector("[data-share-end]")!.textContent).toBe(`Se termine le ${jourHeure(echeance)}`);
-    expect(s.querySelector<HTMLAnchorElement>("a[data-room-manage]")!.getAttribute("href")).toBe(SALON_G);
+    expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d|1\u202fj)\\)$`));
+    // Lien de gestion vers CE site (le fragment seulement est repris de l'entrée).
+    expect(s.querySelector<HTMLAnchorElement>("a[data-room-manage]")!.getAttribute("href")).toBe("/room" + SALON_G.slice(SALON_G.indexOf("#")));
     expect(s.querySelector("a[data-room-manage]")!.textContent).toBe("Gérer le salon");
+    // Créé ici : couronne « Vous êtes l'admin » ; pas de retour gardé : pas de « Ouvrir le salon ».
+    expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
+    expect(s.querySelector("[data-room-open]")).toBeNull();
     await click(bouton(/^Copier l'invitation$/, s));
     expect(copies).toEqual([SALON_I]);
     expect(s.textContent).toContain("Le mot de passe du salon n'est pas gardé");
     expect(document.querySelector<HTMLAnchorElement>("[data-shares-page=salon] .ph a, [data-shares-page=salon] header a")).toBeNull();
+  });
+
+  it("Mes salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion ; verrou (D42-70) : liste cachée", async () => {
+    const { memoriserSalon, garderPartage } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    const retour = { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 };
+    await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour, echeance: now + 3600_000 });
+    await garderPartage({ sorte: "salon", gestion: SALON_G, invitation: "https://x.example/salon#c" + "e".repeat(43), creeLe: now, echeance: now + 7200_000 });
+    await page("salon");
+    expect(document.querySelector("[data-tab=on]")!.textContent).toBe("En cours (2)");
+    const j = cartes().find((c) => c.getAttribute("data-sorte") === "rejoint")!;
+    expect(j.querySelector("h3")!.textContent).toBe("Famille");
+    expect(j.querySelector("[data-room-admin]")).toBeNull();
+    expect(j.querySelector("[data-room-manage]")).toBeNull();
+    expect(j.querySelector("[data-room-copy]")).toBeNull();
+    const ouvrir = j.querySelector<HTMLAnchorElement>("a[data-room-open]")!;
+    expect(ouvrir.textContent!.trim()).toBe("Ouvrir le salon");
+    expect(ouvrir.getAttribute("href")).toBe("/room#c" + "c".repeat(43));
+    // Jamais affichés : jeton, clé du salon.
+    expect(document.body.innerHTML).not.toContain("j".repeat(43));
+    expect(document.body.innerHTML).not.toContain("k".repeat(43));
+    // Retirer : la confirmation dit qu'il faudra le lien et le mot de passe.
+    await click(bouton(/^Retirer de la liste$/, j));
+    expect(texte()).toContain("il faudra son lien et son mot de passe pour y revenir");
+    await click(bouton(/^Annuler$/, j));
+    expect(cartes()).toHaveLength(2);
+    const admin = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
+    expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
+    // Verrou : réglage présent, désactivé par défaut.
+    expect(document.querySelector("[data-lock-row=inactif]")!.textContent).toContain("Verrouiller Mes salons");
+  });
+
+  it("Mes salons verrouillé : ni liste, ni onglets, ni retour ; écran du code", async () => {
+    const { memoriserSalon } = await import("../storage/partages.svelte");
+    const V = await import("../salon/verrou.svelte");
+    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
+    const e = (x: string) => new TextEncoder().encode(x);
+    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
+    await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
+    await V.chargerVerrou();
+    expect(await V.activer("2580", false)).toBe("ok");
+    V.verrouiller();
+    await page("salon");
+    expect(document.querySelector("[data-rooms-locked]")).not.toBeNull();
+    expect(cartes()).toEqual([]);
+    expect(document.querySelector("[data-tabs]")).toBeNull();
+    expect(texte()).not.toContain("Famille");
+    expect(document.querySelector("[data-lock-bio]")).toBeNull();
   });
 
   it("Supprimer sans réseau : l'erreur est dite, l'état reste", async () => {

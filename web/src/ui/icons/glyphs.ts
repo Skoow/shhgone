@@ -108,6 +108,10 @@ export const GLYPHS = {
   // Menu d'un message du salon : bouton « ⋮ » et « Répondre ».
   "ellipsis-vertical": [{ c: [12, 6, 1.4], dot: true }, { c: [12, 12, 1.4], dot: true }, { c: [12, 18, 1.4], dot: true }],
   "reply": [{ d: "M9.5 6.5L4.5 11.5l5 5" }, { d: "M4.5 11.5h9.5a5.5 5.5 0 0 1 5.5 5.5v1.5" }],
+  // Mes salons (D42-69) : salon dont on est l'admin (créateur).
+  "crown": [{ d: "M4.5 8.5l3.8 3.6L12 6l3.7 6.1 3.8-3.6-1.6 9H6.1z" }, { d: "M6.5 20.5h11" }],
+  // Verrou de Mes salons (D42-70) : déverrouiller par Face ID ou empreinte.
+  "scan-face": [{ d: "M4 8.5V6.5a2.5 2.5 0 0 1 2.5-2.5h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" }, { d: "M9 10v.5M15 10v.5M12 10v3h-.8M9.5 15.5a3.5 3.5 0 0 0 5 0" }],
 } as const satisfies Record<string, readonly GlyphEl[]>;
 
 export type GlyphName = keyof typeof GLYPHS;

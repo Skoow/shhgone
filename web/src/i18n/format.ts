@@ -117,11 +117,23 @@ export function formatDayTime(epochMs: number, lang: Lang): string {
 }
 
 /**
- * Date, puis l'heure entre parenthèses (Mes partages, Mes salons ; 28 novembre) :
- * « 29 nov. (12 h 14) » ; « Nov 29 (12:14 PM) ». Insécable entre le jour et le mois.
+ * Écart d'horloge (Mes partages, Mes salons ; 3 décembre), arrondi vers le bas à la minute :
+ * « 8 h 26 », « 45 min », « 2 j 3 h » ; « 8 h 26 min », « 45 min », « 2 d 3 h ». Sous une minute :
+ * « moins d'une minute ». Les écrans l'entourent de « dans … » ou « il y a … ».
  */
-export function formatDayParen(epochMs: number, lang: Lang): string {
-  const d = new Date(epochMs);
-  const day = lang === "fr" ? `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}` : new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
-  return `${day} (${formatClock(epochMs, lang)})`;
+export function formatEcart(ms: number, lang: Lang): string {
+  const x = sp(lang);
+  const totalMin = Math.floor(Math.max(0, ms) / 60_000);
+  if (totalMin < 1) return lang === "fr" ? "moins d'une minute" : "less than a minute";
+  if (totalMin < 60) return `${totalMin}${x}min`;
+  const totalH = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (totalH < 24) {
+    if (m === 0) return `${totalH}${x}h`;
+    return lang === "fr" ? `${totalH}${x}h${x}${String(m).padStart(2, "0")}` : `${totalH}${x}h${x}${m}${x}min`;
+  }
+  const j = Math.floor(totalH / 24);
+  const h = totalH % 24;
+  const u = lang === "fr" ? "j" : "d";
+  return h === 0 ? `${j}${x}${u}` : `${j}${x}${u}${x}${h}${x}h`;
 }

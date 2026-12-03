@@ -1,0 +1,170 @@
+// Verrou facultatif de « Mes salons » (D42-70), propre à l'appareil, désactivé par défaut.
+// Demande du propriétaire : quelqu'un qui prend le téléphone ne doit pas pouvoir rentrer dans les
+// salons où l'on est déjà entré (retour d'un clic, D42-69). Ce n'est pas qu'un masque d'écran :
+// - K_L (« clé de la liste », 32 octets aléatoires de WebCrypto) scelle le retour et le nom de
+//   chaque salon de la liste (AES-256-GCM de WebCrypto, nonce aléatoire, AD « shhdrop/v3/salons/
+//   verrou/entree »), PAR-DESSUS le chiffrement de la base (clé non extractible, partages.ts) ;
+// - K_L est enveloppée (AES-256-GCM, AD « shhdrop/v3/salons/verrou/cle ») par la clé du code :
+//   HKDF(Argon2id(code à 4 chiffres, sel aléatoire de 16 octets, 64 Mio, 3 passes),
+//   « shhdrop/v3/salons/verrou/code ») (moteur Rust, RustCrypto : engine/index.ts cleVerrouCode) ;
+// - au choix, sur téléphone, une seconde enveloppe par une passkey PUREMENT LOCALE (Face ID,
+//   empreinte) : sortie PRF → HKDF « shhdrop/v3/salons/verrou/prf » (moteur) ; rien n'est envoyé
+//   au serveur, la sortie PRF ne quitte pas l'appareil (verrou.svelte.ts, account/navigateur.ts).
+// - Essais : 5 libres, puis une attente croissante (30 s, 1 min, 5 min, 15 min, puis 1 h à chaque
+//   essai) ; l'échec est compté AVANT le calcul (fermer l'onglet pendant l'essai ne l'efface pas).
+// Honnêtement : un code de 4 chiffres protège de quelqu'un qui prend le téléphone déverrouillé ;
+// pas de quelqu'un qui copie les données du navigateur et a du temps (10 000 codes, environ une
+// seconde chacun : quelques heures au plus ; la limite d'essais ne vaut que dans le site).
+// Format local à l'appareil (comme la preuve de membre) : aucun échange avec le serveur ni les apps.
+import type { Scelle } from "./partages";
+
+export const CODE = /^[0-9]{4}$/;
+export const ESSAIS_LIBRES = 5;
+/** Attentes après le 5e, 6e, 7e, 8e échec, puis à chaque échec suivant. */
+export const ATTENTES_MS = [30_000, 60_000, 300_000, 900_000, 3_600_000] as const;
+/** Onglet caché plus longtemps que cela : la liste se reverrouille. */
+export const REVERROU_MS = 5 * 60_000;
+
+const AD_CLE = "shhdrop/v3/salons/verrou/cle";
+const AD_BIO = "shhdrop/v3/salons/verrou/cle-prf";
+const AD_ENTREE = "shhdrop/v3/salons/verrou/entree";
+
+export type Enveloppe = { iv: string; ct: string };
+/** Gardé dans la base de « Mes partages » (réglage « verrou ») ; aucun secret en clair. */
+export type EtatVerrou = {
+  v: 1;
+  sel: string;
+  code: Enveloppe;
+  echecs: number;
+  attenteJusqua: number;
+  /** Passkey locale (Face ID, empreinte) : identifiant, sel PRF (aléatoire, public), enveloppe de K_L. */
+  bio?: { id: string; sel: string; enveloppe: Enveloppe };
+};
+
+/** Dérivations du moteur (engine/index.ts), remplaçables en test. */
+export type Derivations = {
+  code(code: string, sel: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
+  prf(sortie: Uint8Array): Promise<Uint8Array<ArrayBuffer>>;
+};
+
+const b64u = (b: Uint8Array): string => {
+  let s = "";
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+function unb64u(s: string): Uint8Array<ArrayBuffer> {
+  if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error("base64");
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+const enc = (s: string) => new TextEncoder().encode(s);
+const alea = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+/** K_L neuve (32 octets aléatoires) : tirée avant une cérémonie de passkey, puis donnée à creerVerrou. */
+export const nouvelleCleListe = (): Uint8Array<ArrayBuffer> => alea(32);
+
+/** Attente imposée après `echecs` échecs consécutifs. */
+export function attenteApres(echecs: number): number {
+  if (echecs < ESSAIS_LIBRES) return 0;
+  return ATTENTES_MS[Math.min(echecs - ESSAIS_LIBRES, ATTENTES_MS.length - 1)]!;
+}
+
+/** Clé AES-GCM non extractible ; les octets sont effacés. */
+async function cleAes(brut: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  try {
+    return await crypto.subtle.importKey("raw", brut, "AES-GCM", false, ["encrypt", "decrypt"]);
+  } finally {
+    brut.fill(0);
+  }
+}
+async function envelopper(kek: Uint8Array<ArrayBuffer>, clair: Uint8Array<ArrayBuffer>, ad: string): Promise<Enveloppe> {
+  const k = await cleAes(kek);
+  const iv = alea(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(ad) }, k, clair));
+  return { iv: b64u(iv), ct: b64u(ct) };
+}
+async function desenvelopper(kek: Uint8Array<ArrayBuffer>, e: Enveloppe, ad: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const k = await cleAes(kek);
+  try {
+    const r = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(e.iv), additionalData: enc(ad) }, k, unb64u(e.ct)));
+    return r.length === 32 ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+const enveloppe = (x: unknown): x is Enveloppe => typeof x === "object" && x !== null && typeof (x as Enveloppe).iv === "string" && typeof (x as Enveloppe).ct === "string";
+/** État relu (validé), ou null s'il est absent ou mal formé. */
+export function lireEtat(x: unknown): EtatVerrou | null {
+  if (typeof x !== "object" || x === null) return null;
+  const o = x as Record<string, unknown>;
+  if (o.v !== 1 || typeof o.sel !== "string" || !enveloppe(o.code)) return null;
+  if (!Number.isSafeInteger(o.echecs) || (o.echecs as number) < 0 || !Number.isSafeInteger(o.attenteJusqua) || (o.attenteJusqua as number) < 0) return null;
+  const b = o.bio as Record<string, unknown> | undefined;
+  const bio = b && typeof b.id === "string" && typeof b.sel === "string" && enveloppe(b.enveloppe) ? { id: b.id, sel: b.sel, enveloppe: b.enveloppe } : undefined;
+  return { v: 1, sel: o.sel, code: o.code, echecs: o.echecs as number, attenteJusqua: o.attenteJusqua as number, ...(bio ? { bio } : {}) };
+}
+
+/**
+ * Activation : K_L tirée au hasard, enveloppée par la clé du code. Rend l'état à garder, K_L en
+ * clé WebCrypto (non extractible) et une copie brute de K_L pour une enveloppe par passkey, que
+ * l'appelant efface.
+ */
+export async function creerVerrou(code: string, d: Derivations, klDonnee?: Uint8Array<ArrayBuffer>): Promise<{ etat: EtatVerrou; cle: CryptoKey; brut: Uint8Array<ArrayBuffer> }> {
+  if (!CODE.test(code)) throw new Error("code_invalide");
+  const sel = alea(16);
+  const kl = klDonnee && klDonnee.length === 32 ? klDonnee.slice() : alea(32);
+  const env = await envelopper(await d.code(code, sel), kl, AD_CLE);
+  return { etat: { v: 1, sel: b64u(sel), code: env, echecs: 0, attenteJusqua: 0 }, cle: await cleAes(kl.slice()), brut: kl };
+}
+
+export type Essai = { ok: true; cle: CryptoKey; brut?: Uint8Array<ArrayBuffer>; etat: EtatVerrou } | { ok: false; raison: "attente" | "mauvais" | "stockage"; etat: EtatVerrou };
+
+/**
+ * Essai d'un code. L'échec est écrit AVANT le calcul (`ecrire`), puis effacé si le code est bon.
+ * `brut` : copie de K_L rendue (passkey à ajouter), sinon effacée.
+ */
+export async function essayerCode(etat: EtatVerrou, code: string, now: number, d: Derivations, ecrire: (e: EtatVerrou) => Promise<boolean>, garderBrut = false): Promise<Essai> {
+  if (now < etat.attenteJusqua) return { ok: false, raison: "attente", etat };
+  const echecs = etat.echecs + 1;
+  const pessimiste: EtatVerrou = { ...etat, echecs, attenteJusqua: now + attenteApres(echecs) };
+  if (!(await ecrire(pessimiste))) return { ok: false, raison: "stockage", etat };
+  if (!CODE.test(code)) return { ok: false, raison: "mauvais", etat: pessimiste };
+  const kl = await desenvelopper(await d.code(code, unb64u(etat.sel)), etat.code, AD_CLE);
+  if (!kl) return { ok: false, raison: "mauvais", etat: pessimiste };
+  const remis: EtatVerrou = { ...etat, echecs: 0, attenteJusqua: 0 };
+  await ecrire(remis);
+  const brut = garderBrut ? kl.slice() : undefined;
+  return { ok: true, cle: await cleAes(kl), brut, etat: remis };
+}
+
+/** Seconde enveloppe de K_L par la sortie PRF d'une passkey locale (32 octets). */
+export async function ajouterBio(etat: EtatVerrou, brutKl: Uint8Array<ArrayBuffer>, credId: Uint8Array, selPrf: Uint8Array, sortiePrf: Uint8Array, d: Derivations): Promise<EtatVerrou> {
+  if (sortiePrf.length !== 32) throw new Error("prf_invalide");
+  const env = await envelopper(await d.prf(sortiePrf), brutKl, AD_BIO);
+  return { ...etat, bio: { id: b64u(credId), sel: b64u(selPrf), enveloppe: env } };
+}
+
+/** Ouverture par la passkey locale ; null si la sortie PRF ne l'ouvre pas. */
+export async function ouvrirParBio(etat: EtatVerrou, sortiePrf: Uint8Array, d: Derivations): Promise<CryptoKey | null> {
+  if (!etat.bio || sortiePrf.length !== 32) return null;
+  const kl = await desenvelopper(await d.prf(sortiePrf), etat.bio.enveloppe, AD_BIO);
+  return kl ? cleAes(kl) : null;
+}
+
+export const identifiantBio = (etat: EtatVerrou): Uint8Array<ArrayBuffer> | null => (etat.bio ? unb64u(etat.bio.id) : null);
+export const selBio = (etat: EtatVerrou): Uint8Array<ArrayBuffer> | null => (etat.bio ? unb64u(etat.bio.sel) : null);
+
+/** Scelle le retour et le nom d'un salon par K_L. */
+export async function scellerEntree(cle: CryptoKey, clair: Uint8Array): Promise<Scelle> {
+  const iv = alea(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(AD_ENTREE) }, cle, clair as Uint8Array<ArrayBuffer>));
+  return { iv: b64u(iv), ct: b64u(ct) };
+}
+export async function ouvrirEntree(cle: CryptoKey, s: Scelle): Promise<Uint8Array | null> {
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(s.iv), additionalData: enc(AD_ENTREE) }, cle, unb64u(s.ct)));
+  } catch {
+    return null;
+  }
+}

@@ -1,11 +1,15 @@
-// « Mes partages » (spec §33, D42-30) : les partages envoyés et les salons créés sur cet appareil,
-// gardés AUTOMATIQUEMENT (aucun interrupteur), chiffrés dans la base IndexedDB `shhdrop-partages`
-// (mécanisme de storage/idb.ts). EXCEPTION ÉCRITE à « aucun stockage navigateur » (UI §12.1,
-// source-rules.test.ts).
-// - Une entrée ne contient que : le lien de gestion (S_gestion), pour un salon son lien
-//   d'invitation (« #c<K_lien> » : il n'ouvre rien sans le mot de passe, JAMAIS gardé), le nom du
-//   partage (titre du manifeste, déjà nettoyé par le moteur), la taille, le nombre d'éléments,
+// « Mes partages » (spec §33, D42-30) : les partages envoyés, les salons créés et, depuis D42-69,
+// les salons REJOINTS sur cet appareil, gardés AUTOMATIQUEMENT (aucun interrupteur), chiffrés dans
+// la base IndexedDB `shhdrop-partages` (mécanisme de storage/idb.ts). EXCEPTION ÉCRITE à « aucun
+// stockage navigateur » (UI §12.1, source-rules.test.ts).
+// - Une entrée ne contient que : le lien de gestion (S_gestion ; aucun pour un salon rejoint),
+//   pour un salon son lien d'invitation (« #c<K_lien> »), le nom (partage : titre du manifeste ;
+//   salon : nom du salon, D42-69 ; déjà nettoyés par le moteur), la taille, le nombre d'éléments,
 //   l'heure locale de création, l'échéance, les ouvertures (utilisées / maximum) et l'état.
+//   Salon où la personne est entrée : le RETOUR (D42-69) = jeton de membre, siège, pseudonyme,
+//   couleur et K_maître_s courante. ATTENTION : K_maître_s équivaut au mot de passe POUR CE SALON
+//   (avec le lien, elle y fait entrer) : un appareil déverrouillé donne accès au salon ; d'où le
+//   verrou facultatif de « Mes salons » (D42-70, verrou.ts) qui scelle le retour et le nom.
 //   JAMAIS le lien de partage (K_lien d'un envoi), le mot de passe, un nom d'élément ou un contenu :
 //   tout champ inconnu est ignoré (`nettoyer`).
 // - Chaque entrée est chiffrée AES-256-GCM (WebCrypto), clé créée NON EXTRACTIBLE et gardée dans
@@ -16,6 +20,8 @@
 // - Entrée terminée (détruite ou échue) retirée 7 jours après sa fin.
 // - `origine` : « local » (créée ici) ou « compte » (venue du coffre privé du compte, retirée de
 //   l'appareil à la déconnexion).
+// - Verrou de « Mes salons » actif (D42-70) : le retour et le nom d'un salon sont écrits SCELLÉS
+//   (`scelle`, verrou.ts) ; tant que la liste est verrouillée, l'entrée est lue sans eux.
 // - Stockage absent ou refusé : ouvrirPartages rend null et le site marche sans la liste.
 // Aucune requête réseau ici (relectures : partages-relecture.ts).
 import { TITLE_MAX } from "../limits";
@@ -23,21 +29,37 @@ import type { Backend, Rec } from "./idb";
 
 export const PARTAGES_DB = "shhdrop-partages";
 
-export type Sorte = "envoi" | "salon";
+/** envoi : partage envoyé ; salon : salon créé (lien de gestion) ; rejoint : salon où l'on est entré (D42-69). */
+export type Sorte = "envoi" | "salon" | "rejoint";
 export type Origine = "local" | "compte";
 /** actif ; epuise : toutes les ouvertures utilisées (téléchargement en cours) ; detruit ; expire. */
 export type Etat = "actif" | "epuise" | "detruit" | "expire";
+
+/**
+ * Retour d'un clic dans un salon (D42-69) : ce qu'il faut pour reprendre sa place sans retaper le
+ * mot de passe. SECRET : `kMaitre` (K_maître_s courante, base64url) vaut le mot de passe pour ce salon.
+ */
+export type Retour = { jeton: string; siege: number; kMaitre: string; pseudo: string; couleur: number };
+/** Retour et nom scellés par le verrou de « Mes salons » (D42-70, verrou.ts), en base64url. */
+export type Scelle = { iv: string; ct: string };
 
 export type Partage = {
   id: string;
   sorte: Sorte;
   origine: Origine;
-  /** Envoi : « https://…#m<S_gestion> » ; salon : « https://…/salon#s<S_gestion> ». */
+  /** Envoi : « https://…#m<S_gestion> » ; salon : « https://…/salon#s<S_gestion> » ; rejoint : "". */
   gestion: string;
-  /** Salon : « https://…#c<K_lien> » ; envoi : "" (le lien de partage n'est jamais gardé). */
+  /**
+   * Salon et rejoint : « https://…#c<K_lien> » (rejoint : le lien par lequel on est entré, qui
+   * identifie l'entrée ; salon : l'invitation courante) ; envoi : "" (jamais le lien de partage).
+   */
   invitation: string;
-  /** Envoi : titre du partage (TITLE_MAX points de code au plus) ; salon : "". */
+  /** Envoi : titre du partage (TITLE_MAX points de code au plus) ; salon, rejoint : nom du salon (40 au plus) ou "". */
   nom: string;
+  /** Salon, rejoint : retour d'un clic (D42-69), absent si inconnu, fini ou encore scellé. */
+  retour?: Retour;
+  /** Verrou de « Mes salons » (D42-70) : retour et nom scellés, absent sans verrou. */
+  scelle?: Scelle;
   taille: number;
   elements: number;
   /** Heure locale exacte de la création (jamais envoyée). */
@@ -56,7 +78,13 @@ export type Partage = {
   detruitIci: boolean;
 };
 export type NouveauPartage = Pick<Partage, "sorte" | "gestion" | "creeLe" | "echeance"> & Partial<Pick<Partage, "invitation" | "nom" | "taille" | "elements" | "ouverturesMax">>;
-export type Patch = Partial<Pick<Partage, "echeance" | "ouvertures" | "ouverturesMax" | "etat" | "vuLe" | "finLe" | "detruitIci">>;
+export type NouveauPartageSalon = NouveauPartage & { retour?: Retour };
+/**
+ * Champs modifiables. `nom` et `retour` (null : oublié) : salons seulement ; `invitation` :
+ * salon créé seulement (nouvelle invitation après une exclusion). Sur une entrée scellée encore
+ * fermée, `nom` et `retour` se donnent ENSEMBLE (le scellé est refait avec eux).
+ */
+export type Patch = Partial<Pick<Partage, "echeance" | "ouvertures" | "ouverturesMax" | "etat" | "vuLe" | "finLe" | "detruitIci" | "nom" | "invitation">> & { retour?: Retour | null };
 
 export const GARDE_APRES_FIN_MS = 7 * 86_400_000;
 
@@ -66,6 +94,28 @@ const INVITATION = /^https?:\/\/[^#\s]+#c[A-Za-z0-9_-]{43}$/;
 const CONTROLES = /[\u0000-\u001f\u007f-\u009f]/;
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const ETATS: readonly Etat[] = ["actif", "epuise", "detruit", "expire"];
+/** Nom d'un salon : 40 points de code au plus (NOM_SALON_MAX du moteur, D42-69). */
+export const NOM_SALON_MAX = 40;
+const B64U_32 = /^[A-Za-z0-9_-]{43}$/;
+const JETON = /^[A-Za-z0-9_-]{43}$/;
+const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
+
+/** Retour valide (sinon undefined) ; tout champ inconnu est ignoré. */
+export function nettoyerRetour(x: unknown): Retour | undefined {
+  if (typeof x !== "object" || x === null) return undefined;
+  const o = x as Record<string, unknown>;
+  if (typeof o.jeton !== "string" || !JETON.test(o.jeton) || typeof o.kMaitre !== "string" || !B64U_32.test(o.kMaitre)) return undefined;
+  if (!Number.isSafeInteger(o.siege) || (o.siege as number) < 0 || (o.siege as number) > 255) return undefined;
+  if (typeof o.pseudo !== "string" || o.pseudo === "" || [...o.pseudo].length > 64 || CONTROLES.test(o.pseudo)) return undefined;
+  if (!Number.isSafeInteger(o.couleur) || (o.couleur as number) < 0 || (o.couleur as number) > 255) return undefined;
+  return { jeton: o.jeton, siege: o.siege as number, kMaitre: o.kMaitre, pseudo: o.pseudo, couleur: o.couleur as number };
+}
+function nettoyerScelle(x: unknown): Scelle | undefined {
+  if (typeof x !== "object" || x === null) return undefined;
+  const o = x as Record<string, unknown>;
+  if (typeof o.iv !== "string" || typeof o.ct !== "string" || !B64U.test(o.iv) || !B64U.test(o.ct)) return undefined;
+  return { iv: o.iv, ct: o.ct };
+}
 const AAD = "shhdrop/partages/v1/";
 
 const entier = (x: unknown, min = 0): x is number => Number.isSafeInteger(x) && (x as number) >= min;
@@ -75,14 +125,19 @@ export function nettoyer(x: unknown): Partage | null {
   if (typeof x !== "object" || x === null) return null;
   const o = x as Record<string, unknown>;
   if (typeof o.id !== "string" || !ID.test(o.id)) return null;
-  if (o.sorte !== "envoi" && o.sorte !== "salon") return null;
+  if (o.sorte !== "envoi" && o.sorte !== "salon" && o.sorte !== "rejoint") return null;
   if (o.origine !== "local" && o.origine !== "compte") return null;
   const { gestion, invitation, nom } = o;
   if (typeof gestion !== "string" || typeof invitation !== "string" || typeof nom !== "string") return null;
   if (o.sorte === "envoi") {
     if (!GESTION_ENVOI.test(gestion) || invitation !== "") return null;
     if ([...nom].length > TITLE_MAX || CONTROLES.test(nom)) return null;
-  } else if (!GESTION_SALON.test(gestion) || !INVITATION.test(invitation) || nom !== "") return null;
+  } else {
+    if (o.sorte === "salon" ? !GESTION_SALON.test(gestion) : gestion !== "") return null;
+    if (!INVITATION.test(invitation) || [...nom].length > NOM_SALON_MAX || CONTROLES.test(nom)) return null;
+  }
+  const retour = o.sorte === "envoi" ? undefined : nettoyerRetour(o.retour);
+  const scelle = o.sorte === "envoi" ? undefined : nettoyerScelle(o.scelle);
   for (const k of ["taille", "elements", "creeLe", "echeance", "ouvertures", "vuLe", "finLe"]) if (!entier(o[k])) return null;
   if (!entier(o.ouverturesMax, o.sorte === "envoi" ? 1 : 0)) return null;
   if (!ETATS.includes(o.etat as Etat) || typeof o.detruitIci !== "boolean") return null;
@@ -103,11 +158,23 @@ export function nettoyer(x: unknown): Partage | null {
     vuLe: o.vuLe as number,
     finLe: o.finLe as number,
     detruitIci: o.detruitIci,
+    ...(retour ? { retour } : {}),
+    ...(scelle ? { scelle } : {}),
   };
 }
 
-/** Ce qui identifie un partage d'un appareil à l'autre : le fragment de son lien de gestion. */
-export const cleDe = (p: Pick<Partage, "gestion">): string => p.gestion.slice(p.gestion.lastIndexOf("#"));
+/**
+ * Ce qui identifie une entrée d'un appareil à l'autre : le fragment de son lien de gestion ; pour
+ * un salon rejoint (aucun lien de gestion), celui de son lien d'invitation.
+ */
+export const cleDe = (p: Pick<Partage, "gestion"> & Partial<Pick<Partage, "invitation">>): string => {
+  const l = p.gestion || p.invitation || "";
+  return l.slice(l.lastIndexOf("#"));
+};
+/** Fragment « #c… » d'un lien d'invitation (ou "") : relie un lien ouvert à son entrée. */
+export const fragmentInvitation = (lien: string): string => (INVITATION.test(lien) ? lien.slice(lien.lastIndexOf("#")) : "");
+/** Salon (créé ou rejoint). */
+export const estSalon = (p: Pick<Partage, "sorte">): boolean => p.sorte !== "envoi";
 
 // ---------- État affiché, tri ----------
 
@@ -147,7 +214,7 @@ export type Partages = {
   liste(): Promise<Partage[]>;
   get(id: string): Promise<Partage | null>;
   /** Ajoute une entrée de cet appareil ; même lien de gestion déjà gardé : celle-là. */
-  ajouter(n: NouveauPartage): Promise<Partage>;
+  ajouter(n: NouveauPartageSalon): Promise<Partage>;
   /** Garde une entrée entière (venue du compte) ; faux si le même lien est déjà là. */
   garder(p: Partage): Promise<boolean>;
   modifier(id: string, patch: Patch): Promise<Partage | null>;
@@ -165,7 +232,19 @@ const aad = (id: string) => new TextEncoder().encode(AAD + id);
  * écrire, WebCrypto absent) : null. `persist` : demandé une fois, au premier ajout (le navigateur
  * est prié de ne pas effacer ce stockage quand la place manque) ; refus ou erreur sans effet.
  */
-export async function ouvrirPartages(deps: { backend: Backend | null; now?: () => number; persist?: () => Promise<unknown> }): Promise<Partages | null> {
+/**
+ * Verrou de « Mes salons » (D42-70, verrou.ts) vu du stockage : `actif` (retour et nom de salon
+ * jamais écrits en clair), `sceller` et `ouvrir` par K_L, en mémoire seulement une fois la liste
+ * déverrouillée (null tant qu'elle est verrouillée : un salon rejoint pendant ce temps est gardé
+ * sans retour ni nom, et complété au déverrouillage si sa page est encore ouverte).
+ */
+export type Sceau = {
+  actif(): boolean;
+  sceller(clair: Uint8Array): Promise<Scelle | null>;
+  ouvrir(s: Scelle): Promise<Uint8Array | null>;
+};
+
+export async function ouvrirPartages(deps: { backend: Backend | null; now?: () => number; persist?: () => Promise<unknown>; sceau?: () => Sceau | null }): Promise<Partages | null> {
   const now = deps.now ?? Date.now;
   const b = deps.backend;
   if (b === null) return null;
@@ -184,7 +263,44 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     return null;
   }
 
-  async function sceller(p: Partage): Promise<void> {
+  /** Retour et nom d'un salon scellés si le verrou est actif ; sinon gardés tels quels. */
+  async function corpsScelle(p: Partage): Promise<Partage> {
+    const v = deps.sceau?.();
+    if (p.sorte === "envoi" || !v?.actif()) {
+      // Scellé encore fermé (clé absente) : gardé tel quel, jamais perdu.
+      if (p.scelle && !p.retour && p.nom === "") return p;
+      const { scelle: _s, ...q } = p;
+      return q;
+    }
+    // Entrée scellée encore fermée, rien de neuf à sceller : le scellé reste tel quel.
+    if (!p.retour && p.nom === "" && p.scelle) return p;
+    const clair = new TextEncoder().encode(JSON.stringify({ nom: p.nom, retour: p.retour ?? null }));
+    const scelle = await v.sceller(clair).catch(() => null);
+    clair.fill(0);
+    const { retour: _r, scelle: ancien, ...q } = p;
+    // Liste verrouillée : rien en clair ; l'ancien scellé (s'il y en a un) reste.
+    if (!scelle) return { ...q, nom: "", ...(ancien ? { scelle: ancien } : {}) };
+    return { ...q, nom: "", scelle };
+  }
+  /** Ouvre le scellé si la liste est déverrouillée (sinon l'entrée reste sans retour ni nom). */
+  async function ouvrirScelle(p: Partage): Promise<Partage> {
+    const v = deps.sceau?.();
+    if (!p.scelle || !v) return p;
+    const clair = await v.ouvrir(p.scelle).catch(() => null);
+    if (!clair) return p;
+    try {
+      const o = JSON.parse(new TextDecoder().decode(clair)) as Record<string, unknown>;
+      const q = nettoyer({ ...p, nom: o.nom, retour: o.retour ?? undefined });
+      return q ?? p;
+    } catch {
+      return p;
+    } finally {
+      clair.fill(0);
+    }
+  }
+
+  async function sceller(p0: Partage): Promise<void> {
+    const p = await corpsScelle(p0);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const { id, ...corps } = p;
     const pt = new TextEncoder().encode(JSON.stringify(corps));
@@ -198,7 +314,8 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad(id) }, key, r.ct));
       const v = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
       pt.fill(0);
-      return nettoyer({ ...v, id });
+      const p = nettoyer({ ...v, id });
+      return p && (await ouvrirScelle(p));
     } catch {
       return null;
     }
@@ -218,9 +335,10 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
   const s: Partages = {
     liste: async () => trier(await tout(), now()),
     get: async (id) => (await tout()).find((p) => p.id === id) ?? null,
-    async ajouter(n) {
+    async ajouter(n: NouveauPartageSalon) {
       const t = now();
       const p = nettoyer({
+        retour: n.retour,
         id: idAuHasard(),
         sorte: n.sorte,
         origine: "local",
@@ -255,8 +373,22 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     async modifier(id, patch) {
       const old = await s.get(id);
       if (!old) return null;
-      const p = nettoyer({ ...old, ...patch, id: old.id, sorte: old.sorte, origine: old.origine, gestion: old.gestion, invitation: old.invitation, nom: old.nom });
+      const salon = old.sorte !== "envoi";
+      const { retour, ...reste } = patch;
+      const p = nettoyer({
+        ...old,
+        ...reste,
+        id: old.id,
+        sorte: old.sorte,
+        origine: old.origine,
+        gestion: old.gestion,
+        invitation: old.sorte === "salon" && patch.invitation !== undefined ? patch.invitation : old.invitation,
+        nom: salon && patch.nom !== undefined ? patch.nom : old.nom,
+        retour: salon && retour !== undefined ? (retour ?? undefined) : old.retour,
+      });
       if (p === null) throw new Error("entree_invalide");
+      // Retour oublié (salon fini, exclu) : le scellé part avec lui.
+      if (retour === null) delete p.scelle;
       await sceller(p);
       return p;
     },

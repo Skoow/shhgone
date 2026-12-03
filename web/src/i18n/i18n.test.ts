@@ -383,6 +383,18 @@ describe("annonces", () => {
 });
 
 describe("décompte et échéance (deux lignes, date et heure exactes puis décompte)", () => {
+  it("formatEcart (Mes partages, Mes salons) : arrondi vers le bas à la minute ; heures, puis jours", async () => {
+    const { formatEcart } = await import("./format");
+    const f = "\u202f", e = "\u00a0";
+    expect(formatEcart(59_999, "fr")).toBe("moins d'une minute");
+    expect(formatEcart(-5, "en")).toBe("less than a minute");
+    expect(formatEcart(45 * 60_000 + 59_000, "fr")).toBe(`45${f}min`);
+    expect(formatEcart((8 * 60 + 26) * 60_000, "fr")).toBe(`8${f}h${f}26`);
+    expect(formatEcart((8 * 60 + 6) * 60_000, "en")).toBe(`8${e}h${e}6${e}min`);
+    expect(formatEcart(3 * 3600_000, "fr")).toBe(`3${f}h`);
+    expect(formatEcart((51 * 60 + 30) * 60_000, "fr")).toBe(`2${f}j${f}3${f}h`);
+    expect(formatEcart(48 * 3600_000, "en")).toBe(`2${e}d`);
+  });
   it("formatCountdown : heures et minutes au-dessus d'une heure, minutes et secondes en dessous", async () => {
     const { formatCountdown } = await import("./format");
     const n = " ";
