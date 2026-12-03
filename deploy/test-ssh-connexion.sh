@@ -96,7 +96,12 @@ printf 'SHH_ALERTE_A=alerte@exemple.test\n' >"$d/.env"
 chmod 0644 "$d/.env"
 : >"$w/courriel"
 env -i PATH="$PATH" PAM_TYPE=open_session PAM_USER=$'x\nSubject: faux' PAM_RHOST="$IP" /bin/bash -p "$d/ssh-connexion.sh" || ko "sans-cle : code"
-attendre "$w/courriel" || ko "sans-cle : aucun e-mail"
+# Un envoi détaché des étapes précédentes peut arriver en retard dans le même fichier : on attend
+# l'e-mail de cette connexion-ci, pas seulement un fichier non vide.
+for _ in $(seq 1 50); do
+	grep -q "^Compte : inconnu$" "$w/courriel" && break
+	sleep 0.2
+done
 grep -q "^Compte : inconnu$" "$w/courriel" || ko "sans-cle : compte non nettoyé"
 grep -q "Clé utilisée : inconnue" "$w/courriel" || ko "sans-cle : empreinte"
 grep -q "^Subject: faux" "$w/courriel" && ko "sans-cle : en-tête injecté"
