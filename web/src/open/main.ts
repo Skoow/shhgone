@@ -24,11 +24,17 @@ void effacerAncienHistorique();
 
 // « Partages », onglet « Reçus » (D42-75) : un partage ouvert ici n'est gardé qu'avec un compte
 // connecté sur cet appareil, lu LOCALEMENT (aucune requête du compte depuis cette page).
-void modePageDuLien(async () => {
-  if (!__COMPTES__ || getDemo()) return false;
-  const idb = idbDuNavigateur();
-  return idb ? sessionGardee(idb) : false;
-});
+// Fonction choisie à la construction : sans __COMPTES__, la branche du compte disparaît du build
+// avec le module du compte (scripts/check-dist.mjs).
+void modePageDuLien(
+  __COMPTES__
+    ? async () => {
+        if (getDemo()) return false;
+        const idb = idbDuNavigateur();
+        return idb ? sessionGardee(idb) : false;
+      }
+    : async () => false,
+);
 
 await langReady;
 

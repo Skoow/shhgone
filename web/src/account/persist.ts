@@ -32,10 +32,10 @@ const PARCOURS = "parcours";
 const GENS = "gens";
 type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS;
 const AAD = {
-  [SESSION]: utf8("shhdrop-compte/v2/session"),
-  [CLE]: utf8("shhdrop-compte/v2/cle"),
-  [PARCOURS]: utf8("shhdrop-compte/v2/parcours"),
-  [GENS]: utf8("shhdrop-compte/v2/gens"),
+  [SESSION]: /* @__PURE__ */ utf8("shhdrop-compte/v2/session"),
+  [CLE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/cle"),
+  [PARCOURS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/parcours"),
+  [GENS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/gens"),
 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
