@@ -65,14 +65,6 @@ func EmisParJour(o Offre) int {
 	return 320
 }
 
-// emisParJour : borne du jour d'un pass (accès offert : EmisParJourOffert).
-func emisParJour(o Offre, offert bool) int {
-	if offert {
-		return EmisParJourOffert
-	}
-	return EmisParJour(o)
-}
-
 // spkiPrefixe : début de la clé publique SPKI d'une clé RSA de 2 048 bits (exposant 65 537)
 // avec l'OID RSASSA-PSS, SHA-384, MGF1-SHA-384 et un sel de 48 octets (RFC 9578 §6.5), tel que
 // l'écrit blind-rsa-signatures (vecteurs) ; suivi de RSAPublicKey (PKCS #1, 270 octets).
@@ -367,12 +359,12 @@ func (s *Service) prendreDuJour(p Pass, n int) (int, error) {
 		return 0, nil
 	}
 	for recharge <= auj {
-		jetons, recharge = reserve(offre, offert == 1), ajouterMois(recharge, 1, quantieme(debut))
+		jetons, recharge = reserve(offre), ajouterMois(recharge, 1, quantieme(debut))
 	}
 	if emisJour != auj {
 		emisJour, emisN = auj, 0
 	}
-	if jetons < n || emisN+n > emisParJour(offre, offert == 1) {
+	if jetons < n || emisN+n > EmisParJour(offre) {
 		return 0, nil
 	}
 	if _, err := tx.Exec(`UPDATE passes SET jetons=?, recharge_jour=?, emis_jour=?, emis_n=? WHERE q=?`,

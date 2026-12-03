@@ -65,25 +65,14 @@ var details = [3]Detail{
 		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 
-// Accès offerts par l'exploitant (offerts.go) : formule Pro, sans commande. « Illimité » en
-// pratique : mêmes limites de partage et d'appel que Pro (20 Go par partage depuis D42-81),
-// mais une réserve de jetons et des émissions du jour relevées. Les jetons sont signés par la
-// même clé du jour que ceux des pass Pro payés : rien ne distingue, au partage ou au salon, un
-// jeton d'accès offert d'un jeton payé.
-const (
-	// JetonsOffert : jetons (100 Mio) par période (Pro payé : 3 072), recharge normale : 1 000 Gio.
-	JetonsOffert = 10240
-	// EmisParJourOffert : jetons émis au plus par jour UTC (Pro payé : 640). Borne aussi ce qui
-	// survit à une révocation : les jetons émis la veille et le jour même (2 × 1 024 au plus,
-	// 200 Gio) restent dépensables tant que leur clé vaut (jetons.go).
-	EmisParJourOffert = 1024
-)
+// Accès offerts par l'exploitant (offerts.go) : formule Pro, sans commande, avec exactement les
+// droits d'un pass Pro payé depuis le 3 décembre (D42-92) : même réserve de jetons (3 072 par
+// période, 300 Go), mêmes émissions du jour (640). Avant : 10 240 jetons et 1 024 par jour. Les
+// jetons sont signés par la même clé du jour que ceux des pass Pro payés : rien ne distingue, au
+// partage ou au salon, un jeton d'accès offert d'un jeton payé.
 
-// reserve : jetons d'une période pour un pass de l'offre o (offert : accès offert).
-func reserve(o Offre, offert bool) int {
-	if offert {
-		return JetonsOffert
-	}
+// reserve : jetons d'une période pour un pass de l'offre o (payé ou offert, D42-92).
+func reserve(o Offre) int {
 	return details[o].JetonsPeriod
 }
 

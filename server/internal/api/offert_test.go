@@ -24,7 +24,7 @@ func TestAccesOffertCommeUnPassPro(t *testing.T) {
 	hp := map[string]string{"X-Shh-Pass": base64.RawURLEncoding.EncodeToString(pass[:])}
 	fin := acces.Fin
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
-		`{"v":1,"etat":"payee","offre":"pro","fin":"`+fin+`","droits":["partage_pro","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":10240,"recharge":"`+e.clk.Now().UTC().AddDate(0, 1, 0).Format("2006-01-02")+`"}`)
+		`{"v":1,"etat":"payee","offre":"pro","fin":"`+fin+`","droits":["partage_pro","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":3072,"recharge":"`+e.clk.Now().UTC().AddDate(0, 1, 0).Format("2006-01-02")+`"}`)
 
 	jp := e.jetonsPour(t, hp["X-Shh-Pass"], "pro", 5)
 	pt := map[string]string{"Authorization": "PrivateToken token=" + jp[0]}

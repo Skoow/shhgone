@@ -78,12 +78,12 @@ func TestOffrirDurees(t *testing.T) {
 				Scan(&offre, &offert, &rev, &jetons, &debut, &fin, &recharge); err != nil {
 				t.Fatal(err)
 			}
-			if offre != int(Pro) || offert != 1 || rev != 0 || jetons != JetonsOffert || debut != auj ||
+			if offre != int(Pro) || offert != 1 || rev != 0 || jetons != reserve(Pro) || debut != auj ||
 				fin != auj+int64(jours)*jourS || recharge != ajouterMois(auj, 1, quantieme(auj)) {
 				t.Fatal(offre, offert, rev, jetons, debut, fin, recharge)
 			}
 			if a.ID != hex.EncodeToString(q[:]) || a.Court != a.ID[:6] || a.Cree != "2026-11-19" ||
-				a.Fin != time.Unix(fin, 0).UTC().Format("2006-01-02") || a.Etat != "actif" || a.Jetons != JetonsOffert {
+				a.Fin != time.Unix(fin, 0).UTC().Format("2006-01-02") || a.Etat != "actif" || a.Jetons != reserve(Pro) {
 				t.Fatalf("%+v", a)
 			}
 			if contientDansBase(t, b, p[:]) {
@@ -168,23 +168,25 @@ func TestOffrirDureeInvalide(t *testing.T) {
 	}
 }
 
-// TestOffertReserve1000 : 10 240 jetons (1 000 Gio) par période de 30 jours (Pro payé : 3 072),
-// recharge normale, sans report.
-func TestOffertReserve1000(t *testing.T) {
+// TestOffertReservePro (D42-92) : un accès offert a exactement la réserve d'un pass Pro payé :
+// 3 072 jetons (300 Go) par période de 30 jours, recharge normale, sans report.
+func TestOffertReservePro(t *testing.T) {
 	b := nouveauBanc(t)
-	p, _, _ := b.s.Offrir(JoursOffertAn, "")
+	p, a, _ := b.s.Offrir(JoursOffertAn, "")
+	if a.Jetons != 3072 {
+		t.Fatal("jetons annoncés", a.Jetons)
+	}
 	n, o, err := b.s.Prendre(p, 50000)
-	if err != nil || n != JetonsOffert || o != Pro || JetonsOffert != 10240 {
+	if err != nil || n != 3072 || o != Pro {
 		t.Fatal(n, o, err)
 	}
 	if n, _, _ := b.s.Prendre(p, 1); n != 0 {
 		t.Fatal("réserve vide attendue", n)
 	}
 	b.now = b.now.Add(30 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(p, 50000); n != JetonsOffert {
+	if n, _, _ := b.s.Prendre(p, 50000); n != 3072 {
 		t.Fatal("recharge", n)
 	}
-	// Un pass Pro payé garde 3 072 (300 Gio, D42-85).
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
@@ -194,15 +196,43 @@ func TestOffertReserve1000(t *testing.T) {
 	}
 }
 
-// TestOffertEmissionsDuJour : un accès offert reçoit jusqu'à EmisParJourOffert (1 024) jetons par
-// jour, signés par la même clé Pro du jour qu'un pass payé (rien ne les distingue à la dépense) ;
-// un pass Pro payé reste à 640 (D42-85).
+// TestOffertAncienneReserve (D42-92) : un accès offert créé avant, qui garde 10 240 jetons dans sa
+// période, est ramené à 3 072 à l'ouverture de la base ; un accès qui en a moins n'est pas touché.
+func TestOffertAncienneReserve(t *testing.T) {
+	chemin := filepath.Join(t.TempDir(), "paiements.db")
+	db, err := OuvrirBase(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q1, q2 := make([]byte, 32), make([]byte, 32)
+	q2[0] = 1
+	if _, err := db.Exec(`INSERT INTO passes VALUES(?,2,0,86400,10240,0,0,0,0,1)`, q1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO passes VALUES(?,2,0,86400,1000,0,0,0,0,1)`, q2); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = OuvrirBase(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var a, c int
+	db.QueryRow(`SELECT jetons FROM passes WHERE q=?`, q1).Scan(&a)
+	db.QueryRow(`SELECT jetons FROM passes WHERE q=?`, q2).Scan(&c)
+	if a != 3072 || c != 1000 {
+		t.Fatal(a, c)
+	}
+}
+
+// TestOffertEmissionsDuJour (D42-92) : un accès offert reçoit au plus 640 jetons par jour, comme
+// un pass Pro payé, signés par la même clé Pro du jour (rien ne les distingue à la dépense).
 func TestOffertEmissionsDuJour(t *testing.T) {
 	b, j := bancJetons(t)
 	p, _, _ := b.s.Offrir(JoursOffertMois, "")
 	spki := clePour(t, j, Pro, 0)
-	var finir func([]byte) []byte
-	for lot := 0; lot < EmisParJourOffert/32; lot++ {
+	for lot := 0; lot < EmisParJour(Pro)/32; lot++ {
 		reqs := make([][]byte, 32)
 		var fins []func([]byte) []byte
 		for i := range reqs {
@@ -215,16 +245,14 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 			t.Fatal(lot, o, err)
 		}
 		if lot == 0 {
-			finir = fins[0]
-			tok := finir(sigs[0])
-			if o, err := j.Depenser(tok); err != nil || o != Pro {
+			if o, err := j.Depenser(fins[0](sigs[0])); err != nil || o != Pro {
 				t.Fatal("jeton d'accès offert refusé :", o, err)
 			}
 		}
 	}
 	req, _ := client(t, spki, "shhgone.test")
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrPasDeJetons) {
-		t.Fatal("1 025e jeton du jour émis :", err)
+		t.Fatal("641e jeton du jour émis :", err)
 	}
 	b.now = b.now.Add(24 * time.Hour)
 	spki = clePour(t, j, Pro, 0)
@@ -232,7 +260,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); err != nil {
 		t.Fatal("lendemain :", err)
 	}
-	if EmisParJour(Pro) != 640 || emisParJour(Pro, false) != 640 || emisParJour(Pro, true) != 1024 || EmisParJour(Plus) != 320 {
+	if EmisParJour(Pro) != 640 || EmisParJour(Plus) != 320 {
 		t.Fatal("bornes")
 	}
 }
@@ -294,7 +322,7 @@ func TestAccesOffertsListe(t *testing.T) {
 	p2, a2, _ := b.s.Offrir(JoursOffertAn, "")
 	b.s.Prendre(p2, 10)
 	l, err := b.s.AccesOfferts()
-	if err != nil || len(l) != 2 || l[0].ID != a2.ID || l[1].ID != a1.ID || l[0].Jetons != JetonsOffert-10 || l[0].Cree != "2026-11-20" {
+	if err != nil || len(l) != 2 || l[0].ID != a2.ID || l[1].ID != a1.ID || l[0].Jetons != reserve(Pro)-10 || l[0].Cree != "2026-11-20" {
 		t.Fatalf("%+v %v", l, err)
 	}
 	js, _ := json.Marshal(l)
@@ -307,7 +335,7 @@ func TestAccesOffertsListe(t *testing.T) {
 	}
 	b.now = b.now.Add(30 * 24 * time.Hour)
 	l, _ = b.s.AccesOfferts()
-	if l[1].Etat != "echu" || l[1].Jetons != 0 || l[0].Etat != "actif" || l[0].Jetons != JetonsOffert {
+	if l[1].Etat != "echu" || l[1].Jetons != 0 || l[0].Etat != "actif" || l[0].Jetons != reserve(Pro) {
 		t.Fatalf("%+v", l)
 	}
 }

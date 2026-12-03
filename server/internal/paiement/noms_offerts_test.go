@@ -146,7 +146,7 @@ func TestMigrationV4(t *testing.T) {
 		db.QueryRow(`PRAGMA user_version`).Scan(&v)
 		db.QueryRow(`SELECT jetons FROM passes`).Scan(&j)
 		db.Close()
-		if v != 5 || j != JetonsOffert {
+		if v != 5 || j != 3072 {
 			t.Fatal(v, j)
 		}
 	}

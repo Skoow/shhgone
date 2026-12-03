@@ -125,6 +125,13 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	// D42-92 : un accès offert a la réserve d'un pass Pro (3 072 jetons) ; ce qu'un accès créé
+	// avant (10 240) garde de plus dans sa période est ramené à cette réserve. Idempotent et sans
+	// changement de schéma : une version d'avant rouvre toujours la base (retour arrière).
+	if _, err := db.Exec(`UPDATE passes SET jetons = ? WHERE offert = 1 AND jetons > ?`, reserve(Pro), reserve(Pro)); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := serrer(chemin); err != nil {
 		db.Close()
 		return nil, err

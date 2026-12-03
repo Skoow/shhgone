@@ -331,7 +331,7 @@ func (s *Service) EtatDe(p Pass) (Etat, error) {
 		if auj := jourDe(s.now()); rev == 0 && auj < fin {
 			// Même recharge que prendreDuJour, sans l'écrire.
 			for recharge <= auj {
-				jetons, recharge = reserve(Offre(offre), offert == 1), ajouterMois(recharge, 1, quantieme(debut))
+				jetons, recharge = reserve(Offre(offre)), ajouterMois(recharge, 1, quantieme(debut))
 			}
 			e.Reste, e.Recharge = jetons, min(recharge, fin)
 		}
@@ -626,7 +626,7 @@ func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
 		return 0, offre, nil
 	}
 	for recharge <= auj {
-		jetons, recharge = reserve(offre, offert == 1), ajouterMois(recharge, 1, quantieme(debut))
+		jetons, recharge = reserve(offre), ajouterMois(recharge, 1, quantieme(debut))
 	}
 	pris := min(n, jetons)
 	if _, err := tx.Exec(`UPDATE passes SET jetons=?, recharge_jour=? WHERE q=?`, jetons-pris, recharge, q[:]); err != nil {

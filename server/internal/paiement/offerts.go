@@ -89,7 +89,7 @@ func (s *Service) Offrir(jours int, n string) (Pass, AccesOffert, error) {
 		}
 		defer tx.Rollback()
 		if _, err := tx.Exec(`INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, offert)
-			VALUES(?,?,?,?,?,?,0,1)`, q[:], Pro, auj, fin, JetonsOffert, ajouterMois(auj, 1, quantieme(auj))); err != nil {
+			VALUES(?,?,?,?,?,?,0,1)`, q[:], Pro, auj, fin, reserve(Pro), ajouterMois(auj, 1, quantieme(auj))); err != nil {
 			return err
 		}
 		if n != "" {
@@ -104,7 +104,7 @@ func (s *Service) Offrir(jours int, n string) (Pass, AccesOffert, error) {
 		return Pass{}, AccesOffert{}, err
 	}
 	id := hex.EncodeToString(q[:])
-	return p, AccesOffert{ID: id, Court: id[:6], Nom: n, Cree: dateJour(auj), Fin: dateJour(fin), Jetons: JetonsOffert, Etat: "actif"}, nil
+	return p, AccesOffert{ID: id, Court: id[:6], Nom: n, Cree: dateJour(auj), Fin: dateJour(fin), Jetons: reserve(Pro), Etat: "actif"}, nil
 }
 
 // AccesOfferts : accès offerts encore gardés (un accès échu ou révoqué est purgé 31 jours après
@@ -134,7 +134,7 @@ func (s *Service) AccesOfferts() ([]AccesOffert, error) {
 		case auj >= fin:
 			a.Etat, a.Jetons = "echu", 0
 		case recharge <= auj:
-			a.Jetons = JetonsOffert
+			a.Jetons = reserve(Pro)
 		}
 		out = append(out, a)
 	}
