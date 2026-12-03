@@ -349,8 +349,8 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
   };
 
   test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
-    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1500, An: 15000, JetonsPeriod: 100,/u);
-    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 22500, JetonsPeriod: 300,/u);
+    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1500, An: 15000, JetonsPeriod: 1024,/u);
+    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 22500, JetonsPeriod: 3072,/u);
     for (const comptes of [false, true]) {
       const f = bloc("conditions", "fr", "vente", comptes);
       for (const re of [
