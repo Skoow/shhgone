@@ -173,15 +173,16 @@ export type Manifest = ManifestV2;
  * le plus grand palier (et, côté serveur, les durées et ouvertures) ; même format, même chiffrement.
  */
 export type Palier = 0 | 1 | 2;
-/** Paliers payants (5, 10, 20, 30 Gio de données plus le morceau du manifeste), comme le moteur. */
+/** Paliers payants (5, 10, 20, 30 Gio de données plus le morceau du manifeste), comme le moteur.
+ *  30 Gio n'est plus permis à aucune formule (D42-81 : Pro 20 Gio) ; il reste lisible. */
 export const PAID_BUCKETS = [81921, 163841, 327681, 491521] as const;
-const MAX_BUCKET: Readonly<Record<Palier, number>> = { 0: 32769, 1: 163841, 2: 491521 };
+const MAX_BUCKET: Readonly<Record<Palier, number>> = { 0: 32769, 1: 163841, 2: 327681 };
 const ALL_BUCKETS: readonly number[] = [...BUCKETS, ...PAID_BUCKETS];
-/** Octets de données au plus d'une formule : 2, 10 ou 30 Gio exactement. */
+/** Octets de données au plus d'une formule : 2, 10 ou 20 Gio exactement. */
 export function contentMaxOf(p: Palier): number {
   return MAX_BUCKET[p] * CHUNK - TAIL;
 }
-/** Segments de données au plus d'une formule (512, 2 560 ou 7 680). */
+/** Segments de données au plus d'une formule (512, 2 560 ou 5 120). */
 export function dataSegmentsOf(p: Palier): number {
   return Math.floor((MAX_BUCKET[p] - 1) / SEG_CHUNKS);
 }
@@ -235,6 +236,16 @@ export function reservationFor(used: number, palier: Palier = 0): number {
   if (!Number.isSafeInteger(used) || used < 0 || used > dataSegmentsOf(palier)) throw new Error("trop_gros");
   for (const b of ALL_BUCKETS) if (b <= MAX_BUCKET[palier] && b >= used * SEG_CHUNKS + 1) return b;
   throw new Error("trop_gros");
+}
+
+/**
+ * Coût en Go (jetons, 1 jeton = 1 Gio) de la réservation d'un palier (D42-81) : sa capacité en
+ * données arrondie au Gio supérieur, au moins 1 (share.CoutGo du serveur). Le serveur ne connaît
+ * que le palier : c'est lui qui est payé. Jusqu'à 1 Gio : 1 ; 2 Gio : 2 ; 5, 10, 20 Gio : 5, 10, 20.
+ */
+export function coutGo(bucket: number): number {
+  if (!Number.isSafeInteger(bucket) || bucket < 1) throw new Error("taille_invalide");
+  return Math.max(1, Math.ceil(((bucket - 1) * CHUNK) / 2 ** 30));
 }
 
 /** Morceaux de données au plus (2 Gio). */

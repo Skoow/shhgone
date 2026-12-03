@@ -296,6 +296,11 @@ type Etat struct {
 	Etat  string // attente, payee, non_aboutie, anomalie, revoquee, inconnue
 	Offre Offre  // 0 si inconnue
 	Fin   int64  // jour (secondes Unix, minuit UTC) ; 0 si aucun
+	// D42-81 : pass payé, ni révoqué ni échu : Go (jetons) encore à émettre dans la période
+	// en cours, et jour où la réserve est remise à neuf (au plus Fin : l'offre s'arrête alors).
+	// Lu seulement (la recharge due est calculée, pas écrite) ; 0 sinon.
+	Reste    int
+	Recharge int64
 }
 
 var nomsEtats = [...]string{"inconnue", "attente", "payee", "non_aboutie", "anomalie", "revoquee"}
@@ -313,15 +318,23 @@ func (s *Service) EtatDe(p Pass) (Etat, error) {
 	default:
 		e.Etat, e.Offre = nomsEtats[etat], Offre(offre)
 	}
-	var fin int64
-	var rev int
-	err = s.db.QueryRow(`SELECT offre, fin_jour, revoque FROM passes WHERE q=?`, q[:]).Scan(&offre, &fin, &rev)
+	var fin, debut, recharge int64
+	var rev, jetons, offert int
+	err = s.db.QueryRow(`SELECT offre, fin_jour, revoque, debut_jour, jetons, recharge_jour, offert FROM passes WHERE q=?`, q[:]).
+		Scan(&offre, &fin, &rev, &debut, &jetons, &recharge, &offert)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return e, err
 	default:
 		e.Offre, e.Fin = Offre(offre), fin
+		if auj := jourDe(s.now()); rev == 0 && auj < fin {
+			// Même recharge que prendreDuJour, sans l'écrire.
+			for recharge <= auj {
+				jetons, recharge = reserve(Offre(offre), offert == 1), ajouterMois(recharge, 1, quantieme(debut))
+			}
+			e.Reste, e.Recharge = jetons, min(recharge, fin)
+		}
 		if e.Etat == "" {
 			e.Etat = "payee"
 			if rev == 1 {

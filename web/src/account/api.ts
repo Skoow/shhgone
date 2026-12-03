@@ -316,6 +316,8 @@ export type EtatServeur = {
   confirmeLe: string | null;
   limites: { salons: number; places: number; heures: number };
   salonsActifs: number;
+  /** D42-82 : nouveaux salons encore possibles aujourd'hui (UTC) ; null : serveur plus ancien. */
+  salonsJour: number | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -337,6 +339,7 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
     confirmeLe: jourOuNull(o, "confirme_le"),
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
+    salonsJour: o.salons_jour === undefined ? null : entier(o, "salons_jour"),
   };
 }
 

@@ -7,7 +7,8 @@
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
   import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, dayLeftToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
-  import type { Formule } from "../limits";
+  import { limitesDe, type Formule } from "../limits";
+  import { bucketFor, coutGo } from "../engine/pure";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
   import { rowStatus, toDraftList } from "../flows/preupload";
   import { addActions, desktopActions, type AddId } from "../flows/add-actions";
@@ -71,8 +72,23 @@
      */
     onformule?: (f: Formule) => void;
     formules?: readonly Formule[];
+    /** D42-81 : Go encore disponibles ce mois-ci par formule payante (estimés sur cet appareil). */
+    goRestants?: Partial<Record<"plus" | "pro", { reste: number; recharge: string } | null>>;
   };
-  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [] }: Props = $props();
+  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [], goRestants = {} }: Props = $props();
+  // D42-81 : « Ce partage utilisera {x} Go sur vos {n} Go restants » (formule payante choisie) :
+  // x = coût en Go du palier qui contient le partage (le serveur fait payer le palier).
+  const go = $derived.by(() => {
+    const f = options.formule;
+    if (f === "free" || composer.count === 0) return undefined;
+    let x: number;
+    try {
+      x = coutGo(bucketFor(composer.totalBytes, limitesDe(f).palier));
+    } catch {
+      return undefined;
+    }
+    return { x, n: goRestants[f]?.reste ?? null };
+  });
 
   let online = $state(typeof navigator === "undefined" || navigator.onLine !== false);
 
@@ -850,7 +866,7 @@
       <!-- Ordinateur : colonne collée, défilement propre, pied collé : le bouton reste visible. -->
       <div class="side">
         <div class="side-scroll">
-          <Options {options} {unviewable} part="controls" />
+          <Options {options} {unviewable} {go} part="controls" />
         </div>
         <!-- Audit du 25 novembre : « Chiffrer et envoyer » juste sous le résumé (plus en bas de
              colonne) ; les offres ensuite, en bas. -->
@@ -920,7 +936,7 @@
 
 <Sheet bind:open={optionsOpen} title={t("options.title")}>
   <div class="opt-sheet">
-    <Options {options} {unviewable} compact />
+    <Options {options} {unviewable} {go} compact />
     <Button variant="primary" onpress={() => void (optionsOpen = false)}>{t("compose.move.done")}</Button>
   </div>
 </Sheet>

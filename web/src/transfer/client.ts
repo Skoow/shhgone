@@ -960,6 +960,12 @@ export async function dayLeftToday(origin: string, net: api.Net = {}): Promise<n
   return api.dayLeft(api.ctx(origin, net));
 }
 
+/** Reste gratuit du jour de cette connexion (D42-82) : octets et partages ; null si inconnu. */
+export async function freeDayToday(origin: string, net: api.Net = {}): Promise<{ octets: number; creations: number | null } | null> {
+  checkOrigin(origin);
+  return api.jourGratuit(api.ctx(origin, net));
+}
+
 /**
  * « Mes partages » en direct : surveillance de plusieurs liens de gestion (même origine) ; rend
  * leur état dès qu'il diffère de celui connu, sinon après 25 s au plus.

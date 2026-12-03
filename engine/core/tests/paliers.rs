@@ -156,7 +156,7 @@ fn partage_plus_de_3_gio_scelle_puis_rouvert() {
         tail: fin.tail.clone(),
     };
     assert!(block_on(Reader::open(&p, &faux, 163_841, &k)).is_err());
-    // Au-delà de la formule : refus ; Pro : 30 Gio au plus.
+    // Au-delà de la formule : refus ; Pro : 20 Gio au plus (D42-81 ; 30 avant).
     assert_eq!(
         block_on(seal_final_palier(
             &[fichier(11 << 30)],
@@ -169,15 +169,28 @@ fn partage_plus_de_3_gio_scelle_puis_rouvert() {
         Some(Error::TropGros)
     );
     let pro = block_on(seal_final_palier(
-        &[fichier(29 << 30)],
+        &[fichier(19 << 30)],
         &keys(&p),
         None,
         None,
         Palier::Pro,
     ))
     .unwrap();
-    assert_eq!(pro.bucket, 491_521);
-    assert_eq!(data_chunks(Palier::Pro), 7680 * u64::from(SEG_CHUNKS));
-    assert_eq!(Palier::Pro.content_max(), 30 * (1 << 30));
+    assert_eq!(pro.bucket, 327_681);
+    assert_eq!(
+        block_on(seal_final_palier(
+            &[fichier(21 << 30)],
+            &keys(&p),
+            None,
+            None,
+            Palier::Pro
+        ))
+        .err(),
+        Some(Error::TropGros)
+    );
+    assert_eq!(data_chunks(Palier::Pro), 5120 * u64::from(SEG_CHUNKS));
+    assert_eq!(Palier::Pro.content_max(), 20 * (1 << 30));
+    // 30 Gio reste un palier connu (partages déjà créés), jamais permis à une formule.
+    assert!(is_bucket(491_521));
     let _ = CHUNK;
 }

@@ -17,8 +17,9 @@ function empreinte(pass: Buffer): Buffer {
   return createHash("sha256").update("shhdrop/v2/pass").update(Buffer.from([0])).update(pass).digest();
 }
 
-/** Inscrit le pass P accès offert Pro pour 30 jours dans paiements.db (comme paiement.Offrir). */
-async function inscrireOffert(dataDir: string, p: Buffer): Promise<void> {
+/** Inscrit le pass P accès offert Pro pour `jours` jours dans paiements.db (comme paiement.Offrir) ;
+ *  remise à neuf des Go 30 jours après (ou à la fin, si elle vient avant). */
+async function inscrireOffert(dataDir: string, p: Buffer, jetons: number, jours: number): Promise<void> {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(join(dataDir, "paiements.db"));
   try {
@@ -28,9 +29,9 @@ async function inscrireOffert(dataDir: string, p: Buffer): Promise<void> {
       empreinte(p),
       2,
       auj,
-      auj + 30 * JOUR,
-      1000, // JetonsOffert (offres.go)
-      auj + 30 * JOUR,
+      auj + jours * JOUR,
+      jetons, // Go restants (JetonsOffert = 1000, offres.go ; D42-81 : 1 jeton = 1 Go)
+      auj + Math.min(30, jours) * JOUR,
     );
   } finally {
     db.close();
@@ -39,11 +40,11 @@ async function inscrireOffert(dataDir: string, p: Buffer): Promise<void> {
 
 /**
  * Range sur l'appareil de `page` un accès offert Pro (30 jours), par le lien d'accès offert.
- * `shh` : le serveur de test (paiement activé, sans prestataire).
+ * `shh` : le serveur de test (paiement activé, sans prestataire). `jetons` : Go restants ce mois-ci.
  */
-export async function passOffert(page: Page, shh: { origin: string; server: { dataDir: string } }): Promise<void> {
+export async function passOffert(page: Page, shh: { origin: string; server: { dataDir: string } }, jetons = 1000, jours = 30): Promise<void> {
   const p = randomBytes(32);
-  await inscrireOffert(shh.server.dataDir, p);
+  await inscrireOffert(shh.server.dataDir, p, jetons, jours);
   await page.goto(shh.origin + "/pricing/gift#" + p.toString("base64url"));
   await expect(page.locator('[data-gift="ok"]')).toBeVisible({ timeout: 30_000 });
 }

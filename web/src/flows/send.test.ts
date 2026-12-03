@@ -327,6 +327,26 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(t.s.limitKind).toBe("jour"); // refus à la création, jusqu'à minuit UTC : quota du jour
   });
 
+  it("D42-81 : Go manquants → « inclus » avec besoin, reste et date ; aucun_jeton seul → « inclus » sans détails ; effacés au nouvel essai", async () => {
+    const t = setup();
+    void t.s.start(ITEMS, OPTS);
+    t.last().reject(Object.assign(new Error("aucun_jeton"), { offre: "pro", besoin: 5, reste: 3, recharge: "2026-12-20" }));
+    await flush();
+    expect(t.s.error).toBe("inclus");
+    expect(t.s.goManque).toEqual({ besoin: 5, reste: 3, recharge: "2026-12-20" });
+    void t.s.retry();
+    expect(t.s.goManque).toBeUndefined();
+    t.last().reject(new Error("aucun_jeton"));
+    await flush();
+    expect(t.s.error).toBe("inclus");
+    expect(t.s.goManque).toBeUndefined();
+    // Valeurs mal formées : ignorées.
+    void t.s.retry();
+    t.last().reject(Object.assign(new Error("aucun_jeton"), { besoin: 5, reste: "3", recharge: 20 }));
+    await flush();
+    expect(t.s.goManque).toEqual({ besoin: 5, reste: null, recharge: null });
+  });
+
   it("la règle derrière la limite — en cours (≤ 60 s à la création), du jour, pendant l'envoi", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);

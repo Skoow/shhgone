@@ -26,6 +26,7 @@ export {
   shareStatus,
   watchShares,
   dayLeftToday,
+  freeDayToday,
   type Categorie,
   type CaptchaProof,
   type CreateOpts,

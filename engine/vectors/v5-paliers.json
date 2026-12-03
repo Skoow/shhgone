@@ -416,8 +416,8 @@
       "palier": "plus"
     },
     {
-      "bucket": 491521,
       "data_end": 21474836481,
+      "error": "trop_gros",
       "palier": "pro"
     },
     {
@@ -431,8 +431,8 @@
       "palier": "plus"
     },
     {
-      "bucket": 491521,
       "data_end": 32212254720,
+      "error": "trop_gros",
       "palier": "pro"
     },
     {
@@ -451,7 +451,7 @@
       "palier": "pro"
     }
   ],
-  "description": "Paliers payants (spec §38.8.1, conception du paiement §11) : paliers connus, plus grand palier de chaque formule, palier canonique et réservation par formule. Calculé par un outil indépendant (Python) ; rejoué par le moteur Rust (tests/paliers.rs) et le serveur Go (internal/share).",
+  "description": "Paliers payants (spec §38.8.1, conception du paiement §11) : paliers connus, plus grand palier de chaque formule, palier canonique et réservation par formule. Calculé par un outil indépendant (Python) ; rejoué par le moteur Rust (tests/paliers.rs) et le serveur Go (internal/share). D42-81 (3 décembre 2026) : Pro limité à 20 Gio (plus grand palier 327681 au lieu de 491521) ; 491521 reste un palier connu (lecture des partages déjà créés), refusé à toute création ; cas recalculés à la main sur la même règle.",
   "paid_buckets": [
     81921,
     163841,
@@ -472,9 +472,9 @@
       "tier": 1
     },
     "pro": {
-      "content_max": 32212254720,
-      "data_segments": 7680,
-      "max_bucket": 491521,
+      "content_max": 21474836480,
+      "data_segments": 5120,
+      "max_bucket": 327681,
       "tier": 2
     }
   },
@@ -625,7 +625,7 @@
       "used": 7680
     },
     {
-      "bucket": 491521,
+      "error": "trop_gros",
       "palier": "pro",
       "used": 7680
     },

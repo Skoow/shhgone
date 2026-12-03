@@ -69,10 +69,11 @@
     { k: t("offers.card.ttl"), v: x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }) },
     { k: t("offers.card.opens"), v: String(x === "free" ? MAX_OPENS : PAID[x].opens) },
   ];
-  /** Ligne-clé de la carte : « 10 Go · 3 jours · 10 ouvertures ». */
+  /** Ligne-clé de la carte : « 100 Go par mois · 10 Go par partage · 3 jours · 10 ouvertures » (D42-81 : Go par mois d'abord). */
   const key = (x: Tier) => {
     const [size, ttl] = details(x);
-    return `${size!.v} · ${ttl!.v} · ${t("options.opens.count", { n: x === "free" ? MAX_OPENS : PAID[x].opens })}`;
+    const base = `${t("offers.card.perShare", { size: size!.v })} · ${ttl!.v} · ${t("options.opens.count", { n: x === "free" ? MAX_OPENS : PAID[x].opens })}`;
+    return x === "free" ? base : `${t("offers.cmp.perPeriod", { n: PAID[x].goMois })} · ${base}`;
   };
   // Comparatif, par groupes : seulement ce que les cartes ne disent pas en détail. La durée de
   // vidéo filmée par offre (CAPTURE_MAX_S) n'y est pas : la capture applique encore la limite
@@ -83,7 +84,7 @@
       g: t("offers.cmp.g.shares"),
       rows: [
         ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
-        { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].shares })) },
+        { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
       ],
     },
     {
@@ -291,9 +292,9 @@
           <ul class="adds">
             {#each adds as a, i (a)}<li>{#if i === 3}<Timer size={14} strokeWidth={2.2} aria-hidden="true" />{:else}<Check size={14} strokeWidth={2.6} aria-hidden="true" />{/if}<span>{a}</span></li>{/each}
           </ul>
-          <!-- Réserve de partages payants (information obligatoire avant paiement ;
-               mêmes chiffres que les Conditions de vente : PAID.shares = JetonsPeriod d'offres.go). -->
-          <p class="sn" data-reserve>{t("offers.summary.reserve", { n: PAID[chosen].shares })}</p>
+          <!-- Réserve de Go (information obligatoire avant paiement ; mêmes chiffres que les
+               Conditions de vente : PAID.goMois = JetonsPeriod d'offres.go, D42-81). -->
+          <p class="sn" data-reserve>{t("offers.summary.reserve", { n: PAID[chosen].goMois })}</p>
         {:else}
           <p class="sn pickme"><Timer size={16} strokeWidth={2} aria-hidden="true" />{t("offers.summary.pick")}</p>
         {/if}

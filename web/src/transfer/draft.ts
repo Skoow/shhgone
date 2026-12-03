@@ -20,6 +20,7 @@ import {
   checkOrigin,
   cleanTitle,
   contentKeys,
+  coutGo,
   dataSegmentsOf,
   deriveAccess,
   elementSealer,
@@ -131,6 +132,13 @@ export type DraftOpts = api.Net & {
    * part dans « Authorization: PrivateToken » et nulle part ailleurs. Obligatoire avec palier > 0.
    */
   jeton?: () => Promise<string>;
+  /**
+   * D42-81 : `n` jetons de la formule (1 jeton = 1 Go ; `total` : Go du partage à ce palier) pour un agrandissement qui coûte des Go
+   * (coutGo du nouveau palier moins celui de l'ancien), dépensés ensemble dans la même requête ;
+   * `rendre` les remet si l'agrandissement n'a pas lieu. Sans lui, un partage payant ne grandit
+   * pas au-delà de 1 Gio (erreur « aucun_jeton »).
+   */
+  jetons?: (n: number, total: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>;
   keepMs?: number;
 };
 
@@ -593,7 +601,17 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
             // Un à la fois, et pas deux fois : un autre élément a pu agrandir pendant l'attente.
             const g = growChain.then(async () => {
               if ((n + 1) * SEG_CHUNKS + 1 <= cr.bucket) return;
-              await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s)));
+              // D42-81 : partage payant, l'agrandissement se paie en Go (jetons), tous dans la
+              // même requête ; rendus au portefeuille si le serveur ne l'a pas fait.
+              const k = goAPayer(palier, cr.bucket, need);
+              if (k > 0 && !o.jetons) throw new Error("aucun_jeton");
+              const lot = k > 0 ? await o.jetons!(k, coutGo(need)) : undefined;
+              try {
+                await withBudget(Date.now() + SERVER_STALL_MS, { signal }, (s) => authed(cr, (t) => api.grow(c, t, need, s, lot?.jetons)));
+              } catch (e) {
+                await lot?.rendre().catch(() => undefined);
+                throw e;
+              }
               cr.bucket = Math.max(cr.bucket, need);
             });
             growChain = g.catch(() => undefined);
@@ -1124,3 +1142,10 @@ function canRestart(e: unknown): boolean {
 /** Plages de void envoyées au plus (limite du serveur) ; au-delà, restent indéchiffrables. */
 export const MAX_VOID = 512;
 
+
+/** D42-81 : jetons (Go) à joindre pour agrandir la réservation de `ancien` à `nouveau` : la
+ *  différence de Go des deux paliers pour une formule payante, 0 en gratuit (même calcul que le
+ *  serveur, api.grow : besoin = CoutGo(nouveau) − CoutGo(ancien)). */
+export function goAPayer(palier: number, ancien: number, nouveau: number): number {
+  return palier === 0 ? 0 : Math.max(0, coutGo(nouveau) - coutGo(ancien));
+}

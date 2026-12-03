@@ -22,6 +22,7 @@
 import { b64u } from "../engine/pure";
 import { jetonFinaliser, jetonPreparer } from "./moteur";
 import { emettre, lireCles, lireEtat, netParDefaut, type CleJetons, type Net, type OffrePayante } from "./api";
+import { goRestantsLocal } from "./disponibles";
 import {
   garder,
   garderCleVue,
@@ -39,8 +40,10 @@ import {
   type EtatGarde,
 } from "./pass";
 
-/** Jetons demandés par requête (au plus 5 côté serveur). */
+/** Jetons demandés par requête de réapprovisionnement (au plus JETONS_MAX_LOT côté serveur). */
 export const JETONS_PAR_LOT = 3;
+/** Jetons au plus par demande d'émission (paiement.MaxRequetes du serveur, D42-81 : 10). */
+export const JETONS_MAX_LOT = 10;
 /** Réserve visée : en dessous, un réapprovisionnement programmé demande un lot. */
 export const RESERVE_MIN = 1;
 /** Âge à partir duquel un jeton gardé est « mûr » (dépensé en priorité, S16). */
@@ -127,9 +130,11 @@ export async function refusCles(idb: IDBFactory, maintenant: Date = new Date()):
 
 /**
  * Un lot de jetons de la formule `offre`, obtenu en aveugle avec un pass payé ; null sinon.
- * Erreur « cle_differente » si la clé du jour est refusée (S17).
+ * Erreur « cle_differente » si la clé du jour est refusée (S17). D42-81 : le serveur refuse un lot
+ * entier qui dépasse les Go restants ; le lot est donc ramené aux Go restants du dernier état lu
+ * (`combien` au plus, `auMoins` au moins : sinon aucune demande pour ce pass).
  */
-async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintenant: Date): Promise<{ jetons: string[]; jour: string } | null> {
+async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintenant: Date, combien: number = JETONS_PAR_LOT, auMoins: number = combien): Promise<{ jetons: string[]; jour: string } | null> {
   const passes = (await lirePasses(idb)).filter((g) => g.offre === offre && !g.enAttente);
   if (passes.length === 0) return null; // aucune requête sans pass
   const cles = await clesVerifiees(idb, n, maintenant);
@@ -137,8 +142,12 @@ async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintena
   const cle = cles?.cles.find((c) => c.offre === offre && c.jour === jour(maintenant));
   if (!cles || !cle) return null;
   for (const g of passes) {
+    const avant = await lireEtatGarde(idb, g.id).catch(() => null);
+    const reste = avant?.goRestants !== undefined && avant.recharge !== undefined && avant.recharge > jour(maintenant) ? avant.goRestants : Infinity;
+    const m = Math.min(combien, reste);
+    if (m < auMoins) continue;
     const demandes = [];
-    for (let i = 0; i < JETONS_PAR_LOT; i++) demandes.push(await jetonPreparer(cle.spki, cles.emetteur));
+    for (let i = 0; i < m; i++) demandes.push(await jetonPreparer(cle.spki, cles.emetteur));
     try {
       const rep = await emettre(
         g.pass,
@@ -150,6 +159,10 @@ async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintena
       if (rep === "aucun" || rep === null || rep.offre !== offre) continue;
       const jetons: string[] = [];
       for (let i = 0; i < demandes.length; i++) jetons.push(b64u(await jetonFinaliser(cle.spki, cles.emetteur, demandes[i]!.etat, rep.reponses[i]!)));
+      // D42-81 : Go restants gardés pour la jauge du compte (aucune requête de plus) : ce lot
+      // est décompté de la dernière lecture de l'état.
+      const e = await lireEtatGarde(idb, g.id).catch(() => null);
+      if (e?.goRestants !== undefined) await garderEtat(idb, g.id, { ...e, goRestants: Math.max(0, e.goRestants - jetons.length) }).catch(() => undefined);
       return { jetons, jour: cle.jour };
     } finally {
       for (const d of demandes) d.etat.fill(0);
@@ -178,7 +191,7 @@ export function reapprovisionner(idb: IDBFactory, offre: OffrePayante, n: Net = 
       const refusees = await refuseesLocales(idb);
       const reserve = (await lireJetons(idb)).filter((j) => j.offre === offre && jetonValable(j.jour, maintenant) && !refusees.has(`${j.jour}/${j.offre}`));
       if (reserve.length >= RESERVE_MIN) return 0;
-      const lot = await obtenirLot(idb, offre, n, maintenant);
+      const lot = await obtenirLot(idb, offre, n, maintenant, JETONS_PAR_LOT, 1);
       if (lot === null) return 0;
       for (const j of lot.jetons) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: maintenant.getTime() });
       return lot.jetons.length;
@@ -252,8 +265,79 @@ export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net 
     await retirerJeton(idb, pris.id);
     return pris.jeton;
   }
-  const lot = await obtenirLot(idb, offre, n, maintenant);
+  const lot = await obtenirLot(idb, offre, n, maintenant, JETONS_PAR_LOT, 1);
   if (lot === null) throw new Error("aucun_jeton");
   for (const j of lot.jetons.slice(1)) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: t });
   return lot.jetons[0]!;
 }
+
+/** Lot de jetons pris pour une dépense (D42-81) : `rendre` les remet dans le portefeuille si la
+ *  dépense n'a pas eu lieu (refus du serveur, coupure : le serveur rend aussi ce qu'il a refusé). */
+export type LotJetons = { jetons: string[]; rendre: () => Promise<void> };
+
+/** Go manquants (D42-81) : la réserve de la période ne suffit pas pour ce partage. `reste` : Go
+ *  encore disponibles (portefeuille et serveur, selon le dernier état lu) ; `besoin` : Go demandés ;
+ *  `recharge` : prochaine remise à neuf avant la fin de l'offre (null : aucune ou inconnue). */
+export class GoManquants extends Error {
+  constructor(
+    readonly offre: OffrePayante,
+    readonly besoin: number,
+    readonly reste: number | null,
+    readonly recharge: string | null,
+  ) {
+    super("aucun_jeton");
+  }
+}
+
+/**
+ * `k` jetons de la formule `offre` (1 jeton = 1 Go, D42-81), retirés du portefeuille : d'abord
+ * les jetons mûrs, puis les plus près d'expirer ; le reste obtenu en une seule demande (au plus
+ * JETONS_MAX_LOT). Échec : ceux déjà pris sont remis, erreur GoManquants (aucun pass, réserve du
+ * mois ou du jour épuisée, révoqué) ou « cle_differente » (S17).
+ */
+export async function prendreJetons(idb: IDBFactory, offre: OffrePayante, k: number, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<LotJetons> {
+  if (!Number.isSafeInteger(k) || k < 1 || k > JETONS_MAX_LOT) throw new Error("aucun_jeton");
+  await enCours.get(idb)?.get(offre);
+  const t = maintenant.getTime();
+  // Go restants lus avant toute prise : un refus de l'émission oublie l'état gardé (révocation
+  // possible), le message de refus doit pourtant dire ce qu'il restait.
+  const avant = await goRestantsLocal(idb, offre, maintenant).catch(() => null);
+  const refusees = await refuseesLocales(idb);
+  const candidats = [];
+  for (const j of await lireJetons(idb)) {
+    if (!jetonValable(j.jour, maintenant)) {
+      await retirerJeton(idb, j.id).catch(() => undefined);
+      continue;
+    }
+    if (j.offre === offre && !refusees.has(`${j.jour}/${j.offre}`)) candidats.push(j);
+  }
+  const mur = (j: { obtenu: number }) => (t - j.obtenu >= MUR_MS ? 0 : 1);
+  candidats.sort((a, b) => mur(a) - mur(b) || (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0) || a.obtenu - b.obtenu);
+  const pris: { jeton: string; jour: string; obtenu: number }[] = [];
+  for (const j of candidats.slice(0, k)) {
+    await retirerJeton(idb, j.id);
+    pris.push({ jeton: j.jeton, jour: j.jour, obtenu: j.obtenu });
+  }
+  const rendre = async () => {
+    for (const j of pris) await garderJeton(idb, { jeton: j.jeton, offre, jour: j.jour, obtenu: j.obtenu }).catch(() => undefined);
+  };
+  if (pris.length < k) {
+    let lot: { jetons: string[]; jour: string } | null;
+    try {
+      lot = await obtenirLot(idb, offre, n, maintenant, k - pris.length);
+    } catch (e) {
+      await rendre();
+      throw e;
+    }
+    if (lot === null) {
+      await rendre();
+      // Estimation contredite par le refus (autre appareil, révocation) : pas de chiffre affiché.
+      const r = avant !== null && avant.reste < k ? avant : null;
+      throw new GoManquants(offre, k, r?.reste ?? null, r?.prochaine ?? null);
+    }
+    for (const j of lot.jetons) pris.push({ jeton: j, jour: lot.jour, obtenu: t });
+  }
+  return { jetons: pris.map((j) => j.jeton), rendre };
+}
+
+export { goRestantsLocal } from "./disponibles";

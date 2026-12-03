@@ -46,13 +46,17 @@ export const PENDING_MAX = 2;
  * Ouvertures et tailles : voir la table ci-dessous.
  */
 export type PaidTier = "plus" | "pro";
-export const PAID: Readonly<Record<PaidTier, { bytes: number; opens: number; ttlDays: readonly number[]; shares: number; month: number; year: number }>> = {
+export const PAID: Readonly<Record<PaidTier, { bytes: number; opens: number; ttlDays: readonly number[]; goMois: number; month: number; year: number }>> = {
   // Durées : Plus jusqu'à 3 jours, Pro 7 jours ;
-  // ouvertures gratuit 5, Plus 10, Pro 20, et Pro 30 Go (50 avant).
-  // shares : partages payants (jetons) par mois (de date à date), sans report (offres.go, JetonsPeriod).
-  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], shares: 30, month: 15, year: 150 },
-  pro: { bytes: 30 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], shares: 100, month: 25, year: 225 },
+  // ouvertures gratuit 5, Plus 10, Pro 20 ; Pro 20 Go par partage (30 avant D42-81).
+  // goMois (D42-81) : Go (jetons, 1 jeton = 1 Gio) par mois, de date à date, sans report
+  // (offres.go, JetonsPeriod) ; plus de nombre de partages.
+  plus: { bytes: 10 * 1024 ** 3, opens: 10, ttlDays: [2, 3], goMois: 100, month: 15, year: 150 },
+  pro: { bytes: 20 * 1024 ** 3, opens: 20, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 225 },
 };
+
+/** Un jeton des offres payantes vaut 1 Gio (« 1 Go » à l'écran ; share.Gio du serveur, D42-81). */
+export const GIO = 1024 ** 3;
 
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées

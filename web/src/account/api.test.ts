@@ -152,8 +152,10 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0 });
-    for (const bad of [{ ...ETAT, confirme_le: 3 }, { ...ETAT, palier: "or" }, { ...ETAT, salons_actifs: -1 }])
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, salonsJour: null });
+    // D42-82 : salons du jour restants (absent : serveur plus ancien → null).
+    expect((await A.etat(net(() => ok({ ...ETAT, salons_jour: 1 })).n, JETON)).salonsJour).toBe(1);
+    for (const bad of [{ ...ETAT, confirme_le: 3 }, { ...ETAT, palier: "or" }, { ...ETAT, salons_actifs: -1 }, { ...ETAT, salons_jour: -1 }, { ...ETAT, salons_jour: "1" }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 

@@ -55,13 +55,16 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
 }
 
-// dayLeft : GET /api/shares/day-left → {"day_left": n} : octets utiles que la connexion de
-// l'appelant peut encore réserver aujourd'hui (UTC) en gratuit (D42-37, dit avant l'ajout des
-// fichiers). Un nombre sur sa propre connexion, rien de personnel ; aucune écriture.
+// dayLeft : GET /api/shares/day-left → {"day_left": n, "creations_left": c} : octets utiles
+// que la connexion de l'appelant peut encore réserver aujourd'hui (UTC) en gratuit (D42-37, dit
+// avant l'ajout des fichiers) et partages gratuits qu'elle peut encore créer (D42-82, « Mes
+// capacités »). Des nombres sur sa propre connexion, rien de personnel ; aucune écriture.
 func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {
+	ip := ipOf(r)
 	writeJSON(w, http.StatusOK, struct {
-		DayLeft int64 `json:"day_left"`
-	}{s.lim.DayLeft(ipOf(r), 0)})
+		DayLeft       int64 `json:"day_left"`
+		CreationsLeft int   `json:"creations_left"`
+	}{s.lim.DayLeft(ip, 0), s.lim.CreationsLeft(ip)})
 }
 
 // antiRobot vérifie la preuve anti-robot d'une création (partage ou salon) et consomme le
@@ -629,7 +632,14 @@ func (s *server) destroy(w http.ResponseWriter, r *http.Request) {
 	}{d})
 }
 
-// POST /api/shares/grow {"bucket": b} : agrandit la réservation d'un brouillon (spec §41.14).
+// POST /api/shares/grow {"bucket": b, "jetons": [...]} : agrandit la réservation d'un
+// brouillon (spec §41.14). Envoi payant (D42-81) : « jetons » porte exactement
+// CoutGo(nouveau palier) − CoutGo(palier actuel) jetons anonymes de la formule de l'envoi
+// (1 jeton = 1 Gio), tous dépensés dans cette requête ou aucun ; envoi gratuit ou sans
+// différence de coût : aucun jeton. Nombre faux : 402 {"error":"jetons","manque":n} (rien n'est
+// dépensé) ; jeton invalide, déjà dépensé, d'une autre formule ou en double : 400 uniforme (les
+// jetons déjà dépensés de la requête sont rendus). Rien ne relie ces jetons à un pass : le
+// serveur voit leur nombre, qui ne dit que le palier, qu'il connaît déjà.
 func (s *server) grow(w http.ResponseWriter, r *http.Request) {
 	id, _, err := s.checkToken(r, token.Upload)
 	if err != nil {
@@ -637,25 +647,77 @@ func (s *server) grow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b struct {
-		Bucket *int `json:"bucket"`
+		Bucket *int     `json:"bucket"`
+		Jetons []string `json:"jetons"`
 	}
-	if err := readJSON(w, r, &b); err != nil || b.Bucket == nil {
+	if err := readJSONMax(w, r, &b, maxGrowJSON); err != nil || b.Bucket == nil || len(b.Jetons) > JetonsParGrow {
 		fail(w, errBadRequest)
 		return
+	}
+	jetons := make([][]byte, len(b.Jetons))
+	for i, x := range b.Jetons {
+		if jetons[i], err = b64.DecodeString(x); err != nil {
+			fail(w, errBadRequest)
+			return
+		}
+	}
+	manque := 0
+	pay := func(t share.Tier, old, bucket int) (func(), error) {
+		need := 0
+		if t != share.Gratuit {
+			need = share.CoutGo(bucket) - share.CoutGo(old)
+		}
+		if need < 0 {
+			need = 0
+		}
+		if len(jetons) != need {
+			manque = need
+			return nil, errJetonsCompte
+		}
+		if need == 0 {
+			return func() {}, nil
+		}
+		if s.jetons == nil {
+			return nil, errBadRequest
+		}
+		spent := make([][]byte, 0, need)
+		undo := func() {
+			for _, j := range spent {
+				s.jetons.Rendre(j)
+			}
+		}
+		for _, j := range jetons {
+			o, err := s.jetons.Depenser(j)
+			if err != nil {
+				undo()
+				return nil, errBadRequest
+			}
+			spent = append(spent, j)
+			if share.Tier(o) != t {
+				undo()
+				return nil, errBadRequest
+			}
+		}
+		return undo, nil
 	}
 	// Place débitée d'avance au quota du jour, par Grow lui-même, sous la réservation de
 	// l'envoi, et rendue par lui si l'agrandissement échoue : un grow refusé ou « busy » en
 	// parallèle ne touche plus au quota.
 	var retry time.Duration
 	quota := false
-	err = s.svc.GrowCharged(id, *b.Bucket, func(bucket int) error {
+	err = s.svc.GrowPaid(id, *b.Bucket, func(bucket int) error {
 		d, err := s.lim.Reserve(id, share.ContentBytes(bucket))
 		if err != nil {
 			retry, quota = d, true
 		}
 		return err
-	})
+	}, pay)
 	switch {
+	case errors.Is(err, errJetonsCompte):
+		writeJSON(w, http.StatusPaymentRequired, struct {
+			Error  string `json:"error"`
+			Manque int    `json:"manque"`
+		}{"jetons", manque})
 	case quota:
 		writeLimit(w, retry)
 	case err != nil:
@@ -705,3 +767,14 @@ func (s *server) keep(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// JetonsParGrow (D42-81) : jetons au plus dans un agrandissement : le plus grand écart de coût
+// entre deux paliers voisins (10 → 20 Gio : 10 jetons) ; growLimit n'autorise qu'un palier au-delà
+// de ce qui est reçu. maxGrowJSON : 10 jetons de 472 caractères et le palier.
+const (
+	JetonsParGrow = 10
+	maxGrowJSON   = 8 << 10
+)
+
+// errJetonsCompte : nombre de jetons différent du coût de l'agrandissement (402, rien dépensé).
+var errJetonsCompte = errors.New("nombre de jetons faux")

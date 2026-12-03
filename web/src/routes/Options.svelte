@@ -30,8 +30,10 @@
      * estimation, colonne de l'envoi) ; « all » ailleurs.
      */
     part?: "all" | "controls" | "summary";
+    /** D42-81 : Go que ce partage utilisera (x) et Go restants ce mois-ci (n, null si inconnus ici). */
+    go?: { x: number; n: number | null };
   };
-  let { options, unviewable, compact = false, part = "all" }: Props = $props();
+  let { options, unviewable, compact = false, part = "all", go }: Props = $props();
 
   const lang = $derived(getLang());
   const ttlLabel = (h: number) => formatDuration(h * 3600, lang);
@@ -121,6 +123,11 @@
         <span class="cl" aria-hidden="true">{t("options.formule.label")}</span>
         <Segmented label={t("options.formule.label")} options={formuleOptions} bind:value={() => options.formule, (v) => (options.formule = v)} />
         <p class="hint">{t("options.formule.hint")}</p>
+        {#if go && options.formule !== "free"}
+          <p class={["hint", "go", go.n !== null && go.x > go.n && "over"]} data-go-utilise={go.x}>
+            {go.n === null ? t("options.formule.go.sans", { x: go.x }) : t("options.formule.go", { x: go.x, n: go.n })}
+          </p>
+        {/if}
       </div>
     {/if}
     <div class="ctl">
@@ -299,5 +306,12 @@
     .warn {
       border: 1px solid CanvasText;
     }
+  }
+  .go {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .go.over {
+    color: var(--danger);
   }
 </style>

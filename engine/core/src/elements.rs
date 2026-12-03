@@ -37,7 +37,7 @@ pub const DATA_SEGMENTS: u32 = (BUCKETS[BUCKETS.len() - 1] - 1) / SEG_CHUNKS;
 /// Morceaux de données au plus (2 Gio).
 pub const DATA_CHUNKS: u64 = DATA_SEGMENTS as u64 * SEG;
 
-/// Segments de données au plus d'une formule (512, 2 560 ou 7 680).
+/// Segments de données au plus d'une formule (512, 2 560 ou 5 120).
 pub const fn data_segments(p: Palier) -> u32 {
     (p.max_bucket() - 1) / SEG_CHUNKS
 }
@@ -167,7 +167,7 @@ impl<P: Platform> ElementSealer<P> {
         if !placed {
             return Err(Error::PlaceInvalide);
         }
-        // Bornes : end ≤ data_chunks(Pro) = 491 520, donc segments et morceaux tiennent en u32.
+        // Bornes : end ≤ data_chunks(Pro) = 327 680, donc segments et morceaux tiennent en u32.
         let mut pieces = Vec::new();
         let mut a = first;
         while a < end {

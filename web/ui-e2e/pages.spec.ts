@@ -221,7 +221,7 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   // Trois offres, une carte chacune ; le détail est dans le comparatif aligné, pas dans les cartes.
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
-  for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "30 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
+  for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "20 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
   // Un mois par défaut ; un an au choix. Prix « 15 € pour 1 mois », sans mention de TVA.
   expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/15 €\s*pour 1\s*mois/);
   await expect(co.locator("[data-mois-offerts]")).toHaveCount(0);
@@ -282,7 +282,7 @@ test("Offres à 320 et 402 px, un mois puis un an (D42-76, D42-80) : prix et éq
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `${CAPTURES}offres-an-${lang}-${width}.png` });
       // Cartes Plus et Pro en entier (carrousel horizontal sur téléphone).
-      for (const tier of ["plus", "pro"]) await co.locator(`[data-tier="${tier}"]`).screenshot({ path: `${CAPTURES}offres-an-${lang}-${width}-${tier}.png` });
+      for (const tier of ["plus", "pro"]) await captureOf(co.locator(`[data-tier="${tier}"]`), { path: `${CAPTURES}offres-an-${lang}-${width}-${tier}.png` });
     }
   }
 });

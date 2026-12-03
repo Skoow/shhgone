@@ -150,3 +150,51 @@ func TestFinalizeDraftBoundedByReceivedSegments(t *testing.T) {
 		}
 	})
 }
+
+// D42-81 : un brouillon payant ne grandit jamais au-delà de ce qu'il a payé. Sans paiement
+// (GrowCharged), un agrandissement qui coûte des Go est refusé ; avec, le paiement reçoit la
+// formule et les deux paliers, et son refus laisse tout en l'état ; une erreur ensuite le rend.
+func TestGrowPaidJamaisSansPayer(t *testing.T) {
+	s, _ := newSvc(t)
+	s.Blobs.CreuxPourTests = true
+	r := newKeys().req(400, 24, 1)
+	r.Tier = Plus
+	id, _, err := s.create(r, validCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := 400
+	for _, next := range []int{800, 1600, 4000, 8000, 16385} { // jusqu'à 1 Gio : rien à payer
+		if err := s.PutChunks(id, (b-1)/SegChunks-1, 0, make([]byte, ChunkCT)); err != nil {
+			t.Fatal(b, err)
+		}
+		if err := s.GrowCharged(id, next, nil); err != nil {
+			t.Fatal(next, err)
+		}
+		b = next
+	}
+	if err := s.PutChunks(id, (b-1)/SegChunks-1, 0, make([]byte, ChunkCT)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.GrowCharged(id, 32769, nil); !errors.Is(err, ErrBadRequest) {
+		t.Fatal("agrandi sans payer", err)
+	}
+	refus := errors.New("refus")
+	var vu [3]int
+	if err := s.GrowPaid(id, 32769, nil, func(t Tier, old, next int) (func(), error) {
+		vu = [3]int{int(t), old, next}
+		return nil, refus
+	}); !errors.Is(err, refus) || vu != [3]int{int(Plus), 16385, 32769} {
+		t.Fatal(err, vu)
+	}
+	rendu := false
+	quota := errors.New("quota")
+	if err := s.GrowPaid(id, 32769, func(int) error { return quota }, func(Tier, int, int) (func(), error) {
+		return func() { rendu = true }, nil
+	}); !errors.Is(err, quota) || !rendu {
+		t.Fatal("paiement non rendu après un refus du quota", err, rendu)
+	}
+	if bb, _ := s.UploadBucket(id); bb != 16385 {
+		t.Fatal("agrandi malgré les refus", bb)
+	}
+}

@@ -2,7 +2,7 @@
 // page d'information, la lit pour marquer « votre offre » ; check-dist interdit le moteur
 // dans ces pages). Réexportée par jetons.ts.
 import { lireEtat, netParDefaut, type Net, type OffrePayante } from "./api";
-import { garder, garderEtat, lireEtatGarde, lirePasses, type EtatGarde } from "./pass";
+import { garder, garderEtat, lireEtatGarde, lireJetons, lirePasses, type EtatGarde } from "./pass";
 
 const jour = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -39,3 +39,36 @@ export async function formulesDisponibles(idb: IDBFactory, n: Net = netParDefaut
   return (["plus", "pro"] as const).filter((x) => out.has(x));
 }
 
+
+/**
+ * Go encore disponibles ce mois-ci pour la formule `offre` (D42-81), sans aucune requête : Go
+ * que le serveur doit encore émettre selon le dernier état lu (décomptés ici à chaque lot obtenu)
+ * plus les jetons valables du portefeuille. `recharge` : jour (AAAA-MM-JJ) de remise à neuf le
+ * plus proche (la fin de l'offre s'il n'y en a plus avant elle) ; `prochaine` : vraie remise à
+ * neuf la plus proche, avant la fin de l'offre (null : aucune, l'offre s'arrête d'abord).
+ * null : aucun pass payé de cette formule ou état jamais lu sur cet appareil.
+ * Estimation de cet appareil : un autre appareil qui dépense le même pass n'y est vu qu'à la
+ * prochaine lecture de l'état (une fois par jour au plus).
+ */
+export async function goRestantsLocal(idb: IDBFactory, offre: OffrePayante, maintenant: Date = new Date()): Promise<{ reste: number; recharge: string; prochaine: string | null } | null> {
+  const auj = jour(maintenant);
+  const veille = jour(new Date(maintenant.getTime() - 86_400_000));
+  let reste = 0;
+  let recharge: string | null = null;
+  let prochaine: string | null = null;
+  for (const g of await lirePasses(idb)) {
+    if (g.offre !== offre || g.enAttente) continue;
+    const e = await lireEtatGarde(idb, g.id).catch(() => null);
+    if (e === null || e.etat !== "payee" || e.goRestants === undefined || e.recharge === undefined || (e.fin !== null && e.fin <= auj)) continue;
+    // Remise à neuf passée depuis la lecture : état périmé, rien n'est affiché pour ce pass
+    // jusqu'à la prochaine lecture (formulesDisponibles, une fois par jour au plus).
+    if (e.recharge <= auj) continue;
+    reste += e.goRestants;
+    if (recharge === null || e.recharge < recharge) recharge = e.recharge;
+    // Le serveur borne la remise à neuf à la fin de l'offre : à cette date, rien ne revient.
+    if ((e.fin === null || e.recharge < e.fin) && (prochaine === null || e.recharge < prochaine)) prochaine = e.recharge;
+  }
+  if (recharge === null) return null;
+  reste += (await lireJetons(idb)).filter((j) => j.offre === offre && (j.jour === auj || j.jour === veille)).length;
+  return { reste, recharge, prochaine };
+}

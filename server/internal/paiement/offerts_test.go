@@ -184,19 +184,19 @@ func TestOffertReserve1000(t *testing.T) {
 	if n, _, _ := b.s.Prendre(p, 5000); n != JetonsOffert {
 		t.Fatal("recharge", n)
 	}
-	// Un pass Pro payé garde 100.
+	// Un pass Pro payé garde 300 (Go, D42-81).
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
-	if n, _, _ := b.s.Prendre(passN(7), 5000); n != 100 {
+	if n, _, _ := b.s.Prendre(passN(7), 5000); n != 300 {
 		t.Fatal("Pro payé", n)
 	}
 }
 
 // TestOffertEmissionsDuJour : un accès offert reçoit jusqu'à EmisParJourOffert (100) jetons par
 // jour, signés par la même clé Pro du jour qu'un pass payé (rien ne les distingue à la dépense) ;
-// un pass Pro payé reste à 20.
+// un pass Pro payé reste à 60 (D42-81).
 func TestOffertEmissionsDuJour(t *testing.T) {
 	b, j := bancJetons(t)
 	p, _, _ := b.s.Offrir(JoursOffertMois, "")
@@ -232,7 +232,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); err != nil {
 		t.Fatal("lendemain :", err)
 	}
-	if EmisParJour(Pro) != 20 || emisParJour(Pro, false) != 20 || emisParJour(Pro, true) != 100 {
+	if EmisParJour(Pro) != 60 || emisParJour(Pro, false) != 60 || emisParJour(Pro, true) != 100 || EmisParJour(Plus) != 30 {
 		t.Fatal("bornes")
 	}
 }

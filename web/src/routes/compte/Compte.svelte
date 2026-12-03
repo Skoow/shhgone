@@ -29,6 +29,7 @@
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
+  import Capacites from "./sections/Capacites.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
@@ -131,6 +132,7 @@
   // Sommaire (ordinateur) : mêmes sections, même ordre ; le titre de la section reçoit le focus.
   const SOMMAIRE = [
     ["sec-profil", "account.section.profile"],
+    ["sec-capacites", "account.section.capacities"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
@@ -191,6 +193,7 @@
             <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("account.profile.more")}</a>
           </p>
         </Section>
+        <Capacites {etat} />
         <Passkeys />
         <Recuperation />
         <Donnees />

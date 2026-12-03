@@ -44,16 +44,24 @@ const (
 	nkJeton     = 256
 	requeteLen  = 2 + 1 + nkJeton
 	jetonLen    = 2 + 32 + 32 + 32 + nkJeton
-	maxRequetes = 5 // jetons au plus par requête (§7)
+	maxRequetes = MaxRequetes
 )
 
-// EmisParJour : jetons émis au plus par pass et par jour UTC (borne de ce qui survit à une
-// révocation). Plus 10, Pro 20 ; la réserve de la période (30 ou 100) reste la limite du mois.
+// MaxRequetes : jetons au plus par demande d'émission (§7) : 10 depuis D42-81 (5 avant), le
+// plus grand agrandissement d'un partage payant (10 → 20 Gio) en une seule demande. Coût :
+// 10 signatures RSA-2048 au plus, pour un pass valable (jetons_bench_test.go : 3,6 ms environ pour
+// une demande d'un jeton, transaction comprise ; 300 Go par mois pour Pro : 30 demandes de 10,
+// une à deux secondes de calcul par pass et par mois).
+const MaxRequetes = 10
+
+// EmisParJour : jetons (Go) émis au plus par pass et par jour UTC (borne de ce qui survit à une
+// révocation : 2 jours d'émission). D42-81 : Plus 30, Pro 60 (trois partages de la plus grande
+// taille par jour) ; la réserve de la période (100 ou 300) reste la limite du mois.
 func EmisParJour(o Offre) int {
 	if o == Pro {
-		return 20
+		return 60
 	}
-	return 10
+	return 30
 }
 
 // emisParJour : borne du jour d'un pass (accès offert : EmisParJourOffert).
@@ -209,7 +217,7 @@ func (j *Jetons) Cles() ([]CleDuJour, error) {
 	return out, nil
 }
 
-// Emettre : signe en aveugle jusqu'à 5 demandes (TokenRequest) avec la clé du jour de la
+// Emettre : signe en aveugle jusqu'à MaxRequetes demandes (TokenRequest) avec la clé du jour de la
 // formule du pass ; la réserve du pass (Prendre) et ses émissions du jour sont décomptées dans
 // la même opération. Une demande d'une autre clé (octet de token_key_id faux), d'un autre type ou
 // de mauvaise taille : refus de tout le lot (rien n'est décompté).

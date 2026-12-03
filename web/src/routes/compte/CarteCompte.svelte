@@ -16,7 +16,7 @@
   // au-dessus de la carte : nom en grand à sa couleur (comme la page Offres), ce qu'elle donne en
   // une ligne (chiffres de limits.ts), date de fin, « Voir les offres » (Gratuit) ou « Changer
   // d'offre » (Plus), rien pour Pro ni pour un accès offert.
-  import { account, offresDuCompte, type OffreCompte, type EtatServeur } from "../../account/session.svelte";
+  import { account, goDuCompte, offresDuCompte, type OffreCompte, type EtatServeur } from "../../account/session.svelte";
   import { followLink, href } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
@@ -41,6 +41,21 @@
     relire();
   });
   const offre = $derived(offres[0]);
+  // D42-81 : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », estimée sur cet appareil
+  // (aucune requête : goDuCompte) ; rien tant que l'état du pass n'a jamais été lu ici.
+  let go = $state.raw<{ reste: number; recharge: string } | null>(null);
+  $effect(() => {
+    const o = offre?.offre;
+    go = null;
+    if (!o) return;
+    let vivant = true;
+    goDuCompte(o)
+      .then((g) => void (vivant && (go = g)))
+      .catch(() => undefined);
+    return () => {
+      vivant = false;
+    };
+  });
   /** Dernier jour valable (`fin` exclue) en toutes lettres. */
   const jusqua = (fin: string) => new Intl.DateTimeFormat(getLang(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(Date.parse(fin + "T00:00:00Z") - 86_400_000));
   function libelle(a: OffreCompte): string {
@@ -56,7 +71,7 @@
     const lang = getLang();
     if (tier === "free") return `${formatBytes(CONTENT_MAX, lang)} · ${formatDuration(TTL_MAX_HOURS * 3600, lang)} · ${t("options.opens.count", { n: MAX_OPENS })}`;
     const o = PAID[tier];
-    return `${formatBytes(o.bytes, lang)} · ${t("paid.days", { n: Math.max(...o.ttlDays) })} · ${t("options.opens.count", { n: o.opens })}`;
+    return `${t("offers.cmp.perPeriod", { n: o.goMois })} · ${formatBytes(o.bytes, lang)} · ${t("paid.days", { n: Math.max(...o.ttlDays) })} · ${t("options.opens.count", { n: o.opens })}`;
   });
 
   /** « 2026-11-14 » → « 14 novembre 2026 » (toujours avec l'année). */
@@ -73,6 +88,7 @@
   <p class="vo-nom" data-carte-offre={offre ? offre.offre : "gratuit"}>{nomOffre}</p>
   {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
   <p class="vo-donne">{donne}</p>
+  {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: go.reste, date: jusqua(go.recharge) })}</p>{/if}
   <p class="vo-donne">{tier === "free" ? t("account.offer.calls.no") : t("account.offer.calls.yes")}</p>
   {#if tier === "free" || (tier === "plus" && !offre?.offert)}
     <a class="vo-btn" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-voir-offres>{tier === "free" ? t("account.offers") : t("account.offer.change")}</a>
@@ -127,6 +143,10 @@
     --col: rgb(92 128 255 / 0.65);
     --col-bg: rgb(92 128 255 / 0.08);
     --nom: var(--pro);
+  }
+  .vo-go {
+    color: var(--text);
+    font-weight: 600;
   }
   .vo-lbl {
     color: var(--text-2);

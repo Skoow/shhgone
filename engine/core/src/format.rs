@@ -39,7 +39,8 @@ const MAGIC: &[u8; 4] = b"SHH2";
 const VERSION: u8 = 2;
 
 /// Paliers payants en morceaux (spec §38.8.1 ; conception du paiement
-/// §11) : 5 et 10 Gio (Plus et Pro), 20 et 30 Gio (Pro), chacun plus le morceau du manifeste.
+/// §11) : 5 et 10 Gio (Plus et Pro), 20 Gio (Pro), chacun plus le morceau du manifeste. 30 Gio
+/// (Pro avant D42-81, 3 décembre 2026) reste un palier connu, lu, jamais plus créé.
 /// Un partage payant a la même forme qu'un partage gratuit : seul le palier change.
 pub const PAID_BUCKETS: [u32; 4] = [81_921, 163_841, 327_681, 491_521];
 
@@ -67,10 +68,10 @@ impl Palier {
         match self {
             Self::Gratuit => BUCKETS[BUCKETS.len() - 1],
             Self::Plus => PAID_BUCKETS[1],
-            Self::Pro => PAID_BUCKETS[3],
+            Self::Pro => PAID_BUCKETS[2], // 20 Gio (D42-81 ; 30 avant)
         }
     }
-    /// Octets de données au plus : 2, 10 ou 30 Gio exactement.
+    /// Octets de données au plus : 2, 10 ou 20 Gio exactement.
     pub const fn content_max(self) -> u64 {
         self.max_bucket() as u64 * CHUNK as u64 - TAIL
     }

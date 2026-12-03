@@ -190,6 +190,10 @@ func TestPalierNeufHTTP(t *testing.T) {
 	if code, body := e.creerPour(t, k, in.session, remoteA, 4, 24); code != 201 {
 		t.Fatal("4 places :", code, body)
 	}
+	// D42-82 : le reste du jour lu par GET /api/account (même compteur que la création).
+	if et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session), remote: remoteA})); et["salons_jour"] != 0.0 {
+		t.Fatal("salons du jour après une création :", et)
+	}
 	// 2e salon le lendemain (1 par jour et par compte, D42-78), le 1er encore vivant.
 	e.clk.Add(time.Duration(e.jusquAMinuit()+60) * time.Second)
 	s := e.reconnecter(t, in)
@@ -202,7 +206,7 @@ func TestPalierNeufHTTP(t *testing.T) {
 		t.Fatal("colonne compte :", col, err)
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
-	if et["salons_actifs"] != 1.0 || et["palier"] != "neuf" {
+	if et["salons_actifs"] != 1.0 || et["palier"] != "neuf" || et["salons_jour"] != 1.0 { // lendemain : de nouveau 1
 		t.Fatal(et)
 	}
 	// Réglages (sans session, lus par la ligne du salon) : 5 places refusées.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, meta, putSegment, report, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, meta, putSegment, report, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { goAPayer } from "./draft";
 import type { KAcces, KPreuve, SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
@@ -325,5 +326,56 @@ describe("dayLeft (D42-37)", () => {
     expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":1234}')))).toBe(1234);
     expect(await dayLeft(ctx("https://x.test", mk(404, '{"error":"not_found"}')))).toBeNull();
     expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":-1}')))).toBeNull();
+  });
+});
+
+describe("D42-81 : agrandissement payé en Go", () => {
+  it("grow : jetons joints dans le corps (pas dans l'en-tête), absents sans jeton ; jeton mal formé refusé sans requête", async () => {
+    const corps: unknown[] = [];
+    const entetes: string[] = [];
+    const f = vi.fn(async (u: RequestInfo | URL, i?: RequestInit) => {
+      const r = new Request(u, i);
+      corps.push(JSON.parse(await r.text()));
+      entetes.push(JSON.stringify([...r.headers]));
+      return new Response(null, { status: 204 });
+    });
+    const c = ctx("http://x", { fetch: f as unknown as typeof fetch });
+    const j = ["A".repeat(472), "B".repeat(472)];
+    await grow(c, "t", 81921, undefined, j);
+    await grow(c, "t", 800);
+    await grow(c, "t", 800, undefined, []);
+    expect(corps).toEqual([{ bucket: 81921, jetons: j }, { bucket: 800 }, { bucket: 800 }]);
+    expect(entetes.some((h) => h.includes("PrivateToken"))).toBe(false);
+    await expect(grow(c, "t", 81921, undefined, ["A".repeat(471)])).rejects.toThrow("jeton_invalide");
+    await expect(grow(c, "t", 81921, undefined, ["A".repeat(471) + "="])).rejects.toThrow("jeton_invalide");
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it("goAPayer : différence de Go des paliers en Plus et Pro ; rien en gratuit ni au même coût", () => {
+    expect(goAPayer(0, 400, 32769)).toBe(0);
+    expect(goAPayer(1, 400, 16385)).toBe(0); // 1 Gio : déjà payé par le jeton de création
+    expect(goAPayer(1, 16385, 32769)).toBe(1);
+    expect(goAPayer(1, 32769, 81921)).toBe(3);
+    expect(goAPayer(1, 81921, 163841)).toBe(5);
+    expect(goAPayer(2, 163841, 327681)).toBe(10);
+    expect(goAPayer(2, 327681, 327681)).toBe(0);
+  });
+});
+
+describe("D42-82 : reste gratuit du jour (Mes capacités)", () => {
+  it("jourGratuit : octets et partages ; creations_left absent ou invalide → null ; échec → null ; aucune session envoyée", async () => {
+    const { jourGratuit } = await import("./api");
+    const rep = (o: unknown, s = 200) => vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response(JSON.stringify(o), { status: s }));
+    let f = rep({ day_left: 5, creations_left: 2 });
+    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ octets: 5, creations: 2 });
+    expect(JSON.stringify([...new Request(f.mock.calls[0]![0], f.mock.calls[0]![1]).headers]).toLowerCase()).not.toContain("session");
+    for (const o of [{ day_left: 5 }, { day_left: 5, creations_left: -1 }, { day_left: 5, creations_left: "2" }]) {
+      f = rep(o);
+      expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ octets: 5, creations: null });
+    }
+    f = rep({ day_left: -1, creations_left: 2 });
+    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
+    f = rep({ error: "x" }, 404);
+    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
   });
 });

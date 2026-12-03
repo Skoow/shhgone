@@ -99,6 +99,8 @@ export function createSender(deps: SendDeps) {
   let retryAfterS = $state<number | undefined>();
   let retryAt = $state<number | undefined>();
   let failedItem = $state<number | undefined>();
+  /** D42-81 : Go manquants (« inclus ») : Go du partage, Go restants ce mois-ci, jour de remise à neuf. */
+  let goManque = $state<{ besoin: number; reste: number | null; recharge: string | null } | undefined>();
   /**
    * Règle derrière une LimitError (le serveur répond « limit » dans tous les cas) :
    * à la création, 60 s au plus → trop d'envois en préparation à la fois (2 par connexion, un
@@ -178,7 +180,7 @@ export function createSender(deps: SendDeps) {
     segments = { done: 0, total: 0 };
     retry = undefined;
     error = undefined;
-    retryAfterS = retryAt = failedItem = limitKind = undefined;
+    retryAfterS = retryAt = failedItem = limitKind = goManque = undefined;
     captchaLocal = false;
     createdOnServer = false;
     createdAt = undefined;
@@ -213,7 +215,10 @@ export function createSender(deps: SendDeps) {
     else if (errMsg(e) === "frozen") code = "gele";
     // Redémarrage annoncé (D42-32) : création refusée jusqu'à la fin de la maintenance.
     else if (errMsg(e) === "maintenance") code = "maintenance";
-    else if (errMsg(e) === "aucun_jeton") code = "inclus";
+    else if (errMsg(e) === "aucun_jeton") {
+      code = "inclus";
+      goManque = goManqueDe(e);
+    }
     error = code;
     phase = "error";
     end();
@@ -434,6 +439,9 @@ export function createSender(deps: SendDeps) {
     get failedItem() {
       return failedItem;
     },
+    get goManque() {
+      return goManque;
+    },
     get captchaLocal() {
       return captchaLocal;
     },
@@ -491,3 +499,15 @@ export function createSender(deps: SendDeps) {
 }
 
 export type Sender = ReturnType<typeof createSender>;
+
+/** Détails d'une erreur GoManquants (paiement/jetons.ts, lue sans l'importer : pas de moteur ici). */
+function goManqueDe(e: unknown): { besoin: number; reste: number | null; recharge: string | null } | undefined {
+  if (typeof e !== "object" || e === null) return undefined;
+  const o = e as { besoin?: unknown; reste?: unknown; recharge?: unknown };
+  if (!Number.isSafeInteger(o.besoin)) return undefined;
+  return {
+    besoin: o.besoin as number,
+    reste: Number.isSafeInteger(o.reste) ? (o.reste as number) : null,
+    recharge: typeof o.recharge === "string" ? o.recharge : null,
+  };
+}

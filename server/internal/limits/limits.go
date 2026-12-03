@@ -667,6 +667,33 @@ func (l *Limiter) DayLeft(ip netip.Addr, tier int) int64 {
 	return max(0, min(max64-m64[k64]-m64[o64], max48-m48[k48]-m48[o48]))
 }
 
+// CreationsLeft : partages gratuits que la connexion de ip peut encore créer aujourd'hui (UTC) :
+// le plus petit reste entre CreatesPer64 (connexion) et CreatesPer48 (réseau), veille comprise
+// comme dans begin (« Mes capacités », D42-82). Lecture seule.
+func (l *Limiter) CreationsLeft(ip netip.Addr) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, k48 := l.keyLocked(ip)
+	var o64, o48 string
+	if l.prev != nil {
+		o64, o48 = keys(l.prev, ip)
+	}
+	return max(0, min(CreatesPer64-l.count64[k64]-l.count64[o64], CreatesPer48-l.count48[k48]-l.count48[o48]))
+}
+
+// SalonsLeft : salons que le compte (session) peut encore créer aujourd'hui (UTC) depuis la
+// connexion de ip : le plus petit reste entre SalonCreatesParCompte, SalonCreatesPer64 et
+// SalonCreatesPer48, mêmes compteurs qu'AllowSalonCreate (D42-82). Lecture seule.
+func (l *Limiter) SalonsLeft(ip netip.Addr, compte [16]byte) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, k48 := l.keyLocked(ip)
+	kc := l.cleLocked("salon", compte[:])
+	return max(0, min(SalonCreatesParCompte-l.salonCpt[kc], SalonCreatesPer64-l.salon64[k64], SalonCreatesPer48-l.salon48[k48]))
+}
+
 // Reserve porte la réservation de l'envoi id à bytes (grow d'un brouillon, spec §41.14) :
 // le supplément est débité d'avance (refus ErrQuota) ; plus bas, la différence est rendue
 // (annulation d'un grow échoué). Un id inconnu (redémarrage) est ignoré, comme

@@ -594,21 +594,29 @@ func TestPrendreRecharge(t *testing.T) {
 		}
 		total += n
 	}
-	if total != 30 {
+	// D42-81 : 100 Go (jetons) par mois pour Plus (30 partages avant).
+	if total != 100 {
 		t.Fatal("réserve de la première période", total)
 	}
-	// 29 jours plus tard : toujours vide ; 30 jours : remise à 30 (sans report).
+	// État : 0 Go restant, remise à neuf le 19 décembre (de date à date, achat le 19 novembre).
+	if e, err := b.s.EtatDe(passN(1)); err != nil || e.Reste != 0 || e.Recharge != time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC).Unix() {
+		t.Fatal("état après épuisement", e, err)
+	}
+	// 29 jours plus tard : toujours vide ; un mois : remise à 100 (sans report).
 	b.now = b.now.Add(29 * 24 * time.Hour)
 	if n, _, _ := b.s.Prendre(passN(1), 5); n != 0 {
 		t.Fatal("rechargé trop tôt")
 	}
-	b.now = b.now.Add(24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 100); n != 30 {
+	b.now = b.now.Add(2 * 24 * time.Hour)
+	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 100 {
+		t.Fatal("état après la remise à neuf", e)
+	}
+	if n, _, _ := b.s.Prendre(passN(1), 500); n != 100 {
 		t.Fatal("recharge", n)
 	}
 	// Plusieurs périodes sans demande : une seule réserve, pas de cumul.
 	b.now = b.now.Add(95 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 100); n != 30 {
+	if n, _, _ := b.s.Prendre(passN(1), 500); n != 100 {
 		t.Fatal("cumul", n)
 	}
 	// Après la fin : rien.

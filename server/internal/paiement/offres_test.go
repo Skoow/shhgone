@@ -18,13 +18,13 @@ func TestOffresCommeLeSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, o := range []Offre{Plus, Pro} {
-		re := regexp.MustCompile(`(?m)^\s*` + o.String() + `: \{[^}]*shares: (\d+), month: (\d+), year: (\d+) \}`)
+		re := regexp.MustCompile(`(?m)^\s*` + o.String() + `: \{[^}]*goMois: (\d+), month: (\d+), year: (\d+) \}`)
 		m := re.FindSubmatch(src)
 		if m == nil {
 			t.Fatalf("%s introuvable dans PAID (limits.ts)", o)
 		}
 		if n, _ := strconv.Atoi(string(m[1])); n != o.Detail().JetonsPeriod {
-			t.Errorf("%s : %d jetons par période au serveur, %d partages sur le site", o, o.Detail().JetonsPeriod, n)
+			t.Errorf("%s : %d jetons (Go) par période au serveur, %d Go sur le site", o, o.Detail().JetonsPeriod, n)
 		}
 		mois, _ := strconv.ParseInt(string(m[2]), 10, 64)
 		an, _ := strconv.ParseInt(string(m[3]), 10, 64)
@@ -112,8 +112,8 @@ func TestDroitsAppels(t *testing.T) {
 	if Bientot == nil || len(Bientot) != 0 {
 		t.Errorf("bientôt : %#v", Bientot)
 	}
-	if Plus.Detail().JetonsPeriod != 30 || Pro.Detail().JetonsPeriod != 100 {
-		t.Error("réserves de jetons (spec §38.8.1)")
+	if Plus.Detail().JetonsPeriod != 100 || Pro.Detail().JetonsPeriod != 300 {
+		t.Error("réserves de jetons en Go (spec §38.8.1, D42-81)")
 	}
 }
 

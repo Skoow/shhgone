@@ -259,7 +259,11 @@ func TestJetonsRefus(t *testing.T) {
 	pro, _ := client(t, autreCle(t, j, spki), "shhgone.test")
 	mauvais := bytes.Clone(r)
 	mauvais[1] = 3
-	for _, lot := range [][][]byte{nil, {r, r, r, r, r, r}, {pro}, {mauvais}, {r[:100]}} {
+	onze := make([][]byte, MaxRequetes+1) // D42-81 : 10 au plus par demande (5 avant)
+	for i := range onze {
+		onze[i] = r
+	}
+	for _, lot := range [][][]byte{nil, onze, {pro}, {mauvais}, {r[:100]}} {
 		if _, _, err := j.Emettre(b.s, passN(1), lot); err != ErrJeton {
 			t.Errorf("lot de %d accepté : %v", len(lot), err)
 		}
@@ -267,22 +271,22 @@ func TestJetonsRefus(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, passN(9), [][]byte{r}); err != ErrPasDeJetons {
 		t.Fatal("pass inconnu", err)
 	}
-	// Réserve du jour : 10 pour Plus.
+	// Réserve du jour : 30 pour Plus (D42-81 ; 10 avant).
 	total := 0
-	for i := 0; i < 3; i++ {
-		lot := [][]byte{r, r, r, r}
+	for i := 0; i < 4; i++ {
+		lot := [][]byte{r, r, r, r, r, r, r, r}
 		if _, _, err := j.Emettre(b.s, passN(1), lot); err == nil {
-			total += 4
+			total += 8
 		}
 	}
-	if total != 8 {
+	if total != 24 {
 		t.Fatal("émissions du jour", total)
 	}
-	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r, r, r}); err != ErrPasDeJetons {
-		t.Fatal("11e jeton du jour", err)
+	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r, r, r, r, r, r, r}); err != ErrPasDeJetons {
+		t.Fatal("31e jeton du jour", err)
 	}
-	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r, r}); err != nil {
-		t.Fatal("10e jeton du jour", err)
+	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r, r, r, r, r, r}); err != nil {
+		t.Fatal("30e jeton du jour", err)
 	}
 	// Jeton forgé, autre émetteur, signature altérée : refus.
 	sigs, _, err := func() ([][]byte, Offre, error) {

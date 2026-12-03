@@ -148,7 +148,16 @@ export async function oublier(idb: IDBFactory, id: string): Promise<void> {
 
 const AAD_ETAT = "shhdrop-pass/v1/etat/";
 
-export type EtatGarde = { etat: string; offre: OffrePayante | null; fin: string | null; droits: string[]; /** jour UTC de la lecture */ jour: string };
+export type EtatGarde = {
+  etat: string;
+  offre: OffrePayante | null;
+  fin: string | null;
+  droits: string[];
+  /** jour UTC de la lecture */ jour: string;
+  /** D42-81 : Go encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
+  goRestants?: number;
+  recharge?: string;
+};
 
 export async function garderEtat(idb: IDBFactory, id: string, e: EtatGarde): Promise<void> {
   const b = base(idb);
@@ -186,7 +195,12 @@ export async function lireEtatGarde(idb: IDBFactory, id: string): Promise<EtatGa
       typeof o.jour !== "string"
     )
       return null;
-    return { etat: o.etat, offre: o.offre, fin: o.fin, droits: o.droits as string[], jour: o.jour };
+    const e: EtatGarde = { etat: o.etat, offre: o.offre, fin: o.fin, droits: o.droits as string[], jour: o.jour };
+    if (Number.isSafeInteger(o.goRestants) && (o.goRestants as number) >= 0 && typeof o.recharge === "string") {
+      e.goRestants = o.goRestants as number;
+      e.recharge = o.recharge;
+    }
+    return e;
   } catch {
     return null;
   }

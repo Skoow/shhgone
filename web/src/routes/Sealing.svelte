@@ -198,8 +198,17 @@
         return s.captchaLocal ? t("err.captcha.local") : t("err.captcha");
       case "fichier_modifie":
         return t("err.changed", { name: items[s.failedItem ?? -1]?.name ?? "?" });
-      case "inclus":
+      case "inclus": {
+        // D42-81 : « Il vous reste {n} Go ce mois-ci ; ce partage en fait {x}. Réessayez le {date}… »
+        const g = s.goManque;
+        if (g && g.reste !== null && g.recharge !== null) {
+          const date = new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${g.recharge}T00:00:00Z`));
+          return t("err.go", { n: g.reste, x: g.besoin, date });
+        }
+        // Aucune remise à neuf avant la fin de l'offre : pas de « Réessayez le … ».
+        if (g && g.reste !== null) return t("err.go.fin", { n: g.reste, x: g.besoin });
         return t("err.included");
+      }
       case "element":
         return t("err.element", { name: items[s.failedItem ?? -1]?.name ?? "?" });
       default:

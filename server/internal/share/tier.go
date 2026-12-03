@@ -20,19 +20,22 @@ const (
 )
 
 // PaidBuckets : paliers payants (5, 10, 20 et 30 Gio de données, plus le morceau du manifeste),
-// mêmes valeurs que le moteur (format::PAID_BUCKETS ; engine/vectors/v5-paliers.json).
+// mêmes valeurs que le moteur (format::PAID_BUCKETS ; engine/vectors/v5-paliers.json). 30 Gio
+// n'est plus permis à aucune formule depuis D42-81 (Pro : 20 Gio au plus) ; il reste un palier
+// connu, pour qu'un partage déjà créé à cette taille se lise encore.
 var PaidBuckets = []int{81921, 163841, 327681, 491521}
 
 // Valid : niveau connu.
 func (t Tier) Valid() bool { return t == Gratuit || t == Plus || t == Pro }
 
-// MaxBucket : plus grand palier de la formule (2, 10 ou 30 Gio de données).
+// MaxBucket : plus grand palier de la formule (2, 10 ou 20 Gio de données ; Pro 30 Gio avant
+// D42-81).
 func (t Tier) MaxBucket() int {
 	switch t {
 	case Plus:
 		return PaidBuckets[1]
 	case Pro:
-		return PaidBuckets[3]
+		return PaidBuckets[2]
 	}
 	return Buckets[len(Buckets)-1]
 }
@@ -90,3 +93,18 @@ func bucketAllowed(b int, t Tier) bool {
 
 // allBuckets : paliers gratuits puis payants, croissants.
 func allBuckets() []int { return append(append([]int(nil), Buckets...), PaidBuckets...) }
+
+// Gio : un jeton des offres payantes vaut 1 Gio (« 1 Go » à l'écran, D42-81).
+const Gio = int64(1) << 30
+
+// CoutGo (D42-81) : jetons que coûte la réservation d'un palier : sa capacité en données
+// (ContentBytes), arrondie au Gio supérieur, au moins 1. Le serveur ne connaît que le palier
+// (taille déclarée, arrondie aux paliers pour cacher la taille exacte) : c'est lui qui est payé,
+// jamais une taille plus fine. Jusqu'à 1 Gio : 1 ; 2 Gio : 2 ; 5, 10, 20 Gio : 5, 10, 20.
+func CoutGo(bucket int) int {
+	n := int((ContentBytes(bucket) + Gio - 1) / Gio)
+	if n < 1 {
+		return 1
+	}
+	return n
+}

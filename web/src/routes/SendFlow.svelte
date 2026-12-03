@@ -17,8 +17,9 @@
   import { formatBytes } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { createDraft, destroyShare, type Draft, type TtlHours } from "../index";
+  import { bucketFor, coutGo } from "../engine/pure";
   import { limitesDe, type Formule } from "../limits";
-  import { formulesDisponibles, planifierReapprovisionnement, prendreJeton, refusCles } from "../paiement/jetons";
+  import { formulesDisponibles, GoManquants, goRestantsLocal, planifierReapprovisionnement, prendreJeton, prendreJetons, refusCles } from "../paiement/jetons";
   import { idbDuNavigateur } from "../paiement/pass";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
@@ -67,6 +68,14 @@
   // S17 : clé de jetons différente de celle déjà annoncée pour ce jour (jetons.ts) : la formule
   // touchée n'est plus proposée aujourd'hui et un avertissement le dit.
   let cleDifferente = $state(false);
+  // D42-81 : Go encore disponibles ce mois-ci, par formule (estimés sur l'appareil, sans requête
+  // de plus : l'état lu par formulesDisponibles) ; relus après chaque dépense.
+  let goRestants = $state.raw<Partial<Record<"plus" | "pro", { reste: number; recharge: string; prochaine: string | null } | null>>>({});
+  async function relireGo(idb: NonNullable<ReturnType<typeof idbDuNavigateur>>, l: readonly Formule[]) {
+    const out: Partial<Record<"plus" | "pro", { reste: number; recharge: string; prochaine: string | null } | null>> = {};
+    for (const f of l) if (f !== "free") out[f] = await goRestantsLocal(idb, f).catch(() => null);
+    goRestants = out;
+  }
   $effect(() => {
     const idb = demo ? null : idbDuNavigateur();
     if (idb === null) return;
@@ -76,6 +85,7 @@
         if (!vivant) return;
         formules = l.filter((f) => !r.formules.includes(f));
         cleDifferente = r.avertir && l.length > 0;
+        return relireGo(idb, formules);
       })
       .catch(() => undefined);
     return () => {
@@ -89,11 +99,50 @@
     return async () => {
       const idb = idbDuNavigateur();
       if (idb === null) throw new Error("aucun_jeton");
+      // D42-81 : Go restants lus avant la dépense (un refus oublie l'état gardé).
+      const avant = goRestants[f] ?? null;
       try {
         const j = await prendreJeton(idb, f);
         planifierReapprovisionnement(idb, f);
+        void relireGo(idb, formules);
         return j;
       } catch (e) {
+        // Plus aucun Go selon le dernier état lu : « Il vous reste 0 Go ; ce partage en fait {x} »,
+        // x estimé sur les fichiers de la liste ; estimation contredite : message général.
+        if (e instanceof Error && e.message === "aucun_jeton" && avant !== null && avant.reste < 1) {
+          throw new GoManquants(f, goDeLaListe(f), avant.reste, avant.prochaine);
+        }
+        if (e instanceof Error && e.message === "cle_differente") {
+          cleDifferente = true;
+          formules = formules.filter((x) => x !== f);
+        }
+        throw e;
+      }
+    };
+  }
+  /** Go du partage d'après les fichiers de la liste (palier de la formule), au moins 1. */
+  function goDeLaListe(f: Formule): number {
+    try {
+      return coutGo(bucketFor(lastList.reduce((s, x) => s + x.data.size, 0), limitesDe(f).palier));
+    } catch {
+      return 1;
+    }
+  }
+  // D42-81 : jetons d'un agrandissement (1 jeton = 1 Go), pris ensemble ; GoManquants si la
+  // réserve du mois ne suffit pas (message « Il vous reste … Go »).
+  function jetonsDe(f: Formule): ((n: number, total: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>) | undefined {
+    if (f === "free") return undefined;
+    return async (n, total) => {
+      const idb = idbDuNavigateur();
+      if (idb === null) throw new Error("aucun_jeton");
+      try {
+        const lot = await prendreJetons(idb, f, n);
+        planifierReapprovisionnement(idb, f);
+        void relireGo(idb, formules);
+        return lot;
+      } catch (e) {
+        // « ce partage en fait {x} » : Go du partage entier à ce palier, pas seulement ce qui manque.
+        if (e instanceof GoManquants) throw new GoManquants(f, total, e.reste, e.recharge);
         if (e instanceof Error && e.message === "cle_differente") {
           cleDifferente = true;
           formules = formules.filter((x) => x !== f);
@@ -123,6 +172,7 @@
       auto: true,
       palier: limitesDe(formule).palier,
       jeton: jetonDe(formule),
+      jetons: jetonsDe(formule),
       // Dernier verrou avant le chiffrement : seul un contenu déclaré prêt par le composeur
       // (nettoyé, ou « Envoyer tel quel » choisi) est chiffré (flows/clean-gate.ts, spec §35.2).
       prepare: gate,
@@ -379,6 +429,7 @@
       {onpassword}
       {onformule}
       {formules}
+      {goRestants}
       uploadOf={(id) => draft.status(id)}
       dayOf={() => draft.day()}
       {uploadVersion}

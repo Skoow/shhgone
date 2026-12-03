@@ -50,6 +50,16 @@ func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 // jetonsPour : n jetons du pass, faits côté client avec circl (le moteur fait de même).
 func (e envPaiement) jetonsPour(t *testing.T, pass, offre string, n int) []string {
 	t.Helper()
+	out, code := e.jetonsEssai(t, pass, offre, n)
+	if code != 200 {
+		t.Fatal("émission", code)
+	}
+	return out
+}
+
+// jetonsEssai : jetonsPour, avec le code de la demande d'émission (nil sauf 200).
+func (e envPaiement) jetonsEssai(t *testing.T, pass, offre string, n int) ([]string, int) {
+	t.Helper()
 	w := e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
 	var cl struct {
 		V        int    `json:"v"`
@@ -85,7 +95,10 @@ func (e envPaiement) jetonsPour(t *testing.T, pass, offre string, n int) []strin
 		Offre    string   `json:"offre"`
 		Reponses []string `json:"reponses"`
 	}
-	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || rep.Offre != offre || len(rep.Reponses) != n {
+	if w.Code != 200 {
+		return nil, w.Code
+	}
+	if json.Unmarshal(w.Body.Bytes(), &rep); rep.Offre != offre || len(rep.Reponses) != n {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	var out []string
@@ -97,7 +110,7 @@ func (e envPaiement) jetonsPour(t *testing.T, pass, offre string, n int) []strin
 		}
 		out = append(out, enc.EncodeToString(append(msgs[i], s...)))
 	}
-	return out
+	return out, 200
 }
 
 var adresse int
@@ -208,13 +221,13 @@ func TestJetonSansPaiement(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/payment/tokens/keys"}), 404, `{"error":"not_found"}`)
 }
 
-// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand → 400.
+// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand (11, D42-81 : 10 au plus) → 400.
 func TestEmissionRefus(t *testing.T) {
 	e := newEnvPaiement(t)
 	h := map[string]string{"X-Shh-Pass": passB64(7)}
 	r := enc.EncodeToString(make([]byte, 259))
 	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{}})}), 400, `{"error":"bad_request"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r, r, r, r, r, r}})}), 400, `{"error":"bad_request"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r, r, r, r, r, r, r, r, r, r, r}})}), 400, `{"error":"bad_request"}`)
 	e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
 	if w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}); w.Code != 409 && w.Code != 400 {
 		t.Fatal(w.Code, w.Body.String())

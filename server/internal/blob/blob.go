@@ -18,6 +18,10 @@ import (
 type Store struct {
 	Dir      string
 	NoSparse bool
+	// CreuxPourTests : Resize agrandit en fichier creux, sans allocation réelle. Pour les tests
+	// seulement (brouillons payants de 20 Gio, D42-81, sur une machine de test sans cette
+	// place) ; jamais posé par le serveur (cmd/shhdrop ne le connaît pas).
+	CreuxPourTests bool
 	// Gate (facultatif) : borne des appels système de fichiers simultanés (gate.go), partagée
 	// par tous les Store du processus.
 	Gate *Gate
@@ -503,7 +507,7 @@ func (s *Store) Resize(id string, size int64) error {
 			}
 			s.end(scans, grow, now-old)
 		}()
-		if size <= old {
+		if size <= old || s.CreuxPourTests {
 			return f.Truncate(size)
 		}
 		return allocate(f, size, s.NoSparse)

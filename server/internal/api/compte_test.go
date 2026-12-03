@@ -406,7 +406,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "confirme_le,cree_le,h,limites,palier,salons_actifs" ||
+	if cles(et) != "confirme_le,cree_le,h,limites,palier,salons_actifs,salons_jour" || et["salons_jour"] != 1.0 ||
 		et["h"] != a.h || et["palier"] != "neuf" ||
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:4 salons:1]" {
 		t.Fatal(w.Body.String())

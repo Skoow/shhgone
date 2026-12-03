@@ -34,19 +34,25 @@ const C = vi.hoisted(() => ({
   changerPseudo: vi.fn(),
   verifierSaisie: vi.fn(),
   offresDuCompte: vi.fn(),
+  goDuCompte: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
+// « Mes capacités » (D42-82) : reste gratuit du jour de la connexion (GET /api/shares/day-left).
+const J = vi.hoisted(() => ({ freeDayToday: vi.fn() }));
+vi.mock("../../index", async (orig) => ({ ...(await orig<object>()), ...J }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
 vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
 const AV = vi.hoisted(() => ({ reencoder: vi.fn() }));
 vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }));
 const { CompteError, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1 };
+const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, salonsJour: 1 };
 
 beforeEach(() => {
   setLang("fr");
-  for (const f of [...Object.values(C), ...Object.values(AV)]) f.mockReset();
+  for (const f of [...Object.values(C), ...Object.values(AV), ...Object.values(J)]) f.mockReset();
+  J.freeDayToday.mockResolvedValue({ octets: 3 * 1024 ** 3, creations: 2 });
+  C.goDuCompte.mockResolvedValue(null);
   C.etatCompte.mockResolvedValue(ETAT);
   C.listePasskeys.mockResolvedValue([PK(), PK({ id: "BAUG", nom: null, synchronisable: false, ouvre: false, courante: false })]);
   C.preparerReauth.mockResolvedValue(undefined);
@@ -79,7 +85,7 @@ describe("page Compte : une seule page, sans doublon", () => {
     const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
     // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
-    expect(titres).toEqual(["Profil", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect(titres).toEqual(["Profil", "Mes capacités", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
@@ -176,6 +182,80 @@ describe("carte « Votre compte » : offre", () => {
     C.offresDuCompte.mockResolvedValue([AB({ fin: null })]);
     await monter(Compte);
     expect(offre()).toBe("Plus (date de fin inconnue sur cet appareil)");
+  });
+});
+
+describe("Mes capacités (D42-82)", () => {
+  const AB = (o: object = {}) => ({ id: "p1", offre: "pro", fin: "2027-12-27", offert: false, ...o });
+  const cap = (id: string) => document.querySelector(`[data-cap="${id}"]`);
+  const val = (id: string) => cap(id)?.querySelector("[data-cap-val]")?.textContent?.replace(/\s+/g, " ").trim();
+  const reste = (id: string) => cap(id)?.querySelector("[data-cap-reste]")?.textContent?.replace(/\s+/g, " ").trim();
+  const ids = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
+
+  it("Gratuit : toutes les limites ; restes du jour lus au serveur (connexion, compte) ; pas de Go", async () => {
+    await monter(Compte);
+    await attendre();
+    expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
+    expect(ids()).toEqual(["taille", "duree", "ouvertures", "elements", "partages", "octets", "salons-jour", "salons", "places", "salon-duree", "appels", "renouveler"]);
+    expect(val("taille")).toBe("2 Go");
+    expect(val("duree")).toMatch(/^24\sh$/u);
+    expect(val("ouvertures")).toBe("5");
+    expect(val("elements")).toBe("200");
+    expect(val("partages")).toBe("3 par jour, par connexion");
+    expect(reste("partages")).toMatch(/^Encore 2 aujourd'hui depuis cette connexion\s; de nouveau à \d{1,2}\sh\s\d\d\.$/u);
+    expect(val("octets")).toBe("Encore 3 Go depuis cette connexion");
+    expect(val("salons-jour")).toBe("1 par jour");
+    expect(reste("salons-jour")).toMatch(/^Encore 1 aujourd'hui pour ce compte/u);
+    expect(val("salons")).toBe("1");
+    expect(reste("salons")).toBe("En ce moment : 1.");
+    expect(cap("salons")!.querySelector(".vide")).not.toBeNull(); // 1 sur 1 : plus de place
+    expect(val("places")).toBe("4");
+    expect(val("appels")).toBe("2 min par appel");
+    expect(val("renouveler")).toBe("Non inclus");
+    expect(document.querySelector("[data-cap-go-note]")).toBeNull();
+    expect(C.goDuCompte).not.toHaveBeenCalled();
+    expect(J.freeDayToday).toHaveBeenCalledTimes(1);
+  });
+
+  it("Pro : Go par mois et reste estimé sur l'appareil (aucune requête), limites Pro ; plus de partage gratuit restant : en alerte", async () => {
+    C.offresDuCompte.mockResolvedValue([AB()]);
+    C.goDuCompte.mockResolvedValue({ reste: 120, recharge: "2027-01-03", prochaine: "2027-01-03" });
+    J.freeDayToday.mockResolvedValue({ octets: 0, creations: 0 });
+    await monter(Compte);
+    await attendre();
+    expect(ids()[0]).toBe("go");
+    expect(val("go")).toBe("300 Go par mois");
+    expect(reste("go")).toBe("Il vous reste 120 Go ce mois-ci (jusqu'au 2 janvier 2027).");
+    expect(C.goDuCompte).toHaveBeenCalledWith("pro");
+    expect(val("taille")).toBe("20 Go");
+    expect(val("ouvertures")).toBe("20");
+    expect(val("duree")).toMatch(/^7\sjours$/u);
+    expect(val("appels")).toBe("Sans limite");
+    expect(val("renouveler")).toBe("Inclus");
+    expect(cap("partages")!.querySelector(".vide")).not.toBeNull();
+    expect(document.querySelector("[data-cap-go-note]")!.textContent).toContain("relierait votre offre à votre compte");
+  });
+
+  it("restes inconnus (serveur plus ancien, état jamais lu) : la limite seule, dite", async () => {
+    C.offresDuCompte.mockResolvedValue([AB({ offre: "plus" })]);
+    J.freeDayToday.mockResolvedValue(null);
+    C.etatCompte.mockResolvedValue({ ...ETAT, salonsJour: null });
+    await monter(Compte);
+    await attendre();
+    expect(reste("go")).toContain("Reste affiché après la première lecture");
+    expect(reste("partages")).toBeUndefined();
+    expect(cap("octets")).toBeNull();
+    expect(reste("salons-jour")).toBeUndefined();
+    expect(val("taille")).toBe("10 Go");
+  });
+
+  it("anglais", async () => {
+    setLang("en");
+    await monter(Compte);
+    await attendre();
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
+    expect(val("partages")).toBe("3 a day, per connection");
+    expect(reste("partages")).toMatch(/^2 more today from this connection; again at /u);
   });
 });
 

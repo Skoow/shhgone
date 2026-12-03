@@ -612,8 +612,11 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		ConfirmeLe   *string `json:"confirme_le"`
 		Limites      limites `json:"limites"`
 		SalonsActifs int     `json:"salons_actifs"`
+		// D42-82 : nouveaux salons encore possibles aujourd'hui (UTC) pour ce compte depuis
+		// cette connexion (mêmes compteurs que la création ; lecture seule, rien d'écrit).
+		SalonsJour int `json:"salons_jour"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe, et.Palier, ouNull(et.ConfirmeLe),
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, a.lim.SalonsLeft(ipOf(r), c.H)})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :

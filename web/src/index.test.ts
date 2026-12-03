@@ -88,6 +88,8 @@ describe("interface publique", () => {
         "watchShares",
         // Limite du jour de sa propre connexion (D42-37) : un nombre, aucun secret.
         "dayLeftToday",
+        // Reste gratuit du jour de sa propre connexion, octets et partages (D42-82) : des nombres.
+        "freeDayToday",
       ].sort(),
     );
   });
