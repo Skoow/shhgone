@@ -36,20 +36,18 @@ type refSalon struct {
 	expire time.Time
 }
 
-// Palier : limites du compte h pour créer ou régler un salon (§11). Compte inconnu (supprimé,
+// Palier : limites du compte h pour créer ou régler un salon (§11) : gratuites, ou celles de
+// l'offre d'un pass rattaché (D42-86) ; plus de palier « neuf » ni « confirmé » (D42-94). Compte inconnu (supprimé,
 // effacé ou banni entre-temps : un compte banni est effacé, D42-60) : ErrSession.
 func (s *Service) Palier(h [16]byte) (Limites, error) {
-	now := s.now()
-	l, err := s.lireEtat(h)
-	if err != nil {
+	if _, err := s.lireEtat(h); err != nil {
 		return Limites{}, err
 	}
-	_, lim, _ := palier(l.des, now)
 	o, r, err := s.OffreDuCompte(h)
 	if err != nil {
 		return Limites{}, err
 	}
-	return avecOffre(lim, o, r), nil
+	return limitesDe(o, r), nil
 }
 
 // Signale : premier signalement d'un salon du compte h : compte_des = aujourd'hui (§11).

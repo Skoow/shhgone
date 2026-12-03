@@ -218,8 +218,8 @@ func TestCreationSansComptesInchangee(t *testing.T) {
 	}
 }
 
-// Palier neuf : 4 places au plus, un salon vivant ; refus 409 avec les limites.
-func TestPalierNeufHTTP(t *testing.T) {
+// Gratuit : 4 places au plus, un salon vivant ; refus 409 avec les limites.
+func TestPalierGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	const palier = `{"error":"palier","salons":1,"places":4,"heures":24}`
@@ -242,7 +242,7 @@ func TestPalierNeufHTTP(t *testing.T) {
 		t.Fatal("colonne compte :", col, err)
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
-	if et["salons_actifs"] != 1.0 || et["palier"] != "neuf" || et["salons_jour"] != nil {
+	if et["salons_actifs"] != 1.0 || et["salons_jour"] != nil {
 		t.Fatal(et)
 	}
 	// Réglages (sans session, lus par la ligne du salon) : 5 places refusées.
@@ -250,9 +250,9 @@ func TestPalierNeufHTTP(t *testing.T) {
 	expect(t, w, 409, palier)
 }
 
-// Palier confirmé (7 jours pleins) : mêmes limites que le palier neuf depuis D42-87 (1 salon
-// ouvert, 4 places).
-func TestPalierConfirmeHTTP(t *testing.T) {
+// Compte de plus de 7 jours : mêmes limites gratuites (1 salon ouvert, 4 places ; D42-87, plus
+// de paliers « neuf » et « confirmé » depuis D42-94).
+func TestPalierAncienHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(7 * 24 * time.Hour)
@@ -262,7 +262,7 @@ func TestPalierConfirmeHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["palier"] != "confirme" || et["salons_actifs"] != 1.0 || lim["salons"] != 1.0 || lim["places"] != 4.0 {
+	if et["salons_actifs"] != 1.0 || lim["salons"] != 1.0 || lim["places"] != 4.0 {
 		t.Fatal(et)
 	}
 }
@@ -336,7 +336,8 @@ func TestBannissementHTTP(t *testing.T) {
 	}
 }
 
-// Un signalement d'un salon du compte le remet au palier neuf.
+// Un signalement d'un salon du compte remet son ancienneté à zéro, sans changer ses limites
+// (D42-94).
 func TestSignalementRemetAZeroHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -356,7 +357,8 @@ func TestSignalementRemetAZeroHTTP(t *testing.T) {
 		t.Fatal(r)
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
-	if et["palier"] != "neuf" || et["confirme_le"] == nil {
+	lim, _ := et["limites"].(map[string]any)
+	if lim["salons"] != 1.0 || lim["places"] != 4.0 {
 		t.Fatal(et)
 	}
 }

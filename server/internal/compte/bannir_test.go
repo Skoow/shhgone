@@ -355,7 +355,7 @@ func TestRendreAnciennete(t *testing.T) {
 	if err := b.s.RendreAnciennete(h); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 20 || v.Palier != "confirme" {
+	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 20 {
 		t.Fatal(v)
 	}
 	if err := b.s.RendreAnciennete([16]byte{3}); !errors.Is(err, ErrEtape) {

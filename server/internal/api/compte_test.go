@@ -407,7 +407,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
 	if cles(et) != "confirme_le,cree_le,h,limites,offre,palier,salons_actifs" || et["offre"] != 0.0 ||
-		et["h"] != a.h || et["palier"] != "neuf" ||
+		et["h"] != a.h || et["palier"] != "confirme" || et["confirme_le"] != nil || // D42-94 : fixes, site ancien en cache
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:4 salons:1]" {
 		t.Fatal(w.Body.String())
 	}

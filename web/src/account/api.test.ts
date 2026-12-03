@@ -21,7 +21,7 @@ const CRED = { id: S(20, 5), rawId: S(20, 5), type: "public-key", response: { cl
 const CRED_NET = { ...CRED, clientExtensionResults: { prf: { enabled: true } } };
 const SORTIE = S(32, 0xee);
 
-const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
+const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "confirme", confirme_le: null, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
 
 function net(reply: (s: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
@@ -152,14 +152,17 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0 });
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0 });
+    // D42-94 : `palier` et `confirme_le` (gardés pour un site ancien) ne sont pas lus ; leur absence est acceptée.
+    const { palier: _p, confirme_le: _c, ...sans } = ETAT;
+    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0 });
     // D42-86 : offre du compte ; D42-87 : compteurs de nouveaux salons retirés (ceux d'un serveur plus ancien sont ignorés).
     expect(await A.etat(net(() => ok({ ...ETAT, offre: 2 })).n, JETON)).toMatchObject({ offre: 2 });
     const ancien = await A.etat(net(() => ok({ ...ETAT, offre: 1, salons_jour: 1, salons_mois: 2, salons_mois_max: 60, recharge: "2027-01-03" })).n, JETON);
-    expect(ancien).toEqual({ creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1 });
+    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1 });
     for (const bad of [{ offre: 3 }, { offre: "1" }])
       await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
-    for (const bad of [{ ...ETAT, confirme_le: 3 }, { ...ETAT, palier: "or" }, { ...ETAT, salons_actifs: -1 }])
+    for (const bad of [{ ...ETAT, cree_le: 3 }, { ...ETAT, limites: null }, { ...ETAT, salons_actifs: -1 }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 

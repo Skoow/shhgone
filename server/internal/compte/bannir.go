@@ -50,11 +50,11 @@ type Ban struct {
 }
 
 // CompteVue : ce que le fondateur peut savoir d'un compte (créateur d'un salon signalé) :
-// existe, palier, ancienneté en jours. Rien qui le désigne. Un compte banni n'existe plus.
+// existe, ancienneté en jours (plus de palier « neuf » ni « confirmé », D42-94). Rien qui le
+// désigne. Un compte banni n'existe plus.
 type CompteVue struct {
-	Existe          bool   `json:"existe"`
-	Palier          string `json:"palier"`
-	AncienneteJours int    `json:"anciennete_jours"`
+	Existe          bool `json:"existe"`
+	AncienneteJours int  `json:"anciennete_jours"`
 }
 
 // crockford : base32 de Crockford (sans I, L, O, U), pour lire l'identifiant à voix haute.
@@ -299,7 +299,7 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 	return avant, nil
 }
 
-// VueCompte : palier et ancienneté du compte h (créateur d'un salon signalé) ; compte inconnu
+// VueCompte : ancienneté du compte h (créateur d'un salon signalé) ; compte inconnu
 // (supprimé, effacé ou banni) : Existe faux.
 func (s *Service) VueCompte(h [16]byte) (CompteVue, error) {
 	now := s.now()
@@ -311,8 +311,7 @@ func (s *Service) VueCompte(h [16]byte) (CompteVue, error) {
 	if err != nil {
 		return CompteVue{}, err
 	}
-	p, _, _ := palier(des, now)
-	return CompteVue{Existe: true, Palier: p, AncienneteJours: int((jourDe(now) - des) / jourS)}, nil
+	return CompteVue{Existe: true, AncienneteJours: int((jourDe(now) - des) / jourS)}, nil
 }
 
 // ListeBans : bannissements, du plus récent au plus ancien, 50 par page ; rend aussi le nombre

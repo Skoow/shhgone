@@ -355,7 +355,7 @@ export function fauxServeur() {
       }
       case "GET ":
         if (!c) return err(401, "session");
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", palier: "neuf", confirme_le: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 });
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 });
       case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;

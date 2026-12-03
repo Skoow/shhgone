@@ -6,20 +6,21 @@ import (
 	"time"
 )
 
-// Palier et bannissement à la création d'un salon, ancienneté remise
+// Limites et bannissement à la création d'un salon, ancienneté remise
 // à zéro par un signalement, salons du compte désignés par des ref éphémères.
 
-// Palier : neuf (1 salon, 4 places, 24 h) puis confirmé 7 jours pleins après compte_des ;
-// compte inconnu ou banni (effacé, D42-60) : ErrSession.
+// Palier (D42-94) : mêmes limites gratuites (1 salon, 4 places, 24 h) quel que soit l'âge du
+// compte ; compte inconnu ou banni (effacé, D42-60) : ErrSession.
 func TestPalierDuCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
-	if l, err := b.s.Palier(h); err != nil || l != limitesNeuf {
-		t.Fatal("neuf :", l, err)
+	want := Limites{Salons: 1, Places: 4, Heures: 24}
+	if l, err := b.s.Palier(h); err != nil || l != want {
+		t.Fatal("nouveau :", l, err)
 	}
-	b.clk.Add(7 * 24 * time.Hour)
-	if l, err := b.s.Palier(h); err != nil || l != limitesConfirme {
-		t.Fatal("confirmé :", l, err)
+	b.clk.Add(30 * 24 * time.Hour)
+	if l, err := b.s.Palier(h); err != nil || l != want {
+		t.Fatal("ancien :", l, err)
 	}
 	if _, err := b.s.Palier([16]byte{1}); !errors.Is(err, ErrSession) {
 		t.Fatal("compte inconnu :", err)
@@ -30,27 +31,20 @@ func TestPalierDuCompte(t *testing.T) {
 	}
 }
 
-// Un signalement d'un salon du compte remet son ancienneté au jour même (conception §11).
+// Un signalement d'un salon du compte remet son ancienneté au jour même (conception §11) ; les
+// limites ne changent pas (D42-94).
 func TestSignalementRemetAZero(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	b.clk.Add(10 * 24 * time.Hour)
-	if l, _ := b.s.Palier(h); l != limitesConfirme {
-		t.Fatal("confirmé attendu")
-	}
 	if err := b.s.Signale(h); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := b.s.Palier(h); l != limitesNeuf {
-		t.Fatal("neuf attendu après le signalement")
+	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 0 {
+		t.Fatal("ancienneté après le signalement :", v)
 	}
-	o, err := b.connecter(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	et, err := b.s.Etat(b.session(t, o.Jeton))
-	if err != nil || et.Palier != "neuf" || et.ConfirmeLe != dateJour(jourDe(b.clk.Now())+7*jourS) {
-		t.Fatal(et, err)
+	if l, _ := b.s.Palier(h); l != limitesGratuit {
+		t.Fatal("limites changées par le signalement", l)
 	}
 	var des int64
 	if err := b.db.QueryRow(`SELECT compte_des FROM comptes WHERE h=?`, h[:]).Scan(&des); err != nil || des%jourS != 0 {

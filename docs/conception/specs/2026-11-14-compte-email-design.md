@@ -242,7 +242,7 @@ Toutes sous `/api/account/` ; JSON strict (§8 : clés exactes, sans doublon, co
 | `POST oubli/verifier` | étape + code | `{ etape, code, totp }` (`totp` : chaîne vide si inactif) | `{ h }` |
 | `POST oubli/fin` | étape vérifiée | `{ etape, a_auth, env_mdp, v_s, env_s, blob, persistante, etiquette }` | `{ session }` (`gen` continue ; ancien coffre écrasé) |
 | `POST reauth` | session | `{ a_auth, totp }` | `{}` (session récente) |
-| `GET /api/account` | session | — | `{ h, cree_le: "2026-11-14", palier: "neuf"|"confirme", confirme_le: "2026-11-21"|null, limites: { salons, places, heures }, salons_actifs, totp, banni }` |
+| `GET /api/account` | session | — | `{ h, cree_le: "2026-11-14", palier: "neuf"|"confirme", confirme_le: "2026-11-21"|null, limites: { salons, places, heures }, salons_actifs, totp, banni }` **D42-94** : `palier` vaut toujours `"confirme"` et `confirme_le` `null`, gardés seulement pour un site plus ancien en cache ; ni le site ni les apps ne les lisent. |
 | `GET blob` / `PUT blob` | session | `{ if_gen, blob }` | comme §37.11.1 |
 | `POST mdp` | session récente | `{ a_auth, env_mdp }` | `{}` (autres sessions fermées) |
 | `POST email/debut` | session récente | `{ email_actuel, email_nouveau, langue }` | `{ etape }` (`email_actuel` doit avoir l'empreinte d'envoi du compte, sinon `identifiants`) |
@@ -328,10 +328,12 @@ Bouton « Créer un salon » sans session → `/account/sign-in?next=room` (para
 
 ## 11. Ancienneté et limites
 
-| Palier | Condition | Salons vivants à la fois | Places (`max_members`, créateur compris) | Durée |
+**Paliers « neuf » et « confirmé » retirés (D42-94, 3 décembre)** : depuis D42-87, un compte gratuit a 1 salon ouvert à la fois, 4 places et 1 à 24 h, quel que soit son âge ; Plus 5 salons, Pro 10, 10 places (D42-86, D42-87). L'ancienneté (`compte_des`) reste gardée et montrée au tableau de bord (créateur d'un salon signalé), sans effet sur les limites. Tableau d'origine, pour l'historique :
+
+| Palier (retiré) | Condition | Salons vivants à la fois | Places (`max_members`, créateur compris) | Durée |
 |---|---|---|---|---|
-| **Neuf** | moins de 7 jours depuis `compte_des` | 1 | 4 | 1 à 24 h |
-| **Confirmé** | 7 jours ou plus depuis `compte_des` | 3 | 10 | 1 à 24 h |
+| Neuf | moins de 7 jours depuis `compte_des` | 1 | 4 | 1 à 24 h |
+| Confirmé | 7 jours ou plus depuis `compte_des` | 3 | 10 | 1 à 24 h |
 
 - Le palier « sur mesure » du 25 novembre est retiré le 26 novembre (conception du compte par passkey, §18).
 

@@ -218,7 +218,7 @@ func TestTableauDeBordComptes(t *testing.T) {
 	}
 	s := sig.Salons[0]
 	if s.Categories[1] != 1 || s.Places != 4 || s.Sieges != 1 || s.Efface != "6_24h" || s.Createur == nil ||
-		*s.Createur != (compte.CompteVue{Existe: true, Palier: "neuf"}) || s.AutresSalons != 0 {
+		*s.Createur != (compte.CompteVue{Existe: true}) || s.AutresSalons != 0 {
 		t.Fatalf("%+v %+v", s, s.Createur)
 	}
 	note(f.req(t, "GET", "/api/accounts", ""))

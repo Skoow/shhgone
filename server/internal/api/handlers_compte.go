@@ -606,8 +606,12 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		Heures int `json:"heures"`
 	}
 	writeJSON(w, http.StatusOK, struct {
-		H            string  `json:"h"`
-		CreeLe       string  `json:"cree_le"`
+		H      string `json:"h"`
+		CreeLe string `json:"cree_le"`
+		// D42-94 : plus de paliers « neuf » et « confirmé » (mêmes limites depuis D42-87). Ces
+		// deux champs restent, fixes, pour un site plus ancien encore en cache qui exige
+		// palier = neuf|confirme ; le site actuel et les apps ne les lisent pas. À retirer
+		// quand plus aucun site d'avant D42-94 ne peut être en cache.
 		Palier       string  `json:"palier"`
 		ConfirmeLe   *string `json:"confirme_le"`
 		Limites      limites `json:"limites"`
@@ -616,7 +620,7 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		// personne la connaît déjà ; rien d'écrit). D42-87 : plus de compteurs de nouveaux salons
 		// du jour ni du mois (salons_jour, salons_mois, salons_mois_max, recharge retirés).
 		Offre int `json:"offre"`
-	}{b64.EncodeToString(et.H[:]), et.CreeLe, et.Palier, ouNull(et.ConfirmeLe),
+	}{b64.EncodeToString(et.H[:]), et.CreeLe, "confirme", nil,
 		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre})
 }
 

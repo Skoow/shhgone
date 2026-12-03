@@ -236,18 +236,9 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
     // --- routes avec session ---
     const { jeton, s, c } = laSession(req);
     switch (`${req.method} ${r}`) {
-      case "GET ": {
-        const confirme = jour(Date.parse(c.creeLe) + 7 * 86_400_000);
-        const palier = jour(now()) >= confirme ? "confirme" : "neuf";
-        return {
-          h: c.h,
-          cree_le: c.creeLe,
-          palier,
-          confirme_le: confirme,
-          limites: palier === "neuf" ? { salons: 1, places: 4, heures: 24 } : { salons: 3, places: 8, heures: 72 },
-          salons_actifs: 0,
-        };
-      }
+      case "GET ":
+        // D42-94 : plus de paliers « neuf » ni « confirmé » ; limites gratuites (D42-87).
+        return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
       case "POST reauth/begin":
         return { etape: nouvelleEtape({ sorte: "reauth", h: c.h }), options: options(c.passkeys.map((p) => p.credId)) };
       case "POST reauth/finish": {

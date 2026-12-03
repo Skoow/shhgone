@@ -14,7 +14,7 @@ import (
 // État du compte et export (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
 // passkey §3.6, §6.4 : plus de TOTP, d'attente de récupération ni d'adresse).
 
-// État (GET /api/account) : dates au jour, palier tiré de compte_des, limites du palier.
+// État (GET /api/account) : dates au jour, limites gratuites quel que soit l'âge (D42-94).
 func TestEtatCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
@@ -22,15 +22,13 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Etat{H: h, CreeLe: "2026-11-14", Palier: "neuf", ConfirmeLe: "2026-11-21",
-		Limites: Limites{Salons: 1, Places: 4, Heures: 24}}
+	want := Etat{H: h, CreeLe: "2026-11-14", Limites: Limites{Salons: 1, Places: 4, Heures: 24}}
 	if et != want {
 		t.Fatalf("%+v", et)
 	}
 	b.clk.Add(7 * 24 * time.Hour)
 	ov, _ := b.connecter(h)
 	et, err = b.s.Etat(b.session(t, ov.Jeton))
-	want.Palier, want.ConfirmeLe, want.Limites = "confirme", "", Limites{Salons: 1, Places: 4, Heures: 24} // D42-87
 	if err != nil || et != want {
 		t.Fatalf("%+v %v", et, err)
 	}

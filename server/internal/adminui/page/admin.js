@@ -471,8 +471,6 @@ function dateFr(d) {
   return new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-function palier(p) { return p === 'confirme' ? 'Confirmé' : 'Récent'; }
-
 // sections : onglets et cartes du compte montrés seulement avec SHH_COMPTES=1.
 function sections(s) {
   salonsActifs = s.salon_actif;
@@ -591,7 +589,7 @@ function ligneSignale(s) {
     (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans 6 à 24 h'), 'meta'));
   const c = s.createur;
   li.append(el('p', c
-    ? 'Créateur : ' + palier(c.palier) + ', ' + c.anciennete_jours + ' j d’ancienneté, ' + s.autres_salons +
+    ? 'Créateur : ' + c.anciennete_jours + ' j d’ancienneté, ' + s.autres_salons +
       ' autre(s) salon(s) vivant(s)'
     : 'Créateur : sans compte', 'meta'));
   const outils = el('div', undefined, 'outils');

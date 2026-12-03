@@ -139,7 +139,7 @@ func TestRefusUniformeLot7(t *testing.T) {
 func TestBannirDepuisRefSignale(t *testing.T) {
 	b := nouveauBancComptes(true)
 	now := b.clk
-	cv := &compte.CompteVue{Existe: true, Palier: "confirme", AncienneteJours: 40}
+	cv := &compte.CompteVue{Existe: true, AncienneteJours: 40}
 	b.signales = []Signale{
 		{Cle: "AUTRESALON000001", Categories: [10]int{9: 3}, Expire: now.Add(20 * time.Hour), Places: 4, Sieges: 2},
 		{Cle: cleSecrete, Categories: [10]int{1: 1, 5: 1}, Expire: now.Add(2 * time.Hour), Places: 10, Sieges: 7,

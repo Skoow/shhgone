@@ -575,7 +575,7 @@ describe("saisie et état", () => {
   it("etatCompte : GET /api/account avec la session ; sans session, erreur", async () => {
     await expect(C.etatCompte()).rejects.toThrow("aucune_session");
     await inscription();
-    expect(await C.etatCompte()).toMatchObject({ palier: "neuf", salonsActifs: 0 });
+    expect(await C.etatCompte()).toMatchObject({ salonsActifs: 0 });
     expect(srv.requetes.at(-1)!.headers["X-Shh-Session"]).toBeTruthy();
   });
 });

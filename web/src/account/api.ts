@@ -309,11 +309,13 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 
 // --- État du compte (session) --------------------------------------------------------------------
 
-/** GET /api/account : dates au jour (« 2026-11-14 ») ou null. Plus de bannissement : un compte banni est effacé (D42-60). */
+/**
+ * GET /api/account : dates au jour (« 2026-11-14 »). Plus de bannissement : un compte banni est effacé (D42-60).
+ * D42-94 : plus de paliers « neuf » ni « confirmé » ; `palier` et `confirme_le`, encore envoyés pour un site
+ * plus ancien en cache, ne sont pas lus.
+ */
 export type EtatServeur = {
   creeLe: string;
-  palier: "neuf" | "confirme";
-  confirmeLe: string | null;
   limites: { salons: number; places: number; heures: number };
   salonsActifs: number;
   /**
@@ -331,16 +333,13 @@ function jour(o: Obj, k: string): string {
   if (typeof v !== "string" || !JOUR.test(v)) throw invalide();
   return v;
 }
-const jourOuNull = (o: Obj, k: string) => (o[k] === null || o[k] === undefined ? null : jour(o, k));
 
 export async function etat(n: Net, session: string): Promise<EtatServeur> {
   const o = await appel(n, "GET", "", { session });
   const l = o.limites;
-  if (typeof l !== "object" || l === null || (o.palier !== "neuf" && o.palier !== "confirme")) throw invalide();
+  if (typeof l !== "object" || l === null) throw invalide();
   return {
     creeLe: jour(o, "cree_le"),
-    palier: o.palier,
-    confirmeLe: jourOuNull(o, "confirme_le"),
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
     offre: offreDe(o),
