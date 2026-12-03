@@ -70,6 +70,8 @@ done
 [ -d /dev/shm ] || die "/dev/shm absent"
 
 work=$(mktemp -d /dev/shm/shh-restau.XXXXXX)
+# État d'entretien (deploy/entretien.sh, D42-71) : jamais dans /var/lib pendant un essai.
+export SHH_ENTRETIEN_DIR="$work/entretien"
 chmod 0711 "$work"
 racine=$work/racine  # « volume chiffré » de test : un tmpfs monté ici
 depot=$work/depot    # « stockage objet » de test (file://), hors du volume
@@ -196,9 +198,18 @@ refuse "sauvegarde refusée : dossier temporaire en lien symbolique" sauvegarder
 rm "$racine/sauvegarde"
 mv "$racine/sauvegarde.vrai" "$racine/sauvegarde"
 check "aucun refus n'a rien envoyé ni laissé" vides "$depot" "$racine/sauvegarde" "$work/autre"
+# shellcheck disable=SC2016 # expression de jq ou du bash fils
+check "tableau de bord : refus noté (échec, jamais réussie)" \
+	jq -e '.sauvegarde | (.reussie | not) and .derniere_reussite == 0 and .tentative > 0' "$work/entretien/entretien.json"
 
 # --- 3. Sauvegarde, serveur en marche -----------------------------------------------------------
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
+# shellcheck disable=SC2016 # expression de jq ou du bash fils
+check "tableau de bord : réussite notée, date de la réussite" \
+	jq -e --argjson ok "$(cat "$work/sauvegarde-ok")" '.sauvegarde | .reussie and .derniere_reussite == $ok' "$work/entretien/entretien.json"
+# shellcheck disable=SC2016 # expression de jq ou du bash fils
+check "tableau de bord : fichier lisible par le serveur (0644), aucun nom de fichier ni chemin" \
+	bash -c '[ "$(stat -c %a "$1")" = 644 ] && ! grep -q "comptes-\|/" "$1"' _ "$work/entretien/entretien.json"
 n=$(find "$depot" -type f | wc -l)
 check "un seul fichier envoyé" test "$n" = 1
 copie=$(find "$depot" -type f -name 'comptes-*.db.age' | head -n 1)

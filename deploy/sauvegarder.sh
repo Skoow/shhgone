@@ -45,6 +45,22 @@ die() {
 	exit 1
 }
 
+# Tableau de bord (D42-71, deploy/entretien.sh) : chaque passage, réussi ou non, est noté à sa
+# sortie (heure de l'essai, réussite, dernière réussite) ; jamais de nom de fichier ni d'adresse.
+# shellcheck source=deploy/entretien.sh
+. "$here/entretien.sh"
+ok=${SHH_SAUVEGARDE_OK:-/var/lib/shhdrop-sauvegarde/ok}
+debut=$(date +%s)
+reussie=false
+noter_entretien() {
+	local r
+	[ "${noter:-1}" = 1 ] || return 0
+	r=$(cat "$ok" 2>/dev/null || true)
+	[[ $r =~ ^[0-9]{1,12}$ ]] || r=0
+	entretien_ecrire sauvegarde "{\"ecrit\":$(date +%s),\"tentative\":$debut,\"reussie\":$reussie,\"derniere_reussite\":$r}" || true
+}
+trap noter_entretien EXIT
+
 env_file=${SHH_ENV_FILE:-$here/.env}
 [ -f "$env_file" ] || die "$env_file absent"
 # Lu en NOM=valeur, jamais exécuté (lire-env.sh : refusé s'il n'est pas à root ou modifiable par
@@ -83,12 +99,13 @@ cible=$(findmnt -no TARGET -T "$root")
 
 # Une seule sauvegarde à la fois ; restes d'un passage interrompu (clair compris) effacés.
 exec 9<"$tmp"
-flock -n 9 || die "une sauvegarde est déjà en cours"
+# Une autre sauvegarde en cours : c'est elle qui notera son résultat.
+flock -n 9 || { noter=0; die "une sauvegarde est déjà en cours"; }
 find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
-trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"' EXIT
+trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"; noter_entretien' EXIT
 
 # sauver <base> <table> <table> <table> : une base, ses trois tables attendues.
 sauver() {
@@ -166,6 +183,6 @@ sauver() {
 sauver comptes comptes sessions bannis
 sauver paiements passes commandes refs
 # Réussite datée (heure Unix seulement), lue par alerte.sh : rien depuis 26 h → alerte.
-ok=${SHH_SAUVEGARDE_OK:-/var/lib/shhdrop-sauvegarde/ok}
 mkdir -p "$(dirname "$ok")"
 date +%s >"$ok"
+reussie=true

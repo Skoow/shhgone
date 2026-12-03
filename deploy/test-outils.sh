@@ -16,6 +16,8 @@ export LC_ALL=C.UTF-8
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
+# État d'entretien (deploy/entretien.sh, D42-71) : jamais dans /var/lib pendant un essai.
+export SHH_ENTRETIEN_DIR="$work/entretien"
 trap 'rm -rf -- "$work"' EXIT
 echec=0
 ko() {

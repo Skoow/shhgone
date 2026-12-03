@@ -126,6 +126,9 @@ services:
       # relaie que vers :8080, barrière de préproduction comprise. Empreinte du jeton seulement.
       SHH_ADMIN_LISTEN: ${SHH_ADMIN_LISTEN:-}
       SHH_ADMIN_TOKEN_SHA256: ${SHH_ADMIN_TOKEN_SHA256:-}
+      # Section « Entretien » du tableau de bord (D42-71) : état écrit par les scripts de la
+      # machine (deploy/entretien.sh), lu seulement si SHH_ADMIN_LISTEN est posé.
+      SHH_ENTRETIEN_FILE: /run/entretien/entretien.json
       # Pass des offres Plus et Pro (conception du paiement, docs/conception/specs/
       # 2026-11-19-paiement-design.md), paiement unique en cryptomonnaie par OxaPay (D42-54).
       # Activé ("1") : pass, jetons anonymes, accès offerts et révocation à la main ; la vente
@@ -165,6 +168,16 @@ services:
       - type: bind
         source: ${SHH_DATA_ROOT:?SHH_DATA_ROOT manquant}/secrets
         target: /run/secrets
+        read_only: true
+        bind:
+          create_host_path: false
+      # État d'entretien (D42-71 : sauvegarde, mise en ligne, mises à jour, failles connues des
+      # dépendances) : dossier root 0755 du disque système, créé par deploy.sh (preflight), écrit
+      # par les scripts de la machine (deploy/entretien.sh), LECTURE SEULE ici. Rien de secret ni
+      # d'adresse : dates, booléens, nombres, version, commit, noms de paquets et d'avis publics.
+      - type: bind
+        source: /var/lib/shhdrop-entretien
+        target: /run/entretien
         read_only: true
         bind:
           create_host_path: false

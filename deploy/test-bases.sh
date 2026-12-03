@@ -28,6 +28,8 @@ command -v sqlite3 >/dev/null || {
 . "$here/bases.sh"
 
 work=$(mktemp -d)
+# État d'entretien (deploy/entretien.sh, D42-71) : jamais dans /var/lib pendant un essai.
+export SHH_ENTRETIEN_DIR="$work/entretien"
 trap 'rm -rf -- "$work"' EXIT
 chmod 0755 "$work"
 echec=0
@@ -117,17 +119,21 @@ ok "copie effacée ; remise sans copie : refus"
 
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------
 eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p' "$here/commun.sh")"
+# Résultat noté pour le tableau de bord (D42-71) : noter_deploiement, comme commun.sh.
+# shellcheck source=deploy/entretien.sh
+. "$here/entretien.sh"
 declare -F mettre_en_service >/dev/null || {
 	echo "test-bases : mettre_en_service introuvable dans commun.sh" >&2
 	exit 1
 }
-# lancer <dossier> <issue du contrôle de la nouvelle image : ok|ko> <migrer : 0|1> : rend la
-# liste des appels à dc et l'état noté.
+# lancer <dossier> <issue du contrôle de la nouvelle image : ok|ko> <migrer : 0|1> [suite|retour] :
+# rend la liste des appels à dc et l'état noté (entretien.json dans <dossier>/entretien).
 lancer() {
 	local racine=$1
 	# shellcheck disable=SC2034,SC2329 # variables et fonctions lues par mettre_en_service (eval)
 	(
 		cd "$racine"
+		export SHH_ENTRETIEN_DIR=$racine/entretien
 		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
 		appels=1 avec_oxapay=1 issue=$2 migre=$3
 		printf '%s\n' "$cur" >.release
@@ -152,10 +158,17 @@ lancer() {
 			printf 'check %s\n' "$1" >>"$racine/dc.log"
 			[ "$1" = sha256:ancienne ] || [ "$issue" = ok ]
 		}
-		mettre_en_service sha256:nouvelle 2.0.0 "$(printf 'b%.0s' {1..40})" suite
+		mettre_en_service sha256:nouvelle 2.0.0 "$(printf 'b%.0s' {1..40})" "${4:-suite}"
 	)
 }
 appels() { grep -v '^rm -sf' "$1/dc.log" | tr '\n' '|'; }
+# deploiement <dossier> <reussi> <retour_arriere> <retour_auto> : section notée pour le tableau
+# de bord, version et commit de la nouvelle image.
+deploiement() {
+	jq -e --argjson r "$2" --argjson a "$3" --argjson x "$4" --arg c "$(printf 'b%.0s' {1..40})" \
+		'.deploiement | .reussi == $r and .retour_arriere == $a and .retour_auto == $x and .version == "2.0.0" and .commit == $c and .date > 0' \
+		"$1/entretien/entretien.json" >/dev/null 2>&1
+}
 
 # 3. Contrôle réussi.
 racine=$work/ms-ok
@@ -166,7 +179,15 @@ lancer "$racine" ok 1 >/dev/null 2>&1 || ko "mise en service réussie : échec"
 [ "$(cat "$racine/.release")" = sha256:nouvelle ] && [ "$(cat "$racine/.release.prev")" = sha256:ancienne ] || ko "état non noté"
 [ -z "$(ls -A "$racine/retour")" ] || ko "copie gardée après une mise à jour réussie"
 [ "$(version "$racine/data/shares.db")" = 7 ] || ko "base migrée remise après une mise à jour réussie"
-ok "contrôle réussi : arrêt, copie, nouvelle image ; copie effacée"
+deploiement "$racine" true false false || ko "mise en service réussie non notée : $(cat "$racine/entretien/entretien.json" 2>&1)"
+ok "contrôle réussi : arrêt, copie, nouvelle image ; copie effacée ; réussite notée"
+# 3 bis. Retour arrière voulu (deploy.sh --rollback : mode retour, autre version) : noté comme tel.
+racine=$work/ms-retour
+donnees "$racine/data"
+lancer "$racine" ok 0 retour >/dev/null 2>&1 || ko "retour arrière voulu : échec"
+deploiement "$racine" true true false || ko "retour arrière voulu non noté : $(cat "$racine/entretien/entretien.json" 2>&1)"
+[ ! -e "$racine/commit" ] || ko "retour arrière voulu : commit installé avancé"
+ok "retour arrière voulu : noté comme tel, commit installé inchangé"
 
 # 4. Contrôle raté après une migration.
 racine=$work/ms-ko
@@ -179,7 +200,8 @@ if lancer "$racine" ko 1 >"$racine/sortie" 2>&1; then ko "contrôle raté : succ
 [ "$(cat "$racine/.release")" = sha256:ancienne ] || ko "état changé par un retour arrière"
 [ -z "$(ls -A "$racine/retour")" ] || ko "copie gardée après le retour arrière"
 grep -q 'shares.db : remise à la copie' "$racine/sortie" || ko "perte non dite : $(cat "$racine/sortie")"
-ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne image relancée"
+deploiement "$racine" false false true || ko "échec avec retour fait non noté : $(cat "$racine/entretien/entretien.json" 2>&1)"
+ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne image relancée ; échec noté"
 # Sans migration : rien n'est remis (rien de perdu).
 racine=$work/ms-ko-sans
 donnees "$racine/data"

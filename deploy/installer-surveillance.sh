@@ -41,7 +41,8 @@ if ! command -v "$aide_" >/dev/null 2>&1; then
 	DEBIAN_FRONTEND=noninteractive "$apt_" install -y --no-install-recommends aide >/dev/null ||
 		pb "AIDE non installé (apt-get install aide) : l'intégrité ne sera pas vérifiée"
 fi
-# Outils du bilan du lundi (alerte.sh) : jq (réponses de l'API de GitHub), dig (DNSSEC, CAA,
+# Outils du bilan du lundi (alerte.sh) et du tableau de bord (entretien.sh, dependances.sh,
+# D42-71) : jq (réponses de GitHub et d'OSV, état d'entretien), dig (DNSSEC, CAA,
 # SPF, DKIM, DMARC). Paquets Debian.
 manque=()
 command -v jq >/dev/null 2>&1 || manque+=(jq)

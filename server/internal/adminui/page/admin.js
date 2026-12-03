@@ -299,7 +299,7 @@ function fermer(message) {
   echecs = 0;
   if (minuterie) { clearInterval(minuterie); minuterie = 0; }
   oublierLienOffert();
-  dernierEtat = null; dernierPaiement = null; jours = []; nbSignales = 0; tours = 0;
+  dernierEtat = null; dernierPaiement = null; dernierEntretien = null; jours = []; nbSignales = 0; tours = 0;
   $('tableau').hidden = true;
   $('perdu').hidden = true;
   $('entree').hidden = false;
@@ -362,8 +362,8 @@ async function relire() {
   if (!jeton) return; // fermée entretemps
   if (r === 'ok') {
     echecs = 0;
-    // Chaque minute (12 lectures) : courbes et salons signalés (alerte du bandeau).
-    if (++tours % 12 === 0) { chargerHistorique(); chargerSignales(); }
+    // Chaque minute (12 lectures) : courbes, salons signalés (alerte du bandeau) et entretien.
+    if (++tours % 12 === 0) { chargerHistorique(); chargerSignales(); chargerEntretien(); }
     return;
   }
   if (r === 'refus') {
@@ -390,6 +390,7 @@ $('entree').addEventListener('submit', async (ev) => {
     if (paiementActif) chargerOfferts();
     chargerHistorique();
     chargerVersions();
+    chargerEntretien();
   } else {
     fermer('Refusé : jeton faux, ou serveur injoignable.');
     $('jeton').focus();
@@ -1121,7 +1122,8 @@ function afficherIndicateurs(e) {
     fait(d, 'Disque plein dans', joursRestants(h.jours_disque_restants));
     fait(d, 'Plafond de stockage atteint dans', joursRestants(h.jours_plafond_restants));
   }
-  fait(d, 'Dernière sauvegarde réussie', 'illisible ici : voir alerte.sh');
+  const sv = dernierEntretien && dernierEntretien.sauvegarde;
+  fait(d, 'Dernière sauvegarde réussie', sv && sv.reussite > 0 ? heureFr(sv.reussite) : 'voir « Entretien »');
 }
 
 // categoriesDuJour : catégories d'erreurs (hors refus) qui ont compté aujourd'hui.
@@ -1151,6 +1153,9 @@ function majAlertes() {
   if (s.vidages_wal_rates > 0) a('Vidages de la base ratés : un autre programme lit-il shares.db ?', false, '#erreurs');
   const n = h ? categoriesDuJour(h) : 0;
   if (n > 0) a(n + ' catégorie(s) d’erreurs aujourd’hui.', false, '#erreurs');
+  const ent = dernierEntretien && dernierEntretien.fichier === 'lu'
+    ? pointsEntretien(dernierEntretien).filter((q) => q[1] === 'grave').map((q) => NOMS_ENTRETIEN[q[0]]) : [];
+  if (ent.length) a('Entretien à traiter : ' + ent.join(', ') + '.', true, '#entretien');
   ul.hidden = !ul.firstChild;
   pastilleNav('nav-erreurs-n', n);
   pastilleNav('nav-moderation-n', nbSignales);
@@ -1214,7 +1219,7 @@ function feuModeration(e) {
 function majFeux() {
   const e = dernierEtat;
   if (!e) return;
-  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e)];
+  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e), feuEntretien()];
   const ul = $('feux');
   vider(ul);
   for (const [nom, niveau, detail, ancre] of feux) {
@@ -1497,9 +1502,170 @@ async function chargerVersions() {
   }
 }
 
+// ----- Entretien (D42-71) : /api/entretien, relu chaque minute. Les niveaux et les états sont
+// calculés par le serveur (seuils de deploy/alerte.sh) ; la page les dit, toujours avec un mot. -----
+
+let dernierEntretien = null;
+
+const ETATS_ENTRETIEN = {
+  sauvegarde: { inconnu: 'Inconnue', reussie: 'Réussie', ancienne: 'Trop ancienne', echec: 'Dernier essai raté', aucune: 'Jamais réussie' },
+  deploiement: {
+    inconnu: 'Inconnue', reussi: 'Réussie', retour_arriere: 'Retour arrière réussi',
+    echec_retour_fait: 'Échec, ancienne version remise', echec: 'Échec, site à vérifier',
+  },
+  systeme: { inconnu: 'Inconnu', a_jour: 'À jour', en_attente: 'Mises à jour en attente' },
+  redemarrage: { inconnu: 'Inconnu', non: 'Non', oui: 'Demandé' },
+  service: { inconnu: 'Inconnu', a_jour: 'À jour', en_retard: 'Nouveaux commits publiés' },
+  dependances: {
+    inconnu: 'Jamais vérifiées', injoignable: 'OSV injoignable', ancien: 'Contrôle trop ancien',
+    failles: 'Failles à traiter', acceptees: 'Exceptions acceptées seulement', aucune: 'Aucune faille connue',
+  },
+};
+const NOMS_ENTRETIEN = {
+  sauvegarde: 'sauvegarde', deploiement: 'mise en ligne', systeme: 'paquets du système',
+  redemarrage: 'redémarrage', service: 'nouvelle version', dependances: 'dépendances',
+};
+const FICHIER_ENTRETIEN = {
+  absent: 'État d’entretien absent : pas encore écrit par la machine (deploy.sh crée le dossier ; alerte.sh l’écrit toutes les 15 min). Tout est « inconnu ».',
+  invalide: 'État d’entretien illisible ou mal formé : rien n’en est repris, tout est « inconnu » (deploy/README.md, « Tableau de bord d’administration »).',
+  non_configure: 'État d’entretien non configuré (SHH_ENTRETIEN_FILE vide, deploy/compose.yaml) : tout est « inconnu ».',
+};
+const GRAVITES = { LOW: 'Faible', MODERATE: 'Moyenne', MEDIUM: 'Moyenne', HIGH: 'Haute', CRITICAL: 'Critique' };
+const ECOSYSTEMES = { go: 'Go (modules et bibliothèque standard)', npm: 'npm (site)', crates: 'Rust (crates)' };
+
+// pastille : badge coloré qui porte toujours son mot (jamais la couleur seule).
+function pastille(niveau, mot) {
+  return el('span', mot, 'badge' + (niveau === 'neutre' ? '' : ' ' + niveau));
+}
+
+function faitPastille(dl, nom, niveau, mot) {
+  const dd = el('dd');
+  dd.append(pastille(niveau, mot));
+  dl.append(el('dt', nom), dd);
+}
+
+function ilYa(s) {
+  const d = Math.max(0, Math.floor(Date.now() / 1000) - s);
+  return heureFr(s) + ' (il y a ' + duree(d) + ')';
+}
+
+function quand(s) { return s > 0 ? ilYa(s) : 'jamais'; }
+function courtCommit(c) { return c ? c.slice(0, 12) : '—'; }
+
+// pointsEntretien : [nom, niveau] de chaque ligne de l'état.
+function pointsEntretien(x) {
+  return Object.keys(NOMS_ENTRETIEN).map((k) => [k, x[k].niveau]);
+}
+
+function feuEntretien() {
+  const x = dernierEntretien;
+  if (!x) return ['Entretien', 'neutre', 'lecture en cours', '#entretien'];
+  if (x.fichier !== 'lu') return ['Entretien', x.fichier === 'invalide' ? 'attention' : 'neutre', x.fichier === 'invalide' ? 'état illisible' : 'état absent', '#entretien'];
+  const pts = pointsEntretien(x);
+  const rouges = pts.filter((p) => p[1] === 'grave'), oranges = pts.filter((p) => p[1] === 'attention');
+  if (rouges.length) return ['Entretien', 'grave', rouges.map((p) => NOMS_ENTRETIEN[p[0]]).join(', '), '#entretien'];
+  if (oranges.length) return ['Entretien', 'attention', oranges.map((p) => NOMS_ENTRETIEN[p[0]]).join(', '), '#entretien'];
+  if (pts.some((p) => p[1] === 'neutre')) return ['Entretien', 'neutre', 'en partie inconnu', '#entretien'];
+  return ['Entretien', 'ok', 'tout est à jour', '#entretien'];
+}
+
+function afficherEntretien(x) {
+  dernierEntretien = x;
+  const b = $('entretien-fichier');
+  b.hidden = x.fichier === 'lu';
+  b.textContent = FICHIER_ENTRETIEN[x.fichier] || '';
+  b.className = 'bandeau' + (x.fichier === 'invalide' ? ' grave' : '');
+
+  const s = x.sauvegarde, ds = $('ent-sauvegarde');
+  vider(ds);
+  faitPastille(ds, 'État', s.niveau, ETATS_ENTRETIEN.sauvegarde[s.etat] || s.etat);
+  if (s.etat !== 'inconnu') {
+    fait(ds, 'Dernière réussite', quand(s.reussite));
+    fait(ds, 'Dernier essai', quand(s.tentative));
+  }
+  fait(ds, 'Rythme attendu', 'chaque jour vers 03:17 UTC ; orange après 26 h, rouge après 50 h');
+
+  const d = x.deploiement, dd = $('ent-deploiement');
+  vider(dd);
+  faitPastille(dd, 'État', d.niveau, ETATS_ENTRETIEN.deploiement[d.etat] || d.etat);
+  if (d.etat !== 'inconnu') {
+    fait(dd, 'Date', ilYa(d.date));
+    fait(dd, 'Version', d.version === 'preprod' ? 'préproduction' : 'web-v' + d.version);
+    fait(dd, 'Commit', courtCommit(d.commit));
+  }
+  fait(dd, 'Par', 'deploy.sh ou preprod.sh (contrôle de santé, retour arrière automatique)');
+
+  const dm = $('ent-machine');
+  vider(dm);
+  const sy = x.systeme;
+  faitPastille(dm, 'Paquets Debian', sy.niveau, ETATS_ENTRETIEN.systeme[sy.etat] || sy.etat);
+  if (sy.etat !== 'inconnu') {
+    fait(dm, 'En attente', sy.maj > 0 ? nombre.format(sy.maj) + ' dont ' + nombre.format(sy.maj_securite) + ' de sécurité' : 'aucun');
+  }
+  faitPastille(dm, 'Redémarrage demandé', x.redemarrage.niveau, ETATS_ENTRETIEN.redemarrage[x.redemarrage.etat] || x.redemarrage.etat);
+  faitPastille(dm, 'Nouvelle version du serveur', x.service.niveau, ETATS_ENTRETIEN.service[x.service.etat] || x.service.etat);
+  if (x.service.etat === 'en_retard') {
+    fait(dm, 'Commits à installer', nombre.format(x.service.retard_commits) + ' (vérifier la CI, puis deploy.sh)');
+  }
+  fait(dm, 'Relevé', x.ecrit.systeme ? ilYa(x.ecrit.systeme) : 'aucun depuis 2 h');
+
+  const p = x.dependances, dp = $('ent-dependances');
+  vider(dp);
+  faitPastille(dp, 'État', p.niveau, ETATS_ENTRETIEN.dependances[p.etat] || p.etat);
+  if (p.etat !== 'inconnu') fait(dp, 'Dernier contrôle réussi', quand(p.controle));
+  if (p.essai_rate) fait(dp, 'Dernier essai', 'raté (OSV injoignable, réponse invalide ou hors délai) ; nouvel essai dans l’heure');
+  if (p.commit) fait(dp, 'Version vérifiée (commit)', courtCommit(p.commit));
+  fait(dp, 'Source', 'base publique OSV (avis de Go, RustSec, GitHub, npm…), une fois par jour, sans jeton');
+
+  const te = $('ent-ecosystemes');
+  vider(te);
+  for (const e of p.ecosystemes) {
+    // En rouge seulement s'il y a une faille ouverte (une exception acceptée n'est pas à traiter).
+    const ouvertes = p.failles.some((f) => f.eco === e.nom && !f.acceptee);
+    const tr = el('tr', undefined, ouvertes ? 'grave' : undefined);
+    const th = el('th', ECOSYSTEMES[e.nom] || e.nom);
+    th.scope = 'row';
+    tr.append(th, cellule(nombre.format(e.paquets), 'n', 'Paquets vérifiés'), cellule(nombre.format(e.failles), 'n', 'Failles'),
+      cellule(e.toutes ? 'tous les paquets verrouillés, y compris ceux des essais et des outils' : 'paquets livrés (sans ceux de développement)', undefined, 'Ce qui est vérifié'));
+    te.append(tr);
+  }
+  $('ent-ecosystemes-table').hidden = p.ecosystemes.length === 0;
+
+  const tf = $('ent-failles');
+  vider(tf);
+  for (const f of p.failles) {
+    const tr = el('tr', undefined, f.acceptee ? undefined : 'grave');
+    const th = el('th', f.paquet, 'code');
+    th.scope = 'row';
+    const etat = cellule(undefined, undefined, 'État');
+    if (f.acceptee) etat.append(pastille('ok', 'Acceptée jusqu’au ' + jourAccepte(f.accepte_jusqua)));
+    else if (f.accepte_jusqua > 0) etat.append(pastille('grave', 'Exception échue le ' + jourAccepte(f.accepte_jusqua)));
+    else etat.append(pastille('grave', 'À traiter'));
+    tr.append(th, cellule(f.version, 'code', 'Version'), cellule(f.avis, 'code', 'Avis'),
+      cellule(GRAVITES[f.gravite] || 'non précisée', undefined, 'Gravité'), etat);
+    tf.append(tr);
+  }
+  $('ent-failles-table').hidden = p.failles.length === 0;
+
+  const n = x.fichier === 'lu' ? pointsEntretien(x).filter((q) => q[1] === 'grave' || q[1] === 'attention').length : 0;
+  pastilleNav('nav-entretien-n', n);
+  majAlertes();
+}
+
+// jourAccepte : date de réexamen d'une exception (minuit UTC de ce jour), en toutes lettres.
+function jourAccepte(s) {
+  return new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+async function chargerEntretien() {
+  const r = await envoyer('GET', '/api/entretien');
+  if (!r || !r.ok || !r.json) return;
+  try { afficherEntretien(r.json); } catch { /* forme inattendue : rien d'affiché */ }
+}
+
 // ----- Navigation : une section à la fois, choisie par l'ancre de l'adresse (#activite…). -----
 
-const VUES = ['ensemble', 'activite', 'erreurs', 'salons', 'comptes', 'paiement', 'moderation', 'actions', 'versions'];
+const VUES = ['ensemble', 'activite', 'erreurs', 'salons', 'comptes', 'paiement', 'moderation', 'actions', 'entretien', 'versions'];
 
 function disponible(v) {
   if (v === 'salons') return salonsActifs;

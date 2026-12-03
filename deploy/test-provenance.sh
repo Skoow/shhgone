@@ -16,6 +16,8 @@ repo=$(cd "$here/.." && pwd)
 # shellcheck source=deploy/provenance.sh
 . "$here/provenance.sh"
 work=$(mktemp -d)
+# État d'entretien (deploy/entretien.sh, D42-71) : jamais dans /var/lib pendant un essai.
+export SHH_ENTRETIEN_DIR="$work/entretien"
 trap 'rm -rf -- "$work"' EXIT
 echec=0
 ko() {

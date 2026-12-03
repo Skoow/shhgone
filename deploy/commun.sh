@@ -16,6 +16,9 @@
 
 # shellcheck source=deploy/journaux.sh
 . ./journaux.sh
+# Tableau de bord (D42-71) : résultat de chaque mise en service noté dans entretien.json.
+# shellcheck source=deploy/entretien.sh
+. ./entretien.sh
 
 die() {
 	printf 'erreur: %s\n' "$1" >&2
@@ -373,6 +376,12 @@ preflight() {
 	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||
 		die "$secrets absent ou mal réglé : install -d -o root -g 65532 -m 0750 $secrets (README §12)"
 	secrets_auto
+	# Tableau de bord (D42-71) : dossier de l'état d'entretien (deploy/entretien.sh), monté en
+	# lecture seule dans le conteneur (compose.yaml) ; créé ici pour que Docker ne le crée pas.
+	local ent=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}
+	if [ -L "$ent" ] || ! install -d -o root -g root -m 0755 "$ent"; then
+		die "$ent : dossier impossible (install -d -o root -g root -m 0755 $ent)"
+	fi
 	if [ "$comptes" = 1 ]; then
 		grep -qE '^ +SHH_SALONS: "1"$' compose.yaml || die "SHH_COMPTES=1 exige SHH_SALONS: \"1\" dans compose.yaml"
 		[ -f "$secrets/shh_comptes_cle" ] && [ ! -L "$secrets/shh_comptes_cle" ] &&
@@ -631,6 +640,10 @@ mettre_en_service() {
 			echo "en service : $new (web-v$new_v, commit $new_c)"
 		fi
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
+		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
+		local arriere=false
+		if [ "$mode" = retour ] && [ "$new" != "$cur" ]; then arriere=true; fi
+		noter_deploiement true "$arriere" false "$new_v" "$new_c"
 		return 0
 	fi
 
@@ -648,12 +661,15 @@ mettre_en_service() {
 		dc "$cur" up -d --remove-orphans || true
 		if check "$cur" "$cur_v"; then
 			echo "retour arrière fait : $cur est en service" >&2
+			noter_deploiement false false true "$new_v" "$new_c"
 		else
 			echo "ATTENTION : le retour arrière échoue aussi au contrôle. Site à vérifier à la main." >&2
+			noter_deploiement false false false "$new_v" "$new_c"
 		fi
 	else
 		echo "ÉCHEC du contrôle, et aucune autre version à remettre : pile arrêtée." >&2
 		dc "$new" down || true
+		noter_deploiement false false false "$new_v" "$new_c"
 	fi
 	exit 1
 }

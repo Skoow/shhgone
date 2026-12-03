@@ -18,4 +18,6 @@ StateDirectory=shhdrop-alerte
 ProtectHome=read-only
 PrivateTmp=yes
 NoNewPrivileges=yes
-TimeoutStartSec=2min
+# 5 min : le contrôle des dépendances auprès d'OSV (une fois par jour, en dernier, D42-71) peut
+# prendre un peu plus de 2 min si OSV est lent (30 s pour la liste, 90 s pour les avis).
+TimeoutStartSec=5min

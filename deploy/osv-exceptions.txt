@@ -1,0 +1,10 @@
+# Failles acceptées dans le tableau de bord d'administration (deploy/dependances.sh, D42-71) :
+# « <identifiant d'avis> <date de réexamen AAAA-MM-JJ> <rappel> ». Jusqu'à cette date comprise,
+# la faille s'affiche « acceptée jusqu'au … » ; ensuite, en rouge. MÊMES avis que
+# engine/.cargo/audit.toml (raisons détaillées là-bas), vérifié par deploy/test-dependances.sh :
+# ajouter ou retirer une exception aux deux endroits, avec la même date de réexamen.
+RUSTSEC-2026-0387 2026-12-11 crypto-bigint 0.5.5 (p256/p384 d'openmls_rust_crypto, suite non utilisée)
+RUSTSEC-2026-0330 2026-12-11 libcrux-kem 0.0.9 (jamais compilé)
+RUSTSEC-2026-0331 2026-12-11 libcrux-kem 0.0.9 (jamais compilé)
+RUSTSEC-2026-0173 2026-12-11 proc-macro-error2 2.0.1 (compilation seulement)
+RUSTSEC-2026-0620 2026-12-11 curve25519-dalek 4.1.3 (moteur AVX-512 en nightly seulement)

@@ -163,3 +163,26 @@ func TestAdminJetonHexAleatoireAccepte(t *testing.T) {
 		t.Fatal("jeton à 15 symboles refusé")
 	}
 }
+
+// État d'entretien (D42-71) : lu seulement avec le tableau de bord ; chemin absolu exigé.
+func TestAdminEntretienFile(t *testing.T) {
+	t.Setenv("SHH_DATA_DIR", "/d")
+	t.Setenv("SHH_ADMIN_TOKEN", jetonTest)
+	t.Setenv("SHH_ADMIN_LISTEN", "")
+	t.Setenv("SHH_ENTRETIEN_FILE", "relatif")
+	if c, err := FromEnv(); err != nil || c.EntretienFile != "" {
+		t.Fatalf("sans tableau de bord : %q %v", c.EntretienFile, err)
+	}
+	t.Setenv("SHH_ADMIN_LISTEN", "127.0.0.1:9191")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("chemin relatif accepté")
+	}
+	t.Setenv("SHH_ENTRETIEN_FILE", "/run/entretien/./entretien.json")
+	if c, err := FromEnv(); err != nil || c.EntretienFile != "/run/entretien/entretien.json" {
+		t.Fatalf("%q %v", c.EntretienFile, err)
+	}
+	t.Setenv("SHH_ENTRETIEN_FILE", "")
+	if c, err := FromEnv(); err != nil || c.EntretienFile != "" {
+		t.Fatalf("vide : %q %v", c.EntretienFile, err)
+	}
+}

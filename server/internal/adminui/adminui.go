@@ -71,6 +71,9 @@ type Config struct {
 	Historique func() ([]historique.Jour, error)
 	// Versions : versions du binaire (LireVersions) ; nil : route refusée comme inconnue.
 	Versions func() Versions
+	// EntretienFile : état d'entretien écrit par la machine (SHH_ENTRETIEN_FILE, monté en
+	// lecture seule ; D42-71), relu à chaque GET /api/entretien ; vide : « non configuré ».
+	EntretienFile string
 }
 
 // Historique : réponse de GET /api/history. Que des entiers : un jour (minuit UTC, secondes
@@ -323,6 +326,8 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, a.c.Versions())
+	case "GET /api/entretien":
+		writeJSON(w, LireEntretien(a.c.EntretienFile, a.now()))
 	case "POST /api/freeze":
 		a.act(w, r, a.c.Freeze)
 	case "POST /api/unfreeze":

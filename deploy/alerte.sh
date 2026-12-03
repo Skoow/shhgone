@@ -74,7 +74,13 @@
 # SHH_ALERTE_DEMARRAGE, SHH_ALERTE_DEMARRAGE_SERVEUR (heure Unix du démarrage du serveur), SHH_ALERTE_MONTE (« oui » ou « non »), SHH_ALERTE_MDP_FICHIER,
 # SHH_ALERTE_INTEGRITE, SHH_ALERTE_SSH, SHH_ALERTE_GITHUB (commande, chemin de l'API en $1),
 # SHH_ALERTE_GITHUB_JETON, SHH_ALERTE_DIG (commande, arguments de dig), SHH_ALERTE_TEMPS,
-# SHH_ALERTE_CERT_EMETTEUR ; SHH_COURRIEL_ENVOI (courriel.sh).
+# SHH_ALERTE_CERT_EMETTEUR ; SHH_COURRIEL_ENVOI (courriel.sh) ; tableau de bord (D42-71) :
+# SHH_ENTRETIEN_DIR (entretien.sh), SHH_ALERTE_RELEASE_COMMIT (fichier du commit en service),
+# SHH_OSV_COMMANDE (dependances.sh).
+#
+# Tableau de bord (D42-71, deploy/entretien.sh) : à chaque passage, la section « systeme » de
+# entretien.json (mises à jour, redémarrage, retard) ; en dernier, une fois par jour, les failles
+# connues des dépendances de la version en service (deploy/dependances.sh, base publique OSV).
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -90,6 +96,10 @@ lire_env "$env_file" 0 || die "$env_file refusé (voir ci-dessus)"
 . "$here/courriel.sh"
 # shellcheck source=deploy/annonce.sh
 . "$here/annonce.sh"
+# shellcheck source=deploy/entretien.sh
+. "$here/entretien.sh"
+# shellcheck source=deploy/dependances.sh
+. "$here/dependances.sh"
 root=${SHH_DATA_ROOT:-/srv/shhdrop}
 etat=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
 mkdir -p "$etat" && chmod 0700 "$etat"
@@ -408,6 +418,18 @@ else
 fi
 if [[ ${retard:-} =~ ^[0-9]+$ ]] && [ "$retard" -gt 0 ]; then
 	envoyer maj-service $JOUR "$retard commit(s) de retard sur GitHub (correctifs possibles) : vérifier la CI, puis deploy.sh avec le commit confirmé (git fetch, jamais git pull : README §3.5)"
+fi
+
+# --- Tableau de bord, section « Entretien » (D42-71, deploy/entretien.sh) -----------------------
+# Système : réécrit à chaque passage (le serveur le dit « inconnu » s'il a plus de 2 h). Que des
+# nombres vérifiés ; nombre de mises à jour inconnu (simulation d'apt ratée) : rien d'écrit (la
+# section vieillit, puis « inconnu » ; jamais « à jour » à tort) ; -1 : retard inconnu.
+if [[ ${n_maj:-} =~ ^[0-9]{1,6}$ && ${n_secu:-} =~ ^[0-9]{1,6}$ ]]; then
+	ent_maj=$n_maj ent_retard=-1 ent_reboot=false
+	if [ "$n_secu" -gt "$ent_maj" ]; then ent_maj=$n_secu; fi
+	if [[ ${retard:-} =~ ^[0-9]{1,6}$ ]]; then ent_retard=$retard; fi
+	if [ "$redemarrage_demande" = oui ]; then ent_reboot=true; fi
+	entretien_ecrire systeme "{\"ecrit\":$now,\"maj\":$ent_maj,\"maj_securite\":$n_secu,\"redemarrage\":$ent_reboot,\"retard\":$ent_retard}" || true
 fi
 ntp=$(lire SHH_ALERTE_NTP timedatectl show -p NTPSynchronized --value)
 if [ -n "$ntp" ] && [ "$ntp" != yes ]; then
@@ -753,4 +775,25 @@ $s4"
 	fi
 	bilan+=$'\n\nPas d\'e-mail un lundi = alerte : la machine ou son alerte ne marche plus (README §4).'
 	envoyer bilan $((3 * JOUR)) "$bilan" "$objet_bilan"
+fi
+
+# --- Tableau de bord : failles connues des dépendances (D42-71, deploy/dependances.sh) ----------
+# Base publique OSV, sans jeton ; en dernier, après les alertes (un OSV lent ne les retarde
+# jamais). Une fois par jour, une fois par heure après un essai raté, et dès que la version en
+# service change. Ne fait jamais échouer l'alerte.
+deps_commit=$(cat "${SHH_ALERTE_RELEASE_COMMIT:-$here/.release.commit}" 2>/dev/null || true)
+if [[ $deps_commit =~ ^[0-9a-f]{40}$ ]] && command -v jq >/dev/null 2>&1; then
+	deps_prec=$(jq -c '.dependances // empty' "${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}/entretien.json" 2>/dev/null || true)
+	deps_dernier=$(cat "$etat/dependances" 2>/dev/null || echo 0)
+	[[ $deps_dernier =~ ^[0-9]+$ ]] || deps_dernier=0
+	deps_attente=$JOUR
+	if [ "$(printf '%s' "$deps_prec" | jq -r '.lu' 2>/dev/null || true)" != true ]; then deps_attente=$HEURE; fi
+	if [ "$(printf '%s' "$deps_prec" | jq -r '.commit // ""' 2>/dev/null || true)" != "$deps_commit" ] ||
+		[ $((now - deps_dernier)) -ge "$deps_attente" ]; then
+		printf '%s' "$now" >"$etat/dependances"
+		if deps_nouv=$(SHH_DEPENDANCES_MAINTENANT=$now dependances_verifier "$here/.." "$deps_commit") &&
+			deps_nouv=$(dependances_fusionner "$deps_prec" "$deps_nouv"); then
+			entretien_ecrire dependances "$deps_nouv" || true
+		fi
+	fi
 fi

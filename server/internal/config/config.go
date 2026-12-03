@@ -62,6 +62,11 @@ type Config struct {
 	// SHH_ADMIN_TOKEN_SHA256, ou, en développement local seulement, calculée depuis
 	// SHH_ADMIN_TOKEN (adminFromEnv). Seule l'empreinte sert, à la comparaison en temps constant.
 	AdminTokenHash [32]byte
+	// EntretienFile (SHH_ENTRETIEN_FILE, chemin absolu ; lu seulement avec SHH_ADMIN_LISTEN) :
+	// état d'entretien écrit par les scripts de la machine (sauvegarde, mise en ligne, mises à
+	// jour ; deploy/entretien.sh), monté en lecture seule, affiché par le tableau de bord
+	// (D42-71). Vide : section « Entretien » en « inconnu ».
+	EntretienFile string
 	// Comptes (SHH_COMPTES=1, conception du compte par passkey) : compte par passkey et clé de
 	// récupération pour créer un salon. Désactivé par défaut (aucune route, aucun fichier) ; exige
 	// SHH_SALONS=1 (donc SHH_ORIGIN, dont l'hôte est le rp.id des passkeys, RPID).
@@ -155,6 +160,11 @@ func FromEnv() (Config, error) {
 	}
 	if c.AdminListen, c.AdminTokenHash, err = adminFromEnv(c.Listen, proxied, c.BehindProxy); err != nil {
 		return Config{}, err
+	}
+	if c.AdminListen != "" {
+		if c.EntretienFile, err = absDir("SHH_ENTRETIEN_FILE", os.Getenv("SHH_ENTRETIEN_FILE")); err != nil {
+			return Config{}, err
+		}
 	}
 	if c.StaticDir, err = absDir("SHH_STATIC_DIR", os.Getenv("SHH_STATIC_DIR")); err != nil {
 		return Config{}, err

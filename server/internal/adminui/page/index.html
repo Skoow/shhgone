@@ -32,6 +32,7 @@
       <a href="#paiement" id="nav-paiement" hidden>Paiement</a>
       <a href="#moderation">Modération <span class="compte grave" id="nav-moderation-n" hidden></span></a>
       <a href="#actions">Actions</a>
+      <a href="#entretien">Entretien <span class="compte" id="nav-entretien-n" hidden></span></a>
       <a href="#versions">Versions</a>
     </nav>
     <p class="fraicheur" id="fraicheur" aria-live="polite"></p>
@@ -322,11 +323,46 @@
       </div>
     </section>
 
+    <!-- Entretien (D42-71) -->
+    <section class="vue" id="s-entretien" aria-labelledby="t-entretien-v" hidden>
+      <header class="tete-vue">
+        <h2 id="t-entretien-v">Entretien</h2>
+        <p class="note">Écrit par les scripts de la machine (sauvegarde, mise en ligne, alerte toutes les 15 min) dans un fichier que le serveur lit sans rien pouvoir y changer ; relu chaque minute. Le serveur ne joint rien lui-même : les failles connues des dépendances sont demandées à la base publique OSV par la machine, une fois par jour, avec les seuls noms et versions des paquets.</p>
+      </header>
+      <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
+      <div class="grille">
+        <section class="carte" aria-labelledby="t-ent-sauvegarde">
+          <h3 class="titre" id="t-ent-sauvegarde">Sauvegarde</h3>
+          <dl class="faits ent" id="ent-sauvegarde"></dl>
+        </section>
+        <section class="carte" aria-labelledby="t-ent-deploiement">
+          <h3 class="titre" id="t-ent-deploiement">Dernière mise en ligne</h3>
+          <dl class="faits ent" id="ent-deploiement"></dl>
+        </section>
+        <section class="carte" aria-labelledby="t-ent-machine">
+          <h3 class="titre" id="t-ent-machine">Machine et serveur</h3>
+          <dl class="faits ent" id="ent-machine"></dl>
+        </section>
+        <section class="carte plein" aria-labelledby="t-ent-dependances">
+          <h3 class="titre" id="t-ent-dependances">Failles connues des dépendances</h3>
+          <dl class="faits ent" id="ent-dependances"></dl>
+          <table class="tableau empile apres" id="ent-ecosystemes-table" hidden>
+            <thead><tr><th scope="col">Écosystème</th><th scope="col" class="n">Paquets vérifiés</th><th scope="col" class="n">Failles</th><th scope="col">Ce qui est vérifié</th></tr></thead>
+            <tbody id="ent-ecosystemes"></tbody>
+          </table>
+          <table class="tableau empile apres" id="ent-failles-table" hidden>
+            <thead><tr><th scope="col">Paquet</th><th scope="col">Version</th><th scope="col">Avis</th><th scope="col">Gravité</th><th scope="col">État</th></tr></thead>
+            <tbody id="ent-failles"></tbody>
+          </table>
+        </section>
+      </div>
+    </section>
+
     <!-- Versions -->
     <section class="vue" id="s-versions" aria-labelledby="t-versions-v" hidden>
       <header class="tete-vue">
         <h2 id="t-versions-v">Versions</h2>
-        <p class="note">Lu dans le binaire lui-même, sans réseau (le serveur n’a pas d’accès vers l’extérieur). Le site servi porte le même identifiant de build que le serveur. Les mises à jour des dépendances ne se vérifient pas ici : Dependabot et la CI sur GitHub. La date de construction n’est pas gravée dans l’image (construction reproductible).</p>
+        <p class="note">Lu dans le binaire lui-même, sans réseau (le serveur n’a pas d’accès vers l’extérieur). Le site servi porte le même identifiant de build que le serveur. Les failles connues des dépendances de la version en service sont dans « Entretien » (vérifiées par la machine auprès d’OSV). La date de construction n’est pas gravée dans l’image (construction reproductible).</p>
       </header>
       <div class="grille">
         <section class="carte" aria-labelledby="t-sante">

@@ -56,6 +56,13 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$work/dig.sh"
+# API OSV (deploy/dependances.sh) : aucune faille ; chaque appel noté dans $work/osv-appels.
+cat >"$work/osv.sh" <<EOF
+#!/usr/bin/env bash
+echo "\$1" >>"$work/osv-appels"
+jq -c '{results: [.queries[] | {}]}'
+EOF
+chmod +x "$work/osv.sh"
 # Registre des connexions SSH (ssh-connexion.sh) : une cette semaine, une vieille.
 printf '%s debian SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n%s debian SHA256:vieillevieillevieillevieillevieillevieille00\n' \
 	$((NOW - 2 * 86400)) $((NOW - 20 * 86400)) >"$work/ssh"
@@ -90,6 +97,9 @@ sain() {
 	export SHH_ALERTE_APT='echo "Inst libc6 [2.36-9] (2.36-9+deb12u9 Debian:12.9/stable [amd64])"'
 	export SHH_ALERTE_REBOOT="$work/pas-de-redemarrage"
 	export SHH_ALERTE_RETARD='echo 0' SHH_ALERTE_NTP='echo yes' SHH_ALERTE_UNITES='true'
+	# Tableau de bord (D42-71) : aucune version en service par défaut (pas de contrôle OSV) ;
+	# fausse API OSV sans faille, qui compte ses appels (jamais de réseau).
+	export SHH_ALERTE_RELEASE_COMMIT="$work/pas-de-commit" SHH_OSV_COMMANDE="$work/osv.sh"
 	export SHH_ALERTE_INTEGRITE="$work/integrite-etat"
 	printf "resultat=ok\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\nvolume=vérifié\npaquets=0\necarts=0\n" $((NOW - 8 * 3600)) >"$work/integrite-etat"
 	export SHH_ALERTE_BOOT_ID='echo boot-1' SHH_ALERTE_DEMARRAGE='echo "2026-11-22 03:12:00"' SHH_ALERTE_MONTE='echo oui'
@@ -98,7 +108,7 @@ sain() {
 
 # lance <nom de l'essai> : nouvel état, sortie dans $work/<nom>.out
 lance() {
-	export SHH_ALERTE_ETAT="$work/etat-$1"
+	export SHH_ALERTE_ETAT="$work/etat-$1" SHH_ENTRETIEN_DIR="$work/entretien-$1"
 	"$here/alerte.sh" >"$work/$1.out" 2>"$work/$1.err" || ko "$1 : code $? ($(cat "$work/$1.err"))"
 }
 relance() { "$here/alerte.sh" >"$work/$1.out2" 2>>"$work/$1.err" || ko "$1 (2e passage) : code $?"; }
@@ -119,6 +129,35 @@ grep -q "^✅ Certificat HTTPS (Let's Encrypt) : fin le $(jour 60) 12:00 UTC, re
 grep -q "^⚠️ Hébergement : échéance non renseignée" "$work/sain.out" || ko "sain : location non renseignée"
 relance sain
 [ ! -s "$work/sain.out2" ] || ko "sain : deuxième passage bavard : $(cat "$work/sain.out2")"
+# Tableau de bord : section « systeme » écrite à chaque passage, sans contrôle OSV (aucune
+# version en service).
+jq -e --argjson t "$NOW" '.systeme == {ecrit: $t, maj: 1, maj_securite: 0, redemarrage: false, retard: 0} and (has("dependances") | not)' \
+	"$work/entretien-sain/entretien.json" >/dev/null || ko "sain : entretien $(cat "$work/entretien-sain/entretien.json" 2>&1)"
+[ ! -e "$work/osv-appels" ] || ko "sain : OSV appelé sans version en service"
+# Version en service (commit de cette copie) : contrôle OSV au premier passage, pas au suivant,
+# de nouveau le lendemain ; sans réponse, « lu »: false, et l'heure suivante un nouvel essai.
+if c_essai=$(git -C "$here/.." rev-parse HEAD 2>/dev/null); then
+	echo "$c_essai" >"$work/commit-en-service"
+	export SHH_ALERTE_RELEASE_COMMIT="$work/commit-en-service"
+	lance osv
+	jq -e --arg c "$c_essai" --argjson t "$NOW" '.dependances | .lu and .commit == $c and .date_controle == $t and .failles == []
+		and (.ecosystemes | map(.nom) == ["go", "npm", "crates"]) and all(.ecosystemes[]; .paquets > 0)' \
+		"$work/entretien-osv/entretien.json" >/dev/null || ko "osv : $(jq -c '.dependances' "$work/entretien-osv/entretien.json" 2>&1 | head -c 400)"
+	[ "$(grep -c querybatch "$work/osv-appels")" = 1 ] || ko "osv : appels $(cat "$work/osv-appels")"
+	SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance osv
+	[ "$(grep -c querybatch "$work/osv-appels")" = 1 ] || ko "osv : contrôle refait avant un jour"
+	SHH_OSV_COMMANDE=false SHH_ALERTE_MAINTENANT=$((NOW + 86400)) relance osv
+	[ "$(grep -c querybatch "$work/osv-appels")" = 1 ] || ko "osv : fausse API appelée"
+	jq -e --argjson t "$NOW" '.dependances | (.lu | not) and .date_controle == $t' "$work/entretien-osv/entretien.json" >/dev/null ||
+		ko "osv : essai raté mal noté $(jq -c '.dependances' "$work/entretien-osv/entretien.json" | head -c 300)"
+	SHH_ALERTE_MAINTENANT=$((NOW + 86400 + 3600)) relance osv
+	[ "$(grep -c querybatch "$work/osv-appels")" = 2 ] || ko "osv : pas de nouvel essai une heure après un échec"
+	jq -e --argjson t "$((NOW + 86400 + 3600))" '.dependances | .lu and .date_controle == $t' "$work/entretien-osv/entretien.json" >/dev/null ||
+		ko "osv : nouvel essai non noté"
+	export SHH_ALERTE_RELEASE_COMMIT="$work/pas-de-commit"
+else
+	echo "test-alerte : copie sans git, contrôle OSV de l'alerte non essayé" >&2
+fi
 # Une semaine plus tard : nouveau bilan.
 SHH_ALERTE_MAINTENANT=$((NOW + 604800)) relance sain
 grep -q "^ALERTE Bilan bilan" "$work/sain.out2" || ko "sain : pas de bilan la semaine suivante"
@@ -164,6 +203,8 @@ echo "$((NOW - 2 * 86400)) 70" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
 attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir maj-service,À prévoir redemarrage,Rappel restauration,À prévoir unites"
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
+jq -e '.systeme | .maj == 2 and .maj_securite == 2 and .redemarrage and .retard == 3' "$work/entretien-prevoir/entretien.json" >/dev/null ||
+	ko "prevoir : entretien $(cat "$work/entretien-prevoir/entretien.json" 2>&1)"
 grep -q "plein dans environ 1 jour" "$work/prevoir.out" || ko "prevoir : rythme du disque"
 [ "$(cut -d' ' -f2 "$work/etat-prevoir/echantillon-données")" = 84 ] || ko "prevoir : échantillon non mis à jour"
 
