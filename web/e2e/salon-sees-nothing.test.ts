@@ -390,6 +390,9 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       "index:salons_manage_v",
       "index:shares_access_v",
       "index:shares_manage_v",
+      // D42-77 : pierres tombales de la modération (empreinte SHA-256 de 32 octets d'un vérificateur
+      // déjà gardé, jour de fin ; store.ModerationsSchema) : ni lien, ni clé, ni contenu, ni adresse.
+      "table:moderations",
       "table:salon_pieces",
       "table:salons",
       "table:salons_reprise",
