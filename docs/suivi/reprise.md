@@ -154,15 +154,30 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 - Disque de la machine de développement serré : `TMPDIR=/dev/shm` pour les builds et tests ; nettoyer `go clean -cache` et les copies de travail terminées.
 - Le propriétaire ne tape un secret que dans sa propre fenêtre SSH, en saisie masquée ; aucun secret dans une conversation.
 
-## Reste à faire (point du 4 décembre 2026)
+## Reste à faire (point du 4 décembre 2026, avant nettoyage de la conversation)
 
-Fait et poussé : D42-91 (Code d'accès, « Code oublié », cadran Partages, appels gratuits), D42-92 (accès offert = Pro), D42-94 (paliers de compte retirés), D42-95 (pierre tombale par `shhdrop admin destroy`), D42-96 (envoi coupé = repart de zéro), D42-98 (note de vente sans emplacements).
+Fait et poussé : D42-91 (Code d'accès, « Code oublié » = déconnexion puis code désactivé, validé par le propriétaire le 4 décembre ; cadran Partages ; appels gratuits 2 min puis 30 min), D42-92 (accès offert = Pro), D42-94 (paliers de compte retirés), D42-95 (pierre tombale par `shhdrop admin destroy`), D42-96 (envoi coupé = repart de zéro ; la tâche « reprise d'un envoi » est donc abandonnée), D42-98 (note de vente sans emplacements). Dernier commit à installer : voir `git log` (CI verte exigée avant l'étiquette).
 
-Pas fait :
-1. **D42-97 : décompte à 10 Mo près** (au lieu de 100 Mo) : Plus 10 240 jetons, Pro 30 720, conversion des passes existants sans perte, `offers.summary.reserve` (FR, EN) à corriger (dit encore « un Go » pour un appel ou une durée de salon).
-2. **D42-93 : paliers payants plus fins (disque)** : non codé. Exige lecture des deux règles (moteur `reader.rs`, `pure.ts`, serveur, vecteurs), déploiement en deux temps, page Sécurité ; le propriétaire choisit l'échelle (1 Gio ou 3, 4, 5, 6, 8, 10, 12, 16, 20).
-3. Validé par le propriétaire (4 décembre) : après « Code oublié » et reconnexion par passkey, le code est désactivé ; salons, partages et paramètres s'ouvrent sans code jusqu'à ce qu'il en crée un nouveau.
-4. Essai de charge local, performance de l'accueil, reprise d'un envoi : non faits.
-5. Conversation de salon façon messagerie sur mobile : prochaine grande tâche.
-6. `svelte-check` : 4 erreurs de types déjà présentes (`src/pages/PagesApp.svelte`, deux types Snippet), sans effet sur les builds.
-7. Propriétaire : identité du vendeur avant la première vente réelle (D42-98, risque légal), sauvegardes hors de Strasbourg, OVH Monitoring.
+### À trancher par le propriétaire
+1. **Taille exacte sur le disque** : le propriétaire veut que rien ne soit gaspillé. Proposé : garder un palier sur le disque (cache la taille réelle si le serveur est saisi ou piraté, gravité haute en confidentialité), mais fin. Pas encore de réponse.
+2. **D42-93, échelle des paliers payants** : tous les 1 Gio, ou 3, 4, 5, 6, 8, 10, 12, 16, 20 Gio. Exige un déploiement en deux temps (d'abord les lecteurs : `reader.rs`, `pure.ts`, serveur, vecteurs ; puis la création) et une page Sécurité corrigée.
+3. **Plus et Pro exemptés de la limite anti-robot** de 5 créations de salon par jour : signalé, non tranché.
+4. **Offre au-dessus de Pro** (« offre ultime ») : évoquée, rien décidé.
+5. **Ancienne mise de côté git** `stash@{0}` (travail du 28 novembre, « Essais lot 3 ») : à jeter (`git stash drop`) ou à reprendre.
+
+### À coder
+1. **D42-97, décompte à 10 Mo près** (demande du propriétaire : 2,03 Go envoyés = 2,03 Go décomptés) : `OctetsParJeton` = 10 Mio, Plus 10 240 jetons, Pro 30 720, jetons par jour ×10, conversion des passes existants sans perte (comme la migration `jetons * 1024 / 100` de `paiement/base.go`), textes `offers.summary.reserve` (FR, EN ; dit encore « un Go » pour un appel ou une durée de salon) et conditions de vente.
+2. Conversation de salon façon messagerie sur mobile (prochaine grande tâche).
+3. Essai de charge local ; performance de l'accueil.
+4. Retirer plus tard les champs fixes `palier:"confirme"` et `confirme_le:null` de `GET /api/account` (gardés pour un site ancien en cache, D42-94).
+5. `svelte-check` : 4 erreurs de types déjà présentes (`src/pages/PagesApp.svelte`, types Snippet en double), sans effet sur le build.
+
+### À vérifier
+1. CI de nuit complète : specs UI touchées par D42-91 non lancées en local (capacites, paiement, pages, salons-rejoints) ; `salons-rejoints.spec.ts:133` et `:276` (« Trop d'essais depuis cette connexion », correctif `metaPatient` à confirmer).
+2. Limites connues gardées : cadran des Go estimé sur l'appareil (un pass jamais lu affiche Gratuit jusqu'à la page d'envoi) ; passkey Face ID du code d'accès qui reste dans le trousseau (WebAuthn ne peut pas l'effacer) ; contre le contournement d'un bannissement, il ne reste que la preuve de travail et les limites par jour.
+
+### Propriétaire
+1. Installer la dernière version (étiquette signée `web-v1.0.x`, puis `deploy/deploy.sh`).
+2. Prévenir de la main à la main les accès offerts existants : ramenés à 300 Go par mois (D42-92).
+3. Avant la première vente réelle : identité du vendeur (nom, adresse, SIREN, numéro de série continue des notes, D42-98, risque légal élevé), médiateur de la consommation, relecture des conditions par l'avocat, clé OxaPay, retrait de l'étiquette « Bientôt » (`web/src/ui/OffersStrip.svelte`).
+4. OVH Monitoring activé ; sauvegardes hors de Strasbourg.
