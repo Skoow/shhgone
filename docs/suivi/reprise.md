@@ -174,13 +174,52 @@ D42-91 (Code d'accès ; « Code oublié » = déconnexion, code désactivé à l
 6. Essai de charge local ; performance de l'accueil.
 
 ### Interface : demandes du propriétaire du 4 décembre (à faire, rien commencé ; captures dans la conversation)
-1. **Accueil, carte Gratuit** (bandeau des offres) : la rendre aussi claire que sur la page Offres. Aujourd'hui « 2 min par appel, puis 30 min d'attente » est en gris et sur deux lignes, et la carte n'a pas de bouton alors que Plus et Pro ont « Voir l'offre ». Valeurs en blanc gras comme les autres, et un bouton du même gabarit (par exemple « Envoyer un fichier » ou « Voir les offres »), cartes de même hauteur.
-2. **Page Partages, comme la page Salons** : sans compte, même carte que Salons (icône, titre, texte, bouton). Ne garder que **« Créer un compte »** sur Partages et sur Salons : « Se connecter » est déjà en haut à droite sur toutes les pages.
-3. **Boutons à une place fixe** : « Nouveau partage » et « Nouveau salon » (et « Créer un compte ») dans la zone du titre, toujours au même endroit et toujours visibles, avec ou sans partages ou salons dans la liste. À vérifier avec une liste vide, une longue liste, et sur mobile.
-4. **Cadran des quotas sur Partages** : il flotte aujourd'hui entre le texte « Sans compte, cette liste s'efface… » et la liste. Lui trouver une meilleure place, par exemple dans la zone du titre à côté du bouton, ou en ligne compacte sous le titre. Même choix sur Salons.
-5. **Audit « rien ne se modifie depuis le navigateur »** : vérifier fonction par fonction (partages par jour, taille, durée, ouvertures, Go, salons ouverts, places, créations par jour, appels, code d'accès, offres) que la limite est **imposée par le serveur**, et que modifier le site ou ses requêtes ne débloque rien. Le cadran ne fait qu'afficher. Écrire le résultat (tableau : limite, où le serveur la vérifie, test qui le prouve) et ajouter un test là où il en manque.
-6. **Connexion réussie** : quand on est connecté, la page Se connecter montre encore le panneau de gauche (« Un compte sans e-mail ni mot de passe… ») et un bouton « Continuer », alors que « Se déconnecter » en haut le dit déjà. Remplacer par une carte de réussite, du même style que la carte de connexion : coche animée, « Connexion réussie », redirection visible en 3 s (compte à rebours, bouton « Continuer maintenant »). Animation coupée si l'utilisateur a demandé moins de mouvement. Idée proposée, à confirmer : rediriger vers la page d'où l'on venait (par exemple Salons), et l'accueil seulement à défaut, comme le font la plupart des sites connus. Ouvrir `/login` en étant déjà connecté : redirection directe.
-7. **Thème clair et foncé** : bouton soleil et lune dans la barre du haut ; par défaut, le réglage de l'appareil (`prefers-color-scheme`). **Point à trancher** : où garder le choix. Le site garde `localStorage` vide (règle de stockage, test `ready.spec.ts`). Proposé : choix gardé dans les réglages chiffrés du compte quand on est connecté ; sans compte, le réglage de l'appareil seulement (ou `sessionStorage`, effacé à la fermeture). Toutes les pages à revoir en clair : contrastes, cadrans, salon, appels, démo, captures des tests.
+Tout est validé par le propriétaire sauf mention contraire.
+
+**Accueil et offres**
+1. **Carte Gratuit** (bandeau des offres de l'accueil) : seulement la couleur de fond, à passer en **gris** (elle est bleue). Rien d'autre.
+2. **Bug** : sur la page Offres, connecté, le bouton « Se connecter » s'affiche comme si on ne l'était pas.
+
+**Barre du haut**
+3. « Mon compte » devient un **menu déroulant** comme « Envoyer ». Son libellé est le **pseudo** du profil. Il contient « Paramètres » et « Se déconnecter » (fond rouge). Le bouton « Se déconnecter » séparé disparaît.
+4. **Thème clair et foncé** (validé) : bouton soleil et lune dans la barre ; par défaut le réglage de l'appareil. Choix gardé dans les réglages chiffrés du compte si connecté ; sans compte, réglage de l'appareil seulement (le site garde `localStorage` vide, test `ready.spec.ts`). Toutes les pages à revoir en clair.
+
+**Connexion**
+5. **Connexion réussie** : carte du même style que celle de connexion, coche animée, « Connexion réussie ». Puis retour à la **page d'où l'on venait** (l'accueil seulement à défaut), **plus vite que 3 s** : juste le temps de l'animation et de la lecture (environ 1,5 s). Le panneau de gauche « Un compte sans e-mail… » et le bouton « Continuer » disparaissent quand on est connecté. Ouvrir `/login` déjà connecté : redirection directe.
+
+**Page Paramètres (compte) : agencement complet à refaire**
+6. Plus simple, plus clair, plus moderne. **Pseudo en haut**, bien visible, avec la photo de profil mieux placée à côté. Supprimer les répétitions : l'offre et les limites apparaissent aujourd'hui dans « Votre offre », « Votre compte » (« Salons : 1 ouvert à la fois, 4 places ») et « Mes capacités ». Supprimer la ligne « Recadrée en carré au centre, sans les informations de l'appareil photo ».
+7. Le menu de gauche (Profil, Mes capacités, Code d'accès, Appareils et passkeys, Clé de récupération, Vos données) ouvre **une section à la fois**, comme une page à part, au lieu de faire défiler vers une ancre.
+8. **Appareils** : en cliquant « Déconnecter » sur un appareil, une autre case s'affiche brièvement par-dessus : à corriger. La confirmation par passkey : le propriétaire propose de déconnecter directement puisqu'on est connecté. **Avis donné** : d'accord pour « Déconnecter un appareil » (ça retire un accès, risque faible). Garder la passkey pour retirer une passkey, créer une clé de récupération et supprimer le compte : quelqu'un qui trouve l'appareil déverrouillé ne doit pas pouvoir prendre le compte.
+9. **Compte supprimé** : titre sur deux lignes (« Compte / supprimé. ») : le tenir sur une ligne, ici et partout où un titre de carte se coupe. Puis **redirection vers l'accueil** au lieu de rester sur la carte.
+
+**Pages Partages et Salons**
+10. Partages comme Salons : sans compte, même carte que Salons, avec seulement **« Créer un compte »** (« Se connecter » est en haut à droite).
+11. « Nouveau partage », « Nouveau salon » et « Créer un compte » dans la **zone du titre**, toujours au même endroit et visibles, avec ou sans éléments dans la liste (liste vide, longue, mobile).
+12. **Onglets « Envoyés » et « Reçus »** : même visuel que « En cours » et « Terminés » de la page Salons (boutons groupés). Même charte partout.
+13. **Cadrans** : meilleure place, par exemple dans la zone du titre. Ils doivent **évoluer à chaque utilisation** : l'arc vert diminue à mesure qu'on consomme, au lieu d'afficher tout de suite le maximum plein.
+14. **Heure de remise à zéro** : « De nouveau à 0 h 00 ». Vérifier sur quel fuseau le serveur compte le jour. Les compteurs du jour sont aujourd'hui en jour UTC, soit 1 h ou 2 h du matin à Paris. Le propriétaire veut **minuit à Paris (Europe/Paris)** : serveur, textes et tests à aligner, heure d'été comprise.
+15. **Audit « rien ne se modifie depuis le navigateur »** : vérifier, fonction par fonction, que chaque limite est imposée par le serveur et que modifier le site ou ses requêtes ne débloque rien. Rendre un tableau : limite, endroit où le serveur la vérifie, test qui le prouve. Ajouter les tests manquants.
+
+**Envoi d'un partage**
+16. « Un mot de passe est tiré sur votre appareil » ne veut rien dire : écrire « Un mot de passe aléatoire va être généré sur votre appareil ».
+17. **QR code** : vérifier ce qu'il contient. Il ne doit contenir **que le lien**, jamais le mot de passe : sinon le conseil « deux moyens différents » ne sert plus à rien. Affichage voulu : le lien, le mot de passe, et le QR code en dessous.
+
+**Salon : création et entrée**
+18. Page « Salon prêt » : retirer « Jusqu'à 4 personnes, vous compris. ». Le temps affiché doit correspondre à la durée choisie : le propriétaire a choisi **1 h**, la page dit « 54 min ». Vérifier l'arrondi au quart d'heure du serveur, ou le temps déjà écoulé, et l'afficher clairement.
+19. Page d'entrée « Un salon qui s'efface » :
+    - retirer le lien « Comment ça marche » ;
+    - afficher **en haut le pseudo** avec lequel on va entrer ; sans compte, un champ pour le choisir ;
+    - pseudo à côté du rond de la photo ; cliquer sur le rond pour changer la photo directement ;
+    - supprimer la ligne « Recadrée en carré… » ;
+    - les 3 points (chiffré, effacement, capture) en petit, au-dessus du bouton « Entrer dans le salon », avec des phrases plus courtes, de petites icônes et un léger cadre ;
+    - le temps restant doit refléter la durée choisie (même point que 18).
+20. **Bug** : le créateur, entré par le lien, apparaît deux fois (« Participant 1 · créateur » et « Skoo (vous) »). Ce doit être **une seule personne**. Faire le rapprochement entre la session du lien de gestion et l'entrée par le lien d'invitation sur le même appareil, sans rien révéler au serveur.
+
+**Salon : conversation**
+21. **Bouton micro** : comme WhatsApp. Maintenir ou toucher pour enregistrer, avec l'enregistrement animé **dans le champ de saisie**, en temps réel (onde, durée, glisser pour annuler). Plus de fenêtre « enregistrer un vocal » comme sur la page d'envoi.
+22. **Bouton haut-parleur** : on ne comprend pas à quoi il sert. C'est la mise en sourdine des notifications (Toujours, Pendant 1 h, Pendant 8 h) : icône et libellé à rendre clairs (cloche barrée, « Notifications »).
+23. **Boutons d'appel** (audio et vidéo) : ils ne sont pas visibles dans l'en-tête du salon alors qu'ils devraient l'être.
 
 ### Décisions du propriétaire du 4 décembre (détail)
 - **D42-99 : plus de bourrage ni de paliers sur le disque.** Un partage occupe sa taille réelle (chiffrée), au segment près ; les paliers (`Buckets`, `PaidBuckets`) et le remplissage à `finalize` disparaissent. Raison du propriétaire : la taille se voit déjà pendant l'envoi et le contenu reste chiffré ; grossir ne fait que consommer du disque. Protection restante de la taille au repos : volume chiffré LUKS du serveur et sauvegardes chiffrées (à vérifier sur le serveur et à écrire sur la page Sécurité). À faire : format accepté sans bourrage par le moteur Rust (`reader.rs`), `pure.ts`, le serveur et les vecteurs communs (apps D42-20) ; liens déjà créés (avec bourrage) toujours lisibles ; déploiement en deux temps (d'abord les lecteurs, puis la création) ; page Sécurité, spécification et tests « le serveur ne voit rien » corrigés.
