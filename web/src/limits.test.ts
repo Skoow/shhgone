@@ -25,8 +25,7 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
       const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+)`).exec(p);
       return { ouverts: Number(m?.[1]), places: Number(m?.[2]) };
     };
-    expect(lu("limitesNeuf")).toEqual(SALONS.free);
-    expect(lu("limitesConfirme")).toEqual(SALONS.free);
+    expect(lu("limitesGratuit")).toEqual(SALONS.free); // D42-94 : plus de paliers « neuf » ni « confirmé »
     expect(lu("limitesPlus")).toEqual(SALONS.plus);
     expect(lu("limitesPro")).toEqual(SALONS.pro);
     // 10 places au plus : sièges 0 à 9 (salon/api.ts), plafond technique du serveur.
