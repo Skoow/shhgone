@@ -153,3 +153,16 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 - Quelques tests mesurent une durée (`password.test.ts`, `media/hostile.test.ts`) : sous forte charge, les relancer seuls avant de conclure.
 - Disque de la machine de développement serré : `TMPDIR=/dev/shm` pour les builds et tests ; nettoyer `go clean -cache` et les copies de travail terminées.
 - Le propriétaire ne tape un secret que dans sa propre fenêtre SSH, en saisie masquée ; aucun secret dans une conversation.
+
+## Reste à faire (point du 4 décembre 2026)
+
+Fait et poussé : D42-91 (Code d'accès, « Code oublié », cadran Partages, appels gratuits), D42-92 (accès offert = Pro), D42-94 (paliers de compte retirés), D42-95 (pierre tombale par `shhdrop admin destroy`), D42-96 (envoi coupé = repart de zéro), D42-98 (note de vente sans emplacements).
+
+Pas fait :
+1. **D42-97 : décompte à 10 Mo près** (au lieu de 100 Mo) : Plus 10 240 jetons, Pro 30 720, conversion des passes existants sans perte, `offers.summary.reserve` (FR, EN) à corriger (dit encore « un Go » pour un appel ou une durée de salon).
+2. **D42-93 : paliers payants plus fins (disque)** : non codé. Exige lecture des deux règles (moteur `reader.rs`, `pure.ts`, serveur, vecteurs), déploiement en deux temps, page Sécurité ; le propriétaire choisit l'échelle (1 Gio ou 3, 4, 5, 6, 8, 10, 12, 16, 20).
+3. **À confirmer par le propriétaire (sécurité, moyenne)** : après « Code oublié » puis reconnexion par passkey, salons rejoints et reçus reviennent du coffre sans code.
+4. Essai de charge local, performance de l'accueil, reprise d'un envoi : non faits.
+5. Conversation de salon façon messagerie sur mobile : prochaine grande tâche.
+6. `svelte-check` : 4 erreurs de types déjà présentes (`src/pages/PagesApp.svelte`, deux types Snippet), sans effet sur les builds.
+7. Propriétaire : identité du vendeur avant la première vente réelle (D42-98, risque légal), sauvegardes hors de Strasbourg, OVH Monitoring.
