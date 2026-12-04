@@ -7,6 +7,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `Caddyfile` | TLS 1.3, échange de clés hybride, remplacement de `X-Shh-Client-IP`, aucun journal |
 | `Dockerfile` | image du serveur : binaire Go statique + site, sur `scratch`, compte 65532 |
 | `compose.yaml` | les deux conteneurs (plus les relais du paiement et des appels, §13 et §14), en lecture seule, sans capacité, sans journal |
+| `maj.sh` | mise à jour en une commande : lit l'empreinte signée dans la Release, puis lance `deploy.sh` (§3.2) |
 | `deploy.sh` | installe une version par empreinte, après vérification de sa provenance (§3), contrôle, revient en arrière ; commandes d'administration |
 | `commun.sh` | partie commune de `deploy.sh` et `preprod.sh` : réglages, verrous, contrôles de la machine, démarrage, contrôle de santé, retour arrière |
 | `bases.sh`, `test-bases.sh` | copie des bases avant chaque mise à jour et remise des bases migrées en cas de retour arrière (§3.4), chargé par `commun.sh` ; son banc d'essai, avec de vraies bases SQLite |
@@ -203,6 +204,14 @@ deploy/deploy.sh sha256:<empreinte> 1.0.0 <commit>
 ```
 
 Pour les versions suivantes, la même suite, avec `web-v<x.y.z>` et `<x.y.z>`.
+
+**Mise à jour en une commande** (`maj.sh`, 4 décembre 2026) : une fois l'étiquette poussée, inutile d'attendre la Release ni de recopier l'empreinte. Sur le serveur, en root :
+
+```sh
+cd /opt/shhdrop && git fetch origin && deploy/maj.sh <x.y.z> <commit>
+```
+
+`maj.sh` attend la Release `web-v<x.y.z>` (une minute entre deux essais, deux heures au plus), vérifie la signature d'`image.json` (release.yml sur cette étiquette exactement, cosign épinglé), exige qu'il désigne **ce commit**, en lit l'empreinte, puis lance `deploy.sh` avec elle (toutes ses vérifications habituelles). Le commit reste la seule chose à recopier : c'est le verrou V3 (§3.5), celui que la conversation de développement donne. Banc d'essai : `test-provenance.sh` (`empreinte_signee`).
 
 **cosign sur le serveur** (une fois, puis à chaque montée de version ; version et empreinte épinglées, les mêmes que `deploy/provenance.sh`, qui refuse tout autre binaire) : cosign **v3.1.5** (publiée le 24 novembre 2026 : sigstore/sigstore v1.11.4, go-jose v4.1.9, golang.org/x/crypto v0.59.0 ; empreinte relevée le 2 décembre 2026 dans `cosign_checksums.txt` de la Release et recalculée sur le binaire téléchargé). Un serveur qui a encore la v3.1.4 : relancer les trois commandes ci-dessous avant le prochain `deploy.sh` (qui refuse tout autre binaire). La v3.1.6, publiée le 25 novembre, était trop récente le 2 décembre (règle des 7 jours, spec §24) : à réexaminer.
 

@@ -522,6 +522,20 @@ grep -qE 'uses: [^@]+@[0-9a-f]{40}( |$)' "$rel" || ko "release.yml : aucune acti
 grep -E '^\s+- uses: ' "$rel" | grep -vE '@[0-9a-f]{40} # v' | grep -v 'uses: \./' | grep . && ko "release.yml : action non épinglée par empreinte"
 grep -q 'secrets\.' "$rel" && ko "release.yml : secret employé"
 
+# deploy/maj.sh : empreinte lue dans image.json, seulement pour ce commit et cette forme exacte.
+C1=$(printf 'a%.0s' {1..40}) C2=$(printf 'b%.0s' {1..40}) E1="sha256:$(printf 'c%.0s' {1..64})"
+description_image 2.0.1 "$C1" "$E1" "$(printf 'd%.0s' {1..64})" >"$work/maj.json"
+[ "$(empreinte_signee "$work/maj.json" 2.0.1 "$C1" 2>/dev/null)" = "$E1" ] || ko "empreinte_signee : bonne Release refusée"
+empreinte_signee "$work/maj.json" 2.0.1 "$C2" >/dev/null 2>&1 && ko "empreinte_signee : autre commit accepté"
+empreinte_signee "$work/maj.json" 2.0.2 "$C1" >/dev/null 2>&1 && ko "empreinte_signee : autre version acceptée"
+sed 's#ghcr.io/skoow/shhgone#ghcr.io/autre/shhgone#' "$work/maj.json" >"$work/maj2.json"
+empreinte_signee "$work/maj2.json" 2.0.1 "$C1" >/dev/null 2>&1 && ko "empreinte_signee : autre dépôt d'images accepté"
+{ cat "$work/maj.json"; echo '{}'; } >"$work/maj3.json"
+empreinte_signee "$work/maj3.json" 2.0.1 "$C1" >/dev/null 2>&1 && ko "empreinte_signee : fichier allongé accepté"
+grep -q 'verifier_signature "$cosign" "$version" "$tmp/image.json" "$tmp/image.json.sigstore.json"' "$here/maj.sh" || ko "maj.sh : signature d'image.json non vérifiée"
+grep -q 'controle_cosign "$cosign" "$COSIGN_SHA256"' "$here/maj.sh" || ko "maj.sh : cosign non contrôlé"
+grep -q 'exec ./deploy.sh "$digest" "$version" "$commit"' "$here/maj.sh" || ko "maj.sh : deploy.sh non lancé"
+
 if [ "$echec" = 0 ]; then
 	echo "test-provenance : tous les essais passent"
 else

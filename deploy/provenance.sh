@@ -289,6 +289,24 @@ controle_description_image() {
 	return 1
 }
 
+# empreinte_signee <image.json> <x.y.z> <commit> : écrit l'empreinte de l'image que décrit ce
+# image.json (signature déjà vérifiée par l'appelant), seulement s'il a exactement la forme de
+# description_image pour cette version et ce commit. Rend 1 sinon (deploy/maj.sh).
+empreinte_signee() {
+	local json=$1 version=$2 commit=$3 ligne digest
+	ligne=$(sed -n '6p' -- "$json")
+	[[ $ligne =~ ^\ \ \"image\":\ \"${PROVENANCE_IMAGE//./\\.}@(sha256:[0-9a-f]{64})\",$ ]] || {
+		echo "image.json de la Release web-v$version : forme inattendue" >&2
+		return 1
+	}
+	digest=${BASH_REMATCH[1]}
+	description_image "$version" "$commit" "$digest" "$(sed -n '7p' -- "$json" | sed -nE 's/^  "release\.json": "([0-9a-f]{64})"$/\1/p')" | cmp -s - "$json" || {
+		echo "image.json de la Release web-v$version : pas celui du commit $commit (la Release vient d'un autre commit : ne rien installer)" >&2
+		return 1
+	}
+	printf '%s\n' "$digest"
+}
+
 # verifier_signature_image <cosign> <x.y.z> <sha256:…> : signature sans clé de l'image, lue dans
 # le registre, identité et émetteur exacts, journal de transparence exigé.
 verifier_signature_image() {
