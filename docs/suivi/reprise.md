@@ -161,7 +161,7 @@ Fait et poussé : D42-91 (Code d'accès, « Code oublié », cadran Partages, ap
 Pas fait :
 1. **D42-97 : décompte à 10 Mo près** (au lieu de 100 Mo) : Plus 10 240 jetons, Pro 30 720, conversion des passes existants sans perte, `offers.summary.reserve` (FR, EN) à corriger (dit encore « un Go » pour un appel ou une durée de salon).
 2. **D42-93 : paliers payants plus fins (disque)** : non codé. Exige lecture des deux règles (moteur `reader.rs`, `pure.ts`, serveur, vecteurs), déploiement en deux temps, page Sécurité ; le propriétaire choisit l'échelle (1 Gio ou 3, 4, 5, 6, 8, 10, 12, 16, 20).
-3. **À confirmer par le propriétaire (sécurité, moyenne)** : après « Code oublié » puis reconnexion par passkey, salons rejoints et reçus reviennent du coffre sans code.
+3. Validé par le propriétaire (4 décembre) : après « Code oublié » et reconnexion par passkey, le code est désactivé ; salons, partages et paramètres s'ouvrent sans code jusqu'à ce qu'il en crée un nouveau.
 4. Essai de charge local, performance de l'accueil, reprise d'un envoi : non faits.
 5. Conversation de salon façon messagerie sur mobile : prochaine grande tâche.
 6. `svelte-check` : 4 erreurs de types déjà présentes (`src/pages/PagesApp.svelte`, deux types Snippet), sans effet sur les builds.
