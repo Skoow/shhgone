@@ -582,19 +582,34 @@ verrous() {
 # légitimement. L'e-mail « Intégrité : base refaite » liste ce que la base accepte. preprod.sh,
 # qui pose son propre « trap EXIT », y rappelle integrite_fin.
 integrite_raison=""
+# Bilan encadré affiché tout à la fin (demande du propriétaire, 4 décembre 2026) : ce qui est en
+# ligne, en quelques lignes faciles à comparer. Rempli par mettre_en_service.
+bilan_titre="" bilan_lignes=()
+afficher_bilan() {
+	[ -n "$bilan_titre" ] || return 0
+	local barre="======================================================================" l
+	printf '\n%s\n' "$barre"
+	printf '%*s\n' $(((${#barre} + ${#bilan_titre}) / 2)) "$bilan_titre"
+	printf '%s\n' "$barre"
+	for l in "${bilan_lignes[@]}"; do printf '  %s\n' "$l"; done
+	printf '%s\n\n' "$barre"
+}
 integrite_apres() {
 	integrite_raison=$1
 	trap integrite_fin EXIT
 }
 integrite_fin() {
-	[ -n "$integrite_raison" ] || return 0
+	[ -n "$integrite_raison" ] || { afficher_bilan; return 0; }
 	local sortie
 	if sortie=$("$here/integrite.sh" refaire "$integrite_raison" 2>&1); then
 		printf '%s\n' "$sortie" | grep -m1 "^Base d'intégrité :" | sed 's/^/intégrité : /' || true
+		[ -z "$bilan_titre" ] || bilan_lignes+=("$(printf '%s\n' "$sortie" | grep -m1 "^Base d'intégrité :" | sed -E 's/^Base d.intégrité : ([^ ]+).*/Base d'"'"'intégrité  : \1/')")
 	else
 		printf 'AVERTISSEMENT : base d'"'"'intégrité non refaite (%s) : sudo deploy/integrite.sh refaire\n' \
 			"$(printf '%s' "$sortie" | tail -n 1)" >&2
+		[ -z "$bilan_titre" ] || bilan_lignes+=("Base d'intégrité  : NON REFAITE (sudo deploy/integrite.sh refaire)")
 	fi
+	afficher_bilan
 }
 
 # mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image de cet état, la
@@ -646,6 +661,9 @@ mettre_en_service() {
 		else
 			echo "en service : $new (web-v$new_v, commit $new_c)"
 		fi
+		bilan_titre="MISE À JOUR RÉUSSIE : web-v$new_v EN LIGNE"
+		[ "$new_v" = preprod ] && bilan_titre="PRÉPRODUCTION EN SERVICE"
+		bilan_lignes=("Version en ligne  : web-v$new_v" "Commit            : $new_c" "Empreinte image   : $new" "Site en ligne     : conforme au manifeste signé (vérifié)")
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
 		local arriere=false
@@ -668,6 +686,8 @@ mettre_en_service() {
 		dc "$cur" up -d --remove-orphans || true
 		if check "$cur" "$cur_v"; then
 			echo "retour arrière fait : $cur est en service" >&2
+			bilan_titre="ÉCHEC : NOUVELLE VERSION REFUSÉE, ANCIENNE REMISE"
+			bilan_lignes=("Version en ligne  : web-v${cur_v:-?} (inchangée)" "Empreinte image   : $cur" "Refusée           : web-v$new_v ($new)" "Cause             : voir le message « ÉCHEC du contrôle » plus haut")
 			noter_deploiement false false true "$new_v" "$new_c"
 		else
 			echo "ATTENTION : le retour arrière échoue aussi au contrôle. Site à vérifier à la main." >&2
