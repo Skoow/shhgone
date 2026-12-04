@@ -12,7 +12,6 @@
 # 2 heures au plus). Puis deploy.sh fait toutes ses vérifications habituelles (signature de
 # l'image, manifeste du site, verrous V1 à V3, santé, retour arrière).
 set -euo pipefail
-umask 077
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=deploy/provenance.sh

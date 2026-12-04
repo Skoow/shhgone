@@ -534,6 +534,9 @@ empreinte_signee "$work/maj2.json" 2.0.1 "$C1" >/dev/null 2>&1 && ko "empreinte_
 empreinte_signee "$work/maj3.json" 2.0.1 "$C1" >/dev/null 2>&1 && ko "empreinte_signee : fichier allongé accepté"
 grep -q 'verifier_signature "$cosign" "$version" "$tmp/image.json" "$tmp/image.json.sigstore.json"' "$here/maj.sh" || ko "maj.sh : signature d'image.json non vérifiée"
 grep -q 'controle_cosign "$cosign" "$COSIGN_SHA256"' "$here/maj.sh" || ko "maj.sh : cosign non contrôlé"
+# Pas de umask 077 : deploy.sh en hériterait, et le cache de provenance deviendrait illisible pour
+# le conteneur node de verify-site (EACCES vu en production le 4 décembre 2026).
+grep -q '^umask' "$here/maj.sh" && ko "maj.sh : umask changé (cache de provenance illisible par verify-site)"
 grep -q 'exec ./deploy.sh "$digest" "$version" "$commit"' "$here/maj.sh" || ko "maj.sh : deploy.sh non lancé"
 
 if [ "$echec" = 0 ]; then
