@@ -154,8 +154,14 @@
         return;
       }
       offreP = "free";
-      const j = await freeDayToday(location.origin).catch(() => null);
-      if (vivant) creationsP = j?.creations ?? null;
+      // Deux nouveaux essais espacés si la lecture échoue (réseau, 429 passager) : le cadran ne
+      // reste pas sur « — » pour un refus d'un instant.
+      for (let essai = 0; essai < 3 && vivant; essai++) {
+        if (essai) await new Promise((r) => setTimeout(r, 2000 * essai));
+        const j = await freeDayToday(location.origin).catch(() => null);
+        if (!vivant) return;
+        if (j) return void (creationsP = j.creations);
+      }
     })();
     return () => void (vivant = false);
   });

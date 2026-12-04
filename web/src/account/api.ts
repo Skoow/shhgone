@@ -311,8 +311,7 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 
 /**
  * GET /api/account : dates au jour (« 2026-11-14 »). Plus de bannissement : un compte banni est effacé (D42-60).
- * D42-94 : plus de paliers « neuf » ni « confirmé » ; `palier` et `confirme_le`, encore envoyés pour un site
- * plus ancien en cache, ne sont pas lus.
+ * D42-94 : plus de paliers « neuf » ni « confirmé » ; `palier` et `confirme_le` ne sont plus envoyés (4 décembre).
  */
 export type EtatServeur = {
   creeLe: string;

@@ -161,19 +161,16 @@ Fait et poussé : D42-91 (Code d'accès, « Code oublié » = déconnexion puis 
 ### À trancher par le propriétaire
 1. **Taille exacte sur le disque** : le propriétaire veut que rien ne soit gaspillé. Proposé : garder un palier sur le disque (cache la taille réelle si le serveur est saisi ou piraté, gravité haute en confidentialité), mais fin. Pas encore de réponse.
 2. **D42-93, échelle des paliers payants** : tous les 1 Gio, ou 3, 4, 5, 6, 8, 10, 12, 16, 20 Gio. Exige un déploiement en deux temps (d'abord les lecteurs : `reader.rs`, `pure.ts`, serveur, vecteurs ; puis la création) et une page Sécurité corrigée.
-3. **Plus et Pro exemptés de la limite anti-robot** de 5 créations de salon par jour : signalé, non tranché.
-4. **Offre au-dessus de Pro** (« offre ultime ») : évoquée, rien décidé.
-5. **Ancienne mise de côté git** `stash@{0}` (travail du 28 novembre, « Essais lot 3 ») : à jeter (`git stash drop`) ou à reprendre.
+3. **Plus et Pro exemptés de la limite anti-robot** de 5 créations de salon par jour (par connexion) : expliqué au propriétaire le 4 décembre, attend sa réponse.
+4. Offre au-dessus de Pro : pas maintenant (propriétaire, 4 décembre).
 
 ### À coder
 1. **D42-97, décompte à 10 Mo près** (demande du propriétaire : 2,03 Go envoyés = 2,03 Go décomptés) : `OctetsParJeton` = 10 Mio, Plus 10 240 jetons, Pro 30 720, jetons par jour ×10, conversion des passes existants sans perte (comme la migration `jetons * 1024 / 100` de `paiement/base.go`), textes `offers.summary.reserve` (FR, EN ; dit encore « un Go » pour un appel ou une durée de salon) et conditions de vente.
 2. Conversation de salon façon messagerie sur mobile (prochaine grande tâche).
 3. Essai de charge local ; performance de l'accueil.
-4. Retirer plus tard les champs fixes `palier:"confirme"` et `confirme_le:null` de `GET /api/account` (gardés pour un site ancien en cache, D42-94).
-5. `svelte-check` : 4 erreurs de types déjà présentes (`src/pages/PagesApp.svelte`, types Snippet en double), sans effet sur le build.
 
 ### À vérifier
-1. CI de nuit complète : specs UI touchées par D42-91 non lancées en local (capacites, paiement, pages, salons-rejoints) ; `salons-rejoints.spec.ts:133` et `:276` (« Trop d'essais depuis cette connexion », correctif `metaPatient` à confirmer).
+1. CI de nuit du 4 décembre : 1 246 réussis, 1 échec corrigé (cadran Partages resté sur « — » : nouvel essai de la lecture), 2 instables WebKit (`audit-1111:100`, `lock:54`). Revoir la prochaine nuit.
 2. Limites connues gardées : cadran des Go estimé sur l'appareil (un pass jamais lu affiche Gratuit jusqu'à la page d'envoi) ; passkey Face ID du code d'accès qui reste dans le trousseau (WebAuthn ne peut pas l'effacer) ; contre le contournement d'un bannissement, il ne reste que la preuve de travail et les limites par jour.
 
 ### Propriétaire

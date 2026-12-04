@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.stubGlobal("indexedDB", fakeIndexedDB());
   net.destroyShare.mockReset().mockResolvedValue(undefined);
   net.shareStatus.mockReset();
-  net.freeDayToday.mockReset().mockResolvedValue(null);
+  net.freeDayToday.mockReset().mockResolvedValue({ octets: 0, creations: 3 }) // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant;
   copies.length = 0;
   vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), ...net }));
   vi.doMock("../ui/clipboard", () => ({ copyText: async (s: string) => (copies.push(s), "copied") }));

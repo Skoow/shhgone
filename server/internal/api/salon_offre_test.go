@@ -124,7 +124,7 @@ func TestSalonsOffreEchueHTTP(t *testing.T) {
 	e.clk.Add(40 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
-	if et["offre"] != 0.0 || et["palier"] != "confirme" {
+	if et["offre"] != 0.0 {
 		t.Fatal("état sans offre :", et)
 	}
 	k := newKeys()
