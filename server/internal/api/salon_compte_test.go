@@ -82,7 +82,7 @@ func newEnvSalonCompteOffre(t *testing.T, paye bool, offreFixe int) (envSalonCom
 	}
 	if offreFixe != 0 {
 		cc.PassConnu = func([32]byte) (bool, error) { return true, nil }
-		cc.RevoquerPass = func([32]byte) error { return nil }
+		cc.RevoquerPass = func([32]byte) (bool, error) { return false, nil }
 		cc.OffreDuPass = func([32]byte) (int, int64, error) {
 			return offreFixe, e.clk.Now().Truncate(24 * time.Hour).Add(30 * 24 * time.Hour).Unix(), nil
 		}

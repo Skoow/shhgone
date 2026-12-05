@@ -343,7 +343,8 @@ func TestAdminBannirStdin(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errOut := runIn(cfg, s.lien+"\n", "bannir", "-", "--motif", "6")
-	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") || !strings.Contains(out, "compte effacé") {
+	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") || !strings.Contains(out, "compte effacé") ||
+		!strings.Contains(out, "; 0 pass révoqués ;") { // n° 14 du 6 décembre : toujours dit
 		t.Fatal(code, out, errOut)
 	}
 	if strings.Contains(out+errOut, s.lien[strings.IndexByte(s.lien, '#')+2:]) || strings.Contains(out+errOut, s.id) {

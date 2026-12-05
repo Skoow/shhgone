@@ -198,7 +198,7 @@ func bannirCompte(d adminDeps, h *[16]byte, motif uint8) (adminui.Resultat, erro
 	if err != nil {
 		return adminui.Resultat{}, err
 	}
-	return adminui.Resultat{Banni: "compte", Ban: &b.Vue, SalonsFermes: b.SalonsFermes}, nil
+	return adminui.Resultat{Banni: "compte", Ban: &b.Vue, SalonsFermes: b.SalonsFermes, PassRevoques: b.PassRevoques}, nil
 }
 
 // adminBannir : par lien d'invitation d'un salon (traité en octets : seule K_accès_s en est

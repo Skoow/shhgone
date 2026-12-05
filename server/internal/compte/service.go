@@ -47,7 +47,7 @@ type Service struct {
 	// Crochets du paiement (D42-61) : pass connu de paiements.db, révocation d'un pass par son
 	// empreinte. nil (paiement désactivé, tests) : aucun pass rattaché, rien à révoquer.
 	passConnu    func(q [32]byte) (bool, error)
-	revoquerPass func(q [32]byte) error
+	revoquerPass func(q [32]byte) (bool, error)
 	// offreDuPass (D42-86) : offre (0 aucune, 1 Plus, 2 Pro) et prochaine remise à neuf d'un
 	// pass rattaché ; nil (paiement désactivé, tests) : aucun compte n'a d'offre.
 	offreDuPass func(q [32]byte) (int, int64, error)
@@ -83,7 +83,7 @@ type Config struct {
 	// Crochets du paiement (SHH_PAIEMENT=1), nil sinon : pass connu (empreinte Q dans
 	// paiements.db), révocation d'un pass par son empreinte (bannissement, D42-61).
 	PassConnu    func(q [32]byte) (bool, error)
-	RevoquerPass func(q [32]byte) error
+	RevoquerPass func(q [32]byte) (bool, error)
 	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
 	// UTC de sa prochaine remise à neuf mensuelle (paiement.Service.OffreActive) ; (0, 0) sinon.
 	OffreDuPass func(q [32]byte) (int, int64, error)

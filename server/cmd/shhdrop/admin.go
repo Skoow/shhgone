@@ -38,6 +38,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, "usage: shhdrop admin freeze|unfreeze|destroy - (lien lu sur l'entrée standard)|wipe --yes")
 		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (lien de salon sur l'entrée standard ; définitif, compte effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer <commande> (32 caractères hexadécimaux, lus chez le prestataire)")
+		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer-pass <empreinte> | offerts | ventes suspendre|retablir|etat")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
 		return 2
 	}
@@ -274,7 +275,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	}
 	// Pass rattachés au compte (D42-61) : révoqués dans paiements.db, si elle existe (paiement
 	// jamais activé : aucun pass à révoquer).
-	var revoquerPass func(q [32]byte) error
+	var revoquerPass func(q [32]byte) (bool, error)
 	if cp := filepath.Join(dir, "paiements.db"); args[0] == "bannir" {
 		if fi, err := os.Stat(cp); err == nil && fi.Mode().IsRegular() {
 			pdb, err := paiement.OuvrirBase(cp)
@@ -282,7 +283,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 				return fail(err)
 			}
 			defer pdb.Close()
-			revoquerPass = func(q [32]byte) error { return paiement.RevoquerEmpreinteBase(pdb, now, q) }
+			revoquerPass = func(q [32]byte) (bool, error) { return paiement.RevoquerEmpreinteBase(pdb, now, q) }
 		}
 	}
 	cs, err := compte.NewService(compte.Config{DB: cdb, Cles: cles, Limites: limits.New(now), Now: now,
@@ -352,8 +353,14 @@ func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, motif uint8, d
 	if b.SalonsFermes == 1 {
 		pl = "salon fermé"
 	}
-	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %d %s ; compte effacé (%s)\n", b.Vue.ID,
-		b.Vue.Motif, b.SalonsFermes, pl, dir)
+	// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : le nombre de pass
+	// révoqués est toujours dit (0 compris).
+	pp := "pass révoqués"
+	if b.PassRevoques == 1 {
+		pp = "pass révoqué"
+	}
+	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %d %s ; %d %s ; compte effacé (%s)\n", b.Vue.ID,
+		b.Vue.Motif, b.SalonsFermes, pl, b.PassRevoques, pp, dir)
 	return 0
 }
 

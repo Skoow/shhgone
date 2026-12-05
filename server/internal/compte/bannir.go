@@ -43,10 +43,13 @@ type BanVue struct {
 	SalonsFermes int    `json:"salons_fermes"`
 }
 
-// Ban : résultat d'un bannissement (salons fermés, compte effacé).
+// Ban : résultat d'un bannissement (salons fermés, compte effacé). PassRevoques : pass encore
+// actifs rattachés au compte et révoqués par ce bannissement (décision du propriétaire du
+// 6 décembre, campagne d'essais, n° 14 : affiché à l'exploitant).
 type Ban struct {
 	Vue          BanVue
 	SalonsFermes int
+	PassRevoques int
 }
 
 // CompteVue : ce que le fondateur peut savoir d'un compte (créateur d'un salon signalé) :
@@ -179,12 +182,13 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 			return Ban{}, err
 		}
 	}
-	if err := s.revoquerPassDe(h); err != nil {
+	nPass, err := s.revoquerPassDe(h)
+	if err != nil {
 		return Ban{}, err
 	}
 	var l ligneBan
 	var fermees [][32]byte
-	err := s.tx(func(tx *sql.Tx) error {
+	err = s.tx(func(tx *sql.Tx) error {
 		var px []byte
 		if err := tx.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h[:]).Scan(&px); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -225,7 +229,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 		}
 	}
 	s.vider()
-	return Ban{Vue: l.vue(), SalonsFermes: int(l.fermes)}, nil
+	return Ban{Vue: l.vue(), SalonsFermes: int(l.fermes), PassRevoques: nPass}, nil
 }
 
 // bannirPasskeysTx : chaque passkey du compte h (empreinte de l'identifiant, clé publique,

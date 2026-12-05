@@ -103,6 +103,10 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "enveloppes_max")
 	case errors.Is(err, compte.ErrSansPasskey):
 		writeErr(w, http.StatusForbidden, "sans_passkey")
+	case errors.Is(err, compte.ErrPassAutreCompte):
+		// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : un pass rattaché
+		// ne passe jamais à un autre compte.
+		writeErr(w, http.StatusConflict, "pass_autre_compte")
 	case errors.Is(err, compte.ErrPseudoPris):
 		writeErr(w, http.StatusConflict, "pseudo_pris")
 	case errors.Is(err, compte.ErrBusy):

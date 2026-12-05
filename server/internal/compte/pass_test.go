@@ -16,12 +16,12 @@ type paiementTest struct {
 func (b *banc) brancherPaiement() *paiementTest {
 	p := &paiementTest{connus: map[[32]byte]bool{}, revoques: map[[32]byte]int{}}
 	b.s.passConnu = func(q [32]byte) (bool, error) { return p.connus[q], nil }
-	b.s.revoquerPass = func(q [32]byte) error {
+	b.s.revoquerPass = func(q [32]byte) (bool, error) {
 		if p.echec != nil {
-			return p.echec
+			return false, p.echec
 		}
 		p.revoques[q]++
-		return nil
+		return p.revoques[q] == 1, nil
 	}
 	return p
 }
@@ -35,7 +35,7 @@ func (p *paiementTest) nouveau() [32]byte {
 
 // D42-61 : un pass connu du paiement se rattache au compte de la session (empreinte Q seule) ;
 // pass inconnu (ou paiement désactivé) : rien n'est gardé ; un autre compte qui présente le même
-// pass le reprend.
+// pass est refusé (n° 14 du 6 décembre).
 func TestLierPass(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
@@ -57,12 +57,46 @@ func TestLierPass(t *testing.T) {
 		t.Fatal("lien :", n)
 	}
 	h2, j2, _ := b.inscrire(t, "zoe")
-	if err := b.s.LierPass(b.session(t, j2), q); err != nil {
+	// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14 ; OFFRES-11) : un pass
+	// rattaché ne passe jamais à un autre compte (avant : le dernier compte le reprenait).
+	if err := b.s.LierPass(b.session(t, j2), q); !errors.Is(err, ErrPassAutreCompte) {
+		t.Fatal("pass repris par un autre compte :", err)
+	}
+	if err := b.s.LierCommande(b.session(t, j2), q); !errors.Is(err, ErrPassAutreCompte) {
+		t.Fatal("pass repris par une commande d'un autre compte :", err)
+	}
+	if n := lignes(t, b.db, `SELECT count(*) FROM comptes_pass WHERE q=? AND h=?`, q[:], h[:]); n[0] != "1" ||
+		lignes(t, b.db, `SELECT count(*) FROM comptes_pass WHERE h=?`, h2[:])[0] != "0" {
+		t.Fatal("lien déplacé :", n)
+	}
+	if ok, err := b.s.PassRattache(q); !ok || err != nil {
+		t.Fatal("PassRattache :", ok, err)
+	}
+	if ok, err := b.s.PassRattache([32]byte{9}); ok || err != nil {
+		t.Fatal("PassRattache d'un pass libre :", ok, err)
+	}
+}
+
+// OFFRES-11 (cas 2 du constat) : le compte Y qui présente le pass du compte X ne le prend pas ;
+// X banni, le pass est révoqué et le bannissement en donne le nombre.
+func TestBannirSansContournement(t *testing.T) {
+	b := nouveauBanc(t)
+	p := b.brancherPaiement()
+	hX, jX, _ := b.inscrire(t, "lea")
+	_, jY, _ := b.inscrire(t, "zoe")
+	q := p.nouveau()
+	if err := b.s.LierPass(b.session(t, jX), q); err != nil {
 		t.Fatal(err)
 	}
-	if n := lignes(t, b.db, `SELECT count(*) FROM comptes_pass WHERE q=? AND h=?`, q[:], h2[:]); n[0] != "1" ||
-		lignes(t, b.db, `SELECT count(*) FROM comptes_pass`)[0] != "1" {
-		t.Fatal("lien repris :", n)
+	if err := b.s.LierPass(b.session(t, jY), q); !errors.Is(err, ErrPassAutreCompte) {
+		t.Fatal(err)
+	}
+	ban, err := b.s.Bannir(hX, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.revoques[q] != 1 || ban.PassRevoques != 1 {
+		t.Fatal("pass non révoqué au bannissement :", p.revoques, ban.PassRevoques)
 	}
 }
 
@@ -91,7 +125,9 @@ func TestBannirRevoquePass(t *testing.T) {
 		t.Fatal("échec de révocation : quelque chose a changé")
 	}
 	p.echec = nil
-	b.ban(t, h, 6)
+	if ban := b.ban(t, h, 6); ban.PassRevoques != 2 {
+		t.Fatal("nombre de pass révoqués :", ban.PassRevoques)
+	}
 	if p.revoques[q1] != 1 || p.revoques[q2] != 1 || p.revoques[qz] != 0 {
 		t.Fatal("révocations :", p.revoques)
 	}

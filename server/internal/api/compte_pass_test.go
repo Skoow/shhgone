@@ -74,6 +74,10 @@ func TestPassRattacheRevoqueAuBannissement(t *testing.T) {
 	if code, _ := lierPassHTTP(e, autre.session, pz); code != 200 {
 		t.Fatal(code)
 	}
+	// N° 14 du 6 décembre : le pass de « lea » ne passe pas à « zoe » (409), et inversement.
+	if code, body := lierPassHTTP(e, autre.session, p); code != 409 || body != `{"error":"pass_autre_compte"}` {
+		t.Fatal("pass repris par un autre compte :", code, body)
+	}
 	var inconnu paiement.Pass
 	rand.Read(inconnu[:])
 	if code, _ := lierPassHTTP(e, in.session, inconnu); code != 404 {

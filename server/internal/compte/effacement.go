@@ -37,7 +37,7 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	// Pass payés rattachés au compte (D42-61, décision du propriétaire) : révoqués, l'offre est
 	// perdue comme au bannissement ; un échec arrête tout (la personne peut réessayer). Le lien
 	// part ensuite avec le compte (cascade) ; paiements.db ne garde que l'empreinte révoquée.
-	if err := s.revoquerPassDe(c.H); err != nil {
+	if _, err := s.revoquerPassDe(c.H); err != nil {
 		return 0, err
 	}
 	var fermees [][32]byte

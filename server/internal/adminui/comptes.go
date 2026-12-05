@@ -52,7 +52,9 @@ type Resultat struct {
 	Banni        string         `json:"banni,omitempty"`
 	Ban          *compte.BanVue `json:"ban,omitempty"`
 	SalonsFermes int            `json:"salons_fermes,omitempty"`
-	Anciennete   string         `json:"anciennete,omitempty"`
+	// PassRevoques : pass actifs du compte banni révoqués (n° 14 du 6 décembre ; absent : 0).
+	PassRevoques int    `json:"pass_revoques,omitempty"`
+	Anciennete   string `json:"anciennete,omitempty"`
 }
 
 // Agregats : GET /api/accounts : agrégats des comptes, salons vivants créés par un compte.
