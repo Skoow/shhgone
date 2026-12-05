@@ -1555,16 +1555,33 @@ export async function renouveler(h: Duree): Promise<string | null> {
   await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
   const j = x.client.jetonGestion();
   if (!j) return "forbidden";
-  // Réservé à Plus et Pro (D42-64) : un lot de jetons anonymes de ces offres (D42-97 : 10 jetons
-  // de 10 Mo ; le même portefeuille que les appels : les deux offres ont les deux droits), jamais
-  // le pass ni le compte.
+  // Réservé à Plus et Pro (D42-64). Salon d'un compte Plus ou Pro (D42-86) : renouvelé sans
+  // jeton ; on essaie donc d'abord sans, et le serveur répond 402 `offre_requise` AVANT de
+  // consommer la preuve anti-robot. Alors seulement, un lot de jetons anonymes (D42-97 : 10 jetons
+  // de 10 Mo ; le même portefeuille que les appels), jamais le pass ni le compte : aucun jeton
+  // pris au portefeuille pour un salon que le compte paie déjà (ils seraient perdus).
+  const preuve = { altcha: p.payload, hp: "" as const, shown_at: cap.shownAt };
+  try {
+    const r = await api.reglages(net(), j, { renouvelerH: h, preuve });
+    vue.finMs = Date.now() + r.expiresInS * 1000;
+    return null;
+  } catch (e) {
+    if (!(e instanceof api.SalonError)) {
+      j.fill(0);
+      return "reseau";
+    }
+    if (e.code !== "offre_requise") {
+      j.fill(0);
+      return e.code;
+    }
+  }
   const lot = await jetonAppel().catch(() => null);
   if (lot === null) {
     j.fill(0);
     return "offre_requise";
   }
   try {
-    const r = await api.reglages(net(), j, { renouvelerH: h, preuve: { altcha: p.payload, hp: "", shown_at: cap.shownAt }, jetonsAnonymes: lot.jetons });
+    const r = await api.reglages(net(), j, { renouvelerH: h, preuve, jetonsAnonymes: lot.jetons });
     vue.finMs = Date.now() + r.expiresInS * 1000;
     return null;
   } catch (e) {
