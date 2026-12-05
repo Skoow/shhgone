@@ -2077,6 +2077,7 @@ export const en = {
   "account.passkeys.renameName": "Rename {nom}",
   "account.passkeys.name": "Passkey name",
   "account.passkeys.name.hint": "Only visible on your devices (for example “iPhone”).",
+  "account.passkeys.name.max": "35\u00a0characters at most.",
   "account.passkeys.remove": "Remove",
   "account.passkeys.removeName": "Remove {nom}",
   "account.passkeys.remove.confirm": "Remove this passkey? It will no longer open this account.",

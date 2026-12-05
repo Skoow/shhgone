@@ -98,11 +98,11 @@
       {#each liste as a (a.sid)}
         <li class="ligne">
           <div class="lib">
-            <span class="nom"><bdi>{a.nom ?? t("account.devices.unnamed")}</bdi>{#if a.courante}<span class="puce">{t("account.devices.this")}</span>{/if}</span>
+            <span class="nom"><bdi>{a.nom || t("account.devices.unnamed")}</bdi>{#if a.courante}<span class="puce">{t("account.devices.this")}</span>{/if}</span>
             <span class="val">{t("account.devices.added", { mois: mois(a.ajoutee) })}</span>
           </div>
           {#if !a.courante}
-            <Button variant="secondary" dense busy={enCours === a.sid} disabled={enCours !== null && enCours !== a.sid} aria-label={t("account.devices.logoutName", { nom: a.nom ?? t("account.devices.unnamed") })} onpress={() => fermer(a)}>{t("account.devices.logout")}</Button>
+            <Button variant="secondary" dense busy={enCours === a.sid} disabled={enCours !== null && enCours !== a.sid} aria-label={t("account.devices.logoutName", { nom: a.nom || t("account.devices.unnamed") })} onpress={() => fermer(a)}>{t("account.devices.logout")}</Button>
           {/if}
         </li>
       {/each}

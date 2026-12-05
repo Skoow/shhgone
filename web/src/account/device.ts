@@ -27,6 +27,15 @@ export function nomAppareil(ua: string): string {
   return `${nav} · ${sorte}`;
 }
 
+/**
+ * Nom d'appareil ou de passkey sans caractères de contrôle ni d'inversion de sens (campagne
+ * d'essais du 6 décembre, COMPTE-9 : un U+202E retournait l'affichage du nom), espaces au bord
+ * retirées. Appliqué avant le scellement et à la lecture (noms déjà gardés).
+ */
+export function nettoyerNom(nom: string): string {
+  return nom.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "").trim();
+}
+
 function tronquer(nom: string): Bytes {
   let out = new Uint8Array(0);
   for (const ch of nom) {
@@ -39,7 +48,7 @@ function tronquer(nom: string): Bytes {
 
 /** `iv` : tests (vecteurs communs) seulement ; tiré au hasard sinon. */
 export async function scellerEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, nom: string, iv: Bytes = crypto.getRandomValues(new Uint8Array(12))): Promise<Bytes> {
-  const n = tronquer(nom);
+  const n = tronquer(nettoyerNom(nom));
   const clair = new Uint8Array(CLAIR);
   clair[0] = n.length;
   clair.set(n, 1);
@@ -54,7 +63,7 @@ export async function ouvrirEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: e.slice(0, 12), additionalData: await ad(h, lien) }, cle, e.slice(12)));
     const n = pt[0]!;
     if (n > NOM_MAX || !pt.subarray(1 + n).every((x) => x === 0)) return null;
-    return new TextDecoder("utf-8", { fatal: true }).decode(pt.subarray(1, 1 + n));
+    return nettoyerNom(new TextDecoder("utf-8", { fatal: true }).decode(pt.subarray(1, 1 + n)));
   } catch {
     return null;
   }

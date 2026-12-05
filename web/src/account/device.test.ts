@@ -2,7 +2,7 @@
 // par K_etiquette en 64 octets fixes ; le serveur ne le voit jamais en clair.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ETIQUETTE_LEN, estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { ETIQUETTE_LEN, estMobile, lienPasskey, lienSession, nettoyerNom, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 
 const key = () => crypto.subtle.importKey("raw", new Uint8Array(32).fill(9), "AES-GCM", false, ["encrypt", "decrypt"]);
 const H = new Uint8Array(16).fill(1);
@@ -57,6 +57,13 @@ describe("étiquette chiffrée", () => {
       expect(out).toBe(nom.length > 17 && nom.startsWith("é") ? "é".repeat(17) : nom); // 35 octets au plus, coupé sur un caractère
       expect(new TextDecoder().decode(e)).not.toContain("Firefox");
     }
+  });
+
+  // COMPTE-9 (6 décembre) : contrôles et inversions de sens retirés, au scellement et à la lecture.
+  it("nom nettoyé : ni contrôle ni inversion de sens", async () => {
+    const k = await key();
+    expect(nettoyerNom(" iPad\u202Etxt.exe\u0007 ")).toBe("iPadtxt.exe");
+    expect(await ouvrirEtiquette(k, H, L, await scellerEtiquette(k, H, L, "\u2067Mon\u200F iPhone\u2069"))).toBe("Mon iPhone");
   });
 
   it("autre h, octet changé ou mauvaise taille : null", async () => {

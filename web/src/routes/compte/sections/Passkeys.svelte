@@ -61,7 +61,9 @@
     }),
   );
 
-  const nomDe = (p: PasskeyVue) => p.nom ?? t("account.passkeys.unnamed");
+  // Nom vide (effacé au renommage) : « Passkey sans nom », à l'écran et dans les libellés des
+  // boutons (campagne d'essais du 6 décembre, COMPTE-9, proposition B).
+  const nomDe = (p: PasskeyVue) => (p.nom?.trim() ? p.nom : t("account.passkeys.unnamed"));
   const sansSync = $derived(liste !== null && liste.length > 0 && liste.every((p) => !p.synchronisable));
 
   function montrer(e: unknown) {
@@ -183,7 +185,7 @@
             </span>
             {#if renomme === p.id}
               <form class="form" novalidate onsubmit={(e) => e.preventDefault()}>
-                <TextField label={t("account.passkeys.name")} maxlength={35} bind:value={nouveauNom} />
+                <TextField label={t("account.passkeys.name")} hint={t("account.passkeys.name.max")} maxlength={35} bind:value={nouveauNom} />
                 <div class="actions">
                   <Button type="submit" dense onpress={() => enregistrerNom(p.id)}>{t("account.profile.save")}</Button>
                   <Button variant="ghost" dense onpress={() => void (renomme = null)}>{t("common.cancel")}</Button>
@@ -220,7 +222,7 @@
   {:else if ajout === "pret"}
     <form class="form" novalidate onsubmit={(e) => e.preventDefault()}>
       {#if cible === "hybride"}<IndiceQr />{/if}
-      <TextField label={t("account.passkeys.name")} hint={t("account.passkeys.name.hint")} maxlength={35} bind:value={nom} bind:el={elNom} />
+      <TextField label={t("account.passkeys.name")} hint={`${t("account.passkeys.name.hint")} ${t("account.passkeys.name.max")}`} maxlength={35} bind:value={nom} bind:el={elNom} />
       <div class="actions">
         <Button type="submit" onpress={creer}>{t("account.passkeys.create")}</Button>
         <Button variant="ghost" onpress={() => void (ajout = "ferme")}>{t("common.cancel")}</Button>
