@@ -47,7 +47,7 @@
   // propriétaire du 6 décembre, campagne d'essais, n° 24). Le nouveau profil part chiffré dans le
   // groupe (S.changerPseudo, S.choisirAvatar), comme à l'entrée ; chacun voit « X s'appelle
   // maintenant Y ». Avec un compte, le salon porte le pseudo du compte : il se change dans le
-  // profil (décision n° 13, 3 changements par an), pas ici.
+  // profil (décision n° 13, 3 changements sur 12 mois glissants), pas ici.
   const connecte = $derived(vue.connexion === "ouvert");
   const pseudoCompte = __COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose();
   let photo = $state<Uint8Array | null>(S.maPhoto());

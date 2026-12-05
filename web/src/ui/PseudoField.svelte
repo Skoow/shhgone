@@ -5,7 +5,7 @@
   // (ui/regles-pseudo.ts, mêmes règles que le moteur ; liste découpée le 2 décembre), puis
   // « Disponible » (vérifiée par `verifier` 400 ms après la dernière frappe, seulement quand les
   // deux premières sont tenues : aucune requête pour un pseudo déjà refusé ici), et en
-  // information non bloquante « 3 changements par an au plus ». Chaque règle a sa coche verte ou
+  // information non bloquante « 3 changements sur 12 mois au plus ». Chaque règle a sa coche verte ou
   // sa croix rouge ET son état dit en texte (lecteurs d'écran) ; avant toute frappe, rien n'est
   // coché ni barré.
   // Dans le champ, à droite, un petit carré : coche blanche sur fond vert quand le pseudo est
@@ -43,7 +43,7 @@
     el?: HTMLInputElement | undefined;
     relance?: number;
     autocomplete?: "nickname" | "username";
-    /** Ligne « Vu par les membres de vos salons. 3 changements par an au plus. » : dans les
+    /** Ligne « Vu par les membres de vos salons. Corrections libres […], puis 3 changements sur 12 mois au plus. » : dans les
      *  paramètres seulement ; à l'inscription elle n'est pas montrée (demande du propriétaire, 1er décembre). */
     info?: boolean;
   };

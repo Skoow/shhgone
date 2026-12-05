@@ -40,7 +40,7 @@
   });
   const erreur = $derived(errCompte || (essaye || pseudo.length > 0 ? ("code" in verdict ? t(`salon.pseudo.err.${verdict.code}`) : "") : ""));
   // Avec un compte et son vrai pseudo (un seul pseudo) : le salon
-  // prend le pseudo du compte, non modifiable ici ; il se change dans le profil (3 fois par an).
+  // prend le pseudo du compte, non modifiable ici ; il se change dans le profil (3 changements sur 12 mois glissants).
   // Pseudo du compte déjà pris dans ce salon (course rare, `refuse`) : le champ se libère.
   const fige = __COMPTES__ && !refuse && untrack(() => pseudoPropose()) !== "";
   let envoi = false;

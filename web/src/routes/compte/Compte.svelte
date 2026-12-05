@@ -10,7 +10,7 @@
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
   // Pseudo obligatoire, unique parmi les comptes : règle du salon sur l'appareil, puis
-  // « Disponible » / « Ce pseudo n'est pas disponible » ; « Enregistrer » (3 fois par an au plus).
+  // « Disponible » / « Ce pseudo n'est pas disponible » ; « Enregistrer » (3 changements sur 12 mois glissants au plus, après 24 h de corrections libres).
   // 2 décembre (D42-65) : le pseudo s'affiche en texte, avec un crayon « Modifier le pseudo » ;
   // seul ce crayon ouvre l'édition (champ, règles, « Enregistrer », « Annuler »). Plus de section
   // Confidentialité (pseudo et photo toujours proposés dans les salons, « Rester connecté »
