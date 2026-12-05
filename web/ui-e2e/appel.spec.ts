@@ -214,13 +214,18 @@ async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { or
   return { lien, mdp };
 }
 
-/** Demandes d'identifiants du relais de la page : jeton anonyme présenté ? demande gratuite ? */
-function suivreDemandes(pages: [string, Page][]): { qui: string; jeton: boolean; gratuit: boolean }[] {
-  const demandes: { qui: string; jeton: boolean; gratuit: boolean }[] = [];
+/** Demandes d'identifiants du relais de la page : jeton d'appel présenté ? demande gratuite ? sonde (n'ouvre rien) ? */
+function suivreDemandes(pages: [string, Page][]): { qui: string; jeton: boolean; gratuit: boolean; sonde: boolean }[] {
+  const demandes: { qui: string; jeton: boolean; gratuit: boolean; sonde: boolean }[] = [];
   for (const [qui, p] of pages)
     p.on("request", (q) => {
       if (new URL(q.url()).pathname === "/api/rooms/call")
-        demandes.push({ qui, jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? ""), gratuit: q.postData() === '{"gratuit":true}' });
+        demandes.push({
+          qui,
+          jeton: /^PrivateToken token=[A-Za-z0-9_-]{472}$/.test(q.headers()["authorization"] ?? ""),
+          gratuit: q.postData() === '{"gratuit":true}',
+          sonde: q.postData() === '{"gratuit":true,"sonde":true}',
+        });
     });
   return demandes;
 }
@@ -283,8 +288,9 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     await expect(sonnerie).toContainText("Appel vidéo entrant");
     await expect(c.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
     await expect(c.page.locator("[data-sonnerie]")).toHaveCount(0);
-    // A : une demande sans rien (aucun droit payant encore, 402), puis la même avec un jeton anonyme.
-    expect(demandes).toEqual([{ qui: "A", jeton: false, gratuit: false }, { qui: "A", jeton: true, gratuit: false }]);
+    // A : une demande sans rien (aucun droit payant encore, 402), puis la même avec UN jeton d'appel
+    // (campagne d'essais n° 30).
+    expect(demandes).toEqual([{ qui: "A", jeton: false, gratuit: false, sonde: false }, { qui: "A", jeton: true, gratuit: false, sonde: false }]);
     expect(await axe(b.page)).toEqual([]);
     await capture(b.page, "appel-sonnerie");
     await capture(c.page, "appel-bandeau");
@@ -314,7 +320,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
       await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(2, { timeout: 90_000 });
     }
     // Chacun prend son propre droit payant (un jeton par siège), jamais de demande gratuite.
-    for (const qui of ["B", "C"]) expect(demandes.filter((d) => d.qui === qui)).toEqual([{ qui, jeton: false, gratuit: false }, { qui, jeton: true, gratuit: false }]);
+    for (const qui of ["B", "C"]) expect(demandes.filter((d) => d.qui === qui)).toEqual([{ qui, jeton: false, gratuit: false, sonde: false }, { qui, jeton: true, gratuit: false, sonde: false }]);
     // Écran d'appel plein écran : nombre de participants, durée, pas de temps restant (payant).
     await expect(appel(page)).toBeInViewport();
     await expect(appel(page).locator("[data-appel-nb]")).toHaveText("3\u202fdans l'appel");
@@ -383,7 +389,9 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
 
 // D42-66 : appel gratuit. A (pass Pro) appelle ; B, sans pass, rejoint en gratuit : temps restant
 // affiché, coupé à 2 min (compté par le serveur), message et décompte de 30 min, boutons
-// inactifs ; A reste dans l'appel. B ne présente jamais de jeton : {} (402) puis {"gratuit":true}.
+// inactifs ; A reste dans l'appel et lit pourquoi B est parti (APPELS-10). B ne présente jamais
+// de jeton : {} (402), la sonde (n'ouvre rien), puis {"gratuit":true} (la fenêtre part au
+// décroché, n° 8).
 test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de l'attente", async ({ page, context, shh, browser }, info) => {
   const r = randomBytes(4).toString("hex");
   await espionner(context);
@@ -404,8 +412,9 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
     await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
     expect(demandes.filter((d) => d.qui === "B")).toEqual([
-      { qui: "B", jeton: false, gratuit: false },
-      { qui: "B", jeton: false, gratuit: true },
+      { qui: "B", jeton: false, gratuit: false, sonde: false },
+      { qui: "B", jeton: false, gratuit: false, sonde: true },
+      { qui: "B", jeton: false, gratuit: true, sonde: false },
     ]);
     await expect(appel(b.page).locator("[data-appel-reste]")).toContainText(/Appel gratuit\s*: encore 1:[0-5]\d/u);
     await expect(appel(page).locator("[data-appel-reste]")).toHaveCount(0);
@@ -435,14 +444,21 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     await expect(attente).toContainText(/Prochain appel gratuit dans ce salon dans (29|30):\d\d/u);
     await expect(attente.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/pricing");
     await expect(appel(page)).toBeVisible();
+    await expect(appel(page).locator("[data-appel-depart]")).toContainText("fin de son appel gratuit", { timeout: 30_000 });
     await expect(tuiles(page)).toHaveCount(1, { timeout: 30_000 });
+    // Seul : le raccroché dans une minute est annoncé (n° 29).
+    await expect(appel(page).locator("[data-appel-seul]")).toContainText("il se terminera dans");
     // Pendant l'attente : rejoindre est inactif pour B.
     await expect(b.page.getByText("Appel en cours (1)")).toBeVisible({ timeout: 30_000 });
     await expect(bouton(b.page, "Rejoindre")).toBeDisabled();
     expect(await axe(b.page)).toEqual([]);
     await capture(b.page, "appel-attente");
     await bouton(page, "Raccrocher").click();
-    await expect(bouton(b.page, "Appel audio")).toBeDisabled({ timeout: 30_000 });
+    // Inactif par aria-disabled : touché, il dit pourquoi (APPELS-5, MOBILE-19).
+    await expect(bouton(b.page, "Appel audio")).toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await bouton(b.page, "Appel audio").click();
+    await expect(b.page.locator("[data-appels-avis]")).toContainText("Prochain appel gratuit dans ce salon");
+    await expect(appel(b.page)).toHaveCount(0);
     expect(b.erreurs).toEqual([]);
   } finally {
     await b.ctx.close();

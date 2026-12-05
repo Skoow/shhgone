@@ -56,7 +56,7 @@ test("Gratuit : deux cadrans (Go du jour, D42-104, salons ouverts), pastilles, c
   await expect(val(page, "duree")).toHaveText(/^24\sh$/u);
   await expect(val(page, "ouvertures")).toHaveText("10");
   await expect(val(page, "places")).toHaveText("4");
-  await expect(val(page, "appels")).toHaveText(/^2\smin par appel, puis 30\smin d'attente$/u);
+  await expect(val(page, "appels")).toHaveText(/^2\smin par salon, partagées, puis 30\smin d'attente après leur fin$/u);
   const sec = page.locator('section[aria-labelledby="sec-capacites"]');
   await expect(sec).not.toContainText(/Données du jour|salons du mois|nouveaux salons/iu);
   await expect(page.locator("[data-cap-cmp]")).toHaveCount(0); // plus de comparatif (5 décembre)
@@ -103,7 +103,7 @@ test("Pro (accès offert) : cadran des Go estimés sur l'appareil et salons ouve
   await expect(val(page, "ouvertures")).toHaveText("10");
   // OFFRES-20 (campagne d'essais du 6 décembre) : 20 places par salon pour toutes les offres (SALONS).
   await expect(val(page, "places")).toHaveText("20");
-  await expect(val(page, "appels")).toHaveText("Sans limite");
+  await expect(val(page, "appels")).toHaveText(/^Sans limite de durée, dans 20\ssalons par jour$/u); // campagne d'essais n° 30
   await expect(page.locator("[data-cap-go-note]")).toHaveText("Go restants estimés sur cet appareil.");
   expect(statut).toEqual([]); // jamais d'état du pass demandé depuis la page Compte
   expect(await axe(page)).toEqual([]);

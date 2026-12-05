@@ -24,8 +24,10 @@ test("Offres, paiement activé sans prestataire : « Bientôt » partout, bouton
   const co = page.locator("[data-checkout]");
   // Appels des salons : Plus et Pro « Inclus », réservés à ces offres, sans
   // « bientôt » ; Gratuit « Non inclus ».
-  for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Sans limite"); // appels gratuits limités à 2 min (D42-66)
-  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par appel"); // D42-104
+  // Appels gratuits limités à 2 min par salon (D42-66, APPELS-6) ; Plus et Pro : 5 ou 20 salons par jour (n° 30).
+  await expect(co.locator('td[data-calls="plus"]')).toHaveText("Sans limite de durée, dans 5\u202fsalons par jour");
+  await expect(co.locator('td[data-calls="pro"]')).toHaveText("Sans limite de durée, dans 20\u202fsalons par jour");
+  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par salon"); // D42-104
   await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels");
   // D42-52 : Plus et Pro portent « Bientôt » (pas Gratuit).
   await expect(co.locator('[data-tier="plus"] [data-soon], [data-tier="pro"] [data-soon]')).toHaveText(["Bientôt", "Bientôt"]);
