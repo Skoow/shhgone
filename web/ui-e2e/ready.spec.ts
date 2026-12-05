@@ -132,13 +132,15 @@ test.describe("fr-FR", () => {
     const sheet = page.getByRole("dialog", { name: "Partager le lien" });
     await sheet.getByRole("button", { name: "Envoyer vers une app" }).click();
     expect(await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared)).toEqual([{ text: link }]);
-    // QR : le lien seul, jamais le mot de passe (point 17, 4 décembre) ; le lien et le mot de
-    // passe sont écrits au-dessus, dans cet ordre.
+    // QR : le lien seul, jamais le mot de passe (point 17, 4 décembre) ; le texte au-dessus ne
+    // porte que le lien (décision du propriétaire du 6 décembre, campagne d'essais : le lien et
+    // le mot de passe se donnent toujours séparément).
     await sheet.getByRole("button", { name: "Afficher le QR code" }).click();
     const qr = sheet.getByRole("img", { name: "QR code du lien" });
     await expect(qr).toBeVisible();
     expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(link).d);
-    await expect(sheet.locator("[data-qr-textes] dd")).toHaveText([link, password]);
+    await expect(sheet.locator("[data-qr-textes] dd")).toHaveText([link]);
+    await expect(sheet.getByText(password, { exact: true })).toHaveCount(0);
     await expect(sheet.getByText("Le QR code ne contient que le lien. Le mot de passe se donne à part.")).toBeVisible();
     await sheet.getByRole("button", { name: "Copier le lien", exact: true }).click();
     await expect(page.locator("input[type=email]")).toHaveCount(0);

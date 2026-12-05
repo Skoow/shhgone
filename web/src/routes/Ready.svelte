@@ -405,16 +405,13 @@
       {#if copyNote}<p class="note" role="status">{copyNote}</p>{/if}
     </div>
     {#if qrShown}
-      <!-- Le QR code ne porte que le lien, jamais le mot de passe (demande du propriétaire du
-           4 décembre, point 17) : sinon le conseil « deux moyens différents » ne sert plus à rien.
-           Ordre : le lien, le mot de passe, puis le QR code dessous. -->
+      <!-- Le texte au-dessus du QR code et le QR code ne portent que le lien, jamais le mot de
+           passe (demande du propriétaire du 4 décembre, point 17 ; décision du propriétaire du
+           6 décembre, campagne d'essais : le lien et le mot de passe se donnent toujours
+           séparément). Ordre : le lien, puis le QR code dessous. -->
       <dl class="qr-txt" data-qr-textes>
         <dt>{t("ready.link.label")}</dt>
         <dd class="val" translate="no">{result.link}</dd>
-        {#if result.password !== null}
-          <dt>{t("ready.pw.title")}</dt>
-          <dd class="val" translate="no" data-qr-mdp>{result.password}</dd>
-        {/if}
       </dl>
       <figure class="qr">
         <QrCode text={result.link} label={t("ready.qr.alt.link")} />
