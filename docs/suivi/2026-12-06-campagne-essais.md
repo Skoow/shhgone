@@ -87,3 +87,8 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **SM-3, proposition 2 non faite** (seau à part côté serveur pour la création des pièces) : la proposition 1 (attente de `Retry-After` sur place) suffit ; l'envoi garde au plus deux pièces en vol (une par voie, petites et grosses, SM-8), au lieu d'une seule, ce que le serveur admet par connexion.
 - **SM-14, vidéos** : la visionneuse (décision n° 26) ne montre que les photos ; les vidéos restent lues dans la bulle.
 - **Décision 9 et visionneuse** : « Précédent » qui ferme d'abord la visionneuse relève de la zone téléphone ; la visionneuse est un `<dialog>` marqué `data-visionneuse`, fermé par Échap, la croix ou un glissé vers le bas.
+
+## Confirmations du propriétaire (6 décembre, après les premières corrections)
+
+- **Pseudo dans un salon avec un compte** : non modifiable dans le salon (c'est celui du compte, limité à 3 changements sur 12 mois) ; la photo, elle, se change. Sans compte : pseudo et photo modifiables. Validé.
+- **ENVOI-9** : « 2 Go » vaut 2 Go de fichiers à 64 Ko près par fichier (au plus 0,6 %), empaquetage indépendant de l'étape 2 du sans bourrage. Validé.
