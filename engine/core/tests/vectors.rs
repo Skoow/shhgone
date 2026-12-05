@@ -792,7 +792,7 @@ fn element_cases() {
     use shhdrop_core::elements::{ElementSealer, Piece};
     let v = vectors();
     let cases = v["element"].as_array().unwrap();
-    let (mut ok, mut refused, mut not_applicable) = (0, 0, 0);
+    let (mut ok, mut refused, mut not_applicable, mut superseded) = (0, 0, 0, 0);
     for c in cases {
         let (Some(size), Some(first)) = (c["size"].as_u64(), c["first"].as_u64()) else {
             // `first` −1 ou 1.5 : impossible en u64.
@@ -800,6 +800,15 @@ fn element_cases() {
             not_applicable += 1;
             continue;
         };
+        // Empaquetage contigu (décision du propriétaire du 6 décembre, campagne d'essais,
+        // n° 23) : ces places sont désormais acceptées ; leurs plages sont dans
+        // v8-empaquetage.json (tests/empaquetage.rs).
+        if c["error"] == "place_invalide" {
+            let el = block_on(ElementSealer::new(&platform(1), size, first)).unwrap();
+            assert!(el.pieces().len() >= 2, "{c}");
+            superseded += 1;
+            continue;
+        }
         // Aléa rejoué : un refus ne tire rien (au-delà des tirages, l'aléa échoue).
         let draws = c["random"]
             .as_array()
@@ -831,9 +840,10 @@ fn element_cases() {
             (got, _) => panic!("{c} : obtenu {:?}", got.map(|e| e.pieces().to_vec())),
         }
     }
-    assert_eq!(ok + refused + not_applicable, cases.len());
-    assert!(ok >= 10 && refused >= 5, "{ok} {refused}");
+    assert_eq!(ok + refused + not_applicable + superseded, cases.len());
+    assert!(ok >= 10 && refused >= 2, "{ok} {refused}");
     assert_eq!(not_applicable, 2);
+    assert_eq!(superseded, 3);
 }
 
 /// Entrées de `sealFinal` d'un cas (`manifest`, ou `share.items`).

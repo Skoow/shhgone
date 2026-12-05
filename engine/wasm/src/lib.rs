@@ -1223,6 +1223,14 @@ pub fn segments_needed(sizes: Vec<f64>) -> core::result::Result<f64, JsValue> {
     sized(elements::segments_needed(&sizes))
 }
 
+/// Morceaux d'une liste de fichiers empaquetés bout à bout (campagne d'essais n° 23) :
+/// la liste tient dans une formule si le résultat est au plus ses morceaux de données.
+#[wasm_bindgen(js_name = chunksNeeded)]
+pub fn chunks_needed(sizes: Vec<f64>) -> core::result::Result<f64, JsValue> {
+    let sizes: Vec<u64> = sizes.into_iter().map(n64).collect();
+    sized(elements::chunks_needed(&sizes))
+}
+
 /// Scelleur d'un élément (clé neuve) : l'hôte lit `range(j)` du fichier et le passe à
 /// `piece(j, octets)`. Sa graine k ne sort jamais du moteur : `sealFinal` la retrouve par
 /// `id`, tant que le scelleur existe (`free()` l'oublie).

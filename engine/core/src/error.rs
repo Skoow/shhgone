@@ -45,9 +45,6 @@ pub enum Error {
     TropGros,
     /// Droits de création inconnus, « coffre » sans durée valide, ou durée hors « coffre ».
     DroitsInvalides,
-    /// `elementSealer` : petit élément à cheval sur deux segments, ou élément d'un segment ou plus
-    /// hors d'une frontière de segment.
-    PlaceInvalide,
     /// Pièce demandée qui n'existe pas (indice hors de `pieces`).
     SegmentInvalide,
     /// Pièce déjà chiffrée une fois : jamais deux chiffrements sous la même clé et le même nonce.
@@ -113,7 +110,6 @@ impl Error {
             Error::TailleNonSure => "taille_invalide",
             Error::TropGros => "trop_gros",
             Error::DroitsInvalides => "droits_invalides",
-            Error::PlaceInvalide => "place_invalide",
             Error::SegmentInvalide => "segment_invalide",
             Error::SegmentDejaProduit => "segment_deja_produit",
             Error::LectureIncomplete => "lecture_incomplete",
@@ -182,7 +178,6 @@ mod tests {
         assert_eq!(Error::TailleNonSure.to_string(), "taille_invalide");
         assert_eq!(Error::TropGros.to_string(), "trop_gros");
         assert_eq!(Error::DroitsInvalides.to_string(), "droits_invalides");
-        assert_eq!(Error::PlaceInvalide.to_string(), "place_invalide");
         assert_eq!(Error::SegmentInvalide.to_string(), "segment_invalide");
         assert_eq!(
             Error::SegmentDejaProduit.to_string(),

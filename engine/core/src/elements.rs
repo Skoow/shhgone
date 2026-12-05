@@ -3,8 +3,10 @@
 //!
 //! - chaque élément est chiffré sous sa propre clé K_élément = HKDF(k, « shhdrop/v2/element »),
 //!   k = 32 octets de l'aléa de la plateforme, données authentifiées « shhdrop/v2/element-ad » ;
-//! - un élément d'un segment ou plus part d'une frontière de segment ; les petits sont
-//!   empaquetés par morceaux dans des segments partagés, sans déborder du leur ;
+//! - chaque élément occupe ⌈taille / 64 Kio⌉ morceaux consécutifs, à toute place dans les
+//!   données de la formule, à cheval sur des segments s'il le faut (empaquetage contigu,
+//!   décision du propriétaire du 6 décembre, campagne d'essais, n° 23 ; avant, un élément d'un
+//!   segment ou plus partait d'une frontière de segment) ;
 //! - le morceau `g` du paquet est chiffré sous nonce(g, faux), comme le paquet v2 (§29.3) ;
 //! - au clic, le manifeste (graines des seuls éléments gardés) est chiffré sous K_contenu dans
 //!   le dernier morceau du palier final (nonce(B − 1, vrai), AD = en-tête « SHH2 »).
@@ -82,8 +84,8 @@ pub fn chunks_for(size: u64) -> Result<u64> {
     Ok(safe(size)?.div_ceil(CHUNK64))
 }
 
-/// Petit élément : moins d'un segment ; empaqueté avec d'autres dans un segment
-/// partagé, sans déborder de son segment.
+/// Petit élément : moins d'un segment. Seul usage depuis l'empaquetage contigu : l'hôte peut en
+/// envoyer deux à la fois (un grand élément part seul).
 pub fn is_small(size: u64) -> bool {
     size > 0 && size < SEG_PLAIN
 }
@@ -95,8 +97,21 @@ pub fn footprint_for(size: u64) -> Result<u64> {
     chunks_for(size)
 }
 
-/// Segments d'une liste de fichiers, empaquetage compris (estimation de la place). Les sommes
-/// saturent (au-delà de 2^64 segments, la borne « trop gros » est dépassée de toute façon).
+/// Morceaux d'une liste de fichiers empaquetés bout à bout (décision du propriétaire du
+/// 6 décembre, campagne d'essais, n° 23) : Σ ⌈taille / 64 Kio⌉. La liste tient dans une formule
+/// si le résultat est au plus `data_chunks(palier)` : 2, 10 ou 20 Gio de fichiers quel que soit
+/// leur nombre, à 64 Kio près par fichier. La somme sature (la borne est dépassée de toute façon).
+pub fn chunks_needed(sizes: &[u64]) -> Result<u64> {
+    let mut n = 0u64;
+    for &s in sizes {
+        n = n.saturating_add(chunks_for(s)?);
+    }
+    Ok(n)
+}
+
+/// Segments d'une liste de fichiers avec l'**ancien** empaquetage (grands éléments alignés sur
+/// un segment, avant le 6 décembre) : gardé pour les vecteurs figés `v2.json`, plus utilisé pour
+/// la place (voir [`chunks_needed`]). Les sommes saturent.
 pub fn segments_needed(sizes: &[u64]) -> Result<u64> {
     let (mut big, mut small) = (0u64, 0u64);
     for &n in sizes {
@@ -144,9 +159,8 @@ pub fn check_text(raw: &[u8]) -> Result<()> {
 }
 
 impl<P: Platform> ElementSealer<P> {
-    /// Prépare un élément de `size` octets placé au morceau `first` (frontière de segment pour
-    /// un élément d'un segment ou plus ; dans un seul segment pour un petit). Places vérifiées
-    /// avant tout tirage ; graine neuve à chaque appel : un nouvel essai ou une nouvelle place
+    /// Prépare un élément de `size` octets placé au morceau `first`, n'importe où dans les
+    /// données (empaquetage contigu, campagne d'essais n° 23). Place vérifiée avant tout tirage ; graine neuve à chaque appel : un nouvel essai ou une nouvelle place
     /// ne réutilise jamais un nonce sous une clé.
     pub async fn new(p: &Rc<P>, size: u64, first: u64) -> Result<Self> {
         Self::new_palier(p, size, first, Palier::Gratuit).await
@@ -159,14 +173,6 @@ impl<P: Platform> ElementSealer<P> {
             .checked_add(n)
             .filter(|&e| e <= data_chunks(palier))
             .ok_or(Error::TropGros)?;
-        let placed = if is_small(size) {
-            first / SEG == (end - 1) / SEG
-        } else {
-            first.is_multiple_of(SEG)
-        };
-        if !placed {
-            return Err(Error::PlaceInvalide);
-        }
         // Bornes : end ≤ data_chunks(Pro) = 327 680, donc segments et morceaux tiennent en u32.
         let mut pieces = Vec::new();
         let mut a = first;

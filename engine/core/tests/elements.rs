@@ -11,7 +11,7 @@ mod support;
 use core::cell::{Cell, RefCell};
 use shhdrop_core::elements::{
     DATA_CHUNKS, DATA_SEGMENTS, ELEMENT_AD, ElementSealer, FinalEntry, FinalKind, Piece, SEG_PLAIN,
-    chunks_for, footprint_for, is_small, reservation_for, seal_final, segments_for,
+    chunks_for, chunks_needed, footprint_for, is_small, reservation_for, seal_final, segments_for,
     segments_needed,
 };
 use shhdrop_core::envelope::{ContentKeys, content_keys, new_seed};
@@ -609,8 +609,6 @@ fn empaquetage_petits_elements_et_grand_sur_sa_frontiere() {
         .collect();
     assert_eq!(fp, [67, 97, 128, 134]);
     let p = platform(14);
-    assert_eq!(sealer(&p, 2 * C, 63).err(), Some(Error::PlaceInvalide));
-    assert_eq!(sealer(&p, sp, 1).err(), Some(Error::PlaceInvalide));
     let a = pseudo(100_000, 11); // morceaux 0-1
     let gone = pseudo(150_000, 12); // morceaux 2-4, retiré
     let c = pseudo(10, 13); // morceau 5
@@ -659,6 +657,82 @@ fn empaquetage_petits_elements_et_grand_sur_sa_frontiere() {
         &[
             file("a", a.len() as u64, 0, *ea.k()),
             file("b", 10, 1, *ec.k()),
+        ],
+        &keys(&p),
+        None,
+        None,
+    ));
+    assert_eq!(err.err(), Some(Error::Chevauchement));
+}
+
+/// Empaquetage contigu (décision du propriétaire du 6 décembre, campagne d'essais, n° 23) : un
+/// élément, petit ou grand, se place à tout morceau et peut chevaucher des segments ; une pièce
+/// par segment touché ; le paquet se relit à l'identique.
+#[test]
+fn empaquetage_contigu_a_cheval_sur_des_segments() {
+    let sp = SEG_PLAIN;
+    let p = platform(16);
+    // Places autrefois refusées (« place_invalide ») : acceptées, une pièce par segment touché.
+    let pieces = |size, first| sealer(&p, size, first).unwrap().pieces().to_vec();
+    let pc = |seg, from, chunks| Piece { seg, from, chunks };
+    assert_eq!(pieces(2 * C, 63), [pc(0, 63, 1), pc(1, 0, 1)]);
+    assert_eq!(pieces(sp, 1), [pc(0, 1, 63), pc(1, 0, 1)]);
+    assert_eq!(pieces(sp, 32), [pc(0, 32, 32), pc(1, 0, 32)]);
+    assert_eq!(
+        pieces(2 * sp + 1, 10),
+        [pc(0, 10, 54), pc(1, 0, 64), pc(2, 0, 11)]
+    );
+    // 200 photos de 8 493 466 octets (130 morceaux chacune) : 26 000 morceaux, sous 2 Gio ;
+    // l'ancien empaquetage en voulait 600 segments (plus que les 512 du gratuit).
+    let photo = 8_493_466u64;
+    assert_eq!(chunks_needed(&[photo; 200]), Ok(26_000));
+    assert!(chunks_needed(&[photo; 200]).unwrap() <= DATA_CHUNKS);
+    assert_eq!(segments_needed(&[photo; 200]), Ok(600));
+    assert_eq!(chunks_needed(&[0, 1, C, C + 1]), Ok(4));
+    assert_eq!(chunks_needed(&[MAX_SAFE + 1]), Err(Error::TailleNonSure));
+    assert_eq!(chunks_needed(&[MAX_SAFE; 4]), Ok(4 * MAX_SAFE.div_ceil(C)));
+
+    let a = pseudo(100_000, 21); // morceaux 0-1
+    let big = pseudo(sp + 5, 22); // morceaux 2-66 : 62 au segment 0, 3 au segment 1
+    let x = pseudo(2 * C - 7, 23); // morceaux 127-128 : à cheval sur les segments 1 et 2
+    let (ea, pa) = upload(&p, &a, 0);
+    let (eb, pb) = upload(&p, &big, 2);
+    assert_eq!(eb.pieces(), [pc(0, 2, 62), pc(1, 0, 3)]);
+    let (ex, px) = upload(&p, &x, 127);
+    assert_eq!(ex.pieces(), [pc(1, 63, 1), pc(2, 0, 1)]);
+    let k = keys(&p);
+    let fin = block_on(seal_final(
+        &[
+            file("x", x.len() as u64, 127, *ex.k()),
+            file("big", big.len() as u64, 2, *eb.k()),
+            file("a", a.len() as u64, 0, *ea.k()),
+        ],
+        &k,
+        None,
+        None,
+    ))
+    .unwrap();
+    assert_eq!(fin.bucket, bucket_for(127 * C + x.len() as u64).unwrap());
+    let (m, _) = open_tail(&k, fin.bucket, &fin.header, &fin.tail).unwrap();
+    let offsets: Vec<_> = m.items.iter().map(|e| e.offset).collect();
+    assert_eq!(offsets, [127 * C, 2 * C, 0]);
+    assert_eq!(
+        open_element(&p, &ex.k(), ex.pieces(), &px, x.len() as u64).unwrap(),
+        x
+    );
+    assert_eq!(
+        open_element(&p, &eb.k(), eb.pieces(), &pb, big.len() as u64).unwrap(),
+        big
+    );
+    assert_eq!(
+        open_element(&p, &ea.k(), ea.pieces(), &pa, a.len() as u64).unwrap(),
+        a
+    );
+    // Deux éléments sur un même morceau : toujours refusés.
+    let err = block_on(seal_final(
+        &[
+            file("big", big.len() as u64, 2, *eb.k()),
+            file("x", x.len() as u64, 66, *ex.k()),
         ],
         &keys(&p),
         None,
