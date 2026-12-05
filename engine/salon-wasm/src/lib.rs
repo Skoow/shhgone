@@ -33,8 +33,8 @@ use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use shhdrop_core::format::MAX_SAFE;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    self as salon, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message, RefPiece, Regle,
-    SortePiece, SorteSignal,
+    self as salon, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message, ProfilSigne,
+    RefPiece, Regle, SortePiece, SorteSignal,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -74,10 +74,13 @@ export type Message =
   | { k: "regle"; regle: Regle }
   | { k: "profil"; pseudo: string; couleur: number; avatar: { r: Uint8Array; piece: Uint8Array; palier: number } | null }
   | { k: "depart" }
+  /** Carnet des profils (campagne d'essais du 6 décembre, SALON-ACCES-5) : 1 à 8 profils, sièges croissants, chacun signé par la feuille MLS de son siège (`Salon.signerProfil`, 64 octets). À la réception, le moteur ne garde que les profils dont la signature est valide pour le membre actuel du siège (liste vide possible). */
+  | { k: "carnet"; p: ProfilSigne[] }
   /** Rotation de l'invitation : numéro `n` (le `r` du dernier 0x09, donné par `marquerExclu` : le moteur le vérifie) et `K_maître_s'` (32 octets, SECRET : à mettre à zéro après `clesDepuisMaitre`). Envoyée par le créateur seulement ; lue seulement à l'époque courante. */
   | { k: "rotation"; n: number; cle: Uint8Array }
   /** Sorte inconnue de ce moteur (lue, ignorée ; jamais encodée). */
   | { k: "inconnu"; sorte: string };
+export type ProfilSigne = { siege: number; pseudo: string; couleur: number; sig: Uint8Array };
 export type Enveloppe = { id: Uint8Array; heureMs: number; regle: Regle; message: Message };
 /** Résultat de Salon.recevoirTrame (engine/salon/src/groupe.rs, `Evenement`). */
 export type Evenement =
@@ -242,6 +245,27 @@ fn ids(v: &JsValue) -> Option<Vec<IdMessage>> {
     a.iter().map(|x| fixe::<16>(&x)).collect()
 }
 
+/// Profils d'un carnet : tableau de 16 profils au plus (le moteur vérifie ensuite les bornes).
+fn profils_lus(v: &JsValue) -> Option<Vec<ProfilSigne>> {
+    if !Array::is_array(v) {
+        return None;
+    }
+    let a: &Array = v.unchecked_ref();
+    if a.length() > 16 {
+        return None;
+    }
+    a.iter()
+        .map(|x| {
+            Some(ProfilSigne {
+                siege: entier(&get(&x, "siege"), 255)? as u8,
+                pseudo: texte(&x, "pseudo")?,
+                couleur: entier(&get(&x, "couleur"), 255)? as u8,
+                sig: fixe::<64>(&get(&x, "sig"))?,
+            })
+        })
+        .collect()
+}
+
 /// Sièges d'une sonnerie : tableau de 64 entiers au plus (le moteur vérifie ensuite les bornes).
 fn sieges_lus(v: &JsValue) -> Option<Vec<u8>> {
     if !Array::is_array(v) {
@@ -354,6 +378,9 @@ fn lire_message(m: &JsValue) -> Option<Message> {
             }
         }
         "depart" => Message::Depart,
+        "carnet" => Message::Carnet {
+            profils: profils_lus(&get(m, "p"))?,
+        },
         "rotation" => Message::Rotation {
             n: entier(&get(m, "n"), u32::MAX.into())? as u32,
             cle: graine(&get(m, "cle"))?,
@@ -529,6 +556,21 @@ fn message_js(m: &Message) -> Object {
             set(&o, "avatar", a);
         }
         Message::Depart => k(&o, "depart"),
+        Message::Carnet { profils } => {
+            k(&o, "carnet");
+            let a: Array = profils
+                .iter()
+                .map(|p| {
+                    let x = Object::new();
+                    set(&x, "siege", p.siege);
+                    set(&x, "pseudo", p.pseudo.as_str());
+                    set(&x, "couleur", p.couleur);
+                    set(&x, "sig", octets(&p.sig));
+                    JsValue::from(x)
+                })
+                .collect();
+            set(&o, "p", a);
+        }
         Message::Rotation { n, cle } => {
             k(&o, "rotation");
             set(&o, "n", *n);
@@ -1176,6 +1218,43 @@ impl JsSalon {
     #[wasm_bindgen(js_name = aRetirer, unchecked_return_type = "number[]")]
     pub fn a_retirer(&self) -> Array {
         sieges(&self.0.a_retirer())
+    }
+
+    /// État de ce membre à garder sur l'appareil (décision du propriétaire du 6 décembre,
+    /// campagne d'essais, n° 5) : SECRET (clés MLS et clé privée de signature), à chiffrer
+    /// aussitôt par une clé non extractible et à mettre à zéro après. Refus : `non_membre`,
+    /// `commit_en_cours` (un Commit ou une rotation de ce membre attend son écho : réessayer
+    /// après l'écho).
+    pub fn exporter(&self) -> R<Uint8Array> {
+        self.0.exporter().map(|o| octets(&o)).map_err(js_err)
+    }
+
+    /// Relit un état gardé (`exporter`) sous les clés du salon : même siège, même identité, même
+    /// époque. Refus : `etat_illisible` (abîmé, d'une autre version, d'autres clés). L'état relu
+    /// ne chiffre rien à son époque (`commit_en_cours`) tant qu'un Commit n'a pas eu lieu :
+    /// après le rattrapage, `renouvellementRequis()` dit d'envoyer `renouveler`.
+    pub fn importer(octets_etat: &[u8], cles: &JsClesSalon) -> R<JsSalon> {
+        salon::Salon::importer(octets_etat, &cles.0)
+            .map(JsSalon)
+            .map_err(js_err)
+    }
+
+    /// Vrai pour un état relu tant qu'aucun Commit ne l'a fait changer d'époque.
+    #[wasm_bindgen(js_name = renouvellementRequis)]
+    pub fn renouvellement_requis(&self) -> bool {
+        self.0.renouvellement_requis()
+    }
+
+    /// Signature (64 octets) de son profil pour un carnet : pseudonyme déjà vérifié
+    /// (`verifierPseudo`), couleur 0 à 9 (`message_invalide` sinon). Liée au salon, au siège et à
+    /// son arrivée : une reprise du siège l'annule.
+    #[wasm_bindgen(js_name = signerProfil)]
+    pub fn signer_profil(&self, pseudo: &str, couleur: f64) -> R<Uint8Array> {
+        let c = entier(&JsValue::from_f64(couleur), 255).ok_or_else(arg)? as u8;
+        self.0
+            .signer_profil(pseudo, c)
+            .map(|s| octets(&s))
+            .map_err(js_err)
     }
 
     /// Refonde le salon sous d'autres clés (rotation de l'invitation) : cette poignée est
