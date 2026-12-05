@@ -71,3 +71,12 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 ### Envoi (empaquetage)
 
 - **ENVOI-9 (décision n° 23), reste à trancher** : corrigé par l'empaquetage contigu (spec §41.14), mais « 2 Go » vaut 2 Go de fichiers **à 64 Kio près par fichier** (au plus 12,5 Mio pour 200 fichiers ; message « Le total dépasse 2 Go de peu »). Une limite exacte demanderait un paquet plus grand que le plus grand palier (jusqu'à 200 morceaux de plus), seulement sans bourrage, avec un nouveau plafond du serveur : écartée pour 0,6 % de gain, à décider par le propriétaire. Écart à la décision : l'empaquetage n'est **pas** lié à l'étape 2 du sans bourrage (le lecteur lit toute place depuis D41-19) ; il s'applique dès cette version.
+### Zone partages-gestion (PG)
+
+- **PG-18 (intertitres par jour)** : seule la recherche par nom (dès 10 partages) est faite. Des intertitres « Aujourd'hui / Hier » contrediraient le tri par échéance (PG-17) ; à trancher si la liste longue reste pénible.
+- **PG-6 (page de suivi `#m…`)** : la cause s'affiche dans Partages dès que la surveillance la rend (`cause` : `wrong_password`, `recipient`, `report`, `owner`). La page de suivi ne la montre pas : son `GET` rend 404 sans corps. Il faudrait que le serveur rende la cause là aussi, puis un texte par cause, comme dans Partages.
+- **PG-16 (délai)** : les lots de 40 sont suivis l'un après l'autre (2 surveillances en attente au plus par connexion côté serveur). Au-delà de 40 envois en cours, un changement peut mettre jusqu'à environ 25 s de plus par lot à s'afficher. Accepté (cas rare) ; à revoir si le serveur accepte un jour plus de 40 envois par surveillance.
+- **PG-10 (limite)** : à la suppression du compte, un envoi fait depuis un autre appareil dans les 2 à 12 dernières minutes n'est pas encore dans le coffre (écriture différée) : il n'est pas détruit. L'écran ne le dit pas encore.
+- **PG-15 (B, signal entre onglets)** : pas fait. Le correctif A (toujours appeler le serveur avec le lien de la carte affichée) suffit à ne plus annoncer une suppression qui n'a pas eu lieu.
+- **PG-5 (B, garder le lien de suppression dans l'onglet)** : pas fait. A est appliqué : une ligne dit qu'il faut rouvrir le lien. Dans le navigateur intégré de certaines applications, l'adresse n'est pas nettoyée et cette ligne est alors un peu trop prudente.
+- **« Lien prêt » « (dans 12 h) »** : c'est la durée choisie, pas un temps restant ; laissé à la zone envoi.
