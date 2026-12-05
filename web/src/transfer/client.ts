@@ -5,7 +5,6 @@
 // (R chiffrée sous K_env) et des segments chiffrés. K_lien, le mot de passe, K_mdp, R, les
 // noms et le contenu ne sortent jamais.
 import {
-  BUCKETS,
   DATA_SEGMENTS,
   accessKeys,
   b64u,
@@ -14,6 +13,7 @@ import {
   contentKeysChecked,
   deriveAccess,
   forget,
+  isBucketRange,
   open,
   openStream,
   parseLink,
@@ -534,7 +534,9 @@ export async function grantTag(link: string, expectedOrigin: string): Promise<st
  * serveur (palier, nombre de segments, sel, Argon2id). K_mdp est mise à zéro ici.
  */
 async function keysFromMeta(kLien: KLien, m: api.Meta, password: string | null) {
-  if (!(BUCKETS as readonly number[]).includes(m.bucket) || m.segments !== segmentCount(m.bucket)) {
+  // D42-99 : tout nombre de morceaux de 1 à READ_MAX_BUCKET (taille réelle sans bourrage, ou
+  // palier d'un partage d'avant, payant compris) ; le lecteur le revérifie sur le manifeste.
+  if (!isBucketRange(m.bucket) || m.segments !== segmentCount(m.bucket)) {
     throw new api.BadResponse();
   }
   // Sel et paramètres Argon2id vérifiés même sans mot de passe : le serveur les rend pour tout
@@ -564,6 +566,8 @@ export type Opened = {
    * isRiskyFile.
    */
   manifest: Manifest;
+  /** Nombre de morceaux du paquet (taille réelle ou palier, D42-99), vérifié par le lecteur sur le manifeste : budget de lecture estimé (read-meter). */
+  bucket: number;
   /** Nom nettoyé de l'élément i (voir safety.safeName) ; Error("element_inexistant") si i est invalide. */
   safeName(i: number): string;
   /** Aperçu permis pour l'élément i (liste blanche de types MIME, 200 Mio au plus). */
@@ -780,7 +784,7 @@ async function openWith(
       // Segments 0 (en-tête) et du manifeste (dernier du palier) lus ensemble, puis gardés
       // pour le lecteur ; lecture d'avance pendant la lecture d'un élément (transfer/segments.ts).
       src = segmentSource(get);
-      if ((BUCKETS as readonly number[]).includes(m.bucket)) src.preload([...new Set([0, segmentCount(m.bucket) - 1])]);
+      if (isBucketRange(m.bucket)) src.preload([...new Set([0, segmentCount(m.bucket) - 1])]);
       // En-tête en clair du segment 0 → R = open(K_env, E, id, en-tête) → engagement vérifié
       // contre R → K_contenu (spec §29.2). Le segment 0 lu ici sert ensuite au lecteur.
       const { header, engagement } = await readHeader(await src.get(0));
@@ -825,6 +829,7 @@ async function openWith(
       };
       return {
         manifest: rd.manifest,
+        bucket: m.bucket,
         safeName: (i) => safeName(entry(i).name),
         // Petit appareil : aperçu limité (l'aperçu tient le fichier entier en mémoire).
         previewKind: (i) => previewKindOf(entry(i), typeof navigator !== "undefined" && lowMemory(navigator, Number.MAX_SAFE_INTEGER)),

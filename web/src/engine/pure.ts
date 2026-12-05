@@ -197,6 +197,42 @@ export function bucketFor(dataEnd: number, palier: Palier = 0): number {
   throw new Error("trop_gros");
 }
 
+// --- Sans bourrage (D42-99, docs/conception/specs/2026-12-05-sans-bourrage.md) ----------------
+
+/**
+ * Création sans bourrage : un nouveau partage occupe sa taille réelle (⌈fin des données /
+ * 64 Kio⌉ + 1 morceaux) au lieu de son palier. Déploiement en deux temps : FAUX tant que les
+ * lecteurs d'avant D42-99 (onglets ouverts sur l'ancien site) peuvent encore lire un nouveau
+ * partage ; à passer à VRAI dans une version suivante (temps 2). Les pièces du salon gardent
+ * toujours leurs paliers.
+ */
+export const CREATION_SANS_BOURRAGE = false;
+/** Plus grand nombre de morceaux qu'un lecteur accepte : l'ancien palier de 30 Gio (moteur, READ_MAX_BUCKET). */
+export const READ_MAX_BUCKET = PAID_BUCKETS[PAID_BUCKETS.length - 1];
+
+/** Taille réelle sans bourrage : ⌈fin des données / 64 Kio⌉ + 1 morceaux, au plus le plus grand palier de la formule. */
+export function exactBucket(dataEnd: number, palier: Palier = 0): number {
+  if (!Number.isSafeInteger(dataEnd) || dataEnd < 0) throw new Error("taille_invalide");
+  const b = Math.ceil(dataEnd / CHUNK) + 1;
+  if (b > MAX_BUCKET[palier]) throw new Error("trop_gros");
+  return b;
+}
+
+/**
+ * Nombre de morceaux accepté par le lecteur (moteur, bucket_lisible) pour une fin des données :
+ * palier canonique parmi tous les paliers connus, ou taille réelle ; 1 à READ_MAX_BUCKET.
+ */
+export function bucketLisible(dataEnd: number, bucket: number): boolean {
+  if (!Number.isSafeInteger(dataEnd) || dataEnd < 0 || !Number.isSafeInteger(bucket) || bucket < 1 || bucket > READ_MAX_BUCKET) return false;
+  const palier = ALL_BUCKETS.find((b) => dataEnd + TAIL <= b * CHUNK);
+  return palier === bucket || Math.ceil(dataEnd / CHUNK) + 1 === bucket;
+}
+
+/** Nombre de morceaux annoncé par le serveur dans l'intervalle permis (vérifié ensuite par le lecteur sur le manifeste). */
+export function isBucketRange(bucket: number): boolean {
+  return Number.isSafeInteger(bucket) && bucket >= 1 && bucket <= READ_MAX_BUCKET;
+}
+
 /** Palier ou numéro de segment : entier de 0 à 2^32 − 1 (u32 du moteur), sinon taille_invalide. */
 function u32(x: number): number {
   if (!Number.isSafeInteger(x) || x < 0 || x > 0xffff_ffff) throw new Error("taille_invalide");

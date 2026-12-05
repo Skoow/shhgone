@@ -16,7 +16,7 @@ use crate::envelope::ContentKeys;
 use crate::error::{Error, Result};
 use crate::format::{
     BUCKETS, CHUNK, CHUNK_CT, HEADER, MANIFEST_MAX, MAX_ITEMS, MAX_SAFE, Palier, SEG_CHUNKS,
-    TEXT_BYTES_MAX, TEXT_MAX, all_buckets, bucket_for_palier, header, nonce,
+    TEXT_BYTES_MAX, TEXT_MAX, all_buckets, final_bucket, header, nonce,
 };
 use crate::kdf::hkdf;
 use crate::manifest::{self, Clean, Entry, Kind, Manifest, Rights};
@@ -443,8 +443,8 @@ pub async fn seal_final_titled<P: Platform>(
     seal_final_complet(entries, keys, rights, keep_ttl_h, Palier::Gratuit, title).await
 }
 
-/// [`seal_final`] complet : formule (`palier`) et nom du partage (`title`) ; les autres en sont
-/// des cas particuliers.
+/// [`seal_final`] complet : formule (`palier`) et nom du partage (`title`), au palier canonique
+/// (avec bourrage, format d'avant D42-99 ; pièces du salon) ; voir [`seal_final_forme`].
 pub async fn seal_final_complet<P: Platform>(
     entries: &[FinalEntry],
     keys: &ContentKeys<P>,
@@ -452,6 +452,22 @@ pub async fn seal_final_complet<P: Platform>(
     keep_ttl_h: Option<u64>,
     palier: Palier,
     title: Option<&str>,
+) -> Result<Sealed> {
+    seal_final_forme(entries, keys, rights, keep_ttl_h, palier, title, false).await
+}
+
+/// [`seal_final_complet`] avec le choix de la taille finale (`format::final_bucket`) :
+/// `sans_bourrage` (D42-99) donne la taille réelle, ⌈fin des données / 64 Kio⌉ + 1 morceaux ;
+/// sinon le palier canonique. Les deux sont lus par tout lecteur à jour (`bucket_lisible`) ;
+/// un lecteur d'avant D42-99 ne lit que la seconde (déploiement en deux temps).
+pub async fn seal_final_forme<P: Platform>(
+    entries: &[FinalEntry],
+    keys: &ContentKeys<P>,
+    rights: Option<&str>,
+    keep_ttl_h: Option<u64>,
+    palier: Palier,
+    title: Option<&str>,
+    sans_bourrage: bool,
 ) -> Result<Sealed> {
     if entries.is_empty() {
         return Err(Error::Vide);
@@ -510,7 +526,7 @@ pub async fn seal_final_complet<P: Platform>(
     if json.len() > MANIFEST_MAX {
         return Err(Error::ManifesteTropGros);
     }
-    let bucket = bucket_for_palier(data_end, palier)?;
+    let bucket = final_bucket(data_end, palier, sans_bourrage)?;
     let mut plain = Zeroizing::new(vec![0u8; CHUNK]);
     plain[CHUNK - 4 - json.len()..CHUNK - 4].copy_from_slice(&json);
     // json.len() ≤ MANIFEST_MAX < 2^32.

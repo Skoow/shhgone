@@ -106,6 +106,50 @@ pub fn bucket_for_palier(data_end: u64, p: Palier) -> Result<u32> {
         .ok_or(Error::TropGros)
 }
 
+/// Plus grand nombre de morceaux qu'un lecteur accepte (D42-99) : le plus grand palier connu
+/// (30 Gio de données plus le morceau du manifeste, ancien palier Pro, lu, jamais plus créé).
+pub const READ_MAX_BUCKET: u32 = PAID_BUCKETS[PAID_BUCKETS.len() - 1];
+
+/// Taille réelle sans bourrage (D42-99) : les morceaux qui contiennent les données
+/// (⌈fin des données / 64 Kio⌉) suivis du morceau du manifeste, au plus `p.max_bucket()`.
+/// Le serveur la connaît donc au morceau (64 Kio) près, ce qu'il voit déjà pendant l'envoi
+/// (D41-38). `taille_invalide` au-delà de 2^53 − 1, `trop_gros` au-delà de la formule.
+pub fn exact_bucket(data_end: u64, p: Palier) -> Result<u32> {
+    if data_end > MAX_SAFE {
+        return Err(Error::TailleNonSure);
+    }
+    let b = data_end.div_ceil(CHUNK as u64) + 1;
+    if b > u64::from(p.max_bucket()) {
+        return Err(Error::TropGros);
+    }
+    // b ≤ max_bucket < 2^32.
+    Ok(b as u32)
+}
+
+/// Nombre de morceaux final d'un nouveau paquet : taille réelle (`sans_bourrage`, D42-99) ou
+/// palier canonique (paliers, format d'avant D42-99, gardé pour la transition et les pièces du
+/// salon).
+pub fn final_bucket(data_end: u64, p: Palier, sans_bourrage: bool) -> Result<u32> {
+    if sans_bourrage {
+        exact_bucket(data_end, p)
+    } else {
+        bucket_for_palier(data_end, p)
+    }
+}
+
+/// Nombre de morceaux qu'un lecteur accepte pour une fin des données authentifiée (D42-99) :
+/// le palier canonique parmi tous les paliers connus (partages créés avec bourrage, 30 Gio
+/// compris) ou la taille réelle, sans bourrage. Rien d'autre : un serveur ne peut ni tronquer le
+/// paquet ni annoncer une autre taille (le morceau du manifeste est chiffré sous
+/// nonce(B − 1, dernier)), et aucune donnée n'entre dans le dernier morceau.
+pub fn bucket_lisible(data_end: u64, bucket: u32) -> bool {
+    if data_end > MAX_SAFE || bucket == 0 || bucket > READ_MAX_BUCKET {
+        return false;
+    }
+    let palier = all_buckets().find(|&b| data_end + TAIL <= u64::from(b) * CHUNK as u64);
+    palier == Some(bucket) || data_end.div_ceil(CHUNK as u64) + 1 == u64::from(bucket)
+}
+
 /// Segments d'un palier.
 pub const fn segment_count(bucket: u32) -> u32 {
     bucket.div_ceil(SEG_CHUNKS)

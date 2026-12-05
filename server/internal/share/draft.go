@@ -312,9 +312,11 @@ func (s *Service) Keep(id string) error {
 }
 
 // finalizeDraft termine un brouillon (Finalize avec r.Bucket ≠ 0, claimFinalize déjà pris) :
-// segments manquants du palier final remplis d'aléa (trous d'éléments retirés et bourrage),
-// puis, sous le verrou de l'envoi, en-tête et manifeste écrits, fichier ramené au palier
-// final, « ready ».
+// morceaux manquants de la taille finale remplis d'aléa (trous d'éléments retirés, fin non
+// envoyée d'un segment ; plus le bourrage jusqu'au palier pour un client d'avant D42-99),
+// puis, sous le verrou de l'envoi, en-tête et manifeste écrits, fichier ramené à la taille
+// finale (réservation rendue au disque), « ready ». Sans bourrage (D42-99), le fichier au repos
+// a la taille réelle du contenu chiffré, au morceau (64 Kio) près.
 func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Duration, error) {
 	b := r.Bucket
 	if b > reserved {

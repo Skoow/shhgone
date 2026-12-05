@@ -528,7 +528,14 @@ export type FinalEntry =
 export function sealFinal(
   entries: FinalEntry[],
   keys: ContentKeys,
-  opts: { rights?: Rights; keepTtlH?: KeepTtl; /** Nom du partage, nettoyé par le moteur ; « titre_trop_long » au-delà de TITLE_MAX. */ title?: string; palier?: Palier },
+  opts: {
+    rights?: Rights;
+    keepTtlH?: KeepTtl;
+    /** Nom du partage, nettoyé par le moteur ; « titre_trop_long » au-delà de TITLE_MAX. */ title?: string;
+    palier?: Palier;
+    /** D42-99 : taille réelle (⌈fin des données / 64 Kio⌉ + 1 morceaux) au lieu du palier ; absent : palier. */
+    sansBourrage?: boolean;
+  },
 ): Promise<{ bucket: number; header: Uint8Array<ArrayBuffer>; tail: Uint8Array<ArrayBuffer> }> {
   return run(async (e) => {
     for (const x of entries) {
@@ -537,7 +544,7 @@ export function sealFinal(
       if (m.size !== x.size || m.first !== x.first) throw new Error("entree_invalide");
     }
     const list = entries.map(({ sealer, ...x }) => ({ ...x, sealer: sealer.id }));
-    const fin = await e.wasm.sealFinal(list, keys, opts.rights, opts.keepTtlH, opts.title, opts.palier ?? 0);
+    const fin = await e.wasm.sealFinal(list, keys, opts.rights, opts.keepTtlH, opts.title, opts.palier ?? 0, opts.sansBourrage ?? false);
     return fin as { bucket: number; header: Uint8Array<ArrayBuffer>; tail: Uint8Array<ArrayBuffer> };
   });
 }

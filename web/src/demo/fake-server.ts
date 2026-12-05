@@ -595,7 +595,8 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     if (s.state !== "uploading" || s.uploadDeadline <= now()) throw notFound();
     const fb = int(b.bucket);
     const hdr = decodeB64(b.header, HEADER), tail = decodeB64(b.tail, CHUNK_CT);
-    if (!(BUCKETS as readonly number[]).includes(fb) || fb > s.bucket || fb > growLimit(s.top ?? 0)) throw badRequest();
+    // D42-99 : taille finale libre de 1 à la réservation (taille réelle sans bourrage, ou palier).
+    if (!Number.isSafeInteger(fb) || fb < 1 || fb > s.bucket || fb > growLimit(s.top ?? 0)) throw badRequest();
     const segs = segmentCount(fb);
     // Morceaux de petits éléments retirés : vérifiés, puis remplacés par de l'aléa.
     const voids = b.void === undefined ? [] : b.void;

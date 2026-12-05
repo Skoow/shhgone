@@ -362,12 +362,15 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
-	// Bourrage déjà payé : le palier final ne dépasse pas la réservation débitée.
+	// La taille finale ne dépasse pas la réservation débitée (finalizeDraft).
 	left, err := s.svc.Finalize(id, req)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	// D42-99 : réservation ramenée aux données de la taille finale (taille réelle sans bourrage) ;
+	// les octets reçus restent comptés (limits : max(réservation, reçus)). Ne fait que rendre.
+	s.lim.Reserve(id, share.ContentBytes(req.Bucket))
 	// Un envoi commencé la veille compte dans les quotas du jour où il finit.
 	s.lim.FinishUpload(id, ipOf(r))
 	s.usage.EnvoiTermine()

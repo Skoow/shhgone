@@ -21,6 +21,7 @@ import {
   checkOrigin,
   cleanTitle,
   contentKeys,
+  CREATION_SANS_BOURRAGE,
   dataSegmentsOf,
   deriveAccess,
   elementSealer,
@@ -140,6 +141,11 @@ export type DraftOpts = api.Net & {
    */
   jetons?: (n: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>;
   keepMs?: number;
+  /**
+   * D42-99 : finaliser à la taille réelle (sans bourrage) plutôt qu'au palier. Par défaut
+   * CREATION_SANS_BOURRAGE (déploiement en deux temps) ; donné ici pour les tests.
+   */
+  sansBourrage?: boolean;
 };
 
 type El = {
@@ -1057,7 +1063,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       // Nom du partage : tel que saisi au moteur, qui le nettoie et refuse un nom
       // trop long (« titre_trop_long ») ; sa forme nettoyée, celle que lira le destinataire, est
       // rendue avec le lien pour « Lien prêt » et l'historique.
-      const opts = { rights: f.rights as Rights | undefined, keepTtlH: f.keepTtlH as KeepTtl | undefined, title: f.title, palier };
+      const opts = { rights: f.rights as Rights | undefined, keepTtlH: f.keepTtlH as KeepTtl | undefined, title: f.title, palier, sansBourrage: o.sansBourrage ?? CREATION_SANS_BOURRAGE };
       const title = f.title === undefined ? undefined : await cleanTitle(f.title);
       // Empreintes en trop (200 fichiers aux noms très longs) : le manifeste déborderait ; il part
       // alors sans empreinte plutôt que d'empêcher l'envoi (le refus de validation n'use pas la

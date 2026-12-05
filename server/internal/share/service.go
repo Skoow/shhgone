@@ -637,7 +637,7 @@ func ValidateFinalizeTier(r FinalizeReq, t Tier) error {
 		len(r.Salt) != 16 || len(r.ProofV) != 32 || len(r.Envelope) != EnvelopeLen || !notEmptyHash(r.ProofV) {
 		return ErrBadRequest
 	}
-	if !bucketAllowed(r.Bucket, t) || len(r.Header) != Header || len(r.Tail) != ChunkCT || !validVoid(r.Void, r.Bucket) {
+	if !finalAllowed(r.Bucket, t) || len(r.Header) != Header || len(r.Tail) != ChunkCT || !validVoid(r.Void, r.Bucket) {
 		return ErrBadRequest
 	}
 	return nil
@@ -832,7 +832,8 @@ func markReceived(q requeteur, id string, n int) error {
 	return nil
 }
 
-// Finalize termine un brouillon (spec §29.4, §41.14) : palier final, morceaux
+// Finalize termine un brouillon (spec §29.4, §41.14) : taille finale (taille réelle sans
+// bourrage, D42-99, ou palier d'un client d'avant), morceaux
 // manquants remplis d'octets aléatoires (crypto/rand, indiscernables d'un chiffré pour qui lit
 // le disque), en-tête et manifeste écrits, puis passage en « ready » avec le sel, Argon2id,
 // V_preuve, E, la durée et les ouvertures (finalizeDraft). Rejoué après succès : 404.

@@ -298,9 +298,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "serveur",
         h: "Ce que voit notre serveur",
         list: [
-          "Des données chiffrées, dont la taille est arrondie. Jamais la clé ni le mot de passe.",
+          "Des données chiffrées, et leur taille à 64 Kio près. Jamais la clé ni le mot de passe.",
           "Votre adresse IP pendant la connexion, comme pour tout site web. Elle n'est écrite nulle part.",
-          "La taille approximative d'un partage, l'heure des envois et des ouvertures, et quels morceaux chiffrés sont lus.",
+          "La taille d'un partage (à 64 Kio près), l'heure des envois et des ouvertures, et quels morceaux chiffrés sont lus.",
           "Aucune date de création n'est gardée ; les heures de fin sont arrondies au quart d'heure.",
         ],
       },
@@ -367,7 +367,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         "Contenu, noms, types et textes : AES-256-GCM (WebCrypto), clés dérivées par HKDF-SHA-256 ; aucune cryptographie maison.",
         "Mot de passe (facultatif) : Argon2id (RustCrypto, dans le moteur WebAssembly du site), 64 Mio de mémoire, 3 passes, combiné à la clé du fragment du lien (après #), jamais transmise au serveur. Sans mot de passe, une clé tirée du fragment par HKDF-SHA-256 prend sa place ; le serveur reçoit les mêmes données et ne sait pas quels partages ont un mot de passe.",
         `Ouverture : le serveur vérifie une preuve dérivée de la clé et du mot de passe (ou de la clé seule), sans recevoir ni l'une ni l'autre ; ${v.tries} preuves fausses détruisent le partage.`,
-        "Taille : l'envoi chiffré commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer ». Pendant l'envoi, le serveur voit la taille à 4 Mio près, car le contenu part en morceaux chiffrés de 4 Mio. Une fois l'envoi fini, le contenu chiffré occupe un palier de taille fixe : le serveur ne connaît plus que ce palier.",
+        // D42-99 : plus de bourrage jusqu'à un palier ; volume LUKS2 à vérifier sur le serveur
+        // (deploy/README.md §2) avant de publier ; les partages ne sont jamais sauvegardés.
+        "Taille : l'envoi chiffré commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer ». Le contenu part en morceaux chiffrés de 64 Kio : pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près. Le partage est gardé à sa taille chiffrée, sans bourrage : le serveur la connaît aussi à 64 Kio près, jamais le nombre de fichiers ni leurs noms. Sur le serveur, elle est sur un volume chiffré, et les partages ne sont jamais sauvegardés.",
         "Salon : messages, photos, fichiers et vocaux chiffrés de bout en bout par MLS (OpenMLS, RustCrypto), avec un échange de clés hybride X25519 + ML-KEM-768 : un enregistrement fait aujourd'hui ne pourra pas être déchiffré par un futur ordinateur quantique. Signatures Ed25519. Appels : chiffrement DTLS-SRTP du navigateur, de bout en bout ; leur échange de clés est hybride post-quantique quand les deux navigateurs le proposent (Chrome et Edge récents, par exemple).",
         "Navigateur : en-têtes stricts (Content-Security-Policy, Permissions-Policy) ; aucun script, police ni traceur d'un autre site.",
         ...VERIFIER_FR.tech,
@@ -796,9 +798,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "serveur",
         h: "What our server sees",
         list: [
-          "Encrypted data, with a rounded size. Never the key or the password.",
+          "Encrypted data, and its size to within 64 KiB. Never the key or the password.",
           "Your IP address while you are connected, like any website. It is never written down.",
-          "The approximate size of a share, when it is sent and opened, and which encrypted pieces are read.",
+          "The size of a share (to within 64 KiB), when it is sent and opened, and which encrypted pieces are read.",
           "No creation date is kept; end times are rounded to the quarter hour.",
         ],
       },
@@ -864,7 +866,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         "Content, names, types and texts: AES-256-GCM (WebCrypto), keys derived with HKDF-SHA-256; no home-made cryptography.",
         "Password (optional): Argon2id (RustCrypto, in the site's WebAssembly engine), 64 MiB of memory, 3 passes, combined with the key in the link fragment (after #), which is never sent to the server. Without a password, a key derived from the fragment by HKDF-SHA-256 takes its place; the server receives the same data and does not know which shares have a password.",
         `Opening: the server checks a proof derived from the key and the password (or the key alone), without receiving either; ${v.tries} wrong proofs destroy the share.`,
-        "Size: the encrypted upload starts as soon as a file is added, before “Encrypt and send”. During the upload, the server sees the size to within 4 MiB, because the content goes up in encrypted 4 MiB pieces. Once the upload is done, the encrypted content fills a fixed size tier: the server then knows only that tier.",
+        "Size: the encrypted upload starts as soon as a file is added, before “Encrypt and send”. The content goes up in encrypted 64 KiB pieces: during the upload, the server sees the size of each file to within 64 KiB. The share is kept at its encrypted size, without padding: the server knows it to within 64 KiB too, never the number of files or their names. On the server, it sits on an encrypted volume, and shares are never backed up.",
         "Rooms: messages, photos, files and voice notes are end-to-end encrypted with MLS (OpenMLS, RustCrypto), with a hybrid X25519 + ML-KEM-768 key exchange: a recording made today cannot be decrypted by a future quantum computer. Ed25519 signatures. Calls: the browser's DTLS-SRTP encryption, end to end; their key exchange is post-quantum hybrid when both browsers offer it (recent Chrome and Edge, for example).",
         "Browser: strict headers (Content-Security-Policy, Permissions-Policy); no script, font or tracker from another site.",
         ...VERIFIER_EN.tech,

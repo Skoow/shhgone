@@ -113,8 +113,9 @@ describe("vecteurs v2.json, moteur WebAssembly et fournisseur WebCrypto", () => 
       else expect(c[k], k).toEqual(v);
     }
     // Constantes des formules payantes : hors de v2.json (figé), vérifiées contre
-    // engine/vectors/v5-paliers.json par paiement.test.ts ; exactement celles-ci en plus.
-    const payantes = ["CONTENT_MAX_PLUS", "CONTENT_MAX_PRO", "PAID_BUCKETS"];
+    // engine/vectors/v5-paliers.json par paiement.test.ts ; READ_MAX_BUCKET (D42-99), contre
+    // engine/vectors/v7-sans-bourrage.json par sans-bourrage.test.ts ; exactement celles-ci en plus.
+    const payantes = ["CONTENT_MAX_PLUS", "CONTENT_MAX_PRO", "PAID_BUCKETS", "READ_MAX_BUCKET"];
     expect(payantes.filter((k) => k in c)).toEqual(payantes);
     expect(Object.keys(c).filter((k) => !payantes.includes(k)).sort()).toEqual(Object.keys(V.constants).filter((k) => k !== "ENVELOPE_AD").sort());
   });

@@ -1,19 +1,22 @@
 //! Ouverture en flux d'un paquet v2, comme `openStream` de `crypto/container.ts` (spec §3) :
 //!
-//! 1. palier annoncé par le serveur dans `BUCKETS`, segment 0 de la bonne taille, en-tête
-//!    « SHH2 » et engagement égaux à ceux des clés (temps constant), avant tout déchiffrement ;
+//! 1. nombre de morceaux B annoncé par le serveur entre 1 et `READ_MAX_BUCKET`, segment 0 de
+//!    la bonne taille, en-tête « SHH2 » et engagement égaux à ceux des clés (temps constant),
+//!    avant tout déchiffrement ;
 //! 2. dernier morceau (nonce(B − 1, dernier), AD = en-tête) sous K_contenu : longueur du
 //!    manifeste (≤ MANIFEST_MAX) et manifeste, lu par `manifest::parse` ;
-//! 3. palier canonique recalculé sur le manifeste authentifié (`bucket_for` de la fin des
-//!    données) : un serveur ne peut pas annoncer un autre palier, et aucune donnée n'entre dans
-//!    le dernier morceau, réservé au manifeste ;
+//! 3. B recalculé sur le manifeste authentifié (`bucket_lisible` de la fin des données) :
+//!    palier canonique d'un partage créé avec bourrage, ou taille réelle sans bourrage
+//!    (D42-99) ; un serveur ne peut pas annoncer une autre taille, et aucune donnée n'entre
+//!    dans le dernier morceau, réservé au manifeste ;
 //! 4. clé de chaque élément, HKDF(k, « shhdrop/v2/element »), tenue par le fournisseur ; une
 //!    entrée sans `k` (ancien format, supprimé : spec §3) est refusée ;
 //! 5. notes déchiffrées dès l'ouverture (UTF-8 strict, BOM gardé, ≤ TEXT_MAX caractères).
 //!
 //! Tout défaut d'authenticité ou de structure donne `paquet_corrompu` ; une erreur de
 //! `Segments::fetch` (réseau) est rendue telle quelle, comme `openStream`. Les morceaux jamais
-//! lus (bourrage, rempli d'aléa par le serveur) ne sont pas vérifiés : ils ne contiennent rien.
+//! lus (trous, et bourrage d'un partage d'avant D42-99, remplis d'aléa par le serveur) ne sont
+//! pas vérifiés : ils ne contiennent rien.
 //!
 //! Un seul segment chiffré en cache. Les opérations (`item`, `stream_item`) passent une à une,
 //! dans l'ordre d'appel (file d'attente propre, sans dépendance) : appelées en même temps,
@@ -23,8 +26,8 @@ use crate::elements::ELEMENT_AD;
 use crate::envelope::ContentKeys;
 use crate::error::{Error, Result};
 use crate::format::{
-    CHUNK, CHUNK_CT, HEADER, MANIFEST_MAX, PREVIEW_MAX, Palier, SEG_CHUNKS, TEXT_MAX,
-    bucket_for_palier, header, is_bucket, nonce, segment_size,
+    CHUNK, CHUNK_CT, HEADER, MANIFEST_MAX, PREVIEW_MAX, READ_MAX_BUCKET, SEG_CHUNKS, TEXT_MAX,
+    bucket_lisible, header, nonce, segment_size,
 };
 use crate::kdf::hkdf;
 use crate::manifest::{self, Kind, Manifest};
@@ -195,7 +198,8 @@ impl<P: Platform, S: Segments> Reader<P, S> {
     /// viennent de `content_keys_checked` (engagement déjà vérifié contre R) et ne servent qu'à
     /// l'ouverture (le manifeste) : le lecteur ne garde que les clés des éléments.
     pub async fn open(p: &Rc<P>, src: S, bucket: u32, keys: &ContentKeys<P>) -> Result<Self> {
-        if !is_bucket(bucket) {
+        // Taille annoncée bornée avant toute lecture ; elle n'est crue qu'après l'étape 3.
+        if bucket == 0 || bucket > READ_MAX_BUCKET {
             return Err(Error::PaquetCorrompu);
         }
         let src = Source {
@@ -232,7 +236,8 @@ impl<P: Platform, S: Segments> Reader<P, S> {
         let mut manifest = manifest::parse(&pt[CHUNK - 4 - mlen..CHUNK - 4], m_start)?;
         drop(pt);
 
-        // 3. Palier canonique : celui que la finalisation aurait choisi pour ce manifeste.
+        // 3. Taille canonique : celle que la finalisation aurait choisie pour ce manifeste, avec
+        //    bourrage (palier) ou sans (taille réelle, D42-99).
         //    parse borne offset + size par m_start : aucun débordement.
         let data_end = manifest
             .items
@@ -240,7 +245,7 @@ impl<P: Platform, S: Segments> Reader<P, S> {
             .map(|e| e.offset + e.size)
             .max()
             .unwrap_or(0);
-        if bucket_for_palier(data_end, Palier::Pro).ok() != Some(bucket) {
+        if !bucket_lisible(data_end, bucket) {
             return Err(Error::PaquetCorrompu);
         }
 

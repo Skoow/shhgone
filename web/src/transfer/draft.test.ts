@@ -75,6 +75,24 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(fake.inspect()[0]).toMatchObject({ bucket: 160 });
   });
 
+  it("D42-99 : sans bourrage, le partage finit à sa taille réelle (81 morceaux pour 5 Mio, pas le palier 160) et se lit ; avec, au palier", async () => {
+    for (const [sansBourrage, attendu] of [
+      [true, 81],
+      [false, 160],
+    ] as const) {
+      const { fake, net } = setup();
+      const data = file(5 * 1048576, 11);
+      const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true, sansBourrage });
+      d.sync([{ id: "a", data }]);
+      await until(() => d.status("a")?.phase === "pret");
+      const r = await d.finalize([{ id: "a", item: fileItem("a.bin", data) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
+      expect(fake.inspect()[0]).toMatchObject({ bucket: attendu });
+      const o = await openShare(r.link, PW, ORIGIN, undefined, net);
+      expect(o.bucket).toBe(attendu);
+      expect(Buffer.from(await o.item(0)).equals(Buffer.from(await data.arrayBuffer()))).toBe(true);
+    }
+  });
+
   it("sans mot de passe (D42-28, password: null) : lien « #l », ouvert par le lien seul ; finalize porte les mêmes champs, de mêmes tailles, qu'avec un mot de passe", async () => {
     const bodies: Record<string, unknown>[] = [];
     const links: string[] = [];

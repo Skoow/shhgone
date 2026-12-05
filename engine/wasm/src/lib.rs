@@ -510,6 +510,7 @@ pub fn constants() -> Object {
         .map(|&b| JsValue::from_f64(f64::from(b)))
         .collect();
     set(&o, "PAID_BUCKETS", &paid);
+    n("READ_MAX_BUCKET", f64::from(format::READ_MAX_BUCKET));
     n(
         "CONTENT_MAX_PLUS",
         format::Palier::Plus.content_max() as f64,
@@ -1126,6 +1127,26 @@ pub fn bucket_for(data_end: f64, palier: Option<f64>) -> core::result::Result<u3
     format::bucket_for_palier(n64(data_end), palier_de(palier)?).map_err(js_err)
 }
 
+/// Taille réelle sans bourrage (D42-99) : ⌈fin des données / 64 Kio⌉ + 1 morceaux ;
+/// `taille_invalide`, `trop_gros`.
+#[wasm_bindgen(js_name = exactBucket)]
+pub fn exact_bucket(data_end: f64, palier: Option<f64>) -> core::result::Result<u32, JsValue> {
+    format::exact_bucket(n64(data_end), palier_de(palier)?).map_err(js_err)
+}
+
+/// Nombre de morceaux accepté par le lecteur pour cette fin des données (D42-99) : palier
+/// canonique ou taille réelle. Entrée qui n'est pas un entier sûr : `false`.
+#[wasm_bindgen(js_name = bucketLisible)]
+pub fn bucket_lisible(data_end: f64, bucket: f64) -> bool {
+    match (
+        uint(data_end),
+        uint(bucket).and_then(|b| u32::try_from(b).ok()),
+    ) {
+        (Some(d), Some(b)) => format::bucket_lisible(d, b),
+        _ => false,
+    }
+}
+
 fn bucket32(b: f64) -> core::result::Result<u32, JsValue> {
     uint(b)
         .and_then(|b| u32::try_from(b).ok())
@@ -1377,7 +1398,8 @@ fn final_entry(v: &JsValue) -> core::result::Result<FinalEntry, JsValue> {
 /// `chevauchement`, `cle_deja_utilisee`) ; clés d'ouverture refusées (`cle_deja_utilisee`) ;
 /// note que le lecteur refuserait (`texte_invalide`, `texte_trop_long`). `title` :
 /// nom du partage, nettoyé par le moteur, `titre_trop_long` au-delà de
-/// `TITLE_MAX` points de code.
+/// `TITLE_MAX` points de code. `sans_bourrage` (D42-99) : taille réelle au lieu du palier
+/// canonique (absent : palier, comme avant).
 #[wasm_bindgen(
     js_name = sealFinal,
     unchecked_return_type = "Promise<{ bucket: number; header: Uint8Array; tail: Uint8Array }>"
@@ -1389,6 +1411,7 @@ pub fn seal_final(
     keep_ttl_h: Option<f64>,
     title: Option<String>,
     palier: Option<f64>,
+    sans_bourrage: Option<bool>,
 ) -> Promise {
     let palier = palier_de(palier);
     let entries: core::result::Result<Vec<FinalEntry>, JsValue> =
@@ -1407,13 +1430,14 @@ pub fn seal_final(
                 return Err(e);
             }
         };
-        let fin = elements::seal_final_complet(
+        let fin = elements::seal_final_forme(
             &entries,
             &keys,
             rights.as_deref(),
             keep_ttl_h.map(n64),
             palier,
             title.as_deref(),
+            sans_bourrage.unwrap_or(false),
         )
         .await;
         title.zeroize();

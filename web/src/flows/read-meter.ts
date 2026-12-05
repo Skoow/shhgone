@@ -13,6 +13,7 @@
 // - les nouveaux essais internes du transport (un par segment) ne sont pas vus d'ici : le
 //   serveur reste seul juge (ReadBudgetError), la page l'affiche alors sans proposer d'essai.
 import { CHUNK, SEG_CHUNKS, bucketFor, segmentCount, segmentSize } from "../index";
+import { isBucketRange } from "../engine/pure";
 
 export type MeterEntry = { kind: "file" | "text"; offset: number; size: number };
 
@@ -29,9 +30,14 @@ export type ReadMeter = {
   readonly budget: number;
 };
 
-export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?: boolean } = {}): ReadMeter {
+/**
+ * `opts.bucket` : nombre de morceaux du paquet ouvert (Opened.bucket : taille réelle sans
+ * bourrage ou palier, D42-99, déjà vérifié par le lecteur sur le manifeste) ; absent : palier
+ * canonique de la fin des données (toutes formules), comme avant.
+ */
+export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?: boolean; bucket?: number } = {}): ReadMeter {
   const dataEnd = Math.max(0, ...items.map((e) => (e.kind === "file" ? e.offset + e.size : 0)));
-  const bucket = bucketFor(dataEnd);
+  const bucket = opts.bucket !== undefined && isBucketRange(opts.bucket) ? opts.bucket : bucketFor(dataEnd, 2);
   const segs = segmentCount(bucket);
   const last = segs - 1;
   let fileBytes = 0;

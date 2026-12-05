@@ -1,0 +1,2003 @@
+{
+  "bucket_lisible": [
+    {
+      "bucket": 0,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 0,
+      "ok": true
+    },
+    {
+      "bucket": 2,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 0,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 1,
+      "ok": true
+    },
+    {
+      "bucket": 3,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 1,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 1,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 3,
+      "ok": true
+    },
+    {
+      "bucket": 3,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 3,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 3,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 65535,
+      "ok": true
+    },
+    {
+      "bucket": 3,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 65535,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 65535,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 65536,
+      "ok": true
+    },
+    {
+      "bucket": 3,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 65536,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 65536,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 3,
+      "data_end": 65537,
+      "ok": true
+    },
+    {
+      "bucket": 4,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 65537,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 65537,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 3,
+      "data_end": 100000,
+      "ok": true
+    },
+    {
+      "bucket": 4,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 100000,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 100000,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 3,
+      "data_end": 131072,
+      "ok": true
+    },
+    {
+      "bucket": 4,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 131072,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 131072,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 15,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 983040,
+      "ok": true
+    },
+    {
+      "bucket": 17,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 983040,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 983041,
+      "ok": true
+    },
+    {
+      "bucket": 18,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 79,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 983041,
+      "ok": true
+    },
+    {
+      "bucket": 81,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 983041,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 63,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 64,
+      "data_end": 4128768,
+      "ok": true
+    },
+    {
+      "bucket": 65,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 79,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 4128768,
+      "ok": true
+    },
+    {
+      "bucket": 81,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 4128768,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 64,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 65,
+      "data_end": 4194304,
+      "ok": true
+    },
+    {
+      "bucket": 66,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 79,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 4194304,
+      "ok": true
+    },
+    {
+      "bucket": 81,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 4194304,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 65,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 66,
+      "data_end": 4194305,
+      "ok": true
+    },
+    {
+      "bucket": 67,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 79,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 4194305,
+      "ok": true
+    },
+    {
+      "bucket": 81,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 4194305,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 161,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 162,
+      "data_end": 10485761,
+      "ok": true
+    },
+    {
+      "bucket": 163,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 399,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 400,
+      "data_end": 10485761,
+      "ok": true
+    },
+    {
+      "bucket": 401,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 10485761,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 399,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 400,
+      "data_end": 26148864,
+      "ok": true
+    },
+    {
+      "bucket": 401,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 26148864,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 32768,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483647,
+      "ok": true
+    },
+    {
+      "bucket": 32770,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 2147483647,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 32768,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483648,
+      "ok": true
+    },
+    {
+      "bucket": 32770,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 2147483648,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 32770,
+      "data_end": 2147483649,
+      "ok": true
+    },
+    {
+      "bucket": 32771,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 81920,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 81921,
+      "data_end": 2147483649,
+      "ok": true
+    },
+    {
+      "bucket": 81922,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 2147483649,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 81920,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 81921,
+      "data_end": 5368709120,
+      "ok": true
+    },
+    {
+      "bucket": 81922,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 5368709120,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 163840,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 163841,
+      "data_end": 10737418240,
+      "ok": true
+    },
+    {
+      "bucket": 163842,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 10737418240,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 163841,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 163842,
+      "data_end": 10737418241,
+      "ok": true
+    },
+    {
+      "bucket": 163843,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 327680,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 327681,
+      "data_end": 10737418241,
+      "ok": true
+    },
+    {
+      "bucket": 327682,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 10737418241,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 327680,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 327681,
+      "data_end": 21474836480,
+      "ok": true
+    },
+    {
+      "bucket": 327682,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 21474836480,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 327681,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 327682,
+      "data_end": 21474836481,
+      "ok": true
+    },
+    {
+      "bucket": 327683,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 491520,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 21474836481,
+      "ok": true
+    },
+    {
+      "bucket": 491522,
+      "data_end": 21474836481,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 491520,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 32212254720,
+      "ok": true
+    },
+    {
+      "bucket": 491522,
+      "data_end": 32212254720,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 491523,
+      "data_end": 32212254721,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 9007199254740991,
+      "ok": false
+    },
+    {
+      "bucket": 0,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 1,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 2,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 16,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 17,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 80,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 81,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 491521,
+      "data_end": 9007199254740992,
+      "ok": false
+    },
+    {
+      "bucket": 491522,
+      "data_end": 9007199254740992,
+      "ok": false
+    }
+  ],
+  "description": "D42-99, partages sans bourrage : taille réelle d'un nouveau partage (exact_bucket : ceil(fin des données / 64 Kio) + 1 morceaux, au plus le plus grand palier de la formule) et nombres de morceaux acceptés par un lecteur (bucket_lisible : palier canonique parmi tous les paliers connus, ou taille réelle ; 1 à read_max_bucket). Calculé par engine/vectors/v7-sans-bourrage.py (Python, indépendant des moteurs) ; rejoué par le moteur Rust (tests/sans_bourrage.rs), le site (sans-bourrage.test.ts, pure.ts et WebAssembly) et le serveur Go (internal/share). Les apps (D42-20) doivent donner les mêmes résultats.",
+  "exact_bucket": [
+    {
+      "bucket": 1,
+      "data_end": 0,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 1,
+      "data_end": 0,
+      "palier": "plus"
+    },
+    {
+      "bucket": 1,
+      "data_end": 0,
+      "palier": "pro"
+    },
+    {
+      "bucket": 2,
+      "data_end": 1,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 2,
+      "data_end": 1,
+      "palier": "plus"
+    },
+    {
+      "bucket": 2,
+      "data_end": 1,
+      "palier": "pro"
+    },
+    {
+      "bucket": 2,
+      "data_end": 3,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 2,
+      "data_end": 3,
+      "palier": "plus"
+    },
+    {
+      "bucket": 2,
+      "data_end": 3,
+      "palier": "pro"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65535,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65535,
+      "palier": "plus"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65535,
+      "palier": "pro"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65536,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65536,
+      "palier": "plus"
+    },
+    {
+      "bucket": 2,
+      "data_end": 65536,
+      "palier": "pro"
+    },
+    {
+      "bucket": 3,
+      "data_end": 65537,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 3,
+      "data_end": 65537,
+      "palier": "plus"
+    },
+    {
+      "bucket": 3,
+      "data_end": 65537,
+      "palier": "pro"
+    },
+    {
+      "bucket": 3,
+      "data_end": 100000,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 3,
+      "data_end": 100000,
+      "palier": "plus"
+    },
+    {
+      "bucket": 3,
+      "data_end": 100000,
+      "palier": "pro"
+    },
+    {
+      "bucket": 3,
+      "data_end": 131072,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 3,
+      "data_end": 131072,
+      "palier": "plus"
+    },
+    {
+      "bucket": 3,
+      "data_end": 131072,
+      "palier": "pro"
+    },
+    {
+      "bucket": 16,
+      "data_end": 983040,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 16,
+      "data_end": 983040,
+      "palier": "plus"
+    },
+    {
+      "bucket": 16,
+      "data_end": 983040,
+      "palier": "pro"
+    },
+    {
+      "bucket": 17,
+      "data_end": 983041,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 17,
+      "data_end": 983041,
+      "palier": "plus"
+    },
+    {
+      "bucket": 17,
+      "data_end": 983041,
+      "palier": "pro"
+    },
+    {
+      "bucket": 64,
+      "data_end": 4128768,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 64,
+      "data_end": 4128768,
+      "palier": "plus"
+    },
+    {
+      "bucket": 64,
+      "data_end": 4128768,
+      "palier": "pro"
+    },
+    {
+      "bucket": 65,
+      "data_end": 4194304,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 65,
+      "data_end": 4194304,
+      "palier": "plus"
+    },
+    {
+      "bucket": 65,
+      "data_end": 4194304,
+      "palier": "pro"
+    },
+    {
+      "bucket": 66,
+      "data_end": 4194305,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 66,
+      "data_end": 4194305,
+      "palier": "plus"
+    },
+    {
+      "bucket": 66,
+      "data_end": 4194305,
+      "palier": "pro"
+    },
+    {
+      "bucket": 162,
+      "data_end": 10485761,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 162,
+      "data_end": 10485761,
+      "palier": "plus"
+    },
+    {
+      "bucket": 162,
+      "data_end": 10485761,
+      "palier": "pro"
+    },
+    {
+      "bucket": 400,
+      "data_end": 26148864,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 400,
+      "data_end": 26148864,
+      "palier": "plus"
+    },
+    {
+      "bucket": 400,
+      "data_end": 26148864,
+      "palier": "pro"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483647,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483647,
+      "palier": "plus"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483647,
+      "palier": "pro"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483648,
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483648,
+      "palier": "plus"
+    },
+    {
+      "bucket": 32769,
+      "data_end": 2147483648,
+      "palier": "pro"
+    },
+    {
+      "data_end": 2147483649,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 32770,
+      "data_end": 2147483649,
+      "palier": "plus"
+    },
+    {
+      "bucket": 32770,
+      "data_end": 2147483649,
+      "palier": "pro"
+    },
+    {
+      "data_end": 5368709120,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 81921,
+      "data_end": 5368709120,
+      "palier": "plus"
+    },
+    {
+      "bucket": 81921,
+      "data_end": 5368709120,
+      "palier": "pro"
+    },
+    {
+      "data_end": 10737418240,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "bucket": 163841,
+      "data_end": 10737418240,
+      "palier": "plus"
+    },
+    {
+      "bucket": 163841,
+      "data_end": 10737418240,
+      "palier": "pro"
+    },
+    {
+      "data_end": 10737418241,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 10737418241,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "bucket": 163842,
+      "data_end": 10737418241,
+      "palier": "pro"
+    },
+    {
+      "data_end": 21474836480,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 21474836480,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "bucket": 327681,
+      "data_end": 21474836480,
+      "palier": "pro"
+    },
+    {
+      "data_end": 21474836481,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 21474836481,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "data_end": 21474836481,
+      "error": "trop_gros",
+      "palier": "pro"
+    },
+    {
+      "data_end": 32212254720,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 32212254720,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "data_end": 32212254720,
+      "error": "trop_gros",
+      "palier": "pro"
+    },
+    {
+      "data_end": 32212254721,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 32212254721,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "data_end": 32212254721,
+      "error": "trop_gros",
+      "palier": "pro"
+    },
+    {
+      "data_end": 9007199254740991,
+      "error": "trop_gros",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 9007199254740991,
+      "error": "trop_gros",
+      "palier": "plus"
+    },
+    {
+      "data_end": 9007199254740991,
+      "error": "trop_gros",
+      "palier": "pro"
+    },
+    {
+      "data_end": 9007199254740992,
+      "error": "taille_invalide",
+      "palier": "gratuit"
+    },
+    {
+      "data_end": 9007199254740992,
+      "error": "taille_invalide",
+      "palier": "plus"
+    },
+    {
+      "data_end": 9007199254740992,
+      "error": "taille_invalide",
+      "palier": "pro"
+    }
+  ],
+  "max_bucket": {
+    "gratuit": 32769,
+    "plus": 163841,
+    "pro": 327681
+  },
+  "read_max_bucket": 491521
+}

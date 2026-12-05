@@ -17,8 +17,8 @@ use shhdrop_core::elements::{ELEMENT_AD, ElementSealer, FinalEntry, FinalKind, s
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::envelope::{ContentKeys, content_keys, new_seed};
 use shhdrop_core::format::{
-    BUCKETS, CHUNK, CHUNK_CT, HEADER, MANIFEST_MAX, PREVIEW_MAX, SEG_CHUNKS, header, nonce,
-    segment_count, segment_size,
+    BUCKETS, CHUNK, CHUNK_CT, HEADER, MANIFEST_MAX, PREVIEW_MAX, READ_MAX_BUCKET, SEG_CHUNKS,
+    header, nonce, segment_count, segment_size,
 };
 use shhdrop_core::kdf::hkdf;
 use shhdrop_core::manifest::{Kind, Rights};
@@ -802,15 +802,25 @@ fn palier_non_canonique_ou_hors_liste() {
         f.open(f.segs(&[], &t, 1), 1).err(),
         Some(Error::PaquetCorrompu)
     );
-    // Palier hors liste : refusé avant toute lecture.
+    // Hors de 1 à READ_MAX_BUCKET : refusé avant toute lecture (D42-99 : tout nombre de
+    // morceaux de cet intervalle peut être une taille réelle, sans bourrage).
     let srv = Server::new(f.segs(&D3, &t, 16));
-    for b in [2, 17, 0] {
+    for b in [0, READ_MAX_BUCKET + 1, u32::MAX] {
         assert_eq!(
             open(&f.p, &srv, b, &f.keys).err(),
             Some(Error::PaquetCorrompu)
         );
     }
     assert!(srv.calls().is_empty());
+    // Hors des paliers, mais pas la taille réelle de ce paquet (2 pour 3 octets de données) ni
+    // son palier : refusé après lecture (tailles des segments, morceau du manifeste).
+    for b in [2, 17] {
+        assert_eq!(
+            open(&f.p, &srv, b, &f.keys).err(),
+            Some(Error::PaquetCorrompu),
+            "{b}"
+        );
+    }
 }
 
 #[test]

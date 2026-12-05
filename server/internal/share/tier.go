@@ -87,6 +87,18 @@ func bucketAllowed(b int, t Tier) bool {
 	return false
 }
 
+// finalAllowed (D42-99) : nombre de morceaux final permis à la formule : de 1 (texte seul) à son
+// plus grand palier (2, 10 ou 20 Gio de données plus le morceau du manifeste), palier ou non.
+// Un nouveau partage finit à sa taille réelle (⌈fin des données / 64 Kio⌉ + 1, calculée par le
+// client, que le serveur ne peut pas vérifier : le manifeste est chiffré) ; un client d'avant
+// finit encore à un palier. Le serveur borne le reste : réservation (finalizeDraft), segments
+// reçus (growLimit), aléa des trous (padAllowed), formule (MaxBucket). Un client qui
+// annoncerait plus que sa taille réelle ne grossit que son propre partage, illisible (le
+// lecteur exige le palier canonique ou la taille réelle, engine/core/src/format.rs).
+// Les réservations pendant l'envoi (création, Grow, reprise) restent aux paliers
+// (bucketAllowed) : le fichier est ramené à la taille finale à finalize.
+func finalAllowed(b int, t Tier) bool { return b >= 1 && b <= t.MaxBucket() }
+
 // allBuckets : paliers gratuits puis payants, croissants.
 func allBuckets() []int { return append(append([]int(nil), Buckets...), PaidBuckets...) }
 

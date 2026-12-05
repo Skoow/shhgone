@@ -109,7 +109,10 @@
   );
 
   // ---------- Lectures : budget estimé, aperçus en mémoire, file de téléchargements ----------
-  const meter = createReadMeter(entries.map((e) => ({ kind: e.kind, offset: e.offset, size: e.size })));
+  const meter = createReadMeter(
+    entries.map((e) => ({ kind: e.kind, offset: e.offset, size: e.size })),
+    { bucket: o.bucket },
+  );
   /** Aperçus déjà lus (Blob), réutilisés par « Télécharger » et l'archive (aucune relecture). */
   const previews = new Map<number, Blob>();
   const PREVIEW_CACHE_MAX = 256 * 1048576;
