@@ -137,6 +137,21 @@ export function creationsFermees(): boolean {
   return maintenance.annonce?.imminente === true;
 }
 
+/** Créations gelées par l'exploitant (`shhdrop admin freeze`, bouton « Geler ») pour ce service. */
+export function gele(service: "partages" | "salons"): boolean {
+  return maintenance.services?.[service] === "suspendu";
+}
+
+/**
+ * Raison pour laquelle une création de ce service est refusée d'avance (ADMIN-5, ADMIN-6) :
+ * maintenance imminente, ou créations gelées ; "" si elle est possible. Les boutons de création
+ * se désactivent avec cette phrase, avant toute préparation ou tout chiffrement.
+ */
+export function creationRefusee(service: "partages" | "salons"): string {
+  if (creationsFermees()) return texteBandeau();
+  return gele(service) ? t("maintenance.gel") : "";
+}
+
 /** Corps d'une réponse 503 « maintenance » : son heure de retour, sinon null. */
 export function retourDe(status: number, corps: unknown): number | null {
   if (status !== 503 || typeof corps !== "object" || corps === null) return null;

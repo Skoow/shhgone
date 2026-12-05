@@ -16,6 +16,7 @@
   import { fromPasteEvent } from "../flows/intake";
   import { createOptions, sendRights, sendTitle, viewableInBrowser, viewOnlyBlockers, type Rights } from "../flows/options.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
+  import { creationRefusee } from "../maintenance/etat.svelte";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
@@ -525,12 +526,15 @@
   // Format jamais lu : dit à part, sans parler d'échec.
   const unsupported = $derived(composer.unsupportedCount);
   // Nom du partage trop long : bloqué ici, avant le moteur (« titre_trop_long »).
+  // ADMIN-5, ADMIN-6 : maintenance imminente ou créations gelées : refus dit avant le chiffrement.
+  const fermeture = $derived(creationRefusee("partages"));
   const reasonText = $derived(
-    composerBlock
+    fermeture ||
+    (composerBlock
       ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" || composerBlock === "segments" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
       : options.titleTooLong
         ? t("options.name.tooLong", { max: num(TITLE_MAX) })
-        : "",
+        : ""),
   );
   // Chaque fichier part dès son ajout ; un retrait interrompt son envoi et l'efface du serveur.
   // untrack : le brouillon met à jour l'état des lignes pendant l'appel (pas une dépendance).

@@ -88,7 +88,7 @@ describe("pages d'erreur (FR, EN) : titre d'onglet, action claire", () => {
     ["server", "Erreur du serveur", "Erreur du serveur · Shhgone", "Server error"],
     ["limit", "Trop de demandes", "Trop de demandes · Shhgone", "Too many requests"],
     ["unsupported", "Navigateur inadapté", "Navigateur non pris en charge · Shhgone", "Unsupported browser"],
-    ["maintenance", "En maintenance", "Maintenance · Shhgone", "Under maintenance"],
+    ["maintenance", "Envois suspendus", "Maintenance · Shhgone", "Uploads paused"],
   ] as const;
   it.each(cases)("%s", (kind, fr, title, en) => {
     setLang("fr");

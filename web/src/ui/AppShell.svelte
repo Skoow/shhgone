@@ -36,7 +36,7 @@
   $effect(() => surveiller(window));
   // Thème clair ou sombre (UI §3.4) : choix posé sur <html>, réglage de l'appareil suivi.
   $effect(() => suivreTheme());
-  const bandeau = $derived(!!banner || maintenance.annonce !== null);
+  const bandeau = $derived(!!banner || maintenance.annonce !== null || maintenance.services?.partages === "suspendu");
 
   // Téléphone : la page réserve la hauteur de la barre d'onglets (base.css, html.has-tabbar).
   $effect(() => {

@@ -15,7 +15,7 @@
   import Cadran from "../../ui/Cadran.svelte";
   import { cadranSalons } from "../../ui/capacites";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
-  import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
+  import { creationRefusee, texteBandeau } from "../../maintenance/etat.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
   import Cadre from "../compte/Cadre.svelte";
   import Segmented from "../../ui/Segmented.svelte";
@@ -163,12 +163,12 @@
         </div>
       {:else if erreur && erreur.code !== "nom" && erreur.code !== "nom_vide"}
         <Banner kind="danger">{texteErreur(erreur)}</Banner>
-      {:else if creationsFermees()}
-        <!-- Redémarrage annoncé (D42-32) : aucune création d'ici la fin de la maintenance. -->
-        <p class="note" id="salon-ferme" data-maintenance>{texteBandeau()}</p>
+      {:else if creationRefusee("salons")}
+        <!-- Redémarrage annoncé (D42-32) ou créations gelées (ADMIN-6) : aucune création pour l'instant. -->
+        <p class="note" id="salon-ferme" data-maintenance>{creationRefusee("salons")}</p>
       {/if}
       <div class="actions">
-        <Button onpress={lancer} busy={etape !== null} disabled={creationsFermees() || limiteAtteinte || enAttente} aria-describedby={creationsFermees() ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
+        <Button onpress={lancer} busy={etape !== null} disabled={creationRefusee("salons") !== "" || limiteAtteinte || enAttente} aria-describedby={creationRefusee("salons") ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
       </div>
     </div>
   </Cadre>
