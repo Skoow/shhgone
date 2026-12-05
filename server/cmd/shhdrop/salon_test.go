@@ -483,7 +483,7 @@ func TestWipeSalons(t *testing.T) {
 		}
 	}
 	code, out, e := run(cfg, "wipe", "--yes")
-	if code != 0 || !strings.Contains(out, "1 salons effacés") {
+	if code != 0 || !strings.Contains(out, "1 salon effacé,") {
 		t.Fatalf("wipe : %d %q %q", code, out, e)
 	}
 	for _, d := range []string{"salon-pieces", "salons"} {

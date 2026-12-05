@@ -126,7 +126,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		if err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(stdout, "créations suspendues (%s ; %d partages en place)\n", dir, n)
+		fmt.Fprintf(stdout, "créations suspendues (%s ; %s)\n", dir, pluriel(n, "partage en place", "partages en place"))
 	case "unfreeze":
 		if err := unfreeze(frozen); err != nil {
 			return fail(err)
@@ -170,7 +170,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		if err := errors.Join(errs...); err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(stdout, "%d partages effacés, fichiers compris (%s)\n", n, dir)
+		fmt.Fprintf(stdout, "%s, fichiers compris (%s)\n", pluriel(int(n), "partage effacé", "partages effacés"), dir)
 		// Salons : pièces, conversations et lignes ; le serveur en marche ferme leurs
 		// connexions au tick suivant (lignes disparues). Base d'une version antérieure : pas
 		// de table du salon, aucun salon à effacer.
@@ -180,7 +180,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 			if err != nil {
 				return fail(err)
 			}
-			fmt.Fprintf(stdout, "%d salons effacés, pièces et conversations comprises (%s)\n", ns, dir)
+			fmt.Fprintf(stdout, "%s, pièces et conversations comprises (%s)\n", pluriel(int(ns), "salon effacé", "salons effacés"), dir)
 		case errors.Is(err, store.ErrOldSchema):
 			fmt.Fprintf(stdout, "aucun salon (base d'une version antérieure) (%s)\n", dir)
 		default:
@@ -364,18 +364,10 @@ func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, motif uint8, d
 	case err != nil:
 		return fail(err)
 	}
-	pl := "salons fermés"
-	if b.SalonsFermes == 1 {
-		pl = "salon fermé"
-	}
 	// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : le nombre de pass
-	// révoqués est toujours dit (0 compris).
-	pp := "pass révoqués"
-	if b.PassRevoques == 1 {
-		pp = "pass révoqué"
-	}
-	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %d %s ; %d %s ; compte effacé (%s)\n", b.Vue.ID,
-		b.Vue.Motif, b.SalonsFermes, pl, b.PassRevoques, pp, dir)
+	// révoqués est toujours dit (0 compris) ; accords par pluriel (0 et 1 au singulier).
+	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %s ; %s ; compte effacé (%s)\n", b.Vue.ID,
+		b.Vue.Motif, pluriel(b.SalonsFermes, "salon fermé", "salons fermés"), pluriel(b.PassRevoques, "pass révoqué", "pass révoqués"), dir)
 	return 0
 }
 
@@ -392,7 +384,7 @@ func bannisCmd(cs *compte.Service, action, id, dir string, stdout, stderr io.Wri
 				fmt.Fprintln(stdout, etatBan(v))
 			}
 			if (page+1)*50 >= total {
-				fmt.Fprintf(stdout, "%d bannissements (%s)\n", total, dir)
+				fmt.Fprintf(stdout, "%s (%s)\n", pluriel(total, "bannissement", "bannissements"), dir)
 				return 0
 			}
 		}
