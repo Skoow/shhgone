@@ -191,7 +191,7 @@ Le moteur Rust porte tout le protocole du salon (groupe MLS, enveloppe, découpa
 
 ### 4.2 Texte, émojis, réactions, réponses, retrait
 
-Comme §39.5 : 2 000 graphèmes au plus, sinon proposé en fichier `.txt` ; liens `https?://` cliquables sans aperçu ; aucun Markdown ; émojis de la police du système, sélecteur sans téléchargement ; réactions ; réponse avec extrait ; **retrait pour tous** en direct (le message devient « Message retiré » chez tous, sa trame quitte la file du serveur, sa pièce est effacée du disque ; « Ceux qui l'ont déjà vu ont pu le copier »).
+Comme §39.5 : 2 000 graphèmes **et** 3 500 octets UTF-8 au plus (les deux limites du moteur, `TEXTE_GRAPHEMES` et `TEXTE_OCTETS`), sinon proposé en fichier `.txt` ; un compteur « encore N caractères » s'affiche dès 80 % de l'une des deux limites (§19) ; blancs et lignes vides rognés en tête et en fin à l'envoi, dans le moteur (`preparer_texte`, §19) ; liens `https?://` cliquables sans aperçu ; aucun Markdown ; émojis de la police du système, sélecteur sans téléchargement ; réactions ; réponse avec extrait ; **retrait pour tous** en direct (le message devient « Message retiré » chez tous, sa trame quitte la file du serveur, sa pièce est effacée du disque ; « Ceux qui l'ont déjà vu ont pu le copier »).
 
 ### 4.3 Modifier un message (nouveau)
 
@@ -327,12 +327,12 @@ Comme §39.5 : vocal enregistré dans la conversation (10 min au plus), lu sur p
 
 ### 7.1 Pseudonyme
 
-Choisi sur la page d'explication avant d'entrer (§39.4, règles de forme et d'unicité inchangées). **Modifiable** ensuite (nouveau) : même contrôle, ligne « Léa s'appelle maintenant Lou » dans la conversation. La couleur reste.
+Choisi sur la page d'explication avant d'entrer (§39.4, règles de forme et d'unicité inchangées). **Modifiable** ensuite (nouveau ; codé le 6 décembre, décision du propriétaire, campagne d'essais, n° 24) : Paramètres du salon, « Vous dans ce salon » ; même contrôle (forme, unicité dans le salon, et avec les comptes, jamais le pseudo d'un autre compte) ; le nouveau profil part chiffré dans le groupe, comme à l'entrée (message `profil`, jamais en clair au serveur) ; ligne « Léa s'appelle maintenant Lou » dans la conversation. La couleur reste. **Avec un compte**, le salon porte le pseudo du compte : il se change dans le profil du compte (décision n° 13 : 3 changements par an), pas dans le salon.
 
 ### 7.2 Avatar
 
 - **Par défaut** : initiale du pseudonyme sur un disque de la couleur du participant, dessinée par l'app (aucune image téléchargée).
-- **Photo pour ce salon** (avec ou sans compte) : choisie dans la galerie ou prise sur place ; recadrée en carré, **ré-encodée** à 256 × 256 (toutes les métadonnées disparaissent, vignette comprise : c'est une nouvelle image) ; 64 Ko au plus ; envoyée comme pièce chiffrée (comptée dans le budget) et annoncée par un message `profil`. Oubliée à la fin du salon.
+- **Photo pour ce salon** (avec ou sans compte ; modifiable ou retirable à tout moment dans « Vous dans ce salon », décision n° 24 du 6 décembre) : choisie dans la galerie ou prise sur place ; recadrée en carré, **ré-encodée** à 256 × 256 (toutes les métadonnées disparaissent, vignette comprise : c'est une nouvelle image) ; 64 Ko au plus ; envoyée comme pièce chiffrée (comptée dans le budget) et annoncée par un message `profil`. Oubliée à la fin du salon.
 - **Avec un compte** (quand le compte existera, §37) : photo gardée dans le coffre chiffré du compte et proposée à l'entrée de chaque salon. Le serveur ne la voit jamais. **Amendement de §37** : un avatar chiffré est permis ; pseudonymes, contacts et annuaires côté serveur restent exclus.
 - **Signalement (moyen, abus)** : une photo peut être choquante ou illégale. Chacun peut masquer l'avatar d'un participant pour soi ; le signalement existant (§39.5) s'applique.
 
@@ -350,7 +350,7 @@ Choisi sur la page d'explication avant d'entrer (§39.4, règles de forme et d'u
 
 1. Coches envoyé / reçu / vu (§6).
 2. Répondre, réagir, modifier, retirer : appui long (téléphone) ou survol (ordinateur).
-3. Mentions `@pseudo`, mises en évidence chez la personne citée.
+3. Mentions `@pseudo`, mises en évidence chez la personne citée (codé le 6 décembre, décision du propriétaire, campagne d'essais, n° 25) : la bulle et le `@pseudo` sont surlignés ; comparaison par `cleUnicite` (« @Chloe » cite « Chloé ») ; une mention de soi sonne **même en silencieux** ; à la frappe de « @ », suggestions des pseudonymes du salon (liste locale, 6 au plus, flèches et Entrée), rien n'est demandé au serveur. Pas de mention dans un lien.
 4. **Code de vérification** par participant (empreinte de sa clé, **5 groupes de 5 chiffres**) à comparer de vive voix : prouve que personne ne s'est glissé dans la conversation. *(Amendé le 13 novembre ; 20 chiffres font environ 2^66 codes, et fabriquer une clé qui donne le code d'une victime restait à la portée d'un État ; 25 chiffres font environ 2^83. Le calcul ne change pas (SHA-256 de « shhdrop/v2/salon/verif » ‖ clé) : le code prend un cinquième groupe, les quatre premiers restent ceux d'avant. Vecteurs `empreinte` régénérés. 30 chiffres (2^99) coûteraient une ligne de plus.)*
 5. Galerie des photos et vidéos du salon ; lecture des vocaux 1× / 1,5× / 2×.
 6. Flèche vers le bas (icône seule, nom accessible « Aller aux derniers messages ») avec une pastille du nombre de non-lus ; séparateur « Nouveaux messages ».
@@ -435,7 +435,7 @@ Objectif : une conversation aussi proche que possible d'une messagerie moderne. 
 
 - **Son** : court, original, de style « tir laser de vaisseau spatial », **synthétisé dans l'appareil** (Web Audio : oscillateur en balayage descendant et petite enveloppe, environ 150 ms, volume modéré). Aucun fichier son, aucune ressource tierce. Le son est **créé pour Shhdrop** (synthèse originale), sans reprendre aucun son existant de film ou de jeu : aucun droit d'auteur tiers.
 - **Quand** : à la réception d'un message d'un autre participant (jamais pour ses propres messages, accusés, « écrit » ou présences) ; au plus un son toutes les 2 secondes ; pas de son si la conversation est affichée, au premier plan et déjà en bas (on voit le message).
-- **Silencieux** : bouton cloche barrée dans l'en-tête de la conversation, « Mettre en silencieux » (toujours, 1 h, 8 h). Le titre de l'onglet compte encore les non-lus.
+- **Silencieux** : bouton cloche barrée dans l'en-tête de la conversation, « Couper le son » (toujours, 1 h, 8 h), choix présenté dans une feuille avec un titre, une note « les mentions de votre pseudo sonnent quand même » et « Annuler » (6 décembre, CONV-8). Coupé, l'en-tête affiche « Son coupé jusqu'à 14:05 » (ou « Son coupé »), bouton qui réactive le son. Les mentions de soi sonnent même en silencieux (décision n° 25). Le titre de l'onglet compte encore les non-lus.
 - **Où le réglage est gardé** : la leçon du nettoyage automatique (un réglage perdu à chaque visite est inutile) s'applique. Le réglage est gardé dans la base locale chiffrée de l'appareil (même principe que `shhdrop-returns` : AES-GCM, clé non extractible), rattachée au salon et **effacée à la fin du salon** ou par « Effacer l'historique ». Aucun réglage n'est envoyé au serveur.
 - **Refusé** : notifications push par un service tiers (§9, point 10). Une notification système locale (« Nouveau message », sans contenu ni pseudonyme) pourra être proposée plus tard, après accord explicite du navigateur.
 
@@ -674,3 +674,28 @@ Lecteurs attendus (règles 1 à 3) : sièges occupés à la réception, expédit
 - **Clés** : K_L aléatoire (32 octets) scelle `{ nom, retour }` de chaque salon (AES-256-GCM WebCrypto, AD `shhdrop/v3/salons/verrou/entree`). K_L est enveloppée (AD `shhdrop/v3/salons/verrou/cle`) par HKDF-SHA-256(Argon2id(code, sel 16 octets, 64 Mio, 3 passes), `shhdrop/v3/salons/verrou/code`), et au choix (AD `shhdrop/v3/salons/verrou/cle-prf`) par HKDF-SHA-256(sortie PRF, `shhdrop/v3/salons/verrou/prf`). Seule une clé symétrique est utilisée : un salon rejoint pendant que la liste est verrouillée est gardé sans retour ni nom, et sa page le complète au déverrouillage.
 - **Essais** : 5 libres, puis 30 s, 1 min, 5 min, 15 min, puis 1 h ; l'échec est écrit avant le calcul.
 - **Limite dite** : protège de quelqu'un qui prend le téléphone ; pas d'une copie des données du navigateur (10 000 codes). Avec un compte, le coffre du compte garde les retours sur ses appareils connectés : le verrou ne cache que « Mes salons » de cet appareil.
+
+## 19. Campagne d'essais du 6 décembre : conversation du salon
+
+Corrections de la conversation (constats CONV-4 à CONV-22, TRANS-12 à 14, MOBILE-1 et 8 de `docs/suivi/campagne-essais/`), décisions du propriétaire du 6 décembre (campagne d'essais, n° 24 et 25), sinon proposition recommandée.
+
+- **Limite et compteur (CONV-4)** : voir §4.2. Le compteur n'est qu'une aide (`web/src/salon/limite-texte.ts`) ; le moteur tranche. Texte de refus neutre (« trop long pour un message »), sans « 2 000 caractères ».
+- **Blancs autour (CONV-20)** : `preparer_texte` du moteur (nettoyage, rognage des blancs Unicode en tête et en fin, nouveau nettoyage) à l'envoi et à la modification. La réception ne rogne pas (compatibilité avec les messages déjà envoyés). Les apps appellent la même fonction. *Reste à faire : vecteurs communs dans `engine/vectors/salon-v3.json`.*
+- **Pseudo et photo (CONV-6)** : §7.1, §7.2.
+- **Mentions (CONV-5)** : §9 point 3.
+- **« Copier » (CONV-7)** : message bref « Copié » ou « Copie impossible » (région annoncée).
+- **Son (CONV-8)** : §14.4.
+- **Réactions (CONV-9)** : bouton « + » qui ouvre le sélecteur complet ; sa propre réaction est surlignée ; une seule réaction par personne et par message (inchangé), la remplacer se voit.
+- **« écrit » (CONV-10)** : effacé chez soi dès l'envoi (texte, réponse, modification, pièce) et chez les autres dès qu'un message ou une pièce arrive de cette personne ; affiché dans le fil, sans recouvrir le dernier message.
+- **Plein écran sur ordinateur (CONV-11)** : la conversation couvre toute la fenêtre ; un logo mène à l'accueil.
+- **Effacement à la lecture (CONV-12)** : « En attente de lecture » sous un message dont l'effacement attend que tous l'aient vu ; compte à rebours seulement quand il a commencé.
+- **Renommage (CONV-13)** : ligne « Alice a renommé le salon « … » » chez tous à l'écho du Commit ; le champ ne coupe plus rien en silence (compteur au-delà de 30, refus du moteur au-delà de 40).
+- **Citation (CONV-14)** : cliquable, mène au message cité et le surligne un instant.
+- **Clavier (CONV-15, TRANS-12, TRANS-13)** : le fil est un seul arrêt de tabulation (flèches, Début, Fin ; touche Menu ouvre les actions), chaque message a un nom accessible « Actions du message, envoyé par … à … » ; Échap ferme un menu et rend le focus au « ⋮ » ; sélecteur d'émojis : focus sur le premier émoji, flèches dans la grille et les groupes. *Partiel : les liens et pièces d'un message restent des arrêts de tabulation.*
+- **« Vous : » lu (TRANS-14)** : ses propres messages commencent par « Vous : » pour les lecteurs d'écran.
+- **Connexion perdue (CONV-16)** : « Connexion perdue » ou « Connexion… » à la place de la présence ; aucune pastille « en ligne » tant que la connexion n'est pas revenue.
+- **Refondation (CONV-17)** : un siège déjà présent avant une exclusion, une rotation ou un renouvellement ne produit plus de ligne « a rejoint ».
+- **Renouvellement (CONV-18)** : les lignes système sont aussi effacées ; le fil repart de « Le salon a été renouvelé… ».
+- **Exclusion (CONV-19)** : titre « Retiré du salon » ; ancien lien : « Ce lien ne fonctionne plus (salon terminé, ou invitation changée)… ».
+- **Élision (CONV-21)** : « Code de vérification — {nom} ».
+- **Téléphone (MOBILE-1, MOBILE-8)** : une adresse longue sans espace ne pousse plus « Envoyer » hors de l'écran (320 px) ; clavier ouvert : participants et état masqués, en-tête resserré, zone de texte limitée à 30 % de la hauteur visible (160 px au plus), soit environ 40 % pour toute la saisie avec ses boutons.

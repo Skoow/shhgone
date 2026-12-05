@@ -58,3 +58,12 @@ Méthode validée par le propriétaire : les bugs, textes faux et défauts d'aff
 
 Chaque autre constat des fichiers de `campagne-essais/` est corrigé selon sa proposition recommandée (ou « A »).
 Les constats écartés ou reportés sont listés ici au fur et à mesure, avec la raison.
+
+### Conversation du salon
+
+- **CONV-20, vecteurs communs** : `preparer_texte` (rognage des blancs à l'envoi) est dans le moteur et testé en Rust et en TypeScript, mais ses vecteurs ne sont pas encore dans `engine/vectors/salon-v3.json` (il faut régénérer avec `SHH_GEN_SALON=1`, donc lancer la suite du moteur). À faire avant les apps.
+- **CONV-15, partiel** : le fil est un seul arrêt de tabulation (flèches, Début, Fin, touche Menu) ; les liens et les pièces jointes d'un message restent des arrêts de tabulation propres. Les sortir du parcours demanderait un mode « entrer dans le message » ; reporté.
+- **CONV-22, affichage** : rien à changer à l'écran ; la règle (accents acceptés, « Chloé » = « Chloe ») est traitée dans la zone « accès ». Les mentions comparent déjà par `cleUnicite`.
+- **CONV-23** : frontière compte (premier appui sur « Créer avec mon téléphone ») ; transmis à la zone « compte », non traité ici.
+- **CONV-6 et décision 13** : avec un compte, le pseudo du salon est celui du compte et ne se change pas dans le salon (sinon la limite de 3 changements par an serait contournée) ; la photo, elle, se change. Sans compte : pseudo et photo modifiables.
+- **MOBILE-8** : la proposition disait « saisie à 40 % » ; c'est la zone de texte qui est limitée à 30 % (160 px au plus), soit environ 40 % pour la saisie entière avec ses boutons.
