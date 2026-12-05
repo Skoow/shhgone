@@ -62,7 +62,7 @@ describe("PseudoField", () => {
     expect(regles[0]).toContain("Lettres sans accent et chiffres (A-Z, 0-9)");
     expect(regles[1]).toContain("De 2 à 24 caractères");
     expect(regles[2]).toContain("Majuscules et minuscules ; - et _ seulement, entre deux lettres ou chiffres");
-    expect(regles[3]).toBe("Vu par les membres de vos salons. 3 changements par an au plus.");
+    expect(regles[3]).toBe("Vu par les membres de vos salons. Corrections libres le jour de l'inscription et le lendemain, puis 3 changements sur 12 mois au plus.");
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");
     // Les règles décrivent le champ.
     expect(input.getAttribute("aria-describedby")).toContain(document.querySelector("[data-pseudo-regles]")!.id);

@@ -239,7 +239,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
     etat.colonnes = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c, p.type AS ty FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all());
     etat.dates = await base((db) => ({
-      comptes: db.prepare("SELECT cree_jour, compte_des, pseudo_jour, vu_mois FROM comptes").all(),
+      comptes: db.prepare("SELECT cree_jour, compte_des, pseudo_jour, pseudo_jour2, pseudo_jour3, vu_mois FROM comptes").all(),
       passkeys: db.prepare("SELECT ajoutee_mois FROM passkeys").all(),
       sessions: db.prepare("SELECT cree_mois, expire_jour FROM sessions").all(),
     }));
@@ -312,7 +312,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const mois = (v: number) => new Date(v * 1000).toISOString().endsWith("-01T00:00:00.000Z");
     const d = etat.dates as { comptes: any[]; passkeys: any[]; sessions: any[] };
     expect(d.comptes).toHaveLength(1); // B supprimé
-    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.compte_des) && jour(l.pseudo_jour) && mois(l.vu_mois)).toBe(true);
+    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.compte_des) && jour(l.pseudo_jour) && jour(l.pseudo_jour2) && jour(l.pseudo_jour3) && mois(l.vu_mois)).toBe(true);
     expect(d.passkeys).toHaveLength(2);
     for (const l of d.passkeys) expect(mois(l.ajoutee_mois)).toBe(true);
     for (const l of d.sessions) expect(jour(l.expire_jour) && mois(l.cree_mois)).toBe(true);

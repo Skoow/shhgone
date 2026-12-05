@@ -17,7 +17,8 @@ import (
 // est sauvegardée (§21.13), contrairement à shares.db.
 //
 // comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_empreinte (empreinte à clé du
-// pseudo) ; pseudo_jour (jour du dernier changement de pseudo, 0 tant qu'il n'a jamais changé) ;
+// pseudo) ; pseudo_jour, pseudo_jour2, pseudo_jour3 (jours des 3 derniers changements de pseudo
+// comptés, le plus récent d'abord ; 0 = aucun ; schéma 10) ;
 // v_r (SHA-256 de A_r, index unique : la clé de récupération seule retrouve le compte) ; env_r
 // (K_compte enveloppée par la clé de récupération, 60) ; coffres de profil et privé au palier
 // exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; ancienneté ; p_exact (empreinte à
@@ -63,7 +64,9 @@ CREATE TABLE IF NOT EXISTS comptes(
   cree_jour INTEGER NOT NULL CHECK(` + jourCheck("cree_jour") + `),
   compte_des INTEGER NOT NULL CHECK(` + jourCheck("compte_des") + `),
   vu_mois INTEGER NOT NULL CHECK(` + moisCheck("vu_mois") + `),
-  ` + colonnePExact + `) WITHOUT ROWID;
+  ` + colonnePExact + `,
+  ` + colonnePseudoJour2 + `,
+  ` + colonnePseudoJour3 + `) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_p_empreinte ON comptes(p_empreinte);
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_v_r ON comptes(v_r);
 CREATE TABLE IF NOT EXISTS passkeys(
@@ -108,6 +111,13 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h)`
 const colonnePExact = `p_exact BLOB CHECK(p_exact IS NULL OR (typeof(p_exact)='blob' AND length(p_exact)=32))`
 
 const ddlBannisPExact = `CREATE INDEX IF NOT EXISTS bannis_p_exact ON bannis(p_exact)`
+
+// colonnePseudoJour2, colonnePseudoJour3 (schéma 10) : jours des 2ᵉ et 3ᵉ derniers changements
+// de pseudo comptés (0 = aucun), pour la règle des 3 changements sur 12 mois glissants.
+var (
+	colonnePseudoJour2 = `pseudo_jour2 INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("pseudo_jour2") + `)`
+	colonnePseudoJour3 = `pseudo_jour3 INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("pseudo_jour3") + `)`
+)
 
 // ddlBannis : table des bannissements définitifs (schéma 9), créée avec ce même texte par une
 // base neuve et par les migrations 7 → 9 et 8 → 9 (recreerBannisTx).
@@ -166,7 +176,10 @@ func coffreCheck(col string) string {
 // d'un pseudo banni redeviennent libres), clé publique, algorithme et BE de chaque passkey bannie,
 // pour ne répondre « banni » qu'à une signature vérifiée (migrerBannis9) ; table comptes_pass
 // (pass payé rattaché au compte, révoqué au bannissement).
-const VersionBase = 9
+// 10 (décision du propriétaire du 6 décembre, campagne d'essais, n° 13) : comptes.pseudo_jour2 et
+// pseudo_jour3 (jours des changements de pseudo précédents, 0 pour les comptes d'avant) : 3
+// changements sur 12 mois glissants au lieu d'un tous les 123 jours.
+const VersionBase = 10
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -248,6 +261,15 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonnePExact); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migration 8 → 9 de comptes.db (pseudo exact) : %w", err)
+		}
+	}
+	if colonne(db, "comptes", "h") && !colonne(db, "comptes", "pseudo_jour2") {
+		// Version 9 (ou avant) → 10 : jours des changements de pseudo précédents, 0 (aucun).
+		for _, c := range []string{colonnePseudoJour2, colonnePseudoJour3} {
+			if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
+				db.Close()
+				return nil, fmt.Errorf("migration 9 → 10 de comptes.db (pseudo) : %w", err)
+			}
 		}
 	}
 	if colonne(db, "bannis", "jusqu_jour") {

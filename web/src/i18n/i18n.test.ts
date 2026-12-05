@@ -119,7 +119,7 @@ describe("dictionnaires", () => {
   it("profil, paramètres, suppression et signalement : textes exacts", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202ffois par an au plus).",
+      "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202fchangements sur 12\u202fmois au plus).",
       "account.card.since": "Membre depuis le {date}",
       // D42-87 : une ligne des salons, plus de palier « confirmé » différent.
       "account.card.salons.one": `Salons${N}: {n}${N}ouvert à la fois, {places}${N}places.`,

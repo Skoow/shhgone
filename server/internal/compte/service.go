@@ -477,17 +477,37 @@ func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon, exact []byte) (boo
 	return s.pseudoLibre(pCanon, exact)
 }
 
-// PseudoEcart : temps minimal entre deux changements de pseudo (« 3 fois par an au plus ») ;
-// 123 jours : 3 × 123 = 369 > 366, jamais plus de 3 changements sur 12 mois glissants, même
-// une année bissextile, sans nouvelle colonne (pseudo_jour suffit).
-const PseudoEcart = 123 * jourS
+// PseudoChangementsAn : changements de pseudo permis sur 12 mois glissants (décision du
+// propriétaire du 6 décembre, campagne d'essais, n° 13 ; avant : un tous les 123 jours). Les jours
+// des 3 derniers changements sont gardés (pseudo_jour, pseudo_jour2, pseudo_jour3 : jours, jamais
+// d'heure ; 0 = aucun) : rien de plus que ce qu'il faut pour la règle.
+const PseudoChangementsAn = 3
 
-// ChangerPseudo : au plus un changement par PseudoEcart, l'attente ne courant qu'à partir d'un
-// premier changement (pseudo_jour vaut 0 tant que le pseudo n'a jamais changé ; le premier,
-// depuis le pseudo de l'inscription, est donc libre) ; l'ancien pseudo est libéré aussitôt
-// (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris (le nouveau doit
-// toujours être libre). Le même pseudo canonique que le sien : seul le pseudo exact gardé change
-// (casse, séparateurs), sans compter comme un changement, sauf s'il est celui d'un banni.
+// PseudoLibreJours : corrections libres après l'inscription, sans compter, jusqu'à la fin du jour
+// UTC qui suit celui de l'inscription (cree_jour + 1) : 24 h au moins (entre 24 et 48 h), la base
+// ne gardant que des jours (décision n° 13 : « 24 h après l'inscription »).
+const PseudoLibreJours = 1
+
+// pseudoAttente : 0 si un changement compté est permis à now, sinon l'attente jusqu'au premier
+// jour où le plus ancien des 3 derniers changements sort des 12 mois glissants.
+func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duration {
+	for _, j := range jours {
+		if j == 0 || !now.Before(unAnApres(j)) {
+			return 0
+		}
+	}
+	return unAnApres(jours[PseudoChangementsAn-1]).Sub(now)
+}
+
+// unAnApres : le même jour, un an plus tard (29 février → 1er mars), minuit UTC.
+func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
+
+// ChangerPseudo : pendant les corrections libres (PseudoLibreJours), autant de changements que
+// voulu, sans compter ; ensuite PseudoChangementsAn sur 12 mois glissants ; l'ancien pseudo est
+// libéré aussitôt (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
+// (le nouveau doit toujours être libre). Le même pseudo canonique que le sien : seul le pseudo
+// exact gardé change (casse, séparateurs), sans compter comme un changement, sauf s'il est celui
+// d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
 	if !CanonCorrespond(pCanon, exact) {
@@ -503,16 +523,21 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	}
 	now := s.now()
 	return s.tx(func(tx *sql.Tx) error {
-		var pj int64
+		var jours [PseudoChangementsAn]int64
+		var cree int64
 		var actuel []byte
-		if err := tx.QueryRow(`SELECT pseudo_jour, p_empreinte FROM comptes WHERE h=?`, c.H[:]).Scan(&pj, &actuel); err != nil {
+		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, cree_jour, p_empreinte FROM comptes WHERE h=?`, c.H[:]).
+			Scan(&jours[0], &jours[1], &jours[2], &cree, &actuel); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrSession
 			}
 			return err
 		}
-		if pj != 0 && jourDe(now) < pj+PseudoEcart {
-			return ErrLimit{time.Unix(pj+PseudoEcart, 0).Sub(now)}
+		libre := jourDe(now) <= cree+PseudoLibreJours*jourS
+		if !libre {
+			if d := pseudoAttente(now, jours); d > 0 {
+				return ErrLimit{d}
+			}
 		}
 		if pe != [32]byte{} && subtle.ConstantTimeCompare(actuel, pe[:]) == 1 {
 			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
@@ -533,7 +558,12 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		} else if pris || pe == [32]byte{} {
 			return ErrPseudoPris
 		}
-		_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=? WHERE h=?`, pe[:], px[:], jourDe(now), c.H[:])
+		if libre {
+			_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=? WHERE h=?`, pe[:], px[:], c.H[:])
+			return err
+		}
+		_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
+			pe[:], px[:], jourDe(now), jours[0], jours[1], c.H[:])
 		return err
 	})
 }

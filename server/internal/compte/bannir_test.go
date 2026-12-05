@@ -290,7 +290,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le-a")); err != nil {
 		t.Fatal("changement vers un sosie du pseudo banni :", err)
 	}
-	b.clk.Add(time.Duration(PseudoEcart+jourS) * time.Second) // 3 changements par an au plus
+	b.clk.Add(time.Duration(2*jourS) * time.Second) // après les corrections libres (décision n° 13)
 	o3, err := b.connecter(h3)
 	if err != nil {
 		t.Fatal(err)
