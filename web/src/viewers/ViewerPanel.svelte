@@ -13,6 +13,7 @@
   import { extLabel, otherBrowser } from "./hint";
   import PdfViewer from "./PdfViewer.svelte";
   import { untrack } from "svelte";
+  import { ouvrirCouche } from "../app/precedent";
   import { formatBytes } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
@@ -53,6 +54,14 @@
       opener = document.activeElement;
       dlg.showModal();
     } else if (at === null && dlg.open) dlg.close();
+  });
+  // « Précédent » du téléphone ferme la visionneuse (app/precedent.ts, décision du 6 décembre
+  // n° 9, MOBILE-4) au lieu de quitter le partage.
+  const ouverte = $derived(at !== null);
+  $effect(() => {
+    if (!ouverte) return;
+    const c = untrack(() => ouvrirCouche(() => dlg?.close()));
+    return () => c.fermer();
   });
   function closed() {
     at = null;

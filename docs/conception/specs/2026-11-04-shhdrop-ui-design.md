@@ -1658,3 +1658,13 @@ Remplace P1 (« toujours sombre »), §3 « un seul thème » et la règle d'un 
 - **Contrastes** : WCAG 2.1 AA vérifiés par `tokens.test.ts` dans le clair comme dans le sombre (texte ≥ 4,5:1, traits ≥ 3:1), y compris textes de l'accueil, terminaux, bulles et pseudos du salon.
 - **Contraste forcé** : le bloc `forced-colors` passe après les blocs clairs et les emporte (`:root:root`).
 - **Limites (signalées)** : ~~(1) premier affichage qui suit l'appareil avant le choix du compte ; (2) pages d'information et page d'ouverture qui suivent l'appareil~~ : levées le 6 décembre par la copie `shh-theme` sur l'appareil (ci-dessus). Reste : un choix fait sur un autre appareil n'arrive qu'à la réouverture de la session.
+
+## 29. Navigation du téléphone (campagne d'essais, 6 décembre)
+
+Décision du propriétaire du 6 décembre (campagne d'essais, n° 9) et propositions retenues des constats MOBILE et TRANS.
+
+- **« Précédent » comme une application** (MOBILE-2, 3, 4) : le bouton ou le geste « Précédent » ferme d'abord ce qui est ouvert par-dessus l'écran : menu ☰, feuille (`ui/Sheet.svelte` : Ajouter, Options, Note…), visionneuse (`viewers/ViewerPanel.svelte`). Mécanisme commun `web/src/app/precedent.ts` : chaque couche ouverte pousse une entrée d'historique à la **même adresse** (l'état ne porte qu'un numéro, aucun secret) ; fermée par ✕, Échap ou un clic, elle retire elle-même son entrée sans effet visible. Le routeur lui passe la main en premier sur `popstate`.
+- **Écran gardé** : une couche `{ garde: true }` (salon, appel) se remet en place sur « Précédent » et appelle sa fonction, qui demande « Quitter le salon ? » ; les écrans du salon et des appels s'y branchent (zones salon et appels).
+- **Menu ☰ modal** (MOBILE-14) : tant qu'il est ouvert, la page dessous ne défile plus (`html.mm-ouvert`) et sort du parcours clavier (`inert`) ; Échap rend le focus au bouton ☰.
+- **Menu ☰** : sans barre du bas (sans compte), « Nouveau partage » revient en tête (MOBILE-15) ; « Sécurité » reste dans le pied de page seulement (décision du propriétaire du 2 décembre, que TRANS-16 contredisait : non appliqué). Connecté, « Offres » mène à `/pricing/buy` (application : barre du bas, offre du compte ; MOBILE-11).
+- Le menu porte aussi le lien « English / Français » (décision n° 16, langues §1).

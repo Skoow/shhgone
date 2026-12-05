@@ -9,6 +9,7 @@ import { getLang } from "../i18n/i18n.svelte";
 import { BILINGUE, PAGES_BILINGUES, cheminEn, langueDuChemin } from "./langues";
 import { runTransition } from "../ui/viewTransition";
 import { createLeaveGuard } from "./leave-guard";
+import { surPopCouche } from "./precedent";
 
 /**
  * Marque de l'entrée d'historique d'une ouverture déverrouillée (aucun secret) : un
@@ -207,6 +208,9 @@ export const leaveGuard = typeof window === "undefined" ? null : createLeaveGuar
 // Retour du système (geste, bouton) : même glissement, vers la droite, sur téléphone.
 if (typeof window !== "undefined")
   window.addEventListener("popstate", () => {
+    // Menu, feuille, visionneuse ouverts, ou écran gardé (salon) : « Précédent » les ferme ou
+    // demande confirmation (app/precedent.ts, décision du 6 décembre n° 9).
+    if (surPopCouche()) return;
     if (leaveGuard?.onPop()) return; // envoi en cours ou lien affiché : confirmé ou absorbé
     // Un « # » (lien collé, clé) se lit tout de suite, sans transition : l'écran qui le lit et
     // le gestionnaire hashchange d'App doivent voir la route à jour dans le même tour.

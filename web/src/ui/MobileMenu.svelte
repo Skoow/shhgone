@@ -8,10 +8,12 @@
   import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { accountFlag } from "../app/account-flag.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
+  import LangueLien from "./LangueLien.svelte";
+  import { ouvrirCouche } from "../app/precedent";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
-  import { ChevronRight, Clock, Tag, User, Users } from "./Icon";
-  import type { Component } from "svelte";
+  import { ChevronRight, Clock, Plus, Tag, User, Users } from "./Icon";
+  import { untrack, type Component } from "svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
 
@@ -30,11 +32,16 @@
   // la Sécurité est dans le pied de page ; un salon se crée depuis « Mes salons » (onglet
   // « Salons » de la barre du bas, ou l'entrée ci-dessous). Le menu de l'ordinateur (TopNav.svelte)
   // garde les deux.
+  // Campagne d'essais (6 décembre) : sans barre du bas (sans compte), « Nouveau partage » revient
+  // en tête (MOBILE-15, TRANS-16) ; « Sécurité » n'est PAS remis (décision du propriétaire du
+  // 2 décembre ci-dessus, que TRANS-16 contredisait). Connecté, « Offres » reste dans
+  // l'application (« /pricing/buy » : barre du bas, offre du compte ; MOBILE-11).
   type Link = { label: string; path: string; icon: Component; soon?: string };
   const links = $derived<Link[]>([
+    ...(__COMPTES__ && accountFlag.connected ? [] : [{ label: t("shares.new"), path: "/send", icon: Plus }]),
     { label: t("nav.shares"), path: "/shares", icon: Clock },
     ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
-    { label: t("nav.offers"), path: "/pricing", icon: Tag },
+    { label: t("nav.offers"), path: __COMPTES__ && accountFlag.connected ? "/pricing/buy" : "/pricing", icon: Tag },
     // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
     ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
   ]);
@@ -78,6 +85,21 @@
       document.removeEventListener("pointerdown", down, true);
       wrap?.removeEventListener("focusout", sorti);
       window.removeEventListener("keydown", touche);
+    };
+  });
+  // Menu ouvert : modal (MOBILE-14). La page dessous ne défile plus et sort du parcours clavier
+  // (inert) ; « Précédent » du téléphone ferme le menu (app/precedent.ts, décision n° 9).
+  $effect(() => {
+    if (!open) return;
+    const html = document.documentElement;
+    html.classList.add("mm-ouvert");
+    const dessous = [...document.querySelectorAll<HTMLElement>("main#contenu, footer[data-foot], [data-english-bar], .banner-slot")];
+    for (const e of dessous) e.inert = true;
+    const c = untrack(() => ouvrirCouche(() => (open = false)));
+    return () => {
+      html.classList.remove("mm-ouvert");
+      for (const e of dessous) e.inert = false;
+      c.fermer();
     };
   });
   // Changement d'écran ou envoi qui commence : menu fermé.
@@ -184,7 +206,8 @@
       </div>
     {/if}
     <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
-    <div class="mm-theme"><ThemeToggle withLabel /></div>
+    <!-- Lien « English / Français » (décision du 6 décembre, n° 16). -->
+    <div class="mm-theme"><ThemeToggle withLabel /><LangueLien large /></div>
   </nav>
 </div>
 
@@ -399,7 +422,14 @@
     font-size: var(--fs-micro);
     font-weight: 600;
   }
+  :global(html.mm-ouvert) {
+    overflow: hidden;
+  }
   .mm-theme {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
     margin-block-start: var(--sp-3);
     padding-block-start: var(--sp-3);
     border-block-start: 1px solid var(--hair);

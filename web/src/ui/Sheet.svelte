@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
+  import { ouvrirCouche } from "../app/precedent";
   import { t } from "../i18n/i18n.svelte";
   import { X } from "./Icon";
   import IconButton from "./IconButton.svelte";
@@ -26,6 +27,13 @@
     } else if (!open && dlg.open) {
       dlg.close();
     }
+  });
+
+  // « Précédent » du téléphone ferme la feuille (app/precedent.ts, décision du 6 décembre n° 9).
+  $effect(() => {
+    if (!open) return;
+    const c = untrack(() => ouvrirCouche(() => dlg?.close()));
+    return () => c.fermer();
   });
 
   // Seul point de sortie (Échap, close(), croix) : le focus retourne au déclencheur.
