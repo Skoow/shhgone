@@ -27,8 +27,8 @@
   import ChoixAppel from "./ChoixAppel.svelte";
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
-  import VoiceRecorder from "../../ui/VoiceRecorder.svelte";
-  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Mic, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import Micro from "./Micro.svelte";
+  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import { rangs, sorteJour } from "./fil";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
@@ -129,7 +129,6 @@
 
   // --- Pièces -------------------------------------------------------------------------
   let fichiers = $state(false);
-  let vocal = $state(false);
   let joindre: HTMLInputElement | undefined = $state();
   function choisis(): void {
     const l = [...(joindre?.files ?? [])];
@@ -997,7 +996,7 @@
       {/if}
       {#if emojis}<Emojis onpick={(x) => ((texte += x), saisie?.focus())} onclose={() => ((emojis = false), saisie?.focus())} />{/if}
       <!-- Saisie : pièce jointe, champ arrondi qui grandit (émojis au bout), puis le bouton rond :
-           « Envoyer » dès qu'il y a du texte, « Message vocal » sinon. -->
+           « Envoyer » dès qu'il y a du texte, « Message vocal » sinon (enregistré dans la ligne). -->
       <div class="ligne">
         <!-- Redémarrage annoncé (D42-32) : aucune nouvelle pièce d'ici la fin de la maintenance (les messages passent). -->
         <button type="button" class="rond outil" aria-label={t("salon.piece.joindre")} disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} onclick={() => joindre?.click()}><Paperclip size={22} aria-hidden="true" /></button>
@@ -1023,7 +1022,8 @@
         {#if envoiPossible}
           <button type="button" class="rond envoi" aria-label={t("salon.room.send")} onclick={envoyer}><Send size={20} strokeWidth={2} aria-hidden="true" /></button>
         {:else}
-          <button type="button" class="rond vocal" aria-label={t("salon.piece.vocal")} disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} onclick={() => (vocal = true)}><Mic size={22} aria-hidden="true" /></button>
+          <!-- Vocal enregistré dans la ligne de saisie (Micro.svelte) : maintenir, ou toucher une fois. -->
+          <Micro disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} ondone={(v) => S.envoyerVocal(v)} />
         {/if}
       </div>
     </div>
@@ -1058,7 +1058,6 @@
   {/if}
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers onvoir={voir} /></Sheet>
-<VoiceRecorder bind:open={vocal} ondone={(v) => S.envoyerVocal(v)} />
 
 <style>
   /* ---------- L'écran ---------- */
@@ -2142,6 +2141,7 @@
     padding-bottom: 10px;
   }
   .ligne {
+    position: relative; /* l'enregistreur vocal (Micro.svelte) recouvre la ligne */
     display: flex;
     align-items: flex-end;
     gap: var(--sp-2);
@@ -2165,14 +2165,12 @@
   .rond:active {
     transform: scale(0.92);
   }
-  .outil,
-  .vocal {
+  .outil {
     background: transparent;
     color: var(--text-2);
   }
   @media (hover: hover) {
-    .outil:hover,
-    .vocal:hover {
+    .outil:hover {
       background: rgb(var(--fg-rgb) / 0.06);
       color: var(--text);
     }
