@@ -242,6 +242,7 @@
     texte = "";
     reponse = null;
     edition = null;
+    finOuverture();
     void tick().then(() => aller(true));
     saisie?.focus();
   }
@@ -510,17 +511,36 @@
   }
 
   // --- Lecture : « vu » après 1 s à l'écran, page visible (spec v3 §5) ---------------------------
+  // Le compte à rebours d'effacement d'un message ne part pour nous qu'ici : message réellement
+  // affiché (60 % de la bulle, ou 60 % de la hauteur du fil pour un message plus long que lui),
+  // onglet visible, pendant 1 s ; jamais à l'entrée dans le salon (décision du propriétaire du
+  // 6 décembre, campagne d'essais, n° 5 : un absent a le temps de lire tout ce qui l'attend).
 
   const vus = new Set<string>();
   const minuteurs = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  /** Bulles encore surveillées (pour les revoir quand l'onglet redevient visible). */
+  const surveillees = new Set<HTMLElement>();
   let observateur: IntersectionObserver | undefined;
+  function assezVisible(en: IntersectionObserverEntry): boolean {
+    if (!en.isIntersecting) return false;
+    if (en.intersectionRatio >= 0.6) return true;
+    const h = zoneFil?.clientHeight ?? 0;
+    return h > 0 && en.intersectionRect.height >= 0.6 * h;
+  }
+  function oublierSurveillance(el: HTMLElement): void {
+    clearTimeout(minuteurs.get(el));
+    minuteurs.delete(el);
+    surveillees.delete(el);
+    observateur?.unobserve(el);
+  }
   function surveiller(el: HTMLElement, b: Bulle) {
-    if (b.moi || !b.id || vus.has(b.id) || typeof IntersectionObserver === "undefined") return;
+    // Déjà lu (sur cet appareil, avant un retour compris) : ni nouvel accusé, ni nouvelle lecture.
+    if (b.moi || !b.id || vus.has(b.id) || S.estVu(b) || typeof IntersectionObserver === "undefined") return;
     observateur ??= new IntersectionObserver((entrees) => {
       for (const en of entrees) {
         const cible = en.target as HTMLElement;
         const id = cible.dataset.id!;
-        if (en.isIntersecting && document.visibilityState === "visible") {
+        if (assezVisible(en) && document.visibilityState === "visible") {
           if (!minuteurs.has(cible))
             minuteurs.set(
               cible,
@@ -530,7 +550,9 @@
                 if (x && !vus.has(id) && document.visibilityState === "visible") {
                   vus.add(id);
                   S.vu(x);
-                  observateur?.unobserve(cible);
+                  oublierSurveillance(cible);
+                  // Tout est lu : le fil reprend sa conduite habituelle (en bas à chaque message).
+                  if (ouverture && nonLusDuFil().length === 0) finOuverture();
                 }
               }, 1000),
             );
@@ -539,16 +561,30 @@
           minuteurs.delete(cible);
         }
       }
-    }, { threshold: 0.6 });
+    }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] });
+    surveillees.add(el);
     observateur.observe(el);
     return {
       destroy() {
-        clearTimeout(minuteurs.get(el));
-        minuteurs.delete(el);
-        observateur?.unobserve(el);
+        oublierSurveillance(el);
       },
     };
   }
+  // Onglet caché : aucune lecture ne compte ; de nouveau visible, les bulles à l'écran sont revues
+  // (l'observateur ne se redéclenche pas tout seul si rien n'a bougé).
+  $effect(() => {
+    const changement = () => {
+      for (const m of minuteurs.values()) clearTimeout(m);
+      minuteurs.clear();
+      if (document.visibilityState !== "visible" || !observateur) return;
+      for (const el of surveillees) {
+        observateur.unobserve(el);
+        observateur.observe(el);
+      }
+    };
+    document.addEventListener("visibilitychange", changement);
+    return () => document.removeEventListener("visibilitychange", changement);
+  });
   $effect(() => () => observateur?.disconnect());
 
   // --- Défilement, non-lus, annonces ----------------------------------------------------------------
@@ -556,8 +592,41 @@
 
   let zoneFil: HTMLElement | undefined = $state();
   let listeFil: HTMLElement | undefined = $state();
+  /**
+   * Ouverture du fil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) : tant que
+   * la personne n'a pas fait défiler, écrit ou touché le fil, il s'ouvre sur le plus ancien message
+   * non lu, sous « Nouveaux messages » ; elle descend en lisant. Sans message non lu : en bas.
+   */
+  let ouverture = true;
+  function finOuverture(): void {
+    ouverture = false;
+  }
+  // Un geste dans le fil (molette, doigt, clic, clavier) : la personne lit à son rythme.
+  $effect(() => {
+    const z = zoneFil;
+    if (!z) return;
+    const gestes = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const g of gestes) z.addEventListener(g, finOuverture, { passive: true });
+    return () => {
+      for (const g of gestes) z.removeEventListener(g, finOuverture);
+    };
+  });
+  /** Messages d'autres, encore là, pas encore affichés sur cet appareil (plus ancien d'abord). */
+  function nonLusDuFil(): Bulle[] {
+    return elements.filter((e): e is Bulle => e.k === "bulle" && !e.moi && !!e.id && !e.retire && !S.estVu(e));
+  }
+  /** Place le séparateur « Nouveaux messages » en haut du fil ; faux s'il n'y en a pas. */
+  function placerOuverture(): boolean {
+    const z = zoneFil;
+    const sep = listeFil?.querySelector<HTMLElement>("[data-nouveaux]");
+    if (!z || !sep) return false;
+    z.scrollTop = Math.max(0, sep.getBoundingClientRect().top - z.getBoundingClientRect().top + z.scrollTop - 8);
+    enBas = z.scrollHeight - z.scrollTop - z.clientHeight <= 80;
+    return true;
+  }
   /** Défile jusqu'au dernier message du fil. */
   function aller(force = false): void {
+    if (ouverture && separateur !== null && placerOuverture()) return;
     if (!force && !enBas) return;
     if (zoneFil) zoneFil.scrollTop = zoneFil.scrollHeight;
     enBas = true;
@@ -639,6 +708,14 @@
     untrack(() => {
       const nouveaux = elements.slice(vusAnnonce).filter((e): e is Bulle => e.k === "bulle" && !e.moi);
       vusAnnonce = n;
+      // Ouverture : séparateur avant le plus ancien non lu (journal relu au retour, rattrapage).
+      if (ouverture) {
+        const attente = nonLusDuFil();
+        if (attente.length > 0) {
+          separateur ??= attente[0]!.cle;
+          nonLus = attente.length;
+        } else if (separateur !== null) finOuverture();
+      }
       if (nouveaux.length === 0) {
         void tick().then(() => aller());
         return;
@@ -649,7 +726,7 @@
       if (rafale.n > 3) announce(t("salon.room.announce.many", { n: rafale.n }));
       else for (const b of nouveaux) announce(t("salon.room.announce", { nom: nom(b.siege), texte: b.texte }));
       const visible = document.visibilityState === "visible";
-      if (!enBas || !visible) {
+      if (!ouverture && (!enBas || !visible)) {
         if (nonLus === 0) separateur = nouveaux[0]!.cle;
         nonLus += nouveaux.length;
       }
@@ -1105,7 +1182,7 @@
             {#if r.k === "jour"}
               <li class="jour"><span>{jour(r.ms)}</span></li>
             {:else if r.k === "nouveaux"}
-              <li class="sys nouveaux"><span>{t("salon.room.nouveaux")}</span></li>
+              <li class="sys nouveaux" data-nouveaux><span>{t("salon.room.nouveaux")}</span></li>
             {:else if r.k === "sys"}
               <li class="sys"><span>{ligne(r.e)}</span></li>
             {:else if r.k === "msg"}
@@ -1153,7 +1230,10 @@
         </div>
       </div>
       {#if nonLus > 0 && !enBas}
-        <button type="button" class="bas" aria-label={`${t("salon.room.unread", { n: nonLus })} · ${t("salon.room.down")}`} onclick={() => aller(true)}><ArrowDown size={16} strokeWidth={2} aria-hidden="true" /><span>{t("salon.room.unread", { n: nonLus })}</span></button>
+        <button type="button" class="bas" aria-label={`${t("salon.room.unread", { n: nonLus })} · ${t("salon.room.down")}`} onclick={() => {
+            finOuverture();
+            aller(true);
+          }}><ArrowDown size={16} strokeWidth={2} aria-hidden="true" /><span>{t("salon.room.unread", { n: nonLus })}</span></button>
       {/if}
     </div>
 

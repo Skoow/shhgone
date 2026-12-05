@@ -1136,6 +1136,22 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
     }
     conv.message(j.seq, j.siege, j.epoque, env);
   }
+  // Déjà lus avant de partir : pas « nouveaux », et leur compte à rebours local garde son départ.
+  const vus = new Map(g.journal.flatMap((j) => (j.vuMs != null ? [[j.seq, j.vuMs] as const] : [])));
+  for (const el of conv.elements) if (el.k === "bulle" && el.seq !== null && vus.has(el.seq)) conv.marquerVu(el.cle, vus.get(el.seq)!);
+}
+
+/** Instant de lecture de chaque message du fil (par rang), gardé avec le journal. */
+function vusParSeq(x: Session): Map<number, number> {
+  const m = new Map<number, number>();
+  const conv = x.conv;
+  if (!conv) return m;
+  for (const el of conv.elements) {
+    if (el.k !== "bulle" || el.seq === null) continue;
+    const v = conv.vuLe.get(el.cle);
+    if (v !== undefined) m.set(el.seq, v);
+  }
+  return m;
 }
 
 /** Message déchiffré (ou notre message accepté) ajouté au journal ; jamais un volatil. */
@@ -1177,7 +1193,9 @@ function garderEtat(x: Session): void {
   if (g.arrete || g.efface || !c || c.fini || vue.etape !== "conversation") return;
   const e = c.exporterEtat();
   if (!e) return;
-  const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal: g.journal.slice(), carnet: [...g.carnet.values()] };
+  const vus = vusParSeq(x);
+  const journal = g.journal.map((j) => ({ ...j, vuMs: vus.get(j.seq) ?? j.vuMs ?? null }));
+  const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal, carnet: [...g.carnet.values()] };
   const finMs = vue.finMs;
   g.ecriture = g.ecriture
     .then(async () => {
@@ -2054,6 +2072,8 @@ export function vu(b: Bulle): void {
   x.conv?.marquerVu(b.cle, Date.now());
   x.client.accuser("vu", [hexOctets(b.id)]);
   if (b.regle !== 0 && b.seq !== null) x.client.lu(b.seq);
+  // Instant de lecture gardé avec le journal : au retour, ce message n'est plus « nouveau ».
+  planifierEtat(x);
 }
 
 // --- Codes, gestion, fin ---------------------------------------------------------------

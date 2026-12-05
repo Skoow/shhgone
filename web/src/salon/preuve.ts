@@ -53,7 +53,12 @@ type Rec = { sel: Uint8Array; iv: Uint8Array; paquet: Uint8Array; purge_apres: n
 type RecEtat = { cle: CryptoKey; iv: Uint8Array; paquet: Uint8Array; purge_apres: number };
 
 /** Message déchiffré gardé pour un retour : rang, siège, époque, enveloppe encodée (moteur `encoder`). */
-export type EntreeJournal = { seq: number; siege: number; epoque: number; env: Uint8Array };
+/**
+ * Message gardé : `vuMs` = instant où cet appareil l'a vraiment affiché (null : pas encore lu). Au
+ * retour, un message non lu ouvre le fil (« Nouveaux messages ») et son compte à rebours local ne
+ * part qu'à son affichage (décision du propriétaire du 6 décembre, campagne d'essais, n° 5).
+ */
+export type EntreeJournal = { seq: number; siege: number; epoque: number; env: Uint8Array; vuMs?: number | null };
 /** Profil signé d'un autre siège (message `carnet`), relayé aux arrivants. */
 export type ProfilGarde = { siege: number; pseudo: string; couleur: number; sig: Uint8Array };
 /** État du salon gardé sur l'appareil. `etat` est SECRET (état MLS) : à mettre à zéro après usage. */
@@ -271,7 +276,7 @@ export async function ecrireEtat(index: Uint8Array, e: EtatGarde, finMs: number)
       depart: e.depart,
       dernierR: e.dernierR,
       places: e.places,
-      journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env)]),
+      journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env), j.vuMs ?? null]),
       carnet: e.carnet.map((p) => [p.siege, p.pseudo, p.couleur, b64(p.sig)]),
     }),
   );
@@ -325,7 +330,10 @@ function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
     const journal: EntreeJournal[] = [];
     for (const j of o.journal as unknown[]) {
       if (!Array.isArray(j) || !entier(j[0]) || !entier(j[1], 255) || !entier(j[2]) || typeof j[3] !== "string") return null;
-      journal.push({ seq: j[0], siege: j[1], epoque: j[2], env: unb64u(j[3]) });
+      // 5e case : instant de lecture (absente dans un état écrit avant elle : non lu).
+      const vuMs = j[4] ?? null;
+      if (vuMs !== null && !entier(vuMs)) return null;
+      journal.push({ seq: j[0], siege: j[1], epoque: j[2], env: unb64u(j[3]), vuMs });
     }
     const carnet: ProfilGarde[] = [];
     for (const p of o.carnet as unknown[]) {
