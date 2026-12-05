@@ -1121,6 +1121,10 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
     conv.historique("retour");
     return;
   }
+  // Même groupe qu'avant : membres et état du groupe tout de suite (aucun « a rejoint » ni bandeau d'attente).
+  const c = x.client!;
+  conv.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: c.membres() });
+  vue.dansLeGroupe = c.dansLeGroupe();
   for (const p of e.carnet) g.carnet.set(p.siege, p);
   g.journal = e.journal.slice();
   for (const j of g.journal) {

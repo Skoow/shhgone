@@ -322,6 +322,8 @@ export class ClientSalon {
     c.#dernierSeq = o.dernierSeq;
     c.#dernierR = o.dernierR;
     c.#restaure = true;
+    // Membres relus : notre premier Commit (renouvellement) ne les compte pas comme arrivés.
+    c.#membresVus = salon.membres();
     c.#verifierNom();
     c.#connecter(BigInt(o.dernierSeq));
     return c;
