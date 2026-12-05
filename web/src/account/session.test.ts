@@ -134,7 +134,7 @@ describe("inscription par passkey", () => {
     const cles = await clesDuCompte(k);
     expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 1)).pseudo).toBe("Lea");
     expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 1)).salons).toEqual([]);
-    expect(await ouvrirEtiquette(cles.etiquette, c.h, lienPasskey(p.id), unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · ordinateur"); // lié à sa passkey (CETQ2)
+    expect(await ouvrirEtiquette(cles.etiquette, c.h, lienPasskey(p.id), unb64u(c.passkeys[0]!.etiquette))).toBe("Firefox · Linux"); // lié à sa passkey (CETQ2)
     // Session toujours gardée (D42-65), chiffrée ; la passkey ouvre les données : aucune clé
     // locale ; les plus grands gen vus (D42-43).
     expect(gardes().sort()).toEqual(["gens", "session"]);
@@ -391,7 +391,7 @@ describe("passkeys du compte", () => {
     expect(compte().passkeys[1]!.envs).toHaveLength(1);
     expect(JSON.stringify(srv.requetes)).not.toContain("YubiKey");
     const l = await C.listePasskeys();
-    expect(l.map((p) => p.nom)).toEqual(["Firefox · ordinateur", "YubiKey bleue"]);
+    expect(l.map((p) => p.nom)).toEqual(["Firefox · Linux", "YubiKey bleue"]);
     expect(l.map((p) => p.courante)).toEqual([true, false]);
     expect(l.every((p) => p.ouvre && p.synchronisable)).toBe(true);
     await C.nommerPasskey(l[1]!.id, "Clé du bureau");
@@ -507,7 +507,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     expect(auth.creations[0]!.authenticatorSelection?.authenticatorAttachment).toBe("cross-platform");
     expect(compte().passkeys).toHaveLength(2);
     expect(compte().passkeys[1]!.envs).toHaveLength(1);
-    expect((await C.listePasskeys()).map((p) => p.nom)).toEqual(["Firefox · ordinateur", "Téléphone"]);
+    expect((await C.listePasskeys()).map((p) => p.nom)).toEqual(["Firefox · Linux", "Téléphone"]);
     // Le téléphone ouvre ensuite les données avec sa propre sortie PRF.
     await C.seDeconnecter();
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
@@ -835,7 +835,7 @@ describe("session et déconnexion", () => {
     await C.seConnecter("defaut", P);
     const l = await C.appareils();
     expect(l).toHaveLength(2);
-    expect(l.map((a) => a.nom)).toEqual(["Firefox · ordinateur", "Firefox · ordinateur"]);
+    expect(l.map((a) => a.nom)).toEqual(["Firefox · Linux", "Firefox · Linux"]);
     const autre = l.find((a) => !a.courante)!;
     await C.deconnecterAppareil(autre.sid);
     expect(srv.requetes.at(-1)!.body).toEqual({ sid: autre.sid });

@@ -1,6 +1,8 @@
 // Nom d'appareil d'une session (conception compte §8.5) : calculé sur l'appareil à partir du seul
-// navigateur et de la sorte d'appareil (« Firefox · ordinateur »), jamais la version ni le système
-// précis ; chiffré par K_etiquette avant d'être envoyé (64 octets fixes : le serveur n'en apprend
+// navigateur et de la famille du système (« Chrome · Windows », campagne d'essais du 6 décembre,
+// COMPTE-10 : deux ordinateurs s'appelaient tous deux « Chrome · ordinateur »), sinon de la sorte
+// d'appareil (« Firefox · ordinateur »), jamais aucune version ; chiffré par K_etiquette avant
+// d'être envoyé (64 octets fixes : le serveur n'en apprend
 // pas la longueur) :
 //   nonce (12) ‖ AES-256-GCM(K_etiquette, nonce, clair (36), AD = « SHH-CETQ2 » ‖ h ‖ SHA-256(lien)),
 //   lien = 0x01 ‖ cred_id (nom d'une passkey) ou 0x02 ‖ sid (nom d'une session, 16 octets),
@@ -23,8 +25,9 @@ async function ad(h: Uint8Array, lien: Uint8Array): Promise<Bytes> {
 
 export function nomAppareil(ua: string): string {
   const nav = /Edg\//.test(ua) ? "Edge" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /Chrome\/|CriOS\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navigateur";
-  const sorte = /iPad|Tablet/.test(ua) ? "tablette" : /Mobile|iPhone|Android/.test(ua) ? "téléphone" : "ordinateur";
-  return `${nav} · ${sorte}`;
+  const systeme = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /CrOS/.test(ua) ? "ChromeOS" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : null;
+  const sorte = /Tablet/.test(ua) ? "tablette" : /Mobile/.test(ua) ? "téléphone" : "ordinateur";
+  return `${nav} · ${systeme ?? sorte}`;
 }
 
 /**
