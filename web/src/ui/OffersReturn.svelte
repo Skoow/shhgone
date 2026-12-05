@@ -70,11 +70,11 @@
     noteErr = false;
     const x = g;
     // Accès offert : rien n'a été vendu, aucune note.
-    if (!x || x.moyen === "offert" || !e?.fin) {
+    if (!x || x.moyen === "offert" || e?.offert || !e?.fin) {
       noteErr = true;
       return;
     }
-    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, maintenant: Date.now() });
+    telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, ...(e.debut !== undefined ? { debut: e.debut } : {}), maintenant: Date.now() });
   }
 
   async function oublierCommande(): Promise<void> {

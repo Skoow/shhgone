@@ -44,6 +44,27 @@ describe("note de vente", () => {
     expect(noteHtml(n)).not.toMatch(/COMPL[ÉE]TER|\[/);
   });
 
+  it("OFFRES-12 (campagne d'essais du 6 décembre) : premier jour du serveur imprimé tel quel ; toutes les dates au jour de Paris", () => {
+    // Commande le 31 janvier 2027 à 23 h 30 à Paris, paiement confirmé le 1er février à 0 h 20 :
+    // le serveur fait commencer le pass le 1er février, fin (exclue) le 1er mars.
+    const a = d({ cree: Date.parse("2027-01-31T22:30:00Z"), maintenant: Date.parse("2027-01-31T23:20:00Z"), debut: "2027-02-01", fin: "2027-03-01" });
+    expect(champ(a, "Période")).toBe("du 1 février 2027 au 28 février 2027 inclus");
+    expect(champ(a, "Date de la commande")).toBe("31 janvier 2027");
+    expect(champ(a, "Date de la note")).toBe("1 février 2027");
+    expect(reference(a)).toBe("SG-20270131-ABCDEFGHIJ");
+    expect(nomFichier(a)).toBe("note-de-vente-shhgone-2027-02-01.html");
+    // Commande le 5 décembre 2026 à 0 h 30 à Paris (23 h 30 UTC le 4) : tout est daté du 5,
+    // même sans `debut` (serveur plus ancien : quantième du jour de Paris de la commande).
+    const b = d({ cree: Date.parse("2026-12-04T23:30:00Z"), maintenant: Date.parse("2026-12-04T23:35:00Z"), fin: "2027-01-05" });
+    expect(champ(b, "Date de la commande")).toBe("5 décembre 2026");
+    expect(champ(b, "Date de la note")).toBe("5 décembre 2026");
+    expect(champ(b, "Période")).toBe("du 5 décembre 2026 au 4 janvier 2027 inclus");
+    expect(reference(b)).toBe("SG-20261205-ABCDEFGHIJ");
+    expect(champ({ ...b, debut: "2026-12-05" }, "Période")).toBe("du 5 décembre 2026 au 4 janvier 2027 inclus");
+    // `debut` mal formé : ignoré.
+    expect(champ({ ...b, debut: "5 décembre" }, "Période")).toBe("du 5 décembre 2026 au 4 janvier 2027 inclus");
+  });
+
   it("franchise en base (D42-53) : prix sans TVA, mention de l'art. 293 B ; ni HT, ni TTC, ni taux, ni numéro de TVA", () => {
     for (const [offre, jours, attendu] of [
       ["plus", 30, "10,00 €"],

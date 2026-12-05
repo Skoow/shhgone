@@ -15,7 +15,12 @@
 // en français (langue des mentions légales), imprimable en PDF depuis le navigateur. Pas de CSP
 // dans le fichier : la règle de check-dist (aucune balise CSP dans un build de production, trace
 // de la démo) l'interdit ; rien dans la note n'en a besoin (aucun code, aucune adresse).
+//
+// OFFRES-12 (décision du propriétaire du 6 décembre, campagne d'essais) : toutes les dates de la
+// note sont des jours de Paris, comme le serveur (jour du service, point 14) ; la période commence
+// au premier jour du pass que rend le serveur (`debut`, état du pass), imprimé tel quel.
 import { PAID } from "../limits";
+import { dateParis } from "../jour-paris";
 import type { Moyen, OffrePayante } from "./api";
 
 /** Vendeur, désigné comme dans les mentions légales (D42-98). */
@@ -31,8 +36,11 @@ export type NoteDonnees = {
   moyen: Moyen;
   /** Date de la commande (millisecondes). */
   cree: number;
-  /** Dernier jour du pass, exclu (AAAA-MM-JJ, UTC), donné par le serveur. */
+  /** Dernier jour du pass, exclu (AAAA-MM-JJ, jour de Paris), donné par le serveur. */
   fin: string;
+  /** Premier jour du pass (AAAA-MM-JJ, jour de Paris), donné par le serveur (OFFRES-12). Absent
+   *  (serveur plus ancien) : calculé depuis la fin, au quantième du jour de Paris de la commande. */
+  debut?: string;
   /** Date de la note (millisecondes). */
   maintenant: number;
 };
@@ -43,7 +51,9 @@ export function prix(offre: OffrePayante, jours: 30 | 365): number {
 }
 
 const eur = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} €`;
-const jour = (ms: number) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(ms));
+// Un jour (AAAA-MM-JJ) écrit en toutes lettres ; un instant : son jour de Paris.
+const jourTexte = (j: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(j + "T00:00:00Z"));
+const jour = (ms: number) => jourTexte(dateParis(ms));
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NOMS: Record<OffrePayante, string> = { plus: "Shhgone Plus", pro: "Shhgone Pro" };
 // Prestataire du paiement nommé (D42-54) : OxaPay, seul moyen.
@@ -56,28 +66,33 @@ export const MENTIONS_URL = "https://shhgone.com/legal";
 
 /** Référence unique de la note, tirée sur l'appareil (pas un numéro de la série continue). */
 export const reference = (d: Pick<NoteDonnees, "id" | "cree">) =>
-  `SG-${new Date(d.cree).toISOString().slice(0, 10).replaceAll("-", "")}-${d.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toUpperCase()}`;
+  `SG-${dateParis(d.cree).replaceAll("-", "")}-${d.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toUpperCase()}`;
 
 /** Nom du fichier téléchargé. */
-export const nomFichier = (d: Pick<NoteDonnees, "maintenant">) => `note-de-vente-shhgone-${new Date(d.maintenant).toISOString().slice(0, 10)}.html`;
+export const nomFichier = (d: Pick<NoteDonnees, "maintenant">) => `note-de-vente-shhgone-${dateParis(d.maintenant)}.html`;
 
 /** Lignes de la note (texte, sans HTML) : testées telles quelles, puis mises en page. */
 export function lignes(d: NoteDonnees): { titre: string; vendeur: string[]; vente: [string, string][]; mentions: string[] } {
   const montant = prix(d.offre, d.jours);
   const finMs = Date.parse(d.fin + "T00:00:00Z");
-  // Période de date à date (D42-43) : un mois ou un an du calendrier avant la fin, au quantième
-  // de la commande (le 31 : dernier jour des mois plus courts), comme le serveur (ajouterMois).
-  const f = new Date(finMs);
-  const mois = f.getUTCFullYear() * 12 + f.getUTCMonth() - (d.jours === 30 ? 1 : 12);
-  const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
-  const debutMs = Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(new Date(d.cree).getUTCDate(), dernier));
+  let debut = d.debut !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(d.debut) ? d.debut : null;
+  if (debut === null) {
+    // Serveur plus ancien : période de date à date (D42-43), un mois ou un an du calendrier avant
+    // la fin, au quantième du jour de Paris de la commande (le 31 : dernier jour des mois plus
+    // courts), comme le serveur (ajouterMois).
+    const f = new Date(finMs);
+    const mois = f.getUTCFullYear() * 12 + f.getUTCMonth() - (d.jours === 30 ? 1 : 12);
+    const dernier = new Date(Date.UTC(Math.floor(mois / 12), (mois % 12) + 1, 0)).getUTCDate();
+    const q = Number(dateParis(d.cree).slice(8, 10));
+    debut = new Date(Date.UTC(Math.floor(mois / 12), mois % 12, Math.min(q, dernier))).toISOString().slice(0, 10);
+  }
   const vente: [string, string][] = [
     ["Référence", reference(d)],
     ["Date de la note", jour(d.maintenant)],
     ["Date de la commande", jour(d.cree)],
     ["Client", "particulier ; Shhgone ne recueille pas son identité (nom porté à sa demande seulement)"],
     ["Désignation", `${NOMS[d.offre]}, ${d.jours === 30 ? "1 mois" : "1 an"}, paiement unique`],
-    ["Période", `du ${jour(debutMs)} au ${jour(finMs - JOUR_MS)} inclus`],
+    ["Période", `du ${jourTexte(debut)} au ${jourTexte(new Date(finMs - JOUR_MS).toISOString().slice(0, 10))} inclus`],
     ["Quantité", "1"],
     ["Moyen de paiement", MOYENS[d.moyen]],
     // Franchise en base (D42-53) : un seul prix, sans TVA ; ni HT, ni TTC, ni taux.
