@@ -116,8 +116,18 @@ echo "Perdu : relancer sudo deploy/admin-jeton.sh --remplacer. Ne le collez dans
 echo "Empreinte du jeton et SHH_ADMIN_LISTEN=$ADMIN_ECOUTE enregistrées dans deploy/.env."
 echo
 echo "Ensuite :"
-echo "1. Tunnel, depuis PowerShell sur votre poste (la fenêtre reste ouverte sans rien afficher) :"
-echo "     ssh -N -L 127.0.0.1:9191:$ADMIN_ECOUTE $compte@$hote"
+echo "1. Tunnel, une seule fois : ajouter ce bloc au fichier de configuration SSH de votre poste"
+echo "   (Windows : %USERPROFILE%\\.ssh\\config ; Mac et Linux : ~/.ssh/config ; aucun secret dedans) :"
+echo
+echo "     Host shhgone-admin"
+echo "         HostName $hote"
+echo "         User $compte"
+echo "         LocalForward 127.0.0.1:9191 $ADMIN_ECOUTE"
+echo "         ExitOnForwardFailure yes"
+echo
+echo "   Puis, à chaque fois, depuis PowerShell (la fenêtre reste ouverte sans rien afficher) :"
+echo "     ssh -N shhgone-admin"
+echo "   (sans le bloc : ssh -N -L 127.0.0.1:9191:$ADMIN_ECOUTE $compte@$hote)"
 echo "2. Dans le navigateur : http://127.0.0.1:9191 (exactement 127.0.0.1), coller le jeton depuis votre gestionnaire."
 echo "3. Fermer : l'onglet, puis Ctrl-C dans la fenêtre du tunnel."
 r=$(commande_reinstallation)

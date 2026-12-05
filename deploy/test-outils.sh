@@ -314,6 +314,17 @@ grep -qE 'read -rs -p "Valeur' "$here/secret.sh" || ko "secret.sh : saisie non m
 grep -qE '^\[ -t 0 \] \|\|' "$here/secret.sh" || ko "secret.sh : terminal non exigé"
 grep -q '\[ ! -t 1 \]' "$here/lien-acces.sh" || ko "lien-acces.sh : terminal non exigé"
 grep -q '\[ ! -t 0 \] || \[ ! -t 1 \]' "$here/admin-jeton.sh" || ko "admin-jeton.sh : terminal non exigé"
+# Décision du propriétaire du 6 décembre (n° 36) : deverrouiller.sh exige un terminal et laisse
+# cryptsetup demander la phrase lui-même (jamais lue, passée ni écrite par le script) ; options
+# de montage fixes ; volume par UUID. preparer-machine.sh demande « o/N » avant tout changement.
+d=$here/deverrouiller.sh
+grep -q '{ \[ -t 0 \] && \[ -t 1 \]; } || die' "$d" || ko "deverrouiller.sh : terminal non exigé"
+grep -qx '	cryptsetup open "$dev" "$nom" || die .*' "$d" || ko "deverrouiller.sh : ouverture du volume changée"
+grep -nE 'read |--key-file|--passphrase|<<<' "$d" && ko "deverrouiller.sh : lit ou passe la phrase"
+grep -q 'mount -o noatime,nodev,nosuid,noexec "/dev/mapper/$nom"' "$d" || ko "deverrouiller.sh : options de montage"
+grep -q '/dev/disk/by-uuid/' "$d" || ko "deverrouiller.sh : volume pas désigné par UUID"
+grep -q "Appliquer ces %d réglages ? \[o/N\]" "$here/preparer-machine.sh" || ko "preparer-machine.sh : pas de confirmation"
+grep -qE 'secret\.sh|read -rs' "$here/preparer-machine.sh" && ko "preparer-machine.sh : demande un secret"
 
 # --- 5. Pour de vrai, en root : espace de montage à part ----------------------------------------
 if [ "$moi" != 0 ] || ! command -v unshare >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 ||
@@ -543,6 +554,9 @@ EOF
 	attendu ret10 1 "SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
+	# Décision du propriétaire du 6 décembre (n° 36) : bloc ~/.ssh/config du tunnel, sans secret.
+	attendu admin 0 "LocalForward 127.0.0.1:9191 172.30.53.2:9191"
+	attendu admin 0 "ssh -N shhgone-admin"
 	attendu admin-diff 1 "les deux saisies diffèrent"
 	attendu admin-court 1 "32 caractères au moins"
 	jt=$JA

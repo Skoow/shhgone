@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Après un redémarrage de la machine : déverrouille le volume chiffré, le monte avec les bonnes
+# options, remet la version en service, puis affiche l'état (README §5 ; décision du propriétaire
+# du 6 décembre, campagne d'essais, n° 36 ; ADMIN-16).
+#
+#   sudo deploy/deverrouiller.sh
+#
+# À lancer dans VOTRE propre fenêtre SSH, jamais dans une session partagée ni par un outil :
+# la phrase de passe du volume est demandée par cryptsetup lui-même, au clavier, en saisie
+# masquée. Ce script ne la lit pas, ne l'affiche pas, ne l'écrit nulle part et ne la passe à
+# aucune commande. Sans terminal (tuyau, tâche planifiée), il refuse.
+#
+# Le volume est retrouvé par son UUID (un nom comme /dev/sdb peut changer d'un démarrage à
+# l'autre) : SHH_VOLUME_UUID dans deploy/.env, sinon le seul volume LUKS de la machine (l'UUID
+# trouvé est affiché, à recopier dans deploy/.env). Options de montage fixes :
+# noatime,nodev,nosuid,noexec (une faute de frappe ne peut plus en oublier une).
+# Idempotent : volume déjà ouvert ou déjà monté, l'étape est sautée.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$here/.."
+die() {
+	printf 'erreur: %s\n' "$*" >&2
+	exit 1
+}
+[ $# -eq 0 ] || die "usage: sudo deploy/deverrouiller.sh"
+[ "$(id -u)" = 0 ] || die "à lancer en root : sudo deploy/deverrouiller.sh"
+{ [ -t 0 ] && [ -t 1 ]; } || die "à lancer dans votre propre fenêtre SSH (terminal exigé : la phrase de passe se tape au clavier)"
+
+# shellcheck source=deploy/lire-env.sh
+. deploy/lire-env.sh
+lire_env deploy/.env 0 || die "deploy/.env refusé (voir ci-dessus)"
+racine=${SHH_DATA_ROOT:-/srv/shhdrop}
+nom=shhdrop
+
+uuid=${SHH_VOLUME_UUID:-}
+if [ -z "$uuid" ]; then
+	mapfile -t luks < <(blkid -t TYPE=crypto_LUKS -o value -s UUID 2>/dev/null || true)
+	[ "${#luks[@]}" -eq 1 ] ||
+		die "${#luks[@]} volumes LUKS trouvés : poser SHH_VOLUME_UUID=<UUID> dans deploy/.env (sudo blkid -t TYPE=crypto_LUKS)"
+	uuid=${luks[0]}
+	printf 'Volume LUKS trouvé : UUID %s. À noter dans deploy/.env : SHH_VOLUME_UUID=%s\n' "$uuid" "$uuid"
+fi
+[[ $uuid =~ ^[0-9a-fA-F-]{8,64}$ ]] || die "SHH_VOLUME_UUID invalide"
+dev=/dev/disk/by-uuid/$uuid
+[ -b "$dev" ] || die "aucun disque d'UUID $uuid (sudo blkid -t TYPE=crypto_LUKS)"
+
+# 1. Ouvrir le volume (cryptsetup demande la phrase, saisie masquée).
+if [ -b "/dev/mapper/$nom" ]; then
+	echo "1. Volume déjà ouvert."
+else
+	echo "1. Ouverture du volume : tapez la phrase de passe (rien ne s'affiche), puis Entrée."
+	cryptsetup open "$dev" "$nom" || die "volume non ouvert (phrase refusée ?) ; relancer sudo deploy/deverrouiller.sh"
+fi
+
+# 2. Monter avec les options exigées par deploy.sh (noatime) et le durcissement du README.
+if mountpoint -q "$racine"; then
+	echo "2. $racine déjà monté."
+else
+	install -d -m 0755 "$racine"
+	mount -o noatime,nodev,nosuid,noexec "/dev/mapper/$nom" "$racine" || die "montage de $racine impossible"
+	echo "2. $racine monté (noatime,nodev,nosuid,noexec)."
+fi
+
+# 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh).
+[ -f deploy/.release ] || die "deploy/.release absent : aucune version installée (README §2)"
+rel=$(cat deploy/.release)
+echo "3. Remise en service de la version installée."
+if [[ $rel == preprod:* ]]; then
+	[ -f deploy/.release.commit ] || die "deploy/.release.commit absent (préproduction, README §15)"
+	deploy/preprod.sh "$(cat deploy/.release.commit)"
+else
+	deploy/deploy.sh "$rel"
+fi
+
+# 4. État : maintenance « faite », conteneurs en bonne santé, certificat.
+echo "4. État de la machine :"
+deploy/etat.sh
