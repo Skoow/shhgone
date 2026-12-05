@@ -204,6 +204,8 @@
       case "inclus": {
         // D42-81 : « Il vous reste {n} Go ce mois-ci ; ce partage en fait {x}. Réessayez le {date}… »
         const g = s.goManque;
+        // Décision du propriétaire du 6 décembre (campagne d'essais, n° 3).
+        if (g?.jour) return t("err.go.jour");
         if (g && g.reste !== null && g.recharge !== null) {
           const date = new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${g.recharge}T00:00:00Z`));
           return t("err.go", { n: texteGo(g.reste), x: texteGo(g.besoin), date });

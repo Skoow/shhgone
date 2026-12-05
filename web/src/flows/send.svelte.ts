@@ -100,7 +100,7 @@ export function createSender(deps: SendDeps) {
   let retryAt = $state<number | undefined>();
   let failedItem = $state<number | undefined>();
   /** D42-81 : Go manquants (« inclus ») : Go du partage, Go restants ce mois-ci, jour de remise à neuf. */
-  let goManque = $state<{ besoin: number; reste: number | null; recharge: string | null } | undefined>();
+  let goManque = $state<{ besoin: number; reste: number | null; recharge: string | null; jour?: true } | undefined>();
   /**
    * Règle derrière une LimitError (le serveur répond « limit » dans tous les cas) :
    * à la création, 60 s au plus → trop d'envois en préparation à la fois (2 par connexion, un
@@ -503,13 +503,14 @@ export function createSender(deps: SendDeps) {
 export type Sender = ReturnType<typeof createSender>;
 
 /** Détails d'une erreur GoManquants (paiement/jetons.ts, lue sans l'importer : pas de moteur ici). */
-function goManqueDe(e: unknown): { besoin: number; reste: number | null; recharge: string | null } | undefined {
+function goManqueDe(e: unknown): { besoin: number; reste: number | null; recharge: string | null; jour?: true } | undefined {
   if (typeof e !== "object" || e === null) return undefined;
-  const o = e as { besoin?: unknown; reste?: unknown; recharge?: unknown };
+  const o = e as { besoin?: unknown; reste?: unknown; recharge?: unknown; motif?: unknown };
   if (!Number.isSafeInteger(o.besoin)) return undefined;
   return {
     besoin: o.besoin as number,
     reste: Number.isSafeInteger(o.reste) ? (o.reste as number) : null,
     recharge: typeof o.recharge === "string" ? o.recharge : null,
+    ...(o.motif === "jour" ? { jour: true as const } : {}),
   };
 }

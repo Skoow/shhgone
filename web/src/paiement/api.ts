@@ -147,6 +147,13 @@ export type EtatPaiement = {
   jetonsRestants?: number;
   /** D42-81 : jour (AAAA-MM-JJ, UTC) où cette réserve est remise à neuf (au plus `fin`). */
   recharge?: string;
+  /** Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) : jetons encore à obtenir
+   *  aujourd'hui (limite du jour, jour de Paris ; au plus `jetonsRestants`). */
+  jetonsJour?: number;
+  /** OFFRES-12 : premier jour du pass (AAAA-MM-JJ, jour de Paris), imprimé tel quel par la note de vente. */
+  debut?: string;
+  /** OFFRES-16 : accès offert par l'exploitant (aucune commande, aucune note de vente). */
+  offert?: boolean;
 };
 const ETATS: readonly EtatPaiement["etat"][] = ["attente", "payee", "non_aboutie", "anomalie", "revoquee", "inconnue"];
 
@@ -169,7 +176,11 @@ export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
   if (Number.isSafeInteger(o.jetons_restants) && (o.jetons_restants as number) >= 0 && typeof o.recharge === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.recharge)) {
     e.jetonsRestants = o.jetons_restants as number;
     e.recharge = o.recharge;
+    if (Number.isSafeInteger(o.jetons_jour_restants) && (o.jetons_jour_restants as number) >= 0) e.jetonsJour = o.jetons_jour_restants as number;
   }
+  // Campagne d'essais du 6 décembre : facultatifs (serveur plus ancien), ignorés s'ils sont mal formés.
+  if (typeof o.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.debut)) e.debut = o.debut;
+  if (o.offert === true) e.offert = true;
   return e;
 }
 
@@ -220,15 +231,17 @@ export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: str
 
 /**
  * Émission : réponses (signatures aveugles) aux demandes, dans l'ordre ; « aucun » : pass sans
- * jetons disponibles (révoqué, échu, réserve du mois ou du jour épuisée) ; null : autre échec.
+ * jetons disponibles (révoqué, échu, réserve du mois épuisée) ; « limite_jour » : limite du jour
+ * atteinte, de nouveau à minuit, heure de Paris (décision du propriétaire du 6 décembre, n° 3) ;
+ * null : autre échec.
  */
-export async function emettre(pass: Uint8Array<ArrayBuffer>, requetes: Uint8Array<ArrayBuffer>[], n: Net = netParDefaut()): Promise<{ offre: OffrePayante; reponses: Uint8Array<ArrayBuffer>[] } | "aucun" | null> {
+export async function emettre(pass: Uint8Array<ArrayBuffer>, requetes: Uint8Array<ArrayBuffer>[], n: Net = netParDefaut()): Promise<{ offre: OffrePayante; reponses: Uint8Array<ArrayBuffer>[] } | "aucun" | "limite_jour" | null> {
   const r = await appel(n, "/tokens", {
     method: "POST",
     headers: { ...entetePass(pass), "Content-Type": "application/json" },
     body: JSON.stringify({ requetes: requetes.map((x) => b64u(x)) }),
   });
-  if (r?.status === 409) return "aucun";
+  if (r?.status === 409) return (await json(r))?.error === "limite_jour" ? "limite_jour" : "aucun";
   if (r === null || r.status !== 200) return null;
   const o = await json(r);
   if (o === null || (o.offre !== "plus" && o.offre !== "pro") || !chaines(o.reponses) || o.reponses.length !== requetes.length) return null;

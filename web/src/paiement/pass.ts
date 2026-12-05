@@ -157,6 +157,13 @@ export type EtatGarde = {
   /** D42-97 : jetons (10 Mo ; un état gardé avant D42-97, en jetons de 100 Mo ou en Go, n'est pas relu : UNITE_JETON_MO) encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
   jetonsRestants?: number;
   recharge?: string;
+  /** Campagne d'essais du 6 décembre : jetons encore à obtenir le jour `jour` (limite du jour,
+   *  n° 3 ; décompté ici à chaque lot), premier jour du pass (OFFRES-12) et accès offert (OFFRES-16). */
+  jetonsJour?: number;
+  debut?: string;
+  offert?: boolean;
+  /** Heure de la lecture (ms) : un état de plus d'une heure est relu avant d'émettre (OFFRES-9, OFFRES-17). */
+  lu?: number;
 };
 
 /**
@@ -207,7 +214,11 @@ export async function lireEtatGarde(idb: IDBFactory, id: string): Promise<EtatGa
     if (o.uniteMo === UNITE_JETON_MO && Number.isSafeInteger(o.jetonsRestants) && (o.jetonsRestants as number) >= 0 && typeof o.recharge === "string") {
       e.jetonsRestants = o.jetonsRestants as number;
       e.recharge = o.recharge;
+      if (Number.isSafeInteger(o.jetonsJour) && (o.jetonsJour as number) >= 0) e.jetonsJour = o.jetonsJour as number;
     }
+    if (typeof o.debut === "string") e.debut = o.debut;
+    if (o.offert === true) e.offert = true;
+    if (Number.isSafeInteger(o.lu)) e.lu = o.lu as number;
     return e;
   } catch {
     return null;

@@ -23,7 +23,7 @@ import { b64u } from "../engine/pure";
 import { jetonFinaliser, jetonPreparer } from "./moteur";
 import { emettre, lireCles, lireEtat, netParDefaut, type CleJetons, type Net, type OffrePayante } from "./api";
 import { jetonsRestantsLocal } from "./disponibles";
-import { dateParis, veilleParis } from "../jour-paris";
+import { dateParis } from "../jour-paris";
 import {
   garder,
   garderCleVue,
@@ -60,12 +60,35 @@ export const MUR_MS = 5 * 60_000;
 export const DELAI_MIN_MS = 5 * 60_000;
 export const DELAI_MAX_MS = 30 * 60_000;
 
-/** Jour du service (jour de Paris, point 14), comme le serveur (paiement.jourDe). */
-const jour = (d: Date) => dateParis(d.getTime());
-const veilleDe = (d: Date) => veilleParis(d.getTime());
+/** Jour de Paris selon l'horloge de l'appareil (point 14). */
+const jourAppareil = (d: Date) => dateParis(d.getTime());
+const HEURE_MS = 3_600_000;
+const JOUR_MS = 86_400_000;
+const versJour = (j: string, n: number) => new Date(Date.parse(j + "T00:00:00Z") + n * JOUR_MS).toISOString().slice(0, 10);
+/**
+ * OFFRES-13 (campagne d'essais du 6 décembre) : écart en jours entre le jour du serveur (premier
+ * jour de la liste des clés, GET /api/payment/tokens/keys : aujourd'hui à J+7) et celui de
+ * l'horloge de cet appareil, par base (une horloge d'appareil fausse rendait tout partage payant
+ * impossible). Mémoire seulement ; 0 tant qu'aucune liste n'a été lue.
+ */
+const decalages = new WeakMap<IDBFactory, number>();
+function noterJourServeur(idb: IDBFactory, cles: readonly { jour: string }[], maintenant: Date): string {
+  const premier = cles.reduce<string | null>((m, c) => (m === null || c.jour < m ? c.jour : m), null);
+  const local = jourAppareil(maintenant);
+  if (premier === null) return versJour(local, decalages.get(idb) ?? 0);
+  const d = Math.round((Date.parse(premier + "T00:00:00Z") - Date.parse(local + "T00:00:00Z")) / JOUR_MS);
+  decalages.set(idb, d);
+  return premier;
+}
+/** Jour du service (jour de Paris, comme paiement.jourDe), corrigé de l'écart à l'horloge du serveur. */
+const jourDe = (idb: IDBFactory, d: Date) => versJour(jourAppareil(d), decalages.get(idb) ?? 0);
+const veilleDe = (idb: IDBFactory, d: Date) => versJour(jourDe(idb, d), -1);
+// Sans base (jetonValable) : horloge de l'appareil.
+const jour = jourAppareil;
 /** Un jeton de la clé du jour `j` est encore accepté aujourd'hui (son jour ou le lendemain). */
-export function jetonValable(j: string, maintenant: Date = new Date()): boolean {
-  return j === jour(maintenant) || j === veilleDe(maintenant);
+export function jetonValable(j: string, maintenant: Date = new Date(), idb?: IDBFactory): boolean {
+  const auj = idb ? jourDe(idb, maintenant) : jour(maintenant);
+  return j === auj || j === versJour(auj, -1);
 }
 
 /** Délai aléatoire (crypto.getRandomValues) dans [DELAI_MIN_MS, DELAI_MAX_MS). */
@@ -90,8 +113,8 @@ export type ClesVerifiees = { emetteur: string; cles: CleJetons[]; refusees: { j
 export async function clesVerifiees(idb: IDBFactory, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<ClesVerifiees | null> {
   const servies = await lireCles(n);
   if (servies === null) return null;
+  const veille = versJour(noterJourServeur(idb, servies.cles, maintenant), -1);
   if ((await lirePasses(idb)).length === 0) return { emetteur: servies.emetteur, cles: servies.cles, refusees: [] };
-  const veille = veilleDe(maintenant);
   const vues = new Map<string, CleVue>();
   for (const v of await lireClesVues(idb)) {
     if (v.jour < veille) await retirerCleVue(idb, v.id).catch(() => undefined);
@@ -132,9 +155,10 @@ async function refuseesLocales(idb: IDBFactory): Promise<Set<string>> {
  * reste un refus (avertissement). Lu sur l'appareil seulement, aucune requête.
  */
 export async function refusCles(idb: IDBFactory, maintenant: Date = new Date()): Promise<{ avertir: boolean; formules: OffrePayante[] }> {
-  const veille = veilleDe(maintenant);
+  const veille = veilleDe(idb, maintenant);
+  const auj = jourDe(idb, maintenant);
   const r = (await lireClesVues(idb)).filter((v) => v.differente && v.jour >= veille);
-  return { avertir: r.length > 0, formules: (["plus", "pro"] as const).filter((o) => r.some((v) => v.offre === o && v.jour === jour(maintenant))) };
+  return { avertir: r.length > 0, formules: (["plus", "pro"] as const).filter((o) => r.some((v) => v.offre === o && v.jour === auj)) };
 }
 
 /**
@@ -143,18 +167,44 @@ export async function refusCles(idb: IDBFactory, maintenant: Date = new Date()):
  * entier qui dépasse les Go restants ; le lot est donc ramené aux Go restants du dernier état lu
  * (`combien` au plus, `auMoins` au moins : sinon aucune demande pour ce pass).
  */
-async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintenant: Date, combien: number = JETONS_PAR_LOT, auMoins: number = combien): Promise<{ jetons: string[]; jour: string } | null> {
+async function obtenirLot(
+  idb: IDBFactory,
+  offre: OffrePayante,
+  n: Net,
+  maintenant: Date,
+  combien: number = JETONS_PAR_LOT,
+  auMoins: number = combien,
+): Promise<{ jetons: string[]; jour: string } | "limite_jour" | null> {
   const passes = (await lirePasses(idb)).filter((g) => g.offre === offre && !g.enAttente);
   if (passes.length === 0) return null; // aucune requête sans pass
   const cles = await clesVerifiees(idb, n, maintenant);
-  if (cles?.refusees.some((r) => r.offre === offre && r.jour === jour(maintenant))) throw new Error("cle_differente");
-  const cle = cles?.cles.find((c) => c.offre === offre && c.jour === jour(maintenant));
+  // OFFRES-13 : le jour du serveur (clesVerifiees l'a noté), jamais celui d'une horloge fausse.
+  const auj = jourDe(idb, maintenant);
+  if (cles?.refusees.some((r) => r.offre === offre && r.jour === auj)) throw new Error("cle_differente");
+  const cle = cles?.cles.find((c) => c.offre === offre && c.jour === auj);
   if (!cles || !cle) return null;
+  let limiteJour = false;
   for (const g of passes) {
-    const avant = await lireEtatGarde(idb, g.id).catch(() => null);
-    const reste = avant?.jetonsRestants !== undefined && avant.recharge !== undefined && avant.recharge > jour(maintenant) ? avant.jetonsRestants : Infinity;
-    const m = Math.min(combien, reste);
-    if (m < auMoins) continue;
+    let avant = await lireEtatGarde(idb, g.id).catch(() => null);
+    // OFFRES-9, OFFRES-17 (campagne d'essais du 6 décembre) : état relu avant d'émettre s'il a
+    // plus d'une heure (pass révoqué, ou dépensé par un autre appareil entre-temps). P part déjà
+    // vers le serveur avec la demande d'émission : rien de plus n'est appris.
+    if (avant === null || avant.jour !== auj || avant.lu === undefined || maintenant.getTime() - avant.lu > HEURE_MS) {
+      const lu = await lireEtat(g.pass, n);
+      if (lu !== null) {
+        avant = { ...lu, jour: auj, lu: maintenant.getTime() };
+        await garderEtat(idb, g.id, avant).catch(() => undefined);
+      }
+    }
+    if (avant !== null && avant.etat !== "payee") continue; // révoqué, échu : aucune demande
+    const reste = avant?.jetonsRestants !== undefined && avant.recharge !== undefined && avant.recharge > auj ? avant.jetonsRestants : Infinity;
+    // Décision du propriétaire du 6 décembre (n° 3) : limite du jour, lue le jour même.
+    const duJour = avant?.jetonsJour !== undefined && avant.jour === auj ? avant.jetonsJour : Infinity;
+    const m = Math.min(combien, reste, duJour);
+    if (m < auMoins) {
+      if (duJour < auMoins && reste >= auMoins) limiteJour = true;
+      continue;
+    }
     const demandes = [];
     for (let i = 0; i < m; i++) demandes.push(await jetonPreparer(cle.spki, cles.emetteur));
     try {
@@ -165,19 +215,28 @@ async function obtenirLot(idb: IDBFactory, offre: OffrePayante, n: Net, maintena
       );
       // Refus (révoqué, échu, réserve épuisée) : l'état gardé de ce pass n'est plus sûr.
       if (rep === "aucun") await oublierEtat(idb, g.id).catch(() => undefined);
-      if (rep === "aucun" || rep === null || rep.offre !== offre) continue;
+      if (rep === "limite_jour") {
+        limiteJour = true;
+        if (avant !== null) await garderEtat(idb, g.id, { ...avant, jetonsJour: 0 }).catch(() => undefined);
+      }
+      if (rep === "aucun" || rep === "limite_jour" || rep === null || rep.offre !== offre) continue;
       const jetons: string[] = [];
       for (let i = 0; i < demandes.length; i++) jetons.push(b64u(await jetonFinaliser(cle.spki, cles.emetteur, demandes[i]!.etat, rep.reponses[i]!)));
       // D42-81 : Go restants gardés pour la jauge du compte (aucune requête de plus) : ce lot
-      // est décompté de la dernière lecture de l'état.
+      // est décompté de la dernière lecture de l'état (du mois, et du jour s'il est d'aujourd'hui).
       const e = await lireEtatGarde(idb, g.id).catch(() => null);
-      if (e?.jetonsRestants !== undefined) await garderEtat(idb, g.id, { ...e, jetonsRestants: Math.max(0, e.jetonsRestants - jetons.length) }).catch(() => undefined);
+      if (e?.jetonsRestants !== undefined)
+        await garderEtat(idb, g.id, {
+          ...e,
+          jetonsRestants: Math.max(0, e.jetonsRestants - jetons.length),
+          ...(e.jetonsJour !== undefined && e.jour === auj ? { jetonsJour: Math.max(0, e.jetonsJour - jetons.length) } : {}),
+        }).catch(() => undefined);
       return { jetons, jour: cle.jour };
     } finally {
       for (const d of demandes) d.etat.fill(0);
     }
   }
-  return null;
+  return limiteJour ? "limite_jour" : null;
 }
 
 // Réapprovisionnement en cours, par base et par formule : une dépense l'attend plutôt que de
@@ -198,10 +257,10 @@ export function reapprovisionner(idb: IDBFactory, offre: OffrePayante, n: Net = 
   const p = (async () => {
     try {
       const refusees = await refuseesLocales(idb);
-      const reserve = (await lireJetons(idb)).filter((j) => j.offre === offre && jetonValable(j.jour, maintenant) && !refusees.has(`${j.jour}/${j.offre}`));
+      const reserve = (await lireJetons(idb)).filter((j) => j.offre === offre && jetonValable(j.jour, maintenant, idb) && !refusees.has(`${j.jour}/${j.offre}`));
       if (reserve.length >= RESERVE_MIN) return 0;
       const lot = await obtenirLot(idb, offre, n, maintenant, JETONS_PAR_LOT, 1);
-      if (lot === null) return 0;
+      if (lot === null || lot === "limite_jour") return 0;
       for (const j of lot.jetons) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: maintenant.getTime() });
       return lot.jetons.length;
     } catch {
@@ -261,7 +320,7 @@ export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net 
   const refusees = await refuseesLocales(idb); // S17 : jamais dépensé sous une clé refusée
   const candidats = [];
   for (const j of await lireJetons(idb)) {
-    if (!jetonValable(j.jour, maintenant)) {
+    if (!jetonValable(j.jour, maintenant, idb)) {
       await retirerJeton(idb, j.id).catch(() => undefined);
       continue;
     }
@@ -275,6 +334,7 @@ export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net 
     return pris.jeton;
   }
   const lot = await obtenirLot(idb, offre, n, maintenant, JETONS_PAR_LOT, 1);
+  if (lot === "limite_jour") throw new GoManquants(offre, 1, null, null, "jour");
   if (lot === null) throw new Error("aucun_jeton");
   for (const j of lot.jetons.slice(1)) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: t });
   return lot.jetons[0]!;
@@ -287,13 +347,16 @@ export type LotJetons = { jetons: string[]; rendre: () => Promise<void> };
 /** Go manquants (D42-81) : la réserve de la période ne suffit pas pour ce partage. Unités : jetons
  *  de 10 Mo (D42-97), affichés en Go (paiement/go.ts). `reste` : jetons
  *  encore disponibles (portefeuille et serveur, selon le dernier état lu) ; `besoin` : Go demandés ;
- *  `recharge` : prochaine remise à neuf avant la fin de l'offre (null : aucune ou inconnue). */
+ *  `recharge` : prochaine remise à neuf avant la fin de l'offre (null : aucune ou inconnue).
+ *  `motif` « jour » : limite du jour atteinte (décision du propriétaire du 6 décembre, campagne
+ *  d'essais, n° 3) : de nouveau à minuit, heure de Paris. */
 export class GoManquants extends Error {
   constructor(
     readonly offre: OffrePayante,
     readonly besoin: number,
     readonly reste: number | null,
     readonly recharge: string | null,
+    readonly motif?: "jour",
   ) {
     super("aucun_jeton");
   }
@@ -315,7 +378,7 @@ export async function prendreJetons(idb: IDBFactory, offre: OffrePayante, k: num
   const refusees = await refuseesLocales(idb);
   const candidats = [];
   for (const j of await lireJetons(idb)) {
-    if (!jetonValable(j.jour, maintenant)) {
+    if (!jetonValable(j.jour, maintenant, idb)) {
       await retirerJeton(idb, j.id).catch(() => undefined);
       continue;
     }
@@ -332,15 +395,16 @@ export async function prendreJetons(idb: IDBFactory, offre: OffrePayante, k: num
     for (const j of pris) await garderJeton(idb, { jeton: j.jeton, offre, jour: j.jour, obtenu: j.obtenu }).catch(() => undefined);
   };
   if (pris.length < k) {
-    let lot: { jetons: string[]; jour: string } | null;
+    let lot: { jetons: string[]; jour: string } | "limite_jour" | null;
     try {
       lot = await obtenirLot(idb, offre, n, maintenant, k - pris.length);
     } catch (e) {
       await rendre();
       throw e;
     }
-    if (lot === null) {
+    if (lot === null || lot === "limite_jour") {
       await rendre();
+      if (lot === "limite_jour") throw new GoManquants(offre, k, null, null, "jour");
       // Estimation contredite par le refus (autre appareil, révocation) : pas de chiffre affiché.
       const r = avant !== null && avant.reste < k ? avant : null;
       throw new GoManquants(offre, k, r?.reste ?? null, r?.prochaine ?? null);

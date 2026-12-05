@@ -18,11 +18,13 @@ import {
   formulesDisponibles,
   jetonValable,
   planifierReapprovisionnement,
+  GoManquants,
   prendreJeton,
+  prendreJetons,
   reapprovisionner,
   refusCles,
 } from "./jetons";
-import { garder, garderJeton, lireClesVues, lireJetons, lirePasses, nouvelId, oublier, oublierEtat, tirerPass } from "./pass";
+import { garder, garderEtat, garderJeton, lireClesVues, lireEtatGarde, lireJetons, lirePasses, nouvelId, oublier, oublierEtat, tirerPass } from "./pass";
 
 const PP = JSON.parse(readFileSync(new URL("../../../engine/vectors/privacypass.json", import.meta.url), "utf8"));
 const sk = createPrivateKey({ key: Buffer.from(PP.sk_pkcs8_hex, "hex"), format: "der", type: "pkcs8" });
@@ -39,16 +41,19 @@ const AUTRE = (() => {
 type Cle = { jour: string; offre: "plus" | "pro"; spki: string };
 const CLES: Cle[] = [{ jour: "2026-11-20", offre: "plus", spki: SPKI }];
 
-function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[] = CLES) {
+function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[] = CLES, o: { jour?: number; etatJson?: Record<string, unknown> } = {}) {
   const appels: string[] = [];
+  let duJour = o.jour ?? Infinity;
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     appels.push(`${init.method} ${path}`);
-    if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", droits: [] });
+    if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", droits: [], ...o.etatJson });
     if (path === "/api/payment/tokens/keys") return rep({ v: 1, emetteur: PP.issuer_name, cles });
     if (path === "/api/payment/tokens") {
       const { requetes } = JSON.parse(init.body as string) as { requetes: string[] };
       if (reserve < requetes.length) return rep({ error: "aucun_jeton" }, 409);
+      if (duJour < requetes.length) return rep({ error: "limite_jour" }, 409);
+      duJour -= requetes.length;
       reserve -= requetes.length;
       return rep({ offre: "plus", reponses: requetes.map((r) => b64u(new Uint8Array(privateDecrypt({ key: sk, padding: constants.RSA_NO_PADDING }, unb64u(r).slice(3))))) });
     }
@@ -364,5 +369,72 @@ describe("S17 : même clé pour tous, vérifiée par l'appareil", () => {
     expect((await clesVerifiees(idb, serveur().n, MAINTENANT))?.refusees).toEqual([]);
     expect(await lireClesVues(idb)).toEqual([]);
     expect(idb.raw().size).toBe(0);
+  });
+});
+
+// Campagne d'essais du 6 décembre : limite du jour (n° 3), état relu avant d'émettre (OFFRES-9,
+// OFFRES-17), jour du serveur plutôt que l'horloge de l'appareil (OFFRES-13).
+describe("campagne d'essais du 6 décembre : émission", () => {
+  const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/tokens")).length;
+  const etats = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/status")).length;
+  const etatPaye = { etat: "payee", offre: "plus" as const, fin: "2026-12-20", droits: [], jour: "2026-11-20" };
+
+  it("limite du jour rendue par le serveur : GoManquants « jour », état du jour mis à zéro", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    const { n } = serveur("payee", 300, CLES, { jour: 5, etatJson: { jetons_restants: 300, jetons_jour_restants: 1536, recharge: "2026-12-20" } });
+    const e = await prendreJetons(idb, "plus", 10, n, MAINTENANT).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(GoManquants);
+    expect((e as GoManquants).motif).toBe("jour");
+    expect((e as GoManquants).reste).toBeNull();
+    const g = (await lirePasses(idb))[0]!;
+    expect((await lireEtatGarde(idb, g.id))?.jetonsJour).toBe(0);
+  });
+
+  it("limite du jour connue sur l'appareil : aucune demande au-delà, lot plafonné, décompté", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    const etatJson = { jetons_restants: 3000, jetons_jour_restants: 4, recharge: "2026-12-20" };
+    const { n, appels } = serveur("payee", 3000, CLES, { etatJson });
+    const e = await prendreJetons(idb, "plus", 10, n, MAINTENANT).catch((x: unknown) => x);
+    expect(e instanceof GoManquants && e.motif === "jour").toBe(true);
+    expect(emissions(appels)).toBe(0);
+    // Réapprovisionnement : lot plafonné à 4, puis plus rien aujourd'hui.
+    expect(await reapprovisionner(idb, "plus", n, MAINTENANT)).toBe(4);
+    const g = (await lirePasses(idb))[0]!;
+    expect((await lireEtatGarde(idb, g.id))?.jetonsJour).toBe(0);
+    expect((await lireEtatGarde(idb, g.id))?.jetonsRestants).toBe(2996);
+  });
+
+  it("état de plus d'une heure relu avant d'émettre (révoqué entre-temps : aucune émission) ; plus récent : resservi", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    const g = (await lirePasses(idb))[0]!;
+    await garderEtat(idb, g.id, { ...etatPaye, lu: MAINTENANT.getTime() - 2 * 3_600_000 });
+    const rev = serveur("revoquee");
+    await expect(prendreJeton(idb, "plus", rev.n, MAINTENANT)).rejects.toThrow("aucun_jeton");
+    expect(etats(rev.appels)).toBe(1);
+    expect(emissions(rev.appels)).toBe(0);
+
+    const idb2 = fakeIndexedDB();
+    await avecPass(idb2);
+    const g2 = (await lirePasses(idb2))[0]!;
+    await garderEtat(idb2, g2.id, { ...etatPaye, lu: MAINTENANT.getTime() - 30 * 60_000 });
+    const ok = serveur();
+    await prendreJeton(idb2, "plus", ok.n, MAINTENANT);
+    expect(etats(ok.appels)).toBe(0);
+    expect(emissions(ok.appels)).toBe(1);
+  });
+
+  it("horloge de l'appareil en retard d'un jour : le jour du serveur (liste des clés) est suivi", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    const enRetard = new Date("2026-11-19T10:00:00Z"); // le serveur est au 20
+    const { n, appels } = serveur();
+    expect(await prendreJeton(idb, "plus", n, enRetard)).toMatch(/^[A-Za-z0-9_-]{472}$/);
+    expect(emissions(appels)).toBe(1);
+    expect((await lireJetons(idb)).every((x) => x.jour === "2026-11-20")).toBe(true);
+    expect(jetonValable("2026-11-20", enRetard, idb)).toBe(true);
+    expect(jetonValable("2026-11-18", enRetard, idb)).toBe(false);
   });
 });

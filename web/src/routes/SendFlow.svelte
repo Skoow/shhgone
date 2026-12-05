@@ -107,6 +107,8 @@
         void relireGo(idb, formules);
         return j;
       } catch (e) {
+        // Limite du jour (décision du propriétaire du 6 décembre, campagne d'essais, n° 3).
+        if (e instanceof GoManquants && e.motif === "jour") throw new GoManquants(f, goDeLaListe(), null, null, "jour");
         // Plus aucun Go selon le dernier état lu : « Il vous reste 0 Go ; ce partage en fait {x} »,
         // x estimé sur les fichiers de la liste ; estimation contredite : message général.
         if (e instanceof Error && e.message === "aucun_jeton" && avant !== null && avant.reste < 1) {
@@ -142,7 +144,7 @@
         return lot;
       } catch (e) {
         // « ce partage en fait {x} » : Go du partage entier à ce palier, pas seulement ce qui manque.
-        if (e instanceof GoManquants) throw new GoManquants(f, goDeLaListe(), e.reste, e.recharge);
+        if (e instanceof GoManquants) throw new GoManquants(f, goDeLaListe(), e.reste, e.recharge, e.motif);
         if (e instanceof Error && e.message === "cle_differente") {
           cleDifferente = true;
           formules = formules.filter((x) => x !== f);

@@ -52,6 +52,16 @@ describe("D42-81 : état du pass, Go restants", () => {
     }
   });
 
+  it("lireEtat (campagne d'essais du 6 décembre) : jetons du jour, premier jour et accès offert lus ; valeurs invalides ignorées", async () => {
+    const pass = tirerPass();
+    expect(await lireEtat(pass, serveur(97, { jetons_jour_restants: 12, debut: "2026-11-04", offert: true }).n)).toMatchObject({ jetonsJour: 12, debut: "2026-11-04", offert: true });
+    const e = await lireEtat(pass, serveur(97, { jetons_jour_restants: -1, debut: "4 novembre", offert: "oui" }).n);
+    expect(e).not.toBeNull();
+    expect(e!.jetonsJour).toBeUndefined();
+    expect(e!.debut).toBeUndefined();
+    expect(e!.offert).toBeUndefined();
+  });
+
   it("jetonsRestantsLocal : sans pass ni état, rien ; ensuite état lu + jetons valables du portefeuille, sans requête", async () => {
     const idb = fakeIndexedDB();
     expect(await jetonsRestantsLocal(idb, "plus", MAINTENANT)).toBeNull();

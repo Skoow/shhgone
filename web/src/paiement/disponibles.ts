@@ -24,7 +24,7 @@ export async function formulesDisponibles(idb: IDBFactory, n: Net = netParDefaut
     if (e === null) {
       const lu = await lireEtat(g.pass, n);
       if (lu !== null) {
-        e = { ...lu, jour: auj };
+        e = { ...lu, jour: auj, lu: maintenant.getTime() };
         await garderEtat(idb, g.id, e).catch(() => undefined);
       }
     }
