@@ -14,7 +14,7 @@
   import Manage from "../routes/Manage.svelte";
   import Open from "../routes/Open.svelte";
   import Unsupported from "../routes/Unsupported.svelte";
-  import { watchOpenGrant } from "../session/open-grant";
+  import { reprendreLienPartage, watchOpenGrant } from "../session/open-grant";
   import AppShell from "../ui/AppShell.svelte";
 
   const supported = isSupported(globalThis);
@@ -30,7 +30,15 @@
     // « /s » n'est plus montré une fois le lien lu : l'adresse devient « / ».
     if (!scrubAddressBar(history, shownPath(location.pathname))) scrubAddressBar(history, href("/"));
   }
-  const takeShare = (): ShareTake => readShare(location.href);
+  // Lien confié par « Partages » (« Vérifier le contenu », « Rouvrir » ; PG-21) : jamais passé par
+  // l'adresse ; lu une fois, seulement si l'adresse n'a pas de « # » (un lien collé l'emporte).
+  const takeShare = (): ShareTake => {
+    if (location.hash === "") {
+      const f = reprendreLienPartage();
+      if (f) return readShare(location.origin + location.pathname + f);
+    }
+    return readShare(location.href);
+  };
   function takeManage(): LinkState {
     const l = readLink(location.href, "m");
     if (!inApp()) scrubHere();

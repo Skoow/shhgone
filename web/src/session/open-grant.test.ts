@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { INACTIVITY_MS, OPEN_GRANT_KEY, clearOpenGrant, loadOpenGrant, saveOpenGrant, startInactivityGuard, watchOpenGrant } from "./open-grant";
+import { CONFIE_KEY, CONFIE_MS, INACTIVITY_MS, OPEN_GRANT_KEY, clearOpenGrant, confierLienPartage, reprendreLienPartage, loadOpenGrant, saveOpenGrant, startInactivityGuard, watchOpenGrant } from "./open-grant";
 
 // sessionStorage minimal (environnement node).
 class MemStorage {
@@ -122,6 +122,26 @@ describe("open-grant (spec §41.4)", () => {
     const type = /export type OpenGrantEntry = \{([^}]*)\}/.exec(src)![1]!;
     expect(type.replace(/\/\*.*?\*\//g, "").match(/\b\w+(?=\s*:)/g)).toEqual(["v", "link", "grant", "last"]);
     expect(src).not.toMatch(/password|kContenu|\bR\b\s*:/);
+  });
+
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 21) : lien confié par « Partages ».
+  it("lien confié : « #K » ou « #lK » seulement, repris UNE fois, valable 30 s ; mot de passe ou autre forme refusés", () => {
+    expect(confierLienPartage("#" + LINK, 1000)).toBe(true);
+    expect([...ss.m.keys()]).toEqual([CONFIE_KEY]);
+    expect(JSON.parse(ss.getItem(CONFIE_KEY)!)).toEqual({ v: 1, link: LINK, t: 1000 });
+    expect(reprendreLienPartage(1000 + CONFIE_MS)).toBe("#" + LINK);
+    expect(ss.length).toBe(0);
+    expect(reprendreLienPartage(1000)).toBeNull();
+    expect(confierLienPartage("#l" + LINK, 0)).toBe(true);
+    expect(reprendreLienPartage(CONFIE_MS + 1)).toBeNull(); // trop vieux : effacé quand même
+    expect(ss.length).toBe(0);
+    for (const bad of ["#" + LINK + ".motdepasse", "#m" + LINK, LINK, "#" + LINK + "A", ""]) {
+      expect(confierLienPartage(bad, 0), bad).toBe(false);
+      expect(ss.length, bad).toBe(0);
+    }
+    ss.setItem(CONFIE_KEY, "{pas du json");
+    expect(reprendreLienPartage(0)).toBeNull();
+    expect(ss.length).toBe(0);
   });
 });
 

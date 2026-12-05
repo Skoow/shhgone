@@ -158,3 +158,50 @@ export function watchOpenGrant(
     for (const ev of EVENTS) target.removeEventListener(ev, touch, opts);
   };
 }
+
+// --- Lien confié par « Partages » (PG-21, décision du propriétaire du 6 décembre, n° 21) -------
+// « Vérifier le contenu » (envoi) et « Rouvrir » (reçu) ne mettent JAMAIS le lien secret dans
+// l'adresse (ni historique du navigateur, ni sa synchronisation, ni barre d'état au survol),
+// comme les salons (audit du 5 décembre). « /s » est une autre page (s.html) : la mémoire ne
+// survit pas à la navigation ; le fragment (K_lien, avec la marque « l » d'un partage sans mot de
+// passe ; JAMAIS le mot de passe) est confié à l'onglet un court instant, puis repris et effacé
+// par la page « /s » à son chargement. Même contenu que l'octroi ci-dessus (K_lien), même
+// stockage propre à l'onglet ; valable CONFIE_MS seulement (une page qui ne charge pas ne le
+// laisse pas traîner au-delà).
+export const CONFIE_KEY = "shh.ol";
+export const CONFIE_MS = 30_000;
+
+/** Confie « #K » ou « #lK » avant la navigation vers « /s » ; forme refusée : rien. Rend vrai si c'est gardé. */
+export function confierLienPartage(fragment: string, now: number = Date.now()): boolean {
+  const f = fragment.startsWith("#") ? fragment.slice(1) : "";
+  if (!LINK.test(f)) return false;
+  try {
+    const s = store();
+    if (!s) return false;
+    s.setItem(CONFIE_KEY, JSON.stringify({ v: 1, link: f, t: now }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fragment confié (« #K » ou « #lK »), une seule fois : effacé à la lecture ; trop vieux ou mal formé : null. */
+export function reprendreLienPartage(now: number = Date.now()): string | null {
+  const s = store();
+  let raw: string | null = null;
+  try {
+    raw = s?.getItem(CONFIE_KEY) ?? null;
+    s?.removeItem(CONFIE_KEY);
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    if (o.v !== 1 || typeof o.link !== "string" || !LINK.test(o.link) || typeof o.t !== "number") return null;
+    if (now - o.t < 0 || now - o.t > CONFIE_MS) return null;
+    return "#" + o.link;
+  } catch {
+    return null;
+  }
+}
