@@ -1255,6 +1255,7 @@ export const fr = {
   "shares.copied": "Lien copié. Le mot de passe n'est pas gardé\u202f: donnez-le par un autre moyen.",
   "shares.copied.noPw": "Lien copié. Ce partage n'a pas de mot de passe\u202f: quiconque a ce lien peut l'ouvrir.",
   "shares.sync.note": "Un partage envoyé depuis un autre de vos appareils apparaît ici après quelques minutes.",
+  "shares.rooms.sync.note": "Un salon créé sur un autre appareil peut mettre quelques minutes à apparaître ici.",
   "shares.destroy.err.reseau": "Pas supprimé\u202f: connexion impossible. Réessayez.",
   "shares.destroy.err.limite": "Pas supprimé\u202f: trop de demandes rapprochées. Réessayez dans un moment.",
   "shares.destroy.err.serveur": "Pas supprimé\u202f: le serveur n'a pas répondu. Réessayez.",

@@ -502,6 +502,11 @@ describe("Reçus (D42-75)", () => {
     expect(vues[1]!.textContent!.trim()).toBe("Reçus (1)");
   });
 
+  it("COMPTE-3 : « Salons » avec un compte dit qu'un salon créé ailleurs peut mettre quelques minutes à apparaître", async () => {
+    await page("salon");
+    expect(document.querySelector("[data-shares-sync=salon]")!.textContent).toBe("Un salon créé sur un autre appareil peut mettre quelques minutes à apparaître ici.");
+  });
+
   it("aucun reçu : état vide propre ; reçu introuvable au dernier passage : « Terminé », dit honnêtement", async () => {
     const { finirRecu, memoriserRecu } = await import("../storage/partages.svelte");
     await page();

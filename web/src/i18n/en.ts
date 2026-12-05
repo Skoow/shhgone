@@ -1244,6 +1244,7 @@ export const en = {
   "shares.copied": "Link copied. The password isn't kept: give it another way.",
   "shares.copied.noPw": "Link copied. This share has no password: anyone with this link can open it.",
   "shares.sync.note": "A share sent from another of your devices shows up here after a few minutes.",
+  "shares.rooms.sync.note": "A room created on another device can take a few minutes to show up here.",
   "shares.destroy.err.reseau": "Not deleted: no connection. Try again.",
   "shares.destroy.err.limite": "Not deleted: too many requests. Try again in a moment.",
   "shares.destroy.err.serveur": "Not deleted: the server didn't answer. Try again.",

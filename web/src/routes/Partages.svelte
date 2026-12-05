@@ -377,6 +377,9 @@
     <!-- Deux appareils du même compte (PG-9) : l'écriture différée du coffre (2 à 12 min, §37.11
          A-G2) retarde un envoi fait ailleurs ; c'est dit ici. -->
     {#if avecVues && vue === "envoi"}<p class="sub note-sync" data-shares-sync>{t("shares.sync.note")}</p>{/if}
+    <!-- Même délai pour un salon créé sur un autre appareil du compte (campagne d'essais du
+         6 décembre, COMPTE-3). -->
+    {#if salon && mesPartages.mode === "compte"}<p class="sub note-sync" data-shares-sync="salon">{t("shares.rooms.sync.note")}</p>{/if}
     {#if !salon && sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
         <p>{t("shares.session")}</p>
