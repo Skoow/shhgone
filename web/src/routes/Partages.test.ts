@@ -4,7 +4,7 @@
 // onglets « En cours (n) » / « Terminés (n) », lignes (étiquette En cours / Terminé, « Se termine
 // le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
 // de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
-// salon (« Gérer le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
+// salon (« Détruire le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
 // (D42-69), verrou de Salons (D42-70) ; stockage refusé dit à l'écran.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
@@ -201,7 +201,7 @@ describe("Partages", () => {
     expect(net.destroyShare).not.toHaveBeenCalled();
   });
 
-  it("Salons : « Gérer le salon » (page du créateur), « Copier l'invitation », étiquette et date de fin", async () => {
+  it("Salons : « Détruire le salon » (page du lien de gestion), « Copier l'invitation », étiquette et date de fin", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const echeance = now + 24 * 3600_000;
@@ -216,7 +216,10 @@ describe("Partages", () => {
     // Bouton, jamais un lien : le secret de gestion n'entre ni dans l'adresse ni dans
     // l'historique du navigateur (audit du 5 décembre) ; il est remis en mémoire à « /room ».
     const gerer = s.querySelector<HTMLButtonElement>("button[data-room-manage]")!;
-    expect(gerer.textContent).toBe("Gérer le salon");
+    // SALON-ACCES-9 et 14 (6 décembre) : plus de « Gérer le salon » ni de « Retirer de la liste »
+    // pour un salon créé encore ouvert ; « Détruire le salon » mène à la page du lien de gestion.
+    expect(gerer.textContent).toBe("Détruire le salon");
+    expect(s.textContent).not.toContain("Retirer de la liste");
     expect(s.innerHTML).not.toContain(SALON_G.slice(SALON_G.indexOf("#") + 2));
     const { reprendreFragment } = await import("../salon/liens");
     gerer.click();

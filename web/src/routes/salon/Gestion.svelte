@@ -5,7 +5,7 @@
   // (jamais le créateur) : « Signaler ce salon » (feuille de signalement, puis départ, spec §39.5).
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { href } from "../../app/router.svelte";
-  import { formatDuration } from "../../i18n/format";
+  import { heureDeFin } from "../../salon/heure";
   import * as S from "../../salon/salon.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
   type Regle = 0 | 1 | 2 | 3;
@@ -30,7 +30,15 @@
   let message = $state("");
   let signalement = $state(false);
   const durees = $derived(DUREES.map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
-  const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
+  // Renouvellement (SALON-ACCES-12, 6 décembre) : nouvelle fin calculée comme le serveur
+  // (maintenant + durée, au quart d'heure inférieur, `plancher15`), dite en heure ; refusé ici si
+  // elle ne recule pas la fin (on effacerait toute la conversation pour rien).
+  const QUART_MS = 15 * 60_000;
+  const nouvelleFin = $derived((void vue.rev, Math.floor((Date.now() + duree * 3_600_000) / QUART_MS) * QUART_MS));
+  const renouvelerInutile = $derived(nouvelleFin <= vue.finMs);
+  // Places (SALON-ACCES-18) : jamais moins que les places déjà prises (membres du groupe, comme le
+  // serveur qui refuse sinon) ; « Enregistrer » seulement si la valeur a changé.
+  const placesMin = $derived((void vue.rev, Math.min(PLACES_MAX, Math.max(PLACES_MIN, S.conversation()?.membres.length ?? 0))));
 
   function choisir(r: Regle): void {
     regle = r;
@@ -58,25 +66,30 @@
   <section class="bloc" aria-labelledby="gestion-t">
     <h2 id="gestion-t">{t("salon.gestion.titre")}</h2>
     <div class="ligne">
-      <Stepper label={t("salon.gestion.places")} bind:value={places} min={PLACES_MIN} max={PLACES_MAX} />
-      <span class="val">{t("salon.new.places.value", { n: places })}</span>
-      <Button variant="secondary" dense onpress={async () => {
+      <Stepper label={t("salon.gestion.places")} bind:value={places} min={placesMin} max={PLACES_MAX} />
+      <Button variant="secondary" dense disabled={places === vue.places} onpress={async () => {
           const e = await S.reglerPlaces(places);
           message = e === null ? t("salon.gestion.places.fait") : erreur(e);
         }}>{t("salon.gestion.places.ok")}</Button>
     </div>
+    {#if placesMin > PLACES_MIN}<p class="note" data-places-min>{t("salon.gestion.places.min", { n: placesMin })}</p>{/if}
     {#if vue.offrePayante}
     <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={4} />
+    {#if renouvelerInutile}
+      <p class="note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
+    {:else}
     <InlineConfirm
       label={t("salon.gestion.renouveler")}
-      message={t("salon.gestion.renouveler.confirm", { nouvelle: formatDuration(duree * 3600, lang), reste: formatDuration(reste, lang, { coarse: true }) })}
+      message={t("salon.gestion.renouveler.confirm", { nouvelle: heureDeFin(nouvelleFin, Date.now(), lang), avant: heureDeFin(vue.finMs, Date.now(), lang) })}
       confirmLabel={t("salon.gestion.renouveler")}
       kind="warn"
       triggerVariant="secondary"
       onconfirm={async () => {
-        message = erreur(await S.renouveler(duree));
+        const e = await S.renouveler(duree);
+        message = e === null ? t("salon.gestion.renouveler.fait", { heure: heureDeFin(vue.finMs, Date.now(), lang) }) : erreur(e);
       }}
     />
+    {/if}
     {:else}
       <!-- Offre gratuite (D42-64) : pas de bouton, la raison et les offres (nouvel onglet : le salon reste ouvert ici). -->
       <p class="note" data-renouveler-offre>{t("salon.gestion.renouveler.offre")} <a href={href("/pricing")} target="_blank" rel="noopener">{t("salon.gestion.renouveler.offres")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a></p>
@@ -164,9 +177,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
-  }
-  .val {
-    color: var(--text-2);
   }
   .note {
     margin: 0;

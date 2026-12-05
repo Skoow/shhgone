@@ -55,4 +55,22 @@ describe("Réglages du salon : destruction, signalement, renouvellement", () => 
     expect(boutons()).toContain(fr["salon.gestion.renouveler"]);
     expect(document.querySelector("[data-renouveler-offre]")).toBeNull();
   });
+
+  it("SALON-ACCES-12 : renouveler qui ne recule pas la fin n'est pas proposé (fin au quart d'heure inférieur, comme le serveur)", () => {
+    setLang("fr");
+    vue.createur = true;
+    vue.offrePayante = true;
+    vue.places = 4;
+    vue.finMs = Date.now() + 25 * 3600_000; // au-delà de « maintenant + 24 h »
+    app = mount(Gestion as never, { target: document.body }) as Record<string, unknown>;
+    flushSync();
+    expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
+    expect(document.querySelector("[data-renouveler-inutile]")!.textContent).toBe(fr["salon.gestion.renouveler.inutile"]);
+  });
+
+  it("SALON-ACCES-18 : « Enregistrer les places » désactivé tant que la valeur n'a pas changé", () => {
+    montrer({ createur: true, offrePayante: false });
+    const ok = [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === fr["salon.gestion.places.ok"])!;
+    expect(ok.disabled || ok.getAttribute("aria-disabled") === "true").toBe(true);
+  });
 });

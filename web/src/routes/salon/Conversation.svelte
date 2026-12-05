@@ -724,7 +724,9 @@
     if (e.quoi === "nom") return t("salon.room.sys.nom", { nom: nomDe(e), titre: e.nom });
     return t(`salon.room.sys.${e.quoi}`, { nom: nomDe(e) });
   }
-  const attente = $derived(vue.attenteDepuis === null ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t("salon.room.wait.short") : "");
+  // SALON-ACCES-11 (6 décembre, proposition B) : un seul message à la fois ; hors du groupe, le
+  // bandeau « En attente d'un participant en ligne » le dit déjà (pas de « départ d'un participant »).
+  const attente = $derived(vue.attenteDepuis === null || (!vue.dansLeGroupe && !vue.createur) ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t("salon.room.wait.short") : "");
   // Menu d'un message (2 décembre) : un seul ouvert ; il se ferme à un appui hors de lui (autre
   // bulle, fil, saisie ; pas dans une feuille ouverte depuis lui : « Retirer pour tous » sur
   // téléphone), à Échap (ci-dessous), quand on fait défiler le fil (molette, doigt, clavier ;

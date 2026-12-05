@@ -65,7 +65,7 @@
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import EmptyState from "../ui/EmptyState.svelte";
-  import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, SlidersHorizontal, Trash2, Upload, X } from "../ui/Icon";
+  import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, Trash2, Upload, X } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
   import VerrouEcran from "./VerrouEcran.svelte";
@@ -455,7 +455,6 @@
           <button type="button" class="act principal" onclick={() => ouvrirSalonIci(fragmentInvitation(p.invitation))} aria-describedby={tid} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></button>
         {/if}
         {#if p.sorte === "salon"}
-          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
           <Button variant="secondary" dense onpress={() => copierInvitation(p)} aria-describedby={tid} data-room-copy>
             {#snippet icon()}<Copy size={18} strokeWidth={1.75} />{/snippet}
             {t("shares.invite.copy")}
@@ -463,8 +462,14 @@
         {/if}
       {/if}
       <div class="retrait">
-        {#if actif}
-          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : p.sorte === "salon" ? "shares.remove.confirm.room" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
+        {#if actif && p.sorte === "salon"}
+          <!-- Salon créé encore ouvert (SALON-ACCES-9 et 14, campagne d'essais du 6 décembre) : plus
+               de « Retirer de la liste » (le salon restait compté dans l'offre, sans plus aucun moyen
+               de le fermer) ni de « Gérer le salon » ; « Détruire le salon » ouvre la page du lien
+               de gestion, où la destruction est confirmée. -->
+          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><Trash2 size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
+        {:else if actif}
+          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
           </InlineConfirm>
         {:else}

@@ -220,7 +220,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(sA.locator("h3")).toHaveText(nom2);
     await expect(sA.getByRole("img", { name: "Vous êtes l'admin", exact: true })).toBeVisible();
     await expect(sA.getByRole("link", { name: "Ouvrir le salon", exact: true })).toBeVisible();
-    await expect(sA.getByRole("link", { name: "Gérer le salon", exact: true })).toBeVisible();
+    await expect(sA.getByRole("button", { name: "Détruire le salon", exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
     // --- Verrou (D42-88 : réglé dans Paramètres ; « Salons » protégé) (membre, téléphone) ---------

@@ -208,7 +208,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
   await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/rooms");
 
-  // Salons : le salon, « Gérer le salon », « En cours », date de fin ; jamais dans Partages.
+  // Salons : le salon, « Détruire le salon », « En cours », date de fin ; jamais dans Partages.
   await aller(page, "/rooms");
   await expect(titre(page, "Salons")).toBeVisible();
   const s = page.locator("[data-share-card][data-sorte=salon]");
@@ -216,7 +216,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(s.locator("[data-share-icon=salon]")).toHaveCount(1);
   await expect(s.locator("[data-share-tag]")).toHaveText("En cours");
   await expect(s.locator("[data-share-end]")).toHaveText(FIN);
-  await expect(s.locator("button[data-room-manage]")).toHaveText("Gérer le salon");
+  await expect(s.locator("button[data-room-manage]")).toHaveText("Détruire le salon");
   // Aucun secret dans la page ni dans l'adresse (audit du 5 décembre) : bouton, sans lien « # ».
   expect(await s.locator("[href*='#']").count()).toBe(0);
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
