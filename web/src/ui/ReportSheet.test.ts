@@ -125,6 +125,33 @@ describe("ReportSheet", () => {
     expect(onconfirm).not.toHaveBeenCalled();
   });
 
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 1).
+  it("partage : codes 1 et 2, « supprimé aussitôt » ; autres codes, invitation à écrire avec le lien (mailto sans le lien)", async () => {
+    await ouvrir({ sorte: "partage", onconfirm: vi.fn(async () => null) });
+    for (const n of [1, 2, 3, 8]) {
+      choisir(n);
+      await presser("Continuer");
+      const ecrire = dlg().querySelector("[data-report-ecrire]");
+      if (n <= 2) {
+        expect(texte()).toContain("Pour cette catégorie, votre signalement le supprime aussitôt pour tout le monde.");
+        expect(ecrire, `catégorie ${n}`).toBeNull();
+      } else {
+        expect(texte()).toContain("quand la moitié des ouvertures permises l'ont signalé");
+        expect(ecrire!.textContent!.replace(/\s+/g, " ")).toContain("Pour une suppression immédiate, écrivez-nous à contact@shhgone.com en joignant le lien.");
+        expect(ecrire!.querySelector("a")!.getAttribute("href")).toBe("mailto:contact@shhgone.com");
+      }
+      await presser("Modifier");
+    }
+  });
+
+  it("l'adresse de contact est celle des pages d'information", async () => {
+    const { CONTACT_EMAIL } = await import("../routes/pages/content");
+    await ouvrir({ sorte: "salon", onconfirm: vi.fn(async () => null) });
+    await presser("Continuer");
+    expect(dlg().querySelector("[data-report-ecrire] a")!.textContent).toBe(CONTACT_EMAIL);
+    expect(texte()).toContain("en joignant le lien d'invitation du salon.");
+  });
+
   it("salon : « Quitter et signaler » et son texte", async () => {
     const onconfirm = vi.fn(async () => null);
     await ouvrir({ sorte: "salon", onconfirm });

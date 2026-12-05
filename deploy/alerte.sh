@@ -7,7 +7,12 @@
 #     redemarre      la machine a redémarré (accès possible : vérifier avant de déverrouiller)
 #     volume         le volume chiffré n'est pas déverrouillé (site arrêté)
 #     serveur        le contrôle de santé ne répond pas
-#     signalements   au moins 5 signalements dans l'heure (reports_alert de /healthz)
+#     signalements   au moins 5 signalements dans l'heure, d'au moins 3 connexions (reports_alert
+#                    de /healthz)
+#     salon-signale-grave  un salon vivant signalé pour terrorisme ou abus sexuels sur mineurs
+#                    (salon_signale_grave de /healthz ; décision du propriétaire du 6 décembre)
+#   signalement (« Signalement ») :
+#     salon-signale  un salon vivant signalé (salon_signale de /healthz), au plus toutes les 6 h
 #     disque         données ou système à 90 % ou plus ; inodes à 90 % ou plus
 #     memoire        moins de 10 % de mémoire disponible
 #     conteneur      un conteneur « unhealthy » ou qui redémarre en boucle
@@ -131,6 +136,7 @@ envoyer() { # $1 : sujet (nom du fichier d'état), $2 : période en secondes, $3
 	local cle=$1 periode=$2 texte=$3 objet=${4:-} last=0 niveau="À prévoir"
 	case $cle in
 	*-bientot | maj-* | redemarrage | horloge | unites | charge | domaine-illisible) ;;
+	salon-signale) niveau="Signalement" ;;
 	bilan) niveau="Bilan" ;;
 	restauration) niveau="Rappel" ;;
 	*) niveau="URGENT" ;;
@@ -180,8 +186,19 @@ fi
 sante=$(lire SHH_ALERTE_SANTE "$here/deploy.sh" health)
 if [ -z "$sante" ] || ! printf '%s' "$sante" | grep -q '"ok":true'; then
 	envoyer serveur $HEURE "le serveur ne répond pas à son contrôle de santé (deploy/deploy.sh status ; diagnose)"
-elif printf '%s' "$sante" | grep -q '"reports_alert":true'; then
-	envoyer signalements $HEURE "au moins 5 signalements dans l'heure : tableau de bord ou contact@ à regarder"
+else
+	if printf '%s' "$sante" | grep -q '"reports_alert":true'; then
+		envoyer signalements $HEURE "au moins 5 signalements dans l'heure, venus d'au moins 3 connexions : tableau de bord ou contact@ à regarder"
+	fi
+	# Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) : un salon
+	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
+	# Catégorie 1 (terrorisme) ou 2 (mineurs) : URGENT, rappel toutes les heures tant qu'il vit ;
+	# les autres : un e-mail, puis un rappel toutes les 6 h. Aucun nombre ni identifiant.
+	if printf '%s' "$sante" | grep -q '"salon_signale_grave":true'; then
+		envoyer salon-signale-grave $HEURE "un salon est signalé pour terrorisme ou abus sexuels sur mineurs : tableau de bord, Modération (ou « sudo deploy/deploy.sh admin signales »), à traiter dans l'heure (README §4)"
+	elif printf '%s' "$sante" | grep -q '"salon_signale":true'; then
+		envoyer salon-signale $((6 * HEURE)) "au moins un salon signalé en attente : tableau de bord, Modération (ou « sudo deploy/deploy.sh admin signales ») ; il s'efface au plus tard 24 h après sa création"
+	fi
 fi
 docker_ko=$(lire SHH_ALERTE_DOCKER docker ps -a --filter health=unhealthy --filter status=restarting -q | grep -c . || true)
 if [ "${docker_ko:-0}" -gt 0 ]; then

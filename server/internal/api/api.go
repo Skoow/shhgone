@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,8 +87,12 @@ const (
 	// finale). Le quart : une seule surveillance par page ouverte d'un expéditeur, et
 	// nofile / 32 descripteurs au plus en plus de ceux des autres catégories (config.Capacity).
 	manageParts = 4
-	// reportsAlert : signalements dans l'heure à partir desquels /healthz lève l'alerte (§15.2).
-	reportsAlert = 5
+	// reportsAlert : signalements dans l'heure à partir desquels /healthz lève l'alerte (§15.2),
+	// venus d'au moins reportsConnexions connexions distinctes (campagne d'essais du 6 décembre,
+	// ROBUSTESSE-16 : une seule personne ne déclenche plus l'alerte en signalant ses propres
+	// partages).
+	reportsAlert      = 5
+	reportsConnexions = 3
 )
 
 // transfers : places et débit minimal des segments (réglables par les tests).
@@ -275,25 +280,41 @@ type server struct {
 
 // reportCounter : signalements de l'heure en cours, un seul entier sans identifiant, remis à
 // zéro chaque heure (spec §9.5, §36 S21) ; exposé seulement en booléen sur /healthz local.
+// Connexions distinctes de l'heure (ROBUSTESSE-16) : clés pseudonymisées du jour
+// (limits.Connexion, jamais l'adresse), en mémoire seulement, oubliées à l'heure suivante ;
+// deux clés qui partagent une partie (« aujourd'hui|hier ») sont la même connexion. Clé vide
+// (aucune connexion connue) : comptée à part à chaque fois.
 type reportCounter struct {
-	mu   sync.Mutex
-	hour int64
-	n    int
+	mu         sync.Mutex
+	hour       int64
+	n          int
+	connexions [][]string
 }
 
-func (c *reportCounter) add(now time.Time) {
+func (c *reportCounter) add(now time.Time, qui string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if h := now.Unix() / 3600; h != c.hour {
-		c.hour, c.n = h, 0
+		c.hour, c.n, c.connexions = h, 0, nil
 	}
 	c.n++
+	parts := strings.Split(qui, "|")
+	if qui != "" {
+		for _, connue := range c.connexions {
+			for _, p := range parts {
+				if slices.Contains(connue, p) {
+					return
+				}
+			}
+		}
+	}
+	c.connexions = append(c.connexions, parts)
 }
 
 func (c *reportCounter) alert(now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return now.Unix()/3600 == c.hour && c.n >= reportsAlert
+	return now.Unix()/3600 == c.hour && c.n >= reportsAlert && len(c.connexions) >= reportsConnexions
 }
 
 func timerWait(d time.Duration) (<-chan time.Time, func() bool) {
@@ -597,14 +618,20 @@ func crossSite(r *http.Request) bool {
 	return false
 }
 
-// jsonType : Content-Type exactement « application/json » (un seul en-tête). Un formulaire ou
-// un fetch « no-cors » d'un autre site ne peut envoyer que text/plain,
-// application/x-www-form-urlencoded ou multipart/form-data sans préflight CORS (que ce serveur
-// n'accorde jamais) : exiger ce type sur toute route à corps JSON lui ferme ces routes, même
-// sans Sec-Fetch-Site. Le site et les apps envoient ce type.
+// jsonType : Content-Type « application/json », seul ou suivi exactement de « ; charset=utf-8 »
+// (casse ignorée), un seul en-tête. Un formulaire ou un fetch « no-cors » d'un autre site ne
+// peut envoyer que text/plain, application/x-www-form-urlencoded ou multipart/form-data sans
+// préflight CORS (que ce serveur n'accorde jamais) : exiger ce type sur toute route à corps JSON
+// lui ferme ces routes, même sans Sec-Fetch-Site. « ; charset=utf-8 » n'est pas un type CORS
+// sûr non plus (il exige le même préflight) ; le paquet http de Dart l'ajoute de lui-même dès
+// que le corps est une chaîne : accepté pour les futures apps (campagne d'essais du 6 décembre,
+// ROBUSTESSE-7). Tout autre paramètre, ou une autre forme, est refusé.
 func jsonType(r *http.Request) bool {
 	v := r.Header.Values("Content-Type")
-	return len(v) == 1 && v[0] == "application/json"
+	if len(v) != 1 {
+		return false
+	}
+	return v[0] == "application/json" || strings.EqualFold(v[0], "application/json; charset=utf-8")
 }
 
 // validSegmentToken : requête de segment (PUT avec jeton d'envoi, GET avec jeton de
@@ -643,17 +670,37 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 
 // healthz : santé, pour les appels locaux directs seulement (spec §8). Une requête
 // relayée par Caddy (porteuse de X-Shh-Client-IP) ou distante reçoit 404. Non limité.
-// reports_alert : au moins 5 signalements dans l'heure en cours (spec §15.2, §36 S21) ;
-// aucun autre champ, aucun nombre ni identifiant.
+// reports_alert : au moins 5 signalements dans l'heure en cours, venus d'au moins 3 connexions
+// (spec §15.2, §36 S21, ROBUSTESSE-16) ; salon_signale : au moins un salon vivant signalé ;
+// salon_signale_grave : au moins un salon vivant signalé en catégorie 1 (terrorisme) ou 2 (abus
+// sexuels sur mineurs) (décision du propriétaire du 6 décembre, campagne d'essais, n° 1 :
+// deploy/alerte.sh en fait un e-mail, « URGENT » pour les catégories graves). Trois booléens,
+// aucun nombre ni identifiant.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !parse(r.RemoteAddr).IsLoopback() || len(r.Header.Values("X-Shh-Client-IP")) != 0 {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
+	signale, grave := s.salonsSignales()
 	writeJSON(w, http.StatusOK, struct {
 		OK    bool `json:"ok"`
 		Alert bool `json:"reports_alert"`
-	}{true, s.reports.alert(s.svc.Now())})
+		Salon bool `json:"salon_signale"`
+		Grave bool `json:"salon_signale_grave"`
+	}{true, s.reports.alert(s.svc.Now()), signale, grave})
+}
+
+// salonsSignales : au moins un salon vivant signalé, et au moins un en catégorie grave (1 ou 2).
+// Salon désactivé : deux fois faux.
+func (s *server) salonsSignales() (signale, grave bool) {
+	if s.salons == nil {
+		return false, false
+	}
+	for _, sg := range s.salons.Signalements() {
+		signale = true
+		grave = grave || salon.CategorieGrave(sg.Categories)
+	}
+	return signale, grave
 }
 
 // sentWriter retient si l'en-tête de réponse est déjà parti.

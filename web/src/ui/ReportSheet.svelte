@@ -35,7 +35,11 @@
 
   const nom = (c: Categorie) => t(`report.cat.${c}` as Key);
   const aide = (c: Categorie) => (c === CATEGORIE_AUTRE ? "" : t(`report.cat.${c}.help` as Key));
+  // Codes 1 et 2 : PHAROS en bandeau et, pour un partage, suppression dès cette voix (le serveur
+  // l'applique : share.ReportCat).
   const autorites = $derived(choix === 1 || choix === 2);
+  /** Adresse de contact (la même que routes/pages/content.ts, CONTACT_EMAIL ; vérifiée par le test). */
+  const CONTACT = "contact@shhgone.com";
 
   async function continuer() {
     error = "";
@@ -88,7 +92,15 @@
         <span aria-hidden="true">·</span>
         <button type="button" class="mod" onclick={modifier}>{t("report.change")}</button>
       </p>
-      <p class="body">{t(sorte === "partage" ? "report.share.body" : "report.room.body")}</p>
+      <p class="body" data-report-body>{t(sorte === "salon" ? "report.room.body" : autorites ? "report.share.body.grave" : "report.share.body")}</p>
+      <!-- Décision du propriétaire du 6 décembre (campagne d'essais, n° 1) : inviter à écrire avec
+           le lien pour une suppression immédiate. Le lien n'est jamais mis dans l'adresse mailto :
+           la personne le joint elle-même, si elle le choisit. -->
+      {#if sorte === "salon" || !autorites}
+        <p class="body" data-report-ecrire>
+          {t("report.ecrire.a")}<a href="mailto:{CONTACT}" translate="no">{CONTACT}</a>{t(sorte === "salon" ? "report.room.ecrire.b" : "report.ecrire.b")}
+        </p>
+      {/if}
       {#if autorites}
         <Banner kind="warn">
           {t("report.pharos.a")}<a href="https://www.internet-signalement.gouv.fr/" target="_blank" rel="noopener noreferrer">{t("report.pharos.link")}</a>{t("report.pharos.b")}<a

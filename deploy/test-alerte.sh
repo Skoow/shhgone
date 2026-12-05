@@ -112,7 +112,7 @@ lance() {
 	"$here/alerte.sh" >"$work/$1.out" 2>"$work/$1.err" || ko "$1 : code $? ($(cat "$work/$1.err"))"
 }
 relance() { "$here/alerte.sh" >"$work/$1.out2" 2>>"$work/$1.err" || ko "$1 (2e passage) : code $?"; }
-sujets() { sed -n 's/^ALERTE \(URGENT\|À prévoir\|Bilan\|Rappel\) \([^ ]*\) :.*/\1 \2/p' "$1" | sort; }
+sujets() { sed -n 's/^ALERTE \(URGENT\|À prévoir\|Bilan\|Rappel\|Signalement\) \([^ ]*\) :.*/\1 \2/p' "$1" | sort; }
 attendu() { # <essai> <lignes « niveau sujet » attendues, triées, séparées par des virgules>
 	local got want
 	got=$(sujets "$work/$1.out" | paste -sd, -)
@@ -481,6 +481,22 @@ rm -f "$work/integrite-etat"
 courriel sans-integrite
 grep -q "^ALERTE URGENT integrite" "$work/sans-integrite.out" && ko "sans-integrite : URGENT"
 grep -qF "⚠️ Empreinte du serveur : contrôle non installé" "$work/sans-integrite.mail" || ko "sans-integrite : bilan"
+
+# 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
+# « Signalement » (rappel toutes les 6 h) ; catégorie grave : « URGENT » (toutes les heures),
+# sans le message ordinaire en plus.
+sain
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
+lance salon
+attendu salon "Bilan bilan,Rappel restauration,Signalement salon-signale"
+SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel avant 6 h" ;; esac
+SHH_ALERTE_MAINTENANT=$((NOW + 6 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas de rappel après 6 h" ;; esac
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":true}"'
+lance salon-grave
+attendu salon-grave "Bilan bilan,Rappel restauration,URGENT salon-signale-grave"
+grep -q "terrorisme ou abus sexuels sur mineurs" "$work/salon-grave.out" || ko "salon-grave : texte"
 
 # 10. Envoi raté : la date n'est pas retenue, le prochain passage réessaie.
 sain

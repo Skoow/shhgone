@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/binary"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,36 @@ func (e *env) signalements() int {
 	e.srv.reports.mu.Lock()
 	defer e.srv.reports.mu.Unlock()
 	return e.srv.reports.n
+}
+
+// /healthz : salon_signale dès qu'un salon vivant est signalé (catégorie « Autre » ici),
+// salon_signale_grave seulement pour la catégorie 1 ou 2 ; deux booléens, aucun nombre
+// (décision du propriétaire du 6 décembre, campagne d'essais, n° 1).
+func TestHealthzSalonSignale(t *testing.T) {
+	b := nouveauWS(t, nil)
+	js := b.membres(t, 3)
+	for _, j := range js {
+		lireJusqua(t, b.entrer(t, j), 0x0D)
+	}
+	sante := func() string {
+		w := b.e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
+		return strings.TrimSpace(w.Body.String())
+	}
+	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}` {
+		t.Fatal(h)
+	}
+	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[1]}, `{"categorie":6}`); r.code != 200 {
+		t.Fatal(r.code, r.body)
+	}
+	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false}` {
+		t.Fatal(h)
+	}
+	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[2]}, `{"categorie":2}`); r.code != 200 {
+		t.Fatal(r.code, r.body)
+	}
+	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true}` {
+		t.Fatal(h)
+	}
 }
 
 // Le membre signale : +1 au compteur horaire, départ 0x03 de son siège chez les autres, son

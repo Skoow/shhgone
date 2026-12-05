@@ -254,7 +254,7 @@ _courriel_html() {
 	case $texte in *$'\n✅ '* | *$'\n⚠️ '* | *$'\n❌ '* | '✅ '* | '⚠️ '* | '❌ '*) bilan=1 ;; esac
 	case $niveau in
 	URGENT) etat_liste=ko ;;
-	"À prévoir" | Rappel) etat_liste=av ;;
+	"À prévoir" | Rappel | Signalement) etat_liste=av ;;
 	*) etat_liste=info ;;
 	esac
 	# 1. Une entrée par ligne : T type (S section, R point, D détail d'un point, N note, L liste,
@@ -310,6 +310,7 @@ _courriel_html() {
 		URGENT) etat=ko titre="Problème urgent" ;;
 		"À prévoir") etat=av titre="À prévoir" ;;
 		Rappel) etat=av titre="Rappel" ;;
+		Signalement) etat=av titre="Signalement à traiter" ;;
 		Connexion) etat=info titre="Connexion au serveur" ;;
 		*) etat=info titre="Pour information" ;;
 		esac

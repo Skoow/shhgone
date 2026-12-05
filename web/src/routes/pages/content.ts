@@ -722,7 +722,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
   }),
   signaler: (v) => ({
     title: "Signaler un abus",
-    lede: "Un partage illégal ou malveillant ? Si vous l'avez ouvert, vous pouvez le signaler en deux gestes.",
+    lede: "Un partage illégal ou malveillant ? Si vous l'avez ouvert, vous pouvez le signaler en quelques gestes.",
     blocks: [
       {
         h: "Depuis le partage",
@@ -730,6 +730,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Ouvrez le partage avec son lien (et son mot de passe s'il en a un).",
           "En bas du contenu, choisissez « Signaler ce partage », dites ce qui se passe, puis « Signaler ».",
           "Chaque ouverture compte pour une voix. Le partage est supprimé pour tout le monde quand la moitié de ses ouvertures permises l'ont signalé (deux voix au moins dès deux ouvertures : 1 sur 1, 2 sur 2, 2 sur 3, 3 sur 5) : les téléchargements en cours sont coupés, plus aucune ouverture n'est possible. Sinon, votre signalement est compté et le partage reste ouvert aux autres.",
+          "Terrorisme ou abus sexuels sur mineurs : un seul signalement supprime le partage pour tout le monde.",
+          "Pour une suppression immédiate dans les autres cas, écrivez-nous (page Contact) en joignant le lien.",
         ],
       },
       {
@@ -739,7 +741,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Depuis un salon",
         list: [
           "Dans les réglages du salon, choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie. Nous ne pouvons pas lire les messages. Le créateur du salon n'a pas ce bouton : il peut le détruire.",
-          "Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation du salon : nous pouvons fermer le salon.",
+          "Nous sommes prévenus dès qu'un salon est signalé. Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation du salon : nous pouvons fermer le salon tout de suite.",
         ],
       },
       {
@@ -753,6 +755,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Par écrit",
         list: [
           "Écrivez à l'adresse de la page Contact en joignant : le lien complet du partage (avec ce qui suit le « # ») et son mot de passe s'il en a un et si vous l'avez, sans lequel personne ne peut voir le contenu d'un partage protégé ; ce qui vous paraît illégal, et pourquoi ; votre nom et votre adresse e-mail (facultatifs pour un contenu d'abus sexuel sur mineur) ; une phrase qui confirme que vous signalez de bonne foi et que ces informations sont exactes.",
+          "Si vous le pouvez, joignez une capture d'écran : pour vérifier, nous devrions sinon ouvrir le partage, ce qui compte une ouverture. Jamais de capture d'un contenu d'abus sexuel sur mineur : décrivez-le seulement, le lien suffit.",
           "Nous accusons réception, une personne examine le partage (jamais un robot seul), puis nous vous répondons avec notre décision et les recours possibles.",
           "Un contenu manifestement illégal est détruit tout de suite : plus aucune ouverture, téléchargements en cours coupés. Si la vie ou la sécurité de quelqu'un est menacée, nous prévenons les autorités.",
         ],
@@ -1195,7 +1198,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
   }),
   signaler: (v) => ({
     title: "Report abuse",
-    lede: "An illegal or malicious share? If you opened it, you can report it in two steps.",
+    lede: "An illegal or malicious share? If you opened it, you can report it in a few steps.",
     blocks: [
       {
         h: "From the share",
@@ -1203,6 +1206,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Open the share with its link (and its password if it has one).",
           "Below the content, choose “Report this share”, say what is going on, then “Report”.",
           "Each open counts as one vote. The share is deleted for everyone once half of its allowed opens have reported it (at least two votes from two opens: 1 of 1, 2 of 2, 2 of 3, 3 of 5): downloads in progress are cut, no open remains possible. Otherwise your report is counted and the share stays open to the others.",
+          "Terrorism or child sexual abuse: a single report deletes the share for everyone.",
+          "For immediate removal in other cases, write to us (Contact page) with the link.",
         ],
       },
       {
@@ -1210,7 +1215,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "From a room",
         list: [
           "In the room's settings, choose “Report this room”, say what is happening, then “Leave and report”: you leave the room, and we count this report for that room, with nothing that identifies you. We cannot read the messages. The room's creator does not have this button: they can destroy it.",
-          "For illegal content, also write to us (Contact page) with the room's invitation link: we can close the room.",
+          "We are notified as soon as a room is reported. For illegal content, also write to us (Contact page) with the room's invitation link: we can close the room right away.",
         ],
       },
       {
@@ -1224,6 +1229,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "In writing",
         list: [
           "Write to the address on the Contact page with: the full link of the share (including what follows the “#”) and its password if it has one and you have it, without which no one can see the content of a protected share; what seems illegal to you, and why; your name and email address (optional for child sexual abuse material); a sentence confirming that you report in good faith and that this information is accurate.",
+          "If you can, attach a screenshot: otherwise, to check, we would have to open the share, which uses up an open. Never take a screenshot of child sexual abuse material: just describe it, the link is enough.",
           "We acknowledge receipt, a person reviews the share (never a bot alone), then we reply with our decision and the possible remedies.",
           "Manifestly illegal content is destroyed at once: no open remains possible, downloads in progress are cut. If someone's life or safety is threatened, we alert the authorities.",
         ],

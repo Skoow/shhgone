@@ -13,7 +13,9 @@ import (
 // atteignent la moitié des ouvertures permises (max_opens), arrondie au-dessus, et au moins 2
 // dès que 2 ouvertures sont permises : 1 sur 1, 2 sur 2, 2 sur 3, 3 sur 5, 5 sur 10, 10 sur 20
 // (« 1 sur 2 » laissait un seul destinataire effacer le partage de
-// l'autre). Un seul signalement ne suffit donc jamais pour un partage destiné à plusieurs.
+// l'autre). Un seul signalement ne suffit donc jamais pour un partage destiné à plusieurs, sauf
+// en catégorie 1 (terrorisme) ou 2 (abus sexuels sur mineurs) : une seule voix l'efface alors
+// (ReportCat ; décision du propriétaire du 6 décembre, campagne d'essais, n° 1).
 // Une voix par connexion (décision du propriétaire, 1er décembre, D42-43) : la même connexion
 // qui signale avec une autre de ses ouvertures ne compte pas une voix de plus, avec ou sans
 // compte. La connexion est la clé pseudonymisée du jour (limits.Connexion : jamais l'adresse),
@@ -130,6 +132,14 @@ func (s *Service) Report(kAcces, kPreuve []byte, grant string) (gone, nouvelle b
 // ReportDe : Report, avec la clé pseudonymisée de la connexion (limits.Connexion) : une voix
 // par connexion et par partage.
 func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nouvelle bool, err error) {
+	return s.ReportCat(kAcces, kPreuve, grant, qui, false)
+}
+
+// ReportCat : ReportDe ; grave (catégorie 1, terrorisme, ou 2, abus sexuels sur mineurs) : une
+// seule voix efface le partage pour tous, quel que soit le nombre d'ouvertures permises
+// (décision du propriétaire du 6 décembre, campagne d'essais, n° 1). Mêmes vérifications
+// (mot de passe, octroi) avant : seul un destinataire qui a ouvert le partage peut le faire.
+func (s *Service) ReportCat(kAcces, kPreuve []byte, grant, qui string, grave bool) (gone, nouvelle bool, err error) {
 	v := Verifier(kAcces)
 	if v == nil {
 		return false, false, ErrNotFound
@@ -177,7 +187,7 @@ func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nou
 			return false, false, err
 		}
 	}
-	if voix < ReportsNeeded(int(maxOpens.Int64)) {
+	if !grave && voix < ReportsNeeded(int(maxOpens.Int64)) {
 		return false, nouvelle, nil
 	}
 	s.reports.forget(id)

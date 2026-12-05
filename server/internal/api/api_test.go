@@ -177,7 +177,7 @@ const (
 	budgetBody = `{"error":"budget"}` // 403, sans délai (ROBUSTESSE-10)
 	notFound   = `{"error":"not_found"}`
 	badRequest = `{"error":"bad_request"}`
-	healthOK   = `{"ok":true,"reports_alert":false}`
+	healthOK   = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
 )
 
 // solve trouve le nombre par force brute, comme le widget ALTCHA.

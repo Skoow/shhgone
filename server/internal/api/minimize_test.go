@@ -266,10 +266,13 @@ func TestNoEcho(t *testing.T) {
 	}
 }
 
-// Spec §36 S21, §9.5 : /healthz (boucle locale) rend {"ok":true,"reports_alert":…} ; vrai
-// à partir de 5 signalements dans l'heure, faux l'heure suivante ; aucun autre champ.
+// Spec §36 S21, §9.5 : /healthz (boucle locale) rend {"ok":true,"reports_alert":…,
+// "salon_signale":…,"salon_signale_grave":…} ; reports_alert vrai à partir de 5 signalements
+// dans l'heure venus d'au moins 3 connexions (ROBUSTESSE-16 : une seule connexion qui signale
+// ses propres partages ne le lève pas), faux l'heure suivante ; aucun autre champ.
 func TestHealthzReportsAlert(t *testing.T) {
 	e := newEnv(t, false, nil)
+	const faux = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
 	health := func() string {
 		w := e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
 		expect(t, w, 200, "")
@@ -278,25 +281,54 @@ func TestHealthzReportsAlert(t *testing.T) {
 		}
 		return strings.TrimSpace(w.Body.String())
 	}
-	if h := health(); h != `{"ok":true,"reports_alert":false}` {
+	if h := health(); h != faux {
 		t.Fatal(h)
 	}
 	e.clk.Add(58 * time.Minute) // 11:00
-	for i := 0; i < 5; i++ {
-		if h := health(); h != `{"ok":true,"reports_alert":false}` {
-			t.Fatal(i, h)
-		}
+	cree := 0
+	signaler := func(depuis string) {
 		k := newKeys()
-		c := e.create(t, remoteN(i), k, 1, 1)
+		cree++ // chaque partage créé d'ailleurs : seule la connexion qui signale compte
+		c := e.create(t, remoteN(0x40+cree), k, 1, 1)
 		e.upload(t, c, 1)
-		expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", hdr: access(k), body: reportBody(k, e.grant(t, k), nil)}), 200, `{"detruit":1}`)
-		e.clk.Add(time.Minute)
+		expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", remote: depuis, hdr: access(k),
+			body: reportBody(k, e.grant(t, k), nil)}), 200, `{"detruit":1}`)
 	}
-	if h := health(); h != `{"ok":true,"reports_alert":true}` {
+	// Une seule connexion, 6 signalements : pas d'alerte.
+	for range 6 {
+		signaler(remoteN(0))
+		if h := health(); h != faux {
+			t.Fatal("une seule connexion", h)
+		}
+	}
+	// Une deuxième connexion : toujours rien ; une troisième : alerte.
+	signaler(remoteN(1))
+	if h := health(); h != faux {
+		t.Fatal("deux connexions", h)
+	}
+	signaler(remoteN(2))
+	if h := health(); h != `{"ok":true,"reports_alert":true,"salon_signale":false,"salon_signale_grave":false}` {
 		t.Fatal(h)
 	}
 	e.clk.Add(time.Hour)
-	if h := health(); h != `{"ok":true,"reports_alert":false}` {
+	if h := health(); h != faux {
 		t.Fatal("heure suivante", h)
+	}
+}
+
+// Catégorie 1 (terrorisme) ou 2 (abus sexuels sur mineurs) : la première voix efface un partage
+// de 3 ouvertures (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) ; une autre
+// catégorie ne l'efface pas.
+func TestSignalementGraveUneVoix(t *testing.T) {
+	e := newEnv(t, false, nil)
+	for _, c := range []struct {
+		cat     int
+		detruit string
+	}{{8, `{"detruit":0}`}, {6, `{"detruit":0}`}, {1, `{"detruit":1}`}, {2, `{"detruit":1}`}} {
+		k := newKeys()
+		cr := e.create(t, remoteN(c.cat), k, 1, 3)
+		e.upload(t, cr, 1)
+		expect(t, e.do(req{method: "POST", path: "/api/shares/destroy", remote: remoteN(c.cat), hdr: access(k),
+			body: reportBody(k, e.grant(t, k), map[string]any{"categorie": c.cat})}), 200, c.detruit)
 	}
 }

@@ -20,7 +20,8 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
 	corps := mustJSON(map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""})
 	for i, ct := range []string{"", "text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
-		"multipart/form-data", "application/json; charset=utf-8", "Application/JSON"} {
+		"multipart/form-data", "Application/JSON", "application/json; charset=latin1", "application/json;charset=utf-8",
+		"application/json; charset=utf-8; x=1", "application/json ; charset=utf-8"} {
 		w := e.do(req{method: "POST", path: "/api/account/recovery", remote: fmt.Sprintf("203.0.113.64:%d", i+1), body: corps,
 			hdr: map[string]string{"Content-Type": ct}})
 		expect(t, w, 400, badRequest)
@@ -35,6 +36,22 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 	w := e.do(req{method: "POST", path: "/api/shares/unlock", body: []byte(`{"proof":"x"}`),
 		hdr: map[string]string{"Content-Type": "text/plain", "X-Shh-Access": enc.EncodeToString(rnd(32))}})
 	expect(t, w, 400, badRequest)
+}
+
+// « application/json; charset=utf-8 » (casse ignorée) : accepté, comme « application/json » ; le
+// paquet http de Dart l'envoie de lui-même (campagne d'essais du 6 décembre, ROBUSTESSE-7). Il
+// exige lui aussi un préflight CORS : la protection contre les autres sites n'en dépend pas.
+func TestCorpsJSONCharsetUTF8(t *testing.T) {
+	e := newEnv(t, false, nil)
+	for i, ct := range []string{"application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8",
+		"APPLICATION/JSON; CHARSET=UTF-8"} {
+		w := e.do(req{method: "POST", path: "/api/shares/unlock", remote: fmt.Sprintf("203.0.113.65:%d", i+1),
+			body: mustJSON(map[string]any{"proof": enc.EncodeToString(rnd(32))}),
+			hdr:  map[string]string{"Content-Type": ct, "X-Shh-Access": enc.EncodeToString(rnd(32))}})
+		if w.Code == 400 {
+			t.Fatalf("Content-Type %q refusé : %d %s", ct, w.Code, w.Body.String())
+		}
+	}
 }
 
 // Sec-Fetch-Site: cross-site : 403 avant le limiteur (rien compté) ; same-origin, same-site,

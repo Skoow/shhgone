@@ -604,18 +604,18 @@ func (a salonAPI) detruire(w http.ResponseWriter, r *http.Request) {
 		// catégorie que pour « Quitter et signaler »).
 		a.usage.SignalementSalon(salon.CategorieAutre)
 	}
-	a.signale(sig)
+	a.signale(sig, a.lim.Connexion(ipOf(r)))
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 // signale : premier signalement d'un salon : compté dans l'entier horaire (/healthz) et, salon
 // créé par un compte, ancienneté du créateur remise à zéro (conception du compte §11 ; au
 // mieux : le signalement est déjà fait, une erreur de comptes.db n'y change rien).
-func (a salonAPI) signale(sig salon.Signalement) {
+func (a salonAPI) signale(sig salon.Signalement, qui string) {
 	if !sig.Premier {
 		return
 	}
-	a.reports.add(a.svc.Now())
+	a.reports.add(a.svc.Now(), qui)
 	if sig.Compte != nil && a.comptes != nil {
 		_ = a.comptes.Signale(*sig.Compte)
 	}
@@ -675,7 +675,7 @@ func (a salonAPI) signaler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.usage.SignalementSalon(cat)
-	a.signale(sig)
+	a.signale(sig, a.lim.Connexion(ipOf(r)))
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 

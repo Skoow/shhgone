@@ -566,9 +566,15 @@ export const fr = {
   "report.pharos.page": "Signaler un abus",
   "report.pharos.c": ".",
   "report.room.confirm": "Quitter et signaler",
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 1) : catégories 1 et 2, une
+  // seule voix supprime le partage ; la fenêtre invite à écrire avec le lien.
+  "report.share.body.grave": "Pour cette catégorie, votre signalement le supprime aussitôt pour tout le monde. Nous ne voyons pas le contenu et ne gardons que la catégorie, sans rien qui vous identifie.",
+  "report.ecrire.a": "Pour une suppression immédiate, écrivez-nous à ",
+  "report.ecrire.b": " en joignant le lien.",
+  "report.room.ecrire.b": " en joignant le lien d'invitation du salon.",
   "salon.report.open": "Signaler ce salon",
   "report.done": "Merci. Signalement envoyé.",
-  "report.counted": "Merci. Votre signalement est compté\u202f: le partage sera supprimé si assez de personnes qui l'ont ouvert le signalent aussi.",
+  "report.counted": "Merci. Votre signalement est compté\u202f: le partage sera supprimé si assez de personnes qui l'ont ouvert le signalent aussi. Pour une suppression immédiate, écrivez-nous à contact@shhgone.com en joignant le lien.",
 
   "invalid": "Ce lien n'existe pas ou n'est plus disponible.",
   "invalid.hint": "Vous l'avez déjà ouvert\u202f? On ne peut y revenir que depuis le même navigateur (ou la même session de navigation privée, tant qu'elle reste ouverte), jusqu'à son échéance, qui est peut-être passée.",

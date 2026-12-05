@@ -17,6 +17,7 @@ import (
 	altcha "github.com/altcha-org/altcha-lib-go"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
@@ -616,7 +617,8 @@ func (s *server) done(w http.ResponseWriter, r *http.Request) {
 // les ouvertures actives finissent ; 204) ou exactement "report"
 // (signalement : une voix par ouverture, prouvée par `grant`, l'octroi de l'ouverture ; le
 // partage est effacé, flux coupés, quand les voix atteignent la moitié des ouvertures
-// permises : share.Report ; réponse 200 {"detruit": 1|0}). Toute autre valeur → 400,
+// permises : share.Report ; catégorie 1 ou 2 : dès la première voix, décision du propriétaire
+// du 6 décembre, campagne d'essais, n° 1 ; réponse 200 {"detruit": 1|0}). Toute autre valeur → 400,
 // jamais de texte libre (spec §36 S14, §41.8). categorie (conception du compte §21.10.2) :
 // entier 1 à 10, seulement avec "report" (sinon 400) ; absente : 10 « Autre » ; comptée en
 // mémoire (usage), jamais écrite.
@@ -660,14 +662,15 @@ func (s *server) destroy(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	gone, nouvelle, err := s.svc.ReportDe(ka, kp, *b.Grant, s.lim.Connexion(ipOf(r)))
+	qui := s.lim.Connexion(ipOf(r))
+	gone, nouvelle, err := s.svc.ReportCat(ka, kp, *b.Grant, qui, salon.EstGrave(cat))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	// Une même ouverture, ou une même connexion, qui signale de nouveau ne compte pas deux fois.
 	if nouvelle {
-		s.reports.add(s.svc.Now())
+		s.reports.add(s.svc.Now(), qui)
 		s.usage.SignalementPartage(cat) // en mémoire seulement : la base n'apprend aucune catégorie
 	}
 	if gone {
