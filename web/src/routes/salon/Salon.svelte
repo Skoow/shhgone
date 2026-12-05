@@ -60,7 +60,10 @@
     const onglet = lienDeLOnglet();
     if (confie !== null) untrack(() => ouvrirFragment(confie));
     else if (location.hash !== "") untrack(lireLien);
-    else if (onglet !== null) untrack(() => ouvrirFragment(onglet));
+    // Seulement sans salon en cours dans la page : juste après « Créer le salon », la page arrive
+    // ici sur « Salon prêt » (lien et mot de passe à copier) et ne doit pas le recouvrir par
+    // l'écran du mot de passe de l'invitation.
+    else if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
     const vis = () => {
       if (document.visibilityState === "visible") reveiller();
     };
