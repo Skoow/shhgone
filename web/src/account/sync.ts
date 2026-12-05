@@ -31,6 +31,18 @@ import type { CoffrePrive, EntreePrivee } from "./vaults";
 type Liste = "envois" | "salons" | "rejoints" | "recus";
 const LISTES: readonly Liste[] = ["envois", "salons", "rejoints", "recus"];
 const listeDe = (p: Pick<Partage, "sorte">): Liste => (p.sorte === "envoi" ? "envois" : p.sorte === "salon" ? "salons" : p.sorte === "recu" ? "recus" : "rejoints");
+/** Entrée créée ici depuis moins de ce délai : par l'écriture différée seulement (PG-3 ; délai le plus long de session.svelte.ts `delai`). */
+export const RECENT_MS = 720_000;
+/** Clés (cleDe) de toutes les entrées valides du coffre. */
+export function clesDuCoffre(c: CoffrePrive): Set<string> {
+  const s = new Set<string>();
+  for (const l of LISTES)
+    for (const v of c[l]) {
+      const k = cleCoffre(l, v);
+      if (k !== null) s.add(k);
+    }
+  return s;
+}
 /** Format des entrées `recus` (D42-75). */
 const FORMAT_RECU = 2;
 
@@ -115,10 +127,20 @@ export function remplacerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
  * `differer` (D42-75) : partages reçus ouverts sur la page « /s » (origine « local », absents du
  * coffre) ; la session les écrit par l'écriture DIFFÉRÉE (2 à 12 min, §37.11 A-G2), jamais avec
  * l'écriture immédiate de l'ouverture de session : l'heure d'écriture du coffre ne suit pas de
- * près l'ouverture du partage.
+ * près l'ouverture du partage. Aussi (PG-3, campagne d'essais du 6 décembre) toute entrée créée
+ * ici depuis moins de RECENT_MS (le délai le plus long de l'écriture différée) : un rechargement
+ * juste après un envoi ne l'écrit plus aussitôt dans le coffre.
+ * `retraits` (PG-2) : clés des entrées retirées ici et pas encore écrites dans le coffre ; celles
+ * du coffre sont retirées (écriture immédiate de la fusion) et jamais importées de nouveau.
  */
-export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: number): { coffre: CoffrePrive | null; importer: Partage[]; retirer: string[]; completer: Partage[]; differer: Partage[] } {
+export function fusionner(
+  local: readonly Partage[],
+  coffre: CoffrePrive,
+  now: number,
+  retraits: readonly string[] = [],
+): { coffre: CoffrePrive | null; importer: Partage[]; retirer: string[]; completer: Partage[]; differer: Partage[] } {
   let change = false;
+  const retires = new Set(retraits);
   // Tout ce qui n'est pas une des quatre listes (pass, mois de la clé vérifiée) est gardé tel quel.
   const garde: CoffrePrive = { ...coffre, salons: [], recus: [], rejoints: [], envois: [] };
   const duCoffre: Partage[] = [];
@@ -126,7 +148,7 @@ export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: n
     for (const v of coffre[l]) {
       const p = deCoffre(l, v, now);
       // Mal formée (autre version, ancien format, appareil défaillant), finie depuis 7 jours ou en double : retirée.
-      if (p === null || perime(p, now) || duCoffre.some((x) => cleDe(x) === cleDe(p))) {
+      if (p === null || perime(p, now) || retires.has(cleDe(p)) || duCoffre.some((x) => cleDe(x) === cleDe(p))) {
         change = true;
         continue;
       }
@@ -148,7 +170,7 @@ export function fusionner(local: readonly Partage[], coffre: CoffrePrive, now: n
   const differer: Partage[] = [];
   for (const p of local) {
     if (p.origine !== "local" || cles.has(cleDe(p)) || perime(p, now)) continue;
-    if (p.sorte === "recu") {
+    if (p.sorte === "recu" || now - p.creeLe < RECENT_MS) {
       differer.push(p);
       cles.add(cleDe(p));
       continue;

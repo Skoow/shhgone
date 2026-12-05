@@ -43,9 +43,9 @@ import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
 import { effacerDonneesAppareil, effacerTracesAppareil } from "../storage/appareil";
-import { completerPartages, importerPartages, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
+import { completerPartages, detruireEnvoisEnCours, envoisEnCours, importerPartages, oublierRetraits, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, retraitsEnAttente, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
-import { ajouterEntree, fusionner, remplacerEntree, retirerEntree } from "./sync";
+import { ajouterEntree, clesDuCoffre, fusionner, remplacerEntree, retirerEntree } from "./sync";
 import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 import { dateParis } from "../jour-paris";
@@ -54,7 +54,7 @@ export type { Profil, Reglages, CoffrePrive, ThemeCompte } from "./vaults";
 export { REGLAGES_DEFAUT } from "./vaults";
 export { CompteError, type Preuve, type EtatServeur } from "./api";
 export type { Progres } from "./suppression";
-export { ErreurPass } from "./suppression";
+export { ErreurPartages, ErreurPass } from "./suppression";
 export type { OffreCompte } from "./offres";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
@@ -105,6 +105,12 @@ export type PartagesAppareil = {
   ecouter(f: (c: Changement) => void): () => void;
   /** Salons gardés ici sans retour : complétés par le coffre (D42-69, D42-70). */
   completer?(ps: readonly Partage[]): Promise<void>;
+  /** Retraits faits ici pas encore écrits dans le coffre (PG-2) : clés des entrées. */
+  retraits?(): Promise<string[]>;
+  oublierRetraits?(cles: readonly string[]): Promise<void>;
+  /** Suppression du compte (décision n° 10 du 6 décembre) : nombre d'envois en cours, et leur destruction (rend les échecs). */
+  envoisEnCours?(): Promise<number>;
+  detruireEnCours?(): Promise<number>;
 };
 
 const defaut = (): Deps => ({
@@ -118,7 +124,7 @@ const defaut = (): Deps => ({
     const t = setTimeout(f, ms);
     return () => clearTimeout(t);
   },
-  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, auCompte: passerAuCompte, sansCompte: passerSansCompte, quitterCompte, ecouter: surChangement, completer: completerPartages },
+  partages: { lister: tousLesPartages, importer: importerPartages, retirer: retirerPartages, auCompte: passerAuCompte, sansCompte: passerSansCompte, quitterCompte, ecouter: surChangement, completer: completerPartages, retraits: retraitsEnAttente, oublierRetraits, envoisEnCours: async () => (await envoisEnCours()).length, detruireEnCours: () => detruireEnvoisEnCours() },
   effacerAppareil: effacerDonneesAppareil,
   paiement: { revoquer: (p) => revoquerPass(p) },
   planifierPass: (ms, f) => {
@@ -257,6 +263,41 @@ async function oublierAppareil(): Promise<void> {
 }
 
 /**
+ * « Partages » de l'appareil ↔ coffre privé tel que la session le tient (sync.ts) : à
+ * l'ouverture, et au retour sur l'onglet après une relecture du coffre (PG-9). Les retraits faits
+ * ici et pas encore écrits (PG-2) sont appliqués avant tout import. Au mieux : un échec est
+ * rattrapé par la prochaine fusion.
+ */
+async function fusionnerAvecCoffre(o: Ouverte): Promise<void> {
+  const h = deps.partages;
+  try {
+    const local = await h.lister();
+    const retraits = (await h.retraits?.().catch(() => [] as string[])) ?? [];
+    const r = fusionner(local, o.prive.valeur, deps.maintenant(), retraits);
+    if (r.retirer.length > 0) await h.retirer(r.retirer);
+    if (r.importer.length > 0) await h.importer(r.importer);
+    if (r.completer.length > 0) await h.completer?.(r.completer);
+    // Partages reçus ouverts sur la page « /s » (D42-75) et entrées créées ici depuis moins de
+    // 12 min (PG-3) : écriture différée, comme un ajout ici.
+    for (const p of r.differer) void ecrirePrive((c) => ajouterEntree(c, p), { differe: true }).catch(() => undefined);
+    // Sur 409, la fusion est refaite sur le coffre relu.
+    if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant(), retraits).coffre ?? p]);
+  } catch {
+    // Liste illisible ou coffre refusé : la prochaine fusion rattrape.
+  }
+}
+
+/** Retraits en attente (PG-2) que le coffre écrit ne garde plus : oubliés sur l'appareil. */
+async function retraitsEcrits(c: CoffrePrive): Promise<void> {
+  const h = deps.partages;
+  if (!h.retraits || !h.oublierRetraits) return;
+  const l = await h.retraits().catch(() => [] as string[]);
+  if (l.length === 0) return;
+  const restent = clesDuCoffre(c);
+  await h.oublierRetraits(l.filter((k) => !restent.has(k))).catch(() => undefined);
+}
+
+/**
  * À l'ouverture (la coque le sait déjà, ouvrirSession) : « Mes partages » de l'appareil et
  * les listes du coffre privé sont fusionnés (sync.ts ; entrées d'un ancien format des listes
  * `recus` et `rejoints` retirées), puis chaque ajout ou retrait fait ici part dans l'écriture différée ;
@@ -271,19 +312,7 @@ async function synchroniser(o: Ouverte): Promise<void> {
     const f = (p: CoffrePrive) => (c.sorte === "ajout" ? ajouterEntree(p, c.partage) : c.sorte === "maj" ? remplacerEntree(p, c.partage) : retirerEntree(p, c.partage));
     void ecrirePrive(f, { differe: true }).catch(() => undefined);
   });
-  try {
-    const local = await h.lister();
-    const r = fusionner(local, o.prive.valeur, deps.maintenant());
-    if (r.retirer.length > 0) await h.retirer(r.retirer);
-    if (r.importer.length > 0) await h.importer(r.importer);
-    if (r.completer.length > 0) await h.completer?.(r.completer);
-    // Partages reçus ouverts sur la page « /s » (D42-75) : écriture différée, comme un ajout ici.
-    for (const p of r.differer) void ecrirePrive((c) => ajouterEntree(c, p), { differe: true }).catch(() => undefined);
-    // Sur 409, la fusion est refaite sur le coffre relu.
-    if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant()).coffre ?? p]);
-  } catch {
-    // Liste illisible ou coffre refusé : la prochaine connexion refusionne.
-  }
+  await fusionnerAvecCoffre(o);
   // Pass des offres payantes (conception du paiement §6.2, §6.4) : appareil ↔ coffre privé ; un
   // pass pas encore rangé (écriture refusée, réseau) est réessayé par veillerPass.
   let manquent = 0;
@@ -1197,6 +1226,11 @@ export async function goDuCompte(offre: "plus" | "pro"): Promise<{ reste: number
   return idb ? jetonsRestantsLocal(idb, offre, new Date(deps.maintenant())) : null;
 }
 
+/** Envois en cours gardés sur l'appareil (écran de suppression du compte) : lecture locale. */
+export async function partagesEnCoursDuCompte(): Promise<number> {
+  return (await deps.partages.envoisEnCours?.().catch(() => 0)) ?? 0;
+}
+
 export async function offresDuCompte(): Promise<OffreCompte[]> {
   const idb = deps.idb();
   return offresDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), dateParis(new Date(deps.maintenant()).getTime()));
@@ -1205,6 +1239,7 @@ export async function offresDuCompte(): Promise<OffreCompte[]> {
 async function ecrireTout(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[]): Promise<void> {
   const v = await garde(() => o.prive.ecrire((p) => ps.reduce((acc, f) => f(acc), p)));
   if (ouverte === o) account.prive = v;
+  await retraitsEcrits(v);
   await memoriser(o);
 }
 
@@ -1355,10 +1390,29 @@ export function ecouterAutresOnglets(): () => void {
   };
   return () => c.close();
 }
-/** Retour sur l'onglet : une session fermée ailleurs ou échue est vue tout de suite (401). */
+/** Relecture du coffre au retour sur l'onglet : au plus une fois par minute. */
+const RELECTURE_COFFRE_MS = 60_000;
+let coffreRelu = 0;
+/**
+ * Retour sur l'onglet : une session fermée ailleurs ou échue est vue tout de suite (401). Puis
+ * (PG-9, campagne d'essais du 6 décembre) le coffre privé est relu et fusionné avec « Partages » :
+ * un envoi fait sur un autre appareil apparaît sans recharger, dès que cet appareil l'a écrit
+ * (écriture différée de 2 à 12 min, §37.11 A-G2, gardée et dite à l'écran).
+ */
 export async function verifierAuRetour(): Promise<void> {
   if (!ouverte) return;
   await etatCompte().catch(() => undefined);
+  const o = ouverte;
+  if (!o || deps.maintenant() - coffreRelu < RELECTURE_COFFRE_MS) return;
+  coffreRelu = deps.maintenant();
+  try {
+    const relu = await garde(() => o.prive.relire());
+    if (ouverte !== o) return;
+    account.prive = relu;
+    await fusionnerAvecCoffre(o);
+  } catch {
+    // Réseau ou coffre illisible : le prochain retour réessaie.
+  }
 }
 
 // --- Appareils, export ----------------------------------------------------------------------
@@ -1392,18 +1446,24 @@ export async function deconnecterAutres(): Promise<void> {
 /**
  * Supprime le compte (§21.12, §3.6) : après confirmerParPasskey (session récente). Progression
  * pour l'écran ; à la fin, chaque passkey du compte est signalée inconnue au gestionnaire là où
- * l'API existe.
+ * l'API existe. `partages` (case « Supprimer aussi mes N partages en cours », cochée par défaut,
+ * décision du propriétaire du 6 décembre, n° 10) : les envois en cours sont détruits d'abord,
+ * depuis l'appareil, par leurs liens de gestion gardés ; le coffre relu est d'abord fusionné, pour
+ * que les envois rangés depuis un autre appareil le soient aussi.
  */
-export function supprimerTout(): AsyncGenerator<Progres> {
+export function supprimerTout(opts: { partages: boolean } = { partages: true }): AsyncGenerator<Progres> {
   const o = ouverteOuErreur();
   let ids: Bytes[] = [];
+  const detruire = deps.partages.detruireEnCours;
   return suppression({
     avant: async () => {
       ids = (await garde(() => api.passkeys(deps.net, o.jeton))).map((p) => p.credId);
       // Coffre privé relu : un pass rangé depuis un autre appareil pendant la session est révoqué aussi.
       const relu = await garde(() => o.prive.relire());
       if (ouverte === o) account.prive = relu;
+      if (opts.partages && ouverte === o) await fusionnerAvecCoffre(o);
     },
+    ...(opts.partages && detruire ? { detruirePartages: () => detruire() } : {}),
     passes: passDuCompte,
     revoquer: (p) => deps.paiement.revoquer(p),
     supprimerCompte: async () => (await garde(() => api.supprimer(deps.net, o.jeton))).salonsFermes,

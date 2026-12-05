@@ -3,10 +3,10 @@
 // révocation de chaque pass (rien d'autre à arrêter : un achat = une période, D42-44) ; puis
 // (b) POST supprimer, l'appareil oublie le compte, (c) les pass et jetons quittent l'appareil ;
 // enfin effacement de toutes les données du site sur l'appareil (toujours). Échec de (a) :
-// rien n'est supprimé. Aucun partage n'est détruit ici (spec §33).
+// rien n'est supprimé. Partages en cours (6 décembre, n° 10) : détruits AVANT tout, si la case est cochée.
 import { describe, expect, it, vi } from "vitest";
 import type { PassGarde } from "../paiement/pass";
-import { ErreurPass, supprimerTout, type Progres } from "./suppression";
+import { ErreurPartages, ErreurPass, supprimerTout, type Progres } from "./suppression";
 
 async function tout(it: AsyncIterable<Progres>): Promise<Progres[]> {
   const out: Progres[] = [];
@@ -83,5 +83,31 @@ describe("supprimerTout", () => {
     await expect(tout(supprimerTout(d))).rejects.toThrow("recent");
     expect(log).toEqual(["avant"]);
     expect(d.oublierCompte).not.toHaveBeenCalled();
+  });
+
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 10).
+  it("case « Supprimer aussi mes partages en cours » cochée : partages détruits AVANT les pass et le compte", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const detruirePartages = vi.fn(async () => (log.push("partages"), 0));
+    const p = await tout(supprimerTout({ ...d, detruirePartages }));
+    expect(log).toEqual(["avant", "partages", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
+    expect(p[0]).toEqual({ etape: "partages" });
+  });
+
+  it("un partage pas détruit : ErreurPartages, rien d'autre (ni pass révoqué, ni compte supprimé)", async () => {
+    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const detruirePartages = vi.fn(async () => (log.push("partages"), 2));
+    const e = await tout(supprimerTout({ ...d, detruirePartages })).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ErreurPartages);
+    expect((e as ErreurPartages).echecs).toBe(2);
+    expect(log).toEqual(["avant", "partages"]);
+    expect(d.revoquer).not.toHaveBeenCalled();
+    expect(d.supprimerCompte).not.toHaveBeenCalled();
+    expect(d.effacerAppareil).not.toHaveBeenCalled();
+  });
+
+  it("case décochée (pas de detruirePartages) : aucune étape « partages »", async () => {
+    const { d } = deps();
+    expect((await tout(supprimerTout(d))).map((x) => x.etape)).toEqual(["compte", "fini"]);
   });
 });

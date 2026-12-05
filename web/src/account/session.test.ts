@@ -660,7 +660,8 @@ describe("coffres", () => {
       const ici = "https://shh.test/s#m" + "L".repeat(43);
       const ailleurs = "https://shh.test/s#m" + "G".repeat(43);
       const tard = Date.now() + 86_400_000;
-      await garderPartage({ sorte: "envoi", gestion: ici, creeLe: Date.now(), echeance: tard, ouverturesMax: 1, taille: 5, elements: 1 });
+      // Envoyé il y a plus de 12 min (PG-3, 6 décembre : plus récent, il passerait par l'écriture différée).
+      await garderPartage({ sorte: "envoi", gestion: ici, creeLe: Date.now() - 13 * 60_000, echeance: tard, ouverturesMax: 1, taille: 5, elements: 1 });
       const ancien = { ...priveVide(), envois: [{ id: "E".repeat(22), cree: Date.now(), expire: tard, gestion: ailleurs, taille: 9, elements: 2, ouvertures_max: 3, libelle: "Devis" }], recus: [{ id: "r1" }], rejoints: [{ id: "j1" }], pass: [{ id: "p1", x: 1 }], cleVerifiee: C.moisDe(Date.now()) };
       c.coffres.prive = { blob: await sceller("prive", cles.prive, c.h, 2, priveEnJson(ancien)), gen: 2 };
       recharger();
@@ -818,7 +819,8 @@ describe("session et déconnexion", () => {
     await C.confirmerParPasskey();
     const etapes: string[] = [];
     for await (const p of C.supprimerTout()) etapes.push(p.etape);
-    expect(etapes).toEqual(["compte", "fini"]);
+    // Case « Supprimer aussi mes partages en cours » cochée par défaut (6 décembre, n° 10) : étape « partages » d'abord.
+    expect(etapes).toEqual(["partages", "compte", "fini"]);
     expect(effacerAppareil).toHaveBeenCalledOnce();
     expect(srv.comptes.size).toBe(0);
     expect(C.account.supprime).toBe(true);

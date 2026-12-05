@@ -3,7 +3,7 @@
 // l'ouverture ; anciens formats de `recus` et `rejoints` retirés ; reçus (D42-75) au format f: 2 ; entrée finie depuis 7 jours retirée du coffre.
 import { describe, expect, it } from "vitest";
 import { GARDE_APRES_FIN_MS, nettoyer, type Partage } from "../storage/partages";
-import { ajouterEntree, deCoffre, fusionner, remplacerEntree, retirerEntree, versCoffre } from "./sync";
+import { RECENT_MS, ajouterEntree, clesDuCoffre, deCoffre, fusionner, remplacerEntree, retirerEntree, versCoffre } from "./sync";
 import { priveVide, type CoffrePrive } from "./vaults";
 
 const T0 = Date.UTC(2026, 10, 26, 9, 0);
@@ -80,7 +80,8 @@ describe("Partages ↔ coffre privé", () => {
   it("fusion : l'appareil reçoit le coffre, le coffre reçoit l'appareil ; retiré ailleurs → retiré ici ; recus vidé, ancien rejoints mal formé retiré ; pass gardé", () => {
     const local = [envoi("a"), { ...envoi("c"), origine: "compte" as const }];
     const coffre: CoffrePrive = { ...priveVide(), envois: [versCoffre(envoi("b"))], salons: [versCoffre(salon("d"))], recus: [{ id: "r" }], rejoints: [{ id: "j" }], pass: [{ id: "p" }], cleVerifiee: "2026-11" };
-    const r = fusionner(local, coffre, T0);
+    // Envoi local créé il y a plus de RECENT_MS (PG-3) : écrit tout de suite.
+    const r = fusionner(local, coffre, T0 + RECENT_MS);
     expect(r.importer.map((p) => p.gestion)).toEqual([G("b"), salon("d").gestion]);
     expect(r.retirer).toEqual(["c".repeat(22)]);
     expect(r.coffre!.envois.map((v) => v.gestion)).toEqual([G("b"), G("a")]);
@@ -117,6 +118,26 @@ describe("Partages ↔ coffre privé", () => {
     expect(fusionner([autre], { ...priveVide(), recus: [v] }, T0).coffre).toBeNull();
     // Déjà dans le coffre : rien à différer.
     expect(fusionner([r0], { ...priveVide(), recus: [v] }, T0).differer).toEqual([]);
+  });
+
+  // Campagne d'essais du 6 décembre.
+  it("PG-3 : envoi créé ici depuis moins de RECENT_MS → différé, pas écrit aussitôt ; au-delà → écrit", () => {
+    const r = fusionner([envoi("a")], priveVide(), T0 + RECENT_MS - 1);
+    expect(r.coffre).toBeNull();
+    expect(r.differer.map((p) => p.gestion)).toEqual([G("a")]);
+    const s = fusionner([envoi("a")], priveVide(), T0 + RECENT_MS);
+    expect(s.differer).toEqual([]);
+    expect(s.coffre!.envois.map((v) => v.gestion)).toEqual([G("a")]);
+  });
+
+  it("PG-2 : entrée retirée ici, encore dans le coffre (retrait pas encore écrit) : retirée du coffre, jamais réimportée", () => {
+    const coffre: CoffrePrive = { ...priveVide(), envois: [versCoffre(envoi("a")), versCoffre(envoi("b"))] };
+    expect([...clesDuCoffre(coffre)].sort()).toEqual(["#m" + "a".repeat(43), "#m" + "b".repeat(43)]);
+    const r = fusionner([], coffre, T0, ["#m" + "a".repeat(43)]);
+    expect(r.importer.map((p) => p.gestion)).toEqual([G("b")]);
+    expect(r.coffre!.envois.map((v) => v.gestion)).toEqual([G("b")]);
+    // Sans retrait en attente : les deux reviennent.
+    expect(fusionner([], coffre, T0).importer).toHaveLength(2);
   });
 
   it("fini depuis 7 jours : retiré du coffre, pas importé", () => {

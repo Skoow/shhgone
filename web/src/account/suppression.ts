@@ -13,12 +13,25 @@
 //     revient à zéro, Mes partages créés sans compte compris ; une commande en attente reste).
 // Les requêtes de pass (a) sont celles du paiement, sans en-tête de session : le serveur ne
 // relie pas pass et compte en base ; leur succession dans le temps est dite dans la conception du
-// paiement (§5.6). Les partages créés ne sont pas détruits : ils s'effacent à leur échéance, ou
-// plus tôt par leur lien de gestion. L'écran le dit.
+// paiement (§5.6).
+// Partages en cours (décision du propriétaire du 6 décembre, campagne d'essais n° 10) : case
+// « Supprimer aussi mes N partages en cours », cochée par défaut. Cochée : AVANT tout le reste
+// (avant même la révocation des pass, qui ne se défait pas), chaque envoi en cours de la liste de
+// l'appareil est détruit par son lien de gestion gardé (POST /api/manage/destroy, comme
+// « Supprimer » dans Partages ; aucune requête du compte). Un échec arrête TOUT (ErreurPartages :
+// « Réessayer » ; un partage déjà détruit compte comme supprimé). Décochée : les partages
+// s'effacent à leur échéance, ou plus tôt par leur lien de suppression gardé ailleurs.
 // Fonctions pures et dépendances injectées : session.svelte.ts les branche.
 import type { PassGarde } from "../paiement/pass";
 
-export type Progres = { etape: "pass" } | { etape: "compte" } | { etape: "fini"; salonsFermes: number };
+export type Progres = { etape: "partages" } | { etape: "pass" } | { etape: "compte" } | { etape: "fini"; salonsFermes: number };
+
+/** Des partages en cours n'ont pas pu être détruits : rien d'autre n'est supprimé, l'écran propose « Réessayer ». */
+export class ErreurPartages extends Error {
+  constructor(readonly echecs: number) {
+    super("partages");
+  }
+}
 
 /** La révocation d'un pass a échoué (réseau, serveur, limite) : rien n'est supprimé, l'écran propose « Réessayer ». */
 export class ErreurPass extends Error {
@@ -30,6 +43,11 @@ export class ErreurPass extends Error {
 export type DepsSuppression = {
   /** Vérifications avant toute suppression (attente après une récupération) ; rejette pour arrêter. */
   avant: () => Promise<void>;
+  /**
+   * Case cochée : détruit les envois en cours depuis l'appareil ; rend le nombre d'échecs. Absent
+   * (case décochée) : aucun partage n'est détruit.
+   */
+  detruirePartages?: () => Promise<number>;
   /** Pass connus (coffre privé et appareil, sans doublon ni commande en attente). */
   passes: () => Promise<PassGarde[]>;
   revoquer: (pass: Uint8Array<ArrayBuffer>) => Promise<"ok" | "erreur">;
@@ -45,6 +63,11 @@ export type DepsSuppression = {
 
 export async function* supprimerTout(d: DepsSuppression): AsyncGenerator<Progres> {
   await d.avant();
+  if (d.detruirePartages) {
+    yield { etape: "partages" };
+    const echecs = await d.detruirePartages();
+    if (echecs > 0) throw new ErreurPartages(echecs);
+  }
   const passes = await d.passes();
   if (passes.length > 0) {
     yield { etape: "pass" };

@@ -19,7 +19,11 @@
   // sans nouveau geste. Fin : chaque passkey est signalée inconnue au gestionnaire là où c'est
   // possible, et l'écran dit de la supprimer aussi du gestionnaire.
   import { untrack } from "svelte";
-  import { account, confirmerParPasskey, ErreurPass, offresDuCompte, preparerReauth, supprimerTout, type OffreCompte, type EtatServeur, type Progres } from "../../account/session.svelte";
+  // Partages en cours (décision du propriétaire du 6 décembre, campagne d'essais n° 10) : case
+  // « Supprimer aussi mes N partages en cours », cochée par défaut, montrée s'il y en a ; cochée,
+  // ils sont détruits d'abord, depuis l'appareil (liens de gestion gardés), avant tout le reste ;
+  // un échec n'a rien supprimé d'autre (« Réessayer »).
+  import { account, confirmerParPasskey, ErreurPartages, ErreurPass, offresDuCompte, partagesEnCoursDuCompte, preparerReauth, supprimerTout, type OffreCompte, type EtatServeur, type Progres } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -59,7 +63,15 @@
   const perte = (a: OffreCompte) =>
     t(a.offert ? (a.fin ? "account.delete.sub.lose.gift" : "account.delete.sub.lose.gift.nodate") : a.fin ? "account.delete.sub.lose" : "account.delete.sub.lose.nodate", { offre: nomOffre(a), date: a.fin ? jusqua(a.fin) : "" });
 
-  const enCours = $derived(progres?.etape === "pass" ? t("account.delete.progressSub") : progres?.etape === "compte" ? t("account.delete.progressAccount") : "");
+  // Envois en cours sur l'appareil : lecture locale (aucune requête).
+  let nPartages = $state(0);
+  let avecPartages = $state(true);
+  $effect(() =>
+    untrack(() => void partagesEnCoursDuCompte().then((n) => (nPartages = n)).catch(() => undefined)),
+  );
+
+  const texteProgres = (p: Progres | null) => (p?.etape === "partages" ? t("account.delete.progressShares") : p?.etape === "pass" ? t("account.delete.progressSub") : p?.etape === "compte" ? t("account.delete.progressAccount") : "");
+  const enCours = $derived(texteProgres(progres));
 
   async function supprimer() {
     global = "";
@@ -77,15 +89,21 @@
     global = "";
     reessayer = false;
     try {
-      for await (const p of supprimerTout()) {
+      for await (const p of supprimerTout({ partages: avecPartages && nPartages > 0 })) {
         if (p.etape === "fini") fini = p;
         else {
           progres = p;
-          announce(p.etape === "pass" ? t("account.delete.progressSub") : t("account.delete.progressAccount"));
+          announce(texteProgres(p));
         }
       }
     } catch (e) {
       progres = null;
+      if (e instanceof ErreurPartages) {
+        reessayer = true;
+        global = t("account.delete.shares.error", { n: e.echecs });
+        announce(global);
+        return;
+      }
       if (e instanceof ErreurPass) {
         reessayer = true;
         global = t("account.delete.sub.error");
@@ -123,6 +141,7 @@
       <h2>{t("account.delete.gone")}</h2>
       <ul>
         <li>{t("account.delete.salons", { n: salons })}</li>
+        {#if nPartages > 0 && avecPartages}<li data-delete-shares-gone>{t("account.delete.shares.gone", { n: nPartages })}</li>{/if}
         <li>{t("account.delete.account")}</li>
         <li data-delete-device>{t("account.delete.device.all")}</li>
       </ul>
@@ -137,13 +156,19 @@
       <h2>{t("account.delete.stays")}</h2>
       <ul>
         <li>{t("account.delete.stays.messages")}</li>
-        <li>{t("account.delete.stays.shares")}</li>
+        {#if nPartages === 0 || !avecPartages}<li data-delete-shares-stay>{t("account.delete.stays.shares")}</li>{/if}
         <li>{t("account.delete.stays.received")}</li>
         <li>{t("account.delete.stays.kept")}</li>
       </ul>
     </div>
 
     <form novalidate onsubmit={(e) => e.preventDefault()}>
+      {#if nPartages > 0}
+        <label class="case" data-delete-shares>
+          <input type="checkbox" bind:checked={avecPartages} disabled={progres !== null || reessayer} />
+          <span>{t("account.delete.shares", { n: nPartages })}</span>
+        </label>
+      {/if}
       <p class="note fin">{t("account.delete.final")} {t("account.delete.gesture")}</p>
       {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
       {#if enCours}<p class="note" aria-busy="true">{enCours}</p>{/if}
@@ -197,5 +222,20 @@
   .art {
     width: min(100%, 220px);
     margin-inline: auto;
+  }
+  .case {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .case input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: var(--danger);
   }
 </style>
