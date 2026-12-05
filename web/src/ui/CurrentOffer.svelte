@@ -5,7 +5,7 @@
   // Gratuit / Plus / Pro et sa feuille « Bientôt disponible ». `newTab` : la liste en cours serait
   // perdue en quittant la page, la page des offres s'ouvre alors dans un nouvel onglet.
   import { followLink, href } from "../app/router.svelte";
-  import { formatBytes, formatDuration } from "../i18n/format";
+  import { formatBytes, formatTtlHours } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { limitesDe, type Formule } from "../limits";
   import { ArrowRight } from "./Icon";
@@ -17,7 +17,7 @@
   let { newTab = false, formule = "free", cadran = null }: { newTab?: boolean; formule?: Formule; cadran?: CadranDonnees | null } = $props();
   const lang = $derived(getLang());
   const lim = $derived(limitesDe(formule));
-  const limits = $derived([formatBytes(lim.contentMax, lang), formatDuration(Math.max(...lim.ttlHours) * 3600, lang), t("options.opens.count", { n: lim.maxOpens })]);
+  const limits = $derived([formatBytes(lim.contentMax, lang), formatTtlHours(Math.max(...lim.ttlHours), lang), t("options.opens.count", { n: lim.maxOpens })]);
   const nom = $derived(formule === "free" ? t("offers.free") : t(formule === "pro" ? "paid.badge.pro" : "paid.badge.plus"));
   const uid = $props.id();
 </script>

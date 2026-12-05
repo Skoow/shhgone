@@ -101,7 +101,8 @@ test("Pro (accès offert) : cadran des Go estimés sur l'appareil et salons ouve
   await expect(val(page, "taille")).toHaveText(/^20\sGo$/u);
   await expect(val(page, "duree")).toHaveText(/^7\sjours$/u);
   await expect(val(page, "ouvertures")).toHaveText("10");
-  await expect(val(page, "places")).toHaveText("10");
+  // OFFRES-20 (campagne d'essais du 6 décembre) : 20 places par salon pour toutes les offres (SALONS).
+  await expect(val(page, "places")).toHaveText("20");
   await expect(val(page, "appels")).toHaveText("Sans limite");
   await expect(page.locator("[data-cap-go-note]")).toHaveText("Go restants estimés sur cet appareil.");
   expect(statut).toEqual([]); // jamais d'état du pass demandé depuis la page Compte

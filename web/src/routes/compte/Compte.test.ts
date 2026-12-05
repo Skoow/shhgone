@@ -260,8 +260,10 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect(cadrans()).toEqual(["go", "salons"]);
-    expect(centre("go")).toBe("211,9");
-    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Remis à neuf le 3 janv."]);
+    // OFFRES-8 (campagne d'essais du 6 décembre) : entier inférieur dans le cadran à partir de 10 Go ;
+    // n° 3 : limite du jour annoncée.
+    expect(centre("go")).toBe("211");
+    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Remis à neuf le 3 janv.", "Au plus 30 Go par jour (de nouveau à minuit, heure de Paris)"]);
     expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Remis à neuf le 3 janv.");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
     expect(centre("salons")).toBe("9");
@@ -276,12 +278,23 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(J.freeDayToday).not.toHaveBeenCalled();
   });
 
+  it("OFFRES-8 : plus de remise à neuf avant la fin de l'offre : « Offre jusqu'au … inclus »", async () => {
+    C.offresDuCompte.mockResolvedValue([AB()]);
+    C.goDuCompte.mockResolvedValue({ reste: 900, recharge: "2027-01-05", prochaine: null });
+    C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
+    await monter(Compte);
+    await attendre();
+    expect(centre("go")).toBe("8,79");
+    expect(det("go")[1]).toBe("Offre jusqu'au 4 janv. inclus");
+    expect(det("go").join(" ")).not.toMatch(/Remis à neuf/u);
+  });
+
   it("restes inconnus : « — » et la limite seule, dite ; arc vide, sans valeur", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "plus" })]);
     await monter(Compte);
     await attendre();
     expect(centre("go")).toBe("—");
-    expect(det("go")).toEqual(["Limite : 150 Go"]);
+    expect(det("go")).toEqual(["Limite : 150 Go", "Au plus 15 Go par jour (de nouveau à minuit, heure de Paris)"]);
     // Reste inconnu : pas de « meter » (aria-valuenow y serait obligatoire), une image nommée.
     expect(meter("go")).toBeNull();
     expect(cadran("go")!.querySelector('[role="img"]')!.getAttribute("aria-label")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 150 Go.");

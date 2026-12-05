@@ -34,6 +34,8 @@ export function heureMinuitParis(lang: Lang, maintenant = Date.now()): string {
 
 /** « 2027-01-03 » → « 3 janv. » (jour de la remise à neuf, UTC). */
 const leJour = (iso: string, lang: Lang) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+/** Veille d'un jour AAAA-MM-JJ (dernier jour d'une offre dont la fin est exclue). */
+const veille = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 function phrase(lib: string, reste: string | null, max: string, retour?: string): string {
   if (reste === null) return t("capa.sr.inconnu", { lib, max });
@@ -49,7 +51,7 @@ const goDOctets = (octets: number) => Math.floor((octets / 1024 ** 3) * 100) / 1
  * et Pro. `octetsJour` : octets gratuits encore possibles aujourd'hui depuis cette connexion
  * (null : inconnu) ; `go` : jetons restants estimés et jour de la remise à neuf (null : inconnus).
  */
-export function cadranPartages(f: Formule, octetsJour: number | null, go: { reste: number; recharge: string } | null, lang: Lang): CadranDonnees {
+export function cadranPartages(f: Formule, octetsJour: number | null, go: { reste: number; recharge: string; prochaine?: string | null } | null, lang: Lang): CadranDonnees {
   // « 300 Go » / « 300 GB » : nombre et unité jamais séparés (espace insécable de la langue).
   const enGo = (n: number) => t("capa.go.n", { n: nombre(n, lang) });
   if (f === "free") {
@@ -72,16 +74,21 @@ export function cadranPartages(f: Formule, octetsJour: number | null, go: { rest
   const max = PAID[f].goMois;
   const reste = go === null ? null : Math.min(max, goDeJetons(go.reste));
   const lib = t("capa.go");
-  const retour = go ? t("capa.date", { date: leJour(go.recharge, lang) }) : undefined;
+  // OFFRES-8 (campagne d'essais du 6 décembre) : plus de remise à neuf avant la fin de l'offre
+  // (`prochaine` null) : « Offre jusqu'au … inclus », pas « Remis à neuf le … ».
+  const retour = go ? (go.prochaine === null ? t("capa.fin", { date: leJour(veille(go.recharge), lang) }) : t("capa.date", { date: leJour(go.recharge, lang) })) : undefined;
   const maxTexte = enGo(max);
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) : limite du jour annoncée.
+  const jour = t("capa.jour", { max: enGo(max / 10) });
   return {
     id: "go",
     lib,
     reste,
     max,
-    texteReste: reste === null ? "—" : nombre(reste, lang),
+    // OFFRES-8 : à partir de 10 Go, entier inférieur (le chiffre tient dans le petit cadran ; jamais plus que le vrai reste).
+    texteReste: reste === null ? "—" : nombre(reste >= 10 ? Math.floor(reste) : reste, lang),
     unite: t("capa.go.unite"),
-    details: reste === null ? [t("capa.limite", { max: maxTexte })] : [t("capa.go.utilises", { go: enGo(Math.max(0, max - reste)), max: maxTexte }), ...(retour ? [retour] : [])],
+    details: reste === null ? [t("capa.limite", { max: maxTexte }), jour] : [t("capa.go.utilises", { go: enGo(Math.max(0, max - reste)), max: maxTexte }), ...(retour ? [retour] : []), jour],
     texte: phrase(lib, reste === null ? null : enGo(reste), maxTexte, retour),
   };
 }

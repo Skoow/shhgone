@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en } from "./en";
 import { fr } from "./fr";
-import { formatBytes, formatDuration, formatRate, plural } from "./format";
+import { formatBytes, formatDuration, formatRate, formatTtlHours, plural } from "./format";
 import * as i18n from "./i18n.svelte";
 import { detectLang, getLang, setLang, t } from "./i18n.svelte";
 import { UPLOAD_WINDOW_MS } from "../flows/send.svelte";
@@ -269,6 +269,12 @@ describe("t et langue", () => {
 describe("formats", () => {
   const N = "\u202f"; // FR : espace fine insécable entre nombre et unité
   const B = "\u00a0"; // EN : espace insécable
+
+  it("OFFRES-7 (campagne d'essais du 6 décembre) : durée d'un partage en jours au-delà de 24 h", () => {
+    expect([24, 48, 72, 168].map((h) => formatTtlHours(h, "fr"))).toEqual([`24${N}h`, `2${N}jours`, `3${N}jours`, `7${N}jours`]);
+    expect([1, 48, 168].map((h) => formatTtlHours(h, "en"))).toEqual([`1h`, `2${B}days`, `7${B}days`]);
+    expect(formatTtlHours(36, "fr")).toBe(`36${N}h`);
+  });
 
   it("durées FR (U+202F)", () => {
     expect(formatDuration(4 * 3600 + 15 * 60, "fr")).toBe(`4${N}h${N}15`);

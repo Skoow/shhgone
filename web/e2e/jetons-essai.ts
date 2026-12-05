@@ -18,14 +18,17 @@ function empreinte(pass: Uint8Array): Buffer {
   return createHash("sha256").update("shhdrop/v2/pass").update(Buffer.from([0])).update(pass).digest();
 }
 
-/** Inscrit un accès offert Pro (30 jours) dans paiements.db ; rend le pass P (32 octets). */
+/** Inscrit dans paiements.db un accès offert Pro de 30 jours (durée d'essai, pas un mois de date
+ *  à date : seule l'émission compte ici), commencé le jour de Paris (jour du service,
+ *  paris.Etiquette ; OFFRES-20, campagne d'essais du 6 décembre) ; rend le pass P (32 octets). */
 export async function passOffertPro(dataDir: string): Promise<Uint8Array> {
   const p = new Uint8Array(randomBytes(32));
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(join(dataDir, "paiements.db"));
   try {
     db.exec("PRAGMA busy_timeout = 5000");
-    const auj = Math.floor(Date.now() / 1000 / JOUR) * JOUR;
+    const j = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const auj = Date.parse(j + "T00:00:00Z") / 1000;
     db.prepare("INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, offert) VALUES(?,?,?,?,?,?,0,1)").run(empreinte(p), 2, auj, auj + 30 * JOUR, 1000, auj + 30 * JOUR);
   } finally {
     db.close();

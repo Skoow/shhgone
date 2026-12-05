@@ -17,6 +17,19 @@ export type DurationOpts = {
   precise?: boolean;
 };
 
+/**
+ * Durée d'un partage en heures : en jours au-delà de 24 h quand elle tombe juste (« 2 jours »,
+ * « 7 jours »), comme la page Offres ; sinon formatDuration (« 24 h »). OFFRES-7 (campagne
+ * d'essais du 6 décembre).
+ */
+export function formatTtlHours(h: number, lang: Lang): string {
+  if (h > 24 && h % 24 === 0) {
+    const n = h / 24;
+    return lang === "fr" ? `${n}\u202f${n === 1 ? "jour" : "jours"}` : `${n}\u00a0${n === 1 ? "day" : "days"}`;
+  }
+  return formatDuration(h * 3600, lang);
+}
+
 export function formatDuration(seconds: number, lang: Lang, opts: DurationOpts = {}): string {
   const less = lang === "fr" ? "moins d'une minute" : "less than a minute";
   if (!Number.isFinite(seconds) || seconds <= 0) return less;

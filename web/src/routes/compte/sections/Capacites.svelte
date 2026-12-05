@@ -34,7 +34,7 @@
   const tier = $derived<Formule>(offres[0]?.offre ?? "free");
 
   /** Jetons (10 Mo, D42-97) restants ce mois-ci, estimés sur l'appareil ; null : inconnus. */
-  let go = $state.raw<{ reste: number; recharge: string } | null>(null);
+  let go = $state.raw<{ reste: number; recharge: string; prochaine: string | null } | null>(null);
   $effect(() => {
     const o = tier;
     go = null;

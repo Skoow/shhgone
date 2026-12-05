@@ -10,7 +10,7 @@
   // seule ligne discrète dans l'en-tête du composeur ouvre la feuille d'information.
   import { PW_TRIES, TITLE_MAX } from "../index";
   import type { Options } from "../flows/options.svelte";
-  import { formatDuration } from "../i18n/format";
+  import { formatTtlHours } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { texteGo } from "../paiement/go";
   import Button from "../ui/Button.svelte";
@@ -37,7 +37,7 @@
   let { options, unviewable, compact = false, part = "all", go }: Props = $props();
 
   const lang = $derived(getLang());
-  const ttlLabel = (h: number) => formatDuration(h * 3600, lang);
+  const ttlLabel = (h: number) => formatTtlHours(h, lang);
   const ttlOptions = $derived(options.limites.ttlHours.map((h) => ({ value: h, label: ttlLabel(h) })));
   // Ouvertures : des cases tant qu'il y en a peu
   // (gratuit : 1 à 5) ; au-delà de 6 (offres Plus et Pro, jusqu'à 10 et 20), un compteur

@@ -1230,7 +1230,7 @@ async function passDuCompte(): Promise<PassGarde[]> {
  * D42-81 : Go encore disponibles ce mois-ci pour l'offre `offre`, estimés sur cet appareil
  * (dernier état lu, lots obtenus depuis, jetons gardés) : aucune requête, comme offresDuCompte.
  */
-export async function goDuCompte(offre: "plus" | "pro"): Promise<{ reste: number; recharge: string } | null> {
+export async function goDuCompte(offre: "plus" | "pro"): Promise<{ reste: number; recharge: string; prochaine: string | null } | null> {
   const idb = deps.idb();
   return idb ? jetonsRestantsLocal(idb, offre, new Date(deps.maintenant())) : null;
 }
