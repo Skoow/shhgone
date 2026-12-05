@@ -22,7 +22,16 @@
 // - Appel gratuit (D42-66) : identifiants du relais pour 2 min (le relais coupe à l'échéance,
 //   quoi que fasse ce code) ; ici, des bips 3 s avant, puis on raccroche en le disant, et le
 //   décompte de l'attente (30 min, dit par le serveur) est montré. Horloge monotone des
-//   dépendances : changer l'heure de l'appareil ne change rien.
+//   dépendances : changer l'heure de l'appareil ne change rien. Les 2 minutes partent au
+//   premier décroché (décision du propriétaire du 6 décembre, campagne d'essais n° 8) :
+//   l'appelant gratuit fait sonner SANS identifiants (le serveur a seulement dit qu'un appel
+//   gratuit est possible) et ne les demande qu'à l'arrivée du premier participant ; celui qui
+//   décroche les demande, et c'est sa demande qui ouvre la fenêtre du salon.
+// - Droits demandés AVANT le micro et la caméra (APPELS-3) : un appel refusé ne demande rien.
+// - Complet à 6, l'arrivant compris ; on ne fait sonner que les places restantes ; un membre en
+//   attente des appels gratuits ne sonne pas : il refuse tout seul et l'appelant lit « ne peut
+//   pas rejoindre pour le moment » (n° 28). Seul dans l'appel : raccroché au bout d'une minute,
+//   décompte affiché dès le début (n° 29).
 //
 // Ce fichier ne touche ni au réseau ni au DOM : tout passe par `DepsAppel` (tests : appel.test.ts).
 import type { Message } from "./engine";
@@ -38,8 +47,15 @@ const SONNE_MAX = 50;
 const REPONSE_VUE_MS = 6_000;
 /** Sonnerie reçue (on nous appelle) : qui appelle, appel vidéo ou non. */
 export type Sonnerie = { de: number; video: boolean };
-/** État d'une personne qu'on appelle : ça sonne chez elle, elle a refusé, pas de réponse. */
-export type Appele = "sonne" | "refus" | "absent";
+/**
+ * État d'une personne qu'on appelle : ça sonne chez elle, elle a refusé, pas de réponse, ou elle
+ * ne peut pas rejoindre pour le moment (attente des appels gratuits, n° 28).
+ */
+export type Appele = "sonne" | "refus" | "absent" | "attente";
+/** Seul dans l'appel (personne d'autre) : raccroché au bout de ce temps (n° 29). */
+export const SEUL_MS = 60_000;
+/** Sans présence depuis ce temps, un participant est montré « connexion perdue » (APPELS-20). */
+const PRESENCE_DOUTE_MS = 20_000;
 
 /** Participants d'un appel, au plus (maillage : chacun envoie son flux à tous les autres). */
 export const APPEL_MAX = 6;
@@ -62,8 +78,13 @@ export type DepsAppel = {
   moi: number;
   /** Chiffre et envoie un message d'appel ; faux si le moteur refuse pour l'instant. */
   envoyer(m: MessageAppel): boolean;
-  /** Identifiants temporaires du relais TURN. */
-  relais(): Promise<Relais>;
+  /**
+   * Droit d'appel, demandé avant le micro (appel-offre.ts) : identifiants payants, ou appel
+   * gratuit possible (identifiants demandés par `relaisGratuit` au premier décroché).
+   */
+  droit(): Promise<DroitAppel>;
+  /** Identifiants gratuits : ouvre la fenêtre gratuite du salon si elle ne l'est pas. */
+  relaisGratuit(): Promise<Relais>;
   /** Micro et/ou caméra (au moins l'un des deux) ; `face` : caméra de face (« user ») ou de dos (« environment »). */
   media(o: { audio: boolean; video: boolean; face: Face }): Promise<MediaStream>;
   pair(config: RTCConfiguration): RTCPeerConnection;
@@ -86,23 +107,47 @@ export type DepsAppel = {
   sonnerie?(mode: "entrant" | "sortant" | null): void;
 };
 
-/** Appel gratuit refusé : attendre `secondes` (serveur, appel-offre.ts). */
+/**
+ * Droit d'appel : `relais` (payant) ou null (gratuit possible pendant `ttlS`, identifiants à
+ * demander au premier décroché) ; `limiteJour` : plafond des salons avec appels du jour atteint
+ * (secondes jusqu'à minuit à Paris ; n° 30), l'appel se fait alors en gratuit.
+ */
+export type DroitAppel = { relais: Relais | null; ttlS: number; limiteJour: number | null };
+
+/**
+ * Appel gratuit refusé : attendre `secondes` (serveur, appel-offre.ts) ; `finit` : un appel
+ * gratuit en cours se termine dans quelques secondes (APPELS-3).
+ */
 export class AttenteAppel extends Error {
-  constructor(readonly secondes: number) {
+  constructor(
+    readonly secondes: number,
+    readonly finit = false,
+  ) {
     super("appel_attente");
+  }
+}
+
+/** Trop de demandes d'appel en peu de temps (20 par heure) : réessayer dans `secondes` (APPELS-12). */
+export class TropDAppels extends Error {
+  constructor(readonly secondes: number) {
+    super("limit");
   }
 }
 
 /** Les bips de fin d'un appel gratuit commencent ce délai avant la coupure. */
 export const BIPS_AVANT_MS = 3_000;
 
-export type Participant = { siege: number; video: boolean; flux: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
+export type Participant = { siege: number; video: boolean; muet: boolean; flux: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
 /**
  * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ;
  * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
- * pendant l'attente (`rappel` dit quand).
+ * pendant l'attente (`rappel` dit quand) ; « finit » : l'appel gratuit en cours se termine dans
+ * quelques secondes (APPELS-3) ; « limite » : trop de demandes (`rappelLimite`) ; « seul » :
+ * raccroché après une minute seul (n° 29).
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente";
+export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "limite" | "seul";
+/** Départ récent d'un participant, montré quelques secondes (APPELS-10) : `gratuit` si son appel gratuit est fini. */
+export type Depart = { siege: number; gratuit: boolean };
 /**
  * Durée d'un appel pour chacun : celle des identifiants du relais (4 h, D42-43, serveur :
  * turnTTL). Dix minutes avant, un message le dit (`finProche`) ; à l'échéance on raccroche
@@ -188,7 +233,13 @@ export class Appel {
   #bascules = new Set<number>();
   #dans = false;
   #entree = false;
-  #presents = new Map<number, { vu: number; video: boolean; essais: number }>();
+  #presents = new Map<number, { vu: number; video: boolean; muet: boolean; essais: number }>();
+  /** Offres reçues avant nos identifiants (appelant gratuit, n° 8) : rejouées quand ils arrivent. */
+  #offresTot = new Map<number, string>();
+  /** Appelant gratuit sans identifiants : on les demande au premier participant. */
+  #gratuitAttendu = false;
+  #demandeGratuit = false;
+  #seul: (() => void) | null = null;
   #paires = new Map<number, Paire>();
   #morceaux = new Map<string, { n: number; parts: string[] }>();
   /** Candidats d'un siège arrivés avant son offre (l'ordre d'arrivée n'est pas garanti). */
@@ -221,6 +272,18 @@ export class Appel {
   finGratuite: number | null = null;
   /** Prochain appel gratuit possible à cette heure (horloge des dépendances) ; null : pas d'attente connue. */
   rappel: number | null = null;
+  /** Trop de demandes : réessayer à cette heure (horloge des dépendances ; APPELS-12). */
+  rappelLimite: number | null = null;
+  /** Plafond du jour des salons avec appels atteint (n° 30) : jusqu'à cette heure ; null sinon. */
+  limiteJour: number | null = null;
+  /** Seul dans l'appel : raccroché à cette heure (n° 29) ; null sinon. */
+  finSeul: number | null = null;
+  /** Un pass Plus ou Pro est sur cet appareil (l'attente des appels gratuits ne s'applique pas). */
+  offre = false;
+  /** Appel reçu pendant l'attente des appels gratuits : refusé tout seul, sans sonnerie (n° 28). */
+  manque: Sonnerie | null = null;
+  /** Départs récents (APPELS-10), effacés après quelques secondes. */
+  departs: Depart[] = [];
   #minuteurs: (() => void)[] = [];
   /** On nous appelle (D42-67) ; null sinon. */
   sonnerie: Sonnerie | null = null;
@@ -251,24 +314,33 @@ export class Appel {
   }
   /**
    * Temps, en secondes entières, à l'instant (pour l'écran, relu chaque seconde) : `duree` dans
-   * l'appel, `reste` de l'appel gratuit, `attente` avant le prochain appel gratuit (0 : aucune).
+   * l'appel, `reste` de l'appel gratuit, `attente` avant le prochain appel gratuit (0 : aucune),
+   * `seul` avant le raccroché automatique (null : pas seul), `limite` avant de pouvoir redemander.
    */
-  temps(): { duree: number | null; reste: number | null; attente: number } {
+  temps(): { duree: number | null; reste: number | null; attente: number; seul: number | null; limite: number } {
     const t = this.#d.maintenant();
     const s = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
     return {
       duree: this.debut === null ? null : Math.max(0, Math.floor((t - this.debut) / 1000)),
       reste: this.finGratuite === null ? null : s(this.finGratuite - t),
       attente: this.rappel === null ? 0 : s(this.rappel - t),
+      seul: this.finSeul === null ? null : s(this.finSeul - t),
+      limite: this.rappelLimite === null ? 0 : s(this.rappelLimite - t),
     };
   }
-  /** Les autres participants, par numéro de siège. */
+  /** Places encore libres dans l'appel (6 au plus, nous compris ; n° 28). */
+  get places(): number {
+    return Math.max(0, APPEL_MAX - 1 - this.#presents.size);
+  }
+  /** Les autres participants, par numéro de siège. Sans présence depuis 20 s : « coupe » (APPELS-20). */
   get participants(): Participant[] {
+    const t = this.#d.maintenant();
     return [...this.#presents.entries()]
       .sort(([a], [b]) => a - b)
       .map(([siege, p]) => {
         const x = this.#paires.get(siege);
-        return { siege, video: p.video, flux: x?.flux ?? null, lien: x?.lien ?? "connexion" };
+        const lien = t - p.vu > PRESENCE_DOUTE_MS ? "coupe" : (x?.lien ?? "connexion");
+        return { siege, video: p.video, muet: p.muet, flux: x?.flux ?? null, lien };
       });
   }
 
@@ -281,14 +353,27 @@ export class Appel {
   async rejoindre(video: boolean, pour: number[] = []): Promise<void> {
     if (this.#dans || this.#entree) return;
     this.erreur = null;
+    this.manque = null;
     this.#arreterSonnerie();
-    if (this.#presents.size >= APPEL_MAX - 1) {
+    // Complet à 6, l'arrivant compris (n° 28) : 5 autres déjà là.
+    if (this.#presents.size >= APPEL_MAX) {
       this.erreur = "complet";
       this.#d.change();
       return;
     }
     this.#entree = true;
     this.#d.change();
+    // Droit d'abord (APPELS-3) : un refus ne demande ni micro ni caméra.
+    let droit: DroitAppel;
+    try {
+      droit = await this.#d.droit();
+    } catch (e) {
+      this.#entree = false;
+      this.#refus(e);
+      this.#d.change();
+      return;
+    }
+    this.limiteJour = droit.limiteJour === null ? null : this.#d.maintenant() + droit.limiteJour * 1000;
     let flux: MediaStream;
     try {
       flux = await this.#d.media({ audio: true, video, face: this.face });
@@ -298,20 +383,24 @@ export class Appel {
       this.#d.change();
       return;
     }
-    try {
-      this.#relais = await this.#d.relais();
-    } catch (e) {
-      for (const t of flux.getTracks()) t.stop();
-      this.#entree = false;
-      if (e instanceof AttenteAppel) {
-        this.erreur = "attente";
-        this.rappel = this.#d.maintenant() + e.secondes * 1000;
-      } else this.erreur = "relais";
-      this.#d.change();
-      return;
+    let relais = droit.relais;
+    // Gratuit : qui rejoint un appel en cours (ou décroche) ouvre la fenêtre maintenant ; qui
+    // lance l'appel fait sonner sans identifiants (n° 8).
+    if (relais === null && this.#presents.size > 0) {
+      try {
+        relais = await this.#d.relaisGratuit();
+      } catch (e) {
+        for (const t of flux.getTracks()) t.stop();
+        this.#entree = false;
+        this.#refus(e);
+        this.#d.change();
+        return;
+      }
     }
     const t0 = this.#d.maintenant();
-    this.#direct = this.direct && !this.#relais.gratuit;
+    this.#relais = relais;
+    this.#gratuitAttendu = relais === null;
+    this.#direct = this.direct && relais !== null && !relais.gratuit;
     this.#local = flux;
     this.micro = true;
     this.camera = flux.getVideoTracks().length > 0;
@@ -319,23 +408,78 @@ export class Appel {
     this.#entree = false;
     this.#dans = true;
     this.debut = t0;
-    if (this.#relais.gratuit) {
+    if (relais) this.#armer(relais, t0);
+    if (this.#id === null) this.#adopter(hex(this.#d.alea()));
+    this.#annoncer(true);
+    for (const s of this.#presents.keys()) if (this.#d.moi < s) void this.#offrir(s);
+    this.#veiller();
+    this.#majSeul();
+    this.sonner(pour);
+    this.#d.change();
+  }
+
+  /** Refus du droit d'appel : attente des appels gratuits, fin proche, trop de demandes, relais. */
+  #refus(e: unknown): void {
+    if (e instanceof AttenteAppel) {
+      this.erreur = e.finit ? "finit" : "attente";
+      this.rappel = this.#d.maintenant() + e.secondes * 1000;
+    } else if (e instanceof TropDAppels) {
+      this.erreur = "limite";
+      this.rappelLimite = this.#d.maintenant() + e.secondes * 1000;
+    } else this.erreur = "relais";
+  }
+
+  /**
+   * Appelant gratuit : le premier participant est là (il a ouvert la fenêtre en décrochant) ;
+   * nos identifiants maintenant, puis les connexions et les offres reçues entre-temps.
+   */
+  async #relaisAuDecroche(): Promise<void> {
+    if (!this.#gratuitAttendu || this.#demandeGratuit || !this.#dans) return;
+    this.#demandeGratuit = true;
+    let r: Relais;
+    try {
+      r = await this.#d.relaisGratuit();
+    } catch (e) {
+      if (!this.#dans) return;
+      this.quitter();
+      this.#refus(e);
+      this.#d.change();
+      return;
+    } finally {
+      this.#demandeGratuit = false;
+    }
+    if (!this.#dans || !this.#gratuitAttendu) return;
+    this.#gratuitAttendu = false;
+    this.#relais = r;
+    this.#armer(r, this.#d.maintenant());
+    for (const s of this.#presents.keys()) if (this.#d.moi < s && !this.#paires.has(s)) void this.#offrir(s);
+    for (const [s, sdp] of [...this.#offresTot]) {
+      this.#offresTot.delete(s);
+      if (this.#presents.has(s)) void this.#repondre(s, sdp);
+    }
+    this.#annoncer(true);
+    this.#d.change();
+  }
+
+  /** Minuteurs d'un appel : fin gratuite (bips, puis raccroché) ou fin des 4 h. */
+  #armer(relais: Relais, t0: number): void {
+    if (relais.gratuit) {
       // Appel gratuit : le relais coupe à l'échéance des identifiants ; ici on prévient (bips),
       // puis on raccroche en le disant, et l'attente avant le prochain appel gratuit commence.
-      const ms = this.#relais.ttlS * 1000;
+      const ms = relais.ttlS * 1000;
       this.finGratuite = t0 + ms;
-      this.rappel = t0 + this.#relais.attenteS * 1000;
+      this.rappel = t0 + relais.attenteS * 1000;
       this.#minuteurs.push(
         this.#d.plusTard(Math.max(0, ms - BIPS_AVANT_MS), () => this.#d.annonce?.("fin")),
         this.#d.plusTard(ms, () => {
-          this.quitter();
+          this.quitter(true);
           this.erreur = "gratuit";
           this.#d.annonce?.("gratuit");
           this.#d.change();
         }),
       );
-    } else if (this.#relais.ttlS >= APPEL_DUREE_S - 60) {
-      const ms = this.#relais.ttlS * 1000;
+    } else if (relais.ttlS >= APPEL_DUREE_S - 60) {
+      const ms = relais.ttlS * 1000;
       this.#minuteurs.push(
         this.#d.plusTard(ms - AVANT_FIN_MS, () => {
           this.finProche = true;
@@ -348,12 +492,27 @@ export class Appel {
         }),
       );
     }
-    if (this.#id === null) this.#adopter(hex(this.#d.alea()));
-    this.#annoncer(true);
-    for (const s of this.#presents.keys()) if (this.#d.moi < s) void this.#offrir(s);
-    this.#veiller();
-    this.sonner(pour);
-    this.#d.change();
+  }
+
+  /** Seul dans l'appel : décompte d'une minute, puis raccroché (n° 29) ; arrêté dès qu'un autre est là. */
+  #majSeul(): void {
+    const seul = this.#dans && this.#presents.size === 0;
+    if (!seul) {
+      this.#seul?.();
+      this.#seul = null;
+      this.finSeul = null;
+      return;
+    }
+    if (this.#seul) return;
+    this.finSeul = this.#d.maintenant() + SEUL_MS;
+    this.#seul = this.#d.plusTard(SEUL_MS, () => {
+      this.#seul = null;
+      this.finSeul = null;
+      if (!this.#dans || this.#presents.size > 0) return;
+      this.quitter();
+      this.erreur = "seul";
+      this.#d.change();
+    });
   }
 
   /**
@@ -362,9 +521,14 @@ export class Appel {
    */
   sonner(pour: number[]): void {
     if (!this.#dans || this.#id === null) return;
-    const l = [...new Set(pour)].filter((s) => Number.isInteger(s) && s >= 0 && s <= 254 && s !== this.#d.moi && !this.#presents.has(s)).sort((a, b) => a - b).slice(0, SONNE_MAX);
+    // Pas plus de personnes que de places restantes (n° 28), sans compter qui sonne déjà.
+    const sonnent = [...this.appeles.values()].filter((e) => e === "sonne").length;
+    const l = [...new Set(pour)]
+      .filter((s) => Number.isInteger(s) && s >= 0 && s <= 254 && s !== this.#d.moi && !this.#presents.has(s))
+      .sort((a, b) => a - b)
+      .slice(0, Math.min(SONNE_MAX, Math.max(0, this.places - sonnent)));
     if (l.length === 0) return;
-    this.#mettre({ k: "appel_sonne", appel: deHex(this.#id), video: this.camera, pour: l });
+    // États d'abord : un refus immédiat (attente des appels gratuits, n° 28) les trouve.
     for (const s of l) {
       this.#appele(s, "sonne");
       this.#minuteursAppeles.set(
@@ -372,6 +536,7 @@ export class Appel {
         this.#d.plusTard(SONNERIE_MS, () => this.#appele(s, "absent")),
       );
     }
+    this.#mettre({ k: "appel_sonne", appel: deHex(this.#id), video: this.camera, pour: l });
     this.#majSon();
     this.#d.change();
   }
@@ -388,6 +553,12 @@ export class Appel {
     if (!this.sonnerie) return;
     this.#arreterSonnerie();
     if (this.#id !== null) this.#mettre({ k: "appel_refus", appel: deHex(this.#id) });
+    this.#d.change();
+  }
+
+  /** Efface l'avis d'un appel reçu pendant l'attente (n° 28). */
+  oublierManque(): void {
+    this.manque = null;
     this.#d.change();
   }
 
@@ -421,17 +592,20 @@ export class Appel {
     this.#d.sonnerie?.(mode);
   }
 
-  /** Raccroche : les autres continuent sans nous. */
-  quitter(): void {
+  /** Raccroche : les autres continuent sans nous. `gratuit` : fin de notre appel gratuit (les autres le lisent). */
+  quitter(gratuit = false): void {
     if (!this.#dans) return;
     for (const annuler of this.#minuteurs.splice(0)) annuler();
     this.finProche = false;
     this.debut = null;
     this.finGratuite = null;
+    this.#gratuitAttendu = false;
+    this.#offresTot.clear();
     this.#tot.clear();
     this.#file = [];
-    if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id) });
+    if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id), ...(gratuit ? { gratuit: true } : {}) });
     this.#dans = false;
+    this.#majSeul();
     for (const s of [...this.appeles.keys()]) this.#appele(s, null);
     for (const s of [...this.#paires.keys()]) this.#fermer(s);
     this.#lacher();
@@ -460,6 +634,8 @@ export class Appel {
     if (!this.#local) return;
     this.micro = !this.micro;
     for (const t of this.#local.getAudioTracks()) t.enabled = this.micro;
+    // Les autres le voient aussitôt (APPELS-4).
+    this.#annoncer(true);
     this.#d.change();
   }
 
@@ -555,31 +731,50 @@ export class Appel {
 
   // --- Événements du salon --------------------------------------------------------------------------
 
-  /** Un siège a quitté le salon ou en a été exclu : sa connexion est fermée aussitôt. */
-  parti(siege: number): void {
+  /**
+   * Un siège a quitté le salon ou en a été exclu : sa connexion est fermée aussitôt. `gratuit` :
+   * il est parti parce que son appel gratuit était fini (APPELS-10).
+   */
+  parti(siege: number, gratuit = false): void {
     if (this.sonnerie?.de === siege) {
       // Celui qui nous appelait a raccroché : la sonnerie s'arrête.
       this.#arreterSonnerie();
       this.#d.change();
     }
+    if (this.manque?.de === siege) this.manque = null;
+    this.#offresTot.delete(siege);
     const etait = this.#presents.delete(siege);
     if (!etait && !this.#paires.has(siege)) return;
-    if (etait && this.#dans) this.#d.annonce?.("depart");
+    if (etait && this.#dans) {
+      this.#d.annonce?.("depart");
+      this.#noterDepart(siege, gratuit);
+    }
     this.#fermer(siege);
+    this.#majSeul();
     this.#finSiVide();
     this.#d.change();
+  }
+
+  /** Départ montré quelques secondes dans l'écran d'appel (APPELS-10). */
+  #noterDepart(siege: number, gratuit: boolean): void {
+    const d: Depart = { siege, gratuit };
+    this.departs = [...this.departs.filter((x) => x.siege !== siege), d];
+    this.#d.plusTard(REPONSE_VUE_MS, () => {
+      this.departs = this.departs.filter((x) => x !== d);
+      this.#d.change();
+    });
   }
 
   /** Message d'appel déchiffré, venu du siège `siege` (authentifié par MLS). */
   recu(siege: number, m: MessageAppel): void {
     if (siege === this.#d.moi) return;
     const id = hex(m.appel);
-    if (m.k === "appel_present") return this.#present(siege, id, m.video);
+    if (m.k === "appel_present") return this.#present(siege, id, m.video, m.muet === true);
     if (m.k === "appel_sonne") return this.#sonne(siege, id, m.video, m.pour);
     if (id !== this.#id) return;
-    if (m.k === "appel_fin") return this.parti(siege);
+    if (m.k === "appel_fin") return this.parti(siege, m.gratuit === true);
     if (m.k === "appel_refus") {
-      if (this.#dans && this.appeles.get(siege) === "sonne") this.#appele(siege, "refus");
+      if (this.#dans && this.appeles.get(siege) === "sonne") this.#appele(siege, m.attente === true ? "attente" : "refus");
       return;
     }
     if (!this.#dans || m.pour !== this.#d.moi || !this.#presents.has(siege)) return;
@@ -601,16 +796,33 @@ export class Appel {
       const p = this.#paires.get(siege);
       if (p && (p.lien === "lie" || this.#d.maintenant() - p.debut < OFFRE_INTERVALLE_MS)) return;
       if (!offreSaine(sdp)) return;
+      // Appelant gratuit encore sans identifiants : l'offre attend qu'ils arrivent (n° 8).
+      if (!this.#relais) {
+        if (siege < this.#d.moi) this.#offresTot.set(siege, sdp);
+        return;
+      }
       void this.#repondre(siege, sdp);
     }
     else void this.#reponse(siege, sdp);
   }
 
-  /** Sonnerie reçue : seulement si elle nous vise, pour l'appel connu, et hors de l'appel. */
+  /**
+   * Sonnerie reçue : seulement si elle nous vise, pour l'appel connu, et hors de l'appel. En
+   * attente des appels gratuits (sans pass sur l'appareil) : ni sonnerie ni vibration, refus
+   * envoyé tout seul (l'appelant lit « ne peut pas rejoindre pour le moment ») et une ligne
+   * discrète (n° 28).
+   */
   #sonne(siege: number, id: string, video: boolean, pour: number[]): void {
     if (!pour.includes(this.#d.moi) || this.#dans || this.#entree) return;
     if (this.#id === null) this.#adopter(id);
     if (id !== this.#id) return;
+    if (!this.offre && this.temps().attente > 0) {
+      this.#mettre({ k: "appel_refus", appel: deHex(id), attente: true });
+      this.manque = { de: siege, video };
+      this.#veiller();
+      this.#d.change();
+      return;
+    }
     this.#finSonnerie?.();
     this.sonnerie = { de: siege, video };
     this.#finSonnerie = this.#d.plusTard(SONNERIE_MS, () => {
@@ -623,7 +835,7 @@ export class Appel {
     this.#d.change();
   }
 
-  #present(siege: number, id: string, video: boolean): void {
+  #present(siege: number, id: string, video: boolean, muet = false): void {
     if (this.#id === null) this.#adopter(id);
     else if (id !== this.#id) {
       // Deux appels lancés en même temps : le plus petit identifiant l'emporte. Seulement tant
@@ -639,14 +851,18 @@ export class Appel {
       if (this.#dans) this.#annoncer(true);
     }
     const avant = this.#presents.get(siege);
-    this.#presents.set(siege, { vu: this.#d.maintenant(), video, essais: avant?.essais ?? 0 });
+    this.#presents.set(siege, { vu: this.#d.maintenant(), video, muet, essais: avant?.essais ?? 0 });
     if (this.appeles.has(siege)) this.#appele(siege, null);
     if (this.#dans) {
       // Un nouveau venu ne sait pas encore qui est là : on se redit aussitôt.
       if (!avant) {
         this.#annoncer(false);
         this.#d.annonce?.("arrivee");
+        this.departs = this.departs.filter((x) => x.siege !== siege);
       }
+      this.#majSeul();
+      // Appelant gratuit : quelqu'un a décroché, nos identifiants maintenant (n° 8).
+      if (this.#gratuitAttendu) void this.#relaisAuDecroche();
       if (!this.#paires.has(siege) && this.#d.moi < siege && this.#paires.size < APPEL_MAX - 1) void this.#offrir(siege);
     }
     this.#veiller();
@@ -878,7 +1094,7 @@ export class Appel {
     // Une présence en file suffit : la plus récente remplace l'ancienne, en tête de file (elle
     // dit que nous sommes là : jamais retardée derrière la signalisation).
     this.#file = this.#file.filter((f) => f.m.k !== "appel_present");
-    this.#file.unshift({ m: { k: "appel_present", appel: deHex(this.#id), video: this.camera }, depuis: t });
+    this.#file.unshift({ m: { k: "appel_present", appel: deHex(this.#id), video: this.camera, ...(this.micro ? {} : { muet: true }) }, depuis: t });
     this.#pousser();
   }
 
@@ -893,10 +1109,14 @@ export class Appel {
         if (t - p.vu > PRESENCE_PERDUE_MS) {
           this.#presents.delete(s);
           this.#fermer(s);
-          if (this.#dans) this.#d.annonce?.("depart");
+          if (this.#dans) {
+            this.#d.annonce?.("depart");
+            this.#noterDepart(s, false);
+          }
           change = true;
-        }
+        } else if (t - p.vu > PRESENCE_DOUTE_MS) change = true; // montré « connexion perdue »
       }
+      if (change) this.#majSeul();
       if (this.#dans && t - this.#dernierePresence >= PRESENCE_MS) this.#annoncer(true);
       this.#finSiVide();
       if (change) this.#d.change();

@@ -13,9 +13,9 @@ import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EvClient, type Fin } from "./client";
 import { Conversation, oublierDecoupes, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
-import { offresAppel, relaisAppel } from "./appel-offre";
+import { droitAppel, offresAppel, relaisGratuit } from "./appel-offre";
 import { signalAppel, sonnerieAppel } from "./sons";
-import { jetonAppel } from "../paiement/appel";
+import { lotJetonsAcces } from "../paiement/appel";
 import { AFFICHE_MAX, PHOTO_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
 import { sorteDe, typeAffichage } from "./affichage";
 import { FileEnvois, voieDe } from "./envois.svelte";
@@ -32,7 +32,7 @@ import { b64u } from "../engine/pure";
 import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
-import { finSilence } from "./son";
+import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
 import { createZip, zipName, ZIP_BLOB_MAX_SMALL } from "../zip/store-zip";
 import { cleMembreLocal, indexMembre } from "../engine/index";
@@ -723,11 +723,13 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
       if (s !== x) return;
       vue.offrePayante = l.length > 0;
       if (e.appels) vue.offreAppel = l.length > 0;
+      if (x.appel) x.appel.offre = vue.offreAppel;
     })
     .catch(() => undefined);
   x.appel?.fermer();
   x.appel = nouvelAppel(x, c);
   x.appel.direct = vue.appelDirect;
+  x.appel.offre = vue.offreAppel;
   x.stop.push(c.ecouter((ev) => surEvenement(x, ev)));
   x.arretAlerte?.();
   const minuterie = setInterval(() => alerteFin(x), 1000);
@@ -769,6 +771,15 @@ export async function lancerAppel(video: boolean, pour: number[] = []): Promise<
 // au lieu de laisser les autres attendre 40 s qu'on soit compté absent.
 if (typeof addEventListener === "function") addEventListener("pagehide", () => s?.appel?.quitter());
 
+// Recharger ou fermer l'onglet pendant un appel : le navigateur demande confirmation (décision du
+// propriétaire du 6 décembre, campagne d'essais n° 9, APPELS-19). Seulement dans l'appel.
+if (typeof addEventListener === "function")
+  addEventListener("beforeunload", (e) => {
+    const etat = s?.appel?.etat;
+    if (etat !== "dans" && etat !== "entree") return;
+    e.preventDefault();
+  });
+
 /** Appels directs (Plus et Pro) : bascule ; vaut pour le prochain appel, pas pour celui en cours. */
 export function basculerAppelDirect(): void {
   vue.appelDirect = !vue.appelDirect;
@@ -782,7 +793,12 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
   return new Appel({
     moi: c.siege,
     envoyer: (m) => x.client?.appel(m) ?? false,
-    relais: () => relaisAppel((o) => api.relaisAppel(net(), c.jeton, o)),
+    droit: () =>
+      droitAppel(
+        (o) => api.relaisAppel(net(), c.jeton, o),
+        () => api.sondeAppel(net(), c.jeton),
+      ),
+    relaisGratuit: () => relaisGratuit((o) => api.relaisAppel(net(), c.jeton, o)),
     media: (o) =>
       navigator.mediaDevices.getUserMedia({
         audio: o.audio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
@@ -799,7 +815,8 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     },
     change: () => vue.rev++,
     annonce: (a) => signalAppel(a),
-    sonnerie: (m) => sonnerieAppel(m),
+    // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11).
+    sonnerie: (m) => sonnerieAppel(m === "entrant" && enSilence(vue.silence, Date.now()) ? null : m),
   });
 }
 
@@ -815,8 +832,13 @@ function surEvenement(x: Session, ev: EvClient): void {
       for (const a of ev.annonces) if (a.derniereMin > 0) conv.presenceDe(a.siege, { enLigne: false, derniereMin: a.derniereMin });
       break;
     case "arrivee":
+      conv.arrivee(ev.siege);
+      break;
     case "reprise":
       conv.arrivee(ev.siege);
+      // Place reprise depuis un autre onglet ou appareil : l'ancienne connexion est fermée, son
+      // appel aussi ; on ne l'attend pas 40 s en « connexion perdue » (APPELS-21).
+      x.appel?.parti(ev.siege);
       break;
     case "depart":
       conv.depart(ev.siege);
@@ -1890,7 +1912,7 @@ export async function renouveler(h: Duree): Promise<string | null> {
       return e.code;
     }
   }
-  const lot = await jetonAppel().catch(() => null);
+  const lot = await lotJetonsAcces().catch(() => null);
   if (lot === null) {
     j.fill(0);
     return "offre_requise";

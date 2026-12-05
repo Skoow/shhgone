@@ -212,21 +212,38 @@ const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\
 
 /**
  * POST /api/rooms/call : identifiants du relais pour ce membre (conception des appels §5.1).
- * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonsAnonymes` (D42-97 : 10 jetons,
- * Privacy Pass ; le premier dans « Authorization: PrivateToken », les autres dans le champ
- * « jetons » du corps ; jamais un pass ni un compte) ; 402 offre_requise sans droit ni jeton. `gratuit` : fenêtre d'appel gratuit du salon (2 min) ; 429 appel_attente (retryS)
- * pendant les 30 min qui suivent. 404 : pas d'appels sur ce serveur ; 429 limit : trop de demandes.
+ * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonAnonyme` (UN jeton d'appel,
+ * Privacy Pass, dans « Authorization: PrivateToken » ; campagne d'essais n° 30 ; jamais un pass
+ * ni un compte) ; 402 offre_requise sans droit ni jeton. `gratuit` : fenêtre d'appel gratuit du
+ * salon (2 min, ouverte par la première de ces demandes : celle de qui décroche) ; 429
+ * appel_attente pendant les 30 min qui suivent, appel_se_termine moins de 10 s avant sa fin
+ * (retryS). 404 : pas d'appels sur ce serveur ; 429 limit : trop de demandes (retryS).
  */
-export async function relaisAppel(n: Net, jeton: string, o: { jetonsAnonymes?: readonly string[]; gratuit?: boolean } = {}): Promise<Relais> {
+export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: string; gratuit?: boolean } = {}): Promise<Relais> {
   const h: Record<string, string> = { "X-Shh-Membre": jeton };
   const body: Obj = o.gratuit ? { gratuit: true } : {};
-  if (o.jetonsAnonymes !== undefined && !o.gratuit) jetonsAcces(h, body, o.jetonsAnonymes);
+  if (o.jetonAnonyme !== undefined && !o.gratuit) {
+    if (!/^[A-Za-z0-9_-]{472}$/.test(o.jetonAnonyme)) throw new Error("jeton_invalide");
+    h.Authorization = `PrivateToken token=${o.jetonAnonyme}`;
+  }
   const r = await appel(n, "POST", "/call", h, body);
   const { urls, username, credential, gratuit } = r;
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 4 || !urls.every((u) => typeof u === "string" && URL_RELAIS.test(u))) throw invalide();
   if (typeof username !== "string" || !/^[0-9]{1,12}:[0-9a-f]{32}$/.test(username) || typeof credential !== "string" || !/^[A-Za-z0-9+/]{27}=$/.test(credential)) throw invalide();
   if (typeof gratuit !== "boolean") throw invalide();
   return { urls: urls as string[], username, credential, ttlS: entier(r, "ttl_s"), gratuit, attenteS: entier(r, "attente_s") };
+}
+
+/**
+ * POST /api/rooms/call {"gratuit":true,"sonde":true} (campagne d'essais n° 8) : un appel gratuit
+ * est-il possible maintenant ? Rien n'est ouvert ni donné : l'appelant gratuit fait sonner sans
+ * identifiants, et la fenêtre de 2 min part au premier décroché. `ttlS` : durée possible ; mêmes
+ * refus que relaisAppel en gratuit.
+ */
+export async function sondeAppel(n: Net, jeton: string): Promise<{ gratuit: boolean; ttlS: number }> {
+  const r = await appel(n, "POST", "/call", { "X-Shh-Membre": jeton }, { gratuit: true, sonde: true });
+  if (typeof r.gratuit !== "boolean") throw invalide();
+  return { gratuit: r.gratuit, ttlS: entier(r, "ttl_s") };
 }
 
 /** POST /api/rooms/report : « Quitter et signaler » (le membre part comme par un 0x03). */
@@ -236,7 +253,7 @@ export async function signaler(n: Net, jeton: string, categorie?: number): Promi
 
 export type Preuve = { altcha: string; hp: ""; shown_at: string };
 
-/** Lot de jetons d'un appel ou d'un renouvellement (D42-97 : JETONS_ACCES, paiement.JetonsAcces du serveur). */
+/** Lot de jetons d'un renouvellement (D42-97 : JETONS_ACCES, paiement.JetonsAcces du serveur ; plus pour les appels). */
 const JETONS_ACCES = 10;
 
 /**

@@ -16,9 +16,14 @@ export const SON_INTERVALLE_MS = 2000;
  */
 export function doitSonner(o: { n: number; silence: number; maintenant: number; dernier: number; visible: boolean; enBas: boolean; mention?: boolean }): boolean {
   if (o.n <= 0) return false;
-  if (!o.mention && (o.silence === SILENCE_TOUJOURS || o.silence > o.maintenant)) return false;
+  if (!o.mention && enSilence(o.silence, o.maintenant)) return false;
   if (o.visible && o.enBas) return false;
   return o.maintenant - o.dernier >= SON_INTERVALLE_MS;
+}
+
+/** Mode silencieux actif à cet instant (toujours, ou jusqu'à l'échéance) : ni son ni vibration, appels compris (APPELS-11). */
+export function enSilence(silence: number, maintenant: number): boolean {
+  return silence === SILENCE_TOUJOURS || silence > maintenant;
 }
 
 /** Échéance du silence choisi : « toujours », 1 h ou 8 h. */

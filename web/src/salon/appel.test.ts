@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatAdmis, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatAdmis, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -121,6 +121,14 @@ class Monde {
   muets = new Set<number>();
   locaux = new Map<number, FauxFlux[]>();
   ids = new Map<number, number>();
+  /** Sièges qui ont demandé des identifiants gratuits, dans l'ordre (la fenêtre part au premier décroché, n° 8). */
+  demandesGratuites: number[] = [];
+  /** Plafond du jour atteint (n° 30) : secondes jusqu'à minuit rendues par droit(). */
+  limiteJour = new Map<number, number>();
+
+  identifiants(gratuit: boolean) {
+    return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS, gratuit, attenteS: gratuit ? this.attenteS : 0 };
+  }
 
   membre(siege: number): Appel {
     const d: DepsAppel = {
@@ -132,11 +140,17 @@ class Monde {
         for (const [s, a] of this.appels) if (s !== siege) a.recu(siege, m);
         return true;
       },
-      relais: async () => {
+      // Droit : payant (identifiants tout de suite) ou gratuit (sonde : rien d'ouvert).
+      droit: async () => {
         if (this.enAttente.has(siege)) throw new AttenteAppel(this.attenteS);
         if (this.refuseRelais.has(siege)) throw new Error("reseau");
-        const g = this.gratuits.has(siege);
-        return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS, gratuit: g, attenteS: g ? this.attenteS : 0 };
+        if (this.gratuits.has(siege)) return { relais: null, ttlS: this.ttlS, limiteJour: this.limiteJour.get(siege) ?? null };
+        return { relais: this.identifiants(false), ttlS: 0, limiteJour: null };
+      },
+      relaisGratuit: async () => {
+        this.demandesGratuites.push(siege);
+        if (this.enAttente.has(siege)) throw new AttenteAppel(this.attenteS);
+        return this.identifiants(true);
       },
       media: async (o) => {
         if (this.refuseMedia.has(siege)) throw new Error("NotAllowedError");
@@ -455,7 +469,8 @@ describe("cas limites", () => {
     w.refuseRelais.add(0);
     await a.rejoindre(true);
     expect([a.etat, a.erreur]).toEqual(["aucun", "relais"]);
-    expect(w.locaux.get(0)![0]!.getTracks().every((p) => p.arretee)).toBe(true);
+    // Droit demandé avant le média (APPELS-3) : ni micro ni caméra pour un appel refusé.
+    expect(w.locaux.size).toBe(0);
     expect(w.envoyes).toEqual([]);
   });
 
@@ -469,10 +484,10 @@ describe("cas limites", () => {
     const b = w.membre(1);
     await b.rejoindre(false);
     await a.rejoindre(false);
-    expect(a.temps()).toEqual({ duree: 0, reste: 120, attente: 32 * 60 });
+    expect(a.temps()).toEqual({ duree: 0, reste: 120, attente: 32 * 60, seul: null, limite: 0 });
     expect(w.annonces).toEqual([{ de: 1, a: "arrivee" }]);
     await w.avancer(116_000);
-    expect(a.temps()).toEqual({ duree: 116, reste: 4, attente: 32 * 60 - 116 });
+    expect(a.temps()).toEqual({ duree: 116, reste: 4, attente: 32 * 60 - 116, seul: null, limite: 0 });
     expect(w.annonces.filter((x) => x.de === 0)).toEqual([]);
     await w.avancer(1_000);
     expect(w.annonces.filter((x) => x.de === 0)).toEqual([{ de: 0, a: "fin" }]);
@@ -481,10 +496,11 @@ describe("cas limites", () => {
     expect([a.etat, a.erreur]).toEqual(["sonne", "gratuit"]);
     expect(w.annonces.filter((x) => x.de === 0)).toEqual([{ de: 0, a: "fin" }, { de: 0, a: "gratuit" }]);
     expect(w.annonces.filter((x) => x.de === 1)).toEqual([{ de: 1, a: "arrivee" }, { de: 1, a: "depart" }]);
-    expect(a.temps()).toEqual({ duree: null, reste: null, attente: 30 * 60 });
+    expect(a.temps()).toEqual({ duree: null, reste: null, attente: 30 * 60, seul: null, limite: 0 });
     expect(w.locaux.get(0)![0]!.getTracks().every((p) => p.arretee)).toBe(true);
-    // L'autre (payant) reste dans l'appel et entend le départ.
+    // L'autre (payant) reste dans l'appel, entend le départ et lit pourquoi (APPELS-10).
     expect([b.etat, b.participants]).toEqual(["dans", []]);
+    expect(b.departs).toEqual([{ siege: 0, gratuit: true }]);
     // Raccroché avant la fin : ni bips ni message.
     const c = new Monde();
     c.gratuits.add(0);
@@ -493,6 +509,8 @@ describe("cas limites", () => {
     m.quitter();
     await c.avancer(10 * 60_000);
     expect([m.erreur, c.annonces]).toEqual([null, []]);
+    // Seul et sans réponse : la fenêtre gratuite n'a jamais été ouverte (n° 8).
+    expect([c.demandesGratuites, m.temps().attente]).toEqual([[], 0]);
   });
 
   it("appel gratuit refusé pendant l'attente : erreur « attente », rien ne reste allumé ni n'est envoyé", async () => {
@@ -502,7 +520,7 @@ describe("cas limites", () => {
     const a = w.membre(0);
     await a.rejoindre(true);
     expect([a.etat, a.erreur, a.temps().attente]).toEqual(["aucun", "attente", 600]);
-    expect(w.locaux.get(0)![0]!.getTracks().every((p) => p.arretee)).toBe(true);
+    expect(w.locaux.size).toBe(0);
     expect(w.envoyes).toEqual([]);
     await w.avancer(599_500);
     expect(a.temps().attente).toBe(1);
@@ -578,14 +596,19 @@ describe("cas limites", () => {
     expect(w.pcs.get(0)!.find((p) => !p.fermee && p !== versB)).toBeDefined();
   });
 
-  it("appel complet à 6 : le septième est refusé sans rien allumer", async () => {
+  it("appel complet à 6, l'arrivant compris (APPELS-7) : le sixième entre, le septième est refusé sans rien allumer", async () => {
     const w = new Monde();
     const a = w.membre(9);
     const id = new Uint8Array(16).fill(1);
-    for (let s = 0; s < APPEL_MAX - 1; s++) a.recu(s, { k: "appel_present", appel: id, video: false });
+    for (let s = 0; s < APPEL_MAX; s++) a.recu(s, { k: "appel_present", appel: id, video: false });
     await a.rejoindre(true);
     expect([a.etat, a.erreur]).toEqual(["sonne", "complet"]);
     expect(w.locaux.size).toBe(0);
+    const v = new Monde();
+    const f = v.membre(9);
+    for (let s = 0; s < APPEL_MAX - 1; s++) f.recu(s, { k: "appel_present", appel: id, video: false });
+    await f.rejoindre(false);
+    expect([f.etat, f.erreur, f.places]).toEqual(["dans", null, 0]);
   });
 
   it("connexion perdue : le plus petit siège propose de nouveau, trois fois vite, puis au rythme des présences", async () => {
@@ -782,5 +805,123 @@ describe("sonnerie (D42-67)", () => {
     await a.rejoindre(false);
     b.recu(0, { k: "appel_sonne", appel: new Uint8Array(16).fill(7), video: false, pour: [1] });
     expect(b.sonnerie).toBe(null);
+  });
+});
+
+// Campagne d'essais du 6 décembre (décisions du propriétaire n° 8, 11, 28, 29, 30).
+describe("campagne d'essais : appels", () => {
+  it("appelant gratuit : sonne sans identifiants ; la fenêtre part au premier décroché (n° 8)", async () => {
+    const w = new Monde();
+    w.ttlS = 120;
+    w.gratuits.add(0);
+    w.gratuits.add(1);
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false, [1]);
+    expect([a.etat, b.sonnerie]).toEqual(["dans", { de: 0, video: false }]);
+    await w.avancer(20_000);
+    // Personne n'a décroché : rien demandé au serveur, aucune connexion, aucun décompte.
+    expect([w.demandesGratuites, w.pcs.size, a.temps().reste]).toEqual([[], 0, null]);
+    await b.decrocher();
+    await w.avancer(1_000);
+    // Qui décroche ouvre la fenêtre, puis l'appelant prend ses identifiants et propose.
+    expect(w.demandesGratuites).toEqual([1, 0]);
+    expect(a.finGratuite).not.toBe(null);
+    expect(w.pc(0).localDescription?.type).toBe("offer");
+    expect(w.pc(1).remoteDescription?.type).toBe("offer");
+  });
+
+  it("appelant gratuit au plus grand siège : l'offre reçue avant ses identifiants est rejouée", async () => {
+    const w = new Monde();
+    w.gratuits.add(2);
+    const a = w.membre(2);
+    const b = w.membre(1);
+    await a.rejoindre(false, [1]);
+    await b.decrocher();
+    await w.avancer(2_000);
+    expect(w.demandesGratuites).toEqual([2]);
+    expect(w.pc(1).localDescription?.type).toBe("offer");
+    expect(w.pc(2).localDescription?.type).toBe("answer");
+  });
+
+  it("plafond du jour des salons avec appels (n° 30) : retenu pour l'écran, l'appel continue en gratuit", async () => {
+    const w = new Monde();
+    w.gratuits.add(0);
+    w.limiteJour.set(0, 3_600);
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    expect([a.etat, a.limiteJour]).toEqual(["dans", w.t + 3_600_000]);
+  });
+
+  it("seul dans l'appel : décompte d'une minute, puis raccroché (n° 29) ; arrêté si quelqu'un arrive", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    expect(a.temps().seul).toBe(SEUL_MS / 1000);
+    await w.avancer(SEUL_MS - 1_000);
+    expect([a.etat, a.temps().seul]).toEqual(["dans", 1]);
+    await w.avancer(1_000);
+    expect([a.etat, a.erreur]).toEqual(["aucun", "seul"]);
+    const v = new Monde();
+    const c = v.membre(0);
+    const d = v.membre(1);
+    await c.rejoindre(false);
+    await v.avancer(30_000);
+    await d.rejoindre(false);
+    expect(c.temps().seul).toBe(null);
+    await v.avancer(SEUL_MS);
+    expect(c.etat).toBe("dans");
+  });
+
+  it("ne fait sonner que les places restantes (n° 28)", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    const id = (w.envoyes.find((e) => e.m.k === "appel_present")!.m as { appel: Uint8Array }).appel;
+    for (let s = 1; s <= 4; s++) a.recu(s, { k: "appel_present", appel: id, video: false });
+    expect(a.places).toBe(1);
+    a.sonner([5, 6, 7]);
+    expect([...a.appeles.keys()]).toEqual([5]);
+    a.sonner([6]);
+    expect([...a.appeles.keys()]).toEqual([5]);
+  });
+
+  it("membre en attente des appels gratuits : ni sonnerie ni son, refus tout seul, « ne peut pas rejoindre » chez l'appelant (n° 28)", async () => {
+    const w = new Monde();
+    w.gratuits.add(1);
+    w.enAttente.add(1);
+    w.attenteS = 600;
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await b.rejoindre(false);
+    expect(b.erreur).toBe("attente");
+    await a.rejoindre(false, [1]);
+    expect([b.sonnerie, b.manque, a.appeles.get(1)]).toEqual([null, { de: 0, video: false }, "attente"]);
+    expect(w.sons.filter((x) => x.de === 1)).toEqual([]);
+    // Avec un pass sur l'appareil, l'attente ne s'applique pas : ça sonne.
+    const v = new Monde();
+    v.enAttente.add(1);
+    const c = v.membre(0);
+    const d = v.membre(1);
+    await d.rejoindre(false);
+    d.offre = true;
+    await c.rejoindre(false, [1]);
+    expect(d.sonnerie).toEqual({ de: 0, video: false });
+  });
+
+  it("micro coupé : les autres le voient (APPELS-4)", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(2_000);
+    expect(b.participants[0]?.muet).toBe(false);
+    a.basculerMicro();
+    await w.avancer(1_000);
+    expect(b.participants[0]?.muet).toBe(true);
+    a.basculerMicro();
+    await w.avancer(1_000);
+    expect(b.participants[0]?.muet).toBe(false);
   });
 });

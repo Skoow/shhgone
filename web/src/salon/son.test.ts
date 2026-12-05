@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doitSonner, finSilence, SILENCE_TOUJOURS } from "./son";
+import { doitSonner, enSilence, finSilence, SILENCE_TOUJOURS } from "./son";
 
 const base = { n: 1, silence: 0, maintenant: 100_000, dernier: 0, visible: false, enBas: false };
 
@@ -31,5 +31,11 @@ describe("son de nouveau message (v3 §14.4)", () => {
     expect(doitSonner({ ...base, silence: finSilence(8, base.maintenant), mention: true })).toBe(true);
     expect(doitSonner({ ...base, silence: SILENCE_TOUJOURS, mention: true, visible: true, enBas: true })).toBe(false);
     expect(doitSonner({ ...base, silence: SILENCE_TOUJOURS, mention: true, dernier: base.maintenant - 1000 })).toBe(false);
+  });
+  it("enSilence : toujours, ou avant l'échéance seulement (sonnerie d'appel comprise)", () => {
+    expect(enSilence(SILENCE_TOUJOURS, 5)).toBe(true);
+    expect(enSilence(0, 5)).toBe(false);
+    expect(enSilence(10, 5)).toBe(true);
+    expect(enSilence(10, 10)).toBe(false);
   });
 });
