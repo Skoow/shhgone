@@ -160,11 +160,12 @@ func TestCreerSalonHTTP(t *testing.T) {
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(body)})
 	// 10:02:03 + 1 h = 11:02:03, arrondi au quart d'heure : 11:15:00, soit 4 377 s.
 	expect(t, w, 201, `{"expires_in_s":3477}`)
-	// Meta : exactement expires_in_s, salt (celui envoyé), kdf_ops, kdf_mem.
+	// Meta : exactement expires_in_s, salt (celui envoyé), kdf_ops, kdf_mem, et (6 décembre)
+	// max_members, full, antirobot.
 	mw := e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)})
 	expect(t, mw, 200, "")
 	m := jsonOf(t, mw)
-	if got := clesDe(m); !reflect.DeepEqual(got, []string{"expires_in_s", "kdf_mem", "kdf_ops", "salt"}) {
+	if got := clesDe(m); !reflect.DeepEqual(got, []string{"antirobot", "expires_in_s", "full", "kdf_mem", "kdf_ops", "max_members", "salt"}) {
 		t.Fatalf("clés de meta : %v", got)
 	}
 	if m["salt"] != body["salt"] || m["kdf_ops"] != 3.0 || m["kdf_mem"] != 67108864.0 || m["expires_in_s"] != 3477.0 {
@@ -532,6 +533,8 @@ func TestFailSalon(t *testing.T) {
 		// Journal des annonces saturé : définitif pour ce salon (aucun délai utile).
 		{salon.ErrLimit, 409, `{"error":"full"}`, ""},
 		{salon.ErrBusy, 503, `{"error":"busy","retry_after_s":5}`, "5"},
+		// Plus de place pour un salon (ROBUSTESSE-6) : 507 plein, sans délai annoncé.
+		{salon.ErrSansPlace, 507, `{"error":"plein"}`, ""},
 		{salon.ErrBadRequest, 400, badRequest, ""},
 		{salon.ErrConflict, 400, badRequest, ""},
 		{errBadRequest, 400, badRequest, ""},

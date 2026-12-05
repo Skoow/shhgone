@@ -494,6 +494,9 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
+	if partages+salons+reserveCreation > share.StorageLimit(m.cfg.StorageMax, true) {
+		return 0, ErrSansPlace // même un nouveau venu n'aurait pas la place : rien ne passera
+	}
 	if partages+salons+reserveCreation > share.StorageLimit(m.cfg.StorageMax, nouveau) {
 		return 0, ErrBusy
 	}
@@ -545,6 +548,19 @@ func (m *Manager) palierCreationLocked(r CreerReq) (Palier, error) {
 		return Palier{}, &PalierDepasse{p}
 	}
 	return p, nil
+}
+
+// VerifierPalier : contrôle du palier du compte AVANT la preuve anti-robot (ROBUSTESSE-3,
+// 6 décembre) : une création que le palier refusera (salons ouverts à la fois, places, durée)
+// est refusée tout de suite (*PalierDepasse, 409), sans faire calculer ni consommer la preuve.
+// Creer refait le même contrôle sous createMu (deux créations simultanées) : celui-ci n'est
+// qu'un refus précoce. Sans compte (r.Compte nil) : rien.
+func (m *Manager) VerifierPalier(r CreerReq) error {
+	if r.Compte == nil {
+		return nil
+	}
+	_, err := m.palierCreationLocked(r)
+	return err
 }
 
 // SalonsDuCompte : salons vivants (ni échus, ni détruits) créés par le compte h.

@@ -264,7 +264,9 @@ func TestDisquePlein(t *testing.T) {
 			s2.conv.Taille() != taille2 {
 			t.Fatalf("autre salon : %x", l2.brut(len(l)-1))
 		}
-		if _, err := b.m.Creer(reqValide(nouvellesCles())); !errors.Is(err, ErrBusy) {
+		// Disque plein : plus de place même pour un nouveau venu (ROBUSTESSE-6) ; ou réserve des
+		// nouveaux venus atteinte : occupé.
+		if _, err := b.m.Creer(reqValide(nouvellesCles())); !errors.Is(err, ErrBusy) && !errors.Is(err, ErrSansPlace) {
 			t.Fatal("Creer :", err)
 		}
 		partages.Store(0)

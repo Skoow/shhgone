@@ -282,7 +282,8 @@ func TestCreerMax(t *testing.T) {
 	}
 }
 
-// Usage total + 2 Gio > StorageMax → ErrBusy ; erreur de l'usage des partages → refus.
+// Usage total + 2 Gio > StorageMax → ErrSansPlace (même pour un nouveau venu : ROBUSTESSE-6,
+// 6 décembre, 507 plein et non plus 503 busy) ; erreur de l'usage des partages → refus.
 func TestCreerStockage(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	used := int64(200<<30 - 2<<30)
@@ -292,7 +293,7 @@ func TestCreerStockage(t *testing.T) {
 		t.Fatal("pile à la limite :", err)
 	}
 	used++
-	if _, err := b.m.Creer(reqValide(nouvellesCles())); !errors.Is(err, ErrBusy) {
+	if _, err := b.m.Creer(reqValide(nouvellesCles())); !errors.Is(err, ErrSansPlace) {
 		t.Fatal("un octet de trop :", err)
 	}
 	used, errUsage = 0, errors.New("usage illisible")

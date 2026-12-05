@@ -230,4 +230,12 @@ func TestAuditSalonOffreForgee(t *testing.T) {
 			t.Fatal("2e salon ouvert avec un en-tête forgé :", h, code, body)
 		}
 	}
+	// ROBUSTESSE-3 (6 décembre) : palier atteint dit avant la preuve anti-robot (aucune preuve
+	// jointe : 409 palier, pas 400).
+	h := newKeys().createHdr()
+	h["X-Shh-Session"] = in2.session
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remoteB, body: mustJSON(newKeys().salonBody(4, "", ""))})
+	if w.Code != 409 || w.Body.String() != gratuit {
+		t.Fatal("palier avant l'anti-robot :", w.Code, w.Body.String())
+	}
 }

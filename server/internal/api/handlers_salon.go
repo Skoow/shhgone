@@ -110,6 +110,8 @@ func failSalon(w http.ResponseWriter, err error) {
 		writeLimit(w, at.Retry)
 	case errors.Is(err, salon.ErrBusy):
 		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
+	case errors.Is(err, salon.ErrSansPlace):
+		writeErr(w, http.StatusInsufficientStorage, "plein")
 	case errors.Is(err, salon.ErrBadRequest), errors.Is(err, salon.ErrConflict), errors.Is(err, errBadRequest),
 		errors.Is(err, captcha.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, "bad_request")
@@ -188,6 +190,11 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		offre = l.Offre
+		// Palier déjà atteint : refusé avant la preuve anti-robot (ROBUSTESSE-3).
+		if err := a.m.VerifierPalier(req); err != nil {
+			failSalon(w, err)
+			return
+		}
 	}
 	if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 		failSalon(w, err)
@@ -218,7 +225,7 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, salon.ErrConflict):
 			a.cap.RecordCreate(ip)
-		case errors.Is(err, salon.ErrBusy), errors.As(err, &at), errors.As(err, &pd),
+		case errors.Is(err, salon.ErrBusy), errors.Is(err, salon.ErrSansPlace), errors.As(err, &at), errors.As(err, &pd),
 			errors.Is(err, compte.ErrSession):
 			rendre()
 		}

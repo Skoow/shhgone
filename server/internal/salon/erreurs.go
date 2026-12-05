@@ -16,6 +16,9 @@ var (
 	ErrFull = errors.New("salon: complet")
 	// ErrBusy : SHH_SALONS_MAX atteint, ou place disque insuffisante pour un nouveau salon.
 	ErrBusy = errors.New("salon: service occupé")
+	// ErrSansPlace : place disque insuffisante pour un nouveau salon, même pour un nouveau venu
+	// (ROBUSTESSE-6, 6 décembre) : 507 plein, pas « très demandé » (aucune fin prévisible).
+	ErrSansPlace = errors.New("salon: plus de place")
 	// ErrBadRequest : valeur hors des bornes de la spécification.
 	ErrBadRequest = errors.New("salon: requête invalide")
 	// ErrConflict : access_v ou manage_v déjà pris.
