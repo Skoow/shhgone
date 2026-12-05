@@ -31,6 +31,7 @@
   import TextField from "../../ui/TextField.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
+  import CoffreRecule from "./CoffreRecule.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import { annulee, erreur } from "./erreurs";
@@ -175,7 +176,8 @@
 {:else}
 <Cadre forme="panneaux" titre={t("account.login.title")}>
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
-  {#if bandeau}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
+  {#if bandeau && !(account.erreur === "coffre_recule" && bandeau.texte === t("account.err.recule"))}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
+  <CoffreRecule />
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
   {#if vue === "cle"}

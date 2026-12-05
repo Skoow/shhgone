@@ -28,6 +28,8 @@
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
+  import CoffreRecule from "./CoffreRecule.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import Capacites from "./sections/Capacites.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
@@ -131,8 +133,12 @@
     }
   }
 
+  // « Se déconnecter » confirmé partout, comme dans la barre du bas et le menu du haut
+  // (campagne d'essais du 6 décembre, COMPTE-15).
+  let confirmerSortie = $state(false);
   async function deconnecter() {
     await seDeconnecter();
+    announce(t("account.logout.done"));
     navigate("/account/sign-in");
   }
 
@@ -180,6 +186,7 @@
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
+    <CoffreRecule />
     <!-- D42-105 : code d'accès à 4 chiffres d'avant ; le bouton ouvre « Passer à 6 chiffres ». -->
     {#if court && onglet !== "sec-verrou"}
       <div data-lock-short-page><Banner kind="warn" action={{ label: t("verrou.court.action"), onpress: versCode6 }}>{t("verrou.court")}</Banner></div>
@@ -235,12 +242,13 @@
       </div>
       <!-- Toujours visibles, quelle que soit la section : sous le menu (ordinateur), en bas (téléphone). -->
       <div class="fin">
-        <Button variant="secondary" onpress={deconnecter}>{t("account.logout")}</Button>
+        <Button variant="secondary" onpress={() => void (confirmerSortie = true)}>{t("account.logout")}</Button>
         {#if account.cleLocale}<p class="raison" data-deconnexion-cle>{t("account.logout.localKey")}</p>{/if}
         <Button variant="danger" onpress={versSupprimer}>{t("account.delete")}</Button>
       </div>
     </div>
   </Cadre>
+  <ConfirmDialog bind:open={confirmerSortie} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 {/if}
 
 <style>

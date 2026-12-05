@@ -244,19 +244,34 @@ export function creerCoffre<T>(o: {
   deJson: (b: Uint8Array) => T;
   valeur: T;
   gen: number;
+  /**
+   * Gen authentifié (coffre déchiffré, ou écriture acceptée) plus grand que le plus grand vu :
+   * la session le retient sur l'appareil AVANT que la valeur serve (D42-43 ; campagne d'essais du
+   * 6 décembre, COMPTE-1 et 2 : un coffre plus ancien rendu plus tard est refusé, jamais fusionné).
+   */
+  surGen?: (g: number) => Promise<void>;
 }): Coffre<T> {
   let valeur = o.valeur;
   let gen = o.gen;
   /** Plus grand gen vu (lu ou écrit) : jamais moins. */
   let vu = o.gen;
-  const voir = (g: number) => {
+  const verifier = (g: number) => {
     if (g < vu) throw new Error("coffre_recule");
-    vu = g;
+  };
+  const voir = async (g: number) => {
+    verifier(g);
+    if (g > vu) {
+      vu = g;
+      await o.surGen?.(g);
+    }
   };
   async function relire(): Promise<T> {
     const r = await o.transport.lire();
-    voir(r.gen);
+    verifier(r.gen);
+    // Retenu seulement une fois le coffre déchiffré : un gen inventé par le serveur (non
+    // authentifié) ne bloque jamais l'appareil.
     const v = o.deJson(await ouvrir(o.sorte, o.cle, o.h, r.blob, r.gen));
+    await voir(r.gen);
     valeur = v;
     gen = r.gen;
     return v;
@@ -276,13 +291,13 @@ export function creerCoffre<T>(o: {
         try {
           const g = await o.transport.ecrire(gen, blob);
           if (g !== gen + 1) throw new Error("reponse_invalide");
-          voir(g);
+          await voir(g);
           valeur = next;
           gen = g;
           return next;
         } catch (e) {
           if (!(e instanceof CompteError && e.status === 409 && e.code === "conflict") || i + 1 >= ESSAIS) throw e;
-          if (e.gen !== undefined) voir(e.gen);
+          if (e.gen !== undefined) verifier(e.gen);
           await relire();
         }
       }

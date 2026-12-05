@@ -222,6 +222,24 @@ describe("écritures : fusion sur 409, gen plus petit refusé", () => {
     expect(s.ecritures).toBe(0);
   });
 
+  // COMPTE-1 et 2 (6 décembre) : chaque gen authentifié plus grand est signalé (la session le
+  // retient avant toute fusion) ; un gen annoncé mais illisible ne l'est jamais.
+  it("surGen : appelé pour un gen lu ou écrit plus grand, jamais pour un coffre illisible", async () => {
+    const key = await aes(new Uint8Array(32).fill(8));
+    const { s, t } = serveur("prive");
+    s.blob = await sceller("prive", key, H, 3, priveEnJson(priveVide()));
+    s.gen = 3;
+    const vus: number[] = [];
+    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1, surGen: async (g) => void vus.push(g) });
+    await c.relire();
+    await c.ecrire((p) => p);
+    expect(vus).toEqual([3, 4]);
+    s.blob = new Uint8Array(s.blob.length);
+    s.gen = 99;
+    await expect(c.relire()).rejects.toThrow("coffre_illisible");
+    expect(vus).toEqual([3, 4]);
+  });
+
   it("une erreur autre qu'un conflit passe telle quelle, sans nouvel essai", async () => {
     const key = await aes(new Uint8Array(32).fill(7));
     let n = 0;

@@ -19,5 +19,7 @@ export const connecte = (): boolean => account.etat === "ouvert";
 export const pseudoCompte = (): string | null => (account.etat === "ouvert" ? (account.profil?.pseudo ?? null) : null);
 /** Compte supprimé depuis cette page : l'écran de fin de la page Compte reste affiché sans session. */
 export const supprime = (): boolean => account.supprime;
+/** Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12) : bloqué. */
+export const coffreRecule = (): boolean => account.erreur === "coffre_recule";
 /** Thème du compte (UI §3.4) : lu et écrit dans les réglages chiffrés du profil. */
 export { ecrireTheme, themeDuCompte } from "../../account/session.svelte";

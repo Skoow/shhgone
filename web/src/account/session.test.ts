@@ -596,7 +596,32 @@ describe("coffres", () => {
     expect(c.coffres.profil.gen).toBe(2);
     c.coffres.profil = { blob: old, gen: 1 };
     await expect(C.ecrireProfil({ pseudo: "Zoe" })).rejects.toThrow("coffre_recule");
-    expect(C.account.erreur).toBe("coffre_illisible");
+    expect(C.account.erreur).toBe("coffre_recule");
+  });
+
+  // Campagne d'essais du 6 décembre (COMPTE-1 et 2 ; décision du propriétaire n° 12) : une écriture
+  // faite pendant la session, puis l'ancien coffre servi au rechargement (session gardée) : refusé,
+  // rien d'ouvert ni d'écrit, l'erreur dédiée ; le bon coffre revenu, la session rouvre.
+  it("session gardée : un coffre plus ancien servi au rechargement est refusé, rien n'est écrit", async () => {
+    await inscription();
+    const c = compte();
+    const ancien = c.coffres.profil;
+    await C.ecrireProfil({ langue: "en" });
+    expect(c.coffres.profil.gen).toBe(2);
+    const bon = c.coffres.profil;
+    recharger();
+    c.coffres.profil = ancien;
+    await expect(C.restaurer()).rejects.toThrow("coffre_recule");
+    expect(C.account.erreur).toBe("coffre_recule");
+    expect(C.account.profil).toBeUndefined();
+    expect(C.account.etat).not.toBe("ouvert");
+    expect(c.coffres.profil.gen).toBe(1);
+    c.coffres.profil = bon;
+    recharger();
+    await C.restaurer();
+    expect(C.account.etat).toBe("ouvert");
+    expect(C.account.erreur).toBeUndefined();
+    expect(C.account.profil?.langue).toBe("en");
   });
 
   // D42-43 : l'appareil retient les plus grands gen vus ; à la connexion suivante, un coffre plus

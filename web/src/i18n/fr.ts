@@ -1438,6 +1438,8 @@ export const fr = {
   "account.err.busyAutre": "Le service est momentanément surchargé. Réessayez plus tard.",
   "account.err.reseau": "Connexion perdue. Vérifiez votre réseau et réessayez.",
   "account.err.autre": "Une erreur est survenue. Réessayez.",
+  "account.err.recule.court": "Le serveur a rendu une version de vos données plus ancienne que celle déjà vue ici\u202f: par prudence, rien n'est ouvert ni modifié, et rien n'est effacé.",
+  "account.err.recule": "Le serveur a rendu une version de vos données plus ancienne que celle déjà vue sur cet appareil. Par prudence, rien n'est ouvert ni modifié, et rien n'est effacé. Réessayez plus tard\u202f; si cela dure, «\u202fSe déconnecter\u202f» permet de repartir de la version du serveur (ce qui a été ajouté depuis peut alors manquer).",
   "account.err.coffre": "Vos données chiffrées ne s'ouvrent pas sur cet appareil. Reconnectez-vous.",
   "account.verifying": "Vérification…",
   "account.login.title": "Se connecter",

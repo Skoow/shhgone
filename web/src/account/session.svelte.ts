@@ -149,7 +149,12 @@ class EtatCompte {
   profil = $state.raw<Profil | undefined>(undefined);
   prive = $state.raw<CoffrePrive | undefined>(undefined);
   /** Coffre illisible (mauvaise clé, gen plus petit que le dernier vu) : bandeau de §12.4. */
-  erreur = $state.raw<"coffre_illisible" | undefined>(undefined);
+  /**
+   * Coffre illisible, ou plus ancien que celui déjà vu sur cet appareil (« coffre_recule »,
+   * D42-43 ; décision du propriétaire du 6 décembre, campagne d'essais, n° 12 : bloqué et expliqué,
+   * rien n'est effacé ni fusionné, sortie par « Se déconnecter »).
+   */
+  erreur = $state.raw<"coffre_illisible" | "coffre_recule" | undefined>(undefined);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
@@ -237,6 +242,7 @@ function oublierMemoire(): void {
 export const _oublierMemoire = oublierMemoire;
 
 const illisibles = new Set(["coffre_illisible", "coffre_recule", "coffre_version", "enveloppe_invalide"]);
+const marquer = (e: Error) => void (account.erreur = e.message === "coffre_recule" ? "coffre_recule" : "coffre_illisible");
 
 /** Session échue (401) : l'appareil oublie la session ; coffre illisible : signalé à l'écran. */
 async function garde<T>(f: () => Promise<T>): Promise<T> {
@@ -244,7 +250,7 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
     return await f();
   } catch (e) {
     if (e instanceof api.CompteError && e.status === 401) await oublierAppareil();
-    else if (e instanceof Error && illisibles.has(e.message)) account.erreur = "coffre_illisible";
+    else if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     throw e;
   }
 }
@@ -252,6 +258,8 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
 async function oublierAppareil(): Promise<void> {
   oublierMemoire();
   const idb = deps.idb();
+  // Un gen vu en cours d'écriture ne revient pas après l'effacement.
+  await fileGens;
   if (idb) await effacer(idb).catch(() => undefined);
   // Partages et salons du compte : effacés de l'appareil (ils reviennent du coffre, D42-73).
   await deps.partages.quitterCompte().catch(() => undefined);
@@ -412,6 +420,14 @@ function transport(jeton: string, sorte: Sorte) {
 
 type Source<T> = { blob: Uint8Array; gen: number } | { relire: number } | { valeur: T; gen: number };
 
+/** Écritures des gen vus, l'une après l'autre (lecture puis écriture : deux en même temps se perdraient). */
+let fileGens: Promise<void> = Promise.resolve();
+function retenirGen(idb: IDBFactory, h: Uint8Array, sorte: Sorte, g: number): Promise<void> {
+  const gens = sorte === "profil" ? { genProfil: g, genPrive: 0 } : { genProfil: 0, genPrive: g };
+  fileGens = fileGens.then(() => sauverGens(idb, h, gens)).catch(() => undefined);
+  return fileGens;
+}
+
 /** Ouvre la session : coffres déjà lus, à relire (`relire`) ou déjà en clair (`valeur`). */
 async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credId: Bytes | null; recupere: boolean; cleLocale: boolean; profil: Source<Profil>; prive: Source<CoffrePrive> }): Promise<void> {
   const cles = await clesDuCompte(s.kCompte);
@@ -420,10 +436,16 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   const idb = deps.idb();
   const vus = idb ? await lireGens(idb, s.h).catch(() => null) : null;
   const coffre = async <T>(sorte: Sorte, src: Source<T>, versJson: (v: T) => Bytes, deJson: (b: Uint8Array) => T, vide: T) => {
-    const gen = "relire" in src ? src.relire : src.gen;
-    if ("blob" in src && vus && src.gen < (sorte === "profil" ? vus.genProfil : vus.genPrive)) throw new Error("coffre_recule");
+    const dejaVu = vus ? (sorte === "profil" ? vus.genProfil : vus.genPrive) : 0;
+    // Session gardée (« relire ») : son gen n'est réécrit qu'à memoriser ; le plus grand gen vu
+    // compte aussi (COMPTE-1 et 2 : une écriture faite depuis, puis un ancien coffre servi au
+    // rechargement, était acceptée et la fusion effaçait des salons).
+    const gen = "relire" in src ? Math.max(src.relire, dejaVu) : src.gen;
+    if ("blob" in src && src.gen < dejaVu) throw new Error("coffre_recule");
     const valeur = "valeur" in src ? src.valeur : "blob" in src ? deJson(await ouvrir(sorte, cles[sorte], s.h, src.blob, src.gen)) : vide;
-    const c = creerCoffre<T>({ sorte, cle: cles[sorte], h: s.h, transport: transport(s.jeton, sorte), versJson, deJson, valeur, gen });
+    // Chaque gen authentifié plus grand est retenu tout de suite, avant toute fusion (D42-43).
+    const surGen = idb ? (g: number) => retenirGen(idb, s.h, sorte, g) : undefined;
+    const c = creerCoffre<T>({ sorte, cle: cles[sorte], h: s.h, transport: transport(s.jeton, sorte), versJson, deJson, valeur, gen, surGen });
     if ("relire" in src) await c.relire();
     return c;
   };
@@ -1330,7 +1352,7 @@ async function restaurerSession(): Promise<void> {
     s.kCompte.fill(0);
     // Session échue ou fermée ailleurs : cas attendu, l'appareil oublie la session sans erreur.
     if (e instanceof api.CompteError && e.status === 401) return oublierAppareil();
-    if (e instanceof Error && illisibles.has(e.message)) account.erreur = "coffre_illisible";
+    if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     account.etat = "absent"; // réseau : la session gardée reste, un prochain restaurer() réessaie
     throw e;
   }

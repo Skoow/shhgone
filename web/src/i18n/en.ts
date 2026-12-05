@@ -1426,6 +1426,8 @@ export const en = {
   "account.err.busyAutre": "The service is busy for the moment. Try again later.",
   "account.err.reseau": "Connection lost. Check your network and try again.",
   "account.err.autre": "Something went wrong. Try again.",
+  "account.err.recule.court": "The server returned an older version of your data than the one already seen here: to be safe, nothing is opened or changed, and nothing is deleted.",
+  "account.err.recule": "The server returned an older version of your data than the one this device has already seen. To be safe, nothing is opened or changed, and nothing is deleted. Try again later; if it persists, “Sign out” lets you start again from the server's version (what was added since may then be missing).",
   "account.err.coffre": "Your encrypted data won't open on this device. Sign in again.",
   "account.verifying": "Checking…",
   "account.login.title": "Sign in",

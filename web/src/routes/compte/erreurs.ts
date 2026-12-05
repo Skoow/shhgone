@@ -83,6 +83,8 @@ export function erreur(e: unknown, moment: Moment): Erreur {
     case "preuve_invalide":
       return { texte: t("err.captcha") };
   }
+  // Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12).
+  if (code === "coffre_recule") return { texte: t("account.err.recule") };
   if (ILLISIBLE.has(code)) return { texte: t("account.err.coffre") };
   return { texte: t("account.err.autre") };
 }
