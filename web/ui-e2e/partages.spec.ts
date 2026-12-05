@@ -50,7 +50,7 @@ async function capturesPseudo(page: Page, pseudo: string, isMobile: boolean): Pr
   await expect(c).toHaveAttribute("aria-invalid", "true");
   await shot(page, "pseudo-invalide", isMobile);
   await c.fill("admin");
-  await expect(page.getByText("Ce pseudo est réservé.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Ce pseudo n'est pas disponible.")).toBeVisible({ timeout: 30_000 });
   await shot(page, "pseudo-reserve", isMobile);
   // Vérification : la réponse du serveur est retenue le temps de la capture.
   let lacher: () => void = () => undefined;
@@ -298,7 +298,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await page.locator("[data-kept] a[data-shares-link]").click();
   await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1);
 
-  // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo est déjà pris ».
+  // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
   await aller(page, "/rooms");
   // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre).
   if (!isMobile) await page.locator("[data-nav-account]").click();
@@ -321,8 +321,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await page.goto(shh.origin + "/account/sign-up");
   await champ(page, "Pseudo").fill(pseudo);
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ko", { timeout: 30_000 });
-  await expect(page.locator("[data-pseudo-err]")).toHaveText("Ce pseudo est déjà pris");
-  await expect(page.locator("[data-pseudo-tip]")).toHaveAttribute("aria-label", "Déjà pris");
+  await expect(page.locator("[data-pseudo-err]")).toHaveText("Ce pseudo n'est pas disponible");
+  await expect(page.locator("[data-pseudo-tip]")).toHaveAttribute("aria-label", "Pas disponible");
   await shot(page, "pseudo-pris", isMobile);
 
   // Reconnexion : le salon et le partage reviennent du coffre.

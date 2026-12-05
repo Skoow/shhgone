@@ -14,7 +14,7 @@
   // pour les lecteurs d'écran ; 2 décembre, décision du propriétaire) : « Disponible », « Déjà
   // pris », ou le motif précis du refus (« Caractères non autorisés », « Trop court »…).
   // Sous le champ (2 décembre), une ligne rouge avec une petite croix dit précisément le problème
-  // (« Ce pseudo est déjà pris », « Caractères non autorisés : seulement A-Z, 0-9, - et _ »,
+  // (« Ce pseudo n'est pas disponible », « Caractères non autorisés : seulement A-Z, 0-9, - et _ »,
   // « 2 caractères au moins », « Pas de - ou _ au début, à la fin ou deux à la suite »), y
   // compris pour la forme : la liste des règles dit ce qui est permis, la ligne dit ce qui ne va
   // pas dans CE pseudo (le séparateur mal placé n'apparaît pas dans la liste). Rien tant que le

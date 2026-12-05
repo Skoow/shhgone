@@ -121,6 +121,8 @@ func TestPseudoInterdits(t *testing.T) {
 		"shhgone", "leshhgoneofflclel", "shhdropsupport",
 		"connard", "grosconnard", "salope", "enculé", "nlquetarnère", "fuck", "motherfucker", "bltchx",
 		"nazl", "raplst", "pute", "kkk", "l488",
+		// COMPTE-11 (6 décembre) : rôles au début ou à la fin.
+		"adrnlnl", "theadrnln", "supportteam", "support1", "rnoderateur2", "offlclelshh", "lesupport",
 	} {
 		if _, err := c.EmpreintePseudo([]byte(p)); !errors.Is(err, ErrPseudoReserve) {
 			t.Errorf("%q accepté (%v)", p, err)
@@ -129,6 +131,7 @@ func TestPseudoInterdits(t *testing.T) {
 	for _, p := range []string{
 		"lea", "constance", "dlspute", "badrnlnton", "technlque", "nazlrn", "scunthorpe", "theraplst",
 		"cornputer", "grape", "rooted", "staffan", "pollces", "connaltre", "retardatalre", "shhg", "drop",
+		"lesupportersduclub",
 	} {
 		if _, err := c.EmpreintePseudo([]byte(p)); err != nil {
 			t.Errorf("%q refusé (%v)", p, err)
@@ -145,7 +148,10 @@ func TestListeInterdits(t *testing.T) {
 		t.Fatal(len(interditsExacts), len(interditsContient))
 	}
 	vu := map[string]bool{}
-	for i, f := range append(slices.Clone(interditsExacts), interditsContient...) {
+	if len(interditsBord) < 5 {
+		t.Fatal(len(interditsBord))
+	}
+	for i, f := range append(append(slices.Clone(interditsExacts), interditsContient...), interditsBord...) {
 		if vu[f] || (i < len(interditsExacts) && slices.Contains(reserves, f)) || f == "" || strings.ToLower(f) != f || strings.ContainsAny(f, " .-_'i") {
 			t.Errorf("forme %q", f)
 		}

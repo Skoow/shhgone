@@ -48,26 +48,28 @@ func lireReserves(s string) []string {
 //go:embed interdits.txt
 var interditsTxt string
 
-var interditsExacts, interditsContient = doitInterdits(interditsTxt)
+var interditsExacts, interditsContient, interditsBord = doitInterdits(interditsTxt)
 
-func doitInterdits(s string) ([]string, []string) {
+func doitInterdits(s string) ([]string, []string, []string) {
 	l, err := lireInterdits(s)
 	if err != nil {
 		panic(err)
 	}
-	return l[0], l[1]
+	return l[0], l[1], l[2]
 }
 
-// lireInterdits : lignes « exact <forme> » et « contient <forme> » (la suite de la ligne,
-// après la forme, est un commentaire) ; vides et « # » ignorées ; toute autre ligne refusée.
-func lireInterdits(s string) ([2][]string, error) {
-	var out [2][]string
+// lireInterdits : lignes « exact <forme> », « contient <forme> » et « bord <forme> » (au début ou
+// à la fin : campagne d'essais du 6 décembre, COMPTE-11 : « admin1 », « Support-Team ») ; la
+// suite de la ligne, après la forme, est un commentaire ; vides et « # » ignorées ; toute autre
+// ligne refusée.
+func lireInterdits(s string) ([3][]string, error) {
+	var out [3][]string
 	for i, l := range strings.Split(s, "\n") {
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
 		}
 		f := strings.Fields(l)
-		k := map[string]int{"exact": 0, "contient": 1}
+		k := map[string]int{"exact": 0, "contient": 1, "bord": 2}
 		n, ok := k[f[0]]
 		if !ok || len(f) < 2 {
 			return out, fmt.Errorf("interdits.txt, ligne %d : %q", i+1, l)
@@ -88,6 +90,11 @@ func interdit(p string) bool {
 	}
 	for _, r := range interditsContient {
 		if strings.Contains(p, r) {
+			return true
+		}
+	}
+	for _, r := range interditsBord {
+		if strings.HasPrefix(p, r) || strings.HasSuffix(p, r) {
 			return true
 		}
 	}

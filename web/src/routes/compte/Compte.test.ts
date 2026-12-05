@@ -552,7 +552,7 @@ describe("profil", () => {
     expect(C.ecrireProfil).toHaveBeenLastCalledWith({ photo: null });
   });
 
-  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo est déjà pris » ; limite : date du prochain changement", async () => {
+  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo n'est pas disponible » ; limite : date du prochain changement", async () => {
     await monter(Compte);
     await presser("Modifier le pseudo");
     saisir("Pseudo", "LeaB");
@@ -569,7 +569,7 @@ describe("profil", () => {
     saisir("Pseudo", "Max");
     await apres400();
     await presser("Enregistrer");
-    expect(erreurDe("Pseudo")).toBe("Ce pseudo est déjà pris");
+    expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
   });
 
   it("pseudo inchangé : aucune vérification ni enregistrement", async () => {

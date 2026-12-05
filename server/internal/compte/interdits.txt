@@ -5,6 +5,8 @@
 # d'origine en commentaire de fin de ligne n'est pas lu (tout ce qui suit la forme).
 #
 #   exact <forme>     refusé si p_canon est exactement la forme ;
+#   bord <forme>      refusé si p_canon commence ou finit par la forme (rôles : « admin1 »,
+#                     « theadmin », « supportteam » ; pas « badminton » ni « staffan ») ;
 #   contient <forme>  refusé si p_canon contient la forme (mots longs et sans ambiguïté
 #                     seulement : « nazi » est dans « Nazim », « rapist » dans « therapist »,
 #                     « pute » dans « dispute », « cunt » dans « Scunthorpe » : ceux-là sont
@@ -16,6 +18,12 @@
 # Rôles et équipe (reserves.txt a déjà admin, administrateur, modérateur, modération, support,
 # aide, équipe, officiel, système, sécurité, contact, shhgone, shhdrop).
 exact staff
+# Campagne d'essais du 6 décembre (COMPTE-11) : rôles au début ou à la fin du pseudo.
+bord adrnln  admin
+bord support
+bord rnoderat  moderat (moderateur, moderator, moderation)
+bord offlclel  officiel
+bord offlclal  official
 exact tearn  team
 exact root
 exact owner

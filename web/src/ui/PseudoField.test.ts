@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Pseudo du compte (conception compte §21.5, §21.15.2 ; liste de règles du 28 novembre) : règles
 // cochées pendant la frappe, sans requête ; vérification 400 ms après la dernière frappe, seulement
-// quand les règles sont tenues ; « Disponible » ou « Ce pseudo est déjà pris » (erreur reliée au champ) ; petit
+// quand les règles sont tenues ; « Disponible » ou « Ce pseudo n'est pas disponible » (erreur reliée au champ) ; petit
 // carré dans le champ (vide, rond, coche, croix), avec sa bulle (2 décembre) ; ligne rouge du
 // motif précis sous le champ (2 décembre) ; une réponse en retard (frappe suivante) est ignorée.
 import { flushSync, mount, unmount } from "svelte";
@@ -101,19 +101,19 @@ describe("PseudoField", () => {
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
     expect(input.getAttribute("aria-invalid")).toBeNull();
   });
-  it("« Ce pseudo est déjà pris » : croix, ligne rouge reliée au champ (région polie), bulle « Déjà pris »", async () => {
+  it("« Ce pseudo n'est pas disponible » : croix, ligne rouge reliée au champ (région polie), bulle « Pas disponible »", async () => {
     const { input } = show(async () => "pris");
     type(input, "Lea");
     await settle(400);
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(carre()).toBe("ko");
     const ids = input.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo est déjà pris");
-    expect(ligne()).toBe("Ce pseudo est déjà pris");
+    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo n'est pas disponible");
+    expect(ligne()).toBe("Ce pseudo n'est pas disponible");
     const err = document.querySelector("[data-pseudo-err]")!;
     expect(err.getAttribute("aria-live")).toBe("polite");
     expect(err.querySelector("svg")).not.toBeNull(); // petite croix
-    expect(bulle()).toEqual({ nom: "Déjà pris", texte: "Déjà pris" });
+    expect(bulle()).toEqual({ nom: "Pas disponible", texte: "Pas disponible" });
   });
   it("bulle de la coche : « Disponible » (survol, focus, lecteurs d'écran) ; aucune bulle pendant la vérification ni champ vide", async () => {
     const { input } = show(async () => "libre");
@@ -156,13 +156,13 @@ describe("PseudoField", () => {
     await settle(1000);
     expect(v).not.toHaveBeenCalled();
   });
-  it("anglais : « This username is already taken », bulle « Already taken » ; « Available »", async () => {
+  it("anglais : « This username is not available », bulle « Not available » ; « Available »", async () => {
     setLang("en");
     const { input } = show(async (p) => (p === "Lea" ? "pris" : "libre"));
     type(input, "Lea");
     await settle(400);
-    expect(ligne()).toBe("This username is already taken");
-    expect(bulle()).toEqual({ nom: "Already taken", texte: "Already taken" });
+    expect(ligne()).toBe("This username is not available");
+    expect(bulle()).toEqual({ nom: "Not available", texte: "Not available" });
     type(input, "Lea!");
     expect(ligne()).toBe("Characters not allowed: only A-Z, 0-9, -\u00a0and\u00a0_");
     type(input, "Leo");
@@ -170,7 +170,7 @@ describe("PseudoField", () => {
     expect(bulle()).toEqual({ nom: "Available", texte: "Available" });
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
-    for (const [code, msg] of [["pseudo_ecritures", "Une seule écriture à la fois."], ["pseudo_reserve", "Ce pseudo est réservé."]]) {
+    for (const [code, msg] of [["pseudo_ecritures", "Une seule écriture à la fois."], ["pseudo_reserve", "Ce pseudo n'est pas disponible."]]) {
       const { input } = show(async () => code!);
       type(input, "Admin");
       await settle(400);
