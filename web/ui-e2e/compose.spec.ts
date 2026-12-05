@@ -566,7 +566,7 @@ test.describe("fr-FR", () => {
       await expect(dlg.getByLabel("Contenu")).toHaveAttribute(k, v);
     await dlg.getByLabel("Contenu").fill("x".repeat(100_001));
     await expect(dlg.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
-    await expect(dlg.getByText("100\u202f000\u202fcaractères maximum.")).toBeVisible();
+    await expect(dlg.getByText("100\u202f000\u202fsignes maximum (un émoji peut en compter plusieurs).")).toBeVisible();
     await dlg.getByLabel("Titre").fill("Courses");
     await dlg.getByLabel("Contenu").fill("Pain\nLait");
     await dlg.getByRole("button", { name: "Enregistrer" }).click();

@@ -109,7 +109,6 @@
       placeholder={t("options.name.placeholder")}
       hint={t("options.name.hint")}
       error={options.titleTooLong ? t("options.name.tooLong", { max: TITLE_MAX }) : undefined}
-      maxlength={TITLE_MAX}
       autocomplete="off"
       {...{ autocorrect: "off" } as Record<string, string>}
       spellcheck={false}

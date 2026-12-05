@@ -932,7 +932,6 @@
       bind:el={titleEl}
       placeholder={t("compose.name.note")}
       hint={t("text.title.hint")}
-      maxlength={NAME_MAX}
       autocomplete="off"
       {...{ autocorrect: "off" } as Record<string, string>}
       autocapitalize="off"

@@ -52,7 +52,7 @@ describe("options : nom du partage", () => {
     expect(o.title).toBe("");
   });
 
-  it("champ en tête des options : libellé, aide, 80 caractères au plus, saisie gardée dans les options", () => {
+  it("champ en tête des options : libellé, aide, 80 caractères au plus (message, pas de maxlength), saisie gardée dans les options", () => {
     const options = createOptions({ generate: generatePassword });
     show(Options, { options, unviewable: [] });
     const block = document.querySelector("[data-share-name]")!;
@@ -62,7 +62,9 @@ describe("options : nom du partage", () => {
     const input = block.querySelector("input")!;
     expect(block.querySelector("label")!.textContent).toBe("Nom du partage (facultatif)");
     expect(block.textContent).toContain("Vu par le destinataire, chiffré comme le reste.");
-    expect(input.getAttribute("maxlength")).toBe("80");
+    // Pas de maxlength (campagne d'essais, ENVOI-6) : il compte en UTF-16 et couperait un émoji ; la règle
+    // (80 points de code) est dite par le message d'erreur.
+    expect(input.hasAttribute("maxlength")).toBe(false);
     expect(input.getAttribute("autocomplete")).toBe("off");
     input.value = "Photos du week-end";
     input.dispatchEvent(new Event("input", { bubbles: true }));

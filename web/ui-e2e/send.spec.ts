@@ -242,7 +242,7 @@ test.describe("fr-FR", () => {
     await page.getByRole("button", { name: "Annuler", exact: true }).click();
     await expect(page.getByText("Annuler l'envoi ? Le lien ne sera pas créé ; vos éléments restent dans la liste.")).toBeVisible();
     await page.getByRole("button", { name: "Annuler l'envoi" }).click();
-    await expect(page.locator(".note").getByText("Envoi annulé. Vos éléments restent dans la liste, déjà envoyés ; videz-la pour les effacer du serveur.")).toBeVisible();
+    await expect(page.locator(".note").getByText("Envoi arrêté. Rien n'a été partagé")).toBeVisible();
     await expect(page.locator("[data-row]")).toHaveCount(2);
     await expect(sendButton(page)).toBeVisible();
     await expect(page.getByRole("list", { name: "Étapes confirmées" })).toHaveCount(0);
