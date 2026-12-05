@@ -16,7 +16,9 @@ const SALON_G = "https://x.example/salon#s" + "s".repeat(43);
 const SALON_I = "https://x.example/salon#c" + "c".repeat(43);
 let svelte: typeof import("svelte");
 let app: Record<string, unknown> | null = null;
-const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), freeDayToday: vi.fn(async (): Promise<{ octets: number } | null> => null) }));
+const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), watchShares: vi.fn(), freeDayToday: vi.fn(async (): Promise<{ octets: number } | null> => null) }));
+/** Surveillance en direct : par défaut, attend sans fin (jusqu'à l'arrêt de la page) ; jamais le vrai réseau. */
+const attendre = (_s: unknown, _o: unknown, signal?: AbortSignal) => new Promise((_ok, ko) => signal?.addEventListener("abort", () => ko(new DOMException("annulé", "AbortError"))));
 const copies: string[] = [];
 
 beforeEach(async () => {
@@ -24,6 +26,7 @@ beforeEach(async () => {
   vi.stubGlobal("indexedDB", fakeIndexedDB());
   net.destroyShare.mockReset().mockResolvedValue(undefined);
   net.shareStatus.mockReset();
+  net.watchShares.mockReset().mockImplementation(attendre);
   net.freeDayToday.mockReset().mockResolvedValue({ octets: 0 }) // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant;
   copies.length = 0;
   vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), ...net }));
@@ -115,7 +118,7 @@ describe("Partages", () => {
     expect(tag.getAttribute("data-share-tag")).toBe("en-cours");
     expect(tag.textContent).toBe("En cours");
     const fin = e!.querySelector("[data-share-end]")!;
-    expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d|3\u202fh)\\)$`));
+    expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d\u202fmin|3\u202fh)\\)$`));
     // Le temps restant, entre parenthèses, en italique (CSS de .rel).
     expect(fin.querySelector(".rel")!.textContent).toMatch(/^\(dans /);
     expect(e!.textContent).toContain("Ouvert 0 / 3");
@@ -138,7 +141,8 @@ describe("Partages", () => {
     expect(fini.getAttribute("data-state")).toBe("detruit");
     expect(fini.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
     expect(fini.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le \d+\s\S+ à \d+\u202fh\u202f\d\d \(il y a moins d'une minute\)$/);
-    expect(fini.textContent).toContain("Supprimé depuis ce site.");
+    expect(fini.textContent).toContain("Supprimé par vous.");
+    // Supprimé par la personne elle-même : la page reste sur « En cours » (PG-12 ne bascule que sur une fin venue d'ailleurs).
   });
 
   it("« Retirer de la liste » d'un partage en cours : il continue (confirmation qui le dit), seulement retiré d'ici", async () => {
@@ -183,7 +187,7 @@ describe("Partages", () => {
     // Effacer l'historique : « Non » ne fait rien ; « Oui » retire les terminés de cette page.
     const zone = document.querySelector<HTMLElement>("[data-history-clear]")!;
     await click(bouton(/^Effacer l'historique$/, zone));
-    expect(texte()).toContain("Retirer de la liste le seul élément terminé ? Ceux en cours restent.".replace(/\s+/g, " "));
+    expect(texte()).toContain("Retirer de la liste le seul partage terminé ? Ceux en cours restent.".replace(/\s+/g, " "));
     await click(bouton(/^Non$/, zone));
     expect(await tousLesPartages()).toHaveLength(3);
     await click(bouton(/^Effacer l'historique$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
@@ -207,7 +211,7 @@ describe("Partages", () => {
     expect(s.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("salon");
     expect(s.querySelector("h3")!.textContent).toBe("Salon");
     expect(s.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
-    expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d|1\u202fj)\\)$`));
+    expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d\u202fmin|1\u202fj)\\)$`));
     // Lien de gestion vers CE site (le fragment seulement est repris de l'entrée).
     // Bouton, jamais un lien : le secret de gestion n'entre ni dans l'adresse ni dans
     // l'historique du navigateur (audit du 5 décembre) ; il est remis en mémoire à « /room ».
@@ -323,7 +327,10 @@ describe("Partages", () => {
     const e = cartes()[0]!;
     await click(bouton(/^Supprimer le partage$/, e));
     await click(bouton(/^Supprimer$/, e));
-    expect(document.querySelector("[data-stale]")!.textContent).toContain("connexion impossible");
+    // PG-8 : un message propre à la suppression, en alerte sur la carte (pas « État non mis à jour »).
+    const echec = e.querySelector("[data-destroy-failed]")!;
+    expect(echec.textContent!.replace(/\s+/g, " ")).toBe("Pas supprimé : connexion impossible. Réessayez.");
+    expect(echec.getAttribute("role")).toBe("alert");
     expect(e.getAttribute("data-state")).toBe("actif");
   });
 
@@ -331,6 +338,118 @@ describe("Partages", () => {
     vi.stubGlobal("indexedDB", undefined);
     await page();
     expect(document.querySelector("[data-shares-unavailable]")).not.toBeNull();
+  });
+});
+
+// Campagne d'essais du 6 décembre (docs/suivi/campagne-essais/partages-gestion.md).
+describe("Partages : campagne d'essais du 6 décembre", () => {
+  const LIEN = "https://x.example/s#" + "k".repeat(43);
+  /** Entrée complète (comme venue du coffre), pour poser un état précis. */
+  async function poser(o: Record<string, unknown>) {
+    const { nettoyer } = await import("../storage/partages");
+    const { importerPartages } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    const p = nettoyer({ id: "P".repeat(22), sorte: "envoi", origine: "compte", gestion: MANAGE, invitation: "", nom: "Devis", taille: 1, elements: 1, creeLe: now - 60_000, echeance: now + 3600_000, ouvertures: 0, ouverturesMax: 3, etat: "actif", vuLe: now, finLe: 0, detruitIci: false, ...o })!;
+    expect(p).not.toBeNull();
+    await importerPartages([p]);
+    return p;
+  }
+
+  it("décision n° 20 : « Copier le lien » sur un envoi en cours : le lien de partage de CE site, jamais le mot de passe", async () => {
+    await poser({ lien: LIEN });
+    await page();
+    const e = cartes()[0]!;
+    await click(e.querySelector<HTMLButtonElement>("button[data-share-copy]")!);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]!.startsWith(location.origin)).toBe(true);
+    expect(copies[0]).toMatch(/\/s#k{43}$/);
+    expect(e.textContent).toContain("Lien copié. Le mot de passe n'est pas gardé");
+    // Le lien n'est jamais écrit dans la page.
+    expect(document.body.innerHTML).not.toContain("k".repeat(43));
+  });
+
+  it("décision n° 21 : « Vérifier le contenu » est un bouton ; le lien est confié à l'onglet, puis « /s » s'ouvre SANS fragment", async () => {
+    const nav = vi.fn();
+    vi.doMock("../app/router.svelte", async (orig) => ({ ...(await orig<typeof import("../app/router.svelte")>()), navigate: nav }));
+    try {
+      await poser({ lien: LIEN });
+      await page();
+      const e = cartes()[0]!;
+      expect(e.querySelector("a[data-share-check]")).toBeNull();
+      await click(e.querySelector<HTMLButtonElement>("button[data-share-check]")!);
+      expect(nav).toHaveBeenCalledWith("/s");
+      expect(JSON.parse(sessionStorage.getItem("shh.ol")!)).toMatchObject({ v: 1, link: "k".repeat(43) });
+      expect(location.hash).toBe("");
+    } finally {
+      vi.doUnmock("../app/router.svelte");
+    }
+  });
+
+  it("PG-6 et PG-12 : partage effacé par le serveur pendant l'affichage : cause dite, annonce, la page passe sur « Terminés »", async () => {
+    net.watchShares.mockResolvedValueOnce([{ opensUsed: 1, maxOpens: 3, expiresInS: 0, state: "absent", cause: "recipient" }]);
+    await poser({});
+    await page();
+    await vi.waitFor(() => expect(document.querySelector("[data-tab=off]")!.getAttribute("aria-selected")).toBe("true"));
+    const c = cartes()[0]!;
+    expect(c.getAttribute("data-state")).toBe("detruit");
+    const cause = c.querySelector("[data-share-cause]")!;
+    expect(cause.getAttribute("data-share-cause")).toBe("destinataire");
+    expect(cause.textContent).toBe("Supprimé par le destinataire.");
+  });
+
+  it("PG-6 : sans cause donnée par le serveur : le texte général", async () => {
+    await poser({ etat: "detruit", finLe: Date.now() - 1000 });
+    await page();
+    await onglet("off");
+    const cause = cartes()[0]!.querySelector("[data-share-cause]")!;
+    expect(cause.getAttribute("data-share-cause")).toBe("inconnue");
+    expect(cause.textContent).toBe("Effacé du serveur avant son échéance.");
+  });
+
+  it("PG-13 : échu selon l'horloge de l'appareil, pas encore confirmé par le serveur : « Supprimer le partage » reste", async () => {
+    await poser({ echeance: Date.now() - 60_000 });
+    await page();
+    await onglet("off");
+    const c = cartes()[0]!;
+    expect(c.getAttribute("data-state")).toBe("expire");
+    expect(bouton(/^Supprimer le partage$/, c)).toBeDefined();
+    expect(c.querySelector("[data-share-cause]")!.textContent).toContain("en attente de la confirmation du serveur");
+  });
+
+  it("PG-19 : toutes les ouvertures prises : étiquette « Plus d'ouverture », distincte de « En cours »", async () => {
+    await poser({ etat: "epuise", ouvertures: 3 });
+    await page();
+    const tag = cartes()[0]!.querySelector("[data-share-tag]")!;
+    expect(tag.getAttribute("data-share-tag")).toBe("epuise");
+    expect(tag.textContent).toBe("Plus d'ouverture");
+  });
+
+  it("PG-11 : chaque action de la carte est reliée au nom du partage (aria-describedby)", async () => {
+    await poser({ lien: LIEN });
+    await page();
+    const c = cartes()[0]!;
+    const h = c.querySelector("h3")!;
+    expect(c.getAttribute("aria-labelledby")).toBe(h.id);
+    for (const b of c.querySelectorAll("button")) expect(b.getAttribute("aria-describedby")).toBe(h.id);
+  });
+
+  it("PG-18 : dès 10 partages, recherche par nom (sans accent ni casse), sur l'appareil seulement", async () => {
+    const { garderPartage } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    for (let i = 0; i < 10; i++) await garderPartage({ sorte: "envoi", gestion: "https://x.example/s#m" + String.fromCharCode(65 + i).repeat(43), creeLe: now, echeance: now + 3600_000 + i * 60_000, ouverturesMax: 1, taille: 1, elements: 1, nom: i === 4 ? "Échéancier" : `Devis ${i}` });
+    await page();
+    const champ = document.querySelector<HTMLInputElement>("[data-shares-search]")!;
+    expect(document.querySelector(`label[for="${champ.id}"]`)!.textContent).toBe("Chercher un partage par son nom");
+    champ.value = "echeancier";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Échéancier"]);
+    champ.value = "zzz";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(cartes()).toEqual([]);
+    expect(texte()).toContain("Aucun nom ne correspond.");
+    expect(net.shareStatus).not.toHaveBeenCalled();
   });
 });
 
@@ -366,9 +485,10 @@ describe("Reçus (D42-75)", () => {
     // Mot de passe redemandé (lien « #K ») ; sans mot de passe (« #lK ») : rien.
     expect(a!.querySelector("[data-recu-mdp]")!.textContent).toBe("Protégé par un mot de passe : il vous sera redemandé.");
     expect(b!.querySelector("[data-recu-mdp]")).toBeNull();
-    // Rouvrir : le lien sur ce site ; jamais « Supprimer le partage ».
-    expect(a!.querySelector<HTMLAnchorElement>("[data-recu-open]")!.getAttribute("href")).toBe("/s#" + "k".repeat(43));
-    expect(a!.querySelector<HTMLAnchorElement>("[data-recu-open]")!.textContent!.trim()).toBe("Rouvrir");
+    // Rouvrir (décision n° 21) : un bouton, jamais un lien ; le secret n'est nulle part dans la page.
+    expect(a!.querySelector("a[data-recu-open]")).toBeNull();
+    expect(a!.querySelector<HTMLButtonElement>("button[data-recu-open]")!.textContent!.trim()).toBe("Rouvrir");
+    expect(document.body.innerHTML).not.toContain("k".repeat(43));
     expect(bouton(/^Supprimer le partage$/, a!)).toBeUndefined();
     // Retirer de ma liste (confirmation qui le dit) : le partage n'est pas détruit.
     await click(bouton(/^Retirer de ma liste$/, a!));
@@ -467,11 +587,11 @@ describe("sans compte", () => {
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Cette liste s'efface quand vous fermez le navigateur.");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Cette liste ne vit que dans cet onglet : elle s'efface quand vous le fermez, et un autre onglet ne la voit pas.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();
-    expect(texte()).toContain("Les partages envoyés depuis ce navigateur.");
+    expect(texte()).toContain("Les partages envoyés depuis cet onglet.");
     // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);

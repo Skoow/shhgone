@@ -134,6 +134,23 @@ describe("InlineConfirm", () => {
     yes.click();
     expect(onconfirm).toHaveBeenCalledTimes(1);
   });
+  // Campagne d'essais du 6 décembre (PG-11).
+  it("Échap = Annuler (focus rendu au déclencheur) ; describedby relie le déclencheur et la question à leur objet", async () => {
+    const onconfirm = vi.fn();
+    show(InlineConfirm, { label: "Supprimer", message: "Sûr ?", confirmLabel: "Oui", onconfirm, describedby: "carte-x" });
+    const trigger = document.querySelector("button")!;
+    expect(trigger.getAttribute("aria-describedby")).toBe("carte-x");
+    trigger.focus();
+    trigger.click();
+    await settle();
+    const groupe = document.querySelector('[role="group"]')!;
+    expect(groupe.getAttribute("aria-describedby")).toBe("carte-x");
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    expect(document.querySelector('[role="group"]')).toBeNull();
+    expect(document.activeElement?.textContent).toContain("Supprimer");
+    expect(onconfirm).not.toHaveBeenCalled();
+  });
 });
 
 describe("CopyField", () => {

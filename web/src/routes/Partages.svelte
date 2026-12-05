@@ -9,12 +9,20 @@
   // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts). Verrou
   // (D42-88, réglé seulement dans Paramètres) : page « Salons » ou « Partages » protégée et verrou
   // fermé (ou son état pas encore lu) : seulement l'écran de déverrouillage compact (VerrouEcran).
-  // Page Salons (D42-89) : un petit cadran des salons ouverts (reste = limite de l'offre − ouverts,
-  // GET /api/account). Page Partages (D42-91) : le petit cadran de la page d'envoi (partages du jour
-  // en Gratuit, Go du mois en Plus et Pro), sans requête qui relierait le compte au pass.
-  // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, une relecture
-  // des envois actifs dont l'état date de plus de 5 min, l'un après l'autre, après une gigue
-  // (storage/partages-relecture.ts). Jamais en arrière-plan, aucune boucle.
+  // Plus aucun cadran sur ces deux pages (5 décembre, demande du propriétaire, qui remplace D42-89
+  // et D42-91 point 3 ; écrit le 6 décembre, PG-14) : les compteurs se voient au moment de créer.
+  // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, le suivi en
+  // direct des envois en cours (storage/partages-relecture.ts, par lots de 40 à tour de rôle).
+  // Jamais en arrière-plan. Réseau perdu : une seule ligne d'état en tête de liste (pas une par
+  // carte) ; réseau revenu (`online`) : la ligne part et le suivi repart (PG-8).
+  // Campagne d'essais du 6 décembre : « Supprimer » appelle toujours le serveur avec le lien de la
+  // carte affichée (PG-15) et dit son échec sur la carte (« Pas supprimé », PG-8) ; « Vérifier le
+  // contenu » et « Rouvrir » ne mettent jamais le lien dans l'adresse (décision n° 21) ; « Copier le
+  // lien » sur un envoi en cours (n° 20) ; un partage qui se termine sous les yeux est annoncé, et
+  // la page passe seule sur « Terminés » quand plus rien n'est en cours (PG-12) ; la cause d'une
+  // suppression est dite si le serveur la donne (PG-6) ; un envoi échu selon l'horloge de
+  // l'appareil garde « Supprimer » tant que le serveur ne l'a pas dit absent (PG-13) ; recherche
+  // locale par nom dès 10 entrées (PG-18) ; actions décrites par le titre de leur carte (PG-11).
   // Onglets « En cours (n) » et « Terminés (n) » (3 décembre). Par carte : l'icône du type, le nom,
   // une étiquette d'état en mot (« En cours » en vert, « Terminé » grisé : le mot se lit, la
   // couleur ne fait que l'appuyer), la fin : « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) »,
@@ -49,8 +57,10 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
   import { chargerVerrou, verrou } from "../salon/verrou.svelte";
-  import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, retirerPartage, retirerTermines } from "../storage/partages.svelte";
+  import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
+  import { aSuivre } from "../storage/partages-relecture";
+  import { confierLienPartage } from "../session/open-grant";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
@@ -87,10 +97,16 @@
       } else arreterRelecture();
     };
     document.addEventListener("visibilitychange", retour);
+    // Réseau revenu (PG-8) : la ligne « connexion impossible » part et le suivi repart tout de suite.
+    const enLigne = () => {
+      if (document.visibilityState === "visible") void repriseReseau().catch(() => undefined);
+    };
+    window.addEventListener("online", enLigne);
     return () => {
       arreterRelecture();
       clearTimeout(id);
       document.removeEventListener("visibilitychange", retour);
+      window.removeEventListener("online", enLigne);
     };
   });
 
@@ -106,7 +122,35 @@
   const actifs = $derived(liste.filter((p) => estActif(p, now)));
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
   let onglet = $state<"on" | "off">("on");
-  const montres = $derived(onglet === "on" ? actifs : termines);
+  /**
+   * Recherche locale par nom (PG-18, campagne d'essais du 6 décembre) : dès RECHERCHE_DES entrées
+   * dans la vue ; filtre en mémoire, aucune requête. Les noms scellés (verrou) ne sont pas lus.
+   */
+  const RECHERCHE_DES = 10;
+  let recherche = $state("");
+  const plie = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+  const filtre = $derived(liste.length >= RECHERCHE_DES ? plie(recherche.trim()) : "");
+  const garde = (p: Partage) => filtre === "" || plie(p.nom).includes(filtre);
+  const montres = $derived((onglet === "on" ? actifs : termines).filter(garde));
+
+  /**
+   * Fin vue en direct (PG-12) : un partage qui passe de « En cours » à « Terminés » pendant que la
+   * page est affichée est annoncé ; si « En cours » devient vide, la page passe seule sur
+   * « Terminés » pour montrer ce qui s'est passé. Rien au premier affichage ni après un retrait.
+   */
+  let actifsVus: Set<string> | null = null;
+  $effect(() => {
+    const ids = new Set(actifs.map((p) => p.id));
+    // Supprimé par la personne ici : « Partage supprimé. » est déjà annoncé, la page ne bouge pas.
+    const finis = termines.filter((p) => actifsVus?.has(p.id) && !p.detruitIci);
+    const avant = actifsVus;
+    actifsVus = mesPartages.statut === "pret" ? ids : null;
+    if (!avant || finis.length === 0) return;
+    untrack(() => {
+      for (const p of finis) announce(p.nom ? t("shares.ended.announce", { nom: p.nom }) : t("shares.ended.announce.anon"));
+      if (ids.size === 0 && onglet === "on") onglet = "off";
+    });
+  });
   /**
    * Page protégée (D42-88) et verrou fermé, ou son état pas encore lu (jamais rien montré avant) :
    * seulement l'écran de déverrouillage. Sans compte, aucun verrou.
@@ -121,12 +165,29 @@
     if (title) untrack(() => title?.focus({ preventScroll: true }));
   });
 
-  // L'échéance du serveur est au quart d'heure ; arrondie à la minute pour l'affichage.
+  // L'échéance du serveur est au quart d'heure ; l'heure affichée est arrondie à la minute, le temps
+  // restant est compté sur l'échéance exacte, arrondi à la minute inférieure (même chiffre que le
+  // décompte du destinataire, PG-20).
   const minute = (ms: number) => Math.round(ms / 60_000) * 60_000;
-  const erreurTexte = (p: Partage) => {
-    const e = mesPartages.erreurs[p.id];
-    return e === "reseau" ? t("shares.err.reseau") : e === "limite" ? t("shares.err.limite") : e === "serveur" ? t("shares.err.serveur") : "";
+  /** Surveillance en échec (PG-8) : UNE ligne pour la liste affichée, pas une par carte. */
+  const erreurListe = $derived.by(() => {
+    const es = liste.map((p) => mesPartages.erreurs[p.id]).filter((e) => e !== undefined);
+    const e = es.includes("reseau") ? "reseau" : es.includes("limite") ? "limite" : es.includes("serveur") ? "serveur" : null;
+    return e ? t(`shares.err.${e}`) : "";
+  });
+  /** « Supprimer » en échec sur cette carte (PG-8) : jamais confondu avec un état non relu. */
+  const echecTexte = (p: Partage) => {
+    const e = mesPartages.echecs[p.id];
+    return e ? t(`shares.destroy.err.${e}`) : "";
   };
+  /** Ligne de fin d'un envoi terminé : sa cause (PG-6, PG-13, PG-19). */
+  function finTexte(p: Partage, vu: ReturnType<typeof etatVu>, recu: boolean): string {
+    if (vu === "expire") return recu ? "" : t(aSuivre(p, now) ? "shares.expired.check" : "shares.expired");
+    if (vu !== "detruit") return "";
+    if (recu) return t("shares.recu.gone");
+    if (p.detruitIci) return t("shares.gone.here");
+    return p.cause ? t(`shares.gone.${p.cause}`) : t("shares.gone");
+  }
   /** Lien d'un salon sur CE site (jamais une autre origine, même lue dans le coffre). */
   // Remis en mémoire puis ouvert par navigate : le secret n'entre jamais dans l'adresse, donc ni
   // dans l'historique du navigateur ni dans sa synchronisation (audit du 5 décembre).
@@ -135,8 +196,34 @@
     navigate(SALON_PATH);
   }
 
+  /** Carte affichée : son lien de gestion est appelé même si l'entrée a quitté la base (PG-15). */
   async function supprimer(p: Partage) {
-    if (await detruirePartage(p.id)) announce(t("shares.destroyed"));
+    if (await detruirePartage(p)) announce(t("shares.destroyed"));
+    else announce(echecTexte(p));
+  }
+  /**
+   * « Vérifier le contenu », « Rouvrir » (décision n° 21) : le lien est confié à l'onglet, puis la
+   * page « /s » est chargée SANS fragment ; le secret n'entre ni dans l'adresse ni dans
+   * l'historique du navigateur. Stockage de l'onglet refusé : rien n'est ouvert, la carte le dit.
+   */
+  let ouvertureImpossible = $state<string | null>(null);
+  function ouvrirPartageIci(p: Partage) {
+    ouvertureImpossible = null;
+    if (!confierLienPartage(fragmentRecu(p.lien ?? ""))) {
+      ouvertureImpossible = p.id;
+      announce(t("shares.open.unavailable"));
+      return;
+    }
+    navigate("/s");
+  }
+  /** « Copier le lien » (décision n° 20) : envoi en cours, jamais le mot de passe (jamais gardé). */
+  async function copierLien(p: Partage) {
+    const f = fragmentRecu(p.lien ?? "");
+    if (!f) return;
+    // Toujours sur CE site (jamais une autre origine, même lue dans le coffre).
+    const r = await copyText(location.origin + href("/s") + f);
+    copie = { id: p.id, texte: r === "copied" ? t(recuSansMdp(p) ? "shares.copied.noPw" : "shares.copied") : t("shares.copy.manual") };
+    announce(copie.texte);
   }
   async function retirer(p: Partage) {
     await retirerPartage(p.id);
@@ -144,7 +231,7 @@
   }
   async function effacerHistorique() {
     const n = await retirerTermines(salon ? "salon" : vue === "recu" && avecVues ? "recu" : "envoi");
-    if (salon) await retirerTermines("rejoint").then((m) => announce(t("shares.history.cleared", { n: n + m })));
+    if (salon) await retirerTermines("rejoint").then((m) => announce(t("rooms.history.cleared", { n: n + m })));
     else announce(t("shares.history.cleared", { n }));
   }
   let copie = $state<{ id: string; texte: string } | null>(null);
@@ -154,9 +241,7 @@
     announce(copie.texte);
   }
   const nouveau = $derived(salon ? "/room/new" : "/send");
-  /** Lien d'un partage reçu sur CE site (jamais une autre origine, même lue dans le coffre). */
-  const lienRecuIci = (p: Partage) => href("/s") + fragmentRecu(p.lien ?? "");
-  /** Reçu sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
+  /** Lien (envoi ou reçu) sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
   const recuSansMdp = (p: Partage) => fragmentRecu(p.lien ?? "").startsWith("#l");
 
   // Envoyés / Reçus : même clavier que les onglets.
@@ -257,15 +342,23 @@
         </div>
         {#if onglet === "off" && termines.length > 0}
           <div data-history-clear>
-            <InlineConfirm label={t("shares.history.clear")} message={t("shares.history.confirm", { n: termines.length })} confirmLabel={t("shares.history.yes")} cancelLabel={t("shares.history.no")} kind="warn" triggerVariant="ghost" dense onconfirm={effacerHistorique}>
+            <InlineConfirm label={t("shares.history.clear")} message={t(salon ? "rooms.history.confirm" : "shares.history.confirm", { n: termines.length })} confirmLabel={t("shares.history.yes")} cancelLabel={t("shares.history.no")} kind="warn" triggerVariant="ghost" dense onconfirm={effacerHistorique}>
               {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
             </InlineConfirm>
           </div>
         {/if}
       </div>
+      <!-- Une seule ligne d'état réseau pour la liste (PG-8), annoncée une fois. -->
+      {#if erreurListe}<p class="stale" role="status" data-stale>{erreurListe}</p>{/if}
+      {#if liste.length >= RECHERCHE_DES}
+        <div class="cherche">
+          <label for="p-cherche" class="sr-only">{t("shares.search")}</label>
+          <input id="p-cherche" type="search" bind:value={recherche} placeholder={t("shares.search")} autocomplete="off" spellcheck="false" data-shares-search />
+        </div>
+      {/if}
       <div id="panneau" role="tabpanel" aria-labelledby={onglet === "on" ? "tab-on" : "tab-off"} data-panel={onglet}>
         {#if montres.length === 0}
-          <p class="vide-onglet">{t(onglet === "on" ? "shares.tab.on.empty" : "shares.tab.off.empty")}</p>
+          <p class="vide-onglet">{t(filtre !== "" ? "shares.search.none" : onglet === "on" ? "shares.tab.on.empty" : "shares.tab.off.empty")}</p>
         {:else}
           <ul class="list" role="list">
             {#each montres as p (p.id)}
@@ -276,6 +369,9 @@
       </div>
     {/if}
     </div>
+    <!-- Deux appareils du même compte (PG-9) : l'écriture différée du coffre (2 à 12 min, §37.11
+         A-G2) retarde un envoi fait ailleurs ; c'est dit ici. -->
+    {#if avecVues && vue === "envoi"}<p class="sub note-sync" data-shares-sync>{t("shares.sync.note")}</p>{/if}
     {#if !salon && sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
         <p>{t("shares.session")}</p>
@@ -287,7 +383,7 @@
 
 {#snippet fin(p: Partage, actif: boolean)}
   {#if actif}
-    {t("shares.ends", { date: formatDayTime(minute(p.echeance), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(minute(p.echeance) - now, lang) })})</span>
+    {t("shares.ends", { date: formatDayTime(minute(p.echeance), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(p.echeance - now, lang) })})</span>
   {:else}
     {@const f = minute(finDe(p, now))}
     {t("shares.ended", { date: formatDayTime(f, lang) })} <span class="rel">({t("shares.rel.past", { rel: formatEcart(now - f, lang) })})</span>
@@ -297,23 +393,29 @@
 {#snippet carte(p: Partage)}
   {@const vu = etatVu(p, now)}
   {@const actif = vu === "actif" || vu === "epuise"}
-  {@const err = erreurTexte(p)}
   {@const sal = estSalon(p)}
   {@const recu = p.sorte === "recu"}
-  <li class={["card", { fini: !actif }]} data-share-card data-sorte={p.sorte} data-state={vu}>
+  {@const envoi = p.sorte === "envoi"}
+  <!-- Échu selon l'horloge de l'appareil, pas encore dit absent par le serveur (PG-13) : « Supprimer » reste. -->
+  {@const supprimable = envoi && (actif || aSuivre(p, now))}
+  {@const echec = echecTexte(p)}
+  {@const finT = finTexte(p, vu, recu)}
+  {@const tid = `carte-${p.id}`}
+  <li class={["card", { fini: !actif }]} aria-labelledby={tid} data-share-card data-sorte={p.sorte} data-state={vu}>
     <div class="hd">
       <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : recu ? "recu" : "fichier"}>
         {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else if recu}<Download size={20} strokeWidth={1.75} />{:else}<File size={20} strokeWidth={1.75} />{/if}
       </span>
       {#if sal}
-        <h3 class="name" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</h3>
+        <h3 class="name" id={tid} data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</h3>
         {#if p.sorte === "salon"}<span class="admin" role="img" aria-label={t("rooms.admin")} title={t("rooms.admin")} data-room-admin><Crown size={16} strokeWidth={1.9} aria-hidden="true" /></span>{/if}
       {:else if p.nom}
-        <h3 class="name" data-share-title><bdi translate="no">{p.nom}</bdi></h3>
+        <h3 class="name" id={tid} data-share-title><bdi translate="no">{p.nom}</bdi></h3>
       {:else}
-        <h3 class="name">{t("shares.share")}</h3>
+        <h3 class="name" id={tid}>{t("shares.share")}</h3>
       {/if}
-      <span class={["tag", actif ? "on" : "off"]} data-share-tag={actif ? "en-cours" : "termine"}>{t(actif ? "shares.tag.on" : "shares.tag.off")}</span>
+      <!-- Toutes les ouvertures prises : « Plus d'ouverture », distinct de « En cours » (PG-19). -->
+      <span class={["tag", vu === "epuise" ? "drained" : actif ? "on" : "off"]} data-share-tag={vu === "epuise" ? "epuise" : actif ? "en-cours" : "termine"}>{t(vu === "epuise" ? "shares.tag.drained" : actif ? "shares.tag.on" : "shares.tag.off")}</span>
     </div>
     <ul class="m num" role="list">
       <li class="fin" data-share-end>{@render fin(p, actif)}</li>
@@ -327,29 +429,34 @@
     </ul>
     {#if recu && actif && !recuSansMdp(p)}<p class="sub mdp" data-recu-mdp><KeyRound size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.mdp")}</span></p>{/if}
     {#if vu === "epuise"}<p class="sub">{t("manage.draining")}</p>{/if}
-    {#if vu === "detruit"}<p class="sub">{t(recu ? "shares.recu.gone" : p.detruitIci ? "shares.gone.here" : "shares.gone")}</p>{/if}
+    {#if finT}<p class="sub" data-share-cause={vu === "detruit" ? (p.detruitIci ? "ici" : (p.cause ?? "inconnue")) : vu}>{finT}</p>{/if}
     {#if !actif}<p class="sub">{t("shares.autoremove")}</p>{/if}
-    {#if err}<p class="stale" role="status" data-stale>{err}</p>{/if}
+    {#if echec}<p class="stale" role="alert" data-destroy-failed>{echec}</p>{/if}
+    {#if ouvertureImpossible === p.id}<p class="stale" role="alert">{t("shares.open.unavailable")}</p>{/if}
 
     <div class="acts">
-      {#if actif && p.sorte === "envoi"}
+      {#if supprimable}
         <!-- Vérifier le contenu (5 décembre 2026) : l'expéditeur entre dans son partage sans compter
-             d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé). -->
-        {#if p.lien}<a class="act principal" href={lienRecuIci(p)} data-share-check><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.check")}</span></a>{/if}
-        <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense onconfirm={() => supprimer(p)}>
+             d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) ;
+             bouton, pas lien : le secret n'entre jamais dans l'adresse (décision n° 21). -->
+        {#if actif && fragmentRecu(p.lien ?? "")}
+          <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-share-check><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.check")}</span></button>
+          <button type="button" class="act" onclick={() => copierLien(p)} aria-describedby={tid} data-share-copy><Copy size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.copy")}</span></button>
+        {/if}
+        <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense describedby={tid} onconfirm={() => supprimer(p)}>
           {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
         </InlineConfirm>
       {:else if actif && recu}
-        <a class="act principal" href={lienRecuIci(p)} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></a>
+        <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></button>
       {:else if actif}
         <!-- Le créateur rouvre son salon autant qu'il veut (5 décembre), même sans retour gardé :
              mot de passe redemandé une fois, sa place (siège 0) reprise, aucune place en plus. -->
         {#if p.retour || (p.sorte === "salon" && fragmentInvitation(p.invitation))}
-          <button type="button" class="act principal" onclick={() => ouvrirSalonIci(fragmentInvitation(p.invitation))} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></button>
+          <button type="button" class="act principal" onclick={() => ouvrirSalonIci(fragmentInvitation(p.invitation))} aria-describedby={tid} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></button>
         {/if}
         {#if p.sorte === "salon"}
-          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} data-room-manage><SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
-          <Button variant="secondary" dense onpress={() => copierInvitation(p)} data-room-copy>
+          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
+          <Button variant="secondary" dense onpress={() => copierInvitation(p)} aria-describedby={tid} data-room-copy>
             {#snippet icon()}<Copy size={18} strokeWidth={1.75} />{/snippet}
             {t("shares.invite.copy")}
           </Button>
@@ -357,11 +464,11 @@
       {/if}
       <div class="retrait">
         {#if actif}
-          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : p.sorte === "salon" ? "shares.remove.confirm.room" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense onconfirm={() => retirer(p)}>
+          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : p.sorte === "salon" ? "shares.remove.confirm.room" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
           </InlineConfirm>
         {:else}
-          <Button variant="ghost" dense aria-label={t("shares.remove.ended.name")} onpress={() => retirer(p)} data-share-remove>
+          <Button variant="ghost" dense aria-label={t("shares.remove.ended.name")} aria-describedby={tid} onpress={() => retirer(p)} data-share-remove>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
             {t("shares.remove.ended")}
           </Button>
@@ -575,6 +682,30 @@
     background: var(--accent-tint);
     color: var(--accent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  /* Toutes les ouvertures prises (PG-19) : ni vert « En cours », ni grisé « Terminé ». */
+  .tag.drained {
+    background: var(--warn-tint);
+    color: var(--warn);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
+  }
+  /* Recherche locale (PG-18). */
+  .cherche input {
+    width: min(100%, 360px);
+    min-height: 44px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--hair-2);
+    border-radius: 10px;
+    background: var(--surface-1);
+    color: var(--text);
+    font: inherit;
+  }
+  .cherche input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .note-sync {
+    margin: 0;
   }
   .tag.off {
     background: var(--surface-2);

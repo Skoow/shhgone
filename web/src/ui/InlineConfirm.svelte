@@ -23,6 +23,11 @@
     dense?: boolean;
     /** Libellé du bouton d'origine caché sur téléphone (icône seule ; nom accessible inchangé). */
     narrowIcon?: boolean;
+    /**
+     * Identifiant de ce dont parle l'action (titre d'une carte, PG-11) : `aria-describedby` du
+     * bouton d'origine et de la question (« Supprimer le partage », « Clavier »).
+     */
+    describedby?: string;
   };
   let {
     label,
@@ -37,7 +42,15 @@
     triggerName,
     dense = false,
     narrowIcon = false,
+    describedby,
   }: Props = $props();
+  /** Échap = Annuler (PG-11), tant que l'action n'est pas lancée. */
+  function echap(e: KeyboardEvent) {
+    if (e.key !== "Escape" || running) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void dismiss();
+  }
 
   let asking = $state(false);
   let running = $state(false);
@@ -82,7 +95,8 @@
 </script>
 
 {#if asking && !sheet}
-  <div class={["confirm", kind]} role="group" aria-labelledby="{uid}-msg">
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class={["confirm", kind]} role="group" aria-labelledby="{uid}-msg" aria-describedby={describedby} onkeydown={echap}>
     <p id="{uid}-msg" class="msg">{message}</p>
     <div class="actions">
       <Button variant="secondary" dense disabled={running} bind:el={cancel} onpress={dismiss}>{cancelLabel ?? t("common.cancel")}</Button>
@@ -90,7 +104,7 @@
     </div>
   </div>
 {:else}
-  <Button variant={triggerVariant} {dense} bind:el={trigger} {icon} {disabled} onpress={ask} aria-label={triggerName}>{#if narrowIcon}<span class="hide-narrow">{label}</span>{:else}{label}{/if}</Button>
+  <Button variant={triggerVariant} {dense} bind:el={trigger} {icon} {disabled} onpress={ask} aria-label={triggerName} aria-describedby={describedby}>{#if narrowIcon}<span class="hide-narrow">{label}</span>{:else}{label}{/if}</Button>
 {/if}
 
 <Sheet bind:open={sheet} title={label} onclose={sheetClosed}>
