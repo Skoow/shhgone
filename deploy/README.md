@@ -66,6 +66,8 @@ Ce que l'hébergeur (ou qui prend la machine) peut faire, et ce qui l'en empêch
 
 Sur la machine (Linux récent, Docker Engine 25 ou plus avec Compose 2.24 ou plus) :
 
+> **Le plus simple** : `cd /opt/shhdrop && sudo deploy/preparer-machine.sh` pose les réglages de la liste ci-dessous que `deploy.sh` vérifie (sysctl, apport, Docker sans journal, syslog retiré, journald en mémoire, `sshd` silencieux, `ufw logging off`, registres des connexions, mémoire d'échange, NTP). Il liste ce qui manque, demande « o/N », ne touche pas à ce qui est déjà en place (relancer ne change rien), ne demande aucun secret, puis refait le contrôle des journaux de `deploy.sh` et dit ce qui reste à la main (pare-feu, paquets, modules PAM d'Ubuntu 26.04, volume chiffré). Après le changement de `sshd`, vérifier depuis une **deuxième** fenêtre que la connexion par clé marche encore (décision du propriétaire du 6 décembre, campagne d'essais, n° 36).
+
 - **ressources adaptées à la machine** (D42-51) : à chaque installation ou relance, `commun.sh` (`ressources_machine`) donne au serveur un quart de la mémoire (1 Gio à 16 Gio ; `GOMEMLIMIT` = 90 %) et tous les processeurs sauf un, à Caddy 1/32 de la mémoire (256 Mio à 1 Gio) et la moitié des processeurs ; le serveur en tire ses places (§11). Une machine plus grosse donne plus de places à la relance suivante, sans rien changer aux fichiers. 2 processeurs et 4 Gio de mémoire au moins ;
 
 - **disque** : `SHH_STORAGE_MAX` + 1 Gio libres au moins (201 Gio par défaut), sinon le serveur refuse de démarrer ;
@@ -366,7 +368,9 @@ Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dan
 | `sudo deploy/secret.sh alerte_smtp_mdp` | saisie masquée, deux fois, d'un secret que vous seul possédez ; forme vérifiée ; écrit avec ses droits exacts | non : tapé, jamais affiché |
 | `sudo deploy/secret.sh --remplacer <nom>` | remplace un secret existant | non |
 | `sudo deploy/lien-acces.sh` | lien de la préproduction `https://shhgone.com/acces/<jeton>` (§15.2), puis efface l'écran | **oui** : votre fenêtre seulement |
-| `sudo deploy/admin-jeton.sh` | jeton du tableau de bord (§4) : généré par votre gestionnaire de mots de passe et tapé deux fois en saisie masquée, empreinte et `SHH_ADMIN_LISTEN` mis dans `deploy/.env`, jamais affiché, puis commande du tunnel depuis Windows et réinstallation proposée | **oui**, une fois : votre fenêtre seulement |
+| `sudo deploy/admin-jeton.sh` | jeton du tableau de bord (§4) : généré par votre gestionnaire de mots de passe et collé deux fois en saisie masquée, empreinte et `SHH_ADMIN_LISTEN` mis dans `deploy/.env`, puis bloc `~/.ssh/config` du tunnel et réinstallation proposée | non : collé deux fois, sans écho |
+| `sudo deploy/preparer-machine.sh` | pose les réglages système du §1 que `deploy.sh` exige (journaux, sysctl, sshd, Docker, registres, mémoire d'échange, NTP) : liste ce qui manque, demande « o/N », ne touche pas à ce qui est en place ; relancer ne change rien | non (aucun secret) |
+| `sudo deploy/deverrouiller.sh` | après un redémarrage : ouvre le volume chiffré (cryptsetup demande la phrase, saisie masquée), le monte avec les bonnes options, remet la version en service, affiche `etat.sh` (§5) | non : la phrase est tapée, jamais affichée ni écrite |
 
 **Secrets de `secret.sh`** (que seul le propriétaire possède) :
 
@@ -381,16 +385,38 @@ Les secrets du serveur ne s'écrivent que volume chiffré ouvert (jamais sur le 
 
 ## 4. Commandes d'administration (§15.3)
 
-Elles s'exécutent dans le conteneur en marche. Codes de sortie : 0 réussite, 1 échec, 2 erreur d'usage.
+Elles s'exécutent dans le conteneur en marche, depuis la copie du dépôt, toujours avec `sudo` (`deploy.sh` lit `deploy/.env` et parle à Docker). Codes de sortie : 0 réussite, 1 échec, 2 erreur d'usage (avec une ligne « aide : shhdrop admin help »). Seul bloc de référence : les autres sections y renvoient (décision du propriétaire du 6 décembre, campagne d'essais, n° 37).
 
 ```sh
-deploy/deploy.sh admin freeze        # suspend les nouveaux envois
-deploy/deploy.sh admin unfreeze      # les rétablit
-deploy/deploy.sh admin destroy -     # signalement : coller le lien, Entrée, puis Ctrl-D
-deploy/deploy.sh admin wipe --yes    # urgence : gèle, puis efface tous les partages
+cd /opt/shhdrop
+sudo deploy/deploy.sh admin help        # toutes les commandes, en une page
+sudo deploy/deploy.sh admin etat        # gel, maintenance, ventes, alerte des signalements, salons signalés
+sudo deploy/deploy.sh admin signales    # salons signalés : catégories, places, échéance, créateur (âge du compte)
+sudo deploy/deploy.sh admin destroy -   # détruit un partage ou un salon : coller le lien, Entrée
+sudo deploy/deploy.sh admin bannir -    # bannit pour toujours le créateur d'un salon : coller le lien d'invitation, Entrée
+                                        #   option : --motif N (1 à 10, catégorie du motif)
+sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
+sudo deploy/deploy.sh admin bannis lever B-…      # lève un bannissement (erreur)
+sudo deploy/deploy.sh admin paiement revoquer <commande>   # révoque le pass d'une commande (32 caractères hexadécimaux, lus chez OxaPay)
+sudo deploy/deploy.sh admin freeze      # suspend les nouveaux envois et salons
+sudo deploy/deploy.sh admin unfreeze    # les rétablit
+sudo deploy/deploy.sh admin wipe --yes  # URGENCE : gèle, puis efface tous les partages ET tous les salons
 ```
 
-Le lien signalé ne se donne **jamais** en argument (il irait dans l'historique du shell) : toujours sur l'entrée standard. Comme « Détruire » du tableau de bord, `destroy` pose la pierre tombale de modération (D42-77, D42-95) : pendant 30 jours, ce lien affiche « supprimé par Shhgone ».
+Réponses attendues (le dossier entre parenthèses est celui des données, dans le conteneur : `/data`) :
+
+| Commande | Réussite | Autres réponses |
+|---|---|---|
+| `destroy -` | `1 partage détruit (/data)` ; `1 salon détruit (/data)` | `introuvable (/data ; 0 partage détruit)` ; `introuvable : déjà supprimé par Shhgone le JJ/MM/AAAA (marque gardée 30 jours) (…)` ; lien mal formé : code 2 |
+| `bannir -` | `compte banni définitivement B-… (motif N) ; 1 salon fermé ; compte effacé (/data)` | `introuvable : aucun salon pour ce lien (…)` ; `aucun compte à bannir : salon créé sans compte ; « shhdrop admin destroy - » le détruit (…)` |
+| `freeze` | `créations suspendues (/data ; 12 partages en place)` | |
+| `unfreeze` | `créations rétablies (/data)` | |
+| `wipe --yes` | `créations suspendues (…)`, `N partages effacés, fichiers compris (/data)`, `N salons effacés, pièces et conversations comprises (/data)`, puis la coupure des lectures en cours | |
+| `etat`, `signales` | quelques lignes lisibles, sans aucun identifiant | `serveur injoignable` : il est arrêté ou démarre (`sudo deploy/deploy.sh status`) |
+
+**Le lien** ne se donne **jamais** en argument (il irait dans l'historique du shell et dans la liste des processus). Tapé dans un terminal, `destroy -` et `bannir -` le **demandent** : « Collez le lien, puis Entrée (rien ne s'affiche) » ; la saisie est masquée et la première ligne suffit (plus de Ctrl-D). Par un tuyau (`… | sudo deploy/deploy.sh admin destroy -`), il est lu tel quel. Collez seulement le lien, jusqu'à la fin de la clé, sans le mot de passe. Comme « Détruire » du tableau de bord, `destroy` pose la pierre tombale de modération (D42-77, D42-95) : pendant 30 jours, ce lien affiche « supprimé par Shhgone ».
+
+**Salons signalés sans tableau de bord** : chaque signalement d'un salon envoie un e-mail (alerte `salon-signale`, URGENT pour terrorisme ou abus sexuels sur mineurs ; décision du propriétaire du 6 décembre, n° 1) ; `admin signales` en donne le détail. La ligne de commande ne voit aucune référence de salon : pour agir, il faut le lien d'invitation, que la personne qui signale est invitée à écrire à `contact@shhgone.com` ; sinon, le tableau de bord (Modération) agit sans le lien.
 
 ### Surveillance
 
@@ -481,9 +507,9 @@ La destruction est **immédiate** : plus aucune ouverture, téléchargements en 
 1. Une application SSH sur le téléphone (par exemple Termius ou Blink), avec **la même clé SSH** que le poste (jamais de mot de passe, §1).
 2. Se connecter à la machine, puis :
    ```sh
-   cd /chemin/vers/shhgone && deploy/deploy.sh admin destroy -
+   cd /opt/shhdrop && sudo deploy/deploy.sh admin destroy -
    ```
-3. Coller le lien entier (avec ce qui suit le `#`), Entrée, puis Ctrl-D. Réponse attendue : `partage` ou `salon` ; « introuvable » si le lien est déjà effacé.
+3. À l'invite, coller le lien entier (avec ce qui suit le `#`, sans le mot de passe), puis Entrée ; rien ne s'affiche pendant la saisie. Réponses attendues : voir le tableau du §4 (`1 partage détruit (/data)`, `1 salon détruit…`, ou `introuvable`, avec le jour si Shhgone l'a déjà supprimé).
 4. Répondre à l'expéditeur du signalement (accusé de réception, décision, recours ; DSA art. 16) ; pour une injonction, prévenir l'autorité de l'heure du retrait (règlement 2021/784, art. 3.6, modèle de son annexe II).
 
 ### Tableau de bord d'administration (désactivé par défaut)
@@ -542,7 +568,7 @@ Elle est servie par un **écouteur à part**, jamais par Caddy, jamais sur le po
 
 Dans **votre propre fenêtre SSH** (jamais dans une session partagée) : `cd /opt/shhdrop && sudo deploy/admin-jeton.sh`. Générez d'abord le jeton dans votre gestionnaire de mots de passe (32 caractères au moins, lettres et chiffres ; site 127.0.0.1). Le script vous le fait coller **deux fois, sans écho** (il n'est jamais affiché ; audit du 5 décembre 2026), écrit `SHH_ADMIN_LISTEN=172.30.53.2:9191` et l'**empreinte** dans `deploy/.env` (mêmes propriétaire et droits ; une ancienne ligne `SHH_ADMIN_TOKEN` en clair est retirée), donne la commande exacte du tunnel à lancer depuis PowerShell (étape 5 ci-dessous), et propose de réinstaller la version en service (étape 4). Le jeton n'est écrit nulle part sur le serveur. Changer de jeton : `sudo deploy/admin-jeton.sh --remplacer` (sans cette option, un jeton existant n'est jamais remplacé).
 
-Différence avec la méthode ci-dessous : le jeton est tiré **sur le serveur** et passe par sa mémoire et votre terminal. Root du serveur a déjà tout ce que le tableau de bord donne ; une session sans terminal ne peut pas lancer le script (terminal exigé). Effacer aussi le presse-papiers de Windows (Win+V) après l'avoir rangé.
+Différence avec la méthode ci-dessous : le jeton passe par la mémoire du serveur le temps du calcul de l'empreinte (il n'y est ni tiré, ni affiché, ni écrit). Root du serveur a déjà tout ce que le tableau de bord donne ; une session sans terminal ne peut pas lancer le script (terminal exigé). Effacer aussi le presse-papiers de Windows (Win+V) après l'avoir rangé.
 
 #### Mise en route depuis un poste Windows (PowerShell), préproduction ou production
 
@@ -615,16 +641,16 @@ sudo deploy/maintenance.sh etat          # où en est l'annonce (aussi dans etat
 # 2. À l'heure : redémarrer.
 sudo reboot
 # 3. Se reconnecter en SSH (1 à 3 min ; l'e-mail « URGENT redemarre » de l'alerte arrive : c'est
-#    vous), puis, dans VOTRE fenêtre SSH (la phrase de passe du volume se tape au clavier, saisie
-#    masquée ; jamais dans une session partagée) :
-sudo cryptsetup open /dev/sdb shhdrop
-sudo mount -o noatime,nodev,nosuid,noexec /dev/mapper/shhdrop /srv/shhdrop
-# 4. Remettre le service (provenance et verrous revérifiés, §3.4, §3.5) :
-sudo deploy/deploy.sh "$(cat deploy/.release)"
-# Préproduction (deploy/.release commence par « preprod: ») : sudo deploy/preprod.sh "$(cat deploy/.release.commit)" (§15)
-# 5. Vérifier : « Maintenance programmée : faite », conteneurs en bonne santé, certificat.
-sudo deploy/etat.sh
+#    vous), puis, dans VOTRE fenêtre SSH (jamais dans une session partagée), une seule commande :
+#    elle ouvre le volume (cryptsetup demande la phrase de passe, saisie masquée ; le script ne la
+#    lit ni ne l'écrit), le monte avec noatime,nodev,nosuid,noexec, remet la version en service
+#    (provenance et verrous revérifiés, §3.4, §3.5 ; préproduction comprise) et affiche etat.sh.
+cd /opt/shhdrop && sudo deploy/deverrouiller.sh
+# 4. Vérifier dans ce qu'il affiche : « Maintenance programmée : faite », conteneurs en bonne
+#    santé, certificat.
 ```
+
+`deverrouiller.sh` retrouve le volume par son **UUID** (un nom comme `/dev/sdb` peut changer d'un démarrage à l'autre) : `SHH_VOLUME_UUID` dans `deploy/.env` (donné par `sudo blkid -t TYPE=crypto_LUKS`), ou, sans ce réglage, le seul volume LUKS de la machine (il affiche alors l'UUID à recopier). Il refuse de tourner sans terminal. Volume déjà ouvert ou déjà monté : l'étape est sautée. À la main, l'équivalent reste : `sudo cryptsetup open /dev/disk/by-uuid/<UUID> shhdrop`, `sudo mount -o noatime,nodev,nosuid,noexec /dev/mapper/shhdrop /srv/shhdrop`, `sudo deploy/deploy.sh "$(cat deploy/.release)"` (préproduction : `sudo deploy/preprod.sh "$(cat deploy/.release.commit)"`, §15), `sudo deploy/etat.sh`.
 
 **Temps à annoncer, honnêtement** : arrêt et redémarrage de la machine, 1 à 3 min ; **déverrouillage du volume par le propriétaire, l'étape la plus longue** : il faut être devant son ordinateur, se reconnecter et taper la phrase de passe, compter 5 à 15 min selon votre disponibilité (rien ne se fait sans vous) ; réinstallation et contrôle de santé, 2 à 4 min (vérification de la provenance par le réseau, démarrage, contrôle à travers Caddy) ; reprise des salons au démarrage, quelques secondes. **Annoncer 30 min** laisse de la marge ; si l'heure est dépassée, rien ne casse : le bandeau disparaît et les créations rouvrent à la fin annoncée même sans redémarrage (jamais de site fermé sans fin), et l'annonce reste visible dans `etat.sh` et le bilan du lundi (« dépassée »).
 
@@ -938,11 +964,11 @@ Règles et effets :
 
   Aucun moyen de prévenir les personnes : le serveur n'a aucune adresse. L'avis sur le site (§6) leur demande de vérifier leurs passkeys et, au besoin, de retirer de nouveau une passkey et de renouveler leur clé de récupération. À noter dans le registre de l'incident ; un bannissement se repose depuis le tableau de bord ;
 - partages et salons d'avant la perte sont perdus (éphémères, jamais sauvegardés), le lien compte ↔ salon aussi ;
-- **paiements** : la copie n'a **aucune clé de jetons** (retirées à la sauvegarde, et encore à la restauration ; de nouvelles sont tirées à la première demande) : tout jeton émis avant ne passe plus (un jeton dépensé depuis la sauvegarde ne peut donc pas resservir) ; chacun en reprend sans rien faire, dans la limite du jour. **Un pass payé depuis la sauvegarde est inconnu de la copie** (24 h au plus) : sa commande aussi, et un webhook rejoué ensuite ne le recrée pas. La personne le signale au contact avec la date, le montant et le moyen de paiement ; l'exploitant retrouve le paiement chez le serveur de paiement et le rembourse : rien chez nous ne relie un pass à une personne. Une révocation posée à la main depuis la sauvegarde (`shhdrop admin paiement revoquer`) disparaît : la reposer.
+- **paiements** : la copie n'a **aucune clé de jetons** (retirées à la sauvegarde, et encore à la restauration ; de nouvelles sont tirées à la première demande) : tout jeton émis avant ne passe plus (un jeton dépensé depuis la sauvegarde ne peut donc pas resservir) ; chacun en reprend sans rien faire, dans la limite du jour. **Un pass payé depuis la sauvegarde est inconnu de la copie** (24 h au plus) : sa commande aussi, et un webhook rejoué ensuite ne le recrée pas. La personne le signale au contact avec la date, le montant et le moyen de paiement ; l'exploitant retrouve le paiement chez le serveur de paiement et le rembourse : rien chez nous ne relie un pass à une personne. Une révocation posée à la main depuis la sauvegarde (`sudo deploy/deploy.sh admin paiement revoquer <commande>`, §4) disparaît : la reposer.
 
 ## 13. Paiement des offres Plus et Pro : OxaPay (relais de sortie, clé, essai)
 
-Conception : `docs/conception/specs/2026-11-19-paiement-design.md` (§4.3, OxaPay). **Un seul moyen : paiement unique en cryptomonnaie par OxaPay** (décision du propriétaire, 1er décembre 2026, D42-54 ; BTCPay Server abandonné), par **redirection** vers la page de paiement d'OxaPay (`https://pay.oxapay.com/…`), jamais de script OxaPay dans nos pages. Un mois ou un an, de date à date, sans abonnement ni prélèvement (D42-44), sans TVA (D42-53), sans remboursement automatique : le propriétaire rembourse depuis son compte OxaPay et révoque le pass à la main (`shhdrop admin paiement revoquer`). OxaPay ne reçoit ni e-mail ni nom : l'identifiant de commande, le prix en euros et la description de l'offre.
+Conception : `docs/conception/specs/2026-11-19-paiement-design.md` (§4.3, OxaPay). **Un seul moyen : paiement unique en cryptomonnaie par OxaPay** (décision du propriétaire, 1er décembre 2026, D42-54 ; BTCPay Server abandonné), par **redirection** vers la page de paiement d'OxaPay (`https://pay.oxapay.com/…`), jamais de script OxaPay dans nos pages. Un mois ou un an, de date à date, sans abonnement ni prélèvement (D42-44), sans TVA (D42-53), sans remboursement automatique : le propriétaire rembourse depuis son compte OxaPay et révoque le pass à la main (`sudo deploy/deploy.sh admin paiement revoquer <commande>`, §4). OxaPay ne reçoit ni e-mail ni nom : l'identifiant de commande, le prix en euros et la description de l'offre.
 
 **Désactivé** : `compose.yaml` pose `SHH_PAIEMENT: "0"` (aucune route `/api/payment/*` sauf l'offre « fermée », aucun fichier lu). Activé (`"1"`) :
 
@@ -1018,7 +1044,7 @@ But : payer « pour de faux » sur `https://shhgone.com` (barrière de la prépr
 1. **Écarter la base d'essai** : `mv <SHH_DATA_ROOT>/data/paiements.db* <dossier hors du volume>/`. Le serveur refuse de démarrer en réel sur une base créée en essai (et l'inverse).
 2. `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` et `SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"` dans `compose.yaml` (commité), puis `deploy.sh`. La clé est la même (OxaPay distingue l'essai par le champ `sandbox`) ; pour en changer : `sudo deploy/secret.sh --remplacer shh_oxapay_cle`.
 3. Sur les appareils d'essai : « Oublier cette commande » (ou effacer les données du site).
-4. Premier achat réel de faible montant (Plus, un mois) : le pass doit s'activer. Remboursement : depuis le compte OxaPay, à la main, puis `shhdrop admin paiement revoquer <commande>` (§12.5) ; un webhook « remboursé » ne change rien.
+4. Premier achat réel de faible montant (Plus, un mois) : le pass doit s'activer. Remboursement : depuis le compte OxaPay, à la main, puis `sudo deploy/deploy.sh admin paiement revoquer <commande>` (§4) ; un webhook « remboursé » ne change rien.
 
 ## 14. Appels audio et vidéo du salon : relais TURN intégré
 
