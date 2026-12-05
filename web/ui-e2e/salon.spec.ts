@@ -104,12 +104,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(page.url()).not.toContain("#");
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
-  // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Gérer le salon »).
+  // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Détruire le salon »).
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
   // Le lien de gestion n'est plus dans la page (bouton, remise en mémoire : jamais dans
   // l'historique du navigateur, audit du 5 décembre) : lu dans la liste de l'appareil.
-  await expect(liste.locator("[data-share-card][data-sorte=salon] button[data-room-manage]")).toHaveText("Gérer le salon");
+  await expect(liste.locator("[data-share-card][data-sorte=salon] button[data-room-manage]")).toHaveText("Détruire le salon");
   expect(await liste.locator("[data-share-card][data-sorte=salon] [href*='#']").count()).toBe(0);
   const gestion = await liste.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((ok, ko) => {

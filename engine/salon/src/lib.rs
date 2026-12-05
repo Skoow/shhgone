@@ -30,7 +30,7 @@ pub use message::{
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
     NOM_SALON_MAX, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte, preparer_texte,
-    verifier_pseudo,
+    pseudo_reserve_salon, verifier_pseudo,
 };
 pub use trame::{
     DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,

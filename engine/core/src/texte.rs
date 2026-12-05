@@ -195,6 +195,67 @@ pub fn pseudo_valide(s: &str) -> Result<String> {
     Ok(p)
 }
 
+/// Accent permis dans un pseudo de SALON : marque combinante de U+0300 à U+036F (diacritiques
+/// latins : aigu, grave, circonflexe, tréma, cédille, tilde…).
+fn est_accent(c: char) -> bool {
+    ('\u{0300}'..='\u{036F}').contains(&c)
+}
+
+/// Pseudo sans ses accents (décomposition canonique, retrait des marques U+0300 à U+036F). Sans
+/// effet sur l'ASCII. (`decompose_canonical` : la table déjà liée par NFC, rien de plus dans le
+/// module du salon, dont le poids est plafonné.)
+pub fn sans_accents(p: &str) -> String {
+    let mut out = String::with_capacity(p.len());
+    for c in p.chars() {
+        unicode_normalization::char::decompose_canonical(c, |d| {
+            if !est_accent(d) {
+                out.push(d);
+            }
+        });
+    }
+    out
+}
+
+/// Pseudo de SALON (décision du propriétaire du 6 décembre, campagne d'essais, n° 27) : la règle
+/// de [`pseudo_valide`], et en plus les lettres latines accentuées précomposées (« Chloé »,
+/// « Noël », « François ») : après nettoyage (NFC), chaque caractère non ASCII doit se
+/// décomposer (NFD) en une lettre ASCII suivie d'accents U+0300 à U+036F seulement, et le pseudo
+/// sans ses accents doit suivre [`pseudo_valide`]. Rendu : la forme NFC, accents gardés. « ø »,
+/// « ß », « œ » (sans décomposition) et toute marque isolée restent refusés. Le pseudo du COMPTE
+/// reste A-Z, a-z, 0-9, `-` et `_` (D42-47) : [`pseudo_valide`] n'est pas changé.
+pub fn pseudo_salon_valide(s: &str) -> Result<String> {
+    if s.len() > PSEUDO_BRUT_MAX {
+        return Err(Error::PseudoLongueur);
+    }
+    let p = pseudo_nettoye(s);
+    for c in p.chars().filter(|c| !c.is_ascii()) {
+        // Décomposition canonique : une lettre ASCII, puis des accents seulement.
+        let (mut n, mut ok) = (0usize, true);
+        unicode_normalization::char::decompose_canonical(c, |d| {
+            ok &= if n == 0 {
+                d.is_ascii_alphabetic()
+            } else {
+                est_accent(d)
+            };
+            n += 1;
+        });
+        if !ok || n < 2 {
+            return Err(Error::PseudoCaracteres);
+        }
+    }
+    // Un accent ne change pas le nombre de graphèmes : longueur, séparateurs, écriture comme
+    // pour le compte, sur la forme sans accents.
+    pseudo_valide(&sans_accents(&p))?;
+    Ok(p)
+}
+
+/// Clé d'unicité d'un pseudo de SALON (n° 27) : celle de [`pseudo_canon`] sur le pseudo sans
+/// ses accents ; « Chloé », « CHLOE » et « Chloe » ont la même. Pour un pseudo ASCII, c'est
+/// exactement [`pseudo_canon`] (donc le `p_canon` du compte et `CanonPseudo` du serveur).
+pub fn pseudo_salon_canon(pseudo: &str) -> String {
+    pseudo_canon(&sans_accents(pseudo))
+}
+
 /// Forme canonique (clé d'unicité, `p_canon` du compte) d'un pseudo déjà rendu par
 /// [`pseudo_valide`] : voir l'en-tête du module. « Léa », « LÉA » et « lé a » ont la même ;
 /// « Léa » et « Lea » non (les marques restent).

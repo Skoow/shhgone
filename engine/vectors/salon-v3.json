@@ -2812,14 +2812,15 @@
       "label": "25_graphemes_refuse"
     },
     {
-      "error": "pseudo_invalide",
       "in": {
         "repeat": {
           "n": 24,
           "unit": "65cc81"
         }
       },
-      "label": "24_graphemes_avec_marques"
+      "key_hex": "656565656565656565656565656565656565656565656565",
+      "label": "24_graphemes_avec_marques",
+      "out_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9"
     },
     {
       "error": "pseudo_invalide",
@@ -2900,11 +2901,12 @@
       "label": "marque_sur_tiret_refusee"
     },
     {
-      "error": "pseudo_invalide",
       "in": {
         "hex": "61cc8162"
       },
-      "label": "marque_sur_lettre"
+      "key_hex": "6162",
+      "label": "marque_sur_lettre",
+      "out_hex": "c3a162"
     },
     {
       "error": "pseudo_invalide",
@@ -3032,11 +3034,13 @@
       "same_key_as": "alice"
     },
     {
-      "error": "pseudo_invalide",
       "in": {
         "hex": "4cc3a961"
       },
-      "label": "lea_avec_accent"
+      "key_hex": "6c6561",
+      "label": "lea_avec_accent",
+      "out_hex": "4cc3a961",
+      "same_key_as": "lea"
     },
     {
       "in": {
@@ -3044,7 +3048,8 @@
       },
       "key_hex": "6c6561",
       "label": "lea_sans_accent",
-      "out_hex": "4c6561"
+      "out_hex": "4c6561",
+      "same_key_as": "lea"
     },
     {
       "in": {

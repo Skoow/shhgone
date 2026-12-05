@@ -1470,8 +1470,9 @@ fn pseudo() -> Value {
         ("alice_latin", "alice", utf8("Alice")),
         ("alice_espaces_refusees", "alice", utf8("a L i-c_e")),
         ("alice_pleine_chasse", "alice", utf8("Ａｌｉｃｅ")),
-        ("lea_avec_accent", "", utf8("Léa")),
-        ("lea_sans_accent", "", utf8("Lea")),
+        // Accents latins permis dans un salon, « Léa » = « Lea » (n° 27 du 6 décembre).
+        ("lea_avec_accent", "lea", utf8("Léa")),
+        ("lea_sans_accent", "lea", utf8("Lea")),
         ("zero_et_o", "zero", utf8("l0l")),
         ("o_et_zero", "zero", utf8("lol")),
         ("un_et_l_un_au_milieu", "un", utf8("l1l")),

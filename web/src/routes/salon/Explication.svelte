@@ -10,7 +10,7 @@
   import { formatDuration } from "../../i18n/format";
   import { heureDeFin } from "../../salon/heure";
   import { Camera, Lock, Timer } from "../../ui/Icon";
-  import { vue, entrer, pseudoPropose, photoProposee, choisirAvatar, verifierPseudo, conversation } from "../../salon/salon.svelte";
+  import { vue, entrer, pseudoPropose, photoProposee, choisirAvatar, verifierPseudo, conversation, pseudoPourCompte } from "../../salon/salon.svelte";
   import { pseudoLibreSalon, retenirPseudoInvite } from "../../account/session.svelte";
   import { codeDe } from "../compte/erreurs";
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
@@ -55,14 +55,15 @@
       // de quel salon il s'agit ; rien n'est gardé.
       envoi = true;
       try {
-        if (!(await pseudoLibreSalon(pseudo))) errCompte = t("salon.pseudo.err.compte_pris");
+        // Forme sans accents (n° 27) : « Chloé » est refusé si le compte « Chloe » existe.
+        if (!(await pseudoLibreSalon(pseudoPourCompte(pseudo)))) errCompte = t("salon.pseudo.err.compte_pris");
       } catch (e) {
         errCompte = t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
       } finally {
         envoi = false;
       }
       if (errCompte) return champ?.focus();
-      retenirPseudoInvite(pseudo);
+      retenirPseudoInvite(pseudoPourCompte(pseudo));
     }
     if (!(await entrer(pseudo))) return champ?.focus();
     if (photo) void choisirAvatar(photo);

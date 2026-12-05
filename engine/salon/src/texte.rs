@@ -15,9 +15,10 @@
 //! version précédente, non rogné, reste lisible.
 //!
 //! **Pseudonyme** (`verifier_pseudo`, spec §39.4 point 4) et sa clé d'unicité (`cle_unicite`) :
-//! règle de `shhdrop_core::texte` (`pseudo_valide`, `pseudo_canon`), commune au salon et au
-//! compte (une seule copie) ; ses trois erreurs deviennent ici
-//! `pseudo_invalide`. « Marque » = caractère qui se lie au précédent dans la segmentation en
+//! règle de `shhdrop_core::texte` (`pseudo_salon_valide`, `pseudo_salon_canon`) : celle du
+//! compte (une seule copie), plus les lettres latines accentuées, et « Chloé » = « Chloe » pour
+//! l'unicité (décision du propriétaire du 6 décembre, campagne d'essais, n° 27) ; ses trois
+//! erreurs deviennent ici `pseudo_invalide`. Noms réservés : `pseudo_reserve_salon`. « Marque » = caractère qui se lie au précédent dans la segmentation en
 //! graphèmes (UAX #29 : Extend, SpacingMark, ZWJ ; dont les modificateurs de teinte de peau, qui
 //! ne comptent donc pas seuls comme caractère visible) : `shhdrop_core::texte::se_lie`.
 //!
@@ -31,7 +32,7 @@
 //! regroupées et rognées), puis 1 à `NOM_SALON_MAX` (40) points de code ; sinon
 //! `nom_salon_invalide`.
 use crate::error::{Error, Result};
-use shhdrop_core::texte::{est_ignorable, pseudo_canon, pseudo_valide, se_lie};
+use shhdrop_core::texte::{est_ignorable, pseudo_salon_canon, pseudo_salon_valide, se_lie};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -110,9 +111,35 @@ pub fn preparer_texte(s: &str) -> Result<String> {
     nettoyer_texte(propre.trim_matches(char::is_whitespace))
 }
 
-/// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`).
+/// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`,
+/// accents latins permis : n° 27 du 6 décembre).
 pub fn verifier_pseudo(s: &str) -> Result<String> {
-    pseudo_valide(s).map_err(|_| Error::PseudoInvalide)
+    pseudo_salon_valide(s).map_err(|_| Error::PseudoInvalide)
+}
+
+/// Noms propres au salon, réservés en plus de ceux du compte (SALON-ACCES-15, 6 décembre) :
+/// rôle du créateur et lignes système. « Participant » suivi de chiffres seulement (nom donné à
+/// un siège sans pseudonyme) est réservé à part.
+const RESERVES_SALON: [&str; 5] = ["createur", "creatrice", "creator", "system", "participant"];
+
+/// Vrai si la clé d'unicité `cle` (`cle_unicite`) est celle d'un nom réservé : liste du compte
+/// (`shhdrop_core::compte::pseudo_reserve` : shhgone, admin, support…), plus « Createur »,
+/// « Creator », « System », « Participant » et « ParticipantN » (SALON-ACCES-15). Même
+/// canonisation que l'unicité : casse, accents et sosies confondus.
+pub fn pseudo_reserve_salon(cle: &str) -> bool {
+    if shhdrop_core::compte::pseudo_reserve(cle) {
+        return true;
+    }
+    if RESERVES_SALON.iter().any(|w| pseudo_salon_canon(w) == cle) {
+        return true;
+    }
+    // « participant » suivi de chiffres : dans la clé, 0 devient o et 1 devient l.
+    let p = pseudo_salon_canon("participant");
+    cle.strip_prefix(p.as_str()).is_some_and(|r| {
+        !r.is_empty()
+            && r.chars()
+                .all(|c| c.is_ascii_digit() || c == 'o' || c == 'l')
+    })
 }
 
 /// Nom du salon nettoyé (voir l'en-tête du module) ou `nom_salon_invalide` (vide après
@@ -124,11 +151,12 @@ pub fn nettoyer_nom_salon(s: &str) -> Result<String> {
     }
 }
 
-/// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_canon`
-/// (NFKC, minuscules, squelette UTS #39, sans espaces ni ponctuation). « Alice » en latin et
-/// « Аӏісе » entièrement en cyrillique ont la même clé ; « Léa » et « Lea » non.
+/// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_salon_canon`
+/// (accents retirés, puis NFKC, minuscules, squelette UTS #39, sans espaces ni ponctuation).
+/// « Alice » en latin et « Аӏісе » entièrement en cyrillique ont la même clé ; « Léa » et
+/// « Lea » aussi (n° 27 du 6 décembre).
 pub fn cle_unicite(pseudo: &str) -> String {
-    pseudo_canon(pseudo)
+    pseudo_salon_canon(pseudo)
 }
 
 /// `Extended_Pictographic` (emoji-data.txt, Unicode 15.1) : sert seulement à garder U+200D et
@@ -363,9 +391,11 @@ mod tests {
             assert_eq!(verifier_pseudo(ok).unwrap(), ok, "{ok}");
         }
         for ko in [
-            "Léa",
-            "Le\u{301}a",
-            "Zoë42",
+            "Bjørn", // ø : aucune décomposition
+            "Straße",
+            "Œdipe",
+            "Zoe\u{334}",       // marque hors des accents latins
+            "e\u{301}\u{301}x", // deux aigus : le second reste isolé après NFC
             "Лея",
             "Ελένη",
             "田中ひろし",
@@ -401,6 +431,8 @@ mod tests {
             );
         }
         assert!(verifier_pseudo(&"a".repeat(24)).is_ok());
+        assert!(verifier_pseudo(&"é".repeat(24)).is_ok());
+        assert!(verifier_pseudo(&"é".repeat(25)).is_err());
         assert_eq!(
             verifier_pseudo(&"a".repeat(25)).unwrap_err(),
             Error::PseudoInvalide
@@ -409,6 +441,61 @@ mod tests {
             verifier_pseudo(&"a".repeat(100_000)).unwrap_err(),
             Error::PseudoInvalide
         );
+    }
+
+    /// Décision n° 27 du 6 décembre : accents latins acceptés, « Chloé » = « Chloe ».
+    #[test]
+    fn pseudo_accents() {
+        for (entree, sortie) in [
+            ("Léa", "Léa"),
+            ("Le\u{301}a", "Léa"), // décomposé : rendu en NFC
+            ("Zoë42", "Zoë42"),
+            ("François", "François"),
+            ("Noël_x", "Noël_x"),
+            ("ÉLODIE", "ÉLODIE"),
+        ] {
+            assert_eq!(verifier_pseudo(entree).unwrap(), sortie, "{entree:?}");
+        }
+        assert_eq!(cle_unicite("Chloé"), cle_unicite("Chloe"));
+        assert_eq!(cle_unicite("CHLOÉ"), cle_unicite("chloe"));
+        assert_eq!(cle_unicite("Léa"), cle_unicite("Lea"));
+        assert_ne!(cle_unicite("Léa"), cle_unicite("Lena"));
+        // ASCII : même clé que le compte (`p_canon`, `CanonPseudo` du serveur).
+        for p in ["Alice", "Jean-Luc", "Rn0b1", "Zoe42"] {
+            assert_eq!(cle_unicite(p), shhdrop_core::texte::pseudo_canon(p), "{p}");
+        }
+    }
+
+    /// SALON-ACCES-15 : noms réservés, casse, accents et sosies confondus.
+    #[test]
+    fn pseudo_noms_reserves() {
+        for p in [
+            "Shhgone",
+            "ADMlN",
+            "admin",
+            "Createur",
+            "Créateur",
+            "CREATOR",
+            "Creatrice",
+            "System",
+            "Participant",
+            "Participant3",
+            "participant10",
+            "Partlclpant2",
+        ] {
+            let v = verifier_pseudo(p).unwrap();
+            assert!(pseudo_reserve_salon(&cle_unicite(&v)), "{p}");
+        }
+        for p in [
+            "Alice",
+            "Participants",
+            "Createurs",
+            "Participant3x",
+            "Systeme2",
+        ] {
+            let v = verifier_pseudo(p).unwrap();
+            assert!(!pseudo_reserve_salon(&cle_unicite(&v)), "{p}");
+        }
     }
 
     #[test]
@@ -666,8 +753,10 @@ mod tests {
         ] {
             assert!(verifier_pseudo(ko).is_err(), "{ko:?}");
         }
-        // Toute marque est refusée (A-Z, a-z, 0-9).
-        assert!(verifier_pseudo("a\u{301}b").is_err());
-        assert!(verifier_pseudo("Zoe\u{308}").is_err());
+        // Accent latin sur une lettre : accepté (n° 27), rendu en NFC.
+        assert_eq!(verifier_pseudo("a\u{301}b").unwrap(), "áb");
+        assert_eq!(verifier_pseudo("Zoe\u{308}").unwrap(), "Zoë");
+        // Accent sur un chiffre : refusé (pas une lettre).
+        assert!(verifier_pseudo("1\u{301}2").is_err());
     }
 }

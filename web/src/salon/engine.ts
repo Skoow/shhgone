@@ -425,6 +425,15 @@ export type SalonEngine = {
   pseudoValide(s: string): string;
   /** Vrai si `p_canon` (`cleUnicite`) est celui d'un pseudo réservé. */
   pseudoReserve(pCanon: string): boolean;
+  /**
+   * Pseudonyme de salon (accents latins permis : décision du 6 décembre, n° 27) : même règle que
+   * `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
+   */
+  pseudoSalonValide(s: string): string;
+  /** Pseudonyme sans ses accents (« Chloé » → « Chloe ») : forme comparée aux pseudos de compte. */
+  pseudoSansAccents(s: string): string;
+  /** Vrai si la clé d'unicité est celle d'un nom réservé dans un salon (SALON-ACCES-15). */
+  pseudoReserveSalon(cle: string): boolean;
   codeVerification(clePublique: Uint8Array): string;
   /**
    * `J_gestion` (32 octets) tiré de `S_gestion` : ce qui va dans `X-Shh-Manage` pour toutes les
@@ -499,6 +508,9 @@ function moteur(g: number): SalonEngine {
     cleUnicite: (s) => (texte(s), a(() => wasm.cleUnicite(s))),
     pseudoValide: (s) => (texte(s), a(() => wasm.pseudoValide(s))),
     pseudoReserve: (s) => (texte(s), a(() => wasm.pseudoReserve(s))),
+    pseudoSalonValide: (s) => (texte(s), a(() => wasm.pseudoSalonValide(s))),
+    pseudoSansAccents: (s) => (texte(s), a(() => wasm.pseudoSansAccents(s))),
+    pseudoReserveSalon: (s) => (texte(s), a(() => wasm.pseudoReserveSalon(s))),
     codeVerification: (c) => (octets(c), a(() => wasm.codeVerification(c))),
     jetonGestion: (s) => (octets(s), a(() => wasm.jetonGestion(s))),
     clePubliqueRole: (s) => (octets(s), a(() => wasm.clePubliqueRole(s))),

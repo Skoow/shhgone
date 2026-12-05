@@ -844,6 +844,35 @@ pub fn pseudo_valide(s: &str) -> R<String> {
     })
 }
 
+/// Pseudonyme de SALON (accents latins permis, n° 27 du 6 décembre) : même règle que
+/// `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
+#[wasm_bindgen(js_name = pseudoSalonValide)]
+pub fn pseudo_salon_valide(s: &str) -> R<String> {
+    use shhdrop_core::Error as E;
+    shhdrop_core::texte::pseudo_salon_valide(s).map_err(|e| {
+        let m = match e {
+            E::PseudoLongueur => "pseudo_longueur",
+            E::PseudoCaracteres => "pseudo_caracteres",
+            _ => "pseudo_ecritures",
+        };
+        JsError::new(m).into()
+    })
+}
+
+/// Pseudonyme de salon sans ses accents (« Chloé » → « Chloe ») : la forme comparée aux pseudos
+/// de compte (A-Z, a-z, 0-9, `-`, `_`), qui ont la même clé.
+#[wasm_bindgen(js_name = pseudoSansAccents)]
+pub fn pseudo_sans_accents(s: &str) -> String {
+    shhdrop_core::texte::sans_accents(s)
+}
+
+/// Vrai si la clé d'unicité (`cleUnicite`) est celle d'un nom réservé dans un salon : liste du
+/// compte, plus « Createur », « Creator », « System », « ParticipantN » (SALON-ACCES-15).
+#[wasm_bindgen(js_name = pseudoReserveSalon)]
+pub fn pseudo_reserve_salon(cle: &str) -> bool {
+    salon::pseudo_reserve_salon(cle)
+}
+
 /// Vrai si la forme canonique (`cleUnicite`) est celle d'un pseudo réservé.
 #[wasm_bindgen(js_name = pseudoReserve)]
 pub fn pseudo_reserve(canon: &str) -> bool {

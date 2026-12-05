@@ -987,19 +987,43 @@ function envoyerProfil(x: Session): void {
 /** Nos messages `profil` en attente de leur rang (numéro local → contenu). */
 const profilsEnVol = new Map<number, { pseudo: string; couleur: number }>();
 
-/** Erreur du pseudonyme (règles du moteur, unicité dans le salon), ou null s'il est valable. */
-export function verifierPseudo(p: string): { code: "longueur" | "caracteres" | "ecritures" | "pris" | "invalide" } | { ok: string } {
+/**
+ * Erreur du pseudonyme (règles du moteur, noms réservés, unicité dans le salon), ou null s'il est
+ * valable. Accents latins permis (décision du propriétaire du 6 décembre, campagne d'essais,
+ * n° 27) ; « Chloé » et « Chloe » ont la même clé d'unicité. Noms réservés (SALON-ACCES-15) :
+ * Shhgone, admin, Createur, System, ParticipantN… (moteur : `pseudoReserveSalon`).
+ */
+export function verifierPseudo(p: string): { code: "longueur" | "caracteres" | "ecritures" | "pris" | "reserve" | "invalide" } | { ok: string } {
   const x = s;
   if (!x) return { code: "invalide" };
   let net2: string;
   try {
-    net2 = x.eng.pseudoValide(p);
+    net2 = x.eng.pseudoSalonValide(p);
   } catch (e) {
     const m = (e as Error).message;
     return { code: m === "pseudo_longueur" ? "longueur" : m === "pseudo_caracteres" ? "caracteres" : m === "pseudo_ecritures" ? "ecritures" : "invalide" };
   }
+  try {
+    if (x.eng.pseudoReserveSalon(x.eng.cleUnicite(net2))) return { code: "reserve" };
+  } catch {
+    return { code: "invalide" };
+  }
   if (x.conv?.pseudoPris(net2)) return { code: "pris" };
   return { ok: net2 };
+}
+
+/**
+ * Forme du pseudonyme comparée aux pseudos de compte (A-Z, a-z, 0-9, `-`, `_`) : sans ses
+ * accents (« Chloé » → « Chloe », même clé). Pseudonyme invalide : rendu tel quel.
+ */
+export function pseudoPourCompte(p: string): string {
+  const x = s;
+  if (!x) return p;
+  try {
+    return x.eng.pseudoSansAccents(x.eng.pseudoSalonValide(p));
+  } catch {
+    return p;
+  }
 }
 
 /** « Entrer dans le salon » : pseudonyme annoncé (chiffré) aux membres, puis la conversation. */
