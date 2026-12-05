@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LimitError, NotFoundError } from "../index";
 import { memoryBackend } from "./idb";
 import { ouvrirPartages, type NouveauPartage } from "./partages";
-import { PAUSE_ERREUR_MS, relecteur, type DepsRelecture, type Etat } from "./partages-relecture";
+import { GRACE_ECHEANCE_MS, PAUSE_ERREUR_MS, SUIVI_MAX, relecteur, type DepsRelecture, type Etat } from "./partages-relecture";
 
 const T0 = Date.UTC(2026, 10, 26, 9, 0);
 const G = (c: string) => "https://shhgone.test/s#m" + c.repeat(43);
@@ -55,14 +55,14 @@ describe("suivi en direct de Partages", () => {
     expect(m.sleeps).toEqual([]); // aucune attente entre deux surveillances
   });
 
-  it("page cachée : rien ; salons et envois finis : jamais suivis", async () => {
+  it("page cachée : rien ; salons et envois échus depuis plus d'une heure : jamais suivis", async () => {
     const m = await monter([[etat(1)]], { visible: () => false });
     await m.s.ajouter(envoi("a"));
     await m.r.suivre();
     expect(m.d.surveiller).not.toHaveBeenCalled();
     const n = await monter([[etat(1)]]);
     await n.s.ajouter({ sorte: "salon", gestion: "https://shhgone.test/room#s" + "s".repeat(43), invitation: "https://shhgone.test/room#c" + "c".repeat(43), creeLe: T0, echeance: T0 + 86_400_000 });
-    await n.s.ajouter(envoi("z", { echeance: T0 - 1 }));
+    await n.s.ajouter(envoi("z", { echeance: T0 - GRACE_ECHEANCE_MS - 1 }));
     await n.r.suivre();
     expect(n.d.surveiller).not.toHaveBeenCalled();
   });
@@ -113,17 +113,69 @@ describe("suivi en direct de Partages", () => {
   it("Supprimer : par le lien de gestion ; déjà absent compte comme supprimé ; erreur réseau dite", async () => {
     const m = await monter([]);
     const p = await m.s.ajouter(envoi("a"));
-    expect(await m.r.detruire(p.id)).toBeNull();
+    expect(await m.r.detruire(p)).toBeNull();
     expect(m.d.detruire).toHaveBeenCalledWith(G("a"));
     expect(await m.s.get(p.id)).toMatchObject({ etat: "detruit", detruitIci: true });
 
     const n = await monter([], { detruire: vi.fn(async () => Promise.reject(new NotFoundError())) });
     const q = await n.s.ajouter(envoi("b"));
-    expect(await n.r.detruire(q.id)).toBeNull();
+    expect(await n.r.detruire(q)).toBeNull();
 
     const e = await monter([], { detruire: vi.fn(async () => Promise.reject(new Error("reseau"))) });
     const r = await e.s.ajouter(envoi("c"));
-    expect(await e.r.detruire(r.id)).toBe("reseau");
+    expect(await e.r.detruire(r)).toBe("reseau");
     expect((await e.s.get(r.id))!.etat).toBe("actif");
+  });
+
+  // Campagne d'essais du 6 décembre.
+  it("PG-15 : entrée retirée de la base entre-temps (autre onglet) : le serveur est QUAND MÊME appelé avec le lien de la carte ; échec dit", async () => {
+    const m = await monter([]);
+    const p = await m.s.ajouter(envoi("a"));
+    await m.s.retirer(p.id);
+    expect(await m.r.detruire(p)).toBeNull();
+    expect(m.d.detruire).toHaveBeenCalledWith(G("a"));
+    expect(await m.s.get(p.id)).toBeNull(); // rien de recréé
+    const e = await monter([], { detruire: vi.fn(async () => Promise.reject(new Error("reseau"))) });
+    const q = await e.s.ajouter(envoi("b"));
+    await e.s.retirer(q.id);
+    expect(await e.r.detruire(q)).toBe("reseau"); // jamais un succès sans le serveur
+    // Salon : jamais par ce chemin.
+    expect(await m.r.detruire({ id: "x".repeat(22), sorte: "salon", gestion: "https://shhgone.test/room#s" + "s".repeat(43) })).toBe("serveur");
+  });
+
+  it("PG-16 : plus de 40 envois en cours : tous suivis, par lots de 40 à tour de rôle, les plus récents d'abord", async () => {
+    const n = SUIVI_MAX + 8;
+    const reponses: Etat[][] = [];
+    for (let k = 0; k < 4; k++) reponses.push(Array.from({ length: k % 2 === 0 ? SUIVI_MAX : 8 }, () => etat(0)));
+    const m = await monter(reponses);
+    const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    for (let i = 0; i < n; i++) await m.s.ajouter(envoi(alpha[i]!, { creeLe: T0 + i * 1000, echeance: T0 + 86_400_000 }));
+    await m.r.suivre();
+    expect(m.appels.map((a) => a.length)).toEqual([SUIVI_MAX, 8, SUIVI_MAX, 8]);
+    // Premier lot : les 40 plus récents (créés en dernier) ; second : les 8 plus anciens.
+    expect(m.appels[0]!.map((x) => x.gestion)).toContain(G(alpha[n - 1]!));
+    expect(m.appels[1]!.map((x) => x.gestion).sort()).toEqual(Array.from({ length: 8 }, (_, i) => G(alpha[i]!)).sort());
+  });
+
+  it("PG-6 : absent avec une cause du serveur : gardée (« mdp », « destinataire »…) ; cause inconnue ou échéance passée : aucune", async () => {
+    const absent = (cause?: string): Etat => ({ opensUsed: 0, maxOpens: 0, expiresInS: 0, state: "absent", ...(cause ? { cause } : {}) });
+    const m = await monter([[absent("wrong_password"), absent("recipient"), absent("bidule")]]);
+    const a = await m.s.ajouter(envoi("a", { creeLe: T0 + 3 }));
+    const b = await m.s.ajouter(envoi("b", { creeLe: T0 + 2 }));
+    const c = await m.s.ajouter(envoi("c", { creeLe: T0 + 1 }));
+    await m.r.suivre();
+    expect(await m.s.get(a.id)).toMatchObject({ etat: "detruit", cause: "mdp" });
+    expect(await m.s.get(b.id)).toMatchObject({ etat: "detruit", cause: "destinataire" });
+    expect((await m.s.get(c.id))!.cause).toBeUndefined();
+  });
+
+  it("PG-13 : échu selon l'horloge de l'appareil depuis moins d'une heure : encore suivi ; le serveur le dit en cours → échéance corrigée", async () => {
+    const m = await monter([[{ opensUsed: 0, maxOpens: 3, expiresInS: 3600, state: "ready" }]]);
+    const p = await m.s.ajouter(envoi("a", { echeance: T0 - 60_000 }));
+    await m.r.suivre();
+    expect(m.appels).toHaveLength(1);
+    const q = (await m.s.get(p.id))!;
+    expect(q.echeance).toBe(T0 + 3600_000);
+    expect(q.etat).toBe("actif");
   });
 });

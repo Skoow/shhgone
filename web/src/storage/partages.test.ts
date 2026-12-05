@@ -135,4 +135,46 @@ describe("Partages : stockage chiffré", () => {
     expect(trier([detruit, tard, echu, tot], T0).map((p) => p.id[0])).toEqual(["c", "b", "e", "d"]);
     expect(cleDe(tard)).toBe("#m" + "b".repeat(43));
   });
+
+  // Campagne d'essais du 6 décembre.
+  it("PG-17 : même échéance → le plus récent d'abord, puis l'identifiant (ordre stable d'un affichage à l'autre)", () => {
+    const base = nettoyer({ id: "A".repeat(22), sorte: "envoi", origine: "local", gestion: GESTION, invitation: "", nom: "", taille: 0, elements: 1, creeLe: T0, echeance: T0 + 10, ouvertures: 0, ouverturesMax: 1, etat: "actif", vuLe: T0, finLe: 0, detruitIci: false })!;
+    const mk = (id: string, o: Partial<Partage>): Partage => ({ ...base, id: id.repeat(22), gestion: "https://shhgone.test/s#m" + id.repeat(43), ...o });
+    const vieux = mk("b", { creeLe: T0 - 50 });
+    const recent = mk("c", { creeLe: T0 - 5 });
+    const jumeau1 = mk("d", { creeLe: T0 - 20 });
+    const jumeau2 = mk("e", { creeLe: T0 - 20 });
+    const ordre = trier([vieux, jumeau2, recent, jumeau1], T0).map((p) => p.id[0]);
+    expect(ordre).toEqual(["c", "d", "e", "b"]);
+    expect(trier([jumeau1, vieux, recent, jumeau2], T0).map((p) => p.id[0])).toEqual(ordre);
+  });
+
+  it("PG-6 : la cause n'est gardée que pour un envoi détruit, et seulement parmi les causes connues", () => {
+    const base = { id: "A".repeat(22), sorte: "envoi", origine: "local", gestion: GESTION, invitation: "", nom: "", taille: 0, elements: 1, creeLe: T0, echeance: T0 + 10, ouvertures: 0, ouverturesMax: 1, vuLe: T0, finLe: T0, detruitIci: false } as const;
+    expect(nettoyer({ ...base, etat: "detruit", cause: "mdp" })!.cause).toBe("mdp");
+    expect(nettoyer({ ...base, etat: "detruit", cause: "signalement" })!.cause).toBe("signalement");
+    expect(nettoyer({ ...base, etat: "detruit", cause: "autre" as never })!.cause).toBeUndefined();
+    expect(nettoyer({ ...base, etat: "actif", finLe: 0, cause: "mdp" })!.cause).toBeUndefined();
+  });
+
+  it("PG-2 : retraits en attente chiffrés ; notés, sans doublon, bornés ; oubliés au retrait et quand le partage revient", async () => {
+    const idb = fakeIndexedDB();
+    const s = (await ouvrirPartages({ backend: idbBackend(idb, PARTAGES_DB), now: () => T0 }))!;
+    const k1 = "#m" + S("a");
+    const k2 = "#m" + S("b");
+    await s.noterRetraits([k1, k2, k1]);
+    expect((await s.retraits()).sort()).toEqual([k1, k2].sort());
+    const raw = dump(idb.raw());
+    expect(raw).not.toContain(S("a"));
+    expect(raw).not.toContain(S("b"));
+    await s.oublierRetraits([k2]);
+    expect(await s.retraits()).toEqual([k1]);
+    // Le même partage ajouté de nouveau ici : plus en attente de retrait.
+    await s.noterRetraits([cleDe({ gestion: GESTION } as Partage)]);
+    await s.ajouter(envoi());
+    expect(await s.retraits()).toEqual([k1]);
+    // Réouvert : relu depuis le disque.
+    const t = (await ouvrirPartages({ backend: idbBackend(idb, PARTAGES_DB), now: () => T0 }))!;
+    expect(await t.retraits()).toEqual([k1]);
+  });
 });

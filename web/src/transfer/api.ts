@@ -590,7 +590,12 @@ export async function report(c: Ctx, a: { kAcces: KAcces; kPreuve: KPreuve }, ca
 export type Status = { opensUsed: number; maxOpens: number; expiresInS: number; state: string };
 
 /** État d'un partage suivi par « Mes partages » ; « absent » : supprimé, échu ou effacé. */
-export type Suivi = { opensUsed: number; maxOpens: number; expiresInS: number; state: string };
+export type Suivi = { opensUsed: number; maxOpens: number; expiresInS: number; state: string; cause?: string };
+/**
+ * Cause d'un « absent » (PG-6, campagne d'essais du 6 décembre) : champ facultatif `cause` du
+ * serveur, lu seulement s'il a l'une de ces formes (le site l'ignore sinon).
+ */
+const CAUSE_API = /^(?:wrong_password|recipient|report|owner)$/;
 
 /**
  * POST /api/manage/watch (« Mes partages » en direct) : rend tout de suite si l'état d'un
@@ -605,7 +610,8 @@ export async function surveiller(c: Ctx, suivis: { sGestion: SGestion; opensUsed
   if (!Array.isArray(etats) || etats.length !== suivis.length) throw new BadResponse();
   return etats.map((e) => {
     const x = e as Record<string, unknown>;
-    return { opensUsed: num(x, "opens_used"), maxOpens: num(x, "max_opens"), expiresInS: num(x, "expires_in_s"), state: str(x, "state") };
+    const cause = typeof x.cause === "string" && CAUSE_API.test(x.cause) ? x.cause : undefined;
+    return { opensUsed: num(x, "opens_used"), maxOpens: num(x, "max_opens"), expiresInS: num(x, "expires_in_s"), state: str(x, "state"), ...(cause ? { cause } : {}) };
   });
 }
 

@@ -33,8 +33,13 @@ export const mesPartages = $state({
   mode: "attente" as "attente" | Mode,
   statut: "attente" as "attente" | "lecture" | "pret" | "indisponible",
   liste: [] as Partage[],
-  /** Dernière relecture ou suppression échouée, par identifiant : l'entrée garde son dernier état connu. */
+  /** Dernière surveillance échouée, par identifiant : l'entrée garde son dernier état connu. */
   erreurs: {} as Record<string, ErreurRelecture>,
+  /**
+   * « Supprimer » échoué, par identifiant (PG-8, campagne d'essais du 6 décembre) : dit sur la
+   * carte, à part de l'état non relu (« Pas supprimé »), jusqu'au prochain essai.
+   */
+  echecs: {} as Record<string, ErreurRelecture>,
 });
 
 /** Ajout, retrait ou mise à jour (salon : nom, retour, fin) faits sur cet appareil (synchronisation du compte). */
@@ -82,6 +87,7 @@ async function basculer(m: Mode): Promise<void> {
   poserActif(undefined);
   mesPartages.liste = [];
   mesPartages.erreurs = {};
+  mesPartages.echecs = {};
   modeOk();
   if (mesPartages.statut !== "attente") await chargerPartages();
 }
@@ -99,6 +105,7 @@ export function configurerPartages(b: Backend | null | undefined, o: { mode?: Mo
   mesPartages.statut = "attente";
   mesPartages.liste = [];
   mesPartages.erreurs = {};
+  mesPartages.echecs = {};
   if (b === undefined) {
     mesPartages.mode = "attente";
     modeConnu = new Promise<void>((r) => (modeOk = r));
@@ -159,6 +166,7 @@ export async function quitterCompte(): Promise<void> {
   else {
     mesPartages.liste = [];
     mesPartages.erreurs = {};
+    mesPartages.echecs = {};
   }
 }
 
@@ -287,15 +295,40 @@ export async function garderPartage(n: NouveauPartage): Promise<string | null> {
   }
 }
 
+/**
+ * Avec un compte : retrait noté sur l'appareil (chiffré) avant d'être fait, jusqu'à ce que le
+ * coffre ne garde plus l'entrée (PG-2) ; sans compte, rien (aucun coffre).
+ */
+async function noterRetraits(s: Partages, ps: readonly Partage[]): Promise<void> {
+  if (mesPartages.mode !== "compte" || ps.length === 0) return;
+  await s.noterRetraits(ps.map(cleDe)).catch(() => undefined);
+}
+
 /** « Retirer de la liste » : sur cet appareil (et dans le compte) ; le partage n'est pas détruit. */
 export async function retirerPartage(id: string): Promise<void> {
   const s = await stock();
   if (!s) return;
   const p = await s.get(id).catch(() => null);
+  if (p) await noterRetraits(s, [p]);
   await s.retirer(id).catch(() => undefined);
   delete mesPartages.erreurs[id];
+  delete mesPartages.echecs[id];
   await recharger(s).catch(() => undefined);
   if (p) signaler({ sorte: "retrait", partage: p });
+}
+
+/** Retraits pas encore écrits dans le coffre (clés des entrées, PG-2) ; aucune base : []. */
+export async function retraitsEnAttente(): Promise<string[]> {
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return [];
+  return s.retraits().catch(() => []);
+}
+/** Retraits désormais absents du coffre : plus à appliquer. */
+export async function oublierRetraits(cles: readonly string[]): Promise<void> {
+  if (cles.length === 0) return;
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return;
+  await s.oublierRetraits(cles).catch(() => undefined);
 }
 
 /**
@@ -308,6 +341,7 @@ export async function retirerTermines(sorte: Sorte, now = Date.now()): Promise<n
   const s = await stock();
   if (!s) return 0;
   const finis = (await s.liste().catch(() => [] as Partage[])).filter((p) => p.sorte === sorte && !estActif(p, now));
+  await noterRetraits(s, finis);
   for (const p of finis) {
     await s.retirer(p.id).catch(() => undefined);
     delete mesPartages.erreurs[p.id];
@@ -355,16 +389,58 @@ export function arreterRelecture(): void {
   relect?.arreter();
 }
 
-/** « Supprimer » : détruit le partage pour tout le monde. Rend vrai si c'est fait. */
-export async function detruirePartage(id: string): Promise<boolean> {
+/**
+ * Réseau revenu (événement `online`, PG-8) : les messages « connexion impossible » partent tout
+ * de suite et la surveillance repart (elle les redit si le serveur reste injoignable).
+ */
+export async function repriseReseau(): Promise<void> {
+  relect?.oublierErreurs();
+  mesPartages.erreurs = {};
+  await relirePartages();
+}
+
+/**
+ * « Supprimer » : détruit le partage pour tout le monde, par le lien de gestion de la carte
+ * AFFICHÉE (PG-15) : le serveur est toujours appelé, même si l'entrée a quitté la base entre-temps.
+ * Rend vrai si c'est fait (réponse du serveur) ; sinon l'échec est gardé dans `echecs`.
+ */
+export async function detruirePartage(p: Pick<Partage, "id" | "sorte" | "gestion">): Promise<boolean> {
   const r = await relecteurPret();
   const s = await stock();
-  if (!r || !s) return false;
-  const e = await r.detruire(id);
-  if (e) mesPartages.erreurs[id] = e;
-  else delete mesPartages.erreurs[id];
+  if (!r || !s) {
+    mesPartages.echecs[p.id] = "serveur";
+    return false;
+  }
+  const e = await r.detruire(p);
+  if (e) mesPartages.echecs[p.id] = e;
+  else {
+    delete mesPartages.echecs[p.id];
+    delete mesPartages.erreurs[p.id];
+  }
   await recharger(s).catch(() => undefined);
   return e === null;
+}
+
+/** Envois en cours de la liste (suppression du compte, PG-10) : lecture locale, aucune requête. */
+export async function envoisEnCours(now = Date.now()): Promise<Partage[]> {
+  return (await tousLesPartages()).filter((p) => p.sorte === "envoi" && p.gestion !== "" && estActif(p, now));
+}
+
+/**
+ * Suppression du compte avec « Supprimer aussi mes N partages en cours » (décision du
+ * propriétaire du 6 décembre, campagne d'essais n° 10) : chaque envoi en cours est détruit
+ * depuis CET appareil, par son lien de gestion gardé (POST /api/manage/destroy, comme
+ * « Supprimer »), AVANT la suppression du compte. Un partage déjà absent compte comme supprimé.
+ * Rend le nombre d'échecs (réseau, serveur) : 0 si tout est supprimé.
+ */
+export async function detruireEnvoisEnCours(now = Date.now()): Promise<number> {
+  const l = await envoisEnCours(now);
+  if (l.length === 0) return 0;
+  const r = await relecteurPret();
+  if (!r) return l.length;
+  let echecs = 0;
+  for (const p of l) if ((await r.detruire(p)) !== null) echecs++;
+  return echecs;
 }
 
 // ---------- Salons créés et rejoints (D42-69) ----------
@@ -408,6 +484,7 @@ async function memoriserMaintenant(o: Parameters<typeof memoriserSalon>[0]): Pro
     if (createur) {
       const f = fragmentInvitation(o.invitation);
       for (const r of tous.filter((p) => p.sorte === "rejoint" && cleDe(p) === f)) {
+        await noterRetraits(s, [r]);
         await s.retirer(r.id).catch(() => undefined);
         signaler({ sorte: "retrait", partage: r });
       }
@@ -434,6 +511,7 @@ async function finirMaintenant(o: { gestion?: string; invitation: string }, rais
     const p = (await s.liste()).find((x) => estSalon(x) && cleDe(x) === cle);
     if (!p) return;
     if (raison === "parti" && p.sorte === "rejoint") {
+      await noterRetraits(s, [p]);
       await s.retirer(p.id);
       signaler({ sorte: "retrait", partage: p });
     } else {
@@ -633,4 +711,5 @@ export async function effacerPartages(): Promise<void> {
   relect = undefined;
   mesPartages.liste = [];
   mesPartages.erreurs = {};
+  mesPartages.echecs = {};
 }

@@ -100,7 +100,17 @@ export type Partage = {
   finLe: number;
   /** Détruit depuis ce site (sinon : constaté absent du serveur). */
   detruitIci: boolean;
+  /**
+   * Envoi détruit avant son échéance : cause dite par le serveur au seul détenteur du lien de
+   * gestion (PG-6, campagne d'essais du 6 décembre ; absente tant que le serveur ne la dit pas) :
+   * « mdp » (trop de mots de passe faux, décision n° 22), « destinataire » (supprimé par la
+   * dernière ouverture permise), « signalement », « expediteur » (son lien de suppression ouvert
+   * ailleurs). Jamais synchronisée (état relu par chaque appareil).
+   */
+  cause?: Cause;
 };
+export type Cause = "mdp" | "destinataire" | "signalement" | "expediteur";
+export const CAUSES: readonly Cause[] = ["mdp", "destinataire", "signalement", "expediteur"];
 export type NouveauPartage = Pick<Partage, "sorte" | "gestion" | "creeLe" | "echeance"> & Partial<Pick<Partage, "invitation" | "lien" | "nom" | "taille" | "elements" | "ouvertures" | "ouverturesMax">>;
 export type NouveauPartageSalon = NouveauPartage & { retour?: Retour };
 /**
@@ -108,7 +118,7 @@ export type NouveauPartageSalon = NouveauPartage & { retour?: Retour };
  * salon créé seulement (nouvelle invitation après une exclusion). Sur une entrée scellée encore
  * fermée, `nom` et `retour` se donnent ENSEMBLE (le scellé est refait avec eux).
  */
-export type Patch = Partial<Pick<Partage, "echeance" | "ouvertures" | "ouverturesMax" | "etat" | "vuLe" | "finLe" | "detruitIci" | "nom" | "invitation">> & { retour?: Retour | null };
+export type Patch = Partial<Pick<Partage, "echeance" | "ouvertures" | "ouverturesMax" | "etat" | "vuLe" | "finLe" | "detruitIci" | "nom" | "invitation" | "cause">> & { retour?: Retour | null };
 
 export const GARDE_APRES_FIN_MS = 7 * 86_400_000;
 
@@ -174,6 +184,8 @@ export function nettoyer(x: unknown): Partage | null {
   for (const k of ["taille", "elements", "creeLe", "echeance", "ouvertures", "vuLe", "finLe"]) if (!entier(o[k])) return null;
   if (!entier(o.ouverturesMax, o.sorte === "envoi" ? 1 : 0)) return null;
   if (!ETATS.includes(o.etat as Etat) || typeof o.detruitIci !== "boolean") return null;
+  // Cause (PG-6) : envoi détruit seulement ; toute autre valeur est ignorée.
+  const cause = o.sorte === "envoi" && o.etat === "detruit" && CAUSES.includes(o.cause as Cause) ? (o.cause as Cause) : undefined;
   return {
     id: o.id,
     sorte: o.sorte,
@@ -194,6 +206,7 @@ export function nettoyer(x: unknown): Partage | null {
     ...(recu || lienEnvoi ? { lien: o.lien as string } : {}),
     ...(retour ? { retour } : {}),
     ...(scelle ? { scelle } : {}),
+    ...(cause ? { cause } : {}),
   };
 }
 
@@ -236,13 +249,21 @@ export const perime = (p: Partage, now: number): boolean => {
   return f > 0 && now - f >= GARDE_APRES_FIN_MS;
 };
 
-/** Actifs d'abord, par échéance croissante ; puis terminés, fin la plus récente d'abord. */
+/**
+ * Actifs d'abord, par échéance croissante ; puis terminés, fin la plus récente d'abord. À égalité
+ * (échéance au quart d'heure : presque tous les envois d'une même demi-journée), le plus récemment
+ * créé d'abord, puis l'identifiant : un ordre stable, le même après un rechargement (PG-17,
+ * campagne d'essais du 6 décembre).
+ */
 export function trier(list: readonly Partage[], now: number): Partage[] {
   return [...list].sort((a, b) => {
     const fa = estActif(a, now);
     const fb = estActif(b, now);
     if (fa !== fb) return fa ? -1 : 1;
-    return fa ? a.echeance - b.echeance : finDe(b, now) - finDe(a, now);
+    const d = fa ? a.echeance - b.echeance : finDe(b, now) - finDe(a, now);
+    if (d !== 0) return d;
+    if (a.creeLe !== b.creeLe) return b.creeLe - a.creeLe;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 }
 
@@ -257,7 +278,19 @@ export type Partages = {
   garder(p: Partage): Promise<boolean>;
   modifier(id: string, patch: Patch): Promise<Partage | null>;
   retirer(id: string): Promise<void>;
+  /**
+   * Retraits faits ici et pas encore écrits dans le coffre du compte (PG-2, campagne d'essais du
+   * 6 décembre) : la clé (cleDe) de chaque entrée retirée, gardée CHIFFRÉE comme les entrées (la
+   * clé est un fragment de lien secret). La fusion avec le coffre les applique avant d'importer :
+   * une entrée retirée ne revient plus au rechargement.
+   */
+  retraits(): Promise<string[]>;
+  noterRetraits(cles: readonly string[]): Promise<void>;
+  oublierRetraits(cles: readonly string[]): Promise<void>;
 };
+/** Retraits en attente gardés au plus (les plus anciens partent d'abord). */
+export const RETRAITS_MAX = 500;
+const RETRAITS = "retraits";
 
 function idAuHasard(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -399,6 +432,8 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       const meme = (await tout()).find((x) => cleDe(x) === cleDe(p));
       if (meme) return meme;
       await sceller(p);
+      // Gardé de nouveau ici (partage reçu rouvert après un retrait) : le retrait en attente tombe.
+      await s.oublierRetraits([cleDe(p)]).catch(() => undefined);
       persister();
       return p;
     },
@@ -433,6 +468,40 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       return p;
     },
     retirer: (id) => b.del(id),
+    retraits: lireRetraits,
+    async noterRetraits(cles) {
+      const l = (await lireRetraits()).filter((k) => !cles.includes(k));
+      await ecrireRetraits([...l, ...cles.filter((k) => k !== "")].slice(-RETRAITS_MAX));
+    },
+    async oublierRetraits(cles) {
+      if (cles.length === 0) return;
+      const l = await lireRetraits();
+      const reste = l.filter((k) => !cles.includes(k));
+      if (reste.length !== l.length) await ecrireRetraits(reste);
+    },
   };
+
+  // Retraits en attente : un seul réglage chiffré (même clé, donnée associée à part).
+  const aadRetraits = new TextEncoder().encode(AAD + "#" + RETRAITS);
+  async function lireRetraits(): Promise<string[]> {
+    try {
+      const r = (await b!.flag(RETRAITS)) as Rec | undefined;
+      if (!(r?.iv instanceof Uint8Array) || !(r.ct instanceof Uint8Array)) return [];
+      const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aadRetraits }, key, r.ct));
+      const v = JSON.parse(new TextDecoder().decode(pt)) as unknown;
+      pt.fill(0);
+      return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string" && /^#[A-Za-z0-9_-]{43,44}$/.test(k)) : [];
+    } catch {
+      return [];
+    }
+  }
+  async function ecrireRetraits(l: readonly string[]): Promise<void> {
+    if (l.length === 0) return b!.setFlag(RETRAITS, undefined);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const pt = new TextEncoder().encode(JSON.stringify(l));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aadRetraits }, key, pt));
+    pt.fill(0);
+    await b!.setFlag(RETRAITS, { iv, ct });
+  }
   return s;
 }
