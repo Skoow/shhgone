@@ -14,10 +14,12 @@
   import { Check, Copy } from "../ui/Icon";
   import PageHeader from "../ui/PageHeader.svelte";
   import { CONTACT_EMAIL, infoPage, type InfoName } from "./pages/content";
+  import { typoPage } from "./pages/typo";
 
   /** `section` : id d'une section ouverte au chargement (« /verify » : la section de Sécurité). */
   let { name, section }: { name: InfoName; section?: string } = $props();
-  const page = $derived(infoPage(name, getLang()));
+  // TEXTES-15 : espaces insécables appliquées à l'affichage (pages/typo.ts), jamais aux commandes.
+  const page = $derived(typoPage(infoPage(name, getLang()), getLang()));
   const idOf = (b: { id?: string }, i: number) => b.id ?? `info-b-${i}`;
   let current = $state("");
 
