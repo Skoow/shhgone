@@ -28,18 +28,20 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
   });
 
   for (const lang of ["fr", "en"] as const)
-    it(`cartes de l'accueil (${lang}) : appels « Sans limite » pour Plus et Pro, sans « bientôt » ; 2 min par appel en gratuit`, () => {
+    it(`cartes de l'accueil (${lang}) : appels sans limite de durée dans 5 ou 20 salons par jour pour Plus et Pro, sans « bientôt » ; 2 min par salon en gratuit`, () => {
       setLang(lang);
       const d = lang === "fr" ? fr : en;
       app = mount(OffersStrip as never, { target: document.body, props: { cards: true } }) as Record<string, unknown>;
       flushSync();
       for (const x of ["plus", "pro"]) {
         const c = document.querySelector(`[data-calls="${x}"]`)!;
-        expect(c.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.calls.illimite"]}`.replace(/\s+/g, " "));
+        const n = x === "plus" ? "5" : "20";
+        expect(c.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.calls.parJour"].replace("{n}", n)}`.replace(/\s+/g, " "));
         expect(c.textContent).not.toMatch(/bientôt|soon/iu);
       }
-      // D42-104 : « 2 min par appel » en gratuit, l'attente n'est plus dite dans le comparatif.
+      // D42-104 : 2 min en gratuit, l'attente n'est plus dite dans le comparatif ; « par salon »
+      // depuis la campagne d'essais du 6 décembre (APPELS-6).
       expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
-      expect(document.querySelector('[data-calls="free"]')!.textContent).toMatch(lang === "fr" ? /Appels\s+2\s*min par appel/u : /Calls\s+2\s*min per call/u);
+      expect(document.querySelector('[data-calls="free"]')!.textContent).toMatch(lang === "fr" ? /Appels\s+2\s*min par salon/u : /Calls\s+2\s*min per room/u);
     });
 });

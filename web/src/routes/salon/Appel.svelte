@@ -4,11 +4,18 @@
   // gauche) ou refuser (rouge, à droite). Bandeau « Appel en cours » pour qui n'y est pas ; dans l'appel, un écran
   // plein écran (D42-66) : participants au centre (photo du profil, halo de sa couleur quand il
   // parle), durée, temps restant d'un appel gratuit (barre qui se vide), gros boutons ronds :
-  // micro, caméra, sortie du son (quand le navigateur sait la choisir), ajouter un participant,
+  // micro, caméra, sortie du son (seulement si le navigateur sait la choisir et en voit au moins
+  // deux, APPELS-18), ajouter un participant,
   // raccrocher (rouge). « Réduire » rend la conversation et garde une barre avec les participants
   // en petit. Chaque <video> distant porte aussi le son : les tuiles restent montées en réduit.
   // Après un appel gratuit, le décompte de l'attente (30 min, serveur) est dit sous l'en-tête.
+  // Campagne d'essais du 6 décembre : appel entrant, arrivées et départs annoncés aux lecteurs
+  // d'écran, focus sur le micro après « Décrocher » (APPELS-17) ; départ pour fin de l'appel
+  // gratuit dit (APPELS-10) ; seul une minute, raccroché (n° 29) ; connexion au salon perdue
+  // montrée (APPELS-20) ; appel complet à 6 (n° 28).
+  import { tick } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
+  import { announce } from "../../ui/announce";
   import { href } from "../../app/router.svelte";
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX, type Appele } from "../../salon/appel";
@@ -32,6 +39,11 @@
   const face = $derived((void vue.rev, S.appel()?.face ?? "user"));
   const sonnerie = $derived((void vue.rev, S.appel()?.sonnerie ?? null));
   const appeles = $derived((void vue.rev, [...(S.appel()?.appeles ?? new Map<number, Appele>())]));
+  const manque = $derived((void vue.rev, S.appel()?.manque ?? null));
+  const departs = $derived((void vue.rev, S.appel()?.departs ?? []));
+  const limiteJour = $derived((void vue.rev, (S.appel()?.limiteJour ?? null) !== null));
+  // Complet à 6, l'arrivant compris (n° 28) : « Rejoindre » inactif.
+  const complet = $derived(participants.length >= APPEL_MAX);
 
   // Ajouter un participant : les autres membres en ligne qui ne sont pas dans l'appel.
   let ajout = $state(false);
@@ -47,7 +59,7 @@
     const id = setInterval(() => tic++, 1000);
     return () => clearInterval(id);
   });
-  const temps = $derived((void vue.rev, void tic, S.appel()?.temps() ?? { duree: null, reste: null, attente: 0 }));
+  const temps = $derived((void vue.rev, void tic, S.appel()?.temps() ?? { duree: null, reste: null, attente: 0, seul: null, limite: 0 }));
   // Avec un pass Plus ou Pro sur l'appareil, l'attente des appels gratuits ne s'applique pas.
   const attente = $derived(vue.offreAppel ? 0 : temps.attente);
 
@@ -73,8 +85,9 @@
     document.documentElement.style.overflow = "hidden";
     // Le salon (position fixe, z-index propre) passe au-dessus de la barre du site.
     document.documentElement.classList.add("appel-plein");
+    // Échap réduit l'appel, sauf s'il ferme d'abord une fenêtre ouverte (APPELS-16).
     const touche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") reduit = true;
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) reduit = true;
     };
     addEventListener("keydown", touche);
     return () => {
@@ -120,23 +133,51 @@
     void (v as HTMLMediaElement & { setSinkId(id: string): Promise<void> }).setSinkId(id).catch(() => {});
   }
   /**
-   * Haut-parleur (demande du 5 décembre) : toujours dans l'écran d'appel. Un navigateur ne sait
-   * choisir la sortie du son que par setSinkId et s'il en voit plusieurs ; sinon (iPhone, la
-   * plupart des téléphones) le bouton le dit au lieu de disparaître. Les apps (D42-20) pourront
-   * basculer écouteur et haut-parleur.
+   * Sortie du son : bouton seulement si le navigateur sait la choisir (setSinkId) et en voit au
+   * moins deux (conception des appels §5.1 ; APPELS-18) ; sinon (iPhone, la plupart des
+   * téléphones), le son suit les réglages de l'appareil. Les apps (D42-20) pourront basculer
+   * écouteur et haut-parleur.
    */
-  let sortieAvis = $state(false);
-  let sortieMinuteur: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(sortieMinuteur));
   function changerSortie(): void {
-    if (sorties.length < 2) {
-      sortieAvis = true;
-      clearTimeout(sortieMinuteur);
-      sortieMinuteur = setTimeout(() => (sortieAvis = false), 5000);
-      return;
-    }
+    if (sorties.length < 2) return;
     sortie = (sortie + 1) % sorties.length;
     for (const v of ecran?.querySelectorAll("video") ?? []) poserSortie(v);
+  }
+
+  // Lecteurs d'écran (APPELS-17) : l'appel entrant est dit sans prendre le focus (on peut être
+  // en train d'écrire) ; arrivées, départs et raccroché proche aussi.
+  let sonnerieDite: string | null = null;
+  $effect(() => {
+    const s = sonnerie;
+    const cle = s && etat !== "dans" && etat !== "entree" ? `${s.de}:${s.video}` : null;
+    if (cle !== null && cle !== sonnerieDite && s) {
+      announce(`${t("salon.appel.sonne", { nom: nom(s.de) })}. ${t(s.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}. ${t("salon.appel.sonne.choix")}`);
+    }
+    sonnerieDite = cle;
+  });
+  let vus = new Set<number>();
+  $effect(() => {
+    const ici = new Set(etat === "dans" ? participants.map((p) => p.siege) : []);
+    if (etat === "dans") for (const s of ici) if (!vus.has(s)) announce(t("salon.appel.arrive", { nom: nom(s) }));
+    vus = ici;
+  });
+  let departsDits = new Set<(typeof departs)[number]>();
+  $effect(() => {
+    for (const d of departs) if (!departsDits.has(d)) announce(t(d.gratuit ? "salon.appel.depart.gratuit" : "salon.appel.depart", { nom: nom(d.siege) }));
+    departsDits = new Set(departs);
+  });
+  let seulDit = false;
+  $effect(() => {
+    const seul = temps.seul !== null;
+    if (seul && !seulDit) announce(t("salon.appel.seul.fin", { duree: horloge(temps.seul ?? 0) }));
+    seulDit = seul;
+  });
+
+  /** Décroche, puis le focus va au micro (premier bouton de l'appel ; APPELS-17). */
+  async function decrocher(): Promise<void> {
+    await S.appel()?.decrocher();
+    await tick();
+    if (S.appel()?.etat === "dans") document.querySelector<HTMLElement>("[data-appel-micro]")?.focus();
   }
 
   // Écran gardé allumé pendant l'appel (repris au retour sur l'onglet, que le navigateur le relâche).
@@ -197,7 +238,7 @@
   }
 </script>
 
-<ChoixAppel bind:open={ajout} sieges={candidats} ajouter onchoix={(pour) => S.appel()?.sonner(pour)} />
+<ChoixAppel bind:open={ajout} sieges={candidats} ajouter places={Math.max(0, APPEL_MAX - 1 - participants.length - appeles.filter(([, e]) => e === "sonne").length)} onchoix={(pour) => S.appel()?.sonner(pour)} />
 
 {#if sonnerie && etat !== "dans" && etat !== "entree"}
   <!-- On nous appelle : au milieu du salon, sans prendre le focus (on peut être en train d'écrire). -->
@@ -207,7 +248,7 @@
     <p class="sorte" id="sonnerie-sorte">{t(sonnerie.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}</p>
     <div class="repondre">
       <span class="choix-rond">
-        <button type="button" class="rond vert" aria-label={t("salon.appel.decrocher")} disabled={attente > 0} onclick={() => void S.appel()?.decrocher()}>
+        <button type="button" class="rond vert" aria-label={t("salon.appel.decrocher")} disabled={attente > 0} onclick={() => void decrocher()}>
           {#if sonnerie.video}<Video size={26} aria-hidden="true" />{:else}<Phone size={26} aria-hidden="true" />{/if}
         </button>
         <span aria-hidden="true">{t("salon.appel.decrocher")}</span>
@@ -220,26 +261,38 @@
   </div>
 {/if}
 
-{#if erreur === "gratuit" || (attente > 0 && etat !== "dans")}
-  <!-- Fin d'un appel gratuit, puis l'attente avant le suivant (décompte du serveur). Les offres
-       s'ouvrent dans un autre onglet, pour que le salon reste ouvert dans celui-ci. -->
+{#if manque && etat !== "dans" && etat !== "entree"}
+  <!-- Appel reçu pendant l'attente des appels gratuits : ni sonnerie ni vibration, refus envoyé
+       tout seul ; une ligne discrète le dit (n° 28). -->
+  <p class="appel-err attente" role="status" data-appel-manque>
+    <span>{t("salon.appel.manque", { nom: nom(manque.de), duree: horloge(attente) })}</span>
+    <a href={href("/pricing")} target="_blank" rel="noopener noreferrer">{t("salon.appel.offres")}</a>
+    <button type="button" class="fermer" onclick={() => S.appel()?.oublierManque()}>{t("salon.appel.manque.fermer")}</button>
+  </p>
+{:else if erreur === "gratuit" || erreur === "finit" || (attente > 0 && etat !== "dans")}
+  <!-- Fin d'un appel gratuit (ou appel gratuit en cours qui se termine : APPELS-3), puis
+       l'attente avant le suivant (décompte du serveur). Les offres s'ouvrent dans un autre
+       onglet, pour que le salon reste ouvert dans celui-ci. -->
   <p class="appel-err attente" role="status" id="appel-attente" data-appel-attente>
     <span>
-      {#if erreur === "gratuit"}{t("salon.appel.err.gratuit")}{/if}
+      {#if erreur === "gratuit"}{t("salon.appel.err.gratuit")}{:else if erreur === "finit"}{t("salon.appel.err.finit")}{/if}
       {#if attente > 0}{t("salon.appel.attente", { duree: horloge(attente) })}{/if}
       {t("salon.appel.illimite")}
     </span>
     <a href={href("/pricing")} target="_blank" rel="noopener noreferrer">{t("salon.appel.offres")}</a>
   </p>
+{:else if erreur === "limite"}
+  <!-- Trop de demandes : la durée dite par le serveur (APPELS-12). -->
+  <p class="appel-err" role="alert">{t("salon.appel.err.limite", { duree: horloge(Math.max(1, temps.limite)) })}</p>
 {:else if erreur && erreur !== "attente"}
   <p class="appel-err" role="alert">{t(`salon.appel.err.${erreur}`, { n: APPEL_MAX })}</p>
 {/if}
 {#if etat === "sonne" && !sonnerie}
   <div class="appel-bandeau" role="status" data-appel="sonne">
-    <span>{t("salon.appel.encours", { n: participants.length })}</span>
+    <span>{t(complet ? "salon.appel.encours.complet" : "salon.appel.encours", { n: participants.length, max: APPEL_MAX })}</span>
     <span class="actions">
-      <Button variant="secondary" dense disabled={attente > 0} onpress={() => void S.appel()?.rejoindre(false)}>{t("salon.appel.rejoindre")}</Button>
-      <Button variant="secondary" dense disabled={attente > 0} onpress={() => void S.appel()?.rejoindre(true)}>{t("salon.appel.rejoindre.video")}</Button>
+      <Button variant="secondary" dense disabled={attente > 0 || complet} onpress={() => void S.appel()?.rejoindre(false)}>{t("salon.appel.rejoindre")}</Button>
+      <Button variant="secondary" dense disabled={attente > 0 || complet} onpress={() => void S.appel()?.rejoindre(true)}>{t("salon.appel.rejoindre.video")}</Button>
     </span>
   </div>
 {:else if etat === "entree"}
@@ -264,8 +317,12 @@
           }}><ChevronDown size={20} /></IconButton>
       {/if}
     </header>
-    {#if sortieAvis && !reduit}
-      <p class="avis" role="status" data-appel-sortie-avis>{t("salon.appel.sortie.systeme")}</p>
+    {#if vue.connexion === "coupe" && !reduit}
+      <!-- Le bandeau du salon est caché par l'écran d'appel : dit ici (APPELS-20). -->
+      <p class="avis alerte" role="status" data-appel-salon-coupe>{t("salon.appel.salon.coupe")}</p>
+    {/if}
+    {#if limiteJour && !reduit}
+      <p class="avis" role="status" data-appel-limite-jour>{t("salon.appel.limite.jour")}</p>
     {/if}
     {#if enDirect && !reduit}
       <p class="avis" role="status" data-appel-direct>{t("salon.appel.direct.en")}</p>
@@ -285,25 +342,31 @@
           <span class="nom">{vue.monPseudo} ({t("salon.room.you")}){#if !micro}<span class="muet"><MicOff size={14} /></span>{/if}</span>
         </li>
         {#each participants as p (p.siege)}
-          <li class={["tuile", `c${conv.couleur(p.siege)}`, { video: p.video }]} data-siege={p.siege} data-lien={p.lien} use:parole={p.flux}>
+          <li class={["tuile", `c${conv.couleur(p.siege)}`, { video: p.video }]} title={nom(p.siege)} data-siege={p.siege} data-lien={p.lien} use:parole={p.flux}>
             <video use:flux={p.flux} playsinline autoplay class:cache={!p.video} aria-hidden="true"></video>
             {#if !p.video}<Avatar siege={p.siege} nom={nom(p.siege)} taille={88} />{/if}
-            <span class="nom">{nom(p.siege)}{#if p.lien !== "lie"}<span class="lien"> · {t(p.lien === "coupe" ? "salon.appel.coupe" : "salon.appel.connexion")}</span>{/if}</span>
+            <span class="nom">{nom(p.siege)}{#if p.muet}<span class="muet"><MicOff size={14} aria-hidden="true" /><span class="sr-only">{t("salon.appel.muet")}</span></span>{/if}{#if p.lien !== "lie"}<span class="lien"> · {t(p.lien === "coupe" ? "salon.appel.coupe" : "salon.appel.connexion")}</span>{/if}</span>
           </li>
         {/each}
       </ul>
       {#if !reduit}
-        {#if appeles.length > 0}
+        {#if appeles.length > 0 || departs.length > 0}
           <ul class="appeles" aria-live="polite" data-appeles>
             {#each appeles as [s, e] (s)}
               <li class={e}>{t(`salon.appel.appele.${e}`, { nom: nom(s) })}</li>
             {/each}
+            <!-- Départs (annoncés à part aux lecteurs d'écran) : pourquoi un gratuit est parti (APPELS-10). -->
+            {#each departs as d (d.siege)}
+              <li class="depart" aria-hidden="true" data-appel-depart>{t(d.gratuit ? "salon.appel.depart.gratuit" : "salon.appel.depart", { nom: nom(d.siege) })}</li>
+            {/each}
           </ul>
         {/if}
-        <!-- Seul dans l'appel : l'attente et le rappel de ce qui protège l'appel. -->
+        <!-- Seul dans l'appel : l'attente, le raccroché dans une minute (n° 29), et le rappel de ce
+             qui protège l'appel. -->
         {#if participants.length === 0}
           <div class="seul">
-            <p role="status">{t("salon.appel.seul")}</p>
+            <p>{t("salon.appel.seul")}</p>
+            {#if temps.seul !== null}<p class="decompte" data-appel-seul>{t("salon.appel.seul.fin", { duree: horloge(temps.seul) })}</p>{/if}
             <p class="note">{t("salon.appel.note")}</p>
           </div>
         {/if}
@@ -312,7 +375,7 @@
     <!-- Boutons : tous de la même taille, ronds, leur nom dessous. -->
     <div class="commandes" data-commandes>
       <span class="cmd">
-        <IconButton label={t(micro ? "salon.appel.micro.couper" : "salon.appel.micro.activer")} variant="secondary" aria-pressed={!micro} onpress={() => S.appel()?.basculerMicro()}>
+        <IconButton label={t(micro ? "salon.appel.micro.couper" : "salon.appel.micro.activer")} variant="secondary" aria-pressed={!micro} onpress={() => S.appel()?.basculerMicro()} data-appel-micro>
           {#if micro}<Mic size={24} />{:else}<MicOff size={24} />{/if}
         </IconButton>
         <span class="lib" aria-hidden="true">{t("salon.appel.lib.micro")}</span>
@@ -332,14 +395,16 @@
             <span class="lib" aria-hidden="true">{t("salon.appel.lib.retourner")}</span>
           </span>
         {/if}
+        {#if peutSortie && sorties.length > 1}
+          <span class="cmd">
+            <IconButton label={t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" })} variant="secondary" onpress={changerSortie} data-appel-sortie>
+              <Volume size={24} />
+            </IconButton>
+            <span class="lib" aria-hidden="true">{t("salon.appel.lib.son")}</span>
+          </span>
+        {/if}
         <span class="cmd">
-          <IconButton label={sorties.length > 1 ? t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" }) : t("salon.appel.hautparleur")} variant="secondary" onpress={changerSortie} data-appel-sortie>
-            <Volume size={24} />
-          </IconButton>
-          <span class="lib" aria-hidden="true">{t("salon.appel.lib.son")}</span>
-        </span>
-        <span class="cmd">
-          <IconButton label={t("salon.appel.ajouter")} variant="secondary" onpress={() => (ajout = true)} data-appel-ajouter>
+          <IconButton label={t("salon.appel.ajouter")} variant="secondary" onpress={() => (ajout = true)} disabled={participants.length + 1 >= APPEL_MAX} data-appel-ajouter>
             <UserPlus size={24} />
           </IconButton>
           <span class="lib" aria-hidden="true">{t("salon.appel.lib.ajouter")}</span>
@@ -557,6 +622,20 @@
     background: var(--surface-2);
     font-size: var(--fs-small);
   }
+  .avis.alerte {
+    background: var(--warn-tint);
+    color: var(--warn);
+  }
+  .fermer {
+    margin-inline-start: auto;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
   /* Le centre de l'écran : participants, état des appelés, boutons, ensemble au milieu. */
   /* Participants et boutons ensemble au milieu de l'écran (marges automatiques de part et d'autre). */
   .centre {
@@ -605,6 +684,21 @@
   .tuile.video {
     width: min(100%, 480px);
     aspect-ratio: 16 / 9;
+  }
+  /* Téléphone, dès 3 participants : deux colonnes, tout le monde visible sans défiler (APPELS-14). */
+  @media (max-width: 599px) {
+    .ecran:not(.reduit) .tuiles:not([data-n="1"]):not([data-n="2"]) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .ecran:not(.reduit) .tuiles:not([data-n="1"]):not([data-n="2"]) .tuile {
+      width: 100%;
+      aspect-ratio: 3 / 4;
+    }
+    .ecran:not(.reduit) .tuiles:is([data-n="5"], [data-n="6"]) .tuile {
+      aspect-ratio: 1;
+    }
   }
   .tuile[data-lien="lie"] {
     border-color: var(--line-strong);
@@ -679,8 +773,9 @@
     padding: 3px 10px;
     overflow: hidden;
     border-radius: var(--r-sm);
-    background: var(--scrim);
-    color: var(--text);
+    /* Toujours blanc sur fond sombre, quel que soit le thème : il est posé sur l'image (APPELS-13). */
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
     font-size: var(--fs-micro);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -699,8 +794,14 @@
     text-align: center;
   }
   .appeles .refus,
-  .appeles .absent {
+  .appeles .absent,
+  .appeles .attente,
+  .appeles .depart {
     color: var(--text-3);
+  }
+  .seul .decompte {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
   .seul {
     display: grid;

@@ -79,7 +79,20 @@
   let choixAppel = $state(false);
   let videoAppel = $state(false);
   const enLigneAutres = $derived(autres.filter((m) => m.enLigne).map((m) => m.s));
+  // Bouton d'appel indisponible (serveur sans relais, attente des appels gratuits) : pas
+  // `disabled`, qui ne dit rien au toucher ; `aria-disabled` et, touché, la raison affichée
+  // quelques secondes (APPELS-5, MOBILE-19).
+  let avisAppel = $state<string | null>(null);
+  let avisAppelMinuteur: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(avisAppelMinuteur));
   function appeler(video: boolean): void {
+    if (!vue.appels || attenteAppel > 0) {
+      avisAppel = !vue.appels ? t("salon.appel.bientot") : t("salon.appel.attente", { duree: formatDuration(attenteAppel, lang, { precise: true }) });
+      announce(avisAppel);
+      clearTimeout(avisAppelMinuteur);
+      avisAppelMinuteur = setTimeout(() => (avisAppel = null), 5000);
+      return;
+    }
     videoAppel = video;
     if (enLigneAutres.length <= 1) void S.lancerAppel(video, enLigneAutres);
     else choixAppel = true;
@@ -1003,11 +1016,13 @@
         <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
              décompte est dit sous l'en-tête (Appel.svelte). Serveur sans relais d'appel : boutons
-             visibles mais inactifs, « bientôt » (demande du 4 décembre, point 23). -->
+             visibles mais inactifs, « bientôt » (demande du 4 décembre, point 23). Inactifs par
+             aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={!vue.appels || attenteAppel > 0} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={!vue.appels || attenteAppel > 0} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
           {#if !vue.appels}<span id="appels-bientot" class="sr-only">{t("salon.appel.bientot")}</span>{/if}
+          {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
       {/if}
       <!-- Dans .salon : les couleurs des participants (--p0…) y sont définies. -->
@@ -1646,9 +1661,26 @@
     outline-offset: 1px;
   }
   /* Boutons d'appel ; inactifs pendant l'attente des appels gratuits. */
-  .appels .ic:disabled {
+  .appels .ic[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+  /* Raison d'un bouton d'appel inactif, sous les boutons, quelques secondes (APPELS-5). */
+  .avis-appel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    width: max-content;
+    max-width: min(280px, calc(100vw - 32px));
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-md);
+    background: var(--surface-1);
+    box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.25);
+    color: var(--text);
+    font-size: var(--fs-small);
   }
   .appels {
     position: relative;

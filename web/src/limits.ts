@@ -90,11 +90,16 @@ export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; place
  *  comparée par limits.test.ts ; la nouvelle durée de Plus et Pro n'est qu'une mention à part). */
 export const SALON_HEURES = 24;
 
-/** Appel gratuit d'un salon (D42-66, D42-91) : minutes par appel, puis minutes d'attente avant le
- *  suivant dans le même salon (salon.AppelGratuitDuree et salon.AttenteGratuite du serveur,
- *  comparés par limits.test.ts). Plus et Pro : sans limite. */
+/** Appel gratuit d'un salon (D42-66, D42-91) : minutes par salon (fenêtre partagée, ouverte au
+ *  premier décroché), puis minutes d'attente après leur fin (salon.AppelGratuitDuree et
+ *  salon.AttenteGratuite du serveur, comparés par limits.test.ts). Plus et Pro : sans limite de
+ *  durée. */
 export const APPEL_GRATUIT_MIN = 2;
 export const APPEL_ATTENTE_MIN = 30;
+/** Plus et Pro : salons avec appels par jour, remis à zéro à minuit heure de Paris (décision du
+ *  propriétaire du 6 décembre, campagne d'essais n° 30 ; paiement.AppelsParJour du serveur,
+ *  comparé par limits.test.ts). Rien n'est décompté du volume de partage. */
+export const APPELS_PAR_JOUR = { plus: 5, pro: 20 } as const;
 
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées

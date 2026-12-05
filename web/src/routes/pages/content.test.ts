@@ -209,13 +209,18 @@ describe("Confidentialité : section paiement", () => {
         /annonce ses clés sept jours à l'avance/u,
         /refuse, avec un avertissement, une clé différente pour un jour déjà annoncé/u,
         /dès le premier contact ne serait pas détecté par cet appareil seul/u,
-        // Appels (D42-66) : gratuits 2 min ; une preuve anonyme donne l'appel sans limite dans ce
-        // salon ; ce que voit le serveur, y compris quand c'est le créateur (connu par son compte).
-        /appels audio et vidéo des salons sont ouverts à tous : 2 minutes par appel en gratuit/u,
-        /vous appelez alors sans limite dans ce salon jusqu'à sa fin ; les autres participants n'ont besoin d'aucune offre pour vous rejoindre/u,
+        // Appels (D42-66) : gratuits 2 min par salon, au premier décroché (campagne d'essais n° 8,
+        // APPELS-6) ; une preuve d'appel anonyme donne l'appel sans limite de durée dans ce salon,
+        // 5 ou 20 par jour (n° 30) ; ce que voit et garde le serveur, y compris quand c'est le
+        // créateur (connu par son compte).
+        /appels audio et vidéo des salons sont ouverts à tous : en gratuit, 2 minutes d'appel par salon, partagées/u,
+        /comptées à partir du premier décroché, puis 30 minutes d'attente après la fin de ces 2 minutes/u,
+        /vous appelez alors sans limite de durée dans ce salon jusqu'à sa fin ; les participants sans offre restent soumis à la règle gratuite/u,
+        /un pass peut en obtenir 5 par jour \(Plus\) ou 20 \(Pro\), jusqu'à minuit \(heure de Paris\)/u,
+        /le jour et le nombre de preuves d'appel obtenues ce jour-là \(effacés avec le pass\) ; il ne sait pas dans quels salons/u,
         // Accès offert nommé par l'exploitant (noms_offerts, 25 novembre) : dit sur la page.
         /offrir un accès sans paiement et y associer un nom ou une note/u,
-        /si c'est le créateur du salon[^.]*ce compte a Plus ou Pro/u,
+        /si c'est le créateur du salon[^.]*ce compte a une offre payante/u,
         /de même pour un appel lancé juste après/u,
       ])
         expect(t).toMatch(re);
@@ -245,10 +250,13 @@ describe("Confidentialité : section paiement", () => {
         /announces its keys seven days ahead/u,
         /refuses, with a warning, a different key for a day already announced/u,
         /from the very first contact would not be detected by that device alone/u,
-        /calls in rooms are open to everyone: 2 minutes per call for free/u,
-        /you then call without limit in that room until it ends; the other participants need no plan to join you/u,
+        /calls in rooms are open to everyone: for free, 2 minutes of calls per room, shared/u,
+        /counted from the first answer, then a 30-minute wait after those 2 minutes end/u,
+        /you then call with no time limit in that room until it ends; participants without a plan still follow the free rule/u,
+        /a pass can get 5 a day \(Plus\) or 20 \(Pro\), until midnight \(Paris time\)/u,
+        /the day and the number of call proofs obtained that day \(erased with the pass\); it does not know in which rooms/u,
         /give an access without payment and attach a name or a note to it/u,
-        /if it is the room's creator[^.]*this account has Plus or Pro/u,
+        /if it is the room's creator[^.]*this account has a paid plan/u,
         /the same goes for a call started right after/u,
       ])
         expect(t).toMatch(re);
@@ -360,7 +368,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         // D42-90 : 10 ouvertures pour toutes les offres, dites une fois.
         /Plus, jusqu'à 10\sGo par partage et 2 ou 3 jours ; Pro, jusqu'à 20\sGo et 2, 3 ou 7 jours ; 10 ouvertures au plus, comme en gratuit\./u,
         /Elles ajoutent de la place et de la durée, et permettent/u,
-        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près ; appeler sans limite dans un salon compte 100\u00a0Mo/u,
+        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près\. Appels sans limite de durée dans 5\u00a0salons par jour \(Plus\) ou 20 \(Pro\), de nouveau à minuit \(heure de Paris\), sans rien compter des données incluses/u,
         /de date à date, à partir du jour où le paiement est confirmé/u,
         /Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay/u,
         /« Bientôt »/u,
@@ -387,7 +395,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /Plus €10 for one month or €100 for one year; Pro €25 for one month or €250 for one year/u,
         /Plus, up to 10\sGB per share and 2 or 3 days; Pro, up to 20\sGB and 2, 3 or 7 days; 10 opens at most, as on the free plan\./u,
         /They add space and duration, and let you/u,
-        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB; calling without limit in a room counts as 100\u00a0MB/u,
+        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB\. Calls with no time limit in 5\u00a0rooms a day \(Plus\) or 20 \(Pro\), again from midnight \(Paris time\), counting nothing from the included data/u,
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
         /in cryptocurrency only/u,

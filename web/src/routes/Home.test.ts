@@ -136,11 +136,12 @@ describe("Home (UI §9.1)", () => {
     expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go par jour`);
     expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1", "5", "10"]);
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
-    // Appels (D42-66, D42-91) : 2 min par appel en gratuit ; sans limite avec Plus et Pro.
-    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel");
+    // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
+    // Plus et Pro, dans 5 ou 20 salons par jour (campagne d'essais n° 30).
+    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par salon");
     // Ce qui est le même pour tous : une phrase sous les cartes.
     expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures, 200 éléments, salons de 20 places pendant 24 h.");
-    for (const x of ["plus", "pro"]) expect(norm(card(x).querySelector("[data-calls] .dv")!.textContent)).toBe("Sans limite");
+    expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Sans limite de durée, dans 5 salons par jour", "Sans limite de durée, dans 20 salons par jour"]);
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement
   });
