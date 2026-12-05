@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS cles_jetons(
   offre INTEGER NOT NULL CHECK(offre IN (1,2)),
   sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1100 AND 1300),
   PRIMARY KEY(jour, offre)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS cles_appel(
+  jour INTEGER PRIMARY KEY CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % 86400 = 0),
+  sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1100 AND 1300)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS appels_jour(
+  q BLOB PRIMARY KEY REFERENCES passes(q) ON DELETE CASCADE CHECK(typeof(q)='blob' AND length(q)=32),
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % 86400 = 0),
+  n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n >= 0)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS depenses(
   h BLOB PRIMARY KEY CHECK(typeof(h)='blob' AND length(h)=32),
   jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % 86400 = 0)) WITHOUT ROWID`
@@ -79,7 +86,11 @@ CREATE TABLE IF NOT EXISTS noms_offerts(
 // (colonne passes.offert) ; 4 : noms des accès offerts (table noms_offerts) ; 5 (D42-85) :
 // passes.jetons compte des jetons de 100 Mio (avant : 1 jeton = 1 Gio) ; 6 (D42-97) : jetons de
 // 10 Mio (passes.jetons et passes.emis_n × 10). Une base d'une version plus ancienne est migrée à
-// l'ouverture, une version après l'autre, dans une seule transaction.
+// l'ouverture, une version après l'autre, dans une seule transaction. Jetons d'appel (décision
+// du propriétaire du 6 décembre, campagne d'essais, n° 30 ; appels.go) : deux tables de plus,
+// cles_appel (clé du jour) et appels_jour (jetons d'appel émis aujourd'hui par pass), créées
+// par le schéma (CREATE TABLE IF NOT EXISTS) sans changer la version : une version d'avant
+// rouvre la base et les ignore.
 const VersionBase = 6
 
 // ErrBasePlusRecente : paiements.db écrite par une version plus récente ; message fixe.

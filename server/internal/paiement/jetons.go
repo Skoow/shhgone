@@ -150,8 +150,13 @@ func (j *Jetons) cle(jour int64, o Offre, creer bool) (cleJour, bool, error) {
 			return c, true, nil
 		}
 	}
+	// Clés des jetons d'appel (appels.go) : table à part, une seule clé par jour pour Plus et Pro.
+	lire, ecrire, args := `SELECT sk FROM cles_jetons WHERE jour=? AND offre=?`, `INSERT OR IGNORE INTO cles_jetons(jour, offre, sk) VALUES(?,?,?)`, []any{jour, o}
+	if o == offreAppel {
+		lire, ecrire, args = `SELECT sk FROM cles_appel WHERE jour=?`, `INSERT OR IGNORE INTO cles_appel(jour, sk) VALUES(?,?)`, []any{jour}
+	}
 	var der []byte
-	err := j.db.QueryRow(`SELECT sk FROM cles_jetons WHERE jour=? AND offre=?`, jour, o).Scan(&der)
+	err := j.db.QueryRow(lire, args...).Scan(&der)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if !creer {
@@ -162,11 +167,11 @@ func (j *Jetons) cle(jour int64, o Offre, creer bool) (cleJour, bool, error) {
 			return cleJour{}, false, err
 		}
 		der = x509.MarshalPKCS1PrivateKey(sk)
-		if _, err := j.db.Exec(`INSERT OR IGNORE INTO cles_jetons(jour, offre, sk) VALUES(?,?,?)`, jour, o, der); err != nil {
+		if _, err := j.db.Exec(ecrire, append(args, der)...); err != nil {
 			return cleJour{}, false, err
 		}
 		// Une autre requête a pu l'écrire entre-temps : la base fait foi.
-		if err := j.db.QueryRow(`SELECT sk FROM cles_jetons WHERE jour=? AND offre=?`, jour, o).Scan(&der); err != nil {
+		if err := j.db.QueryRow(lire, args...).Scan(&der); err != nil {
 			return cleJour{}, false, err
 		}
 	case err != nil:
@@ -375,6 +380,9 @@ func (j *Jetons) Rendre(jeton []byte) {
 func (j *Jetons) Purger() error {
 	auj := jourDe(j.now())
 	if _, err := j.db.Exec(`DELETE FROM cles_jetons WHERE jour < ?`, auj-jourS); err != nil {
+		return err
+	}
+	if _, err := j.db.Exec(`DELETE FROM cles_appel WHERE jour < ?`, auj-jourS); err != nil {
 		return err
 	}
 	_, err := j.db.Exec(`DELETE FROM depenses WHERE jour < ?`, auj-jourS)

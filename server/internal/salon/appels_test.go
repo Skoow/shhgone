@@ -63,7 +63,7 @@ func TestAppelPayeParSiege(t *testing.T) {
 	if _, _, err := b.m.OuvrirAppelPaye(mbb); !errors.Is(err, ErrExcluded) {
 		t.Fatal("exclu, ouverture :", err)
 	}
-	if _, _, _, err := b.m.AppelGratuit(mbb); !errors.Is(err, ErrExcluded) {
+	if _, _, _, _, err := b.m.AppelGratuit(mbb); !errors.Is(err, ErrExcluded) {
 		t.Fatal("exclu, gratuit :", err)
 	}
 	// Membre parti (siège libéré) : introuvable.
@@ -74,14 +74,16 @@ func TestAppelPayeParSiege(t *testing.T) {
 	if _, _, err := b.m.OuvrirAppelPaye(Membre{}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("membre vide :", err)
 	}
-	if _, _, _, err := b.m.AppelGratuit(Membre{}); !errors.Is(err, ErrNotFound) {
+	if _, _, _, _, err := b.m.AppelGratuit(Membre{}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("membre vide, gratuit :", err)
 	}
 }
 
-// Fenêtre gratuite : 2 min par salon, ouverte par la première demande ; un second membre y entre
-// pour le temps qui reste ; trop près de la fin (moins de 10 s), puis pendant 30 min : refus avec
-// le délai exact ; ensuite une nouvelle fenêtre. Tout est compté sur l'horloge du serveur.
+// Fenêtre gratuite : 2 min par salon, ouverte par la première demande d'identifiants (celle de
+// qui décroche : le site de l'appelant ne fait que sonder, campagne d'essais n° 8) ; la sonde
+// n'ouvre rien ; un second membre y entre pour le temps qui reste ; trop près de la fin (moins
+// de 10 s : finit), puis pendant 30 min : refus avec le délai exact ; ensuite une nouvelle
+// fenêtre. Tout est compté sur l'horloge du serveur.
 func TestAppelGratuitFenetre(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -90,34 +92,54 @@ func TestAppelGratuitFenetre(t *testing.T) {
 	ma, _ := b.m.Membre(ea.Jeton[:])
 	mbb, _ := b.m.Membre(eb.Jeton[:])
 
-	ttl, attente, nouveau, err := b.m.AppelGratuit(ma)
-	if err != nil || !nouveau || ttl != AppelGratuitDuree || attente != AppelGratuitDuree+AttenteGratuite {
-		t.Fatalf("ouverture : %v %v %v %v", ttl, attente, nouveau, err)
+	// L'appelant sonde (sonnerie) : possible, rien d'ouvert, même longtemps après.
+	for range 3 {
+		ttl, attente, finit, err := b.m.AppelGratuitSonde(ma)
+		if err != nil || ttl != AppelGratuitDuree || attente != 0 || finit {
+			t.Fatalf("sonde : %v %v %v %v", ttl, attente, finit, err)
+		}
+		b.h.avancer(time.Minute)
+	}
+	if n := b.m.Stats().AppelsOuverts; n != 0 {
+		t.Fatal("la sonde a ouvert la fenêtre :", n)
+	}
+	ttl, attente, nouveau, finit, err := b.m.AppelGratuit(ma)
+	if err != nil || !nouveau || finit || ttl != AppelGratuitDuree || attente != AppelGratuitDuree+AttenteGratuite {
+		t.Fatalf("ouverture : %v %v %v %v %v", ttl, attente, nouveau, finit, err)
 	}
 	if n := b.m.Stats().AppelsOuverts; n != 1 {
 		t.Fatal("tableau de bord :", n)
 	}
 	b.h.avancer(90 * time.Second)
-	ttl, attente, nouveau, err = b.m.AppelGratuit(mbb)
+	if ttl, _, _, err := b.m.AppelGratuitSonde(mbb); err != nil || ttl != 30*time.Second {
+		t.Fatalf("sonde, fenêtre ouverte : %v %v", ttl, err)
+	}
+	ttl, attente, nouveau, _, err = b.m.AppelGratuit(mbb)
 	if err != nil || nouveau || ttl != 30*time.Second || attente != 30*time.Second+AttenteGratuite {
 		t.Fatalf("second membre : %v %v %v %v", ttl, attente, nouveau, err)
 	}
 	b.h.avancer(25 * time.Second) // 5 s avant la fin : trop tard pour entrer
-	ttl, attente, _, err = b.m.AppelGratuit(mbb)
-	if err != nil || ttl != 0 || attente != 5*time.Second+AttenteGratuite {
-		t.Fatalf("trop tard : %v %v %v", ttl, attente, err)
+	ttl, attente, _, finit, err = b.m.AppelGratuit(mbb)
+	if err != nil || ttl != 0 || !finit || attente != 5*time.Second+AttenteGratuite {
+		t.Fatalf("trop tard : %v %v %v %v", ttl, attente, finit, err)
+	}
+	if _, _, finit, _ := b.m.AppelGratuitSonde(mbb); !finit {
+		t.Fatal("sonde, trop tard : finit attendu")
 	}
 	b.h.avancer(5 * time.Second)
 	if n := b.m.Stats().AppelsOuverts; n != 0 {
 		t.Fatal("tableau de bord, fenêtre finie :", n)
 	}
 	b.h.avancer(AttenteGratuite - time.Second)
-	ttl, attente, _, err = b.m.AppelGratuit(ma)
-	if err != nil || ttl != 0 || attente != time.Second {
-		t.Fatalf("attente : %v %v %v", ttl, attente, err)
+	ttl, attente, _, finit, err = b.m.AppelGratuit(ma)
+	if err != nil || ttl != 0 || finit || attente != time.Second {
+		t.Fatalf("attente : %v %v %v %v", ttl, attente, finit, err)
+	}
+	if ttl, attente, _, _ := b.m.AppelGratuitSonde(ma); ttl != 0 || attente != time.Second {
+		t.Fatalf("sonde pendant l'attente : %v %v", ttl, attente)
 	}
 	b.h.avancer(time.Second)
-	ttl, _, nouveau, err = b.m.AppelGratuit(mbb)
+	ttl, _, nouveau, _, err = b.m.AppelGratuit(mbb)
 	if err != nil || !nouveau || ttl != AppelGratuitDuree {
 		t.Fatalf("nouvelle fenêtre : %v %v %v", ttl, nouveau, err)
 	}
@@ -145,7 +167,7 @@ func TestAppelsBornesParLaFinDuSalon(t *testing.T) {
 		t.Fatalf("seconde ouverture : %v %v %v", r, deja, err)
 	}
 	sous(s, func() { s.expires = b.h.Now().Add(time.Minute) })
-	if ttl, _, _, err := b.m.AppelGratuit(mb); err != nil || ttl != time.Minute {
+	if ttl, _, _, _, err := b.m.AppelGratuit(mb); err != nil || ttl != time.Minute {
 		t.Fatalf("gratuit borné : %v %v", ttl, err)
 	}
 	sous(s, func() { s.expires = b.h.Now().Add(500 * time.Millisecond) })

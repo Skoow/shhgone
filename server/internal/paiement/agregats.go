@@ -115,6 +115,8 @@ func (c *compteurs) refuse(pr Prestataire) { c.par[indiceDe(pr)].refuses.Add(1) 
 type compteursJetons struct {
 	emis, depenses [3]atomic.Int64
 	rendus         atomic.Int64
+	// appelsEmis, appelsDepenses : jetons d'appel (appels.go, campagne d'essais n° 30).
+	appelsEmis, appelsDepenses atomic.Int64
 }
 
 type effet uint8

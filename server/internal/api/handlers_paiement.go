@@ -49,13 +49,20 @@ func (a paiementAPI) routes(mux *http.ServeMux) {
 }
 
 // cles : clés publiques des jetons d'aujourd'hui à J+7 (conception du paiement §7) ; les
-// mêmes pour tous, sans aucun en-tête lu.
+// mêmes pour tous, sans aucun en-tête lu. Les clés des formules (« plus », « pro ») d'abord,
+// puis celles des jetons d'appel (« appel », campagne d'essais n° 30 ; paiement/appels.go).
 func (a paiementAPI) cles(w http.ResponseWriter, _ *http.Request) {
 	cl, err := a.p.Jetons().Cles()
 	if err != nil {
 		failPaiement(w, errInterne)
 		return
 	}
+	ca, err := a.p.Jetons().ClesAppel()
+	if err != nil {
+		failPaiement(w, errInterne)
+		return
+	}
+	cl = append(cl, ca...)
 	type cle struct {
 		Jour  string `json:"jour"`
 		Offre string `json:"offre"`
@@ -79,6 +86,12 @@ const maxEmettreJSON = 40 << 10
 // emettre : jusqu'à paiement.MaxRequetes (100) demandes de jetons (TokenRequest, base64url) signées en aveugle avec la clé
 // du jour de la formule du pass ; réserve du pass décomptée. 409 aucun_jeton : pass inconnu,
 // révoqué, échu ou réserve épuisée (du mois ou du jour).
+//
+// {"usage":"appel","requetes":[une seule]} (campagne d'essais, n° 30) : un jeton d'appel, signé
+// par la clé d'appel du jour, sans rien décompter du volume ; réponse {"offre":"appel", …}.
+// 409 limite_appels avec retry_after_s (jusqu'à minuit à Paris) : le pass a déjà ouvert les
+// appels de paiement.AppelsParJour salons aujourd'hui ; 409 aucun_jeton : pass non valable ou
+// sans appels.
 func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
 	p, err := lirePass(r)
 	if err != nil {
@@ -87,9 +100,15 @@ func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		Requetes []string `json:"requetes"`
+		Usage    *string  `json:"usage"`
 	}
-	if err := readJSONMax(w, r, &b, maxEmettreJSON); err != nil || len(b.Requetes) == 0 || len(b.Requetes) > paiement.MaxRequetes {
+	if err := readJSONMax(w, r, &b, maxEmettreJSON); err != nil || len(b.Requetes) == 0 || len(b.Requetes) > paiement.MaxRequetes ||
+		b.Usage != nil && (*b.Usage != "appel" || len(b.Requetes) != 1) {
 		failPaiement(w, errBadRequest)
+		return
+	}
+	if b.Usage != nil {
+		a.emettreAppel(w, p, b.Requetes[0])
 		return
 	}
 	reqs := make([][]byte, len(b.Requetes))
@@ -131,6 +150,61 @@ func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
 		Offre    string   `json:"offre"`
 		Reponses []string `json:"reponses"`
 	}{offre.String(), reps})
+}
+
+// emettreAppel : un jeton d'appel (paiement.Jetons.EmettreAppel).
+func (a paiementAPI) emettreAppel(w http.ResponseWriter, p paiement.Pass, req string) {
+	rq, err := b64.DecodeString(req)
+	if err != nil {
+		failPaiement(w, errBadRequest)
+		return
+	}
+	sig, err := a.p.Jetons().EmettreAppel(a.p, p, rq)
+	switch {
+	case errors.Is(err, paiement.ErrLimiteAppels):
+		writeRetry(w, http.StatusConflict, "limite_appels", a.p.Jetons().JusquaMinuit())
+		return
+	case errors.Is(err, paiement.ErrPasDeJetons):
+		writeErr(w, http.StatusConflict, "aucun_jeton")
+		return
+	case errors.Is(err, paiement.ErrJeton):
+		failPaiement(w, errBadRequest)
+		return
+	case err != nil:
+		failPaiement(w, errInterne)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Offre    string   `json:"offre"`
+		Reponses []string `json:"reponses"`
+	}{"appel", []string{b64.EncodeToString(sig)}})
+}
+
+// jetonAppelDe : « Authorization: PrivateToken token=<base64url> » (RFC 9577) sur
+// POST /api/rooms/call : un jeton d'appel (campagne d'essais, n° 30), vérifié puis dépensé.
+// Sans en-tête : nil, nil. Paiement désactivé, jeton invalide, déjà dépensé ou d'une autre clé
+// (jeton de partage, clé d'hier) : 400 uniforme.
+func (s *server) jetonAppelDe(r *http.Request) ([]byte, error) {
+	v := r.Header.Values("Authorization")
+	if len(v) == 0 {
+		return nil, nil
+	}
+	if len(v) != 1 || s.jetons == nil {
+		return nil, errBadRequest
+	}
+	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
+	if !ok {
+		return nil, errBadRequest
+	}
+	t = strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`)
+	jeton, err := b64.DecodeString(t)
+	if err != nil {
+		return nil, errBadRequest
+	}
+	if s.jetons.DepenserAppel(jeton) != nil {
+		return nil, errBadRequest
+	}
+	return jeton, nil
 }
 
 // jetonDeCreation : « Authorization: PrivateToken token=<base64url> » (RFC 9577) sur

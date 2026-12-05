@@ -107,31 +107,57 @@ func (m *Manager) OuvrirAppelPaye(mb Membre) (reste time.Duration, deja bool, er
 // AppelGratuit : entrée dans la fenêtre gratuite du salon de mb. ttl > 0 : durée des
 // identifiants (jusqu'à la fin de la fenêtre, jamais au-delà de la fin du salon) et attente,
 // délai avant le prochain appel gratuit compté depuis maintenant ; ttl = 0 : refus, attente
-// dit quand réessayer. nouveau : cette demande a ouvert la fenêtre.
-func (m *Manager) AppelGratuit(mb Membre) (ttl, attente time.Duration, nouveau bool, err error) {
+// dit quand réessayer et finit dit si c'est parce qu'une fenêtre ouverte se termine dans moins
+// de gratuitMin (sinon : attente après une fenêtre). nouveau : cette demande a ouvert la fenêtre.
+//
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 8) : la fenêtre part au premier
+// décroché. Le site de l'appelant gratuit ne demande donc pas d'identifiants pour faire sonner
+// (il sonde seulement, AppelGratuitSonde) ; la première demande d'identifiants gratuits vient
+// de celui qui décroche (ou rejoint), et c'est elle qui ouvre la fenêtre. Sans personne pour
+// décrocher, rien n'est ouvert ni compté.
+func (m *Manager) AppelGratuit(mb Membre) (ttl, attente time.Duration, nouveau, finit bool, err error) {
+	return m.appelGratuit(mb, true)
+}
+
+// AppelGratuitSonde : comme AppelGratuit, sans rien ouvrir ni donner (ttl > 0 : un appel gratuit
+// est possible maintenant, pour ttl au plus ; une fenêtre pas encore ouverte compte pour
+// AppelGratuitDuree).
+func (m *Manager) AppelGratuitSonde(mb Membre) (ttl, attente time.Duration, finit bool, err error) {
+	ttl, attente, _, finit, err = m.appelGratuit(mb, false)
+	return ttl, attente, finit, err
+}
+
+func (m *Manager) appelGratuit(mb Membre, ouvrir bool) (ttl, attente time.Duration, nouveau, finit bool, err error) {
 	s := mb.salon
 	if s == nil {
-		return 0, 0, false, ErrNotFound
+		return 0, 0, false, false, ErrNotFound
 	}
 	now := m.cfg.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := membreActuelLocked(s, mb, now); err != nil {
-		return 0, 0, false, err
+		return 0, 0, false, false, err
 	}
-	fin := s.appelLibre.Add(AppelGratuitDuree)
+	debut := s.appelLibre
+	fin := debut.Add(AppelGratuitDuree)
 	rappel := fin.Add(AttenteGratuite)
 	switch {
-	case s.appelLibre.IsZero() || !now.Before(rappel):
-		s.appelLibre, nouveau = now, true
+	case debut.IsZero() || !now.Before(rappel):
+		debut, nouveau = now, true
 		fin, rappel = now.Add(AppelGratuitDuree), now.Add(AppelGratuitDuree+AttenteGratuite)
+	case !now.Before(fin):
+		return 0, rappel.Sub(now), false, false, nil
 	case fin.Sub(now) < gratuitMin:
-		return 0, rappel.Sub(now), false, nil
+		return 0, rappel.Sub(now), false, true, nil
 	}
 	ttl = avant(fin, s.expires).Sub(now)
 	if ttl < time.Second {
-		return 0, rappel.Sub(now), false, nil
+		return 0, rappel.Sub(now), false, false, nil
 	}
+	if !ouvrir {
+		return ttl, 0, false, false, nil
+	}
+	s.appelLibre = debut
 	noterFinAppelLocked(s, now.Add(ttl))
-	return ttl, rappel.Sub(now), nouveau, nil
+	return ttl, rappel.Sub(now), nouveau, false, nil
 }

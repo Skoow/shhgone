@@ -693,7 +693,7 @@ func TestSchemaPaiements(t *testing.T) {
 		}
 		got = append(got, tb+"."+col)
 	}
-	want := "cles_jetons.jour cles_jetons.offre cles_jetons.sk " +
+	want := "appels_jour.q appels_jour.jour appels_jour.n cles_appel.jour cles_appel.sk cles_jetons.jour cles_jetons.offre cles_jetons.sk " +
 		"commandes.id commandes.q commandes.offre commandes.jours commandes.renouvelle commandes.moyen commandes.etat " +
 		"commandes.abonnement commandes.cree_jour commandes.garde_jour depenses.h depenses.jour noms_offerts.q noms_offerts.nom passes.q passes.offre passes.debut_jour passes.fin_jour " +
 		"passes.jetons passes.recharge_jour passes.revoque passes.emis_jour passes.emis_n passes.offert refs.r refs.commande refs.jour"

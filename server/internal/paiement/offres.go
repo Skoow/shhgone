@@ -53,10 +53,11 @@ type Detail struct {
 // (share.OctetsParJeton), pour décompter à 10 Mo près. D42-103 (5 décembre) : Plus 10 € le mois,
 // 100 € l'an, 15 360 jetons (150 Gio, « 150 Go ») ; Pro 25 € le mois, 250 € l'an, 30 720 jetons
 // (300 Gio) par mois, de date à date, sans report (avant : Plus 15 € et 150 €, 100 Go ; Pro
-// 225 € l'an). Un appel payant, ou le
-// renouvellement d'un salon payé par jetons anonymes, dépense JetonsAcces (10 jetons, 100 Mio : la
-// même valeur en octets qu'avant D42-97) ; créer ou renouveler un salon d'un compte Plus ou Pro
-// n'en dépense aucun (D42-86 : offre du compte).
+// 225 € l'an). Le renouvellement d'un salon payé par jetons anonymes dépense JetonsAcces
+// (10 jetons, 100 Mio : la même valeur en octets qu'avant D42-97) ; créer ou renouveler un salon
+// d'un compte Plus ou Pro n'en dépense aucun (D42-86 : offre du compte). Les appels ne
+// décomptent plus rien du volume depuis le 6 décembre (campagne d'essais, n° 30 : jeton d'appel
+// à part, plafonné à AppelsParJour salons par jour, appels.go).
 // salon_nouvelle_duree : renouveler un salon (POST /api/rooms/settings, D42-64).
 // Droits : seulement ceux qui marchent aujourd'hui (rendus par POST /api/payment/status, lus
 // par le site et plus tard par les apps). `premiere_ouverture`, `salon_plus` et `salon_pro`
@@ -81,8 +82,8 @@ func reserve(o Offre) int {
 	return details[o].JetonsPeriod
 }
 
-// JetonsAcces (D42-97) : jetons anonymes dépensés pour ouvrir les appels payants d'un siège, ou
-// pour renouveler un salon sans offre du compte : 10 jetons de 10 Mio, la valeur en octets d'un
+// JetonsAcces (D42-97) : jetons anonymes dépensés pour renouveler un salon sans offre du compte
+// (plus pour les appels depuis la campagne d'essais, n° 30) : 10 jetons de 10 Mio, la valeur en octets d'un
 // seul jeton de 100 Mio d'avant D42-97. Le premier part dans « Authorization: PrivateToken »
 // (RFC 9577), les autres dans le corps (champ « jetons »).
 const JetonsAcces = 10
@@ -113,6 +114,9 @@ func (o Offre) A(d string) bool {
 func (o Offre) Detail() Detail { return details[o] }
 
 func (o Offre) String() string {
+	if o == offreAppel {
+		return "appel"
+	}
 	if !o.Valide() {
 		return fmt.Sprintf("offre(%d)", uint8(o))
 	}
