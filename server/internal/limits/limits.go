@@ -167,10 +167,11 @@ type Limiter struct {
 	// ajouts de passkey et vérifications de l'heure ; connexions commencées de la minute. Clés :
 	// HMAC du secret du jour sur le préfixe IP ou sur h (jamais en clair) ; vidées à la minute, à
 	// l'heure ou à minuit UTC.
-	insc64, insc48                              map[string]int
-	inscD64, echec64, echec48, recup64, recup48 map[string]int
-	coffreCpt, pseudoCpt                        map[string]int
-	cnx64, cnx48                                map[string]int
+	insc64, insc48                     map[string]int
+	inscD64, inscD48, echec64, echec48 map[string]int
+	recup64, recup48                   map[string]int
+	coffreCpt, pseudoCpt               map[string]int
+	cnx64, cnx48                       map[string]int
 	// wh64, wh48 : webhooks de paiement de la minute (AllowWebhook), à part des requêtes.
 	wh64, wh48  map[string]int
 	bannirHeure int // global, aucune clé
@@ -353,7 +354,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.join48 = map[string]int{}
 		l.inv64, l.inv48 = map[string]int{}, map[string]int{}
 		l.paie64, l.paie48 = map[string]int{}, map[string]int{}
-		l.inscD64, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}
+		l.inscD64, l.inscD48, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 		l.recup64, l.recup48 = map[string]int{}, map[string]int{}
 		l.coffreCpt, l.pseudoCpt = map[string]int{}, map[string]int{}
 		l.bannirHeure = 0

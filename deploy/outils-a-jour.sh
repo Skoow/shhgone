@@ -31,13 +31,19 @@ lire() {
 	printf '%s\n' "$v"
 }
 
-# telecharger URL : corps JSON (curl), avec le jeton GitHub pour api.github.com s'il existe.
+# telecharger URL : corps JSON (curl), avec le jeton GitHub pour api.github.com s'il existe. Le
+# jeton passe par l'entrée standard de curl (-H @-), jamais par ses arguments : la liste des
+# processus (ps) les montre à tous les comptes de la machine (audit du 5 décembre 2026).
 telecharger() {
 	local entetes=(-H "User-Agent: shhgone-outils-a-jour")
 	case "$1" in
 	https://api.github.com/*)
 		entetes+=(-H "Accept: application/vnd.github+json")
-		if [ -n "${GITHUB_TOKEN:-}" ]; then entetes+=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
+		if [ -n "${GITHUB_TOKEN:-}" ]; then
+			printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
+				curl -fsS --max-time 30 --retry 2 "${entetes[@]}" -H @- "$1"
+			return
+		fi
 		;;
 	esac
 	curl -fsS --max-time 30 --retry 2 "${entetes[@]}" "$1"

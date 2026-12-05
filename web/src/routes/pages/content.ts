@@ -454,7 +454,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Le son et l'image sont chiffrés de bout en bout entre les participants (DTLS-SRTP) : notre relais les transmet sans pouvoir les lire.",
           "Ils passent toujours par notre relais : les autres participants ne voient pas votre adresse IP. Le relais, lui, la voit pendant l'appel, avec le volume et les horaires, en mémoire seulement ; rien n'est écrit sur disque.",
-          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (2 minutes pour un appel gratuit, 4 heures au plus sinon) qui ne désigne ni le salon, ni la personne ; à son échéance, le relais coupe l'appel. Pour compter les 2 minutes et les 30 minutes d'attente, notre serveur garde en mémoire seulement l'heure du dernier appel gratuit de chaque salon, effacée avec le salon.",
+          "Pour joindre le relais, votre appareil reçoit un identifiant temporaire (2 minutes pour un appel gratuit, 4 heures au plus sinon) qui ne désigne ni le salon, ni la personne ; à son échéance, le relais coupe l'appel. Il porte une étiquette tirée de votre place dans le salon, illisible pour le relais : elle lui sert seulement à limiter le nombre de connexions d'une même place. Pour compter les 2 minutes et les 30 minutes d'attente, notre serveur garde en mémoire seulement l'heure du dernier appel gratuit de chaque salon, effacée avec le salon.",
+          "Notre serveur ne sait pas ce qui se dit, ni qui appelle qui. Mais il voit quelles places d'un salon demandent un identifiant pour le relais et envoient des messages chiffrés pendant l'appel : il peut donc savoir quelles places sont en appel, et combien de temps.",
         ],
       },
       {
@@ -941,7 +942,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Sound and picture are end-to-end encrypted between participants (DTLS-SRTP): our relay passes them on without being able to read them.",
           "They always go through our relay: the other participants do not see your IP address. The relay itself sees it during the call, with the volume and timing, in memory only; nothing is written to disk.",
-          "To reach the relay, your device gets a temporary identifier (2 minutes for a free call, 4 hours at most otherwise) that names neither the room nor the person; when it expires, the relay ends the call. To count the 2 minutes and the 30-minute wait, our server keeps in memory only the time of each room's last free call, erased with the room.",
+          "To reach the relay, your device gets a temporary identifier (2 minutes for a free call, 4 hours at most otherwise) that names neither the room nor the person; when it expires, the relay ends the call. It carries a tag derived from your place in the room, unreadable by the relay: it only lets the relay limit how many connections one place opens. To count the 2 minutes and the 30-minute wait, our server keeps in memory only the time of each room's last free call, erased with the room.",
+          "Our server does not know what is said, nor who calls whom. But it sees which places in a room ask for a relay identifier and send encrypted messages during the call: it can therefore tell which places are in a call, and for how long.",
         ],
       },
       {

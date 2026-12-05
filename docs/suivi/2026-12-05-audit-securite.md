@@ -21,17 +21,22 @@ Cinq relectures indépendantes : crypto et moteur, serveur, site, salons et appe
 | Info | Textes | « Le serveur ne lit rien » (salon) promettait plus que le modèle de menaces. Clé de récupération : rien sur le fichier téléchargé. | « Seuls les membres lisent les messages ». « Puis supprimez le fichier téléchargé ». |
 | Info | `engine/salon/src/groupe.rs`, `engine/Cargo.toml`, `engine/core/src/jetons.rs` | Commentaires faux (suite 0x0001 au lieu de 0x004E ; générateur des jetons). | Corrigés. |
 
-## 2. À décider (rien n'a été changé)
+## 2. Décidés avec le propriétaire le 5 décembre, puis corrigés (essais écrits, pas encore lancés)
 
-1. **Moyen, relais d'appel saturable** (`deploy/shhcheck/turn.go`, `compose.yaml`). Le relais a 60 allocations en tout, 24 par adresse et 12 par identifiant. Un seul appel à 6 en relais en prend jusqu'à 60 (5 correspondants × UDP et TCP). Une personne avec 3 adresses peut donc bloquer tous les appels relayés pendant 4 h. Proposition : n'offrir que UDP (TCP en secours seulement), ce qui divise par deux ; limiter côté serveur les identifiants vivants par salon ; alerte « relais plein » au tableau de bord ; et revoir la capacité (60 × 2,5 Mbit/s).
-2. **Moyen, isolement du relais** (`compose.yaml`). `relais-turn` et Caddy tournent tous deux en réseau hôte avec le même compte 65532. Si le relais était compromis, il pourrait parler au serveur comme Caddy et choisir l'adresse IP vue. Proposition : un compte à part pour le relais et une règle nftables (`meta skuid`) qui ne laisse que Caddy joindre le serveur, vérifiée par le contrôle d'avant installation. À faire sur la machine, avec toi.
-3. **Faible à moyen, présence en appel visible du serveur** (`web/src/salon/appel.ts`). Chaque participant envoie une trame toutes les 15 s, et demande ses identifiants de relais avec son jeton de membre. Le serveur peut donc savoir quels sièges sont en appel, et combien de temps (pas ce qui est dit). La conception des appels §6 dit le contraire. Proposition : l'écrire dans la conception et la page Confidentialité ; ou envoyer ces trames sur une grille commune à toutes les trames volatiles.
-4. **Faible, jeton du tableau de bord affiché** (`deploy/admin-jeton.sh`). Il est montré une fois dans ta propre fenêtre SSH, puis l'écran est effacé. Proposition : le taper toi-même deux fois en saisie masquée (généré par ton gestionnaire de mots de passe). C'est un choix validé : je ne l'ai pas changé.
-5. **Faible, inscriptions par /48** (`server/internal/limits/compte.go`). Le début d'inscription est limité par connexion seulement. Proposition : ajouter un plafond par /48, comme ailleurs.
-6. **Faible, ports du relais** (`deploy.sh`). La plage 49160-49999 est dans celle des ports éphémères de Linux. Proposition : `net.ipv4.ip_local_reserved_ports=49160-49999`.
-7. **Info, partage reçu rouvert depuis Partages** (`Partages.svelte`). Le lien `/s#…` reste un vrai lien. Il est déjà dans l'historique depuis la première ouverture (spécification §5.3), donc rien de nouveau ne fuit. Pour l'enlever aussi, il faudrait ouvrir dans un nouvel onglet et passer le lien par message entre onglets.
-8. **Info, base d'intégrité** (`deploy/integrite.sh`). Elle garde l'empreinte SHA-256 des fichiers de secrets hors du volume chiffré. Ce n'est pas le secret, mais c'est un moyen de vérifier une supposition. Proposition : exclure ces fichiers ou garder la base sur le volume chiffré.
-9. **Info, jeton GitHub** (`deploy/outils-a-jour.sh`). Il est passé en argument à `curl`, donc visible dans la liste des processus le temps de l'appel. Proposition : le passer par un fichier d'en-tête (`-H @fichier`).
+| Gravité | Endroit | Problème | Correction |
+|---|---|---|---|
+| Moyen | `deploy/shhcheck/turn.go`, `turn_garde.go` ; `server/internal/api/handlers_salon_appel.go` | Relais saturable : 60 allocations en tout, 12 par identifiant ; une personne avec quelques identifiants (20 par heure et par membre) et 3 adresses bloquait tous les appels relayés pendant 4 h. | Les 8 premiers octets de l'aléa des identifiants sont une étiquette du siège (HMAC-SHA-256 du secret, du salon et du siège) : le relais compte au plus 10 allocations par siège, quel que soit le nombre d'identifiants. 200 allocations en tout, et un débit total plafonné (150 Mbit/s, `SHH_TURN_KBPS_TOTAL`). Pages Confidentialité et conception des appels §5, §6, §7 mises à jour. |
+| Moyen | `compose.yaml`, `deploy/relais-pare-feu.nft`, `deploy/systemd/shhdrop-relais-pare-feu.service`, `commun.sh` | Relais et Caddy sous le même compte 65532, en réseau de la machine : compromis, le relais pouvait parler au serveur comme Caddy et choisir l'adresse IP vue. | Compte 65533 pour le relais ; règles nftables (`meta skuid 65533`) : ni boucle locale ni réseaux de Docker ; posées avant Docker à chaque démarrage, vérifiées par `deploy.sh`, qui refuse d'installer sans elles. Secret du relais en 0440 (groupe 65532), ouvert de lui-même s'il était en 0400. |
+| Faible | `web/src/routes/pages/content.ts`, conception des appels §6 | La conception disait que le serveur ne sait pas qui est en appel. Il voit quels sièges demandent des identifiants et envoient des trames pendant l'appel. | Le masquer demanderait des trames et des demandes factices de tous les membres, appel ou non (coût réseau et relais pour tous), et les rafales de signalisation resteraient visibles : non retenu. Écrit sur la page Confidentialité et dans la conception. |
+| Faible | `server/internal/limits/compte.go` | `inscription/debut` limité par connexion seulement. | Et 60 par heure par /48 (test). |
+| Faible | `deploy/commun.sh` (`ports_turn`) | Plage du relais dans celle des ports éphémères de Linux. | `net.ipv4.ip_local_reserved_ports` posé (et gardé dans `/etc/sysctl.d/60-shhdrop-relais.conf`). |
+| Info | `deploy/integrite.sh` | Empreinte des secrets du volume chiffré dans la base AIDE, sur le disque non chiffré. | Droits, taille, dates et nœud seulement : une réécriture se voit toujours. |
+| Info | `deploy/outils-a-jour.sh` | Jeton GitHub en argument de `curl` (visible par `ps`). | Passé par l'entrée standard (`-H @-`). |
+
+Restent :
+
+- **Jeton du tableau de bord affiché** (`deploy/admin-jeton.sh`) : c'est le mot de passe du tableau de bord privé (tunnel SSH vers 127.0.0.1:9191), montré une fois dans ta fenêtre SSH. Proposition : le taper toi-même, deux fois, en saisie masquée. Choix validé : pas changé sans ton accord.
+- **Partage reçu rouvert depuis Partages** : rien de nouveau ne fuit (§5.3) ; laissé tel quel.
 
 ## 3. Choix validés relus (pour mémoire)
 

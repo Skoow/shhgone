@@ -19,7 +19,7 @@
 #      ~/.ssh et fichiers de démarrage du shell des comptes, crontabs, /usr/local, /opt (dont la
 #      copie du dépôt, hors objets de git), binaires et unités système hors paquets (présence et
 #      droits seulement : leur contenu est celui de dpkg --verify), et, volume chiffré monté, ses
-#      dossiers et ses secrets (empreinte et droits, jamais la valeur dans un rapport). Un
+#      dossiers et ses secrets (droits, taille et dates, jamais d'empreinte ni la valeur). Un
 #      fichier changé ou ajouté dont le contenu est exactement celui d'un paquet officiel (mise à
 #      jour automatique), ou retiré par dpkg, est accepté : la base est alors mise à jour seule
 #      (e-mail « base mise à jour »). Tout le reste est une différence ;
@@ -105,6 +105,10 @@ Contenu = p+u+g+s+sha256+ftype+l+caps
 Presence = p+u+g+ftype+l+caps
 # Dossier : ni taille ni dates (elles changent à chaque fichier ajouté ou retiré).
 Dossier = p+u+g+ftype
+# Secret : secrets du volume chiffré, sans empreinte (la base est sur le disque système, non
+# chiffré : une empreinte permettrait d'y vérifier une supposition, audit du 5 décembre 2026) ;
+# une réécriture se voit à la taille, aux dates de modification et de changement, au nœud.
+Secret = p+u+g+s+m+c+i+ftype+l+caps
 EOF
 }
 arbre() { # <chemin> <règle des fichiers et liens>
@@ -158,9 +162,9 @@ conf_volume() {
 	v=$(re "${donnees#"$r"}")
 	entete volume
 	echo "# Volume chiffré : ses dossiers (droits seulement), jamais les données ; ses secrets"
-	echo "# (empreinte et droits : la valeur n'est jamais dans un rapport)."
+	echo "# (droits, taille et dates, sans empreinte : la valeur n'est jamais dans un rapport)."
 	printf '=%s$ Dossier\n=%s/data$ Dossier\n=%s/caddy$ Dossier\n' "$v" "$v" "$v"
-	arbre "${donnees#"$r"}/secrets" Contenu
+	arbre "${donnees#"$r"}/secrets" Secret
 }
 
 # aide_lancer <systeme|volume> <--init|--check|--update> : rapport (liste des entrées, gardé en

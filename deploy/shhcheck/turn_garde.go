@@ -16,6 +16,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -149,9 +150,10 @@ func (g *connGardee) Close() error {
 	return g.Conn.Close()
 }
 
-// parNom : allocations vivantes par nom d'utilisateur (identifiant temporaire), RFC 5766 §6.2
-// étape 7 : un identifiant obtenu par un membre ne prend pas tout le relais, même depuis
-// plusieurs adresses (le nonce de la bibliothèque n'est pas lié à l'adresse).
+// parNom : allocations vivantes par SIÈGE, RFC 5766 §6.2 étape 7 : un membre ne prend pas tout le
+// relais, même depuis plusieurs adresses (le nonce de la bibliothèque n'est pas lié à l'adresse).
+// Depuis l'audit du 5 décembre, la clé est l'étiquette de siège du nom (etiquetteNom) et non le
+// nom entier : redemander des identifiants (20 par heure) ne multiplie plus le quota.
 type parNom struct {
 	mu sync.Mutex
 	n  map[string]int
@@ -160,13 +162,26 @@ type parNom struct {
 func (p *parNom) nombre(nom string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.n[nom]
+	return p.n[etiquetteNom(nom)]
 }
 
 func (p *parNom) ajouter(nom string, d int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.n[nom] += d; p.n[nom] <= 0 {
-		delete(p.n, nom)
+	k := etiquetteNom(nom)
+	if p.n[k] += d; p.n[k] <= 0 {
+		delete(p.n, k)
 	}
+}
+
+// etiquetteNom : étiquette de siège d'un nom « <échéance>:<32 chiffres hex> », ses 16 premiers
+// chiffres (8 octets tirés par le serveur de HMAC(secret, salon, siège) ; les 8 suivants sont
+// aléatoires). Le relais ne peut pas en retrouver le salon ni le siège. Nom d'une autre forme :
+// le nom entier (quota par identifiant, comme avant).
+func etiquetteNom(nom string) string {
+	_, a, ok := strings.Cut(nom, ":")
+	if !ok || len(a) != 32 {
+		return nom
+	}
+	return a[:16]
 }

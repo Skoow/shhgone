@@ -1027,12 +1027,12 @@ Conception : `docs/conception/specs/2026-11-20-appels-design.md`. Les appels son
 3. pare-feu ufw actif : il ouvre 3478 (UDP et TCP) et 49160 à 49999 (UDP) s'ils ne le sont pas, et le dit ; autre pare-feu : il rappelle ces ports ;
 4. après le démarrage, il vérifie que le relais répond (requête STUN sur 127.0.0.1:3478) ; sinon, un avertissement (le reste du site n'est pas touché).
 
-Le relais utilise le réseau de la machine (adresse publique, plage de ports UDP), sous le compte 65532, en lecture seule, sans capacité ni journal. Il ne voit que des paquets chiffrés de bout en bout et les adresses IP des deux bouts, en mémoire ; il ne relaie vers aucune adresse privée, ni vers un autre port de la machine que sa propre plage.
+Le relais utilise le réseau de la machine (adresse publique, plage de ports UDP), sous son propre compte 65533 (Caddy a 65532), en lecture seule, sans capacité ni journal. Des règles nftables (`deploy/relais-pare-feu.nft`, posées par l'unité `shhdrop-relais-pare-feu.service`, avant Docker à chaque démarrage) lui interdisent la boucle locale et les réseaux de Docker : même compromis, il ne peut pas parler au serveur comme Caddy et choisir l'adresse IP que le serveur voit. `deploy.sh` les pose, puis vérifie qu'elles sont là, et refuse d'installer sinon (paquet `nftables` requis). Il ne voit que des paquets chiffrés de bout en bout et les adresses IP des deux bouts, en mémoire ; il ne relaie vers aucune adresse privée, ni vers un autre port de la machine que sa propre plage.
 
 Réglages facultatifs, dans `deploy/.env` :
 
 - `SHH_TURN_IP` : adresse IPv4 publique, si la machine est derrière un routeur (l'adresse détectée serait privée : le relais refuse alors de démarrer et le dit). Rediriger alors 3478 et 49160 à 49999 vers la machine ;
-- `SHH_TURN_ALLOCATIONS` (60) et `SHH_TURN_KBPS` (2 500) : allocations simultanées et débit par allocation. Un appel vidéo à 6 en prend 30 à environ 500 kbit/s ; les valeurs par défaut plafonnent le relais à environ 150 Mbit/s ;
+- `SHH_TURN_ALLOCATIONS` (200), `SHH_TURN_KBPS` (2 500) et `SHH_TURN_KBPS_TOTAL` (150 000) : allocations simultanées, débit par allocation et débit total du relais. Chaque siège de salon a au plus 10 allocations (`SHH_TURN_PAR_NOM`), quel que soit le nombre d'identifiants qu'il demande : une personne seule ne peut plus remplir le relais. Le débit total reste plafonné à environ 150 Mbit/s ;
 - `SHH_APPELS=0` : coupe les appels (relais arrêté, aucune route ni bouton d'appel).
 
 ## 15. Préproduction : site fermé au public, version de développement

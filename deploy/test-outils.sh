@@ -166,6 +166,23 @@ fiche_secret shh_oxapay_cle && [ "$s_fichier $s_proprio $s_mode" = "$secrets/shh
 	ko "fiche shh_oxapay_cle : $s_fichier $s_proprio $s_mode"
 grep -qF '/etc/shhdrop/alerte_smtp_mdp' "$here/alerte.sh" || ko "alerte.sh ne lit plus /etc/shhdrop/alerte_smtp_mdp"
 fiche_secret inconnu && ko "fiche : nom inconnu accepté"
+
+# Isolement du relais d'appel (commun.sh, controle_pare_feu_relais) : sortie de « nft -n list
+# table inet shhdrop_relais » telle que nftables 1.0 l'écrit.
+pf() { (cd "$here" && here=$PWD bash -c '. ./commun.sh && controle_pare_feu_relais "$1"' _ "$1") >/dev/null 2>&1; }
+pf_bon='table inet shhdrop_relais {
+	chain sortie {
+		type filter hook output priority filter; policy accept;
+		meta skuid 65533 ip daddr { 127.0.0.0/8, 172.16.0.0/12 } drop
+		meta skuid 65533 ip6 daddr ::1 drop
+	}
+}'
+pf "$pf_bon" || ko "pare-feu du relais : règles posées non reconnues"
+pf "${pf_bon//65533/65532}" && ko "pare-feu du relais : mauvais compte accepté"
+pf "$(grep -v ip6 <<<"$pf_bon")" && ko "pare-feu du relais : IPv6 manquant accepté"
+pf "" && ko "pare-feu du relais : table absente acceptée"
+grep -qxF 'ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/relais-pare-feu.nft' "$here/systemd/shhdrop-relais-pare-feu.service" || ko "unité du pare-feu du relais : ExecStart"
+grep -qx '    user: "65533:65532"' "$here/compose.yaml" || ko "compose.yaml : relais-turn hors de son compte 65533"
 for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn; do
 	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
 done
@@ -392,6 +409,11 @@ stat -c 'preprod-jeton %u:%g %a %s' /etc/shhdrop/preprod-jeton >>"$o-auto1.stat"
 cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto1.somme"
 auto "$o-auto2.jeton" >"$o-auto2" 2>&1; echo $? >"$o-auto2.code"
 cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto2.somme"
+# Secret du relais tiré avant l'isolement du relais (0400) : ouvert au groupe (0440), même valeur.
+chmod 0400 "$W/vol/secrets/shh_turn_secret"
+auto "$o-auto4.jeton" >"$o-auto4" 2>&1; echo $? >"$o-auto4.code"
+stat -c '%u:%g %a' "$W/vol/secrets/shh_turn_secret" >"$o-auto4.stat" 2>&1
+cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto4.somme"
 # Base de comptes sans sa clé (restauration incomplète) : refus, rien n'est tiré.
 mv "$W/vol/secrets/shh_comptes_cle" "$W/cle-de-cote"
 touch "$W/vol/data/comptes.db"
@@ -488,7 +510,7 @@ EOF
 	grep -qx "appels : secret du relais : créé" "$o-auto1" || ko "secrets_auto : relais non créé ($(cat "$o-auto1"))"
 	grep -qx "salons : clé maîtresse : créé" "$o-auto1" || ko "secrets_auto : clé des salons non créée ($(cat "$o-auto1"))"
 	grep -qx "préproduction : jeton d'accès : créé" "$o-auto1" || ko "secrets_auto : jeton non créé"
-	printf 'shh_comptes_cle 65532:65532 400 32\nshh_salons_cle 65532:65532 400 32\nshh_turn_secret 65532:65532 400 49\npreprod-jeton 0:0 600 65\n' |
+	printf 'shh_comptes_cle 65532:65532 400 32\nshh_salons_cle 65532:65532 400 32\nshh_turn_secret 65532:65532 440 49\npreprod-jeton 0:0 600 65\n' |
 		cmp -s - "$o-auto1.stat" || ko "secrets_auto : droits $(cat "$o-auto1.stat")"
 	[ "$(cat "$o-auto1.jeton")" = "$(cat "$o-jeton-final")" ] || ko "secrets_auto : jeton tiré non donné à Caddy"
 	attendu auto2 0 "compte : clé du serveur : présent"
@@ -497,6 +519,9 @@ EOF
 	fi
 	grep -q créé "$o-auto2" && ko "secrets_auto : recréé"
 	cmp -s "$o-auto1.somme" "$o-auto2.somme" || ko "secrets_auto : secret existant écrasé"
+	attendu auto4 0 "appels : secret du relais : présent"
+	[ "$(cat "$o-auto4.stat")" = "65532:65532 440" ] || ko "secret du relais 0400 non ouvert au groupe : $(cat "$o-auto4.stat")"
+	cmp -s "$o-auto1.somme" "$o-auto4.somme" || ko "secret du relais changé en l'ouvrant au groupe"
 	attendu auto3 1 "remettre la clé depuis sa copie hors ligne"
 	[ "$(cat "$o-auto3.absente")" = 0 ] || ko "secrets_auto : clé tirée alors qu'une base de comptes existe"
 	attendu lien-tuyau 1 "le lien est un secret"

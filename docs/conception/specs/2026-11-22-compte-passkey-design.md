@@ -303,7 +303,7 @@ Avant : une adresse confirmée non jetable. Maintenant : une preuve de travail e
 
 | Quoi | Limite |
 |---|---|
-| `signup/begin` | ALTCHA ; difficulté qui **double** après chaque compte créé par la même connexion dans l'heure (comme une création de partage, spec §22 D4) ; 20 par heure par connexion |
+| `signup/begin` | ALTCHA ; difficulté qui **double** après chaque compte créé par la même connexion dans l'heure (comme une création de partage, spec §22 D4) ; 20 par heure par connexion, 60 par /48 (audit du 5 décembre 2026) |
 | Comptes créés (`signup/finish`) | 3 par jour par connexion, 10 par /48 (inchangé) ; **plafond global de 500 par jour** (coupe-circuit contre une ferme d'adresses, 503 `busy`, réglable `SHH_COMPTES_JOUR`) ; `SHH_COMPTES_MAX` inchangé |
 | `signin/begin` | 60 par minute par connexion (sans preuve : la connexion doit rester un clic) ; défis vivants bornés (§6.2) |
 | `signin/finish` | ALTCHA (§21) ; 20 échecs par heure par connexion, 60 par /48 |

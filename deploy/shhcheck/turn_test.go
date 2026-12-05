@@ -23,7 +23,12 @@ const secretTest = "0123456789abcdef0123456789abcdef"
 
 // identifiants : ceux que calcule le serveur Go (handlers_salon_appel.go).
 func identifiants(secret string, exp time.Time) (string, string) {
-	nom := strconv.FormatInt(exp.Unix(), 10) + ":00112233445566778899aabbccddeeff"
+	return identifiantsAvec(secret, exp, "00112233445566778899aabbccddeeff")
+}
+
+// identifiantsAvec : alea = 32 chiffres hex, étiquette de siège (16) puis aléa (16).
+func identifiantsAvec(secret string, exp time.Time, alea string) (string, string) {
+	nom := strconv.FormatInt(exp.Unix(), 10) + ":" + alea
 	m := hmac.New(sha1.New, []byte(secret))
 	m.Write([]byte(nom))
 	return nom, base64.StdEncoding.EncodeToString(m.Sum(nil))
@@ -56,13 +61,13 @@ func TestLireConfTurn(t *testing.T) {
 	defaut := func() (netip.Addr, error) { return netip.MustParseAddr("203.0.113.9"), nil }
 	prive := func() (netip.Addr, error) { return netip.MustParseAddr("10.0.0.5"), nil }
 	poser := func(kv map[string]string) {
-		for _, k := range []string{"SHH_TURN_SECRET_FILE", "SHH_TURN_IP", "SHH_TURN_PORT", "SHH_TURN_PORTS", "SHH_TURN_ALLOCATIONS", "SHH_TURN_KBPS"} {
+		for _, k := range []string{"SHH_TURN_SECRET_FILE", "SHH_TURN_IP", "SHH_TURN_PORT", "SHH_TURN_PORTS", "SHH_TURN_ALLOCATIONS", "SHH_TURN_KBPS", "SHH_TURN_KBPS_TOTAL"} {
 			t.Setenv(k, kv[k])
 		}
 	}
 	poser(map[string]string{"SHH_TURN_SECRET_FILE": bon})
 	c, err := lireConfTurn(defaut)
-	if err != nil || c.secret != secretTest || c.ip.String() != "203.0.113.9" || c.port != 3478 || c.min != 49160 || c.max != 49999 || c.allocations != 60 || c.octetsSecond != 312500 {
+	if err != nil || c.secret != secretTest || c.ip.String() != "203.0.113.9" || c.port != 3478 || c.min != 49160 || c.max != 49999 || c.allocations != 200 || c.parNom != 10 || c.octetsSecond != 312500 || c.total == nil || c.total.octetsSecond != 150000*1000/8 {
 		t.Fatalf("défauts : %+v %v", c, err)
 	}
 	if strings.Contains(c.ip.String(), secretTest) {
@@ -371,12 +376,44 @@ func TestPlafondParNom(t *testing.T) {
 		r.Close()
 		t.Fatal("troisième allocation du même identifiant acceptée")
 	}
-	autre, mdp2 := identifiants(secretTest, time.Now().Add(2*time.Hour))
+	// Audit du 5 décembre : un nouvel identifiant du MÊME siège (même étiquette, autre aléa)
+	// partage le quota ; celui d'un autre siège a le sien.
+	meme, mdpM := identifiantsAvec(secretTest, time.Now().Add(2*time.Hour), "0011223344556677ffeeddccbbaa9988")
+	if r, err := client(t, adresse, meme, mdpM).Allocate(); err == nil {
+		r.Close()
+		t.Fatal("identifiant redemandé par le même siège : quota multiplié")
+	}
+	autre, mdp2 := identifiantsAvec(secretTest, time.Now().Add(2*time.Hour), "8899aabbccddeeff0011223344556677")
 	r, err := client(t, adresse, autre, mdp2).Allocate()
 	if err != nil {
-		t.Fatal("un autre identifiant est refusé :", err)
+		t.Fatal("un autre siège est refusé :", err)
 	}
 	r.Close()
+}
+
+// Débit de tout le relais (audit du 5 décembre) : partagé entre les allocations.
+func TestDebitTotal(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	total := &seau{octetsSecond: 1500, jetons: 1500}
+	c := &confTurn{ip: netip.MustParseAddr("203.0.113.9"), min: 49160, max: 49999, octetsSecond: 10_000, total: total}
+	vers := &net.UDPAddr{IP: net.ParseIP("203.0.113.9"), Port: 49200}
+	p := make([]byte, 1000)
+	f1, f2 := &faussePrise{}, &faussePrise{}
+	b1 := &connBridee{PacketConn: f1, c: c, compte: &atomic.Int64{}, jetons: 10_000, maintien: func() time.Time { return now }}
+	b2 := &connBridee{PacketConn: f2, c: c, compte: &atomic.Int64{}, jetons: 10_000, maintien: func() time.Time { return now }}
+	_, _ = b1.WriteTo(p, vers)
+	_, _ = b2.WriteTo(p, vers)
+	if f1.envoyes+f2.envoyes != 1000 {
+		t.Fatalf("envoyés : %d + %d, attendu 1000 en tout (plafond global)", f1.envoyes, f2.envoyes)
+	}
+	now = now.Add(time.Second)
+	_, _ = b2.WriteTo(p, vers)
+	if f2.envoyes != 1000 {
+		t.Fatalf("après 1 s : %d envoyés par la seconde allocation", f2.envoyes)
+	}
+	if (*seau)(nil).prendre(1<<30, now) != true {
+		t.Fatal("sans plafond global : refusé")
+	}
 }
 
 // Liaison de canal hors de la plage relayée : jetée (mémoire du relais), dans la plage : acceptée.

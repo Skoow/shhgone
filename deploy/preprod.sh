@@ -54,6 +54,7 @@ flock -n 9 || die "une autre installation est en cours"
 verrous "$c" suite
 preflight
 ports_turn
+pare_feu_relais
 
 # Image construite depuis les fichiers SUIVIS du commit vérifié seulement : « git archive » de
 # ce commit, extrait dans un dossier temporaire (effacé à la fin), jamais la copie de travail,

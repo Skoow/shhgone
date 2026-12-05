@@ -92,6 +92,17 @@ func TestDebutsDeCeremonie(t *testing.T) {
 	if !l.AllowInscriptionDebut(a) || !l.AllowAjoutPasskey(hDe("a")) {
 		t.Fatal("limites de l'heure non oubliées")
 	}
+	// /48 : 60 par heure, même réparties sur des /64 différents ; un autre /48 passe.
+	now = t0.Add(2 * time.Hour)
+	n := 0
+	for i := 0; i < 200; i++ {
+		if l.AllowInscriptionDebut(ip(fmt.Sprintf("2001:db8:0:%x::1", i))) {
+			n++
+		}
+	}
+	if n != InscriptionsDebutPer48Heure || !l.AllowInscriptionDebut(ip("2001:db9::1")) {
+		t.Fatalf("inscription/debut par /48 : %d acceptées", n)
+	}
 	if InscriptionsDebutParHeure != 20 || ConnexionsDebutParMinute != 60 || AjoutsPasskeyParHeure != 10 {
 		t.Fatal("bornes de la conception §7.2")
 	}
@@ -225,7 +236,7 @@ func TestAllowBannir(t *testing.T) {
 
 // mapsCompte : les compteurs du compte, par nom de champ ; tout champ ajouté au Limiter sans
 // être listé ici fait échouer TestLimitesCompteOublieesALaRotation (-1).
-var mapsCompte = []string{"insc64", "insc48", "inscD64", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
+var mapsCompte = []string{"insc64", "insc48", "inscD64", "inscD48", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
 	"pseudoCpt", "cnx64"}
 
 func compteMaps(l *Limiter) map[string]int {

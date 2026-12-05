@@ -1,0 +1,17 @@
+#!/usr/sbin/nft -f
+# Isolement du relais d'appel (audit du 5 décembre 2026 ; README §14). Le relais tourne sous le
+# compte 65533 (compose.yaml), en réseau de la machine : il ne joint ni la boucle locale ni les
+# réseaux de Docker (172.16.0.0/12 ; le serveur est en 172.30.53.2). Seul Caddy (65532) parle au
+# serveur et lui dit l'adresse du visiteur. Les correspondants d'un appel ont des adresses
+# publiques ; le relais refuse déjà de relayer vers une adresse privée (turn_garde.go).
+# Posé par deploy/systemd/shhdrop-relais-pare-feu.service, avant Docker. Rejouable : la table est
+# recréée en entier.
+table inet shhdrop_relais
+delete table inet shhdrop_relais
+table inet shhdrop_relais {
+	chain sortie {
+		type filter hook output priority filter; policy accept;
+		meta skuid 65533 ip daddr { 127.0.0.0/8, 172.16.0.0/12 } drop
+		meta skuid 65533 ip6 daddr ::1 drop
+	}
+}

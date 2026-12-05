@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -24,9 +25,12 @@ import (
 // autres, spec §39.3.1).
 //
 // Identifiants temporaires (mécanisme « REST » de TURN, vérifié par deploy/shhcheck/turn.go) : nom = « <échéance
-// Unix>:<16 octets aléatoires en hex> », mot de passe = base64(HMAC-SHA1(secret partagé, nom)).
-// Le nom ne porte ni salon, ni siège, ni compte : le relais ne peut relier une session à
-// personne. Rien n'est écrit sur disque.
+// Unix>:<16 octets en hex> », mot de passe = base64(HMAC-SHA1(secret partagé, nom)). Les 8
+// premiers octets sont l'étiquette du siège (etiquetteSiege : HMAC-SHA-256 du secret, du salon et
+// du siège, tronqué), les 8 derniers sont aléatoires. Le relais compte ses allocations par
+// étiquette : redemander des identifiants ne multiplie pas son quota (audit du 5 décembre).
+// Le relais ne peut en retrouver ni le salon, ni le siège, ni le compte ; il voit seulement que
+// deux identifiants viennent du même siège. Rien n'est écrit sur disque.
 
 // Turn : relais des appels. Secret : secret partagé avec le relais (deploy/shhcheck/turn.go).
 type Turn struct {
@@ -64,6 +68,14 @@ func identifiantsTurn(secret []byte, exp time.Time, alea []byte) (nom, mdp strin
 // appels : les appels sont offerts par ce serveur dès que le relais est configuré (D42-66) :
 // gratuits, 2 min par salon puis 30 min d'attente (salon/appels.go) ; sans limite pour le siège
 // qui présente un jeton Plus ou Pro (paiement ouvert seulement).
+// etiquetteSiege : HMAC-SHA-256(secret du relais, « shhdrop/turn/siege » ‖ 0 ‖ cle du siège).
+func etiquetteSiege(secret, cle []byte) []byte {
+	m := hmac.New(sha256.New, secret)
+	m.Write([]byte("shhdrop/turn/siege\x00"))
+	m.Write(cle)
+	return m.Sum(nil)
+}
+
 func (a salonAPI) appels() bool { return a.turn.actif() }
 
 // errOffreRequise : aucun droit payant sur ce siège et aucun jeton présenté (402 offre_requise).
@@ -145,7 +157,9 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var alea [16]byte
-	if _, err := rand.Read(alea[:]); err != nil {
+	et := etiquetteSiege(a.turn.Secret, mb.Cle())
+	copy(alea[:8], et[:8])
+	if _, err := rand.Read(alea[8:]); err != nil {
 		failSalon(w, err)
 		return
 	}

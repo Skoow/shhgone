@@ -1,0 +1,18 @@
+# Isolement du relais d'appel (deploy/relais-pare-feu.nft, README §14) : règles nftables posées
+# avant Docker, à chaque démarrage de la machine. Posée et activée par deploy.sh (commun.sh,
+# pare_feu_relais) quand les appels sont actifs. Un échec n'empêche pas Docker de démarrer
+# (le site reste en ligne) ; deploy.sh refuse alors d'installer et le dit.
+[Unit]
+Description=Shhdrop : isolement du relais d'appel (nftables)
+Before=docker.service
+# Après nftables.service et ufw : leur « flush ruleset » au démarrage effacerait la table.
+After=nftables.service ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/relais-pare-feu.nft
+ExecStop=/usr/sbin/nft delete table inet shhdrop_relais
+
+[Install]
+WantedBy=multi-user.target

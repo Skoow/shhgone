@@ -103,6 +103,7 @@ install_version() {
 	cosign=$(command -v cosign || true)
 	controle_cosign "$cosign" "$COSIGN_SHA256" || exit 1
 	ports_turn
+	pare_feu_relais
 	# Image (README §3.2), avant tout téléchargement : image.json et release.json signés par
 	# release.yml sur web-v<x.y.z>, image.json lie cette empreinte au manifeste, et l'image est
 	# signée dans le registre par la même identité.

@@ -890,6 +890,13 @@ type Membre struct {
 	jetonV         [32]byte
 }
 
+// Cle : identité du siège dans son salon (identifiant interne du salon puis numéro du siège),
+// pour l'étiquette de siège des identifiants du relais (api, etiquetteSiege). Jamais envoyée
+// telle quelle : seulement sous HMAC.
+func (mb Membre) Cle() []byte {
+	return append([]byte(mb.salon.id), 0, mb.siege)
+}
+
 // Membre : ErrExcluded pour un jeton révoqué ; ErrNotFound pour un jeton inconnu (jamais
 // donné, oublié, remplacé), de mauvaise longueur, ou d'un salon échu. La recherche se fait
 // par SHA-256 du jeton (32 octets aléatoires) : le temps de recherche ne renseigne pas sur

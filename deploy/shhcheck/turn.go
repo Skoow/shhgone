@@ -12,10 +12,12 @@ package main
 //	SHH_TURN_IP           adresse IPv4 publique de la machine ; vide : celle de la route par défaut
 //	SHH_TURN_PORT         port d'écoute UDP et TCP (3478)
 //	SHH_TURN_PORTS        plage des ports relayés, UDP (49160-49999)
-//	SHH_TURN_ALLOCATIONS  allocations simultanées au plus, pour toute la machine (60)
+//	SHH_TURN_ALLOCATIONS  allocations simultanées au plus, pour toute la machine (200)
 //	SHH_TURN_PAR_IP       allocations simultanées au plus par adresse d'origine (24)
-//	SHH_TURN_PAR_NOM      allocations simultanées au plus par identifiant temporaire (12)
+//	SHH_TURN_PAR_NOM      allocations simultanées au plus par siège de salon (10) : les 16 premiers
+//	                      chiffres de l'aléa sont une étiquette du siège, la même pour tous ses identifiants
 //	SHH_TURN_KBPS         débit relayé au plus par allocation, en kbit/s (2500)
+//	SHH_TURN_KBPS_TOTAL   débit relayé au plus pour tout le relais, en kbit/s (150000)
 //
 // Bibliothèque : github.com/pion/turn/v4 (version épinglée par go.mod et go.sum). Identifiants
 // temporaires vérifiés par son LongTermTURNRESTAuthHandler : nom « <échéance>:<aléa> », mot de
@@ -64,6 +66,34 @@ type confTurn struct {
 	parIP        int
 	parNom       int
 	octetsSecond int
+	// total : débit de tout le relais, partagé par les allocations ; nil : sans plafond global.
+	total *seau
+}
+
+// seau : seau à jetons partagé (octets par seconde).
+type seau struct {
+	mu           sync.Mutex
+	octetsSecond float64
+	jetons       float64
+	dernier      time.Time
+}
+
+// prendre : n octets pris au seau à l'instant t ; faux (rien pris) s'il n'y en a pas assez.
+func (s *seau) prendre(n int, t time.Time) bool {
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.dernier.IsZero() {
+		s.jetons = min(s.octetsSecond, s.jetons+t.Sub(s.dernier).Seconds()*s.octetsSecond)
+	}
+	s.dernier = t
+	if s.jetons < float64(n) {
+		return false
+	}
+	s.jetons -= float64(n)
+	return true
 }
 
 // silence : journaliseur de la bibliothèque, coupé (adresses IP et noms ne sortent jamais).
@@ -167,13 +197,14 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 	if !ok || c.min < 1024 || c.max > 65535 || c.max-c.min < 15 || (c.port >= c.min && c.port <= c.max) {
 		return c, fmt.Errorf("SHH_TURN_PORTS invalide (début-fin, au moins 16 ports, au-dessus de 1023, sans le port d'écoute) : %q", plage)
 	}
-	if c.allocations, err = entierEnv("SHH_TURN_ALLOCATIONS", 60, 2, 2000); err != nil {
+	if c.allocations, err = entierEnv("SHH_TURN_ALLOCATIONS", 200, 2, 2000); err != nil {
 		return c, err
 	}
 	if c.parIP, err = entierEnv("SHH_TURN_PAR_IP", 24, 1, 2000); err != nil {
 		return c, err
 	}
-	if c.parNom, err = entierEnv("SHH_TURN_PAR_NOM", 12, 1, 2000); err != nil {
+	// Par siège : 5 correspondants (appel à 6) en UDP et en TCP.
+	if c.parNom, err = entierEnv("SHH_TURN_PAR_NOM", 10, 1, 2000); err != nil {
 		return c, err
 	}
 	kbps, err := entierEnv("SHH_TURN_KBPS", 2500, 100, 100000)
@@ -181,6 +212,14 @@ func lireConfTurn(defaut func() (netip.Addr, error)) (confTurn, error) {
 		return c, err
 	}
 	c.octetsSecond = kbps * 1000 / 8
+	// Débit de tout le relais (audit du 5 décembre) : plus d'allocations qu'avant (200 au lieu de
+	// 60 : un seul appel à 6 relayé en prenait jusqu'à 60), mais le même débit total au plus
+	// (150 Mbit/s, l'ancien 60 × 2,5 Mbit/s).
+	total, err := entierEnv("SHH_TURN_KBPS_TOTAL", 150000, 1000, 10000000)
+	if err != nil {
+		return c, err
+	}
+	c.total = &seau{octetsSecond: float64(total) * 1000 / 8, jetons: float64(total) * 1000 / 8}
 	return c, nil
 }
 
@@ -323,7 +362,7 @@ func (b *connBridee) WriteTo(p []byte, addr net.Addr) (int, error) {
 		b.jetons = min(float64(b.c.octetsSecond), b.jetons+t.Sub(b.dernier).Seconds()*float64(b.c.octetsSecond))
 	}
 	b.dernier = t
-	passe := b.jetons >= float64(len(p))
+	passe := b.jetons >= float64(len(p)) && b.c.total.prendre(len(p), t)
 	if passe {
 		b.jetons -= float64(len(p))
 	}

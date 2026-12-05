@@ -230,7 +230,10 @@ services:
     entrypoint: ["/shhcheck"]
     command: ["turn"]
     network_mode: host
-    user: "65532:65532"
+    # Compte à lui (65533), pas celui de Caddy (65532) : deploy/relais-pare-feu.nft lui interdit
+    # la boucle locale et les réseaux de Docker (le serveur), par « meta skuid 65533 ». Groupe
+    # 65532 : le seul accès commun est la lecture de son secret (0440).
+    user: "65533:65532"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -249,6 +252,7 @@ services:
       SHH_TURN_IP: ${SHH_TURN_IP:-}
       SHH_TURN_ALLOCATIONS: ${SHH_TURN_ALLOCATIONS:-}
       SHH_TURN_KBPS: ${SHH_TURN_KBPS:-}
+      SHH_TURN_KBPS_TOTAL: ${SHH_TURN_KBPS_TOTAL:-}
     volumes:
       # Le seul secret du relais : exposé à Internet, il ne voit ni la clé des comptes ni celle
       # des salons, rangées dans le même dossier.

@@ -15,8 +15,11 @@ const (
 	// Comptes créés (inscription/fin) par jour.
 	InscriptionsPer64 = 3
 	InscriptionsPer48 = 10
-	// InscriptionsDebutParHeure : inscription/debut par heure et par connexion (§7.2).
-	InscriptionsDebutParHeure = 20
+	// InscriptionsDebutParHeure : inscription/debut par heure et par connexion (§7.2) ;
+	// InscriptionsDebutPer48Heure : par bloc /48 (audit du 5 décembre 2026 : sans lui, un /48
+	// découpé en /64 multipliait la limite par 65 536).
+	InscriptionsDebutParHeure   = 20
+	InscriptionsDebutPer48Heure = 60
 	// ConnexionsDebutParMinute : connexion/debut (défi sans preuve) par minute et par connexion ;
 	// ConnexionsDebutPer48Minute : par bloc /48 (sans lui, un /48 découpé en /64 multipliait la
 	// limite par 65 536).
@@ -56,13 +59,13 @@ func allowUnLocked(m map[string]int, k string, max int) bool {
 	return true
 }
 
-// AllowInscriptionDebut : inscription/debut, 20 par heure par connexion, comptée à l'appel.
+// AllowInscriptionDebut : inscription/debut, 20 par heure par connexion et 60 par /48, comptée à
+// l'appel.
 func (l *Limiter) AllowInscriptionDebut(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	k64, _ := l.keyLocked(ip)
-	return allowUnLocked(l.inscD64, k64, InscriptionsDebutParHeure)
+	return l.allowPairLocked(ip, l.inscD64, l.inscD48, InscriptionsDebutParHeure, InscriptionsDebutPer48Heure)
 }
 
 // ComptesCreesDuJour : comptes créés aujourd'hui par la connexion ip (difficulté de la preuve de

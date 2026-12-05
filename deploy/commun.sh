@@ -230,8 +230,15 @@ secrets_auto() {
 	tirer_secret "$secrets/shh_salons_cle" 65532:65532 400 octets32 "salons : clé maîtresse" ||
 		die "$secrets/shh_salons_cle mal réglé : fichier du compte 65532, droits 0400 (README, salons persistants)"
 	if [ "$appels" = 1 ]; then
-		tirer_secret "$secrets/shh_turn_secret" 65532:65532 400 hex24 "appels : secret du relais" ||
-			die "$secrets/shh_turn_secret mal réglé : fichier du compte 65532, droits 0400 (README §14)"
+		# Lu par le serveur (compte 65532) et par le relais (compte 65533, groupe 65532 : audit du
+		# 5 décembre 2026, isolement du relais) : 0440. Un fichier tiré avant (0400) est ouvert au
+		# groupe, sans toucher à sa valeur.
+		if [ -f "$secrets/shh_turn_secret" ] && [ ! -L "$secrets/shh_turn_secret" ] &&
+			[ "$(stat -c '%u:%g %a' -- "$secrets/shh_turn_secret")" = "65532:65532 400" ]; then
+			chmod 0440 -- "$secrets/shh_turn_secret" || die "$secrets/shh_turn_secret : chmod 0440 impossible"
+		fi
+		tirer_secret "$secrets/shh_turn_secret" 65532:65532 440 hex24 "appels : secret du relais" ||
+			die "$secrets/shh_turn_secret mal réglé : fichier du compte 65532, groupe 65532, droits 0440 (README §14)"
 	fi
 	if [ "$preprod" = 1 ]; then
 		if [ -n "$SHH_PREPROD_JETON" ]; then
@@ -264,7 +271,21 @@ commande_reinstallation() {
 # manquantes sont ajoutées (et dites) ; autre pare-feu : un avertissement avec les ports.
 ports_turn() {
 	[ "$appels" = 1 ] || return 0
-	local r
+	local r res
+	# Plage relayée réservée : Linux n'y prend plus de port éphémère pour une autre connexion de
+	# la machine (sinon le relais ne pourrait pas allouer ce port, ou un autre service le
+	# prendrait ; audit du 5 décembre 2026). Gardé aux redémarrages par /etc/sysctl.d.
+	res=$(sysctl -n net.ipv4.ip_local_reserved_ports 2>/dev/null) || res=
+	if [[ ",$res," != *,49160-49999,* ]]; then
+		r=49160-49999
+		[ -z "$res" ] || r="$res,49160-49999"
+		if printf '# Shhdrop (deploy/commun.sh, ports_turn) : plage du relais d'"'"'appel.\nnet.ipv4.ip_local_reserved_ports = %s\n' "$r" \
+			>/etc/sysctl.d/60-shhdrop-relais.conf && sysctl -q -p /etc/sysctl.d/60-shhdrop-relais.conf; then
+			echo "appels : ports 49160 à 49999 réservés au relais (net.ipv4.ip_local_reserved_ports)"
+		else
+			echo "AVERTISSEMENT : net.ipv4.ip_local_reserved_ports non posé ; le relais peut manquer de ports (README §14)" >&2
+		fi
+	fi
 	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
 		for r in 3478/udp 3478/tcp 49160:49999/udp; do
 			if ! ufw status 2>/dev/null | grep -qE "^${r}[[:space:]]+ALLOW"; then
@@ -274,6 +295,38 @@ ports_turn() {
 	else
 		echo "appels : si un pare-feu filtre la machine, ouvrir 3478 (UDP et TCP) et 49160 à 49999 (UDP) pour le relais (README §14)."
 	fi
+}
+
+# pare_feu_relais : le relais d'appel (compte 65533, réseau de la machine) ne joint ni la boucle
+# locale ni les réseaux de Docker (172.16.0.0/12, dont le serveur en 172.30.53.2) : compromis, il
+# ne pourrait pas parler au serveur comme Caddy et choisir l'adresse IP vue (audit du 5 décembre
+# 2026). Règles nftables de deploy/relais-pare-feu.nft, posées par l'unité
+# shhdrop-relais-pare-feu.service, avant Docker à chaque démarrage. Bloquant : sans elles, le
+# relais ne démarre pas.
+pare_feu_relais() {
+	[ "$appels" = 1 ] || return 0
+	local u=shhdrop-relais-pare-feu.service f neuf r=${SHH_PF_RACINE:-} sc=${SHH_PF_SYSTEMCTL:-systemctl} nft=${SHH_PF_NFT:-nft}
+	command -v "$nft" >/dev/null 2>&1 ||
+		die "appels : nft absent (paquet nftables) ; il isole le relais d'appel (README §14)"
+	neuf=$(sed "s#/opt/shhdrop/#$(cd "$here/.." && pwd)/#g" "$here/systemd/$u") || die "deploy/systemd/$u illisible"
+	f=$r/etc/systemd/system/$u
+	if [ "$(cat "$f" 2>/dev/null)" != "$neuf" ]; then
+		mkdir -p "${f%/*}" && printf '%s\n' "$neuf" >"$f.neuf" && chmod 0644 "$f.neuf" && mv -f "$f.neuf" "$f" ||
+			die "$f : écriture impossible"
+		"$sc" daemon-reload || die "systemctl daemon-reload"
+	fi
+	"$sc" enable "$u" >/dev/null 2>&1 || die "appels : $u ne s'active pas"
+	"$sc" restart "$u" || die "appels : $u a échoué (règles nftables du relais, README §14)"
+	controle_pare_feu_relais "$("$nft" -n list table inet shhdrop_relais 2>/dev/null)" ||
+		die "appels : règles nftables du relais absentes après $u (README §14)"
+	echo "appels : relais isolé (compte 65533, ni boucle locale ni réseaux de Docker)"
+}
+
+# controle_pare_feu_relais <sortie de « nft -n list table inet shhdrop_relais »> : vrai si les deux
+# refus du compte 65533 y sont (IPv4 et IPv6).
+controle_pare_feu_relais() {
+	grep -qE 'skuid 65533 ip daddr \{ 127\.0\.0\.0/8, 172\.16\.0\.0/12 \} drop' <<<"$1" &&
+		grep -qE 'skuid 65533 ip6 daddr ::1 drop' <<<"$1"
 }
 
 # dc <état> <arguments de docker compose…>

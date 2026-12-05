@@ -133,7 +133,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 		t.Fatalf("ttl_s : %d", ttl)
 	}
 	nom := r["username"].(string)
-	// Échéance (horloge + ttl) et 16 octets aléatoires : ni salon, ni siège, ni jeton.
+	// Échéance (horloge + ttl), étiquette du siège (8 octets, sous HMAC) et 8 octets aléatoires.
 	if !regexp.MustCompile(`^` + strconv.FormatInt(e.clk.Now().Unix()+ttl, 10) + `:[0-9a-f]{32}$`).MatchString(nom) {
 		t.Fatalf("username : %q", nom)
 	}
@@ -160,6 +160,18 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	r2 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": autre}, body: []byte(`{"gratuit":true}`)}))
 	if r2["username"] == nom || r2["ttl_s"] != float64(120) || r2["gratuit"] != true || r2["attente_s"] != float64(32*60) {
 		t.Fatalf("autre membre, gratuit : %v", r2)
+	}
+	// Étiquette de siège (8 premiers octets, audit du 5 décembre) : autre siège, autre étiquette ;
+	// même siège, même étiquette et aléa différent (le relais compte par siège).
+	etq := func(n string) (string, string) { _, a, _ := strings.Cut(n, ":"); return a[:16], a[16:] }
+	e1, a1 := etq(nom)
+	e2, _ := etq(r2["username"].(string))
+	if e1 == e2 {
+		t.Fatal("deux sièges ont la même étiquette")
+	}
+	r3 := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{}`)}))
+	if e3, a3 := etq(r3["username"].(string)); e3 != e1 || a3 == a1 {
+		t.Fatalf("même siège : étiquette %q/%q, aléa %q/%q", e1, e3, a1, a3)
 	}
 	// Le siège payant qui demande en gratuit garde son droit payant (et n'est pas compté gratuit).
 	if r := jsonOf(t, e.do(req{method: "POST", path: "/api/rooms/call", hdr: map[string]string{"X-Shh-Membre": tok}, body: []byte(`{"gratuit":true}`)})); r["gratuit"] != false || r["ttl_s"] != float64(ttl) {
@@ -189,8 +201,8 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	if r := e.appel(avecJeton(tok2, jetons[1]), `{}`); r.code != 200 {
 		t.Fatalf("jeton non dépensé : %d %q", r.code, r.body)
 	}
-	// Tableau de bord : deux droits payants, un appel gratuit, six identifiants délivrés.
-	if u := e.srv.usage.Snapshot(); u.AppelsOuverts != 2 || u.AppelsGratuits != 1 || u.IdentifiantsTurn != 6 {
+	// Tableau de bord : deux droits payants, un appel gratuit, sept identifiants délivrés.
+	if u := e.srv.usage.Snapshot(); u.AppelsOuverts != 2 || u.AppelsGratuits != 1 || u.IdentifiantsTurn != 7 {
 		t.Fatalf("compteurs : payants %d, gratuits %d, identifiants %d", u.AppelsOuverts, u.AppelsGratuits, u.IdentifiantsTurn)
 	}
 

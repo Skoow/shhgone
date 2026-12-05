@@ -242,3 +242,6 @@ Tout est validé par le propriétaire sauf mention contraire.
 1. Prévenir de la main à la main les accès offerts existants : ramenés à 300 Go par mois (D42-92).
 2. Avant la première vente réelle : identité du vendeur (nom, adresse, SIREN, numéro de série continue des notes, D42-98, risque légal élevé), médiateur de la consommation, relecture des conditions par l'avocat, clé OxaPay, retrait de l'étiquette « Bientôt » (`web/src/ui/OffersStrip.svelte`).
 3. OVH Monitoring activé ; sauvegardes hors de Strasbourg.
+
+- Suite de l'audit (décidée avec le propriétaire) : relais d'appel non saturable (quota par siège, 200 allocations, débit total), relais isolé (compte 65533 et nftables), présence en appel écrite sur la page Confidentialité, inscriptions par /48, ports du relais réservés, secrets hors de la base d'intégrité, jeton GitHub hors de `ps`. Essais écrits, **pas encore lancés** (le propriétaire dira quand).
+- En attente du propriétaire : salons à 20 places (changement du moteur, du serveur et du format), appels directs sans relais (contourne la limite de 2 min des appels gratuits), réouverture d'un partage par son créateur sans compter d'ouverture.

@@ -79,7 +79,7 @@ Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaqu
 ## 5. Serveur (`server/internal/api/handlers_salon_appel.go`)
 
 - `POST /api/rooms/call` (en-tête `X-Shh-Membre`, corps `{}`, et facultatif `Authorization: PrivateToken token=<jeton>`) → `{urls, username, credential, ttl_s, gratuit, attente_s}` ; corps `{"gratuit":true}` pour la fenêtre gratuite. Route absente sans relais configuré (§5.1).
-- Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<16 octets aléatoires>`, mot de passe = `base64(HMAC-SHA1(secret, nom))`. Le nom ne désigne ni salon, ni siège, ni compte. Valables 4 heures au plus (D42-43), **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
+- Identifiants temporaires TURN (« REST ») : nom = `<échéance>:<étiquette de 8 octets><8 octets aléatoires>` (en hexadécimal), mot de passe = `base64(HMAC-SHA1(secret, nom))`. L'étiquette est `HMAC-SHA256(secret, "shhdrop/turn/siege\0" ‖ salon ‖ 0 ‖ siège)` tronqué : la même pour tous les identifiants d'un siège, pour que le relais compte ses allocations par siège (audit du 5 décembre 2026), et illisible sans le secret. Le nom ne désigne donc ni salon, ni siège, ni compte, mais deux identifiants d'un même siège sont reliables par le relais. Valables 4 heures au plus (D42-43), **jamais au-delà de la fermeture des appels du salon** (donc de sa fin ; un renouvellement qui raccourcit le salon raccourcit aussi les identifiants donnés ensuite, `finAppelsLocked`, corrigé le 25 novembre). 20 demandes par heure et par membre (comptées avant toute dépense de jeton).
 - `rejoindre` répond `calls: true` dès que le relais est configuré.
 
 ### 5.1 Appels gratuits de 2 minutes, sans limite avec Plus ou Pro (D42-66, 2 décembre)
@@ -118,8 +118,9 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 
 | Qui | Voit | Ne voit pas |
 |---|---|---|
-| Serveur Go | Qu'un membre a demandé des identifiants de relais ; des trames volatiles chiffrées ; qu'un siège a ouvert la fenêtre gratuite ou dépensé un jeton Plus ou Pro (§5.1), et les échéances (en mémoire) | Qui appelle qui, le son, l'image, la signalisation ; de quel pass vient le jeton |
-| Relais TURN | Les adresses IP des deux bouts, le volume et les horaires, en mémoire | Le son, l'image, le salon, l'identité |
+| Serveur Go | Quel siège a demandé des identifiants de relais ; des trames volatiles chiffrées, et de quel siège (présence redite toutes les 15 s) : donc quels sièges sont en appel, et combien de temps (audit du 5 décembre 2026 ; écrit sur la page Confidentialité). Qu'un siège a ouvert la fenêtre gratuite ou dépensé un jeton Plus ou Pro (§5.1), et les échéances (en mémoire) | Qui appelle qui, le son, l'image, le contenu de la signalisation ; de quel pass vient le jeton |
+| | *Masquer la présence demanderait que chaque membre connecté envoie des trames de couverture et des demandes d'identifiants factices, à cadence fixe, appel ou non : coût réseau et relais pour tous, et les rafales de signalisation au début d'un appel resteraient visibles. Non retenu (5 décembre 2026).* | |
+| Relais TURN | Les adresses IP des deux bouts, le volume et les horaires, en mémoire ; une étiquette opaque du siège (HMAC du secret du relais, du salon et du siège), la même pour tous les identifiants de ce siège, qui sert à son quota d'allocations | Le son, l'image, le salon, l'identité |
 | Autres participants | Votre son et votre image ; l'adresse du relais | Votre adresse IP |
 | Disque | Rien | |
 
@@ -128,7 +129,7 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 - Écoute UDP et TCP sur 3478, réseau de la machine ; ports relayés 49160 à 49999 (UDP).
 - Adresse publique : `SHH_TURN_IP`, sinon celle de la route par défaut ; une adresse détectée privée est refusée (machine derrière un routeur), avec un message qui dit quoi faire.
 - Destinations : adresses publiques seulement ; la machine elle-même seulement sur sa plage relayée (un participant joint l'autre par son allocation). Jamais d'adresse privée, de boucle locale, de réseau interne Docker ni d'autre service de la machine.
-- Bornes : 60 allocations simultanées, 2,5 Mbit/s par allocation (paquets au-delà jetés) ; réglables.
+- Bornes : 200 allocations simultanées, 10 par siège (étiquette des identifiants, §5), 24 par adresse, 2,5 Mbit/s par allocation et 150 Mbit/s pour tout le relais (paquets au-delà jetés) ; réglables (audit du 5 décembre 2026 : avant, une personne avec quelques identifiants pouvait occuper les 60 allocations).
 - **Coupure à l'échéance** : chaque allocation est fermée à l'heure d'échéance de ses identifiants (`echeances`, D42-66) ; c'est ce qui coupe un appel gratuit à 2 minutes même si le site est modifié.
 - Aucun journal : le journaliseur de la bibliothèque est coupé ; conteneur sans journal.
 - Tests : `deploy/shhcheck/turn_test.go` (vrai client TURN : relais entre deux allocations, destinations interdites, débit, plafond, identifiants faux ou échus) et `web/ui-e2e/appel.spec.ts` (trois navigateurs, ce même relais).

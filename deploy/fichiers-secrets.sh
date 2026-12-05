@@ -33,7 +33,7 @@ fiche_secret() {
 	alerte_github_jeton) s_quoi="bilan du lundi : jeton GitHub en lecture seule (github_pat_…, README §4)" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
 	shh_comptes_cle) s_quoi="compte : clé du serveur (tirée par deploy.sh)" ;;
 	shh_salons_cle) s_quoi="salons : clé maîtresse des salons persistants (tirée par deploy.sh)" ;;
-	shh_turn_secret) s_quoi="appels : secret du relais TURN (tiré par deploy.sh)" ;;
+	shh_turn_secret) s_quoi="appels : secret du relais TURN (tiré par deploy.sh)" s_mode=440 ;;
 	preprod-jeton) s_quoi="préproduction : jeton d'accès (tiré par preprod.sh)" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
 	*) return 1 ;;
 	esac
