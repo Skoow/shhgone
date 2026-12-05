@@ -66,13 +66,14 @@ func TestFreeVolumeNoCount(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	for i := 0; i < 20; i++ {
-		// Deux adresses du même /64 partagent le compteur ; 20 petits partages passent.
+		// Deux adresses du même /64 partagent le compteur ; 20 petits partages passent, chacun
+		// compté PartageMin (D42-104).
 		addr := ip(fmt.Sprintf("2001:db8:0:1::%x", i+1))
 		if ok, _ := l.AllowCreate(addr, 1); !ok {
 			t.Fatalf("création %d refusée", i+1)
 		}
 	}
-	if ok, _ := l.AllowCreate(ip("2001:db8:0:1::ab"), BytesPer64-20); !ok {
+	if ok, _ := l.AllowCreate(ip("2001:db8:0:1::ab"), BytesPer64-20*PartageMin); !ok {
 		t.Fatal("reste du volume du jour refusé")
 	}
 	ok, ra := l.AllowCreate(ip("2001:db8:0:1::abcd"), 1)
@@ -1203,7 +1204,8 @@ func TestBeginPieceSansCreation(t *testing.T) {
 	l.mu.Lock()
 	n, b := l.count64[k64], l.bytes64[k64]
 	l.mu.Unlock()
-	if n != partages || b != partages+(3*partages+1)/2<<20 { // pièces paires finalisées
+	// Partages gratuits comptés PartageMin chacun (D42-104) ; pièces à leur taille, sans plancher.
+	if n != partages || b != partages*PartageMin+(3*partages+1)/2<<20 { // pièces paires finalisées
 		t.Fatal("créations, octets :", n, b)
 	}
 	// Envois en cours : 2 par connexion, pièces et partages confondus.
@@ -1451,4 +1453,127 @@ func TestPlusDeSalonsParCompte(t *testing.T) {
 	if !l.AllowSalonCreate(a) {
 		t.Fatal("pas de remise à zéro à minuit à Paris")
 	}
+}
+
+// D42-104 (5 décembre) : chaque partage gratuit compte au moins PartageMin (10 Mio) dans le volume
+// du jour, à la création comme à la finalisation (max(taille, 10 Mio)), soit 409 partages par
+// jour et par connexion au plus ; ni les partages payants ni les pièces jointes des salons.
+func TestPartageMinimum(t *testing.T) {
+	if PartageMin != 10<<20 || BytesPer64/PartageMin != 409 {
+		t.Fatal(PartageMin, BytesPer64/PartageMin)
+	}
+	octets := func(l *Limiter, a netip.Addr) int64 {
+		k64, _ := l.Key(a)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.bytes64[k64]
+	}
+	now := t0
+	t.Run("création, grow, finalisation, annulation", func(t *testing.T) {
+		l := newLim(&now)
+		a := ip("1.2.3.4")
+		if _, err := l.BeginUpload(a, "n", 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := octets(l, a); got != PartageMin {
+			t.Fatal("création d'une note :", got)
+		}
+		if got := l.DayLeft(a, 0); got != BytesPer64-PartageMin {
+			t.Fatal("reste :", got)
+		}
+		// Grow au-delà du plancher : seul le supplément au-delà de 10 Mio est débité.
+		if _, err := l.Reserve("n", 30<<20); err != nil {
+			t.Fatal(err)
+		}
+		if got := octets(l, a); got != 30<<20 {
+			t.Fatal("grow :", got)
+		}
+		// Finalisation (ramenée à la taille finale, handlers_share.finalize) : jamais sous 10 Mio.
+		if _, err := l.Reserve("n", 65536); err != nil {
+			t.Fatal(err)
+		}
+		l.FinishUpload("n", a)
+		if got := octets(l, a); got != PartageMin {
+			t.Fatal("finalisation :", got)
+		}
+		// Octets reçus au-delà du plancher : comptés tels quels.
+		if _, err := l.BeginUpload(a, "r", 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.Receive("r", 20<<20+ManifestChunk); err != nil {
+			t.Fatal(err)
+		}
+		if got := octets(l, a); got != PartageMin+20<<20 {
+			t.Fatal("reçus :", got)
+		}
+		l.FinishUpload("r", a)
+		// Création annulée : le plancher est rendu.
+		if _, err := l.BeginUpload(a, "c", 1); err != nil {
+			t.Fatal(err)
+		}
+		l.CancelUpload("c")
+		if got := octets(l, a); got != PartageMin+20<<20 {
+			t.Fatal("annulation :", got)
+		}
+	})
+	t.Run("409 petits partages par jour, le 410ᵉ refusé jusqu'à minuit", func(t *testing.T) {
+		l := newLim(&now)
+		a := ip("5.6.7.8")
+		for i := range BytesPer64 / PartageMin {
+			if ok, _ := l.AllowCreate(a, 1); !ok {
+				t.Fatal("partage", i+1, "refusé")
+			}
+		}
+		if ok, ra := l.AllowCreate(a, 1); ok || ra <= 0 {
+			t.Fatal("410ᵉ petit partage accepté", ra)
+		}
+		// Reste sous 10 Mio : même un partage d'un octet est refusé (il compte 10 Mio).
+		if left := l.DayLeft(a, 0); left != BytesPer64%PartageMin || left >= PartageMin {
+			t.Fatal("reste :", left)
+		}
+	})
+	t.Run("sonde (id en double) : comptée au moins 10 Mio", func(t *testing.T) {
+		l := newLim(&now)
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "d", 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.BeginUpload(ip("5.6.7.8"), "d", 1); !errors.Is(err, ErrDuplicate) {
+			t.Fatal(err)
+		}
+		if got := octets(l, ip("5.6.7.8")); got != PartageMin {
+			t.Fatal("sonde :", got)
+		}
+	})
+	t.Run("ni les partages payants ni les pièces jointes", func(t *testing.T) {
+		l := newLim(&now)
+		a := ip("2001:db8:5:1::1")
+		if _, err := l.BeginPiece(a, "piece", 65536); err != nil {
+			t.Fatal(err)
+		}
+		if got := octets(l, a); got != 65536 {
+			t.Fatal("pièce :", got)
+		}
+		l.ResumePiece(ip("2001:db8:6:1::1"), "piece2", 65536)
+		if got := octets(l, ip("2001:db8:6:1::1")); got != 65536 {
+			t.Fatal("pièce reprise :", got)
+		}
+		if _, err := l.BeginPaidUpload(a, "payant", 65536, 1); err != nil {
+			t.Fatal(err)
+		}
+		k64, _ := l.Key(a)
+		l.mu.Lock()
+		p := l.paid64[k64]
+		l.mu.Unlock()
+		if p != 65536 {
+			t.Fatal("payant :", p)
+		}
+	})
+	t.Run("partage gratuit repris après un redémarrage : au moins 10 Mio", func(t *testing.T) {
+		l := newLim(&now)
+		a := ip("9.9.9.9")
+		l.ResumeUpload(a, "repris", 0, 0)
+		if got := octets(l, a); got != PartageMin {
+			t.Fatal("reprise :", got)
+		}
+	})
 }

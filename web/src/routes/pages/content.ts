@@ -20,7 +20,7 @@
 // droits) complétées selon le code. Ce qui manque avant la vente réelle :
 // docs/juridique/avant-la-vente.md. Tous ces textes sont à relire par l'avocat.
 import { BUILD_ID, VERSION } from "../../app/build";
-import { CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
+import { CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PARTAGE_MIN, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
 import { formatBytes, type Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";
 
@@ -84,7 +84,7 @@ export function verifyCommands(v: string): string[] {
 /** `comptes` : drapeau de construction __COMPTES__ (paramètre pour les tests). */
 export function infoPage(name: InfoName, lang: Lang, comptes: boolean = __COMPTES__): InfoPage {
   const size = formatBytes(CONTENT_MAX, lang);
-  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, opens: MAX_OPENS, jour: GO_PAR_JOUR };
+  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, opens: MAX_OPENS, jour: GO_PAR_JOUR, min: formatBytes(PARTAGE_MIN, lang) };
   const page = (lang === "fr" ? FR : EN)[name](v);
   const f = comptes ? (lang === "fr" ? COMPTE_FR : COMPTE_EN)[name] : undefined;
   return f ? f(page) : page;
@@ -289,7 +289,7 @@ const VERIFIER_EN: { block: Block; tech: string[]; links: Tech["links"] } = {
   ],
 };
 
-type V = { size: string; n: number; h: number; tries: number; opens: number; jour: number };
+type V = { size: string; n: number; h: number; tries: number; opens: number; jour: number; min: string };
 
 const FR: Record<InfoName, (v: V) => InfoPage> = {
   securite: (v) => ({
@@ -581,7 +581,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Le service",
         list: [
           "Vos contenus sont chiffrés dans votre navigateur avant de partir : nous ne pouvons ni les lire, ni les retrouver, ni les rendre.",
-          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage, ${v.jour}\u202fGo de partages par jour et par connexion (remis à zéro à minuit, heure de Paris).`,
+          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage, ${v.jour}\u202fGo de partages par jour et par connexion (remis à zéro à minuit, heure de Paris), chaque partage comptant au moins ${v.min}.`,
           "Shhgone n'est pas un service de sauvegarde : gardez vos originaux. Un lien ou un mot de passe perdu ne peut pas être retrouvé, pas même par nous.",
         ],
       },
@@ -1068,7 +1068,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "The service",
         list: [
           "Your content is encrypted in your browser before it leaves: we can neither read it, find it, nor give it back.",
-          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share, ${v.jour}\u00a0GB of shares per day per connection (reset at midnight, Paris time).`,
+          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share, ${v.jour}\u00a0GB of shares per day per connection (reset at midnight, Paris time), each share counting as at least ${v.min}.`,
           "Shhgone is not a backup service: keep your originals. A lost link or password cannot be recovered, not even by us.",
         ],
       },

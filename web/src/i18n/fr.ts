@@ -580,7 +580,7 @@ export const fr = {
     "Ce partage a été supprimé. Il a été effacé du serveur. Ce que vous avez déjà enregistré sur cet appareil n'est pas concerné.",
 
   "err.limit": "Limite d'envois atteinte. Réessayez dans {duration}.",
-  "err.limit.day": "Limite du jour atteinte\u202f: {n}\u202fGo de partages gratuits par jour et par connexion, {m}\u202fGo pour tout un réseau. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble\u202f: la limite a pu être atteinte par un autre appareil que le vôtre. Réessayez dans {duration}.",
+  "err.limit.day": "Limite du jour atteinte\u202f: {n}\u202fGo de partages gratuits par jour et par connexion, {m}\u202fGo pour tout un réseau\u202f; chaque partage compte au moins {min}. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble\u202f: la limite a pu être atteinte par un autre appareil que le vôtre. Réessayez dans {duration}.",
   "err.limit.bytes": "Limite du jour atteinte depuis cette connexion. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble. Réessayez dans {duration}.",
   "err.limit.pending": "Un autre envoi est déjà en préparation depuis votre connexion, dans un autre onglet par exemple ({n}\u202fau plus à la fois). Terminez-le ou fermez-le, puis réessayez dans {duration}.",
   "err.full": "Le service est plein pour le moment. Réessayez plus tard.",

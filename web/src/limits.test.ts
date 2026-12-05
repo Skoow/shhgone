@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALON_HEURES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, MAX_ITEMS, MAX_OPENS, PARTAGE_MIN, PENDING_MAX, PW_TRIES, SALON_HEURES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
@@ -16,6 +16,10 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(gib("BytesPer64")).toBe(GO_PAR_JOUR);
     expect(gib("BytesPer48")).toBe(GO_PAR_JOUR_RESEAU);
     expect([GO_PAR_JOUR, GO_PAR_JOUR_RESEAU]).toEqual([4, 12]);
+    // Chaque partage gratuit compte au moins 10 Mio (limits.PartageMin) : 409 au plus par jour.
+    expect(Number(/\bPartageMin\s*=\s*(\d+) << 20/.exec(lim)?.[1]) * 2 ** 20).toBe(PARTAGE_MIN);
+    expect(PARTAGE_MIN).toBe(10 * 2 ** 20);
+    expect(Math.floor((GO_PAR_JOUR * 2 ** 30) / PARTAGE_MIN)).toBe(409);
     // Plus aucun nombre de partages gratuits par jour (CreatesPer64, CreatesPer48 retirés).
     expect(lim).not.toMatch(/\bCreatesPer(64|48)\b/);
     // D42-87 : plus aucune limite de nouveaux salons par compte (ni du jour, ni du mois).

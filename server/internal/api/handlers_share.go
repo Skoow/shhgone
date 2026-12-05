@@ -144,7 +144,8 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 			s.rendreJeton(jeton)
 		}
 	}()
-	// Quotas en capacité utile (données du palier, sans le morceau du manifeste), réservés ici et débités à la
+	// Quotas en capacité utile (données du palier, sans le morceau du manifeste ; au moins limits.PartageMin
+	// pour un partage gratuit, D42-104), réservés ici et débités à la
 	// finalisation ; 2 envois non finalisés à la fois ; octets abandonnés (spec §29.5).
 	//
 	// V_accès ou V_gestion déjà pris : seul un détenteur du secret peut le provoquer (deux
@@ -368,7 +369,8 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// D42-99 : réservation ramenée aux données de la taille finale (taille réelle sans bourrage) ;
-	// les octets reçus restent comptés (limits : max(réservation, reçus)). Ne fait que rendre.
+	// les octets reçus restent comptés (limits : max(réservation, reçus)), et un partage gratuit
+	// au moins limits.PartageMin (10 Mio, D42-104). Ne fait que rendre.
 	s.lim.Reserve(id, share.ContentBytes(req.Bucket))
 	// Un envoi commencé la veille compte dans les quotas du jour où il finit.
 	s.lim.FinishUpload(id, ipOf(r))

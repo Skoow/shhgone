@@ -55,7 +55,7 @@ import {
   type Rights,
   type SGestion,
 } from "../engine";
-import { limitesDe } from "../limits";
+import { PARTAGE_MIN, limitesDe } from "../limits";
 import * as api from "./api";
 import {
   CAPTCHA_MIN_MS,
@@ -320,8 +320,9 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       const jeton = palier === 0 ? undefined : await o.jeton!();
       // Jamais interrompue : un brouillon créé resterait inconnu.
       const r = await api.create(c, acc.kAcces, sGestion, { bucket, hp: "", shown_at: cap.shownAt, ...fields }, jeton);
-      // Place du jour : cette réservation plus ce que la connexion peut encore réserver.
-      if (r.dayLeft !== undefined) allowance = (bucket - 1) * CHUNK + r.dayLeft;
+      // Place du jour : cette réservation (au moins PARTAGE_MIN pour un partage gratuit, D42-104)
+      // plus ce que la connexion peut encore réserver.
+      if (r.dayLeft !== undefined) allowance = (palier === 0 ? Math.max((bucket - 1) * CHUNK, PARTAGE_MIN) : (bucket - 1) * CHUNK) + r.dayLeft;
       return { kLien, sGestion, token: r.uploadToken, bucket, payes: palier === 0 ? 0 : 1 };
     } catch (e) {
       kLien.fill(0);

@@ -578,7 +578,7 @@ export const en = {
     "This share has been deleted. It has been erased from the server. Anything you already saved on this device is not affected.",
 
   "err.limit": "Upload limit reached. Try again in {duration}.",
-  "err.limit.day": "Daily limit reached: {n}\u00a0GB of free shares per day per connection, {m}\u00a0GB for a whole network. Devices on the same router or network (home, office, public Wi-Fi) count together: another device may have used them. Try again in {duration}.",
+  "err.limit.day": "Daily limit reached: {n}\u00a0GB of free shares per day per connection, {m}\u00a0GB for a whole network; each share counts as at least {min}. Devices on the same router or network (home, office, public Wi-Fi) count together: another device may have used them. Try again in {duration}.",
   "err.limit.bytes": "Daily limit reached from this connection. Devices on the same router or network (family, office, public Wi-Fi) count together. Try again in {duration}.",
   "err.limit.pending": "Another upload is already being prepared from your connection, in another tab for example ({n}\u00a0at most at a time). Finish or close it, then try again in {duration}.",
   "err.full": "The service is full right now. Try again later.",

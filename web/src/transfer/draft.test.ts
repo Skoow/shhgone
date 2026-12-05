@@ -7,6 +7,7 @@ import { findIn, needle } from "../../e2e/scan";
 import { CHUNK_CT, HEADER, SEG_CHUNKS, SEG_PLAIN, utf8 } from "../engine/pure";
 import { createFakeServer } from "../demo/fake-server";
 import { openShare, type CaptchaProof, type Item } from "../index";
+import { PARTAGE_MIN } from "../limits";
 import { PUT_IN_FLIGHT, createDraft, failedElement } from "./draft";
 
 const ORIGIN = "https://demo.test";
@@ -454,6 +455,9 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     await until(() => d.day() !== undefined);
     const day = d.day()!;
     expect(day.fits(1)).toBe(true); // palier 80 : 79 × 64 Kio réservés, sous 20 Mio + la réservation
+    // D42-104 : le serveur a compté la création PARTAGE_MIN (10 Mio, plus que le palier 80) ;
+    // ce partage peut donc grandir jusqu'à 10 Mio + le reste du jour.
+    expect(day.left).toBe(PARTAGE_MIN + 20 * 1048576);
     expect(day.fits(60)).toBe(false); // palier 4000 : ≈ 250 Mio
     await d.abandon();
   });

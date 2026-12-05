@@ -37,6 +37,10 @@ export const GO_PAR_JOUR = 4;
 /** Même plafond pour tout un réseau (limits.BytesPer48 du serveur : bloc IPv6 /48, 12 Go). Le
  *  serveur ne dit pas lequel des deux a refusé : le message cite les deux. */
 export const GO_PAR_JOUR_RESEAU = 12;
+/** Chaque partage gratuit compte au moins 10 Mo (Mio) dans le volume du jour, à la création comme
+ *  après l'envoi (D42-104, 5 décembre ; limits.PartageMin du serveur) : au plus 409 partages
+ *  gratuits par jour et par connexion. Ni les partages payants ni les pièces jointes des salons. */
+export const PARTAGE_MIN = 10 * 1048576;
 /** Envois en préparation (non finalisés) à la fois par connexion (spec §29.5 ; limits.PendingPer64). */
 export const PENDING_MAX = 2;
 

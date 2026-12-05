@@ -32,6 +32,12 @@ const (
 	// connexions pleines. Les pièces jointes des salons comptent aussi ici (BeginPiece).
 	BytesPer64 = 4 << 30
 	BytesPer48 = 12 << 30
+	// PartageMin (D42-104, 5 décembre) : chaque partage gratuit compte au moins 10 Mio dans le
+	// volume du jour, à la création comme à la finalisation (max(taille, PartageMin)) : une note
+	// ne coûte plus presque rien, au plus 409 partages gratuits par jour et par connexion
+	// (4 Gio / 10 Mio). Ni les partages payants (comptés en jetons de 10 Mio) ni les pièces
+	// jointes des salons (BeginPiece, bornées par le salon) ne sont concernés.
+	PartageMin = 10 << 20
 	// Partages payants (spec §38.6, conception du paiement §11) : octets utiles par jour, à part
 	// des quotas gratuits (un jeton par partage borne déjà leur nombre) : Plus 40 Gio par
 	// connexion et 80 par /48, Pro 100 et 200. Ils ne comptent pas dans les créations du jour.
@@ -518,9 +524,11 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 	// jamais bornée en nombre depuis D42-104 : seuls ses octets le sont.
 	creee := !piece && tier == 0
 	m64, m48, max64, max48 := l.octets(upload{tier: tier})
+	// cout : octets comptés, au moins PartageMin pour un partage gratuit (D42-104).
+	cout := upload{bytes: bytes, piece: piece, tier: tier}.counted()
 	switch {
 	case bytes < 0 ||
-		bytes > max64-m64[k64]-m64[o64] || bytes > max48-m48[k48]-m48[o48] ||
+		cout > max64-m64[k64]-m64[o64] || cout > max48-m48[k48]-m48[o48] ||
 		l.aband64[k64]+l.aband64[o64] >= AbandonedPer64 || l.aband48[k48]+l.aband48[o48] >= AbandonedPer48:
 		return untilMidnight, ErrQuota
 	}
@@ -532,8 +540,8 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 			l.count64[k64]++
 			l.count48[k48]++
 		}
-		m64[k64] += bytes
-		m48[k48] += bytes
+		m64[k64] += cout
+		m48[k48] += cout
 		return 0, ErrDuplicate
 	}
 	if l.pend64[k64]+l.pend64[o64] >= PendingPer64 || l.pend48[k48]+l.pend48[o48] >= PendingPer48 {
@@ -543,8 +551,8 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 		l.count64[k64]++
 		l.count48[k48]++
 	}
-	m64[k64] += bytes
-	m48[k48] += bytes
+	m64[k64] += cout
+	m48[k48] += cout
 	l.pend64[k64]++
 	l.pend48[k48]++
 	l.uploads[id] = upload{k64: k64, k48: k48, bytes: bytes, born: now.Unix(), piece: piece, tier: tier}
@@ -614,8 +622,17 @@ const ManifestChunk = 65536
 func (u upload) paid() int64 { return max(0, u.recv-ManifestChunk) }
 
 // counted : octets comptés au quota pour un envoi : sa réservation (création, grow), ou
-// ses octets reçus s'ils la dépassent (segments effacés et renvoyés compris).
-func (u upload) counted() int64 { return max(u.bytes, u.paid()) }
+// ses octets reçus s'ils la dépassent (segments effacés et renvoyés compris), et au moins
+// PartageMin pour un partage gratuit (D42-104).
+func (u upload) counted() int64 { return max(u.bytes, u.paid(), u.plancher()) }
+
+// plancher : PartageMin pour un partage gratuit, 0 pour un partage payant ou une pièce jointe.
+func (u upload) plancher() int64 {
+	if !u.piece && u.tier == 0 {
+		return PartageMin
+	}
+	return 0
+}
 
 // debitLocked ajoute d au compte de u (d ≤ 0 : rend) ; refuse un débit au-delà du jour.
 func (l *Limiter) debitLocked(id string, u upload, next upload, now time.Time) (time.Duration, error) {
@@ -694,9 +711,19 @@ func (l *Limiter) Reserve(id string, bytes int64) (time.Duration, error) {
 
 // ResumeUpload : l'envoi id, repris après un redémarrage (D42-31, les limites en mémoire
 // repartent à neuf), rejoint les envois en cours sous la clé du jour de ip, avec sa réservation
-// (bytes, données utiles du palier) comptée aux octets du jour, sans refus : ce n'est ni une
-// création ni une nouvelle réservation. Déjà connu (aucun redémarrage) : rien.
+// (bytes, données utiles du palier ; au moins PartageMin pour un partage gratuit) comptée aux
+// octets du jour, sans refus : ce n'est ni une création ni une nouvelle réservation. Déjà connu
+// (aucun redémarrage) : rien.
 func (l *Limiter) ResumeUpload(ip netip.Addr, id string, bytes int64, tier int) {
+	l.resume(ip, id, bytes, tier, false)
+}
+
+// ResumePiece : ResumeUpload d'une pièce jointe du salon (gratuite, sans plancher PartageMin).
+func (l *Limiter) ResumePiece(ip netip.Addr, id string, bytes int64) {
+	l.resume(ip, id, bytes, 0, true)
+}
+
+func (l *Limiter) resume(ip netip.Addr, id string, bytes int64, tier int, piece bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -708,10 +735,10 @@ func (l *Limiter) ResumeUpload(ip netip.Addr, id string, bytes int64, tier int) 
 		tier = 0
 	}
 	k64, k48 := l.keyLocked(ip)
-	u := upload{k64: k64, k48: k48, bytes: bytes, born: now.Unix(), tier: tier}
+	u := upload{k64: k64, k48: k48, bytes: bytes, born: now.Unix(), piece: piece, tier: tier}
 	m64, m48, _, _ := l.octets(u)
-	m64[k64] += bytes
-	m48[k48] += bytes
+	m64[k64] += u.counted()
+	m48[k48] += u.counted()
 	l.pend64[k64]++
 	l.pend48[k48]++
 	l.uploads[id] = u

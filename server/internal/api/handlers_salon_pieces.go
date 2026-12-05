@@ -233,7 +233,7 @@ func (a salonAPI) finaliserPiece(w http.ResponseWriter, r *http.Request) {
 // segments déjà acquittés sont gardés, le client renvoie le reste. « prete » : la pièce a été
 // finalisée avant le redémarrage, rien à renvoyer ni à finaliser. Pièce inconnue, effacée ou
 // d'un autre auteur : 404 (le client recrée la pièce). L'envoi d'un fichier rejoint les quotas
-// du jour sans refus (ni création, ni nouvelle réservation : limits.ResumeUpload). Jamais
+// du jour sans refus (ni création, ni nouvelle réservation : limits.ResumePiece). Jamais
 // refusée par une maintenance annoncée : ce n'est pas une création.
 func (a salonAPI) reprendrePiece(w http.ResponseWriter, r *http.Request) {
 	mb, _, err := a.membre(r)
@@ -252,7 +252,7 @@ func (a salonAPI) reprendrePiece(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !vocal && !prete {
-		a.lim.ResumeUpload(ipOf(r), id, share.ContentBytes(bucket), 0)
+		a.lim.ResumePiece(ipOf(r), id, share.ContentBytes(bucket))
 	}
 	exp := a.svc.Now().Add(pieceTTL)
 	if fin := mb.Echeance(); fin.Before(exp) {

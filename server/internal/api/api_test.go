@@ -923,12 +923,35 @@ func TestCreateQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.srv.lim.FinishUpload("plein", ip)
-	// Palier 16 (15 morceaux de données) : le palier 1 ne réserve aucune donnée utile.
+	// Palier 16 (15 morceaux de données) ; tout partage gratuit compte au moins 10 Mio (D42-104).
 	alt, shown = e.captchaFor(t, "")
 	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(16, 1, alt, shown))})
 	expect(t, w, 429, "")
 	if m := jsonOf(t, w); m["retry_after_s"].(float64) <= 60 {
 		t.Fatalf("quota du jour : %v", m) // jusqu'à minuit à Paris
+	}
+}
+
+// D42-104 (5 décembre) : un partage gratuit compte au moins limits.PartageMin (10 Mio) dans le
+// volume du jour, à la création (day_left de la réponse) comme après la finalisation.
+func TestPartageMinimumAPI(t *testing.T) {
+	e := newEnv(t, false, nil)
+	ip := netip.MustParseAddr("203.0.113.7")
+	alt, shown := e.captchaFor(t, "")
+	k := newKeys()
+	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
+	expect(t, w, 201, "")
+	if got := jsonOf(t, w)["day_left"].(float64); got != float64(limits.BytesPer64-limits.PartageMin) {
+		t.Fatal("day_left après la création d'une note :", got)
+	}
+	c := created{k: k, opens: 1}
+	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	c.ID = e.idOf(t, c.UploadToken, token.Upload)
+	e.upload(t, c, 1)
+	if got := e.srv.lim.DayLeft(ip, 0); got != limits.BytesPer64-limits.PartageMin {
+		t.Fatal("reste après la finalisation :", got)
 	}
 }
 

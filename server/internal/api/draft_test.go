@@ -172,10 +172,12 @@ func TestDraftGrowDebitsQuota(t *testing.T) {
 		return e.do(req{method: "POST", path: "/api/shares/grow", body: mustJSON(map[string]int{"bucket": b}), hdr: auth(c.UploadToken)})
 	}
 	expect(t, grow(800), 400, "") // aucun segment reçu : 400 au plus (marge de 3 segments)
-	if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr("203.0.113.7"), "autre", limits.BytesPer64-share.ContentBytes(160)+1); err != nil {
+	// Palier 80 compté limits.PartageMin (10 Mio, D42-104) ; le palier 400 (≈ 24,9 Mio) le dépasse :
+	// son supplément ne tient plus dans le reste du jour.
+	if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr("203.0.113.7"), "autre", limits.BytesPer64-share.ContentBytes(400)+1); err != nil {
 		t.Fatal(err)
 	}
-	w := grow(160)
+	w := grow(400)
 	expect(t, w, 429, "")
 	if jsonOf(t, w)["retry_after_s"].(float64) <= 60 {
 		t.Fatal("refus de quota attendu")
@@ -187,7 +189,9 @@ func TestDraftGrowDebitsQuota(t *testing.T) {
 
 // Des grow refusés (palier non supérieur, ou « busy ») en parallèle d'un grow
 // accepté ne ramènent jamais la réservation du quota sous le palier réservé sur le disque.
-// Sonde : une création de (BytesPer64 − palier 160 + 1 octet) doit être refusée par le quota.
+// Sonde : une création de (BytesPer64 − palier 400 + 1 octet) doit être refusée par le quota (palier
+// 400, ≈ 24,9 Mio, au-dessus du plancher de 10 Mio d'un partage gratuit, D42-104 : sous ce plancher,
+// la sonde ne prouverait rien).
 func TestGrowQuotaNeverBelowDisk(t *testing.T) {
 	e := newEnv(t, false, nil)
 	for i := 0; i < 30; i++ {
@@ -210,7 +214,7 @@ func TestGrowQuotaNeverBelowDisk(t *testing.T) {
 					// « busy » : nouvel essai, comme le client ; d'une autre adresse à chaque
 					// fois (le quota suit l'envoi, la limite de débit suit l'adresse).
 					for k := 0; ; k++ {
-						if good = grow(160, fmt.Sprintf("203.0.%d.%d:1000", 100+i, k%250+1)); good != 503 {
+						if good = grow(400, fmt.Sprintf("203.0.%d.%d:1000", 100+i, k%250+1)); good != 503 {
 							return
 						}
 						runtime.Gosched()
@@ -219,12 +223,12 @@ func TestGrowQuotaNeverBelowDisk(t *testing.T) {
 			}
 		}
 		wg.Wait()
-		if b, err := e.svc.UploadBucket(c.ID); err != nil || b != 160 || good != 204 {
+		if b, err := e.svc.UploadBucket(c.ID); err != nil || b != 400 || good != 204 {
 			t.Fatal("palier", b, err, good)
 		}
-		probe := limits.BytesPer64 - share.ContentBytes(160) + 1
+		probe := limits.BytesPer64 - share.ContentBytes(400) + 1
 		if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr(ip), fmt.Sprintf("sonde-%d", i), probe); !errors.Is(err, limits.ErrQuota) {
-			t.Fatalf("essai %d : quota sous-débité (palier 160 sur le disque, sonde de %d octets acceptée : %v)", i, probe, err)
+			t.Fatalf("essai %d : quota sous-débité (palier 400 sur le disque, sonde de %d octets acceptée : %v)", i, probe, err)
 		}
 	}
 }
