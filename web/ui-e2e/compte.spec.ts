@@ -286,7 +286,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(titre(p2, "Clé de récupération")).toBeVisible();
     await champ(p2, "Clé de récupération").fill("ABCD-EFGH");
     await bouton(p2, "Ouvrir").click();
-    await expect(p2.getByText("Clé mal recopiée : vérifiez chaque groupe.")).toBeVisible();
+    await expect(p2.getByText("Il manque 19 caractères.")).toBeVisible(); // COMPTE-18
     await champ(p2, "Clé de récupération").fill(cle.toLowerCase().replaceAll("-", " "));
     await bouton(p2, "Ouvrir").click();
     // Ordinateur (D42-59) : la passkey est créée sur le téléphone (QR), jamais sur l'ordinateur.

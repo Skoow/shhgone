@@ -286,7 +286,9 @@ describe("connexion et réparation des enveloppes", () => {
     const avant = compte().passkeys[0]!.envs.length;
     expect(await C.ouvrirAvecCle(texte.toLowerCase(), P)).toBe("posee");
     expect(C.account.etat).toBe("ouvert");
-    expect(C.account.recupere).toBe(true);
+    // COMPTE-14 (6 décembre) : clé retapée pour réparer, après une vraie connexion par passkey :
+    // pas d'alerte « Votre clé de récupération a servi ».
+    expect(C.account.recupere).toBe(false);
     expect(C.account.cleLocale).toBe(false);
     expect(compte().passkeys[0]!.envs).toHaveLength(avant + 1);
     // L'enveloppe est partie avec la session de la passkey (liée), qui a été fermée ensuite.

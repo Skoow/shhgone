@@ -837,7 +837,9 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   const cleGardee = att !== null && res !== "posee" && res !== "deja";
   if (cleGardee) await garderCle(o.h, kCompte);
   try {
-    await garde(() => ouvrirSession({ jeton: o.session, h: o.h, kCompte, credId: null, recupere: true, cleLocale: cleGardee, profil: { blob: o.blobProfil, gen: o.genProfil }, prive: { blob: o.blobPrive, gen: o.genPrive } }));
+    // Clé retapée seulement pour réparer, après une connexion par passkey (att) : pas d'alerte
+    // « Votre clé de récupération a servi » (campagne d'essais du 6 décembre, COMPTE-14).
+    await garde(() => ouvrirSession({ jeton: o.session, h: o.h, kCompte, credId: null, recupere: att === null, cleLocale: cleGardee, profil: { blob: o.blobProfil, gen: o.genProfil }, prive: { blob: o.blobPrive, gen: o.genPrive } }));
   } catch (e) {
     kCompte.fill(0);
     throw e;
