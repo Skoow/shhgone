@@ -48,19 +48,19 @@
     };
   });
 
-  // Partages gratuits restants du jour de cette connexion : lus une fois à l'arrivée (null : inconnu).
-  let creations = $state<number | null>(null);
+  // Go gratuits restants du jour de cette connexion (D42-104) : lus une fois à l'arrivée (null : inconnu).
+  let octetsJour = $state<number | null>(null);
   $effect(() => {
     if (!offreLue || tier !== "free") return;
     let vivant = true;
-    void freeDayToday(location.origin).then((j) => void (vivant && (creations = j?.creations ?? null)));
+    void freeDayToday(location.origin).then((j) => void (vivant && (octetsJour = j?.octets ?? null)));
     return () => {
       vivant = false;
     };
   });
 
   const lang = $derived(getLang());
-  const cadrans = $derived([cadranPartages(tier, creations, go, lang), ...(etat ? [cadranSalons(etat)] : [])]);
+  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang), ...(etat ? [cadranSalons(etat)] : [])]);
 
   const duree = (f: Formule) => {
     const h = Math.max(...limitesDe(f).ttlHours);

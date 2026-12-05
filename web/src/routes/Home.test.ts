@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { MAX_OPENS, PAID, PW_TRIES, TTL_HOURS } from "../limits";
+import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES, TTL_HOURS } from "../limits";
 import { formatDuration } from "../i18n/format";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,16 +124,20 @@ describe("Home (UI §9.1)", () => {
     // Prix prévu et sens de chaque chiffre dans les cartes (lus dans PAID).
     const card = (x: string) => document.querySelector(`[data-offer="${x}"]`)!;
     const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
-    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans compte");
+    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("Gratuit sans compte");
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Inclus", "Taille par partage", "Durée au plus", "Appels audio et vidéo"]); // D42-90 : plus d'ouvertures (10 pour toutes)
-    // D42-81 : Go par mois pour les offres payantes, partages par jour en gratuit.
-    expect(norm(card("pro").querySelectorAll(".dv")[0]!.textContent)).toBe(`${PAID.pro.goMois} Go par mois`);
-    expect(norm(card("plus").querySelectorAll(".dv")[0]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);
-    expect(norm(card("free").querySelectorAll(".dv")[0]!.textContent)).toBe("3 partages par jour");
+    // D42-104 : prix en tête, puis 5 lignes (taille, durée, volume, salons ouverts, appels).
+    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille par partage", "Durée d'un partage", "Volume", "Salons ouverts à la fois", "Appels"]);
+    // Volume : Go par mois pour les offres payantes (D42-81), Go par jour en gratuit (D42-104).
+    expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois} Go par mois`);
+    expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);
+    expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go par jour`);
+    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1", "5", "10"]);
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
-    // Appels (D42-66, D42-91) : 2 min par appel en gratuit, puis 30 min d'attente ; sans limite avec Plus et Pro.
-    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel, puis 30 min d'attente");
+    // Appels (D42-66, D42-91) : 2 min par appel en gratuit ; sans limite avec Plus et Pro.
+    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par appel");
+    // Ce qui est le même pour tous : une phrase sous les cartes.
+    expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures, 200 éléments, salons de 20 places pendant 24 h.");
     for (const x of ["plus", "pro"]) expect(norm(card(x).querySelector("[data-calls] .dv")!.textContent)).toBe("Sans limite");
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement

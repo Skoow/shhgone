@@ -10,9 +10,7 @@
   // en secondaire. Tout reste en mémoire ; le nom
   // du navigateur et les dates sont effacés (strip-capture.ts) ; le micro s'éteint dès l'arrêt,
   // à l'annulation, à la fermeture, en arrière-plan et quand la page se ferme.
-  import { getLang, t } from "../i18n/i18n.svelte";
-  import { formatDuration } from "../i18n/format";
-  import { CAPTURE_MAX_S, CAPTURE_TIER, CAPTURE_UPSELL } from "../limits";
+  import { t } from "../i18n/i18n.svelte";
   import { CaptureFailure, clock, limitMs, openStream, pickMime, stopStream, type CaptureError } from "../media/capture";
   import { LIVE_BARS, WAVE_BARS, startVoice, type VoiceRecording } from "../media/recorder";
   import { stripCaptureMeta } from "../media/strip-capture";
@@ -49,7 +47,6 @@
   let resumeAfter = false; // Annuler a mis en pause : « Continuer » reprend
   let gen = 0;
   const maxMs = limitMs("voice");
-  const lang = $derived(getLang());
   const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const live = $derived(phase === "recording" || phase === "paused");
 
@@ -239,7 +236,6 @@
         ? t(touch ? "voice.ready" : "voice.readyClick")
         : t(phase === "paused" ? "voice.paused" : "cap.recording"),
   );
-  const upsell = $derived(CAPTURE_UPSELL && CAPTURE_TIER === "free" ? t("cap.upsell", { max: formatDuration(CAPTURE_MAX_S.plus.voice, lang) }) : "");
 </script>
 
 <svelte:document onvisibilitychange={onvisibility} />
@@ -296,7 +292,7 @@
 
     <footer class="bottom">
       {#if phase === "review" && unclean}<p class="note warn" role="alert">{t("cap.unclean")}</p>{/if}
-      {#if limitHit}<p class="note warn" role="status">{t("cap.limit")}{#if upsell}<span class="up">{upsell}</span>{/if}</p>{/if}
+      {#if limitHit}<p class="note warn" role="status">{t("cap.limit")}</p>{/if}
       <p class="note">{t("voice.note")}</p>
       {#if phase === "review"}
         <div class="ctl done">
@@ -594,10 +590,6 @@
   }
   .note.warn {
     color: var(--warn);
-  }
-  .note .up {
-    display: block;
-    color: var(--plus);
   }
   .ctl {
     display: grid;

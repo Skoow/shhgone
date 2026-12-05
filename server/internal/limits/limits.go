@@ -24,11 +24,14 @@ import (
 )
 
 const (
-	// Partages gratuits créés par jour, par connexion (IPv4 ou /64) et par /48.
-	CreatesPer64 = 3
-	CreatesPer48 = 10
-	BytesPer64   = 6 << 30  // 6 Gio utiles par jour : trois partages pleins (spec §24, §41.2)
-	BytesPer48   = 12 << 30 // 12 Gio utiles par jour et par /48 (anti-saturation du disque)
+	// Partages gratuits (D42-104, 5 décembre : un volume par jour au lieu de 3 partages par
+	// jour) : octets utiles par jour de Paris, par connexion (IPv4 ou /64) et par /48, sans
+	// nombre de partages. Réservés à la création et à chaque agrandissement, ramenés à la taille
+	// finale à la finalisation (D42-99) ; les octets reçus restent comptés. Le /48 garde à peu
+	// près le rapport d'avant (10 partages contre 3, soit 13,3 Gio), arrondi à 12 Gio : trois
+	// connexions pleines. Les pièces jointes des salons comptent aussi ici (BeginPiece).
+	BytesPer64 = 4 << 30
+	BytesPer48 = 12 << 30
 	// Partages payants (spec §38.6, conception du paiement §11) : octets utiles par jour, à part
 	// des quotas gratuits (un jeton par partage borne déjà leur nombre) : Plus 40 Gio par
 	// connexion et 80 par /48, Pro 100 et 200. Ils ne comptent pas dans les créations du jour.
@@ -462,7 +465,7 @@ func (l *Limiter) Key(ip netip.Addr) (k64, k48 string) {
 
 // Erreurs de BeginUpload.
 var (
-	// ErrQuota : quota journalier (créations, octets, octets abandonnés) atteint, ou trop
+	// ErrQuota : quota journalier (octets, octets abandonnés) atteint, ou trop
 	// d'envois en cours ; réponse 429 avec le délai rendu.
 	ErrQuota = errors.New("limits : quota atteint")
 	// ErrDuplicate : un envoi en cours porte déjà cet id (sonde) : compté comme une
@@ -471,7 +474,7 @@ var (
 )
 
 // BeginUpload réserve un envoi (spec §29.5) : refusé si la connexion ou son /48 a déjà
-// atteint ses créations ou ses octets du jour (partages finalisés et envois en cours
+// atteint ses octets du jour (partages finalisés et envois en cours
 // confondus), ses envois en cours (2 par connexion, 6 par /48) ou ses octets abandonnés
 // du jour. Accepté : la création et ses octets sont réservés ; FinishUpload les garde
 // (débit à la finalisation), CancelUpload et AbandonUpload les rendent. retryAfter : délai
@@ -511,17 +514,18 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 		o64, o48 = keys(l.prev, ip)
 	}
 	untilMidnight := l.minuit.Sub(now)
-	creee := !piece && tier == 0 // une création gratuite (un partage payant a son jeton)
-	creations := creee && (l.count64[k64]+l.count64[o64] >= CreatesPer64 || l.count48[k48]+l.count48[o48] >= CreatesPer48)
+	// Création gratuite (un partage payant a son jeton) : comptée (Newcomer, DistinctCreators),
+	// jamais bornée en nombre depuis D42-104 : seuls ses octets le sont.
+	creee := !piece && tier == 0
 	m64, m48, max64, max48 := l.octets(upload{tier: tier})
 	switch {
-	case bytes < 0 || creations ||
+	case bytes < 0 ||
 		bytes > max64-m64[k64]-m64[o64] || bytes > max48-m48[k48]-m48[o48] ||
 		l.aband64[k64]+l.aband64[o64] >= AbandonedPer64 || l.aband48[k48]+l.aband48[o48] >= AbandonedPer48:
 		return untilMidnight, ErrQuota
 	}
 	// Id d'un envoi déjà en cours : une sonde (les id dérivent d'une K_lien aléatoire de
-	// 256 bits, une vraie collision est impossible). Elle coûte une création du quota,
+	// 256 bits, une vraie collision est impossible). Elle coûte ses octets au quota,
 	// comme une création réussie, et ne touche pas l'envoi existant.
 	if _, dup := l.uploads[id]; dup {
 		if creee {
@@ -573,7 +577,7 @@ func (l *Limiter) endLocked(id string, refund, abandoned bool, finisher *netip.A
 	if u.old && finisher != nil {
 		// Envoi de la veille finalisé aujourd'hui : sa création et ses octets passent de la
 		// clé de la veille, bientôt oubliée, à la clé du jour de l'adresse qui le finalise.
-		// Sans cela, il sortait de tout quota à minuit (10 Gio au lieu de 6 dans la
+		// Sans cela, il sortait de tout quota à minuit (plus que BytesPer64 dans la
 		// journée). Aucune adresse gardée :
 		// la clé du jour est recalculée ici, comme à chaque requête.
 		if creee {
@@ -665,21 +669,6 @@ func (l *Limiter) DayLeft(ip netip.Addr, tier int) int64 {
 	}
 	m64, m48, max64, max48 := l.octets(upload{tier: tier})
 	return max(0, min(max64-m64[k64]-m64[o64], max48-m48[k48]-m48[o48]))
-}
-
-// CreationsLeft : partages gratuits que la connexion de ip peut encore créer aujourd'hui (jour de Paris) :
-// le plus petit reste entre CreatesPer64 (connexion) et CreatesPer48 (réseau), veille comprise
-// comme dans begin (« Mes capacités », D42-82). Lecture seule.
-func (l *Limiter) CreationsLeft(ip netip.Addr) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, k48 := l.keyLocked(ip)
-	var o64, o48 string
-	if l.prev != nil {
-		o64, o48 = keys(l.prev, ip)
-	}
-	return max(0, min(CreatesPer64-l.count64[k64]-l.count64[o64], CreatesPer48-l.count48[k48]-l.count48[o48]))
 }
 
 // Reserve porte la réservation de l'envoi id à bytes (grow d'un brouillon, spec §41.14) :

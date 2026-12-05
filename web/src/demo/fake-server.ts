@@ -101,7 +101,7 @@ export type FakeServerOpts = {
   now?: () => number;
   /** Durée d'une surveillance tenue (tests). 25 s par défaut. */
   watchHoldMs?: number;
-  /** Octets que la connexion peut encore réserver aujourd'hui (day_left), 6 Gio par défaut. */
+  /** Octets que la connexion peut encore réserver aujourd'hui (day_left), 4 Gio par défaut (D42-104, limits.BytesPer64). */
   dayLeftBytes?: number;
   /** Débit simulé des segments (envoi et lecture), en octets par seconde. 20 Mo/s par défaut. */
   rateBytesPerS?: number;
@@ -465,7 +465,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
       expiresAt: 0,
       purgeAt: 0,
     });
-    return json(201, { upload_token: issue("upload", id, 0, now() + UPLOAD_WINDOW_S), segments: segs, day_left: opts.dayLeftBytes ?? 6 * 1073741824 });
+    return json(201, { upload_token: issue("upload", id, 0, now() + UPLOAD_WINDOW_S), segments: segs, day_left: opts.dayLeftBytes ?? 4 * 1073741824 });
   }
 
   async function putSegment(req: Request, nStr: string): Promise<Response> {

@@ -228,23 +228,6 @@ export async function dayLeft(c: Ctx): Promise<number | null> {
   }
 }
 
-/**
- * GET /api/shares/day-left, en entier (D42-82, « Mes capacités ») : octets du jour et partages
- * gratuits encore possibles depuis cette connexion (`creations` null : serveur plus ancien) ;
- * null en cas d'échec. Aucune session envoyée : un nombre sur sa propre connexion.
- */
-export async function jourGratuit(c: Ctx): Promise<{ octets: number; creations: number | null } | null> {
-  try {
-    const o = await send(c, { method: "GET", path: "/api/shares/day-left" }, readJSON);
-    const v = o["day_left"];
-    const n = o["creations_left"];
-    if (!Number.isSafeInteger(v) || (v as number) < 0) return null;
-    return { octets: v as number, creations: Number.isSafeInteger(n) && (n as number) >= 0 ? (n as number) : null };
-  } catch {
-    return null;
-  }
-}
-
 export async function captcha(c: Ctx): Promise<Captcha> {
   const { o, date } = await send(c, { method: "GET", path: "/api/captcha", retry: true }, async (r) => ({
     o: await readJSON(r),

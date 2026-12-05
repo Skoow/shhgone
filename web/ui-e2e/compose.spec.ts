@@ -274,10 +274,10 @@ test.describe("fr-FR", () => {
     const cur = page.locator("[data-current-offer]").filter({ visible: true });
     await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Gratuit$/);
     await expect(cur.locator(".lim")).toHaveText("2\u202fGo · 24\u202fh · 10\u202fouvertures");
-    // D42-89 : petit cadran de ce qui reste (partages du jour de cette connexion).
+    // D42-89, D42-104 : petit cadran de ce qui reste (Go du jour de cette connexion).
     const m = cur.locator("[data-envoi-cadran=partages] [role=meter]");
-    await expect(m).toHaveAttribute("aria-valuemax", "3");
-    await expect(m).toHaveAttribute("aria-valuetext", /^Partages du jour\u202f: encore \d sur 3\. De nouveau à /u);
+    await expect(m).toHaveAttribute("aria-valuemax", "4");
+    await expect(m).toHaveAttribute("aria-valuetext", /^Go du jour\u202f: encore [\d,]+\u202fGo sur 4\u202fGo\. De nouveau\sà /u);
     await expect(page.locator("[data-offer-strip], [data-locked], [data-paid-space]")).toHaveCount(0);
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
     const want = createHash("sha256").update(readFileSync(f("contrat.pdf"))).digest("hex");

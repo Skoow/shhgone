@@ -30,11 +30,13 @@ export const NAME_MAX = 120;
 /** Nom du partage : longueur maximale en points de code après nettoyage, celle du
  *  moteur (manifest::TITLE_MAX, prouvée par engine/vectors/v2-titre.json). */
 export const TITLE_MAX = 80;
-/** Partages gratuits créés par jour et par connexion (spec §24 ; limits.CreatesPer64 du serveur). */
-export const CREATES_PER_DAY = 3;
-/** Même plafond pour tout un réseau (limits.CreatesPer48 du serveur : bloc IPv6 /48). Le serveur
- *  ne dit pas lequel des deux a refusé : le message cite les deux. */
-export const CREATES_PER_DAY_NETWORK = 10;
+/** Volume gratuit du jour, en Go (Gio), par connexion (D42-104 du 5 décembre : 4 Go par jour au
+ *  lieu de 3 partages par jour ; limits.BytesPer64 du serveur), remis à zéro à minuit à Paris.
+ *  Plus aucun nombre de partages par jour. */
+export const GO_PAR_JOUR = 4;
+/** Même plafond pour tout un réseau (limits.BytesPer48 du serveur : bloc IPv6 /48, 12 Go). Le
+ *  serveur ne dit pas lequel des deux a refusé : le message cite les deux. */
+export const GO_PAR_JOUR_RESEAU = 12;
 /** Envois en préparation (non finalisés) à la fois par connexion (spec §29.5 ; limits.PendingPer64). */
 export const PENDING_MAX = 2;
 
@@ -72,6 +74,10 @@ export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; place
   pro: { ouverts: 10, places: 20 },
 };
 
+/** Durée d'un salon, en heures, la même pour toutes les offres (plus longue de DUREES, salon/creation.ts,
+ *  comparée par limits.test.ts ; la nouvelle durée de Plus et Pro n'est qu'une mention à part). */
+export const SALON_HEURES = 24;
+
 /** Appel gratuit d'un salon (D42-66, D42-91) : minutes par appel, puis minutes d'attente avant le
  *  suivant dans le même salon (salon.AppelGratuitDuree et salon.AttenteGratuite du serveur,
  *  comparés par limits.test.ts). Plus et Pro : sans limite. */
@@ -91,21 +97,9 @@ export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly 
 }
 
 /**
- * Durées maximales de capture dans l'interface (caméra et micro maison), en secondes, par
- * formule. Plafonds techniques : l'enregistrement vit
- * en mémoire jusqu'au chiffrement (vidéo à VIDEO_BPS : 5 min ≈ 94 Mo, 30 min ≈ 560 Mo).
+ * Durées maximales de capture dans l'interface (caméra et micro maison), en secondes : les mêmes
+ * pour toutes les offres (D42-104 du 5 décembre ; avant : Plus 15 min et 2 h, Pro 30 min et 2 h,
+ * jamais appliqués). Plafonds techniques : l'enregistrement vit en mémoire jusqu'au chiffrement
+ * (vidéo à VIDEO_BPS : 5 min ≈ 94 Mo).
  */
-export type CaptureTier = "free" | PaidTier;
-export const CAPTURE_MAX_S: Readonly<Record<CaptureTier, { video: number; voice: number }>> = {
-  free: { video: 5 * 60, voice: 30 * 60 },
-  plus: { video: 15 * 60, voice: 2 * 3600 },
-  pro: { video: 30 * 60, voice: 2 * 3600 },
-};
-/** Formule en vigueur : aucune offre payante n'est active, seule la limite gratuite s'applique. */
-export const CAPTURE_TIER: CaptureTier = "free";
-/**
- * « Avec Plus : jusqu'à … » sous l'enregistrement : jamais tant que la capture applique la limite
- * gratuite à tous (CAPTURE_TIER) : ce serait promettre ce qui n'est pas codé (relecture du
- * 30 novembre). À passer à vrai le jour où la formule du pass fixe la durée.
- */
-export const CAPTURE_UPSELL: boolean = false;
+export const CAPTURE_MAX_S: Readonly<{ video: number; voice: number }> = { video: 5 * 60, voice: 30 * 60 };

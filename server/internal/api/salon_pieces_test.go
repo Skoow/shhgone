@@ -382,13 +382,16 @@ func TestOnzePieces(t *testing.T) {
 		e.envoyerPiece(t, j[0], 1)
 	}
 	addr := netip.MustParseAddr("203.0.113.7")
-	for i := range limits.CreatesPer64 {
-		id := share.NewID()
-		if _, err := e.srv.lim.BeginUpload(addr, id, 0); err != nil {
-			t.Fatal("création de partage", i+1, "refusée :", err)
-		}
-		e.srv.lim.FinishUpload(id, addr)
+	// D42-104 : le volume gratuit du jour moins les 11 pièces d'un morceau (rien de compté pour
+	// des pièces de palier 1) reste entier pour les partages.
+	if got := e.srv.lim.DayLeft(addr, 0); got != limits.BytesPer64 {
+		t.Fatal("volume du jour entamé par les pièces :", got)
 	}
+	id := share.NewID()
+	if _, err := e.srv.lim.BeginUpload(addr, id, limits.BytesPer64); err != nil {
+		t.Fatal("création de partage refusée :", err)
+	}
+	e.srv.lim.FinishUpload(id, addr)
 	// Le reste de l'heure directement (60 requêtes par minute et par connexion).
 	jeton, _ := enc.DecodeString(j[0])
 	mb, err := m.Membre(jeton)

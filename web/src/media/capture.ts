@@ -2,7 +2,7 @@
 // <canvas> (aucune métadonnée EXIF ni position par construction), vidéo et vocal par
 // MediaRecorder. Tout reste en mémoire : rien n'est écrit sur l'appareil ni envoyé tel quel.
 // Les pistes sont arrêtées dès qu'on n'en a plus besoin (stopStream). Aucun appel réseau.
-import { CAPTURE_MAX_S, CAPTURE_TIER, type CaptureTier } from "../limits";
+import { CAPTURE_MAX_S } from "../limits";
 
 export type CaptureMode = "photo" | "video" | "voice";
 export type Facing = "user" | "environment";
@@ -17,9 +17,9 @@ export const VIDEO_BPS = 2_500_000;
 /** Débit des vocaux : meilleure qualité utile (Opus et AAC transparents pour la voix) ; ≈ 0,96 Mo par minute, ≈ 29 Mo pour 30 min. */
 export const VOICE_BPS = 128_000;
 
-/** Durée maximale d'enregistrement en ms (limits.ts : formule en vigueur par défaut). */
-export function limitMs(mode: "video" | "voice", tier: CaptureTier = CAPTURE_TIER): number {
-  return CAPTURE_MAX_S[tier][mode] * 1000;
+/** Durée maximale d'enregistrement en ms (limits.ts : la même pour toutes les offres, D42-104). */
+export function limitMs(mode: "video" | "voice"): number {
+  return CAPTURE_MAX_S[mode] * 1000;
 }
 
 /** Minuteur : « 4:12 », « 30:00 », « 1:02:05 » (secondes entières, arrondi vers le bas). */

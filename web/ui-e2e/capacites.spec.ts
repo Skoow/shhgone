@@ -37,17 +37,17 @@ async function capture(l: Locator, nom: string): Promise<void> {
   await captureOf(l, { path: `${SHOTS}${nom}-390.png` });
 }
 
-test("Gratuit : deux cadrans (partages du jour, salons ouverts), pastilles, comparatif replié ; page d'envoi et page Salons ; captures", async ({ page, shh }) => {
+test("Gratuit : deux cadrans (Go du jour, D42-104, salons ouverts), pastilles, comparatif replié ; page d'envoi et page Salons ; captures", async ({ page, shh }) => {
   await inscrireVite(page, shh.origin, false);
   const jour: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/shares/day-left" && jour.push(JSON.stringify(r.headers()))));
   await allerSansRecharger(page, "/account");
   await expect(page.locator("[data-capacites]")).toHaveAttribute("data-capacites", "free");
   await expect(page.locator("[data-capacites] [data-cadran]")).toHaveCount(2);
-  await expect(centre(page, "partages")).toHaveText("3");
-  await expect(meter(page, "partages")).toHaveAttribute("aria-valuenow", "3");
-  await expect(meter(page, "partages")).toHaveAttribute("aria-valuemax", "3");
-  await expect(cadran(page, "partages").locator(".det").first()).toHaveText(/^0\sutilisé sur 3$/u);
+  await expect(centre(page, "partages")).toHaveText("4");
+  await expect(meter(page, "partages")).toHaveAttribute("aria-valuenow", "4");
+  await expect(meter(page, "partages")).toHaveAttribute("aria-valuemax", "4");
+  await expect(cadran(page, "partages").locator(".det").first()).toHaveText(/^0\sGo utilisés sur 4\sGo$/u);
   await expect(centre(page, "salons")).toHaveText("1");
   await expect(cadran(page, "salons").locator(".det")).toHaveText(/^0\souvert sur 1$/u);
   await expect(cadran(page, "salons")).toHaveAttribute("data-niveau", "normal");
@@ -70,8 +70,8 @@ test("Gratuit : deux cadrans (partages du jour, salons ouverts), pastilles, comp
   await allerSansRecharger(page, "/send");
   const offre = page.locator("[data-current-offer]").filter({ visible: true });
   const mEnvoi = offre.locator("[data-envoi-cadran=partages]").getByRole("meter");
-  await expect(mEnvoi).toHaveAttribute("aria-valuenow", "3");
-  await expect(mEnvoi).toHaveAttribute("aria-valuetext", /^Partages du jour : encore 3 sur 3\. De nouveau à /u);
+  await expect(mEnvoi).toHaveAttribute("aria-valuenow", "4");
+  await expect(mEnvoi).toHaveAttribute("aria-valuetext", /^Go du jour\s:\sencore 4\sGo sur 4\sGo\. De nouveau\sà /u);
   await expect(offre.locator(".lim")).toHaveText("2 Go · 24 h · 10 ouvertures");
   expect(await axe(page)).toEqual([]);
   await capture(offre, "envoi-cadran");

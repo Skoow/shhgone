@@ -215,8 +215,8 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   for (const x of ["plus", "pro"]) await expect(co.locator(`[data-tier="${x}"] [data-soon]`)).toHaveText("Bient\u00f4t");
   // Appels : inclus dans Plus et Pro, réservés à ces offres ; plus de « bientôt ».
   for (const x of ["plus", "pro"]) await expect(co.locator(`td[data-calls="${x}"]`)).toHaveText("Sans limite"); // appels gratuits limités à 2 min (D42-66)
-  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par appel, puis 30\u202fmin d'attente");
-  await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels audio et vidéo");
+  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par appel"); // D42-104
+  await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels");
   expect(lectures).toEqual([shh.origin + "/api/payment"]);
   // Trois offres, une carte chacune ; le détail est dans le comparatif aligné, pas dans les cartes.
   await expect(co.locator("[data-tier]")).toHaveCount(3);

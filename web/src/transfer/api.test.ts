@@ -376,20 +376,20 @@ describe("D42-97 : Go payés par tranches de 10 Mo envoyées", () => {
   });
 });
 
-describe("D42-82 : reste gratuit du jour (Mes capacités)", () => {
-  it("jourGratuit : octets et partages ; creations_left absent ou invalide → null ; échec → null ; aucune session envoyée", async () => {
-    const { jourGratuit } = await import("./api");
+describe("D42-82, D42-104 : Go gratuits du jour (Mes capacités)", () => {
+  it("dayLeft : octets du jour ; invalide → null ; échec → null ; aucune session envoyée", async () => {
+    const { dayLeft } = await import("./api");
     const rep = (o: unknown, s = 200) => vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response(JSON.stringify(o), { status: s }));
-    let f = rep({ day_left: 5, creations_left: 2 });
-    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ octets: 5, creations: 2 });
+    let f = rep({ day_left: 5 });
+    expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBe(5);
     expect(JSON.stringify([...new Request(f.mock.calls[0]![0], f.mock.calls[0]![1]).headers]).toLowerCase()).not.toContain("session");
-    for (const o of [{ day_left: 5 }, { day_left: 5, creations_left: -1 }, { day_left: 5, creations_left: "2" }]) {
+    for (const o of [{ day_left: -1 }, { day_left: "5" }, { day_left: 1.5 }, {}]) {
       f = rep(o);
-      expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ octets: 5, creations: null });
+      expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
     }
-    f = rep({ day_left: -1, creations_left: 2 });
-    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
     f = rep({ error: "x" }, 404);
-    expect(await jourGratuit(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
+    expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
+    // Plus de nombre de partages du jour (D42-104) : jourGratuit retiré.
+    expect(Object.keys(await import("./api"))).not.toContain("jourGratuit");
   });
 });

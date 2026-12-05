@@ -55,16 +55,15 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
 }
 
-// dayLeft : GET /api/shares/day-left → {"day_left": n, "creations_left": c} : octets utiles
-// que la connexion de l'appelant peut encore réserver aujourd'hui (jour de Paris) en gratuit (D42-37, dit
-// avant l'ajout des fichiers) et partages gratuits qu'elle peut encore créer (D42-82, « Mes
-// capacités »). Des nombres sur sa propre connexion, rien de personnel ; aucune écriture.
+// dayLeft : GET /api/shares/day-left → {"day_left": n} : octets utiles que la connexion de
+// l'appelant peut encore réserver aujourd'hui (jour de Paris) en gratuit (D42-37, dit avant
+// l'ajout des fichiers ; D42-104 : le seul quota gratuit du jour, « Go du jour » de « Mes
+// capacités »). Un nombre sur sa propre connexion, rien de personnel ; aucune écriture.
+// creations_left (D42-82) est retiré avec le nombre de partages par jour (D42-104).
 func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {
-	ip := ipOf(r)
 	writeJSON(w, http.StatusOK, struct {
-		DayLeft       int64 `json:"day_left"`
-		CreationsLeft int   `json:"creations_left"`
-	}{s.lim.DayLeft(ip, 0), s.lim.CreationsLeft(ip)})
+		DayLeft int64 `json:"day_left"`
+	}{s.lim.DayLeft(ipOf(r), 0)})
 }
 
 // antiRobot vérifie la preuve anti-robot d'une création (partage ou salon) et consomme le

@@ -10,6 +10,8 @@
 #   SHH_STORAGE_MAX  plafond de stockage en octets (défaut : 200 Gio, spec §24)
 #   SHH_SHARE_EGRESS_MAX  octets servis au plus par un partage, toutes ouvertures confondues
 #                    (défaut : 250 Gio, au moins 32 Gio ; README §11)
+#   SHH_GRATUIT_PART part du stockage que les partages gratuits peuvent occuper ensemble, en
+#                    pour cent (défaut : 50, de 10 à 90 ; D42-104, README §11)
 #   SHH_UPLOADS_MAX, SHH_DOWNLOADS_MAX, SHH_WATCH_MAX, SHH_WS_MAX, SHH_DISK_OPS_MAX : capacité
 #                    (défaut : calculée d'après GOMEMLIMIT et nofile, README §11)
 #   SHH_SALONS_MAX   salons vivants au plus (défaut : 1 000, ramené à ce que la mémoire porte,
@@ -85,6 +87,7 @@ services:
       SHH_TRUSTED_PROXY: 172.30.53.1/32
       SHH_STORAGE_MAX: ${SHH_STORAGE_MAX:-214748364800}
       SHH_SHARE_EGRESS_MAX: ${SHH_SHARE_EGRESS_MAX:-}
+      SHH_GRATUIT_PART: ${SHH_GRATUIT_PART:-50}
       # Salon (spec §39) : ACTIVÉ et OUVERT AU PUBLIC dès le premier déploiement (le compte
       # l'exige). Risque assumé : ouvert sans l'avis du juriste sur l'hébergement des
       # conversations (Q-SAL8, §39.7). Le couper : "0" ici.

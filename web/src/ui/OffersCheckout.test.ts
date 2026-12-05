@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // Page Offres (lot 2 de l'audit de design) : cartes courtes (prix, ligne-clé), comparatif aligné
-// qui porte le détail (chiffres lus dans PAID et limits.ts, aucune durée de vidéo par offre tant que
-// la capture n'applique que la limite gratuite), panneau de paiement (récapitulatif seulement une
+// qui porte le détail (chiffres lus dans PAID et limits.ts ; D42-104 : prix et 5 lignes, la durée de
+// capture est la même pour toutes les offres), panneau de paiement (récapitulatif seulement une
 // fois l'offre choisie, bouton inactif sans choix), questions en deux colonnes. Paiement fermé ici
 // (aucun serveur) : rien n'est demandé.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatBytes } from "../i18n/format";
 import { setLang } from "../i18n/i18n.svelte";
-import { CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID } from "../limits";
+import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS } from "../limits";
 import OffersCheckout from "./OffersCheckout.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -38,23 +38,26 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(document.querySelector("[data-tier] [data-calls]")).toBeNull();
   });
 
-  it("comparatif : colonnes Gratuit, Plus, Pro ; chiffres de limits.ts ; pas de durée de vidéo par offre", () => {
+  it("comparatif (D42-104) : prix puis 5 lignes, colonnes Gratuit, Plus, Pro ; chiffres de limits.ts ; « Pour tous » dessous", () => {
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
-    const rows = [...document.querySelectorAll(".cmp tbody tr:not(.grp)")].map((r) => [...r.children].map((c) => n(c.textContent)));
+    const rows = [...document.querySelectorAll(".cmp tbody tr")].map((r) => [...r.children].map((c) => n(c.textContent)));
+    const eur = (v: number) => n(new Intl.NumberFormat("fr", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v));
     expect(rows).toEqual([
+      ["Prix", "Gratuit", `${eur(PAID.plus.month)} pour 1 mois`, `${eur(PAID.pro.month)} pour 1 mois`],
       ["Taille par partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
-      ["Durée au plus", "24 h", "3 jours", "7 jours"],
-      ["Inclus", `${CREATES_PER_DAY} partages par jour`, `${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois} Go par mois`], // D42-81 : Go par mois
-      ["Ouvertures au plus", ...Array(3).fill(String(MAX_OPENS))], // D42-90 : 10 pour toutes, une seule mention
-      ["Salons ouverts à la fois", "1", "5", "10"], // D42-87
-      ["Places par salon", "4", "10", "10"],
-      ["Appels audio et vidéo", "2 min par appel, puis 30 min d'attente", "Sans limite", "Sans limite"], // D42-66 : 2 min gratuites, sans limite payant
-      ["Nouvelle durée pour un salon", "Non inclus", "Inclus", "Inclus"], // D42-64 (« renouveler » : jamais sur cette page, D42-44)
-      ["Chiffrement de bout en bout", "Identique", "Identique", "Identique"],
+      ["Durée d'un partage", "24 h", "3 jours", "7 jours"],
+      ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois} Go par mois`], // D42-104 : Go par jour en gratuit
+      ["Salons ouverts à la fois", ...[SALONS.free, SALONS.plus, SALONS.pro].map((s) => String(s.ouverts))], // D42-87
+      ["Appels", `${APPEL_GRATUIT_MIN} min par appel`, "Sans limite", "Sans limite"], // D42-66, D42-91
     ]);
     expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);
-    expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée/iu);
+    expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée|ouvertures|Identique/iu);
+    // Ce qui est le même pour tous : une phrase sous le tableau ; nouvelle durée d'un salon en petite mention.
+    expect(n(document.querySelector("[data-offers-all]")!.textContent)).toBe(
+      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures, ${MAX_ITEMS} éléments, salons de ${SALONS.free.places} places pendant ${SALON_HEURES} h.`),
+    );
+    expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à un salon.");
   });
 
   it("panneau : récapitulatif après le choix seulement, bouton inactif ; sans questions fréquentes", () => {

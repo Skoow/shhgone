@@ -19,6 +19,10 @@ type Config struct {
 	DataDir         string // SHH_DATA_DIR : chemin absolu
 	Listen          string // SHH_LISTEN : boucle locale, sauf derrière un proxy déclaré
 	StorageMaxBytes int64
+	// GratuitPart (SHH_GRATUIT_PART, pour cent, 10 à 90 ; défaut 50) : part de StorageMaxBytes
+	// que les partages gratuits peuvent occuper ensemble (D42-104) ; au-delà, une création
+	// gratuite est refusée (503 gratuit_sature) et le payant reste servi.
+	GratuitPart int
 	// ShareEgressMax (SHH_SHARE_EGRESS_MAX, octets, au moins 32 Gio) : octets servis au plus
 	// par un partage, toutes ouvertures confondues ; 0 (absent) : share.DefaultEgressMax
 	// (250 Gio).
@@ -107,6 +111,9 @@ type Config struct {
 // même valeur vérifiée par TestFromEnvShareEgressMax (config ne dépend d'aucun autre paquet).
 const minShareEgress int64 = 32 << 30
 
+// GratuitPartDefaut : part du stockage ouverte aux partages gratuits, en pour cent (D42-104).
+const GratuitPartDefaut = 50
+
 func FromEnv() (Config, error) {
 	c := Config{
 		Listen:          "127.0.0.1:8080",
@@ -128,6 +135,14 @@ func FromEnv() (Config, error) {
 			return Config{}, fmt.Errorf("SHH_STORAGE_MAX invalide: %q", v)
 		}
 		c.StorageMaxBytes = n
+	}
+	c.GratuitPart = GratuitPartDefaut
+	if v := os.Getenv("SHH_GRATUIT_PART"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || !digits(v) || v[0] == '0' || n < 10 || n > 90 {
+			return Config{}, fmt.Errorf("SHH_GRATUIT_PART invalide (pour cent, entier de 10 à 90): %q", v)
+		}
+		c.GratuitPart = n
 	}
 	if v := os.Getenv("SHH_SHARE_EGRESS_MAX"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)

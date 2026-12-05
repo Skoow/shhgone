@@ -57,22 +57,27 @@ func TestKeyPseudonymous(t *testing.T) {
 	}
 }
 
-func TestCreatesPerDay(t *testing.T) {
-	if CreatesPer64 != 3 || CreatesPer48 != 10 {
-		t.Fatal(CreatesPer64, CreatesPer48)
+// D42-104 (5 décembre) : plus de nombre de partages gratuits par jour ; seul le volume du jour
+// (BytesPer64 par connexion, BytesPer48 par /48) borne, jusqu'à minuit à Paris.
+func TestFreeVolumeNoCount(t *testing.T) {
+	if BytesPer64 != 4<<30 || BytesPer48 != 12<<30 {
+		t.Fatal(BytesPer64, BytesPer48)
 	}
 	now := t0
 	l := newLim(&now)
-	for i := 0; i < CreatesPer64; i++ {
-		// Deux adresses du même /64 partagent le compteur.
+	for i := 0; i < 20; i++ {
+		// Deux adresses du même /64 partagent le compteur ; 20 petits partages passent.
 		addr := ip(fmt.Sprintf("2001:db8:0:1::%x", i+1))
 		if ok, _ := l.AllowCreate(addr, 1); !ok {
 			t.Fatalf("création %d refusée", i+1)
 		}
 	}
+	if ok, _ := l.AllowCreate(ip("2001:db8:0:1::ab"), BytesPer64-20); !ok {
+		t.Fatal("reste du volume du jour refusé")
+	}
 	ok, ra := l.AllowCreate(ip("2001:db8:0:1::abcd"), 1)
 	if ok || ra <= 0 {
-		t.Fatalf("création %d : ok=%v retryAfter=%v", CreatesPer64+1, ok, ra)
+		t.Fatalf("volume du jour dépassé : ok=%v retryAfter=%v", ok, ra)
 	}
 	want := time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu).Sub(t0)
 	if ra != want {
@@ -87,12 +92,12 @@ func TestCreatesPerDay(t *testing.T) {
 func TestIPv4MappedSharesCounter(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	for i := 0; i < CreatesPer64; i++ {
+	for i := 0; i < 4; i++ {
 		a := "1.2.3.4"
 		if i%2 == 1 {
 			a = "::ffff:1.2.3.4"
 		}
-		if ok, _ := l.AllowCreate(ip(a), 1); !ok {
+		if ok, _ := l.AllowCreate(ip(a), BytesPer64/4); !ok {
 			t.Fatalf("création %d refusée", i+1)
 		}
 	}
@@ -104,47 +109,28 @@ func TestIPv4MappedSharesCounter(t *testing.T) {
 	}
 }
 
-func TestCreatesPer48(t *testing.T) {
-	now := t0
-	l := newLim(&now)
-	for i := 0; i < CreatesPer48; i++ {
-		if ok, _ := l.AllowCreate(ip(fmt.Sprintf("2001:db8:7:%x::1", i)), 1); !ok {
-			t.Fatalf("création %d refusée", i+1)
-		}
-	}
-	ok, ra := l.AllowCreate(ip("2001:db8:7:ff::1"), 1)
-	if ok || ra <= 0 {
-		t.Fatalf("création %d du /48 : ok=%v retryAfter=%v", CreatesPer48+1, ok, ra)
-	}
-	if ok, _ := l.AllowCreate(ip("2001:db8:8::1"), 1); !ok {
-		t.Fatal("autre /48 refusé")
-	}
-}
-
 func TestBytesPerDay(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	// Spec §24, §41.2 : 6 Gio utiles par jour et par connexion (trois liens de 2 Gio).
-	if BytesPer64 != 6<<30 {
-		t.Fatal("BytesPer64", BytesPer64)
-	}
-	for i := 0; i < 3; i++ {
+	// D42-104 : 4 Gio utiles par jour et par connexion (deux partages de 2 Gio).
+	for i := 0; i < 2; i++ {
 		if ok, _ := l.AllowCreate(ip("1.2.3.4"), 32768*65536); !ok {
 			t.Fatalf("envoi %d refusé", i+1)
 		}
 	}
 	if ok, ra := l.AllowCreate(ip("1.2.3.4"), 32768*65536); ok || ra <= 0 {
-		t.Fatalf("4ᵉ partage de 2 Gio : ok=%v retryAfter=%v", ok, ra)
+		t.Fatalf("3ᵉ partage de 2 Gio : ok=%v retryAfter=%v", ok, ra)
 	}
-	// Deux partages de 3 Gio, puis 1 Gio : refusé par les octets, pas par le nombre.
+	// Un partage de 3 Gio, puis 2 Gio : refusé par les octets.
 	l2 := newLim(&now)
-	for i := 0; i < 2; i++ {
-		if ok, _ := l2.AllowCreate(ip("5.6.7.8"), 3<<30); !ok {
-			t.Fatalf("partage de 3 Gio %d refusé", i+1)
-		}
+	if ok, _ := l2.AllowCreate(ip("5.6.7.8"), 3<<30); !ok {
+		t.Fatal("partage de 3 Gio refusé")
 	}
-	if ok, _ := l2.AllowCreate(ip("5.6.7.8"), 1<<30); ok {
-		t.Fatal("partage au-delà de 6 Gio accepté")
+	if ok, _ := l2.AllowCreate(ip("5.6.7.8"), 2<<30); ok {
+		t.Fatal("partage au-delà de 4 Gio accepté")
+	}
+	if ok, _ := l2.AllowCreate(ip("5.6.7.8"), 1<<30); !ok {
+		t.Fatal("dernier Gio du jour refusé")
 	}
 }
 
@@ -152,7 +138,7 @@ func TestRefusalDoesNotCount(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64+1); ok {
-		t.Fatal("6 Gio + 1 octet accepté")
+		t.Fatal("4 Gio + 1 octet accepté")
 	}
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), -1); ok {
 		t.Fatal("taille négative acceptée")
@@ -160,9 +146,9 @@ func TestRefusalDoesNotCount(t *testing.T) {
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1<<62); ok {
 		t.Fatal("taille énorme acceptée")
 	}
-	// Les refus n'ont rien consommé : toutes les créations et 6 Gio restent possibles.
-	for i := 0; i < CreatesPer64; i++ {
-		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64/CreatesPer64); !ok {
+	// Les refus n'ont rien consommé : les 4 Gio du jour restent possibles.
+	for i := 0; i < 4; i++ {
+		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64/4); !ok {
 			t.Fatalf("création %d refusée", i+1)
 		}
 	}
@@ -171,11 +157,11 @@ func TestRefusalDoesNotCount(t *testing.T) {
 func TestDailyReset(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	for i := 0; i < 10; i++ {
-		l.AllowCreate(ip("1.2.3.4"), 30<<20)
+	for i := 0; i < 4; i++ {
+		l.AllowCreate(ip("1.2.3.4"), BytesPer64/4)
 	}
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); ok {
-		t.Fatal("11e acceptée")
+		t.Fatal("octet de plus que le volume du jour accepté")
 	}
 	now = time.Date(2026, 11, 4, 23, 59, 59, 0, paris.Lieu)
 	if ok, ra := l.AllowCreate(ip("1.2.3.4"), 1); ok || ra != time.Second {
@@ -227,10 +213,8 @@ func TestResetChangementDHeure(t *testing.T) {
 	} {
 		now := c.debut
 		l := newLim(&now)
-		for i := range CreatesPer64 {
-			if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
-				t.Fatalf("%s : création %d refusée", c.nom, i+1)
-			}
+		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64); !ok {
+			t.Fatalf("%s : volume du jour refusé", c.nom)
 		}
 		if ok, ra := l.AllowCreate(ip("1.2.3.4"), 1); ok || ra != c.duree {
 			t.Fatalf("%s : à minuit, ok=%v retryAfter=%v, attendu %v", c.nom, ok, ra, c.duree)
@@ -281,7 +265,7 @@ func TestConcurrent(t *testing.T) {
 	done := make(chan bool, 50)
 	for i := 0; i < 50; i++ {
 		go func() {
-			ok, _ := l.AllowCreate(ip("1.2.3.4"), 1)
+			ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64/4)
 			l.AllowRequest(ip("1.2.3.4"))
 			done <- ok
 		}()
@@ -294,26 +278,27 @@ func TestConcurrent(t *testing.T) {
 	}
 	// En parallèle, une création peut être refusée parce que 2 envois de la même connexion
 	// sont déjà en cours (§29.5) : le nombre accepté dépend de l'ordonnancement. L'invariant
-	// est le plafond du jour : jamais plus de CreatesPer64, et exactement CreatesPer64 une fois
-	// les places libérées (le test exigeait 10 d'un coup et échouait selon la charge).
-	if n < 1 || n > CreatesPer64 {
-		t.Fatalf("%d créations acceptées en parallèle, attendu entre 1 et %d", n, CreatesPer64)
+	// est le volume du jour (D42-104) : jamais plus de 4 partages d'un quart de BytesPer64, et
+	// exactement 4 une fois les places libérées.
+	const parJour = 4
+	if n < 1 || n > parJour {
+		t.Fatalf("%d créations acceptées en parallèle, attendu entre 1 et %d", n, parJour)
 	}
 	for {
-		ok, _ := l.AllowCreate(ip("1.2.3.4"), 1)
+		ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64/4)
 		if !ok {
 			break
 		}
-		if n++; n > CreatesPer64 {
-			t.Fatalf("plafond du jour dépassé : %d créations", n)
+		if n++; n > parJour {
+			t.Fatalf("volume du jour dépassé : %d créations", n)
 		}
 	}
-	if n != CreatesPer64 {
-		t.Fatalf("%d créations au total, attendu %d", n, CreatesPer64)
+	if n != parJour {
+		t.Fatalf("%d créations au total, attendu %d", n, parJour)
 	}
 }
 
-// Anti-saturation : 12 Gio utiles par jour et par /48, en plus des 6 Gio par /64.
+// Anti-saturation : 12 Gio utiles par jour et par /48, en plus des 4 Gio par /64.
 func TestBytesPer48(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -413,21 +398,19 @@ func (l *Limiter) AllowCreate(ip netip.Addr, bytes int64) (bool, time.Duration) 
 // octets abandonnés débités à l'effacement (12 Gio par jour, puis 429).
 func TestUploadQuotas(t *testing.T) {
 	const gib = 1 << 30
-	t.Run("CreatesPer64 créations finalisées par jour, puis refus", func(t *testing.T) {
+	t.Run("volume du jour finalisé, puis refus jusqu'à minuit à Paris", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		for i := 0; i < CreatesPer64; i++ {
-			if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
-				t.Fatal(i)
-			}
+		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64); !ok {
+			t.Fatal("volume du jour refusé")
 		}
 		ra, err := l.BeginUpload(ip("1.2.3.4"), "x", 1)
 		if !errors.Is(err, ErrQuota) || ra != 14*time.Hour {
 			t.Fatal(ra, err)
 		}
 	})
-	t.Run("envoi abandonné ou annulé : ne compte pas dans les créations", func(t *testing.T) {
+	t.Run("envoi abandonné ou annulé sans octet reçu : sa réservation est rendue", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		for i := 0; i < 3*CreatesPer64; i++ {
+		for i := 0; i < 9; i++ {
 			id := fmt.Sprint("a", i)
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
 				t.Fatal(i, err)
@@ -438,7 +421,7 @@ func TestUploadQuotas(t *testing.T) {
 				l.CancelUpload(id)
 			}
 		}
-		if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
+		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64); !ok {
 			t.Fatal("quota consommé par des envois non finalisés")
 		}
 	})
@@ -481,9 +464,9 @@ func TestUploadQuotas(t *testing.T) {
 			t.Fatal("autre connexion touchée", err)
 		}
 	})
-	t.Run("trois partages de 2 Gio finalisés, le 4ᵉ refusé ; deux de 3 Gio, puis 1 Gio refusé (6 Gio par jour)", func(t *testing.T) {
+	t.Run("deux partages de 2 Gio finalisés, le 3ᵉ refusé ; un de 3 Gio, puis 2 Gio refusés (4 Gio par jour)", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		for i := 0; i < 3; i++ {
+		for i := 0; i < 2; i++ {
 			id := fmt.Sprint("b", i)
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 2*gib); err != nil {
 				t.Fatal(i, err)
@@ -491,26 +474,23 @@ func TestUploadQuotas(t *testing.T) {
 			l.FinishUpload(id, ip("1.2.3.4"))
 		}
 		if ra, err := l.BeginUpload(ip("1.2.3.4"), "b3", 2*gib); !errors.Is(err, ErrQuota) || ra <= 0 {
-			t.Fatal("4ᵉ partage de 2 Gio accepté", ra, err)
+			t.Fatal("3ᵉ partage de 2 Gio accepté", ra, err)
 		}
-		for i := 0; i < 2; i++ {
-			id := fmt.Sprint("c", i)
-			if _, err := l.BeginUpload(ip("5.6.7.8"), id, 3*gib); err != nil {
-				t.Fatal(i, err)
-			}
-			l.FinishUpload(id, ip("5.6.7.8"))
+		if _, err := l.BeginUpload(ip("5.6.7.8"), "c0", 3*gib); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := l.BeginUpload(ip("5.6.7.8"), "c2", gib); !errors.Is(err, ErrQuota) {
-			t.Fatal("partage au-delà de 6 Gio accepté", err)
+		l.FinishUpload("c0", ip("5.6.7.8"))
+		if _, err := l.BeginUpload(ip("5.6.7.8"), "c1", 2*gib); !errors.Is(err, ErrQuota) {
+			t.Fatal("partage au-delà de 4 Gio accepté", err)
 		}
 	})
-	t.Run("id déjà en cours : ErrDuplicate, compté comme une création (sonde), l'envoi existant intact", func(t *testing.T) {
+	t.Run("id déjà en cours : ErrDuplicate, ses octets comptés (sonde), l'envoi existant intact", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		if _, err := l.BeginUpload(ip("1.2.3.4"), "d", 1); err != nil {
 			t.Fatal(err)
 		}
-		for i := 0; i < CreatesPer64; i++ {
-			if _, err := l.BeginUpload(ip("5.6.7.8"), "d", 1); !errors.Is(err, ErrDuplicate) {
+		for i := 0; i < 4; i++ {
+			if _, err := l.BeginUpload(ip("5.6.7.8"), "d", BytesPer64/4); !errors.Is(err, ErrDuplicate) {
 				t.Fatal(i, err)
 			}
 		}
@@ -556,32 +536,34 @@ func TestMidnightCarriesInFlightUploads(t *testing.T) {
 	t.Run("octets d'un envoi en cours comptés le lendemain, Reserve et Receive aussi", func(t *testing.T) {
 		now := eve
 		l := newLim(&now)
-		if _, err := l.BeginUpload(ip("2001:db8:1:1::1"), "a", 2*gib); err != nil {
+		if _, err := l.BeginUpload(ip("2001:db8:1:1::1"), "a", gib); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := l.BeginUpload(ip("2001:db8:1:1::1"), "fini", 4*gib); err != nil {
+		if _, err := l.BeginUpload(ip("2001:db8:1:1::1"), "fini", 3*gib); err != nil {
 			t.Fatal(err)
 		}
 		l.FinishUpload("fini", ip("1.2.3.4")) // terminé la veille : oublié à minuit
 		now = now.Add(2 * time.Minute)
-		if _, err := l.Reserve("a", 4*gib); err != nil {
+		if _, err := l.Reserve("a", 3*gib); err != nil {
 			t.Fatal("grow d'un envoi de la veille", err)
 		}
-		if ra, err := l.BeginUpload(ip("2001:db8:1:1::2"), "b", 3*gib); !errors.Is(err, ErrQuota) || ra <= pendingRetry {
-			t.Fatal("4 Gio en cours depuis la veille + 3 Gio acceptés", ra, err)
+		if ra, err := l.BeginUpload(ip("2001:db8:1:1::2"), "b", 2*gib); !errors.Is(err, ErrQuota) || ra <= pendingRetry {
+			t.Fatal("3 Gio en cours depuis la veille + 2 Gio acceptés", ra, err)
 		}
-		// Même /48, autre /64 : le bloc compte aussi l'envoi de la veille (12 Gio par /48).
-		if _, err := l.BeginUpload(ip("2001:db8:1:2::1"), "c", 6*gib); err != nil {
-			t.Fatal(err)
+		// Même /48, autres /64 : le bloc compte aussi l'envoi de la veille (12 Gio par /48).
+		for i, id := range []string{"c", "e"} {
+			if _, err := l.BeginUpload(ip(fmt.Sprintf("2001:db8:1:%d::1", i+2)), id, 4*gib); err != nil {
+				t.Fatal(id, err)
+			}
+			l.FinishUpload(id, ip("1.2.3.4"))
 		}
-		l.FinishUpload("c", ip("1.2.3.4"))
-		if _, err := l.BeginUpload(ip("2001:db8:1:3::1"), "d", 3*gib); !errors.Is(err, ErrQuota) {
-			t.Fatal("/48 : 4 Gio de la veille + 6 Gio + 3 Gio acceptés", err)
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "d", 2*gib); !errors.Is(err, ErrQuota) {
+			t.Fatal("/48 : 3 Gio de la veille + 8 Gio + 2 Gio acceptés", err)
 		}
-		if _, err := l.BeginUpload(ip("2001:db8:1:1::2"), "b", 2*gib); err != nil {
-			t.Fatal("4 Gio en cours + 2 Gio refusés", err)
+		if _, err := l.BeginUpload(ip("2001:db8:1:1::2"), "b", gib); err != nil {
+			t.Fatal("3 Gio en cours + 1 Gio refusé", err)
 		}
-		if _, err := l.Receive("a", 6*gib); err != nil {
+		if _, err := l.Receive("a", 4*gib); err != nil {
 			t.Fatal(err)
 		}
 		// Le morceau du manifeste (64 Kio) n'est pas compté.
@@ -622,10 +604,10 @@ func TestMidnightCarriesInFlightUploads(t *testing.T) {
 		if l.count64[k64] != 1 || l.bytes64[k64] != 2*gib {
 			t.Fatal("envoi b non compté sous la clé du jour", l.count64[k64], l.bytes64[k64])
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 6*gib); !errors.Is(err, ErrQuota) {
-			t.Fatal("2 Gio finis aujourd'hui + 6 Gio acceptés", err)
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 3*gib); !errors.Is(err, ErrQuota) {
+			t.Fatal("2 Gio finis aujourd'hui + 3 Gio acceptés", err)
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 4*gib); err != nil {
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 2*gib); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -655,7 +637,7 @@ func TestMidnightCarriesInFlightUploads(t *testing.T) {
 			t.Fatal("envois de la veille oubliés trop tôt", err)
 		}
 		now = eve.Add(UploadLife)
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 6*gib); err != nil {
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "c", 4*gib); err != nil {
 			t.Fatal(err)
 		}
 		if l.prev != nil || len(l.uploads) != 1 || len(l.pend64) != 1 || len(l.bytes64) != 1 {
@@ -751,7 +733,7 @@ func TestReceivedBytesCount(t *testing.T) {
 	if _, err := l.BeginUpload(ip("1.2.3.4"), "a", 0); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 3; i++ {
 		if _, err := l.Receive("a", gib); err != nil {
 			t.Fatal(i, err)
 		}
@@ -764,7 +746,7 @@ func TestReceivedBytesCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ra, err := l.Receive("b", gib); !errors.Is(err, ErrQuota) || ra <= 0 {
-		t.Fatal("au-delà de 6 Gio reçus", ra, err)
+		t.Fatal("au-delà de 4 Gio reçus", ra, err)
 	}
 	// Envoi inconnu (fini, abandonné, plus vieux qu'UploadLife) : refusé, jamais gratuit
 	// (un jeton d'envoi finalisé lisait des Gio hors quota).
@@ -783,16 +765,16 @@ func TestReserveDebitsQuota(t *testing.T) {
 	if _, err := l.BeginUpload(ip("1.2.3.4"), "a", gib); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Reserve("a", 5*gib); err != nil {
+	if _, err := l.Reserve("a", 3*gib); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Receive("a", 4*gib); err != nil { // couverts par la réservation
+	if _, err := l.Receive("a", 2*gib); err != nil { // couverts par la réservation
 		t.Fatal(err)
 	}
-	if ra, err := l.Reserve("a", 7*gib); !errors.Is(err, ErrQuota) || ra <= 0 {
+	if ra, err := l.Reserve("a", 5*gib); !errors.Is(err, ErrQuota) || ra <= 0 {
 		t.Fatal("réservation au-delà du quota", err)
 	}
-	if _, err := l.Receive("a", 2*gib); err != nil { // 6 Gio reçus : +1 Gio
+	if _, err := l.Receive("a", 2*gib); err != nil { // 4 Gio reçus : +1 Gio
 		t.Fatal(err)
 	}
 	// Le morceau du manifeste n'est pas compté : 64 Kio de plus passent, pas au-delà.
@@ -807,14 +789,14 @@ func TestReserveDebitsQuota(t *testing.T) {
 	if _, err := l.BeginUpload(ip("5.6.7.8"), "c", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Reserve("c", 6*gib); err != nil {
+	if _, err := l.Reserve("c", 4*gib); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.Receive("c", gib); err != nil {
 		t.Fatal(err)
 	}
 	l.AbandonUpload("c")
-	if _, err := l.BeginUpload(ip("5.6.7.8"), "d", 5*gib); err != nil {
+	if _, err := l.BeginUpload(ip("5.6.7.8"), "d", 3*gib); err != nil {
 		t.Fatal("réservation non remplie non rendue", err)
 	}
 }
@@ -850,17 +832,16 @@ func TestMidnightFinishedUploadCountsToday(t *testing.T) {
 			l.FinishUpload(id, a)
 		}
 	}
-	if got != 1 {
-		t.Fatalf("partages de 2 Gio acceptés après 4 Gio reportés : %d, attendu 1 (6 Gio par jour)", got)
+	if got != 0 {
+		t.Fatalf("partages de 2 Gio acceptés après 4 Gio reportés : %d, attendu 0 (4 Gio par jour)", got)
 	}
-	// Créations reportées aussi : 2 reportées + 1 = 3 ; il en reste 7.
-	for i := 0; i < CreatesPer64-3; i++ {
-		if ok, _ := l.AllowCreate(a, 0); !ok {
-			t.Fatal("création", i)
-		}
-	}
-	if ok, _ := l.AllowCreate(a, 0); ok {
-		t.Fatal("créations reportées non comptées")
+	// Créations reportées aussi, sous la clé du jour (Newcomer, DistinctCreators).
+	k64, _ := l.Key(a)
+	l.mu.Lock()
+	n := l.count64[k64]
+	l.mu.Unlock()
+	if n != 2 {
+		t.Fatal("créations reportées non comptées", n)
 	}
 }
 
@@ -871,13 +852,13 @@ func TestMidnightFinishNoDoubleCount(t *testing.T) {
 	l := newLim(&now)
 	a := ip("1.2.3.4")
 	for _, id := range []string{"a", "b"} {
-		if _, err := l.BeginUpload(a, id, 2<<30); err != nil {
+		if _, err := l.BeginUpload(a, id, 1<<30); err != nil {
 			t.Fatal(err)
 		}
 	}
 	now = now.Add(2 * time.Minute)
 	l.FinishUpload("a", a)
-	// Comptés : a (2 Gio, jour) + b (2 Gio, veille) = 4 Gio ; 2 Gio restent.
+	// Comptés : a (1 Gio, jour) + b (1 Gio, veille) = 2 Gio ; 2 Gio restent.
 	if _, err := l.BeginUpload(a, "c", 2<<30); err != nil {
 		t.Fatal("double compte de l'envoi fini", err)
 	}
@@ -887,16 +868,16 @@ func TestMidnightFinishNoDoubleCount(t *testing.T) {
 }
 
 // Un partage plein (palier de 32 769 morceaux) envoie le morceau du manifeste en
-// plus de ses 2 Gio de données : il n'est pas compté, et trois partages pleins tiennent dans
-// les 6 Gio du jour (spec §24, §41.2).
-func TestFullBucketThreePerDay(t *testing.T) {
+// plus de ses 2 Gio de données : il n'est pas compté, et deux partages pleins tiennent dans
+// les 4 Gio du jour (D42-104).
+func TestFullBucketTwoPerDay(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	a := ip("1.2.3.5")
 	const bucket = 32769
 	content := int64(bucket-1) * 65536
 	payload := int64(bucket) * 65536 // morceaux reçus, manifeste compris, en données utiles
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		id := fmt.Sprint("x", i)
 		if _, err := l.BeginUpload(a, id, content); err != nil {
 			t.Fatal(i, err)
@@ -906,8 +887,8 @@ func TestFullBucketThreePerDay(t *testing.T) {
 		}
 		l.FinishUpload(id, a)
 	}
-	if _, err := l.BeginUpload(a, "x3", 1); !errors.Is(err, ErrQuota) {
-		t.Fatal("4ᵉ partage accepté", err)
+	if _, err := l.BeginUpload(a, "x2", 1); !errors.Is(err, ErrQuota) {
+		t.Fatal("3ᵉ partage accepté", err)
 	}
 }
 
@@ -1199,17 +1180,15 @@ func TestBeginPieceSansCreation(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	a := ip("203.0.113.9")
-	for i := range CreatesPer64 {
+	const partages = 3 // D42-104 : aucun nombre de partages par jour ; seuls les octets comptent
+	for i := range partages {
 		id := fmt.Sprintf("p%d", i)
 		if _, err := l.BeginUpload(a, id, 1); err != nil {
 			t.Fatal("partage", i, err)
 		}
 		l.FinishUpload(id, a)
 	}
-	if _, err := l.BeginUpload(a, "trop", 1); !errors.Is(err, ErrQuota) {
-		t.Fatal("partage de trop :", err)
-	}
-	for i := range 3 * CreatesPer64 {
+	for i := range 3 * partages {
 		id := fmt.Sprintf("piece%d", i)
 		if _, err := l.BeginPiece(a, id, 1<<20); err != nil {
 			t.Fatal("pièce", i, err)
@@ -1224,7 +1203,7 @@ func TestBeginPieceSansCreation(t *testing.T) {
 	l.mu.Lock()
 	n, b := l.count64[k64], l.bytes64[k64]
 	l.mu.Unlock()
-	if n != CreatesPer64 || b != CreatesPer64+(3*CreatesPer64+1)/2<<20 { // pièces paires finalisées
+	if n != partages || b != partages+(3*partages+1)/2<<20 { // pièces paires finalisées
 		t.Fatal("créations, octets :", n, b)
 	}
 	// Envois en cours : 2 par connexion, pièces et partages confondus.
@@ -1255,7 +1234,7 @@ func TestBeginPieceSansCreation(t *testing.T) {
 }
 
 // Part équitable du stockage. Avec 20 Gio de stockage, une
-// adresse ne réserve plus 6 Gio par jour, mais 20/8 = 2,5 Gio.
+// adresse ne réserve plus 4 Gio par jour, mais 20/8 = 2,5 Gio.
 func TestPartEquitableStockage(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -1272,7 +1251,7 @@ func TestPartEquitableStockage(t *testing.T) {
 	}
 	// 200 Gio (production) : les quotas par personne restent les plus bas.
 	l.SetStorage(200 * gib)
-	if _, err := l.BeginUpload(ip("5.6.7.8"), "c", 6*gib); err != nil {
+	if _, err := l.BeginUpload(ip("5.6.7.8"), "c", 4*gib); err != nil {
 		t.Fatal(err)
 	}
 }

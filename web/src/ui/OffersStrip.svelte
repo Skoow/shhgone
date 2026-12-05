@@ -9,13 +9,14 @@
   // `cards` (accueil) : trois grandes cartes, chacune un lien vers
   // /pricing (« → ») ; le titre est celui de la section de l'accueil.
   // Cartes de l'accueil : le prix prévu (« bientôt »,
-  // lu dans PAID) et le sens de chaque chiffre (taille par partage, durée, ouvertures).
+  // lu dans PAID) et le comparatif à 5 lignes (D42-104 : volume, taille par partage, durée d'un
+  // partage, salons ouverts à la fois, appels), puis une phrase « Pour tous » sous les cartes.
   // MODIFIE D41-16 (« ni prix » hors de /pricing) : toujours rien en
   // vente, ni bouton d'achat ni adresse demandée ; le prix est dit « prévu » et « bientôt ».
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, PAID, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -30,12 +31,14 @@
   ];
   const uid = $props.id();
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
-  /** Carte de l'accueil : chaque chiffre avec son intitulé. */
+  /** Carte de l'accueil : chaque chiffre avec son intitulé (D42-104 : comparatif à 5 lignes, le prix
+   *  en tête de carte ; mêmes lignes que la page Offres). */
   const details = (x: Tier) => [
-    // D42-81 : Go par mois (offres payantes), partages par jour (gratuit).
-    { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois }) },
     { k: t("offers.card.size"), v: lines(x)[0]! },
     { k: t("offers.card.ttl"), v: lines(x)[1]! },
+    // Volume : Go par jour (gratuit, D42-104), Go par mois (offres payantes, D42-81).
+    { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois }) },
+    { k: t("offers.cmp.salons"), v: String(SALONS[x].ouverts) },
   ];
 </script>
 
@@ -58,9 +61,8 @@
           </span>
           <span class="dt num" data-details>
             {#each details(x) as d (d.k)}<span class="dr"><span class="dk">{d.k}</span>{" "}<span class="dv">{d.v}</span></span>{/each}
-            <!-- Appels des salons : une ligne de l'offre ; Plus et Pro : inclus, avec
-                 « bientôt » tant qu'ils ne sont pas ouverts ; Gratuit : non inclus. -->
-            <span class="dr" data-calls={x}><span class="dk">{t("offers.calls.label")}</span>{" "}<span class={["dv", { no: x === "free" }]}>{x === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.calls.illimite")}</span></span>
+            <!-- Appels des salons : 2 min par appel en gratuit, sans limite en Plus et Pro. -->
+            <span class="dr" data-calls={x}><span class="dk">{t("offers.cmp.calls")}</span>{" "}<span class={["dv", { no: x === "free" }]}>{x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.illimite")}</span></span>
           </span>
           <!-- Plus de flèche ronde : un bouton texte en bas
                de la carte ; toute la carte reste le lien. -->
@@ -70,6 +72,8 @@
       </li>
     {/each}
   </ul>
+  <!-- Ce qui ne change pas d'une offre à l'autre (D42-104) : dit une fois, sous les cartes. -->
+  <p class="all" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places, h: SALON_HEURES })}</p>
 {:else}
 <section class="strip" aria-labelledby="{uid}-t" data-offer-strip>
   <div class="hd">
@@ -334,6 +338,12 @@
     flex-basis: 100%;
     color: var(--text-3);
     font-size: var(--fs-micro);
+  }
+  .all {
+    margin: var(--sp-3) 0 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    text-align: center;
   }
   /* Détail : intitulé à gauche, valeur à droite, filet entre les lignes. */
   .dt {

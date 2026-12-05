@@ -219,6 +219,10 @@ func (s *Service) Resume(sGestion []byte) (Reprise, error) {
 		u.tier, u.window, u.scelle = t, t.UploadWindow(), nil
 		if t != Gratuit {
 			u.payes = min(JetonsPour(u.top), t.MaxJetons())
+		} else {
+			// D42-104 : envoi gratuit repris après un redémarrage : de nouveau compté dans la
+			// part gratuite (sans refus : la place est déjà prise sur le disque).
+			s.gratuitNoter(id, totalSize(bucket), u.deadline+24*3600+900+purgeWindow)
 		}
 	}
 	u.progress = minute(now)

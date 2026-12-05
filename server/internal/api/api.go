@@ -785,6 +785,9 @@ func fail(w http.ResponseWriter, err error) {
 		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
 	case errors.Is(err, share.ErrIncomplete):
 		writeErr(w, http.StatusConflict, "incomplete")
+	case errors.Is(err, share.ErrGratuitSature):
+		// D42-104 : part gratuite du stockage pleine ; le payant reste servi.
+		writeErr(w, http.StatusServiceUnavailable, "gratuit_sature")
 	case errors.Is(err, share.ErrFull):
 		writeErr(w, http.StatusInsufficientStorage, "full")
 	case errors.Is(err, share.ErrGrantInvalid):

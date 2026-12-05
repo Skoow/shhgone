@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -75,34 +75,22 @@
     const base = `${t("offers.card.perShare", { size: size!.v })} · ${ttl!.v}`;
     return x === "free" ? base : `${t("offers.cmp.perPeriod", { n: PAID[x].goMois })} · ${base}`;
   };
-  // Comparatif, par groupes : seulement ce qui change d'une offre à l'autre (5 décembre : les
-  // ouvertures et le chiffrement, identiques partout, n'y sont plus ; la sécurité est dite une fois
-  // sous le titre, offers.adds.same). Seulement ce que les cartes ne disent pas en détail. La durée de
-  // vidéo filmée par offre (CAPTURE_MAX_S) n'y est pas : la capture applique encore la limite
-  // gratuite à tous (CAPTURE_TIER), ce serait promettre ce qui n'est pas codé.
-  type Row = { k: string; v: (x: Tier) => string; calls?: true; renew?: true; same?: true };
-  const groups = $derived<{ g: string; rows: Row[] }[]>([
-    {
-      g: t("offers.cmp.g.shares"),
-      rows: [
-        ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
-        { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
-      ],
-    },
-    {
-      g: t("offers.cmp.g.onsite"),
-      rows: [
-        // D42-87 : salons ouverts à la fois (compte.limites* du serveur). Les places (10) sont les
-        // mêmes pour toutes les offres depuis le 5 décembre 2026 : pas une différence, pas de ligne.
-        { k: t("account.cap.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
-        { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.calls.illimite")), calls: true },
-        // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
-        { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
-      ],
-    },
-  ]);
+  // Comparatif à 5 lignes plus le prix (D42-104, décision du propriétaire du 5 décembre) :
+  // seulement ce qui change d'une offre à l'autre. Ce qui est le même pour tous (chiffrement de
+  // bout en bout, ouvertures, éléments, places et durée des salons) est dit une fois sous le
+  // tableau (offers.cmp.all) ; la nouvelle durée d'un salon (Plus, Pro) en petite mention. La
+  // durée de capture est la même pour toutes les offres (CAPTURE_MAX_S, D42-104).
   const price = (x: PaidTier) => (billing === "month" ? PAID[x].month : PAID[x].year);
   const per = $derived(billing === "month" ? t("offers.per.month") : t("offers.per.year"));
+  type Row = { k: string; v: (x: Tier) => string; calls?: true };
+  const rows = $derived<Row[]>([
+    { k: t("offers.cmp.price"), v: (x: Tier) => (x === "free" ? t("offers.price.free") : `${eur(price(x))} ${per}`) },
+    ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
+    { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
+    // D42-87 : salons ouverts à la fois (compte.limites* du serveur).
+    { k: t("offers.cmp.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
+    { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.illimite")), calls: true },
+  ]);
   // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
   // faire : l'étape 1 le dit, sans bouton.
   const MOYEN: Moyen = "crypto";
@@ -309,18 +297,21 @@
       <thead class="chd">
         <tr><th scope="col"><span class="sr-only">{t("offers.cmp.what")}</span></th>{#each TIERS as x (x)}<th scope="col" class={x}>{name(x)}</th>{/each}</tr>
       </thead>
-      {#each groups as gr (gr.g)}
-        <tbody>
-          <tr class="grp"><th scope="colgroup" colspan="4">{gr.g}</th></tr>
-          {#each gr.rows as r (r.k)}
-            <tr>
-              <th scope="row">{r.k}</th>
-              {#each TIERS as x (x)}<td class={[x, { no: (r.calls || r.renew) && x === "free", eq: r.same }]} data-calls={r.calls ? x : undefined} data-salon-renouveler={r.renew ? x : undefined}>{r.v(x)}</td>{/each}
-            </tr>
-          {/each}
-        </tbody>
-      {/each}
+      <tbody>
+        {#each rows as r (r.k)}
+          <tr>
+            <th scope="row">{r.k}</th>
+            {#each TIERS as x (x)}<td class={[x, { no: r.calls && x === "free" }]} data-calls={r.calls ? x : undefined}>{r.v(x)}</td>{/each}
+          </tr>
+        {/each}
+      </tbody>
     </table>
+  </div>
+  <!-- Ce qui ne change pas d'une offre à l'autre (D42-104), puis la nouvelle durée d'un salon
+       (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
+  <div class="all">
+    <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places, h: SALON_HEURES })}</p>
+    <p class="renew" data-salon-renouveler>{t("offers.cmp.renew")}</p>
   </div>
 
 
@@ -719,13 +710,6 @@
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
-  .cmp .grp th {
-    padding-block: var(--sp-5) var(--sp-2);
-    border-block-start: 0;
-    color: var(--text);
-    font-size: 0.875rem;
-    font-weight: 650;
-  }
   /* Contour et fond des colonnes, dans la suite des cartes (--col, --col-w, --col-bg : .free,
      .plus, .pro plus haut). */
   .cmp td {
@@ -734,7 +718,7 @@
       inset var(--col-w) 0 0 var(--col),
       inset calc(-1 * var(--col-w)) 0 0 var(--col);
   }
-  /* Les colonnes restent ouvertes entre deux groupes (la ligne de groupe n'a qu'une cellule) ;
+  /* Les colonnes restent ouvertes de ligne en ligne ;
      la dernière ligne les ferme. */
   .cmp tbody:last-of-type tr:last-child td {
     border-radius: 0 0 20px 20px;
@@ -747,8 +731,20 @@
     color: var(--text-3);
     font-weight: 450;
   }
-  .cmp td.eq {
-    color: var(--accent);
+  /* Ce qui est le même pour tous, sous le tableau (D42-104) ; la nouvelle durée d'un salon, plus discrète. */
+  .all {
+    display: grid;
+    gap: var(--sp-1);
+    margin-block-start: calc(-1 * var(--sp-3));
+  }
+  .all p {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .all .renew {
+    color: var(--text-3);
+    font-size: var(--fs-micro);
   }
   .chd th {
     padding-block: var(--sp-2);
@@ -1027,10 +1023,6 @@
       inset-inline-start: 0;
       z-index: 1;
       background: var(--bg);
-    }
-    .cmp .grp th {
-      position: sticky;
-      inset-inline-start: 0;
     }
     .cmp tbody:last-of-type tr:last-child td {
       border-radius: 0 0 12px 12px;

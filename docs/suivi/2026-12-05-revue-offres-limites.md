@@ -1,6 +1,8 @@
 # Revue des offres et des limites (5 décembre 2026)
 
-Base de travail pour la revue avec le propriétaire. Aucune décision prise : chaque ligne est une proposition à valider ou refuser. Valeurs lues dans `web/src/limits.ts` et le serveur (les deux sont comparés par `limits.test.ts`).
+**Décidé le 5 décembre 2026 (D42-104 du registre de la spécification ; annoncée sous le numéro D42-101).** Retenu : 4 Go gratuits par jour et par connexion au lieu de 3 partages (12 Go par réseau /48) ; part gratuite du stockage de 50 % (`SHH_GRATUIT_PART`, 503 `gratuit_sature` au-delà) ; comparatif à 5 lignes plus le prix (taille, durée, volume, salons ouverts à la fois, appels) et une phrase « Pour tous » (chiffrement, ouvertures, éléments, places et durée des salons) ; une seule durée de capture pour toutes les offres (vidéo 5 min, vocal 30 min). Restent ouverts : §4 (nom de l'offre gratuite) et le compteur de la page « Nouveau salon » (§5, point 5). Places : 20 pour toutes les offres (D42-102). Ce qui suit est la base de travail d'avant la décision.
+
+Base de travail pour la revue avec le propriétaire. Chaque ligne était une proposition à valider ou refuser. Valeurs lues dans `web/src/limits.ts` et le serveur (les deux sont comparés par `limits.test.ts`).
 
 ## 1. Toutes les limites aujourd'hui
 

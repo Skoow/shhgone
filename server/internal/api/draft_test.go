@@ -152,7 +152,7 @@ func TestDraftReceivedBytesQuota(t *testing.T) {
 	}
 	expect(t, putSeg(), 204, "")
 	// Octets comptés en données utiles, morceau du manifeste non compté.
-	if _, err := e.srv.lim.Receive(c.ID, 6<<30-2*share.PayloadBytes(int64(seg))+limits.ManifestChunk+1); err != nil {
+	if _, err := e.srv.lim.Receive(c.ID, limits.BytesPer64-2*share.PayloadBytes(int64(seg))+limits.ManifestChunk+1); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/shares/erase", body: mustJSON(map[string]int{"from": 1, "to": 2}), hdr: auth(c.UploadToken)}), 204, "")
@@ -172,7 +172,7 @@ func TestDraftGrowDebitsQuota(t *testing.T) {
 		return e.do(req{method: "POST", path: "/api/shares/grow", body: mustJSON(map[string]int{"bucket": b}), hdr: auth(c.UploadToken)})
 	}
 	expect(t, grow(800), 400, "") // aucun segment reçu : 400 au plus (marge de 3 segments)
-	if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr("203.0.113.7"), "autre", 6<<30-share.ContentBytes(160)+1); err != nil {
+	if _, err := e.srv.lim.BeginUpload(netip.MustParseAddr("203.0.113.7"), "autre", limits.BytesPer64-share.ContentBytes(160)+1); err != nil {
 		t.Fatal(err)
 	}
 	w := grow(160)
@@ -187,7 +187,7 @@ func TestDraftGrowDebitsQuota(t *testing.T) {
 
 // Des grow refusés (palier non supérieur, ou « busy ») en parallèle d'un grow
 // accepté ne ramènent jamais la réservation du quota sous le palier réservé sur le disque.
-// Sonde : une création de (6 Gio − palier 160 + 1 octet) doit être refusée par le quota.
+// Sonde : une création de (BytesPer64 − palier 160 + 1 octet) doit être refusée par le quota.
 func TestGrowQuotaNeverBelowDisk(t *testing.T) {
 	e := newEnv(t, false, nil)
 	for i := 0; i < 30; i++ {

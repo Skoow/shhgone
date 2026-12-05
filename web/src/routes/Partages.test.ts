@@ -16,7 +16,7 @@ const SALON_G = "https://x.example/salon#s" + "s".repeat(43);
 const SALON_I = "https://x.example/salon#c" + "c".repeat(43);
 let svelte: typeof import("svelte");
 let app: Record<string, unknown> | null = null;
-const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), freeDayToday: vi.fn(async (): Promise<{ octets: number; creations: number | null } | null> => null) }));
+const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), freeDayToday: vi.fn(async (): Promise<{ octets: number } | null> => null) }));
 const copies: string[] = [];
 
 beforeEach(async () => {
@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.stubGlobal("indexedDB", fakeIndexedDB());
   net.destroyShare.mockReset().mockResolvedValue(undefined);
   net.shareStatus.mockReset();
-  net.freeDayToday.mockReset().mockResolvedValue({ octets: 0, creations: 3 }) // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant;
+  net.freeDayToday.mockReset().mockResolvedValue({ octets: 0 }) // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant;
   copies.length = 0;
   vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), ...net }));
   vi.doMock("../ui/clipboard", () => ({ copyText: async (s: string) => (copies.push(s), "copied") }));

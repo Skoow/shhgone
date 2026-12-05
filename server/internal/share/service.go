@@ -171,6 +171,10 @@ type Config struct {
 	// EgressMax (SHH_SHARE_EGRESS_MAX) : octets servis au plus par un partage, toutes
 	// ouvertures confondues ; 0 : DefaultEgressMax ; négatif : refusé.
 	EgressMax int64
+	// GratuitPart (SHH_GRATUIT_PART) : part de StorageMax ouverte aux partages gratuits, en pour
+	// cent (gratuit.go) ; 0 ou hors de 1 à 100 : GratuitPartDefaut (la configuration le borne
+	// de 10 à 90).
+	GratuitPart int
 }
 
 // NewService valide la configuration : une valeur zéro ne doit jamais désactiver le gel
@@ -191,7 +195,7 @@ func NewService(c Config) (*Service, error) {
 		return nil, errors.New("share : EgressMax doit être ≥ 0")
 	}
 	s := &Service{DB: c.DB, Blobs: c.Blobs, Now: c.Now, StorageMax: c.StorageMax, FrozenFile: c.FrozenFile,
-		OnAbandon: c.OnAbandon, KillWait: c.KillWait, ExtraUsed: c.ExtraUsed, Vidage: c.Vidage, egressMax: c.EgressMax}
+		OnAbandon: c.OnAbandon, KillWait: c.KillWait, ExtraUsed: c.ExtraUsed, Vidage: c.Vidage, egressMax: c.EgressMax, GratuitPart: c.GratuitPart}
 	if s.egressMax == 0 {
 		s.egressMax = DefaultEgressMax
 	}
@@ -218,7 +222,9 @@ type Service struct {
 	OnAbandon  func(id string, bucket int)
 	KillWait   time.Duration
 	ExtraUsed  func() int64
-	Vidage     *store.Vidage // jamais nil après NewService
+	// GratuitPart : Config.GratuitPart (gratuit.go).
+	GratuitPart int
+	Vidage      *store.Vidage // jamais nil après NewService
 
 	chg      changements // « Mes partages » en direct (changements.go)
 	createMu sync.Mutex  // rend atomiques « place libre ? » et la réservation
@@ -232,8 +238,9 @@ type Service struct {
 	// la fin de Finalize et sweepOne en écriture, pour attendre la fin des écritures en
 	// vol de cet envoi. Jamais deux à la fois : aucun ordre à tenir.
 	uploadMus [256]sync.RWMutex
-	budget    readBudget // octets lus par ouverture et par partage (rangés chaque seconde, RangerLectures)
-	egressMax int64      // plafond de sortie par partage (Config.EgressMax)
+	budget    readBudget    // octets lus par ouverture et par partage (rangés chaque seconde, RangerLectures)
+	egressMax int64         // plafond de sortie par partage (Config.EgressMax)
+	gratuit   placeGratuite // place des partages gratuits, en mémoire (gratuit.go)
 	// mem : échéances d'envoi, minute du dernier segment reçu et purge des « draining ».
 	// Depuis D42-31, l'échéance, la formule (chiffrée), les morceaux reçus et les segments
 	// incomplets d'un envoi sont aussi rangés dans shares_envoi (reprise.go) ; la minute du
@@ -699,6 +706,12 @@ func (s *Service) create(r CreateReq, valid func(CreateReq) error) (string, int,
 	if used+s.detachedBytes()+s.extraUsed()+size > StorageLimit(s.StorageMax, !r.Returning) {
 		return "", 0, ErrFull
 	}
+	// D42-104 : un partage gratuit tient dans la part gratuite du stockage (gratuit.go).
+	if r.Tier == Gratuit {
+		if err := s.gratuitPeut(size); err != nil {
+			return "", 0, err
+		}
+	}
 	if err := reserveBlob(s.Blobs, id, size); err != nil {
 		switch {
 		case errors.Is(err, blob.ErrNoAllocate):
@@ -725,6 +738,9 @@ func (s *Service) create(r CreateReq, valid func(CreateReq) error) (string, int,
 	if err = s.insertUpload(id, r, segs, deadline, scelle); err != nil {
 		s.forget(id)
 		return "", 0, errors.Join(err, s.Blobs.Delete(id))
+	}
+	if r.Tier == Gratuit {
+		s.gratuitNoter(id, size, s.now()+gratuitVieMax)
 	}
 	return id, segs, nil
 }
@@ -1545,6 +1561,7 @@ func (s *Service) destroy(id string) (bool, error) {
 	if err := deleteBlob(s.Blobs, id); err != nil {
 		return false, err
 	}
+	s.gratuitOublier(id) // fichier effacé : sa place gratuite est rendue (gratuit.go)
 	var state string
 	var bucket int
 	err := s.DB.QueryRow(`DELETE FROM shares WHERE id=? RETURNING state, bucket`, id).Scan(&state, &bucket)

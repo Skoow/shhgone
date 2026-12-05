@@ -51,6 +51,31 @@ func TestFromEnvStorageMaxInvalide(t *testing.T) {
 	}
 }
 
+// D42-104 : part du stockage ouverte aux partages gratuits, 50 % par défaut, de 10 à 90.
+func TestFromEnvGratuitPart(t *testing.T) {
+	t.Setenv("SHH_DATA_DIR", "/d")
+	t.Setenv("SHH_GRATUIT_PART", "")
+	if c, err := FromEnv(); err != nil || c.GratuitPart != 50 || GratuitPartDefaut != 50 {
+		t.Fatalf("défaut : %d %v", c.GratuitPart, err)
+	}
+	for _, v := range []string{"10", "35", "90"} {
+		t.Setenv("SHH_GRATUIT_PART", v)
+		if c, err := FromEnv(); err != nil || c.GratuitPart == 0 {
+			t.Fatalf("%s : %d %v", v, c.GratuitPart, err)
+		}
+	}
+	t.Setenv("SHH_GRATUIT_PART", "35")
+	if c, _ := FromEnv(); c.GratuitPart != 35 {
+		t.Fatal(c.GratuitPart)
+	}
+	for _, v := range []string{"0", "9", "91", "100", "050", "+50", "-50", "50%", " 50", "abc"} {
+		t.Setenv("SHH_GRATUIT_PART", v)
+		if _, err := FromEnv(); err == nil {
+			t.Fatal("valeur acceptée :", v)
+		}
+	}
+}
+
 func TestFromEnvProxyEtStatique(t *testing.T) {
 	t.Setenv("SHH_DATA_DIR", "/d")
 	t.Setenv("SHH_BEHIND_PROXY", "")

@@ -1,0 +1,103 @@
+package share
+
+import (
+	"errors"
+	"sync"
+)
+
+// Part du stockage ouverte aux partages gratuits (D42-104, 5 décembre) : ensemble, les partages
+// gratuits n'occupent pas plus de GratuitPart pour cent de StorageMax (50 par défaut, réglable
+// par SHH_GRATUIT_PART de 10 à 90). Au-delà, une création ou un agrandissement gratuit est
+// refusé (ErrGratuitSature, 503 gratuit_sature) ; le payant reste servi par la place restante.
+//
+// Le serveur ne garde la formule d'un partage nulle part en clair (tier.go, reprise.go) : la
+// place des partages gratuits est donc comptée en mémoire seulement, par id interne (tiré par
+// le serveur, sans lien avec l'expéditeur ni son adresse), avec une échéance au-delà de laquelle
+// le partage a forcément disparu. Après un redémarrage, les partages gratuits déjà finalisés ne
+// sont plus comptés (au plus TTL + purge : 30 h) ; les envois repris le sont de nouveau
+// (Resume). Les pièces jointes des salons n'en font pas partie (StorageMax seulement).
+
+// ErrGratuitSature : la part gratuite du stockage est pleine.
+var ErrGratuitSature = errors.New("part gratuite du stockage pleine")
+
+// GratuitPartDefaut : part par défaut, en pour cent (config.GratuitPartDefaut, même valeur).
+const GratuitPartDefaut = 50
+
+// gratuitVieMax : vie la plus longue d'un partage gratuit après sa création : fenêtre d'envoi
+// (6 h, arrondie au quart d'heure), durée maximale (24 h, arrondie au quart d'heure) et purge
+// d'un partage « draining » (6 h).
+const gratuitVieMax = uploadWindow + 900 + 24*3600 + 900 + purgeWindow
+
+type placeGratuite struct {
+	mu sync.Mutex
+	p  map[string]gratuitPlace
+}
+
+type gratuitPlace struct {
+	octets int64 // taille du fichier (réservation, puis taille finale)
+	fin    int64 // secondes Unix : au-delà, le partage a disparu
+}
+
+// gratuitMax : octets que les partages gratuits peuvent occuper ensemble. La configuration
+// borne la part de 10 à 90 (config.FromEnv) ; ici, 0 ou hors de 1 à 100 donne la part par
+// défaut (jamais de part gratuite illimitée par oubli) ; 100 (tests) revient à StorageMax seul.
+func (s *Service) gratuitMax() int64 {
+	part := int64(s.GratuitPart)
+	if part < 1 || part > 100 {
+		part = GratuitPartDefaut
+	}
+	return s.StorageMax / 100 * part
+}
+
+// gratuitUtilise : place des partages gratuits encore vivants (les échus sont oubliés).
+func (s *Service) gratuitUtilise(now int64) int64 {
+	g := &s.gratuit
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var n int64
+	for id, e := range g.p {
+		if e.fin <= now {
+			delete(g.p, id)
+			continue
+		}
+		n += e.octets
+	}
+	return n
+}
+
+// gratuitPeut : delta octets de plus tiennent dans la part gratuite (sous createMu).
+func (s *Service) gratuitPeut(delta int64) error {
+	if delta > 0 && s.gratuitUtilise(s.now())+delta > s.gratuitMax() {
+		return ErrGratuitSature
+	}
+	return nil
+}
+
+// gratuitNoter : le partage gratuit id occupe octets jusqu'à fin (0 : échéance inchangée).
+func (s *Service) gratuitNoter(id string, octets, fin int64) {
+	g := &s.gratuit
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.p == nil {
+		g.p = map[string]gratuitPlace{}
+	}
+	e, ok := g.p[id]
+	if fin == 0 {
+		if !ok {
+			return // inconnu (redémarrage) : rien à noter
+		}
+		fin = e.fin
+	}
+	g.p[id] = gratuitPlace{octets: octets, fin: fin}
+}
+
+// gratuitOublier : le partage id a disparu (destroy).
+func (s *Service) gratuitOublier(id string) {
+	g := &s.gratuit
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.p, id)
+}
+
+// GratuitUtilise : place occupée par les partages gratuits, en octets (tableau de bord et tests).
+func (s *Service) GratuitUtilise() int64 { return s.gratuitUtilise(s.now()) }

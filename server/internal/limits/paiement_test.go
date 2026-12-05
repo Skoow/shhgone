@@ -36,11 +36,11 @@ func TestPartagesPayants(t *testing.T) {
 	if _, err := l.BeginPaidUpload(a, "p5", 1<<20, 2); err != ErrQuota {
 		t.Fatal("au-delà de 100 Gio en Pro", err)
 	}
-	// Les quotas gratuits sont intacts : créations du jour, 6 Gio.
+	// Les quotas gratuits sont intacts : créations du jour, 4 Gio (D42-104).
 	if l.count64[l.mustKey64(a)] != 0 {
 		t.Fatal("création gratuite prise par un partage payant")
 	}
-	if _, err := l.BeginUpload(a, "g1", 6<<30); err != nil {
+	if _, err := l.BeginUpload(a, "g1", BytesPer64); err != nil {
 		t.Fatal("quota gratuit pris par les partages payants", err)
 	}
 	l.CancelUpload("g1")

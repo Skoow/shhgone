@@ -367,7 +367,7 @@ test.describe("fr-FR", () => {
     await addText(page, "limite");
     await sendButton(page).click();
     // La règle d'abord : refus à la création au-delà de 60 s → quota du jour.
-    await expect(page.getByRole("alert")).toHaveText(/^Limite du jour atteinte\s: 3\spartages gratuits par jour et par connexion, 10\spour tout un réseau\. .* Réessayez dans 2\smin\.$/, { timeout: 30_000 });
+    await expect(page.getByRole("alert")).toHaveText(/^Limite du jour atteinte\s: 4\sGo de partages gratuits par jour et par connexion, 12\sGo pour tout un réseau\. .* Réessayez dans 2\smin\.$/, { timeout: 30_000 });
     const retry = page.getByRole("button", { name: /^Réessayer dans \d/ });
     await expect(retry).toBeDisabled();
   });

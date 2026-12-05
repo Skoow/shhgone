@@ -20,7 +20,7 @@
 // droits) complétées selon le code. Ce qui manque avant la vente réelle :
 // docs/juridique/avant-la-vente.md. Tous ces textes sont à relire par l'avocat.
 import { BUILD_ID, VERSION } from "../../app/build";
-import { CONTENT_MAX, MAX_ITEMS, MAX_OPENS, PAID, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
+import { CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
 import { formatBytes, type Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";
 
@@ -84,7 +84,7 @@ export function verifyCommands(v: string): string[] {
 /** `comptes` : drapeau de construction __COMPTES__ (paramètre pour les tests). */
 export function infoPage(name: InfoName, lang: Lang, comptes: boolean = __COMPTES__): InfoPage {
   const size = formatBytes(CONTENT_MAX, lang);
-  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, opens: MAX_OPENS };
+  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, opens: MAX_OPENS, jour: GO_PAR_JOUR };
   const page = (lang === "fr" ? FR : EN)[name](v);
   const f = comptes ? (lang === "fr" ? COMPTE_FR : COMPTE_EN)[name] : undefined;
   return f ? f(page) : page;
@@ -289,7 +289,7 @@ const VERIFIER_EN: { block: Block; tech: string[]; links: Tech["links"] } = {
   ],
 };
 
-type V = { size: string; n: number; h: number; tries: number; opens: number };
+type V = { size: string; n: number; h: number; tries: number; opens: number; jour: number };
 
 const FR: Record<InfoName, (v: V) => InfoPage> = {
   securite: (v) => ({
@@ -428,7 +428,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Ce que nous ne gardons pas",
         list: [
-          "Votre adresse IP n'est pas enregistrée. Le serveur la voit le temps de traiter chaque demande, comme tout site web, mais ne l'écrit nulle part et ne la garde pas : les limites anti-abus n'en gardent qu'un code à sens unique, en mémoire seulement, sous une clé tirée au hasard, remplacée chaque jour puis effacée : une fois la clé effacée, plus rien ne relie ce code à votre adresse.",
+          "Votre adresse IP n'est pas enregistrée. Le serveur la voit le temps de traiter chaque demande, comme tout site web, mais ne l'écrit nulle part et ne la garde pas : les limites anti-abus (dont le volume gratuit du jour) n'en gardent qu'un code à sens unique, en mémoire seulement, sous une clé tirée au hasard, remplacée chaque jour puis effacée : une fois la clé effacée, plus rien ne relie ce code à votre adresse.",
           "Aucun cookie de notre part, et aucune mesure d'audience. Ce que le site garde sur votre appareil (dans le stockage du navigateur, IndexedDB, et dans celui de l'onglet ; voir « Sur votre appareil ») sert seulement au service que vous demandez : c'est pourquoi il ne vous demande pas de consentement et n'affiche pas de bandeau (loi Informatique et Libertés, article 82).",
           "Aucun journal des partages, aucune mesure d'audience. Le serveur tient seulement, en mémoire, des compteurs globaux pour son exploitation (par exemple le nombre de partages créés depuis son dernier démarrage) : rien par personne, par adresse ni par partage, rien sur disque.",
         ],
@@ -581,7 +581,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Le service",
         list: [
           "Vos contenus sont chiffrés dans votre navigateur avant de partir : nous ne pouvons ni les lire, ni les retrouver, ni les rendre.",
-          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage.`,
+          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage, ${v.jour}\u202fGo de partages par jour et par connexion (remis à zéro à minuit, heure de Paris).`,
           "Shhgone n'est pas un service de sauvegarde : gardez vos originaux. Un lien ou un mot de passe perdu ne peut pas être retrouvé, pas même par nous.",
         ],
       },
@@ -924,7 +924,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "What we don't keep",
         list: [
-          "Your IP address is not recorded. The server sees it while handling each request, like any website, but never writes it down or keeps it: the anti-abuse limits keep only a one-way code derived from it, in memory only, under a random key replaced every day and then erased: once the key is gone, nothing links that code to your address.",
+          "Your IP address is not recorded. The server sees it while handling each request, like any website, but never writes it down or keeps it: the anti-abuse limits (including the free daily volume) keep only a one-way code derived from it, in memory only, under a random key replaced every day and then erased: once the key is gone, nothing links that code to your address.",
           "No cookies of ours, and no analytics. What the site keeps on your device (in the browser's storage, IndexedDB, and in the tab's storage; see “On your device”) only serves the service you ask for: that is why it does not ask for your consent and shows no banner (French Data Protection Act, article 82).",
           "No log of shares, no audience measurement. The server only keeps, in memory, global counters for its own operation (for example the number of shares created since it last started): nothing per person, per address or per share, nothing on disk.",
         ],
@@ -1068,7 +1068,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "The service",
         list: [
           "Your content is encrypted in your browser before it leaves: we can neither read it, find it, nor give it back.",
-          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share.`,
+          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share, ${v.jour}\u00a0GB of shares per day per connection (reset at midnight, Paris time).`,
           "Shhgone is not a backup service: keep your originals. A lost link or password cannot be recovered, not even by us.",
         ],
       },

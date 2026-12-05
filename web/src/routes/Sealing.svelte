@@ -7,7 +7,7 @@
   import { tick } from "svelte";
   import { setProgressTitle, setScreenTitle } from "../app/title";
   import { UPLOAD_WINDOW_MS, type Sender, type Step } from "../flows/send.svelte";
-  import { CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, PENDING_MAX } from "../limits";
+  import { GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, PENDING_MAX } from "../limits";
   import type { Category } from "../flows/kinds";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t, type Key } from "../i18n/i18n.svelte";
@@ -183,7 +183,7 @@
       case "limite": {
         // La règle d'abord, puis l'attente.
         const duration = formatDuration(s.retryAfterS ?? 60, lang, { coarse: true });
-        if (s.limitKind === "jour") return t("err.limit.day", { duration, n: CREATES_PER_DAY, m: CREATES_PER_DAY_NETWORK });
+        if (s.limitKind === "jour") return t("err.limit.day", { duration, n: GO_PAR_JOUR, m: GO_PAR_JOUR_RESEAU });
         if (s.limitKind === "en_cours") return t("err.limit.pending", { duration, n: PENDING_MAX });
         // Refus pendant l'envoi (brouillon déjà créé) : quota d'octets du jour de la connexion.
         if (s.limitKind === "envoi") return t("err.limit.bytes", { duration });
@@ -191,6 +191,8 @@
       }
       case "plein":
         return t("err.full");
+      case "gratuit_sature":
+        return t("err.gratuitSature");
       case "gele":
         return t("err.frozen");
       case "maintenance":

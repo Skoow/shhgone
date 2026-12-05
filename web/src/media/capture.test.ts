@@ -103,13 +103,11 @@ describe("enregistreur", () => {
     expect(blob.type).toBe("video/webm");
     expect(blob.size).toBe(5);
   });
-  it("arrêt automatique à la durée maximale de la formule en vigueur (gratuit : vidéo 5 min, vocal 30 min)", async () => {
+  it("arrêt automatique à la durée maximale, la même pour toutes les offres (D42-104 : vidéo 5 min, vocal 30 min)", async () => {
     vi.useFakeTimers();
     try {
       expect(limitMs("video")).toBe(300_000);
       expect(limitMs("voice")).toBe(1_800_000);
-      expect(limitMs("video", "plus")).toBe(900_000);
-      expect(limitMs("voice", "pro")).toBe(7_200_000);
       const onlimit = vi.fn();
       startRecorder(fakeStream(["audio"]), { mime: "audio/webm", ext: "webm" }, "voice", { Recorder: FakeRecorder as never, onlimit });
       vi.advanceTimersByTime(1_799_999);

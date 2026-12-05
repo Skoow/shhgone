@@ -191,7 +191,7 @@ describe("gestion : shareStatus et destruction", () => {
   });
 });
 
-// Groupe à part : 3 partages gratuits par jour et par connexion (CreatesPer64), déjà pris ci-dessus.
+// Groupe à part (un serveur neuf par groupe : volume gratuit du jour et envois en cours à part).
 describe("gestion : types de lien", () => {
   const srv = useServer();
   it("lien de partage sans mot de passe refusé ; mauvais type de lien refusé", async () => {

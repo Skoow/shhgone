@@ -61,7 +61,7 @@ beforeEach(() => {
   V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
   V.verrouiller();
   for (const f of [...Object.values(C), ...Object.values(AV), ...Object.values(J)]) f.mockReset();
-  J.freeDayToday.mockResolvedValue({ octets: 3 * 1024 ** 3, creations: 2 });
+  J.freeDayToday.mockResolvedValue({ octets: 3 * 1024 ** 3 });
   C.goDuCompte.mockResolvedValue(null);
   C.etatCompte.mockResolvedValue(ETAT);
   C.listePasskeys.mockResolvedValue([PK(), PK({ id: "BAUG", nom: null, synchronisable: false, ouvre: false, courante: false })]);
@@ -216,22 +216,22 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
   const cadrans = () => [...document.querySelectorAll("[data-capacites] [data-cadran]")].map((e) => e.getAttribute("data-cadran"));
   const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
 
-  it("Gratuit : deux cadrans (partages du jour, salons ouverts) qui montrent ce qui RESTE ; pastilles ; comparatif replié ; jamais d'octets bruts", async () => {
+  it("Gratuit : deux cadrans (Go du jour, D42-104, salons ouverts) qui montrent ce qui RESTE ; pastilles ; comparatif replié ; jamais d'octets bruts", async () => {
     await monter(Compte);
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
     expect(cadrans()).toEqual(["partages", "salons"]);
     expect(pastilles()).toEqual(["taille", "duree", "ouvertures", "places", "appels"]);
-    // Partages : 2 restants sur 3 ; meter nommé, valeur = reste.
-    expect(centre("partages")).toBe("2");
-    expect(det("partages")[0]).toBe("1 utilisé sur 3");
+    // Go du jour (D42-104) : 3 Go restants sur 4 ; meter nommé, valeur = reste.
+    expect(centre("partages")).toBe("3");
+    expect(det("partages")[0]).toBe("1 Go utilisés sur 4 Go");
     expect(det("partages")[1]).toMatch(/^De nouveau à \d{1,2}\sh\s\d\d$/u);
     const m = meter("partages")!;
-    expect(m.getAttribute("aria-valuenow")).toBe("2");
+    expect(m.getAttribute("aria-valuenow")).toBe("3");
     expect(m.getAttribute("aria-valuemin")).toBe("0");
-    expect(m.getAttribute("aria-valuemax")).toBe("3");
-    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Partages du jour : encore 2 sur 3\. De nouveau à /u);
-    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Partages du jour");
+    expect(m.getAttribute("aria-valuemax")).toBe("4");
+    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Go du jour : encore 3 Go sur 4 Go\. De nouveau à /u);
+    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Go du jour");
     expect(cadran("partages")!.getAttribute("data-niveau")).toBe("normal");
     // Salons : 1 ouvert sur 1 → reste 0, épuisé.
     expect(centre("salons")).toBe("0");
@@ -293,7 +293,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect(centre("partages")).toBe("—");
-    expect(det("partages")).toEqual(["Limite : 3"]);
+    expect(det("partages")).toEqual(["Limite : 4 Go"]);
   });
 
   it("anglais", async () => {
@@ -301,8 +301,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
-    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Shares today: 2 left of 3\. Again at /u);
-    expect(det("partages")[0]).toBe("1 used of 3");
+    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^GB today: 3 GB left of 4 GB\. Again at /u);
+    expect(det("partages")[0]).toBe("1 GB used of 4 GB");
   });
 });
 

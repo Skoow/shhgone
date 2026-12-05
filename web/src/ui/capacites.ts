@@ -1,13 +1,13 @@
 // Données des deux seuls cadrans qui se consomment (D42-89, demande du propriétaire du
-// 3 décembre) : partages (Gratuit : partages restants du jour de CETTE connexion, lus au serveur
-// par GET /api/shares/day-left sans session) ou Go (Plus, Pro : Go restants estimés sur
-// l'appareil, sans requête : les lire au serveur relierait le pass au compte), et salons ouverts
+// 3 décembre) : Go du jour (Gratuit, D42-104 : Go restants du jour de CETTE connexion, lus au
+// serveur par GET /api/shares/day-left sans session) ou Go du mois (Plus, Pro : Go restants
+// estimés sur l'appareil, sans requête : les lire au serveur relierait le pass au compte), et salons ouverts
 // (reste = salons ouverts à la fois de l'offre − salons ouverts, lus dans GET /api/account).
 // Utilisé par « Mes capacités » (Paramètres), la page d'envoi et la page Salons : mêmes textes.
 import { goDeJetons } from "../engine/pure";
 import { formatClock, type Lang } from "../i18n/format";
 import { t } from "../i18n/i18n.svelte";
-import { CREATES_PER_DAY, PAID, type Formule } from "../limits";
+import { GO_PAR_JOUR, PAID, type Formule } from "../limits";
 import { prochainMinuitParis } from "../jour-paris";
 
 export type CadranDonnees = {
@@ -41,33 +41,38 @@ function phrase(lib: string, reste: string | null, max: string, retour?: string)
   return `${t("capa.sr", { lib, reste, max })}${retour ? ` ${retour}${retour.endsWith(".") ? "" : "."}` : ""}`;
 }
 
+/** Octets → Go (Gio) au centième inférieur : jamais plus que ce qui reste vraiment. */
+const goDOctets = (octets: number) => Math.floor((octets / 1024 ** 3) * 100) / 100;
+
 /**
- * Cadran des partages (Gratuit) ou des Go (Plus, Pro). `creations` : partages gratuits encore
- * possibles aujourd'hui depuis cette connexion (null : inconnu) ; `go` : jetons restants estimés
- * et jour de la remise à neuf (null : inconnus).
+ * Cadran des Go : du jour en gratuit (D42-104, 4 Go par jour et par connexion), du mois en Plus
+ * et Pro. `octetsJour` : octets gratuits encore possibles aujourd'hui depuis cette connexion
+ * (null : inconnu) ; `go` : jetons restants estimés et jour de la remise à neuf (null : inconnus).
  */
-export function cadranPartages(f: Formule, creations: number | null, go: { reste: number; recharge: string } | null, lang: Lang): CadranDonnees {
+export function cadranPartages(f: Formule, octetsJour: number | null, go: { reste: number; recharge: string } | null, lang: Lang): CadranDonnees {
+  // « 300 Go » / « 300 GB » : nombre et unité jamais séparés (espace insécable de la langue).
+  const enGo = (n: number) => t("capa.go.n", { n: nombre(n, lang) });
   if (f === "free") {
-    const max = CREATES_PER_DAY;
-    const reste = creations === null ? null : Math.max(0, Math.min(creations, max));
+    const max = GO_PAR_JOUR;
+    const reste = octetsJour === null ? null : Math.max(0, Math.min(goDOctets(octetsJour), max));
     const retour = t("capa.heure", { heure: heureMinuitParis(lang) });
     const lib = t("capa.partages");
+    const maxTexte = enGo(max);
     return {
       id: "partages",
       lib,
       reste,
       max,
-      texteReste: reste === null ? "—" : String(reste),
-      details: reste === null ? [t("capa.limite", { max: String(max) })] : [t("capa.utilises", { n: max - reste, max }), retour],
-      texte: phrase(lib, reste === null ? null : String(reste), String(max), retour),
+      texteReste: reste === null ? "—" : nombre(reste, lang),
+      unite: t("capa.go.unite"),
+      details: reste === null ? [t("capa.limite", { max: maxTexte })] : [t("capa.go.utilises", { go: enGo(Math.round((max - reste) * 100) / 100), max: maxTexte }), retour],
+      texte: phrase(lib, reste === null ? null : enGo(reste), maxTexte, retour),
     };
   }
   const max = PAID[f].goMois;
   const reste = go === null ? null : Math.min(max, goDeJetons(go.reste));
   const lib = t("capa.go");
   const retour = go ? t("capa.date", { date: leJour(go.recharge, lang) }) : undefined;
-  // « 300 Go » / « 300 GB » : nombre et unité jamais séparés (espace insécable de la langue).
-  const enGo = (n: number) => t("capa.go.n", { n: nombre(n, lang) });
   const maxTexte = enGo(max);
   return {
     id: "go",

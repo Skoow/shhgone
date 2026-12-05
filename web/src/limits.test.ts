@@ -3,19 +3,23 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, CREATES_PER_DAY_NETWORK, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, MAX_ITEMS, MAX_OPENS, PENDING_MAX, PW_TRIES, SALON_HEURES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
 describe("limites : mêmes valeurs côté serveur (Go)", () => {
   const service = go("share/service.go");
   const sizing = go("share/sizing.go");
-  it("partages par jour et envois en préparation à la fois, par connexion", () => {
+  it("D42-104 : Go gratuits par jour (connexion, réseau), plus de nombre de partages ; envois en préparation à la fois", () => {
     const lim = go("limits/limits.go");
-    expect(/CreatesPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(CREATES_PER_DAY));
+    const gib = (name: string) => Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
+    expect(gib("BytesPer64")).toBe(GO_PAR_JOUR);
+    expect(gib("BytesPer48")).toBe(GO_PAR_JOUR_RESEAU);
+    expect([GO_PAR_JOUR, GO_PAR_JOUR_RESEAU]).toEqual([4, 12]);
+    // Plus aucun nombre de partages gratuits par jour (CreatesPer64, CreatesPer48 retirés).
+    expect(lim).not.toMatch(/\bCreatesPer(64|48)\b/);
     // D42-87 : plus aucune limite de nouveaux salons par compte (ni du jour, ni du mois).
     expect(lim).not.toMatch(/SalonCreatesParCompte|salonCpt/);
-    expect(/CreatesPer48\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(CREATES_PER_DAY_NETWORK));
     expect(/PendingPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(PENDING_MAX));
     expect(/pendingRetry\s*=\s*60 \* time\.Second/.test(lim)).toBe(true); // seuil « en cours » de send.svelte.ts
   });
@@ -33,6 +37,9 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(placesMax).toBe(20);
     expect(/\tnbSieges\s*=\s*(\d+)/.exec(go("salon/salon.go"))?.[1]).toBe(String(placesMax));
     for (const f of ["free", "plus", "pro"] as const) expect(SALONS[f].places).toBe(placesMax);
+    // Durée d'un salon (phrase « Pour tous » du comparatif, D42-104) : la plus longue proposée.
+    const durees = /export const DUREES: readonly Duree\[\] = \[([^\]]*)\];/.exec(readFileSync(new URL("./salon/creation.ts", import.meta.url), "utf8"))?.[1] ?? "";
+    expect(Math.max(...durees.split(",").map(Number))).toBe(SALON_HEURES);
   });
   it("D42-91 : appel gratuit, minutes par appel puis minutes d'attente", () => {
     const a = go("salon/appels.go");
@@ -71,13 +78,16 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(/uploadWindow\s*=\s*(\d+) \* 3600/.exec(service)?.[1]).toBe(String(UPLOAD_WINDOW_MS / 3600_000));
     expect(/purgeWindow\s*=\s*(\d+) \* 3600/.exec(service)?.[1]).toBe(String(UPLOAD_WINDOW_MS / 3600_000));
   });
-  it("quotas du jour : 6 Gio par connexion, 12 Gio par /48 (trois partages pleins) ; abandonnés 12 et 24 Gio", () => {
+  it("quotas du jour : 4 Gio par connexion (deux partages pleins), 12 Gio par /48 ; abandonnés 12 et 24 Gio", () => {
     const lim = go("limits/limits.go");
-    const gib = (name: string) => Number(new RegExp(`${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
-    expect(gib("BytesPer64") * 2 ** 30).toBe(3 * CONTENT_MAX);
-    expect(gib("BytesPer48")).toBe(2 * gib("BytesPer64"));
-    expect(gib("AbandonedPer64")).toBe(gib("BytesPer64") * 2);
-    expect(gib("AbandonedPer48")).toBe(gib("BytesPer48") * 2);
+    const gib = (name: string) => Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
+    expect(gib("BytesPer64") * 2 ** 30).toBe(2 * CONTENT_MAX);
+    expect(gib("BytesPer48")).toBe(3 * gib("BytesPer64"));
+    expect([gib("AbandonedPer64"), gib("AbandonedPer48")]).toEqual([12, 24]);
+  });
+  it("D42-104 : part gratuite du stockage, 50 % par défaut (share.GratuitPartDefaut, config.GratuitPartDefaut)", () => {
+    expect(/const GratuitPartDefaut = (\d+)/.exec(go("share/gratuit.go"))?.[1]).toBe("50");
+    expect(/const GratuitPartDefaut = (\d+)/.exec(go("config/config.go"))?.[1]).toBe("50");
   });
   it("stockage total par défaut : 200 Gio", () => {
     expect(/StorageMaxBytes: (\d+),/.exec(go("config/config.go"))?.[1]).toBe(String(200 * 2 ** 30));
@@ -85,9 +95,10 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
 });
 
 describe("durées de capture", () => {
-  it("gratuit 5 min / 30 min ; Plus 15 min / 2 h ; Pro 30 min / 2 h ; seule la limite gratuite s'applique", async () => {
-    const { CAPTURE_MAX_S, CAPTURE_TIER } = await import("./limits");
-    expect(CAPTURE_MAX_S).toEqual({ free: { video: 300, voice: 1800 }, plus: { video: 900, voice: 7200 }, pro: { video: 1800, voice: 7200 } });
-    expect(CAPTURE_TIER).toBe("free");
+  it("D42-104 : une seule durée pour toutes les offres, vidéo 5 min, vocal 30 min", async () => {
+    const m = await import("./limits");
+    expect(m.CAPTURE_MAX_S).toEqual({ video: 300, voice: 1800 });
+    expect(Object.keys(m)).not.toContain("CAPTURE_TIER");
+    expect(Object.keys(m)).not.toContain("CAPTURE_UPSELL");
   });
 });

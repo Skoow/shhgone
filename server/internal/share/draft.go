@@ -226,11 +226,20 @@ func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) err
 	if used+s.detachedBytes()+s.extraUsed()+totalSize(bucket)-totalSize(old) > StorageLimit(s.StorageMax, false) {
 		return ErrFull
 	}
+	// D42-104 : un envoi gratuit qui grandit reste dans la part gratuite (gratuit.go).
+	if t == Gratuit {
+		if err := s.gratuitPeut(totalSize(bucket) - totalSize(old)); err != nil {
+			return err
+		}
+	}
 	if err := resizeBlob(s.Blobs, id, totalSize(bucket)); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrNotFound
 		}
 		return err
+	}
+	if t == Gratuit {
+		s.gratuitNoter(id, totalSize(bucket), 0)
 	}
 	// Nouvelle taille sur le disque avant le palier en base (D42-31) : la reprise ne trouve
 	// jamais un palier plus grand que le fichier.
@@ -449,6 +458,10 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 		return 0, err
 	}
 	s.Vidage.Demander() // ttl_hours retiré de la ligne : l'ancienne valeur ne reste pas dans le WAL
+	// D42-104 : place gratuite ramenée à la taille finale, jusqu'à l'échéance plus la purge.
+	if s.tierOf(id) == Gratuit {
+		s.gratuitNoter(id, totalSize(b), got+purgeWindow)
+	}
 	s.forget(id)
 	return secs(got - now), nil
 }

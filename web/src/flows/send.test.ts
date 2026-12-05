@@ -290,6 +290,7 @@ describe("createSender : annulation (UI §9.4.5)", () => {
 describe("createSender : erreurs (UI §9.4.6)", () => {
   const cases: [unknown, string][] = [
     [new Error("full"), "plein"],
+    [new Error("gratuit_sature"), "gratuit_sature"], // D42-104 : part gratuite du stockage atteinte
     [new Error("frozen"), "gele"],
     [new NotFoundError(), "interrompu"],
     [new Error("boom"), "inattendu"],

@@ -63,8 +63,8 @@ func TestAuditPartageGratuitForge(t *testing.T) {
 		}
 	}
 	// Aucune de ces requêtes n'a compté comme création (refus avant la réservation).
-	if left := e.srv.lim.CreationsLeft(netip.MustParseAddrPort(remote).Addr()); left != limits.CreatesPer64 {
-		t.Fatal("créations consommées par des requêtes refusées :", left)
+	if !e.srv.lim.Newcomer(netip.MustParseAddrPort(remote).Addr()) {
+		t.Fatal("création ou octets comptés pour des requêtes refusées")
 	}
 	code, c := creerPartageAvec(t, e, remote, newKeys(), 1, nil, nil)
 	if code != 201 {
@@ -160,8 +160,14 @@ func TestAuditAdresseForgee(t *testing.T) {
 	if code, _ := creerPartageAvec(t, e, remote, newKeys(), 1, faux, nil); code != 429 {
 		t.Fatal("3e envoi en cours accepté avec une adresse forgée :", code)
 	}
-	if left := e.srv.lim.CreationsLeft(netip.MustParseAddrPort(remote).Addr()); left != limits.CreatesPer64-limits.PendingPer64 {
-		t.Fatal("créations comptées à une autre adresse :", left)
+	// Créations comptées à l'adresse réelle, jamais aux adresses forgées.
+	if e.srv.lim.Newcomer(netip.MustParseAddrPort(remote).Addr()) {
+		t.Fatal("créations non comptées à l'adresse réelle")
+	}
+	for _, a := range []string{"203.0.113.10", "192.0.2.10", "203.0.113.99", "192.0.2.99"} {
+		if !e.srv.lim.Newcomer(netip.MustParseAddr(a)) {
+			t.Fatal("création comptée à une adresse forgée :", a)
+		}
 	}
 }
 

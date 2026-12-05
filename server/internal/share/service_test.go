@@ -77,7 +77,10 @@ func newSvc(t testing.TB) (*Service, *clock) {
 	t.Cleanup(func() { db.Close() })
 	c := &clock{t: time.Date(2026, 11, 4, 10, 2, 0, 0, time.UTC)}
 	s, err := NewService(Config{DB: db, Blobs: &blob.Store{Dir: filepath.Join(dir, "blobs")}, Now: c.Now,
-		StorageMax: 1 << 40, FrozenFile: filepath.Join(dir, "frozen")})
+		StorageMax: 1 << 40, FrozenFile: filepath.Join(dir, "frozen"),
+		// Part gratuite (D42-104, gratuit.go) : tout le stockage, pour que les tests du plein
+		// (StorageMax réduit) voient ErrFull ; la part elle-même est éprouvée par gratuit_test.go.
+		GratuitPart: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

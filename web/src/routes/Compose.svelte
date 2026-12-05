@@ -121,21 +121,20 @@
   // éléments ajoutés, rien ne change tout seul (changer de formule recommence l'envoi).
   let formuleAuto = false;
   // Cadran de la page d'envoi (D42-89) : ce qui reste avant d'envoyer, dans le cadre « Votre
-  // offre ». Gratuit : partages restants du jour de cette connexion, lus une fois à l'arrivée
+  // offre ». Gratuit : Go restants du jour de cette connexion (D42-104), lus une fois à l'arrivée
   // (GET /api/shares/day-left, sans session) ; Plus, Pro : Go restants estimés sur l'appareil
-  // (jetonsRestants, aucune requête). La limite d'octets du jour n'est plus affichée à part
-  // (D42-87 : doublon de 3 partages de 2 Go) ; le brouillon la garde (dayOf).
-  let creationsLues = $state<number | null>(null);
+  // (jetonsRestants, aucune requête). Le brouillon garde aussi la limite du jour (dayOf).
+  let octetsJour = $state<number | null>(null);
   $effect(() => {
     if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
     let vivant = true;
-    void freeDayToday(location.origin).then((j) => vivant && (creationsLues = j?.creations ?? null));
+    void freeDayToday(location.origin).then((j) => vivant && (octetsJour = j?.octets ?? null));
     return () => void (vivant = false);
   });
   const cadran = $derived.by(() => {
     if (!sendPage) return null;
     const f = options.formule;
-    return cadranPartages(f, creationsLues, f === "free" ? null : (jetonsRestants[f] ?? null), lang);
+    return cadranPartages(f, octetsJour, f === "free" ? null : (jetonsRestants[f] ?? null), lang);
   });
   // Suit la liste reçue seulement : le setter de `options.formules` relit l'état qu'il vient
   // d'écrire (formule payante choisie) ; suivi, il relançait cet effet sans fin

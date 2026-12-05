@@ -897,7 +897,8 @@ func TestCreateFrozenFull(t *testing.T) {
 }
 
 // Spec §29.5 : 2 envois non finalisés à la fois par connexion ; une fois finalisés,
-// les créations comptent dans le quota du jour (CreatesPer64), qui refuse ensuite toute création.
+// leurs octets comptent dans le volume gratuit du jour (D42-104 : limits.BytesPer64, plus de
+// nombre de partages), qui refuse ensuite toute création jusqu'à minuit à Paris.
 func TestCreateQuota(t *testing.T) {
 	e := newEnv(t, false, nil)
 	k, ka := newKeys(), newKeys()
@@ -912,11 +913,19 @@ func TestCreateQuota(t *testing.T) {
 	// Envoi détruit (abandon) : sa place est rendue et il ne compte pas comme création.
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(ka)}), 204, "")
 	e.upload(t, b, 1)
-	for i := 0; i < limits.CreatesPer64-1; i++ {
+	// Plusieurs petits partages passent (aucun nombre par jour) ; puis le reste du volume du
+	// jour de la connexion est pris d'un coup (un envoi de 4 Gio serait trop lent ici).
+	for i := 0; i < 3; i++ {
 		e.upload(t, e.create(t, "", newKeys(), 1, 1), 1)
 	}
+	ip := netip.MustParseAddr("203.0.113.7")
+	if _, err := e.srv.lim.BeginUpload(ip, "plein", e.srv.lim.DayLeft(ip, 0)); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.lim.FinishUpload("plein", ip)
+	// Palier 16 (15 morceaux de données) : le palier 1 ne réserve aucune donnée utile.
 	alt, shown = e.captchaFor(t, "")
-	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
+	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(16, 1, alt, shown))})
 	expect(t, w, 429, "")
 	if m := jsonOf(t, w); m["retry_after_s"].(float64) <= 60 {
 		t.Fatalf("quota du jour : %v", m) // jusqu'à minuit à Paris
@@ -1113,10 +1122,11 @@ func TestCreateCannotProbeExistence(t *testing.T) {
 		if i%2 == 1 {
 			h = sameManage.createHdr()
 		}
-		// Les premiers doublons épuisent le quota du jour de la connexion ; les suivants
-		// viennent d'autres connexions.
+		// D42-104 : plus de nombre de partages par jour (un doublon ne coûte que ses octets,
+		// aucun au palier 1) ; les doublons suivants viennent d'autres connexions, pour garder
+		// l'anti-robot rapide.
 		remote := ""
-		if i >= limits.CreatesPer64-2 {
+		if i >= 1 {
 			remote = remoteN(i)
 		}
 		w := dup(h, remote)
@@ -1124,12 +1134,6 @@ func TestCreateCannotProbeExistence(t *testing.T) {
 			t.Fatalf("doublon %d : %d %q ; refus ordinaire : %d %q", i, w.Code, w.Body.String(), ref.Code, ref.Body.String())
 		}
 	}
-	// 2 créations + 1 doublon = CreatesPer64 : le quota du jour est atteint (l'envoi en cours
-	// compte).
-	alt, shown := e.captchaFor(t, "")
-	k3 := newKeys()
-	w := e.do(req{method: "POST", path: "/api/shares", hdr: k3.createHdr(), body: mustJSON(k3.createBody(1, 1, alt, shown))})
-	expect(t, w, 429, "")
 	// Les doublons n'ont touché ni le partage prêt ni l'envoi en cours.
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 200, "")
 	expect(t, e.do(req{method: "PUT", path: "/api/shares/segments/0", body: rnd(share.SegmentSize(1, 0)),
@@ -1339,13 +1343,13 @@ func TestPanicAfterWriteAborts(t *testing.T) {
 	}
 }
 
-// GET /api/shares/day-left (D42-37) : le reste du jour de sa propre connexion : octets et, depuis
-// D42-82, partages gratuits encore possibles (deux champs seulement).
+// GET /api/shares/day-left (D42-37) : le reste du jour de sa propre connexion, en octets (un seul
+// champ : creations_left, D42-82, est retiré avec le nombre de partages par jour, D42-104).
 func TestDayLeft(t *testing.T) {
 	e := newEnv(t, false, nil)
 	w := e.do(req{method: "GET", path: "/api/shares/day-left", remote: "198.51.100.9:1"})
 	expect(t, w, 200, "")
-	if m := jsonOf(t, w); len(m) != 2 || m["day_left"] == nil || m["day_left"].(float64) <= 0 || m["creations_left"] != float64(limits.CreatesPer64) {
+	if m := jsonOf(t, w); len(m) != 1 || m["day_left"] == nil || m["day_left"].(float64) <= 0 || m["day_left"].(float64) > float64(limits.BytesPer64) {
 		t.Fatalf("réponse : %v", m)
 	}
 }
