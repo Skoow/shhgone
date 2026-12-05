@@ -8,6 +8,7 @@ import { goDeJetons } from "../engine/pure";
 import { formatClock, type Lang } from "../i18n/format";
 import { t } from "../i18n/i18n.svelte";
 import { CREATES_PER_DAY, PAID, type Formule } from "../limits";
+import { prochainMinuitParis } from "../jour-paris";
 
 export type CadranDonnees = {
   id: "partages" | "go" | "salons";
@@ -22,10 +23,12 @@ export type CadranDonnees = {
 
 const nombre = (n: number, lang: Lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n);
 
-/** Heure locale de la prochaine remise à zéro des compteurs du jour (minuit UTC). */
-export function heureMinuitUtc(lang: Lang, maintenant = Date.now()): string {
-  const d = new Date(maintenant);
-  return formatClock(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1), lang);
+/**
+ * Heure, sur l'horloge de l'appareil, de la prochaine remise à zéro des compteurs du jour : minuit
+ * à Paris (point 14 ; « 0 h 00 » à Paris, « 23 h 00 » à Londres l'hiver).
+ */
+export function heureMinuitParis(lang: Lang, maintenant = Date.now()): string {
+  return formatClock(prochainMinuitParis(maintenant), lang);
 }
 
 /** « 2027-01-03 » → « 3 janv. » (jour de la remise à neuf, UTC). */
@@ -46,7 +49,7 @@ export function cadranPartages(f: Formule, creations: number | null, go: { reste
   if (f === "free") {
     const max = CREATES_PER_DAY;
     const reste = creations === null ? null : Math.max(0, Math.min(creations, max));
-    const retour = t("capa.heure", { heure: heureMinuitUtc(lang) });
+    const retour = t("capa.heure", { heure: heureMinuitParis(lang) });
     const lib = t("capa.partages");
     return {
       id: "partages",

@@ -246,3 +246,21 @@ func TestEmissionRefus(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+// D42-100 : la preuve anti-robot (ALTCHA) est exigée pour toute création de partage, offres
+// payantes comprises : un jeton Plus valable sans preuve, ou avec une preuve fausse, est refusé
+// (400) avant d'être lu, donc jamais dépensé ; le même jeton avec une preuve passe ensuite.
+func TestPartagePayantSansAntiRobot(t *testing.T) {
+	e := newEnvPaiement(t)
+	pass := e.passPaye(t, 1, corpsCommande)
+	jetons := e.jetonsPour(t, pass, "plus", 1)
+	k := newKeys()
+	h := k.createHdr()
+	h["Authorization"] = "PrivateToken token=" + jetons[0]
+	for _, b := range []map[string]any{k.createBody(1, 1, "", ""), k.createBody(1, 1, "%%%", "x")} {
+		expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(b), remote: "198.51.100.250:1"}), 400, badRequest)
+	}
+	if code, _ := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + jetons[0]}); code != 201 {
+		t.Fatal("jeton dépensé par une création sans preuve :", code)
+	}
+}

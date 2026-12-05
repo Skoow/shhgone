@@ -919,7 +919,7 @@ func TestCreateQuota(t *testing.T) {
 	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
 	expect(t, w, 429, "")
 	if m := jsonOf(t, w); m["retry_after_s"].(float64) <= 60 {
-		t.Fatalf("quota du jour : %v", m) // jusqu'à minuit UTC
+		t.Fatalf("quota du jour : %v", m) // jusqu'à minuit à Paris
 	}
 }
 

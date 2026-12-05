@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateParis } from "../jour-paris";
   // Accès offert (/pricing/gift#<pass>, conception du paiement, « Accès offerts ») : lien donné
   // par l'exploitant depuis son tableau de bord. Le pass P suit « # » : jamais envoyé au serveur
   // par le navigateur. Il est lu une fois, à l'initialisation du composant (avant tout effet, donc
@@ -43,7 +44,7 @@
   let range = $state(false); // rangé sur l'appareil
   let dansCompte = $state<"rien" | "ajoute" | "erreur">("rien");
 
-  const aujourdhui = () => new Date().toISOString().slice(0, 10);
+  const aujourdhui = () => dateParis(); // jour du service (jour de Paris, point 14)
   const meme = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
   async function verifier(): Promise<void> {

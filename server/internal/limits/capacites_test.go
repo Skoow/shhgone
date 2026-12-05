@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // D42-82 (« Mes capacités ») : CreationsLeft lit les mêmes compteurs que la
-// création, sans rien compter ; ils suivent les créations et repartent à minuit UTC.
+// création, sans rien compter ; ils suivent les créations et repartent à minuit à Paris (point 14).
 func TestCreationsLeft(t *testing.T) {
-	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := ip("2001:db8:7:1::1")
 	for i := CreatesPer64; i > 0; i-- {
@@ -38,7 +40,7 @@ func TestCreationsLeft(t *testing.T) {
 	if got := l.CreationsLeft(ip("2001:db8:7:ffff::1")); got != 0 {
 		t.Fatalf("réseau plein : %d", got)
 	}
-	now = time.Date(2026, 12, 4, 0, 0, 1, 0, time.UTC)
+	now = time.Date(2026, 12, 3, 23, 0, 1, 0, time.UTC) // 0 h 00 min 01 s à Paris
 	if got := l.CreationsLeft(a); got != CreatesPer64 {
 		t.Fatalf("lendemain : %d", got)
 	}

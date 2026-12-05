@@ -16,7 +16,7 @@ var (
 // IPv4) et par bloc /48, sur les clés pseudonymisées de Limiter.Key. Tout est en mémoire ;
 // une clé sans transfert en cours est oubliée aussitôt.
 //
-// Limite connue (revue finale) : la clé change à minuit UTC (secret du jour de Limiter). Une
+// Limite connue (revue finale) : la clé change à minuit à Paris (secret du jour de Limiter). Une
 // place prise juste avant minuit reste comptée sous la clé de la veille ; juste après, la même
 // connexion repart de zéro sous sa nouvelle clé et peut tenir, le temps que ses anciennes places
 // se libèrent (au plus ReadTimeout et WriteTimeout du serveur, 300 s ; 25 s pour une

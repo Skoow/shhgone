@@ -23,6 +23,7 @@ import { b64u } from "../engine/pure";
 import { jetonFinaliser, jetonPreparer } from "./moteur";
 import { emettre, lireCles, lireEtat, netParDefaut, type CleJetons, type Net, type OffrePayante } from "./api";
 import { jetonsRestantsLocal } from "./disponibles";
+import { dateParis, veilleParis } from "../jour-paris";
 import {
   garder,
   garderCleVue,
@@ -53,11 +54,12 @@ export const MUR_MS = 5 * 60_000;
 export const DELAI_MIN_MS = 5 * 60_000;
 export const DELAI_MAX_MS = 30 * 60_000;
 
-const jour = (d: Date) => d.toISOString().slice(0, 10);
+/** Jour du service (jour de Paris, point 14), comme le serveur (paiement.jourDe). */
+const jour = (d: Date) => dateParis(d.getTime());
+const veilleDe = (d: Date) => veilleParis(d.getTime());
 /** Un jeton de la clé du jour `j` est encore accepté aujourd'hui (son jour ou le lendemain). */
 export function jetonValable(j: string, maintenant: Date = new Date()): boolean {
-  const veille = new Date(maintenant.getTime() - 86_400_000);
-  return j === jour(maintenant) || j === jour(veille);
+  return j === jour(maintenant) || j === veilleDe(maintenant);
 }
 
 /** Délai aléatoire (crypto.getRandomValues) dans [DELAI_MIN_MS, DELAI_MAX_MS). */
@@ -83,7 +85,7 @@ export async function clesVerifiees(idb: IDBFactory, n: Net = netParDefaut(), ma
   const servies = await lireCles(n);
   if (servies === null) return null;
   if ((await lirePasses(idb)).length === 0) return { emetteur: servies.emetteur, cles: servies.cles, refusees: [] };
-  const veille = jour(new Date(maintenant.getTime() - 86_400_000));
+  const veille = veilleDe(maintenant);
   const vues = new Map<string, CleVue>();
   for (const v of await lireClesVues(idb)) {
     if (v.jour < veille) await retirerCleVue(idb, v.id).catch(() => undefined);
@@ -124,7 +126,7 @@ async function refuseesLocales(idb: IDBFactory): Promise<Set<string>> {
  * reste un refus (avertissement). Lu sur l'appareil seulement, aucune requête.
  */
 export async function refusCles(idb: IDBFactory, maintenant: Date = new Date()): Promise<{ avertir: boolean; formules: OffrePayante[] }> {
-  const veille = jour(new Date(maintenant.getTime() - 86_400_000));
+  const veille = veilleDe(maintenant);
   const r = (await lireClesVues(idb)).filter((v) => v.differente && v.jour >= veille);
   return { avertir: r.length > 0, formules: (["plus", "pro"] as const).filter((o) => r.some((v) => v.offre === o && v.jour === jour(maintenant))) };
 }

@@ -587,7 +587,7 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       const bases = bloc("confidentialite", "fr", "bases", comptes);
       for (const re of [
         /Partages, salons et appels : l'exécution du service que vous demandez \(article 6\.1\.b\)/u,
-        /intérêt légitime à protéger le service \(article 6\.1\.f\)\. Codes à sens unique en mémoire seulement, effacés au plus tard à minuit UTC ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus/u,
+        /intérêt légitime à protéger le service \(article 6\.1\.f\)\. Codes à sens unique en mémoire seulement, effacés au plus tard à minuit, heure de Paris ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus/u,
         /services numériques, article 16 ; RGPD, article 6\.1\.c/u,
         /Offres payantes : l'exécution de la vente \(article 6\.1\.b\) et nos obligations comptables \(article 6\.1\.c\)/u,
         /les pièces comptables sont gardées 10 ans/u,

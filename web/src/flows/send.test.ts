@@ -324,7 +324,7 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     await flush();
     expect(t.s.error).toBe("limite");
     expect(t.s.retryAfterS).toBe(120);
-    expect(t.s.limitKind).toBe("jour"); // refus à la création, jusqu'à minuit UTC : quota du jour
+    expect(t.s.limitKind).toBe("jour"); // refus à la création, jusqu'à minuit à Paris : quota du jour
   });
 
   it("D42-81 : Go manquants → « inclus » avec besoin, reste et date ; aucun_jeton seul → « inclus » sans détails ; effacés au nouvel essai", async () => {

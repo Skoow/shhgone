@@ -104,7 +104,7 @@ export function createSender(deps: SendDeps) {
   /**
    * Règle derrière une LimitError (le serveur répond « limit » dans tous les cas) :
    * à la création, 60 s au plus → trop d'envois en préparation à la fois (2 par connexion, un
-   * autre onglet par exemple) ou trop de requêtes ; plus → quota du jour (jusqu'à minuit UTC) ;
+   * autre onglet par exemple) ou trop de requêtes ; plus → quota du jour (jusqu'à minuit à Paris) ;
    * pendant l'envoi → débit ou octets du jour.
    */
   let limitKind = $state<"en_cours" | "jour" | "envoi" | undefined>();

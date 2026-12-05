@@ -1,7 +1,8 @@
 // Package limits applique les quotas de création et la limite de débit (spec §4, §9.3).
 //
 // Tout est en mémoire. Les compteurs sont indexés par HMAC-SHA-256(secret du jour, préfixe IP) :
-// données pseudonymisées, jamais écrites sur disque. À minuit UTC, un nouveau secret
+// données pseudonymisées, jamais écrites sur disque. À minuit à Paris (Europe/Paris, heure
+// d'été comprise ; jour civil de Paris, paquet paris, point 14 du 4 décembre), un nouveau secret
 // aléatoire est tiré et tous les compteurs sont effacés, sauf ceux des envois encore en
 // cours (rotateLocked) : ils restent comptés sous leur clé de la veille, et le secret de la
 // veille reste en mémoire tant qu'un de ces envois vit (UploadLife au plus). Un tel envoi
@@ -18,6 +19,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 const (
@@ -60,14 +63,13 @@ const (
 	AbandonedPer48 = 24 << 30
 	// pendingRetry : Retry-After quand la connexion a déjà ses envois en cours.
 	pendingRetry = 60 * time.Second
-	day          = 86400
 	hour         = 3600
 )
 
 // Salon (spec §39.3.6) : compteurs à part de ceux des partages, sous les
 // mêmes clés HMAC du jour.
 const (
-	// Créations de salons par jour (UTC) : limite anti-robots par connexion (D42-87 : pas une
+	// Créations de salons par jour (jour de Paris) : limite anti-robots par connexion (D42-87 : pas une
 	// limite d'offre ; les limites par compte du jour, D42-78, et du mois, D42-86, sont retirées).
 	SalonCreatesPer64 = 5
 	SalonCreatesPer48 = 15
@@ -93,7 +95,7 @@ const (
 )
 
 // UploadLife : vie maximale d'un envoi non finalisé, 6 h arrondies au quart d'heure supérieur
-// (share.uploadWindow et ceil15, spec §24, §41.2). Un envoi en cours à minuit UTC reste
+// (share.uploadWindow et ceil15, spec §24, §41.2). Un envoi en cours à minuit à Paris reste
 // compté le lendemain au plus ce temps après sa création.
 const UploadLife = 6*time.Hour + 15*time.Minute
 
@@ -116,8 +118,10 @@ func Prefixes(ip netip.Addr) (p64, p48 string) {
 type Limiter struct {
 	now func() time.Time
 
-	mu      sync.Mutex
-	day     int64 // jour UTC courant (jours depuis 1970)
+	mu  sync.Mutex
+	day int64 // jour de Paris courant (paris.Jour : jours depuis 1970)
+	// minuit : prochain minuit de Paris (fin du jour courant), pour les délais des refus du jour.
+	minuit  time.Time
 	secret  []byte
 	count64 map[string]int
 	count48 map[string]int
@@ -157,7 +161,7 @@ type Limiter struct {
 	// oublié d'office.
 	prev      []byte
 	prevUntil int64
-	// bloc : clé de CleBloc (crypto/rand), jamais écrite, remplacée à minuit UTC.
+	// bloc : clé de CleBloc (crypto/rand), jamais écrite, remplacée à minuit à Paris.
 	bloc []byte
 	// seg64Max, seg48Max : requêtes de segments par minute (SegmentsPerMin, SegmentsPer48Min,
 	// SetSegmentsPerMin).
@@ -166,7 +170,7 @@ type Limiter struct {
 	// inscriptions commencées, échecs de connexion, essais de la clé de récupération, écritures,
 	// ajouts de passkey et vérifications de l'heure ; connexions commencées de la minute. Clés :
 	// HMAC du secret du jour sur le préfixe IP ou sur h (jamais en clair) ; vidées à la minute, à
-	// l'heure ou à minuit UTC.
+	// l'heure ou à minuit à Paris.
 	insc64, insc48                     map[string]int
 	inscD64, inscD48, echec64, echec48 map[string]int
 	recup64, recup48                   map[string]int
@@ -205,7 +209,7 @@ func (l *Limiter) SetStorage(storageMax int64) {
 	l.bytes64Max, l.bytes48Max = min(BytesPer64, share), min(BytesPer48, share)
 }
 
-// Newcomer : la connexion de ip et son bloc /48 n'ont rien créé aujourd'hui (UTC) et n'ont
+// Newcomer : la connexion de ip et son bloc /48 n'ont rien créé aujourd'hui (jour de Paris) et n'ont
 // aucun envoi en cours. Seul un nouveau venu peut prendre la réserve de stockage (share,
 // CreateReq.Newcomer). À lire avant BeginUpload.
 func (l *Limiter) Newcomer(ip netip.Addr) bool {
@@ -265,7 +269,7 @@ func New(now func() time.Time) *Limiter {
 }
 
 // DistinctCreators : nombre de connexions distinctes (/64 ou IPv4, sous leur clé du jour) qui
-// ont créé au moins un partage depuis minuit UTC. Un seul entier, lu dans les compteurs de
+// ont créé au moins un partage depuis minuit à Paris. Un seul entier, lu dans les compteurs de
 // quotas déjà tenus (aucune donnée de plus n'est gardée) ; les clés elles-mêmes ne sortent
 // jamais. Tableau de bord d'administration seulement.
 func (l *Limiter) DistinctCreators() int {
@@ -277,7 +281,7 @@ func (l *Limiter) DistinctCreators() int {
 
 func (l *Limiter) rotateLocked(now time.Time) {
 	t := now.Unix()
-	if d := floorDiv(t, day); d != l.day {
+	if d := paris.Jour(now); d != l.day {
 		// Envois en cours créés depuis moins d'UploadLife : gardés.
 		// Sans cela, un envoi à cheval sur minuit n'était plus compté (4 Gio par connexion
 		// et par jour hors quota) et les places d'envoi en cours repartaient de zéro. Un
@@ -293,6 +297,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 			l.prev = l.secret
 		}
 		l.day = d
+		l.minuit = paris.ProchainMinuit(now)
 		l.secret = make([]byte, 32)
 		if _, err := rand.Read(l.secret); err != nil {
 			panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
@@ -470,7 +475,7 @@ var (
 // confondus), ses envois en cours (2 par connexion, 6 par /48) ou ses octets abandonnés
 // du jour. Accepté : la création et ses octets sont réservés ; FinishUpload les garde
 // (débit à la finalisation), CancelUpload et AbandonUpload les rendent. retryAfter : délai
-// jusqu'à minuit UTC (quotas du jour) ou 60 s (envois en cours). Les envois de la veille
+// jusqu'à minuit à Paris (quotas du jour) ou 60 s (envois en cours). Les envois de la veille
 // encore en cours de la même adresse comptent aussi (clés de la veille, o64 et o48).
 func (l *Limiter) BeginUpload(ip netip.Addr, id string, bytes int64) (retryAfter time.Duration, err error) {
 	return l.begin(ip, id, bytes, false, 0)
@@ -505,7 +510,7 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 	if l.prev != nil {
 		o64, o48 = keys(l.prev, ip)
 	}
-	untilMidnight := time.Unix((l.day+1)*day, 0).Sub(now)
+	untilMidnight := l.minuit.Sub(now)
 	creee := !piece && tier == 0 // une création gratuite (un partage payant a son jeton)
 	creations := creee && (l.count64[k64]+l.count64[o64] >= CreatesPer64 || l.count48[k48]+l.count48[o48] >= CreatesPer48)
 	m64, m48, max64, max48 := l.octets(upload{tier: tier})
@@ -613,7 +618,7 @@ func (l *Limiter) debitLocked(id string, u upload, next upload, now time.Time) (
 	d := next.counted() - u.counted()
 	m64, m48, max64, max48 := l.octets(u)
 	if d > 0 && (d > max64-m64[u.k64] || d > max48-m48[u.k48]) {
-		return time.Unix((l.day+1)*day, 0).Sub(now), ErrQuota
+		return l.minuit.Sub(now), ErrQuota
 	}
 	m64[u.k64] += d
 	m48[u.k48] += d
@@ -623,7 +628,7 @@ func (l *Limiter) debitLocked(id string, u upload, next upload, now time.Time) (
 
 // Receive compte n octets reçus (données utiles, share.PayloadBytes) pour l'envoi id (spec
 // §41.14) ; le morceau du manifeste n'est pas compté (ManifestChunk). Au-delà de sa réservation,
-// débités au quota du jour (refus ErrQuota, délai jusqu'à minuit UTC). Un segment effacé
+// débités au quota du jour (refus ErrQuota, délai jusqu'à minuit à Paris). Un segment effacé
 // reste compté. Un envoi de la veille reste compté sous sa clé de la veille. Un id inconnu
 // (envoi fini, abandonné, plus vieux qu'UploadLife) est refusé (ErrQuota, délai jusqu'à
 // minuit) : jamais gratuit (un jeton finalisé lisait des Gio hors quota). Un redémarrage change
@@ -635,7 +640,7 @@ func (l *Limiter) Receive(id string, n int64) (time.Duration, error) {
 	l.rotateLocked(now)
 	u, ok := l.uploads[id]
 	if !ok {
-		return time.Unix((l.day+1)*day, 0).Sub(now), ErrQuota
+		return l.minuit.Sub(now), ErrQuota
 	}
 	if n < 0 {
 		return 0, ErrQuota
@@ -645,7 +650,7 @@ func (l *Limiter) Receive(id string, n int64) (time.Duration, error) {
 	return l.debitLocked(id, u, next, now)
 }
 
-// DayLeft : octets utiles que la connexion de ip peut encore réserver aujourd'hui (UTC) au
+// DayLeft : octets utiles que la connexion de ip peut encore réserver aujourd'hui (jour de Paris) au
 // barème tier (0 gratuit, 1 Plus, 2 Pro), au plus serré de sa clé /64 (ou IPv4) et de son
 // bloc /48, veille comprise. Rendu à l'envoyeur seul, à la création de son brouillon : le
 // composeur prévient avant l'envoi au lieu de s'arrêter en route (essais du 28 novembre).
@@ -662,7 +667,7 @@ func (l *Limiter) DayLeft(ip netip.Addr, tier int) int64 {
 	return max(0, min(max64-m64[k64]-m64[o64], max48-m48[k48]-m48[o48]))
 }
 
-// CreationsLeft : partages gratuits que la connexion de ip peut encore créer aujourd'hui (UTC) :
+// CreationsLeft : partages gratuits que la connexion de ip peut encore créer aujourd'hui (jour de Paris) :
 // le plus petit reste entre CreatesPer64 (connexion) et CreatesPer48 (réseau), veille comprise
 // comme dans begin (« Mes capacités », D42-82). Lecture seule.
 func (l *Limiter) CreationsLeft(ip netip.Addr) int {
@@ -799,7 +804,7 @@ func (l *Limiter) allowPairLocked(ip netip.Addr, c64, c48 map[string]int, max64,
 	return true
 }
 
-// AllowSalonCreate : création de salon, 5 par jour (UTC) par connexion et 15 par /48 (spec
+// AllowSalonCreate : création de salon, 5 par jour (jour de Paris) par connexion et 15 par /48 (spec
 // §39.3.6), renouvellements compris (POST /api/rooms/settings avec renouveler_h : compté
 // comme une création), comptée à l'appel (avant la création : un conflit ou un refus du
 // gestionnaire reste compté). Limite anti-robots, pas une limite d'offre (D42-87) : les salons
@@ -814,7 +819,7 @@ func (l *Limiter) AllowSalonCreate(ip netip.Addr) bool {
 
 // RefundSalonCreate rend une création comptée par AllowSalonCreate (même ip) quand le
 // gestionnaire l'a refusée sans faute du client (service occupé, plafond de salons vivants,
-// palier du compte). Un compteur à zéro reste à zéro. Une requête à cheval sur minuit UTC rend
+// palier du compte). Un compteur à zéro reste à zéro. Une requête à cheval sur minuit à Paris rend
 // la création au compteur du jour neuf (au plus une création de plus, ce jour-là).
 func (l *Limiter) RefundSalonCreate(ip netip.Addr) {
 	l.mu.Lock()
@@ -831,7 +836,7 @@ func (l *Limiter) RefundSalonCreate(ip netip.Addr) {
 
 // CleBloc : clé du bloc /48 de ip (l'adresse elle-même en IPv4), pour le plafond des salons
 // vivants par bloc (spec §39.3.6). HMAC-SHA-256 sous une clé tirée au hasard, gardée en
-// mémoire seulement, jamais écrite, et remplacée à minuit UTC (sinon, une lecture de la
+// mémoire seulement, jamais écrite, et remplacée à minuit à Paris (sinon, une lecture de la
 // mémoire relierait chaque salon vivant à l'adresse IPv4 de son créateur en essayant toutes
 // les adresses). Contrepartie : un salon créé la veille compte sous l'ancienne clé, le plafond
 // par bloc repart donc à zéro à minuit (les créations du jour restent bornées par
@@ -854,7 +859,7 @@ func (l *Limiter) Connexion(ip netip.Addr) string {
 	l.rotateLocked(l.now())
 	k64, _ := l.keyLocked(ip)
 	// Clé de la veille aussi (« aujourd'hui|hier ») : un blocage de 24 h survit au changement
-	// de jour UTC, qui change la clé (audit du 29 novembre ; salon/essais.go).
+	// de jour de Paris, qui change la clé (audit du 29 novembre ; salon/essais.go).
 	if l.prev != nil {
 		o64, _ := keys(l.prev, ip)
 		return k64 + "|" + o64
@@ -936,10 +941,10 @@ func (l *Limiter) JoinRetry() time.Duration {
 	return time.Duration(hour-(t-floorDiv(t, hour)*hour)) * time.Second
 }
 
-// SalonCreateRetry : délai jusqu'à minuit UTC (refus d'AllowSalonCreate).
+// SalonCreateRetry : délai jusqu'au prochain minuit de Paris (refus d'AllowSalonCreate ;
+// writeRetry arrondit à la seconde supérieure).
 func (l *Limiter) SalonCreateRetry() time.Duration {
-	t := l.now().Unix()
-	return time.Duration(day-(t-floorDiv(t, day)*day)) * time.Second
+	return paris.JusquaMinuit(l.now())
 }
 
 func decr(m map[string]int, k string) {

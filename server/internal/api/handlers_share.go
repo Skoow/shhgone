@@ -56,7 +56,7 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 }
 
 // dayLeft : GET /api/shares/day-left → {"day_left": n, "creations_left": c} : octets utiles
-// que la connexion de l'appelant peut encore réserver aujourd'hui (UTC) en gratuit (D42-37, dit
+// que la connexion de l'appelant peut encore réserver aujourd'hui (jour de Paris) en gratuit (D42-37, dit
 // avant l'ajout des fichiers) et partages gratuits qu'elle peut encore créer (D42-82, « Mes
 // capacités »). Des nombres sur sa propre connexion, rien de personnel ; aucune écriture.
 func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {

@@ -49,7 +49,7 @@ func TestPartagesPayants(t *testing.T) {
 	}
 	// Envoi payant de 20 h, à cheval sur minuit : toujours compté le lendemain.
 	b := ip("2001:db8:6:1::1")
-	now = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 20, 22, 0, 0, 0, time.UTC) // 23 h à Paris : minuit à Paris (23 h UTC) passe pendant l'envoi
 	if _, err := l.BeginPaidUpload(b, "long", 1<<30, 1); err != nil {
 		t.Fatal(err)
 	}

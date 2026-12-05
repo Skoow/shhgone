@@ -19,6 +19,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/paris"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
@@ -114,10 +115,10 @@ func (e envSalonCompte) creerPour(t *testing.T, k keys, s, remote string, max, t
 	return w.Code, strings.TrimSpace(w.Body.String())
 }
 
-// jusquAMinuit : Retry-After attendu d'un refus du quota du jour des salons (minuit UTC).
+// jusquAMinuit : Retry-After attendu d'un refus du quota du jour des salons (minuit à Paris,
+// point 14 ; horloge à la seconde près).
 func (e envSalonCompte) jusquAMinuit() int64 {
-	n := e.clk.Now().Unix()
-	return 86400 - n%86400
+	return int64(paris.JusquaMinuit(e.clk.Now()) / time.Second)
 }
 
 // reconnecter : nouvelle session (la session simple ne dure que 2 h sans usage).
@@ -159,7 +160,7 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 // D42-87 : plus de limite de nouveaux salons par jour et par compte (D42-78 retirée). Un compte
 // gratuit a 1 salon ouvert à la fois et 20 places (D42-102 ; 4 avant) ; un salon fermé, il en crée
 // un autre le jour même. Seule la limite anti-robots par connexion (5 par jour) reste : 429
-// limit jusqu'à minuit UTC, rien de créé.
+// limit jusqu'à minuit à Paris, rien de créé.
 func TestSalonGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")

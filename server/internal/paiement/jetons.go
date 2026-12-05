@@ -22,7 +22,8 @@ import (
 // blind-rsa-signatures 0.19.0) et ce serveur donnent les mêmes octets : vecteurs communs
 // engine/vectors/privacypass.json.
 //
-// Clés (S9, révocation) : une paire par formule et par JOUR UTC, tirée par le serveur à la
+// Clés (S9, révocation) : une paire par formule et par JOUR (jour de Paris depuis le point 14 du
+// 4 décembre, jourDe), tirée par le serveur à la
 // première demande et gardée dans paiements.db ; un jeton n'est accepté que le jour de sa clé et
 // le lendemain, puis la clé est effacée. Un pass révoqué (remboursement, litige) ne reçoit plus
 // rien ; les jetons qu'il a déjà reçus meurent au plus tard le surlendemain. Les émissions sont
@@ -54,7 +55,7 @@ const (
 // par mois ; EmisParJour (640) borne un pass à environ 2,3 s par jour.
 const MaxRequetes = 50
 
-// EmisParJour : jetons (100 Mio) émis au plus par pass et par jour UTC (borne de ce qui survit à
+// EmisParJour : jetons (100 Mio) émis au plus par pass et par jour (jour de Paris, jourDe) (borne de ce qui survit à
 // une révocation : 2 jours d'émission). D42-85 : Plus 320 (31,25 Gio), Pro 640 (62,5 Gio) : trois
 // partages de la plus grande taille par jour (3 × 103 et 3 × 205 jetons) ; la réserve de la
 // période (1 024 ou 3 072) reste la limite du mois.

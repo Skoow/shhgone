@@ -305,9 +305,9 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 	if l.bannirHeure != 1 {
 		t.Errorf("bannissements de l'heure : %d, attendu 1 (remis à zéro puis compté)", l.bannirHeure)
 	}
-	// À minuit UTC : tout est vide.
+	// À minuit à Paris (23 h UTC le 4 novembre) : tout est vide.
 	remplir(l)
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 23, 0, 0, 0, time.UTC)
 	l.Key(ip("192.0.2.1"))
 	for n, v := range compteMaps(l) {
 		if v != 0 {

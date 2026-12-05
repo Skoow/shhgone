@@ -114,6 +114,10 @@ describe("portefeuille de jetons", () => {
     expect(jetonValable("2026-11-19", MAINTENANT)).toBe(true);
     expect(jetonValable("2026-11-20", MAINTENANT)).toBe(true);
     expect(jetonValable("2026-11-18", MAINTENANT)).toBe(false);
+    // Jour de Paris (point 14) : à 23 h 30 UTC le 20, il est 0 h 30 le 21 à Paris ; la clé du 19 n'est plus acceptée.
+    expect(jetonValable("2026-11-21", new Date("2026-11-20T23:30:00Z"))).toBe(true);
+    expect(jetonValable("2026-11-19", new Date("2026-11-20T23:30:00Z"))).toBe(false);
+    expect(jetonValable("2026-11-19", new Date("2026-11-20T22:59:59Z"))).toBe(true);
   });
 });
 
@@ -238,21 +242,21 @@ describe("S16 : émission en avance, à une heure aléatoire", () => {
 });
 
 // État du pass gardé sur l'appareil (signalement, S16 suite) : POST /status (avec P)
-// une fois par jour UTC et par pass, ou après un événement qui le change, pas à chaque chargement.
-describe("état du pass gardé jusqu'au lendemain UTC", () => {
+// une fois par jour (jour de Paris, point 14) et par pass, ou après un événement qui le change, pas à chaque chargement.
+describe("état du pass gardé jusqu'au lendemain (minuit à Paris)", () => {
   const etats = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/status")).length;
 
-  it("un seul POST /status le même jour ; un nouveau le lendemain UTC ; gardé chiffré", async () => {
+  it("un seul POST /status le même jour ; un nouveau le lendemain (minuit à Paris, 23 h UTC l'hiver) ; gardé chiffré", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
     const { n, appels } = serveur();
     expect(await formulesDisponibles(idb, n, MAINTENANT)).toEqual(["plus"]);
-    expect(await formulesDisponibles(idb, n, new Date("2026-11-20T23:59:59Z"))).toEqual(["plus"]);
+    expect(await formulesDisponibles(idb, n, new Date("2026-11-20T22:59:59Z"))).toEqual(["plus"]);
     expect(etats(appels)).toBe(1);
     const disque = JSON.stringify([...idb.raw().values()].flatMap((s) => [...s.values()].flatMap((m) => [...m.entries()])), (_k, x) => (x instanceof Uint8Array ? Buffer.from(x).toString("latin1") : x));
     expect(disque).not.toContain("payee");
     expect(disque).not.toContain("2026-12-20");
-    expect(await formulesDisponibles(idb, n, new Date("2026-11-21T00:00:01Z"))).toEqual(["plus"]);
+    expect(await formulesDisponibles(idb, n, new Date("2026-11-20T23:00:01Z"))).toEqual(["plus"]);
     expect(etats(appels)).toBe(2);
     expect(await lirePasses(idb)).toHaveLength(1); // l'état gardé n'est pas un pass
   });

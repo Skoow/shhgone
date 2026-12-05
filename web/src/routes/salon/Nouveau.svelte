@@ -81,7 +81,7 @@
         return texteBandeau() || t("salon.new.err.serveur");
       case "limite":
         // D42-87 : plus de limite de salons par jour ni par mois du compte ; un 429 vient de la
-        // limite anti-robots de la connexion (jusqu'à minuit UTC) ou du plafond de salons vivants
+        // limite anti-robots de la connexion (jusqu'à minuit à Paris) ou du plafond de salons vivants
         // par réseau (quart d'heure) : message générique, sans en faire une limite d'offre.
         if (e.retryS) return t("salon.new.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
         return t("salon.new.err.limite");

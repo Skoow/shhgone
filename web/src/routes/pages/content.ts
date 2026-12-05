@@ -488,14 +488,14 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         link: { label: "Mentions légales", path: "/legal" },
       },
       {
-        // Durées lues dans le code : limits (minuit UTC), salon/essais.go (24 h),
+        // Durées lues dans le code : limits (minuit à Paris, point 14), salon/essais.go (24 h),
         // paiement/service.go ; compte et bannissements : COMPTE_FR.
         id: "bases",
         h: "Bases légales et durées",
         p: ["Pour chaque traitement, ce qui le permet (RGPD, article 6) et combien de temps les données sont gardées :"],
         list: [
           "Partages, salons et appels : l'exécution du service que vous demandez (article 6.1.b). Un partage est gardé jusqu'à son échéance ou sa destruction ; un salon, jusqu'à sa fin ; les données d'un appel, en mémoire, le temps de l'appel.",
-          "Limites anti-abus : notre intérêt légitime à protéger le service (article 6.1.f). Codes à sens unique en mémoire seulement, effacés au plus tard à minuit UTC ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus.",
+          "Limites anti-abus : notre intérêt légitime à protéger le service (article 6.1.f). Codes à sens unique en mémoire seulement, effacés au plus tard à minuit, heure de Paris ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus.",
           "Signalements : notre obligation légale de les traiter (règlement européen sur les services numériques, article 16 ; RGPD, article 6.1.c). Un signalement fait depuis un partage ou un salon n'est qu'une catégorie comptée en mémoire ; un signalement écrit est gardé le temps de son traitement.",
           "Offres payantes : l'exécution de la vente (article 6.1.b) et nos obligations comptables (article 6.1.c). Durées dites plus haut (« Offres payantes : le paiement ») ; les pièces comptables sont gardées 10 ans.",
           "Sauvegardes des bases des comptes et des paiements : notre intérêt légitime à rétablir le service après un incident (article 6.1.f) ; chaque copie est effacée après 7 jours.",
@@ -981,7 +981,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: ["For each processing, what allows it (GDPR, article 6) and how long the data is kept:"],
         list: [
           "Shares, rooms and calls: performance of the service you ask for (article 6.1.b). A share is kept until it expires or is destroyed; a room, until it ends; a call's data, in memory, for the length of the call.",
-          "Anti-abuse limits: our legitimate interest in protecting the service (article 6.1.f). One-way codes in memory only, erased at the latest at midnight UTC; for wrong passwords when entering a room, 24 hours at most.",
+          "Anti-abuse limits: our legitimate interest in protecting the service (article 6.1.f). One-way codes in memory only, erased at the latest at midnight, Paris time; for wrong passwords when entering a room, 24 hours at most.",
           "Reports: our legal obligation to handle them (EU Digital Services Act, article 16; GDPR, article 6.1.c). A report made from a share or a room is only a category counted in memory; a written report is kept while it is handled.",
           "Paid plans: performance of the sale (article 6.1.b) and our accounting obligations (article 6.1.c). Retention given above (“Paid plans: payment”); accounting records are kept for 10 years.",
           "Backups of the accounts and payments databases: our legitimate interest in restoring the service after an incident (article 6.1.f); each copy is erased after 7 days.",

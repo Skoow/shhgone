@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Service : compte par passkey (conception du compte par passkey §6 ; sessions, pseudo,
@@ -162,8 +164,9 @@ func dateJour(j int64) string { return time.Unix(j, 0).UTC().Format("2006-01-02"
 // heureSuivante : délai jusqu'à l'heure UTC suivante (fenêtres des limites à l'heure).
 func heureSuivante(t time.Time) time.Duration { return t.Truncate(time.Hour).Add(time.Hour).Sub(t) }
 
-// jourSuivant : délai jusqu'au jour UTC suivant (fenêtres des limites au jour).
-func jourSuivant(t time.Time) time.Duration { return time.Unix(jourDe(t)+jourS, 0).Sub(t) }
+// jourSuivant : délai jusqu'au prochain minuit à Paris (fenêtres des limites au jour, point 14
+// du 4 décembre ; les dates gardées dans comptes.db restent des jours UTC, jourDe).
+func jourSuivant(t time.Time) time.Duration { return paris.JusquaMinuit(t) }
 
 // tirer : octets aléatoires (crypto/rand ne renvoie pas d'erreur sous Linux).
 func tirer(b []byte) { rand.Read(b) }

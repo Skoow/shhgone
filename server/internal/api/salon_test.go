@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/paris"
 	"github.com/skoow/shhdrop/server/internal/salon"
 )
 
@@ -241,7 +242,7 @@ func TestCreerSalonQuota(t *testing.T) {
 	alt, shown := e.captchaFor(t, "")
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
 	now := e.clk.Now()
-	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+	midnight := paris.ProchainMinuit(now) // jour de Paris (point 14)
 	secs := strconv.FormatInt(int64(midnight.Sub(now)/time.Second), 10)
 	expect(t, w, 429, `{"error":"limit","retry_after_s":`+secs+`}`)
 	if w.Header().Get("Retry-After") != secs {

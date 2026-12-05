@@ -9,9 +9,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
-var t0 = time.Date(2026, 11, 4, 15, 30, 0, 0, time.UTC)
+var t0 = time.Date(2026, 11, 4, 15, 30, 0, 0, paris.Lieu)
 
 func ip(s string) netip.Addr { return netip.MustParseAddr(s) }
 
@@ -72,7 +74,7 @@ func TestCreatesPerDay(t *testing.T) {
 	if ok || ra <= 0 {
 		t.Fatalf("création %d : ok=%v retryAfter=%v", CreatesPer64+1, ok, ra)
 	}
-	want := time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC).Sub(t0)
+	want := time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu).Sub(t0)
 	if ra != want {
 		t.Fatalf("retryAfter = %v, attendu %v", ra, want)
 	}
@@ -175,11 +177,11 @@ func TestDailyReset(t *testing.T) {
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); ok {
 		t.Fatal("11e acceptée")
 	}
-	now = time.Date(2026, 11, 4, 23, 59, 59, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 23, 59, 59, 0, paris.Lieu)
 	if ok, ra := l.AllowCreate(ip("1.2.3.4"), 1); ok || ra != time.Second {
 		t.Fatalf("avant minuit : ok=%v retryAfter=%v", ok, ra)
 	}
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu)
 	if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
 		t.Fatal("pas de remise à zéro le lendemain")
 	}
@@ -188,13 +190,65 @@ func TestDailyReset(t *testing.T) {
 	}
 }
 
-// Une horloge locale non UTC ne décale pas la remise à zéro.
-func TestResetAtUTCMidnight(t *testing.T) {
-	paris := time.FixedZone("CET", 3600)
-	now := time.Date(2026, 11, 5, 0, 30, 0, 0, paris) // 23:30 UTC le 4
+// Point 14 (4 décembre) : le jour des compteurs est celui de Paris (Europe/Paris), quel que
+// soit le fuseau de l'horloge : 23 h 30 UTC le 4 novembre = 0 h 30 le 5 à Paris (jour neuf) ;
+// 22 h 30 UTC = 23 h 30 à Paris (encore 30 min).
+func TestResetAtParisMidnight(t *testing.T) {
+	now := time.Date(2026, 11, 4, 23, 30, 0, 0, time.UTC)
 	l := newLim(&now)
+	if _, ra := l.AllowCreate(ip("1.2.3.4"), BytesPer64+1); ra != 23*time.Hour+30*time.Minute {
+		t.Fatalf("retryAfter = %v", ra)
+	}
+	now = time.Date(2026, 11, 4, 22, 30, 0, 0, time.UTC)
+	l = newLim(&now)
 	if _, ra := l.AllowCreate(ip("1.2.3.4"), BytesPer64+1); ra != 30*time.Minute {
 		t.Fatalf("retryAfter = %v", ra)
+	}
+	// Une horloge dans un autre fuseau ne change rien.
+	now = time.Date(2026, 11, 4, 18, 30, 0, 0, time.FixedZone("EST", -5*3600)) // 23:30 UTC
+	l = newLim(&now)
+	if _, ra := l.AllowCreate(ip("1.2.3.4"), BytesPer64+1); ra != 23*time.Hour+30*time.Minute {
+		t.Fatalf("retryAfter (EST) = %v", ra)
+	}
+}
+
+// Changements d'heure : remise à zéro à minuit à Paris le dernier dimanche de mars (jour de
+// 23 h) et d'octobre (jour de 25 h) ; jamais à minuit à Paris ni 24 h après le minuit précédent.
+func TestResetChangementDHeure(t *testing.T) {
+	for _, c := range []struct {
+		nom                string
+		debut, veille, fin time.Time // minuit qui ouvre le jour, juste avant le suivant, minuit suivant
+		duree              time.Duration
+	}{
+		{"mars", time.Date(2026, 3, 28, 23, 0, 0, 0, time.UTC), time.Date(2026, 3, 29, 21, 59, 59, 0, time.UTC),
+			time.Date(2026, 3, 29, 22, 0, 0, 0, time.UTC), 23 * time.Hour},
+		{"octobre", time.Date(2026, 10, 24, 22, 0, 0, 0, time.UTC), time.Date(2026, 10, 25, 22, 59, 59, 0, time.UTC),
+			time.Date(2026, 10, 25, 23, 0, 0, 0, time.UTC), 25 * time.Hour},
+	} {
+		now := c.debut
+		l := newLim(&now)
+		for i := range CreatesPer64 {
+			if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
+				t.Fatalf("%s : création %d refusée", c.nom, i+1)
+			}
+		}
+		if ok, ra := l.AllowCreate(ip("1.2.3.4"), 1); ok || ra != c.duree {
+			t.Fatalf("%s : à minuit, ok=%v retryAfter=%v, attendu %v", c.nom, ok, ra, c.duree)
+		}
+		// Minuit UTC, puis 24 h après le minuit de Paris : toujours le même jour à Paris.
+		for _, at := range []time.Time{time.Date(c.debut.Year(), c.debut.Month(), c.debut.Day()+1, 0, 0, 0, 0, time.UTC), c.veille} {
+			now = at
+			if ok, ra := l.AllowCreate(ip("1.2.3.4"), 1); ok || ra != c.fin.Sub(at) {
+				t.Fatalf("%s, %v : ok=%v retryAfter=%v", c.nom, at, ok, ra)
+			}
+		}
+		now = c.fin
+		if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
+			t.Fatalf("%s : pas de remise à zéro à minuit à Paris", c.nom)
+		}
+		if got := l.SalonCreateRetry(); got != paris.JusquaMinuit(c.fin) {
+			t.Fatalf("%s : SalonCreateRetry = %v", c.nom, got)
+		}
 	}
 }
 
@@ -360,7 +414,7 @@ func (l *Limiter) AllowCreate(ip netip.Addr, bytes int64) (bool, time.Duration) 
 func TestUploadQuotas(t *testing.T) {
 	const gib = 1 << 30
 	t.Run("CreatesPer64 créations finalisées par jour, puis refus", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < CreatesPer64; i++ {
 			if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
 				t.Fatal(i)
@@ -372,7 +426,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("envoi abandonné ou annulé : ne compte pas dans les créations", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 3*CreatesPer64; i++ {
 			id := fmt.Sprint("a", i)
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
@@ -389,7 +443,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("2 envois en cours par connexion, 6 par /48", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for _, id := range []string{"p1", "p2"} {
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
 				t.Fatal(err)
@@ -412,7 +466,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("octets abandonnés : 12 Gio par jour, puis 429", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 12; i++ {
 			id := fmt.Sprint("g", i)
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, gib); err != nil {
@@ -428,7 +482,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("trois partages de 2 Gio finalisés, le 4ᵉ refusé ; deux de 3 Gio, puis 1 Gio refusé (6 Gio par jour)", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 3; i++ {
 			id := fmt.Sprint("b", i)
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 2*gib); err != nil {
@@ -451,7 +505,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("id déjà en cours : ErrDuplicate, compté comme une création (sonde), l'envoi existant intact", func(t *testing.T) {
-		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)))
+		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		if _, err := l.BeginUpload(ip("1.2.3.4"), "d", 1); err != nil {
 			t.Fatal(err)
 		}
@@ -474,7 +528,7 @@ func TestUploadQuotas(t *testing.T) {
 		}
 	})
 	t.Run("minuit : envois en cours gardés (places et octets), envois terminés oubliés", func(t *testing.T) {
-		c := &stepClock{t: time.Date(2026, 11, 5, 23, 59, 0, 0, time.UTC)}
+		c := &stepClock{t: time.Date(2026, 11, 5, 23, 59, 0, 0, paris.Lieu)}
 		l := New(c.Now)
 		for _, id := range []string{"m1", "m2"} {
 			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
@@ -498,7 +552,7 @@ func TestUploadQuotas(t *testing.T) {
 // veille, eux, sont oubliés à minuit comme avant.
 func TestMidnightCarriesInFlightUploads(t *testing.T) {
 	const gib = int64(1) << 30
-	eve := time.Date(2026, 11, 5, 23, 59, 0, 0, time.UTC)
+	eve := time.Date(2026, 11, 5, 23, 59, 0, 0, paris.Lieu)
 	t.Run("octets d'un envoi en cours comptés le lendemain, Reserve et Receive aussi", func(t *testing.T) {
 		now := eve
 		l := newLim(&now)
@@ -630,11 +684,11 @@ type stepClock struct{ t time.Time }
 func (c *stepClock) Now() time.Time { return c.t }
 
 // Spec §9.5, §35.1 : chaque compteur est vide après sa durée de vie (horloge
-// injectée) : ceux de la minute à la minute suivante, ceux du jour à minuit UTC ; une place
+// injectée) : ceux de la minute à la minute suivante, ceux du jour à minuit à Paris ; une place
 // de transfert est rendue à la fin du transfert. Un envoi encore en
 // cours à minuit reste compté jusqu'à sa fin (6 h 15 au plus), avec le secret de la veille.
 func TestCountersEmptyAfterRotation(t *testing.T) {
-	now := time.Date(2026, 11, 4, 23, 58, 10, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 58, 10, 0, paris.Lieu)
 	l := newLim(&now)
 	lens := func() (minute, day int) {
 		l.mu.Lock()
@@ -661,11 +715,11 @@ func TestCountersEmptyAfterRotation(t *testing.T) {
 	if m, d := lens(); m != 0 || d == 0 {
 		t.Fatal("minute", m, d)
 	}
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC) // minuit UTC
+	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu) // minuit à Paris
 	// Seul l'envoi encore en cours (id-2) reste compté : lui-même, sa création, ses octets et
 	// sa place, par connexion et par bloc (7 entrées), sous le secret de la veille.
 	if m, d := lens(); m != 0 || d != 7 || l.prev == nil {
-		t.Fatal("minuit UTC", m, d)
+		t.Fatal("minuit à Paris", m, d)
 	}
 	l.FinishUpload("id-2", ip("198.51.100.9"))
 	// Fini aujourd'hui, id-2 compte sous la clé du jour (création et octets, par
@@ -769,7 +823,7 @@ func TestReserveDebitsQuota(t *testing.T) {
 // jour où il se termine (création et octets), sous la clé du jour de l'adresse qui le
 // finalise ; aucune adresse n'est gardée.
 func TestMidnightFinishedUploadCountsToday(t *testing.T) {
-	now := time.Date(2026, 11, 4, 23, 59, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 59, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := ip("1.2.3.4")
 	small := int64(399) * 65536
@@ -813,7 +867,7 @@ func TestMidnightFinishedUploadCountsToday(t *testing.T) {
 // Deux envois de la veille sous la même clé : le premier fini passe au jour sans rester
 // compté sous la clé de la veille (pas de double compte tant que le second vit).
 func TestMidnightFinishNoDoubleCount(t *testing.T) {
-	now := time.Date(2026, 11, 4, 23, 59, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 59, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := ip("1.2.3.4")
 	for _, id := range []string{"a", "b"} {
@@ -858,12 +912,12 @@ func TestFullBucketThreePerDay(t *testing.T) {
 }
 
 // Salon (spec §39.3.6) : créations de salons, 5 par jour par connexion et
-// 15 par /48 ; un refus n'est compté nulle part ; remise à zéro à minuit UTC.
+// 15 par /48 ; un refus n'est compté nulle part ; remise à zéro à minuit à Paris.
 func TestAllowSalonCreateJour(t *testing.T) {
 	if SalonCreatesPer64 != 5 || SalonCreatesPer48 != 15 {
 		t.Fatal(SalonCreatesPer64, SalonCreatesPer48)
 	}
-	now := time.Date(2026, 11, 4, 23, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < 5; i++ {
 		// Deux adresses du même /64 partagent le compteur.
@@ -888,14 +942,14 @@ func TestAllowSalonCreateJour(t *testing.T) {
 	if !l.AllowSalonCreate(ip("2001:db8:6::1")) || !l.AllowSalonCreate(ip("198.51.100.1")) {
 		t.Fatal("autre bloc refusé")
 	}
-	// Une heure plus tard, même jour : toujours refusé ; minuit UTC : remis à zéro.
-	now = time.Date(2026, 11, 4, 23, 59, 59, 0, time.UTC)
+	// Une heure plus tard, même jour : toujours refusé ; minuit à Paris : remis à zéro.
+	now = time.Date(2026, 11, 4, 23, 59, 59, 0, paris.Lieu)
 	if l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
 		t.Fatal("quota du jour remis à zéro avant minuit")
 	}
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu)
 	if !l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
-		t.Fatal("pas de remise à zéro à minuit UTC")
+		t.Fatal("pas de remise à zéro à minuit à Paris")
 	}
 	// Indépendant des créations de partages (compteurs à part).
 	if ok, _ := l.AllowCreate(ip("2001:db8:5:1::1"), 1); !ok {
@@ -908,7 +962,7 @@ func TestAllowJoinHeure(t *testing.T) {
 	if JoinsPer64 != 20 || JoinsPer48 != 60 {
 		t.Fatal(JoinsPer64, JoinsPer48)
 	}
-	now := time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < 20; i++ {
 		if !l.AllowJoin(ip(fmt.Sprintf("2001:db8:9:1::%x", i+1))) {
@@ -932,18 +986,18 @@ func TestAllowJoinHeure(t *testing.T) {
 		t.Fatal("autre /48 refusé")
 	}
 	// Fenêtre fixe : 10:59:59 encore refusé, 11:00:00 remis à zéro.
-	now = time.Date(2026, 11, 4, 10, 59, 59, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 10, 59, 59, 0, paris.Lieu)
 	if l.AllowJoin(ip("2001:db8:9:1::1")) {
 		t.Fatal("remis à zéro avant l'heure")
 	}
-	now = time.Date(2026, 11, 4, 11, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 11, 0, 0, 0, paris.Lieu)
 	if !l.AllowJoin(ip("2001:db8:9:1::1")) {
 		t.Fatal("pas de remise à zéro à l'heure UTC")
 	}
 	if got := l.JoinRetry(); got != time.Hour {
 		t.Fatalf("JoinRetry à 11:00:00 = %v", got)
 	}
-	now = time.Date(2026, 11, 4, 11, 59, 30, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 11, 59, 30, 0, paris.Lieu)
 	if got := l.JoinRetry(); got != 30*time.Second {
 		t.Fatalf("JoinRetry à 11:59:30 = %v", got)
 	}
@@ -955,7 +1009,7 @@ func TestAllowFrameMinute(t *testing.T) {
 	if FramesPer64 != 480 || FramesPer48 != 960 {
 		t.Fatal(FramesPer64, FramesPer48)
 	}
-	now := time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < 480; i++ {
 		if !l.AllowFrame(ip("2001:db8:b:1::1")) {
@@ -994,7 +1048,7 @@ func TestAllowFrameMinute(t *testing.T) {
 // plafonds qu'AllowFrame et mêmes compteurs (deux connexions du même /64 se partagent la
 // minute) ; remise à zéro à la minute et au jour ; l'empreinte ne contient pas l'adresse.
 func TestFrameGuard(t *testing.T) {
-	now := time.Date(2026, 11, 4, 23, 59, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 59, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a, b := l.FrameGuard(ip("2001:db8:b:1::1")), l.FrameGuard(ip("2001:db8:b:1::2"))
 	for i := 0; i < 240; i++ {
@@ -1023,7 +1077,7 @@ func TestFrameGuard(t *testing.T) {
 // IPv4 : l'adresse est à la fois la connexion et le bloc ; 480 trames
 // par minute pour tout un NAT, la 481ᵉ refusée.
 func TestAllowFrameIPv4(t *testing.T) {
-	now := time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < 480; i++ {
 		if !l.AllowFrame(ip("198.51.100.7")) {
@@ -1038,7 +1092,7 @@ func TestAllowFrameIPv4(t *testing.T) {
 // Les compteurs du salon sont oubliés à leur fenêtre (minute, heure, jour) : aucune clé de
 // la veille ne survit.
 func TestCompteursSalonEffaces(t *testing.T) {
-	now := time.Date(2026, 11, 4, 23, 58, 10, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 23, 58, 10, 0, paris.Lieu)
 	l := newLim(&now)
 	lens := func() (minute, hour, day int) {
 		l.mu.Lock()
@@ -1058,16 +1112,16 @@ func TestCompteursSalonEffaces(t *testing.T) {
 	if m, h, d := lens(); m != 0 || h != 4 || d != 4 {
 		t.Fatal("minute", m, h, d)
 	}
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu)
 	if m, h, d := lens(); m != 0 || h != 0 || d != 0 {
-		t.Fatal("minuit UTC", m, h, d)
+		t.Fatal("minuit à Paris", m, h, d)
 	}
 }
 
 // Création refusée par le gestionnaire (service occupé) : le quota du jour est rendu, sans
 // jamais descendre sous zéro ni toucher une autre connexion.
 func TestRefundSalonCreate(t *testing.T) {
-	now := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 12, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := ip("2001:db8:7:1::1")
 	for i := 0; i < SalonCreatesPer64; i++ {
@@ -1110,7 +1164,7 @@ func TestRefundSalonCreate(t *testing.T) {
 // autre bloc, autre processus ou lendemain (clé remplacée à minuit) → autre clé ;
 // jamais l'adresse en clair.
 func TestCleBloc(t *testing.T) {
-	now := time.Date(2026, 11, 12, 23, 59, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 12, 23, 59, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := l.CleBloc(ip("2001:db8:9:1::1"))
 	if a != l.CleBloc(ip("2001:db8:9:ffff::2")) {
@@ -1188,7 +1242,7 @@ func TestBeginPieceSansCreation(t *testing.T) {
 		t.Fatal("octets :", err)
 	}
 	// Envoi en cours à cheval sur minuit : la pièce n'est pas recomptée comme création.
-	now = time.Date(2026, 11, 5, 0, 0, 1, 0, time.UTC)
+	now = time.Date(2026, 11, 5, 0, 0, 1, 0, paris.Lieu)
 	l.Key(a) // rotation
 	l.FinishUpload("enc1", a)
 	k64, _ = l.Key(a)
@@ -1310,7 +1364,7 @@ func TestAllowPseudoInvite(t *testing.T) {
 	if PseudoInvitePer64 != 30 || PseudoInvitePer48 != 90 {
 		t.Fatal(PseudoInvitePer64, PseudoInvitePer48)
 	}
-	now := time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < JoinsPer64; i++ {
 		l.AllowJoin(ip("2001:db8:7:1::1"))
@@ -1333,7 +1387,7 @@ func TestAllowPseudoInvite(t *testing.T) {
 	if l.AllowPseudoInvite(ip("2001:db8:7:ff::1")) {
 		t.Fatal("/48 plein mais vérification acceptée")
 	}
-	now = time.Date(2026, 11, 4, 11, 0, 0, 0, time.UTC)
+	now = time.Date(2026, 11, 4, 11, 0, 0, 0, paris.Lieu)
 	if !l.AllowPseudoInvite(ip("2001:db8:7:1::1")) {
 		t.Fatal("pas remis à zéro à l'heure")
 	}
@@ -1386,8 +1440,9 @@ func TestDayLeft(t *testing.T) {
 	}
 }
 
-// D42-87 : plus aucune limite de salons par compte (ni du jour, D42-78, ni du mois, D42-86) ;
-// seule la limite anti-robots par connexion reste. Garde-fou contre un retour silencieux.
+// D42-87, D42-101 (5 décembre : D42-100 abandonnée) : aucune limite de salons créés par compte
+// (ni du jour, ni du mois) ; seule la limite anti-abus par connexion reste, remise à zéro à minuit
+// à Paris. Garde-fou contre un retour silencieux.
 func TestPlusDeSalonsParCompte(t *testing.T) {
 	ty := reflect.TypeFor[Limiter]()
 	for _, n := range []string{"salonCpt", "mois"} {
@@ -1395,7 +1450,7 @@ func TestPlusDeSalonsParCompte(t *testing.T) {
 			t.Errorf("compteur %s encore là", n)
 		}
 	}
-	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a := ip("2001:db8:9:1::1")
 	for i := 0; i < SalonCreatesPer64; i++ {
@@ -1412,5 +1467,9 @@ func TestPlusDeSalonsParCompte(t *testing.T) {
 	}
 	if r := l.SalonCreateRetry(); r != 14*time.Hour {
 		t.Fatal("Retry-After :", r)
+	}
+	now = time.Date(2026, 12, 3, 23, 0, 0, 0, time.UTC) // minuit à Paris
+	if !l.AllowSalonCreate(a) {
+		t.Fatal("pas de remise à zéro à minuit à Paris")
 	}
 }

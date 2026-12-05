@@ -8,7 +8,7 @@ import (
 // Limites du compte (conception du compte §8.8, §21.5, §21.11 ; conception du compte par passkey
 // §7.2). Mêmes règles que les quotas des partages : mémoire seulement, clés HMAC-SHA-256 sous le
 // secret du jour (une adresse IP ou un h n'y est jamais en clair, et la même valeur change de clé
-// chaque jour), compteurs du jour vidés à minuit UTC, de l'heure à l'heure UTC, de la minute à la
+// chaque jour), compteurs du jour vidés à minuit à Paris, de l'heure à l'heure UTC, de la minute à la
 // minute (fenêtres fixes). Un refus n'est compté nulle part. Plus aucune limite d'e-mail ni de
 // TOTP.
 const (

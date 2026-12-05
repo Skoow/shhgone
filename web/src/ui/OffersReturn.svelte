@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateParis } from "../jour-paris";
   // Retour de la page hébergée du prestataire (/pricing/return, conception du paiement §2 point 5) :
   // aucune donnée dans l'adresse. La page lit le pass de la commande la plus récente gardé sur cet
   // appareil et demande son état au serveur (seule source de vérité, nourrie par les webhooks
@@ -44,7 +45,7 @@
         }
         // Retour de paiement : l'état lu est gardé pour la journée, comme jetons.ts (date de fin
         // connue ensuite sur la page Compte sans autre requête) ; tout autre état est oublié (relu).
-        if (r !== null && r.etat === "payee") await garderEtat(idb, cible.id, { ...r, jour: new Date().toISOString().slice(0, 10) }).catch(() => {});
+        if (r !== null && r.etat === "payee") await garderEtat(idb, cible.id, { ...r, jour: dateParis() }).catch(() => {});
         else if (r !== null) await oublierEtat(idb, cible.id).catch(() => {});
         if (r !== null && FINAUX.includes(r.etat)) return;
         essais++;

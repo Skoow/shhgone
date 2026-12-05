@@ -3,13 +3,15 @@
 // dans ces pages). Réexportée par jetons.ts.
 import { lireEtat, netParDefaut, type Net, type OffrePayante } from "./api";
 import { garder, garderEtat, lireEtatGarde, lireJetons, lirePasses, type EtatGarde } from "./pass";
+import { dateParis, veilleParis } from "../jour-paris";
 
-const jour = (d: Date) => d.toISOString().slice(0, 10);
+/** Jour du service (jour de Paris, point 14), comme le serveur (paiement.jourDe). */
+const jour = (d: Date) => dateParis(d.getTime());
 
 /**
  * Formules payantes utilisables sur cet appareil : pass gardés que le serveur dit payés et non
  * échus. Aucune requête sans pass gardé. L'état de chaque pass (POST /status, qui envoie P) est
- * demandé au plus une fois par jour UTC : gardé chiffré sur l'appareil (pass.ts, garderEtat) et
+ * demandé au plus une fois par jour (jour de Paris) : gardé chiffré sur l'appareil (pass.ts, garderEtat) et
  * resservi le même jour, sauf événement qui l'a oublié (pass rangé de nouveau ou oublié, émission
  * refusée, résiliation). Sans cela, chaque chargement datait le pass pour le serveur.
  */
@@ -67,7 +69,7 @@ export async function offreGardee(idb: IDBFactory, maintenant: Date = new Date()
  */
 export async function jetonsRestantsLocal(idb: IDBFactory, offre: OffrePayante, maintenant: Date = new Date()): Promise<{ reste: number; recharge: string; prochaine: string | null } | null> {
   const auj = jour(maintenant);
-  const veille = jour(new Date(maintenant.getTime() - 86_400_000));
+  const veille = veilleParis(maintenant.getTime());
   let reste = 0;
   let recharge: string | null = null;
   let prochaine: string | null = null;

@@ -12,7 +12,7 @@ import (
 )
 
 // Schéma de paiements.db (conception §5.1) : base à part, sans aucune colonne commune avec
-// shares.db ni comptes.db. Seulement des BLOB et des INTEGER ; dates au jour (minuit UTC,
+// shares.db ni comptes.db. Seulement des BLOB et des INTEGER ; dates au jour (date de Paris écrite comme minuit UTC, paris.Etiquette,
 // multiple de 86 400), jamais d'heure. Aucun montant, aucun pays, aucune donnée personnelle.
 //
 // passes : q (empreinte du pass) ; offre ; début et fin ; jetons restants de la période ; jour

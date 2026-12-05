@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // États d'une commande (colonne commandes.etat).
@@ -35,7 +37,13 @@ const (
 	heuresRecentes = 4
 )
 
-func jourDe(t time.Time) int64 { return t.Unix() / jourS * jourS }
+// jourDe : jour du service (jour civil de Paris, Europe/Paris, heure d'été comprise ; point 14
+// des demandes du 4 décembre), écrit comme minuit UTC de la même date (paris.Etiquette) : les
+// colonnes « _jour » restent des multiples de 86 400 et se lisent comme des dates
+// (time.Unix(j, 0).UTC()). Début et fin d'un pass, remise à neuf, émissions du jour et clé du
+// jour des jetons changent donc à minuit à Paris. Une étiquette n'est jamais comparée à un
+// instant.
+func jourDe(t time.Time) int64 { return paris.Etiquette(t) }
 
 // Erreurs rendues à l'API (traduites en réponses fixes par handlers_paiement.go).
 var (

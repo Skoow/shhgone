@@ -229,7 +229,7 @@ func TestFinalizeDraftGoneBeforeResizeIsNotFound(t *testing.T) {
 	}
 }
 
-// limits.UploadLife (report des envois en cours à minuit UTC) couvre la vie maximale d'un
+// limits.UploadLife (report des envois en cours à minuit à Paris) couvre la vie maximale d'un
 // envoi ici : uploadWindow, arrondie au quart d'heure supérieur. Garde-fou : si la fenêtre
 // d'envoi change (24 h au-delà de 2 Gio, spec §41.2), UploadLife doit suivre.
 func TestUploadLifeCoversUploadWindow(t *testing.T) {

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/netip"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Inscription et connexion par passkey (conception du compte par passkey §3.1, §3.2, §5.2,
@@ -55,9 +57,10 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 	return jeton, opts, nil
 }
 
-// plafondJourLocked : SHH_COMPTES_JOUR comptes déjà créés aujourd'hui (UTC), pour tout le serveur.
+// plafondJourLocked : SHH_COMPTES_JOUR comptes déjà créés aujourd'hui (jour de Paris, point 14),
+// pour tout le serveur.
 func (s *Service) plafondJourLocked(now time.Time) bool {
-	if j := jourDe(now); j != s.jourCrees {
+	if j := paris.Etiquette(now); j != s.jourCrees {
 		s.jourCrees, s.creesJour = j, 0
 	}
 	return s.creesJour >= int64(s.jour)

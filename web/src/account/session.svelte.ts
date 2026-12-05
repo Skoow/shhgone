@@ -48,6 +48,7 @@ import type { Partage } from "../storage/partages";
 import { ajouterEntree, fusionner, remplacerEntree, retirerEntree } from "./sync";
 import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
+import { dateParis } from "../jour-paris";
 
 export type { Profil, Reglages, CoffrePrive } from "./vaults";
 export { REGLAGES_DEFAUT } from "./vaults";
@@ -1178,7 +1179,7 @@ export async function goDuCompte(offre: "plus" | "pro"): Promise<{ reste: number
 
 export async function offresDuCompte(): Promise<OffreCompte[]> {
   const idb = deps.idb();
-  return offresDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), new Date(deps.maintenant()).toISOString().slice(0, 10));
+  return offresDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), dateParis(new Date(deps.maintenant()).getTime()));
 }
 
 async function ecrireTout(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[]): Promise<void> {

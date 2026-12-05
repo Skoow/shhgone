@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/skoow/shhdrop/server/internal/paris"
 	"net/http/httptest"
 	"os"
 	"strconv"
@@ -152,7 +153,7 @@ func TestRenouvelerHTTP(t *testing.T) {
 }
 
 // Quota : un renouvellement compte comme une création (5 par jour et par connexion) : la 6ᵉ
-// opération du jour, renouvellement ou création, est refusée en 429 jusqu'à minuit UTC.
+// opération du jour, renouvellement ou création, est refusée en 429 jusqu'à minuit à Paris.
 func TestRenouvelerQuotaHTTP(t *testing.T) {
 	e, jeton := renouvEnv(t, 16)
 	k := newKeys()
@@ -161,7 +162,7 @@ func TestRenouvelerQuotaHTTP(t *testing.T) {
 		expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, ""), ""), 200, "")
 	}
 	now := e.clk.Now()
-	minuit := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+	minuit := paris.ProchainMinuit(now) // jour de Paris (point 14)
 	limite := func(w *httptest.ResponseRecorder) {
 		t.Helper()
 		secs := strconv.FormatInt(int64(minuit.Sub(e.clk.Now())/time.Second), 10)

@@ -185,11 +185,14 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		failSalon(w, err)
 		return
 	}
-	// Quota (D42-87) : la seule limite d'offre est le nombre de salons ouverts à la fois (palier
-	// du compte, vérifié par le gestionnaire : 409 palier). Compte gratuit ou serveur sans
-	// comptes : en plus, la limite anti-robots par connexion et par /48 (429 limit jusqu'à minuit
-	// UTC). Compte Plus ou Pro : identifié et payant, pas de limite du jour (sinon ses 5 ou 10
-	// salons ouverts à la fois ne seraient pas atteignables depuis une connexion).
+	// Quota (D42-87, D42-101) : la seule limite d'offre est le nombre de salons ouverts à la fois
+	// (palier du compte, vérifié par le gestionnaire : 409 palier) ; plus de salons créés par jour
+	// (D42-100 abandonnée le 5 décembre). Compte gratuit ou serveur sans comptes : en plus, la
+	// limite anti-abus par connexion et par /48 (5 et 15 par jour, 429 limit jusqu'à minuit à
+	// Paris), jamais annoncée comme limite d'offre. Compte Plus ou Pro : identifié et payant, pas de
+	// limite du jour (sinon ses 5 ou 10 salons ouverts à la fois ne seraient pas atteignables
+	// depuis une connexion). La preuve anti-robot (ALTCHA) est exigée plus haut pour toute
+	// création, toutes offres.
 	pris := offre == 0
 	if pris && !a.lim.AllowSalonCreate(ip) {
 		writeLimit(w, a.lim.SalonCreateRetry())
@@ -344,7 +347,7 @@ var errQuotaSalon = errors.New("quota de création de salons")
 // 404). Places sous les sièges occupés : 409 occupied.
 // renouveler_h (renouvellement : conversation effacée, membres gardés) compte comme une
 // création de salon : gel (503 frozen), preuve anti-robot (400) et quota de AllowSalonCreate
-// (429 limit jusqu'à minuit UTC), dans cet ordre, seulement une fois S_gestion et les places
+// (429 limit jusqu'à minuit à Paris), dans cet ordre, seulement une fois S_gestion et les places
 // vérifiés (salon.Manager.Regler, fonction avant) : une demande refusée avant ne consomme ni
 // le défi ni le quota. Quota rendu si le renouvellement échoue ensuite ; succès : difficulté
 // suivante comptée (RecordCreate), comme creer.

@@ -12,11 +12,12 @@
 import type { OffrePayante } from "./api";
 import { planifierReapprovisionnement, prendreJeton } from "./jetons";
 import { idbDuNavigateur, lireEtatGarde, lirePasses } from "./pass";
+import { dateParis } from "../jour-paris";
 
 /** Formules (Plus, Pro) dont un pass payé est gardé ici ; un pass connu échu, non payé, sans le droit ou en attente ne compte pas. */
 export async function offresAppel(idb: IDBFactory | null = idbDuNavigateur(), maintenant: Date = new Date()): Promise<OffrePayante[]> {
   if (idb === null) return [];
-  const auj = maintenant.toISOString().slice(0, 10);
+  const auj = dateParis(maintenant.getTime()); // jour du service (jour de Paris, point 14)
   const out = new Set<OffrePayante>();
   for (const g of await lirePasses(idb)) {
     const e = await lireEtatGarde(idb, g.id).catch(() => null);
