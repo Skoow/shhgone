@@ -1071,13 +1071,9 @@ export const fr = {
   "offers.means.crypto": "Cryptomonnaie",
   "offers.means.crypto.sub": "Paiement unique pour la durée choisie",
   "offers.summary.total": "Total",
-  "offers.summary.reserve": "{n}\u00a0Go inclus par mois, de date à date, remis à neuf au début de chaque mois\u202f: les Go non utilisés ne se reportent pas. Un partage compte ce qui est réellement envoyé, à 10\u00a0Mo près\u202f; les appels n'en comptent rien.",
   "offers.summary.day": "Au plus {j}\u00a0Go par jour, pris sur les Go du mois\u202f: de nouveau à minuit (heure de Paris).",
   "offers.closed": "Les offres ne sont pas encore en vente.",
-<<<<<<< HEAD
-=======
-  "offers.summary.reserve": "{n}\u00a0Go inclus par mois, rechargés chaque mois à la date d'achat (par exemple le 5)\u202f: les Go non utilisés ne se reportent pas. Un partage compte ce qui est réellement envoyé, à 10\u00a0Mo près\u202f; un appel sans limite dans un salon compte pour 100\u00a0Mo.",
->>>>>>> cceb1660 (Textes de l'interface : échéance réelle après la dernière ouverture, règle du salon, Go rechargés à la date d'achat, offre du partage, lien de gestion, « Vous l'avez créé », Télécharger, offre ajoutée au compte, conditions d'utilisation et de vente (TEXTES-3, 9, 11, 13, 16, 18, 19, 20))
+  "offers.summary.reserve": "{n}\u00a0Go inclus par mois, rechargés chaque mois à la date d'achat (par exemple le 5)\u202f: les Go non utilisés ne se reportent pas. Un partage compte ce qui est réellement envoyé, à 10\u00a0Mo près\u202f; les appels n'en comptent rien.",
   "offers.summary.once": "Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction\u202f: rien n'est prélevé ensuite. À la fin, l'offre s'arrête\u202f; vous pouvez en racheter une.",
   "offers.summary.pick": "Choisissez Plus ou Pro pour voir le récapitulatif.",
   "offers.summary.label": "Récapitulatif",

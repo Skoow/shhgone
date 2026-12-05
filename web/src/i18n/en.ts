@@ -1059,11 +1059,7 @@ export const en = {
   "offers.means.title": "Payment method",
   "offers.means.crypto": "Cryptocurrency",
   "offers.means.crypto.sub": "One-time payment for the chosen duration",
-<<<<<<< HEAD
-  "offers.summary.reserve": "{n}\u00a0GB included per month, from date to date, renewed at the start of each month: unused GB do not carry over. A share counts what is actually sent, to the nearest 10\u00a0MB; calls count nothing from it.",
-=======
-  "offers.summary.reserve": "{n}\u00a0GB included per month, topped up each month on your purchase date (for example the 5th): unused GB do not carry over. A share counts what is actually sent, to the nearest 10\u00a0MB; an unlimited call in a room counts as 100\u00a0MB.",
->>>>>>> cceb1660 (Textes de l'interface : échéance réelle après la dernière ouverture, règle du salon, Go rechargés à la date d'achat, offre du partage, lien de gestion, « Vous l'avez créé », Télécharger, offre ajoutée au compte, conditions d'utilisation et de vente (TEXTES-3, 9, 11, 13, 16, 18, 19, 20))
+  "offers.summary.reserve": "{n}\u00a0GB included per month, topped up each month on your purchase date (for example the 5th): unused GB do not carry over. A share counts what is actually sent, to the nearest 10\u00a0MB; calls count nothing from it.",
   "offers.summary.total": "Total",
   "offers.summary.day": "At most {j}\u00a0GB per day, taken from the month's GB: available again at midnight (Paris time).",
   "offers.closed": "The plans are not on sale yet.",
