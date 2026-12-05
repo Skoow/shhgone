@@ -8,7 +8,9 @@
   import { href } from "../../app/router.svelte";
   import { garderPartage } from "../../storage/partages.svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
-  import { formatClock, formatDuration } from "../../i18n/format";
+  import { formatDuration } from "../../i18n/format";
+  import { heureDeFin } from "../../salon/heure";
+  import { canShareLink, shareText } from "../../ui/native";
   import { vue, versExplication } from "../../salon/salon.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import { Check } from "../../ui/Icon";
@@ -24,9 +26,13 @@
     untrack(() => {
       const p = vue.pret;
       if (!p) return;
-      void garderPartage({ sorte: "salon", gestion: p.gestion, invitation: p.lien, creeLe: Date.now(), echeance: Math.round(vue.finMs) }).then((id) => (garde = id ? "oui" : "non"));
+      // Nom tapé à la création gardé tout de suite (SALON-ACCES-13) : « Salons » distingue les
+      // salons même si le créateur n'y entre pas encore (chiffré comme le reste de l'entrée).
+      void garderPartage({ sorte: "salon", gestion: p.gestion, invitation: p.lien, creeLe: Date.now(), echeance: Math.round(vue.finMs), nom: vue.nom ?? "" }).then((id) => (garde = id ? "oui" : "non"));
     });
   });
+  // Feuille de partage du système (SALON-ACCES-22) : le lien seul, jamais le mot de passe avec lui.
+  const partager = canShareLink();
 </script>
 
 {#if vue.pret}
@@ -37,8 +43,14 @@
   <!-- Carte de message commune (4 décembre, point 24) : une idée par ligne en tête, puis les
        champs, puis le bouton à sa place habituelle. -->
   <CarteMessage icone={Check} titre={t("salon.ready.title")} lignes={[t("salon.ready.sub")]}>
-    <p data-fin>{t("salon.ready.fin", { heure: formatClock(vue.finMs, getLang()), duree: formatDuration(reste, getLang(), { coarse: true }) })}</p>
+    <p data-fin>{t("salon.ready.fin", { heure: heureDeFin(vue.finMs, Date.now(), getLang()), duree: formatDuration(reste, getLang(), { coarse: true }) })}</p>
+    <!-- SALON-ACCES-21 : tant que le créateur n'est pas entré, personne ne peut entrer. -->
+    <Banner kind="info">{t("salon.ready.entrez")}</Banner>
     <CopyField label={t("salon.ready.link")} value={vue.pret.lien} />
+    {#if partager}
+      {@const lien = vue.pret.lien}
+      <div class="partager"><Button variant="secondary" onpress={async () => void (await shareText(lien))}>{t("salon.ready.share")}</Button></div>
+    {/if}
     <div class="mdp">
       <CopyField label={t("salon.ready.password")} value={vue.pret.mdp} whole />
       <p class="aide">{t("salon.ready.password.hint")}</p>

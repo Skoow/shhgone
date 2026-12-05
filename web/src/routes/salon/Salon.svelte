@@ -6,7 +6,8 @@
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";
   import { navigate } from "../../app/router.svelte";
-  import { lireFragment, reprendreFragment } from "../../salon/liens";
+  import { lireFragment, reprendreFragment, lienDeLOnglet } from "../../salon/liens";
+  import { account } from "../../account/session.svelte";
   import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement } from "../../salon/salon.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import Cadre from "../compte/Cadre.svelte";
@@ -24,6 +25,17 @@
   let mdp = $state("");
   let champ: HTMLInputElement | undefined = $state();
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
+  /** Horloge de la page (1 s) : fin d'un blocage des essais (décision n° 7 du 6 décembre). */
+  let maintenant = $state(Date.now());
+  $effect(() => {
+    if (vue.bloqueJusqua <= Date.now()) return;
+    const t = setInterval(() => {
+      maintenant = Date.now();
+      if (maintenant >= vue.bloqueJusqua) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  });
+  const bloque = $derived(vue.bloqueJusqua > maintenant);
 
   /** Lien collé dans la barre (ou ouvert) : lu, puis retiré de l'adresse et de l'historique. */
   function lireLien(): void {
@@ -40,10 +52,13 @@
   }
 
   onMount(() => {
-    // Lien remis en mémoire par une page du site (jamais dans l'adresse), sinon celui de l'adresse.
+    // Lien remis en mémoire par une page du site (jamais dans l'adresse), sinon celui de l'adresse,
+    // sinon celui gardé pour cet onglet (page rechargée : décision n° 4 du 6 décembre).
     const confie = reprendreFragment();
+    const onglet = lienDeLOnglet();
     if (confie !== null) untrack(() => ouvrirFragment(confie));
     else if (location.hash !== "") untrack(lireLien);
+    else if (onglet !== null) untrack(() => ouvrirFragment(onglet));
     const vis = () => {
       if (document.visibilityState === "visible") reveiller();
     };
@@ -69,6 +84,7 @@
   });
 
   async function continuer(): Promise<void> {
+    if (bloque || vue.complet) return;
     if (mdp === "") {
       champ?.focus();
       return;
@@ -82,7 +98,9 @@
     const e = vue.erreur;
     if (!e) return "";
     if (e.code === "bad_password") return t("salon.join.err.bad", { n: e.essais });
-    // Trop d'essais faux depuis cette connexion (24 h), ou délai du salon : la durée est dite.
+    // Trop d'essais faux depuis cette connexion (blocage progressif, décision n° 7 du 6 décembre),
+    // ou limite des entrées de l'heure : la durée est dite ; au-delà de la fin du salon, on le dit.
+    if (e.code === "limite" && e.retryS && vue.finMs > 0 && Date.now() + e.retryS * 1000 >= vue.finMs) return t("salon.join.err.limite.fin");
     if (e.code === "limite" && e.retryS) return t("salon.join.err.limite.duree", { duree: formatDuration(e.retryS, lang, { coarse: true }) });
     return t(`salon.join.err.${e.code}`);
   });
@@ -113,7 +131,12 @@
 {:else if vue.etape === "motdepasse"}
   <Cadre titre={t("salon.join.title")} sous={t("salon.join.lede", { duree: formatDuration(reste, lang, { coarse: true }) })}>
     <div class="form">
+      {#if vue.complet}
+        <!-- Complet dès l'ouverture du lien (SALON-ACCES-24) : pas de mot de passe à taper pour rien. -->
+        <Banner kind="warn">{t("salon.join.complet")}</Banner>
+      {/if}
       <TextField
+        disabled={vue.complet}
         label={t("salon.join.password")}
         type="password"
         name="shh-unlock"
@@ -131,7 +154,10 @@
           }
         }}
       />
-      <div class="actions"><Button onpress={continuer}>{t("salon.join.go")}</Button></div>
+      <div class="actions">
+        <!-- Étape affichée pendant l'attente (SALON-ACCES-25) ; bouton inactif pendant un blocage. -->
+        <Button onpress={continuer} disabled={bloque || vue.complet}>{vue.etapeEntree ? t(`salon.join.etape.${vue.etapeEntree}`) : t("salon.join.go")}</Button>
+      </div>
       <p class="note">{t("salon.join.private")}</p>
     </div>
   </Cadre>
@@ -139,9 +165,12 @@
   <!-- Salon expiré ou détruit : « Conversation terminée », avec l'heure où cette page l'a
        vu finir ; autres fins (exclusion, place reprise, départ) : « Fin du salon ». -->
   {@const terminee = vue.fin === "expire" || vue.fin === "detruit" || vue.fin === "modere"}
-  <!-- Exclu (CONV-19) : le salon continue sans lui ; « Fin du salon » serait faux. -->
-  <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise}>
-    {#if vue.reprise}<div class="actions"><Button onpress={() => reprendreLaMain()}>{t("salon.end.reprendre")}</Button></div>{/if}
+  <!-- Exclu (CONV-19) : le salon continue sans lui ; « Fin du salon » serait faux. Place reprise par
+       un autre onglet ou appareil (SALON-ACCES-20) : « Ouvert ailleurs » et « Revenir ici » pour tout
+       membre (le créateur : « Reprendre la main ici »). -->
+  {@const ailleurs = vue.fin === "remplace"}
+  <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : ailleurs ? t("salon.end.ailleurs") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise && !ailleurs}>
+    {#if vue.reprise}<div class="actions"><Button onpress={() => reprendreLaMain()}>{vue.createur ? t("salon.end.reprendre") : t("salon.end.revenir")}</Button></div>{/if}
     {#if vue.reprise && vue.detruireFin === "possible"}
       <div class="actions">
         <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={detruireFin} />
@@ -163,6 +192,14 @@
 {:else if vue.erreur?.code === "modere"}
   <!-- Salon détruit par l'administration (D42-77) : le serveur ne le dit que pour ce lien. -->
   <Termine titre={t("salon.termine.inconnu.titre")} texte={[t("salon.end.modere")]} />
+{:else if vue.erreur?.code === "invitation_changee"}
+  <!-- Ancien lien d'un salon où cet appareil a une place (SALON-ACCES-1, B) : le salon vit peut-être. -->
+  <CarteMessage icone={Link2} ton="accent" titre={t("salon.join.changee.titre")} lignes={[t("salon.join.changee.texte")]}>
+    {#snippet actions()}
+      {#if account.etat === "ouvert"}<Button onpress={() => navigate("/rooms")}>{t("salon.join.messalons")}</Button>{/if}
+      <Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button>
+    {/snippet}
+  </CarteMessage>
 {:else if vue.erreur?.code === "introuvable"}
   <!-- Lien d'un salon fini, détruit ou inconnu : le serveur ne les distingue pas (aucun oracle),
        la page non plus ; aucune date (rien de sûr sur cet appareil). -->
@@ -177,7 +214,11 @@
     lignes={vue.erreur ? [] : [t("salon.join.empty.body"), t("salon.join.empty.body2")]}
   >
     {#if vue.erreur}<Banner kind="danger">{erreur}</Banner>{/if}
-    {#snippet actions()}<Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button>{/snippet}
+    {#snippet actions()}
+      <!-- Compte ouvert : « Salons » rouvre d'un clic les salons où l'on est entré (ROBUSTESSE-17, CONV-1). -->
+      {#if account.etat === "ouvert"}<Button onpress={() => navigate("/rooms")}>{t("salon.join.messalons")}</Button>{/if}
+      <Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button>
+    {/snippet}
   </CarteMessage>
 {/if}
 

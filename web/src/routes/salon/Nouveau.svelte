@@ -57,15 +57,34 @@
   });
   let etape = $state<"cles" | "robot" | "envoi" | null>(null);
   let erreur = $state<ErreurCreation | null>(null);
+  // Limite de l'offre déjà atteinte (cadran à 0) : bouton inactif, rien n'est calculé pour rien
+  // (SALON-ACCES-7, ROBUSTESSE-3) ; ouverts = limite : on le dit, avec « Salons » et les offres.
+  const limiteAtteinte = $derived(cadranS !== null && cadranS.reste === 0);
+  // Limite de la connexion (429) : bouton inactif jusqu'à l'heure dite (ROBUSTESSE-15).
+  let attendreJusqua = $state(0);
+  let maintenant = $state(Date.now());
+  $effect(() => {
+    if (attendreJusqua <= Date.now()) return;
+    const t = setInterval(() => {
+      maintenant = Date.now();
+      if (maintenant >= attendreJusqua) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  });
+  const enAttente = $derived(attendreJusqua > maintenant);
+  // Nom du salon : 40 points de code au plus, compteur sous le champ (SALON-ACCES-16).
+  const longueurNom = $derived([...nom.trim()].length);
 
   const durees = $derived(DUREES.filter((d) => d <= maxHeures).map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
 
   async function lancer(): Promise<void> {
+    if (limiteAtteinte || enAttente) return;
     erreur = null;
     const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, nom, onEtape: (x) => (etape = x) });
     etape = null;
     if (e) {
       erreur = e;
+      if (e.code === "limite" && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
       return;
     }
     navigate("/room");
@@ -85,6 +104,8 @@
         // par réseau (quart d'heure) : message générique, sans en faire une limite d'offre.
         if (e.retryS) return t("salon.new.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
         return t("salon.new.err.limite");
+      case "nom_vide":
+        return t("salon.new.err.nom.vide");
       default:
         return t(`salon.new.err.${e.code}`);
     }
@@ -128,24 +149,42 @@
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
       {#if cadranS}<div class="cadran" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>{/if}
-      <TextField label={t("salon.new.nom")} hint={t("salon.new.nom.hint")} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
+      <TextField label={t("salon.new.nom")} hint={`${t("salon.new.nom.hint")} ${t("salon.nom.compteur", { n: longueurNom })}`} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : erreur?.code === "nom_vide" ? t("salon.new.err.nom.vide") : longueurNom > 40 ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
       {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note">{t("salon.new.password")}</p>
-      {#if erreur && erreur.code !== "nom"}
+      {#if limiteAtteinte && cadranS}
+        <div class="limite" data-salons-limite>
+          <Banner kind="warn">{t("salon.new.limite.atteinte", { n: cadranS.max })}</Banner>
+          <p class="liens">
+            <a href={href("/rooms")} onclick={(e) => followLink(e, "/rooms")}>{t("salon.new.voir.salons")}</a>
+            <a href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>{t("salon.new.voir.offres")}</a>
+          </p>
+        </div>
+      {:else if erreur && erreur.code !== "nom" && erreur.code !== "nom_vide"}
         <Banner kind="danger">{texteErreur(erreur)}</Banner>
       {:else if creationsFermees()}
         <!-- Redémarrage annoncé (D42-32) : aucune création d'ici la fin de la maintenance. -->
         <p class="note" id="salon-ferme" data-maintenance>{texteBandeau()}</p>
       {/if}
       <div class="actions">
-        <Button onpress={lancer} busy={etape !== null} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
+        <Button onpress={lancer} busy={etape !== null} disabled={creationsFermees() || limiteAtteinte || enAttente} aria-describedby={creationsFermees() ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
       </div>
     </div>
   </Cadre>
 {/if}
 
 <style>
+  .limite {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .liens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-4);
+    margin: 0;
+  }
   .cadran {
     justify-self: start;
   }

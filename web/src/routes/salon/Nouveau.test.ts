@@ -163,7 +163,8 @@ describe("Salon, avec une session : l'écran de création", () => {
       await attendre();
       return document.querySelector("[role=alert], .banner, [data-kind=danger]")?.textContent ?? texte();
     };
-    expect(await essai()).toContain("Trop de nouveaux salons depuis cette connexion. Réessayez dans 5\u202fh");
+    // ROBUSTESSE-15 (6 décembre) : le chiffre et la box partagée sont dits, sans en faire une limite d'offre.
+    expect(await essai()).toContain("Trop de nouveaux salons depuis cette connexion aujourd'hui (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Réessayez dans 5\u202fh");
     expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");

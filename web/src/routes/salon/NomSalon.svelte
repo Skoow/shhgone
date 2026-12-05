@@ -40,7 +40,9 @@
     e.preventDefault();
     const r = S.renommerSalon(brouillon);
     if (r === "ok" || r === "deja") return void fermer();
-    erreur = t(r === "invalide" ? "salon.nom.invalide" : r === "ancienne_version" ? "salon.nom.ancienne" : "salon.nom.impossible");
+    // Deux messages (SALON-ACCES-16) : vide (ou seulement des espaces), ou trop long.
+    const vide = r === "invalide" && [...brouillon.trim()].length <= 40;
+    erreur = t(vide ? "salon.nom.vide" : r === "invalide" ? "salon.nom.invalide" : r === "ancienne_version" ? "salon.nom.ancienne" : "salon.nom.impossible");
   }
   $effect(() => {
     const r = vue.renommage;

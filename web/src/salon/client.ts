@@ -238,6 +238,32 @@ export class ClientSalon {
   }
 
   /**
+   * Mot de passe vérifié sans prendre de place (décision du propriétaire du 6 décembre, campagne
+   * d'essais, n° 6) : mêmes refus que `rejoindre` (bad_password, limit, full, antirobot calculé
+   * ici), aucune place prise. La place n'est prise qu'au clic « Entrer » (`rejoindre`).
+   * `robot` : le serveur a déjà dit (meta) qu'une preuve anti-robot sera exigée : calculée d'emblée.
+   */
+  static async verifier(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; robot?: boolean }): Promise<void> {
+    const acces = deps.eng.cleAcces(o.kLien);
+    const kPreuve = o.cles.kPreuve();
+    const j = o.sGestion ? deps.eng.jetonGestion(o.sGestion) : undefined;
+    try {
+      if (o.robot && deps.preuveRobot) return await api.verifier(deps.net, acces.k, kPreuve, j, await deps.preuveRobot());
+      try {
+        return await api.verifier(deps.net, acces.k, kPreuve, j);
+      } catch (e) {
+        if (!(e instanceof api.SalonError) || e.code !== "antirobot" || !deps.preuveRobot) throw e;
+        return await api.verifier(deps.net, acces.k, kPreuve, j, await deps.preuveRobot());
+      }
+    } finally {
+      acces.k.fill(0);
+      acces.v.fill(0);
+      kPreuve.fill(0);
+      j?.fill(0);
+    }
+  }
+
+  /**
    * Retour par la preuve de membre (D41-26) : même jeton, même siège, nouvelle identité. Aucun
    * `rejoindre` (aucun essai de mot de passe compté) : l'accueil demande une reprise (`0x0A`,
    * nouveau `nonce_arrivée`) ; l'état MLS naît au 0x0D qui suit. Jeton refusé (4004 : place

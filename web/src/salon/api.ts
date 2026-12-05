@@ -96,12 +96,26 @@ async function appel(n: Net, method: "GET" | "POST", path: string, headers: Reco
 /** En-tête d'un secret de 32 octets (base64url, 43 caractères). */
 const cle = (b: Uint8Array) => b64u(b as Bytes);
 
-export type Meta = { expiresInS: number; salt: Bytes; kdfOps: number; kdfMem: number };
+/**
+ * `maxMembers` (0 : non dit), `complet` (aucune place d'invité libre) et `robot` (l'entrée d'un
+ * invité devra joindre une preuve anti-robot) : campagne d'essais du 6 décembre
+ * (SALON-ACCES-4, 24, 25) ; absents d'un serveur plus ancien : 0, faux, faux.
+ */
+export type Meta = { expiresInS: number; salt: Bytes; kdfOps: number; kdfMem: number; maxMembers: number; complet: boolean; robot: boolean };
 
-/** GET /api/rooms/meta : secondes restantes, sel et paramètres d'Argon2id (rien sur les présents). */
+/** GET /api/rooms/meta : secondes restantes, sel et paramètres d'Argon2id, places, complet (rien sur les présents). */
 export async function meta(n: Net, kAcces: Uint8Array): Promise<Meta> {
   const o = await appel(n, "GET", "/meta", { "X-Shh-Access": cle(kAcces) });
-  return { expiresInS: entier(o, "expires_in_s"), salt: octets(o, "salt", 16), kdfOps: entier(o, "kdf_ops"), kdfMem: entier(o, "kdf_mem") };
+  const mm = o.max_members;
+  return {
+    expiresInS: entier(o, "expires_in_s"),
+    salt: octets(o, "salt", 16),
+    kdfOps: entier(o, "kdf_ops"),
+    kdfMem: entier(o, "kdf_mem"),
+    maxMembers: Number.isSafeInteger(mm) && (mm as number) > 0 && (mm as number) <= PLACES_MAX ? (mm as number) : 0,
+    complet: o.full === true,
+    robot: o.antirobot === true,
+  };
 }
 
 /** Attente au plus avant un second essai de `meta` (limite des requêtes par minute du serveur). */
@@ -162,6 +176,18 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
     budgetLeft: entier(o, "budget_left"),
     appels: o.calls === true,
   };
+}
+
+/**
+ * POST /api/rooms/join avec `check` (décision du 6 décembre, n° 6) : le mot de passe est vérifié,
+ * aucune place n'est prise. Mêmes refus que `rejoindre`.
+ */
+export async function verifier(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array, jGestion?: Uint8Array, preuve?: PreuveRobot): Promise<void> {
+  const h: Record<string, string> = { "X-Shh-Access": cle(kAcces) };
+  if (jGestion) h["X-Shh-Manage"] = cle(jGestion);
+  const corps = preuve ? { proof: cle(kPreuve), check: true, altcha: preuve.altcha, hp: preuve.hp, shown_at: preuve.shown_at } : { proof: cle(kPreuve), check: true };
+  const o = await appel(n, "POST", "/join", h, corps);
+  if (o.ok !== true) throw invalide();
 }
 
 /** GET /api/rooms/manage (créateur) : secondes restantes et sièges occupés ; 404 : le salon n'existe plus. */

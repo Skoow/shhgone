@@ -171,7 +171,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     const saisieNom = page.getByLabel("Nom du salon", { exact: true });
     await saisieNom.fill("");
     await page.getByRole("button", { name: "Enregistrer le nom", exact: true }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Le nom ne doit pas être vide" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Le nom ne peut pas être vide" })).toBeVisible();
     await saisieNom.fill(`  ${nom2}‮ `);
     await page.getByRole("button", { name: "Enregistrer le nom", exact: true }).click();
     await expect(nomSalon(page)).toHaveText(nom2, { timeout: 30_000 });

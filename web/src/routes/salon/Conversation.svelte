@@ -986,7 +986,7 @@
         <NomSalon />
         <p class="etat">
           {#if connecte}
-            <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
+            <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span>{#if vue.places > 0}<!-- Places inconnues (reprise, SALON-ACCES-4) : rien plutôt que « 0 place libre ». --><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>{/if}
           {:else}
             <span class="hors" data-hors-ligne>{t(vue.connexion === "coupe" ? "salon.room.horsligne" : "salon.room.connexion")}</span><span class="sep" aria-hidden="true">·</span>
           {/if}

@@ -2,11 +2,13 @@
   // Page d'explication et pseudonyme (spec §39.4 point 3 ; textes corrigés : v3 §5.1) :
   // après le mot de passe, avant le salon. Le pseudonyme suit les règles du moteur
   // (pseudoValide : longueur, caractères, une seule écriture) et l'unicité dans le salon (profils
-  // déjà reçus). Le salon est déjà ouvert en arrière-plan : l'arrivée dans le groupe chiffré se
-  // fait pendant la lecture.
+  // déjà reçus). La place n'est prise qu'au clic « Entrer dans le salon » (décision du propriétaire
+  // du 6 décembre, campagne d'essais, n° 6) : qui ferme la page ici ne garde aucune place.
+  // Créateur : il est déjà dans le salon (création), l'arrivée dans le groupe se fait pendant la lecture.
   import { untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
-  import { formatClock, formatDuration } from "../../i18n/format";
+  import { formatDuration } from "../../i18n/format";
+  import { heureDeFin } from "../../salon/heure";
   import { Camera, Lock, Timer } from "../../ui/Icon";
   import { vue, entrer, pseudoPropose, photoProposee, choisirAvatar, verifierPseudo, conversation } from "../../salon/salon.svelte";
   import { pseudoLibreSalon, retenirPseudoInvite } from "../../account/session.svelte";
@@ -25,9 +27,17 @@
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
   const duree = $derived(formatDuration(reste, getLang(), { coarse: true }));
   // Heure de fin (point 19) : la même que sur « Salon prêt » (fin arrondie au quart d'heure inférieur).
-  const heure = $derived(formatClock(vue.finMs, getLang()));
+  const heure = $derived(heureDeFin(vue.finMs, Date.now(), getLang()));
   const verdict = $derived((void vue.rev, verifierPseudo(pseudo)));
   let errCompte = $state("");
+  /** Refus de l'entrée au clic « Entrer » (complet, trop d'essais, réseau) : la place n'est prise qu'ici. */
+  const erreurEntree = $derived.by(() => {
+    const e = vue.erreur;
+    if (!e) return "";
+    if (e.code === "bad_password") return t("salon.join.err.bad", { n: e.essais });
+    if (e.code === "limite" && e.retryS) return t("salon.join.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
+    return t(`salon.join.err.${e.code}`);
+  });
   const erreur = $derived(errCompte || (essaye || pseudo.length > 0 ? ("code" in verdict ? t(`salon.pseudo.err.${verdict.code}`) : "") : ""));
   // Avec un compte et son vrai pseudo (un seul pseudo) : le salon
   // prend le pseudo du compte, non modifiable ici ; il se change dans le profil (3 fois par an).
@@ -54,7 +64,7 @@
       if (errCompte) return champ?.focus();
       retenirPseudoInvite(pseudo);
     }
-    if (!entrer(pseudo)) return champ?.focus();
+    if (!(await entrer(pseudo))) return champ?.focus();
     if (photo) void choisirAvatar(photo);
   }
   $effect(() => {
@@ -100,7 +110,9 @@
       <li><Camera size={16} strokeWidth={1.75} aria-hidden="true" />{t("salon.intro.l3")}</li>
     </ul>
     <div class="actions"><Button onpress={go}>{t("salon.intro.enter")}</Button></div>
-    {#if !vue.dansLeGroupe && !vue.createur}<p class="note" role="status">{t("salon.intro.wait")}</p>{/if}
+    {#if vue.erreur}<Banner kind="danger">{erreurEntree}</Banner>{/if}
+    <!-- Avant l'entrée (place pas encore prise), rien à attendre : la note ne vaut qu'une fois dans le salon. -->
+    {#if (void vue.rev, conversation() !== null) && !vue.dansLeGroupe && !vue.createur}<p class="note" role="status">{t("salon.intro.wait")}</p>{/if}
   </div>
 </Cadre>
 

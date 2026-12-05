@@ -29,7 +29,7 @@ import { captcha as captchaDuServeur, ctx as transferCtx } from "../transfer/api
 import { CAPTCHA_MIN_MS } from "../transfer/client";
 import { solvePow } from "../captcha/pow";
 import { b64u } from "../engine/pure";
-import { lireFragment } from "./liens";
+import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { finSilence } from "./son";
@@ -46,7 +46,7 @@ import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
 
 export type Etape = "vide" | "chargement" | "motdepasse" | "explication" | "pret" | "conversation" | "fin" | "gestion";
-export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "modere" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
+export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "invitation_changee" | "modere" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
 
 /** Ce que les écrans lisent (réactif). `rev` change à chaque événement du fil. */
 export const vue = $state({
@@ -56,6 +56,18 @@ export const vue = $state({
   /** Échéance du salon (ms, horloge de l'appareil). */
   finMs: 0,
   places: 0,
+  /**
+   * Salon complet, dit par `meta` dès l'ouverture du lien (SALON-ACCES-24) : le mot de passe
+   * n'est pas demandé tant qu'il l'est.
+   */
+  complet: false,
+  /**
+   * Connexion bloquée pour ce salon après des mots de passe faux (décision n° 7 du 6 décembre) :
+   * heure (ms, horloge de l'appareil) où « Continuer » redevient possible ; 0 sinon.
+   */
+  bloqueJusqua: 0,
+  /** Étape du bouton « Continuer » ou « Entrer » (SALON-ACCES-25) : affichée pendant l'attente. */
+  etapeEntree: null as null | "mdp" | "robot" | "entree",
   createur: false,
   /** Nom du salon (contexte du groupe MLS, chiffré, D42-69), ou null : « Salon » est affiché. */
   nom: null as string | null,
@@ -154,14 +166,18 @@ export async function detruireApresDelogement(): Promise<boolean> {
     return false;
   }
   const j = eng.jetonGestion(g);
+  const gestion = lienSalon(location.origin, "s", g, import.meta.env.BASE_URL);
   g.fill(0);
   try {
     await api.detruire(net(), j);
+    // « Salons » : l'entrée passe tout de suite dans « Terminés » (ROBUSTESSE-1).
+    void finirSalon({ gestion, invitation: "" }, "detruit");
     vue.fin = "detruit";
     vue.finLe = Date.now();
     vue.reprise = false;
     vue.detruireFin = null;
     lienReprise = null;
+    oublierLienOnglet();
     return true;
   } catch {
     return false;
@@ -243,9 +259,11 @@ export function oublier(): void {
   s = undefined;
   oublierPieces();
   oublierDecoupes();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, places: 0 });
   lienReprise = null;
   oublierGestionCollee();
+  // Sortie du salon : le lien gardé pour l'onglet part aussi (décision n° 4 du 6 décembre).
+  oublierLienOnglet();
 }
 
 // --- Invité : lien, mot de passe -----------------------------------------------------------------
@@ -261,6 +279,8 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
     return;
   }
   s = { eng, kLien: kLien.slice(), stop: [] };
+  // Lien gardé pour l'onglet : un rechargement rouvre ce salon (décision n° 4 du 6 décembre).
+  garderPourOnglet("#c" + b64u(kLien));
   // Salon gardé dans « Mes salons » avec son retour (D42-69 ; caché tant que la liste est
   // verrouillée, D42-70) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
@@ -293,9 +313,23 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
     const index = await indexMembre(kLien);
     s.preuve = { index, cle: null, sel: await preuve.lireSel(index) };
     vue.finMs = Date.now() + s.meta.expiresInS * 1000;
+    if (s.meta.maxMembers > 0) vue.places = s.meta.maxMembers;
+    // Complet dès l'ouverture (SALON-ACCES-24) ; un membre qui revient (preuve sur l'appareil) a
+    // déjà sa place : le mot de passe lui est demandé quand même.
+    vue.complet = s.meta.complet && !s.preuve.sel;
     vue.etape = "motdepasse";
   } catch (e) {
     vue.erreur = erreurEntree(e);
+    // Lien d'un salon où cet appareil a une place (preuve de membre), mais que le serveur ne
+    // connaît plus : l'invitation a changé (exclusion, « Nouveau lien d'invitation »), le salon
+    // vit peut-être encore (SALON-ACCES-1, B).
+    if (vue.erreur.code === "introuvable" && s?.kLien) {
+      const sel = await indexMembre(kLien)
+        .then((i) => preuve.lireSel(i))
+        .catch(() => null);
+      if (sel) vue.erreur = { code: "invitation_changee" };
+    }
+    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere" || vue.erreur.code === "invitation_changee") oublierLienOnglet();
     vue.etape = "vide";
   } finally {
     acces.k.fill(0);
@@ -402,13 +436,20 @@ function memoriser(x: Session): void {
   void memoriserSalon(o);
 }
 
-/** Mot de passe tapé : Argon2id, `rejoindre` (une place est prise), WebSocket ; puis la page d'explication. */
+/**
+ * Mot de passe tapé : Argon2id, puis vérification par le serveur SANS prendre de place
+ * (décision du propriétaire du 6 décembre, campagne d'essais, n° 6) ; puis la page d'explication.
+ * La place n'est prise qu'au clic « Entrer dans le salon » (`entrer`). Un membre qui revient
+ * (preuve de membre sur l'appareil) reprend sa place tout de suite, comme avant.
+ */
 export async function deverrouiller(mdp: string): Promise<boolean> {
   const x = s;
   if (!x?.meta) return false;
   vue.erreur = null;
+  if (vue.bloqueJusqua > Date.now()) return false;
   let kMdp: Uint8Array | undefined;
   try {
+    vue.etapeEntree = "mdp";
     kMdp = await passwordKey(mdp.normalize("NFC"), x.meta.salt, { ops: x.meta.kdfOps, mem: x.meta.kdfMem });
     x.cles?.free();
     x.cles = x.eng.clesSalon(x.kLien, kMdp);
@@ -416,23 +457,22 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
     // Preuve de membre (D41-26) : même place, même pseudonyme, sans `rejoindre`.
     if (x.preuve?.sel && (await reprendreParLaPreuve(x, mdp, x.preuve.sel))) return true;
     x.kMaitre = x.eng.cleMaitre(x.kLien, kMdp) as Uint8Array<ArrayBuffer>;
-    // Créateur revenu (32) : siège 0 avec J_gestion, rôle rendu dès le Commit qui
-    // l'ajoute ; il ne fonde pas de groupe (les membres en ligne l'ajoutent ; sinon, groupe orphelin).
-    const o = { kLien: x.kLien, cles: x.cles, sGestion: x.sGestion };
-    let entree;
+    if (x.meta.robot) vue.etapeEntree = "robot";
+    const o = { kLien: x.kLien, cles: x.cles, sGestion: x.sGestion, robot: x.meta.robot };
     try {
-      entree = await ClientSalon.rejoindre(d, o);
+      await ClientSalon.verifier(d, o);
     } catch (e) {
-      // Lien de gestion collé d'un AUTRE salon : refusé (400) ; on entre comme simple membre.
+      // Lien de gestion collé d'un AUTRE salon : refusé (400) ; on entrera comme simple membre.
       if (!x.gestionColle || !(e instanceof api.SalonError) || e.code !== "bad_request") throw e;
       x.sGestion?.fill(0);
       x.sGestion = o.sGestion = undefined;
       x.gestionColle = false;
-      entree = await ClientSalon.rejoindre(d, o);
+      await ClientSalon.verifier(d, o);
     }
-    demarrer(x, ClientSalon.ouvrir(d, o, entree), entree);
+    if (s !== x) return false;
     vue.etape = "explication";
-    // Preuve illisible avec le bon mot de passe (paquet abîmé) : effacée ; une neuve est préparée.
+    // Preuve illisible avec le bon mot de passe (paquet abîmé) : effacée ; une neuve est préparée
+    // (écrite à l'entrée, quand le pseudonyme est choisi).
     if (x.preuve) {
       if (x.preuve.sel) await preuve.effacer(x.preuve.index);
       void preparerPreuve(x, mdp);
@@ -440,10 +480,60 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
     return true;
   } catch (e) {
     vue.erreur = erreurEntree(e);
-    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") vue.etape = "vide";
+    noterBlocage(vue.erreur);
+    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") {
+      oublierLienOnglet();
+      vue.etape = "vide";
+    }
+    if (vue.erreur.code === "complet") vue.complet = true;
     return false;
   } finally {
     kMdp?.fill(0);
+    vue.etapeEntree = null;
+  }
+}
+
+/** Blocage dit par le serveur (429 limit) : « Continuer » attend jusqu'à l'heure dite (décision n° 7). */
+function noterBlocage(e: ErreurEntree): void {
+  if (e.code === "limite" && e.retryS) vue.bloqueJusqua = Date.now() + e.retryS * 1000;
+}
+
+/**
+ * Entrée proprement dite (décision n° 6 du 6 décembre) : `rejoindre` (une place est prise), état
+ * MLS et WebSocket. Créateur revenu (32) : siège 0 avec J_gestion, rôle rendu dès le Commit qui
+ * l'ajoute ; il ne fonde pas de groupe (les membres en ligne l'ajoutent ; sinon, groupe orphelin).
+ */
+async function prendrePlace(x: Session): Promise<boolean> {
+  if (x.client) return true;
+  if (!x.cles) return false;
+  const d = deps(x.eng);
+  const o = { kLien: x.kLien, cles: x.cles, sGestion: x.sGestion };
+  vue.erreur = null;
+  vue.etapeEntree = x.meta?.robot ? "robot" : "entree";
+  try {
+    let entree;
+    try {
+      entree = await ClientSalon.rejoindre(d, o);
+    } catch (e) {
+      if (!x.gestionColle || !(e instanceof api.SalonError) || e.code !== "bad_request") throw e;
+      x.sGestion?.fill(0);
+      x.sGestion = o.sGestion = undefined;
+      x.gestionColle = false;
+      entree = await ClientSalon.rejoindre(d, o);
+    }
+    if (s !== x) return false;
+    demarrer(x, ClientSalon.ouvrir(d, o, entree), entree);
+    return true;
+  } catch (e) {
+    vue.erreur = erreurEntree(e);
+    noterBlocage(vue.erreur);
+    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") {
+      oublierLienOnglet();
+      vue.etape = "vide";
+    }
+    return false;
+  } finally {
+    vue.etapeEntree = null;
   }
 }
 
@@ -488,8 +578,11 @@ export async function detruireParGestion(): Promise<boolean> {
   const eng = await loadSalonEngine().catch(() => null);
   if (!eng) return false;
   const j = eng.jetonGestion(gestionColle);
+  const gestion = lienSalon(location.origin, "s", gestionColle, import.meta.env.BASE_URL);
   try {
     await api.detruire(net(), j);
+    // « Salons » : l'entrée passe tout de suite dans « Terminés » (ROBUSTESSE-1).
+    void finirSalon({ gestion, invitation: "" }, "detruit");
     oublierGestion();
     vue.gestionSeule = null;
     vue.fin = "detruit";
@@ -526,7 +619,7 @@ async function preuveRobot(): Promise<api.PreuveRobot> {
 
 export type ErreurCreation =
   | { code: "palier"; salons: number; places: number; heures: number }
-  | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "robot" | "maintenance" | "nom"; retryS?: number };
+  | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
 
 /**
  * Crée le salon (compte exigé, conception §10.4) : clés et mot de passe tirés ici, preuve
@@ -541,11 +634,13 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
   // Nom facultatif (D42-69) : nettoyé ici ; il n'est jamais envoyé au serveur, seulement mis dans
   // le groupe MLS fondé par le créateur (chiffré pour les membres).
   let nom: string | undefined;
-  if (o.nom?.trim()) {
+  if (o.nom) {
+    // Nom fait seulement d'espaces ou d'invisibles : refusé comme au renommage (SALON-ACCES-16),
+    // plus jamais accepté en silence ; trop long : « 40 caractères au plus ».
     try {
       nom = eng.nettoyerNomSalon(o.nom);
     } catch {
-      return { code: "nom" };
+      return { code: [...o.nom.trim()].length > 40 ? "nom" : "nom_vide" };
     }
   }
   const mdp = generatePassword();
@@ -566,6 +661,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);
     s = { eng, kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, kMaitre: p.kMaitre, preuve: { index: await indexMembre(p.kLien), cle: null, sel: null }, stop: [] };
+    garderPourOnglet("#c" + b64u(p.kLien)); // décision n° 4 du 6 décembre
     void preparerPreuve(s, mdp);
     const d = deps(eng);
     const entree = await ClientSalon.rejoindre(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion });
@@ -580,6 +676,8 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
       if (e.code === "compte_requis" || e.code === "aucune_session") return { code: "compte_requis" };
       if (e.code === "limit") return { code: "limite", retryS: e.retryAfterS };
       if (e.code === "busy") return { code: "occupe", retryS: e.retryAfterS };
+      // Plus de place sur le disque pour un salon (ROBUSTESSE-6) : pas « très demandé ».
+      if (e.code === "plein") return { code: "plein" };
       if (e.code === "maintenance") return { code: "maintenance" };
       if (e.code === "bad_request") return { code: "robot" };
       return { code: e.status >= 500 ? "serveur" : "reseau" };
@@ -834,15 +932,17 @@ function surEvenement(x: Session, ev: EvClient): void {
       // rouvre le lien d'invitation (mot de passe redemandé). S_gestion reste EN MÉMOIRE de cet
       // onglet, comme un lien de gestion collé (gestionColle), pour reprendre la main ou détruire
       // le salon ; jamais écrit (plus d'historique local des liens, spec §33).
-      lienReprise = ev.raison === "remplace" && x.sGestion ? lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL) : null;
+      // Invité délogé par son propre autre onglet (SALON-ACCES-20) : « Revenir ici » rouvre de même
+      // le lien par lequel il est entré (preuve de membre, ou retour d'un clic).
+      lienReprise = ev.raison === "remplace" ? lienSalon(location.origin, "c", x.sGestion ? x.kLien : origineLien(x), import.meta.env.BASE_URL) : null;
       vue.reprise = lienReprise !== null;
       if (lienReprise && x.sGestion) {
         gestionColle?.fill(0);
         gestionColle = x.sGestion.slice();
       }
-      // « Détruire le salon » proposé si le lien de gestion est encore dans l'onglet.
+      // « Détruire le salon » proposé (créateur) si le lien de gestion est encore dans l'onglet.
       vue.detruireFin = null;
-      if (lienReprise) {
+      if (lienReprise && x.sGestion && vue.createur) {
         const g = gestionLocale();
         vue.detruireFin = g ? "possible" : "lien";
         g?.fill(0);
@@ -858,6 +958,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       x.client = undefined;
       // Place perdue pour de bon (sauf délogé : la place existe encore) : preuve effacée.
       if (ev.raison !== "remplace" && x.preuve) void preuve.effacer(x.preuve.index);
+      // Lien de l'onglet oublié à la fin (décision n° 4) ; délogé ou interrompu : un rechargement
+      // peut encore servir.
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu") oublierLienOnglet();
       x.kMaitre?.fill(0);
       x.kLien.fill(0);
       x.sGestion?.fill(0);
@@ -953,7 +1056,7 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.cles?.free();
   x.cles = cles;
   const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: c.jeton, siege: c.siege, sGestion: x.sGestion });
-  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
+  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: x.meta?.maxMembers || vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
   vue.monPseudo = c.pseudo;
   vue.silence = c.silence ?? 0;
   envoyerProfil(x);
@@ -962,10 +1065,38 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   return true;
 }
 
-export function entrer(pseudo: string): boolean {
+/**
+ * Place prise au clic « Entrer » (décision n° 6) : on ne connaît les pseudonymes des présents
+ * qu'une fois dans le groupe. Avant d'annoncer le nôtre, on attend (5 s au plus) d'être dans le
+ * groupe et d'avoir le profil de chaque présent : sinon notre annonce, numérotée avant le profil
+ * qu'un ancien nous renvoie, prendrait chez NOUS un pseudonyme déjà pris chez les autres (vues
+ * divergentes). Délai dépassé : on annonce quand même (l'ordre des annonces tranche, comme avant).
+ */
+async function attendreProfils(x: Session, maxMs = 5000): Promise<void> {
+  const fin = Date.now() + maxMs;
+  const prets = () => {
+    const c = x.conv;
+    if (!c || !vue.dansLeGroupe) return false;
+    for (const p of c.presents) if (p !== c.moi && !c.profils.has(p)) return false;
+    return true;
+  };
+  while (s === x && !prets() && Date.now() < fin) await new Promise((r) => setTimeout(r, 100));
+}
+
+export async function entrer(pseudo: string): Promise<boolean> {
   const x = s;
   const v = verifierPseudo(pseudo);
   if (!x || !("ok" in v)) return false;
+  // La place n'est prise qu'ici (décision n° 6 du 6 décembre).
+  if (!(await prendrePlace(x)) || s !== x) return false;
+  await attendreProfils(x);
+  if (s !== x || vue.etape !== "explication") return false;
+  // Pseudonyme déjà pris par un présent : le champ le dit (« Déjà pris dans ce salon. »), la place
+  // reste prise, rien n'est annoncé.
+  if (x.conv?.pseudoPris(v.ok)) {
+    vue.rev++;
+    return false;
+  }
   vue.monPseudo = v.ok;
   if (x.conv) x.conv.pseudoRefuse = false;
   envoyerProfil(x);

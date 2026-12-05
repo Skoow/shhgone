@@ -191,8 +191,11 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await captureB("salon-explication");
     expect(await axe(pageB)).toEqual([]);
     await champ(pageB, "Pseudonyme pour ce salon").fill(pseudoA);
-    // Unicité : le pseudonyme de la créatrice est déjà pris (dès que son profil est arrivé).
+    // Unicité : la place n'est prise qu'au clic « Entrer » (décision n° 6 du 6 décembre) ; les
+    // pseudonymes des présents ne sont connus qu'ensuite : le refus vient après le clic.
+    await bouton(pageB, "Entrer dans le salon").click();
     await expect(pageB.getByText("Déjà pris dans ce salon.")).toBeVisible({ timeout: 30_000 });
+    await expect(fil(pageB)).toHaveCount(0);
     // Tests croisés de la casse et des sosies : même refus.
     for (const v of [pseudoA.toUpperCase(), pseudoA.toLowerCase(), pseudoA.replace("L", "I")]) {
       await champ(pageB, "Pseudonyme pour ce salon").fill(v);
@@ -457,7 +460,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     const t5 = `Après exclusion ${r}`;
     await expect(fil(page).getByText(`${pseudoC} a rejoint le salon`)).toBeVisible({ timeout: 60_000 });
     // Siège de B redonné à C : la ligne d’exclusion garde le nom de B.
-    await expect(fil(page).getByText(`${pseudoB} a été exclu du salon`)).toBeVisible();
+    await expect(fil(page).getByText(`${pseudoB} ne fait plus partie du salon`)).toBeVisible();
     if (await page.getByRole("dialog", { name: "Paramètres du salon" }).isVisible()) await page.keyboard.press("Escape");
     await envoyer(page, t5);
     await expect(fil(pageC).locator("p.texte").getByText(t5, { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -490,7 +493,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageE, "Retrouver mes droits de créateur").click();
     await expect(pageE.getByText("Vous avez retrouvé vos droits de créateur.")).toBeVisible({ timeout: 30_000 });
     // L'ancienne page de la créatrice est délogée ; la nouvelle a les droits (exclure C).
-    await expect(titre(page, "Fin du salon")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Ouvert ailleurs")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Votre place de créateur a été reprise", { exact: false })).toBeVisible();
     // Restes, point 3 : S_gestion encore en mémoire de l'onglet de A → « Détruire le salon » proposé.
     await expect(bouton(page, "Détruire le salon")).toBeVisible({ timeout: 10_000 });

@@ -95,11 +95,16 @@ export function cadranPartages(f: Formule, octetsJour: number | null, go: { rest
 
 /** Cadran des salons ouverts : limite de l'offre (serveur) moins les salons ouverts ; null : état pas encore lu. */
 export function cadranSalons(etat: { limites: { salons: number }; salonsActifs: number } | null): CadranDonnees {
-  const lib = t("capa.salons");
-  if (!etat) return { id: "salons", lib, reste: null, max: 0, texteReste: "—", details: [], texte: t("capa.sr.inconnu", { lib, max: "—" }) };
+  if (!etat) {
+    const lib = t("capa.salons");
+    return { id: "salons", lib, reste: null, max: 0, texteReste: "—", details: [], texte: t("capa.sr.inconnu", { lib, max: "—" }) };
+  }
   const max = etat.limites.salons;
   const ouverts = Math.max(0, Math.min(etat.salonsActifs, max));
   const reste = max - ouverts;
+  // Le gros chiffre est le nombre de salons encore possibles : « Salons disponibles », jamais
+  // « Salons ouverts » sous un 0 quand un salon est ouvert (ROBUSTESSE-14, 6 décembre).
+  const lib = t("capa.salons.dispo", { n: reste });
   return {
     id: "salons",
     lib,

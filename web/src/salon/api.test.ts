@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, type Net } from "./api";
+import { detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, verifier, type Net } from "./api";
 import { creerSalon } from "../account/api";
 import { CompteError } from "../account/api";
 
@@ -28,6 +28,26 @@ describe("salon/api", () => {
     expect(vus[0]!.url).toBe("https://shhgone.test/api/rooms/meta");
     expect(h(vus[0]!)).toEqual({ "X-Shh-Access": b64(k32) });
     expect(vus[0]!.init).toMatchObject({ method: "GET", credentials: "same-origin", redirect: "error" });
+  });
+  it("meta (6 décembre) : places, complet et preuve anti-robot lus ; absents (serveur plus ancien) : 0, faux, faux", async () => {
+    const base = { expires_in_s: 3600, salt: b64(new Uint8Array(16).fill(2)), kdf_ops: 3, kdf_mem: 67108864 };
+    expect(await meta(net(200, { ...base, max_members: 7, full: true, antirobot: true }).n, k32)).toMatchObject({ maxMembers: 7, complet: true, robot: true });
+    expect(await meta(net(200, base).n, k32)).toMatchObject({ maxMembers: 0, complet: false, robot: false });
+    // Valeur hors bornes : ignorée (0), jamais une place de plus que le serveur.
+    expect(await meta(net(200, { ...base, max_members: 99 }).n, k32)).toMatchObject({ maxMembers: 0 });
+  });
+  it("verifier (décision n° 6 du 6 décembre) : même route que rejoindre avec check, aucune place ; refus rendus tels quels", async () => {
+    const { n, vus } = net(200, { ok: true });
+    await verifier(n, k32, new Uint8Array(32).fill(5));
+    expect(vus[0]!.url).toBe("https://shhgone.test/api/rooms/join");
+    expect(JSON.parse(String(vus[0]!.init.body))).toEqual({ proof: b64(new Uint8Array(32).fill(5)), check: true });
+    const r = net(200, { ok: true });
+    await verifier(r.n, k32, k32, new Uint8Array(32).fill(6), { altcha: "A", hp: "", shown_at: "S" });
+    expect(h(r.vus[0]!)["X-Shh-Manage"]).toBe(b64(new Uint8Array(32).fill(6)));
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ proof: b64(k32), check: true, altcha: "A", hp: "", shown_at: "S" });
+    await expect(verifier(net(200, {}).n, k32, k32)).rejects.toThrow("reponse_invalide");
+    expect(await verifier(net(409, { error: "full" }).n, k32, k32).catch((x) => x)).toMatchObject({ code: "full" });
+    expect(await verifier(net(429, { error: "limit", retry_after_s: 300 }).n, k32, k32).catch((x) => x)).toMatchObject({ code: "limit", retryS: 300 });
   });
   it("rejoindre : 403 antirobot rendu tel quel ; avec la preuve anti-robot, ses trois champs partent avec K_preuve_s", async () => {
     const refus = await rejoindre(net(403, { error: "antirobot" }).n, k32, k32).catch((x) => x);

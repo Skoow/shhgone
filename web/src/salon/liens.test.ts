@@ -1,8 +1,8 @@
 // Liens du salon (liens.ts) : lecture du fragment, et détection d'un lien de gestion dans un texte
 // tapé ou collé dans la conversation (32 : il ne part jamais dans un message).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { b64u } from "../engine/pure";
-import { lienGestionDans, lienSalon } from "./liens";
+import { garderPourOnglet, lienDeLOnglet, lienGestionDans, lienSalon, oublierLienOnglet } from "./liens";
 
 const cle = new Uint8Array(32).map((_, i) => i * 7 + 1);
 const gestion = lienSalon("https://shhgone.test", "s", cle);
@@ -25,5 +25,44 @@ describe("lienGestionDans", () => {
   it("deux liens de gestion : le premier", () => {
     const autre = lienSalon("https://shhgone.test", "s", new Uint8Array(32).fill(9));
     expect(lienGestionDans(`${gestion} ${autre}`)).toEqual(cle);
+  });
+});
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 4) : lien du salon gardé dans la
+// mémoire de l'onglet (sessionStorage), jamais dans l'adresse ; seulement une invitation « #c… ».
+describe("lien de l'onglet", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function memoire(): Map<string, string> {
+    const m = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
+    return m;
+  }
+  it("garde l'invitation, la relit, l'oublie", () => {
+    const m = memoire();
+    const frag = invitation.slice(invitation.indexOf("#"));
+    garderPourOnglet(frag);
+    expect(lienDeLOnglet()).toBe(frag);
+    expect([...m.values()]).toEqual([frag]);
+    oublierLienOnglet();
+    expect(lienDeLOnglet()).toBeNull();
+    expect(m.size).toBe(0);
+  });
+  it("ne garde jamais un lien de gestion ni une forme fausse ; relit seulement une forme juste", () => {
+    const m = memoire();
+    garderPourOnglet(gestion.slice(gestion.indexOf("#")));
+    garderPourOnglet("#cabc");
+    garderPourOnglet(invitation);
+    expect(m.size).toBe(0);
+    m.set("shhdrop-salon-lien", "#c" + "x".repeat(10));
+    expect(lienDeLOnglet()).toBeNull();
+  });
+  it("stockage refusé : rien n'est gardé, aucune erreur", () => {
+    const refus = () => {
+      throw new Error("refus");
+    };
+    vi.stubGlobal("sessionStorage", { getItem: refus, setItem: refus, removeItem: refus });
+    expect(() => garderPourOnglet(invitation.slice(invitation.indexOf("#")))).not.toThrow();
+    expect(lienDeLOnglet()).toBeNull();
+    expect(() => oublierLienOnglet()).not.toThrow();
   });
 });

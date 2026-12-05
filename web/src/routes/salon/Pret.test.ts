@@ -40,7 +40,8 @@ describe("Salon prêt : Salons", () => {
     expect(document.querySelector("[data-manage]")).toBeNull();
     // Point 18 (4 décembre) : plus de ligne des places ; heure de fin, temps restant et arrondi dits.
     expect(document.querySelector("[data-places]")).toBeNull();
-    expect(document.querySelector("[data-fin]")!.textContent).toMatch(/^Le salon s'efface à \d{1,2}\u202fh\u202f\d\d, dans .+ \(fin arrondie au quart d'heure inférieur\u202f: jamais plus que la durée choisie\)\.$/u);
+    // SALON-ACCES-23 et 8 (6 décembre) : « demain » si besoin, arrondi dit sans jargon.
+    expect(document.querySelector("[data-fin]")!.textContent).toMatch(/^Le salon s'efface (à|demain à) \d{1,2}\u202fh\u202f\d\d, dans .+ \(fin arrondie au quart d'heure inférieur\)\.$/u);
     // Point 17 : le lien, le mot de passe, puis le QR code (lien seul).
     const html = document.body.innerHTML;
     const [iLien, iMdp, iQr] = [html.indexOf(LIEN), html.indexOf(MDP), html.indexOf('aria-label="QR code du lien d\'invitation (sans le mot de passe)"')];
