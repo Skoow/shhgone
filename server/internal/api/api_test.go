@@ -1421,12 +1421,20 @@ func TestPanicAfterWriteAborts(t *testing.T) {
 }
 
 // GET /api/shares/day-left (D42-37) : le reste du jour de sa propre connexion, en octets (un seul
-// champ : creations_left, D42-82, est retiré avec le nombre de partages par jour, D42-104).
+// champ : creations_left, D42-82, est retiré avec le nombre de partages par jour, D42-104), et
+// son plafond réel du jour, day_max (campagne d'essais, ENVOI-1) : sans rien envoyer, les deux
+// sont égaux, même quand un petit serveur abaisse le plafond (SetStorage).
 func TestDayLeft(t *testing.T) {
 	e := newEnv(t, false, nil)
 	w := e.do(req{method: "GET", path: "/api/shares/day-left", remote: "198.51.100.9:1"})
 	expect(t, w, 200, "")
-	if m := jsonOf(t, w); len(m) != 1 || m["day_left"] == nil || m["day_left"].(float64) <= 0 || m["day_left"].(float64) > float64(limits.BytesPer64) {
+	m := jsonOf(t, w)
+	if len(m) != 2 || m["day_left"] == nil || m["day_left"].(float64) <= 0 || m["day_left"].(float64) > float64(limits.BytesPer64) || m["day_max"] != m["day_left"] {
 		t.Fatalf("réponse : %v", m)
+	}
+	e.srv.lim.SetStorage(4 << 30) // 4 Gio de disque : part équitable 512 Mio (FairShare = 8)
+	m = jsonOf(t, e.do(req{method: "GET", path: "/api/shares/day-left", remote: "198.51.100.9:1"}))
+	if m["day_max"].(float64) != float64(512<<20) || m["day_left"].(float64) != float64(512<<20) {
+		t.Fatalf("petit serveur : %v", m)
 	}
 }

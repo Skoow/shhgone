@@ -1011,11 +1011,14 @@ export async function dayLeftToday(origin: string, net: api.Net = {}): Promise<n
   return api.dayLeft(api.ctx(origin, net));
 }
 
-/** Reste gratuit du jour de cette connexion (« Go du jour », D42-82, D42-104) : octets ; null si inconnu. */
-export async function freeDayToday(origin: string, net: api.Net = {}): Promise<{ octets: number } | null> {
+/**
+ * Reste gratuit du jour de cette connexion (« Go du jour », D42-82, D42-104) : octets, et plafond
+ * réel du jour (`max`, campagne d'essais, ENVOI-1 ; absent d'un serveur plus ancien) ; null si inconnu.
+ */
+export async function freeDayToday(origin: string, net: api.Net = {}): Promise<{ octets: number; max?: number } | null> {
   checkOrigin(origin);
-  const octets = await api.dayLeft(api.ctx(origin, net));
-  return octets === null ? null : { octets };
+  const a = await api.dayAllowance(api.ctx(origin, net));
+  return a === null ? null : { octets: a.left, ...(a.max !== undefined ? { max: a.max } : {}) };
 }
 
 /**

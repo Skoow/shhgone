@@ -125,16 +125,41 @@
   // (GET /api/shares/day-left, sans session) ; Plus, Pro : Go restants estimés sur l'appareil
   // (jetonsRestants, aucune requête). Le brouillon garde aussi la limite du jour (dayOf).
   let octetsJour = $state<number | null>(null);
+  // Plafond réel du jour (campagne d'essais, ENVOI-1) : 4 Go, ou moins sur un petit serveur.
+  let octetsMax = $state<number | null>(null);
+  let jourVivant = false;
+  let jourAttente: ReturnType<typeof setTimeout> | null = null;
+  const lireJour = () =>
+    void freeDayToday(location.origin).then((j) => {
+      if (!jourVivant) return;
+      octetsJour = j?.octets ?? null;
+      octetsMax = j?.max ?? null;
+    });
   $effect(() => {
     if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
-    let vivant = true;
-    void freeDayToday(location.origin).then((j) => vivant && (octetsJour = j?.octets ?? null));
-    return () => void (vivant = false);
+    jourVivant = true;
+    lireJour();
+    return () => {
+      jourVivant = false;
+      if (jourAttente !== null) clearTimeout(jourAttente);
+      jourAttente = null;
+    };
+  });
+  // Relu pendant la composition (campagne d'essais, ENVOI-11) : après chaque changement du
+  // brouillon (créé, agrandi, refusé, élément retiré), au plus une fois toutes les 3 s.
+  $effect(() => {
+    void uploadVersion;
+    void removing;
+    if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined" || jourAttente !== null) return;
+    jourAttente = setTimeout(() => {
+      jourAttente = null;
+      if (jourVivant) lireJour();
+    }, 3000);
   });
   const cadran = $derived.by(() => {
     if (!sendPage) return null;
     const f = options.formule;
-    return cadranPartages(f, octetsJour, f === "free" ? null : (jetonsRestants[f] ?? null), lang);
+    return cadranPartages(f, octetsJour, f === "free" ? null : (jetonsRestants[f] ?? null), lang, octetsMax);
   });
   // Suit la liste reçue seulement : le setter de `options.formules` relit l'état qu'il vient
   // d'écrire (formule payante choisie) ; suivi, il relançait cet effet sans fin

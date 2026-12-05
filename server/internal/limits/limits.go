@@ -683,6 +683,14 @@ func (l *Limiter) Receive(id string, n int64) (time.Duration, error) {
 // bloc /48, veille comprise. Rendu à l'envoyeur seul, à la création de son brouillon : le
 // composeur prévient avant l'envoi au lieu de s'arrêter en route (essais du 28 novembre).
 func (l *Limiter) DayLeft(ip netip.Addr, tier int) int64 {
+	left, _ := l.DayLeftMax(ip, tier)
+	return left
+}
+
+// DayLeftMax : DayLeft, et le plafond du jour de cette connexion (le plus bas de celui de la
+// connexion et de celui de son réseau /48, réduits par SetStorage sur un petit serveur ; campagne
+// d'essais, ENVOI-1) : le site affiche « reste sur plafond » sans supposer 4 Go.
+func (l *Limiter) DayLeftMax(ip netip.Addr, tier int) (left, dayMax int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
@@ -692,7 +700,7 @@ func (l *Limiter) DayLeft(ip netip.Addr, tier int) int64 {
 		o64, o48 = keys(l.prev, ip)
 	}
 	m64, m48, max64, max48 := l.octets(upload{tier: tier})
-	return max(0, min(max64-m64[k64]-m64[o64], max48-m48[k48]-m48[o48]))
+	return max(0, min(max64-m64[k64]-m64[o64], max48-m48[k48]-m48[o48])), min(max64, max48)
 }
 
 // Reserve porte la réservation de l'envoi id à bytes (grow d'un brouillon, spec §41.14) :

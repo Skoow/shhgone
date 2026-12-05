@@ -224,10 +224,22 @@ export const CAPTCHA_LIFETIME_MS = 120_000;
  * gratuit (D42-37) ; null si le serveur ne le dit pas (plus ancien) ou en cas d'échec.
  */
 export async function dayLeft(c: Ctx): Promise<number | null> {
+  return (await dayAllowance(c))?.left ?? null;
+}
+
+/**
+ * GET /api/shares/day-left, avec le plafond réel du jour de la connexion (`day_max`, campagne
+ * d'essais, ENVOI-1 : plus bas que 4 Go sur un petit serveur) ; `max` absent d'un serveur plus
+ * ancien ou s'il est incohérent ; null en cas d'échec.
+ */
+export async function dayAllowance(c: Ctx): Promise<{ left: number; max?: number } | null> {
   try {
     const o = await send(c, { method: "GET", path: "/api/shares/day-left" }, readJSON);
     const v = o["day_left"];
-    return Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : null;
+    const m = o["day_max"];
+    if (!Number.isSafeInteger(v) || (v as number) < 0) return null;
+    const left = v as number;
+    return Number.isSafeInteger(m) && (m as number) > 0 && (m as number) >= left ? { left, max: m as number } : { left };
   } catch {
     return null;
   }

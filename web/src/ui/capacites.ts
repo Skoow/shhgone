@@ -49,13 +49,16 @@ const goDOctets = (octets: number) => Math.floor((octets / 1024 ** 3) * 100) / 1
 /**
  * Cadran des Go : du jour en gratuit (D42-104, 4 Go par jour et par connexion), du mois en Plus
  * et Pro. `octetsJour` : octets gratuits encore possibles aujourd'hui depuis cette connexion
- * (null : inconnu) ; `go` : jetons restants estimés et jour de la remise à neuf (null : inconnus).
+ * (null : inconnu) ; `go` : jetons restants estimés et jour de la remise à neuf (null : inconnus) ;
+ * `octetsMax` : plafond réel du jour dit par le serveur (campagne d'essais, ENVOI-1 : plus bas que
+ * 4 Go sur un petit serveur ; absent ou null : 4 Go). Jamais « utilisés » calculés sur 4 Go quand
+ * le plafond est plus bas.
  */
-export function cadranPartages(f: Formule, octetsJour: number | null, go: { reste: number; recharge: string; prochaine?: string | null } | null, lang: Lang): CadranDonnees {
+export function cadranPartages(f: Formule, octetsJour: number | null, go: { reste: number; recharge: string; prochaine?: string | null } | null, lang: Lang, octetsMax: number | null = null): CadranDonnees {
   // « 300 Go » / « 300 GB » : nombre et unité jamais séparés (espace insécable de la langue).
   const enGo = (n: number) => t("capa.go.n", { n: nombre(n, lang) });
   if (f === "free") {
-    const max = GO_PAR_JOUR;
+    const max = octetsMax === null ? GO_PAR_JOUR : Math.min(GO_PAR_JOUR, goDOctets(octetsMax));
     const reste = octetsJour === null ? null : Math.max(0, Math.min(goDOctets(octetsJour), max));
     const retour = t("capa.heure", { heure: heureMinuitParis(lang) });
     const lib = t("capa.partages");

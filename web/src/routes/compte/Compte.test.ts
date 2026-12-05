@@ -307,6 +307,14 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await attendre();
     expect(centre("partages")).toBe("—");
     expect(det("partages")).toEqual(["Limite : 4 Go"]);
+    // Petit serveur (campagne d'essais, COMPTE-4, ENVOI-1) : plafond réel de 512 Mio, rien
+    // d'envoyé → « 0 Go utilisés sur 0,5 Go », jamais « 3,5 Go utilisés sur 4 Go ».
+    demonter();
+    J.freeDayToday.mockResolvedValue({ octets: 512 * 1024 ** 2, max: 512 * 1024 ** 2 });
+    await monter(Compte);
+    await attendre();
+    expect(centre("partages")).toBe("0,5");
+    expect(det("partages")[0]).toBe("0 Go utilisés sur 0,5 Go");
   });
 
   it("anglais", async () => {

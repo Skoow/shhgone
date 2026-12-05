@@ -61,9 +61,13 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 // capacités »). Un nombre sur sa propre connexion, rien de personnel ; aucune écriture.
 // creations_left (D42-82) est retiré avec le nombre de partages par jour (D42-104).
 func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {
+	// day_max (campagne d'essais, ENVOI-1, ROBUSTESSE-8, COMPTE-4) : plafond réel du jour de la
+	// connexion (4 Gio, ou moins sur un petit serveur : SetStorage) ; un nombre public.
+	left, dayMax := s.lim.DayLeftMax(ipOf(r), 0)
 	writeJSON(w, http.StatusOK, struct {
 		DayLeft int64 `json:"day_left"`
-	}{s.lim.DayLeft(ipOf(r), 0)})
+		DayMax  int64 `json:"day_max"`
+	}{left, dayMax})
 }
 
 // antiRobot vérifie la preuve anti-robot d'une création (partage ou salon) et consomme le

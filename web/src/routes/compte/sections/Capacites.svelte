@@ -50,17 +50,23 @@
 
   // Go gratuits restants du jour de cette connexion (D42-104) : lus une fois à l'arrivée (null : inconnu).
   let octetsJour = $state<number | null>(null);
+  // Plafond réel du jour (campagne d'essais, COMPTE-4, même cause qu'ENVOI-1).
+  let octetsMax = $state<number | null>(null);
   $effect(() => {
     if (!offreLue || tier !== "free") return;
     let vivant = true;
-    void freeDayToday(location.origin).then((j) => void (vivant && (octetsJour = j?.octets ?? null)));
+    void freeDayToday(location.origin).then((j) => {
+      if (!vivant) return;
+      octetsJour = j?.octets ?? null;
+      octetsMax = j?.max ?? null;
+    });
     return () => {
       vivant = false;
     };
   });
 
   const lang = $derived(getLang());
-  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang), ...(etat ? [cadranSalons(etat)] : [])]);
+  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang, octetsMax), ...(etat ? [cadranSalons(etat)] : [])]);
 
   const duree = (f: Formule) => {
     const h = Math.max(...limitesDe(f).ttlHours);
