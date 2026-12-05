@@ -16,7 +16,8 @@ import (
 )
 
 // Service : compte par passkey (conception du compte par passkey §6 ; sessions, pseudo,
-// coffres, ancienneté, bannissement et suppression de la conception du compte, inchangés). Le
+// coffres, bannissement et suppression de la conception du compte, inchangés ; ancienneté retirée
+// le 6 décembre, campagne d'essais, ADMIN-3). Le
 // serveur ne reçoit jamais la sortie PRF d'une passkey, la clé de récupération R ni K_compte ;
 // il garde les clés publiques des passkeys, des enveloppes chiffrées par l'appareil et
 // v_r = SHA-256(A_r).
@@ -287,8 +288,8 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	}
 	j, m := jourDe(now), moisDe(now)
 	if _, err := tx.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil,
-		blob_prive, gen_prive, cree_jour, compte_des, vu_mois, p_exact) VALUES(?,?,0,?,?,?,1,?,1,?,?,?,?)`,
-		h[:], pe[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, j, m, px[:]); err != nil {
+		blob_prive, gen_prive, cree_jour, vu_mois, p_exact) VALUES(?,?,0,?,?,?,1,?,1,?,?,?)`,
+		h[:], pe[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m, px[:]); err != nil {
 		return [32]byte{}, err
 	}
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {

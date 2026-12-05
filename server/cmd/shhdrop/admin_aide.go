@@ -213,12 +213,9 @@ func runSignales(cfg config.Config, stdout, stderr io.Writer) int {
 		fmt.Fprintf(w, "%d. %s%s\n   %d sur %d places occupées · s'efface %s\n", i+1, grave, strings.Join(cats, ", "),
 			s.Sieges, s.Places, efface)
 		if s.Compte {
-			anc := ""
-			if s.AncienneteJours < s.AgeJours {
-				anc = fmt.Sprintf(", ancienneté remise à zéro par un signalement (%s)", pluriel(s.AncienneteJours, "jour", "jours"))
-			}
-			fmt.Fprintf(w, "   créateur : compte créé il y a %s%s · %s\n", pluriel(s.AgeJours, "jour", "jours"), anc,
-				pluriel(s.AutresSalons, "autre salon vivant", "autres salons vivants"))
+			// Plus d'âge ni d'ancienneté du compte (décision du propriétaire du 6 décembre,
+			// campagne d'essais, réponse finale sur ADMIN-3).
+			fmt.Fprintf(w, "   créateur : un compte · %s\n", pluriel(s.AutresSalons, "autre salon vivant", "autres salons vivants"))
 		} else {
 			fmt.Fprintln(w, "   créateur : sans compte")
 		}

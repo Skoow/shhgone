@@ -101,12 +101,12 @@ type Etat struct {
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
 type ligneEtat struct {
-	cree, des, vuMois int64
+	cree, vuMois int64
 }
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, compte_des, vu_mois FROM comptes WHERE h=?`, h[:]).Scan(&l.cree, &l.des, &l.vuMois)
+	err := s.db.QueryRow(`SELECT cree_jour, vu_mois FROM comptes WHERE h=?`, h[:]).Scan(&l.cree, &l.vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
@@ -157,10 +157,11 @@ type PasskeyExport struct {
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
-	CreeLe, AncienneteDepuis, VuMois string
-	SalonsActifs                     int
-	Sessions                         []SessionExport
-	Passkeys                         []PasskeyExport
+	// Plus d'« ancienneté depuis » (retirée le 6 décembre, campagne d'essais, ADMIN-3).
+	CreeLe, VuMois string
+	SalonsActifs   int
+	Sessions       []SessionExport
+	Passkeys       []PasskeyExport
 }
 
 func (s *Service) Export(c Courante) (Export, error) {
@@ -176,7 +177,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	x := Export{CreeLe: et.CreeLe, AncienneteDepuis: dateJour(l.des), VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
+	x := Export{CreeLe: et.CreeLe, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
 		SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}}
 	for _, v := range vs {
 		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup})

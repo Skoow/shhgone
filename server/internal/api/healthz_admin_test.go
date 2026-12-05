@@ -63,5 +63,9 @@ func TestHealthzAdminSalonSignale(t *testing.T) {
 		if strings.Contains(k, "ref") || k == "id" {
 			t.Fatalf("identifiant exposé : %s", k)
 		}
+		// Ni âge ni ancienneté du compte (6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
+		if k == "age_jours" || k == "anciennete_jours" {
+			t.Fatalf("âge ou ancienneté du compte exposé : %s", k)
+		}
 	}
 }

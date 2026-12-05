@@ -7,8 +7,9 @@ import (
 )
 
 // Salons du compte (conception §11, §21.6.2 « GET salons », « salons/detruire », §21.10) :
-// palier et bannissement lus à la création d'un salon, ancienneté remise à zéro par
-// un signalement, et salons vivants créés par le compte, désignés par une ref aléatoire
+// palier et bannissement lus à la création d'un salon (plus d'ancienneté remise à zéro par un
+// signalement : retirée le 6 décembre, campagne d'essais, ADMIN-3), et salons vivants créés par
+// le compte, désignés par une ref aléatoire
 // éphémère : aucun identifiant de salon ne sort du serveur.
 
 // dureeRef : une ref de salon vaut 10 min après sa création (§21.6.2).
@@ -48,13 +49,6 @@ func (s *Service) Palier(h [16]byte) (Limites, error) {
 		return Limites{}, err
 	}
 	return limitesDe(o, r), nil
-}
-
-// Signale : premier signalement d'un salon du compte h : compte_des = aujourd'hui (§11).
-// Compte inconnu (supprimé) : rien.
-func (s *Service) Signale(h [16]byte) error {
-	_, err := s.db.Exec(`UPDATE comptes SET compte_des=? WHERE h=?`, jourDe(s.now()), h[:])
-	return err
 }
 
 // SalonsListe : salons vivants créés par le compte de la session, chacun désigné par une ref de

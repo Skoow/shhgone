@@ -390,7 +390,7 @@ func TestColonneCompteEffaceeAvecLeSalon(t *testing.T) {
 }
 
 // Quitter et signaler par catégorie : un compte par catégorie sur le salon vivant, en mémoire ;
-// le compte du salon rendu au premier signalement seulement (ancienneté) ; catégorie hors de 1
+// le compte du salon rendu au premier signalement seulement ; catégorie hors de 1
 // à 10 : refus, le membre reste.
 func TestSignalementsParCategorie(t *testing.T) {
 	p := paliersConfirme

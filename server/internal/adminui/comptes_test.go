@@ -139,7 +139,7 @@ func TestRefusUniformeLot7(t *testing.T) {
 func TestBannirDepuisRefSignale(t *testing.T) {
 	b := nouveauBancComptes(true)
 	now := b.clk
-	cv := &compte.CompteVue{Existe: true, AncienneteJours: 40}
+	cv := &compte.CompteVue{Existe: true}
 	b.signales = []Signale{
 		{Cle: "AUTRESALON000001", Categories: [10]int{9: 3}, Expire: now.Add(20 * time.Hour), Places: 4, Sieges: 2},
 		{Cle: cleSecrete, Categories: [10]int{1: 1, 5: 1}, Expire: now.Add(2 * time.Hour), Places: 10, Sieges: 7,
@@ -183,7 +183,8 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 	}
 	for _, c := range []struct{ corps, code, body string }{
 		{`{"ref":"` + s0.Ref + `","action":"detruire"}`, "200", ""},
-		{`{"ref":"` + s0.Ref + `","action":"anciennete"}`, "200", ""},
+		// Plus d'action « anciennete » (6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
+		{`{"ref":"` + s0.Ref + `","action":"anciennete"}`, "400", `{"error":"bad_request"}`},
 		{`{"ref":"` + s0.Ref + `","action":"wipe"}`, "400", `{"error":"bad_request"}`},
 		{`{"ref":"` + s0.Ref + `","action":"bannir","duree_jours":365,"motif":2}`, "400", `{"error":"bad_request"}`},
 		{`{"ref":"` + s0.Ref + `","action":"bannir","motif":0}`, "400", `{"error":"bad_request"}`},
@@ -200,7 +201,7 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 			t.Errorf("%s : %d %s", c.corps, code, corps)
 		}
 	}
-	if len(b.actions) != 3 || b.actions[1] != cleSecrete+" detruire 0" || b.actions[2] != cleSecrete+" anciennete 0" {
+	if len(b.actions) != 2 || b.actions[1] != cleSecrete+" detruire 0" {
 		t.Fatal(b.actions)
 	}
 	b.avancer(2 * time.Minute)

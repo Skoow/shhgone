@@ -1,6 +1,6 @@
 <script lang="ts">
   // Carte « Votre compte » (conception compte §11, §21.15.3 ; monté seulement avec
-  // __COMPTES__) : ancienneté (« Membre »), palier et limites (du serveur, GET /api/account),
+  // __COMPTES__) : « Membre depuis » (date de création), palier et limites (du serveur, GET /api/account),
   // offre. Plus de bannissement ici : un compte banni est effacé (D42-60). D42-87 : une seule ligne
   // des salons (ouverts à la fois, places), celle que le serveur rend ; plus de palier « confirmé »
   // différent ni de « nouveau salon par jour ».

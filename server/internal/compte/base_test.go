@@ -57,7 +57,7 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_empreinte:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,blob_profil:BLOB,gen_profil:INTEGER," +
-			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,compte_des:INTEGER,vu_mois:INTEGER,p_exact:BLOB,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER",
+			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,p_exact:BLOB,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
@@ -67,7 +67,9 @@ func TestSchemaComptes(t *testing.T) {
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
-		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon"}
+		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon",
+		// Ancienneté retirée (6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
+		"compte_des"}
 	// Bannissements : ni h, ni pseudo ni empreinte de pseudo (D42-61), ni identifiant de passkey en clair.
 	for _, table := range []string{"bannis", "bannis_passkeys"} {
 		for _, n := range []string{"h", "p_empreinte", "cred_id"} {
@@ -93,7 +95,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "10" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "11" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -122,14 +124,14 @@ const (
 
 // colonnes de comptes, dans l'ordre du schéma.
 var colsCompte = []string{"h", "p_empreinte", "pseudo_jour", "v_r", "env_r", "blob_profil", "gen_profil", "blob_prive",
-	"gen_prive", "cree_jour", "compte_des", "vu_mois"}
+	"gen_prive", "cree_jour", "vu_mois"}
 
 // insCompte : une ligne comptes valide, colonne col remplacée par v (SQL) si col n'est pas vide.
 func insCompte(db *sql.DB, h string, col, v string) error {
 	vals := map[string]string{
 		"h": "x'" + h + "'", "p_empreinte": "randomblob(32)", "pseudo_jour": itoa(jour), "v_r": "randomblob(32)",
 		"env_r": "randomblob(60)", "blob_profil": "randomblob(" + itoa(p4k) + ")", "gen_profil": "1",
-		"blob_prive": "randomblob(" + itoa(p4k) + ")", "gen_prive": "1", "cree_jour": itoa(jour), "compte_des": itoa(jour),
+		"blob_prive": "randomblob(" + itoa(p4k) + ")", "gen_prive": "1", "cree_jour": itoa(jour),
 		"vu_mois": itoa(mois),
 	}
 	if col != "" {
@@ -156,7 +158,6 @@ func TestDatesAuJour(t *testing.T) {
 	}
 	refus := map[string][2]string{
 		"cree_jour 86 401":        {"cree_jour", itoa(jour + 1)},
-		"compte_des à 1 h":        {"compte_des", itoa(jour + 3600)},
 		"pseudo_jour négatif":     {"pseudo_jour", "-86400"},
 		"vu_mois au 2 du mois":    {"vu_mois", itoa(mois + 86400)},
 		"vu_mois à 1 h":           {"vu_mois", itoa(mois + 3600)},
@@ -387,7 +388,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=11`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=12`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -460,7 +461,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -513,7 +514,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -558,7 +559,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -601,7 +602,7 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 		t.Fatal(v)
 	}
 }
@@ -653,7 +654,7 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 		t.Fatal(v)
 	}
 	if got := schemaTexte(t, db); got != schemaNeuf(t) {
@@ -743,7 +744,7 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 8 → 9 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "10" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
 			t.Fatal(v)
 		}
 		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
@@ -783,5 +784,50 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if c, err := os.ReadFile(f); err == nil && strings.Contains(string(c), string(pe)) {
 			t.Fatalf("%s garde l'empreinte du pseudo", filepath.Base(f))
 		}
+	}
+}
+
+// Version 10 → 11 (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
+// ADMIN-3) : colonne comptes.compte_des (ancienneté) supprimée ; les comptes et leur cree_jour
+// (qui sert ailleurs) restent ; colonnes identiques à celles d'une base neuve ; réouverture sans
+// effet.
+func TestMigrationAncienneteRetiree(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := insCompte(db, h1, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`ALTER TABLE comptes ADD COLUMN compte_des INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("compte_des") + `)`,
+		`UPDATE comptes SET compte_des=` + itoa(jour+86400), `PRAGMA user_version=10`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	neuve, _ := ouvrir(t)
+	cols := `SELECT name || ':' || type FROM pragma_table_info('comptes') ORDER BY cid`
+	want := strings.Join(lignes(t, neuve, cols), ",")
+	for range 2 {
+		db, err := OuvrirBase(p)
+		if err != nil {
+			t.Fatal("migration 10 → 11 :", err)
+		}
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "11" {
+			t.Fatal(v)
+		}
+		if colonne(db, "comptes", "compte_des") {
+			t.Fatal("colonne compte_des gardée")
+		}
+		if got := strings.Join(lignes(t, db, cols), ","); got != want {
+			t.Fatalf("colonnes migrées :\n%s\nneuve :\n%s", got, want)
+		}
+		if got := lignes(t, db, `SELECT lower(hex(h)) || ' ' || cree_jour FROM comptes`); len(got) != 1 ||
+			got[0] != h1+" "+itoa(jour) {
+			t.Fatal("compte ou cree_jour perdu :", got)
+		}
+		db.Close()
 	}
 }

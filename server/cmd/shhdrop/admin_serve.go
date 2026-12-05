@@ -116,7 +116,8 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 }
 
 // adminSignales : salons vivants signalés (mémoire du gestionnaire), avec leur créateur :
-// palier, ancienneté, bannissement, nombre de ses autres salons vivants ; jamais son identité.
+// existence (pour le bannir) et nombre de ses autres salons vivants ; jamais son identité, ni
+// son âge ni son ancienneté (retirés le 6 décembre, campagne d'essais, ADMIN-3).
 func adminSignales(d adminDeps) ([]adminui.Signale, error) {
 	out := []adminui.Signale{}
 	for _, s := range d.sm.Signalements() {
@@ -149,7 +150,8 @@ func adminSignales(d adminDeps) ([]adminui.Signale, error) {
 
 // adminActionSalon : action sur un salon signalé désigné par sa ref (identifiant interne
 // retrouvé par la page) : « detruire » (comme par un lien), « bannir » (le compte créateur ;
-// salon sans compte, ou comptes désactivés : « aucun »), « anciennete » (rendue au créateur).
+// salon sans compte, ou comptes désactivés : « aucun »). Plus d'« anciennete » (décision du
+// propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
 func adminActionSalon(d adminDeps, id, action string, motif uint8) (adminui.Resultat, error) {
 	if action == "detruire" {
 		complet, err := d.sm.DetruireAdminID(id)
@@ -168,20 +170,8 @@ func adminActionSalon(d adminDeps, id, action string, motif uint8) (adminui.Resu
 	if err != nil {
 		return adminui.Resultat{}, err
 	}
-	switch action {
-	case "bannir":
+	if action == "bannir" {
 		return bannirCompte(d, h, motif)
-	case "anciennete":
-		if h == nil || d.cpt == nil {
-			return adminui.Resultat{Anciennete: "aucun"}, nil
-		}
-		switch err := d.cpt.RendreAnciennete(*h); {
-		case errors.Is(err, compte.ErrEtape):
-			return adminui.Resultat{Anciennete: "aucun"}, nil
-		case err != nil:
-			return adminui.Resultat{}, err
-		}
-		return adminui.Resultat{Anciennete: "rendue"}, nil
 	}
 	return adminui.Resultat{}, compte.ErrRequete
 }

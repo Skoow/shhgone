@@ -328,6 +328,8 @@ Bouton « Créer un salon » sans session → `/account/sign-in?next=room` (para
 
 ## 11. Ancienneté et limites
 
+> **Ancienneté retirée** (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3) : elle ne changeait plus rien (D42-94). Plus de `compte_des` (colonne supprimée au schéma 11 de `comptes.db`), plus de remise à zéro par un signalement, plus de « Rendre l'ancienneté » ni de répartition par ancienneté au tableau de bord, plus d'âge du compte créateur dans la modération ni de `anciennete_depuis` dans l'export. `cree_jour` reste (fenêtre de correction du pseudo, « Membre depuis », export, inscrits du jour). La modération garde le pseudo et le bannissement.
+
 **Paliers « neuf » et « confirmé » retirés (D42-94, 3 décembre)** : depuis D42-87, un compte gratuit a 1 salon ouvert à la fois, 4 places et 1 à 24 h, quel que soit son âge ; Plus 5 salons, Pro 10, 10 places (D42-86, D42-87). L'ancienneté (`compte_des`) reste gardée et montrée au tableau de bord (créateur d'un salon signalé), sans effet sur les limites. Tableau d'origine, pour l'historique :
 
 | Palier (retiré) | Condition | Salons vivants à la fois | Places (`max_members`, créateur compris) | Durée |
@@ -805,6 +807,8 @@ Règles de cette conception **inchangées** : écouteur local par tunnel SSH, je
 6. **Actions** : geler / dégeler, détruire par lien (existant).
 
 #### 21.14.2 Comptes et ancienneté (lus en direct, agrégats)
+
+> **Ancienneté retirée** (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3, voir §11) : plus de « Récents », « Confirmés » ni de répartition par ancienneté.
 
 Nombre de comptes / `SHH_COMPTES_MAX` ; neufs (< 7 jours d'ancienneté) et confirmés ; répartition de l'ancienneté (< 7 j, 7–30 j, 1–6 mois, 6–12 mois, > 12 mois) ; avec double authentification (nombre) ; en attente de retrait de la double authentification ; récupérés par e-mail ces 7 derniers jours ; sessions ouvertes, dont « rester connecté » ; comptes effacés pour inactivité au dernier passage ; bannis actifs, suspendus, échéant dans les 30 jours ; salons vivants créés par un compte ; **depuis le démarrage** : inscriptions confirmées, connexions réussies, échecs, récupérations, suppressions, e-mails envoyés, échecs d'envoi, file d'envoi (longueur, plus haut atteint). Plus tard (§38) : pass actifs (nombre seulement).
 

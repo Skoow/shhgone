@@ -47,7 +47,8 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := AgregatsComptes{Comptes: 3, Max: 100, Neufs: 1, Confirmes: 2, Anciennete: [5]int{1, 0, 0, 2, 0},
+	// Plus de « Récents », « Confirmés » ni d'ancienneté (6 décembre, campagne d'essais, ADMIN-3).
+	want := AgregatsComptes{Comptes: 3, Max: 100,
 		Passkeys: 3, PasskeysPRF: 2, ComptesSansSynchro: 1, Sessions: 1, SessionsPersistantes: 1,
 		Bannis: 2, InscritsJour: 1, Inscrits7Jours: 1}
 	if a != want {

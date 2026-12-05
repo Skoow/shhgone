@@ -334,9 +334,9 @@ func EstGrave(categorie uint8) bool { return categorie == 1 || categorie == 2 }
 func CategorieGrave(c [NbCategories]int) bool { return c[0] > 0 || c[1] > 0 }
 
 // Signalement : résultat d'un signalement réussi. Premier : premier signalement de ce salon
-// (salon.signale : compté une fois dans l'entier horaire de /healthz, et remise à zéro de
-// l'ancienneté du créateur) ; Compte : compte créateur du salon, rendu seulement avec Premier
-// (nil sinon, ou pour un salon sans compte).
+// (salon.signale : compté une fois dans l'entier horaire de /healthz) ; Compte : compte créateur
+// du salon, rendu seulement avec Premier (nil sinon, ou pour un salon sans compte). Depuis le
+// retrait de l'ancienneté (6 décembre, campagne d'essais, ADMIN-3), l'API ne s'en sert plus.
 type Signalement struct {
 	Premier bool
 	Compte  *[16]byte
@@ -354,8 +354,8 @@ func (m *Manager) QuitterSignaler(mb Membre, categorie uint8) (Signalement, erro
 	if err != nil || !premier {
 		return Signalement{}, err
 	}
-	// Ligne illisible ou déjà partie : départ fait, l'ancienneté n'est simplement pas remise à
-	// zéro (erreur rare ; le signalement est compté).
+	// Ligne illisible ou déjà partie : départ fait, Compte nil (erreur rare ; le signalement est
+	// compté).
 	var c []byte
 	if m.cfg.DB.QueryRow(`SELECT compte FROM salons WHERE id=?`, mb.salon.id).Scan(&c) != nil {
 		c = nil

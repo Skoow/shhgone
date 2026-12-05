@@ -65,7 +65,7 @@ type Config struct {
 	// Comptes (conception du compte §21.14). Now : horloge des refs (nil :
 	// time.Now). Signales, ActionSalon : salons signalés en cours (SHH_SALONS=1 ; nil sinon :
 	// routes refusées comme inconnues) ; ActionSalon reçoit l'identifiant interne retrouvé par la
-	// ref et l'action « detruire », « bannir » (définitif, motif vérifié) ou « anciennete ».
+	// ref et l'action « detruire » ou « bannir » (définitif, motif vérifié).
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon).
 	Now         func() time.Time
 	Signales    func() ([]Signale, error)

@@ -31,30 +31,22 @@ func TestPalierDuCompte(t *testing.T) {
 	}
 }
 
-// Un signalement d'un salon du compte remet son ancienneté au jour même (conception §11) ; les
-// limites ne changent pas (D42-94).
-func TestSignalementRemetAZero(t *testing.T) {
+// Plus d'ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale
+// sur ADMIN-3) : aucune colonne compte_des ; le jour de l'inscription (cree_jour) reste, pour
+// d'autres fins (fenêtre de correction du pseudo, « Membre depuis », export, inscrits du jour) ;
+// les limites ne dépendent pas de l'âge du compte (D42-94).
+func TestPlusDAnciennete(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	b.clk.Add(10 * 24 * time.Hour)
-	if err := b.s.Signale(h); err != nil {
-		t.Fatal(err)
+	if colonne(b.db, "comptes", "compte_des") {
+		t.Fatal("colonne compte_des encore présente")
 	}
-	// L'âge du compte (création) reste lisible : un vieux compte se distingue d'un compte
-	// jetable (ADMIN-3).
-	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 0 || v.AgeJours != 10 {
-		t.Fatal("ancienneté après le signalement :", v)
+	if !colonne(b.db, "comptes", "cree_jour") {
+		t.Fatal("cree_jour retiré : il sert ailleurs")
 	}
 	if l, _ := b.s.Palier(h); l != limitesGratuit {
-		t.Fatal("limites changées par le signalement", l)
-	}
-	var des int64
-	if err := b.db.QueryRow(`SELECT compte_des FROM comptes WHERE h=?`, h[:]).Scan(&des); err != nil || des%jourS != 0 {
-		t.Fatal("compte_des au jour :", des, err)
-	}
-	// Compte supprimé entre-temps : rien à faire, pas d'erreur.
-	if err := b.s.Signale([16]byte{9}); err != nil {
-		t.Fatal(err)
+		t.Fatal("limites changées par l'âge du compte", l)
 	}
 }
 

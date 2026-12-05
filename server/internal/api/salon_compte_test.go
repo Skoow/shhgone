@@ -340,8 +340,8 @@ func TestBannissementHTTP(t *testing.T) {
 	}
 }
 
-// Un signalement d'un salon du compte remet son ancienneté à zéro, sans changer ses limites
-// (D42-94).
+// Un signalement d'un salon du compte ne change pas ses limites (D42-94) ; plus d'ancienneté
+// remise à zéro (retirée le 6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
 func TestSignalementRemetAZeroHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")

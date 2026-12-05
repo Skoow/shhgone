@@ -3,6 +3,7 @@ package compte
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -346,20 +347,22 @@ func TestLever(t *testing.T) {
 	}
 }
 
-// Rendre l'ancienneté (signalement abusif, §21.14.3).
-func TestRendreAnciennete(t *testing.T) {
+// Créateur d'un salon signalé (décision du propriétaire du 6 décembre, campagne d'essais,
+// réponse finale sur ADMIN-3) : le tableau de bord n'apprend que l'existence du compte, ni son
+// âge ni son ancienneté.
+func TestVueCompteSansAnciennete(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	b.clk.Add(20 * 24 * time.Hour)
-	b.s.Signale(h)
-	if err := b.s.RendreAnciennete(h); err != nil {
-		t.Fatal(err)
+	v, err := b.s.VueCompte(h)
+	if err != nil || v != (CompteVue{Existe: true}) {
+		t.Fatal(v, err)
 	}
-	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 20 {
-		t.Fatal(v)
+	if j, _ := json.Marshal(v); string(j) != `{"existe":true}` {
+		t.Fatal("vue du créateur :", string(j))
 	}
-	if err := b.s.RendreAnciennete([16]byte{3}); !errors.Is(err, ErrEtape) {
-		t.Fatal(err)
+	if v, err := b.s.VueCompte([16]byte{3}); err != nil || v.Existe {
+		t.Fatal("compte inconnu :", v, err)
 	}
 }
 

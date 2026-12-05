@@ -32,16 +32,15 @@ type EtatLocal struct {
 
 // SalonSignaleLocal : un salon vivant signalé : mêmes renseignements que la page Modération,
 // sans aucune référence : catégories (indice = code − 1), places, échéance grossière, et pour
-// un salon créé par un compte, l'âge du compte, son ancienneté et ses autres salons vivants.
+// un salon créé par un compte, ses autres salons vivants (plus d'âge ni d'ancienneté du compte :
+// décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
 type SalonSignaleLocal struct {
-	Categories      [salon.NbCategories]int `json:"categories"`
-	Places          int                     `json:"places"`
-	Sieges          int                     `json:"sieges"`
-	Efface          string                  `json:"efface"` // « moins_6h » ou « 6_24h » (jamais l'heure)
-	Compte          bool                    `json:"compte"`
-	AgeJours        int                     `json:"age_jours"`
-	AncienneteJours int                     `json:"anciennete_jours"`
-	AutresSalons    int                     `json:"autres_salons"`
+	Categories   [salon.NbCategories]int `json:"categories"`
+	Places       int                     `json:"places"`
+	Sieges       int                     `json:"sieges"`
+	Efface       string                  `json:"efface"` // « moins_6h » ou « 6_24h » (jamais l'heure)
+	Compte       bool                    `json:"compte"`
+	AutresSalons int                     `json:"autres_salons"`
 }
 
 // etatLocal : GET /healthz/admin, comme /healthz : boucle locale seulement (dans le conteneur ;
@@ -112,7 +111,7 @@ func salonSignaleLocal(m *salon.Manager, comptes *compte.Service, sg salon.Salon
 		return v, false, err
 	}
 	if cv.Existe {
-		v.Compte, v.AgeJours, v.AncienneteJours = true, cv.AgeJours, cv.AncienneteJours
+		v.Compte = true
 		n, err := m.SalonsDuCompte(*h)
 		if err != nil {
 			return v, false, err

@@ -21,17 +21,14 @@ func (s *Service) Inscriptions() int64 { return s.cpt.inscriptions.Load() }
 
 // AgregatsComptes : GET /api/accounts du tableau de bord.
 type AgregatsComptes struct {
-	// Comptes / Max (SHH_COMPTES_MAX) ; Neufs (< 7 jours d'ancienneté), Confirmes.
-	Comptes   int `json:"comptes"`
-	Max       int `json:"comptes_max"`
-	Neufs     int `json:"neufs"`
-	Confirmes int `json:"confirmes"`
-	// Anciennete : depuis compte_des, < 7 j, 7 à 29 j, 30 à 182 j (« 1 à 6 mois »), 183 à 364 j
-	// (« 6 à 12 mois »), 365 j et plus.
-	Anciennete [5]int `json:"anciennete"`
+	// Comptes / Max (SHH_COMPTES_MAX). Plus de « Récents », « Confirmés » ni de répartition par
+	// ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
+	// ADMIN-3 : l'ancienneté du compte est retirée).
+	Comptes int `json:"comptes"`
+	Max     int `json:"comptes_max"`
 	// InscritsJour, Inscrits7Jours : comptes encore présents créés aujourd'hui (jour UTC) et ces
-	// 7 derniers jours (aujourd'hui compris), lus dans cree_jour (au jour, déjà gardé) ; Neufs
-	// compte l'ancienneté (compte_des, remise à zéro par un signalement), pas la création.
+	// 7 derniers jours (aujourd'hui compris), lus dans cree_jour (au jour, déjà gardé pour la
+	// fenêtre de correction du pseudo et « Membre depuis »).
 	InscritsJour   int `json:"inscrits_aujourdhui"`
 	Inscrits7Jours int `json:"inscrits_7_jours"`
 	// Passkeys enregistrées, dont avec enveloppe PRF ; comptes sans aucune passkey
@@ -63,19 +60,11 @@ func (s *Service) Agregats() (AgregatsComptes, error) {
 		Inscriptions: s.cpt.inscriptions.Load(), Connexions: s.cpt.connexions.Load(), EchecsConnexion: s.cpt.echecs.Load(),
 		Recuperations: s.cpt.recuperations.Load(), Suppressions: s.cpt.suppressions.Load()}
 	q := s.db.QueryRow(`SELECT count(*),
-		coalesce(sum((?1-compte_des)/86400 < 7), 0),
-		coalesce(sum((?1-compte_des)/86400 BETWEEN 7 AND 29), 0),
-		coalesce(sum((?1-compte_des)/86400 BETWEEN 30 AND 182), 0),
-		coalesce(sum((?1-compte_des)/86400 BETWEEN 183 AND 364), 0),
-		coalesce(sum((?1-compte_des)/86400 >= 365), 0),
 		coalesce(sum(NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.h = comptes.h AND p.be = 1)), 0),
 		coalesce(sum(cree_jour = ?1), 0), coalesce(sum(cree_jour > ?1 - 7*86400), 0) FROM comptes`, auj)
-	if err := q.Scan(&a.Comptes, &a.Anciennete[0], &a.Anciennete[1], &a.Anciennete[2], &a.Anciennete[3], &a.Anciennete[4],
-		&a.ComptesSansSynchro, &a.InscritsJour, &a.Inscrits7Jours); err != nil {
+	if err := q.Scan(&a.Comptes, &a.ComptesSansSynchro, &a.InscritsJour, &a.Inscrits7Jours); err != nil {
 		return AgregatsComptes{}, err
 	}
-	a.Neufs = a.Anciennete[0]
-	a.Confirmes = a.Comptes - a.Neufs
 	if err := s.db.QueryRow(`SELECT count(*), (SELECT count(DISTINCT cred_id) FROM enveloppes) FROM passkeys`).Scan(
 		&a.Passkeys, &a.PasskeysPRF); err != nil {
 		return AgregatsComptes{}, err

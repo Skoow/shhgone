@@ -64,7 +64,7 @@ func TestExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x.CreeLe != "2026-11-14" || x.AncienneteDepuis != "2026-11-14" || x.VuMois != "2026-11" ||
+	if x.CreeLe != "2026-11-14" || x.VuMois != "2026-11" ||
 		len(x.Sessions) != 2 || x.Sessions[0].Ajoutee != "2026-11" || len(x.Passkeys) != 1 ||
 		x.Passkeys[0].Ajoutee != "2026-11" || !x.Passkeys[0].BE || !x.Passkeys[0].PRF {
 		t.Fatalf("%+v", x)

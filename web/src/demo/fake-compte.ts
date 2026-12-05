@@ -335,7 +335,6 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
       case "GET export":
         return {
           cree_le: c.creeLe,
-          anciennete_depuis: c.creeLe,
           vu_mois: mois(now()),
           salons_actifs: 0,
           sessions: [...sessions.values()].filter((v) => v.h === s.h).map((v) => ({ ajoutee: v.ajoutee, persistante: v.persistante, par_recup: v.parRecup })),

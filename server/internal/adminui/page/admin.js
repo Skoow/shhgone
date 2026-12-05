@@ -638,12 +638,10 @@ function ligneSignale(s) {
   li.append(el('p', s.sieges + ' sur ' + s.places + ' places occupées · s’efface ' +
     (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans 6 à 24 h'), 'meta'));
   const c = s.createur;
-  // ADMIN-3 : l'âge du compte (création) reste visible, l'ancienneté vient d'être remise à
-  // zéro par ce signalement.
+  // Ni âge ni ancienneté du compte (décision du propriétaire du 6 décembre, campagne d'essais,
+  // réponse finale sur ADMIN-3) : la modération garde le bannissement.
   li.append(el('p', c
-    ? 'Créateur : compte créé il y a ' + pluriel(c.age_jours ?? c.anciennete_jours, 'jour', 'jours') +
-      (c.anciennete_jours < (c.age_jours ?? 0) ? ', ancienneté remise à zéro par un signalement (' + pluriel(c.anciennete_jours, 'jour', 'jours') + ')' : '') +
-      ' · ' + pluriel(s.autres_salons, 'autre salon vivant', 'autres salons vivants')
+    ? 'Créateur : un compte · ' + pluriel(s.autres_salons, 'autre salon vivant', 'autres salons vivants')
     : 'Créateur : sans compte', 'meta'));
   const outils = el('div', undefined, 'outils');
   const res = $('signales-resultat');
@@ -676,18 +674,8 @@ function ligneSignale(s) {
       chargerSignales();
       chargerBannis();
     });
-    const anc = el('button', 'Rendre l’ancienneté', 'discret');
-    anc.type = 'button';
-    confirmer(anc, 'rendre l’ancienneté', async () => {
-      const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'anciennete' });
-      if (!r) return;
-      res.textContent = r.ok && r.json && r.json.anciennete === 'rendue' ? 'Ancienneté rendue au créateur.'
-        : (r.ok ? 'Rien à rendre : salon sans compte ou fini.' : messageErreur(r));
-      chargerSignales();
-    });
-    outils.append(motif, bannir, anc);
+    outils.append(motif, bannir);
     li.append(outils);
-    li.append(el('p', 'Le premier signalement d’un salon remet à zéro l’ancienneté de son créateur (un repère, qui ne change pas ce que son compte peut faire). La rendre si le signalement vous paraît abusif.', 'meta'));
     return li;
   }
   li.append(outils);
@@ -773,8 +761,6 @@ function afficherComptes(a) {
   chiffre(c, 'Comptes (plafond ' + nombre.format(a.comptes_max) + ')', a.comptes);
   chiffre(c, 'Inscrits aujourd’hui (UTC)', a.inscrits_aujourdhui);
   chiffre(c, 'Inscrits ces 7 jours', a.inscrits_7_jours);
-  chiffre(c, 'Récents (< 7 j d’ancienneté)', a.neufs);
-  chiffre(c, 'Confirmés', a.confirmes);
   chiffre(c, 'Passkeys', a.passkeys);
   // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
   chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
@@ -783,9 +769,6 @@ function afficherComptes(a) {
   chiffre(c, 'Effacés (inactivité, dernier passage)', a.effaces_inactivite_dernier_passage);
   chiffre(c, 'Bannis (définitifs)', a.bannis);
   chiffre(c, 'Salons vivants créés par un compte', a.salons_de_comptes);
-  const an = $('comptes-anciennete');
-  vider(an);
-  ['Moins de 7 j', '7 à 29 j', '1 à 6 mois', '6 à 12 mois', 'Plus de 12 mois'].forEach((t, i) => chiffre(an, t, a.anciennete[i]));
   const u = $('comptes-usage');
   vider(u);
   chiffre(u, 'Comptes créés', a.inscriptions);

@@ -45,7 +45,9 @@ type signaleVue struct {
 
 // Resultat : réponse d'une action sur un salon signalé ou d'un bannissement. Detruit
 // (« salon », Reste : un effacement de fichier se finit en arrière-plan) ; Banni (« compte » :
-// banni pour toujours et effacé, ou « aucun » : salon sans compte), Ban ; Anciennete (« rendue »).
+// banni pour toujours et effacé, ou « aucun » : salon sans compte), Ban. Plus d'action
+// « anciennete » (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
+// ADMIN-3 : l'ancienneté du compte est retirée).
 type Resultat struct {
 	Detruit      string         `json:"detruit,omitempty"`
 	Reste        bool           `json:"reste,omitempty"`
@@ -53,8 +55,7 @@ type Resultat struct {
 	Ban          *compte.BanVue `json:"ban,omitempty"`
 	SalonsFermes int            `json:"salons_fermes,omitempty"`
 	// PassRevoques : pass actifs du compte banni révoqués (n° 14 du 6 décembre ; absent : 0).
-	PassRevoques int    `json:"pass_revoques,omitempty"`
-	Anciennete   string `json:"anciennete,omitempty"`
+	PassRevoques int `json:"pass_revoques,omitempty"`
 }
 
 // Agregats : GET /api/accounts : agrégats des comptes, salons vivants créés par un compte.
@@ -241,7 +242,7 @@ func requeteFausse(w http.ResponseWriter) {
 	write(w, http.StatusBadRequest, []byte(`{"error":"bad_request"}`))
 }
 
-// actionSalon : { ref, action: "detruire"|"bannir"|"anciennete", motif? } (bannir : définitif).
+// actionSalon : { ref, action: "detruire"|"bannir", motif? } (bannir : définitif).
 func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Ref    string `json:"ref"`
@@ -259,7 +260,7 @@ func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 	case q.Action == "bannir":
 		ok = motifOK(q.Motif)
-	case q.Action == "detruire", q.Action == "anciennete":
+	case q.Action == "detruire":
 		ok = q.Motif == 0
 	default:
 		ok = false

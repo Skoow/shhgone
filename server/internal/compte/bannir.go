@@ -53,15 +53,11 @@ type Ban struct {
 }
 
 // CompteVue : ce que le fondateur peut savoir d'un compte (créateur d'un salon signalé) :
-// existe, ancienneté en jours (plus de palier « neuf » ni « confirmé », D42-94). Rien qui le
-// désigne. Un compte banni n'existe plus.
+// existe ou non (pour proposer « Bannir le créateur »). Ni ancienneté ni âge du compte
+// (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3 : ils
+// ne changeaient plus rien, D42-94). Rien qui le désigne. Un compte banni n'existe plus.
 type CompteVue struct {
-	Existe          bool `json:"existe"`
-	AncienneteJours int  `json:"anciennete_jours"`
-	// AgeJours : jours depuis la création du compte (cree_jour), que le signalement ne touche
-	// pas : distingue un vieux compte d'un compte jetable alors que l'ancienneté vient d'être
-	// remise à zéro par ce signalement (campagne d'essais du 6 décembre, ADMIN-3).
-	AgeJours int `json:"age_jours"`
+	Existe bool `json:"existe"`
 }
 
 // crockford : base32 de Crockford (sans I, L, O, U), pour lire l'identifiant à voix haute.
@@ -307,19 +303,18 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 	return avant, nil
 }
 
-// VueCompte : ancienneté du compte h (créateur d'un salon signalé) ; compte inconnu
+// VueCompte : le compte h (créateur d'un salon signalé) existe-t-il encore ? Compte inconnu
 // (supprimé, effacé ou banni) : Existe faux.
 func (s *Service) VueCompte(h [16]byte) (CompteVue, error) {
-	now := s.now()
-	var des, cree int64
-	err := s.db.QueryRow(`SELECT compte_des, cree_jour FROM comptes WHERE h=?`, h[:]).Scan(&des, &cree)
+	var un int
+	err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h[:]).Scan(&un)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CompteVue{}, nil
 	}
 	if err != nil {
 		return CompteVue{}, err
 	}
-	return CompteVue{Existe: true, AncienneteJours: int((jourDe(now) - des) / jourS), AgeJours: int((jourDe(now) - cree) / jourS)}, nil
+	return CompteVue{Existe: true}, nil
 }
 
 // ListeBans : bannissements, du plus récent au plus ancien, 50 par page ; rend aussi le nombre
@@ -347,17 +342,4 @@ func (s *Service) ListeBans(page int) ([]BanVue, int, error) {
 		out = append(out, l.vue())
 	}
 	return out, total, rows.Err()
-}
-
-// RendreAnciennete (signalement abusif, §13, §21.14.3) : compte_des = cree_jour. Compte
-// inconnu : ErrEtape.
-func (s *Service) RendreAnciennete(h [16]byte) error {
-	r, err := s.db.Exec(`UPDATE comptes SET compte_des=cree_jour WHERE h=?`, h[:])
-	if err != nil {
-		return err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return ErrEtape
-	}
-	return nil
 }

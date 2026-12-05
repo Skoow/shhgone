@@ -143,7 +143,7 @@
   }
 
   // Menu (4 décembre) : une section à la fois, comme une page à part ; le titre de la section
-  // reçoit le focus. Le profil (photo, pseudo, ancienneté) est toujours en haut de la page.
+  // reçoit le focus. Le profil (photo, pseudo, « Membre depuis ») est toujours en haut de la page.
   const SOMMAIRE = [
     ["sec-capacites", "account.section.capacities"],
     ["sec-verrou", "verrou.titre"],
@@ -202,7 +202,7 @@
     {/if}
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
-         son crayon, l'ancienneté dessous. -->
+         son crayon, « Membre depuis » dessous. -->
     <div class="entete" data-profil>
       <AvatarPicker grand bind:photo initiale={actuel().trim()} onchange={photoChangee}>
         {#if edition}

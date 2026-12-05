@@ -659,13 +659,12 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub)})
 	}
 	writeJSON(w, http.StatusOK, struct {
-		CreeLe           string     `json:"cree_le"`
-		AncienneteDepuis string     `json:"anciennete_depuis"`
-		VuMois           string     `json:"vu_mois"`
-		SalonsActifs     int        `json:"salons_actifs"`
-		Sessions         []appareil `json:"sessions"`
-		Passkeys         []passkey  `json:"passkeys"`
-	}{x.CreeLe, x.AncienneteDepuis, x.VuMois, x.SalonsActifs, ss, ps})
+		CreeLe       string     `json:"cree_le"`
+		VuMois       string     `json:"vu_mois"`
+		SalonsActifs int        `json:"salons_actifs"`
+		Sessions     []appareil `json:"sessions"`
+		Passkeys     []passkey  `json:"passkeys"`
+	}{x.CreeLe, x.VuMois, x.SalonsActifs, ss, ps})
 }
 
 // supprimer : {} → { salons_fermes } (session récente ; plus d'attente).

@@ -37,7 +37,7 @@ func TestAdminEtatSignales(t *testing.T) {
 		"maintenance_fin":1764957600,"paiement":true,"ventes_suspendues":false,"reports_alert":true,
 		"salon_actif":true,"salons_signales":[
 		{"categories":[0,1,0,0,0,0,0,0,0,0],"places":5,"sieges":3,"efface":"moins_6h","compte":true,
-		 "age_jours":12,"anciennete_jours":2,"autres_salons":1},
+		 "autres_salons":1},
 		{"categories":[0,0,0,0,0,0,0,2,0,0],"places":2,"sieges":2,"efface":"6_24h","compte":false}]}`
 	var chemin string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,11 +58,15 @@ func TestAdminEtatSignales(t *testing.T) {
 	}
 	code, out, _ = run(cfg, "signales")
 	for _, m := range []string{"1. URGENT · Abus sexuels sur mineurs × 1", "3 sur 5 places", "moins de 6 h",
-		"il y a 12 jours, ancienneté remise à zéro par un signalement (2 jours) · 1 autre salon vivant",
+		"créateur : un compte · 1 autre salon vivant",
 		"2. Arnaque × 2", "dans 6 à 24 h", "créateur : sans compte"} {
 		if code != 0 || !strings.Contains(out, m) {
 			t.Fatalf("signales sans %q : %d %s", m, code, out)
 		}
+	}
+	// Ni âge ni ancienneté du compte (décision du propriétaire du 6 décembre, réponse finale sur ADMIN-3).
+	if strings.Contains(out, "ancienneté") || strings.Contains(out, "il y a") {
+		t.Fatalf("âge ou ancienneté du compte affiché : %s", out)
 	}
 
 	corps = `{"maintenance":"aucune","salon_actif":true,"salons_signales":[]}`

@@ -608,17 +608,14 @@ func (a salonAPI) detruire(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// signale : premier signalement d'un salon : compté dans l'entier horaire (/healthz) et, salon
-// créé par un compte, ancienneté du créateur remise à zéro (conception du compte §11 ; au
-// mieux : le signalement est déjà fait, une erreur de comptes.db n'y change rien).
+// signale : premier signalement d'un salon : compté dans l'entier horaire (/healthz). Plus
+// d'ancienneté du créateur remise à zéro (décision du propriétaire du 6 décembre, campagne
+// d'essais, réponse finale sur ADMIN-3 : l'ancienneté est retirée).
 func (a salonAPI) signale(sig salon.Signalement, qui string) {
 	if !sig.Premier {
 		return
 	}
 	a.reports.add(a.svc.Now(), qui)
-	if sig.Compte != nil && a.comptes != nil {
-		_ = a.comptes.Signale(*sig.Compte)
-	}
 }
 
 // categorieDe : catégorie d'un signalement (conception du compte §21.10.1) : absente → 10

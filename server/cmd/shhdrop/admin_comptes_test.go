@@ -55,8 +55,8 @@ func inscrireTest(t *testing.T, db *sql.DB, cles compte.Cles, pseudo string) [16
 	jour := now.Unix() / 86400 * 86400
 	mois := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).Unix()
 	if _, err := db.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil, blob_prive,
-		gen_prive, cree_jour, compte_des, vu_mois) VALUES(?,?,0,randomblob(32),randomblob(60),?,1,?,1,?,?,?)`,
-		h[:], pe[:], coffreTest("SHH-PROF1"), coffreTest("SHH-ACCT1"), jour, jour, mois); err != nil {
+		gen_prive, cree_jour, vu_mois) VALUES(?,?,0,randomblob(32),randomblob(60),?,1,?,1,?,?)`,
+		h[:], pe[:], coffreTest("SHH-PROF1"), coffreTest("SHH-ACCT1"), jour, mois); err != nil {
 		t.Fatal(err)
 	}
 	cred := make([]byte, 32)
@@ -177,7 +177,7 @@ func (f *fixtureComptes) req(t *testing.T, method, path, corps string) (int, str
 }
 
 // Bout en bout, vrais services : un salon signalé apparaît par sa ref avec son créateur
-// (palier, ancienneté, autres salons) ; « Bannir le créateur » ferme tous ses salons et
+// (existence, autres salons ; ni âge ni ancienneté) ; « Bannir le créateur » ferme tous ses salons et
 // bannit le compte pour toujours (compte effacé, D42-60) ; bannir par lien collé ; plus de bannissement ni de recherche par adresse ;
 // les agrégats ; et aucune réponse ne contient un h, une empreinte de pseudo, un pseudo, un
 // identifiant ou une clé de passkey, un lien ni un identifiant de salon.
@@ -230,10 +230,16 @@ func TestTableauDeBordComptes(t *testing.T) {
 	var vr, pe, cred, pub []byte
 	f.cpt.db.QueryRow(`SELECT v_r, p_empreinte FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
 	f.cpt.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
-	// Rendre l'ancienneté, puis bannir le créateur depuis la liste.
-	if c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"anciennete"}`)); c != `{"anciennete":"rendue"}` {
-		t.Fatal(c)
+	// Plus d'ancienneté (6 décembre, campagne d'essais, réponse finale sur ADMIN-3) : l'action
+	// « anciennete » est refusée et la vue du créateur n'en dit rien.
+	if code, c := f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"anciennete"}`); code != 400 {
+		t.Fatal("action « anciennete » encore servie :", code, c)
 	}
+	if strings.Contains(toutes.String(), "anciennete") || strings.Contains(toutes.String(), "age_jours") ||
+		strings.Contains(toutes.String(), "neufs") {
+		t.Fatal("âge ou ancienneté du compte rendus :", toutes.String())
+	}
+	// Bannir le créateur depuis la liste.
 	c := note(f.req(t, "POST", "/api/rooms/action", `{"ref":"`+s.Ref+`","action":"bannir","motif":2}`))
 	var res adminui.Resultat
 	if json.Unmarshal([]byte(c), &res) != nil || res.Banni != "compte" || res.SalonsFermes != 1 || res.Ban == nil || res.Ban.Motif != 2 {

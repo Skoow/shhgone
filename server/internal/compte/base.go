@@ -21,7 +21,9 @@ import (
 // comptés, le plus récent d'abord ; 0 = aucun ; schéma 10) ;
 // v_r (SHA-256 de A_r, index unique : la clé de récupération seule retrouve le compte) ; env_r
 // (K_compte enveloppée par la clé de récupération, 60) ; coffres de profil et privé au palier
-// exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; ancienneté ; p_exact (empreinte à
+// exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription :
+// fenêtre de correction du pseudo, « Membre depuis », export, inscrits du jour) ; plus
+// d'ancienneté (compte_des retirée au schéma 11) ; p_exact (empreinte à
 // clé du pseudo exact, D42-61, gardée pour le bannissement). Aucune adresse, aucun
 // mot de passe, aucun TOTP, aucun séquestre.
 // passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8,
@@ -62,7 +64,6 @@ CREATE TABLE IF NOT EXISTS comptes(
   blob_prive BLOB NOT NULL CHECK(` + coffreCheck("blob_prive") + `),
   gen_prive INTEGER NOT NULL CHECK(gen_prive >= 0),
   cree_jour INTEGER NOT NULL CHECK(` + jourCheck("cree_jour") + `),
-  compte_des INTEGER NOT NULL CHECK(` + jourCheck("compte_des") + `),
   vu_mois INTEGER NOT NULL CHECK(` + moisCheck("vu_mois") + `),
   ` + colonnePExact + `,
   ` + colonnePseudoJour2 + `,
@@ -179,7 +180,11 @@ func coffreCheck(col string) string {
 // 10 (décision du propriétaire du 6 décembre, campagne d'essais, n° 13) : comptes.pseudo_jour2 et
 // pseudo_jour3 (jours des changements de pseudo précédents, 0 pour les comptes d'avant) : 3
 // changements sur 12 mois glissants au lieu d'un tous les 123 jours.
-const VersionBase = 10
+// 11 (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3) :
+// colonne comptes.compte_des (ancienneté, remise à zéro par un signalement) supprimée ; elle ne
+// servait qu'à l'ancienneté, qui ne changeait plus rien (D42-94) et n'est plus montrée
+// (retirerAnciennete). cree_jour reste : il sert à d'autres fins.
+const VersionBase = 11
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -272,6 +277,13 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			}
 		}
 	}
+	if colonne(db, "comptes", "compte_des") {
+		// Version 10 (ou avant) → 11 : ancienneté retirée.
+		if err := retirerAnciennete(db); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration 10 → 11 de comptes.db (ancienneté) : %w", err)
+		}
+	}
 	if colonne(db, "bannis", "jusqu_jour") {
 		// Version 7 (ou avant) → 9 : bannissements définitifs.
 		if err := migrerBannis(db, time.Now()); err != nil {
@@ -351,6 +363,24 @@ func retirerSurMesure(db *sql.DB) error {
 		if _, err := tx.Exec(q); err != nil {
 			return err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return store.Checkpoint(db)
+}
+
+// retirerAnciennete (version 10 → 11) : colonne comptes.compte_des supprimée dans une
+// transaction (ALTER TABLE … DROP COLUMN réécrit la table ; secure_delete écrase les pages
+// libérées), puis WAL vidé : les jours d'ancienneté ne restent ni dans la base ni dans le WAL.
+func retirerAnciennete(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`ALTER TABLE comptes DROP COLUMN compte_des`); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
