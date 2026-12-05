@@ -267,7 +267,7 @@ describe("Partages", () => {
     V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
     await V.chargerVerrou();
-    expect(await V.activer("2580", false)).toBe("ok");
+    expect(await V.activer("258000", false)).toBe("ok");
     V.verrouiller();
     await page("salon");
     expect(document.querySelector("[data-lock-screen=salons]")).not.toBeNull();
@@ -286,7 +286,7 @@ describe("Partages", () => {
     V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
     await P.memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
     await V.chargerVerrou();
-    expect(await V.activer("2580", false)).toBe("ok");
+    expect(await V.activer("258000", false)).toBe("ok");
     V.verrouiller();
     const logout = vi.fn(async () => P.quitterCompte());
     accountFlag.logout = logout;
@@ -414,7 +414,7 @@ describe("Reçus (D42-75)", () => {
     expect(document.querySelector("[data-lock-screen], [data-lock-setup]")).toBeNull();
     expect(cartes()).toHaveLength(1);
     // Verrou activé (les trois pages protégées), puis Salons retiré ; fermé.
-    expect(await V.activer("2580", false)).toBe("ok");
+    expect(await V.activer("258000", false)).toBe("ok");
     expect(await V.protegerPage("salons", false)).toBe(true);
     V.verrouiller();
     await settle();
@@ -427,13 +427,13 @@ describe("Reçus (D42-75)", () => {
     expect(document.body.innerHTML).not.toContain("k".repeat(43));
     // Mauvais code : refusé ; bon code : la page revient.
     const champ = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
-    champ.value = "1111";
+    champ.value = "111100";
     champ.dispatchEvent(new Event("input", { bubbles: true }));
     await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
     expect(cartes()).toEqual([]);
     expect(texte()).toContain("Code incorrect");
     const champ2 = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
-    champ2.value = "2580";
+    champ2.value = "258000";
     champ2.dispatchEvent(new Event("input", { bubbles: true }));
     await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
     expect(V.verrou.statut).toBe("ouvert");

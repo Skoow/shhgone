@@ -3,7 +3,8 @@
 // IndexedDB simulé) : activer, retour d'un clic caché une fois verrouillé, mauvais code, bon code,
 // reverrouillage après 5 min onglet caché, Face ID par une passkey simulée (sortie PRF jamais
 // gardée, cérémonie refusée : verrou mis sans Face ID, jamais proposé sur ordinateur),
-// désactiver (code demandé), « Code oublié » (D42-91 : la déconnexion efface le code d'accès).
+// désactiver (code demandé), « Code oublié » (D42-91 : la déconnexion efface le code d'accès),
+// code à 6 chiffres et passage d'un code à 4 chiffres d'avant (D42-105).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import type { Derivations } from "../storage/verrou";
@@ -72,21 +73,21 @@ describe("verrou de Salons", () => {
   it("activer, verrouiller : retour et nom cachés (scellés, pas seulement masqués) ; mauvais code refusé ; bon code rouvre", async () => {
     await monter();
     await rejoindre();
-    expect(await V.activer("4321", false)).toBe("ok");
+    expect(await V.activer("432100", false)).toBe("ok");
     expect(V.verrou.statut).toBe("ouvert");
     expect(await retourDe()).toEqual(RETOUR);
     // Aucune trace en clair du code ni du jeton dans la base (même chiffrée par la clé de l'appareil).
     const brut = JSON.stringify([...(globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>).raw().values()]);
-    expect(brut).not.toContain("4321");
+    expect(brut).not.toContain("432100");
     V.verrouiller();
     expect(V.verrou.statut).toBe("verrouille");
     expect(await retourDe()).toBeNull();
     const [e] = await P.tousLesPartages();
     expect(e!.retour).toBeUndefined();
     expect(e!.nom).toBe("");
-    expect(await V.deverrouiller("0000")).toBe("mauvais");
+    expect(await V.deverrouiller("000000")).toBe("mauvais");
     expect(V.verrou).toMatchObject({ statut: "verrouille", echecs: 1 });
-    expect(await V.deverrouiller("4321")).toBe("ok");
+    expect(await V.deverrouiller("432100")).toBe("ok");
     expect(V.verrou).toMatchObject({ statut: "ouvert", echecs: 0 });
     expect(await retourDe()).toEqual(RETOUR);
     expect((await P.tousLesPartages())[0]!.nom).toBe("Projet");
@@ -95,24 +96,24 @@ describe("verrou de Salons", () => {
   it("rechargement de la page : la liste revient verrouillée (K_L n'est qu'en mémoire)", async () => {
     await monter();
     await rejoindre();
-    await V.activer("1111", false);
+    await V.activer("111100", false);
     vi.resetModules();
     await monter();
     expect(V.verrou.statut).toBe("verrouille");
     expect(await retourDe()).toBeNull();
-    expect(await V.deverrouiller("1111")).toBe("ok");
+    expect(await V.deverrouiller("111100")).toBe("ok");
     expect(await retourDe()).toEqual(RETOUR);
   });
 
   it("salon rejoint pendant que la liste est verrouillée : gardé sans retour, jamais en clair ; complété au déverrouillage par sa page", async () => {
     await monter();
-    await V.activer("2222", false);
+    await V.activer("222200", false);
     V.verrouiller();
     await rejoindre(INV2, RETOUR2);
     const [e] = await P.tousLesPartages();
     expect(e!.sorte).toBe("rejoint");
     expect(e!.retour).toBeUndefined();
-    expect(await V.deverrouiller("2222")).toBe("ok");
+    expect(await V.deverrouiller("222200")).toBe("ok");
     // La page du salon (encore ouverte) réécrit son entrée : ici, à la main.
     await rejoindre(INV2, RETOUR2);
     expect(await retourDe(INV2)).toEqual(RETOUR2);
@@ -120,18 +121,18 @@ describe("verrou de Salons", () => {
 
   it("limite d'essais : après 5 échecs, attente (même le bon code est refusé) ; puis il passe", async () => {
     await monter();
-    await V.activer("9876", false);
+    await V.activer("987600", false);
     V.verrouiller();
-    for (let i = 0; i < 5; i++) expect(await V.deverrouiller("0000")).toBe("mauvais");
+    for (let i = 0; i < 5; i++) expect(await V.deverrouiller("000000")).toBe("mauvais");
     expect(V.verrou.attenteJusqua).toBe(now + 30_000);
-    expect(await V.deverrouiller("9876")).toBe("attente");
+    expect(await V.deverrouiller("987600")).toBe("attente");
     now += 30_000;
-    expect(await V.deverrouiller("9876")).toBe("ok");
+    expect(await V.deverrouiller("987600")).toBe("ok");
   });
 
   it("reverrouillage : onglet caché plus de 5 min ; moins, il reste ouvert", async () => {
     await monter();
-    await V.activer("5555", false);
+    await V.activer("555500", false);
     let vis: DocumentVisibilityState = "visible";
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => vis });
     const bascule = (v: DocumentVisibilityState) => {
@@ -152,7 +153,7 @@ describe("verrou de Salons", () => {
     await monter(true);
     expect(V.verrou.bioPossible).toBe(true);
     await rejoindre();
-    expect(await V.activer("3141", true)).toBe("ok");
+    expect(await V.activer("314100", true)).toBe("ok");
     expect(V.verrou.bio).toBe(true);
     expect(passkey.creer).toHaveBeenCalledTimes(1);
     V.verrouiller();
@@ -166,13 +167,13 @@ describe("verrou de Salons", () => {
     V.verrouiller();
     passkey.obtenir.mockResolvedValueOnce(null);
     expect(await V.deverrouillerBio()).toBe("echec");
-    expect(await V.deverrouiller("3141")).toBe("ok");
+    expect(await V.deverrouiller("314100")).toBe("ok");
   });
 
   it("Face ID refusé à l'activation : verrou mis par le code seul (« bio ») ; jamais proposé sur ordinateur", async () => {
     await monter(true);
     passkey.creer.mockRejectedValueOnce(new Error("NotAllowedError"));
-    expect(await V.activer("2718", true)).toBe("bio");
+    expect(await V.activer("271800", true)).toBe("bio");
     expect(V.verrou).toMatchObject({ statut: "ouvert", bio: false });
     vi.resetModules();
     passkey.plateforme.mockClear();
@@ -184,10 +185,10 @@ describe("verrou de Salons", () => {
   it("désactiver : code demandé ; mauvais code refusé ; bon code : retours de nouveau lisibles sans code", async () => {
     await monter();
     await rejoindre();
-    await V.activer("6789", false);
-    expect(await V.desactiver("1234")).toBe("mauvais");
+    await V.activer("678900", false);
+    expect(await V.desactiver("123400")).toBe("mauvais");
     expect(V.verrou.statut).toBe("ouvert");
-    expect(await V.desactiver("6789")).toBe("ok");
+    expect(await V.desactiver("678900")).toBe("ok");
     expect(V.verrou.statut).toBe("inactif");
     vi.resetModules();
     await monter();
@@ -199,7 +200,7 @@ describe("verrou de Salons", () => {
     await monter();
     await rejoindre();
     await P.memoriserSalon({ gestion: GESTION, invitation: INV2, nom: "Le mien", retour: RETOUR2, echeance: Date.now() + 3600_000 });
-    await V.activer("1357", true);
+    await V.activer("135700", true);
     expect(V.verrou.bio).toBe(true);
     V.verrouiller();
     expect(V.verrou.statut).toBe("verrouille");
@@ -221,7 +222,7 @@ describe("verrou de Salons", () => {
     await monter();
     expect(V.verrou.statut).toBe("inactif");
     // À refaire : un nouveau code s'active normalement.
-    expect(await V.activer("2468", false)).toBe("ok");
+    expect(await V.activer("246800", false)).toBe("ok");
     expect(V.verrou.statut).toBe("ouvert");
   });
 
@@ -229,7 +230,7 @@ describe("verrou de Salons", () => {
     await monter();
     expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
     expect(await V.protegerPage("partages", true)).toBe(false); // aucun verrou : rien
-    await V.activer("2468", false);
+    await V.activer("246800", false);
     expect(V.verrou.pages).toEqual({ parametres: true, salons: true, partages: true });
     expect(await V.protegerPage("parametres", false)).toBe(true);
     expect(V.verrou.pages.parametres).toBe(false);
@@ -243,28 +244,70 @@ describe("verrou de Salons", () => {
     await monter();
     expect(V.verrou.statut).toBe("verrouille");
     expect(V.verrou.pages).toEqual({ parametres: false, salons: true, partages: true });
-    expect(await V.deverrouiller("0000")).toBe("mauvais");
+    expect(await V.deverrouiller("000000")).toBe("mauvais");
     expect(V.verrou.echecs).toBe(1);
-    expect(await V.deverrouiller("2468")).toBe("ok");
+    expect(await V.deverrouiller("246800")).toBe("ok");
     expect(V.verrou.statut).toBe("ouvert");
-    expect(await V.desactiver("2468")).toBe("ok");
+    expect(await V.desactiver("246800")).toBe("ok");
     expect(V.verrou.pages).toEqual({ parametres: false, salons: false, partages: false });
   });
 
   it("« Salons » non protégé (D42-88) : retours réécrits sans le scellé, lisibles verrou fermé ; reprotégé : scellés de nouveau", async () => {
     await monter();
     await rejoindre();
-    await V.activer("2468", false);
+    await V.activer("246800", false);
     expect(await V.protegerPage("salons", false)).toBe(true);
     V.verrouiller();
     expect(await retourDe()).toEqual(RETOUR);
     vi.resetModules();
     await monter();
     expect(await retourDe()).toEqual(RETOUR); // rechargement : toujours lisible, sans le code
-    expect(await V.deverrouiller("2468")).toBe("ok");
+    expect(await V.deverrouiller("246800")).toBe("ok");
     expect(await V.protegerPage("salons", true)).toBe(true);
     V.verrouiller();
     expect(await retourDe()).toBeNull();
+  });
+
+  it("D42-105 : 6 chiffres exigés à l'activation ; un code à 4 chiffres d'avant s'ouvre toujours, puis « Passer à 6 chiffres » garde salons et Face ID", async () => {
+    await monter();
+    await rejoindre();
+    await expect(V.activer("4826", false)).rejects.toThrow("code_invalide");
+    expect(V.verrou.statut).toBe("inactif");
+    // État d'avant D42-105 : même format, sans `chiffres`. Dérivation de test : « 4826 » donne la
+    // clé que « 482600 » donne avec D (la clé ne dépend que du code et du sel).
+    const d4: Derivations = { ...D, code: (c, sel) => D.code(c === "4826" ? "482600" : c + "x", sel) };
+    expect(await V.activer("482600", true)).toBe("ok");
+    const { chiffres, ...ancien } = (await P.lireReglage(P.REGLAGE_VERROU)) as Record<string, unknown>;
+    expect(chiffres).toBe(6);
+    expect(await P.ecrireReglage(P.REGLAGE_VERROU, ancien)).toBe(true);
+    vi.resetModules();
+    await monter();
+    V.configurerVerrou({ derivations: d4, passkey, maintenant: () => now, mobile: () => true });
+    await V.chargerVerrou();
+    expect(V.verrou.statut).toBe("verrouille");
+    expect(V.verrou.chiffres).toBe(4);
+    expect(await retourDe()).toBeNull();
+    // Le code à 4 chiffres ouvre toujours ; 6 chiffres sur cet état : refusé.
+    expect(await V.deverrouiller("482600")).toBe("mauvais");
+    expect(await V.deverrouiller("4826")).toBe("ok");
+    expect(await retourDe()).toEqual(RETOUR);
+    // Nouveau code : mal formé refusé avant tout essai ; mauvais ancien code compté.
+    await expect(V.changerCode("4826", "1234")).rejects.toThrow("code_invalide");
+    expect(V.verrou.echecs).toBe(0);
+    expect(await V.changerCode("1111", "918273")).toBe("mauvais");
+    expect(V.verrou.echecs).toBe(1);
+    expect(await V.changerCode("4826", "918273")).toBe("ok");
+    expect(V.verrou).toMatchObject({ statut: "ouvert", chiffres: 6, echecs: 0, bio: true });
+    expect(JSON.stringify(await P.lireReglage(P.REGLAGE_VERROU))).not.toContain("918273");
+    // Rechargement : le nouveau code ouvre, l'ancien non ; mêmes salons ; Face ID gardée.
+    vi.resetModules();
+    await monter();
+    expect(V.verrou.chiffres).toBe(6);
+    expect(await V.deverrouiller("4826")).toBe("mauvais");
+    expect(await V.deverrouiller("918273")).toBe("ok");
+    expect(await retourDe()).toEqual(RETOUR);
+    V.verrouiller();
+    expect(await V.deverrouillerBio()).toBe("ok");
   });
 
   it("migration douce (D42-88) : un verrou d'avant (sans pages) protège Salons, et Partages si « Reçus » était verrouillé", async () => {

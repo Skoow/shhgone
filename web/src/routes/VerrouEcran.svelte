@@ -12,7 +12,7 @@
   import { navigate } from "../app/router.svelte";
   import { deverrouiller, deverrouillerBio, verrou } from "../salon/verrou.svelte";
   import type { PageVerrou } from "../storage/verrou";
-  import { texteEchec } from "./verrou-texte";
+  import { garderChiffres, texteEchec } from "./verrou-texte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { Lock, LockOpen, ScanFace } from "../ui/Icon";
@@ -33,11 +33,16 @@
   });
   const attente = $derived(Math.max(0, verrou.attenteJusqua - now));
 
-  const chiffres = (s: string) => s.replace(/\D/g, "").slice(0, 4);
+  // Longueur du code posé (D42-105 : 6 ; 4 pour un code d'avant) ; chiffres seulement, collage
+  // compris (« 123 456 » → « 123456 »).
+  $effect(() => {
+    const c = garderChiffres(code, verrou.chiffres);
+    if (c !== code) code = c;
+  });
   async function ouvrir(e: SubmitEvent) {
     e.preventDefault();
     erreur = "";
-    const r = await deverrouiller(chiffres(code));
+    const r = await deverrouiller(code);
     code = "";
     if (r !== "ok") {
       now = Date.now();
@@ -64,7 +69,7 @@
 <section class={["ecran", page === "reglage" && "dans-reglage"]} aria-labelledby="verrou-t" data-lock-screen={page}>
   <h2 id="verrou-t" class="t"><Lock size={18} strokeWidth={1.9} aria-hidden="true" />{t("verrou.ferme")}</h2>
   <form class="f" onsubmit={ouvrir}>
-    <TextField label={t("verrou.code")} bind:value={code} bind:el={champ} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" error={erreur || undefined} data-lock-code />
+    <TextField label={t("verrou.code", { n: verrou.chiffres })} bind:value={code} bind:el={champ} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-code />
     <div class="row">
       <Button type="submit" variant="primary" disabled={attente > 0} data-lock-unlock>
         {#snippet icon()}<LockOpen size={18} strokeWidth={1.9} />{/snippet}

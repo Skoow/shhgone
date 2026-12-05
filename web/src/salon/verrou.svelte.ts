@@ -1,4 +1,6 @@
-// Verrou (D42-70, D42-79 ; réglé seulement dans Paramètres depuis D42-88) : un code à 4 chiffres
+// Verrou (D42-70, D42-79 ; réglé seulement dans Paramètres depuis D42-88) : un code à 6 chiffres
+// (D42-105 ; les codes à 4 chiffres posés avant s'ouvrent toujours, `verrou.chiffres`, et
+// Paramètres propose d'en choisir un à 6 : changerCode)
 // (et au choix Face ID ou empreinte sur téléphone) qui protège, au choix, Paramètres, Salons et
 // Partages. Un seul code, une seule Face ID, un seul déverrouillage pour toutes les pages (K_L en
 // mémoire), même reverrouillage. État, activation (code confirmé ; les trois pages protégées),
@@ -19,7 +21,7 @@ import { cleVerrouCode, cleVerrouPrf } from "../engine/index";
 import { creer, obtenir, plateformeDisponible, prfApresCreation } from "../account/webauthn";
 import { REGLAGE_VERROU, ecrireReglage, lireReglage, reecrireSalons, relireListe } from "../storage/partages.svelte";
 import { cleListe, poserActif, poserCle, surOubli } from "../storage/verrou-cle";
-import { PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, creerVerrou, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
+import { CHIFFRES, PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, changerCodeEtat, codeValide, creerVerrou, type Chiffres, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** Cérémonies de la passkey locale (account/webauthn.ts), remplaçables en test. */
@@ -56,7 +58,7 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   deps = d === null ? defaut() : { ...defaut(), ...d };
   etat = null;
   poserCle(null);
-  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, pages: { parametres: false, salons: false, partages: false }, attenteJusqua: 0, echecs: 0 });
+  Object.assign(verrou, { statut: "lecture", bio: false, bioPossible: false, pages: { parametres: false, salons: false, partages: false }, attenteJusqua: 0, echecs: 0, chiffres: CHIFFRES });
 }
 
 export const verrou = $state({
@@ -69,6 +71,8 @@ export const verrou = $state({
   pages: { parametres: false, salons: false, partages: false } as PagesVerrou,
   attenteJusqua: 0,
   echecs: 0,
+  /** Longueur du code posé (D42-105) : 4 pour un code d'avant, à remplacer par un code à 6. */
+  chiffres: CHIFFRES as Chiffres,
 });
 let etat: EtatVerrou | null = null;
 
@@ -78,6 +82,7 @@ function refleter(): void {
   verrou.pages = etat ? { ...etat.pages } : { parametres: false, salons: false, partages: false };
   verrou.attenteJusqua = etat?.attenteJusqua ?? 0;
   verrou.echecs = etat?.echecs ?? 0;
+  verrou.chiffres = etat?.chiffres ?? CHIFFRES;
 }
 
 /** Lecture locale de l'état (aucune requête). */
@@ -230,6 +235,37 @@ export async function desactiver(code: string): Promise<Ouverture> {
   poserCle(null);
   refleter();
   return "ok";
+}
+
+/**
+ * Nouveau code à 6 chiffres (D42-105), l'ancien demandé (essais comptés comme pour ouvrir) : même
+ * K_L, nouveau sel et nouvelle enveloppe ; Face ID et pages gardées. « stockage » : le nouvel état
+ * n'a pas pu être écrit (l'ancien code reste valable).
+ */
+export async function changerCode(ancien: string, nouveau: string): Promise<Ouverture> {
+  if (!codeValide(nouveau)) throw new Error("code_invalide"); // vérifié par l'écran avant tout essai
+  if (!etat) return "ok";
+  const r = await essayerCode(etat, ancien, deps.maintenant(), deps.derivations, (e) => ecrireReglage(REGLAGE_VERROU, e), true);
+  etat = r.etat;
+  if (!r.ok) {
+    refleter();
+    return r.raison;
+  }
+  const brut = r.brut!;
+  try {
+    const e = await changerCodeEtat(r.etat, brut, nouveau, deps.derivations);
+    poserCle(r.cle);
+    veiller();
+    if (!(await ecrireReglage(REGLAGE_VERROU, e))) {
+      refleter();
+      return "stockage";
+    }
+    etat = e;
+    refleter();
+    return "ok";
+  } finally {
+    brut.fill(0);
+  }
 }
 
 /**

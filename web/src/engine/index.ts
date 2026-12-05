@@ -316,7 +316,7 @@ export function indexMembre(kLien: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
 }
 
 /**
- * Verrou de « Mes salons » (D42-70) : clé du code à 4 chiffres = HKDF(Argon2id(code, sel,
+ * Verrou de « Mes salons » (D42-70) : clé du code à 6 chiffres (4 avant D42-105) = HKDF(Argon2id(code, sel,
  * paramètres de création : 64 Mio, 3 passes), « shhdrop/v3/salons/verrou/code »), 32 octets.
  * Argon2id et HKDF du moteur (RustCrypto) ; copie que l'appelant efface.
  */

@@ -10,3 +10,9 @@ export function texteEchec(r: Ouverture, now = Date.now()): string {
   const reste = ESSAIS_LIBRES - verrou.echecs;
   return reste > 0 ? t("verrou.mauvais.reste", { n: reste }) : t("verrou.mauvais");
 }
+
+/**
+ * Saisie d'un code (D42-105) : seulement les chiffres ASCII, `n` au plus. Appliqué à chaque
+ * frappe plutôt qu'un `maxlength`, qui couperait un code collé avec des espaces (« 123 456 »).
+ */
+export const garderChiffres = (s: string, n: number): string => s.replace(/\D/g, "").slice(0, n);

@@ -231,11 +231,11 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     const reglage = pageB.locator("[data-lock-settings]");
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
     await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
-    await pageB.locator("input[data-lock-new]").fill("2580");
-    await pageB.locator("input[data-lock-new2]").fill("2581");
+    await pageB.locator("input[data-lock-new]").fill("258000");
+    await pageB.locator("input[data-lock-new2]").fill("258100");
     await pageB.locator("[data-lock-save]").click();
     await expect(pageB.locator("[data-lock-setup]")).toContainText("Les deux codes ne sont pas les mêmes");
-    await pageB.locator("input[data-lock-new2]").fill("2580");
+    await pageB.locator("input[data-lock-new2]").fill("258000");
     await pageB.locator("[data-lock-save]").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
     await expect(pageB.locator("[data-lock-page=salons] [role=switch]")).toHaveAttribute("aria-checked", "true");
@@ -251,11 +251,11 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
     await pageB.goto(shh.origin + "/rooms");
     const code = pageB.locator("input[data-lock-code]");
-    await code.fill("1111");
+    await code.fill("111100");
     await pageB.locator("[data-lock-unlock]").click();
     await expect(pageB.locator("[data-lock-screen=salons]")).toContainText("Code incorrect. Encore 4 essais avant une attente.");
     await photo(pageB, "verrou-mauvais-code-tel");
-    await code.fill("2580");
+    await code.fill("258000");
     await pageB.locator("[data-lock-unlock]").click();
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
@@ -266,7 +266,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     });
     await pageB.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
-    await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("2580");
+    await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("258000");
     await pageB.locator("[data-lock-remove-ok]").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif", { timeout: 30_000 });
     await pageB.goto(shh.origin + "/rooms");

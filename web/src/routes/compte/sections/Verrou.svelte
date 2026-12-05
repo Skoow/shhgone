@@ -4,31 +4,55 @@
   // (deux fois) et, sur téléphone, Face ID ; puis trois interrupteurs « Protéger : Paramètres /
   // Salons / Partages », changés seulement verrou ouvert (sinon : l'écran de déverrouillage
   // compact). Le retirer demande le code. Aucun texte explicatif ; seulement les erreurs utiles.
-  import { tick } from "svelte";
+  // D42-105 (5 décembre) : un nouveau code compte 6 chiffres. Un code à 4 chiffres d'avant
+  // s'ouvre toujours ; un bandeau propose « Passer à 6 chiffres » (code actuel, puis le nouveau
+  // deux fois : changerCode, même clé de liste, Face ID gardée). `changer` : Compte.svelte ouvre
+  // ce cadre directement depuis son bandeau.
+  import { tick, untrack } from "svelte";
   import { t } from "../../../i18n/i18n.svelte";
-  import { activer, desactiver, protegerPage, verrou } from "../../../salon/verrou.svelte";
-  import { PAGES_VERROU, type PageVerrou } from "../../../storage/verrou";
+  import { activer, changerCode, desactiver, protegerPage, verrou } from "../../../salon/verrou.svelte";
+  import { CHIFFRES, CHIFFRES_ANCIENS, PAGES_VERROU, type PageVerrou } from "../../../storage/verrou";
   import { announce } from "../../../ui/announce";
+  import Banner from "../../../ui/Banner.svelte";
   import Button from "../../../ui/Button.svelte";
   import Switch from "../../../ui/Switch.svelte";
   import TextField from "../../../ui/TextField.svelte";
   import VerrouEcran from "../../VerrouEcran.svelte";
-  import { texteEchec } from "../../verrou-texte";
+  import { garderChiffres, texteEchec } from "../../verrou-texte";
   import Section from "./Section.svelte";
 
-  let etape = $state<"repos" | "choisir" | "retirer">("repos");
+  /** Ouvrir tout de suite « Passer à 6 chiffres » (bandeau de Compte.svelte). */
+  let { changer = false }: { changer?: boolean } = $props();
+
+  let etape = $state<"repos" | "choisir" | "retirer" | "changer">("repos");
   let code = $state("");
   let code2 = $state("");
+  /** « Passer à 6 chiffres » : le code actuel (4 chiffres). */
+  let ancien = $state("");
   let bio = $state(false);
   let erreur = $state("");
   let premier: HTMLInputElement | undefined = $state();
 
   const actif = $derived(verrou.statut === "ouvert" || verrou.statut === "verrouille");
-  const chiffres = (s: string) => s.replace(/\D/g, "").slice(0, 4);
+  /** Code d'avant D42-105, à remplacer. */
+  const court = $derived(actif && verrou.chiffres === CHIFFRES_ANCIENS);
+  // Chiffres seulement, collage compris ; nouveau code : 6 ; code posé : sa longueur.
+  $effect(() => {
+    const n = etape === "retirer" ? verrou.chiffres : CHIFFRES;
+    const a = garderChiffres(code, n);
+    const b = garderChiffres(code2, CHIFFRES);
+    const c = garderChiffres(ancien, verrou.chiffres);
+    if (a !== code) code = a;
+    if (b !== code2) code2 = b;
+    if (c !== ancien) ancien = c;
+  });
+  $effect(() => {
+    if (changer && court) untrack(() => void commencer("changer"));
+  });
 
-  async function commencer(e: "choisir" | "retirer") {
+  async function commencer(e: "choisir" | "retirer" | "changer") {
     etape = e;
-    code = code2 = "";
+    code = code2 = ancien = "";
     bio = false;
     erreur = "";
     await tick();
@@ -36,15 +60,15 @@
   }
   function annuler() {
     etape = "repos";
-    code = code2 = "";
+    code = code2 = ancien = "";
     erreur = "";
   }
   async function valider(e: SubmitEvent) {
     e.preventDefault();
     erreur = "";
-    const c = chiffres(code);
-    if (c.length !== 4) return void (erreur = t("verrou.format"));
-    if (c !== chiffres(code2)) return void (erreur = t("verrou.differents"));
+    const c = code;
+    if (c.length !== CHIFFRES) return void (erreur = t("verrou.format", { n: CHIFFRES }));
+    if (c !== code2) return void (erreur = t("verrou.differents"));
     const r = await activer(c, bio && verrou.bioPossible);
     code = code2 = "";
     if (r === "stockage") return void (erreur = t("verrou.stockage"));
@@ -54,11 +78,22 @@
   async function retirer(e: SubmitEvent) {
     e.preventDefault();
     erreur = "";
-    const r = await desactiver(chiffres(code));
+    const r = await desactiver(code);
     code = "";
     if (r !== "ok") return void (erreur = texteEchec(r));
     etape = "repos";
     announce(t("verrou.off"));
+  }
+  async function changerLeCode(e: SubmitEvent) {
+    e.preventDefault();
+    erreur = "";
+    if (code.length !== CHIFFRES) return void (erreur = t("verrou.format", { n: CHIFFRES }));
+    if (code !== code2) return void (erreur = t("verrou.differents"));
+    const r = await changerCode(ancien, code);
+    ancien = code = code2 = "";
+    if (r !== "ok") return void (erreur = texteEchec(r));
+    etape = "repos";
+    announce(t("verrou.change"));
   }
   async function proteger(p: PageVerrou, oui: boolean) {
     erreur = "";
@@ -68,12 +103,15 @@
 
 <Section id="sec-verrou" titre={t("verrou.titre")}>
   <div class="verrou" data-lock-settings={verrou.statut}>
+    {#if court && etape !== "changer" && etape !== "retirer"}
+      <div data-lock-short><Banner kind="warn" action={{ label: t("verrou.court.action"), onpress: () => commencer("changer") }}>{t("verrou.court")}</Banner></div>
+    {/if}
     <Switch label={t("verrou.titre")} checked={actif ? etape !== "retirer" : etape === "choisir"} onchange={(v) => (v ? (actif ? annuler() : commencer("choisir")) : actif ? commencer("retirer") : annuler())} />
     {#if etape === "choisir" && !actif}
       <form class="cadre" onsubmit={valider} data-lock-setup>
         <div class="deux">
-          <TextField label={t("verrou.code")} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" data-lock-new />
-          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" error={erreur || undefined} data-lock-new2 />
+          <TextField label={t("verrou.code", { n: CHIFFRES })} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} data-lock-new />
+          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-new2 />
         </div>
         {#if verrou.bioPossible}<Switch label={t("verrou.bio")} checked={bio} onchange={(v) => (bio = v)} />{/if}
         <div class="row">
@@ -81,9 +119,21 @@
           <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>
         </div>
       </form>
+    {:else if etape === "changer" && court}
+      <form class="cadre" onsubmit={changerLeCode} data-lock-change>
+        <TextField label={t("verrou.actuel")} bind:value={ancien} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} data-lock-old />
+        <div class="deux">
+          <TextField label={t("verrou.code", { n: CHIFFRES })} bind:value={code} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} data-lock-new />
+          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-new2 />
+        </div>
+        <div class="row">
+          <Button type="submit" variant="primary" disabled={verrou.attenteJusqua > Date.now()} data-lock-change-ok>{t("verrou.changer")}</Button>
+          <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>
+        </div>
+      </form>
     {:else if etape === "retirer" && actif}
       <form class="cadre" onsubmit={retirer} data-lock-remove>
-        <TextField label={t("verrou.code")} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" error={erreur || undefined} data-lock-code />
+        <TextField label={t("verrou.code", { n: verrou.chiffres })} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-code />
         <div class="row">
           <Button type="submit" variant="primary" disabled={verrou.attenteJusqua > Date.now()} data-lock-remove-ok>{t("verrou.retirer")}</Button>
           <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>

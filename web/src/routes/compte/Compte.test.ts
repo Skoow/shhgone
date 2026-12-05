@@ -316,7 +316,7 @@ describe("Verrou", () => {
     i.value = v;
     i.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  const activer = async (a = "2468", b = a) => {
+  const activer = async (a = "246800", b = a) => {
     if (!document.querySelector("[data-lock-settings]")) await section("sec-verrou"); // une section à la fois (4 décembre)
     sw(sec()).click();
     await attendre();
@@ -334,16 +334,16 @@ describe("Verrou", () => {
     expect(sw(sec()).getAttribute("aria-checked")).toBe("false");
     expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès");
     // Codes différents, puis trop courts : erreurs seulement.
-    await activer("2468", "2469");
+    await activer("246800", "246900");
     expect(texte()).toContain("Les deux codes ne sont pas les mêmes.");
     expect(V.verrou.statut).toBe("inactif");
     champ("[data-lock-new]", "12");
     champ("[data-lock-new2]", "12");
     document.querySelector<HTMLElement>("[data-lock-save]")!.click();
     await attendre();
-    expect(texte()).toContain("Le code compte 4 chiffres.");
-    champ("[data-lock-new]", "2468");
-    champ("[data-lock-new2]", "2468");
+    expect(texte()).toContain("Le code compte 6 chiffres.");
+    champ("[data-lock-new]", "246800");
+    champ("[data-lock-new2]", "246800");
     document.querySelector<HTMLElement>("[data-lock-save]")!.click();
     await attendre();
     expect(V.verrou.statut).toBe("ouvert");
@@ -354,7 +354,7 @@ describe("Verrou", () => {
     expect(document.querySelector("[data-lock-pages] legend")!.textContent).toBe("Protéger");
     // Ni phrase d'explication, ni code affiché.
     expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès Protéger Paramètres Salons Partages");
-    expect(document.body.innerHTML).not.toContain("2468");
+    expect(document.body.innerHTML).not.toContain("246800");
     // « Partages » non protégé.
     sw(document.querySelector("[data-lock-page=partages]")!).click();
     await attendre();
@@ -372,11 +372,11 @@ describe("Verrou", () => {
     expect(document.querySelector("[data-lock-screen=parametres]")).not.toBeNull();
     expect(document.querySelectorAll("h2")).toHaveLength(1);
     expect(texte()).not.toMatch(/Mes capacités|Appareils et passkeys|Lea/u);
-    champ("[data-lock-code]", "1111");
+    champ("[data-lock-code]", "111100");
     document.querySelector<HTMLElement>("[data-lock-unlock]")!.click();
     await attendre();
     expect(texte()).toContain("Code incorrect");
-    champ("[data-lock-code]", "2468");
+    champ("[data-lock-code]", "246800");
     document.querySelector<HTMLElement>("[data-lock-unlock]")!.click();
     await attendre();
     expect(document.querySelector("[data-lock-screen]")).toBeNull();
@@ -397,11 +397,85 @@ describe("Verrou", () => {
     // Retirer le verrou : le code d'abord.
     sw(sec()).click();
     await attendre();
-    champ("[data-lock-code]", "2468");
+    champ("[data-lock-code]", "246800");
     document.querySelector<HTMLElement>("[data-lock-remove-ok]")!.click();
     await attendre();
     expect(V.verrou.statut).toBe("inactif");
     expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès");
+  });
+
+  it("D42-105 : champs à 6 chiffres, collage « 123 456 » gardé en chiffres ; pas de bandeau pour un code à 6 chiffres", async () => {
+    await monter(Compte);
+    await attendre();
+    await section("sec-verrou");
+    sw(sec()).click();
+    await attendre();
+    const nouveau = document.querySelector<HTMLInputElement>("input[data-lock-new]")!;
+    expect(nouveau.getAttribute("inputmode")).toBe("numeric");
+    expect(nouveau.type).toBe("password");
+    expect(nouveau.labels?.[0]?.textContent).toBe("Code à 6\u202fchiffres");
+    champ("[data-lock-new]", "123 456 7");
+    await attendre();
+    expect(nouveau.value).toBe("123456");
+    champ("[data-lock-new2]", "123456");
+    document.querySelector<HTMLElement>("[data-lock-save]")!.click();
+    await attendre();
+    expect(V.verrou).toMatchObject({ statut: "ouvert", chiffres: 6 });
+    expect(document.querySelector("[data-lock-short]")).toBeNull();
+    await section("sec-capacites");
+    expect(document.querySelector("[data-lock-short-page]")).toBeNull();
+  });
+
+  it("D42-105 : code à 4 chiffres d'avant : bandeau en haut de Paramètres ; « Passer à 6 chiffres » ouvre le cadre ; ancien code puis nouveau deux fois", async () => {
+    const P = await import("../../storage/partages.svelte");
+    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
+    const e = (x: string) => new TextEncoder().encode(x);
+    // « 4826 » donne la clé de « 482600 » (la clé ne dépend que du code et du sel) ; puis l'état
+    // est réécrit sans `chiffres`, comme avant D42-105.
+    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c === "4826" ? "482600" : c + "x"), sel), prf: (x) => sha(x) }, mobile: () => false });
+    await V.chargerVerrou();
+    expect(await V.activer("482600", false)).toBe("ok");
+    const { chiffres: _, ...ancien } = (await P.lireReglage(P.REGLAGE_VERROU)) as Record<string, unknown>;
+    expect(await P.ecrireReglage(P.REGLAGE_VERROU, ancien)).toBe(true);
+    await monter(Compte);
+    await attendre();
+    expect(V.verrou).toMatchObject({ statut: "ouvert", chiffres: 4 });
+    const bandeau = document.querySelector("[data-lock-short-page]")!;
+    expect(bandeau.textContent).toContain("Votre code d'accès n'a que 4\u202fchiffres.");
+    bandeau.querySelector<HTMLElement>("button")!.click();
+    await attendre();
+    expect(document.querySelector("[data-lock-short-page]")).toBeNull();
+    const cadre = document.querySelector("[data-lock-change]")!;
+    expect(cadre).not.toBeNull();
+    expect(document.activeElement).toBe(cadre.querySelector("input[data-lock-old]"));
+    // Mauvais ancien code : compté, message d'erreur.
+    champ("[data-lock-old]", "1111");
+    champ("[data-lock-new]", "918273");
+    champ("[data-lock-new2]", "918273");
+    document.querySelector<HTMLElement>("[data-lock-change-ok]")!.click();
+    await attendre();
+    expect(texte()).toContain("Code incorrect");
+    expect(V.verrou.chiffres).toBe(4);
+    // Nouveaux codes différents : refusé avant tout essai.
+    champ("[data-lock-old]", "4826");
+    champ("[data-lock-new]", "918273");
+    champ("[data-lock-new2]", "918274");
+    document.querySelector<HTMLElement>("[data-lock-change-ok]")!.click();
+    await attendre();
+    expect(texte()).toContain("Les deux codes ne sont pas les mêmes.");
+    expect(V.verrou.echecs).toBe(1);
+    champ("[data-lock-old]", "4826");
+    champ("[data-lock-new]", "918273");
+    champ("[data-lock-new2]", "918273");
+    document.querySelector<HTMLElement>("[data-lock-change-ok]")!.click();
+    await attendre();
+    expect(V.verrou).toMatchObject({ statut: "ouvert", chiffres: 6, echecs: 0 });
+    expect(document.querySelector("[data-lock-change]")).toBeNull();
+    expect(document.querySelector("[data-lock-short]")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("918273");
+    V.verrouiller();
+    expect(await V.deverrouiller("4826")).toBe("mauvais");
+    expect(await V.deverrouiller("918273")).toBe("ok");
   });
 });
 

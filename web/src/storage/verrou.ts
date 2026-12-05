@@ -7,16 +7,23 @@
 //   chaque salon de la liste (AES-256-GCM de WebCrypto, nonce aléatoire, AD « shhdrop/v3/salons/
 //   verrou/entree »), PAR-DESSUS le chiffrement de la base (clé non extractible, partages.ts) ;
 // - K_L est enveloppée (AES-256-GCM, AD « shhdrop/v3/salons/verrou/cle ») par la clé du code :
-//   HKDF(Argon2id(code à 4 chiffres, sel aléatoire de 16 octets, 64 Mio, 3 passes),
+//   HKDF(Argon2id(code à 6 chiffres (D42-105 ; 4 pour les codes posés avant), sel aléatoire de 16 octets, 64 Mio, 3 passes),
 //   « shhdrop/v3/salons/verrou/code ») (moteur Rust, RustCrypto : engine/index.ts cleVerrouCode) ;
 // - au choix, sur téléphone, une seconde enveloppe par une passkey PUREMENT LOCALE (Face ID,
 //   empreinte) : sortie PRF → HKDF « shhdrop/v3/salons/verrou/prf » (moteur) ; rien n'est envoyé
 //   au serveur, la sortie PRF ne quitte pas l'appareil (verrou.svelte.ts, account/navigateur.ts).
 // - Essais : 5 libres, puis une attente croissante (30 s, 1 min, 5 min, 15 min, puis 1 h à chaque
 //   essai) ; l'échec est compté AVANT le calcul (fermer l'onglet pendant l'essai ne l'efface pas).
-// Honnêtement : un code de 4 chiffres protège de quelqu'un qui prend le téléphone déverrouillé ;
-// pas de quelqu'un qui copie les données du navigateur et a du temps (10 000 codes, environ une
-// seconde chacun : quelques heures au plus ; la limite d'essais ne vaut que dans le site).
+// Honnêtement : le code protège de quelqu'un qui prend le téléphone déverrouillé ; pas de
+// quelqu'un qui copie les données du navigateur et a du temps : la limite d'essais ne vaut que
+// dans le site, et chaque essai hors du site ne coûte qu'un calcul d'Argon2id (64 Mio, 3 passes :
+// une fraction de seconde par cœur en code natif). 4 chiffres : 10 000 codes, minutes à heures ;
+// 6 chiffres (D42-105, décision du propriétaire du 5 décembre) : 1 million de codes, de quelques
+// heures à quelques jours selon la machine. Pour une vraie protection : verrouiller l'appareil.
+// D42-105 : tout nouveau code compte 6 chiffres (`chiffres: 6`). Un état sans `chiffres` est un
+// code à 4 chiffres d'avant : il s'ouvre toujours (l'interdire rendrait illisibles les salons
+// scellés par K_L sans rien protéger de plus) et Paramètres propose de passer à 6 chiffres
+// (changerCode : même K_L, nouveau sel, nouvelle enveloppe ; la Face ID reste valable).
 // « Reçus » (D42-79) : masqués à l'écran tant que le verrou n'est pas ouvert (liste et « Rouvrir »
 // jamais affichés) ; leurs liens ne sont PAS scellés par K_L (ils restent sous la clé de la base,
 // dans le coffre du compte et dans l'historique du navigateur) : un masque contre quelqu'un qui
@@ -32,7 +39,13 @@
 // verrous déjà mis s'ouvrent sans migration.
 import type { Scelle } from "./partages";
 
-export const CODE = /^[0-9]{4}$/;
+/** Nombre de chiffres d'un nouveau code (D42-105). */
+export const CHIFFRES = 6;
+/** Codes posés avant D42-105 (encore acceptés, jusqu'à ce qu'un nouveau code soit choisi). */
+export const CHIFFRES_ANCIENS = 4;
+export type Chiffres = typeof CHIFFRES | typeof CHIFFRES_ANCIENS;
+/** Code bien formé : exactement `n` chiffres ASCII. */
+export const codeValide = (code: string, n: Chiffres = CHIFFRES): boolean => (n === CHIFFRES ? /^[0-9]{6}$/ : /^[0-9]{4}$/).test(code);
 export const ESSAIS_LIBRES = 5;
 /** Attentes après le 5e, 6e, 7e, 8e échec, puis à chaque échec suivant. */
 export const ATTENTES_MS = [30_000, 60_000, 300_000, 900_000, 3_600_000] as const;
@@ -57,6 +70,8 @@ export type EtatVerrou = {
   code: Enveloppe;
   echecs: number;
   attenteJusqua: number;
+  /** Longueur du code (D42-105) : 6 ; absent dans les états d'avant (lu comme 4). */
+  chiffres: Chiffres;
   /** Passkey locale (Face ID, empreinte) : identifiant, sel PRF (aléatoire, public), enveloppe de K_L. */
   bio?: { id: string; sel: string; enveloppe: Enveloppe };
   /** Pages protégées (D42-88) ; toujours présent une fois relu (lireEtat migre les états d'avant). */
@@ -136,7 +151,10 @@ export function lireEtat(x: unknown): EtatVerrou | null {
       : typeof p === "object" && p !== null && PAGES_VERROU.every((k) => typeof p[k] === "boolean")
         ? { parametres: p.parametres as boolean, salons: p.salons as boolean, partages: p.partages as boolean }
         : { ...PAGES_PAR_DEFAUT };
-  return { v: 1, sel: o.sel, code: o.code, echecs: o.echecs as number, attenteJusqua: o.attenteJusqua as number, ...(bio ? { bio } : {}), pages };
+  // D42-105 : sans `chiffres`, code à 4 chiffres d'avant ; toute autre valeur que 6 aussi (ne
+  // change que la longueur acceptée à la saisie, la clé reste celle du code).
+  const chiffres: Chiffres = o.chiffres === CHIFFRES ? CHIFFRES : CHIFFRES_ANCIENS;
+  return { v: 1, sel: o.sel, code: o.code, echecs: o.echecs as number, attenteJusqua: o.attenteJusqua as number, chiffres, ...(bio ? { bio } : {}), pages };
 }
 
 /**
@@ -145,11 +163,24 @@ export function lireEtat(x: unknown): EtatVerrou | null {
  * l'appelant efface.
  */
 export async function creerVerrou(code: string, d: Derivations, klDonnee?: Uint8Array<ArrayBuffer>): Promise<{ etat: EtatVerrou; cle: CryptoKey; brut: Uint8Array<ArrayBuffer> }> {
-  if (!CODE.test(code)) throw new Error("code_invalide");
+  if (!codeValide(code)) throw new Error("code_invalide");
   const sel = alea(16);
   const kl = klDonnee && klDonnee.length === 32 ? klDonnee.slice() : alea(32);
   const env = await envelopper(await d.code(code, sel), kl, AD_CLE);
-  return { etat: { v: 1, sel: b64u(sel), code: env, echecs: 0, attenteJusqua: 0, pages: { ...PAGES_PAR_DEFAUT } }, cle: await cleAes(kl.slice()), brut: kl };
+  return { etat: { v: 1, sel: b64u(sel), code: env, echecs: 0, attenteJusqua: 0, chiffres: CHIFFRES, pages: { ...PAGES_PAR_DEFAUT } }, cle: await cleAes(kl.slice()), brut: kl };
+}
+
+/**
+ * Nouveau code (D42-105 : passage d'un code à 4 chiffres à 6, ou simple changement) : la même
+ * K_L (copie brute rendue par essayerCode avec l'ancien code, que l'appelant efface) enveloppée
+ * par un nouveau sel et le nouveau code à 6 chiffres. La Face ID et les pages restent.
+ */
+export async function changerCodeEtat(etat: EtatVerrou, brutKl: Uint8Array<ArrayBuffer>, nouveau: string, d: Derivations): Promise<EtatVerrou> {
+  if (!codeValide(nouveau)) throw new Error("code_invalide");
+  if (brutKl.length !== 32) throw new Error("cle_invalide");
+  const sel = alea(16);
+  const env = await envelopper(await d.code(nouveau, sel), brutKl, AD_CLE);
+  return { ...etat, sel: b64u(sel), code: env, echecs: 0, attenteJusqua: 0, chiffres: CHIFFRES };
 }
 
 export type Essai = { ok: true; cle: CryptoKey; brut?: Uint8Array<ArrayBuffer>; etat: EtatVerrou } | { ok: false; raison: "attente" | "mauvais" | "stockage"; etat: EtatVerrou };
@@ -163,7 +194,7 @@ export async function essayerCode(etat: EtatVerrou, code: string, now: number, d
   const echecs = etat.echecs + 1;
   const pessimiste: EtatVerrou = { ...etat, echecs, attenteJusqua: now + attenteApres(echecs) };
   if (!(await ecrire(pessimiste))) return { ok: false, raison: "stockage", etat };
-  if (!CODE.test(code)) return { ok: false, raison: "mauvais", etat: pessimiste };
+  if (!codeValide(code, etat.chiffres)) return { ok: false, raison: "mauvais", etat: pessimiste };
   const kl = await desenvelopper(await d.code(code, unb64u(etat.sel)), etat.code, AD_CLE);
   if (!kl) return { ok: false, raison: "mauvais", etat: pessimiste };
   const remis: EtatVerrou = { ...etat, echecs: 0, attenteJusqua: 0 };

@@ -97,11 +97,23 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
 
     // --- Activer : cadre compact du code ; erreurs seulement -------------------------------------
     await inter.click();
+    // D42-105 : 6 chiffres ; clavier numérique ; 4 chiffres refusés ; un collage « 482 600 » ne
+    // garde que les chiffres.
+    await expect(champ(p, "Code à 6\u202fchiffres")).toHaveAttribute("inputmode", "numeric");
     await p.locator("input[data-lock-new]").fill("4826");
-    await p.locator("input[data-lock-new2]").fill("4827");
+    await p.locator("input[data-lock-new2]").fill("4826");
+    await bouton(p, "Activer").click();
+    await expect(p.locator("[data-lock-setup]")).toContainText("Le code compte 6\u202fchiffres.");
+    await p.locator("input[data-lock-new]").fill("");
+    await p.locator("input[data-lock-new]").focus();
+    // Comme un collage : le texte arrive d'un bloc dans le champ.
+    await p.keyboard.insertText("482 600");
+    await expect(p.locator("input[data-lock-new]")).toHaveValue("482600");
+    await p.locator("input[data-lock-new]").fill("482600");
+    await p.locator("input[data-lock-new2]").fill("482700");
     await bouton(p, "Activer").click();
     await expect(p.locator("[data-lock-setup]")).toContainText("Les deux codes ne sont pas les mêmes.");
-    await p.locator("input[data-lock-new2]").fill("4826");
+    await p.locator("input[data-lock-new2]").fill("482600");
     await photo("2-code");
     await bouton(p, "Activer").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
@@ -133,11 +145,11 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
     await aller(p, "/shares");
 
     // --- Mauvais code refusé ; bon code : Partages, puis Salons sans le redemander ----------------
-    await p.locator("[data-lock-screen] input[data-lock-code]").fill("1111");
+    await p.locator("[data-lock-screen] input[data-lock-code]").fill("111100");
     await bouton(p, "Déverrouiller").click();
     await expect(p.locator("[data-lock-screen]")).toContainText("Code incorrect");
     await expect(cartes(p)).toHaveCount(0);
-    await p.locator("[data-lock-screen] input[data-lock-code]").fill("4826");
+    await p.locator("[data-lock-screen] input[data-lock-code]").fill("482600");
     await bouton(p, "Déverrouiller").click();
     await p.locator("[data-vue=recu]").click();
     await expect(cartes(p)).toHaveCount(1);

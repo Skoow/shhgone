@@ -36,6 +36,7 @@
   import VerrouReglage from "./sections/Verrou.svelte";
   import VerrouEcran from "../VerrouEcran.svelte";
   import { chargerVerrou, verrou } from "../../salon/verrou.svelte";
+  import { CHIFFRES_ANCIENS } from "../../storage/verrou";
   import Section from "./sections/Section.svelte";
   import Supprimer from "./Supprimer.svelte";
 
@@ -157,6 +158,13 @@
     const d = new Date(`${iso}T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
+  // D42-105 : un code d'accès d'avant (4 chiffres) est encore posé sur cet appareil.
+  const court = $derived((verrou.statut === "ouvert" || verrou.statut === "verrouille") && verrou.chiffres === CHIFFRES_ANCIENS);
+  let changer6 = $state(false);
+  function versCode6() {
+    changer6 = true;
+    void aller("sec-verrou");
+  }
   function versSupprimer() {
     vue = "supprimer";
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
@@ -172,6 +180,10 @@
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
+    <!-- D42-105 : code d'accès à 4 chiffres d'avant ; le bouton ouvre « Passer à 6 chiffres ». -->
+    {#if court && onglet !== "sec-verrou"}
+      <div data-lock-short-page><Banner kind="warn" action={{ label: t("verrou.court.action"), onpress: versCode6 }}>{t("verrou.court")}</Banner></div>
+    {/if}
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, l'ancienneté dessous. -->
@@ -212,7 +224,7 @@
         {#if onglet === "sec-capacites"}
           <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
         {:else if onglet === "sec-verrou"}
-          <VerrouReglage />
+          <VerrouReglage changer={changer6} />
         {:else if onglet === "sec-passkeys"}
           <Passkeys />
         {:else if onglet === "sec-recovery"}
