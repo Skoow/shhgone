@@ -388,3 +388,32 @@ describe("campagne d'essais du 6 décembre : conversation", () => {
     expect(c.mentionneMoi(pasPourMoi!)).toBe(false);
   });
 });
+
+// Campagne d'essais du 6 décembre (décision n° 5) : carnet des profils et lignes sur l'historique.
+describe("carnet des profils et historique", () => {
+  const sig = new Uint8Array(64);
+  it("carnet : remplit seulement les sièges sans profil ; jamais le nôtre", () => {
+    const c = conv(2);
+    c.message(5, 1, 3, env(1, { k: "profil", pseudo: "Bruno", couleur: 4, avatar: null }));
+    c.message(9, 0, 3, env(2, { k: "carnet", p: [{ siege: 0, pseudo: "Alice", couleur: 1, sig }, { siege: 1, pseudo: "Faux", couleur: 2, sig }, { siege: 2, pseudo: "Moi", couleur: 3, sig }] }));
+    expect(c.nom(0).pseudo).toBe("Alice");
+    expect(c.nom(1).pseudo).toBe("Bruno");
+    expect(c.nom(2).pseudo).toBeNull();
+    expect(c.couleur(0)).toBe(1);
+  });
+  it("carnet : même règle d'unicité qu'un profil (deux membres déjà là, même pseudonyme : aucun ne le garde)", () => {
+    const c = conv(2);
+    c.message(5, 1, 3, env(1, { k: "profil", pseudo: "Alice", couleur: 4, avatar: null }));
+    c.carnet(9, [{ siege: 0, pseudo: "alice", couleur: 1 }]);
+    expect(c.nom(0).pseudo).toBeNull();
+    expect(c.nom(1).pseudo).toBeNull();
+    expect(c.elements.some((e) => e.k === "sys" && e.quoi === "double")).toBe(true);
+  });
+  it("historique : une ligne par sorte, une seule fois", () => {
+    const c = conv();
+    c.historique("arrivee");
+    c.historique("arrivee");
+    c.historique("retour");
+    expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "historique", sorte: "arrivee" }), expect.objectContaining({ k: "sys", quoi: "historique", sorte: "retour" })]);
+  });
+});
