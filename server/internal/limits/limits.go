@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/netip"
 	"sync"
 	"time"
@@ -474,6 +475,12 @@ var (
 	// ErrQuota : quota journalier (octets, octets abandonnés) atteint, ou trop
 	// d'envois en cours ; réponse 429 avec le délai rendu.
 	ErrQuota = errors.New("limits : quota atteint")
+	// ErrQuotaJour : cas d'ErrQuota (errors.Is) où c'est le volume du jour de la connexion
+	// (octets utiles ou abandonnés, partages et pièces de salon confondus) qui manque, et non
+	// une place d'envoi en cours : le délai rendu est l'attente jusqu'à minuit (heure de Paris).
+	// Le salon le dit autrement que « Doucement » (décision du propriétaire du 6 décembre,
+	// campagne d'essais, SM-5 : 429 quota).
+	ErrQuotaJour = fmt.Errorf("%w (volume du jour)", ErrQuota)
 	// ErrDuplicate : un envoi en cours porte déjà cet id (sonde) : compté comme une
 	// création, réponse identique à une création invalide (400).
 	ErrDuplicate = errors.New("limits : envoi déjà en cours sous cet id")
@@ -530,7 +537,7 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 	case bytes < 0 ||
 		cout > max64-m64[k64]-m64[o64] || cout > max48-m48[k48]-m48[o48] ||
 		l.aband64[k64]+l.aband64[o64] >= AbandonedPer64 || l.aband48[k48]+l.aband48[o48] >= AbandonedPer48:
-		return untilMidnight, ErrQuota
+		return untilMidnight, ErrQuotaJour
 	}
 	// Id d'un envoi déjà en cours : une sonde (les id dérivent d'une K_lien aléatoire de
 	// 256 bits, une vraie collision est impossible). Elle coûte ses octets au quota,

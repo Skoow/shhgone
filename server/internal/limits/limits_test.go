@@ -1214,13 +1214,15 @@ func TestBeginPieceSansCreation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := l.BeginPiece(a, "enc9", 0); !errors.Is(err, ErrQuota) {
+	// Place d'envoi en cours manquante : ErrQuota, jamais le volume du jour (SM-5).
+	if _, err := l.BeginPiece(a, "enc9", 0); !errors.Is(err, ErrQuota) || errors.Is(err, ErrQuotaJour) {
 		t.Fatal("3e envoi en cours :", err)
 	}
-	// Octets du jour : refus au-delà de BytesPer64.
+	// Octets du jour : refus au-delà de BytesPer64, ErrQuotaJour (429 quota pour une pièce du
+	// salon), délai jusqu'à minuit.
 	l.CancelUpload("enc0")
-	if _, err := l.BeginPiece(a, "gros", BytesPer64); !errors.Is(err, ErrQuota) {
-		t.Fatal("octets :", err)
+	if ra, err := l.BeginPiece(a, "gros", BytesPer64); !errors.Is(err, ErrQuotaJour) || !errors.Is(err, ErrQuota) || ra <= 0 {
+		t.Fatal("octets :", ra, err)
 	}
 	// Envoi en cours à cheval sur minuit : la pièce n'est pas recomptée comme création.
 	now = time.Date(2026, 11, 5, 0, 0, 1, 0, paris.Lieu)

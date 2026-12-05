@@ -121,6 +121,12 @@ func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, limits.ErrDuplicate): // id de 128 bits déjà en cours : impossible
 			failSalon(w, errors.New("id de pièce en double"))
 			return
+		case errors.Is(err, limits.ErrQuotaJour):
+			// Volume du jour de la connexion (partages et pièces de tous les salons, appareils
+			// du même réseau compris) : « quota », pas « limit » (décision du propriétaire du
+			// 6 décembre, campagne d'essais, SM-5) ; délai jusqu'à minuit.
+			writeRetry(w, http.StatusTooManyRequests, "quota", retry)
+			return
 		case err != nil:
 			writeLimit(w, retry)
 			return

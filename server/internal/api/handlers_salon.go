@@ -60,6 +60,7 @@ func failSalon(w http.ResponseWriter, err error) {
 	var bp *salon.BadPassword
 	var at *salon.Attente
 	var pd *salon.PalierDepasse
+	var ps *salon.PlaceSalon
 	switch {
 	case errors.As(err, &pd) && pd != nil:
 		writeJSON(w, http.StatusConflict, struct {
@@ -82,6 +83,13 @@ func failSalon(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, salon.ErrFull), errors.Is(err, salon.ErrLimit):
 		writeErr(w, http.StatusConflict, "full")
+	case errors.As(err, &ps) && ps != nil:
+		// Budget de pièces du salon trop juste pour ce fichier : place encore libre (octets),
+		// que l'écran affiche (SM-12) ; de petits fichiers peuvent encore passer.
+		writeJSON(w, http.StatusConflict, struct {
+			Error string `json:"error"`
+			Reste int64  `json:"reste"`
+		}{"budget", ps.Reste})
 	case errors.Is(err, salon.ErrBudget):
 		writeErr(w, http.StatusConflict, "budget")
 	case errors.Is(err, salon.ErrTropEcrit):

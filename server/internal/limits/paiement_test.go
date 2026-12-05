@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"testing"
@@ -25,7 +26,7 @@ func TestPartagesPayants(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.FinishUpload("p2", a)
-	if _, err := l.BeginPaidUpload(a, "p3", 1<<20, 1); err != ErrQuota {
+	if _, err := l.BeginPaidUpload(a, "p3", 1<<20, 1); !errors.Is(err, ErrQuota) {
 		t.Fatal("au-delà de 40 Gio en Plus", err)
 	}
 	// Pro : 100 Gio par jour (60 de plus ici).
@@ -33,7 +34,7 @@ func TestPartagesPayants(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.FinishUpload("p4", a)
-	if _, err := l.BeginPaidUpload(a, "p5", 1<<20, 2); err != ErrQuota {
+	if _, err := l.BeginPaidUpload(a, "p5", 1<<20, 2); !errors.Is(err, ErrQuota) {
 		t.Fatal("au-delà de 100 Gio en Pro", err)
 	}
 	// Les quotas gratuits sont intacts : créations du jour, 4 Gio (D42-104).

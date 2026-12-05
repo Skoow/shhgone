@@ -411,3 +411,22 @@ func TestOnzePieces(t *testing.T) {
 		t.Fatal("Retry-After", w.Header().Get("Retry-After"))
 	}
 }
+
+// Volume du jour de la connexion épuisé (partages compris) : la création d'une pièce répond
+// 429 quota (et non limit), avec le délai jusqu'à minuit (décision du propriétaire du
+// 6 décembre, campagne d'essais, SM-5).
+func TestPieceQuotaDuJour(t *testing.T) {
+	e, _ := salonEnv(t)
+	j := salonMembres(t, e, 1)
+	addr := netip.MustParseAddr("203.0.113.7")
+	id := share.NewID()
+	if _, err := e.srv.lim.BeginUpload(addr, id, limits.BytesPer64); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.lim.FinishUpload(id, addr)
+	w := e.creerPieceHTTP(j[0], 16, false)
+	expect(t, w, 429, "")
+	if o := jsonOf(t, w); o["error"] != "quota" || w.Header().Get("Retry-After") == "" {
+		t.Fatal(w.Body.String())
+	}
+}

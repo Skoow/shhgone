@@ -150,7 +150,9 @@ func TestBudgetDeuxGo(t *testing.T) {
 	if got := b.budgetPris(t, s); got != 4*524416048 {
 		t.Fatal("pieces_bytes", got)
 	}
-	if _, err := b.m.CreerPiece(mb, 8000, false); !errors.Is(err, ErrBudget) {
+	// Refus avec la place encore libre (SM-12) : 2 Gio − 4 paliers 8 000.
+	var ps *PlaceSalon
+	if _, err := b.m.CreerPiece(mb, 8000, false); !errors.Is(err, ErrBudget) || !errors.As(err, &ps) || ps.Reste != Budget-4*524416048 {
 		t.Fatal("cinquième palier 8 000 :", err)
 	}
 	if _, err := b.m.CreerPiece(mb, 800, false); !errors.Is(err, ErrBudget) {

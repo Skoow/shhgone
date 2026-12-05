@@ -520,6 +520,8 @@ func TestFailSalon(t *testing.T) {
 		{&salon.BadPassword{AttemptsLeft: 0}, 404, notFound, ""},
 		{salon.ErrFull, 409, `{"error":"full"}`, ""},
 		{salon.ErrBudget, 409, `{"error":"budget"}`, ""},
+		// Place encore libre dans le salon (SM-12).
+		{&salon.PlaceSalon{Reste: 314572800}, 409, `{"error":"budget","reste":314572800}`, ""},
 		{salon.ErrStale, 409, `{"error":"stale"}`, ""},
 		{salon.ErrOccupied, 409, `{"error":"occupied"}`, ""},
 		{salon.ErrExcluded, 403, `{"error":"excluded"}`, ""},

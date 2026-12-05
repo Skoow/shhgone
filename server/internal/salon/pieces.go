@@ -253,7 +253,12 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 			return base(err)
 		}
 		if k, _ := res.RowsAffected(); k != 1 {
-			return ErrBudget
+			// Place encore libre, pour le message (SM-12) ; lecture ratée : budget sans reste.
+			var pris int64
+			if m.cfg.DB.QueryRow(`SELECT pieces_bytes FROM salons WHERE id=?`, s.id).Scan(&pris) != nil {
+				return ErrBudget
+			}
+			return &PlaceSalon{Reste: max(0, Budget-pris)}
 		}
 		annuler = append(annuler, func() { m.rendreBudget(s.id, taille) })
 	}
