@@ -11,6 +11,7 @@
   import type { Category } from "../flows/kinds";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t, type Key } from "../i18n/i18n.svelte";
+  import { cleTaille } from "../i18n/bourrage";
   import { texteGo } from "../paiement/go";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
@@ -396,7 +397,7 @@
     {/if}
 
     <!-- « Gardez cet onglet ouvert » seulement tant que l'envoi tourne. -->
-    <p class="foot"><CircleHelp size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("seal.padding")}{#if phase !== "error" && phase !== "cancelled" && phase !== "sealed"}{" "}{t("seal.keepOpen")}{/if}</span></p>
+    <p class="foot"><CircleHelp size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t(cleTaille("seal.padding"))}{#if phase !== "error" && phase !== "cancelled" && phase !== "sealed"}{" "}{t("seal.keepOpen")}{/if}</span></p>
   </div>
 </section>
 {/if}

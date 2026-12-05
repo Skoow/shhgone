@@ -7,6 +7,7 @@
   // nom, le mot de passe ni l'adresse IP ; tout est effacé après ouverture ou à l'échéance.
   // Le brouillé est décoratif (decor.ts : générateur à graine fixe, jamais de crypto).
   import { t, type Key } from "../i18n/i18n.svelte";
+  import { cleTaille } from "../i18n/bourrage";
   import { FileText, Pause, Play } from "./Icon";
   import { cipherText, rng } from "./decor";
   import { LOG, PAUSE, STEPS, TYPE_MS, dureeEtape, lettresEtape, reperesEtape, type Line } from "./demo-steps";
@@ -42,7 +43,7 @@
     if (!playing) return;
     const now = step; // relu à chaque étape : un minuteur par étape
     // Durée selon le texte de l'étape (titre et description).
-    const ms = dureeEtape(t(`demo.s${now}.t` as Key) + t(`demo.s${now}.d` as Key), lettresEtape(now, t), reperesEtape(now, t).desc);
+    const ms = dureeEtape(t(`demo.s${now}.t` as Key) + t(cleTaille(`demo.s${now}.d` as Key)), lettresEtape(now, t), reperesEtape(now, t).desc);
     const timer = setTimeout(() => {
       step = now === STEPS.length ? 1 : now + 1;
       typed = 0; // la frappe de l'étape suivante repart du début
@@ -349,16 +350,16 @@
     <div class="now-cap" aria-hidden="true" data-demo-now>
       <!-- Place de la plus longue légende, invisible : le cadre garde sa hauteur d'une étape à
            l'autre (à 320 px, la légende passait de 3 à 5 lignes et la page sautait). -->
-      {#each STEPS as n (n)}<p class="cap gabarit"><span class="st">{t(`demo.s${n}.t` as "demo.s1.t")}</span><span class="sd">{t(`demo.s${n}.d` as "demo.s1.d")}</span></p>{/each}
+      {#each STEPS as n (n)}<p class="cap gabarit"><span class="st">{t(`demo.s${n}.t` as "demo.s1.t")}</span><span class="sd">{t(cleTaille(`demo.s${n}.d` as "demo.s1.d"))}</span></p>{/each}
       {#key shown}
-        <p class="cap"><span class="st">{t(`demo.s${shown}.t` as "demo.s1.t")}</span><span class={["sd", { off: !descOn }]} data-demo-desc>{t(`demo.s${shown}.d` as "demo.s1.d")}</span></p>
+        <p class="cap"><span class="st">{t(`demo.s${shown}.t` as "demo.s1.t")}</span><span class={["sd", { off: !descOn }]} data-demo-desc>{t(cleTaille(`demo.s${shown}.d` as "demo.s1.d"))}</span></p>
       {/key}
     </div>
   {/if}
   <ol class={["steps", { "sr-only": !reduced }]} data-demo-steps>
     {#each STEPS as n (n)}
       <li aria-current={!reduced && n === shown ? "step" : undefined}>
-        <span class="st">{t(`demo.s${n}.t` as "demo.s1.t")}</span> <span class="sd">{t(`demo.s${n}.d` as "demo.s1.d")}</span>
+        <span class="st">{t(`demo.s${n}.t` as "demo.s1.t")}</span> <span class="sd">{t(cleTaille(`demo.s${n}.d` as "demo.s1.d"))}</span>
       </li>
     {/each}
   </ol>

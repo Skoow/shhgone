@@ -9,6 +9,7 @@
   import { followLink, href } from "../../app/router.svelte";
   import { formatDuration } from "../../i18n/format";
   import { getLang, t, type Key } from "../../i18n/i18n.svelte";
+  import { cleTaille } from "../../i18n/bourrage";
   import { MAX_OPENS, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS, TTL_MAX_HOURS } from "../../limits";
   import { SOURCE_URL } from "../pages/depot";
   import { reveal } from "../../ui/attach";
@@ -192,7 +193,7 @@
     <div class="sees">
       <div class="sv-col">
         <p class="sv-t"><Server size={15} strokeWidth={2} aria-hidden="true" />{t("home.sees.keep.t")}</p>
-        <ul>{#each [1, 2, 3, 4] as n (n)}<li>{t(`home.sees.keep.${n}` as Key)}</li>{/each}</ul>
+        <ul>{#each [1, 2, 3, 4] as n (n)}<li>{t(cleTaille(`home.sees.keep.${n}` as Key))}</li>{/each}</ul>
       </div>
       <div class="sv-col live">
         <p class="sv-t"><Eye size={15} strokeWidth={2} aria-hidden="true" />{t("home.sees.live.t")}</p>

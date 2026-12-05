@@ -56,7 +56,10 @@ export const fr = {
   "demo.s3.t": "Envoyé chiffré",
   "demo.s3.d": "Intercepté en route, il reste illisible.",
   "demo.s4.t": "Rien de lisible sur le serveur",
-  "demo.s4.d": "Un bloc chiffré et sa taille arrondie : ni nom de fichier, ni mot de passe, ni adresse IP enregistrés.",
+  "demo.s4.d": "Un bloc chiffré et sa taille arrondie : ni nom de fichier, ni mot de passe, ni adresse IP enregistrés.",
+  // Variantes « .sans » : affichées seulement quand CREATION_SANS_BOURRAGE est vrai (i18n/bourrage.ts ;
+  // décision du propriétaire du 6 décembre, campagne d'essais, n° 32 ; TEXTES-2).
+  "demo.s4.d.sans": "Un bloc chiffré et sa taille à 64\u202fKo près : ni nom de fichier, ni mot de passe, ni adresse IP enregistrés.",
   "demo.s5.t": "Un lien, et un mot de passe si vous voulez",
   "demo.s5.d": "Le mot de passe ne part jamais au serveur. Envoyez-le par un autre moyen.",
   "demo.s6.t": "Déchiffré chez le destinataire",
@@ -126,6 +129,7 @@ export const fr = {
   "home.sees.keep.t": "Voit et garde jusqu'à l'échéance",
   "home.sees.keep.1": "des données chiffrées",
   "home.sees.keep.2": "leur taille approximative",
+  "home.sees.keep.2.sans": "leur taille, à 64\u202fKo près",
   "home.sees.keep.3": "l'échéance, au quart d'heure près",
   "home.sees.keep.4": "les ouvertures et les essais restants",
   "home.sees.live.t": "Voit sans l'enregistrer",
@@ -329,6 +333,7 @@ export const fr = {
   "seal.keys": "Préparation des clés",
   "seal.upload": "Chiffrement et envoi",
   "seal.padding": "Des données neutres sont ajoutées pour ne pas révéler la taille exacte de vos fichiers.",
+  "seal.padding.sans": "Le serveur voit la taille chiffrée de vos fichiers, à 64\u202fKo près, jamais leur nom ni leur contenu.",
   "seal.offline": "Connexion perdue. Nouvel essai dans {duration}…",
   "seal.paused": "En pause · reprise automatique dans {duration}",
   "seal.cancel.confirm": "Annuler l'envoi\u202f? Le lien ne sera pas créé\u202f; vos éléments restent dans la liste.",
