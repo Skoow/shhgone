@@ -80,3 +80,10 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **PG-15 (B, signal entre onglets)** : pas fait. Le correctif A (toujours appeler le serveur avec le lien de la carte affichée) suffit à ne plus annoncer une suppression qui n'a pas eu lieu.
 - **PG-5 (B, garder le lien de suppression dans l'onglet)** : pas fait. A est appliqué : une ligne dit qu'il faut rouvrir le lien. Dans le navigateur intégré de certaines applications, l'adresse n'est pas nettoyée et cette ligne est alors un peu trop prudente.
 - **« Lien prêt » « (dans 12 h) »** : c'est la durée choisie, pas un temps restant ; laissé à la zone envoi.
+### Pièces jointes du salon (`salon-medias`)
+
+- **SM-9, proposition 1 reportée** (album = une même sélection) : il faut un identifiant de lot dans le message `piece` (JSON strict du moteur Rust, vecteurs `salon-v3.json`, apps à venir). Changement de protocole laissé au propriétaire ; appliqué : proposition 2 (fenêtre d'une minute depuis la première photo, 4 cases et « +N »).
+- **SM-15, vignette de vidéo reportée** (image JPEG jointe chiffrée au message `piece`) : même raison (protocole, moteur, vecteurs). Appliqué : « Lecture… n % » et durée affichée avant la lecture.
+- **SM-3, proposition 2 non faite** (seau à part côté serveur pour la création des pièces) : la proposition 1 (attente de `Retry-After` sur place) suffit ; l'envoi garde au plus deux pièces en vol (une par voie, petites et grosses, SM-8), au lieu d'une seule, ce que le serveur admet par connexion.
+- **SM-14, vidéos** : la visionneuse (décision n° 26) ne montre que les photos ; les vidéos restent lues dans la bulle.
+- **Décision 9 et visionneuse** : « Précédent » qui ferme d'abord la visionneuse relève de la zone téléphone ; la visionneuse est un `<dialog>` marqué `data-visionneuse`, fermé par Échap, la croix ou un glissé vers le bas.
