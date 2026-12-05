@@ -734,12 +734,14 @@
     if (e.quoi === "createur") return t("salon.room.sys.createur");
     if (e.quoi === "fermeture") return t("salon.fin.alerte", { n: e.minutes });
     if (e.quoi === "regle") return t("salon.room.sys.regle", { nom: nomDe(e), regle: t(`salon.regle.${e.regle as 1 | 2 | 3}`) });
+    if (e.quoi === "historique") return t(e.sorte === "arrivee" ? "salon.room.sys.historique.arrivee" : "salon.room.sys.historique.retour");
     if (e.quoi === "nom") return t("salon.room.sys.nom", { nom: nomDe(e), titre: e.nom });
     return t(`salon.room.sys.${e.quoi}`, { nom: nomDe(e) });
   }
   // SALON-ACCES-11 (6 décembre, proposition B) : un seul message à la fois ; hors du groupe, le
   // bandeau « En attente d'un participant en ligne » le dit déjà (pas de « départ d'un participant »).
-  const attente = $derived(vue.attenteDepuis === null || (!vue.dansLeGroupe && !vue.createur) ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t("salon.room.wait.short") : "");
+  // « après le départ d'un participant » seulement si un départ ou une exclusion a vraiment été reçu.
+  const attente = $derived(vue.attenteDepuis === null || vue.attenteRaison === "groupe" || (!vue.dansLeGroupe && !vue.createur) ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t(vue.attenteRaison === "retrait" ? "salon.room.wait.short" : "salon.room.wait.cles") : "");
   // Menu d'un message (2 décembre) : un seul ouvert ; il se ferme à un appui hors de lui (autre
   // bulle, fil, saisie ; pas dans une feuille ouverte depuis lui : « Retirer pour tous » sur
   // téléphone), à Échap (ci-dessous), quand on fait défiler le fil (molette, doigt, clavier ;
@@ -1080,7 +1082,7 @@
     <div class="hauts">
       {#if vue.appels}<Appel />{/if}
       {#if vue.connexion === "coupe"}<p class="bandeau" role="status">{t("salon.room.reconnect")}</p>{/if}
-      {#if !vue.dansLeGroupe && !vue.createur}<p class="bandeau" role="status">{t("salon.room.waitgroup")}</p>{/if}
+      {#if !vue.dansLeGroupe && !vue.createur}<p class="bandeau" role="status">{t("salon.room.waitgroup")}{#if vue.connexion === "ouvert" && enLigneAutres.length === 0}{" "}{t("salon.room.waitgroup.personne")}{/if}</p>{/if}
       {#each fantomes as f (f.siege)}<p class="bandeau alerte" role="alert">{t("salon.room.fantome", { nom: f.pseudo ?? t("salon.room.participant", { n: f.numero }) })}</p>{/each}
       {#if selection}
         <div class="barre-sel" role="group" aria-label={t("salon.sel.titre")}>
