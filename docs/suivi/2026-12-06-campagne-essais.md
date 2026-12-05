@@ -102,3 +102,17 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **OFFRES-16** : le champ `offert` de l'état change un choix écrit (« rien ne dit offert dans l'API », conception du paiement §5.8) ; sans risque (le porteur connaît déjà P), conception mise à jour.
 - **OFFRES-18** : vente fermée, les cartes restent sélectionnables pour voir le récapitulatif ; la case de renonciation est inactive et une phrase le dit en tête du panneau ; le bouton dit toujours « Bientôt ».
 - **OFFRES-20 (1)** : la date des conditions n'est pas calculée ; un test relie les chiffres de `PAID` à la date (`CONDITIONS_MAJ`) et casse si l'un change sans l'autre. Date portée au 6 décembre (conditions de vente changées par les décisions n° 3, 14 et 34).
+
+### Accès au salon (salon-acces.md, robustesse.md, CONV-1)
+
+- **SALON-ACCES-1** : A reporté (garder « ancien lien → nouvelle invitation » dans la preuve de membre : changement du format de la preuve, à concevoir avec la décision n° 5). Faits : B (« L'invitation de ce salon a changé » quand une preuve existe) et C (texte de confirmation).
+- **SALON-ACCES-5** : reporté (carnet des profils relayé par le membre qui fait entrer, signé par chaque siège : nouveau message du protocole, vecteurs communs à régénérer). Les membres en ligne renvoient déjà leur profil à chaque arrivée (B).
+- **SALON-ACCES-6** : A reporté (reconnaître son propre onglet par `BroadcastChannel` : à faire avec la décision n° 5, même état gardé sur l'appareil). Fait : B (texte « Ouvert ailleurs », sans « fuite » ni « Détruire » en premier).
+- **SALON-ACCES-8** : A écarté pour l'instant (arrondi au quart d'heure supérieur : renverse D42-63, change le serveur, les vecteurs et de nombreux tests ; décision à reprendre). Fait : C (« arrondi au quart d'heure »).
+- **SALON-ACCES-10** : non traité ici (décision n° 5, autre lot).
+- **SALON-ACCES-11** : B fait (un seul message à la fois) ; A (« Personne n'est en ligne pour l'instant ») reporté : la présence des autres n'est connue qu'une fois dans le groupe.
+- **SALON-ACCES-14** : A fait sous cette forme : la carte d'un salon créé ouvert n'a plus « Gérer le salon » ni « Retirer de la liste » ; « Détruire le salon » ouvre la page du lien de gestion, où la destruction est confirmée (deux gestes ; une destruction directe depuis la liste demanderait de charger le module du salon dans « Salons »).
+- **SALON-ACCES-21** : texte de « Salon prêt » fait ; message côté invité (« Le créateur n'a pas encore ouvert ce salon ») reporté : le serveur ne dit pas encore « jamais connecté » dans `meta`.
+- **ROBUSTESSE-6** : 507 « plein » fait ; état dans `/api/status` et avertissement au démarrage reportés (hors de la zone du salon : serveur commun).
+- **Unicité du pseudonyme (décision n° 6)** : la place étant prise au clic « Entrer », « Déjà pris dans ce salon » ne peut plus s'afficher pendant la saisie ; il s'affiche après le clic (le site attend 5 s au plus le profil de chaque présent avant d'annoncer le sien).
+- **Noms réservés (SALON-ACCES-15)** : réservés dans le salon seulement (« Createur », « Creator », « System », « ParticipantN » en plus de la liste du compte) ; les ajouter aussi aux pseudos de compte (liste du serveur Go et du moteur) reste à décider.
