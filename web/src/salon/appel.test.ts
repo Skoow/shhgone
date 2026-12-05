@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatAdmis, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -345,42 +345,37 @@ describe("appel à deux", () => {
   });
 });
 
-describe("appels directs (Plus et Pro, 5 décembre 2026)", () => {
-  it("candidats directs gardés seulement en mode direct", () => {
-    const sdp = `v=0\r\na=${HOTE}\r\na=${RELAIS}\r\n`;
-    expect(filtrerSdp(sdp)).not.toContain("typ host");
-    expect(filtrerSdp(sdp, true)).toContain("typ host");
-    expect(candidatAdmis(HOTE)).toBe(true);
-    expect(candidatAdmis("candidate:1 1 udp 1 10.0.0.5 9 typ autre")).toBe(false);
-  });
-
-  it("payant et voulu : politique « all » ; gratuit : relais seulement, même voulu", async () => {
+describe("toujours par le relais, pour tout le monde (décision du propriétaire du 6 décembre)", () => {
+  it("appel payant comme gratuit : politique « relay », aucune option pour l'éviter", async () => {
     const w = new Monde();
     const a = w.membre(0);
     const b = w.membre(1);
-    a.direct = true;
-    b.direct = true;
     w.gratuits.add(1);
     await a.rejoindre(false);
     await b.rejoindre(false);
     await w.avancer(10_000);
-    expect(a.enDirect).toBe(true);
-    expect(b.enDirect).toBe(false);
-    expect(w.pc(0).config.iceTransportPolicy).toBe("all");
+    expect(w.pc(0).config.iceTransportPolicy).toBe("relay");
     expect(w.pc(1).config.iceTransportPolicy).toBe("relay");
-    a.quitter();
-    expect(a.enDirect).toBe(false);
+    // Plus d'« appels directs » : ni réglage, ni état exposé.
+    expect("direct" in a).toBe(false);
+    expect("enDirect" in a).toBe(false);
   });
 
-  it("non voulu (par défaut) : relais seulement", async () => {
+  it("un candidat direct envoyé par un participant payant est jeté à la réception", async () => {
     const w = new Monde();
     const a = w.membre(0);
     const b = w.membre(1);
     await a.rejoindre(false);
     await b.rejoindre(false);
     await w.avancer(10_000);
-    expect(a.enDirect).toBe(false);
-    expect(w.pc(0).config.iceTransportPolicy).toBe("relay");
+    // Rien d'autre que le relais ne part, même pour un participant payant.
+    for (const e of w.envoyes) if (e.m.k === "appel_signal") expect(e.m.x).not.toContain("typ host");
+    for (const s of [0, 1]) expect(w.pc(s).remoteDescription?.sdp).not.toContain("typ host");
+    // Un candidat d'hôte reçu (appareil modifié, ancienne version) n'est jamais donné à la connexion.
+    const id = w.envoyes.find((e) => e.m.k === "appel_present")!.m.appel;
+    a.recu(1, { k: "appel_signal", appel: id, pour: 0, sorte: "glace", i: 0, n: 1, x: JSON.stringify({ c: HOTE, m: "0", l: 0 }) } as MessageAppel);
+    expect(w.pc(0).candidats.some((c) => c.candidate?.includes("typ host"))).toBe(false);
+    expect(w.pc(0).candidats.some((c) => c.candidate?.includes("typ relay"))).toBe(true);
   });
 });
 
