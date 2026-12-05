@@ -87,6 +87,7 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
       if (q.url().startsWith(shh.origin + "/api/")) requetes.push(q.url());
     });
     await aller(p, "/account");
+    await p.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     const reglage = p.locator("[data-lock-settings]");
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
     const inter = reglage.getByRole("switch", { name: "Code d'accès", exact: true });
@@ -114,9 +115,10 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
 
     // --- Rechargement : verrou fermé ; Partages et Salons : seulement l'écran compact -------------
     await p.reload();
+    await expect(p.locator("[data-capacites]")).toBeVisible(); // Paramètres non protégé : visible
+    await p.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     await expect(reglage.locator("[data-lock-screen=reglage]")).toBeVisible();
     await expect(p.locator("[data-lock-pages]")).toHaveCount(0);
-    await expect(p.locator("[data-capacites]")).toBeVisible(); // Paramètres non protégé : visible
     await photo("4-ferme");
     await aller(p, "/shares");
     await expect(p.locator("[data-lock-screen=partages]")).toBeVisible();
@@ -143,6 +145,7 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
     await aller(p, "/rooms");
     await expect(p.locator("[data-lock-screen]")).toHaveCount(0);
     await aller(p, "/account");
+    await p.locator('[data-onglet="sec-verrou"]').click();
     await expect(p.locator("[data-lock-pages]")).toBeVisible();
 
     // Rien n'a été demandé au serveur pour le verrou (aucune route du verrou n'existe).
@@ -172,6 +175,7 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
       await expect(p.locator("[data-connecte]")).toBeVisible({ timeout: 30_000 });
     }
     await aller(p, "/account");
+    await p.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
     await expect(inter).toHaveAttribute("aria-checked", "false");
     await aller(p, "/shares");

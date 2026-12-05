@@ -112,7 +112,7 @@ test.describe("téléphone façon app", () => {
     // « /shares » : Partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
     await page.goto(shh.origin + "/shares");
     await expect(page.getByRole("heading", { level: 1, name: "Partages" })).toBeVisible();
-    await expect(page.locator("[data-shares-empty]")).toBeVisible();
+    await expect(page.locator("[data-shares-session]")).toBeVisible();
     await expect(tabbar(page)).toHaveCount(0);
     await page.goto(shh.origin + "/");
     // Entrée de l'accueil finie (le cadre de l'infographie grandit un instant) avant de mesurer.

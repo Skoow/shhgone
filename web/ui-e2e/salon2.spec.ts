@@ -25,6 +25,11 @@ test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile,
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Option du menu « ⋮ » de l'en-tête du salon (5 décembre) : ouvre le menu, puis l'option. */
+const option = async (page: Page, name: string) => {
+  await page.locator("[data-salon-options]").click();
+  await page.locator("#salon-options").getByRole("button", { name, exact: true }).click();
+};
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
@@ -221,14 +226,14 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     }
 
     // Paramètres : panneau latéral (ordinateur), feuille du bas (téléphone) ; Échap le ferme.
-    const params = bouton(page, "Paramètres du salon");
+    // Menu « ⋮ » des options (5 décembre) : « Paramètres du salon » y est ; le focus revient au « ⋮ ».
+    const params = page.locator("[data-salon-options]");
     await expect(params).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("complementary")).toHaveCount(0); // plus de colonne à droite
-    await params.click();
+    await option(page, "Paramètres du salon");
     const panneau = page.getByRole("dialog", { name: "Paramètres du salon" });
     await expect(panneau).toBeVisible();
     await fini(page);
-    await expect(params).toHaveAttribute("aria-expanded", "true");
     await expect(panneau.getByText(pseudoB, { exact: true })).toBeVisible();
     const bp = (await panneau.boundingBox())!;
     expect(bp.x + bp.width).toBeGreaterThan(1430);
@@ -238,7 +243,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await page.keyboard.press("Escape");
     await expect(panneau).toHaveCount(0);
     await expect(params).toBeFocused();
-    await bouton(pageB, "Paramètres du salon").click();
+    await option(pageB, "Paramètres du salon");
     const feuille = pageB.getByRole("dialog", { name: "Paramètres du salon" });
     await expect(feuille).toBeVisible();
     await fini(pageB);
@@ -290,7 +295,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     }
 
     // Fin : la créatrice détruit le salon ; chez l'invité, « Cette conversation est terminée » et l'heure.
-    await params.click();
+    await option(page, "Paramètres du salon");
     await panneau.getByRole("button", { name: "Détruire le salon" }).first().click();
     await panneau.getByRole("button", { name: "Détruire le salon" }).last().click();
     await expect(titre(pageB, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });

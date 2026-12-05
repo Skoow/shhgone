@@ -28,7 +28,7 @@
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
   import VoiceRecorder from "../../ui/VoiceRecorder.svelte";
-  import { ArrowDown, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Mic, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, Volume, VolumeX, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Mic, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import { rangs, sorteJour } from "./fil";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
@@ -181,6 +181,36 @@
   /** Silencieux (v3 §14.4) : choix ouvert (toujours, 1 h, 8 h). */
   let choixSilence = $state(false);
   const silencieux = $derived(vue.silence === SILENCE_TOUJOURS || vue.silence > maintenant);
+  /**
+   * Menu « ⋮ » de l'en-tête (demande du 5 décembre) : les options du salon (notifications,
+   * fichiers, paramètres) au lieu d'une rangée d'icônes ; le haut-parleur n'est plus dans la
+   * conversation (il ne sert qu'en appel : sortie du son, Appel.svelte).
+   */
+  let options = $state(false);
+  let boiteOptions = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (!options) return;
+    const dehors = (e: Event) => {
+      if (!boiteOptions?.contains(e.target as Node)) options = false;
+    };
+    const echap = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      options = false;
+      boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
+    };
+    document.addEventListener("pointerdown", dehors, true);
+    document.addEventListener("keydown", echap);
+    return () => {
+      document.removeEventListener("pointerdown", dehors, true);
+      document.removeEventListener("keydown", echap);
+    };
+  });
+  function option(f: () => void): void {
+    options = false;
+    // Le focus revient au « ⋮ » (fenêtre fermée : Panneau et Sheet le rendent à leur ouvreur).
+    boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
+    f();
+  }
   // Écart groupe / serveur.
   const fantomes = $derived((void vue.rev, void maintenant, conv.encoreDansLeGroupe()));
 
@@ -773,32 +803,43 @@
         <NomSalon />
         <p class="etat">
           <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
+          {#if silencieux}<span class="muet" title={t("salon.son.coupe")}><BellOff size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.son.coupe")}</span></span><span class="sep" aria-hidden="true">·</span>{/if}
           <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
         </p>
       </div>
     </div>
     <div class="boutons">
-      {#if vue.appels && etatAppel === "aucun"}
+      {#if etatAppel === "aucun"}
         <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
-             décompte est dit sous l'en-tête (Appel.svelte). -->
-        <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={attenteAppel > 0} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+             décompte est dit sous l'en-tête (Appel.svelte). Serveur sans relais d'appel : boutons
+             visibles mais inactifs, « bientôt » (demande du 4 décembre, point 23). -->
+        <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} disabled={!vue.appels || attenteAppel > 0} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.video")} disabled={!vue.appels || attenteAppel > 0} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+          {#if !vue.appels}<span id="appels-bientot" class="sr-only">{t("salon.appel.bientot")}</span>{/if}
         </div>
       {/if}
       <!-- Dans .salon : les couleurs des participants (--p0…) y sont définies. -->
       <ChoixAppel bind:open={choixAppel} sieges={enLigneAutres} onchoix={(pour) => void S.lancerAppel(videoAppel, pour)} />
-      {#if silencieux}
-        <button type="button" class="ic coupe" aria-label={t("salon.son.reactiver")} onclick={() => S.silencieux(null)}><VolumeX size={20} aria-hidden="true" /></button>
-      {:else}
-        <button type="button" class="ic" aria-label={t("salon.son.silence")} aria-expanded={choixSilence} onclick={() => (choixSilence = !choixSilence)}><Volume size={20} aria-hidden="true" /></button>
-      {/if}
-      <button type="button" class="ic" aria-label={t("salon.files.title")} onclick={() => (fichiers = true)}><Folder size={20} aria-hidden="true" /></button>
       <!-- Grand écran : la colonne des participants se replie. -->
       <button type="button" class="ic bascule" aria-label={t("salon.room.presents.afficher")} aria-expanded={colonne} aria-controls="salon-presents" onclick={() => (colonne = !colonne)}><Users size={20} aria-hidden="true" /></button>
-      <!-- Participants, règle d'effacement et gestion : dans le panneau. -->
-      <button type="button" class="ic" aria-label={t("salon.params")} aria-haspopup="dialog" aria-expanded={params} aria-controls="salon-params" onclick={() => (params = !params)}><SlidersHorizontal size={20} aria-hidden="true" /></button>
+      <!-- Options du salon (« ⋮ », 5 décembre) : notifications, fichiers, paramètres (participants,
+           règle d'effacement et gestion : dans le panneau). -->
+      <div class="opts" bind:this={boiteOptions}>
+        <button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>
+        <ul class="opts-l" id="salon-options" hidden={!options} aria-label={t("salon.options")}>
+          <li>
+            {#if silencieux}
+              <button type="button" onclick={() => option(() => S.silencieux(null))} data-opt-notif="reactiver"><Bell size={18} aria-hidden="true" />{t("salon.son.reactiver")}</button>
+            {:else}
+              <button type="button" onclick={() => option(() => (choixSilence = true))} data-opt-notif="couper"><BellOff size={18} aria-hidden="true" />{t("salon.son.silence")}</button>
+            {/if}
+          </li>
+          <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{t("salon.files.title")}</button></li>
+          <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{t("salon.params")}</button></li>
+        </ul>
+      </div>
     </div>
   </header>
 
@@ -1229,8 +1270,64 @@
     background: rgb(255 255 255 / 0.07);
     color: var(--text);
   }
-  .ic.coupe {
-    color: var(--accent);
+  /* Menu « ⋮ » des options du salon. */
+  .opts {
+    position: relative;
+  }
+  .opts-l {
+    position: absolute;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-end: 0;
+    z-index: 40;
+    display: grid;
+    gap: 2px;
+    min-width: 240px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    border-radius: 14px;
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      0 18px 40px -18px rgb(0 0 0 / 0.7);
+  }
+  /* « display: grid » ci-dessus l'emporterait sur l'attribut hidden : le menu fermé resterait
+     là, invisible à l'œil mais pas aux touchers. */
+  .opts-l[hidden] {
+    display: none;
+  }
+  .opts-l button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9375rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .opts-l button:hover,
+  .opts-l button:focus-visible {
+    background: rgb(255 255 255 / 0.06);
+  }
+  .opts-l button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .opts-l :global(svg) {
+    flex: none;
+    color: var(--text-2);
+  }
+  .muet {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-3);
   }
   .ic:focus-visible {
     outline: 2px solid var(--accent);

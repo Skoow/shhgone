@@ -179,7 +179,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await expect(p.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
     await expect.poll(() => bases(p)).not.toContain("shhdrop-partages");
     await p.goto(shh.origin + "/shares");
-    await expect(p.locator("[data-shares-empty=envoi]")).toBeVisible();
+    await expect(p.locator("[data-shares-session]")).toBeVisible();
     await expect(p.locator("[data-vues]")).toHaveCount(0);
     await expect(cartes(p)).toHaveCount(0);
     expect(await bases(p)).not.toContain("shhdrop-partages");
@@ -197,7 +197,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await q.goto(avec.link);
     await unlock(q, avec.password);
     await q.goto(shh.origin + "/shares");
-    await expect(q.locator("[data-shares-empty=envoi]")).toBeVisible();
+    await expect(q.locator("[data-shares-session]")).toBeVisible();
     await expect(q.locator("[data-vues]")).toHaveCount(0);
     await expect(q.locator("main")).toContainText("Ceux que vous recevez ne sont gardés qu'avec un compte.");
     await expect(cartes(q)).toHaveCount(0);

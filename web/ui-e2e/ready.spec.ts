@@ -53,7 +53,7 @@ async function stockageOnglet(page: import("@playwright/test").Page, ...secrets:
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
-  test("deux cartes, copie depuis l'état, coches, Partager (app, copie, QR du lien et du mot de passe, D41-29), Nouveau partage", async ({ page, shh, context, isMobile }) => {
+  test("deux cartes, copie depuis l'état, coches, Partager (app, copie, QR du lien seul, 4 décembre), Nouveau partage", async ({ page, shh, context, isMobile }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       const shared: unknown[] = [];
@@ -129,13 +129,14 @@ test.describe("fr-FR", () => {
     expect(await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared)).toEqual([
       { text: `Lien\u202f: ${link}\nMot de passe\u202f: ${password}` },
     ]);
-    // QR : le lien suivi du mot de passe (#<K_lien>.<base64url>), même chemin que qrPath.
+    // QR : le lien seul, jamais le mot de passe (point 17, 4 décembre) ; le lien et le mot de
+    // passe sont écrits au-dessus, dans cet ordre.
     await sheet.getByRole("button", { name: "Afficher le QR code" }).click();
-    const qr = sheet.getByRole("img", { name: "QR code du lien et du mot de passe" });
+    const qr = sheet.getByRole("img", { name: "QR code du lien" });
     await expect(qr).toBeVisible();
-    const both = `${link}.${Buffer.from(password, "utf8").toString("base64url")}`;
-    expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(both).d);
-    await expect(sheet.getByText("À montrer seulement à la personne en face de vous.")).toBeVisible();
+    expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(link).d);
+    await expect(sheet.locator("[data-qr-textes] dd")).toHaveText([link, password]);
+    await expect(sheet.getByText("Le QR code ne contient que le lien. Le mot de passe se donne à part.")).toBeVisible();
     await sheet.getByRole("button", { name: "Copier le lien et le mot de passe" }).click();
     await expect(page.locator("input[type=email]")).toHaveCount(0);
     expect(await axe(page)).toEqual([]);

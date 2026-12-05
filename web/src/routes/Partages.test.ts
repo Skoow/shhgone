@@ -467,7 +467,7 @@ describe("sans compte", () => {
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Partages de ce navigateur Sans compte, cette liste s'efface quand vous fermez le navigateur.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();
@@ -478,12 +478,16 @@ describe("sans compte", () => {
     // Le contenu de l'onglet est chiffré : ni le lien de gestion ni le nom en clair.
     expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/Devis|#m/);
   });
-  it("Salons : aucune liste ; la page invite à se connecter", async () => {
+  it("Salons : aucune liste ; même carte que Partages, sans bouton (le titre porte les actions)", async () => {
     await page("salon");
     expect(document.querySelector("h1")!.textContent).toBe("Salons");
     const e = document.querySelector("[data-rooms-signin]")!;
-    expect(e.textContent).toContain("Connectez-vous pour retrouver vos salons");
-    expect(e.querySelector<HTMLAnchorElement>("[data-rooms-signin-link]")!.getAttribute("href")).toBe("/account/sign-in");
+    expect(e.textContent).toContain("Avec un compte, vous retrouvez vos salons");
+    expect(e.textContent).toContain("Sans compte, aucun salon n'est gardé sur cet appareil.");
+    // Plus de « Se connecter » dans la carte (en haut à droite) ; « Créer un compte » est dans la
+    // zone du titre (build avec comptes seulement, e2e).
+    expect(e.querySelector("a")).toBeNull();
+    expect(document.querySelector("header [data-shares-page], .ph .act button")).not.toBeNull();
     expect(document.querySelector("[data-lock-row]")).toBeNull();
     expect(cartes()).toEqual([]);
   });

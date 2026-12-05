@@ -226,6 +226,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   // Juste après l'inscription : aucun rappel.
   await expect(page.locator("[data-rappel-cle]")).toHaveCount(0);
   // Mal recopiée (un caractère changé) : refusée sur l'appareil.
+  await page.locator('[data-onglet="sec-recovery"]').click(); // une section à la fois (4 décembre)
   await bouton(page, "Vérifier ma clé").click();
   const faux = (cle[0] === "A" ? "B" : "A") + cle.slice(1);
   await champ(page, "Clé de récupération").fill(faux);
@@ -245,7 +246,8 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   await page.locator("[data-rappel-cle-app]").getByRole("button", { name: "Vérifier" }).click();
   await expect(titre(page, "Compte")).toBeVisible();
   await expect(page.locator("[data-rappel-cle]")).toBeVisible();
-  await page.locator("#sec-recovery").scrollIntoViewIfNeeded();
+  // Rappel dû : la page s'ouvre sur « Clé de récupération » (4 décembre : une section à la fois).
+  await expect(page.locator('[data-onglet="sec-recovery"]')).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(800);
   await capture(page, "rappel-cle-section");
   // La bonne clé, en minuscules : vérifiée, le rappel disparaît (mois noté dans le coffre privé).
@@ -266,6 +268,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
   const cle = await inscrire(page, shh.origin, pseudo);
   // Passkey de ce premier appareil renommée (libellé chiffré sur l'appareil) : on la retrouve ensuite.
   await parametres(page, shh.origin);
+  await page.locator('[data-onglet="sec-passkeys"]').click(); // une section à la fois (4 décembre)
   await page.getByRole("button", { name: /^Renommer / }).click();
   await champ(page, "Nom de la passkey").fill("Premier appareil");
   await page.getByRole("region", { name: "Appareils et passkeys" }).getByRole("button", { name: "Enregistrer", exact: true }).click();
@@ -291,6 +294,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
     await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
     await parametres(p2, shh.origin);
+    await p2.locator('[data-onglet="sec-passkeys"]').click(); // une section à la fois (4 décembre)
     const pks = p2.getByRole("region", { name: "Appareils et passkeys" }).locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(2);
     // Retrait de la passkey du premier appareil ; session récente (clé de récupération).
@@ -303,6 +307,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.locator("[data-passkey-seule]")).toHaveText("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
     await expect(p2.locator("[data-retirer-seule]")).toBeDisabled();
     // Nouvelle clé de récupération (proposée après usage, Q10).
+    await p2.locator('[data-onglet="sec-recovery"]').click();
     await bouton(p2, "Créer une nouvelle clé").click();
     const nouvelle = (await p2.locator("[data-cle] .g").allTextContents()).join("-");
     await bouton(p2, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
@@ -356,7 +361,8 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   // Session gardée (D42-65) : rouverte au rechargement, la clé locale ouvre les données, sans clé de récupération.
   await page.reload();
   await page.goto(shh.origin + "/account/sign-in");
-  await expect(connecte(page)).toBeVisible({ timeout: 30_000 });
+  // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (l'accueil, rien avant).
+  await expect(page).toHaveURL(shh.origin + "/", { timeout: 30_000 });
   await parametres(page, shh.origin);
   await expect(page.locator("[data-deconnexion-cle]")).toBeVisible();
   await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click();

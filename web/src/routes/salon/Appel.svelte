@@ -118,8 +118,22 @@
     if (!peutSortie || id === undefined) return;
     void (v as HTMLMediaElement & { setSinkId(id: string): Promise<void> }).setSinkId(id).catch(() => {});
   }
+  /**
+   * Haut-parleur (demande du 5 décembre) : toujours dans l'écran d'appel. Un navigateur ne sait
+   * choisir la sortie du son que par setSinkId et s'il en voit plusieurs ; sinon (iPhone, la
+   * plupart des téléphones) le bouton le dit au lieu de disparaître. Les apps (D42-20) pourront
+   * basculer écouteur et haut-parleur.
+   */
+  let sortieAvis = $state(false);
+  let sortieMinuteur: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(sortieMinuteur));
   function changerSortie(): void {
-    if (sorties.length < 2) return;
+    if (sorties.length < 2) {
+      sortieAvis = true;
+      clearTimeout(sortieMinuteur);
+      sortieMinuteur = setTimeout(() => (sortieAvis = false), 5000);
+      return;
+    }
     sortie = (sortie + 1) % sorties.length;
     for (const v of ecran?.querySelectorAll("video") ?? []) poserSortie(v);
   }
@@ -249,6 +263,9 @@
           }}><ChevronDown size={20} /></IconButton>
       {/if}
     </header>
+    {#if sortieAvis && !reduit}
+      <p class="avis" role="status" data-appel-sortie-avis>{t("salon.appel.sortie.systeme")}</p>
+    {/if}
     {#if finProche && !reduit}
       <p class="avis" role="status" data-appel-fin>{t("salon.appel.fin.proche")}</p>
     {/if}
@@ -311,14 +328,12 @@
             <span class="lib" aria-hidden="true">{t("salon.appel.lib.retourner")}</span>
           </span>
         {/if}
-        {#if sorties.length > 1}
-          <span class="cmd">
-            <IconButton label={t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" })} variant="secondary" onpress={changerSortie} data-appel-sortie>
-              <Volume size={24} />
-            </IconButton>
-            <span class="lib" aria-hidden="true">{t("salon.appel.lib.son")}</span>
-          </span>
-        {/if}
+        <span class="cmd">
+          <IconButton label={sorties.length > 1 ? t("salon.appel.sortie", { nom: sorties[sortie]?.nom ?? "" }) : t("salon.appel.hautparleur")} variant="secondary" onpress={changerSortie} data-appel-sortie>
+            <Volume size={24} />
+          </IconButton>
+          <span class="lib" aria-hidden="true">{t("salon.appel.lib.son")}</span>
+        </span>
         <span class="cmd">
           <IconButton label={t("salon.appel.ajouter")} variant="secondary" onpress={() => (ajout = true)} data-appel-ajouter>
             <UserPlus size={24} />

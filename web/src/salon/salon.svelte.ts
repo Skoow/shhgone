@@ -37,7 +37,7 @@ import { cleMembreLocal, indexMembre } from "../engine/index";
 import { KDF_CREATE } from "../engine/pure";
 
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
-import { finirSalon, memoriserSalon, retourPour } from "../storage/partages.svelte";
+import { finirSalon, memoriserSalon, retourPour, gestionPour } from "../storage/partages.svelte";
 import { surDeverrouillage } from "../storage/verrou-cle";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
@@ -262,6 +262,17 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
     if (gestionColle) {
       s.sGestion = gestionColle.slice();
       s.gestionColle = true;
+    } else {
+      // Créateur qui ouvre sa propre invitation sur cet appareil (point 20) : son lien de gestion
+      // gardé dans « Salons » lui rend le siège du créateur (une seule personne, pas deux).
+      // Traité comme un lien collé : refusé (autre salon), on entre comme simple membre.
+      const g = await gestionPour(lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL)).catch(() => null);
+      const f = g ? lireFragment(g) : null;
+      if (s !== x) return;
+      if (f?.sorte === "s") {
+        s.sGestion = f.cle;
+        s.gestionColle = true;
+      }
     }
     const index = await indexMembre(kLien);
     s.preuve = { index, cle: null, sel: await preuve.lireSel(index) };

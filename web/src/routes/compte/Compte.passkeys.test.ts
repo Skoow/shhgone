@@ -7,7 +7,7 @@
 // est remplacé par un double.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
-import { appareil, noterCle, bouton, demonter, monter, presser, saisir } from "./pages.test-helper";
+import { appareil, noterCle, bouton, demonter, monter, presser, saisir, section } from "./pages.test-helper";
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
 const CLE = "AB12-CD34-EF56-GH78-JK90-MN12-PQ3";
@@ -26,6 +26,7 @@ const C = vi.hoisted(() => ({
   enregistrerNouvelleCle: vi.fn(),
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
+  deconnecterAppareil: vi.fn(),
   exporterDonnees: vi.fn(),
   partagesASupprimer: vi.fn(),
   supprimerTout: vi.fn(),
@@ -73,12 +74,15 @@ afterEach(() => {
 describe("paramètres", () => {
   it("sections : Appareils et passkeys (une seule section, connexions ouvertes dedans) et Clé de récupération ; plus d'adresse, de mot de passe ni de double authentification", async () => {
     await monter(Compte);
-    const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(titres).toContain("Appareils et passkeys");
-    expect(titres).not.toContain("Appareils");
-    expect(titres).not.toContain("Passkeys");
+    // Menu (4 décembre) : une section à la fois.
+    const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
+    expect(menu).toContain("Appareils et passkeys");
+    expect(menu).not.toContain("Appareils");
+    expect(menu).not.toContain("Passkeys");
+    await section("sec-passkeys");
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Appareils et passkeys"]);
     expect(document.querySelector("#sec-passkeys")!.closest("section")!.querySelector("[data-connexions]")).not.toBeNull();
-    expect(titres).toContain("Clé de récupération");
+    expect(menu).toContain("Clé de récupération");
     expect(texte()).not.toMatch(/Adresse e-mail|Mot de passe|Double authentification/);
     expect(C.preparerReauth).toHaveBeenCalled(); // geste de confirmation sans requête avant
   });
@@ -93,6 +97,7 @@ describe("paramètres", () => {
 
   it("passkeys : libellé, mois, « liée à cet appareil », « ouvre vos données », « Utilisée ici » (badge neutre)", async () => {
     await monter(Compte);
+    await section("sec-passkeys");
     expect(texte()).toContain("iPhoneUtilisée ici");
     expect(texte()).not.toContain("Cette passkey");
     expect(texte()).toContain("Ajoutée en novembre 2026 · ouvre vos données");
@@ -103,6 +108,7 @@ describe("paramètres", () => {
   it("une seule passkey : « Retirer » désactivé, la raison à côté ; toutes liées à un appareil : bandeau", async () => {
     C.listePasskeys.mockResolvedValue([PK({ synchronisable: false })]);
     await monter(Compte);
+    await section("sec-passkeys");
     expect(() => bouton("Retirer iPhone")).toThrow();
     const r = document.querySelector<HTMLButtonElement>("[data-retirer-seule]")!;
     expect(r.disabled).toBe(true);
@@ -113,6 +119,7 @@ describe("paramètres", () => {
   it("ajouter : « Ajouter une passkey », nom, « Créer la passkey » ; session plus récente : confirmation par passkey d'abord", async () => {
     C.preparerAjout.mockResolvedValueOnce("recent");
     await monter(Compte);
+    await section("sec-passkeys");
     await presser("Ajouter une passkey");
     expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
     await presser("Confirmer avec une passkey");
@@ -126,6 +133,7 @@ describe("paramètres", () => {
   it("retirer : confirmation sur place ; session plus récente : geste de passkey puis retrait ; gestionnaire sans l'API : le dire", async () => {
     C.retirerPasskey.mockRejectedValueOnce(new CompteError(403, "recent")).mockResolvedValueOnce(false);
     await monter(Compte);
+    await section("sec-passkeys");
     await presser("Retirer Passkey sans nom");
     expect(texte()).toContain("Retirer cette passkey ? Elle ne pourra plus ouvrir ce compte.");
     const oui = [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Retirer").at(-1)!;
@@ -150,9 +158,25 @@ describe("paramètres", () => {
     expect(texte()).toContain("Nouvelle clé enregistrée. L'ancienne ne sert plus.");
   });
 
+  it("appareil : « Déconnecter » sans passkey (4 décembre) ; la ligne part, aucune autre case", async () => {
+    C.appareils.mockResolvedValueOnce([
+      { sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true },
+      { sid: "s2", nom: "iPad", ajoutee: "2026-11", courante: false },
+    ]).mockResolvedValue([{ sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true }]);
+    C.deconnecterAppareil.mockResolvedValue(undefined);
+    await monter(Compte);
+    await section("sec-passkeys");
+    await presser("Déconnecter iPad");
+    expect(C.deconnecterAppareil).toHaveBeenCalledWith("s2");
+    expect(C.confirmerParPasskey).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-reauth-devices]")).toBeNull();
+    expect(texte()).not.toContain("iPad");
+  });
+
   it("clé locale : dit dans « Passkeys » et sous « Se déconnecter »", async () => {
     account.cleLocale = true;
     await monter(Compte);
+    await section("sec-passkeys");
     expect(texte()).toContain("vos données s'ouvrent grâce à une clé gardée ici");
     expect(texte()).toContain("Se déconnecter efface cette clé");
   });
@@ -259,6 +283,7 @@ describe("passkeys sur ordinateur", () => {
   it("« Ajouter mon téléphone » : nom proposé « Téléphone », QR expliqué, parcours hybride ; sans PRF : message honnête", async () => {
     C.ajouterPasskey.mockResolvedValue("sans_prf");
     await monter(Compte);
+    await section("sec-passkeys");
     await presser("Ajouter mon téléphone");
     expect(texte()).toContain("Utilisez votre téléphone");
     expect(texte()).toContain("Bluetooth activé sur les deux appareils");
@@ -270,6 +295,7 @@ describe("passkeys sur ordinateur", () => {
 
   it("D42-59 : plus d'ajout « sur cet ordinateur » ; « Ajouter mon téléphone » est le seul ajout proposé", async () => {
     await monter(Compte);
+    await section("sec-passkeys");
     expect(() => bouton("Ajouter une passkey sur cet ordinateur")).toThrow();
     expect(() => bouton("Ajouter une passkey")).toThrow();
     expect(bouton("Ajouter mon téléphone")).toBeTruthy();

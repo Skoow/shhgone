@@ -95,8 +95,7 @@ export const GLYPHS = {
   "messages-square": [{ d: "M14.5 9.5a2 2 0 0 1-2 2h-6L3.5 14.5v-9a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z" }, { d: "M17.5 8.5h1a2 2 0 0 1 2 2v10l-3-3h-6a2 2 0 0 1-2-2v-1" }],
   "chevron-right": [{ d: "M9.5 6l6 6-6 6" }],
   "send": [{ d: "M20.5 3.5l-10 10M20.5 3.5l-6 17-4-7-7-4z" }],
-  // En-tête du salon sur téléphone : son coupé, fichiers, participants.
-  "volume-x": [{ d: "M4.5 9.5h3l4.5-4v13l-4.5-4h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z" }, { d: "M16 9.5l5 5M21 9.5l-5 5" }],
+  // En-tête du salon sur téléphone : fichiers, participants.
   "folder": [{ d: "M3.5 7a2 2 0 0 1 2-2h3.6a1.5 1.5 0 0 1 1.2.6L11.5 7.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" }],
   // Sélecteur d'émojis de la saisie du salon.
   "smile": [RING, { d: "M8.6 14.2a4.2 4.2 0 0 0 6.8 0" }, { c: [9.2, 10, 1.15], dot: true }, { c: [14.8, 10, 1.15], dot: true }],
@@ -105,6 +104,9 @@ export const GLYPHS = {
   // Appel : ajouter un participant (D42-67).
   "user-plus": [{ c: [9.5, 8.5, 3.5] }, { d: "M3 20a6.5 6.5 0 0 1 13 0" }, { d: "M19 8v6M16 11h6" }],
   "users": [{ c: [9, 8.5, 3.25] }, { d: "M3 19.5a6 6 0 0 1 12 0" }, { d: "M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.5 13.9a6 6 0 0 1 3.5 5.6" }],
+  // Menu « ⋮ » du salon (5 décembre) : notifications du salon, coupées ou non.
+  "bell": [{ d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" }, { d: "M10 20.5a2.2 2.2 0 0 0 4 0" }],
+  "bell-off": [{ d: "M8.4 5.6A6 6 0 0 1 18 11v4M6 11v5.5l-1.5 2h13" }, { d: "M10 20.5a2.2 2.2 0 0 0 4 0" }, { d: "M3.5 3.5l17 17" }],
   // Menu d'un message du salon : bouton « ⋮ » et « Répondre ».
   "ellipsis-vertical": [{ c: [12, 6, 1.4], dot: true }, { c: [12, 12, 1.4], dot: true }, { c: [12, 18, 1.4], dot: true }],
   "reply": [{ d: "M9.5 6.5L4.5 11.5l5 5" }, { d: "M4.5 11.5h9.5a5.5 5.5 0 0 1 5.5 5.5v1.5" }],

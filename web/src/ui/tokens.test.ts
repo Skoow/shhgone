@@ -454,13 +454,15 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     // Appels du salon.
     "phone", "phone-off", "user-plus", "maximize", "video", "video-off", "mic-off",
     // En-tête du salon sur téléphone.
-    "volume-x", "folder", "users",
+    "folder", "users",
     // Saisie du salon (sélecteur d'émojis).
     "smile",
     // Menu d'un message du salon.
     "ellipsis-vertical", "reply",
     // Salons : admin (D42-69), Face ID du verrou (D42-70).
     "crown", "scan-face",
+    // Menu « ⋮ » du salon : notifications (5 décembre).
+    "bell", "bell-off",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");

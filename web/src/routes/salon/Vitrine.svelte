@@ -8,7 +8,7 @@
   // arrêtée sous mouvement réduit.
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatBytes, formatClock, formatDuration } from "../../i18n/format";
-  import { FileArchive, FileText, Folder, Hourglass, Mic, Paperclip, Pause, Phone, SlidersHorizontal, Smile, Users, Video, Volume } from "../../ui/Icon";
+  import { EllipsisVertical, FileArchive, FileText, Hourglass, Mic, Paperclip, Pause, Phone, Smile, Users, Video } from "../../ui/Icon";
   // Photos de profil : portraits illustrés, fictifs, fichiers du dépôt (assets/ à empreinte,
   // même origine) ; aucun service externe, aucune personne réelle.
   import photoCamille from "../../assets/salon/avatar-camille.svg";
@@ -65,10 +65,9 @@
           <span class="ic"><Phone size={20} /></span>
           <span class="ic"><Video size={20} /></span>
         </span>
-        <span class="ic secondaire"><Volume size={20} /></span>
-        <span class="ic secondaire"><Folder size={20} /></span>
+        <!-- Comme le vrai salon (5 décembre) : options dans le menu « ⋮ ». -->
         <span class="ic large"><Users size={20} /></span>
-        <span class="ic"><SlidersHorizontal size={20} /></span>
+        <span class="ic"><EllipsisVertical size={20} /></span>
       </div>
     </div>
 
@@ -898,8 +897,7 @@
       --gout: 36px;
       --marge: 10px;
     }
-    /* Téléphone : photos seules dans la ligne des participants ; boutons secondaires masqués,
-       comme la place le demande ; une vignette plus petite. */
+    /* Téléphone : photos seules dans la ligne des participants ; une vignette plus petite. */
     .img {
       width: 150px;
     }
@@ -913,8 +911,7 @@
       max-height: 330px;
     }
     .pp:nth-child(3),
-    .libres,
-    .secondaire {
+    .libres {
       display: none;
     }
     .long {

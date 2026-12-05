@@ -20,8 +20,6 @@
   import { followLink, href } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
-  import { formatBytes, formatDuration } from "../../i18n/format";
-  import { CONTENT_MAX, MAX_OPENS, PAID, TTL_MAX_HOURS } from "../../limits";
   import { texteGo } from "../../paiement/go";
 
   type Props = { etat: EtatServeur | null; erreur?: string; onretry?: () => void };
@@ -66,47 +64,28 @@
 
   const tier = $derived<"free" | "plus" | "pro">(offre ? offre.offre : "free");
   const nomOffre = $derived(tier === "free" ? t("account.card.free") : t(`paid.badge.${tier}`));
-  /** Ce que l'offre donne, en une ligne : taille, durée, ouvertures. */
-  const donne = $derived.by(() => {
-    const lang = getLang();
-    if (tier === "free") return `${formatBytes(CONTENT_MAX, lang)} · ${formatDuration(TTL_MAX_HOURS * 3600, lang)} · ${t("options.opens.count", { n: MAX_OPENS })}`;
-    const o = PAID[tier];
-    return `${t("offers.cmp.perPeriod", { n: o.goMois })} · ${formatBytes(o.bytes, lang)} · ${t("paid.days", { n: Math.max(...o.ttlDays) })} · ${t("options.opens.count", { n: MAX_OPENS })}`;
-  });
-
-  /** « 2026-11-14 » → « 14 novembre 2026 » (toujours avec l'année). */
-  function jourAvecAnnee(iso: string): string {
-    const d = new Date(`${iso}T00:00:00Z`);
-    return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
-  }
 </script>
 
 <div class="pile" aria-busy={etat === null && !erreur ? "true" : undefined} data-carte-compte>
-<!-- Votre offre : coffre privé et appareil (lecture locale), jamais au serveur ; toujours montrée. -->
+<!-- Votre offre : coffre privé et appareil (lecture locale), jamais au serveur ; toujours montrée.
+     4 décembre : nom, date de fin et Go restants seulement ; ce que l'offre donne est dit une fois,
+     dans les pastilles de « Mes capacités » ; « Membre depuis » est sous le pseudo. -->
 <section class={["vo", tier]} aria-labelledby="vo-titre" data-votre-offre={tier}>
   <p class="vo-lbl" id="vo-titre">{t("account.offer.title")}</p>
   <p class="vo-nom" data-carte-offre={offre ? offre.offre : "gratuit"}>{nomOffre}</p>
   {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
-  <p class="vo-donne">{donne}</p>
   {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: texteGo(go.reste), date: jusqua(go.recharge) })}</p>{/if}
-  <p class="vo-donne">{tier === "free" ? t("account.offer.calls.no") : t("account.offer.calls.yes")}</p>
   {#if tier === "free" || (tier === "plus" && !offre?.offert)}
     <a class="vo-btn" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-voir-offres>{tier === "free" ? t("account.offers") : t("account.offer.change")}</a>
   {/if}
 </section>
-<div class="carte">
-  <p class="titre">{t("account.card.title")}</p>
-  {#if etat}
-    <p>{t("account.card.since", { date: jourAvecAnnee(etat.creeLe) })}</p>
-    <p class="val" data-carte-salons>{t("account.card.salons", { n: etat.limites.salons, places: etat.limites.places })}</p>
-  {:else if erreur}
+{#if !etat && erreur}
+  <!-- État du compte (GET /api/account) pas lu : l'erreur est dite ici, avec « Réessayer ». -->
+  <div class="carte">
     <p class="err" role="alert" data-carte-erreur>{erreur}</p>
     {#if onretry}<div><Button variant="secondary" dense onpress={onretry}>{t("account.card.retry")}</Button></div>{/if}
-  {:else}
-    <p class="sq" aria-hidden="true"></p>
-    <p class="sq court" aria-hidden="true"></p>
-  {/if}
-</div>
+  </div>
+{/if}
 </div>
 
 <style>
@@ -196,24 +175,8 @@
   p {
     margin: 0;
   }
-  .titre {
-    font-weight: 600;
-  }
-  .val {
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-  }
   .err {
     color: var(--danger);
     font-size: var(--fs-small);
-  }
-  .sq {
-    height: 1em;
-    border-radius: 6px;
-    background: var(--surface-2);
-  }
-  .sq.court {
-    width: 60%;
   }
 </style>

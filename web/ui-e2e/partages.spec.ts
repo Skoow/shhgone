@@ -116,8 +116,9 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
   await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Ceux que vous recevez ne sont gardés qu'avec un compte.");
-  await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
-  await expect(page.locator("[data-shares-empty=salon]")).toHaveCount(0);
+  // Sans compte, liste vide : la seule carte « Partages, avec un compte » (point 10, 4 décembre).
+  await expect(page.locator("[data-shares-session]")).toBeVisible();
+  await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   // Plus de phrase du bas sur la liste et le compte (3 décembre).
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
@@ -187,7 +188,11 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await page.goto(shh.origin + "/rooms");
   await expect(titre(page, "Salons")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await expect(page.locator("[data-rooms-signin]")).toContainText("Connectez-vous pour retrouver vos salons");
+  await expect(page.locator("[data-rooms-signin]")).toContainText("Avec un compte, vous retrouvez vos salons");
+  // Points 10 et 11 (4 décembre) : la carte n'a plus de bouton ; « Créer un compte » et « Nouveau
+  // salon » sont dans la zone du titre, « Se connecter » en haut à droite.
+  await expect(page.locator("[data-rooms-signin] a")).toHaveCount(0);
+  await expect(page.locator("[data-signup-tete]")).toHaveAttribute("href", "/account/sign-up");
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-vide", isMobile);
 });
@@ -267,7 +272,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   // fin est connue sur l'appareil tout de suite, jamais « date de fin inconnue ».
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
-  await page.locator("#sec-profil").scrollIntoViewIfNeeded();
+  await page.locator("[data-profil]").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await bouton(page, "Supprimer le compte").click();
   // Deux étapes (D42-65) : un seul écran dit tout, puis « Confirmer la suppression de mon compte ».
@@ -305,7 +310,9 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await page.reload();
-  await expect(page.locator("[data-shares-empty=envoi]")).toBeVisible();
+  // Liste vide sans compte : la seule carte « Partages, avec un compte » (pas deux cartes).
+  await expect(page.locator("[data-shares-session]")).toBeVisible();
+  await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   await page.goto(shh.origin + "/rooms");
   await expect(page.locator("[data-rooms-signin]")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);

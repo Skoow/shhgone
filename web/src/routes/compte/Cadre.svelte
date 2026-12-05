@@ -122,6 +122,11 @@
     text-align: center;
     text-wrap: balance;
   }
+  /* Carte (4 décembre) : titre sur une ligne (« Compte supprimé. » se coupait en deux). */
+  .carte .titre {
+    font-size: clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem);
+    letter-spacing: -0.02em;
+  }
   .titre:focus {
     outline: none;
   }

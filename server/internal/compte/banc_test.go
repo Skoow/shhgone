@@ -197,7 +197,8 @@ func unhex(t *testing.T, s string) []byte {
 	return b
 }
 
-// Audit du 29 novembre : fermer d'autres sessions exige une session récente ; une nouvelle clé de
+// Audit du 29 novembre : fermer toutes les autres sessions exige une session récente (une seule :
+// plus depuis le 5 décembre) ; une nouvelle clé de
 // récupération ferme les sessions ouvertes par l'ancienne ; retirer une passkey ferme les
 // sessions qu'elle a ouvertes (sauf la courante).
 func TestSessionsAuditDu29(t *testing.T) {
@@ -212,9 +213,13 @@ func TestSessionsAuditDu29(t *testing.T) {
 	if err := b.s.FermerAutres(c); !errors.Is(err, ErrRecent) {
 		t.Fatal("fermer les autres sans session récente :", err)
 	}
+	// Une seule autre session : permis sans session récente (5 décembre) ; plus ouverte ensuite.
 	c2 := b.session(t, o2.Jeton)
-	if err := b.s.FermerSession(c, c2.Sid); !errors.Is(err, ErrRecent) {
-		t.Fatal("fermer une autre session sans session récente :", err)
+	if err := b.s.FermerSession(c, c2.Sid); err != nil {
+		t.Fatal("fermer une autre session :", err)
+	}
+	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
+		t.Fatal("session fermée encore ouverte :", err)
 	}
 	// Session ouverte par la clé de récupération, puis nouvelle clé depuis une autre session.
 	var recup [32]byte

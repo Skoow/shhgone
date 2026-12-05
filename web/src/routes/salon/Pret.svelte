@@ -8,7 +8,7 @@
   import { href } from "../../app/router.svelte";
   import { garderPartage } from "../../storage/partages.svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
-  import { formatDuration } from "../../i18n/format";
+  import { formatClock, formatDuration } from "../../i18n/format";
   import { vue, versExplication } from "../../salon/salon.svelte";
   import Cadre from "../compte/Cadre.svelte";
   import CopyField from "../../ui/CopyField.svelte";
@@ -29,14 +29,18 @@
 </script>
 
 {#if vue.pret}
-  <Cadre titre={t("salon.ready.title")} sous={t("salon.ready.sub", { duree: formatDuration(reste, getLang(), { coarse: true }) })}>
-    <p class="note" data-places>{t("salon.places.max", { n: vue.places })}</p>
+  <!-- Point 18 (4 décembre) : plus de ligne des places ; l'heure de fin et le temps restant, et
+       pourquoi il est un peu plus court que la durée choisie (fin arrondie au quart d'heure
+       inférieur par le serveur, D42-63 : un salon ne vit jamais plus que la durée choisie).
+       Point 17 : le lien, le mot de passe, puis le QR code (lien seul) dessous. -->
+  <Cadre titre={t("salon.ready.title")} sous={t("salon.ready.sub")}>
+    <p class="note" data-fin>{t("salon.ready.fin", { heure: formatClock(vue.finMs, getLang()), duree: formatDuration(reste, getLang(), { coarse: true }) })}</p>
     <CopyField label={t("salon.ready.link")} value={vue.pret.lien} />
-    <div class="qr"><QrCode text={vue.pret.lien} label={t("salon.ready.link")} /></div>
     <div class="mdp">
       <CopyField label={t("salon.ready.password")} value={vue.pret.mdp} whole />
       <p class="note">{t("salon.ready.password.hint")}</p>
     </div>
+    <div class="qr"><QrCode text={vue.pret.lien} label={t("salon.ready.qr")} /></div>
     {#if garde === "non"}
       <div class="gestion" data-manage>
         <CopyField label={t("salon.ready.manage")} value={vue.pret.gestion} />

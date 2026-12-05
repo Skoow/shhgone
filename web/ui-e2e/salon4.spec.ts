@@ -41,6 +41,11 @@ test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile,
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Option du menu « ⋮ » de l'en-tête du salon (5 décembre) : ouvre le menu, puis l'option. */
+const option = async (page: Page, name: string) => {
+  await page.locator("[data-salon-options]").click();
+  await page.locator("#salon-options").getByRole("button", { name, exact: true }).click();
+};
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
@@ -252,11 +257,11 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await saisie(pageB).fill("");
 
     // Paramètres du salon (ordinateur, téléphone).
-    await bouton(page, "Paramètres du salon").click();
+    await option(page, "Paramètres du salon");
     await expect(page.getByRole("dialog", { name: "Paramètres du salon" })).toBeVisible();
     await photo(page, "parametres-pc");
     await page.keyboard.press("Escape");
-    await bouton(pageB, "Paramètres du salon").click();
+    await option(pageB, "Paramètres du salon");
     await expect(pageB.getByRole("dialog", { name: "Paramètres du salon" })).toBeVisible();
     await photo(pageB, "parametres-tel");
     await pageB.keyboard.press("Escape");

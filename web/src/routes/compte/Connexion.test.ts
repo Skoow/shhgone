@@ -70,7 +70,28 @@ describe("connexion par passkey", () => {
     expect(texte()).not.toMatch(/Mot de passe|Adresse e-mail/);
     await presser("Se connecter avec une passkey");
     expect(C.seConnecter).toHaveBeenCalledWith("defaut", expect.any(Function));
-    expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
+  });
+
+  it("connexion réussie (4 décembre) : coche, puis retour à la page d'avant en 1,5 s ; déjà connecté : redirection directe", async () => {
+    const { navigate } = await import("../../app/router.svelte");
+    navigate("/shares");
+    navigate("/account/sign-in");
+    await monter(Connexion);
+    expect(texte()).not.toContain("Continuer");
+    await presser("Se connecter avec une passkey");
+    expect(document.querySelector("[data-coche]")).not.toBeNull();
+    expect(document.querySelector("[data-scene]")).toBeNull(); // plus le panneau « Un compte sans e-mail… »
+    expect(location.pathname).toBe("/account/sign-in");
+    await new Promise((r) => setTimeout(r, 1600));
+    expect(location.pathname).toBe("/shares");
+    demonter();
+    // Déjà connecté en ouvrant la page : aucune carte, redirection tout de suite.
+    navigate("/account/sign-in");
+    await monter(Connexion);
+    await attendre();
+    expect(location.pathname).toBe("/shares");
+    expect(document.querySelector("[data-coche]")).toBeNull();
   });
 
   it("feuille annulée : aucun message ; passkey inconnue : message", async () => {
@@ -118,7 +139,7 @@ describe("connexion par passkey", () => {
     expect(erreurDe("Clé de récupération")).toBe("Cette clé ouvre un autre compte que celui de la passkey.");
     await presser("Ouvrir");
     expect(C.ouvrirAvecCle).toHaveBeenLastCalledWith("abcd", expect.any(Function));
-    expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
   });
 
   it("page quittée pendant que la clé est demandée : la session de la passkey est fermée ; sinon rien", async () => {
@@ -262,7 +283,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     await presser("Se connecter avec une passkey");
     expect(PV.obtenirPreuve).toHaveBeenCalledTimes(1);
     expect(texte()).not.toContain("Vérification en cours");
-    expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
   });
 
   it("calcul pas fini après la cérémonie : « Vérification en cours… » (annoncé), puis plus rien", async () => {
@@ -287,7 +308,7 @@ describe("preuve anti-robot (connexion, clé de récupération)", () => {
     await fin;
     await attendre();
     expect(texte()).not.toContain("Vérification en cours");
-    expect(texte()).toContain("Vous êtes connecté sur cet appareil.");
+    expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
   });
 
   it("récupération : preuve calculée à l'ouverture, passée à ouvrirAvecCle ; calcul impossible : message", async () => {

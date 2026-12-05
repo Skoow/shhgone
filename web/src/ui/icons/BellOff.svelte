@@ -4,4 +4,4 @@
   let props: IconProps = $props();
 </script>
 
-<Glyph {...props} name="volume-x" />
+<Glyph {...props} name="bell-off" />

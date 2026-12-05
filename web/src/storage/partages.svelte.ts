@@ -457,6 +457,22 @@ export async function retourPour(invitation: string, now = Date.now()): Promise<
   return l.find((p) => estSalon(p) && p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f) ?? null;
 }
 
+/**
+ * Lien de gestion gardé pour cette invitation (point 20, 4 décembre) : le créateur qui ouvre son
+ * propre lien d'invitation sur cet appareil (sans retour gardé : pas encore entré, ou liste
+ * verrouillée) reprend sa place de créateur au lieu d'entrer une seconde fois. Rien n'est envoyé
+ * au serveur de plus que ce que le lien de gestion collé envoie déjà (J_gestion). null : aucun.
+ */
+export async function gestionPour(invitation: string, now = Date.now()): Promise<string | null> {
+  const f = fragmentInvitation(invitation);
+  if (!f) return null;
+  const s = await lireSansCreer();
+  if (!s || s === "absent" || mesPartages.mode !== "compte") return null;
+  const l = await s.liste().catch(() => [] as Partage[]);
+  const p = l.find((q) => q.sorte === "salon" && q.gestion !== "" && estActif(q, now) && fragmentInvitation(q.invitation) === f);
+  return p ? p.gestion.slice(p.gestion.lastIndexOf("#")) : null;
+}
+
 /** Verrou mis ou retiré (D42-70) : toutes les entrées des salons sont réécrites (scellées ou en clair). */
 export async function reecrireSalons(): Promise<void> {
   const s = await lireSansCreer();

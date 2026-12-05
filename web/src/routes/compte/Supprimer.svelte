@@ -95,7 +95,13 @@
     }
     progres = null;
     announce(t("account.delete.done"));
+    // 4 décembre : retour à l'accueil, après le temps de lire la phrase sur la passkey à
+    // supprimer du gestionnaire (« Retour à l'accueil » y mène tout de suite).
+    vers = setTimeout(() => navigate("/", { replace: true }), ACCUEIL_MS);
   }
+  const ACCUEIL_MS = 8000;
+  let vers: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(vers));
   function montrer(e: unknown) {
     if (annulee(e)) return;
     global = erreur(e, "parametres").texte;

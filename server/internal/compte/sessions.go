@@ -308,13 +308,12 @@ func (s *Service) Sessions(c Courante) ([]SessionVue, error) {
 	return out, rows.Err()
 }
 
-// FermerSession : ferme la session sid du même compte ; inconnue : ErrEtape (not_found). Une
-// AUTRE session que la courante exige une session récente (audit du 29 novembre) : un jeton
-// de session volé ne peut pas déloger en boucle les appareils de la personne.
+// FermerSession : ferme la session sid du même compte ; inconnue : ErrEtape (not_found). Sans
+// session récente depuis le 5 décembre (demande du propriétaire du 4 décembre : « Déconnecter »
+// un appareil retire un accès, sans passkey). Un jeton volé peut alors fermer les appareils de
+// la personne un à un, mais pas l'inverse indéfiniment : reconnectée par sa passkey (session
+// récente), elle ferme d'un coup toutes les autres (FermerAutres, qui l'exige toujours).
 func (s *Service) FermerSession(c Courante, sid [16]byte) error {
-	if sid != c.Sid && !c.Recente {
-		return ErrRecent
-	}
 	r, err := s.db.Exec(`DELETE FROM sessions WHERE h=? AND sid=?`, c.H[:], sid[:])
 	if err != nil {
 		return err
@@ -325,8 +324,8 @@ func (s *Service) FermerSession(c Courante, sid [16]byte) error {
 	return nil
 }
 
-// FermerAutres : toutes les sessions du compte sauf la courante ; session récente exigée
-// (même raison que FermerSession).
+// FermerAutres : toutes les sessions du compte sauf la courante ; session récente exigée (audit
+// du 29 novembre) : un jeton de session volé ne peut pas déloger d'un coup tous les appareils.
 func (s *Service) FermerAutres(c Courante) error {
 	if !c.Recente {
 		return ErrRecent

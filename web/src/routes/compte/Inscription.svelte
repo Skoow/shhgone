@@ -23,7 +23,7 @@
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
-  import { apresConnexion, avecSuite, followLink, href, navigate, suite } from "../../app/router.svelte";
+  import { apresConnexion, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -260,7 +260,7 @@
         {#if tel === "sans_prf"}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
       {/if}
       <div class="actions">
-        <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apresConnexion(apres, "/"))}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
+        <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apresConnexion(apres, pagePrecedente() ?? "/"), { replace: true })}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
       </div>
     </Cadre>
   </div>

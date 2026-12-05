@@ -8,7 +8,7 @@
 // est remplacé par un double.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
-import { attendre, bouton, demonter, erreurDe, monter, presser, saisir } from "./pages.test-helper";
+import { attendre, bouton, demonter, erreurDe, monter, presser, saisir, section } from "./pages.test-helper";
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
 const CLE = "AB12-CD34-EF56-GH78-JK90-MN12-PQ3";
@@ -92,15 +92,21 @@ describe("page Compte : une seule page, sans doublon", () => {
   it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; « Se déconnecter » une seule fois ; ni export, ni « Garder les liens »", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
-    const titres = [...document.querySelectorAll("h2")].map((h) => h.textContent);
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
     // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
-    expect(titres).toEqual(["Profil", "Mes capacités", "Code d'accès", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    // 4 décembre : le profil en tête de page ; le menu ouvre une section à la fois.
+    const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
+    expect(menu).toEqual(["Mes capacités", "Code d'accès", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Mes capacités"]);
+    expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Mes capacités");
+    // Offre dite une fois (carte « Votre compte »).
+    expect(texte().match(/Voir les offres/g)).toHaveLength(1);
+    await section("sec-recovery");
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Clé de récupération"]);
+    expect(document.activeElement!.id).toBe("sec-recovery");
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
-    // Offre dite une fois (carte « Votre compte »).
-    expect(texte().match(/Voir les offres/g)).toHaveLength(1);
   });
 
   it("« Se déconnecter » : session fermée, puis la page de connexion", async () => {
@@ -117,11 +123,11 @@ describe("page Compte : une seule page, sans doublon", () => {
 // pas : l'erreur partait dans un bandeau en haut de page. Elle est dite dans la carte, avec
 // « Réessayer » ; une requête sans réponse échoue au bout de 15 s.
 describe("carte « Votre compte »", () => {
-  it("réponse : date, palier, offre ; plus de squelette", async () => {
+  it("réponse : date (sous le pseudo, 4 décembre), offre ; plus de squelette", async () => {
     await monter(Compte);
     const carte = document.querySelector("[data-carte-compte]")!;
     expect(carte.getAttribute("aria-busy")).toBeNull();
-    expect(carte.textContent!.replace(/\s+/g, " ")).toContain("Membre depuis le 14 novembre 2026");
+    expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
     expect(carte.textContent).toContain("Gratuit");
   });
 
@@ -134,7 +140,8 @@ describe("carte « Votre compte »", () => {
     expect(carte().querySelector("[data-carte-erreur]")!.textContent!.length).toBeGreaterThan(0);
     await presser("Réessayer");
     expect(C.etatCompte).toHaveBeenCalledTimes(2);
-    expect(carte().textContent!.replace(/\s+/g, " ")).toContain("Membre depuis le 14 novembre 2026");
+    expect(carte().querySelector("[data-carte-erreur]")).toBeNull();
+    expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
   });
 
   it("aucune réponse : au bout de 15 s, l'erreur réseau au lieu d'un chargement sans fin", async () => {
@@ -152,10 +159,11 @@ describe("carte « Votre compte »", () => {
     }
   });
 
-  it("palier confirmé ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
+  it("limites des salons dites une fois (cadran, pastille, 4 décembre) ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
     C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 5, places: 10, heures: 24 } });
     await monter(Compte);
-    expect(document.querySelector("[data-carte-salons]")!.textContent).toBe("Salons\u202f: 5\u202fouverts à la fois, 10\u202fplaces.");
+    expect(document.querySelector("[data-carte-salons]")).toBeNull();
+    expect(document.querySelector('[data-cap="places"] [data-cap-val]')!.textContent).toBe("10");
     expect(texte()).not.toMatch(/banni|ne peut plus créer de salon/i);
   });
 });
@@ -174,9 +182,11 @@ describe("carte « Votre compte » : offre", () => {
     expect(offre()).toBe("Plus jusqu'au 26 décembre 2026");
     expect(document.querySelector("[data-carte-compte]")!.textContent).not.toContain("Gratuit");
     expect(document.querySelector("[data-carte-offre]")!.getAttribute("data-carte-offre")).toBe("plus");
-    // Encadré « Votre offre » (D42-65) : nom en grand, ce qu'elle donne ; Plus : « Changer d'offre ».
+    // Encadré « Votre offre » (D42-65) : nom en grand ; ce qu'elle donne est dit une fois, dans les
+    // pastilles (4 décembre) ; Plus : « Changer d'offre ».
     expect(document.querySelector("[data-votre-offre]")!.getAttribute("data-votre-offre")).toBe("plus");
-    expect(document.querySelector("[data-votre-offre]")!.textContent).toContain("Appels audio et vidéo sans limite");
+    expect(document.querySelector("[data-votre-offre]")!.textContent).not.toContain("Appels audio et vidéo");
+    expect(document.querySelector('[data-cap="appels"]')!.textContent).toContain("Sans limite");
     expect(texte().match(/Changer d'offre/g)).toHaveLength(1);
     expect(texte()).not.toContain("Voir les offres");
     // Paiement unique : ni renouvellement ni abonnement à l'écran, rien à arrêter.
@@ -284,8 +294,9 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await attendre();
     expect(centre("go")).toBe("—");
     expect(det("go")).toEqual(["Limite : 100 Go"]);
-    expect(meter("go")!.hasAttribute("aria-valuenow")).toBe(false);
-    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 100 Go.");
+    // Reste inconnu : pas de « meter » (aria-valuenow y serait obligatoire), une image nommée.
+    expect(meter("go")).toBeNull();
+    expect(cadran("go")!.querySelector('[role="img"]')!.getAttribute("aria-label")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 100 Go.");
     expect(cadran("go")!.getAttribute("data-niveau")).toBe("inconnu");
     expect(val("taille")).toBe("10 Go");
     demonter();
@@ -318,6 +329,7 @@ describe("Verrou", () => {
     i.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const activer = async (a = "2468", b = a) => {
+    if (!document.querySelector("[data-lock-settings]")) await section("sec-verrou"); // une section à la fois (4 décembre)
     sw(sec()).click();
     await attendre();
     champ("[data-lock-new]", a);
@@ -329,6 +341,7 @@ describe("Verrou", () => {
   it("désactivé : un interrupteur seul ; activé : code confirmé puis les trois pages, toutes protégées ; aucun texte explicatif", async () => {
     await monter(Compte);
     await attendre();
+    await section("sec-verrou");
     expect(sec().getAttribute("data-lock-settings")).toBe("inactif");
     expect(sw(sec()).getAttribute("aria-checked")).toBe("false");
     expect(sec().textContent!.replace(/\s+/g, " ").trim()).toBe("Code d'accès");
@@ -390,7 +403,7 @@ describe("Verrou", () => {
     await attendre();
     V.verrouiller();
     await attendre();
-    expect(texte()).toContain("Mes capacités");
+    expect(texte()).toContain("Code d'accès");
     expect(sec().querySelector("[data-lock-screen=reglage]")).not.toBeNull();
     expect(sec().querySelector("[data-lock-pages]")).toBeNull();
     // Retirer le verrou : le code d'abord.

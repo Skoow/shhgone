@@ -348,8 +348,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "qr",
         h: "QR code et partage en un geste",
         p: [
-          "« Partager » peut envoyer le lien et le mot de passe ensemble, et le QR code les contient tous les deux (sans mot de passe, le lien seul). Avec une seule ouverture (le réglage par défaut), personne d'autre ne pourra voir le contenu ensuite, et le destinataire verrait qu'il a déjà été ouvert.",
-          "Mais quelqu'un qui lit le message avant le destinataire peut l'ouvrir à sa place, et l'adresse du QR (lien et mot de passe) reste dans l'historique du navigateur qui l'ouvre. Pour plus de sûreté, envoyez le lien et le mot de passe par deux moyens différents.",
+          "« Partager » peut envoyer le lien et le mot de passe ensemble. Le QR code, lui, ne contient que le lien : le mot de passe se donne à part. Avec une seule ouverture (le réglage par défaut), personne d'autre ne pourra voir le contenu ensuite, et le destinataire verrait qu'il a déjà été ouvert.",
+          "Mais quelqu'un qui lit un message contenant les deux avant le destinataire peut l'ouvrir à sa place. Pour plus de sûreté, envoyez le lien et le mot de passe par deux moyens différents.",
         ],
       },
       {
@@ -844,8 +844,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "qr",
         h: "QR code and one-tap sharing",
         p: [
-          "“Share” can send the link and the password together, and the QR code holds both (without a password, the link alone). With a single open (the default), nobody else can see the content afterwards, and the recipient would see it had already been opened.",
-          "But someone who reads the message before the recipient can open it in their place, and the QR address (link and password) stays in the history of the browser that opens it. To be safer, send the link and the password through two different channels.",
+          "“Share” can send the link and the password together. The QR code holds the link only: the password is given separately. With a single open (the default), nobody else can see the content afterwards, and the recipient would see it had already been opened.",
+          "But someone who reads a message holding both before the recipient can open it in their place. To be safer, send the link and the password through two different channels.",
         ],
       },
       {

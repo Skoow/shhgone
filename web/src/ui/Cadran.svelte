@@ -44,21 +44,32 @@
 </script>
 
 <div class={["cadran", (petit || mini) && "petit", mini && "mini", niveau ?? "inconnu"]} data-cadran={id} data-niveau={niveau ?? "inconnu"}>
-  <div
-    class="disque"
-    role="meter"
-    aria-labelledby="{uid}-l"
-    aria-valuemin="0"
-    aria-valuemax={max}
-    aria-valuenow={reste === null ? undefined : Math.max(0, Math.min(reste, max))}
-    aria-valuetext={texte}
-  >
+  <!-- Reste inconnu : pas de « meter » (aria-valuenow y est obligatoire) ; une image nommée par la
+       phrase complète (« reste inconnu, limite … »). -->
+  {#if reste === null}
+    <div class="disque" role="img" aria-label={texte}>
+      {@render dessin()}
+    </div>
+  {:else}
+    <div
+      class="disque"
+      role="meter"
+      aria-labelledby="{uid}-l"
+      aria-valuemin="0"
+      aria-valuemax={max}
+      aria-valuenow={Math.max(0, Math.min(reste, max))}
+      aria-valuetext={texte}
+    >
+      {@render dessin()}
+    </div>
+  {/if}
+  {#snippet dessin()}
     <svg viewBox="0 0 120 106" aria-hidden="true" focusable="false">
       <path class="fond" d={ARC} pathLength="100" />
       {#if part > 0}<path class="arc" d={ARC} pathLength="100" stroke-dasharray="{part * 100} 100" />{/if}
     </svg>
     <p class="centre" aria-hidden="true"><b class="num" data-cadran-reste>{texteReste}</b>{#if unite && !petit && !mini}<span class="u">{unite}</span>{/if}</p>
-  </div>
+  {/snippet}
   <div class={["tx", mini && "sr-only"]}>
     <p class="lib" id="{uid}-l">{lib}</p>
     {#each details as d, i (i)}<p class="det num">{d}</p>{/each}

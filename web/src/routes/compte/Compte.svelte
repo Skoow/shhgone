@@ -16,16 +16,15 @@
   // Confidentialité (pseudo et photo toujours proposés dans les salons, « Rester connecté »
   // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
   import { tick, untrack } from "svelte";
-  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
+  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
   import { followLink, href, navigate } from "../../app/router.svelte";
-  import { t } from "../../i18n/i18n.svelte";
+  import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
   import IconButton from "../../ui/IconButton.svelte";
   import { Pencil } from "../../ui/Icon";
-  import { reducedMotion } from "../../ui/motion";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
@@ -136,20 +135,27 @@
     navigate("/account/sign-in");
   }
 
-  // Sommaire (ordinateur) : mêmes sections, même ordre ; le titre de la section reçoit le focus.
+  // Menu (4 décembre) : une section à la fois, comme une page à part ; le titre de la section
+  // reçoit le focus. Le profil (photo, pseudo, ancienneté) est toujours en haut de la page.
   const SOMMAIRE = [
-    ["sec-profil", "account.section.profile"],
     ["sec-capacites", "account.section.capacities"],
     ["sec-verrou", "verrou.titre"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
   ] as const;
-  function aller(id: string) {
-    const h = document.getElementById(id);
-    if (!h) return;
-    h.scrollIntoView?.({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
-    h.focus({ preventScroll: true });
+  type Onglet = (typeof SOMMAIRE)[number][0];
+  // Clé de récupération venant de servir (bandeau à lire) : sa section d'abord.
+  let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-capacites");
+  async function aller(id: Onglet) {
+    onglet = id;
+    await tick();
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }
+  /** « 2026-11-14 » → « 14 novembre 2026 » (toujours avec l'année). */
+  function jourAvecAnnee(iso: string): string {
+    const d = new Date(`${iso}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
   function versSupprimer() {
     vue = "supprimer";
@@ -167,67 +173,87 @@
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
+    <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
+         son crayon, l'ancienneté dessous. -->
+    <div class="entete" data-profil>
+      <AvatarPicker grand bind:photo initiale={actuel().trim()} onchange={photoChangee}>
+        {#if edition}
+          <form novalidate onsubmit={(e) => e.preventDefault()} data-pseudo-edition>
+            <PseudoField bind:value={pseudo} {verifier} error={errPseudo} bind:el onsaisie={() => ((errPseudo = undefined), (ok = ""))} />
+            <div class="actions">
+              <Button type="submit" variant="secondary" onpress={enregistrer}>{t("account.profile.save")}</Button>
+              <Button variant="ghost" onpress={fermerEdition}>{t("common.cancel")}</Button>
+            </div>
+          </form>
+        {:else}
+          <div class="pseudo-lu" data-pseudo-lu>
+            <span class="sr-only">{t("account.pseudo")}</span>
+            <span class="pl-val"><bdi>{actuel()}</bdi>
+              <IconButton label={t("account.pseudo.edit")} title={t("account.pseudo.edit")} bind:el={elCrayon} onpress={ouvrirEdition} data-pseudo-crayon><Pencil size={18} strokeWidth={1.9} /></IconButton>
+            </span>
+            {#if etat}<span class="depuis" data-membre-depuis>{t("account.card.since", { date: jourAvecAnnee(etat.creeLe) })}</span>{/if}
+          </div>
+        {/if}
+      </AvatarPicker>
+      {#if errPhoto}<p class="err" role="alert">{errPhoto}</p>{/if}
+      {#if ok}<p class="ok" role="status">{ok}</p>{/if}
+      <p class="note">
+        {t("account.profile.privacy")}
+        <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("account.profile.more")}</a>
+      </p>
+    </div>
+
     <div class="corps">
-      <!-- Ordinateur : sommaire collant à gauche (boutons : le « # » de l'adresse est réservé aux clés). -->
+      <!-- Menu : une section à la fois (boutons : le « # » de l'adresse est réservé aux clés). -->
       <nav class="sommaire" aria-label={t("info.toc")}>
         <ul>
           {#each SOMMAIRE as [id, cle] (id)}
-            <li><button type="button" onclick={() => aller(id)}>{t(cle)}</button></li>
+            <li><button type="button" aria-current={onglet === id ? "true" : undefined} onclick={() => void aller(id)} data-onglet={id}>{t(cle)}</button></li>
           {/each}
         </ul>
       </nav>
       <div class="secs">
-        <Section id="sec-profil" titre={t("account.section.profile")}>
-          <div class="profil">
-            <AvatarPicker grand bind:photo initiale={actuel().trim()} onchange={photoChangee} />
-            {#if errPhoto}<p class="err" role="alert">{errPhoto}</p>{/if}
-            {#if edition}
-              <form novalidate onsubmit={(e) => e.preventDefault()} data-pseudo-edition>
-                <PseudoField bind:value={pseudo} {verifier} error={errPseudo} bind:el onsaisie={() => ((errPseudo = undefined), (ok = ""))} />
-                <div class="actions">
-                  <Button type="submit" variant="secondary" onpress={enregistrer}>{t("account.profile.save")}</Button>
-                  <Button variant="ghost" onpress={fermerEdition}>{t("common.cancel")}</Button>
-                </div>
-              </form>
-            {:else}
-              <div class="pseudo-lu" data-pseudo-lu>
-                <span class="pl-lbl">{t("account.pseudo")}</span>
-                <span class="pl-val"><bdi>{actuel()}</bdi>
-                  <IconButton label={t("account.pseudo.edit")} title={t("account.pseudo.edit")} bind:el={elCrayon} onpress={ouvrirEdition} data-pseudo-crayon><Pencil size={18} strokeWidth={1.9} /></IconButton>
-                </span>
-              </div>
-            {/if}
-            {#if ok}<p class="ok" role="status">{ok}</p>{/if}
-          </div>
-          <CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} />
-          <p class="note">
-            {t("account.profile.privacy")}
-            <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("account.profile.more")}</a>
-          </p>
-        </Section>
-        <Capacites {etat} />
-        <VerrouReglage />
-        <Passkeys />
-        <Recuperation />
-        <Donnees />
-        <div class="fin">
-          <Button variant="secondary" onpress={deconnecter}>{t("account.logout")}</Button>
-          {#if account.cleLocale}<p class="raison" data-deconnexion-cle>{t("account.logout.localKey")}</p>{/if}
-          <Button variant="danger" onpress={versSupprimer}>{t("account.delete")}</Button>
-        </div>
+        {#if onglet === "sec-capacites"}
+          <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
+        {:else if onglet === "sec-verrou"}
+          <VerrouReglage />
+        {:else if onglet === "sec-passkeys"}
+          <Passkeys />
+        {:else if onglet === "sec-recovery"}
+          <Recuperation />
+        {:else}
+          <Donnees />
+        {/if}
+      </div>
+      <!-- Toujours visibles, quelle que soit la section : sous le menu (ordinateur), en bas (téléphone). -->
+      <div class="fin">
+        <Button variant="secondary" onpress={deconnecter}>{t("account.logout")}</Button>
+        {#if account.cleLocale}<p class="raison" data-deconnexion-cle>{t("account.logout.localKey")}</p>{/if}
+        <Button variant="danger" onpress={versSupprimer}>{t("account.delete")}</Button>
       </div>
     </div>
   </Cadre>
 {/if}
 
 <style>
+  .entete {
+    display: grid;
+    gap: var(--sp-2);
+    margin-block-end: var(--sp-5);
+    padding: var(--sp-5);
+    border-radius: var(--r-xl);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
   .secs {
     display: grid;
+    align-content: start;
     min-width: 0;
   }
-  .profil {
-    display: grid;
-    gap: var(--sp-4);
+  /* Le menu des sections défile de côté sur téléphone (overflow-x) : sans min-width: 0, sa
+     largeur d'une ligne élargissait toute la colonne de la page au-delà de l'écran. */
+  .corps,
+  .sommaire {
     min-width: 0;
   }
   form {
@@ -235,83 +261,127 @@
     gap: var(--sp-3);
     min-width: 0;
   }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
   .pseudo-lu {
     display: grid;
-    gap: var(--sp-1);
-  }
-  .pl-lbl {
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    font-weight: 600;
+    gap: 2px;
+    min-width: 0;
   }
   .pl-val {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-    font-size: 1.25rem;
-    font-weight: 650;
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
     overflow-wrap: anywhere;
+  }
+  .depuis {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .note {
+    margin: var(--sp-2) 0 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
   }
   .note .lien {
     display: inline;
     min-height: 0;
   }
-  /* Téléphone et tablette : une colonne, sans sommaire. Ordinateur : sommaire collant, sections
-     sur 46 rem au plus. */
-  .sommaire {
-    display: none;
+  .err,
+  .ok {
+    margin: 0;
+    font-size: var(--fs-small);
+  }
+  .err {
+    color: var(--danger);
+  }
+  .ok {
+    color: var(--accent);
+  }
+  /* Menu : en ligne qui défile (téléphone, tablette) ; colonne collante à gauche (ordinateur). */
+  .sommaire ul {
+    display: flex;
+    gap: var(--sp-1);
+    margin: 0 0 var(--sp-3);
+    padding: 0 0 var(--sp-1);
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sommaire button {
+    min-height: 40px;
+    padding: 0 var(--sp-3);
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-small);
+    font-weight: 560;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .sommaire button:hover {
+    background: rgb(255 255 255 / 0.05);
+    color: var(--text);
+  }
+  .sommaire button[aria-current="true"] {
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  .sommaire button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .fin {
+    display: grid;
+    gap: var(--sp-2);
+    margin-top: var(--sp-6);
+    padding-top: var(--sp-4);
+    border-top: 1px solid var(--hair);
   }
   @media (min-width: 1024px) {
     .corps {
       display: grid;
-      grid-template-columns: 13rem minmax(0, 46rem);
-      gap: var(--sp-7);
+      grid-template-columns: 14rem minmax(0, 46rem);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "menu secs" "fin secs";
+      column-gap: var(--sp-7);
       align-items: start;
     }
     .sommaire {
-      display: block;
-      position: sticky;
-      top: calc(64px + var(--sp-5));
+      grid-area: menu;
     }
+    .secs {
+      grid-area: secs;
+    }
+
     .sommaire ul {
       display: grid;
-      gap: var(--sp-1);
       margin: 0;
       padding: var(--sp-4) 0 0;
-      list-style: none;
+      overflow: visible;
     }
     .sommaire button {
       width: 100%;
-      min-height: 40px;
-      padding: 0 var(--sp-3);
-      border: 0;
-      border-radius: var(--r-md);
-      background: none;
-      color: var(--text-2);
-      font: inherit;
-      font-size: var(--fs-small);
-      font-weight: 560;
-      text-align: start;
-      cursor: pointer;
-      transition:
-        background-color var(--dur-fast) var(--ease-out),
-        color var(--dur-fast) var(--ease-out);
     }
-    .sommaire button:hover {
-      background: rgb(255 255 255 / 0.05);
-      color: var(--text);
+    .fin {
+      grid-area: fin;
+      margin-top: var(--sp-4);
     }
-    .sommaire button:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-  }
-  .fin {
-    display: grid;
-    gap: var(--sp-3);
-    padding-top: var(--sp-5);
-    border-top: 1px solid var(--hair);
   }
   .raison {
     margin: 0;

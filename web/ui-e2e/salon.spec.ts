@@ -31,6 +31,11 @@ test.skip(({ browserName }) => browserName !== "chromium", "salon.spec.ts : Chro
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Option du menu « ⋮ » de l'en-tête du salon (5 décembre) : ouvre le menu, puis l'option. */
+const option = async (page: Page, name: string) => {
+  await page.locator("[data-salon-options]").click();
+  await page.locator("#salon-options").getByRole("button", { name, exact: true }).click();
+};
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
@@ -110,10 +115,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // Compte avec son pseudo (choisi à l'inscription) : le salon le prend, sans champ (D42-63).
   await expect(page.locator("[data-pseudo-compte]")).toContainText(pseudoA);
   await expect(champ(page, "Pseudonyme pour ce salon")).toHaveCount(0);
-  // Trois lignes et « Comment ça marche » (page Sécurité, nouvel onglet) ; jamais plus que 24 h.
+  // Trois lignes courtes au-dessus du bouton, avec l'heure de fin ; plus de « Comment ça marche »
+  // (point 19, 4 décembre) ; jamais plus que 24 h.
   await expect(page.locator("[data-points-essentiels] li")).toHaveCount(3);
-  await expect(page.locator("[data-points-essentiels]")).not.toContainText(/24\s*h\s*0[1-9]/u);
-  await expect(page.locator("a[data-comment]")).toHaveAttribute("href", "/security");
+  await expect(page.locator("[data-points-essentiels]")).not.toContainText(/dans 24\s*h\s*0[1-9]/u);
+  await expect(page.locator("[data-points-essentiels]")).toContainText(/Tout s'efface à \d{1,2}\s*h\s*\d\d au plus tard/u);
+  await expect(page.locator("a[data-comment]")).toHaveCount(0);
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 
@@ -259,13 +266,13 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(page).getByText("message.txt", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(saisie(pageB)).toHaveValue("");
     // Silencieux (v3 §14.4) : 1 h, puis son réactivé.
-    await bouton(page, "Mettre en silencieux").click();
+    await option(page, "Couper les notifications");
     await bouton(page, "Pendant 1\u202fh").click();
-    await expect(bouton(page, "Réactiver le son")).toBeVisible();
-    await bouton(page, "Réactiver le son").click();
-    await expect(bouton(page, "Mettre en silencieux")).toBeVisible();
+    await expect(page.locator("[data-salon] .muet")).toBeVisible(); // cloche barrée sous le titre
+    await option(page, "Réactiver les notifications");
+    await expect(page.locator("[data-salon] .muet")).toHaveCount(0);
     // Écran « Fichiers » : les pièces, du plus récent au plus ancien.
-    await bouton(pageB, "Fichiers").click();
+    await option(pageB, "Fichiers");
     await expect(pageB.getByRole("dialog").getByText(nomDoc, { exact: true })).toBeVisible();
     await captureB("salon-fichiers");
     // Sélection multiple (v3 §14.3) : une archive .zip faite sur l'appareil, sans compression.
@@ -334,7 +341,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await captureB("salon-conversation-invite");
     expect(await axe(page)).toEqual([]);
     // Participants : en ligne, pseudonymes, « vous ».
-    if (!(await page.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await bouton(page, "Paramètres du salon").click();
+    if (!(await page.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(page, "Paramètres du salon");
     await expect(page.getByText(pseudoB, { exact: true }).last()).toBeVisible();
 
     // --- règle d'effacement, codes de vérification, destruction ----------------------------
@@ -344,7 +351,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await page.getByText(`Voir le code de ${pseudoA}`).click();
     const codeChezA = (await page.locator(".chiffres").first().textContent())!.trim();
     expect(codeChezA).toMatch(/^\d{5}( \d{5}){4}$/);
-    if (!(await pageB.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await bouton(pageB, "Paramètres du salon").click();
+    if (!(await pageB.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(pageB, "Paramètres du salon");
     await pageB.getByText(`Voir le code de ${pseudoA}`).click();
     await expect(pageB.locator(".chiffres").first()).toHaveText(codeChezA);
     await bouton(pageB, "J'ai comparé ce code").click();
@@ -357,7 +364,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(panneauB.getByRole("button", { name: "Signaler ce salon" })).toBeVisible();
     await expect(panneauB.getByRole("button", { name: "Quitter et signaler" })).toHaveCount(0);
     const panneauA = page.getByRole("dialog", { name: "Paramètres du salon" });
-    if (!(await panneauA.isVisible())) await bouton(page, "Paramètres du salon").click();
+    if (!(await panneauA.isVisible())) await option(page, "Paramètres du salon");
     await expect(panneauA.getByRole("button", { name: "Détruire le salon" })).toBeVisible();
     await expect(panneauA.getByRole("button", { name: "Signaler ce salon" })).toHaveCount(0);
     expect(erreursB).toEqual([]);
@@ -380,7 +387,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // --- Exclusion : B exclu, nouvelle invitation, C entre et lit ---------------
     // Participants : dans le panneau « Paramètres du salon » (souvent encore ouvert).
     const exclureB = page.getByRole("button", { name: `Exclure ${pseudoB}`, exact: true });
-    if (!(await exclureB.isVisible())) await bouton(page, "Paramètres du salon").click();
+    if (!(await exclureB.isVisible())) await option(page, "Paramètres du salon");
     await exclureB.click();
     await page.getByRole("button", { name: "Exclure", exact: true }).last().click(); // confirmation
     await expect(titre(pageB, "Fin du salon")).toBeVisible({ timeout: 30_000 });
@@ -431,7 +438,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageE, "Entrer dans le salon").click();
     await expect(fil(pageE)).toBeVisible();
     await expect(fil(page).getByText(`${pseudoE} a rejoint le salon`)).toBeVisible({ timeout: 60_000 });
-    if (!(await pageE.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await bouton(pageE, "Paramètres du salon").click();
+    if (!(await pageE.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(pageE, "Paramètres du salon");
     await pageE.getByText("Vous avez créé ce salon\u202f?").click();
     await expect(pageE.getByText("Vous êtes revenu sans votre lien de gestion\u202f: vous ne pouvez plus exclure ni changer l'invitation. Collez votre lien de gestion pour retrouver ces droits.")).toBeVisible();
     await expect(pageE.getByRole("button", { name: `Exclure ${pseudoC}`, exact: true })).toHaveCount(0);
@@ -452,7 +459,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(page.getByText("Pour détruire le salon, ouvrez votre lien de gestion", { exact: false })).toHaveCount(0);
     await capture(page, "salon-fin-deloge");
     expect(await axe(page)).toEqual([]);
-    if (!(await pageE.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await bouton(pageE, "Paramètres du salon").click();
+    if (!(await pageE.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(pageE, "Paramètres du salon");
     await expect(pageE.getByRole("button", { name: `Exclure ${pseudoC}`, exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(pageE.getByText("Vous avez créé ce salon\u202f?")).toHaveCount(0);
     if (await pageE.getByRole("dialog", { name: "Paramètres du salon" }).isVisible()) await pageE.keyboard.press("Escape");

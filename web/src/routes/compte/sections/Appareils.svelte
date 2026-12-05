@@ -2,10 +2,10 @@
   // Appareils connectés (conception compte §8.5, §21.15.4 point 5 ; monté seulement
   // avec __COMPTES__) : nom d'appareil déchiffré sur cet appareil (le serveur ne le voit jamais en
   // clair), mois d'ajout, « Cet appareil », « Reste connecté » ; ni adresse IP, ni lieu, ni heure.
-  // « Déconnecter » par ligne et « Déconnecter tous les autres appareils ». Fermer un AUTRE
-  // appareil exige une session récente (audit du 29 novembre) : sinon « Confirmer avec une
-  // passkey » (cérémonie chargée d'avance : aucune requête entre le geste et la passkey), puis
-  // le geste demandé repart. 2 décembre (D42-65) : plus une section à part, mais la partie
+  // « Déconnecter » par ligne : direct, sans passkey (demande du propriétaire du 4 décembre ; le
+  // serveur ne l'exige plus). « Déconnecter tous les autres appareils » exige une session récente
+  // (audit du 29 novembre) : sinon « Confirmer avec une passkey » (cérémonie chargée d'avance :
+  // aucune requête entre le geste et la passkey), puis le geste repart. 2 décembre (D42-65) : plus une section à part, mais la partie
   // « Connexions ouvertes » de « Appareils et passkeys » (sections/Passkeys.svelte) ; la liste
   // du serveur ne dit pas quelle passkey a ouvert quelle session (sessions ≠ passkeys) : les
   // deux listes restent distinctes, réunies sous un même titre.
@@ -33,21 +33,29 @@
     const d = new Date(`${m}-01T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? m : new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
-  /** Geste en attente d'une session récente : un appareil, ou tous les autres. */
-  let enAttente = $state<{ sid: string } | "autres" | null>(null);
+  /** « Tous les autres » en attente d'une session récente. */
+  let enAttente = $state(false);
+  /** Appareil en cours de déconnexion : son bouton attend, la ligne part ensuite (rien d'autre ne s'affiche). */
+  let enCours = $state<string | null>(null);
   $effect(() => {
     preparerReauth().catch(() => undefined);
     const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
     return () => clearInterval(m);
   });
   async function fermer(a: Appareil) {
+    if (enCours) return;
     global = "";
+    enAttente = false;
+    enCours = a.sid;
     try {
       await deconnecterAppareil(a.sid);
+      // Retirée tout de suite de la liste ; relue ensuite.
+      liste = liste?.filter((x) => x.sid !== a.sid) ?? null;
     } catch (e) {
-      if (codeDe(e) === "recent") return void (enAttente = { sid: a.sid });
       global = erreur(e, "parametres").texte;
       return;
+    } finally {
+      enCours = null;
     }
     announce(t("account.devices.done"));
     await charger();
@@ -57,7 +65,7 @@
     try {
       await deconnecterAutres();
     } catch (e) {
-      if (codeDe(e) === "recent") return void (enAttente = "autres");
+      if (codeDe(e) === "recent") return void (enAttente = true);
       global = erreur(e, "parametres").texte;
       return;
     }
@@ -75,12 +83,8 @@
       return;
     }
     preparerReauth().catch(() => undefined);
-    enAttente = null;
-    if (g === "autres") await autres();
-    else if (g) {
-      const a = liste?.find((x) => x.sid === g.sid);
-      if (a) await fermer(a);
-    }
+    enAttente = false;
+    if (g) await autres();
   }
 </script>
 
@@ -97,7 +101,7 @@
             <span class="val">{t("account.devices.added", { mois: mois(a.ajoutee) })}</span>
           </div>
           {#if !a.courante}
-            <Button variant="secondary" dense aria-label={t("account.devices.logoutName", { nom: a.nom ?? t("account.devices.unnamed") })} onpress={() => fermer(a)}>{t("account.devices.logout")}</Button>
+            <Button variant="secondary" dense busy={enCours === a.sid} disabled={enCours !== null && enCours !== a.sid} aria-label={t("account.devices.logoutName", { nom: a.nom ?? t("account.devices.unnamed") })} onpress={() => fermer(a)}>{t("account.devices.logout")}</Button>
           {/if}
         </li>
       {/each}
@@ -106,7 +110,7 @@
       <p class="note" data-reauth-devices>{t("account.reauth.needed")}</p>
       <div class="actions">
         <Button onpress={confirmer}>{t("account.reauth.go")}</Button>
-        <Button variant="ghost" onpress={() => void (enAttente = null)}>{t("common.cancel")}</Button>
+        <Button variant="ghost" onpress={() => void (enAttente = false)}>{t("common.cancel")}</Button>
       </div>
     {:else if liste.some((a) => !a.courante)}
       <div class="actions"><Button variant="ghost" onpress={autres}>{t("account.devices.others")}</Button></div>

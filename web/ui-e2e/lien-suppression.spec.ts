@@ -60,7 +60,8 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   await page.locator("[data-kept] a[data-shares-link]").click();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
   await expect(page.locator("[data-shares-session]")).toContainText("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
-  await expect(page.locator("[data-shares-session] a")).toHaveText("Créez un compte pour la retrouver.");
+  await expect(page.locator("[data-shares-session]")).toContainText("Avec un compte, vous retrouvez vos partages envoyés");
+  await expect(page.locator("[data-signup-tete]")).toHaveText("Créer un compte");
   expect(await bases(page)).not.toContain("shhdrop-partages");
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(1);
   expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain("Code de la porte");
@@ -71,11 +72,11 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   try {
     const p2 = await ctx2.newPage();
     await p2.goto(shh.origin + "/shares");
-    await expect(p2.locator("[data-shares-empty=envoi]")).toBeVisible();
+    await expect(p2.locator("[data-shares-session]")).toBeVisible();
     await expect(p2.locator("[data-share-card]")).toHaveCount(0);
     // Salons sans compte : la page invite à se connecter, aucune liste.
     await p2.goto(shh.origin + "/rooms");
-    await expect(p2.locator("[data-rooms-signin]")).toContainText("Connectez-vous pour retrouver vos salons");
+    await expect(p2.locator("[data-rooms-signin]")).toContainText("Avec un compte, vous retrouvez vos salons");
     await expect(p2.locator("[data-share-card]")).toHaveCount(0);
     expect(await axe(p2)).toEqual([]);
   } finally {

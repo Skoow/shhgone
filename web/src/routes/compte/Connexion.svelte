@@ -21,11 +21,12 @@
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
   import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
-  import { apresConnexion, avecSuite, followLink, href, navigate, suite } from "../../app/router.svelte";
+  import { apresConnexion, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
+  import Coche from "../../ui/Coche.svelte";
   import { KeyRound, User } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
   import Cadre from "./Cadre.svelte";
@@ -44,7 +45,17 @@
   // synchronisée sur l'ordinateur s'il en a une).
   const prefere: ParcoursRetenu = "hybride";
 
-  let vue = $state<"form" | "cle" | "connecte">(account.etat === "ouvert" ? "connecte" : "form");
+  let vue = $state<"form" | "cle" | "connecte">("form");
+  /**
+   * Après la connexion (4 décembre) : la page d'où l'on venait, sinon l'accueil (ou la suite
+   * demandée : salon à créer, offre à acheter). « Se connecter » remplacé dans l'historique : le
+   * Retour ne ramène pas sur une connexion déjà faite.
+   */
+  const destination = () => apresConnexion(apres, pagePrecedente() ?? "/");
+  /** Coche et « Connexion réussie » le temps de les lire (1,5 s), puis la page d'avant. */
+  const REUSSITE_MS = 1500;
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(minuteur));
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state<{ kind: "info" | "danger"; texte: string } | null>(null);
@@ -75,9 +86,10 @@
     }),
   );
 
-  // Session toujours gardée sur l'appareil (D42-65) : rouverte au démarrage (App.svelte, restaurer()).
+  // Session toujours gardée sur l'appareil (D42-65) : rouverte au démarrage (App.svelte,
+  // restaurer()). Page ouverte déjà connecté : redirection directe, sans carte (4 décembre).
   $effect(() => {
-    if (account.etat === "ouvert" && vue === "form" && !envoi) vue = "connecte";
+    if (account.etat === "ouvert" && vue === "form" && !envoi) untrack(() => navigate(destination(), { replace: true }));
   });
 
   const versInscription = avecSuite("/account/sign-up", apres);
@@ -86,7 +98,10 @@
   async function ouvert() {
     cle = "";
     vue = "connecte";
-    announce(t("account.connected"));
+    announce(t("account.login.success"));
+    clearTimeout(minuteur);
+    // Clé gardée ici (phrase de plus à lire) : un peu plus longtemps.
+    minuteur = setTimeout(() => navigate(destination(), { replace: true }), account.cleLocale ? 4000 : REUSSITE_MS);
   }
 
   /** Preuve demandée après la cérémonie (connexion/fin) ou après le contrôle local de la clé (recup). */
@@ -149,18 +164,21 @@
 
 </script>
 
+{#if vue === "connecte"}
+  <!-- Connexion réussie (4 décembre) : carte seule, sans la scène de gauche ni « Continuer ». -->
+  <Cadre titre={t("account.login.success")}>
+    <div class="reussite" data-connecte>
+      <Coche />
+      {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
+    </div>
+  </Cadre>
+{:else}
 <Cadre forme="panneaux" titre={t("account.login.title")}>
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
   {#if bandeau}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
-  {#if vue === "connecte"}
-    <p class="note" data-connecte>{t("account.connected")}</p>
-    {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
-    <div class="actions">
-      <Button onpress={() => navigate(apresConnexion(apres, "/"))}>{t("account.continue")}</Button>
-    </div>
-  {:else if vue === "cle"}
+  {#if vue === "cle"}
     <p class="note" data-repli>{t("account.fallback.body")}</p>
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
@@ -185,8 +203,15 @@
     </ul>
   {/if}
 </Cadre>
+{/if}
 
 <style>
+  .reussite {
+    display: grid;
+    gap: var(--sp-4);
+    justify-items: center;
+    padding-block: var(--sp-2);
+  }
   .connexion {
     gap: var(--sp-3);
   }

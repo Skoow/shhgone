@@ -153,6 +153,11 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
   const pageB = await ctxB.newPage();
   const ctxC = await (browser as Browser).newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageC = await ctxC.newPage();
+  // Trois personnes, trois connexions : sur la boucle locale, le serveur croit X-Shh-Client-IP
+  // comme s'il venait de Caddy (comme endoflife.spec.ts). Sans cela, les trois partagent la limite
+  // de 60 requêtes par minute d'une seule connexion et le test la dépasse (429, session non rouverte).
+  await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.31" });
+  await ctxC.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.32" });
   try {
     // --- Un membre (avec compte) entre : il voit le nom ; pas de crayon pour lui -----------------
     const cleB = await inscrire(pageB, shh.origin, `Noe${r.slice(0, 2)}x`, "internal");
@@ -222,6 +227,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await pageB.goto(shh.origin + "/rooms");
     await expect(pageB.locator("[data-lock-setup], [data-lock-screen], [data-lock-row]")).toHaveCount(0); // plus aucun réglage ici
     await pageB.goto(shh.origin + "/account");
+    await pageB.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     const reglage = pageB.locator("[data-lock-settings]");
     await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
     await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
@@ -258,6 +264,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
       history.pushState(null, "", "/account");
       dispatchEvent(new PopStateEvent("popstate"));
     });
+    await pageB.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
     await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
     await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("2580");
     await pageB.locator("[data-lock-remove-ok]").click();

@@ -84,6 +84,22 @@ describe("listes selon le compte (D42-73)", () => {
     expect(entreesOnglet()).toEqual([]);
   });
 
+  it("gestionPour (point 20) : le créateur retrouve son lien de gestion par son invitation, même sans retour ; jamais sans compte ni pour un salon rejoint", async () => {
+    await P.passerSansCompte();
+    expect(await P.gestionPour(SALON_I)).toBeNull();
+    await P.passerAuCompte();
+    // Salon créé ici (« Salon prêt ») : gardé sans retour.
+    await P.garderPartage({ sorte: "salon", gestion: SALON_G, invitation: SALON_I, creeLe: Date.now(), echeance: Date.now() + 3600_000 });
+    expect(await P.retourPour(SALON_I)).toBeNull();
+    expect(await P.gestionPour(SALON_I)).toBe("#s" + "s".repeat(43));
+    // Autre invitation : rien.
+    expect(await P.gestionPour("https://x.example/room#c" + "d".repeat(43))).toBeNull();
+    // Salon rejoint (pas créé ici) : jamais de lien de gestion.
+    const autre = "https://x.example/room#c" + "e".repeat(43);
+    await P.memoriserSalon({ invitation: autre, nom: "Amis", retour: RETOUR, echeance: Date.now() + 3600_000 });
+    expect(await P.gestionPour(autre)).toBeNull();
+  });
+
   it("mode inconnu (restauration en cours) : la lecture attend, rien n'est écrit avant", async () => {
     let fini = false;
     const lecture = P.tousLesPartages().then((l) => ((fini = true), l));

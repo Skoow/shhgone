@@ -92,6 +92,7 @@
     const retour = () => {
       if (document.visibilityState === "visible") {
         now = Date.now();
+        relecture++;
         void relirePartages().catch(() => undefined);
       } else arreterRelecture();
     };
@@ -122,10 +123,16 @@
    */
   const cachee = $derived(mesPartages.mode === "compte" && (verrou.statut === "lecture" || (verrou.statut === "verrouille" && verrou.pages[salon ? "salons" : "partages"])));
 
+  /**
+   * Cadrans relus à chaque retour sur la page (point 13 du 4 décembre) : à l'arrivée (la page est
+   * remontée après chaque envoi ou création de salon) et quand l'onglet redevient visible.
+   */
+  let relecture = $state(0);
   // Cadran des salons ouverts (D42-89) : état du compte lu une fois (page Salons, avec un compte).
   let etat = $state.raw<EtatServeur | null>(null);
   $effect(() => {
     if (!salon || sansCompte || !__COMPTES__ || !etatCompte) return;
+    void relecture;
     let vivant = true;
     etatCompte()
       .then((e) => void (vivant && (etat = e)))
@@ -143,6 +150,7 @@
   let creationsP = $state<number | null>(null);
   $effect(() => {
     if (salon || typeof location === "undefined") return;
+    void relecture;
     let vivant = true;
     const idb = getDemo() ? null : idbDuNavigateur();
     void (async () => {
@@ -233,30 +241,45 @@
 </script>
 
 <section class="parts" aria-labelledby="p-title" data-shares-page={sorte} aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>
+  <!-- Zone du titre (demande du propriétaire du 4 décembre, points 11 et 13) : « Nouveau partage »
+       ou « Nouveau salon », et « Créer un compte » sans compte, toujours au même endroit, que la
+       liste soit vide ou longue ; le cadran dessous, relu à chaque retour sur la page. -->
   <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? "rooms.sub" : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
+    {#if !cachee}
+      {#if salon && cadranS}
+        <div class="cadran-tete" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>
+      {:else if !salon && cadranP}
+        <div class="cadran-tete" data-partages-cadran={cadranP.id}><Cadran petit id={cadranP.id} lib={cadranP.lib} reste={cadranP.reste} max={cadranP.max} texteReste={cadranP.texteReste} details={cadranP.details} texte={cadranP.texte} /></div>
+      {/if}
+    {/if}
     {#snippet actions()}
-      <Button variant="primary" onpress={() => navigate(nouveau)}>
-        {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
-        {t(salon ? "rooms.new" : "shares.new")}
-      </Button>
+      <div class="haut">
+        {#if __COMPTES__ && sansCompte}
+          <a class="act" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup-tete><span>{t("rooms.signup.cta")}</span></a>
+        {/if}
+        <Button variant="primary" onpress={() => navigate(nouveau)}>
+          {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
+          {t(salon ? "rooms.new" : "shares.new")}
+        </Button>
+      </div>
     {/snippet}
   </PageHeader>
 
+  <!-- Sans compte (point 10) : même carte sur Partages et Salons ; « Créer un compte » est dans la
+       zone du titre, « Se connecter » en haut à droite. -->
   {#if !salon && sansCompte}
-    <p class="session" data-shares-session>
-      {t("shares.session")}
-      {#if __COMPTES__}<a href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")}>{t("shares.session.compte")}</a>{/if}
-    </p>
+    <EmptyState level="p" title={t(__COMPTES__ ? "shares.session.title" : "shares.session.title.seul")} data-shares-session>
+      {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
+      <p>{t("shares.session")}</p>
+      {#if __COMPTES__}<p>{t("shares.session.compte")}</p>{/if}
+    </EmptyState>
   {/if}
 
   {#if salon && sansCompte}
     <EmptyState level="p" title={t("rooms.signin.title")} data-rooms-signin>
       {#snippet art()}<MessagesSquare size={22} strokeWidth={1.6} />{/snippet}
       <p>{t("rooms.signin.body")}</p>
-      <div class="acts">
-        <a class="act principal" href={href("/account/sign-in")} onclick={(e) => followLink(e, "/account/sign-in")} data-rooms-signin-link><span>{t("rooms.signin.cta")}</span></a>
-        <a class="act" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")}><span>{t("rooms.signup.cta")}</span></a>
-      </div>
+      <p>{t("rooms.signin.body2")}</p>
     </EmptyState>
   {:else if mesPartages.statut === "indisponible"}
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
@@ -269,19 +292,16 @@
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
-    {#if salon && cadranS}
-      <div class="cadran-salons" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>
-    {:else if !salon && cadranP}
-      <div class="cadran-salons" data-partages-cadran={cadranP.id}><Cadran petit id={cadranP.id} lib={cadranP.lib} reste={cadranP.reste} max={cadranP.max} texteReste={cadranP.texteReste} details={cadranP.details} texte={cadranP.texte} /></div>
-    {/if}
     {#if avecVues}
-      <div class="vues" role="tablist" aria-label={t("shares.vues")} data-vues>
-        <button type="button" role="tab" id="vue-envoi" class="vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>
-        <button type="button" role="tab" id="vue-recu" class="vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.recu", { n: recus.length })}</span></button>
+      <div class="tabs vues" role="tablist" aria-label={t("shares.vues")} data-vues>
+        <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>
+        <button type="button" role="tab" id="vue-recu" class="tab vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.recu", { n: recus.length })}</span></button>
       </div>
     {/if}
     <div class="vue-panneau" id={avecVues ? "vue-panneau" : undefined} role={avecVues ? "tabpanel" : undefined} aria-labelledby={avecVues ? (vue === "recu" ? "vue-recu" : "vue-envoi") : undefined}>
-    {#if liste.length === 0}
+    {#if liste.length === 0 && !salon && sansCompte}
+      <!-- Liste vide sans compte : la carte du dessus suffit (pas deux cartes à la suite). -->
+    {:else if liste.length === 0}
       {@const recu = avecVues && vue === "recu"}
       <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : recu ? "shares.recus.empty.title" : "shares.files.empty.title")} data-shares-empty={recu ? "recu" : sorte}>
         {#snippet art()}
@@ -466,51 +486,34 @@
       color: var(--text);
     }
   }
-  /* Envoyés / Reçus (D42-75) : premier niveau, onglets soulignés (les pastilles « En cours » /
-     « Terminés » restent le second niveau). */
-  .cadran-salons {
-    margin-bottom: var(--sp-3);
-  }
+  /* Envoyés / Reçus (D42-75) : même contrôle segmenté que « En cours » / « Terminés » (demande du
+     propriétaire du 4 décembre, point 12), avec une icône. */
   .vues {
-    display: flex;
-    gap: var(--sp-1);
-    min-width: 0;
-    border-bottom: 1px solid var(--hair-2);
+    justify-self: start;
   }
   .vue {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
+  }
+  /* Zone du titre : cadran sous le chapeau ; boutons à droite, côte à côte. */
+  .cadran-tete {
+    justify-self: start;
+  }
+  .haut {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--sp-2);
-    min-height: 44px;
-    margin-bottom: -1px;
-    padding: 0 var(--sp-3);
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--text-2);
-    font: inherit;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out);
   }
-  .vue[aria-selected="true"] {
-    border-bottom-color: var(--accent);
-    color: var(--text);
-  }
-  .vue:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-    border-radius: 6px 6px 0 0;
-  }
-  @media (hover: hover) {
-    .vue:not([aria-selected="true"]):hover {
-      color: var(--text);
+  /* Téléphone : boutons pleine largeur sous le titre, comme l'action seule (PageHeader). */
+  @media (max-width: 899px) {
+    .haut {
+      flex: 1 1 100%;
+    }
+    .haut > :global(*) {
+      flex: 1 1 auto;
     }
   }
   .vue-panneau {
@@ -525,14 +528,6 @@
   }
   .sub.mdp :global(svg) {
     flex: none;
-  }
-  .session {
-    margin: 0;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-  }
-  .session a {
-    color: var(--accent);
   }
   .vide-onglet {
     margin: 0;

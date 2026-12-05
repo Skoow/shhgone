@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Photo de profil, facultative (conception compte §12.1, §21.15.3) : « Ajouter une photo »
+  // Photo de profil, facultative (conception compte §12.1, §21.15.3) : un clic sur le rond
   // ouvre le choix de fichier du système ; l'image est ré-encodée SUR L'APPAREIL (avatar.ts :
   // carré pris au centre, 256 × 256, 64 Kio au plus, sans métadonnées) ; aperçu rond ; « Retirer ».
   // Rien ne part d'ici : l'écran range les octets dans le coffre de profil.
+  import type { Snippet } from "svelte";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import { reencoder } from "./avatar";
@@ -18,8 +19,10 @@
     onchange?: (p: Uint8Array | null) => void | Promise<void>;
     /** Libellé de l'écran qui l'emploie (salon : « Photo pour ce salon ») ; « Photo de profil » sinon. */
     libelle?: string;
+    /** À côté du rond : le pseudo (paramètres du compte, entrée d'un salon ; 4 décembre). */
+    children?: Snippet;
   };
-  let { photo = $bindable(null), initiale = "", grand = false, onchange, libelle }: Props = $props();
+  let { photo = $bindable(null), initiale = "", grand = false, onchange, libelle, children }: Props = $props();
   const px = $derived(grand ? 96 : 64);
   const uid = $props.id();
   let input: HTMLInputElement | undefined = $state();
@@ -56,22 +59,22 @@
   }
 </script>
 
-<div class={["av", { grand }]} style:--px="{px}px" role="group" aria-labelledby="{uid}-l" aria-describedby="{uid}-h{erreur ? ` ${uid}-e` : ''}">
-  <p id="{uid}-l" class="l">{libelle ?? t("account.photo")} <span class="opt">· {t("account.photo.optional")}</span></p>
+<!-- 4 décembre : le rond lui-même ouvre le choix de la photo (petit appareil photo dessus) ; le
+     pseudo (`children`) se place à côté ; plus de ligne « Recadrée en carré… ». Le libellé reste
+     le nom du groupe (lu par les lecteurs d'écran). -->
+<!-- Le groupe nommé « Photo… » ne contient que le rond : le pseudo à côté (`children`, souvent un
+     champ) n'en fait pas partie pour les lecteurs d'écran. -->
+<div class={["av", { grand }]} style:--px="{px}px">
+  <p id="{uid}-l" class="sr-only">{libelle ?? t("account.photo")} <span class="opt">· {t("account.photo.optional")}</span></p>
   <div class="ligne">
-    <span class="rond" aria-hidden={url ? undefined : "true"}>
-      {#if url}<img src={url} alt={t("account.photo.preview")} width={px} height={px} />{:else}<span class="ini">{initiale.slice(0, 1).toUpperCase()}</span>{/if}
-    </span>
-    <div class="btns">
-      <Button variant="secondary" dense onpress={() => input?.click()}>
-        {#snippet icon()}<Camera size={18} strokeWidth={1.75} />{/snippet}
-        {photo ? t("account.photo.change") : t("account.photo.add")}
-      </Button>
-      {#if photo}<Button variant="ghost" dense onpress={retirer}>{t("account.photo.remove")}</Button>{/if}
-    </div>
+    <div class="photo" role="group" aria-labelledby="{uid}-l" aria-describedby={erreur ? `${uid}-e` : undefined}><button type="button" class="rond" aria-label={photo ? t("account.photo.change") : t("account.photo.add")} title={photo ? t("account.photo.change") : t("account.photo.add")} onclick={() => input?.click()} data-avatar-rond>
+      {#if url}<img src={url} alt="" width={px} height={px} />{:else}<span class="ini" aria-hidden="true">{initiale.slice(0, 1).toUpperCase()}</span>{/if}
+      <span class="cam" aria-hidden="true"><Camera size={grand ? 16 : 14} strokeWidth={2} /></span>
+    </button></div>
+    {#if children}<div class="a-cote">{@render children()}</div>{/if}
   </div>
+  {#if photo}<div class="btns"><Button variant="ghost" dense onpress={retirer}>{t("account.photo.remove")}</Button></div>{/if}
   <input bind:this={input} class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true" onchange={choisi} />
-  <p id="{uid}-h" class="hint">{t("account.photo.hint")}</p>
   {#if erreur}<p id="{uid}-e" class="err" role="alert">{erreur}</p>{/if}
 </div>
 
@@ -79,39 +82,50 @@
   .av {
     display: grid;
     gap: var(--sp-2);
-  }
-  .l {
-    margin: 0;
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  .opt {
-    font-weight: 400;
-    color: var(--text-3);
+    min-width: 0;
   }
   .ligne {
     display: flex;
     align-items: center;
     gap: var(--sp-4);
-    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .photo {
+    flex: none;
+    display: flex;
+  }
+  .a-cote {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .rond {
+    position: relative;
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: var(--px);
     height: var(--px);
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    overflow: hidden;
     background: var(--surface-3);
     box-shadow: inset 0 0 0 1px var(--hair-2);
+    color: inherit;
+    cursor: pointer;
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .rond:hover {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .rond:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
   .rond img {
     width: 100%;
     height: 100%;
+    border-radius: 50%;
     object-fit: cover;
   }
   .ini {
@@ -119,33 +133,34 @@
     font-weight: 600;
     color: var(--text-2);
   }
-  .grand .ligne {
-    flex-direction: column;
-    justify-content: center;
-  }
-  .grand .l,
-  .grand .hint,
-  .grand .err {
-    text-align: center;
-  }
   .grand .ini {
     font-size: 2.25rem;
   }
+  /* Petit appareil photo sur le bord du rond : on voit qu'un clic change la photo. */
+  .cam {
+    position: absolute;
+    inset-block-end: -2px;
+    inset-inline-end: -2px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 3px var(--bg);
+  }
+  .grand .cam {
+    width: 30px;
+    height: 30px;
+  }
   .btns {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
   }
-  .hint,
   .err {
     margin: 0;
     font-size: var(--fs-small);
     line-height: var(--lh-small);
-  }
-  .hint {
-    color: var(--text-3);
-  }
-  .err {
     color: var(--danger);
   }
 </style>

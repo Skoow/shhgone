@@ -278,7 +278,7 @@ export function href(path: string, lang: Lang = getLang(), bilingue: boolean = B
  * ici) ; seules exceptions, « ?next=… » sur la connexion, l'inscription et la récupération, et
  * « ?offer=… » sur « /pricing/buy » (suite(), offreChoisie()).
  */
-export function navigate(path: string, opts: { back?: boolean } = {}): void {
+export function navigate(path: string, opts: { back?: boolean; replace?: boolean } = {}): void {
   const nu = path
     .replace(/^(\/account\/(?:sign-in|sign-up|recovery))\?next=(?:room|(?:plus|pro)-(?:month|year))$/, "$1")
     .replace(/^(\/pricing\/buy)\?offer=(?:plus|pro)-(?:month|year)$/, "$1");
@@ -292,8 +292,9 @@ export function navigate(path: string, opts: { back?: boolean } = {}): void {
     else location.assign(href(path));
     return;
   }
+  noterPagePrecedente();
   const go = () => {
-    if (leave.replace) history.replaceState(null, "", href(path));
+    if (leave.replace || opts.replace) history.replaceState(null, "", href(path));
     else history.pushState(null, "", href(path));
     sync();
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
@@ -303,6 +304,26 @@ export function navigate(path: string, opts: { back?: boolean } = {}): void {
   else go();
 }
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width: 899px)").matches;
+
+/**
+ * Page d'où l'on vient (connexion réussie, 4 décembre : retour à cette page, l'accueil à défaut) :
+ * dernière page de l'application quittée par un lien interne, hors pages de connexion. Chemin
+ * seul, jamais de « # » ni de « ? » ; une page de lien (« /s ») n'est jamais rendue. Depuis une
+ * page d'information (autre fichier HTML) : rien (le site envoie « Referrer-Policy: no-referrer »).
+ */
+let precedente: string | null = null;
+const CONNEXION = /^\/account\/(?:sign-in|sign-up|recovery)$/;
+function noterPagePrecedente(): void {
+  if (typeof location === "undefined") return;
+  const prefix = base().replace(/\/$/, "");
+  const p = prefix !== "" && location.pathname.startsWith(prefix + "/") ? location.pathname.slice(prefix.length) : location.pathname;
+  const nom = match(href(p), "").name;
+  if (CONNEXION.test(p) || nom === "notfound" || LINK_ROUTES.has(nom) || !/^\/(?!\/)[^\\#?]*$/.test(p)) return;
+  precedente = p;
+}
+export function pagePrecedente(): string | null {
+  return precedente;
+}
 
 /** Gestionnaire de clic pour un <a href> interne : navigation sans rechargement, sauf clic modifié. */
 export function followLink(e: MouseEvent, path: string): void {

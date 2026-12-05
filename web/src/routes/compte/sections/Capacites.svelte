@@ -5,6 +5,7 @@
   // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête), et
   // salons ouverts (GET /api/account, `etat`). Puis les limites fixes de l'offre en pastilles
   // (taille, durée, ouvertures, places, appels) et « Comparer Gratuit, Plus et Pro », replié.
+  import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
   import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
@@ -14,8 +15,8 @@
   import { cadranPartages, cadranSalons } from "../../../ui/capacites";
   import Section from "./Section.svelte";
 
-  type Props = { etat: EtatServeur | null };
-  let { etat }: Props = $props();
+  type Props = { etat: EtatServeur | null; children?: Snippet };
+  let { etat, children }: Props = $props();
 
   let offres = $state.raw<OffreCompte[]>([]);
   /** Offre lue (ou sa lecture échouée) : pas de requête des partages du jour avant de la connaître. */
@@ -88,6 +89,8 @@
 </script>
 
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
+  <!-- Votre offre (CarteCompte), en tête de la section (4 décembre : l'offre dite une seule fois). -->
+  {@render children?.()}
   <div class="cadrans" data-capacites={tier}>
     {#each cadrans as c (c.id)}
       <Cadran id={c.id} lib={c.lib} reste={c.reste} max={c.max} texteReste={c.texteReste} unite={c.unite} details={c.details} texte={c.texte} />

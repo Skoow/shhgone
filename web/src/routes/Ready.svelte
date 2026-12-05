@@ -19,7 +19,7 @@
   import { garderPartage, mesPartages, noterDetruit } from "../storage/partages.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { NotFoundError, destroyShare, shareLinkWithPassword } from "../index";
+  import { NotFoundError, destroyShare } from "../index";
   import { announce } from "../ui/announce";
   import { arrive } from "../ui/arrive";
   import Button from "../ui/Button.svelte";
@@ -387,10 +387,20 @@
       {#if copyNote}<p class="note" role="status">{copyNote}</p>{/if}
     </div>
     {#if qrShown}
+      <!-- Le QR code ne porte que le lien, jamais le mot de passe (demande du propriétaire du
+           4 décembre, point 17) : sinon le conseil « deux moyens différents » ne sert plus à rien.
+           Ordre : le lien, le mot de passe, puis le QR code dessous. -->
+      <dl class="qr-txt" data-qr-textes>
+        <dt>{t("ready.link.label")}</dt>
+        <dd class="val" translate="no">{result.link}</dd>
+        {#if result.password !== null}
+          <dt>{t("ready.pw.title")}</dt>
+          <dd class="val" translate="no" data-qr-mdp>{result.password}</dd>
+        {/if}
+      </dl>
       <figure class="qr">
-        <!-- Sans mot de passe (D42-28) : le QR code ne porte que le lien. -->
-        <QrCode text={result.password === null ? result.link : shareLinkWithPassword(result.link, result.password)} label={t(noPw ? "ready.qr.alt.link" : "ready.qr.alt")} />
-        <figcaption>{t("ready.qr.caption")}</figcaption>
+        <QrCode text={result.link} label={t("ready.qr.alt.link")} />
+        <figcaption>{t(noPw ? "ready.qr.caption" : "ready.qr.caption.mdp")}</figcaption>
       </figure>
     {/if}
   </Sheet>
@@ -703,6 +713,21 @@
     display: grid;
     justify-items: center;
     gap: var(--sp-2);
+  }
+  .qr-txt {
+    display: grid;
+    gap: 2px;
+    margin: var(--sp-4) 0 0;
+    min-width: 0;
+  }
+  .qr-txt dt {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .qr-txt dd {
+    margin: 0 0 var(--sp-2);
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
   }
   .qr figcaption {
     text-align: center;
