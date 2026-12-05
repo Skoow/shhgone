@@ -56,7 +56,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS shares_manage_v ON shares(manage_v)`
 // ancien exclure rejoué après un redémarrage ne fasse pas revivre une invitation morte (colonne
 // ajoutée au schéma 2 sans migration : jamais publié en production).
 //
-// max_members : 2 à 20 depuis le schéma 8 (20 places pour toutes les offres, D42-99 : migration
+// max_members : 2 à 20 depuis le schéma 8 (20 places pour toutes les offres, D42-102 : migration
 // 7 → 8, migrerPlaces) ; 2 à 10 aux schémas 2, 3 et 5 à 7 ; 2 à 50 au seul schéma 4 (comptes sur
 // mesure du 25 novembre, retirés le 26 : migration 4 → 5).
 const salonsDef = `(
@@ -194,7 +194,7 @@ const busyTimeoutMs = "5000"
 // en envoi comprises, D42-32), qu'un binaire du schéma 6 ne saurait pas lire (il perdrait les
 // salons ouverts) : il refuse donc la base, et le retour arrière de deploy.sh remet la copie des
 // bases prise avant la mise à jour (deploy/bases.sh).
-// 8 : salons.max_members de 2 à 20 (20 places pour toutes les offres, D42-99 ; table salons
+// 8 : salons.max_members de 2 à 20 (20 places pour toutes les offres, D42-102 ; table salons
 // reconstruite, salons, places, échéances et pièces gardés tels quels : migrerPlaces) ; les
 // lignes de salons_reprise passent à la tête de version 4 (attendus sur 32 bits), qu'un binaire
 // du schéma 7 ne saurait pas lire : il refuse la base (même retour arrière que pour 7).
@@ -370,7 +370,7 @@ func migrateCompte(db *sql.DB) error {
 }
 
 // migrerPlaces : schémas 4 → 5 et 7 → 8 (CHECK de salons.max_members). Schéma 7 (ou 5, 6) : 2 à
-// 10 ; la table est reconstruite au CHECK 2 à 20 (D42-99) par la même procédure, sans rien
+// 10 ; la table est reconstruite au CHECK 2 à 20 (D42-102) par la même procédure, sans rien
 // changer aux lignes (places, échéances, comptes, pièces et lignes de reprise gardés).
 //
 // Schéma 4 → 5 : les comptes sur mesure (schéma 4) permettaient 50 places et

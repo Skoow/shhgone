@@ -1964,7 +1964,7 @@ fn quatre_arrivees_en_un_commit() {
     r.message(6, 3);
 }
 
-/// D42-99 : salon de 20 places. 16 membres ajoutés un par un, puis 4 arrivants (sièges 16 à 19)
+/// D42-102 : salon de 20 places. 16 membres ajoutés un par un, puis 4 arrivants (sièges 16 à 19)
 /// par un seul Commit : Commit et Welcome tiennent chacun dans `MAX_MORCEAUX` trames ; chacun
 /// entre, et un retrait (Commit à chemin complet sur 20 feuilles) tient aussi. Mesure des tailles
 /// réelles (affichée avec `--nocapture`), pour vérifier la marge de `MAX_MLS`.

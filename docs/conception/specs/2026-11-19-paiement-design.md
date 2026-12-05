@@ -27,7 +27,7 @@
 | Ouvertures (D42-90 : 10 pour toutes les offres, gratuit compris) | jusqu'à 10 | jusqu'à 10 |
 | Compte à rebours à la première ouverture | oui (à coder) | oui (à coder) |
 | Go inclus par mois (D42-85 : jetons de 100 Mo, un partage coûte ses octets réellement envoyés, par tranches de 100 Mo) | 100 (1 024 jetons) | 300 (3 072 jetons) |
-| Salons ouverts à la fois et places (D42-86, D42-87, D42-99 ; gratuit : 1 et 20) | 5, 20 places | 10, 20 places |
+| Salons ouverts à la fois et places (D42-86, D42-87, D42-102 ; gratuit : 1 et 20) | 5, 20 places | 10, 20 places |
 | Appels audio et vidéo dans un salon (lancer un appel ; rejoindre est ouvert à tous) | **oui** (DP-14, même réserve de jetons) | **oui** |
 
 Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour le site, `server/internal/paiement/offres.go` (`Offres`) pour le serveur ; un test compare les deux (prix, périodes, jetons).

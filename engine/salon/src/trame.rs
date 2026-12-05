@@ -193,7 +193,7 @@ pub fn ouvrir(cles: &ClesSalon, trame: &[u8]) -> Result<(EnTete, Zeroizing<Vec<u
 // part en plusieurs trames de même taille, consécutives dans la file de l'expéditeur. Charge
 // d'un morceau : `0xF5` ‖ identifiant (8 octets aléatoires) ‖ numéro (1) ‖ nombre de morceaux
 // (1) ‖ données. Un message MLS entier commence toujours par sa version (`0x00 0x01`) : jamais
-// par `0xF5`. Forme unique : 2 à 16 morceaux (8 avant les salons de 20 places, D42-99), chacun
+// par `0xF5`. Forme unique : 2 à 16 morceaux (8 avant les salons de 20 places, D42-102), chacun
 // plein (4 082 octets) sauf le dernier (1 à 4 082) ; un
 // message qui tient dans une charge n'est jamais découpé. En-tête de contrôle seulement
 // (non volatil, « désactivé ») : les messages des gens tiennent toujours dans une trame.
@@ -203,7 +203,7 @@ const MARQUE_MORCEAU: u8 = 0xF5;
 const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
 /// Données d'un morceau plein.
 pub const DONNEES_MORCEAU: usize = MAX_CHARGE - EN_TETE_MORCEAU;
-/// Morceaux d'un message, au plus : 16 depuis les salons de 20 places (D42-99 ; 8 avant). Au pire
+/// Morceaux d'un message, au plus : 16 depuis les salons de 20 places (D42-102 ; 8 avant). Au pire
 /// (arbre plein, 20 feuilles et 19 nœuds parents à clé ML-KEM-768 + X25519 de 1 216 octets), le
 /// Welcome d'un ajout de 4 arrivants (`AJOUTS_MAX`) fait environ 59 Ko et le Commit environ
 /// 38 Ko ; 8 morceaux (32 656 octets) n'y suffisaient plus.
@@ -211,7 +211,7 @@ pub const MAX_MORCEAUX: usize = 16;
 /// Message MLS de contrôle, au plus (16 morceaux pleins : 65 312 octets).
 pub const MAX_MLS: usize = DONNEES_MORCEAU * MAX_MORCEAUX;
 /// Expéditeurs dont un message est en cours de recollage, au plus (au-delà, le plus ancien est
-/// oublié) : un par siège d'un salon de 20 places (16 avant D42-99) ; la mémoire reste bornée
+/// oublié) : un par siège d'un salon de 20 places (16 avant D42-102) ; la mémoire reste bornée
 /// (20 × 65 312 octets, environ 1,3 Mo) quoi qu'envoie un membre malveillant.
 const MAX_EN_COURS: usize = 20;
 

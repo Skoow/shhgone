@@ -148,7 +148,7 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
   if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton)) throw invalide();
   // members_can_destroy (toujours false depuis D42-62 : seul le créateur détruit) : ignoré.
   const siege = entier(o, "seat");
-  if (siege >= PLACES_MAX) throw invalide(); // sièges 0 à 19 (D42-99)
+  if (siege >= PLACES_MAX) throw invalide(); // sièges 0 à 19 (D42-102)
   return {
     jeton,
     siege,

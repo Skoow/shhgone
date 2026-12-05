@@ -28,7 +28,7 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(lu("limitesGratuit")).toEqual(SALONS.free); // D42-94 : plus de paliers « neuf » ni « confirmé »
     expect(lu("limitesPlus")).toEqual(SALONS.plus);
     expect(lu("limitesPro")).toEqual(SALONS.pro);
-    // 20 places au plus (D42-99) : sièges 0 à 19 (salon/api.ts, PLACES_MAX), plafond technique du serveur.
+    // 20 places au plus (D42-102) : sièges 0 à 19 (salon/api.ts, PLACES_MAX), plafond technique du serveur.
     const placesMax = Number(/export const PLACES_MAX = (\d+);/.exec(readFileSync(new URL("./salon/creation.ts", import.meta.url), "utf8"))?.[1]);
     expect(placesMax).toBe(20);
     expect(/\tnbSieges\s*=\s*(\d+)/.exec(go("salon/salon.go"))?.[1]).toBe(String(placesMax));

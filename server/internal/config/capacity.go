@@ -71,7 +71,7 @@ const (
 	// defaultSalonFrames : salon.TramesMaxDefaut (≈ 417 Mo de disque par salon au plus).
 	defaultSalonFrames = 100000
 	// salonFrameMem : mémoire budgétée par trame rangée (index de 32 o depuis les 20 sièges,
-	// D42-99, 24 avant ; avec la marge de croissance des tranches et le doublement du
+	// D42-102, 24 avant ; avec la marge de croissance des tranches et le doublement du
 	// ramasse-miettes : 64 o ; 48 avant).
 	salonFrameMem = 64
 	// defaultSalonFramesTotal : plafond global sans GOMEMLIMIT (aucune base de calcul) ; ≈
@@ -201,7 +201,7 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     vivant (GOGC=100) : 60 % au pire. 900 Mio → 67 places (64 avant).
 //   - Lectures : 10 % de GOMEMLIMIT à 256 Kio par lecture (900 Mio → 360).
 //   - Index des salons (SalonFramesTotal) : 10 % de GOMEMLIMIT à 64 o la trame, tous salons
-//     confondus (900 Mio → ≈ 1,47 M de trames ; 1,97 M avant D42-99, à 48 o). C'est le plafond GLOBAL : le plafond PAR salon
+//     confondus (900 Mio → ≈ 1,47 M de trames ; 1,97 M avant D42-102, à 48 o). C'est le plafond GLOBAL : le plafond PAR salon
 //     (SalonFrames) reste un garde-fou secondaire.
 //   - WebSocket du salon : 10 % de GOMEMLIMIT à 64 Kio par connexion (wsCost), 2 000 au plus
 //     (900 Mio → 1 440).

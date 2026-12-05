@@ -11,7 +11,7 @@ import type { CorpsCreation } from "./api";
 
 export type Duree = 1 | 6 | 12 | 24;
 export const DUREES: readonly Duree[] = [1, 6, 12, 24];
-/** Places : 2 à 20, créateur compris (`max_members`, §39.1 ; 20 depuis D42-99, 10 avant) ; sièges 0 à 19. */
+/** Places : 2 à 20, créateur compris (`max_members`, §39.1 ; 20 depuis D42-102, 10 avant) ; sièges 0 à 19. */
 export const PLACES_MIN = 2;
 export const PLACES_MAX = 20;
 

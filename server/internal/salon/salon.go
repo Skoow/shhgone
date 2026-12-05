@@ -19,7 +19,7 @@ import (
 // (persistance.go, reprise.go).
 
 const (
-	// nbSieges : sièges 0 à 19 ; le 0 est réservé au créateur. 20 depuis le 5 décembre (D42-99 ;
+	// nbSieges : sièges 0 à 19 ; le 0 est réservé au créateur. 20 depuis le 5 décembre (D42-102 ;
 	// 10 avant) : lecteurs attendus sur 32 bits (entree.attendus, bitSiege), tête de reprise de
 	// version 4 (persistance.go), CHECK de salons.max_members à 2..20 (store, schéma 8). Au-delà
 	// de 32, attendus ne tiendrait plus : vérifié à la compilation (effacement.go).

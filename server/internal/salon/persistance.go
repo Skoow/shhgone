@@ -67,7 +67,7 @@ const (
 	genreIndex   = 1
 	// tailleEntreeV2 : entrée de l'index dans un bloc des têtes de version 2 et 3 (relais.go,
 	// entree ; plus l'échéance), attendus sur 16 bits (10 sièges) ; tailleEntree : version 4
-	// (20 sièges, D42-99), attendus sur 32 bits.
+	// (20 sièges, D42-102), attendus sur 32 bits.
 	tailleEntreeV2 = 8 + 8 + 2 + 4 + 1 + 1 + 8
 	tailleEntree   = 8 + 8 + 4 + 4 + 1 + 1 + 8
 )
@@ -437,7 +437,7 @@ func (m *Manager) Sauvegarder() (int, error) {
 
 // --- Format (en clair seulement sous la clé de la conversation) ------------------------------
 //
-// Tête, version 4 (D42-99, 20 sièges ; seule différence avec la version 3 : attendus sur 32 bits
+// Tête, version 4 (D42-102, 20 sièges ; seule différence avec la version 3 : attendus sur 32 bits
 // dans les blocs de l'index) ; version 3 : version (1) ‖ n emplacements (4) ‖ réserve des rangs (8) ‖ rotation (4) ‖
 // blocs du journal (4) ‖ blocs de l'index (4) ‖ arrivées ‖ signalé ‖ signalements ‖ départ ‖ gen
 // ‖ réglé ‖ appels jusqu'à ‖ sièges ‖ révoqués ‖ emplacements à écraser ‖ pièces (prêtes, et en

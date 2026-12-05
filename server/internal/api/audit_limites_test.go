@@ -165,10 +165,10 @@ func TestAuditAdresseForgee(t *testing.T) {
 	}
 }
 
-// TestAuditSalonOffreForgee : salons. Un compte Pro ne dépasse pas les bornes techniques (10
+// TestAuditSalonOffreForgee : salons. Un compte Pro ne dépasse pas les bornes techniques (20
 // places, 24 h ; une durée de 2 ou 7 jours est refusée à la création comme aux réglages) ; un
 // compte gratuit qui ajoute un champ d'offre au corps, un pass forgé en en-tête ou un jeton
-// forgé ne prend pas les limites payantes (1 salon ouvert, 4 places).
+// forgé ne prend pas les limites payantes (1 salon ouvert ; 20 places pour toutes les offres depuis D42-102).
 func TestAuditSalonOffreForgee(t *testing.T) {
 	e, _ := newEnvSalonCompteOffre(t, false, 2)
 	in := e.inscrire(t, remoteA, "lea")
@@ -177,21 +177,21 @@ func TestAuditSalonOffreForgee(t *testing.T) {
 	if code, body := lierPassHTTP(e.envCompte, in.session, p); code != 200 {
 		t.Fatal("pass :", code, body)
 	}
-	for _, cas := range []struct{ places, ttl int }{{11, 24}, {10, 48}, {10, 168}, {10, 25}, {1, 24}} {
+	for _, cas := range []struct{ places, ttl int }{{21, 24}, {20, 48}, {20, 168}, {20, 25}, {1, 24}} {
 		if code, body := e.creerPour(t, newKeys(), in.session, remoteA, cas.places, cas.ttl); code != 400 {
 			t.Fatal("Pro hors bornes", cas, code, body)
 		}
 	}
 	k := newKeys()
-	if code, body := e.creerPour(t, k, in.session, remoteA, 10, 24); code != 201 {
-		t.Fatal("Pro, 10 places, 24 h :", code, body)
+	if code, body := e.creerPour(t, k, in.session, remoteA, 20, 24); code != 201 {
+		t.Fatal("Pro, 20 places, 24 h :", code, body)
 	}
-	expect(t, e.reglages(manage(k), map[string]any{"max_members": 11}, remoteA), 400, badRequest)
+	expect(t, e.reglages(manage(k), map[string]any{"max_members": 21}, remoteA), 400, badRequest)
 	expect(t, e.reglages(manage(k), map[string]any{"renouveler_h": 48}, remoteA), 400, badRequest)
 
 	// Compte gratuit (sans pass) sur une autre connexion.
 	in2 := e.inscrire(t, remoteB, "zoe")
-	const gratuit = `{"error":"palier","salons":1,"places":4,"heures":24}`
+	const gratuit = `{"error":"palier","salons":1,"places":20,"heures":24}`
 	creer := func(k keys, places int, extra map[string]string, champs map[string]any) (int, string) {
 		t.Helper()
 		alt, shown := e.captchaFor(t, remoteB)
@@ -215,11 +215,6 @@ func TestAuditSalonOffreForgee(t *testing.T) {
 	forges := []map[string]string{
 		{"X-Shh-Pass": enc.EncodeToString(p[:])},
 		{"Authorization": "PrivateToken token=" + enc.EncodeToString(rnd(354))},
-	}
-	for _, h := range forges {
-		if code, body := creer(newKeys(), 10, h, nil); code != 409 || body != gratuit {
-			t.Fatal("en-tête forgé :", h, code, body)
-		}
 	}
 	if code, body := creer(newKeys(), 4, nil, nil); code != 201 {
 		t.Fatal("gratuit, 1er salon :", code, body)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Salons à 20 places (D42-99) : sièges 0 à 19, lecteurs attendus sur 32 bits, tête de reprise de
+// Salons à 20 places (D42-102) : sièges 0 à 19, lecteurs attendus sur 32 bits, tête de reprise de
 // version 4 ; une ligne de version 3 (attendus sur 16 bits, salons d'avant la mise à jour) est
 // reprise puis récrite en entier au format courant.
 

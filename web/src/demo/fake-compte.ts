@@ -238,7 +238,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
     switch (`${req.method} ${r}`) {
       case "GET ":
         // D42-94 : plus de paliers « neuf » ni « confirmé » ; limites gratuites (D42-87).
-        return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 20, heures: 24 } /* compte.limitesGratuit (D42-99) */, salons_actifs: 0 };
+        return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 20, heures: 24 } /* compte.limitesGratuit (D42-102) */, salons_actifs: 0 };
       case "POST reauth/begin":
         return { etape: nouvelleEtape({ sorte: "reauth", h: c.h }), options: options(c.passkeys.map((p) => p.credId)) };
       case "POST reauth/finish": {

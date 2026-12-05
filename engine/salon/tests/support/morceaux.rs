@@ -1,6 +1,6 @@
 //! Aide des tests : remise d'une trame ou d'une suite de trames (Commit et Welcome découpés en
 //! morceaux, D42-48). Les tests parlent en « rangs de test » ; le n-ième morceau du rang `s` est
-//! remis au rang serveur `s × 16 + n` (16 morceaux au plus, `MAX_MORCEAUX` depuis D42-99) : les rangs restent croissants, et
+//! remis au rang serveur `s × 16 + n` (16 morceaux au plus, `MAX_MORCEAUX` depuis D42-102) : les rangs restent croissants, et
 //! un même rang de test donne toujours les mêmes rangs serveur. Chaque morceau avant le dernier
 //! doit rendre `Ignore` (ou une erreur, rendue aussitôt) ; le résultat est celui du dernier.
 #![allow(dead_code)]

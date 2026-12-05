@@ -25,13 +25,13 @@ Le créateur d'un salon déjà ouvert doit pouvoir **changer le nombre de places
 
 > **Remplacé par la révision** (en tête) pour la durée : on ne prolonge plus, on renouvelle.
 
-- Places : le créateur choisit une nouvelle valeur entre le nombre de personnes **présentes** (sièges occupés, plus le siège du créateur s'il est parti) et la limite de l'offre (10 sans compte, plafond technique actuel : sièges 0 à 9). *Depuis le 5 décembre (D42-99) : 20 pour toutes les offres, sièges 0 à 19.*
+- Places : le créateur choisit une nouvelle valeur entre le nombre de personnes **présentes** (sièges occupés, plus le siège du créateur s'il est parti) et la limite de l'offre (10 sans compte, plafond technique actuel : sièges 0 à 9). *Depuis le 5 décembre (D42-102) : 20 pour toutes les offres, sièges 0 à 19.*
 - Durée (**abandonné**, remplacé par le renouvellement, en tête) : le créateur prolongeait le salon par paliers (+1 h, +6 h, +12 h), sans dépasser **24 h depuis la création** sans compte (la limite actuelle de la durée choisie).
 - Tous les membres connectés voient la nouvelle échéance et le nouveau nombre de places tout de suite.
 
 ## Non-objectifs
 
-- Plus de 10 places (offres Plus et Pro) : il faut revoir la numérotation des sièges dans le serveur et le moteur. Chantier à part, avec les offres payantes. *Fait le 5 décembre (D42-99) : 20 places pour toutes les offres ; lecteurs attendus sur 32 bits, reprise en version 4, schéma 8, messages de contrôle MLS jusqu'à 16 morceaux.*
+- Plus de 10 places (offres Plus et Pro) : il faut revoir la numérotation des sièges dans le serveur et le moteur. Chantier à part, avec les offres payantes. *Fait le 5 décembre (D42-102) : 20 places pour toutes les offres ; lecteurs attendus sur 32 bits, reprise en version 4, schéma 8, messages de contrôle MLS jusqu'à 16 morceaux.*
 - Raccourcir la durée : la destruction existe déjà.
 - Les écrans (boutons + et −, « Prolonger ») : avec les écrans du salon. Ici, le serveur, le protocole et les tests.
 
@@ -56,7 +56,7 @@ Pour prévenir les membres : un **enregistrement serveur sans rang `0x10` « ré
 > **Remplacé par la révision** (en tête) pour la durée : `prolonger_h` est devenu `renouveler_h` (1, 6, 12 ou 24 h depuis maintenant, conversation effacée), sans `409 limit` ni `max_extra_s`. Places : besoin minimal = sièges occupés plus le siège 0 s'il est vide.
 
 - Route `POST /api/rooms/settings` (`X-Shh-Manage`), corps `{ "max_members"?: N, "prolonger_h"?: 1|6|12 }`, au moins un des deux ; réponse `{ max_members, expires_in_s }`.
-- Places : `N` entier, `besoin minimal ≤ N ≤ 10` (20 depuis D42-99) (sièges occupés, plus le siège 0 du créateur s'il est vide ; au moins 2) (`SalonPlacesMax`, réglable plus tard par offre) ; sinon `409 occupied` (trop bas) ou `400 bad_request` (hors bornes). Le plafond des arrivées suit (5 × `N`) ; les arrivées déjà comptées restent.
+- Places : `N` entier, `besoin minimal ≤ N ≤ 10` (20 depuis D42-102) (sièges occupés, plus le siège 0 du créateur s'il est vide ; au moins 2) (`SalonPlacesMax`, réglable plus tard par offre) ; sinon `409 occupied` (trop bas) ou `400 bad_request` (hors bornes). Le plafond des arrivées suit (5 × `N`) ; les arrivées déjà comptées restent.
 - Durée (**abandonné**, voir en tête) : nouvelle échéance = ancienne + palier, arrondie au quart d'heure supérieur, ≤ plafond en mémoire ; sinon `409 limit` avec `max_extra_s` (ce qui reste possible). Jetons d'envoi de pièces : inchangés (déjà bornés à min(6 h, fin du salon) à leur émission).
 - Une seule transaction SQL (`UPDATE … WHERE id=? AND failed_attempts<10 AND expires_at>?`) ; état mémoire mis à jour sous `salon.mu` ; `0x10` diffusé (direct et rattrapage, jamais de fermeture).
 - Mêmes protections que les autres actions du créateur : `S_gestion` en temps constant, mêmes limites que `gestion`, réponses fixes, aucune adresse IP.

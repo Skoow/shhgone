@@ -689,9 +689,9 @@ func TestRetirerApresReprise(t *testing.T) {
 	}
 }
 
-// I-1 : index de 32 octets par trame au plus (24 avant les 20 sièges, D42-99).
+// I-1 : index de 32 octets par trame au plus (24 avant les 20 sièges, D42-102).
 func TestTailleEntree(t *testing.T) {
-	// 32 octets depuis les 20 sièges (attendus sur 32 bits, D42-99) : config.salonFrameMem (64 o)
+	// 32 octets depuis les 20 sièges (attendus sur 32 bits, D42-102) : config.salonFrameMem (64 o)
 	// en budgète le double.
 	if n := unsafe.Sizeof(entree{}); n > 32 {
 		t.Fatalf("entree : %d octets, 32 au plus", n)

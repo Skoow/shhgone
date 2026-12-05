@@ -16,7 +16,7 @@
 
 | Sujet | Choix | Raison |
 |---|---|---|
-| Transport | WebRTC, **maillage** : une connexion par paire de participants | Aucun serveur de média à écrire ni à exploiter ; suffisant jusqu'à 6. Les salons passent à 20 places (D42-99) mais un appel reste à 6 au plus (`APPEL_MAX`) : à 20 en maillage, 19 connexions par personne et 380 allocations du relais pour un seul appel |
+| Transport | WebRTC, **maillage** : une connexion par paire de participants | Aucun serveur de média à écrire ni à exploiter ; suffisant jusqu'à 6. Les salons passent à 20 places (D42-102) mais un appel reste à 6 au plus (`APPEL_MAX`) : à 20 en maillage, 19 connexions par personne et 380 allocations du relais pour un seul appel |
 | Chemin du média | **Par défaut, toujours par notre relais TURN** (`iceTransportPolicy: "relay"`). Exception (décision du propriétaire du 5 décembre 2026) : « appels directs », choisis dans le menu ⋮ du salon, en mémoire de l'onglet seulement, pris à l'entrée dans l'appel, et seulement avec des identifiants payants (Plus, Pro) : politique `"all"`, candidats directs envoyés et acceptés ; le relais reste en secours | Un appel direct montre l'adresse IP de la personne aux autres (spec §39.3.1, salon v3 §8) : c'est son choix, dit au menu et pendant l'appel. Jamais en gratuit : c'est le relais qui coupe les 2 min |
 | Chiffrement | **DTLS-SRTP** de bout en bout entre les deux navigateurs d'une paire | C'est celui de WebRTC : aucune crypto à nous |
 | Authentification | L'empreinte DTLS de chacun voyage dans l'offre et la réponse, qui sont des **messages du salon chiffrés et signés par MLS** | Un intermédiaire (relais, serveur) ne peut pas substituer sa propre empreinte |

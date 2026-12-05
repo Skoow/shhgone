@@ -231,7 +231,7 @@ func effacerReprisesTx(tx *sql.Tx, cond string, args []any) error {
 // aReprendre : ligne de reprise d'un salon vivant, ouverte (clé de conversation et état en clair).
 // version 1 : ligne d'un arrêt propre d'avant la persistance continue (fichier {id}.r) ;
 // versions 2 à 4 : tête et blocs (journal, index) de la persistance continue (fichier {id} ;
-// 3 : pièces en envoi comprises, D42-32 ; 4 : attendus sur 32 bits, 20 sièges, D42-99).
+// 3 : pièces en envoi comprises, D42-32 ; 4 : attendus sur 32 bits, 20 sièges, D42-102).
 type aReprendre struct {
 	id              string
 	exp             int64

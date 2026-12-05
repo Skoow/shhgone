@@ -35,7 +35,7 @@ import (
 // seules porte le même départ que le précédent, 0 sans renouvellement), afficher l'échéance et
 // les places, et reprendre avec depuis ≥ départ.
 
-// SalonPlacesMax : places au plus d'un salon (sièges 0 à 19 ; 20 depuis D42-99, 10 avant), la
+// SalonPlacesMax : places au plus d'un salon (sièges 0 à 19 ; 20 depuis D42-102, 10 avant), la
 // limite de toutes les offres (compte.limites*).
 const SalonPlacesMax = nbSieges
 

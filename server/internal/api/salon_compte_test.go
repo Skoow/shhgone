@@ -157,7 +157,7 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 }
 
 // D42-87 : plus de limite de nouveaux salons par jour et par compte (D42-78 retirée). Un compte
-// gratuit a 1 salon ouvert à la fois et 20 places (D42-99 ; 4 avant) ; un salon fermé, il en crée
+// gratuit a 1 salon ouvert à la fois et 20 places (D42-102 ; 4 avant) ; un salon fermé, il en crée
 // un autre le jour même. Seule la limite anti-robots par connexion (5 par jour) reste : 429
 // limit jusqu'à minuit UTC, rien de créé.
 func TestSalonGratuitHTTP(t *testing.T) {
@@ -166,7 +166,7 @@ func TestSalonGratuitHTTP(t *testing.T) {
 	e.clk.Add(8 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
 	const palier = `{"error":"palier","salons":1,"places":20,"heures":24}`
-	// D42-99 : 20 places en gratuit, le plafond technique : 21 est refusé comme requête invalide.
+	// D42-102 : 20 places en gratuit, le plafond technique : 21 est refusé comme requête invalide.
 	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 21); code != 400 {
 		t.Fatal("21 places :", code, body)
 	}
@@ -219,7 +219,7 @@ func TestCreationSansComptesInchangee(t *testing.T) {
 	}
 }
 
-// Gratuit : 20 places au plus (D42-99 ; 4 avant), le plafond technique (21 : requête invalide,
+// Gratuit : 20 places au plus (D42-102 ; 4 avant), le plafond technique (21 : requête invalide,
 // 400), un salon vivant ; refus 409 avec les limites.
 func TestPalierGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)

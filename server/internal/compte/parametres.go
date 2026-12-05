@@ -25,11 +25,11 @@ var (
 	// D42-87 (tableau des offres du 3 décembre) : Gratuit, 1 salon ouvert à la fois.
 	// D42-94 : plus de paliers « neuf » et « confirmé » (mêmes limites depuis D42-87) : un seul
 	// jeu de limites gratuites, quel que soit l'âge du compte.
-	// D42-99 (demande du propriétaire, 5 décembre) : 20 places pour toutes les offres (10 plus tôt
+	// D42-102 (demande du propriétaire, 5 décembre) : 20 places pour toutes les offres (10 plus tôt
 	// le même jour ; Gratuit 4, Plus et Pro 10 avant), le plafond technique des salons
 	// (salon.SalonPlacesMax).
 	limitesGratuit = Limites{Salons: 1, Places: 20, Heures: 24}
-	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 20 (D42-99) ; durée 24 h
+	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 20 (D42-102) ; durée 24 h
 	// (durées 1, 6, 12, 24 h, D42-64) : aucune offre ne les dépasse.
 	limitesPlus = Limites{Salons: 5, Places: 20, Heures: 24, Offre: 1}
 	limitesPro  = Limites{Salons: 10, Places: 20, Heures: 24, Offre: 2}

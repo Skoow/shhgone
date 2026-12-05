@@ -8,7 +8,7 @@ import (
 )
 
 // D42-86, D42-87 : salons des offres payantes. Un compte dont un pass Pro valable est rattaché
-// (D42-61) a 10 salons ouverts à la fois et 20 places (D42-99), sans limite de nouveaux salons par jour
+// (D42-61) a 10 salons ouverts à la fois et 20 places (D42-102), sans limite de nouveaux salons par jour
 // ni par mois (D42-87 : compteurs retirés) ni la limite anti-robots par connexion ;
 // renouvellement sans jeton. Sans session, ou pass échu : rien de tout cela.
 func TestSalonsPayantsHTTP(t *testing.T) {
@@ -31,7 +31,7 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 			t.Fatal("compteur retiré encore rendu :", k)
 		}
 	}
-	// 10 salons le même jour, même connexion, 20 places (D42-99) et 24 h dès le 1er jour (compte neuf) :
+	// 10 salons le même jour, même connexion, 20 places (D42-102) et 24 h dès le 1er jour (compte neuf) :
 	// ni 5 par connexion, ni 5 vivants par adresse.
 	var k0 = newKeys()
 	for i := range 10 {
@@ -69,7 +69,7 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 	}
 }
 
-// D42-87 : Plus, 5 salons ouverts à la fois et 20 places (D42-99) ; le 6e est refusé (409 palier) même avec
+// D42-87 : Plus, 5 salons ouverts à la fois et 20 places (D42-102) ; le 6e est refusé (409 palier) même avec
 // un en-tête de jeton forgé ; un compte gratuit garde 1 salon ouvert (20 places aussi).
 func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	e, _ := newEnvSalonCompteOffre(t, false, 1)
@@ -99,7 +99,7 @@ func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	expect(t, w, 409, palier)
 
 	// Compte sans pass (une autre connexion : remoteA a déjà ses salons vivants par adresse) :
-	// 1 ouvert, 20 places (D42-99 ; 21 : requête invalide, plafond technique).
+	// 1 ouvert, 20 places (D42-102 ; 21 : requête invalide, plafond technique).
 	in2 := e.inscrire(t, remoteB, "zoe")
 	const gratuit = `{"error":"palier","salons":1,"places":20,"heures":24}`
 	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 21); code != 400 {

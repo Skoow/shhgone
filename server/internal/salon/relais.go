@@ -17,7 +17,7 @@ import (
 // ou non, se fait sous le verrou du salon (connexion.go).
 
 // entree : trame non volatile rangée, 32 octets (TestTailleEntree ; 24 avant les 20 sièges,
-// D42-99 : attendus sur 32 bits ; config.salonFrameMem budgète 64 o).
+// D42-102 : attendus sur 32 bits ; config.salonFrameMem budgète 64 o).
 // recuMs : heure de réception du serveur (ms Unix), jamais lue dans la trame ni écrite sur
 // disque. emplacement : numéro dans la conversation, ou effaceMarque une fois l'emplacement
 // écrasé (retrait, règle). attendus : lecteurs attendus d'une trame des règles 1 à 3, un bit

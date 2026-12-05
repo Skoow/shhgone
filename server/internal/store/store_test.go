@@ -811,7 +811,7 @@ func TestSalonsCompte(t *testing.T) {
 
 // Schéma 4 → 5 (comptes sur mesure retirés, 26 novembre) : une base de préproduction dont la
 // table salons accepte 50 places, avec un salon de 50 places et 30 jours, sa pièce et sa ligne de
-// reprise. La table est reconstruite (au CHECK 2 à 20 du schéma 8, D42-99) : salon, compte,
+// reprise. La table est reconstruite (au CHECK 2 à 20 du schéma 8, D42-102) : salon, compte,
 // pièce et ligne de reprise gardés (aucune cascade pendant la copie), places ramenées à 10, échéance à 24 h au plus (quart d'heure
 // supérieur) ; un salon ordinaire n'est pas touché ; contraintes et index identiques à ceux
 // d'une base neuve ; clés étrangères de nouveau actives ; rejouée sans rien refaire.
@@ -920,7 +920,7 @@ func TestMigreV4VersV5(t *testing.T) {
 	db2.Close()
 }
 
-// Schéma 7 → 8 (20 places, D42-99) : une base dont la table salons accepte 2 à 10 places, avec
+// Schéma 7 → 8 (20 places, D42-102) : une base dont la table salons accepte 2 à 10 places, avec
 // un salon de 10 places, sa pièce et sa ligne de reprise. La table est reconstruite au CHECK 2 à
 // 20 : salon (places, échéance, compte), pièce et ligne de reprise gardés tels quels ; 20 places
 // acceptées, 21 refusées ; mêmes noms dans sqlite_master qu'une base neuve ; clés étrangères
