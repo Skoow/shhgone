@@ -92,3 +92,13 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 
 - **Pseudo dans un salon avec un compte** : non modifiable dans le salon (c'est celui du compte, limité à 3 changements sur 12 mois) ; la photo, elle, se change. Sans compte : pseudo et photo modifiables. Validé.
 - **ENVOI-9** : « 2 Go » vaut 2 Go de fichiers à 64 Ko près par fichier (au plus 0,6 %), empaquetage indépendant de l'étape 2 du sans bourrage. Validé.
+### Offres, pass et jetons : reports et écarts
+
+- **OFFRES-1 (2)** non fait : un accès offert n'est pas renvoyé de `/pricing/return` vers `/pricing/gift` ; `/pricing/return` le dit lui-même (« Votre offre », « Accès offert actif jusqu'au … »), ce qui suffit.
+- **OFFRES-4 (2)**, limite par connexion non ajoutée : seulement 40 demandes par pass et par minute (en mémoire) et 2 émissions à la fois sur tout le serveur ; la limite générale de l'API couvre la connexion.
+- **OFFRES-6 (2)** non fait : le tableau de bord ne répète pas la mise en garde à côté du lien d'un accès offert ; seule la page d'accès offert la donne.
+- **OFFRES-9 (2)** non fait : pas de phrase « Il vous reste N preuves sur cet appareil » après une révocation. L'état est relu avant d'émettre (plus d'une heure) et un pass révoqué n'émet plus ; les jetons déjà gardés restent dépensables jusqu'à la fin de leur clé (S9, voulu).
+- **OFFRES-11 (2)** remplacé par la décision n° 14 : pas d'historique des pass « eus » par un compte ; un pass reste pour toujours au premier compte, donc le bannissement de ce compte le révoque toujours.
+- **OFFRES-16** : le champ `offert` de l'état change un choix écrit (« rien ne dit offert dans l'API », conception du paiement §5.8) ; sans risque (le porteur connaît déjà P), conception mise à jour.
+- **OFFRES-18** : vente fermée, les cartes restent sélectionnables pour voir le récapitulatif ; la case de renonciation est inactive et une phrase le dit en tête du panneau ; le bouton dit toujours « Bientôt ».
+- **OFFRES-20 (1)** : la date des conditions n'est pas calculée ; un test relie les chiffres de `PAID` à la date (`CONDITIONS_MAJ`) et casse si l'un change sans l'autre. Date portée au 6 décembre (conditions de vente changées par les décisions n° 3, 14 et 34).
