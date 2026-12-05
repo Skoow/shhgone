@@ -51,8 +51,13 @@
     onforget?: () => Promise<void>;
     /** Échéance du partage (ms, horloge locale) : « Disponible jusqu'au … » (conception compte §21.9). */
     endsAt?: number;
+    /**
+     * Ouverture du créateur (« Vérifier le contenu », ouverture n° 0) : ni « Signaler » (sans
+     * octroi, le serveur le refuserait), ni retour, ni « Oublier » (campagne d'essais, OUV-15, OUV-16).
+     */
+    createur?: boolean;
   };
-  let { opened, expired, onend, gone: closer, onforget, endsAt }: Props = $props();
+  let { opened, expired, onend, gone: closer, onforget, endsAt, createur = false }: Props = $props();
   const lang = $derived(getLang());
 
   // Le manifeste ne change pas pendant la vie de l'écran : lu une fois.
@@ -394,7 +399,7 @@
   // Signaler : plus de bouton en haut ; le lien « Signaler » du pied de page ouvre
   // la confirmation de CE partage tant qu'il est ouvert (AppShell lit chrome.report).
   $effect(() => {
-    if (closer.closed || wiped || ended !== null || reported) return;
+    if (createur || closer.closed || wiped || ended !== null || reported) return;
     const open = () => void (reportOpen = true);
     chrome.report = open;
     return () => {
@@ -548,6 +553,9 @@
       {:else}
         <p class="hint num">{o.opensLeft > 0 ? t("content.opensLeft", { n: o.opensLeft }) : t("content.allTaken")}</p>
       {/if}
+      {#if createur}
+        <p class="hint" data-createur-note>{t("content.createur")}</p>
+      {:else}
       <p class="hint" data-return-limits>{t("content.return.limits")}</p>
       <!-- Signaler, visible chez le destinataire : une voix par
            ouverture ; après, la confirmation à la place du bouton. -->
@@ -560,6 +568,7 @@
         <!-- role=status toujours présent : l'annonce est lue quand son texte apparaît. -->
         <p class="hint" role="status" data-forgotten>{forgotten ? t("content.forgotten") : ""}</p>
         {#if !forgotten}<button type="button" class="forget" onclick={() => void forgetHere()} data-forget>{t("content.forget")}</button>{/if}
+      {/if}
       {/if}
     </footer>
   {/if}

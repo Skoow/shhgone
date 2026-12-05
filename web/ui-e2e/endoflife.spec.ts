@@ -27,7 +27,7 @@ test("Détruire (dernière ouverture permise) : pied séparé par un filet, conf
   const destroy = page.getByRole("button", { name: "Supprimer ce partage", exact: true });
   await expect(destroy).toHaveClass(/ghost/);
   // Texte exact (D42-22 : retour possible jusqu'à l'échéance, plus de suppression au départ).
-  await expect(page.getByText("Personne d'autre ne pourra ouvrir ce partage. Vous pouvez y revenir depuis ce navigateur jusqu'à son échéance, puis il sera effacé du serveur. Vous pouvez aussi le supprimer maintenant.")).toBeVisible();
+  await expect(page.getByText("Vous pouvez aussi le supprimer maintenant.", { exact: true })).toBeVisible();
   // Dit aussi en haut de la page.
   await expect(page.locator("[data-last-top]")).toHaveText("Dernière ouverture\u202f: personne d'autre ne pourra l'ouvrir. Vous pouvez y revenir depuis ce navigateur jusqu'à l'échéance.");
 

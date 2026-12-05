@@ -80,7 +80,7 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
   await comeBack(other, sent.link, sent.password);
   expect(await shareStatus(sent.manage, shh.origin)).toMatchObject({ opensUsed: 1, state: "draining" });
   await expect(other.locator("[data-last-top]")).toBeVisible();
-  await expect(other.locator("[data-return-limits]")).toContainText("Un gros fichier ne se retélécharge que quelques fois.");
+  await expect(other.locator("[data-return-limits]")).toContainText("Un gros fichier ne se retélécharge que quelques fois par visite");
   await shot(other, "contenu-derniere-ouverture", isMobile);
   expect(leaves).toBe(0);
 
@@ -186,7 +186,7 @@ test("« Oublier ce partage sur cet appareil » efface le retour gardé (base su
   const forget = page.getByRole("button", { name: "Oublier ce partage sur cet appareil" });
   await forget.scrollIntoViewIfNeeded();
   await forget.click();
-  await expect(page.locator("[data-forgotten]")).toHaveText("Oublié sur cet appareil. Ce qui est affiché disparaît quand vous quittez la page.");
+  await expect(page.locator("[data-forgotten]")).toHaveText("Oublié sur cet appareil\u202f: y revenir comptera une nouvelle ouverture. Ce qui est affiché disparaît quand vous quittez la page.");
   await expect(forget).toHaveCount(0);
   await expect(noteRow(page)).toBeVisible();
   await expect.poll(() => storedReturns(page).then((x) => x.dbs), { timeout: 10_000 }).not.toContain("shhdrop-returns");

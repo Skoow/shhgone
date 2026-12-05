@@ -20,10 +20,13 @@
     cause === "countdown" ? t("gone.title.expired") : cause === "destroyed-here" ? t("gone.title.destroyed") : t("gone.title.removed"),
   );
   // Une idée par ligne (5 décembre).
+  // Plus rien en cours : la phrase passe au passé (campagne d'essais, OUV-17).
   const lignes = $derived(
     finishing.length === 0
       ? [t("gone.body"), t("gone.body2")]
-      : [t("gone.finishing", { n: finishing.length, name: finishing[0]!.name })],
+      : finishing.some((x) => x.state === "running")
+        ? [t("gone.finishing", { n: finishing.length, name: finishing[0]!.name })]
+        : [t("gone.finished"), t("gone.body2")],
   );
   const pct = (x: Transfer) => (x.total > 0 ? Math.min(100, Math.floor((x.done / x.total) * 100)) : 100);
 

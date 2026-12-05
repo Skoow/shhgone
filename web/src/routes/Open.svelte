@@ -372,7 +372,8 @@
         opened={r.opened}
         {expired}
         {gone}
-        onforget={() => r.forgetHere()}
+        onforget={r.createur ? undefined : () => r.forgetHere()}
+        createur={r.createur}
         {endsAt}
         onend={(k) => {
           end = k;
