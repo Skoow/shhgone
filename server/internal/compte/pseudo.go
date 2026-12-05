@@ -23,9 +23,9 @@ var (
 
 // reserves.txt : formes canoniques (pseudo_canon du moteur Rust, squelette UTS #39 compris)
 // des pseudos réservés, exactement constants.reserves de engine/vectors/compte-v3.json. Le
-// serveur ne calcule jamais le canon : il reçoit p_canon du client et compare des octets ;
-// aucune bibliothèque Unicode côté Go (versions Unicode : celles du moteur, notées dans
-// constants.unicode).
+// serveur recalcule le canon d'un pseudo ASCII (CanonPseudo, audit R2 du 5 décembre) et exige
+// qu'il soit le p_canon reçu ; aucune bibliothèque Unicode côté Go : un pseudo n'admet que
+// A-Z, a-z, 0-9, « - » et « _ » (D42-47).
 //
 //go:embed reserves.txt
 var reservesTxt string
@@ -120,9 +120,9 @@ func FormeCanonique(p []byte) bool {
 
 // EmpreintePseudo : p_empreinte = HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0x00 ‖ p_canon)
 // (conception §21.2.2). Refus : p_canon vide, de plus de PseudoCanonMax octets ou en UTF-8
-// invalide, ou hors de la forme canonique (FormeCanonique) (ErrPseudoCanon) ; pseudo réservé ou interdit (ErrPseudoReserve). Limite assumée (§21.5) : un
-// client modifié peut envoyer autre chose que le vrai canon ; l'unicité ne vaut que pour les
-// clients honnêtes.
+// invalide, ou hors de la forme canonique (FormeCanonique) (ErrPseudoCanon) ; pseudo réservé ou
+// interdit (ErrPseudoReserve). Ne vérifie pas que p_canon est celui du pseudo affiché : le
+// service le fait avant (CanonCorrespond, audit R2).
 func (c Cles) EmpreintePseudo(pCanon []byte) ([32]byte, error) {
 	if len(pCanon) == 0 || len(pCanon) > PseudoCanonMax || !utf8.Valid(pCanon) {
 		return [32]byte{}, ErrPseudoCanon
@@ -139,8 +139,8 @@ func (c Cles) EmpreintePseudo(pCanon []byte) ([32]byte, error) {
 
 // PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur, D42-47) :
 // 2 à 24 caractères A-Z, a-z, 0-9, « - » et « _ », un séparateur ni au début, ni à la fin, ni
-// deux à la suite. Le serveur ne recalcule ni la règle Unicode ni le canon : il ne fait que
-// borner ce qu'il hache.
+// deux à la suite. Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures,
+// émojis) n'a rien à retirer ni à refuser : le pseudo affiché est le pseudo reçu.
 func PseudoExactForme(p []byte) bool {
 	if len(p) < pseudoCanonMin || len(p) > 24 {
 		return false
@@ -156,6 +156,48 @@ func PseudoExactForme(p []byte) bool {
 		}
 	}
 	return true
+}
+
+// CanonPseudo : forme canonique (pseudo_canon du moteur, engine/core/src/texte.rs) d'un pseudo
+// affiché de forme PseudoExactForme, sinon false. Pour l'ASCII permis, le calcul du moteur (NFKC,
+// minuscules, squelette UTS #39, minuscules, NFKC, « i » → « l », seules les lettres et les
+// chiffres restent) se réduit à : minuscules ; « - » et « _ » retirés ; « 0 » → « o » ;
+// « 1 » et « i » → « l » ; « m » → « rn ». Les seuls caractères ASCII de la table des sosies
+// d'UTS #39 (unicode-security 0.1.3) parmi A-Z, a-z, 0-9 sont « 0 » (→ « O »), « 1 » et « I »
+// (→ « l ») et « m » (→ « rn ») ; NFKC et NFD laissent l'ASCII tel quel. Prouvé par les vecteurs
+// pseudo de compte-v3.json et de salon-v3.json (pseudo_canon_test.go).
+func CanonPseudo(p []byte) ([]byte, bool) {
+	if !PseudoExactForme(p) {
+		return nil, false
+	}
+	out := make([]byte, 0, 2*len(p))
+	for _, b := range p {
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		switch b {
+		case '-', '_':
+		case '0':
+			out = append(out, 'o')
+		case '1', 'i':
+			out = append(out, 'l')
+		case 'm':
+			out = append(out, 'r', 'n')
+		default:
+			out = append(out, b)
+		}
+	}
+	return out, true
+}
+
+// CanonCorrespond : p_canon est exactement la forme canonique du pseudo affiché exact (audit R2,
+// 5 décembre) : sans ce contrôle, un client modifié inscrivait le pseudo affiché « admin » sous un
+// p_canon libre sans rapport (réservés, interdits et unicité ne valaient que pour les clients
+// honnêtes). Le pseudo affiché est déjà reçu en clair (D42-61, pour p_exact) : rien de plus
+// n'est envoyé au serveur. Pas un secret : comparaison ordinaire.
+func CanonCorrespond(pCanon, exact []byte) bool {
+	c, ok := CanonPseudo(exact)
+	return ok && bytes.Equal(c, pCanon)
 }
 
 // EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché

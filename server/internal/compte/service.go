@@ -248,7 +248,8 @@ func nulle(b []byte) any {
 // une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete ; plafond
 // SHH_COMPTES_MAX : ErrBusy.
 func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
-	if !o.valide() || !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) {
+	if !o.valide() || !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
+		!CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
 	}
 	pe, err := s.empreintePseudo(nc.PCanon)
@@ -377,8 +378,12 @@ func (s *Service) empreintePseudo(pCanon []byte) ([32]byte, error) {
 }
 
 // pseudoLibre : p_canon libre et pseudo exact pas banni ? Réservé ou interdit : pris (même
-// réponse, même requête). Pseudo exact mal formé : ErrRequete.
+// réponse, même requête). Pseudo exact mal formé, ou p_canon qui n'est pas le sien
+// (CanonCorrespond, audit R2) : ErrRequete.
 func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
+	if !CanonCorrespond(pCanon, exact) {
+		return false, ErrRequete
+	}
 	pe, err := s.empreintePseudo(pCanon)
 	if err != nil {
 		return false, err
@@ -406,7 +411,9 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 // vérifications de plus et un /48 qui fait tourner ses /64 pouvait dresser la liste des pseudos
 // pris (audit du 5 décembre).
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
-	if len(pCanon) == 0 {
+	// Requête mal formée (p_canon vide ou qui n'est pas celui du pseudo) : refusée sans être
+	// comptée.
+	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -446,7 +453,7 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 // PseudoVerifier : pseudo/verifier avec une session, 30 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
 func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
-	if len(pCanon) == 0 {
+	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -461,7 +468,7 @@ func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error)
 // pas de quel salon il s'agit et rien n'est gardé ; bornée par connexion
 // (limits.AllowPseudoInvite) contre l'énumération des pseudos des comptes.
 func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon, exact []byte) (bool, error) {
-	if len(pCanon) == 0 {
+	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
 	if !s.lim.AllowPseudoInvite(ip) {
@@ -482,6 +489,10 @@ const PseudoEcart = 123 * jourS
 // toujours être libre). Le même pseudo canonique que le sien : seul le pseudo exact gardé change
 // (casse, séparateurs), sans compter comme un changement, sauf s'il est celui d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
+	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
+	if !CanonCorrespond(pCanon, exact) {
+		return ErrRequete
+	}
 	pe, err := s.empreintePseudo(pCanon)
 	if err != nil {
 		return err

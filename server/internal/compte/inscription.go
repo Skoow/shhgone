@@ -113,12 +113,13 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 		return [32]byte{}, [16]byte{}, err
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(f.Env), bytes.Clone(f.CredEtiquette)
+	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400.
+	if !CanonCorrespond(nc.PCanon, nc.PExact) {
+		return [32]byte{}, [16]byte{}, ErrRequete
+	}
 	pe, err := s.empreintePseudo(nc.PCanon)
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
-	}
-	if !PseudoExactForme(nc.PExact) {
-		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	k := cleEtape(jeton)
 	// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier, par étape.

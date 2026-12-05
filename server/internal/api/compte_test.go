@@ -467,3 +467,43 @@ func TestPseudoVerifierParConnexion(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: "198.51.100.70:1",
 		body: mustJSON(map[string]any{"etape": e4, "p_canon": "autre2", "pseudo": "autre2"})}), 200, `{"libre":true}`)
 }
+
+// Audit R2 (5 décembre) : le serveur recalcule p_canon depuis le pseudo affiché qu'il reçoit déjà
+// (compte.CanonCorrespond) ; vérification, inscription (passkey_test.go), changement de pseudo et
+// vérification d'un invité refusent (400) un p_canon qui n'est pas celui du pseudo, sans compter la
+// requête ni rien changer. Un client honnête (p_canon du moteur) passe.
+func TestPseudoCanonRecalculeHTTP(t *testing.T) {
+	e := newEnvCompte(t)
+	const remote = "203.0.113.120:1"
+	in := e.inscrire(t, remote, "lea")
+	etape, _ := e.debutInscription(t, "203.0.113.121:1")
+	faux := []map[string]any{
+		{"p_canon": "libre", "pseudo": "admin"},  // réservé sous un canon libre
+		{"p_canon": "emma", "pseudo": "emma"},    // canon sans les sosies (« rn »)
+		{"p_canon": "leo", "pseudo": "lea"},      // pseudo pris sous le canon d'un autre
+		{"p_canon": "lea", "pseudo": "l\u00e9a"}, // pseudo hors forme
+		{"p_canon": "lea", "pseudo": ""},
+	}
+	for _, b := range faux {
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote, body: mustJSON(b)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session), body: mustJSON(b)}), 400, badRequest)
+		be := map[string]any{"etape": etape}
+		for k, v := range b {
+			be[k] = v
+		}
+		expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: "203.0.113.121:1", body: mustJSON(be)}), 400, badRequest)
+		expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(in.session), body: mustJSON(b)}), 400, badRequest)
+	}
+	// Client honnête : sosies et séparateurs dans le canon du moteur.
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+		body: []byte(`{"p_canon":"adrnln","pseudo":"admin"}`)}), 200, `{"libre":false}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+		body: []byte(`{"p_canon":"ernrna","pseudo":"emma"}`)}), 200, `{"libre":true}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+		body: []byte(`{"p_canon":"lea","pseudo":"le-a"}`)}), 200, `{"libre":false}`)
+	// Rien n'a changé : le pseudo est toujours « lea », puis un vrai changement passe.
+	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(in.session),
+		body: []byte(`{"p_canon":"bobl","pseudo":"b0b1"}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+		body: []byte(`{"p_canon":"bobl","pseudo":"bob1"}`)}), 200, `{"libre":false}`)
+}

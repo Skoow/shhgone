@@ -122,8 +122,14 @@ func TestInscriptionFinRefus(t *testing.T) {
 		"clé inconnue":       func(b map[string]any) { b["x"] = 1 },
 		"p_canon vide":       func(b map[string]any) { b["p_canon"] = "" },
 		"p_canon hors forme": func(b map[string]any) { b["p_canon"] = "Lea" },
-		"coffre hors palier": func(b map[string]any) { b["blob_prive"] = enc.EncodeToString(rnd(100)) },
-		"v_r en double":      func(b map[string]any) { b["v_r"] = enc.EncodeToString(vr[:]) },
+		// Audit R2 : p_canon recalculé depuis le pseudo affiché ; un autre canon, même libre ou
+		// d'apparence valable, est refusé (« admin » affiché sous un canon sans rapport).
+		"p_canon d'un autre pseudo": func(b map[string]any) { b["p_canon"] = "lou" },
+		"admin sous un canon libre": func(b map[string]any) { b["pseudo"], b["p_canon"] = "admin", "libre" },
+		"canon sans les sosies":     func(b map[string]any) { b["pseudo"], b["p_canon"] = "emma", "emma" },
+		"pseudo hors forme":         func(b map[string]any) { b["pseudo"], b["p_canon"] = "lé-a", "lea" },
+		"coffre hors palier":        func(b map[string]any) { b["blob_prive"] = enc.EncodeToString(rnd(100)) },
+		"v_r en double":             func(b map[string]any) { b["v_r"] = enc.EncodeToString(vr[:]) },
 	} {
 		if code, body := fin(f); code != 400 || body != badRequest {
 			t.Errorf("%s : %d %s", nom, code, body)
@@ -138,7 +144,7 @@ func TestInscriptionFinRefus(t *testing.T) {
 		t.Fatal("comptes :", n)
 	}
 	// Pseudo pris (par le premier compte) : 409, étape gardée ; même passkey, autre pseudo : 201.
-	if code, body := fin(func(b map[string]any) { b["p_canon"] = "leo" }); code != 409 || body != `{"error":"pseudo_pris"}` {
+	if code, body := fin(func(b map[string]any) { b["p_canon"], b["pseudo"] = "leo", "leo" }); code != 409 || body != `{"error":"pseudo_pris"}` {
 		t.Fatal(code, body)
 	}
 	if code, body := fin(func(map[string]any) {}); code != 201 {
@@ -153,7 +159,7 @@ func TestInscriptionFinRefus(t *testing.T) {
 	var m map[string]any
 	json.Unmarshal(cred, &m)
 	m["clientExtensionResults"] = map[string]any{"prf": map[string]any{"enabled": true, "results": map[string]any{"first": enc.EncodeToString(rnd(32))}}}
-	b = corpsFin(etape, mustJSON(m), "lia", rnd(32))
+	b = corpsFin(etape, mustJSON(m), "lou", rnd(32)) // p_canon de « lou » : « lou » (seul le PRF est refusé)
 	if w := e.do(req{method: "POST", path: "/api/account/signup/finish", remote: "203.0.113.82:1", body: mustJSON(b)}); w.Code != 400 {
 		t.Fatal("sortie PRF :", w.Code, w.Body.String())
 	}
