@@ -29,6 +29,7 @@
   import Coche from "../../ui/Coche.svelte";
   import { KeyRound, User } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
+  import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
@@ -165,13 +166,12 @@
 </script>
 
 {#if vue === "connecte"}
-  <!-- Connexion réussie (4 décembre) : carte seule, sans la scène de gauche ni « Continuer ». -->
-  <Cadre titre={t("account.login.success")}>
-    <div class="reussite" data-connecte>
-      <Coche />
-      {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
-    </div>
-  </Cadre>
+  <!-- Connexion réussie (4 décembre) : carte de message commune (point 24), sans la scène de
+       gauche ni « Continuer » ; annoncée par ouvert(). -->
+  <CarteMessage data-connecte titre={t("account.login.success")} annonce={false}>
+    {#snippet visuel()}<Coche />{/snippet}
+    {#if account.cleLocale}<p data-cle-locale>{t("account.localKey")}</p>{/if}
+  </CarteMessage>
 {:else}
 <Cadre forme="panneaux" titre={t("account.login.title")}>
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
@@ -206,12 +206,6 @@
 {/if}
 
 <style>
-  .reussite {
-    display: grid;
-    gap: var(--sp-4);
-    justify-items: center;
-    padding-block: var(--sp-2);
-  }
   .connexion {
     gap: var(--sp-3);
   }

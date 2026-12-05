@@ -10,7 +10,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import { Check, Download, TriangleAlert, Trash2 } from "./Icon";
-  import StatusPage from "./StatusPage.svelte";
+  import CarteMessage from "./CarteMessage.svelte";
 
   type Props = { cause: GoneCause; finishing: Transfer[] };
   let { cause, finishing }: Props = $props();
@@ -38,7 +38,7 @@
 </script>
 
 <div class="gone" data-gone={cause} data-finishing={finishing.length}>
-  <StatusPage kind="gone" screen="gone" icon={finishing.length > 0 ? Download : Trash2} {title} {lede} level={2}>
+  <CarteMessage data-status="gone" ecran="gone" icone={finishing.length > 0 ? Download : Trash2} titre={title} lignes={[lede]} niveau={2}>
     {#if finishing.length > 0}
       <ul class="list">
         {#each finishing as x (x.id)}
@@ -60,8 +60,8 @@
       </ul>
       {#if finishing.some((x) => x.state === "running")}<p class="keep">{t("gone.keepOpen")}</p>{/if}
     {/if}
-    {#snippet action()}<a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
-  </StatusPage>
+    {#snippet actions()}<a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+  </CarteMessage>
 </div>
 
 <style>
@@ -116,8 +116,6 @@
     font-size: var(--fs-small);
   }
   .keep {
-    margin: 0;
-    color: var(--text-2);
     font-size: var(--fs-small);
   }
 </style>

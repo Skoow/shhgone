@@ -15,7 +15,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { LimitError, NotFoundError, destroyShare, shareStatus } from "../index";
   import { announce } from "../ui/announce";
-  import { arrive } from "../ui/arrive";
+  import CarteMessage from "../ui/CarteMessage.svelte";
   import { File, Trash2 } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import DestroyedArt from "../ui/DestroyedArt.svelte";
@@ -72,7 +72,6 @@
   }
 
   let card: HTMLElement | undefined = $state();
-  let goneTitle: HTMLHeadingElement | undefined = $state();
   let logo: Logo | undefined = $state();
 
   let deleteError = $state("");
@@ -96,7 +95,7 @@
     secret = null;
     phase = "supprime";
     await tick();
-    arrive(goneTitle);
+    // Haut de page et focus au titre : CarteMessage, à son arrivée ; l'annonce, ici.
     announce(t("manage.gone"));
     await logo?.erase();
   }
@@ -141,13 +140,13 @@
 {#if phase === "incomplete"}
   <Invalid kind="incomplete" />
 {:else if phase === "supprime"}
-  <section class="manage" aria-labelledby="m-gone" data-manage-deleted>
-    <div class="gone-logo"><Logo bind:this={logo} /></div>
-    <DestroyedArt />
-    <h1 id="m-gone" class="title" tabindex="-1" bind:this={goneTitle}>{t("manage.gone")}</h1>
-    <p class="lede">{t("manage.deleted.body")}</p>
-    <p><a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a></p>
-  </section>
+  <CarteMessage data-manage-deleted titre={t("manage.gone")} lignes={[t("manage.deleted.body")]} annonce={false}>
+    {#snippet visuel()}
+      <div class="gone-logo"><Logo bind:this={logo} /></div>
+      <DestroyedArt />
+    {/snippet}
+    {#snippet actions()}<a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+  </CarteMessage>
 {:else}
   <section class="manage live" aria-labelledby="m-title" aria-busy={phase === "loading" ? "true" : undefined}>
     <PageHeader id="m-title" title={t("manage.title")} bind:titleEl={title} />
@@ -202,18 +201,6 @@
     display: grid;
     justify-items: start;
     gap: var(--sp-5);
-  }
-  /* « Supprimé » : même échelle que les pages d'état (ui/StatusPage.svelte). */
-  .title {
-    margin: 0;
-    font-size: clamp(2rem, 1.5rem + 2vw, 3rem);
-    font-weight: 700;
-    font-stretch: var(--wd-display, 112%);
-    line-height: 1.05;
-    letter-spacing: -0.03em;
-  }
-  .title:focus {
-    outline: none;
   }
   .manage.live {
     padding-block-start: 0;
@@ -309,8 +296,7 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
-  .sub,
-  .lede {
+  .sub {
     margin: 0;
     color: var(--text-2);
     max-width: 62ch;
@@ -352,23 +338,7 @@
   .gone-logo {
     height: 34px;
   }
-  /* Lien d'action dessiné en bouton secondaire, comme les pages d'état (ui/StatusPage.svelte). */
-  .send {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    padding: 0 20px;
-    border-radius: 12px;
-    background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: inset 0 0 0 1px var(--hair-2), var(--edge-hi);
-    color: var(--text);
-    font-size: 0.9375rem;
-    font-weight: 560;
-    text-decoration: none;
-  }
   @media (hover: hover) {
-    .send:hover,
     .act:hover {
       background: rgb(var(--fg-rgb) / 0.08);
     }
@@ -386,10 +356,6 @@
     }
     .card {
       border-radius: var(--r-lg);
-    }
-    .send {
-      width: 100%;
-      min-height: 52px;
     }
   }
   /* Petit écran : le bouton sur toute la largeur, comme dans la liste. */

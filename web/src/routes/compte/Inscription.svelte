@@ -31,6 +31,8 @@
   import Button from "../../ui/Button.svelte";
   import { User } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
+  import CarteMessage from "../../ui/CarteMessage.svelte";
+  import Coche from "../../ui/Coche.svelte";
   import Cadre from "./Cadre.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import CleRecup from "./CleRecup.svelte";
@@ -242,10 +244,12 @@
        est gardée sur l'appareil ; « Continuer » mène à l'accueil (ou reprend l'achat d'une offre
        choisie, ou la création d'un salon). -->
   <div class="centre" data-fin-inscription>
-    <Cadre {titre}>
+    <!-- Carte de message commune (4 décembre, point 24) ; annoncée par terminer(). -->
+    <CarteMessage {titre} annonce={false}>
+      {#snippet visuel()}<Coche />{/snippet}
       {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
-      <p class="note" data-session-note>{t("account.connected")}</p>
-      {#if account.cleLocale}<p class="note" data-cle-locale>{ou === "telephone" ? t("account.phone.noprf.created") : t("account.localKey")}</p>{/if}
+      <p data-session-note>{t("account.connected")}</p>
+      {#if account.cleLocale}<p data-cle-locale>{ou === "telephone" ? t("account.phone.noprf.created") : t("account.localKey")}</p>{/if}
       {#if tel === "propose"}
         <div class="tel" data-ajout-telephone>
           <p class="note">{t("account.phone.offer")}</p>
@@ -257,12 +261,12 @@
         <div class="actions"><Button onpress={secondTelephone}>{t("account.second.go")}</Button></div>
       {:else if tel === "ajoute" || tel === "sans_prf"}
         <p class="ok" role="status" data-telephone-ajoute>{t("account.phone.added")}</p>
-        {#if tel === "sans_prf"}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
+        {#if tel === "sans_prf"}<p data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
       {/if}
-      <div class="actions">
+      {#snippet actions()}
         <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apresConnexion(apres, pagePrecedente() ?? "/"), { replace: true })}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
-      </div>
-    </Cadre>
+      {/snippet}
+    </CarteMessage>
   </div>
 {:else}
 <Cadre forme="panneaux" {titre} etape={numero} sous={etape === "saisie" ? t("account.signup.sub") : undefined} sousRedit>
@@ -311,10 +315,6 @@
     display: grid;
     place-items: center;
     min-height: calc(100dvh - 160px);
-    text-align: center;
-  }
-  .centre :global(.actions) {
-    justify-content: center;
   }
   .tel {
     display: grid;
@@ -322,8 +322,16 @@
     padding-top: var(--sp-4);
     border-top: 1px solid var(--hair-2);
   }
-  .ok {
+  .tel > .note {
     margin: 0;
+    color: var(--text-2);
+    text-align: center;
+  }
+  .tel :global(.actions) {
+    display: flex;
+    justify-content: center;
+  }
+  .ok {
     color: var(--accent);
     font-weight: 560;
   }

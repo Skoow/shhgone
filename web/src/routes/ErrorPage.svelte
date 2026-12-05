@@ -4,14 +4,14 @@
   // compte à rebours de Retry-After), navigateur non pris en charge, maintenance (503 « frozen »,
   // drapeau d'exploitation du serveur). Aucun secret dans l'adresse ni dans le titre : rien
   // d'autre que des textes fixes. Le lien invalide ou incomplet garde son écran (Invalid.svelte),
-  // dans la même facture (StatusPage).
+  // dans la même carte de message (ui/CarteMessage.svelte).
   import { followLink, href } from "../app/router.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { Compass, Hourglass, MonitorX, ServerCrash, WifiOff, Wrench } from "../ui/Icon";
-  import StatusPage from "../ui/StatusPage.svelte";
+  import CarteMessage from "../ui/CarteMessage.svelte";
 
   export type ErrorKind = "notfound" | "offline" | "server" | "limit" | "unsupported" | "maintenance";
   type Props = {
@@ -57,13 +57,13 @@
   });
 </script>
 
-<StatusPage kind={kind} screen={kind} icon={ICONS[kind]} title={t(`error.${kind}.title`)} lede={t(`error.${kind}.body`)} {level}>
+<CarteMessage data-status={kind} ecran={kind} icone={ICONS[kind]} titre={t(`error.${kind}.title`)} lignes={[t(`error.${kind}.body`)]} niveau={level}>
   {#if kind === "limit"}
     <p class="wait num" aria-live="off">
       {left > 0 ? t("error.limit.wait", { duration: formatDuration(left, lang, { precise: true }) }) : t("error.limit.ready")}
     </p>
   {/if}
-  {#snippet action()}
+  {#snippet actions()}
     {#if kind === "notfound" || ((kind === "server" || kind === "maintenance") && !onretry && !onback)}
       <a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("notfound.home")}</a>
     {:else if kind !== "unsupported"}
@@ -71,11 +71,10 @@
       {#if onback}<Button variant="secondary" onpress={() => onback?.()}>{t("error.back")}</Button>{/if}
     {/if}
   {/snippet}
-</StatusPage>
+</CarteMessage>
 
 <style>
   .wait {
-    margin: 0;
     color: var(--text);
     font-weight: 560;
   }

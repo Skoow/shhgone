@@ -25,6 +25,7 @@
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
   import DestroyedArt from "../../ui/DestroyedArt.svelte";
+  import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
   import { annulee, erreur } from "./erreurs";
 
@@ -110,11 +111,12 @@
 </script>
 
 {#if fini}
-  <Cadre titre={t("account.delete.done")}>
-    <div class="art"><DestroyedArt /></div>
-    <p class="note" data-passkey-gestionnaire>{t("account.delete.passkey", { pseudo })}</p>
-    <div class="actions"><Button onpress={() => navigate("/")}>{t("account.delete.home")}</Button></div>
-  </Cadre>
+  <!-- Carte de message commune (4 décembre, point 24) ; annoncé par supprimer(). -->
+  <CarteMessage titre={t("account.delete.done")} annonce={false}>
+    {#snippet visuel()}<div class="art"><DestroyedArt /></div>{/snippet}
+    <p data-passkey-gestionnaire>{t("account.delete.passkey", { pseudo })}</p>
+    {#snippet actions()}<Button onpress={() => navigate("/")}>{t("account.delete.home")}</Button>{/snippet}
+  </CarteMessage>
 {:else}
   <Cadre titre={t("account.delete.title")}>
     <div class="bloc">

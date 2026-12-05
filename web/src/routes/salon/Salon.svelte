@@ -10,6 +10,8 @@
   import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement } from "../../salon/salon.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import Cadre from "../compte/Cadre.svelte";
+  import CarteMessage from "../../ui/CarteMessage.svelte";
+  import { Link2, TriangleAlert } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
@@ -148,12 +150,11 @@
   </Termine>
 {:else if vue.etape === "gestion" && vue.gestionSeule}
   <!-- Lien de gestion ouvert seul : il ne fait entrer personne (v3 §15.2, 32). -->
-  <Cadre titre={t("salon.gestionseule.title")} sous={t("salon.gestionseule.sub", { n: vue.gestionSeule.present, duree: formatDuration(reste, lang, { coarse: true }) })}>
-    <p class="note">{t("salon.gestionseule.entrer")}</p>
-    <div class="actions">
+  <CarteMessage icone={Link2} titre={t("salon.gestionseule.title")} lignes={[t("salon.gestionseule.sub", { n: vue.gestionSeule.present, duree: formatDuration(reste, lang, { coarse: true }) }), t("salon.gestionseule.entrer")]}>
+    {#snippet actions()}
       <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={async () => void (await detruireParGestion())} />
-    </div>
-  </Cadre>
+    {/snippet}
+  </CarteMessage>
 {:else if vue.etape === "chargement"}
   <Cadre titre={t("salon.join.title")}><p class="note" aria-busy="true">…</p></Cadre>
 {:else if vue.erreur?.code === "modere"}
@@ -164,14 +165,17 @@
        la page non plus ; aucune date (rien de sûr sur cet appareil). -->
   <Termine titre={t("salon.termine.inconnu.titre")} texte={t("salon.termine.inconnu.texte")} />
 {:else}
-  <Cadre titre={vue.erreur ? t("salon.join.title") : t("salon.join.empty.title")}>
-    {#if vue.erreur}
-      <Banner kind="danger">{erreur}</Banner>
-    {:else}
-      <p class="note">{t("salon.join.empty.body")}</p>
-    {/if}
-    <div class="actions"><Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button></div>
-  </Cadre>
+  <!-- Carte de message commune (4 décembre, point 24) : une idée par ligne. -->
+  <CarteMessage
+    data-salon-message={vue.erreur ? "erreur" : "incomplet"}
+    icone={vue.erreur ? TriangleAlert : Link2}
+    ton={vue.erreur ? "danger" : "accent"}
+    titre={vue.erreur ? t("salon.join.title") : t("salon.join.empty.title")}
+    lignes={vue.erreur ? [] : [t("salon.join.empty.body"), t("salon.join.empty.body2")]}
+  >
+    {#if vue.erreur}<Banner kind="danger">{erreur}</Banner>{/if}
+    {#snippet actions()}<Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button>{/snippet}
+  </CarteMessage>
 {/if}
 
 <style>

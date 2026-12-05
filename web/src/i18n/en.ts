@@ -663,7 +663,7 @@ export const en = {
   "content.report": "Report this share",
   "report.title": "Report this content",
   "report.confirm": "Report",
-  "destroyed.title": "Deleteed",
+  "destroyed.title": "Deleted",
   "gone.title": "This share no longer exists.",
   "receipt.title": "Destruction receipt",
   "receipt.erased": "Erased from the server: the encrypted content and its entry.",
@@ -1124,7 +1124,7 @@ export const en = {
   // États d'un partage (ui/StateChip.svelte, vue de gestion « #m… » ; UI §9.6).
   "hist.state.ready": "Active",
   "hist.state.draining": "All opens used",
-  "hist.state.gone": "Deleteed",
+  "hist.state.gone": "Deleted",
   "hist.state.erased": "Erased",
   "hist.state.expired": "Expired",
   // Download history (account design §21.9, §21.15.5).
@@ -1465,7 +1465,8 @@ export const en = {
   "salon.join.err.serveur": "The server is not answering as expected. Try again in a moment.",
   "salon.join.err.indisponible": "The room is not available right now.",
   "salon.join.empty.title": "Incomplete link",
-  "salon.join.empty.body": "Open the full invitation link you were sent. Were you already in a room? Open its invitation link again and re-enter the password: your seat is kept in this browser.",
+  "salon.join.empty.body": "Open the full invitation link you were sent.",
+  "salon.join.empty.body2": "Already in this room? Open its invitation link again and re-enter the password: your seat is kept in this browser.",
   "salon.intro.title": "A room that erases itself",
   "salon.intro.l1": "End-to-end encrypted: only members read the messages.",
   "salon.intro.l2": "Everything is erased at {heure} at the latest (in {duree}); a message, 5\u00a0min after everyone has read it.",
