@@ -165,7 +165,7 @@ func TestPaiementCommandeEtEtat(t *testing.T) {
 	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 1000, Devise: "eur"}}
 	e.crediter(t, []byte(`{"id":"evt"}`))
 	w = e.do(req{method: "POST", path: "/api/payment/status", hdr: hp, body: []byte(`{}`)})
-	if w.Code != 200 || w.Body.String() != `{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"recharge":"2026-12-04"}` {
+	if w.Code != 200 || w.Body.String() != `{"v":1,"etat":"payee","offre":"plus","debut":"2026-11-04","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"jetons_jour_restants":1536,"recharge":"2026-12-04"}` {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// Pass inconnu.
@@ -204,7 +204,7 @@ func TestPaiementCancelRetire(t *testing.T) {
 		}
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
-		`{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"recharge":"2026-12-04"}`)
+		`{"v":1,"etat":"payee","offre":"plus","debut":"2026-11-04","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"jetons_jour_restants":1536,"recharge":"2026-12-04"}`)
 }
 
 func TestPaiementCommandeRefus(t *testing.T) {
@@ -353,7 +353,7 @@ func TestPaiementWebhookSignatureEtRejeu(t *testing.T) {
 		e.crediter(t, []byte(`{}`))
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
-		`{"v":1,"etat":"payee","offre":"plus","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"recharge":"2026-12-04"}`)
+		`{"v":1,"etat":"payee","offre":"plus","debut":"2026-11-04","fin":"2026-12-04","droits":["partage_plus","appel_audio","appel_video","salon_nouvelle_duree"],"jetons_restants":15360,"jetons_jour_restants":1536,"recharge":"2026-12-04"}`)
 	// Autre commande, montant inattendu : anomalie.
 	hp2 := map[string]string{"X-Shh-Pass": passB64(2)}
 	if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: hp2, body: e.preuve(t, corpsCommande, "")}); w.Code != 200 {

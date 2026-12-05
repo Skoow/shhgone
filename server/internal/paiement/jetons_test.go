@@ -281,10 +281,10 @@ func TestJetonsRefus(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, passN(1), lot); err != nil {
 		t.Fatal("demande pleine", err)
 	}
-	if n, err := b.s.prendreDuJour(passN(1), EmisParJour(Plus)-MaxRequetes-1); err != nil || n != EmisParJour(Plus)-MaxRequetes-1 {
+	if n, err := prendreJour(b.s, passN(1), EmisParJour(Plus)-MaxRequetes-1); err != nil || n != EmisParJour(Plus)-MaxRequetes-1 {
 		t.Fatal("émissions du jour", n, err)
 	}
-	if _, _, err := j.Emettre(b.s, passN(1), lot[:2]); err != ErrPasDeJetons {
+	if _, _, err := j.Emettre(b.s, passN(1), lot[:2]); err != ErrLimiteJour {
 		t.Fatal("1 537e jeton du jour", err)
 	}
 	if _, _, err := j.Emettre(b.s, passN(1), lot[:1]); err != nil {

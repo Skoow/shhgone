@@ -309,6 +309,14 @@ type Etat struct {
 	// Lu seulement (la recharge due est calculée, pas écrite) ; 0 sinon.
 	Reste    int
 	Recharge int64
+	// Campagne d'essais du 6 décembre : JourReste (n° 3) : jetons encore à émettre aujourd'hui
+	// (jour de Paris), au plus Reste (pass payé valable seulement, 0 sinon) ; Debut (OFFRES-12) :
+	// premier jour du pass, imprimé tel quel par la note de vente (0 si aucun pass).
+	JourReste int
+	Debut     int64
+	// Offert (OFFRES-16) : accès offert par l'exploitant (aucune commande, aucune note de vente).
+	// Sans risque : le porteur connaît déjà P.
+	Offert bool
 }
 
 var nomsEtats = [...]string{"inconnue", "attente", "payee", "non_aboutie", "anomalie", "revoquee"}
@@ -327,21 +335,27 @@ func (s *Service) EtatDe(p Pass) (Etat, error) {
 		e.Etat, e.Offre = nomsEtats[etat], Offre(offre)
 	}
 	var fin, debut, recharge int64
-	var rev, jetons, offert int
-	err = s.db.QueryRow(`SELECT offre, fin_jour, revoque, debut_jour, jetons, recharge_jour, offert FROM passes WHERE q=?`, q[:]).
-		Scan(&offre, &fin, &rev, &debut, &jetons, &recharge, &offert)
+	var emisJour int64
+	var rev, jetons, offert, emisN int
+	err = s.db.QueryRow(`SELECT offre, fin_jour, revoque, debut_jour, jetons, recharge_jour, offert, emis_jour, emis_n FROM passes WHERE q=?`, q[:]).
+		Scan(&offre, &fin, &rev, &debut, &jetons, &recharge, &offert, &emisJour, &emisN)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return e, err
 	default:
-		e.Offre, e.Fin = Offre(offre), fin
+		e.Offre, e.Fin, e.Debut = Offre(offre), fin, debut
+		e.Offert = offert == 1
 		if auj := jourDe(s.now()); rev == 0 && auj < fin {
 			// Même recharge que prendreDuJour, sans l'écrire.
 			for recharge <= auj {
 				jetons, recharge = reserve(Offre(offre)), ajouterMois(recharge, 1, quantieme(debut))
 			}
+			if emisJour != auj {
+				emisN = 0
+			}
 			e.Reste, e.Recharge = jetons, min(recharge, fin)
+			e.JourReste = max(0, min(jetons, EmisParJour(Offre(offre))-emisN))
 		}
 		if e.Etat == "" {
 			e.Etat = "payee"

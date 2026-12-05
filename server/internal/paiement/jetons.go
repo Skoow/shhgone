@@ -125,11 +125,17 @@ type Jetons struct {
 	cache    []cleJour // de la veille à J+JoursAvance (au plus 2 × (JoursAvance + 2) entrées)
 	// cpt : jetons émis, dépensés et rendus depuis le démarrage (tableau de bord, agregats.go).
 	cpt compteursJetons
+	// places : signatures en cours (placesEmission au plus) ; lots : demandes d'émission par pass
+	// dans la minute lotsMinute (compteLots).
+	places     chan struct{}
+	lotsMu     sync.Mutex
+	lotsMinute int64
+	lots       map[[32]byte]int
 }
 
 // NouveauxJetons : emetteur = nom public du service (hôte de SHH_ORIGIN).
 func NouveauxJetons(db *sql.DB, now func() time.Time, emetteur string) *Jetons {
-	return &Jetons{db: db, now: now, emetteur: emetteur}
+	return &Jetons{db: db, now: now, emetteur: emetteur, places: make(chan struct{}, placesEmission)}
 }
 
 // Emetteur : issuer_name du défi.
@@ -212,16 +218,63 @@ func (j *Jetons) Cles() ([]CleDuJour, error) {
 	return out, nil
 }
 
+// Bornes du calcul d'émission (OFFRES-4, campagne d'essais du 6 décembre : 100 signatures RSA
+// étaient calculées avant de vérifier la limite du jour, un porteur de pass occupait tout le
+// processeur sans rien dépenser).
+//   - placesEmission : émissions signées en même temps au plus (une demande pleine : 0,3 s d'un
+//     cœur) ; une demande attend sa place au plus attentePlace, puis ErrOccupe (503).
+//   - LotsParMinute : demandes d'émission au plus par pass et par minute (fenêtre fixe, mémoire
+//     seulement, perdue au redémarrage) ; au-delà ErrTrop (429). Un partage Pro de 20 Go demande
+//     21 lots répartis sur tout l'envoi, et la limite du jour d'un pass Pro tient en 31 lots.
+const (
+	placesEmission = 2
+	attentePlace   = 2 * time.Second
+	LotsParMinute  = 40
+)
+
+var (
+	// ErrLimiteJour : limite du jour du pass atteinte (EmisParJour) alors que la réserve du mois
+	// suffit ; de nouveau à minuit, heure de Paris (décision du propriétaire du 6 décembre,
+	// campagne d'essais, n° 3 : code d'erreur distinct « limite_jour »).
+	ErrLimiteJour = errors.New("limite du jour atteinte pour ce pass")
+	// ErrTrop : plus de LotsParMinute demandes d'émission en une minute pour ce pass.
+	ErrTrop = errors.New("trop de demandes d'émission pour ce pass")
+)
+
+// compteLots : demandes d'émission du pass q dans la minute en cours ; false au-delà de
+// LotsParMinute. La table est vidée à chaque nouvelle minute : elle ne garde que les empreintes
+// (Q, déjà dans paiements.db) des pass qui ont demandé des jetons pendant la minute.
+func (j *Jetons) compteLots(q [32]byte) bool {
+	m := j.now().Unix() / 60
+	j.lotsMu.Lock()
+	defer j.lotsMu.Unlock()
+	if j.lotsMinute != m || j.lots == nil {
+		j.lotsMinute, j.lots = m, map[[32]byte]int{}
+	}
+	if j.lots[q] >= LotsParMinute {
+		return false
+	}
+	j.lots[q]++
+	return true
+}
+
 // Emettre : signe en aveugle jusqu'à MaxRequetes demandes (TokenRequest) avec la clé du jour de la
 // formule du pass ; la réserve du pass (Prendre) et ses émissions du jour sont décomptées dans
 // la même opération. Une demande d'une autre clé (octet de token_key_id faux), d'un autre type ou
 // de mauvaise taille : refus de tout le lot (rien n'est décompté).
+// OFFRES-4 (campagne d'essais du 6 décembre) : la limite par minute, puis le pass (valable,
+// réserve du mois et limite du jour, lecture seule) sont vérifiés AVANT toute signature ; le
+// décompte, en transaction après la signature, revérifie (une course entre deux demandes du même
+// pass est refusée sans rien décompter). Signatures dans une des placesEmission places.
 func (j *Jetons) Emettre(s *Service, p Pass, requetes [][]byte) ([][]byte, Offre, error) {
 	if len(requetes) == 0 || len(requetes) > maxRequetes {
 		return nil, 0, errJeton
 	}
+	if !j.compteLots(p.Empreinte()) {
+		return nil, 0, ErrTrop
+	}
 	auj := jourDe(j.now())
-	offre, err := s.offreDuPass(p)
+	offre, err := s.peutPrendre(p, len(requetes))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -236,21 +289,26 @@ func (j *Jetons) Emettre(s *Service, p Pass, requetes [][]byte) ([][]byte, Offre
 			return nil, 0, errJeton
 		}
 	}
+	t := time.NewTimer(attentePlace)
+	select {
+	case j.places <- struct{}{}:
+		t.Stop()
+	case <-t.C:
+		return nil, 0, ErrOccupe
+	}
 	// Signé avant de décompter : une erreur de signature ne coûte rien à la réserve du pass.
 	signer := blindrsa.NewSigner(c.sk)
 	out := make([][]byte, len(requetes))
 	for i, r := range requetes {
 		if out[i], err = signer.BlindSign(r[3:]); err != nil {
+			<-j.places
 			return nil, 0, errJeton
 		}
 	}
-	n, err := s.prendreDuJour(p, len(requetes))
-	if err != nil {
+	<-j.places
+	if err := s.prendreDuJour(p, len(requetes)); err != nil {
+		// Tout ou rien : rien n'a été décompté, et rien n'est rendu.
 		return nil, 0, err
-	}
-	if n < len(requetes) {
-		// Prendre est tout ou rien ici : rien n'a été décompté, et rien n'est rendu.
-		return nil, 0, ErrPasDeJetons
 	}
 	j.cpt.emis[offre].Add(int64(len(out)))
 	return out, offre, nil
@@ -323,55 +381,88 @@ func (j *Jetons) Purger() error {
 	return err
 }
 
-// offreDuPass : formule d'un pass valable (payé, non révoqué, non échu).
-func (s *Service) offreDuPass(p Pass) (Offre, error) {
-	q := p.Empreinte()
-	var o Offre
-	var fin int64
+// prise : ligne du pass, avec la remise à neuf due calculée (sans l'écrire) et le compteur du
+// jour remis à zéro si le jour a changé (lirePrise).
+type prise struct {
+	offre              Offre
+	recharge, emisJour int64
+	jetons, emisN      int
+}
+
+const colonnesPrise = `offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, emis_jour, emis_n`
+
+// lirePrise : ok faux pour un pass inconnu, révoqué ou échu.
+func lirePrise(row interface{ Scan(...any) error }, auj int64) (prise, bool, error) {
+	var x prise
+	var debut, fin int64
 	var rev int
-	err := s.db.QueryRow(`SELECT offre, fin_jour, revoque FROM passes WHERE q=?`, q[:]).Scan(&o, &fin, &rev)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (rev == 1 || jourDe(s.now()) >= fin) {
-		return 0, ErrPasDeJetons
+	err := row.Scan(&x.offre, &debut, &fin, &x.jetons, &x.recharge, &rev, &x.emisJour, &x.emisN)
+	if errors.Is(err, sql.ErrNoRows) {
+		return x, false, nil
 	}
-	return o, err
+	if err != nil {
+		return x, false, err
+	}
+	if rev == 1 || auj >= fin || !x.offre.Valide() {
+		return x, false, nil
+	}
+	for x.recharge <= auj {
+		x.jetons, x.recharge = reserve(x.offre), ajouterMois(x.recharge, 1, quantieme(debut))
+	}
+	if x.emisJour != auj {
+		x.emisJour, x.emisN = auj, 0
+	}
+	return x, true, nil
+}
+
+// refusPrise : ErrPasDeJetons (pass inconnu, révoqué, échu, ou réserve du mois insuffisante)
+// avant ErrLimiteJour (la réserve du mois suffit, la limite du jour non) ; nil si n jetons
+// peuvent être pris.
+func refusPrise(x prise, ok bool, n int) error {
+	switch {
+	case !ok || x.jetons < n:
+		return ErrPasDeJetons
+	case x.emisN+n > EmisParJour(x.offre):
+		return ErrLimiteJour
+	}
+	return nil
+}
+
+// peutPrendre : formule du pass si n jetons peuvent être émis maintenant (lecture seule, avant
+// toute signature, OFFRES-4) ; ErrPasDeJetons ou ErrLimiteJour sinon.
+func (s *Service) peutPrendre(p Pass, n int) (Offre, error) {
+	q := p.Empreinte()
+	x, ok, err := lirePrise(s.db.QueryRow(`SELECT `+colonnesPrise+` FROM passes WHERE q=?`, q[:]), jourDe(s.now()))
+	if err != nil {
+		return 0, err
+	}
+	if err := refusPrise(x, ok, n); err != nil {
+		return 0, err
+	}
+	return x.offre, nil
 }
 
 // prendreDuJour : Prendre, tout ou rien, borné aussi par les émissions du jour du pass
-// (emisParJour).
-func (s *Service) prendreDuJour(p Pass, n int) (int, error) {
+// (EmisParJour) ; ErrPasDeJetons ou ErrLimiteJour si les n jetons ne peuvent pas être pris (rien
+// n'est décompté).
+func (s *Service) prendreDuJour(p Pass, n int) error {
 	q := p.Empreinte()
 	auj := jourDe(s.now())
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer tx.Rollback()
-	var offre Offre
-	var debut, fin, recharge, emisJour int64
-	var jetons, rev, emisN, offert int
-	err = tx.QueryRow(`SELECT offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, emis_jour, emis_n, offert FROM passes WHERE q=?`, q[:]).
-		Scan(&offre, &debut, &fin, &jetons, &recharge, &rev, &emisJour, &emisN, &offert)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
+	x, ok, err := lirePrise(tx.QueryRow(`SELECT `+colonnesPrise+` FROM passes WHERE q=?`, q[:]), auj)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if rev == 1 || auj >= fin {
-		return 0, nil
-	}
-	for recharge <= auj {
-		jetons, recharge = reserve(offre), ajouterMois(recharge, 1, quantieme(debut))
-	}
-	if emisJour != auj {
-		emisJour, emisN = auj, 0
-	}
-	if jetons < n || emisN+n > EmisParJour(offre) {
-		return 0, nil
+	if err := refusPrise(x, ok, n); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(`UPDATE passes SET jetons=?, recharge_jour=?, emis_jour=?, emis_n=? WHERE q=?`,
-		jetons-n, recharge, emisJour, emisN+n, q[:]); err != nil {
-		return 0, err
+		x.jetons-n, x.recharge, x.emisJour, x.emisN+n, q[:]); err != nil {
+		return err
 	}
-	return n, tx.Commit()
+	return tx.Commit()
 }

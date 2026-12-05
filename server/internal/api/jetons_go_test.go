@@ -339,7 +339,49 @@ func TestMalveillantEmissionMensuelle(t *testing.T) {
 	}
 }
 
-// jetonsOuRien : n jetons du pass, ou 0 si le serveur refuse (409 aucun_jeton).
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) et OFFRES-4 : la limite du
+// jour atteinte, l'état dit « jetons_jour_restants » 0 (la réserve du mois reste) et une demande
+// reçoit 409 « limite_jour », distinct de « aucun_jeton », avant toute signature : même un lot
+// que la validation refuserait (400) reçoit ce refus.
+func TestLimiteDuJourDistincte(t *testing.T) {
+	e := newEnvPaiement(t)
+	pass := e.passPaye(t, 1, corpsCommande)
+	hp := map[string]string{"X-Shh-Pass": pass}
+	etat := func() (int, int) {
+		w := e.do(req{method: "POST", path: "/api/payment/status", hdr: hp})
+		var s struct {
+			Mois int `json:"jetons_restants"`
+			Jour int `json:"jetons_jour_restants"`
+		}
+		json.Unmarshal(w.Body.Bytes(), &s)
+		return s.Mois, s.Jour
+	}
+	if m, j := etat(); m != 15360 || j != 1536 {
+		t.Fatal("état initial", m, j)
+	}
+	faux := mustJSON(map[string]any{"requetes": []string{enc.EncodeToString(append([]byte{0, 2, 0}, make([]byte, 256)...))}})
+	duJour := 0
+	for _, m := range []int{paiement.MaxRequetes, 10, 1} {
+		for e.jetonsOuRien(t, pass, "plus", m) == m {
+			duJour += m
+		}
+	}
+	if duJour != paiement.EmisParJour(paiement.Plus) {
+		t.Fatal("émis dans le jour", duJour)
+	}
+	if m, j := etat(); m != 15360-1536 || j != 0 {
+		t.Fatal("état à la limite du jour", m, j)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: hp, body: faux}), 409, `{"error":"limite_jour"}`)
+	// Pass inconnu : toujours « aucun_jeton ».
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: map[string]string{"X-Shh-Pass": passB64(9)}, body: faux}), 409, `{"error":"aucun_jeton"}`)
+	e.clk.Add(24 * time.Hour)
+	if _, j := etat(); j != 1536 {
+		t.Fatal("lendemain", j)
+	}
+}
+
+// jetonsOuRien : n jetons du pass, ou 0 si le serveur refuse (409 aucun_jeton ou limite_jour).
 func (e envPaiement) jetonsOuRien(t *testing.T, pass, offre string, n int) int {
 	t.Helper()
 	out, code := e.jetonsEssai(t, pass, offre, n)

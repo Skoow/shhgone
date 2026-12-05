@@ -34,14 +34,14 @@ func TestEmisParJourMinuitParis(t *testing.T) {
 	c := b.commander(t, passN(1), plusMois)
 	b.webhook(t, confirme(c, "pi_1", 1500))
 	b.now = time.Date(2026, 11, 19, 22, 59, 0, 0, time.UTC) // 23 h 59 à Paris
-	if n, err := b.s.prendreDuJour(passN(1), EmisParJour(Plus)); err != nil || n != EmisParJour(Plus) {
+	if n, err := prendreJour(b.s, passN(1), EmisParJour(Plus)); err != nil || n != EmisParJour(Plus) {
 		t.Fatal("émissions du jour :", n, err)
 	}
-	if n, _ := b.s.prendreDuJour(passN(1), 1); n != 0 {
+	if n, _ := prendreJour(b.s, passN(1), 1); n != 0 {
 		t.Fatal("au-delà des émissions du jour")
 	}
 	b.now = time.Date(2026, 11, 19, 23, 0, 0, 0, time.UTC) // minuit à Paris
-	if n, err := b.s.prendreDuJour(passN(1), 1); err != nil || n != 1 {
+	if n, err := prendreJour(b.s, passN(1), 1); err != nil || n != 1 {
 		t.Fatal("pas de remise à zéro à minuit à Paris :", n, err)
 	}
 }

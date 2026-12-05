@@ -426,7 +426,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 			if _, err := b.s.offreDuPass(cas.p); err != ErrPasDeJetons {
 				t.Fatal(cas.jours, d, err)
 			}
-			if n, err := b.s.prendreDuJour(cas.p, 1); n != 0 || err != nil {
+			if n, err := prendreJour(b.s, cas.p, 1); n != 0 || err != nil {
 				t.Fatal(cas.jours, d, "émission à partir du jour de la fin", n, err)
 			}
 		}

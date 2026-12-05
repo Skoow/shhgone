@@ -253,11 +253,13 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 			}
 		}
 	}
-	if n, err := b.s.prendreDuJour(p, EmisParJour(Pro)-32); err != nil || n != EmisParJour(Pro)-32 {
+	if n, err := prendreJour(b.s, p, EmisParJour(Pro)-32); err != nil || n != EmisParJour(Pro)-32 {
 		t.Fatal("reste du jour", n, err)
 	}
 	req, _ := client(t, spki, "shhgone.test")
-	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrPasDeJetons) {
+	// Limite du jour atteinte, réserve du mois suffisante : erreur distincte (campagne d'essais
+	// du 6 décembre, n° 3).
+	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrLimiteJour) {
 		t.Fatal("3 073e jeton du jour émis :", err)
 	}
 	b.now = b.now.Add(24 * time.Hour)

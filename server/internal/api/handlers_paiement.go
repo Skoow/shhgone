@@ -104,6 +104,18 @@ func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, paiement.ErrPasDeJetons):
 		writeErr(w, http.StatusConflict, "aucun_jeton")
 		return
+	case errors.Is(err, paiement.ErrLimiteJour):
+		// Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) : limite du jour
+		// atteinte, de nouveau à minuit (heure de Paris) ; distincte de « aucun_jeton ».
+		writeErr(w, http.StatusConflict, "limite_jour")
+		return
+	case errors.Is(err, paiement.ErrTrop):
+		// OFFRES-4 : plus de paiement.LotsParMinute demandes par pass dans la minute.
+		writeLimit(w, time.Minute)
+		return
+	case errors.Is(err, paiement.ErrOccupe):
+		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
+		return
 	case errors.Is(err, paiement.ErrJeton):
 		failPaiement(w, errBadRequest)
 		return
@@ -391,23 +403,34 @@ func (a paiementAPI) etat(w http.ResponseWriter, r *http.Request) {
 	}
 	// D42-81, D42-85 : jetons (100 Mio) encore à obtenir ce mois-ci et jour de remise à neuf
 	// (pass payé valable seulement ; absents sinon). Le porteur du pass les connaît déjà ; rien de plus n'est gardé.
-	var reste *int
+	var reste, jour *int
 	var recharge *string
 	if e.Etat == "payee" && e.Recharge > 0 {
-		n := e.Reste
-		reste = &n
+		n, nj := e.Reste, e.JourReste
+		reste, jour = &n, &nj
 		s := time.Unix(e.Recharge, 0).UTC().Format("2006-01-02")
 		recharge = &s
+	}
+	// Campagne d'essais du 6 décembre : « debut » (OFFRES-12, premier jour du pass, jour de Paris,
+	// imprimé tel quel par la note de vente), « jetons_jour_restants » (n° 3), « offert »
+	// (OFFRES-16, accès offert par l'exploitant). Le porteur du pass les connaît déjà.
+	var debut *string
+	if e.Debut > 0 {
+		s := time.Unix(e.Debut, 0).UTC().Format("2006-01-02")
+		debut = &s
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V        int      `json:"v"`
 		Etat     string   `json:"etat"`
 		Offre    *string  `json:"offre"`
+		Debut    *string  `json:"debut,omitempty"`
 		Fin      *string  `json:"fin"`
 		Droits   []string `json:"droits"`
+		Offert   bool     `json:"offert,omitempty"`
 		Jetons   *int     `json:"jetons_restants,omitempty"`
+		Jour     *int     `json:"jetons_jour_restants,omitempty"`
 		Recharge *string  `json:"recharge,omitempty"`
-	}{1, e.Etat, offre, fin, droits, reste, recharge})
+	}{1, e.Etat, offre, debut, fin, droits, e.Offert, reste, jour, recharge})
 }
 
 // revoquer : le porteur révoque son pass (suppression du compte ; conception du paiement §5.6).

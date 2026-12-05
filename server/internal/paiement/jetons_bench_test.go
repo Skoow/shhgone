@@ -18,6 +18,10 @@ func BenchmarkJetons(b *testing.B) {
 		if _, err := bc.db.Exec(`UPDATE passes SET jetons=1000000, emis_n=0`); err != nil {
 			b.Fatal(err)
 		}
+		// Limite par minute (LotsParMinute) remise à zéro hors mesure, comme la réserve.
+		j.lotsMu.Lock()
+		j.lots = nil
+		j.lotsMu.Unlock()
 	}
 	b.Run("emettre", func(b *testing.B) {
 		r, _ := client(b, spki, "shhgone.test")
