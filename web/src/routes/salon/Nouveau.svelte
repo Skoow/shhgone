@@ -162,7 +162,7 @@
     /* Un seul fond sous les deux moitiés, comme les pages du compte (Cadre.svelte) : aucune
        couture entre la vitrine et le bloc d'action (demande du propriétaire, 1er décembre). */
     background:
-      radial-gradient(40% 60% at 11% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(40% 60% at 11% 30%, rgb(var(--accent-rgb) / 0.1), transparent 70%),
       radial-gradient(45% 60% at 52% 96%, rgb(51 102 255 / 0.12), transparent 70%),
       radial-gradient(30% 45% at 92% 10%, rgb(51 102 255 / 0.08), transparent 70%),
       var(--bg-deep);
@@ -211,11 +211,11 @@
       box-sizing: content-box;
       padding: clamp(24px, 2.4vw, 36px);
       border-radius: 28px;
-      background: linear-gradient(180deg, #161b25, #0f131a);
+      background: var(--card-grad);
       box-shadow:
         inset 0 1px 0 rgb(255 255 255 / 0.08),
-        inset 0 0 0 1px rgb(233 236 242 / 0.08),
-        0 40px 80px -40px rgb(0 0 0 / 0.9);
+        inset 0 0 0 1px rgb(var(--fg-rgb) / 0.08),
+        0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9);
     }
   }
   .tete {
@@ -306,8 +306,8 @@
     margin-top: var(--sp-2);
     padding: var(--sp-4);
     border-radius: 16px;
-    background: linear-gradient(160deg, rgb(95 227 181 / 0.07), rgb(95 227 181 / 0.015) 60%), var(--bg);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.16);
+    background: linear-gradient(160deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.015) 60%), var(--bg);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.16);
   }
   .ricone {
     display: grid;
@@ -315,7 +315,7 @@
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: rgb(95 227 181 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--accent);
   }
   .rtx {
@@ -401,8 +401,8 @@
     color: var(--on-accent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.4),
-      inset 0 -1px 0 rgb(0 0 0 / 0.14),
-      0 10px 24px -14px rgb(0 0 0 / 0.9);
+      inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.14),
+      0 10px 24px -14px rgb(var(--shadow-rgb) / 0.9);
   }
   @media (hover: hover) {
     .principal:hover {

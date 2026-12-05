@@ -479,7 +479,7 @@
   .billing label.on {
     background: var(--surface-3);
     color: var(--text);
-    box-shadow: var(--edge-hi), 0 2px 8px -2px rgb(0 0 0 / 0.8);
+    box-shadow: var(--edge-hi), 0 2px 8px -2px rgb(var(--shadow-rgb) / 0.8);
   }
   .gift {
     color: var(--accent);
@@ -492,21 +492,21 @@
      comparatif. Plus reste au premier plan : contour double, teinte plus forte, pastille
      « Conseillé ». Textes sur ces fonds : contraste AA (tokens.test.ts pour --plus et --pro). */
   .free {
-    --col: rgb(166 174 189 / 0.42);
-    --col-top: rgb(166 174 189 / 0.1);
-    --col-bg: rgb(166 174 189 / 0.04);
+    --col: rgb(var(--grey-rgb) / 0.42);
+    --col-top: rgb(var(--grey-rgb) / 0.1);
+    --col-bg: rgb(var(--grey-rgb) / 0.04);
     --col-w: 1px;
   }
   .plus {
-    --col: rgb(62 193 245 / 0.8);
-    --col-top: rgb(62 193 245 / 0.17);
-    --col-bg: rgb(62 193 245 / 0.07);
+    --col: rgb(var(--sky-rgb) / 0.8);
+    --col-top: rgb(var(--sky-rgb) / 0.17);
+    --col-bg: rgb(var(--sky-rgb) / 0.07);
     --col-w: 2px;
   }
   .pro {
-    --col: rgb(92 128 255 / 0.62);
-    --col-top: rgb(92 128 255 / 0.13);
-    --col-bg: rgb(92 128 255 / 0.05);
+    --col: rgb(var(--deep-rgb) / 0.62);
+    --col-top: rgb(var(--deep-rgb) / 0.13);
+    --col-bg: rgb(var(--deep-rgb) / 0.05);
     --col-w: 1px;
   }
   .card {
@@ -533,7 +533,7 @@
   }
   @media (hover: hover) {
     .card.pickable:not(.on):hover {
-      background-color: rgb(255 255 255 / 0.03);
+      background-color: rgb(var(--fg-rgb) / 0.03);
     }
   }
   .card.on {
@@ -549,7 +549,7 @@
     padding: 3px 10px;
     border-radius: var(--r-pill);
     background: var(--plus);
-    color: #04121b;
+    color: var(--on-plus);
     font-size: 0.75rem;
     font-weight: 700;
   }
@@ -585,7 +585,7 @@
   .sbadge {
     padding: 1px 8px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.07);
+    background: rgb(var(--fg-rgb) / 0.07);
     color: var(--text-2);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -654,7 +654,7 @@
   .plus .pick {
     background: var(--plus);
     box-shadow: none;
-    color: #04121b;
+    color: var(--on-plus);
   }
   .pro .pick {
     box-shadow: inset 0 0 0 1px var(--pro-line);
@@ -783,11 +783,11 @@
     gap: var(--sp-4);
     padding: var(--sp-5);
     border-radius: var(--r-xl);
-    background: linear-gradient(180deg, #161a23, #11141b);
+    background: var(--pay-grad);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
       var(--edge-hi),
-      0 30px 60px -30px rgb(0 0 0 / 0.9);
+      0 30px 60px -30px rgb(var(--shadow-rgb) / 0.9);
   }
   .pt {
     font-size: var(--fs-h3);
@@ -856,7 +856,7 @@
     width: 22px;
     height: 22px;
     border-radius: 6px;
-    background: rgb(95 227 181 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--accent);
     font-family: var(--font-mono);
     font-size: 0.75rem;

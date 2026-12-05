@@ -3,8 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="google" content="notranslate" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0B0D12" />
+    <!-- Thème : celui de l'appareil (UI §3.4) ; app/theme.svelte.ts règle les deux couleurs sur un choix explicite. -->
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

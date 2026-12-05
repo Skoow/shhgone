@@ -112,7 +112,7 @@
     const q = (s: string) => root!.querySelector<Element>(s);
     await run([
       [q(".shackle"), [{ transform: "translateY(-4.5px)" }, { transform: "translateY(0.5px)", offset: 0.75 }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(0.3, 0, 0.2, 1)" }],
-      [q(".lockbox"), [{ boxShadow: "0 0 0 0 rgb(95 227 181 / 0.5)" }, { boxShadow: "0 0 0 12px rgb(95 227 181 / 0)" }], { duration: 320, delay: 120, easing: "ease-out", fill: "none" }],
+      [q(".lockbox"), [{ boxShadow: "0 0 0 0 rgb(var(--accent-rgb) / 0.5)" }, { boxShadow: "0 0 0 12px rgb(var(--accent-rgb) / 0)" }], { duration: 320, delay: 120, easing: "ease-out", fill: "none" }],
       [q(".sealed-word"), [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }],
     ]);
   }

@@ -21,6 +21,8 @@ export const fr = {
   "nav.menu.signup": "Créer un compte",
   "nav.menu.myAccount": "Mon compte",
   "nav.account.settings": "Paramètres",
+  "nav.theme.light": "Passer en thème clair",
+  "nav.theme.dark": "Passer en thème sombre",
   "nav.share": "Envoyer",
   "nav.share.fichiers.t": "Fichiers",
   "nav.share.fichiers.d": "Jusqu'à {size}, en qualité d'origine",

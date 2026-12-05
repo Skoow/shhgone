@@ -754,16 +754,16 @@
     padding: 0 14px;
     border: 0;
     border-radius: var(--r-pill);
-    background: rgb(245 185 80 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(245 185 80 / 0.35);
-    color: #f5c46a;
+    background: rgb(var(--gold-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.35);
+    color: var(--hue-amber);
     font: inherit;
     font-size: var(--fs-small);
     font-weight: 600;
     cursor: pointer;
   }
   .report:hover {
-    background: rgb(245 185 80 / 0.16);
+    background: rgb(var(--gold-rgb) / 0.16);
   }
   .report:focus-visible {
     outline: 2px solid var(--accent);

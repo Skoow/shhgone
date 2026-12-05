@@ -68,7 +68,7 @@
     transition: background-color var(--dur-base) var(--ease-out);
   }
   .vessel.drop {
-    background: rgb(16 42 35 / 0.72);
+    background: var(--vessel-drop);
   }
 
   .line {
@@ -81,7 +81,7 @@
     fill: none;
   }
   .track {
-    stroke: rgb(233 236 242 / 0.3);
+    stroke: rgb(var(--fg-rgb) / 0.3);
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-dasharray: 83.33 100;

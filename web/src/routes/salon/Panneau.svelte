@@ -65,7 +65,7 @@
     color: var(--text);
     box-shadow:
       inset 1px 0 0 var(--hair-2),
-      -24px 0 64px -24px rgb(0 0 0 / 0.7);
+      -24px 0 64px -24px rgb(var(--shadow-rgb) / 0.7);
     overflow: hidden;
     overscroll-behavior: contain;
   }
@@ -125,7 +125,7 @@
       border-radius: 20px 20px 0 0;
       box-shadow:
         inset 0 1px 0 var(--hair-2),
-        0 -24px 64px -24px rgb(0 0 0 / 0.7);
+        0 -24px 64px -24px rgb(var(--shadow-rgb) / 0.7);
     }
     .panneau::before {
       content: "";
@@ -136,7 +136,7 @@
       height: 4px;
       margin-left: -18px;
       border-radius: 2px;
-      background: rgb(233 236 242 / 0.22);
+      background: rgb(var(--fg-rgb) / 0.22);
     }
     .panneau[open] {
       animation-name: monte;

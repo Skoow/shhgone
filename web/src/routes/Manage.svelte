@@ -338,7 +338,7 @@
     padding: 0 14px;
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: var(--edge-hi);
     color: var(--text);
     font-size: var(--fs-small);
@@ -360,7 +360,7 @@
     min-height: 48px;
     padding: 0 20px;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: inset 0 0 0 1px var(--hair-2), var(--edge-hi);
     color: var(--text);
     font-size: 0.9375rem;
@@ -370,7 +370,7 @@
   @media (hover: hover) {
     .send:hover,
     .act:hover {
-      background: rgb(255 255 255 / 0.08);
+      background: rgb(var(--fg-rgb) / 0.08);
     }
   }
   @media (forced-colors: active) {

@@ -182,7 +182,7 @@
     gap: var(--sp-2);
     padding: 3px 10px;
     border-radius: 8px;
-    background: rgb(255 255 255 / 0.035);
+    background: rgb(var(--fg-rgb) / 0.035);
   }
   h3 {
     font-size: var(--fs-small);

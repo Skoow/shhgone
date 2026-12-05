@@ -53,7 +53,7 @@
     min-width: 0;
     padding: 10px 14px;
     border-radius: 14px;
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--fg-rgb) / 0.03);
     box-shadow: inset 0 0 0 1px var(--hair);
   }
   .nm,

@@ -122,7 +122,7 @@
   }
   .input[readonly] {
     color: var(--text-2);
-    background: rgb(255 255 255 / 0.02);
+    background: rgb(var(--fg-rgb) / 0.02);
     cursor: default;
   }
   .input:disabled {

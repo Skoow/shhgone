@@ -1087,20 +1087,20 @@
     background: var(--bg);
     box-shadow: inset 0 1px 0 var(--hair);
     /* Couleurs des participants (§39.4 point 5) : ≥ 6,7:1 sur --surface-3. */
-    --p0: #5fe3b5;
-    --p1: #7cc4ff;
-    --p2: #b79cff;
-    --p3: #ff8fc7;
-    --p4: #ff9a7a;
-    --p5: #f2c46d;
-    --p6: #d8e86a;
-    --p7: #4fd8e0;
-    --p8: #e0a8f0;
-    --p9: #d9c3a0;
+    --p0: var(--pseudo-0);
+    --p1: var(--pseudo-1);
+    --p2: var(--pseudo-2);
+    --p3: var(--pseudo-3);
+    --p4: var(--pseudo-4);
+    --p5: var(--pseudo-5);
+    --p6: var(--pseudo-6);
+    --p7: var(--pseudo-7);
+    --p8: var(--pseudo-8);
+    --p9: var(--pseudo-9);
     /* Bulles : les autres sur une surface, les miennes en menthe sourde. */
-    --b-autre: #1a1e29;
-    --b-moi: #153a30;
-    --b-moi-meta: #a9d4c4;
+    --b-autre: var(--bulle-autre);
+    --b-moi: var(--bulle-moi);
+    --b-moi-meta: var(--bulle-moi-meta);
     --gout: 40px;
     --marge: clamp(16px, 3vw, 40px);
   }
@@ -1220,7 +1220,7 @@
     max-width: 100%;
     padding: 2px 10px;
     border-radius: 999px;
-    background: rgb(9 11 16 / 0.86);
+    background: var(--barre-salon);
     color: var(--accent);
     font-size: 0.8125rem;
     line-height: 1.5;
@@ -1267,7 +1267,7 @@
   }
   @media (hover: hover) {
     .ic:hover {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
       color: var(--text);
     }
   }
@@ -1275,7 +1275,7 @@
     transform: scale(0.92);
   }
   .ic[aria-expanded="true"] {
-    background: rgb(255 255 255 / 0.07);
+    background: rgb(var(--fg-rgb) / 0.07);
     color: var(--text);
   }
   /* Appels directs : l'avertissement sous l'option. */
@@ -1305,7 +1305,7 @@
     background: var(--surface-2);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
-      0 18px 40px -18px rgb(0 0 0 / 0.7);
+      0 18px 40px -18px rgb(var(--shadow-rgb) / 0.7);
   }
   /* « display: grid » ci-dessus l'emporterait sur l'attribut hidden : le menu fermé resterait
      là, invisible à l'œil mais pas aux touchers. */
@@ -1330,7 +1330,7 @@
   }
   .opts-l button:hover,
   .opts-l button:focus-visible {
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
   }
   .opts-l button:focus-visible {
     outline: 2px solid var(--accent);
@@ -1568,8 +1568,8 @@
     flex: 1 1 auto;
     min-height: 0;
     background:
-      radial-gradient(circle, rgb(233 236 242 / 0.035) 1px, transparent 1.5px) 0 0 / 18px 18px,
-      #090b10;
+      radial-gradient(circle, rgb(var(--fg-rgb) / 0.035) 1px, transparent 1.5px) 0 0 / 18px 18px,
+      var(--fil-bg);
   }
   .defile {
     height: 100%;
@@ -1604,7 +1604,7 @@
     display: inline-block;
     padding: 3px 10px;
     border-radius: 999px;
-    background: rgb(26 30 41 / 0.92);
+    background: var(--pastille);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text-2);
     font-size: 0.75rem;
@@ -1636,7 +1636,7 @@
     content: "";
     flex: 1;
     height: 1px;
-    background: rgb(95 227 181 / 0.35);
+    background: rgb(var(--accent-rgb) / 0.35);
   }
   .nouveaux span {
     color: var(--accent);
@@ -1706,9 +1706,9 @@
     border-start-end-radius: 6px;
     border-end-end-radius: 6px;
     background: var(--b-moi);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.12);
     /* Textes secondaires (pièces, accusés) teintés de menthe : ≥ 4,5:1 sur la bulle. */
-    --text-2: #c6e4d8;
+    --text-2: var(--bulle-moi-text-2);
     --text-3: var(--b-moi-meta);
   }
   .moi.premier .bulle {
@@ -1792,7 +1792,7 @@
     margin: 2px 0 6px;
     padding: 4px 10px;
     border-radius: 8px;
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     box-shadow: inset 2px 0 0 var(--pc, var(--line-strong));
     color: var(--text-2);
     font-size: 0.875rem;
@@ -1872,7 +1872,7 @@
   }
   /* Lu : deux coches bleues ; envoyé et reçu : de la couleur de l'heure. */
   .coche.vu {
-    color: #6cb6ff;
+    color: var(--lu);
   }
   .coche.echec {
     color: var(--danger);
@@ -1894,17 +1894,17 @@
     border: 0;
     border-radius: 999px;
     background: var(--surface-3);
-    box-shadow: 0 0 0 2px #090b10;
+    box-shadow: 0 0 0 2px var(--fil-bg);
     color: var(--text);
     font: inherit;
     font-size: 0.8125rem;
     cursor: pointer;
   }
   .reactions button.mien {
-    background: #1d3d35;
+    background: var(--reaction-mienne);
     box-shadow:
-      0 0 0 2px #090b10,
-      inset 0 0 0 1px rgb(95 227 181 / 0.55);
+      0 0 0 2px var(--fil-bg),
+      inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
   }
   /* « ⋮ » : à côté de la bulle ; sur ordinateur, il apparaît au survol ou au clavier ; sur
      téléphone, toujours là, cible de 44 px. */
@@ -1933,7 +1933,7 @@
       opacity: 1;
     }
     .plus:hover {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
       color: var(--text);
     }
   }
@@ -2173,7 +2173,7 @@
   @media (hover: hover) {
     .outil:hover,
     .vocal:hover {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
       color: var(--text);
     }
     .envoi:hover {
@@ -2206,7 +2206,7 @@
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .champ:focus-within {
-    box-shadow: inset 0 0 0 1.5px rgb(95 227 181 / 0.7);
+    box-shadow: inset 0 0 0 1.5px rgb(var(--accent-rgb) / 0.7);
   }
   textarea {
     flex: 1;

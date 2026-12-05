@@ -149,7 +149,7 @@
     margin-top: -6px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+    box-shadow: 0 1px 3px rgb(var(--shadow-rgb) / 0.45);
   }
   .mini .knob {
     left: -5px;

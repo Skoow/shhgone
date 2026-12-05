@@ -98,7 +98,7 @@
     gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
     border-radius: var(--r-lg);
-    background: rgb(255 255 255 / 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .cle {

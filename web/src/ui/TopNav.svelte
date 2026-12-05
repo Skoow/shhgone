@@ -23,6 +23,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
+  import ThemeToggle from "./ThemeToggle.svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
 
@@ -323,6 +324,8 @@
       </button>
       <span id="{uid}-login" class="sr-only">{t("nav.login.soon")}</span>
     {/if}
+    <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
+    <ThemeToggle disabled={busy} />
     <!-- Plus de bouton « Partager » : le lien se partage
          depuis « Lien prêt », où il est créé ; la page d'envoi reste dans « Envoyer ». -->
   </div>
@@ -360,8 +363,8 @@
     gap: 2px;
     padding: 4px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.025);
-    box-shadow: inset 0 0 0 1px rgb(150 175 255 / 0.12);
+    background: rgb(var(--fg-rgb) / 0.025);
+    box-shadow: inset 0 0 0 1px rgb(var(--blue-2-rgb) / 0.12);
   }
   .main > li {
     position: relative;
@@ -376,7 +379,7 @@
     border: 0;
     border-radius: var(--r-pill);
     background: transparent;
-    color: #fff;
+    color: var(--fg-hi);
     font: inherit;
     font-size: 0.9375rem;
     font-weight: 560;
@@ -387,11 +390,11 @@
   }
   .nl:hover,
   .nl.on {
-    background: rgb(255 255 255 / 0.08);
+    background: rgb(var(--fg-rgb) / 0.08);
   }
   /* Page en cours : fond menthe très léger et un trait menthe sous le mot. */
   .nl[aria-current="page"] {
-    background: rgb(95 227 181 / 0.1);
+    background: rgb(var(--accent-rgb) / 0.1);
   }
   .nl[aria-current="page"]::after {
     content: "";
@@ -403,7 +406,7 @@
     background: var(--accent);
   }
   .dd-b :global(svg) {
-    color: rgb(255 255 255 / 0.7);
+    color: rgb(var(--fg-rgb) / 0.7);
     transition: transform var(--dur-base) var(--ease-out);
   }
   .dd-b.on :global(svg) {
@@ -429,8 +432,8 @@
   .soon {
     padding: 1px 7px;
     border-radius: var(--r-pill);
-    background: rgb(95 227 181 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.28);
+    background: rgb(var(--accent-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.28);
     color: var(--accent);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -457,11 +460,11 @@
     width: 360px;
     padding: 8px;
     border-radius: 18px;
-    background: #0c1222;
+    background: var(--menu-bg);
     box-shadow:
-      inset 0 0 0 1px rgb(150 175 255 / 0.16),
+      inset 0 0 0 1px rgb(var(--blue-2-rgb) / 0.16),
       inset 0 1px 0 rgb(255 255 255 / 0.06),
-      0 24px 48px -24px rgb(0 0 0 / 0.7);
+      0 24px 48px -24px rgb(var(--shadow-rgb) / 0.7);
     transform-origin: 24px 0;
   }
   .panel:not([hidden]) {
@@ -496,7 +499,7 @@
   }
   .it:hover,
   .it:focus-visible {
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
   }
   .it-ic {
     display: grid;
@@ -524,20 +527,20 @@
     line-height: 1.35;
   }
   .mint {
-    background: rgb(95 227 181 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--accent);
   }
   .blue {
-    background: rgb(92 128 255 / 0.16);
-    color: #9db4ff;
+    background: rgb(var(--deep-rgb) / 0.16);
+    color: var(--hue-blue);
   }
   .cyan {
-    background: rgb(62 193 245 / 0.13);
-    color: #7fd6f8;
+    background: rgb(var(--sky-rgb) / 0.13);
+    color: var(--hue-cyan);
   }
   .amber {
-    background: rgb(245 185 64 / 0.13);
-    color: #f5c96b;
+    background: rgb(var(--gold-rgb) / 0.13);
+    color: var(--hue-amber);
   }
 
   .acts {
@@ -561,8 +564,8 @@
       transform var(--dur-press) var(--ease-out);
   }
   .btn.ghost {
-    border: 1px solid rgb(150 175 255 / 0.26);
-    color: #fff;
+    border: 1px solid rgb(var(--blue-2-rgb) / 0.26);
+    color: var(--fg-hi);
   }
   /* Menu du compte (4 décembre) : bouton au nom du pseudo, panneau aligné à droite. */
   .dd.acc {
@@ -605,7 +608,7 @@
   }
   .ai:hover,
   .ai:focus-visible {
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
   }
   .ai:focus-visible {
     outline: 2px solid var(--accent);
@@ -619,11 +622,11 @@
   }
   .ai.out:hover,
   .ai.out:focus-visible {
-    background: rgb(255 138 128 / 0.2);
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
   }
   .btn.ghost:hover {
-    border-color: rgb(150 175 255 / 0.5);
-    background: rgb(255 255 255 / 0.04);
+    border-color: rgb(var(--blue-2-rgb) / 0.5);
+    background: rgb(var(--fg-rgb) / 0.04);
   }
   .btn.solid {
     background: var(--sig-blue);

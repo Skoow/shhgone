@@ -34,7 +34,7 @@
     display: grid;
     place-items: center;
     padding: 16px;
-    background: rgb(5 7 10 / 0.84);
+    background: var(--drop-bg);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -53,7 +53,7 @@
     width: calc(100% - 32px);
     height: calc(100% - 32px);
     overflow: visible;
-    fill: rgb(16 42 35 / 0.32);
+    fill: var(--drop-fill);
     stroke: var(--accent);
     stroke-width: 2.5;
     stroke-linecap: round;
@@ -85,8 +85,8 @@
     background: var(--accent);
     color: var(--on-accent);
     box-shadow:
-      0 0 0 10px rgb(95 227 181 / 0.12),
-      0 0 0 22px rgb(95 227 181 / 0.05);
+      0 0 0 10px rgb(var(--accent-rgb) / 0.12),
+      0 0 0 22px rgb(var(--accent-rgb) / 0.05);
   }
   @media (prefers-reduced-motion: no-preference) {
     .open .mark {

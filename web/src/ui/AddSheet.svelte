@@ -56,7 +56,7 @@
     margin-inline-start: 8px;
     padding: 1px 8px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     color: var(--text-2);
     font-size: 0.75rem;
     font-weight: 500;

@@ -96,8 +96,8 @@
   }
   /* Encadré « Votre offre » : couleur de l'offre, comme les colonnes de la page Offres. */
   .vo {
-    --col: rgb(166 174 189 / 0.42);
-    --col-bg: rgb(166 174 189 / 0.06);
+    --col: rgb(var(--grey-rgb) / 0.42);
+    --col-bg: rgb(var(--grey-rgb) / 0.06);
     --nom: var(--text-2);
     display: grid;
     gap: var(--sp-1);
@@ -107,13 +107,13 @@
     box-shadow: inset 0 0 0 1.5px var(--col);
   }
   .vo.plus {
-    --col: rgb(62 193 245 / 0.75);
-    --col-bg: rgb(62 193 245 / 0.08);
+    --col: rgb(var(--sky-rgb) / 0.75);
+    --col-bg: rgb(var(--sky-rgb) / 0.08);
     --nom: var(--plus);
   }
   .vo.pro {
-    --col: rgb(92 128 255 / 0.65);
-    --col-bg: rgb(92 128 255 / 0.08);
+    --col: rgb(var(--deep-rgb) / 0.65);
+    --col-bg: rgb(var(--deep-rgb) / 0.08);
     --nom: var(--pro);
   }
   .vo-go {

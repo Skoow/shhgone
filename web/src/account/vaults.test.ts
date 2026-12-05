@@ -82,6 +82,20 @@ describe("contenu du coffre de profil", () => {
     expect(profilDeJson(ancien).pseudo).toBe("Léa");
   });
 
+  it("thème (UI §3.4) : écrit seulement s'il est choisi ; aller-retour ; inconnu lu comme absent ; mauvais type refusé", () => {
+    const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+    const reglagesDe = (p: ReturnType<typeof profil>) => JSON.parse(new TextDecoder().decode(profilEnJson(p))).reglages;
+    expect(reglagesDe(profil({ reglages: { proposerProfil: true } }))).toEqual({ proposer_profil: true });
+    for (const theme of ["light", "dark"] as const) {
+      const p = profil({ reglages: { proposerProfil: true, theme } });
+      expect(reglagesDe(p)).toEqual({ proposer_profil: true, theme });
+      expect(profilDeJson(profilEnJson(p))).toEqual(p);
+    }
+    const base = { v: 1, pseudo: "Léa", photo: null, langue: "fr", pass: null };
+    expect(profilDeJson(enc({ ...base, reglages: { proposer_profil: true, theme: "sepia" } })).reglages).toEqual({ proposerProfil: true });
+    expect(() => profilDeJson(enc({ ...base, reglages: { proposer_profil: true, theme: 1 } }))).toThrow();
+  });
+
   it("« garder_salons » et « garder_recus » retirés : un coffre ancien qui les porte se lit, et se réécrit sans eux", () => {
     const ancien = new TextEncoder().encode(JSON.stringify({ v: 1, pseudo: "Léa", photo: null, langue: "fr", reglages: { proposer_profil: true, garder_recus: false, garder_salons: true }, pass: null }));
     const p = profilDeJson(ancien);

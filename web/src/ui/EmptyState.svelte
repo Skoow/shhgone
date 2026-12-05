@@ -33,7 +33,7 @@
     padding: var(--sp-5) var(--sp-6);
     border: 1px dashed var(--hair-2);
     border-radius: var(--r-xl);
-    background: rgb(255 255 255 / 0.015);
+    background: rgb(var(--fg-rgb) / 0.015);
     min-width: 0;
   }
   .hd {

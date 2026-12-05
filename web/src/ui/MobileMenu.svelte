@@ -7,6 +7,7 @@
   // « Téléchargements » (D42-33).
   import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { accountFlag } from "../app/account-flag.svelte";
+  import ThemeToggle from "./ThemeToggle.svelte";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import { ChevronRight, Clock, Tag, User, Users } from "./Icon";
@@ -182,6 +183,8 @@
         {/if}
       </div>
     {/if}
+    <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
+    <div class="mm-theme"><ThemeToggle withLabel /></div>
   </nav>
 </div>
 
@@ -280,11 +283,11 @@
     overflow-y: auto;
     padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-left)) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
     background:
-      radial-gradient(120% 60% at 100% 0%, rgb(95 227 181 / 0.08), transparent 60%),
+      radial-gradient(120% 60% at 100% 0%, rgb(var(--accent-rgb) / 0.08), transparent 60%),
       linear-gradient(180deg, var(--surface-1), var(--bg));
     border-block-end: 1px solid var(--line-strong);
     border-radius: 0 0 var(--r-xl) var(--r-xl);
-    box-shadow: 0 28px 60px rgb(0 0 0 / 0.55);
+    box-shadow: 0 28px 60px rgb(var(--shadow-rgb) / 0.55);
   }
   .mm-p[hidden] {
     display: none;
@@ -357,7 +360,7 @@
     cursor: pointer;
   }
   .mm-l:active {
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
   }
   .mm-l :global(svg:last-child) {
     color: var(--text-3);
@@ -369,7 +372,7 @@
     width: 36px;
     height: 36px;
     border-radius: 11px;
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--mint);
   }
@@ -378,7 +381,7 @@
     min-width: 0;
   }
   .mm-l[aria-current="page"] {
-    background: rgb(95 227 181 / 0.08);
+    background: rgb(var(--accent-rgb) / 0.08);
     color: var(--accent);
   }
   .mm-l.soon {
@@ -391,10 +394,15 @@
   .mm-soon {
     padding: 2px 8px;
     border-radius: var(--r-pill);
-    background: rgb(95 227 181 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--mint);
     font-size: var(--fs-micro);
     font-weight: 600;
+  }
+  .mm-theme {
+    margin-block-start: var(--sp-3);
+    padding-block-start: var(--sp-3);
+    border-block-start: 1px solid var(--hair);
   }
   .mm-acct {
     margin-block-start: var(--sp-3);

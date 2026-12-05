@@ -131,7 +131,7 @@
     translate: -3px -2px;
     background: var(--surface-2);
     box-shadow:
-      0 0 0 2px var(--cut, rgb(15 17 24)),
+      0 0 0 2px var(--cut, var(--sunk)),
       inset 0 0 0 1px var(--hair-2);
   }
   .badge.wait .pill {

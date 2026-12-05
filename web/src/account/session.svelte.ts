@@ -30,7 +30,7 @@ import * as paiementApi from "../paiement/api";
 import { marquerRanges, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
-import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte } from "./vaults";
+import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte, type ThemeCompte } from "./vaults";
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
@@ -50,7 +50,7 @@ import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 import { dateParis } from "../jour-paris";
 
-export type { Profil, Reglages, CoffrePrive } from "./vaults";
+export type { Profil, Reglages, CoffrePrive, ThemeCompte } from "./vaults";
 export { REGLAGES_DEFAUT } from "./vaults";
 export { CompteError, type Preuve, type EtatServeur } from "./api";
 export type { Progres } from "./suppression";
@@ -1121,6 +1121,26 @@ export async function ecrireProfil(patch: Partial<Profil>): Promise<void> {
   if (ouverte !== o) return;
   account.profil = v;
   await memoriser(o);
+}
+
+/**
+ * Thème du compte (UI §3.4), dans les réglages du coffre de profil : null = suivre le réglage de
+ * l'appareil (champ retiré). Calculé depuis le coffre tel qu'il est écrit, pas depuis l'affichage.
+ */
+export async function ecrireTheme(theme: ThemeCompte | null): Promise<void> {
+  const o = ouverteOuErreur();
+  const v = await garde(() =>
+    o.profil.ecrire((v) => ({ ...v, reglages: theme === null ? { proposerProfil: v.reglages.proposerProfil } : { ...v.reglages, theme } })),
+  );
+  if (ouverte !== o) return;
+  account.profil = v;
+  await memoriser(o);
+}
+
+/** Thème du compte ouvert : undefined sans session ouverte, null (suivre l'appareil) ou un thème. */
+export function themeDuCompte(): ThemeCompte | null | undefined {
+  if (account.etat !== "ouvert" || !account.profil) return undefined;
+  return account.profil.reglages.theme ?? null;
 }
 
 /** Délai d'une écriture différée : 2 à 12 min, tiré par crypto.getRandomValues. */

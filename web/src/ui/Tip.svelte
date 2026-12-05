@@ -137,7 +137,7 @@
     border-radius: 10px;
     background: var(--surface-3);
     color: var(--text);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.42);
+    box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.42);
     font-size: var(--fs-micro);
     font-weight: 520;
     line-height: 1.45;

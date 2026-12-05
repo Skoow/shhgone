@@ -199,6 +199,8 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--ease-settle",
       // icônes de format (UI6)
       "--fmt-pdf", "--fmt-doc", "--fmt-sheet", "--fmt-slides", "--fmt-archive", "--fmt-image", "--fmt-video", "--fmt-audio", "--fmt-other", "--on-fmt",
+      // thème clair (UI §3.4) : valeurs écrites jusque-là dans les composants, devenues jetons
+      ...THEME_TOKENS,
     ].sort();
     expect(names).toEqual(expected);
   });
@@ -316,12 +318,34 @@ describe("direction artistique v2 (UI §20.3)", () => {
   });
 });
 
-describe("thème unique sombre et contraste forcé", () => {
-  it("color-scheme: dark, aucun prefers-color-scheme (ni dans base.css)", () => {
-    expect(css).toMatch(/color-scheme:\s*dark/);
-    expect(css).not.toMatch(/prefers-color-scheme/);
-    expect(read("base.css")).not.toMatch(/prefers-color-scheme/);
-    expect(read("fonts.css")).not.toMatch(/prefers-color-scheme/);
+describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
+  it("sombre par défaut ; clair seulement dans tokens.css, par l'appareil (sauf choix sombre) ou par le choix clair", () => {
+    expect(/:root\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/color-scheme:\s*dark;/);
+    expect(css.match(/prefers-color-scheme/g)?.length).toBe(1);
+    expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme="dark"\]\) \{/);
+    expect(css).toMatch(/\n:root\[data-theme="light"\] \{/);
+    expect(read("base.css")).not.toMatch(/prefers-color-scheme|data-theme/);
+    expect(read("fonts.css")).not.toMatch(/prefers-color-scheme|data-theme/);
+  });
+  it("les deux blocs clairs sont identiques, ne posent que des jetons existants, et toutes les couleurs du thème", () => {
+    expect([...LIGHT_DEVICE.entries()]).toEqual([...LIGHT.entries()]);
+    expect(LIGHT.get("color-scheme")).toBe("light");
+    for (const k of LIGHT.keys()) if (k !== "color-scheme") expect(T.has(k), k).toBe(true);
+    // Toute couleur de texte, de fond, de trait ou de voile du thème sombre a sa valeur claire.
+    const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
+      "--accent", "--accent-hover", "--on-accent", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
+      "--plus", "--plus-tint", "--plus-line", "--pro", "--pro-tint", "--pro-line", "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2", "--vessel",
+      "--edge-hi", "--seal-light", "--paper", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-2", "--e-3", "--edge", "--e-vessel", ...THEME_TOKENS];
+    for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
+  });
+  it("le choix explicite l'emporte : [data-theme] posé sur <html> seulement par app/theme.svelte.ts", () => {
+    const srcDir = dirname(here);
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(d, e.name)) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : [],
+      );
+    const ecrivent = walk(srcDir).filter((f) => /dataset\.theme\b|setAttribute\(\s*["']data-theme["']/.test(readFileSync(f, "utf8")));
+    expect(ecrivent.map((f) => f.slice(srcDir.length + 1))).toEqual(["app/theme.svelte.ts"]);
   });
   it("bloc forced-colors (UI §3.3)", () => {
     expect(css).toMatch(/@media \(forced-colors: active\)/);
@@ -463,6 +487,8 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     "crown", "scan-face",
     // Menu « ⋮ » du salon : notifications (5 décembre).
     "bell", "bell-off",
+    // Thème clair ou sombre (5 décembre).
+    "sun", "moon",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");
@@ -490,5 +516,60 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
   it("aucune dépendance d'icônes tierce", () => {
     const pkg = readFileSync(join(webDir, "package.json"), "utf8");
     expect(pkg).not.toContain("lucide");
+  });
+});
+
+/** Jetons d'un bloc qui commence par `start` (jusqu'à l'accolade fermante), nom -> valeur. */
+function blockTokens(start: string): Map<string, string> {
+  const i = css.indexOf(start);
+  expect(i, start).toBeGreaterThan(-1);
+  const body = css.slice(i + start.length, css.indexOf("}", i)).replace(/\/\*[\s\S]*?\*\//g, "");
+  const out = new Map<string, string>();
+  for (const d of body.matchAll(/((?:--)?[a-z0-9-]+)\s*:\s*([^;]+);/g)) out.set(d[1]!, d[2]!.trim().replace(/\s+/g, " "));
+  return out;
+}
+const LIGHT = blockTokens(':root[data-theme="light"] {');
+const LIGHT_DEVICE = blockTokens(':root:not([data-theme="dark"]) {');
+const lhex = (name: string): string => {
+  const v = LIGHT.get(name) ?? T.get(name);
+  expect(v, name).toMatch(/^#[0-9A-Fa-f]{6}$/);
+  return v!;
+};
+/** Jetons ajoutés avec le thème clair (anciennes valeurs écrites dans les composants). */
+const THEME_TOKENS = [
+  "--fg-rgb", "--accent-rgb", "--blue-rgb", "--blue-2-rgb", "--blue-3-rgb", "--sky-rgb", "--deep-rgb", "--grey-rgb", "--gold-rgb", "--shadow-rgb",
+  "--night", "--band", "--band-grad", "--panel", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg", "--sunk", "--chip", "--well", "--demo-bg",
+  "--pay-grad", "--tier-bg", "--tier-plus-bg", "--tier-pro-bg", "--drop-bg", "--drop-fill", "--vessel-drop",
+  "--fg-hi", "--text-cool-0", "--text-cool", "--text-cool-b", "--text-cool-2", "--text-cool-3", "--hue-blue", "--hue-blue-2", "--hue-cyan", "--hue-amber",
+  "--link-blue", "--on-plus",
+  "--term-bg", "--term-bg-2", "--term-text", "--term-cmd", "--term-dim", "--term-alert",
+  "--pseudo-0", "--pseudo-1", "--pseudo-2", "--pseudo-3", "--pseudo-4", "--pseudo-5", "--pseudo-6", "--pseudo-7", "--pseudo-8", "--pseudo-9", "--on-pseudo",
+  "--bulle-autre", "--bulle-moi", "--bulle-moi-meta", "--bulle-moi-text-2", "--fil-bg", "--barre-salon", "--pastille", "--reaction-mienne", "--lu",
+];
+
+describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
+  // [premier plan, fond, seuil] : texte 4,5:1, traits et grands éléments 3:1.
+  const LIGHT_PAIRS: [string, string, number][] = [
+    ...PAIRS.map(([fg, bg, , min]) => [fg, bg, min] as [string, string, number]),
+    ["--text", "--surface-1", 4.5], ["--text-2", "--bg", 4.5], ["--text-3", "--bg", 4.5], ["--text-3", "--surface-3", 4.5],
+    ["--accent", "--bg", 4.5], ["--accent", "--surface-1", 4.5], ["--accent", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
+    ["--text-cool", "--bg", 4.5], ["--text-cool-0", "--bg", 4.5], ["--text-cool-b", "--bg", 4.5], ["--text-cool-2", "--bg", 4.5], ["--text-cool-3", "--bg", 4.5],
+    ["--hue-blue", "--bg", 4.5], ["--hue-blue-2", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
+    ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5], ["--term-dim", "--bg", 4.5], ["--term-alert", "--bg", 4.5],
+    ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--bulle-moi-text-2", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
+    ["--lu", "--bulle-moi", 4.5], ["--text-2", "--fil-bg", 4.5],
+    ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--surface-1", 4.5] as [string, string, number]),
+    ...Array.from({ length: 10 }, (_, i) => ["--on-pseudo", `--pseudo-${i}`, 4.5] as [string, string, number]),
+    ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--fil-bg", 4.5] as [string, string, number]),
+  ];
+  for (const [fg, bg, min] of LIGHT_PAIRS) {
+    it(`${fg} / ${bg} ≥ ${min}`, () => expect(contrast(lhex(fg), lhex(bg))).toBeGreaterThanOrEqual(min));
+  }
+  it("bleus des formules : Plus et Pro distincts, texte blanc lisible sur le bouton bleu", () => {
+    expect(contrast(lhex("--plus"), lhex("--pro"))).toBeGreaterThanOrEqual(1.6);
+    expect(contrast(lhex("--plus-line"), lhex("--pro-line"))).toBeGreaterThanOrEqual(1.6);
+    expect(contrast("#FFFFFF", lhex("--plus"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#FFFFFF", hex("--sig-blue"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex("--sig-blue"), lhex("--bg"))).toBeGreaterThanOrEqual(3);
   });
 });

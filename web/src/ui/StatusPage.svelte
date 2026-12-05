@@ -114,7 +114,7 @@
   }
   .lede {
     margin: 0;
-    color: #b5c0da;
+    color: var(--text-cool-b);
     font-size: 1.0625rem;
     line-height: 1.55;
     max-width: 60ch;
@@ -137,7 +137,7 @@
     min-height: 48px;
     padding: 0 20px;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: inset 0 0 0 1px var(--hair-2), var(--edge-hi);
     color: var(--text);
     font-size: 0.9375rem;
@@ -152,7 +152,7 @@
   }
   @media (hover: hover) {
     .act :global(a:hover) {
-      background: rgb(255 255 255 / 0.08);
+      background: rgb(var(--fg-rgb) / 0.08);
     }
   }
   @media (prefers-reduced-motion: reduce) {

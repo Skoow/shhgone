@@ -185,7 +185,7 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     color: var(--text-2);
   }
   progress {

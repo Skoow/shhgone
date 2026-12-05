@@ -53,7 +53,7 @@
     box-sizing: border-box;
     padding: var(--sp-6) clamp(16px, 4vw, 72px) var(--sp-7);
     background:
-      radial-gradient(70% 60% at 20% 30%, rgb(95 227 181 / 0.08), transparent 70%),
+      radial-gradient(70% 60% at 20% 30%, rgb(var(--accent-rgb) / 0.08), transparent 70%),
       radial-gradient(60% 70% at 90% 90%, rgb(51 102 255 / 0.1), transparent 70%),
       var(--bg-deep);
   }
@@ -62,7 +62,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(circle, rgb(233 236 242 / 0.08) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
+    background: radial-gradient(circle, rgb(var(--fg-rgb) / 0.08) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
     -webkit-mask-image: radial-gradient(80% 70% at 30% 40%, #000 20%, transparent 75%);
     mask-image: radial-gradient(80% 70% at 30% 40%, #000 20%, transparent 75%);
     pointer-events: none;
@@ -78,7 +78,7 @@
     background: var(--bg);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
-      0 40px 80px -40px rgb(0 0 0 / 0.9);
+      0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9);
   }
   /* Trois bulles vides qui se défont en points (la trame de l'effet « efface »). */
   .trace {
@@ -176,13 +176,13 @@
   }
   .b-accueil {
     border: 1px solid var(--hair-2);
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: var(--edge-hi);
     color: var(--text);
   }
   @media (hover: hover) {
     .b-accueil:hover {
-      background: rgb(255 255 255 / 0.08);
+      background: rgb(var(--fg-rgb) / 0.08);
     }
   }
   .b-creer:active,

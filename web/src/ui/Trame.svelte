@@ -9,6 +9,7 @@
   // que rien ne bouge (pause, erreur, prêt) et n'existe pas en mouvement réduit (dessin figé à
   // chaque changement). Purement décoratif : aria-hidden, masqué en couleurs forcées.
   import { reducedMotion } from "./motion";
+  import { theme } from "../app/theme.svelte";
   import { DOT, GAP, activity, approach, front, grid, lit, seeds, type Grid } from "./trame";
 
   type Mode = "spin" | "progress" | "paused" | "offline" | "final" | "sealed" | "error" | "cancelled";
@@ -51,6 +52,7 @@
     if (seed.length !== g.cols * g.rows) seed = seeds(g.cols * g.rows);
     const css = getComputedStyle(canvas);
     const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    void theme.effectif; // relu au changement de thème
     col = { dot: v("--text", col.dot), accent: v("--accent", col.accent), warn: v("--warn", col.warn), danger: v("--danger", col.danger), mute: v("--text-3", col.mute) };
     kick();
   });

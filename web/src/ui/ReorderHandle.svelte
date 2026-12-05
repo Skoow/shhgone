@@ -114,7 +114,7 @@
   @media (hover: hover) {
     .grip:hover {
       color: var(--text);
-      background: rgb(255 255 255 / 0.05);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
   }
   @media (forced-colors: active) {

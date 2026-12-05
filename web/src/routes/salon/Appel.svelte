@@ -415,7 +415,7 @@
     border: 1px solid var(--line-strong);
     border-radius: 24px;
     background: var(--surface-1);
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.45);
+    box-shadow: 0 24px 64px rgb(var(--shadow-rgb) / 0.45);
     text-align: center;
     transform: translate(-50%, -50%);
   }

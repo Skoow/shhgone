@@ -169,7 +169,7 @@
     padding: 8px 10px 9px;
     border: 0;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--fg-rgb) / 0.03);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text);
     font: inherit;
@@ -282,20 +282,20 @@
     padding: 22px 22px 20px;
     border-radius: 20px;
     /* Gratuit : fond gris neutre (demande du 4 décembre) ; Plus et Pro gardent leur bleu. */
-    background: linear-gradient(180deg, rgb(32 34 40 / 0.9), rgb(19 20 24 / 0.9));
-    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.14);
+    background: var(--tier-bg);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.14);
     text-decoration: none;
     transition:
       transform 420ms var(--ease-settle),
       box-shadow var(--dur-base) var(--ease-out);
   }
   .big .tier.plus {
-    background: linear-gradient(180deg, rgb(11 36 51 / 0.85), rgb(10 15 30 / 0.9));
-    box-shadow: inset 0 0 0 1px rgb(31 168 230 / 0.45);
+    background: var(--tier-plus-bg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plus-line) 45%, transparent);
   }
   .big .tier.pro {
-    background: linear-gradient(180deg, rgb(18 27 64 / 0.85), rgb(10 15 30 / 0.9));
-    box-shadow: inset 0 0 0 1px rgb(52 97 255 / 0.55);
+    background: var(--tier-pro-bg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pro-line) 55%, transparent);
   }
   /* Nom et prix centrés, comme sur la page Offres. */
   .big .nm,
@@ -310,7 +310,7 @@
   .big .tag {
     padding: 1px 8px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     font-size: 0.75rem;
   }
   /* Prix prévu : montant en grand, unité à côté, prix à l'année dessous. */
@@ -347,7 +347,7 @@
     justify-content: space-between;
     gap: 0 var(--sp-3);
     padding-block: 7px;
-    border-block-start: 1px solid rgb(255 255 255 / 0.07);
+    border-block-start: 1px solid rgb(var(--fg-rgb) / 0.07);
   }
   .dk {
     color: var(--text-2);
@@ -370,8 +370,8 @@
     min-height: 44px;
     margin-block-start: auto;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.06);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    background: rgb(var(--fg-rgb) / 0.06);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.08);
     color: var(--text);
     font-size: var(--fs-small);
     font-weight: 600;
@@ -392,7 +392,7 @@
       transform: translateY(-3px);
     }
     .big .tier:hover .go {
-      background: rgb(255 255 255 / 0.1);
+      background: rgb(var(--fg-rgb) / 0.1);
     }
   }
   @media (max-width: 759px) {

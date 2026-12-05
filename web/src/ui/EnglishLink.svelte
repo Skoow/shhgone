@@ -108,7 +108,7 @@
   }
   @media (hover: hover) {
     .fermer:hover {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
       color: var(--text);
     }
   }

@@ -72,7 +72,7 @@
       inset-block-end: 0;
       z-index: 20;
       padding: 6px max(var(--sp-2), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom, 0px)) max(var(--sp-2), env(safe-area-inset-left));
-      background: rgb(11 13 18 / 0.97);
+      background: color-mix(in srgb, var(--bg) 97%, transparent);
       -webkit-backdrop-filter: blur(20px) saturate(1.2);
       backdrop-filter: blur(20px) saturate(1.2);
       box-shadow: 0 -1px 0 var(--hair);
@@ -126,7 +126,7 @@
   }
   .tab:active {
     transform: scale(0.94);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
   }
   .tab[aria-current="page"] {
     color: var(--accent);

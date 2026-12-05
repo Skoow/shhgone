@@ -261,8 +261,8 @@
     inset: -80px 0 0;
     pointer-events: none;
     background:
-      radial-gradient(38% 46% at 74% 42%, rgb(95 227 181 / 0.08), transparent 70%),
-      radial-gradient(30% 40% at 62% 62%, rgb(95 227 181 / 0.05), transparent 70%);
+      radial-gradient(38% 46% at 74% 42%, rgb(var(--accent-rgb) / 0.08), transparent 70%),
+      radial-gradient(30% 40% at 62% 62%, rgb(var(--accent-rgb) / 0.05), transparent 70%);
   }
   /* Les points du titre s'envolent vers la droite : jamais de défilement horizontal. */
   .home:not(.compact) .hero {
@@ -315,7 +315,7 @@
     /* = 48ch en Mona Sans (0,615em par ch), en em pour la même raison que le titre. */
     max-width: 29.52em;
     overflow-wrap: break-word;
-    color: #aab6d3;
+    color: var(--text-cool-2);
     font-size: 1.0625rem;
     line-height: 1.55;
     text-wrap: pretty;
@@ -329,25 +329,25 @@
     max-width: 44rem;
     padding: var(--sp-3);
     border-radius: var(--r-2xl);
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.015)), rgb(17 20 27 / 0.9);
+    background: linear-gradient(180deg, rgb(var(--fg-rgb) / 0.045), rgb(var(--fg-rgb) / 0.015)), var(--panel);
     box-shadow:
-      inset 0 0 0 1px rgb(233 236 242 / 0.12),
-      0 24px 60px -30px rgb(0 0 0 / 0.7);
+      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.12),
+      0 24px 60px -30px rgb(var(--shadow-rgb) / 0.7);
   }
   .drop {
     display: grid;
     justify-items: center;
     gap: var(--sp-3);
     padding: var(--sp-5) var(--sp-4) var(--sp-4);
-    border: 2px dashed rgb(95 227 181 / 0.45);
+    border: 2px dashed rgb(var(--accent-rgb) / 0.45);
     border-radius: var(--r-xl);
-    background: radial-gradient(80% 90% at 50% 0%, rgb(95 227 181 / 0.09), transparent 75%), rgb(95 227 181 / 0.025);
+    background: radial-gradient(80% 90% at 50% 0%, rgb(var(--accent-rgb) / 0.09), transparent 75%), rgb(var(--accent-rgb) / 0.025);
     text-align: center;
     transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
   .box.over .drop {
     border-color: var(--accent);
-    background-color: rgb(95 227 181 / 0.1);
+    background-color: rgb(var(--accent-rgb) / 0.1);
   }
   .up {
     display: grid;
@@ -357,7 +357,7 @@
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 0 28px -4px rgb(95 227 181 / 0.6);
+    box-shadow: 0 0 28px -4px rgb(var(--accent-rgb) / 0.6);
   }
   .bx-r {
     display: grid;
@@ -397,7 +397,7 @@
     font-size: 1.0625rem;
     font-weight: 650;
     cursor: pointer;
-    box-shadow: 0 12px 30px -14px rgb(95 227 181 / 0.7);
+    box-shadow: 0 12px 30px -14px rgb(var(--accent-rgb) / 0.7);
     transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
   }
   .pick:hover {
@@ -428,8 +428,8 @@
     padding: var(--sp-3) var(--sp-2);
     border: 0;
     border-radius: var(--r-lg);
-    background: rgb(255 255 255 / 0.05);
-    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.1);
+    background: rgb(var(--fg-rgb) / 0.05);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-small);
@@ -457,8 +457,8 @@
     }
   }
   .mk:hover {
-    background: rgb(95 227 181 / 0.08);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.4);
+    background: rgb(var(--accent-rgb) / 0.08);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.4);
   }
   .mk.soon {
     color: var(--text-2);
@@ -469,7 +469,7 @@
   .pill {
     padding: 1px 7px;
     border-radius: var(--r-pill);
-    background: rgb(95 227 181 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--accent);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -523,10 +523,10 @@
     margin: var(--sp-1) 0 0;
     padding: 6px 14px;
     border-radius: var(--r-pill);
-    background: rgb(95 227 181 / 0.06);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.22);
+    background: rgb(var(--accent-rgb) / 0.06);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.22);
     list-style: none;
-    color: #c4cde3;
+    color: var(--text-cool-0);
     font-size: 0.8125rem;
     font-weight: 550;
     white-space: nowrap;

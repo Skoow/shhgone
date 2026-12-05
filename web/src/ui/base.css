@@ -368,17 +368,17 @@ html.kbd-open .dock {
 .fondu::before {
   inset-block: 0;
   background:
-    radial-gradient(circle, rgb(233 236 242 / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
-    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(95 227 181 / 0.06)), transparent 75%),
-    #0f131b;
+    radial-gradient(circle, rgb(var(--fg-rgb) / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(var(--accent-rgb) / 0.06)), transparent 75%),
+    var(--band);
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
   mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
 }
 .fondu-biais::before {
   background:
-    radial-gradient(circle, rgb(233 236 242 / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
-    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(95 227 181 / 0.06)), transparent 75%),
-    linear-gradient(180deg, #0e1219, #11151e 30%, #11151e 70%, #0e1219);
+    radial-gradient(circle, rgb(var(--fg-rgb) / 0.045) 1px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(48% 340px at var(--lueur-x, 50%) var(--lueur-y, 35%), var(--lueur, rgb(var(--accent-rgb) / 0.06)), transparent 75%),
+    var(--band-grad);
   -webkit-mask-image: none;
   mask-image: none;
   clip-path: polygon(0 var(--pente), 100% 0, 100% calc(100% - var(--pente)), 0 100%);
@@ -389,7 +389,7 @@ html.kbd-open .dock {
 .fondu.filet::after {
   top: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(95 227 181 / 0.35) 30%, rgb(141 178 255 / 0.3) 70%, transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.35) 30%, rgb(var(--blue-rgb) / 0.3) 70%, transparent);
 }
 /* Le long de la pente : tourné de atan(pente / largeur), depuis le coin bas de la pente. */
 .fondu-biais.filet::after {
@@ -432,7 +432,7 @@ html.kbd-open .dock {
 }
 @media (prefers-contrast: more) {
   .fondu::before {
-    background: #0f1218;
+    background: var(--band);
   }
 }
 
@@ -454,10 +454,10 @@ html.kbd-open .dock {
   padding: clamp(18px, 3vw, 32px) clamp(20px, 3.5vw, 40px);
   border-radius: clamp(16px, 2.5vw, 24px);
   background:
-    radial-gradient(90% 120% at 0% 0%, rgb(95 227 181 / 0.14), transparent 65%),
-    radial-gradient(90% 120% at 100% 100%, rgb(85 150 248 / 0.11), transparent 65%),
-    rgb(233 236 242 / 0.02);
-  box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.06);
+    radial-gradient(90% 120% at 0% 0%, rgb(var(--accent-rgb) / 0.14), transparent 65%),
+    radial-gradient(90% 120% at 100% 100%, rgb(var(--blue-3-rgb) / 0.11), transparent 65%),
+    rgb(var(--fg-rgb) / 0.02);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.06);
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .titre-bandeau {

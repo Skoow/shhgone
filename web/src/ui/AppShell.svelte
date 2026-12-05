@@ -15,6 +15,7 @@
   import TopNav from "./TopNav.svelte";
   import MobileMenu from "./MobileMenu.svelte";
   import { maintenance, surveiller } from "../maintenance/etat.svelte";
+  import { suivreTheme } from "../app/theme.svelte";
   import MaintenanceBanner from "./MaintenanceBanner.svelte";
 
   type Props = {
@@ -33,6 +34,8 @@
   // Maintenance programmée (D42-32) : état lu au chargement puis toutes les quelques minutes,
   // une fois par page (la coque est montée une fois).
   $effect(() => surveiller(window));
+  // Thème clair ou sombre (UI §3.4) : choix posé sur <html>, réglage de l'appareil suivi.
+  $effect(() => suivreTheme());
   const bandeau = $derived(!!banner || maintenance.annonce !== null);
 
   // Téléphone : la page réserve la hauteur de la barre d'onglets (base.css, html.has-tabbar).
@@ -337,7 +340,7 @@
      voile du même sombre que la page, à 82 %, et un filet discret dessous. */
   :global(#app:has([data-panneaux], [data-salon-entree])) .top:not(.scrolled) {
     background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
-    box-shadow: 0 1px 0 rgb(233 236 242 / 0.04);
+    box-shadow: 0 1px 0 rgb(var(--fg-rgb) / 0.04);
   }
   /* Verre mobile (§5.4) : le contenu défile dessous, le flou est donc justifié (K6). */
   .top.scrolled {
@@ -441,9 +444,9 @@
     margin-block-start: var(--sp-8);
     padding-block: var(--sp-6) calc(var(--sp-4) + env(safe-area-inset-bottom));
     background:
-      radial-gradient(60% 120% at 12% 0%, rgb(95 227 181 / 0.07), transparent 70%),
-      radial-gradient(50% 90% at 88% 100%, rgb(95 227 181 / 0.04), transparent 70%),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.025), rgb(7 8 12 / 0.55))
+      radial-gradient(60% 120% at 12% 0%, rgb(var(--accent-rgb) / 0.07), transparent 70%),
+      radial-gradient(50% 90% at 88% 100%, rgb(var(--accent-rgb) / 0.04), transparent 70%),
+      linear-gradient(to bottom, rgb(var(--fg-rgb) / 0.025), color-mix(in srgb, var(--bg-deep) 55%, transparent))
       var(--bg);
     /* Bord haut net (filet neutre) : le pied commence par une ligne voulue, pas par une bande floue. */
     box-shadow: inset 0 1px 0 var(--hair);

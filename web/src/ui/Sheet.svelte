@@ -122,7 +122,7 @@
       height: 4px;
       margin-left: -18px;
       border-radius: 2px;
-      background: rgb(233 236 242 / 0.22);
+      background: rgb(var(--fg-rgb) / 0.22);
     }
     .sheet[open] {
       animation: sheet-up 340ms var(--ease-view);

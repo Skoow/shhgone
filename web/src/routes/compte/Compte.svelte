@@ -345,7 +345,7 @@
       color var(--dur-fast) var(--ease-out);
   }
   .sommaire button:hover {
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     color: var(--text);
   }
   .sommaire button[aria-current="true"] {

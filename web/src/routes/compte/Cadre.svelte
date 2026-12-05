@@ -99,13 +99,13 @@
     padding: clamp(28px, 5vw, 44px) clamp(20px, 5vw, 40px) clamp(28px, 5vw, 40px);
     border-radius: clamp(20px, 3vw, 28px);
     background:
-      radial-gradient(90% 60% at 50% -10%, rgb(95 227 181 / 0.14), transparent 70%),
-      linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.012)),
-      rgb(14 17 23);
+      radial-gradient(90% 60% at 50% -10%, rgb(var(--accent-rgb) / 0.14), transparent 70%),
+      linear-gradient(180deg, rgb(var(--fg-rgb) / 0.045), rgb(var(--fg-rgb) / 0.012)),
+      var(--card-solid);
     box-shadow:
-      inset 0 0 0 1px rgb(233 236 242 / 0.1),
+      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1),
       inset 0 1px 0 rgb(255 255 255 / 0.06),
-      0 40px 80px -48px rgb(0 0 0 / 0.9);
+      0 40px 80px -48px rgb(var(--shadow-rgb) / 0.9);
   }
   .cadre {
     display: grid;
@@ -165,7 +165,7 @@
     /* Un seul fond pour les deux moitiés (aucune couture entre la scène et le formulaire) :
        lueur menthe à gauche, bleue en bas au centre et en haut à droite. */
     background:
-      radial-gradient(40% 60% at 11% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(40% 60% at 11% 30%, rgb(var(--accent-rgb) / 0.1), transparent 70%),
       radial-gradient(45% 60% at 52% 96%, rgb(51 102 255 / 0.12), transparent 70%),
       radial-gradient(30% 45% at 92% 10%, rgb(51 102 255 / 0.08), transparent 70%),
       var(--bg-deep);
@@ -213,11 +213,11 @@
     box-sizing: content-box;
     padding: clamp(24px, 2.4vw, 36px);
     border-radius: 28px;
-    background: linear-gradient(180deg, #161b25, #0f131a);
+    background: var(--card-grad);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.08),
-      inset 0 0 0 1px rgb(233 236 242 / 0.08),
-      0 40px 80px -40px rgb(0 0 0 / 0.9);
+      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.08),
+      0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9);
   }
   .panneau .titre {
     font-size: clamp(1.875rem, 1.5rem + 1vw, 2.25rem);
@@ -297,7 +297,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(circle, rgb(233 236 242 / 0.1) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
+    background: radial-gradient(circle, rgb(var(--fg-rgb) / 0.1) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
     -webkit-mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     pointer-events: none;
@@ -334,19 +334,19 @@
     width: 64px;
     height: 64px;
     border-radius: 18px;
-    background: linear-gradient(180deg, #1a1f2a, #12151c);
+    background: var(--ic-grad);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
       var(--edge-hi),
-      0 16px 32px -16px #000;
+      0 16px 32px -16px rgb(var(--shadow-rgb));
     color: var(--text);
   }
   .moi .ic {
     color: var(--accent);
     box-shadow:
-      inset 0 0 0 1px rgb(95 227 181 / 0.35),
-      0 0 0 6px rgb(95 227 181 / 0.06),
-      0 16px 32px -16px #000;
+      inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
+      0 0 0 6px rgb(var(--accent-rgb) / 0.06),
+      0 16px 32px -16px rgb(var(--shadow-rgb));
   }
   /* Fil en pointillé et UNE seule enveloppe, qui part de l'appareil, allume « Chiffré » en y
      arrivant, repart, puis allume le serveur (retour du propriétaire, 1er décembre : il y avait
@@ -368,7 +368,7 @@
     translate: 0 -50%;
     border-radius: 5px;
     background: var(--surface-3);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.5);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.5);
     opacity: 0;
     animation: passe-1 7s var(--ease-in-out) infinite;
   }
@@ -431,22 +431,22 @@
       box-shadow:
         inset 0 0 0 1px var(--hair-2),
         var(--edge-hi),
-        0 16px 32px -16px #000;
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
     40%,
     94% {
       color: var(--accent);
       box-shadow:
-        inset 0 0 0 1px rgb(95 227 181 / 0.35),
-        0 0 0 6px rgb(95 227 181 / 0.06),
-        0 16px 32px -16px #000;
+        inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
+        0 0 0 6px rgb(var(--accent-rgb) / 0.06),
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
     100% {
       color: var(--text);
       box-shadow:
         inset 0 0 0 1px var(--hair-2),
         var(--edge-hi),
-        0 16px 32px -16px #000;
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
   }
   @keyframes allume-3 {
@@ -456,22 +456,22 @@
       box-shadow:
         inset 0 0 0 1px var(--hair-2),
         var(--edge-hi),
-        0 16px 32px -16px #000;
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
     82%,
     94% {
       color: var(--accent);
       box-shadow:
-        inset 0 0 0 1px rgb(95 227 181 / 0.35),
-        0 0 0 6px rgb(95 227 181 / 0.06),
-        0 16px 32px -16px #000;
+        inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
+        0 0 0 6px rgb(var(--accent-rgb) / 0.06),
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
     100% {
       color: var(--text);
       box-shadow:
         inset 0 0 0 1px var(--hair-2),
         var(--edge-hi),
-        0 16px 32px -16px #000;
+        0 16px 32px -16px rgb(var(--shadow-rgb));
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -510,8 +510,8 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: rgb(95 227 181 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.3);
+    background: rgb(var(--accent-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.3);
     color: var(--accent);
   }
   .ptx {
@@ -735,7 +735,7 @@
     padding: 0 20px;
     border: 1px solid var(--hair-2);
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: var(--edge-hi);
     color: var(--text);
     font-size: 0.9375rem;
@@ -751,8 +751,8 @@
   }
   @media (hover: hover) {
     .cadre :global(.autre:hover) {
-      background: rgb(255 255 255 / 0.08);
-      border-color: rgb(233 236 242 / 0.2);
+      background: rgb(var(--fg-rgb) / 0.08);
+      border-color: rgb(var(--fg-rgb) / 0.2);
     }
   }
   .cadre :global(.autre:focus-visible) {

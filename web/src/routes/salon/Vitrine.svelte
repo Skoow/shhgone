@@ -187,17 +187,17 @@
     min-width: 0;
     padding: var(--sp-8) clamp(24px, 4vw, 72px);
     background:
-      radial-gradient(70% 60% at 20% 30%, rgb(95 227 181 / 0.1), transparent 70%),
+      radial-gradient(70% 60% at 20% 30%, rgb(var(--accent-rgb) / 0.1), transparent 70%),
       radial-gradient(60% 70% at 90% 90%, rgb(51 102 255 / 0.12), transparent 70%),
       var(--bg-deep);
     /* Couleurs des participants et des bulles : celles de Conversation.svelte. */
-    --p0: #5fe3b5;
-    --p1: #7cc4ff;
-    --p2: #b79cff;
-    --p3: #ff8fc7;
-    --b-autre: #1a1e29;
-    --b-moi: #153a30;
-    --b-moi-meta: #a9d4c4;
+    --p0: var(--pseudo-0);
+    --p1: var(--pseudo-1);
+    --p2: var(--pseudo-2);
+    --p3: var(--pseudo-3);
+    --b-autre: var(--bulle-autre);
+    --b-moi: var(--bulle-moi);
+    --b-moi-meta: var(--bulle-moi-meta);
     --gout: 38px;
     --marge: 14px;
   }
@@ -206,7 +206,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(circle, rgb(233 236 242 / 0.1) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
+    background: radial-gradient(circle, rgb(var(--fg-rgb) / 0.1) 1.1px, transparent 1.6px) 0 0 / 14px 14px;
     -webkit-mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     mask-image: radial-gradient(80% 80% at 30% 50%, #000 20%, transparent 75%);
     pointer-events: none;
@@ -226,7 +226,7 @@
     background: var(--bg);
     box-shadow:
       inset 0 0 0 1px var(--hair-2),
-      0 40px 80px -40px rgb(0 0 0 / 0.9);
+      0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9);
     user-select: none;
   }
   @media (min-width: 1100px) {
@@ -346,7 +346,7 @@
     margin: 0;
     padding: 2px 10px;
     border-radius: 999px;
-    background: rgb(9 11 16 / 0.86);
+    background: var(--barre-salon);
     color: var(--accent);
     font-size: 0.8125rem;
     line-height: 1.5;
@@ -373,7 +373,7 @@
   @media (min-width: 1100px) {
     .large {
       display: inline-grid;
-      background: rgb(255 255 255 / 0.07);
+      background: rgb(var(--fg-rgb) / 0.07);
       color: var(--text);
     }
   }
@@ -474,8 +474,8 @@
     min-height: 0;
     overflow: hidden;
     background:
-      radial-gradient(circle, rgb(233 236 242 / 0.035) 1px, transparent 1.5px) 0 0 / 18px 18px,
-      #090b10;
+      radial-gradient(circle, rgb(var(--fg-rgb) / 0.035) 1px, transparent 1.5px) 0 0 / 18px 18px,
+      var(--fil-bg);
   }
   /* Le fil se pose en bas ; s'il manque de place, il est coupé en haut, en fondu, comme une
      conversation déjà commencée. */
@@ -503,7 +503,7 @@
     display: inline-block;
     padding: 3px 10px;
     border-radius: 999px;
-    background: rgb(26 30 41 / 0.92);
+    background: var(--pastille);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text-2);
     font-size: 0.75rem;
@@ -557,7 +557,7 @@
     border-start-end-radius: 6px;
     border-end-end-radius: 6px;
     background: var(--b-moi);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.12);
   }
   .moi.premier .bulle {
     border-start-end-radius: 18px;
@@ -619,7 +619,7 @@
     display: inline-flex;
   }
   .coche.vu {
-    color: #6cb6ff; /* lu : deux coches bleues, comme le vrai salon */
+    color: var(--lu); /* lu : deux coches bleues, comme le vrai salon */
   }
   .tic {
     display: block;
@@ -693,13 +693,13 @@
     width: 38px;
     height: 38px;
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
   }
   .ficone.pdf {
     color: var(--p3);
   }
   .ficone.zip {
-    color: #f2c46d;
+    color: var(--pseudo-5);
   }
   .vocal {
     display: flex;
@@ -716,7 +716,7 @@
     height: 36px;
     border-radius: 50%;
     background: var(--pc);
-    color: var(--on-fmt, #0b0d12);
+    color: var(--on-pseudo);
   }
   /* L'onde rétrécit (barres jusqu'à 1 px, le surplus coupé net) ; la durée ne se coupe jamais. */
   .onde {

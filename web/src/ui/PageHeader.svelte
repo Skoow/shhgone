@@ -63,7 +63,7 @@
   .lede {
     margin: 0;
     max-width: 62ch;
-    color: #b5c0da;
+    color: var(--text-cool-b);
     text-wrap: pretty;
   }
   .tx > :global(p:not(.lede)) {

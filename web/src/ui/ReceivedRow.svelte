@@ -261,7 +261,7 @@
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 0 0 2px var(--cut, rgb(15 17 24));
+    box-shadow: 0 0 0 2px var(--cut, var(--sunk));
   }
   .got-pill path {
     fill: none;

@@ -84,7 +84,7 @@
     padding: var(--sp-4);
     border-radius: var(--r-lg);
     background: var(--warn-tint);
-    box-shadow: inset 0 0 0 1px rgb(242 196 109 / 0.35);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
   }
   .maint p {
     margin: 0;
@@ -100,7 +100,7 @@
     padding: 0;
     list-style: none;
     border-radius: var(--r-lg);
-    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1);
   }
   /* Nom à gauche, état à droite ; sur un écran étroit, l'état passe sous le nom au lieu de le
      couper sur trois lignes (« Appels / audio et / vidéo » à 320 px). */
@@ -113,7 +113,7 @@
     padding: var(--sp-3) var(--sp-4);
   }
   .ligne + .ligne {
-    border-top: 1px solid rgb(233 236 242 / 0.08);
+    border-top: 1px solid rgb(var(--fg-rgb) / 0.08);
   }
   .nom {
     font-weight: 600;

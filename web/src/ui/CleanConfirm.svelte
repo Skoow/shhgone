@@ -115,7 +115,7 @@
     border-radius: 14px;
     background: var(--surface-3);
     color: var(--text);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+    box-shadow: 0 16px 40px rgb(var(--shadow-rgb) / 0.5);
     text-align: start;
   }
   .t {
@@ -167,7 +167,7 @@
   }
   @media (hover: hover) {
     .ghost:hover {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
     }
     .go:hover {
       filter: brightness(1.08);

@@ -340,7 +340,7 @@
   }
   @media (hover: hover) {
     .peek:hover {
-      background: rgb(255 255 255 / 0.05);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
   }
   .row {
@@ -359,7 +359,7 @@
   }
   @media (hover: hover) {
     .row:hover {
-      background: rgb(255 255 255 / 0.025);
+      background: rgb(var(--fg-rgb) / 0.025);
     }
   }
   .row.moving {
@@ -489,7 +489,7 @@
     inline-size: 2.5rem;
     block-size: 3px;
     border-radius: 2px;
-    background: var(--line, rgb(0 0 0 / 0.12));
+    background: var(--line, rgb(var(--shadow-rgb) / 0.12));
     overflow: hidden;
   }
   .up .bar > span {
@@ -551,12 +551,12 @@
   }
   @media (hover: hover) {
     .acts :global(button.broom:hover) {
-      background: rgb(255 255 255 / 0.06);
+      background: rgb(var(--fg-rgb) / 0.06);
       color: var(--accent);
     }
   }
   .acts :global(button.broom:active) {
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
   }
   .cleaning {
     color: var(--text-2);
@@ -571,7 +571,7 @@
     padding: 0 10px;
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-small);

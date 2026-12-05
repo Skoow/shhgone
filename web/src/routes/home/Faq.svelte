@@ -31,7 +31,7 @@
 
 <style>
   .faq {
-    --lueur: rgb(141 178 255 / 0.06);
+    --lueur: rgb(var(--blue-rgb) / 0.06);
     --lueur-x: 20%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -73,11 +73,11 @@
     grid-template-columns: minmax(0, 1fr);
     justify-self: center;
     width: min(100%, 48rem);
-    border-block-start: 1px solid rgb(233 236 242 / 0.16);
+    border-block-start: 1px solid rgb(var(--fg-rgb) / 0.16);
   }
   details {
     position: relative;
-    border-block-end: 1px solid rgb(233 236 242 / 0.16);
+    border-block-end: 1px solid rgb(var(--fg-rgb) / 0.16);
   }
   details::after {
     content: "";
@@ -141,7 +141,7 @@
   }
   .a p {
     margin: 0;
-    color: #aab6d3;
+    color: var(--text-cool-2);
     max-width: 62ch;
     line-height: 1.6;
   }

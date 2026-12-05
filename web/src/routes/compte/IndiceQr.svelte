@@ -31,7 +31,7 @@
     padding: var(--sp-4);
     border: 1px solid var(--hair-2);
     border-radius: 14px;
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--fg-rgb) / 0.03);
     color: var(--text);
     font-size: var(--fs-body);
     line-height: 1.4;

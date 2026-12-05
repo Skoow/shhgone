@@ -84,16 +84,16 @@
     padding: 0;
     display: grid;
     gap: var(--sp-3);
-    --p0: #5fe3b5;
-    --p1: #7cc4ff;
-    --p2: #b79cff;
-    --p3: #ff8fc7;
-    --p4: #ff9a7a;
-    --p5: #f2c46d;
-    --p6: #d8e86a;
-    --p7: #4fd8e0;
-    --p8: #e0a8f0;
-    --p9: #d9c3a0;
+    --p0: var(--pseudo-0);
+    --p1: var(--pseudo-1);
+    --p2: var(--pseudo-2);
+    --p3: var(--pseudo-3);
+    --p4: var(--pseudo-4);
+    --p5: var(--pseudo-5);
+    --p6: var(--pseudo-6);
+    --p7: var(--pseudo-7);
+    --p8: var(--pseudo-8);
+    --p9: var(--pseudo-9);
   }
   /* Pastille alignée sur le nom (la fiche peut être haute : code, « Exclure »). */
   li {

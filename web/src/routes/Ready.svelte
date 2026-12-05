@@ -479,7 +479,7 @@
       border: 1px solid var(--hair-2);
       border-radius: var(--r-xl);
       background:
-        radial-gradient(120% 60% at 100% 0%, rgb(95 227 181 / 0.06), transparent 60%),
+        radial-gradient(120% 60% at 100% 0%, rgb(var(--accent-rgb) / 0.06), transparent 60%),
         var(--vessel);
       box-shadow: var(--edge-hi);
     }
@@ -529,7 +529,7 @@
     border: 1px solid var(--hair-2);
     border-radius: var(--r-xl);
     background: var(--surface-1);
-    box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.7);
+    box-shadow: 0 18px 40px -24px rgb(var(--shadow-rgb) / 0.7);
     animation: ticket-arrive 420ms var(--ease-out) 60ms backwards;
   }
   .ticket .cell {
@@ -616,7 +616,7 @@
   }
   .ticket :global(.cf[data-copied] .row > .btn) {
     background: var(--accent-tint);
-    border-color: rgb(95 227 181 / 0.5);
+    border-color: rgb(var(--accent-rgb) / 0.5);
     color: var(--accent);
   }
   @media (forced-colors: active) {

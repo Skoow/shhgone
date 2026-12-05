@@ -84,7 +84,13 @@ export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: 
 // `proposer_profil` : plus de réglage depuis le 2 décembre (D42-65 : pseudo et photo toujours
 // proposés dans les salons) ; toujours écrit `true` (forme du coffre inchangée, vecteurs communs
 // compte-v3.json et apps, D42-20) ; une valeur `false` d'un ancien coffre est lue sans effet.
-export type Reglages = { proposerProfil: boolean };
+// `theme` (5 décembre, UI §3.4) : thème clair ou sombre choisi par le bouton soleil et lune ;
+// absent = suivre le réglage de l'appareil. Écrit seulement s'il est choisi : un profil sans choix
+// garde exactement sa forme d'avant (vecteurs compte-v3.json, apps D42-20) ; une valeur inconnue
+// d'une version future est lue comme absente.
+export type Reglages = { proposerProfil: boolean; theme?: ThemeCompte };
+export type ThemeCompte = "light" | "dark";
+const THEMES: readonly string[] = ["light", "dark"];
 export const REGLAGES_DEFAUT: Reglages = { proposerProfil: true };
 
 export type Profil = { pseudo: string; photo: Uint8Array | null; langue: string; reglages: Reglages; pass: string | null };
@@ -130,7 +136,7 @@ function lireJson(b: Uint8Array): Record<string, unknown> {
   return v;
 }
 
-/** JSON du coffre de profil : exactement v, pseudo, photo, langue, reglages, pass. */
+/** JSON du coffre de profil : exactement v, pseudo, photo, langue, reglages (proposer_profil, theme s'il est choisi), pass. */
 export function profilEnJson(p: Profil): Bytes {
   if (typeof p.pseudo !== "string" || p.pseudo === "" || !LANGUES.includes(p.langue)) throw new Error("profil_invalide");
   if (p.photo !== null && p.photo.length > PHOTO_MAX) throw new Error("photo_trop_grande");
@@ -139,7 +145,7 @@ export function profilEnJson(p: Profil): Bytes {
     pseudo: p.pseudo,
     photo: p.photo === null ? null : b64u(p.photo as Bytes),
     langue: p.langue,
-    reglages: { proposer_profil: true },
+    reglages: p.reglages.theme !== undefined && THEMES.includes(p.reglages.theme) ? { proposer_profil: true, theme: p.reglages.theme } : { proposer_profil: true },
     pass: typeof p.pass === "string" ? p.pass : null,
   });
 }
@@ -165,12 +171,14 @@ export function profilDeJson(b: Uint8Array): Profil {
     if (typeof r[k] !== "boolean") throw illisible();
     return r[k] as boolean;
   };
+  if (r.theme !== undefined && typeof r.theme !== "string") throw illisible();
+  const theme = typeof r.theme === "string" && THEMES.includes(r.theme) ? (r.theme as ThemeCompte) : undefined;
   if (o.pass !== undefined && o.pass !== null && typeof o.pass !== "string") throw illisible();
   return {
     pseudo: o.pseudo,
     photo,
     langue: o.langue,
-    reglages: { proposerProfil: bool("proposer_profil", true) },
+    reglages: theme === undefined ? { proposerProfil: bool("proposer_profil", true) } : { proposerProfil: bool("proposer_profil", true), theme },
     pass: typeof o.pass === "string" ? o.pass : null,
   };
 }

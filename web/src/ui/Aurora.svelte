@@ -194,7 +194,7 @@
     inset: 0;
     z-index: -3;
     pointer-events: none;
-    background: linear-gradient(180deg, #070C1F 0%, #060A1A 45%, #05070F 100%);
+    background: var(--night);
   }
   .grain {
     position: fixed;

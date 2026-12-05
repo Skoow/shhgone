@@ -40,7 +40,7 @@
     padding: 10px 14px;
     border: 0;
     border-radius: 14px;
-    background: rgb(255 255 255 / 0.035);
+    background: rgb(var(--fg-rgb) / 0.035);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text);
     font: inherit;
@@ -93,7 +93,7 @@
     width: 44px;
     height: 26px;
     border-radius: 13px;
-    background: rgb(233 236 242 / 0.18);
+    background: rgb(var(--fg-rgb) / 0.18);
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .knob {
@@ -104,7 +104,7 @@
     height: 20px;
     border-radius: 50%;
     background: var(--text);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+    box-shadow: 0 1px 3px rgb(var(--shadow-rgb) / 0.4);
     transition: transform 240ms var(--ease-settle);
   }
   [aria-checked="true"] .track {

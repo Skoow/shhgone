@@ -24,3 +24,5 @@ export const commanderOffre = async (): Promise<{ erreur: "compte" }> => ({ erre
 export const connecteApresRestauration = async (): Promise<boolean> => false;
 export const supprime = (): boolean => false;
 export const rappelCle = (): boolean => false;
+export const themeDuCompte = (): undefined => undefined;
+export const ecrireTheme = async (): Promise<void> => undefined;

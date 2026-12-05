@@ -154,8 +154,8 @@
     max-width: 40rem;
     padding: var(--sp-5);
     border-radius: var(--r-xl);
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.03));
-    box-shadow: inset 0 0 0 1px rgb(150 175 255 / 0.2);
+    background: linear-gradient(180deg, rgb(var(--fg-rgb) / 0.07), rgb(var(--fg-rgb) / 0.03));
+    box-shadow: inset 0 0 0 1px rgb(var(--blue-2-rgb) / 0.2);
   }
   h2 {
     margin: 0;

@@ -1128,9 +1128,9 @@
     width: 100%;
     min-height: 72px;
     padding: var(--sp-3) var(--sp-4);
-    border: 1.5px dashed rgb(233 236 242 / 0.2);
+    border: 1.5px dashed rgb(var(--fg-rgb) / 0.2);
     border-radius: 18px;
-    background: rgb(255 255 255 / 0.025);
+    background: rgb(var(--fg-rgb) / 0.025);
     color: var(--text);
     font: inherit;
     text-align: start;
@@ -1147,8 +1147,8 @@
   }
   @media (hover: hover) {
     .dropzone:hover {
-      border-color: rgb(95 227 181 / 0.55);
-      background: rgb(95 227 181 / 0.05);
+      border-color: rgb(var(--accent-rgb) / 0.55);
+      background: rgb(var(--accent-rgb) / 0.05);
     }
     .dropzone:hover .dz-ic {
       color: var(--accent);
@@ -1157,7 +1157,7 @@
   }
   :global(.vessel.drop) .dropzone {
     border-color: var(--accent);
-    background: rgb(95 227 181 / 0.08);
+    background: rgb(var(--accent-rgb) / 0.08);
   }
   .dz-ic {
     display: grid;
@@ -1166,7 +1166,7 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     color: var(--text-2);
     transition:
       color var(--dur-fast) var(--ease-out),
@@ -1182,7 +1182,7 @@
     justify-content: center;
     gap: var(--sp-3);
     padding: var(--sp-3);
-    border: 1.5px dashed rgb(233 236 242 / 0.34);
+    border: 1.5px dashed rgb(var(--fg-rgb) / 0.34);
     border-radius: var(--r-xl);
     transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
@@ -1194,15 +1194,15 @@
   }
   .make.spot {
     border-radius: 18px;
-    outline: 2px solid rgb(95 227 181 / 0.55);
+    outline: 2px solid rgb(var(--accent-rgb) / 0.55);
     outline-offset: 6px;
   }
   @keyframes spot-pulse {
     0% {
-      box-shadow: 0 0 0 0 rgb(95 227 181 / 0.45);
+      box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.45);
     }
     100% {
-      box-shadow: 0 0 0 14px rgb(95 227 181 / 0);
+      box-shadow: 0 0 0 14px rgb(var(--accent-rgb) / 0);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1228,8 +1228,8 @@
   }
   @media (hover: hover) {
     .dz-box:has(.dropzone:hover) {
-      border-color: rgb(95 227 181 / 0.55);
-      background: rgb(95 227 181 / 0.04);
+      border-color: rgb(var(--accent-rgb) / 0.55);
+      background: rgb(var(--accent-rgb) / 0.04);
     }
     .dz-box .dropzone:hover {
       background: none;
@@ -1237,7 +1237,7 @@
   }
   :global(.vessel.drop) .dz-box {
     border-color: var(--accent);
-    background: rgb(95 227 181 / 0.08);
+    background: rgb(var(--accent-rgb) / 0.08);
   }
   /* Page d'envoi vide (retours DROP) : cadre en tête de la liste, texte blanc entier. Compact
      depuis les (il prenait tout l'écran) : titre, offres et Salon restent
@@ -1250,7 +1250,7 @@
     min-height: 120px;
     padding: var(--sp-4) var(--sp-4);
     /* Retours LIGHT : cadre en pointillés bien visible, arrondi doux, sans fond. */
-    border: 1.5px dashed rgb(233 236 242 / 0.34);
+    border: 1.5px dashed rgb(var(--fg-rgb) / 0.34);
     border-radius: var(--r-xl);
     background: none;
     text-align: center;
@@ -1300,8 +1300,8 @@
     text-align: center;
     text-wrap: balance;
     /* Plus visibles : teinte d'accent, contour d'accent, icône d'accent. */
-    background: rgb(95 227 181 / 0.08);
-    box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.3);
+    background: rgb(var(--accent-rgb) / 0.08);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.3);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-small);
@@ -1321,8 +1321,8 @@
   }
   @media (hover: hover) {
     .mk:hover {
-      background: rgb(95 227 181 / 0.16);
-      box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.55);
+      background: rgb(var(--accent-rgb) / 0.16);
+      box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
     }
   }
   /* Téléphone : pastilles « Créer » plus serrées (deux rangées au plus). */
@@ -1331,7 +1331,7 @@
   }
   /* Salon (bientôt) : même bouton que les autres, en retrait, avec son badge. */
   .mk.room {
-    border: 1px dashed rgb(233 236 242 / 0.24);
+    border: 1px dashed rgb(var(--fg-rgb) / 0.24);
     background: transparent;
     box-shadow: none;
     color: var(--text-2);
@@ -1343,7 +1343,7 @@
     margin-block-start: -2px;
     padding: 1px 7px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     font-size: 0.6875rem;
     font-weight: 500;
   }
@@ -1417,7 +1417,7 @@
     padding: 6px var(--sp-2);
     border: 1px solid var(--hair);
     border-radius: 16px;
-    background: rgb(255 255 255 / 0.012);
+    background: rgb(var(--fg-rgb) / 0.012);
   }
   .groups:empty {
     display: none;
@@ -1445,7 +1445,7 @@
     padding: var(--sp-3) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
     border-radius: 0 0 var(--r-2xl) var(--r-2xl);
     /* Verre mobile presque opaque : la jauge reste lisible sur la liste qui défile dessous. */
-    background: rgb(13 15 20 / 0.94);
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.2);
     backdrop-filter: blur(18px) saturate(1.2);
     box-shadow: 0 -1px 0 var(--hair);
@@ -1475,7 +1475,7 @@
     padding: 6px 12px 6px 14px;
     border: 0;
     border-radius: 12px;
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     box-shadow: inset 0 0 0 1px var(--hair-2);
     color: var(--text);
     font: inherit;
@@ -1489,7 +1489,7 @@
   }
   .optbtn:active {
     transform: scale(0.98);
-    background: rgb(255 255 255 / 0.1);
+    background: rgb(var(--fg-rgb) / 0.1);
   }
   .optbtn > :global(svg) {
     color: var(--text-2);
@@ -1580,11 +1580,11 @@
   }
   .mi:active {
     transform: scale(0.98);
-    background: rgb(255 255 255 / 0.07);
+    background: rgb(var(--fg-rgb) / 0.07);
   }
   @media (hover: hover) {
     .mi:hover {
-      background: rgb(255 255 255 / 0.05);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
   }
   .mi.danger,
@@ -1796,7 +1796,7 @@
       margin-inline-end: -10px;
       padding-inline-end: 10px;
       scrollbar-width: thin;
-      scrollbar-color: rgb(233 236 242 / 0.18) transparent;
+      scrollbar-color: rgb(var(--fg-rgb) / 0.18) transparent;
     }
     .side {
       display: flex;
@@ -1816,7 +1816,7 @@
       margin-inline: -4px -10px;
       padding: 4px 10px var(--sp-4) 4px;
       scrollbar-width: thin;
-      scrollbar-color: rgb(233 236 242 / 0.18) transparent;
+      scrollbar-color: rgb(var(--fg-rgb) / 0.18) transparent;
     }
     .sendbar.foot {
       position: static;

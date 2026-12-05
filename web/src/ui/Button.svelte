@@ -144,8 +144,8 @@
     color: var(--on-accent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.4),
-      inset 0 -1px 0 rgb(0 0 0 / 0.14),
-      0 10px 24px -14px rgb(0 0 0 / 0.9);
+      inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.14),
+      0 10px 24px -14px rgb(var(--shadow-rgb) / 0.9);
   }
   /* Reflet : une bande claire traverse le bouton principal une fois au survol (transform seulement). */
   .primary::after {
@@ -158,7 +158,7 @@
     pointer-events: none;
   }
   .secondary {
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     color: var(--text);
     border-color: var(--hair-2);
     box-shadow: var(--edge-hi);
@@ -186,11 +186,11 @@
       transition: transform 760ms var(--ease-out);
     }
     .secondary:hover:not(:disabled, [aria-disabled="true"]) {
-      background: rgb(255 255 255 / 0.08);
-      border-color: rgb(233 236 242 / 0.2);
+      background: rgb(var(--fg-rgb) / 0.08);
+      border-color: rgb(var(--fg-rgb) / 0.2);
     }
     .ghost:hover:not(:disabled, [aria-disabled="true"]) {
-      background: rgb(255 255 255 / 0.05);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
     .danger:hover:not(:disabled, [aria-disabled="true"]) {
       filter: brightness(1.08);

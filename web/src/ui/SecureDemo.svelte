@@ -389,13 +389,13 @@
     overflow: hidden;
     border-radius: 22px;
     background:
-      radial-gradient(120% 80% at 50% 0%, rgb(95 227 181 / 0.06), transparent 60%),
-      linear-gradient(180deg, rgb(20 23 30 / 0.94), rgb(12 14 19 / 0.96));
+      radial-gradient(120% 80% at 50% 0%, rgb(var(--accent-rgb) / 0.06), transparent 60%),
+      var(--demo-bg);
     box-shadow:
-      inset 0 0 0 1px rgb(233 236 242 / 0.14),
+      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.14),
       inset 0 1px 0 rgb(255 255 255 / 0.06),
-      0 40px 80px -40px rgb(0 0 0 / 0.9),
-      0 0 0 1px rgb(0 0 0 / 0.4);
+      0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9),
+      0 0 0 1px rgb(var(--shadow-rgb) / 0.4);
     color: var(--text);
   }
   .bar {
@@ -404,8 +404,8 @@
     gap: 12px;
     min-height: 48px;
     padding: 2px 4px 2px 16px;
-    border-bottom: 1px solid rgb(233 236 242 / 0.1);
-    background: rgb(255 255 255 / 0.02);
+    border-bottom: 1px solid rgb(var(--fg-rgb) / 0.1);
+    background: rgb(var(--fg-rgb) / 0.02);
   }
   .bar-t {
     display: inline-flex;
@@ -447,8 +447,8 @@
   }
   .dev,
   .srv {
-    fill: rgb(255 255 255 / 0.03);
-    stroke: rgb(233 236 242 / 0.22);
+    fill: rgb(var(--fg-rgb) / 0.03);
+    stroke: rgb(var(--fg-rgb) / 0.22);
     stroke-width: 1;
   }
   .srv {
@@ -479,7 +479,7 @@
   .scan {
     fill: var(--mint);
     opacity: 0;
-    filter: drop-shadow(0 0 4px rgb(95 227 181 / 0.9));
+    filter: drop-shadow(0 0 4px rgb(var(--accent-rgb) / 0.9));
   }
   .scan.go {
     animation: scan 1700ms var(--ease-in-out) 250ms both;
@@ -500,11 +500,11 @@
   }
   .notch,
   .home-bar {
-    fill: rgb(233 236 242 / 0.25);
+    fill: rgb(var(--fg-rgb) / 0.25);
   }
   .slots rect {
-    fill: rgb(255 255 255 / 0.02);
-    stroke: rgb(233 236 242 / 0.18);
+    fill: rgb(var(--fg-rgb) / 0.02);
+    stroke: rgb(var(--fg-rgb) / 0.18);
     stroke-width: 0.8;
     stroke-dasharray: 2 2;
   }
@@ -517,7 +517,7 @@
   .wait rect,
   .wait path {
     fill: none;
-    stroke: rgb(233 236 242 / 0.45);
+    stroke: rgb(var(--fg-rgb) / 0.45);
     stroke-width: 1.4;
     stroke-linecap: round;
   }
@@ -529,8 +529,8 @@
     text-anchor: middle;
   }
   .sent circle {
-    fill: rgb(95 227 181 / 0.14);
-    stroke: rgb(95 227 181 / 0.6);
+    fill: rgb(var(--accent-rgb) / 0.14);
+    stroke: rgb(var(--accent-rgb) / 0.6);
   }
   .sent path {
     fill: none;
@@ -570,12 +570,12 @@
   }
   .lock-shackle {
     fill: none;
-    stroke: #04140e;
+    stroke: var(--on-accent);
     stroke-width: 1.8;
     stroke-linecap: round;
   }
   .lock-body {
-    fill: #04140e;
+    fill: var(--on-accent);
   }
 
   /* Tout ce qui apparaît : opacité et transformation seulement. */
@@ -627,8 +627,8 @@
       scale 520ms var(--ease-settle);
   }
   .blocks rect {
-    fill: rgb(95 227 181 / 0.18);
-    stroke: rgb(95 227 181 / 0.45);
+    fill: rgb(var(--accent-rgb) / 0.18);
+    stroke: rgb(var(--accent-rgb) / 0.45);
     stroke-width: 0.8;
   }
   .nothing.on {
@@ -684,7 +684,7 @@
     opacity: 1;
   }
   .garble text {
-    fill: rgb(95 227 181 / 0.8);
+    fill: rgb(var(--accent-rgb) / 0.8);
     font-size: 7px;
     letter-spacing: 0.04em;
     text-anchor: middle;
@@ -757,12 +757,12 @@
     }
   }
   .kchip rect {
-    fill: rgb(233 236 242 / 0.08);
-    stroke: rgb(233 236 242 / 0.45);
+    fill: rgb(var(--fg-rgb) / 0.08);
+    stroke: rgb(var(--fg-rgb) / 0.45);
   }
   .kchip.pw rect {
-    fill: rgb(95 227 181 / 0.12);
-    stroke: rgb(95 227 181 / 0.5);
+    fill: rgb(var(--accent-rgb) / 0.12);
+    stroke: rgb(var(--accent-rgb) / 0.5);
   }
   .kchip text {
     fill: var(--text);
@@ -784,11 +784,11 @@
 
   .cloak {
     fill: #1a2442;
-    stroke: rgb(233 236 242 / 0.25);
+    stroke: rgb(var(--fg-rgb) / 0.25);
   }
   .cowl {
     fill: #222e52;
-    stroke: rgb(233 236 242 / 0.3);
+    stroke: rgb(var(--fg-rgb) / 0.3);
   }
   .face {
     fill: #070b16;
@@ -797,8 +797,8 @@
     fill: var(--mint);
   }
   .bubble rect {
-    fill: rgb(255 255 255 / 0.06);
-    stroke: rgb(233 236 242 / 0.25);
+    fill: rgb(var(--fg-rgb) / 0.06);
+    stroke: rgb(var(--fg-rgb) / 0.25);
   }
   .bubble text {
     fill: var(--text-2);
@@ -875,15 +875,15 @@
     padding: 10px 16px 12px;
     overflow: hidden;
     list-style: none;
-    border-top: 1px solid rgb(233 236 242 / 0.1);
+    border-top: 1px solid rgb(var(--fg-rgb) / 0.1);
     background:
-      repeating-linear-gradient(180deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
-      rgb(3 9 8 / 0.7);
-    color: #9ff5d3;
+      repeating-linear-gradient(180deg, rgb(var(--fg-rgb) / 0.025) 0 1px, transparent 1px 3px),
+      var(--term-bg);
+    color: var(--term-text);
     font-family: var(--font-mono);
     font-size: 0.75rem;
     line-height: 1.45;
-    text-shadow: 0 0 6px rgb(95 227 181 / 0.35);
+    text-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.35);
   }
   @media (max-width: 479px) {
     .log {
@@ -913,7 +913,7 @@
   }
   /* Les anciennes lignes pâlissent : l'œil va à la dernière. */
   .ln:not(.last) {
-    color: #4f8f78;
+    color: var(--term-dim);
     text-shadow: none;
   }
   .li-ic {
@@ -937,8 +937,8 @@
     height: 1.15em;
     margin-inline-start: 1px;
     vertical-align: text-bottom;
-    background: #9ff5d3;
-    box-shadow: 0 0 8px rgb(95 227 181 / 0.7);
+    background: var(--term-text);
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.7);
   }
   .cur.idle {
     animation: blink 1s steps(1) infinite;
@@ -946,7 +946,7 @@
   .ln.atk .li-ic,
   .ln.atk .li-t,
   .ln.atk .li-s {
-    color: #ff8a8a;
+    color: var(--term-alert);
     text-shadow: 0 0 6px rgb(255 107 107 / 0.35);
   }
   .ln.end .li-s {
@@ -982,7 +982,7 @@
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .toggle:hover {
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
   }
   .toggle:focus-visible {
     outline: 2px solid var(--accent);
@@ -1010,8 +1010,8 @@
     min-height: 5.5rem;
     padding: 18px 22px;
     border-radius: var(--r-xl);
-    background: rgb(233 236 242 / 0.05);
-    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.09);
+    background: rgb(var(--fg-rgb) / 0.05);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.09);
     text-align: center;
   }
   .cap {
@@ -1042,7 +1042,7 @@
     display: grid;
     gap: 2px;
     padding: 12px 14px;
-    border-block-end: 1px solid rgb(233 236 242 / 0.1);
+    border-block-end: 1px solid rgb(var(--fg-rgb) / 0.1);
   }
   .steps li:last-child {
     border-block-end: 0;

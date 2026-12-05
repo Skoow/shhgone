@@ -113,7 +113,7 @@
     padding: var(--sp-3) var(--sp-4);
     list-style: none;
     border-radius: var(--r-lg);
-    background: rgb(255 255 255 / 0.02);
+    background: rgb(var(--fg-rgb) / 0.02);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text-2);
     font-size: var(--fs-small);

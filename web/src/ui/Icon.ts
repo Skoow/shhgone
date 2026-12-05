@@ -81,3 +81,5 @@ export { default as Crown } from "./icons/Crown.svelte";
 export { default as ScanFace } from "./icons/ScanFace.svelte";
 export { default as Bell } from "./icons/Bell.svelte";
 export { default as BellOff } from "./icons/BellOff.svelte";
+export { default as Sun } from "./icons/Sun.svelte";
+export { default as Moon } from "./icons/Moon.svelte";

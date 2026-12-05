@@ -36,7 +36,7 @@
     border-radius: 50%;
     background: var(--pc, var(--surface-3));
     box-shadow: 0 0 0 1.5px var(--pc, var(--hair-2));
-    color: var(--on-fmt);
+    color: var(--on-pseudo);
     font-weight: 700;
     font-size: calc(var(--t) * 0.42);
     line-height: 1;

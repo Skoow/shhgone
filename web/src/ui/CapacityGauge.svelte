@@ -189,7 +189,7 @@
     height: 4px;
     overflow: hidden;
     border-radius: 2px;
-    background: rgb(233 236 242 / 0.12);
+    background: rgb(var(--fg-rgb) / 0.12);
   }
   .fill {
     position: absolute;

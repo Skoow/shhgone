@@ -257,7 +257,7 @@
   .puce {
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.07);
+    background: rgb(var(--fg-rgb) / 0.07);
     color: var(--text-2);
     font-size: var(--fs-micro);
     font-weight: 600;

@@ -1,4 +1,7 @@
-/* Jetons « Nuit chiffrée » (UI §3.1, §4.2, §5, §7.2), direction artistique v2 (UI §20.3). Un seul thème, sombre. */
+/* Jetons « Nuit chiffrée » (UI §3.1, §4.2, §5, §7.2), direction artistique v2 (UI §20.3).
+   Deux thèmes (UI §3.4, 5 décembre) : sombre (ce bloc, référence) et clair (« Jour », plus bas).
+   Par défaut, le réglage de l'appareil (prefers-color-scheme) ; un choix explicite pose
+   html[data-theme] (app/theme.svelte.ts). */
 :root {
   color-scheme: dark;
 
@@ -52,6 +55,78 @@
   --on-fmt: #0B0D12;
   --selection: rgb(95 227 181 / 0.28);
   --scrim: rgb(5 7 10 / 0.72);
+  /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
+  --fg-rgb: 233 236 242;
+  --accent-rgb: 95 227 181;
+  --blue-rgb: 141 178 255;
+  --blue-2-rgb: 150 175 255;
+  --blue-3-rgb: 85 150 248;
+  --sky-rgb: 62 193 245;
+  --deep-rgb: 92 128 255;
+  --grey-rgb: 166 174 189;
+  --gold-rgb: 245 185 64;
+  --shadow-rgb: 0 0 0;
+  /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
+  --night: linear-gradient(180deg, #070C1F 0%, #060A1A 45%, #05070F 100%);
+  --band: #0F131B;
+  --band-grad: linear-gradient(180deg, #0E1219, #11151E 30%, #11151E 70%, #0E1219);
+  --panel: rgb(17 20 27 / 0.9);
+  --card-grad: linear-gradient(180deg, #161B25, #0F131A);
+  --card-solid: rgb(14 17 23);
+  --ic-grad: linear-gradient(180deg, #1A1F2A, #12151C);
+  --menu-bg: #0C1222;
+  --sunk: #0F131A;
+  --chip: #1A2029;
+  --well: rgb(7 9 13 / 0.75);
+  --demo-bg: linear-gradient(180deg, rgb(20 23 30 / 0.94), rgb(12 14 19 / 0.96));
+  --pay-grad: linear-gradient(180deg, #161A23, #11141B);
+  --tier-bg: linear-gradient(180deg, rgb(32 34 40 / 0.9), rgb(19 20 24 / 0.9));
+  --tier-plus-bg: linear-gradient(180deg, rgb(11 36 51 / 0.85), rgb(10 15 30 / 0.9));
+  --tier-pro-bg: linear-gradient(180deg, rgb(18 27 64 / 0.85), rgb(10 15 30 / 0.9));
+  --drop-bg: rgb(5 7 10 / 0.84);
+  --drop-fill: rgb(16 42 35 / 0.32);
+  --vessel-drop: rgb(16 42 35 / 0.72);
+  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+  --fg-hi: #FFFFFF;
+  --text-cool-0: #C4CDE3;
+  --text-cool: #C9D1E6;
+  --text-cool-b: #B5C0DA;
+  --text-cool-2: #AAB6D3;
+  --text-cool-3: #8F9CBD;
+  --hue-blue: #9DB4FF;
+  --hue-blue-2: #B8CBFF;
+  --hue-cyan: #7FD6F8;
+  --hue-amber: #F5C96B;
+  --link-blue: #5596F8;
+  --on-plus: #04121B;
+  /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
+  --term-bg: rgb(3 9 8 / 0.7);
+  --term-bg-2: rgb(3 9 8 / 0.55);
+  --term-text: #9FF5D3;
+  --term-cmd: #D7FBE9;
+  --term-dim: #4F8F78;
+  --term-alert: #FF8A8A;
+  /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
+  --pseudo-0: #5FE3B5;
+  --pseudo-1: #7CC4FF;
+  --pseudo-2: #B79CFF;
+  --pseudo-3: #FF8FC7;
+  --pseudo-4: #FF9A7A;
+  --pseudo-5: #F2C46D;
+  --pseudo-6: #D8E86A;
+  --pseudo-7: #4FD8E0;
+  --pseudo-8: #E0A8F0;
+  --pseudo-9: #D9C3A0;
+  --on-pseudo: #0B0D12;
+  --bulle-autre: #1A1E29;
+  --bulle-moi: #153A30;
+  --bulle-moi-meta: #A9D4C4;
+  --bulle-moi-text-2: #C6E4D8;
+  --fil-bg: #090B10;
+  --barre-salon: rgb(9 11 16 / 0.86);
+  --pastille: rgb(26 30 41 / 0.92);
+  --reaction-mienne: #1D3D35;
+  --lu: #6CB6FF;
 
   /* §20.3 profondeur et matière */
   --bg-deep: #07080C;
@@ -154,9 +229,254 @@
   --ease-settle: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.281 6.7%, 0.723 15.4%, 0.856 19.4%, 0.938 23.6%, 0.977 28%, 0.994 33.4%, 1);
 }
 
+/* Thème clair « Jour » (UI §3.4) : mêmes noms, autres valeurs ; seuls les jetons de couleur et
+   de profondeur changent. Deux blocs identiques (tokens.test.ts le vérifie) : le réglage de
+   l'appareil, sauf choix « sombre » explicite, puis le choix « clair » explicite. Aucun script
+   avant le premier affichage : le thème de l'appareil s'applique par la CSS seule (la CSP refuse
+   les scripts en ligne, spec §28.3). */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #F5F6F8;
+    --surface-1: #FFFFFF;
+    --surface-2: #EEF0F4;
+    --surface-3: #E4E7ED;
+    --glass: rgb(255 255 255 / 0.86);
+    --line: #D9DDE5;
+    --line-strong: #737C90;
+    --text: #11141B;
+    --text-2: #454D5E;
+    --text-3: #596173;
+    --text-disabled: #8E96A5;
+    --accent: #087553;
+    --accent-hover: #06603F;
+    --on-accent: #FFFFFF;
+    --accent-tint: #DDF3EA;
+    --danger: #B8322A;
+    --on-danger: #FFFFFF;
+    --danger-tint: #FBE8E6;
+    --warn: #7D5200;
+    --warn-tint: #FAF0D9;
+    --info: #2350B8;
+    --plus: #0A6E9F;
+    --plus-tint: #E0F1FA;
+    --plus-line: #1A8FC9;
+    --pro: #24319A;
+    --pro-tint: #E7EAFC;
+    --pro-line: #3550E0;
+    --selection: rgb(8 117 83 / 0.22);
+    --scrim: rgb(17 20 27 / 0.45);
+    --bg-deep: #E9ECF1;
+    --hair: rgb(17 20 27 / 0.09);
+    --hair-2: rgb(17 20 27 / 0.15);
+    --vessel: rgb(255 255 255 / 0.78);
+    --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
+    --seal-light: #087553;
+    --paper: #FFFFFF;
+    --aur-mint-o: 0.16;
+    --aur-tide-o: 0.14;
+    --aur-ink-o: 0;
+    --e-2: 0 8px 24px -8px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.08);
+    --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
+    --e-vessel: 0 40px 80px -32px rgb(16 24 40 / 0.22), 0 12px 24px -12px rgb(16 24 40 / 0.12);
+    /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
+    --fg-rgb: 17 20 27;
+    --accent-rgb: 8 117 83;
+    --blue-rgb: 51 85 200;
+    --blue-2-rgb: 51 85 200;
+    --blue-3-rgb: 51 102 220;
+    --sky-rgb: 10 110 159;
+    --deep-rgb: 36 49 154;
+    --grey-rgb: 69 77 94;
+    --gold-rgb: 125 82 0;
+    --shadow-rgb: 30 40 60;
+    /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
+    --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
+    --band: #E9EDF3;
+    --band-grad: linear-gradient(180deg, #E8ECF2, #EDF0F5 30%, #EDF0F5 70%, #E8ECF2);
+    --panel: rgb(255 255 255 / 0.92);
+    --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
+    --card-solid: #FFFFFF;
+    --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
+    --menu-bg: #FFFFFF;
+    --sunk: #FFFFFF;
+    --chip: #E4E7ED;
+    --well: rgb(17 20 27 / 0.04);
+    --demo-bg: linear-gradient(180deg, #FFFFFF, #F6F7F9);
+    --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
+    --tier-bg: linear-gradient(180deg, #F6F7F9, #FFFFFF);
+    --tier-plus-bg: linear-gradient(180deg, #E3F2FA, #FFFFFF);
+    --tier-pro-bg: linear-gradient(180deg, #E9ECFC, #FFFFFF);
+    --drop-bg: rgb(245 246 248 / 0.9);
+    --drop-fill: rgb(8 117 83 / 0.08);
+    --vessel-drop: rgb(221 243 234 / 0.85);
+    /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+    --fg-hi: #11141B;
+    --text-cool-0: #2E3850;
+    --text-cool: #2E3850;
+    --text-cool-b: #3A4560;
+    --text-cool-2: #465172;
+    --text-cool-3: #5A6584;
+    --hue-blue: #2F4AC0;
+    --hue-blue-2: #2F4AC0;
+    --hue-cyan: #0A6E9F;
+    --hue-amber: #7D5200;
+    --link-blue: #2350B8;
+    --on-plus: #FFFFFF;
+    /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
+    --term-bg: rgb(8 117 83 / 0.06);
+    --term-bg-2: rgb(8 117 83 / 0.06);
+    --term-text: #06603F;
+    --term-cmd: #173A2E;
+    --term-dim: #4A7466;
+    --term-alert: #B8322A;
+    /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
+    --pseudo-0: #087553;
+    --pseudo-1: #1D63B8;
+    --pseudo-2: #6B45C9;
+    --pseudo-3: #B02A75;
+    --pseudo-4: #B4441F;
+    --pseudo-5: #7D5200;
+    --pseudo-6: #5A6B00;
+    --pseudo-7: #0B6E75;
+    --pseudo-8: #8E3FA6;
+    --pseudo-9: #7A5C2E;
+    --on-pseudo: #FFFFFF;
+    --bulle-autre: #FFFFFF;
+    --bulle-moi: #D7F0E5;
+    --bulle-moi-meta: #2F5E4E;
+    --bulle-moi-text-2: #24493D;
+    --fil-bg: #F0F2F5;
+    --barre-salon: rgb(255 255 255 / 0.88);
+    --pastille: rgb(255 255 255 / 0.92);
+    --reaction-mienne: #D7F0E5;
+    --lu: #1D63B8;
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F5F6F8;
+  --surface-1: #FFFFFF;
+  --surface-2: #EEF0F4;
+  --surface-3: #E4E7ED;
+  --glass: rgb(255 255 255 / 0.86);
+  --line: #D9DDE5;
+  --line-strong: #737C90;
+  --text: #11141B;
+  --text-2: #454D5E;
+  --text-3: #596173;
+  --text-disabled: #8E96A5;
+  --accent: #087553;
+  --accent-hover: #06603F;
+  --on-accent: #FFFFFF;
+  --accent-tint: #DDF3EA;
+  --danger: #B8322A;
+  --on-danger: #FFFFFF;
+  --danger-tint: #FBE8E6;
+  --warn: #7D5200;
+  --warn-tint: #FAF0D9;
+  --info: #2350B8;
+  --plus: #0A6E9F;
+  --plus-tint: #E0F1FA;
+  --plus-line: #1A8FC9;
+  --pro: #24319A;
+  --pro-tint: #E7EAFC;
+  --pro-line: #3550E0;
+  --selection: rgb(8 117 83 / 0.22);
+  --scrim: rgb(17 20 27 / 0.45);
+  --bg-deep: #E9ECF1;
+  --hair: rgb(17 20 27 / 0.09);
+  --hair-2: rgb(17 20 27 / 0.15);
+  --vessel: rgb(255 255 255 / 0.78);
+  --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --seal-light: #087553;
+  --paper: #FFFFFF;
+  --aur-mint-o: 0.16;
+  --aur-tide-o: 0.14;
+  --aur-ink-o: 0;
+  --e-2: 0 8px 24px -8px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.08);
+  --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --e-vessel: 0 40px 80px -32px rgb(16 24 40 / 0.22), 0 12px 24px -12px rgb(16 24 40 / 0.12);
+  /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
+  --fg-rgb: 17 20 27;
+  --accent-rgb: 8 117 83;
+  --blue-rgb: 51 85 200;
+  --blue-2-rgb: 51 85 200;
+  --blue-3-rgb: 51 102 220;
+  --sky-rgb: 10 110 159;
+  --deep-rgb: 36 49 154;
+  --grey-rgb: 69 77 94;
+  --gold-rgb: 125 82 0;
+  --shadow-rgb: 30 40 60;
+  /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
+  --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
+  --band: #E9EDF3;
+  --band-grad: linear-gradient(180deg, #E8ECF2, #EDF0F5 30%, #EDF0F5 70%, #E8ECF2);
+  --panel: rgb(255 255 255 / 0.92);
+  --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
+  --card-solid: #FFFFFF;
+  --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
+  --menu-bg: #FFFFFF;
+  --sunk: #FFFFFF;
+  --chip: #E4E7ED;
+  --well: rgb(17 20 27 / 0.04);
+  --demo-bg: linear-gradient(180deg, #FFFFFF, #F6F7F9);
+  --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
+  --tier-bg: linear-gradient(180deg, #F6F7F9, #FFFFFF);
+  --tier-plus-bg: linear-gradient(180deg, #E3F2FA, #FFFFFF);
+  --tier-pro-bg: linear-gradient(180deg, #E9ECFC, #FFFFFF);
+  --drop-bg: rgb(245 246 248 / 0.9);
+  --drop-fill: rgb(8 117 83 / 0.08);
+  --vessel-drop: rgb(221 243 234 / 0.85);
+  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+  --fg-hi: #11141B;
+  --text-cool-0: #2E3850;
+  --text-cool: #2E3850;
+  --text-cool-b: #3A4560;
+  --text-cool-2: #465172;
+  --text-cool-3: #5A6584;
+  --hue-blue: #2F4AC0;
+  --hue-blue-2: #2F4AC0;
+  --hue-cyan: #0A6E9F;
+  --hue-amber: #7D5200;
+  --link-blue: #2350B8;
+  --on-plus: #FFFFFF;
+  /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
+  --term-bg: rgb(8 117 83 / 0.06);
+  --term-bg-2: rgb(8 117 83 / 0.06);
+  --term-text: #06603F;
+  --term-cmd: #173A2E;
+  --term-dim: #4A7466;
+  --term-alert: #B8322A;
+  /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
+  --pseudo-0: #087553;
+  --pseudo-1: #1D63B8;
+  --pseudo-2: #6B45C9;
+  --pseudo-3: #B02A75;
+  --pseudo-4: #B4441F;
+  --pseudo-5: #7D5200;
+  --pseudo-6: #5A6B00;
+  --pseudo-7: #0B6E75;
+  --pseudo-8: #8E3FA6;
+  --pseudo-9: #7A5C2E;
+  --on-pseudo: #FFFFFF;
+  --bulle-autre: #FFFFFF;
+  --bulle-moi: #D7F0E5;
+  --bulle-moi-meta: #2F5E4E;
+  --bulle-moi-text-2: #24493D;
+  --fil-bg: #F0F2F5;
+  --barre-salon: rgb(255 255 255 / 0.88);
+  --pastille: rgb(255 255 255 / 0.92);
+  --reaction-mienne: #D7F0E5;
+  --lu: #1D63B8;
+}
+
 /* §3.3 contraste forcé : couleurs système, ni ombres ni verre. */
 @media (forced-colors: active) {
-  :root {
+  /* :root:root (0,2,0), après les blocs du thème clair : l'emporte sur eux. */
+  :root:root {
     --accent: Highlight;
     --accent-hover: Highlight;
     --on-accent: HighlightText;

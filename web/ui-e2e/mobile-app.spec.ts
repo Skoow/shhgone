@@ -72,7 +72,10 @@ test.describe("téléphone façon app", () => {
     }
     expect((m.icons as { sizes: string }[]).map((i) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
     const meta = (n: string) => page.locator(`meta[name="${n}"]`).getAttribute("content");
-    expect(await meta("theme-color")).toBe("#0B0D12");
+    // Deux couleurs de barre (UI §28) : une par thème de l'appareil.
+    expect(await page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]').getAttribute("content")).toBe("#0B0D12");
+    expect(await page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]').getAttribute("content")).toBe("#F5F6F8");
+    expect(await meta("color-scheme")).toBe("dark light");
     expect(await meta("apple-mobile-web-app-capable")).toBe("yes");
     expect(await meta("viewport")).toContain("viewport-fit=cover");
     // Aucun service worker dans cette tâche.

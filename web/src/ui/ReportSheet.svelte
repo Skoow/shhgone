@@ -154,7 +154,7 @@
   }
   @media (hover: hover) {
     .cat:not(.on):hover {
-      background: rgb(255 255 255 / 0.05);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
   }
   .txt {

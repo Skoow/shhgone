@@ -424,7 +424,7 @@
     color: var(--text);
     box-shadow:
       var(--edge-hi),
-      0 1px 2px rgb(0 0 0 / 0.35);
+      0 1px 2px rgb(var(--shadow-rgb) / 0.35);
   }
   .tab:focus-visible {
     outline: 2px solid var(--accent);
@@ -634,7 +634,7 @@
     padding: 0 14px;
     border: 1px solid var(--hair-2);
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--fg-rgb) / 0.045);
     box-shadow: var(--edge-hi);
     color: var(--text);
     font-family: inherit;
@@ -686,8 +686,8 @@
   }
   @media (hover: hover) {
     .act:hover {
-      background: rgb(255 255 255 / 0.08);
-      border-color: rgb(233 236 242 / 0.2);
+      background: rgb(var(--fg-rgb) / 0.08);
+      border-color: rgb(var(--fg-rgb) / 0.2);
     }
     .act.principal:hover {
       background: color-mix(in srgb, var(--accent) 22%, transparent);
