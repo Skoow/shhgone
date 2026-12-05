@@ -53,7 +53,11 @@ describe("état gardé (magasin etats)", () => {
     depart: 7,
     dernierR: 2,
     places: 12,
-    journal: [{ seq: 100, siege: 1, epoque: 4, env: new TextEncoder().encode('{"secret":"bonjour avant"}') }],
+    // Le premier déjà lu (instant gardé), le second pas encore : au retour, il ouvre le fil.
+    journal: [
+      { seq: 100, siege: 1, epoque: 4, env: new TextEncoder().encode('{"secret":"bonjour avant"}'), vuMs: 1_796_000_000_000 },
+      { seq: 101, siege: 2, epoque: 4, env: new TextEncoder().encode('{"secret":"pas encore lu"}'), vuMs: null },
+    ],
     carnet: [{ siege: 1, pseudo: "Bruno", couleur: 4, sig: new Uint8Array(64).fill(3) }],
   });
   const cleIdb = (x: Uint8Array) => btoa(String.fromCharCode(...x)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");

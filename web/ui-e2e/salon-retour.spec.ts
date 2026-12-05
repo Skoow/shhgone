@@ -119,3 +119,51 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
   await pageB.context().close();
   await pageC.context().close();
 });
+
+// Retour après une absence (décision n° 5, précisée par le propriétaire) : le fil s'ouvre sur le
+// plus ancien message non lu, sous « Nouveaux messages » ; un message n'est « lu » (son compte à
+// rebours part) qu'une fois affiché à l'écran, pas à l'entrée.
+test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous « Nouveaux messages »", async ({ page, shh, browser }) => {
+  const r = randomBytes(2).toString("hex");
+  await inscrire(page, shh.origin, `Alice${r.slice(0, 2)}`);
+  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await bouton(page, "Créer le salon").click();
+  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
+  const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
+  await bouton(page, "Entrer dans le salon").click();
+  await expect(titre(page, "Un salon qui s'efface")).toBeVisible();
+  await bouton(page, "Entrer dans le salon").click();
+  await expect(fil(page)).toBeVisible();
+
+  const pageB = await invite(browser as Browser, lien, mdp, `Bruno${r.slice(2, 4)}`);
+  await envoyer(page, "lu avant de partir");
+  await expect(texte(pageB, "lu avant de partir")).toBeVisible({ timeout: 30_000 });
+  await pageB.waitForTimeout(2_500);
+
+  // B s'absente (même navigateur, état gardé) ; A écrit beaucoup.
+  await pageB.goto(new URL(lien).origin + "/");
+  for (let i = 1; i <= 40; i++) await envoyer(page, `pendant l'absence ${i}`);
+
+  await pageB.goto(lien);
+  await champ(pageB, "Mot de passe du salon").fill(mdp);
+  await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
+  await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
+  await expect(texte(pageB, "pendant l'absence 40")).toHaveCount(1, { timeout: 30_000 });
+  const separateur = fil(pageB).locator("[data-nouveaux]");
+  await expect(separateur).toHaveText("Nouveaux messages");
+  // Le séparateur est juste avant le premier message de l'absence (le message déjà lu reste au-dessus).
+  await expect(separateur.locator("xpath=following-sibling::li[1]")).toContainText("pendant l'absence 1");
+  await expect(separateur.locator("xpath=preceding-sibling::li").filter({ hasText: "lu avant de partir" })).toHaveCount(1);
+  await expect(texte(pageB, "pendant l'absence 1")).toBeInViewport();
+  await expect(texte(pageB, "pendant l'absence 40")).not.toBeInViewport();
+  // Rien ne descend tout seul : quelques secondes plus tard, toujours au même endroit.
+  await pageB.waitForTimeout(3_000);
+  await expect(texte(pageB, "pendant l'absence 1")).toBeInViewport();
+  await expect(texte(pageB, "pendant l'absence 40")).not.toBeInViewport();
+  // En descendant, la personne lit le reste.
+  await texte(pageB, "pendant l'absence 40").scrollIntoViewIfNeeded();
+  await expect(texte(pageB, "pendant l'absence 40")).toBeInViewport();
+
+  await pageB.context().close();
+});
