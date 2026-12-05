@@ -34,7 +34,7 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "a.bin", 50_000);
   let go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0,1 Go restants.");
+  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0,1 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
   await expect(go).not.toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   expect(await axe(page)).toEqual([]);
@@ -48,7 +48,7 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "b.bin", 50_000);
   go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0 Go restants.");
+  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
   await expect(go).toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}options-go-0-402.png` });

@@ -81,7 +81,7 @@ describe("dictionnaires", () => {
       "account.signup.have": "J'ai déjà un compte",
       "account.second.body": "Une deuxième confirmation est nécessaire pour chiffrer vos données.",
       "account.key.title": "Votre clé de récupération",
-      "account.key.body": `Elle remplace vos passkeys si vous les perdez toutes. Nous ne pouvons pas la retrouver${N}: sans elle et sans passkey, le compte est perdu.`,
+      "account.key.body": `Elle remplace vos passkeys si vous les perdez toutes. Nous ne pouvons pas la retrouver${N}: sans elle et sans passkey, le compte et son offre sont perdus.`,
       "account.key.notyet": "Le compte n'existe qu'après « Terminer ».",
       "account.key.copy": "Copier",
       "account.key.download": "Télécharger (.txt)",
