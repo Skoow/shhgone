@@ -349,16 +349,25 @@ const VEILLE_ECHEC_MS = 60_000;
 const VEILLE_MS = 300_000;
 
 /**
- * Range dans le coffre les pass utilisables de l'appareil qui n'y sont pas, range ici ceux du
- * coffre, puis marque `compte` ceux que le coffre confirme. Rend le nombre encore à ranger.
+ * Présente d'abord au serveur les pass de l'appareil (lierPass), puis range dans le coffre ceux
+ * qui n'y sont pas, sauf ceux que le serveur a refusés parce qu'ils appartiennent à un autre
+ * compte (n° 14 : jamais copiés dans ce coffre, retirés s'ils y sont) ou qu'il n'a pas encore pu
+ * vérifier (réseau : réessayés à la veille) ; range ici ceux du coffre (présentés à leur tour),
+ * puis marque `compte` ceux que le coffre confirme. Rend le nombre encore à ranger.
  */
 async function rangerPass(o: Ouverte): Promise<number> {
   const idb = deps.idb();
   if (!idb || ouverte !== o) return 0;
-  const patch = await synchroniserPass(idb, o.prive.valeur);
+  const avant = await lierPass(o, idb);
+  if (ouverte !== o) return 0;
+  const ecartes = { refuses: passAutres.get(o), attente: avant.attente };
+  const patch = await synchroniserPass(idb, o.prive.valeur, ecartes);
   if (patch && ouverte === o) await ecrireTout(o, [patch]);
-  if (ouverte === o) await lierPass(o, idb);
-  return ouverte === o ? marquerRanges(idb, o.prive.valeur) : 0;
+  // Pass venus du coffre sur cet appareil : présentés eux aussi (déjà faits : sautés).
+  const apres = ouverte === o ? await lierPass(o, idb) : { attente: new Set<string>() };
+  const erreur = avant.erreur ?? apres.erreur;
+  if (erreur !== undefined) throw erreur;
+  return ouverte === o ? marquerRanges(idb, o.prive.valeur, { refuses: passAutres.get(o), attente: avant.attente }) : 0;
 }
 
 /** Pass déjà présentés au serveur pendant cette session (une fois chacun). */
@@ -371,13 +380,17 @@ const passAutres = new WeakMap<Ouverte, Set<string>>();
  * propriétaire) : le serveur garde son empreinte, pour le révoquer si le compte est banni ou
  * supprimé. Une fois par pass et par session ; une commande en attente n'est pas encore un pass.
  * Pass inconnu du serveur (404) : rien n'est gardé, pas de nouvel essai dans cette session ;
- * réseau : réessayé à la veille suivante. Pass déjà rattaché à un autre compte (409
- * `pass_autre_compte`, décision du propriétaire du 6 décembre, campagne d'essais, n° 14 : un pass
- * reste pour toujours au premier compte) : pas de nouvel essai, retenu pour le dire à l'écran.
+ * autre erreur (réseau) : rendue dans `attente` avec la première erreur, réessayé à la veille
+ * suivante. Pass déjà rattaché à un autre compte (409 `pass_autre_compte`, décision du
+ * propriétaire du 6 décembre, campagne d'essais, n° 14 : un pass reste pour toujours au premier
+ * compte) : pas de nouvel essai, retenu (passAutres) pour ne jamais le copier dans le coffre de
+ * ce compte et le dire à l'écran.
  */
-async function lierPass(o: Ouverte, idb: IDBFactory): Promise<void> {
+async function lierPass(o: Ouverte, idb: IDBFactory): Promise<{ attente: Set<string>; erreur?: unknown }> {
   let faits = passLies.get(o);
   if (!faits) passLies.set(o, (faits = new Set()));
+  const attente = new Set<string>();
+  let erreur: unknown;
   for (const g of await lirePasses(idb)) {
     if (g.enAttente || ouverte !== o) continue;
     const k = b64u(g.pass);
@@ -392,9 +405,13 @@ async function lierPass(o: Ouverte, idb: IDBFactory): Promise<void> {
         let autres = passAutres.get(o);
         if (!autres) passAutres.set(o, (autres = new Set()));
         autres.add(k);
-      } else throw e;
+      } else {
+        attente.add(k);
+        erreur ??= e;
+      }
     }
   }
+  return { attente, erreur };
 }
 
 /**

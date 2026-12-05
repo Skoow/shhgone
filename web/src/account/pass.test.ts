@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { garder, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
-import { passDeEntree, passEnEntree, synchroniserPass } from "./pass";
+import { b64u } from "../engine/pure";
+import { marquerRanges, passDeEntree, passEnEntree, synchroniserPass } from "./pass";
 import { priveDeJson, priveEnJson, priveVide } from "./vaults";
 
 const g = (over: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "crypto", enAttente: false, cree: 5, ...over });
@@ -67,5 +68,28 @@ describe("pass dans le coffre privé", () => {
     expect(patch!(ecrit)).toBe(ecrit);
     // Tout est déjà des deux côtés : rien à écrire.
     expect(await synchroniserPass(idb, ecrit)).toBeNull();
+  });
+
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : un pass refusé par le
+  // serveur (pass_autre_compte) n'entre jamais dans le coffre, et en sort s'il y est ; un pass pas
+  // encore vérifié (réseau) attend et reste « à ranger ».
+  it("pass écartés : refusé (autre compte) jamais écrit et retiré ; non vérifié écrit plus tard", async () => {
+    const idb = fakeIndexedDB();
+    const autre = g();
+    const reseau = g();
+    const bon = g();
+    for (const x of [autre, reseau, bon]) await garder(idb, x);
+    const refuses = new Set([b64u(autre.pass)]);
+    const attente = new Set([b64u(reseau.pass)]);
+    const coffre = { ...priveVide(), pass: [passEnEntree(autre)] };
+    const patch = await synchroniserPass(idb, coffre, { refuses, attente });
+    const ecrit = patch!(coffre);
+    expect(ecrit.pass!.map((e) => e.id)).toEqual([bon.id]);
+    expect(await marquerRanges(idb, ecrit, { refuses, attente })).toBe(1); // reseau, pas autre
+    // Vérifié depuis : écrit à son tour ; le refusé jamais.
+    const ensuite = (await synchroniserPass(idb, ecrit, { refuses }))!(ecrit);
+    expect(ensuite.pass!.map((e) => e.id).sort()).toEqual([bon.id, reseau.id].sort());
+    expect(await synchroniserPass(idb, ensuite, { refuses })).toBeNull();
+    expect(await marquerRanges(idb, ensuite, { refuses })).toBe(0);
   });
 });

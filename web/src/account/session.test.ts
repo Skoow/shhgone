@@ -937,16 +937,42 @@ describe("pass d'un accès offert et compte", () => {
     expect(compte().coffres.prive.gen).toBe(gen + 1);
   });
 
-  it("n° 14 : pass déjà rattaché à un autre compte (409) : dit à l'écran, pas de nouvel essai dans la session", async () => {
-    await inscription();
+  it("n° 14 : pass déjà rattaché à un autre compte (409) : dit à l'écran, jamais copié dans le coffre, pas de nouvel essai dans la session", async () => {
+    const texte = await inscription();
     const g = offert();
     srv.reglages.passAutreCompte.add(b64u(g.pass));
     await garder(idb, g);
+    const gen = compte().coffres.prive.gen;
     expect(await C.rangerPassDansCompte(g.pass)).toBe("autre_compte");
     expect(await C.rangerPassDansCompte(g.pass)).toBe("autre_compte");
     expect(srv.requetes.filter((r) => r.path === "/api/account/pass" && r.brut.includes(b64u(g.pass)))).toHaveLength(1);
-    // Un autre pass : rien à dire.
-    expect(await C.rangerPassDansCompte(tirerPass())).toBe(true);
+    // Ni dans le coffre en clair de la session, ni dans le coffre écrit au serveur (rien d'écrit).
+    expect(dansCoffre(g.pass)).toBe(false);
+    expect(compte().coffres.prive.gen).toBe(gen);
+    const c = compte();
+    const cles = await clesDuCompte(await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR)));
+    const ecrit = priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, gen));
+    expect((ecrit.pass ?? []).some((e) => e.p === b64u(g.pass))).toBe(false);
+    // Un autre pass : rien à dire, et lui est rangé.
+    const g2 = offert();
+    await garder(idb, g2);
+    expect(await C.rangerPassDansCompte(g2.pass)).toBe(true);
+    expect(dansCoffre(g2.pass)).toBe(true);
+    expect(dansCoffre(g.pass)).toBe(false);
+  });
+
+  it("n° 14 : pass d'un autre compte déjà copié dans le coffre (avant la correction) : retiré du coffre", async () => {
+    await inscription();
+    const g = offert();
+    await garder(idb, g);
+    expect(await C.rangerPassDansCompte()).toBe(true);
+    expect(dansCoffre(g.pass)).toBe(true);
+    // Nouvelle session (le pass est de nouveau présenté) : le serveur le dit à un autre compte.
+    srv.reglages.passAutreCompte.add(b64u(g.pass));
+    recharger();
+    await C.restaurer();
+    expect(await C.rangerPassDansCompte(g.pass)).toBe("autre_compte");
+    expect(dansCoffre(g.pass)).toBe(false);
   });
 
   it("sans session : rien ; à la création du compte, puis à une connexion, le pass de l'appareil part tout seul dans le coffre", async () => {
