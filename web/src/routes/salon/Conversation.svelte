@@ -87,7 +87,7 @@
   $effect(() => () => clearTimeout(avisAppelMinuteur));
   function appeler(video: boolean): void {
     if (!vue.appels || attenteAppel > 0) {
-      avisAppel = !vue.appels ? t("salon.appel.bientot") : t("salon.appel.attente", { duree: formatDuration(attenteAppel, lang, { precise: true }) });
+      avisAppel = !vue.appels ? t("salon.appel.fermes") : t("salon.appel.attente", { duree: formatDuration(attenteAppel, lang, { precise: true }) });
       announce(avisAppel);
       clearTimeout(avisAppelMinuteur);
       avisAppelMinuteur = setTimeout(() => (avisAppel = null), 5000);
@@ -1109,9 +1109,9 @@
              visibles mais inactifs, « bientôt » (demande du 4 décembre, point 23). Inactifs par
              aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-bientot" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.bientot")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
-          {#if !vue.appels}<span id="appels-bientot" class="sr-only">{t("salon.appel.bientot")}</span>{/if}
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+          {#if !vue.appels}<span id="appels-fermes" class="sr-only">{t("salon.appel.fermes")}</span>{/if}
           {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
       {/if}

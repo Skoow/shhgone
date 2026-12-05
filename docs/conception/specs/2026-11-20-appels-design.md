@@ -7,6 +7,7 @@
 ## 1. Ce que fait la fonction
 
 - Dans un salon, deux boutons : « Appel audio » et « Appel vidéo ». Un seul appel par salon à la fois.
+- **Appels fermés** (décision du propriétaire du 6 décembre, campagne d'essais, APPELS-5) : en production, les appels sont ouverts par défaut (`deploy/commun.sh` : `SHH_APPELS=1`, relais TURN de notre image tiré et configuré tout seul, vérifié par `deploy/etat.sh`). Les deux boutons ne restent grisés (`aria-disabled`, raison dite au toucher) que si l'exploitant coupe les appels (`SHH_APPELS=0`) ou sur un serveur d'essai sans relais ; leur texte est alors « Les appels sont fermés sur ce service pour le moment. » (EN « Calls are closed on this service for now. »), jamais « bientôt ». Pas d'appel direct sans relais ouvert à tous : il montrerait l'adresse IP de chacun aux autres ; il reste réservé aux appels directs Plus et Pro choisis explicitement.
 - Les autres membres voient « Appel en cours (n) » et peuvent le rejoindre, avec ou sans caméra.
 - Jusqu'à **6 participants**. Chacun peut couper son micro, allumer ou éteindre sa caméra, raccrocher. L'appel continue tant qu'il reste quelqu'un.
 - La conversation écrite reste utilisable pendant l'appel.

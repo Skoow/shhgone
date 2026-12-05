@@ -1847,7 +1847,7 @@ export const en = {
   "salon.avatar.photo": "Photo for this room",
   "salon.files.title": "Files",
   "salon.appel.audio": "Voice call",
-  "salon.appel.bientot": "Calls coming soon",
+  "salon.appel.fermes": "Calls are closed on this service for now.",
   "salon.appel.video": "Video call",
   "salon.appel.titre": "Call",
   "salon.appel.encours": "Call in progress ({n})",

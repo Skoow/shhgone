@@ -1859,7 +1859,9 @@ export const fr = {
   "salon.avatar.photo": "Photo pour ce salon",
   "salon.files.title": "Fichiers",
   "salon.appel.audio": "Appel audio",
-  "salon.appel.bientot": "Appels bientôt disponibles",
+  // Appels coupés par l'exploitant (SHH_APPELS=0) ou serveur sans relais : jamais « bientôt »
+  // (décision du propriétaire du 6 décembre, campagne d'essais, APPELS-5).
+  "salon.appel.fermes": "Les appels sont fermés sur ce service pour le moment.",
   "salon.appel.video": "Appel vidéo",
   "salon.appel.titre": "Appel",
   "salon.appel.encours": "Appel en cours ({n})",

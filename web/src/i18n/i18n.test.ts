@@ -10,6 +10,17 @@ import { UPLOAD_WINDOW_MS } from "../flows/send.svelte";
 const NNBSP = " ";
 
 describe("dictionnaires", () => {
+  // Appels coupés par l'exploitant (SHH_APPELS=0) ou serveur sans relais : le bouton grisé dit
+  // que les appels sont fermés, jamais « bientôt » (décision du propriétaire du 6 décembre,
+  // campagne d'essais, APPELS-5).
+  it("appels fermés : texte du bouton grisé, sans « bientôt »", () => {
+    expect(fr["salon.appel.fermes"]).toBe("Les appels sont fermés sur ce service pour le moment.");
+    expect(en["salon.appel.fermes"]).toBe("Calls are closed on this service for now.");
+    expect(fr).not.toHaveProperty("salon.appel.bientot");
+    expect(fr["salon.appel.fermes"]).not.toMatch(/bientôt/iu);
+    expect(en["salon.appel.fermes"]).not.toMatch(/soon/iu);
+  });
+
   it("mêmes clés en FR et EN, aucune valeur vide", () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(fr).sort());
     for (const [k, v] of Object.entries(fr)) expect(v.trim(), `fr ${k}`).not.toBe("");

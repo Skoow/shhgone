@@ -193,7 +193,8 @@ export SHH_OXAPAY_CLE_FILE
 # Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
 # TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
 # ici à la première installation et gardé sur le volume chiffré. SHH_APPELS=0 dans deploy/.env :
-# coupés (relais arrêté, aucune route ni bouton d'appel).
+# coupés (relais arrêté, aucune route d'appel ; boutons grisés : « Les appels sont fermés sur ce
+# service pour le moment. »).
 appels=${SHH_APPELS:-1}
 [ "$appels" = 0 ] || [ "$appels" = 1 ] || die "SHH_APPELS doit valoir 0 ou 1 (deploy/.env)"
 SHH_TURN_URLS="" SHH_TURN_SECRET_FILE=""
