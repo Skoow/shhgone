@@ -70,7 +70,8 @@
     noteErr = false;
     const x = g;
     // Accès offert : rien n'a été vendu, aucune note.
-    if (!x || x.moyen === "offert" || e?.offert || !e?.fin) {
+    // Date de commande inconnue (pass payé rangé depuis un lien, OFFRES-16) : aucune note fausse.
+    if (!x || x.moyen === "offert" || e?.offert || !e?.fin || x.cree === 0) {
       noteErr = true;
       return;
     }
@@ -83,6 +84,8 @@
     g = null;
     e = null;
   }
+  // OFFRES-1, OFFRES-10 (campagne d'essais du 6 décembre) : un accès offert n'est pas un paiement.
+  const offert = $derived(g?.moyen === "offert" || e?.offert === true);
   const vue = $derived(
     g === undefined ? "lecture" : g === null ? "aucune" : e === null || e.etat === "attente" ? "attente" : e.etat === "inconnue" ? "non_aboutie" : e.etat,
   );
@@ -95,12 +98,14 @@
     <h2>{t("offers.ret.none")}</h2>
     <p class="body">{t("offers.ret.none.body")}</p>
   {:else if vue === "payee" && e}
-    <h2>{t("offers.ret.paid")}</h2>
-    <p class="body">{t("offers.ret.paid.body", { tier: t(`paid.badge.${e.offre ?? "plus"}`), date: e.fin ? jusqua(e.fin) : "" })}</p>
+    <h2>{offert ? t("offers.ret.gift") : t("offers.ret.paid")}</h2>
+    <p class="body" data-offert={offert ? "" : undefined}>
+      {t(offert ? "offers.ret.gift.body" : "offers.ret.paid.body", { tier: t(`paid.badge.${e.offre ?? "plus"}`), date: e.fin ? jusqua(e.fin) : "" })}
+    </p>
     <p class="body">{t("offers.ret.use", { tier: t(`paid.badge.${e.offre ?? "plus"}`) })}</p>
     <!-- Paiement unique (D42-44) : rien n'est reconduit, rien à arrêter. -->
-    {#if g && g.moyen !== "offert"}<p class="body" data-once>{t("offers.ret.once")}</p>{/if}
-    {#if g && e.fin && g.moyen !== "offert"}
+    {#if g && !offert}<p class="body" data-once>{t("offers.ret.once")}</p>{/if}
+    {#if g && e.fin && !offert}
       <button type="button" class="act" onclick={noteDeVente} data-note>{t("offers.ret.note")}</button>
       <p class="body">{t("offers.ret.note.hint")}</p>
       {#if noteErr}<p class="err" role="alert">{t("offers.ret.note.err")}</p>{/if}
@@ -110,7 +115,7 @@
     <p class="body">{t("offers.ret.wait.body")}</p>
   {:else if vue === "revoquee"}
     <h2>{t("offers.ret.revoked")}</h2>
-    <p class="body">{t("offers.ret.revoked.body")}</p>
+    <p class="body">{offert ? t("offers.gift.revoked.body") : t("offers.ret.revoked.body")}</p>
   {:else}
     <h2>{t("offers.ret.failed")}</h2>
     <p class="body">{vue === "anomalie" ? t("offers.ret.anomaly.body") : t("offers.ret.failed.body")}</p>

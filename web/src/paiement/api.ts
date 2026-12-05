@@ -159,7 +159,15 @@ const ETATS: readonly EtatPaiement["etat"][] = ["attente", "payee", "non_aboutie
 
 /** État du pass ; null si le serveur ne répond pas (réessayer plus tard). */
 export async function lireEtat(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<EtatPaiement | null> {
+  const e = await lireEtatOuFerme(pass, n);
+  return e === "ferme" ? null : e;
+}
+
+/** Comme lireEtat ; « ferme » : le serveur répond, mais sans paiement (route absente, 404 ;
+ *  OFFRES-14, campagne d'essais du 6 décembre), à distinguer d'une panne. */
+export async function lireEtatOuFerme(pass: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<EtatPaiement | "ferme" | null> {
   const r = await appel(n, "/status", { method: "POST", headers: entetePass(pass) });
+  if (r?.status === 404) return "ferme";
   if (r === null || r.status !== 200) return null;
   const o = await json(r);
   if (

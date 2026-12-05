@@ -343,13 +343,17 @@ async function rangerPass(o: Ouverte): Promise<number> {
 
 /** Pass déjà présentés au serveur pendant cette session (une fois chacun). */
 const passLies = new WeakMap<Ouverte, Set<string>>();
+/** Pass refusés pendant cette session parce qu'ils appartiennent à un autre compte (n° 14). */
+const passAutres = new WeakMap<Ouverte, Set<string>>();
 
 /**
  * Rattache au compte, sur le serveur, chaque pass payé de l'appareil (D42-61, décision du
  * propriétaire) : le serveur garde son empreinte, pour le révoquer si le compte est banni ou
  * supprimé. Une fois par pass et par session ; une commande en attente n'est pas encore un pass.
  * Pass inconnu du serveur (404) : rien n'est gardé, pas de nouvel essai dans cette session ;
- * réseau : réessayé à la veille suivante.
+ * réseau : réessayé à la veille suivante. Pass déjà rattaché à un autre compte (409
+ * `pass_autre_compte`, décision du propriétaire du 6 décembre, campagne d'essais, n° 14 : un pass
+ * reste pour toujours au premier compte) : pas de nouvel essai, retenu pour le dire à l'écran.
  */
 async function lierPass(o: Ouverte, idb: IDBFactory): Promise<void> {
   let faits = passLies.get(o);
@@ -363,7 +367,12 @@ async function lierPass(o: Ouverte, idb: IDBFactory): Promise<void> {
       faits.add(k);
     } catch (e) {
       if (e instanceof api.CompteError && e.code === "not_found") faits.add(k);
-      else throw e;
+      else if (e instanceof api.CompteError && e.code === "pass_autre_compte") {
+        faits.add(k);
+        let autres = passAutres.get(o);
+        if (!autres) passAutres.set(o, (autres = new Set()));
+        autres.add(k);
+      } else throw e;
     }
   }
 }
@@ -1262,7 +1271,7 @@ export async function commanderOffre(pass: Uint8Array<ArrayBuffer>, d: paiementA
  * (synchroniser). true : session ouverte, ils y sont ; false : aucune session (ils partiront à la
  * prochaine connexion). Erreur du coffre : rendue à l'appelant.
  */
-export async function rangerPassDansCompte(): Promise<boolean> {
+export async function rangerPassDansCompte(pass?: Uint8Array): Promise<boolean | "autre_compte"> {
   const o = ouverte;
   const idb = deps.idb();
   if (!o || !idb) return false;
@@ -1272,6 +1281,8 @@ export async function rangerPassDansCompte(): Promise<boolean> {
     veillerPass(o, VEILLE_ECHEC_MS); // réessayé jusqu'à être rangé
     throw e;
   }
+  // n° 14 : ce pass appartient à un autre compte (le serveur l'a refusé) : à dire à l'écran.
+  if (pass !== undefined && passAutres.get(o)?.has(b64u(pass as Uint8Array<ArrayBuffer>))) return "autre_compte";
   return ouverte === o;
 }
 

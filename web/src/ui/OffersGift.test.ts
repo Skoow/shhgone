@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe("accès offert", () => {
   it("fragment effacé dès l'initialisation ; pass envoyé seulement en X-Shh-Pass ; rangé sur l'appareil (origine offert) ; une seule fois", async () => {
-    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"] });
+    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], offert: true });
     const avant = history.length;
     ouvrir("#" + P, { net: s.net });
     // Avant tout effet ni requête : plus rien après « # », pas d'entrée d'historique en plus.
@@ -168,6 +168,36 @@ describe("accès offert", () => {
     expect(appels).toEqual([P, P]);
   });
 
+  it("OFFRES-16 : l'offre lue est affichée ; rangé « offert » seulement si le serveur le dit", async () => {
+    const s = serveur({ etat: "payee", offre: "plus", fin: DEMAIN_AN });
+    ouvrir("#" + P, { net: s.net });
+    flushSync();
+    await vi.waitFor(() => expect(vue()).toBe("ok"));
+    expect(texte()).toMatch(/Accès Plus offert, jusqu'au/u);
+    expect((await lirePasses(idb))[0]).toMatchObject({ offre: "plus", moyen: "crypto", cree: 0 });
+    // OFFRES-6 : le lien reste un secret valable.
+    expect(texte()).toContain("Ce lien donne l'accès à quiconque l'ouvre");
+  });
+
+  it("OFFRES-14 : paiement fermé sur le serveur (404) : « offres fermées », pas « serveur muet » ; rien rangé", async () => {
+    const net = { origin: "https://shh.test", fetch: (async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 })) as unknown as typeof fetch };
+    ouvrir("#" + P, { net });
+    flushSync();
+    await vi.waitFor(() => expect(vue()).toBe("ferme"));
+    expect(texte()).toContain("Les offres sont fermées pour le moment");
+    expect(await lirePasses(idb)).toEqual([]);
+  });
+
+  it("n° 14 : accès déjà rattaché à un autre compte : dit, pas ajouté au compte ouvert", async () => {
+    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, offert: true });
+    const ranger = vi.fn(async () => "autre_compte" as const);
+    ouvrir("#" + P, { net: s.net, compte: { connecte: () => true, ranger } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector("[data-account]")?.getAttribute("data-account")).toBe("autre"));
+    expect(Buffer.from((ranger.mock.calls[0] as unknown as [Uint8Array])[0]).equals(Buffer.from(pass))).toBe(true);
+    expect(texte()).toContain("appartient déjà à un autre compte");
+  });
+
   it("pass déjà rangé (payé ou offert) : pas de doublon", async () => {
     await garder(idb, { id: nouvelId(), pass, offre: "pro", jours: 365, moyen: "offert", enAttente: false, cree: 1 });
     ouvrir("#" + P, { net: serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN }).net });
@@ -181,7 +211,7 @@ describe("accès offert", () => {
   // de fin tout de suite, au lieu de « date de fin inconnue sur cet appareil » jusqu'au lendemain.
   it("S26 : état lu gardé sur l'appareil ; la carte du compte connaît la date de fin sans autre requête", async () => {
     const auj = new Date().toISOString().slice(0, 10);
-    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"] });
+    const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], offert: true });
     ouvrir("#" + P, { net: s.net });
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));

@@ -906,6 +906,18 @@ describe("pass d'un accès offert et compte", () => {
     expect(compte().coffres.prive.gen).toBe(gen + 1);
   });
 
+  it("n° 14 : pass déjà rattaché à un autre compte (409) : dit à l'écran, pas de nouvel essai dans la session", async () => {
+    await inscription();
+    const g = offert();
+    srv.reglages.passAutreCompte.add(b64u(g.pass));
+    await garder(idb, g);
+    expect(await C.rangerPassDansCompte(g.pass)).toBe("autre_compte");
+    expect(await C.rangerPassDansCompte(g.pass)).toBe("autre_compte");
+    expect(srv.requetes.filter((r) => r.path === "/api/account/pass" && r.brut.includes(b64u(g.pass)))).toHaveLength(1);
+    // Un autre pass : rien à dire.
+    expect(await C.rangerPassDansCompte(tirerPass())).toBe(true);
+  });
+
   it("sans session : rien ; à la création du compte, puis à une connexion, le pass de l'appareil part tout seul dans le coffre", async () => {
     const g = offert();
     await garder(idb, g);

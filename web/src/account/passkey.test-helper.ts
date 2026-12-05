@@ -178,7 +178,7 @@ export function fauxServeur() {
     extensions: { credProps: true, prf: { eval: { first: FAUSSE_ENTREE } } },
   });
   /** Limite d'enveloppes par passkey (4 au serveur ; réglable pour les tests). */
-  const reglages = { enveloppesMax: 4 };
+  const reglages = { enveloppesMax: 4, passAutreCompte: new Set<string>() };
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -378,6 +378,10 @@ export function fauxServeur() {
         for (const [t, x] of sessions) if (x.h === b64u(c.h)) sessions.delete(t);
         return ok({ salons_fermes: 2 });
       }
+      case "POST pass":
+        // n° 14 (campagne d'essais du 6 décembre) : pass déjà rattaché à un autre compte.
+        if (s && typeof body.pass === "string" && reglages.passAutreCompte.has(body.pass)) return err(409, "pass_autre_compte");
+        break;
       case "POST signout":
         if (!s) return err(401, "session");
         sessions.delete(jeton);

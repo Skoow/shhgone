@@ -12,12 +12,14 @@
   import { href } from "../app/router.svelte";
   import { unb64u, b64u } from "../engine/pure";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { lireEtat, type EtatPaiement } from "../paiement/api";
+  import { lireEtatOuFerme, type EtatPaiement } from "../paiement/api";
   import { garder, garderEtat, idbDuNavigateur, lirePasses, nouvelId } from "../paiement/pass";
 
   /** Compte (App.svelte, seulement avec __COMPTES__) : session ouverte, et rangement du pass dans le coffre. */
-  export type CompteOffert = { connecte: () => boolean; ranger: () => Promise<boolean> };
-  let { net, compte }: { net?: Parameters<typeof lireEtat>[1]; compte?: CompteOffert } = $props();
+  // ranger : vrai (rangé), faux (rien à ranger), « autre_compte » (décision du propriétaire du
+  // 6 décembre, campagne d'essais, n° 14 : un pass reste au premier compte qui l'a rangé).
+  export type CompteOffert = { connecte: () => boolean; ranger: (pass?: Uint8Array) => Promise<boolean | "autre_compte"> };
+  let { net, compte }: { net?: Parameters<typeof lireEtatOuFerme>[1]; compte?: CompteOffert } = $props();
 
   /** Pass du fragment (32 octets, base64url canonique sans bourrage), ou null. */
   function lirePassDuFragment(): Uint8Array<ArrayBuffer> | null {
@@ -38,11 +40,11 @@
 
   const pass = lirePassDuFragment();
   const lang = $derived(getLang());
-  type Vue = "lecture" | "invalide" | "reseau" | "revoque" | "echu" | "ok" | "stockage";
+  type Vue = "lecture" | "invalide" | "reseau" | "ferme" | "revoque" | "echu" | "ok" | "stockage";
   let vue = $state<Vue>(pass === null ? "invalide" : "lecture");
   let e = $state<EtatPaiement | null>(null);
   let range = $state(false); // rangé sur l'appareil
-  let dansCompte = $state<"rien" | "ajoute" | "erreur">("rien");
+  let dansCompte = $state<"rien" | "ajoute" | "erreur" | "autre">("rien");
 
   const aujourdhui = () => dateParis(); // jour du service (jour de Paris, point 14)
   const meme = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -50,9 +52,9 @@
   async function verifier(): Promise<void> {
     if (pass === null) return;
     vue = "lecture";
-    const r = await lireEtat(pass, net);
-    if (r === null) {
-      vue = "reseau";
+    const r = await lireEtatOuFerme(pass, net);
+    if (r === null || r === "ferme") {
+      vue = r === "ferme" ? "ferme" : "reseau";
       return;
     }
     e = r;
@@ -70,7 +72,10 @@
         let id = (await lirePasses(idb)).find((g) => meme(g.pass, pass))?.id;
         if (id === undefined) {
           id = nouvelId();
-          await garder(idb, { id, pass, offre: r.offre, jours: 365, moyen: "offert", enAttente: false, cree: Date.now() });
+          // OFFRES-16 : rangé « offert » seulement si le serveur le dit (champ `offert` de l'état ;
+          // le porteur connaît déjà P, rien de plus n'est appris) ; sinon c'est un pass payé dont
+          // la date de commande est inconnue ici (aucune note de vente sans elle).
+          await garder(idb, { id, pass, offre: r.offre, jours: 365, moyen: r.offert ? "offert" : "crypto", enAttente: false, cree: r.offert ? Date.now() : 0 });
         }
         // S26 : l'état lu est gardé pour la journée, comme au retour d'un achat (OffersReturn) :
         // la carte « Votre compte » connaît la date de fin sans autre requête. garder() venait de
@@ -92,9 +97,10 @@
   // part dans le coffre privé. Sans compte : à la prochaine connexion ou inscription.
   $effect(() => {
     if (!range || !compte?.connecte() || dansCompte !== "rien") return;
-    void compte.ranger().then(
+    void compte.ranger(pass ?? undefined).then(
       (ok) => {
-        if (ok) dansCompte = "ajoute";
+        if (ok === "autre_compte") dansCompte = "autre";
+        else if (ok) dansCompte = "ajoute";
       },
       () => (dansCompte = "erreur"),
     );
@@ -109,10 +115,12 @@
   {#if vue === "lecture"}
     <p class="body">…</p>
   {:else if vue === "ok" && e?.fin}
-    <h2>{t("offers.gift.ok", { date: jusqua(e.fin) })}</h2>
+    <h2>{t("offers.gift.ok", { tier: t(`paid.badge.${e.offre ?? "pro"}`), date: jusqua(e.fin) })}</h2>
     <p class="body">{t("offers.gift.ok.body")}</p>
     {#if dansCompte === "ajoute"}
       <p class="body done" data-account="ajoute">{t("offers.gift.account.added")}</p>
+    {:else if dansCompte === "autre"}
+      <p class="err" role="alert" data-account="autre">{t("offers.gift.account.other")}</p>
     {:else if dansCompte === "erreur"}
       <p class="err" role="alert" data-account="erreur">{t("offers.gift.account.err")}</p>
     {:else if compte && !compte.connecte()}
@@ -124,13 +132,16 @@
     {:else if !compte}
       <p class="body">{t("offers.gift.device")}</p>
     {/if}
-    <p class="body">{t("offers.ret.use", { tier: t("paid.badge.pro") })}</p>
+    <p class="body">{t("offers.ret.use", { tier: t(`paid.badge.${e.offre ?? "pro"}`) })}</p>
   {:else if vue === "revoque"}
     <h2>{t("offers.gift.revoked")}</h2>
     <p class="body">{t("offers.gift.revoked.body")}</p>
   {:else if vue === "echu"}
     <h2>{t("offers.gift.expired")}</h2>
     <p class="body">{t("offers.gift.expired.body")}</p>
+  {:else if vue === "ferme"}
+    <h2>{t("offers.gift.closed")}</h2>
+    <p class="body">{t("offers.gift.closed.body")}</p>
   {:else if vue === "reseau"}
     <h2>{t("offers.gift.network")}</h2>
     <p class="body">{t("offers.gift.network.body")}</p>
