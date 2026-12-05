@@ -186,7 +186,7 @@ func (s *Service) OpenSegmentCtx(parent context.Context, id string, n, openN int
 // errRetry : openOnce a vu l'époque changer pendant l'ouverture ; à refaire.
 var errRetry = errors.New("share : ouverture à refaire")
 
-// openOnce : une tentative. retire : le partage est échu (échéance, 5 essais, purge) et doit
+// openOnce : une tentative. retire : le partage est échu (échéance, 50 essais faux, purge) et doit
 // d'abord être retiré, à l'heure event.
 //
 // La ligne est lue et le fichier ouvert hors de gone.mu, que prennent toutes les lectures et

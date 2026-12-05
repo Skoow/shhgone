@@ -159,6 +159,16 @@ const ModerationsSchema = `CREATE TABLE IF NOT EXISTS moderations(
   empreinte BLOB PRIMARY KEY CHECK(typeof(empreinte)='blob' AND length(empreinte)=32),
   fin INTEGER NOT NULL CHECK(fin > 0 AND fin % 86400 = 0)) WITHOUT ROWID`
 
+// FinsSchema : cause de la suppression d'un partage, lisible par son seul expéditeur (lien de
+// gestion), décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 ;
+// share/fins.go) : empreinte de V_gestion, code de la cause et jour de fin (minuit UTC qui suit
+// l'échéance du partage). Rien d'autre : ni adresse, ni contenu, ni heure à la seconde. Table
+// neuve, créée vide ; un binaire plus ancien l'ignore (pas de changement de SchemaVersion).
+const FinsSchema = `CREATE TABLE IF NOT EXISTS fins_partages(
+  empreinte BLOB PRIMARY KEY CHECK(typeof(empreinte)='blob' AND length(empreinte)=32),
+  cause INTEGER NOT NULL CHECK(cause BETWEEN 1 AND 9),
+  fin INTEGER NOT NULL CHECK(fin > 0 AND fin % 86400 = 0)) WITHOUT ROWID`
+
 // Les PRAGMA passent par le DSN pour s'appliquer à chaque connexion. synchronous(FULL) :
 // valeur par défaut, écrite pour qu'un changement du pilote ne l'abaisse pas en silence
 // (NORMAL perdrait les dernières transactions à une coupure de courant).
@@ -345,6 +355,10 @@ func Open(path string) (*sql.DB, error) {
 	if _, err := db.Exec(ModerationsSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création de la table de modération : %w", err)
+	}
+	if _, err := db.Exec(FinsSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("création de la table des fins de partage : %w", err)
 	}
 	if version < SchemaVersion {
 		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, SchemaVersion)); err != nil {

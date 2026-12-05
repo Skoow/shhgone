@@ -136,7 +136,8 @@ func TestReopenDraining(t *testing.T) {
 	}
 }
 
-// Mot de passe faux avec octroi : un essai compté (5 → destruction).
+// Mot de passe faux avec octroi : un essai compté (5 → connexion bloquée, partage gardé :
+// campagne d'essais, n° 22).
 func TestReopenWrongPasswordCounts(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
@@ -150,11 +151,16 @@ func TestReopenWrongPasswordCounts(t *testing.T) {
 		}
 	}
 	_, err := s.UnlockGrant(id, k.acces, rnd(32), o.Grant)
-	var bp *BadPassword
-	if !errors.As(err, &bp) || bp.AttemptsLeft != 0 {
+	var bl *Bloque
+	if !errors.As(err, &bl) {
 		t.Fatal(err)
 	}
-	gone(t, s, id)
+	if _, err := s.UnlockGrant(id, k.acces, k.preuve, o.Grant); !errors.As(err, &bl) {
+		t.Fatal("connexion bloquée :", err)
+	}
+	if rowCount(t, s, id) != 1 {
+		t.Fatal("partage effacé")
+	}
 }
 
 // Octroi falsifié, d'un autre partage, expiré, ou ouverture terminée : ErrGrantInvalid, ni

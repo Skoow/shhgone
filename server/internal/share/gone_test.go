@@ -3,6 +3,7 @@ package share
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -176,9 +177,10 @@ func TestDeleteDuringDownloadGrace(t *testing.T) {
 			}
 			return s.DestroyWithProof(k.acces, k.preuve, o.Grant)
 		}},
-		{"5 mots de passe faux", func(s *Service, k keys, id string) error {
+		{"50 mots de passe faux", func(s *Service, k keys, id string) error {
+			// Filet du total (campagne d'essais, n° 22) : 5 essais par connexion, 10 connexions.
 			for i := 0; i < maxAttempts; i++ {
-				s.Unlock(id, k.acces, rnd(32))
+				s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
 			}
 			return nil
 		}},

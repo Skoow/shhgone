@@ -9,6 +9,7 @@
   // Choix payants : plus aucun ici ; une
   // seule ligne discrète dans l'en-tête du composeur ouvre la feuille d'information.
   import { PW_TRIES, TITLE_MAX } from "../index";
+  import { PW_BLOCK_HOURS, PW_TRIES_TOTAL } from "../limits";
   import type { Options } from "../flows/options.svelte";
   import { formatTtlHours } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
@@ -68,7 +69,7 @@
 {#snippet trust()}
   {#if options.protect}
     <p class="line"><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.pw.lead")}</span></p>
-    <p class="line"><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.tries", { n: PW_TRIES })}</span></p>
+    <p class="line"><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS, total: PW_TRIES_TOTAL })}</span></p>
   {:else}
     <p class="line" data-pw-off><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.pw.off")}</span></p>
   {/if}

@@ -10,7 +10,7 @@ import (
 
 // Vidage : vidages du WAL demandés après chaque suppression ou réécriture sensible (partages
 // et salons), regroupés : au plus un par VidageIntervalle (seules les destructions explicites
-// vidaient le WAL ; une fin de téléchargement, 5 essais faux, toute fin de salon ou un
+// vidaient le WAL ; une fin de téléchargement, 50 essais faux, toute fin de salon ou un
 // renouvellement laissaient identifiants, vérificateurs, sel et échéance dans shares.db-wal
 // et dans shares.db jusqu'au passage du janitor, 60 s au plus). Demander ne fait que lever un
 // drapeau : ni la requête ni l'entretien n'attendent le vidage, fait par la goroutine de Run.

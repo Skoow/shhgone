@@ -6,7 +6,8 @@ package share
 //
 //   - Preuves : K_accès (le lien), S_gestion (le lien de gestion, gardé dans « Partages ») ET
 //     K_preuve (le mot de passe, ou K_sans) : S_gestion seul ne donne pas le contenu (spec §7.1).
-//     Un mot de passe faux compte un essai, comme pour tout le monde (5 au plus, partagés).
+//     Un mot de passe faux compte un essai, comme pour tout le monde (total du partage), mais
+//     sous une clé à part de sa connexion (essais.go : 5 par connexion).
 //   - Numéro d'ouverture 0 (ouvertureCreateur) : jamais émis par consumeOpen (1 à maxOpenN), hors
 //     de opens_issued et de done_mask ; aucun octroi (pas de « retour » : on refait la preuve) ;
 //     aucune grâce à la disparition du partage (coupé tout de suite) ; « done » sans effet.
@@ -51,6 +52,13 @@ func (s *Service) MetaCreateur(kAcces, sGestion []byte) (Meta, error) {
 // UnlockCreateur (id rendu par MetaCreateur) : vérifie K_accès, S_gestion puis K_preuve, sous le
 // verrou des essais du partage ; rend l'ouverture 0 et l'enveloppe E, sans rien consommer.
 func (s *Service) UnlockCreateur(id string, kAcces, sGestion, kPreuve []byte) (Opened, error) {
+	return s.UnlockCreateurDe(id, kAcces, sGestion, kPreuve, "")
+}
+
+// UnlockCreateurDe : UnlockCreateur, avec la clé pseudonymisée de la connexion. Les essais faux
+// du créateur sont comptés à part de ceux de sa connexion (cleCreateurPartage, essais.go).
+func (s *Service) UnlockCreateurDe(id string, kAcces, sGestion, kPreuve []byte, qui string) (Opened, error) {
+	qui = cleCreateurPartage(qui)
 	if !validID(id) {
 		return Opened{}, ErrNotFound
 	}
@@ -70,12 +78,11 @@ func (s *Service) UnlockCreateur(id string, kAcces, sGestion, kPreuve []byte) (O
 	if !match(kAcces, accessV) || !match(sGestion, manageV) {
 		return Opened{}, ErrNotFound // ne compte pas comme essai
 	}
+	if err := s.bloque(id, qui); err != nil {
+		return Opened{}, err
+	}
 	if !match(kPreuve, proofV) {
-		n, err := s.countFailure(id)
-		if err != nil {
-			return Opened{}, err
-		}
-		return Opened{}, &BadPassword{AttemptsLeft: n}
+		return Opened{}, s.echecMotDePasse(id, qui)
 	}
 	if s.budget.shareUsed(id, now) > s.egressMax-totalSize(bucket) {
 		s.RefusSortie.Add(1)

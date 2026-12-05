@@ -54,7 +54,7 @@ func TestOuvertureCreateur(t *testing.T) {
 	}
 	// Mot de passe faux : un essai, comme pour tout le monde.
 	var bp *BadPassword
-	if _, err := s.UnlockCreateur(id, k.acces, k.gestion, autre.preuve); !errors.As(err, &bp) || bp.AttemptsLeft != maxAttempts-1 {
+	if _, err := s.UnlockCreateur(id, k.acces, k.gestion, autre.preuve); !errors.As(err, &bp) || bp.AttemptsLeft != EssaisParConnexion-1 {
 		t.Fatal("mot de passe faux :", err)
 	}
 

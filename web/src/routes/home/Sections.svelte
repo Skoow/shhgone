@@ -9,7 +9,7 @@
   import { followLink, href } from "../../app/router.svelte";
   import { formatDuration } from "../../i18n/format";
   import { getLang, t, type Key } from "../../i18n/i18n.svelte";
-  import { MAX_OPENS, PW_TRIES, TTL_HOURS, TTL_MAX_HOURS } from "../../limits";
+  import { MAX_OPENS, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS, TTL_MAX_HOURS } from "../../limits";
   import { SOURCE_URL } from "../pages/depot";
   import { reveal } from "../../ui/attach";
   import { reducedMotion } from "../../ui/motion";
@@ -25,7 +25,7 @@
     { k: "ttl", p: t("home.life.ttl.p", { hours }) },
     { k: "opens", p: t("home.life.opens.p", { n: MAX_OPENS }) },
     { k: "last", p: t("home.life.last.p") },
-    { k: "early", p: t("home.life.early.p", { tries: PW_TRIES }) },
+    { k: "early", p: t("home.life.early.p", { tries: PW_TRIES_TOTAL, n: PW_TRIES, h: PW_BLOCK_HOURS }) },
   ]);
 
   // Ouvertures du schéma « La vie d'un lien » (retour du propriétaire, 1er décembre) : on choisit
@@ -136,7 +136,7 @@
       <span class="rl">{t("home.life.early.t")}</span>
       <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.manage")}</span>
       <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.recipient")}</span>
-      <span class="chip num"><KeyRound size={14} strokeWidth={2} />{t("home.life.chip.tries", { n: PW_TRIES })}</span>
+      <span class="chip num"><KeyRound size={14} strokeWidth={2} />{t("home.life.chip.tries", { n: PW_TRIES_TOTAL })}</span>
     </div>
   </div>
   <div class="ltx">

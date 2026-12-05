@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, ModeratedError, NotFoundError, ReopenLimitError, ServerError, type Opened } from "../index";
+import { AttemptsBlockedError, BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, ModeratedError, NotFoundError, ReopenLimitError, ServerError, type Opened } from "../index";
 import type { OpenGrantEntry } from "../session/open-grant";
 import { createReceiver, type ReceiverDeps } from "./receive.svelte";
 
@@ -191,19 +191,42 @@ describe("createReceiver (UI §9.7)", () => {
     expect(exposed(r)).not.toContain(PW);
   });
 
-  it("attemptsLeft était 1, puis NotFoundError → destroyed_by_password ; sinon → invalid", async () => {
+  it("NotFoundError au déverrouillage → « vanished », jamais « mot de passe incorrect » déduit d'un compteur (campagne d'essais, OUV-1 à 3, n° 22)", async () => {
     const answers: unknown[] = [new BadPasswordError(1), new NotFoundError()];
     const { r } = setup({ openShare: vi.fn(async () => Promise.reject(answers.shift())) });
     await flush();
     await r.unlock(PW);
     expect(r.attemptsLeft).toBe(1);
     await r.unlock(PW);
-    expect(r.state).toBe("destroyed_by_password");
+    expect(r.state).toBe("vanished");
 
     const o = setup({ openShare: vi.fn(async () => Promise.reject(new NotFoundError())) });
     await flush();
     await o.r.unlock(PW);
-    expect(o.r.state).toBe("invalid");
+    expect(o.r.state).toBe("vanished");
+  });
+
+  it("AttemptsBlockedError → connexion bloquée (n° 22) : reste sur le mot de passe, délai gardé, aucun essai envoyé pendant le blocage", async () => {
+    const openShare = vi.fn(async (): Promise<Opened> => Promise.reject(new AttemptsBlockedError(24 * 3600)));
+    const { r } = setup({ openShare });
+    await flush();
+    await r.unlock(PW);
+    expect([r.state, r.error, r.retryAfterS, r.attemptsLeft]).toEqual(["locked", "attempts_blocked", 24 * 3600, 0]);
+    await r.unlock(PW);
+    expect(openShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("lien « #l » refusé par le serveur (mot de passe demandé, OUV-10) : le champ apparaît, la marque « l » est retirée", async () => {
+    const NOPW = "https://x.test/s#l" + "A".repeat(43);
+    const answers: unknown[] = [new BadPasswordError(4), new BadPasswordError(3)];
+    const openShare = vi.fn(async (): Promise<Opened> => Promise.reject(answers.shift()));
+    const { r } = setup({ openShare }, NOPW);
+    await flush();
+    expect(r.noPassword).toBe(true);
+    await r.unlock("");
+    expect([r.state, r.noPassword, r.error]).toEqual(["locked", false, "password_needed"]);
+    await r.unlock(PW);
+    expect((openShare as ReturnType<typeof vi.fn>).mock.calls[1]!.slice(0, 2)).toEqual(["https://x.test/s#" + "A".repeat(43), PW]);
   });
 
   it("CorruptError à l'ouverture → « corrupt » (jamais « invalid »), lien oublié", async () => {

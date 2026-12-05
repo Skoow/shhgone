@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { findIn, needle } from "../../e2e/scan";
 import { CHUNK_CT, HEADER, b64u, segmentSize, utf8 } from "../engine/pure";
 import {
+  AttemptsBlockedError,
   BadPasswordError,
   GrantInvalidError,
   NotFoundError,
@@ -100,7 +101,7 @@ describe.concurrent("faux serveur de démo contre le vrai client", { timeout: 60
     expect(hits).toEqual([]);
   });
 
-  it("mauvais mot de passe : 4 essais restants… puis NotFoundError, partage détruit", async ({ expect }) => {
+  it("mauvais mot de passe : 4 essais restants… puis connexion bloquée, partage gardé (campagne d'essais, n° 22)", async ({ expect }) => {
     const { fake, net } = setup();
     const r = await share(net);
     const left: number[] = [];
@@ -110,9 +111,12 @@ describe.concurrent("faux serveur de démo contre le vrai client", { timeout: 60
       left.push((e as BadPasswordError).attemptsLeft);
     }
     expect(left).toEqual([4, 3, 2, 1]);
-    await expect(openShare(r.link, "faux-mot-de-passe", ORIGIN, undefined, net)).rejects.toBeInstanceOf(NotFoundError);
-    expect(fake.shares()).toBe(0);
-    await expect(openShare(r.link, PW, ORIGIN, undefined, net)).rejects.toBeInstanceOf(NotFoundError);
+    const bloque = await openShare(r.link, "faux-mot-de-passe", ORIGIN, undefined, net).catch((x: unknown) => x);
+    expect(bloque).toBeInstanceOf(AttemptsBlockedError);
+    expect((bloque as AttemptsBlockedError).retryAfterS).toBe(24 * 3600);
+    expect(fake.shares()).toBe(1);
+    // Bloquée, même avec le bon mot de passe.
+    await expect(openShare(r.link, PW, ORIGIN, undefined, net)).rejects.toBeInstanceOf(AttemptsBlockedError);
   });
 
   it("maxOpens = 1 : draining après l'ouverture, Opened.destroy() efface ; done ensuite toléré", async ({ expect }) => {

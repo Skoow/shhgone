@@ -17,7 +17,9 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatDayTime, formatDuration, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { LimitError, NotFoundError, destroyShare, shareStatus, watchShares } from "../index";
+  import { EndedWithCauseError, LimitError, NotFoundError, destroyShare, shareStatus, watchShares } from "../index";
+  import type { Cause } from "../storage/partages";
+  import { causeDe } from "../storage/partages-relecture";
   import { announce } from "../ui/announce";
   import CarteMessage from "../ui/CarteMessage.svelte";
   import { File, Trash2 } from "../ui/Icon";
@@ -43,6 +45,8 @@
   /** loading ; ready ; fini (absent du serveur : supprimé ailleurs ou échu) ; supprime (ici). */
   let phase = $state<"loading" | "ready" | "fini" | "supprime" | "incomplete">(secret === null ? "incomplete" : "loading");
   let error = $state("");
+  /** Cause de la fin dite par le serveur au seul expéditeur (campagne d'essais, n° 22 et PG-6). */
+  let cause = $state<Cause | undefined>(undefined);
   let pausedUntil = 0;
   let now = $state(Date.now());
 
@@ -62,6 +66,7 @@
     } catch (e) {
       if (over()) return;
       if (e instanceof NotFoundError || (e instanceof Error && e.message === "lien_invalide")) {
+        cause = e instanceof EndedWithCauseError ? causeDe(e.raison) : undefined;
         secret = null;
         phase = "fini";
         return;
@@ -124,6 +129,7 @@
         const [e] = await watchShares([{ manage: secret!, opensUsed: connu.opensUsed, state: connu.state }], location.origin, c.signal);
         if (c.signal.aborted || over() || !e) return;
         if (e.state === "absent") {
+          cause = causeDe(e.cause);
           secret = null;
           phase = "fini";
           return;
@@ -211,7 +217,7 @@
         {/if}
       </div>
       {#if phase === "fini"}
-        <p class="sub" data-manage-ended>{t("manage.gone.body")}</p>
+        <p class="sub" data-manage-ended data-gone-cause={cause}>{cause ? t(`shares.gone.${cause}`) : t("manage.gone.body")}</p>
       {:else if status}
         <ul class="m num" role="list">
           <li class="fin" data-share-end>

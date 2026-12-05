@@ -225,7 +225,7 @@ func TestNoEcho(t *testing.T) {
 	const idOK, idBad = "ReperIdAAAAAAAAAAAAAAA", "ReperIdAAAAAAAAAAAAAAAAAAAA"
 	markers := []string{"ReperId", "ReperEntete", "ReperCorps"}
 	codes := map[string]bool{"not_found": true, "bad_request": true, "limit": true, "busy": true, "budget": true,
-		"internal": true, "gone": true, "incomplete": true, "full": true, "frozen": true, "bad_password": true}
+		"internal": true, "gone": true, "incomplete": true, "full": true, "frozen": true, "bad_password": true, "attempts": true, "reopen_limit": true}
 	bodies := [][]byte{nil, []byte(`{"proof":"ReperCorps","reason":"ReperCorps"}`), []byte(`ReperCorps`),
 		mustJSON(map[string]string{"ReperCorps": "ReperCorps"})}
 	routes := []struct{ method, path string }{

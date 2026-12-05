@@ -135,7 +135,7 @@ func (s *Service) liveGrantLocked(k openKey) *grantEntry {
 // reopen : unlock avec un octroi (UnlockGrant). Octroi invalide ou ouverture terminée :
 // ErrGrantInvalid, sans essai ; mot de passe faux : un essai ; juste : même ouverture, aucune
 // ouverture consommée, au plus MaxReopens fois sur la vie du lien.
-func (s *Service) reopen(id string, kAcces, kPreuve []byte, grant string) (Opened, error) {
+func (s *Service) reopen(id string, kAcces, kPreuve []byte, grant, qui string) (Opened, error) {
 	if !validID(id) {
 		return Opened{}, ErrNotFound
 	}
@@ -166,12 +166,11 @@ func (s *Service) reopen(id string, kAcces, kPreuve []byte, grant string) (Opene
 	if !live || int(n) > issued || doneMask&(int64(1)<<(n-1)) != 0 {
 		return Opened{}, ErrGrantInvalid
 	}
+	if err := s.bloque(id, qui); err != nil {
+		return Opened{}, err
+	}
 	if !match(kPreuve, proofV) {
-		left, err := s.countFailure(id)
-		if err != nil {
-			return Opened{}, err
-		}
-		return Opened{}, &BadPassword{AttemptsLeft: left}
+		return Opened{}, s.echecMotDePasse(id, qui)
 	}
 	s.gone.mu.Lock()
 	defer s.gone.unlock()

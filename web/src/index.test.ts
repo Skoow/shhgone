@@ -7,6 +7,8 @@ describe("interface publique", () => {
     expect(Object.keys(pub).sort()).toEqual(
       [
         "BadPasswordError",
+        // Connexion bloquée pour un partage après 5 essais faux (campagne d'essais, n° 22).
+        "AttemptsBlockedError",
         "CAPTCHA_MIN_MS",
         // Codes des catégories de signalement (conception compte §21.10.1) : constantes, aucun secret.
         "CATEGORIES",
@@ -55,6 +57,8 @@ describe("interface publique", () => {
         "LimitError",
         "NotFoundError",
         "ModeratedError",
+        // Cause de fin lue par l'expéditeur seul (campagne d'essais, n° 22).
+        "EndedWithCauseError",
         "PREVIEW_MAX",
         "SERVER_STALL_MS",
         "cleanName",

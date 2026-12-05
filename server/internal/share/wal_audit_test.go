@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +18,7 @@ import (
 // Une destruction EXPLICITE (créateur, S_gestion) vide
 // tout de suite shares.db-wal. Avant, les métadonnées du partage supprimé (V_accès, V_gestion,
 // sel) y restaient jusqu'au prochain passage du janitor (≤ 60 s), lisibles à une saisie ou à
-// un instantané du serveur EN MARCHE. Les destructions chaudes (fin de téléchargement, 5 essais)
+// un instantané du serveur EN MARCHE. Les destructions chaudes (fin de téléchargement, filet des 50 essais)
 // passent par retire() sans ce vidage, pour ne pas vider le WAL à chaque téléchargement.
 func TestDestructionExpliciteVideLeWAL(t *testing.T) {
 	dir := t.TempDir()
@@ -131,9 +132,9 @@ func TestToutEffacementVideLeWAL(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"5 essais faux": func(t *testing.T, s *Service, c *clock, id string, k keys) {
-			for range 5 {
-				s.Unlock(id, k.acces, rnd(32))
+		"50 essais faux (filet, campagne d'essais n° 22)": func(t *testing.T, s *Service, c *clock, id string, k keys) {
+			for i := range maxAttempts {
+				s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
 			}
 		},
 		"destruction par le créateur": func(t *testing.T, s *Service, c *clock, id string, k keys) {

@@ -42,13 +42,18 @@ export class HttpError extends Error {
     readonly code: string,
     readonly attemptsLeft?: number,
     readonly retryAfterS?: number,
+    /** Cause de fin d'un partage (404 de `manage/status`, campagne d'essais, n° 22 et PG-6), lue telle quelle. */
+    readonly raison?: string,
   ) {
     super(code);
   }
 }
 
-/** Budget de lecture de l'ouverture épuisé (429 {"error":"budget"}) : définitif. */
-export const isBudget = (e: unknown): e is HttpError => e instanceof HttpError && e.status === 429 && e.code === "budget";
+/**
+ * Budget de lecture de l'ouverture épuisé ({"error":"budget"}) : définitif. 403 sans délai depuis
+ * le 6 décembre 2026 (campagne d'essais, ROBUSTESSE-10) ; 429 (ancien serveur, salon) aussi.
+ */
+export const isBudget = (e: unknown): e is HttpError => e instanceof HttpError && (e.status === 429 || e.status === 403) && e.code === "budget";
 /**
  * Plafond de téléchargement du partage atteint (403 {"error":"egress_limit"}, sur un segment ou
  * au déverrouillage ; sans Retry-After) : définitif, jamais rejoué.
@@ -80,7 +85,7 @@ function httpErrorOf(status: number, v: unknown): HttpError {
   signalerMaintenance(status, v);
   const j = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
   const int = (x: unknown) => (Number.isSafeInteger(x) ? (x as number) : undefined);
-  return new HttpError(status, typeof j.error === "string" ? j.error : `http_${status}`, int(j.attempts_left), int(j.retry_after_s));
+  return new HttpError(status, typeof j.error === "string" ? j.error : `http_${status}`, int(j.attempts_left), int(j.retry_after_s), typeof j.cause === "string" && CAUSE_API.test(j.cause) ? j.cause : undefined);
 }
 
 /** En-tête Retry-After en secondes (forme « délai » seulement ; une date HTTP est ignorée). */

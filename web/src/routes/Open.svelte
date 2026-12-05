@@ -12,6 +12,7 @@
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { PW_TRIES, isGeneratedPassword } from "../index";
+  import { PW_BLOCK_HOURS } from "../limits";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
@@ -96,10 +97,10 @@
   let input: HTMLInputElement | undefined = $state();
   const busy = $derived(r.state === "unlocking");
 
-  // LimitError : bouton désactivé jusqu'à l'échéance.
+  // LimitError, connexion bloquée (n° 22) : bouton désactivé jusqu'à l'échéance.
   let limited = $state(false);
   $effect(() => {
-    if (r.error !== "limit" || r.state !== "locked" || !r.retryAfterS) return;
+    if ((r.error !== "limit" && r.error !== "attempts_blocked") || (r.state !== "locked" && r.state !== "reopen") || !r.retryAfterS) return;
     limited = true;
     const id = setTimeout(() => (limited = false), r.retryAfterS * 1000);
     return () => clearTimeout(id);
@@ -150,7 +151,11 @@
     switch (r.error) {
       case "bad_password":
         // Dernier essai : une seule ligne qui dit tout.
-        return r.attemptsLeft === 1 ? t("open.lastTry") : t("open.badPw", { n: r.attemptsLeft ?? 0 });
+        return r.attemptsLeft === 1 ? t("open.lastTry", { h: PW_BLOCK_HOURS }) : t("open.badPw", { n: r.attemptsLeft ?? 0 });
+      case "attempts_blocked":
+        return t("open.blocked", { duration: formatDuration(r.retryAfterS ?? PW_BLOCK_HOURS * 3600, lang) });
+      case "password_needed":
+        return t("open.pwNeeded");
       case "password_required":
         return t("open.pwRequired");
       case "grant_invalid":
@@ -195,7 +200,7 @@
   const endsAt = $derived(r.state === "open" ? Date.now() + r.remainingS() * 1000 : undefined);
   let end = $state<"destroyed" | "gone" | null>(null);
   const capState = $derived(
-    r.state === "destroyed_by_password" || end === "destroyed" || end === "gone" || gone.closed ? "destroyed" : r.state === "open" ? "open" : "locked",
+    r.state === "vanished" || end === "destroyed" || end === "gone" || gone.closed ? "destroyed" : r.state === "open" ? "open" : "locked",
   );
 
   let title: HTMLHeadingElement | undefined = $state();
@@ -203,9 +208,9 @@
     if (!title) return;
     untrack(() => title?.focus({ preventScroll: true }));
   });
-  // Détruit après le dernier essai : même titre, autre écran ; on remonte le montrer.
+  // Disparu entre l'affichage et le geste : même titre, autre écran ; on remonte le montrer.
   $effect(() => {
-    if (r.state === "destroyed_by_password") untrack(() => arrive(title));
+    if (r.state === "vanished") untrack(() => arrive(title));
   });
 </script>
 
@@ -256,7 +261,7 @@
           {/if}
         {:else}
           <h1 id="open-title" class="title" tabindex="-1" bind:this={title}>
-            {r.state === "destroyed_by_password" ? t("open.destroyedByPw") : r.reopening ? t("open.reopen.title") : t("open.title")}
+            {r.state === "vanished" ? t("open.vanished") : r.createur ? t("open.title.createur") : r.reopening ? t("open.reopen.title") : t("open.title")}
           </h1>
           {#if r.state === "locked" || r.state === "reopen" || r.state === "unlocking"}
             <p class="avail"><Deadline expiresInS={r.remainingS()} onexpire={() => r.expire()} /></p>
@@ -285,7 +290,7 @@
         </div>
       </div>
     {:else if r.state === "locked" || r.state === "reopen" || r.state === "unlocking"}
-      <p class="intro">{t("open.intro")}</p>
+      <p class="intro">{t(r.createur ? "open.intro.createur" : "open.intro")}</p>
       <div class="unlock">
         {#if r.noPassword}
           <p class="nopw" data-open-nopw>{t(r.reopening ? "open.noPw.reopen" : "open.noPw")}</p>
@@ -296,7 +301,7 @@
           {/if}
         {:else}
         <label class="fl" for="shh-unlock">{t("open.password")}</label>
-        <div class={["box", r.error === "bad_password" && "bad"]}>
+        <div class={["box", (r.error === "bad_password" || r.error === "attempts_blocked") && "bad"]}>
           <input
             bind:this={input}
             bind:value={pw}
@@ -324,7 +329,7 @@
             <p>{errorText}</p>
           </div>
         {/if}
-        <p id="open-tries" class="small">{t("open.tries", { n: PW_TRIES })}</p>
+        <p id="open-tries" class="small">{t(r.createur ? "open.tries.createur" : "open.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS })}</p>
         {/if}
         <!-- Audit du 25 novembre : le mot de passe puis le bouton d'abord ; le coût d'ouverture est
              une information neutre sous le bouton (plus d'encadré jaune) ; les options, repliées. -->
@@ -342,7 +347,7 @@
         {:else if r.otherTab}
           <p id="open-cost" class="cost">{@render costIcon()}<span>{t("open.otherTab")}</span></p>
         {:else if r.opensLeft > 0}
-          <p id="open-cost" class="cost">{@render costIcon()}<span>{t("open.oneOpen", { n: r.opensLeft })}</span></p>
+          <p id="open-cost" class="cost">{@render costIcon()}<span>{t(r.noPassword ? "open.oneOpen" : "open.oneOpenPw", { n: r.opensLeft })}</span></p>
         {/if}
         <p class="trust"><ShieldCheck size={18} aria-hidden="true" /> <span>{t("open.trust")}</span></p>
       </div>
@@ -355,8 +360,8 @@
         </ul>
         <p>{t("open.private.limit")}</p>
       </details>
-    {:else if r.state === "destroyed_by_password"}
-      <p class="intro">{t("open.destroyedByPw.body")}</p>
+    {:else if r.state === "vanished"}
+      <p class="intro">{t("open.vanished.body")}</p>
       <p><a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a></p>
     {:else if gone.cause !== null}
       <GoneScreen cause={gone.cause} finishing={gone.finishing} />
@@ -735,7 +740,7 @@
     .title {
       font-size: var(--fs-h1);
     }
-    /* Détruit (5 essais) : l'illustration au-dessus du titre, qui garde la
+    /* Disparu (ouvertures prises, supprimé) : l'illustration au-dessus du titre, qui garde la
        largeur de l'écran au lieu de s'écraser à côté. */
     .capsule[data-state="destroyed"]:not(.spent) {
       flex-direction: column;

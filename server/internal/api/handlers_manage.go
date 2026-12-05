@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -30,6 +31,15 @@ func (s *server) manageStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := s.svc.Status(sg)
+	if errors.Is(err, share.ErrNotFound) {
+		// Supprimé avant l'échéance (campagne d'essais, n° 22 et PG-6) : la cause est dite à
+		// l'expéditeur seul (S_gestion) : {"error":"not_found","cause":"wrong_password"|
+		// "recipient"|"report"|"owner"} ; sans cause gardée, not_found seul.
+		if c := share.CauseAPI(s.svc.CauseFin(sg)); c != "" {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found", "cause": c})
+			return
+		}
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -94,6 +104,9 @@ type suiviEtat struct {
 	MaxOpens  int    `json:"max_opens"`
 	ExpiresIn int64  `json:"expires_in_s"`
 	State     string `json:"state"`
+	// Cause : pour un partage « absent » supprimé avant l'échéance (campagne d'essais, n° 22
+	// et PG-6) : wrong_password, recipient, report, owner ; absente sinon.
+	Cause string `json:"cause,omitempty"`
 }
 
 // POST /api/manage/watch (décision du propriétaire, 28 novembre : « Mes partages » en
@@ -148,10 +161,12 @@ func (s *server) manageSurveiller(w http.ResponseWriter, r *http.Request) {
 		out = make([]suiviEtat, len(sgs))
 		for i, st := range sts {
 			if st == nil {
-				out[i] = suiviEtat{State: "absent"}
+				// Absent, avec la cause de sa fin si le serveur la garde (campagne d'essais, n° 22
+				// et PG-6), lue seulement pour un partage introuvable.
+				out[i] = suiviEtat{State: "absent", Cause: share.CauseAPI(s.svc.CauseFin(sgs[i]))}
 				continue
 			}
-			out[i] = suiviEtat{st.OpensUsed, st.MaxOpens, secs(st.ExpiresIn), st.State}
+			out[i] = suiviEtat{OpensUsed: st.OpensUsed, MaxOpens: st.MaxOpens, ExpiresIn: secs(st.ExpiresIn), State: st.State}
 			existe = true
 		}
 		return out, existe, nil

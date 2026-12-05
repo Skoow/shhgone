@@ -1,7 +1,7 @@
 // Faux serveur en mémoire de la démo GitHub Pages (UI §14.3). Mêmes routes, mêmes corps JSON
 // et mêmes codes que server/internal/api (spec §8), mêmes règles visibles que
 // server/internal/share : palier et taille exacte des segments, K_accès / K_preuve / S_gestion
-// comparés par empreinte SHA-256, ouvertures, 5 essais puis destruction, « draining »,
+// comparés par empreinte SHA-256, ouvertures, 5 essais faux par connexion puis blocage, filet des 50, « draining »,
 // expiration, 404 uniformes ; v2 (spec §29.8, §32) : aucun id dans les chemins, partage
 // trouvé par V_accès ou V_gestion (calculés ici depuis K_accès et S_gestion reçus en
 // en-tête ; 400 si l'un existe déjà), désigné ensuite par le jeton signé ; id interne tiré
@@ -24,7 +24,11 @@ export const MARK = "__SHH_DEMO__";
 
 const MAX_JSON = 4096;
 const MAX_FINALIZE_JSON = 96 * 1024; // finalize d'un brouillon : manifeste chiffré (spec §41.14)
-const MAX_ATTEMPTS = 5;
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : 5 essais faux bloquent la
+// connexion (la démo n'en a qu'une) pour ce partage, 24 h ; au-delà de 50 au total, il est supprimé.
+const MAX_ATTEMPTS = 50;
+const ESSAIS_PAR_CONNEXION = 5;
+const BLOCAGE_S = 24 * 3600;
 const UPLOAD_WINDOW_S = 6 * 3600; // jeton d'envoi et échéance d'envoi (spec §24, §41.2)
 const PURGE_WINDOW_S = 6 * 3600; // jeton de téléchargement (spec §24, §41.2)
 const EMPTY_SWEEP_S = UPLOAD_WINDOW_S - 300; // envoi sans segment
@@ -62,6 +66,9 @@ type Share = {
   opensIssued: number;
   doneMask: number;
   failed: number;
+  /** Essais faux de la (seule) connexion de la démo, et fin de son blocage (secondes). */
+  miens: number;
+  bloqueJusqua: number;
   salt: Uint8Array | null;
   kdf: { ops: number; mem: number } | null;
   accessV: Uint8Array;
@@ -401,10 +408,31 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     return s;
   }
 
+  /** Essai faux : rend les essais restants de la connexion (0 : bloquée), ou -1 (filet : partage supprimé). */
   async function countFailure(id: string, s: Share): Promise<number> {
     s.failed++;
-    if (s.failed >= MAX_ATTEMPTS) retire(id, true, now());
-    return MAX_ATTEMPTS - s.failed;
+    if (s.failed >= MAX_ATTEMPTS) {
+      retire(id, true, now());
+      return -1;
+    }
+    s.miens++;
+    if (s.miens >= ESSAIS_PAR_CONNEXION) s.bloqueJusqua = now() + BLOCAGE_S;
+    return ESSAIS_PAR_CONNEXION - s.miens;
+  }
+
+  /** Connexion bloquée pour ce partage : 403 attempts, rien n'est évalué. */
+  function siBloque(s: Share): void {
+    if (s.bloqueJusqua > now()) throw new HttpFail(403, "attempts", { retry_after_s: Math.ceil(s.bloqueJusqua - now()) });
+    if (s.bloqueJusqua !== 0) {
+      s.bloqueJusqua = 0;
+      s.miens = 0;
+    }
+  }
+
+  function echec(left: number, s: Share): HttpFail {
+    if (left > 0) return new HttpFail(403, "bad_password", { attempts_left: left });
+    if (left === 0) return new HttpFail(403, "attempts", { retry_after_s: Math.ceil(s.bloqueJusqua - now()) });
+    return notFound(); // filet des 50 essais faux : supprimé
   }
 
   // --- routes -------------------------------------------------------------------------
@@ -453,6 +481,8 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
       opensIssued: 0,
       doneMask: 0,
       failed: 0,
+      miens: 0,
+      bloqueJusqua: 0,
       salt: null,
       kdf: null,
       accessV,
@@ -642,7 +672,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
   }
 
   /**
-   * Partage lisible (Meta) : trouvé par V_accès, non expiré, moins de 5 essais, prêt ; ou
+   * Partage lisible (Meta) : trouvé par V_accès, non expiré, moins de 50 essais faux, prêt ; ou
    * « draining » pour qui porte un octroi vivant (spec §41.4).
    */
   async function reopenable(kAcces: Uint8Array, g: string | null): Promise<[string, Share]> {
@@ -694,13 +724,12 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     if (cr !== null) {
       const [id, s] = cr;
       if (egressReached(id)) throw new HttpFail(403, "egress_limit");
+      siBloque(s);
       if (s.proofV !== null && (await matches(kp, s.proofV))) {
         // Ouverture 0 : rien n'est consommé, aucun octroi.
         return json(200, { download_token: issue("download", id, 0, now() + PURGE_WINDOW_S), segments: segmentCount(s.bucket), envelope: b64(s.envelope!), grant: "", opens_left: s.opensLeft, last_open: 0 });
       }
-      const left = await countFailure(id, s);
-      if (left > 0) throw new HttpFail(403, "bad_password", { attempts_left: left });
-      throw notFound();
+      throw echec(await countFailure(id, s), s);
     }
     const [id, s] = await reopenable(ka, g); // clé d'accès fausse : 404, aucun essai compté
     // Plafond de téléchargement du partage atteint : 403, ni ouverture ni essai consommé.
@@ -709,6 +738,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     // ni essai consommé.
     const reopenN = g === null ? null : liveGrant(g, id, s);
     if (g !== null && reopenN === null) throw new HttpFail(409, "grant_invalid");
+    siBloque(s);
     if (s.proofV !== null && (await matches(kp, s.proofV))) {
       // Jeton de 6 h, non plafonné à l'échéance : il borne la grâce (spec §41.8).
       const exp = now() + PURGE_WINDOW_S;
@@ -716,7 +746,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
       if (reopenN !== null) {
         const e = grantOf.get(ak(id, reopenN));
         if (e === undefined) throw new HttpFail(409, "grant_invalid");
-        if (e.reopens >= MAX_REOPENS) throw new HttpFail(429, "reopen_limit");
+        if (e.reopens >= MAX_REOPENS) throw new HttpFail(403, "reopen_limit");
         e.reopens++;
         openN = reopenN;
       } else {
@@ -741,9 +771,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
         last_open: s.opensLeft === 0 && openN === s.opensIssued ? 1 : 0,
       });
     }
-    const left = await countFailure(id, s);
-    if (left > 0) throw new HttpFail(403, "bad_password", { attempts_left: left });
-    throw notFound(); // 5ᵉ essai faux : détruit
+    throw echec(await countFailure(id, s), s);
   }
 
   /** Segments lisibles par l'ouverture tok, ou 410 (partage disparu, ouverture finie). */
@@ -873,6 +901,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     const e = await find(ka, "accessV");
     if (e === undefined || !isAlive(e[1])) throw notFound();
     const [id, s] = e;
+    siBloque(s);
     if (s.proofV === null || !(await matches(kp, s.proofV))) {
       await countFailure(id, s); // K_accès juste, K_preuve faux : un essai
       throw notFound();

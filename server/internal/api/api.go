@@ -764,7 +764,16 @@ func (s *server) xferSlot(w http.ResponseWriter, r *http.Request, per *limits.Ke
 func fail(w http.ResponseWriter, err error) {
 	var bp *share.BadPassword
 	var np *share.NonPaye
+	var bl *share.Bloque
 	switch {
+	case errors.As(err, &bl) && bl != nil:
+		// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : cette connexion
+		// a fait 5 essais faux sur ce partage ; elle est bloquée pour lui (le partage reste ouvert
+		// aux autres). 403 : aucun client ne doit réessayer seul ; le délai est dans le corps.
+		writeJSON(w, http.StatusForbidden, struct {
+			Error string `json:"error"`
+			Retry int64  `json:"retry_after_s"`
+		}{"attempts", max(1, int64(math.Ceil(bl.Attente.Seconds())))})
 	case errors.As(err, &np) && np != nil:
 		// D42-85 : segment au-delà des jetons payés de l'envoi (POST /api/shares/pay d'abord).
 		writeJSON(w, http.StatusPaymentRequired, struct {
@@ -780,7 +789,8 @@ func fail(w http.ResponseWriter, err error) {
 		// Seulement derrière un jeton signé valide (segment, done, watch) : spec §41.8.
 		writeErr(w, http.StatusGone, "gone")
 	case errors.As(err, &bp), errors.Is(err, share.ErrNotFound), errors.Is(err, token.ErrInvalid):
-		// 5ᵉ essai faux : le partage est détruit, réponse « introuvable » uniforme.
+		// Filet des 50 essais faux au total : le partage est supprimé, réponse « introuvable »
+		// uniforme (l'expéditeur en lit la cause par son lien de gestion).
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, share.ErrBadSegment), errors.Is(err, share.ErrBadRequest), errors.Is(err, errBadRequest),
 		errors.Is(err, captcha.ErrInvalid):
@@ -799,9 +809,12 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, share.ErrStillOpen):
 		writeErr(w, http.StatusConflict, "still_open")
 	case errors.Is(err, share.ErrReopenLimit):
-		writeErr(w, http.StatusTooManyRequests, "reopen_limit")
+		// Définitif pour cette ouverture (campagne d'essais, ROBUSTESSE-10) : 403 sans délai,
+		// comme egress_limit ; 429 laissait croire à un client générique qu'il suffisait d'attendre.
+		writeErr(w, http.StatusForbidden, "reopen_limit")
 	case errors.Is(err, share.ErrBudget):
-		writeRetry(w, http.StatusTooManyRequests, "budget", budgetRetry)
+		// Le budget de lecture d'une ouverture ne se recharge pas (ROBUSTESSE-10) : 403, sans délai.
+		writeErr(w, http.StatusForbidden, "budget")
 	case errors.Is(err, share.ErrEgressLimit):
 		// Plafond de sortie du partage (SHH_SHARE_EGRESS_MAX) : définitif, aucun délai utile.
 		// Seulement derrière le mot de passe (unlock) ou un jeton signé (segment).

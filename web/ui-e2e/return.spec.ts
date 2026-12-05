@@ -165,7 +165,7 @@ test("D42-22 : limite des retours atteinte sur un partage sans ouverture restant
   const other = await page.context().newPage();
   await page.close();
   // 21ᵉ retour simulé (le serveur le refuse ainsi, TestReopenLimitAndBudget).
-  await other.route("**/api/shares/unlock", (r) => r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"reopen_limit"}' }));
+  await other.route("**/api/shares/unlock", (r) => r.fulfill({ status: 403, contentType: "application/json", body: '{"error":"reopen_limit"}' }));
   await other.goto(sent.link);
   await expect(other.getByRole("heading", { name: "Rouvrir ce partage" })).toBeVisible({ timeout: 30_000 });
   await pwField(other).fill(sent.password);

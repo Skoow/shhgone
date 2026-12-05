@@ -51,7 +51,7 @@ func TestGrantHTTP(t *testing.T) {
 		g = r["grant"].(string)
 		e.clk.Add(time.Minute) // limite générale : 60 requêtes par minute
 	}
-	if r := unlock(g, k.preuve); r["code"] != 429.0 || r["error"] != "reopen_limit" {
+	if r := unlock(g, k.preuve); r["code"] != 403.0 || r["error"] != "reopen_limit" {
 		t.Fatal(r)
 	}
 	// D42-22 : regrant et leave n'existent plus (l'octroi vaut jusqu'à l'échéance).

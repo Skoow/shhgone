@@ -110,19 +110,14 @@ test("M20 : page du mot de passe : coût d'ouverture en une ligne ; dernier essa
     await expect(page.locator("#open-err p")).toHaveCount(1, { timeout: 20_000 });
     if (k > 1) await expect(page.locator("#open-err p")).toContainText(`${k}`);
   }
-  await expect(page.locator("#open-err p")).toHaveText("Mot de passe incorrect · dernier essai\u202f: au prochain échec, le partage sera supprimé.");
+  await expect(page.locator("#open-err p")).toHaveText("Mot de passe incorrect · dernier essai\u202f: au prochain échec, ce partage vous sera fermé pendant 24\u202fh.");
   await shot(page, "m20-dernier-essai", isMobile);
   await pwField(page).fill("faux-0");
   await unlockButton(page).click();
-  const title = page.getByRole("heading", { name: "Mot de passe incorrect. Le partage a été supprimé." });
-  await expect(title).toBeVisible({ timeout: 20_000 });
-  await expect(title).toBeFocused();
-  // Téléphone : l'illustration au-dessus, le titre garde la largeur.
-  if (isMobile) {
-    const w = (await title.boundingBox())!.width;
-    expect(w).toBeGreaterThan(280);
-  }
-  await shot(page, "faible-detruit-5-essais", isMobile);
+  // Campagne d'essais, n° 22 : la connexion est bloquée pour ce partage, qui n'est pas supprimé.
+  await expect(page.locator("#open-err p")).toContainText("Trop de mots de passe faux depuis votre connexion", { timeout: 20_000 });
+  await expect(page.locator("#open-err p")).toHaveCount(1);
+  await shot(page, "faible-bloque-5-essais", isMobile);
 });
 
 test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune option verrouillée ni copie chiffrée ; barre d'onglets sur téléphone seulement (deux onglets utiles) ; captures", async ({ page, shh, isMobile }) => {

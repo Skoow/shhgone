@@ -174,7 +174,7 @@ func expect(t *testing.T, w *httptest.ResponseRecorder, code int, body string) {
 }
 
 const (
-	budgetBody = `{"error":"budget","retry_after_s":60}`
+	budgetBody = `{"error":"budget"}` // 403, sans délai (ROBUSTESSE-10)
 	notFound   = `{"error":"not_found"}`
 	badRequest = `{"error":"bad_request"}`
 	healthOK   = `{"ok":true,"reports_alert":false}`
@@ -485,7 +485,7 @@ func TestManageRoutes(t *testing.T) {
 		t.Fatalf("status de l'autre partage: %v", st)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 204, "")
-	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(k)}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(k)}), 404, `{"cause":"owner","error":"not_found"}`) // cause lue par l'expéditeur (PG-6)
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 404, notFound)
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 404, notFound)
 	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(other)}), 200, "")
@@ -496,19 +496,73 @@ func TestManageRoutes(t *testing.T) {
 		400, badRequest) // K_preuve sans K_accès
 }
 
-func TestFifthBadPasswordIsNotFound(t *testing.T) {
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : le 5ᵉ essai faux
+// d'une connexion la bloque pour ce partage (403 attempts, délai dans le corps), mot de passe
+// juste compris ; le partage reste, une autre connexion l'ouvre.
+func TestFifthBadPasswordBlocksConnection(t *testing.T) {
 	e := newEnv(t, false, nil)
 	k := newKeys()
 	c := e.create(t, "", k, 1, 1)
 	e.upload(t, c, 1)
-	for left := 4; left >= 1; left-- {
-		w := e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k),
-			body: mustJSON(map[string]string{"proof": enc.EncodeToString(rnd(32))})})
-		expect(t, w, 403, fmt.Sprintf(`{"error":"bad_password","attempts_left":%d}`, left))
+	unlockDe := func(remote string, p []byte) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k), remote: remote,
+			body: mustJSON(map[string]string{"proof": enc.EncodeToString(p)})})
 	}
-	w := e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k),
-		body: mustJSON(map[string]string{"proof": enc.EncodeToString(rnd(32))})})
-	expect(t, w, 404, notFound)
+	for left := 4; left >= 1; left-- {
+		expect(t, unlockDe("", rnd(32)), 403, fmt.Sprintf(`{"error":"bad_password","attempts_left":%d}`, left))
+	}
+	blocked := `{"error":"attempts","retry_after_s":86400}`
+	expect(t, unlockDe("", rnd(32)), 403, blocked)
+	w := unlockDe("", k.preuve)
+	expect(t, w, 403, blocked)
+	if w.Header().Get("Retry-After") != "" {
+		t.Fatal("aucun Retry-After : un client ne doit pas réessayer seul")
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 200, "")
+	expect(t, unlockDe(remoteN(7), k.preuve), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(k)}), 200, "")
+}
+
+// Filet (n° 22) : au-delà de 50 essais faux au total, le partage est supprimé ; les
+// destinataires lisent « introuvable », l'expéditeur seul lit la cause par son lien de gestion
+// (404 not_found avec cause wrong_password ; « absent » avec la même cause dans la surveillance).
+// Les autres causes (destinataire, signalement, expéditeur) : TestCausesDeFin.
+func TestFiftyBadPasswordsDeleteWithCause(t *testing.T) {
+	e := newEnv(t, false, nil)
+	k := newKeys()
+	c := e.create(t, "", k, 1, 1)
+	e.upload(t, c, 1)
+	for i := range 50 {
+		w := e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k), remote: remoteN(i / 5),
+			body: mustJSON(map[string]string{"proof": enc.EncodeToString(rnd(32))})})
+		if i < 49 && w.Code != 403 || i == 49 && w.Code != 404 {
+			t.Fatal(i, w.Code, w.Body.String())
+		}
+		if i%10 == 9 {
+			e.clk.Add(time.Minute) // limite générale : 60 requêtes par minute
+		}
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 404, notFound)
+	w := e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(k)})
+	expect(t, w, 404, `{"cause":"wrong_password","error":"not_found"}`)
+	other := newKeys()
+	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(other)}), 404, notFound)
+	body := mustJSON(map[string]any{"suivis": []map[string]any{{"gestion": enc.EncodeToString(k.gestion), "opens_used": 0, "state": "ready"}}})
+	expect(t, e.do(req{method: "POST", path: "/api/manage/watch", body: body}), 200,
+		`{"etats":[{"opens_used":0,"max_opens":0,"expires_in_s":0,"state":"absent","cause":"wrong_password"}]}`)
+}
+
+// Cause de fin lue par l'expéditeur (campagne d'essais, PG-6) : supprimé par lui (S_gestion,
+// depuis un autre appareil par exemple) → owner ; jamais pour un autre lien de gestion.
+func TestCausesDeFin(t *testing.T) {
+	e := newEnv(t, false, nil)
+	k := newKeys()
+	c := e.create(t, "", k, 1, 1)
+	e.upload(t, c, 1)
+	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 204, "")
+	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(k)}), 404, `{"cause":"owner","error":"not_found"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/manage/status", hdr: manage(newKeys())}), 404, notFound)
+	// Le destinataire ne lit jamais de cause : « introuvable », uniforme.
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 404, notFound)
 }
 

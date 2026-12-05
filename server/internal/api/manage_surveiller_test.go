@@ -81,7 +81,7 @@ func TestManageSurveillerToutAbsent(t *testing.T) {
 		t.Fatal(len(et))
 	}
 	for _, x := range et {
-		if x != (suiviEtat{State: "absent"}) {
+		if x != (suiviEtat{State: "absent"}) { // lien inconnu : aucune cause
 			t.Fatalf("%+v", x)
 		}
 	}

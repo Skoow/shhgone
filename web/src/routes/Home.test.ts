@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES, TTL_HOURS } from "../limits";
+import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS } from "../limits";
 import { formatDuration } from "../i18n/format";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +38,9 @@ describe("Home (UI §9.1)", () => {
     // Le compte à rebours part dès que le lien est prêt (retour du propriétaire, 2 décembre).
     expect(rules).toContain("Le compte à rebours démarre dès que le lien est prêt.");
     expect(n(document.querySelector(".life .ends")!.textContent)).toMatch(/^Lien prêt/);
-    expect(rules).toContain(`après ${PW_TRIES} mots de passe faux`);
+    // Campagne d'essais, n° 22 : 50 essais faux au total suppriment le partage ; 5 bloquent une connexion.
+    expect(rules).toContain(`après ${PW_TRIES_TOTAL} mots de passe faux au total`);
+    expect(rules).toContain(`se trompe ${PW_TRIES} fois est bloquée`);
     // Après la dernière ouverture, le contenu reste jusqu'à l'échéance (pages « Confidentialité ») :
     // jamais « effacé après l'ouverture ».
     expect(rules).toContain("Le contenu chiffré reste jusqu'à l'échéance");

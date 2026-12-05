@@ -3,6 +3,7 @@ import { en } from "../i18n/en";
 import { fr } from "../i18n/fr";
 import { createOptions, sendRights, viewableInBrowser, viewOnlyBlockers, type OptionsDeps } from "./options.svelte";
 import { MAX_OPENS, PW_TRIES, generatePassword, PASSWORD_ALPHABET } from "../index";
+import { PW_BLOCK_HOURS, PW_TRIES_TOTAL } from "../limits";
 
 function make(over: Partial<OptionsDeps> = {}) {
   let n = 0;
@@ -107,7 +108,10 @@ describe("createOptions (UI §9.3)", () => {
       "S'efface dans 12 h ou après 1 ouverture, au premier des deux.",
     );
     expect(t("options.opens.count", { n: 3 })).toBe("3 ouvertures");
-    expect(t("options.tries", { n: PW_TRIES })).toBe(`${PW_TRIES} essais ratés, et le partage est supprimé.`);
+    // Campagne d'essais, n° 22 : la connexion est bloquée ; le partage n'est supprimé qu'au-delà du filet.
+    expect(t("options.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS, total: PW_TRIES_TOTAL })).toBe(
+      `${PW_TRIES}\u202fessais ratés depuis une même connexion la bloquent pour ce partage pendant ${PW_BLOCK_HOURS}\u202fh\u202f; au-delà de ${PW_TRIES_TOTAL}\u202fessais ratés en tout, le partage est supprimé.`,
+    );
     setLang("en");
     expect(t("options.opens.count", { n: 1 })).toBe("1 open");
     setLang("fr");

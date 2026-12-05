@@ -279,8 +279,8 @@ func TestDownloadBudget(t *testing.T) {
 		}
 		served += int64(w.Body.Len())
 	}
-	expect(t, w, 429, budgetBody)
-	if w.Header().Get("Retry-After") != "60" {
+	expect(t, w, 403, budgetBody)
+	if w.Header().Get("Retry-After") != "" { // définitif : aucun délai (ROBUSTESSE-10)
 		t.Fatalf("Retry-After = %q", w.Header().Get("Retry-After"))
 	}
 	if served > share.ReadBudget(bucket) {

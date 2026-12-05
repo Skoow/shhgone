@@ -156,8 +156,11 @@ func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nou
 	if failed >= maxAttempts {
 		return false, false, ErrNotFound
 	}
+	if err := s.bloque(id, qui); err != nil {
+		return false, false, err
+	}
 	if !match(kPreuve, proofV) {
-		if _, err := s.countFailure(id); err != nil && !errors.Is(err, ErrNotFound) {
+		if _, err := s.countFailure(id, qui); err != nil && !errors.Is(err, ErrNotFound) {
 			return false, false, err
 		}
 		return false, false, ErrNotFound
@@ -178,7 +181,7 @@ func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nou
 		return false, nouvelle, nil
 	}
 	s.reports.forget(id)
-	if err := s.retireOrNotFound(id, false); err != nil {
+	if err := s.retirerAvecCause(id, false, FinSignalement); err != nil {
 		return false, nouvelle, err
 	}
 	return true, nouvelle, nil

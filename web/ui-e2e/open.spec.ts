@@ -2,7 +2,7 @@
 // envoie dans un contexte à part ; le destinataire ouvre le lien dans la page gardée (CSP,
 // aucune requête hors de l'origine).
 import type { Page } from "@playwright/test";
-import { NotFoundError, PW_TRIES, fetchMeta, shareStatus } from "../src/index";
+import { PW_TRIES, fetchMeta, shareStatus } from "../src/index";
 import { apiComptee, axe, capture, expect, grantClipboard, readClipboard, test } from "./fixtures";
 import { freshPage, noteRow, pwField, sendShare, settle, unlock, unlockButton } from "./open-helpers";
 import { armed } from "./send-helpers";
@@ -43,11 +43,11 @@ test("mauvais mot de passe deux fois → « 3 essais restants », bon → conten
   // M9 : le geste irréversible annoncé avant, relié au bouton ; textes de confiance.
   // Ouvertures restantes lues par fetchMeta (partage à 3 ouvertures).
   // Une ligne.
-  const cost = "« Ouvrir » utilise 1\u202fdes 3\u202fouvertures restantes. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.";
+  const cost = "« Déverrouiller » utilise 1\u202fdes 3\u202fouvertures restantes. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.";
   await expect(page.getByText(cost)).toBeVisible();
   await expect(unlockButton(page)).toHaveAccessibleDescription(cost);
   await expect(page.getByText("Le serveur ne reçoit que des données chiffrées, jamais la clé.")).toBeVisible();
-  await expect(page.getByText(`${PW_TRIES} essais ratés, et le partage est supprimé.`)).toBeVisible();
+  await expect(page.getByText(`Après ${PW_TRIES}\u202fessais ratés depuis votre connexion, ce partage vous est fermé pendant 24\u202fh.`)).toBeVisible();
   await expect(page.locator("[data-deadline] .left")).toHaveText(/^\d+\sh/);
   await expect(page.getByText("Disponible encore")).toHaveCount(0);
   // Mot de passe vide : bouton désactivé.
@@ -105,7 +105,7 @@ test("mauvais mot de passe deux fois → « 3 essais restants », bon → conten
   expect(api.filter((p) => !/^(GET \/api\/shares\/meta|POST \/api\/shares\/unlock|GET \/api\/shares\/segments\/\d+|POST \/api\/shares\/done|GET \/api\/shares\/watch)$/.test(p))).toEqual([]);
 });
 
-test("cinq mauvais mots de passe → « Le partage a été supprimé. », partage absent en Node", async ({ page, shh, browser }) => {
+test("cinq mauvais mots de passe → connexion bloquée pour ce partage, qui reste (campagne d'essais, n° 22)", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
   const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
@@ -117,12 +117,13 @@ test("cinq mauvais mots de passe → « Le partage a été supprimé. », partag
     if (k > 1) await expect(page.locator("#open-err").getByText(new RegExp(`Mot de passe incorrect · ${k}\\s(essai|essais) restants?`))).toBeVisible({ timeout: 20_000 });
   }
   // Dernier essai : une seule ligne d'erreur.
-  await expect(page.locator("#open-err p")).toHaveText(["Mot de passe incorrect · dernier essai\u202f: au prochain échec, le partage sera supprimé."]);
+  await expect(page.locator("#open-err p")).toHaveText(["Mot de passe incorrect · dernier essai\u202f: au prochain échec, ce partage vous sera fermé pendant 24\u202fh."]);
   await pwField(page).fill("faux-0");
   await unlockButton(page).click();
-  await expect(page.getByRole("heading", { name: "Mot de passe incorrect. Le partage a été supprimé." })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("[data-capsule]")).toHaveAttribute("data-state", "destroyed");
-  await expect(fetchMeta(sent.link, shh.origin)).rejects.toBeInstanceOf(NotFoundError);
+  await expect(page.locator("#open-err").getByText("Trop de mots de passe faux depuis votre connexion", { exact: false })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#open-err").getByText("Il n'a pas été supprimé", { exact: false })).toBeVisible();
+  // Le partage existe toujours : le bon mot de passe, depuis une autre connexion, l'ouvrirait.
+  await expect(fetchMeta(sent.link, shh.origin)).resolves.toBeTruthy();
 });
 
 test("clé mal formée (« # » abîmé) → « Lien incomplet », aucune requête /api/ ; « # » retiré", async ({ page, shh }) => {

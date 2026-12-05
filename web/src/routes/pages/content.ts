@@ -20,7 +20,7 @@
 // droits) complétées selon le code. Ce qui manque avant la vente réelle :
 // docs/juridique/avant-la-vente.md. Tous ces textes sont à relire par l'avocat.
 import { BUILD_ID, VERSION } from "../../app/build";
-import { CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PARTAGE_MIN, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
+import { CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PARTAGE_MIN, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_MAX_HOURS, SALONS } from "../../limits";
 import { formatBytes, type Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";
 
@@ -84,7 +84,7 @@ export function verifyCommands(v: string): string[] {
 /** `comptes` : drapeau de construction __COMPTES__ (paramètre pour les tests). */
 export function infoPage(name: InfoName, lang: Lang, comptes: boolean = __COMPTES__): InfoPage {
   const size = formatBytes(CONTENT_MAX, lang);
-  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, opens: MAX_OPENS, jour: GO_PAR_JOUR, min: formatBytes(PARTAGE_MIN, lang) };
+  const v = { size, n: MAX_ITEMS, h: TTL_MAX_HOURS, tries: PW_TRIES, total: PW_TRIES_TOTAL, bloc: PW_BLOCK_HOURS, opens: MAX_OPENS, jour: GO_PAR_JOUR, min: formatBytes(PARTAGE_MIN, lang) };
   const page = (lang === "fr" ? FR : EN)[name](v);
   const f = comptes ? (lang === "fr" ? COMPTE_FR : COMPTE_EN)[name] : undefined;
   return f ? f(page) : page;
@@ -296,7 +296,7 @@ const VERIFIER_EN: { block: Block; tech: string[]; links: Tech["links"] } = {
   ],
 };
 
-type V = { size: string; n: number; h: number; tries: number; opens: number; jour: number; min: string };
+type V = { size: string; n: number; h: number; tries: number; total: number; bloc: number; opens: number; jour: number; min: string };
 
 const FR: Record<InfoName, (v: V) => InfoPage> = {
   securite: (v) => ({
@@ -318,7 +318,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "La clé est cachée dans la fin du lien, après le signe #. Les navigateurs n'envoient jamais cette partie à un serveur. Il faut le lien pour ouvrir un partage, et aussi le mot de passe si vous en avez mis un : notre serveur n'a ni l'un ni l'autre.",
           "Sans mot de passe (le réglage par défaut), quiconque a le lien peut ouvrir le partage : une sauvegarde de messagerie ou un historique de navigateur qui garde le lien suffit, tant que le partage existe et qu'il reste une ouverture. Activez le mot de passe et envoyez-le par un autre moyen pour plus de sûreté.",
-          `Avec un mot de passe, après ${v.tries} mots de passe faux, le partage est détruit. Il s'efface aussi à la fin de sa durée (${v.h} h au plus en gratuit). Une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir ; il reste lisible jusqu'à sa fin par les personnes qui l'ont déjà ouvert.`,
+          // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22).
+          `Avec un mot de passe, une connexion qui se trompe ${v.tries} fois est bloquée pour ce partage pendant ${v.bloc} h : le partage n'est pas supprimé, les autres destinataires l'ouvrent toujours. Filet contre un robot qui change d'adresse : au-delà de ${v.total} mots de passe faux en tout, le partage est supprimé, et son expéditeur en voit la cause dans « Partages ». Ce blocage reste en mémoire, comme les autres limites : aucune adresse n'est écrite. Il s'efface aussi à la fin de sa durée (${v.h} h au plus en gratuit). Une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir ; il reste lisible jusqu'à sa fin par les personnes qui l'ont déjà ouvert.`,
         ],
       },
       {
@@ -393,7 +394,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       list: [
         "Contenu, noms, types et textes : AES-256-GCM (WebCrypto), clés dérivées par HKDF-SHA-256 ; aucune cryptographie maison.",
         "Mot de passe (facultatif) : Argon2id (RustCrypto, dans le moteur WebAssembly du site), 64 Mio de mémoire, 3 passes, combiné à la clé du fragment du lien (après #), jamais transmise au serveur. Sans mot de passe, une clé tirée du fragment par HKDF-SHA-256 prend sa place ; le serveur reçoit les mêmes données et ne sait pas quels partages ont un mot de passe.",
-        `Ouverture : le serveur vérifie une preuve dérivée de la clé et du mot de passe (ou de la clé seule), sans recevoir ni l'une ni l'autre ; ${v.tries} preuves fausses détruisent le partage.`,
+        `Ouverture : le serveur vérifie une preuve dérivée de la clé et du mot de passe (ou de la clé seule), sans recevoir ni l'une ni l'autre. ${v.tries} preuves fausses depuis une même connexion (clé /64 ou IPv4 pseudonymisée, en mémoire, jamais l'adresse) la bloquent pour ce partage pendant ${v.bloc} h ; au-delà de ${v.total} preuves fausses en tout, le partage est supprimé, et le serveur garde, jusqu'à son ancienne échéance, une empreinte de son vérificateur de gestion et la cause, lisibles seulement avec le lien de gestion.`,
         // D42-99 : plus de bourrage jusqu'à un palier ; volume LUKS2 à vérifier sur le serveur
         // (deploy/README.md §2) avant de publier ; les partages ne sont jamais sauvegardés.
         "Taille : l'envoi chiffré commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer ». Le contenu part en morceaux chiffrés de 64 Kio : pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près. Le partage est gardé à sa taille chiffrée, sans bourrage : le serveur la connaît aussi à 64 Kio près, jamais le nombre de fichiers ni leurs noms. Sur le serveur, elle est sur un volume chiffré, et les partages ne sont jamais sauvegardés.",
@@ -525,7 +526,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         p: ["Pour chaque traitement, ce qui le permet (RGPD, article 6) et combien de temps les données sont gardées :"],
         list: [
           "Partages, salons et appels : l'exécution du service que vous demandez (article 6.1.b). Un partage est gardé jusqu'à son échéance ou sa destruction ; un salon, jusqu'à sa fin ; les données d'un appel, en mémoire, le temps de l'appel.",
-          "Limites anti-abus : notre intérêt légitime à protéger le service (article 6.1.f). Codes à sens unique en mémoire seulement, effacés au plus tard à minuit, heure de Paris ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus.",
+          "Limites anti-abus : notre intérêt légitime à protéger le service (article 6.1.f). Codes à sens unique en mémoire seulement, effacés au plus tard à minuit, heure de Paris ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus ; à l'ouverture d'un partage, 48 heures au plus.",
           "Signalements : notre obligation légale de les traiter (règlement européen sur les services numériques, article 16 ; RGPD, article 6.1.c). Un signalement fait depuis un partage ou un salon n'est qu'une catégorie comptée en mémoire ; un signalement écrit est gardé le temps de son traitement.",
           "Offres payantes : l'exécution de la vente (article 6.1.b) et nos obligations comptables (article 6.1.c). Durées dites plus haut (« Offres payantes : le paiement ») ; les pièces comptables sont gardées 10 ans.",
           "Sauvegardes des bases des comptes et des paiements : notre intérêt légitime à rétablir le service après un incident (article 6.1.f) ; chaque copie est effacée après 7 jours.",
@@ -588,7 +589,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Le service",
         list: [
           "Vos contenus sont chiffrés dans votre navigateur avant de partir : nous ne pouvons ni les lire, ni les retrouver, ni les rendre.",
-          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.tries} mots de passe faux ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage, ${v.jour}\u202fGo de partages par jour et par connexion (remis à zéro à minuit, heure de Paris), chaque partage comptant au moins ${v.min}.`,
+          `Un partage s'efface à son échéance (${v.h} h au plus en gratuit) ou après ${v.total} mots de passe faux en tout (une connexion qui se trompe ${v.tries} fois est bloquée ${v.bloc} h pour ce partage) ; une fois le nombre d'ouvertures choisi atteint (${v.opens} au plus), plus personne d'autre ne peut l'ouvrir. Limites en gratuit : ${v.n} éléments et ${v.size} par partage, ${v.jour}\u202fGo de partages par jour et par connexion (remis à zéro à minuit, heure de Paris), chaque partage comptant au moins ${v.min}.`,
           "Shhgone n'est pas un service de sauvegarde : gardez vos originaux. Un lien ou un mot de passe perdu ne peut pas être retrouvé, pas même par nous.",
         ],
       },
@@ -821,7 +822,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: [
           "The key is hidden at the end of the link, after the # sign. Browsers never send that part to a server. Opening a share takes the link, and also the password if you set one: our server has neither.",
           "Without a password (the default), anyone who has the link can open the share: a messaging backup or a browser history that keeps the link is enough, as long as the share exists and an open is left. Turn on the password and send it another way to be safer.",
-          `With a password, after ${v.tries} wrong passwords, the share is destroyed. It is also erased when its time runs out (${v.h} h at most on the free plan). Once the chosen number of opens is reached (${v.opens} at most), nobody else can open it; it stays readable until it ends for the people who have already opened it.`,
+          `With a password, a connection that gets it wrong ${v.tries} times is blocked from that share for ${v.bloc} h: the share is not deleted, and the other recipients can still open it. As a safety net against a robot that changes address: beyond ${v.total} wrong passwords in all, the share is deleted, and its sender sees why in “Shares”. This block stays in memory, like the other limits: no address is written down. It is also erased when its time runs out (${v.h} h at most on the free plan). Once the chosen number of opens is reached (${v.opens} at most), nobody else can open it; it stays readable until it ends for the people who have already opened it.`,
         ],
       },
       {
@@ -895,7 +896,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       list: [
         "Content, names, types and texts: AES-256-GCM (WebCrypto), keys derived with HKDF-SHA-256; no home-made cryptography.",
         "Password (optional): Argon2id (RustCrypto, in the site's WebAssembly engine), 64 MiB of memory, 3 passes, combined with the key in the link fragment (after #), which is never sent to the server. Without a password, a key derived from the fragment by HKDF-SHA-256 takes its place; the server receives the same data and does not know which shares have a password.",
-        `Opening: the server checks a proof derived from the key and the password (or the key alone), without receiving either; ${v.tries} wrong proofs destroy the share.`,
+        `Opening: the server checks a proof derived from the key and the password (or the key alone), without receiving either. ${v.tries} wrong proofs from one connection (pseudonymised /64 or IPv4 key, in memory, never the address) block it from that share for ${v.bloc} h; beyond ${v.total} wrong proofs in all, the share is deleted, and the server keeps, until its former expiry, a hash of its management verifier and the reason, readable only with the management link.`,
         "Size: the encrypted upload starts as soon as a file is added, before “Encrypt and send”. The content goes up in encrypted 64 KiB pieces: during the upload, the server sees the size of each file to within 64 KiB. The share is kept at its encrypted size, without padding: the server knows it to within 64 KiB too, never the number of files or their names. On the server, it sits on an encrypted volume, and shares are never backed up.",
         "Rooms: messages, photos, files and voice notes are end-to-end encrypted with MLS (OpenMLS, RustCrypto), with a hybrid X25519 + ML-KEM-768 key exchange: a recording made today cannot be decrypted by a future quantum computer. Ed25519 signatures. Calls: the browser's DTLS-SRTP encryption, end to end; their key exchange is post-quantum hybrid when both browsers offer it (recent Chrome and Edge, for example).",
         "Browser: strict headers (Content-Security-Policy, Permissions-Policy); no script, font or tracker from another site.",
@@ -1014,7 +1015,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         p: ["For each processing, what allows it (GDPR, article 6) and how long the data is kept:"],
         list: [
           "Shares, rooms and calls: performance of the service you ask for (article 6.1.b). A share is kept until it expires or is destroyed; a room, until it ends; a call's data, in memory, for the length of the call.",
-          "Anti-abuse limits: our legitimate interest in protecting the service (article 6.1.f). One-way codes in memory only, erased at the latest at midnight, Paris time; for wrong passwords when entering a room, 24 hours at most.",
+          "Anti-abuse limits: our legitimate interest in protecting the service (article 6.1.f). One-way codes in memory only, erased at the latest at midnight, Paris time; for wrong passwords when entering a room, 24 hours at most; when opening a share, 48 hours at most.",
           "Reports: our legal obligation to handle them (EU Digital Services Act, article 16; GDPR, article 6.1.c). A report made from a share or a room is only a category counted in memory; a written report is kept while it is handled.",
           "Paid plans: performance of the sale (article 6.1.b) and our accounting obligations (article 6.1.c). Retention given above (“Paid plans: payment”); accounting records are kept for 10 years.",
           "Backups of the accounts and payments databases: our legitimate interest in restoring the service after an incident (article 6.1.f); each copy is erased after 7 days.",
@@ -1077,7 +1078,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "The service",
         list: [
           "Your content is encrypted in your browser before it leaves: we can neither read it, find it, nor give it back.",
-          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.tries} wrong passwords; once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share, ${v.jour}\u00a0GB of shares per day per connection (reset at midnight, Paris time), each share counting as at least ${v.min}.`,
+          `A share erases itself when it expires (${v.h} h at most on the free plan) or after ${v.total} wrong passwords in all (a connection that gets it wrong ${v.tries} times is blocked from that share for ${v.bloc} h); once the chosen number of opens is reached (${v.opens} at most), nobody else can open it. Free limits: ${v.n} items and ${v.size} per share, ${v.jour}\u00a0GB of shares per day per connection (reset at midnight, Paris time), each share counting as at least ${v.min}.`,
           "Shhgone is not a backup service: keep your originals. A lost link or password cannot be recovered, not even by us.",
         ],
       },

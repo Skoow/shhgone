@@ -72,6 +72,18 @@ export class NotFoundError extends Error {
 export class ModeratedError extends NotFoundError {}
 
 /**
+ * Partage supprimé avant son échéance, cause connue du serveur (404 {"error":"not_found",
+ * "cause":…} de `manage/status`, rendu seulement à qui a `S_gestion` ; campagne d'essais du
+ * 6 décembre 2026, n° 22 et PG-6) : `wrong_password` (filet des 50 mots de passe faux),
+ * `recipient`, `report`, `owner`. Reste un NotFoundError ; le texte affiché est choisi par le client.
+ */
+export class EndedWithCauseError extends NotFoundError {
+  constructor(readonly raison: string) {
+    super();
+  }
+}
+
+/**
  * Contenu refusé parce qu'il a été modifié en route : enveloppe, en-tête, palier,
  * manifeste ou segment qui ne s'authentifie pas, segment tronqué. Rien n'a été affiché. Texte
  * fixe, choisi par le client : jamais confondu avec « ce lien n'existe pas ».
@@ -136,7 +148,20 @@ export class StillOpenError extends Error {
   }
 }
 
-/** Plus de 20 retours pour cette ouverture (429 reopen_limit, MaxReopens côté serveur) : une nouvelle sera comptée. */
+/**
+ * Cette connexion a fait 5 mots de passe faux sur ce partage (403 {"error":"attempts"},
+ * décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 22) : elle est bloquée pour
+ * lui pendant retryAfterS secondes, mot de passe juste compris. Le partage, lui, n'est pas
+ * supprimé. Jamais rejoué automatiquement.
+ */
+export class AttemptsBlockedError extends Error {
+  constructor(readonly retryAfterS: number) {
+    super("essais_bloques");
+    this.name = "AttemptsBlockedError";
+  }
+}
+
+/** Plus de 20 retours pour cette ouverture (403 reopen_limit, 429 avant le 6 décembre ; MaxReopens côté serveur) : une nouvelle sera comptée. */
 export class ReopenLimitError extends Error {
   constructor() {
     super("trop_de_rechargements");
@@ -184,6 +209,7 @@ function readerError(e: unknown): Error {
     e instanceof ServerError ||
     e instanceof GrantInvalidError ||
     e instanceof ReopenLimitError ||
+    e instanceof AttemptsBlockedError ||
     e instanceof CorruptError
   )
     return e;
@@ -193,8 +219,10 @@ function readerError(e: unknown): Error {
   if (api.isEgressLimit(e)) return new EgressLimitError();
   if (e instanceof api.HttpError) {
     if (e.status === 404 && e.code === "moderated") return new ModeratedError();
+    if (e.status === 404 && e.code === "not_found" && e.raison !== undefined) return new EndedWithCauseError(e.raison);
     if (e.status === 409 && e.code === "grant_invalid") return new GrantInvalidError();
-    if (e.status === 429 && e.code === "reopen_limit") return new ReopenLimitError();
+    if ((e.status === 403 || e.status === 429) && e.code === "reopen_limit") return new ReopenLimitError();
+    if (e.status === 403 && e.code === "attempts") return new AttemptsBlockedError(e.retryAfterS ?? 86_400);
     if (e.status >= 500 && e.status <= 599) return new ServerError(e.status === 503 && e.code === "frozen");
     if (e.status === 429) return new LimitError(e.retryAfterS ?? 60);
     if (e.status === 403 && e.code === "bad_password" && e.attemptsLeft !== undefined) return new BadPasswordError(e.attemptsLeft);

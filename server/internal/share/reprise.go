@@ -240,7 +240,7 @@ func (s *Service) Resume(sGestion []byte) (Reprise, error) {
 //   - les ouvertures des partages vivants sont reprises (octrois, retours, octets lus, voix).
 //
 // Sont effacés : envois sans ligne de reprise ou échus pendant l'arrêt, partages échus ou
-// détruits au 5ᵉ essai (spec §36 S12, §41.8). Rend le nombre de partages effacés.
+// détruits au 50ᵉ essai faux (spec §36 S12, §41.8). Rend le nombre de partages effacés.
 func (s *Service) PurgeAtStart() (int, error) {
 	now := s.now()
 	rows, err := s.DB.Query(`SELECT id FROM shares WHERE state<>'ready' OR expires_at<=? OR failed_attempts>=?`, now, maxAttempts)

@@ -21,8 +21,16 @@ export const MAX_OPENS = 10;
  *  limite de toutes les offres depuis le 3 décembre ; un partage Pro créé avant, à plus de
  *  10 ouvertures restantes, reste refusé ici : signalé au registre.) */
 export const OPENS_SEEN_MAX = 20; // partages Pro créés à 20 ouvertures avant D42-90
-/** Mots de passe faux avant destruction (spec §4). */
+/**
+ * Mots de passe faux par connexion et par partage, avant que cette connexion soit bloquée pour lui
+ * pendant PW_BLOCK_HOURS (décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 22 ;
+ * server/internal/share/essais.go). Le partage n'est plus supprimé au 5ᵉ essai faux.
+ */
 export const PW_TRIES = 5;
+/** Durée du blocage d'une connexion après PW_TRIES essais faux sur un partage (heures). */
+export const PW_BLOCK_HOURS = 24;
+/** Filet : au-delà de ce nombre d'essais faux au total, toutes connexions confondues, le partage est supprimé. */
+export const PW_TRIES_TOTAL = 50;
 /** Images plus grosses : non lues en mémoire pour le nettoyage des métadonnées (UI §9.2.6). */
 export const STRIP_MAX = 50 * 1048576;
 /** Longueur maximale d'un nom, en points de code (UI §9.2.4, même borne que cleanName). */

@@ -2,6 +2,7 @@
 // sûres sont exportées : la couche HTTP (transfer/api) et les dérivations de clés restent
 // internes, pour qu'aucun écran ne puisse envoyer un secret au serveur par erreur.
 export {
+  AttemptsBlockedError,
   BadPasswordError,
   CAPTCHA_MIN_MS,
   CATEGORIES,
@@ -15,6 +16,7 @@ export {
   LimitError,
   NotFoundError,
   ModeratedError,
+  EndedWithCauseError,
   ReadBudgetError,
   EgressLimitError,
   ServerError,

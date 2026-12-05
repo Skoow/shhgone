@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -348,20 +349,84 @@ func TestWrongAccessKey(t *testing.T) {
 	}
 }
 
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : 5 essais faux
+// bloquent la connexion pour ce partage, mot de passe juste compris ; le partage reste, et une
+// autre connexion l'ouvre.
 func TestWrongPasswordSequence(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 1, 1)
-	for want := 4; want >= 0; want-- {
-		_, _, err := s.Unlock(id, k.acces, rnd(32))
+	for want := 4; want >= 1; want-- {
+		_, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", "a")
 		var bp *BadPassword
 		if !errors.As(err, &bp) || bp.AttemptsLeft != want {
 			t.Fatal(want, err)
 		}
 	}
+	var bl *Bloque
+	if _, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", "a"); !errors.As(err, &bl) || bl.Attente != BlocageEssais {
+		t.Fatal("5ᵉ essai faux :", err)
+	}
+	if _, err := s.UnlockGrantDe(id, k.acces, k.preuve, "", "a"); !errors.As(err, &bl) {
+		t.Fatal("connexion bloquée, mot de passe juste :", err)
+	}
+	if failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+		t.Fatal("le partage ne doit pas être supprimé", failed(t, s, id))
+	}
+	if _, err := s.UnlockGrantDe(id, k.acces, k.preuve, "", "b"); err != nil {
+		t.Fatal("autre connexion :", err)
+	}
+	if s.CauseFin(k.gestion) != 0 {
+		t.Fatal("aucune cause de fin")
+	}
+}
+
+// Clé « aujourd'hui|hier » (limits.Connexion) : un blocage pris sous la clé d'hier tient
+// encore après minuit ; les essais d'hier sont repris sous la clé du jour.
+func TestWrongPasswordBlockSurvivesMidnight(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 1)
+	for range 5 {
+		s.UnlockGrantDe(id, k.acces, rnd(32), "", "j1")
+	}
+	var bl *Bloque
+	if _, err := s.UnlockGrantDe(id, k.acces, k.preuve, "", "j2|j1"); !errors.As(err, &bl) {
+		t.Fatal("bloqué sous la clé de la veille :", err)
+	}
+}
+
+// Filet (n° 22) : au-delà de 50 essais faux au total, toutes connexions confondues, le partage
+// est supprimé ; l'auteur du 50ᵉ reçoit « introuvable » et l'expéditeur lit la cause par son
+// lien de gestion, rien d'autre (aucune adresse, aucune clé de connexion sur le disque).
+func TestFiftyWrongPasswordsDelete(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 1)
+	for i := range maxAttempts - 1 {
+		_, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
+		var bp *BadPassword
+		var bl *Bloque
+		if !errors.As(err, &bp) && !errors.As(err, &bl) {
+			t.Fatal(i, err)
+		}
+	}
+	if rowCount(t, s, id) != 1 {
+		t.Fatal("supprimé trop tôt")
+	}
+	if _, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", "dernier"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("50ᵉ essai faux :", err)
+	}
 	gone(t, s, id)
-	if _, _, err := s.Unlock(id, k.acces, k.preuve); !errors.Is(err, ErrNotFound) {
-		t.Fatal(err)
+	if s.CauseFin(k.gestion) != FinEssais {
+		t.Fatal("cause de fin non gardée")
+	}
+	if s.CauseFin(k.acces) != 0 || s.CauseFin(rnd(32)) != 0 {
+		t.Fatal("cause lisible sans le lien de gestion")
+	}
+	var n int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM fins_partages WHERE fin % 86400 = 0`).Scan(&n); err != nil || n != 1 {
+		t.Fatal("une seule ligne, jour arrondi :", n, err)
 	}
 }
 
@@ -371,32 +436,31 @@ func TestParallelWrongUnlock(t *testing.T) {
 	id := ready(t, s, k, 1, 1, 1)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	bad, zero := 0, 0
+	bad, bloque := 0, 0
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			_, _, err := s.Unlock(id, k.acces, rnd(32))
 			var bp *BadPassword
+			var bl *Bloque
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
 			case errors.As(err, &bp):
 				bad++
-				if bp.AttemptsLeft == 0 {
-					zero++
-				}
-			case errors.Is(err, ErrNotFound):
+			case errors.As(err, &bl):
+				bloque++
 			default:
 				t.Error(err)
 			}
 		}()
 	}
 	wg.Wait()
-	if bad > 5 || zero != 1 {
-		t.Fatal("essais comptés", bad, zero)
+	// Une seule connexion : jamais plus de 5 essais évalués ; le partage reste (n° 22).
+	if bad != 4 || bloque != 16 || failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+		t.Fatal("essais comptés", bad, bloque, failed(t, s, id))
 	}
-	gone(t, s, id)
 }
 
 func TestParallelCorrectUnlock(t *testing.T) {
@@ -985,11 +1049,17 @@ func TestMixedAttemptsShareCounter(t *testing.T) {
 	s.Unlock(id, k.acces, rnd(32))
 	s.DestroyWithProof(k.acces, rnd(32), "")
 	_, _, err := s.Unlock(id, k.acces, rnd(32))
-	var bp *BadPassword
-	if !errors.As(err, &bp) || bp.AttemptsLeft != 0 {
+	var bl *Bloque
+	if !errors.As(err, &bl) {
 		t.Fatal(err)
 	}
-	gone(t, s, id)
+	// Connexion bloquée sur tous les chemins qui évaluent le mot de passe (n° 22).
+	if err := s.DestroyWithProof(k.acces, k.preuve, ""); !errors.As(err, &bl) {
+		t.Fatal("destruction :", err)
+	}
+	if failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+		t.Fatal("le partage reste", failed(t, s, id))
+	}
 }
 
 func TestSweepContinuesOnError(t *testing.T) {
@@ -1016,10 +1086,10 @@ func TestFailedDestructionRetried(t *testing.T) {
 	k := newKeys()
 	id := ready(t, s, k, 1, 24, 1)
 	unblock := blocage(t, s, id)
-	for i := 0; i < 5; i++ {
-		s.Unlock(id, k.acces, rnd(32))
+	for i := range maxAttempts {
+		s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
 	}
-	if failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+	if failed(t, s, id) != maxAttempts || rowCount(t, s, id) != 1 {
 		t.Fatal("la destruction aurait dû échouer")
 	}
 	if _, err := s.Meta(k.acces); !errors.Is(err, ErrNotFound) {
@@ -1232,9 +1302,9 @@ func readSegment(s *Service, id string, n, openN int) ([]byte, error) {
 	return io.ReadAll(sec)
 }
 
-// F1 : vérification et décompte atomiques. 19 faux et 1 juste en parallèle : au plus 5
-// essais évalués en tout (faux comptés + juste accepté), jamais un 6ᵉ, et 5 faux comptés
-// ⇒ partage détruit sans ouverture.
+// F1 : vérification et décompte atomiques. 19 faux et 1 juste en parallèle depuis une même
+// connexion : au plus 5 essais évalués en tout (faux comptés + juste accepté), jamais un 6ᵉ ;
+// 5 faux comptés ⇒ connexion bloquée, partage gardé (campagne d'essais, n° 22).
 func TestParallelUnlockAtomicAttempts(t *testing.T) {
 	for round := 0; round < 40; round++ {
 		s, _ := newSvc(t)
@@ -1255,6 +1325,7 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 				<-start
 				_, _, err := s.Unlock(id, k.acces, p)
 				var bp *BadPassword
+				var bl *Bloque
 				mu.Lock()
 				defer mu.Unlock()
 				switch {
@@ -1262,7 +1333,7 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 					ok++
 				case errors.As(err, &bp):
 					bad++
-				case errors.Is(err, ErrNotFound):
+				case errors.As(err, &bl):
 				default:
 					t.Error(err)
 				}
@@ -1270,8 +1341,9 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 		}
 		close(start)
 		wg.Wait()
-		if bad+ok > 5 || (ok == 0 && bad != 5) {
-			t.Fatalf("tour %d : %d faux comptés, %d juste accepté", round, bad, ok)
+		f := failed(t, s, id)
+		if f+ok > 5 || (ok == 0 && (f != 5 || bad != 4)) || rowCount(t, s, id) != 1 {
+			t.Fatalf("tour %d : %d faux comptés, %d juste accepté", round, f, ok)
 		}
 	}
 }

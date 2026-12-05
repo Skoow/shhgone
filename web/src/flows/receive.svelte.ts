@@ -30,6 +30,7 @@ import { isNoPasswordLink } from "../engine/pure";
 import { pageReturns, type Returns } from "../storage/returns";
 import { finirRecu, gestionDuPartage, memoriserRecu, type Recu } from "../storage/partages.svelte";
 import {
+  AttemptsBlockedError,
   BadPasswordError,
   GrantInvalidError,
   LimitError,
@@ -66,7 +67,7 @@ export type ReceiveState =
   | "unlocking"
   | "open"
   | "invalid"
-  | "destroyed_by_password"
+  | "vanished" // disparu entre l'affichage et le geste (ouvertures prises, supprimé : par l'expéditeur ou après 50 essais faux)
   | "incomplete"
   | "corrupt" // contenu modifié en route : refusé, rien n'a été affiché
   | "egress" // limite de téléchargement du partage atteinte (403 egress_limit) : définitif
@@ -84,6 +85,8 @@ export type ReceiveError =
   | "maintenance"
   | "grant_invalid" // l'ouverture précédente n'est plus reconnue : déverrouiller en utilisera une nouvelle
   | "reopen_limit" // trop de rechargements : une nouvelle ouverture sera comptée
+  | "attempts_blocked" // 5 essais faux depuis cette connexion : bloquée pour ce partage (campagne d'essais, n° 22)
+  | "password_needed" // lien « sans mot de passe » refusé : le partage en demande un (lien modifié, OUV-10)
   | null;
 
 export type GrantStore = { load(): OpenGrantEntry | null; save(e: OpenGrantEntry): void; clear(): void };
@@ -254,7 +257,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
   }
   // Partage sans mot de passe (D42-28) : lu sur la forme du lien (marque « l » du fragment, aussi
   // gardée dans l'entrée de l'onglet), jamais demandé au serveur.
-  const noPassword = secret !== null && isNoPasswordLink(secret);
+  let noPassword = secret !== null && isNoPasswordLink(secret);
   // Heure de sortie de page notée dans l'entrée (RESTORE_MS). Jamais retirée : sans entrée,
   // elle ne fait rien, et une ouverture suivante dans la page en a besoin.
   d.onHide(() => {
@@ -278,6 +281,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     otherTab: false,
     reopening: reloaded,
     createur: false,
+    noPassword,
   });
   let opened = $state.raw<Opened | undefined>(undefined);
 
@@ -291,9 +295,9 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     return tagP.then((t) => (t === null ? undefined : d.returns.forget(t))).catch(() => undefined);
   };
 
-  const end = (state: "invalid" | "destroyed_by_password" | "incomplete" | "return_lost" | "corrupt" | "egress" | "moderated") => {
+  const end = (state: "invalid" | "vanished" | "incomplete" | "return_lost" | "corrupt" | "egress" | "moderated") => {
     // Partage qui n'existe plus : son entrée « Reçus » (s'il y en a une) passe « Terminé ».
-    if (secret !== null && (state === "invalid" || state === "return_lost" || state === "destroyed_by_password" || state === "moderated")) d.recu.fini(secret);
+    if (secret !== null && (state === "invalid" || state === "return_lost" || state === "vanished" || state === "moderated")) d.recu.fini(secret);
     secret = null;
     drop();
     s.state = state;
@@ -464,7 +468,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       return s.otherTab;
     },
     get noPassword() {
-      return noPassword;
+      return s.noPassword;
     },
     get reopening() {
       return s.reopening;
@@ -560,6 +564,15 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
           s.attemptsLeft = e.attemptsLeft;
           s.error = "bad_password";
           s.state = back;
+          if (noPassword && gestion === null) {
+            // Lien marqué « sans mot de passe » (« #l ») mais le serveur en demande un : le lien a
+            // été modifié (campagne d'essais, OUV-10). Le champ apparaît, sur la clé sans la marque.
+            const k = keyOf(secret ?? "");
+            if (k.startsWith("l")) secret = (secret ?? "").slice(0, (secret ?? "").lastIndexOf("#") + 1) + k.slice(1);
+            noPassword = false;
+            s.noPassword = false;
+            s.error = "password_needed";
+          }
         } else if (e instanceof GrantInvalidError) {
           grantRefused("grant_invalid");
         } else if (e instanceof ReopenLimitError) {
@@ -573,8 +586,18 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
         } else if (e instanceof ModeratedError) {
           end("moderated");
         } else if (e instanceof NotFoundError) {
-          // A23 : le dernier essai a échoué → le partage vient d'être détruit (la personne sait qu'il existait).
-          end(s.attemptsLeft === 1 ? "destroyed_by_password" : grant !== null ? "return_lost" : "invalid");
+          // Le partage existait à l'affichage (meta a répondu) et n'existe plus : toutes ses
+          // ouvertures ont été prises entre-temps, ou il a été supprimé (par l'expéditeur, ou par
+          // le filet des 50 essais faux). Le serveur ne dit pas lequel : un texte neutre, jamais
+          // « mot de passe incorrect » déduit d'un compteur local (campagne d'essais, OUV-1 à 3).
+          end(grant !== null ? "return_lost" : "vanished");
+        } else if (e instanceof AttemptsBlockedError) {
+          // n° 22 : cette connexion a fait 5 essais faux ; bloquée pour ce partage, qui reste.
+          s.retryAfterS = e.retryAfterS;
+          limitedUntil = d.now() + e.retryAfterS * 1000;
+          s.attemptsLeft = 0;
+          s.error = "attempts_blocked";
+          s.state = back;
         } else if (e instanceof LimitError) {
           s.retryAfterS = e.retryAfterS;
           limitedUntil = d.now() + e.retryAfterS * 1000;

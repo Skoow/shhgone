@@ -53,13 +53,18 @@ type NonPaye struct{ Manque int }
 
 func (e *NonPaye) Error() string { return "segment non payé" }
 
-// BadPassword : mot de passe faux, avec les essais restants (0 = partage détruit).
+// BadPassword : mot de passe faux, avec les essais restants de la connexion (essais.go ; au
+// dernier, Bloque est rendu à la place).
 type BadPassword struct{ AttemptsLeft int }
 
 func (e *BadPassword) Error() string { return "mot de passe incorrect" }
 
 const (
-	maxAttempts  = 5
+	// maxAttempts : filet de tout le partage (décision du propriétaire du 6 décembre 2026,
+	// campagne d'essais, n° 22) : au-delà de 50 essais faux au total, toutes connexions
+	// confondues, le partage est supprimé (fins.go). Chaque connexion n'en a que
+	// EssaisParConnexion (essais.go). Remplace la suppression au 5ᵉ essai faux.
+	maxAttempts  = 50
 	uploadWindow = 6 * 3600 // secondes (spec §24, §41.2 : 6 h, comme le jeton d'envoi)
 	purgeWindow  = 6 * 3600 // durée d'un jeton de téléchargement (spec §24, §41.2 : 6 h)
 	// emptyAfter : un envoi sans segment est effacé 5 min après sa création (sweepCond).
@@ -235,7 +240,7 @@ type Service struct {
 	chg      changements // « Mes partages » en direct (changements.go)
 	createMu sync.Mutex  // rend atomiques « place libre ? » et la réservation
 	// attemptMu : rend atomiques, par partage, la lecture du compteur, la vérification de
-	// K_preuve et son décompte : jamais plus de 5 essais évalués, même en parallèle.
+	// K_preuve et son décompte : jamais plus de maxAttempts essais évalués (EssaisParConnexion par connexion), même en parallèle.
 	// Verrous rayés (id haché) : mémoire bornée, aucune donnée retenue.
 	attemptMu [64]sync.Mutex
 	// uploadMus : verrous des envois, rayés par id comme attemptMu (un seul verrou pour
@@ -269,6 +274,8 @@ type Service struct {
 	lecturesMu sync.Mutex
 	// reports : voix de signalement par partage, en mémoire seulement (report.go).
 	reports reportBox
+	// essais : essais faux par connexion et par partage, en mémoire seulement (essais.go).
+	essais essais
 	// finalizing : envois dont un Finalize est en cours ; un seul à la fois par id, pour
 	// qu'aucun appel concurrent ne réécrive le bourrage.
 	finalizing struct {
@@ -486,7 +493,7 @@ func (s *Service) uploadDue(id string, now int64) bool {
 		(u.progress != 0 && u.progress+stallSweep <= now)
 }
 
-// dueAt : un partage prêt ou « draining » doit disparaître (échéance, 5 essais faux, purge
+// dueAt : un partage prêt ou « draining » doit disparaître (échéance, 50 essais faux, purge
 // d'un « draining ») ; event : heure de l'événement, point de départ de la grâce (§41.8).
 func (s *Service) dueAt(id, state string, exp sql.NullInt64, failed int, now int64) (bool, int64) {
 	switch {
@@ -1027,11 +1034,18 @@ func (s *Service) Unlock(id string, kAcces, kPreuve []byte) (int, []byte, error)
 	return o.N, o.Envelope, err
 }
 
+// UnlockGrant : UnlockGrantDe sans clé de connexion (outils, tests : une clé commune).
+func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (Opened, error) {
+	return s.UnlockGrantDe(id, kAcces, kPreuve, grant, "")
+}
+
 // UnlockGrant (id rendu par Meta) vérifie K_accès puis K_preuve. Sans octroi : consomme une
 // ouverture (seulement en « ready » : proof_v et envelope ne sont posés que par Finalize) et
 // rend son numéro, l'enveloppe E (spec §29.8) et l'octroi d'ouverture (spec §41.4). Avec un
-// octroi : rouvre la même ouverture sans en consommer (reopen).
-func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (Opened, error) {
+// octroi : rouvre la même ouverture sans en consommer (reopen). qui : clé pseudonymisée de la
+// connexion (limits.Limiter.Connexion) ; une connexion bloquée pour ce partage (essais.go) reçoit
+// Bloque, rien n'est évalué.
+func (s *Service) UnlockGrantDe(id string, kAcces, kPreuve []byte, grant, qui string) (Opened, error) {
 	if !validID(id) {
 		return Opened{}, ErrNotFound
 	}
@@ -1039,7 +1053,7 @@ func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (
 	mu.Lock()
 	defer mu.Unlock()
 	if grant != "" {
-		return s.reopen(id, kAcces, kPreuve, grant)
+		return s.reopen(id, kAcces, kPreuve, grant, qui)
 	}
 	now := s.now()
 	var accessV, proofV, envelope []byte
@@ -1052,6 +1066,9 @@ func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (
 	}
 	if !match(kAcces, accessV) {
 		return Opened{}, ErrNotFound // ne compte pas comme essai
+	}
+	if err := s.bloque(id, qui); err != nil {
+		return Opened{}, err
 	}
 	if match(kPreuve, proofV) {
 		// Plafond de sortie : une nouvelle ouverture n'est consommée que si un téléchargement
@@ -1077,11 +1094,7 @@ func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (
 		}
 		return Opened{N: openN, Envelope: envelope, Grant: g, OpensLeft: left, LastOpen: left == 0}, nil
 	}
-	left, err := s.countFailure(id)
-	if err != nil {
-		return Opened{}, err
-	}
-	return Opened{}, &BadPassword{AttemptsLeft: left}
+	return Opened{}, s.echecMotDePasse(id, qui)
 }
 
 // consumeOpen consomme une ouverture du partage id et range l'empreinte de son octroi, dans une
@@ -1137,9 +1150,12 @@ func (s *Service) grantIfLive(id string, openN int, exp int64, h [32]byte) error
 	return nil
 }
 
-// countFailure compte un mauvais K_preuve (Unlock et Destroy partagent le compteur)
-// et détruit au 5ᵉ. Renvoie les essais restants.
-func (s *Service) countFailure(id string) (int, error) {
+// countFailure compte un mauvais K_preuve de la connexion qui (Unlock, reopen, créateur,
+// Destroy et Report partagent le compteur) : un essai de plus au total (failed_attempts, en
+// base, sans adresse) et pour qui (essais.go, en mémoire). Le total atteint maxAttempts : le
+// partage est supprimé, sa cause gardée pour l'expéditeur (fins.go), et ErrNotFound est rendu.
+// Sinon : essais restants de qui (0 : qui vient d'être bloqué pour ce partage).
+func (s *Service) countFailure(id, qui string) (int, error) {
 	var failed int
 	err := s.DB.QueryRow(`UPDATE shares SET failed_attempts=failed_attempts+1
 		WHERE id=? AND failed_attempts<? RETURNING failed_attempts`, id, maxAttempts).Scan(&failed)
@@ -1148,14 +1164,40 @@ func (s *Service) countFailure(id string) (int, error) {
 	}
 	s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
 	if failed >= maxAttempts {
-		// En cas d'échec, Sweep réessaie (failed_attempts>=5) ; le partage est déjà inaccessible.
-		// 5 mots de passe faux : comme une suppression (spec §41.8 cas 2), les ouvertures
-		// actives finissent.
+		// En cas d'échec, Sweep réessaie (failed_attempts>=maxAttempts) ; le partage est déjà
+		// inaccessible. Comme une suppression (spec §41.8 cas 2) : les ouvertures actives
+		// finissent. Cause lue avant (la ligne, et manage_v, disparaissent avec retire), posée
+		// après.
+		f := s.lireFin(id)
+		s.essais.oublier(id)
 		if _, err := s.retire(id, true, s.now()); err != nil {
 			return 0, err
 		}
+		s.ecrireFin(f, FinEssais)
+		return 0, ErrNotFound
 	}
-	return maxAttempts - failed, nil
+	return s.essais.echec(id, cleQui(qui), s.Now()), nil
+}
+
+// echecMotDePasse : countFailure, traduit en erreur : BadPassword (essais restants de qui),
+// Bloque (qui vient d'épuiser ses essais) ou ErrNotFound (filet du total : partage supprimé).
+func (s *Service) echecMotDePasse(id, qui string) error {
+	left, err := s.countFailure(id, qui)
+	if err != nil {
+		return err
+	}
+	if left <= 0 {
+		return &Bloque{Attente: BlocageEssais}
+	}
+	return &BadPassword{AttemptsLeft: left}
+}
+
+// bloque : qui est bloqué pour le partage id (essais.go) : Bloque, sans rien évaluer ni compter.
+func (s *Service) bloque(id, qui string) error {
+	if d := s.essais.attente(id, cleQui(qui), s.Now()); d > 0 {
+		return &Bloque{Attente: d}
+	}
+	return nil
 }
 
 // Done marque l'ouverture openN terminée. Partage disparu : ErrGone, sauf pour une
@@ -1262,6 +1304,12 @@ func (s *Service) aliveUpload(id, state string, now int64) bool {
 // partage que d'autres doivent encore ouvrir ou rouvrir (D42-22). Les ouvertures actives
 // finissent (cas 2).
 func (s *Service) DestroyWithProof(kAcces, kPreuve []byte, grant string) error {
+	return s.DestroyWithProofDe(kAcces, kPreuve, grant, "")
+}
+
+// DestroyWithProofDe : DestroyWithProof, avec la clé pseudonymisée de la connexion (essais.go) :
+// une connexion bloquée pour ce partage reçoit Bloque, rien n'est évalué.
+func (s *Service) DestroyWithProofDe(kAcces, kPreuve []byte, grant, qui string) error {
 	v := Verifier(kAcces)
 	if v == nil {
 		return ErrNotFound
@@ -1287,8 +1335,11 @@ func (s *Service) DestroyWithProof(kAcces, kPreuve []byte, grant string) error {
 	if failed >= maxAttempts {
 		return ErrNotFound
 	}
+	if err := s.bloque(id, qui); err != nil {
+		return err
+	}
 	if !match(kPreuve, proofV) { // proof_v NULL (envoi en cours) : jamais juste
-		if _, err := s.countFailure(id); err != nil && !errors.Is(err, ErrNotFound) {
+		if _, err := s.countFailure(id, qui); err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 		return ErrNotFound
@@ -1301,7 +1352,7 @@ func (s *Service) DestroyWithProof(kAcces, kPreuve []byte, grant string) error {
 		return ErrStillOpen
 	}
 	s.reports.forget(id)
-	return s.retireOrNotFound(id, true)
+	return s.retirerAvecCause(id, true, FinDestinataire)
 }
 
 // DestroyManaged : destruction par l'expéditeur (S_gestion), partage trouvé par V_gestion.
@@ -1310,7 +1361,7 @@ func (s *Service) DestroyManaged(sGestion []byte) error {
 	if err != nil {
 		return err
 	}
-	return s.retireOrNotFound(id, true)
+	return s.retirerAvecCause(id, true, FinExpediteur)
 }
 
 // managed : id du partage vivant dont V_gestion = SHA-256(sGestion).
@@ -1444,7 +1495,7 @@ func (s *Service) DestroyAdmin(kAcces []byte) error {
 }
 
 // Sweep efface les partages expirés (grâce des ouvertures actives, §41.8), les « draining »
-// échus, les destructions au 5ᵉ essai restées inachevées et les envois abandonnés : échus
+// échus, les destructions au 50ᵉ essai faux restées inachevées et les envois abandonnés : échus
 // (6 h), vides (5 à 20 min après la création, selon l'arrondi de l'échéance au quart
 // d'heure : une réservation vide ne bloque pas l'espace six heures) ou bloqués (aucun
 // segment depuis 15 min). Les échéances des envois et des purges sont en mémoire. Ferme
@@ -1472,8 +1523,11 @@ func (s *Service) Sweep() (int, error) {
 	}
 	// Pierres tombales de la modération échues (D42-77, moderation.go).
 	_, perr := PurgerModerations(s.DB, s.Now())
+	// Causes de fin échues (fins.go) et essais faux oubliés (essais.go).
+	_, ferr := PurgerFins(s.DB, s.Now())
+	s.essais.purger(s.Now())
 	removed := 0
-	errs := []error{s.sweepOrphanUploads(), perr}
+	errs := []error{s.sweepOrphanUploads(), perr, ferr}
 	for _, id := range ids {
 		ok, err := s.sweepOne(id, now)
 		if err != nil {
@@ -1596,7 +1650,7 @@ func (s *Service) destroy(id string) (bool, error) {
 // administrateur). Au succès, le WAL est vidé tout de suite, dans cette requête (Vidage.
 // Maintenant) : les métadonnées du partage supprimé (V_accès, V_gestion, sel, palier, échéance)
 // ne restent ni dans shares.db-wal ni dans shares.db, lisibles à une saisie du serveur en
-// marche. Tous les autres effacements (fin de téléchargement, 5 essais, échéance : destroy)
+// marche. Tous les autres effacements (fin de téléchargement, 50 essais faux, échéance : destroy)
 // demandent un vidage regroupé, fait dans la seconde hors de la requête. Un vidage incomplet
 // (base occupée par un autre processus : attente courte) n'est pas une erreur : il est compté
 // et refait par la boucle des vidages (le partage est de toute façon déjà supprimé).

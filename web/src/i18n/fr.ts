@@ -148,7 +148,7 @@ export const fr = {
   "home.life.time": "Durée",
   "home.life.chip.manage": "Lien de gestion",
   "home.life.chip.recipient": "Destinataire",
-  "home.life.chip.tries": "{n}\u202fmots de passe faux",
+  "home.life.chip.tries": "{n}\u202fmots de passe faux au total",
   "home.life.ttl.t": "Durée",
   "home.life.ttl.p": "Au choix\u202f: {hours}. Le compte à rebours démarre dès que le lien est prêt.",
   "home.life.opens.t": "Ouvertures",
@@ -156,7 +156,7 @@ export const fr = {
   "home.life.last.t": "Après la dernière ouverture",
   "home.life.last.p": "Personne d'autre ne peut plus l'ouvrir. Le contenu chiffré reste jusqu'à l'échéance, pour que le destinataire puisse y revenir.",
   "home.life.early.t": "Effacé plus tôt",
-  "home.life.early.p": "Supprimé par vous (lien de gestion) ou par le destinataire de la dernière ouverture, ou après {tries}\u202fmots de passe faux.",
+  "home.life.early.p": "Supprimé par vous (lien de gestion) ou par le destinataire de la dernière ouverture, ou après {tries}\u202fmots de passe faux au total (une connexion qui se trompe {n}\u202ffois est bloquée {h}\u202fh pour ce partage, sans le supprimer).",
   "home.life.end.p": "À l'échéance, plus aucune ouverture\u202f: le contenu chiffré est effacé du serveur.",
   "home.trust.title": "Vous n'avez pas à nous croire sur parole.",
   "home.trust.lede": "N'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public.",
@@ -322,8 +322,8 @@ export const fr = {
   "options.pw.label": "Mot de passe",
   "options.pw.regenerate": "Générer un autre",
   "options.pw.elsewhere": "Envoyez-le par un autre moyen que le lien. Les deux dans la même messagerie, c'est comme ne pas en mettre.",
-  "options.tries.one": "{n}\u202fessai raté, et le partage est supprimé.",
-  "options.tries.other": "{n}\u202fessais ratés, et le partage est supprimé.",
+  "options.tries.one": "{n}\u202fessai raté depuis une même connexion la bloque pour ce partage pendant {h}\u202fh\u202f; au-delà de {total}\u202fessais ratés en tout, le partage est supprimé.",
+  "options.tries.other": "{n}\u202fessais ratés depuis une même connexion la bloquent pour ce partage pendant {h}\u202fh\u202f; au-delà de {total}\u202fessais ratés en tout, le partage est supprimé.",
   "options.rights.label": "Destinataire",
 
   "seal.keys": "Préparation des clés",
@@ -461,8 +461,12 @@ export const fr = {
     "Quelqu'un vous a envoyé un partage chiffré. Shhgone ne vérifie pas l'identité de l'expéditeur.",
   "open.badPw.one": "Mot de passe incorrect · {n}\u202fessai restant",
   "open.badPw.other": "Mot de passe incorrect · {n}\u202fessais restants",
-  "open.lastTry": "Mot de passe incorrect · dernier essai\u202f: au prochain échec, le partage sera supprimé.",
-  "open.destroyedByPw": "Mot de passe incorrect. Le partage a été supprimé.",
+  "open.lastTry": "Mot de passe incorrect · dernier essai\u202f: au prochain échec, ce partage vous sera fermé pendant {h}\u202fh.",
+  // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : la connexion est bloquée, le partage reste.
+  "open.blocked":
+    "Trop de mots de passe faux depuis votre connexion : ce partage vous est fermé pendant {duration}. Il n'a pas été supprimé : vérifiez le mot de passe auprès de l'expéditeur.",
+  "open.pwNeeded": "Ce partage demande un mot de passe : le lien a peut-être été modifié. Entrez le mot de passe que l'expéditeur vous a donné.",
+  "open.vanished": "Ce partage n'est plus disponible",
 
   "content.undecodable.fmt": "Ce navigateur ne sait pas lire le format {fmt}. Enregistrez le fichier, ou ouvrez le lien dans {browser}.",
   "content.undecodable.fmt.viewOnly": "Ce navigateur ne sait pas lire le format {fmt}. Ouvrez le lien dans {browser} pour le voir.",
@@ -623,6 +627,13 @@ export const fr = {
   "open.loading": "Lecture du partage…",
   "open.oneOpen.one": "Dernière ouverture possible. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.",
   "open.oneOpen.other": "« Ouvrir » utilise 1\u202fdes {n}\u202fouvertures restantes. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.",
+  // Partage protégé : le bouton s'appelle « Déverrouiller » (campagne d'essais, OUV-18).
+  "open.oneOpenPw.one": "Dernière ouverture possible. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.",
+  "open.oneOpenPw.other": "« Déverrouiller » utilise 1\u202fdes {n}\u202fouvertures restantes. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.",
+  // Ouverture par l'expéditeur, « Vérifier le contenu » (campagne d'essais, OUV-16).
+  "open.title.createur": "Vérifier votre partage",
+  "open.intro.createur": "Vous avez envoyé ce partage depuis ce navigateur. L'ouvrir ici ne compte aucune ouverture.",
+  "open.tries.createur": "Le mot de passe vous a été montré à l'envoi. Un essai faux compte comme pour tout le monde\u202f: après {n}, ce partage vous est fermé pendant {h}\u202fh.",
   // Rechargement et autres onglets (spec §41.4, UI §9.7.1)
   "open.reopen.title": "Rouvrir ce partage",
   "open.reopen.body": "Vous avez déjà déverrouillé ce partage dans ce navigateur. Entrez le mot de passe pour le rouvrir\u202f: cela ne compte pas une ouverture de plus.",
@@ -642,7 +653,7 @@ export const fr = {
   "open.reopen.body.noPw": "Vous avez déjà ouvert ce partage dans ce navigateur : le rouvrir ne compte pas une ouverture de plus.",
   "open.unlocking": "Déchiffrement de la clé…",
   "open.trust": "Le serveur ne reçoit que des données chiffrées, jamais la clé.",
-  "open.tries": "{n}\u202fessais ratés, et le partage est supprimé.",
+  "open.tries": "Après {n}\u202fessais ratés depuis votre connexion, ce partage vous est fermé pendant {h}\u202fh.",
   "open.pwRequired": "Entrez le mot de passe.",
   "open.limit": "Trop de tentatives rapprochées. Réessayez dans {duration}.",
   "open.meta.limit": "Trop de demandes rapprochées. Réessayez dans {duration}.",
@@ -657,7 +668,8 @@ export const fr = {
   "open.private.firefox": "Firefox\u202f: menu, puis Nouvelle fenêtre privée.",
   "open.private.limit":
     "La navigation privée évite l'historique et le cache de cette fenêtre. Un fichier que vous enregistrez reste sur l'appareil.",
-  "open.destroyedByPw.body": "Il a été effacé du serveur. Demandez à l'expéditeur de vous l'envoyer à nouveau.",
+  "open.vanished.body":
+    "Il existait quand cette page s'est affichée. Depuis, toutes ses ouvertures ont été utilisées, ou il a été supprimé (par l'expéditeur, ou après trop de mots de passe faux). Demandez à l'expéditeur de vous l'envoyer à nouveau.",
 
   "content.title": "Contenu",
   "content.expired": "Expiré · ce qui est affiché disparaît quand vous quittez la page",

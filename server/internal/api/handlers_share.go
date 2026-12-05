@@ -473,11 +473,14 @@ func (s *server) unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := m.ID
+	// Clé pseudonymisée de la connexion (jamais l'adresse) : 5 essais faux par connexion et par
+	// partage, puis blocage (share/essais.go, campagne d'essais, n° 22).
+	qui := s.lim.Connexion(ipOf(r))
 	var o share.Opened
 	if sg != nil {
-		o, err = s.svc.UnlockCreateur(id, ka, sg, kp)
+		o, err = s.svc.UnlockCreateurDe(id, ka, sg, kp, qui)
 	} else {
-		o, err = s.svc.UnlockGrant(id, ka, kp, g)
+		o, err = s.svc.UnlockGrantDe(id, ka, kp, g, qui)
 	}
 	if err != nil {
 		fail(w, err)
@@ -645,7 +648,7 @@ func (s *server) destroy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !report {
-		if err := s.svc.DestroyWithProof(ka, kp, *b.Grant); err != nil {
+		if err := s.svc.DestroyWithProofDe(ka, kp, *b.Grant, s.lim.Connexion(ipOf(r))); err != nil {
 			fail(w, err)
 			return
 		}
