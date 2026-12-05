@@ -73,14 +73,14 @@
       // Comme à l'entrée : jamais le pseudo d'un autre compte (le serveur ne sait pas de quel salon il s'agit).
       envoi = true;
       try {
-        if (!(await pseudoLibreSalon(v.ok))) erreurPseudo = t("salon.pseudo.err.compte_pris");
+        if (!(await pseudoLibreSalon(S.pseudoPourCompte(v.ok)))) erreurPseudo = t("salon.pseudo.err.compte_pris"); // sans accents (n° 27)
       } catch (e) {
         erreurPseudo = t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
       } finally {
         envoi = false;
       }
       if (erreurPseudo) return void champ?.focus();
-      retenirPseudoInvite(v.ok);
+      retenirPseudoInvite(S.pseudoPourCompte(v.ok));
     }
     const r = S.changerPseudo(v.ok);
     if (r === null || r === "inchange") {

@@ -1135,7 +1135,7 @@ export async function entrer(pseudo: string): Promise<boolean> {
  * nouveau profil part chiffré dans le groupe, comme à l'entrée (jamais en clair au serveur) ;
  * chacun affiche « X s'appelle maintenant Y ». Rend l'erreur, ou null.
  */
-export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "ecritures" | "pris" | "invalide" | "inchange" | null {
+export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "ecritures" | "pris" | "reserve" | "invalide" | "inchange" | null {
   const x = s;
   if (!x?.client || !x.conv || vue.etape !== "conversation") return "invalide";
   const v = verifierPseudo(pseudo);
