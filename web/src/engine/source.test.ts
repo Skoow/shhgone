@@ -11,6 +11,8 @@ vi.mock("virtual:shh-engine", () => ({
   integrity: "sha384-moteur",
   workerSrc: "/assets/engine-kdf-EfGh5678.js",
   workerIntegrity: "sha384-worker",
+  piecesSrc: "/assets/engine-pieces-IjKl9012.js",
+  piecesIntegrity: "sha384-pieces",
   // Démo : le .wasm en base64 (ici trois octets connus, dont un au-delà de 127).
   wasm: Buffer.from([0, 97, 255]).toString("base64"),
 }));
@@ -142,6 +144,33 @@ describe("production (source.verified.ts)", () => {
     await startWorker();
     expect(f).toHaveBeenCalledTimes(2);
     expect(made).toBe(1);
+  });
+});
+
+describe("Worker des pièces du salon (SM-1)", () => {
+  it("script lu une fois avec sa propre empreinte, un Worker neuf par pièce, lancé depuis un Blob", async () => {
+    const f = vi.fn(async () => new Response("self.onmessage=1"));
+    vi.stubGlobal("fetch", f);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://shh.test/p1");
+    let made = 0;
+    vi.stubGlobal(
+      "Worker",
+      class {
+        constructor() {
+          made++;
+        }
+      },
+    );
+    const { startPiecesWorker } = await import("./source.verified");
+    await startPiecesWorker();
+    await startPiecesWorker();
+    expect(f.mock.calls).toEqual([["/assets/engine-pieces-IjKl9012.js", { integrity: "sha384-pieces", credentials: "same-origin", redirect: "error" }]]);
+    expect(made).toBe(2);
+  });
+
+  it("démo : pas de Worker des pièces (le chiffrement reste dans la page)", async () => {
+    const { startPiecesWorker } = await import("./source.demo");
+    expect(startPiecesWorker).toBeUndefined();
   });
 });
 

@@ -33,6 +33,9 @@ declare module "virtual:shh-engine" {
   export const integrity: string;
   export const workerSrc: string;
   export const workerIntegrity: string;
+  /** Worker de chiffrement des pièces du salon (salon/pieces.worker.ts, SM-1). */
+  export const piecesSrc: string;
+  export const piecesIntegrity: string;
   export const wasm: string;
 }
 

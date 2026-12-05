@@ -8,7 +8,7 @@
 // son empreinte, puis lancé depuis un Blob de notre origine (CSP : worker-src blob:) par
 // la politique Trusted Types « shhdrop » (app/trusted.ts). Le Worker reçoit le module compilé
 // des octets vérifiés ci-dessus : il ne lit aucun fichier.
-import { integrity, src, workerIntegrity, workerSrc } from "virtual:shh-engine";
+import { integrity, piecesIntegrity, piecesSrc, src, workerIntegrity, workerSrc } from "virtual:shh-engine";
 import { declarerScriptBlob, scriptUrl } from "../app/trusted";
 import type { StartWorker } from "./argon2";
 
@@ -26,16 +26,20 @@ export function wasmBytes(): Promise<ArrayBuffer> {
   return verified(src, integrity);
 }
 
-// Adresse blob: du script vérifié, gardée pour la page (script public, sans secret).
-let script: Promise<string> | undefined;
+// Adresses blob: des scripts vérifiés, gardées pour la page (scripts publics, sans secret).
+const scripts = new Map<string, Promise<string>>();
 
-function workerScript(): Promise<string> {
-  if (!script) {
-    script = verified(workerSrc, workerIntegrity).then((b) => declarerScriptBlob(URL.createObjectURL(new Blob([b], { type: "text/javascript" }))));
-    script.catch(() => (script = undefined));
+function verifiedScript(url: string, sri: string): Promise<string> {
+  let p = scripts.get(url);
+  if (!p) {
+    p = verified(url, sri).then((b) => declarerScriptBlob(URL.createObjectURL(new Blob([b], { type: "text/javascript" }))));
+    scripts.set(url, p);
+    p.catch(() => scripts.delete(url));
   }
-  return script;
+  return p;
 }
+
+const workerScript = (): Promise<string> => verifiedScript(workerSrc, workerIntegrity);
 
 /**
  * A9 : script du Worker lu et vérifié d'avance (au chargement du moteur : premier fichier,
@@ -47,3 +51,10 @@ export function preloadWorker(): void {
 }
 
 export const startWorker: StartWorker = async () => new Worker(scriptUrl(await workerScript()));
+
+/**
+ * Worker de chiffrement des pièces du salon (salon/pieces.worker.ts, SM-1), un neuf par pièce :
+ * script assets/engine-pieces-EMPREINTE.js lu avec son empreinte au premier envoi, puis lancé
+ * depuis un Blob, comme celui d'Argon2id ; il reçoit le module compilé déjà vérifié.
+ */
+export const startPiecesWorker: StartWorker = async () => new Worker(scriptUrl(await verifiedScript(piecesSrc, piecesIntegrity)));

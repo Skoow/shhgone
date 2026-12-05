@@ -89,7 +89,8 @@ export function engineGlue(): Plugin {
  * vers src/engine/source.ts arrête le build (le .wasm y serait lu sans empreinte).
  * Production : le .wasm est écrit sous assets/engine-EMPREINTE.wasm, le script du Worker
  * d'Argon2id (argon2.worker.ts et la colle, construit à part en script classique) sous
- * assets/engine-kdf-EMPREINTE.js ; adresses et empreintes SHA-384 dans le module virtuel
+ * assets/engine-kdf-EMPREINTE.js, celui du chiffrement des pièces du salon (salon/pieces.worker.ts,
+ * SM-1) sous assets/engine-pieces-EMPREINTE.js ; adresses et empreintes SHA-384 dans le module virtuel
  * virtual:shh-engine, donc dans le script principal, jamais les octets du .wasm.
  * Démo : sa CSP (connect-src 'none') interdit de lire un fichier : le module virtuel contient
  * le .wasm en base64, couvert par l'empreinte de index.html ; aucun fichier émis.
@@ -110,22 +111,37 @@ export function engineWasm(base: string, demo: boolean): Plugin {
         code = `export const wasm = ${JSON.stringify(wasm.toString("base64"))};`;
         return;
       }
-      const out = await build({
-        configFile: false,
-        root: here,
-        logLevel: "warn",
-        plugins: [engineGlue()],
-        build: { write: false, sourcemap: false, lib: { entry: join(here, "src/engine/argon2.worker.ts"), name: "shhEngineKdf", formats: ["iife"], fileName: () => "kdf.js" } },
-      });
-      const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) => ("output" in o ? o.output : []));
-      const chunk = outputs.find((c) => c.type === "chunk");
-      if (!chunk || chunk.type !== "chunk" || outputs.length !== 1) throw new Error("shh-engine : build du Worker inattendu");
-      const worker = Buffer.from(chunk.code);
+      // Chaque Worker du moteur : construit à part en script classique (colle comprise), un seul fichier.
+      const script = async (entry: string, lib: string): Promise<Buffer> => {
+        const out = await build({
+          configFile: false,
+          root: here,
+          logLevel: "warn",
+          plugins: [engineGlue()],
+          build: { write: false, sourcemap: false, lib: { entry: join(here, entry), name: lib, formats: ["iife"], fileName: () => `${lib}.js` } },
+        });
+        const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) => ("output" in o ? o.output : []));
+        const chunk = outputs.find((c) => c.type === "chunk");
+        if (!chunk || chunk.type !== "chunk" || outputs.length !== 1) throw new Error("shh-engine : build du Worker inattendu");
+        return Buffer.from(chunk.code);
+      };
+      const worker = await script("src/engine/argon2.worker.ts", "shhEngineKdf");
+      // Chiffrement des pièces du salon (SM-1) : assets/engine-pieces-EMPREINTE.js, même règle.
+      const pieces = await script("src/salon/pieces.worker.ts", "shhEnginePieces");
       const wasmName = name("engine", wasm, "wasm");
       const workerName = name("engine-kdf", worker, "js");
+      const piecesName = name("engine-pieces", pieces, "js");
       this.emitFile({ type: "asset", fileName: wasmName, source: wasm });
       this.emitFile({ type: "asset", fileName: workerName, source: worker });
-      const meta = { src: base + wasmName, integrity: sha384(wasm), workerSrc: base + workerName, workerIntegrity: sha384(worker) };
+      this.emitFile({ type: "asset", fileName: piecesName, source: pieces });
+      const meta = {
+        src: base + wasmName,
+        integrity: sha384(wasm),
+        workerSrc: base + workerName,
+        workerIntegrity: sha384(worker),
+        piecesSrc: base + piecesName,
+        piecesIntegrity: sha384(pieces),
+      };
       code = Object.entries(meta)
         .map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};`)
         .join(" ");

@@ -8,7 +8,7 @@
 import init, * as wasm from "./pkg/shhdrop_wasm.js";
 import type { StartWorker } from "./argon2";
 import { createProvider, type WebCryptoProvider } from "./provider";
-import { preloadWorker, startWorker, wasmBytes } from "./source";
+import { preloadWorker, startPiecesWorker, startWorker, wasmBytes } from "./source";
 
 /** Fonctions et classes du moteur (engine/wasm/src/lib.rs). */
 export type Wasm = Omit<typeof wasm, "default" | "initSync">;
@@ -21,6 +21,8 @@ export type Engine = {
   module: WebAssembly.Module;
   /** Crée le Worker d'Argon2id (production) ; absent : calcul dans la page (démo, tests). */
   start?: StartWorker;
+  /** Crée le Worker de chiffrement d'une pièce du salon (production) ; absent : dans la page. */
+  startPieces?: StartWorker;
 };
 
 async function load(): Promise<Engine> {
@@ -30,7 +32,7 @@ async function load(): Promise<Engine> {
   preloadWorker();
   await init({ module_or_path: module });
   const { default: _init, initSync: _sync, ...exports } = wasm;
-  return { wasm: exports, provider: createProvider(), module, start: startWorker };
+  return { wasm: exports, provider: createProvider(), module, start: startWorker, startPieces: startPiecesWorker };
 }
 
 /**

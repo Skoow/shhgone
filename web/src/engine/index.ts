@@ -501,6 +501,15 @@ export async function elementSealer(blob: Blob, first: number, palier: Palier = 
 }
 
 /**
+ * Worker de chiffrement des pièces du salon (SM-1) : module compilé déjà vérifié et lanceur du
+ * Worker, ou null (développement, tests, démo : chiffrement dans la page).
+ */
+export async function travailleurPieces(): Promise<{ module: WebAssembly.Module; start: () => Promise<Worker> } | null> {
+  const e = await engine();
+  return e.startPieces ? { module: e.module, start: e.startPieces } : null;
+}
+
+/**
  * Nom du partage tel que le moteur l'écrit dans le manifeste et le relit : nettoyé
  * (blancs regroupés, commandes, inversions de sens et invisibles retirés, NFC), ou undefined s'il
  * ne reste rien ou s'il dépasse TITLE_MAX points de code.

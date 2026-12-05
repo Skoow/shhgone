@@ -26,5 +26,8 @@ export async function wasmBytes(): Promise<ArrayBuffer> {
 
 export const startWorker: StartWorker | undefined = undefined;
 
+/** Pas de Worker de chiffrement des pièces : chiffrement dans la page (salon/pieces.ts). */
+export const startPiecesWorker: StartWorker | undefined = undefined;
+
 /** Rien à précharger (Argon2id dans la page). */
 export function preloadWorker(): void {}
