@@ -145,7 +145,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
 
     // --- Rouvrir : mot de passe redemandé (jamais gardé), sans ouverture de plus ------------------
     await recus(p, shh.origin);
-    await cartes(p).filter({ hasText: `Photos ${r}` }).getByRole("link", { name: "Rouvrir", exact: true }).click();
+    await cartes(p).filter({ hasText: `Photos ${r}` }).getByRole("button", { name: "Rouvrir", exact: true }).click();
     await expect(titre(p, "Rouvrir ce partage")).toBeVisible({ timeout: 30_000 });
     await expect(pwField(p)).toBeVisible();
     await expect(pwField(p)).toHaveValue("");
@@ -154,7 +154,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await expect(contenu(p)).toBeVisible({ timeout: 30_000 });
     // Sans mot de passe : le bouton seul, sans champ.
     await recus(p, shh.origin);
-    await cartes(p).filter({ hasText: `Adresse ${r}` }).getByRole("link", { name: "Rouvrir", exact: true }).click();
+    await cartes(p).filter({ hasText: `Adresse ${r}` }).getByRole("button", { name: "Rouvrir", exact: true }).click();
     await expect(pwField(p)).toHaveCount(0);
     await bouton(p, "Rouvrir").click(); // retour (D42-22) : « Rouvrir », aucune ouverture de plus
     await expect(contenu(p)).toBeVisible({ timeout: 30_000 });
@@ -199,7 +199,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await q.goto(shh.origin + "/shares");
     await expect(q.locator("[data-shares-session]")).toBeVisible();
     await expect(q.locator("[data-vues]")).toHaveCount(0);
-    await expect(q.locator("main")).toContainText("Les partages envoyés depuis ce navigateur.");
+    await expect(q.locator("main")).toContainText("Les partages envoyés depuis cet onglet.");
     await expect(cartes(q)).toHaveCount(0);
     expect(await bases(q)).not.toContain("shhdrop-partages");
     expect(await q.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(0);

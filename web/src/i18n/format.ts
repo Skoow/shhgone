@@ -72,15 +72,17 @@ export function formatRate(bytesPerS: number, lang: Lang): string {
 }
 
 /**
- * Décompte vivant : « 23 h 50 min » à partir d'une heure (minutes arrondies vers
- * le haut), « 12 min 05 s » en dessous (à la seconde). Jamais négatif.
+ * Décompte vivant : « 23 h 50 min » à partir d'une heure (minutes arrondies vers le BAS, comme
+ * le temps restant de « Partages » et du suivi du partage, formatEcart : l'expéditeur et le
+ * destinataire lisent le même chiffre au même moment, PG-20 du 6 décembre), « 12 min 05 s » en
+ * dessous (à la seconde). Jamais négatif ; jamais « 0 » avant l'échéance (à la seconde sous 1 h).
  */
 export function formatCountdown(seconds: number, lang: Lang): string {
   const x = sp(lang);
   const sec = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0;
   const two = (v: number) => String(v).padStart(2, "0");
   if (sec >= 3600) {
-    const totalMin = Math.ceil(sec / 60);
+    const totalMin = Math.floor(sec / 60);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
     return m === 0 ? `${h}${x}h` : `${h}${x}h${x}${two(m)}${x}min`;
@@ -118,7 +120,7 @@ export function formatDayTime(epochMs: number, lang: Lang): string {
 
 /**
  * Écart d'horloge (Mes partages, Mes salons ; 3 décembre), arrondi vers le bas à la minute :
- * « 8 h 26 », « 45 min », « 2 j 3 h » ; « 8 h 26 min », « 45 min », « 2 d 3 h ». Sous une minute :
+ * « 8 h 26 min », « 45 min », « 2 j 3 h » ; « 8 h 06 min », « 45 min », « 2 d 3 h ». Sous une minute :
  * « moins d'une minute ». Les écrans l'entourent de « dans … » ou « il y a … ».
  */
 export function formatEcart(ms: number, lang: Lang): string {
@@ -130,7 +132,8 @@ export function formatEcart(ms: number, lang: Lang): string {
   const m = totalMin % 60;
   if (totalH < 24) {
     if (m === 0) return `${totalH}${x}h`;
-    return lang === "fr" ? `${totalH}${x}h${x}${String(m).padStart(2, "0")}` : `${totalH}${x}h${x}${m}${x}min`;
+    // Même forme que le décompte du destinataire (formatCountdown, PG-20) : « 12 h 06 min ».
+    return `${totalH}${x}h${x}${String(m).padStart(2, "0")}${x}min`;
   }
   const j = Math.floor(totalH / 24);
   const h = totalH % 24;

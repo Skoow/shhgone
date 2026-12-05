@@ -13,7 +13,7 @@ describe("titre de l'onglet", () => {
     expect(routeTitle("landing")).toBe("Shhgone · Partage et messagerie chiffrés de bout en bout");
     expect(routeTitle("ready")).toBe("Lien prêt · Shhgone");
     expect(routeTitle("open")).toBe("Ouvrir un partage · Shhgone");
-    expect(routeTitle("manage")).toBe("Gérer un partage · Shhgone");
+    expect(routeTitle("manage")).toBe("Suivi du partage · Shhgone");
     expect(routeTitle("notfound")).toBe("Page introuvable · Shhgone");
     expect(routeTitle("securite")).toBe("Sécurité et chiffrement · Shhgone");
     expect(routeTitle("confidentialite")).toBe("Confidentialité · Shhgone");

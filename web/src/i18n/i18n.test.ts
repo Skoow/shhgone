@@ -131,7 +131,10 @@ describe("dictionnaires", () => {
       "account.delete.confirm": "Confirmer la suppression de mon compte",
       "shares.title": "Partages",
       "rooms.title": "Salons",
-      "shares.sub": "Les partages envoyés depuis ce navigateur.",
+      // Décision n° 18 du 6 décembre : la liste sans compte est propre à l'onglet, et le texte le dit.
+      "shares.sub": "Les partages envoyés depuis cet onglet.",
+      "shares.history.confirm.one": `Retirer de la liste le seul partage terminé${N}? Ceux en cours restent.`,
+      "shares.gone.here": "Supprimé par vous.",
       "shares.sub.compte": "Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.",
       "shares.destroy": "Supprimer le partage",
       "shares.remove": "Retirer de la liste",
@@ -390,17 +393,17 @@ describe("décompte et échéance (deux lignes, date et heure exactes puis déco
     expect(formatEcart(59_999, "fr")).toBe("moins d'une minute");
     expect(formatEcart(-5, "en")).toBe("less than a minute");
     expect(formatEcart(45 * 60_000 + 59_000, "fr")).toBe(`45${f}min`);
-    expect(formatEcart((8 * 60 + 26) * 60_000, "fr")).toBe(`8${f}h${f}26`);
-    expect(formatEcart((8 * 60 + 6) * 60_000, "en")).toBe(`8${e}h${e}6${e}min`);
+    expect(formatEcart((8 * 60 + 26) * 60_000, "fr")).toBe(`8${f}h${f}26${f}min`);
+    expect(formatEcart((8 * 60 + 6) * 60_000, "en")).toBe(`8${e}h${e}06${e}min`);
     expect(formatEcart(3 * 3600_000, "fr")).toBe(`3${f}h`);
     expect(formatEcart((51 * 60 + 30) * 60_000, "fr")).toBe(`2${f}j${f}3${f}h`);
     expect(formatEcart(48 * 3600_000, "en")).toBe(`2${e}d`);
   });
-  it("formatCountdown : heures et minutes au-dessus d'une heure, minutes et secondes en dessous", async () => {
+  it("formatCountdown : heures et minutes (vers le bas) au-dessus d'une heure, minutes et secondes en dessous", async () => {
     const { formatCountdown } = await import("./format");
     const n = " ";
     expect(formatCountdown(23 * 3600 + 50 * 60, "fr")).toBe(`23${n}h${n}50${n}min`);
-    expect(formatCountdown(23 * 3600 + 49 * 60 + 1, "fr")).toBe(`23${n}h${n}50${n}min`); // arrondi vers le haut
+    expect(formatCountdown(23 * 3600 + 49 * 60 + 59, "fr")).toBe(`23${n}h${n}49${n}min`); // arrondi vers le bas, comme formatEcart (PG-20)
     expect(formatCountdown(2 * 3600 + 5 * 60, "fr")).toBe(`2${n}h${n}05${n}min`);
     expect(formatCountdown(24 * 3600, "fr")).toBe(`24${n}h`);
     expect(formatCountdown(3600, "fr")).toBe(`1${n}h`);

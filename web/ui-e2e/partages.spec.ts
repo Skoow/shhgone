@@ -115,7 +115,7 @@ const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("ta
 test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Salons à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les partages envoyés depuis ce navigateur.");
+  await expect(page.locator("main")).toContainText("Les partages envoyés depuis cet onglet.");
   // Sans compte, liste vide : la seule carte « Gardez vos partages », avec « Créer un compte » dedans (5 décembre).
   await expect(page.locator("[data-shares-session]")).toBeVisible();
   await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
@@ -182,7 +182,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   // Rechargement : la liste vient de l'onglet (D42-73 : sans compte, rien de durable).
   await page.reload();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
-  await expect(page.locator("[data-shares-session]")).toContainText("Cette liste s'efface quand vous fermez le navigateur.");
+  await expect(page.locator("[data-shares-session]")).toContainText("Cette liste ne vit que dans cet onglet\u202f: elle s'efface quand vous le fermez, et un autre onglet ne la voit pas.");
   expect(await bases(page)).not.toContain("shhdrop-partages");
   // Salons : seulement avec un compte ; sans compte, la page invite à se connecter.
   await page.goto(shh.origin + "/rooms");
