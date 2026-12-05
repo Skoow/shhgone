@@ -37,6 +37,14 @@ import (
 //
 // comptes (SHH_COMPTES=1) : les pages du compte (compteRoutes) répondent 200 aussi ; sans le
 // compte, 404 comme toute page inconnue.
+// Manifeste de l'application installable : type exact (campagne d'essais du 6 décembre,
+// MOBILE-21 ; sans lui, text/plain avec nosniff). La table de Go ne le connaît pas.
+func init() {
+	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
+		panic(err)
+	}
+}
+
 func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {

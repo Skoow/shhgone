@@ -1500,7 +1500,9 @@
     justify-content: space-between;
     gap: var(--sp-3);
     min-width: 0;
-    padding: 12px var(--marge) 10px;
+    /* Zones sûres à gauche et à droite (campagne d'essais du 6 décembre, MOBILE-6 : téléphone en
+       paysage, encoche sur un côté) ; sans encoche, env() vaut 0. */
+    padding: 12px max(var(--marge), env(safe-area-inset-right)) 10px max(var(--marge), env(safe-area-inset-left));
     background: var(--surface-1);
     box-shadow: 0 1px 0 var(--hair);
     z-index: 2;
@@ -1935,7 +1937,7 @@
     overflow-y: auto;
     display: grid;
     gap: var(--sp-2);
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
   }
   .hauts > :global(:first-child) {
     margin-top: var(--sp-2);
@@ -1994,8 +1996,9 @@
     /* Bas : la ligne « écrit… » (.ecrivent) suit le fil, sur sa place réservée (CONV-10). */
     padding: var(--sp-3) var(--marge) var(--sp-2);
     /* Grand écran : fil centré sur 62 rem au plus (lecture, comme une messagerie de bureau), au
-       lieu de bulles collées aux deux bords d'un écran de 1920 px (5 décembre). */
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
+       lieu de bulles collées aux deux bords d'un écran de 1920 px (5 décembre). Zones sûres :
+       MOBILE-6. */
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
     display: flex;
     flex-direction: column;
     /* Peu de messages : ils se posent en bas, contre la saisie, comme dans une messagerie. */
@@ -2639,7 +2642,7 @@
     display: grid;
     gap: var(--sp-2);
     padding: 10px var(--marge) max(12px, env(safe-area-inset-bottom));
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
     background: var(--surface-1);
     box-shadow: 0 -1px 0 var(--hair);
     z-index: 1;

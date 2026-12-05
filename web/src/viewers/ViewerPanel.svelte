@@ -276,7 +276,10 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+    /* Zones sûres sur les quatre bords, à toute largeur (campagne d'essais du 6 décembre,
+       MOBILE-5 : un téléphone en paysage dépasse 759 px ; encoche à gauche ou à droite).
+       Sans encoche, env() vaut 0 : marges inchangées. */
+    padding: var(--sp-2) max(var(--sp-2), env(safe-area-inset-right)) var(--sp-2) max(var(--sp-4), env(safe-area-inset-left));
     border-bottom: 1px solid var(--line);
     min-width: 0;
   }
@@ -367,7 +370,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) max(var(--sp-3), env(safe-area-inset-right)) max(var(--sp-2), env(safe-area-inset-bottom)) max(var(--sp-3), env(safe-area-inset-left));
     border-top: 1px solid var(--line);
   }
   .nav {
@@ -402,7 +405,7 @@
       padding-right: max(var(--sp-2), env(safe-area-inset-right));
     }
     .stage {
-      padding: var(--sp-2);
+      padding: var(--sp-2) max(var(--sp-2), env(safe-area-inset-right)) var(--sp-2) max(var(--sp-2), env(safe-area-inset-left));
     }
   }
   @media (forced-colors: active) {
