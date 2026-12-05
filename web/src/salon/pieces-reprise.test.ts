@@ -99,9 +99,11 @@ describe("envoi de pièce repris après un redémarrage du serveur", () => {
     expect(f.vus.filter((v) => v.endsWith("/resume"))).toHaveLength(1);
   });
 
-  it("refus explicite (413, 429) : relancé tel quel ; serveur absent trop longtemps : abandon après la patience", async () => {
+  it("refus explicite (413, 429 quota) : relancé tel quel ; serveur absent trop longtemps : abandon après la patience", async () => {
     const n: Net = { origin: "https://x.test", fetch: async () => new Response(JSON.stringify({ error: "too_large" }), { status: 413 }) };
     await expect(new EnvoiRepris(n, JETON, new Uint8Array(16), "t", pasDAttente).appel(async () => { throw new SalonError(413, "too_large"); })).rejects.toMatchObject({ status: 413 });
+    // Quota du jour (SM-5) : jamais attendu sur place.
+    await expect(new EnvoiRepris(n, JETON, new Uint8Array(16), "t", pasDAttente).appel(async () => { throw new SalonError(429, "quota", undefined, 3600); })).rejects.toMatchObject({ code: "quota" });
     let attendu = 0;
     const r = new EnvoiRepris(n, JETON, new Uint8Array(16), "t", async (ms) => void (attendu += ms));
     await expect(r.appel(async () => { throw new Error("reseau"); })).rejects.toThrow("reseau");

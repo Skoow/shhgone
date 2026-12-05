@@ -57,6 +57,9 @@ describe("salon/api", () => {
     expect(e).toMatchObject({ status: 403, code: "bad_password", attemptsLeft: 4 });
     const l = await meta(net(429, { error: "limit", retry_after_s: 30 }, { "Retry-After": "30" }).n, k32).catch((x) => x);
     expect(l).toMatchObject({ code: "limit", retryS: 30 });
+    // SM-12 : 409 budget avec la place restante ; nombre invalide ignoré.
+    expect(await meta(net(409, { error: "budget", reste: 314572800 }).n, k32).catch((x) => x)).toMatchObject({ status: 409, code: "budget", reste: 314572800 });
+    expect((await meta(net(409, { error: "budget", reste: -1 }).n, k32).catch((x) => x)).reste).toBeUndefined();
     const coupe: Net = { origin: "", fetch: async () => Promise.reject(new TypeError("x")) };
     await expect(meta(coupe, k32)).rejects.toThrow("reseau");
   });

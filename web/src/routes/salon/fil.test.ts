@@ -2,7 +2,7 @@
 // « Nouveaux messages » qui coupe la série, messages système qui la coupent aussi.
 import { describe, expect, it } from "vitest";
 import type { Bulle, Element, Systeme } from "../../salon/conversation";
-import { rangs, SERIE_MS, sorteJour } from "./fil";
+import { accusesAlbum, ALBUM_MS, albumsDe, rangs, SERIE_MS, sorteJour } from "./fil";
 
 const H = new Date(2026, 10, 25, 21, 0).getTime();
 const MIN = 60_000;
@@ -77,5 +77,41 @@ describe("fil.ts : sorteJour", () => {
     expect(sorteJour(H - 24 * 60 * MIN, H)).toBe("yesterday");
     expect(sorteJour(H - 3 * 24 * 60 * MIN, H)).toBe("date");
     expect(sorteJour(new Date(2025, 0, 3).getTime(), H)).toBe("annee");
+  });
+});
+
+describe("fil.ts : albums (SM-9, SM-10)", () => {
+  const photo = (siege: number, ms: number, x: Partial<Bulle> = {}) => b(siege, ms, { texte: "", piece: { nom: "p.jpg", mime: "image/jpeg", taille: 10, sorte: "image", dureeMs: null, ref: null, progres: null }, ...x });
+  const tout = () => true;
+
+  it("fenêtre comptée depuis la PREMIÈRE photo : des envois espacés de 50 s ne s'enchaînent plus sans fin", () => {
+    const p = [photo(1, H), photo(1, H + 50_000), photo(1, H + 100_000), photo(1, H + 150_000)];
+    const a = albumsDe(p, tout);
+    expect([...a.entries()]).toEqual([
+      [p[0]!.cle, "debut"],
+      [p[1]!.cle, "next"],
+      [p[2]!.cle, "debut"],
+      [p[3]!.cle, "next"],
+    ]);
+    expect(albumsDe([photo(1, H), photo(1, H + ALBUM_MS + 1)], tout).size).toBe(0);
+  });
+
+  it("photo que la page n'affiche pas (trop lourde, format inconnu) : hors album, elle le coupe", () => {
+    const p = [photo(1, H), photo(1, H + 1000), photo(1, H + 2000), photo(1, H + 3000)];
+    const a = albumsDe(p, (x) => x.cle !== p[1]!.cle);
+    expect(a.has(p[1]!.cle)).toBe(false);
+    expect(a.get(p[2]!.cle)).toBe("debut");
+    expect(a.has(p[0]!.cle)).toBe(false); // seule avant la coupure : pas d'album
+  });
+
+  it("autre auteur ou pièce retirée : hors album", () => {
+    const a = albumsDe([photo(1, H), photo(2, H + 1000), photo(2, H + 2000, { retire: true })], tout);
+    expect(a.size).toBe(0);
+  });
+
+  it("accusés d'album : participants distincts, sur les lecteurs attendus", () => {
+    const x = photo(0, H, { attendus: [1, 2, 3], ouverts: [1], telecharges: [2] });
+    const y = photo(0, H, { attendus: [1, 2, 3], ouverts: [1, 3], telecharges: [] });
+    expect(accusesAlbum([x, y])).toEqual({ ouverts: 2, telecharges: 1, total: 3 });
   });
 });

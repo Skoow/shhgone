@@ -1,8 +1,11 @@
 <script lang="ts">
   // « Fichiers » du salon (v3 §14.6) : tous les fichiers, photos, vidéos, documents et vocaux
   // échangés, du plus récent au plus ancien, filtrés par type et par membre ; pour soi,
-  // « Nouveau » tant qu'on ne l'a ni ouvert ni enregistré. Tout est calculé sur l'appareil à
-  // partir des messages reçus : le serveur n'apprend rien de plus. Vide au renouvellement et à la fin.
+  // « Nouveau » tant qu'on ne l'a ni ouvert (visionneuse) ni enregistré. Tout est calculé sur
+  // l'appareil à partir des messages reçus : le serveur n'apprend rien de plus. Vide au
+  // renouvellement et à la fin. Campagne d'essais (SM-22) : nos pièces jamais envoyées n'y sont
+  // pas ; photos et vidéos en grille, toucher une photo l'ouvre dans la visionneuse ; filtres sur
+  // une ligne qui défile. Noms trop longs coupés au milieu, extension gardée (SM-16).
   import { t, getLang, type Key } from "../../i18n/i18n.svelte";
   import { formatBytes, formatClock } from "../../i18n/format";
   import * as S from "../../salon/salon.svelte";
@@ -10,6 +13,8 @@
   import Segmented from "../../ui/Segmented.svelte";
   import Button from "../../ui/Button.svelte";
   import { SvelteSet } from "svelte/reactivity";
+  import { midSplitName } from "../../ui/midname";
+  import { ouvrirVisionneuse } from "../../salon/visionneuse.svelte";
 
   let { onvoir }: { onvoir: (cle: string) => void } = $props();
   const vue = S.vue;
@@ -38,7 +43,8 @@
   const liste = $derived.by(() => {
     void vue.rev;
     return conv.elements
-      .filter((e): e is Bulle => e.k === "bulle" && e.piece !== null && !e.retire)
+      // Jamais envoyées (échec, « Réessayer » dans la conversation) : pas dans « Fichiers ».
+      .filter((e): e is Bulle => e.k === "bulle" && e.piece !== null && !e.retire && e.etat !== "echec")
       .filter((b) => (filtre === "tout" || b.piece!.sorte === filtre) && (membre === -1 || b.siege === membre))
       .map((b) => ({ ...b }))
       .reverse();
@@ -53,8 +59,8 @@
 </script>
 
 <div class="fichiers">
-  <Segmented label={t("salon.files.type")} options={filtres} bind:value={filtre} columns={3} />
-  <Segmented label={t("salon.files.membre")} options={membres} bind:value={membre} columns={2} />
+  <div class="filtres"><Segmented label={t("salon.files.type")} options={filtres} bind:value={filtre} /></div>
+  <div class="filtres"><Segmented label={t("salon.files.membre")} options={membres} bind:value={membre} /></div>
   {#if liste.length === 0}
     <p class="vide">{t("salon.files.vide")}</p>
   {:else}
@@ -66,13 +72,31 @@
       <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={telecharger}>{t("salon.files.zip", { n: choix.size })}</Button>
     </div>
     {#if message}<p class="vide" role="status">{message}</p>{/if}
+    {#if filtre === "image" || filtre === "video"}
+      <!-- Photos et vidéos en grille (v3 §14.6) : toucher une photo l'ouvre dans la visionneuse. -->
+      <ul class="grille">
+        {#each liste as b (b.cle)}
+          {@const u = S.pieces.urls[b.cle]}
+          <li>
+            <input type="checkbox" class="coche case" checked={choix.has(b.cle)} aria-label={t("salon.files.choisir", { nom: nomFichier(b) })} onchange={(e) => (e.currentTarget.checked ? choix.add(b.cle) : choix.delete(b.cle))} />
+            {#if b.piece!.sorte === "image" && u}
+              <button type="button" class="tuile" aria-label={t("salon.vis.ouvrir", { nom: nomFichier(b) })} onclick={() => ouvrirVisionneuse(b.cle)}><img src={u} alt="" /></button>
+            {:else}
+              <button type="button" class="tuile vide-t" aria-label={t("salon.files.voir.nom", { nom: nomFichier(b) })} onclick={() => onvoir(b.cle)}><bdi>{nomFichier(b)}</bdi></button>
+            {/if}
+            {#if !b.moi && !S.fichiersOuverts.has(b.cle)}<strong class="neuf">{t("salon.files.nouveau")}</strong>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}
     <ul class="liste">
       {#each liste as b (b.cle)}
+        {@const c = midSplitName(nomFichier(b))}
         <li>
           <input type="checkbox" class="coche" checked={choix.has(b.cle)} aria-label={t("salon.files.choisir", { nom: nomFichier(b) })} onchange={(e) => (e.currentTarget.checked ? choix.add(b.cle) : choix.delete(b.cle))} />
-          {#if b.piece!.sorte === "image" && S.pieces.urls[b.cle]}<img src={S.pieces.urls[b.cle]} alt="" class="vign" />{/if}
+          {#if b.piece!.sorte === "image" && S.pieces.urls[b.cle]}<button type="button" class="vign-b" aria-label={t("salon.vis.ouvrir", { nom: nomFichier(b) })} onclick={() => ouvrirVisionneuse(b.cle)}><img src={S.pieces.urls[b.cle]} alt="" class="vign" /></button>{/if}
           <div class="info">
-            <bdi class="n">{nomFichier(b)}</bdi>
+            <bdi class="n" title={nomFichier(b)}><span class="tete">{c.head}</span><span class="queue">{c.tail}</span></bdi>
             <span class="m">{auteur(b)} · {formatClock(b.heureMs, lang)} · {formatBytes(b.piece!.taille, lang)}{#if !b.moi && !S.fichiersOuverts.has(b.cle)} · <strong>{t("salon.files.nouveau")}</strong>{/if}</span>
           </div>
           <div class="acts">
@@ -82,6 +106,7 @@
         </li>
       {/each}
     </ul>
+    {/if}
   {/if}
 </div>
 
@@ -100,7 +125,7 @@
     display: grid;
     gap: var(--sp-3);
   }
-  li {
+  .liste li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -128,8 +153,88 @@
     flex: 1;
   }
   .n {
+    display: flex;
+    min-width: 0;
     font-weight: 560;
+    white-space: nowrap;
+  }
+  .n .tete {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .n .queue {
+    flex: none;
+    white-space: pre;
+  }
+  /* Filtres sur une ligne qui défile (SM-22). */
+  .filtres {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .filtres :global(.seg) {
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
+  }
+  .filtres :global(.opt) {
+    flex: 1 0 auto;
+  }
+  .grille {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 4px;
+  }
+  .grille li {
+    position: relative;
+    display: block;
+  }
+  .tuile {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-3);
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .tuile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .vide-t {
+    padding: var(--sp-2);
+    font-size: 0.75rem;
     overflow-wrap: anywhere;
+  }
+  .case {
+    position: absolute;
+    inset: 4px auto auto 4px;
+    z-index: 1;
+  }
+  .neuf {
+    position: absolute;
+    inset: auto 4px 4px auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgb(5 7 10 / 0.6);
+    color: #fff;
+    font-size: 0.75rem;
+  }
+  .vign-b {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
   }
   .m {
     color: var(--text-2);

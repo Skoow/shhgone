@@ -280,9 +280,21 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     const dl = await telechargement;
     expect(dl.suggestedFilename()).toBe(nomDoc);
     expect(readFileSync((await dl.path())!, "utf8")).toBe(contenuDoc);
-    // Accusés de pièce (v3 §14.2) chez l'expéditrice : document « Téléchargé », photo « Ouvert ».
+    // Accusés de pièce (v3 §14.2) chez l'expéditrice : document « Téléchargé ». Photo « Ouvert »
+    // seulement quand B l'ouvre dans la visionneuse (décision du propriétaire du 6 décembre,
+    // campagne d'essais, n° 26) : la voir dans le fil ne suffit plus.
     await expect(fil(page).locator("li").filter({ hasText: nomDoc }).locator(".accuses")).toHaveText("Téléchargé", { timeout: 30_000 });
-    await expect(fil(page).locator("li").filter({ hasText: `photo-${r}.jpg` }).locator(".accuses")).toHaveText("Ouvert", { timeout: 30_000 });
+    const accusePhoto = fil(page).locator("li").filter({ hasText: `photo-${r}.jpg` }).locator(".accuses");
+    await expect(accusePhoto).not.toHaveText("Ouvert");
+    await fil(pageB).getByRole("button", { name: `Ouvrir photo-${r}.jpg dans la visionneuse` }).click();
+    const vis = pageB.locator("[data-visionneuse]");
+    await expect(vis).toBeVisible();
+    await expect(vis.locator("img")).toBeVisible({ timeout: 30_000 });
+    await expect(vis.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+    await vis.getByRole("button", { name: "Agrandir" }).click();
+    await vis.getByRole("button", { name: "Fermer" }).click();
+    await expect(vis).toBeHidden();
+    await expect(accusePhoto).toHaveText("Ouvert", { timeout: 30_000 });
     // Texte trop long (§39.5) : refusé, proposé en fichier « message.txt », reçu chez A.
     const long = `Très long ${r} `.repeat(150);
     await saisie(pageB).fill(long);

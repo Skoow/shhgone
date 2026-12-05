@@ -1,28 +1,39 @@
 <script lang="ts">
   import { retrouverDuree } from "../../viewers/duree";
   // Pièce d'un message (spec §39.5, v3 §4.4) : image et vocal de 16 Mo au plus
-  // affichés d'office, vidéo au clic, tout fichier « Enregistrer » (octets bruts, nom nettoyé par
-  // le moteur). Jamais de SVG ni de type hors liste dans la page ; adresses blob: révoquées à
-  // l'effacement, au retrait et à la fin du salon (salon.svelte.ts).
+  // affichés d'office, photo de 16 à 50 Mo sur demande (« Afficher la photo », SM-11), vidéo au
+  // clic, tout fichier « Enregistrer » (octets bruts, nom nettoyé par le moteur). Une photo
+  // touchée s'ouvre dans la visionneuse (décision du propriétaire du 6 décembre, n° 26). Jamais de
+  // SVG ni de type hors liste dans la page ; adresses blob: révoquées à l'effacement, au retrait
+  // et à la fin du salon (salon.svelte.ts). Nos pièces en cours d'envoi disent leur étape
+  // (en attente, chiffrement, envoi n %, reprise dans N s) et proposent « Annuler » ; en échec,
+  // « Réessayer » et « Retirer » (campagne d'essais : SM-2, SM-4, SM-6, SM-8).
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatBytes, formatDuration } from "../../i18n/format";
   import * as S from "../../salon/salon.svelte";
-  import { AFFICHE_MAX } from "../../salon/pieces";
+  import { AFFICHE_MAX, PHOTO_MAX } from "../../salon/pieces";
+  import { ralentiRestant, typeAffichage } from "../../salon/affichage";
+  import { SANS_NOUVEL_ESSAI } from "../../salon/envois.svelte";
+  import { ouvrirVisionneuse } from "../../salon/visionneuse.svelte";
   import type { Bulle } from "../../salon/conversation";
+  import { midSplitName } from "../../ui/midname";
   import Button from "../../ui/Button.svelte";
-  import { FileArchive, FileText } from "../../ui/Icon";
+  import { FileArchive, FileText, Film, Image } from "../../ui/Icon";
 
-  let { b }: { b: Bulle } = $props();
+  /** `album` : case d'un album (les accusés sont regroupés sous la grille, Conversation.svelte). */
+  let { b, album = false }: { b: Bulle; album?: boolean } = $props();
   const p = $derived(b.piece!);
   const url = $derived(S.pieces.urls[b.cle]);
   const erreur = $derived(S.pieces.erreurs[b.cle]);
   const lang = $derived(getLang());
   const auto = $derived((p.sorte === "image" || p.sorte === "vocal") && p.taille <= AFFICHE_MAX);
+  // Photo de 16 à 50 Mo reçue : affichée sur demande seulement (SM-11).
+  const surDemande = $derived(p.sorte === "image" && !url && !erreur && !!p.ref && p.taille > AFFICHE_MAX && p.taille <= PHOTO_MAX && typeAffichage("image", p.mime) !== null);
   // Photo ou vidéo affichée : nom et taille en une ligne discrète sous la vignette, « Enregistrer » au bout.
   const media = $derived(!!url && (p.sorte === "image" || p.sorte === "video"));
-  // Fichier (ni photo, ni vidéo, ni vocal affichés) : une ligne comme dans une messagerie,
+  // Fichier (ou photo, vidéo, vocal non affichés) : une ligne comme dans une messagerie,
   // icône, nom et taille, « Enregistrer » au bout.
-  const fichier = $derived(p.sorte === "fichier");
+  const fichier = $derived(!media && p.sorte !== "vocal");
   const archive = $derived(/zip|x-7z|x-rar|x-tar|gzip/.test(p.mime));
   let nom = $derived.by(() => {
     try {
@@ -31,6 +42,8 @@
       return t("salon.piece.sans.nom");
     }
   });
+  // Nom trop long : coupé au milieu, extension gardée (SM-16) ; nom complet en title.
+  const coupe = $derived(midSplitName(nom));
   $effect(() => {
     if (auto && p.ref && !url) void S.afficherPiece(b);
   });
@@ -40,11 +53,28 @@
   $effect(() => {
     if (audio) audio.playbackRate = vitesse;
   });
+
+  // Nos envois (file d'envoi, envois.svelte.ts) : étape, compte à rebours d'une reprise.
+  const etat = $derived(b.moi ? S.envois.etats.get(b.cle) : undefined);
+  let maintenant = $state(Date.now());
+  $effect(() => {
+    if (etat?.k !== "pause") return;
+    maintenant = Date.now();
+    const id = setInterval(() => (maintenant = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const reprise = $derived(etat?.k === "pause" ? ralentiRestant(etat.jusqua, maintenant) : null);
+  const pct = $derived(Math.round((p.progres ?? 0) * 100));
+  const lecture = $derived(S.pieces.avancement[b.cle]);
+  const occupe = $derived(S.pieces.lecture[b.cle] === true);
 </script>
 
 <div class={["piece", { media, fichier }]}>
   {#if url && p.sorte === "image"}
-    <img src={url} alt={nom} class="img" onload={() => S.estVu(b) && S.accuserPiece(b, "piece_ouverte")} />
+    <!-- Toucher la photo l'ouvre dans la visionneuse ; « Ouvert » n'est envoyé qu'alors (n° 26). -->
+    <button type="button" class="ouvrir" aria-label={t("salon.vis.ouvrir", { nom })} onclick={() => ouvrirVisionneuse(b.cle)}>
+      <img src={url} alt={nom} class="img" onerror={() => S.imageIllisible(b)} />
+    </button>
   {:else if url && p.sorte === "vocal"}
     <div class="vocal">
       <audio bind:this={audio} src={url} controls preload="metadata" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></audio>
@@ -62,34 +92,54 @@
     <div class="legende">
       <p class="lg"><bdi class="nom" title={nom}>{nom}</bdi><span class="sep" aria-hidden="true">·</span><span class="taille">{formatBytes(p.taille, lang)}{#if p.dureeMs} · {formatDuration(p.dureeMs / 1000, lang, { precise: true })}{/if}</span></p>
       {#if p.ref || b.moi}
-        <Button variant="ghost" dense busy={S.pieces.lecture[b.cle] === true} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
+        <Button variant="ghost" dense busy={occupe} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
       {/if}
     </div>
   {:else}
-    {#if fichier}<span class="ficone" aria-hidden="true">{#if archive}<FileArchive size={20} />{:else}<FileText size={20} />{/if}</span>{/if}
+    {#if fichier}<span class="ficone" aria-hidden="true">{#if p.sorte === "image"}<Image size={20} />{:else if p.sorte === "video"}<Film size={20} />{:else if archive}<FileArchive size={20} />{:else}<FileText size={20} />{/if}</span>{/if}
     <p class="fic">
-      <bdi class="nom">{nom}</bdi>
+      <bdi class="nom" title={nom}><span class="tete">{coupe.head}</span><span class="queue">{coupe.tail}</span></bdi>
       <span class="taille">{formatBytes(p.taille, lang)}{#if p.dureeMs} · {formatDuration(p.dureeMs / 1000, lang, { precise: true })}{/if}</span>
     </p>
   {/if}
-  {#if b.moi && (b.ouverts.length > 0 || b.telecharges.length > 0)}
+  {#if b.moi && !album && (b.ouverts.length > 0 || b.telecharges.length > 0)}
     <!-- Accusés de nos pièces (v3 §14.2) : « Ouvert », « Téléchargé » (dans un groupe : par N / M). -->
     <p class="accuses">
       {#if b.ouverts.length > 0}<span>{b.attendus.length > 1 ? t("salon.piece.ouvert.par", { n: b.ouverts.length, total: b.attendus.length }) : t("salon.piece.ouvert")}</span>{/if}
       {#if b.telecharges.length > 0}<span>{b.attendus.length > 1 ? t("salon.piece.telecharge.par", { n: b.telecharges.length, total: b.attendus.length }) : t("salon.piece.telecharge")}</span>{/if}
     </p>
   {/if}
-  {#if p.progres !== null && b.moi}
-    <progress max="1" value={p.progres} aria-label={t("salon.piece.envoi", { nom })}></progress>
+  {#if b.moi && etat && etat.k !== "echec"}
+    <!-- Étape de notre envoi (SM-2, SM-6, SM-8) : barre indéterminée tant que rien n'est parti. -->
+    <div class="envoi" role="status">
+      <progress max="1" value={etat.k === "envoi" && p.progres ? p.progres : undefined} aria-label={t("salon.piece.envoi", { nom })}></progress>
+      <p class="etape">
+        {#if etat.k === "attente"}{t("salon.piece.attente")}
+        {:else if etat.k === "chiffrement"}{t("salon.piece.chiffrement")}
+        {:else if etat.k === "pause" && reprise !== null}{t("salon.room.ralenti", { duree: formatDuration(reprise, lang, { precise: true }) })}
+        {:else}{t("salon.piece.envoi.pct", { n: pct })}{/if}
+      </p>
+      <Button variant="ghost" dense onpress={() => S.annulerPiece(b)}>{t("salon.piece.annuler.envoi")}</Button>
+    </div>
+  {:else if b.moi && etat?.k === "echec"}
+    <!-- Échec (SM-4) : le même fichier, sans le rechoisir ; ou la bulle part. -->
+    <div class="acts">
+      {#if !SANS_NOUVEL_ESSAI.has(etat.code)}<Button variant="secondary" dense onpress={() => S.reessayerPiece(b)}>{t("salon.piece.reessayer")}</Button>{/if}
+      <Button variant="ghost" dense onpress={() => S.annulerPiece(b)}>{t("salon.piece.retirer")}</Button>
+    </div>
   {/if}
-  {#if erreur}<p class="err" role="status">{t(`salon.piece.err.${erreur === "indisponible" || erreur === "sortie" || erreur === "relu" || erreur === "apercu" ? erreur : "lecture"}`)}</p>{/if}
+  {#if erreur}<p class="err" role="status">{t(`salon.piece.err.${erreur === "indisponible" || erreur === "sortie" || erreur === "relu" || erreur === "apercu" || erreur === "format" ? erreur : "lecture"}`)}</p>{/if}
   {#if !media}
     <div class="acts">
+      {#if surDemande}
+        <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b, true)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.afficher")}</Button>
+      {/if}
       {#if p.sorte === "video" && !url && p.ref}
-        <Button variant="secondary" dense busy={S.pieces.lecture[b.cle] === true} onpress={() => S.afficherPiece(b)}>{t("salon.piece.lire")}</Button>
+        <!-- Lecture d'une vidéo : avancement en pourcentage (SM-15). -->
+        <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.lire")}</Button>
       {/if}
       {#if p.ref || b.moi}
-        <Button variant="ghost" dense busy={S.pieces.lecture[b.cle] === true} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
+        <Button variant="ghost" dense busy={occupe} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
       {/if}
     </div>
   {/if}
@@ -99,6 +149,7 @@
   .accuses {
     margin: 0;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-2);
     color: var(--text-2);
     font-size: 0.8125rem;
@@ -107,6 +158,19 @@
     display: grid;
     gap: var(--sp-1);
     min-width: 0;
+  }
+  .ouvrir {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    border-radius: 10px;
+    max-width: 100%;
+  }
+  .ouvrir:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .img {
     display: block;
@@ -143,10 +207,27 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+    min-width: 0;
   }
   .nom {
     font-weight: 560;
     overflow-wrap: anywhere;
+  }
+  /* Nom coupé au milieu (SM-16) : la tête s'efface en « … », la fin et l'extension restent. */
+  .fic .nom {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .fic .tete {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fic .queue {
+    flex: none;
+    white-space: pre;
   }
   .taille {
     color: var(--text-2);
@@ -170,12 +251,8 @@
     grid-row: 1;
     display: grid;
     gap: 0;
-    min-width: 7em;
   }
-  .fichier .nom {
-    overflow-wrap: break-word;
-  }
-  .fichier > .acts {
+  .fichier > .acts:last-child {
     grid-column: 3;
     grid-row: 1;
   }
@@ -188,6 +265,24 @@
     background: rgb(var(--fg-rgb) / 0.06);
     color: var(--text-2);
   }
+  .envoi {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--sp-2);
+    min-width: 0;
+  }
+  .envoi progress {
+    flex: 1 0 100%;
+  }
+  .etape {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--text-2);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
   progress {
     width: 100%;
     accent-color: var(--accent);
@@ -196,6 +291,7 @@
     margin: 0;
     color: var(--warn);
     font-size: 0.8125rem;
+    overflow-wrap: anywhere;
   }
   .acts {
     display: flex;

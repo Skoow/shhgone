@@ -16,8 +16,10 @@ import { Appel } from "./appel";
 import { offresAppel, relaisAppel } from "./appel-offre";
 import { signalAppel, sonnerieAppel } from "./sons";
 import { jetonAppel } from "../paiement/appel";
-import { AFFICHE_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
-import { IMAGES_SURES, typeAffichage } from "./affichage";
+import { AFFICHE_MAX, PHOTO_MAX, PIECE_MAX, causeLecture, envoyerPiece, lectureDefinitive, lirePiece } from "./pieces";
+import { sorteDe, typeAffichage } from "./affichage";
+import { FileEnvois, voieDe } from "./envois.svelte";
+import { fermerVisionneuse } from "./visionneuse.svelte";
 import { previewable } from "../media/dimensions";
 import { stripMetadata } from "../media/strip";
 import { clickDownload, REVOKE_AFTER_MS } from "../viewers/save";
@@ -1138,7 +1140,18 @@ export const fichiersOuverts = new SvelteSet<string>();
 /** Avatars masqués pour soi (v3 §7.2 : une photo peut être choquante), en mémoire seulement. */
 export const masques = new SvelteSet<number>();
 /** Adresses blob: des pièces affichées (clé de la bulle → URL), révoquées à l'effacement. */
-export const pieces = $state({ urls: {} as Record<string, string>, erreurs: {} as Record<string, string>, lecture: {} as Record<string, true>, aConfirmer: [] as File[], avertissement: "" });
+export const pieces = $state({
+  urls: {} as Record<string, string>,
+  erreurs: {} as Record<string, string>,
+  lecture: {} as Record<string, true>,
+  /** Lecture en cours d'une grosse pièce (vidéo, photo de plus de 16 Mo) : fraction déchiffrée (SM-15). */
+  avancement: {} as Record<string, number>,
+  aConfirmer: [] as File[],
+  /** Envoyés de la même sélection pendant que `aConfirmer` attend une réponse (SM-18). */
+  partis: 0,
+  /** Noms (nettoyés) des fichiers refusés pour leur taille, sans envoi (SM-23). */
+  tropGros: [] as string[],
+});
 /**
  * Pièces déjà en clair en mémoire (clé de bulle) : nos fichiers d'origine et chaque pièce lue
  * (affichée ou enregistrée). « Enregistrer » et « Télécharger (N) » s'en servent sans relire le
@@ -1155,7 +1168,9 @@ function lire(x: Session, b: Bulle, max: number): Promise<Blob> {
   if (deja) return Promise.resolve(deja);
   const enCours = lectures.get(b.cle);
   if (enCours) return enCours;
-  const l: Promise<Blob> = lirePiece(net(), x.client!.jeton, b.piece!.ref!, max)
+  // Avancement montré pour les grosses pièces seulement (« Lecture… 34 % », SM-15).
+  const suivre = b.piece!.taille > AFFICHE_MAX ? (f: number) => void (pieces.avancement[b.cle] = Math.floor(f * 100)) : undefined;
+  const l: Promise<Blob> = lirePiece(net(), x.client!.jeton, b.piece!.ref!, max, suivre)
     .then((blob) => {
       // Pièce retirée ou effacée pendant la lecture (liberer) : rien n'est gardé.
       if (s === x && lectures.get(b.cle) === l) {
@@ -1165,6 +1180,7 @@ function lire(x: Session, b: Bulle, max: number): Promise<Blob> {
       return blob;
     })
     .finally(() => {
+      delete pieces.avancement[b.cle];
       if (lectures.get(b.cle) !== l) return;
       lectures.delete(b.cle);
       delete pieces.lecture[b.cle];
@@ -1174,7 +1190,23 @@ function lire(x: Session, b: Bulle, max: number): Promise<Blob> {
   return l;
 }
 let pieceLocale = 0;
-let fileDesEnvois: Promise<void> = Promise.resolve();
+
+/** Code d'échec d'un envoi de pièce, pour la bulle (Conversation.svelte, `echec`). */
+export function codeEchecPiece(e: unknown): string {
+  if (e instanceof api.SalonError) {
+    if (e.code === "limit") return `limite:${e.retryS ?? 0}`;
+    if (e.code === "quota") return "quota";
+    if (e.code === "budget" && e.reste !== undefined) return `budget:${e.reste}`;
+    return e.code;
+  }
+  return e instanceof Error ? e.message : "erreur";
+}
+
+/**
+ * File d'envoi de nos pièces (envois.svelte.ts) : deux voies (petites, grosses), attente des
+ * refus temporaires, « Réessayer », « Annuler » (SM-3, SM-4, SM-6, SM-8).
+ */
+export const envois = new FileEnvois(codeEchecPiece);
 
 const MIME = /^[a-z]+\/[a-z0-9][a-z0-9.+-]{0,80}$/;
 
@@ -1185,21 +1217,21 @@ function liberer(cle: string): void {
   originaux.delete(cle);
   lectures.delete(cle);
   delete pieces.lecture[cle];
+  delete pieces.avancement[cle];
 }
 function oublierPieces(): void {
+  envois.vider();
+  fermerVisionneuse();
   for (const k of Object.keys(pieces.urls)) liberer(k);
   originaux.clear();
   lectures.clear();
   pieces.lecture = {};
+  pieces.avancement = {};
   accusesPiece.clear();
   pieces.aConfirmer = [];
+  pieces.partis = 0;
+  pieces.tropGros = [];
   pieces.erreurs = {};
-}
-
-function sorteDe(mime: string): PieceInfo["sorte"] {
-  if (IMAGES_SURES.has(mime)) return "image";
-  if (mime.startsWith("video/")) return "video";
-  return "fichier";
 }
 
 /**
@@ -1210,18 +1242,20 @@ function sorteDe(mime: string): PieceInfo["sorte"] {
 export async function envoyerFichiers(fichiers: File[], telQuel = false): Promise<void> {
   const x = s;
   if (!x?.client || !x.conv) return;
-  pieces.avertissement = "";
+  if (!telQuel) pieces.tropGros = [];
+  let envoyes = 0;
   for (const f of fichiers) {
-    if (f.size > PIECE_MAX) {
-      pieces.avertissement = "trop_gros";
-      continue;
-    }
     const mime = MIME.test(f.type) ? f.type : "application/octet-stream";
     let nom: string;
     try {
       nom = x.eng.nettoyerNom(f.name) || "fichier";
     } catch {
       nom = "fichier";
+    }
+    if (f.size > PIECE_MAX) {
+      // Refusé sans envoi ; nommé sous la saisie (SM-23).
+      pieces.tropGros = [...pieces.tropGros, nom];
+      continue;
     }
     let donnees: Blob = f;
     if (!telQuel) {
@@ -1232,15 +1266,52 @@ export async function envoyerFichiers(fichiers: File[], telQuel = false): Promis
         continue;
       }
     }
-    envoyerBlob(x, donnees, { nom, mime, sorte: sorteDe(mime), dureeMs: null, vocal: false });
+    const dureeMs = sorteDe(mime) === "video" ? await dureeVideo(donnees, mime) : null;
+    envoyerBlob(x, donnees, { nom, mime, sorte: sorteDe(mime), dureeMs, vocal: false });
+    envoyes++;
   }
+  // Le bandeau « Envoyer tels quels » dit que les autres fichiers de la sélection sont partis (SM-18).
+  if (!telQuel) pieces.partis = envoyes;
 }
 
-/** « Envoyer tel quel » des fichiers qui n'ont pas pu être nettoyés ; ou abandon. */
+/**
+ * Durée d'une vidéo envoyée, lue sur l'appareil de l'expéditeur dans les métadonnées du fichier
+ * (élément <video> détaché, jamais affiché), pour l'annoncer avant la lecture (SM-15) ; null si
+ * le navigateur ne la donne pas en 3 s. Rien de plus n'est envoyé : `duree_ms` existe déjà dans
+ * le message `piece` (chiffré).
+ */
+function dureeVideo(b: Blob, mime: string): Promise<number | null> {
+  const type = typeAffichage("video", mime);
+  if (typeof document === "undefined" || !type) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const v = document.createElement("video");
+    const url = URL.createObjectURL(new Blob([b], { type }));
+    const fin = (d: number | null) => {
+      clearTimeout(minuteur);
+      v.removeAttribute("src");
+      v.load();
+      URL.revokeObjectURL(url);
+      ok(d);
+    };
+    const minuteur = setTimeout(() => fin(null), 3000);
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () => fin(Number.isFinite(v.duration) && v.duration > 0 && v.duration < 86_400 ? Math.round(v.duration * 1000) : null);
+    v.onerror = () => fin(null);
+    v.src = url;
+  });
+}
+
+/** « Envoyer tels quels » des fichiers qui n'ont pas pu être nettoyés ; ou abandon. */
 export function confirmerTelQuel(oui: boolean): void {
   const f = pieces.aConfirmer;
   pieces.aConfirmer = [];
+  pieces.partis = 0;
   if (oui) void envoyerFichiers(f, true);
+}
+/** Ferme la ligne « trop lourd » sous la saisie (SM-23). */
+export function fermerTropGros(): void {
+  pieces.tropGros = [];
 }
 
 /** Vocal enregistré ici (enregistreur du site, métadonnées déjà retirées). */
@@ -1257,38 +1328,97 @@ function envoyerBlob(x: Session, donnees: Blob, p: { nom: string; mime: string; 
   const cle = `l${local}`;
   originaux.set(cle, donnees);
   const type = typeAffichage(p.sorte, p.mime);
-  if (type) pieces.urls[cle] = URL.createObjectURL(new Blob([donnees], { type }));
-  // Une pièce à la fois (le serveur admet deux envois non finalisés par connexion).
-  fileDesEnvois = fileDesEnvois.then(async () => {
-    const c = x.client;
-    if (!c || s !== x) return;
-    try {
-      const ref = await envoyerPiece(net(), c.jeton, donnees, { nom: p.nom, mime: p.mime, vocal: p.vocal, progres: (f) => conv.progresPiece(local, f) });
+  if (type && p.sorte === "image") {
+    // Notre photo passe le même contrôle que chez les autres (SM-17) : une image aux dimensions
+    // démesurées ou illisibles n'est jamais décodée ici non plus, et l'erreur est la même.
+    void previewable(donnees).then((ok) => {
+      if (s !== x || !originaux.has(cle) || pieces.urls[cle]) return;
+      if (ok) pieces.urls[cle] = URL.createObjectURL(new Blob([donnees], { type }));
+      else pieces.erreurs[cle] = "apercu";
+    });
+  } else if (type) pieces.urls[cle] = URL.createObjectURL(new Blob([donnees], { type }));
+  envois.ajouter({
+    cle,
+    voie: voieDe(donnees.size),
+    executer: async (signal, phase) => {
+      const c = x.client;
+      if (!c || s !== x) throw new Error("fini");
+      const ref = await envoyerPiece(net(), c.jeton, donnees, { nom: p.nom, mime: p.mime, vocal: p.vocal, progres: (f) => conv.progresPiece(local, f), phase, signal });
+      if (signal.aborted || s !== x) {
+        ref.r.fill(0);
+        throw new DOMException("Aborted", "AbortError");
+      }
       conv.progresPiece(local, 1, ref);
       c.envoyer({ k: "piece", r: ref.r, piece: ref.piece, palier: ref.palier, nom: p.nom, mime: p.mime, taille: donnees.size, sorte: p.sorte, dureeMs: p.dureeMs }, 0, ref.piece, (l) => {
         conv.rattacher(local, l);
       });
-    } catch (e) {
-      const code = e instanceof api.SalonError ? (e.code === "limit" ? `limite:${e.retryS ?? 0}` : e.code) : (e as Error).message;
-      conv.echec(local, code);
-    }
-  }).catch(() => undefined); // une exception imprévue ne bloque jamais les envois suivants
+    },
+    echec: (code) => conv.echec(local, code),
+  });
+}
+
+/** Numéro local d'une de nos pièces pas encore envoyée (clé « l<n> »), ou null. */
+function localDe(cle: string): number | null {
+  const m = /^l(-\d+)$/.exec(cle);
+  return m ? Number(m[1]) : null;
+}
+
+/** « Réessayer » une de nos pièces en échec (SM-4) : même fichier, remis en file. */
+export function reessayerPiece(b: Bulle): void {
+  const local = localDe(b.cle);
+  if (!b.moi || local === null || !s?.conv) return;
+  s.conv.reessayerPiece(local);
+  if (!envois.reessayer(b.cle)) s.conv.echec(local, b.echec ?? "erreur");
+}
+
+/** « Tout réessayer » (barre au-dessus de la saisie, SM-4). */
+export function toutReessayer(): void {
+  const conv = s?.conv;
+  if (!conv) return;
+  for (const e of conv.elements) {
+    if (e.k !== "bulle" || !e.moi || e.etat !== "echec" || !e.piece) continue;
+    const local = localDe(e.cle);
+    const f = envois.etats.get(e.cle);
+    if (local === null || f?.k !== "echec") continue;
+    conv.reessayerPiece(local);
+    if (!envois.reessayer(e.cle)) conv.echec(local, e.echec ?? "erreur");
+  }
+}
+
+/** « Annuler » (en attente ou en cours) ou « Retirer » (en échec) une de nos pièces pas encore envoyée (SM-4, SM-8). */
+export function annulerPiece(b: Bulle): void {
+  const local = localDe(b.cle);
+  if (!b.moi || local === null || !s?.conv) return;
+  if (!envois.annuler(b.cle)) return;
+  liberer(b.cle);
+  s.conv.oublierPieceLocale(local);
+}
+
+/** Image que ce navigateur ne sait pas décoder (HEIC hors Safari, SM-13) : plus d'aperçu, « Enregistrer » seulement. */
+export function imageIllisible(b: Bulle): void {
+  const u = pieces.urls[b.cle];
+  if (!u) return;
+  URL.revokeObjectURL(u);
+  delete pieces.urls[b.cle];
+  pieces.erreurs[b.cle] = "format";
 }
 
 /**
  * Pièce à afficher (image, vocal, vidéo) : relue du serveur et déchiffrée, adresse blob: d'un
  * type sûr seulement ; rien d'autre n'est jamais montré dans la page (UI §12.4).
  */
-export async function afficherPiece(b: Bulle): Promise<void> {
+export async function afficherPiece(b: Bulle, demande = false): Promise<void> {
   const x = s;
   const p = b.piece;
   if (!x?.client || !p?.ref || pieces.urls[b.cle]) return;
   const mime = typeAffichage(p.sorte, p.mime);
-  if (!mime || p.taille > (p.sorte === "video" ? PIECE_MAX : AFFICHE_MAX)) return;
+  // Photo : d'office jusqu'à 16 Mio, sur demande (« Afficher la photo ») jusqu'à 50 Mio (SM-11).
+  const max = p.sorte === "video" ? PIECE_MAX : p.sorte === "image" && demande ? PHOTO_MAX : AFFICHE_MAX;
+  if (!mime || p.taille > max) return;
   // Plafond de sortie, budget de lecture ou image déjà refusée à l'affichage : aucun nouvel essai.
-  if (lectureDefinitive(pieces.erreurs[b.cle]) || pieces.erreurs[b.cle] === "apercu") return;
+  if (lectureDefinitive(pieces.erreurs[b.cle]) || pieces.erreurs[b.cle] === "apercu" || pieces.erreurs[b.cle] === "format") return;
   try {
-    const blob = await lire(x, b, p.sorte === "video" ? PIECE_MAX : AFFICHE_MAX);
+    const blob = await lire(x, b, max);
     if (s !== x) return;
     // Image aux dimensions démesurées ou illisibles (bombe de décompression) : jamais décodée
     // d'office ; elle reste en mémoire pour « Enregistrer » (aucune seconde lecture du serveur).
@@ -1466,8 +1596,9 @@ export function estVu(b: Bulle): boolean {
 const accusesPiece = new Set<string>();
 /**
  * Accusé « Ouvert » ou « Téléchargé » d'une pièce reçue (v3 §14.2) :
- * « Ouvert » = contenu affiché ou lu dans l'application (image affichée dans un message vu, vocal ou
- * vidéo lancés) ; le site n'a pas de visionneuse de documents (seulement « Enregistrer »).
+ * « Ouvert » = photo ouverte dans la visionneuse (décision du propriétaire du 6 décembre,
+ * campagne d'essais, n° 26 : plus à l'affichage de la vignette), vocal ou vidéo lancés ; le site
+ * n'a pas de visionneuse de documents (seulement « Enregistrer »).
  */
 export function accuserPiece(b: Bulle, sorte: "piece_ouverte" | "piece_telechargee"): void {
   const x = s;
@@ -1484,7 +1615,6 @@ export function vu(b: Bulle): void {
   if (!x?.client || b.moi || !b.id) return;
   x.conv?.marquerVu(b.cle, Date.now());
   x.client.accuser("vu", [hexOctets(b.id)]);
-  if (b.piece?.sorte === "image" && pieces.urls[b.cle]) accuserPiece(b, "piece_ouverte");
   if (b.regle !== 0 && b.seq !== null) x.client.lu(b.seq);
 }
 

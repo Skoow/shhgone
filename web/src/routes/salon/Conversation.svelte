@@ -7,7 +7,7 @@
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
-  import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
+  import { formatBytes, formatClock, formatDayTime, formatDuration } from "../../i18n/format";
   import { announce } from "../../ui/announce";
   import { routeTitle } from "../../app/title";
   import { morceaux, type Bulle, type Element } from "../../salon/conversation";
@@ -32,7 +32,10 @@
   import Logo from "../../ui/Logo.svelte";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
-  import { rangs, sorteJour } from "./fil";
+  import { accusesAlbum, albumsDe, ALBUM_CASES, rangs, sorteJour } from "./fil";
+  import Visionneuse from "./Visionneuse.svelte";
+  import { typeAffichage } from "../../salon/affichage";
+  import { AFFICHE_MAX } from "../../salon/pieces";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
   import { SvelteSet } from "svelte/reactivity";
@@ -47,28 +50,9 @@
     void vue.rev;
     return conv.elements.map((e) => (e.k === "bulle" ? { ...e, reactions: e.reactions.map((r) => ({ ...r })) } : { ...e }));
   });
-  // Albums (v3 §14.3) : photos envoyées ensemble (même auteur, à la suite, à moins d'une minute
-  // d'écart) affichées en grille. Chaque photo reste un message à part (accusés, réactions,
-  // retrait, effacement) : seule la mise en page change. Calculé sur l'appareil.
-  const albums = $derived.by(() => {
-    const dans = new Map<string, "debut" | "next">();
-    let run: Bulle[] = [];
-    const clore = () => {
-      if (run.length >= 2) run.forEach((b, i) => dans.set(b.cle, i === 0 ? "debut" : "next"));
-      run = [];
-    };
-    for (const e of elements) {
-      const img = e.k === "bulle" && !e.retire && e.piece?.sorte === "image" ? e : null;
-      const prec = run.at(-1);
-      if (img && prec && prec.siege === img.siege && prec.moi === img.moi && img.heureMs - prec.heureMs <= 60_000) run.push(img);
-      else {
-        clore();
-        if (img) run.push(img);
-      }
-    }
-    clore();
-    return dans;
-  });
+  // Albums (v3 §14.3, fil.ts) : photos affichées d'un même auteur, envoyées dans la minute qui
+  // suit la première (SM-9, SM-10) ; 4 cases au plus, « +N » sur la dernière.
+  const albums = $derived(albumsDe(elements, (b) => !!b.piece && typeAffichage("image", b.piece.mime) !== null && b.piece.taille <= AFFICHE_MAX && !S.pieces.erreurs[b.cle]));
   let maintenant = $state(Date.now());
   const ecrivent = $derived((void vue.rev, void maintenant, conv.ecrivent()));
   const enLigne = $derived((void vue.rev, [...conv.presents].filter((s) => conv.presence.get(s)?.enLigne).length));
@@ -163,8 +147,12 @@
   function echec(code: string): string {
     if (code === "trop_grand") return t("salon.room.toolong.json");
     if (code.startsWith("limite:")) return t("salon.piece.err.limite", { duree: formatDuration(Number(code.slice(7)), lang) });
+    // Volume du jour de la connexion (SM-5), place restante du salon (SM-12), serveur plein.
+    if (code === "quota") return t("salon.piece.err.quota");
+    if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang) });
     if (code === "budget") return t("salon.piece.err.budget");
-    if (code === "vocal_trop_long" || code === "trop_gros") return t(`salon.piece.err.${code}`);
+    if (code === "full") return t("salon.piece.err.full");
+    if (code === "vocal_trop_long" || code === "trop_gros" || code === "chiffrement_echec") return t(`salon.piece.err.${code}`);
     if (code === "plein") return t("salon.room.full");
     return t("salon.room.tick.echec");
   }
@@ -720,10 +708,12 @@
     };
   }
   /** Citation d'une réponse ; `cle` : le message cité est encore dans le fil (citation cliquable). */
-  function cite(b: Bulle): { nom: string; texte: string; cle?: string } | null {
+  function cite(b: Bulle): { nom: string; texte: string; cle?: string; vignette?: string } | null {
     if (!b.cite) return null;
     const o = conv.bulle(b.cite);
     if (!o || o.retire) return { nom: "", texte: t("salon.room.quote.gone") };
+    // Réponse à une pièce (SM-21) : sa sorte et son nom, avec la vignette déjà en mémoire.
+    if (o.piece) return { nom: nomDe(o), texte: `${t(`salon.cite.${o.piece.sorte}`)} · ${nomPiece(o)}`, cle: o.cle, vignette: o.piece.sorte === "image" ? S.pieces.urls[o.cle] : undefined };
     return { nom: nomDe(o), texte: o.texte, cle: o.cle };
   }
   function ligne(e: Extract<Element, { k: "sys" }>): string {
@@ -879,10 +869,10 @@
             {@const q = cite(e)}
             {#if q?.cle}
               <!-- CONV-14 : la citation mène au message cité (surligné un instant). -->
-              <button type="button" class="cite" onclick={() => allerA(q.cle!)}><span class="sr-only">{t("salon.room.quote.voir")}</span><span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></button>
-            {:else if q}<blockquote class="cite"><span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></blockquote>{/if}
+              <button type="button" class="cite" onclick={() => allerA(q.cle!)}><span class="sr-only">{t("salon.room.quote.voir")}</span>{#if q.vignette}<img class="qv" src={q.vignette} alt="" />{/if}<span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></button>
+            {:else if q}<blockquote class="cite">{#if q.vignette}<img class="qv" src={q.vignette} alt="" />{/if}<span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></blockquote>{/if}
             {#if e.piece}
-              <Piece b={e} />
+              <Piece b={e} {album} />
             {:else}
               <p class="texte"><bdi
                   >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else if m.mention}{@const s = conv.siegeMentionne(m.t.slice(1))}<span class={["mention", { moi: s === conv.moi }]}>{m.t}</span>{:else}{m.t}{/if}{/each}</bdi
@@ -962,10 +952,10 @@
           <div class="acts">
             <Button variant="ghost" dense onpress={() => repondre(e)}>{#snippet icon()}<Reply size={16} />{/snippet}{t("salon.room.reply")}</Button>
             {#if selectionnable(e)}<Button variant="ghost" dense onpress={() => selectionner(e)}>{#snippet icon()}<Check size={16} />{/snippet}{t("salon.sel.choisir")}</Button>{/if}
-            <Button variant="ghost" dense onpress={() => copier(e)}>{#snippet icon()}<Copy size={16} />{/snippet}{t("salon.room.copy")}</Button>
+            {#if e.texte}<Button variant="ghost" dense onpress={() => copier(e)}>{#snippet icon()}<Copy size={16} />{/snippet}{t("salon.room.copy")}</Button>{/if}
             {#if e.moi && e.seq !== null}
               <Button variant="ghost" dense onpress={() => ouvrirInfos(e)}>{#snippet icon()}<Info size={16} />{/snippet}{t("salon.infos")}</Button>
-              <Button variant="ghost" dense onpress={() => editer(e)}>{#snippet icon()}<Pencil size={16} />{/snippet}{t("salon.room.edit")}</Button>
+              {#if !e.piece}<Button variant="ghost" dense onpress={() => editer(e)}>{#snippet icon()}<Pencil size={16} />{/snippet}{t("salon.room.edit")}</Button>{/if}
               <span class="retirer"><InlineConfirm label={t("salon.room.retract")} message={t("salon.room.retract.confirm")} confirmLabel={t("salon.room.retract")} kind="danger" triggerVariant="ghost" dense onconfirm={() => ((menu = null), S.retirer(e))}>{#snippet icon()}<Trash2 size={16} />{/snippet}</InlineConfirm></span>
             {/if}
           </div>
@@ -1108,9 +1098,22 @@
                 {#if !a.moi}<span class="gout" aria-hidden="true">{#if r.premier}<Avatar siege={a.siege} nom={nomDe(a)} taille={32} photo={!a.fige} />{/if}</span>{/if}
                 <div class="contenu">
                   {#if !a.moi && r.premier}<span class="auteur">{nomDe(a)}</span>{/if}
-                  <ol class="photos" data-n={Math.min(r.items.length, 3)}>
+                  <!-- 4 cases au plus (2 × 2) ; les suivantes restent dans la page (lecteurs d'écran,
+                       accusés « vu ») mais cachées, « +N » sur la 4ᵉ ; la visionneuse les fait défiler. -->
+                  <ol class={["photos", { trop: r.items.length > ALBUM_CASES }]} data-n={r.items.length === 3 ? 3 : 2}>
                     {#each r.items as p (p.cle)}{@render message(p, false, false, true)}{/each}
+                    {#if r.items.length > ALBUM_CASES}<li class="plus-n" aria-hidden="true">+{r.items.length - ALBUM_CASES}</li>{/if}
                   </ol>
+                  {#if a.moi}
+                    {@const ac = accusesAlbum(r.items)}
+                    {#if ac.ouverts > 0 || ac.telecharges > 0}
+                      <!-- Accusés de l'album en une ligne sous la grille (SM-10). -->
+                      <p class="accuses-album">
+                        {#if ac.ouverts > 0}<span>{ac.total > 1 ? t("salon.piece.ouvert.par", { n: ac.ouverts, total: ac.total }) : t("salon.piece.ouvert")}</span>{/if}
+                        {#if ac.telecharges > 0}<span>{ac.total > 1 ? t("salon.piece.telecharge.par", { n: ac.telecharges, total: ac.total }) : t("salon.piece.telecharge")}</span>{/if}
+                      </p>
+                    {/if}
+                  {/if}
                 </div>
               </li>
             {/if}
@@ -1142,13 +1145,26 @@
         <p class="fin-proche" data-alerte-fin="minutes">{t("salon.fin.alerte", { n: vue.alerteFin })}</p>
       {/if}
       {#if attente}<p class="note" role="status">{attente}</p>{/if}
-      {#if S.pieces.avertissement}<p class="err" role="status">{t("salon.piece.err.trop_gros")}</p>{/if}
+      {#if S.pieces.tropGros.length > 0}
+        <!-- Fichiers refusés pour leur taille, nommés (SM-23). -->
+        <div class="contexte" role="status">
+          <span class="err">{t("salon.piece.err.trop_gros.noms", { n: S.pieces.tropGros.length })} {#each S.pieces.tropGros as n, i (i)}{#if i > 0}, {/if}<bdi>{n}</bdi>{/each}.</span>
+          <button type="button" aria-label={t("common.close")} onclick={S.fermerTropGros}><X size={18} aria-hidden="true" /></button>
+        </div>
+      {/if}
+      {#if S.envois.reessayables() > 1}
+        <!-- Plusieurs pièces en échec : « Tout réessayer » (SM-4). -->
+        <div class="contexte" role="status">
+          <span>{t("salon.piece.echecs", { n: S.envois.reessayables() })}</span>
+          <Button variant="secondary" dense onpress={S.toutReessayer}>{t("salon.piece.reessayer.tout")}</Button>
+        </div>
+      {/if}
       {#if S.pieces.aConfirmer.length > 0}
-        <div class="confirmer" role="group" aria-label={t("salon.piece.nonnettoye")}>
-          <p class="note">{t("salon.piece.nonnettoye")}</p>
+        <div class="confirmer" role="group" aria-label={t("salon.piece.nonnettoye", { n: S.pieces.aConfirmer.length })}>
+          <p class="note">{t("salon.piece.nonnettoye", { n: S.pieces.aConfirmer.length })}{#if S.pieces.partis > 0} {t("salon.piece.partis", { n: S.pieces.partis })}{/if}</p>
           <ul>{#each S.pieces.aConfirmer as f, i (i)}<li><bdi>{f.name}</bdi></li>{/each}</ul>
           <div class="choix">
-            <Button variant="secondary" dense onpress={() => S.confirmerTelQuel(true)}>{t("salon.piece.telquel")}</Button>
+            <Button variant="secondary" dense onpress={() => S.confirmerTelQuel(true)}>{t("salon.piece.telquel", { n: S.pieces.aConfirmer.length })}</Button>
             <Button variant="ghost" dense onpress={() => S.confirmerTelQuel(false)}>{t("salon.piece.annuler")}</Button>
           </div>
         </div>
@@ -1281,6 +1297,7 @@
     </div>
   </div>
 </Sheet>
+<Visionneuse />
 
 <style>
   /* ---------- L'écran ---------- */
@@ -2369,6 +2386,56 @@
   }
   .photos[data-n="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* Plus de 4 photos (SM-9) : la 4ᵉ porte « +N » ; les suivantes, cachées à la vue seulement. */
+  .photos.trop {
+    position: relative;
+  }
+  .photos.trop > :global(li:nth-child(4)),
+  .photos.trop > .plus-n {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .photos.trop > :global(li:nth-child(n + 5):not(.plus-n)) {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .plus-n {
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background: rgb(5 7 10 / 0.55);
+    color: #fff;
+    font-size: 1.5rem;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .photos.trop :global(.plus),
+  .photos.trop :global(.meta) {
+    z-index: 2;
+  }
+  .accuses-album {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    margin: 2px 4px 0;
+    color: var(--text-2);
+    font-size: 0.8125rem;
+  }
+  .cite .qv {
+    float: inline-start;
+    width: 36px;
+    height: 36px;
+    margin-inline-end: var(--sp-2);
+    border-radius: 6px;
+    object-fit: cover;
   }
   .album {
     margin: 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ralentiRestant, typeAffichage, vuIlYa } from "./affichage";
+import { ralentiRestant, sorteDe, typeAffichage, vuIlYa } from "./affichage";
 
 describe("salon : limite de trames (0x0B)", () => {
   it("secondes restantes arrondies au-dessus, au moins 1 ; rien avant ni après", () => {
@@ -48,5 +48,18 @@ describe("salon : « vu il y a » (dernière connexion de 0x07, v3 §14.1)", () 
     expect(vuIlYa(M, a(60))).toEqual({ k: "h", n: 1 });
     expect(vuIlYa(M, a(23 * 60 + 59))).toEqual({ k: "h", n: 23 });
     expect(vuIlYa(M, a(24 * 60))).toBeNull();
+  });
+});
+
+describe("salon : photos AVIF et HEIC (SM-13)", () => {
+  it("AVIF montrée ; HEIC et HEIF rangées en photo, essayées par le navigateur ; SVG jamais", () => {
+    expect(typeAffichage("image", "image/avif")).toBe("image/avif");
+    expect(typeAffichage("image", "IMAGE/HEIC")).toBe("image/heic");
+    expect(typeAffichage("image", "image/heif")).toBe("image/heif");
+    expect(sorteDe("image/heic")).toBe("image");
+    expect(sorteDe("image/avif")).toBe("image");
+    expect(sorteDe("video/quicktime")).toBe("video");
+    expect(sorteDe("image/svg+xml")).toBe("fichier");
+    expect(sorteDe("text/html")).toBe("fichier");
   });
 });

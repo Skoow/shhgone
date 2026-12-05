@@ -69,6 +69,54 @@ export function rangs(elements: readonly Element[], albums: ReadonlyMap<string, 
   return out;
 }
 
+/** Un album réunit les photos envoyées dans la minute qui suit la première (SM-9). */
+export const ALBUM_MS = 60_000;
+/** Cases visibles d'un album ; la dernière porte « +N » quand il y a plus de photos (v3 §14.3). */
+export const ALBUM_CASES = 4;
+
+/**
+ * Albums (v3 §14.3) : photos d'un même auteur, à la suite, envoyées au plus ALBUM_MS après la
+ * PREMIÈRE photo de l'album (avant : après la précédente, ce qui enchaînait sans fin des envois
+ * séparés, SM-9). Seules les photos que la page affiche (`affichable`) entrent dans un album ;
+ * les autres restent des bulles « fichier » ordinaires (SM-10). Chaque photo reste un message à
+ * part : seule la mise en page change. Rend, pour chaque photo d'un album, « debut » ou « next ».
+ */
+export function albumsDe(elements: readonly Element[], affichable: (b: Bulle) => boolean): Map<string, "debut" | "next"> {
+  const dans = new Map<string, "debut" | "next">();
+  let run: Bulle[] = [];
+  const clore = () => {
+    if (run.length >= 2) run.forEach((b, i) => dans.set(b.cle, i === 0 ? "debut" : "next"));
+    run = [];
+  };
+  for (const e of elements) {
+    const img = e.k === "bulle" && !e.retire && e.piece?.sorte === "image" && affichable(e) ? e : null;
+    const premiere = run[0];
+    if (img && premiere && premiere.siege === img.siege && premiere.moi === img.moi && img.heureMs - premiere.heureMs <= ALBUM_MS && img.heureMs >= premiere.heureMs) run.push(img);
+    else {
+      clore();
+      if (img) run.push(img);
+    }
+  }
+  clore();
+  return dans;
+}
+
+/**
+ * Accusés d'un de nos albums, en une ligne sous la grille (SM-10) : participants qui ont ouvert
+ * (ou enregistré) au moins une de ses photos, sur les lecteurs attendus.
+ */
+export function accusesAlbum(items: readonly Bulle[]): { ouverts: number; telecharges: number; total: number } {
+  const o = new Set<number>();
+  const d = new Set<number>();
+  const a = new Set<number>();
+  for (const b of items) {
+    b.ouverts.forEach((s) => o.add(s));
+    b.telecharges.forEach((s) => d.add(s));
+    b.attendus.forEach((s) => a.add(s));
+  }
+  return { ouverts: o.size, telecharges: d.size, total: a.size };
+}
+
 /** Libellé du séparateur du jour : « today », « yesterday », ou la date (avec l'année si autre). */
 export function sorteJour(ms: number, maintenantMs: number): "today" | "yesterday" | "date" | "annee" {
   const auj = new Date(maintenantMs);

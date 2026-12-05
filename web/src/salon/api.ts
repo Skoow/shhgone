@@ -24,6 +24,8 @@ export class SalonError extends Error {
     readonly code: string,
     readonly attemptsLeft?: number,
     readonly retryS?: number,
+    /** 409 budget : octets encore libres dans le salon (SM-12), si le serveur les donne. */
+    readonly reste?: number,
   ) {
     super(code);
   }
@@ -67,7 +69,8 @@ export async function lireReponse(r: Response): Promise<Obj> {
     const left = Number.isSafeInteger(e.attempts_left) ? (e.attempts_left as number) : undefined;
     const ra = Number(r.headers.get("Retry-After"));
     const retry = Number.isSafeInteger(e.retry_after_s) ? (e.retry_after_s as number) : Number.isFinite(ra) && ra > 0 ? ra : undefined;
-    throw new SalonError(r.status, code, left, retry);
+    const reste = Number.isSafeInteger(e.reste) && (e.reste as number) >= 0 ? (e.reste as number) : undefined;
+    throw new SalonError(r.status, code, left, retry, reste);
   }
   if (typeof o !== "object" || o === null || Array.isArray(o)) throw invalide();
   return o as Obj;

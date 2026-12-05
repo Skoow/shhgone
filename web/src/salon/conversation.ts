@@ -646,6 +646,27 @@ export class Conversation {
     if (ref) b.piece.ref = ref;
     this.#change();
   }
+  /** « Réessayer » une de nos pièces en échec (SM-4) : de nouveau en cours d'envoi. */
+  reessayerPiece(local: number): void {
+    const b = this.#parLocal.get(local);
+    if (!b?.piece || b.piece.ref !== null) return;
+    b.etat = "envoi";
+    b.echec = null;
+    b.piece.progres = 0;
+    this.#change();
+  }
+  /**
+   * « Annuler » ou « Retirer » une de nos pièces dont le message n'est pas parti (SM-4, SM-8) :
+   * la bulle quitte le fil ; rien n'a été annoncé aux autres.
+   */
+  oublierPieceLocale(local: number): void {
+    const b = this.#parLocal.get(local);
+    if (!b?.piece || b.piece.ref !== null || b.id !== null) return;
+    this.#parLocal.delete(local);
+    const i = this.elements.indexOf(b);
+    if (i >= 0) this.elements.splice(i, 1);
+    this.#change();
+  }
   /** Le message de la pièce part : son numéro local devient celui du client. */
   rattacher(ancien: number, local: number): void {
     const b = this.#parLocal.get(ancien);

@@ -5,8 +5,25 @@
 import { safeBlobType } from "../viewers/blobs";
 import type { PieceInfo } from "./conversation";
 
-/** Images montrées dans le salon (jamais SVG, spec §39.5 et UI §12.4). */
-export const IMAGES_SURES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+/**
+ * Images montrées dans le salon (jamais SVG, spec §39.5 et UI §12.4). AVIF, décodé par tous les
+ * navigateurs actuels, depuis la décision du propriétaire du 6 décembre (campagne d'essais, SM-13).
+ */
+export const IMAGES_SURES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+/**
+ * Photos HEIC et HEIF (appareil photo de l'iPhone, SM-13) : rangées en « photo » comme dans les
+ * apps natives à venir, montrées là où le navigateur sait les décoder (Safari) ; ailleurs, l'image
+ * ne se décode pas (`imageIllisible`) et la bulle dit de l'enregistrer.
+ */
+export const IMAGES_A_ESSAYER: ReadonlySet<string> = new Set(["image/heic", "image/heif"]);
+
+/** Sorte d'une pièce envoyée, d'après son type (même tri que les apps : photo, vidéo, fichier). */
+export function sorteDe(mime: string): "image" | "video" | "fichier" {
+  const m = mime.split(";")[0]!.trim().toLowerCase();
+  if (IMAGES_SURES.has(m) || IMAGES_A_ESSAYER.has(m)) return "image";
+  if (m.startsWith("video/")) return "video";
+  return "fichier";
+}
 
 /**
  * Limite de trames du serveur atteinte (0x0B, places-durée : « Doucement, réessayez dans N s ») :
@@ -21,7 +38,7 @@ export function ralentiRestant(jusquaMs: number | null, maintenantMs: number): n
 /** Type sûr du Blob affiché, ou null : rien n'est montré (seulement « Enregistrer »). */
 export function typeAffichage(sorte: PieceInfo["sorte"], mime: string): string | null {
   const m = mime.split(";")[0]!.trim().toLowerCase();
-  if (sorte === "image") return IMAGES_SURES.has(m) ? m : null;
+  if (sorte === "image") return IMAGES_SURES.has(m) || IMAGES_A_ESSAYER.has(m) ? m : null;
   if (sorte === "vocal") return safeBlobType("audio", m);
   if (sorte === "video") return safeBlobType("video", m);
   return null;
