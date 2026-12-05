@@ -16,8 +16,15 @@ ANNONCE_AVANCE_DEFAUT=10
 ANNONCE_FUSEAU=Europe/Paris
 
 # annonce_heure <secondes Unix> : « mercredi 2 décembre 2026 à 06:00 (Paris, 05:00 UTC) ».
+# Jours et mois écrits depuis ces listes (ADMIN-17) : sans la locale fr_FR, date passait en
+# anglais (« Saturday 5 December »), sans erreur ; plus aucune dépendance à la locale.
+ANNONCE_JOURS=(dimanche lundi mardi mercredi jeudi vendredi samedi)
+ANNONCE_MOIS=(janvier février mars avril mai juin juillet août septembre octobre novembre décembre)
 annonce_heure() {
-	printf '%s (Paris, %s UTC)' "$(LC_ALL=fr_FR.UTF-8 TZ=$ANNONCE_FUSEAU date -d "@$1" '+%A %-d %B %Y à %H:%M' 2>/dev/null || TZ=$ANNONCE_FUSEAU date -d "@$1" '+%Y-%m-%d %H:%M')" \
+	local j m d a h
+	read -r j m d a h < <(TZ=$ANNONCE_FUSEAU LC_ALL=C date -d "@$1" '+%w %-m %-d %Y %H:%M')
+	[ "$d" != 1 ] || d=1er
+	printf '%s %s %s %s à %s (Paris, %s UTC)' "${ANNONCE_JOURS[$j]}" "$d" "${ANNONCE_MOIS[$((m - 1))]}" "$a" "$h" \
 		"$(TZ=UTC date -d "@$1" '+%H:%M')"
 }
 
