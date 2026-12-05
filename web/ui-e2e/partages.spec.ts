@@ -248,7 +248,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     const haut = page.getByRole("banner");
     await expect(haut.getByRole("link", { name: "Partages" })).toBeVisible();
     await expect(haut.getByRole("link", { name: "Salons" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("[data-nav-logout]")).toBeVisible();
+    await expect(page.locator("[data-nav-account]")).toBeVisible();
     await shot(page, "ligne-du-haut-connecte", isMobile);
   }
   await aller(page, "/shares");
@@ -294,6 +294,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
 
   // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo est déjà pris ».
   await aller(page, "/rooms");
+  // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre).
+  if (!isMobile) await page.locator("[data-nav-account]").click();
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);

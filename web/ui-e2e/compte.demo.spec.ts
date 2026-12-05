@@ -62,7 +62,13 @@ test.describe("compte de la démo", () => {
     await page.getByRole("banner").getByRole("link", { name: "Se connecter" }).click();
     await expect(page).toHaveURL(/\/account\/sign-in$/);
     const cle = await inscrire(page, demo.url);
-    await expect(page.getByRole("banner").getByRole("link", { name: "Mon compte" })).toBeVisible();
+    // Menu du compte au nom du pseudo (4 décembre) : « Paramètres » et « Se déconnecter ».
+    const menu = page.getByRole("banner").locator("[data-nav-account]");
+    await expect(menu).toHaveText(PSEUDO);
+    await menu.click();
+    await expect(page.getByRole("banner").getByRole("link", { name: "Paramètres" })).toBeVisible();
+    await expect(page.getByRole("banner").locator("[data-nav-logout]")).toHaveText("Se déconnecter");
+    await menu.click();
     await deconnecter(page, demo.url);
     await aller(page, demo.url, "account/sign-in");
     await page.getByRole("button", { name: "Se connecter avec une passkey", exact: true }).or(page.getByRole("button", { name: "Se connecter avec mon téléphone", exact: true })).click();

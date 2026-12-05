@@ -26,7 +26,7 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, commanderOffre, connecte, connecteApresRestauration, etatCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, commanderOffre, connecte, connecteApresRestauration, etatCompte, pseudoCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
   import { Salon, SalonNouveau } from "./routes/salon/pages";
@@ -136,6 +136,8 @@
     // n'importe rien du compte, elle appelle ceci. On reste sur la page (la page Compte montre
     // alors la connexion).
     accountFlag.logout = seDeconnecter;
+    // Menu du compte de la barre du haut : libellé = pseudo du profil (demande du 4 décembre).
+    $effect(() => void (accountFlag.pseudo = pseudoCompte()));
   } else void passerSansCompte();
 </script>
 

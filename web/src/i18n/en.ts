@@ -20,6 +20,7 @@ export const en = {
   "nav.menu.account": "Account",
   "nav.menu.signup": "Create an account",
   "nav.menu.myAccount": "My account",
+  "nav.account.settings": "Settings",
   "nav.share": "Send",
   "nav.share.fichiers.t": "Files",
   "nav.share.fichiers.d": "Up to {size}, in original quality",

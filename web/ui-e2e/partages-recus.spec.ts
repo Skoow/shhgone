@@ -173,6 +173,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     expect(st.status).toBe(200);
 
     // --- Se déconnecter : plus rien sur l'appareil ---------------------------------------------------
+    await p.locator("[data-nav-account]").click(); // menu du compte (4 décembre)
     await p.locator("[data-nav-logout]").click();
     await p.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
     await expect(p.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);

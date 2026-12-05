@@ -20,6 +20,7 @@ export const fr = {
   "nav.menu.account": "Compte",
   "nav.menu.signup": "Créer un compte",
   "nav.menu.myAccount": "Mon compte",
+  "nav.account.settings": "Paramètres",
   "nav.share": "Envoyer",
   "nav.share.fichiers.t": "Fichiers",
   "nav.share.fichiers.d": "Jusqu'à {size}, en qualité d'origine",

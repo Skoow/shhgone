@@ -281,8 +281,9 @@
     min-height: 180px;
     padding: 22px 22px 20px;
     border-radius: 20px;
-    background: linear-gradient(180deg, rgb(15 22 42 / 0.9), rgb(10 15 30 / 0.9));
-    box-shadow: inset 0 0 0 1px rgb(150 175 255 / 0.14);
+    /* Gratuit : fond gris neutre (demande du 4 décembre) ; Plus et Pro gardent leur bleu. */
+    background: linear-gradient(180deg, rgb(32 34 40 / 0.9), rgb(19 20 24 / 0.9));
+    box-shadow: inset 0 0 0 1px rgb(233 236 242 / 0.14);
     text-decoration: none;
     transition:
       transform 420ms var(--ease-settle),

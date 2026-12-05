@@ -232,11 +232,15 @@ describe("règles de sources", () => {
     // Exception écrite (D42-75) : la page « /s » (open/main.ts) lit LOCALEMENT si une session est
     // gardée (account/persist.ts, sessionGardee : rien de déchiffré, aucune requête), pour garder
     // un partage reçu seulement avec un compte connecté ; jamais le reste du compte.
-    const o = files.find((f) => f.rel === "open/main.ts")!;
-    expect([...o.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["persist"]);
-    expect(o.text).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
-    expect(o.text).toMatch(/__COMPTES__/);
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts" && x.rel !== "open/main.ts")) {
+    // Même exception pour les pages d'information (pages/main.ts, 5 décembre) : la barre du haut
+    // dit « Mon compte » au lieu de « Se connecter » quand une session est gardée.
+    for (const rel of ["open/main.ts", "pages/main.ts"]) {
+      const o = files.find((f) => f.rel === rel)!;
+      expect([...o.text.matchAll(RE_ACCOUNT)].map((m) => m[1]), rel).toEqual(["persist"]);
+      expect(o.text, rel).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
+      expect(o.text, rel).toMatch(/__COMPTES__/);
+    }
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts" && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

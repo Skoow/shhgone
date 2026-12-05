@@ -2,8 +2,9 @@
   // Barre du haut, ordinateur et tablette : menus « Partager » et
   // « Sécurité » en motif disclosure (bouton aria-expanded qui montre une liste de liens ou de
   // boutons, pas un role="menu"), « Salon » bientôt, « Offres » ; à droite « Mes partages »
-  // (D42-30) puis le compte : « Se connecter », ou, connecté, « Mon compte » et « Se déconnecter »
-  // à la place de « Se connecter » (confirmation Oui / Non ; décision du propriétaire, 26 novembre). Clavier : Entrée et Espace ouvrent, flèches haut et bas parcourent, Échap ferme
+  // (D42-30) puis le compte : « Se connecter », ou, connecté, un menu déroulant au nom du pseudo
+  // (« Mon compte » tant qu'il n'est pas lu) avec « Paramètres » et « Se déconnecter » (fond rouge,
+  // confirmation Oui / Non ; demandes du propriétaire du 26 novembre et du 4 décembre). Clavier : Entrée et Espace ouvrent, flèches haut et bas parcourent, Échap ferme
   // et rend le focus au bouton, Tab hors du menu le ferme ; un clic ailleurs le ferme aussi.
   // Souris (pointeur fin qui survole) : le survol ouvre après un court délai d'intention et
   // referme après un délai de grâce (pour glisser du bouton au panneau) ; d'un menu ouvert à
@@ -18,7 +19,7 @@
   import { CONTENT_MAX } from "../limits";
   import { announce } from "./announce";
   import AddIcon from "./AddIcon.svelte";
-  import { ChevronDown, Compass, EyeOff, Flag, LogOut, Server, ShieldCheck, Upload } from "./Icon";
+  import { ChevronDown, Compass, EyeOff, Flag, LogOut, Server, ShieldCheck, SlidersHorizontal, Upload } from "./Icon";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
@@ -31,7 +32,7 @@
     announce(t("account.logout.done"));
   }
 
-  type MenuId = "share" | "security";
+  type MenuId = "share" | "security" | "account";
   let open = $state<MenuId | null>(null);
   /** Ouvert au survol (se referme quand la souris s'en va) ou au clic et au clavier (reste). */
   let byHover = false;
@@ -277,12 +278,40 @@
     {#if __COMPTES__}
       <!-- Compte : « Se connecter », ou « Mon compte » et « Se déconnecter » une fois connecté. -->
       {#if accountFlag.connected}
-        <a class="btn ghost" href={href("/account")} aria-current={here("/account")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/account"))} {...off}>{t("nav.menu.myAccount")}</a>
-        {#if accountFlag.logout}
-          <button type="button" class="btn ghost out" aria-haspopup="dialog" onclick={() => (busy ? undefined : (confirmerSortie = true))} {...off} data-nav-logout>
-            <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />{t("account.logout")}
+        <div class="dd acc" onfocusout={(e) => onFocusOut(e, "account")}>
+          <button
+            type="button"
+            class={["btn", "ghost", "dd-b", "acc-b", { on: open === "account" }]}
+            aria-expanded={open === "account"}
+            aria-controls="{uid}-account"
+            aria-current={here("/account")}
+            onclick={() => toggle("account")}
+            onkeydown={(e) => onButtonKey(e, "account")}
+            {...off}
+            data-nav-account
+          >
+            <span class="acc-n">{accountFlag.pseudo ?? t("nav.menu.myAccount")}</span><ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
           </button>
-        {/if}
+          <div class="panel account" id="{uid}-account" hidden={open !== "account"}>
+            <ul {@attach keysOf("account")}>
+              <li>
+                <a class="ai" href={href("/account")} aria-current={here("/account")} data-nav-item {...off} onclick={(e) => {
+                    close();
+                    followLink(e, "/account");
+                  }}><SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />{t("nav.account.settings")}</a
+                >
+              </li>
+              {#if accountFlag.logout}
+                <li>
+                  <button type="button" class="ai out" aria-haspopup="dialog" data-nav-item data-nav-logout onclick={() => {
+                      close();
+                      confirmerSortie = true;
+                    }}><LogOut size={18} strokeWidth={1.8} aria-hidden="true" />{t("account.logout")}</button>
+                </li>
+              {/if}
+            </ul>
+          </div>
+        </div>
       {:else}
         <a class="btn ghost" href={href("/account/sign-in")} aria-current={here("/account/sign-in")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/account/sign-in"))} {...off}>{t("account.login.title")}</a>
       {/if}
@@ -535,11 +564,62 @@
     border: 1px solid rgb(150 175 255 / 0.26);
     color: #fff;
   }
-  .btn.out {
+  /* Menu du compte (4 décembre) : bouton au nom du pseudo, panneau aligné à droite. */
+  .dd.acc {
+    position: relative;
+  }
+  .acc-b {
     gap: 6px;
     background: none;
     font-family: inherit;
     cursor: pointer;
+  }
+  .acc-n {
+    max-width: 16ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .panel.account {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: 220px;
+    transform-origin: calc(100% - 24px) 0;
+  }
+  .ai {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 560;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ai:hover,
+  .ai:focus-visible {
+    background: rgb(255 255 255 / 0.05);
+  }
+  .ai:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* « Se déconnecter » : fond rouge (demande du 4 décembre). */
+  .ai.out {
+    margin-block-start: 4px;
+    background: var(--danger-tint);
+    color: var(--danger);
+  }
+  .ai.out:hover,
+  .ai.out:focus-visible {
+    background: rgb(255 138 128 / 0.2);
   }
   .btn.ghost:hover {
     border-color: rgb(150 175 255 / 0.5);

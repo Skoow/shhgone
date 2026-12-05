@@ -15,5 +15,7 @@ export const ouvertureEnCours = (): boolean => account.etat === "verrouille";
 export { rappelCle } from "../../account/session.svelte";
 /** Session ouverte sur cet appareil (page Compte, onglets) ; lu dans un effet ou le gabarit. */
 export const connecte = (): boolean => account.etat === "ouvert";
+/** Pseudo du profil ouvert (menu du compte de la barre du haut), ou null. */
+export const pseudoCompte = (): string | null => (account.etat === "ouvert" ? (account.profil?.pseudo ?? null) : null);
 /** Compte supprimé depuis cette page : l'écran de fin de la page Compte reste affiché sans session. */
 export const supprime = (): boolean => account.supprime;

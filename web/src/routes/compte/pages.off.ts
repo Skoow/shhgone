@@ -17,6 +17,7 @@ export const etatCompte = async (): Promise<never> => {
   throw new Error("compte_absent");
 };
 export const connecte = (): boolean => false;
+export const pseudoCompte = (): string | null => null;
 export const ouvertureEnCours = (): boolean => false;
 export const rangerPassDansCompte = async (): Promise<boolean> => false;
 export const commanderOffre = async (): Promise<{ erreur: "compte" }> => ({ erreur: "compte" });

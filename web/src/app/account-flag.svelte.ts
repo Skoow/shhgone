@@ -5,4 +5,6 @@
 // déconnecter » de la barre du bas (téléphone) et de la ligne du haut (ordinateur), posé par
 // App.svelte avec __COMPTES__ (26 novembre) ; null ailleurs (pages d'information : la coque
 // montre alors « Mon compte » seul).
-export const accountFlag = $state<{ connected: boolean; logout: null | (() => Promise<void>) }>({ connected: false, logout: null });
+// `pseudo` (demande du 4 décembre) : libellé du menu du compte de la barre du haut, posé par
+// App.svelte une fois le profil ouvert ; null ailleurs (« Mon compte »).
+export const accountFlag = $state<{ connected: boolean; logout: null | (() => Promise<void>); pseudo: string | null }>({ connected: false, logout: null, pseudo: null });
