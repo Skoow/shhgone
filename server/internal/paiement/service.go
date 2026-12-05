@@ -124,6 +124,9 @@ type Config struct {
 	Prestataires []Prestataire
 	// Emetteur : issuer_name des jetons anonymes (hôte de SHH_ORIGIN) ; vide : pas de jetons.
 	Emetteur string
+	// FichierSuspension : fichier dont la présence suspend les ventes (« ventes-suspendues » du
+	// dossier de données, n° 35 du 6 décembre) ; vide : suspension en mémoire (tests).
+	FichierSuspension string
 }
 
 // Service : commandes, pass et droits (conception §2, §5).
@@ -141,9 +144,10 @@ type Service struct {
 	recentes [heuresRecentes]struct{ heure, n int64 }
 
 	// cpt : compteurs du tableau de bord depuis le démarrage (agregats.go) ; suspendu : ventes
-	// suspendues par l'exploitant (tableau de bord), en mémoire seulement.
-	cpt      compteurs
-	suspendu atomic.Bool
+	// suspendues par l'exploitant, en mémoire seulement sans fichierSuspension (tests).
+	cpt               compteurs
+	suspendu          atomic.Bool
+	fichierSuspension string
 }
 
 // compterRecente : d (+1 ou -1) commande créée dans l'heure de now.
@@ -178,7 +182,7 @@ func NewService(c Config) (*Service, error) {
 	if c.DB == nil || c.Now == nil || c.Origine == "" {
 		return nil, errors.New("paiement : configuration incomplète")
 	}
-	s := &Service{db: c.DB, now: c.Now, origine: c.Origine}
+	s := &Service{db: c.DB, now: c.Now, origine: c.Origine, fichierSuspension: c.FichierSuspension}
 	if c.Emetteur != "" {
 		s.jetons = NouveauxJetons(c.DB, c.Now, c.Emetteur)
 	}
@@ -230,7 +234,7 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, renonciation
 	if !s.vendable(f.Moyen) {
 		return "", ErrMoyen
 	}
-	if s.suspendu.Load() {
+	if s.Suspendue() {
 		return "", ErrSuspendu
 	}
 	pr := s.prest[f.Moyen]
@@ -375,7 +379,8 @@ func (s *Service) EtatDe(p Pass) (Etat, error) {
 // « révoquée ». Pass inconnu ou déjà
 // révoqué : rien, sans erreur (réponse neutre). Aucun remboursement.
 func (s *Service) RevoquerPorteur(p Pass) error {
-	return s.RevoquerEmpreinte(p.Empreinte())
+	_, err := s.RevoquerEmpreinte(p.Empreinte())
+	return err
 }
 
 // Connu : un pass d'empreinte q existe (payé ou offert, révoqué ou non), pour le rattacher à un
@@ -417,28 +422,51 @@ func (s *Service) OffreActive(q [32]byte) (Offre, int64, error) {
 
 // RevoquerEmpreinteBase : RevoquerEmpreinte sur une base ouverte hors du serveur (shhdrop admin
 // bannir -).
-func RevoquerEmpreinteBase(db *sql.DB, now func() time.Time, q [32]byte) error {
+func RevoquerEmpreinteBase(db *sql.DB, now func() time.Time, q [32]byte) (bool, error) {
 	return (&Service{db: db, now: now}).RevoquerEmpreinte(q)
 }
 
+// AccesOffertsBase : AccesOfferts sur une base ouverte hors du serveur (shhdrop admin paiement
+// offerts, OFFRES-19).
+func AccesOffertsBase(db *sql.DB, now func() time.Time) ([]AccesOffert, error) {
+	return (&Service{db: db, now: now}).AccesOfferts()
+}
+
+// EmpreinteDe : identifiant d'un pass tel que le tableau de bord l'affiche (64 caractères
+// hexadécimaux minuscules) → Q ; faux sinon (shhdrop admin paiement revoquer-pass, OFFRES-19).
+func EmpreinteDe(id string) ([32]byte, bool) {
+	q, ok := empreinteOffert(id)
+	if !ok {
+		return [32]byte{}, false
+	}
+	return [32]byte(q), true
+}
+
 // RevoquerEmpreinte : comme RevoquerPorteur, par l'empreinte du pass : bannissement du compte
-// auquel le pass est rattaché (D42-61). Plus de jetons émis, plus de droits ; ceux déjà émis
-// meurent au plus tard le surlendemain (jour de leur clé et lendemain).
-func (s *Service) RevoquerEmpreinte(q [32]byte) error {
+// auquel le pass est rattaché (D42-61), ou exploitant (shhdrop admin paiement revoquer-pass).
+// Plus de jetons émis, plus de droits ; ceux déjà émis meurent au plus tard le surlendemain (jour
+// de leur clé et lendemain). Rend vrai si un pass encore actif (ni révoqué, ni échu) vient d'être
+// révoqué (décision du propriétaire du 6 décembre, campagne d'essais, n° 14 : le bannissement
+// affiche ce nombre).
+func (s *Service) RevoquerEmpreinte(q [32]byte) (bool, error) {
 	auj := jourDe(s.now())
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
+	var actif int
+	if err := tx.QueryRow(`SELECT count(*) FROM passes WHERE q=? AND revoque=0 AND fin_jour>?`, q[:], auj).Scan(&actif); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(`UPDATE passes SET revoque=1, jetons=0, fin_jour=MIN(fin_jour, ?) WHERE q=? AND revoque=0`, auj, q[:]); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := tx.Exec(`UPDATE commandes SET etat=?, garde_jour=MAX(garde_jour, ?) WHERE q=? AND etat=?`,
 		etatRevoquee, auj+gardeLitiges, q[:], etatPayee); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	return actif == 1, tx.Commit()
 }
 
 // Webhook : vérifie et applique un webhook du prestataire pr. Chaque événement est appliqué

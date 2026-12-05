@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -215,10 +216,67 @@ func TestAdminPaiementRevoquer(t *testing.T) {
 	if code, _, _ := run(cfg, "paiement", "revoquer", "b1b2c3d4e5f60718293a4b5c6d7e8f90"); code != 1 {
 		t.Fatal("commande inconnue")
 	}
-	for _, a := range [][]string{{"paiement"}, {"paiement", "revoquer"}, {"paiement", "revoquer", "XYZ"}, {"paiement", "lister", c}} {
+	for _, a := range [][]string{{"paiement"}, {"paiement", "revoquer"}, {"paiement", "revoquer", "XYZ"}, {"paiement", "lister", c},
+		{"paiement", "revoquer-pass", "ABCD"}, {"paiement", "offerts", "x"}, {"paiement", "ventes"}, {"paiement", "ventes", "ouvrir"}} {
 		if code, _, _ := run(cfg, a...); code != 2 {
 			t.Errorf("%v : %d", a, code)
 		}
+	}
+}
+
+// OFFRES-19 (campagne d'essais du 6 décembre) : « paiement revoquer-pass <empreinte> » révoque un
+// accès offert par son identifiant de la liste (sans le tableau de bord) ; « paiement offerts »
+// le liste, sans jamais le pass. N° 35 : « paiement ventes suspendre|retablir|etat » pose et
+// retire le fichier de suspension, que le serveur lit (gardé au redémarrage).
+func TestAdminPaiementPassEtVentes(t *testing.T) {
+	cfg, _ := adminSetup(t)
+	cfg.Now = time.Now
+	db, err := paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := paiement.NewService(paiement.Config{DB: db, Now: time.Now, Origine: "https://shhgone.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pass, a, err := s.Offrir(paiement.JoursOffertMois, "Léa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	code, o, e := run(cfg, "paiement", "offerts")
+	if code != 0 || !strings.Contains(o, a.ID) || !strings.Contains(o, `"Léa"`) || !strings.Contains(o, "actif") ||
+		strings.Contains(o, base64.RawURLEncoding.EncodeToString(pass[:])) {
+		t.Fatal(code, o, e)
+	}
+	if code, o, e := run(cfg, "paiement", "revoquer-pass", a.ID); code != 0 || !strings.Contains(o, "pass révoqué") {
+		t.Fatal(code, o, e)
+	}
+	if code, _, _ := run(cfg, "paiement", "revoquer-pass", a.ID); code != 1 {
+		t.Fatal("révoqué deux fois")
+	}
+	db, _ = paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db"))
+	s, _ = paiement.NewService(paiement.Config{DB: db, Now: time.Now, Origine: "https://shhgone.test"})
+	if et, err := s.EtatDe(pass); err != nil || et.Etat != "revoquee" {
+		t.Fatal(et, err)
+	}
+	db.Close()
+
+	f := filepath.Join(cfg.DataDir, FichierVentesSuspendues)
+	if code, o, _ := run(cfg, "paiement", "ventes", "suspendre"); code != 0 || !strings.Contains(o, "ventes suspendues") {
+		t.Fatal(code, o)
+	}
+	if fi, err := os.Stat(f); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatal("fichier de suspension :", err)
+	}
+	if code, o, _ := run(cfg, "paiement", "ventes", "etat"); code != 0 || !strings.Contains(o, "ventes suspendues") {
+		t.Fatal(code, o)
+	}
+	if code, o, _ := run(cfg, "paiement", "ventes", "retablir"); code != 0 || !strings.Contains(o, "ventes ouvertes") {
+		t.Fatal(code, o)
+	}
+	if _, err := os.Stat(f); !os.IsNotExist(err) {
+		t.Fatal("fichier de suspension gardé :", err)
 	}
 }
 
@@ -272,6 +330,17 @@ func TestAdminPaiementAgregats(t *testing.T) {
 	if _, body := appel("GET", "/api/payment"); !strings.Contains(body, `"ventes_suspendues":true`) {
 		t.Fatal(body)
 	}
+	// N° 35 du 6 décembre (ADMIN-7) : écrite sur disque, la suspension survit au redémarrage.
+	p.db.Close()
+	p2, err := setupPaiement(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p2.db.Close()
+	if !p2.svc.Suspendue() {
+		t.Fatal("suspension perdue au redémarrage")
+	}
+	h = adminui.New(adminConfig(cfg, adminDeps{pai: p2.svc}))
 	if c, _ := appel("POST", "/api/payment/restore"); c != 200 {
 		t.Fatal("rétablir", c)
 	}

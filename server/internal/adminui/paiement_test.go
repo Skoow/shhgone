@@ -23,7 +23,7 @@ func TestPaiementRoutes(t *testing.T) {
 			Agregats: func() (paiement.Agregats, error) {
 				return paiement.Agregats{PassPlus: 3, JetonsEmis: [2]int64{7, 1}}, nil
 			},
-			Suspendre: func(v bool) { suspendu = append(suspendu, v) },
+			Suspendre: func(v bool) error { suspendu = append(suspendu, v); return nil },
 		}})
 	sans := nouveauBanc()
 	ref := sans.faire(req{method: "GET", path: "/api/nimporte"})

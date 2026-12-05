@@ -27,7 +27,7 @@ func nouveauBancOfferts(t *testing.T, mod func(*Paiement)) *bancOfferts {
 	}
 	p := &Paiement{
 		Agregats:  func() (paiement.Agregats, error) { return paiement.Agregats{AccesOfferts: 2}, nil },
-		Suspendre: func(bool) {},
+		Suspendre: func(bool) error { return nil },
 		Offrir: func(jours int, nom string) (paiement.Pass, paiement.AccesOffert, error) {
 			b.offrir = append(b.offrir, map[int]string{30: "mois", 365: "an", 3650: "sans_fin"}[jours]+"/"+nom)
 			return b.pass, paiement.AccesOffert{ID: strings.Repeat("ab", 32), Court: "ababab", Nom: nom, Cree: "2026-11-25", Fin: "2027-11-25", Jetons: 1000, Etat: "actif"}, nil

@@ -41,7 +41,7 @@ func TestCompteursLents(t *testing.T) {
 	}
 	b := &banc{}
 	b.h = New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		Now: func() time.Time { return clk }, State: st, Paiement: &Paiement{Agregats: pai, Suspendre: func(bool) {}},
+		Now: func() time.Time { return clk }, State: st, Paiement: &Paiement{Agregats: pai, Suspendre: func(bool) error { return nil }},
 		Comptes: &Comptes{Agregats: cpt}})
 	lire := func(path string) map[string]any {
 		t.Helper()

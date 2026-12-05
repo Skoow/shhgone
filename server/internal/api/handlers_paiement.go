@@ -355,6 +355,12 @@ func (a paiementAPI) commande(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusUnauthorized, "compte_requis")
 			return
 		}
+		if errors.Is(err, compte.ErrPassAutreCompte) {
+			// Pass déjà rattaché à un autre compte (accès offert présenté comme pass de commande,
+			// n° 14 du 6 décembre) : aucune page de paiement, comme un pass déjà utilisé.
+			failPaiement(w, paiement.ErrConflit)
+			return
+		}
 		failPaiement(w, errInterne)
 		return
 	}
@@ -449,6 +455,21 @@ func (a paiementAPI) revoquer(w http.ResponseWriter, r *http.Request) {
 	if !a.lim.AllowCommande(ipOf(r)) {
 		writeLimit(w, a.lim.JoinRetry())
 		return
+	}
+	// OFFRES-11 et décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : un pass
+	// rattaché à un compte n'est révoqué que par le bannissement ou la suppression de CE compte
+	// (sur le serveur) ; ici, même réponse neutre, sans effet. Sans quoi quiconque connaît P
+	// (pass partagé, lien d'accès offert) arrêtait l'offre d'un autre.
+	if a.comptes != nil {
+		lie, err := a.comptes.PassRattache(p.Empreinte())
+		if err != nil {
+			failPaiement(w, errInterne)
+			return
+		}
+		if lie {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	}
 	if err := a.p.RevoquerPorteur(p); err != nil {
 		failPaiement(w, errInterne)

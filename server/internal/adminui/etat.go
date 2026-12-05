@@ -46,7 +46,7 @@ type Alertes struct {
 	// DisqueBas : moins de 10 % de disque libre ou de plafond de stockage restant, ou moins de
 	// SeuilJoursDisque jours avant l'un ou l'autre au rythme des 7 derniers jours.
 	DisqueBas bool `json:"disque_bas"`
-	// VentesSuspendues : ventes suspendues depuis la page (jusqu'au redémarrage).
+	// VentesSuspendues : ventes suspendues depuis la page (écrit sur disque, gardé au redémarrage : n° 35 du 6 décembre).
 	VentesSuspendues bool `json:"ventes_suspendues"`
 }
 

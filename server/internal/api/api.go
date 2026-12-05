@@ -268,6 +268,9 @@ type server struct {
 	maint *maintenance.Suivi
 	// offres : services ouverts (GET /api/status), fixés par newHandler.
 	offres offres
+	// paiementSvc : service du paiement (SHH_PAIEMENT=1), sinon nil ; « paiement » de
+	// GET /api/status lu à chaque requête (vente possible, ventes suspendues).
+	paiementSvc *paiement.Service
 }
 
 // reportCounter : signalements de l'heure en cours, un seul entier sans identifiant, remis à
@@ -381,6 +384,7 @@ type Salons struct {
 func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	api := http.NewServeMux()
 	s.maint = sal.Maintenance
+	s.paiementSvc = sal.Paiement
 	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
 		appels: sal.M != nil && sal.Turn.actif() && sal.Paiement != nil}
 	api.HandleFunc("GET /api/status", s.etatService)

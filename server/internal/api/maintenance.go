@@ -65,10 +65,17 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 		return etatOK
 	}
 	o := s.offres
+	// Paiement (OFFRES-15, ROBUSTESSE-13, campagne d'essais du 6 décembre) : « ferme » (« Pas
+	// encore ouvert ») tant qu'aucun moyen de paiement n'est configuré (clé OxaPay absente : la
+	// page Offres dit « Bientôt »), « suspendu » quand l'exploitant a suspendu les ventes.
+	paie := etat(o.paiement && s.paiementSvc != nil && len(s.paiementSvc.Moyens()) > 0, false)
+	if paie == etatOK && s.paiementSvc.Suspendue() {
+		paie = etatSuspendu
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Maintenance *annonce `json:"maintenance"`
 		Services    services `json:"services"`
-	}{a, services{etat(true, true), etat(o.salons, true), etat(o.appels, false), etat(o.compte, false), etat(o.paiement, false)}})
+	}{a, services{etat(true, true), etat(o.salons, true), etat(o.appels, false), etat(o.compte, false), paie}})
 }
 
 // refusMaintenance : en mode « redémarrage imminent », répond 503 {"error":"maintenance",

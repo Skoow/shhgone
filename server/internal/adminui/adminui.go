@@ -199,7 +199,7 @@ type file struct {
 //	POST /api/ban                { lien, motif } (bannissement définitif)
 //	GET  /api/accounts               agrégats des comptes
 //	GET  /api/payment              agrégats du paiement (SHH_PAIEMENT=1)
-//	POST /api/payment/suspend    ventes suspendues jusqu'au redémarrage (réversible)
+//	POST /api/payment/suspend    ventes suspendues, gardé au redémarrage (réversible)
 //	POST /api/payment/restore     ventes rétablies
 //	POST /api/payment/gift       { duree, nom? } : accès offert créé, lien rendu une seule fois
 //	GET  /api/payment/gifts      accès offerts (empreinte, nom, jours, jetons, état ; jamais le pass)

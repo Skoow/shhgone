@@ -21,9 +21,10 @@ import (
 // Paiement : crochets du paiement (SHH_PAIEMENT=1 ; nil sinon : routes refusées comme inconnues).
 type Paiement struct {
 	Agregats func() (paiement.Agregats, error)
-	// Suspendre : true suspend les nouvelles commandes (jusqu'au redémarrage), false les rétablit.
+	// Suspendre : true suspend les nouvelles commandes (écrit sur disque, gardé au redémarrage :
+	// n° 35 du 6 décembre), false les rétablit ; une erreur (écriture refusée) répond 500.
 	// Les webhooks restent traités et les pass payés gardent leurs droits.
-	Suspendre func(bool)
+	Suspendre func(bool) error
 	// Offrir, Offerts, RevoquerOffert, NommerOffert : accès offerts (paiement.Service) ; nil :
 	// leurs routes sont refusées comme inconnues. Origine : SHH_ORIGIN, début du lien donné.
 	Offrir         func(jours int, nom string) (paiement.Pass, paiement.AccesOffert, error)
@@ -60,11 +61,11 @@ func (p *Paiement) offertsActifs() bool {
 // POST /api/payment/gifts/revoke { id }.
 func (a *admin) paiement(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/api/payment/suspend":
-		a.c.Paiement.Suspendre(true)
-		write(w, http.StatusOK, []byte(`{"ok":true}`))
-	case "/api/payment/restore":
-		a.c.Paiement.Suspendre(false)
+	case "/api/payment/suspend", "/api/payment/restore":
+		if err := a.c.Paiement.Suspendre(r.URL.Path == "/api/payment/suspend"); err != nil {
+			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
+			return
+		}
 		write(w, http.StatusOK, []byte(`{"ok":true}`))
 	case "/api/payment/gift":
 		a.offrir(w, r)

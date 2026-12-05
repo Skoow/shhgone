@@ -2,6 +2,9 @@ package paiement
 
 import (
 	"database/sql"
+	"errors"
+	"io/fs"
+	"os"
 	"sync/atomic"
 )
 
@@ -72,8 +75,38 @@ func (s *Service) Ventes() [4]int64 {
 	return [4]int64{v[0][0].Load(), v[0][1].Load(), v[1][0].Load(), v[1][1].Load()}
 }
 
-// Suspendue : ventes suspendues par l'exploitant (lecture à l'instant, sans la base).
-func (s *Service) Suspendue() bool { return s.suspendu.Load() }
+// Suspendue : ventes suspendues par l'exploitant (lecture à l'instant, sans la base). Avec un
+// fichier de suspension (décision du propriétaire du 6 décembre, campagne d'essais, n° 35 :
+// écrite sur disque, la suspension survit au redémarrage) : sa présence suspend ; échec fermé
+// comme le fichier de gel (toute autre erreur que « absent » suspend).
+func (s *Service) Suspendue() bool {
+	if s.fichierSuspension == "" {
+		return s.suspendu.Load()
+	}
+	return FichierSuspenduPresent(s.fichierSuspension)
+}
+
+// FichierSuspenduPresent : le fichier de suspension des ventes existe (ou ne peut pas être lu).
+func FichierSuspenduPresent(chemin string) bool {
+	_, err := os.Stat(chemin)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// SuspendreFichier : pose (v vrai, fichier vide en 0600) ou retire le fichier de suspension des
+// ventes ; idempotent. Sert au serveur (tableau de bord) et à « shhdrop admin ventes ».
+func SuspendreFichier(chemin string, v bool) error {
+	if !v {
+		if err := os.Remove(chemin); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
 
 func (c *compteurs) refuse(pr Prestataire) { c.par[indiceDe(pr)].refuses.Add(1) }
 
@@ -123,7 +156,7 @@ type AgregatsPrestataire struct {
 
 // Agregats : GET /api/payment du tableau de bord.
 type Agregats struct {
-	// Suspendu : ventes suspendues par l'exploitant (jusqu'au prochain démarrage).
+	// Suspendu : ventes suspendues par l'exploitant (gardé au redémarrage, n° 35 du 6 décembre).
 	Suspendu bool `json:"ventes_suspendues"`
 	// Crypto : prestataire de la cryptomonnaie, seul moyen (D42-44) : OxaPay (D42-54), « non
 	// configuré » tant que sa clé n'est pas posée. RevocationsMain : shhdrop admin paiement
@@ -162,7 +195,7 @@ func (s *Service) prestataire(m Moyen) AgregatsPrestataire {
 func (s *Service) Agregats() (Agregats, error) {
 	now := s.now()
 	auj := jourDe(now)
-	a := Agregats{Suspendu: s.suspendu.Load(), Crypto: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
+	a := Agregats{Suspendu: s.Suspendue(), Crypto: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
 		Recentes: s.nRecentes(now), RecentesMax: maxEnAttente, JetonsActif: s.jetons != nil}
 	if err := s.db.QueryRow(`SELECT coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=1), 0),
 		coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=2), 0), coalesce(sum(offert=0 AND revoque=1), 0),
@@ -182,8 +215,16 @@ func (s *Service) Agregats() (Agregats, error) {
 	return a, nil
 }
 
-// Suspendre : ventes suspendues (true) ou rétablies (false) par l'exploitant, en mémoire
-// seulement (un redémarrage les rétablit). Seules les nouvelles commandes sont refusées
+// Suspendre : ventes suspendues (true) ou rétablies (false) par l'exploitant. Avec un fichier de
+// suspension (Config.FichierSuspension, le cas du serveur) : écrit sur disque, gardé au
+// redémarrage (décision du propriétaire du 6 décembre, campagne d'essais, n° 35 ; ADMIN-7) ;
+// sans : en mémoire seulement (tests). Seules les nouvelles commandes sont refusées
 // (ErrSuspendu, 503) : les webhooks restent traités (un paiement en cours est crédité, un
 // remboursement révoque) et les pass payés gardent leurs jetons et leurs droits.
-func (s *Service) Suspendre(v bool) { s.suspendu.Store(v) }
+func (s *Service) Suspendre(v bool) error {
+	if s.fichierSuspension == "" {
+		s.suspendu.Store(v)
+		return nil
+	}
+	return SuspendreFichier(s.fichierSuspension, v)
+}

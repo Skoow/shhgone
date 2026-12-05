@@ -257,11 +257,18 @@ function afficherPaiement(a) {
   majAlertes();
 }
 
+// Campagne d'essais du 6 décembre : la suspension est écrite sur disque et gardée au redémarrage
+// (n° 35, ADMIN-7) ; sans prestataire vendable (clé OxaPay non posée), aucune vente n'est
+// possible : pas de bouton, sauf pour rétablir une suspension posée avant (ADMIN-8).
 function boutonVentes() {
+  const vendable = !!(dernierPaiement && dernierPaiement.crypto && dernierPaiement.crypto.vendable);
+  $('ventes').hidden = !vendable && !suspendues;
   $('ventes').textContent = suspendues ? 'Rétablir les ventes' : 'Suspendre les ventes';
-  $('ventes-etat').textContent = suspendues
-    ? 'Suspendues jusqu’au prochain redémarrage : aucune nouvelle commande. Les paiements en cours sont crédités, les pass payés gardent leurs droits.'
-    : 'Ouvertes. Suspendre refuse les nouvelles commandes jusqu’au redémarrage ; les paiements en cours et les pass payés ne sont pas touchés.';
+  $('ventes-etat').textContent = !vendable && !suspendues
+    ? 'Aucune vente possible : la clé OxaPay n’est pas posée. Les accès offerts fonctionnent.'
+    : suspendues
+      ? 'Suspendues, même après un redémarrage : aucune nouvelle commande. Les paiements en cours sont crédités, les pass payés gardent leurs droits. Aussi par SSH : shhdrop admin paiement ventes retablir.'
+      : 'Ouvertes. Suspendre refuse les nouvelles commandes, même après un redémarrage, jusqu’à « Rétablir » ; les paiements en cours et les pass payés ne sont pas touchés.';
 }
 
 function boutonGel() {
@@ -616,7 +623,7 @@ function ligneSignale(s) {
       const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'bannir', motif: Number(motif.value) });
       if (!r) return;
       if (r.ok && r.json && r.json.banni === 'compte') {
-        res.textContent = 'Créateur banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), compte effacé.';
+        res.textContent = 'Créateur banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), ' + (r.json.pass_revoques || 0) + ' pass révoqué(s), compte effacé.';
       } else if (r.ok && r.json && (r.json.banni === 'aucun' || r.json.introuvable)) {
         res.textContent = 'Personne à bannir : salon sans compte, fini, ou référence échue.';
       } else res.textContent = messageErreur(r);
@@ -699,7 +706,7 @@ confirmer($('bannir-bouton'), 'bannir pour toujours : salons et compte effacés'
   const r = await envoyer('POST', '/api/ban', corps);
   if (!r) return;
   if (r.ok && r.json && r.json.banni === 'compte') {
-    res.textContent = 'Compte banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), compte effacé.';
+    res.textContent = 'Compte banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), ' + (r.json.pass_revoques || 0) + ' pass révoqué(s), compte effacé.';
   } else if (r.ok && r.json && r.json.banni === 'aucun') {
     res.textContent = 'Salon créé sans compte : personne à bannir. Le détruire dans « Actions ».';
   } else if (r.ok && r.json && r.json.introuvable) {
@@ -1188,8 +1195,10 @@ function feuVentes(e) {
   if (a.anomalies_gardees > 0 || a.crypto.anomalies > 0 || a.crypto.webhooks_refuses > 0) {
     return ['Ventes', 'grave', 'anomalie ou webhook refusé', '#paiement'];
   }
-  if (a.ventes_suspendues) return ['Ventes', 'attention', 'suspendues', '#actions'];
+  // ADMIN-8 : sans clé marchand, aucune vente n'est possible ; une suspension n'y change rien
+  // (pas de fausse alerte).
   if (!a.crypto.configure) return ['Ventes', 'neutre', 'clé marchand non posée', '#paiement'];
+  if (a.ventes_suspendues) return ['Ventes', 'attention', 'suspendues', '#actions'];
   if (!a.crypto.vendable) return ['Ventes', 'attention', 'webhooks seulement', '#paiement'];
   return ['Ventes', 'ok', 'ouvertes', '#paiement'];
 }
