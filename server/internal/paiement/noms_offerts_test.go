@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -218,4 +219,32 @@ func TestMigrationV3(t *testing.T) {
 		t.Fatal(err)
 	}
 	db2.Close()
+}
+
+// ADMIN-23 : un nom effacé ou remplacé ne reste ni dans la base ni dans son WAL.
+func TestNomOffertEffaceDuWAL(t *testing.T) {
+	b := nouveauBanc(t)
+	_, a, _ := b.s.Offrir(JoursOffertAn, "")
+	var seq int
+	var nomBase, chemin string
+	if err := b.db.QueryRow(`PRAGMA database_list`).Scan(&seq, &nomBase, &chemin); err != nil {
+		t.Fatal(err)
+	}
+	for _, etape := range []struct{ nom, absent string }{{"Cousin Paul", ""}, {"Tante Mireille", "Cousin Paul"}, {"", "Tante Mireille"}} {
+		if ok, err := b.s.NommerOffert(a.ID, etape.nom); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if etape.absent == "" {
+			continue
+		}
+		for _, f := range []string{chemin, chemin + "-wal"} {
+			octets, err := os.ReadFile(f)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(octets), etape.absent) {
+				t.Fatalf("%q encore dans %s", etape.absent, filepath.Base(f))
+			}
+		}
+	}
 }

@@ -145,7 +145,7 @@ func TestTableauDeBord(t *testing.T) {
 		st.Memoire.Goroutines == 0 || st.Memoire.Utilisee == 0 ||
 		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 || st.Capacite.AppelsDisqueMax == 0 ||
 		st.Capacite.PlafondSortie != share.DefaultEgressMax || st.Sante.PaiementActif || st.Sante.RelaisTurn ||
-		st.Sante.AppelsOfferts {
+		st.Sante.AppelsOfferts || st.Sante.Maintenance != "aucune" || st.Sante.MaintenanceDebut != 0 {
 		t.Fatalf("état incohérent : %+v", st)
 	}
 	// Historique quotidien (D42-57) : stats.db ouverte avec le tableau de bord, en 0600 ; accueil

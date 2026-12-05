@@ -257,6 +257,10 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 		VidagesRates: d.svc.Vidage.Rates(), PaiementActif: d.pai != nil, RelaisTurn: len(cfg.TurnURLs) != 0}
 	// Appels offerts : relais ET jetons anonymes, comme salonAPI.appels (handlers_salon_appel.go).
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && d.sm != nil && d.pai != nil && d.pai.Jetons() != nil
+	st.Sante.Maintenance = "aucune"
+	if d.probes.Maintenance != nil {
+		st.Sante.Maintenance, st.Sante.MaintenanceDebut, st.Sante.MaintenanceFin = d.probes.Maintenance()
+	}
 
 	partages, err := d.svc.UsedShares()
 	if err != nil {

@@ -149,7 +149,7 @@
           <h3 class="titre" id="t-appels">Appels audio et vidéo</h3>
           <ul class="badges" id="appels-pastilles"></ul>
           <dl class="faits" id="appels"></dl>
-          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les salons où un jeton payant a ouvert les appels, et les identifiants du relais qu'il a donnés. Ces nombres ne changent qu'une fois par minute au plus.</p>
+          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les appels lancés (gratuits ou payants) et les identifiants du relais qu'il a donnés. Ces nombres ne changent qu'une fois par minute au plus.</p>
         </section>
       </div>
     </section>
@@ -298,6 +298,7 @@
         <section class="carte action" aria-labelledby="t-gel">
           <h3 class="titre" id="t-gel">Créations</h3>
           <p class="note" id="gel-etat"></p>
+          <p class="note" id="maint-etat" hidden></p>
           <button class="attention" type="button" id="gel"></button>
         </section>
         <section class="carte action" id="action-ventes" aria-labelledby="t-ventes" hidden>
@@ -309,6 +310,7 @@
           <form id="detruire" autocomplete="off">
             <h3 class="titre" id="t-detruire">Détruire un lien signalé</h3>
             <p class="note">Partage ou salon. Le lien part dans le corps de la demande, jamais dans l'adresse, et le champ est vidé aussitôt. La destruction est immédiate et définitive. Ensuite, qui ouvre ce lien (et les membres connectés d'un salon) lit : « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » Le serveur ne garde que l'empreinte du lien et la date, 30 jours (D42-77).</p>
+            <p class="note">Vérifier avant de détruire : ouvrir le lien compte une ouverture (la dernière efface le partage pour ses destinataires, et l'expéditeur la voit). Préférez la capture jointe au signalement, sauf pour des abus sexuels sur mineurs : n'en demandez ni n'en gardez jamais (détenir ces images est un délit).</p>
             <label for="lien">Lien signalé</label>
             <input id="lien" type="password" autocomplete="off" spellcheck="false" required>
             <button class="detruire" type="submit" id="detruire-bouton">Détruire ce lien</button>
@@ -316,8 +318,8 @@
         </section>
         <section class="carte" aria-labelledby="t-ssh">
           <h3 class="titre" id="t-ssh">Par SSH seulement</h3>
-          <p class="note">Couper les appels tout de suite : <code>sudo docker stop shhdrop-relais-turn-1</code> sur la machine (le relais repart à la prochaine installation). Le serveur ne fait que donner des identifiants ; ceux déjà donnés valent jusqu'à 6 h : une coupure côté serveur n'arrêterait pas les appels en cours.</p>
-          <p class="note">L'effacement d'urgence de tout le serveur n'est pas ici, volontairement : <code>shhdrop admin wipe --yes</code>.</p>
+          <p class="note">Couper les appels tout de suite : <code>sudo docker stop shhdrop-relais-turn-1</code> sur la machine (le relais repart à la prochaine installation). Le serveur ne fait que donner des identifiants ; ceux déjà donnés valent jusqu'à 4 h : une coupure côté serveur n'arrêterait pas les appels en cours.</p>
+          <p class="note">L'effacement d'urgence de tout le serveur n'est pas ici, volontairement : <code>cd /opt/shhdrop &amp;&amp; sudo deploy/deploy.sh admin wipe --yes</code> (efface tous les partages et tous les salons ; README §4).</p>
         </section>
       </div>
     </section>

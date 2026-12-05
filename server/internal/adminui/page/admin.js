@@ -23,7 +23,7 @@ function el(nom, texte, classe) {
 const nombre = new Intl.NumberFormat('fr-FR');
 
 function octets(n) {
-  const u = ['octets', 'Kio', 'Mio', 'Gio', 'Tio'];
+  const u = [n < 2 ? 'octet' : 'octets', 'Kio', 'Mio', 'Gio', 'Tio']; // « 0 octet », « 1 octet » (ADMIN-24)
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: i === 0 ? 0 : 1 }).format(n) + '\u00a0' + u[i];
@@ -191,8 +191,8 @@ function afficher(e) {
   appels(e);
   categories(u);
   sections(s);
+  afficherAccueil(e); // pose dernierEtat, lu par boutonGel (maintenance)
   if (!armeGel) boutonGel();
-  afficherAccueil(e);
 }
 
 // appels : relais et jetons (configuration), salons aux appels ouverts, compteurs depuis le
@@ -285,9 +285,22 @@ function boutonVentes() {
 
 function boutonGel() {
   $('gel').textContent = gele ? 'Rétablir les créations' : 'Geler les créations';
+  const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
   $('gel-etat').textContent = gele
     ? 'Gelées : aucun nouveau partage ni salon. Ce qui existe reste lisible.'
-    : 'Ouvertes. Geler est réversible et ne touche pas ce qui existe.';
+    : m === 'imminente'
+      ? 'Refusées par la maintenance imminente (pas par le gel) : elles reviennent seules après le redémarrage.'
+      : 'Ouvertes. Geler est réversible et ne touche pas ce qui existe.';
+  // ADMIN-4 : la maintenance annoncée se lit ici aussi ; elle s'annonce et s'annule sur la
+  // machine (deploy/annonce.sh, README §5).
+  const p = $('maint-etat'), e = dernierEtat && dernierEtat.sante;
+  p.hidden = !e || m === 'aucune' || !m;
+  if (!p.hidden) {
+    p.textContent = (m === 'imminente' ? 'Maintenance imminente : nouveaux envois, salons, comptes et achats refusés. '
+      : 'Maintenance annoncée (bandeau sur le site). ')
+      + 'Début ' + heureFr(e.maintenance_debut) + ', fin prévue ' + heureFr(e.maintenance_fin)
+      + '. Annuler : sur la machine (deploy/annonce.sh, README §5).';
+  }
 }
 
 // fermer : le jeton est oublié, la minuterie arrêtée, et la page revient à la saisie. Appelée
@@ -431,9 +444,23 @@ $('ventes').addEventListener('click', async () => {
   boutonVentes();
 });
 
+// formeLien : un seul mot, et après le dernier « # » une clé de 43 caractères (base64url),
+// précédée de « c » (salon) ou « l » (partage sans mot de passe) ; même règle que le serveur.
+function formeLien(v) {
+  const t = v.trim();
+  if (/\s/.test(t)) return false;
+  return /^[cl]?[A-Za-z0-9_-]{43}$/.test(t.slice(t.lastIndexOf('#') + 1));
+}
+
 $('detruire').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const b = $('detruire-bouton');
+  // ADMIN-18 : la forme du lien est vérifiée avant de demander la confirmation ; le champ reste
+  // rempli pour corriger (le lien n'est jamais réécrit ailleurs).
+  if (!formeLien($('lien').value)) {
+    $('resultat').textContent = 'Ce n’est pas un lien de partage ou de salon : collez seulement le lien (jusqu’à la fin de la clé, sans le mot de passe). Rien n’a été détruit.';
+    return;
+  }
   if (!armeDetruire) {
     b.textContent = 'Confirmer la destruction définitive';
     armeDetruire = setTimeout(() => { armeDetruire = 0; b.textContent = 'Détruire ce lien'; }, 5000);
@@ -749,10 +776,10 @@ function afficherComptes(a) {
   chiffre(c, 'Récents (< 7 j d’ancienneté)', a.neufs);
   chiffre(c, 'Confirmés', a.confirmes);
   chiffre(c, 'Passkeys', a.passkeys);
-  chiffre(c, 'Dont ouvrant les données (PRF)', a.passkeys_prf);
-  chiffre(c, 'Comptes sans passkey synchronisable', a.comptes_sans_passkey_synchronisable);
+  // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
+  chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
+  chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
   chiffre(c, 'Sessions ouvertes', a.sessions);
-  chiffre(c, 'Dont « rester connecté »', a.sessions_persistantes);
   chiffre(c, 'Effacés (inactivité, dernier passage)', a.effaces_inactivite_dernier_passage);
   chiffre(c, 'Bannis (définitifs)', a.bannis);
   chiffre(c, 'Salons vivants créés par un compte', a.salons_de_comptes);
@@ -1262,6 +1289,14 @@ function feuVentes(e) {
   return ['Ventes', 'ok', 'ouvertes', '#paiement'];
 }
 
+// feuMaintenance : seulement quand une maintenance est annoncée (ADMIN-4).
+function feuMaintenance(e) {
+  const m = e.sante.maintenance;
+  if (m === 'imminente') return ['Maintenance', 'attention', 'imminente : créations refusées', '#actions'];
+  if (m === 'annoncee') return ['Maintenance', 'attention', 'annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions'];
+  return null;
+}
+
 function feuModeration(e) {
   if (nbSignales > 0 || e.sante.alerte_signalements) {
     return ['Modération', 'grave', nbSignales > 0 ? pluriel(nbSignales, 'salon signalé', 'salons signalés') : '5 signalements dans l’heure', '#moderation'];
@@ -1272,7 +1307,8 @@ function feuModeration(e) {
 function majFeux() {
   const e = dernierEtat;
   if (!e) return [];
-  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e), feuEntretien()];
+  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e), feuEntretien(), feuMaintenance(e)]
+    .filter(Boolean);
   const ul = $('feux');
   vider(ul);
   for (const [nom, niveau, detail, ancre] of feux) {
@@ -1415,8 +1451,16 @@ function courbe(nom, lire, format, js, opts, avant) {
     'au plus ' + f(max) + ' un jour. Flèches gauche et droite : valeur de chaque jour.');
   const graduations = el('div', undefined, 'graduations');
   graduations.setAttribute('aria-hidden', 'true');
-  // Moitié non entière d'un compte (« 0,5 erreur ») : pas de graduation du milieu.
-  graduations.append(el('span', f(haut)), el('span', format || Number.isInteger(haut / 2) ? f(haut / 2) : ''), el('span', '0'));
+  // ADMIN-24 : aucune donnée sur la période (ni avant) : pas d'axe inventé, une phrase.
+  const vide = max === 0 && !(prec && Math.max(0, ...prec) > 0);
+  if (vide) {
+    graduations.append(el('span', 'rien sur cette période'));
+  } else {
+    // Moitié non entière d'un compte (« 0,5 erreur ») ou graduation qui s'écrit comme sa
+    // voisine (« 1 octet », « 0,01 € ») : pas de graduation du milieu.
+    const hautT = f(haut), milieuT = format || Number.isInteger(haut / 2) ? f(haut / 2) : '';
+    graduations.append(el('span', hautT), el('span', milieuT === hautT || milieuT === f(0) ? '' : milieuT), el('span', '0'));
+  }
   zone.append(graduations);
 
   const svg = document.createElementNS(SVG, 'svg');

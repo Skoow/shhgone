@@ -353,6 +353,9 @@ type Probes struct {
 	PicsFenetre func() (envois, lectures int)
 	// Latences : temps de réponse de l'API sur la dernière heure (D42-57).
 	Latences func() usage.Latence
+	// Maintenance : « aucune », « annoncee » ou « imminente », et les heures annoncées (secondes
+	// Unix, 0 sans annonce), comme /api/status (ADMIN-4).
+	Maintenance func() (etat string, debut, fin int64)
 }
 
 // NewWithProbes construit le gestionnaire HTTP complet (/api/* puis le site statique) et
@@ -371,6 +374,7 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 		Downloads:   s.xfer.dl.InUse,
 		PicsFenetre: func() (int, int) { return s.xfer.ul.PicFenetre(), s.xfer.dl.PicFenetre() },
 		Latences:    s.latences.Lire,
+		Maintenance: s.etatMaintenance,
 	}
 }
 

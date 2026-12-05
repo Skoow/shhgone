@@ -60,12 +60,7 @@ func (s *server) etatLocal(comptes *compte.Service, pai *paiement.Service) http.
 		if pai != nil {
 			e.VentesSuspendues = pai.Suspendue()
 		}
-		if m := s.maint.Etat(); m.Annonce != nil {
-			e.Maintenance, e.MaintenanceDebut, e.MaintenanceFin = "annoncee", m.Annonce.Debut.Unix(), m.Annonce.Fin().Unix()
-			if m.Imminente {
-				e.Maintenance = "imminente"
-			}
-		}
+		e.Maintenance, e.MaintenanceDebut, e.MaintenanceFin = s.etatMaintenance()
 		if s.salons != nil {
 			for _, sg := range s.salons.Signalements() {
 				v, ok, err := salonSignaleLocal(s.salons, comptes, sg, now)
@@ -80,6 +75,20 @@ func (s *server) etatLocal(comptes *compte.Service, pai *paiement.Service) http.
 		}
 		writeJSON(w, http.StatusOK, e)
 	}
+}
+
+// etatMaintenance : « aucune », « annoncee » (bandeau seulement) ou « imminente » (créations
+// refusées), avec les heures annoncées ; même lecture que /api/status.
+func (s *server) etatMaintenance() (string, int64, int64) {
+	m := s.maint.Etat()
+	if m.Annonce == nil {
+		return "aucune", 0, 0
+	}
+	etat := "annoncee"
+	if m.Imminente {
+		etat = "imminente"
+	}
+	return etat, m.Annonce.Debut.Unix(), m.Annonce.Fin().Unix()
 }
 
 // salonSignaleLocal : vue d'un salon signalé ; ok faux s'il a fini entre-temps.

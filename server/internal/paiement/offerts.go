@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/nom"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // Accès offerts (conception du paiement, « Accès offerts ») : un pass Pro créé par l'exploitant
@@ -199,6 +200,12 @@ func (s *Service) NommerOffert(id, n string) (bool, error) {
 		fait = true
 		return tx.Commit()
 	}()
+	if fait && err == nil {
+		// ADMIN-23 : l'ancien nom ne reste pas dans le WAL (comme les noms des comptes,
+		// compte/base.go). Vidage empêché (lecteur en cours) : le nom est bien changé, le
+		// vidage suivant finira le travail ; l'échec n'est pas rendu comme un refus.
+		_ = store.Checkpoint(s.db)
+	}
 	return fait && err == nil, err
 }
 
