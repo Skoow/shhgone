@@ -19,15 +19,57 @@
 //   déconnecter » et une session refusée (effacerTout ; storage/appareil.ts, audit du 5 décembre).
 // Risque résiduel (spec §39.13.3) : une copie du stockage permet d'essayer des mots de passe hors
 // ligne ; il faut aussi le lien (K_lien entre dans K_m) et le mot de passe est généré.
+//
+// État du salon gardé sur l'appareil (magasin `etats`, version 2 de la base ; décision du
+// propriétaire du 6 décembre, campagne d'essais, n° 5) : pour qu'un membre qui revient sur le même
+// appareil (rechargement, nouvel onglet, « Mes salons ») retrouve son identité MLS et les messages
+// encore en vie.
+// - Contenu : état MLS du membre (Salon.exporter : clés MLS et clé privée de signature), jeton,
+//   siège, nonce d'arrivée, dernier rang vu, journal des messages déchiffrés encore en vie
+//   (enveloppes encodées, les volatils jamais), profils signés des autres (carnet), places.
+// - Clé : AES-256-GCM tirée par WebCrypto, NON EXTRACTIBLE, gardée avec l'entrée (aucun script
+//   ne peut en lire les octets) ; nonce aléatoire de 96 bits à chaque écriture ; données
+//   authentifiées « shhdrop/v2/salon/etat » ‖ index.
+// - Index : 16 premiers octets de SHA-256(« shhdrop/v2/salon/etat-index » ‖ 0x00 ‖ jeton) : jamais
+//   le jeton, ni SHA-256(jeton) que le serveur garde.
+// - Effacé à la fin du salon, à l'exclusion, à « Quitter », quand le jeton change ; toute la base
+//   part avec « Se déconnecter » et « Effacer l'historique » (effacerTout) ; `purge_apres` en
+//   clair (fin du salon arrondie à l'heure) pour la purge au démarrage.
+// Risque accepté (spec salon v3 §5.2) : sur un appareil volé ou prêté DÉVERROUILLÉ, ce navigateur
+// peut relire le salon (messages encore en vie, nouveaux messages) tant que le salon vit.
 import { b64u, unb64u, utf8 } from "../engine/pure";
 import { lireAverti, type Averti } from "./fermeture";
 
 const BASE = "shhdrop-salon";
+const VERSION = 2;
 const MAGASIN = "preuves";
+const MAGASIN_ETATS = "etats";
 const AD = "shhdrop/v2/salon/membre";
+const AD_ETAT = "shhdrop/v2/salon/etat";
+const INDEX_ETAT = "shhdrop/v2/salon/etat-index";
 
 export type Contenu = { jeton: string; siege: number; pseudo: string; couleur: number; kMaitre: Uint8Array; sGestion?: Uint8Array; silence?: number; appels?: boolean; averti?: Averti | null };
 type Rec = { sel: Uint8Array; iv: Uint8Array; paquet: Uint8Array; purge_apres: number };
+type RecEtat = { cle: CryptoKey; iv: Uint8Array; paquet: Uint8Array; purge_apres: number };
+
+/** Message déchiffré gardé pour un retour : rang, siège, époque, enveloppe encodée (moteur `encoder`). */
+export type EntreeJournal = { seq: number; siege: number; epoque: number; env: Uint8Array };
+/** Profil signé d'un autre siège (message `carnet`), relayé aux arrivants. */
+export type ProfilGarde = { siege: number; pseudo: string; couleur: number; sig: Uint8Array };
+/** État du salon gardé sur l'appareil. `etat` est SECRET (état MLS) : à mettre à zéro après usage. */
+export type EtatGarde = {
+  etat: Uint8Array;
+  jeton: string;
+  siege: number;
+  nonce: Uint8Array;
+  dernierSeq: number;
+  depart: number;
+  dernierR: number;
+  /** Places du salon (0 : inconnu). */
+  places: number;
+  journal: EntreeJournal[];
+  carnet: ProfilGarde[];
+};
 
 function idb(): IDBFactory | null {
   try {
@@ -43,24 +85,28 @@ function ouvrirBase(): Promise<IDBDatabase | null> {
   return new Promise((ok) => {
     let r: IDBOpenDBRequest;
     try {
-      r = f.open(BASE, 1);
+      r = f.open(BASE, VERSION);
     } catch {
       return ok(null);
     }
-    r.onupgradeneeded = () => r.result.createObjectStore(MAGASIN);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains(MAGASIN)) db.createObjectStore(MAGASIN);
+      if (!db.objectStoreNames.contains(MAGASIN_ETATS)) db.createObjectStore(MAGASIN_ETATS);
+    };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => ok(null);
     r.onblocked = () => ok(null);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
+async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>, magasin: string = MAGASIN): Promise<T | undefined> {
   const db = await ouvrirBase();
   if (!db) return undefined;
   try {
     return await new Promise<T | undefined>((ok) => {
-      const t = db.transaction(MAGASIN, mode);
-      const req = f(t.objectStore(MAGASIN));
+      const t = db.transaction(magasin, mode);
+      const req = f(t.objectStore(magasin));
       req.onsuccess = () => ok(req.result);
       req.onerror = () => ok(undefined);
     });
@@ -80,8 +126,8 @@ export async function importerCle(km: Uint8Array<ArrayBuffer>): Promise<CryptoKe
   }
 }
 
-const ad = (index: Uint8Array) => {
-  const a = utf8(AD);
+const ad = (index: Uint8Array, domaine = AD) => {
+  const a = utf8(domaine);
   const out = new Uint8Array(a.length + index.length);
   out.set(a);
   out.set(index, a.length);
@@ -146,7 +192,8 @@ export function purgerEchues(maintenant: number = Date.now()): Promise<void> {
   return new Promise((ok) => {
     let r: IDBOpenDBRequest;
     try {
-      r = f.open(BASE, 1);
+      // Sans version : la base telle qu'elle est (1 ou 2) ; absente, la création est annulée.
+      r = f.open(BASE);
     } catch {
       return ok();
     }
@@ -160,18 +207,22 @@ export function purgerEchues(maintenant: number = Date.now()): Promise<void> {
         ok();
       };
       try {
-        const t = db.transaction(MAGASIN, "readwrite");
+        const magasins = [MAGASIN, MAGASIN_ETATS].filter((m) => db.objectStoreNames.contains(m));
+        if (magasins.length === 0) return fin();
+        const t = db.transaction(magasins, "readwrite");
         t.oncomplete = fin;
         t.onerror = fin;
         t.onabort = fin;
-        const c = t.objectStore(MAGASIN).openCursor();
-        c.onsuccess = () => {
-          const cur = c.result;
-          if (!cur) return;
-          const rec = cur.value as Rec | undefined;
-          if (rec && rec.purge_apres < maintenant) cur.delete();
-          cur.continue();
-        };
+        for (const m of magasins) {
+          const c = t.objectStore(m).openCursor();
+          c.onsuccess = () => {
+            const cur = c.result;
+            if (!cur) return;
+            const rec = cur.value as { purge_apres?: unknown } | undefined;
+            if (rec && (typeof rec.purge_apres !== "number" || rec.purge_apres < maintenant)) cur.delete();
+            cur.continue();
+          };
+        }
       } catch {
         fin();
       }
@@ -181,6 +232,116 @@ export function purgerEchues(maintenant: number = Date.now()): Promise<void> {
 
 export async function effacer(index: Uint8Array): Promise<void> {
   await tx("readwrite", (s) => s.delete(b64u(index as Uint8Array<ArrayBuffer>)));
+}
+
+// --- État du salon gardé sur l'appareil (campagne d'essais, n° 5) ----------------------------------
+
+/** Index de l'état gardé : 16 octets tirés du jeton (jamais le jeton lui-même). */
+export async function indexEtat(jeton: string): Promise<Uint8Array<ArrayBuffer>> {
+  const d = utf8(INDEX_ETAT);
+  const j = utf8(jeton);
+  const m = new Uint8Array(d.length + 1 + j.length);
+  m.set(d);
+  m.set(j, d.length + 1);
+  try {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", m)).slice(0, 16);
+  } finally {
+    m.fill(0);
+    j.fill(0);
+  }
+}
+
+const b64 = (b: Uint8Array) => b64u(b as Uint8Array<ArrayBuffer>);
+const entier = (x: unknown, max = Number.MAX_SAFE_INTEGER): x is number => Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) <= max;
+
+/**
+ * Écrit (ou réécrit) l'état gardé sous une clé neuve, non extractible ; échec silencieux si le
+ * stockage est refusé (le retour se fera sans historique). Le clair est mis à zéro ; `e.etat`
+ * reste à l'appelant.
+ */
+export async function ecrireEtat(index: Uint8Array, e: EtatGarde, finMs: number): Promise<void> {
+  const clair = utf8(
+    JSON.stringify({
+      v: 1,
+      etat: b64(e.etat),
+      jeton: e.jeton,
+      siege: e.siege,
+      nonce: b64(e.nonce),
+      dernierSeq: e.dernierSeq,
+      depart: e.depart,
+      dernierR: e.dernierR,
+      places: e.places,
+      journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env)]),
+      carnet: e.carnet.map((p) => [p.siege, p.pseudo, p.couleur, b64(p.sig)]),
+    }),
+  );
+  try {
+    const cle = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const paquet = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad(index, AD_ETAT) }, cle, clair));
+    const rec: RecEtat = { cle, iv, paquet, purge_apres: Math.ceil(finMs / 3_600_000) * 3_600_000 };
+    await tx("readwrite", (s) => s.put(rec, b64(index)), MAGASIN_ETATS);
+  } catch {
+    // stockage ou WebCrypto refusés : rien n'est gardé
+  } finally {
+    clair.fill(0);
+  }
+}
+
+/** Relit l'état gardé ; null s'il est absent, échu, illisible ou mal formé (il est alors effacé). */
+export async function lireEtat(index: Uint8Array): Promise<EtatGarde | null> {
+  const rec = (await tx("readonly", (s) => s.get(b64(index)), MAGASIN_ETATS)) as RecEtat | undefined;
+  if (!rec) return null;
+  if (typeof rec.purge_apres !== "number" || rec.purge_apres < Date.now()) {
+    await effacerEtat(index);
+    return null;
+  }
+  let clair: Uint8Array<ArrayBuffer>;
+  try {
+    clair = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(rec.iv), additionalData: ad(index, AD_ETAT) }, rec.cle, new Uint8Array(rec.paquet)));
+  } catch {
+    await effacerEtat(index);
+    return null;
+  }
+  let o: Record<string, unknown> | undefined;
+  try {
+    o = JSON.parse(new TextDecoder().decode(clair)) as Record<string, unknown>;
+  } catch {
+    o = undefined;
+  } finally {
+    clair.fill(0);
+  }
+  const e = o ? lireContenuEtat(o) : null;
+  if (!e) await effacerEtat(index);
+  return e;
+}
+
+function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
+  try {
+    if (o.v !== 1 || typeof o.etat !== "string" || typeof o.jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(o.jeton) || !entier(o.siege, 255) || typeof o.nonce !== "string") return null;
+    if (!entier(o.dernierSeq) || !entier(o.depart) || !entier(o.dernierR, 0xffff_ffff) || !entier(o.places, 255) || !Array.isArray(o.journal) || !Array.isArray(o.carnet)) return null;
+    const nonce = unb64u(o.nonce);
+    if (nonce.length !== 16) return null;
+    const journal: EntreeJournal[] = [];
+    for (const j of o.journal as unknown[]) {
+      if (!Array.isArray(j) || !entier(j[0]) || !entier(j[1], 255) || !entier(j[2]) || typeof j[3] !== "string") return null;
+      journal.push({ seq: j[0], siege: j[1], epoque: j[2], env: unb64u(j[3]) });
+    }
+    const carnet: ProfilGarde[] = [];
+    for (const p of o.carnet as unknown[]) {
+      if (!Array.isArray(p) || !entier(p[0], 254) || typeof p[1] !== "string" || !entier(p[2], 9) || typeof p[3] !== "string") return null;
+      const sig = unb64u(p[3]);
+      if (sig.length !== 64) return null;
+      carnet.push({ siege: p[0], pseudo: p[1], couleur: p[2], sig });
+    }
+    return { etat: unb64u(o.etat), jeton: o.jeton, siege: o.siege, nonce, dernierSeq: o.dernierSeq, depart: o.depart, dernierR: o.dernierR, places: o.places, journal, carnet };
+  } catch {
+    return null;
+  }
+}
+
+export async function effacerEtat(index: Uint8Array): Promise<void> {
+  await tx("readwrite", (s) => s.delete(b64(index)), MAGASIN_ETATS);
 }
 
 /** « Effacer l'historique » (history/live.svelte.ts) : supprime toute la base, toutes les preuves

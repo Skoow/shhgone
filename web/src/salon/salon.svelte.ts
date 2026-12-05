@@ -6,11 +6,18 @@
 // pseudonyme, couleur, K_maître_s courante : vaut le mot de passe pour ce salon ; scellé par le
 // verrou facultatif, D42-70), jamais le mot de passe. Les secrets (K_lien, S_gestion, clés) sont
 // effacés de la mémoire à `oublier` (fin, départ, exclusion, page quittée).
+// Retour sur le même appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) :
+// l'état MLS du membre, le journal des messages déchiffrés encore en vie et les profils signés des
+// autres sont gardés chiffrés (preuve.ts, `ecrireEtat`), réécrits environ 1 s après chaque
+// changement et quand la page est cachée ; effacés à la fin du salon, à l'exclusion, à
+// « Quitter ». Au retour (« Mes salons », preuve de membre), l'état relu reprend la même identité
+// et le rattrapage relit le reste ; sinon une ligne dit que les messages d'avant ne sont pas
+// lisibles sur cet appareil.
 import { generatePassword, passwordKey } from "../engine/index";
-import { loadSalonEngine, type ClesSalon, type Regle, type SalonEngine } from "./engine";
+import { loadSalonEngine, type ClesSalon, type ProfilSigne, type Regle, type SalonEngine } from "./engine";
 import * as api from "./api";
 import { SvelteSet } from "svelte/reactivity";
-import { ClientSalon, type EvClient, type Fin } from "./client";
+import { ClientSalon, type EnveloppeRecue, type EvClient, type Fin } from "./client";
 import { Conversation, oublierDecoupes, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
 import { droitAppel, offresAppel, relaisGratuit } from "./appel-offre";
@@ -92,6 +99,8 @@ export const vue = $state({
   dansLeGroupe: false,
   /** Envoi retenu par le moteur depuis cet instant, ou null. */
   attenteDepuis: null as number | null,
+  /** Pourquoi l'envoi attend (SALON-ACCES-11) : départ reçu, mise à jour des clés, hors du groupe. */
+  attenteRaison: null as null | "retrait" | "cles" | "groupe",
   /** Limite de trames du serveur (0x0B) : heure où l'envoi en attente repart (affichage seulement). */
   ralentiJusqua: null as number | null,
   fin: null as Fin | null,
@@ -228,8 +237,33 @@ type Session = {
   arretAlerte?: () => void;
   /** Dernière entrée écrite dans « Mes salons » (D42-69) : rien n'est réécrit si rien n'a changé. */
   memorise?: string;
+  /** État gardé sur l'appareil (campagne d'essais, n° 5). */
+  garde?: Garde;
   stop: (() => void)[];
 };
+
+/** État du salon gardé sur l'appareil : index, journal, carnet, écriture en cours. */
+type Garde = {
+  index?: Uint8Array<ArrayBuffer>;
+  /** Messages déchiffrés encore en vie (enveloppes encodées), en ordre de rang. */
+  journal: preuve.EntreeJournal[];
+  /** Profils signés des autres sièges (message `carnet`), relayés à qui l'on fait entrer. */
+  carnet: Map<number, ProfilSigne>;
+  minuterie?: () => void;
+  ecriture: Promise<void>;
+  /** Plus d'écriture planifiée (page quittée, salon fini). */
+  arrete: boolean;
+  /** Effacement demandé : aucune écriture ne passe plus. */
+  efface: boolean;
+  /** Notre profil signé n'a pas encore pu partir (hors du groupe). */
+  carnetEnAttente: boolean;
+  /** Ligne « messages d'avant illisibles » à montrer à la première liste où d'autres sont là. */
+  historique: "arrivee" | null;
+};
+/** Messages gardés au plus dans le journal (les plus anciens partent d'abord). */
+const JOURNAL_MAX = 500;
+/** Écriture de l'état gardé, au plus une fois par seconde. */
+const ETAT_DIFFERE_MS = 1_000;
 let s: Session | undefined;
 
 const net = (): api.Net => api.netParDefaut();
@@ -252,6 +286,9 @@ export function oublier(): void {
   if (!s) return;
   for (const f of s.stop) f();
   s.appel?.fermer();
+  // Page quittée (salon encore ouvert) : l'état est gardé une dernière fois pour un retour.
+  garderEtat(s);
+  arreterEtat(s);
   s.client?.fermer();
   if (!s.client) s.cles?.free();
   s.kLien.fill(0);
@@ -259,7 +296,7 @@ export function oublier(): void {
   s = undefined;
   oublierPieces();
   oublierDecoupes();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, places: 0 });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, places: 0 });
   lienReprise = null;
   oublierGestionCollee();
   // Sortie du salon : le lien gardé pour l'onglet part aussi (décision n° 4 du 6 décembre).
@@ -376,16 +413,24 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   if (p.sorte === "rejoint") x.lienOrigine = x.kLien.slice();
   x.kMaitre = kMaitre;
   x.couleur = r.couleur;
+  // État gardé sur cet appareil (campagne d'essais, n° 5) : lu avant de prendre les clés.
+  const lu = await lireEtatGarde(r.jeton, r.siege);
+  if (s !== x) {
+    lu.etat?.etat.fill(0);
+    return true; // autre salon ouvert pendant la lecture
+  }
   const cles = x.eng.clesDepuisMaitre(kMaitre);
   x.cles?.free();
   x.cles = cles;
   vue.finMs = p.echeance;
   if (p.nom) vue.nom = p.nom;
-  const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: r.jeton, siege: r.siege, sGestion: x.sGestion });
+  const { client, etat } = clientDeRetour(x, cles, r.jeton, r.siege, lu);
   // Appels offerts par ce serveur : la reprise d'un clic ne passe pas par `rejoindre` (qui le
   // dit) ; « false » en dur cachait les appels à qui revenait par « Salons » (point 23 du
   // 4 décembre). GET /api/status (public, rien du salon) le dit ; lu s'il ne l'est pas encore.
-  demarrer(x, client, { jeton: r.jeton, siege: r.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (p.echeance - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? false });
+  // Places : celles de l'état gardé ; 0 (inconnu, masqué à l'écran) jusqu'au prochain 0x10.
+  demarrer(x, client, { jeton: r.jeton, siege: r.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (p.echeance - Date.now()) / 1000), maxMembers: etat?.places || x.meta?.maxMembers || vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? false });
+  apresRetour(x, etat);
   if (appelsDuServeur() === null) void rafraichirEtat().then(() => void (s === x && (vue.appels = appelsDuServeur() ?? false)));
   if (p.nom && !client.nom) vue.nom = p.nom;
   vue.monPseudo = r.pseudo;
@@ -523,6 +568,7 @@ async function prendrePlace(x: Session): Promise<boolean> {
     }
     if (s !== x) return false;
     demarrer(x, ClientSalon.ouvrir(d, o, entree), entree);
+    garde(x).historique = "arrivee";
     return true;
   } catch (e) {
     vue.erreur = erreurEntree(e);
@@ -829,18 +875,27 @@ function surEvenement(x: Session, ev: EvClient): void {
         ev.annonces.map((a) => a.siege),
         ev.createur,
       );
+      if (garde(x).historique && ev.annonces.some((a) => a.siege !== c.siege)) {
+        conv.historique(garde(x).historique!);
+        garde(x).historique = null;
+      }
       for (const a of ev.annonces) if (a.derniereMin > 0) conv.presenceDe(a.siege, { enLigne: false, derniereMin: a.derniereMin });
       break;
     case "arrivee":
       conv.arrivee(ev.siege);
+      // Nouvelle arrivée sur le siège : son ancien profil signé n'est plus valable.
+      garde(x).carnet.delete(ev.siege);
       break;
     case "reprise":
       conv.arrivee(ev.siege);
       // Place reprise depuis un autre onglet ou appareil : l'ancienne connexion est fermée, son
       // appel aussi ; on ne l'attend pas 40 s en « connexion perdue » (APPELS-21).
       x.appel?.parti(ev.siege);
+      // Nouvelle arrivée sur le siège : son ancien profil signé n'est plus valable.
+      garde(x).carnet.delete(ev.siege);
       break;
     case "depart":
+      garde(x).carnet.delete(ev.siege);
       conv.depart(ev.siege);
       // Place rendue : sa photo et son masquage ne passent jamais à qui la reprendra.
       oublierAvatar(ev.siege);
@@ -849,6 +904,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       break;
     case "exclusion":
       if (ev.siege !== undefined) {
+        garde(x).carnet.delete(ev.siege);
         conv.depart(ev.siege, true);
         oublierAvatar(ev.siege);
         masques.delete(ev.siege);
@@ -862,11 +918,17 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "membres":
       conv.groupe(ev);
       vue.dansLeGroupe = c.dansLeGroupe();
-      // Les nouveaux venus ne lisent rien d'avant leur arrivée : chacun leur redit son profil.
+      for (const p of [...garde(x).carnet.keys()]) if (!ev.membres.includes(p) || ev.retires.includes(p)) garde(x).carnet.delete(p);
+      // Les nouveaux venus ne lisent rien d'avant leur arrivée : chacun leur redit son profil ;
+      // qui les a fait entrer leur relaie aussi les profils signés des autres (SALON-ACCES-5).
       if (vue.monPseudo && ev.ajoutes.some((s2) => s2 !== c.siege)) envoyerProfil(x);
+      if (ev.parMoi) relayerCarnet(x, ev.ajoutes, ev.membres);
+      if (garde(x).carnetEnAttente && c.dansLeGroupe()) envoyerMonCarnet(x);
       break;
     case "groupe":
       vue.dansLeGroupe = ev.dansLeGroupe;
+      // Hors du groupe (reprise, nouvelle entrée) : notre signature ne vaudra plus, à refaire.
+      if (!ev.dansLeGroupe && vue.monPseudo) garde(x).carnetEnAttente = true;
       break;
     case "message": {
       const m = ev.enveloppe.message;
@@ -876,6 +938,8 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       const r = conv.message(ev.seq, ev.siege, ev.epoque, ev.enveloppe);
       if (r) c.accuser("recu", [r.recu]);
+      if (m.k === "carnet") for (const p of m.p) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
+      noterMessage(x, ev.seq, ev.siege, ev.epoque, ev.enveloppe);
       // Notre pseudonyme pris par un siège arrivé avant : retour au champ.
       if (conv.pseudoRefuse && vue.etape === "conversation") {
         vue.monPseudo = null;
@@ -888,6 +952,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       const b = conv.elements.find((e) => e.k === "bulle" && e.seq === ev.cible);
       if (b?.k === "bulle") liberer(b.cle);
       conv.efface(ev.cible);
+      garde(x).journal = garde(x).journal.filter((j) => j.seq !== ev.cible);
       break;
     }
     case "chiffre":
@@ -895,6 +960,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       break;
     case "accepte": {
       conv.accepte(ev.local, ev.seq);
+      // Notre message, tel qu'il est parti : relu de l'état gardé au retour (MLS ne nous le
+      // redéchiffre pas).
+      if (ev.enveloppe) noterMessage(x, ev.seq, c.siege, 0, ev.enveloppe);
       const p = profilsEnVol.get(ev.local);
       if (p) {
         profilsEnVol.delete(ev.local);
@@ -907,6 +975,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       break;
     case "attente":
       vue.attenteDepuis = ev.depuisMs;
+      vue.attenteRaison = ev.depuisMs === null ? null : (ev.raison ?? null);
       break;
     case "ralenti":
       vue.ralentiJusqua = Date.now() + ev.secondes * 1000;
@@ -936,6 +1005,13 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "renouvellement":
       for (const cle of conv.renouveler(ev.depart)) liberer(cle);
       fichiersOuverts.clear();
+      garde(x).journal = garde(x).journal.filter((j) => j.seq > ev.depart);
+      garde(x).carnet.clear();
+      break;
+    case "restauration":
+      // État gardé inutilisable (siège repris ailleurs, retard sur le groupe) : nouvelle identité,
+      // les messages d'avant restent à l'écran mais aucun autre d'avant ne sera relu.
+      if (!ev.ok) conv.historique("retour");
       break;
     case "nouvelleEntree":
       conv.changerDeSiege(ev.siege);
@@ -983,6 +1059,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       // Lien de l'onglet oublié à la fin (décision n° 4) ; délogé ou interrompu : un rechargement
       // peut encore servir.
       if (ev.raison !== "remplace" && ev.raison !== "interrompu") oublierLienOnglet();
+      // État gardé : effacé (fin, exclusion, départ) ; délogé, l'autre onglet ou appareil le tient.
+      if (ev.raison !== "remplace") effacerEtatGarde(x);
+      else arreterEtat(x);
       x.kMaitre?.fill(0);
       x.kLien.fill(0);
       x.sGestion?.fill(0);
@@ -991,7 +1070,178 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       break;
   }
+  if (ev.k !== "fin" && ev.k !== "presence" && ev.k !== "connexion" && ev.k !== "chiffre" && ev.k !== "attente" && ev.k !== "ralenti") planifierEtat(x);
   vue.rev++;
+}
+
+// --- État gardé sur l'appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) ---
+
+function garde(x: Session): Garde {
+  return (x.garde ??= { journal: [], carnet: new Map(), ecriture: Promise.resolve(), arrete: false, efface: false, carnetEnAttente: false, historique: null });
+}
+
+/** Lit l'état gardé pour ce jeton et ce siège (null s'il n'y en a pas, ou s'il est d'une autre place). */
+async function lireEtatGarde(jeton: string, siege: number): Promise<{ index: Uint8Array<ArrayBuffer> | null; etat: preuve.EtatGarde | null }> {
+  const index = await preuve.indexEtat(jeton).catch(() => null);
+  const e = index ? await preuve.lireEtat(index).catch(() => null) : null;
+  if (e && (e.jeton !== jeton || e.siege !== siege)) {
+    e.etat.fill(0);
+    return { index, etat: null };
+  }
+  return { index, etat: e };
+}
+
+/**
+ * Client d'un retour : l'état gardé s'il se relit (même identité, rattrapage), sinon une reprise
+ * (nouvelle identité). L'état MLS déchiffré est mis à zéro ici.
+ */
+function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: number, lu: { index: Uint8Array<ArrayBuffer> | null; etat: preuve.EtatGarde | null }): { client: ClientSalon; etat: preuve.EtatGarde | null } {
+  const g = garde(x);
+  g.index = lu.index ?? undefined;
+  const e = lu.etat;
+  if (e) {
+    try {
+      const client = ClientSalon.restaurer(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, etat: e.etat, dernierSeq: e.dernierSeq, depart: e.depart, dernierR: e.dernierR, nonce: e.nonce });
+      return { client, etat: e };
+    } catch {
+      // etat_illisible (autres clés après une rotation, version) : reprise.
+      if (lu.index) void preuve.effacerEtat(lu.index);
+    } finally {
+      e.etat.fill(0);
+    }
+  }
+  return { client: ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion }), etat: null };
+}
+
+/** Après `demarrer` d'un retour : messages gardés remis au fil, ou la ligne « messages d'avant illisibles ». */
+function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
+  const g = garde(x);
+  const conv = x.conv!;
+  if (!e) {
+    conv.historique("retour");
+    return;
+  }
+  for (const p of e.carnet) g.carnet.set(p.siege, p);
+  g.journal = e.journal.slice();
+  for (const j of g.journal) {
+    let env: EnveloppeRecue;
+    try {
+      env = x.eng.decoder(j.env);
+    } catch {
+      continue;
+    }
+    conv.message(j.seq, j.siege, j.epoque, env);
+  }
+}
+
+/** Message déchiffré (ou notre message accepté) ajouté au journal ; jamais un volatil. */
+function noterMessage(x: Session, seq: number, siege: number, epoque: number, env: EnveloppeRecue): void {
+  const g = garde(x);
+  if (g.efface) return;
+  let octets: Uint8Array;
+  try {
+    if (x.eng.estVolatile(env.message) || env.message.k === "rotation") return;
+    octets = x.eng.encoder(env);
+  } catch {
+    return;
+  }
+  if (g.journal.some((j) => j.seq === seq)) return;
+  g.journal.push({ seq, siege, epoque, env: octets });
+  if (g.journal.length > 1 && g.journal[g.journal.length - 2]!.seq > seq) g.journal.sort((a, b) => a.seq - b.seq);
+  while (g.journal.length > JOURNAL_MAX) g.journal.shift();
+}
+
+function planifierEtat(x: Session): void {
+  const g = garde(x);
+  if (g.arrete || g.efface || g.minuterie || s !== x) return;
+  const t = setTimeout(() => {
+    g.minuterie = undefined;
+    garderEtat(x);
+  }, ETAT_DIFFERE_MS);
+  g.minuterie = () => clearTimeout(t);
+}
+
+/**
+ * Écrit l'état gardé maintenant (s'il y en a un sûr : dans le groupe, rien en vol). Les écritures
+ * passent l'une après l'autre ; l'état exporté (secret) est mis à zéro après.
+ */
+function garderEtat(x: Session): void {
+  const g = garde(x);
+  g.minuterie?.();
+  g.minuterie = undefined;
+  const c = x.client;
+  if (g.arrete || g.efface || !c || c.fini || vue.etape !== "conversation") return;
+  const e = c.exporterEtat();
+  if (!e) return;
+  const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal: g.journal.slice(), carnet: [...g.carnet.values()] };
+  const finMs = vue.finMs;
+  g.ecriture = g.ecriture
+    .then(async () => {
+      if (g.efface) return;
+      const index = await preuve.indexEtat(e.jeton);
+      if (g.efface) return;
+      // Jeton changé (nouvelle entrée, droits retrouvés) : l'ancienne entrée part.
+      if (g.index && !memes(g.index, index)) await preuve.effacerEtat(g.index);
+      g.index = index;
+      await preuve.ecrireEtat(index, contenu, finMs);
+    })
+    .catch(() => undefined)
+    .finally(() => e.etat.fill(0));
+}
+
+function arreterEtat(x: Session): void {
+  const g = garde(x);
+  g.arrete = true;
+  g.minuterie?.();
+  g.minuterie = undefined;
+}
+
+/** Fin du salon, exclusion, départ : l'état gardé est effacé (après une écriture en cours). */
+function effacerEtatGarde(x: Session): void {
+  const g = garde(x);
+  arreterEtat(x);
+  g.efface = true;
+  g.journal = [];
+  g.carnet.clear();
+  g.ecriture = g.ecriture.then(async () => {
+    if (g.index) await preuve.effacerEtat(g.index);
+  }).catch(() => undefined);
+}
+
+const memes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+// Page cachée ou quittée : l'état est gardé tout de suite (l'écriture différée n'aurait pas lieu).
+if (typeof addEventListener === "function") addEventListener("pagehide", () => s && garderEtat(s));
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && s) garderEtat(s);
+  });
+
+/** Notre profil signé (message `carnet`), pour que les membres puissent le relayer aux arrivants. */
+function envoyerMonCarnet(x: Session): void {
+  const c = x.client;
+  if (!c || !vue.monPseudo) return;
+  const g = garde(x);
+  const couleur = x.couleur ?? 0;
+  const sig = c.signerProfil(vue.monPseudo, couleur);
+  if (!sig) {
+    g.carnetEnAttente = true;
+    return;
+  }
+  g.carnetEnAttente = false;
+  c.envoyer({ k: "carnet", p: [{ siege: c.siege, pseudo: vue.monPseudo, couleur, sig }] }, 0);
+}
+
+/**
+ * Qui a fait entrer (écho de notre Commit) relaie aux arrivants les profils signés des autres
+ * membres, par lots de 8 (SALON-ACCES-5, proposition A) ; le moteur de chacun vérifie chaque
+ * signature. Le nôtre part par `envoyerProfil`.
+ */
+function relayerCarnet(x: Session, ajoutes: number[], membres: number[]): void {
+  const c = x.client;
+  if (!c || !ajoutes.some((a) => a !== c.siege)) return;
+  const profils = [...garde(x).carnet.values()].filter((p) => p.siege !== c.siege && membres.includes(p.siege) && !ajoutes.includes(p.siege)).sort((a, b) => a.siege - b.siege);
+  for (let i = 0; i < profils.length; i += 8) c.envoyer({ k: "carnet", p: profils.slice(i, i + 8) }, 0);
 }
 
 function envoyerProfil(x: Session): void {
@@ -1005,6 +1255,7 @@ function envoyerProfil(x: Session): void {
     x.conv!.monProfil(pseudo, couleur);
     x.conv!.avatars.set(x.client!.siege, avatar);
   });
+  envoyerMonCarnet(x);
 }
 /** Nos messages `profil` en attente de leur rang (numéro local → contenu). */
 const profilsEnVol = new Map<number, { pseudo: string; couleur: number }>();
@@ -1098,11 +1349,17 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.couleur = c.couleur;
   x.averti = c.averti ?? null;
   if (c.sGestion) x.sGestion = c.sGestion as Uint8Array<ArrayBuffer>;
+  const lu = await lireEtatGarde(c.jeton, c.siege);
+  if (s !== x) {
+    lu.etat?.etat.fill(0);
+    return true;
+  }
   const cles = x.eng.clesDepuisMaitre(c.kMaitre);
   x.cles?.free();
   x.cles = cles;
-  const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: c.jeton, siege: c.siege, sGestion: x.sGestion });
-  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: x.meta?.maxMembers || vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
+  const { client, etat } = clientDeRetour(x, cles, c.jeton, c.siege, lu);
+  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: etat?.places || x.meta?.maxMembers || vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
+  apresRetour(x, etat);
   vue.monPseudo = c.pseudo;
   vue.silence = c.silence ?? 0;
   envoyerProfil(x);

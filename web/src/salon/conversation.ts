@@ -13,7 +13,12 @@
 //   avant le vrai titulaire ; aucun des deux ne garde alors le pseudonyme (ligne « en double ») ;
 // - un siège à la fois ajouté et retiré par le même Commit (reprise, ou clé substituée) : « le
 //   code de vérification de X a changé », sauf pour le créateur revenu (même clé de rôle) ;
-// - réponse : la citation est lue du message local, sinon « indisponible ».
+// - réponse : la citation est lue du message local, sinon « indisponible » ;
+// - carnet des profils (SALON-ACCES-5) : profils signés par chaque siège (vérifiés par le moteur),
+//   relayés par qui fait entrer ; ne remplissent que les sièges dont on n'a aucun profil ;
+// - historique (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) : une ligne dit
+//   à l'arrivant, ou à qui revient sans état gardé, que les messages d'avant ne sont pas lisibles
+//   sur cet appareil.
 import type { Regle } from "./engine";
 import type { EnveloppeRecue } from "./client";
 
@@ -89,6 +94,8 @@ export type Systeme = { fige?: Fige } & (
   | { k: "sys"; cle: string; quoi: "renouvellement" | "invitation"; siege: number }
   | { k: "sys"; cle: string; quoi: "fermeture"; siege: number; minutes: number }
   | { k: "sys"; cle: string; quoi: "nom"; siege: number; nom: string }
+  /** Messages d'avant illisibles sur cet appareil : arrivée, ou retour sans état gardé. */
+  | { k: "sys"; cle: string; quoi: "historique"; siege: number; sorte: "arrivee" | "retour" }
 );
 
 export type Element = Bulle | Systeme;
@@ -487,6 +494,9 @@ export class Conversation {
         this.#profil(seq, siege, m.pseudo, m.couleur);
         this.avatars.set(siege, m.avatar);
         return null;
+      case "carnet":
+        this.carnet(seq, m.p);
+        return null;
       case "regle":
         // Règle d'effacement du salon (v3 §5) : tout participant la change ; elle vaut pour les
         // messages envoyés ensuite (chacun garde la sienne). La plus récente en ordre seq gagne.
@@ -530,6 +540,26 @@ export class Conversation {
 
   /** Codes de vérification comparés ici (siège → code vérifié), annulés quand le code change. */
   readonly verifies = new Map<number, string>();
+
+  /**
+   * Carnet des profils (SALON-ACCES-5) : profils signés par leur siège (le moteur a retiré ceux
+   * dont la signature n'est pas celle du membre actuel). Ne remplit que les sièges sans profil :
+   * un profil reçu du siège lui-même compte toujours plus. Même règle d'unicité qu'un profil, au
+   * rang du carnet.
+   */
+  carnet(seq: number, profils: readonly { siege: number; pseudo: string; couleur: number }[]): void {
+    for (const p of profils) {
+      if (p.siege === this.moi || this.profils.has(p.siege)) continue;
+      this.#profil(seq, p.siege, p.pseudo, p.couleur);
+    }
+  }
+
+  /** Les messages d'avant ne sont pas lisibles sur cet appareil (arrivée, ou retour sans état gardé) : une ligne, une fois. */
+  historique(sorte: "arrivee" | "retour"): void {
+    if (this.elements.some((e) => e.k === "sys" && e.quoi === "historique" && e.sorte === sorte)) return;
+    this.#sys({ k: "sys", quoi: "historique", siege: this.moi, sorte });
+    this.#change();
+  }
 
   /** Invitation changée (rotation) : ligne chez tous ; les codes restent (refonder). */
   invitationChangee(): void {

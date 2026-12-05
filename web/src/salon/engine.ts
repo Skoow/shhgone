@@ -73,7 +73,7 @@ import init, * as wasm from "./pkg/shhdrop_salon_wasm.js";
 import type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, Regle } from "./pkg/shhdrop_salon_wasm.js";
 import { salonWasmBytes } from "./source";
 
-export type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, Regle } from "./pkg/shhdrop_salon_wasm.js";
+export type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, ProfilSigne, Regle } from "./pkg/shhdrop_salon_wasm.js";
 
 /** Instant en millisecondes : entier sûr positif (Date.now()) ou bigint de 0 à 2^64 − 1. */
 export type Instant = number | bigint;
@@ -373,6 +373,28 @@ export class Salon extends Poignee<wasm.Salon> {
     return this.avec((h) => h.aRetirer());
   }
   /**
+   * État de ce membre à garder sur l'appareil (décision du propriétaire du 6 décembre, campagne
+   * d'essais, n° 5) : SECRET (clés MLS, clé privée de signature), à chiffrer aussitôt par une clé
+   * non extractible (`salon/preuve.ts`, `ecrireEtat`) puis à mettre à zéro. Refus : `non_membre`,
+   * `commit_en_cours` (réessayer après l'écho).
+   */
+  exporter(): Uint8Array {
+    return this.avec((h) => h.exporter());
+  }
+  /** Vrai pour un état relu tant qu'aucun Commit ne l'a fait changer d'époque : envoyer `renouveler`. */
+  renouvellementRequis(): boolean {
+    return this.avec((h) => h.renouvellementRequis());
+  }
+  /**
+   * Signature (64 octets) de son profil pour un message `carnet` : pseudonyme déjà vérifié,
+   * couleur 0 à 9 (`message_invalide` sinon). Une reprise du siège l'annule.
+   */
+  signerProfil(pseudo: string, couleur: number): Uint8Array {
+    texte(pseudo);
+    nombre(couleur);
+    return this.avec((h) => h.signerProfil(pseudo, couleur));
+  }
+  /**
    * Refonde le salon sous d'autres clés (rotation de l'invitation, après `clesDepuisMaitre`) :
    * cette poignée est consommée (état MLS effacé, tout appel suivant lève `poignee_liberee`) ; la
    * nouvelle garde l'identité (même code de vérification), les annonces et le dernier rang vu.
@@ -461,6 +483,12 @@ export type SalonEngine = {
      * `nom` (déjà nettoyé) : nom du salon du groupe que fonde le créateur (D42-69), ignoré sinon.
      */
     creer(siege: number, nonceArrivee: Uint8Array, cles: ClesSalon, createur: boolean, sGestion?: Uint8Array, nom?: string): Salon;
+    /**
+     * Relit un état gardé (`Salon.exporter`) sous les clés du salon : même siège, même identité,
+     * même époque ; `etat_illisible` sinon. Rien n'est chiffré à l'époque relue tant qu'un
+     * Commit n'a pas eu lieu (`renouvellementRequis`). L'appelant met `etat` à zéro ensuite.
+     */
+    importer(etat: Uint8Array, cles: ClesSalon): Salon;
   };
 };
 
@@ -530,6 +558,13 @@ function moteur(g: number): SalonEngine {
         if (nom !== undefined) texte(nom);
         return new Salon(
           cles(c).brut((h) => wasm.Salon.creer(siege, nonceArrivee, h, createur, sGestion, nom)),
+          g,
+        );
+      },
+      importer: (etat, c) => {
+        octets(etat);
+        return new Salon(
+          cles(c).brut((h) => wasm.Salon.importer(etat, h)),
           g,
         );
       },

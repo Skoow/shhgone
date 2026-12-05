@@ -22,8 +22,15 @@
 //   `0x05` raison 5 → exclusion ; `0x05` raisons 1, 2, 7, 8 (modéré, D42-77) → fin du salon ;
 // - groupe orphelin (17) : le créateur hors du groupe recrée le groupe à la fin
 //   du rattrapage si aucun autre siège n'est en ligne, sinon 10 s plus tard sans Welcome.
+// - retour sur le même appareil (décision du propriétaire du 6 décembre, campagne d'essais,
+//   n° 5) : `restaurer` relit l'état MLS gardé (même identité, même époque) et se reconnecte avec
+//   `depuis` = dernier rang vu ; le rattrapage relit les messages encore en vie. L'état relu ne
+//   chiffre rien avant un Commit : `renouveler` à la fin du rattrapage. Échec (état illisible,
+//   siège repris ailleurs, retard sur le groupe pendant le premier rattrapage) : reprise (nouvelle
+//   identité), événement `restauration` faux ;
 // Secrets : K_lien et S_gestion gardés en mémoire de la page seulement, mis à zéro à `fermer` ;
-// K_accès_s, K_preuve_s et J_gestion mis à zéro après chaque requête.
+// K_accès_s, K_preuve_s et J_gestion mis à zéro après chaque requête. L'état exporté
+// (`exporterEtat`) est SECRET : l'appelant le chiffre aussitôt (salon/preuve.ts) et l'efface.
 import * as api from "./api";
 import { DEPUIS_REPRISE, RAISONS_FIN, accueil, lire, lu, ping, PREND_UN_RANG, quitter, retirer as retirerTrame, trame as trameClient, type Enregistrement } from "./protocole";
 import type { Annonce, ClesSalon, EnveloppeEnvoi, Evenement, Message, Regle, Salon, SalonEngine } from "./engine";
@@ -77,15 +84,22 @@ export type EvClient =
   | { k: "exclusion"; siege: number | undefined; seq: number; r: number }
   | { k: "presence"; siege: number; enLigne: boolean; derniereMin: number }
   | { k: "message"; seq: number; siege: number; recuMs: number; epoque: number; enveloppe: EnveloppeRecue }
-  | { k: "membres"; ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[] }
+  /** `parMoi` : à l'écho de notre propre Commit (celui qui a fait entrer relaie le carnet des profils, SALON-ACCES-5). */
+  | { k: "membres"; ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[]; parMoi?: boolean }
   | { k: "efface"; cible: number }
   | { k: "reglages"; depart: number; secondes: number; places: number }
   | { k: "groupe"; dansLeGroupe: boolean }
   | { k: "connexion"; etat: "connexion" | "ouvert" | "coupe" }
   | { k: "chiffre"; local: number; id: Uint8Array }
-  | { k: "accepte"; local: number; id: Uint8Array; seq: number }
+  /** `enveloppe` : le message accepté tel qu'il a été chiffré (journal gardé sur l'appareil). */
+  | { k: "accepte"; local: number; id: Uint8Array; seq: number; enveloppe?: EnveloppeRecue }
   | { k: "echec"; local: number; code: string }
-  | { k: "attente"; depuisMs: number | null }
+  /**
+   * Envoi retenu depuis `depuisMs` (null : plus rien n'attend). `raison` (SALON-ACCES-11) :
+   * « retrait » (un départ ou une exclusion reçus, retrait en cours), « cles » (un Commit attend
+   * son écho), « groupe » (hors du groupe : en attente d'un membre en ligne).
+   */
+  | { k: "attente"; depuisMs: number | null; raison?: "retrait" | "cles" | "groupe" }
   /** Limite de trames du serveur (0x0B) : l'envoi en attente repart tout seul dans `secondes` + 1 s. */
   | { k: "ralenti"; secondes: number }
   | { k: "nouvelleEntree"; siege: number }
@@ -98,6 +112,12 @@ export type EvClient =
   | { k: "nom"; nom: string; change: boolean }
   /** Renommage voulu par ce créateur et abandonné après coup (rejoué après un Commit en cours). */
   | { k: "nomRefuse"; raison: "ancienne_version" | "abandon" }
+  /**
+   * Retour par l'état gardé (`restaurer`) : `ok` à la fin du premier rattrapage (même identité,
+   * messages encore en vie relus) ; faux si l'état n'a pas pu servir (reprise : nouvelle identité,
+   * les messages d'avant ne sont plus lisibles sur cet appareil).
+   */
+  | { k: "restauration"; ok: boolean }
   | { k: "fin"; raison: Fin };
 
 /** Enveloppe lue (types du moteur). */
@@ -197,7 +217,7 @@ export class ClientSalon {
   #rotation: { r: number; cles: ClesSalon; cle: Uint8Array; kLien: Uint8Array; envoyee: boolean } | undefined;
   /** Faux après une rotation reçue : l'ancien lien n'ouvre plus le salon (pas de nouvelle entrée par lui). */
   #lienValide = true;
-  #attenteNotee = false;
+  #attenteNotee: false | "retrait" | "cles" | "groupe" = false;
   #reglages: { depart: number; secondes: number; places: number } | undefined;
   /** Nom du salon demandé par le créateur (D42-69), en attente de son Commit ou de son écho. */
   #nomVoulu: string | undefined;
@@ -205,6 +225,10 @@ export class ClientSalon {
   #nomConnu: string | undefined;
   /** Dernier nom annoncé par un événement `nom`. */
   #nomVu: string | undefined;
+  /** Retour par l'état gardé, jusqu'à la fin du premier rattrapage (ou son abandon). */
+  #restaure = false;
+  /** Sièges ajoutés par notre Commit en vol : une reprise sur un siège déjà membre ne change pas la liste des membres. */
+  #ajoutsEnVol: number[] = [];
 
   private constructor(deps: Deps, cles: ClesSalon, kLien: Uint8Array, sGestion: Uint8Array | undefined, e: api.Entree) {
     this.#deps = { horloge: horlogeParDefaut, alea: aleaParDefaut, ...deps };
@@ -279,6 +303,46 @@ export class ClientSalon {
   }
   /** Reprise : le 0x10 de l'accueil donne l'état courant (aucun renouvellement à appliquer). */
   #repriseBase = false;
+
+  /**
+   * Retour sur le même appareil (décision du propriétaire du 6 décembre, campagne d'essais,
+   * n° 5) : état MLS gardé (`etat`, déjà déchiffré ; l'appelant le met à zéro ensuite), même
+   * jeton, même siège, même identité. Reconnexion avec `depuis` = `dernierSeq` : le serveur
+   * rend les trames encore en vie de rang plus grand. État illisible : `etat_illisible` (levé ici,
+   * l'appelant passe par `reprendre`). Jeton refusé (4004) : nouvelle entrée, comme d'habitude.
+   */
+  static restaurer(
+    deps: Deps,
+    o: { kLien: Uint8Array; cles: ClesSalon; jeton: string; siege: number; sGestion?: Uint8Array; etat: Uint8Array; dernierSeq: number; depart: number; dernierR: number; nonce: Uint8Array },
+  ): ClientSalon {
+    const salon = deps.eng.Salon.importer(o.etat, o.cles);
+    const e: api.Entree = { jeton: o.jeton, siege: o.siege, seq: o.depart, nonce: o.nonce.slice(), expiresInS: 0, maxMembers: 0, budgetLeft: 0, appels: false };
+    const c = new ClientSalon(deps, o.cles, o.kLien, o.sGestion, e);
+    c.#salon = salon;
+    c.#dernierSeq = o.dernierSeq;
+    c.#dernierR = o.dernierR;
+    c.#restaure = true;
+    c.#verifierNom();
+    c.#connecter(BigInt(o.dernierSeq));
+    return c;
+  }
+
+  /**
+   * État à garder sur l'appareil, avec ce qu'il faut pour se reconnecter (`restaurer`) ; null
+   * s'il n'y en a pas de sûr maintenant (hors du groupe, Commit en vol, rattrapage pas fini).
+   * `etat` est SECRET : à chiffrer aussitôt, puis à mettre à zéro.
+   */
+  exporterEtat(): { etat: Uint8Array; dernierSeq: number; depart: number; dernierR: number; nonce: Uint8Array; jeton: string; siege: number } | null {
+    const s = this.#salon;
+    if (this.#fini || !s || !this.#rattrape || !this.dansLeGroupe()) return null;
+    let etat: Uint8Array;
+    try {
+      etat = s.exporter();
+    } catch {
+      return null; // commit_en_cours, non_membre : à la prochaine occasion
+    }
+    return { etat, dernierSeq: this.#dernierSeq, depart: this.#depart, dernierR: this.#dernierR, nonce: this.#nonce.slice(), jeton: this.#jeton, siege: this.siege };
+  }
 
   /** État MLS et WebSocket d'une entrée déjà faite (`rejoindre`). */
   static ouvrir(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; sGestion?: Uint8Array; creerGroupe?: boolean; nom?: string }, entree: api.Entree): ClientSalon {
@@ -574,6 +638,11 @@ export class ClientSalon {
     this.#annonces.clear();
     for (const a of r.annonces) this.#annonces.set(a.siege, a.nonce);
     const moi = r.annonces.find((a) => a.siege === this.siege);
+    if (this.#restaure && this.#salon && (!moi || !egal(moi.nonce, this.#nonce))) {
+      // Siège repris ailleurs (autre onglet, autre appareil) pendant l'absence : l'identité
+      // gardée n'est plus celle du siège ; reprise.
+      return this.#abandonnerRestauration();
+    }
     if (!this.#salon) {
       // Reprise : identité neuve au nonce que le serveur vient d'annoncer pour ce siège.
       if (!moi) return;
@@ -594,12 +663,42 @@ export class ClientSalon {
   #finRattrapage(): void {
     this.#rattrape = true;
     this.#repriseBase = false;
+    if (this.#restaure) {
+      this.#restaure = false;
+      this.#emettre({ k: "restauration", ok: true });
+    }
     // Trame en vol perdue avec l'ancien WebSocket : renvoyée telle quelle (un doublon est sans effet).
     this.#pousser();
     this.#ajouterEnAttente();
     this.#retirerPartis();
     this.#vider();
     this.#planifierOrphelin();
+  }
+
+  /** L'état gardé ne peut pas servir : reprise (nouvelle identité), et l'écran le dit. */
+  #abandonnerRestauration(): void {
+    this.#restaure = false;
+    this.#emettre({ k: "restauration", ok: false });
+    this.#reprendre();
+  }
+
+  /**
+   * État relu : aucune clé de son époque ne resservira (le moteur refuse d'y chiffrer) ; un
+   * Commit de renouvellement part dès que possible (un Commit d'un autre membre suffit aussi).
+   */
+  #renouvelerRestaure(): void {
+    const s = this.#salon;
+    if (!s || !this.#rattrape || !this.dansLeGroupe() || !s.renouvellementRequis()) return;
+    let c: Uint8Array[];
+    try {
+      c = s.renouveler(this.#cles);
+    } catch (e) {
+      if ((e as Error).message === "retrait_en_attente") this.#retirerPartis();
+      return; // commit_en_cours : un Commit est déjà en vol
+    }
+    this.#envoyees = 0;
+    this.#commitMs = this.#deps.horloge.maintenant();
+    this.#mettreControle(c);
   }
 
   #trame(seq: number, siege: number, recuMs: number, trame: Uint8Array): void {
@@ -628,6 +727,9 @@ export class ClientSalon {
     if (regle !== 0 && siege !== this.siege) this.#envoyerWS(lu(seq));
     if (code === "salon_casse") return this.#terminer("interrompu");
     if (code === "attente_pleine") return this.#reprendre();
+    // État gardé en retard sur le groupe (un Commit perdu entre la sauvegarde et le départ) :
+    // reprise tout de suite, sans attendre un deuxième expéditeur.
+    if (this.#restaure && (code === "epoque_perdue" || code === "mls_invalide") && siege !== this.siege) return this.#abandonnerRestauration();
     if ((code === "epoque_perdue" || code === "mls_invalide") && this.dansLeGroupe()) {
       // Retard sur le groupe, ou groupe refondé sans nous : seulement si cela
       // touche au moins deux expéditeurs (un message très ancien, ou une trame abîmée, d'un seul
@@ -665,15 +767,20 @@ export class ClientSalon {
         if (ev.welcome) this.#mettreControle(ev.welcome);
         {
           // Notre Commit fusionné : arrivées et départs tirés de la différence des membres.
+          // Une reprise sur un siège déjà membre ne change pas la liste : les sièges de notre
+          // Commit d'ajout comptent aussi (SALON-ACCES-5 : profil renvoyé au siège repris).
           const apres = this.membres();
           const avant = this.#membresVus;
-          this.#emettre({ k: "membres", ajoutes: apres.filter((s) => !avant.includes(s)), retires: avant.filter((s) => !apres.includes(s)), createurRevenu: ev.createurRevenu, membres: apres });
+          const ajoutes = apres.filter((s) => !avant.includes(s) || this.#ajoutsEnVol.includes(s));
+          this.#ajoutsEnVol = [];
+          this.#emettre({ k: "membres", ajoutes, retires: avant.filter((s) => !apres.includes(s)), createurRevenu: ev.createurRevenu, membres: apres, parMoi: true });
         }
         this.#ajouterEnAttente();
         this.#retirerPartis();
         this.#vider();
         return;
       case "commitPerdu":
+        this.#ajoutsEnVol = [];
         this.#emettre({ k: "membres", ajoutes: ev.ajoutes, retires: ev.retires, createurRevenu: ev.createurRevenu, membres: this.membres() });
         for (const s of ev.ajoutes) this.#kps.delete(s);
         this.#ajouterEnAttente();
@@ -765,6 +872,7 @@ export class ClientSalon {
       if (m === "deja_membre" || m === "commit_refuse") this.#kps.delete(arrivant);
       return;
     }
+    this.#ajoutsEnVol = [arrivant];
     this.#mettreControle(commit);
   }
 
@@ -786,7 +894,10 @@ export class ClientSalon {
         } catch (e) {
           if ((e as Error).message === "commit_en_cours") return; // rejoué à son écho
         }
-        if (commit) return this.#mettreControle(commit);
+        if (commit) {
+          this.#ajoutsEnVol = lot;
+          return this.#mettreControle(commit);
+        }
       }
     }
     for (const a of [...this.#kps.keys()]) this.#ajouterSiMoi(a);
@@ -936,6 +1047,8 @@ export class ClientSalon {
   /** Reprise (nouvelle identité au même siège, aucun rattrapage) : retard, attente pleine. */
   #reprendre(): void {
     if (this.#fini) return;
+    this.#restaure = false;
+    this.#ajoutsEnVol = [];
     this.#perdues.clear();
     this.#salon?.free();
     this.#salon = undefined;
@@ -1130,6 +1243,7 @@ export class ClientSalon {
 
   /** Chiffre ce que la boîte peut : dans l'ordre, et s'arrête au premier refus du moteur. */
   #vider(): void {
+    this.#renouvelerRestaure();
     this.#essayerRotation();
     this.#essayerNom();
     const s = this.#salon;
@@ -1142,7 +1256,7 @@ export class ClientSalon {
         const code = (e as Error).message;
         if (code === "commit_en_cours" || code === "retrait_en_attente") {
           if (code === "retrait_en_attente") this.#retirerPartis();
-          this.#noterAttente(m.depuis);
+          this.#noterAttente(m.depuis, code === "retrait_en_attente" ? "retrait" : "cles");
           return;
         }
         this.#boite.shift();
@@ -1157,13 +1271,28 @@ export class ClientSalon {
       this.#attenteNotee = false;
       this.#emettre({ k: "attente", depuisMs: null });
     }
-    if (this.#boite.length > 0 && !this.dansLeGroupe()) this.#noterAttente(this.#boite[0]!.depuis);
+    if (this.#boite.length > 0 && !this.dansLeGroupe()) this.#noterAttente(this.#boite[0]!.depuis, "groupe");
   }
 
-  #noterAttente(depuis: number): void {
-    if (this.#attenteNotee) return;
-    this.#attenteNotee = true;
-    this.#emettre({ k: "attente", depuisMs: depuis });
+  #noterAttente(depuis: number, raison: "retrait" | "cles" | "groupe"): void {
+    // Raison dite telle qu'elle est (SALON-ACCES-11) : redite si elle change.
+    if (this.#attenteNotee === raison) return;
+    this.#attenteNotee = raison;
+    this.#emettre({ k: "attente", depuisMs: depuis, raison });
+  }
+
+  /**
+   * Signature de notre profil pour un message `carnet` (SALON-ACCES-5), ou null hors du groupe :
+   * liée au salon, à notre siège et à notre arrivée.
+   */
+  signerProfil(pseudo: string, couleur: number): Uint8Array | null {
+    const s = this.#salon;
+    if (!s || !this.dansLeGroupe()) return null;
+    try {
+      return s.signerProfil(pseudo, couleur);
+    } catch {
+      return null;
+    }
   }
 
   #mettre(t: Uint8Array, o: { volatile: boolean; local?: number; id?: Uint8Array; piece?: Uint8Array; att?: EnAttente }): void {
@@ -1246,7 +1375,7 @@ export class ClientSalon {
     f.relance?.();
     this.#enVol = undefined;
     if (f.local !== undefined) {
-      if (seq !== null) this.#emettre({ k: "accepte", local: f.local, id: f.id!, seq });
+      if (seq !== null) this.#emettre({ k: "accepte", local: f.local, id: f.id!, seq, enveloppe: f.att ? { ...f.att.e, id: f.id! } : undefined });
       else this.#emettre({ k: "echec", local: f.local, code: erreur ?? "plein" });
     }
     this.#pousser();
