@@ -746,6 +746,12 @@ pub fn nettoyer_texte(s: &str) -> R<String> {
     salon::nettoyer_texte(s).map_err(js_err)
 }
 
+/// Texte d'un message à envoyer : nettoyé, blancs rognés en tête et en fin (CONV-20).
+#[wasm_bindgen(js_name = preparerTexte)]
+pub fn preparer_texte(s: &str) -> R<String> {
+    salon::preparer_texte(s).map_err(js_err)
+}
+
 /// Nom de fichier d'une pièce, sous la forme qu'exige l'encodeur.
 #[wasm_bindgen(js_name = nettoyerNom)]
 pub fn nettoyer_nom(s: &str) -> String {

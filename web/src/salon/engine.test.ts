@@ -552,6 +552,11 @@ describe("frontières du module", () => {
     expect(errorOf(() => S.lireEnTete(new Uint8Array(4140)))).toBe("en_tete_invalide");
     expect(errorOf(() => S.sceller(cles, { volatile: false, regle: 0 }, new Uint8Array(4094)))).toBe("trop_grand");
     expect(errorOf(() => S.nettoyerTexte(" "))).toBe("texte_invalide");
+    // CONV-20 : à l'envoi, blancs rognés autour ; la réception (nettoyerTexte) ne rogne pas.
+    expect(S.preparerTexte("   espaces autour   \n\n")).toBe("espaces autour");
+    expect(S.preparerTexte(" a\n\nb ")).toBe("a\n\nb");
+    expect(S.nettoyerTexte(" a ")).toBe(" a ");
+    expect(errorOf(() => S.preparerTexte(" \n "))).toBe("texte_invalide");
     expect(errorOf(() => S.verifierPseudo("A"))).toBe("pseudo_invalide");
     for (const regle of [4, -1, 1.5, NaN, "1"]) expect(errorOf(() => S.sceller(cles, { volatile: false, regle } as never, new Uint8Array(1)))).toBe("argument_invalide");
     expect(errorOf(() => S.sceller(cles, { volatile: 1, regle: 0 } as never, new Uint8Array(1)))).toBe("argument_invalide");

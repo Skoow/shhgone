@@ -8,6 +8,12 @@
 //! composition ; sans effet sinon) ; 4. au moins un caractère visible (ni `White_Space`, ni invisible, ni marque, ni U+2800 motif braille vide : une marque seule, ou posée sur une espace, ne compte pas ; « marque » comme pour le pseudonyme ci-dessous) ; 5. comptage : 1 à 2 000 graphèmes (UAX #29, `unicode-segmentation`)
 //! et 3 500 octets UTF-8 au plus.
 //!
+//! **Texte à envoyer** (`preparer_texte`, décision du propriétaire du 6 décembre, campagne
+//! d'essais, CONV-20) : `nettoyer_texte`, puis retrait des blancs (`White_Space`, sauts de ligne
+//! compris) en tête et en fin, puis `nettoyer_texte` de nouveau. Seulement à l'envoi (texte,
+//! réponse, modification) : la réception garde `nettoyer_texte` tel quel, pour qu'un message d'une
+//! version précédente, non rogné, reste lisible.
+//!
 //! **Pseudonyme** (`verifier_pseudo`, spec §39.4 point 4) et sa clé d'unicité (`cle_unicite`) :
 //! règle de `shhdrop_core::texte` (`pseudo_valide`, `pseudo_canon`), commune au salon et au
 //! compte (une seule copie) ; ses trois erreurs deviennent ici
@@ -96,6 +102,12 @@ pub fn nettoyer_texte(s: &str) -> Result<String> {
         return Err(Error::TexteTropLong);
     }
     Ok(out)
+}
+
+/// Texte d'un message à envoyer : voir l'en-tête du module (`nettoyer_texte`, blancs rognés).
+pub fn preparer_texte(s: &str) -> Result<String> {
+    let propre = nettoyer_texte(s)?;
+    nettoyer_texte(propre.trim_matches(char::is_whitespace))
 }
 
 /// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`).
@@ -298,6 +310,27 @@ mod tests {
             Error::TexteInvalide
         );
         assert_eq!(nettoyer_texte("").unwrap_err(), Error::TexteInvalide);
+    }
+
+    #[test]
+    fn texte_a_envoyer_rogne() {
+        assert_eq!(
+            preparer_texte("   espaces autour   ").unwrap(),
+            "espaces autour"
+        );
+        assert_eq!(preparer_texte("\n\nligne\n\n\n").unwrap(), "ligne");
+        assert_eq!(preparer_texte("\u{A0}\u{3000}a b\u{2003}").unwrap(), "a b");
+        // les sauts de ligne du milieu restent
+        assert_eq!(preparer_texte(" a\n\nb ").unwrap(), "a\n\nb");
+        // un caractère retiré (inversion de sens, contrôle) ne laisse pas de blanc en tête
+        assert_eq!(preparer_texte("\u{202E} \t x").unwrap(), "x");
+        // rien de visible : refusé comme avant
+        assert_eq!(preparer_texte(" \n ").unwrap_err(), Error::TexteInvalide);
+        // le résultat est accepté tel quel par la réception (encodeur, `propre`)
+        let t = preparer_texte("  Bonjour\u{202E}\r\nmonde  ").unwrap();
+        assert_eq!(nettoyer_texte(&t).unwrap(), t);
+        // la réception ne rogne pas : un message d'une version précédente reste lisible
+        assert_eq!(nettoyer_texte(" a ").unwrap(), " a ");
     }
 
     #[test]

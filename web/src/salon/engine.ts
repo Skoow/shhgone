@@ -409,6 +409,8 @@ export type SalonEngine = {
   decoder(octets: Uint8Array): Enveloppe;
   estVolatile(m: Message): boolean;
   nettoyerTexte(s: string): string;
+  /** Texte à envoyer : `nettoyerTexte`, puis blancs rognés en tête et en fin (CONV-20). */
+  preparerTexte(s: string): string;
   nettoyerNom(s: string): string;
   /** Nom du salon (D42-69) : 1 à 40 points de code après nettoyage, sinon `nom_salon_invalide`. */
   nettoyerNomSalon(s: string): string;
@@ -490,6 +492,7 @@ function moteur(g: number): SalonEngine {
     decoder: (b) => (octets(b), a(() => wasm.decoder(b))),
     estVolatile: (m) => (objet(m), a(() => wasm.estVolatile(m))),
     nettoyerTexte: (s) => (texte(s), a(() => wasm.nettoyerTexte(s))),
+    preparerTexte: (s) => (texte(s), a(() => wasm.preparerTexte(s))),
     nettoyerNom: (s) => (texte(s), a(() => wasm.nettoyerNom(s))),
     nettoyerNomSalon: (s) => (texte(s), a(() => wasm.nettoyerNomSalon(s))),
     verifierPseudo: (s) => (texte(s), a(() => wasm.verifierPseudo(s))),
