@@ -179,3 +179,13 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **TEXTES-22** : fait par la zone envoi (« de nouveau à minuit (heure de Paris) »), sans l'heure locale.
 - **`preparer-machine.sh`** : ne règle pas les modules PAM d'Ubuntu 26.04. Le propriétaire doit le vérifier à la main (`deploy/README.md` §1).
 - **Tests de bout en bout** : les attentes Playwright ont été adaptées sans être lancées. Certaines espaces insécables peuvent demander `\s` dans les expressions.
+
+
+### Décision 5 (historique au retour) : reports et restes
+
+- **SALON-ACCES-5 et SALON-ACCES-10** : faits avec la décision 5 (carnet des profils signés relayé à l'arrivée ; état du groupe gardé chiffré sur l'appareil, §5.3) ; les mentions « reporté » et « non traité ici » plus haut datent d'avant ce lot.
+- **Vecteurs communs du carnet** (moyenne, exactitude site/apps) : le message `carnet` et l'énoncé signé du profil (`engine/salon/src/groupe.rs`, `enonce_profil`) ne sont pas encore dans `engine/vectors/salon-v3.json` ; il faut lancer la régénération des vecteurs (tests non lancés dans ce lot). Correction : ajouter un carnet encodé et une signature de profil connue aux vecteurs, puis les vérifier dans `engine/salon/tests/vecteurs.rs`.
+- **Avatar non relayé par le carnet** (faible, confort) : un arrivant voit le pseudonyme et la couleur d'un membre hors ligne, pas sa photo (la pièce d'un avatar plus ancienne que son arrivée ne lui est plus servie). Reporté : il faudrait renvoyer la photo sous une pièce neuve à chaque arrivée.
+- **Places à la reprise sans état gardé** (faible, SALON-ACCES-4 proposition A) : le serveur ne redonne pas `max_members` à l'accueil (`0x10` seulement si un réglage a eu lieu, `0x0D` ne le porte pas) ; en attendant, « places libres » est masqué quand le nombre est inconnu (proposition B). Correction : envoyer toujours `0x10` à l'accueil, ou porter `max_members` dans `0x0D` (zone de l'accès au salon).
+- **CONV-3 (2) et (3)** (faible, texte) : phrase sur la page d'explication avant d'entrer et « (ne voit pas les messages précédents) » chez les autres : non faits, seule la ligne chez l'arrivant l'est.
+- **SM-7 (2)** (faible) : avertissement avant de recharger : sans objet sur le même appareil (l'historique est relu) ; reste vrai pour un autre appareil, non fait.
