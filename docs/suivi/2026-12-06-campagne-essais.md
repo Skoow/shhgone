@@ -88,6 +88,13 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **SM-14, vidéos** : la visionneuse (décision n° 26) ne montre que les photos ; les vidéos restent lues dans la bulle.
 - **Décision 9 et visionneuse** : « Précédent » qui ferme d'abord la visionneuse relève de la zone téléphone ; la visionneuse est un `<dialog>` marqué `data-visionneuse`, fermé par Échap, la croix ou un glissé vers le bas.
 
+### Restes repérés à l'intégration des zones : corrigés
+
+- **Pass d'un autre compte (n° 14)** : un pass refusé par le serveur (`pass_autre_compte`) était quand même copié dans le coffre privé du compte. Le site présente désormais chaque pass au serveur **avant** de le ranger : un pass refusé n'entre jamais dans le coffre (et en sort s'il y était), le message prévu s'affiche sur la page d'accès offert ; un pass pas encore vérifié (réseau) attend la veille suivante (`account/session.svelte.ts` `rangerPass`, `account/pass.ts` ; essais vitest dans `session.test.ts` et `pass.test.ts`).
+- **Pseudo du compte (n° 13)** : la spécification principale (§ base `comptes.db`, règle (b) du pseudonyme, S67, D42-33), la conception du compte par passkey (schéma, table) et l'audit des limites du 5 décembre disaient encore « 123 jours » et « schéma 3 » : alignés sur le code (corrections libres jusqu'à la fin du jour UTC qui suit l'inscription, puis 3 changements sur 12 mois glissants ; schéma 10, `pseudo_jour2` et `pseudo_jour3`).
+- **MOBILE-2 (salon)** : « Précédent » dans la conversation (appel compris) demande « Quitter le salon ? » (`routes/salon/Salon.svelte`, couche gardée de `app/precedent.ts`) ; « Annuler » ou un second « Précédent » restent, « Quitter le salon » libère la place. `app/precedent.ts` retire aussi l'entrée d'une couche fermée pendant qu'un retrait est en route ou sous une couche encore ouverte (sinon une entrée de trop restait après « Quitter »). Essais : `precedent.test.ts`, `ui-e2e/salon-precedent.spec.ts` (Chromium téléphone).
+- **Lien confié `shh.ol` (n° 21)** : lu et effacé dès le début du point d'entrée de `/s` (avant la langue et la démo), gardé en mémoire de la page pour l'écran d'ouverture ; l'application et les pages d'information l'effacent à leur démarrage. Essais : `open-grant.test.ts`, `ui-e2e/partages-recus.spec.ts`.
+
 ## Confirmations du propriétaire (6 décembre, après les premières corrections)
 
 - **Pseudo dans un salon avec un compte** : non modifiable dans le salon (c'est celui du compte, limité à 3 changements sur 12 mois) ; la photo, elle, se change. Sans compte : pseudo et photo modifiables. Validé.
@@ -197,7 +204,7 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **Décision n° 13, fenêtre de correction libre** : comme le serveur ne garde que des jours, jamais d'heure, la correction libre dure de 24 à 48 h selon l'heure de l'inscription (jusqu'à la fin du lendemain).
 - **TRANS-16 (« Sécurité » dans le menu)** : non appliqué, contraire à la décision du propriétaire du 2 décembre.
 - **TRANS-17, MOBILE-22** : laissés à la zone envoi (décision n° 19).
-- **MOBILE-2 (salon)** : les couches d'historique sont prêtes (`app/precedent.ts`) ; « Quitter le salon ? » au « Précédent » dans le salon reste à brancher par la zone salon.
+- **MOBILE-2 (salon)** : les couches d'historique sont prêtes (`app/precedent.ts`) ; « Quitter le salon ? » au « Précédent » dans le salon reste à brancher par la zone salon (→ branché, voir « Restes repérés à l'intégration des zones : corrigés »).
 - **MOBILE-3** : le point « l'adresse passe à / » n'est pas traité.
 - **MOBILE-4 (2)** : pas d'avertissement avant de quitter un contenu reçu dont des éléments n'ont pas été téléchargés (seul le point 1, « Précédent » ferme la visionneuse, est fait).
 - **MOBILE-7 (1), version compacte** : le cadre de l'échéance passe sous l'en-tête (encoche comprise) et n'est plus collant sous 700 px de haut, mais il n'y a pas de version compacte d'une ligne.
