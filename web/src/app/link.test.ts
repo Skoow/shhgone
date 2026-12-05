@@ -39,6 +39,17 @@ describe("readLink (spec §32 : lien sous /s)", () => {
       expect(readLink(h, "s", "/"), h).toEqual({ kind: "incomplete" });
   });
 
+  it("fin collée au lien (point, parenthèse, mot suivant ; campagne d'essais, OUV-9) : retirée si la clé est complète", () => {
+    for (const fin of [".", ")", ",", "!", "%20merci", " merci", "»", "…"]) {
+      expect(readLink(`${O}/s#${KEY}${fin}`, "s", "/"), fin).toEqual({ kind: "s", link: `${O}/s#${KEY}` });
+      expect(readLink(`${O}/s#l${KEY}${fin}`, "s", "/"), fin).toEqual({ kind: "s", link: `${O}/s#l${KEY}` });
+      expect(readLink(`${O}/s#m${KEY}${fin}`, "m", "/"), fin).toEqual({ kind: "m", link: `${O}/s#m${KEY}` });
+    }
+    // Clé incomplète ou trop longue : rien n'est deviné.
+    expect(readLink(`${O}/s#${KEY.slice(0, -1)}.`, "s", "/")).toEqual({ kind: "incomplete" });
+    expect(readLink(`${O}/s#${KEY}A.`, "s", "/")).toEqual({ kind: "incomplete" });
+  });
+
   it("requête ignorée (?fbclid= ajouté par Facebook, Messenger, Instagram) : lien valide, rendu sans la requête", () => {
     expect(readLink(`${O}/s?fbclid=x#${KEY}`, "s", "/")).toEqual({ kind: "s", link: `${O}/s#${KEY}` });
     expect(readLink(`${O}/s?a=1&b=2#m${KEY}`, "m", "/")).toEqual({ kind: "m", link: `${O}/s#m${KEY}` });

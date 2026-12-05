@@ -26,6 +26,28 @@ const INCOMPLETE: LinkState = Object.freeze({ kind: "incomplete" });
  * rien n'est levé.
  */
 export function readLink(href: string, expected: "s" | "m", base: string = import.meta.env.BASE_URL): LinkState {
+  const lu = lire(href, expected, base);
+  if (lu.kind !== "incomplete") return lu;
+  const net = sansFinCollee(href);
+  return net === null ? lu : lire(net, expected, base);
+}
+
+/**
+ * Fin collée au lien (campagne d'essais, OUV-9) : un lien recopié d'une phrase garde souvent un
+ * point, une parenthèse, une virgule ou le mot suivant (« …#<clé>). », « …#<clé>%20merci »).
+ * Rend le lien sans cette fin quand le fragment commence par une clé complète (marque « m » ou
+ * « l » facultative, puis exactement 43 caractères base64url) suivie d'un caractère qui ne peut
+ * pas en faire partie ; null sinon. Rien n'est deviné : une clé trop courte reste « incomplète »,
+ * et la clé gardée est revérifiée par linkForm puis par le moteur.
+ */
+function sansFinCollee(href: string): string | null {
+  const i = href.indexOf("#");
+  if (i < 0) return null;
+  const m = /^([ml]?)([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])[\s\S]/.exec(href.slice(i + 1));
+  return m ? href.slice(0, i + 1) + m[1] + m[2] : null;
+}
+
+function lire(href: string, expected: "s" | "m", base: string): LinkState {
   try {
     const p = linkForm(href, base);
     if (p.kind !== expected) return INCOMPLETE;
