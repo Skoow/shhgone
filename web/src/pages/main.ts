@@ -10,8 +10,11 @@ import { effacerAncienHistorique } from "../storage/ancien-historique";
 import { langReady } from "../i18n/i18n.svelte";
 import { viderSaufAmbiance } from "../ui/ambiance";
 import PagesApp from "./PagesApp.svelte";
+import { oublierLienConfie } from "../session/open-grant";
 
 setEntry("pages");
+// Lien confié à l'onglet pour « /s » (PG-21) et resté là (page « /s » jamais chargée) : effacé.
+oublierLienConfie();
 // Bases retirées (historique des liens, spec §33 ; historique des téléchargements, D42-33) :
 // supprimées, sans erreur.
 void effacerAncienHistorique();

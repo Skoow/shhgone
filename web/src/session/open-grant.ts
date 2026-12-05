@@ -205,3 +205,32 @@ export function reprendreLienPartage(now: number = Date.now()): string | null {
     return null;
   }
 }
+
+// Effacé dès la lecture (6 décembre, reste de l'intégration de la campagne d'essais) : avant, la
+// page « /s » ne reprenait le lien qu'au montage de l'écran d'ouverture, après le chargement de la
+// langue (et de la démo) ; une page qui n'allait pas au bout (erreur, navigateur non pris en
+// charge, écran de gestion, lien collé dans l'adresse) le laissait dans l'onglet. Désormais :
+// lu et effacé au tout début du point d'entrée de « /s », gardé dans la mémoire de la page
+// seulement, pris une fois par l'écran ; et toute autre page du site l'efface à son démarrage.
+let confieLu: string | null = null;
+
+/** Point d'entrée de « /s », avant toute attente : le lien confié est lu et effacé de l'onglet. */
+export function lireLienConfieAuChargement(now: number = Date.now()): void {
+  confieLu = reprendreLienPartage(now);
+}
+
+/** Le lien lu au chargement de « /s », une seule fois (puis null). */
+export function prendreLienConfie(): string | null {
+  const f = confieLu;
+  confieLu = null;
+  return f;
+}
+
+/** Démarrage de l'application et des pages d'information : un lien confié resté là est effacé. */
+export function oublierLienConfie(): void {
+  try {
+    store()?.removeItem(CONFIE_KEY);
+  } catch {
+    // stockage refusé : rien n'a pu y être confié
+  }
+}

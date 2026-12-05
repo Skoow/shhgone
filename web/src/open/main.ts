@@ -12,8 +12,12 @@ import { effacerAncienHistorique } from "../storage/ancien-historique";
 import { pageReturns } from "../storage/returns";
 import { langReady } from "../i18n/i18n.svelte";
 import OpenApp from "./OpenApp.svelte";
+import { lireLienConfieAuChargement } from "../session/open-grant";
 
 setEntry("s");
+// Lien confié par « Partages » (PG-21) : lu et effacé de l'onglet tout de suite, avant toute
+// attente, même si la page ne va pas au bout ; l'écran d'ouverture le prend en mémoire.
+lireLienConfieAuChargement();
 // Démo GitHub Pages (UI §14.3) : même installation que l'application (bandeau ; titres du site, sans « Démo · »).
 if (import.meta.env.MODE === "demo") await (await import("../demo/install")).installDemo(window);
 

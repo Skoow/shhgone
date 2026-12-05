@@ -6,6 +6,10 @@ import { pageReturns } from "./storage/returns";
 import { purgerEchues } from "./salon/preuve";
 import { langReady } from "./i18n/i18n.svelte";
 import { viderSaufAmbiance } from "./ui/ambiance";
+import { oublierLienConfie } from "./session/open-grant";
+
+// Lien confié à l'onglet pour « /s » (PG-21) et resté là (page « /s » jamais chargée) : effacé.
+oublierLienConfie();
 
 // Ouverture déverrouillée rechargée sous « / » (adresse montrée) : la page « /s » la rouvre, avant
 // tout le reste ; rien n'est monté ici (aucun écran affiché un instant).

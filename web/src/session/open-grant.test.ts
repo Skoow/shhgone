@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { CONFIE_KEY, CONFIE_MS, INACTIVITY_MS, OPEN_GRANT_KEY, clearOpenGrant, confierLienPartage, reprendreLienPartage, loadOpenGrant, saveOpenGrant, startInactivityGuard, watchOpenGrant } from "./open-grant";
+import { CONFIE_KEY, CONFIE_MS, INACTIVITY_MS, OPEN_GRANT_KEY, clearOpenGrant, confierLienPartage, lireLienConfieAuChargement, oublierLienConfie, prendreLienConfie, reprendreLienPartage, loadOpenGrant, saveOpenGrant, startInactivityGuard, watchOpenGrant } from "./open-grant";
 
 // sessionStorage minimal (environnement node).
 class MemStorage {
@@ -142,6 +142,25 @@ describe("open-grant (spec §41.4)", () => {
     ss.setItem(CONFIE_KEY, "{pas du json");
     expect(reprendreLienPartage(0)).toBeNull();
     expect(ss.length).toBe(0);
+  });
+
+  // Reste de l'intégration de la campagne d'essais : effacé dès la lecture, jamais laissé dans
+  // l'onglet par une page « /s » qui ne va pas au bout.
+  it("lien confié : lu et effacé au chargement de « /s », pris une fois en mémoire ; toute autre page l'efface", () => {
+    expect(confierLienPartage("#" + LINK, 1000)).toBe(true);
+    lireLienConfieAuChargement(1000);
+    expect(ss.length).toBe(0); // effacé avant même que l'écran ne le prenne
+    expect(prendreLienConfie()).toBe("#" + LINK);
+    expect(prendreLienConfie()).toBeNull();
+    // Rien de confié : rien en mémoire.
+    lireLienConfieAuChargement(1000);
+    expect(prendreLienConfie()).toBeNull();
+    // Application ou page d'information chargée à la place de « /s » : effacé à son démarrage.
+    expect(confierLienPartage("#l" + LINK, 1000)).toBe(true);
+    oublierLienConfie();
+    expect(ss.length).toBe(0);
+    vi.stubGlobal("sessionStorage", undefined);
+    expect(() => oublierLienConfie()).not.toThrow();
   });
 });
 

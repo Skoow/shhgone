@@ -14,7 +14,7 @@
   import Manage from "../routes/Manage.svelte";
   import Open from "../routes/Open.svelte";
   import Unsupported from "../routes/Unsupported.svelte";
-  import { reprendreLienPartage, watchOpenGrant } from "../session/open-grant";
+  import { prendreLienConfie, watchOpenGrant } from "../session/open-grant";
   import AppShell from "../ui/AppShell.svelte";
 
   const supported = isSupported(globalThis);
@@ -31,12 +31,11 @@
     if (!scrubAddressBar(history, shownPath(location.pathname))) scrubAddressBar(history, href("/"));
   }
   // Lien confié par « Partages » (« Vérifier le contenu », « Rouvrir » ; PG-21) : jamais passé par
-  // l'adresse ; lu une fois, seulement si l'adresse n'a pas de « # » (un lien collé l'emporte).
+  // l'adresse ; déjà lu et effacé de l'onglet par main.ts au chargement, pris ici une fois,
+  // seulement si l'adresse n'a pas de « # » (un lien collé l'emporte, le confié est oublié).
   const takeShare = (): ShareTake => {
-    if (location.hash === "") {
-      const f = reprendreLienPartage();
-      if (f) return readShare(location.origin + location.pathname + f);
-    }
+    const f = prendreLienConfie();
+    if (location.hash === "" && f) return readShare(location.origin + location.pathname + f);
     return readShare(location.href);
   };
   function takeManage(): LinkState {

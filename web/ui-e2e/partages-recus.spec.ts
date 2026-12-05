@@ -147,6 +147,8 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await recus(p, shh.origin);
     await cartes(p).filter({ hasText: `Photos ${r}` }).getByRole("button", { name: "Rouvrir", exact: true }).click();
     await expect(titre(p, "Rouvrir ce partage")).toBeVisible({ timeout: 30_000 });
+    // Lien confié à l'onglet (PG-21) : effacé dès le chargement de « /s », jamais laissé là.
+    expect(await p.evaluate(() => sessionStorage.getItem("shh.ol"))).toBeNull();
     await expect(pwField(p)).toBeVisible();
     await expect(pwField(p)).toHaveValue("");
     await pwField(p).fill(avec.password);
