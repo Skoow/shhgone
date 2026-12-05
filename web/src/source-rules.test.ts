@@ -263,7 +263,13 @@ describe("règles de sources", () => {
     expect(offenders(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|EventSource/, (r) => r.startsWith("salon/") && r !== "salon/api.ts" && r !== "salon/source.ts" && r !== "salon/source.verified.ts")).toEqual([]);
     expect(offenders(/\bnew\s+WebSocket\b/, (r) => r !== "salon/salon.svelte.ts")).toEqual([]);
     expect(offenders(/\bWebSocket\b/, (r) => !r.startsWith("salon/"))).toEqual([]);
-    expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => (r.startsWith("salon/") && r !== "salon/preuve.ts") || r.startsWith("routes/salon/"))).toEqual([]);
+    expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => (r.startsWith("salon/") && r !== "salon/preuve.ts" && r !== "salon/liens.ts") || r.startsWith("routes/salon/"))).toEqual([]);
+    // Lien du salon de l'onglet (décision du propriétaire du 6 décembre, campagne d'essais, n° 4),
+    // exception écrite : salon/liens.ts seul, sessionStorage seulement (jamais localStorage,
+    // IndexedDB ni cookie), une seule clé.
+    const li = files.find((f) => f.rel === "salon/liens.ts")!;
+    expect(li.text).not.toMatch(/localStorage|indexedDB|document\.cookie/);
+    expect(li.text.match(/sessionStorage\.setItem\(/g)?.length).toBe(1);
     // Preuve de membre (D41-26), exception écrite : base `shhdrop-salon` nommée et lue seulement
     // par salon/preuve.ts, jamais localStorage, sessionStorage ni cookie ; aucun mot de passe.
     const pv = files.find((f) => f.rel === "salon/preuve.ts")!;
