@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { BUILD_ID } from "../app/build";
+  import { SHOWN } from "../app/build";
   import { chrome } from "../app/chrome.svelte";
   import { getDemo } from "../app/demo-hooks";
   import { currentPath, followLink, href, navigate, router } from "../app/router.svelte";
@@ -237,16 +237,17 @@
       <!-- Retours UI9 : le nom en bas à gauche, « © 2026 » à côté (plus de mention « aucune publicité »). -->
       <p class="sig"><span class="wm" translate="no">Shhgone</span><span>{t("foot.copy")}</span></p>
       {#if demo}<p class="host" data-demo-host>{demo.hostNote}</p>{/if}
-      <!-- « Version xxxxxxx » mène à la section « Vérifier cette version » de la page Sécurité
+      <!-- « Version 1.0.1 » (numéro publié, demande du 4 décembre ; sans numéro, le commit court :
+           « Version xxxxxxx ») mène à la section « Vérifier cette version » de la page Sécurité
            (spec §28.4 ; adresse « /verify », ouverte à cette section). -->
-      <!-- Nom accessible : le texte visible d'abord (« Version xxxxxxx »), puis où mène le lien. -->
+      <!-- Nom accessible : le texte visible d'abord (« Version 1.0.1 »), puis où mène le lien. -->
       <a
         class="num"
         data-build
         href={href("/verify")}
-        aria-label="{t('foot.version', { v: BUILD_ID })}, {t('foot.verify')}"
+        aria-label="{t('foot.version', { v: SHOWN })}, {t('foot.verify')}"
         {...off}
-        onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verify"))}>{t("foot.version", { v: BUILD_ID })}</a
+        onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verify"))}>{t("foot.version", { v: SHOWN })}</a
       >
     </div>
   </div>

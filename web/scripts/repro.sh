@@ -16,9 +16,13 @@ out="${1:-$web/SHA256SUMS.repro}"
 # Même identifiant de version dans les deux copies (elles n'ont pas de dossier .git).
 SHH_BUILD_ID="${SHH_BUILD_ID:-$(git -C "$web" rev-parse --short=7 HEAD)}"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$web" log -1 --format=%ct)}"
+# Numéro publié (x.y.z), affiché par le site : donné par la Release (ci.yml, job repro, l'étiquette
+# web-v<x.y.z>) ; vide hors Release (le site montre alors le commit). Il entre dans les octets du
+# site : la Release compare ces builds au sien, fait avec le même numéro (release.yml).
+SHH_VERSION="${SHH_VERSION:-}"
 # Site de production avec le compte (D8), comme deploy/Dockerfile.
 SHH_SITE_COMPTES=1
-export SHH_BUILD_ID SOURCE_DATE_EPOCH SHH_SITE_COMPTES
+export SHH_BUILD_ID SHH_VERSION SOURCE_DATE_EPOCH SHH_SITE_COMPTES
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -50,4 +54,4 @@ if ! diff "$tmp/a.sums" "$tmp/b.sums"; then
   exit 1
 fi
 cp "$tmp/a.sums" "$out"
-echo "repro : $(wc -l <"$out") fichiers identiques dans les deux builds ($out)"
+echo "repro : $(wc -l <"$out") fichiers identiques dans les deux builds ($out ; version ${SHH_VERSION:-sans numéro}, commit $SHH_BUILD_ID)"

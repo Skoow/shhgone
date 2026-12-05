@@ -19,7 +19,7 @@
 // confidentialité (RGPD art. 13 : responsable, bases légales, durées, destinataires, transferts,
 // droits) complétées selon le code. Ce qui manque avant la vente réelle :
 // docs/juridique/avant-la-vente.md. Tous ces textes sont à relire par l'avocat.
-import { BUILD_ID } from "../../app/build";
+import { BUILD_ID, VERSION } from "../../app/build";
 import { CONTENT_MAX, MAX_ITEMS, MAX_OPENS, PAID, PW_TRIES, TTL_MAX_HOURS, SALONS } from "../../limits";
 import { formatBytes, type Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";
@@ -157,16 +157,26 @@ const VERIFIER_FR: { block: Block; tech: string[]; links: Tech["links"] } = {
         id: "version",
         h: "La version de ce site",
         p: [
-          `Ce site annonce la version ${BUILD_ID} : ce sont les premiers caractères du commit depuis lequel il a été construit. Sur la page des versions publiées (lien dans les détails techniques, en bas de cette page), cherchez la version « web-v… » dont le commit commence ainsi : son numéro (par exemple 1.0.0) est celui à vérifier.`,
+          ...(VERSION
+            ? [
+                `Ce site annonce la version ${VERSION}, construite depuis le commit ${BUILD_ID}.`,
+                `Sur la page des versions publiées (lien dans les détails techniques, en bas de cette page), la version « web-v${VERSION} » doit nommer ce même commit.`,
+              ]
+            : [
+                `Ce site annonce la version ${BUILD_ID} : c'est le début du commit depuis lequel il a été construit, sans numéro de version publiée.`,
+                "Sur la page des versions publiées (lien dans les détails techniques, en bas de cette page), cherchez la version « web-v… » dont le commit commence ainsi : son numéro (par exemple 1.0.0) est celui à vérifier.",
+              ]),
         ],
       },
       {
         id: "commandes",
         h: "Vérifier vous-même",
         p: [
-          "Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Remplacez 1.0.0 par le numéro de la version :",
+          VERSION
+            ? `Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Les commandes vérifient la version ${VERSION} ; pour une autre, changez le numéro de la première ligne :`
+            : "Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Remplacez 1.0.0 par le numéro de la version :",
         ],
-        code: verifyCommands("1.0.0"),
+        code: verifyCommands(VERSION ?? "1.0.0"),
         after: [
           "La commande cosign prouve que le manifeste vient de notre publication : elle doit répondre « Verified OK ». Le vérificateur télécharge ensuite chaque fichier du site et compare sa taille et son empreinte au manifeste : il doit répondre « conforme ». Toute autre réponse est un écart : écrivez-nous (page Contact).",
         ],
@@ -229,16 +239,26 @@ const VERIFIER_EN: { block: Block; tech: string[]; links: Tech["links"] } = {
         id: "version",
         h: "The version of this site",
         p: [
-          `This site announces version ${BUILD_ID}: the first characters of the commit it was built from. On the page of published versions (link in the technical details, at the bottom of this page), look for the "web-v…" version whose commit starts this way: its number (for example 1.0.0) is the one to verify.`,
+          ...(VERSION
+            ? [
+                `This site announces version ${VERSION}, built from commit ${BUILD_ID}.`,
+                `On the page of published versions (link in the technical details, at the bottom of this page), version "web-v${VERSION}" must name this same commit.`,
+              ]
+            : [
+                `This site announces version ${BUILD_ID}: the first characters of the commit it was built from, without a published version number.`,
+                'On the page of published versions (link in the technical details, at the bottom of this page), look for the "web-v…" version whose commit starts this way: its number (for example 1.0.0) is the one to verify.',
+              ]),
         ],
       },
       {
         id: "commandes",
         h: "Verify it yourself",
         p: [
-          "On a computer, with cosign (the Sigstore tool), Node.js and git. The verifier's code is downloaded from GitHub, never from this site. Replace 1.0.0 with the version number:",
+          VERSION
+            ? `On a computer, with cosign (the Sigstore tool), Node.js and git. The verifier's code is downloaded from GitHub, never from this site. The commands verify version ${VERSION}; for another one, change the number on the first line:`
+            : "On a computer, with cosign (the Sigstore tool), Node.js and git. The verifier's code is downloaded from GitHub, never from this site. Replace 1.0.0 with the version number:",
         ],
-        code: verifyCommands("1.0.0"),
+        code: verifyCommands(VERSION ?? "1.0.0"),
         after: [
           "The cosign command proves that the manifest comes from our publishing process: it must answer \"Verified OK\". The verifier then downloads every file of the site and compares its size and fingerprint with the manifest: it must answer \"conforme\" (matches). Any other answer is a difference: write to us (Contact page).",
         ],

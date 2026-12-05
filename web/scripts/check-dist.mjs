@@ -4,6 +4,7 @@
 //   node scripts/check-dist.mjs [dossier]          production (défaut : web/dist)
 //   node scripts/check-dist.mjs --demo [dossier]   démo (défaut : web/dist-demo)
 //   --comptes : build de production fait avec SHH_SITE_COMPTES=1 (module de compte admis)
+//   --version x.y.z : build d'une Release (SHH_VERSION=x.y.z) : le site affiche ce numéro
 // Sortie 0 si tout va bien ; sinon 1, une ligne par problème sur stderr.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -128,6 +129,31 @@ const metaRe = (attrs) => {
  * build sans __COMPTES__ (le site public ne change pas) et dans la démo.
  */
 const ACCOUNT_TRACES = ["/api/account", "shhdrop-compte"];
+
+/** Forme d'un numéro publié, celle des étiquettes web-v<x.y.z> (vite.config.ts, VERSION_RE ; deploy/provenance.sh, version_valide). */
+const VERSION_FORM = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
+
+/**
+ * Numéro de version publié (--version x.y.z, Release : release.yml) : le site construit l'affiche
+ * (demande du 4 décembre). Les scripts contiennent le numéro (__SHH_VERSION__, vite.config.ts),
+ * et le pied de page écrit au build (app.html, et les pages d'information présentes) dit
+ * « Version x.y.z ». Prouve que le build signé a bien reçu SHH_VERSION, et le numéro de
+ * l'étiquette. Rend la liste des problèmes.
+ */
+export function checkVersion(dir, version) {
+  if (!VERSION_FORM.test(version)) return [`--version « ${version} » : x.y.z attendu (étiquette web-v<x.y.z>)`];
+  const problems = [];
+  const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
+  const assets = join(dir, "assets");
+  const js = existsSync(assets) ? readdirSync(assets).filter((n) => n.endsWith(".js")) : [];
+  if (!js.some((n) => quoted.test(readFileSync(join(assets, n), "utf8")))) problems.push(`numéro ${version} absent des scripts (build fait sans SHH_VERSION=${version} ?)`);
+  for (const page of ["app.html", ...INFO_PAGES]) {
+    const f = join(dir, page);
+    if (!existsSync(f)) continue;
+    if (!readFileSync(f, "utf8").includes(`>Version ${version}<`)) problems.push(`${page} : pied de page sans « Version ${version} »`);
+  }
+  return problems;
+}
 
 /** Rend la liste des problèmes (vide si tout va bien). `comptes` : build de production avec __COMPTES__ (la démo l'a toujours). */
 /** Pages d'information servies par leur propre fichier (vite.config.ts, PAGE_PATHS). */
@@ -501,7 +527,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const demo = args.includes("--demo");
   const comptes = args.includes("--comptes");
-  const rest = args.filter((a) => a !== "--demo" && a !== "--comptes");
+  // --version x.y.z : numéro publié attendu (Release) ; la valeur suit l'option.
+  const iv = args.indexOf("--version");
+  const version = iv >= 0 ? (args[iv + 1] ?? "") : undefined;
+  const rest = args.filter((a, i) => a !== "--demo" && a !== "--comptes" && (iv < 0 || (i !== iv && i !== iv + 1)));
   const web = fileURLToPath(new URL("..", import.meta.url));
   const dir = rest[0] ?? join(web, demo ? "dist-demo" : "dist");
   // Le point d'entrée des pages d'information construit (assets/page-*.js) : ses six pages sont
@@ -509,6 +538,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // production, le référencement est contrôlé (checkSeo).
   const hasPages = existsSync(join(dir, "assets")) && readdirSync(join(dir, "assets")).some((n) => /^page-[^/]+\.js$/.test(n));
   const problems = checkDist(dir, demo, comptes, hasPages ? (demo ? INFO_PAGES : [...INFO_PAGES, ...EN_PAGES]) : [], hasPages && !demo);
+  if (version !== undefined) problems.push(...checkVersion(dir, version));
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-dist${demo ? " --demo" : ""} : ${p}`);
     process.exit(1);

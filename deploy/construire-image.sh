@@ -4,13 +4,18 @@
 # Lancé par release.yml (job « image », sur deux machines dont les empreintes doivent être
 # égales), et par quiconque veut refaire l'image publiée et comparer son empreinte.
 #
-#   deploy/construire-image.sh <dossier de sortie>
+#   [SHH_VERSION=x.y.z] deploy/construire-image.sh <dossier de sortie>
+#
+# SHH_VERSION : numéro de la Release (étiquette web-v<x.y.z>), affiché par le site ; il entre dans
+# les octets du site et de l'image : pour refaire l'image d'une Release, donner son numéro
+# (release.yml le donne, tiré de l'étiquette). Vide : pas de numéro, le site montre le commit.
 #
 # Écrit <dossier>/image.tar (archive OCI, non chargée dans Docker) et <dossier>/empreinte
 # (sha256:…, empreinte du manifeste de l'image : celle de ghcr.io/skoow/shhgone@sha256:…, que
 # reçoit deploy.sh).
 #
-# Ce qui fixe les octets : le commit (SHH_BUILD_ID, sa date pour SOURCE_DATE_EPOCH), les images
+# Ce qui fixe les octets : le commit (SHH_BUILD_ID, sa date pour SOURCE_DATE_EPOCH), le numéro de
+# version (SHH_VERSION), les images
 # de base épinglées par empreinte (Dockerfile), BuildKit épinglé par empreinte (ci-dessous,
 # constructeur docker-container recréé à chaque fois), dates des fichiers réécrites
 # (rewrite-timestamp), une seule plateforme, aucune attestation (--provenance=false, --sbom=false :
@@ -41,7 +46,9 @@ cd "$repo"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "fichiers suivis modifiés (git status) : construire depuis un arbre propre"
 SHH_BUILD_ID=$(git rev-parse --short=7 HEAD)
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-export SHH_BUILD_ID SOURCE_DATE_EPOCH
+SHH_VERSION=${SHH_VERSION:-}
+[ -z "$SHH_VERSION" ] || version_valide "$SHH_VERSION" || die "SHH_VERSION invalide : « $SHH_VERSION » (x.y.z, étiquette web-v<x.y.z>, ou vide)"
+export SHH_BUILD_ID SHH_VERSION SOURCE_DATE_EPOCH
 mkdir -p -- "$out"
 rm -f -- "$out/image.tar" "$out/empreinte"
 
@@ -49,11 +56,11 @@ rm -f -- "$out/image.tar" "$out/empreinte"
 docker buildx rm "$CONSTRUCTEUR" >/dev/null 2>&1 || true
 docker buildx create --name "$CONSTRUCTEUR" --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap >/dev/null
 docker buildx build --builder "$CONSTRUCTEUR" -f deploy/Dockerfile \
-	--build-arg SHH_BUILD_ID --build-arg SOURCE_DATE_EPOCH \
+	--build-arg SHH_BUILD_ID --build-arg SHH_VERSION --build-arg SOURCE_DATE_EPOCH \
 	--platform linux/amd64 --provenance=false --sbom=false \
 	--output "type=oci,dest=$out/image.tar,rewrite-timestamp=true" .
 docker buildx rm "$CONSTRUCTEUR" >/dev/null 2>&1 || true
 
 empreinte_oci "$out/image.tar" >"$out/empreinte.tmp" || die "$out/image.tar : archive OCI refusée"
 mv -- "$out/empreinte.tmp" "$out/empreinte"
-echo "image $PROVENANCE_IMAGE@$(cat "$out/empreinte") (commit $(git rev-parse HEAD), SHH_BUILD_ID=$SHH_BUILD_ID, SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
+echo "image $PROVENANCE_IMAGE@$(cat "$out/empreinte") (commit $(git rev-parse HEAD), SHH_BUILD_ID=$SHH_BUILD_ID, SHH_VERSION=${SHH_VERSION:-}, SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"

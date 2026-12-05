@@ -3,3 +3,4 @@ export declare function checkSeo(byRel: Map<string, Buffer>): string[];
 export declare const INDEXED_FILES: Readonly<Record<string, string>>;
 export declare const INFO_PAGES: readonly string[];
 export declare function findExternalUrls(text: string): string[];
+export declare function checkVersion(dir: string, version: string): string[];

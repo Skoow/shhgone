@@ -21,9 +21,15 @@
 # deploy/provenance.sh, verifier-site.yml et la section « Vérifier cette version » de la page Sécurité
 # (adresse /verify).
 #
-# Le manifeste n'est pas commité avant l'étiquette (spec §28.2) : le
-# numéro de version du site est le commit lui-même, un commit ne peut pas contenir le manifeste
-# de son propre build.
+# Le manifeste n'est pas commité avant l'étiquette (spec §28.2) : un commit ne peut pas contenir
+# le manifeste de son propre build.
+#
+# Numéro affiché par le site (« Version 1.0.1 », demande du 4 décembre) : SHH_VERSION, tiré de
+# l'étiquette, donné à TOUS les builds qui doivent donner les mêmes octets : job repro de ci.yml
+# (même règle sur GITHUB_REF), repro-docker, le site de ce job manifeste, l'image (job image,
+# deploy/construire-image.sh). Un build sans le même numéro donnerait un autre site : les
+# comparaisons ci-dessous (SHA256SUMS du job repro, controle_site de l'image) échouent alors, et
+# check-dist --version exige que le site signé affiche le numéro de l'étiquette.
 name: release
 
 on:
@@ -76,13 +82,16 @@ jobs:
       - run: cd web && npm ci --ignore-scripts
       # Mêmes réglages que web/scripts/repro.sh et deploy/Dockerfile (site avec le compte).
       - name: Site de production
+        env:
+          SHH_VERSION: ${{ steps.version.outputs.version }}
         run: |
           umask 022
           export TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 SHH_SITE_COMPTES=1
           SHH_BUILD_ID=$(git rev-parse --short=7 HEAD)
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export SHH_BUILD_ID SOURCE_DATE_EPOCH
-          cd web && npm run build && node scripts/check-dist.mjs --comptes
+          [ -n "$SHH_VERSION" ] || { echo "numéro de version vide" >&2; exit 1; }
+          cd web && npm run build && node scripts/check-dist.mjs --comptes --version "$SHH_VERSION"
       # Les empreintes du job repro (deux builds sur deux machines, comparées aussi au site de
       # l'image par repro-docker) : le site décrit est celui de ces builds, fichier pour fichier.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -129,7 +138,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: deploy/construire-image.sh "$RUNNER_TEMP/image"
+      # Numéro de l'étiquette (même forme que le job manifeste), donné au build : le site de
+      # l'image doit être celui du manifeste (publier-image : controle_site).
+      - name: Image (numéro de l'étiquette)
+        env:
+          ETIQUETTE: ${{ github.ref_name }}
+        run: |
+          [[ $ETIQUETTE =~ ^web-v((0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5}))$ ]] ||
+            { echo "étiquette hors format : $ETIQUETTE (web-v<x.y.z>)" >&2; exit 1; }
+          SHH_VERSION=${BASH_REMATCH[1]} deploy/construire-image.sh "$RUNNER_TEMP/image"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.os }}

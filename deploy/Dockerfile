@@ -3,6 +3,9 @@
 #
 #   docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID=$(git rev-parse --short=7 HEAD) -t shhdrop:local .
 #
+# SHH_VERSION (facultatif, x.y.z) : numéro publié affiché par le site ; l'image d'une Release est
+# construite avec celui de son étiquette (deploy/construire-image.sh).
+#
 # SHH_BUILD_ID est obligatoire : le contexte n'a pas de dossier .git (.dockerignore), et le
 # numéro de version du site (pied de page) doit être celui du build public pour que les
 # empreintes de dist/ soient les mêmes que celles de la CI (spec §28).
@@ -70,6 +73,12 @@ ENV TZ=UTC LANG=C.UTF-8 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false N
 ARG SHH_BUILD_ID
 RUN test -n "$SHH_BUILD_ID" || { echo "SHH_BUILD_ID manquant : --build-arg SHH_BUILD_ID=\$(git rev-parse --short=7 HEAD)" >&2; exit 1; } \
  && printf '%s' "$SHH_BUILD_ID" | grep -Eqx '[0-9a-f]{7,40}' || { echo "SHH_BUILD_ID invalide : 7 à 40 chiffres hexadécimaux minuscules" >&2; exit 1; }
+# Numéro publié x.y.z (étiquette web-v<x.y.z>), affiché par le site à la place du commit ; vide
+# hors Release. Donné par deploy/construire-image.sh et par la CI (repro-docker) : il entre dans
+# les octets du site, qui doivent rester ceux des builds de la Release (vite.config.ts,
+# buildVersion, refuse aussi un numéro hors format).
+ARG SHH_VERSION
+RUN [ -z "$SHH_VERSION" ] || printf '%s' "$SHH_VERSION" | grep -Eqx '(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})' || { echo "SHH_VERSION invalide : x.y.z attendu (étiquette web-v<x.y.z>), ou vide" >&2; exit 1; }
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 # --ignore-scripts : aucun script d'installation d'une dépendance n'est exécuté.
@@ -84,7 +93,8 @@ COPY --from=engine /out/paiement/pkg ./src/paiement/pkg
 # pdf-frame.html). Un écart arrête le build de l'image.
 # Compte par passkey construit : --comptes exige alors le module de compte. Même valeur que
 # web/scripts/repro.sh (images comparées en CI).
-RUN SHH_SITE_COMPTES=1 SHH_ENGINE_PREBUILT=1 npm run build && node scripts/check-dist.mjs --comptes
+# Avec un numéro publié, check-dist --version exige aussi que le site l'affiche.
+RUN SHH_SITE_COMPTES=1 SHH_ENGINE_PREBUILT=1 npm run build && node scripts/check-dist.mjs --comptes ${SHH_VERSION:+--version "$SHH_VERSION"}
 
 # Le site seul, pour la CI (job repro-docker), qui compare chaque fichier aux empreintes de ses
 # propres builds (même SHH_BUILD_ID) ; n'entre pas dans l'image :

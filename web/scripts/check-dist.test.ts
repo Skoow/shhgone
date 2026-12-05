@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDist, checkSeo, findExternalUrls, INDEXED_FILES } from "./check-dist.mjs";
+import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES } from "./check-dist.mjs";
 import { addSri, checkSri, sha384 } from "./sri.mjs";
 import { seoHead } from "./seo-head.mjs";
 import { DEMO_CSP } from "./demo-meta.mjs";
@@ -614,4 +614,36 @@ it("sonde EN_PROBE présente dans en.ts (sinon le contrôle du dictionnaire angl
   const probe = /const EN_PROBE = "([^"]+)";/.exec(src)?.[1];
   expect(probe).toBeTruthy();
   expect(readFileSync(new URL("../src/i18n/en.ts", import.meta.url), "utf8")).toContain(JSON.stringify(probe).slice(1, -1));
+});
+
+// Numéro publié (demande du 4 décembre ; release.yml : check-dist --version) : le build signé
+// affiche le numéro de l'étiquette, dans ses scripts et dans le pied de page écrit au build.
+describe("check-dist.mjs --version", () => {
+  const APP = (v: string) => PROD_INDEX.replace("<body></body>", `<body><footer><a data-build href="/verify">Version ${v}</a></footer></body>`);
+  const ok = () => site({ "index.html": PROD_INDEX, "app.html": APP("1.0.1"), "assets/index-a.js": "var v=`1.0.1`;", "assets/autre-b.js": "console.info(3)" });
+
+  it("numéro présent dans un script et dans le pied de page : rien à redire", () => {
+    expect(checkVersion(ok(), "1.0.1")).toEqual([]);
+    expect(run(["--version", "1.0.1", ok()]).code).toBe(0);
+  });
+
+  it("build sans le numéro, ou avec un autre : refusé", () => {
+    const sans = site({ "index.html": PROD_INDEX, "app.html": APP("abcdef0"), "assets/index-a.js": 'var b="abcdef0";' });
+    expect(checkVersion(sans, "1.0.1")).toEqual([
+      "numéro 1.0.1 absent des scripts (build fait sans SHH_VERSION=1.0.1 ?)",
+      "app.html : pied de page sans « Version 1.0.1 »",
+    ]);
+    expect(checkVersion(ok(), "1.0.2")).toHaveLength(2);
+    // « 11.0.1 » ou « 1.0.10 » ne valent pas « 1.0.1 ».
+    const voisin = site({ "index.html": PROD_INDEX, "app.html": APP("1.0.10"), "assets/index-a.js": 'var v="11.0.1",w="1.0.10";' });
+    expect(checkVersion(voisin, "1.0.1")).toHaveLength(2);
+    const r = run(["--version", "1.0.2", ok()]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("numéro 1.0.2 absent des scripts");
+  });
+
+  it("numéro hors format ou manquant : refusé", () => {
+    for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
+    expect(run([ok(), "--version"]).code).toBe(1);
+  });
 });

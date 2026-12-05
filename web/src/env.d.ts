@@ -9,6 +9,9 @@ declare module "*.svelte" {
 /** Version du site (hash court du commit, vite.config.ts) ; absente sous vitest. */
 declare const __SHH_BUILD__: string | undefined;
 
+/** Numéro publié « x.y.z » (vite.config.ts, buildVersion : SHH_VERSION) ; null sans numéro ; absent sous vitest. */
+declare const __SHH_VERSION__: string | null | undefined;
+
 /** Compte par e-mail (vite.config.ts, comptesActifs) : false par défaut et dans la démo ; false sous vitest. */
 declare const __COMPTES__: boolean;
 

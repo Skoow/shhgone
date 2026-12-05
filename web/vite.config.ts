@@ -521,6 +521,29 @@ export function buildId(command: "build" | "serve"): string {
   );
 }
 
+/**
+ * Numéro de version publié (« 1.0.1 »), affiché dans le pied de page à la place du commit
+ * (demande du propriétaire du 4 décembre). Le numéro est choisi à l'étiquette web-v<x.y.z>, après
+ * le commit : il ne peut venir que de l'environnement, SHH_VERSION, donné par la Release
+ * (release.yml, et ci.yml qu'elle appelle : job repro et image comparée) et par qui refait le build
+ * d'une version (README du déploiement §3.3, deploy/construire-image.sh). Même forme que
+ * l'étiquette (version_valide, deploy/provenance.sh).
+ * Absent ou vide : null (CI ordinaire, préproduction, démo) ; le pied de page montre alors le
+ * commit. Présent mais hors format : le build ÉCHOUE (jamais un numéro faux ni un repli
+ * silencieux, qui casserait la reproductibilité de la Release sans le dire).
+ * Le numéro entre dans les octets du site : un build de la même étiquette sans le même
+ * SHH_VERSION ne donne pas le même site (la Release le vérifie, job manifeste et image).
+ */
+export function buildVersion(): string | null {
+  const v = process.env.SHH_VERSION ?? "";
+  if (v === "") return null;
+  if (VERSION_RE.test(v)) return v;
+  throw new Error(`numéro de version invalide (SHH_VERSION=« ${v} ») : x.y.z attendu, comme l'étiquette web-v<x.y.z>, ou rien`);
+}
+
+/** Forme d'un numéro de version publié : celle des étiquettes web-v<x.y.z> (deploy/provenance.sh, version_valide). */
+export const VERSION_RE = /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
+
 /** Types précompressés : texte, et le moteur WebAssembly (spec moteur §7 ; les images et polices le
  * sont déjà) ; mêmes extensions que static.go. */
 export const COMPRESSIBLE = /\.(js|css|html|svg|webmanifest|xml|txt|wasm)$/;
@@ -619,7 +642,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     plugins: [comptesPages(comptesActifs(demo)), salonPages(salonsActifs(demo)), svelte(), infoPages(demo ? DEMO_BASE : "/", demo), sri(demo ? DEMO_BASE : "/"), engineWasm(demo ? DEMO_BASE : "/", demo), powWorker(demo ? DEMO_BASE : "/", demo), salonWasm(demo ? DEMO_BASE : "/", demo), jetonsWasm(demo ? DEMO_BASE : "/", demo), langAsset(demo ? DEMO_BASE : "/", demo), navigateurPasskeys(demo), ...(demo ? [demoMeta()] : [demoGuard(), precompress()])],
     base: demo ? DEMO_BASE : "/",
-    define: { __SHH_BUILD__: JSON.stringify(buildId(command)), __COMPTES__: JSON.stringify(comptesActifs(demo)), __SALONS__: JSON.stringify(salonsActifs(demo)), __BILINGUE__: JSON.stringify(!demo) },
+    define: { __SHH_BUILD__: JSON.stringify(buildId(command)), __SHH_VERSION__: JSON.stringify(buildVersion()), __COMPTES__: JSON.stringify(comptesActifs(demo)), __SALONS__: JSON.stringify(salonsActifs(demo)), __BILINGUE__: JSON.stringify(!demo) },
     build: {
       outDir: demo ? "dist-demo" : "dist",
       assetsInlineLimit: 0,

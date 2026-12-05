@@ -66,7 +66,7 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   // Retours UI9 : plus de mention « aucune publicité » ; le nom en bas à gauche, « © 2026 » à côté.
   await expect(foot.getByText(/publicité/)).toHaveCount(0);
   await expect(foot.locator(".base .sig")).toHaveText(/^Shhgone\s*©\s2026$/);
-  await expect(foot.locator("[data-build]")).toHaveText(/^Version ([0-9a-f]{7}|dev)$/);
+  await expect(foot.locator("[data-build]")).toHaveText(/^Version ([0-9a-f]{7}|dev|\d+\.\d+\.\d+)$/);
   await expect(foot.locator("[data-build]")).toHaveAttribute("href", "/verify");
   // Ni langue ni nettoyage automatique ; « À propos » reste.
   await expect(foot.getByRole("combobox")).toHaveCount(0);

@@ -80,7 +80,7 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   await expect(foot.getByRole("list").getByRole("link", { name: "Vérifier cette version" })).toHaveCount(0);
   const version = foot.locator("[data-build]");
   await expect(version).toHaveAttribute("href", "/verify");
-  await expect(version).toHaveAccessibleName(/^Version ([0-9a-f]{7}|dev), Vérifier cette version$/);
+  await expect(version).toHaveAccessibleName(/^Version ([0-9a-f]{7}|dev|\d+\.\d+\.\d+), Vérifier cette version$/);
   await page.goto(shh.origin + "/terms");
   await version.scrollIntoViewIfNeeded();
   await version.click();
