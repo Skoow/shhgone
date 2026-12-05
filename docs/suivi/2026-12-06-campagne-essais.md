@@ -116,3 +116,35 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **ROBUSTESSE-6** : 507 « plein » fait ; état dans `/api/status` et avertissement au démarrage reportés (hors de la zone du salon : serveur commun).
 - **Unicité du pseudonyme (décision n° 6)** : la place étant prise au clic « Entrer », « Déjà pris dans ce salon » ne peut plus s'afficher pendant la saisie ; il s'affiche après le clic (le site attend 5 s au plus le profil de chaque présent avant d'annoncer le sien).
 - **Noms réservés (SALON-ACCES-15)** : réservés dans le salon seulement (« Createur », « Creator », « System », « ParticipantN » en plus de la liste du compte) ; les ajouter aussi aux pseudos de compte (liste du serveur Go et du moteur) reste à décider.
+
+### Envoi et ouverture d'un partage
+
+- **PG-6, page de suivi** : fait avec la décision n° 22. `GET /api/manage/status` rend `{"error":"not_found","cause":…}` et la surveillance rend `absent` avec `cause`. Le serveur garde les quatre causes (`fins_partages`). La page de gestion affiche le texte de Partages qui correspond.
+- **ENVOI-2, en partie** : le texte dit maintenant qu'un onglet fermé brutalement garde sa place 15 min au plus après sa dernière activité. Deux points restent à faire, avec l'envoi anticipé (ENVOI-10, 13) :
+  - l'heure réelle de libération : le limiteur ne connaît pas `progress_at` ;
+  - le refus montré dès l'ajout d'un fichier.
+- **ENVOI-4 et ROBUSTESSE-2, pas faits** :
+  - ne pas durcir l'anti-robot pour un brouillon recréé ;
+  - accepter un défi d'un niveau en dessous ;
+  - montrer la progression du calcul.
+
+  Ces trois points touchent `captcha.go` (difficulté par connexion) et `transfer/draft.ts` (recréation d'un brouillon). Il faut les faire en même temps qu'ENVOI-10 et 13, car le même fichier vient d'être repris pour la décision n° 23. Le risque de régression sur l'anti-robot est trop grand sans lancer ses tests.
+- **ENVOI-10 et ENVOI-13, pas faits** : l'envoi anticipé doit attendre une liste envoyable qui tient dans le reste du jour. Il faut changer `transfer/draft.ts` (création et agrandissement du brouillon). Mêmes raisons que ci-dessus. En attendant, une liste qui dépasse le reste du jour peut encore consommer le quota.
+- **ENVOI-14, pas fait** : « Détails » devrait lister les familles d'informations trouvées par le nettoyeur. Il faut que le moteur de nettoyage rende ces familles, ce qui veut dire changer le moteur et ses vecteurs communs.
+- **ENVOI-15, en partie** : « Nom non valide » est fait. L'annonce « Nom ajusté » (point de tête retiré, nom coupé) ne l'est pas.
+- **ENVOI-16 et OUV-14, à analyser** : refus CSP de feuille de style sous WebKit. Il faut un Safari réel (Web Inspector) pour trouver l'élément en cause.
+- **ENVOI-17, pas fait** : un PDF signé ou chiffré n'est pas encore marqué dès l'ajout. La lecture des premiers octets ne suffit pas (`/ByteRange` et `/Encrypt` sont en fin de fichier) : il faut une passe sur la fin du fichier.
+- **OUV-6, OUV-7, OUV-8, OUV-19, pas faits** : ce sont des changements de mise en page et de téléchargement à vérifier dans un vrai navigateur :
+  - OUV-6 : extension séparée du nom ;
+  - OUV-7 : marque « à risque » ;
+  - OUV-8 : nom non ASCII sous Chrome ;
+  - OUV-19 : .zip en premier au-delà de 10 fichiers.
+- **OUV-10 (B), pas fait** : seul le cas « marque « l » ajoutée » est corrigé (le champ apparaît). Un lien protégé dont on a retiré la marque n'est pas détectable sans que `meta` dise « protégé ». Cela ajoute un bit lisible par quiconque a `K_accès`, à décider.
+- **OUV-11, en partie** : le texte est fait. Les boutons « Tout télécharger » et « .zip » ne sont pas encore désactivés quand un élément a épuisé sa relecture.
+- **OUV-15, en partie** : « Signaler » est retiré de « Vérifier le contenu ». Le bouton « Supprimer ce partage » n'est pas ajouté à sa place : il faudrait transmettre `S_gestion` à l'écran de contenu, et la suppression reste possible depuis Partages.
+- **OUV-20, pas fait** : l'étiquette des partages reçus relève de la page Partages (zone PG).
+- **OUV-21 et OUV-22, en partie** : les textes sont faits. La confirmation avant « Oublier » n'est pas faite. L'étiquette d'un retour échu, gardée pour dire « a expiré le … », non plus.
+- **OUV-23, à vérifier** : la clé des jetons est tirée à chaque démarrage (`server/cmd/shhdrop/main.go:511`). Un jeton de téléchargement ne survit donc pas au redémarrage, ce qui est conforme à la spec §7.7. La reprise observée pendant les essais passe sans doute par l'octroi ou par la reprise du client. Il faut lire ce chemin avant de corriger §7.7 et §13.
+- **ROBUSTESSE-4, pas fait** : « part gratuite pleine » n'est pas annoncée avant l'envoi. Faire rendre 0 par `day-left` fausserait le cadran (« 4 Go utilisés »). Il vaut mieux un champ `gratuit_sature` dans `/api/status` ou `day-left`, avec un texte à part.
+- **ROBUSTESSE-18, pas fait** : le décompte des attentes dues à la limite de 60 requêtes par minute n'est pas fait.
+- **Décision n° 22, limite assumée** : le blocage par connexion reste en mémoire. Un redémarrage remet les compteurs à zéro, et une box partagée compte pour une seule connexion. Le filet des 50 essais, lui, est en base.
