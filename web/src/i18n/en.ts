@@ -285,7 +285,7 @@ export const en = {
   "compose.name.voice": "Voice memo {n}",
   "compose.block.vide": "Add at least one item.",
   "compose.block.trop_gros": "The total is over {max}. Delete some items.",
-  "compose.block.segments": "Too many files for the space: each file takes at least 4\u00a0MB. Put small files together in a .zip archive.",
+  "compose.block.segments": "The total is just over {max}: each file counts as a multiple of 64\u00a0KB. Remove an item.",
   "compose.block.quota": "Daily limit reached from this connection: remove items, or try again tomorrow. Devices on the same router or network count together.",
   "compose.block.texte_trop_long": "A text is longer than {max}\u00a0characters.",
   "compose.block.manifeste": "The list is too long for a single share: shorten some names or texts, or group files into a .zip archive.",

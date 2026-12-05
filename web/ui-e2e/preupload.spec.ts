@@ -69,11 +69,14 @@ test.describe("fr-FR", () => {
     await removeItem(page, "retire.bin");
     await expect(page.locator("[data-row]")).toHaveCount(1);
     await expect.poll(() => erases.length, { timeout: 20_000 }).toBe(1);
-    // 13 Mio (segments 1 à 4), retiré pendant l'envoi de ses premiers segments : seul ce qui est
-    // parti est effacé (D42-6). Trois envois en vol (PUT_IN_FLIGHT, D42-50) : les segments 1 à 3
-    // sont partis (dans un ordre quelconque), le segment 4 jamais.
-    expect(puts.filter((n) => n >= 1).sort((a, b) => a - b)).toEqual([1, 2, 3]);
-    expect(erases[0]).toEqual({ from: 1, to: 4 });
+    // 13 Mio bout à bout après garde.bin (empaquetage contigu, campagne d'essais n° 23) :
+    // morceaux 48 à 255, soit la fin du segment 0 puis les segments 1 à 3. Retiré pendant
+    // l'envoi de ses premières plages : seul ce qui est parti est effacé (D42-6). Trois envois en
+    // vol (PUT_IN_FLIGHT, D42-50) : sa plage du segment 0 et les segments 1 et 2 sont partis
+    // (dans un ordre quelconque), le segment 3 jamais. Segments 1 et 2, à lui seul : effacés ;
+    // sa plage du segment 0, partagé avec garde.bin : remplacée d'aléa à finalize (void).
+    expect(puts.filter((n) => n >= 1).sort((a, b) => a - b)).toEqual([1, 2]);
+    expect(erases[0]).toEqual({ from: 1, to: 3 });
     await expect(page.getByText("Suppression sur le serveur…")).toBeHidden({ timeout: 20_000 });
     // Segments du fichier retiré : absents du disque (relus comme des zéros), le premier intact.
     const raw = readFileSync(join(blobs, file!));

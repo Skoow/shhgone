@@ -43,8 +43,10 @@ const fileItem = (name: string, data: Blob): Item => ({ kind: "file", name, mime
 describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
   it("l'envoi commence dès l'ajout ; retirer un fichier en cours efface ses segments ; le destinataire ne voit que le gardé", async () => {
     const { fake, seen, net } = setup(8 * 1048576); // 8 Mio/s : l'envoi dure
-    const kept = file(5 * 1048576, 3);
-    const removed = file(9 * 1048576, 5);
+    // Empaquetage contigu (campagne d'essais n° 23) : a au segment 0, b bout à bout aux
+    // segments 1 et 2, entièrement à lui (retrait à cheval sur un segment partagé : plus bas).
+    const kept = file(4 * 1048576, 3);
+    const removed = file(8 * 1048576, 5);
     const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
     d.sync([
       { id: "a", data: kept },
@@ -53,19 +55,19 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     // Création et envoi avant tout clic.
     await until(() => seen.some((r) => r.method === "PUT"));
     await until(() => d.status("a")?.phase === "pret" && d.status("b")?.phase === "envoi");
-    expect(d.progress().total).toBeGreaterThan(5 * 1048576 + 9 * 1048576);
+    expect(d.progress().total).toBeGreaterThan(4 * 1048576 + 8 * 1048576);
     d.sync([{ id: "a", data: kept }]); // croix sur b pendant son envoi
     expect(d.status("b")).toBeUndefined();
     expect(d.progress().total).toBe(d.status("a")!.total);
-    expect(d.removing).toBe(9 * 1048576); // place rendue seulement après l'effacement confirmé
+    expect(d.removing).toBe(8 * 1048576); // place rendue seulement après l'effacement confirmé
     await until(() => seen.some((r) => r.path === "/api/shares/erase"));
     const er = JSON.parse(seen.find((r) => r.path === "/api/shares/erase")!.body.toString());
-    // b placé après a (segments 0 et 1) ; seuls ses segments déjà partis sont effacés (D42-6),
-    // le reste de sa place (3 segments) est rendu sans requête.
+    // b placé après a (segment 0) ; seuls ses segments déjà partis sont effacés (D42-6),
+    // le reste de sa place est rendu sans requête.
     const erasedAt = seen.findIndex((r) => r.path === "/api/shares/erase");
-    const bSegs = seen.slice(0, erasedAt).filter((r) => r.method === "PUT").map((r) => Number(r.path.split("/").pop())).filter((n) => n >= 2);
-    expect(er).toEqual({ from: 2, to: Math.max(...bSegs) + 1 });
-    await until(() => fake.inspect()[0]!.present.every((n) => n < 2));
+    const bSegs = seen.slice(0, erasedAt).filter((r) => r.method === "PUT").map((r) => Number(r.path.split("/").pop())).filter((n) => n >= 1);
+    expect(er).toEqual({ from: 1, to: Math.max(...bSegs) + 1 });
+    await until(() => fake.inspect()[0]!.present.every((n) => n < 1));
     await until(() => d.removing === 0);
 
     const r = await d.finalize([{ id: "a", item: fileItem("garde.bin", kept) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
@@ -73,7 +75,7 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(o.manifest.items.map((e) => e.name)).toEqual(["garde.bin"]);
     const got = await o.item(0);
     expect(Buffer.from(got).equals(Buffer.from(await kept.arrayBuffer()))).toBe(true);
-    expect(fake.inspect()[0]).toMatchObject({ bucket: 160 });
+    expect(fake.inspect()[0]).toMatchObject({ bucket: 80 });
   });
 
   it("D42-99 : sans bourrage, le partage finit à sa taille réelle (81 morceaux pour 5 Mio, pas le palier 160) et se lit ; avec, au palier", async () => {
@@ -381,7 +383,9 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     const creates = seen.filter((r) => r.path === "/api/shares").map((r) => JSON.parse(r.body.toString()).bucket);
     const grows = seen.filter((r) => r.path === "/api/shares/grow").map((r) => JSON.parse(r.body.toString()).bucket);
     expect(creates).toEqual([80]);
-    expect(grows).toEqual([160, 400]); // au fil de l'envoi : segment 1, puis segment 2
+    // Empaquetage contigu (campagne d'essais n° 23) : b bout à bout après a, morceaux 1 à 96
+    // (segments 0 et 1) : un seul agrandissement, avant le segment 1.
+    expect(grows).toEqual([160]);
   });
 
   it("D42-6 : 30 Mio : création au palier 400 (plafond du serveur), puis grow au fil de l'envoi", async () => {
@@ -403,7 +407,9 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     // Déterministe (CI : sur une machine lente, le segment 2 était déjà chiffré et
     // compté avant que l'attente par sondage voie « envoi », et l'effacement couvrait 1 à 3) : b est
     // retiré à l'instant où il passe en « envoi » (microtâche), avant le chiffrement du segment 2.
-    const a = file(1000, 1), b = file(40 * 1048576, 2), c = file(5 * 1048576, 3);
+    // a remplit le segment 0 : b commence au segment 1, entièrement à lui (empaquetage contigu,
+    // campagne d'essais n° 23 ; le retrait dans un segment partagé : test suivant).
+    const a = file(SEG_PLAIN, 1), b = file(40 * 1048576, 2), c = file(5 * 1048576, 3);
     let removed = false;
     let draft: ReturnType<typeof createDraft> | undefined; // lu par onChange, appelé dès la création
     const d = (draft = createDraft(ORIGIN, {
@@ -425,6 +431,55 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     const o = await openShare(r.link, PW, ORIGIN, undefined, net);
     expect(o.manifest.items[1]!.offset).toBe(2 * SEG_PLAIN);
     expect(Buffer.from(await o.item(1)).equals(Buffer.from(await c.arrayBuffer()))).toBe(true);
+  });
+
+  it("empaquetage contigu (campagne d'essais n° 23) : grand élément à cheval sur un segment partagé, retiré : ses segments à lui effacés, son début remplacé d'aléa (void)", async () => {
+    const fake = createFakeServer({ rateBytesPerS: 4 * 1048576 });
+    const seen: { path: string; body: string }[] = [];
+    let draft: ReturnType<typeof createDraft> | undefined;
+    const a = file(1000, 1), b = file(3 * SEG_PLAIN, 2), c = file(100_000, 3);
+    let removed = false;
+    const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const req = new Request(u, i);
+      const path = new URL(req.url).pathname;
+      // b (morceaux 1 à 192 : segment 0 partagé avec a, segments 1 et 2, un morceau au
+      // segment 3) retiré dès que sa plage du segment 1 part.
+      if (!removed && req.method === "PUT" && path.endsWith("/segments/1")) {
+        removed = true;
+        queueMicrotask(() => draft!.sync([{ id: "a", data: a }, { id: "c", data: c }]));
+      }
+      seen.push({ path, body: req.method === "POST" ? await req.clone().text() : "" });
+      return fake.handle(req);
+    }) as typeof globalThis.fetch;
+    const net = { fetch, retryDelayMs: 1 };
+    const d = (draft = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true }));
+    d.sync([{ id: "a", data: a }, { id: "b", data: b }]);
+    await until(() => removed && d.status("b") === undefined && d.status("c")?.phase === "pret" && d.removing === 0);
+    const r = await d.finalize([{ id: "a", item: fileItem("a", a) }, { id: "c", item: fileItem("c", c) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
+    const er = JSON.parse(seen.find((x) => x.path === "/api/shares/erase")!.body) as { from: number; to: number };
+    expect(er.from).toBe(1);
+    expect([2, 3]).toContain(er.to);
+    const fin = JSON.parse(seen.find((x) => x.path === "/api/shares/finalize")!.body) as { void: [number, number][] };
+    expect(fin.void[0]).toEqual([1, 64]); // début de b, dans le segment 0 de a : jamais réutilisé
+    const o = await openShare(r.link, PW, ORIGIN, undefined, net);
+    expect(o.manifest.items[1]!.offset).toBeGreaterThanOrEqual(2 * SEG_PLAIN); // après les segments effacés
+    expect(Buffer.from(await o.item(0)).equals(Buffer.from(await a.arrayBuffer()))).toBe(true);
+    expect(Buffer.from(await o.item(1)).equals(Buffer.from(await c.arrayBuffer()))).toBe(true);
+  });
+
+  it("empaquetage contigu (campagne d'essais n° 23) : des fichiers de plus de 4 Mio bout à bout, sans frontière de segment ; relus à l'identique", async () => {
+    const { seen, net } = setup();
+    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
+    // 3 fichiers de 5 Mio + 1 octet (81 morceaux) : 243 morceaux, 4 segments (avant : 6).
+    const files = [1, 2, 3].map((k) => ({ id: `f${k}`, data: file(5 * 1048576 + 1, k) }));
+    d.sync(files);
+    await until(() => files.every((x) => d.status(x.id)?.phase === "pret"));
+    const r = await d.finalize(files.map((x) => ({ id: x.id, item: fileItem(`${x.id}.bin`, x.data) })), { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
+    const puts = seen.filter((x) => x.method === "PUT").map((x) => Number(x.path.split("/").pop()));
+    expect(Math.max(...puts)).toBe(3);
+    const o = await openShare(r.link, PW, ORIGIN, undefined, net);
+    expect(o.manifest.items.map((e) => e.offset)).toEqual([0, 81 * 65536, 162 * 65536]);
+    for (const [k, x] of files.entries()) expect(Buffer.from(await o.item(k)).equals(Buffer.from(await x.data.arrayBuffer())), x.id).toBe(true);
   });
 
   it("élément qui ne tient pas (« trop_gros ») : rien d'envoyé ; relancé seul quand un retrait rend de la place", async () => {
@@ -683,7 +738,7 @@ describe("Finalisation", { timeout: 60_000 }, () => {
     }) as typeof globalThis.fetch;
     const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true });
     const ok = file(1000, 2);
-    const bad = file(5 * 1048576, 1); // grand : segments entiers à partir du 1
+    const bad = file(5 * 1048576, 1); // grand : bout à bout après ok, sa fin au segment 1
     d.sync([{ id: "ok", data: ok }]);
     await until(() => d.status("ok")?.phase === "pret");
     d.sync([{ id: "ok", data: ok }, { id: "b", data: bad }]);

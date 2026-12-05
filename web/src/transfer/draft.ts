@@ -41,7 +41,8 @@ import {
   reservationFor,
   seal,
   sealFinal,
-  segmentsNeeded,
+  chunksNeeded,
+  segmentsOfChunks,
   shareId,
   shareLink,
   shareLinkNoPassword,
@@ -314,7 +315,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       throwIfAborted(signal);
       // Réservation : fichiers déjà placés et en attente, au plus CREATE_SEGMENTS segments
       // (D42-6 : le serveur refuse plus) ; la suite vient par grow, au fil de l'envoi.
-      const pending = usedSegments() + segmentsNeeded([...els.values()].filter((e) => e.first < 0).map((e) => e.src.size));
+      const pending = segmentsOfChunks(usedChunks() + chunksNeeded([...els.values()].filter((e) => e.first < 0).map((e) => e.src.size)));
       const bucket = reservationFor(Math.min(CREATE_SEGMENTS, dataSegments, pending), palier);
       // Jeton de la formule : pris ici, juste avant la création (jamais plus tôt).
       const jeton = palier === 0 ? undefined : await o.jeton!();
@@ -484,11 +485,12 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   }
 
   // --- place --------------------------------------------------------------------------
-  // un élément d'un segment ou plus occupe seul des segments entiers à partir d'une
-  // frontière (la fin de son dernier segment n'est pas envoyée : le serveur la remplit) ; un
-  // petit élément prend ses morceaux dans un segment partagé (premier ajustement, sans
-  // déborder de son segment) ; places de grands éléments en cours d'effacement et morceaux
-  // retirés exclus.
+  // Empaquetage contigu (décision du propriétaire du 6 décembre, campagne d'essais, n° 23) :
+  // tout élément, petit ou grand, prend ses ⌈taille / 64 Kio⌉ morceaux consécutifs au premier
+  // ajustement, à cheval sur des segments s'il le faut (une requête par segment touché) ;
+  // segments en cours d'effacement et morceaux retirés exclus. Avant, un élément d'un segment
+  // ou plus partait d'une frontière de segment et gardait son dernier segment pour lui seul
+  // (jusqu'à 4 Mio perdus par fichier : 200 photos de 8 Mo ne tenaient pas sous 2 Go).
 
   function takenChunks(): Uint8Array {
     const t = new Uint8Array(dataChunks);
@@ -497,38 +499,28 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       // En erreur : seule la place déjà partie reste prise (un essai neuf la reprend ailleurs) ;
       // un élément placé derrière laisserait sinon un trou jamais reçu (D42-6) ou un grow refusé.
       const end = e.phase === "erreur" ? Math.min(e.first + e.chunks, e.reach) : e.first + e.chunks;
-      if (end <= e.first) continue;
-      if (e.data && isSmall(e.data.size)) t.fill(1, e.first, end);
-      else t.fill(2, e.first, Math.ceil(end / SEG_CHUNKS) * SEG_CHUNKS);
+      if (end > e.first) t.fill(1, e.first, end);
     }
-    for (const h of holds) t.fill(2, h.from * SEG_CHUNKS, h.to * SEG_CHUNKS);
+    for (const h of holds) t.fill(1, h.from * SEG_CHUNKS, h.to * SEG_CHUNKS);
     for (const [a, z] of voids) t.fill(1, a, z);
     return t;
   }
 
-  function usedSegments(): number {
+  /** Fin (morceau exclu) de la place prise la plus haute. */
+  function usedChunks(): number {
     const t = takenChunks();
     let hi = t.length;
     while (hi > 0 && t[hi - 1] === 0) hi--;
-    return Math.ceil(hi / SEG_CHUNKS);
+    return hi;
   }
 
   function place(size: number): number {
     const n = footprintFor(size);
     if (n === 0) return 0;
     const t = takenChunks();
-    if (isSmall(size)) {
-      for (let a = 0, run = 0; a < dataChunks; a++) {
-        if (a % SEG_CHUNKS === 0) run = 0;
-        run = t[a] ? 0 : run + 1;
-        if (run === n) return a - n + 1;
-      }
-    } else {
-      const segs = Math.ceil(n / SEG_CHUNKS);
-      for (let g = 0, run = 0; g < dataSegments; g++) {
-        run = t.subarray(g * SEG_CHUNKS, (g + 1) * SEG_CHUNKS).some((x) => x !== 0) ? 0 : run + 1;
-        if (run === segs) return (g - segs + 1) * SEG_CHUNKS;
-      }
+    for (let a = 0, run = 0; a < dataChunks; a++) {
+      run = t[a] ? 0 : run + 1;
+      if (run === n) return a - n + 1;
     }
     throw new Error("trop_gros");
   }
@@ -737,23 +729,24 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   async function drop(e: El) {
     e.ac.abort();
     els.delete(e.id);
-    // Petit élément : place rendue tout de suite ; si un envoi est parti, ses
-    // morceaux restent exclus et sont remplacés par le serveur à finalize (void).
-    const small = e.first >= 0 && e.chunks > 0 && e.data !== undefined && isSmall(e.data.size);
-    const big = e.first >= 0 && e.chunks > 0 && !small;
-    // Grand élément : seuls ses segments déjà partis sont gardés puis effacés (abort fait :
-    // plus aucun envoi ne part) ; le reste de sa place est libre aussitôt (D42-6).
-    const hold: Hold | null = big && e.touched ? { from: e.first / SEG_CHUNKS, to: Math.ceil(e.reach / SEG_CHUNKS), bytes: e.data?.size ?? e.src.size } : null;
+    // abort fait : plus aucun envoi ne part ; seuls les morceaux [first, sent) ont pu partir
+    // (D42-6 : le reste de sa place est libre aussitôt). Les segments entièrement à lui parmi
+    // eux sont gardés puis effacés sur le serveur ; ses autres morceaux partis, dans un segment
+    // partagé avec un voisin (début ou fin de l'élément), restent exclus et sont remplacés
+    // d'aléa par le serveur à finalize (void), comme ceux d'un petit élément.
+    const end = e.first + e.chunks;
+    const sent = e.first >= 0 && e.chunks > 0 && e.touched ? Math.min(end, e.reach) : e.first;
+    const from = Math.ceil(e.first / SEG_CHUNKS);
+    const to = Math.min(Math.floor(end / SEG_CHUNKS), Math.ceil(sent / SEG_CHUNKS));
+    const hold: Hold | null = sent > e.first && from < to ? { from, to, bytes: e.data?.size ?? e.src.size } : null;
     if (hold) holds.add(hold);
-    const voided: [number, number] | null = small ? [e.first, e.first + e.chunks] : null;
-    if (voided) voids.push(voided); // exclu jusqu'à la fin de l'envoi interrompu
+    const [lo, hi] = hold ? [from * SEG_CHUNKS, to * SEG_CHUNKS] : [sent, sent];
+    for (const r of [[e.first, Math.min(sent, lo)], [Math.max(e.first, hi), sent]] as [number, number][]) if (r[0] < r[1]) voids.push(r);
     changed();
     let ok = true;
     try {
       await e.done;
       e.sealer?.forget();
-      // Rien n'est parti : la place est libre.
-      if (voided && !e.touched && voids.includes(voided)) voids.splice(voids.indexOf(voided), 1);
       const cr = created;
       if (cr && hold) ok = await eraseOnServer(cr, hold);
     } finally {

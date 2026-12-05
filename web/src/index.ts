@@ -43,8 +43,8 @@ export { isRiskyName, previewKindOf, safeName as cleanName } from "./transfer/sa
 export { MANIFEST_MAX, PREVIEW_MAX, type KeepTtl, type Rights } from "./engine";
 // Géométrie publique du paquet (aucune clé) : budget de lecture estimé par la page (flows/read-meter.ts).
 export { CHUNK, SEG_CHUNKS, bucketFor, segmentCount, segmentSize } from "./engine";
-// Place d'un fichier dans un envoi dès l'ajout (segments entiers, spec §41.14) : géométrie seulement.
-export { DATA_SEGMENTS, contentMaxOf, dataSegmentsOf, segmentsFor, segmentsNeeded, type Palier } from "./engine";
+// Place d'un fichier dans un envoi dès l'ajout (morceaux bout à bout, spec §41.14, campagne d'essais n° 23) : géométrie seulement.
+export { DATA_CHUNKS, chunksNeeded, contentMaxOf, dataChunksOf, segmentsOfChunks, type Palier } from "./engine";
 export {
   CONTENT_MAX,
   MAX_ITEMS,

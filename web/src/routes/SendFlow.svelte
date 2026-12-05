@@ -17,7 +17,7 @@
   import { formatBytes } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { createDraft, destroyShare, type Draft, type TtlHours } from "../index";
-  import { jetonsPour, segmentsNeeded } from "../engine/pure";
+  import { chunksNeeded, jetonsPour, segmentsOfChunks } from "../engine/pure";
   import { limitesDe, type Formule } from "../limits";
   import { formulesDisponibles, GoManquants, jetonsRestantsLocal, planifierReapprovisionnement, prendreJeton, prendreJetons, refusCles } from "../paiement/jetons";
   import { idbDuNavigateur } from "../paiement/pass";
@@ -123,7 +123,7 @@
   /** D42-97 : jetons (10 Mo) du partage d'après les fichiers de la liste, au moins 1. */
   function goDeLaListe(): number {
     try {
-      return jetonsPour(segmentsNeeded(lastList.map((x) => x.data.size)));
+      return jetonsPour(segmentsOfChunks(chunksNeeded(lastList.map((x) => x.data.size))));
     } catch {
       return 1;
     }

@@ -93,7 +93,7 @@ describe("envoi anticipé puis nettoyage ou retrait : aucun octet lisible de l'o
     srv = await startServer();
     const d = createDraft(srv.origin, { solveCaptcha: solveAltcha, auto: true });
     // Trois fichiers avec repère : un petit (morceaux dans un segment partagé), un grand
-    // (segments entiers), un troisième qui sera retiré.
+    // (bout à bout, à cheval sur deux segments : remplacé d’aléa, void), un troisième qui sera retiré.
     const smallOrig = new Blob([withMark(300 * 1024, 1, true)]);
     const bigOrig = new Blob([withMark(5 * MIB, 2, true)]);
     const removed = new Blob([withMark(200 * 1024, 3, true)]);

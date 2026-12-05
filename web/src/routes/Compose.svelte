@@ -6,9 +6,9 @@
   import { flushSync, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
-  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataSegmentsOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
+  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataChunksOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
   import { limitesDe, type Formule } from "../limits";
-  import { jetonsPour, segmentsNeeded } from "../engine/pure";
+  import { chunksNeeded, jetonsPour, segmentsOfChunks } from "../engine/pure";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
   import { rowStatus, toDraftList } from "../flows/preupload";
   import { addActions, desktopActions, type AddId } from "../flows/add-actions";
@@ -85,7 +85,7 @@
     if (f === "free" || composer.count === 0) return undefined;
     let x: number;
     try {
-      x = jetonsPour(segmentsNeeded(composer.items.map((i) => i.size)));
+      x = jetonsPour(segmentsOfChunks(chunksNeeded(composer.items.map((i) => i.size))));
     } catch {
       return undefined;
     }
@@ -105,7 +105,7 @@
       voice: (n) => t("compose.name.voice", { n }),
     },
     online: () => online,
-    limites: () => ({ contentMax: options.limites.contentMax, dataSegments: dataSegmentsOf(options.limites.palier) }),
+    limites: () => ({ contentMax: options.limites.contentMax, dataChunks: dataChunksOf(options.limites.palier) }),
     // uploadVersion lu : la limite du jour arrive avec la création du brouillon.
     day: () => (void uploadVersion, dayOf?.()),
   });
@@ -502,7 +502,7 @@
   // Nom du partage trop long : bloqué ici, avant le moteur (« titre_trop_long »).
   const reasonText = $derived(
     composerBlock
-      ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
+      ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" || composerBlock === "segments" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
       : options.titleTooLong
         ? t("options.name.tooLong", { max: num(TITLE_MAX) })
         : "",

@@ -6,7 +6,7 @@
 // Nettoyage (spec §35.2 ; D41-23) : jamais à l'ajout (plus de réglage automatique) ; un fichier ajouté part tel quel (« Original ») tant que la
 // personne ne le nettoie pas (`clean`, balai ou « Tout nettoyer », après confirmation). Échec,
 // format non pris en charge : l'élément part sans clic, marqué « Non nettoyé » avec sa raison.
-import { CONTENT_MAX, DATA_SEGMENTS, MANIFEST_MAX, MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, cleanName, isRiskyName, segmentsNeeded, type Item } from "../index";
+import { CONTENT_MAX, DATA_CHUNKS, MANIFEST_MAX, MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, chunksNeeded, cleanName, isRiskyName, segmentsOfChunks, type Item } from "../index";
 import { isCleanFailure, isUnsupportedFormat, manifestClean, type ItemCleanState } from "../media/clean-label";
 import { AV_FORMATS, DOC_FORMATS, IMAGE_FORMATS, detectFormat, type Format } from "../media/format";
 import { stripMetadata, type CleanFamily, type StripResult } from "../media/strip";
@@ -97,8 +97,8 @@ export type ComposeDeps = {
   commit?: (apply: () => void) => void;
   names?: Names;
   online?: () => boolean;
-  /** Données et segments au plus (formule du partage, conception du paiement §11) ; gratuit par défaut. */
-  limites?: () => { contentMax: number; dataSegments: number };
+  /** Données et morceaux de données au plus (formule du partage, conception du paiement §11) ; gratuit par défaut. */
+  limites?: () => { contentMax: number; dataChunks: number };
   /** Quota du jour de la connexion (brouillon créé) : voir transfer/draft.ts, day(). */
   day?: () => { fits: (segments: number) => boolean; left: number } | undefined;
 };
@@ -195,7 +195,7 @@ function insertSorted(list: ComposeItem[], it: ComposeItem): ComposeItem[] {
 
 export function createComposer(deps: ComposeDeps = {}) {
   const contentMax = () => deps.limites?.().contentMax ?? CONTENT_MAX;
-  const dataSegments = () => deps.limites?.().dataSegments ?? DATA_SEGMENTS;
+  const dataChunks = () => deps.limites?.().dataChunks ?? DATA_CHUNKS;
   const names = deps.names ?? FR_NAMES;
   // Lecture d'essai : les premiers octets seulement (type par le contenu, sniff.ts).
   const probe = deps.probe ?? (async (f: Blob) => new Uint8Array(await f.slice(0, HEAD_BYTES).arrayBuffer()));
@@ -511,9 +511,10 @@ export function createComposer(deps: ComposeDeps = {}) {
   }
 
   const totalBytes = $derived(items.reduce((s, i) => s + i.size, 0));
-  // Envoi dès l'ajout (spec §41.14) : un fichier d'au moins 4 Mio occupe des segments entiers,
-  // les petits se partagent des segments.
-  const segments = $derived(segmentsNeeded(items.map((i) => i.size)));
+  // Envoi dès l'ajout (spec §41.14), empaquetage contigu (campagne d'essais n° 23) : chaque
+  // fichier occupe ⌈taille / 64 Kio⌉ morceaux, bout à bout ; 2 Go de fichiers tiennent quel que
+  // soit leur nombre, à 64 Kio près par fichier.
+  const chunks = $derived(chunksNeeded(items.map((i) => i.size)));
   // Taille du manifeste, majorée (D41-17) : mêmes noms et textes que toApiItems, tailles et
   // positions à leur plus grand nombre de chiffres, droit le plus long. Au-delà de
   // MANIFEST_MAX, sealFinal refuserait (« manifeste_trop_gros ») : on bloque avant. Chaque
@@ -539,9 +540,11 @@ export function createComposer(deps: ComposeDeps = {}) {
   function blockReason(): BlockReason | null {
     if (items.length === 0) return "vide";
     if (totalBytes > contentMax()) return "trop_gros";
-    if (segments > dataSegments()) return "segments";
+    // Sous la taille permise, mais au-delà une fois chaque fichier arrondi à 64 Kio (au plus
+    // 12,5 Mio pour 200 fichiers) : « segments », dit tel quel.
+    if (chunks > dataChunks()) return "segments";
     // Au-delà de ce que la connexion peut encore envoyer aujourd'hui : dit avant l'envoi.
-    if (deps.day?.()?.fits(segments) === false) return "quota";
+    if (deps.day?.()?.fits(segmentsOfChunks(chunks)) === false) return "quota";
     if (items.some((i) => i.kind === "text" && codePoints(i.text ?? "") > TEXT_MAX)) return "texte_trop_long";
     if (manifestBytes > MANIFEST_MAX) return "manifeste";
     if (pending > 0) return "nettoyage";

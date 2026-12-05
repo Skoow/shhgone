@@ -286,7 +286,7 @@ export const fr = {
   "compose.name.voice": "Mémo vocal {n}",
   "compose.block.vide": "Ajoutez au moins un élément.",
   "compose.block.trop_gros": "Le total dépasse {max}. Supprimez des éléments.",
-  "compose.block.segments": "Trop de fichiers pour la place\u202f: chaque fichier occupe au moins 4\u202fMo. Regroupez les petits fichiers dans une archive .zip.",
+  "compose.block.segments": "Le total dépasse {max} de peu\u202f: chaque fichier compte un multiple de 64\u202fKo. Retirez un élément.",
   "compose.block.quota": "Limite du jour atteinte depuis cette connexion\u202f: retirez des éléments, ou réessayez demain. Les appareils d'une même box ou d'un même réseau comptent ensemble.",
   "compose.block.texte_trop_long": "Un texte dépasse {max}\u202fcaractères.",
   "compose.block.manifeste": "La liste est trop longue pour un seul envoi\u202f: raccourcissez des noms ou des textes, ou regroupez des fichiers dans une archive .zip.",

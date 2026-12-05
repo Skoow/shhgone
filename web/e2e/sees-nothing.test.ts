@@ -288,13 +288,16 @@ describe("le serveur ne voit rien", () => {
       "PUT /api/shares/segments/0",
       "PUT /api/shares/segments/1",
       "PUT /api/shares/segments/2?from=0", // fin du fichier : ses seuls morceaux, sans arrondi (D41-38)
-      "PUT /api/shares/segments/3?from=0", // note (D41-37) : un élément chiffré comme un fichier, remise au clic
+      // Note (D41-37) : un élément chiffré comme un fichier, remise au clic ; bout à bout après
+      // le fichier (morceaux 0 à 175), au morceau 48 du segment 2 (empaquetage contigu,
+      // campagne d'essais n° 23 ; avant : au segment 3).
+      "PUT /api/shares/segments/2?from=48",
       "POST /api/shares/finalize",
       "GET /api/shares/meta",
       "POST /api/shares/unlock",
       "GET /api/shares/segments/0",
       "GET /api/shares/segments/6",
-      "GET /api/shares/segments/3", // note lue (déchiffrée, authentifiée) à l'ouverture
+      "GET /api/shares/segments/2", // note lue (déchiffrée, authentifiée) à l'ouverture
       // Segment 0 repris de l'ouverture (A3) : pas relu pour le fichier.
       "GET /api/shares/segments/1",
       "GET /api/shares/segments/2",

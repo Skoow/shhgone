@@ -385,8 +385,17 @@ describe("vecteurs v2.json, moteur WebAssembly et fournisseur WebCrypto", () => 
   });
 
   it("element : graine tirée, plages, refus sans tirage (first -1 et 1,5 compris)", async () => {
-    let ok = 0, refused = 0;
+    let ok = 0, refused = 0, superseded = 0;
     for (const c of V.element) {
+      // Empaquetage contigu (campagne d'essais n° 23) : ces places sont désormais acceptées ;
+      // leurs plages sont dans v8-empaquetage.json (empaquetage.test.ts).
+      if (c.error === "place_invalide") {
+        const el = await W.elementSealer(testProvider(["11".repeat(32)]).p, c.size, c.first);
+        expect(el.pieces().length, c.label).toBeGreaterThanOrEqual(2);
+        el.free();
+        superseded++;
+        continue;
+      }
       const t = testProvider(c.random);
       if (typeof c.error === "string") {
         expect(await errorOf(() => W.elementSealer(t.p, c.size, c.first)), c.label).toBe(c.error);
@@ -402,8 +411,9 @@ describe("vecteurs v2.json, moteur WebAssembly et fournisseur WebCrypto", () => 
       }
       expect(t.left()).toBe(0);
     }
-    expect(ok + refused).toBe(V.element.length);
-    expect(refused).toBe(V.element.filter((c: { error?: string }) => c.error).length);
+    expect(ok + refused + superseded).toBe(V.element.length);
+    expect(superseded).toBe(3);
+    expect(refused).toBe(V.element.filter((c: { error?: string }) => c.error && c.error !== "place_invalide").length);
     expect(ok).toBeGreaterThanOrEqual(10);
   });
 

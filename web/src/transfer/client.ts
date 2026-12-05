@@ -5,7 +5,7 @@
 // (R chiffrée sous K_env) et des segments chiffrés. K_lien, le mot de passe, K_mdp, R, les
 // noms et le contenu ne sortent jamais.
 import {
-  DATA_SEGMENTS,
+  DATA_CHUNKS,
   accessKeys,
   b64u,
   checkKdfParams,
@@ -23,7 +23,7 @@ import {
   SEG_PLAIN,
   segmentCount,
   segmentSize,
-  segmentsNeeded,
+  chunksNeeded,
   shareId,
   unb64u,
   type GeneratedPassword,
@@ -441,9 +441,9 @@ export async function createShare(
   o.prepared?.proof.catch(() => undefined);
   throwIfAborted(o.signal);
   if (items.length === 0) throw new Error("vide");
-  // Refus locaux avant toute requête : place (spec §41.14, petits éléments empaquetés, H-2).
+  // Refus locaux avant toute requête : place (spec §41.14, empaquetage contigu, campagne d'essais n° 23).
   const sizes = items.map((it) => (it.data instanceof Uint8Array ? it.data.byteLength : it.data.size));
-  if (segmentsNeeded(sizes) > DATA_SEGMENTS) throw new Error("trop_gros");
+  if (chunksNeeded(sizes) > DATA_CHUNKS) throw new Error("trop_gros");
   const list = items.map((item, i) => {
     // Copie d'un Uint8Array dans un Blob : l'appelant ne peut plus le modifier ensuite.
     const data = item.kind === "file" && item.data instanceof Uint8Array ? new Blob([item.data]) : item.data;

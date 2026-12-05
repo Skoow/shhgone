@@ -321,9 +321,9 @@ export function chunksFor(size: number): number {
 }
 
 /**
- * Petit élément : moins d'un segment ; empaqueté avec d'autres dans un segment
- * partagé, n'importe où sur une frontière de morceau, sans déborder de son segment. Un élément
- * d'un segment ou plus commence sur une frontière de segment et occupe ses segments seul.
+ * Petit élément : moins d'un segment. Seul usage depuis l'empaquetage contigu (décision du
+ * propriétaire du 6 décembre, campagne d'essais, n° 23 : tout élément se place à tout morceau,
+ * à cheval sur des segments s'il le faut) : deux petits éléments partent ensemble, un grand seul.
  */
 export function isSmall(size: number): boolean {
   return size > 0 && size < SEG_PLAIN;
@@ -340,8 +340,31 @@ export function footprintFor(size: number): number {
 }
 
 /**
- * Segments d'une liste de fichiers, empaquetage compris (estimation de la place : les petits
- * éléments, à 64 Kio près, se partagent des segments) ; borne « trop gros » de l'interface.
+ * Morceaux d'une liste de fichiers empaquetés bout à bout (moteur, chunks_needed ; campagne
+ * d'essais n° 23) : Σ ⌈taille / 64 Kio⌉. La liste tient dans une formule si le résultat est au
+ * plus dataChunksOf(formule) : 2, 10 ou 20 Gio de fichiers quel que soit leur nombre, à 64 Kio
+ * près par fichier. Borne « trop gros » de l'interface.
+ */
+export function chunksNeeded(sizes: readonly number[]): number {
+  let n = 0;
+  for (const s of sizes) n += chunksFor(s);
+  return n;
+}
+
+/** Morceaux de données au plus d'une formule (32 768, 163 840 ou 327 680). */
+export function dataChunksOf(p: Palier): number {
+  return dataSegmentsOf(p) * SEG_CHUNKS;
+}
+
+/** Segments d'une liste de morceaux de données (place, jetons) : ⌈morceaux / 64⌉. */
+export function segmentsOfChunks(chunks: number): number {
+  return Math.ceil(chunks / SEG_CHUNKS);
+}
+
+/**
+ * Segments d'une liste de fichiers avec l'**ancien** empaquetage (grands éléments alignés sur un
+ * segment, avant le 6 décembre) : gardé pour les vecteurs figés v2.json, plus utilisé pour la
+ * place (voir chunksNeeded).
  */
 export function segmentsNeeded(sizes: readonly number[]): number {
   let big = 0, small = 0;

@@ -228,19 +228,27 @@ describe("createComposer : ajout", () => {
     expect(c.blockReason()).toBe("trop_gros");
   });
 
-  it("place (spec §41.14) : 512 segments de 4 Mio au plus, petits fichiers empaquetés ; au-delà, « segments » même sous 2 Gio", async () => {
+  it("place (spec §41.14, campagne d'essais n° 23) : 2 Gio de fichiers quel que soit leur nombre, à 64 Kio près par fichier", async () => {
+    // ENVOI-9 : 200 photos de 8,1 Mio (1,6 Go) étaient refusées (« segments », 600 segments de
+    // 4 Mio) ; bout à bout, 26 000 morceaux de 64 Kio sur 32 768.
     const c = make();
-    const MIB = 1048576;
-    await c.add([big("a.bin", 400 * 4 * MIB)], "fichiers"); // 400 segments
-    for (let i = 0; i < 56; i++) await c.add([big(`g${i}.bin`, 4 * MIB + 1)], "fichiers"); // 2 segments chacun : 512
+    for (let i = 0; i < 200; i++) await c.add([big(`photo${i}.bin`, 8_493_466)], "fichiers");
+    expect(c.count).toBe(200);
     expect(c.blockReason()).toBeNull();
-    for (let i = 0; i < 100; i++) await c.add([big(`p${i}.bin`, 1)], "fichiers"); // 100 morceaux : 2 segments partagés
-    expect(c.totalBytes).toBeLessThan(CONTENT_MAX);
-    expect(c.blockReason()).toBe("segments");
+    // Exactement 2 Gio, mais 199 fichiers d'un morceau et un octet : chacun compte deux morceaux
+    // (12,4 Mio de plus) : « segments », jamais « trop_gros ».
     const d = make();
-    for (let i = 0; i < 64; i++) await d.add([big(`p${i}.bin`, 1)], "fichiers"); // 64 petits : un seul segment
-    await d.add([big("a.bin", 511 * 4 * MIB)], "fichiers");
-    expect(d.blockReason()).toBeNull();
+    const C = 65536;
+    await d.add([big("a.bin", CONTENT_MAX - 199 * C - 199)], "fichiers");
+    for (let i = 0; i < 199; i++) await d.add([big(`p${i}.bin`, C + 1)], "fichiers");
+    expect(d.totalBytes).toBe(CONTENT_MAX);
+    expect(d.blockReason()).toBe("segments");
+    // Un seul fichier de 2 Gio : accepté ; un octet de plus : « trop_gros ».
+    const e = make();
+    await e.add([big("a.bin", CONTENT_MAX)], "fichiers");
+    expect(e.blockReason()).toBeNull();
+    await e.add([big("b.bin", 1)], "fichiers");
+    expect(e.blockReason()).toBe("trop_gros");
   });
 
   it("photo de la source « photo » → Photo 1.jpg, Photo 2.jpg ; vidéo → Vidéo 1.mov", async () => {
