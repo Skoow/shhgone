@@ -152,7 +152,7 @@ func TestPieceEnvoiLecture(t *testing.T) {
 		expect(t, e.do(req{method: "POST", path: "/api/rooms/attachments", hdr: membreHdr(j[0]), body: []byte(b)}), 400, badRequest)
 	}
 	expect(t, e.creerPieceHTTP(j[0], 16385, false), 400, badRequest)
-	expect(t, e.creerPieceHTTP(j[0], 160, true), 400, badRequest)
+	expect(t, e.creerPieceHTTP(j[0], 400, true), 400, badRequest)
 	expect(t, e.finaliserPiece("x.y", 0, 0), 404, notFound)
 	expect(t, e.do(req{method: "POST", path: "/api/rooms/attachments/finalize", hdr: auth(tok), body: []byte(`{"fill_from":0}`)}),
 		400, badRequest)
@@ -319,10 +319,12 @@ func TestQuotasPieces(t *testing.T) {
 	e.srv.lim.CancelUpload(sonde)
 	e.pieceCreee(t, j[0], 1, false)
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
-	// Vocaux : la réserve de départ (un palier 16) fait passer un premier vocal
+	// Vocaux : la réserve de départ (cinq paliers 16) fait passer cinq vocaux courts d'affilée
 	// sans présence ; ensuite, sans présence, refus (429 limit) ; WebSocket ouvert 40 s
 	// (160 000 o) : deux vocaux du palier 1 passent alors que les deux envois de fichiers sont pris.
-	expect(t, e.creerPieceHTTP(j[0], 16, true), 201, "")
+	for range 5 {
+		expect(t, e.creerPieceHTTP(j[0], 16, true), 201, "")
+	}
 	w = e.creerPieceHTTP(j[0], 1, true)
 	expect(t, w, 429, "")
 	c := b.entrer(t, j[0])

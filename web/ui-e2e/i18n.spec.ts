@@ -17,13 +17,13 @@ test.describe("français par défaut", () => {
   test("la langue du navigateur décide <html lang>, les textes et les titres ; rien n'est stocké", async ({ page, shh, browser }) => {
     await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    await expect(page.getByRole("heading", { name: "Cette page n'existe pas." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
     await expect(page).toHaveTitle("Page introuvable · Shhgone");
     await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
 
     const en = await pageIn(browser, "en-US", shh.origin + "/unknown");
     await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(en.page.getByRole("heading", { name: "This page does not exist." })).toBeVisible();
+    await expect(en.page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(en.page).toHaveTitle("Page not found · Shhgone");
     // Titre par route (scan UX B9) : Sécurité, puis l'accueil.
     await openSecurity(en.page);
@@ -98,7 +98,7 @@ test.describe("français par défaut", () => {
 
   test("404 de l'interface : axe et capture", async ({ page, shh }) => {
     await page.goto(shh.origin + "/s/a/b");
-    await expect(page.getByRole("heading", { name: "Cette page n'existe pas." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Retour à l'accueil" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
     await capture(page, "coque-404-fr");

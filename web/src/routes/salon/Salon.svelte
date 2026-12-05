@@ -93,10 +93,12 @@
     echecFin = !(await detruireApresDelogement()) && vue.detruireFin === "possible";
   }
 
-  function fin(): string {
+  /** Raison de la fin, une idée par ligne. */
+  function fin(): string[] {
     const r = vue.fin ?? "introuvable";
-    if (r === "remplace" && vue.createur) return t("salon.end.remplace.createur");
-    return t(`salon.end.${r}`);
+    if (r === "remplace" && vue.createur) return [t("salon.end.remplace.createur"), t("salon.end.remplace.createur2")];
+    if (r === "expire" || r === "detruit") return [t(`salon.end.${r}`), t("salon.end.efface")];
+    return [t(`salon.end.${r}`)];
   }
 </script>
 
@@ -134,7 +136,7 @@
     </div>
   </Cadre>
 {:else if vue.etape === "fin"}
-  <!-- Salon expiré ou détruit : « Cette conversation est terminée », avec l'heure où cette page l'a
+  <!-- Salon expiré ou détruit : « Conversation terminée », avec l'heure où cette page l'a
        vu finir ; autres fins (exclusion, place reprise, départ) : « Fin du salon ». -->
   {@const terminee = vue.fin === "expire" || vue.fin === "detruit" || vue.fin === "modere"}
   <Termine titre={terminee ? t("salon.termine.titre") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise}>
@@ -159,11 +161,11 @@
   <Cadre titre={t("salon.join.title")}><p class="note" aria-busy="true">…</p></Cadre>
 {:else if vue.erreur?.code === "modere"}
   <!-- Salon détruit par l'administration (D42-77) : le serveur ne le dit que pour ce lien. -->
-  <Termine titre={t("salon.termine.inconnu.titre")} texte={t("salon.end.modere")} />
+  <Termine titre={t("salon.termine.inconnu.titre")} texte={[t("salon.end.modere")]} />
 {:else if vue.erreur?.code === "introuvable"}
   <!-- Lien d'un salon fini, détruit ou inconnu : le serveur ne les distingue pas (aucun oracle),
        la page non plus ; aucune date (rien de sûr sur cet appareil). -->
-  <Termine titre={t("salon.termine.inconnu.titre")} texte={t("salon.termine.inconnu.texte")} />
+  <Termine titre={t("salon.termine.inconnu.titre")} texte={[t("salon.termine.inconnu.texte"), t("salon.termine.inconnu.texte2")]} />
 {:else}
   <!-- Carte de message commune (4 décembre, point 24) : une idée par ligne. -->
   <CarteMessage

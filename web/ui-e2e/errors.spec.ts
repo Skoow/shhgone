@@ -24,12 +24,12 @@ const noSecret = (page: Page) => expect.poll(() => page.evaluate(() => location.
 test.describe("pages d'erreur", () => {
   test.skip(({ isMobile }) => isMobile, "une passe à 1440 puis 390 suffit (captures)");
 
-  test("404 : statut réel du serveur, « Cette page n'existe pas. », lien vers l'accueil", async ({ page, shh }) => {
+  test("404 : statut réel du serveur, « Page introuvable », lien vers l'accueil", async ({ page, shh }) => {
     const res = await page.goto(shh.origin + "/nope");
     expect(res!.status()).toBe(404);
     expect((await page.goto(shh.origin + "/security"))!.status()).toBe(200);
     await page.goto(shh.origin + "/nope");
-    await expect(page.getByRole("heading", { level: 1, name: "Cette page n'existe pas." })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
     await expect(page).toHaveTitle("Page introuvable · Shhgone");
     await expect(page.getByRole("link", { name: "Retour à l'accueil" })).toBeVisible();
     await noSecret(page);
@@ -47,14 +47,14 @@ test.describe("pages d'erreur", () => {
       history.replaceState(null, "", "/s");
       location.hash = k;
     }, KEY);
-    await expect(page.getByRole("heading", { level: 1, name: "Vous êtes hors ligne." })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Vous êtes hors ligne" })).toBeVisible();
     await expect(page).toHaveTitle("Hors ligne · Shhgone");
     expect(api).toEqual([]);
     await noSecret(page);
     await shot(page, "erreur-hors-ligne");
     await context.setOffline(false);
     // Le lien de test n'existe pas : la relance aboutit à « lien invalide », même facture.
-    await expect(page.getByRole("heading", { level: 1, name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Lien invalide" })).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveTitle("Lien indisponible · Shhgone");
     await noSecret(page);
     await shot(page, "erreur-lien-invalide");
@@ -64,7 +64,7 @@ test.describe("pages d'erreur", () => {
     test.setTimeout(90_000);
     await page.route("**/api/shares/meta", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"internal"}' }));
     await page.goto(`${shh.origin}/s#${KEY}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Le serveur a un problème." })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Erreur du serveur" })).toBeVisible({ timeout: 40_000 });
     await expect(page).toHaveTitle("Erreur du serveur · Shhgone");
     await expect(page.getByRole("button", { name: "Réessayer" })).toBeEnabled();
     await noSecret(page);
@@ -75,7 +75,7 @@ test.describe("pages d'erreur", () => {
     test.setTimeout(90_000);
     await page.route("**/api/shares/meta", (r) => r.fulfill({ status: 429, headers: { "Retry-After": "1" }, body: "trop" }));
     await page.goto(`${shh.origin}/s#${KEY}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Trop de demandes rapprochées." })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Trop de demandes" })).toBeVisible({ timeout: 40_000 });
     await expect(page).toHaveTitle("Trop de demandes · Shhgone");
     await expect(page.getByRole("button", { name: "Réessayer" })).toBeEnabled({ timeout: 5_000 });
     await expect(page.locator(".wait")).toHaveText("Vous pouvez réessayer.");
@@ -90,7 +90,7 @@ test.describe("pages d'erreur", () => {
     await page.goto(shh.origin + "/");
     await addText(page, "note gardée");
     await sendButton(page).click();
-    await expect(page.getByRole("heading", { name: "Shhgone est en maintenance." })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole("heading", { name: "En maintenance" })).toBeVisible({ timeout: 40_000 });
     await expect(page).toHaveTitle("Maintenance · Shhgone");
     await noSecret(page);
     await shot(page, "erreur-maintenance");
@@ -106,7 +106,7 @@ test.describe("navigateur sans crypto.subtle", () => {
   });
   test("« non pris en charge » : titre, aucune requête", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
-    await expect(page.getByRole("heading", { level: 1, name: "Ce navigateur ne permet pas de chiffrer en sécurité." })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Navigateur inadapté" })).toBeVisible();
     await expect(page).toHaveTitle("Navigateur non pris en charge · Shhgone");
     await shot(page, "erreur-navigateur");
   });

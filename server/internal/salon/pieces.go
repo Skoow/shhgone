@@ -45,12 +45,19 @@ const (
 	VocalOctetsParSeconde = 4000
 	// VocalReserveMax : réserve vocale d'un siège au plus (1 h de présence).
 	VocalReserveMax int64 = 14400000
-	// VocalReserveDepart : réserve vocale d'un nouvel occupant : un palier 16 (1 048 880 o),
-	// celui du plus petit vocal non vide (le palier 1 ne garde que le morceau du manifeste).
-	// Sans elle, le premier vocal attendait 4 min 22 s de présence. Borne anti-abus : les
-	// arrivées d'un salon sont plafonnées à 5 × max_members (au plus 100 × 1 Mo de vocaux
-	// d'avance par salon, à 20 places) ; une reprise garde la réserve du siège.
-	VocalReserveDepart int64 = 1048880
+	// VocalReserveDepart : réserve vocale d'un occupant à son arrivée : cinq paliers 16
+	// (5 × 1 048 880 o), soit cinq vocaux courts d'affilée (palier 16 : jusqu'à environ 1 min à
+	// VOICE_BPS, 128 kbit/s). Décision du propriétaire du 5 décembre : un seul palier faisait
+	// échouer le deuxième vocal envoyé aussitôt (4 min 22 s de présence à attendre). Bornes
+	// anti-abus gardées : par siège, VocalReserveMax ; par salon, seules les
+	// VocalArriveesDepart premières arrivées d'invités la reçoivent (les suivantes partent de
+	// zéro), si bien que l'avance de vocaux d'un salon reste d'environ 110 Mo au plus (créateur
+	// compris), comme avant (100 arrivées × un palier 16 à 20 places) ; au total, StorageMax
+	// (placer). Une reprise garde la réserve du siège.
+	VocalReserveDepart int64 = 5 * 1048880
+	// VocalArriveesDepart : arrivées d'invités d'un état de salon qui reçoivent
+	// VocalReserveDepart (compte persistant s.arrivees, salon.go) ; au-delà, réserve vide.
+	VocalArriveesDepart = 20
 	// PieceSansLien : pièce finalisée jamais liée à une trame, effacée après ce délai.
 	PieceSansLien = 15 * time.Minute
 	// PieceSansSegment : pièce non finalisée sans segment reçu depuis ce délai, effacée.
@@ -83,8 +90,11 @@ const (
 // oublié avec la pièce ; aucune adresse, aucune heure.
 func SortieMax(bucket, places int) int64 { return int64(places) * share.ReadBudget(bucket) }
 
-// VocalPaliers : paliers d'un vocal (10 min tiennent dans 80).
-var VocalPaliers = []int{1, 16, 80}
+// VocalPaliers : paliers d'un vocal. Le plus grand (160 : 159 morceaux de 64 Kio de contenu,
+// 10 420 224 o, soit 10 min 51 s à VOICE_BPS, 128 kbit/s) borne un vocal à la durée maximale
+// du salon (SALON_VOCAL_MAX_S, 10 min, spec §39.5) avec une marge de 8 % pour le débit
+// variable et le conteneur ; 80 (environ 5 min 24 s à ce débit) coupait les vocaux plus longs.
+var VocalPaliers = []int{1, 16, 80, 160}
 
 // PalierValide : palier d'un vocal (VocalPaliers) ou d'un fichier (palier de share.Buckets
 // jusqu'à PalierMax).

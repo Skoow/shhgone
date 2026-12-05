@@ -70,7 +70,7 @@ test("(a) expiration pendant un enregistrement : fermeture aussitôt, fichier no
   await expect(page.locator('li.row[data-state="downloading"]')).toBeVisible();
   await page.clock.fastForward("12:30:00");
   // Fermeture immédiate : plus de liste, de texte ni de bouton ; le fichier en cours est nommé.
-  await expect(page.getByRole("heading", { name: "Ce partage a expiré." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Partage expiré" })).toBeVisible();
   await expect(page.locator("li.row, pre[dir=auto]")).toHaveCount(0);
   await expect(page.getByText(/^Le fichier en cours \(rapport\.bin\) est autorisé à se terminer\s; vous ne pouvez plus rien ouvrir d'autre\.$/)).toBeVisible();
   const row = page.locator('[data-transfer]');
@@ -98,7 +98,7 @@ test("(b) expiration sans enregistrement en cours : page de fin ordinaire, sans 
   test.setTimeout(150_000);
   await opened(page, browser, shh.origin);
   await page.clock.fastForward("12:30:00");
-  await expect(page.getByRole("heading", { name: "Ce partage a expiré." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Partage expiré" })).toBeVisible();
   await expect(page.getByText(/Son contenu a été effacé de cette page\./)).toBeVisible();
   await expect(page.locator("[data-transfer]")).toHaveCount(0);
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/rapport\.bin|4471/);
@@ -120,7 +120,7 @@ test("(c) destruction faite ici pendant un enregistrement : nommé, puis « Term
   await expect(page.locator('li.row[data-state="downloading"]')).toBeVisible();
   await page.getByRole("button", { name: "Supprimer ce partage", exact: true }).click();
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Ce partage a été supprimé." })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/^Le fichier en cours \(rapport\.bin\) est autorisé à se terminer\s; vous ne pouvez plus rien ouvrir d'autre\.$/)).toBeVisible();
   release();
   const row = page.locator("[data-transfer]");
@@ -154,7 +154,7 @@ test("(d) suppression par l'expéditeur pendant un enregistrement : fermeture en
   await page.waitForRequest((r) => r.url().endsWith("/api/shares/watch"));
   const t0 = Date.now();
   await senderDeletes(shh.origin, sent.manage);
-  await expect(page.getByRole("heading", { name: "Ce partage a été supprimé." })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 5_000 });
   expect(Date.now() - t0).toBeLessThan(1_500); // 410 de watch en moins d'une seconde (+ rendu)
   await expect(page.locator("li.row, pre[dir=auto]")).toHaveCount(0);
   release();
@@ -163,7 +163,7 @@ test("(d) suppression par l'expéditeur pendant un enregistrement : fermeture en
   expect(await win(page, "__sha")).toBe(sha(BIG));
   const other = await freshPage(browser);
   await other.page.goto(sent.link);
-  await expect(other.page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 20_000 });
+  await expect(other.page.getByRole("heading", { name: "Lien invalide" })).toBeVisible({ timeout: 20_000 });
   await other.ctx.close();
 });
 
@@ -179,7 +179,7 @@ test("(e) pause de plus de 120 s après la suppression : grâce perdue → « T�
   await page.getByRole("button", { name: "Télécharger rapport.bin" }).click();
   await expect(page.locator('li.row[data-state="downloading"]')).toBeVisible();
   await senderDeletes(shh.origin, sent.manage); // ouverture encore active : grâce accordée
-  await expect(page.getByRole("heading", { name: "Ce partage a été supprimé." })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 5_000 });
   await page.waitForTimeout(125_000); // plus de 120 s sans segment : droit perdu (horloge réelle du serveur)
   release();
   const row = page.locator("[data-transfer]");

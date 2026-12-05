@@ -87,7 +87,7 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
   // Autre navigateur (autre appareil, navigation privée) : personne d'autre n'entre ; l'écran le dit.
   const c = await freshPage(browser);
   await c.page.goto(sent.link);
-  await expect(c.page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 30_000 });
+  await expect(c.page.getByRole("heading", { name: "Lien invalide" })).toBeVisible({ timeout: 30_000 });
   await expect(c.page.getByText("Vous l'avez déjà ouvert ? On ne peut y revenir que depuis le même navigateur", { exact: false })).toBeVisible();
   await settle(c.page);
   expect(await axe(c.page)).toEqual([]);
@@ -102,7 +102,7 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
   await expect(other.getByRole("heading", { name: "Supprimé", exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(fetchMeta(sent.link, shh.origin)).rejects.toBeInstanceOf(NotFoundError);
   await other.goto(sent.link);
-  await expect(other.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByRole("heading", { name: "Lien invalide" })).toBeVisible({ timeout: 30_000 });
 });
 
 test("retour impossible : octroi gardé, partage supprimé entre-temps → écran clair ; ouverture non dernière : rien n'est supprimé au départ", async ({ page, shh, browser, isMobile }) => {
@@ -119,7 +119,7 @@ test("retour impossible : octroi gardé, partage supprimé entre-temps → écra
 
   await destroyShare(sent.manage, shh.origin);
   await other.goto(sent.link);
-  const lost = other.getByRole("heading", { name: "Impossible de revenir sur ce partage" });
+  const lost = other.getByRole("heading", { name: "Retour impossible" });
   await expect(lost).toBeVisible({ timeout: 30_000 });
   await expect(other.getByText("Ce navigateur l'avait déjà ouvert, mais le serveur ne le reconnaît plus", { exact: false })).toBeVisible();
   await expect(other).toHaveTitle(/Lien indisponible/);
@@ -131,7 +131,7 @@ test("retour impossible : octroi gardé, partage supprimé entre-temps → écra
   await expect(other.getByRole("button", { name: "Oublier ce partage sur cet appareil" })).toHaveCount(0);
   // Le retour gardé est oublié : la fois suivante, l'écran ordinaire du lien invalide.
   await other.goto(sent.link);
-  await expect(other.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByRole("heading", { name: "Lien invalide" })).toBeVisible({ timeout: 30_000 });
 });
 
 test("D42-22 : la première personne revient après la dernière : ni « dernière personne » ni Détruire ; « Toutes les ouvertures sont prises. »", async ({ page, shh, browser }) => {
@@ -170,7 +170,7 @@ test("D42-22 : limite des retours atteinte sur un partage sans ouverture restant
   await expect(other.getByRole("heading", { name: "Rouvrir ce partage" })).toBeVisible({ timeout: 30_000 });
   await pwField(other).fill(sent.password);
   await other.getByRole("button", { name: /^(Rouvrir|Déchiffrement)/ }).click();
-  await expect(other.getByRole("heading", { name: "Impossible de revenir sur ce partage" })).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByRole("heading", { name: "Retour impossible" })).toBeVisible({ timeout: 30_000 });
   await expect(other.getByText("Ce partage a déjà été rouvert 20\u202ffois depuis cet appareil\u202f; il ne reste aucune ouverture.", { exact: false })).toBeVisible();
 });
 

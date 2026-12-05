@@ -22,8 +22,10 @@ describe("limite de téléchargement du partage", () => {
     expect(en["egress"]).toBe("This share has reached its download limit.");
     expect(fr["dl.fail.egress"]).toBe(fr["egress"]);
     expect(en["dl.fail.egress"]).toBe(en["egress"]);
-    expect(fr["egress.hint"]).toMatch(/expéditeur/u);
-    expect(en["egress.hint"]).toMatch(/sender/u);
+    expect(fr["egress.title"]).toBe("Limite atteinte");
+    expect(en["egress.title"]).toBe("Limit reached");
+    expect(fr["invalid.redemander"]).toMatch(/expéditeur/u);
+    expect(en["invalid.redemander"]).toMatch(/sender/u);
   });
   for (const lang of ["fr", "en"] as const)
     it(`page d'état « egress » (${lang}) : titre et explication, aucun bouton Réessayer`, () => {
@@ -31,8 +33,9 @@ describe("limite de téléchargement du partage", () => {
       const d = lang === "fr" ? fr : en;
       app = mount(Invalid as never, { target: document.body, props: { kind: "egress" } }) as Record<string, unknown>;
       flushSync();
-      expect(document.querySelector("[data-invalid=egress] h1")!.textContent!.trim()).toBe(d["egress"]);
-      expect(document.body.textContent).toContain(d["egress.hint"]);
+      // Titre court sur une ligne ; l'explication dans le corps, une idée par ligne (5 décembre).
+      expect(document.querySelector("[data-invalid=egress] h1")!.textContent!.trim()).toBe(d["egress.title"]);
+      expect([...document.querySelectorAll("[data-invalid=egress] p")].map((p) => p.textContent)).toEqual([d["egress"], d["egress.hint"], d["invalid.redemander"]]);
       expect([...document.querySelectorAll("button")].some((b) => /Réessayer|Try again/u.test(b.textContent!))).toBe(false);
     });
 });

@@ -37,7 +37,8 @@ describe("lien supprimé par la modération (D42-77)", () => {
       const d = lang === "fr" ? fr : en;
       app = mount(Invalid as never, { target: document.body, props: { kind: "moderated" } }) as Record<string, unknown>;
       flushSync();
-      expect(document.querySelector("[data-invalid=moderated] h1")!.textContent!.trim()).toBe(d["moderated"]);
+      expect(document.querySelector("[data-invalid=moderated] h1")!.textContent!.trim()).toBe(d["moderated.title"]);
+      expect(document.body.textContent).toContain(d["moderated"]);
       expect(document.body.textContent).toContain(lang === "fr" ? FR : EN);
       expect(document.body.textContent).not.toContain(d["invalid.hint"]);
       expect([...document.querySelectorAll("button")].some((b) => /Réessayer|Try again/u.test(b.textContent!))).toBe(false);

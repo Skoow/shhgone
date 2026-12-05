@@ -16,6 +16,26 @@
   type Props = { kind: "invalid" | "incomplete" | "return_lost" | "corrupt" | "egress" | "moderated"; limit?: boolean };
   let { kind, limit = false }: Props = $props();
   const demo = getDemo();
+  // Titre court, sur une ligne (5 décembre) ; l'explication dans le corps, une idée par ligne.
+  // Lien invalide : le message unique de la spec §5.2 (« Ce lien n'existe pas ou n'est plus
+  // disponible ») ouvre le corps, quelle que soit la raison.
+  const TITRE = {
+    invalid: "invalid.title",
+    incomplete: "incomplete",
+    return_lost: "lost",
+    corrupt: "corrupt.title",
+    egress: "egress.title",
+    moderated: "moderated.title",
+  } as const;
+  const CORPS = {
+    invalid: ["invalid", "invalid.hint", "invalid.hint2"],
+    incomplete: ["incomplete.hint", "incomplete.hint2", "incomplete.hint3"],
+    return_lost: ["lost.hint", "invalid.redemander"],
+    corrupt: ["corrupt", "corrupt.hint", "invalid.redemander"],
+    egress: ["egress", "egress.hint", "invalid.redemander"],
+    moderated: ["moderated", "moderated.hint"],
+  } as const;
+  const LOST_LIMIT = ["lost.limit", "invalid.redemander"] as const;
 </script>
 
 <div class="invalid" data-invalid={kind}>
@@ -24,8 +44,8 @@
     ecran={kind === "incomplete" ? "incomplete" : "invalid"}
     icone={kind === "corrupt" ? ShieldAlert : Link2}
     ton={kind === "corrupt" ? "danger" : "accent"}
-    titre={t(kind === "invalid" ? "invalid" : kind === "incomplete" ? "incomplete" : kind === "corrupt" ? "corrupt" : kind === "egress" ? "egress" : kind === "moderated" ? "moderated" : "lost")}
-    lignes={[t(kind === "invalid" ? "invalid.hint" : kind === "incomplete" ? "incomplete.hint" : kind === "corrupt" ? "corrupt.hint" : kind === "egress" ? "egress.hint" : kind === "moderated" ? "moderated.hint" : limit ? "lost.limit" : "lost.hint")]}
+    titre={t(TITRE[kind])}
+    lignes={(kind === "return_lost" && limit ? LOST_LIMIT : CORPS[kind]).map((k) => t(k))}
   >
     {#if kind === "invalid" && demo}<p class="demo-note">{demo.invalidLinkNote}</p>{/if}
     {#snippet actions()}<a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}

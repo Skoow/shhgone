@@ -105,4 +105,23 @@ describe("durées de capture", () => {
     expect(Object.keys(m)).not.toContain("CAPTURE_TIER");
     expect(Object.keys(m)).not.toContain("CAPTURE_UPSELL");
   });
+  it("salon : vocal de 10 min au plus (spec §39.5), qui tient dans le plus grand palier vocal du serveur", async () => {
+    const m = await import("./limits");
+    const { VOICE_BPS } = await import("./media/capture");
+    expect(m.SALON_VOCAL_MAX_S).toBe(600);
+    expect(m.CAPTURE_MAX_S.voice).toBe(1800); // la page d'envoi garde 30 min
+    const liste = (s: string | undefined) => s?.split(",").map((x) => Number(x.trim()));
+    const PALIERS_VOCAUX = liste(/export const PALIERS_VOCAUX = \[([\d, ]+)\] as const/.exec(readFileSync(new URL("./salon/pieces.ts", import.meta.url), "utf8"))?.[1]) ?? [];
+    expect(liste(/var VocalPaliers = \[\]int\{([\d, ]+)\}/.exec(go("salon/pieces.go"))?.[1])).toEqual(PALIERS_VOCAUX);
+    expect(PALIERS_VOCAUX).toEqual([1, 16, 80, 160]);
+    // Contenu du plus grand palier : un morceau de moins (manifeste), en clair.
+    const max = Math.max(...PALIERS_VOCAUX);
+    const capacite = (max - 1) * CHUNK;
+    const dixMinutes = (m.SALON_VOCAL_MAX_S * VOICE_BPS) / 8;
+    expect(dixMinutes).toBe(9_600_000);
+    // Marge d'au moins 5 % pour le débit variable et le conteneur.
+    expect(capacite).toBeGreaterThan(dixMinutes * 1.05);
+    // Le palier vocal d'avant (80) ne tenait pas 10 min à ce débit.
+    expect(79 * CHUNK).toBeLessThan(dixMinutes);
+  });
 });

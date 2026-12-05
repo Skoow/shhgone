@@ -77,6 +77,52 @@ describe("toutes les cartes de message passent par CarteMessage", () => {
   });
 });
 
+describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", () => {
+  // À 360 px, la carte laisse environ 288 px au titre, à 20 px au plus petit (≈ 12 px par
+  // caractère en gras élargi) : 22 caractères au plus. L'explication va dans les lignes du corps.
+  const TITRES = [
+    "error.notfound.title",
+    "error.offline.title",
+    "error.server.title",
+    "error.limit.title",
+    "error.unsupported.title",
+    "error.maintenance.title",
+    "invalid.title",
+    "incomplete",
+    "lost",
+    "corrupt.title",
+    "egress.title",
+    "moderated.title",
+    "gone.title",
+    "gone.title.expired",
+    "gone.title.removed",
+    "gone.title.destroyed",
+    "destroyed.title",
+    "manage.gone",
+    "salon.termine.titre",
+    "salon.termine.inconnu.titre",
+    "salon.end.title",
+    "salon.join.title",
+    "salon.join.empty.title",
+    "salon.ready.title",
+    "salon.gestionseule.title",
+    "account.delete.done",
+    "account.login.success",
+    "account.created",
+  ] as const;
+  it.each(TITRES)("%s", (k) => {
+    for (const d of [fr, en]) expect([...d[k]].length, `${k} : « ${d[k]} »`).toBeLessThanOrEqual(22);
+  });
+  it("les phrases longues restent dans le corps, une idée par ligne", () => {
+    expect(fr["invalid"]).toBe("Ce lien n'existe pas ou n'est plus disponible."); // spec §5.2, message unique
+    expect(fr["error.unsupported.body"]).toBe("Ce navigateur ne permet pas de chiffrer en sécurité.");
+    expect(fr["salon.termine.inconnu.texte"]).toBe("Cette conversation est terminée ou n'existe plus.");
+    for (const d of [fr, en])
+      for (const k of ["error.notfound.body", "error.offline.body", "error.server.body", "error.limit.body", "error.unsupported.body", "error.maintenance.body", "gone.body"] as const)
+        expect(d[k].split(/[.!?](?:\s|$)/u).filter((x) => x.trim()).length, `${k} : une idée`).toBe(1);
+  });
+});
+
 describe("« Lien incomplet » du salon : une idée par ligne (4 décembre)", () => {
   it("français", () => {
     expect(fr["salon.join.empty.body"]).toBe("Ouvrez le lien d'invitation complet que l'on vous a envoyé.");

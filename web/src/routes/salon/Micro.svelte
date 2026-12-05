@@ -4,15 +4,17 @@
   // pour annuler ; toucher une fois, cliquer ou Entrée / Espace : enregistrement verrouillé, avec
   // « Supprimer » et « Envoyer » ; Échap annule. Pendant l'enregistrement, la ligne de saisie
   // devient l'enregistreur : point rouge, durée qui défile, onde du niveau du micro en direct.
-  // Mêmes règles que l'enregistreur de la page d'envoi (VoiceRecorder.svelte, spec §35.3) :
-  // durée maximale (limits.ts), formats (capture.ts), tout en mémoire, nom du navigateur et dates
+  // Mêmes règles que l'enregistreur de la page d'envoi (VoiceRecorder.svelte, spec §35.3), sauf
+  // la durée maximale : 10 min dans un salon (SALON_VOCAL_MAX_S, limits.ts, spec §39.5), 30 min
+  // sur la page d'envoi ; formats (capture.ts), tout en mémoire, nom du navigateur et dates
   // effacés (strip-capture.ts ; sinon « Garder tel quel » ou annuler, rien ne part en silence),
   // micro éteint à l'envoi, à l'annulation, à la limite, en arrière-plan et quand la page se ferme.
   // Le parent pose `position: relative` sur la ligne de saisie : le panneau la recouvre.
   import { tick } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
-  import { CaptureFailure, clock, limitMs, openStream, pickMime, stopStream, type CaptureError } from "../../media/capture";
+  import { CaptureFailure, clock, openStream, pickMime, stopStream, type CaptureError } from "../../media/capture";
+  import { SALON_VOCAL_MAX_S } from "../../limits";
   import { startVoice, WAVE_BARS, type VoiceRecording } from "../../media/recorder";
   import { stripCaptureMeta } from "../../media/strip-capture";
   import { reducedMotion } from "../../ui/motion";
@@ -53,7 +55,7 @@
   let x0 = 0;
   let largeur = 0;
   let annonces = 0;
-  const maxMs = limitMs("voice");
+  const maxMs = SALON_VOCAL_MAX_S * 1000;
 
   const actif = $derived(phase !== "repos");
 

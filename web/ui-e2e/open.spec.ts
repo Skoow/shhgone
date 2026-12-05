@@ -156,7 +156,7 @@ test("lien coupé (fragment de 20 à 44 caractères qui n'est pas une clé) → 
 test("lien inconnu → « Lien invalide » (message unique), sans phrase de démo ; capture", async ({ page, shh }) => {
   const key = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i * 7)).toString("base64url");
   await page.goto(`${shh.origin}/s#${key}`);
-  await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
   await expect(page.locator(".demo-note")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Envoyer quelque chose" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
@@ -173,7 +173,7 @@ test("compte à rebours dépassé sur l'écran verrouillé → « Lien invalide 
   await expect(pwField(page)).toBeVisible();
   const api = apiPaths(page);
   await page.clock.fastForward("12:30:00");
-  await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
   expect(api).toEqual([]);
 });
 

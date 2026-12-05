@@ -94,7 +94,9 @@ const octetVocal = time.Second / VocalOctetsParSeconde
 // reserveVocale (v3 §5.1) : octets de vocaux que le siège peut encore créer.
 // Elle gagne VocalOctetsParSeconde par seconde de WebSocket ouvert (ouvrir, fermer :
 // connexion.go), jusqu'à VocalReserveMax ; chaque vocal en prend la taille de son palier.
-// Neuve (vide) pour chaque nouvel occupant, gardée par une reprise, comme les seaux.
+// Neuve pour chaque nouvel occupant (VocalReserveDepart, ou vide au-delà des
+// VocalArriveesDepart premières arrivées : installerLocked), gardée par une reprise, comme les
+// seaux.
 type reserveVocale struct {
 	octets int64
 	depuis time.Time // zéro : aucun WebSocket ouvert

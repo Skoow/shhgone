@@ -13,8 +13,11 @@ import * as api from "./api";
 export const PIECE_MAX = 524_222_464;
 /** Images et vocaux affichés d'office jusqu'à 16 Mio (spec §39.5). */
 export const AFFICHE_MAX = 16 * 1048576;
-/** Paliers des vocaux (serveur : VocalPaliers) ; au-delà, refusé. */
-export const PALIERS_VOCAUX = [1, 16, 80] as const;
+/**
+ * Paliers des vocaux (serveur : VocalPaliers) ; au-delà, refusé. Le plus grand (160 : 159 morceaux
+ * de 64 Kio, environ 10 min 51 s à VOICE_BPS) tient un vocal de SALON_VOCAL_MAX_S (10 min).
+ */
+export const PALIERS_VOCAUX = [1, 16, 80, 160] as const;
 
 export type RefPiece = { r: Uint8Array; piece: Uint8Array; palier: number };
 
@@ -134,7 +137,7 @@ function alea(b: Uint8Array<ArrayBuffer>): void {
 
 /**
  * Chiffre `blob` et l'envoie comme pièce : rend sa référence (R en clair : SECRET, à mettre dans
- * le message `piece` puis à effacer par l'appelant). `vocal` : palier vocal (1, 16 ou 80), hors
+ * le message `piece` puis à effacer par l'appelant). `vocal` : palier vocal (1, 16, 80 ou 160), hors
  * du budget de 2 Go, au rythme d'une voix (serveur). `progres` : fraction envoyée.
  */
 export async function envoyerPiece(

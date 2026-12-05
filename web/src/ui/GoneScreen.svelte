@@ -19,10 +19,11 @@
   const title = $derived(
     cause === "countdown" ? t("gone.title.expired") : cause === "destroyed-here" ? t("gone.title.destroyed") : t("gone.title.removed"),
   );
-  const lede = $derived(
+  // Une idée par ligne (5 décembre).
+  const lignes = $derived(
     finishing.length === 0
-      ? t("gone.body")
-      : t("gone.finishing", { n: finishing.length, name: finishing[0]!.name }),
+      ? [t("gone.body"), t("gone.body2")]
+      : [t("gone.finishing", { n: finishing.length, name: finishing[0]!.name })],
   );
   const pct = (x: Transfer) => (x.total > 0 ? Math.min(100, Math.floor((x.done / x.total) * 100)) : 100);
 
@@ -38,7 +39,7 @@
 </script>
 
 <div class="gone" data-gone={cause} data-finishing={finishing.length}>
-  <CarteMessage data-status="gone" ecran="gone" icone={finishing.length > 0 ? Download : Trash2} titre={title} lignes={[lede]} niveau={2}>
+  <CarteMessage data-status="gone" ecran="gone" icone={finishing.length > 0 ? Download : Trash2} titre={title} {lignes} niveau={2}>
     {#if finishing.length > 0}
       <ul class="list">
         {#each finishing as x (x.id)}

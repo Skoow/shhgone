@@ -84,7 +84,7 @@ test("audit : tous les écrans", async ({ page, shh, browser }) => {
   await shot(page, "15-erreur-404");
   const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => 255 - i * 3)).toString("base64url");
   await page.goto(`${shh.origin}/s#${KEY}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Lien invalide" })).toBeVisible({ timeout: 20_000 });
   await shot(page, "16-erreur-lien-invalide");
 
   // Lien de gestion : plus affiché sur « Lien prêt » (D42-30) ; relu dans l'en-tête de la création

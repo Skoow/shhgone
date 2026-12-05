@@ -431,7 +431,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(page).getByText("L'invitation a changé", { exact: false })).toBeVisible({ timeout: 30_000 });
     // L'exclu, avec l'ancien lien et l'ancien mot de passe : plus rien.
     await pageB.goto(lien);
-    await expect(titre(pageB, "Cette conversation est terminée ou n'existe plus")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageB, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
     ctxC = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
     const pageC = await ctxC.newPage();
     const pseudoC = `Ines${r.slice(0, 3)}`;
@@ -547,11 +547,11 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await page.getByRole("button", { name: "Détruire le salon" }).last().click(); // confirmation
     await expect(page.getByText("Ce salon a été détruit.", { exact: false })).toBeVisible({ timeout: 30_000 });
     await expect(bouton(page, "Reprendre la main ici")).toHaveCount(0);
-    await expect(titre(pageC, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageC, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await expect(pageC.getByText("Ce salon a été détruit.", { exact: false })).toBeVisible();
     await capture(pageC, "salon-fin");
-    await expect(titre(page, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });
-    await expect(titre(pageE, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageE, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     expect(scanDir(dir, reperes)).toEqual([]);
     await shh.server.stop();
     expect(scanDir(dir, reperes)).toEqual([]);

@@ -19,7 +19,8 @@ test("segment 0 altéré en route : « Le contenu a été modifié en route ; il
   await page.goto(sent.link);
   await pwField(page).fill(sent.password);
   await unlockButton(page).click();
-  await expect(page.getByRole("heading", { name: "Le contenu a été modifié en route ; il n'a pas été ouvert." })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Contenu modifié" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Le contenu a été modifié en route.; il n'a pas été ouvert\.$/u)).toBeVisible();
   await expect(page.getByText("n'existe pas")).toHaveCount(0);
   await expect(noteRow(page)).toHaveCount(0);
   await expect(page.getByText("Contenu authentique")).toHaveCount(0);

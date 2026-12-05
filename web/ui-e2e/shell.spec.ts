@@ -18,7 +18,7 @@ for (const p of ["/s/x", "/m/x"]) {
     const res = await page.goto(shh.origin + p);
     expect(res?.status()).toBe(404); // vrai statut
     expect(res?.headers()["x-robots-tag"]).toBe("noindex");
-    await expect(page.getByRole("heading", { name: /^(Cette page n'existe pas\.|This page does not exist\.)$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Page introuvable|Page not found)$/ })).toBeVisible();
   });
 }
 

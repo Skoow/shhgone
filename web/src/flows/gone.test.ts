@@ -80,7 +80,7 @@ describe("GoneScreen", () => {
   it("fichier en cours : nommé (nom nettoyé), état « autorisé à se terminer », progression ; puis « Terminé »", () => {
     setLang("fr");
     show({ cause: "watch410", finishing: [{ id: 1, name: "photo.jpg", total: 200, done: 50, state: "running" }] });
-    expect(document.querySelector("h2")!.textContent).toBe("Ce partage a été supprimé.");
+    expect(document.querySelector("h2")!.textContent).toBe("Partage supprimé");
     expect(txt()).toContain("Le fichier en cours (photo.jpg) est autorisé à se terminer ; vous ne pouvez plus rien ouvrir d'autre.");
     expect(txt()).toContain("Fichier en cours autorisé à se terminer");
     expect(document.querySelector("progress")!.getAttribute("value")).toBe("25");
@@ -92,7 +92,7 @@ describe("GoneScreen", () => {
 
   it("rien en cours : page de fin ordinaire, sans nom ; titre selon la cause", () => {
     show({ cause: "countdown", finishing: [] });
-    expect(document.querySelector("h2")!.textContent).toBe("Ce partage a expiré.");
+    expect(document.querySelector("h2")!.textContent).toBe("Partage expiré");
     expect(txt()).toContain("Son contenu a été effacé de cette page.");
     expect(document.querySelectorAll("[data-transfer]")).toHaveLength(0);
   });
@@ -106,7 +106,7 @@ describe("GoneScreen", () => {
         { id: 2, name: "b.bin", total: 1, done: 0, state: "failed" },
       ],
     });
-    expect(document.querySelector("h2")!.textContent).toBe("This share has been deleted.");
+    expect(document.querySelector("h2")!.textContent).toBe("Share deleted");
     expect(txt()).toContain("The 2 files in progress are allowed to finish");
     expect(txt()).toContain("Download interrupted.");
   });

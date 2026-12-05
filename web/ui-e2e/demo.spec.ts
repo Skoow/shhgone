@@ -128,13 +128,13 @@ test.describe("fr-FR", () => {
       // Ancien lien « /#… » (retiré) : l'accueil, rien n'est ouvert ni envoyé.
       if (what === "ancien lien de partage") {
         await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
-        await expect(page.getByRole("heading", { level: 1, name: "Ce lien n'existe pas ou n'est plus disponible." })).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1, name: "Lien invalide" })).toHaveCount(0);
         expect(demo.requests.filter((r) => r.url.includes(KEY) || JSON.stringify(r.headers).includes(KEY) || (r.postData ?? "").includes(KEY))).toEqual([]);
         return;
       }
       // Route d'ouverture ou de gestion : le faux serveur de cet onglet ne connaît pas ce partage.
       if (what.includes("partage")) {
-        await expect(page.getByRole("heading", { level: 1, name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Lien invalide" })).toBeVisible();
         await expect(page.getByText("(normal en démo : un partage n'existe que dans l'onglet qui l'a créé)")).toBeVisible();
       } else {
         // Page de suivi du lien de suppression (D42-74) : le faux serveur ne connaît pas ce partage.
@@ -142,7 +142,7 @@ test.describe("fr-FR", () => {
         await expect(page.getByText("Ce partage n'existe plus sur le serveur (supprimé ou arrivé à échéance).")).toBeVisible();
       }
       await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toHaveCount(0);
-      await expect(page.getByText("Cette page n'existe pas.")).toHaveCount(0);
+      await expect(page.getByText("Page introuvable")).toHaveCount(0);
       await expect(page.getByRole("note")).toHaveText(BANNER_FR);
       // Le fragment n'est dans aucune requête (adresse, en-têtes, corps) ni dans l'historique.
       const sent = demo.requests.map((r) => `${r.url} ${JSON.stringify(r.headers)} ${r.postData ?? ""}`);
@@ -165,15 +165,15 @@ test.describe("fr-FR", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
     const res = await page.goto(`${demo.url}s/${ID}#${KEY}`);
     expect(res?.status()).toBe(404); // Pages : 404.html
-    await expect(page.getByRole("heading", { name: "Cette page n'existe pas." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
     for (const r of demo.requests) expect(`${r.url} ${JSON.stringify(r.headers)} ${r.postData ?? ""}`).not.toContain(KEY);
   });
 
-  test("chemin inconnu sous la base : « Cette page n'existe pas. », # retiré", async ({ page, demo }) => {
+  test("chemin inconnu sous la base : « Page introuvable », # retiré", async ({ page, demo }) => {
     const res = await page.goto(`${demo.url}nulle-part#${KEY}`);
     expect(res?.status()).toBe(404);
-    await expect(page.getByRole("heading", { name: "Cette page n'existe pas." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
   });
 
@@ -362,7 +362,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/send, D41-37),
     // on l'ouvre en entier dans le même onglet, comme un lien collé dans la barre d'adresse.
     await page.evaluate((l) => (location.href = l), link);
-    await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
   });
 
   test("« Supprimer ce partage » depuis « Lien prêt », puis le lien de gestion : supprimé (scan, F2)", async ({ page, demo }) => {
@@ -380,7 +380,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/send, D41-37),
     // on l'ouvre en entier dans le même onglet, comme un lien collé dans la barre d'adresse.
     await page.evaluate((l) => (location.href = l), link);
-    await expect(page.getByRole("heading", { name: "Ce lien n'existe pas ou n'est plus disponible." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lien invalide" })).toBeVisible();
   });
 
   test("?coupure : bandeau de coupure, puis reprise et Lien prêt", async ({ page, demo }) => {

@@ -294,25 +294,25 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       expect(await axe(page)).toEqual([]);
     }
 
-    // Fin : la créatrice détruit le salon ; chez l'invité, « Cette conversation est terminée » et l'heure.
+    // Fin : la créatrice détruit le salon ; chez l'invité, « Conversation terminée » et l'heure.
     await option(page, "Paramètres du salon");
     await panneau.getByRole("button", { name: "Détruire le salon" }).first().click();
     await panneau.getByRole("button", { name: "Détruire le salon" }).last().click();
-    await expect(titre(pageB, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageB, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await expect(pageB.getByText(/^Terminée le \d{1,2}\s\S+\sà\s\d{1,2}\u202fh\u202f\d{2}$/)).toBeVisible();
     await expect(pageB.getByRole("link", { name: "Créer un salon" })).toBeVisible();
     await photo(pageB, "salon2-termine-tel");
     expect(await axe(pageB)).toEqual([]);
-    await expect(titre(page, "Cette conversation est terminée")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await photo(page, "salon2-termine-pc");
-    // Adresse d'un salon fini ouverte plus tard : jamais « Cette page n'existe pas », ni date.
+    // Adresse d'un salon fini ouverte plus tard : jamais « Page introuvable », ni date.
     await pageB.goto(lien);
-    await expect(titre(pageB, "Cette conversation est terminée ou n'existe plus")).toBeVisible({ timeout: 30_000 });
-    await expect(pageB.getByText("Cette page n'existe pas")).toHaveCount(0);
+    await expect(titre(pageB, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
+    await expect(pageB.getByText("Page introuvable")).toHaveCount(0);
     await expect(pageB.getByText(/^Terminée le/)).toHaveCount(0);
     await photo(pageB, "salon2-termine-lien-tel");
     await page.goto(lien);
-    await expect(titre(page, "Cette conversation est terminée ou n'existe plus")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
     await photo(page, "salon2-termine-lien-pc");
     expect(await axe(page)).toEqual([]);
   } finally {

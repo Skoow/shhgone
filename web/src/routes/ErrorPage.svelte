@@ -28,6 +28,15 @@
 
   const ICONS = { notfound: Compass, offline: WifiOff, server: ServerCrash, limit: Hourglass, unsupported: MonitorX, maintenance: Wrench } as const;
   const lang = $derived(getLang());
+  // Titre court, sur une ligne (5 décembre) ; l'explication dans le corps, une idée par ligne.
+  const CORPS = {
+    notfound: ["error.notfound.body", "error.notfound.body2"],
+    offline: ["error.offline.body", "error.offline.body2", "error.offline.body3"],
+    server: ["error.server.body", "error.server.body2", "error.server.body3"],
+    limit: ["error.limit.body", "error.limit.body2"],
+    unsupported: ["error.unsupported.body", "error.unsupported.body2", "error.unsupported.body3"],
+    maintenance: ["error.maintenance.body", "error.maintenance.body2", "error.maintenance.body3"],
+  } as const;
 
   // 429 : compte à rebours à la seconde ; « Réessayer » s'active à zéro (annoncé une fois).
   let left = $state(0);
@@ -57,7 +66,7 @@
   });
 </script>
 
-<CarteMessage data-status={kind} ecran={kind} icone={ICONS[kind]} titre={t(`error.${kind}.title`)} lignes={[t(`error.${kind}.body`)]} niveau={level}>
+<CarteMessage data-status={kind} ecran={kind} icone={ICONS[kind]} titre={t(`error.${kind}.title`)} lignes={CORPS[kind].map((k) => t(k))} niveau={level}>
   {#if kind === "limit"}
     <p class="wait num" aria-live="off">
       {left > 0 ? t("error.limit.wait", { duration: formatDuration(left, lang, { precise: true }) }) : t("error.limit.ready")}

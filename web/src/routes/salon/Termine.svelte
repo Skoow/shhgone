@@ -1,10 +1,10 @@
 <script lang="ts">
   // Fin d'une conversation du salon, sur la scène de la conversation (fond de Conversation.svelte),
-  // dans la carte de message commune (ui/CarteMessage.svelte, 4 décembre, point 24) : titre, une
-  // phrase, l'heure de fin quand cette page l'a vue (jamais devinée), puis les actions. Lien d'un
+  // dans la carte de message commune (ui/CarteMessage.svelte, 4 décembre, point 24) : titre court, une
+  // idée par ligne, l'heure de fin quand cette page l'a vue (jamais devinée), puis les actions. Lien d'un
   // salon fini ouvert plus tard : le serveur rend la même erreur pour un salon inconnu, échu ou
-  // détruit (aucun oracle, server/internal/salon/erreurs.go) ; le titre le dit donc sans trancher
-  // (« terminée ou n'existe plus »), sans date.
+  // détruit (aucun oracle, server/internal/salon/erreurs.go) ; le titre (« Salon introuvable ») et
+  // la première ligne (« terminée ou n'existe plus ») ne tranchent pas, sans date.
   // L'image (bulles qui se défont en trame) est décorative : aria-hidden.
   import type { Snippet } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
@@ -12,7 +12,8 @@
   import { followLink, href, navigate } from "../../app/router.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
 
-  type Props = { titre: string; texte: string; finLe?: number | null; creer?: boolean; children?: Snippet };
+  /** texte : une idée par paragraphe (titre court sur une ligne, 5 décembre). */
+  type Props = { titre: string; texte: readonly string[]; finLe?: number | null; creer?: boolean; children?: Snippet };
   let { titre, texte, finLe = null, creer = true, children }: Props = $props();
   const lang = $derived(getLang());
 </script>
@@ -26,7 +27,9 @@
         <span class="b g court"></span>
       </div>
     {/snippet}
-    <p role="status">{texte}</p>
+    <div class="lignes" role="status">
+      {#each texte as l, i (i)}<p>{l}</p>{/each}
+    </div>
     {#if finLe !== null}<p class="quand"><time datetime={new Date(finLe).toISOString()}>{t("salon.termine.le", { date: formatDayTime(finLe, lang) })}</time></p>{/if}
     {@render children?.()}
     {#snippet actions()}

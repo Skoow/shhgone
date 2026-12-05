@@ -157,9 +157,15 @@
     min-width: 0;
     text-align: start;
   }
+  /* Groupe de paragraphes posé par l'écran (une zone annoncée, `.lignes`) : même écart. */
+  .corps > :global(.lignes) {
+    display: grid;
+    gap: var(--sp-3);
+  }
   /* Paragraphes : ceux de `lignes` et ceux posés directement par l'écran, même style. */
   .ligne,
-  .corps > :global(p) {
+  .corps > :global(p),
+  .corps > :global(.lignes > p) {
     margin: 0;
     color: var(--text-2);
     font-size: var(--fs-body);

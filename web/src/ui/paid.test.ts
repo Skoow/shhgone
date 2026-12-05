@@ -83,12 +83,12 @@ describe("dépassement de 2 Go : l'erreur seule, les espaces Plus et Pro sont à
 
 describe("pages d'erreur (FR, EN) : titre d'onglet, action claire", () => {
   const cases = [
-    ["notfound", "Cette page n'existe pas.", "Page introuvable · Shhgone", "This page does not exist."],
-    ["offline", "Vous êtes hors ligne.", "Hors ligne · Shhgone", "You are offline."],
-    ["server", "Le serveur a un problème.", "Erreur du serveur · Shhgone", "The server has a problem."],
-    ["limit", "Trop de demandes rapprochées.", "Trop de demandes · Shhgone", "Too many requests in a row."],
-    ["unsupported", "Ce navigateur ne permet pas de chiffrer en sécurité.", "Navigateur non pris en charge · Shhgone", "This browser cannot encrypt safely."],
-    ["maintenance", "Shhgone est en maintenance.", "Maintenance · Shhgone", "Shhgone is under maintenance."],
+    ["notfound", "Page introuvable", "Page introuvable · Shhgone", "Page not found"],
+    ["offline", "Vous êtes hors ligne", "Hors ligne · Shhgone", "You are offline"],
+    ["server", "Erreur du serveur", "Erreur du serveur · Shhgone", "Server error"],
+    ["limit", "Trop de demandes", "Trop de demandes · Shhgone", "Too many requests"],
+    ["unsupported", "Navigateur inadapté", "Navigateur non pris en charge · Shhgone", "Unsupported browser"],
+    ["maintenance", "En maintenance", "Maintenance · Shhgone", "Under maintenance"],
   ] as const;
   it.each(cases)("%s", (kind, fr, title, en) => {
     setLang("fr");

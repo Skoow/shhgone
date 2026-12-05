@@ -201,7 +201,7 @@ test.describe("navigateur sans crypto.subtle", () => {
     const api = apiRequests(page);
     await page.goto(`${shh.origin}/s#${KEY}`);
     await expect(
-      page.getByRole("heading", { name: "Ce navigateur ne permet pas de chiffrer en sécurité.", exact: false }),
+      page.getByRole("heading", { name: "Navigateur inadapté", exact: false }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Shhgone", exact: true })).toHaveCount(0);
     // Le lien reste dans la barre : la personne peut le recopier dans un autre navigateur.
@@ -479,7 +479,7 @@ test("vrai parcours d'ouverture : .wasm modifié d'un octet en route : aucun dé
   const api: string[] = [];
   page.on("request", (r) => void (apiComptee(r.url(), r.method()) && api.push(new URL(r.url()).pathname)));
   await page.goto(sent.link);
-  await expect(page.getByRole("heading", { name: "Vous êtes hors ligne." })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Vous êtes hors ligne" })).toBeVisible({ timeout: 30_000 });
   // Lu au moins une fois (l'écran peut relire le fichier, chaque lecture est refusée de même).
   expect(trapped).toBeGreaterThanOrEqual(1);
   // Le moteur refusé n'a rien dérivé : aucune requête au serveur (meta demande K_accès), rien d'ouvert.

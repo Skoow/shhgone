@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -212,12 +213,14 @@ func TestReserveVocale(t *testing.T) {
 	if VocalOctetsParSeconde != 4000 || VocalReserveMax != 14400000 {
 		t.Fatal("constantes")
 	}
-	// Réserve de départ : un premier vocal de palier 16 passe tout de suite, sans
-	// présence ; ensuite, sans WebSocket ouvert, la réserve ne se remplit pas.
-	if got := b.reserveDe(mb); got != VocalReserveDepart || VocalReserveDepart != share.TotalSize(16) {
+	// Réserve de départ : cinq vocaux courts (palier 16) passent d'affilée, sans présence
+	// (décision du 5 décembre) ; ensuite, sans WebSocket ouvert, la réserve ne se remplit pas.
+	if got := b.reserveDe(mb); got != VocalReserveDepart || VocalReserveDepart != 5*share.TotalSize(16) {
 		t.Fatal("réserve de départ :", got)
 	}
-	b.creerPiece(t, mb, 16, true)
+	for range 5 {
+		b.creerPiece(t, mb, 16, true)
+	}
 	b.h.avancer(time.Hour)
 	if _, err := b.m.CreerPiece(mb, 1, true); !isAttente(err, 17*time.Second) {
 		t.Fatal("vocal sans présence :", err)
@@ -283,6 +286,36 @@ func TestReserveVocaleOccupant(t *testing.T) {
 	}
 }
 
+// Seules les VocalArriveesDepart premières arrivées d'invités reçoivent la réserve de départ ;
+// les suivantes partent de zéro : l'avance de vocaux d'un salon reste bornée (environ 110 Mo,
+// créateur compris), quel que soit le nombre d'arrivées.
+func TestReserveVocaleArrivees(t *testing.T) {
+	b := nouveauBanc(t, 200)
+	c := b.creer(t, 5) // plafond des arrivées : 25
+	if VocalArriveesDepart != 20 || (VocalArriveesDepart+1)*VocalReserveDepart > 111_000_000 {
+		t.Fatal("constantes", VocalArriveesDepart, VocalReserveDepart)
+	}
+	for i := range VocalArriveesDepart {
+		_, mb := b.entrerMembre(t, c, false)
+		if got := b.reserveDe(mb); got != VocalReserveDepart {
+			t.Fatal("arrivée", i+1, ":", got)
+		}
+		b.depart(mb.salon, mb.siege)
+	}
+	_, mb := b.entrerMembre(t, c, false)
+	if got := b.reserveDe(mb); got != 0 {
+		t.Fatal("arrivée au-delà du plafond de départ :", got)
+	}
+	if _, err := b.m.CreerPiece(mb, 16, true); !isAttente(err, 263*time.Second) {
+		t.Fatal("vocal sans réserve :", err)
+	}
+	// Le créateur garde la sienne (siège 0, hors du plafond des arrivées).
+	_, cr := b.entrerMembre(t, c, true)
+	if got := b.reserveDe(cr); got != VocalReserveDepart {
+		t.Fatal("créateur :", got)
+	}
+}
+
 func TestVocalPalierRefuse(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 2)
@@ -290,10 +323,10 @@ func TestVocalPalierRefuse(t *testing.T) {
 	fin := b.connecte(t, mb)
 	defer fin()
 	b.h.avancer(time.Hour)
-	if len(VocalPaliers) != 3 || VocalPaliers[0] != 1 || VocalPaliers[1] != 16 || VocalPaliers[2] != 80 {
+	if !slices.Equal(VocalPaliers, []int{1, 16, 80, 160}) {
 		t.Fatal("VocalPaliers", VocalPaliers)
 	}
-	for _, p := range []int{160, 0, 2, 400, 8000} {
+	for _, p := range []int{320, 0, 2, 400, 8000} {
 		if _, err := b.m.CreerPiece(mb, p, true); !errors.Is(err, ErrBadRequest) {
 			t.Fatal("vocal palier", p, err)
 		}

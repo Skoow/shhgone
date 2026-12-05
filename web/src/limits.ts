@@ -107,3 +107,12 @@ export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly 
  * (vidéo à VIDEO_BPS : 5 min ≈ 94 Mo).
  */
 export const CAPTURE_MAX_S: Readonly<{ video: number; voice: number }> = { video: 5 * 60, voice: 30 * 60 };
+
+/**
+ * Durée maximale d'un vocal enregistré dans un salon, en secondes : 10 min (spec §39.5, décision
+ * du propriétaire du 5 décembre ; avant : CAPTURE_MAX_S.voice, 30 min, qui ne tenait dans aucun
+ * palier vocal du serveur). À VOICE_BPS (128 kbit/s), 10 min font environ 9,6 Mo : ils tiennent
+ * dans le plus grand palier vocal (160, PALIERS_VOCAUX, serveur VocalPaliers). La page d'envoi
+ * garde CAPTURE_MAX_S.voice.
+ */
+export const SALON_VOCAL_MAX_S = 10 * 60;

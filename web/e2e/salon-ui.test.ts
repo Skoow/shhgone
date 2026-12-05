@@ -138,12 +138,16 @@ describe("salon : client de production, vrai serveur", () => {
     const lu = new Uint8Array(await (await lirePiece(net, b!.c.jeton, p)).arrayBuffer());
     expect(lu).toEqual(contenu);
     // Vocal : le plus petit vocal non vide prend le palier 16 (1 048 880 o) ; la réserve de départ
-    // d'un participant le fait passer tout de suite, sans attendre.
+    // d'un participant (cinq paliers 16, décision du 5 décembre) en fait passer cinq d'affilée.
     const voix = new Uint8Array(4000).fill(7);
     const rv = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true });
     expect(rv.palier).toBe(16);
     expect(new Uint8Array(await (await lirePiece(net, b!.c.jeton, rv)).arrayBuffer())).toEqual(voix);
-    // Le second, aussitôt : la réserve est vide, 429 avec le délai (au rythme d'une voix).
+    for (let i = 0; i < 4; i++) {
+      const r = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true });
+      expect(r.palier).toBe(16);
+    }
+    // Le sixième, aussitôt : la réserve est vide, 429 avec le délai (au rythme d'une voix).
     const e = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true }).catch((x) => x);
     expect(e).toMatchObject({ status: 429, code: "limit" });
   });
