@@ -20,7 +20,7 @@ import (
 // dans noms_offerts, à côté de Q, effacé avec la ligne du pass ; il ne quitte que vers la page
 // d'administration.
 
-// Durées d'un accès offert, en jours : un mois, un an, ou « sans fin » (borne fixe de dix ans :
+// Durées d'un accès offert (identifiants) : un mois, un an, ou « sans fin » (borne fixe de dix ans :
 // le schéma n'a pas de fin infinie, et un pass gardé sans limite ne serait jamais purgé).
 const (
 	JoursOffertMois    = JoursMois
@@ -39,6 +39,17 @@ func DureeOffertDe(s string) (int, bool) {
 		return JoursOffertSansFin, true
 	}
 	return 0, false
+}
+
+// moisOffert : durée d'un accès offert en mois du calendrier (1, 12 ou 120).
+func moisOffert(jours int) int {
+	switch jours {
+	case JoursOffertAn:
+		return 12
+	case JoursOffertSansFin:
+		return 120
+	}
+	return 1
 }
 
 // ErrDureeOffert : durée hors de la liste.
@@ -78,7 +89,10 @@ func (s *Service) Offrir(jours int, n string) (Pass, AccesOffert, error) {
 	}
 	q := p.Empreinte()
 	auj := jourDe(s.now())
-	fin := auj + int64(jours)*jourS
+	// De date à date, comme un mois payé (décision du propriétaire du 6 décembre, campagne
+	// d'essais, n° 38 ; avant : 30, 365 ou 3 650 jours) : un mois, un an ou dix ans du calendrier,
+	// au quantième d'aujourd'hui (ajouterMois).
+	fin := ajouterMois(auj, moisOffert(jours), quantieme(auj))
 	// Aucune collision possible en pratique (256 bits) ; une clé primaire déjà prise ferait
 	// échouer l'insertion, jamais écraser un pass existant. Pass et nom dans une transaction :
 	// jamais l'un sans l'autre.

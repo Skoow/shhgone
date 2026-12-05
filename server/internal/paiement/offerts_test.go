@@ -52,10 +52,13 @@ func contientDansBase(t *testing.T, b *banc, x []byte) bool {
 	return false
 }
 
-// TestOffrirDurees : chaque durée crée une ligne Pro marquée offert, du jour à jour + durée,
+// TestOffrirDurees : chaque durée crée une ligne Pro marquée offert, du jour à la même date un
+// mois, un an ou dix ans plus tard (de date à date, campagne d'essais du 6 décembre, n° 38),
 // réserve pleine ; seule l'empreinte Q est gardée, jamais P (ni dans une valeur, ni dans les
 // fichiers de la base) ; le pass rendu est valable pour l'état.
 func TestOffrirDurees(t *testing.T) {
+	// Fins attendues d'un accès créé le 19 novembre 2026 (banc), dernier jour exclu.
+	finsOffert := map[string]string{"mois": "2026-12-19", "an": "2027-11-19", "sans_fin": "2036-11-19"}
 	for nom, jours := range map[string]int{"mois": 30, "an": 365, "sans_fin": 3650} {
 		t.Run(nom, func(t *testing.T) {
 			b := nouveauBanc(t)
@@ -79,7 +82,7 @@ func TestOffrirDurees(t *testing.T) {
 				t.Fatal(err)
 			}
 			if offre != int(Pro) || offert != 1 || rev != 0 || jetons != reserve(Pro) || debut != auj ||
-				fin != auj+int64(jours)*jourS || recharge != ajouterMois(auj, 1, quantieme(auj)) {
+				time.Unix(fin, 0).UTC().Format("2006-01-02") != finsOffert[nom] || recharge != ajouterMois(auj, 1, quantieme(auj)) {
 				t.Fatal(offre, offert, rev, jetons, debut, fin, recharge)
 			}
 			if a.ID != hex.EncodeToString(q[:]) || a.Court != a.ID[:6] || a.Cree != "2026-11-19" ||
