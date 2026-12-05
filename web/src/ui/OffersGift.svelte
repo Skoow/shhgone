@@ -120,7 +120,7 @@
     {#if dansCompte === "ajoute"}
       <p class="body done" data-account="ajoute">{t("offers.gift.account.added")}</p>
     {:else if dansCompte === "autre"}
-      <p class="err" role="alert" data-account="autre">{t("offers.gift.account.other")}</p>
+      <p class="err" role="alert" data-account="autre">{t("offers.gift.account.autre")}</p>
     {:else if dansCompte === "erreur"}
       <p class="err" role="alert" data-account="erreur">{t("offers.gift.account.err")}</p>
     {:else if compte && !compte.connecte()}

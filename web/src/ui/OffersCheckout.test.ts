@@ -47,7 +47,8 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Prix", "Gratuit", `${eur(PAID.plus.month)} pour 1 mois`, `${eur(PAID.pro.month)} pour 1 mois`],
       ["Taille par partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
       ["Durée d'un partage", "24 h", "3 jours", "7 jours"],
-      ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois} Go par mois`], // D42-104 : Go par jour en gratuit
+      // D42-104 : Go par jour en gratuit ; n° 3 (campagne d'essais du 6 décembre) : limite du jour des offres payantes.
+      ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois, ${PAID.plus.goMois / 10} Go par jour au plus`, `${PAID.pro.goMois} Go par mois, ${PAID.pro.goMois / 10} Go par jour au plus`],
       ["Salons ouverts à la fois", ...[SALONS.free, SALONS.plus, SALONS.pro].map((s) => String(s.ouverts))], // D42-87
       ["Appels", `${APPEL_GRATUIT_MIN} min par appel`, "Sans limite", "Sans limite"], // D42-66, D42-91
     ]);
@@ -140,8 +141,15 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect([...co.querySelectorAll("[data-soon]")].map((x) => x.closest("[data-tier]")?.getAttribute("data-tier"))).toEqual(["plus", "pro"]);
     (co.querySelector('[data-tier="plus"] .big') as HTMLElement).click();
     flushSync();
+    // OFFRES-18 : vente fermée dite en tête du panneau ; case inactive ; ni ligne « Bientôt » au
+    // récapitulatif (OFFRES-3) ; limite du jour annoncée (n° 3).
+    expect(n(co.querySelector("[data-closed]")!.textContent)).toBe("Les offres ne sont pas encore en vente.");
+    expect(co.querySelector<HTMLInputElement>("[data-waiver]")!.disabled).toBe(true);
     co.querySelector<HTMLInputElement>("[data-waiver]")!.click();
     flushSync();
+    expect(co.querySelector<HTMLInputElement>("[data-waiver]")!.checked).toBe(false);
+    expect(n(co.querySelector("[data-summary] .adds")!.textContent)).not.toMatch(/Bientôt/u);
+    expect(n(co.querySelector("[data-reserve-jour]")!.textContent)).toBe(n(`Au plus ${PAID.plus.goMois / 10}\u00a0Go par jour, pris sur les Go du mois\u202f: de nouveau à minuit (heure de Paris).`));
     expect(pay.disabled).toBe(true);
     pay.click();
     flushSync();

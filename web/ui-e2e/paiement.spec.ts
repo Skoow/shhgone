@@ -55,7 +55,9 @@ test("Offres, paiement activé sans prestataire : « Bientôt » partout, bouton
   }
   // Case d'exécution immédiate (D42-55) jamais précochée ; même cochée, aucun paiement possible.
   await expect(sum.locator("[data-waiver]")).not.toBeChecked();
-  await sum.locator("[data-waiver]").check();
+  // OFFRES-18 (campagne d'essais du 6 décembre) : vente fermée, case inactive, dit en tête.
+  await expect(sum.locator("[data-waiver]")).toBeDisabled();
+  await expect(sum.locator("[data-closed]")).toHaveText("Les offres ne sont pas encore en vente.");
   await expect(go).toHaveText("Bientôt");
   await expect(go).toBeDisabled();
   await expect(sum.locator("[data-wait]")).toHaveText("");

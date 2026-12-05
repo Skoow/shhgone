@@ -247,8 +247,9 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
   await expect(sum.locator("[data-once]")).toContainText("Paiement unique en cryptomonnaie");
   expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|carte bancaire/i);
-  // Départ du compte à rebours à la première ouverture : annoncé « bientôt », pas encore codé.
-  await expect(co.locator(".adds li").filter({ hasText: "première ouverture" })).toHaveText("Bientôt (pas encore disponible) : le compte à rebours pourra démarrer à la première ouverture");
+  // OFFRES-3 (campagne d'essais du 6 décembre) : ce qu'on achète est ce qui marche, plus de ligne « Bientôt ».
+  await expect(co.locator(".adds li").filter({ hasText: "première ouverture" })).toHaveCount(0);
+  await expect(co.locator(".adds li")).toHaveCount(2);
   // Paiement pas ouvert sur ce serveur (sans SHH_PAIEMENT) : le bouton le dit, aucun prélèvement.
   const go = sum.getByRole("button", { name: "Bientôt" });
   await expect(go).toBeDisabled();

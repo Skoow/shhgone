@@ -86,7 +86,12 @@
   const rows = $derived<Row[]>([
     { k: t("offers.cmp.price"), v: (x: Tier) => (x === "free" ? t("offers.price.free") : `${eur(price(x))} ${per}`) },
     ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
-    { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
+    // Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) : limite du jour annoncée
+    // (un dixième du mois, offres.go EmisParJour).
+    {
+      k: t("offers.cmp.shares"),
+      v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriodDay", { n: PAID[x].goMois, j: PAID[x].goMois / 10 })),
+    },
     // D42-87 : salons ouverts à la fois (compte.limites* du serveur).
     { k: t("offers.cmp.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
     { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.illimite")), calls: true },
@@ -94,14 +99,13 @@
   // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
   // faire : l'étape 1 le dit, sans bouton.
   const MOYEN: Moyen = "crypto";
-  // Ce que l'offre choisie ajoute au gratuit (lu dans PAID et limits.ts). Le départ du compte à
-  // rebours à la première ouverture n'est pas encore codé : dit « bientôt ».
+  // Ce que l'offre choisie ajoute au gratuit (lu dans PAID et limits.ts). OFFRES-3 (campagne
+  // d'essais du 6 décembre) : ce qu'on achète est ce qui marche ; plus de ligne « Bientôt ».
   const adds = $derived(
     chosen
       ? [
           t("offers.adds.size", { size: formatBytes(PAID[chosen].bytes, lang), free: formatBytes(CONTENT_MAX, lang) }),
           t("offers.adds.ttl", { n: Math.max(...PAID[chosen].ttlDays), free: formatDuration(TTL_MAX_HOURS * 3600, lang) }),
-          t("offers.adds.first"),
         ]
       : [],
   );
@@ -144,6 +148,8 @@
   // Une offre déjà gardée sur cet appareil (lecture locale seulement, aucune requête) : lien vers
   // sa page (état, note de vente).
   let mien = $state(false);
+  // OFFRES-1 : un pass payé est gardé ici (sinon : accès offert seulement, pas de note de vente).
+  let paye = $state(false);
   let detenue = $state<"free" | PaidTier>("free");
   $effect(() => {
     let vivant = true;
@@ -155,7 +161,9 @@
     const idb = idbDuNavigateur();
     if (idb !== null) {
       void lirePasses(idb).then((l) => {
-        if (vivant) mien = l.length > 0;
+        if (!vivant) return;
+        mien = l.length > 0;
+        paye = l.some((g) => g.moyen !== "offert");
       });
       // Offre réellement détenue (28 novembre) : « votre offre » sur sa carte, plus sur Gratuit.
       void formulesDisponibles(idb)
@@ -225,7 +233,7 @@
 <div class="co" data-checkout data-vente={lue ? (ferme ? "fermee" : "ouverte") : undefined}>
   <div class="top">
     {#if mien}
-      <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{t("offers.mine.link")}</a></p>
+      <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{paye ? t("offers.mine.link") : t("offers.mine.link.gift")}</a></p>
     {/if}
     <!-- Grille commune aux cartes et au comparatif : une colonne d'intitulés, puis Gratuit, Plus, Pro. -->
     <div class="plans">
@@ -319,16 +327,19 @@
   <aside class="side" aria-labelledby="{uid}-pay" bind:this={panneau}>
     <div class="pay" data-summary={chosen ? "" : undefined}>
       <h2 id="{uid}-pay" class="pt">{t("offers.pay.title")}</h2>
+      <!-- OFFRES-18 (campagne d'essais du 6 décembre) : vente fermée, dit en tête, case inactive. -->
+      {#if ferme}<p class="sn" data-closed>{t("offers.closed")}</p>{/if}
       <div class="rc" aria-live="polite">
         <p class="sl">{t("offers.summary.label")}</p>
         {#if chosen}
           <p class="st"><b>{name(chosen)}</b> · {billing === "month" ? t("offers.billing.month") : t("offers.billing.year")} · <span class="num">{eur(price(chosen))}</span></p>
           <ul class="adds">
-            {#each adds as a, i (a)}<li>{#if i === 3}<Timer size={14} strokeWidth={2.2} aria-hidden="true" />{:else}<Check size={14} strokeWidth={2.6} aria-hidden="true" />{/if}<span>{a}</span></li>{/each}
+            {#each adds as a (a)}<li><Check size={14} strokeWidth={2.6} aria-hidden="true" /><span>{a}</span></li>{/each}
           </ul>
           <!-- Réserve de Go (information obligatoire avant paiement ; mêmes chiffres que les
                Conditions de vente : PAID.goMois = JetonsPeriod d'offres.go, D42-81). -->
           <p class="sn" data-reserve>{t("offers.summary.reserve", { n: PAID[chosen].goMois })}</p>
+          <p class="sn" data-reserve-jour>{t("offers.summary.day", { j: PAID[chosen].goMois / 10 })}</p>
         {:else}
           <p class="sn pickme"><Timer size={16} strokeWidth={2} aria-hidden="true" />{t("offers.summary.pick")}</p>
         {/if}
@@ -345,7 +356,7 @@
       <section class="stp" aria-labelledby="{uid}-s2">
         <h3 id="{uid}-s2"><span class="n num" aria-hidden="true">2</span>{t("offers.waiver.title")}</h3>
         <label class="waiver">
-          <input type="checkbox" bind:checked={waiver} data-waiver />
+          <input type="checkbox" bind:checked={waiver} disabled={ferme} data-waiver />
           <span>{t("offers.waiver")}</span>
         </label>
       </section>

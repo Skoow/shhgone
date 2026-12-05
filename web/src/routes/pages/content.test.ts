@@ -6,7 +6,8 @@ import { describe, expect, test } from "vitest";
 import { en } from "../../i18n/en";
 import { fr } from "../../i18n/fr";
 import { lignes } from "../../paiement/note";
-import { CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
+import { PAID } from "../../limits";
+import { CONDITIONS_MAJ, CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
 
 /** Tout le texte affiché d'une page : sections, parties, commandes, liens, détails techniques. */
 const PAGES: readonly InfoName[] = ["securite", "confidentialite", "conditions", "mentions", "signaler", "contact"];
@@ -659,9 +660,29 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     }
   });
 
+  test("Conditions de vente (campagne d'essais du 6 décembre) : limite du jour (n° 3), pass rattaché pour toujours (n° 14), compte perdu (n° 34)", () => {
+    for (const comptes of [false, true]) {
+      expect(texte("conditions", "fr", comptes)).toContain("Limite du jour : au plus 15\u00a0Go (Plus) ou 30\u00a0Go (Pro) par jour, pris sur les Go du mois ; de nouveau à minuit (heure de Paris).");
+      expect(texte("conditions", "en", comptes)).toContain("Daily limit: at most 15\u00a0GB (Plus) or 30\u00a0GB (Pro) per day");
+      expect(texte("conditions", "fr", comptes)).toContain("elle ne peut pas passer à un autre compte");
+      expect(texte("conditions", "fr", comptes)).toContain("Sans passkey ni clé de récupération, le compte et son offre sont perdus");
+      expect(texte("conditions", "en", comptes)).toContain("Without a passkey or recovery key, the account and its plan are lost");
+    }
+  });
+
   test("Conditions : date, objet élargi aux salons ; aucune plateforme RLL", () => {
-    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 3 décembre 2026\.$/u);
-    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 3 December 2026\.$/u);
+    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 6 décembre 2026\.$/u);
+    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 6 December 2026\.$/u);
+    // OFFRES-20 (campagne d'essais du 6 décembre) : les chiffres des conditions de vente (PAID)
+    // sont liés à leur date. Si ce test casse, PAID a changé : changez CONDITIONS_MAJ (content.ts)
+    // à la date du changement, puis recopiez ici les nouveaux chiffres et la nouvelle date.
+    expect({ date: CONDITIONS_MAJ.fr, paid: JSON.stringify(PAID) }).toEqual({
+      date: "6 décembre 2026",
+      paid: JSON.stringify({
+        plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 150, month: 10, year: 100 },
+        pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 250 },
+      }),
+    });
     expect(texte("conditions", "fr", false)).toMatch(/discuter dans des salons temporaires \(texte, voix, vidéo\)/u);
     expect(texte("conditions", "en", false)).toMatch(/talk in temporary rooms \(text, voice, video\)/u);
     // D42-77 : suppression par l'éditeur d'un contenu signalé non conforme, visiteur informé (le

@@ -119,6 +119,13 @@ function salonBanni(blocks: Block[], phrase: string): Block[] {
 
 /** Go inclus par mois, de date à date (D42-81 ; server/internal/paiement/offres.go, JetonsPeriod ; test). */
 export const PLUS_JETONS = PAID.plus.goMois;
+/** Limite du jour (Go), un dixième du mois (offres.go, EmisParJour) : décision du propriétaire du
+ *  6 décembre (campagne d'essais, n° 3). */
+export const PLUS_GO_JOUR = PAID.plus.goMois / 10;
+export const PRO_GO_JOUR = PAID.pro.goMois / 10;
+/** Date des conditions : à changer à chaque changement des conditions de vente (content.test.ts
+ *  la relie aux chiffres de PAID ; OFFRES-20, campagne d'essais du 6 décembre). */
+export const CONDITIONS_MAJ = { fr: "6 décembre 2026", en: "6 December 2026" } as const;
 export const PRO_JETONS = PAID.pro.goMois;
 /** « 2 ou 3 », « 2, 3 ou 7 ». */
 function jours(d: readonly number[], ou: string): string {
@@ -569,7 +576,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Conditions d'utilisation",
-    lede: "Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le 3 décembre 2026.",
+    lede: `Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le ${CONDITIONS_MAJ.fr}.`,
     blocks: [
       {
         h: "Objet",
@@ -601,7 +608,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           // oxapay.go (Creer) : prix en EUR, facture valable 60 min, fee_paid_by_payer 0 (frais
           // d'OxaPay à notre charge), under_paid_coverage 0 (aucune tolérance).
           "Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay, vers laquelle nous vous envoyons (tant que la vente n'est pas ouverte, les offres payantes sont marquées « Bientôt »). Le prix est fixé en euros ; la page de paiement le convertit dans la cryptomonnaie que vous choisissez, au cours du moment, et ce montant ne vaut que pour une durée limitée (la page expire au bout d'une heure). Les frais d'OxaPay sont à notre charge ; les frais de réseau de la transaction, que votre portefeuille ajoute à l'envoi, sont à votre charge. L'offre est active quand OxaPay nous confirme le paiement, ce qui peut prendre jusqu'à une heure. Un montant reçu trop faible, ou arrivé après l'expiration de la page de paiement, n'active pas l'offre : écrivez-nous (page Contact) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons.",
-          "Une offre s'achète avec un compte : elle est rattachée au compte dès la commande et vous suit sur les appareils où vous vous connectez. Votre offre est un pass tiré au hasard par votre appareil, gardé chiffré dans votre compte.",
+          `Limite du jour : au plus ${PLUS_GO_JOUR}\u00a0Go (Plus) ou ${PRO_GO_JOUR}\u00a0Go (Pro) par jour, pris sur les Go du mois ; de nouveau à minuit (heure de Paris).`,
+          // Décisions du propriétaire du 6 décembre (campagne d'essais, n° 14 et n° 34).
+          "Une offre s'achète avec un compte : elle est rattachée, dès la commande et pour toujours, au compte qui l'a commandée (elle ne peut pas passer à un autre compte), et vous suit sur les appareils où vous vous connectez. Votre offre est un pass tiré au hasard par votre appareil, gardé chiffré dans votre compte. Sans passkey ni clé de récupération, le compte et son offre sont perdus : l'offre ne peut pas être transférée.",
           "Facture : demandez-la à l'adresse de la page Contact, avec le numéro de commande donné sur la page de paiement. Après le paiement, « Télécharger la note de vente » donne aussi un récapitulatif, fait sur votre appareil.",
           "Garantie légale de conformité : pendant toute la durée de l'offre, nous devons vous fournir un service conforme à ce qui est décrit ici (Code de la consommation, articles L224-25-12 et suivants). En cas de défaut, écrivez-nous (page Contact) : nous mettons le service en conformité ; à défaut, vous avez droit à une réduction du prix ou à la résolution du contrat, avec remboursement.",
         ],
@@ -1056,7 +1065,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
   }),
   conditions: (v) => ({
     title: "Terms of use",
-    lede: "The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on 3 December 2026.",
+    lede: `The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on ${CONDITIONS_MAJ.en}.`,
     blocks: [
       {
         h: "Purpose",
@@ -1084,7 +1093,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
           "Payment: in cryptocurrency only, on the page of the provider OxaPay, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate, and that amount is only valid for a limited time (the page expires after one hour). OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you. The plan is active once OxaPay confirms the payment to us, which can take up to an hour. An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
-          "A plan is bought with an account: it is tied to the account from the order and follows you on the devices where you sign in. Your plan is a pass drawn at random by your device, kept encrypted in your account.",
+          `Daily limit: at most ${PLUS_GO_JOUR}\u00a0GB (Plus) or ${PRO_GO_JOUR}\u00a0GB (Pro) per day, taken from the month's GB; available again at midnight (Paris time).`,
+          "A plan is bought with an account: from the order and for good, it is tied to the account that ordered it (it cannot move to another account), and it follows you on the devices where you sign in. Your plan is a pass drawn at random by your device, kept encrypted in your account. Without a passkey or recovery key, the account and its plan are lost: the plan cannot be transferred.",
           "Invoice: ask us at the address on the Contact page, quoting the order number given on the payment page. After payment, “Download the sales receipt” also gives a summary, made on your device.",
           "Legal guarantee of conformity: for the whole length of the plan, we must provide a service that matches what is described here (French Consumer Code, articles L224-25-12 onwards). If something is wrong, write to us (Contact page): we bring the service into conformity; failing that, you are entitled to a price reduction or to terminate the contract, with a refund.",
         ],

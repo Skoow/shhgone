@@ -22,8 +22,9 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
   it("textes FR et EN", () => {
     expect("offers.calls.soon" in fr).toBe(false);
     expect("offers.calls.soon" in en).toBe(false);
-    expect(fr["offers.adds.first"]).toMatch(/^Bientôt \(pas encore disponible\) : le compte à rebours pourra démarrer/u);
-    expect(en["offers.adds.first"]).toMatch(/^Coming soon \(not available yet\): the countdown will be able to start/u);
+    // OFFRES-3 (campagne d'essais du 6 décembre) : plus de ligne « Bientôt » au récapitulatif d'achat.
+    expect("offers.adds.first" in fr).toBe(false);
+    expect("offers.adds.first" in en).toBe(false);
   });
 
   for (const lang of ["fr", "en"] as const)
