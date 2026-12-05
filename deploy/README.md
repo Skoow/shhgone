@@ -398,6 +398,9 @@ sudo deploy/deploy.sh admin bannir -    # bannit pour toujours le créateur d'un
 sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
 sudo deploy/deploy.sh admin bannis lever B-…      # lève un bannissement (erreur)
 sudo deploy/deploy.sh admin paiement revoquer <commande>   # révoque le pass d'une commande (32 caractères hexadécimaux, lus chez OxaPay)
+sudo deploy/deploy.sh admin paiement revoquer-pass <empreinte>   # révoque un pass par son empreinte (64 caractères, liste « paiement offerts »)
+sudo deploy/deploy.sh admin paiement offerts            # accès offerts : empreinte, état, dates, nom donné
+sudo deploy/deploy.sh admin paiement ventes suspendre   # ou retablir, ou etat : gardé après un redémarrage
 sudo deploy/deploy.sh admin freeze      # suspend les nouveaux envois et salons
 sudo deploy/deploy.sh admin unfreeze    # les rétablit
 sudo deploy/deploy.sh admin wipe --yes  # URGENCE : gèle, puis efface tous les partages ET tous les salons

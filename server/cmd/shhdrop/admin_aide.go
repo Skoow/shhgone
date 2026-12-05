@@ -36,6 +36,11 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
   bannis lever <B-…>    lève un bannissement (corrige une erreur)
   paiement revoquer <commande>
                         révoque le pass d'une commande (32 caractères hexadécimaux)
+  paiement revoquer-pass <empreinte>
+                        révoque un pass par son empreinte (64 caractères hexadécimaux)
+  paiement offerts      accès offerts : empreinte, état, dates et nom donné
+  paiement ventes suspendre | retablir | etat
+                        suspend ou rouvre les ventes (gardé après un redémarrage)
   freeze | unfreeze     suspend ou rétablit les nouveaux envois et salons
   wipe --yes            URGENCE : efface tous les partages ET tous les salons (gel posé d'abord)
 `
