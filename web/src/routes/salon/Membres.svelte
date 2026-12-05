@@ -2,13 +2,19 @@
   // Participants (spec §39.5, v3 §14.1) : couleur, pseudonyme (jamais la couleur seule), « vous »,
   // créateur, en ligne ou dernière connexion (heure de cet appareil, à la minute), puis « Quitter
   // le salon ». Codes de vérification, exclusion (créateur) et réglages :.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import * as S from "../../salon/salon.svelte";
   import Gestion from "./Gestion.svelte";
   import Avatar from "./Avatar.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import { texteVu } from "./presence";
+  import AvatarPicker from "../../ui/AvatarPicker.svelte";
+  import TextField from "../../ui/TextField.svelte";
+  import Button from "../../ui/Button.svelte";
+  import { announce } from "../../ui/announce";
+  import { pseudoLibreSalon, retenirPseudoInvite } from "../../account/session.svelte";
+  import { codeDe } from "../compte/erreurs";
 
   const vue = S.vue;
   const conv = S.conversation()!;
@@ -36,15 +42,116 @@
     const n = conv.nom(s);
     return n.pseudo ?? t("salon.room.participant", { n: n.numero });
   }
+
+  // --- Vous dans ce salon : pseudonyme et photo modifiables (v3 §7.1, §7.2 ; décision du
+  // propriétaire du 6 décembre, campagne d'essais, n° 24). Le nouveau profil part chiffré dans le
+  // groupe (S.changerPseudo, S.choisirAvatar), comme à l'entrée ; chacun voit « X s'appelle
+  // maintenant Y ». Avec un compte, le salon porte le pseudo du compte : il se change dans le
+  // profil (décision n° 13, 3 changements par an), pas ici.
+  const connecte = $derived(vue.connexion === "ouvert");
+  const pseudoCompte = __COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose();
+  let photo = $state<Uint8Array | null>(S.maPhoto());
+  let edition = $state(false);
+  let nouveau = $state("");
+  let erreurPseudo = $state("");
+  let erreurPhoto = $state("");
+  let envoi = false;
+  let champ: HTMLInputElement | undefined = $state();
+  function ouvrirEdition(): void {
+    nouveau = vue.monPseudo ?? "";
+    erreurPseudo = "";
+    edition = true;
+    void tick().then(() => champ?.focus());
+  }
+  async function enregistrerPseudo(): Promise<void> {
+    if (envoi) return;
+    erreurPseudo = "";
+    const v = S.verifierPseudo(nouveau);
+    if ("code" in v) return void ((erreurPseudo = t(`salon.pseudo.err.${v.code}`)), champ?.focus());
+    if (v.ok === vue.monPseudo) return void (edition = false);
+    if (__COMPTES__) {
+      // Comme à l'entrée : jamais le pseudo d'un autre compte (le serveur ne sait pas de quel salon il s'agit).
+      envoi = true;
+      try {
+        if (!(await pseudoLibreSalon(v.ok))) erreurPseudo = t("salon.pseudo.err.compte_pris");
+      } catch (e) {
+        erreurPseudo = t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
+      } finally {
+        envoi = false;
+      }
+      if (erreurPseudo) return void champ?.focus();
+      retenirPseudoInvite(v.ok);
+    }
+    const r = S.changerPseudo(v.ok);
+    if (r === null || r === "inchange") {
+      edition = false;
+      if (r === null) announce(t("salon.moi.pseudo.fait"));
+    } else {
+      erreurPseudo = t(`salon.pseudo.err.${r}`);
+      champ?.focus();
+    }
+  }
+  async function changerPhoto(p: Uint8Array | null): Promise<void> {
+    erreurPhoto = "";
+    try {
+      await S.choisirAvatar(p);
+    } catch {
+      erreurPhoto = t("salon.moi.photo.err");
+    }
+  }
 </script>
+
+<section class="moi" aria-labelledby="salon-moi-titre" data-salon-moi>
+  <h2 id="salon-moi-titre" class="titre-moi">{t("salon.moi.titre")}</h2>
+  <AvatarPicker bind:photo initiale={[...(vue.monPseudo ?? "").trim()][0] ?? ""} libelle={t("salon.avatar.photo")} onchange={changerPhoto}>
+    {#if pseudoCompte}
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong><span class="note">{t("salon.moi.pseudo.compte")}</span></p>
+    {:else if edition}
+      <div class="edition">
+        <TextField
+          label={t("salon.intro.pseudo")}
+          hint={t("salon.intro.pseudo.hint")}
+          bind:value={nouveau}
+          bind:el={champ}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          maxlength={96}
+          enterkeyhint="done"
+          error={erreurPseudo || undefined}
+          oninput={() => (erreurPseudo = "")}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void enregistrerPseudo();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              edition = false;
+            }
+          }}
+        />
+        <div class="actions">
+          <Button dense onpress={enregistrerPseudo}>{t("salon.moi.pseudo.enregistrer")}</Button>
+          <Button dense variant="ghost" onpress={() => void (edition = false)}>{t("salon.moi.pseudo.annuler")}</Button>
+        </div>
+      </div>
+    {:else}
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong></p>
+      <Button dense variant="secondary" onpress={ouvrirEdition}>{t("salon.moi.pseudo.changer")}</Button>
+    {/if}
+  </AvatarPicker>
+  {#if erreurPhoto}<p class="err" role="alert">{erreurPhoto}</p>{/if}
+</section>
 
 <ul class="membres">
   {#each lignes as l (l.s)}
     <li class={`c${l.couleur}`}>
-      <Avatar siege={l.s} nom={l.nom} taille={40} enLigne={l.enLigne} />
+      <!-- Connexion perdue (CONV-16) : présence inconnue, aucune pastille. -->
+      <Avatar siege={l.s} nom={l.nom} taille={40} enLigne={connecte ? l.enLigne : null} />
       <span class="qui">
         <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.moi}{" "}({t("salon.room.you")}){/if}{#if l.s === conv.createurSiege}{" · "}{t("salon.room.creator")}{/if}</span>
-        <span class="vu">{l.vu}</span>
+        {#if connecte}<span class="vu">{l.vu}</span>{/if}
         {#if l.aAvatar && l.s !== conv.moi}<button type="button" class="masquer" aria-pressed={S.masques.has(l.s)} onclick={() => (S.masques.has(l.s) ? S.masques.delete(l.s) : S.masques.add(l.s))}>{t("salon.avatar.masquer")}</button>{/if}
         {#if vue.createur && l.s !== conv.moi}
           <InlineConfirm dense label={t("salon.exclure")} triggerName={t("salon.exclure.nom", { nom: l.nom })} message={t("salon.exclure.confirm", { nom: l.nom })} confirmLabel={t("salon.exclure")} kind="danger" triggerVariant="ghost" onconfirm={() => exclureMembre(l.s, l.nom)} />
@@ -171,5 +278,37 @@
   }
   .quitter {
     margin-top: var(--sp-5);
+  }
+  .moi {
+    display: grid;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-5);
+    padding-bottom: var(--sp-4);
+    border-bottom: 1px solid var(--hair);
+  }
+  .titre-moi {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+  .compte {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .edition {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+  .err {
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.875rem;
   }
 </style>

@@ -82,4 +82,14 @@ describe("nom du salon : succès seulement à l'écho", () => {
     expect(document.querySelector("[data-salon-nom-etat=refuse]")!.textContent).toContain("version précédente");
     expect(m.annonces).toEqual([]);
   });
+  it("CONV-13 : 41 émojis ne sont plus coupés en silence ; compteur, puis refus du moteur dit", async () => {
+    m.renommer.mockReturnValue("invalide");
+    await monter();
+    const nom = "🎉".repeat(41);
+    await soumettre(nom);
+    // Rien n'est tronqué par le champ (maxlength compte en UTF-16) : le moteur reçoit tout.
+    expect(m.renommer).toHaveBeenCalledWith(nom);
+    expect(document.querySelector("[data-salon-nom-compte]")!.textContent).toBe("41 / 40");
+    expect(document.querySelector("#salon-nom-err")!.textContent).toContain("40 caractères au plus");
+  });
 });

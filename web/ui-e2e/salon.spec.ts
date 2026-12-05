@@ -292,10 +292,10 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(page).getByText("message.txt", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(saisie(pageB)).toHaveValue("");
     // Silencieux (v3 §14.4) : 1 h, puis son réactivé.
-    await option(page, "Couper les notifications");
+    await option(page, "Couper le son des nouveaux messages");
     await bouton(page, "Pendant 1\u202fh").click();
     await expect(page.locator("[data-salon] .muet")).toBeVisible(); // cloche barrée sous le titre
-    await option(page, "Réactiver les notifications");
+    await option(page, "Réactiver le son");
     await expect(page.locator("[data-salon] .muet")).toHaveCount(0);
     // Écran « Fichiers » : les pièces, du plus récent au plus ancien.
     await option(pageB, "Fichiers");
@@ -374,14 +374,14 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await page.getByRole("radio", { name: "1 min après lecture" }).click();
     await expect(fil(pageB).getByText(`${pseudoA} a réglé l'effacement des messages`)).toBeVisible({ timeout: 30_000 });
     // Le code de A vu par A et par B est le même (5 groupes de 5 chiffres).
-    await page.getByText(`Voir le code de ${pseudoA}`).click();
+    await page.getByText(`Code de vérification — ${pseudoA}`).click();
     const codeChezA = (await page.locator(".chiffres").first().textContent())!.trim();
     expect(codeChezA).toMatch(/^\d{5}( \d{5}){4}$/);
     if (!(await pageB.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(pageB, "Paramètres du salon");
-    await pageB.getByText(`Voir le code de ${pseudoA}`).click();
+    await pageB.getByText(`Code de vérification — ${pseudoA}`).click();
     await expect(pageB.locator(".chiffres").first()).toHaveText(codeChezA);
     await bouton(pageB, "J'ai comparé ce code").click();
-    await expect(pageB.getByText(`Voir le code de ${pseudoA} · Code vérifié`)).toBeVisible();
+    await expect(pageB.getByText(`Code de vérification — ${pseudoA} · Code vérifié`)).toBeVisible();
     await captureB("salon-participants");
     expect(await axe(pageB)).toEqual([]);
     // Destruction : créateur seulement (D42-62) ; « Signaler ce salon » : participants seulement (D42-63).

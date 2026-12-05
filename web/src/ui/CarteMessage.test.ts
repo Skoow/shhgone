@@ -102,6 +102,7 @@ describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", ()
     "salon.termine.titre",
     "salon.termine.inconnu.titre",
     "salon.end.title",
+    "salon.end.title.exclu",
     "salon.join.title",
     "salon.join.empty.title",
     "salon.ready.title",
@@ -116,7 +117,7 @@ describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", ()
   it("les phrases longues restent dans le corps, une idée par ligne", () => {
     expect(fr["invalid"]).toBe("Ce lien n'existe pas ou n'est plus disponible."); // spec §5.2, message unique
     expect(fr["error.unsupported.body"]).toBe("Ce navigateur ne permet pas de chiffrer en sécurité.");
-    expect(fr["salon.termine.inconnu.texte"]).toBe("Cette conversation est terminée ou n'existe plus.");
+    expect(fr["salon.termine.inconnu.texte"]).toBe("Ce lien ne fonctionne plus\u202f: salon terminé, ou invitation changée."); // CONV-19
     for (const d of [fr, en])
       for (const k of ["error.notfound.body", "error.offline.body", "error.server.body", "error.limit.body", "error.unsupported.body", "error.maintenance.body", "gone.body"] as const)
         expect(d[k].split(/[.!?](?:\s|$)/u).filter((x) => x.trim()).length, `${k} : une idée`).toBe(1);

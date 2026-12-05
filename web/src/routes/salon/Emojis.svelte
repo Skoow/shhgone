@@ -3,11 +3,19 @@
   // « fully-qualified », emojis.gen.ts), 9 groupes, rendus par la police du système (aucune image
   // téléchargée), teinte de peau par modificateur, « récents » en mémoire de la page seulement.
   // Échap ferme et rend le focus au champ.
+  // Clavier (TRANS-12, campagne d'essais) : à l'ouverture, le focus va sur le premier émoji ;
+  // la grille est un seul arrêt de tabulation (flèches, Début, Fin), les groupes aussi (flèches).
+  // Aussi pour réagir avec n'importe quel émoji (CONV-9) : `titre` nomme alors le sélecteur.
+  import { onMount, tick } from "svelte";
   import { t, type Key } from "../../i18n/i18n.svelte";
   import { GROUPES, TEINTABLES } from "../../salon/emojis.gen";
 
-  type Props = { onpick: (e: string) => void; onclose: () => void };
-  let { onpick, onclose }: Props = $props();
+  type Props = { onpick: (e: string) => void; onclose: () => void; titre?: string };
+  let { onpick, onclose, titre }: Props = $props();
+  let grille: HTMLElement | undefined = $state();
+  let onglets: HTMLElement | undefined = $state();
+  /** Émoji qui porte l'arrêt de tabulation de la grille (indice dans le groupe). */
+  let courant = $state(0);
 
   const TONS = [0, 0x1f3fb, 0x1f3fc, 0x1f3fd, 0x1f3fe, 0x1f3ff] as const;
   let groupe = $state(0);
@@ -22,12 +30,54 @@
     return String.fromCodePoint(cps[0]!, TONS[ton]!, ...reste);
   }
   const NOMS = ["smileys", "people", "animals", "food", "travel", "activities", "objects", "symbols", "flags"] as const;
+
+  onMount(() => {
+    grille?.querySelector<HTMLButtonElement>("button[tabindex='0']")?.focus();
+  });
+  /** Colonnes de la grille à l'écran (pour Haut et Bas). */
+  function colonnes(): number {
+    const b = [...(grille?.querySelectorAll<HTMLElement>("button") ?? [])];
+    const haut = b[0]?.offsetTop;
+    const n = b.findIndex((x) => x.offsetTop !== haut);
+    return n > 0 ? n : Math.max(1, b.length);
+  }
+  async function clavierGrille(e: KeyboardEvent): Promise<void> {
+    const n = GROUPES[groupe]!.e.length;
+    let i = courant;
+    if (e.key === "ArrowRight") i++;
+    else if (e.key === "ArrowLeft") i--;
+    else if (e.key === "ArrowDown") i += colonnes();
+    else if (e.key === "ArrowUp") i -= colonnes();
+    else if (e.key === "Home") i = 0;
+    else if (e.key === "End") i = n - 1;
+    else return;
+    e.preventDefault();
+    courant = Math.max(0, Math.min(n - 1, i));
+    await tick();
+    grille?.querySelector<HTMLButtonElement>("button[tabindex='0']")?.focus();
+  }
+  async function clavierGroupes(e: KeyboardEvent): Promise<void> {
+    let i = groupe;
+    if (e.key === "ArrowRight") i = (i + 1) % GROUPES.length;
+    else if (e.key === "ArrowLeft") i = (i + GROUPES.length - 1) % GROUPES.length;
+    else if (e.key === "Home") i = 0;
+    else if (e.key === "End") i = GROUPES.length - 1;
+    else return;
+    e.preventDefault();
+    choisirGroupe(i);
+    await tick();
+    onglets?.querySelector<HTMLButtonElement>("button[aria-selected='true']")?.focus();
+  }
+  function choisirGroupe(i: number): void {
+    groupe = i;
+    courant = 0;
+  }
 </script>
 
-<div class="picker" role="dialog" aria-label={t("salon.room.emoji")} tabindex="-1" onkeydown={(e) => e.key === "Escape" && (e.stopPropagation(), onclose())}>
-  <div class="groupes" role="tablist" aria-label={t("salon.room.emoji")}>
+<div class="picker" role="dialog" aria-label={titre ?? t("salon.room.emoji")} tabindex="-1" onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), onclose())}>
+  <div class="groupes" role="tablist" aria-label={t("salon.room.emoji")} bind:this={onglets}>
     {#each GROUPES as g, i (g.nom)}
-      <button type="button" role="tab" aria-selected={groupe === i} aria-label={t(`salon.emoji.${NOMS[i]!}`)} onclick={() => (groupe = i)}>{g.e[0]}</button>
+      <button type="button" role="tab" aria-selected={groupe === i} tabindex={groupe === i ? 0 : -1} onkeydown={clavierGroupes} aria-label={t(`salon.emoji.${NOMS[i]!}`)} onclick={() => choisirGroupe(i)}>{g.e[0]}</button>
     {/each}
   </div>
   <div class="tons" role="radiogroup" aria-label={t("salon.emoji.tone")}>
@@ -35,10 +85,10 @@
       <button type="button" role="radio" aria-checked={ton === i} aria-label={t(`salon.emoji.tone.${i}` as Key)} class={`t${i}`} onclick={() => (ton = i)}></button>
     {/each}
   </div>
-  <div class="grille" role="tabpanel">
+  <div class="grille" role="tabpanel" aria-label={t(`salon.emoji.${NOMS[groupe]!}`)} bind:this={grille}>
     {#each GROUPES[groupe]!.e as e, j (e)}
       {@const x = teinter(e, decalage[groupe]! + j)}
-      <button type="button" aria-label={x} onclick={() => onpick(x)}>{x}</button>
+      <button type="button" aria-label={x} tabindex={j === courant ? 0 : -1} onkeydown={clavierGrille} onfocus={() => (courant = j)} onclick={() => onpick(x)}>{x}</button>
     {/each}
   </div>
 </div>

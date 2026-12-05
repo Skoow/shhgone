@@ -28,7 +28,10 @@
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Reply, Trash2, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Plus, Reply, Trash2, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import Logo from "../../ui/Logo.svelte";
+  import { resteTexte } from "../../salon/limite-texte";
+  import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
   import { rangs, sorteJour } from "./fil";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
@@ -69,6 +72,11 @@
   let maintenant = $state(Date.now());
   const ecrivent = $derived((void vue.rev, void maintenant, conv.ecrivent()));
   const enLigne = $derived((void vue.rev, [...conv.presents].filter((s) => conv.presence.get(s)?.enLigne).length));
+  /**
+   * Connexion perdue (CONV-16) : la présence des autres n'est plus connue jusqu'au nouvel accueil
+   * du serveur (0x0D, état « ouvert ») ; l'en-tête le dit au lieu de « 5 en ligne », sans pastilles.
+   */
+  const connecte = $derived(vue.connexion === "ouvert");
   const libres = $derived((void vue.rev, Math.max(0, vue.places - conv.presents.size)));
   const reste = $derived(Math.max(0, (vue.finMs - maintenant) / 1000));
   const etatAppel = $derived((void vue.rev, S.appel()?.etat ?? "aucun"));
@@ -180,6 +188,8 @@
   /** Silencieux (v3 §14.4) : choix ouvert (toujours, 1 h, 8 h). */
   let choixSilence = $state(false);
   const silencieux = $derived(vue.silence === SILENCE_TOUJOURS || vue.silence > maintenant);
+  /** « Son coupé jusqu'à 18 h 40 » (ou « Son coupé » sans échéance). */
+  const texteSilence = $derived(vue.silence === SILENCE_TOUJOURS ? t("salon.son.coupe") : t("salon.son.jusqua", { heure: formatClock(vue.silence, lang) }));
   /**
    * Menu « ⋮ » de l'en-tête (demande du 5 décembre) : les options du salon (notifications,
    * fichiers, paramètres) au lieu d'une rangée d'icônes ; le haut-parleur n'est plus dans la
@@ -236,7 +246,54 @@
   }
 
   const tactile = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+  // --- Compteur (CONV-4) : dès 80 % de la limite, caractères restants (graphèmes et octets). ---
+  const compteur = $derived(resteTexte(texte));
+
+  // --- Mentions (décision n° 25) : à « @ », les pseudonymes des participants présents. ---
+  let curseur = $state(0);
+  let mentionActive = $state(0);
+  let mentionFermee = $state(false);
+  const enCours = $derived(mentionFermee ? null : mentionEnCours(texte, curseur));
+  const proposes = $derived.by(() => {
+    void vue.rev;
+    if (!enCours) return [];
+    const c = [...conv.presents].filter((s) => s !== conv.moi).flatMap((s) => {
+      const p = conv.profils.get(s)?.pseudo;
+      return p ? [{ siege: s, pseudo: p }] : [];
+    });
+    return suggestions(enCours.prefixe, c);
+  });
+  function noterCurseur(): void {
+    curseur = saisie?.selectionStart ?? texte.length;
+  }
+  function choisirMention(pseudo: string): void {
+    if (!enCours) return;
+    const r = inserer(texte, curseur, enCours.debut, pseudo);
+    texte = r.texte;
+    curseur = r.curseur;
+    mentionActive = 0;
+    void tick().then(() => {
+      saisie?.focus();
+      saisie?.setSelectionRange(r.curseur, r.curseur);
+    });
+  }
+  /** Flèches, Entrée, Tab et Échap pendant les suggestions ; vrai si la touche a servi. */
+  function clavierMention(e: KeyboardEvent): boolean {
+    if (proposes.length === 0 || e.isComposing) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const n = proposes.length;
+      mentionActive = (mentionActive + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    } else if (e.key === "Enter" || e.key === "Tab") choisirMention(proposes[Math.min(mentionActive, proposes.length - 1)]!.pseudo);
+    else if (e.key === "Escape") mentionFermee = true;
+    else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
   function clavier(e: KeyboardEvent): void {
+    if (clavierMention(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !tactile && !e.isComposing) {
       e.preventDefault();
       envoyer();
@@ -247,6 +304,9 @@
     }
   }
   function frappe(): void {
+    noterCurseur();
+    mentionFermee = false;
+    mentionActive = 0;
     if (intercepte()) return;
     if (texte !== "") S.ecrit();
   }
@@ -288,13 +348,26 @@
     texte = b.texte;
     saisie?.focus();
   }
+  /** Petit message visible 2 s au-dessus de la saisie (CONV-7 : « Message copié »), aussi annoncé. */
+  let toast = $state<{ texte: string; erreur: boolean } | null>(null);
+  let toastFin: ReturnType<typeof setTimeout> | undefined;
+  function montrer(texte: string, erreur = false): void {
+    clearTimeout(toastFin);
+    announce(texte);
+    toast = { texte, erreur };
+    toastFin = setTimeout(() => (toast = null), erreur ? 4000 : 2000);
+  }
+  $effect(() => () => clearTimeout(toastFin));
   async function copier(b: Bulle): Promise<void> {
+    const retour = menu;
     menu = null;
+    rendreFocus(retour);
     try {
       await navigator.clipboard.writeText(b.texte);
-      announce(t("salon.room.copied"));
+      montrer(t("salon.room.copied"));
     } catch {
-      // Copie refusée par le navigateur : rien d'autre à faire.
+      // Copie refusée par le navigateur : on le dit, avec le geste qui marche toujours.
+      montrer(t("salon.room.copy.fail"), true);
     }
   }
   // --- Mode sélection (v3 §14.3) : appui long sur une pièce, ou « Sélectionner » dans son menu
@@ -428,8 +501,11 @@
     return new Date(ms).toDateString() === new Date().toDateString() ? formatClock(ms, lang) : formatDayTime(ms, lang);
   }
   function reagir(b: Bulle, e: string): void {
+    const retour = menu;
     menu = null;
+    reactionPlus = null;
     S.reagir(b, e);
+    rendreFocus(retour);
   }
 
   // --- Lecture : « vu » après 1 s à l'écran, page visible (spec v3 §5) ---------------------------
@@ -504,8 +580,8 @@
 
   // --- Mise en page d'application ---------------------------------------------------------------------
   // La page entière est l'écran du salon : pas de défilement ni de pied de page pendant la
-  // conversation (html.salon-app, ôtée en quittant). Ordinateur : sous la barre du site
-  // (--haut, mesurée) ; téléphone : plein écran, à la hauteur de la partie visible
+  // conversation (html.salon-app, ôtée en quittant). Ordinateur : toute la fenêtre, la barre du
+  // site cachée (CONV-11 ; --haut reste mesurée) ; téléphone : plein écran, à la hauteur de la partie visible
   // (visualViewport : le clavier virtuel ne cache jamais la saisie, iOS compris).
   let salon: HTMLElement | undefined = $state();
   $effect(() => {
@@ -576,7 +652,9 @@
         if (nonLus === 0) separateur = nouveaux[0]!.cle;
         nonLus += nouveaux.length;
       }
-      if (doitSonner({ n: nouveaux.length, silence: vue.silence, maintenant: tps, dernier: dernierSon, visible, enBas })) {
+      // Mention de notre pseudonyme : le son passe même en silencieux (décision n° 25).
+      const mention = nouveaux.some((b) => conv.mentionneMoi(b));
+      if (doitSonner({ n: nouveaux.length, silence: vue.silence, maintenant: tps, dernier: dernierSon, visible, enBas, mention })) {
         dernierSon = tps;
         jouer();
       }
@@ -616,7 +694,9 @@
     if (b.regle === 0 || b.retire) return null;
     const ef = S.effacement(b, maintenant);
     if (ef.etat !== "rebours") return null;
-    if (ef.finMs <= maintenant) return { court: "", long: t("salon.room.attente.lecture"), resteMs: 0 };
+    // Compte local fini, le serveur n'a pas encore effacé (un lecteur attendu n'a pas lu) : on le
+    // dit à l'écran, chez tous (CONV-12, spec v3 §5), au lieu de laisser le minuteur disparaître.
+    if (ef.finMs <= maintenant) return { court: t("salon.room.attente.lecture"), long: t("salon.room.attente.lecture"), resteMs: 0 };
     const d = formatDuration((ef.finMs - maintenant) / 1000, lang);
     return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs: ef.finMs - maintenant };
   }
@@ -639,17 +719,19 @@
       },
     };
   }
-  function cite(b: Bulle): { nom: string; texte: string } | null {
+  /** Citation d'une réponse ; `cle` : le message cité est encore dans le fil (citation cliquable). */
+  function cite(b: Bulle): { nom: string; texte: string; cle?: string } | null {
     if (!b.cite) return null;
     const o = conv.bulle(b.cite);
     if (!o || o.retire) return { nom: "", texte: t("salon.room.quote.gone") };
-    return { nom: nomDe(o), texte: o.texte };
+    return { nom: nomDe(o), texte: o.texte, cle: o.cle };
   }
   function ligne(e: Extract<Element, { k: "sys" }>): string {
     if (e.quoi === "pseudo") return t("salon.room.sys.pseudo", { avant: e.avant, apres: e.apres });
     if (e.quoi === "createur") return t("salon.room.sys.createur");
     if (e.quoi === "fermeture") return t("salon.fin.alerte", { n: e.minutes });
     if (e.quoi === "regle") return t("salon.room.sys.regle", { nom: nomDe(e), regle: t(`salon.regle.${e.regle as 1 | 2 | 3}`) });
+    if (e.quoi === "nom") return t("salon.room.sys.nom", { nom: nomDe(e), titre: e.nom });
     return t(`salon.room.sys.${e.quoi}`, { nom: nomDe(e) });
   }
   const attente = $derived(vue.attenteDepuis === null ? "" : maintenant - vue.attenteDepuis > 30_000 ? t("salon.room.wait.long") : maintenant - vue.attenteDepuis > 2_000 ? t("salon.room.wait.short") : "");
@@ -688,9 +770,80 @@
     if (emojis) {
       emojis = false;
       saisie?.focus();
-    } else if (menu !== null) menu = null;
-    else if (selection) finSelection();
+    } else if (reactionPlus !== null) {
+      reactionPlus = null;
+      rendreFocus(menu);
+    } else if (menu !== null) {
+      // TRANS-13 : le focus revient au « ⋮ » qui a ouvert le menu (jamais perdu sur la page).
+      const c = menu;
+      menu = null;
+      rendreFocus(c);
+    } else if (selection) finSelection();
   }
+  /** Focus rendu au « ⋮ » d'un message (menu fermé), s'il est encore là. */
+  function rendreFocus(cle: string | null): void {
+    if (cle === null) return;
+    void tick().then(() => document.querySelector<HTMLButtonElement>(`[id="m-${cle}"] [data-plus]`)?.focus());
+  }
+
+  // --- Fil au clavier (CONV-15) : un seul arrêt de tabulation pour les « ⋮ » des messages ;
+  // flèches haut et bas d'un message à l'autre, Début et Fin, Entrée (ou la touche Menu) ouvre
+  // les actions. Par défaut, le dernier message.
+  let actif = $state<string | null>(null);
+  const plusDuFil = (): HTMLButtonElement[] => [...(listeFil?.querySelectorAll<HTMLButtonElement>("[data-plus]") ?? [])];
+  const actifReel = $derived.by(() => {
+    const cles = rangsFil.flatMap((r) => (r.k === "msg" ? [r.e] : r.k === "album" ? r.items : [])).filter((b) => !b.retire && b.id !== null).map((b) => b.cle);
+    return actif !== null && cles.includes(actif) ? actif : (cles.at(-1) ?? null);
+  });
+  function naviguer(ev: KeyboardEvent, b: Bulle): void {
+    const l = plusDuFil();
+    const i = l.findIndex((x) => x === ev.currentTarget);
+    let j = -1;
+    if (ev.key === "ArrowUp") j = i - 1;
+    else if (ev.key === "ArrowDown") j = i + 1;
+    else if (ev.key === "Home") j = 0;
+    else if (ev.key === "End") j = l.length - 1;
+    else if (ev.key === "ContextMenu") {
+      ev.preventDefault();
+      menu = b.cle;
+      return;
+    } else return;
+    ev.preventDefault();
+    const cible = l[Math.max(0, Math.min(l.length - 1, j))];
+    if (!cible) return;
+    actif = cible.closest<HTMLElement>("li[id^='m-']")?.id.slice(2) ?? actif;
+    menu = null;
+    cible.focus();
+    cible.closest("li")?.scrollIntoView({ block: "nearest" });
+  }
+  /** Nom du « ⋮ » : auteur, heure et début du message (CONV-15). */
+  function nomActions(b: Bulle): string {
+    const brut = b.piece ? nomPiece(b) : b.texte;
+    const extrait = [...brut.replace(/\s+/g, " ").trim()].slice(0, 40).join("") + ([...brut].length > 40 ? "…" : "");
+    const heure = formatClock(b.heureMs, lang);
+    return b.moi ? t("salon.room.actions.moi", { heure, extrait }) : t("salon.room.actions.de", { nom: nomDe(b), heure, extrait });
+  }
+
+  // --- Réagir avec n'importe quel émoji (CONV-9) : « + » ouvre le sélecteur dans le menu. ---
+  let reactionPlus = $state<string | null>(null);
+  /** Réaction déjà choisie par nous sur ce message (une par personne), surlignée dans la barre. */
+  function maReaction(b: Bulle): string | null {
+    return b.reactions.find((r) => r.sieges.includes(conv.moi))?.emoji ?? null;
+  }
+
+  // --- Citation cliquable (CONV-14) : mène au message cité, surligné 1 s. ---
+  let eclaire = $state<string | null>(null);
+  let eclaireFin: ReturnType<typeof setTimeout> | undefined;
+  function allerA(cle: string): void {
+    const el = document.getElementById(`m-${cle}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    clearTimeout(eclaireFin);
+    eclaire = cle;
+    eclaireFin = setTimeout(() => (eclaire = null), 1200);
+    el.querySelector<HTMLButtonElement>("[data-plus]")?.focus({ preventScroll: true });
+  }
+  $effect(() => () => clearTimeout(eclaireFin));
 </script>
 
 <svelte:window onkeydown={echappe} />
@@ -699,7 +852,9 @@
 {#snippet message(e: Bulle, premier: boolean, dernier: boolean, album: boolean)}
   {@const dc = decompte(e)}
   {@const media = !e.retire && e.piece !== null && (e.piece.sorte === "image" || e.piece.sorte === "video")}
-  <li class={["msg", { moi: e.moi, premier, dernier, album, choisi: selection && choix.has(e.cle) }, `c${conv.couleurDe(e)}`]} id="m-{e.cle}" data-id={e.id ?? undefined} use:surveiller={e} use:appuiLong={e} out:dissoudre>
+  <!-- Mention de notre pseudonyme (décision n° 25) : bulle mise en évidence chez nous seulement. -->
+  {@const mentionne = !e.moi && conv.mentionneMoi(e)}
+  <li class={["msg", { moi: e.moi, premier, dernier, album, choisi: selection && choix.has(e.cle), eclaire: eclaire === e.cle }, `c${conv.couleurDe(e)}`]} id="m-{e.cle}"data-id={e.id ?? undefined} use:surveiller={e} use:appuiLong={e} out:dissoudre>
     {#if !e.moi && !album}
       <!-- Photo de l'auteur : sur le premier message de la série seulement (décorative, le nom est dans la bulle). -->
       <span class="gout" aria-hidden="true">{#if premier}<Avatar siege={e.siege} nom={nomDe(e)} taille={32} photo={!e.fige} />{/if}</span>
@@ -709,22 +864,28 @@
         {#if selection && selectionnable(e)}
           <input type="checkbox" class="sel" id="sel-{e.cle}" checked={choix.has(e.cle)} aria-label={t("salon.files.choisir", { nom: nomPiece(e) })} onchange={() => basculer(e.cle)} />
         {/if}
-        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs <= FIN_DE_VIE_MS }]}>
+        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs > 0 && dc.resteMs <= FIN_DE_VIE_MS, mentionne }]}>
           {#if !e.moi && premier && !album}
             <!-- Haut de la bulle : l'auteur seul (5 décembre : le temps avant effacement est passé
                  dans la ligne de l'heure, comme la vitrine et les messageries ; une ligne de moins). -->
             <div class="haut-bulle"><span class="auteur">{nomDe(e)}</span></div>
           {/if}
+          <!-- TRANS-14 : nos messages ont aussi un auteur pour les lecteurs d'écran. -->
+          {#if e.moi}<span class="sr-only">{t("salon.room.vous")}</span>{/if}
+          {#if mentionne}<span class="sr-only">{t("salon.room.mention")}</span>{/if}
           {#if e.retire}
             <p class="retire">{t("salon.room.retracted")}</p>
           {:else}
             {@const q = cite(e)}
-            {#if q}<blockquote class="cite"><span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></blockquote>{/if}
+            {#if q?.cle}
+              <!-- CONV-14 : la citation mène au message cité (surligné un instant). -->
+              <button type="button" class="cite" onclick={() => allerA(q.cle!)}><span class="sr-only">{t("salon.room.quote.voir")}</span><span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></button>
+            {:else if q}<blockquote class="cite"><span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></blockquote>{/if}
             {#if e.piece}
               <Piece b={e} />
             {:else}
               <p class="texte"><bdi
-                  >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else}{m.t}{/if}{/each}</bdi
+                  >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else if m.mention}{@const s = conv.siegeMentionne(m.t.slice(1))}<span class={["mention", { moi: s === conv.moi }]}>{m.t}</span>{:else}{m.t}{/if}{/each}</bdi
                 ></p>
             {/if}
           {/if}
@@ -732,7 +893,7 @@
             {#if e.echec === "trop_grand" && !e.piece && e.texte}<Button variant="secondary" dense onpress={() => enFichier(e.texte)}>{t("salon.room.toolong.txt")}</Button>{/if}{/if}
           <!-- Bas de la bulle, à droite : « modifié », heure, puis accusés (nos messages). -->
           <p class="meta">
-            {#if dc}<span class="minuteur" data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" />{#if dc.court}<span aria-hidden="true">{dc.court}</span>{/if}<span class="sr-only">{dc.long}</span></span><span class="sep-m" aria-hidden="true">·</span>{/if}
+            {#if dc}<span class={["minuteur", { attente: dc.resteMs === 0 }]} data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{dc.court}</span><span class="sr-only">{dc.long}</span></span><span class="sep-m" aria-hidden="true">·</span>{/if}
             {#if e.modifie && !e.retire}<span class="modifie">{t("salon.room.edited")}</span>{/if}
             <time>{formatClock(e.heureMs, lang)}</time>
             {#if e.moi}
@@ -753,7 +914,22 @@
         </div>
         {#if !e.retire && e.id}
           <!-- « ⋮ » : côté extérieur de la bulle (à droite d'un message reçu, à gauche d'un des nôtres, collés au bord droit). -->
-          <button type="button" class="plus" data-plus aria-label={t("salon.room.actions")} aria-expanded={menu === e.cle} onclick={() => (menu = menu === e.cle ? null : e.cle)}><EllipsisVertical size={18} aria-hidden="true" /></button>
+          <!-- CONV-15 : un seul arrêt de tabulation pour tout le fil (flèches haut et bas). -->
+          <button
+            type="button"
+            class="plus"
+            data-plus
+            tabindex={actifReel === e.cle ? 0 : -1}
+            aria-label={nomActions(e)}
+            aria-expanded={menu === e.cle}
+            onfocus={() => (actif = e.cle)}
+            onkeydown={(ev) => naviguer(ev, e)}
+            onclick={() => {
+              actif = e.cle;
+              reactionPlus = null;
+              menu = menu === e.cle ? null : e.cle;
+            }}><EllipsisVertical size={18} aria-hidden="true" /></button
+          >
         {/if}
       </div>
       {#if e.reactions.length > 0}
@@ -764,10 +940,25 @@
         </ul>
       {/if}
       {#if !e.retire && e.id && menu === e.cle}
+        {@const mienne = maReaction(e)}
         <div class="actions-msg" role="group" aria-label={t("salon.room.actions")} data-menu-msg>
           <div class="rapides">
-            {#each QUICK as q (q)}<button type="button" aria-label="{t('salon.room.react')} {q}" onclick={() => reagir(e, q)}>{q}</button>{/each}
+            <!-- Une réaction par personne : celle déjà choisie est surlignée (la toucher la retire). -->
+            {#each QUICK as q (q)}<button type="button" class={{ mien: mienne === q }} aria-pressed={mienne === q} aria-label="{t('salon.room.react')} {q}" onclick={() => reagir(e, q)}>{q}</button>{/each}
+            {#if mienne !== null && !QUICK.includes(mienne)}<button type="button" class="mien" aria-pressed="true" aria-label="{t('salon.room.react')} {mienne}" onclick={() => reagir(e, mienne)}>{mienne}</button>{/if}
+            <!-- CONV-9 : « + » ouvre le sélecteur d'émojis complet. -->
+            <button type="button" class="ajout" aria-label={t("salon.room.react.plus")} aria-expanded={reactionPlus === e.cle} onclick={() => (reactionPlus = reactionPlus === e.cle ? null : e.cle)}><Plus size={16} aria-hidden="true" /></button>
           </div>
+          {#if reactionPlus === e.cle}
+            <Emojis
+              titre={t("salon.room.react.plus")}
+              onpick={(x) => reagir(e, x)}
+              onclose={() => {
+                reactionPlus = null;
+                rendreFocus(e.cle);
+              }}
+            />
+          {/if}
           <div class="acts">
             <Button variant="ghost" dense onpress={() => repondre(e)}>{#snippet icon()}<Reply size={16} />{/snippet}{t("salon.room.reply")}</Button>
             {#if selectionnable(e)}<Button variant="ghost" dense onpress={() => selectionner(e)}>{#snippet icon()}<Check size={16} />{/snippet}{t("salon.sel.choisir")}</Button>{/if}
@@ -789,6 +980,9 @@
 <div bind:this={salon} class={["salon", { replie: !colonne, seul: autres.length === 0 }]} data-salon>
   <header class="tete">
     <div class="ident">
+      <!-- Ordinateur (CONV-11) : le salon prend toute la fenêtre, la barre du site est cachée ;
+           le logo ramène à l'accueil (vrai chargement de page : la garde de sortie prévient). -->
+      <a class="accueil" href={import.meta.env.BASE_URL} aria-label={t("salon.room.accueil")} title={t("salon.room.accueil")} data-salon-accueil><Logo variant="mark" /></a>
       <!-- Photos des autres dans l'en-tête : seulement quand la colonne des participants n'est
            pas à l'écran (téléphone, fenêtre étroite) ; sinon elles y seraient deux fois
            (demande du propriétaire, 1er décembre). -->
@@ -801,8 +995,13 @@
         <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; crayon pour le créateur seul. -->
         <NomSalon />
         <p class="etat">
-          <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
-          {#if silencieux}<span class="muet" title={t("salon.son.coupe")}><BellOff size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.son.coupe")}</span></span><span class="sep" aria-hidden="true">·</span>{/if}
+          {#if connecte}
+            <span>{t("salon.room.online", { n: enLigne })}</span><span class="sep" aria-hidden="true">·</span><span class="libres">{t("salon.room.free", { n: libres })}</span><span class="sep libres" aria-hidden="true">·</span>
+          {:else}
+            <span class="hors" data-hors-ligne>{t(vue.connexion === "coupe" ? "salon.room.horsligne" : "salon.room.connexion")}</span><span class="sep" aria-hidden="true">·</span>
+          {/if}
+          <!-- Son coupé (CONV-8) : jusqu'à quand, et un toucher le réactive. -->
+          {#if silencieux}<button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button><span class="sep" aria-hidden="true">·</span>{/if}
           <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
         </p>
       </div>
@@ -821,6 +1020,8 @@
       {/if}
       <!-- Dans .salon : les couleurs des participants (--p0…) y sont définies. -->
       <ChoixAppel bind:open={choixAppel} sieges={enLigneAutres} onchoix={(pour) => void S.lancerAppel(videoAppel, pour)} />
+      <!-- Ordinateur : la cloche dans l'en-tête (spec v3 §14.4) ; téléphone : dans « ⋮ ». -->
+      <button type="button" class="ic cloche" aria-label={silencieux ? t("salon.son.reactiver") : t("salon.son.silence")} title={silencieux ? texteSilence : t("salon.son.silence")} aria-haspopup={silencieux ? undefined : "dialog"} onclick={() => (silencieux ? S.silencieux(null) : (choixSilence = true))} data-salon-cloche>{#if silencieux}<BellOff size={20} aria-hidden="true" />{:else}<Bell size={20} aria-hidden="true" />{/if}</button>
       <!-- Grand écran : la colonne des participants se replie. -->
       <button type="button" class="ic bascule" aria-label={t("salon.room.presents.afficher")} aria-expanded={colonne} aria-controls="salon-presents" onclick={() => (colonne = !colonne)}><Users size={20} aria-hidden="true" /></button>
       <!-- Options du salon (« ⋮ », 5 décembre) : notifications, fichiers, paramètres (participants,
@@ -853,13 +1054,13 @@
       <ul class="presents" aria-label={t("salon.room.presents")} data-presents>
         {#each autres as m (m.s)}
           <li class={[`c${m.couleur}`, { hors: !m.enLigne }]}>
-            <Avatar siege={m.s} nom={m.nom} taille={32} enLigne={m.enLigne} />
-            <span class="pq"><bdi class="pn">{m.nom}</bdi><span class="pv">{texteVu(conv.presence.get(m.s), maintenant, lang)}</span></span>
+            <Avatar siege={m.s} nom={m.nom} taille={32} enLigne={connecte ? m.enLigne : null} />
+            <span class="pq"><bdi class="pn">{m.nom}</bdi>{#if connecte}<span class="pv">{texteVu(conv.presence.get(m.s), maintenant, lang)}</span>{/if}</span>
           </li>
         {/each}
         <li class={`c${conv.couleur(conv.moi)}`} data-present-moi>
-          <Avatar siege={conv.moi} nom={nom(conv.moi)} taille={32} enLigne={true} />
-          <span class="pq"><span class="pn">{majuscule(t("salon.room.you"))}</span><span class="pv">{t("salon.room.seen.online")}</span></span>
+          <Avatar siege={conv.moi} nom={nom(conv.moi)} taille={32} enLigne={connecte ? true : null} />
+          <span class="pq"><span class="pn">{majuscule(t("salon.room.you"))}</span><span class="pv">{connecte ? t("salon.room.seen.online") : t("salon.room.horsligne")}</span></span>
         </li>
       </ul>
     {:else}
@@ -873,16 +1074,6 @@
       {#if vue.appels}<Appel />{/if}
       {#if vue.connexion === "coupe"}<p class="bandeau" role="status">{t("salon.room.reconnect")}</p>{/if}
       {#if !vue.dansLeGroupe && !vue.createur}<p class="bandeau" role="status">{t("salon.room.waitgroup")}</p>{/if}
-      {#if choixSilence && !silencieux}
-        <div class="silence" role="group" aria-label={t("salon.son.silence")}>
-          {#each [["toujours", "salon.son.toujours"], [1, "salon.son.1h"], [8, "salon.son.8h"]] as const as [c, cle] (c)}
-            <Button variant="secondary" dense onpress={() => {
-                S.silencieux(c);
-                choixSilence = false;
-              }}>{t(cle)}</Button>
-          {/each}
-        </div>
-      {/if}
       {#each fantomes as f (f.siege)}<p class="bandeau alerte" role="alert">{t("salon.room.fantome", { nom: f.pseudo ?? t("salon.room.participant", { n: f.numero }) })}</p>{/each}
       {#if selection}
         <div class="barre-sel" role="group" aria-label={t("salon.sel.titre")}>
@@ -925,19 +1116,19 @@
             {/if}
           {/each}
         </ol>
-      </div>
-      <!-- « Noé écrit… » : en bas à gauche du fil, juste au-dessus de la saisie, dans l'espace
-           réservé sous le dernier message (rien ne bouge quand il apparaît). À plusieurs, une
-           seule ligne : « Noé, Inès sont en train d'écrire… » (trois noms au plus, puis « et
-           N autres »). Demandes du propriétaire, 1er décembre ; avant : dans l'en-tête. -->
-      <div class="ecrivent" aria-live="polite" data-ecrivent>
-        {#if ecrivent.length === 1}
-          <p>{t("salon.room.typing.un", { nom: nom(ecrivent[0]!) })}</p>
-        {:else if ecrivent.length > 1 && ecrivent.length <= 3}
-          <p>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</p>
-        {:else if ecrivent.length > 3}
-          <p>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</p>
-        {/if}
+        <!-- « Noé écrit… » : sous le dernier message, DANS le fil (CONV-10 : il ne recouvre plus
+             la dernière bulle), sur une place réservée (rien ne bouge quand il apparaît). À
+             plusieurs, une seule ligne : « Noé, Inès sont en train d'écrire… » (trois noms au
+             plus, puis « et N autres »). -->
+        <div class="ecrivent" aria-live="polite" data-ecrivent>
+          {#if ecrivent.length === 1}
+            <p>{t("salon.room.typing.un", { nom: nom(ecrivent[0]!) })}</p>
+          {:else if ecrivent.length > 1 && ecrivent.length <= 3}
+            <p>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</p>
+          {:else if ecrivent.length > 3}
+            <p>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</p>
+          {/if}
+        </div>
       </div>
       {#if nonLus > 0 && !enBas}
         <button type="button" class="bas" aria-label={`${t("salon.room.unread", { n: nonLus })} · ${t("salon.room.down")}`} onclick={() => aller(true)}><ArrowDown size={16} strokeWidth={2} aria-hidden="true" /><span>{t("salon.room.unread", { n: nonLus })}</span></button>
@@ -995,6 +1186,18 @@
         </div>
       {/if}
       {#if emojis}<Emojis onpick={(x) => ((texte += x), saisie?.focus())} onclose={() => ((emojis = false), saisie?.focus())} />{/if}
+      {#if toast}<p class={["toast", { err: toast.erreur }]} aria-hidden="true" data-toast>{toast.texte}</p>{/if}
+      {#if proposes.length > 0}
+        <!-- Suggestions à « @ » (décision n° 25) : flèches, Entrée ou Tab, Échap ; ou un toucher. -->
+        <ul class="mentions" id="salon-mentions" role="listbox" aria-label={t("salon.room.mentions")} data-mentions>
+          {#each proposes as p, i (p.siege)}
+            <li id="salon-mention-{p.siege}" role="option" aria-selected={i === mentionActive} class={[`c${conv.couleur(p.siege)}`, { actif: i === mentionActive }]} onpointerdown={(ev) => (ev.preventDefault(), choisirMention(p.pseudo))}>
+              <Avatar siege={p.siege} nom={p.pseudo} taille={24} /><bdi>{p.pseudo}</bdi>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if compteur}<p class={["compteur", { trop: compteur.trop }]} aria-live="polite" data-compteur>{compteur.trop ? t("salon.room.compteur.trop") : t("salon.room.compteur", { n: compteur.reste })}</p>{/if}
       <!-- Saisie : pièce jointe, champ arrondi qui grandit (émojis au bout), puis le bouton rond :
            « Envoyer » dès qu'il y a du texte, « Message vocal » sinon (enregistré dans la ligne). -->
       <div class="ligne">
@@ -1013,7 +1216,12 @@
             autocapitalize="sentences"
             spellcheck={false}
             enterkeyhint={tactile ? "enter" : "send"}
+            aria-autocomplete="list"
+            aria-controls={proposes.length > 0 ? "salon-mentions" : undefined}
+            aria-activedescendant={proposes.length > 0 ? `salon-mention-${proposes[Math.min(mentionActive, proposes.length - 1)]!.siege}` : undefined}
             onkeydown={clavier}
+            onkeyup={(e) => e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End" ? noterCurseur() : undefined}
+            onclick={noterCurseur}
             oninput={frappe}
             onpaste={coller}
           ></textarea>
@@ -1058,6 +1266,21 @@
   {/if}
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers onvoir={voir} /></Sheet>
+<!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
+<Sheet bind:open={choixSilence} title={t("salon.son.silence")}>
+  <div class="silence" data-choix-silence>
+    <p class="note">{t("salon.son.mentions")}</p>
+    <div class="choix">
+      {#each [["toujours", "salon.son.toujours"], [1, "salon.son.1h"], [8, "salon.son.8h"]] as const as [c, cle] (c)}
+        <Button variant="secondary" onpress={() => {
+            S.silencieux(c);
+            choixSilence = false;
+          }}>{t(cle)}</Button>
+      {/each}
+      <Button variant="ghost" onpress={() => void (choixSilence = false)}>{t("salon.son.annuler")}</Button>
+    </div>
+  </div>
+</Sheet>
 
 <style>
   /* ---------- L'écran ---------- */
@@ -1075,10 +1298,16 @@
   :global(html.salon-app footer[data-foot]) {
     display: none;
   }
+  /* CONV-11 (campagne d'essais) : dans un salon, la barre du site n'est plus au-dessus de la
+     conversation (chacun de ses liens faisait quitter le salon) ; le logo de l'en-tête du salon
+     ramène à l'accueil. Cachée aussi aux lecteurs d'écran et au clavier. */
+  :global(html.salon-app header.top) {
+    visibility: hidden;
+  }
   .salon {
     position: fixed;
-    inset: var(--haut, 64px) 0 0 0;
-    z-index: 5;
+    inset: 0;
+    z-index: 30;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 288px;
     grid-template-rows: auto minmax(0, 1fr);
@@ -1102,6 +1331,7 @@
     --b-moi-meta: var(--bulle-moi-meta);
     --gout: 40px;
     --marge: clamp(16px, 3vw, 40px);
+    --ecrit-h: 30px;
   }
   .salon.replie {
     grid-template-columns: minmax(0, 1fr) 0;
@@ -1165,6 +1395,31 @@
     gap: var(--sp-3);
     min-width: 0;
   }
+  .accueil {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    color: var(--text);
+  }
+  .accueil :global(svg) {
+    width: 26px;
+    height: auto;
+  }
+  .accueil:hover {
+    background: rgb(var(--fg-rgb) / 0.06);
+  }
+  .accueil:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  @media (max-width: 899px) {
+    .accueil {
+      display: none;
+    }
+  }
   /* Photos empilées des autres participants (la photo du salon : il n'a pas d'autre nom). */
   .pile {
     display: flex;
@@ -1205,12 +1460,10 @@
     color: var(--text-3);
   }
   .ecrivent {
-    position: absolute;
-    inset: auto auto var(--sp-2) max(var(--marge), calc((100% - 62rem) / 2));
-    z-index: 2;
     display: grid;
-    gap: 2px;
-    max-width: calc(100% - 2 * var(--marge));
+    box-sizing: border-box;
+    height: var(--ecrit-h);
+    padding: 0 max(var(--marge), calc((100% - 62rem) / 2)) 6px;
     pointer-events: none;
   }
   .ecrivent p {
@@ -1342,7 +1595,32 @@
   .muet {
     display: inline-flex;
     align-items: center;
-    color: var(--text-3);
+    gap: 3px;
+    min-height: 24px;
+    padding: 0 4px;
+    margin: -4px 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    cursor: pointer;
+  }
+  .muet:hover {
+    background: rgb(var(--fg-rgb) / 0.06);
+    color: var(--text);
+  }
+  .muet:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .hors {
+    color: var(--warn);
+  }
+  @media (max-width: 599px) {
+    .ic.cloche {
+      display: none;
+    }
   }
   .ic:focus-visible {
     outline: 2px solid var(--accent);
@@ -1580,15 +1858,15 @@
   .fil {
     list-style: none;
     margin: 0;
-    /* Bas : la place de la ligne « écrit… » (.ecrivent), posée sous le dernier message, jamais dessus. */
-    padding: var(--sp-3) var(--marge) 40px;
+    /* Bas : la ligne « écrit… » (.ecrivent) suit le fil, sur sa place réservée (CONV-10). */
+    padding: var(--sp-3) var(--marge) var(--sp-2);
     /* Grand écran : fil centré sur 62 rem au plus (lecture, comme une messagerie de bureau), au
        lieu de bulles collées aux deux bords d'un écran de 1920 px (5 décembre). */
     padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
     display: flex;
     flex-direction: column;
     /* Peu de messages : ils se posent en bas, contre la saisie, comme dans une messagerie. */
-    min-height: 100%;
+    min-height: calc(100% - var(--ecrit-h));
     justify-content: flex-end;
     box-sizing: border-box;
   }
@@ -1804,6 +2082,43 @@
   .qn {
     font-weight: 600;
   }
+  /* Citation cliquable (CONV-14) : même dessin que la citation, sans allure de bouton. */
+  button.cite {
+    display: -webkit-box;
+    width: 100%;
+    border: 0;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  button.cite:hover {
+    background: rgb(var(--fg-rgb) / 0.09);
+  }
+  button.cite:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .msg.eclaire .bulle {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Mentions (décision n° 25) : en gras ; la nôtre surlignée, et la bulle qui nous cite marquée. */
+  .mention {
+    font-weight: 650;
+    color: var(--pc-texte, inherit);
+  }
+  .mention.moi {
+    padding: 0 3px;
+    border-radius: 5px;
+    background: rgb(var(--accent-rgb) / 0.18);
+    color: var(--text);
+  }
+  .bulle.mentionne {
+    box-shadow:
+      inset 0 0 0 1px var(--hair),
+      inset 3px 0 0 var(--accent);
+  }
   .minuteur {
     display: inline-flex;
     align-items: center;
@@ -1994,6 +2309,15 @@
   .rapides button:hover {
     background: var(--surface-3);
   }
+  .rapides button.mien {
+    background: var(--reaction-mienne);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
+  }
+  .rapides .ajout {
+    display: inline-grid;
+    place-items: center;
+    color: var(--text-2);
+  }
   .acts {
     display: flex;
     flex-wrap: wrap;
@@ -2140,6 +2464,20 @@
   :global(html.kbd-open) .saisie {
     padding-bottom: 10px;
   }
+  /* Clavier virtuel ouvert (téléphone, MOBILE-8) : rangée des participants cachée, en-tête sur une
+     ligne, saisie limitée à 30 % de la partie visible : le message auquel on répond reste à l'écran. */
+  @media (max-width: 899px) {
+    :global(html.kbd-open) .salon .cote,
+    :global(html.kbd-open) .salon .etat {
+      display: none;
+    }
+    :global(html.kbd-open) .salon .tete {
+      padding-block: 4px;
+    }
+    :global(html.kbd-open) .salon textarea {
+      max-height: min(160px, calc(var(--vv-h, 100dvh) * 0.3));
+    }
+  }
   .ligne {
     position: relative; /* l'enregistreur vocal (Micro.svelte) recouvre la ligne */
     display: flex;
@@ -2207,10 +2545,13 @@
     box-shadow: inset 0 0 0 1.5px rgb(var(--accent-rgb) / 0.7);
   }
   textarea {
-    flex: 1;
+    flex: 1 1 0;
+    width: 100%;
     min-width: 0;
     min-height: 44px;
     max-height: 160px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     box-sizing: border-box;
     margin: 0;
     padding: 11px 4px 11px 16px;
@@ -2277,6 +2618,68 @@
     background: transparent;
     color: var(--text-2);
     cursor: pointer;
+  }
+  .compteur {
+    margin: 0;
+    justify-self: end;
+    color: var(--text-2);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .compteur.trop {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .toast {
+    justify-self: center;
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      var(--e-2);
+    color: var(--text);
+    font-size: var(--fs-small);
+  }
+  .toast.err {
+    color: var(--danger);
+  }
+  .mentions {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border-radius: 12px;
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      var(--e-2);
+    --p0: var(--pseudo-0);
+    --p1: var(--pseudo-1);
+    --p2: var(--pseudo-2);
+    --p3: var(--pseudo-3);
+    --p4: var(--pseudo-4);
+    --p5: var(--pseudo-5);
+    --p6: var(--pseudo-6);
+    --p7: var(--pseudo-7);
+    --p8: var(--pseudo-8);
+    --p9: var(--pseudo-9);
+  }
+  .mentions li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .mentions li.actif,
+  .mentions li:hover {
+    background: rgb(var(--fg-rgb) / 0.07);
   }
   .fin-proche {
     margin: 0;

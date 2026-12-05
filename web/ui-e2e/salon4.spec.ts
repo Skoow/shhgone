@@ -256,6 +256,16 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await pageB.setViewportSize({ width: 390, height: 844 });
     await saisie(pageB).fill("");
 
+    // MOBILE-1 (campagne d'essais du 6 décembre) : à 320 px, une adresse de 200 caractères sans
+    // espace ne pousse plus le bouton « Envoyer » hors de l'écran ni la page en largeur.
+    await pageB.setViewportSize({ width: 320, height: 700 });
+    await saisie(pageB).fill("https://exemple.test/" + "a".repeat(179));
+    const envoyerB = zone(pageB).getByRole("button", { name: "Envoyer", exact: true });
+    await expect(envoyerB).toBeInViewport({ ratio: 1 });
+    expect(await pageB.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await saisie(pageB).fill("");
+    await pageB.setViewportSize({ width: 390, height: 844 });
+
     // Paramètres du salon (ordinateur, téléphone).
     await option(page, "Paramètres du salon");
     await expect(page.getByRole("dialog", { name: "Paramètres du salon" })).toBeVisible();

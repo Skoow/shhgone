@@ -18,6 +18,8 @@
   let crayon: HTMLButtonElement | undefined = $state();
 
   const peutRenommer = $derived(vue.createur && vue.dansLeGroupe);
+  /** Points de code du nom tapé, espaces autour retirées (aide seulement : le moteur nettoie et tranche). */
+  const longueur = $derived([...brouillon.trim()].length);
 
   async function ouvrir() {
     brouillon = vue.nom ?? "";
@@ -49,10 +51,13 @@
 {#if edition}
   <form class="nom-ed" onsubmit={valider} data-salon-nom-form>
     <label class="sr" for="salon-nom">{t("salon.nom.label")}</label>
-    <!-- 40 points de code après nettoyage : le moteur tranche ; la limite du champ n'est qu'une aide. -->
-    <input id="salon-nom" bind:this={champ} bind:value={brouillon} maxlength="80" autocomplete="off" spellcheck="false" placeholder={t("salon.nom.exemple")} aria-invalid={erreur ? "true" : undefined} aria-describedby={erreur ? "salon-nom-err" : undefined} onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), void fermer())} />
+    <!-- 40 points de code après nettoyage : le moteur tranche. Le champ ne coupe plus rien en
+         silence (CONV-13 : 41 émojis étaient tronqués à 40 par maxlength, compté en UTF-16) ; un
+         compteur s'affiche près de la limite, et un nom trop long est refusé avec un message. -->
+    <input id="salon-nom" bind:this={champ} bind:value={brouillon} maxlength="400" autocomplete="off" spellcheck="false" placeholder={t("salon.nom.exemple")} aria-invalid={erreur ? "true" : undefined} aria-describedby={erreur ? "salon-nom-err" : undefined} onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), void fermer())} />
     <button type="submit" class="ic" aria-label={t("salon.nom.enregistrer")}><Check size={18} aria-hidden="true" /></button>
     <button type="button" class="ic" aria-label={t("salon.nom.annuler")} onclick={() => void fermer()}><X size={18} aria-hidden="true" /></button>
+    {#if longueur > 30}<span class={["compte", { trop: longueur > 40 }]} aria-live="polite" data-salon-nom-compte>{t("salon.nom.compteur", { n: longueur })}</span>{/if}
     {#if erreur}<p class="err" id="salon-nom-err" role="alert">{erreur}</p>{/if}
   </form>
 {:else}
@@ -140,6 +145,16 @@
     background: var(--surface-2);
     color: var(--text);
     cursor: pointer;
+  }
+  .compte {
+    flex: none;
+    color: var(--text-2);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .compte.trop {
+    color: var(--danger);
+    font-weight: 600;
   }
   .err {
     flex-basis: 100%;

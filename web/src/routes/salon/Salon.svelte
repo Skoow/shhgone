@@ -139,7 +139,8 @@
   <!-- Salon expiré ou détruit : « Conversation terminée », avec l'heure où cette page l'a
        vu finir ; autres fins (exclusion, place reprise, départ) : « Fin du salon ». -->
   {@const terminee = vue.fin === "expire" || vue.fin === "detruit" || vue.fin === "modere"}
-  <Termine titre={terminee ? t("salon.termine.titre") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise}>
+  <!-- Exclu (CONV-19) : le salon continue sans lui ; « Fin du salon » serait faux. -->
+  <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise}>
     {#if vue.reprise}<div class="actions"><Button onpress={() => reprendreLaMain()}>{t("salon.end.reprendre")}</Button></div>{/if}
     {#if vue.reprise && vue.detruireFin === "possible"}
       <div class="actions">
