@@ -2,9 +2,10 @@
   // « Lien prêt » (UI §9.5) : affiché seulement après la résolution de createShare. L'avertissement
   // « plus jamais affichés » en tête ; un « ticket » : le lien, une perforation, le mot de passe
   // (masqué à l'arrivée), chacun avec sa copie ; ordinateur : l'échéance et la gestion dans une
-  // colonne à droite (audit design, lot 2) ; puis « Partager » (feuille : envoyer vers une app, copier le lien et le mot
-  // de passe, QR code du lien et du mot de passe, D41-29) et « Copier le lien et le mot de
-  // passe » ; la gestion gardée d'office dans « Partages » (D42-30 : plus de lien de gestion
+  // colonne à droite (audit design, lot 2) ; puis « Copier le lien », « Copier le mot de passe »
+  // (deux boutons séparés : décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 19,
+  // remplace la copie groupée de D41-29) et « Partager » (feuille : envoyer le lien vers une app,
+  // copier le lien, QR code du lien seul) ; la gestion gardée d'office dans « Partages » (D42-30 : plus de lien de gestion
   // affiché, sauf si l'appareil ne peut rien garder) ; « Copier le lien de suppression » (D42-74,
   // amende D42-30 : bouton discret à part, jamais dans Partager ni dans la copie du lien, mis en
   // avant sans compte, la liste s'effaçant à la fermeture du navigateur) ; Supprimer ce partage ; « Nouveau partage », discret (rien
@@ -138,23 +139,30 @@
     );
   });
 
-  // ---------- Partager (D41-29) : lien et mot de passe ensemble ----------
-  // Une seule ouverture par défaut : même envoyés au même endroit, personne d'autre ne pourra
-  // voir le contenu ensuite, et le destinataire verrait qu'il a déjà été ouvert (spec D41-29).
+  // ---------- Partager : le lien seul, le mot de passe à part ----------
+  // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 19, remplace la copie
+  // groupée de D41-29) : plus jamais le lien et le mot de passe dans un même texte (copie,
+  // feuille de partage, QR code) ; deux boutons séparés, et le rappel de les envoyer par deux
+  // moyens différents.
   const canShare = canShareLink();
-  // Sans mot de passe : le lien seul (D42-28).
-  const both = (r: ReadyResult) => (r.password === null ? r.link : t("ready.share.text", { link: r.link, password: r.password }));
   let sheet = $state(false);
   let qrShown = $state(false);
   let copyNote = $state("");
   async function shareApp() {
-    if (result && (await shareText(both(result))) === "shared") copied("both");
+    if (result && (await shareText(result.link)) === "shared") copied("link");
   }
-  async function copyBoth() {
+  async function copyLink() {
     if (!result) return;
-    const r = await copyText(both(result));
-    if (r === "copied") copied("both");
-    copyNote = r === "copied" ? t(noPw ? "ready.share.copied.link" : "ready.share.copied") : t(noPw ? "ready.share.manual.link" : "ready.share.manual");
+    const r = await copyText(result.link);
+    if (r === "copied") copied("link");
+    copyNote = r === "copied" ? t("ready.share.copied.link") : t("ready.share.manual.link");
+    announce(copyNote);
+  }
+  async function copyPassword() {
+    if (!result || result.password === null) return;
+    const r = await copyText(result.password);
+    if (r === "copied") copied("password");
+    copyNote = r === "copied" ? t("ready.share.copied.pw") : t("ready.share.manual.pw");
     announce(copyNote);
   }
   // ---------- Lien de suppression (D42-74) ----------
@@ -268,17 +276,25 @@
               </div>
             {/if}
           </div>
-          <!-- « Copier le lien et le mot de passe » d'abord, puis « Partager » (28 novembre) ; plus de
-               phrase au-dessus : la mise en garde reste dans la confirmation de sortie. -->
+          <!-- « Copier le lien », « Copier le mot de passe » (deux boutons, campagne d'essais, n° 19),
+               puis « Partager » ; dessous, le rappel : mot de passe par un autre moyen, ou, sans mot
+               de passe, ce que le lien seul permet (spec §5.1 point 4, D42-28, ENVOI-7). -->
           <div class="send" data-fan>
-            <Button variant="primary" onpress={copyBoth}>
+            <Button variant="primary" onpress={copyLink}>
               {#snippet icon()}<Copy size={20} strokeWidth={1.75} />{/snippet}
-              {t(noPw ? "ready.share.link" : "ready.share.both")}
+              {t("ready.share.link")}
             </Button>
+            {#if result.password !== null}
+              <Button variant="secondary" onpress={copyPassword} data-copy-pw>
+                {#snippet icon()}<KeyRound size={20} strokeWidth={1.75} />{/snippet}
+                {t("ready.share.pw")}
+              </Button>
+            {/if}
             <Button variant="secondary" onpress={openSheet} aria-haspopup="dialog">
               {#snippet icon()}<Share2 size={20} strokeWidth={1.75} />{/snippet}
               {t("ready.share")}
             </Button>
+            <p class="note" data-ready-advice>{t(noPw ? "ready.nopw.warn" : "ready.pw.apart")}</p>
             {#if copyNote && !sheet}<p class="note" role="status">{copyNote}</p>{/if}
           </div>
 
@@ -370,7 +386,7 @@
     </div>
   </section>
 
-  <Sheet bind:open={sheet} title={t(noPw ? "ready.share.title.link" : "ready.share.title")}>
+  <Sheet bind:open={sheet} title={t("ready.share.title.link")}>
     <div class="choices">
       {#if canShare}
         <Button variant="secondary" onpress={shareApp}>
@@ -378,9 +394,9 @@
           {t("ready.share.app")}
         </Button>
       {/if}
-      <Button variant="secondary" onpress={copyBoth}>
+      <Button variant="secondary" onpress={copyLink}>
         {#snippet icon()}<Copy size={20} strokeWidth={1.75} />{/snippet}
-        {t(noPw ? "ready.share.link" : "ready.share.both")}
+        {t("ready.share.link")}
       </Button>
       <Button variant="secondary" aria-expanded={qrShown} onpress={() => void (qrShown = !qrShown)}>
         {#snippet icon()}<QrIcon size={20} strokeWidth={1.75} />{/snippet}

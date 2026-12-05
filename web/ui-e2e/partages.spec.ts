@@ -125,7 +125,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await shot(page, "mes-partages-vide", isMobile);
 
   const sent = await sendShare(page, shh.origin + "/send", { text: "Le code de la porte est 4471.", title: "Code de la porte", opens: 3, isMobile });
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Partages.");
+  await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage vit.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
   await sendShare(page, shh.origin + "/send", { text: "Deuxième note.", title: "Deuxième note", isMobile });
   page.once("dialog", (d) => void d.accept());

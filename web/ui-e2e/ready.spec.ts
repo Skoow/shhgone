@@ -76,9 +76,11 @@ test.describe("fr-FR", () => {
     await expect(newShare(page)).toHaveClass(/\bghost\b/);
     await expect(page.locator(".ready .done .btn.primary")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Supprimer ce partage" })).not.toHaveClass(/\bprimary\b/);
-    // Plus de phrase au-dessus des boutons ; « Copier le lien et le mot de passe » avant « Partager » (28 novembre).
+    // Plus de phrase au-dessus des boutons ; « Copier le lien », « Copier le mot de passe », puis
+    // « Partager » (campagne d'essais, n° 19 : plus de copie groupée).
     await expect(page.locator("[data-ready-works]")).toHaveCount(0);
-    await expect(page.locator(".send .btn").first()).toHaveText(/Copier le lien et le mot de passe/);
+    await expect(page.locator(".send .btn")).toHaveText([/Copier le lien/, /Copier le mot de passe/, /Partager/]);
+    await expect(page.getByRole("button", { name: "Copier le lien et le mot de passe" })).toHaveCount(0);
     // Rien de copié : aucune coche, avertissement à la fermeture armé.
     await expect(page.locator("[data-ready-copied]")).toHaveCount(0);
     expect(await armed(page)).toBe(true);
@@ -89,12 +91,13 @@ test.describe("fr-FR", () => {
     // D42-30 : gardé d'office dans « Partages » ; plus de lien de gestion affiché ni d'interrupteur.
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
     await expect(page.locator("[data-manage]")).toHaveCount(0);
-    await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Partages.");
+    // Campagne d'essais, n° 20.
+    await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage vit.");
     await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
     // Sans compte (D42-73, D42-74) : la liste s'efface à la fermeture du navigateur ; lien de suppression à part.
     await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste s'efface à la fermeture du navigateur");
-    // Plus d'avertissement « par un autre moyen ».
-    await expect(page.locator(".ready").getByText("autre moyen", { exact: false })).toHaveCount(0);
+    // Le rappel « par un autre moyen » revient sous les boutons (campagne d'essais, n° 19).
+    await expect(page.locator("[data-ready-advice]")).toContainText("Envoyez le mot de passe par un autre moyen que le lien");
 
     const link = await valueOf(page, linkCard(page));
     const password = await valueOf(page, pwCard(page));
@@ -119,16 +122,16 @@ test.describe("fr-FR", () => {
     await expect(pwCard(page).locator("[data-ready-copied]")).toBeVisible();
     expect(await armed(page)).toBe(false);
 
-    // Copier le lien et le mot de passe (D41-29) : une seule copie, deux lignes.
-    await page.getByRole("button", { name: "Copier le lien et le mot de passe" }).first().click();
-    expect(await clip(page)).toBe(`Lien\u202f: ${link}\nMot de passe\u202f: ${password}`);
-    // Partager : feuille à trois choix ; « Envoyer vers une app » → { text } avec les deux lignes.
+    // Deux boutons séparés (campagne d'essais, n° 19) : jamais le lien et le mot de passe ensemble.
+    await page.locator(".send").getByRole("button", { name: "Copier le mot de passe", exact: true }).click();
+    expect(await clip(page)).toBe(password);
+    await page.locator(".send").getByRole("button", { name: "Copier le lien", exact: true }).click();
+    expect(await clip(page)).toBe(link);
+    // Partager : feuille à trois choix ; « Envoyer vers une app » → { text } : le lien seul.
     await page.locator("main").getByRole("button", { name: "Partager", exact: true }).click(); // « Partager » de la barre du haut : un menu, hors de <main>
-    const sheet = page.getByRole("dialog", { name: "Partager le lien et le mot de passe" });
+    const sheet = page.getByRole("dialog", { name: "Partager le lien" });
     await sheet.getByRole("button", { name: "Envoyer vers une app" }).click();
-    expect(await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared)).toEqual([
-      { text: `Lien\u202f: ${link}\nMot de passe\u202f: ${password}` },
-    ]);
+    expect(await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared)).toEqual([{ text: link }]);
     // QR : le lien seul, jamais le mot de passe (point 17, 4 décembre) ; le lien et le mot de
     // passe sont écrits au-dessus, dans cet ordre.
     await sheet.getByRole("button", { name: "Afficher le QR code" }).click();
@@ -137,7 +140,7 @@ test.describe("fr-FR", () => {
     expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(link).d);
     await expect(sheet.locator("[data-qr-textes] dd")).toHaveText([link, password]);
     await expect(sheet.getByText("Le QR code ne contient que le lien. Le mot de passe se donne à part.")).toBeVisible();
-    await sheet.getByRole("button", { name: "Copier le lien et le mot de passe" }).click();
+    await sheet.getByRole("button", { name: "Copier le lien", exact: true }).click();
     await expect(page.locator("input[type=email]")).toHaveCount(0);
     expect(await axe(page)).toEqual([]);
     await capture(page, "ready-qr");
@@ -145,7 +148,7 @@ test.describe("fr-FR", () => {
 
     // Aucun « Vider le presse-papier » (clipboard-read=() : rien à vérifier) ; la copie reste.
     await expect(page.getByRole("button", { name: "Vider le presse-papier" })).toHaveCount(0);
-    expect(await clip(page)).toBe(`Lien\u202f: ${link}\nMot de passe\u202f: ${password}`);
+    expect(await clip(page)).toBe(link);
 
     // Tout est copié : « Nouveau partage » part sans confirmation ; composeur vide, plus aucun secret à l'écran.
     expect(await armed(page)).toBe(false);
@@ -210,7 +213,8 @@ test.describe("fr-FR", () => {
     // Tout copié : coches, aucune question par les menus ni par le Retour ensuite.
     answer = false;
     await toReady(page, context, shh.origin);
-    await page.locator("main").getByRole("button", { name: "Copier le lien et le mot de passe" }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le lien", exact: true }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le mot de passe", exact: true }).click();
     await expect(page.locator("[data-ready-copied]")).toHaveCount(2);
     expect(await armed(page)).toBe(false);
     await page.waitForTimeout(400);
@@ -361,9 +365,9 @@ test.describe("390 × 844", () => {
     expect(d!.y + d!.height).toBeLessThanOrEqual(b!.y);
     await capture(page, "ready-390-bottom");
     await page.locator("main").getByRole("button", { name: "Partager", exact: true }).click();
-    const sheet = page.getByRole("dialog", { name: "Partager le lien et le mot de passe" });
+    const sheet = page.getByRole("dialog", { name: "Partager le lien" });
     await sheet.getByRole("button", { name: "Afficher le QR code" }).click();
-    await expect(sheet.getByRole("img", { name: "QR code du lien et du mot de passe" })).toBeVisible();
+    await expect(sheet.getByRole("img", { name: "QR code du lien" })).toBeVisible();
     await page.waitForTimeout(500);
     await capture(page, "ready-qr-390");
   });

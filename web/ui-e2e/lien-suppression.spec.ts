@@ -46,8 +46,8 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   await expect(zone.locator("[data-deletion-note]")).toHaveText("Lien de suppression copié. Ne l'envoyez à personne.");
   const [suppression] = await copies(page);
   expect(suppression!.slice(suppression!.indexOf("#"))).toBe(sent.manage.slice(sent.manage.indexOf("#")));
-  // Distinct du lien à partager : « Copier le lien et le mot de passe » ne le contient jamais.
-  await page.locator(".ready .send").getByRole("button", { name: "Copier le lien et le mot de passe", exact: true }).click();
+  // Distinct du lien à partager : « Copier le lien » ne le contient jamais.
+  await page.locator(".ready .send").getByRole("button", { name: "Copier le lien", exact: true }).click();
   const partage = (await copies(page))[1]!;
   expect(partage).toContain(sent.link);
   expect(partage).not.toContain("#m");

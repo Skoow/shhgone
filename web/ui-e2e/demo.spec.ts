@@ -320,7 +320,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     // Le bandeau n'est plus qu'une ligne : l'avertissement est redit sous le lien.
     await expect(page.locator("[data-demo-note]")).toHaveText("Démo\u202f: ce lien ne marche que dans cet onglet. Rien n'est envoyé.");
     // Gestion gardée dans « Partages » (D42-30 ; en mémoire dans la démo) : plus de lien affiché.
-    await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce partage dans Partages");
+    await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages");
     await expect(page.locator("[data-manage]")).toHaveCount(0);
     expect(await storage(page)).toBe(0);
     await capture(page, "demo-ready");

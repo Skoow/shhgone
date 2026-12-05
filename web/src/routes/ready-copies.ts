@@ -9,7 +9,7 @@
 
 export type Copies = { readonly link: boolean; readonly password: boolean; readonly manage: boolean };
 
-/** `both` : « Copier le lien et le mot de passe » ou « Envoyer vers une app » réussis ; `manage` : gardé dans Mes partages, ou lien de gestion copié. */
+/** `both` : ancienne copie groupée, retirée de « Lien prêt » (campagne d'essais, n° 19), gardée pour la logique ; `manage` : gardé dans Mes partages, ou lien de gestion copié. */
 export type Copied = "link" | "password" | "both" | "manage";
 
 export const NOTHING_COPIED: Copies = { link: false, password: false, manage: false };

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // « Lien prêt » : les garde-fous (avertissement à la fermeture, confirmation de « Nouveau
 // partage », confirmation du Retour et des menus) ne servent qu'à ne pas perdre le lien et le
-// mot de passe avant de les avoir copiés. Ils tombent dès que les deux l'ont été (copie de chacun,
-// « Copier le lien et le mot de passe » ou « Envoyer vers une app » réussis) ; une copie refusée
-// ou un partage annulé ne comptent pas. Rien n'est stocké.
+// mot de passe avant de les avoir copiés. Ils tombent dès que les deux l'ont été (copie de chacun ;
+// « Envoyer vers une app » ne porte que le lien : plus de copie groupée, campagne d'essais, n° 19) ;
+// une copie refusée ou un partage annulé ne comptent pas. Rien n'est stocké.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { NOTHING_COPIED, confirmLeave, noteCopy, secured, warnOnUnload } from "./ready-copies";
@@ -128,8 +128,8 @@ describe("Lien prêt : copié ou non", () => {
     await show();
     expect(document.querySelector("[data-ready-works]")).toBeNull();
     const send = [...document.querySelectorAll(".send .btn")].map((b) => b.textContent!.trim());
-    expect(send[0]).toMatch(/^Copier le lien et le mot de passe/);
-    expect(send[1]).toMatch(/^Partager/);
+    expect(send).toEqual(["Copier le lien", "Copier le mot de passe", "Partager"]);
+    expect(document.querySelector("[data-ready-advice]")!.textContent).toContain("Envoyez le mot de passe par un autre moyen que le lien");
     expect(document.querySelector("[data-masked]")).not.toBeNull(); // mot de passe masqué à l'arrivée (l'œil l'affiche)
     expect(document.querySelector("[data-ready-left]")!.textContent).toMatch(/^\(dans \d+\u202f(h|min)\)$/);
     expect(armed()).toBe(true);
@@ -147,7 +147,9 @@ describe("Lien prêt : copié ou non", () => {
     expect(armed()).toBe(true);
     await click(newShare());
     expect(ondone).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien et le mot de passe. Ils ne pourront plus être affichés. Continuer ?");
+    // Campagne d'essais, n° 20 : le lien se retrouve dans Partages ; le mot de passe, jamais.
+    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché");
+    expect(document.body.textContent).toContain("le lien, retrouvez-le dans Partages tant que le partage vit.");
     await click(button(/^Continuer$/));
     expect(ondone).toHaveBeenCalledTimes(1);
     expect(armed()).toBe(false);
@@ -169,17 +171,20 @@ describe("Lien prêt : copié ou non", () => {
     expect(ondone).toHaveBeenCalledTimes(1);
   });
 
-  it("« Copier le lien et le mot de passe » : les deux d'un coup", async () => {
+  it("deux boutons séparés (campagne d'essais, n° 19) : « Copier le lien », puis « Copier le mot de passe », jamais ensemble", async () => {
     const onsecured = vi.fn();
     await show(props({ onsecured }));
-    await click(button(/^Copier le lien et le mot de passe$/, document.querySelector(".ready .send")!));
-    expect(copies).toEqual([`Lien : ${LINK}\nMot de passe : ${PW}`]);
+    expect(button(/^Copier le lien et le mot de passe$/)).toBeUndefined();
+    await click(button(/^Copier le lien$/, document.querySelector(".ready .send")!));
+    expect(onsecured).not.toHaveBeenCalled();
+    await click(button(/^Copier le mot de passe$/, document.querySelector(".ready .send")!));
+    expect(copies).toEqual([LINK, PW]);
     expect(marks()).toEqual(["lien", "mdp"]);
     expect(armed()).toBe(false);
     expect(onsecured).toHaveBeenCalledTimes(1);
   });
 
-  it("« Envoyer vers une app » : annulé ne compte pas ; réussi vaut pour les deux", async () => {
+  it("« Envoyer vers une app » : le lien seul ; annulé ne compte pas ; réussi vaut pour le lien", async () => {
     await show();
     await click(button(/^Partager$/, document.querySelector(".ready .send")!));
     shared = "cancelled";
@@ -188,8 +193,9 @@ describe("Lien prêt : copié ou non", () => {
     expect(armed()).toBe(true);
     shared = "shared";
     await click(button(/^Envoyer vers une app$/));
-    expect(marks()).toEqual(["lien", "mdp"]);
-    expect(armed()).toBe(false);
+    expect(natifs).toEqual([LINK, LINK]);
+    expect(marks()).toEqual(["lien"]);
+    expect(armed()).toBe(true);
   });
 
   it("presse-papier refusé (copie à la main) : rien ne compte, on ne peut pas la constater", async () => {
@@ -197,7 +203,8 @@ describe("Lien prêt : copié ou non", () => {
     await show();
     await click(copyIn("lien"));
     await click(copyIn("mdp"));
-    await click(button(/^Copier le lien et le mot de passe$/, document.querySelector(".ready .send")!));
+    await click(button(/^Copier le lien$/, document.querySelector(".ready .send")!));
+    await click(button(/^Copier le mot de passe$/, document.querySelector(".ready .send")!));
     expect(marks()).toEqual([]);
     expect(armed()).toBe(true);
   });
@@ -215,12 +222,12 @@ describe("Lien prêt : copié ou non", () => {
 // D42-30 : le partage est gardé d'office dans « Partages » ; plus de lien de gestion affiché.
 describe("Lien prêt : Partages", () => {
   const MANAGE = "https://x.example/s#m" + "m".repeat(43);
-  it("gardé : « Retrouvez ce partage dans Partages », lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
+  it("gardé : « Retrouvez le lien dans Partages tant que le partage vit » (campagne d'essais, n° 20), lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
     await show(props({ result: { link: LINK, manage: MANAGE, expiresInS: 3600, password: PW, title: "Devis" }, maxOpens: 2, itemsCount: 3, sizeBytes: 4096 }));
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez ce partage dans Partages.");
+    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage vit.");
     expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
     // Sans compte : la liste s'efface à la fermeture du navigateur (D42-73) ; rien dans IndexedDB.
     expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste s'efface à la fermeture du navigateur.");
@@ -241,7 +248,8 @@ describe("Lien prêt : Partages", () => {
     await show(props({ ondone, onsecured }));
     const m = document.querySelector("[data-manage]")!;
     expect(m.textContent).toContain("Ce navigateur ne peut rien garder");
-    await click(button(/^Copier le lien et le mot de passe$/, document.querySelector(".ready .send")!));
+    await click(button(/^Copier le lien$/, document.querySelector(".ready .send")!));
+    await click(button(/^Copier le mot de passe$/, document.querySelector(".ready .send")!));
     expect(armed()).toBe(true);
     expect(onsecured).not.toHaveBeenCalled();
     await click(newShare());
@@ -296,7 +304,7 @@ describe("Lien prêt : lien de suppression", () => {
     expect(copies).toEqual([MANAGE]);
     expect(zone.querySelector("[data-deletion-note]")!.textContent).toBe("Lien de suppression copié. Ne l'envoyez à personne.");
     // Pas dans le même bouton que le lien à partager, ni dans la feuille Partager (aperçu natif compris).
-    await click(button(/^Copier le lien et le mot de passe$/, document.querySelector(".ready .send")!));
+    await click(button(/^Copier le lien$/, document.querySelector(".ready .send")!));
     await click(button(/^Partager$/, document.querySelector(".ready .send")!));
     await click(button(/^Envoyer vers une app/));
     expect(copies.slice(1).join(" ")).not.toContain("#m");
