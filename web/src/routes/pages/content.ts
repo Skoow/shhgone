@@ -23,6 +23,7 @@ import { BUILD_ID, VERSION } from "../../app/build";
 import { APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PARTAGE_MIN, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_MAX_HOURS, SALONS } from "../../limits";
 import { formatBytes, type Lang } from "../../i18n/format";
 import { SOURCE_URL } from "./depot";
+import { CREATION_SANS_BOURRAGE } from "../../engine/pure";
 
 export type InfoName = "securite" | "confidentialite" | "conditions" | "mentions" | "signaler" | "contact";
 /** Partie d'une section, sous un titre de niveau 3 (section « Vérifier cette version » de la page Sécurité). */
@@ -305,7 +306,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
     blocks: [
       {
         id: "chiffrement",
-        h: "Fermé à clé sur votre appareil",
+        h: "Chiffré sur votre appareil",
         p: [
           "Vos fichiers et vos textes sont chiffrés dans votre navigateur, avant de partir. Ce qui arrive sur notre serveur est illisible sans la clé, pour nous comme pour n'importe qui d'autre.",
           "Le mot de passe, facultatif et désactivé par défaut, est volontairement lent à vérifier quand vous l'activez : essayer des mots de passe au hasard coûte très cher à qui voudrait le deviner.",
@@ -327,9 +328,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Ce que voit notre serveur",
         list: [
           "Des données chiffrées, et leur taille à 64 Kio près. Jamais la clé ni le mot de passe.",
-          "Votre adresse IP pendant la connexion, comme pour tout site web. Elle n'est écrite nulle part.",
-          "La taille d'un partage (à 64 Kio près), l'heure des envois et des ouvertures, et quels morceaux chiffrés sont lus.",
-          "Aucune date de création n'est gardée ; les heures de fin sont arrondies au quart d'heure.",
+          "Votre adresse IP pendant la connexion, comme pour tout site web. Notre serveur ne l'écrit nulle part.",
+          "L'heure des envois et des ouvertures, et quels morceaux chiffrés sont lus.",
+          "Aucune date de création n'est écrite. Mais l'échéance (arrondie au quart d'heure) et la durée choisie sont gardées : l'heure de l'envoi s'en déduit, au quart d'heure près.",
         ],
       },
       {
@@ -349,7 +350,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Garantir que la mémoire de l'appareil est vidée : nous l'effaçons du mieux possible. Pour qu'un rechargement ne coûte pas une ouverture, le lien et un code d'ouverture restent dans le stockage de cet onglet le temps de l'ouverture (jamais le mot de passe ni le contenu ; sans mot de passe, ce lien suffit à rouvrir le partage).",
           "Tout effacer dans les fichiers. Photos, PDF et documents bureautiques perdent leurs informations cachées (lieu, appareil, auteur, dates), comme les vidéos et les sons, si vous les nettoyez avant l'envoi (un geste, sur votre appareil ; sans lui, le fichier part tel quel). Les archives et les formats non pris en charge partent tels quels : leur ligne le dit. Ce qui se voit dans l'image ou se lit dans le document reste : la vignette d'aperçu d'une photo est gardée (elle peut montrer la photo d'avant un recadrage ou une retouche), un PDF ne perd que ses propriétés de document (ses pages, leurs miniatures et ses images restent telles quelles), les commentaires d'un document gardent leurs auteurs, et un PDF modifié plusieurs fois peut garder d'anciens passages.",
           "Protéger « Partages » de quelqu'un qui utilise votre appareil déverrouillé : la liste est chiffrée, mais sa clé est sur le même appareil. Elle donne les liens de gestion (suivre, supprimer) et les noms de vos partages, et avec un compte les liens des partages que vous avez reçus (sans mot de passe, un tel lien suffit à ouvrir le partage), jamais leur contenu. Verrouillez votre appareil, ou retirez les entrées. Avec un compte, le code d'accès (dans Paramètres) peut aussi protéger la page « Partages » : elle ne s'affiche plus sans le code ; c'est un masque à l'écran, pas un chiffrement de plus, et le navigateur garde aussi ces liens dans son historique.",
-          "Protéger « Salons » (avec un compte connecté) de quelqu'un qui utilise votre appareil déverrouillé : les salons où vous êtes entré s'y rouvrent d'un clic, sans mot de passe, tant qu'ils durent. Le code d'accès (réglé dans Paramètres : 6\u202fchiffres, et au choix Face ID ou la biométrie du téléphone ; pour Paramètres, Salons et Partages, au choix) protège contre un regard rapide sur votre appareil déverrouillé ; pas contre quelqu'un qui a le temps et les outils du navigateur : le compte des essais est gardé sur l'appareil, et en copiant les données du navigateur on peut essayer les 1\u202fmillion de codes (de quelques heures à quelques jours selon la machine). Pour une vraie protection, verrouillez votre appareil (code, Face ID ou empreinte du téléphone ou de l'ordinateur). Pour « Salons », les retours sont aussi chiffrés par ce code ; pour Paramètres et Partages, c'est un masque à l'écran. Code oublié : déconnectez-vous, puis reconnectez-vous avec votre passkey ; le code d'accès est alors effacé, à refaire. Retirez de la liste un salon que vous ne voulez pas garder.",
+          "Protéger « Salons » (avec un compte connecté) si quelqu'un utilise votre appareil déverrouillé : les salons où vous êtes entré s'y rouvrent d'un clic, sans mot de passe, tant qu'ils durent. Retirez de la liste un salon que vous ne voulez pas garder.",
+          "Le code d'accès (Paramètres : 6\u202fchiffres, et au choix Face ID ou la biométrie du téléphone) cache Paramètres, Salons et Partages contre un regard rapide ; pour « Salons », les retours sont aussi chiffrés par ce code. Il ne résiste pas à quelqu'un qui copie les données du navigateur : il peut essayer les 1\u202fmillion de codes, en quelques heures à quelques jours selon la machine.",
+          "Pour une vraie protection, verrouillez votre appareil (code, Face ID ou empreinte du téléphone ou de l'ordinateur). Code oublié : déconnectez-vous puis reconnectez-vous avec votre passkey ; le code est effacé, à refaire.",
           "Vérifier l'expéditeur : un lien peut venir de n'importe qui.",
           "Vous protéger d'un site piégé : si notre serveur ou notre code était compromis, le site servi pourrait voler les clés. C'est pour cela que le code est public et que le site se reconstruit à l'identique depuis ce code.",
           "Cacher votre adresse IP au serveur et à l'hébergeur pendant la connexion.",
@@ -397,8 +400,12 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         `Ouverture : le serveur vérifie une preuve dérivée de la clé et du mot de passe (ou de la clé seule), sans recevoir ni l'une ni l'autre. ${v.tries} preuves fausses depuis une même connexion (clé /64 ou IPv4 pseudonymisée, en mémoire, jamais l'adresse) la bloquent pour ce partage pendant ${v.bloc} h ; au-delà de ${v.total} preuves fausses en tout, le partage est supprimé, et le serveur garde, jusqu'à son ancienne échéance, une empreinte de son vérificateur de gestion et la cause, lisibles seulement avec le lien de gestion.`,
         // D42-99 : plus de bourrage jusqu'à un palier ; volume LUKS2 à vérifier sur le serveur
         // (deploy/README.md §2) avant de publier ; les partages ne sont jamais sauvegardés.
-        "Taille : l'envoi chiffré commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer ». Le contenu part en morceaux chiffrés de 64 Kio : pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près. Le partage est gardé à sa taille chiffrée, sans bourrage : le serveur la connaît aussi à 64 Kio près, jamais le nombre de fichiers ni leurs noms. Sur le serveur, elle est sur un volume chiffré, et les partages ne sont jamais sauvegardés.",
-        "Salon : messages, photos, fichiers et vocaux chiffrés de bout en bout par MLS (OpenMLS, RustCrypto), avec un échange de clés hybride X25519 + ML-KEM-768 : un enregistrement fait aujourd'hui ne pourra pas être déchiffré par un futur ordinateur quantique. Signatures Ed25519. Appels : chiffrement DTLS-SRTP du navigateur, de bout en bout ; leur échange de clés est hybride post-quantique quand les deux navigateurs le proposent (Chrome et Edge récents, par exemple).",
+        "Taille : l'envoi chiffré commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer ». Le contenu part en morceaux chiffrés de 64 Kio : pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près. " +
+          (CREATION_SANS_BOURRAGE
+            ? "Le partage est gardé à sa taille chiffrée, sans bourrage : le serveur la connaît aussi à 64 Kio près, jamais le nombre de fichiers ni leurs noms."
+            : "Le partage est gardé à une taille arrondie (palier) : au repos, le serveur ne connaît sa taille qu'à ce palier près, mais il l'a vue à 64 Kio près pendant l'envoi ; jamais le nombre de fichiers ni leurs noms.") +
+          " Sur le serveur, elle est sur un volume chiffré, et les partages ne sont jamais sauvegardés.",
+        "Salon : messages, photos, fichiers et vocaux chiffrés de bout en bout par MLS (OpenMLS, RustCrypto), avec un échange de clés hybride X25519 + ML-KEM-768, conçu pour résister à un futur ordinateur quantique qui aurait enregistré la conversation aujourd'hui. Signatures Ed25519. Appels : chiffrement DTLS-SRTP du navigateur, de bout en bout ; leur échange de clés est hybride post-quantique quand les deux navigateurs le proposent.",
         "Navigateur : en-têtes stricts (Content-Security-Policy, Permissions-Policy) ; aucun script, police ni traceur d'un autre site.",
         ...VERIFIER_FR.tech,
       ],
@@ -416,7 +423,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Ce que nous gardons",
         list: [
-          "Le contenu chiffré et le strict nécessaire pour le servir : sa taille arrondie, son échéance arrondie au quart d'heure, le nombre d'ouvertures restantes et d'essais ratés, des vérificateurs qui ne permettent pas de déchiffrer.",
+          `Le contenu chiffré et le strict nécessaire pour le servir : ${CREATION_SANS_BOURRAGE ? "sa taille à 64 Kio près" : "sa taille arrondie"}, son échéance arrondie au quart d'heure, le nombre d'ouvertures restantes et d'essais ratés, des codes de contrôle qui ne permettent pas de déchiffrer.`,
           "Rien de cela ne contient votre nom, votre adresse e-mail, votre adresse IP, le nom de vos fichiers ou leur contenu en clair.",
           "Partage ou salon supprimé par l'éditeur pour un contenu non conforme (voir les conditions d'utilisation, « Modération ») : 30 jours, un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date, pour dire à qui l'ouvre qu'il a été supprimé par Shhgone.",
           `Tout est effacé à l'échéance (${v.h} h au plus en gratuit), ou plus tôt à la destruction. Après la dernière ouverture, le contenu chiffré reste jusqu'à l'échéance, pour que le destinataire puisse y revenir, sauf s'il le détruit.`,
@@ -436,9 +443,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Ce que nous ne gardons pas",
         list: [
-          "Votre adresse IP n'est pas enregistrée. Le serveur la voit le temps de traiter chaque demande, comme tout site web, mais ne l'écrit nulle part et ne la garde pas : les limites anti-abus (dont le volume gratuit du jour) n'en gardent qu'un code à sens unique, en mémoire seulement, sous une clé tirée au hasard, remplacée chaque jour puis effacée : une fois la clé effacée, plus rien ne relie ce code à votre adresse.",
+          "Votre adresse IP n'est pas enregistrée. Le serveur la voit le temps de traiter chaque demande, comme tout site web, mais ne l'écrit nulle part. Pour les limites anti-abus (dont le volume gratuit du jour), il n'en garde qu'une empreinte, en mémoire seulement, sous une clé tirée au hasard et effacée chaque jour : ensuite, plus rien ne relie cette empreinte à votre adresse.",
           "Aucun cookie de notre part, et aucune mesure d'audience. Ce que le site garde sur votre appareil (dans le stockage du navigateur, IndexedDB, et dans celui de l'onglet ; voir « Sur votre appareil ») sert seulement au service que vous demandez : c'est pourquoi il ne vous demande pas de consentement et n'affiche pas de bandeau (loi Informatique et Libertés, article 82).",
-          "Aucun journal des partages, aucune mesure d'audience. Le serveur tient seulement, en mémoire, des compteurs globaux pour son exploitation (par exemple le nombre de partages créés depuis son dernier démarrage) : rien par personne, par adresse ni par partage, rien sur disque.",
+          "Aucun journal des partages. Le serveur tient seulement, en mémoire, des compteurs globaux pour son exploitation (par exemple le nombre de partages créés depuis son dernier démarrage) : rien par personne, par adresse ni par partage, rien sur disque.",
         ],
       },
       {
@@ -446,11 +453,11 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Le contenu déchiffré reste en mémoire et n'est jamais écrit dans le stockage du navigateur.",
           "Le lien et un code d'ouverture restent dans le stockage de l'onglet le temps de l'ouverture, pour qu'un rechargement ne coûte pas une ouverture.",
-          "La langue affichée suit celle de votre navigateur : rien n'est gardé pour cela.",
+          "La langue des pages d'information est celle de leur adresse (« /en » pour l'anglais) ; les autres écrans suivent la langue de votre navigateur. Rien n'est gardé pour cela.",
           "Le thème clair ou sombre suit le réglage de votre appareil. Sans compte, le bouton soleil et lune ne vaut que pour l'onglet ouvert : rien n'est gardé. Avec un compte, votre choix est gardé chiffré dans votre profil, que nous ne pouvons pas lire.",
           "Salon : pour retrouver votre place après un rechargement, votre code de membre, le nom que vous y portez et la clé du salon sont gardés chiffrés sur cet appareil, lisibles seulement avec le mot de passe du salon ; ils s'effacent à la fin du salon.",
           "Offres payantes : le pass, son état lu le jour même, les preuves anonymes qu'il donne (avec l'heure où chacune a été obtenue) et les clés de signature déjà vues sont gardés chiffrés sur cet appareil.",
-          "Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le lien du partage (pour vérifier son contenu sans consommer d'ouverture, avec son mot de passe s'il en a un), le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais un mot de passe ni le nom d'un fichier. Le lien d'un partage sans mot de passe suffit à l'ouvrir : nous ne pouvons pas le lire, mais quiconque utilise votre navigateur le peut. Sans compte, cette liste ne vit que dans le stockage de l'onglet : elle s'efface quand vous fermez le navigateur, et avec elle la gestion de ces partages, sauf si vous avez gardé leur lien de suppression. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste, ni aucune liste des partages reçus.",
+          "Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le lien du partage (pour vérifier son contenu sans consommer d'ouverture, avec son mot de passe s'il en a un), le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais un mot de passe ni le nom d'un fichier. Le lien d'un partage sans mot de passe suffit à l'ouvrir : nous ne pouvons pas le lire, mais quiconque utilise votre navigateur le peut. Sans compte, cette liste ne vit que dans cet onglet : elle s'efface quand vous le fermez, et un autre onglet ne la voit pas ; avec elle s'en va la gestion de ces partages, sauf si vous avez gardé leur lien de gestion. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste, ni aucune liste des partages reçus.",
           "Aucun historique des fichiers que vous recevez n'est gardé. L'ancien historique des téléchargements, s'il avait été activé sur cet appareil, est effacé à votre prochaine visite.",
         ],
       },
@@ -468,7 +475,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Qui réunirait les données d'OxaPay et notre base pourrait relier votre identité à votre pass et à son offre, jamais à vos partages.",
           // Décision du propriétaire du 25 novembre (paiements.db, noms_offerts).
           "Exception : pour une personne qu'il connaît, l'exploitant peut offrir un accès sans paiement et y associer un nom ou une note ; ce nom est gardé sur notre serveur avec le code du pass, et effacé avec lui.",
-          "Chaque partage payant utilise une preuve anonyme, signée « en aveugle » (Privacy Pass) : quand votre appareil demande des preuves, notre serveur voit le pass et combien il en prend ; quand un partage en utilise une, il voit une preuve valable pour Plus ou Pro, sans pouvoir savoir de quel pass elle vient. La preuve ne relie pas non plus deux partages entre eux. Une preuve vaut 1 Go : un partage en utilise autant que de Go dans sa taille arrondie au palier (1, 2, 5, 10 ou 20 Go), que notre serveur connaît déjà ; il voit donc que ces preuves vont ensemble, rien de plus.",
+          "Chaque partage payant utilise des preuves anonymes, signées « en aveugle » (Privacy Pass) : quand votre appareil demande des preuves, notre serveur voit le pass et combien il en prend ; quand un partage en utilise, il voit des preuves valables pour Plus ou Pro, sans pouvoir savoir de quel pass elles viennent. Les preuves ne relient pas non plus deux partages entre eux. Une preuve vaut 10 Mo : un partage en utilise une par tranche de 10 Mo envoyée. Notre serveur voit donc que ces preuves vont ensemble, et la taille du partage à 10 Mo près, qu'il connaît déjà par l'envoi ; rien de plus.",
           "Les appels audio et vidéo des salons sont ouverts à tous : en gratuit, 2 minutes d'appel par salon, partagées par les participants sans offre et comptées à partir du premier décroché, puis 30 minutes d'attente après la fin de ces 2 minutes, comptées par notre serveur. Avec Plus ou Pro, votre appareil utilise une preuve anonyme d'appel, au premier appel dans un salon : vous appelez alors sans limite de durée dans ce salon jusqu'à sa fin ; les participants sans offre restent soumis à la règle gratuite. Ces preuves d'appel ne comptent rien de vos données incluses ; un pass peut en obtenir 5 par jour (Plus) ou 20 (Pro), jusqu'à minuit (heure de Paris), et une preuve ne sert que le jour où elle a été obtenue. Pour compter ce plafond, notre serveur garde, à côté du code tiré du pass, le jour et le nombre de preuves d'appel obtenues ce jour-là (effacés avec le pass) ; il ne sait pas dans quels salons elles servent. Notre serveur voit qu'un participant de ce salon a utilisé une preuve d'appel, sans savoir de quel pass elle vient ni si c'est Plus ou Pro ; mais si c'est le créateur du salon, que notre serveur connaît par son compte, il apprend ainsi que ce compte a une offre payante, toujours sans savoir quel pass.",
           "Limite : chaque preuve porte le jour de sa clé. Un partage payant ne se cache donc que parmi les pass de la même offre qui ont pris des preuves ce jour-là ou la veille.",
           "Limite : l'heure. Après chaque partage payant, tant que le site reste ouvert, votre appareil refait sa petite réserve de preuves à une heure tirée au hasard. Mais sans preuve en réserve (premier partage payant, ou après un ou deux jours sans), les preuves sont demandées au moment même du partage ; de même, l'appareil demande l'état du pass au plus une fois par jour (et après un paiement ou un refus), à l'ouverture de l'accueil ou de la page d'envoi. Avec peu d'acheteurs, notre serveur pourrait alors rapprocher par l'heure un partage payant fait juste après de votre pass ; de même pour un appel lancé juste après (et donc pour le salon où il a lieu).",
@@ -548,7 +555,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "transferts",
         h: "Transferts hors de l'Union européenne",
         p: [
-          "Nous ne transférons aucune donnée hors de l'Union européenne : notre serveur et notre messagerie sont en France, et nos sauvegardes restent dans l'Union européenne. Seule exception possible, le paiement : OxaPay peut être établi ou traiter des données hors de l'Union européenne. Notre serveur ne lui envoie que le numéro de commande, le prix, le nom de l'offre et l'heure de votre demande d'exécution immédiate ; ce que vous saisissez sur sa page, vous le lui donnez directement.",
+          "Nous ne transférons aucune donnée hors de l'Union européenne, sauf pour le paiement : notre serveur et notre messagerie sont en France, et nos sauvegardes restent dans l'Union européenne ; OxaPay, lui, peut être établi ou traiter des données hors de l'Union européenne. Notre serveur ne lui envoie que le numéro de commande, le prix, le nom de l'offre et l'heure de votre demande d'exécution immédiate ; ce que vous saisissez sur sa page, vous le lui donnez directement.",
         ],
       },
       {
@@ -812,7 +819,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
     blocks: [
       {
         id: "chiffrement",
-        h: "Locked on your device",
+        h: "Encrypted on your device",
         p: [
           "Your files and texts are encrypted in your browser before they leave. What reaches our server is unreadable without the key, for us as for anyone else.",
           "The password, optional and off by default, is deliberately slow to check when you turn it on: trying passwords at random is very expensive for anyone who wants to guess it.",
@@ -833,9 +840,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "What our server sees",
         list: [
           "Encrypted data, and its size to within 64 KiB. Never the key or the password.",
-          "Your IP address while you are connected, like any website. It is never written down.",
-          "The size of a share (to within 64 KiB), when it is sent and opened, and which encrypted pieces are read.",
-          "No creation date is kept; end times are rounded to the quarter hour.",
+          "Your IP address while you are connected, like any website. Our server never writes it down.",
+          "When shares are sent and opened, and which encrypted pieces are read.",
+          "No creation date is written. But the expiry (rounded to the quarter hour) and the chosen duration are kept: the time of sending can be worked out from them, to the quarter hour.",
         ],
       },
       {
@@ -855,7 +862,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Guarantee the device's memory is wiped: we clear it as best we can. So that a reload doesn't cost an open, the link and an open code stay in this tab's storage while the share is open (never the password or the content; without a password, that link is enough to reopen the share).",
           "Remove everything from files. Photos, PDFs and office documents lose their hidden information (location, device, author, dates), as do videos and audio, if you clean them before sending (one tap, on your device; without it, the file is sent as is). Archives and unsupported formats are sent as they are: their row says so. What is visible in the picture or readable in the document stays: a photo keeps its preview thumbnail (it may show the photo as it was before cropping or editing), a PDF only loses its document properties (its pages, their thumbnails and its images stay as they are), comments in a document keep their authors, and a PDF edited several times may keep older passages.",
           "Protect “Shares” from someone using your unlocked device: the list is encrypted, but its key is on the same device. It gives the management links (track, delete) and the names of your shares, and with an account the links of the shares you received (without a password, such a link is enough to open the share), never their content. Lock your device, or remove the entries. With an account, the access code (in Settings) can also protect the “Shares” page: it no longer shows without the code; it hides it on screen, it adds no encryption, and the browser also keeps these links in its history.",
-          "Protect “Rooms” (with an account signed in) from someone using your unlocked device: the rooms you entered reopen there in one click, without the password, for as long as they last. The access code (set in Settings: 6\u00a0digits, and optionally Face ID or your phone's biometrics; for Settings, Rooms and Shares, as you choose) protects against a quick look at your unlocked device; not against someone with time and the browser's tools: the count of tries is kept on the device, and by copying the browser's data one can try all 1\u00a0million codes (from a few hours to a few days, depending on the machine). For real protection, lock your device (the passcode, Face ID or fingerprint of your phone or computer). For “Rooms”, the way back in is also encrypted with this code; for Settings and Shares, it hides them on screen. Forgot the code: sign out, then sign back in with your passkey; the access code is then erased, to set again. Remove from the list a room you don't want to keep.",
+          "Protect “Rooms” (with an account signed in) if someone uses your unlocked device: the rooms you entered reopen there in one click, without the password, for as long as they last. Remove from the list a room you don't want to keep.",
+          "The access code (Settings: 6\u00a0digits, and optionally Face ID or your phone's biometrics) hides Settings, Rooms and Shares from a quick look; for “Rooms”, the way back in is also encrypted with this code. It does not hold against someone who copies the browser's data: they can try all 1\u00a0million codes, in a few hours to a few days depending on the machine.",
+          "For real protection, lock your device (the passcode, Face ID or fingerprint of your phone or computer). Forgot the code: sign out, then sign back in with your passkey; the code is erased, to set again.",
           "Verify the sender: a link can come from anyone.",
           "Protect you from a tampered site: if our server or code were compromised, the site could steal keys. That is why the code is public and the site can be rebuilt identically from it.",
           "Hide your IP address from the server and the host while you are connected.",
@@ -900,8 +909,12 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         "Content, names, types and texts: AES-256-GCM (WebCrypto), keys derived with HKDF-SHA-256; no home-made cryptography.",
         "Password (optional): Argon2id (RustCrypto, in the site's WebAssembly engine), 64 MiB of memory, 3 passes, combined with the key in the link fragment (after #), which is never sent to the server. Without a password, a key derived from the fragment by HKDF-SHA-256 takes its place; the server receives the same data and does not know which shares have a password.",
         `Opening: the server checks a proof derived from the key and the password (or the key alone), without receiving either. ${v.tries} wrong proofs from one connection (pseudonymised /64 or IPv4 key, in memory, never the address) block it from that share for ${v.bloc} h; beyond ${v.total} wrong proofs in all, the share is deleted, and the server keeps, until its former expiry, a hash of its management verifier and the reason, readable only with the management link.`,
-        "Size: the encrypted upload starts as soon as a file is added, before “Encrypt and send”. The content goes up in encrypted 64 KiB pieces: during the upload, the server sees the size of each file to within 64 KiB. The share is kept at its encrypted size, without padding: the server knows it to within 64 KiB too, never the number of files or their names. On the server, it sits on an encrypted volume, and shares are never backed up.",
-        "Rooms: messages, photos, files and voice notes are end-to-end encrypted with MLS (OpenMLS, RustCrypto), with a hybrid X25519 + ML-KEM-768 key exchange: a recording made today cannot be decrypted by a future quantum computer. Ed25519 signatures. Calls: the browser's DTLS-SRTP encryption, end to end; their key exchange is post-quantum hybrid when both browsers offer it (recent Chrome and Edge, for example).",
+        "Size: the encrypted upload starts as soon as a file is added, before “Encrypt and send”. The content goes up in encrypted 64 KiB pieces: during the upload, the server sees the size of each file to within 64 KiB. " +
+          (CREATION_SANS_BOURRAGE
+            ? "The share is kept at its encrypted size, without padding: the server knows it to within 64 KiB too, never the number of files or their names."
+            : "The share is kept at a rounded size (size step): at rest, the server only knows its size to within that step, but it saw it to within 64 KiB during the upload; never the number of files or their names.") +
+          " On the server, it sits on an encrypted volume, and shares are never backed up.",
+        "Rooms: messages, photos, files and voice notes are end-to-end encrypted with MLS (OpenMLS, RustCrypto), with a hybrid X25519 + ML-KEM-768 key exchange, designed to resist a future quantum computer that recorded the conversation today. Ed25519 signatures. Calls: the browser's DTLS-SRTP encryption, end to end; their key exchange is post-quantum hybrid when both browsers offer it.",
         "Browser: strict headers (Content-Security-Policy, Permissions-Policy); no script, font or tracker from another site.",
         ...VERIFIER_EN.tech,
       ],
@@ -919,7 +932,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "What we keep",
         list: [
-          "The encrypted content and only what is needed to serve it: its rounded size, its expiry rounded to the quarter hour, the opens and failed attempts left, and verifiers that cannot decrypt anything.",
+          `The encrypted content and only what is needed to serve it: ${CREATION_SANS_BOURRAGE ? "its size to within 64 KiB" : "its rounded size"}, its expiry rounded to the quarter hour, the opens and failed attempts left, and check codes that cannot decrypt anything.`,
           "None of it holds your name, email address, IP address, file names or readable content.",
           "A share or room deleted by the publisher for non-compliant content (see the terms of use, “Moderation”): for 30 days, a code derived from the link, which can neither open it nor recover the content, and the date, to tell whoever opens it that it was removed by Shhgone.",
           `Everything is erased when it expires (${v.h} h at most on the free plan), or sooner when destroyed. After the last open, the encrypted content stays until it expires, so the recipient can come back to it, unless they destroy it.`,
@@ -937,9 +950,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "What we don't keep",
         list: [
-          "Your IP address is not recorded. The server sees it while handling each request, like any website, but never writes it down or keeps it: the anti-abuse limits (including the free daily volume) keep only a one-way code derived from it, in memory only, under a random key replaced every day and then erased: once the key is gone, nothing links that code to your address.",
+          "Your IP address is not recorded. The server sees it while handling each request, like any website, but never writes it down. For the anti-abuse limits (including the free daily volume), it keeps only a fingerprint of it, in memory only, under a random key erased every day: after that, nothing links this fingerprint to your address.",
           "No cookies of ours, and no analytics. What the site keeps on your device (in the browser's storage, IndexedDB, and in the tab's storage; see “On your device”) only serves the service you ask for: that is why it does not ask for your consent and shows no banner (French Data Protection Act, article 82).",
-          "No log of shares, no audience measurement. The server only keeps, in memory, global counters for its own operation (for example the number of shares created since it last started): nothing per person, per address or per share, nothing on disk.",
+          "No log of shares. The server only keeps, in memory, global counters for its own operation (for example the number of shares created since it last started): nothing per person, per address or per share, nothing on disk.",
         ],
       },
       {
@@ -947,11 +960,11 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Decrypted content stays in memory and is never written to browser storage.",
           "The link and an open code stay in the tab's storage while the share is open, so a reload doesn't cost an open.",
-          "The display language follows your browser's: nothing is stored for it.",
+          "The language of the information pages is set by their address (“/en” for English); the other screens follow your browser's language. Nothing is stored for it.",
           "The light or dark theme follows your device's setting. Without an account, the sun and moon button only applies to the open tab: nothing is stored. With an account, your choice is kept encrypted in your profile, which we cannot read.",
           "Room: to get your seat back after a reload, your member code, the name you use there and the room key are kept encrypted on this device, readable only with the room password; they are erased when the room ends.",
           "Paid plans: the pass, its status read that same day, the anonymous proofs it gives (with the time each one was obtained) and the signing keys already seen are kept encrypted on this device.",
-          "Shares: every share you send is kept encrypted in this browser, so you can track and delete it: the management link, the share's link (to check its content without using an open, with its password if it has one), the share's name, size, number of items, deadline and opens. Never a password or a file name. The link of a share without a password is enough to open it: we cannot read it, but anyone using your browser can. Without an account, this list only lives in the tab's storage: it is erased when you close the browser, and with it the management of these shares, unless you kept their deletion link. An entry is also erased 7 days after the share ends, and you can remove it at any time. Without an account, no room is kept in a list, nor any list of the shares you receive.",
+          "Shares: every share you send is kept encrypted in this browser, so you can track and delete it: the management link, the share's link (to check its content without using an open, with its password if it has one), the share's name, size, number of items, deadline and opens. Never a password or a file name. The link of a share without a password is enough to open it: we cannot read it, but anyone using your browser can. Without an account, this list only lives in this tab: it is erased when you close it, and another tab does not see it; with it goes the management of these shares, unless you kept their management link. An entry is also erased 7 days after the share ends, and you can remove it at any time. Without an account, no room is kept in a list, nor any list of the shares you receive.",
           "No history of the files you receive is kept. The old downloads history, if it had been turned on on this device, is erased on your next visit.",
         ],
       },
@@ -964,7 +977,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Your device draws a random pass, which says nothing about you. We keep a one-way code derived from the pass, the plan, the payment method (cryptocurrency), the dates to the day, the number of GB left for the month (one proof per 10\u00a0MB), the order number and a one-way code of OxaPay's payment reference (for a refund). Never your name, your email address, your country, the amount or your IP address (the plan and its length are enough, though, to work out the price).",
           "Someone who combined OxaPay's data with our database could link your identity to your pass and its plan, never to your shares.",
           "Exception: for someone they know, the operator can give an access without payment and attach a name or a note to it; that name is kept on our server with the pass's code, and erased with it.",
-          "Each paid share uses an anonymous proof, signed “blind” (Privacy Pass): when your device asks for proofs, our server sees the pass and how many it takes; when a share uses one, it sees a proof valid for Plus or Pro, without being able to tell which pass it came from. The proof does not link two shares together either. A proof is worth 1 GB: a share uses as many as there are GB in its size rounded up to the size step (1, 2, 5, 10 or 20 GB), which our server already knows; it therefore sees that these proofs go together, nothing more.",
+          "Each paid share uses anonymous proofs, signed “blind” (Privacy Pass): when your device asks for proofs, our server sees the pass and how many it takes; when a share uses some, it sees proofs valid for Plus or Pro, without being able to tell which pass they came from. The proofs do not link two shares together either. A proof is worth 10 MB: a share uses one per 10 MB sent. Our server therefore sees that these proofs go together, and the share's size to within 10 MB, which it already knows from the upload; nothing more.",
           "Audio and video calls in rooms are open to everyone: for free, 2 minutes of calls per room, shared by the participants without a plan and counted from the first answer, then a 30-minute wait after those 2 minutes end, counted by our server. With Plus or Pro, your device uses an anonymous call proof at the first call in a room: you then call with no time limit in that room until it ends; participants without a plan still follow the free rule. These call proofs count nothing from your included data; a pass can get 5 a day (Plus) or 20 (Pro), until midnight (Paris time), and a proof only works on the day it was obtained. To count this cap, our server keeps, next to the code derived from the pass, the day and the number of call proofs obtained that day (erased with the pass); it does not know in which rooms they are used. Our server sees that a participant in that room used a call proof, without knowing which pass it came from or whether it is Plus or Pro; but if it is the room's creator, whom our server knows by their account, it thereby learns that this account has a paid plan, still without knowing which pass.",
           "Limit: each proof carries the day of its key. A paid share therefore only hides among the passes of the same plan that took proofs that day or the day before.",
           "Limit: timing. After each paid share, while the site stays open, your device refills its small reserve of proofs at a randomly drawn time. But with no proof in reserve (first paid share, or after one or two days without one), proofs are requested at the very moment of the share; likewise, the device asks for the pass's status at most once a day (and after a payment or a refusal), when the home page or the send page opens. With few buyers, our server could then link a paid share made right after to your pass by its timing; the same goes for a call started right after (and so for the room where it takes place).",
@@ -1040,7 +1053,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "transferts",
         h: "Transfers outside the European Union",
         p: [
-          "We transfer no data outside the European Union: our server and our mailbox are in France, and our backups stay in the European Union. The only possible exception is payment: OxaPay may be established or process data outside the European Union. Our server only sends it the order number, the price, the plan's name and the time you asked for immediate performance; what you enter on its page, you give to it directly.",
+          "We transfer no data outside the European Union, except for payment: our server and our mailbox are in France, and our backups stay in the European Union; OxaPay, however, may be established or process data outside the European Union. Our server only sends it the order number, the price, the plan's name and the time you asked for immediate performance; what you enter on its page, you give to it directly.",
         ],
       },
       {
@@ -1311,7 +1324,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         ],
       }),
       {
-        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, palier, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment.",
+        droits: "Avec un compte : la page Compte montre ce que nous gardons (date de création, offre, appareils, passkeys) ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment.",
         bases: [
           "Compte : l'exécution du service (article 6.1.b). Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion.",
           // compte/bannir.go (D42-60, D42-61) : définitif, gardé après l'effacement du compte, levé seulement à la main (LeverBan).
@@ -1393,7 +1406,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         ],
       }),
       {
-        droits: "With an account: the Account page shows what we keep (creation date, tier, devices, passkeys); you correct your nickname and photo there, and delete your account at any time.",
+        droits: "With an account: the Account page shows what we keep (creation date, plan, devices, passkeys); you correct your nickname and photo there, and delete your account at any time.",
         bases: [
           "Account: performance of the service (article 6.1.b). Kept until it is deleted, or erased at the latest at the start of the 14th month without sign-in.",
           "Bans: our legitimate interest in protecting the service and its users, and in preventing a banned account from coming back (article 6.1.f). Permanent: the date, the category, a one-way code of the exact nickname and, for each passkey, a one-way code of its identifier and its public key are kept as long as the ban is not lifted, even after the account is erased.",

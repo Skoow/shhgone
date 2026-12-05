@@ -8,6 +8,8 @@ import { fr } from "../../i18n/fr";
 import { lignes } from "../../paiement/note";
 import { PAID } from "../../limits";
 import { CONDITIONS_MAJ, CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
+import { typo, typoPage } from "./typo";
+import { CREATION_SANS_BOURRAGE } from "../../engine/pure";
 
 /** Tout le texte affiché d'une page : sections, parties, commandes, liens, détails techniques. */
 const PAGES: readonly InfoName[] = ["securite", "confidentialite", "conditions", "mentions", "signaler", "contact"];
@@ -135,11 +137,15 @@ describe("textes publics et compte par passkey", () => {
   test("Confidentialité, « Sur votre appareil » : Partages (texte exact, D42-73), jamais le lien d'un partage ni un mot de passe", () => {
     for (const comptes of [false, true]) {
       const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.h === "Sur votre appareil")!.list!;
-      expect(fr).toContain("Partages : chaque partage que vous envoyez est gardé chiffré dans ce navigateur, pour le suivre et le supprimer : le lien de gestion, le nom du partage, sa taille, son nombre d'éléments, son échéance et ses ouvertures. Jamais le lien d'un partage envoyé, ni un mot de passe, ni le nom d'un fichier. Sans compte, cette liste ne vit que dans le stockage de l'onglet : elle s'efface quand vous fermez le navigateur, et avec elle la gestion de ces partages, sauf si vous avez gardé leur lien de suppression. Une entrée s'efface aussi 7 jours après la fin du partage, et vous pouvez la retirer à tout moment. Sans compte, aucun salon n'est gardé dans une liste, ni aucune liste des partages reçus.");
+      // Décision du propriétaire du 6 décembre (campagne d'essais, n° 18 ; TEXTES-21) : « cet onglet ».
+      const partages = fr.find((l) => l.startsWith("Partages : chaque partage"))!;
+      expect(partages).toContain("Sans compte, cette liste ne vit que dans cet onglet : elle s'efface quand vous le fermez, et un autre onglet ne la voit pas ; avec elle s'en va la gestion de ces partages, sauf si vous avez gardé leur lien de gestion.");
+      expect(partages).toContain("Jamais un mot de passe ni le nom d'un fichier.");
+      expect(partages).not.toMatch(/navigateur, et avec elle|lien de suppression/u);
       expect(fr.join(" ")).not.toMatch(/Garder dans mon historique|Garder ce partage/u);
       const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.h === "On your device")!.list!;
       expect(en.join(" ")).toMatch(/Shares: every share you send is kept encrypted in this browser/u);
-      expect(en.join(" ")).toMatch(/it is erased when you close the browser/u);
+      expect(en.join(" ")).toMatch(/it is erased when you close it, and another tab does not see it/u);
       expect(en.join(" ")).toMatch(/nor any list of the shares you receive/u);
     }
     expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Partages » et « Salons »/u);
@@ -154,18 +160,34 @@ describe("textes publics et compte par passkey", () => {
     expect(texte("confidentialite", "en", true)).not.toMatch(/export your data/u);
   });
 
-  test("Sécurité, détails techniques : taille exacte (à 4 Mio près pendant l'envoi, qui commence dès l'ajout ; palier seul au repos)", () => {
-    const tech = (lang: "fr" | "en") => infoPage("securite", lang).tech!.list!.find((l) => l.startsWith(lang === "fr" ? "Taille" : "Size"))!;
-    expect(tech("fr")).toMatch(/commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer »/u);
-    expect(tech("fr")).toMatch(/Pendant l'envoi, le serveur voit la taille à 4 Mio près/u);
-    expect(tech("fr")).toMatch(/le serveur ne connaît plus que ce palier\./u);
-    expect(tech("en")).toMatch(/starts as soon as a file is added, before “Encrypt and send”/u);
-    expect(tech("en")).toMatch(/During the upload, the server sees the size to within 4 MiB/u);
-    expect(tech("en")).toMatch(/the server then knows only that tier\./u);
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 32 ; TEXTES-2, TEXTES-17) : la
+  // phrase sur la taille au repos suit CREATION_SANS_BOURRAGE ; une seule puce « Taille ».
+  test("Sécurité, détails techniques : taille à 64 Kio près pendant l'envoi ; au repos selon le bourrage", () => {
+    const tailles = (lang: "fr" | "en") => infoPage("securite", lang).tech!.list!.filter((l) => l.startsWith(lang === "fr" ? "Taille" : "Size"));
+    expect(tailles("fr")).toHaveLength(1);
+    expect(tailles("en")).toHaveLength(1);
+    const [tf] = tailles("fr"), [te] = tailles("en");
+    expect(tf).toMatch(/commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer »/u);
+    expect(tf).toMatch(/pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près/u);
+    expect(te).toMatch(/starts as soon as a file is added, before “Encrypt and send”/u);
+    expect(te).toMatch(/during the upload, the server sees the size of each file to within 64 KiB/u);
+    expect(tf.includes("sans bourrage")).toBe(CREATION_SANS_BOURRAGE);
+    expect(tf.includes("taille arrondie (palier)")).toBe(!CREATION_SANS_BOURRAGE);
+    expect(te.includes("rounded size (size step)")).toBe(!CREATION_SANS_BOURRAGE);
     expect(fr["options.submit"]).toBe("Chiffrer et envoyer");
     expect(en["options.submit"]).toBe("Encrypt and send");
-    expect(JSON.stringify(infoPage("securite", "fr"))).not.toMatch(/ne connaît que le palier/u);
-    expect(JSON.stringify(infoPage("securite", "en"))).not.toMatch(/only knows the tier/u);
+  });
+
+  // Décision du propriétaire du 6 décembre (campagne d'essais, TEXTES-15) : typographie au rendu.
+  test("typographie des pages : fine insécable en français, `code` intact, idempotente", () => {
+    for (const nom of ["securite", "confidentialite", "conditions"] as const) {
+      const p = typoPage(infoPage(nom, "fr"), "fr");
+      const lu = [p.title, p.lede, ...p.blocks.flatMap((b) => [b.h, ...(b.p ?? []), ...(b.list ?? []), ...(b.after ?? [])])].join("\n");
+      expect(lu, nom).not.toMatch(/ [;:!?]|« | »/u);
+      expect(JSON.stringify(typoPage(p, "fr"))).toBe(JSON.stringify(p));
+    }
+    expect(typo("24 h ; 10 Mo !", "fr")).toBe("24\u00a0h\u202f; 10\u00a0Mo\u202f!");
+    expect(typo("10 MB: ok", "en")).toBe("10\u00a0MB: ok");
   });
 
   test("accueil : la carte « Aucune identité demandée » ne parle du compte qu'avec __COMPTES__", () => {
@@ -606,9 +628,9 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
         expect(bases).toMatch(re);
       const dest = bloc("confidentialite", "fr", "destinataires", comptes);
       for (const re of [/OVH SAS/u, /sauvegardes chiffrées, un hébergeur établi dans l'Union européenne, qui ne peut pas les lire ;/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
-      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Nous ne transférons aucune donnée hors de l'Union européenne[^\n]*Seule exception possible, le paiement : OxaPay peut être établi ou traiter des données hors de l'Union européenne\./u);
+      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Nous ne transférons aucune donnée hors de l'Union européenne, sauf pour le paiement[^\n]*OxaPay, lui, peut être établi ou traiter des données hors de l'Union européenne\./u);
       expect(bloc("confidentialite", "en", "destinataires", comptes)).toMatch(/encrypted backups, a host established in the European Union, which cannot read them;/u);
-      expect(bloc("confidentialite", "en", "transferts", comptes)).toMatch(/The only possible exception is payment: OxaPay may be established or process data outside the European Union\./u);
+      expect(bloc("confidentialite", "en", "transferts", comptes)).toMatch(/We transfer no data outside the European Union, except for payment[^\n]*OxaPay, however, may be established or process data outside the European Union\./u);
       const droits = bloc("confidentialite", "fr", "droits", comptes);
       for (const re of [
         /^Sans compte, et hors des messages que vous nous écrivez, nous ne gardons rien qui permette de vous identifier/mu,
