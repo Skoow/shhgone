@@ -6,14 +6,18 @@
   // chaque minute), les ouvertures (utilisées / permises) et « Supprimer ce partage » (avec
   // confirmation). Après suppression : « Supprimé ». Aucun nom de fichier ni contenu : le serveur ne
   // les connaît pas. Le lien de gestion (S_gestion) est pris une fois (take, qui nettoie aussi la
-  // barre d'adresse) et ne vit que dans cette fermeture. Relecture toutes les 60 s tant que la page
-  // est visible, et au retour sur l'onglet.
+  // barre d'adresse) et ne vit que dans cette fermeture. Campagne d'essais du 6 décembre : suivi
+  // EN DIRECT comme « Partages » (PG-4) : une lecture, puis la même surveillance
+  // (POST /api/manage/watch, ce seul partage) relancée dès sa réponse tant que la page est
+  // visible ; coupée quand elle est cachée, reprise (avec une lecture) à son retour. Une ligne dit
+  // qu'il faut rouvrir le lien de suppression pour revenir ici (il n'est pas gardé dans
+  // l'adresse, PG-5) ; un seul nom pour la page, « Suivi du partage » (titre d'onglet compris).
   import { tick, untrack } from "svelte";
   import type { LinkState } from "../app/link";
   import { followLink, href } from "../app/router.svelte";
   import { formatDayTime, formatDuration, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { LimitError, NotFoundError, destroyShare, shareStatus } from "../index";
+  import { LimitError, NotFoundError, destroyShare, shareStatus, watchShares } from "../index";
   import { announce } from "../ui/announce";
   import CarteMessage from "../ui/CarteMessage.svelte";
   import { File, Trash2 } from "../ui/Icon";
@@ -23,8 +27,8 @@
   import PageHeader from "../ui/PageHeader.svelte";
   import Invalid from "./Invalid.svelte";
 
-  /** Relecture automatique (UI §9.6.4) : toutes les 60 s tant que la page est visible. */
-  const REFRESH_MS = 60_000;
+  /** Pause après une erreur de la surveillance, avant de la relancer. */
+  const PAUSE_MS = 5000;
   type Props = { take: () => LinkState | null };
   let { take }: Props = $props();
   const lang = $derived(getLang());
@@ -44,15 +48,14 @@
 
   // Suppression en cours ou faite : une relecture encore en vol ne réaffiche rien.
   let deleting = false;
-  let readAt: number | null = null;
   const over = () => secret === null || phase === "fini" || phase === "supprime" || deleting;
   async function refresh() {
     if (over() || Date.now() < pausedUntil) return;
     try {
       const s = await shareStatus(secret!, location.origin);
       if (over()) return;
-      readAt = now = Date.now();
-      fin = readAt + s.expiresInS * 1000;
+      now = Date.now();
+      fin = now + s.expiresInS * 1000;
       status = s;
       error = "";
       phase = "ready";
@@ -79,12 +82,14 @@
     if (secret === null) return;
     deleteError = "";
     deleting = true;
+    arreter();
     try {
       await destroyShare(secret, location.origin);
     } catch (e) {
       if (!(e instanceof NotFoundError)) {
         deleting = false;
         deleteError = t("manage.delete.net");
+        void suivre();
         return;
       }
     }
@@ -100,11 +105,52 @@
     await logo?.erase();
   }
 
+  /**
+   * Suivi en direct (PG-4) : la surveillance de « Partages » pour ce seul partage ; elle répond
+   * dès qu'une ouverture est consommée ou que le partage disparaît, sinon après 25 s, et repart.
+   */
+  let suivi: AbortController | null = null;
+  const attendre = (ms: number, signal: AbortSignal) =>
+    new Promise<void>((ok) => {
+      const id = setTimeout(ok, ms);
+      signal.addEventListener("abort", () => (clearTimeout(id), ok()), { once: true });
+    });
+  async function suivre() {
+    suivi?.abort();
+    const c = (suivi = new AbortController());
+    while (!c.signal.aborted && !over() && status && document.visibilityState === "visible") {
+      const connu = status;
+      try {
+        const [e] = await watchShares([{ manage: secret!, opensUsed: connu.opensUsed, state: connu.state }], location.origin, c.signal);
+        if (c.signal.aborted || over() || !e) return;
+        if (e.state === "absent") {
+          secret = null;
+          phase = "fini";
+          return;
+        }
+        now = Date.now();
+        fin = now + e.expiresInS * 1000;
+        status = { opensUsed: e.opensUsed, maxOpens: e.maxOpens, expiresInS: e.expiresInS, state: e.state };
+        error = "";
+      } catch (err) {
+        if (c.signal.aborted || over()) return;
+        let pause = PAUSE_MS;
+        if (err instanceof LimitError) {
+          pause = Math.max(PAUSE_MS, err.retryAfterS * 1000);
+          pausedUntil = Date.now() + pause;
+          error = t("manage.limit", { duration: formatDuration(err.retryAfterS, lang) });
+        } else error = t("manage.network");
+        await attendre(pause, c.signal);
+      }
+    }
+  }
+  function arreter() {
+    suivi?.abort();
+    suivi = null;
+  }
+
   $effect(() => {
-    untrack(() => void refresh());
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, REFRESH_MS);
+    untrack(() => void refresh().then(suivre));
     // Temps restant mis à jour chaque minute (au début de la minute suivante).
     let tid: ReturnType<typeof setTimeout>;
     const tic = () => {
@@ -112,17 +158,23 @@
       tid = setTimeout(tic, 60_000 - (now % 60_000) + 50);
     };
     tid = setTimeout(tic, 60_000 - (Date.now() % 60_000) + 50);
-    // Retour sur l'onglet après plus d'une minute : relu tout de suite (jamais en arrière-plan).
+    // Page cachée : suivi coupé (jamais en arrière-plan) ; retour : une lecture, puis le suivi.
     const back = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") return arreter();
       now = Date.now();
-      if (readAt !== null && Date.now() - readAt >= REFRESH_MS) void refresh();
+      void refresh().then(suivre);
     };
     document.addEventListener("visibilitychange", back);
+    // Réseau revenu : le suivi repart tout de suite.
+    const enLigne = () => {
+      if (document.visibilityState === "visible") void refresh().then(suivre);
+    };
+    window.addEventListener("online", enLigne);
     return () => {
-      clearInterval(id);
+      arreter();
       clearTimeout(tid);
       document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("online", enLigne);
     };
   });
 
@@ -164,7 +216,7 @@
         <ul class="m num" role="list">
           <li class="fin" data-share-end>
             {#if enCours}
-              {t("shares.ends", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(minute(fin) - now, lang) })})</span>
+              {t("shares.ends", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(fin - now, lang) })})</span>
             {:else}
               {t("shares.ended", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.past", { rel: formatEcart(now - minute(fin), lang) })})</span>
             {/if}
@@ -188,6 +240,7 @@
           </InlineConfirm>
         </div>
         {#if deleteError}<p class="stale" role="alert">{deleteError}</p>{/if}
+        <p class="sub retour" data-manage-return>{t("manage.return")}</p>
       {/if}
     </article>
   </section>

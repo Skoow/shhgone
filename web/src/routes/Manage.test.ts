@@ -2,8 +2,8 @@
 // Page de gestion (UI §9.6, refondue le 3 décembre, D42-74) : une carte au visuel de celles de
 // « Partages » : état en mot (En cours / Terminé), « Se termine le … (dans …) » mis à jour chaque
 // minute, ouvertures, « Supprimer ce partage » avec confirmation, puis « Supprimé » ; aucun nom de
-// fichier ni contenu. Relecture toutes les 60 s page visible ; une relecture en vol ne fait pas
-// réapparaître un partage supprimé.
+// fichier ni contenu. Suivi en direct (PG-4, 6 décembre) par la surveillance de « Partages » ; une
+// surveillance en vol ne fait pas réapparaître un partage supprimé.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
@@ -11,10 +11,14 @@ import { NotFoundError } from "../index";
 
 const status = vi.fn();
 const destroy = vi.fn();
+const watch = vi.fn();
+/** Par défaut : la surveillance attend sans fin, jusqu'à son arrêt. */
+const enAttente = (_s: unknown, _o: unknown, signal: AbortSignal) => new Promise((_ok, ko) => signal.addEventListener("abort", () => ko(new DOMException("annulé", "AbortError"))));
 vi.mock("../index", async (orig) => ({
   ...(await orig<typeof import("../index")>()),
   shareStatus: (...a: unknown[]) => status(...a),
   destroyShare: (...a: unknown[]) => destroy(...a),
+  watchShares: (...a: unknown[]) => watch(...a),
 }));
 const { default: Manage } = await import("./Manage.svelte");
 
@@ -27,6 +31,7 @@ const settle = async () => {
 let app: Record<string, unknown> | null = null;
 beforeEach(() => {
   setLang("fr");
+  watch.mockReset().mockImplementation(enAttente);
   // happy-dom : pas d'animation (la dissolution est sautée, comme sans Web Animations).
   (Element.prototype as unknown as { animate?: unknown }).animate = undefined;
 });
@@ -71,24 +76,44 @@ describe("Manage", () => {
     await settle();
     expect(destroy).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Supprimer ce partage pour tout le monde");
-    // Plus de bouton « Actualiser » ni d'heure de lecture : relu seul chaque minute.
+    // Plus de bouton « Actualiser » ni d'heure de lecture : suivi en direct.
     expect(document.querySelector("[data-read-at]")).toBeNull();
+    // PG-5 : le lien de suppression n'est pas gardé dans l'adresse ; la page le dit.
+    expect(document.querySelector("[data-manage-return]")!.textContent).toContain("rouvrez votre lien de suppression");
   });
 
-  it("temps restant mis à jour chaque minute ; relu toutes les 60 s page visible", async () => {
+  it("PG-4 : suivi en direct (surveillance, état connu envoyé) ; ouverture vue tout de suite ; temps restant chaque minute", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 3, 9, 41, 0));
     status.mockResolvedValue(S);
+    let repondre!: (e: unknown) => void;
+    watch.mockImplementationOnce(() => new Promise((r) => (repondre = r)));
     show();
     await settle();
     expect(status).toHaveBeenCalledTimes(1);
+    expect(watch).toHaveBeenCalledTimes(1);
+    expect(watch.mock.calls[0]![0]).toEqual([{ manage: LINK, opensUsed: 1, state: "ready" }]);
     expect(fin()).toContain("(dans 1 h)");
-    status.mockResolvedValue({ ...S, expiresInS: 3540, opensUsed: 2 });
+    repondre([{ opensUsed: 2, maxOpens: 3, expiresInS: 3600, state: "ready" }]);
+    await settle();
+    expect(document.querySelector("[data-opens]")!.textContent).toBe("Ouvert 2 / 3");
+    // Relancée aussitôt avec l'état reçu ; plus aucune relecture par minuterie.
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.calls[1]![0]).toEqual([{ manage: LINK, opensUsed: 2, state: "ready" }]);
     await vi.advanceTimersByTimeAsync(60_000);
     await settle();
-    expect(status).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenCalledTimes(1);
     expect(fin()).toContain("(dans 59 min)");
-    expect(document.querySelector("[data-opens]")!.textContent).toBe("Ouvert 2 / 3");
+  });
+
+  it("PG-4 : effacé pendant l'affichage (surveillance : absent) : Terminé, sans bouton de suppression", async () => {
+    status.mockResolvedValue(S);
+    watch.mockResolvedValueOnce([{ opensUsed: 0, maxOpens: 0, expiresInS: 0, state: "absent" }]);
+    show();
+    await settle();
+    await settle();
+    expect(document.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
+    expect(button("Supprimer ce partage")).toBeUndefined();
   });
 
   it("absent du serveur (échu ou supprimé ailleurs) : Terminé, sans bouton de suppression", async () => {
@@ -100,20 +125,21 @@ describe("Manage", () => {
     expect(button("Supprimer ce partage")).toBeUndefined();
   });
 
-  it("relecture en vol pendant la suppression : l'écran reste « Supprimé »", async () => {
+  it("surveillance en vol pendant la suppression : arrêtée ; l'écran reste « Supprimé »", async () => {
     vi.useFakeTimers();
     status.mockResolvedValueOnce(S);
+    let late!: (e: unknown) => void;
+    let signal!: AbortSignal;
+    watch.mockImplementationOnce((_s: unknown, _o: unknown, sig: AbortSignal) => ((signal = sig), new Promise((r) => (late = r))));
     show();
     await settle();
-    let late!: (s: typeof S) => void;
-    status.mockReturnValueOnce(new Promise((r) => (late = r)));
     destroy.mockResolvedValue(undefined);
-    await vi.advanceTimersByTimeAsync(60_000);
     await confirmer();
     await vi.advanceTimersByTimeAsync(300);
     await settle();
+    expect(signal.aborted).toBe(true);
     expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
-    late(S);
+    late([S]);
     await settle();
     expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
   });
