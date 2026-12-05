@@ -37,6 +37,25 @@
   const lang = $derived(getLang());
 
   const left = $derived(all.rate > 0 ? (all.total - all.bytes) / all.rate : null);
+  // Plus aucun octet depuis 3 s pendant un téléchargement (réseau coupé, serveur redémarré) :
+  // « Connexion perdue, nouvel essai… », sans débit ni temps restant figés (campagne d'essais,
+  // ROBUSTESSE-11, OUV-12). Les requêtes de segments se réessaient d'elles-mêmes (api.ts).
+  let dernierOctet = $state(Date.now());
+  let maintenant = $state(Date.now());
+  let vu = "";
+  $effect(() => {
+    const k = `${all.bytes}:${all.running}`;
+    if (k !== vu) {
+      vu = k;
+      dernierOctet = maintenant = Date.now();
+    }
+  });
+  $effect(() => {
+    if (all.running === 0) return;
+    const id = setInterval(() => (maintenant = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const coupe = $derived(all.running > 0 && all.bytes < all.total && maintenant - dernierOctet > 3000);
   const zipPct = $derived(zip && zip.total > 0 ? Math.min(100, Math.floor((zip.done / zip.total) * 100)) : 0);
   const zipLeft = $derived(zip && zip.rate > 0 ? (zip.total - zip.done) / zip.rate : null);
   const zipLive = $derived(zip !== null && (zip.state === "queued" || zip.state === "downloading" || zip.state === "paused"));
@@ -74,7 +93,9 @@
   {#if all.active > 0}
     <div class="prog" data-progress="all">
       <p class="line num" role="status">
-        {left === null
+        {coupe
+          ? t("dl.all.stalled", { done: all.finished, total: all.n, bytes: formatBytes(all.bytes, lang), size: formatBytes(all.total, lang) })
+          : left === null
           ? t("dl.all.progress.start", { done: all.finished, total: all.n, bytes: formatBytes(all.bytes, lang), size: formatBytes(all.total, lang) })
           : t("dl.all.progress", { done: all.finished, total: all.n, bytes: formatBytes(all.bytes, lang), size: formatBytes(all.total, lang), rate: formatRate(all.rate, lang), left: formatDuration(left, lang) })}
       </p>

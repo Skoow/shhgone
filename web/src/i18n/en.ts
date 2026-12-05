@@ -808,6 +808,7 @@ export const en = {
   "dl.zip.tooBig": "This device cannot build an archive this large. Use \"Download all\".",
   "dl.multi": "If your browser blocks multiple downloads, allow them for this site, or use the .zip archive.",
   "dl.all.progress": "{done} / {total} · {bytes} / {size} · {rate} · {left} left",
+  "dl.all.stalled": "{done} / {total} · {bytes} / {size} · Connection lost, trying again…",
   "dl.all.progress.start": "{done} / {total} · {bytes} / {size}",
   "dl.all.pause": "Pause all",
   "dl.all.resume": "Resume all",

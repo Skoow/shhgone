@@ -815,6 +815,7 @@ export const fr = {
   "dl.zip.tooBig": "Cet appareil ne peut pas assembler une archive de cette taille. Utilisez « Tout télécharger ».",
   "dl.multi": "Si votre navigateur bloque les téléchargements multiples, autorisez-les pour ce site, ou utilisez l'archive .zip.",
   "dl.all.progress": "{done} / {total} · {bytes} / {size} · {rate} · encore {left}",
+  "dl.all.stalled": "{done} / {total} · {bytes} / {size} · Connexion perdue, nouvel essai…",
   "dl.all.progress.start": "{done} / {total} · {bytes} / {size}",
   "dl.all.pause": "Tout mettre en pause",
   "dl.all.resume": "Tout reprendre",
