@@ -67,3 +67,7 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **CONV-23** : frontière compte (premier appui sur « Créer avec mon téléphone ») ; transmis à la zone « compte », non traité ici.
 - **CONV-6 et décision 13** : avec un compte, le pseudo du salon est celui du compte et ne se change pas dans le salon (sinon la limite de 3 changements par an serait contournée) ; la photo, elle, se change. Sans compte : pseudo et photo modifiables.
 - **MOBILE-8** : la proposition disait « saisie à 40 % » ; c'est la zone de texte qui est limitée à 30 % (160 px au plus), soit environ 40 % pour la saisie entière avec ses boutons.
+
+### Envoi (empaquetage)
+
+- **ENVOI-9 (décision n° 23), reste à trancher** : corrigé par l'empaquetage contigu (spec §41.14), mais « 2 Go » vaut 2 Go de fichiers **à 64 Kio près par fichier** (au plus 12,5 Mio pour 200 fichiers ; message « Le total dépasse 2 Go de peu »). Une limite exacte demanderait un paquet plus grand que le plus grand palier (jusqu'à 200 morceaux de plus), seulement sans bourrage, avec un nouveau plafond du serveur : écartée pour 0,6 % de gain, à décider par le propriétaire. Écart à la décision : l'empaquetage n'est **pas** lié à l'étape 2 du sans bourrage (le lecteur lit toute place depuis D41-19) ; il s'applique dès cette version.
