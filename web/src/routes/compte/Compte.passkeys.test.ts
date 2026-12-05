@@ -27,6 +27,7 @@ const C = vi.hoisted(() => ({
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
   deconnecterAppareil: vi.fn(),
+  deconnecterAutres: vi.fn(),
   exporterDonnees: vi.fn(),
   partagesASupprimer: vi.fn(),
   supprimerTout: vi.fn(),
@@ -171,6 +172,22 @@ describe("paramètres", () => {
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
     expect(document.querySelector("[data-reauth-devices]")).toBeNull();
     expect(texte()).not.toContain("iPad");
+  });
+
+  // Campagne d'essais du 6 décembre (COMPTE-7) : confirmation légère avant de fermer les autres.
+  it("« Déconnecter tous les autres appareils » : confirmé avant la requête", async () => {
+    C.appareils.mockResolvedValue([
+      { sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true },
+      { sid: "s2", nom: "iPad", ajoutee: "2026-11", courante: false },
+    ]);
+    C.deconnecterAutres.mockResolvedValue(undefined);
+    await monter(Compte);
+    await section("sec-passkeys");
+    await presser("Déconnecter tous les autres appareils");
+    expect(C.deconnecterAutres).not.toHaveBeenCalled();
+    expect(texte()).toContain("Tous vos autres appareils seront déconnectés");
+    await presser("Déconnecter les autres");
+    expect(C.deconnecterAutres).toHaveBeenCalledOnce();
   });
 
   it("clé locale : dit dans « Passkeys » et sous « Se déconnecter »", async () => {

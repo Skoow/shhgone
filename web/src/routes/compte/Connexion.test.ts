@@ -57,6 +57,7 @@ afterEach(() => {
   demonter();
   account.etat = "absent";
   account.recupere = account.cleLocale = false;
+  account.sessionFermee = false;
 });
 
 describe("connexion par passkey", () => {
@@ -174,6 +175,13 @@ describe("connexion par passkey", () => {
     await presser("Se connecter avec une passkey");
     expect(texte()).toContain("vos données s'ouvrent grâce à une clé gardée ici");
     expect(texte()).not.toMatch(/B-|banni/);
+  });
+
+  // Campagne d'essais du 6 décembre (COMPTE-7, 22) : session fermée par le serveur, dite ici.
+  it("session fermée par le serveur (401) : bandeau sur la page de connexion", async () => {
+    account.sessionFermee = true;
+    await monter(Connexion);
+    expect(texte()).toContain("Cette session a été fermée (depuis un autre appareil, ou elle a expiré). Reconnectez-vous.");
   });
 
   it("navigateur sans passkeys : message, et le lien de la clé de récupération reste", async () => {

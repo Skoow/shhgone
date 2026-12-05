@@ -14,6 +14,7 @@
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Button from "../../../ui/Button.svelte";
+  import InlineConfirm from "../../../ui/InlineConfirm.svelte";
   import { codeDe, erreur } from "../erreurs";
 
   let liste = $state.raw<Appareil[] | null>(null);
@@ -113,7 +114,9 @@
         <Button variant="ghost" onpress={() => void (enAttente = false)}>{t("common.cancel")}</Button>
       </div>
     {:else if liste.some((a) => !a.courante)}
-      <div class="actions"><Button variant="ghost" onpress={autres}>{t("account.devices.others")}</Button></div>
+      <!-- Confirmation légère (campagne d'essais du 6 décembre, COMPTE-7) : l'autre appareil se
+           retrouve déconnecté au milieu d'une saisie. -->
+      <div class="actions" data-devices-others><InlineConfirm label={t("account.devices.others")} message={t("account.devices.others.confirm")} confirmLabel={t("account.devices.others.yes")} triggerVariant="ghost" kind="warn" onconfirm={autres} /></div>
     {/if}
   {/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}

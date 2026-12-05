@@ -178,6 +178,7 @@
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
   {#if bandeau && !(account.erreur === "coffre_recule" && bandeau.texte === t("account.err.recule"))}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
   <CoffreRecule />
+  {#if account.sessionFermee && account.etat !== "ouvert"}<div data-session-fermee><Banner kind="info">{t("account.session.closed")}</Banner></div>{/if}
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
   {#if vue === "cle"}

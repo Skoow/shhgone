@@ -155,6 +155,12 @@ class EtatCompte {
    * rien n'est effacé ni fusionné, sortie par « Se déconnecter »).
    */
   erreur = $state.raw<"coffre_illisible" | "coffre_recule" | undefined>(undefined);
+  /**
+   * Session fermée par le serveur (401 : « Déconnecter tous les autres appareils », échéance,
+   * bannissement) : la page de connexion le dit (campagne d'essais du 6 décembre, COMPTE-7 et 22).
+   * En mémoire seulement ; remis à faux à l'ouverture suivante.
+   */
+  sessionFermee = $state(false);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
@@ -249,10 +255,16 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
   try {
     return await f();
   } catch (e) {
-    if (e instanceof api.CompteError && e.status === 401) await oublierAppareil();
+    if (e instanceof api.CompteError && e.status === 401) await oublierFermee();
     else if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     throw e;
   }
+}
+
+/** Session fermée par le serveur : oubliée sur l'appareil, et dite sur la page de connexion. */
+async function oublierFermee(): Promise<void> {
+  await oublierAppareil();
+  account.sessionFermee = true;
 }
 
 async function oublierAppareil(): Promise<void> {
@@ -452,6 +464,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   const profil = await coffre<Profil>("profil", s.profil, profilEnJson, profilDeJson, undefined as unknown as Profil);
   const prive = await coffre<CoffrePrive>("prive", s.prive, priveEnJson, priveDeJson, priveVide());
   oublierMemoire();
+  account.sessionFermee = false;
   ouverte = { jeton: s.jeton, h: s.h, kCompte: s.kCompte, cles, credId: s.credId, profil, prive };
   account.profil = profil.valeur;
   account.prive = prive.valeur;
@@ -1351,7 +1364,7 @@ async function restaurerSession(): Promise<void> {
   } catch (e) {
     s.kCompte.fill(0);
     // Session échue ou fermée ailleurs : cas attendu, l'appareil oublie la session sans erreur.
-    if (e instanceof api.CompteError && e.status === 401) return oublierAppareil();
+    if (e instanceof api.CompteError && e.status === 401) return oublierFermee();
     if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     account.etat = "absent"; // réseau : la session gardée reste, un prochain restaurer() réessaie
     throw e;

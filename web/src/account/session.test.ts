@@ -800,6 +800,10 @@ describe("session et déconnexion", () => {
     await C.restaurer();
     expect(C.account.etat).toBe("absent");
     expect([...idb.raw().keys()]).toEqual([]);
+    // COMPTE-7 (6 décembre) : la page de connexion le dira ; remis à faux à l'ouverture suivante.
+    expect(C.account.sessionFermee).toBe(true);
+    await inscription("Lea2");
+    expect(C.account.sessionFermee).toBe(false);
   });
 
   it("déconnexion : le serveur oublie la session, shhdrop-compte effacée, K_compte mise à zéro", async () => {
