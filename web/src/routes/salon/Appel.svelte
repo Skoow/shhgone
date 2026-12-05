@@ -17,6 +17,7 @@
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import { href } from "../../app/router.svelte";
+  import { retenirActivite } from "../../app/activite";
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX, type Appele } from "../../salon/appel";
   import { ecouterParole } from "../../salon/parole";
@@ -180,6 +181,12 @@
     if (S.appel()?.etat === "dans") document.querySelector<HTMLElement>("[data-appel-micro]")?.focus();
   }
 
+  // Pendant l'appel, le code d'accès ne se reverrouille pas après inactivité (décision du
+  // 6 décembre n° 11, app/activite.ts).
+  $effect(() => {
+    if (etat !== "dans") return;
+    return retenirActivite();
+  });
   // Écran gardé allumé pendant l'appel (repris au retour sur l'onglet, que le navigateur le relâche).
   $effect(() => {
     if (etat !== "dans" || !("wakeLock" in navigator)) return;

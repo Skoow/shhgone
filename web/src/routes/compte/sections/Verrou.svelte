@@ -18,7 +18,8 @@
   import Switch from "../../../ui/Switch.svelte";
   import TextField from "../../../ui/TextField.svelte";
   import VerrouEcran from "../../VerrouEcran.svelte";
-  import { garderChiffres, texteEchec } from "../../verrou-texte";
+  import BoutonVerrouiller from "../../BoutonVerrouiller.svelte";
+  import { garderChiffres, texteAttente, texteEchec } from "../../verrou-texte";
   import Section from "./Section.svelte";
 
   /** Ouvrir tout de suite « Passer à 6 chiffres » (bandeau de Compte.svelte). */
@@ -32,6 +33,28 @@
   let bio = $state(false);
   let erreur = $state("");
   let premier: HTMLInputElement | undefined = $state();
+  /** Calcul du code en cours (Argon2) : « Vérification… » sur le bouton (TRANS-3). */
+  let calcul = $state(false);
+  let pages: HTMLFieldSetElement | undefined = $state();
+  // Attente après trop d'essais (TRANS-1) : décompte à jour chaque seconde, effacé à la fin.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (verrou.attenteJusqua <= now) return;
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const attente = $derived(Math.max(0, verrou.attenteJusqua - now));
+  const enAttente = $derived(attente > 0);
+  const erreurVue = $derived(enAttente && (etape === "retirer" || etape === "changer") ? t("verrou.trop") : erreur || undefined);
+  const aide = $derived(enAttente && (etape === "retirer" || etape === "changer") ? texteAttente(attente) : undefined);
+  async function enCalcul<T>(f: () => Promise<T>): Promise<T> {
+    calcul = true;
+    try {
+      return await f();
+    } finally {
+      calcul = false;
+    }
+  }
 
   const actif = $derived(verrou.statut === "ouvert" || verrou.statut === "verrouille");
   /** Code d'avant D42-105, à remplacer. */
@@ -69,16 +92,20 @@
     const c = code;
     if (c.length !== CHIFFRES) return void (erreur = t("verrou.format", { n: CHIFFRES }));
     if (c !== code2) return void (erreur = t("verrou.differents"));
-    const r = await activer(c, bio && verrou.bioPossible);
+    const r = await enCalcul(() => activer(c, bio && verrou.bioPossible));
     code = code2 = "";
     if (r === "stockage") return void (erreur = t("verrou.stockage"));
     etape = "repos";
     announce(t(r === "bio" ? "verrou.bio.rate" : "verrou.on"));
+    // Focus sur le groupe « Protéger » qui apparaît (TRANS-4), plus sur <body>.
+    await tick();
+    pages?.querySelector<HTMLElement>("input, button")?.focus();
   }
   async function retirer(e: SubmitEvent) {
     e.preventDefault();
+    if (calcul || enAttente) return;
     erreur = "";
-    const r = await desactiver(code);
+    const r = await enCalcul(() => desactiver(code));
     code = "";
     if (r !== "ok") return void (erreur = texteEchec(r));
     etape = "repos";
@@ -89,7 +116,8 @@
     erreur = "";
     if (code.length !== CHIFFRES) return void (erreur = t("verrou.format", { n: CHIFFRES }));
     if (code !== code2) return void (erreur = t("verrou.differents"));
-    const r = await changerCode(ancien, code);
+    if (calcul || enAttente) return;
+    const r = await enCalcul(() => changerCode(ancien, code));
     ancien = code = code2 = "";
     if (r !== "ok") return void (erreur = texteEchec(r));
     etape = "repos";
@@ -107,6 +135,8 @@
       <div data-lock-short><Banner kind="warn" action={{ label: t("verrou.court.action"), onpress: () => commencer("changer") }}>{t("verrou.court")}</Banner></div>
     {/if}
     <Switch label={t("verrou.titre")} checked={actif ? etape !== "retirer" : etape === "choisir"} onchange={(v) => (v ? (actif ? annuler() : commencer("choisir")) : actif ? commencer("retirer") : annuler())} />
+    <!-- Ce que protège le code d'accès et que faire si on l'oublie (COMPTE-17). -->
+    <p class="explique" data-lock-explain>{t("verrou.explication")}</p>
     {#if etape === "choisir" && !actif}
       <form class="cadre" onsubmit={valider} data-lock-setup>
         <div class="deux">
@@ -115,7 +145,7 @@
         </div>
         {#if verrou.bioPossible}<Switch label={t("verrou.bio")} checked={bio} onchange={(v) => (bio = v)} />{/if}
         <div class="row">
-          <Button type="submit" variant="primary" data-lock-save>{t("verrou.activer")}</Button>
+          <Button type="submit" variant="primary" busy={calcul} data-lock-save>{calcul ? t("verrou.verification") : t("verrou.activer")}</Button>
           <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>
         </div>
       </form>
@@ -124,31 +154,32 @@
         <TextField label={t("verrou.actuel")} bind:value={ancien} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} data-lock-old />
         <div class="deux">
           <TextField label={t("verrou.code", { n: CHIFFRES })} bind:value={code} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} data-lock-new />
-          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-new2 />
+          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreurVue} hint={aide} data-lock-new2 />
         </div>
         <div class="row">
-          <Button type="submit" variant="primary" disabled={verrou.attenteJusqua > Date.now()} data-lock-change-ok>{t("verrou.changer")}</Button>
+          <Button type="submit" variant="primary" disabled={enAttente} busy={calcul} data-lock-change-ok>{calcul ? t("verrou.verification") : t("verrou.changer")}</Button>
           <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>
         </div>
       </form>
     {:else if etape === "retirer" && actif}
       <form class="cadre" onsubmit={retirer} data-lock-remove>
-        <TextField label={t("verrou.code", { n: verrou.chiffres })} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-code />
+        <TextField label={t("verrou.code", { n: verrou.chiffres })} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreurVue} hint={aide} data-lock-code />
         <div class="row">
-          <Button type="submit" variant="primary" disabled={verrou.attenteJusqua > Date.now()} data-lock-remove-ok>{t("verrou.retirer")}</Button>
+          <Button type="submit" variant="primary" disabled={enAttente} busy={calcul} data-lock-remove-ok>{calcul ? t("verrou.verification") : t("verrou.retirer")}</Button>
           <Button variant="secondary" onpress={annuler}>{t("verrou.annuler")}</Button>
         </div>
       </form>
     {:else if verrou.statut === "verrouille"}
       <VerrouEcran page="reglage" />
     {:else if verrou.statut === "ouvert"}
-      <fieldset class="pages" data-lock-pages>
+      <fieldset class="pages" bind:this={pages} data-lock-pages>
         <legend>{t("verrou.proteger")}</legend>
         {#each PAGES_VERROU as p (p)}
           <div data-lock-page={p}><Switch sub label={t(`verrou.page.${p}`)} checked={verrou.pages[p]} onchange={(v) => void proteger(p, v)} /></div>
         {/each}
         {#if erreur}<p class="err" role="alert">{erreur}</p>{/if}
       </fieldset>
+      <BoutonVerrouiller />
     {/if}
   </div>
 </Section>
@@ -158,6 +189,12 @@
     display: grid;
     gap: var(--sp-3);
     min-width: 0;
+  }
+  .explique {
+    margin: 0;
+    max-width: 40rem;
+    color: var(--text-2);
+    font-size: var(--fs-small);
   }
   .cadre {
     display: grid;

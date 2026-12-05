@@ -21,7 +21,9 @@ import { cleVerrouCode, cleVerrouPrf } from "../engine/index";
 import { creer, obtenir, plateformeDisponible, prfApresCreation } from "../account/webauthn";
 import { REGLAGE_VERROU, ecrireReglage, lireReglage, reecrireSalons, relireListe } from "../storage/partages.svelte";
 import { cleListe, poserActif, poserCle, surOubli } from "../storage/verrou-cle";
-import { CHIFFRES, PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, changerCodeEtat, codeValide, creerVerrou, type Chiffres, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
+import { activiteEnCours } from "../app/activite";
+import { t } from "../i18n/i18n.svelte";
+import { CHIFFRES, INACTIVITE_MS, PAGES_PAR_DEFAUT, REVERROU_MS, ajouterBio, changerCodeEtat, codeValide, creerVerrou, type Chiffres, essayerCode, identifiantBio, lireEtat, nouvelleCleListe, ouvrirParBio, protege, selBio, type Derivations, type EtatVerrou, type PageVerrou, type PagesVerrou } from "../storage/verrou";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** Cérémonies de la passkey locale (account/webauthn.ts), remplaçables en test. */
@@ -112,7 +114,9 @@ function passkeyDuNavigateur(): PasskeyLocale {
     async creer(sel) {
       const c = await creer({
         rp: { name: "Shhgone", id: rp() },
-        user: { id: alea(16), name: "Salons", displayName: "Salons" },
+        // Nom vu dans le gestionnaire de passkeys du téléphone (TRANS-7) : « Code d'accès Shhgone
+        // (cet appareil) », plus « Salons ».
+        user: { id: alea(16), name: t("verrou.passkey.nom"), displayName: t("verrou.passkey.nom") },
         challenge: alea(32),
         pubKeyCredParams: [
           { type: "public-key", alg: -7 },
@@ -313,26 +317,56 @@ export function verrouiller(): void {
 }
 
 let veille: (() => void) | undefined;
-/** Reverrouillage : onglet caché plus de REVERROU_MS (minuterie, et vérifié au retour : les minuteries dorment en arrière-plan). */
+/** Gestes qui comptent comme une activité (n° 11). */
+const GESTES = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+/**
+ * Reverrouillage : onglet caché plus de REVERROU_MS (minuterie, et vérifié au retour : les
+ * minuteries dorment en arrière-plan) ; et, même onglet visible, après INACTIVITE_MS sans geste,
+ * sauf pendant un envoi ou un appel (décision du 6 décembre n° 11 ; vérifié chaque minute et au
+ * retour sur l'onglet).
+ */
 function veiller(): void {
-  if (veille || typeof document === "undefined") return;
+  if (typeof document === "undefined") return;
+  derniereActivite = deps.maintenant();
+  if (veille) return;
   let cacheLe = 0;
-  let t: ReturnType<typeof setTimeout> | undefined;
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  const inactif = () => {
+    if (activiteEnCours()) {
+      derniereActivite = deps.maintenant();
+      return;
+    }
+    if (verrou.statut === "ouvert" && deps.maintenant() - derniereActivite >= INACTIVITE_MS) verrouiller();
+  };
   const f = () => {
     if (document.visibilityState === "hidden") {
       cacheLe = deps.maintenant();
-      t = setTimeout(verrouiller, REVERROU_MS);
+      minuterie = setTimeout(verrouiller, REVERROU_MS);
     } else {
-      if (t) clearTimeout(t);
-      t = undefined;
+      if (minuterie) clearTimeout(minuterie);
+      minuterie = undefined;
       if (cacheLe && deps.maintenant() - cacheLe >= REVERROU_MS) verrouiller();
+      else inactif();
       cacheLe = 0;
     }
   };
+  const geste = () => {
+    derniereActivite = deps.maintenant();
+  };
+  for (const g of GESTES) document.addEventListener(g, geste, { passive: true, capture: true });
+  const chaqueMinute = setInterval(inactif, 60_000);
   document.addEventListener("visibilitychange", f);
   veille = () => {
     document.removeEventListener("visibilitychange", f);
-    if (t) clearTimeout(t);
+    for (const g of GESTES) document.removeEventListener(g, geste, { capture: true });
+    clearInterval(chaqueMinute);
+    if (minuterie) clearTimeout(minuterie);
     veille = undefined;
   };
+}
+let derniereActivite = 0;
+
+/** Tests : vérifie tout de suite l'inactivité (la minuterie d'une minute fait la même chose). */
+export function verifierInactivite(): void {
+  if (verrou.statut === "ouvert" && !activiteEnCours() && deps.maintenant() - derniereActivite >= INACTIVITE_MS) verrouiller();
 }

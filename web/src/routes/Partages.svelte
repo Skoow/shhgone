@@ -57,6 +57,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
   import { chargerVerrou, verrou } from "../salon/verrou.svelte";
+  import BoutonVerrouiller from "./BoutonVerrouiller.svelte";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
   import { aSuivre } from "../storage/partages-relecture";
@@ -315,6 +316,10 @@
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
+    {#if mesPartages.mode === "compte" && verrou.pages[salon ? "salons" : "partages"]}
+      <!-- Page protégée et ouverte : « Verrouiller » (décision du 6 décembre n° 11). -->
+      <BoutonVerrouiller />
+    {/if}
     {#if avecVues}
       <div class="tabs vues" role="tablist" aria-label={t("shares.vues")} data-vues>
         <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>

@@ -1668,3 +1668,16 @@ Décision du propriétaire du 6 décembre (campagne d'essais, n° 9) et proposit
 - **Menu ☰ modal** (MOBILE-14) : tant qu'il est ouvert, la page dessous ne défile plus (`html.mm-ouvert`) et sort du parcours clavier (`inert`) ; Échap rend le focus au bouton ☰.
 - **Menu ☰** : sans barre du bas (sans compte), « Nouveau partage » revient en tête (MOBILE-15) ; « Sécurité » reste dans le pied de page seulement (décision du propriétaire du 2 décembre, que TRANS-16 contredisait : non appliqué). Connecté, « Offres » mène à `/pricing/buy` (application : barre du bas, offre du compte ; MOBILE-11).
 - Le menu porte aussi le lien « English / Français » (décision n° 16, langues §1).
+
+### 29.1 Code d'accès (campagne d'essais, 6 décembre)
+
+Modifie D42-79, D42-88 (« aucun texte explicatif ») et D42-91.
+
+- **Reverrouillage après 1 h sans activité, même onglet visible** (décision du propriétaire du 6 décembre, n° 11 ; TRANS-6) : pointeur, clavier, molette, toucher ou défilement repoussent l'échéance (`INACTIVITE_MS`, `web/src/storage/verrou.ts`), vérifiée chaque minute et au retour sur l'onglet ; **jamais pendant un envoi ou un appel** (`web/src/app/activite.ts`, tenu par le verrou d'écran de l'envoi et par l'écran d'appel). Le reverrouillage après 5 min d'onglet caché est inchangé.
+- **Bouton « Verrouiller »** (n° 11) : sur les pages Salons et Partages protégées et ouvertes, et dans la section Code d'accès de Paramètres (`web/src/routes/BoutonVerrouiller.svelte`).
+- **Attente après trop d'essais** (TRANS-1, TRANS-2) : dite dès l'affichage de l'écran (rechargement compris) ; « Trop d'essais. » annoncé une fois, décompte « Réessayez dans 25 s. » mis à jour chaque seconde sans être relu ; à la fin, message effacé et « Vous pouvez de nouveau taper le code. » annoncé.
+- **Calcul du code** (TRANS-3) : bouton occupé (`aria-busy`) avec « Vérification… » pendant Argon2 (Déverrouiller, Activer, Retirer, Enregistrer le nouveau code) ; un second appui est ignoré.
+- **Focus** (TRANS-4, proposition A) : après le déverrouillage, sur le titre de la page ; après l'activation, sur le premier interrupteur « Protéger ».
+- **Échap** ferme toute confirmation en ligne (`ui/InlineConfirm.svelte`) et rend le focus à son bouton (TRANS-5).
+- **Passkey locale de Face ID** nommée « Code d'accès Shhgone (cet appareil) » / « Shhgone access code (this device) » au lieu de « Salons » (TRANS-7 ; seules les passkeys créées après le changement).
+- **Une phrase sous l'interrupteur** (COMPTE-17) : ce que demande le code, quand il revient, et que faire s'il est oublié.

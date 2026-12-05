@@ -149,6 +149,35 @@ describe("verrou de Salons", () => {
     expect(V.verrou.statut).toBe("verrouille");
   });
 
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 11 ; TRANS-6).
+  it("reverrouillage après 1 h sans activité même onglet visible ; un geste repousse ; jamais pendant un envoi ou un appel", async () => {
+    await monter();
+    const A = await import("../app/activite");
+    await V.activer("555500", false);
+    now += 59 * 60_000;
+    document.dispatchEvent(new Event("pointerdown"));
+    now += 59 * 60_000;
+    V.verifierInactivite();
+    expect(V.verrou.statut).toBe("ouvert");
+    const fin = A.retenirActivite(); // envoi ou appel en cours
+    now += 2 * 3600_000;
+    V.verifierInactivite();
+    expect(V.verrou.statut).toBe("ouvert");
+    fin();
+    now += 3600_000;
+    V.verifierInactivite();
+    expect(V.verrou.statut).toBe("verrouille");
+  });
+
+  it("« Verrouiller » (n° 11) : referme tout de suite ; le code rouvre", async () => {
+    await monter();
+    await V.activer("555500", false);
+    V.verrouiller();
+    expect(V.verrou.statut).toBe("verrouille");
+    expect(await V.deverrouiller("555500")).toBe("ok");
+    expect(V.verrou.statut).toBe("ouvert");
+  });
+
   it("Face ID (passkey simulée) : proposé sur téléphone avec authentificateur intégré ; ouvre la liste ; la sortie PRF est effacée", async () => {
     await monter(true);
     expect(V.verrou.bioPossible).toBe(true);

@@ -79,6 +79,7 @@
     await tick();
     trigger?.focus();
   }
+
   function sheetClosed() {
     if (!running) asking = false;
   }

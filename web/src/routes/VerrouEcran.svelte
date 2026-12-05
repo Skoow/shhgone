@@ -12,7 +12,7 @@
   import { navigate } from "../app/router.svelte";
   import { deverrouiller, deverrouillerBio, verrou } from "../salon/verrou.svelte";
   import type { PageVerrou } from "../storage/verrou";
-  import { garderChiffres, texteEchec } from "./verrou-texte";
+  import { garderChiffres, texteAttente, texteEchec } from "./verrou-texte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { Lock, LockOpen, ScanFace } from "../ui/Icon";
@@ -32,6 +32,21 @@
     return () => clearInterval(id);
   });
   const attente = $derived(Math.max(0, verrou.attenteJusqua - now));
+  // Attente en cours (TRANS-1, TRANS-2) : dite dès l'affichage de l'écran (rechargement compris),
+  // avec un décompte qui se met à jour chaque seconde (texte d'aide, non annoncé) ; l'alerte
+  // « Trop d'essais » n'est lue qu'une fois ; la fin de l'attente est annoncée et efface le message.
+  const enAttente = $derived(attente > 0);
+  let etaitEnAttente = false;
+  $effect(() => {
+    if (enAttente) etaitEnAttente = true;
+    else if (etaitEnAttente) {
+      etaitEnAttente = false;
+      erreur = "";
+      announce(t("verrou.attente.fin"));
+    }
+  });
+  // Calcul du code (Argon2, ~2 s) en cours : bouton occupé, « Vérification… » (TRANS-3).
+  let calcul = $state(false);
 
   // Longueur du code posé (D42-105 : 6 ; 4 pour un code d'avant) ; chiffres seulement, collage
   // compris (« 123 456 » → « 123456 »).
@@ -39,21 +54,34 @@
     const c = garderChiffres(code, verrou.chiffres);
     if (c !== code) code = c;
   });
+  /** Après l'ouverture, le focus va au titre de la page qui apparaît (TRANS-4, proposition A). */
+  async function focusTitre() {
+    await tick();
+    document.querySelector<HTMLElement>("main h1")?.focus();
+  }
   async function ouvrir(e: SubmitEvent) {
     e.preventDefault();
+    if (calcul || enAttente) return;
     erreur = "";
-    const r = await deverrouiller(code);
+    calcul = true;
+    let r: Awaited<ReturnType<typeof deverrouiller>>;
+    try {
+      r = await deverrouiller(code);
+    } finally {
+      calcul = false;
+    }
     code = "";
     if (r !== "ok") {
       now = Date.now();
       erreur = texteEchec(r, now);
       await tick();
       champ?.focus();
-    }
+    } else if (page !== "reglage") await focusTitre();
   }
   async function ouvrirBio() {
     erreur = "";
     if ((await deverrouillerBio()) !== "ok") erreur = t("verrou.bio.echec");
+    else if (page !== "reglage") await focusTitre();
   }
   // « Code oublié » (D42-91) : « Se déconnecter » (confirmé) ; la déconnexion efface la base du
   // compte, code d'accès compris ; à la reconnexion avec la passkey, il est à refaire. La page ne
@@ -69,11 +97,23 @@
 <section class={["ecran", page === "reglage" && "dans-reglage"]} aria-labelledby="verrou-t" data-lock-screen={page}>
   <h2 id="verrou-t" class="t"><Lock size={18} strokeWidth={1.9} aria-hidden="true" />{t("verrou.ferme")}</h2>
   <form class="f" onsubmit={ouvrir}>
-    <TextField label={t("verrou.code", { n: verrou.chiffres })} bind:value={code} bind:el={champ} type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck={false} error={erreur || undefined} data-lock-code />
+    <TextField
+      label={t("verrou.code", { n: verrou.chiffres })}
+      bind:value={code}
+      bind:el={champ}
+      type="password"
+      inputmode="numeric"
+      pattern="[0-9]*"
+      autocomplete="off"
+      spellcheck={false}
+      error={enAttente ? t("verrou.trop") : erreur || undefined}
+      hint={enAttente ? texteAttente(attente) : undefined}
+      data-lock-code
+    />
     <div class="row">
-      <Button type="submit" variant="primary" disabled={attente > 0} data-lock-unlock>
+      <Button type="submit" variant="primary" disabled={enAttente} busy={calcul} data-lock-unlock>
         {#snippet icon()}<LockOpen size={18} strokeWidth={1.9} />{/snippet}
-        {t("verrou.ouvrir")}
+        {calcul ? t("verrou.verification") : t("verrou.ouvrir")}
       </Button>
       {#if verrou.bio && verrou.bioPossible}
         <Button variant="secondary" onpress={ouvrirBio} data-lock-bio>

@@ -239,6 +239,10 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await pageB.locator("[data-lock-save]").click();
     await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
     await expect(pageB.locator("[data-lock-page=salons] [role=switch]")).toHaveAttribute("aria-checked", "true");
+    // Campagne d'essais (6 décembre) : focus sur « Protéger » après l'activation (TRANS-4) ;
+    // explication sous l'interrupteur (COMPTE-17).
+    await expect(pageB.locator("[data-lock-pages] [role=switch]").first()).toBeFocused();
+    await expect(pageB.locator("[data-lock-explain]")).toContainText("1 h sans activité");
     await pageB.goto(shh.origin + "/rooms");
     // Rechargement (goto) : verrouillé ; seulement l'écran compact, ni liste ni retour d'un clic.
     await expect(pageB.locator("[data-lock-screen=salons]")).toBeVisible();
@@ -259,6 +263,14 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await pageB.locator("[data-lock-unlock]").click();
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
+    // Focus sur le titre de la page après le déverrouillage (TRANS-4, A), plus sur <body>.
+    await expect(pageB.locator("main h1")).toBeFocused();
+    // « Verrouiller » (décision du 6 décembre n° 11) : referme tout de suite ; le code rouvre.
+    await pageB.locator("[data-lock-now] button").click();
+    await expect(pageB.locator("[data-lock-screen=salons]")).toBeVisible();
+    await code.fill("258000");
+    await pageB.locator("[data-lock-unlock]").click();
+    await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     // Retirer le verrou (Paramètres) : code demandé.
     await pageB.evaluate(() => {
       history.pushState(null, "", "/account");

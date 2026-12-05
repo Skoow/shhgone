@@ -51,6 +51,12 @@ export const ESSAIS_LIBRES = 5;
 export const ATTENTES_MS = [30_000, 60_000, 300_000, 900_000, 3_600_000] as const;
 /** Onglet caché plus longtemps que cela : la liste se reverrouille. */
 export const REVERROU_MS = 5 * 60_000;
+/**
+ * Reverrouillage après une heure sans activité (pointeur, clavier, défilement), même onglet
+ * visible, sauf pendant un envoi ou un appel (décision du propriétaire du 6 décembre, campagne
+ * d'essais, n° 11 ; TRANS-6).
+ */
+export const INACTIVITE_MS = 60 * 60_000;
 
 const AD_CLE = "shhdrop/v3/salons/verrou/cle";
 const AD_BIO = "shhdrop/v3/salons/verrou/cle-prf";
