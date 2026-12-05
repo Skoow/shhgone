@@ -190,3 +190,25 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **Places à la reprise sans état gardé** (faible, SALON-ACCES-4 proposition A) : le serveur ne redonne pas `max_members` à l'accueil (`0x10` seulement si un réglage a eu lieu, `0x0D` ne le porte pas) ; en attendant, « places libres » est masqué quand le nombre est inconnu (proposition B). Correction : envoyer toujours `0x10` à l'accueil, ou porter `max_members` dans `0x0D` (zone de l'accès au salon).
 - **CONV-3 (2) et (3)** (faible, texte) : phrase sur la page d'explication avant d'entrer et « (ne voit pas les messages précédents) » chez les autres : non faits, seule la ligne chez l'arrivant l'est.
 - **SM-7 (2)** (faible) : avertissement avant de recharger : sans objet sur le même appareil (l'historique est relu) ; reste vrai pour un autre appareil, non fait.
+
+### Compte, code d'accès, thème, langue et navigation sur téléphone : reports et écarts
+
+- **Décision n° 16, adresse d'accueil** : la première visite prend la langue du navigateur, mais « / » n'est jamais redirigé d'office vers « /en » (les robots des moteurs de recherche verraient une redirection selon `Accept-Language`) ; seul le choix fait (« fr » ou « en ») est gardé sur l'appareil.
+- **Décision n° 13, fenêtre de correction libre** : comme le serveur ne garde que des jours, jamais d'heure, la correction libre dure de 24 à 48 h selon l'heure de l'inscription (jusqu'à la fin du lendemain).
+- **TRANS-16 (« Sécurité » dans le menu)** : non appliqué, contraire à la décision du propriétaire du 2 décembre.
+- **TRANS-17, MOBILE-22** : laissés à la zone envoi (décision n° 19).
+- **MOBILE-2 (salon)** : les couches d'historique sont prêtes (`app/precedent.ts`) ; « Quitter le salon ? » au « Précédent » dans le salon reste à brancher par la zone salon.
+- **MOBILE-3** : le point « l'adresse passe à / » n'est pas traité.
+- **MOBILE-4 (2)** : pas d'avertissement avant de quitter un contenu reçu dont des éléments n'ont pas été téléchargés (seul le point 1, « Précédent » ferme la visionneuse, est fait).
+- **MOBILE-7 (1), version compacte** : le cadre de l'échéance passe sous l'en-tête (encoche comprise) et n'est plus collant sous 700 px de haut, mais il n'y a pas de version compacte d'une ligne.
+- **MOBILE-9 (« Votre offre » sous la liste), MOBILE-12 (téléphone en paysage traité comme un téléphone), MOBILE-20 (temps restant de la preuve anti-robot)** : reportés. Ils changent la mise en page de la page d'envoi ou le déroulé de l'inscription, et la question posée au propriétaire est encore ouverte.
+- **MOBILE-17 (cibles de 44 px) et MOBILE-18 (textes d'au moins 12 px)** : seuls les boutons des sections du compte passent à 44 px. Le reste touche tous les écrans (salon, listes, pied de page) et demande un test automatique ; à décider par le propriétaire.
+- **MOBILE-21 (2), manifeste anglais** : non fait. Il faudrait un second manifeste servi sous `/en` ; le type `application/manifest+json` et l'orientation libre sont faits.
+- **MOBILE-23 (Offres à 320 px)** : non fait. Le carrousel aimanté est un choix de mise en page (« Plus » visible au bord) ; empiler les cartes demanderait des cartes plus courtes.
+- **COMPTE-3 (1), vider l'écriture différée à la fermeture de l'onglet** : non appliqué. L'heure d'écriture daterait le salon à la fermeture près (contre le choix de confidentialité §37.11 A-G2), et le chiffrement est asynchrone, donc un envoi `keepalive` lancé au `pagehide` n'est pas garanti. Faits : la relecture au retour sur l'onglet (déjà là, PG-9) et la phrase dans « Salons ».
+- **COMPTE-8 (2) et (3)** : extraire la clé d'un texte collé et accepter « . » comme séparateur demandent de changer `CleRecup::lire` dans le moteur et les vecteurs `compte-v3.json` (exactitude site/apps).
+- **COMPTE-10 (1) et (2)** : nom modifiable d'une connexion ouverte (question encore ouverte au propriétaire) et « dernière activité » grossière (le serveur devrait rendre une donnée de plus) : reportés. Fait : « Chrome · Windows » au lieu de « Chrome · ordinateur », pour les nouvelles connexions seulement.
+- **COMPTE-11 (1) et (3)** : `staff` et `shhgone` ne sont pas passés en « contient » (« Staffan » serait refusé, et ces cas sont protégés par des essais) ; la règle « au début ou à la fin » couvre `admin`, `support`, `moderat`, `officiel` et `official`. Les formes accentuées mortes sont encore dans la liste du moteur (vecteurs communs).
+- **COMPTE-14 (2), bouton « Continuer »** : non appliqué, contraire au choix du propriétaire du 4 décembre (écran de réussite qui repart seul ; signalé : WCAG 2.2.1).
+- **COMPTE-22 (2)** : l'aide de `shhdrop admin` passe par `deploy/deploy.sh admin`, qui fournit l'environnement du service ; les lignes de variables ajoutées à l'usage n'ont pas été gardées (main a raccourci l'usage).
+- **COMPTE-4** : hors de cette zone.
