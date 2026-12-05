@@ -21,6 +21,9 @@ export function netParDefaut(): Net {
 export type Moyen = "crypto";
 export const MOYENS: readonly Moyen[] = ["crypto"];
 export type OffrePayante = "plus" | "pro";
+/** Clé d'émission : d'une formule (jetons de partage) ou des appels (jetons d'appel, la même
+ *  pour Plus et Pro ; décision du propriétaire du 6 décembre, campagne d'essais n° 30). */
+export type UsageCle = OffrePayante | "appel";
 
 /** Offre du serveur. Plus de régime de TVA (D42-53 : franchise en base, aucun réglage). */
 export type OffreServeur = { moyens: Moyen[]; bientot: string[] };
@@ -203,7 +206,7 @@ export async function revoquer(pass: Uint8Array<ArrayBuffer>, n: Net = netParDef
 
 // --- Jetons anonymes (conception du paiement §7) ---------------------------------------------
 
-export type CleJetons = { jour: string; offre: OffrePayante; spki: Uint8Array<ArrayBuffer> };
+export type CleJetons = { jour: string; offre: UsageCle; spki: Uint8Array<ArrayBuffer> };
 
 /** Clés publiques d'aujourd'hui à J+7 (S17 : comparées par jetons.ts à celles déjà vues) ; null si indisponibles. */
 export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: string; cles: CleJetons[] } | null> {
@@ -224,7 +227,7 @@ export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: str
   if (o.emetteur !== hote) return null;
   const cles: CleJetons[] = [];
   for (const c of o.cles as unknown[]) {
-    if (!estObj(c) || typeof c.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.jour) || (c.offre !== "plus" && c.offre !== "pro") || typeof c.spki !== "string") return null;
+    if (!estObj(c) || typeof c.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.jour) || (c.offre !== "plus" && c.offre !== "pro" && c.offre !== "appel") || typeof c.spki !== "string") return null;
     let spki: Uint8Array<ArrayBuffer>;
     try {
       spki = unb64u(c.spki);
@@ -255,6 +258,33 @@ export async function emettre(pass: Uint8Array<ArrayBuffer>, requetes: Uint8Arra
   if (o === null || (o.offre !== "plus" && o.offre !== "pro") || !chaines(o.reponses) || o.reponses.length !== requetes.length) return null;
   try {
     return { offre: o.offre, reponses: o.reponses.map((x) => unb64u(x)) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Émission d'UN jeton d'appel (campagne d'essais n° 30 : {"usage":"appel"}) : réponse (signature
+ * aveugle) ; `{ limite }` : plafond du jour atteint pour ce pass (secondes jusqu'à minuit à
+ * Paris) ; « aucun » : pass non valable ou sans appels ; null : autre échec.
+ */
+export async function emettreAppel(pass: Uint8Array<ArrayBuffer>, requete: Uint8Array<ArrayBuffer>, n: Net = netParDefaut()): Promise<{ reponse: Uint8Array<ArrayBuffer> } | { limite: number } | "aucun" | null> {
+  const r = await appel(n, "/tokens", {
+    method: "POST",
+    headers: { ...entetePass(pass), "Content-Type": "application/json" },
+    body: JSON.stringify({ usage: "appel", requetes: [b64u(requete)] }),
+  });
+  if (r === null) return null;
+  if (r.status === 409) {
+    const o = await json(r);
+    if (o?.error === "limite_appels") return { limite: Number.isSafeInteger(o.retry_after_s) && (o.retry_after_s as number) > 0 ? (o.retry_after_s as number) : 3600 };
+    return "aucun";
+  }
+  if (r.status !== 200) return null;
+  const o = await json(r);
+  if (o === null || o.offre !== "appel" || !chaines(o.reponses) || o.reponses.length !== 1) return null;
+  try {
+    return { reponse: unb64u(o.reponses[0]!) };
   } catch {
     return null;
   }

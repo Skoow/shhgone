@@ -1,8 +1,10 @@
-// Appels réservés aux offres Plus et Pro : pass payé lu sur l'appareil seulement
-// (aucune requête), lot de jetons anonymes pris du portefeuille (D42-97 : 10).
+// Appels sans limite avec Plus et Pro : pass payé lu sur l'appareil seulement (aucune requête),
+// UN jeton d'appel pris du portefeuille (campagne d'essais n° 30) ; lot de jetons de partage
+// (D42-97 : 10) pour le renouvellement d'un salon seulement.
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { jetonAppel, offresAppel } from "./appel";
+import { dateParis, veilleParis } from "../jour-paris";
+import { jetonAppel, lotJetonsAcces, offresAppel } from "./appel";
 import { JETONS_ACCES } from "./jetons";
 import { garder, garderEtat, garderJeton, lireJetons, nouvelId, tirerPass, type PassGarde } from "./pass";
 
@@ -53,16 +55,38 @@ describe("offresAppel : lu sur l'appareil seulement", () => {
   });
 });
 
-describe("jetonAppel", () => {
-  it("lot de JETONS_ACCES jetons gardés de la formule (D42-97 : 10) : retirés du portefeuille, rendre les remet ; sans pass ou sans IndexedDB : null", async () => {
+describe("jetonAppel (campagne d'essais n° 30)", () => {
+  it("sans pass ou sans IndexedDB : null, aucune requête", async () => {
     expect(await jetonAppel(fakeIndexedDB())).toBeNull();
     expect(await jetonAppel(null)).toBeNull();
+  });
+
+  it("UN jeton d'appel du jour pris à la réserve ; ceux d'hier jetés ; les jetons de partage ne servent jamais ; rendre le remet", async () => {
     const idb = fakeIndexedDB();
     await pass(idb);
-    const jour = new Date().toISOString().slice(0, 10);
+    const auj = dateParis(Date.now());
+    await garderJeton(idb, { jeton: "P".repeat(472), offre: "plus", jour: auj, obtenu: 0 });
+    await garderJeton(idb, { jeton: "H".repeat(472), offre: "appel", jour: veilleParis(Date.now()), obtenu: 0 });
+    await garderJeton(idb, { jeton: "A".repeat(472), offre: "appel", jour: auj, obtenu: 0 });
+    const j = await jetonAppel(idb);
+    expect(j !== null && "jeton" in j ? j.jeton : null).toBe("A".repeat(472));
+    // Reste : le jeton de partage ; celui d'hier est jeté (refusé par le serveur le lendemain).
+    expect((await lireJetons(idb)).map((x) => x.jeton)).toEqual(["P".repeat(472)]);
+    if (j !== null && "jeton" in j) await j.rendre();
+    expect((await lireJetons(idb)).map((x) => x.offre).sort()).toEqual(["appel", "plus"]);
+  });
+});
+
+describe("lotJetonsAcces (renouvellement d'un salon)", () => {
+  it("lot de JETONS_ACCES jetons gardés de la formule (D42-97 : 10) : retirés du portefeuille, rendre les remet ; sans pass ou sans IndexedDB : null", async () => {
+    expect(await lotJetonsAcces(fakeIndexedDB())).toBeNull();
+    expect(await lotJetonsAcces(null)).toBeNull();
+    const idb = fakeIndexedDB();
+    await pass(idb);
+    const jour = dateParis(Date.now());
     const gardes = Array.from({ length: JETONS_ACCES + 1 }, (_, i) => String.fromCharCode(65 + i).repeat(472));
     for (const jeton of gardes) await garderJeton(idb, { jeton, offre: "plus", jour, obtenu: 0 });
-    const lot = await jetonAppel(idb);
+    const lot = await lotJetonsAcces(idb);
     expect(JETONS_ACCES).toBe(10);
     expect(lot?.jetons).toHaveLength(JETONS_ACCES);
     expect(new Set(lot?.jetons).size).toBe(JETONS_ACCES);

@@ -13,7 +13,7 @@
 // Apps (D42-20) : trousseau du système à la place, même contenu.
 import { idbBackend, type Backend } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
-import type { Moyen, OffrePayante } from "./api";
+import type { Moyen, OffrePayante, UsageCle } from "./api";
 
 export const PASS_DB = "shhdrop-pass";
 const AAD = "shhdrop-pass/v1/";
@@ -244,7 +244,8 @@ const AAD_JETON = "shhdrop-pass/v1/jeton/";
 export type JetonGarde = {
   id: string;
   jeton: string;
-  offre: OffrePayante;
+  /** « appel » : jeton d'appel (campagne d'essais n° 30), jamais dépensé pour un partage. */
+  offre: UsageCle;
   /** jour de sa clé (AAAA-MM-JJ, UTC) */
   jour: string;
   /** Heure d'obtention (millisecondes, horloge de l'appareil ; 0 si inconnue) : choisir un jeton
@@ -280,7 +281,7 @@ export async function lireJetons(idb: IDBFactory): Promise<JetonGarde[]> {
         const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv, additionalData: utf8(AAD_JETON + id) }, key, rec.ct));
         const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
         pt.fill(0);
-        if (typeof o.jeton !== "string" || !/^[A-Za-z0-9_-]{472}$/.test(o.jeton) || (o.offre !== "plus" && o.offre !== "pro") || typeof o.jour !== "string") continue;
+        if (typeof o.jeton !== "string" || !/^[A-Za-z0-9_-]{472}$/.test(o.jeton) || (o.offre !== "plus" && o.offre !== "pro" && o.offre !== "appel") || typeof o.jour !== "string") continue;
         // Sans heure (version précédente) : 0, compté comme mûr.
         const obtenu = Number.isSafeInteger(o.obtenu) && (o.obtenu as number) >= 0 ? (o.obtenu as number) : 0;
         out.push({ id, jeton: o.jeton, offre: o.offre, jour: o.jour, obtenu });
@@ -335,7 +336,7 @@ export async function retirerPassDuCompte(idb: IDBFactory): Promise<number> {
 
 const AAD_CLE = "shhdrop-pass/v1/cle/";
 
-export type CleVue = { id: string; jour: string; offre: OffrePayante; spki: string; differente: boolean };
+export type CleVue = { id: string; jour: string; offre: UsageCle; spki: string; differente: boolean };
 
 /** Range une clé vue ; `id` donné : remplace cet enregistrement. */
 export async function garderCleVue(idb: IDBFactory, c: Omit<CleVue, "id"> & { id?: string }): Promise<void> {
@@ -366,7 +367,7 @@ export async function lireClesVues(idb: IDBFactory): Promise<CleVue[]> {
         const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv, additionalData: utf8(AAD_CLE + id) }, key, rec.ct));
         const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
         pt.fill(0);
-        if (typeof o.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.jour) || (o.offre !== "plus" && o.offre !== "pro") || typeof o.spki !== "string" || typeof o.differente !== "boolean") continue;
+        if (typeof o.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.jour) || (o.offre !== "plus" && o.offre !== "pro" && o.offre !== "appel") || typeof o.spki !== "string" || typeof o.differente !== "boolean") continue;
         out.push({ id, jour: o.jour, offre: o.offre, spki: o.spki, differente: o.differente });
       } catch {
         // abîmé : ignoré

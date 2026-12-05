@@ -21,7 +21,7 @@
 // d'obtention est locale (jamais envoyée) ; la minuterie devient celle de l'app (au premier plan).
 import { b64u } from "../engine/pure";
 import { jetonFinaliser, jetonPreparer } from "./moteur";
-import { emettre, lireCles, lireEtat, netParDefaut, type CleJetons, type Net, type OffrePayante } from "./api";
+import { emettre, emettreAppel, lireCles, lireEtat, netParDefaut, type CleJetons, type Net, type OffrePayante, type UsageCle } from "./api";
 import { jetonsRestantsLocal } from "./disponibles";
 import { dateParis } from "../jour-paris";
 import {
@@ -99,7 +99,7 @@ export function delaiAleatoire(u: Uint32Array = crypto.getRandomValues(new Uint3
 // Formules payantes utilisables : dans disponibles.ts (sans le moteur : la page Offres la lit).
 export { formulesDisponibles } from "./disponibles";
 
-export type ClesVerifiees = { emetteur: string; cles: CleJetons[]; refusees: { jour: string; offre: OffrePayante }[] };
+export type ClesVerifiees = { emetteur: string; cles: CleJetons[]; refusees: { jour: string; offre: UsageCle }[] };
 
 /**
  * S17 : clés servies par GET /api/payment/tokens/keys (aujourd'hui à J+7), comparées à celles
@@ -415,3 +415,105 @@ export async function prendreJetons(idb: IDBFactory, offre: OffrePayante, k: num
 }
 
 export { jetonsRestantsLocal } from "./disponibles";
+
+// --- Jetons d'appel (décision du propriétaire du 6 décembre, campagne d'essais n° 30) ----------
+// Un jeton d'appel ouvre les appels d'un salon pour ce siège, sans rien décompter du volume de
+// partage ; le serveur en émet au plus 5 (Plus) ou 20 (Pro) par pass et par jour de Paris, et ne
+// l'accepte que le jour de sa clé (clé d'appel, la même pour Plus et Pro :
+// server/internal/paiement/appels.go). Réserve : un seul jeton d'appel d'avance, obtenu à une
+// heure tirée au hasard après chaque dépense (S16) ; il meurt à minuit (il n'aura coûté qu'une
+// place du jour fini).
+
+/** Jeton d'appel pris au portefeuille : `rendre` le remet si le serveur ne l'a pas dépensé. */
+export type JetonAppel = { jeton: string; rendre: () => Promise<void> };
+
+/**
+ * Un jeton d'appel obtenu tout de suite avec l'un des pass payés de cet appareil (Pro d'abord,
+ * puis Plus) ; `{ limite }` : tous ont atteint leur plafond du jour (secondes jusqu'à minuit à
+ * Paris) ; null : aucun pass, clé indisponible ou refusée (S17), autre échec.
+ */
+async function obtenirJetonAppel(idb: IDBFactory, n: Net, maintenant: Date): Promise<{ jeton: string; jour: string } | { limite: number } | null> {
+  const passes = (await lirePasses(idb)).filter((g) => !g.enAttente).sort((a, b) => (a.offre === b.offre ? 0 : a.offre === "pro" ? -1 : 1));
+  if (passes.length === 0) return null;
+  const cles = await clesVerifiees(idb, n, maintenant);
+  if (cles === null || cles.refusees.some((r) => r.offre === "appel" && r.jour === jour(maintenant))) return null;
+  const cle = cles.cles.find((c) => c.offre === "appel" && c.jour === jour(maintenant));
+  if (!cle) return null;
+  let limite: number | null = null;
+  for (const g of passes) {
+    const d = await jetonPreparer(cle.spki, cles.emetteur);
+    try {
+      const rep = await emettreAppel(g.pass, d.requete, n);
+      if (rep === null || rep === "aucun") continue;
+      if ("limite" in rep) {
+        limite = rep.limite;
+        continue;
+      }
+      return { jeton: b64u(await jetonFinaliser(cle.spki, cles.emetteur, d.etat, rep.reponse)), jour: cle.jour };
+    } finally {
+      d.etat.fill(0);
+    }
+  }
+  return limite === null ? null : { limite };
+}
+
+const reserveAppelEnCours = new WeakMap<IDBFactory, Promise<void>>();
+
+/** Refait la réserve d'UN jeton d'appel du jour (rien si elle est pleine ; jamais d'erreur). */
+export function reapprovisionnerAppel(idb: IDBFactory, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<void> {
+  const deja = reserveAppelEnCours.get(idb);
+  if (deja) return deja;
+  const p = (async () => {
+    try {
+      if ((await lireJetons(idb)).some((j) => j.offre === "appel" && j.jour === jour(maintenant))) return;
+      const r = await obtenirJetonAppel(idb, n, maintenant);
+      if (r !== null && "jeton" in r) await garderJeton(idb, { jeton: r.jeton, offre: "appel", jour: r.jour, obtenu: maintenant.getTime() });
+    } catch {
+      // réserve laissée vide : un jeton sera demandé au prochain appel
+    } finally {
+      reserveAppelEnCours.delete(idb);
+    }
+  })();
+  reserveAppelEnCours.set(idb, p);
+  return p;
+}
+
+let reserveAppelPlanifiee: (() => void) | null = null;
+
+/** Réserve refaite à une heure tirée au hasard (delaiAleatoire, S16), tant que la page reste ouverte. */
+export function planifierReserveAppel(idb: IDBFactory, o: { n?: Net; minuteur?: Minuteur; horloge?: () => Date } = {}): void {
+  if (reserveAppelPlanifiee) return;
+  reserveAppelPlanifiee = (o.minuteur ?? minuteurParDefaut)(() => {
+    reserveAppelPlanifiee = null;
+    void reapprovisionnerAppel(idb, o.n ?? netParDefaut(), (o.horloge ?? (() => new Date()))());
+  }, delaiAleatoire());
+}
+
+/**
+ * Un jeton d'appel du jour : celui de la réserve s'il y en a un (jetons d'hier jetés), sinon
+ * obtenu tout de suite (écart résiduel S16, comme pour les partages). `{ limite }` : plafond du
+ * jour atteint pour tous les pass de l'appareil ; null : aucun jeton possible.
+ */
+export async function prendreJetonAppel(idb: IDBFactory, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<JetonAppel | { limite: number } | null> {
+  await reserveAppelEnCours.get(idb);
+  const refusees = await refuseesLocales(idb);
+  let pris: { jeton: string; jour: string; obtenu: number } | null = null;
+  for (const j of await lireJetons(idb)) {
+    if (j.offre !== "appel") continue;
+    if (j.jour !== jour(maintenant) || refusees.has(`${j.jour}/appel`)) {
+      await retirerJeton(idb, j.id).catch(() => undefined);
+      continue;
+    }
+    if (pris === null) {
+      await retirerJeton(idb, j.id);
+      pris = { jeton: j.jeton, jour: j.jour, obtenu: j.obtenu };
+    }
+  }
+  if (pris === null) {
+    const r = await obtenirJetonAppel(idb, n, maintenant);
+    if (r === null || "limite" in r) return r;
+    pris = { jeton: r.jeton, jour: r.jour, obtenu: maintenant.getTime() };
+  }
+  const p = pris;
+  return { jeton: p.jeton, rendre: () => garderJeton(idb, { jeton: p.jeton, offre: "appel", jour: p.jour, obtenu: p.obtenu }) };
+}
