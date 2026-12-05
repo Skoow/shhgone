@@ -1772,6 +1772,8 @@ export const en = {
   "salon.son.8h": "For 8\u00a0hours",
   "salon.room.fantome": "{nom} is still in the encrypted group: their devices can still read what is sent now.",
   "salon.room.nouveaux": "New messages",
+  "salon.room.nonlus.one": "{n} unread message",
+  "salon.room.nonlus": "{n} unread messages",
   "salon.room.toolong.txt": "Send as a .txt file",
   "salon.room.toolong.json": "This message is too long once encrypted.",
   "salon.room.sys.invitation": "The invitation changed: new keys for everyone. The old link and the old password no longer work.",

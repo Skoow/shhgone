@@ -750,6 +750,17 @@
 
   // Fil mis en page : jour, séries d'un même auteur, albums, « Nouveaux messages ».
   const rangsFil = $derived(rangs(elements, albums, (b) => `${b.moi}:${b.siege}:${nomDe(b)}`, separateur));
+  /**
+   * Nombre affiché sur le séparateur (« 12 messages non lus », comme une messagerie) : messages
+   * d'autres à partir du premier non lu. Il ne baisse pas pendant la lecture, il dit ce qui
+   * attendait à l'ouverture et ce qui est arrivé depuis.
+   */
+  const nbSeparateur = $derived.by(() => {
+    if (separateur === null) return 0;
+    const i = elements.findIndex((e) => e.cle === separateur);
+    if (i < 0) return 0;
+    return elements.slice(i).filter((e) => e.k === "bulle" && !e.moi && !e.retire).length;
+  });
   function jour(ms: number): string {
     const s = sorteJour(ms, maintenant);
     if (s === "today" || s === "yesterday") return t(`salon.room.jour.${s}`);
@@ -1182,7 +1193,7 @@
             {#if r.k === "jour"}
               <li class="jour"><span>{jour(r.ms)}</span></li>
             {:else if r.k === "nouveaux"}
-              <li class="sys nouveaux" data-nouveaux><span>{t("salon.room.nouveaux")}</span></li>
+              <li class="sys nouveaux" data-nouveaux><span>{nbSeparateur > 0 ? t("salon.room.nonlus", { n: nbSeparateur }) : t("salon.room.nouveaux")}</span></li>
             {:else if r.k === "sys"}
               <li class="sys"><span>{ligne(r.e)}</span></li>
             {:else if r.k === "msg"}

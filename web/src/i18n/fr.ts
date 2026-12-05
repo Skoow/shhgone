@@ -1784,6 +1784,8 @@ export const fr = {
   "salon.son.8h": "Pendant 8 h",
   "salon.room.fantome": "{nom} est encore dans le groupe chiffré : ses appareils peuvent encore lire ce qui est envoyé maintenant.",
   "salon.room.nouveaux": "Nouveaux messages",
+  "salon.room.nonlus.one": "{n} message non lu",
+  "salon.room.nonlus": "{n} messages non lus",
   "salon.room.toolong.txt": "Envoyer en fichier .txt",
   "salon.room.toolong.json": "Ce message est trop long une fois chiffré.",
   "salon.room.sys.invitation": "L'invitation a changé : nouvelles clés pour tous. L'ancien lien et l'ancien mot de passe ne fonctionnent plus.",

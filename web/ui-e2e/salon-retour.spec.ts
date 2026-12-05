@@ -123,7 +123,7 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
 // Retour après une absence (décision n° 5, précisée par le propriétaire) : le fil s'ouvre sur le
 // plus ancien message non lu, sous « Nouveaux messages » ; un message n'est « lu » (son compte à
 // rebours part) qu'une fois affiché à l'écran, pas à l'entrée.
-test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous « Nouveaux messages »", async ({ page, shh, browser }) => {
+test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous « 40 messages non lus »", async ({ page, shh, browser }) => {
   const r = randomBytes(2).toString("hex");
   await inscrire(page, shh.origin, `Alice${r.slice(0, 2)}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
@@ -151,7 +151,8 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
   await expect(texte(pageB, "pendant l'absence 40")).toHaveCount(1, { timeout: 30_000 });
   const separateur = fil(pageB).locator("[data-nouveaux]");
-  await expect(separateur).toHaveText("Nouveaux messages");
+  // Comme une messagerie : le séparateur dit combien de messages non lus suivent (6 décembre).
+  await expect(separateur).toHaveText("40 messages non lus");
   // Le séparateur est juste avant le premier message de l'absence (le message déjà lu reste au-dessus).
   await expect(separateur.locator("xpath=following-sibling::li[1]")).toContainText("pendant l'absence 1");
   await expect(separateur.locator("xpath=preceding-sibling::li").filter({ hasText: "lu avant de partir" })).toHaveCount(1);
