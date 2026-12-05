@@ -1,0 +1,60 @@
+# Campagne d'essais exploratoires du 5–6 décembre 2026 : décisions du propriétaire
+
+14 zones essayées sur de vrais serveurs locaux, environ 310 constats (détail par zone dans `campagne-essais/`).
+Méthode validée par le propriétaire : les bugs, textes faux et défauts d'affichage sont corrigés selon la proposition
+(« recommandée » ou « A ») de chaque constat ; seuls les vrais choix lui ont été posés. Réponses ci-dessous.
+
+## Décisions (6 décembre)
+
+| # | Sujet | Constats | Décision |
+|---|---|---|---|
+| 1 | Signalements | ADMIN-1, ADMIN-2 | E-mail dès qu'un salon est signalé (URGENT pour mineurs et terrorisme). Catégories 1 et 2 : une seule voix supprime le partage. La fenêtre invite à écrire avec le lien pour une suppression immédiate. |
+| 2 | Mentions légales de la vente | TEXTES-5 | Laisser comme aujourd'hui : le propriétaire s'en occupe avec son avocat, hors du code. Aucun test bloquant. |
+| 3 | Limite du jour (1/10 du mois) | OFFRES-5 | L'annoncer sur la page Offres, dans les conditions de vente et dans « Mes capacités » ; message « Limite du jour atteinte : de nouveau à minuit (heure de Paris) ». |
+| 4 | Recharger un salon | CONV-1, SALON-ACCES-3, ROBUSTESSE-17 | Lien du salon gardé dans la mémoire de l'onglet (sessionStorage), jamais dans l'adresse ; effacé à la sortie. |
+| 5 | Historique au retour | CONV-2, SALON-ACCES-10, SM-7 | Relire l'historique : état de chiffrement du salon gardé sur l'appareil, chiffré, effacé à la fin du salon. |
+| 6 | Places fantômes | SALON-ACCES-17 | La place n'est prise qu'au clic « Entrer ». |
+| 7 | Mots de passe faux (salon) | SALON-ACCES-2 | Blocage progressif par salon : 1 min, 5 min, 30 min, puis 24 h au-delà de 10 essais. |
+| 8 | Fenêtre gratuite d'appel | APPELS-1 | Les 2 minutes partent au premier décroché. |
+| 9 | « Précédent » sur téléphone | MOBILE-2, 3, 4, APPELS-19 | Comme une application : ferme d'abord menu, feuille ou visionneuse ; dans un salon ou un appel, demande « Quitter le salon ? » ; confirmation avant de recharger ou fermer pendant un appel. |
+| 10 | Suppression du compte | PG-10 | Case « Supprimer aussi mes N partages en cours », cochée par défaut. |
+| 11 | Reverrouillage | TRANS-6 | Reverrouillage après **1 h** sans activité même onglet visible (sauf appel ou envoi en cours) + bouton « Verrouiller ». |
+| 12 | Coffre plus ancien | COMPTE-1, COMPTE-2 | Bloquer et expliquer (rien n'est effacé) ; sortie par « Se déconnecter ». |
+| 13 | Changement de pseudo du compte | COMPTE-5 | Corrections libres pendant 24 h après l'inscription, puis **3 changements sur 12 mois glissants**. |
+| 14 | Pass payant | OFFRES-11 | Le pass est rattaché d'office au compte qui a passé la commande (un compte est exigé avant de payer) et ne peut jamais passer à un autre compte. Bannir le compte révoque ses pass et affiche leur nombre. |
+| 15 | Inscription déjà connecté | COMPTE-6 | Proposer « Se déconnecter pour créer un autre compte ? ». |
+| 16 | Langue | TEXTES-6, TRANS-10, ENVOI-8, OUV-13 | Lien « English / Français » visible partout + langue du navigateur suivie à la première visite ; le choix vaut pour toute la visite (simple mot fr/en gardé sur l'appareil). |
+| 17 | Thème | TRANS-8 | Garder le seul mot clair/sombre dans le stockage du navigateur (sans compte comme avec), en plus du coffre. |
+| 18 | Liste Partages sans compte | PG-1, TEXTES-21 | Liste propre à l'onglet, textes corrigés (« cet onglet »). |
+| 19 | « Copier le lien et le mot de passe » | ENVOI-3 | Retiré : deux boutons séparés. |
+| 20 | Copier le lien dans Partages | PG-7, ENVOI-7 | « Copier le lien » sur les partages en cours ; « Lien prêt » dit « retrouvez-le dans Partages tant que le partage vit ». |
+| 21 | Lien secret dans l'adresse | PG-21 | Même règle que les salons : jamais dans l'adresse (« Vérifier le contenu », « Rouvrir »). |
+| 22 | 5 mots de passe faux (partage) | OUV-1, OUV-2 | **Changement** : on ne supprime plus le partage après 5 essais faux ; la connexion qui se trompe 5 fois est bloquée pour ce partage. Filet : suppression au-delà de 50 essais faux au total ; l'expéditeur voit la cause dans Partages. |
+| 23 | Album « 2 Go » | ENVOI-9 | 2 Go = 2 Go de fichiers quel que soit leur nombre (nouvel empaquetage, avec l'étape 2 du sans bourrage, nouveaux vecteurs). |
+| 24 | Pseudo et photo dans un salon | CONV-6 | Modifiables ; ligne « X s'appelle maintenant Y ». |
+| 25 | Mentions @pseudo | CONV-5 | Codées : mise en évidence, notification même en silencieux, suggestions à « @ ». |
+| 26 | Visionneuse de photos du salon | SM-14 | Visionneuse plein écran (balayage, zoom, Enregistrer) ; « Ouvert » à l'ouverture seulement. |
+| 27 | Accents dans le pseudo de salon | CONV-22 | Acceptés ; « Chloé » et « Chloe » sont le même nom dans un salon. |
+| 28 | Places d'appel | APPELS-7, 8, 9 | Complet à 6 l'arrivant compris ; ne faire sonner que le nombre de places restantes ; pas de sonnerie pour un membre en attente gratuite. |
+| 29 | Seul dans un appel | APPELS-22 | Raccrochage automatique après **1 minute** seul (annoncé avant). |
+| 30 | Coût des appels Plus/Pro | APPELS-23 | **Changement de D42-103** : ouvrir les appels d'un salon ne décompte plus de jetons ; plafond de 5 salons avec appels par jour en Plus, 20 en Pro (minuit, heure de Paris). |
+| 31 | Nom de l'offre gratuite | TEXTES-16 | « Gratuit » partout (Gratuit, Plus, Pro). |
+| 32 | « Sans bourrage » | TEXTES-2 | Textes liés au réglage `CREATION_SANS_BOURRAGE`. |
+| 33 | Promesses absolues | TEXTES-14 | Nuancer (« conçu pour résister », « nous ne pouvons pas »). |
+| 34 | Compte perdu | TEXTES-10 | « Sans passkey ni clé de récupération, le compte et son offre sont perdus », sans transfert. |
+| 35 | Suspension des ventes | ADMIN-7 | Écrite sur disque, survit au redémarrage. |
+| 36 | Scripts d'exploitation | ADMIN-16 | Les trois : préparer la machine, déverrouiller (phrase en saisie masquée), bloc `~/.ssh/config` pour le tunnel. |
+| 37 | Ligne de commande | ADMIN-12, 13, 14 | `help`, `signales`, `etat` ; lien en saisie masquée validé par Entrée ; README §4 réécrit. |
+| 38 | Mois offert | OFFRES-2 | De date à date, comme un mois payé. |
+
+## Risques signalés au propriétaire sur ses choix
+
+- **Décision 5** (historique relu) : un appareil volé déverrouillé peut relire le salon tant qu'il vit ; l'état est chiffré par la clé non extractible de l'appareil et effacé à la fin du salon.
+- **Décision 22** : sans le filet de 50 essais, une attaque répartie sur beaucoup de connexions pourrait deviner un mot de passe faible ; le filet a été accepté.
+- **Décision 30** : le relais d'appel reste plafonné à environ 150 Mbit/s au total (`SHH_TURN_KBPS_TOTAL`) ; le plafond par jour évite qu'une poignée de comptes l'occupe.
+- **Décision 2** : la vente ne doit pas ouvrir sans les mentions obligatoires (identité de l'éditeur, médiateur, TVA, mineurs, rétractation) ; laissé au propriétaire et à son avocat.
+
+## Tout le reste
+
+Chaque autre constat des fichiers de `campagne-essais/` est corrigé selon sa proposition recommandée (ou « A »).
+Les constats écartés ou reportés sont listés ici au fur et à mesure, avec la raison.
