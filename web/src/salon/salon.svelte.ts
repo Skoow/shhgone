@@ -15,6 +15,7 @@
 // lisibles sur cet appareil.
 import { generatePassword, passwordKey } from "../engine/index";
 import { loadSalonEngine, type ClesSalon, type ProfilSigne, type Regle, type SalonEngine } from "./engine";
+import { ajouterSonde } from "../app/activite";
 import * as api from "./api";
 import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EnveloppeRecue, type EvClient, type Fin } from "./client";
@@ -1663,6 +1664,12 @@ export function codeEchecPiece(e: unknown): string {
  * refus temporaires, « Réessayer », « Annuler » (SM-3, SM-4, SM-6, SM-8).
  */
 export const envois = new FileEnvois(codeEchecPiece);
+// Décision du propriétaire du 6 décembre (n° 11) : pas de reverrouillage par inactivité pendant
+// qu'une pièce part (en attente ou en cours ; un échec affiché ne compte pas).
+ajouterSonde(() => {
+  for (const e of envois.etats.values()) if (e.k !== "echec") return true;
+  return false;
+});
 
 const MIME = /^[a-z]+\/[a-z0-9][a-z0-9.+-]{0,80}$/;
 

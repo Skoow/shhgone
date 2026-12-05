@@ -6,6 +6,8 @@
   // quand une photo s'y affiche, jamais avant. Seules des adresses blob: d'un type d'image sûr
   // (salon.svelte.ts, typeAffichage) y sont montrées ; aucune requête de plus que l'affichage
   // d'une photo dans le fil (une photo de 16 à 50 Mo n'est lue qu'ici ou par « Afficher la photo »).
+  import { untrack } from "svelte";
+  import { ouvrirCouche } from "../../app/precedent";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatBytes } from "../../i18n/format";
   import * as S from "../../salon/salon.svelte";
@@ -42,6 +44,12 @@
       opener = document.activeElement;
       dlg.showModal();
     } else if (visionneuse.cle === null && dlg.open) dlg.close();
+  });
+  // « Précédent » ferme la visionneuse d'abord (décision du propriétaire du 6 décembre, n° 9).
+  $effect(() => {
+    if (visionneuse.cle === null) return;
+    const c = untrack(() => ouvrirCouche(() => dlg?.close()));
+    return () => c.fermer();
   });
   // Photo retirée ou effacée pendant qu'elle est ouverte : la visionneuse se ferme.
   $effect(() => {
