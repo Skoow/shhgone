@@ -27,6 +27,13 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   const pile: Entree[] = [];
   let suivant = 0;
   let ignorer = 0;
+  /**
+   * Couches fermées pendant qu'un retrait était encore en route (history.back est asynchrone) :
+   * leur entrée n'est pas encore l'entrée en cours, elle le sera peut-être après ce retrait (deux
+   * couches fermées ensemble : la question « Quitter le salon ? » et l'écran gardé). Revues à
+   * l'arrivée du popstate attendu.
+   */
+  let differes: number[] = [];
 
   const idCourant = (): number => {
     const s = w.history.state as Record<string, unknown> | null;
@@ -37,6 +44,18 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     const s = (w.history.state as Record<string, unknown> | null) ?? {};
     w.history.pushState({ ...s, [CLE_COUCHE]: id }, "", w.location.href);
   };
+
+  /** Retire l'entrée en cours si c'est celle d'une couche fermée entre-temps. */
+  function reculerDiffere(): void {
+    const i = differes.indexOf(idCourant());
+    if (i < 0) {
+      differes = [];
+      return;
+    }
+    differes.splice(i, 1);
+    ignorer++;
+    w.history.back();
+  }
 
   function ouvrir(surPrecedent: () => void, opts: { garde?: boolean } = {}): Couche {
     const e: Entree = { id: ++suivant, surPrecedent, garde: opts.garde === true };
@@ -49,6 +68,13 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
         const i = pile.indexOf(e);
         if (i < 0) return;
         pile.splice(i, 1);
+        // Un retrait est déjà en route, ou une couche encore ouverte au-dessus tient l'entrée en
+        // cours : l'entrée de celle-ci sera retirée au popstate qui suivra leur retrait.
+        const cur = idCourant();
+        if (ignorer > 0 || pile.some((c) => c.id === cur && c.id > e.id)) {
+          differes.push(e.id);
+          return;
+        }
         // L'entrée de la couche est l'entrée en cours : on la retire sans rien changer à l'écran.
         if (idCourant() === e.id) {
           ignorer++;
@@ -62,6 +88,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   function surPop(): boolean {
     if (ignorer > 0) {
       ignorer--;
+      if (ignorer === 0 && differes.length > 0) reculerDiffere();
       return true;
     }
     const cur = idCourant();

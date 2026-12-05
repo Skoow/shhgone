@@ -8,8 +8,10 @@
   import { navigate } from "../../app/router.svelte";
   import { lireFragment, reprendreFragment, lienDeLOnglet } from "../../salon/liens";
   import { account } from "../../account/session.svelte";
-  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement } from "../../salon/salon.svelte";
+  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement, quitter } from "../../salon/salon.svelte";
+  import { ouvrirCouche } from "../../app/precedent";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import Cadre from "../compte/Cadre.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import { Link2, TriangleAlert } from "../../ui/Icon";
@@ -77,6 +79,21 @@
     window.addEventListener("beforeunload", garde);
     return () => window.removeEventListener("beforeunload", garde);
   });
+  // « Précédent » du téléphone dans la conversation (appel compris) : comme une application, il ne
+  // quitte pas la page mais demande « Quitter le salon ? » (décision du propriétaire du 6 décembre,
+  // campagne d'essais, n° 9 ; MOBILE-2 ; app/precedent.ts, écran gardé). « Quitter » fait comme le
+  // bouton « Quitter le salon » des paramètres (place libérée, écran de fin) ; « Annuler », Échap
+  // ou un second « Précédent » ferment la question, la conversation reste. L'écran de fin retire
+  // l'entrée d'historique de la couche (c.fermer).
+  let quitterOuvert = $state(false);
+  $effect(() => {
+    if (vue.etape !== "conversation") return;
+    const c = untrack(() => ouvrirCouche(() => (quitterOuvert = true), { garde: true }));
+    return () => {
+      quitterOuvert = false;
+      c.fermer();
+    };
+  });
   // Page quittée (navigation interne) : tout est oublié.
   $effect(() => () => {
     oublier();
@@ -121,6 +138,8 @@
 </script>
 
 <svelte:window onhashchange={lireLien} />
+
+<ConfirmDialog bind:open={quitterOuvert} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.room.quit")} noLabel={t("common.cancel")} danger onyes={quitter} />
 
 {#if vue.etape === "conversation"}
   <Conversation />
