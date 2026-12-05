@@ -126,6 +126,23 @@ describe("textes publics et compte par passkey", () => {
     expect(texte("signaler", "en", false)).toMatch(/only the category you chose/u);
   });
 
+  // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 et réponse finale) :
+  // ce que le serveur garde d'un partage supprimé avant son échéance, pourquoi et combien de temps.
+  test("Confidentialité : cause de la suppression d'un partage (empreinte, cause, jusqu'à l'échéance prévue)", () => {
+    for (const comptes of [false, true]) {
+      const f = texte("confidentialite", "fr", comptes);
+      expect(f).toMatch(/Partage supprimé avant son échéance \(trop de mots de passe faux, son destinataire, des signalements ou son expéditeur\)/u);
+      expect(f).toMatch(/une empreinte à sens unique de son code de gestion et la cause de la suppression, rien d'autre/u);
+      expect(f).toMatch(/pourquoi son partage a disparu/u);
+      expect(f).toMatch(/effacées à l'échéance que le partage devait avoir/u);
+      const e = texte("confidentialite", "en", comptes);
+      expect(e).toMatch(/A share deleted before its expiry \(too many wrong passwords, its recipient, reports or its sender\)/u);
+      expect(e).toMatch(/a one-way hash of its management code and the cause of the deletion, nothing else/u);
+      expect(e).toMatch(/why their share disappeared/u);
+      expect(e).toMatch(/erased at the expiry the share was due to have/u);
+    }
+  });
+
   test("Confidentialité : plus d'historique des téléchargements (D42-33), l'ancien est effacé", () => {
     expect(texte("confidentialite", "fr", false)).toMatch(/Aucun historique des fichiers que vous recevez n'est gardé/u);
     expect(texte("confidentialite", "fr", false)).not.toMatch(/historique des téléchargements est désactivé/u);

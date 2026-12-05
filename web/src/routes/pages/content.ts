@@ -426,6 +426,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           `Le contenu chiffré et le strict nécessaire pour le servir : ${CREATION_SANS_BOURRAGE ? "sa taille à 64 Kio près" : "sa taille arrondie"}, son échéance arrondie au quart d'heure, le nombre d'ouvertures restantes et d'essais ratés, des codes de contrôle qui ne permettent pas de déchiffrer.`,
           "Rien de cela ne contient votre nom, votre adresse e-mail, votre adresse IP, le nom de vos fichiers ou leur contenu en clair.",
           "Partage ou salon supprimé par l'éditeur pour un contenu non conforme (voir les conditions d'utilisation, « Modération ») : 30 jours, un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date, pour dire à qui l'ouvre qu'il a été supprimé par Shhgone.",
+          // Causes de fin (server/internal/share/fins.go, table fins_partages ; décision du
+          // propriétaire du 6 décembre 2026, campagne d'essais, n° 22 et réponse finale).
+          "Partage supprimé avant son échéance (trop de mots de passe faux, son destinataire, des signalements ou son expéditeur) : une empreinte à sens unique de son code de gestion et la cause de la suppression, rien d'autre. Elles servent à dire à son expéditeur, et à lui seul (avec le lien de gestion), pourquoi son partage a disparu. Elles sont effacées à l'échéance que le partage devait avoir, au plus tard le lendemain : nous n'en gardons pas l'heure.",
           `Tout est effacé à l'échéance (${v.h} h au plus en gratuit), ou plus tôt à la destruction. Après la dernière ouverture, le contenu chiffré reste jusqu'à l'échéance, pour que le destinataire puisse y revenir, sauf s'il le détruit.`,
         ],
       },
@@ -935,6 +938,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           `The encrypted content and only what is needed to serve it: ${CREATION_SANS_BOURRAGE ? "its size to within 64 KiB" : "its rounded size"}, its expiry rounded to the quarter hour, the opens and failed attempts left, and check codes that cannot decrypt anything.`,
           "None of it holds your name, email address, IP address, file names or readable content.",
           "A share or room deleted by the publisher for non-compliant content (see the terms of use, “Moderation”): for 30 days, a code derived from the link, which can neither open it nor recover the content, and the date, to tell whoever opens it that it was removed by Shhgone.",
+          "A share deleted before its expiry (too many wrong passwords, its recipient, reports or its sender): a one-way hash of its management code and the cause of the deletion, nothing else. They are used to tell its sender, and only them (with the management link), why their share disappeared. They are erased at the expiry the share was due to have, at the latest the next day: we do not keep the time.",
           `Everything is erased when it expires (${v.h} h at most on the free plan), or sooner when destroyed. After the last open, the encrypted content stays until it expires, so the recipient can come back to it, unless they destroy it.`,
         ],
       },
