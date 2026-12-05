@@ -167,6 +167,10 @@ dl { margin: 0; }
 .faits dt:nth-last-of-type(1), .faits dd:last-child { border-bottom: 0; }
 /* Entretien : cartes étroites, valeurs longues (dates « il y a ») : libellé jamais écrasé. */
 .faits.ent { grid-template-columns: minmax(6.5rem, 40%) minmax(0, 1fr); }
+/* Carte étroite (Stockage) : intitulé au-dessus de la valeur (ADMIN-26). */
+.faits.empile { grid-template-columns: minmax(0, 1fr); }
+.faits.empile dt { padding: .5rem 0 0; border-bottom: 0; }
+.faits.empile dd { padding-top: .125rem; text-align: left; max-width: none; }
 .faits.ent dd { max-width: none; }
 .faits.ent dd .badge { white-space: normal; text-align: left; }
 .chiffres { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: .625rem; }

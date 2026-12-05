@@ -16,6 +16,9 @@ func TestPropre(t *testing.T) {
 		"日本語":                         "日本語",
 		strings.Repeat("é", Max):      strings.Repeat("é", Max),
 		" " + strings.Repeat("a", 40): strings.Repeat("a", 40),
+		// Émojis composés (ADMIN-21) : liant U+200D entre deux symboles, sélecteur U+FE0F.
+		"👩\u200d👩\u200d👧\u200d👦 famille 🎉": "👩\u200d👩\u200d👧\u200d👦 famille 🎉",
+		"❤\ufe0f\u200d🔥":                   "❤\ufe0f\u200d🔥",
 	} {
 		got, err := Propre(entree)
 		if err != nil || got != voulu {
@@ -32,6 +35,8 @@ func TestPropre(t *testing.T) {
 		"a\xffb",   // UTF-8 invalide
 		"a\u0378b", // non attribué
 		strings.Repeat(" ", 10*OctetsMax),
+		// Liant hors d'un émoji composé : début, fin, entre lettres, doublé.
+		"\u200d🎉", "🎉\u200d", "a\u200db", "🎉\u200d\u200d🎉", "🎉 \u200d🎉",
 	} {
 		if got, err := Propre(faux); !errors.Is(err, ErrNom) {
 			t.Errorf("Propre(%q) = %q, %v ; refus attendu", faux, got, err)

@@ -53,3 +53,9 @@ func parse(remote string) netip.Addr {
 	}
 	return netip.Addr{}
 }
+
+// appelLocal : requête de la boucle locale, sans X-Shh-Client-IP (donc pas relayée par Caddy) :
+// seules routes ouvertes ainsi, /healthz et /healthz/admin (spec §8). L'adresse n'est que comparée.
+func appelLocal(r *http.Request) bool {
+	return parse(r.RemoteAddr).IsLoopback() && len(r.Header.Values("X-Shh-Client-IP")) == 0
+}

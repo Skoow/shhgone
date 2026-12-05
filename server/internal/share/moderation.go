@@ -70,6 +70,23 @@ func EstModere(db *sql.DB, v []byte, now time.Time) bool {
 	return err == nil
 }
 
+// JourModeration : jour (minuit UTC) de la dernière destruction par la modération du
+// vérificateur v, tant que sa pierre tombale vit : la fin gardée moins DureeModeration et le jour
+// d'arrondi (finModeration). ok faux sinon, ou sur une erreur de base. Sert à répondre « déjà
+// supprimé par Shhgone le … » au lieu de « introuvable » (campagne d'essais du 6 décembre,
+// ADMIN-19) ; rien de plus n'est gardé pour cela.
+func JourModeration(db *sql.DB, v []byte, now time.Time) (time.Time, bool) {
+	e := EmpreinteModeration(v)
+	if e == nil {
+		return time.Time{}, false
+	}
+	var fin int64
+	if err := db.QueryRow(`SELECT fin FROM moderations WHERE empreinte=? AND fin>?`, e, now.Unix()).Scan(&fin); err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(fin-int64(DureeModeration/time.Second)-86400, 0).UTC(), true
+}
+
 // PurgerModerations : efface les pierres tombales échues ; rend leur nombre.
 func PurgerModerations(db *sql.DB, now time.Time) (int64, error) {
 	res, err := db.Exec(`DELETE FROM moderations WHERE fin<=?`, now.Unix())

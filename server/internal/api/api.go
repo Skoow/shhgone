@@ -455,6 +455,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", s.healthz)
+	root.HandleFunc("GET /healthz/admin", s.etatLocal(sal.Comptes, sal.Paiement))
 	routesApps(root, sal.Apps)
 	root.Handle("/api/", s.mesurer(s.guard(api)))
 	root.Handle("/api", s.mesurer(s.guard(http.HandlerFunc(notFoundAPI)))) // sans cela : 307 vers /api/
@@ -528,7 +529,8 @@ func (s *server) guard(next http.Handler) http.Handler {
 }
 
 // mesurer (tableau de bord, D42-57) : réponses 5xx comptées (un entier, sans route ni
-// adresse) et temps de réponse des requêtes courtes notés (usage.Latences). Le WebSocket du
+// adresse) ; une 503 (busy, gratuit_sature, frozen, maintenance : refus de capacité ou décision
+// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) et temps de réponse des requêtes courtes notés (usage.Latences). Le WebSocket du
 // salon n'est pas enveloppé : sa mise à niveau prend la connexion du ResponseWriter d'origine.
 // Les flux longs (segments, surveillances) sont comptés pour leurs erreurs, pas pour leur
 // durée, qui dépend du débit ou de l'attente du client.
@@ -541,7 +543,10 @@ func (s *server) mesurer(next http.Handler) http.Handler {
 		debut := time.Now()
 		sw := &statutW{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
-		if sw.code >= 500 {
+		switch {
+		case sw.code == http.StatusServiceUnavailable:
+			s.usage.RefusCapacite()
+		case sw.code >= 500:
 			s.usage.ErreurServeur(groupe(r.URL.Path))
 		}
 		if !long(r.URL.Path) {
@@ -677,7 +682,7 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // deploy/alerte.sh en fait un e-mail, « URGENT » pour les catégories graves). Trois booléens,
 // aucun nombre ni identifiant.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
-	if !parse(r.RemoteAddr).IsLoopback() || len(r.Header.Values("X-Shh-Client-IP")) != 0 {
+	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}

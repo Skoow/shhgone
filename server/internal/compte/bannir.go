@@ -58,6 +58,10 @@ type Ban struct {
 type CompteVue struct {
 	Existe          bool `json:"existe"`
 	AncienneteJours int  `json:"anciennete_jours"`
+	// AgeJours : jours depuis la création du compte (cree_jour), que le signalement ne touche
+	// pas : distingue un vieux compte d'un compte jetable alors que l'ancienneté vient d'être
+	// remise à zéro par ce signalement (campagne d'essais du 6 décembre, ADMIN-3).
+	AgeJours int `json:"age_jours"`
 }
 
 // crockford : base32 de Crockford (sans I, L, O, U), pour lire l'identifiant à voix haute.
@@ -307,15 +311,15 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 // (supprimé, effacé ou banni) : Existe faux.
 func (s *Service) VueCompte(h [16]byte) (CompteVue, error) {
 	now := s.now()
-	var des int64
-	err := s.db.QueryRow(`SELECT compte_des FROM comptes WHERE h=?`, h[:]).Scan(&des)
+	var des, cree int64
+	err := s.db.QueryRow(`SELECT compte_des, cree_jour FROM comptes WHERE h=?`, h[:]).Scan(&des, &cree)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CompteVue{}, nil
 	}
 	if err != nil {
 		return CompteVue{}, err
 	}
-	return CompteVue{Existe: true, AncienneteJours: int((jourDe(now) - des) / jourS)}, nil
+	return CompteVue{Existe: true, AncienneteJours: int((jourDe(now) - des) / jourS), AgeJours: int((jourDe(now) - cree) / jourS)}, nil
 }
 
 // ListeBans : bannissements, du plus récent au plus ancien, 50 par page ; rend aussi le nombre

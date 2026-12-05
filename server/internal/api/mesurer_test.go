@@ -40,12 +40,18 @@ func TestMesurer(t *testing.T) {
 	faire("GET", "/api/shares/segments/3", 503)
 	faire("POST", "/api/shares", 429)
 	faire("POST", "/api/shares", 404)
+	faire("POST", "/api/shares/finalize", 502)
+	// 503 (busy, gratuit_sature, frozen, maintenance) : refus de capacité, compté à part, jamais
+	// comme une erreur serveur (ROBUSTESSE-5).
 	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2} {
-		t.Fatalf("5xx : %v, attendu 2 partages", n)
+		t.Fatalf("5xx : %v, attendu 2 partages (500 et 502)", n)
+	}
+	if n := s.usage.Snapshot().RefusCapacite; n != 1 {
+		t.Fatalf("refus de capacité : %d, attendu 1", n)
 	}
 	// Durées : ni la surveillance ni les segments (débit ou attente du client).
-	if n := s.latences.Lire().Requetes; n != 4 {
-		t.Fatalf("durées notées : %d, attendu 4", n)
+	if n := s.latences.Lire().Requetes; n != 5 {
+		t.Fatalf("durées notées : %d, attendu 5", n)
 	}
 	faire("GET", "/api/rooms/ws", 500)
 	if _, enveloppe := vu.(*statutW); enveloppe {

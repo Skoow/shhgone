@@ -20,7 +20,7 @@ import "sync/atomic"
 // Counters : compteurs depuis le démarrage du processus. La valeur zéro est prête à servir.
 type Counters struct {
 	partagesCrees, envoisTermines, deverrouillages, destructions atomic.Int64
-	refusDebit, octetsRecus, octetsServis                        atomic.Int64
+	refusDebit, octetsRecus, octetsServis, refusCapacite         atomic.Int64
 	salonsCrees, entreesSalon                                    atomic.Int64
 	// partagesPayants : partages créés avec un jeton anonyme, indice 0 = Plus, 1 = Pro.
 	partagesPayants [2]atomic.Int64
@@ -75,6 +75,11 @@ type Snapshot struct {
 	// (indice : GroupePartages, GroupeSalons, GroupeCompte, GroupePaiement, GroupeAutres ;
 	// D42-57).
 	ErreursServeur [NbGroupes]int64 `json:"erreurs_serveur"`
+	// RefusCapacite : réponses 503 de l'API depuis le démarrage (busy, gratuit_sature, frozen,
+	// maintenance) : le service qui refuse faute de place ou par décision de l'exploitant, pas
+	// une panne ; comptées à part des erreurs serveur (campagne d'essais du 6 décembre,
+	// ROBUSTESSE-5). Un entier, sans route ni adresse.
+	RefusCapacite int64 `json:"refus_capacite"`
 }
 
 func (c *Counters) PartageCree()       { c.partagesCrees.Add(1) }
@@ -82,6 +87,7 @@ func (c *Counters) EnvoiTermine()      { c.envoisTermines.Add(1) }
 func (c *Counters) Deverrouillage()    { c.deverrouillages.Add(1) }
 func (c *Counters) Destruction()       { c.destructions.Add(1) }
 func (c *Counters) RefusDebit()        { c.refusDebit.Add(1) }
+func (c *Counters) RefusCapacite()     { c.refusCapacite.Add(1) }
 func (c *Counters) Recu(octets int64)  { c.octetsRecus.Add(octets) }
 func (c *Counters) Servi(octets int64) { c.octetsServis.Add(octets) }
 func (c *Counters) SalonCree()         { c.salonsCrees.Add(1) }
@@ -152,6 +158,6 @@ func (c *Counters) Snapshot() Snapshot {
 		SignalementsPartage: lire(&c.signalementsPartage), SignalementsSalon: lire(&c.signalementsSalon),
 		PartagesPayants: [2]int64{c.partagesPayants[0].Load(), c.partagesPayants[1].Load()},
 		AppelsOuverts:   c.appelsOuverts.Load(), AppelsGratuits: c.appelsGratuits.Load(), IdentifiantsTurn: c.identifiantsTurn.Load(),
-		ErreursServeur: lireGroupes(&c.erreursServeur),
+		ErreursServeur: lireGroupes(&c.erreursServeur), RefusCapacite: c.refusCapacite.Load(),
 	}
 }

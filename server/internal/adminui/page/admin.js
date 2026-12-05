@@ -43,6 +43,11 @@ function pourcent(a, b) {
 
 function vider(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 
+// pluriel : « 1 salon », « 0 salon », « 2 salons » (ADMIN-11 : plus de « salon(s) »).
+function pluriel(n, un, plusieurs) {
+  return nombre.format(n) + '\u00a0' + (Math.abs(n) >= 2 ? plusieurs : un);
+}
+
 function fait(dl, nom, valeur) {
   dl.append(el('dt', nom), el('dd', valeur));
 }
@@ -98,14 +103,21 @@ function afficher(e) {
     octets(st.utilise) + ' sur ' + octets(st.plafond) + ' (' + pourcent(st.utilise, st.plafond) + ')');
   jauge(sto, 'Disque occupé', st.disque_total - st.disque_libre, st.disque_total,
     octets(st.disque_libre) + ' libres sur ' + octets(st.disque_total));
-  const sd = el('dl', undefined, 'faits');
+  // Part gratuite (ROBUSTESSE-5) : au-delà, les partages gratuits sont refusés (« service très
+  // demandé »), les payants passent encore.
+  if (st.gratuit_max > 0) {
+    jauge(sto, 'Part gratuite utilisée', st.gratuit_utilise, st.gratuit_max,
+      octets(st.gratuit_utilise) + ' sur ' + octets(st.gratuit_max) + ' (' + pourcent(st.gratuit_utilise, st.gratuit_max) + ')');
+  }
+  // Intitulé au-dessus de la valeur (ADMIN-26) : la carte n'a qu'un tiers de la largeur.
+  const sd = el('dl', undefined, 'faits empile');
   fait(sd, 'Partages', octets(st.octets_partages));
-  fait(sd, 'Salon (pièces et conversations)', octets(st.octets_salon));
+  fait(sd, 'Salons (pièces et conversations)', octets(st.octets_salon));
   fait(sd, 'Place restante sous le plafond', octets(st.restant));
   fait(sd, 'Dont réservée aux nouveaux venus', octets(st.reserve_nouveaux_venus));
   if (e.historique) {
-    fait(sd, 'Disque plein dans', joursRestants(e.historique.jours_disque_restants));
-    fait(sd, 'Plafond de stockage atteint dans', joursRestants(e.historique.jours_plafond_restants));
+    fait(sd, 'Avant disque plein', joursRestants(e.historique.jours_disque_restants));
+    fait(sd, 'Avant plafond atteint', joursRestants(e.historique.jours_plafond_restants));
   }
   sto.append(sd);
 
@@ -439,7 +451,9 @@ $('detruire').addEventListener('submit', async (ev) => {
   else if (r.ok && r.json && r.json.detruit === 'salon' && r.json.reste) {
     res.textContent = '1 salon détruit : plus personne ne peut y entrer ni y lire. L’effacement d’un de ses fichiers se termine en arrière-plan (repris chaque seconde).';
   } else if (r.ok && r.json && r.json.detruit === 'salon') res.textContent = '1 salon détruit. Ses membres et qui ouvre ce lien lisent qu’il a été supprimé par Shhgone (30 jours).';
-  else if (r.ok) res.textContent = 'Introuvable : déjà détruit, expiré, ou lien inconnu. Rien n’a été détruit.';
+  else if (r.ok && r.json && /^\d{4}-\d{2}-\d{2}$/.test(r.json.modere_le || '')) {
+    res.textContent = 'Déjà supprimé par Shhgone le ' + dateFr(r.json.modere_le) + ' (marque gardée 30 jours). Rien de plus à faire.';
+  } else if (r.ok) res.textContent = 'Introuvable : déjà détruit, expiré, ou lien inconnu. Rien n’a été détruit.';
   else if (r.statut === 400) res.textContent = 'Ce n’est pas un lien de partage ou de salon. Rien n’a été détruit.';
   else res.textContent = 'Échec : le serveur n’a pas confirmé la destruction.';
   relire();
@@ -475,7 +489,9 @@ function remplirMotifs(select, choisi) {
 function dateFr(d) {
   if (!d) return '';
   const [a, m, j] = d.split('-').map(Number);
-  return new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const t = new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // « 1er décembre », jamais « 1 décembre » (ADMIN-27).
+  return j === 1 ? t.replace(/^1 /, '1er ') : t;
 }
 
 // sections : onglets et cartes du compte montrés seulement avec SHH_COMPTES=1.
@@ -595,9 +611,12 @@ function ligneSignale(s) {
   li.append(el('p', s.sieges + ' sur ' + s.places + ' places occupées · s’efface ' +
     (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans 6 à 24 h'), 'meta'));
   const c = s.createur;
+  // ADMIN-3 : l'âge du compte (création) reste visible, l'ancienneté vient d'être remise à
+  // zéro par ce signalement.
   li.append(el('p', c
-    ? 'Créateur : ' + c.anciennete_jours + ' j d’ancienneté, ' + s.autres_salons +
-      ' autre(s) salon(s) vivant(s)'
+    ? 'Créateur : compte créé il y a ' + pluriel(c.age_jours ?? c.anciennete_jours, 'jour', 'jours') +
+      (c.anciennete_jours < (c.age_jours ?? 0) ? ', ancienneté remise à zéro par un signalement (' + pluriel(c.anciennete_jours, 'jour', 'jours') + ')' : '') +
+      ' · ' + pluriel(s.autres_salons, 'autre salon vivant', 'autres salons vivants')
     : 'Créateur : sans compte', 'meta'));
   const outils = el('div', undefined, 'outils');
   const res = $('signales-resultat');
@@ -623,7 +642,7 @@ function ligneSignale(s) {
       const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'bannir', motif: Number(motif.value) });
       if (!r) return;
       if (r.ok && r.json && r.json.banni === 'compte') {
-        res.textContent = 'Créateur banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), ' + (r.json.pass_revoques || 0) + ' pass révoqué(s), compte effacé.';
+        res.textContent = 'Créateur banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_revoques || 0, 'pass révoqué', 'pass révoqués') + ', compte effacé.';
       } else if (r.ok && r.json && (r.json.banni === 'aucun' || r.json.introuvable)) {
         res.textContent = 'Personne à bannir : salon sans compte, fini, ou référence échue.';
       } else res.textContent = messageErreur(r);
@@ -640,6 +659,9 @@ function ligneSignale(s) {
       chargerSignales();
     });
     outils.append(motif, bannir, anc);
+    li.append(outils);
+    li.append(el('p', 'Le premier signalement d’un salon remet à zéro l’ancienneté de son créateur (un repère, qui ne change pas ce que son compte peut faire). La rendre si le signalement vous paraît abusif.', 'meta'));
+    return li;
   }
   li.append(outils);
   return li;
@@ -657,7 +679,7 @@ async function chargerBannis() {
   totalBannis = r.json.total;
   const debut = page * r.json.par_page;
   $('bannis-total').textContent = totalBannis === 0 ? 'Aucun bannissement.'
-    : nombre.format(totalBannis) + ' bannissement(s) ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.';
+    : pluriel(totalBannis, 'bannissement', 'bannissements') + (totalBannis > r.json.bannis.length ? ' ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.' : '.');
   $('page-avant').disabled = page === 0;
   $('page-apres').disabled = debut + r.json.bannis.length >= totalBannis;
   for (const b of r.json.bannis) ul.append(ligneBanni(b));
@@ -669,7 +691,7 @@ function ligneBanni(b) {
   tete.append(el('span', b.id, 'code'), el('span', 'définitif', 'badge grave'));
   li.append(tete);
   li.append(el('p', 'Depuis le ' + dateFr(b.debut) + ' · motif : ' + CATEGORIES[b.motif - 1] +
-    ' · ' + b.salons_fermes + ' salon(s) fermé(s) · compte effacé', 'meta'));
+    ' · ' + pluriel(b.salons_fermes, 'salon fermé', 'salons fermés') + ' · compte effacé', 'meta'));
   const outils = el('div', undefined, 'outils');
   const lever = el('button', 'Lever le bannissement', 'detruire');
   lever.type = 'button';
@@ -706,7 +728,7 @@ confirmer($('bannir-bouton'), 'bannir pour toujours : salons et compte effacés'
   const r = await envoyer('POST', '/api/ban', corps);
   if (!r) return;
   if (r.ok && r.json && r.json.banni === 'compte') {
-    res.textContent = 'Compte banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + (r.json.salons_fermes || 0) + ' salon(s) fermé(s) et effacé(s), ' + (r.json.pass_revoques || 0) + ' pass révoqué(s), compte effacé.';
+    res.textContent = 'Compte banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_revoques || 0, 'pass révoqué', 'pass révoqués') + ', compte effacé.';
   } else if (r.ok && r.json && r.json.banni === 'aucun') {
     res.textContent = 'Salon créé sans compte : personne à bannir. Le détruire dans « Actions ».';
   } else if (r.ok && r.json && r.json.introuvable) {
@@ -758,6 +780,9 @@ const ETATS_OFFERT = { actif: ['actif', 'badge ok'], revoque: ['révoqué', 'bad
 // CLE_NOMS) : reprise unique ci-dessous, puis plus aucun stockage dans la page.
 const CLE_NOMS = 'shh-admin-noms-offerts';
 const NOM_MAX = 40;
+// JETON_OCTETS : un jeton anonyme vaut 10 Mio envoyés (paiement/offres.go, D42-97) ; la page dit
+// « 300 Gio restants » plutôt que « 30 720 jetons » (ADMIN-11).
+const JETON_OCTETS = 10 * 1024 * 1024;
 
 // reprendreNoms : si ce navigateur garde encore des noms sous l'ancienne clé, les envoyer au
 // serveur (un par accès encore listé, sans écraser un nom déjà posé sur le serveur), puis
@@ -781,7 +806,7 @@ async function reprendreNoms(offerts) {
     }
   }
   try { localStorage.removeItem(CLE_NOMS); } catch { /* rien d'autre à faire */ }
-  if (rates > 0) $('offerts-resultat').textContent = rates + ' nom(s) de ce navigateur refusé(s) par le serveur : les redonner avec « Nommer ».';
+  if (rates > 0) $('offerts-resultat').textContent = (rates >= 2 ? rates + ' noms de ce navigateur refusés' : '1 nom de ce navigateur refusé') + ' par le serveur : les redonner avec « Nommer ».';
   return repris;
 }
 
@@ -791,7 +816,7 @@ function oublierLienOffert() {
   $('offert-lien').hidden = true;
 }
 
-function ligneOffert(o) {
+function ligneOffert(o, autresNoms) {
   const li = el('li');
   const tete = el('p', undefined, 'tete');
   const [etat, classe] = ETATS_OFFERT[o.etat] || [o.etat, ''];
@@ -801,15 +826,40 @@ function ligneOffert(o) {
   li.append(tete);
   // Révoqué : la fin a été ramenée au jour de la révocation (ligne purgée 31 jours après).
   const suite = o.etat === 'actif'
-    ? ' · valable jusqu’au ' + dateFr(veille(o.fin)) + ' · ' + nombre.format(o.jetons) + ' jeton(s) restant(s) sur cette période'
+    ? ' · valable jusqu’au ' + dateFr(veille(o.fin)) + ' · ' + octets(o.jetons * JETON_OCTETS) + ' restants sur cette période'
     : o.etat === 'echu' ? ' · terminé le ' + dateFr(veille(o.fin)) : ' · plus aucun jeton émis';
   li.append(el('p', 'Créé le ' + dateFr(o.cree) + suite, 'meta'));
   const outils = el('div', undefined, 'outils');
   const renommer = el('button', nom ? 'Renommer' : 'Nommer', 'discret');
   renommer.type = 'button';
-  renommer.addEventListener('click', async () => {
-    const v = prompt('Nom pour ' + o.court + ' (gardé sur le serveur avec l’accès, ' + NOM_MAX + ' caractères au plus ; vide pour effacer)', nom);
-    if (v === null) return;
+  // Champ dans la ligne (ADMIN-22) : Entrée valide, Échap annule ; plus de boîte prompt().
+  renommer.addEventListener('click', () => {
+    if (li.querySelector('.renommer')) return;
+    const f = el('form', undefined, 'renommer');
+    const champ = el('input');
+    champ.type = 'text';
+    champ.maxLength = NOM_MAX;
+    champ.value = nom;
+    champ.autocomplete = 'off';
+    champ.setAttribute('aria-label', 'Nom pour ' + o.court + ' (' + NOM_MAX + ' caractères au plus ; vide pour effacer)');
+    const ok = el('button', 'Enregistrer');
+    ok.type = 'submit';
+    const non = el('button', 'Annuler', 'discret');
+    non.type = 'button';
+    const aide = el('p', 'Gardé sur le serveur avec l’accès ; vide pour effacer.', 'meta');
+    const fermer = () => { f.remove(); renommer.focus(); };
+    non.addEventListener('click', fermer);
+    champ.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); fermer(); } });
+    champ.addEventListener('input', () => {
+      const v = champ.value.trim();
+      aide.textContent = v && autresNoms.includes(v) ? 'Un autre accès porte déjà ce nom.' : 'Gardé sur le serveur avec l’accès ; vide pour effacer.';
+    });
+    f.append(champ, ok, non, aide);
+    f.addEventListener('submit', (ev) => { ev.preventDefault(); f.remove(); nommer(champ.value); });
+    outils.after(f);
+    champ.focus();
+  });
+  async function nommer(v) {
     const r = await envoyer('POST', '/api/payment/gifts/nommer', { id: o.id, nom: v });
     if (!r) return;
     const res = $('offerts-resultat');
@@ -818,7 +868,7 @@ function ligneOffert(o) {
     else if (r.statut === 400) res.textContent = 'Nom refusé : ' + NOM_MAX + ' caractères au plus, sans saut de ligne ni caractère de contrôle.';
     else res.textContent = 'Échec : le serveur n’a pas confirmé. Relire la liste.';
     chargerOfferts();
-  });
+  }
   outils.append(renommer);
   li.append(outils);
   if (o.etat === 'actif') {
@@ -853,9 +903,15 @@ async function chargerOfferts() {
   vider(ul);
   if (!r.ok || !r.json || !Array.isArray(r.json.offerts)) { $('offerts-resultat').textContent = 'Liste illisible : réessayer.'; return; }
   const repris = await reprendreNoms(r.json.offerts);
-  if (repris > 0) $('offerts-resultat').textContent = repris + ' nom(s) gardé(s) jusqu’ici dans ce navigateur repris sur le serveur ; ce navigateur ne les garde plus.';
+  if (repris > 0) $('offerts-resultat').textContent = (repris >= 2 ? repris + ' noms gardés' : '1 nom gardé') + ' jusqu’ici dans ce navigateur, repris sur le serveur ; ce navigateur ne les garde plus.';
   if (r.json.offerts.length === 0) ul.append(el('li', 'Aucun accès offert.', 'vide'));
-  for (const o of r.json.offerts) ul.append(ligneOffert(o));
+  const noms = r.json.offerts.map((o) => (typeof o.nom === 'string' ? o.nom : '')).filter(Boolean);
+  for (const o of r.json.offerts) {
+    const nom = typeof o.nom === 'string' ? o.nom : '';
+    const autres = noms.slice();
+    if (nom) autres.splice(autres.indexOf(nom), 1);
+    ul.append(ligneOffert(o, autres));
+  }
 }
 
 $('offerts-actualiser').addEventListener('click', () => chargerOfferts());
@@ -1081,7 +1137,7 @@ function afficherAccueil(e) {
 }
 
 function joursRestants(n) {
-  if (n === -1) return 'inconnu (< 7 jours d’historique)';
+  if (n === -1) return '—, il faut 7 jours d’historique';
   if (n === -2) return 'ne se remplit pas';
   return nombre.format(n) + ' j';
 }
@@ -1094,7 +1150,10 @@ function afficherIndicateurs(e) {
     const abandon = c.partages_crees > 0 ? Math.round((c.partages_crees - c.envois_termines) / c.partages_crees * 100) + ' %' : '—';
     fait(d, 'Envois abandonnés, 7 jours (créés − terminés)', abandon);
   }
-  fait(d, 'Erreurs 5xx depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
+  fait(d, 'Erreurs serveur depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
+  // Refus de capacité (503 : place, part gratuite, gel, maintenance) : le service qui se
+  // protège, pas une panne ; hors du feu « Erreurs » (ROBUSTESSE-5).
+  fait(d, 'Refus faute de place ou pendant un gel ou une maintenance, depuis le démarrage', nombre.format(e.usage.refus_capacite || 0));
   if (api.requetes_heure > 0) {
     fait(d, 'Temps de réponse de l’API, dernière heure', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms en moyenne');
     fait(d, '95 % des requêtes en moins de', api.latence_p95_us < 0 ? 'plus de 60 s' : nombre.format(api.latence_p95_us / 1000) + ' ms');
@@ -1182,7 +1241,7 @@ function feuErreurs(e) {
   const cinq = erreurs5xx(h.aujourdhui), n = categoriesDuJour(h);
   const niveau = cinq >= 10 || h.aujourdhui.paniques > 0 ? 'grave'
     : (n > 0 || e.sante.vidages_wal_rates > 0 || h.ecriture_ratee ? 'attention' : 'ok');
-  const detail = n > 0 ? nombre.format(cinq) + ' 5xx, ' + n + ' catégorie(s)'
+  const detail = n > 0 ? pluriel(cinq, 'erreur serveur', 'erreurs serveur') + ', ' + pluriel(n, 'sorte', 'sortes')
     : h.ecriture_ratee ? 'dernier relevé non écrit (stats.db)'
       : e.sante.vidages_wal_rates > 0 ? 'vidages de la base ratés' : 'aucune aujourd’hui';
   return ['Erreurs', niveau, detail, '#erreurs'];
@@ -1205,7 +1264,7 @@ function feuVentes(e) {
 
 function feuModeration(e) {
   if (nbSignales > 0 || e.sante.alerte_signalements) {
-    return ['Modération', 'grave', nbSignales > 0 ? nombre.format(nbSignales) + ' salon(s) signalé(s)' : '5 signalements dans l’heure', '#moderation'];
+    return ['Modération', 'grave', nbSignales > 0 ? pluriel(nbSignales, 'salon signalé', 'salons signalés') : '5 signalements dans l’heure', '#moderation'];
   }
   return ['Modération', 'ok', 'rien en attente', '#moderation'];
 }

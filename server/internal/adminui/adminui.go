@@ -34,6 +34,13 @@ var (
 	ErrIntrouvable = errors.New("adminui : introuvable")
 )
 
+// DejaModere : lien déjà supprimé par la modération (pierre tombale, D42-77) ; Jour : jour de la
+// suppression, AAAA-MM-JJ (UTC). La page dit « déjà supprimé par Shhgone le … » au lieu de
+// « introuvable » (campagne d'essais du 6 décembre, ADMIN-19).
+type DejaModere struct{ Jour string }
+
+func (DejaModere) Error() string { return "adminui : déjà supprimé par la modération" }
+
 // Config : ce dont la page a besoin, fourni par cmd/shhdrop. Les fonctions sont celles de
 // la ligne de commande (shhdrop admin freeze|unfreeze|destroy -), dans le processus en marche.
 type Config struct {
@@ -495,9 +502,15 @@ func (a *admin) destroy(w http.ResponseWriter, r *http.Request) {
 	}
 	body := tampon[:n]
 	kind, err := a.c.Destroy(body)
+	var dm DejaModere
 	switch {
 	case errors.Is(err, ErrLienInvalide):
 		write(w, http.StatusBadRequest, []byte(`{"error":"lien_invalide"}`))
+	case errors.As(err, &dm):
+		writeJSON(w, struct {
+			Detruit  string `json:"detruit"`
+			ModereLe string `json:"modere_le"`
+		}{"aucun", dm.Jour})
 	case errors.Is(err, ErrIntrouvable):
 		write(w, http.StatusOK, []byte(`{"detruit":"aucun"}`))
 	case err != nil:

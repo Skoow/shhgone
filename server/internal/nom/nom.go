@@ -35,10 +35,29 @@ func Propre(s string) (string, error) {
 	if utf8.RuneCountInString(s) > Max {
 		return "", ErrNom
 	}
-	for _, r := range s {
+	rs := []rune(s)
+	for i, r := range rs {
+		if r == zwj && liant(rs, i) {
+			continue
+		}
 		if !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs) {
 			return "", ErrNom
 		}
 	}
 	return s, nil
+}
+
+// zwj : liant sans chasse (U+200D, catégorie Cf), qui compose les émojis (« 👩‍👩‍👧‍👦 »).
+const zwj = '‍'
+
+// liant : le liant rs[i] est entre deux symboles (catégorie S, un sélecteur de variante U+FE0F
+// pouvant suivre le premier) : accepté pour les émojis composés (campagne d'essais du 6 décembre,
+// ADMIN-21). Ailleurs (début, fin, deux liants, à côté d'une lettre), il reste refusé : un liant
+// isolé ne sert qu'à cacher une différence entre deux noms.
+func liant(rs []rune, i int) bool {
+	j := i - 1
+	if j >= 0 && rs[j] == '️' {
+		j--
+	}
+	return j >= 0 && i+1 < len(rs) && unicode.Is(unicode.S, rs[j]) && unicode.Is(unicode.S, rs[i+1])
 }

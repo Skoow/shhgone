@@ -40,7 +40,9 @@ func TestSignalementRemetAZero(t *testing.T) {
 	if err := b.s.Signale(h); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 0 {
+	// L'âge du compte (création) reste lisible : un vieux compte se distingue d'un compte
+	// jetable (ADMIN-3).
+	if v, _ := b.s.VueCompte(h); v.AncienneteJours != 0 || v.AgeJours != 10 {
 		t.Fatal("ancienneté après le signalement :", v)
 	}
 	if l, _ := b.s.Palier(h); l != limitesGratuit {

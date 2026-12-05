@@ -205,6 +205,8 @@ func TestDetruire(t *testing.T) {
 		{"salon", nil, 200, `{"detruit":"salon"}`},
 		{"salon-reste", nil, 200, `{"detruit":"salon","reste":true}`},
 		{"", ErrIntrouvable, 200, `{"detruit":"aucun"}`},
+		// ADMIN-19 : déjà supprimé par la modération, avec le jour.
+		{"", DejaModere{Jour: "2026-12-05"}, 200, `{"detruit":"aucun","modere_le":"2026-12-05"}`},
 		{"", ErrLienInvalide, 400, `{"error":"lien_invalide"}`},
 		{"", errors.New("fichier /data/salons/IDSECRET"), 500, `{"error":"internal"}`},
 	} {

@@ -130,3 +130,6 @@ func (s *Service) gratuitOublier(id string) {
 
 // GratuitUtilise : place occupée par les partages gratuits, en octets (tableau de bord et tests).
 func (s *Service) GratuitUtilise() int64 { return s.gratuitUtilise(s.now()) }
+
+// GratuitMax : part du plafond ouverte aux partages gratuits, en octets (tableau de bord).
+func (s *Service) GratuitMax() int64 { return s.gratuitMax() }

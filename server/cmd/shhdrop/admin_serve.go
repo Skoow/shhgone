@@ -274,7 +274,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	utilise := partages + salonOctets
 	st.Stockage = adminui.Stockage{DisqueLibre: libre, DisqueTotal: total, Plafond: cfg.StorageMaxBytes,
 		Partages: partages, Salon: salonOctets, Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
-		Reserve: cfg.StorageMaxBytes / share.StorageReserve}
+		Reserve: cfg.StorageMaxBytes / share.StorageReserve, GratuitUtilise: d.svc.GratuitUtilise(), GratuitMax: d.svc.GratuitMax()}
 
 	st.Memoire = adminui.Runtime()
 
@@ -329,11 +329,19 @@ func adminDestroy(cfg config.Config, d adminDeps, body []byte) (string, error) {
 		return "", adminui.ErrLienInvalide
 	}
 	defer clear(k)
+	// ADMIN-19 : un lien déjà supprimé par la modération répond avec le jour de la suppression
+	// (pierre tombale, D42-77), pas « introuvable ».
+	introuvable := func() error {
+		if j, ok := share.JourModeration(d.svc.DB, share.Verifier(k), d.svc.Now()); ok {
+			return adminui.DejaModere{Jour: j.Format(time.DateOnly)}
+		}
+		return adminui.ErrIntrouvable
+	}
 	if !estSalon {
 		// D42-77 : partage détruit, puis pierre tombale (le lien dira « supprimé par Shhgone »).
 		if err := d.svc.ModererAdmin(k); err != nil {
 			if errors.Is(err, share.ErrNotFound) {
-				return "", adminui.ErrIntrouvable
+				return "", introuvable()
 			}
 			return "", err
 		}
@@ -359,7 +367,7 @@ func adminDestroy(cfg config.Config, d adminDeps, body []byte) (string, error) {
 	}
 	switch {
 	case errors.Is(err, salon.ErrNotFound):
-		return "", adminui.ErrIntrouvable
+		return "", introuvable()
 	case err != nil:
 		return "", err
 	case !complet:

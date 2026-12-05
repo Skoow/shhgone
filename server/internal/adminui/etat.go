@@ -129,6 +129,10 @@ type Stockage struct {
 	Restant     int64  `json:"restant"`
 	// Reserve : dernier huitième du plafond, ouvert aux seuls nouveaux venus (share.StorageLimit).
 	Reserve int64 `json:"reserve_nouveaux_venus"`
+	// GratuitUtilise, GratuitMax : place des partages gratuits vivants et part du plafond qui
+	// leur est ouverte (share.GratuitMax) ; au-delà, refus gratuit_sature (ROBUSTESSE-5).
+	GratuitUtilise int64 `json:"gratuit_utilise"`
+	GratuitMax     int64 `json:"gratuit_max"`
 }
 
 // Memoire : mémoire et moteur d'exécution (C).

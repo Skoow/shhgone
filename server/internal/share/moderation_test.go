@@ -51,6 +51,15 @@ func TestModerationPartage(t *testing.T) {
 	if err := s.ModererAdmin(k.acces); !errors.Is(err, ErrNotFound) || !s.Modere(k.acces) {
 		t.Fatal(err)
 	}
+	// ADMIN-19 : le jour de la suppression se relit (minuit UTC du jour même) ; rien pour un
+	// autre lien.
+	jour, ok := JourModeration(s.DB, Verifier(k.acces), s.Now())
+	if n := s.Now().UTC(); !ok || jour != time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC) {
+		t.Fatal("jour de modération :", jour, ok, n)
+	}
+	if _, ok := JourModeration(s.DB, Verifier(autre.acces), s.Now()); ok {
+		t.Fatal("jour de modération pour un autre lien")
+	}
 
 	// Rien d'autre que l'empreinte (≠ V_accès, ≠ K_accès) et le jour de fin (minuit UTC).
 	var e []byte
