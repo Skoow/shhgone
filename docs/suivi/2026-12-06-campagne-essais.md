@@ -159,3 +159,23 @@ Les constats écartés ou reportés sont listés ici au fur et à mesure, avec l
 - **APPELS-17 (2) en partie** : pas de raccourci clavier pour décrocher ; annonce au lecteur d'écran et focus sur le micro après « Décrocher » faits.
 - **APPELS-18 (2) reporté** : menu listant les sorties du son non fait ; le bouton n'apparaît qu'avec au moins deux sorties et passe à la suivante.
 - **Drapeaux `muet`, `gratuit`, `attente` des messages d'appel** : vecteurs communs non régénérés (tests du moteur non lancés) ; à faire avant les apps. Module wasm à reconstruire (`npm run build:engine`).
+
+### Administration, exploitation et textes des pages d'information : reports et écarts
+
+- **ADMIN-11, en partie** : pluriels et dates corrigés. L'heure de fin arrondie proposée dans les messages n'est pas ajoutée : contraire à la règle « jamais l'heure ».
+- **ADMIN-3, à revoir** : l'âge du compte est affiché et la remise à zéro expliquée. Mais l'ancienneté ne change plus ce que le compte peut faire (D42-94) : elle est presque inutile. Proposition : la retirer du tableau de bord et du schéma lors d'un prochain nettoyage.
+- **TEXTES-1 (puce des appels) et TEXTES-11 (« un appel compte pour 100 Mo »), pas faits** : les appels ne coûtent plus de jetons (décision n° 30). Ces phrases relèvent de l'agent des appels.
+- **TEXTES-4** : fait par la zone offres (OFFRES-20, `CONDITIONS_MAJ`, date du 6 décembre liée à `PAID`). Le test ne couvre pas `GO_PAR_JOUR`, `PARTAGE_MIN` ni `MAX_OPENS` ; à ajouter si ces valeurs sont citées dans les conditions.
+- **TEXTES-5** : rien fait (décision n° 2).
+- **TEXTES-6, en partie** : commentaire de `i18n.svelte.ts` corrigé, phrase de la page Confidentialité ajustée. Le lien visible « English / Français » relève de l'agent transverse (décision n° 16).
+- **TEXTES-8, pas fait** : la phrase dépend de `SHH_SONDE_HOTE`. Le propriétaire doit vérifier qu'elle est posée sur la machine.
+- **TEXTES-10** : fait par la zone offres (n° 34). Il reste la phrase « Une offre payée, elle, n'est jamais reconduite… », qui rassure sur un prélèvement qui n'existe pas : à retirer (zone offres).
+- **TEXTES-12, en partie** : « Protéger « Salons » » est découpé en trois puces. La puce du coffre n'est pas découpée.
+- **TEXTES-13, en partie** : « Formule » devient « Offre utilisée pour ce partage ». « Go du jour » n'est pas remplacé par « Volume du jour » : c'est un texte de la limite du jour, qui relève de la zone offres (D42-104), et il touche plus de dix tests.
+- **TEXTES-15, en partie** : typographie appliquée à l'affichage des pages d'information. L'unification de `formatDuration` en anglais (« 12h » / « 12 h ») n'est pas faite : elle change environ 29 tests, qu'on ne peut pas lancer ici.
+- **TEXTES-16, en partie** : « Vous l'avez créé », « Télécharger », « lien de gestion » faits. Le nom de l'offre gratuite relève de la zone offres. La vitrine du salon (« 2 places libres ») relève de la zone salon.
+- **TEXTES-18, en partie** : `capa.partages` et `capa.go` en anglais ne sont pas changés (zone offres, même raison que TEXTES-13).
+- **TEXTES-20, en partie** : la page s'appelle « Conditions d'utilisation et de vente », et le pied de page aussi. Le lien vers `/terms#vente` n'est pas posé : le `#` des adresses sert aux clés des liens, et le routeur ne fait pas défiler vers une ancre. Cela demande une vérification à part.
+- **TEXTES-22** : fait par la zone envoi (« de nouveau à minuit (heure de Paris) »), sans l'heure locale.
+- **`preparer-machine.sh`** : ne règle pas les modules PAM d'Ubuntu 26.04. Le propriétaire doit le vérifier à la main (`deploy/README.md` §1).
+- **Tests de bout en bout** : les attentes Playwright ont été adaptées sans être lancées. Certaines espaces insécables peuvent demander `\s` dans les expressions.
