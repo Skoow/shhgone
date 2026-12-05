@@ -8,7 +8,13 @@ Complète la spécification UI (`2026-11-04-shhdrop-ui-design.md`, §10 « Texte
 - **Quatre langues** : français (fr), anglais (en), espagnol (es), portugais (pt). L'arabe, le hindi, le chinois puis l'allemand, d'abord envisagés, sont retirés : leurs lecteurs ont l'anglais.
 - **Choix de la langue** : si une langue réglée dans le navigateur fait partie des quatre, le site s'affiche dans la première de ces langues ; sinon, en **anglais**. Pas de fuseau horaire, pas d'autre indice. Le repli est l'anglais.
 - **Pas de liste de langues** : plus de liste de langues dans le pied de page ; la langue se choisit automatiquement selon le navigateur (UI §10, §24). Un moyen de forcer la langue (paramètre ou chemin) reste à décider s'il devient utile.
-- **Aucun stockage** (inchangé, UI §10) : la langue choisie à la main vaut pour la visite en cours ; à la visite suivante, la règle du navigateur s'applique de nouveau. Rien n'est envoyé au serveur.
+- ~~**Aucun stockage** (inchangé, UI §10) : la langue choisie à la main vaut pour la visite en cours ; à la visite suivante, la règle du navigateur s'applique de nouveau.~~ Rien n'est envoyé au serveur.
+- **Langue choisie gardée sur l'appareil** (décision du propriétaire du 6 décembre, campagne d'essais, n° 16 ; TEXTES-6, TRANS-10, ENVOI-8, OUV-13) :
+  - Lien **« English / Français »** visible partout : pied de page de toutes les pages et menu du téléphone (`web/src/ui/LangueLien.svelte`) ; il nomme l'autre langue dans cette langue. Sur une page bilingue, c'est un vrai lien vers sa version dans l'autre langue ; ailleurs, la langue change sur place.
+  - Le choix est gardé sur l'appareil : le seul mot `fr` ou `en` dans `localStorage`, clé `shh-lang` (`web/src/app/preferences.ts`), et vaut pour **toute la visite, application comprise**. Une adresse `/en…` vaut choix de l'anglais.
+  - Sans choix gardé (première visite) : la **langue du navigateur** dans l'application et sur `/s` ; sur une page bilingue, son adresse (un navigateur anglophone y voit le bandeau « English version »). Écart signalé : pas de renvoi automatique de `/` vers `/en` pour un navigateur anglophone sans choix gardé, parce que les robots d'indexation (anglophones, sans stockage) ne verraient plus la version française.
+  - Choix `en` gardé et version française d'une page bilingue demandée : renvoi vers sa version `/en…` (jamais sans choix gardé, donc jamais pour un robot).
+  - **`/en/send`, `/en/shares`, `/en/rooms`, `/en/account/…`, `/en/s`** : servies par le serveur comme la même adresse sans `/en` (`server/cmd/shhdrop/static.go`) ; le script garde `en` et retire `/en` de l'adresse au chargement (le `#` et le `?` restent).
 
 ## 2. Ce qui est traduit, ce qui ne l'est pas
 

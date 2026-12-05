@@ -88,9 +88,11 @@ describe("règles de sources", () => {
     expect(pow).toMatch(/fetch\(src, \{ integrity, credentials: "same-origin", redirect: "error" \}\)/);
     expect(pow).not.toMatch(/\/api\/|XMLHttpRequest/);
   });
+  // Exception écrite (décisions du propriétaire du 6 décembre, campagne d'essais, n° 16 et 17) :
+  // app/preferences.ts garde les seuls mots « light »/« dark » et « fr »/« en » (preferences.test.ts).
   it("aucun stockage navigateur (hors exceptions écrites, ci-dessous)", () =>
     expect(
-      offenders(/localStorage|indexedDB|document\.cookie/, (r) => r !== "storage/returns.ts" && r !== "storage/ancien-historique.ts" && r !== "storage/partages.svelte.ts" && r !== "account/persist.ts" && r !== "paiement/pass.ts" && r !== "salon/preuve.ts"),
+      offenders(/localStorage|indexedDB|document\.cookie/, (r) => r !== "storage/returns.ts" && r !== "storage/ancien-historique.ts" && r !== "storage/partages.svelte.ts" && r !== "account/persist.ts" && r !== "paiement/pass.ts" && r !== "salon/preuve.ts" && r !== "app/preferences.ts"),
     ).toEqual([]));
   // Spec §33 : historique local des liens retiré (D42-27). Plus de module history/ ; l'ancienne
   // base n'est que supprimée (storage/ancien-historique.ts, deleteDatabase seulement, aucune

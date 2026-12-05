@@ -12,6 +12,7 @@
   // automatique) ; ce bandeau garde le confort des anglophones. Dans le flux, au-dessus de la
   // barre du site : il ne recouvre rien. Fermable ; rien n'est envoyé ni gardé.
   import { BILINGUE, cheminEn, langueDuChemin } from "../app/langues";
+  import { garderLangue, langueGardee } from "../app/preferences";
   import { detectLang, getLang } from "../i18n/i18n.svelte";
   import { X } from "./Icon";
 
@@ -23,7 +24,8 @@
   }: { bilingue?: boolean; chemin?: string | null; base?: string; navigateur?: readonly string[] } = $props();
 
   const cible = $derived.by(() => {
-    if (!bilingue || chemin === null || getLang() !== "fr" || detectLang(navigateur) !== "en") return null;
+    // Français choisi exprès (lien « Français », décision du 6 décembre n° 16) : plus de bandeau.
+    if (!bilingue || chemin === null || getLang() !== "fr" || detectLang(navigateur) !== "en" || langueGardee() === "fr") return null;
     const b = base.replace(/\/$/, "");
     const p = b !== "" && chemin.startsWith(b) ? chemin.slice(b.length) || "/" : chemin;
     const l = langueDuChemin(p);
@@ -34,7 +36,7 @@
 {#if cible && !ferme}
   <div class="en-bar" lang="en" role="region" aria-label="English version" data-english-bar>
     <p>This page is in French.</p>
-    <a class="en-link" href={cible} lang="en" hreflang="en" data-english-link>English version</a>
+    <a class="en-link" href={cible} lang="en" hreflang="en" data-english-link onclick={() => garderLangue("en")}>English version</a>
     <button type="button" class="fermer" aria-label="Close" onclick={() => (ferme = true)} data-english-close>
       <X size={20} aria-hidden="true" />
     </button>

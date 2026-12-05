@@ -227,7 +227,7 @@ describe("t et langue", () => {
     expect(t("open.badPw", { n: 2 })).toContain("2\u00a0attempts left");
   });
 
-  it("setLang met à jour <html lang> et ne stocke rien", () => {
+  it("setLang met à jour <html lang> et ne stocke rien (seul le lien « English / Français » garde le choix, n° 16)", () => {
     setLang("en");
     expect(document.documentElement.lang).toBe("en");
     expect(getLang()).toBe("en");
@@ -448,5 +448,29 @@ describe("contenu modifié en route", () => {
     expect(fr["content.corrupt"]).toBe(fr["corrupt"]);
     expect(fr["corrupt"]).not.toBe(fr["invalid"]);
     expect(en["corrupt"]).toBe("The content was modified on the way; it was not opened.");
+  });
+});
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 16) : langue de départ.
+describe("langueDeDepart (n° 16)", () => {
+  const loc = (pathname: string, search = "", hash = "") => ({ pathname, search, hash });
+  it("page bilingue : son adresse ; « /en… » garde « en »", () => {
+    expect(i18n.langueDeDepart(loc("/en/security"), null, ["fr-FR"], "/", true)).toMatchObject({ lang: "en", garder: true, redirection: null });
+    expect(i18n.langueDeDepart(loc("/security"), null, ["en-US"], "/", true)).toMatchObject({ lang: "fr", garder: false, redirection: null });
+  });
+  it("version française avec « en » gardé : renvoi vers « /en… » ; jamais sans choix gardé", () => {
+    expect(i18n.langueDeDepart(loc("/privacy"), "en", ["fr-FR"], "/", true).redirection).toBe("/en/privacy");
+    expect(i18n.langueDeDepart(loc("/"), "en", ["fr-FR"], "/", true).redirection).toBe("/en");
+    expect(i18n.langueDeDepart(loc("/"), null, ["en-US"], "/", true).redirection).toBeNull();
+  });
+  it("« /en/send », « /en/s » : anglais gardé, « /en » retiré, fragment et requête gardés", () => {
+    expect(i18n.langueDeDepart(loc("/en/send"), null, ["fr"], "/", true)).toEqual({ lang: "en", garder: true, adresse: "/send", redirection: null });
+    expect(i18n.langueDeDepart(loc("/en/s", "", "#abc"), "fr", ["fr"], "/", true).adresse).toBe("/s#abc");
+    expect(i18n.langueDeDepart(loc("/en/account/sign-in", "?next=room"), null, ["fr"], "/", true).adresse).toBe("/account/sign-in?next=room");
+  });
+  it("ailleurs : le choix gardé, sinon le navigateur", () => {
+    expect(i18n.langueDeDepart(loc("/send"), "en", ["fr-FR"], "/", true).lang).toBe("en");
+    expect(i18n.langueDeDepart(loc("/send"), null, ["en-GB"], "/", true).lang).toBe("en");
+    expect(i18n.langueDeDepart(loc("/send"), null, ["de"], "/", true).lang).toBe("fr");
   });
 });

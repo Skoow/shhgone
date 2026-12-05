@@ -1,3 +1,10 @@
+// Langue choisie (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) : le lien
+// « English / Français » (ui/LangueLien.svelte), visible sur toutes les pages, et toute adresse
+// « /en… » gardent le seul mot « fr » ou « en » sur l'appareil (app/preferences.ts) ; il vaut pour
+// toute la visite, application comprise. Sans choix gardé : la langue du navigateur.
+// « /en/send », « /en/s », « /en/account/… » (ENVOI-8, OUV-13, TRANS-10) : la même page que sans
+// « /en », en anglais ; « /en » est retiré de l'adresse au chargement (enAppli).
+//
 // Pages bilingues (référencement et stabilité de l'affichage) : l'accueil et les pages
 // d'information ont une version anglaise écrite au build sous « /en » (« /en », « /en/security »…),
 // la version française gardant son adresse. Sur ces pages, l'adresse décide de la langue ; le
@@ -32,4 +39,16 @@ export function langueDuChemin(p: string): { lang: Lang; chemin: string } | null
   }
   const c = p.endsWith(".html") ? p.slice(0, -5) : p;
   return PAGES_BILINGUES.includes(c) ? { lang: "fr", chemin: c } : null;
+}
+
+/**
+ * « /en/send » → « /send », « /en/s » → « /s » : chemin (sans la base) d'une page de
+ * l'application ou du lien demandée en anglais ; null pour une page bilingue (« /en/security »,
+ * qui a sa propre version) et pour toute autre adresse.
+ */
+export function enAppli(p: string): string | null {
+  if (!p.startsWith("/en/")) return null;
+  const c = p.slice(3);
+  if (c === "/" || PAGES_BILINGUES.includes(c) || c === "/en" || c.startsWith("/en/")) return null;
+  return c;
 }

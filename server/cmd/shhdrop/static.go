@@ -85,7 +85,16 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			}
 		}
 		if errors.Is(err, fs.ErrNotExist) && !strings.Contains(path.Base(name), ".") && !isDir(fsys, name) {
-			if !appRoutes[r.URL.Path] && !(comptes && compteRoutes[r.URL.Path]) && !(salons && salonRoutes[r.URL.Path]) {
+			// « /en/send », « /en/shares », « /en/account/… » (décision du propriétaire du
+			// 6 décembre, campagne d'essais, n° 16 ; ENVOI-8, TRANS-10) : la même page que sans
+			// « /en » ; le script garde le mot « en » sur l'appareil et retire « /en » de l'adresse.
+			rp := r.URL.Path
+			if rest, ok := strings.CutPrefix(rp, "/en/"); ok && rest != "" {
+				if _, bilingue := enVersion["/"+rest]; !bilingue {
+					rp = "/" + rest
+				}
+			}
+			if !appRoutes[rp] && !(comptes && compteRoutes[rp]) && !(salons && salonRoutes[rp]) {
 				status = http.StatusNotFound
 			}
 			// app.html : la page de l'application sans l'accueil écrit au build
@@ -274,8 +283,10 @@ var pageFiles = map[string]string{
 	"/verify":         "verify.html",
 	"/contact":        "contact.html",
 	"/status":         "status.html",
-	// Liens de partage et de gestion sous « /s » : page d'ouverture seule.
-	"/s": "s.html",
+	// Liens de partage et de gestion sous « /s » : page d'ouverture seule. « /en/s » (OUV-13,
+	// décision du 6 décembre n° 16) : la même page, en anglais (le script retire « /en »).
+	"/s":    "s.html",
+	"/en/s": "s.html",
 	// Versions anglaises des pages bilingues (web/vite.config.ts, infoPages).
 	"/en":          "en.html",
 	"/en/security": "en-security.html",

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// Thème clair ou sombre (UI §28) : choix explicite, mémoire de l'onglet sans compte, écriture
-// dans le coffre avec compte (annulée si elle échoue), meta theme-color, aucun stockage.
+// Thème clair ou sombre (UI §28) : choix explicite, gardé sur l'appareil (seul mot light/dark,
+// décision du 6 décembre n° 17), écriture dans le coffre avec compte (refaite au retour du réseau
+// si elle échoue, TRANS-9), meta theme-color.
 import { afterEach, describe, expect, it } from "vitest";
 import { appliquerTheme, basculerTheme, prochainChoix, theme, THEME_COLOR } from "./theme.svelte";
 
@@ -18,6 +19,8 @@ afterEach(() => {
   theme.ecrire = null;
   theme.appareil = "dark";
   delete document.documentElement.dataset.theme;
+  localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe("prochainChoix", () => {
@@ -44,11 +47,12 @@ describe("appliquerTheme", () => {
 });
 
 describe("basculerTheme", () => {
-  it("sans compte : mémoire de l'onglet seulement, deux appuis ramènent à l'appareil, rien de stocké", async () => {
+  it("sans compte : seul le mot light/dark gardé sur l'appareil, deux appuis ramènent à l'appareil (retiré)", async () => {
     theme.appareil = "dark";
     await basculerTheme();
     expect(theme.choix).toBe("light");
     expect(theme.effectif).toBe("light");
+    expect({ ...localStorage }).toEqual({ "shh-theme": "light" });
     await basculerTheme();
     expect(theme.choix).toBeNull();
     expect(theme.effectif).toBe("dark");
@@ -56,7 +60,7 @@ describe("basculerTheme", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it("compte ouvert : écrit le choix dans le compte, pas dans l'onglet", async () => {
+  it("compte ouvert : écrit le choix dans le compte, et le seul mot sur l'appareil", async () => {
     let dansLeCompte: "light" | "dark" | null = null;
     const ecrits: ("light" | "dark" | null)[] = [];
     theme.lireCompte = () => dansLeCompte;
@@ -68,19 +72,27 @@ describe("basculerTheme", () => {
     await basculerTheme();
     expect(ecrits).toEqual(["dark"]);
     expect(theme.choix).toBe("dark");
-    expect(theme.onglet).toBeNull();
+    expect(localStorage.getItem("shh-theme")).toBe("dark");
     expect(theme.attente).toBeUndefined();
   });
 
-  it("compte ouvert : écriture refusée, le thème d'avant revient", async () => {
-    theme.lireCompte = () => null;
-    theme.ecrire = async () => {
-      throw new Error("réseau");
+  it("compte ouvert, hors ligne : le choix s'applique tout de suite et l'écriture est refaite au retour du réseau (TRANS-9)", async () => {
+    let dansLeCompte: "light" | "dark" | null = null;
+    let reseau = false;
+    theme.lireCompte = () => dansLeCompte;
+    theme.ecrire = async (t) => {
+      if (!reseau) throw new Error("réseau");
+      dansLeCompte = t;
     };
     theme.appareil = "dark";
     await basculerTheme();
-    expect(theme.choix).toBeNull();
-    expect(theme.effectif).toBe("dark");
+    expect(theme.choix).toBe("light");
+    expect(theme.effectif).toBe("light");
+    expect(localStorage.getItem("shh-theme")).toBe("light");
+    reseau = true;
+    window.dispatchEvent(new Event("online"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(dansLeCompte).toBe("light");
     expect(theme.attente).toBeUndefined();
   });
 

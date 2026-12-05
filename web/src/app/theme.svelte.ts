@@ -7,10 +7,16 @@
 //   - Compte ouvert : gardé dans les réglages du coffre de profil, chiffré (account/vaults.ts,
 //     `reglages.theme`) ; la session le lit par `theme.lireCompte` et l'écrit par `theme.ecrire`,
 //     posés par App.svelte avec __COMPTES__.
-//   - Sans compte : en mémoire de l'onglet seulement (rien dans localStorage ni sessionStorage :
-//     ready.spec.ts) ; perdu au rechargement, l'appareil reprend la main.
+//   - Avec ou sans compte : le seul mot « light » ou « dark » est aussi gardé sur l'appareil
+//     (app/preferences.ts, décision du propriétaire du 6 décembre, campagne d'essais, n° 17), lu
+//     avant le premier affichage par public/prefs.js sur toutes les pages (application, pages
+//     d'information, « /s ») : le choix tient d'une page à l'autre, sans éclair au rechargement.
+//   - Hors ligne (compte ouvert) : le choix s'applique tout de suite et l'écriture dans le coffre
+//     est refaite au retour du réseau (TRANS-9).
 // - Un choix égal au réglage de l'appareil n'est pas gardé (null) : deux appuis ramènent à
 //   « suivre l'appareil », sans troisième état à expliquer.
+
+import { garderTheme, themeGarde } from "./preferences";
 
 export type Theme = "light" | "dark";
 
@@ -30,8 +36,8 @@ function lireAppareil(): Theme {
 class EtatTheme {
   /** Réglage de l'appareil, suivi en direct. */
   appareil = $state<Theme>(lireAppareil());
-  /** Choix de l'onglet sans compte (mémoire seulement). */
-  onglet = $state<Theme | null>(null);
+  /** Choix gardé sur l'appareil (app/preferences.ts), en vigueur sans compte ouvert. */
+  onglet = $state<Theme | null>(themeGarde());
   /** Choix en cours d'écriture dans le coffre (affiché tout de suite, annulé si l'écriture échoue). */
   attente = $state<Theme | null | undefined>(undefined);
   /**
@@ -67,18 +73,36 @@ export function prochainChoix(effectif: Theme, appareil: Theme): Theme | null {
 /** Bouton soleil et lune : bascule le thème affiché. */
 export async function basculerTheme(): Promise<void> {
   const v = prochainChoix(theme.effectif, theme.appareil);
+  // Gardé sur l'appareil dans tous les cas (n° 17) : il vaut sur toutes les pages, et au
+  // rechargement avant que le coffre soit relu.
+  theme.onglet = v;
+  garderTheme(v);
   const ecrire = theme.ecrire;
-  if (!theme.compteOuvert || !ecrire) {
-    theme.onglet = v;
-    return;
-  }
+  if (!theme.compteOuvert || !ecrire) return;
   theme.attente = v;
+  await ecrireCompte(ecrire, v);
+}
+
+/**
+ * Écriture du choix dans le coffre du compte. Échec (hors ligne, TRANS-9) : le choix reste affiché
+ * (attente) et l'écriture est refaite au retour du réseau, une fois ; un nouveau choix la remplace.
+ */
+async function ecrireCompte(ecrire: (t: Theme | null) => Promise<void>, v: Theme | null): Promise<void> {
   try {
     await ecrire(v);
-  } catch {
-    // Écriture refusée (réseau, session échue) : le thème du compte reste celui d'avant.
-  } finally {
     if (theme.attente === v) theme.attente = undefined;
+  } catch {
+    if (theme.attente !== v || typeof window === "undefined") {
+      if (theme.attente === v) theme.attente = undefined;
+      return;
+    }
+    window.addEventListener(
+      "online",
+      () => {
+        if (theme.attente === v && theme.ecrire) void ecrireCompte(theme.ecrire, v);
+      },
+      { once: true },
+    );
   }
 }
 
@@ -107,7 +131,11 @@ export function suivreTheme(): () => void {
     change();
     mq?.addEventListener?.("change", change);
     const fin = $effect.root(() => {
-      $effect(() => appliquerTheme(theme.choix));
+      $effect(() => {
+        appliquerTheme(theme.choix);
+        // Compte ouvert : la copie sur l'appareil suit le choix du coffre (autre appareil).
+        if (theme.compteOuvert && theme.attente === undefined) garderTheme(theme.choix);
+      });
     });
     arreter = () => {
       mq?.removeEventListener?.("change", change);

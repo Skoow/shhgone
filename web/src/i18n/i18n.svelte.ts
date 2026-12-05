@@ -1,6 +1,7 @@
 import { bundled, fetchEn } from "./en-source";
 import { fr } from "./fr";
-import { BILINGUE, langueDuChemin } from "../app/langues";
+import { BILINGUE, cheminEn, enAppli, langueDuChemin } from "../app/langues";
+import { garderLangue, langueGardee } from "../app/preferences";
 import { plural, type Lang } from "./format";
 
 type Dict = Record<keyof typeof fr, string>;
@@ -63,11 +64,52 @@ export function langueDeLAdresse(pathname: string, base: string = import.meta.en
   return langueDuChemin(pathname.slice(b.length) || "/")?.lang ?? null;
 }
 
-// Sans mémorisation (aucun stockage) : la langue est recalculée à chaque visite. Plus de choix
-// dans le pied de page : la langue suit le navigateur,
-// sauf sur une page bilingue, où son adresse la donne (ci-dessus). `setLang` reste pour les tests
-// (et un futur choix explicite).
-const wanted = (typeof location === "undefined" ? null : langueDeLAdresse(location.pathname)) ?? detectLang();
+/**
+ * Langue de départ (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) :
+ * 1. page bilingue : son adresse ; « /en… » garde « en » sur l'appareil ;
+ * 2. « /en/send », « /en/s »… (enAppli) : anglais, gardé, et « /en » retiré de l'adresse (le
+ *    « # » et le « ? » restent) ;
+ * 3. sinon le choix gardé sur l'appareil, sinon la langue du navigateur.
+ * Version française d'une page bilingue alors que « en » est gardé : renvoi vers sa version « /en »
+ * (`redirection`), pour que le choix vaille toute la visite. Jamais sans choix gardé : un robot
+ * d'indexation (sans stockage) voit toujours la page de son adresse.
+ */
+export function langueDeDepart(
+  loc: Pick<Location, "pathname" | "search" | "hash"> | null,
+  gardee: Lang | null,
+  navigateur: readonly string[],
+  base: string = import.meta.env.BASE_URL,
+  bilingue: boolean = BILINGUE,
+): { lang: Lang; garder: boolean; adresse: string | null; redirection: string | null } {
+  const rien = { garder: false, adresse: null, redirection: null };
+  if (loc === null) return { lang: gardee ?? detectLang(navigateur), ...rien };
+  const adr = langueDeLAdresse(loc.pathname, base, bilingue);
+  if (adr === "en") return { lang: "en", ...rien, garder: true };
+  const b = base.replace(/\/$/, "");
+  const dansBase = b === "" || loc.pathname === b || loc.pathname.startsWith(b + "/");
+  const p = dansBase ? loc.pathname.slice(b.length) || "/" : loc.pathname;
+  if (adr === "fr") {
+    const fr = langueDuChemin(p);
+    return { lang: "fr", ...rien, redirection: gardee === "en" && fr ? b + cheminEn("en", fr.chemin) + loc.search : null };
+  }
+  const app = bilingue && dansBase ? enAppli(p) : null;
+  if (app !== null) return { lang: "en", garder: true, adresse: b + app + loc.search + loc.hash, redirection: null };
+  return { lang: gardee ?? detectLang(navigateur), ...rien };
+}
+
+const depart = langueDeDepart(
+  typeof location === "undefined" ? null : location,
+  langueGardee(),
+  typeof navigator === "undefined" ? [] : navigator.languages,
+);
+// Ouverture déverrouillée rechargée sous « / » (router.svelte.ts, REOPEN_MARK « shhOg ») : jamais
+// de renvoi, la page doit repartir vers « /s ».
+const rouvre = typeof history !== "undefined" && (history.state as Record<string, unknown> | null)?.shhOg === true;
+const redirige = depart.redirection !== null && !rouvre;
+if (depart.garder) garderLangue(depart.lang);
+if (depart.adresse !== null && typeof history !== "undefined") history.replaceState(history.state, "", depart.adresse);
+if (redirige) location.replace(depart.redirection!);
+const wanted = depart.lang;
 let lang = $state<Lang>(dicts[wanted] !== undefined ? wanted : "fr");
 
 function applyHtmlLang(l: Lang): void {
@@ -97,7 +139,28 @@ export function setLang(l: Lang): Promise<void> {
 /** Langue du navigateur prête (main.ts l'attend avant l'affichage : aucun texte ne change sous les yeux). */
 // getLang() et non `lang` : lecture voulue de la valeur de départ, hors de toute dépendance réactive.
 // Dictionnaire introuvable : on reste en français, et le lang de la page le dit.
-export const langReady: Promise<void> = wanted === getLang() ? Promise.resolve() : setLang(wanted).then(() => applyHtmlLang(getLang()));
+// Renvoi vers la version « /en » en cours : rien n'est affiché (la promesse ne se résout pas).
+export const langReady: Promise<void> = redirige
+  ? new Promise<void>(() => {})
+  : wanted === getLang()
+    ? Promise.resolve()
+    : setLang(wanted).then(() => applyHtmlLang(getLang()));
+
+/**
+ * Lien « English / Français » (décision n° 16) : garde le choix sur l'appareil, puis ouvre la
+ * version de la page dans l'autre langue (page bilingue) ou change la langue sur place.
+ */
+export function choisirLangue(l: Lang, loc: Pick<Location, "pathname" | "search" | "assign"> = location, base: string = import.meta.env.BASE_URL, bilingue: boolean = BILINGUE): Promise<void> {
+  garderLangue(l);
+  const b = base.replace(/\/$/, "");
+  const p = b !== "" && loc.pathname.startsWith(b) ? loc.pathname.slice(b.length) || "/" : loc.pathname;
+  const page = bilingue ? langueDuChemin(p) : null;
+  if (page !== null && page.lang !== l) {
+    loc.assign(b + cheminEn(l, page.chemin) + loc.search);
+    return new Promise<void>(() => {});
+  }
+  return setLang(l);
+}
 
 export function t(key: Key, params?: Record<string, string | number>): string {
   const d = dicts[lang] ?? fr;
