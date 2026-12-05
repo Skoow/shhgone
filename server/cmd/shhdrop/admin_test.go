@@ -138,6 +138,15 @@ func TestAdminDestroy(t *testing.T) {
 	if code != 1 || !strings.Contains(errOut, "introuvable") {
 		t.Fatal(code, errOut)
 	}
+	// ADMIN-19 : ce lien porte la pierre tombale posée plus haut : la réponse donne le jour.
+	if !strings.Contains(errOut, "déjà supprimé par Shhgone le "+time.Now().UTC().Format("02/01/2006")) {
+		t.Fatal(errOut)
+	}
+	// Lien jamais modéré : introuvable, sans « déjà supprimé ».
+	inconnu := "https://exemple.org/#" + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	if code, _, errOut := runIn(cfg, inconnu+"\n", "destroy", "-"); code != 1 || strings.Contains(errOut, "déjà supprimé") {
+		t.Fatal(code, errOut)
+	}
 	s.DB.QueryRow(`SELECT count(*) FROM moderations`).Scan(&nm)
 	if nm != 2 {
 		t.Fatal("pierre tombale posée pour un lien introuvable :", nm)

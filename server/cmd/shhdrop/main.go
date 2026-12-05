@@ -54,6 +54,10 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[1] {
+	case "help", "--help", "-h":
+		fmt.Fprintln(stdout, "usage: shhdrop serve|admin")
+		fmt.Fprint(stdout, aideAdmin)
+		return 0
 	case "serve":
 		cfg, err := config.FromEnv()
 		if err != nil {
@@ -69,6 +73,11 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "admin":
+		// L'aide ne demande ni configuration ni dossier de données (ADMIN-13).
+		if len(args) >= 3 && (args[2] == "help" || args[2] == "--help" || args[2] == "-h" || args[2] == "aide") {
+			fmt.Fprint(stdout, aideAdmin)
+			return 0
+		}
 		cfg, err := config.FromEnv()
 		if err != nil {
 			fmt.Fprintln(stderr, "erreur:", err)
@@ -82,7 +91,7 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		return runAdmin(args[2:], cfg, os.Stdin, stdout, stderr)
 	default:
-		fmt.Fprintln(stderr, "commande inconnue ; usage: shhdrop serve|admin")
+		fmt.Fprintln(stderr, "commande inconnue ; usage: shhdrop serve|admin (aide : shhdrop help)")
 		return 2
 	}
 }

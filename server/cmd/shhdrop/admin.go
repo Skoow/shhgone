@@ -40,6 +40,8 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer <commande> (32 caractères hexadécimaux, lus chez le prestataire)")
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer-pass <empreinte> | offerts | ventes suspendre|retablir|etat")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
+		fmt.Fprintln(stderr, "       shhdrop admin etat | signales")
+		fmt.Fprintln(stderr, aideCourte)
 		return 2
 	}
 	fail := func(err error) int {
@@ -48,6 +50,19 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 	}
 	if len(args) == 0 {
 		return usage("commande admin manquante")
+	}
+	switch args[0] {
+	case "help", "--help", "-h", "aide":
+		fmt.Fprint(stdout, aideAdmin)
+		return 0
+	case "etat", "signales":
+		if len(args) != 1 {
+			return usage(args[0] + " n'a pas d'argument")
+		}
+		if args[0] == "etat" {
+			return runEtat(cfg, stdout, stderr)
+		}
+		return runSignales(cfg, stdout, stderr)
 	}
 	if args[0] == "bannir" || args[0] == "bannis" {
 		return runBannis(args, cfg, stdin, stdout, stderr, usage, fail)
@@ -79,7 +94,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 	var kAcces []byte
 	var estSalon bool
 	if args[0] == "destroy" {
-		lien, err := lireLien(stdin)
+		lien, err := lireLienSaisi(stdin, stderr)
 		if err != nil {
 			return usage(err.Error())
 		}
@@ -125,7 +140,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		// le lien dira « supprimé par Shhgone » pendant 30 jours.
 		if err := svc.ModererAdmin(kAcces); err != nil {
 			if errors.Is(err, share.ErrNotFound) {
-				fmt.Fprintf(stderr, "introuvable (%s ; 0 partage détruit)\n", dir)
+				fmt.Fprintf(stderr, "introuvable%s (%s ; 0 partage détruit)\n", dejaModere(svc, kAcces), dir)
 				return 1
 			}
 			return fail(err)
@@ -238,7 +253,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	var lu []byte
 	if args[0] == "bannir" {
 		var err error
-		if lu, err = lireLien(stdin); err != nil {
+		if lu, err = lireLienSaisi(stdin, stderr); err != nil {
 			return usage(err.Error())
 		}
 		defer clear(lu)
@@ -412,6 +427,15 @@ func adminDataDir(dir string) (string, error) {
 	return dir, nil
 }
 
+// dejaModere : « : déjà supprimé par Shhgone le JJ/MM/AAAA » si le lien porte une pierre tombale
+// de modération (D42-77 ; ADMIN-19), sinon rien.
+func dejaModere(svc *share.Service, kAcces []byte) string {
+	if j, ok := share.JourModeration(svc.DB, share.Verifier(kAcces), svc.Now()); ok {
+		return " : déjà supprimé par Shhgone le " + j.Format("02/01/2006") + " (marque gardée 30 jours)"
+	}
+	return ""
+}
+
 // lireLien lit l'entrée standard, bornée, dans un seul tampon (à effacer par l'appelant).
 func lireLien(r io.Reader) ([]byte, error) {
 	buf := make([]byte, maxStdinLink+1)
@@ -564,7 +588,7 @@ func destroySalon(svc *share.Service, dir string, kAcces []byte, stdout, stderr 
 	complet, err := salon.DetruireHorsLigne(svc.DB, &blob.Store{Dir: filepath.Join(dir, dirSalonPieces)},
 		filepath.Join(dir, dirSalons), kAcces)
 	if errors.Is(err, salon.ErrNotFound) {
-		fmt.Fprintf(stderr, "introuvable (%s ; 0 salon détruit)\n", dir)
+		fmt.Fprintf(stderr, "introuvable%s (%s ; 0 salon détruit)\n", dejaModere(svc, kAcces), dir)
 		return 1
 	}
 	if err != nil {

@@ -14,8 +14,9 @@
 #                                                         avec sa version et son commit déjà vérifiés
 #   deploy/deploy.sh rollback                             réinstalle la version précédente
 #   deploy/deploy.sh status                               versions et état des conteneurs
-#   deploy/deploy.sh admin freeze|unfreeze|destroy -|wipe --yes
-#                                                         commandes de la spec §15.3
+#   deploy/deploy.sh admin help|etat|signales|freeze|unfreeze|destroy -|bannir -|wipe --yes …
+#                                                         commandes de la spec §15.3 (liste
+#                                                         complète : deploy.sh admin help)
 #   deploy/deploy.sh diagnose                             serveur au premier plan, pour lire
 #                                                         un refus de démarrer (rien n'est écrit)
 #
@@ -164,9 +165,26 @@ status)
 admin)
 	# Dans le conteneur en marche : même dossier de données, même compte. L'entrée standard
 	# est transmise (destroy - lit le lien dessus). Le code de sortie est celui de la commande.
+	# Décision du propriétaire du 6 décembre (campagne d'essais, n° 37) : tapé dans un terminal,
+	# « destroy - » et « bannir - » demandent le lien ici, en saisie masquée (read -s), validée
+	# par Entrée (exec -T ne donne pas de terminal au conteneur) ; printf est une commande
+	# interne du shell : le lien ne passe ni dans un argument de processus ni sur le disque.
+	# Par un tuyau (echo … | deploy.sh admin destroy -), l'entrée est transmise telle quelle.
 	[ $# -ge 2 ] || usage
 	need_current
 	shift
+	if [ -t 0 ] && { [ "$1" = destroy ] || [ "$1" = bannir ]; } && [ "${2:-}" = - ]; then
+		lien=
+		IFS= read -rs -p "Collez le lien, puis Entrée (rien ne s'affiche) : " lien || true
+		echo >&2
+		set +e
+		printf '%s\n' "$lien" | dc "$cur" exec -T shhdrop /shhdrop admin "$@"
+		code=$?
+		set -e
+		lien=
+		unset lien
+		exit "$code"
+	fi
 	dc "$cur" exec -T shhdrop /shhdrop admin "$@"
 	;;
 health)
