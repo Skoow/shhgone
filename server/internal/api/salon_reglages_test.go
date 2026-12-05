@@ -66,7 +66,7 @@ func TestReglagesPlacesHTTP(t *testing.T) {
 	expect(t, e.rejoindre(k, false), 200, "")
 	expect(t, e.rejoindre(k, false), 409, `{"error":"full"}`)
 	for _, b := range []map[string]any{
-		{}, {"max_members": 1}, {"max_members": 0}, {"max_members": -3}, {"max_members": 11},
+		{}, {"max_members": 1}, {"max_members": 0}, {"max_members": -3}, {"max_members": 21},
 		{"max_members": "3"}, {"max_members": 3.5}, {"max_members": nil}, {"max_members": 3, "inconnu": 1},
 		{"Max_members": 3}, {"max_members": 3, "hp": "x"}, {"max_members": 3, "altcha": "x"},
 	} {

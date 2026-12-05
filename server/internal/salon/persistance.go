@@ -65,8 +65,11 @@ const (
 	adBloc       = "shhdrop/salon/reprise/bloc/v1"
 	genreJournal = 0
 	genreIndex   = 1
-	// tailleEntreeV2 : entrée de l'index dans un bloc (relais.go, entree ; plus l'échéance).
+	// tailleEntreeV2 : entrée de l'index dans un bloc des têtes de version 2 et 3 (relais.go,
+	// entree ; plus l'échéance), attendus sur 16 bits (10 sièges) ; tailleEntree : version 4
+	// (20 sièges, D42-99), attendus sur 32 bits.
 	tailleEntreeV2 = 8 + 8 + 2 + 4 + 1 + 1 + 8
+	tailleEntree   = 8 + 8 + 4 + 4 + 1 + 1 + 8
 )
 
 // persistance : état de la ligne de reprise d'un salon, sous salon.mu.
@@ -434,21 +437,26 @@ func (m *Manager) Sauvegarder() (int, error) {
 
 // --- Format (en clair seulement sous la clé de la conversation) ------------------------------
 //
-// Tête, version 3 : version (1) ‖ n emplacements (4) ‖ réserve des rangs (8) ‖ rotation (4) ‖
+// Tête, version 4 (D42-99, 20 sièges ; seule différence avec la version 3 : attendus sur 32 bits
+// dans les blocs de l'index) ; version 3 : version (1) ‖ n emplacements (4) ‖ réserve des rangs (8) ‖ rotation (4) ‖
 // blocs du journal (4) ‖ blocs de l'index (4) ‖ arrivées ‖ signalé ‖ signalements ‖ départ ‖ gen
 // ‖ réglé ‖ appels jusqu'à ‖ sièges ‖ révoqués ‖ emplacements à écraser ‖ pièces (prêtes, et en
 // envoi depuis D42-32 : un octet d'état de plus par pièce ; les segments reçus d'une pièce en
 // envoi sont dans salon_pieces.segments_mask, noté avant chaque accusé). Version 2 (pièces
 // prêtes seules, sans octet d'état) : relue à la mise à jour.
 // Bloc du journal : annonces (rang 8, longueur 1, enregistrement). Bloc de l'index : entrées
-// (rang 8, reçu 8, attendus 2, emplacement 4, siège 1, drapeaux 1, échéance 8 ; 0 : aucune).
+// (rang 8, reçu 8, attendus 4 (2 en versions 2 et 3), emplacement 4, siège 1, drapeaux 1,
+// échéance 8 ; 0 : aucune). Une ligne de version 2 ou 3 reprise est récrite en entier, tête et
+// blocs, à la première passe (reprendre1 : ligne fausse) : jamais de blocs de deux formats sous
+// une même tête.
 
 const (
-	versionTete  = 3
+	versionTete  = 4
+	versionTete3 = 3
 	versionTete2 = 2
 )
 
-// etatPieceRangee : octet d'état d'une pièce dans une tête de version 3.
+// etatPieceRangee : octet d'état d'une pièce dans une tête de version 3 ou 4.
 const (
 	rangeeEnvoi = 0
 	rangeePrete = 1
@@ -479,11 +487,11 @@ func (s *salon) encoderJournalLocked(bloc int) []byte {
 
 func (s *salon) encoderIndexLocked(bloc int, ech map[uint64]int64) []byte {
 	l := s.index[bloc*blocIndex : min(len(s.index), (bloc+1)*blocIndex)]
-	b := make([]byte, 0, len(l)*tailleEntreeV2)
+	b := make([]byte, 0, len(l)*tailleEntree)
 	for _, e := range l {
 		b = binary.BigEndian.AppendUint64(b, e.seq)
 		b = binary.BigEndian.AppendUint64(b, uint64(e.recuMs))
-		b = binary.BigEndian.AppendUint16(b, e.attendus)
+		b = binary.BigEndian.AppendUint32(b, e.attendus)
 		b = binary.BigEndian.AppendUint32(b, e.emplacement)
 		b = append(b, e.siege, e.drapeaux)
 		b = binary.BigEndian.AppendUint64(b, uint64(ech[e.seq]))

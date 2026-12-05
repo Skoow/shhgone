@@ -35,7 +35,7 @@
   let duree = $state<Duree>(24);
   // Nom du salon, facultatif (D42-69) : jamais envoyé au serveur, mis dans le groupe MLS chiffré.
   let nom = $state("");
-  // Limites du palier du compte (conception compte §11) : places et durée au plus ; 10 et 24 h sans réponse.
+  // Limites du palier du compte (conception compte §11) : places et durée au plus ; PLACES_MAX (20) et 24 h sans réponse.
   let maxPlaces = $state(PLACES_MAX);
   let maxHeures = $state(24);
   // Nombre de places dit à l'écran seulement une fois lu dans le palier du compte (jamais deviné).

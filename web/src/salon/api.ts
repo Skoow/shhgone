@@ -10,6 +10,7 @@
 //   Error("reseau") ; réponse 2xx mal formée : Error("reponse_invalide").
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
+import { PLACES_MAX } from "./creation";
 
 export type Net = { origin: string; fetch: typeof fetch };
 
@@ -147,7 +148,7 @@ export async function rejoindre(n: Net, kAcces: Uint8Array, kPreuve: Uint8Array,
   if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(jeton)) throw invalide();
   // members_can_destroy (toujours false depuis D42-62 : seul le créateur détruit) : ignoré.
   const siege = entier(o, "seat");
-  if (siege > 9) throw invalide();
+  if (siege >= PLACES_MAX) throw invalide(); // sièges 0 à 19 (D42-99)
   return {
     jeton,
     siege,

@@ -151,13 +151,13 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 			t.Fatalf("création %d : %d %s", i, code, body)
 		}
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":4,"heures":24}` {
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":20,"heures":24}` {
 		t.Fatal("2e salon ouvert du compte :", code, body)
 	}
 }
 
 // D42-87 : plus de limite de nouveaux salons par jour et par compte (D42-78 retirée). Un compte
-// gratuit a 1 salon ouvert à la fois et 4 places (même confirmé) ; un salon fermé, il en crée
+// gratuit a 1 salon ouvert à la fois et 20 places (D42-99 ; 4 avant) ; un salon fermé, il en crée
 // un autre le jour même. Seule la limite anti-robots par connexion (5 par jour) reste : 429
 // limit jusqu'à minuit UTC, rien de créé.
 func TestSalonGratuitHTTP(t *testing.T) {
@@ -165,9 +165,10 @@ func TestSalonGratuitHTTP(t *testing.T) {
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(8 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
-	const palier = `{"error":"palier","salons":1,"places":4,"heures":24}`
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 10); code != 409 || body != palier {
-		t.Fatal("10 places en gratuit confirmé :", code, body)
+	const palier = `{"error":"palier","salons":1,"places":20,"heures":24}`
+	// D42-99 : 20 places en gratuit, le plafond technique : 21 est refusé comme requête invalide.
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 21); code != 400 {
+		t.Fatal("21 places :", code, body)
 	}
 	for i := range limits.SalonCreatesPer64 {
 		k := newKeys()
@@ -218,17 +219,18 @@ func TestCreationSansComptesInchangee(t *testing.T) {
 	}
 }
 
-// Gratuit : 4 places au plus, un salon vivant ; refus 409 avec les limites.
+// Gratuit : 20 places au plus (D42-99 ; 4 avant), le plafond technique (21 : requête invalide,
+// 400), un salon vivant ; refus 409 avec les limites.
 func TestPalierGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
-	const palier = `{"error":"palier","salons":1,"places":4,"heures":24}`
-	if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 5); code != 409 || body != palier {
-		t.Fatal("5 places :", code, body)
+	const palier = `{"error":"palier","salons":1,"places":20,"heures":24}`
+	if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 21); code != 400 {
+		t.Fatal("21 places :", code, body)
 	}
 	k := newKeys()
-	if code, body := e.creerPour(t, k, in.session, remoteA, 4, 24); code != 201 {
-		t.Fatal("4 places :", code, body)
+	if code, body := e.creerPour(t, k, in.session, remoteA, 20, 24); code != 201 {
+		t.Fatal("20 places :", code, body)
 	}
 	// 2e salon le lendemain, le 1er encore vivant : 1 ouvert à la fois.
 	e.clk.Add(time.Duration(e.jusquAMinuit()+60) * time.Second)
@@ -245,12 +247,13 @@ func TestPalierGratuitHTTP(t *testing.T) {
 	if et["salons_actifs"] != 1.0 || et["salons_jour"] != nil {
 		t.Fatal(et)
 	}
-	// Réglages (sans session, lus par la ligne du salon) : 5 places refusées.
-	w := e.do(req{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":5}`)})
-	expect(t, w, 409, palier)
+	// Réglages (sans session, lus par la ligne du salon) : 21 places refusées (requête invalide),
+	// 12 acceptées.
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":21}`)}), 400, "")
+	expect(t, e.do(req{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":12}`)}), 200, "")
 }
 
-// Compte de plus de 7 jours : mêmes limites gratuites (1 salon ouvert, 4 places ; D42-87, plus
+// Compte de plus de 7 jours : mêmes limites gratuites (1 salon ouvert, 20 places ; D42-87, plus
 // de paliers « neuf » et « confirmé » depuis D42-94).
 func TestPalierAncienHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
@@ -262,7 +265,7 @@ func TestPalierAncienHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["salons_actifs"] != 1.0 || lim["salons"] != 1.0 || lim["places"] != 4.0 {
+	if et["salons_actifs"] != 1.0 || lim["salons"] != 1.0 || lim["places"] != 20.0 {
 		t.Fatal(et)
 	}
 }
@@ -358,7 +361,7 @@ func TestSignalementRemetAZeroHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
 	lim, _ := et["limites"].(map[string]any)
-	if lim["salons"] != 1.0 || lim["places"] != 4.0 {
+	if lim["salons"] != 1.0 || lim["places"] != 20.0 {
 		t.Fatal(et)
 	}
 }

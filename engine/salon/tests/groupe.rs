@@ -1964,6 +1964,73 @@ fn quatre_arrivees_en_un_commit() {
     r.message(6, 3);
 }
 
+/// D42-99 : salon de 20 places. 16 membres ajoutés un par un, puis 4 arrivants (sièges 16 à 19)
+/// par un seul Commit : Commit et Welcome tiennent chacun dans `MAX_MORCEAUX` trames ; chacun
+/// entre, et un retrait (Commit à chemin complet sur 20 feuilles) tient aussi. Mesure des tailles
+/// réelles (affichée avec `--nocapture`), pour vérifier la marge de `MAX_MLS`.
+#[test]
+fn vingt_membres_messages_de_controle() {
+    let mut r = groupe(16);
+    for siege in 16..20u8 {
+        r.annoncer(siege, nonce(siege, 0));
+    }
+    let mut nouveaux = Vec::new();
+    let mut kps = Vec::new();
+    for siege in 16..20u8 {
+        let mut x = r.nouveau(siege, nonce(siege, 0));
+        let kp = x.key_package(&cles()).unwrap();
+        r.publier(siege, &kp);
+        kps.push(mls(&kp));
+        nouveaux.push((siege, x));
+    }
+    let refs: Vec<&[u8]> = kps.iter().map(|k| &k[..]).collect();
+    let commit = r.salon(0).ajouter_plusieurs(&cles(), &refs).unwrap();
+    assert!(
+        commit.len() <= MAX_MORCEAUX,
+        "Commit : {} morceaux",
+        commit.len()
+    );
+    let taille_commit = mls(&commit).len();
+    let w = r
+        .commit_accepte(0, &commit, vec![16, 17, 18, 19], vec![])
+        .unwrap();
+    assert!(w.len() <= MAX_MORCEAUX, "Welcome : {} morceaux", w.len());
+    println!(
+        "20 membres : Commit de 4 ajouts {taille_commit} octets ({} trames), Welcome {} octets ({} trames)",
+        commit.len(),
+        mls(&w).len(),
+        w.len()
+    );
+    for (siege, mut x) in nouveaux {
+        assert!(matches!(
+            r.entrer(&mut x, &w, 0),
+            Ok(Evenement::Entree { .. })
+        ));
+        let s = siege as usize;
+        if r.m.len() <= s {
+            r.m.resize_with(s + 1, || None);
+        }
+        r.m[s] = Some(x);
+    }
+    r.meme_epoque();
+    for s in 0..20 {
+        assert_eq!(r.salon(s).membres(), (0..20).collect::<Vec<u8>>());
+    }
+    r.message(19, 1);
+    r.message(0, 2);
+    r.message(10, 3);
+    let retrait = r.salon(0).retirer(&cles(), 7).unwrap();
+    assert!(
+        retrait.len() <= MAX_MORCEAUX,
+        "retrait : {} morceaux",
+        retrait.len()
+    );
+    println!("20 membres : retrait {} octets", mls(&retrait).len());
+    r.commit_accepte(0, &retrait, vec![], vec![7]);
+    r.m[7] = None;
+    r.message(19, 4);
+}
+
 /// Nom du salon (D42-69) : le créateur le met dans le contexte du groupe par un Commit ; chaque
 /// membre le lit après fusion, et un arrivant ajouté ensuite par un AUTRE membre que le
 /// créateur le lit dans son Welcome. Un membre ne peut pas renommer ; un nom non nettoyé est

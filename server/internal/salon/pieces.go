@@ -48,8 +48,8 @@ const (
 	// VocalReserveDepart : réserve vocale d'un nouvel occupant : un palier 16 (1 048 880 o),
 	// celui du plus petit vocal non vide (le palier 1 ne garde que le morceau du manifeste).
 	// Sans elle, le premier vocal attendait 4 min 22 s de présence. Borne anti-abus : les
-	// arrivées d'un salon sont plafonnées à 5 × max_members (au plus 50 × 1 Mo de vocaux
-	// d'avance par salon) ; une reprise garde la réserve du siège.
+	// arrivées d'un salon sont plafonnées à 5 × max_members (au plus 100 × 1 Mo de vocaux
+	// d'avance par salon, à 20 places) ; une reprise garde la réserve du siège.
 	VocalReserveDepart int64 = 1048880
 	// PieceSansLien : pièce finalisée jamais liée à une trame, effacée après ce délai.
 	PieceSansLien = 15 * time.Minute
@@ -77,8 +77,9 @@ const (
 // reprise pour chaque membre. Un jeton neuf (départ puis retour, reprise du créateur) aurait
 // un budget neuf, mais le plancher des pièces (lisibleLocked) l'empêche de lire une pièce plus
 // ancienne que son arrivée ; ce plafond borne la sortie sans dépendre de cette règle. places
-// ≤ nbSieges : plus grande pièce (palier 8 000), environ 10,6 Go au plus, sous le plus petit
-// plafond de sortie d'un partage (share.MinEgressMax, 32 Gio). Compteur en mémoire seulement,
+// ≤ nbSieges (20) : plus grande pièce (palier 8 000), environ 21,2 Go au plus (10,6 Go à 10
+// places), sous le plus petit plafond de sortie d'un partage (share.MinEgressMax, 32 Gio ;
+// TestSortieMax). Compteur en mémoire seulement,
 // oublié avec la pièce ; aucune adresse, aucune heure.
 func SortieMax(bucket, places int) int64 { return int64(places) * share.ReadBudget(bucket) }
 

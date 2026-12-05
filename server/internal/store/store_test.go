@@ -811,8 +811,8 @@ func TestSalonsCompte(t *testing.T) {
 
 // Schéma 4 → 5 (comptes sur mesure retirés, 26 novembre) : une base de préproduction dont la
 // table salons accepte 50 places, avec un salon de 50 places et 30 jours, sa pièce et sa ligne de
-// reprise. La table est reconstruite : salon, compte, pièce et ligne de reprise gardés (aucune
-// cascade pendant la copie), places ramenées à 10, échéance à 24 h au plus (quart d'heure
+// reprise. La table est reconstruite (au CHECK 2 à 20 du schéma 8, D42-99) : salon, compte,
+// pièce et ligne de reprise gardés (aucune cascade pendant la copie), places ramenées à 10, échéance à 24 h au plus (quart d'heure
 // supérieur) ; un salon ordinaire n'est pas touché ; contraintes et index identiques à ceux
 // d'une base neuve ; clés étrangères de nouveau actives ; rejouée sans rien refaire.
 func TestMigreV4VersV5(t *testing.T) {
@@ -821,7 +821,7 @@ func TestMigreV4VersV5(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	def4 := strings.Replace(salonsDef, "max_members BETWEEN 2 AND 10", "max_members BETWEEN 2 AND 50", 1)
+	def4 := strings.Replace(salonsDef, "max_members BETWEEN 2 AND 20", "max_members BETWEEN 2 AND 50", 1)
 	loin := time.Now().Unix() + 30*24*3600
 	for _, q := range []string{`PRAGMA foreign_keys=OFF`, `DROP TABLE salons`, `CREATE TABLE salons` + def4,
 		salonsIndexUniques, salonsIndexes, `PRAGMA foreign_keys=ON`, `PRAGMA user_version=4`} {
@@ -898,8 +898,8 @@ func TestMigreV4VersV5(t *testing.T) {
 	if a, b := schema(db), schema(neuve); a != b {
 		t.Fatalf("schéma migré :\n%s\nneuve :\n%s", a, b)
 	}
-	if _, err := db.Exec(`UPDATE salons SET max_members=11 WHERE id='long'`); err == nil {
-		t.Fatal("11 places acceptées")
+	if _, err := db.Exec(`UPDATE salons SET max_members=21 WHERE id='long'`); err == nil {
+		t.Fatal("21 places acceptées")
 	}
 	if v := pragma(t, db, "foreign_keys"); v != "1" {
 		t.Fatal("clés étrangères coupées après la migration :", v)
@@ -911,6 +911,88 @@ func TestMigreV4VersV5(t *testing.T) {
 		if err := db.QueryRow(q).Scan(&n); err != nil || n != 0 {
 			t.Fatal("cascade perdue après la migration :", q, n, err)
 		}
+	}
+	db.Close()
+	db2, err := Open(path) // rien à refaire
+	if err != nil {
+		t.Fatal(err)
+	}
+	db2.Close()
+}
+
+// Schéma 7 → 8 (20 places, D42-99) : une base dont la table salons accepte 2 à 10 places, avec
+// un salon de 10 places, sa pièce et sa ligne de reprise. La table est reconstruite au CHECK 2 à
+// 20 : salon (places, échéance, compte), pièce et ligne de reprise gardés tels quels ; 20 places
+// acceptées, 21 refusées ; mêmes noms dans sqlite_master qu'une base neuve ; clés étrangères
+// actives ; rejouée sans rien refaire.
+func TestMigreV7VersV8(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shares.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def7 := strings.Replace(salonsDef, "max_members BETWEEN 2 AND 20", "max_members BETWEEN 2 AND 10", 1)
+	if def7 == salonsDef {
+		t.Fatal("salonsDef sans le CHECK 2 à 20")
+	}
+	for _, q := range []string{`PRAGMA foreign_keys=OFF`, `DROP TABLE salons`, `CREATE TABLE salons` + def7,
+		salonsIndexUniques, salonsIndexes, `PRAGMA foreign_keys=ON`, `PRAGMA user_version=7`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	const exp = 4102444800 // 2100-01-01, multiple de 900
+	if _, err := db.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,
+		members_can_destroy,compte) VALUES('dix',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,67108864,?,10,0,
+		randomblob(16))`, exp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE salons SET max_members=11 WHERE id='dix'`); err == nil {
+		t.Fatal("base du schéma 7 : 11 places acceptées (CHECK non posé)")
+	}
+	if _, err := db.Exec(`INSERT INTO salon_pieces(id,salon_id,bucket,state,segments_mask) VALUES('p','dix',1,'ready',x'00')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO salons_reprise(salon_id,cle,etat) VALUES('dix',randomblob(60),x'04')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if v := pragma(t, db, "user_version"); v != strconv.Itoa(SchemaVersion) || SchemaVersion < 8 {
+		t.Fatal("user_version", v)
+	}
+	var places int
+	var e int64
+	if err := db.QueryRow(`SELECT max_members, expires_at FROM salons WHERE id='dix' AND length(compte)=16`).Scan(&places, &e); err != nil ||
+		places != 10 || e != exp {
+		t.Fatal("salon changé ou perdu :", places, e, err)
+	}
+	var n int
+	for q, want := range map[string]int{`SELECT count(*) FROM salon_pieces WHERE salon_id='dix'`: 1,
+		`SELECT count(*) FROM salons_reprise WHERE salon_id='dix'`: 1} {
+		if err := db.QueryRow(q).Scan(&n); err != nil || n != want {
+			t.Fatal("perdu par la reconstruction :", q, n, err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE salons SET max_members=20 WHERE id='dix'`); err != nil {
+		t.Fatal("20 places refusées :", err)
+	}
+	if _, err := db.Exec(`UPDATE salons SET max_members=21 WHERE id='dix'`); err == nil {
+		t.Fatal("21 places acceptées")
+	}
+	if v := pragma(t, db, "foreign_keys"); v != "1" {
+		t.Fatal("clés étrangères coupées après la migration :", v)
+	}
+	var def string
+	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='salons'`).Scan(&def); err != nil ||
+		!strings.Contains(def, "max_members BETWEEN 2 AND 20") {
+		t.Fatal("CHECK non migré :", def, err)
+	}
+	if got := strings.Join(masterNames(t, db), ","); got != wantMaster {
+		t.Fatalf("sqlite_master = %s", got)
 	}
 	db.Close()
 	db2, err := Open(path) // rien à refaire

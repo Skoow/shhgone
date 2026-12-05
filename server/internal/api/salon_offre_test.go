@@ -8,7 +8,7 @@ import (
 )
 
 // D42-86, D42-87 : salons des offres payantes. Un compte dont un pass Pro valable est rattaché
-// (D42-61) a 10 salons ouverts à la fois et 10 places, sans limite de nouveaux salons par jour
+// (D42-61) a 10 salons ouverts à la fois et 20 places (D42-99), sans limite de nouveaux salons par jour
 // ni par mois (D42-87 : compteurs retirés) ni la limite anti-robots par connexion ;
 // renouvellement sans jeton. Sans session, ou pass échu : rien de tout cela.
 func TestSalonsPayantsHTTP(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session), remote: remoteA}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["offre"] != 2.0 || lim["salons"] != 10.0 || lim["places"] != 10.0 || lim["heures"] != 24.0 {
+	if et["offre"] != 2.0 || lim["salons"] != 10.0 || lim["places"] != 20.0 || lim["heures"] != 24.0 {
 		t.Fatal("état Pro :", et)
 	}
 	for _, k := range []string{"salons_jour", "salons_mois", "salons_mois_max", "recharge"} {
@@ -31,7 +31,7 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 			t.Fatal("compteur retiré encore rendu :", k)
 		}
 	}
-	// 10 salons le même jour, même connexion, 10 places et 24 h dès le 1er jour (compte neuf) :
+	// 10 salons le même jour, même connexion, 20 places (D42-99) et 24 h dès le 1er jour (compte neuf) :
 	// ni 5 par connexion, ni 5 vivants par adresse.
 	var k0 = newKeys()
 	for i := range 10 {
@@ -39,12 +39,12 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 		if i == 0 {
 			k = k0
 		}
-		if code, body := e.creerPour(t, k, in.session, remoteA, 10, 24); code != 201 {
+		if code, body := e.creerPour(t, k, in.session, remoteA, 20, 24); code != 201 {
 			t.Fatal("salon", i, code, body)
 		}
 	}
 	// 11e : 10 ouverts à la fois au plus (palier de l'offre), depuis toute connexion.
-	const palier = `{"error":"palier","salons":10,"places":10,"heures":24}`
+	const palier = `{"error":"palier","salons":10,"places":20,"heures":24}`
 	for _, r := range []string{remoteA, remoteB} {
 		if code, body := e.creerAvec(t, newKeys(), in.session, r, 4); code != 409 || body != palier {
 			t.Fatal("11e ouvert :", r, code, body)
@@ -69,8 +69,8 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 	}
 }
 
-// D42-87 : Plus, 5 salons ouverts à la fois et 10 places ; le 6e est refusé (409 palier) même avec
-// un en-tête de jeton forgé ; un compte gratuit garde 1 salon ouvert et 4 places.
+// D42-87 : Plus, 5 salons ouverts à la fois et 20 places (D42-99) ; le 6e est refusé (409 palier) même avec
+// un en-tête de jeton forgé ; un compte gratuit garde 1 salon ouvert (20 places aussi).
 func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	e, _ := newEnvSalonCompteOffre(t, false, 1)
 	in := e.inscrire(t, remoteA, "lea")
@@ -81,7 +81,7 @@ func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["offre"] != 1.0 || lim["salons"] != 5.0 || lim["places"] != 10.0 {
+	if et["offre"] != 1.0 || lim["salons"] != 5.0 || lim["places"] != 20.0 {
 		t.Fatal("état Plus :", et)
 	}
 	for i := range 5 {
@@ -89,7 +89,7 @@ func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 			t.Fatal("salon", i+1, code, body)
 		}
 	}
-	const palier = `{"error":"palier","salons":5,"places":10,"heures":24}`
+	const palier = `{"error":"palier","salons":5,"places":20,"heures":24}`
 	k := newKeys()
 	alt, shown := e.captchaFor(t, remoteA)
 	hd := k.createHdr()
@@ -99,14 +99,14 @@ func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	expect(t, w, 409, palier)
 
 	// Compte sans pass (une autre connexion : remoteA a déjà ses salons vivants par adresse) :
-	// 1 ouvert, 4 places.
+	// 1 ouvert, 20 places (D42-99 ; 21 : requête invalide, plafond technique).
 	in2 := e.inscrire(t, remoteB, "zoe")
-	const gratuit = `{"error":"palier","salons":1,"places":4,"heures":24}`
-	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 10); code != 409 || body != gratuit {
-		t.Fatal("gratuit, 10 places :", code, body)
+	const gratuit = `{"error":"palier","salons":1,"places":20,"heures":24}`
+	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 21); code != 400 {
+		t.Fatal("gratuit, 21 places :", code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 4); code != 201 {
-		t.Fatal("gratuit, 1er :", code, body)
+	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 20); code != 201 {
+		t.Fatal("gratuit, 1er (20 places) :", code, body)
 	}
 	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 4); code != 409 || body != gratuit {
 		t.Fatal("gratuit, 2e ouvert :", code, body)
@@ -131,7 +131,7 @@ func TestSalonsOffreEchueHTTP(t *testing.T) {
 	if code, body := e.creerAvec(t, k, s, remoteA, 4); code != 201 {
 		t.Fatal(code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":4,"heures":24}` {
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":20,"heures":24}` {
 		t.Fatal("2e salon ouvert sans offre :", code, body)
 	}
 	expect(t, e.reglages(manage(k), e.corpsRenouveler(t, 6, remoteB), remoteB), 402, `{"error":"offre_requise"}`)

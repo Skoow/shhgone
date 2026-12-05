@@ -189,11 +189,12 @@ pub fn ouvrir(cles: &ClesSalon, trame: &[u8]) -> Result<(EnTete, Zeroizing<Vec<u
 // ---------------------------------------------------------------- morceaux (D42-48)
 //
 // Un message MLS de contrôle (Commit, Welcome) plus grand qu'une charge (4 093 octets : la suite
-// post-quantique le dépasse dès deux membres, jusqu'à environ 20 Ko à dix) part en plusieurs
-// trames de même taille, consécutives dans la file de l'expéditeur. Charge d'un morceau :
-// `0xF5` ‖ identifiant (8 octets aléatoires) ‖ numéro (1) ‖ nombre de morceaux (1) ‖ données.
-// Un message MLS entier commence toujours par sa version (`0x00 0x01`) : jamais par `0xF5`.
-// Forme unique : 2 à 8 morceaux, chacun plein (4 082 octets) sauf le dernier (1 à 4 082) ; un
+// post-quantique le dépasse dès deux membres, jusqu'à environ 20 Ko à dix, 40 à 60 Ko à vingt)
+// part en plusieurs trames de même taille, consécutives dans la file de l'expéditeur. Charge
+// d'un morceau : `0xF5` ‖ identifiant (8 octets aléatoires) ‖ numéro (1) ‖ nombre de morceaux
+// (1) ‖ données. Un message MLS entier commence toujours par sa version (`0x00 0x01`) : jamais
+// par `0xF5`. Forme unique : 2 à 16 morceaux (8 avant les salons de 20 places, D42-99), chacun
+// plein (4 082 octets) sauf le dernier (1 à 4 082) ; un
 // message qui tient dans une charge n'est jamais découpé. En-tête de contrôle seulement
 // (non volatil, « désactivé ») : les messages des gens tiennent toujours dans une trame.
 // Le serveur ne voit rien de plus : des trames de 4 140 octets, comme toutes les autres.
@@ -202,13 +203,17 @@ const MARQUE_MORCEAU: u8 = 0xF5;
 const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
 /// Données d'un morceau plein.
 pub const DONNEES_MORCEAU: usize = MAX_CHARGE - EN_TETE_MORCEAU;
-/// Morceaux d'un message, au plus.
-pub const MAX_MORCEAUX: usize = 8;
-/// Message MLS de contrôle, au plus (8 morceaux pleins : 32 656 octets).
+/// Morceaux d'un message, au plus : 16 depuis les salons de 20 places (D42-99 ; 8 avant). Au pire
+/// (arbre plein, 20 feuilles et 19 nœuds parents à clé ML-KEM-768 + X25519 de 1 216 octets), le
+/// Welcome d'un ajout de 4 arrivants (`AJOUTS_MAX`) fait environ 59 Ko et le Commit environ
+/// 38 Ko ; 8 morceaux (32 656 octets) n'y suffisaient plus.
+pub const MAX_MORCEAUX: usize = 16;
+/// Message MLS de contrôle, au plus (16 morceaux pleins : 65 312 octets).
 pub const MAX_MLS: usize = DONNEES_MORCEAU * MAX_MORCEAUX;
 /// Expéditeurs dont un message est en cours de recollage, au plus (au-delà, le plus ancien est
-/// oublié) : la mémoire reste bornée (16 × 32 656 octets) quoi qu'envoie un membre malveillant.
-const MAX_EN_COURS: usize = 16;
+/// oublié) : un par siège d'un salon de 20 places (16 avant D42-99) ; la mémoire reste bornée
+/// (20 × 65 312 octets, environ 1,3 Mo) quoi qu'envoie un membre malveillant.
+const MAX_EN_COURS: usize = 20;
 
 /// Charges des trames d'un message MLS `mls` : une seule s'il tient (le message lui-même), sinon
 /// ses morceaux sous l'identifiant `id`. Plus de `MAX_MLS` octets : `trop_grand`.
@@ -622,7 +627,7 @@ mod tests {
     #[test]
     fn morceaux_forme_unique() {
         assert_eq!(DONNEES_MORCEAU, 4082);
-        assert_eq!(MAX_MLS, 32656);
+        assert_eq!(MAX_MLS, 65312);
         // Tient dans une charge : jamais découpé.
         for n in [1, 4093] {
             let c = decouper(&mls(n), [7; 8]).unwrap();
@@ -634,7 +639,7 @@ mod tests {
         assert_eq!(c[0].len(), MAX_CHARGE);
         assert_eq!(&c[0][..11], &[0xF5, 7, 7, 7, 7, 7, 7, 7, 7, 0, 2]);
         assert_eq!(c[1].len(), 11 + 12);
-        assert_eq!(decouper(&mls(MAX_MLS), [1; 8]).unwrap().len(), 8);
+        assert_eq!(decouper(&mls(MAX_MLS), [1; 8]).unwrap().len(), 16);
         assert_eq!(
             decouper(&mls(MAX_MLS + 1), [1; 8]).unwrap_err(),
             Error::TropGrand
@@ -734,7 +739,7 @@ mod tests {
                 .unwrap_err(),
             Error::MessageInvalide
         );
-        // Mémoire bornée : 16 expéditeurs en cours au plus.
+        // Mémoire bornée : 20 expéditeurs en cours au plus (un par siège).
         for s in 0..40u8 {
             assert_eq!(recoller(&mut r, s, &c[0]).unwrap(), None);
         }

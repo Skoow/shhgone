@@ -128,11 +128,11 @@ describe("Salon, avec une session : l'écran de création", () => {
     await attendre();
     expect(document.querySelector("[data-places]")!.textContent).toBe("Jusqu'à 4\u202fpersonnes, vous compris.");
     demonter();
-    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 5, places: 10, heures: 24 } });
+    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 5, places: 20, heures: 24 } });
     setLang("en");
     await monter(Nouveau);
     await attendre();
-    expect(document.querySelector("[data-places]")!.textContent).toBe("Up to 10\u00a0people, including you.");
+    expect(document.querySelector("[data-places]")!.textContent).toBe("Up to 20\u00a0people, including you.");
   });
 
   it("redémarrage annoncé imminent (D42-32) : « Créer le salon » désactivé, avec la raison et l'heure de retour", async () => {

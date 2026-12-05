@@ -56,12 +56,15 @@ func (h *echeances) Pop() any {
 	return x
 }
 
-// bitSiege : bit du siège n dans entree.attendus (nbSieges ≤ 16).
-func bitSiege(n uint8) uint16 { return 1 << n }
+// bitSiege : bit du siège n dans entree.attendus (nbSieges ≤ 32).
+func bitSiege(n uint8) uint32 { return 1 << n }
+
+// Garde de compilation : attendus a un bit par siège (constante négative, refusée, au-delà de 32).
+const _ = uint(32 - nbSieges)
 
 // attendusLocked : sièges occupés sauf l'expéditeur. Appelé sous s.mu.
-func (s *salon) attendusLocked(expediteur uint8) uint16 {
-	var a uint16
+func (s *salon) attendusLocked(expediteur uint8) uint32 {
+	var a uint32
 	for n, x := range s.sieges {
 		if x != nil && uint8(n) != expediteur {
 			a |= bitSiege(uint8(n))

@@ -230,8 +230,8 @@ func effacerReprisesTx(tx *sql.Tx, cond string, args []any) error {
 
 // aReprendre : ligne de reprise d'un salon vivant, ouverte (clé de conversation et état en clair).
 // version 1 : ligne d'un arrêt propre d'avant la persistance continue (fichier {id}.r) ;
-// versions 2 et 3 : tête et blocs (journal, index) de la persistance continue (fichier {id} ;
-// 3 : pièces en envoi comprises, D42-32).
+// versions 2 à 4 : tête et blocs (journal, index) de la persistance continue (fichier {id} ;
+// 3 : pièces en envoi comprises, D42-32 ; 4 : attendus sur 32 bits, 20 sièges, D42-99).
 type aReprendre struct {
 	id              string
 	exp             int64
@@ -406,7 +406,7 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 			!errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-	case versionTete, versionTete2:
+	case versionTete, versionTete3, versionTete2:
 		if r.rotationTete != r.rotation {
 			return nil // exclusion écrite en base après la dernière ligne validée
 		}
@@ -454,7 +454,10 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 	s.p.peutExister = true
 	s.p.borne, s.p.borneEcrite = s.seq, s.seq
 	s.p.aEcraserSurs = uint64(len(s.aEcraser))
-	if estTete(r.version) {
+	// Ligne d'une version antérieure (2, 3) : ligne fausse, donc récrite en entier (tête et
+	// blocs, au format courant) à la première passe ; sinon ses anciens blocs de l'index
+	// (attendus sur 16 bits) resteraient sous une tête de version 4.
+	if r.version == versionTete {
 		s.p.ligne, s.p.journalEcrit, s.p.indexEcrit = true, len(s.journal), len(s.index)
 	}
 	m.mu.Lock()
@@ -627,7 +630,7 @@ func (l *lecteurEtat) nombre(max, taille int) int {
 }
 
 // estTete : version d'une ligne de la persistance continue (tête et blocs).
-func estTete(v uint8) bool { return v == versionTete || v == versionTete2 }
+func estTete(v uint8) bool { return v == versionTete || v == versionTete3 || v == versionTete2 }
 
 // longueurEnr : longueur exacte d'une annonce du journal de type ty (0 : type inconnu).
 func longueurEnr(ty byte) int {
@@ -653,7 +656,7 @@ func (s *salon) decoderV1(corps []byte, n uint32) ([]*piece, error) {
 	s.decoderSieges(l)
 	s.decoderRevoques(l)
 	s.decoderJournal(l, l.nombre(journalMax+nbSieges, 9))
-	s.decoderIndex(l, l.nombre(indexMax, 30), n, true)
+	s.decoderIndex(l, l.nombre(indexMax, 30), n, indexV1)
 	for range l.nombre(len(s.index), 16) {
 		e := echeance{ms: int64(l.u64()), seq: l.u64()}
 		if s.chercherLocked(e.seq) < 0 {
@@ -677,16 +680,20 @@ func (s *salon) decoderV2(r *aReprendre, n uint32) ([]*piece, error) {
 	lj := &lecteurEtat{b: r.journal}
 	s.decoderJournal(lj, len(r.journal)/9)
 	li := &lecteurEtat{b: r.index}
-	if len(r.index)%tailleEntreeV2 != 0 || len(r.index)/tailleEntreeV2 > r.nI*blocIndex {
+	taille, format := tailleEntree, indexV4
+	if r.version != versionTete {
+		taille, format = tailleEntreeV2, indexV2
+	}
+	if len(r.index)%taille != 0 || len(r.index)/taille > r.nI*blocIndex {
 		return nil, errReprise
 	}
-	s.decoderIndex(li, len(r.index)/tailleEntreeV2, n, false)
+	s.decoderIndex(li, len(r.index)/taille, n, format)
 	l := &lecteurEtat{b: r.clair[1+4+8+4+4+4:]}
 	s.decoderChamps(l)
 	s.decoderSieges(l)
 	s.decoderRevoques(l)
 	s.decoderAEcraser(l, n)
-	pieces := s.decoderPieces(l, r.version == versionTete)
+	pieces := s.decoderPieces(l, r.version != versionTete2)
 	if l.err || li.err || len(l.b) != 0 || len(li.b) != 0 || lj.err || nbBlocs(len(s.journal), blocJournal) != r.nJ ||
 		nbBlocs(len(s.index), blocIndex) != r.nI {
 		return nil, errReprise
@@ -780,8 +787,18 @@ func (s *salon) decoderJournal(l *lecteurEtat, k int) {
 	}
 }
 
-// decoderIndex : k entrées (v1 : attendus sur 64 bits, sans échéance ; v2 : 16 bits et échéance).
-func (s *salon) decoderIndex(l *lecteurEtat, k int, n uint32, v1 bool) {
+// Formats d'une entrée de l'index rangée : indexV1 (ligne de version 1 : attendus sur 64 bits,
+// sans échéance) ; indexV2 (têtes de version 2 et 3 : 16 bits et échéance) ; indexV4 (tête de
+// version 4 : 32 bits et échéance).
+const (
+	indexV1 = iota + 1
+	indexV2
+	indexV4
+)
+
+// decoderIndex : k entrées au format format (indexV1, indexV2, indexV4).
+func (s *salon) decoderIndex(l *lecteurEtat, k int, n uint32, format int) {
+	v1 := format == indexV1
 	if k > 0 {
 		s.index = make([]entree, 0, k)
 	}
@@ -789,12 +806,15 @@ func (s *salon) decoderIndex(l *lecteurEtat, k int, n uint32, v1 bool) {
 	for range k {
 		seq, recu := l.u64(), int64(l.u64())
 		var att uint64
-		if v1 {
+		switch format {
+		case indexV1:
 			att = l.u64()
-		} else {
+		case indexV2:
 			att = uint64(l.u16())
+		default:
+			att = uint64(l.u32())
 		}
-		e := entree{seq: seq, recuMs: recu, attendus: uint16(att), emplacement: l.u32(), siege: l.u8(), drapeaux: l.u8()}
+		e := entree{seq: seq, recuMs: recu, attendus: uint32(att), emplacement: l.u32(), siege: l.u8(), drapeaux: l.u8()}
 		var ech int64
 		if !v1 {
 			ech = int64(l.u64())
@@ -822,7 +842,7 @@ func (s *salon) decoderAEcraser(l *lecteurEtat, n uint32) {
 	}
 }
 
-// decoderPieces : pièces de la tête ; avecEtat (version 3) : un octet d'état par pièce (prête ou
+// decoderPieces : pièces de la tête ; avecEtat (versions 3 et 4) : un octet d'état par pièce (prête ou
 // en envoi ; segments reçus relus en base par reprendrePieces).
 func (s *salon) decoderPieces(l *lecteurEtat, avecEtat bool) []*piece {
 	var pieces []*piece

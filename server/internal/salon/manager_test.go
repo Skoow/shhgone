@@ -214,7 +214,7 @@ func TestCreerRefuse(t *testing.T) {
 		"ttl 0":           func(r *CreerReq) { r.TTLHours = 0 },
 		"ttl énorme":      func(r *CreerReq) { r.TTLHours = 1 << 62 },
 		"max_members 1":   func(r *CreerReq) { r.MaxMembers = 1 },
-		"max_members 11":  func(r *CreerReq) { r.MaxMembers = 11 },
+		"max_members 21":  func(r *CreerReq) { r.MaxMembers = 21 },
 		"kdf_ops 2":       func(r *CreerReq) { r.KdfOps = 2 },
 		"kdf_mem 32 Mio":  func(r *CreerReq) { r.KdfMem = 32 << 20 },
 		"sel de 15":       func(r *CreerReq) { r.Salt = r.Salt[:15] },

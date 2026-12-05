@@ -58,15 +58,16 @@ export const PAID: Readonly<Record<PaidTier, { bytes: number; ttlDays: readonly 
 /**
  * Salons par offre (D42-87, tableau des offres du 3 décembre ; compte.limitesNeuf, limitesConfirme,
  * limitesPlus et limitesPro du serveur, comparés par limits.test.ts) : salons ouverts à la fois et
- * places par salon (créateur compris ; 10 = le plafond technique, sièges 0 à 9 ; le même pour
- * toutes les offres depuis le 5 décembre 2026, décision du propriétaire). Plus de nouveaux
+ * places par salon (créateur compris ; 20 = le plafond technique, sièges 0 à 19, `PLACES_MAX` de
+ * salon/creation.ts ; le même pour toutes les offres depuis le 5 décembre 2026, décision du
+ * propriétaire, D42-99 ; 10 plus tôt le même jour). Plus de nouveaux
  * salons par jour ni par mois (D42-78 et D42-86 retirés) ; la durée d'un salon (24 h) est la même
  * pour tous et la nouvelle durée (Plus, Pro) n'est qu'un avantage dit en texte.
  */
 export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; places: number }>> = {
-  free: { ouverts: 1, places: 10 },
-  plus: { ouverts: 5, places: 10 },
-  pro: { ouverts: 10, places: 10 },
+  free: { ouverts: 1, places: 20 },
+  plus: { ouverts: 5, places: 20 },
+  pro: { ouverts: 10, places: 20 },
 };
 
 /** Appel gratuit d'un salon (D42-66, D42-91) : minutes par appel, puis minutes d'attente avant le

@@ -223,7 +223,7 @@ func EnrPlein(seq uint64) []byte { return enr(0x0C, seq, 0) }
 
 // EnrListe : 0x0D, créateur ‖ n ‖ n × (siège ‖ nonce_arrivée ‖ dernière connexion (8)),
 // 11 + 25n octets ; seq = rang où elle s'applique. Plus de 255 annonces : panique (erreur de
-// programmation ; 10 sièges au plus).
+// programmation ; nbSieges, 20 sièges, au plus).
 func EnrListe(seq uint64, createur uint8, liste []Annonce) []byte {
 	if len(liste) > 255 {
 		panic("salon: EnrListe, trop d'annonces")

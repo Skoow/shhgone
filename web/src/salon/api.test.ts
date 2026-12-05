@@ -45,6 +45,11 @@ describe("salon/api", () => {
     expect(h(vus[0]!)["X-Shh-Manage"]).toBe(b64(new Uint8Array(32).fill(6)));
     expect(JSON.parse(String(vus[0]!.init.body))).toEqual({ proof: b64(new Uint8Array(32).fill(5)) });
   });
+  it("D42-99 : sièges 0 à 19 acceptés (salons de 20 places), 20 refusé", async () => {
+    const rep = (seat: number) => ({ member_token: "T".repeat(43), seat, seq: 4, nonce_arrivee: b64(new Uint8Array(16).fill(3)), expires_in_s: 60, max_members: 20, members_can_destroy: false, budget_left: 10 });
+    for (const s of [10, 19]) expect(await rejoindre(net(200, rep(s)).n, k32, k32)).toMatchObject({ siege: s, maxMembers: 20 });
+    await expect(rejoindre(net(200, rep(20)).n, k32, k32)).rejects.toThrow("reponse_invalide");
+  });
   it("réponse mal formée : reponse_invalide ; erreur : SalonError avec essais et délai", async () => {
     await expect(rejoindre(net(200, { seat: 0 }).n, k32, k32)).rejects.toThrow("reponse_invalide");
     const e = await rejoindre(net(403, { error: "bad_password", attempts_left: 4 }).n, k32, k32).catch((x) => x);

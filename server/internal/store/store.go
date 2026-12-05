@@ -56,12 +56,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS shares_manage_v ON shares(manage_v)`
 // ancien exclure rejoué après un redémarrage ne fasse pas revivre une invitation morte (colonne
 // ajoutée au schéma 2 sans migration : jamais publié en production).
 //
-// max_members : 2 à 10 (2 à 50 au seul schéma 4, comptes sur mesure du 25 novembre, retirés le
-// 26 : migration 4 → 5, migrerPlaces).
+// max_members : 2 à 20 depuis le schéma 8 (20 places pour toutes les offres, D42-99 : migration
+// 7 → 8, migrerPlaces) ; 2 à 10 aux schémas 2, 3 et 5 à 7 ; 2 à 50 au seul schéma 4 (comptes sur
+// mesure du 25 novembre, retirés le 26 : migration 4 → 5).
 const salonsDef = `(
   id TEXT PRIMARY KEY, access_v BLOB NOT NULL, manage_v BLOB NOT NULL, proof_v BLOB NOT NULL,
   salt BLOB NOT NULL, kdf_ops INTEGER NOT NULL, kdf_mem INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-  max_members INTEGER NOT NULL CHECK(max_members BETWEEN 2 AND 10),
+  max_members INTEGER NOT NULL CHECK(max_members BETWEEN 2 AND 20),
   members_can_destroy INTEGER NOT NULL CHECK(members_can_destroy IN (0,1)),
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   pieces_bytes INTEGER NOT NULL DEFAULT 0 CHECK(pieces_bytes BETWEEN 0 AND 2147483648),
@@ -69,11 +70,11 @@ const salonsDef = `(
   compte BLOB ` + compteCheck + `,
   CHECK(length(access_v)=32 AND length(manage_v)=32 AND length(proof_v)=32 AND length(salt)=16)) WITHOUT ROWID`
 
-// salonsColonnes : colonnes recopiées par la migration 4 → 5 (toutes celles de salonsDef).
+// salonsColonnes : colonnes recopiées par les migrations 4 → 5 et 7 → 8 (toutes celles de salonsDef).
 const salonsColonnes = `id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,members_can_destroy,
   failed_attempts,pieces_bytes,rotation_r,compte`
 
-// salonsIndexUniques : index de la table salons recréés par la migration 4 → 5.
+// salonsIndexUniques : index de la table salons recréés par les migrations 4 → 5 et 7 → 8.
 const salonsIndexUniques = `CREATE UNIQUE INDEX IF NOT EXISTS salons_access_v ON salons(access_v);
 CREATE UNIQUE INDEX IF NOT EXISTS salons_manage_v ON salons(manage_v)`
 
@@ -193,7 +194,11 @@ const busyTimeoutMs = "5000"
 // en envoi comprises, D42-32), qu'un binaire du schéma 6 ne saurait pas lire (il perdrait les
 // salons ouverts) : il refuse donc la base, et le retour arrière de deploy.sh remet la copie des
 // bases prise avant la mise à jour (deploy/bases.sh).
-const SchemaVersion = 7
+// 8 : salons.max_members de 2 à 20 (20 places pour toutes les offres, D42-99 ; table salons
+// reconstruite, salons, places, échéances et pièces gardés tels quels : migrerPlaces) ; les
+// lignes de salons_reprise passent à la tête de version 4 (attendus sur 32 bits), qu'un binaire
+// du schéma 7 ne saurait pas lire : il refuse la base (même retour arrière que pour 7).
+const SchemaVersion = 8
 
 var (
 	// ErrNewerSchema : message fixe, sans chemin.
@@ -364,13 +369,18 @@ func migrateCompte(db *sql.DB) error {
 	return err
 }
 
-// migrerPlaces : schéma 4 → 5. Les comptes sur mesure (schéma 4) permettaient 50 places et
-// 30 jours ; ils sont retirés, et le CHECK de salons.max_members revient à 2..10. SQLite ne
+// migrerPlaces : schémas 4 → 5 et 7 → 8 (CHECK de salons.max_members). Schéma 7 (ou 5, 6) : 2 à
+// 10 ; la table est reconstruite au CHECK 2 à 20 (D42-99) par la même procédure, sans rien
+// changer aux lignes (places, échéances, comptes, pièces et lignes de reprise gardés).
+//
+// Schéma 4 → 5 : les comptes sur mesure (schéma 4) permettaient 50 places et
+// 30 jours ; ils sont retirés, et le CHECK de salons.max_members revient à celui de salonsDef
+// (2..10 au schéma 5, 2..20 depuis le schéma 8 : une base du schéma 4 passe directement). SQLite ne
 // change pas un CHECK en place : la table est reconstruite (procédure de la documentation de
 // SQLite, « ALTER TABLE », 12 étapes), dans une transaction, sur une connexion tenue, avec les
 // clés étrangères coupées le temps de la copie (sinon le DROP de l'ancienne table effacerait
 // pièces et lignes de reprise par ON DELETE CASCADE) puis vérifiées (foreign_key_check) avant
-// la validation. Déjà fait (ou base d'avant le schéma 4) : rien.
+// la validation. Table déjà au CHECK 2 à 20 : rien.
 //
 // Stratégie pour un salon d'un compte sur mesure encore vivant (préproduction seulement) : il
 // est GARDÉ, lien et mot de passe valables, ramené aux bornes d'un salon ordinaire : 10 places
@@ -378,16 +388,24 @@ func migrateCompte(db *sql.DB) error {
 // migration (au quart d'heure supérieur, comme toute échéance). Ni salon détruit sans prévenir,
 // ni démarrage refusé, ni exception laissée en base (un salon de 30 jours ouvrirait encore les
 // appels pour 30 jours par un seul jeton). S'il avait plus de 10 personnes, son état rangé ne
-// se reprend pas (sièges au-delà de 9) : les membres rentrent par « rejoindre », 10 au plus.
+// se reprend pas s'il occupait un siège au-delà de 19 : les membres
+// rentrent par « rejoindre », 10 au plus.
 func migrerPlaces(db *sql.DB, now int64) error {
 	var def string
 	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='salons'`).Scan(&def); err != nil {
 		return err
 	}
-	if !strings.Contains(def, "max_members BETWEEN 2 AND 50") {
+	var selection string
+	switch {
+	case strings.Contains(def, "max_members BETWEEN 2 AND 50"):
+		selection = strings.NewReplacer("expires_at", fmt.Sprintf("min(expires_at,%d)", (now+24*3600+899)/900*900),
+			"max_members", "min(max_members,10)").Replace(salonsColonnes)
+	case strings.Contains(def, "max_members BETWEEN 2 AND 10"):
+		selection = salonsColonnes
+	default:
 		return nil
 	}
-	if err := reconstruireSalons(db, (now+24*3600+899)/900*900); err != nil {
+	if err := reconstruireSalons(db, selection); err != nil {
 		return err
 	}
 	// Pages de l'ancienne table : effacées par secure_delete ; le WAL est vidé (après avoir
@@ -396,8 +414,8 @@ func migrerPlaces(db *sql.DB, now int64) error {
 }
 
 // reconstruireSalons : la reconstruction elle-même, sur une connexion tenue puis rendue ;
-// places ramenées à 10 au plus, échéances à expMax au plus.
-func reconstruireSalons(db *sql.DB, expMax int64) error {
+// selection : expressions recopiées, dans l'ordre de salonsColonnes.
+func reconstruireSalons(db *sql.DB, selection string) error {
 	ctx := context.Background()
 	c, err := db.Conn(ctx)
 	if err != nil {
@@ -416,8 +434,7 @@ func reconstruireSalons(db *sql.DB, expMax int64) error {
 	for _, stmt := range []string{
 		`DROP TABLE IF EXISTS salons_m5`,
 		`CREATE TABLE salons_m5` + salonsDef,
-		`INSERT INTO salons_m5(` + salonsColonnes + `) SELECT ` + strings.NewReplacer("expires_at",
-			fmt.Sprintf("min(expires_at,%d)", expMax), "max_members", "min(max_members,10)").Replace(salonsColonnes) + ` FROM salons`,
+		`INSERT INTO salons_m5(` + salonsColonnes + `) SELECT ` + selection + ` FROM salons`,
 		`DROP TABLE salons`, // ses index avec elle ; salon_pieces et salons_reprise gardent leur référence à « salons »
 		`ALTER TABLE salons_m5 RENAME TO salons`,
 		salonsIndexUniques,

@@ -49,10 +49,10 @@ const (
 	VivantsParBloc = 5
 	// TramesMaxDefaut : trames non volatiles rangées au plus par salon (seul le plafond global
 	// du disque arrêtait une conversation, qui pouvait remplir le disque de tous, puis faire
-	// tuer le processus faute de mémoire, 24 o d'index par trame).
-	// 100 000 × 4 168 o ≈ 417 Mo sur le disque et 2,4 Mio d'index par salon ; c'est plus que
+	// tuer le processus faute de mémoire, 32 o d'index par trame).
+	// 100 000 × 4 168 o ≈ 417 Mo sur le disque et 3,1 Mio d'index par salon ; c'est plus que
 	// les 1 200 messages par heure d'un siège actif pendant 24 h (28 800), sans couvrir le pire
-	// cas de 10 sièges au plafond (288 000). Réglable (Config.TramesMax).
+	// cas de 20 sièges au plafond (576 000). Réglable (Config.TramesMax).
 	TramesMaxDefaut = 100000
 	// videMax : un salon où personne n'est entré est effacé ce délai après sa création (40
 	// adresses prenaient les SHH_SALONS_MAX places pour 24 h sans jamais y entrer).

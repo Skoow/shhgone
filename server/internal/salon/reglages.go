@@ -35,7 +35,8 @@ import (
 // seules porte le même départ que le précédent, 0 sans renouvellement), afficher l'échéance et
 // les places, et reprendre avec depuis ≥ départ.
 
-// SalonPlacesMax : places au plus d'un salon sans compte (sièges 0 à 9) ; plus tard, par offre.
+// SalonPlacesMax : places au plus d'un salon (sièges 0 à 19 ; 20 depuis D42-99, 10 avant), la
+// limite de toutes les offres (compte.limites*).
 const SalonPlacesMax = nbSieges
 
 // ErrOccupied : places demandées sous le nombre de sièges occupés (409 occupied).
@@ -206,7 +207,7 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func(payant bool)
 // palierReglages : un salon créé par un compte garde les limites de son palier (conception du
 // compte §8.6, §11 ; lu par la ligne, sans session) : places après le réglage (demandées, ou
 // celles du salon pour un renouvellement seul : un compte revenu au palier neuf ne renouvelle
-// pas un salon de 10 places) et durée d'un renouvellement. Salon sans compte, ou sans crochet
+// pas un salon de 20 places) et durée d'un renouvellement. Salon sans compte, ou sans crochet
 // (SHH_COMPTES=0) : rien.
 // Rend aussi si le compte a une offre Plus ou Pro valable (D42-86).
 func (m *Manager) palierReglages(compte *[16]byte, places, heures int) (bool, error) {

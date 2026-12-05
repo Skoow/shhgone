@@ -568,8 +568,9 @@ enum Attente {
 /// `attente_pleine` (l'arrivant recommence comme nouvel arrivant).
 pub const ATTENTE_MAX: usize = 2000;
 /// Arrivants ajoutés par un même Commit, au plus (`ajouter_plusieurs`, D42-50) : le Welcome porte
-/// l'arbre entier plus un secret par arrivant (≈ 1,2 Ko chacun) ; à 10 membres, 4 arrivants le
-/// gardent sous les 8 morceaux d'un message de contrôle (`MAX_MLS`).
+/// l'arbre entier plus un secret par arrivant (≈ 1,2 Ko chacun) ; à 20 membres, 4 arrivants le
+/// gardent sous les 16 morceaux d'un message de contrôle (`MAX_MLS`, D42-99 ; test
+/// `vingt_membres_messages_de_controle`).
 pub const AJOUTS_MAX: usize = 4;
 /// Octets MLS gardés dans la file d'attente, au plus (D42-48) : un message recollé peut faire
 /// 32 656 octets, contre 4 093 pour une trame ; 2 000 trames pleines tiennent toujours.

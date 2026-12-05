@@ -1525,7 +1525,7 @@ export async function quitterEtSignaler(categorie?: number): Promise<boolean> {
   return true;
 }
 
-/** Créateur : nombre de places (2 à 10, jamais sous les présents). Rend le code d'erreur, ou null. */
+/** Créateur : nombre de places (2 à PLACES_MAX = 20, jamais sous les présents). Rend le code d'erreur, ou null. */
 export async function reglerPlaces(n: number): Promise<string | null> {
   const x = s;
   const j = x?.client?.jetonGestion();
