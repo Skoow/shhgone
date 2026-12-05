@@ -31,7 +31,9 @@ export function tabPath(id: TabId): string {
   return "/send";
 }
 
-const ROOTS: ReadonlySet<Route["name"]> = new Set(["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "conditions", "mentions", "signaler", "verifier", "contact", "etat", "offres", "notfound"]);
+// « achat » (/pricing/buy) : la page Offres du compte ouvert, où mène « Offres » du menu une fois
+// connecté ; barre du bas gardée (campagne d'essais du 6 décembre, MOBILE-11).
+const ROOTS: ReadonlySet<Route["name"]> = new Set(["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "conditions", "mentions", "signaler", "verifier", "contact", "etat", "offres", "achat", "notfound"]);
 
 /** Une barre d'onglets n'a de sens qu'avec au moins deux onglets qui fonctionnent. */
 export function tabBarUseful(tabs: readonly { id?: TabId; soon: boolean }[]): boolean {

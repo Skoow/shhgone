@@ -419,13 +419,21 @@
     flex-wrap: wrap;
     row-gap: var(--sp-2);
     position: sticky;
-    inset-block-start: calc(64px + var(--sp-2));
+    /* Sous l'en-tête, encoche comprise (campagne d'essais du 6 décembre, MOBILE-7). */
+    inset-block-start: calc(64px + var(--sp-2) + env(safe-area-inset-top, 0px));
     z-index: 5;
     padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-xl);
     background: var(--glass);
     -webkit-backdrop-filter: blur(20px) saturate(1.2);
     backdrop-filter: blur(20px) saturate(1.2);
+  }
+  /* Petit écran (MOBILE-7) : le cadre de l'échéance ne reste plus figé sur un tiers de la hauteur
+     pendant le défilement de la liste ; il défile avec la page. */
+  @media (max-height: 700px) {
+    .capsule.bar {
+      position: static;
+    }
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .capsule.bar {

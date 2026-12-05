@@ -1790,11 +1790,13 @@
       gap: var(--sp-2);
     }
     /* Liste très étroite seulement : les pastilles « Créer » gardent leur icône, le libellé passe
-       aux lecteurs d'écran ; la zone de dépôt garde sa phrase. */
+       aux lecteurs d'écran ; la zone de dépôt garde sa phrase. Seuil abaissé de 380 à 300 px
+       (campagne d'essais du 6 décembre, MOBILE-13 : tablette et téléphone en paysage n'avaient
+       plus que des icônes, alors que « Vocal » tenait dans la tuile). */
     .list-col {
       container-type: inline-size;
     }
-    @container (max-width: 380px) {
+    @container (max-width: 300px) {
       .adder.bar .mk {
         padding: 8px 6px;
       }
@@ -1900,10 +1902,20 @@
     display: grid;
     gap: var(--sp-3);
   }
+  /* Collée en bas de la feuille qui défile (campagne d'essais du 6 décembre, MOBILE-16 : clavier
+     ouvert, « Ajouter » restait hors de la zone visible). Fond de la feuille, pas de transparence. */
   .ed-acts {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
     display: flex;
     justify-content: flex-end;
     gap: var(--sp-2);
+    margin-inline: calc(-1 * var(--sp-5));
+    padding: var(--sp-3) var(--sp-5) var(--sp-5);
+    margin-block-end: calc(-1 * var(--sp-5));
+    background: var(--surface-2);
+    box-shadow: 0 -1px 0 var(--hair);
   }
 
   .floating {

@@ -157,7 +157,16 @@
   async function aller(id: Onglet) {
     onglet = id;
     await tick();
-    document.getElementById(id)?.focus({ preventScroll: true });
+    const h = document.getElementById(id);
+    h?.focus({ preventScroll: true });
+    // Téléphone (campagne d'essais du 6 décembre, MOBILE-10) : le titre de la section choisie
+    // tombait sous la barre du bas ; la page défile jusqu'à lui s'il n'est pas dans le haut de
+    // l'écran (scroll-margin-top du titre : sous l'en-tête).
+    const haut = h?.getBoundingClientRect().top;
+    if (h && haut !== undefined && (haut < 0 || haut > window.innerHeight * 0.6)) {
+      const doux = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      h.scrollIntoView?.({ block: "start", behavior: doux ? "smooth" : "auto" });
+    }
   }
   /** « 2026-11-14 » → « 14 novembre 2026 » (toujours avec l'année). */
   function jourAvecAnnee(iso: string): string {
@@ -266,8 +275,8 @@
     align-content: start;
     min-width: 0;
   }
-  /* Le menu des sections défile de côté sur téléphone (overflow-x) : sans min-width: 0, sa
-     largeur d'une ligne élargissait toute la colonne de la page au-delà de l'écran. */
+  /* Sans min-width: 0, un menu des sections d'une seule ligne élargissait toute la colonne de la
+     page au-delà de l'écran. */
   .corps,
   .sommaire {
     min-width: 0;
@@ -337,18 +346,18 @@
   .ok {
     color: var(--accent);
   }
-  /* Menu : en ligne qui défile (téléphone, tablette) ; colonne collante à gauche (ordinateur). */
+  /* Menu : en lignes qui passent à la ligne (téléphone, tablette : plus de section coupée au bord
+     sans signe qu'elle défile, MOBILE-10) ; colonne à gauche (ordinateur). Boutons de 44 px. */
   .sommaire ul {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-1);
     margin: 0 0 var(--sp-3);
     padding: 0 0 var(--sp-1);
     list-style: none;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
   .sommaire button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 var(--sp-3);
     border: 0;
     border-radius: var(--r-md);

@@ -109,6 +109,27 @@ describe("page Compte : une seule page, sans doublon", () => {
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
   });
 
+  // Campagne d'essais du 6 décembre (MOBILE-10) : sur téléphone, le titre de la section choisie
+  // tombait sous la barre du bas ; la page défile jusqu'à lui, seulement s'il est bas dans l'écran.
+  it("section choisie : la page défile jusqu'à son titre s'il est bas dans l'écran, sinon rien", async () => {
+    const vers = vi.fn();
+    const avant = { rect: HTMLElement.prototype.getBoundingClientRect, scroll: HTMLElement.prototype.scrollIntoView };
+    HTMLElement.prototype.scrollIntoView = vers;
+    try {
+      await monter(Compte);
+      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 10 }) as DOMRect;
+      await section("sec-data");
+      expect(vers).not.toHaveBeenCalled();
+      HTMLElement.prototype.getBoundingClientRect = () => ({ top: window.innerHeight - 20 }) as DOMRect;
+      await section("sec-recovery");
+      expect(vers).toHaveBeenCalledOnce();
+      expect(vers.mock.calls[0]![0]).toMatchObject({ block: "start" });
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = avant.rect;
+      HTMLElement.prototype.scrollIntoView = avant.scroll;
+    }
+  });
+
   // Confirmé, comme dans la barre du bas et le menu du haut (campagne d'essais du 6 décembre, COMPTE-15).
   it("« Se déconnecter » : confirmé, session fermée, puis la page de connexion", async () => {
     C.seDeconnecter.mockResolvedValue(undefined);

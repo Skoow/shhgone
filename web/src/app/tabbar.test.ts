@@ -18,6 +18,10 @@ describe("barre d'onglets (téléphone)", () => {
   it("connecté : visible sur l'accueil, la page d'envoi, Partages, Salons, Compte, Sécurité, Confidentialité et la 404", () => {
     for (const route of ["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "notfound"] as const) expect(tabBarVisible({ ...base, route, connected: true })).toBe(true);
   });
+  it("MOBILE-11 : connecté, visible aussi sur la page Offres du compte (/pricing/buy)", () => {
+    expect(tabBarVisible({ ...base, route: "achat", connected: true })).toBe(true);
+    expect(tabBarVisible({ ...base, route: "achat" })).toBe(false);
+  });
   it("masquée chez le destinataire (ouverture, contenu) et sur la gestion", () => {
     expect(tabBarVisible({ ...base, route: "open", connected: true })).toBe(false);
     expect(tabBarVisible({ ...base, route: "manage", connected: true })).toBe(false);
