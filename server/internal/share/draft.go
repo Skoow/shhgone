@@ -33,8 +33,9 @@ func chunkOffset(bucket, n, c int) int64 {
 	return off
 }
 
-// PutChunks écrit les morceaux [from, from+k) du segment n d'un brouillon :
-// petits éléments empaquetés dans un segment partagé, et fin d'un grand élément, envoyés sans
+// PutChunks écrit les morceaux [from, from+k) du segment n d'un brouillon : plage d'un
+// élément dans un segment partagé (les éléments sont bout à bout depuis l'empaquetage contigu,
+// campagne d'essais n° 23 : début ou fin d'un grand élément, petit élément), envoyée sans
 // bourrage. Au segment 0, une plage qui part du morceau 0 commence par les 48 octets de
 // l'en-tête (zéros, réécrits à finalize). Les morceaux reçus sont notés en mémoire ; un
 // segment complet compte comme reçu (masque), le reste est rempli d'aléa à finalize.

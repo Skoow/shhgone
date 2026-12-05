@@ -114,8 +114,10 @@ type FinalizeReq struct {
 	Salt, ProofV, Envelope             []byte
 	Bucket                             int
 	Header, Tail                       []byte
-	// Void : plages [début, fin) de morceaux (numéros dans le paquet) de petits éléments
-	// retirés, remplies d'aléa comme les morceaux jamais reçus (brouillon seulement).
+	// Void : plages [début, fin) de morceaux (numéros dans le paquet) d'éléments retirés dans
+	// des segments partagés (petits éléments, début ou fin d'un grand depuis l'empaquetage
+	// contigu, campagne d'essais n° 23), remplies d'aléa comme les morceaux jamais reçus
+	// (brouillon seulement).
 	Void [][2]int
 }
 
@@ -442,6 +444,8 @@ func (s *Service) received(id string) (recv int64, top int) {
 // le palier final vaut au plus 2,5 fois le précédent, que la fin des données dépasse :
 // aléa ≤ 2,5 × (2 × reçus + 64) − reçus = 4 × reçus + 160. La marge couvre ce reste, les
 // petits paliers (160 morceaux au plus) et un segment d'élément retiré pendant son envoi.
+// Depuis l'empaquetage contigu (campagne d'essais n° 23), les éléments sont bout à bout : il n'y
+// a plus de fin de segment non envoyée sous la fin des données ; la borne n'en est que plus large.
 const (
 	padFactor = 4
 	padMargin = 8 * SegChunks

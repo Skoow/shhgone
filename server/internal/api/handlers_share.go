@@ -260,8 +260,8 @@ func (s *server) putSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := (*buf)[:k]
-	// ?from=c : plage de morceaux d'un segment de brouillon (petits éléments
-	// empaquetés) ; sans : segment entier.
+	// ?from=c : plage de morceaux d'un segment de brouillon (éléments bout à bout,
+	// segment partagé) ; sans : segment entier.
 	if f := r.URL.Query(); f.Has("from") {
 		c, err := segNum(f.Get("from"))
 		if err == nil {
@@ -338,7 +338,7 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request) {
 		Bucket *int    `json:"bucket"`
 		Header *string `json:"header"`
 		Tail   *string `json:"tail"`
-		// Plages de morceaux de petits éléments retirés, remplies d'aléa.
+		// Plages de morceaux d'éléments retirés dans des segments partagés, remplies d'aléa.
 		Void [][2]int `json:"void"`
 	}
 	if err := readJSONMax(w, r, &b, maxFinalizeJSON); err != nil {
