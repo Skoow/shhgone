@@ -64,8 +64,20 @@ export const PRESENCE_PERDUE_MS = 40_000;
 /** Octets d'un morceau d'offre ou de réponse (le moteur en accepte 3 600 ; marge pour l'échappement JSON des fins de ligne). */
 export const MORCEAU = 3_000;
 const MORCEAUX_MAX = 8;
-/** Débit vidéo envoyé à chaque participant, au plus (bits par seconde). */
-const DEBIT_VIDEO = 500_000;
+/**
+ * Débit vidéo envoyé à chaque participant, au plus (bits par seconde) : 800 kbit/s (640 × 360,
+ * 24 images/s : de quoi garder une image nette quand on bouge ; Chromium irait seul jusqu'à
+ * 1,7 Mbit/s), partagé au-delà de trois autres participants pour que le total envoyé (maillage :
+ * un flux par participant) reste sous 2,4 Mbit/s : 800, 800, 800, 600, 480 kbit/s pour 1 à 5
+ * autres. Mesuré le 6 décembre (campagne d'essais). Chaque flux reste loin du plafond du relais
+ * par allocation (SHH_TURN_KBPS, 2 500 kbit/s) ; l'estimateur de débit du navigateur descend
+ * de lui-même sur un réseau plus faible.
+ */
+const DEBIT_VIDEO_MAX = 800_000;
+const DEBIT_VIDEO_TOTAL = 2_400_000;
+export function debitVideo(autres: number): number {
+  return Math.min(DEBIT_VIDEO_MAX, Math.floor(DEBIT_VIDEO_TOTAL / Math.max(1, autres)));
+}
 /** File d'envoi : rafale puis cadence, sous la limite du serveur pour les trames volatiles (30 puis 2 par seconde). */
 const RAFALE = 12;
 const PAR_SECONDE = 1.5;
@@ -87,6 +99,11 @@ export type DepsAppel = {
   /** Micro et/ou caméra (au moins l'un des deux) ; `face` : caméra de face (« user ») ou de dos (« environment »). */
   media(o: { audio: boolean; video: boolean; face: Face }): Promise<MediaStream>;
   pair(config: RTCConfiguration): RTCPeerConnection;
+  /**
+   * Codecs audio que l'appareil sait recevoir (RTCRtpReceiver.getCapabilities), pour préférer
+   * Opus avec redondance (facultatif ; absent ou null : choix du navigateur).
+   */
+  codecsAudio?(): RTCRtpCodec[] | null;
   flux(): MediaStream;
   alea(): Uint8Array;
   maintenant(): number;
@@ -209,6 +226,22 @@ export function candidatRelais(c: string): boolean {
 export function offreSaine(sdp: string): boolean {
   const m = sdp.split(/\r?\n/).filter((l) => l.startsWith("m="));
   return m.length === 2 && m.filter((l) => l.startsWith("m=audio ")).length === 1 && m.filter((l) => l.startsWith("m=video ")).length === 1;
+}
+
+/**
+ * Codecs audio dans l'ordre voulu : Opus avec redondance (RED, RFC 2198) d'abord, puis tous les
+ * autres dans l'ordre de l'appareil ; null si l'appareil ne connaît pas RED ou pas Opus (choix du
+ * navigateur, inchangé). Chaque paquet porte aussi le précédent : un paquet perdu isolé est
+ * rattrapé par le suivant (mesures du 6 décembre : à 3 % de pertes, 2,3 à 2,8 % du son était
+ * reconstitué malgré la FEC d'Opus, 0 % avec RED), pour environ 25 kbit/s de plus par flux. Rien
+ * de plus sur un réseau propre ; sous pertes, le tampon de réception prend 20 à 40 ms de plus.
+ * L'autre bout qui ne connaît pas RED négocie Opus seul. Standard (libwebrtc, Firefox, Safari) :
+ * utilisable tel quel par les apps.
+ */
+export function avecRedondance(codecs: RTCRtpCodec[]): RTCRtpCodec[] | null {
+  const red = (c: RTCRtpCodec) => c.mimeType.toLowerCase() === "audio/red";
+  if (!codecs.some(red) || !codecs.some((c) => c.mimeType.toLowerCase() === "audio/opus")) return null;
+  return [...codecs.filter(red), ...codecs.filter((c) => !red(c))];
 }
 
 /** Une connexion établie n'est pas refaite sur une simple offre ; une en cours, au plus toutes les 10 s. */
@@ -883,7 +916,7 @@ export class Appel {
         p.lien = "lie";
         const pr = this.#presents.get(siege);
         if (pr) pr.essais = 0;
-        this.#borner(p);
+        this.#borner();
       } else if (s === "failed" || s === "closed") {
         this.#fermer(siege);
         const pr = this.#presents.get(siege);
@@ -900,17 +933,37 @@ export class Appel {
     return p;
   }
 
-  /** Débit vidéo borné : le relais porte tout le trafic. */
-  #borner(p: Paire): void {
-    const s = p.video;
-    if (!s) return;
+  /** Son : Opus avec redondance (RED) en premier quand l'appareil la connaît (avecRedondance). */
+  #redondance(t: RTCRtpTransceiver): void {
+    const c = this.#d.codecsAudio?.();
+    const l = c ? avecRedondance(c) : null;
+    if (!l) return;
     try {
-      const q = s.getParameters();
-      if (!q.encodings || q.encodings.length === 0) q.encodings = [{}];
-      q.encodings[0]!.maxBitrate = DEBIT_VIDEO;
-      void s.setParameters(q).catch(() => {});
+      t.setCodecPreferences(l);
     } catch {
-      // Navigateur sans réglage du débit : la résolution demandée (640 × 360) le borne déjà.
+      // Navigateur qui refuse la préférence : Opus seul, comme avant.
+    }
+  }
+
+  /**
+   * Débit vidéo borné sur chaque connexion établie, selon leur nombre (debitVideo) : refait
+   * quand une connexion s'établit ou se ferme.
+   */
+  #borner(): void {
+    const liees = [...this.#paires.values()].filter((p) => p.lien === "lie");
+    const max = debitVideo(liees.length);
+    for (const p of liees) {
+      const s = p.video;
+      if (!s) continue;
+      try {
+        const q = s.getParameters();
+        if (!q.encodings || q.encodings.length === 0) q.encodings = [{}];
+        if (q.encodings[0]!.maxBitrate === max) continue;
+        q.encodings[0]!.maxBitrate = max;
+        void s.setParameters(q).catch(() => {});
+      } catch {
+        // Navigateur sans réglage du débit : la résolution demandée (640 × 360) le borne déjà.
+      }
     }
   }
 
@@ -920,7 +973,9 @@ export class Appel {
     try {
       const a = this.#local?.getAudioTracks()[0] ?? "audio";
       const v = this.#local?.getVideoTracks()[0] ?? "video";
-      p.audio = p.pc.addTransceiver(a, { direction: "sendrecv" }).sender;
+      const ta = p.pc.addTransceiver(a, { direction: "sendrecv" });
+      this.#redondance(ta);
+      p.audio = ta.sender;
       p.video = p.pc.addTransceiver(v, { direction: "sendrecv" }).sender;
       await p.pc.setLocalDescription(await p.pc.createOffer());
       if (this.#paires.get(siege) !== p) return;
@@ -945,6 +1000,7 @@ export class Appel {
         const sorte = t.receiver.track.kind;
         t.direction = "sendrecv";
         if (sorte === "audio" && !p.audio) {
+          this.#redondance(t);
           p.audio = t.sender;
           await t.sender.replaceTrack(this.#local?.getAudioTracks()[0] ?? null);
         } else if (sorte === "video" && !p.video) {
@@ -1035,6 +1091,8 @@ export class Appel {
       // déjà fermée
     }
     for (const t of p.flux.getTracks()) t.stop();
+    // Un participant de moins : les autres flux peuvent reprendre du débit.
+    if (p.lien === "lie") this.#borner();
   }
 
   #lacher(): void {

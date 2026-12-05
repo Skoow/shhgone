@@ -837,6 +837,8 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
         video: o.video ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 }, facingMode: o.face } : false,
       }),
     pair: (cfg) => new RTCPeerConnection(cfg),
+    // Codecs que l'appareil sait recevoir : Opus avec redondance préféré quand il est connu (appel.ts).
+    codecsAudio: () => (typeof RTCRtpReceiver !== "undefined" ? (RTCRtpReceiver.getCapabilities?.("audio")?.codecs ?? null) : null),
     flux: () => new MediaStream(),
     alea: () => crypto.getRandomValues(new Uint8Array(16)),
     // Horloge monotone : changer l'heure de l'appareil ne change ni la durée ni l'attente.

@@ -79,7 +79,7 @@ Apps natives : les mêmes comportements existent dans les API du système (nivea
 
 **Partage d'écran : retiré le 25 novembre.** Un bouton « Partager l'écran » (`getDisplayMedia`) avait été codé sans figurer dans cette conception, et l'en-tête `Permissions-Policy` du site refuse `display-capture` (audit F3 : un script injecté ne doit pas pouvoir capturer l'écran) : le bouton ne pouvait qu'échouer. Le rouvrir demanderait une décision, puis `display-capture=(self)` et cette section.
 
-Débit : vidéo 640 × 360, 24 images par seconde, 500 kbit/s au plus vers chaque participant. File d'envoi de la signalisation cadencée sous la limite du serveur pour les trames volatiles.
+Débit : vidéo 640 × 360, 24 images par seconde (VP8 en pratique), **800 kbit/s au plus vers chaque participant jusqu'à 3 autres, puis 2,4 Mbit/s partagés** (600 kbit/s à 5, 480 kbit/s à 6), recalculé quand une connexion s'établit ou se ferme (`debitVideo`) ; avant le 6 décembre : 500 kbit/s fixes. Son : Opus (FEC intégrée), et **Opus avec redondance (RED, RFC 2198) préféré** quand les deux appareils le connaissent (`avecRedondance`, `setCodecPreferences`) : chaque paquet porte aussi le précédent, environ 50 kbit/s par flux au lieu de 25. Sur un réseau propre, aucun délai ajouté ; sous pertes, RED fait prendre 20 à 40 ms de plus au tampon audio (son jamais reconstitué en échange). L'estimateur de débit du navigateur descend de lui-même sur un réseau faible. Chaque flux reste sous le plafond du relais par allocation (`SHH_TURN_KBPS`, 2 500 kbit/s). Mesures réelles du 6 décembre (relais local, faux micro et fausse caméra de Chromium, réseau dégradé simulé) : `docs/suivi/2026-12-06-campagne-essais.md`, « Appels : décision finale et mesures ». File d'envoi de la signalisation cadencée sous la limite du serveur pour les trames volatiles.
 
 ## 5. Serveur (`server/internal/api/handlers_salon_appel.go`)
 
@@ -145,7 +145,7 @@ Apps (D42-20) : même route, même jeton, même ordre (sans jeton, puis avec) ; 
 
 | Gravité | Sujet | État |
 |---|---|---|
-| Moyenne | **Bande passante.** Un appel vidéo à 6 demande environ 15 Mbit/s au relais dans chaque sens | Plafond par défaut environ 150 Mbit/s (réglable) ; à surveiller avec l'usage |
+| Moyenne | **Bande passante.** Un appel vidéo à 6 demande au plus environ 16 Mbit/s au relais (30 flux de 480 + 50 kbit/s) ; à 2, au plus environ 1,7 Mbit/s (800 + 50 kbit/s dans chaque sens, 1,1 avant le 6 décembre). Mesuré avec une fausse caméra : environ 200 kbit/s réels par flux vidéo | Plafond par défaut environ 150 Mbit/s (réglable) ; à surveiller avec l'usage |
 | Moyenne | **Réseaux qui bloquent l'UDP et le port 3478** (certaines entreprises) : l'appel échoue | TURN sur TCP 3478 prévu ; TURN sur TLS 443 demanderait de partager le port de Caddy : pas fait |
 | Faible | **Identifiants non révocables.** Un membre exclu garde l'accès au relais jusqu'à 4 heures (6 avant le 1er décembre, D42-43) | Il n'y gagne qu'un relais bridé, sans accès au salon ni aux appels |
 | Faible | **Métadonnées.** Le relais sait qu'une adresse IP a été en appel, et quand | Inévitable avec un relais ; rien n'est gardé |

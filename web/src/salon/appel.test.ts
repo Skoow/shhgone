@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -35,7 +35,7 @@ class FauxPC {
   connectionState = "new";
   fermee = false;
   candidats: RTCIceCandidateInit[] = [];
-  transceivers: { sender: { track: unknown; replaceTrack(t: unknown): Promise<void>; getParameters(): { encodings: { maxBitrate?: number }[] }; setParameters(p: unknown): Promise<void>; debit?: number }; receiver: { track: { kind: string } }; direction: string }[] = [];
+  transceivers: { sender: { track: unknown; replaceTrack(t: unknown): Promise<void>; getParameters(): { encodings: { maxBitrate?: number }[] }; setParameters(p: unknown): Promise<void>; debit?: number }; receiver: { track: { kind: string } }; direction: string; codecs?: RTCRtpCodec[]; setCodecPreferences(c: RTCRtpCodec[]): void }[] = [];
   onicecandidate: ((e: { candidate: unknown }) => void) | null = null;
   ontrack: ((e: { track: unknown }) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
@@ -57,6 +57,10 @@ class FauxPC {
       },
       receiver: { track: { kind } },
       direction,
+      codecs: undefined as RTCRtpCodec[] | undefined,
+      setCodecPreferences(c: RTCRtpCodec[]) {
+        t.codecs = c;
+      },
     };
     this.transceivers.push(t);
     return t;
@@ -125,6 +129,8 @@ class Monde {
   demandesGratuites: number[] = [];
   /** Plafond du jour atteint (n° 30) : secondes jusqu'à minuit rendues par droit(). */
   limiteJour = new Map<number, number>();
+  /** Codecs audio de l'appareil (RTCRtpReceiver.getCapabilities) ; null : inconnus. */
+  codecs: RTCRtpCodec[] | null = null;
 
   identifiants(gratuit: boolean) {
     return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS, gratuit, attenteS: gratuit ? this.attenteS : 0 };
@@ -164,6 +170,7 @@ class Monde {
         this.pcs.set(siege, [...(this.pcs.get(siege) ?? []), pc]);
         return pc as unknown as RTCPeerConnection;
       },
+      codecsAudio: () => this.codecs,
       flux: () => new FauxFlux() as unknown as MediaStream,
       alea: () => new Uint8Array(16).fill(this.ids.get(siege) ?? siege + 1),
       maintenant: () => this.t,
@@ -269,8 +276,68 @@ describe("appel à deux", () => {
     w.pc(0).etat("connected");
     await pause();
     expect(a.participants[0]?.lien).toBe("lie");
-    expect(w.pc(0).transceivers[1]?.sender.debit).toBe(500_000);
+    expect(w.pc(0).transceivers[1]?.sender.debit).toBe(800_000);
   });
+
+  // Son : Opus avec redondance (mesures du 6 décembre, campagne d'essais).
+  it("RED préféré pour le son quand l'appareil le connaît, des deux côtés ; sinon rien ne change", async () => {
+    const opus = { mimeType: "audio/opus", clockRate: 48000, channels: 2, sdpFmtpLine: "minptime=10;useinbandfec=1" };
+    const red = { mimeType: "audio/red", clockRate: 48000, channels: 2 };
+    const pcmu = { mimeType: "audio/PCMU", clockRate: 8000 };
+    expect(avecRedondance([opus, red, pcmu])).toEqual([red, opus, pcmu]);
+    expect(avecRedondance([opus, pcmu])).toBeNull();
+    expect(avecRedondance([red, pcmu])).toBeNull();
+
+    const w = new Monde();
+    w.codecs = [opus, red, pcmu];
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(true);
+    await b.rejoindre(true);
+    await w.avancer(10_000);
+    // Offre (siège 0) et réponse (siège 1) : le transceiver audio préfère RED, la vidéo n'est pas touchée.
+    for (const s of [0, 1]) {
+      const [ta, tv] = w.pc(s).transceivers;
+      expect(ta?.receiver.track.kind).toBe("audio");
+      expect(ta?.codecs?.map((c) => c.mimeType)).toEqual(["audio/red", "audio/opus", "audio/PCMU"]);
+      expect(tv?.codecs).toBeUndefined();
+    }
+    // Appareil sans RED : aucune préférence posée.
+    const w2 = new Monde();
+    w2.codecs = [opus, pcmu];
+    const c = w2.membre(0);
+    const d = w2.membre(1);
+    await c.rejoindre(false);
+    await d.rejoindre(false);
+    await w2.avancer(10_000);
+    for (const s of [0, 1]) expect(w2.pc(s).transceivers.every((t) => t.codecs === undefined)).toBe(true);
+  });
+
+  // Débit vidéo (mesures du 6 décembre, campagne d'essais).
+  it("800 kbit/s par flux jusqu'à 3 autres participants, puis 2,4 Mbit/s partagés", () => {
+    expect([0, 1, 2, 3, 4, 5].map(debitVideo)).toEqual([800_000, 800_000, 800_000, 800_000, 600_000, 480_000]);
+    // Toujours sous le plafond du relais par allocation (SHH_TURN_KBPS, 2 500 kbit/s).
+    for (let n = 1; n < APPEL_MAX; n++) expect(debitVideo(n)).toBeLessThan(2_500_000);
+  });
+
+  it("à six, chaque flux est ramené à 480 kbit/s ; un départ rend du débit aux autres", async () => {
+    const w = new Monde();
+    const l = [0, 1, 2, 3, 4, 5].map((s) => w.membre(s));
+    for (const a of l) await a.rejoindre(true);
+    await w.avancer(30_000);
+    const ouvertes = (s: number) => (w.pcs.get(s) ?? []).filter((p) => !p.fermee);
+    for (const pc of [...w.pcs.values()].flat()) if (!pc.fermee) pc.etat("connected");
+    await pause();
+    expect(ouvertes(0)).toHaveLength(5);
+    // Le siège 0 propose à tous : 2e émetteur = vidéo.
+    for (const pc of ouvertes(0)) expect(pc.transceivers[1]?.sender.debit).toBe(480_000);
+    // Deux partent : trois autres restent pour le siège 0, 800 kbit/s chacun.
+    l[5]!.quitter();
+    l[4]!.quitter();
+    await pause();
+    expect(ouvertes(0)).toHaveLength(3);
+    for (const pc of ouvertes(0)) expect(pc.transceivers[1]?.sender.debit).toBe(800_000);
+  }, 20_000);
 
   // D42-43 : identifiants du relais de 4 h. Dix minutes avant, l'écran le dit ; à l'échéance on
   // raccroche proprement (« rappelez »). Identifiants plus courts : ni message ni raccroché.
