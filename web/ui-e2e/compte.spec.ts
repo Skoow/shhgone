@@ -132,6 +132,7 @@ async function parametres(page: Page, origin: string): Promise<void> {
 async function deconnecter(page: Page, origin: string): Promise<void> {
   await parametres(page, origin);
   await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // aussi dans l'en-tête depuis le 26 novembre (D42-30)
+  await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
   await expect(titre(page, "Se connecter")).toBeVisible();
   // La page ne passe à « /account/sign-in » qu'après la révocation : naviguer avant, c'était être
   // ramené sur la connexion (instable sous charge, comme compte.demo.spec.ts).
@@ -366,6 +367,7 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   await parametres(page, shh.origin);
   await expect(page.locator("[data-deconnexion-cle]")).toBeVisible();
   await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
   expect(await connecter(page, shh.origin)).toBe("cle");
   await champ(page, "Clé de récupération").fill(cle);
   await bouton(page, "Ouvrir").click();

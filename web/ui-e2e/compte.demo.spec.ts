@@ -46,6 +46,8 @@ async function inscrire(page: Page, url: string): Promise<string> {
 async function deconnecter(page: Page, url: string) {
   await aller(page, url, "account");
   await page.locator("main").getByRole("button", { name: "Se déconnecter" }).click();
+  // « Se déconnecter » confirmé partout (campagne d'essais du 6 décembre, COMPTE-15).
+  await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("banner").getByRole("link", { name: "Se connecter" })).toBeVisible();
   // L'en-tête change dès l'appareil oublié ; la page ne passe à « /account/sign-in » qu'après la
   // révocation de la session : naviguer avant, c'était être ramené sur la connexion (test instable).

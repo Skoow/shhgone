@@ -19,6 +19,7 @@
   import Button from "../../ui/Button.svelte";
   import TextField from "../../ui/TextField.svelte";
   import Cadre from "./Cadre.svelte";
+  import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import { annulee, erreur } from "./erreurs";
@@ -28,7 +29,8 @@
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
 
-  let vue = $state<"cle" | "passkey" | "second" | "fini">(account.etat === "ouvert" ? "fini" : "cle");
+  // Déjà connecté (décision du propriétaire du 6 décembre, n° 15) : « cle » avec DejaConnecte.
+  let vue = $state<"cle" | "passkey" | "second" | "fini">("cle");
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state("");
@@ -116,7 +118,9 @@
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
 
-  {#if vue === "cle"}
+  {#if vue === "cle" && account.etat === "ouvert" && !envoi}
+    <DejaConnecte but="recuperation" />
+  {:else if vue === "cle"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>

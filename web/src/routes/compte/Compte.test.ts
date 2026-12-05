@@ -109,10 +109,16 @@ describe("page Compte : une seule page, sans doublon", () => {
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
   });
 
-  it("« Se déconnecter » : session fermée, puis la page de connexion", async () => {
+  // Confirmé, comme dans la barre du bas et le menu du haut (campagne d'essais du 6 décembre, COMPTE-15).
+  it("« Se déconnecter » : confirmé, session fermée, puis la page de connexion", async () => {
     C.seDeconnecter.mockResolvedValue(undefined);
     await monter(Compte);
     await presser("Se déconnecter");
+    expect(C.seDeconnecter).not.toHaveBeenCalled();
+    const oui = document.querySelector<HTMLButtonElement>("[data-confirm-dialog] [data-confirm-yes]")!;
+    expect(oui.textContent!.trim()).toBe("Se déconnecter");
+    oui.click();
+    await attendre();
     expect(C.seDeconnecter).toHaveBeenCalledOnce();
     expect(location.pathname).toBe("/account/sign-in");
   });

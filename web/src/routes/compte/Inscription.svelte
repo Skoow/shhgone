@@ -36,6 +36,7 @@
   import Cadre from "./Cadre.svelte";
   import NoteDemo from "./NoteDemo.svelte";
   import CleRecup from "./CleRecup.svelte";
+  import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import { annulee, codeDe, erreur } from "./erreurs";
   import { obtenirPreuve } from "./preuve";
@@ -274,6 +275,8 @@
 
   {#if !dispo}
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
+  {:else if etape === "saisie" && account.etat === "ouvert"}
+    <DejaConnecte but="inscription" />
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />

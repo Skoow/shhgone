@@ -230,6 +230,24 @@ describe("inscription par passkey", () => {
     expect(C.abandonnerInscription).toHaveBeenCalled();
   });
 
+  // Décision du propriétaire du 6 décembre (n° 15 ; COMPTE-6) : connecté, on propose d'abord de se
+  // déconnecter ; aucun formulaire, le compte ouvert n'est pas remplacé en silence.
+  it("déjà connecté : « Se déconnecter pour créer un autre compte ? », sans formulaire", async () => {
+    const avant = { etat: account.etat, profil: account.profil };
+    account.etat = "ouvert";
+    account.profil = { pseudo: "Un501932" } as typeof account.profil;
+    try {
+      await monter(Inscription);
+      expect(texte()).toContain("Vous êtes connecté en Un501932. Se déconnecter pour créer un autre compte ?");
+      expect(document.querySelector("[data-deja-connecte]")).toBeTruthy();
+      expect(document.querySelector("form")).toBeNull();
+      expect(texte()).toContain("Revenir à mon compte");
+    } finally {
+      account.etat = avant.etat;
+      account.profil = avant.profil;
+    }
+  });
+
   it("navigateur sans passkeys : message de la conception §9, aucune cérémonie", async () => {
     C.passkeysDisponibles.mockReturnValue(false);
     await monter(Inscription);
