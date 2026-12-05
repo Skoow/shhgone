@@ -373,8 +373,10 @@
     gap: var(--sp-6);
     align-items: start;
   }
-  /* Ordinateur : offres et comparatif à gauche, panneau de paiement à droite, en haut, collant. */
-  @media (min-width: 1024px) {
+  /* Ordinateur : offres et comparatif à gauche, panneau de paiement à droite, en haut, collant.
+     Dès 1200 px (1024 avant : à 1024–1199 px, le comparatif écrasé passait ses libellés et ses
+     boutons sur deux lignes, audit d'affichage du 5 décembre) ; dessous, le paiement suit. */
+  @media (min-width: 1200px) {
     .co {
       grid-template-columns: minmax(0, 1fr) minmax(320px, 360px);
       grid-template-areas:
@@ -973,7 +975,7 @@
   }
 
   /* ---------- Téléphone et tablette ---------- */
-  @media (max-width: 1023px) {
+  @media (max-width: 1199px) {
     .side {
       max-width: 40rem;
     }

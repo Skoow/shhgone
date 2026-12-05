@@ -22,6 +22,7 @@
   const uid = $props.id();
 </script>
 
+<div class="boite">
 <section class={["cur", cadran && "avec-cadran"]} aria-labelledby="{uid}-t" data-current-offer>
   {#if cadran}
     <div class="cad" data-envoi-cadran={cadran.id}><Cadran mini id={cadran.id} lib={cadran.lib} reste={cadran.reste} max={cadran.max} texteReste={cadran.texteReste} unite={cadran.unite} details={cadran.details} texte={cadran.texte} /></div>
@@ -35,8 +36,15 @@
     <a class="more" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
   {/if}
 </section>
+</div>
 
 <style>
+  /* Conteneur : la carte se règle sur sa propre largeur (colonne étroite de la page d'envoi à
+     1180–1400 px, ou téléphone), pas sur celle de l'écran. */
+  .boite {
+    container-type: inline-size;
+    min-width: 0;
+  }
   .cur {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -109,6 +117,24 @@
   .avec-cadran .more {
     grid-column: 3;
     grid-row: 1 / span 3;
+  }
+  /* Carte étroite (moins de 320 px) : « Voir les offres » passe sous le texte au lieu d'écraser
+     les limites en une colonne d'un mot par ligne (audit d'affichage du 5 décembre, 1280 px). */
+  @container (max-width: 320px) {
+    .more,
+    .avec-cadran .more {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+      min-height: 36px;
+    }
+    .avec-cadran .more {
+      grid-column: 2 / -1;
+    }
+    .cad {
+      grid-row: 1 / span 4;
+      align-self: start;
+    }
   }
   @media (forced-colors: active) {
     .cur {

@@ -157,7 +157,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await expect(bulle(page, t1).locator(".coche")).toHaveText("Vu", { timeout: 30_000 });
     await expect(bulle(page, t1).locator(".coche.vu svg path")).toHaveCount(2);
     await expect(bulle(page, t2).locator(".coche")).toHaveCount(0);
-    const ordre = await bulle(page, t1).locator(".meta > *").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()));
+    const ordre = await bulle(page, t1).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()));
     expect(ordre).toEqual(["time", "coche"]);
     // Lu : deux coches bleues (envoyé : une grise, reçu : deux grises).
     expect(await bulle(page, t1).locator(".coche.vu").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(108, 182, 255)");
@@ -173,7 +173,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await saisie(pageB).fill(t2b);
     await zone(pageB).getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(bulle(page, t2b).locator(".modifie")).toHaveText("modifié", { timeout: 30_000 });
-    expect(await bulle(page, t2b).locator(".meta > *").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()))).toEqual(["modifie", "time"]);
+    expect(await bulle(page, t2b).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()))).toEqual(["modifie", "time"]);
     // Décompte de l'effacement (règle par défaut : 5 min après lecture) : en haut de la bulle.
     await expect(bulle(page, t2b).locator("[data-decompte]")).toBeVisible({ timeout: 30_000 });
     await expect(bulle(page, t2b).locator("[data-decompte]")).toContainText(/\d (min|s)/);

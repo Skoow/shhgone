@@ -131,8 +131,10 @@
     .screen .act {
       flex: 1 1 100%;
     }
+    /* Base à la largeur du libellé (pas 0) : deux boutons trop larges pour une ligne passent l'un
+       sous l'autre au lieu de rogner leur texte (audit d'affichage du 5 décembre, 320 px). */
     .screen .act :global(.btn) {
-      flex: 1;
+      flex: 1 1 max-content;
     }
   }
 </style>

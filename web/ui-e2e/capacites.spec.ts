@@ -2,7 +2,7 @@
 // vrai serveur (site à compte, paiement activé) : deux cadrans qui montrent ce qui RESTE
 // (partages du jour de la connexion en Gratuit, lus sans session ; Go du mois en Pro, estimés sur
 // l'appareil ; salons ouverts, lus dans GET /api/account), les limites fixes en pastilles et
-// « Comparer Gratuit, Plus et Pro » replié ; plus aucun compteur retiré (données du jour,
+// plus de comparatif des offres (5 décembre) ; plus aucun compteur retiré (données du jour,
 // nouveaux salons par jour ou par mois). Aussi le petit cadran de la page d'envoi et celui de la
 // page Salons. Captures à 390 px de large : test-results/captures/capacites/.
 import { randomBytes } from "node:crypto";
@@ -59,9 +59,7 @@ test("Gratuit : deux cadrans (partages du jour, salons ouverts), pastilles, comp
   await expect(val(page, "appels")).toHaveText(/^2\smin par appel, puis 30\smin d'attente$/u);
   const sec = page.locator('section[aria-labelledby="sec-capacites"]');
   await expect(sec).not.toContainText(/Données du jour|salons du mois|nouveaux salons/iu);
-  const cmp = page.locator("[data-cap-cmp]");
-  await expect(cmp).not.toHaveAttribute("open", "");
-  await expect(cmp.locator("summary")).toHaveText("Comparer Gratuit, Plus et Pro");
+  await expect(page.locator("[data-cap-cmp]")).toHaveCount(0); // plus de comparatif (5 décembre)
   // Reste du jour demandé sans session (aucun lien entre le compte et cette lecture).
   expect(jour.length).toBeGreaterThan(0);
   for (const h of jour) expect(h.toLowerCase()).not.toContain("x-shh-session");

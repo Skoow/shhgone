@@ -17,7 +17,7 @@
   // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
   import { tick, untrack } from "svelte";
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
-  import { followLink, href, navigate } from "../../app/router.svelte";
+  import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
@@ -197,10 +197,6 @@
       </AvatarPicker>
       {#if errPhoto}<p class="err" role="alert">{errPhoto}</p>{/if}
       {#if ok}<p class="ok" role="status">{ok}</p>{/if}
-      <p class="note">
-        {t("account.profile.privacy")}
-        <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")}>{t("account.profile.more")}</a>
-      </p>
     </div>
 
     <div class="corps">
@@ -276,25 +272,39 @@
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+    font-size: clamp(1.375rem, 1.1rem + 1.2vw, 2rem);
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.015em;
-    overflow-wrap: anywhere;
+    /* break-word et non anywhere : un pseudo court reste entier (« LeaDemo » coupé en
+       « LeaDe/mo » à 320 px, audit du 5 décembre) ; seul un pseudo plus large que la ligne se
+     coupe, le crayon reste à côté. */
+    overflow-wrap: break-word;
+  }
+  .pl-val > bdi {
+    min-width: 0;
   }
   .depuis {
-    color: var(--text-2);
-    font-size: var(--fs-small);
+    color: var(--text-3);
+    font-size: var(--fs-micro);
   }
-  .note {
-    margin: var(--sp-2) 0 0;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-  }
-  .note .lien {
-    display: inline;
-    min-height: 0;
+  /* Téléphone : photo au-dessus, pseudo et crayon centrés dessous, sur une ligne (5 décembre :
+     à côté de la grande photo, la place manquait et le crayon passait sous le pseudo). */
+  @media (max-width: 479px) {
+    .entete :global(.ligne) {
+      flex-direction: column;
+      gap: var(--sp-3);
+    }
+    .entete :global(.a-cote) {
+      width: 100%;
+    }
+    .pseudo-lu {
+      justify-items: center;
+      text-align: center;
+    }
+    .pl-val {
+      justify-content: center;
+    }
   }
   .err,
   .ok {

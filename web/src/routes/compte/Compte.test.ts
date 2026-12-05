@@ -247,20 +247,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
     expect(sec).not.toMatch(/octets|Données du jour|salons du mois|nouveaux salons|UTC/iu);
     expect(sec).not.toMatch(/\d{7,}/u);
-    // Comparaison discrète, fermée.
-    const cmp = document.querySelector<HTMLDetailsElement>("[data-cap-cmp]")!;
-    expect(cmp.open).toBe(false);
-    expect(cmp.querySelector("summary")!.textContent).toBe("Comparer Gratuit, Plus et Pro");
-    expect(cmp.querySelectorAll("thead th")).toHaveLength(3);
-    expect([...cmp.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent!.replace(/\s+/g, " ").trim()))).toEqual([
-      ["Partages", "3 partages par jour", "100 Go par mois", "300 Go par mois"],
-      ["Taille par partage", "2 Go", "10 Go", "20 Go"],
-      ["Durée au plus", "24 h", "3 jours", "7 jours"],
-      ["Ouvertures au plus", "10", "10", "10"],
-      ["Salons ouverts à la fois", "1", "5", "10"],
-      ["Places par salon", "4", "10", "10"],
-      ["Appels audio et vidéo", "2 min par appel, puis 30 min d'attente", "Sans limite", "Sans limite"],
-    ]);
+    // Plus de comparatif des offres (5 décembre).
+    expect(document.querySelector("[data-cap-cmp]")).toBeNull();
     expect(C.goDuCompte).not.toHaveBeenCalled();
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
   });
@@ -439,9 +427,9 @@ describe("profil", () => {
     expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
     expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
     expect(document.activeElement).toBe(document.querySelector("[data-pseudo-crayon]"));
-    expect(texte()).toContain("Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire.");
+    // Plus de texte d'information au milieu de la page (5 décembre) : il est sur la page Sécurité.
+    expect(texte()).not.toContain("sont chiffrés sur vos appareils");
     const liens = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
-    expect(liens).toContainEqual(["En savoir plus", "/security"]);
     expect(liens).toContainEqual(["Voir les offres", "/pricing"]);
   });
 

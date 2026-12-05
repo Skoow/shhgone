@@ -41,6 +41,7 @@ import { finirSalon, memoriserSalon, retourPour, gestionPour } from "../storage/
 import { surDeverrouillage } from "../storage/verrou-cle";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
+import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
 
 export type Etape = "vide" | "chargement" | "motdepasse" | "explication" | "pret" | "conversation" | "fin" | "gestion";
 export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "modere" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
@@ -332,7 +333,11 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   vue.finMs = p.echeance;
   if (p.nom) vue.nom = p.nom;
   const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: r.jeton, siege: r.siege, sGestion: x.sGestion });
-  demarrer(x, client, { jeton: r.jeton, siege: r.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (p.echeance - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: false });
+  // Appels offerts par ce serveur : la reprise d'un clic ne passe pas par `rejoindre` (qui le
+  // dit) ; « false » en dur cachait les appels à qui revenait par « Salons » (point 23 du
+  // 4 décembre). GET /api/status (public, rien du salon) le dit ; lu s'il ne l'est pas encore.
+  demarrer(x, client, { jeton: r.jeton, siege: r.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (p.echeance - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? false });
+  if (appelsDuServeur() === null) void rafraichirEtat().then(() => void (s === x && (vue.appels = appelsDuServeur() ?? false)));
   if (p.nom && !client.nom) vue.nom = p.nom;
   vue.monPseudo = r.pseudo;
   envoyerProfil(x);
@@ -349,6 +354,11 @@ surDeverrouillage(() => {
   s.memorise = undefined;
   memoriser(s);
 });
+
+/** Appels offerts par ce serveur selon GET /api/status ; null : pas encore lu. */
+function appelsDuServeur(): boolean | null {
+  return maintenance.services ? maintenance.services.appels !== "ferme" : null;
+}
 
 /** Lien d'invitation par lequel on est entré (clé d'une entrée « rejoint »). */
 function lienEntree(x: Session): string {
@@ -917,7 +927,7 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.cles?.free();
   x.cles = cles;
   const client = ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton: c.jeton, siege: c.siege, sGestion: x.sGestion });
-  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: c.appels === true });
+  demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
   vue.monPseudo = c.pseudo;
   vue.silence = c.silence ?? 0;
   envoyerProfil(x);

@@ -565,8 +565,8 @@
   .bulle > * {
     flex-basis: 100%;
   }
-  .bulle > .texte,
-  .bulle > .meta {
+  /* Comme le vrai salon (5 décembre) : l'heure toujours sur sa ligne, sous le texte. */
+  .bulle > .texte {
     flex-basis: auto;
   }
   .bulle > .meta {
@@ -595,6 +595,11 @@
   .texte {
     margin: 0;
     line-height: 1.4;
+  }
+  @media (max-width: 599px) {
+    .texte {
+      font-size: 0.9375rem;
+    }
   }
   .meta {
     display: flex;

@@ -81,7 +81,7 @@ describe("Partages", () => {
     expect(vide.querySelector(".hd .art svg")).not.toBeNull();
     // Plus de phrase du bas sur la liste et le compte (3 décembre).
     expect(document.querySelector("[data-shares-device]")).toBeNull();
-    expect(texte()).not.toMatch(/Avec votre compte|Sans compte, cette liste/);
+    expect(texte()).not.toMatch(/Avec votre compte|Cette liste s'efface/);
     expect(document.querySelector("[data-history-clear]")).toBeNull();
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect([...idb.raw().keys()]).toEqual([]);
@@ -300,19 +300,10 @@ describe("Partages", () => {
     }
   });
 
-  it("cadran de la page Partages (D42-91) : partages restants du jour en Gratuit, comme la page d'envoi ; aucun sur Salons", async () => {
-    net.freeDayToday.mockResolvedValue({ octets: 0, creations: 2 });
+  it("plus de cadran sur la page Partages (5 décembre) : aucune lecture des partages du jour", async () => {
     await page();
-    const c = document.querySelector("[data-partages-cadran=partages]")!;
-    expect(c).not.toBeNull();
-    expect(c.querySelector("[role=meter]")!.getAttribute("aria-valuenow")).toBe("2");
-    expect(c.querySelector("[role=meter]")!.getAttribute("aria-valuemax")).toBe("3");
-    expect(net.freeDayToday).toHaveBeenCalledTimes(1);
-    if (app) void svelte.unmount(app);
-    document.body.innerHTML = "";
-    await page("salon");
     expect(document.querySelector("[data-partages-cadran]")).toBeNull();
-    expect(net.freeDayToday).toHaveBeenCalledTimes(1);
+    expect(net.freeDayToday).not.toHaveBeenCalled();
   });
 
   it("Supprimer sans réseau : l'erreur est dite, l'état reste", async () => {
@@ -467,25 +458,25 @@ describe("sans compte", () => {
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Partages de ce navigateur Sans compte, cette liste s'efface quand vous fermez le navigateur.");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Partages de ce navigateur Cette liste s'efface quand vous fermez le navigateur.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();
-    expect(texte()).toContain("Ceux que vous recevez ne sont gardés qu'avec un compte.");
+    expect(texte()).toContain("Les partages envoyés depuis ce navigateur.");
     // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);
     // Le contenu de l'onglet est chiffré : ni le lien de gestion ni le nom en clair.
     expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/Devis|#m/);
   });
-  it("Salons : aucune liste ; même carte que Partages, sans bouton (le titre porte les actions)", async () => {
+  it("Salons : aucune liste ; même carte que Partages (« Créer un compte » dedans, build avec comptes)", async () => {
     await page("salon");
     expect(document.querySelector("h1")!.textContent).toBe("Salons");
     const e = document.querySelector("[data-rooms-signin]")!;
-    expect(e.textContent).toContain("Avec un compte, vous retrouvez vos salons");
-    expect(e.textContent).toContain("Sans compte, aucun salon n'est gardé sur cet appareil.");
-    // Plus de « Se connecter » dans la carte (en haut à droite) ; « Créer un compte » est dans la
-    // zone du titre (build avec comptes seulement, e2e).
+    expect(e.textContent).toContain("Retrouvez vos salons");
+    expect(e.textContent).toContain("Un compte gratuit garde les salons que vous créez et ceux où vous entrez.");
+    // Ni « avec » ni « sans compte » répétés (5 décembre) ; sans comptes (vitest), aucun lien.
+    expect(e.textContent).not.toMatch(/Sans compte/);
     expect(e.querySelector("a")).toBeNull();
     expect(document.querySelector("header [data-shares-page], .ph .act button")).not.toBeNull();
     expect(document.querySelector("[data-lock-row]")).toBeNull();

@@ -124,6 +124,16 @@ else
 fi
 if [ "$appels" = 1 ]; then
 	if [ "$paiement" = 1 ]; then echo "  appels : activés (gratuits 2 min, sans limite avec Plus ou Pro)"; else echo "  appels : activés (gratuits 2 min seulement, paiement fermé)"; fi
+	# Relais vérifié en direct (5 décembre) : requête STUN sur la machine, comme deploy.sh. Les
+	# ports vus d'Internet (3478 UDP et TCP, 49160 à 49999 UDP) ne se vérifient que de l'extérieur.
+	if command -v docker >/dev/null 2>&1 && etat_valide "$cur" && img=$(ref_image "$cur"); then
+		if docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+			--log-driver none --entrypoint /shhcheck "$img" stun 127.0.0.1:3478 >/dev/null 2>&1; then
+			echo "  relais des appels : répond sur 127.0.0.1:3478"
+		else
+			echo "  relais des appels : NE RÉPOND PAS sur 127.0.0.1:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
+		fi
+	fi
 else
 	echo "  appels : désactivés (SHH_APPELS=0)"
 fi

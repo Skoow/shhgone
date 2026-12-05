@@ -1291,9 +1291,14 @@
     justify-content: center;
     gap: 6px;
     min-height: 72px;
-    padding: 10px 8px;
+    /* 4 px sur les côtés : « Photo ou vidéo » tient sur une ligne dès 108 px de tuile (audit
+       d'affichage du 5 décembre) ; plus étroite, deux lignes équilibrées. */
+    padding: 10px 4px;
     border: 0;
     border-radius: 16px;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
     /* Plus visibles : teinte d'accent, contour d'accent, icône d'accent. */
     background: rgb(95 227 181 / 0.08);
     box-shadow: inset 0 0 0 1px rgb(95 227 181 / 0.3);

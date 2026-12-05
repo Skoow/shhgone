@@ -612,11 +612,33 @@
       0 0 0 3px var(--pc, var(--accent)),
       0 0 28px 6px color-mix(in srgb, var(--pc, var(--accent)) 50%, transparent);
   }
+  /* Et un anneau de sa couleur autour du rond de sa photo (demande du 5 décembre), qui respire
+     doucement tant qu'il parle. */
+  .tuile :global(.avatar) {
+    border-radius: 50%;
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .tuile:global([data-parle]) :global(.avatar) {
+    box-shadow:
+      0 0 0 3px var(--surface-1),
+      0 0 0 6px var(--pc, var(--accent));
+    animation: anneau 1.2s var(--ease-out) infinite alternate;
+  }
+  @keyframes anneau {
+    to {
+      box-shadow:
+        0 0 0 3px var(--surface-1),
+        0 0 0 8px color-mix(in srgb, var(--pc, var(--accent)) 75%, transparent);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .tuile,
     .jauge span,
     .rond {
       transition: none;
+    }
+    .tuile:global([data-parle]) :global(.avatar) {
+      animation: none;
     }
     .onde {
       animation: none;

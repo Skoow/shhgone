@@ -602,6 +602,7 @@
   }
   // Pastilles empilées de l'en-tête : les trois premiers autres participants.
   const pile = $derived(autres.slice(0, 3));
+  const majuscule = (x: string) => x.charAt(0).toLocaleUpperCase(lang) + x.slice(1);
   function coche(b: Bulle): string {
     if (vuPartiel(b)) return t("salon.room.tick.vupar", { n: b.vus.length, total: b.attendus.length });
     return t(`salon.room.tick.${conv.coche(b)}`);
@@ -710,12 +711,10 @@
           <input type="checkbox" class="sel" id="sel-{e.cle}" checked={choix.has(e.cle)} aria-label={t("salon.files.choisir", { nom: nomPiece(e) })} onchange={() => basculer(e.cle)} />
         {/if}
         <div class={["bulle", { media, findevie: dc !== null && dc.resteMs <= FIN_DE_VIE_MS }]}>
-          {#if (!e.moi && premier && !album) || dc}
-            <!-- Haut de la bulle : l'auteur à gauche, le temps avant effacement à droite (petit, en italique). -->
-            <div class="haut-bulle">
-              {#if !e.moi && premier && !album}<span class="auteur">{nomDe(e)}</span>{/if}
-              {#if dc}<span class="minuteur" data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" />{#if dc.court}<span aria-hidden="true">{dc.court}</span>{/if}<span class="sr-only">{dc.long}</span></span>{/if}
-            </div>
+          {#if !e.moi && premier && !album}
+            <!-- Haut de la bulle : l'auteur seul (5 décembre : le temps avant effacement est passé
+                 dans la ligne de l'heure, comme la vitrine et les messageries ; une ligne de moins). -->
+            <div class="haut-bulle"><span class="auteur">{nomDe(e)}</span></div>
           {/if}
           {#if e.retire}
             <p class="retire">{t("salon.room.retracted")}</p>
@@ -734,6 +733,7 @@
             {#if e.echec === "trop_grand" && !e.piece && e.texte}<Button variant="secondary" dense onpress={() => enFichier(e.texte)}>{t("salon.room.toolong.txt")}</Button>{/if}{/if}
           <!-- Bas de la bulle, à droite : « modifié », heure, puis accusés (nos messages). -->
           <p class="meta">
+            {#if dc}<span class="minuteur" data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" />{#if dc.court}<span aria-hidden="true">{dc.court}</span>{/if}<span class="sr-only">{dc.long}</span></span><span class="sep-m" aria-hidden="true">·</span>{/if}
             {#if e.modifie && !e.retire}<span class="modifie">{t("salon.room.edited")}</span>{/if}
             <time>{formatClock(e.heureMs, lang)}</time>
             {#if e.moi}
@@ -845,8 +845,8 @@
 
   <!-- Les autres participants : photo, pastille verte ou rouge, et l'état en texte. -->
   <div class="cote" id="salon-presents">
-    <p class="cote-t" aria-hidden="true">{t("salon.room.presents")}<span class="nb">{autres.length + 1}</span></p>
     {#if autres.length > 0}
+      <!-- Comme la vitrine (5 décembre) : les autres, puis « Vous », sans titre. -->
       <ul class="presents" aria-label={t("salon.room.presents")} data-presents>
         {#each autres as m (m.s)}
           <li class={[`c${m.couleur}`, { hors: !m.enLigne }]}>
@@ -854,6 +854,10 @@
             <span class="pq"><bdi class="pn">{m.nom}</bdi><span class="pv">{texteVu(conv.presence.get(m.s), maintenant, lang)}</span></span>
           </li>
         {/each}
+        <li class={`c${conv.couleur(conv.moi)}`} data-present-moi>
+          <Avatar siege={conv.moi} nom={nom(conv.moi)} taille={32} enLigne={true} />
+          <span class="pq"><span class="pn">{majuscule(t("salon.room.you"))}</span><span class="pv">{t("salon.room.seen.online")}</span></span>
+        </li>
       </ul>
     {:else}
       <p class="cote-vide">{t("salon.room.presents.vide")}</p>
@@ -1199,7 +1203,7 @@
   }
   .ecrivent {
     position: absolute;
-    inset: auto auto var(--sp-2) var(--marge);
+    inset: auto auto var(--sp-2) max(var(--marge), calc((100% - 62rem) / 2));
     z-index: 2;
     display: grid;
     gap: 2px;
@@ -1362,8 +1366,17 @@
       gap: 4px;
       font-size: 0.75rem;
     }
+    /* Cibles tactiles de 44 px et icônes de 22 px (5 décembre : boutons trop petits sur téléphone). */
     .boutons .ic {
-      width: 36px;
+      width: 44px;
+      height: 44px;
+    }
+    .boutons .ic :global(svg) {
+      width: 22px;
+      height: 22px;
+    }
+    .boutons {
+      gap: 0;
     }
     .libres {
       display: none;
@@ -1398,23 +1411,6 @@
     background: var(--surface-1);
     box-shadow: inset 1px 0 0 var(--hair);
     scrollbar-width: thin;
-  }
-  .cote-t {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0 0 var(--sp-3);
-    color: var(--text-2);
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-  .cote-t .nb {
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--surface-3);
-    color: var(--text-2);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
   }
   .cote-vide {
     margin: 0;
@@ -1463,9 +1459,6 @@
       overflow: visible;
       box-shadow: 0 1px 0 var(--hair);
       z-index: 1;
-    }
-    .cote-t {
-      display: none;
     }
     .presents {
       display: flex;
@@ -1520,7 +1513,7 @@
     overflow-y: auto;
     display: grid;
     gap: var(--sp-2);
-    padding-inline: var(--marge);
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
   }
   .hauts > :global(:first-child) {
     margin-top: var(--sp-2);
@@ -1578,6 +1571,9 @@
     margin: 0;
     /* Bas : la place de la ligne « écrit… » (.ecrivent), posée sous le dernier message, jamais dessus. */
     padding: var(--sp-3) var(--marge) 40px;
+    /* Grand écran : fil centré sur 62 rem au plus (lecture, comme une messagerie de bureau), au
+       lieu de bulles collées aux deux bords d'un écran de 1920 px (5 décembre). */
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
     display: flex;
     flex-direction: column;
     /* Peu de messages : ils se posent en bas, contre la saisie, comme dans une messagerie. */
@@ -1714,8 +1710,10 @@
     flex-basis: auto;
     max-width: 100%;
   }
+  /* Heure, minuteur et accusés toujours sur leur propre ligne, sous le texte (demande du
+     propriétaire, 5 décembre : un message d'une ligne n'est plus calé sur la ligne des coches). */
   .bulle > .meta {
-    flex-basis: auto;
+    flex-basis: 100%;
   }
   /* Haut de la bulle : auteur à gauche, temps avant effacement à droite. */
   .haut-bulle {
@@ -1767,6 +1765,12 @@
     white-space: pre-wrap;
     line-height: 1.4;
   }
+  /* Téléphone : texte des messages à 15 px (16 px avant, jugé trop gros, 5 décembre). */
+  @media (max-width: 599px) {
+    .texte {
+      font-size: 0.9375rem;
+    }
+  }
   .retire {
     margin: 0;
     color: var(--text-3);
@@ -1793,7 +1797,6 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    margin-inline-start: auto;
     color: var(--text-3);
     font-size: 0.625rem;
     font-style: italic;
@@ -2092,7 +2095,7 @@
   /* ---------- Bouton « nouveaux messages » ---------- */
   .bas {
     position: absolute;
-    inset: auto var(--marge) var(--sp-3) auto;
+    inset: auto max(var(--marge), calc((100% - 62rem) / 2)) var(--sp-3) auto;
     z-index: 2;
     display: inline-flex;
     align-items: center;
@@ -2118,6 +2121,7 @@
     display: grid;
     gap: var(--sp-2);
     padding: 10px var(--marge) max(12px, env(safe-area-inset-bottom));
+    padding-inline: max(var(--marge), calc((100% - 62rem) / 2));
     background: var(--surface-1);
     box-shadow: 0 -1px 0 var(--hair);
     z-index: 1;

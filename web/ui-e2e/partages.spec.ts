@@ -115,8 +115,8 @@ const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("ta
 test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Salons à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les partages que vous avez envoyés. Ceux que vous recevez ne sont gardés qu'avec un compte.");
-  // Sans compte, liste vide : la seule carte « Partages, avec un compte » (point 10, 4 décembre).
+  await expect(page.locator("main")).toContainText("Les partages envoyés depuis ce navigateur.");
+  // Sans compte, liste vide : la seule carte « Gardez vos partages », avec « Créer un compte » dedans (5 décembre).
   await expect(page.locator("[data-shares-session]")).toBeVisible();
   await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   // Plus de phrase du bas sur la liste et le compte (3 décembre).
@@ -182,17 +182,17 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   // Rechargement : la liste vient de l'onglet (D42-73 : sans compte, rien de durable).
   await page.reload();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
-  await expect(page.locator("[data-shares-session]")).toContainText("Sans compte, cette liste s'efface quand vous fermez le navigateur.");
+  await expect(page.locator("[data-shares-session]")).toContainText("Cette liste s'efface quand vous fermez le navigateur.");
   expect(await bases(page)).not.toContain("shhdrop-partages");
   // Salons : seulement avec un compte ; sans compte, la page invite à se connecter.
   await page.goto(shh.origin + "/rooms");
   await expect(titre(page, "Salons")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await expect(page.locator("[data-rooms-signin]")).toContainText("Avec un compte, vous retrouvez vos salons");
-  // Points 10 et 11 (4 décembre) : la carte n'a plus de bouton ; « Créer un compte » et « Nouveau
-  // salon » sont dans la zone du titre, « Se connecter » en haut à droite.
-  await expect(page.locator("[data-rooms-signin] a")).toHaveCount(0);
-  await expect(page.locator("[data-signup-tete]")).toHaveAttribute("href", "/account/sign-up");
+  await expect(page.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les salons");
+  // 5 décembre : « Créer un compte » est dans la carte (plus dans la zone du titre), comme sur
+  // Partages ; « Se connecter » en haut à droite.
+  await expect(page.locator("[data-rooms-signin] a")).toHaveCount(1);
+  await expect(page.locator("[data-rooms-signin] [data-signup]")).toHaveAttribute("href", "/account/sign-up");
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-vide", isMobile);
 });
@@ -310,7 +310,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await page.reload();
-  // Liste vide sans compte : la seule carte « Partages, avec un compte » (pas deux cartes).
+  // Liste vide sans compte : la seule carte « Gardez vos partages » (pas deux cartes).
   await expect(page.locator("[data-shares-session]")).toBeVisible();
   await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   await page.goto(shh.origin + "/rooms");

@@ -4,13 +4,14 @@
   // les seuls compteurs qui se consomment (ui/capacites.ts) : partages du jour (Gratuit, lus au
   // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête), et
   // salons ouverts (GET /api/account, `etat`). Puis les limites fixes de l'offre en pastilles
-  // (taille, durée, ouvertures, places, appels) et « Comparer Gratuit, Plus et Pro », replié.
+  // (taille, durée, ouvertures, places, appels). Plus de comparatif des offres (demande du
+  // propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
   import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { freeDayToday } from "../../../index";
-  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CREATES_PER_DAY, PAID, SALONS, limitesDe, type Formule } from "../../../limits";
+  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, SALONS, limitesDe, type Formule } from "../../../limits";
   import Cadran from "../../../ui/Cadran.svelte";
   import { cadranPartages, cadranSalons } from "../../../ui/capacites";
   import Section from "./Section.svelte";
@@ -75,17 +76,6 @@
     { id: "appels", lib: t("offers.calls.label"), val: appels(tier) },
   ]);
 
-  // Comparaison des trois offres (fermée par défaut) : le tableau des offres (D42-87).
-  const offresCmp = ["free", "plus", "pro"] as const;
-  const lignesCmp = $derived([
-    { k: t("account.cap.shares"), v: (f: Formule) => (f === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[f].goMois })) },
-    { k: t("offers.card.size"), v: (f: Formule) => formatBytes(limitesDe(f).contentMax, lang) },
-    { k: t("offers.card.ttl"), v: duree },
-    { k: t("offers.card.opens"), v: (f: Formule) => String(limitesDe(f).maxOpens) },
-    { k: t("account.cap.salons"), v: (f: Formule) => String(SALONS[f].ouverts) },
-    { k: t("account.cap.places"), v: (f: Formule) => String(SALONS[f].places) },
-    { k: t("offers.calls.label"), v: appels },
-  ]);
 </script>
 
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
@@ -102,27 +92,6 @@
       <li data-cap={p.id}><span class="pl">{p.lib}</span> <b data-cap-val>{p.val}</b></li>
     {/each}
   </ul>
-  <details class="cmp" data-cap-cmp>
-    <summary>{t("account.cap.cmp")}</summary>
-    <div class="tw">
-      <table>
-        <thead>
-          <tr>
-            <td></td>
-            {#each offresCmp as f (f)}<th scope="col" class={[f === tier && "moi"]}>{f === "free" ? t("offers.free") : t(`paid.badge.${f}`)}</th>{/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each lignesCmp as r (r.k)}
-            <tr>
-              <th scope="row">{r.k}</th>
-              {#each offresCmp as f (f)}<td class={["num", f === tier && "moi"]}>{r.v(f)}</td>{/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  </details>
 </Section>
 
 <style>
@@ -161,46 +130,6 @@
     color: var(--text-2);
   }
   .pastilles b {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .cmp {
-    margin-top: var(--sp-4);
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-  }
-  summary {
-    cursor: pointer;
-    color: var(--text-2);
-    width: fit-content;
-    padding: var(--sp-1) 0;
-  }
-  summary:hover {
-    color: var(--text);
-  }
-  .tw {
-    overflow-x: auto;
-    margin-top: var(--sp-2);
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  th,
-  td {
-    padding: 6px var(--sp-2);
-    text-align: left;
-    border-bottom: 1px solid var(--hair);
-    font-weight: 400;
-  }
-  thead th {
-    color: var(--text-2);
-    font-weight: 600;
-  }
-  tbody th {
-    color: var(--text-2);
-  }
-  .moi {
     color: var(--text);
     font-weight: 600;
   }

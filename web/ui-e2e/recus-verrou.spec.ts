@@ -184,19 +184,13 @@ test("Verrou dans Paramètres (D42-88) : interrupteur, code, pages protégées ;
     await p.locator("[data-vue=recu]").click();
     await expect(cartes(p)).toHaveCount(1, { timeout: 30_000 });
 
-    // --- Cadran de la page Partages (D42-91) : partages restants du jour (Gratuit) --------------
+    // --- Plus de cadran sur la page Partages (5 décembre) ; rien ne déborde à 390 et 320 px -----
     await p.locator("[data-vue=envoi]").click();
-    const cad = p.locator("[data-partages-cadran=partages]");
-    await expect(cad).toBeVisible();
-    await expect(cad.locator("[data-cadran-reste]")).toHaveText(/^[0-3]$/);
+    await expect(p.locator("[data-partages-cadran]")).toHaveCount(0);
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await axe(p)).toEqual([]);
-    await p.waitForTimeout(250);
-    await captureOf(p.locator("main"), { path: `${CAPTURES}/partages-cadran-390.png` });
     await p.setViewportSize({ width: 320, height: 700 });
-    await expect(cad).toBeVisible();
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await captureOf(p.locator("main"), { path: `${CAPTURES}/partages-cadran-320.png` });
   } finally {
     await ctx.close();
   }

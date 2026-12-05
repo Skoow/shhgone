@@ -58,12 +58,7 @@
   import PageHeader from "../ui/PageHeader.svelte";
   import VerrouEcran from "./VerrouEcran.svelte";
   import Cadran from "../ui/Cadran.svelte";
-  import { cadranPartages, cadranSalons } from "../ui/capacites";
-  import { getDemo } from "../app/demo-hooks";
-  import { offreGardee, jetonsRestantsLocal } from "../paiement/disponibles";
-  import { idbDuNavigateur } from "../paiement/pass";
-  import { freeDayToday } from "../index";
-  import type { Formule } from "../limits";
+  import { cadranSalons } from "../ui/capacites";
   import type { EtatServeur } from "../account/session.svelte";
 
   // `etatCompte` (D42-89, cadran des salons) : donné par App.svelte, qui le tient de
@@ -141,39 +136,8 @@
   });
   const cadranS = $derived(etat ? cadranSalons(etat) : null);
 
-  // Cadran de la page Partages (D42-91) : le même que sur la page d'envoi (D42-89). Formule lue sur
-  // l'appareil seulement (offreGardee : dernier état gardé du pass, aucune requête, rien du
-  // compte). Plus, Pro : Go restants estimés sur l'appareil (aucune requête) ; Gratuit : partages
-  // restants du jour de cette connexion (GET /api/shares/day-left, sans session). Démo : aucun pass.
-  let offreP = $state<Formule | null>(null);
-  let goP = $state.raw<{ reste: number; recharge: string } | null>(null);
-  let creationsP = $state<number | null>(null);
-  $effect(() => {
-    if (salon || typeof location === "undefined") return;
-    void relecture;
-    let vivant = true;
-    const idb = getDemo() ? null : idbDuNavigateur();
-    void (async () => {
-      const o = idb ? await offreGardee(idb).catch(() => null) : null;
-      if (!vivant) return;
-      if (o && idb) {
-        const g = await jetonsRestantsLocal(idb, o).catch(() => null);
-        if (vivant) [offreP, goP] = [o, g];
-        return;
-      }
-      offreP = "free";
-      // Deux nouveaux essais espacés si la lecture échoue (réseau, 429 passager) : le cadran ne
-      // reste pas sur « — » pour un refus d'un instant.
-      for (let essai = 0; essai < 3 && vivant; essai++) {
-        if (essai) await new Promise((r) => setTimeout(r, 2000 * essai));
-        const j = await freeDayToday(location.origin).catch(() => null);
-        if (!vivant) return;
-        if (j) return void (creationsP = j.creations);
-      }
-    })();
-    return () => void (vivant = false);
-  });
-  const cadranP = $derived(offreP === null ? null : cadranPartages(offreP, creationsP, goP, lang));
+  // Plus de cadran des partages ici (5 décembre, demande du propriétaire) : les compteurs se
+  // voient au moment de créer, sur la page d'envoi (CurrentOffer).
 
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
@@ -248,15 +212,10 @@
     {#if !cachee}
       {#if salon && cadranS}
         <div class="cadran-tete" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>
-      {:else if !salon && cadranP}
-        <div class="cadran-tete" data-partages-cadran={cadranP.id}><Cadran petit id={cadranP.id} lib={cadranP.lib} reste={cadranP.reste} max={cadranP.max} texteReste={cadranP.texteReste} details={cadranP.details} texte={cadranP.texte} /></div>
       {/if}
     {/if}
     {#snippet actions()}
       <div class="haut">
-        {#if __COMPTES__ && sansCompte}
-          <a class="act" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup-tete><span>{t("rooms.signup.cta")}</span></a>
-        {/if}
         <Button variant="primary" onpress={() => navigate(nouveau)}>
           {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
           {t(salon ? "rooms.new" : "shares.new")}
@@ -265,13 +224,16 @@
     {/snippet}
   </PageHeader>
 
-  <!-- Sans compte (point 10) : même carte sur Partages et Salons ; « Créer un compte » est dans la
-       zone du titre, « Se connecter » en haut à droite. -->
-  {#if !salon && sansCompte}
+  <!-- Sans compte (5 décembre) : liste vide, la carte dit ce que fait un compte, avec « Créer un
+       compte » dedans ; avec des partages, un petit rappel sous la liste (rappelCompte). -->
+  {#if !salon && sansCompte && liste.length === 0}
     <EmptyState level="p" title={t(__COMPTES__ ? "shares.session.title" : "shares.session.title.seul")} data-shares-session>
       {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
       <p>{t("shares.session")}</p>
-      {#if __COMPTES__}<p>{t("shares.session.compte")}</p>{/if}
+      {#if __COMPTES__}
+        <p>{t("shares.session.compte")}</p>
+        <a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>
+      {/if}
     </EmptyState>
   {/if}
 
@@ -279,7 +241,7 @@
     <EmptyState level="p" title={t("rooms.signin.title")} data-rooms-signin>
       {#snippet art()}<MessagesSquare size={22} strokeWidth={1.6} />{/snippet}
       <p>{t("rooms.signin.body")}</p>
-      <p>{t("rooms.signin.body2")}</p>
+      {#if __COMPTES__}<a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
     </EmptyState>
   {:else if mesPartages.statut === "indisponible"}
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
@@ -338,6 +300,12 @@
       </div>
     {/if}
     </div>
+    {#if !salon && sansCompte && liste.length > 0}
+      <div class="rappel" data-shares-session="rappel">
+        <p>{t("shares.session")}</p>
+        {#if __COMPTES__}<a class="act principal" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -512,8 +480,10 @@
     .haut {
       flex: 1 1 100%;
     }
+    /* Base à la largeur du libellé (le bouton principal la reçoit de PageHeader) : sur un écran
+       étroit, les boutons passent l'un sous l'autre au lieu de rogner leur texte (5 décembre). */
     .haut > :global(*) {
-      flex: 1 1 auto;
+      flex: 1 1 max-content;
     }
   }
   .vue-panneau {
@@ -697,6 +667,33 @@
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out);
+  }
+  /* Rappel sans compte, sous la liste : une phrase et « Créer un compte » (5 décembre). */
+  .rappel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin-top: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--r-lg, 14px);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .rappel p {
+    flex: 1 1 16rem;
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .rappel .act {
+    flex: 0 0 auto;
+  }
+  .inscr {
+    justify-self: start;
+    margin-top: var(--sp-2);
   }
   .act.principal {
     border-color: color-mix(in srgb, var(--accent) 45%, transparent);

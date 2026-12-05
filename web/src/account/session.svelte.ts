@@ -1246,6 +1246,10 @@ async function restaurerSession(): Promise<void> {
   // Session gardée : la liste du compte (cache du coffre) se lit tout de suite, même sans réseau.
   await deps.partages.auCompte().catch(() => undefined);
   account.etat = "verrouille";
+  // Barre du haut pendant la réouverture (point 2 du 4 décembre, même règle que les pages
+  // d'information) : une session gardée → « Mon compte », jamais « Se connecter » un instant.
+  // Session échue : oublierAppareil remet faux.
+  deps.signalerOuvert(true);
   const local = idb ? await lireCle(idb, s.h) : null;
   const cleLocale = local !== null;
   local?.fill(0);

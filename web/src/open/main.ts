@@ -4,6 +4,7 @@
 // page (router.svelte.ts, setEntry).
 import { mount } from "svelte";
 import { idbDuNavigateur, sessionGardee } from "../account/persist";
+import { accountFlag } from "../app/account-flag.svelte";
 import { getDemo } from "../app/demo-hooks";
 import { setEntry } from "../app/router.svelte";
 import { modePageDuLien } from "../storage/partages.svelte";
@@ -31,7 +32,11 @@ void modePageDuLien(
     ? async () => {
         if (getDemo()) return false;
         const idb = idbDuNavigateur();
-        return idb ? sessionGardee(idb) : false;
+        const v = idb ? await sessionGardee(idb) : false;
+        // Point 2 du 4 décembre, même bug que les pages d'information : la barre du haut doit
+        // savoir qu'une session est gardée (« Mon compte » au lieu de « Se connecter »).
+        accountFlag.connected = v;
+        return v;
       }
     : async () => false,
 );

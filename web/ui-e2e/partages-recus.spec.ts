@@ -199,7 +199,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await q.goto(shh.origin + "/shares");
     await expect(q.locator("[data-shares-session]")).toBeVisible();
     await expect(q.locator("[data-vues]")).toHaveCount(0);
-    await expect(q.locator("main")).toContainText("Ceux que vous recevez ne sont gardés qu'avec un compte.");
+    await expect(q.locator("main")).toContainText("Les partages envoyés depuis ce navigateur.");
     await expect(cartes(q)).toHaveCount(0);
     expect(await bases(q)).not.toContain("shhdrop-partages");
     expect(await q.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(0);

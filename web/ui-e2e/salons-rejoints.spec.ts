@@ -304,7 +304,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
         return { memeLigne: Math.abs(a.top + a.height / 2 - (t.top + t.height / 2)) <= 2 || a.right <= t.left, aGauche: a.right <= t.left };
       });
       expect(hd).toEqual({ memeLigne: true, aGauche: true });
-      await expect(p.locator("main")).not.toContainText(/Avec votre compte|With your account|Sans compte, cette liste|Without an account, this list/);
+      await expect(p.locator("main")).not.toContainText(/Avec votre compte|With your account|Cette liste s'efface|This list is erased/);
     });
     await serie(pageB, "/rooms", "salons-membre", async (p) => {
       await expect(cartes(p)).toHaveCount(1);
