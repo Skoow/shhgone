@@ -2135,3 +2135,244 @@ fn nom_a_la_creation_et_a_la_refondation() {
         Err(Error::NomSalonInvalide)
     );
 }
+
+// --- État gardé sur l'appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) ---
+
+/// Le membre au siège 2 garde son état ; les autres écrivent pendant qu'il est « parti »
+/// (rechargement) ; l'état relu (même identité, même époque) lit tout ce qui suit, sans rien
+/// chiffrer avant un Commit ; après son renouvellement, il écrit de nouveau et tous le lisent.
+#[test]
+fn etat_garde_relu_meme_membre_et_rattrapage() {
+    let mut r = groupe(3);
+    r.message(0, 1);
+    r.message(2, 2);
+    let code = r.salon(0).empreinte(2).unwrap();
+    let epoque = r.salon(2).epoque().unwrap();
+    let etat = r.salon(2).exporter().unwrap();
+    // Pendant l'absence : deux messages, gardés avec leur rang (le serveur les rend au retour).
+    let mut manques = Vec::new();
+    for (de, k) in [(0usize, 3u32), (1, 4)] {
+        let e = env(k);
+        let t = r.salon(de).envoyer(&cles(), &e).unwrap();
+        r.diffuser(de as u8, &t);
+        manques.push((r.seq, de as u8, t, e));
+    }
+    // Retour : l'ancien état de la page disparaît, l'état gardé est relu.
+    r.m[2] = None;
+    let mut x = Salon::importer(&etat, &cles()).unwrap();
+    assert_eq!(x.epoque(), Some(epoque));
+    assert_eq!(x.membres(), vec![0, 1, 2]);
+    assert_eq!(
+        x.empreinte(2).unwrap(),
+        code,
+        "même identité, même code de vérification"
+    );
+    for (seq, de, t, e) in &manques {
+        assert_eq!(
+            x.recevoir_t(&cles(), t, *seq, *de),
+            Ok(Evenement::Message {
+                de_siege: *de,
+                epoque,
+                enveloppe: e.clone()
+            })
+        );
+    }
+    // Rien n'est chiffré à l'époque relue (une clé de message déjà servie resservirait).
+    assert!(x.renouvellement_requis());
+    assert_eq!(
+        x.envoyer(&cles(), &env(9)).unwrap_err(),
+        Error::CommitEnCours
+    );
+    assert_eq!(x.exporter_sframe().unwrap_err(), Error::CommitEnCours);
+    let c = x.renouveler(&cles()).unwrap();
+    r.m[2] = Some(x);
+    r.commit_accepte(2, &c, vec![], vec![]);
+    assert!(!r.salon(2).renouvellement_requis());
+    assert_eq!(r.meme_epoque(), epoque + 1);
+    r.message(2, 10);
+    r.message(0, 11);
+}
+
+/// Un Commit d'un autre membre lève aussi la garde de l'état relu.
+#[test]
+fn etat_garde_commit_d_un_autre_leve_la_garde() {
+    let mut r = groupe(3);
+    let etat = r.salon(1).exporter().unwrap();
+    r.m[1] = Some(Salon::importer(&etat, &cles()).unwrap());
+    assert!(r.salon(1).renouvellement_requis());
+    r.arrivee(0, 3, 0, vec![]);
+    assert!(!r.salon(1).renouvellement_requis());
+    r.message(1, 5);
+}
+
+/// Refus : hors du groupe, Commit en attente ; état d'un autre salon (clés après une rotation),
+/// abîmé ou tronqué : `etat_illisible`, jamais une panique.
+#[test]
+fn etat_garde_refus() {
+    let mut r = groupe(2);
+    let mut arrivant = r.nouveau(5, nonce(5, 0));
+    arrivant.key_package(&cles()).unwrap();
+    assert_eq!(arrivant.exporter().unwrap_err(), Error::NonMembre);
+    let etat = r.salon(0).exporter().unwrap();
+    // Même état, mêmes octets (entrées triées).
+    assert_eq!(&r.salon(0).exporter().unwrap()[..], &etat[..]);
+    let _c = r.salon(1).renouveler(&cles()).unwrap();
+    assert_eq!(r.salon(1).exporter().unwrap_err(), Error::CommitEnCours);
+    let autres = cles_salon(&KLien::from_bytes([9; 32]), &KMdp::from_bytes([2; 32]));
+    assert_eq!(
+        Salon::importer(&etat, &autres).unwrap_err(),
+        Error::EtatIllisible
+    );
+    for n in [0, 1, 20, etat.len() / 2, etat.len() - 1] {
+        assert_eq!(
+            Salon::importer(&etat[..n], &cles()).unwrap_err(),
+            Error::EtatIllisible,
+            "{n}"
+        );
+    }
+    let mut abime = etat.to_vec();
+    abime[0] ^= 0xFF; // version
+    assert_eq!(
+        Salon::importer(&abime, &cles()).unwrap_err(),
+        Error::EtatIllisible
+    );
+}
+
+/// Les morceaux d'un Commit en cours de recollage suivent l'état gardé : le dernier morceau,
+/// reçu après le retour, complète le Commit.
+#[test]
+fn etat_garde_avec_morceaux_en_cours() {
+    let mut r = groupe(3);
+    r.annoncer(3, nonce(3, 0));
+    let mut n = r.nouveau(3, nonce(3, 0));
+    let kp = n.key_package(&cles()).unwrap();
+    r.publier(3, &kp);
+    let commit = r.salon(0).ajouter(&cles(), &mls(&kp)).unwrap();
+    assert!(commit.len() >= 2, "Commit découpé");
+    // Le membre 2 reçoit tous les morceaux sauf le dernier, garde son état, puis revient.
+    r.seq += 1;
+    let base = r.seq * 16;
+    let dernier = commit.len() - 1;
+    for (i, t) in commit[..dernier].iter().enumerate() {
+        assert_eq!(
+            r.salon(2).recevoir_trame(&cles(), t, base + i as u64, 0),
+            Ok(Evenement::Ignore)
+        );
+    }
+    let etat = r.salon(2).exporter().unwrap();
+    let mut x = Salon::importer(&etat, &cles()).unwrap();
+    assert!(matches!(
+        x.recevoir_trame(&cles(), &commit[dernier], base + dernier as u64, 0),
+        Ok(Evenement::Membres { .. })
+    ));
+}
+
+// --- Carnet des profils (SALON-ACCES-5, proposition A) ---
+
+fn carnet(profils: Vec<shhdrop_salon::ProfilSigne>) -> Enveloppe {
+    Enveloppe {
+        id: [42; 16],
+        heure_ms: 1_700_000_000_000,
+        regle: Regle::Desactive,
+        message: Message::Carnet { profils },
+    }
+}
+
+/// Le membre 0 relaie le profil signé du membre 1 ; un profil forgé (signature d'un autre
+/// siège, pseudonyme changé) est retiré par le moteur de qui le reçoit.
+#[test]
+fn carnet_ne_garde_que_les_profils_signes_par_leur_siege() {
+    use shhdrop_salon::ProfilSigne;
+    let mut r = groupe(3);
+    let sig1 = r.salon(1).signer_profil("Bruno", 4).unwrap();
+    let vrai = ProfilSigne {
+        siege: 1,
+        pseudo: "Bruno".into(),
+        couleur: 4,
+        sig: sig1,
+    };
+    // Signature du siège 1 présentée pour le siège 2 ; pseudonyme changé.
+    let faux_siege = ProfilSigne {
+        siege: 2,
+        ..vrai.clone()
+    };
+    let faux_pseudo = ProfilSigne {
+        pseudo: "Brunoo".into(),
+        ..vrai.clone()
+    };
+    let t = r
+        .salon(0)
+        .envoyer(&cles(), &carnet(vec![vrai.clone(), faux_siege]))
+        .unwrap();
+    for (i, ev) in r.diffuser(0, &t) {
+        if i == 0 {
+            continue;
+        }
+        let Ok(Evenement::Message { enveloppe, .. }) = ev else {
+            panic!("membre {i} : {ev:?}");
+        };
+        assert_eq!(
+            enveloppe.message,
+            Message::Carnet {
+                profils: vec![vrai.clone()]
+            },
+            "membre {i}"
+        );
+    }
+    let t = r
+        .salon(0)
+        .envoyer(&cles(), &carnet(vec![faux_pseudo]))
+        .unwrap();
+    for (i, ev) in r.diffuser(0, &t) {
+        if i == 0 {
+            continue;
+        }
+        let Ok(Evenement::Message { enveloppe, .. }) = ev else {
+            panic!("membre {i} : {ev:?}");
+        };
+        assert_eq!(
+            enveloppe.message,
+            Message::Carnet { profils: vec![] },
+            "membre {i}"
+        );
+    }
+    assert_eq!(
+        r.salon(1).signer_profil(" Bruno", 4).unwrap_err(),
+        Error::MessageInvalide
+    );
+    assert_eq!(
+        r.salon(1).signer_profil("Bruno", 10).unwrap_err(),
+        Error::MessageInvalide
+    );
+}
+
+/// Après une reprise du siège 1 (nouvelle feuille, nouvelle arrivée), son ancienne signature
+/// n'est plus acceptée : elle liait l'ancienne arrivée.
+#[test]
+fn carnet_signature_liee_a_l_arrivee() {
+    use shhdrop_salon::ProfilSigne;
+    let mut r = groupe(3);
+    let ancien = ProfilSigne {
+        siege: 1,
+        pseudo: "Bruno".into(),
+        couleur: 4,
+        sig: r.salon(1).signer_profil("Bruno", 4).unwrap(),
+    };
+    // Reprise du siège 1 : 0x0A (nouvelle arrivée), le créateur l'ajoute en retirant l'ancienne.
+    r.m[1] = None;
+    r.arrivee(0, 1, 1, vec![1]);
+    let t = r.salon(0).envoyer(&cles(), &carnet(vec![ancien])).unwrap();
+    for (i, ev) in r.diffuser(0, &t) {
+        if i == 0 {
+            continue;
+        }
+        let Ok(Evenement::Message { enveloppe, .. }) = ev else {
+            panic!("membre {i} : {ev:?}");
+        };
+        assert_eq!(
+            enveloppe.message,
+            Message::Carnet { profils: vec![] },
+            "membre {i}"
+        );
+    }
+}

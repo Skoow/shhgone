@@ -15,10 +15,11 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     ClesSalon, EN_TETE_CONTROLE, EnTete, Enveloppe, Error, Etat, Graine, JSON_MAX, MAX_CHARGE,
-    Message, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_O, TAILLE_TRAME, cle_acces,
-    cle_maitre, cle_publique_role, cle_unicite, cles_depuis_maitre, cles_salon, code_verification,
-    decoder, en_tete_coherent, en_tete_de, encoder, etat, extensions_nom, jeton_gestion,
-    lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir, sceller, verifier_pseudo,
+    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_O, TAILLE_TRAME,
+    cle_acces, cle_maitre, cle_publique_role, cle_unicite, cles_depuis_maitre, cles_salon,
+    code_verification, decoder, en_tete_coherent, en_tete_de, encoder, etat, extensions_nom,
+    jeton_gestion, lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir, sceller,
+    verifier_pseudo,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/salon-v3.json");
@@ -626,6 +627,19 @@ fn env_de(v: &Value) -> Enveloppe {
             }),
         },
         "depart" => Message::Depart,
+        "carnet" => Message::Carnet {
+            profils: m["p"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| ProfilSigne {
+                    siege: p["s"].as_u64().unwrap() as u8,
+                    pseudo: p["pseudo"].as_str().unwrap().to_string(),
+                    couleur: p["couleur"].as_u64().unwrap() as u8,
+                    sig: unhex(p["sig"].as_str().unwrap()).try_into().unwrap(),
+                })
+                .collect(),
+        },
         "rotation" => Message::Rotation {
             n: m["n"].as_u64().unwrap() as u32,
             cle: graine_de(&m["cle"]),
@@ -695,6 +709,9 @@ fn env_vers(e: &Enveloppe) -> Value {
             "avatar": avatar.as_ref().map(|a| json!({ "r": hex(a.r.as_bytes()),
                 "piece": hex(&a.piece), "palier": a.palier })) }),
         Message::Depart => json!({ "k": "depart" }),
+        Message::Carnet { profils } => json!({ "k": "carnet", "p": profils.iter().map(|p| json!({
+            "s": p.siege, "pseudo": p.pseudo, "couleur": p.couleur, "sig": hex(&p.sig) }))
+            .collect::<Vec<_>>() }),
         Message::Rotation { n, cle } => {
             json!({ "k": "rotation", "n": n, "cle": hex(cle.as_bytes()) })
         }

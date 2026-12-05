@@ -58,6 +58,10 @@ pub enum Error {
     /// la capacité du nom (`EXTENSION_NOM`, membre entré avec une version d'avant le 3 décembre) ;
     /// le Commit serait refusé par tous. Possible après le renouvellement du salon.
     NomVersionAncienne,
+    /// État gardé sur l'appareil (`Salon::exporter`) illisible, abîmé, d'une autre version, d'un
+    /// autre salon (clés après une rotation) ou incohérent (feuille, identité, groupe) : repartir
+    /// comme une reprise (nouvelle identité). Aucun détail sur la cause.
+    EtatIllisible,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -85,6 +89,7 @@ impl fmt::Display for Error {
             Error::AttentePleine => "attente_pleine",
             Error::NomSalonInvalide => "nom_salon_invalide",
             Error::NomVersionAncienne => "nom_ancienne_version",
+            Error::EtatIllisible => "etat_illisible",
         })
     }
 }
@@ -120,5 +125,6 @@ mod tests {
             Error::NomVersionAncienne.to_string(),
             "nom_ancienne_version"
         );
+        assert_eq!(Error::EtatIllisible.to_string(), "etat_illisible");
     }
 }

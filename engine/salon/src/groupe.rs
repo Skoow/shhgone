@@ -117,18 +117,19 @@
 //! l'écho), les membres l'ont refusée : il règle ce qui manque et la renvoie.
 use crate::cles::{ClesSalon, graine_role};
 use crate::error::{Error, Result};
-use crate::message::{Enveloppe, Message, decoder, encoder};
+use crate::message::{Enveloppe, Message, ProfilSigne, decoder, encoder};
 use crate::politique::{self, Changements};
-use crate::stockage::Fournisseur;
-use crate::texte::nettoyer_nom_salon;
+use crate::stockage::{Fournisseur, Stockage};
+use crate::texte::{nettoyer_nom_salon, verifier_pseudo};
 use crate::trame::{
-    EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, Recollage, TAILLE_TRAME, en_tete_coherent,
-    en_tete_de, ouvrir, sceller, sceller_controle,
+    EN_TETE_CONTROLE, EnCoursBrut, EnTete, MAX_CHARGE, MAX_MLS, Recollage, TAILLE_TRAME,
+    en_tete_coherent, en_tete_de, ouvrir, sceller, sceller_controle,
 };
 use openmls::framing::errors::{MessageDecryptionError, SecretTreeError};
 use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
+use openmls_traits::signatures::Signer as _;
 use openmls_traits::storage::StorageProvider as _;
 use shhdrop_core::kdf::sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -429,7 +430,43 @@ struct Registre {
     rotation_vue: Option<u32>,
 }
 
+/// `Registre` tel que gardé dans l'état exporté (`Salon::exporter`) : annonces, arrivées parties,
+/// identités retenues, siège du créateur annoncé, liste complète, exclusion, rotation vue.
+type RegistreBrut = (
+    Vec<(u8, [u8; 16])>,
+    Vec<(u8, [u8; 16])>,
+    Vec<politique::Arrivee>,
+    Option<u8>,
+    bool,
+    Option<u32>,
+    Option<u32>,
+);
+
 impl Registre {
+    fn brut(&self) -> RegistreBrut {
+        (
+            self.annonces.clone(),
+            self.parties.clone(),
+            self.key_packages.clone(),
+            self.createur_annonce,
+            self.liste_complete,
+            self.exclusion,
+            self.rotation_vue,
+        )
+    }
+
+    fn depuis_brut(b: RegistreBrut) -> Registre {
+        Registre {
+            annonces: b.0,
+            parties: b.1,
+            key_packages: b.2,
+            createur_annonce: b.3,
+            liste_complete: b.4,
+            exclusion: b.5,
+            rotation_vue: b.6,
+        }
+    }
+
     fn annoncer(&mut self, siege: u8, nonce_arrivee: [u8; 16]) {
         // Une arrivée partie ou exclue ne revient pas : annoncée de nouveau, elle est ignorée.
         if self.parties.contains(&(siege, nonce_arrivee)) {
@@ -621,6 +658,12 @@ pub struct Salon {
     attente: Vec<Attente>,
     /// La file a débordé : l'entrée est refusée (`attente_pleine`).
     attente_pleine: bool,
+    /// Rendu par `importer` (état gardé sur l'appareil) : l'époque de l'état relu. Tant que le
+    /// groupe y est encore, aucun message n'est chiffré (`commit_en_cours`) : l'état gardé peut
+    /// être un peu plus ancien que le dernier envoi d'avant le rechargement, et la même clé de
+    /// message servirait deux fois. Un Commit (le nôtre, `renouveler`, ou celui d'un autre) ouvre
+    /// une époque neuve, donc des clés neuves ; voir `renouvellement_requis`.
+    restaure: Option<u64>,
 }
 
 impl core::fmt::Debug for Salon {
@@ -896,6 +939,71 @@ fn prevoir(groupe: &MlsGroup, registre: &Registre, sieges: &[u8]) -> Result<Prev
 /// d'identité Ed25519 du créateur (32).
 const TAILLE_ID_GROUPE: usize = 49;
 
+/// Version du format de `Salon::exporter` (postcard) ; une autre version est `etat_illisible`.
+const ETAT_VERSION: u8 = 1;
+
+/// État exporté : version, étiquette du salon, identifiant du groupe, identité (siège,
+/// `nonce_arrivee`, clé publique), créateur attendu (refondation), registres (courant, départ),
+/// dernier rang vu, morceaux en cours, stockage OpenMLS.
+type EtatEcrit<'a> = (
+    u8,
+    [u8; 16],
+    &'a [u8],
+    (u8, [u8; 16], &'a [u8]),
+    Option<[u8; 32]>,
+    (RegistreBrut, RegistreBrut),
+    Option<u64>,
+    Vec<EnCoursBrut<'a>>,
+    &'a [u8],
+);
+type EtatLu<'a> = EtatEcrit<'a>;
+
+/// Domaine de l'énoncé signé d'un profil (carnet, SALON-ACCES-5).
+const DOMAINE_PROFIL: &[u8] = b"shhdrop/v3/salon/profil\0";
+
+/// Énoncé signé d'un profil : domaine ‖ identifiant du groupe (49) ‖ siège ‖ `nonce_arrivee`
+/// (16) ‖ couleur ‖ pseudonyme (UTF-8, en dernier : sa longueur est celle du reste).
+fn enonce_profil(
+    id_groupe: &[u8],
+    siege: u8,
+    nonce: &[u8; 16],
+    couleur: u8,
+    pseudo: &str,
+) -> Vec<u8> {
+    let mut e = Vec::with_capacity(DOMAINE_PROFIL.len() + id_groupe.len() + 18 + pseudo.len());
+    e.extend_from_slice(DOMAINE_PROFIL);
+    e.extend_from_slice(id_groupe);
+    e.push(siege);
+    e.extend_from_slice(nonce);
+    e.push(couleur);
+    e.extend_from_slice(pseudo.as_bytes());
+    e
+}
+
+/// Un profil du carnet est-il signé par la feuille actuelle de son siège ?
+fn profil_signe_valide(groupe: &MlsGroup, crypto: &impl OpenMlsCrypto, p: &ProfilSigne) -> bool {
+    groupe.members().any(|m| {
+        let Ok((siege, nonce)) = lire_credential(&m.credential) else {
+            return false;
+        };
+        siege == p.siege
+            && crypto
+                .verify_signature(
+                    SUITE.signature_algorithm(),
+                    &enonce_profil(
+                        groupe.group_id().as_slice(),
+                        siege,
+                        &nonce,
+                        p.couleur,
+                        &p.pseudo,
+                    ),
+                    m.signature_key.as_slice(),
+                    &p.sig,
+                )
+                .is_ok()
+    })
+}
+
 impl Salon {
     /// Nouveau participant. `createur` : il crée le groupe MLS (premier membre, seul à pouvoir
     /// retirer autrui ; l'identifiant du groupe porte son siège et sa clé d'identité) ; sinon il
@@ -938,6 +1046,7 @@ impl Salon {
             nos_key_packages: Vec::new(),
             attente: Vec::new(),
             attente_pleine: false,
+            restaure: None,
         };
         if createur {
             let cle: [u8; 32] = salon
@@ -1657,6 +1766,10 @@ impl Salon {
         if self.commit_en_attente.is_some() || groupe.pending_commit().is_some() {
             return Err(Error::CommitEnCours);
         }
+        // État relu de l'appareil : rien n'est chiffré à son époque (voir `restaure`).
+        if self.restaure == Some(groupe.epoch().as_u64()) {
+            return Err(Error::CommitEnCours);
+        }
         let a_retirer = self.registre.feuilles_a_retirer(groupe);
         if a_retirer.contains(&self.moi()) {
             return Err(Error::NonMembre);
@@ -1842,8 +1955,14 @@ impl Salon {
                     return Err(Error::NonMembre);
                 }
                 let octets = Zeroizing::new(a.into_bytes());
-                let enveloppe = decoder(&octets)?;
+                let mut enveloppe = decoder(&octets)?;
                 en_tete_coherent(en_tete, Some(&enveloppe))?;
+                // Carnet des profils (SALON-ACCES-5) : seuls restent les profils signés par la
+                // feuille actuelle de leur siège ; celui qui relaie ne peut rien inventer.
+                if let Message::Carnet { profils } = &mut enveloppe.message {
+                    let crypto = self.fournisseur.crypto();
+                    profils.retain(|p| profil_signe_valide(groupe, crypto, p));
+                }
                 // Rotation de l'invitation (F1) : du créateur seulement (siège et clé
                 // d'identité), chiffrée à l'époque courante (à la précédente, un membre retiré
                 // depuis l'aurait lue), chaque feuille de l'arbre admise, `n` de l'exclusion.
@@ -2007,6 +2126,180 @@ impl Salon {
                 .try_into()
                 .map_err(|_| Error::MlsInterne)?,
         ))
+    }
+
+    /// État de ce membre, à garder **chiffré** sur l'appareil (décision du propriétaire du
+    /// 6 décembre, campagne d'essais, n° 5 : un membre qui revient sur le même appareil retrouve
+    /// son identité et relit les messages encore en vie). Octets SECRETS (clé privée de la
+    /// feuille, secrets d'époque, clés de messages pas encore lus) : effacés à la destruction ;
+    /// l'appelant les chiffre aussitôt (site : AES-256-GCM de WebCrypto sous une clé non
+    /// extractible) puis efface sa copie.
+    ///
+    /// Contenu : l'état MLS tel que rangé par OpenMLS dans le stockage (`StorageProvider`, la paire
+    /// de signature comprise, `SignatureKeyPair::store`), l'identité (siège, `nonce_arrivee`,
+    /// clé publique), ce que le serveur a annoncé (`Registre`), le dernier rang vu et les
+    /// morceaux en cours de recollage. Rien d'autre : les messages déchiffrés n'y sont pas.
+    ///
+    /// Refus : `non_membre` hors du groupe ; `commit_en_cours` tant qu'un Commit ou une rotation
+    /// de ce membre attend son écho (l'appelant garde l'état précédent et réessaie après).
+    pub fn exporter(&self) -> Result<Zeroizing<Vec<u8>>> {
+        let groupe = self.groupe_actif()?;
+        if self.commit_en_attente.is_some()
+            || groupe.pending_commit().is_some()
+            || self.rotation_en_vol.is_some()
+        {
+            return Err(Error::CommitEnCours);
+        }
+        self.identite
+            .signataire
+            .store(self.fournisseur.storage())
+            .map_err(|_| Error::MlsInterne)?;
+        let stockage = self
+            .fournisseur
+            .storage()
+            .exporter()
+            .map_err(|_| Error::MlsInterne)?;
+        let recollage = self.recollage.brut();
+        let etat: EtatEcrit<'_> = (
+            ETAT_VERSION,
+            self.tag,
+            groupe.group_id().as_slice(),
+            (
+                self.identite.siege,
+                self.identite.nonce_arrivee,
+                self.identite.cle_publique(),
+            ),
+            self.createur_attendu,
+            (self.registre.brut(), self.depart.brut()),
+            self.dernier_seq,
+            recollage,
+            stockage.as_slice(),
+        );
+        let taille = postcard::serialize_with_flavor(&etat, postcard::ser_flavors::Size::default())
+            .map_err(|_| Error::MlsInterne)?;
+        let mut tampon = Zeroizing::new(vec![0u8; taille]);
+        let ecrit = postcard::to_slice(&etat, &mut tampon)
+            .map_err(|_| Error::MlsInterne)?
+            .len();
+        if ecrit != taille {
+            return Err(Error::MlsInterne);
+        }
+        Ok(tampon)
+    }
+
+    /// Membre refait depuis `exporter`, sous les clés courantes du salon (`cles`, tirées de la
+    /// `K_maître_s` gardée avec lui). Vérifie que l'état est de ce salon (étiquette, identifiant
+    /// du groupe), que notre feuille est bien `(siège, nonce_arrivee)` avec la clé gardée, et
+    /// que la paire de signature est la sienne ; sinon `etat_illisible` (repartir comme une
+    /// reprise). Le créateur (siège et clé de rôle) est relu dans l'identifiant du groupe.
+    ///
+    /// Tant que le groupe reste à l'époque relue, rien n'est chiffré (`commit_en_cours`) :
+    /// l'appelant, une fois son rattrapage fini, fait un Commit (`renouvellement_requis`,
+    /// `renouveler`) ; un Commit d'un autre membre lève aussi la garde. Ainsi aucune clé de
+    /// message déjà servie avant le rechargement ne sert de nouveau.
+    pub fn importer(octets: &[u8], cles: &ClesSalon) -> Result<Salon> {
+        fn illisible<E>(_: E) -> Error {
+            Error::EtatIllisible
+        }
+        let (
+            version,
+            tag,
+            id_groupe,
+            (siege, nonce, cle),
+            createur_attendu,
+            registres,
+            dernier_seq,
+            recollage,
+            stockage,
+        ): EtatLu<'_> = postcard::from_bytes(octets).map_err(illisible)?;
+        if version != ETAT_VERSION
+            || tag != *cles.tag()
+            || id_groupe.len() != TAILLE_ID_GROUPE
+            || id_groupe[..16] != tag
+        {
+            return Err(Error::EtatIllisible);
+        }
+        let recollage = Recollage::depuis_brut(&recollage).ok_or(Error::EtatIllisible)?;
+        let stockage = Stockage::importer(stockage).map_err(illisible)?;
+        let signataire = SignatureKeyPair::read(&stockage, cle, SUITE.signature_algorithm())
+            .ok_or(Error::EtatIllisible)?;
+        if signataire.public() != cle {
+            return Err(Error::EtatIllisible);
+        }
+        let fournisseur = Fournisseur::avec_stockage(stockage);
+        let groupe = MlsGroup::load(fournisseur.storage(), &GroupId::from_slice(id_groupe))
+            .map_err(illisible)?
+            .ok_or(Error::EtatIllisible)?;
+        if !groupe.is_active() || groupe.ciphersuite() != SUITE {
+            return Err(Error::EtatIllisible);
+        }
+        let notre = groupe
+            .member_at(groupe.own_leaf_index())
+            .ok_or(Error::EtatIllisible)?;
+        if lire_credential(&notre.credential).ok() != Some((siege, nonce))
+            || notre.signature_key[..] != *cle
+        {
+            return Err(Error::EtatIllisible);
+        }
+        let mut createur_cle = [0u8; 32];
+        createur_cle.copy_from_slice(&id_groupe[17..]);
+        let epoque = groupe.epoch().as_u64();
+        Ok(Salon {
+            fournisseur,
+            identite: Identite {
+                signataire,
+                siege,
+                nonce_arrivee: nonce,
+            },
+            tag,
+            groupe: Some(groupe),
+            createur_siege: id_groupe[16],
+            createur_cle: Some(createur_cle),
+            createur_attendu,
+            registre: Registre::depuis_brut(registres.0),
+            depart: Registre::depuis_brut(registres.1),
+            rotation_en_vol: None,
+            commit_en_attente: None,
+            dernier_seq,
+            recollage,
+            nos_key_packages: Vec::new(),
+            attente: Vec::new(),
+            attente_pleine: false,
+            restaure: Some(epoque),
+        })
+    }
+
+    /// Vrai pour un membre relu de l'appareil (`importer`) encore à l'époque relue : faire un
+    /// Commit (`renouveler`) une fois le rattrapage fini ; jusque-là `envoyer` et
+    /// `exporter_sframe` rendent `commit_en_cours`.
+    pub fn renouvellement_requis(&self) -> bool {
+        self.groupe_actif()
+            .is_ok_and(|g| self.restaure == Some(g.epoch().as_u64()))
+    }
+
+    /// Signature (Ed25519, clé de notre feuille MLS) de notre profil, à joindre au `carnet`
+    /// (SALON-ACCES-5). L'énoncé signé lie le profil au groupe, au siège et à l'arrivée
+    /// (`nonce_arrivee`) : il ne vaut pour aucune autre feuille. `pseudo` déjà vérifié
+    /// (`verifier_pseudo`), `couleur` de 0 à 9 : sinon `message_invalide` ; `non_membre` hors
+    /// du groupe.
+    pub fn signer_profil(&self, pseudo: &str, couleur: u8) -> Result<[u8; 64]> {
+        let groupe = self.groupe_actif()?;
+        if couleur > 9 || verifier_pseudo(pseudo).ok().as_deref() != Some(pseudo) {
+            return Err(Error::MessageInvalide);
+        }
+        let e = enonce_profil(
+            groupe.group_id().as_slice(),
+            self.identite.siege,
+            &self.identite.nonce_arrivee,
+            couleur,
+            pseudo,
+        );
+        self.identite
+            .signataire
+            .sign(&e)
+            .ok()
+            .and_then(|s| s.try_into().ok())
+            .ok_or(Error::MlsInterne)
     }
 
     /// Sièges des membres actuels, en ordre croissant (vide hors du groupe).

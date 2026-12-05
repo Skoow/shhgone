@@ -139,6 +139,22 @@ fn signal_valide(x: &str) -> bool {
             .all(|b| (0x20..=0x7E).contains(&b) || b == b'\r' || b == b'\n')
 }
 
+/// Profils relayés par un message `carnet`, au plus (un carnet de 20 sièges part en 3 messages).
+pub const CARNET_MAX: usize = 8;
+
+/// Profil d'un siège relayé par un `carnet` (décision du propriétaire du 6 décembre, campagne
+/// d'essais : SALON-ACCES-5, proposition A) : pseudonyme et couleur, avec la signature Ed25519
+/// que ce siège en a faite lui-même (`Salon::signer_profil`, clé de sa feuille MLS). Le moteur
+/// de qui le reçoit ne garde que les profils dont la signature se vérifie avec la feuille
+/// actuelle de ce siège (`groupe.rs`) : celui qui relaie ne peut rien inventer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfilSigne {
+    pub siege: u8,
+    pub pseudo: String,
+    pub couleur: u8,
+    pub sig: [u8; 64],
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     Texte {
@@ -193,6 +209,13 @@ pub enum Message {
         avatar: Option<RefPiece>,
     },
     Depart,
+    /// Carnet des profils (SALON-ACCES-5) : 1 à `CARNET_MAX` profils signés, sièges croissants
+    /// sans doublon. Envoyé par chacun avec son propre profil, et par le membre qui fait entrer
+    /// un arrivant (les profils des autres, que l'arrivant ne peut pas lire : MLS). Les profils
+    /// dont la signature ne se vérifie pas sont retirés par le moteur à la réception.
+    Carnet {
+        profils: Vec<ProfilSigne>,
+    },
     /// Rotation de l'invitation (spec §39.13.2, salon v3 §15) : le
     /// créateur donne aux membres restants `K_maître_s'` (`cle`) et le numéro de rotation `n`
     /// (celui du `0x09` du serveur). Jamais le lien, `K_lien'` ni le mot de passe. Le groupe
@@ -313,6 +336,19 @@ fn verifier(e: &Enveloppe) -> Result<()> {
             match verifier_pseudo(pseudo) {
                 Ok(p) if p == *pseudo => Ok(()),
                 _ => Err(Error::MessageInvalide),
+            }
+        }
+        Message::Carnet { profils } => {
+            let croissants = profils.windows(2).all(|p| p[0].siege < p[1].siege);
+            let valides = profils.iter().all(|p| {
+                p.siege <= SIEGE_MAX
+                    && p.couleur <= COULEUR_MAX
+                    && matches!(verifier_pseudo(&p.pseudo), Ok(q) if q == p.pseudo)
+            });
+            if (1..=CARNET_MAX).contains(&profils.len()) && croissants && valides {
+                Ok(())
+            } else {
+                Err(Error::MessageInvalide)
             }
         }
         Message::AppelSignal {
@@ -565,6 +601,17 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             }
         }
         Message::Depart => k(w, "depart")?,
+        Message::Carnet { profils } => {
+            k(w, "carnet")?;
+            w.write_all(b",\"p\":[")?;
+            for (i, p) in profils.iter().enumerate() {
+                write!(w, "{}{{\"s\":{}", if i == 0 { "" } else { "," }, p.siege)?;
+                cle_texte(w, "pseudo", &p.pseudo)?;
+                write!(w, ",\"couleur\":{}", p.couleur)?;
+                write!(w, ",\"sig\":\"{}\"}}", b64u(&p.sig))?;
+            }
+            w.write_all(b"]")?;
+        }
         Message::Rotation { n, cle } => {
             k(w, "rotation")?;
             write!(w, ",\"n\":{n}")?;
@@ -747,6 +794,39 @@ fn liste_ids(o: &mut Map<String, Value>) -> Result<Vec<IdMessage>> {
         .collect()
 }
 
+fn carnet(o: &mut Map<String, Value>) -> Result<Vec<ProfilSigne>> {
+    let Value::Array(a) = prendre(o, "p")? else {
+        return invalide();
+    };
+    if !(1..=CARNET_MAX).contains(&a.len()) {
+        return invalide();
+    }
+    a.into_iter()
+        .map(|v| {
+            let Value::Object(mut p) = v else {
+                return invalide();
+            };
+            let sig = texte(&mut p, "sig")?;
+            if sig.len() != 86 {
+                return invalide();
+            }
+            let sig: [u8; 64] = unb64u(&sig)
+                .ok()
+                .and_then(|v| v.try_into().ok())
+                .map_or_else(invalide, Ok)?;
+            let r = ProfilSigne {
+                siege: u8::try_from(entier(&mut p, "s")?).map_or_else(|_| invalide(), Ok)?,
+                pseudo: texte(&mut p, "pseudo")?,
+                couleur: u8::try_from(entier(&mut p, "couleur")?)
+                    .map_or_else(|_| invalide(), Ok)?,
+                sig,
+            };
+            sans_reste(&p)?;
+            Ok(r)
+        })
+        .collect()
+}
+
 fn regle_depuis(n: u64) -> Result<Regle> {
     Ok(match n {
         0 => Regle::Desactive,
@@ -845,6 +925,9 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             avatar: avatar(o)?,
         },
         "depart" => Message::Depart,
+        "carnet" => Message::Carnet {
+            profils: carnet(o)?,
+        },
         "rotation" => Message::Rotation {
             n: u32_de(o, "n")?,
             cle: graine(o, "cle")?,
@@ -1012,6 +1095,22 @@ mod tests {
                 }),
             },
             Message::Depart,
+            Message::Carnet {
+                profils: vec![
+                    ProfilSigne {
+                        siege: 0,
+                        pseudo: "Lea".into(),
+                        couleur: 1,
+                        sig: [3; 64],
+                    },
+                    ProfilSigne {
+                        siege: 19,
+                        pseudo: "Chloé".into(),
+                        couleur: 9,
+                        sig: [4; 64],
+                    },
+                ],
+            },
         ]
     }
 
@@ -1065,6 +1164,81 @@ mod tests {
             }))["regle"],
             3
         );
+    }
+
+    fn profil(siege: u8) -> ProfilSigne {
+        ProfilSigne {
+            siege,
+            pseudo: format!("Membre{siege}"),
+            couleur: siege % 10,
+            sig: [siege; 64],
+        }
+    }
+
+    /// Carnet des profils (campagne d'essais du 6 décembre, SALON-ACCES-5) : forme exacte, huit
+    /// profils au plus, sièges croissants sans doublon, pseudonymes nettoyés, signature de 64
+    /// octets ; un carnet plein tient dans une trame ; il n'est pas volatil.
+    #[test]
+    fn carnet_forme_et_bornes() {
+        let plein = Message::Carnet {
+            profils: (0..CARNET_MAX as u8).map(|s| profil(s * 2)).collect(),
+        };
+        let o = encoder(&env(plein.clone())).unwrap();
+        assert!(o.len() <= JSON_MAX);
+        assert_eq!(decoder(&o).unwrap().message, plein);
+        assert!(!est_volatile(&plein));
+        let v = json(&env(Message::Carnet {
+            profils: vec![profil(3)],
+        }));
+        assert_eq!(v["k"], "carnet");
+        assert_eq!(v["p"][0]["s"], 3);
+        assert_eq!(v["p"][0]["pseudo"], "Membre3");
+        assert_eq!(v["p"][0]["couleur"], 3);
+        assert_eq!(v["p"][0]["sig"].as_str().unwrap().len(), 86);
+        for ko in [
+            vec![],
+            (0..=CARNET_MAX as u8).map(profil).collect(),
+            vec![profil(4), profil(2)],
+            vec![profil(4), profil(4)],
+            vec![ProfilSigne {
+                couleur: 10,
+                ..profil(1)
+            }],
+            vec![ProfilSigne {
+                pseudo: " Lea".into(),
+                ..profil(1)
+            }],
+            vec![ProfilSigne {
+                siege: 255,
+                ..profil(1)
+            }],
+        ] {
+            assert_eq!(
+                encoder(&env(Message::Carnet { profils: ko })).unwrap_err(),
+                Error::MessageInvalide
+            );
+        }
+        let sig = b64u(&[5; 64]);
+        let tete = r#"{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"e":0,"k":"carnet","p":"#;
+        let bon = format!(r#"{tete}[{{"s":1,"pseudo":"Lea","couleur":1,"sig":"{sig}"}}]}}"#);
+        assert!(decoder(bon.as_bytes()).is_ok());
+        for ko in [
+            format!(r#"{tete}[{{"s":1,"pseudo":"Lea","couleur":1}}]}}"#),
+            format!(r#"{tete}[{{"s":1,"pseudo":"Lea","couleur":1,"sig":"{sig}","z":1}}]}}"#),
+            format!(
+                r#"{tete}[{{"s":1,"pseudo":"Lea","couleur":1,"sig":"{}"}}]}}"#,
+                &sig[..85]
+            ),
+            format!(r#"{tete}[{{"s":256,"pseudo":"Lea","couleur":1,"sig":"{sig}"}}]}}"#),
+            format!(r#"{tete}[]}}"#),
+            format!(r#"{tete}{{}}}}"#),
+        ] {
+            assert_eq!(
+                decoder(ko.as_bytes()).unwrap_err(),
+                Error::MessageInvalide,
+                "{ko}"
+            );
+        }
     }
 
     #[test]

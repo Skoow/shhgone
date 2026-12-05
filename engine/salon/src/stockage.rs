@@ -26,7 +26,7 @@ use openmls_rust_crypto::RustCrypto;
 use openmls_traits::OpenMlsProvider;
 use openmls_traits::storage::*;
 use serde::Serialize;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// Octets rangés : effacés (contenu puis capacité inutilisée) quand la valeur est détruite, donc
 /// à l'écrasement d'une entrée, à sa suppression et à la destruction du stockage.
@@ -126,11 +126,55 @@ impl fmt::Debug for Stockage {
     }
 }
 
+/// Entrées du stockage telles que rangées : (clé de la carte, valeur), triées par clé.
+type EntreesLues = Vec<(Vec<u8>, Vec<u8>)>;
+
+impl Stockage {
+    /// Toutes les entrées (clés et valeurs telles que rangées par OpenMLS au travers de
+    /// `StorageProvider`), en postcard, dans un tampon effacé à la destruction : l'état MLS
+    /// entier d'un membre, pour le garder chiffré sur l'appareil (décision du propriétaire du
+    /// 6 décembre, campagne d'essais, n° 5). Triées par clé : même état, mêmes octets.
+    pub(crate) fn exporter(&self) -> R<Zeroizing<Vec<u8>>> {
+        let valeurs = self.valeurs_lecture()?;
+        let mut entrees: Vec<(&[u8], &[u8])> = valeurs
+            .iter()
+            .map(|(k, v)| (k.as_slice(), v.octets()))
+            .collect();
+        entrees.sort_unstable();
+        let mut v = serialiser(&entrees)?;
+        Ok(Zeroizing::new(core::mem::take(&mut v.0)))
+    }
+
+    /// Stockage refait depuis `exporter` ; une clé en double est une incohérence.
+    pub(crate) fn importer(octets: &[u8]) -> R<Stockage> {
+        let entrees: EntreesLues = postcard::from_bytes(octets)?;
+        let mut carte = HashMap::with_capacity(entrees.len());
+        for (k, v) in entrees {
+            if carte.insert(k, Valeur(v)).is_some() {
+                return Err(StockageError::Incoherent);
+            }
+        }
+        Ok(Stockage {
+            valeurs: RwLock::new(carte),
+        })
+    }
+}
+
 /// Fournisseur OpenMLS : crypto et aléa RustCrypto, stockage qui efface.
 #[derive(Default, Debug)]
 pub struct Fournisseur {
     crypto: RustCrypto,
     stockage: Stockage,
+}
+
+impl Fournisseur {
+    /// Fournisseur sur un stockage déjà rempli (`Stockage::importer`).
+    pub(crate) fn avec_stockage(stockage: Stockage) -> Self {
+        Fournisseur {
+            crypto: RustCrypto::default(),
+            stockage,
+        }
+    }
 }
 
 impl OpenMlsProvider for Fournisseur {

@@ -267,7 +267,47 @@ pub(crate) struct Recollage {
     en_cours: Vec<EnCours>,
 }
 
+/// Morceau en cours tel que gardé : siège, identifiant, total, suivant attendu, octets reçus.
+pub(crate) type EnCoursBrut<'a> = (u8, [u8; 8], u8, u8, &'a [u8]);
+
 impl Recollage {
+    /// Messages en cours de recollage, pour l'état gardé sur l'appareil (`Salon::exporter`).
+    pub(crate) fn brut(&self) -> Vec<EnCoursBrut<'_>> {
+        self.en_cours
+            .iter()
+            .map(|e| (e.siege, e.id, e.total, e.suivant, e.octets.as_slice()))
+            .collect()
+    }
+
+    /// Recollage refait depuis `brut` (`Salon::importer`) ; `None` si une entrée est incohérente.
+    pub(crate) fn depuis_brut(l: &[EnCoursBrut<'_>]) -> Option<Recollage> {
+        if l.len() > MAX_EN_COURS {
+            return None;
+        }
+        let mut en_cours = Vec::with_capacity(l.len());
+        for &(siege, id, total, suivant, octets) in l {
+            let n = usize::from(total);
+            if !(2..=MAX_MORCEAUX).contains(&n)
+                || suivant == 0
+                || suivant >= total
+                || octets.len() != usize::from(suivant) * DONNEES_MORCEAU
+                || en_cours.iter().any(|e: &EnCours| e.siege == siege)
+            {
+                return None;
+            }
+            let mut o = Zeroizing::new(Vec::with_capacity(n * DONNEES_MORCEAU));
+            o.extend_from_slice(octets);
+            en_cours.push(EnCours {
+                siege,
+                id,
+                total,
+                suivant,
+                octets: o,
+            });
+        }
+        Some(Recollage { en_cours })
+    }
+
     /// Charge ouverte d'une trame du siège `siege`. Rend le message MLS entier : la charge
     /// elle-même si ce n'est pas un morceau, le message recollé à son dernier morceau ; `None`
     /// tant qu'il manque des morceaux, ou pour un morceau sans début connu (suite commencée

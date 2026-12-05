@@ -24,8 +24,8 @@ pub use groupe::{
     code_verification, extensions_nom, identite_createur, nouvelle_identite,
 };
 pub use message::{
-    Enveloppe, Graine, IdMessage, JSON_MAX, Message, RefPiece, SIGNAL_MAX, SIGNAL_MORCEAUX,
-    SortePiece, SorteSignal, decoder, encoder, est_volatile, nouvel_id,
+    CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece, SIGNAL_MAX,
+    SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, encoder, est_volatile, nouvel_id,
 };
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
