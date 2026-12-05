@@ -300,7 +300,7 @@ describe("Lien prêt : lien de suppression", () => {
     expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Ne l'envoyez à personne\u202f: il permet de supprimer le partage.");
     // Jamais affiché en clair.
     expect(document.body.textContent).not.toContain(MANAGE);
-    await click(button(/^Copier le lien de suppression$/, zone));
+    await click(button(/^Copier le lien de gestion$/, zone));
     expect(copies).toEqual([MANAGE]);
     expect(zone.querySelector("[data-deletion-note]")!.textContent).toBe("Lien de suppression copié. Ne l'envoyez à personne.");
     // Pas dans le même bouton que le lien à partager, ni dans la feuille Partager (aperçu natif compris).

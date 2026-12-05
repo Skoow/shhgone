@@ -26,7 +26,7 @@ async function fullFoot(page: Page) {
   await f.scrollIntoViewIfNeeded();
   await expect(f).toBeVisible();
   await expect(footLink(page, "Sécurité")).toBeVisible();
-  await expect(footLink(page, "Conditions d'utilisation")).toBeVisible();
+  await expect(footLink(page, "Conditions d'utilisation et de vente")).toBeVisible();
   await expect(f.getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
   await expect(f.getByRole("switch")).toHaveCount(0);
   // Plus de « À propos » (pied B) : la phrase de la marque le dit déjà.

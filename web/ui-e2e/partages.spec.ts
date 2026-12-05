@@ -222,7 +222,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("Avec votre compte");
   // Créé ici : couronne « Vous êtes l'admin » (D42-69).
-  await expect(s.getByRole("img", { name: "Vous êtes l'admin", exact: true })).toBeVisible();
+  await expect(s.getByRole("img", { name: "Vous l'avez créé", exact: true })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-en-cours", isMobile);
   const tab = page.getByRole("navigation", { name: "Navigation principale" });

@@ -96,7 +96,7 @@ test("Pro (accès offert) : cadran des Go estimés sur l'appareil et salons ouve
   await expect(page.locator("[data-capacites] [data-cadran]")).toHaveCount(2);
   await expect(centre(page, "go")).toHaveText("300");
   await expect(meter(page, "go")).toHaveAttribute("aria-valuemax", "300");
-  await expect(meter(page, "go")).toHaveAttribute("aria-valuetext", /^Go ce mois-ci : encore 300 Go sur 300 Go\. Remis à neuf le /u);
+  await expect(meter(page, "go")).toHaveAttribute("aria-valuetext", /^Go ce mois-ci : encore 300 Go sur 300 Go\. Rechargé le /u);
   await expect(centre(page, "salons")).toHaveText("10");
   await expect(val(page, "taille")).toHaveText(/^20\sGo$/u);
   await expect(val(page, "duree")).toHaveText(/^7\sjours$/u);

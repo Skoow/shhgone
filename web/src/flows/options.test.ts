@@ -105,7 +105,7 @@ describe("createOptions (UI §9.3)", () => {
     const { setLang, t } = await import("../i18n/i18n.svelte");
     setLang("fr");
     expect(t("options.summary", { ttl: "12 h", opens: t("options.opens.count", { n: 1 }) })).toBe(
-      "S'efface dans 12 h ou après 1 ouverture, au premier des deux.",
+      "1 ouverture au plus, pendant 12 h. Effacé du serveur au bout de 12 h, ou plus tôt si vous le supprimez.",
     );
     expect(t("options.opens.count", { n: 3 })).toBe("3 ouvertures");
     // Campagne d'essais, n° 22 : la connexion est bloquée ; le partage n'est supprimé qu'au-delà du filet.

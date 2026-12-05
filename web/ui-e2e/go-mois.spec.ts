@@ -87,7 +87,7 @@ for (const largeur of [320, 390]) {
     await page.getByRole("button", { name: /^Options · / }).click();
     const feuille = page.getByRole("dialog", { name: "Options" });
     // Formule Pro choisie (étiquette cliquée : le bouton radio est masqué).
-    await feuille.getByRole("radiogroup", { name: "Formule de ce partage" }).locator("label", { hasText: "Pro" }).click();
+    await feuille.getByRole("radiogroup", { name: "Offre utilisée pour ce partage" }).locator("label", { hasText: "Pro" }).click();
     const durees = feuille.getByRole("radiogroup", { name: "Durée" });
     await expect(durees.getByRole("radio")).toHaveCount(7);
     const bords = await durees.getByRole("radio").evaluateAll((l) => l.map((e) => (e.closest("label") ?? e).getBoundingClientRect().right));

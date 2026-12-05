@@ -79,7 +79,7 @@ describe("Manage", () => {
     // Plus de bouton « Actualiser » ni d'heure de lecture : suivi en direct.
     expect(document.querySelector("[data-read-at]")).toBeNull();
     // PG-5 : le lien de suppression n'est pas gardé dans l'adresse ; la page le dit.
-    expect(document.querySelector("[data-manage-return]")!.textContent).toContain("rouvrez votre lien de suppression");
+    expect(document.querySelector("[data-manage-return]")!.textContent).toContain("rouvrez votre lien de gestion");
   });
 
   it("PG-4 : suivi en direct (surveillance, état connu envoyé) ; ouverture vue tout de suite ; temps restant chaque minute", async () => {

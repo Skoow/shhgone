@@ -263,8 +263,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     // OFFRES-8 (campagne d'essais du 6 décembre) : entier inférieur dans le cadran à partir de 10 Go ;
     // n° 3 : limite du jour annoncée.
     expect(centre("go")).toBe("211");
-    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Remis à neuf le 3 janv.", "Au plus 30 Go par jour (de nouveau à minuit, heure de Paris)"]);
-    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Remis à neuf le 3 janv.");
+    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Rechargé le 3 janv.", "Au plus 30 Go par jour (de nouveau à minuit, heure de Paris)"]);
+    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Rechargé le 3 janv.");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
     expect(centre("salons")).toBe("9");
     expect(det("salons")).toEqual(["1 ouvert sur 10"]);
@@ -286,7 +286,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await attendre();
     expect(centre("go")).toBe("8,79");
     expect(det("go")[1]).toBe("Offre jusqu'au 4 janv. inclus");
-    expect(det("go").join(" ")).not.toMatch(/Remis à neuf/u);
+    expect(det("go").join(" ")).not.toMatch(/Rechargé le/u);
   });
 
   it("restes inconnus : « — » et la limite seule, dite ; arc vide, sans valeur", async () => {
@@ -322,7 +322,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
-    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^GB today: 3 GB left of 4 GB\. Again at /u);
+    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^GB today: 3 GB left of 4 GB\. Resets at /u);
     expect(det("partages")[0]).toBe("1 GB used of 4 GB");
   });
 });

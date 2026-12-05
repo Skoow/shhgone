@@ -583,7 +583,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
     ],
   }),
   conditions: (v) => ({
-    title: "Conditions d'utilisation",
+    title: "Conditions d'utilisation et de vente",
     lede: `Les règles d'usage de Shhgone, et les conditions de vente des offres Plus et Pro. Mise à jour le ${CONDITIONS_MAJ.fr}.`,
     blocks: [
       {
@@ -1081,7 +1081,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
     ],
   }),
   conditions: (v) => ({
-    title: "Terms of use",
+    title: "Terms of use and sale",
     lede: `The rules for using Shhgone, and the terms of sale of the Plus and Pro plans. Updated on ${CONDITIONS_MAJ.en}.`,
     blocks: [
       {

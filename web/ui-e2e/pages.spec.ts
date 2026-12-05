@@ -71,7 +71,7 @@ test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau
   await expect(page.locator("main")).toContainText("renoncez expressément à votre droit de rétractation");
   expect(await axe(page)).toEqual([]);
   await page.goto(shh.origin + "/terms");
-  await expect(page.getByRole("heading", { level: 1, name: "Conditions d'utilisation" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Conditions d'utilisation et de vente" })).toBeVisible();
   await expect(page.locator("main")).toContainText("la moitié de ses ouvertures permises");
   await expect(page.locator("main")).not.toContainText("compléter par le propriétaire");
   // Aucune adresse e-mail hors des pages Contact et Mentions légales (la commande de vérification
@@ -168,7 +168,7 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur de
     expect(confiance[0]).toBe("Confidentialité");
     expect(confiance[1]).toContain("Open source sur GitHub");
     expect(confiance[2]).toBe("Sécurité");
-    expect((await libelles("Légal")).map((x) => x.trim())).toEqual(["Conditions d'utilisation", "Mentions légales"]);
+    expect((await libelles("Légal")).map((x) => x.trim())).toEqual(["Conditions d'utilisation et de vente", "Mentions légales"]);
     expect((await libelles("Aide")).map((x) => x.trim())).toEqual(["Contact", "État du service", "Signaler un abus"]);
     const rows = await lists.evaluateAll((uls) =>
       uls.flatMap((ul) => [...ul.querySelectorAll("li")].map((li) => {

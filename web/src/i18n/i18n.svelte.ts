@@ -51,8 +51,10 @@ export function detectLang(languages: readonly string[] = typeof navigator === "
 
 /**
  * Langue fixée par l'adresse d'une page bilingue (app/langues.ts) : « /en… » en
- * anglais, la version française en français (le serveur y a déjà envoyé un navigateur anglophone
- * vers « /en », static.go) ; null ailleurs, dans la démo et sous vitest.
+ * anglais, la version française en français ; null ailleurs, dans la démo et sous vitest. Le
+ * serveur ne renvoie jamais selon la langue (static.go : aucun renvoi, Caddy retire
+ * Accept-Language) : un navigateur anglophone arrive sur la version française d'une page
+ * bilingue et passe à l'autre langue par le lien de langue (campagne d'essais, TEXTES-6, n° 16).
  */
 export function langueDeLAdresse(pathname: string, base: string = import.meta.env.BASE_URL, bilingue: boolean = BILINGUE): Lang | null {
   if (!bilingue) return null;

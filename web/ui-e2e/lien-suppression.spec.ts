@@ -42,7 +42,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   await expect(zone.locator("[data-deletion-keep]")).toHaveText("Gardez-le pour supprimer ce partage plus tard : sans compte, la liste s'efface à la fermeture du navigateur.");
   await expect(zone.locator("[data-deletion-warn]")).toHaveText("Ne l'envoyez à personne : il permet de supprimer le partage.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
-  await zone.getByRole("button", { name: "Copier le lien de suppression", exact: true }).click();
+  await zone.getByRole("button", { name: "Copier le lien de gestion", exact: true }).click();
   await expect(zone.locator("[data-deletion-note]")).toHaveText("Lien de suppression copié. Ne l'envoyez à personne.");
   const [suppression] = await copies(page);
   expect(suppression!.slice(suppression!.indexOf("#"))).toBe(sent.manage.slice(sent.manage.indexOf("#")));

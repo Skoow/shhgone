@@ -227,8 +227,8 @@ describe("Partages", () => {
     expect(location.pathname).toBe("/room");
     expect(location.hash).toBe("");
     expect(reprendreFragment()).toBeNull();
-    // Créé ici : couronne « Vous êtes l'admin » ; pas de retour gardé : pas de « Ouvrir le salon ».
-    expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
+    // Créé ici : couronne « Vous l'avez créé » ; pas de retour gardé : pas de « Ouvrir le salon ».
+    expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous l'avez créé");
     expect(s.querySelector("[data-room-open]")).toBeNull();
     await click(bouton(/^Copier l'invitation$/, s));
     expect(copies).toEqual([SALON_I]);
@@ -261,7 +261,7 @@ describe("Partages", () => {
     await click(bouton(/^Annuler$/, j));
     expect(cartes()).toHaveLength(2);
     const admin = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
-    expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
+    expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous l'avez créé");
     // Verrou (D42-88) : plus aucun réglage ici (seulement dans Paramètres).
     expect(document.querySelector("[data-lock-setup], [data-lock-pages], [data-lock-screen]")).toBeNull();
   });
