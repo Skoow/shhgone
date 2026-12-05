@@ -76,7 +76,8 @@ func (j *Jetons) ClesAppel() ([]CleDuJour, error) {
 // rien). ErrLimiteAppels : plafond du jour atteint ; ErrPasDeJetons : pass inconnu, révoqué, échu.
 func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error) {
 	auj := jourDe(j.now())
-	offre, err := s.offreDuPass(p)
+	// Pass valable (payé, non révoqué, non échu) : peutPrendre sans jeton de partage (n = 0).
+	offre, err := s.peutPrendre(p, 0)
 	if err != nil {
 		return nil, err
 	}
