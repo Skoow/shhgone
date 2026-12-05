@@ -464,7 +464,11 @@ pty "$D/lien-acces.sh" -- "effacer l'écran. " "" >"$o-lien" 2>&1; echo $? >"$o-
 # admin-jeton.sh (aucune version installée : rien à réinstaller)
 "$D/admin-jeton.sh" </dev/null >"$o-admin-tuyau" 2>&1; echo $? >"$o-admin-tuyau.code"
 printf 'SHH_ADMIN_TOKEN=ancien\n' >>"$D/.env"
-pty "$D/admin-jeton.sh" -- "sera effacé. " "" >"$o-admin" 2>&1; echo $? >"$o-admin.code"
+# Jeton tapé deux fois, sans écho (audit du 5 décembre 2026) : différent, trop court, puis bon.
+JA=VALEURADMIN-0123456789abcdefghijKLMNOP
+pty "$D/admin-jeton.sh" -- "Jeton : " "$JA" "confirmer : " "${JA}x" >"$o-admin-diff" 2>&1; echo $? >"$o-admin-diff.code"
+pty "$D/admin-jeton.sh" -- "Jeton : " VALEURADMIN-court "confirmer : " VALEURADMIN-court >"$o-admin-court" 2>&1; echo $? >"$o-admin-court.code"
+pty "$D/admin-jeton.sh" -- "Jeton : " "$JA" "confirmer : " "$JA" >"$o-admin" 2>&1; echo $? >"$o-admin.code"
 cp "$D/.env" "$o-admin.env"
 stat -c '%u %a' "$D/.env" >"$o-admin.stat"
 pty "$D/admin-jeton.sh" -- >"$o-admin2" 2>&1; echo $? >"$o-admin2.code"
@@ -539,13 +543,11 @@ EOF
 	attendu ret10 1 "SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
-	jt=$(tr -d '\r' <"$o-admin" | sed -nE 's/^  ([0-9a-f]{64})$/\1/p')
-	if [ -z "$jt" ]; then
-		ko "admin-jeton.sh : jeton non affiché"
-	else
-		grep -qx "SHH_ADMIN_TOKEN_SHA256=$(printf '%s' "$jt" | sha256sum | cut -c1-64)" "$o-admin.env" || ko "admin-jeton.sh : empreinte fausse"
-		grep -qF "$jt" "$o-admin.env" && ko "admin-jeton.sh : jeton écrit dans deploy/.env"
-	fi
+	attendu admin-diff 1 "les deux saisies diffèrent"
+	attendu admin-court 1 "32 caractères au moins"
+	jt=$JA
+	grep -qx "SHH_ADMIN_TOKEN_SHA256=$(printf '%s' "$jt" | sha256sum | cut -c1-64)" "$o-admin.env" || ko "admin-jeton.sh : empreinte fausse"
+	grep -qF "$jt" "$o-admin.env" && ko "admin-jeton.sh : jeton écrit dans deploy/.env"
 	grep -qx 'SHH_ADMIN_LISTEN=172.30.53.2:9191' "$o-admin.env" || ko "admin-jeton.sh : SHH_ADMIN_LISTEN absent"
 	grep -q 'SHH_ADMIN_TOKEN=' "$o-admin.env" && ko "admin-jeton.sh : jeton en clair gardé"
 	grep -qx 'SHH_PREPROD_PAIEMENT_ESSAI=1' "$o-admin.env" || ko "admin-jeton.sh : autres réglages perdus"
@@ -557,16 +559,13 @@ EOF
 		grep -qF "$m" "$o-etat" || ko "etat.sh : « $m » absent"
 	done
 	grep -qE '^  shh_comptes_cle +présent' <(tr -d '\r' <"$o-etat") || ko "etat.sh : secrets non listés"
-	# Aucune valeur de secret dans aucune sortie (sauf le lien et le jeton du tableau de bord,
-	# affichés exprès, sur un terminal seulement).
-	for v in VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURAUTRE VALEURREMPL VALEURSMTP VALEURTUYAU VALEUROXA; do
+	# Aucune valeur de secret dans aucune sortie (sauf le lien, affiché exprès, sur un terminal
+	# seulement ; le jeton du tableau de bord ne l'est plus).
+	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURAUTRE VALEURREMPL VALEURSMTP VALEURTUYAU VALEUROXA; do
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
 	j=$(cat "$o-jeton-final")
 	grep -l "$j" "$o"-* 2>/dev/null | grep -vE '/o-(lien|jeton-final|auto[12]\.jeton)$' && ko "jeton de préproduction affiché ailleurs que par lien-acces.sh"
-	if [ -n "$jt" ]; then
-		grep -l "$jt" "$o"-* 2>/dev/null | grep -vE '/o-admin$' && ko "jeton du tableau de bord affiché ailleurs"
-	fi
 	[ "$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')" = "$etc_avant" ] || ko "vrai /etc/shhdrop touché"
 fi
 

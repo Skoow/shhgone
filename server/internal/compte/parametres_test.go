@@ -22,7 +22,7 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Etat{H: h, CreeLe: "2026-11-14", Limites: Limites{Salons: 1, Places: 4, Heures: 24}}
+	want := Etat{H: h, CreeLe: "2026-11-14", Limites: Limites{Salons: 1, Places: 10, Heures: 24}}
 	if et != want {
 		t.Fatalf("%+v", et)
 	}

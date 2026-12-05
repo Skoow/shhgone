@@ -10,8 +10,11 @@
 //   couleur et K_maître_s courante. ATTENTION : K_maître_s équivaut au mot de passe POUR CE SALON
 //   (avec le lien, elle y fait entrer) : un appareil déverrouillé donne accès au salon ; d'où le
 //   verrou facultatif de « Mes salons » (D42-70, verrou.ts) qui scelle le retour et le nom.
-//   JAMAIS le lien de partage (K_lien d'un envoi), le mot de passe, un nom d'élément ou un contenu :
-//   tout champ inconnu est ignoré (`nettoyer`).
+//   JAMAIS le mot de passe, un nom d'élément ou un contenu : tout champ inconnu est ignoré
+//   (`nettoyer`). Envoi : depuis le 5 décembre 2026 (décision du propriétaire), le lien de partage
+//   (`lien`, « …/s#<K_lien> » sans mot de passe) est gardé aussi, pour que l'expéditeur rentre
+//   vérifier son partage sans compter d'ouverture (« Vérifier le contenu ») ; SECRET comme celui
+//   d'un reçu : sans mot de passe, il suffit à ouvrir le partage.
 // - Chaque entrée est chiffrée AES-256-GCM (WebCrypto), clé créée NON EXTRACTIBLE et gardée dans
 //   la même base ; nonce aléatoire de 96 bits à chaque écriture ; l'identifiant (tiré au hasard,
 //   sans lien avec le partage) est la donnée associée authentifiée. Honnêtement : la clé est sur le
@@ -65,11 +68,12 @@ export type Partage = {
   gestion: string;
   /**
    * Salon et rejoint : « https://…#c<K_lien> » (rejoint : le lien par lequel on est entré, qui
-   * identifie l'entrée ; salon : l'invitation courante) ; envoi, recu : "" (jamais le lien de partage).
+   * identifie l'entrée ; salon : l'invitation courante) ; envoi, recu : "" (leur lien est dans `lien`).
    */
   invitation: string;
   /**
-   * Recu seulement (D42-75) : le lien de partage ouvert, « https://…/s#<K_lien> » ou « …/s#l<K_lien> »
+   * Recu (D42-75) : le lien de partage ouvert ; envoi (5 décembre 2026, facultatif : absent des
+   * envois plus anciens) : le lien de partage envoyé. « https://…/s#<K_lien> » ou « …/s#l<K_lien> »
    * (jamais le mot de passe) ; SECRET : sans mot de passe, il suffit à ouvrir le partage.
    */
   lien?: string;
@@ -153,6 +157,9 @@ export function nettoyer(x: unknown): Partage | null {
   if (typeof gestion !== "string" || typeof invitation !== "string" || typeof nom !== "string") return null;
   const recu = o.sorte === "recu";
   if (recu && (typeof o.lien !== "string" || !LIEN_RECU.test(o.lien))) return null;
+  // Envoi : lien facultatif (envois d'avant le 5 décembre 2026), refusé s'il est mal formé.
+  const lienEnvoi = o.sorte === "envoi" && o.lien !== undefined;
+  if (lienEnvoi && (typeof o.lien !== "string" || !LIEN_RECU.test(o.lien))) return null;
   if (o.sorte === "envoi" || recu) {
     if (recu ? gestion !== "" : !GESTION_ENVOI.test(gestion)) return null;
     if (invitation !== "") return null;
@@ -184,7 +191,7 @@ export function nettoyer(x: unknown): Partage | null {
     vuLe: o.vuLe as number,
     finLe: o.finLe as number,
     detruitIci: o.detruitIci,
-    ...(recu ? { lien: o.lien as string } : {}),
+    ...(recu || lienEnvoi ? { lien: o.lien as string } : {}),
     ...(retour ? { retour } : {}),
     ...(scelle ? { scelle } : {}),
   };

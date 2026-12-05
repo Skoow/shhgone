@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Jeton du tableau de bord d'administration (README §4) : le tire au hasard, met son EMPREINTE
-# (SHA-256) et SHH_ADMIN_LISTEN dans deploy/.env, puis l'affiche UNE seule fois. Le jeton n'est
-# écrit nulle part sur le serveur (seule l'empreinte l'est, dont on ne peut pas le retrouver).
+# Jeton du tableau de bord d'administration (README §4) : le propriétaire le génère dans son
+# gestionnaire de mots de passe et le tape (ou le colle) deux fois, sans écho ; son EMPREINTE
+# (SHA-256) et SHH_ADMIN_LISTEN vont dans deploy/.env. Le jeton n'est jamais affiché (audit du
+# 5 décembre 2026) ni écrit sur le serveur (seule l'empreinte l'est, dont on ne peut pas le
+# retrouver).
 # En root, dans SA PROPRE fenêtre SSH, jamais dans une session partagée :
 #
 #   sudo deploy/admin-jeton.sh               premier jeton
 #   sudo deploy/admin-jeton.sh --remplacer   nouveau jeton (l'ancien ne marche plus)
 #
-# Refusé si l'entrée ou la sortie n'est pas un terminal (session sans terminal, tuyau, fichier). Après
-# Entrée, l'écran et son historique de défilement sont effacés ; puis la commande exacte du
-# tunnel SSH à lancer depuis Windows (PowerShell) est donnée, et la réinstallation qui active
-# le tableau de bord est proposée.
+# Refusé si l'entrée ou la sortie n'est pas un terminal (session sans terminal, tuyau, fichier). Puis
+# la commande exacte du tunnel SSH à lancer depuis Windows (PowerShell) est donnée, et la
+# réinstallation qui active le tableau de bord est proposée.
 set -euo pipefail
 umask 077
 
@@ -53,8 +54,26 @@ if [ -n "${SHH_ADMIN_TOKEN_SHA256:-}" ] && [ "$remplacer" = 0 ]; then
 fi
 [ ! -L .env ] || die "deploy/.env est un lien symbolique : refusé"
 
-jeton=$(od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n')
-[[ $jeton =~ ^[0-9a-f]{64}$ ]] || die "tirage du jeton impossible"
+echo "Générez dans votre gestionnaire de mots de passe un mot de passe aléatoire de 32 caractères"
+echo "au moins (lettres et chiffres), rangé pour le site 127.0.0.1, identifiant admin-preprod ou"
+echo "admin-prod. Puis collez-le ici (rien ne s'affiche, c'est normal), et Entrée."
+jeton='' j2=''
+IFS= read -rs -p "Jeton : " jeton || true
+echo
+IFS= read -rs -p "Encore une fois, pour confirmer : " j2 || true
+echo
+jeton=${jeton%$'\r'} j2=${j2%$'\r'}
+if [ "$jeton" != "$j2" ]; then
+	jeton='' j2=''
+	die "les deux saisies diffèrent : rien n'est enregistré, recommencez"
+fi
+j2=
+# 32 caractères visibles au moins, sans espace ni caractère de contrôle : il est collé dans un
+# champ du navigateur, tel quel.
+if ! [[ $jeton =~ ^[[:graph:]]{32,256}$ ]] || [[ $jeton =~ [^[:print:]] ]]; then
+	jeton=
+	die "jeton refusé : 32 caractères au moins, sans espace (rien n'est enregistré)"
+fi
 # printf est interne au shell : le jeton n'est l'argument d'aucune commande (ps).
 empreinte=$(printf '%s' "$jeton" | sha256sum | cut -c1-64)
 [[ $empreinte =~ ^[0-9a-f]{64}$ ]] || die "empreinte impossible"
@@ -92,21 +111,14 @@ if [ -z "$hote" ]; then
 fi
 compte=${SUDO_USER:-$(id -un)}
 
-printf '\nJeton du tableau de bord (affiché une seule fois, gardé nulle part sur le serveur) :\n\n'
-printf '  %s\n\n' "$jeton"
 jeton=
-printf 'Rangez-le maintenant dans votre gestionnaire de mots de passe (site 127.0.0.1,\n'
-printf 'identifiant admin-preprod ou admin-prod). Ne le collez dans aucun message ni\n'
-printf 'conversation. Perdu : relancer sudo deploy/admin-jeton.sh --remplacer.\n'
-read -rs -p "Une fois rangé, appuyez sur Entrée : l'écran sera effacé. " _ || true
-printf '\033[H\033[2J\033[3J'
-
+echo "Perdu : relancer sudo deploy/admin-jeton.sh --remplacer. Ne le collez dans aucun message ni conversation."
 echo "Empreinte du jeton et SHH_ADMIN_LISTEN=$ADMIN_ECOUTE enregistrées dans deploy/.env."
 echo
 echo "Ensuite :"
 echo "1. Tunnel, depuis PowerShell sur votre poste (la fenêtre reste ouverte sans rien afficher) :"
 echo "     ssh -N -L 127.0.0.1:9191:$ADMIN_ECOUTE $compte@$hote"
-echo "2. Dans le navigateur : http://127.0.0.1:9191 (exactement 127.0.0.1), coller le jeton."
+echo "2. Dans le navigateur : http://127.0.0.1:9191 (exactement 127.0.0.1), coller le jeton depuis votre gestionnaire."
 echo "3. Fermer : l'onglet, puis Ctrl-C dans la fenêtre du tunnel."
 r=$(commande_reinstallation)
 if [ -z "$r" ]; then

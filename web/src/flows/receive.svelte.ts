@@ -28,7 +28,7 @@
 import type { LinkState } from "../app/link";
 import { isNoPasswordLink } from "../engine/pure";
 import { pageReturns, type Returns } from "../storage/returns";
-import { finirRecu, memoriserRecu, type Recu } from "../storage/partages.svelte";
+import { finirRecu, gestionDuPartage, memoriserRecu, type Recu } from "../storage/partages.svelte";
 import {
   BadPasswordError,
   GrantInvalidError,
@@ -89,8 +89,13 @@ export type ReceiveError =
 export type GrantStore = { load(): OpenGrantEntry | null; save(e: OpenGrantEntry): void; clear(): void };
 
 export type ReceiverDeps = {
-  fetchMeta: (link: string, expectedOrigin: string, grant?: string) => Promise<{ expiresInS: number; opensLeft: number }>;
-  openShare: (link: string, password: string, expectedOrigin: string, grant?: string) => Promise<Opened>;
+  fetchMeta: (link: string, expectedOrigin: string, grant?: string, gestion?: string) => Promise<{ expiresInS: number; opensLeft: number }>;
+  openShare: (link: string, password: string, expectedOrigin: string, grant?: string, gestion?: string) => Promise<Opened>;
+  /**
+   * Lien de gestion de ce partage s'il a été envoyé depuis ce compte ou cet onglet (« Partages »,
+   * 5 décembre 2026), ou null : l'expéditeur y entre sans compter d'ouverture.
+   */
+  gestionDe: (link: string) => Promise<string | null>;
   /** Octroi gardé dans l'onglet (session/open-grant.ts). */
   grants: GrantStore;
   /** Étiquette du partage entre onglets (grantTag). */
@@ -141,6 +146,8 @@ export type Receiver = {
   readonly otherTab: boolean;
   /** Rechargement : l'écran dit « Rouvrir » (états reopen et unlocking qui en vient). */
   readonly reopening: boolean;
+  /** Partage envoyé d'ici (« Partages ») : l'ouvrir ne compte pas d'ouverture (5 décembre 2026). */
+  readonly createur: boolean;
   /** Partage sans mot de passe (lien « #l », D42-28) : « Ouvrir » sans champ ; le geste reste demandé. */
   readonly noPassword: boolean;
   /** Activité (clic, touche, défilement, visibilité) : repousse l'effacement après 30 min. */
@@ -185,8 +192,9 @@ const keyOf = (l: string) => l.slice(l.lastIndexOf("#") + 1);
 
 export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}): Receiver {
   const d: ReceiverDeps = {
-    fetchMeta: (l, o, g) => fetchMeta(l, o, undefined, g),
-    openShare: (l, p, o, g) => openShare(l, p, o, { grant: g }),
+    fetchMeta: (l, o, g, m) => fetchMeta(l, o, undefined, g, m),
+    openShare: (l, p, o, g, m) => openShare(l, p, o, { grant: g, gestion: m }),
+    gestionDe: (l) => gestionDuPartage(l),
     grants: { load: loadOpenGrant, save: saveOpenGrant, clear: clearOpenGrant },
     tag: grantTag,
     askTabs: (t) => askOtherTabs(t),
@@ -226,6 +234,11 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
   let reloaded = false;
   let held: { key: string; grant: string; tag: string | null } | null = null;
   let tagP: Promise<string | null> = Promise.resolve(null);
+  /**
+   * Ouverture du créateur (5 décembre 2026) : lien de gestion trouvé dans « Partages ». Ni octroi,
+   * ni retour gardé, ni entrée « Reçus », ni réponse aux autres onglets : rien n'est consommé.
+   */
+  let gestion: string | null = null;
   let stopAnswer: () => void = () => undefined;
   const stored = d.grants.load();
   if (secret !== null && stored !== null && stored.link !== keyOf(secret)) d.grants.clear(); // autre partage
@@ -264,6 +277,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     app: null as string | null,
     otherTab: false,
     reopening: reloaded,
+    createur: false,
   });
   let opened = $state.raw<Opened | undefined>(undefined);
 
@@ -322,7 +336,14 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     try {
       const l = secret;
       tagP = d.tag(l, d.origin).catch(() => null);
-      if (grant === null) {
+      // Partage envoyé d'ici (« Partages ») : ouverture du créateur, sans octroi (au plus
+      // SAVE_WAIT_MS : une base tenue par un autre onglet ne bloque jamais l'écran).
+      if (grant === null && gestion === null) {
+        gestion = await Promise.race([d.gestionDe(l).catch(() => null), d.wait(SAVE_WAIT_MS).then(() => null)]);
+        if (secret === null || disposed) return;
+        s.createur = gestion !== null;
+      }
+      if (grant === null && gestion === null) {
         // Nouvel onglet : un autre onglet détient-il déjà cette ouverture ? (400 ms au plus)
         const tag = await tagP;
         const g = tag === null ? null : await d.askTabs(tag).catch(() => null);
@@ -341,7 +362,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
           }
         }
       }
-      const m = grant === null ? await d.fetchMeta(l, d.origin) : await d.fetchMeta(l, d.origin, grant);
+      const m = gestion !== null ? await d.fetchMeta(l, d.origin, undefined, gestion) : grant === null ? await d.fetchMeta(l, d.origin) : await d.fetchMeta(l, d.origin, grant);
       if (secret === null || disposed) return; // déjà terminé pendant l'attente
       expiresAt = d.now() + m.expiresInS * 1000;
       s.expiresInS = m.expiresInS;
@@ -448,6 +469,9 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
     get reopening() {
       return s.reopening;
     },
+    get createur() {
+      return s.createur;
+    },
     touch() {
       guard.touch();
     },
@@ -501,8 +525,15 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       s.error = null;
       try {
         const l = secret;
-        const o = grant === null ? await d.openShare(l, password, d.origin) : await d.openShare(l, password, d.origin, grant);
+        const o = gestion !== null ? await d.openShare(l, password, d.origin, undefined, gestion) : grant === null ? await d.openShare(l, password, d.origin) : await d.openShare(l, password, d.origin, grant);
         secret = null; // les clés utiles sont dans Opened ; le lien ne sert plus
+        if (gestion !== null) {
+          // Créateur : rien à garder (ni octroi, ni retour, ni « Reçus ») ; il revient par son lien.
+          if (disposed) return void o.done().catch(() => undefined);
+          opened = o;
+          s.state = "open";
+          return;
+        }
         const tag = disposed ? null : await tagP;
         if (disposed) {
           // Plus personne ne regarde : clés effacées, rien n'est gardé dans l'onglet.

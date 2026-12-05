@@ -92,9 +92,9 @@
     {
       g: t("offers.cmp.g.onsite"),
       rows: [
-        // D42-87 : salons ouverts à la fois et places par salon (compte.limites* du serveur).
+        // D42-87 : salons ouverts à la fois (compte.limites* du serveur). Les places (10) sont les
+        // mêmes pour toutes les offres depuis le 5 décembre 2026 : pas une différence, pas de ligne.
         { k: t("account.cap.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
-        { k: t("account.cap.places"), v: (x: Tier) => String(SALONS[x].places) },
         { k: t("offers.calls.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.calls.illimite")), calls: true },
         // Renouveler un salon (D42-64) : Plus et Pro seulement, vérifié par le serveur (jeton anonyme).
         { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },

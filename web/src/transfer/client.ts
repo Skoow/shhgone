@@ -34,6 +34,7 @@ import {
   type Manifest,
   type ParsedLink,
   type Rights,
+  type SGestion,
 } from "../engine";
 import { MAX_OPENS, TTL_HOURS } from "../limits";
 import * as api from "./api";
@@ -470,16 +471,18 @@ export async function createShare(
  */
 export const META_REUSE_MS = 30_000;
 let recentMeta: { tag: string; grant: string; at: number; m: api.Meta } | undefined;
+/** Clé du meta gardé : l'octroi, ou « créateur » (un autre meta : « draining » lisible). */
+const cleMeta = (grant: string | undefined, gestion: SGestion | undefined) => (gestion ? "createur" : (grant ?? ""));
 const metaTag = async (kAcces: Uint8Array<ArrayBuffer>) => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", kAcces)));
 /** Oublie le meta gardé (tests ; aucun usage requis ailleurs : il échoit seul). */
 export function forgetMeta(): void {
   recentMeta = undefined;
 }
-async function metaFor(c: api.Ctx, kAcces: KAcces, grant: string | undefined): Promise<api.Meta> {
+async function metaFor(c: api.Ctx, kAcces: KAcces, grant: string | undefined, gestion?: SGestion): Promise<api.Meta> {
   const r = recentMeta;
   recentMeta = undefined;
-  if (r && performance.now() - r.at <= META_REUSE_MS && r.grant === (grant ?? "") && r.tag === (await metaTag(kAcces))) return r.m;
-  return api.meta(c, kAcces, grant);
+  if (r && performance.now() - r.at <= META_REUSE_MS && r.grant === cleMeta(grant, gestion) && r.tag === (await metaTag(kAcces))) return r.m;
+  return api.meta(c, kAcces, grant, gestion);
 }
 
 export async function fetchMeta(
@@ -487,14 +490,18 @@ export async function fetchMeta(
   expectedOrigin: string,
   net?: api.Net,
   grant?: string,
+  gestion?: string,
 ): Promise<{ expiresInS: number; opensLeft: number }> {
+  const g = gestion ? await parseFor(gestion, expectedOrigin) : undefined;
+  if (g && g.kind !== "m") throw new Error("lien_invalide");
+  const sGestion = g?.kind === "m" ? g.sGestion : undefined;
   const p = await parseShare(link, expectedOrigin);
   try {
     return await guarded(async () => {
       const { kAcces } = await deriveAccess(p.kLien);
       try {
-        const m = await api.meta(api.ctx(p.origin, net), kAcces, grant);
-        recentMeta = { tag: await metaTag(kAcces), grant: grant ?? "", at: performance.now(), m };
+        const m = await api.meta(api.ctx(p.origin, net), kAcces, grant, sGestion);
+        recentMeta = { tag: await metaTag(kAcces), grant: cleMeta(grant, sGestion), at: performance.now(), m };
         return { expiresInS: m.expiresInS, opensLeft: m.opensLeft };
       } finally {
         kAcces.fill(0);
@@ -635,6 +642,11 @@ export type OpenOpts = {
   onProgress?: (d: number, t: number) => void;
   /** Octroi d'ouverture (rechargement, autre onglet) : rouvre la même ouverture sans en consommer. */
   grant?: string;
+  /**
+   * Lien de gestion de l'expéditeur (« …#m<S_gestion> », gardé dans « Partages ») : ouverture du
+   * créateur, qui ne compte pas d'ouverture (5 décembre 2026). Jamais avec un octroi.
+   */
+  gestion?: string;
 };
 
 export async function openShare(
@@ -647,6 +659,10 @@ export async function openShare(
   const o: OpenOpts = typeof progressOrOpts === "function" ? { onProgress: progressOrOpts } : (progressOrOpts ?? {});
   const onProgress = o.onProgress;
   const grant = o.grant;
+  if (o.gestion && grant) throw new Error("octroi_et_gestion");
+  const g = o.gestion ? await parseFor(o.gestion, expectedOrigin) : undefined;
+  if (g && g.kind !== "m") throw new Error("lien_invalide");
+  const sGestion = g?.kind === "m" ? g.sGestion : undefined;
   const p = await parseShare(link, expectedOrigin);
   // K_lien et id effacés sur tous les chemins, y compris un refus avant toute requête ;
   // K_lien n'est plus utile une fois K_accès, K_env et K_preuve dérivées.
@@ -657,7 +673,7 @@ export async function openShare(
     // sans mot de passe (« #l », D42-28) : `password` est ignoré, le lien seul ouvre.
     if (!p.noPassword && /^[ \t\r\n]*$/.test(password)) throw new Error("mot_de_passe_requis");
     idBytes = await shareId(p.kLien); // données authentifiées seulement, jamais envoyé
-    return await openWith(p, idBytes, p.noPassword ? null : password, onProgress, grant, net);
+    return await openWith(p, idBytes, p.noPassword ? null : password, onProgress, grant, net, sGestion);
   } finally {
     p.kLien.fill(0);
     idBytes?.fill(0);
@@ -671,6 +687,7 @@ async function openWith(
   onProgress: ((d: number, t: number) => void) | undefined,
   grant: string | undefined,
   net: api.Net | undefined,
+  sGestion?: SGestion,
 ): Promise<Opened> {
   const c = api.ctx(p.origin, net);
   return guarded(async () => {
@@ -685,9 +702,9 @@ async function openWith(
       keys?.kPreuve.fill(0);
     };
     try {
-      m = await metaFor(c, kAcces, grant);
+      m = await metaFor(c, kAcces, grant, sGestion);
       keys = await keysFromMeta(p.kLien, m, password);
-      u = await api.unlock(c, kAcces, keys.kPreuve, grant);
+      u = await api.unlock(c, kAcces, keys.kPreuve, grant, sGestion);
     } catch (e) {
       zero();
       forget(keys?.kEnv);
@@ -712,7 +729,8 @@ async function openWith(
     const refresh = (used: string): Promise<boolean> => {
       if (u.downloadToken !== used) return Promise.resolve(true);
       if (wiped || refreshes >= REFRESH_MAX) return Promise.resolve(false);
-      refreshing ??= (refreshes++, api.unlock(c, kAcces, kPreuve, u.grant))
+      // Créateur : déverrouillé de nouveau avec S_gestion (rien n'est consommé), sans octroi.
+      refreshing ??= (refreshes++, sGestion ? api.unlock(c, kAcces, kPreuve, undefined, sGestion) : api.unlock(c, kAcces, kPreuve, u.grant))
         .then(
           (n) => {
             if (n.segments !== u.segments) return false;

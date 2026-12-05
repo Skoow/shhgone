@@ -22,10 +22,12 @@ type Limites struct {
 }
 
 var (
-	// D42-87 (tableau des offres du 3 décembre) : Gratuit, 1 salon ouvert à la fois et 4 places.
+	// D42-87 (tableau des offres du 3 décembre) : Gratuit, 1 salon ouvert à la fois. Places : 10
+	// pour toutes les offres depuis le 5 décembre 2026 (décision du propriétaire), le plafond
+	// technique des salons (salon.SalonPlacesMax).
 	// D42-94 : plus de paliers « neuf » et « confirmé » (mêmes limites depuis D42-87) : un seul
 	// jeu de limites gratuites, quel que soit l'âge du compte.
-	limitesGratuit = Limites{Salons: 1, Places: 4, Heures: 24}
+	limitesGratuit = Limites{Salons: 1, Places: 10, Heures: 24}
 	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 10 (déjà le plafond
 	// technique des salons, salon.SalonPlacesMax) ; durée 24 h (durées 1, 6, 12, 24 h, D42-64) :
 	// aucune offre ne les dépasse.

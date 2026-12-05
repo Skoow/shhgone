@@ -159,7 +159,7 @@ func (s *Service) OpenSegment(id string, n, openN int) (*Segment, error) {
 // (ErrBudget). Aucun segment en cours d'écriture n'est servi (Finalize attend le verrou de
 // l'envoi).
 func (s *Service) OpenSegmentCtx(parent context.Context, id string, n, openN int) (*Segment, error) {
-	if !validID(id) || openN < 1 || openN > maxOpenN {
+	if !validID(id) || !ouvertureValide(openN) {
 		return nil, ErrNotFound
 	}
 	retired := false
@@ -248,7 +248,7 @@ func (s *Service) openRow(id string, n, openN int, now int64) (sec *blob.Section
 		return nil, 0, 0, false, 0, err
 	case state == "uploading" || openN > issued:
 		return nil, 0, 0, false, 0, ErrNotFound
-	case doneMask&(int64(1)<<(openN-1)) != 0:
+	case openN != ouvertureCreateur && doneMask&(int64(1)<<(openN-1)) != 0:
 		return nil, 0, 0, false, 0, ErrGone
 	}
 	if due, ev := s.dueAt(id, state, exp, failed, now); due {
@@ -344,7 +344,7 @@ func (s *Service) reapLocked(id string, d *detached, now int64) {
 		s.gone.closing = append(s.gone.closing, d)
 		s.gone.closingBytes += totalSize(d.bucket)
 		delete(s.gone.dead, id)
-		for n := 1; n <= maxOpenN; n++ {
+		for n := ouvertureCreateur; n <= maxOpenN; n++ {
 			if a := s.gone.active[openKey{id, n}]; a != nil && a.inflight == 0 {
 				delete(s.gone.active, openKey{id, n})
 			}
@@ -449,7 +449,7 @@ func (s *Service) retire(id string, grace bool, event int64) (bool, error) {
 		}
 		return false, err
 	}
-	for n := 1; n <= maxOpenN; n++ {
+	for n := ouvertureCreateur; n <= maxOpenN; n++ {
 		k := openKey{id, n}
 		if a := s.gone.active[k]; a != nil && !allowed[n] && a.inflight == 0 {
 			delete(s.gone.active, k)
@@ -503,7 +503,7 @@ func (s *Service) liveRead(id string, read func() error) (gone bool, err error) 
 // revokeAllLocked coupe tous les flux du partage (aucune grâce).
 func (s *Service) revokeAllLocked(id string) {
 	s.gone.epoch++
-	for n := 1; n <= maxOpenN; n++ {
+	for n := ouvertureCreateur; n <= maxOpenN; n++ {
 		s.streams.Revoke(ShareKey(id, n))
 	}
 }
@@ -526,7 +526,7 @@ type Watch struct {
 }
 
 func (s *Service) Watch(id string, openN int) (Watch, error) {
-	if !validID(id) || openN < 1 || openN > maxOpenN {
+	if !validID(id) || !ouvertureValide(openN) {
 		return Watch{}, ErrNotFound
 	}
 	now := s.now()
@@ -551,7 +551,7 @@ func (s *Service) Watch(id string, openN int) (Watch, error) {
 		return Watch{}, err
 	case state == "uploading" || openN > issued:
 		return Watch{}, ErrNotFound
-	case doneMask&(int64(1)<<(openN-1)) != 0:
+	case openN != ouvertureCreateur && doneMask&(int64(1)<<(openN-1)) != 0:
 		return Watch{}, ErrGone
 	}
 	if due, _ := s.dueAt(id, state, exp, failed, now); due {

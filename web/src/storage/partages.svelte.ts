@@ -516,6 +516,23 @@ export type Recu = { lien: string; nom: string; taille: number; elements: number
  * coffre : l'état n'est pas synchronisé, chaque appareil garde son dernier passage). Sans compte :
  * rien. Aucune requête.
  */
+/**
+ * Lien de gestion d'un partage ENVOYÉ depuis ce compte ou cet onglet, retrouvé par son lien de
+ * partage (5 décembre 2026, décision du propriétaire) : l'expéditeur qui ouvre son propre lien y
+ * entre sans compter d'ouverture (serveur : share/createur.go ; le mot de passe reste demandé).
+ * Rien n'est envoyé au serveur de plus que ce que « Partages » envoie déjà (S_gestion). null :
+ * aucun (envoi d'avant le 5 décembre, autre appareil sans compte, liste absente).
+ */
+export async function gestionDuPartage(lien: string, now = Date.now()): Promise<string | null> {
+  const f = fragmentRecu(lien);
+  if (!f) return null;
+  const s = await lireSansCreer();
+  if (!s || s === "absent") return null;
+  const l = await s.liste().catch(() => [] as Partage[]);
+  const p = l.find((q) => q.sorte === "envoi" && q.lien !== undefined && estActif(q, now) && fragmentRecu(q.lien) === f);
+  return p ? p.gestion : null;
+}
+
 export function memoriserRecu(o: Recu): Promise<void> {
   return enFile(() => memoriserRecuMaintenant(o));
 }

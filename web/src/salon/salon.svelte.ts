@@ -98,6 +98,12 @@ export const vue = $state({
    */
   offrePayante: false,
   /**
+   * Appels directs voulus (menu du salon, Plus et Pro ; décision du propriétaire du 5 décembre
+   * 2026) : en mémoire de l'onglet seulement, jamais gardé ; faux par défaut. Pris à l'entrée dans
+   * le prochain appel (appel.ts `direct`).
+   */
+  appelDirect: false,
+  /**
    * Lien de gestion collé dans la conversation (32), jamais envoyé : « proposee »
    * (membre : retrouver les droits ?), « deja » (déjà créateur), « autre » (pas ce salon),
    * « horsligne », « fait », ou null. Le secret lui-même n'est jamais dans cet état.
@@ -619,6 +625,7 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
     .catch(() => undefined);
   x.appel?.fermer();
   x.appel = nouvelAppel(x, c);
+  x.appel.direct = vue.appelDirect;
   x.stop.push(c.ecouter((ev) => surEvenement(x, ev)));
   x.arretAlerte?.();
   const minuterie = setInterval(() => alerteFin(x), 1000);
@@ -659,6 +666,14 @@ export async function lancerAppel(video: boolean, pour: number[] = []): Promise<
 // Onglet fermé ou quitté (aussi vers le cache de retour arrière) : on raccroche en le disant,
 // au lieu de laisser les autres attendre 40 s qu'on soit compté absent.
 if (typeof addEventListener === "function") addEventListener("pagehide", () => s?.appel?.quitter());
+
+/** Appels directs (Plus et Pro) : bascule ; vaut pour le prochain appel, pas pour celui en cours. */
+export function basculerAppelDirect(): void {
+  vue.appelDirect = !vue.appelDirect;
+  const a = s?.appel;
+  if (a) a.direct = vue.appelDirect;
+  vue.rev++;
+}
 
 /** Appel branché sur ce client : messages chiffrés par le salon, média par le relais seulement (appel.ts). */
 function nouvelAppel(x: Session, c: ClientSalon): Appel {

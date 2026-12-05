@@ -25,6 +25,7 @@
   const participants = $derived((void vue.rev, S.appel()?.participants ?? []));
   const erreur = $derived((void vue.rev, S.appel()?.erreur ?? null));
   const finProche = $derived((void vue.rev, S.appel()?.finProche ?? false));
+  const enDirect = $derived((void vue.rev, S.appel()?.enDirect ?? false));
   const micro = $derived((void vue.rev, S.appel()?.micro ?? true));
   const camera = $derived((void vue.rev, S.appel()?.camera ?? false));
   const local = $derived((void vue.rev, S.appel()?.local ?? null));
@@ -265,6 +266,9 @@
     </header>
     {#if sortieAvis && !reduit}
       <p class="avis" role="status" data-appel-sortie-avis>{t("salon.appel.sortie.systeme")}</p>
+    {/if}
+    {#if enDirect && !reduit}
+      <p class="avis" role="status" data-appel-direct>{t("salon.appel.direct.en")}</p>
     {/if}
     {#if finProche && !reduit}
       <p class="avis" role="status" data-appel-fin>{t("salon.appel.fin.proche")}</p>

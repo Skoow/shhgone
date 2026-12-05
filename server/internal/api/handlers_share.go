@@ -401,7 +401,17 @@ func (s *server) meta(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	m, err := s.svc.MetaGrant(ka, g)
+	sg, err := gestionFacultative(r, g)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var m share.Meta
+	if sg != nil {
+		m, err = s.svc.MetaCreateur(ka, sg)
+	} else {
+		m, err = s.svc.MetaGrant(ka, g)
+	}
 	if err != nil {
 		s.failLecture(w, err, ka)
 		return
@@ -440,20 +450,38 @@ func (s *server) unlock(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// Ouverture du créateur (X-Shh-Manage, share/createur.go) : rien n'est consommé.
+	sg, err := gestionFacultative(r, g)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	// Meta d'abord : il trouve le partage par V_accès (un « draining » seulement avec un octroi
-	// valable). Une clé d'accès fausse échoue ici sans compter d'essai.
-	m, err := s.svc.MetaGrant(ka, g)
+	// valable, ou pour le créateur). Une clé d'accès fausse échoue ici sans compter d'essai.
+	var m share.Meta
+	if sg != nil {
+		m, err = s.svc.MetaCreateur(ka, sg)
+	} else {
+		m, err = s.svc.MetaGrant(ka, g)
+	}
 	if err != nil {
 		s.failLecture(w, err, ka)
 		return
 	}
 	id := m.ID
-	o, err := s.svc.UnlockGrant(id, ka, kp, g)
+	var o share.Opened
+	if sg != nil {
+		o, err = s.svc.UnlockCreateur(id, ka, sg, kp)
+	} else {
+		o, err = s.svc.UnlockGrant(id, ka, kp, g)
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	s.usage.Deverrouillage()
+	if sg == nil {
+		s.usage.Deverrouillage() // l'ouverture du créateur n'en est pas une
+	}
 	openN, envelope := o.N, o.Envelope
 	// Jeton de dlTTL (6 h), non plafonné à expires_at : il borne la grâce d'une ouverture
 	// active après l'échéance ; le partage reste revérifié à chaque requête (spec §41.8).
@@ -470,6 +498,18 @@ func (s *server) unlock(w http.ResponseWriter, r *http.Request) {
 		// trafic chiffré (spec §29.8).
 		LastOpen int `json:"last_open"`
 	}{s.sig.Issue(token.Download, id, openN, time.Unix(exp, 0)), m.Segments, b64.EncodeToString(envelope), o.Grant, o.OpensLeft, b2i(o.LastOpen)})
+}
+
+// gestionFacultative : S_gestion (X-Shh-Manage) s'il est donné, pour l'ouverture du créateur
+// (share/createur.go) ; nil sinon. Jamais avec un octroi : les deux chemins ne se mêlent pas.
+func gestionFacultative(r *http.Request, g string) ([]byte, error) {
+	if len(r.Header.Values("X-Shh-Manage")) == 0 {
+		return nil, nil
+	}
+	if g != "" {
+		return nil, errBadRequest
+	}
+	return headerSecret(r, "X-Shh-Manage")
 }
 
 // b2i : 1 pour vrai, 0 pour faux.

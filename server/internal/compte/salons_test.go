@@ -14,7 +14,7 @@ import (
 func TestPalierDuCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
-	want := Limites{Salons: 1, Places: 4, Heures: 24}
+	want := Limites{Salons: 1, Places: 10, Heures: 24}
 	if l, err := b.s.Palier(h); err != nil || l != want {
 		t.Fatal("nouveau :", l, err)
 	}

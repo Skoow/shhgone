@@ -14,8 +14,9 @@
 //   distingue ce format de celui de l'historique retiré le 25 novembre. Une entrée d'un ancien
 //   format (`recus` ou `rejoints` de cet historique) est mal formée et retirée.
 // - Une entrée est identifiée d'un appareil à l'autre par son lien de gestion (salon rejoint : son
-//   lien d'invitation) ; son `id` est celui de l'appareil qui l'a créée. JAMAIS le lien de partage
-//   ni le mot de passe (nettoyer à la relecture). L'état des relectures (ouvertures, « détruit »)
+//   lien d'invitation) ; son `id` est celui de l'appareil qui l'a créée. JAMAIS le mot de passe
+//   (nettoyer à la relecture). Envoi : depuis le 5 décembre 2026, son lien de partage (`lien`,
+//   facultatif), pour « Vérifier le contenu » sans compter d'ouverture. L'état des relectures (ouvertures, « détruit »)
 //   n'est pas synchronisé : chaque appareil relit.
 // - Fusion : les entrées créées ici et absentes du coffre y entrent (partages reçus : par
 //   l'écriture différée, `differer`) ; celles du coffre absentes de
@@ -40,7 +41,7 @@ export function versCoffre(p: Partage): EntreePrivee {
   if (p.sorte === "recu") return { id: p.id, f: FORMAT_RECU, cree: p.creeLe, expire: p.echeance, lien: p.lien, taille: p.taille, elements: p.elements, restantes: p.ouvertures, ...(p.nom !== "" ? { libelle: p.nom } : {}) };
   if (p.sorte === "rejoint") return { id: p.id, cree: p.creeLe, expire: p.echeance, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour) };
   const base = { id: p.id, cree: p.creeLe, expire: p.echeance, gestion: p.gestion };
-  if (p.sorte === "envoi") return { ...base, taille: p.taille, elements: p.elements, ouvertures_max: p.ouverturesMax, ...(p.nom !== "" ? { libelle: p.nom } : {}) };
+  if (p.sorte === "envoi") return { ...base, taille: p.taille, elements: p.elements, ouvertures_max: p.ouverturesMax, ...(p.nom !== "" ? { libelle: p.nom } : {}), ...(p.lien ? { lien: p.lien } : {}) };
   return { ...base, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour) };
 }
 
@@ -55,7 +56,7 @@ export function deCoffre(liste: Liste, v: EntreePrivee, now: number): Partage | 
     origine: "compte",
     gestion: liste === "rejoints" || recu ? "" : v.gestion,
     invitation: envoi || recu ? "" : v.invitation,
-    ...(recu ? { lien: v.lien } : {}),
+    ...(recu || (envoi && v.lien !== undefined) ? { lien: v.lien } : {}),
     nom: (v.libelle ?? "") as string,
     taille: envoi || recu ? v.taille : 0,
     elements: envoi || recu ? v.elements : 0,

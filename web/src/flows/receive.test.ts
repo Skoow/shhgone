@@ -44,6 +44,7 @@ function setup(over: Partial<ReceiverDeps> = {}, link: string | null = LINK) {
     every,
     returns,
     recu: { ouvert: () => undefined, fini: () => undefined },
+    gestionDe: async () => null,
     ...over,
   };
   const r = createReceiver(link === null ? { kind: "incomplete" } : { kind: "s", link }, deps);
@@ -92,6 +93,32 @@ function exposed(r: object): string {
   walk(Object.fromEntries(Object.keys(r).map((k) => [k, (r as Record<string, unknown>)[k]])), 0);
   return out.join("\n");
 }
+
+describe("ouverture du créateur (5 décembre 2026)", () => {
+  const GESTION = "https://x.test/#m" + "M".repeat(43);
+  it("lien envoyé d'ici : meta et déverrouillage avec le lien de gestion ; rien n'est gardé", async () => {
+    const ouvert = vi.fn();
+    const { r, fetchMeta, openShare, store, returns } = setup({ gestionDe: async () => GESTION, recu: { ouvert, fini: () => undefined } });
+    await flush();
+    expect(r.state).toBe("locked");
+    expect(r.createur).toBe(true);
+    expect(fetchMeta).toHaveBeenCalledWith(LINK, "https://x.test", undefined, GESTION);
+    await r.unlock(PW);
+    expect(r.state).toBe("open");
+    expect(openShare).toHaveBeenCalledWith(LINK, PW, "https://x.test", undefined, GESTION);
+    expect(store.save).not.toHaveBeenCalled();
+    expect(returns.save).not.toHaveBeenCalled();
+    expect(ouvert).not.toHaveBeenCalled();
+    expect(exposed(r)).not.toContain("M".repeat(43));
+  });
+
+  it("lien d'un autre : chemin ordinaire", async () => {
+    const { r, fetchMeta } = setup();
+    await flush();
+    expect(r.createur).toBe(false);
+    expect(fetchMeta).toHaveBeenCalledWith(LINK, "https://x.test");
+  });
+});
 
 describe("createReceiver (UI §9.7)", () => {
   it("fetchMeta → locked, scrub une fois, juste après la lecture ; le lien n'est jamais exposé", async () => {

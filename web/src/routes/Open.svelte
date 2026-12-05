@@ -329,12 +329,15 @@
         <!-- Audit du 25 novembre : le mot de passe puis le bouton d'abord ; le coût d'ouverture est
              une information neutre sous le bouton (plus d'encadré jaune) ; les options, repliées. -->
         <div class="cta dock">
-          <Button variant="primary" busy={busy} disabled={(!r.noPassword && pw === "") || limited} onpress={unlock} aria-describedby={r.reopening || r.otherTab || r.opensLeft > 0 ? "open-cost" : undefined}>
+          <Button variant="primary" busy={busy} disabled={(!r.noPassword && pw === "") || limited} onpress={unlock} aria-describedby={r.createur || r.reopening || r.otherTab || r.opensLeft > 0 ? "open-cost" : undefined}>
             {#snippet icon()}<LockOpen size={18} />{/snippet}
             {busy ? t(r.noPassword ? "open.opening" : "open.unlocking") : r.reopening ? t("open.reopen") : t(r.noPassword ? "open.open" : "open.unlock")}
           </Button>
         </div>
-        {#if r.reopening}
+        {#if r.createur}
+          <!-- Partage envoyé d'ici (5 décembre 2026) : aucune ouverture comptée. -->
+          <p id="open-cost" class="cost" data-open-createur>{@render costIcon()}<span>{t("open.createur")}</span></p>
+        {:else if r.reopening}
           <p id="open-cost" class="cost">{@render costIcon()}<span>{t(r.noPassword ? "open.reopen.body.noPw" : "open.reopen.body")}</span></p>
         {:else if r.otherTab}
           <p id="open-cost" class="cost">{@render costIcon()}<span>{t("open.otherTab")}</span></p>

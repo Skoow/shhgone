@@ -1135,6 +1135,9 @@ func (s *Service) countFailure(id string) (int, error) {
 // Done marque l'ouverture openN terminée. Partage disparu : ErrGone, sauf pour une
 // ouverture qui finissait sur le descripteur détaché (qu'elle rend).
 func (s *Service) Done(id string, openN int) error {
+	if validID(id) && openN == ouvertureCreateur {
+		return nil // le créateur ne consomme rien : rien à terminer (createur.go)
+	}
 	if !validID(id) || openN < 1 || openN > maxOpenN {
 		return ErrNotFound
 	}

@@ -17,6 +17,7 @@
   import { getDemo } from "../app/demo-hooks";
   import { followLink, href } from "../app/router.svelte";
   import { garderPartage, mesPartages, noterDetruit } from "../storage/partages.svelte";
+  import { LIEN_RECU } from "../storage/partages";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { NotFoundError, destroyShare } from "../index";
@@ -89,8 +90,9 @@
 
   // ---------- « Mes partages » (spec §33, D42-30) ----------
   // Gardé d'office, dès l'affichage (fermer l'onglet ne le perd pas) : le lien de gestion, l'heure
-  // locale, la taille, le nombre d'éléments, l'échéance, le maximum d'ouvertures et le nom du
-  // partage ; jamais le lien de partage, le mot de passe ni les noms des éléments. Stockage refusé
+  // locale, la taille, le nombre d'éléments, l'échéance, le maximum d'ouvertures, le nom du
+  // partage et, depuis le 5 décembre 2026, le lien de partage (« Vérifier le contenu » sans
+  // compter d'ouverture) ; jamais le mot de passe ni les noms des éléments. Stockage refusé
   // (navigation privée stricte) : le lien de gestion est montré, et la garde de sortie l'attend.
   let keptId: string | null = null;
   let kept = $state<"attente" | "oui" | "non">("attente");
@@ -99,7 +101,7 @@
       const r = result;
       if (!r) return;
       const creeLe = Date.now();
-      void garderPartage({ sorte: "envoi", gestion: r.manage, creeLe, echeance: creeLe + r.expiresInS * 1000, ouverturesMax: maxOpens, taille: sizeBytes, elements: itemsCount, ...(r.title ? { nom: r.title } : {}) }).then((id) => {
+      void garderPartage({ sorte: "envoi", gestion: r.manage, creeLe, echeance: creeLe + r.expiresInS * 1000, ouverturesMax: maxOpens, taille: sizeBytes, elements: itemsCount, ...(r.title ? { nom: r.title } : {}), ...(LIEN_RECU.test(r.link) ? { lien: r.link } : {}) }).then((id) => {
         keptId = id;
         kept = id ? "oui" : "non";
         if (id) copied("manage");

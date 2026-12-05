@@ -654,9 +654,26 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     throw notFound();
   }
 
+  /**
+   * Ouverture du créateur (share/createur.go, 5 décembre 2026) : X-Shh-Manage du même partage, en
+   * « ready » ou « draining » ; jamais avec un octroi. null sans l'en-tête.
+   */
+  async function createur(req: Request, ka: Uint8Array, g: string | null): Promise<[string, Share] | null> {
+    if (!req.headers.has("X-Shh-Manage")) return null;
+    if (g !== null) throw badRequest();
+    const sg = headerSecret(req, "X-Shh-Manage");
+    const e = await find(ka, "accessV");
+    if (e === undefined) throw notFound();
+    const s = e[1];
+    if (s.expiresAt <= now() || s.failed >= MAX_ATTEMPTS || (s.state !== "ready" && s.state !== "draining")) throw notFound();
+    if (!(await matches(sg, s.manageV))) throw notFound();
+    return e;
+  }
+
   async function meta(req: Request): Promise<Response> {
     const g = grantHeader(req);
-    const [, s] = await reopenable(headerSecret(req, "X-Shh-Access"), g);
+    const ka = headerSecret(req, "X-Shh-Access");
+    const [, s] = (await createur(req, ka, g)) ?? (await reopenable(ka, g));
     return json(200, {
       expires_in_s: s.expiresAt - now(),
       salt: b64(s.salt!),
@@ -672,6 +689,18 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     const g = grantHeader(req);
     const b = await readJSON(req, ["proof"]);
     const kp = decodeB64(b.proof, 32);
+    const cr = await createur(req, ka, g);
+    if (cr !== null) {
+      const [id, s] = cr;
+      if (egressReached(id)) throw new HttpFail(403, "egress_limit");
+      if (s.proofV !== null && (await matches(kp, s.proofV))) {
+        // Ouverture 0 : rien n'est consommé, aucun octroi.
+        return json(200, { download_token: issue("download", id, 0, now() + PURGE_WINDOW_S), segments: segmentCount(s.bucket), envelope: b64(s.envelope!), grant: "", opens_left: s.opensLeft, last_open: 0 });
+      }
+      const left = await countFailure(id, s);
+      if (left > 0) throw new HttpFail(403, "bad_password", { attempts_left: left });
+      throw notFound();
+    }
     const [id, s] = await reopenable(ka, g); // clé d'accès fausse : 404, aucun essai compté
     // Plafond de téléchargement du partage atteint : 403, ni ouverture ni essai consommé.
     if (egressReached(id)) throw new HttpFail(403, "egress_limit");
@@ -730,7 +759,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
     const s = shares.get(tok.id);
     if (s === undefined) throw goneFail();
     if (tok.openN > s.opensIssued) throw notFound();
-    if ((s.doneMask & (1 << (tok.openN - 1))) !== 0) throw goneFail();
+    if (tok.openN !== 0 && (s.doneMask & (1 << (tok.openN - 1))) !== 0) throw goneFail();
     return s;
   }
 
@@ -779,6 +808,7 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
 
   function done(req: Request): Response {
     const tok = checkToken(req, "download");
+    if (tok.openN === 0) return empty(204); // créateur : rien à terminer
     const r = endOpen(tok.id, tok.openN);
     if (r === "gone") throw goneFail();
     if (r === "unknown") throw notFound();

@@ -402,15 +402,23 @@ export type Meta = { expiresInS: number; salt: string; kdf: { ops: number; mem: 
 const GRANT_RE = /^[A-Za-z0-9_-]{54}$/;
 
 const grantHeader = (grant?: string): Record<string, string> => (grant ? { "X-Shh-Grant": grant } : {});
+/**
+ * Ouverture du créateur (décision du propriétaire du 5 décembre 2026 ; serveur :
+ * share/createur.go) : S_gestion en X-Shh-Manage, jamais avec un octroi ; rien n'est consommé.
+ */
+const accesHeaders = (grant?: string, gestion?: SGestion): Record<string, string> => {
+  if (gestion && grant) throw new Error("octroi_et_gestion");
+  return gestion ? { "X-Shh-Manage": b64u(gestion) } : grantHeader(grant);
+};
 
 /**
  * meta ; avec un octroi (rechargement), un partage dont toutes les ouvertures sont prises
  * (« draining ») reste lisible pour l'ouverture en cours : opens_left vaut alors 0.
  */
-export async function meta(c: Ctx, kAcces: KAcces, grant?: string): Promise<Meta> {
+export async function meta(c: Ctx, kAcces: KAcces, grant?: string, gestion?: SGestion): Promise<Meta> {
   const o = await send(
     c,
-    { method: "GET", path: "/api/shares/meta", headers: { "X-Shh-Access": b64u(kAcces), ...grantHeader(grant) }, retry: true },
+    { method: "GET", path: "/api/shares/meta", headers: { "X-Shh-Access": b64u(kAcces), ...accesHeaders(grant, gestion) }, retry: true },
     readJSON,
   );
   const k = obj(o.kdf);
@@ -420,7 +428,8 @@ export async function meta(c: Ctx, kAcces: KAcces, grant?: string): Promise<Meta
     kdf: { ops: num(k, "ops"), mem: num(k, "mem") },
     bucket: num(o, "bucket"),
     segments: num(o, "segments"),
-    opensLeft: opensLeft(num(o, "opens_left"), grant !== undefined && grant !== ""),
+    // Créateur : lisible même quand toutes les ouvertures sont prises (« draining »).
+    opensLeft: opensLeft(num(o, "opens_left"), (grant !== undefined && grant !== "") || gestion !== undefined),
   };
 }
 
@@ -475,12 +484,14 @@ function envelopeOf(o: Record<string, unknown>): Uint8Array<ArrayBuffer> {
 }
 
 // Jamais rejoué : un déverrouillage réussi consomme une ouverture (sauf avec un octroi
-// valable : même ouverture, spec §41.4), un échec compte un essai.
+// valable : même ouverture, spec §41.4 ; ou pour le créateur, avec S_gestion : aucune), un échec
+// compte un essai. Créateur : ni octroi (grant ""), ni « dernière ouverture ».
 export async function unlock(
   c: Ctx,
   kAcces: KAcces,
   kPreuve: KPreuve,
   grant?: string,
+  gestion?: SGestion,
 ): Promise<{ downloadToken: string; segments: number; envelope: Uint8Array<ArrayBuffer>; grant: string; opensLeft: number; lastOpen: boolean }> {
   const o = await send(
     c,
@@ -488,12 +499,16 @@ export async function unlock(
       method: "POST",
       path: "/api/shares/unlock",
       ...json({ proof: b64u(kPreuve) }),
-      headers: { "Content-Type": "application/json", "X-Shh-Access": b64u(kAcces), ...grantHeader(grant) },
+      headers: { "Content-Type": "application/json", "X-Shh-Access": b64u(kAcces), ...accesHeaders(grant, gestion) },
     },
     readJSON,
   );
   // opens_left : ouvertures encore possibles après celle-ci (0 : c'était la dernière).
   const left = opensLeft(num(o, "opens_left"), true);
+  if (gestion) {
+    if (str(o, "grant") !== "" || o["last_open"] !== 0) throw new BadResponse();
+    return { downloadToken: str(o, "download_token"), segments: num(o, "segments"), envelope: envelopeOf(o), grant: "", opensLeft: left, lastOpen: false };
+  }
   return { downloadToken: str(o, "download_token"), segments: num(o, "segments"), envelope: envelopeOf(o), grant: grantOf(o), opensLeft: left, lastOpen: lastOpenOf(o, left) };
 }
 

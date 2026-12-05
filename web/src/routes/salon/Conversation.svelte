@@ -837,6 +837,10 @@
             {/if}
           </li>
           <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{t("salon.files.title")}</button></li>
+          {#if vue.appels && vue.offreAppel}
+            <!-- Appels directs (Plus et Pro, 5 décembre) : adresse IP visible des autres participants ; faux par défaut, en mémoire seulement, pour le prochain appel. -->
+            <li><button type="button" aria-pressed={vue.appelDirect} aria-describedby="opt-direct-aide" onclick={() => option(() => S.basculerAppelDirect())} data-opt-direct={vue.appelDirect ? "oui" : "non"}><Phone size={18} aria-hidden="true" />{t(vue.appelDirect ? "salon.appel.direct.oui" : "salon.appel.direct.non")}</button><span id="opt-direct-aide" class="opt-aide">{t("salon.appel.direct.aide")}</span></li>
+          {/if}
           <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{t("salon.params")}</button></li>
         </ul>
       </div>
@@ -1273,6 +1277,14 @@
   .ic[aria-expanded="true"] {
     background: rgb(255 255 255 / 0.07);
     color: var(--text);
+  }
+  /* Appels directs : l'avertissement sous l'option. */
+  .opts-l .opt-aide {
+    display: block;
+    padding: 0 0.75rem 0.5rem 2.6rem;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+    max-width: 18rem;
   }
   /* Menu « ⋮ » des options du salon. */
   .opts {

@@ -204,7 +204,7 @@ func (s *Service) BudgetCount() int { return s.budget.count() }
 // forgetOpensLocked oublie les octrois et les compteurs de budget des ouvertures du partage
 // id, sauf celles de keep (ouvertures actives qui gardent le droit de finir). Sous gone.mu.
 func (s *Service) forgetOpensLocked(id string, keep map[int]bool) {
-	for n := 1; n <= maxOpenN; n++ {
+	for n := ouvertureCreateur; n <= maxOpenN; n++ {
 		if keep[n] {
 			continue
 		}

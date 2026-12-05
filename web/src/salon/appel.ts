@@ -6,6 +6,10 @@
 // - Toujours par le relais TURN (`iceTransportPolicy: "relay"`) : aucun participant ne voit
 //   l'adresse IP d'un autre (spec §39.3.1). Défense en profondeur : tout candidat qui n'est pas
 //   « typ relay » est jeté, à l'envoi comme à la réception, dans le SDP comme en candidat seul.
+//   Exception, « appels directs » (décision du propriétaire du 5 décembre 2026, Plus et Pro
+//   seulement) : choisis par la personne dans le menu du salon, ils laissent passer ses
+//   candidats directs ; les autres participants voient alors son adresse IP. Jamais pour un appel
+//   gratuit : c'est le relais qui coupe à 2 min.
 // - Chiffrement de bout en bout par DTLS-SRTP (celui du navigateur, aucune crypto à nous) :
 //   l'empreinte DTLS de chacun voyage dans l'offre et la réponse, qui sont des messages du
 //   salon, chiffrés et signés par MLS. Le relais et le serveur ne voient que du chiffré, et un
@@ -127,12 +131,16 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const deHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 const ASCII = /^[\x20-\x7e\r\n]+$/;
 
-/** SDP sans candidat autre que « relay » (aucune adresse d'un participant), fins de ligne CRLF. */
-export function filtrerSdp(sdp: string): string {
+/**
+ * SDP sans candidat autre que « relay » (aucune adresse d'un participant), fins de ligne CRLF.
+ * `direct` (appel direct choisi par la personne) : candidats directs gardés aussi.
+ */
+export function filtrerSdp(sdp: string, direct = false): string {
+  const garde = direct ? candidatAdmis : candidatRelais;
   return (
     sdp
       .split(/\r?\n/)
-      .filter((l) => l !== "" && !(l.startsWith("a=candidate:") && !candidatRelais(l.slice(2))))
+      .filter((l) => l !== "" && !(l.startsWith("a=candidate:") && !garde(l.slice(2))))
       .map((l) => (l.startsWith("a=candidate:") ? "a=" + sansAdresseLiee(l.slice(2)) : l))
       .join("\r\n") + "\r\n"
   );
@@ -155,6 +163,11 @@ export function sansAdresseLiee(c: string): string {
  */
 export function candidatRelais(c: string): boolean {
   return /^candidate:\S+ \d+ \S+ \d+ \S+ \d+ typ relay( |$)/.test(c);
+}
+
+/** Candidat ICE bien formé, de l'un des quatre types (appel direct seulement). */
+export function candidatAdmis(c: string): boolean {
+  return /^candidate:\S+ \d+ \S+ \d+ \S+ \d+ typ (host|srflx|prflx|relay)( |$)/.test(c);
 }
 
 /** Offre acceptable : exactement une ligne m=audio et une m=video, rien d'autre. */
@@ -182,6 +195,8 @@ export class Appel {
   #tot = new Map<number, RTCIceCandidateInit[]>();
   #local: MediaStream | null = null;
   #relais: Relais | null = null;
+  /** Appel en cours en direct : `direct` voulu, et identifiants payants (jamais gratuits). */
+  #direct = false;
   #file: { m: MessageAppel; depuis: number }[] = [];
   #jetons = RAFALE;
   #jetonsA = 0;
@@ -190,6 +205,11 @@ export class Appel {
   #dernierePresence = 0;
   micro = true;
   camera = false;
+  /**
+   * Appels directs voulus (menu du salon ; faux par défaut) : pris à l'entrée dans l'appel, et
+   * seulement avec des identifiants payants. Les autres participants voient alors l'adresse IP.
+   */
+  direct = false;
   /** Caméra de face ou de dos (téléphone) ; l'image de face est montrée en miroir. */
   face: Face = "user";
   erreur: ErreurAppel | null = null;
@@ -221,6 +241,11 @@ export class Appel {
     if (this.#dans) return "dans";
     return this.#presents.size > 0 ? "sonne" : "aucun";
   }
+  /** Vrai pendant un appel en direct (adresse IP visible des autres participants). */
+  get enDirect(): boolean {
+    return this.#direct;
+  }
+
   get local(): MediaStream | null {
     return this.#local;
   }
@@ -286,6 +311,7 @@ export class Appel {
       return;
     }
     const t0 = this.#d.maintenant();
+    this.#direct = this.direct && !this.#relais.gratuit;
     this.#local = flux;
     this.micro = true;
     this.camera = flux.getVideoTracks().length > 0;
@@ -568,7 +594,7 @@ export class Appel {
     a.parts.push(m.x);
     if (a.parts.length < a.n) return;
     this.#morceaux.delete(cle);
-    const sdp = filtrerSdp(a.parts.join(""));
+    const sdp = filtrerSdp(a.parts.join(""), this.#direct);
     if (m.sorte === "offre") {
       // Offres en rafale : une connexion établie ou trop récente n'est pas
       // refaite ; sinon chaque offre remplaçait la précédente et saturait notre file d'envoi.
@@ -635,7 +661,7 @@ export class Appel {
     this.#fermer(siege);
     const pc = this.#d.pair({
       iceServers: [{ urls: r.urls, username: r.username, credential: r.credential }],
-      iceTransportPolicy: "relay",
+      iceTransportPolicy: this.#direct ? "all" : "relay",
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
     });
@@ -644,7 +670,7 @@ export class Appel {
     const id = this.#id;
     pc.onicecandidate = (e) => {
       const c = e.candidate;
-      if (!c || !c.candidate || !candidatRelais(c.candidate) || this.#paires.get(siege) !== p || !id) return;
+      if (!c || !c.candidate || !(this.#direct ? candidatAdmis : candidatRelais)(c.candidate) || this.#paires.get(siege) !== p || !id) return;
       const x = JSON.stringify({ c: sansAdresseLiee(c.candidate), m: c.sdpMid ?? null, l: c.sdpMLineIndex ?? null });
       if (ASCII.test(x)) this.#mettre({ k: "appel_signal", appel: deHex(id), pour: siege, sorte: "glace", i: 0, n: 1, x });
     };
@@ -762,7 +788,7 @@ export class Appel {
     }
     if (!o || typeof o !== "object") return;
     const { c, m, l } = o as { c?: unknown; m?: unknown; l?: unknown };
-    if (typeof c !== "string" || !candidatRelais(c)) return;
+    if (typeof c !== "string" || !(this.#direct ? candidatAdmis : candidatRelais)(c)) return;
     if (m !== null && typeof m !== "string") return;
     if (l !== null && !(Number.isInteger(l) && (l as number) >= 0 && (l as number) < 16)) return;
     const cand: RTCIceCandidateInit = { candidate: sansAdresseLiee(c), sdpMid: m as string | null, sdpMLineIndex: l as number | null };
@@ -787,7 +813,7 @@ export class Appel {
 
   #decrire(siege: number, sorte: "offre" | "reponse", brut: string): void {
     const id = this.#id;
-    const sdp = filtrerSdp(brut);
+    const sdp = filtrerSdp(brut, this.#direct);
     if (!id || !ASCII.test(sdp)) return this.#fermer(siege);
     const n = Math.ceil(sdp.length / MORCEAU);
     if (n > MORCEAUX_MAX) return this.#fermer(siege);
@@ -823,6 +849,7 @@ export class Appel {
     }
     this.#local = null;
     this.#relais = null;
+    this.#direct = false;
     this.micro = true;
     this.camera = false;
     this.face = "user";

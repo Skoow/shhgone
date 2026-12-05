@@ -22,6 +22,8 @@
   // pour un envoi, les ouvertures, le nombre d'éléments et la taille. Une rangée de boutons de même
   // hauteur, l'action qui retire de la liste discrète, en dernier.
   // Actions, dites pour qui elles comptent :
+  //   - « Vérifier le contenu » (envoi, 5 décembre 2026) : l'expéditeur entre dans son partage par
+  //     le lien gardé, sans compter d'ouverture ; mot de passe redemandé ;
   //   - « Supprimer le partage » : détruit le partage pour tout le monde (lien de gestion) ;
   //   - « Retirer de la liste » : l'enlève seulement de cette liste (appareil et compte), le partage
   //     ou le salon continue jusqu'à son échéance ;
@@ -331,6 +333,9 @@
 
     <div class="acts">
       {#if actif && p.sorte === "envoi"}
+        <!-- Vérifier le contenu (5 décembre 2026) : l'expéditeur entre dans son partage sans compter
+             d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé). -->
+        {#if p.lien}<a class="act principal" href={lienRecuIci(p)} data-share-check><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.check")}</span></a>{/if}
         <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense onconfirm={() => supprimer(p)}>
           {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
         </InlineConfirm>

@@ -1,0 +1,85 @@
+package share
+
+// Ouverture du créateur (décision du propriétaire du 5 décembre 2026) : l'expéditeur, qui a
+// S_gestion, rentre dans son partage avec le lien et le mot de passe pour vérifier son contenu,
+// sans consommer d'ouverture ni en compter une.
+//
+//   - Preuves : K_accès (le lien), S_gestion (le lien de gestion, gardé dans « Partages ») ET
+//     K_preuve (le mot de passe, ou K_sans) : S_gestion seul ne donne pas le contenu (spec §7.1).
+//     Un mot de passe faux compte un essai, comme pour tout le monde (5 au plus, partagés).
+//   - Numéro d'ouverture 0 (ouvertureCreateur) : jamais émis par consumeOpen (1 à maxOpenN), hors
+//     de opens_issued et de done_mask ; aucun octroi (pas de « retour » : on refait la preuve) ;
+//     aucune grâce à la disparition du partage (coupé tout de suite) ; « done » sans effet.
+//   - En « ready » ou « draining », avant l'échéance : le créateur peut vérifier même quand toutes
+//     les ouvertures sont prises.
+//   - Lecture bornée comme une ouverture (budget de l'ouverture 0, ReadBudget) et comptée dans le
+//     plafond de sortie du partage.
+
+// ouvertureCreateur : numéro d'ouverture du créateur, dans les jetons de téléchargement.
+const ouvertureCreateur = 0
+
+// ouvertureValide : numéro d'ouverture d'un jeton de téléchargement (créateur compris).
+func ouvertureValide(openN int) bool {
+	return openN == ouvertureCreateur || (openN >= 1 && openN <= maxOpenN)
+}
+
+// MetaCreateur : Meta pour le créateur (S_gestion), en « ready » ou « draining ». Sans les deux
+// secrets du même partage : ErrNotFound, comme Meta.
+func (s *Service) MetaCreateur(kAcces, sGestion []byte) (Meta, error) {
+	va, vg := Verifier(kAcces), Verifier(sGestion)
+	if va == nil || vg == nil {
+		return Meta{}, ErrNotFound
+	}
+	now := s.now()
+	var m Meta
+	var exp int64
+	var manageV []byte
+	err := s.DB.QueryRow(`SELECT id, expires_at, salt, kdf_ops, kdf_mem, bucket, opens_left, manage_v FROM shares
+		WHERE access_v=? AND state IN ('ready','draining') AND expires_at>? AND failed_attempts<?`, va, now, maxAttempts).
+		Scan(&m.ID, &exp, &m.Salt, &m.KdfOps, &m.KdfMem, &m.Bucket, &m.OpensLeft, &manageV)
+	if err != nil {
+		return Meta{}, notFound(err)
+	}
+	if !match(sGestion, manageV) {
+		return Meta{}, ErrNotFound
+	}
+	m.ExpiresIn = secs(exp - now)
+	m.Segments = SegmentCount(m.Bucket)
+	return m, nil
+}
+
+// UnlockCreateur (id rendu par MetaCreateur) : vérifie K_accès, S_gestion puis K_preuve, sous le
+// verrou des essais du partage ; rend l'ouverture 0 et l'enveloppe E, sans rien consommer.
+func (s *Service) UnlockCreateur(id string, kAcces, sGestion, kPreuve []byte) (Opened, error) {
+	if !validID(id) {
+		return Opened{}, ErrNotFound
+	}
+	mu := s.attemptLock(id)
+	mu.Lock()
+	defer mu.Unlock()
+	now := s.now()
+	var accessV, manageV, proofV, envelope []byte
+	var bucket, left int
+	err := s.DB.QueryRow(`SELECT access_v, manage_v, proof_v, envelope, bucket, opens_left FROM shares
+		WHERE id=? AND state IN ('ready','draining') AND expires_at>? AND failed_attempts<?
+		AND proof_v IS NOT NULL AND envelope IS NOT NULL`, id, now, maxAttempts).
+		Scan(&accessV, &manageV, &proofV, &envelope, &bucket, &left)
+	if err != nil {
+		return Opened{}, notFound(err)
+	}
+	if !match(kAcces, accessV) || !match(sGestion, manageV) {
+		return Opened{}, ErrNotFound // ne compte pas comme essai
+	}
+	if !match(kPreuve, proofV) {
+		n, err := s.countFailure(id)
+		if err != nil {
+			return Opened{}, err
+		}
+		return Opened{}, &BadPassword{AttemptsLeft: n}
+	}
+	if s.budget.shareUsed(id, now) > s.egressMax-totalSize(bucket) {
+		s.RefusSortie.Add(1)
+		return Opened{}, ErrEgressLimit
+	}
+	return Opened{N: ouvertureCreateur, Envelope: envelope, OpensLeft: left}, nil
+}

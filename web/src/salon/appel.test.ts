@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatAdmis, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -328,6 +328,45 @@ describe("appel à deux", () => {
     expect(a.camera).toBe(true);
     expect((w.pc(0).transceivers[1]?.sender.track as Piste).kind).toBe("video");
     expect(b.participants[0]?.video).toBe(true);
+  });
+});
+
+describe("appels directs (Plus et Pro, 5 décembre 2026)", () => {
+  it("candidats directs gardés seulement en mode direct", () => {
+    const sdp = `v=0\r\na=${HOTE}\r\na=${RELAIS}\r\n`;
+    expect(filtrerSdp(sdp)).not.toContain("typ host");
+    expect(filtrerSdp(sdp, true)).toContain("typ host");
+    expect(candidatAdmis(HOTE)).toBe(true);
+    expect(candidatAdmis("candidate:1 1 udp 1 10.0.0.5 9 typ autre")).toBe(false);
+  });
+
+  it("payant et voulu : politique « all » ; gratuit : relais seulement, même voulu", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    a.direct = true;
+    b.direct = true;
+    w.gratuits.add(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    expect(a.enDirect).toBe(true);
+    expect(b.enDirect).toBe(false);
+    expect(w.pc(0).config.iceTransportPolicy).toBe("all");
+    expect(w.pc(1).config.iceTransportPolicy).toBe("relay");
+    a.quitter();
+    expect(a.enDirect).toBe(false);
+  });
+
+  it("non voulu (par défaut) : relais seulement", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    expect(a.enDirect).toBe(false);
+    expect(w.pc(0).config.iceTransportPolicy).toBe("relay");
   });
 });
 

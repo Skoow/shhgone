@@ -366,7 +366,7 @@ Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dan
 | `sudo deploy/secret.sh alerte_smtp_mdp` | saisie masquée, deux fois, d'un secret que vous seul possédez ; forme vérifiée ; écrit avec ses droits exacts | non : tapé, jamais affiché |
 | `sudo deploy/secret.sh --remplacer <nom>` | remplace un secret existant | non |
 | `sudo deploy/lien-acces.sh` | lien de la préproduction `https://shhgone.com/acces/<jeton>` (§15.2), puis efface l'écran | **oui** : votre fenêtre seulement |
-| `sudo deploy/admin-jeton.sh` | jeton du tableau de bord (§4) : tiré, empreinte et `SHH_ADMIN_LISTEN` mis dans `deploy/.env`, jeton affiché une fois, puis commande du tunnel depuis Windows et réinstallation proposée | **oui**, une fois : votre fenêtre seulement |
+| `sudo deploy/admin-jeton.sh` | jeton du tableau de bord (§4) : généré par votre gestionnaire de mots de passe et tapé deux fois en saisie masquée, empreinte et `SHH_ADMIN_LISTEN` mis dans `deploy/.env`, jamais affiché, puis commande du tunnel depuis Windows et réinstallation proposée | **oui**, une fois : votre fenêtre seulement |
 
 **Secrets de `secret.sh`** (que seul le propriétaire possède) :
 
@@ -540,7 +540,7 @@ Elle est servie par un **écouteur à part**, jamais par Caddy, jamais sur le po
 
 #### Le plus simple : `admin-jeton.sh`, sur le serveur
 
-Dans **votre propre fenêtre SSH** (jamais dans une session partagée) : `cd /opt/shhdrop && sudo deploy/admin-jeton.sh`. Le script tire le jeton (256 bits), écrit `SHH_ADMIN_LISTEN=172.30.53.2:9191` et l'**empreinte** dans `deploy/.env` (mêmes propriétaire et droits ; une ancienne ligne `SHH_ADMIN_TOKEN` en clair est retirée), affiche le jeton **une seule fois**, attend Entrée puis efface l'écran et son historique de défilement, donne la commande exacte du tunnel à lancer depuis PowerShell (étape 5 ci-dessous), et propose de réinstaller la version en service (étape 4). Le jeton n'est écrit nulle part sur le serveur. Changer de jeton : `sudo deploy/admin-jeton.sh --remplacer` (sans cette option, un jeton existant n'est jamais remplacé).
+Dans **votre propre fenêtre SSH** (jamais dans une session partagée) : `cd /opt/shhdrop && sudo deploy/admin-jeton.sh`. Générez d'abord le jeton dans votre gestionnaire de mots de passe (32 caractères au moins, lettres et chiffres ; site 127.0.0.1). Le script vous le fait coller **deux fois, sans écho** (il n'est jamais affiché ; audit du 5 décembre 2026), écrit `SHH_ADMIN_LISTEN=172.30.53.2:9191` et l'**empreinte** dans `deploy/.env` (mêmes propriétaire et droits ; une ancienne ligne `SHH_ADMIN_TOKEN` en clair est retirée), donne la commande exacte du tunnel à lancer depuis PowerShell (étape 5 ci-dessous), et propose de réinstaller la version en service (étape 4). Le jeton n'est écrit nulle part sur le serveur. Changer de jeton : `sudo deploy/admin-jeton.sh --remplacer` (sans cette option, un jeton existant n'est jamais remplacé).
 
 Différence avec la méthode ci-dessous : le jeton est tiré **sur le serveur** et passe par sa mémoire et votre terminal. Root du serveur a déjà tout ce que le tableau de bord donne ; une session sans terminal ne peut pas lancer le script (terminal exigé). Effacer aussi le presse-papiers de Windows (Win+V) après l'avoir rangé.
 
