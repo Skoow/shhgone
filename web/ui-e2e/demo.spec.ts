@@ -103,11 +103,9 @@ test.describe("fr-FR", () => {
     await page.getByRole("link", { name: "Tous les détails de sécurité" }).click();
     await expect(page).toHaveURL(`${demo.url}security`);
     await expect(page.getByRole("note")).toHaveText(BANNER_FR); // sur toutes les pages
-    // Téléphone : en-tête natif, « Retour » à la place du logo ; ordinateur : le logo.
+    // Le logo de l'en-tête, sur téléphone aussi (TRANS-15 : plus de « Retour » à sa place).
     // Celui de l'en-tête : le pied de page a aussi un logo (même nom).
-    const logo = page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" });
-    if (await logo.isVisible()) await logo.click();
-    else await page.getByRole("banner").getByRole("button", { name: "Retour" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" }).click();
     await expect(page).toHaveURL(demo.url);
     await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
   });

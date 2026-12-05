@@ -370,7 +370,8 @@
     background: var(--surface-3);
     box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.5);
     opacity: 0;
-    animation: passe-1 7s var(--ease-in-out) infinite;
+    /* Deux passages puis arrêt (TRANS-20, WCAG 2.2.2) : plus de mouvement sans fin pendant la saisie. */
+    animation: passe-1 7s var(--ease-in-out) 2;
   }
   .fil b::after {
     content: "";
@@ -384,10 +385,10 @@
     animation-name: passe-2;
   }
   .n2 .ic {
-    animation: allume-2 7s var(--ease-out) infinite;
+    animation: allume-2 7s var(--ease-out) 2;
   }
   .n3 .ic {
-    animation: allume-3 7s var(--ease-out) infinite;
+    animation: allume-3 7s var(--ease-out) 2;
   }
   /* Premier fil : de 4 % à 36 % de la boucle. */
   @keyframes passe-1 {

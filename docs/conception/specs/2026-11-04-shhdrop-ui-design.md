@@ -1668,6 +1668,8 @@ Décision du propriétaire du 6 décembre (campagne d'essais, n° 9) et proposit
 - **Menu ☰ modal** (MOBILE-14) : tant qu'il est ouvert, la page dessous ne défile plus (`html.mm-ouvert`) et sort du parcours clavier (`inert`) ; Échap rend le focus au bouton ☰.
 - **Menu ☰** : sans barre du bas (sans compte), « Nouveau partage » revient en tête (MOBILE-15) ; « Sécurité » reste dans le pied de page seulement (décision du propriétaire du 2 décembre, que TRANS-16 contredisait : non appliqué). Connecté, « Offres » mène à `/pricing/buy` (application : barre du bas, offre du compte ; MOBILE-11).
 - Le menu porte aussi le lien « English / Français » (décision n° 16, langues §1).
+- **Plus de « Retour » à la place du logo** (TRANS-15, proposition 1) : il menait toujours à l'accueil ; le logo est sur toutes les pages du téléphone, et « Précédent » du système fait la page d'avant.
+- **Finitions** : « 1 ouverture permise » / « 2 ouvertures permises » (vrais pluriels, TRANS-11) ; carte « Votre offre » lue une seule fois (TRANS-19) ; animation de l'inscription jouée deux fois puis arrêtée (TRANS-20, WCAG 2.2.2) ; lien « Version » du pied de 44 px de haut (TRANS-18).
 
 ### 29.1 Code d'accès (campagne d'essais, 6 décembre)
 

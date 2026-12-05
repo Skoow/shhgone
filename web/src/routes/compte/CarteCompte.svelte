@@ -73,7 +73,8 @@
 <section class={["vo", tier]} aria-labelledby="vo-titre" data-votre-offre={tier}>
   <p class="vo-lbl" id="vo-titre">{t("account.offer.title")}</p>
   <p class="vo-nom" data-carte-offre={offre ? offre.offre : "gratuit"}>{nomOffre}</p>
-  {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
+  <!-- Gratuit : le nom est déjà lu juste au-dessus ; la copie reste pour les tests, cachée aux lecteurs d'écran (TRANS-19). -->
+  {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" aria-hidden="true" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
   {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: texteGo(go.reste), date: jusqua(go.recharge) })}</p>{/if}
   {#if tier === "free" || (tier === "plus" && !offre?.offert)}
     <a class="vo-btn" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-voir-offres>{tier === "free" ? t("account.offers") : t("account.offer.change")}</a>

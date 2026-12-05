@@ -100,7 +100,10 @@ test.describe("téléphone façon app", () => {
     // « Partages » en tête) : Partages, Offres, « Se connecter » (bientôt) ; le reste est
     // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
     // page) ni de « Salon » sur le téléphone.
-    await expect(menu.getByRole("link")).toHaveText(["Partages", "Offres"]);
+    // 6 décembre (campagne d'essais, MOBILE-15) : sans barre du bas, « Nouveau partage » revient en tête.
+    await expect(menu.getByRole("link")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
+    // Lien « English » dans le menu (décision n° 16).
+    await expect(menu.locator("[data-langue-lien]")).toHaveText("English");
     await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
     await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
@@ -112,11 +115,30 @@ test.describe("téléphone façon app", () => {
     await expect(menuButton).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
+    // Menu modal (MOBILE-14) : page figée et inerte dessous ; « Précédent » ferme le menu sans
+    // quitter la page (décision n° 9, MOBILE-3).
+    await menuButton.click();
+    await expect(menu).toBeVisible();
+    expect(await page.evaluate(() => [document.documentElement.classList.contains("mm-ouvert"), (document.querySelector("main#contenu") as HTMLElement).inert])).toEqual([true, true]);
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(shh.origin + "/");
+    expect(await page.evaluate(() => [document.documentElement.classList.contains("mm-ouvert"), (document.querySelector("main#contenu") as HTMLElement).inert])).toEqual([false, false]);
+    // Fermé par ✕ : son entrée d'historique est retirée (« Précédent » ne fait pas un tour à vide).
+    const avant = await page.evaluate(() => history.length);
+    await menuButton.click();
+    await page.getByRole("banner").getByRole("button", { name: "Fermer le menu" }).click();
+    await expect(menu).toBeHidden();
+    expect(await page.evaluate(() => (history.state as Record<string, unknown> | null)?.shhCouche ?? null)).toBeNull();
+    expect(await page.evaluate(() => history.length)).toBeGreaterThanOrEqual(avant);
     // « /shares » : Partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
     await page.goto(shh.origin + "/shares");
     await expect(page.getByRole("heading", { level: 1, name: "Partages" })).toBeVisible();
     await expect(page.locator("[data-shares-session]")).toBeVisible();
     await expect(tabbar(page)).toHaveCount(0);
+    // TRANS-15 : le logo sur toutes les pages du téléphone, plus de « Retour » qui menait à l'accueil.
+    await expect(page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("button", { name: "Retour" })).toHaveCount(0);
     await page.goto(shh.origin + "/");
     // Entrée de l'accueil finie (le cadre de l'infographie grandit un instant) avant de mesurer.
     await page.waitForTimeout(1500);
@@ -179,7 +201,11 @@ test.describe("téléphone façon app", () => {
     expect(await smallFields(page)).toEqual([]);
     expect(await smallTargets(page, "dialog[open]")).toEqual([]);
     await shot(page, "options");
-    await page.keyboard.press("Escape");
+    // « Précédent » ferme la feuille sans changer de page (décision n° 9, MOBILE-3).
+    await page.goBack();
+    await expect(opts).toBeHidden();
+    await expect(page).toHaveURL(/\/send$/);
+    await expect(send).toBeVisible();
 
     await send.click();
     await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });

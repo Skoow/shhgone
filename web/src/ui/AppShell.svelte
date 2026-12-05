@@ -3,13 +3,13 @@
   import { SHOWN } from "../app/build";
   import { chrome } from "../app/chrome.svelte";
   import { getDemo } from "../app/demo-hooks";
-  import { currentPath, followLink, href, navigate, router } from "../app/router.svelte";
+  import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { SOURCE_URL } from "../routes/pages/depot";
   import { t, getLang } from "../i18n/i18n.svelte";
   import Aurora from "./Aurora.svelte";
   import EnglishLink from "./EnglishLink.svelte";
   import LangueLien from "./LangueLien.svelte";
-  import { ChevronLeft } from "./Icon";
+
   import LiveRegion from "./LiveRegion.svelte";
   import Logo from "./Logo.svelte";
   import TabBar from "./TabBar.svelte";
@@ -86,7 +86,9 @@
   // fois défilé (titre marqué data-large-title, sinon le h1 de l'écran). Sur ordinateur, rien ne change.
   // Pages d'information : leur propre fichier HTML (pages séparées) ; en-tête ordinaire (logo,
   // menu), pas de « Retour » comme un écran de l'application.
-  const BACK: ReadonlySet<string> = new Set(["notfound", "manage", "envois", "salons"]);
+  // Campagne d'essais (6 décembre, TRANS-15, proposition 1) : plus de bouton « Retour » à la place
+  // du logo (il menait toujours à l'accueil, pas à la page d'avant) : le logo sur toutes les pages,
+  // et « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
   // Pied de page sur toutes les pages, ordinateur et téléphone, composeur compris ; sur ordinateur, le composeur tient dans l'écran et le pied est juste dessous.
   type FootLink = { label: string; path?: string; url?: string; soon?: boolean; report?: boolean };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
@@ -129,7 +131,7 @@
   // « Envoyer » (/) n'est la page courante que sur l'accueil : un partage ouvert a aussi « / » pour chemin.
   const pathHere = (p: string) => (router.current.name !== "notfound" && currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
   // « Mes partages » et « Mes salons » sont des onglets racine quand la barre d'onglets est là : pas de Retour.
-  const back = $derived(BACK.has(router.current.name) && !(tabs && (router.current.name === "envois" || router.current.name === "salons")));
+
   let small = $state("");
   let raf = 0;
   function measure() {
@@ -151,9 +153,7 @@
     queue();
     return () => cancelAnimationFrame(raf);
   });
-  function goBack() {
-    navigate("/", { back: true });
-  }
+
 </script>
 
 <Aurora />
@@ -173,11 +173,8 @@
 
 <svelte:window onscroll={queue} onresize={queue} />
 
-<header class={["top", { scrolled, tabs, "has-back": back }]} style:--banner-h={bandeau ? `${bannerH}px` : undefined}>
+<header class={["top", { scrolled, tabs }]} style:--banner-h={bandeau ? `${bannerH}px` : undefined}>
   <div class="bar wrap">
-    {#if back}
-      <button type="button" class="back" onclick={goBack}><ChevronLeft size={24} strokeWidth={2} aria-hidden="true" /><span class="back-t">{t("shell.back")}</span></button>
-    {/if}
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
     <!-- Pendant un envoi et sur « Lien prêt » : désactivé comme le pied. -->
     <a class="logo" href={href("/")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))} aria-label={t("shell.home")} {...off}>
@@ -747,7 +744,6 @@
     }
   }
 
-  .back,
   .small {
     display: none;
   }
@@ -757,32 +753,6 @@
       position: relative;
       flex-wrap: nowrap;
       min-height: 52px;
-    }
-    /* Retour à la place du logo. */
-    .has-back .logo {
-      display: none;
-    }
-    .back {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      min-height: 44px;
-      margin-inline-start: -10px;
-      padding: 0 var(--sp-2) 0 4px;
-      border: 0;
-      border-radius: var(--r-md);
-      background: transparent;
-      color: var(--accent);
-      font: inherit;
-      font-size: var(--fs-body);
-      font-weight: 560;
-      cursor: pointer;
-    }
-    .back:active {
-      opacity: 0.6;
-    }
-    .back:focus-visible {
-      outline: 2px solid var(--accent);
     }
     .small {
       display: none;
@@ -820,14 +790,10 @@
       padding-block: var(--sp-3) var(--sp-6);
     }
   }
-  /* Tablette (768 à 899 px) : la barre du haut complète peut passer sous le logo (TopNav) ; le
-     retour, à la place du logo, garde le même écart avec elle. */
+  /* Tablette (768 à 899 px) : la barre du haut complète peut passer sous le logo (TopNav). */
   @media (min-width: 768px) and (max-width: 899px) {
     .bar {
       flex-wrap: wrap;
-    }
-    .back {
-      margin-inline-end: var(--sp-5);
     }
   }
 

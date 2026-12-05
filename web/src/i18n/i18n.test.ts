@@ -451,6 +451,19 @@ describe("contenu modifié en route", () => {
   });
 });
 
+// TRANS-11 : plus de « ouverture(s) permise(s) » ; vrais pluriels.
+describe("ouvertures permises (TRANS-11)", () => {
+  it("singulier et pluriel, en français et en anglais", async () => {
+    await setLang("fr");
+    expect(t("home.life.opens.n", { n: 1 })).toBe("1 ouverture permise");
+    expect(t("home.life.opens.n", { n: 2 })).toBe("2 ouvertures permises");
+    await setLang("en");
+    expect(t("home.life.opens.n", { n: 1 })).toBe("1 open allowed");
+    expect(t("home.life.opens.n", { n: 3 })).toBe("3 opens allowed");
+    await setLang("fr");
+  });
+});
+
 // Décision du propriétaire du 6 décembre (campagne d'essais, n° 16) : langue de départ.
 describe("langueDeDepart (n° 16)", () => {
   const loc = (pathname: string, search = "", hash = "") => ({ pathname, search, hash });
