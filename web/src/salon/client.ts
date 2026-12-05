@@ -94,7 +94,8 @@ export type EvClient =
   /** Invitation changée : groupe refondé ; `kMaitre` (K_maître_s', SECRET : copie à effacer) pour la preuve de membre. */
   | { k: "rotation"; kMaitre: Uint8Array }
   /** Nom du salon changé (contexte du groupe MLS, D42-69), ou lu à l'entrée. */
-  | { k: "nom"; nom: string }
+  /** Nom du salon (D42-69) ; `change` : renommé pendant que nous étions dans le groupe (pas le nom reçu à l'entrée). */
+  | { k: "nom"; nom: string; change: boolean }
   /** Renommage voulu par ce créateur et abandonné après coup (rejoué après un Commit en cours). */
   | { k: "nomRefuse"; raison: "ancienne_version" | "abandon" }
   | { k: "fin"; raison: Fin };
@@ -946,6 +947,9 @@ export class ClientSalon {
    */
   envoyer(message: Message, regle: Regle, piece?: Uint8Array, avant?: (local: number) => void): number {
     const local = ++this.#local;
+    // « Écrit » encore en attente de son top : abandonné, sinon il partirait APRÈS le message et
+    // « … écrit » resterait affiché chez les autres alors que nous n'écrivons plus (CONV-10).
+    if (message.k === "texte" || message.k === "reponse" || message.k === "modif" || message.k === "piece") this.annulerEcrit();
     this.#boite.push({ local, e: { heureMs: this.#deps.horloge.maintenant(), regle, message }, piece, depuis: this.#deps.horloge.maintenant() });
     // L'appelant affiche le message (numéro local) avant les événements `chiffre` et `accepte`.
     avant?.(local);
@@ -960,6 +964,12 @@ export class ClientSalon {
       this.#ecritTimer = undefined;
       if (this.dansLeGroupe() && this.#rattrape) this.#volatil({ k: "ecrit" });
     });
+  }
+
+  /** « Écrit » prévu et pas encore parti : abandonné (message envoyé). */
+  annulerEcrit(): void {
+    this.#ecritTimer?.();
+    this.#ecritTimer = undefined;
   }
 
   /** Message d'un appel (présence, fin, signalisation, sonnerie, refus) : volatile ; faux si le moteur refuse pour l'instant. */
@@ -1074,6 +1084,10 @@ export class ClientSalon {
 
   /** Nom lu dans le groupe : annoncé s'il a changé. */
   #verifierNom(): void {
+    // Dans le groupe dès la vérification précédente : un nom nouveau est un renommage (ligne
+    // « … a renommé le salon », CONV-13) ; sinon c'est le nom reçu à l'entrée (Welcome, création).
+    const avant = this.#dansLeGroupeAuNom;
+    this.#dansLeGroupeAuNom = this.dansLeGroupe();
     let n: string | undefined;
     try {
       n = this.#salon?.nom();
@@ -1084,8 +1098,9 @@ export class ClientSalon {
     this.#nomVu = n;
     this.#nomConnu = n;
     if (n === this.#nomVoulu) this.#nomVoulu = undefined;
-    this.#emettre({ k: "nom", nom: n });
+    this.#emettre({ k: "nom", nom: n, change: avant && this.#dansLeGroupeAuNom });
   }
+  #dansLeGroupeAuNom = false;
 
   /** Chiffre ce que la boîte peut : dans l'ordre, et s'arrête au premier refus du moteur. */
   #vider(): void {

@@ -320,3 +320,71 @@ describe("morceaux : messages piégés", () => {
     expect(morceaux("lien https://y.fr")).toBe(morceaux("lien https://y.fr"));
   });
 });
+
+describe("campagne d'essais du 6 décembre : conversation", () => {
+  it("CONV-17 : groupe refondé (exclusion, renouvellement), les membres déjà là ne « rejoignent » pas", () => {
+    const c = conv(0);
+    // Refondation : le nouveau groupe ne contient d'abord que le créateur, sans retrait annoncé.
+    c.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: [0] });
+    c.groupe({ ajoutes: [1, 2], retires: [], createurRevenu: false, membres: [0, 1, 2] });
+    expect(c.elements.filter((e) => e.k === "sys")).toEqual([]);
+    // Un vrai nouveau venu (siège libre jusque-là) garde sa ligne.
+    c.arrivee(3);
+    c.groupe({ ajoutes: [3], retires: [], createurRevenu: false, membres: [0, 1, 2, 3] });
+    expect(c.elements.map((e) => (e.k === "sys" ? `${e.quoi}:${e.siege}` : "b"))).toEqual(["arrivee:3"]);
+  });
+  it("CONV-17 : un siège parti puis redonné pendant la refondation est une arrivée", () => {
+    const c = conv(0);
+    c.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: [0] });
+    c.depart(2);
+    c.arrivee(2);
+    c.groupe({ ajoutes: [1, 2], retires: [], createurRevenu: false, membres: [0, 1, 2] });
+    expect(c.elements.map((e) => (e.k === "sys" ? `${e.quoi}:${e.siege}` : "b"))).toEqual(["depart:2", "arrivee:2"]);
+  });
+  it("CONV-18 : renouvellement, les anciennes lignes système partent aussi", () => {
+    const c = conv(0);
+    c.groupe({ ajoutes: [], retires: [2], createurRevenu: false, membres: [0, 1] });
+    c.depart(2);
+    c.message(5, 1, 3, env(1, { k: "regle", regle: 1 }));
+    c.message(6, 1, 3, env(2, { k: "texte", x: "a" }));
+    c.renouveler(7);
+    expect(c.elements.map((e) => (e.k === "sys" ? e.quoi : "b"))).toEqual(["renouvellement"]);
+  });
+  it("CONV-10 : « écrit » effacé aussi par une pièce reçue", () => {
+    const c = conv(0);
+    c.message(5, 1, 3, env(1, { k: "ecrit" }));
+    expect(c.ecrivent()).toEqual([1]);
+    c.message(6, 1, 3, env(2, { k: "piece", r: new Uint8Array(32), piece: new Uint8Array(16), palier: 0, nom: "a.txt", mime: "text/plain", taille: 1, sorte: "fichier", dureeMs: null }));
+    expect(c.ecrivent()).toEqual([]);
+  });
+  it("CONV-13 : renommage, une ligne au nom du créateur", () => {
+    const c = conv(1);
+    c.renomme("Famille");
+    expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "nom", siege: 0, nom: "Famille" })]);
+  });
+  it("mentions (décision n° 25) : découpe, siège cité par sa clé d'unicité, mise en évidence chez la personne citée seulement", () => {
+    expect(morceaux("salut @Bob, et @Lea-")).toEqual([
+      { lien: false, t: "salut " },
+      { lien: false, t: "@Bob", mention: true },
+      { lien: false, t: ", et " },
+      { lien: false, t: "@Lea", mention: true },
+      { lien: false, t: "-" },
+    ]);
+    // Adresse e-mail, « @ » seul, « @@x » : pas des mentions ; accents gardés.
+    expect(morceaux("a@b.fr @ @@x").some((m) => m.mention)).toBe(false);
+    expect(morceaux("@Chloé")).toEqual([{ lien: false, t: "@Chloé", mention: true }]);
+    // Dans un lien : jamais une mention.
+    expect(morceaux("https://x.fr/@bob")).toEqual([{ lien: true, t: "https://x.fr/@bob" }]);
+    const c = conv(0);
+    c.monProfil("Ana", 3);
+    c.message(4, 1, 3, env(1, { k: "profil", pseudo: "Hugo", couleur: 1, avatar: null }));
+    expect(c.siegeMentionne("ANA")).toBe(0);
+    expect(c.siegeMentionne("hugo")).toBe(1);
+    expect(c.siegeMentionne("Personne")).toBeNull();
+    c.message(5, 1, 3, env(2, { k: "texte", x: "@ana tu viens ?" }));
+    c.message(6, 1, 3, env(3, { k: "texte", x: "@Hugo moi-même" }));
+    const [pourMoi, pasPourMoi] = bulles(c);
+    expect(c.mentionneMoi(pourMoi!)).toBe(true);
+    expect(c.mentionneMoi(pasPourMoi!)).toBe(false);
+  });
+});

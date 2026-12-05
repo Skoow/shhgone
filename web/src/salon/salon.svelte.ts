@@ -196,6 +196,8 @@ type Session = {
   couleur?: number;
   /** Notre photo pour ce salon (pièce chiffrée, v3 §7.2), annoncée dans notre profil. */
   avatar?: { r: Uint8Array; piece: Uint8Array; palier: number } | null;
+  /** Ses octets (JPEG ré-encodé), en mémoire de l'onglet seulement : aperçu pour la changer. */
+  photo?: Uint8Array | null;
   /** Preuve de membre (D41-26) : index et clé locale (non extractible), tirés de l'invitation d'origine. */
   preuve?: { index: Uint8Array<ArrayBuffer>; cle: CryptoKey | null; sel: Uint8Array<ArrayBuffer> | null };
   /** K_maître_s courante (réécrite à chaque rotation) : seulement pour la preuve de membre. */
@@ -796,6 +798,8 @@ function surEvenement(x: Session, ev: EvClient): void {
       memoriser(x);
       break;
     case "nom":
+      // Renommé pendant la conversation : une ligne chez tous (CONV-13) ; pas le nom reçu à l'entrée.
+      if (ev.change && vue.nom !== ev.nom) conv.renomme(ev.nom);
       vue.nom = ev.nom;
       if (vue.renommage?.etat === "attente" && vue.renommage.nom === ev.nom) vue.renommage = { etat: "accepte", nom: ev.nom };
       memoriser(x);
@@ -969,6 +973,25 @@ export function entrer(pseudo: string): boolean {
 }
 
 /**
+ * Changer de pseudonyme dans le salon (v3 §7.1 ; décision du propriétaire du 6 décembre,
+ * campagne d'essais, n° 24) : mêmes règles qu'à l'entrée (moteur, unicité dans le salon) ; le
+ * nouveau profil part chiffré dans le groupe, comme à l'entrée (jamais en clair au serveur) ;
+ * chacun affiche « X s'appelle maintenant Y ». Rend l'erreur, ou null.
+ */
+export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "ecritures" | "pris" | "invalide" | "inchange" | null {
+  const x = s;
+  if (!x?.client || !x.conv || vue.etape !== "conversation") return "invalide";
+  const v = verifierPseudo(pseudo);
+  if (!("ok" in v)) return v.code;
+  if (v.ok === vue.monPseudo) return "inchange";
+  vue.monPseudo = v.ok;
+  envoyerProfil(x);
+  ecrirePreuve(x);
+  vue.rev++;
+  return null;
+}
+
+/**
  * Créateur : nomme ou renomme le salon (D42-69). « invalide » : nom vide ou trop long après
  * nettoyage (1 à 40 caractères) ; « impossible » : pas créateur, ou hors du groupe. Le nouveau nom
  * s'affiche à l'écho de son Commit (événement `nom`), comme chez tous les membres.
@@ -1085,7 +1108,7 @@ export function envoyerTexte(texte: string, cite: string | null): void {
   if (!x?.client || !x.conv) return;
   // Exigence C-3 32 : un lien de gestion ne part jamais dans un message.
   if (lienGestionDans(texte)) throw new Error("lien_gestion");
-  const t = x.eng.nettoyerTexte(texte);
+  const t = x.eng.preparerTexte(texte); // blancs rognés autour (CONV-20)
   const regle = regleCourante();
   const message = cite ? { k: "reponse" as const, cible: hexOctets(cite), x: t } : { k: "texte" as const, x: t };
   x.client.envoyer(message, regle, undefined, (local) => x.conv!.envoye(local, { sorte: cite ? "reponse" : "texte", texte: t, cite }, regle));
@@ -1095,7 +1118,7 @@ export function modifier(b: Bulle, texte: string): void {
   const x = s;
   if (!x?.client || !x.conv || !b.id || !b.moi) return;
   if (lienGestionDans(texte)) throw new Error("lien_gestion");
-  const t = x.eng.nettoyerTexte(texte);
+  const t = x.eng.preparerTexte(texte); // blancs rognés autour (CONV-20)
   x.client.envoyer({ k: "modif", cible: hexOctets(b.id), x: t }, b.regle);
   x.conv.modifierLocal(b.id, t);
 }
@@ -1365,9 +1388,16 @@ export async function telechargerArchive(bs: Bulle[]): Promise<"trop_gros" | "le
 export async function choisirAvatar(photo: Uint8Array | null): Promise<void> {
   const x = s;
   if (!x?.client) return;
+  // Octets gardés en mémoire de l'onglet seulement : aperçu dans « Vous dans ce salon » (n° 24).
+  x.photo = photo ? photo.slice() : null;
   if (!photo) x.avatar = null;
   else x.avatar = await envoyerPiece(net(), x.client.jeton, new Blob([photo as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }), { nom: "avatar.jpg", mime: "image/jpeg", vocal: false });
   if (vue.monPseudo) envoyerProfil(x);
+}
+
+/** Notre photo pour ce salon (octets en mémoire de l'onglet), ou null. */
+export function maPhoto(): Uint8Array | null {
+  return s?.photo?.slice() ?? null;
 }
 
 /** Octets d'une photo de profil, au plus (v3 §7.2). */

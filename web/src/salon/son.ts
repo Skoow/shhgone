@@ -9,12 +9,14 @@ export const SON_INTERVALLE_MS = 2000;
 
 /**
  * Faut-il jouer le son pour `n` nouveaux messages d'autres participants ? Jamais en silencieux
- * (jusqu'à l'échéance, ou toujours), jamais si la conversation est affichée, au premier plan et
- * déjà en bas (le message se voit), au plus un son toutes les 2 s.
+ * (jusqu'à l'échéance, ou toujours), sauf si l'un d'eux nous mentionne (`mention` : « @notre
+ * pseudonyme », décision du propriétaire du 6 décembre, campagne d'essais, n° 25) ; jamais si la
+ * conversation est affichée, au premier plan et déjà en bas (le message se voit), au plus un son
+ * toutes les 2 s.
  */
-export function doitSonner(o: { n: number; silence: number; maintenant: number; dernier: number; visible: boolean; enBas: boolean }): boolean {
+export function doitSonner(o: { n: number; silence: number; maintenant: number; dernier: number; visible: boolean; enBas: boolean; mention?: boolean }): boolean {
   if (o.n <= 0) return false;
-  if (o.silence === SILENCE_TOUJOURS || o.silence > o.maintenant) return false;
+  if (!o.mention && (o.silence === SILENCE_TOUJOURS || o.silence > o.maintenant)) return false;
   if (o.visible && o.enBas) return false;
   return o.maintenant - o.dernier >= SON_INTERVALLE_MS;
 }

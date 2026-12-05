@@ -88,6 +88,7 @@ export type Systeme = { fige?: Fige } & (
   | { k: "sys"; cle: string; quoi: "regle"; siege: number; regle: Regle }
   | { k: "sys"; cle: string; quoi: "renouvellement" | "invitation"; siege: number }
   | { k: "sys"; cle: string; quoi: "fermeture"; siege: number; minutes: number }
+  | { k: "sys"; cle: string; quoi: "nom"; siege: number; nom: string }
 );
 
 export type Element = Bulle | Systeme;
@@ -174,6 +175,7 @@ export class Conversation {
     this.avatars.delete(siege);
     this.presence.delete(siege);
     this.verifies.delete(siege);
+    this.#refondus.delete(siege);
   }
   couleur(siege: number): number {
     return this.profils.get(siege)?.couleur ?? siege % COULEURS;
@@ -245,13 +247,25 @@ export class Conversation {
     this.#change();
   }
 
+  /**
+   * Sièges sortis du groupe chiffré sans départ ni retrait (groupe refondé : exclusion,
+   * nouvelle invitation, renouvellement) : quand ils y reviennent, ce n'est pas une arrivée
+   * (CONV-17, aucune ligne « a rejoint » fantôme). Un départ ou une exclusion les oublie.
+   */
+  readonly #refondus = new Set<number>();
+
   /** Commit fusionné : arrivées, départs, reprises, créateur revenu (34). */
   groupe(e: { ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[] }): void {
+    for (const s of this.membres) if (!e.membres.includes(s) && !e.retires.includes(s) && this.presents.has(s)) this.#refondus.add(s);
+    for (const s of e.retires) this.#refondus.delete(s);
+    // Revenu sans Commit vu ici (notre propre entrée par Welcome) : plus « en refondation ».
+    for (const s of e.membres) if (!e.ajoutes.includes(s)) this.#refondus.delete(s);
     this.membres = e.membres;
     this.#suivreEcart();
     if (e.createurRevenu) this.#sys({ k: "sys", quoi: "createur", siege: this.createurSiege });
     for (const s of e.ajoutes) {
       if (s === this.moi) continue;
+      if (this.#refondus.delete(s)) continue; // déjà là avant la refondation : pas une arrivée
       if (e.retires.includes(s)) {
         this.#sys({ k: "sys", quoi: "retour", siege: s });
         if (!(e.createurRevenu && s === this.createurSiege)) {
@@ -461,6 +475,7 @@ export class Conversation {
         return null;
       case "piece": {
         if (this.#parId.has(id)) return null;
+        this.ecrit.delete(siege); // le message est arrivé : « … écrit » s'efface (CONV-10)
         const b = this.#nouvelle(id, seq, siege, epoque, env, "", null);
         b.piece = { nom: m.nom, mime: m.mime, taille: m.taille, sorte: m.sorte, dureeMs: m.dureeMs, ref: { r: m.r, piece: m.piece, palier: m.palier }, progres: null };
         this.elements.push(b);
@@ -522,6 +537,40 @@ export class Conversation {
     this.#change();
   }
 
+  /** Salon renommé par le créateur pendant la conversation (CONV-13) : ligne chez tous. */
+  renomme(nom: string): void {
+    this.#sys({ k: "sys", quoi: "nom", siege: this.createurSiege, nom });
+    this.#change();
+  }
+
+  /**
+   * Mentions (v3 §9 point 3 ; décision du propriétaire du 6 décembre, campagne d'essais, n° 25) :
+   * siège présent dont le pseudonyme a la même clé d'unicité que `nom` (« @Chloe » vaut
+   * « Chloé »), ou null.
+   */
+  siegeMentionne(nom: string): number | null {
+    let k: string;
+    try {
+      k = this.cleUnicite(nom);
+    } catch {
+      return null;
+    }
+    for (const [s, p] of this.profils) {
+      if (!this.presents.has(s) || p.pseudo === null) continue;
+      try {
+        if (this.cleUnicite(p.pseudo) === k) return s;
+      } catch {
+        // pseudonyme illisible : ignoré
+      }
+    }
+    return null;
+  }
+  /** Un message d'un autre qui nous mentionne (« @notre pseudonyme »). */
+  mentionneMoi(b: Bulle): boolean {
+    if (b.moi || b.retire || b.texte === "") return false;
+    return morceaux(b.texte).some((m) => m.mention === true && this.siegeMentionne(m.t.slice(1)) === this.moi);
+  }
+
   /** Alerte du salon lui-même avant sa fin (calculée sur l'appareil, fermeture.ts). */
   fermeture(minutes: number): void {
     this.#sys({ k: "sys", quoi: "fermeture", siege: this.moi, minutes });
@@ -538,6 +587,10 @@ export class Conversation {
         if (e.id) this.#parId.delete(e.id);
         oublierDecoupe(e.texte);
         partis.push(e.cle);
+      } else if (e.k === "sys") {
+        // « Toute la conversation a été effacée » : les lignes d'arrivées, départs, réglages
+        // partent aussi (CONV-18) ; le fil repart de la seule ligne du renouvellement.
+        this.elements.splice(i, 1);
       }
     }
     this.verifies.clear();
@@ -700,8 +753,10 @@ export class Conversation {
 }
 
 const PONCTUATION_FINALE = ".,;:!?)]»’'";
+/** Morceau d'un texte affiché : lien `https?`, mention « @pseudo » (sans le lien), ou texte. */
+export type Morceau = { lien: boolean; t: string; mention?: true };
 /** Découpes déjà faites (un texte reçu ne change pas) : le fil est redessiné à chaque événement. */
-const decoupes = new Map<string, readonly { lien: boolean; t: string }[]>();
+const decoupes = new Map<string, readonly Morceau[]>();
 const DECOUPES_MAX = 2000;
 
 /**
@@ -722,7 +777,7 @@ export function oublierDecoupes(): void {
  * Coût linéaire et résultat gardé (une longue ponctuation finale coûtait
  * un temps quadratique, recalculé pour chaque bulle à chaque changement du fil).
  */
-export function morceaux(texte: string): readonly { lien: boolean; t: string }[] {
+export function morceaux(texte: string): readonly Morceau[] {
   const deja = decoupes.get(texte);
   if (deja) return deja;
   const r = Object.freeze(decouper(texte));
@@ -731,8 +786,28 @@ export function morceaux(texte: string): readonly { lien: boolean; t: string }[]
   return r;
 }
 
-function decouper(texte: string): { lien: boolean; t: string }[] {
-  const out: { lien: boolean; t: string }[] = [];
+/**
+ * Mention : « @ » qui ne suit ni lettre, ni chiffre, ni « @ », « . », « _ », « - » (pas une adresse
+ * e-mail), puis lettres (accents compris), chiffres, « - » et « _ » ; « - » et « _ » finaux laissés
+ * au texte. Plus de 32 points de code : pas une mention (un pseudonyme en a 24 au plus).
+ */
+const MENTION = /(?<![\p{L}\p{M}\p{N}@._-])@[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*/gu;
+const MENTION_MAX = 33;
+/** Coupe un morceau de texte (sans lien) autour de ses mentions. */
+function mentions(t: string, out: Morceau[]): void {
+  let i = 0;
+  for (const m of t.matchAll(MENTION)) {
+    const brut = m[0].replace(/[_-]+$/u, "");
+    if ([...brut].length > MENTION_MAX) continue;
+    if (m.index > i) out.push({ lien: false, t: t.slice(i, m.index) });
+    out.push({ lien: false, t: brut, mention: true });
+    i = m.index + brut.length;
+  }
+  if (i < t.length) out.push({ lien: false, t: t.slice(i) });
+}
+
+function decouper(texte: string): Morceau[] {
+  const out: Morceau[] = [];
   const re = /https?:\/\/[^\s<>"]+/g;
   let i = 0;
   for (const m of texte.matchAll(re)) {
@@ -741,7 +816,7 @@ function decouper(texte: string): { lien: boolean; t: string }[] {
     let k = u.length;
     while (k > 0 && PONCTUATION_FINALE.includes(u[k - 1]!)) k--;
     u = u.slice(0, k);
-    if (m.index! > i) out.push({ lien: false, t: texte.slice(i, m.index) });
+    if (m.index! > i) mentions(texte.slice(i, m.index), out);
     let valide = false;
     try {
       const p = new URL(u);
@@ -754,7 +829,7 @@ function decouper(texte: string): { lien: boolean; t: string }[] {
     out.push({ lien: valide, t: valide && /^https?:\/\/[^/?#]*[^\x00-\x7f]/i.test(u) ? new URL(u).href : u });
     i = m.index! + u.length;
   }
-  if (i < texte.length) out.push({ lien: false, t: texte.slice(i) });
+  if (i < texte.length) mentions(texte.slice(i), out);
   return out.filter((x) => x.t !== "");
 }
 

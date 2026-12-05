@@ -26,4 +26,10 @@ describe("son de nouveau message (v3 §14.4)", () => {
     expect(doitSonner({ ...base, silence: h1 })).toBe(false);
     expect(doitSonner({ ...base, silence: h1, maintenant: h1 })).toBe(true);
   });
+  it("mention @pseudo (décision n° 25) : sonne même en silencieux, jamais si le message se voit, 2 s au plus", () => {
+    expect(doitSonner({ ...base, silence: SILENCE_TOUJOURS, mention: true })).toBe(true);
+    expect(doitSonner({ ...base, silence: finSilence(8, base.maintenant), mention: true })).toBe(true);
+    expect(doitSonner({ ...base, silence: SILENCE_TOUJOURS, mention: true, visible: true, enBas: true })).toBe(false);
+    expect(doitSonner({ ...base, silence: SILENCE_TOUJOURS, mention: true, dernier: base.maintenant - 1000 })).toBe(false);
+  });
 });
