@@ -22,7 +22,7 @@
   // (ajout de passkey standard, aucun transfert de clé). Téléphone et tablette : inchangé.
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
-  import { abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
+  import { groupeAVerifier, abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
   import { apresConnexion, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
   import { getLang, t } from "../../i18n/i18n.svelte";
@@ -62,11 +62,19 @@
   let pret = $state(false);
   /** Clic avant la fin de la préparation (preuve anti-robot, inscription/debut) : « Vérification en cours… ». */
   let attentePreuve = $state(false);
+  /**
+   * Limite des comptes créés depuis cette connexion (campagne d'essais du 6 décembre, COMPTE-13) :
+   * le formulaire, qui ne pourrait pas aboutir, laisse la place au bandeau seul (avec l'heure) ;
+   * la préparation, réessayée toutes les 15 s, le rend dès que la limite est passée.
+   */
+  let limite = $state(false);
   /** Clé copiée ou téléchargée (CleRecup) : gardé ici, « Revoir la clé » ne le perd pas. */
   let cleSauvee = $state(false);
   let texte = $state("");
   let orpheline = $state(false);
   let pseudoCree = $state("");
+  /** Groupe à retaper, tiré une fois par clé (COMPTE-19). */
+  const groupe = $derived(texte ? groupeAVerifier() : undefined);
   let elPseudo: HTMLInputElement | undefined = $state();
 
   // Cérémonie chargée d'avance, rechargée sans bruit avant son échéance (5 min au serveur).
@@ -78,6 +86,8 @@
     try {
       await preparerInscription(await obtenirPreuve());
       pret = true;
+      if (limite) bandeau = "";
+      limite = false;
       if (attentePreuve) {
         attentePreuve = false;
         announce(t("account.robot.ready"));
@@ -86,6 +96,7 @@
     } catch (e) {
       attentePreuve = false;
       bandeau = erreur(e, "inscription").texte;
+      limite = codeDe(e) === "limit" || codeDe(e) === "limite";
     } finally {
       enPreparation = false;
     }
@@ -277,6 +288,10 @@
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
   {:else if etape === "saisie" && account.etat === "ouvert"}
     <DejaConnecte but="inscription" />
+  {:else if etape === "saisie" && limite}
+    <ul class="autres" data-inscription-limite>
+      <li><a class="autre" href={href(versConnexion)} onclick={(e) => followLink(e, versConnexion)} data-have><User size={18} strokeWidth={2} aria-hidden="true" />{t("account.signup.have")}</a></li>
+    </ul>
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
@@ -302,9 +317,9 @@
       <Button variant="ghost" onpress={() => void (etape = "cle")}>{t("account.second.skip")}</Button>
     </div>
   {:else if etape === "cle"}
-    <CleRecup {texte} avertissement={t("account.key.notyet")} bind:sauvee={cleSauvee} onnotee={() => void (etape = "verif")} />
+    <CleRecup {texte} pseudo={pseudoCree || pseudo} avertissement={t("account.key.notyet")} bind:sauvee={cleSauvee} onnotee={() => void (etape = "verif")} />
   {:else if etape === "verif"}
-    <VerifCle {texte} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
+    <VerifCle {texte} {groupe} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
   {:else if etape === "echec"}
     {#if orpheline}<p class="note" data-orpheline>{t("account.signup.orphan", { pseudo: pseudoCree })}</p>{/if}
     <div class="actions"><Button onpress={recommencer}>{t("account.restart")}</Button></div>

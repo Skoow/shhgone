@@ -174,10 +174,13 @@ describe("inscription par passkey", () => {
     await presser("Terminer");
     expect(erreurDe(LG)).toBe("Ce groupe ne correspond pas. Revoyez la clé.");
     expect(C.terminerInscription).not.toHaveBeenCalled();
+    // COMPTE-19 (6 décembre) : après « Revoir la clé », le même groupe est redemandé.
+    C.groupeAVerifier.mockReturnValue(5);
     await presser("Revoir la clé");
     expect(texte()).toContain("Votre clé de récupération");
     expect(bouton("Je l'ai notée").getAttribute("aria-disabled")).toBeNull(); // déjà téléchargée : reste active
     await presser("Je l'ai notée");
+    expect(texte()).toContain("Tapez le groupe n° 2");
     saisir(LG, "cd34");
     await presser("Terminer");
     expect(C.terminerInscription).toHaveBeenCalledWith(); // session toujours gardée (D42-65)
@@ -248,10 +251,19 @@ describe("inscription par passkey", () => {
     }
   });
 
+  // COMPTE-13 (6 décembre) : limite des comptes de la connexion, bandeau seul, sans formulaire.
+  it("limite de comptes atteinte : bandeau avec l'heure, plus de formulaire ni de bouton", async () => {
+    C.preparerInscription.mockRejectedValue(new CompteError(429, "limit", { retryAfterS: 3600 }));
+    await monter(Inscription);
+    expect(texte()).toContain("Trop de comptes créés depuis cette connexion");
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.querySelector("[data-inscription-limite] a[data-have]")).toBeTruthy();
+  });
+
   it("navigateur sans passkeys : message de la conception §9, aucune cérémonie", async () => {
     C.passkeysDisponibles.mockReturnValue(false);
     await monter(Inscription);
-    expect(texte()).toContain("Ce navigateur ne gère pas les passkeys. Tout Shhgone marche sans compte");
+    expect(texte()).toContain("Ce navigateur ne gère pas les passkeys. Les partages marchent sans compte");
     expect(C.preparerInscription).not.toHaveBeenCalled();
   });
 });

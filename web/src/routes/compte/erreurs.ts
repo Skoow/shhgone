@@ -37,9 +37,22 @@ export function codeDe(e: unknown): string {
 /** La personne a fermé la feuille de passkey : rien à dire. */
 export const annulee = (e: unknown): boolean => codeDe(e) === "annule";
 
-export function erreur(e: unknown, moment: Moment): Erreur {
+/** Caractères d'une clé de récupération (moteur : RECUP_TEXTE_LEN, sans blancs ni tirets). */
+const CLE_LEN = 27;
+
+/**
+ * `saisie` : la clé tapée, pour dire « vide » ou « il manque n caractères » plutôt que « mal
+ * recopiée » (campagne d'essais du 6 décembre, COMPTE-18) ; même comptage que le moteur
+ * (blancs et tirets retirés). Rien de la saisie n'est gardé ni affiché.
+ */
+export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
   const code = codeDe(e);
   const x = e as { retryAfterS?: number };
+  if (code === "cle_recup_longueur" && saisie !== undefined) {
+    const n = [...saisie].filter((c) => !/[\s\-‐-—−]/u.test(c)).length;
+    if (n === 0) return { champ: "cle", texte: t("account.err.cle.vide") };
+    if (n < CLE_LEN) return { champ: "cle", texte: t("account.err.cle.manque", { n: CLE_LEN - n }) };
+  }
   const mapped = CHAMP_CODE[code];
   if (mapped) return { champ: mapped[0], texte: t(mapped[1]) };
   switch (code) {

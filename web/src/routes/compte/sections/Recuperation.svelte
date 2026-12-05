@@ -8,7 +8,7 @@
   // l'appareil (verifierCle : l'enveloppe du compte ouverte par elle), jamais envoyée ; rappel dû :
   // bandeau, et « Vous ne l'avez plus ? » mène à « Créer une nouvelle clé ».
   import { tick } from "svelte";
-  import { account, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, verifierCle } from "../../../account/session.svelte";
+  import { account, groupeAVerifier, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, verifierCle } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -43,7 +43,7 @@
         announce(t("account.recovery.check.ok"));
       } else errSaisie = t("account.recovery.check.ko");
     } catch (e) {
-      const x = erreur(e, "parametres");
+      const x = erreur(e, "parametres", saisie);
       if (x.champ === "cle") errSaisie = x.texte;
       else global = x.texte;
     } finally {
@@ -55,6 +55,8 @@
     }
   }
   let texte = $state("");
+  /** Groupe à retaper, tiré une fois par clé (COMPTE-19). */
+  const groupe = $derived(texte ? groupeAVerifier() : undefined);
   /** Clé copiée ou téléchargée (CleRecup) : « Revoir la clé » ne le perd pas. */
   let sauvee = $state(false);
   let global = $state("");
@@ -120,9 +122,9 @@
       </div>
     </form>
   {:else if vue === "cle"}
-    <CleRecup {texte} avertissement={t("account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
+    <CleRecup {texte} pseudo={account.profil?.pseudo} avertissement={t("account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
   {:else if vue === "verif"}
-    <VerifCle {texte} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
+    <VerifCle {texte} {groupe} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
   {:else}
     <p class="note">{t("account.reauth.needed")}</p>
     <div class="actions"><Button onpress={confirmer}>{t("account.reauth.go")}</Button></div>

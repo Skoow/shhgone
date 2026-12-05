@@ -42,6 +42,22 @@ export function groupeJuste(texte: string, k: number, saisie: string): boolean {
 }
 
 /** Contenu du fichier « Télécharger (.txt) » : la clé et ce qu'elle permet, rien d'autre (ni pseudo, ni adresse du site). */
-export function fichierTexte(texte: string, entete: string): string {
-  return `${entete}\n\n${texte}\n`;
+export function fichierTexte(texte: string, entete: string, lignes: readonly string[] = []): string {
+  return `${entete}\n${lignes.map((l) => l + "\n").join("")}\n${texte}\n`;
+}
+
+/**
+ * Nom du fichier de la clé (campagne d'essais du 6 décembre, COMPTE-8) : pseudo et jour, pour
+ * savoir quelle clé ouvre quel compte et laquelle est la plus récente. Le pseudo n'est fait que de
+ * A-Z a-z 0-9 - _ (D42-47) : rien à échapper ; autre chose (jamais attendu) est retiré.
+ */
+export function nomFichierCle(prefixe: string, pseudo: string, jour: string): string {
+  const p = pseudo.replace(/[^A-Za-z0-9_-]/g, "");
+  return `${prefixe}${p ? p + "-" : ""}${jour}.txt`;
+}
+
+/** Jour local « AAAA-MM-JJ ». */
+export function jourLocal(d: Date): string {
+  const z = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 }

@@ -3,15 +3,18 @@
   // au hasard parmi les 7 (4 caractères, 3 pour le dernier), comparé sur l'appareil, saisie
   // tolérante (minuscules, I/L/O). « Revoir la clé » revient à l'écran précédent. Monté seulement
   // avec __COMPTES__.
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { groupeAVerifier, groupeJuste } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import TextField from "../../ui/TextField.svelte";
 
-  type Props = { texte: string; bouton: string; onjuste: () => void | Promise<void>; onrevoir: () => void; erreur?: string };
-  let { texte, bouton, onjuste, onrevoir, erreur = "" }: Props = $props();
-  const k = groupeAVerifier();
+  // `groupe` : tiré par la page une fois par clé (campagne d'essais du 6 décembre, COMPTE-19) :
+  // « Revoir la clé » puis « Je l'ai notée » redemande le même groupe (sinon on relisait la clé à
+  // l'écran juste avant de taper un autre groupe).
+  type Props = { texte: string; bouton: string; onjuste: () => void | Promise<void>; onrevoir: () => void; erreur?: string; groupe?: number };
+  let { texte, bouton, onjuste, onrevoir, erreur = "", groupe }: Props = $props();
+  const k = untrack(() => groupe) ?? groupeAVerifier();
   let saisie = $state("");
   let err = $state("");
   let el: HTMLInputElement | undefined = $state();

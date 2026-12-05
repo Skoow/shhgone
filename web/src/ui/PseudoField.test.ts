@@ -59,10 +59,10 @@ describe("PseudoField", () => {
     const regles = [...document.querySelectorAll("[data-pseudo-regles] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim());
     // Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, majuscules et
     // minuscules avec les caractères spéciaux, puis l'information.
-    expect(regles[0]).toContain("Lettres sans accent et chiffres (A-Z, 0-9)");
+    expect(regles[0]).toContain("Seulement A-Z, a-z, 0-9, - et _");
     expect(regles[1]).toContain("De 2 à 24 caractères");
-    expect(regles[2]).toContain("Majuscules et minuscules ; - et _ seulement, entre deux lettres ou chiffres");
-    expect(regles[3]).toBe("Vu par les membres de vos salons. Corrections libres le jour de l'inscription et le lendemain, puis 3 changements sur 12 mois au plus.");
+    expect(regles[2]).toContain("- et _ seulement entre deux lettres ou chiffres");
+    expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. Vu par les membres de vos salons. Corrections libres le jour de l'inscription et le lendemain, puis 3 changements sur 12 mois au plus.");
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");
     // Les règles décrivent le champ.
     expect(input.getAttribute("aria-describedby")).toContain(document.querySelector("[data-pseudo-regles]")!.id);
@@ -79,8 +79,9 @@ describe("PseudoField", () => {
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ko", "ok", "ok"]);
     type(input, "Le-");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ko"]);
+    // COMPTE-12 : un caractère hors liste fait passer la règle 1 au rouge, pas celle des séparateurs.
     type(input, "Le!a");
-    expect([regle("lettres"), regle("speciaux")]).toEqual(["ok", "ko"]);
+    expect([regle("lettres"), regle("speciaux")]).toEqual(["ko", "ok"]);
     await settle(1000);
     expect(v).not.toHaveBeenCalled();
   });

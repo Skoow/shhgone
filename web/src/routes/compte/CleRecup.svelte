@@ -1,8 +1,8 @@
 <script lang="ts">
   // Clé de récupération montrée une fois (conception du compte par passkey §3.1, écran 3 ; §3.5,
   // nouvelle clé). Monté seulement avec __COMPTES__. Sept groupes en chasse fixe, « Copier »,
-  // « Télécharger (.txt) » (fichier fait sur l'appareil : la clé et une phrase, ni pseudo ni
-  // adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici. Demande du propriétaire
+  // « Télécharger (.txt) » (fichier fait sur l'appareil : la clé, une phrase, le pseudo et le jour
+  // depuis le 6 décembre, COMPTE-8 ; ni adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici. Demande du propriétaire
   // (25 novembre) : « Je l'ai notée » reste grisé (aria-disabled, focalisable) tant que ni
   // « Copier » ni « Télécharger » n'a servi ; cliqué quand même, une phrase courte dit pourquoi
   // (role=status, annoncée) et le focus va sur « Copier ». 28 novembre (essais) : troisième geste
@@ -12,6 +12,7 @@
   // prêt ») ; « Télécharger (.txt) » juste dessous ; mêmes fichier et contenu qu'avant.
   import { tick } from "svelte";
   import { fichierTexte } from "../../account/session.svelte";
+  import { jourLocal, nomFichierCle } from "../../account/recup";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
@@ -20,8 +21,10 @@
   import { clickDownload } from "../../viewers/save";
 
   /** `sauvee` : « Copier » ou « Télécharger » a servi (gardé par l'écran : « Revoir la clé » ne le perd pas). */
-  type Props = { texte: string; onnotee: () => void; avertissement?: string; sauvee?: boolean };
-  let { texte, onnotee, avertissement, sauvee = $bindable(false) }: Props = $props();
+  // `pseudo` (COMPTE-8, 6 décembre) : dans le fichier et dans son nom, avec le jour ; le pseudo
+  // n'est pas secret et le fichier ne quitte pas l'appareil.
+  type Props = { texte: string; onnotee: () => void; avertissement?: string; sauvee?: boolean; pseudo?: string };
+  let { texte, onnotee, avertissement, sauvee = $bindable(false), pseudo }: Props = $props();
 
   let rappel = $state(false);
   /** « Copié » montré 2 s sur le bouton après une copie réussie. */
@@ -54,9 +57,11 @@
   function telecharger() {
     sauvee = true;
     rappel = false;
-    const url = URL.createObjectURL(new Blob([fichierTexte(texte, t("account.key.file"))], { type: "text/plain;charset=utf-8" }));
+    const jour = jourLocal(new Date());
+    const lignes = [...(pseudo ? [t("account.key.file.compte", { pseudo })] : []), t("account.key.file.jour", { jour })];
+    const url = URL.createObjectURL(new Blob([fichierTexte(texte, t("account.key.file"), lignes)], { type: "text/plain;charset=utf-8" }));
     try {
-      clickDownload(url, "shhgone-cle-de-recuperation.txt");
+      clickDownload(url, nomFichierCle(t("account.key.file.prefixe"), pseudo ?? "", jour));
     } finally {
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     }

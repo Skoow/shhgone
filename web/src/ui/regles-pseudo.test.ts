@@ -33,13 +33,17 @@ describe("règles du pseudo", () => {
     expect(reglesPseudo("Léa")).toEqual({ lettres: false, speciaux: true, caracteres: false, longueur: true });
     expect(reglesPseudo("a".repeat(25))).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: false });
     expect(reglesPseudo("  Lea42 ")).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: true });
-    // Caractères spéciaux : - et _ seulement, entre deux lettres ou chiffres.
+    // COMPTE-12 (6 décembre) : un caractère hors de A-Z a-z 0-9 - _ fait passer la règle 1 au
+    // rouge ; la règle des séparateurs ne parle que de - et _ (au bord ou doublés).
     expect(reglesPseudo("Le_a-1")).toMatchObject({ lettres: true, speciaux: true });
-    expect(reglesPseudo("Le a")).toMatchObject({ lettres: true, speciaux: false });
-    expect(reglesPseudo("Lea!")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("Le a")).toMatchObject({ lettres: false, speciaux: true });
+    expect(reglesPseudo("Lea!")).toMatchObject({ lettres: false, speciaux: true });
+    expect(reglesPseudo("abc.def")).toMatchObject({ lettres: false, speciaux: true });
+    expect(reglesPseudo("<script>")).toMatchObject({ lettres: false, speciaux: true });
+    expect(reglesPseudo("ab😀")).toMatchObject({ lettres: false, speciaux: true });
     expect(reglesPseudo("_Lea")).toMatchObject({ lettres: true, speciaux: false });
     expect(reglesPseudo("Le--a")).toMatchObject({ lettres: true, speciaux: false });
-    expect(reglesPseudo("Léa_!")).toMatchObject({ lettres: false, speciaux: false });
+    expect(reglesPseudo("Léa_")).toMatchObject({ lettres: false, speciaux: false });
     expect(reglesPseudo("Lea٣")).toMatchObject({ lettres: false });
   });
 

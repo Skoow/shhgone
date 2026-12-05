@@ -160,7 +160,7 @@
       {autocomplete}
       autocapitalize="off"
       spellcheck="false"
-      maxlength={64}
+      maxlength={PSEUDO_MAX + 8}
       class={["input", { invalid: refus }]}
       aria-invalid={refus ? "true" : undefined}
       aria-describedby={describedBy}

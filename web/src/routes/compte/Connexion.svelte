@@ -146,7 +146,7 @@
       await ouvrirAvecCle(cle, preuve);
       await ouvert();
     } catch (e) {
-      const x = erreur(e, "cle");
+      const x = erreur(e, "cle", cle);
       if (x.champ === "cle") {
         errCle = x.texte;
         await tick();

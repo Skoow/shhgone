@@ -96,7 +96,8 @@ describe("dictionnaires", () => {
       "account.login.create": "Créer un compte",
       "account.fallback.body": `Cet appareil ne permet pas d'ouvrir vos données avec cette passkey. Entrez votre clé de récupération une fois${N}: cet appareil s'en souviendra.`,
       "account.err.cle": `Clé mal recopiée${N}: vérifiez chaque groupe.`,
-      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Tout Shhgone marche sans compte${N}; seule la création de salon en demande un.`,
+      // COMPTE-16 (6 décembre) : l'achat d'une offre aussi demande un compte ; une piste est donnée.
+      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Les partages marchent sans compte${N}; pour un salon ou une offre payante, ouvrez Shhgone dans un navigateur récent ou sur votre téléphone.`,
       "account.localKey": "Sur cet appareil, vos données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
       "account.recover.passkey.title": "Créez une passkey sur cet appareil",
       "account.recovered.banner": "Votre clé de récupération a servi. Si elle a pu être vue, créez-en une nouvelle\u202f: page Compte, section « Clé de récupération ».",

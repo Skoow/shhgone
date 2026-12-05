@@ -2,7 +2,7 @@
 // lecture par le moteur (vecteurs compte-v3.json, cle_recup), groupe de vérification.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { affichage, derivees, fichierTexte, groupeAVerifier, groupeJuste, lire, nouvelleCle } from "./recup";
+import { affichage, derivees, fichierTexte, groupeAVerifier, groupeJuste, jourLocal, lire, nomFichierCle, nouvelleCle } from "./recup";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
@@ -48,5 +48,10 @@ describe("clé de récupération", () => {
 
   it("fichier .txt : la clé et la phrase, rien d'autre", () => {
     expect(fichierTexte("XXXX-YYY", "Clé de récupération Shhgone.")).toBe("Clé de récupération Shhgone.\n\nXXXX-YYY\n");
+    // COMPTE-8 (6 décembre) : pseudo et jour dans le fichier et dans son nom.
+    expect(fichierTexte("XXXX-YYY", "Clé.", ["Compte : Lea", "Créée le 2026-12-06"])).toBe("Clé.\nCompte : Lea\nCréée le 2026-12-06\n\nXXXX-YYY\n");
+    expect(nomFichierCle("shhgone-cle-", "Lea_42", "2026-12-06")).toBe("shhgone-cle-Lea_42-2026-12-06.txt");
+    expect(nomFichierCle("shhgone-cle-", "../x", "2026-12-06")).toBe("shhgone-cle-x-2026-12-06.txt");
+    expect(jourLocal(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 });

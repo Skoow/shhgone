@@ -24,10 +24,11 @@ function graphemes(s: string): number {
 }
 
 /**
- * Règles montrées (2 décembre, D42-65 : liste découpée) : `lettres` (aucune lettre ni aucun
- * chiffre hors de A-Z a-z 0-9 : pas d'accent), `longueur`, `speciaux` (aucun autre caractère que
- * - et _, chacun entre deux lettres ou chiffres) ; `caracteres` : les deux à la fois (règle de
- * caractères du moteur).
+ * Règles montrées (2 décembre, D42-65 : liste découpée ; réécrites le 6 décembre, campagne
+ * d'essais, COMPTE-12 : la règle fautive passe au rouge) : `lettres` (seulement A-Z a-z 0-9 - _ :
+ * tout autre caractère, espace, accent, ponctuation ou émoji, la fait passer au rouge), `longueur`,
+ * `speciaux` (- et _ seulement entre deux autres caractères : ni au bord, ni doublés) ;
+ * `caracteres` : les deux à la fois (règle de caractères du moteur).
  */
 export type Regles = { lettres: boolean; speciaux: boolean; caracteres: boolean; longueur: boolean };
 
@@ -52,7 +53,7 @@ export function raisonPseudo(v: string): RaisonPseudo | null {
 export function reglesPseudo(v: string): Regles {
   const p = nettoyer(v);
   const n = graphemes(p);
-  const lettres = p !== "" && !/[^\P{L}A-Za-z]|[^\P{N}0-9]|\p{M}/u.test(p);
-  const speciaux = p !== "" && /^[\p{L}\p{N}\p{M}]+(?:[-_][\p{L}\p{N}\p{M}]+)*$/u.test(p);
+  const lettres = p !== "" && /^[A-Za-z0-9_-]+$/.test(p);
+  const speciaux = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
   return { lettres, speciaux, caracteres: lettres && speciaux, longueur: n >= PSEUDO_MIN && n <= PSEUDO_MAX };
 }
