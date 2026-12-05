@@ -143,7 +143,7 @@ export type EtatPaiement = {
   /** Dernier jour du pass (AAAA-MM-JJ, UTC), exclu. */
   fin: string | null;
   droits: string[];
-  /** D42-85 : jetons (100 Mo chacun) encore à obtenir du serveur dans la période en cours (pass payé seulement). */
+  /** D42-97 : jetons (10 Mo chacun) encore à obtenir du serveur dans la période en cours (pass payé seulement). */
   jetonsRestants?: number;
   /** D42-81 : jour (AAAA-MM-JJ, UTC) où cette réserve est remise à neuf (au plus `fin`). */
   recharge?: string;

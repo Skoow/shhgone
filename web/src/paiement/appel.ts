@@ -1,16 +1,18 @@
 // Appels des salons réservés aux offres Plus et Pro (conception des appels §5.1) : ce que le portefeuille de cet appareil en sait. Le serveur ouvre
-// les appels d'un salon, pour tous ses membres et jusqu'à sa fin, contre un jeton anonyme
-// (Privacy Pass, jetons.ts) : jamais le pass, jamais un compte. Utilisé par salon/appel-offre.ts.
+// les appels payants d'un siège, jusqu'à la fin du salon, contre un lot de JETONS_ACCES jetons
+// anonymes (D42-97 : 10 jetons de 10 Mo, Privacy Pass, jetons.ts) : jamais le pass, jamais un
+// compte. Le même lot renouvelle un salon. Utilisé par salon/appel-offre.ts et salon.svelte.ts.
 //
 // - `offresAppel` : formules dont un pass payé est gardé sur CET appareil, lues sur l'appareil
 //   seulement (aucune requête : entrer dans un salon ne date pas le pass pour le serveur). Sert
 //   à l'écran (« Réservé aux offres Plus et Pro » sans pass).
-// - `jetonAppel` : un jeton, demandé seulement quand le serveur a répondu que les appels sont
-//   fermés (402) ; d'abord un jeton gardé, sinon un lot obtenu tout de suite (écart résiduel S16
-//   de la conception du paiement §7, écrit) ; puis réapprovisionnement à une heure tirée au hasard.
+// - `jetonAppel` : un lot de JETONS_ACCES jetons, demandé seulement quand le serveur a répondu
+//   que les appels sont fermés (402) ; d'abord les jetons gardés, le reste obtenu tout de suite
+//   (écart résiduel S16 de la conception du paiement §7, écrit) ; puis réapprovisionnement à une
+//   heure tirée au hasard. `rendre` les remet au portefeuille quand le serveur les a refusés.
 // Apps (D42-20) : mêmes règles, rien de propre au navigateur.
 import type { OffrePayante } from "./api";
-import { planifierReapprovisionnement, prendreJeton } from "./jetons";
+import { JETONS_ACCES, planifierReapprovisionnement, prendreJetons, type LotJetons } from "./jetons";
 import { idbDuNavigateur, lireEtatGarde, lirePasses } from "./pass";
 import { dateParis } from "../jour-paris";
 
@@ -31,14 +33,14 @@ export async function offresAppel(idb: IDBFactory | null = idbDuNavigateur(), ma
   return (["plus", "pro"] as const).filter((o) => out.has(o));
 }
 
-/** Un jeton anonyme d'une formule qui comprend les appels, retiré du portefeuille ; null sans pass ni jeton. */
-export async function jetonAppel(idb: IDBFactory | null = idbDuNavigateur()): Promise<string | null> {
+/** Un lot de JETONS_ACCES jetons anonymes d'une formule qui comprend les appels, retiré du portefeuille ; null sans pass ni jetons. */
+export async function jetonAppel(idb: IDBFactory | null = idbDuNavigateur()): Promise<LotJetons | null> {
   if (idb === null) return null;
   for (const o of await offresAppel(idb)) {
     try {
-      const j = await prendreJeton(idb, o);
+      const lot = await prendreJetons(idb, o, JETONS_ACCES);
       planifierReapprovisionnement(idb, o);
-      return j;
+      return lot;
     } catch {
       // aucune réserve pour cette formule (révoqué, épuisé, clé refusée) : la suivante
     }

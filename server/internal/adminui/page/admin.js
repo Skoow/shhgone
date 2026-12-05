@@ -197,7 +197,7 @@ function appels(e) {
   vider(d);
   if (e.salon) fait(d, 'Salons où l\'on peut appeler en ce moment', nombre.format(e.salon.salons_appels_ouverts));
   fait(d, 'Appels gratuits lancés, depuis le démarrage', nombre.format(u.appels_gratuits ?? 0));
-  fait(d, 'Droits d\'appel payants pris (un jeton), depuis le démarrage', nombre.format(u.appels_ouverts));
+  fait(d, 'Droits d\'appel payants pris (10 jetons de 10 Mo), depuis le démarrage', nombre.format(u.appels_ouverts));
   fait(d, 'Identifiants du relais donnés, depuis le démarrage', nombre.format(u.identifiants_turn));
 }
 

@@ -169,35 +169,36 @@ func TestOffrirDureeInvalide(t *testing.T) {
 }
 
 // TestOffertReservePro (D42-92) : un accès offert a exactement la réserve d'un pass Pro payé :
-// 3 072 jetons (300 Go) par période de 30 jours, recharge normale, sans report.
+// 30 720 jetons de 10 Mio (300 Go, D42-97) par période de 30 jours, recharge normale, sans report.
 func TestOffertReservePro(t *testing.T) {
 	b := nouveauBanc(t)
 	p, a, _ := b.s.Offrir(JoursOffertAn, "")
-	if a.Jetons != 3072 {
+	if a.Jetons != 30720 {
 		t.Fatal("jetons annoncés", a.Jetons)
 	}
 	n, o, err := b.s.Prendre(p, 50000)
-	if err != nil || n != 3072 || o != Pro {
+	if err != nil || n != 30720 || o != Pro {
 		t.Fatal(n, o, err)
 	}
 	if n, _, _ := b.s.Prendre(p, 1); n != 0 {
 		t.Fatal("réserve vide attendue", n)
 	}
 	b.now = b.now.Add(30 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(p, 50000); n != 3072 {
+	if n, _, _ := b.s.Prendre(p, 50000); n != 30720 {
 		t.Fatal("recharge", n)
 	}
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
-	if n, _, _ := b.s.Prendre(passN(7), 50000); n != 3072 {
+	if n, _, _ := b.s.Prendre(passN(7), 50000); n != 30720 {
 		t.Fatal("Pro payé", n)
 	}
 }
 
-// TestOffertAncienneReserve (D42-92) : un accès offert créé avant, qui garde 10 240 jetons dans sa
-// période, est ramené à 3 072 à l'ouverture de la base ; un accès qui en a moins n'est pas touché.
+// TestOffertAncienneReserve (D42-92) : un accès offert qui garde plus que la réserve Pro dans sa
+// période est ramené à 30 720 (D42-97) à l'ouverture de la base ; un accès qui en a moins n'est
+// pas touché.
 func TestOffertAncienneReserve(t *testing.T) {
 	chemin := filepath.Join(t.TempDir(), "paiements.db")
 	db, err := OuvrirBase(chemin)
@@ -206,7 +207,7 @@ func TestOffertAncienneReserve(t *testing.T) {
 	}
 	q1, q2 := make([]byte, 32), make([]byte, 32)
 	q2[0] = 1
-	if _, err := db.Exec(`INSERT INTO passes VALUES(?,2,0,86400,10240,0,0,0,0,1)`, q1); err != nil {
+	if _, err := db.Exec(`INSERT INTO passes VALUES(?,2,0,86400,102400,0,0,0,0,1)`, q1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO passes VALUES(?,2,0,86400,1000,0,0,0,0,1)`, q2); err != nil {
@@ -221,18 +222,20 @@ func TestOffertAncienneReserve(t *testing.T) {
 	var a, c int
 	db.QueryRow(`SELECT jetons FROM passes WHERE q=?`, q1).Scan(&a)
 	db.QueryRow(`SELECT jetons FROM passes WHERE q=?`, q2).Scan(&c)
-	if a != 3072 || c != 1000 {
+	if a != 30720 || c != 1000 {
 		t.Fatal(a, c)
 	}
 }
 
-// TestOffertEmissionsDuJour (D42-92) : un accès offert reçoit au plus 640 jetons par jour, comme
-// un pass Pro payé, signés par la même clé Pro du jour (rien ne les distingue à la dépense).
+// TestOffertEmissionsDuJour (D42-92) : un accès offert reçoit au plus 3 072 jetons par jour
+// (D42-97, D42-103), comme un pass Pro payé, signés par la même clé Pro du jour (rien ne les distingue à la
+// dépense). Une demande signée pour de vrai, puis le reste du jour décompté sans signature
+// (prendreDuJour, le même décompte qu'Emettre).
 func TestOffertEmissionsDuJour(t *testing.T) {
 	b, j := bancJetons(t)
 	p, _, _ := b.s.Offrir(JoursOffertMois, "")
 	spki := clePour(t, j, Pro, 0)
-	for lot := 0; lot < EmisParJour(Pro)/32; lot++ {
+	for lot := 0; lot < 1; lot++ {
 		reqs := make([][]byte, 32)
 		var fins []func([]byte) []byte
 		for i := range reqs {
@@ -250,9 +253,12 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 			}
 		}
 	}
+	if n, err := b.s.prendreDuJour(p, EmisParJour(Pro)-32); err != nil || n != EmisParJour(Pro)-32 {
+		t.Fatal("reste du jour", n, err)
+	}
 	req, _ := client(t, spki, "shhgone.test")
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrPasDeJetons) {
-		t.Fatal("641e jeton du jour émis :", err)
+		t.Fatal("3 073e jeton du jour émis :", err)
 	}
 	b.now = b.now.Add(24 * time.Hour)
 	spki = clePour(t, j, Pro, 0)
@@ -260,7 +266,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); err != nil {
 		t.Fatal("lendemain :", err)
 	}
-	if EmisParJour(Pro) != 640 || EmisParJour(Plus) != 320 {
+	if EmisParJour(Pro) != 3072 || EmisParJour(Plus) != 1536 {
 		t.Fatal("bornes")
 	}
 }

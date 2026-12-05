@@ -120,7 +120,7 @@
       }
     };
   }
-  /** D42-85 : jetons (100 Mo) du partage d'après les fichiers de la liste, au moins 1. */
+  /** D42-97 : jetons (10 Mo) du partage d'après les fichiers de la liste, au moins 1. */
   function goDeLaListe(): number {
     try {
       return jetonsPour(segmentsNeeded(lastList.map((x) => x.data.size)));
@@ -128,7 +128,7 @@
       return 1;
     }
   }
-  // D42-85 : jetons d'un paiement (1 jeton = 100 Mo envoyés), pris ensemble ; GoManquants si la
+  // D42-97 : jetons d'un paiement (1 jeton = 10 Mo envoyés, 100 au plus), pris ensemble ; GoManquants si la
   // réserve du mois ne suffit pas (message « Il vous reste … Go »).
   function jetonsDe(f: Formule): ((n: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>) | undefined {
     if (f === "free") return undefined;

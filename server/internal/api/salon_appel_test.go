@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // ---- Appels du salon : identifiants temporaires du relais (conception des appels) ; gratuits
@@ -56,6 +57,29 @@ func (e *env) appel(hdr map[string]string, body string) *httpResp {
 // avecJeton : en-têtes d'une demande d'identifiants qui présente un jeton anonyme.
 func avecJeton(membre, jeton string) map[string]string {
 	return map[string]string{"X-Shh-Membre": membre, "Authorization": "PrivateToken token=" + jeton}
+}
+
+// corpsAcces : corps d'une demande d'identifiants payante (D42-97) : les jetons d'un lot après le
+// premier (celui de l'en-tête).
+func corpsAcces(lot []string) string {
+	b, _ := json.Marshal(map[string][]string{"jetons": lot[1:]})
+	return string(b)
+}
+
+// appelPaye : demande d'identifiants avec un lot de paiement.JetonsAcces jetons (D42-97).
+func (e *env) appelPaye(membre string, lot []string) *httpResp {
+	return e.appel(avecJeton(membre, lot[0]), corpsAcces(lot))
+}
+
+// lotsAcces : n lots de paiement.JetonsAcces jetons du pass.
+func (e envPaiement) lotsAcces(t *testing.T, pass, offre string, n int) [][]string {
+	t.Helper()
+	j := e.jetonsEnLots(t, pass, offre, n*paiement.JetonsAcces)
+	out := make([][]string, n)
+	for i := range out {
+		out[i] = j[i*paiement.JetonsAcces : (i+1)*paiement.JetonsAcces]
+	}
+	return out
 }
 
 const corpsPro = `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`
@@ -116,9 +140,9 @@ func TestAppelReserveAuxOffres(t *testing.T) {
 // dépensé.
 func TestAppelOuvertParUnJeton(t *testing.T) {
 	e, k, tok := appelEnv(t)
-	jetons := e.jetonsPour(t, e.passPaye(t, 1, corpsCommande), "plus", 3)
+	jetons := e.lotsAcces(t, e.passPaye(t, 1, corpsCommande), "plus", 2)
 
-	w := e.do(req{method: "POST", path: "/api/rooms/call", hdr: avecJeton(tok, jetons[0]), body: []byte(`{}`)})
+	w := e.do(req{method: "POST", path: "/api/rooms/call", hdr: avecJeton(tok, jetons[0][0]), body: []byte(corpsAcces(jetons[0]))})
 	expect(t, w, 200, "")
 	if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
 		t.Fatalf("Cache-Control : %q", cc)
@@ -145,7 +169,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	if !reflect.DeepEqual(r["urls"], []any{urlsTurn[0], urlsTurn[1]}) {
 		t.Fatalf("urls : %v", r["urls"])
 	}
-	if b := w.Body.String(); strings.Contains(b, tok) || strings.Contains(b, jetons[0]) {
+	if b := w.Body.String(); strings.Contains(b, tok) || strings.Contains(b, jetons[0][0]) || strings.Contains(b, jetons[0][1]) {
 		t.Fatal("le jeton de membre ou le jeton anonyme est dans la réponse")
 	}
 
@@ -178,7 +202,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 		t.Fatalf("payant en gratuit : %v", r)
 	}
 	// Jeton présenté par un siège qui a déjà le droit : pas lu, pas dépensé (il sert ailleurs).
-	if r := e.appel(avecJeton(tok, jetons[1]), `{}`); r.code != 200 {
+	if r := e.appelPaye(tok, jetons[1]); r.code != 200 {
 		t.Fatalf("jeton en trop : %d %q", r.code, r.body)
 	}
 	// Plus tard : le temps restant diminue avec l'horloge, jamais au-delà de la fin du salon.
@@ -192,13 +216,13 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	k2 := newKeys()
 	e.creerSalon(t, k2, 3)
 	tok2 := entrerAppel(t, e.env, k2)
-	if r := e.appel(avecJeton(tok2, jetons[0]), `{}`); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
+	if r := e.appelPaye(tok2, jetons[0]); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
 		t.Fatalf("jeton dépensé : %d %q", r.code, r.body)
 	}
 	if r := e.appel(map[string]string{"X-Shh-Membre": tok2}, `{}`); r.code != 402 {
 		t.Fatalf("toujours fermés : %d %q", r.code, r.body)
 	}
-	if r := e.appel(avecJeton(tok2, jetons[1]), `{}`); r.code != 200 {
+	if r := e.appelPaye(tok2, jetons[1]); r.code != 200 {
 		t.Fatalf("jeton non dépensé : %d %q", r.code, r.body)
 	}
 	// Tableau de bord : deux droits payants, un appel gratuit, sept identifiants délivrés.
@@ -216,8 +240,8 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 // Pro ouvre aussi les appels (les deux offres comprennent l'audio et la vidéo).
 func TestAppelOuvertParPro(t *testing.T) {
 	e, _, tok := appelEnv(t)
-	j := e.jetonsPour(t, e.passPaye(t, 2, corpsPro), "pro", 1)
-	if r := e.appel(avecJeton(tok, j[0]), `{}`); r.code != 200 {
+	j := e.lotsAcces(t, e.passPaye(t, 2, corpsPro), "pro", 1)
+	if r := e.appelPaye(tok, j[0]); r.code != 200 {
 		t.Fatalf("Pro : %d %q", r.code, r.body)
 	}
 }
@@ -226,7 +250,8 @@ func TestAppelOuvertParPro(t *testing.T) {
 // inconnu, limite) n'est pas dépensé.
 func TestAppelJetonRefuse(t *testing.T) {
 	e, k, tok := appelEnv(t)
-	jetons := e.jetonsPour(t, e.passPaye(t, 3, corpsCommande), "plus", 1)
+	lot := e.lotsAcces(t, e.passPaye(t, 3, corpsCommande), "plus", 1)[0]
+	jetons := lot
 	for _, h := range []string{"PrivateToken token=abc", "PrivateToken " + jetons[0], "Bearer x", "PrivateToken token=" + enc.EncodeToString(rnd(354))} {
 		if r := e.appel(map[string]string{"X-Shh-Membre": tok, "Authorization": h}, `{}`); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
 			t.Fatalf("%s : %d %q", h, r.code, r.body)
@@ -236,7 +261,7 @@ func TestAppelJetonRefuse(t *testing.T) {
 		t.Fatalf("rien d'ouvert : %d %q", r.code, r.body)
 	}
 	// Membre inconnu : 404 avant toute dépense.
-	if r := e.appel(avecJeton(enc.EncodeToString(rnd(32)), jetons[0]), `{}`); r.code != 404 {
+	if r := e.appelPaye(enc.EncodeToString(rnd(32)), lot); r.code != 404 {
 		t.Fatalf("membre inconnu : %d %q", r.code, r.body)
 	}
 	// Corps faux : 400 avant toute dépense.
@@ -248,11 +273,33 @@ func TestAppelJetonRefuse(t *testing.T) {
 	for i := 0; i < limits.AppelsParHeure; i++ {
 		e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`)
 	}
-	if r := e.appel(avecJeton(autre, jetons[0]), `{}`); r.code != 429 {
+	if r := e.appelPaye(autre, lot); r.code != 429 {
 		t.Fatalf("limite : %d %q", r.code, r.body)
 	}
-	// Le jeton n'a jamais été dépensé : il ouvre encore les appels.
-	if r := e.appel(avecJeton(tok, jetons[0]), `{}`); r.code != 200 {
+	// D42-97 : un seul jeton (site d'avant D42-97 en cache), ou un lot incomplet : 400 avant toute
+	// dépense. Un lot dont un jeton est en double, ou d'une autre offre : 400, tous rendus.
+	if r := e.appel(avecJeton(tok, lot[0]), `{}`); r.code != 400 {
+		t.Fatalf("un seul jeton : %d %q", r.code, r.body)
+	}
+	if r := e.appel(avecJeton(tok, lot[0]), corpsAcces(lot[:5])); r.code != 400 {
+		t.Fatalf("lot incomplet : %d %q", r.code, r.body)
+	}
+	double := append([]string{}, lot...)
+	double[9] = lot[1]
+	if r := e.appelPaye(tok, double); r.code != 400 {
+		t.Fatalf("jeton en double : %d %q", r.code, r.body)
+	}
+	pro := e.jetonsPour(t, e.passPaye(t, 5, corpsPro), "pro", 1)
+	mixte := append([]string{}, lot...)
+	mixte[9] = pro[0]
+	if r := e.appelPaye(tok, mixte); r.code != 400 {
+		t.Fatalf("lot de deux offres : %d %q", r.code, r.body)
+	}
+	if r := e.appel(map[string]string{"X-Shh-Membre": tok}, corpsAcces(lot)); r.code != 400 {
+		t.Fatalf("jetons sans en-tête : %d %q", r.code, r.body)
+	}
+	// Le lot n'a jamais été dépensé : il ouvre encore les appels.
+	if r := e.appelPaye(tok, lot); r.code != 200 {
 		t.Fatalf("jeton gardé : %d %q", r.code, r.body)
 	}
 }
@@ -280,9 +327,9 @@ func TestAppelRefus(t *testing.T) {
 // 20 demandes par heure et par membre, puis 429 ; un autre membre n'est pas touché.
 func TestAppelLimite(t *testing.T) {
 	e, k, tok := appelEnv(t)
-	j := e.jetonsPour(t, e.passPaye(t, 4, corpsCommande), "plus", 1)
+	j := e.lotsAcces(t, e.passPaye(t, 4, corpsCommande), "plus", 1)
 	h := map[string]string{"X-Shh-Membre": tok}
-	if r := e.appel(avecJeton(tok, j[0]), `{}`); r.code != 200 {
+	if r := e.appelPaye(tok, j[0]); r.code != 200 {
 		t.Fatalf("ouverture : %d %q", r.code, r.body)
 	}
 	for i := 1; i < limits.AppelsParHeure; i++ {
@@ -313,6 +360,7 @@ func TestAppelGratuit(t *testing.T) {
 		{map[string]string{"X-Shh-Membre": tok}, `{"gratuit":false}`},
 		{map[string]string{"X-Shh-Membre": tok}, `{"gratuit":1}`},
 		{avecJeton(tok, enc.EncodeToString(rnd(354))), `{"gratuit":true}`},
+		{map[string]string{"X-Shh-Membre": tok}, `{"gratuit":true,"jetons":[]}`},
 	} {
 		if r := e.appel(c.hdr, c.body); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
 			t.Fatalf("%s : %d %q", c.body, r.code, r.body)

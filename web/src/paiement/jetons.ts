@@ -13,7 +13,7 @@
 //   d'un partage (premier partage payant, ou après deux jours sans, ou réserve vidée avant l'heure
 //   tirée) → lot demandé tout de suite, émission et dépense à quelques secondes d'écart. Pas de
 //   réapprovisionnement au simple chargement de la page : un jeton vit deux jours au plus et
-//   chaque jeton jeté est un partage payé perdu (réserve de 30 par période pour Plus) ;
+//   chaque jeton jeté est autant de Go perdus (10 Mio par jeton, D42-97) ;
 // - l'état secret de chaque demande (nonce, facteur d'aveuglement) ne quitte jamais cette
 //   fonction et est mis à zéro ;
 // - aucun réseau ici (source-rules.test.ts) : tout passe par api.ts.
@@ -41,13 +41,19 @@ import {
   type EtatGarde,
 } from "./pass";
 
-/** Jetons demandés par requête de réapprovisionnement (au plus JETONS_MAX_LOT côté serveur). */
-export const JETONS_PAR_LOT = 3;
-/** Jetons au plus pris pour une dépense : un paiement d'envoi (share.JetonsParPaiement, D42-85 :
- *  10) ; le serveur en émet jusqu'à paiement.MaxRequetes (50) par demande. */
-export const JETONS_MAX_LOT = 10;
-/** Réserve visée : en dessous, un réapprovisionnement programmé demande un lot. */
-export const RESERVE_MIN = 1;
+/** Jetons demandés par requête de réapprovisionnement (au plus JETONS_MAX_LOT côté serveur).
+ *  D42-97 : 30 jetons de 10 Mo, autant d'octets que les 3 jetons de 100 Mo d'avant (3 appels ou
+ *  renouvellements de salon, JETONS_ACCES chacun). */
+export const JETONS_PAR_LOT = 30;
+/** Jetons au plus pris pour une dépense : un paiement d'envoi (share.JetonsParPaiement, D42-97 :
+ *  100, soit 1 Go) ; le serveur en émet jusqu'à paiement.MaxRequetes (100) par demande. */
+export const JETONS_MAX_LOT = 100;
+/** Jetons dépensés pour ouvrir les appels payants d'un siège ou renouveler un salon
+ *  (paiement.JetonsAcces du serveur, D42-97 : 10 jetons de 10 Mo, la valeur d'un jeton d'avant). */
+export const JETONS_ACCES = 10;
+/** Réserve visée : en dessous, un réapprovisionnement programmé demande un lot (D42-97 : de
+ *  quoi ouvrir un appel). */
+export const RESERVE_MIN = JETONS_ACCES;
 /** Âge à partir duquel un jeton gardé est « mûr » (dépensé en priorité, S16). */
 export const MUR_MS = 5 * 60_000;
 /** Délai du réapprovisionnement programmé, tiré au hasard dans [min, max). */
@@ -279,7 +285,7 @@ export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net 
 export type LotJetons = { jetons: string[]; rendre: () => Promise<void> };
 
 /** Go manquants (D42-81) : la réserve de la période ne suffit pas pour ce partage. Unités : jetons
- *  de 100 Mo (D42-85), affichés en Go (paiement/go.ts). `reste` : jetons
+ *  de 10 Mo (D42-97), affichés en Go (paiement/go.ts). `reste` : jetons
  *  encore disponibles (portefeuille et serveur, selon le dernier état lu) ; `besoin` : Go demandés ;
  *  `recharge` : prochaine remise à neuf avant la fin de l'offre (null : aucune ou inconnue). */
 export class GoManquants extends Error {
@@ -294,7 +300,7 @@ export class GoManquants extends Error {
 }
 
 /**
- * `k` jetons de la formule `offre` (1 jeton = 100 Mo envoyés, D42-85), retirés du portefeuille : d'abord
+ * `k` jetons de la formule `offre` (1 jeton = 10 Mo envoyés, D42-97), retirés du portefeuille : d'abord
  * les jetons mûrs, puis les plus près d'expirer ; le reste obtenu en une seule demande (au plus
  * JETONS_MAX_LOT). Échec : ceux déjà pris sont remis, erreur GoManquants (aucun pass, réserve du
  * mois ou du jour épuisée, révoqué) ou « cle_differente » (S17).

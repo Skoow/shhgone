@@ -68,7 +68,7 @@
     { k: t("offers.card.size"), v: formatBytes(x === "free" ? CONTENT_MAX : PAID[x].bytes, lang) },
     { k: t("offers.card.ttl"), v: x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }) },
   ];
-  /** Ligne-clé de la carte : « 100 Go par mois · 10 Go par partage · 3 jours » (D42-81 : Go par
+  /** Ligne-clé de la carte : « 150 Go par mois · 10 Go par partage · 3 jours » (D42-81 : Go par
    *  mois d'abord ; D42-90 : ouvertures les mêmes pour toutes, dites une fois au comparatif). */
   const key = (x: Tier) => {
     const [size, ttl] = details(x);

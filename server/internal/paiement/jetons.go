@@ -48,22 +48,23 @@ const (
 	maxRequetes = MaxRequetes
 )
 
-// MaxRequetes : jetons au plus par demande d'émission (§7) : 50 depuis D42-85 (10 avant ; 1 jeton
-// = 100 Mio : 5 Go par demande). Coût : 50 signatures RSA-2048 au plus par demande, pour un pass
-// valable (jetons_bench_test.go : 3,6 ms environ par jeton, transaction comprise : 180 ms par
-// demande pleine). Pro : 3 072 jetons par mois, 62 demandes, environ 11 s de calcul par pass et
-// par mois ; EmisParJour (640) borne un pass à environ 2,3 s par jour.
-const MaxRequetes = 50
+// MaxRequetes : jetons au plus par demande d'émission (§7) : 100 depuis D42-97 (50 avec D42-85,
+// 10 avant ; 1 jeton = 10 Mio : 1 Go par demande, comme les 10 jetons de 100 Mio d'avant D42-85).
+// Coût mesuré le 5 décembre 2026 (circl v1.6.5, un cœur) : 2,7 ms par signature RSA-2048
+// aveugle, 0,05 ms par vérification ; jetons_bench_test.go : environ 3,6 ms par jeton,
+// transaction comprise. Une demande pleine : environ 0,3 s de calcul, signé avant toute
+// transaction. Pro : 30 720 jetons par mois, 308 demandes, environ 1 min 50 s de calcul par pass
+// et par mois au plus ; EmisParJour (3 072) borne un pass à environ 11 s par jour. Un partage
+// Pro de 20 Go : 2 048 jetons, environ 7 s de calcul serveur réparties sur l'envoi.
+const MaxRequetes = 100
 
-// EmisParJour : jetons (100 Mio) émis au plus par pass et par jour (jour de Paris, jourDe) (borne de ce qui survit à
-// une révocation : 2 jours d'émission). D42-85 : Plus 320 (31,25 Gio), Pro 640 (62,5 Gio) : trois
-// partages de la plus grande taille par jour (3 × 103 et 3 × 205 jetons) ; la réserve de la
-// période (1 024 ou 3 072) reste la limite du mois.
+// EmisParJour : jetons (10 Mio, D42-97) émis au plus par pass et par jour de Paris (jourDe ; borne de ce qui
+// survit à une révocation : 2 jours d'émission). D42-103 (5 décembre) : un dixième de la réserve
+// du mois, Plus 1 536 (15 Gio), Pro 3 072 (30 Gio) ; un partage de la plus grande taille tient
+// dans un jour (Plus 1 024 jetons, Pro 2 048). La réserve de la période (15 360 ou 30 720) reste
+// la limite du mois.
 func EmisParJour(o Offre) int {
-	if o == Pro {
-		return 640
-	}
-	return 320
+	return reserve(o) / 10
 }
 
 // spkiPrefixe : début de la clé publique SPKI d'une clé RSA de 2 048 bits (exposant 65 537)

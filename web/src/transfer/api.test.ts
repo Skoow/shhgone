@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
-import { goDeJetons, jetonsPour, SEGS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
+import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { couvert, goDeJetons, jetonsPour, OCTETS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
   salt: "s".repeat(22),
@@ -328,13 +328,15 @@ describe("dayLeft (D42-37)", () => {
   });
 });
 
-describe("D42-85 : Go payés par tranches de 100 Mo envoyées", () => {
-  it("jetonsPour : 1 jeton par tranche de 25 segments commencée, au moins 1 ; Go affichés au dixième", () => {
-    expect(SEGS_PAR_JETON).toBe(25);
-    expect([0, 1, 25, 26, 50, 51, 538, 2560, 5120].map(jetonsPour)).toEqual([1, 1, 1, 2, 2, 3, 22, 103, 205]);
+describe("D42-97 : Go payés par tranches de 10 Mo envoyées", () => {
+  it("jetonsPour : segments × 4 Mo arrondis aux 10 Mo, au moins 1 ; couvert ; Go affichés au centième", () => {
+    expect(OCTETS_PAR_JETON).toBe(10 * 2 ** 20);
+    expect([0, 1, 2, 3, 5, 6, 25, 26, 520, 538, 2560, 5120].map(jetonsPour)).toEqual([1, 1, 1, 2, 2, 3, 10, 11, 208, 216, 1024, 2048]);
     for (const b of [-1, 1.5, Number.NaN]) expect(() => jetonsPour(b)).toThrow("taille_invalide");
-    // 1 024 jetons = 100 Go ; 22 jetons (2,1 Gio envoyés) : 2,1 Go ; 1 jeton : 0,1 Go, jamais 0.
-    expect([1024, 3072, 22, 1, 0, 2170].map(goDeJetons)).toEqual([100, 300, 2.1, 0.1, 0, 211.9]);
+    // share.Couvert : le segment n tient entier dans les jetons payés.
+    expect([couvert(1, 1), couvert(2, 1), couvert(2, 2), couvert(4, 2), couvert(5, 2), couvert(-1, 9), couvert(0, 0)]).toEqual([true, false, true, true, false, false, false]);
+    // 10 240 jetons = 100 Go ; 208 jetons (2,03 Gio envoyés) : 2,03 Go ; 1 jeton : 0,01 Go, jamais 0.
+    expect([10240, 30720, 15360, 208, 1, 0, 21700].map(goDeJetons)).toEqual([100, 300, 150, 2.03, 0.01, 0, 211.91]);
   });
 
   it("grow : corps {bucket} seul, jamais de jeton ; pay : jetons dans le corps (pas dans l'en-tête), total rendu ; mal formés refusés sans requête", async () => {
@@ -352,7 +354,7 @@ describe("D42-85 : Go payés par tranches de 100 Mo envoyées", () => {
     expect(await pay(c, "t", j)).toBe(3);
     expect(corps).toEqual([["/api/shares/grow", { bucket: 81921 }], ["/api/shares/pay", { jetons: j }]]);
     expect(entetes.some((h) => h.includes("PrivateToken"))).toBe(false);
-    for (const bad of [[], ["A".repeat(471)], ["A".repeat(471) + "="], Array(11).fill("A".repeat(472))]) {
+    for (const bad of [[], ["A".repeat(471)], ["A".repeat(471) + "="], Array(JETONS_PAR_PAIEMENT + 1).fill("A".repeat(472))]) {
       await expect(pay(c, "t", bad)).rejects.toThrow("jeton_invalide");
     }
     expect(f).toHaveBeenCalledTimes(2);

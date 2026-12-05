@@ -1,4 +1,4 @@
-// D42-81, D42-85 : jetons de 100 Mo envoyés (1 024 = 100 Go). k jetons
+// D42-81, D42-97 : jetons de 10 Mo envoyés (10 240 = 100 Go). k jetons
 // pris d'abord dans le portefeuille, le reste obtenu en une seule demande ; Go restants estimés
 // sur l'appareil (dernier état lu, sans nouvelle requête) ; refus détaillé (GoManquants).
 import { constants, createPrivateKey, privateDecrypt } from "node:crypto";

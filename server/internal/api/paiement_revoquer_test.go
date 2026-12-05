@@ -17,7 +17,7 @@ func TestPaiementRevoquer(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	c := e.p.vu[0].Commande
-	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 1500, Devise: "eur"}}
+	e.p.evs = []paiement.Evenement{{Sorte: paiement.Confirme, Commande: c, AvecCommande: true, Ref: "pi_1", Montant: 1000, Devise: "eur"}}
 	e.crediter(t, []byte(`{"id":"evt"}`))
 
 	for range 2 { // révoqué, puis déjà révoqué : même réponse

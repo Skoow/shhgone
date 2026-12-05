@@ -1,8 +1,9 @@
 // Appels réservés aux offres Plus et Pro : pass payé lu sur l'appareil seulement
-// (aucune requête), jeton anonyme pris du portefeuille.
+// (aucune requête), lot de jetons anonymes pris du portefeuille (D42-97 : 10).
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { jetonAppel, offresAppel } from "./appel";
+import { JETONS_ACCES } from "./jetons";
 import { garder, garderEtat, garderJeton, lireJetons, nouvelId, tirerPass, type PassGarde } from "./pass";
 
 const MAINTENANT = new Date("2026-11-24T10:00:00Z");
@@ -53,14 +54,20 @@ describe("offresAppel : lu sur l'appareil seulement", () => {
 });
 
 describe("jetonAppel", () => {
-  it("jeton gardé de la formule : retiré du portefeuille ; sans pass ou sans IndexedDB : null", async () => {
+  it("lot de JETONS_ACCES jetons gardés de la formule (D42-97 : 10) : retirés du portefeuille, rendre les remet ; sans pass ou sans IndexedDB : null", async () => {
     expect(await jetonAppel(fakeIndexedDB())).toBeNull();
     expect(await jetonAppel(null)).toBeNull();
     const idb = fakeIndexedDB();
     await pass(idb);
     const jour = new Date().toISOString().slice(0, 10);
-    await garderJeton(idb, { jeton: "J".repeat(472), offre: "plus", jour, obtenu: 0 });
-    expect(await jetonAppel(idb)).toBe("J".repeat(472));
-    expect(await lireJetons(idb)).toEqual([]);
+    const gardes = Array.from({ length: JETONS_ACCES + 1 }, (_, i) => String.fromCharCode(65 + i).repeat(472));
+    for (const jeton of gardes) await garderJeton(idb, { jeton, offre: "plus", jour, obtenu: 0 });
+    const lot = await jetonAppel(idb);
+    expect(JETONS_ACCES).toBe(10);
+    expect(lot?.jetons).toHaveLength(JETONS_ACCES);
+    expect(new Set(lot?.jetons).size).toBe(JETONS_ACCES);
+    expect(await lireJetons(idb)).toHaveLength(1);
+    await lot!.rendre();
+    expect(await lireJetons(idb)).toHaveLength(JETONS_ACCES + 1);
   });
 });

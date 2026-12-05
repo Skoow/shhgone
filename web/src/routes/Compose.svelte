@@ -73,12 +73,12 @@
      */
     onformule?: (f: Formule) => void;
     formules?: readonly Formule[];
-    /** D42-81, D42-85 : jetons (100 Mo) encore disponibles ce mois-ci par formule payante (estimés sur cet appareil). */
+    /** D42-81, D42-97 : jetons (10 Mo) encore disponibles ce mois-ci par formule payante (estimés sur cet appareil). */
     jetonsRestants?: Partial<Record<"plus" | "pro", { reste: number; recharge: string } | null>>;
   };
   let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [], jetonsRestants = {} }: Props = $props();
-  // « Ce partage utilisera {x} Go sur vos {n} Go restants » (formule payante choisie). D42-85 :
-  // x = jetons de 100 Mo des segments envoyés (le serveur fait payer ce qui est envoyé, plus le
+  // « Ce partage utilisera {x} Go sur vos {n} Go restants » (formule payante choisie). D42-97 :
+  // x = jetons de 10 Mo des segments envoyés (le serveur fait payer ce qui est envoyé, plus le
   // palier) ; x et n en jetons, affichés en Go par Options.
   const go = $derived.by(() => {
     const f = options.formule;

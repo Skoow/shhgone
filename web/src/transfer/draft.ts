@@ -13,7 +13,7 @@ import {
   HEADER,
   KDF_CREATE,
   SEG_CHUNKS,
-  SEGS_PAR_JETON,
+  couvert,
   TEXT_BYTES_MAX,
   TEXT_MAX,
   accessKeys,
@@ -135,9 +135,9 @@ export type DraftOpts = api.Net & {
    */
   jeton?: () => Promise<string>;
   /**
-   * D42-85 : `n` jetons de la formule (1 jeton = 1 tranche de 100 Mio envoyée, n ≤ 10), payés
-   * ensemble (api.pay) avant d'envoyer les segments de ces tranches ; `rendre` les remet si le
-   * serveur les a refusés. Sans lui, un partage payant ne dépasse pas 100 Mio (« aucun_jeton »).
+   * D42-85, D42-97 : `n` jetons de la formule (1 jeton = 1 tranche de 10 Mio envoyée, n ≤ 100),
+   * payés ensemble (api.pay) avant d'envoyer les segments de ces tranches ; `rendre` les remet si
+   * le serveur les a refusés. Sans lui, un partage payant ne dépasse pas 10 Mio (« aucun_jeton »).
    */
   jetons?: (n: number) => Promise<{ jetons: string[]; rendre: () => Promise<void> }>;
   keepMs?: number;
@@ -181,7 +181,7 @@ type Created = {
   sGestion: SGestion;
   token: string;
   bucket: number;
-  /** D42-85 : tranches de 100 Mio payées (partage payant : 1 dès la création ; 0 en gratuit). */
+  /** D42-85, D42-97 : tranches de 10 Mio payées (partage payant : 1 dès la création ; 0 en gratuit). */
   payes: number;
   /** Reprise en cours après un redémarrage du serveur (resumeDraft), commune à tous les appels. */
   resuming?: Promise<boolean>;
@@ -617,8 +617,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
             growChain = g.catch(() => undefined);
             await g;
           }
-          // D42-85 : partage payant, les tranches de 100 Mio de ce segment payées avant l'envoi.
-          if (palier !== 0 && n >= cr.payes * SEGS_PAR_JETON) await payerJusqua(cr, n, false, signal);
+          // D42-85, D42-97 : partage payant, les tranches de 10 Mio de ce segment payées avant l'envoi.
+          if (palier !== 0 && !couvert(n, cr.payes)) await payerJusqua(cr, n, false, signal);
           const data = await sealer.piece(j);
           // Le chiffrement ne s'interrompt pas : brouillon perdu ou élément retiré entre-temps →
           // on s'arrête ici, sans remettre l'élément en « envoi ».
@@ -682,18 +682,18 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   }
 
   /**
-   * D42-85 : paie les tranches de 100 Mio jusqu'au segment n compris (jetonsPour(n + 1)), par
-   * paiements de 10 jetons au plus, un paiement à la fois (et pas deux fois : un autre élément a
-   * pu payer pendant l'attente). `refuse` : le serveur vient de répondre 402 pour n, il a au plus
-   * ⌊n / 25⌋ tranches. Jetons refusés par le serveur (réponse HTTP) : rendus au portefeuille ;
+   * D42-85, D42-97 : paie les tranches de 10 Mio jusqu'au segment n compris (jetonsPour(n + 1)),
+   * par paiements de 100 jetons au plus (api.JETONS_PAR_PAIEMENT), un paiement à la fois (et pas
+   * deux fois : un autre élément a pu payer pendant l'attente). `refuse` : le serveur vient de
+   * répondre 402 pour n, il a au plus jetonsPour(n + 1) − 1 tranches. Jetons refusés par le serveur (réponse HTTP) : rendus au portefeuille ;
    * coupure : ils ont pu être dépensés, jamais rendus (un jeton dépensé échouerait plus tard) ni
    * rejoués.
    */
   let payChain: Promise<unknown> = Promise.resolve();
   function payerJusqua(cr: Created, n: number, refuse: boolean, signal: AbortSignal): Promise<void> {
     const g = payChain.then(async () => {
-      if (refuse) cr.payes = Math.min(cr.payes, Math.floor(n / SEGS_PAR_JETON));
-      while (n >= cr.payes * SEGS_PAR_JETON) {
+      if (refuse) cr.payes = Math.min(cr.payes, jetonsPour(n + 1) - 1);
+      while (!couvert(n, cr.payes)) {
         throwIfAborted(signal);
         if (!o.jetons) throw new Error("aucun_jeton");
         const lot = await o.jetons(Math.min(api.JETONS_PAR_PAIEMENT, jetonsPour(n + 1) - cr.payes));

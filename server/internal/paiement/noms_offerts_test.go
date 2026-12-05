@@ -133,8 +133,9 @@ func TestNomEffaceAvecLePass(t *testing.T) {
 
 func mustHex(s string) []byte { b, _ := hex.DecodeString(s); return b }
 
-// TestMigrationV4 (D42-85) : les jetons restants d'une base de la version 4 (1 jeton = 1 Gio)
-// sont convertis en jetons de 100 Mio, une seule fois (rouverte : rien ne change).
+// TestMigrationV4 (D42-85, D42-97) : les jetons restants d'une base de la version 4 (1 jeton =
+// 1 Gio) sont convertis en jetons de 100 Mio puis de 10 Mio, une seule fois (rouverte : rien ne
+// change) ; cet accès offert est ensuite ramené à la réserve Pro (30 720).
 func TestMigrationV4(t *testing.T) {
 	chemin := baseAncienne(t, schemaPaiements+";"+schemaNomsOfferts, `INSERT INTO passes VALUES(?,2,0,86400,1000,0,0,0,0,1)`, 4)
 	for range 2 {
@@ -146,8 +147,28 @@ func TestMigrationV4(t *testing.T) {
 		db.QueryRow(`PRAGMA user_version`).Scan(&v)
 		db.QueryRow(`SELECT jetons FROM passes`).Scan(&j)
 		db.Close()
-		if v != 5 || j != 3072 {
+		if v != VersionBase || j != 30720 {
 			t.Fatal(v, j)
+		}
+	}
+}
+
+// TestMigrationV5 (D42-97) : un pass payé d'une base de la version 5 (jetons de 100 Mio) garde
+// exactement autant d'octets en jetons de 10 Mio (× 10, sans arrondi), ses émissions du jour
+// aussi (× 10, la borne du jour l'étant) ; une seule fois : rouverte, rien ne change.
+func TestMigrationV5(t *testing.T) {
+	chemin := baseAncienne(t, schemaPaiements+";"+schemaNomsOfferts, `INSERT INTO passes VALUES(?,1,0,86400,1023,0,0,0,37,0)`, 5)
+	for range 2 {
+		db, err := OuvrirBase(chemin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v, j, e int
+		db.QueryRow(`PRAGMA user_version`).Scan(&v)
+		db.QueryRow(`SELECT jetons, emis_n FROM passes`).Scan(&j, &e)
+		db.Close()
+		if VersionBase != 6 || v != VersionBase || j != 10230 || e != 370 {
+			t.Fatal(v, j, e)
 		}
 	}
 }
@@ -164,7 +185,7 @@ func TestMigrationV3(t *testing.T) {
 	var v, n int
 	db.QueryRow(`PRAGMA user_version`).Scan(&v)
 	db.QueryRow(`SELECT count(*) FROM passes WHERE offert=1`).Scan(&n)
-	if VersionBase != 5 || v != VersionBase || n != 1 {
+	if VersionBase != 6 || v != VersionBase || n != 1 {
 		t.Fatal(v, n)
 	}
 	q := make([]byte, 32)

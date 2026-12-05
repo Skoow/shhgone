@@ -281,10 +281,10 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect(centre("go")).toBe("—");
-    expect(det("go")).toEqual(["Limite : 100 Go"]);
+    expect(det("go")).toEqual(["Limite : 150 Go"]);
     // Reste inconnu : pas de « meter » (aria-valuenow y serait obligatoire), une image nommée.
     expect(meter("go")).toBeNull();
-    expect(cadran("go")!.querySelector('[role="img"]')!.getAttribute("aria-label")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 100 Go.");
+    expect(cadran("go")!.querySelector('[role="img"]')!.getAttribute("aria-label")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 150 Go.");
     expect(cadran("go")!.getAttribute("data-niveau")).toBe("inconnu");
     expect(val("taille")).toBe("10 Go");
     demonter();

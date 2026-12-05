@@ -72,10 +72,11 @@ func (a paiementAPI) cles(w http.ResponseWriter, _ *http.Request) {
 	}{1, a.p.Jetons().Emetteur(), out})
 }
 
-// maxEmettreJSON : 50 demandes de 259 octets (348 caractères base64url) et l'enveloppe.
-const maxEmettreJSON = 24 << 10
+// maxEmettreJSON : 100 demandes (paiement.MaxRequetes, D42-97) de 259 octets (348 caractères
+// base64url, 351 avec guillemets et virgule) et l'enveloppe.
+const maxEmettreJSON = 40 << 10
 
-// emettre : jusqu'à paiement.MaxRequetes (50) demandes de jetons (TokenRequest, base64url) signées en aveugle avec la clé
+// emettre : jusqu'à paiement.MaxRequetes (100) demandes de jetons (TokenRequest, base64url) signées en aveugle avec la clé
 // du jour de la formule du pass ; réserve du pass décomptée. 409 aucun_jeton : pass inconnu,
 // révoqué, échu ou réserve épuisée (du mois ou du jour).
 func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +153,61 @@ func (s *server) rendreJeton(jeton []byte) {
 	if jeton != nil && s.jetons != nil {
 		s.jetons.Rendre(jeton)
 	}
+}
+
+// rendreJetons : rendreJeton pour chacun (jetonsAcces).
+func (s *server) rendreJetons(jetons [][]byte) {
+	for _, j := range jetons {
+		s.rendreJeton(j)
+	}
+}
+
+// maxJetonsAccesJSON : corps d'une route qui porte JetonsAcces − 1 jetons (472 caractères
+// base64url, 475 avec guillemets et virgule) en plus de ses champs ordinaires (maxJSON).
+const maxJetonsAccesJSON = maxJSON + 5<<10
+
+// jetonsAcces (D42-97) : paiement.JetonsAcces jetons anonymes d'une même formule, pour ouvrir les
+// appels payants d'un siège ou renouveler un salon : le premier dans « Authorization:
+// PrivateToken » (jetonDeCreation, RFC 9577), les autres (base64url) dans le champ « jetons » du
+// corps (extra). Tous sont dépensés, ou aucun : nombre faux (un site d'avant D42-97 n'en envoie
+// qu'un), jeton invalide, déjà dépensé, en double ou d'une autre formule que le premier → 400 et
+// ceux déjà dépensés sont rendus. Sans en-tête : (Gratuit, nil, nil), et un champ « jetons » non
+// vide est refusé (400). Le nombre est vérifié avant toute dépense.
+func (s *server) jetonsAcces(r *http.Request, extra []string) (share.Tier, [][]byte, error) {
+	if len(r.Header.Values("Authorization")) == 0 {
+		if len(extra) != 0 {
+			return 0, nil, errBadRequest
+		}
+		return share.Gratuit, nil, nil
+	}
+	if len(extra) != paiement.JetonsAcces-1 {
+		return 0, nil, errBadRequest
+	}
+	autres := make([][]byte, len(extra))
+	for i, x := range extra {
+		var err error
+		if autres[i], err = b64.DecodeString(x); err != nil {
+			return 0, nil, errBadRequest
+		}
+	}
+	tier, premier, err := s.jetonDeCreation(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	spent := [][]byte{premier}
+	for _, j := range autres {
+		o, err := s.jetons.Depenser(j)
+		if err != nil {
+			s.rendreJetons(spent)
+			return 0, nil, errBadRequest
+		}
+		spent = append(spent, j)
+		if share.Tier(o) != tier {
+			s.rendreJetons(spent)
+			return 0, nil, errBadRequest
+		}
+	}
+	return tier, spent, nil
 }
 
 // Moyens de paiement de l'API : la crypto seule (D42-44 ; « carte » et « paypal » retirés).

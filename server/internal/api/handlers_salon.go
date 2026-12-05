@@ -354,19 +354,22 @@ var errQuotaSalon = errors.New("quota de création de salons")
 // Renouvellement réservé aux offres Plus et Pro (décision du propriétaire, 2 décembre,
 // D42-64). D42-86 : salon créé par un compte dont l'offre Plus ou Pro est valable (pass rattaché,
 // D42-61) : aucun jeton, aucun Go dépensé ; un jeton envoyé quand même n'est pas lu. Autre salon
-// (compte gratuit, serveur sans comptes) : comme l'ouverture des appels, un jeton anonyme
-// « Authorization: PrivateToken » d'une offre qui a le droit salon_nouvelle_duree, dépensé après
-// la preuve anti-robot ; sans jeton (ou sans paiement sur ce serveur) : 402 offre_requise ; jeton
-// invalide, dépensé ou d'une offre sans le droit : 400 ; rendu si le renouvellement échoue.
+// (compte gratuit, serveur sans comptes) : comme l'ouverture des appels, 10 jetons anonymes
+// (paiement.JetonsAcces, D42-97 : 100 Mio, la valeur d'un jeton d'avant D42-97) d'une offre qui a
+// le droit salon_nouvelle_duree, le premier dans « Authorization: PrivateToken », les autres dans
+// le champ « jetons » du corps, dépensés après la preuve anti-robot ; sans jeton (ou sans
+// paiement sur ce serveur) : 402 offre_requise ; nombre faux, jeton invalide, dépensé ou d'une
+// offre sans le droit : 400 ; rendus si le renouvellement échoue.
 func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		MaxMembers  *int   `json:"max_members"`
-		RenouvelerH *int   `json:"renouveler_h"`
-		Altcha      string `json:"altcha"`
-		HP          string `json:"hp"`
-		ShownAt     string `json:"shown_at"`
+		MaxMembers  *int     `json:"max_members"`
+		RenouvelerH *int     `json:"renouveler_h"`
+		Altcha      string   `json:"altcha"`
+		HP          string   `json:"hp"`
+		ShownAt     string   `json:"shown_at"`
+		Jetons      []string `json:"jetons"`
 	}
-	if err := readJSON(w, r, &b); err != nil {
+	if err := readJSONMax(w, r, &b, maxJetonsAccesJSON); err != nil {
 		failSalon(w, errBadRequest)
 		return
 	}
@@ -379,8 +382,8 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	if b.RenouvelerH != nil {
 		req.Heures = *b.RenouvelerH
 		ok = ok && req.Heures > 0
-	} else if b.Altcha != "" || b.HP != "" || b.ShownAt != "" {
-		ok = false // preuve sans renouvellement : corps strict
+	} else if b.Altcha != "" || b.HP != "" || b.ShownAt != "" || b.Jetons != nil {
+		ok = false // preuve ou jetons sans renouvellement : corps strict
 	}
 	if !ok || !req.Valide() {
 		failSalon(w, errBadRequest)
@@ -393,7 +396,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := ipOf(r)
 	pris := false
-	var jp []byte // jeton anonyme dépensé (renouvellement), rendu si rien n'est renouvelé
+	var jp [][]byte // jetons anonymes dépensés (renouvellement), rendus si rien n'est renouvelé
 	var avant func(payant bool) error
 	if req.Heures != 0 {
 		avant = func(payant bool) error {
@@ -404,11 +407,16 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 			if !payant && len(r.Header.Values("Authorization")) == 0 {
 				return errOffreRequise
 			}
+			// Nombre de jetons faux (D42-97 ; site d'avant en cache : un seul) : 400 avant la
+			// preuve, qui n'est pas consommée ; aucun jeton dépensé.
+			if !payant && len(b.Jetons) != paiement.JetonsAcces-1 {
+				return errBadRequest
+			}
 			if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 				return err
 			}
 			if !payant {
-				tier, j, err := a.jetonDeCreation(r)
+				tier, j, err := a.jetonsAcces(r, b.Jetons)
 				if err != nil {
 					return err
 				}
@@ -434,7 +442,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 		if pris {
 			a.lim.RefundSalonCreate(ip) // rien de renouvelé
 		}
-		a.rendreJeton(jp)
+		a.rendreJetons(jp)
 		switch {
 		case errors.Is(err, errOffreRequise):
 			writeErr(w, http.StatusPaymentRequired, "offre_requise")

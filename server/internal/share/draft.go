@@ -337,7 +337,7 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 	}
 	// D42-85 : rien de reçu au-delà de ce qui est payé (déjà refusé à l'écriture ; gardé ici
 	// pour qu'aucun chemin futur ne finalise un envoi payant sans l'avoir payé).
-	if s.tierOf(id) != Gratuit && top > s.Payes(id)*SegsParJeton {
+	if s.tierOf(id) != Gratuit && top > 0 && !Couvert(top-1, s.Payes(id)) {
 		return 0, ErrBadRequest
 	}
 	segs := SegmentCount(b)

@@ -713,8 +713,8 @@ func (s *server) grow(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /api/shares/pay {"jetons": [...]} (D42-85) : un envoi Plus ou Pro paie 1 à 10 tranches de
-// 100 Mio de plus (1 jeton anonyme de la formule de l'envoi par tranche), avant d'envoyer les
+// POST /api/shares/pay {"jetons": [...]} (D42-85, D42-97) : un envoi Plus ou Pro paie 1 à 100
+// tranches de 10 Mio de plus (1 jeton anonyme de la formule de l'envoi par tranche), avant d'envoyer les
 // segments qu'elles couvrent (sinon 402 {"error":"jetons","manque":n} sur le segment). Tous les
 // jetons sont dépensés dans cette requête, ou aucun : jeton invalide, déjà dépensé, d'une autre
 // formule ou en double → 400 et ceux déjà dépensés sont rendus. Envoi gratuit, nombre hors
@@ -815,5 +815,6 @@ func (s *server) keep(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// maxPayJSON : corps de POST /api/shares/pay (10 jetons de 472 caractères).
-const maxPayJSON = 8 << 10
+// maxPayJSON : corps de POST /api/shares/pay (100 jetons de 472 caractères, 475 avec guillemets
+// et virgule, D42-97).
+const maxPayJSON = 50 << 10

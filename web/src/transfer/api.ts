@@ -304,7 +304,7 @@ const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
  */
 export async function resume(c: Ctx, sGestion: SGestion): Promise<{ uploadToken: string; bucket: number; segments: number; payes: number }> {
   const o = await send(c, { method: "POST", path: "/api/manage/resume", headers: { "X-Shh-Manage": b64u(sGestion) }, retry: true }, readJSON);
-  // D42-85 : tranches de 100 Mio payées (partage payant ; 0 en gratuit). Serveur plus ancien : 0.
+  // D42-85, D42-97 : tranches de 10 Mio payées (partage payant ; 0 en gratuit). Serveur plus ancien : 0.
   const payes = typeof o.payes === "number" ? num(o, "payes") : 0;
   return { uploadToken: str(o, "upload_token"), bucket: num(o, "bucket"), segments: num(o, "segments"), payes };
 }
@@ -360,11 +360,11 @@ export async function grow(c: Ctx, token: string, bucket: number, signal?: Abort
   await send(c, q, none);
 }
 
-/** Jetons par paiement au plus (share.JetonsParPaiement du serveur). */
-export const JETONS_PAR_PAIEMENT = 10;
+/** Jetons par paiement au plus (share.JetonsParPaiement du serveur ; D42-97 : 100, soit 1 Go). */
+export const JETONS_PAR_PAIEMENT = 100;
 
 /**
- * D42-85 : paie 1 à 10 tranches de 100 Mio de plus d'un envoi payant (1 jeton anonyme de la
+ * D42-85, D42-97 : paie 1 à 100 tranches de 10 Mio de plus d'un envoi payant (1 jeton anonyme de la
  * formule par tranche), avant d'en envoyer les segments ; tous dépensés ou aucun (400 : refusés,
  * rendus par le serveur). Un seul essai, jamais rejoué : un jeton ne se dépense qu'une fois.
  * Rend le total des tranches payées.

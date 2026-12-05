@@ -17,10 +17,10 @@ func TestAgregats(t *testing.T) {
 	c1 := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
 	c2 := b.commander(t, passN(2), Formule{Pro, JoursAn, Crypto})
 	b.commander(t, passN(3), plusMois) // reste en attente
-	if err := b.webhook(t, confirme(c1, "pi_1", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c1, "pi_1", 1000)); err != nil {
 		t.Fatal(err)
 	}
-	b.webhook(t, confirme(c1, "pi_1", 1500))                      // rejoué : rien de plus
+	b.webhook(t, confirme(c1, "pi_1", 1000))                      // rejoué : rien de plus
 	if err := b.webhook(t, confirme(c2, "pi_2", 1)); err != nil { // montant inattendu
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestAgregats(t *testing.T) {
 	}
 	b.webhook(t, Evenement{Sorte: Revoque, Ref: "pi_1"}) // déjà révoqué : rien de plus
 	c4 := b.commander(t, passN(4), Formule{Pro, JoursAn, Crypto})
-	b.webhook(t, confirme(c4, "pi_4", 22500))
+	b.webhook(t, confirme(c4, "pi_4", 25000))
 	if ok, err := b.s.Revoquer(c4); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -83,7 +83,7 @@ func TestAgregats(t *testing.T) {
 	}
 	// Pass échu : plus compté valable.
 	c5 := b.commander(t, passN(5), Formule{Plus, JoursMois, Crypto})
-	b.webhook(t, confirme(c5, "pi_5", 1500))
+	b.webhook(t, confirme(c5, "pi_5", 1000))
 	b.now = b.now.Add(31 * 24 * time.Hour)
 	if a, _ = b.s.Agregats(); a.PassPlus != 0 {
 		t.Fatal("pass échu compté :", a.PassPlus)
@@ -153,7 +153,7 @@ func TestSuspendre(t *testing.T) {
 	if n != 1 || len(b.f.vu) != 1 {
 		t.Fatal("commande écrite ou prestataire appelé pendant la suspension :", n, len(b.f.vu))
 	}
-	if err := b.webhook(t, confirme(c, "pi_1", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "pi_1", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "payee" {

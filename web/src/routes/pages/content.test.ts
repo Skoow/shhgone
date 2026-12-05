@@ -349,16 +349,17 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
   };
 
   test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
-    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1500, An: 15000, JetonsPeriod: 1024,/u);
-    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 22500, JetonsPeriod: 3072,/u);
+    // D42-103 : Plus 10 € / 100 €, 150 Go (15 360 jetons de 10 Mo, D42-97) ; Pro 25 € / 250 €, 300 Go.
+    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1000, An: 10000, JetonsPeriod: 15360,/u);
+    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 25000, JetonsPeriod: 30720,/u);
     for (const comptes of [false, true]) {
       const f = bloc("conditions", "fr", "vente", comptes);
       for (const re of [
-        /Plus 15 € pour un mois ou 150 € pour un an ; Pro 25 € pour un mois ou 225 € pour un an/u,
+        /Plus 10 € pour un mois ou 100 € pour un an ; Pro 25 € pour un mois ou 250 € pour un an/u,
         // D42-90 : 10 ouvertures pour toutes les offres, dites une fois.
         /Plus, jusqu'à 10\sGo par partage et 2 ou 3 jours ; Pro, jusqu'à 20\sGo et 2, 3 ou 7 jours ; 10 ouvertures au plus, comme en gratuit\./u,
         /Elles ajoutent de la place et de la durée, et permettent/u,
-        /100\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, par tranches de 100\u00a0Mo/u,
+        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près ; appeler sans limite dans un salon compte 100\u00a0Mo/u,
         /de date à date, à partir du jour où le paiement est confirmé/u,
         /Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay/u,
         /« Bientôt »/u,
@@ -382,10 +383,10 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         expect(f).toMatch(re);
       const e = bloc("conditions", "en", "vente", comptes);
       for (const re of [
-        /Plus €15 for one month or €150 for one year; Pro €25 for one month or €225 for one year/u,
+        /Plus €10 for one month or €100 for one year; Pro €25 for one month or €250 for one year/u,
         /Plus, up to 10\sGB per share and 2 or 3 days; Pro, up to 20\sGB and 2, 3 or 7 days; 10 opens at most, as on the free plan\./u,
         /They add space and duration, and let you/u,
-        /100\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, in steps of 100\u00a0MB/u,
+        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB; calling without limit in a room counts as 100\u00a0MB/u,
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
         /in cryptocurrency only/u,

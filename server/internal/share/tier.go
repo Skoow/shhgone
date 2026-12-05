@@ -102,28 +102,37 @@ func finalAllowed(b int, t Tier) bool { return b >= 1 && b <= t.MaxBucket() }
 // allBuckets : paliers gratuits puis payants, croissants.
 func allBuckets() []int { return append(append([]int(nil), Buckets...), PaidBuckets...) }
 
-// OctetsParJeton (D42-85, amende D42-81) : un jeton des offres payantes paie 100 Mio de données
-// envoyées (10,24 jetons par Gio, « Go » à l'écran : Plus 1 024 jetons = 100 Go par mois, Pro
-// 3 072 = 300 Go). Un
-// partage payant coûte ses octets réellement envoyés, arrondis aux 100 Mio supérieurs (au moins 1
-// jeton, celui de la création), et plus son palier : le bourrage jusqu'au palier, rempli par le
-// serveur à finalize, n'est jamais payé. Le serveur ne l'apprend pas : il voit déjà les segments
-// reçus (quotas, growLimit).
-const OctetsParJeton = int64(100) << 20
+// OctetsParJeton (D42-97, amende D42-85 et D42-81) : un jeton des offres payantes paie 10 Mio de
+// données envoyées (102,4 jetons par Gio, « Go » à l'écran : Plus 15 360 jetons = 150 Go par
+// mois, Pro 30 720 = 300 Go, D42-103 ; 100 Mio par jeton avant D42-97). Un partage payant coûte ses
+// octets réellement envoyés, comptés au segment de 4 Mio près (le serveur ne voit que des
+// segments) puis arrondis aux 10 Mio supérieurs (au moins 1 jeton, celui de la création), et
+// plus son palier : le bourrage jusqu'au palier, rempli par le serveur à finalize, n'est jamais
+// payé. Le serveur ne l'apprend pas : il voit déjà les segments reçus (quotas, growLimit).
+// 10 Mio n'est pas un multiple du segment (4 Mio) : tout se compte en octets (JetonsPour,
+// Couvert), jamais en « segments par jeton ».
+const OctetsParJeton = int64(10) << 20
 
-// SegsParJeton : segments de données (64 morceaux de 64 Kio, 4 Mio) payés par un jeton : 25.
-// Envoyer au segment n demande n < jetons payés × SegsParJeton (PutChunks, PutSegment) : le
-// serveur paie le plus haut segment reçu (top). Un élément retiré pendant son envoi garde ce
-// qu'il a envoyé (comme growLimit) : ses jetons ne sont pas rendus.
-const SegsParJeton = int(OctetsParJeton / (SegChunks * 65536))
+// octetsParSegment : données d'un segment de transport (64 morceaux de 64 Kio, 4 Mio).
+const octetsParSegment = int64(SegChunks) * 65536
 
-// JetonsPour : jetons que coûtent des données qui s'étendent sur top segments (au moins 1).
+// JetonsPour : jetons que coûtent des données qui s'étendent sur top segments (au moins 1) :
+// top × 4 Mio arrondis aux 10 Mio supérieurs.
 func JetonsPour(top int) int {
-	return max(1, (top+SegsParJeton-1)/SegsParJeton)
+	return max(1, int((int64(top)*octetsParSegment+OctetsParJeton-1)/OctetsParJeton))
+}
+
+// Couvert (D42-85, D42-97) : le segment n (0, 1, …) d'un envoi payant est couvert par payes
+// jetons payés : ses 4 Mio tiennent entiers dans payes × 10 Mio. Envoyer au segment n demande
+// Couvert(n, payes) (PutChunks, PutSegment) : le serveur paie le plus haut segment reçu (top).
+// Un élément retiré pendant son envoi garde ce qu'il a envoyé (comme growLimit) : ses jetons
+// ne sont pas rendus.
+func Couvert(n, payes int) bool {
+	return n >= 0 && JetonsPour(n+1) <= payes
 }
 
 // MaxJetons : jetons qu'un envoi de la formule t peut payer au plus : sa plus grande capacité en
-// données (MaxBucket) en tranches de 100 Mio (Plus 103, Pro 205) ; 0 en gratuit.
+// données (MaxBucket) en tranches de 10 Mio (Plus 1 024, Pro 2 048) ; 0 en gratuit.
 func (t Tier) MaxJetons() int {
 	if t != Plus && t != Pro {
 		return 0

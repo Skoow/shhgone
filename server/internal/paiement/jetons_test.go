@@ -197,7 +197,7 @@ func TestJetonsClesAvance(t *testing.T) {
 func TestJetonsEmissionDepense(t *testing.T) {
 	b, j := bancJetons(t)
 	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 1500))
+	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	if !bytes.Equal(spki, clePour(t, j, Plus, 0)) {
 		t.Fatal("clé du jour pas stable")
@@ -248,7 +248,7 @@ func TestJetonsEmissionDepense(t *testing.T) {
 func TestJetonsRefus(t *testing.T) {
 	b, j := bancJetons(t)
 	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 1500))
+	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	r, fin := client(t, spki, "shhgone.test")
 	// Lot vide ou trop grand, demande d'une autre clé, d'un autre type : refus, rien de décompté.
@@ -259,7 +259,7 @@ func TestJetonsRefus(t *testing.T) {
 	pro, _ := client(t, autreCle(t, j, spki), "shhgone.test")
 	mauvais := bytes.Clone(r)
 	mauvais[1] = 3
-	onze := make([][]byte, MaxRequetes+1) // D42-81 : 10 au plus par demande (5 avant)
+	onze := make([][]byte, MaxRequetes+1) // D42-97 : 100 au plus par demande (50 avec D42-85)
 	for i := range onze {
 		onze[i] = r
 	}
@@ -271,25 +271,24 @@ func TestJetonsRefus(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, passN(9), [][]byte{r}); err != ErrPasDeJetons {
 		t.Fatal("pass inconnu", err)
 	}
-	// Réserve du jour : 320 pour Plus (D42-85 ; 30 avant, 10 avant D42-81).
-	lot := make([][]byte, 50)
+	// Réserve du jour : 1 536 pour Plus (D42-103, jetons de 10 Mio ; 320 de 100 Mio avec D42-85).
+	// Une demande pleine (100) signée pour de vrai, puis le reste du jour décompté sans signature
+	// (prendreDuJour, le même décompte qu'Emettre) : 1 536 signatures prendraient 4 s.
+	lot := make([][]byte, MaxRequetes)
 	for i := range lot {
 		lot[i] = r
 	}
-	total := 0
-	for i := 0; i < 7; i++ {
-		if _, _, err := j.Emettre(b.s, passN(1), lot); err == nil {
-			total += 50
-		}
+	if _, _, err := j.Emettre(b.s, passN(1), lot); err != nil {
+		t.Fatal("demande pleine", err)
 	}
-	if total != 300 {
-		t.Fatal("émissions du jour", total)
+	if n, err := b.s.prendreDuJour(passN(1), EmisParJour(Plus)-MaxRequetes-1); err != nil || n != EmisParJour(Plus)-MaxRequetes-1 {
+		t.Fatal("émissions du jour", n, err)
 	}
-	if _, _, err := j.Emettre(b.s, passN(1), lot[:21]); err != ErrPasDeJetons {
-		t.Fatal("321e jeton du jour", err)
+	if _, _, err := j.Emettre(b.s, passN(1), lot[:2]); err != ErrPasDeJetons {
+		t.Fatal("1 537e jeton du jour", err)
 	}
-	if _, _, err := j.Emettre(b.s, passN(1), lot[:20]); err != nil {
-		t.Fatal("320e jeton du jour", err)
+	if _, _, err := j.Emettre(b.s, passN(1), lot[:1]); err != nil {
+		t.Fatal("1 536e jeton du jour", err)
 	}
 	// Jeton forgé, autre émetteur, signature altérée : refus.
 	sigs, _, err := func() ([][]byte, Offre, error) {

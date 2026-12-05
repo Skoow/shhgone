@@ -295,7 +295,7 @@ type upload struct {
 	tier   Tier
 	window int64
 	// payes (D42-85) : jetons payés par un envoi Plus ou Pro (1 à la création, puis Payer) ; ses
-	// segments restent sous payes × SegsParJeton. En mémoire seulement : après un redémarrage,
+	// segments restent couverts par eux (Couvert). En mémoire seulement : après un redémarrage,
 	// Resume le refait depuis top (JetonsPour), sans colonne qui dirait qu'un envoi est payé.
 	payes int
 	// rangé : l'envoi a sa ligne dans shares_envoi (repris après un redémarrage) ; scelle :
@@ -333,7 +333,7 @@ func (s *Service) payeJusqua(id string, n int) error {
 	s.mem.mu.Lock()
 	defer s.mem.mu.Unlock()
 	u := s.mem.up[id]
-	if u.tier == Gratuit || n < u.payes*SegsParJeton {
+	if u.tier == Gratuit || Couvert(n, u.payes) {
 		return nil
 	}
 	return &NonPaye{Manque: JetonsPour(n+1) - u.payes}
@@ -386,8 +386,9 @@ func (s *Service) Payer(id string, n int, spend func(t Tier) (undo func(), err e
 	return v.payes, nil
 }
 
-// JetonsParPaiement : jetons au plus par POST /api/shares/pay (1 Gio).
-const JetonsParPaiement = 10
+// JetonsParPaiement : jetons au plus par POST /api/shares/pay : 100 depuis D42-97 (1 Gio, comme
+// les 10 jetons de 100 Mio d'avant). Un site d'avant D42-97 en cache en envoie 10 au plus : accepté.
+const JetonsParPaiement = 100
 
 // tierOf : formule de l'envoi id (Gratuit s'il est inconnu de la mémoire).
 func (s *Service) tierOf(id string) Tier {

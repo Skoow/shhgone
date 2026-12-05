@@ -23,9 +23,9 @@ func TestOffresCommeLeSite(t *testing.T) {
 		if m == nil {
 			t.Fatalf("%s introuvable dans PAID (limits.ts)", o)
 		}
-		// D42-85 : 1 jeton = 100 Mio ; « goMois » Go (Gio) du site = JetonsPeriod × 100 / 1 024.
-		if n, _ := strconv.Atoi(string(m[1])); n*1024 != o.Detail().JetonsPeriod*100 {
-			t.Errorf("%s : %d jetons (100 Mio) par période au serveur, %d Go sur le site", o, o.Detail().JetonsPeriod, n)
+		// D42-97 : 1 jeton = 10 Mio ; « goMois » Go (Gio) du site = JetonsPeriod × 10 / 1 024.
+		if n, _ := strconv.Atoi(string(m[1])); n*1024 != o.Detail().JetonsPeriod*10 {
+			t.Errorf("%s : %d jetons (10 Mio) par période au serveur, %d Go sur le site", o, o.Detail().JetonsPeriod, n)
 		}
 		mois, _ := strconv.ParseInt(string(m[2]), 10, 64)
 		an, _ := strconv.ParseInt(string(m[3]), 10, 64)
@@ -38,12 +38,12 @@ func TestOffresCommeLeSite(t *testing.T) {
 	}
 }
 
-// TestAnNettementPlusInteressant (D42-80, 3 décembre 2026, amende D42-76) : Plus 15 € le mois
-// ou 150 € l'an (2 mois offerts : 12,50 € par mois, 30 € d'économie) ; Pro 25 € le mois ou
-// 225 € l'an (3 mois offerts : 18,75 € par mois, 75 € d'économie). Les mois offerts sont
-// exacts (nombre entier de mois au prix du mois), c'est ce que disent les cartes d'offres.
+// TestAnNettementPlusInteressant (D42-80, amende D42-76 ; prix de D42-103, 5 décembre 2026) :
+// Plus 10 € le mois ou 100 € l'an (2 mois offerts : 8,33 € par mois, 20 € d'économie) ; Pro
+// 25 € le mois ou 250 € l'an (2 mois offerts : 20,83 € par mois, 50 € d'économie). Les mois
+// offerts sont exacts (nombre entier de mois au prix du mois), c'est ce que disent les cartes.
 func TestAnNettementPlusInteressant(t *testing.T) {
-	attendus := map[Offre]struct{ mois, an, offerts int64 }{Plus: {1500, 15000, 2}, Pro: {2500, 22500, 3}}
+	attendus := map[Offre]struct{ mois, an, offerts int64 }{Plus: {1000, 10000, 2}, Pro: {2500, 25000, 2}}
 	for o, p := range attendus {
 		m, a := Prix(o, JoursMois), Prix(o, JoursAn)
 		if m != p.mois || a != p.an {
@@ -113,8 +113,8 @@ func TestDroitsAppels(t *testing.T) {
 	if Bientot == nil || len(Bientot) != 0 {
 		t.Errorf("bientôt : %#v", Bientot)
 	}
-	if Plus.Detail().JetonsPeriod != 1024 || Pro.Detail().JetonsPeriod != 3072 {
-		t.Error("réserves de jetons de 100 Mio (spec §38.8.1, D42-85)")
+	if Plus.Detail().JetonsPeriod != 15360 || Pro.Detail().JetonsPeriod != 30720 || JetonsAcces != 10 {
+		t.Error("réserves de jetons de 10 Mio (spec §38.8.1, D42-97, D42-103 : 150 et 300 Go)")
 	}
 }
 

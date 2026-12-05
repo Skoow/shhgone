@@ -49,10 +49,12 @@ export type PaidTier = "plus" | "pro";
 export const PAID: Readonly<Record<PaidTier, { bytes: number; ttlDays: readonly number[]; goMois: number; month: number; year: number }>> = {
   // Durées : Plus jusqu'à 3 jours, Pro 7 jours ; ouvertures : MAX_OPENS pour toutes les offres
   // (D42-90) ; Pro 20 Go par partage (30 avant D42-81).
-  // goMois (D42-81) : Go par mois, de date à date, sans report ; D42-85 : comptés en jetons de
-  // 100 Mo envoyés (offres.go, JetonsPeriod = goMois × 1 024 / 100) ; plus de nombre de partages.
-  plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 100, month: 15, year: 150 },
-  pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 225 },
+  // goMois (D42-81) : Go par mois, de date à date, sans report ; D42-97 : comptés en jetons de
+  // 10 Mo envoyés (offres.go, JetonsPeriod = goMois × 1 024 / 10) ; plus de nombre de partages.
+  // D42-103 (5 décembre) : Plus 10 € le mois, 100 € l'an, 150 Go ; Pro 25 € le mois, 250 € l'an,
+  // 300 Go (avant : Plus 15 € / 150 €, 100 Go ; Pro 25 € / 225 €).
+  plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 150, month: 10, year: 100 },
+  pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 250 },
 };
 
 /**

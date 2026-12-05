@@ -234,9 +234,9 @@ describe("salon : renouvellement (22)", () => {
     await attendre(b, texteRecu("avant"));
     const codeA = b.c.empreinte(0);
     const j = a.c.jetonGestion()!;
-    // Renouvellement réservé à Plus et Pro (D42-64) : jeton anonyme d'un accès offert Pro.
-    const [jetonPro] = await jetonsPro(srv.origin, await passOffertPro(srv.dataDir), 1);
-    const reg = await api.reglages(net, j, { renouvelerH: 6, preuve: await preuve(), jetonAnonyme: jetonPro });
+    // Renouvellement réservé à Plus et Pro (D42-64) : 10 jetons anonymes (D42-97) d'un accès offert Pro.
+    const lotPro = await jetonsPro(srv.origin, await passOffertPro(srv.dataDir), 10);
+    const reg = await api.reglages(net, j, { renouvelerH: 6, preuve: await preuve(), jetonsAnonymes: lotPro });
     j.fill(0);
     expect(reg.depuis).toBeGreaterThan(0);
     await attendre(a, (e) => e.k === "renouvellement");

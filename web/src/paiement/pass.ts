@@ -154,16 +154,24 @@ export type EtatGarde = {
   fin: string | null;
   droits: string[];
   /** jour UTC de la lecture */ jour: string;
-  /** D42-85 : jetons (100 Mo ; un état gardé avant D42-85, en Go, n'est pas relu) encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
+  /** D42-97 : jetons (10 Mo ; un état gardé avant D42-97, en jetons de 100 Mo ou en Go, n'est pas relu : UNITE_JETON_MO) encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
   jetonsRestants?: number;
   recharge?: string;
 };
+
+/**
+ * D42-97 : unité des jetons d'un état gardé (Mo par jeton), écrite avec lui. Un état gardé avant
+ * (jetons de 100 Mo, sans cette marque) n'a pas ses jetons relus : sinon, jusqu'à la prochaine
+ * lecture de l'état (un jour au plus), la réserve paraîtrait dix fois plus petite et un lot serait
+ * refusé sur l'appareil (« Go manquants ») alors que le serveur l'émettrait.
+ */
+const UNITE_JETON_MO = 10;
 
 export async function garderEtat(idb: IDBFactory, id: string, e: EtatGarde): Promise<void> {
   const b = base(idb);
   const key = await b.key(await nouvelleCle());
   const rid = "e:" + id;
-  const pt = utf8(JSON.stringify(e));
+  const pt = utf8(JSON.stringify({ ...e, uniteMo: UNITE_JETON_MO }));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(AAD_ETAT + rid) }, key, pt));
@@ -196,7 +204,7 @@ export async function lireEtatGarde(idb: IDBFactory, id: string): Promise<EtatGa
     )
       return null;
     const e: EtatGarde = { etat: o.etat, offre: o.offre, fin: o.fin, droits: o.droits as string[], jour: o.jour };
-    if (Number.isSafeInteger(o.jetonsRestants) && (o.jetonsRestants as number) >= 0 && typeof o.recharge === "string") {
+    if (o.uniteMo === UNITE_JETON_MO && Number.isSafeInteger(o.jetonsRestants) && (o.jetonsRestants as number) >= 0 && typeof o.recharge === "string") {
       e.jetonsRestants = o.jetonsRestants as number;
       e.recharge = o.recharge;
     }

@@ -151,10 +151,31 @@ func TestFinalizeDraftBoundedByReceivedSegments(t *testing.T) {
 	})
 }
 
-// D42-85 : un envoi payant paie ses segments, pas son palier. Le jeton de la création couvre
-// les 25 premiers segments (100 Mio) ; au-delà, rien n'est écrit sans Payer (*NonPaye, avec ce
-// qui manque) ; agrandir ne coûte rien ; Payer est borné (1 à 10, total au plus MaxJetons,
-// jamais pour un envoi gratuit) et ne change rien si la dépense échoue.
+// D42-97 : jetons de 10 Mio comptés en octets (10 Mio n'est pas un multiple du segment de 4 Mio).
+func TestJetonsAuSegmentPres(t *testing.T) {
+	for _, c := range []struct{ top, jetons int }{
+		{0, 1}, {1, 1}, {2, 1}, {3, 2}, {5, 2}, {6, 3}, {25, 10}, {26, 11},
+		// 2,03 Gio envoyés (520 segments, 2 080 Mio) : 208 jetons, 2,03 Go décomptés.
+		{520, 208},
+		{2560, 1024}, {5120, 2048},
+	} {
+		if got := JetonsPour(c.top); got != c.jetons {
+			t.Fatal("JetonsPour", c.top, got, c.jetons)
+		}
+		if c.top > 0 && (!Couvert(c.top-1, c.jetons) || Couvert(c.top-1, c.jetons-1)) {
+			t.Fatal("Couvert", c.top, c.jetons)
+		}
+	}
+	if Couvert(-1, 5) || Couvert(0, 0) {
+		t.Fatal("Couvert hors bornes")
+	}
+}
+
+// D42-85, D42-97 : un envoi payant paie ses segments, pas son palier. Le jeton de la création
+// (10 Mio) couvre les 2 premiers segments (8 Mio ; le troisième finirait à 12 Mio) ; au-delà, rien
+// n'est écrit sans Payer (*NonPaye, avec ce qui manque) ; agrandir ne coûte rien ; Payer est borné
+// (1 à 100, total au plus MaxJetons, jamais pour un envoi gratuit) et ne change rien si la
+// dépense échoue.
 func TestEnvoiPayantParSegments(t *testing.T) {
 	s, _ := newSvc(t)
 	s.Blobs.CreuxPourTests = true
@@ -164,32 +185,17 @@ func TestEnvoiPayantParSegments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Payes(id) != 1 || SegsParJeton != 25 || Plus.MaxJetons() != 103 || Pro.MaxJetons() != 205 || Gratuit.MaxJetons() != 0 {
-		t.Fatal("jetons de départ ou bornes", s.Payes(id), SegsParJeton, Plus.MaxJetons(), Pro.MaxJetons())
+	if s.Payes(id) != 1 || OctetsParJeton != 10<<20 || JetonsParPaiement != 100 || Plus.MaxJetons() != 1024 || Pro.MaxJetons() != 2048 || Gratuit.MaxJetons() != 0 {
+		t.Fatal("jetons de départ ou bornes", s.Payes(id), OctetsParJeton, Plus.MaxJetons(), Pro.MaxJetons())
 	}
 	morceau := make([]byte, ChunkCT)
-	b := 400
-	for _, next := range []int{800, 1600, 4000} { // agrandir ne coûte aucun jeton
-		if err := s.PutChunks(id, min((b-1)/SegChunks-1, 24), 0, morceau); err != nil {
-			t.Fatal(b, err)
-		}
-		if err := s.GrowCharged(id, next, nil); err != nil {
-			t.Fatal(next, err)
-		}
-		b = next
-	}
 	var np *NonPaye
-	if err := s.PutChunks(id, 25, 0, morceau); !errors.As(err, &np) || np.Manque != 1 {
-		t.Fatal("segment 25 sans payer", err)
+	// Le jeton de la création : segments 0 et 1 (8 Mio) ; le segment 2 finirait à 12 Mio.
+	if err := s.PutChunks(id, 1, 0, morceau); err != nil {
+		t.Fatal("segment 1 couvert par le jeton de la création", err)
 	}
-	if err := s.PutChunks(id, 60, 0, morceau); !errors.As(err, &np) || np.Manque != 2 {
-		t.Fatal("segment 60 sans payer", err)
-	}
-	if err := s.PutSegment(id, 30, make([]byte, SegmentSize(4000, 30))); !errors.As(err, &np) {
-		t.Fatal("segment entier sans payer", err)
-	}
-	if _, top := s.received(id); top != 24 {
-		t.Fatal("écrit sans être payé : top", top)
+	if err := s.PutChunks(id, 2, 0, morceau); !errors.As(err, &np) || np.Manque != 1 {
+		t.Fatal("segment 2 sans payer", err)
 	}
 	refus := errors.New("refus")
 	var vu Tier
@@ -202,21 +208,60 @@ func TestEnvoiPayantParSegments(t *testing.T) {
 			t.Fatal("nombre hors bornes accepté", n, err)
 		}
 	}
-	if total, err := paye(1); err != nil || total != 2 {
+	// 10 jetons : 100 Mio, segments 0 à 24.
+	if total, err := paye(9); err != nil || total != 10 {
 		t.Fatal(total, err)
 	}
-	if err := s.PutChunks(id, 25, 0, morceau); err != nil {
-		t.Fatal("segment payé refusé", err)
+	b := 400
+	for _, next := range []int{800, 1600, 4000} { // agrandir ne coûte aucun jeton
+		if err := s.PutChunks(id, min((b-1)/SegChunks-1, 24), 0, morceau); err != nil {
+			t.Fatal(b, err)
+		}
+		if err := s.GrowCharged(id, next, nil); err != nil {
+			t.Fatal(next, err)
+		}
+		b = next
 	}
-	for s.Payes(id)+10 <= Plus.MaxJetons() {
-		if _, err := paye(10); err != nil {
+	if s.Payes(id) != 10 {
+		t.Fatal("agrandir a coûté des jetons", s.Payes(id))
+	}
+	if err := s.PutChunks(id, 24, 0, morceau); err != nil {
+		t.Fatal("segment 24 payé refusé", err)
+	}
+	if err := s.PutChunks(id, 25, 0, morceau); !errors.As(err, &np) || np.Manque != 1 {
+		t.Fatal("segment 25 sans payer", err)
+	}
+	// Segment 60 : 244 Mio, 25 jetons.
+	if err := s.PutChunks(id, 60, 0, morceau); !errors.As(err, &np) || np.Manque != 15 {
+		t.Fatal("segment 60 sans payer", err)
+	}
+	if err := s.PutSegment(id, 30, make([]byte, SegmentSize(4000, 30))); !errors.As(err, &np) {
+		t.Fatal("segment entier sans payer", err)
+	}
+	if _, top := s.received(id); top != 25 {
+		t.Fatal("écrit sans être payé : top", top)
+	}
+	// 11 jetons : 110 Mio, jusqu'au segment 26 (108 Mio) ; le segment 27 (112 Mio) non.
+	if total, err := paye(1); err != nil || total != 11 {
+		t.Fatal(total, err)
+	}
+	for _, n := range []int{25, 26} {
+		if err := s.PutChunks(id, n, 0, morceau); err != nil {
+			t.Fatal("segment payé refusé", n, err)
+		}
+	}
+	if err := s.PutChunks(id, 27, 0, morceau); !errors.As(err, &np) || np.Manque != 1 {
+		t.Fatal("segment 27 avec 11 jetons", err)
+	}
+	for s.Payes(id)+100 <= Plus.MaxJetons() {
+		if _, err := paye(100); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := paye(Plus.MaxJetons() - s.Payes(id) + 1); !errors.Is(err, ErrBadRequest) {
 		t.Fatal("payé au-delà de la plus grande taille Plus", s.Payes(id), err)
 	}
-	if total, err := paye(Plus.MaxJetons() - s.Payes(id)); err != nil || total != 103 {
+	if total, err := paye(Plus.MaxJetons() - s.Payes(id)); err != nil || total != 1024 {
 		t.Fatal(total, err)
 	}
 	// Envoi gratuit : aucun paiement, aucune borne de jetons sur ses segments.

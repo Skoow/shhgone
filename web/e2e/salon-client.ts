@@ -721,7 +721,7 @@ export class ClientSalon {
  * `POST /api/rooms/settings` (créateur, `sGestion` = `J_gestion` rendu par `ClientSalon.creer`) : places et/ou renouvellement ; un
  * renouvellement porte une preuve anti-robot (comme une création). Rend `{ max_members, expires_in_s, depuis }`.
  */
-export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMembers?: number; renouvelerH?: number; jeton?: string }): Promise<{ max_members: number; expires_in_s: number; depuis: number }> {
+export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMembers?: number; renouvelerH?: number; jetons?: string[] }): Promise<{ max_members: number; expires_in_s: number; depuis: number }> {
   const corps: Record<string, unknown> = {};
   if (opts.maxMembers !== undefined) corps.max_members = opts.maxMembers;
   if (opts.renouvelerH !== undefined) {
@@ -733,9 +733,13 @@ export async function reglerSalon(srv: Srv, sGestion: Uint8Array, opts: { maxMem
     if (preuve.kind !== "pow") throw new Error("preuve inattendue");
     Object.assign(corps, { renouveler_h: opts.renouvelerH, altcha: preuve.payload, hp: "", shown_at });
   }
-  // Renouvellement réservé à Plus et Pro (D42-64) : jeton anonyme (e2e/jetons-essai.ts).
+  // Renouvellement réservé à Plus et Pro (D42-64) : 10 jetons anonymes (D42-97, e2e/jetons-essai.ts),
+  // le premier en en-tête, les autres dans le corps.
   const h: Record<string, string> = { "X-Shh-Manage": b64u(sGestion) };
-  if (opts.jeton !== undefined) h.Authorization = `PrivateToken token=${opts.jeton}`;
+  if (opts.jetons !== undefined) {
+    h.Authorization = `PrivateToken token=${opts.jetons[0]}`;
+    corps.jetons = opts.jetons.slice(1);
+  }
   return json(srv, "POST", "/api/rooms/settings", h, corps);
 }
 

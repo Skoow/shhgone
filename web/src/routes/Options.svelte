@@ -125,7 +125,7 @@
         <Segmented label={t("options.formule.label")} options={formuleOptions} bind:value={() => options.formule, (v) => (options.formule = v)} />
         <p class="hint">{t("options.formule.hint")}</p>
         {#if go && options.formule !== "free"}
-          <!-- D42-85 : x et n en jetons de 100 Mo, affichés en Go au dixième. -->
+          <!-- D42-97 : x et n en jetons de 10 Mo, affichés en Go au centième. -->
           <p class={["hint", "go", go.n !== null && go.x > go.n && "over"]} data-go-utilise={go.x}>
             {go.n === null ? t("options.formule.go.sans", { x: texteGo(go.x) }) : t("options.formule.go", { x: texteGo(go.x), n: texteGo(go.n) })}
           </p>

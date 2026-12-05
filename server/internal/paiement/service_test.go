@@ -102,7 +102,7 @@ func TestCommanderDemande(t *testing.T) {
 	c := b.commander(t, passN(1), plusMois)
 	d := b.f.vu[0]
 	if d.Retour != "https://shhgone.test/pricing/return" || d.Webhook != "https://shhgone.test/api/payment/webhook/faux" ||
-		d.Montant != 1500 || d.RenonciationHeure != b.now.Unix() {
+		d.Montant != 1000 || d.RenonciationHeure != b.now.Unix() {
 		t.Fatalf("%+v", d)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "attente" || e.Offre != Plus || e.Fin != 0 {
@@ -148,7 +148,7 @@ func TestAucunPays(t *testing.T) {
 
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
-	if err := b.webhook(t, confirme(c, "np_1", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "np_1", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	tables, err := b.db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
@@ -317,7 +317,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	c := b.commander(t, passN(1), plusMois)
 	auj := jourDe(b.now)
 	for i := 0; i < 3; i++ { // rejeu, double livraison
-		if err := b.webhook(t, confirme(c, "pi_1", 1500)); err != nil {
+		if err := b.webhook(t, confirme(c, "pi_1", 1000)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -326,7 +326,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	// Même paiement apporté par un autre événement sans commande (retrouvé par sa référence) : rien.
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Ref: "pi_1", Montant: 1500, Devise: "eur"}); err != nil {
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Ref: "pi_1", Montant: 1000, Devise: "eur"}); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != auj+30*jourS {
@@ -340,7 +340,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	// Second paiement de la même commande (autre référence), deux jours avant la fin : un mois
 	// du calendrier de plus à partir de la fin (19 décembre → 19 janvier, 31 jours).
 	b.now = b.now.Add(28 * 24 * time.Hour)
-	if err := b.webhook(t, confirme(c, "in_2", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "in_2", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(auj, 2, quantieme(auj)) {
@@ -349,7 +349,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	// Paiement arrivé 7 jours après la fin : la période part du jour du paiement, pas de
 	// l'ancienne fin (« ça part du moment où il a payé »).
 	b.now = b.now.Add(40 * 24 * time.Hour)
-	if err := b.webhook(t, confirme(c, "in_3", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "in_3", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	paye := jourDe(b.now)
@@ -358,7 +358,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 	}
 	// Paiement suivant, pass en cours : s'ajoute à la fin.
 	b.now = b.now.Add(24 * 24 * time.Hour)
-	if err := b.webhook(t, confirme(c, "in_4", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "in_4", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
@@ -373,7 +373,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 		t.Fatal("montant inattendu sur un pass payé", e)
 	}
 	// Confirmation sans référence : refusée (rien ne garantirait l'idempotence), aucun crédit.
-	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Montant: 1500, Devise: "eur"}); err == nil {
+	if err := b.webhook(t, Evenement{Sorte: Confirme, Commande: c, AvecCommande: true, Montant: 1000, Devise: "eur"}); err == nil {
 		t.Fatal("confirmation sans référence acceptée")
 	}
 	if e := b.etat(t, passN(1)); e.Fin != ajouterMois(paye, 2, quantieme(paye)) {
@@ -388,7 +388,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
 	u := b.commander(t, passN(2), Formule{Plus, JoursAn, Crypto})
-	if err := b.webhook(t, confirme(c, "in_1", 1500), confirme(u, "pi_u", 15000)); err != nil {
+	if err := b.webhook(t, confirme(c, "in_1", 1000), confirme(u, "pi_u", 10000)); err != nil {
 		t.Fatal(err)
 	}
 	prend := func(p Pass) int {
@@ -434,7 +434,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 	// Révoqué : plus rien, tout de suite.
 	b2 := nouveauBanc(t)
 	c2 := b2.commander(t, passN(3), plusMois)
-	b2.webhook(t, confirme(c2, "in_1", 1500))
+	b2.webhook(t, confirme(c2, "in_1", 1000))
 	b2.webhook(t, Evenement{Sorte: Revoque, Commande: c2, AvecCommande: true})
 	if n, _, _ := b2.s.Prendre(passN(3), 1); n != 0 {
 		t.Fatal("révoqué")
@@ -451,7 +451,7 @@ func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
 	}{{"jour de la fin", 0}, {"lendemain de la fin", 1}} {
 		b := nouveauBanc(t)
 		c := b.commander(t, passN(1), plusMois)
-		if err := b.webhook(t, confirme(c, "in_1", 1500)); err != nil {
+		if err := b.webhook(t, confirme(c, "in_1", 1000)); err != nil {
 			t.Fatal(err)
 		}
 		auj := jourDe(b.now)
@@ -460,7 +460,7 @@ func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
 		if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
 			t.Fatal(cas.nom, "accès avant le second paiement")
 		}
-		if err := b.webhook(t, confirme(c, "in_2", 1500)); err != nil {
+		if err := b.webhook(t, confirme(c, "in_2", 1000)); err != nil {
 			t.Fatal(err)
 		}
 		attendu := ajouterMois(fin, 1, quantieme(auj)) // ajouté à la fin
@@ -478,7 +478,7 @@ func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
 }
 
 func TestConfirmeMontantFaux(t *testing.T) {
-	for _, ev := range []Evenement{{Montant: 1499, Devise: "eur"}, {Montant: 1500, Devise: "usd"}, {Montant: 15000, Devise: "eur"}} {
+	for _, ev := range []Evenement{{Montant: 999, Devise: "eur"}, {Montant: 1000, Devise: "usd"}, {Montant: 10000, Devise: "eur"}} {
 		b := nouveauBanc(t)
 		c := b.commander(t, passN(1), plusMois)
 		ev.Sorte, ev.Commande, ev.AvecCommande, ev.Ref = Confirme, c, true, "pi_x"
@@ -495,12 +495,12 @@ func TestConfirmeCommandeInconnue(t *testing.T) {
 	b := nouveauBanc(t)
 	var c Commande
 	c[0] = 7
-	if err := b.webhook(t, confirme(c, "pi_1", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "pi_1", 1000)); err != nil {
 		t.Fatal("commande dans les métadonnées mais inconnue : ignorée", err)
 	}
 	// Sans commande : référence inconnue, ou rien du tout : ignorée aussi (plus de ErrPasEncore,
 	// qui ne servait qu'aux abonnements, D42-44).
-	for _, ev := range []Evenement{{Sorte: Confirme, Ref: "s1", Montant: 1500, Devise: "eur"}, {Sorte: Confirme, Montant: 1500, Devise: "eur"},
+	for _, ev := range []Evenement{{Sorte: Confirme, Ref: "s1", Montant: 1000, Devise: "eur"}, {Sorte: Confirme, Montant: 1000, Devise: "eur"},
 		{Sorte: NonAbouti}, {Sorte: Revoque}} {
 		if err := b.webhook(t, ev); err != nil {
 			t.Fatalf("%+v : %v", ev, err)
@@ -526,7 +526,7 @@ func TestNonAbouti(t *testing.T) {
 		t.Fatal(e)
 	}
 	c2 := b.commander(t, passN(2), plusMois)
-	b.webhook(t, confirme(c2, "pi_2", 1500))
+	b.webhook(t, confirme(c2, "pi_2", 1000))
 	b.webhook(t, Evenement{Sorte: NonAbouti, Commande: c2, AvecCommande: true}) // jamais après un paiement
 	if e := b.etat(t, passN(2)); e.Etat != "payee" || e.Fin != jourDe(b.now)+30*jourS {
 		t.Fatal(e)
@@ -536,13 +536,13 @@ func TestNonAbouti(t *testing.T) {
 func TestRevocation(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), Formule{Pro, JoursAn, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 22500))
+	b.webhook(t, confirme(c, "pi_1", 25000))
 	if n, _, _ := b.s.Prendre(passN(1), 5); n != 5 {
 		t.Fatal("jetons avant révocation", n)
 	}
 	b.now = b.now.Add(10 * 24 * time.Hour)
 	// Remboursement partiel (montant connu, inférieur au prix) : aucun effet (DP-11).
-	if err := b.webhook(t, Evenement{Sorte: Revoque, Ref: "pi_1", Montant: 1500}); err != nil {
+	if err := b.webhook(t, Evenement{Sorte: Revoque, Ref: "pi_1", Montant: 1000}); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Etat != "payee" {
@@ -560,13 +560,13 @@ func TestRevocation(t *testing.T) {
 		t.Fatal("jetons après révocation", n)
 	}
 	// Un paiement de plus sur un pass révoqué ne le recrédite pas.
-	b.webhook(t, confirme(c, "pi_9", 22500))
+	b.webhook(t, confirme(c, "pi_9", 25000))
 	if e := b.etat(t, passN(1)); e.Etat != "revoquee" || e.Fin != jourDe(b.now) {
 		t.Fatal(e)
 	}
 	// Révocation à la main.
 	c2 := b.commander(t, passN(2), plusMois)
-	b.webhook(t, confirme(c2, "pi_2", 1500))
+	b.webhook(t, confirme(c2, "pi_2", 1000))
 	if ok, err := b.s.Revoquer(c2); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -582,10 +582,10 @@ func TestRevocation(t *testing.T) {
 func TestPrendreRecharge(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), Formule{Plus, JoursAn, Crypto})
-	b.webhook(t, confirme(c, "pi_1", 15000))
+	b.webhook(t, confirme(c, "pi_1", 10000))
 	total := 0
 	for {
-		n, o, err := b.s.Prendre(passN(1), 50)
+		n, o, err := b.s.Prendre(passN(1), 500)
 		if err != nil || o != Plus {
 			t.Fatal(err, o)
 		}
@@ -594,29 +594,30 @@ func TestPrendreRecharge(t *testing.T) {
 		}
 		total += n
 	}
-	// D42-85 : 1 024 jetons de 100 Mio (100 Gio) par mois pour Plus (100 jetons de 1 Gio avant).
-	if total != 1024 {
+	// D42-97, D42-103 : 15 360 jetons de 10 Mio (150 Gio) par mois pour Plus (1 024 de 100 Mio
+	// avec D42-85, 100 de 1 Gio avant).
+	if total != 15360 {
 		t.Fatal("réserve de la première période", total)
 	}
 	// État : 0 Go restant, remise à neuf le 19 décembre (de date à date, achat le 19 novembre).
 	if e, err := b.s.EtatDe(passN(1)); err != nil || e.Reste != 0 || e.Recharge != time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC).Unix() {
 		t.Fatal("état après épuisement", e, err)
 	}
-	// 29 jours plus tard : toujours vide ; un mois : remise à 1 024 (sans report).
+	// 29 jours plus tard : toujours vide ; un mois : remise à 15 360 (sans report).
 	b.now = b.now.Add(29 * 24 * time.Hour)
 	if n, _, _ := b.s.Prendre(passN(1), 5); n != 0 {
 		t.Fatal("rechargé trop tôt")
 	}
 	b.now = b.now.Add(2 * 24 * time.Hour)
-	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 1024 {
+	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 15360 {
 		t.Fatal("état après la remise à neuf", e)
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 5000); n != 1024 {
+	if n, _, _ := b.s.Prendre(passN(1), 50000); n != 15360 {
 		t.Fatal("recharge", n)
 	}
 	// Plusieurs périodes sans demande : une seule réserve, pas de cumul.
 	b.now = b.now.Add(95 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 5000); n != 1024 {
+	if n, _, _ := b.s.Prendre(passN(1), 50000); n != 15360 {
 		t.Fatal("cumul", n)
 	}
 	// Après la fin : rien.
@@ -634,7 +635,7 @@ func TestPurge(t *testing.T) {
 	debut := b.now
 	cAtt := b.commander(t, passN(1), plusMois)
 	cPay := b.commander(t, passN(2), plusMois)
-	b.webhook(t, confirme(cPay, "pi_2", 1500))
+	b.webhook(t, confirme(cPay, "pi_2", 1000))
 	_ = cAtt
 	compter := func(table string) int {
 		var n int
@@ -856,7 +857,7 @@ func TestPeriodesDeDateADate(t *testing.T) {
 	j := func(m time.Month, d int) int64 { return time.Date(2027, m, d, 0, 0, 0, 0, time.UTC).Unix() }
 	b.now = time.Date(2027, 1, 31, 10, 0, 0, 0, time.UTC)
 	c := b.commander(t, passN(1), plusMois)
-	if err := b.webhook(t, confirme(c, "in_1", 1500)); err != nil {
+	if err := b.webhook(t, confirme(c, "in_1", 1000)); err != nil {
 		t.Fatal(err)
 	}
 	if e := b.etat(t, passN(1)); e.Fin != j(2, 28) {
@@ -875,7 +876,7 @@ func TestPeriodesDeDateADate(t *testing.T) {
 		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 0 {
 			t.Fatal("accès à partir du jour de la fin, avant le paiement", i, n, err)
 		}
-		if err := b.webhook(t, confirme(c, fmt.Sprint("in_r", i), 1500)); err != nil {
+		if err := b.webhook(t, confirme(c, fmt.Sprint("in_r", i), 1000)); err != nil {
 			t.Fatal(err)
 		}
 		if e := b.etat(t, passN(1)); e.Fin != etape.fin {

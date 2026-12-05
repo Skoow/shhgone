@@ -183,15 +183,16 @@ const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\
 
 /**
  * POST /api/rooms/call : identifiants du relais pour ce membre (conception des appels §5.1).
- * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonAnonyme` (Privacy Pass,
- * « Authorization: PrivateToken », jamais un pass ni un compte) ; 402 offre_requise sans droit
- * ni jeton. `gratuit` : fenêtre d'appel gratuit du salon (2 min) ; 429 appel_attente (retryS)
+ * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonsAnonymes` (D42-97 : 10 jetons,
+ * Privacy Pass ; le premier dans « Authorization: PrivateToken », les autres dans le champ
+ * « jetons » du corps ; jamais un pass ni un compte) ; 402 offre_requise sans droit ni jeton. `gratuit` : fenêtre d'appel gratuit du salon (2 min) ; 429 appel_attente (retryS)
  * pendant les 30 min qui suivent. 404 : pas d'appels sur ce serveur ; 429 limit : trop de demandes.
  */
-export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: string; gratuit?: boolean } = {}): Promise<Relais> {
+export async function relaisAppel(n: Net, jeton: string, o: { jetonsAnonymes?: readonly string[]; gratuit?: boolean } = {}): Promise<Relais> {
   const h: Record<string, string> = { "X-Shh-Membre": jeton };
-  if (o.jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${o.jetonAnonyme}`;
-  const r = await appel(n, "POST", "/call", h, o.gratuit ? { gratuit: true } : {});
+  const body: Obj = o.gratuit ? { gratuit: true } : {};
+  if (o.jetonsAnonymes !== undefined && !o.gratuit) jetonsAcces(h, body, o.jetonsAnonymes);
+  const r = await appel(n, "POST", "/call", h, body);
   const { urls, username, credential, gratuit } = r;
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 4 || !urls.every((u) => typeof u === "string" && URL_RELAIS.test(u))) throw invalide();
   if (typeof username !== "string" || !/^[0-9]{1,12}:[0-9a-f]{32}$/.test(username) || typeof credential !== "string" || !/^[A-Za-z0-9+/]{27}=$/.test(credential)) throw invalide();
@@ -206,18 +207,31 @@ export async function signaler(n: Net, jeton: string, categorie?: number): Promi
 
 export type Preuve = { altcha: string; hp: ""; shown_at: string };
 
+/** Lot de jetons d'un appel ou d'un renouvellement (D42-97 : JETONS_ACCES, paiement.JetonsAcces du serveur). */
+const JETONS_ACCES = 10;
+
+/**
+ * D42-97 : un lot de JETONS_ACCES jetons anonymes : le premier dans « Authorization:
+ * PrivateToken » (RFC 9577), les autres dans le champ « jetons » du corps.
+ */
+function jetonsAcces(h: Record<string, string>, body: Obj, jetons: readonly string[]): void {
+  if (jetons.length !== JETONS_ACCES || !jetons.every((j) => /^[A-Za-z0-9_-]{472}$/.test(j))) throw new Error("jeton_invalide");
+  h.Authorization = `PrivateToken token=${jetons[0]}`;
+  body.jetons = jetons.slice(1);
+}
+
 /** POST /api/rooms/settings (créateur) : places et/ou renouvellement (preuve anti-robot). */
 export async function reglages(
   n: Net,
   jGestion: Uint8Array,
-  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24; preuve?: Preuve; jetonAnonyme?: string },
+  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24; preuve?: Preuve; jetonsAnonymes?: readonly string[] },
 ): Promise<{ maxMembers: number; expiresInS: number; depuis: number }> {
   const body: Obj = {};
   if (r.maxMembers !== undefined) body.max_members = r.maxMembers;
   if (r.renouvelerH !== undefined) Object.assign(body, { renouveler_h: r.renouvelerH }, r.preuve ?? {});
   const h: Record<string, string> = { "X-Shh-Manage": cle(jGestion) };
-  // Renouvellement : jeton anonyme Plus ou Pro (D42-64, comme l'ouverture des appels).
-  if (r.renouvelerH !== undefined && r.jetonAnonyme !== undefined) h.Authorization = `PrivateToken token=${r.jetonAnonyme}`;
+  // Renouvellement : jetons anonymes Plus ou Pro (D42-64, D42-97 : comme l'ouverture des appels).
+  if (r.renouvelerH !== undefined && r.jetonsAnonymes !== undefined) jetonsAcces(h, body, r.jetonsAnonymes);
   const o = await appel(n, "POST", "/settings", h, body);
   return { maxMembers: entier(o, "max_members"), expiresInS: entier(o, "expires_in_s"), depuis: entier(o, "depuis") };
 }

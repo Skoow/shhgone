@@ -2,11 +2,14 @@ package api
 
 import (
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // POST /api/rooms/settings (spec 2026-11-13) : places et renouvellement par le créateur.
@@ -23,28 +26,33 @@ func (e *env) corpsRenouveler(t *testing.T, h int, remote string) map[string]any
 }
 
 // renouvEnv : salons et paiement (jetons anonymes) : le renouvellement est réservé aux offres
-// Plus et Pro (D42-64). jeton() rend un jeton Pro neuf à chaque appel (n ≤ 20).
-func renouvEnv(t *testing.T, n int) (envPaiement, func() string) {
+// Plus et Pro (D42-64). jeton() rend un lot neuf de paiement.JetonsAcces jetons Pro (D42-97 : 10
+// jetons de 10 Mio par renouvellement) à chaque appel (n lots).
+func renouvEnv(t *testing.T, n int) (envPaiement, func() []string) {
 	t.Helper()
 	e, m := salonEnv(t)
 	s, p := servicePaiement(t, e)
 	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: "https://shhdrop.app", M: m, Paiement: s})
 	ep := envPaiement{e, p}
-	// Pass Pro (20 jetons par jour), par lots de 5 au plus (maxRequetes).
 	pass := ep.passPaye(t, 1, corpsPro)
-	var jetons []string
-	for len(jetons) < n {
-		jetons = append(jetons, ep.jetonsPour(t, pass, "pro", min(5, n-len(jetons)))...)
-	}
-	return ep, func() string {
+	jetons := ep.jetonsEnLots(t, pass, "pro", n*paiement.JetonsAcces)
+	return ep, func() []string {
 		t.Helper()
-		if len(jetons) == 0 {
+		if len(jetons) < paiement.JetonsAcces {
 			t.Fatal("plus de jeton")
 		}
-		j := jetons[0]
-		jetons = jetons[1:]
-		return j
+		lot := jetons[:paiement.JetonsAcces]
+		jetons = jetons[paiement.JetonsAcces:]
+		return lot
 	}
+}
+
+// reglagesPaye : renouvellement payé par un lot de jetons anonymes (D42-97) : le premier dans
+// « Authorization: PrivateToken », les autres dans le champ « jetons » du corps.
+func (e envPaiement) reglagesPaye(k keys, lot []string, body map[string]any, remote string) *httptest.ResponseRecorder {
+	b := maps.Clone(body)
+	b["jetons"] = lot[1:]
+	return e.reglages(avecJetonGestion(k, lot[0]), b, remote)
 }
 
 // avecJetonGestion : X-Shh-Manage et un jeton anonyme (renouvellement).
@@ -103,9 +111,9 @@ func TestReglagesSansGestionHTTP(t *testing.T) {
 	}
 	// Défi et quota intacts : le renouvellement passe avec la même preuve (2ᵉ opération du jour,
 	// après la création), puis 2 autres.
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), corps, ""), 200, "")
+	expect(t, e.reglagesPaye(k, jeton(), corps, ""), 200, "")
 	for range 2 {
-		expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 1, ""), ""), 200, "")
+		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 1, ""), ""), 200, "")
 	}
 	// Places sous l'occupation avec un renouvellement : refus avant la preuve et le quota.
 	expect(t, e.rejoindre(k, true), 200, "")
@@ -113,10 +121,10 @@ func TestReglagesSansGestionHTTP(t *testing.T) {
 	expect(t, e.rejoindre(k, false), 200, "")
 	b := e.corpsRenouveler(t, 1, "")
 	b["max_members"] = 2
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 409, `{"error":"occupied"}`)
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 409, `{"error":"occupied"}`)
 	b["max_members"] = 3
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 200, "") // même preuve : non consommée ; 5ᵉ du jour
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 1, ""), ""), 429, "")
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 200, "") // même preuve : non consommée ; 5ᵉ du jour
+	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 1, ""), ""), 429, "")
 }
 
 func TestRenouvelerHTTP(t *testing.T) {
@@ -132,24 +140,24 @@ func TestRenouvelerHTTP(t *testing.T) {
 		b["renouveler_h"] = h
 		expect(t, e.reglages(manage(k), b, ""), 400, badRequest)
 	}
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), map[string]any{"renouveler_h": 6}, ""), 400, badRequest)
+	expect(t, e.reglagesPaye(k, jeton(), map[string]any{"renouveler_h": 6}, ""), 400, badRequest)
 	b := e.corpsRenouveler(t, 6, "")
 	b["hp"] = "robot"
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 400, badRequest)
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 400, badRequest)
 	// Gel : 503 frozen, rien de consommé.
 	b = e.corpsRenouveler(t, 6, "")
 	if err := os.WriteFile(e.svc.FrozenFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 503, `{"error":"frozen"}`)
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 503, `{"error":"frozen"}`)
 	os.Remove(e.svc.FrozenFile)
 	now := e.clk.Now().Unix()
 	exp := (now + 6*3600) / 900 * 900 // quart d'heure inférieur (D42-63)
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 200, reponseReglages(4, exp-now, seq))
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 200, reponseReglages(4, exp-now, seq))
 	gw := e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
 	expect(t, gw, 200, `{"expires_in_s":`+strconv.FormatInt(exp-now, 10)+`,"present":1}`)
 	// Même preuve rejouée : refusée (consommée par le succès).
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), b, ""), 400, badRequest)
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 400, badRequest)
 }
 
 // Quota : un renouvellement compte comme une création (5 par jour et par connexion) : la 6ᵉ
@@ -159,7 +167,7 @@ func TestRenouvelerQuotaHTTP(t *testing.T) {
 	k := newKeys()
 	e.creerSalon(t, k, 2) // 1
 	for range 4 {         // 2 à 5
-		expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, ""), ""), 200, "")
+		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, ""), ""), 200, "")
 	}
 	now := e.clk.Now()
 	minuit := paris.ProchainMinuit(now) // jour de Paris (point 14)
@@ -171,7 +179,7 @@ func TestRenouvelerQuotaHTTP(t *testing.T) {
 			t.Fatal("Retry-After", w.Header().Get("Retry-After"))
 		}
 	}
-	limite(e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, ""), ""))
+	limite(e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, ""), ""))
 	k2 := newKeys()
 	alt, shown := e.captchaFor(t, "")
 	limite(e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}))
@@ -180,11 +188,11 @@ func TestRenouvelerQuotaHTTP(t *testing.T) {
 	// Une autre connexion : 5 renouvellements, puis 429 ; le lendemain, de nouveau permis.
 	const autre = "198.51.100.20:1"
 	for range 5 {
-		expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, autre), autre), 200, "")
+		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 200, "")
 	}
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, autre), autre), 429, "")
+	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 429, "")
 	e.clk.Add(minuit.Sub(e.clk.Now()))
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), e.corpsRenouveler(t, 24, autre), autre), 200, "")
+	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 200, "")
 }
 
 // Renouvellement réservé aux offres Plus et Pro (D42-64) : créateur sans jeton (offre gratuite,
@@ -198,7 +206,7 @@ func TestRenouvelerReserveAuxOffresHTTP(t *testing.T) {
 	e0.creerSalon(t, k0, 3)
 	expect(t, e0.reglages(manage(k0), e0.corpsRenouveler(t, 6, ""), ""), 402, `{"error":"offre_requise"}`)
 
-	e, jeton := renouvEnv(t, 2)
+	e, jeton := renouvEnv(t, 4)
 	k := newKeys()
 	e.creerSalon(t, k, 3)
 	avant := jsonOf(t, e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)}))["expires_in_s"].(float64)
@@ -209,11 +217,29 @@ func TestRenouvelerReserveAuxOffresHTTP(t *testing.T) {
 	}
 	// La preuve n'a pas été consommée par le 402 : le jeton Pro renouvelle avec elle, une fois.
 	jt := jeton()
-	expect(t, e.reglages(avecJetonGestion(k, jt), b, ""), 200, "")
-	expect(t, e.reglages(avecJetonGestion(k, jt), e.corpsRenouveler(t, 6, ""), ""), 400, badRequest) // jeton dépensé
+	expect(t, e.reglagesPaye(k, jt, b, ""), 200, "")
+	expect(t, e.reglagesPaye(k, jt, e.corpsRenouveler(t, 6, ""), ""), 400, badRequest) // jeton dépensé
 	faux := manage(k)
 	faux["Authorization"] = "PrivateToken token=" + enc.EncodeToString(rnd(354))
 	expect(t, e.reglages(faux, e.corpsRenouveler(t, 6, ""), ""), 400, badRequest)
+	// D42-97 : un seul jeton, sans le champ « jetons » (site d'avant D42-97 en cache) : 400 avant
+	// la preuve, qui n'est pas consommée, et rien n'est dépensé ; 9 jetons dont un en double : 400,
+	// tous rendus. Le même lot renouvelle ensuite, avec la même première preuve.
+	lot := jeton()
+	b2 := e.corpsRenouveler(t, 6, "")
+	expect(t, e.reglages(avecJetonGestion(k, lot[0]), b2, ""), 400, badRequest)
+	double := append([]string{}, lot[1:]...)
+	double[len(double)-1] = lot[1]
+	b3 := e.corpsRenouveler(t, 6, "")
+	b3["jetons"] = double
+	expect(t, e.reglages(avecJetonGestion(k, lot[0]), b3, ""), 400, badRequest)
+	b3["jetons"] = lot[1:3] // trop peu
+	expect(t, e.reglages(avecJetonGestion(k, lot[0]), b3, ""), 400, badRequest)
+	expect(t, e.reglagesPaye(k, lot, b2, ""), 200, "")
+	// Champ « jetons » sans en-tête : 402 offre_requise, comme sans jeton (rien dépensé).
+	b4 := e.corpsRenouveler(t, 6, "")
+	b4["jetons"] = jeton()[1:]
+	expect(t, e.reglages(manage(k), b4, ""), 402, `{"error":"offre_requise"}`)
 	// Jeton sans renouvellement (places seules) : en-têtes stricts, 400.
-	expect(t, e.reglages(avecJetonGestion(k, jeton()), map[string]any{"max_members": 3}, ""), 400, badRequest)
+	expect(t, e.reglagesPaye(k, jeton(), map[string]any{"max_members": 3}, ""), 400, badRequest)
 }

@@ -77,9 +77,10 @@ CREATE TABLE IF NOT EXISTS noms_offerts(
 // VersionBase : version du schéma de paiements.db (PRAGMA user_version). 2 : jetons anonymes
 // (clés d'émission du jour, jetons dépensés, émissions du jour par pass) ; 3 : accès offerts
 // (colonne passes.offert) ; 4 : noms des accès offerts (table noms_offerts) ; 5 (D42-85) :
-// passes.jetons compte des jetons de 100 Mio (avant : 1 jeton = 1 Gio). Une base d'une version
-// plus ancienne est migrée à l'ouverture, une version après l'autre, dans une seule transaction.
-const VersionBase = 5
+// passes.jetons compte des jetons de 100 Mio (avant : 1 jeton = 1 Gio) ; 6 (D42-97) : jetons de
+// 10 Mio (passes.jetons et passes.emis_n × 10). Une base d'une version plus ancienne est migrée à
+// l'ouverture, une version après l'autre, dans une seule transaction.
+const VersionBase = 6
 
 // ErrBasePlusRecente : paiements.db écrite par une version plus récente ; message fixe.
 var ErrBasePlusRecente = errors.New("paiements.db créée par une version plus récente de Shhgone : refus d'ouvrir " +
@@ -125,8 +126,9 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	// D42-92 : un accès offert a la réserve d'un pass Pro (3 072 jetons) ; ce qu'un accès créé
-	// avant (10 240) garde de plus dans sa période est ramené à cette réserve. Idempotent et sans
+	// D42-92 : un accès offert a la réserve d'un pass Pro (30 720 jetons) ; ce qu'un accès créé
+	// avant (10 240 de 100 Mio, 102 400 après la migration v6) garde de plus dans sa période est
+	// ramené à cette réserve. Idempotent et sans
 	// changement de schéma : une version d'avant rouvre toujours la base (retour arrière).
 	if _, err := db.Exec(`UPDATE passes SET jetons = ? WHERE offert = 1 AND jetons > ?`, reserve(Pro), reserve(Pro)); err != nil {
 		db.Close()
@@ -152,6 +154,11 @@ ALTER TABLE passes ADD COLUMN emis_n INTEGER NOT NULL DEFAULT 0 CHECK(typeof(emi
 	// (× 1 024 / 100, arrondi en dessous) : la réserve gardée vaut autant d'octets qu'avant, à
 	// moins de 100 Mio près. Les jetons déjà émis (portefeuilles) valent désormais 100 Mio.
 	`UPDATE passes SET jetons = (jetons * 1024) / 100`,
+	// 5 → 6 (D42-97) : jetons de 100 Mio convertis en jetons de 10 Mio (× 10, exact : rien n'est
+	// perdu) ; les émissions du jour aussi, pour que la borne du jour (EmisParJour, × 10) compte
+	// ce qui est déjà émis aujourd'hui. Une fois : la version est posée dans la même transaction.
+	// Les jetons déjà émis et gardés par les appareils (2 jours au plus) valent désormais 10 Mio.
+	`UPDATE passes SET jetons = jetons * 10, emis_n = emis_n * 10`,
 }
 
 // migrer : de la version v à VersionBase, tout ou rien (la version est posée dans la même

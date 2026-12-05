@@ -21,7 +21,8 @@ export type CadranDonnees = {
   texte: string;
 };
 
-const nombre = (n: number, lang: Lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n);
+// D42-97 : Go au centième (1 jeton = 10 Mo).
+const nombre = (n: number, lang: Lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
 
 /**
  * Heure, sur l'horloge de l'appareil, de la prochaine remise à zéro des compteurs du jour : minuit

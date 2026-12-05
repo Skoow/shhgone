@@ -11,8 +11,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
-// D42-85 (3 décembre 2026, amende D42-81) : un partage payant paie ses octets envoyés, par
-// tranches de 100 Mio (1 jeton = share.OctetsParJeton), jamais son palier. Le jeton de la création
+// D42-85 (3 décembre 2026, amende D42-81), D42-97 (tranches de 10 Mio) : un partage payant paie
+// ses octets envoyés, par tranches de 10 Mio (1 jeton = share.OctetsParJeton), jamais son palier. Le jeton de la création
 // paie la première tranche ; POST /api/shares/pay en paie d'autres, avant les segments qu'elles
 // couvrent. Tests « client malveillant » : requêtes forgées directement à l'API, sans le site ;
 // toutes les limites sont tenues par le serveur.
@@ -73,14 +73,15 @@ func (e envPaiement) monter(t *testing.T, c created, jusqua int, stock []string)
 	return stock
 }
 
-// TestJetonsParTranches : unité et bornes (100 Mio = 25 segments ; Plus 10 Gio = 103 tranches,
-// Pro 20 Gio = 205) ; un partage de 2,1 Gio coûte 22 tranches, pas les 5 Gio de son palier.
+// TestJetonsParTranches : unité et bornes (D42-97 : 10 Mio, comptés au segment de 4 Mio près ;
+// Plus 10 Gio = 1 024 tranches, Pro 20 Gio = 2 048) ; un partage de 2,03 Gio coûte 208 tranches
+// (2,03 Go), pas les 5 Gio de son palier.
 func TestJetonsParTranches(t *testing.T) {
-	if share.OctetsParJeton != 100<<20 || share.SegsParJeton != 25 || share.Plus.MaxJetons() != 103 || share.Pro.MaxJetons() != 205 {
-		t.Fatal("unité", share.OctetsParJeton, share.SegsParJeton, share.Plus.MaxJetons(), share.Pro.MaxJetons())
+	if share.OctetsParJeton != 10<<20 || share.Plus.MaxJetons() != 1024 || share.Pro.MaxJetons() != 2048 || share.JetonsParPaiement != 100 {
+		t.Fatal("unité", share.OctetsParJeton, share.Plus.MaxJetons(), share.Pro.MaxJetons())
 	}
 	segs := func(octets int64) int { return int((octets + 4<<20 - 1) / (4 << 20)) }
-	for octets, n := range map[int64]int{1: 1, 100 << 20: 1, 100<<20 + 1: 2, 2150 << 20: 22, 10 << 30: 103, 20 << 30: 205} {
+	for octets, n := range map[int64]int{1: 1, 8 << 20: 1, 8<<20 + 1: 2, 10 << 20: 2, 2179695903: 208, 10 << 30: 1024, 20 << 30: 2048} {
 		if got := share.JetonsPour(segs(octets)); got != n {
 			t.Errorf("%d octets : %d jetons, attendu %d", octets, got, n)
 		}
@@ -93,6 +94,16 @@ func TestJetonsParTranches(t *testing.T) {
 	}
 }
 
+// jetonsEnLots : n jetons du pass, demandés par lots de paiement.MaxRequetes.
+func (e envPaiement) jetonsEnLots(t *testing.T, pass, offre string, n int) []string {
+	t.Helper()
+	var out []string
+	for len(out) < n {
+		out = append(out, e.jetonsPour(t, pass, offre, min(paiement.MaxRequetes, n-len(out)))...)
+	}
+	return out
+}
+
 // TestMalveillantPayerPlus : envoyer au-delà de ce qui est payé (402 avec ce qui manque, rien
 // écrit), jetons forgés, d'une autre offre, rejoués, en double, en trop ou en nombre hors bornes
 // (400, ceux déjà dépensés rendus), paiement d'un partage gratuit, ancien champ « jetons » d'un
@@ -101,17 +112,24 @@ func TestMalveillantPayerPlus(t *testing.T) {
 	e := newEnvPaiement(t)
 	e.svc.Blobs.CreuxPourTests = true // brouillons de 10 Gio : fichiers creux sur la machine de test
 	pass := e.passPaye(t, 1, corpsCommande)
-	j := e.jetonsPour(t, pass, "plus", 50)
+	j := e.jetonsEnLots(t, pass, "plus", 200)
 	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
 	jPro := e.jetonsPour(t, pro, "pro", 1)
 	code, c := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + j[0]})
 	if code != 201 {
 		t.Fatal(code)
 	}
-	// Jusqu'à 100 Mio (segments 0 à 24) : le jeton de la création suffit ; agrandir est gratuit.
-	if rest := e.monter(t, c, 1600, nil); rest != nil {
-		t.Fatal(rest)
+	// Jusqu'au palier de 1 600 morceaux (segment 11, 48 Mio) : 5 jetons, dont celui de la
+	// création ; agrandir est gratuit.
+	stock := e.monter(t, c, 1600, j[1:])
+	if used := len(j) - 1 - len(stock); used != 4 {
+		t.Fatal("jetons payés pour monter à 1 600", used)
 	}
+	// 10 jetons : 100 Mio, segments 0 à 24.
+	if code, body := e.payer(c, map[string]any{"jetons": stock[:5]}); code != 200 || body != `{"payes":10}` {
+		t.Fatal(code, body)
+	}
+	stock = stock[5:]
 	if code, body := e.morceauAu(c, 24); code != 204 {
 		t.Fatal(code, body)
 	}
@@ -119,25 +137,26 @@ func TestMalveillantPayerPlus(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	// Ancien format (D42-81) : « jetons » dans un agrandissement : corps refusé, rien dépensé.
-	if code, _ := e.grandir(c, map[string]any{"bucket": 4000, "jetons": j[1:2]}); code != 400 {
+	if code, _ := e.grandir(c, map[string]any{"bucket": 4000, "jetons": stock[0:1]}); code != 400 {
 		t.Fatal("champ jetons accepté sur grow", code)
 	}
-	// Au-delà : 402 avec le nombre de tranches qui manquent ; rien n'est écrit.
+	// Au-delà : 402 avec le nombre de tranches qui manquent ; rien n'est écrit. Segment 55 :
+	// 224 Mio, 23 tranches.
 	if code, body := e.morceauAu(c, 25); code != 402 || body != `{"error":"jetons","manque":1}` {
 		t.Fatal("segment non payé accepté", code, body)
 	}
-	if code, body := e.morceauAu(c, 55); code != 402 || body != `{"error":"jetons","manque":2}` {
+	if code, body := e.morceauAu(c, 55); code != 402 || body != `{"error":"jetons","manque":13}` {
 		t.Fatal(code, body)
 	}
 	if w := e.do(req{method: "PUT", path: "/api/shares/segments/30", body: rnd(share.SegmentSize(4000, 30)), hdr: auth(c.UploadToken)}); w.Code != 402 {
 		t.Fatal("segment entier non payé accepté", w.Code)
 	}
-	// Corps hors bornes : aucun, vide, 11 jetons ; base64 invalide ; jeton forgé ; jeton Pro.
+	// Corps hors bornes : aucun, vide, 101 jetons ; base64 invalide ; jeton forgé ; jeton Pro.
 	faux := make([]byte, 354)
 	rand.Read(faux)
-	for _, corps := range []any{map[string]any{}, map[string]any{"jetons": []string{}}, map[string]any{"jetons": j[1:12]},
+	for _, corps := range []any{map[string]any{}, map[string]any{"jetons": []string{}}, map[string]any{"jetons": stock[:share.JetonsParPaiement+1]},
 		map[string]any{"jetons": []string{"!!!"}}, map[string]any{"jetons": []string{enc.EncodeToString(faux)}},
-		map[string]any{"jetons": jPro}, map[string]any{"jetons": j[1:2], "bucket": 4000}} {
+		map[string]any{"jetons": jPro}, map[string]any{"jetons": stock[0:1], "bucket": 4000}} {
 		if code, _ := e.payer(c, corps); code != 400 {
 			t.Fatal("paiement invalide accepté", corps, code)
 		}
@@ -147,113 +166,108 @@ func TestMalveillantPayerPlus(t *testing.T) {
 		t.Fatal("jeton Pro non rendu après le refus", code)
 	}
 	// Un jeton en double dans la requête : 400, et l'autre est rendu.
-	if code, _ := e.payer(c, map[string]any{"jetons": []string{j[1], j[2], j[1]}}); code != 400 {
+	if code, _ := e.payer(c, map[string]any{"jetons": []string{stock[0], stock[1], stock[0]}}); code != 400 {
 		t.Fatal("jeton en double accepté", code)
 	}
-	if code, body := e.payer(c, map[string]any{"jetons": j[1:3]}); code != 200 || body != `{"payes":3}` {
+	if code, body := e.payer(c, map[string]any{"jetons": stock[0:2]}); code != 200 || body != `{"payes":12}` {
 		t.Fatal("jetons non rendus après le refus", code, body)
 	}
 	// Rejoué (même partage ou un autre) : 400.
-	if code, _ := e.payer(c, map[string]any{"jetons": j[1:2]}); code != 400 {
+	if code, _ := e.payer(c, map[string]any{"jetons": stock[0:1]}); code != 400 {
 		t.Fatal("jeton rejoué accepté", code)
 	}
-	if code, body := e.morceauAu(c, 25); code != 204 {
-		t.Fatal("segment payé refusé", code, body)
+	stock = stock[2:]
+	// 12 tranches : 120 Mio, jusqu'au segment 29 (120 Mio) ; le segment 30 non.
+	for _, n := range []int{25, 29} {
+		if code, body := e.morceauAu(c, n); code != 204 {
+			t.Fatal("segment payé refusé", n, code, body)
+		}
 	}
-	if code, body := e.morceauAu(c, 61); code != 204 {
-		t.Fatal(code, body)
-	}
-	if code, body := e.grandir(c, map[string]int{"bucket": 8000}); code != 204 {
-		t.Fatal(code, body)
-	}
-	if code, body := e.morceauAu(c, 74); code != 204 {
-		t.Fatal(code, body)
-	}
-	if code, _ := e.morceauAu(c, 75); code != 402 {
-		t.Fatal("4e tranche non payée acceptée", code)
+	if code, _ := e.morceauAu(c, 30); code != 402 {
+		t.Fatal("13e tranche non payée acceptée", code)
 	}
 	// Partage gratuit : aucun paiement accepté, aucun jeton dépensé.
 	_, g := e.creerAvec(t, newKeys(), 1, nil)
-	if code, _ := e.payer(g, map[string]any{"jetons": j[3:4]}); code != 400 {
+	if code, _ := e.payer(g, map[string]any{"jetons": stock[0:1]}); code != 400 {
 		t.Fatal("paiement d'un partage gratuit", code)
 	}
-	// Au-delà de la plus grande taille Plus (103 tranches) : refusé avant toute dépense.
-	stock := j[3:]
-	payes := 3
+	// Au-delà de la plus grande taille Plus (1 024 tranches) : refusé avant toute dépense.
+	payes := 12
 	paye := func(n int) (int, string) {
-		if len(stock) < n {
-			stock = append(stock, e.jetonsPour(t, pass, "plus", 50)...)
+		if len(stock) < n+1 {
+			stock = append(stock, e.jetonsEnLots(t, pass, "plus", share.JetonsParPaiement)...)
 		}
 		return e.payer(c, map[string]any{"jetons": stock[:n]})
 	}
-	for payes < 93 {
-		if code, body := paye(10); code != 200 {
+	for payes+share.JetonsParPaiement <= 1000 {
+		if code, body := paye(share.JetonsParPaiement); code != 200 {
 			t.Fatal(payes, code, body)
 		}
-		stock, payes = stock[10:], payes+10
+		stock, payes = stock[share.JetonsParPaiement:], payes+share.JetonsParPaiement
 	}
-	if code, body := paye(7); code != 200 || body != `{"payes":100}` {
+	if code, body := paye(1000 - payes); code != 200 || body != `{"payes":1000}` {
 		t.Fatal(code, body)
 	}
-	stock = stock[7:]
-	if code, _ := paye(4); code != 400 {
-		t.Fatal("payé au-delà de 10 Go (104 tranches)", code)
+	stock = stock[1000-payes:]
+	if code, _ := paye(25); code != 400 {
+		t.Fatal("payé au-delà de 10 Go (1 025 tranches)", code)
 	}
-	if code, body := paye(3); code != 200 || body != `{"payes":103}` {
+	if code, body := paye(24); code != 200 || body != `{"payes":1024}` {
 		t.Fatal("jetons non rendus après le refus de la borne", code, body)
 	}
 	// Le jeton de trop n'a pas été dépensé : il paie encore la création d'un autre partage.
-	if code, _ := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + stock[3]}); code != 201 {
+	if code, _ := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + stock[24]}); code != 201 {
 		t.Fatal("jeton dépensé par un paiement refusé", code)
 	}
 }
 
 // TestMalveillantFinSansPayer : un client qui n'a pas payé ne fait jamais écrire, ni finaliser,
 // plus que ce qui est payé ; un partage payé finalise à son palier, payé à ses tranches (2,1 Gio
-// → 22 tranches, réservation au palier de 5 Gio sans jeton de plus).
+// → 216 tranches de 10 Mio, réservation au palier de 5 Gio sans jeton de plus).
 func TestMalveillantFinSansPayer(t *testing.T) {
 	e := newEnvPaiement(t)
 	e.svc.Blobs.CreuxPourTests = true
 	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
-	j := e.jetonsPour(t, pro, "pro", 30)
+	const n0 = 230
+	j := e.jetonsEnLots(t, pro, "pro", n0)
 	_, c := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + j[0]})
-	// 2,1 Gio de données : 538 segments, 22 tranches ; réservation au palier de 5 Gio.
+	// 2,1 Gio de données : 538 segments (2 152 Mio), 216 tranches ; réservation au palier de 5 Gio.
 	reste := e.monter(t, c, 81921, j[1:])
-	if got := 30 - 1 - len(reste); got != share.JetonsPour(32769/64)-1 {
+	if got := n0 - 1 - len(reste); got != share.JetonsPour(32769/64)-1 || got != 204 {
 		t.Fatal("jetons payés pour monter à 5 Gio", got)
 	}
-	payes := 30 - len(reste)
+	payes := n0 - len(reste)
 	k := share.JetonsPour(538) - payes
-	if k <= 0 || share.JetonsPour(538) != 22 {
+	if k <= 0 || share.JetonsPour(538) != 216 {
 		t.Fatal(k, share.JetonsPour(538))
 	}
 	if code, _ := e.morceauAu(c, 537); code != 402 {
 		t.Fatal("fin des 2,1 Gio sans payer", code)
 	}
-	if code, body := e.payer(c, map[string]any{"jetons": reste[:k]}); code != 200 || body != fmt.Sprintf(`{"payes":%d}`, 22) {
+	if code, body := e.payer(c, map[string]any{"jetons": reste[:k]}); code != 200 || body != fmt.Sprintf(`{"payes":%d}`, 216) {
 		t.Fatal(code, body)
 	}
 	if code, body := e.morceauAu(c, 537); code != 204 {
 		t.Fatal(code, body)
 	}
 	if code, _ := e.morceauAu(c, 550); code != 402 {
-		t.Fatal("au-delà des 22 tranches", code)
+		t.Fatal("au-delà des 216 tranches", code)
 	}
-	// Finalisation au palier de 5 Gio : payée 22 tranches, jamais 5 Gio (51 tranches).
+	// Finalisation au palier de 5 Gio : payée 216 tranches, jamais 5 Gio (512 tranches).
 	w := e.do(req{method: "POST", path: "/api/shares/finalize", hdr: auth(c.UploadToken), body: mustJSON(c.k.finBody(1, 24, 81921))})
 	if w.Code == 402 {
 		t.Fatal("finalisation qui demande des jetons", w.Body.String())
 	}
-	// Brouillon Pro qui n'a payé que la création : rien au-delà de 100 Mio, ni écrit, ni réservé.
+	// Brouillon Pro qui n'a payé que la création : rien au-delà de 10 Mio (segments 0 et 1),
+	// ni écrit, ni réservé.
 	_, c2 := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + reste[k]})
-	_ = e.monter(t, c2, 1600, nil)
-	if code, body := e.morceauAu(c2, 24); code != 204 {
+	if code, body := e.grandir(c2, map[string]int{"bucket": 400}); code != 204 {
 		t.Fatal(code, body)
 	}
-	if code, body := e.grandir(c2, map[string]int{"bucket": 4000}); code != 204 {
+	if code, body := e.morceauAu(c2, 1); code != 204 {
 		t.Fatal(code, body)
 	}
-	if code, _ := e.morceauAu(c2, 25); code != 402 {
+	if code, _ := e.morceauAu(c2, 2); code != 402 {
 		t.Fatal(code)
 	}
 	if code, _ := e.grandir(c2, map[string]int{"bucket": 81921}); code != 400 {
@@ -261,8 +275,8 @@ func TestMalveillantFinSansPayer(t *testing.T) {
 	}
 }
 
-// TestMalveillantEmissionMensuelle : un pass Plus obtient 1 024 jetons (100 Gio) par mois au plus,
-// 320 par jour, 50 par demande ; rejouer une demande déjà signée ou en changer la taille n'en
+// TestMalveillantEmissionMensuelle : un pass Plus obtient 15 360 jetons de 10 Mio (150 Gio) par
+// mois au plus, 1 536 par jour, 100 par demande (D42-97, D42-103) ; rejouer une demande déjà signée ou en changer la taille n'en
 // donne pas un de plus ; la remise à neuf vient au jour du mois suivant ; l'état dit les jetons
 // restants.
 func TestMalveillantEmissionMensuelle(t *testing.T) {
@@ -277,7 +291,7 @@ func TestMalveillantEmissionMensuelle(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &s)
 		return s.Jetons, s.Recharge
 	}
-	if g, r := etat(); g != 1024 || r == "" {
+	if g, r := etat(); g != 15360 || r == "" {
 		t.Fatal("état initial", g, r)
 	}
 	total := 0
@@ -288,10 +302,10 @@ func TestMalveillantEmissionMensuelle(t *testing.T) {
 		}
 		return e.do(req{method: "POST", path: "/api/payment/tokens", hdr: map[string]string{"X-Shh-Pass": pass}, body: mustJSON(map[string]any{"requetes": reqs})}).Code
 	}
-	for jour := 0; jour < 5; jour++ {
+	for jour := 0; jour < 10; jour++ {
 		duJour := 0
 		for {
-			w := e.jetonsOuRien(t, pass, "plus", 50)
+			w := e.jetonsOuRien(t, pass, "plus", paiement.MaxRequetes)
 			if w == 0 {
 				for _, m := range []int{10, 1} { // le reste du jour, par lots plus petits
 					for e.jetonsOuRien(t, pass, "plus", m) == m {
@@ -308,19 +322,19 @@ func TestMalveillantEmissionMensuelle(t *testing.T) {
 		total += duJour
 		// Rejouer ou grossir une demande ne donne rien de plus.
 		if c := emettre(paiement.MaxRequetes + 1); c != 400 {
-			t.Fatal("demande de 51 jetons", c)
+			t.Fatal("demande de 101 jetons", c)
 		}
 		e.clk.Add(24 * time.Hour)
 	}
-	if total != 1024 {
+	if total != 15360 {
 		t.Fatal("jetons émis dans le mois", total)
 	}
 	if g, _ := etat(); g != 0 {
 		t.Fatal("jetons restants après épuisement", g)
 	}
-	// Remise à neuf au même jour du mois suivant (achat le jour 0 ; on est au jour 5).
-	e.clk.Add(26 * 24 * time.Hour)
-	if g, _ := etat(); g != 1024 {
+	// Remise à neuf au même jour du mois suivant (achat le jour 0 ; on est au jour 10).
+	e.clk.Add(21 * 24 * time.Hour)
+	if g, _ := etat(); g != 15360 {
 		t.Fatal("remise à neuf", g)
 	}
 }

@@ -275,31 +275,40 @@ export function reservationFor(used: number, palier: Palier = 0): number {
 }
 
 /**
- * D42-85 : un jeton paie une tranche de 100 Mio envoyée (share.OctetsParJeton du serveur), soit
- * 25 segments de 4 Mio (share.SegsParJeton). Le serveur facture les segments réellement écrits,
- * jamais la réservation (le palier).
+ * D42-97 (amende D42-85) : un jeton paie une tranche de 10 Mio envoyée (share.OctetsParJeton du
+ * serveur ; 100 Mio avant D42-97). Le serveur facture les segments réellement écrits (4 Mio
+ * chacun), jamais la réservation (le palier). 10 Mio n'est pas un multiple du segment : tout se
+ * compte en octets (jetonsPour, couvert), jamais en « segments par jeton ».
  */
-export const OCTETS_PAR_JETON = 100 * 2 ** 20;
-export const SEGS_PAR_JETON = OCTETS_PAR_JETON / (SEG_CHUNKS * CHUNK);
+export const OCTETS_PAR_JETON = 10 * 2 ** 20;
+const OCTETS_PAR_SEGMENT = SEG_CHUNKS * CHUNK;
 
 /**
  * Jetons d'un envoi de `segments` segments de données (share.JetonsPour du serveur) : au moins
- * 1 (payé à la création), puis 1 par tranche de 25 segments commencée.
+ * 1 (payé à la création), puis segments × 4 Mio arrondis aux 10 Mio supérieurs.
  */
 export function jetonsPour(segments: number): number {
   if (!Number.isSafeInteger(segments) || segments < 0) throw new Error("taille_invalide");
-  return Math.max(1, Math.ceil(segments / SEGS_PAR_JETON));
+  return Math.max(1, Math.ceil((segments * OCTETS_PAR_SEGMENT) / OCTETS_PAR_JETON));
 }
 
 /**
- * Go (convention Go = Gio, D42-81) d'un nombre de jetons de 100 Mio : 1 024 jetons = 100 Go,
- * arrondi au dixième le plus proche, jamais 0 pour un jeton ou plus (1 jeton : 0,1 Go). Le
- * même arrondi pour ce qu'un partage utilise et ce qu'il reste : « 0,1 Go sur vos 0,1 Go » ne
- * se lit jamais comme un manque.
+ * Le segment `n` (0, 1, …) est couvert par `payes` jetons payés (share.Couvert du serveur) : ses
+ * 4 Mio tiennent entiers dans payes × 10 Mio.
+ */
+export function couvert(n: number, payes: number): boolean {
+  return Number.isSafeInteger(n) && n >= 0 && jetonsPour(n + 1) <= payes;
+}
+
+/**
+ * Go (convention Go = Gio, D42-81) d'un nombre de jetons de 10 Mio (D42-97) : 10 240 jetons =
+ * 100 Go, arrondi au centième le plus proche (2,03 Go envoyés : 2,03 Go décomptés), jamais 0 pour
+ * un jeton ou plus (1 jeton : 0,01 Go). Le même arrondi pour ce qu'un partage utilise et ce qu'il
+ * reste : « 0,01 Go sur vos 0,01 Go » ne se lit jamais comme un manque.
  */
 export function goDeJetons(jetons: number): number {
   if (!Number.isSafeInteger(jetons) || jetons < 0) throw new Error("taille_invalide");
-  return jetons === 0 ? 0 : Math.max(1, Math.round((jetons * 1000) / 1024)) / 10;
+  return jetons === 0 ? 0 : Math.max(1, Math.round((jetons * 1000) / 1024)) / 100;
 }
 
 /** Morceaux de données au plus (2 Gio). */

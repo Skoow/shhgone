@@ -86,15 +86,15 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(document.querySelector(".ofaq, details")).toBeNull();
   });
   // D42-80 (amende D42-76) : sous le prix d'un an, l'équivalent mensuel au centime et l'économie
-  // sur douze mois ; sur « 1 an », les mois offerts exacts de chaque carte (Plus 2, Pro 3), en
-  // français et en anglais ; rien sur « 1 mois » ni sur l'interrupteur.
-  it("un an : « soit 12,50 € par mois, 30 € d'économie » ; « 2 mois offerts » sur Plus, « 3 mois offerts » sur Pro (FR, EN)", () => {
-    expect([PAID.plus.month, PAID.plus.year, PAID.pro.month, PAID.pro.year]).toEqual([15, 150, 25, 225]);
+  // sur douze mois ; sur « 1 an », les mois offerts exacts de chaque carte (D42-103 : Plus 2,
+  // Pro 2), en français et en anglais ; rien sur « 1 mois » ni sur l'interrupteur.
+  it("un an : « soit 8,33 € par mois, 20 € d'économie » ; « 2 mois offerts » sur Plus et sur Pro (FR, EN)", () => {
+    expect([PAID.plus.month, PAID.plus.year, PAID.pro.month, PAID.pro.year]).toEqual([10, 100, 25, 250]);
     // « ~ » : espace insécable (U+00A0 ou U+202F), jamais une espace simple avant € ni entre nombre et unité.
     const raw = (s: string | null | undefined) => (s ?? "").trim().replace(/[\u00a0\u202f]/g, "~");
     for (const [lang, attendus, mois, an, gift] of [
-      ["fr", ["soit 12,50~€ par mois, 30~€ d'économie", "soit 18,75~€ par mois, 75~€ d'économie"], ["ou 150~€ pour 1~an", "ou 225~€ pour 1~an"], "Un an", ["2~mois offerts", "3~mois offerts"]],
-      ["en", ["just €12.50 a month, save €30", "just €18.75 a month, save €75"], ["or €150 for 1~year", "or €225 for 1~year"], "One year", ["2~months free", "3~months free"]],
+      ["fr", ["soit 8,33~€ par mois, 20~€ d'économie", "soit 20,83~€ par mois, 50~€ d'économie"], ["ou 100~€ pour 1~an", "ou 250~€ pour 1~an"], "Un an", ["2~mois offerts", "2~mois offerts"]],
+      ["en", ["just €8.33 a month, save €20", "just €20.83 a month, save €50"], ["or €100 for 1~year", "or €250 for 1~year"], "One year", ["2~months free", "2~months free"]],
     ] as const) {
       setLang(lang);
       app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;

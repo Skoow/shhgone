@@ -1555,18 +1555,21 @@ export async function renouveler(h: Duree): Promise<string | null> {
   await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
   const j = x.client.jetonGestion();
   if (!j) return "forbidden";
-  // Réservé à Plus et Pro (D42-64) : un jeton anonyme de ces offres (le même portefeuille que
-  // les appels : les deux offres ont les deux droits), jamais le pass ni le compte.
-  const jeton = await jetonAppel().catch(() => null);
-  if (jeton === null) {
+  // Réservé à Plus et Pro (D42-64) : un lot de jetons anonymes de ces offres (D42-97 : 10 jetons
+  // de 10 Mo ; le même portefeuille que les appels : les deux offres ont les deux droits), jamais
+  // le pass ni le compte.
+  const lot = await jetonAppel().catch(() => null);
+  if (lot === null) {
     j.fill(0);
     return "offre_requise";
   }
   try {
-    const r = await api.reglages(net(), j, { renouvelerH: h, preuve: { altcha: p.payload, hp: "", shown_at: cap.shownAt }, jetonAnonyme: jeton });
+    const r = await api.reglages(net(), j, { renouvelerH: h, preuve: { altcha: p.payload, hp: "", shown_at: cap.shownAt }, jetonsAnonymes: lot.jetons });
     vue.finMs = Date.now() + r.expiresInS * 1000;
     return null;
   } catch (e) {
+    // Réponse du serveur : rien de dépensé, ou tout rendu ; les jetons reviennent au portefeuille.
+    if (e instanceof api.SalonError) await lot.rendre().catch(() => undefined);
     return e instanceof api.SalonError ? e.code : "reseau";
   } finally {
     j.fill(0);

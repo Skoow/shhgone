@@ -43,15 +43,20 @@ type Detail struct {
 	Nom          string // « plus », « pro » (API, métadonnées du prestataire)
 	Libelle      string // nom montré par le prestataire
 	Mois, An     int64  // prix TTC en centimes
-	JetonsPeriod int    // jetons par mois, de date à date (§5.4) ; 1 jeton = 100 Mio (D42-85)
+	JetonsPeriod int    // jetons par mois, de date à date (§5.4) ; 1 jeton = 10 Mio (D42-97)
 	Droits       []string
 }
 
 // details : par offre (tableau indexé, pas de table : rien qui ressemble à un compteur).
 // D42-81 (3 décembre 2026) : les jetons se comptent en volume, sans nombre de partages ; D42-85 :
-// 1 jeton = 100 Mio réellement envoyés (share.OctetsParJeton) : Plus 1 024 jetons (100 Gio,
-// « 100 Go »), Pro 3 072 (300 Gio) par mois, de date à date, sans report. Un appel dépense 1 jeton ; créer ou
-// renouveler un salon n'en dépense aucun (D42-86 : offre du compte).
+// 1 jeton = 100 Mio réellement envoyés ; D42-97 (4 décembre) : 1 jeton = 10 Mio
+// (share.OctetsParJeton), pour décompter à 10 Mo près. D42-103 (5 décembre) : Plus 10 € le mois,
+// 100 € l'an, 15 360 jetons (150 Gio, « 150 Go ») ; Pro 25 € le mois, 250 € l'an, 30 720 jetons
+// (300 Gio) par mois, de date à date, sans report (avant : Plus 15 € et 150 €, 100 Go ; Pro
+// 225 € l'an). Un appel payant, ou le
+// renouvellement d'un salon payé par jetons anonymes, dépense JetonsAcces (10 jetons, 100 Mio : la
+// même valeur en octets qu'avant D42-97) ; créer ou renouveler un salon d'un compte Plus ou Pro
+// n'en dépense aucun (D42-86 : offre du compte).
 // salon_nouvelle_duree : renouveler un salon (POST /api/rooms/settings, D42-64).
 // Droits : seulement ceux qui marchent aujourd'hui (rendus par POST /api/payment/status, lus
 // par le site et plus tard par les apps). `premiere_ouverture`, `salon_plus` et `salon_pro`
@@ -59,15 +64,15 @@ type Detail struct {
 // jamais annoncés avant (avant, l'état les rendait déjà).
 var details = [3]Detail{
 	{},
-	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1500, An: 15000, JetonsPeriod: 1024,
+	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1000, An: 10000, JetonsPeriod: 15360,
 		Droits: []string{"partage_plus", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
-	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2500, An: 22500, JetonsPeriod: 3072,
+	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2500, An: 25000, JetonsPeriod: 30720,
 		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 
 // Accès offerts par l'exploitant (offerts.go) : formule Pro, sans commande, avec exactement les
-// droits d'un pass Pro payé depuis le 3 décembre (D42-92) : même réserve de jetons (3 072 par
-// période, 300 Go), mêmes émissions du jour (640). Avant : 10 240 jetons et 1 024 par jour. Les
+// droits d'un pass Pro payé depuis le 3 décembre (D42-92) : même réserve de jetons (30 720 de
+// 10 Mio par période depuis D42-97, 300 Go), mêmes émissions du jour (3 072, D42-103). Les
 // jetons sont signés par la même clé du jour que ceux des pass Pro payés : rien ne distingue, au
 // partage ou au salon, un jeton d'accès offert d'un jeton payé.
 
@@ -75,6 +80,12 @@ var details = [3]Detail{
 func reserve(o Offre) int {
 	return details[o].JetonsPeriod
 }
+
+// JetonsAcces (D42-97) : jetons anonymes dépensés pour ouvrir les appels payants d'un siège, ou
+// pour renouveler un salon sans offre du compte : 10 jetons de 10 Mio, la valeur en octets d'un
+// seul jeton de 100 Mio d'avant D42-97. Le premier part dans « Authorization: PrivateToken »
+// (RFC 9577), les autres dans le corps (champ « jetons »).
+const JetonsAcces = 10
 
 // Bientot : droits prévus dans le format mais pas encore disponibles (conception §11) : jamais
 // vendus ni promis ; rendus à part par l'API pour que l'écran dise « bientôt ». Vide : les

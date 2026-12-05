@@ -230,7 +230,7 @@ func TestJetonSansPaiement(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/payment/tokens/keys"}), 404, `{"error":"not_found"}`)
 }
 
-// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand (51, D42-85 : 50 au plus) → 400.
+// TestEmissionRefus : pass inconnu → 409 aucun_jeton ; lot vide ou trop grand (101, D42-97 : 100 au plus) → 400.
 func TestEmissionRefus(t *testing.T) {
 	e := newEnvPaiement(t)
 	h := map[string]string{"X-Shh-Pass": passB64(7)}
