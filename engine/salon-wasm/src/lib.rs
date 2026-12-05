@@ -59,11 +59,13 @@ export type Message =
   | { k: "retrait"; cible: Uint8Array }
   | { k: "ecrit" }
   /** Appels (conception des appels), volatils. `appel` : identifiant de l'appel, 16 octets. Présence : envoyée à l'entrée puis à intervalle régulier. */
-  | { k: "appel_present"; appel: Uint8Array; video: boolean }
-  | { k: "appel_fin"; appel: Uint8Array }
+  | { k: "appel_present"; appel: Uint8Array; video: boolean; muet?: boolean }
+  /** `gratuit` : l'appel gratuit (2 min) est fini pour celui qui part (campagne d'essais, APPELS-10). */
+  | { k: "appel_fin"; appel: Uint8Array; gratuit?: boolean }
   /** Sonnerie (D42-67) : sièges appelés, croissants, sans doublon, 1 à 50. */
   | { k: "appel_sonne"; appel: Uint8Array; video: boolean; pour: number[] }
-  | { k: "appel_refus"; appel: Uint8Array }
+  /** `attente` : refus automatique, ne peut pas rejoindre pour le moment (campagne d'essais n° 28, APPELS-9). */
+  | { k: "appel_refus"; appel: Uint8Array; attente?: boolean }
   /** Signalisation WebRTC pour le siège `pour` : morceau `i` sur `n` (au plus 8, 3 600 octets ASCII chacun) d'une offre ou d'une réponse SDP, ou un candidat ICE (`n` = 1). */
   | { k: "appel_signal"; appel: Uint8Array; pour: number; sorte: "offre" | "reponse" | "glace"; i: number; n: number; x: string }
   | { k: "recu"; ids: Uint8Array[] }
@@ -326,9 +328,11 @@ fn lire_message(m: &JsValue) -> Option<Message> {
         "appel_present" => Message::AppelPresent {
             appel: id("appel")?,
             video: get(m, "video").as_bool()?,
+            muet: get(m, "muet").as_bool().unwrap_or(false),
         },
         "appel_fin" => Message::AppelFin {
             appel: id("appel")?,
+            gratuit: get(m, "gratuit").as_bool().unwrap_or(false),
         },
         "appel_sonne" => Message::AppelSonne {
             appel: id("appel")?,
@@ -337,6 +341,7 @@ fn lire_message(m: &JsValue) -> Option<Message> {
         },
         "appel_refus" => Message::AppelRefus {
             appel: id("appel")?,
+            attente: get(m, "attente").as_bool().unwrap_or(false),
         },
         "appel_signal" => Message::AppelSignal {
             appel: id("appel")?,
@@ -477,14 +482,16 @@ fn message_js(m: &Message) -> Object {
             set(&o, "cible", id_js(cible));
         }
         Message::Ecrit => k(&o, "ecrit"),
-        Message::AppelPresent { appel, video } => {
+        Message::AppelPresent { appel, video, muet } => {
             k(&o, "appel_present");
             set(&o, "appel", id_js(appel));
             set(&o, "video", *video);
+            set(&o, "muet", *muet);
         }
-        Message::AppelFin { appel } => {
+        Message::AppelFin { appel, gratuit } => {
             k(&o, "appel_fin");
             set(&o, "appel", id_js(appel));
+            set(&o, "gratuit", *gratuit);
         }
         Message::AppelSonne { appel, video, pour } => {
             k(&o, "appel_sonne");
@@ -496,9 +503,10 @@ fn message_js(m: &Message) -> Object {
                 pour.iter().map(|p| JsValue::from(*p)).collect::<Array>(),
             );
         }
-        Message::AppelRefus { appel } => {
+        Message::AppelRefus { appel, attente } => {
             k(&o, "appel_refus");
             set(&o, "appel", id_js(appel));
+            set(&o, "attente", *attente);
         }
         Message::AppelSignal {
             appel,

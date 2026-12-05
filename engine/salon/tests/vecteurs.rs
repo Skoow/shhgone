@@ -585,9 +585,11 @@ fn env_de(v: &Value) -> Enveloppe {
         "appel_present" => Message::AppelPresent {
             appel: id16(&m["appel"]),
             video: m["video"].as_bool().unwrap(),
+            muet: m["muet"].as_bool().unwrap_or(false),
         },
         "appel_fin" => Message::AppelFin {
             appel: id16(&m["appel"]),
+            gratuit: m["gratuit"].as_bool().unwrap_or(false),
         },
         "appel_sonne" => Message::AppelSonne {
             appel: id16(&m["appel"]),
@@ -601,6 +603,7 @@ fn env_de(v: &Value) -> Enveloppe {
         },
         "appel_refus" => Message::AppelRefus {
             appel: id16(&m["appel"]),
+            attente: m["attente"].as_bool().unwrap_or(false),
         },
         "appel_signal" => Message::AppelSignal {
             appel: id16(&m["appel"]),
@@ -679,14 +682,30 @@ fn env_vers(e: &Enveloppe) -> Value {
         Message::Modif { cible, x } => json!({ "k": "modif", "cible": hex(cible), "x": x }),
         Message::Retrait { cible } => json!({ "k": "retrait", "cible": hex(cible) }),
         Message::Ecrit => json!({ "k": "ecrit" }),
-        Message::AppelPresent { appel, video } => {
-            json!({ "k": "appel_present", "appel": hex(appel), "video": video })
+        Message::AppelPresent { appel, video, muet } => {
+            let mut v = json!({ "k": "appel_present", "appel": hex(appel), "video": video });
+            if *muet {
+                v["muet"] = json!(true);
+            }
+            v
         }
-        Message::AppelFin { appel } => json!({ "k": "appel_fin", "appel": hex(appel) }),
+        Message::AppelFin { appel, gratuit } => {
+            let mut v = json!({ "k": "appel_fin", "appel": hex(appel) });
+            if *gratuit {
+                v["gratuit"] = json!(true);
+            }
+            v
+        }
         Message::AppelSonne { appel, video, pour } => {
             json!({ "k": "appel_sonne", "appel": hex(appel), "video": video, "pour": pour })
         }
-        Message::AppelRefus { appel } => json!({ "k": "appel_refus", "appel": hex(appel) }),
+        Message::AppelRefus { appel, attente } => {
+            let mut v = json!({ "k": "appel_refus", "appel": hex(appel) });
+            if *attente {
+                v["attente"] = json!(true);
+            }
+            v
+        }
         Message::AppelSignal {
             appel,
             pour,

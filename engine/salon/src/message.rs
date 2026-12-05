@@ -226,14 +226,19 @@ pub enum Message {
         cle: Graine,
     },
     /// Appel audio ou vidéo (conception des appels) : « je suis dans l'appel `appel` »,
-    /// envoyé à l'entrée puis à intervalle régulier ; `video` : caméra allumée.
+    /// envoyé à l'entrée puis à intervalle régulier ; `video` : caméra allumée ; `muet` : micro
+    /// coupé (campagne d'essais du 6 décembre, APPELS-4 : clé « muet » écrite seulement si vrai,
+    /// absente sinon ; un message sans elle reste celui d'avant, octet pour octet).
     AppelPresent {
         appel: IdMessage,
         video: bool,
+        muet: bool,
     },
-    /// « Je quitte l'appel `appel`. »
+    /// « Je quitte l'appel `appel`. » `gratuit` : l'appel gratuit (2 min) est fini pour moi
+    /// (APPELS-10 ; clé « gratuit » écrite seulement si vrai).
     AppelFin {
         appel: IdMessage,
+        gratuit: bool,
     },
     /// Sonnerie (D42-67) : « j'appelle les sièges `pour` dans l'appel `appel` » ; `video` : appel
     /// vidéo. Sièges croissants, sans doublon, 1 à `SONNE_MAX`. Les autres membres l'ignorent.
@@ -242,9 +247,12 @@ pub enum Message {
         video: bool,
         pour: Vec<u8>,
     },
-    /// « Je refuse l'appel `appel`. »
+    /// « Je refuse l'appel `appel`. » `attente` : refus automatique, je ne peux pas rejoindre
+    /// pour le moment (attente des appels gratuits ; décision du propriétaire du 6 décembre,
+    /// campagne d'essais n° 28, APPELS-9 ; clé « attente » écrite seulement si vrai).
     AppelRefus {
         appel: IdMessage,
+        attente: bool,
     },
     /// Signalisation WebRTC pour le siège `pour` : morceau `i` sur `n` d'une offre ou d'une
     /// réponse SDP, ou un candidat ICE (`n` = 1). Chiffrée et signée par MLS comme tout message :
@@ -518,14 +526,20 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             cle_id(w, "cible", cible)?;
         }
         Message::Ecrit => k(w, "ecrit")?,
-        Message::AppelPresent { appel, video } => {
+        Message::AppelPresent { appel, video, muet } => {
             k(w, "appel_present")?;
             cle_id(w, "c", appel)?;
             write!(w, ",\"video\":{video}")?;
+            if *muet {
+                w.write_all(b",\"muet\":true")?;
+            }
         }
-        Message::AppelFin { appel } => {
+        Message::AppelFin { appel, gratuit } => {
             k(w, "appel_fin")?;
             cle_id(w, "c", appel)?;
+            if *gratuit {
+                w.write_all(b",\"gratuit\":true")?;
+            }
         }
         Message::AppelSonne { appel, video, pour } => {
             k(w, "appel_sonne")?;
@@ -536,9 +550,12 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             }
             w.write_all(b"]")?;
         }
-        Message::AppelRefus { appel } => {
+        Message::AppelRefus { appel, attente } => {
             k(w, "appel_refus")?;
             cle_id(w, "c", appel)?;
+            if *attente {
+                w.write_all(b",\"attente\":true")?;
+            }
         }
         Message::AppelSignal {
             appel,
@@ -762,6 +779,16 @@ fn u32_de(o: &mut Map<String, Value>, cle: &str) -> Result<u32> {
     u32::try_from(entier(o, cle)?).map_or_else(|_| invalide(), Ok)
 }
 
+/// Drapeau facultatif : absent → faux ; présent, seulement `true` (une seule écriture possible
+/// d'un même message).
+fn drapeau(o: &mut Map<String, Value>, cle: &str) -> Result<bool> {
+    match o.remove(cle) {
+        None => Ok(false),
+        Some(Value::Bool(true)) => Ok(true),
+        Some(_) => invalide(),
+    }
+}
+
 fn sans_reste(o: &Map<String, Value>) -> Result<()> {
     if o.is_empty() { Ok(()) } else { invalide() }
 }
@@ -879,8 +906,12 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
                 Value::Bool(b) => b,
                 _ => return invalide(),
             },
+            muet: drapeau(o, "muet")?,
         },
-        "appel_fin" => Message::AppelFin { appel: id(o, "c")? },
+        "appel_fin" => Message::AppelFin {
+            appel: id(o, "c")?,
+            gratuit: drapeau(o, "gratuit")?,
+        },
         "appel_sonne" => Message::AppelSonne {
             appel: id(o, "c")?,
             video: match prendre(o, "video")? {
@@ -903,7 +934,10 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
                     .collect::<Result<Vec<u8>>>()?
             },
         },
-        "appel_refus" => Message::AppelRefus { appel: id(o, "c")? },
+        "appel_refus" => Message::AppelRefus {
+            appel: id(o, "c")?,
+            attente: drapeau(o, "attente")?,
+        },
         "appel_signal" => Message::AppelSignal {
             appel: id(o, "c")?,
             pour: u8::try_from(entier(o, "pour")?).map_or_else(|_| invalide(), Ok)?,
@@ -1644,11 +1678,63 @@ mod tests {
                 video: false,
                 pour: (0..50).collect(),
             },
-            Message::AppelRefus { appel: c },
+            Message::AppelRefus {
+                appel: c,
+                attente: false,
+            },
+            Message::AppelRefus {
+                appel: c,
+                attente: true,
+            },
+            Message::AppelPresent {
+                appel: c,
+                video: false,
+                muet: true,
+            },
+            Message::AppelFin {
+                appel: c,
+                gratuit: true,
+            },
         ] {
             let e = env(m);
             assert_eq!(decoder(&encoder(&e).unwrap()).unwrap(), e);
             assert!(est_volatile(&e.message));
+        }
+        // Campagne d'essais (APPELS-4, 9, 10) : drapeaux facultatifs, écrits seulement s'ils
+        // sont vrais ; un message sans eux reste celui d'avant ; `false` écrit ou une autre
+        // valeur : refusé (une seule écriture d'un même message).
+        let id = r#""c":"CQkJCQkJCQkJCQkJCQkJCQ""#;
+        assert_eq!(
+            String::from_utf8(
+                encoder(&env(Message::AppelRefus {
+                    appel: c,
+                    attente: false
+                }))
+                .unwrap()
+                .to_vec()
+            )
+            .unwrap()
+            .matches("attente")
+            .count(),
+            0
+        );
+        for (corps, ok) in [
+            (format!(r#""k":"appel_refus",{id},"attente":true"#), true),
+            (format!(r#""k":"appel_refus",{id},"attente":false"#), false),
+            (format!(r#""k":"appel_refus",{id},"attente":1"#), false),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"muet":true"#),
+                true,
+            ),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"muet":false"#),
+                false,
+            ),
+            (format!(r#""k":"appel_fin",{id},"gratuit":true"#), true),
+            (format!(r#""k":"appel_fin",{id},"gratuit":"oui""#), false),
+        ] {
+            let j = format!(r#"{{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"e":0,{corps}}}"#);
+            assert_eq!(decoder(j.as_bytes()).is_ok(), ok, "{j}");
         }
         assert_eq!(
             json(&env(Message::AppelSonne {
