@@ -204,6 +204,10 @@ func NewService(c Config) (*Service, error) {
 	if s.Vidage == nil {
 		s.Vidage = store.NewVidage(c.DB)
 	}
+	// ROBUSTESSE-9 : part gratuite reprise au démarrage, par excès (gratuit.go).
+	if err := s.gratuitReprendre(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 

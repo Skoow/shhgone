@@ -1,0 +1,45 @@
+package share
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+// ROBUSTESSE-9 (campagne d'essais du 6 décembre) : après un redémarrage (nouveau Service sur la
+// même base), les partages finalisés qui pourraient être gratuits sont comptés dans la part
+// gratuite (par excès) : un nouvel envoi gratuit au-delà de la part reste refusé. Un partage
+// dont l'échéance dépasse la plus longue durée gratuite (payant forcément) n'est pas compté.
+func TestPartGratuiteApresRedemarrage(t *testing.T) {
+	s, c := newSvc(t)
+	s.GratuitPart = 50
+	s.StorageMax = 4 * totalSize(160)
+	ready(t, s, newKeys(), 160, 1, 1) // gratuit, 1 h
+	// Payant de 7 jours, écrit tel quel : seule son échéance compte ici.
+	pro := newKeys().req(80, 168, 1)
+	pro.Tier = Pro
+	id, _, err := s.createAny(pro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`UPDATE shares SET state='ready', max_opens=1, salt=x'00', kdf_ops=1, kdf_mem=1, proof_v=x'00',
+		envelope=zeroblob(60), expires_at=? WHERE id=?`, c.Now().Unix()+7*24*3600, id); err != nil {
+		t.Fatal(err)
+	}
+
+	s2, err := NewService(Config{DB: s.DB, Blobs: s.Blobs, Now: s.Now, StorageMax: s.StorageMax, FrozenFile: s.FrozenFile, GratuitPart: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s2.GratuitUtilise(); got != totalSize(160) {
+		t.Fatal("place gratuite reprise :", got, totalSize(160))
+	}
+	if _, _, err := s2.createAny(newKeys().req(160, 1, 1)); !errors.Is(err, ErrGratuitSature) {
+		t.Fatal("part gratuite rouverte par le redémarrage :", err)
+	}
+	// Oubliée après l'échéance et la purge.
+	c.Add(time.Hour + time.Duration(purgeWindow+900)*time.Second)
+	if got := s2.GratuitUtilise(); got != 0 {
+		t.Fatal("place gardée après l'échéance :", got)
+	}
+}

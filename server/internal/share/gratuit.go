@@ -13,8 +13,8 @@ import (
 // Le serveur ne garde la formule d'un partage nulle part en clair (tier.go, reprise.go) : la
 // place des partages gratuits est donc comptée en mémoire seulement, par id interne (tiré par
 // le serveur, sans lien avec l'expéditeur ni son adresse), avec une échéance au-delà de laquelle
-// le partage a forcément disparu. Après un redémarrage, les partages gratuits déjà finalisés ne
-// sont plus comptés (au plus TTL + purge : 30 h) ; les envois repris le sont de nouveau
+// le partage a forcément disparu. Après un redémarrage, les partages finalisés qui pourraient être
+// gratuits sont comptés comme gratuits (gratuitReprendre) ; les envois repris le sont de nouveau
 // (Resume). Les pièces jointes des salons n'en font pas partie (StorageMax seulement).
 
 // ErrGratuitSature : la part gratuite du stockage est pleine.
@@ -89,6 +89,35 @@ func (s *Service) gratuitNoter(id string, octets, fin int64) {
 		fin = e.fin
 	}
 	g.p[id] = gratuitPlace{octets: octets, fin: fin}
+}
+
+// gratuitReprendre (ROBUSTESSE-9, campagne d'essais du 6 décembre) : au démarrage, chaque
+// partage finalisé (« ready » ou « draining ») qui POURRAIT être gratuit est compté comme gratuit,
+// avec sa taille et son échéance connue plus la purge : on surestime le gratuit, jamais le
+// contraire (avant, un redémarrage rouvrait toute la part gratuite pendant jusqu'à 30 h). Un
+// partage dont l'échéance tombe au-delà de la plus longue durée gratuite (24 h, arrondie au quart
+// d'heure) est forcément payant : il n'est pas compté, sans quoi des partages payants de 7 jours
+// fermeraient la part gratuite pendant une semaine. Rien n'est écrit : ni la formule, ni cette
+// estimation (mémoire seulement, comme le reste de gratuit.go).
+func (s *Service) gratuitReprendre() error {
+	now := s.now()
+	rows, err := s.DB.Query(`SELECT id, bucket, expires_at FROM shares
+		WHERE state IN ('ready','draining') AND expires_at IS NOT NULL AND expires_at > ? AND expires_at <= ?`,
+		now-purgeWindow, now+24*3600+900)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var bucket int
+		var exp int64
+		if err := rows.Scan(&id, &bucket, &exp); err != nil {
+			return err
+		}
+		s.gratuitNoter(id, totalSize(bucket), exp+purgeWindow)
+	}
+	return rows.Err()
 }
 
 // gratuitOublier : le partage id a disparu (destroy).
