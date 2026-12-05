@@ -550,6 +550,13 @@ Messages dans les langues du site (conception des langues).
 - `shhdrop admin freeze` / `unfreeze` : bloque ou rouvre les nouveaux envois.
 - `shhdrop admin destroy -` : traite un signalement ; le lien est lu sur l'**entrée standard**, pour qu'il n'aille ni dans l'historique du shell ni dans `/proc/<pid>/cmdline`. Le lien ne contient que la clé (§32) ; la commande en tire `K_accès` (HKDF, §29.2), cherche le partage par `V_accès` et n'écrit rien. `shhdrop admin destroy <argument>` est refusé (erreur d'usage) : tout argument contiendrait la clé. Un lien `#c` détruit le salon (§39.1) (`K_accès_s`, « shhdrop/v2/salon/acces »).
 - `shhdrop admin wipe --yes` : gèle d'abord les créations (le gel reste en place, à lever avec `unfreeze`), puis efface tout (urgence).
+- **Campagne d'essais du 6 décembre (décision du propriétaire du 6 décembre, campagne d'essais, n° 37)** :
+  - `shhdrop help` et `shhdrop admin help` (aussi `aide`, `-h`, `--help`) : toutes les commandes avec leur effet ; une erreur d'usage n'ajoute que « aide : shhdrop admin help ».
+  - `shhdrop admin etat` : gel, maintenance, ventes, alerte des signalements et nombre de salons signalés ; `shhdrop admin signales` : salons signalés en cours (catégories, places, échéance, créateur), sans référence. Les deux lisent `GET /healthz/admin`, servi seulement en boucle locale (`127.0.0.1`), comme `/healthz` ; serveur injoignable : message fixe.
+  - `destroy -` et `bannir -` : depuis un terminal, le lien est **demandé** (invite sur la sortie d'erreur, saisie sans écho, validée par Entrée ; jamais réaffiché) ; depuis un tuyau, lu jusqu'à la fin comme avant. `deploy/deploy.sh admin` fait la saisie masquée lui-même (`docker compose exec -T` n'a pas de terminal) et passe le lien par un tuyau.
+  - Lien déjà supprimé par l'administration : « introuvable : déjà supprimé par Shhgone le JJ/MM/AAAA (marque gardée 30 jours) ».
+  - Pluriels accordés (0 et 1 au singulier).
+  - Exploitation (n° 36) : `deploy/preparer-machine.sh` (réglages du `deploy/README.md` §1, idempotent, rien sans « o ») ; `deploy/deverrouiller.sh` (après un redémarrage : volume LUKS par `SHH_VOLUME_UUID`, phrase demandée par `cryptsetup` dans la fenêtre SSH du propriétaire, jamais affichée ni écrite ; montage `noatime,nodev,nosuid,noexec` ; remise en service) ; `deploy/admin-jeton.sh` affiche le bloc `~/.ssh/config` du tunnel du tableau de bord.
 - `deploy.sh` : installe une version précise (image épinglée par empreinte), contrôle la santé, et revient en arrière si le contrôle échoue (D3).
 
 ### 15.4 Sécurité des comptes de l'exploitant

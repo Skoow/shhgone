@@ -244,3 +244,17 @@ Décision du propriétaire : rendre la page utile dans la durée. Remplace, pour
 **Tests** : `historique.TestServeurNeVoitRien` (une seule table, colonnes entières, CHECK qui refuse texte, BLOB, réel, négatif, heure), `TestRepriseApresRedemarrage`, `TestPurge400Jours`, `TestReleveEtMinuit`, `TestResumeCAEtDisque`, `TestErreursEtDerniereHeure` ; `api.TestMesurer` ; `adminui.TestHistoriqueRoute`, `TestVersions`, `TestDisqueBas` ; `TestPasDHistoriqueSansTableauDeBord` ; dates de `stats.db` dans `TestBrouillageDesDatesDuDossierDeDonnees`.
 
 **Risques signalés** : (a) moyenne, confidentialité : avec très peu d'utilisateurs, un total d'un jour peut désigner une personne, 400 jours durant ; (b) faible, exploitation : `stats.db` ni sauvegardée ni copiée avant une mise à jour (perte acceptable : statistiques) ; (c) faible : l'heure de la dernière erreur date un incident à l'heure près (en mémoire, jamais sur disque).
+
+## Campagne d'essais du 6 décembre 2026 (zone administration)
+
+Décisions du propriétaire du 6 décembre (campagne d'essais, n° 1, 36, 37) et constats ADMIN-1 à ADMIN-27 (sauf ADMIN-7 et ADMIN-8, zone offres), ROBUSTESSE-5, 7, 12 et 16 (`docs/suivi/campagne-essais/`).
+
+- **Signalements** (n° 1, ADMIN-1, ADMIN-2, ROBUSTESSE-16) : `/healthz` porte `salon_signale` et `salon_signale_grave` (booléens, sans nombre ni identifiant) ; `deploy/alerte.sh` envoie un e-mail dès qu'un salon est signalé (« URGENT » pour les catégories 1 et 2). Une voix suffit pour supprimer un partage signalé en catégorie 1 ou 2 ; l'alerte « signalements » demande au moins 3 connexions distinctes dans l'heure (une seule personne ne la déclenche plus).
+- **Vue d'ensemble** : jauge de la part gratuite ; refus attendus (gel, maintenance, place) comptés à part des erreurs 5xx (ROBUSTESSE-5) ; feu « Maintenance » et phrase de maintenance annoncée ou imminente à côté du bouton de gel (ADMIN-4) ; carte Stockage avec l'intitulé au-dessus de la valeur (ADMIN-26) ; courbes vides : « rien sur cette période », sans axe (ADMIN-24).
+- **Modération** : âge du compte créateur affiché, ancienneté remise à zéro dite et expliquée (ADMIN-3) ; « Détruire un lien signalé » vérifie la forme du lien avant la confirmation (ADMIN-18) ; lien déjà supprimé par l'administration : « déjà supprimé par Shhgone le JJ/MM/AAAA » (ADMIN-19, marque gardée 30 jours) ; vérification d'un contenu signalé sans consommer d'ouverture expliquée (ADMIN-20).
+- **Textes** : pluriels accordés (0 et 1 au singulier), « 1er » (ADMIN-11, ADMIN-27) ; relais d'appel « jusqu'à 4 h » (ADMIN-9) ; intitulés des comptes sans « rester connecté » (ADMIN-10) ; note des appels (ADMIN-25).
+- **Accès offerts** : émojis composés acceptés dans les noms (ADMIN-21) ; renommage dans la page, sans boîte `prompt` (ADMIN-22) ; nom effacé aussi du journal WAL (point de contrôle après chaque changement, ADMIN-23).
+- **API** : `application/json; charset=utf-8` accepté (ROBUSTESSE-7, nécessaire aux futures apps).
+- **Site** : bandeau de maintenance sur toute la largeur, gel annoncé dès le chargement, boutons de création désactivés avant tout chiffrement (ADMIN-5, ADMIN-6, ROBUSTESSE-12).
+- **Ligne de commande et exploitation** : voir la spécification §15.3 (n° 36, 37 ; ADMIN-12 à ADMIN-17) ; `GET /healthz/admin` (boucle locale seulement) sert `shhdrop admin etat` et `signales`.
+- **Non retenu** : heure de fin arrondie dans les messages de la ligne de commande (ADMIN-11) : contraire à la règle « jamais l'heure » des données gardées.
