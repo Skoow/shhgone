@@ -5,7 +5,9 @@
   // un clic ailleurs ou un changement d'écran le ferme. « Mes partages » puis « Mes salons » (deux
   // pages depuis le 28 novembre ; « Mes salons » seulement avec __SALONS__) ; plus de
   // « Téléchargements » (D42-33).
-  import { currentPath, followLink, href, router } from "../app/router.svelte";
+  import { avecSuite, currentPath, followLink, href, router } from "../app/router.svelte";
+  // Page Offres : « Se connecter » y ramène (« ?next=pricing », COMPTE-21).
+  const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { accountFlag } from "../app/account-flag.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
   import LangueLien from "./LangueLien.svelte";
@@ -187,10 +189,10 @@
           <div class="mm-auth">
             <a
               class="mm-in"
-              href={href("/account/sign-in")}
+              href={href(versConnexion)}
               onclick={(e) => {
                 close();
-                followLink(e, "/account/sign-in");
+                followLink(e, versConnexion);
               }}>{t("account.login.title")}</a
             >
             <a

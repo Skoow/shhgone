@@ -57,6 +57,12 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 		// permanente vers l'adresse sans elle (référencement : une seule adresse par page).
 		// Cible fixe, tirée de nos listes : jamais « //hôte ». Pas pour « /s/ », réservé aux liens
 		// universels (spec §16).
+		// Adresses courantes des pages du compte (campagne d'essais du 6 décembre, COMPTE-20) :
+		// redirection permanente (308) vers la page du compte ; cible fixe, sans la requête.
+		if to, ok := raccourcisCompte[r.URL.Path]; ok && comptes {
+			http.Redirect(w, r, to, http.StatusPermanentRedirect)
+			return
+		}
 		if to, ok := sansBarreFinale(r.URL.Path, comptes, salons); ok {
 			if r.URL.RawQuery != "" {
 				to += "?" + r.URL.RawQuery
@@ -347,6 +353,16 @@ var indexedPaths = func() map[string]bool {
 
 // sansBarreFinale : « /page/ » → « /page » si « /page » est une page du site (application,
 // fichier propre, compte ou salon s'ils sont activés), sauf « /s ».
+// raccourcisCompte : adresses tapées ou dites à l'oral (« /login »…) → pages du compte.
+var raccourcisCompte = map[string]string{
+	"/login":    "/account/sign-in",
+	"/signin":   "/account/sign-in",
+	"/sign-in":  "/account/sign-in",
+	"/signup":   "/account/sign-up",
+	"/sign-up":  "/account/sign-up",
+	"/register": "/account/sign-up",
+}
+
 func sansBarreFinale(p string, comptes, salons bool) (string, bool) {
 	t, ok := strings.CutSuffix(p, "/")
 	if !ok || t == "" || t == "/s" {

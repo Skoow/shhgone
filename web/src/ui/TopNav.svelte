@@ -13,7 +13,9 @@
   // Téléphone (< 768 px) : rien de tout ça, la barre d'onglets du bas tient la navigation.
   import { flushSync, type Component } from "svelte";
   import { chrome, goToSend, type AddGesture } from "../app/chrome.svelte";
-  import { currentPath, followLink, href, router } from "../app/router.svelte";
+  import { avecSuite, currentPath, followLink, href, router } from "../app/router.svelte";
+  // Page Offres : « Se connecter » y ramène (« ?next=pricing », campagne d'essais du 6 décembre, COMPTE-21).
+  const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { formatBytes } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { CONTENT_MAX } from "../limits";
@@ -314,7 +316,7 @@
           </div>
         </div>
       {:else}
-        <a class="btn ghost" href={href("/account/sign-in")} aria-current={here("/account/sign-in")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/account/sign-in"))} {...off}>{t("account.login.title")}</a>
+        <a class="btn ghost" href={href(versConnexion)} aria-current={here("/account/sign-in")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, versConnexion))} {...off}>{t("account.login.title")}</a>
       {/if}
     {:else}
       <!-- Compte pas encore ouvert (décision D8) : « Se connecter » visible, bientôt, comme le Salon

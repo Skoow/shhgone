@@ -121,6 +121,10 @@ describe("pages du compte", () => {
     expect(apresConnexion("salon", "/", true)).toBe("/room/new");
     expect(apresConnexion("salon", "/", false)).toBe("/");
     expect(apresConnexion(null, "/")).toBe("/");
+    // COMPTE-21 (6 décembre) : « ?next=pricing » ramène à la page Offres.
+    expect(suite("?next=pricing")).toBe("offres");
+    expect(avecSuite("/account/sign-in", "offres")).toBe("/account/sign-in?next=pricing");
+    expect(apresConnexion("offres", "/")).toBe("/pricing");
     // « /pricing/buy » : page de l'application, avec le compte seulement.
     expect(match("/pricing/buy", "", "/", false, true)).toEqual({ name: "achat" });
     expect(match("/pricing/buy", "", "/", false, false)).toEqual({ name: "notfound" });

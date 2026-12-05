@@ -93,7 +93,8 @@ export type Achat = `${"plus" | "pro"}-${"month" | "year"}`;
 const ACHAT = /^(?:plus|pro)-(?:month|year)$/;
 export const estAchat = (v: string): v is Achat => ACHAT.test(v);
 /** Où revenir après la connexion : le salon à créer, ou l'offre choisie. */
-export type Suite = "salon" | Achat;
+/** « offres » : « ?next=pricing », retour à la page Offres (campagne d'essais du 6 décembre, COMPTE-21). */
+export type Suite = "salon" | "offres" | Achat;
 
 /**
  * Seuls paramètres d'adresse du site (conception compte §10.4 ; D42-65) : « ?next=room » (posé
@@ -105,6 +106,7 @@ export type Suite = "salon" | Achat;
  */
 export function suite(search: string): Suite | null {
   if (search === "?next=room") return "salon";
+  if (search === "?next=pricing") return "offres";
   const m = /^\?next=([a-z-]+)$/.exec(search);
   return m && estAchat(m[1]!) ? m[1] : null;
 }
@@ -115,11 +117,12 @@ export function offreChoisie(search: string): Achat | null {
 }
 /** `chemin` (connexion, inscription, récupération) avec son « ?next=… ». */
 export function avecSuite(chemin: string, s: Suite | null): string {
-  return s === null ? chemin : `${chemin}?next=${s === "salon" ? "room" : s}`;
+  return s === null ? chemin : `${chemin}?next=${s === "salon" ? "room" : s === "offres" ? "pricing" : s}`;
 }
 /** Où « Continuer » mène après la connexion : le salon à créer, l'offre choisie, sinon `defaut`. */
 export function apresConnexion(s: Suite | null, defaut: string, salons: boolean = __SALONS__): string {
   if (s === "salon") return salons ? "/room/new" : defaut;
+  if (s === "offres") return "/pricing";
   return s === null ? defaut : `/pricing/buy?offer=${s}`;
 }
 
@@ -185,7 +188,17 @@ export const router = $state<{ current: Route }>({
  * « /shares » est de nouveau « Mes partages » depuis le 26 novembre, D42-30). Remplacées dans la barre d'adresse, sans
  * nouvelle entrée d'historique du navigateur ; la route est déjà la bonne (match).
  */
-export const ANCIENNES: Readonly<Record<string, string>> = { "/account/profile": "/account" };
+// Adresses courantes (« /login »…, campagne d'essais du 6 décembre, COMPTE-20) : le serveur les
+// redirige (308) ; ici aussi, pour le serveur de développement et un lien suivi dans la page.
+export const ANCIENNES: Readonly<Record<string, string>> = {
+  "/account/profile": "/account",
+  "/login": "/account/sign-in",
+  "/signin": "/account/sign-in",
+  "/sign-in": "/account/sign-in",
+  "/signup": "/account/sign-up",
+  "/sign-up": "/account/sign-up",
+  "/register": "/account/sign-up",
+};
 function remplacerAncienne(): void {
   if (typeof location === "undefined" || typeof history === "undefined") return;
   const prefix = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -284,7 +297,7 @@ export function href(path: string, lang: Lang = getLang(), bilingue: boolean = B
  */
 export function navigate(path: string, opts: { back?: boolean; replace?: boolean } = {}): void {
   const nu = path
-    .replace(/^(\/account\/(?:sign-in|sign-up|recovery))\?next=(?:room|(?:plus|pro)-(?:month|year))$/, "$1")
+    .replace(/^(\/account\/(?:sign-in|sign-up|recovery))\?next=(?:room|pricing|(?:plus|pro)-(?:month|year))$/, "$1")
     .replace(/^(\/pricing\/buy)\?offer=(?:plus|pro)-(?:month|year)$/, "$1");
   if (!/^\/(?!\/)[^\\#?]*$/.test(nu)) throw new Error("chemin interne attendu");
   // Envoi en cours ou « Lien prêt » pas encore copié : la même confirmation que le Retour.
