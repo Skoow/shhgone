@@ -45,7 +45,7 @@
   import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { SALON_PATH } from "../salon/liens";
+  import { SALON_PATH, confierFragment } from "../salon/liens";
   import { chargerVerrou, verrou } from "../salon/verrou.svelte";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
@@ -57,13 +57,7 @@
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
   import VerrouEcran from "./VerrouEcran.svelte";
-  import Cadran from "../ui/Cadran.svelte";
-  import { cadranSalons } from "../ui/capacites";
-  import type { EtatServeur } from "../account/session.svelte";
-
-  // `etatCompte` (D42-89, cadran des salons) : donné par App.svelte, qui le tient de
-  // routes/compte/pages.ts (pages.off.ts sans __COMPTES__ : rien du compte n'est construit).
-  let { sorte = "envoi", etatCompte }: { sorte?: "envoi" | "salon"; etatCompte?: () => Promise<EtatServeur> } = $props();
+  let { sorte = "envoi" }: { sorte?: "envoi" | "salon" } = $props();
   const salon = $derived(sorte === "salon");
 
   const lang = $derived(getLang());
@@ -87,7 +81,6 @@
     const retour = () => {
       if (document.visibilityState === "visible") {
         now = Date.now();
-        relecture++;
         void relirePartages().catch(() => undefined);
       } else arreterRelecture();
     };
@@ -118,26 +111,8 @@
    */
   const cachee = $derived(mesPartages.mode === "compte" && (verrou.statut === "lecture" || (verrou.statut === "verrouille" && verrou.pages[salon ? "salons" : "partages"])));
 
-  /**
-   * Cadrans relus à chaque retour sur la page (point 13 du 4 décembre) : à l'arrivée (la page est
-   * remontée après chaque envoi ou création de salon) et quand l'onglet redevient visible.
-   */
-  let relecture = $state(0);
-  // Cadran des salons ouverts (D42-89) : état du compte lu une fois (page Salons, avec un compte).
-  let etat = $state.raw<EtatServeur | null>(null);
-  $effect(() => {
-    if (!salon || sansCompte || !__COMPTES__ || !etatCompte) return;
-    void relecture;
-    let vivant = true;
-    etatCompte()
-      .then((e) => void (vivant && (etat = e)))
-      .catch(() => undefined);
-    return () => void (vivant = false);
-  });
-  const cadranS = $derived(etat ? cadranSalons(etat) : null);
-
-  // Plus de cadran des partages ici (5 décembre, demande du propriétaire) : les compteurs se
-  // voient au moment de créer, sur la page d'envoi (CurrentOffer).
+  // Plus de cadran ici (5 décembre, demande du propriétaire) : les compteurs se voient au moment
+  // de créer, sur la page d'envoi (CurrentOffer) et sur « Nouveau salon ».
 
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
@@ -151,8 +126,12 @@
     return e === "reseau" ? t("shares.err.reseau") : e === "limite" ? t("shares.err.limite") : e === "serveur" ? t("shares.err.serveur") : "";
   };
   /** Lien d'un salon sur CE site (jamais une autre origine, même lue dans le coffre). */
-  const lienSalonIci = (p: Partage) => href(SALON_PATH) + fragmentInvitation(p.invitation);
-  const lienGestionIci = (p: Partage) => href(SALON_PATH) + p.gestion.slice(p.gestion.lastIndexOf("#"));
+  // Remis en mémoire puis ouvert par navigate : le secret n'entre jamais dans l'adresse, donc ni
+  // dans l'historique du navigateur ni dans sa synchronisation (audit du 5 décembre).
+  function ouvrirSalonIci(fragment: string): void {
+    confierFragment(fragment);
+    navigate(SALON_PATH);
+  }
 
   async function supprimer(p: Partage) {
     if (await detruirePartage(p.id)) announce(t("shares.destroyed"));
@@ -209,11 +188,6 @@
        ou « Nouveau salon », et « Créer un compte » sans compte, toujours au même endroit, que la
        liste soit vide ou longue ; le cadran dessous, relu à chaque retour sur la page. -->
   <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? "rooms.sub" : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
-    {#if !cachee}
-      {#if salon && cadranS}
-        <div class="cadran-tete" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>
-      {/if}
-    {/if}
     {#snippet actions()}
       <div class="haut">
         <Button variant="primary" onpress={() => navigate(nouveau)}>
@@ -363,11 +337,13 @@
       {:else if actif && recu}
         <a class="act principal" href={lienRecuIci(p)} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></a>
       {:else if actif}
-        {#if p.retour}
-          <a class="act principal" href={lienSalonIci(p)} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></a>
+        <!-- Le créateur rouvre son salon autant qu'il veut (5 décembre), même sans retour gardé :
+             mot de passe redemandé une fois, sa place (siège 0) reprise, aucune place en plus. -->
+        {#if p.retour || (p.sorte === "salon" && fragmentInvitation(p.invitation))}
+          <button type="button" class="act principal" onclick={() => ouvrirSalonIci(fragmentInvitation(p.invitation))} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></button>
         {/if}
         {#if p.sorte === "salon"}
-          <a class="act" href={lienGestionIci(p)} data-room-manage><SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></a>
+          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} data-room-manage><SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
           <Button variant="secondary" dense onpress={() => copierInvitation(p)} data-room-copy>
             {#snippet icon()}<Copy size={18} strokeWidth={1.75} />{/snippet}
             {t("shares.invite.copy")}
@@ -466,9 +442,6 @@
     gap: 6px;
   }
   /* Zone du titre : cadran sous le chapeau ; boutons à droite, côte à côte. */
-  .cadran-tete {
-    justify-self: start;
-  }
   .haut {
     display: flex;
     flex-wrap: wrap;
@@ -659,10 +632,12 @@
     background: rgb(255 255 255 / 0.045);
     box-shadow: var(--edge-hi);
     color: var(--text);
+    font-family: inherit;
     font-size: var(--fs-small);
     font-weight: 560;
     line-height: 1.2;
     text-decoration: none;
+    cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--dur-fast) var(--ease-out),

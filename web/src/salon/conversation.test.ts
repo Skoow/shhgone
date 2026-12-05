@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Conversation, morceaux, type Bulle } from "./conversation";
+import { Conversation, morceaux, oublierDecoupe, oublierDecoupes, type Bulle } from "./conversation";
 import type { EnveloppeRecue } from "./client";
 import type { Message } from "./engine";
 
@@ -282,6 +282,25 @@ describe("morceaux", () => {
     ]);
     expect(morceaux("javascript:alert(1) ftp://x data:text/html,x")).toEqual([{ lien: false, t: "javascript:alert(1) ftp://x data:text/html,x" }]);
     expect(morceaux("http://")).toEqual([{ lien: false, t: "http://" }]);
+  });
+  it("domaine non latin (homographe) : montré sous sa forme réelle « xn--… » (audit du 5 décembre)", () => {
+    // « аpple.com » : le premier « а » est cyrillique.
+    expect(morceaux("va sur https://\u0430pple.com/login vite")).toEqual([
+      { lien: false, t: "va sur " },
+      { lien: true, t: "https://xn--pple-43d.com/login" },
+      { lien: false, t: " vite" },
+    ]);
+    // Accent dans le chemin seulement : texte inchangé.
+    expect(morceaux("https://exemple.fr/caf\u00e9")).toEqual([{ lien: true, t: "https://exemple.fr/caf\u00e9" }]);
+  });
+  it("texte qui quitte l'écran : retiré du cache (audit du 5 décembre)", () => {
+    const r = morceaux("secret qui part");
+    expect(morceaux("secret qui part")).toBe(r);
+    oublierDecoupe("secret qui part");
+    expect(morceaux("secret qui part")).not.toBe(r);
+    const r2 = morceaux("autre");
+    oublierDecoupes();
+    expect(morceaux("autre")).not.toBe(r2);
   });
 });
 

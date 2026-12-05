@@ -270,6 +270,7 @@ export class Conversation {
     const b = this.elements[i] as Bulle;
     this.elements.splice(i, 1);
     if (b.id) this.#parId.delete(b.id);
+    oublierDecoupe(b.texte);
     this.#change();
   }
 
@@ -338,6 +339,7 @@ export class Conversation {
   modifierLocal(id: string, texte: string): void {
     const b = this.#parId.get(id);
     if (!b || !b.moi || b.retire) return;
+    oublierDecoupe(b.texte);
     b.texte = texte;
     b.modifie = true;
     this.#change();
@@ -403,6 +405,7 @@ export class Conversation {
       case "modif": {
         const b = this.#parId.get(hex(m.cible));
         if (!b || b.siege !== siege || b.retire) return null; // auteur seul
+        oublierDecoupe(b.texte);
         b.texte = m.x;
         b.modifie = true;
         this.#change();
@@ -533,6 +536,7 @@ export class Conversation {
       if (e.k === "bulle" && e.seq !== null && e.seq <= depart) {
         this.elements.splice(i, 1);
         if (e.id) this.#parId.delete(e.id);
+        oublierDecoupe(e.texte);
         partis.push(e.cle);
       }
     }
@@ -601,6 +605,7 @@ export class Conversation {
 
   #retirer(b: Bulle): void {
     b.retire = true;
+    oublierDecoupe(b.texte);
     b.texte = "";
     b.reactions = [];
     b.piece = null; // la pièce quitte aussi l'écran (sa trame et sa pièce quittent le serveur)
@@ -700,6 +705,19 @@ const decoupes = new Map<string, readonly { lien: boolean; t: string }[]>();
 const DECOUPES_MAX = 2000;
 
 /**
+ * Texte qui quitte l'écran (effacé, modifié, renouvellement) : retiré du cache, pour qu'il ne
+ * reste pas dans la mémoire de l'onglet (audit du 5 décembre).
+ */
+export function oublierDecoupe(texte: string): void {
+  decoupes.delete(texte);
+}
+
+/** Salon oublié (fin, départ, exclusion, page quittée) : plus aucun texte gardé. */
+export function oublierDecoupes(): void {
+  decoupes.clear();
+}
+
+/**
  * Morceaux d'un texte : liens `https?://` cliquables, le reste en texte (aucun Markdown, §39.5).
  * Coût linéaire et résultat gardé (une longue ponctuation finale coûtait
  * un temps quadratique, recalculé pour chaque bulle à chaque changement du fil).
@@ -731,7 +749,9 @@ function decouper(texte: string): { lien: boolean; t: string }[] {
     } catch {
       valide = false;
     }
-    out.push({ lien: valide, t: u });
+    // Domaine en caractères non latins (homographe : « аpple.com » en cyrillique) : le lien est
+    // montré sous sa forme réelle « xn--… », celle qu'ouvre le navigateur (audit du 5 décembre).
+    out.push({ lien: valide, t: valide && /^https?:\/\/[^/?#]*[^\x00-\x7f]/i.test(u) ? new URL(u).href : u });
     i = m.index! + u.length;
   }
   if (i < texte.length) out.push({ lien: false, t: texte.slice(i) });

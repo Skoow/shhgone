@@ -397,11 +397,19 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 // et par étape (§21.5). Libre : le pseudo est réservé à cette étape jusqu'à son échéance
 // (conception du compte par passkey §6.4 : évite une passkey créée pour un pseudo pris
 // entre-temps) ; réservé par une autre inscription vivante : pris (même réponse).
-func (s *Service) PseudoVerifierEtape(jeton [32]byte, pCanon, exact []byte) (bool, error) {
+//
+// Aussi plafonné par connexion et par /48 (30 et 90 par heure, conception du compte §7.2,
+// mêmes compteurs que l'invité d'un salon) : sans cela, chaque nouvelle étape donnait 30
+// vérifications de plus et un /48 qui fait tourner ses /64 pouvait dresser la liste des pseudos
+// pris (audit du 5 décembre).
+func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	if len(pCanon) == 0 {
 		return false, ErrRequete
 	}
 	now := s.now()
+	if !s.lim.AllowPseudoInvite(ip) {
+		return false, ErrLimit{heureSuivante(now)}
+	}
 	s.mu.Lock()
 	e := s.et.trouverLocked(jeton, etapeInscription, now)
 	s.mu.Unlock()

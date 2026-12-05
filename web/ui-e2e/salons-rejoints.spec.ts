@@ -197,7 +197,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(sB).toHaveAttribute("data-sorte", "rejoint");
     await expect(sB.locator("h3")).toHaveText(nom2);
     await expect(sB.locator("[data-room-admin]")).toHaveCount(0);
-    await expect(sB.locator("a[data-room-manage]")).toHaveCount(0);
+    await expect(sB.locator("[data-room-manage]")).toHaveCount(0);
     await expect(pageB.getByRole("tab", { name: "En cours (1)", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(sB.locator("[data-share-end] .rel")).toHaveCSS("font-style", "italic");
     // Le mot de passe n'est jamais gardé en clair dans le navigateur.

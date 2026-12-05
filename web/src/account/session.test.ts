@@ -18,6 +18,10 @@ import * as C from "./session.svelte";
 import { garder, garderEtat, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
 import { passEnEntree } from "./pass";
 import { effacer as effacerCompteAppareil } from "./persist";
+import { effacerTracesAppareil } from "../storage/appareil";
+
+// Retours et preuves de salon (bases globales du navigateur) : leur effacement est observé ici.
+vi.mock("../storage/appareil", async (orig) => ({ ...(await orig<typeof import("../storage/appareil")>()), effacerTracesAppareil: vi.fn(async () => undefined) }));
 import { formulesDisponibles } from "../paiement/jetons";
 import { memoryBackend } from "../storage/idb";
 import { configurerPartages, garderPartage, memoriserRecu, retirerPartage, tousLesPartages } from "../storage/partages.svelte";
@@ -163,8 +167,11 @@ describe("inscription par passkey", () => {
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(C.account.cleLocale).toBe(true);
     // Déconnexion : clé locale effacée ; la connexion suivante demande la clé de récupération.
+    // Retours et preuves de salon partent aussi (audit du 5 décembre).
+    vi.mocked(effacerTracesAppareil).mockClear();
     await C.seDeconnecter();
     expect([...idb.raw().keys()]).toEqual([]);
+    expect(effacerTracesAppareil).toHaveBeenCalledTimes(1);
     expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(C.cleRequise()).toBe(true);
   });

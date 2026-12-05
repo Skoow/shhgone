@@ -119,7 +119,6 @@ describe("dictionnaires", () => {
   it("profil, paramètres, suppression et signalement : textes exacts", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.profile.privacy": `Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils${N}: le service ne peut pas les lire.`,
       "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202ffois par an au plus).",
       "account.card.since": "Membre depuis le {date}",
       // D42-87 : une ligne des salons, plus de palier « confirmé » différent.
@@ -132,7 +131,7 @@ describe("dictionnaires", () => {
       "account.delete.confirm": "Confirmer la suppression de mon compte",
       "shares.title": "Partages",
       "rooms.title": "Salons",
-      "shares.sub": "Les partages que vous avez envoyés. Ceux que vous recevez ne sont gardés qu'avec un compte.",
+      "shares.sub": "Les partages envoyés depuis ce navigateur.",
       "shares.sub.compte": "Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.",
       "shares.destroy": "Supprimer le partage",
       "shares.remove": "Retirer de la liste",

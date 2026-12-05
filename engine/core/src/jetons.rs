@@ -33,8 +33,10 @@ pub const ETAT_LEN: usize = 32 + NK;
 
 mod rsa_rng {
     use blind_rsa_signatures::DefaultRng;
-    /// Octets aléatoires du générateur de la bibliothèque (getrandom : `crypto.getRandomValues`
-    /// dans le navigateur, le système ailleurs).
+    /// Octets aléatoires du générateur de la bibliothèque : `rand::fill`, c'est-à-dire ThreadRng
+    /// (ChaCha12, générateur cryptographique ré-ensemencé par getrandom : `crypto.getRandomValues`
+    /// dans le navigateur, le système ailleurs). Pas une lecture directe du système à chaque
+    /// appel (audit du 5 décembre).
     pub fn fill(out: &mut [u8]) {
         use rand_core::TryRng as _;
         let Ok(()) = DefaultRng.try_fill_bytes(out);

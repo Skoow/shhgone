@@ -14,6 +14,15 @@ import { pageReturns } from "./returns";
 
 const auPlus = (p: Promise<unknown>, ms = 2000) => Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((ok) => setTimeout(ok, ms))]);
 
+/**
+ * « Se déconnecter » ou session refusée (account/session.svelte.ts oublierAppareil) : retours et
+ * preuves de salon. « Mes partages » est traité à part (quitterCompte : seules les entrées du
+ * compte partent).
+ */
+export async function effacerTracesAppareil(): Promise<void> {
+  await Promise.all([auPlus(pageReturns().clear()), auPlus(effacerPreuves())]);
+}
+
 export async function effacerDonneesAppareil(): Promise<void> {
   await Promise.all([auPlus(pageReturns().clear()), auPlus(effacerPreuves()), auPlus(effacerAncienHistorique()), auPlus(effacerPartages())]);
 }

@@ -216,8 +216,9 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(s.locator("[data-share-icon=salon]")).toHaveCount(1);
   await expect(s.locator("[data-share-tag]")).toHaveText("En cours");
   await expect(s.locator("[data-share-end]")).toHaveText(FIN);
-  await expect(s.locator("a[data-room-manage]")).toHaveText("Gérer le salon");
-  await expect(s.locator("a[data-room-manage]")).toHaveAttribute("href", /\/room#s[A-Za-z0-9_-]{43}$/);
+  await expect(s.locator("button[data-room-manage]")).toHaveText("Gérer le salon");
+  // Aucun secret dans la page ni dans l'adresse (audit du 5 décembre) : bouton, sans lien « # ».
+  expect(await s.locator("[href*='#']").count()).toBe(0);
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("Avec votre compte");
   // Créé ici : couronne « Vous êtes l'admin » (D42-69).

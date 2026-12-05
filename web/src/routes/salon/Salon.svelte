@@ -6,7 +6,7 @@
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";
   import { navigate } from "../../app/router.svelte";
-  import { lireFragment } from "../../salon/liens";
+  import { lireFragment, reprendreFragment } from "../../salon/liens";
   import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement } from "../../salon/salon.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import Cadre from "../compte/Cadre.svelte";
@@ -25,14 +25,23 @@
 
   /** Lien collé dans la barre (ou ouvert) : lu, puis retiré de l'adresse et de l'historique. */
   function lireLien(): void {
-    const f = lireFragment(location.hash);
-    if (location.hash !== "") history.replaceState(null, "", location.pathname);
+    const h = location.hash;
+    if (h !== "") history.replaceState(null, "", location.pathname);
+    ouvrirFragment(h);
+  }
+
+  /** Fragment « #c… » (invitation) ou « #s… » (gestion) : salon ouvert, secret effacé ensuite. */
+  function ouvrirFragment(h: string): void {
+    const f = lireFragment(h);
     if (f?.sorte === "c") void ouvrirInvitation(f.cle).finally(() => f.cle.fill(0));
     else if (f?.sorte === "s") void ouvrirGestion(f.cle).finally(() => f.cle.fill(0));
   }
 
   onMount(() => {
-    if (location.hash !== "") untrack(lireLien);
+    // Lien remis en mémoire par une page du site (jamais dans l'adresse), sinon celui de l'adresse.
+    const confie = reprendreFragment();
+    if (confie !== null) untrack(() => ouvrirFragment(confie));
+    else if (location.hash !== "") untrack(lireLien);
     const vis = () => {
       if (document.visibilityState === "visible") reveiller();
     };

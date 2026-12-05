@@ -17,6 +17,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 // Routes du compte (conception du compte §8.6, §21.6.2 ; conception du compte par passkey §6.4).
@@ -427,4 +428,42 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
+}
+
+// TestPseudoVerifierParConnexion (audit du 5 décembre) : ouvrir plusieurs étapes d'inscription
+// ne multiplie pas les vérifications de pseudo. Plafond par connexion (PseudoInvitePer64), en
+// plus du plafond par étape ; une autre connexion garde les siennes.
+func TestPseudoVerifierParConnexion(t *testing.T) {
+	e := newEnvCompte(t)
+	const remote = "203.0.113.70:1"
+	verifier := func(etape string, i int) int {
+		p := "zebu" + string("abcdefghjk"[i/10]) + string("abcdefghjk"[i%10])
+		return e.do(req{method: "POST", path: "/api/account/username/check", remote: remote,
+			body: mustJSON(map[string]any{"etape": etape, "p_canon": p, "pseudo": p})}).Code
+	}
+	e1, _ := e.debutInscription(t, remote)
+	e2, _ := e.debutInscription(t, remote)
+	n := 0
+	for i := 0; i < limits.PseudoInvitePer64; i++ {
+		et := e1
+		if i%2 == 1 {
+			et = e2
+		}
+		if c := verifier(et, i); c != 200 {
+			t.Fatalf("vérification %d : %d", i, c)
+		}
+		n++
+	}
+	if c := verifier(e2, n); c != 429 {
+		t.Fatalf("au-delà du plafond de la connexion : %d, 429 attendu", c)
+	}
+	// Une étape neuve sur la même connexion ne rend rien.
+	e3, _ := e.debutInscription(t, remote)
+	if c := verifier(e3, n+1); c != 429 {
+		t.Fatalf("étape neuve, même connexion : %d, 429 attendu", c)
+	}
+	// Autre connexion : servie.
+	e4, _ := e.debutInscription(t, "198.51.100.70:1")
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: "198.51.100.70:1",
+		body: mustJSON(map[string]any{"etape": e4, "p_canon": "autre2", "pseudo": "autre2"})}), 200, `{"libre":true}`)
 }

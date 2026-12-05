@@ -490,7 +490,7 @@ func (a compteAPI) pseudoVerifier(w http.ResponseWriter, r *http.Request) {
 	case b.Etape != nil:
 		var e [32]byte
 		if e, err = b32(*b.Etape); err == nil {
-			libre, err = a.c.PseudoVerifierEtape(e, []byte(b.PCanon), []byte(b.Pseudo))
+			libre, err = a.c.PseudoVerifierEtape(ipOf(r), e, []byte(b.PCanon), []byte(b.Pseudo))
 		}
 	case c.H != [16]byte{}:
 		libre, err = a.c.PseudoVerifier(c, []byte(b.PCanon), []byte(b.Pseudo))

@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, CONTENT_MAX, CREATES_PER_DAY, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -75,7 +75,9 @@
     const base = `${t("offers.card.perShare", { size: size!.v })} · ${ttl!.v}`;
     return x === "free" ? base : `${t("offers.cmp.perPeriod", { n: PAID[x].goMois })} · ${base}`;
   };
-  // Comparatif, par groupes : seulement ce que les cartes ne disent pas en détail. La durée de
+  // Comparatif, par groupes : seulement ce qui change d'une offre à l'autre (5 décembre : les
+  // ouvertures et le chiffrement, identiques partout, n'y sont plus ; la sécurité est dite une fois
+  // sous le titre, offers.adds.same). Seulement ce que les cartes ne disent pas en détail. La durée de
   // vidéo filmée par offre (CAPTURE_MAX_S) n'y est pas : la capture applique encore la limite
   // gratuite à tous (CAPTURE_TIER), ce serait promettre ce qui n'est pas codé.
   type Row = { k: string; v: (x: Tier) => string; calls?: true; renew?: true; same?: true };
@@ -85,8 +87,6 @@
       rows: [
         ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
         { k: t("offers.cmp.shares"), v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: CREATES_PER_DAY }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois })) },
-        // D42-90 : 10 ouvertures pour toutes les offres ; une seule mention, marquée identique.
-        { k: t("offers.card.opens"), v: () => String(MAX_OPENS), same: true },
       ],
     },
     {
@@ -100,7 +100,6 @@
         { k: t("offers.renew.label"), v: (x: Tier) => (x === "free" ? t("offers.calls.no") : t("offers.calls.yes")), renew: true },
       ],
     },
-    { g: t("offers.cmp.g.security"), rows: [{ k: t("offers.cmp.e2e"), v: () => t("offers.cmp.same"), same: true }] },
   ]);
   const price = (x: PaidTier) => (billing === "month" ? PAID[x].month : PAID[x].year);
   const per = $derived(billing === "month" ? t("offers.per.month") : t("offers.per.year"));
@@ -136,6 +135,18 @@
     if (!compte) return `/pricing/buy?offer=${a}`;
     return compte.connecte() ? null : avecSuite("/account/sign-in", a);
   }
+  // Offre choisie : le panneau de paiement, sous le comparatif, est amené à l'écran (pas au
+  // premier affichage, quand l'offre vient de l'adresse).
+  let panneau = $state<HTMLElement>();
+  let dejaChoisie: PaidTier | null | undefined;
+  $effect(() => {
+    const c = chosen;
+    const avant = dejaChoisie;
+    dejaChoisie = c;
+    if (avant === undefined || c === null || c === avant || !panneau) return;
+    const doux = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    untrack(() => panneau?.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "start" }));
+  });
   function choisir(e: MouseEvent, x: PaidTier): void {
     if (e.defaultPrevented) return; // lien « Choisir … » déjà suivi (followLink)
     const vers = ailleurs(x);
@@ -256,7 +267,7 @@
               {#if x !== "free" && billing === "year" && offerts(x) > 0}<span class="gift" data-mois-offerts={x}>{t("price.freeMonths", { n: offerts(x) })}</span>{/if}
             </p>
             {#if x === "free"}
-              <p class="big num"><span class="pv">{eur(0)}</span>{" "}<span class="pu">{t("offers.card.free")}</span></p>
+              <p class="big num"><span class="pv" data-prix-gratuit>{t("offers.price.free")}</span>{" "}<span class="pu">{t("offers.card.free")}</span></p>
               <p class="alt" aria-hidden="true">&nbsp;</p>
             {:else}
               <p class="big num" data-price><span class="pv">{eur(price(x))}</span>{" "}<span class="pu">{per}</span></p>
@@ -285,8 +296,36 @@
     </div>
   </div>
 
-  <!-- Panneau de paiement : à droite et collant sur ordinateur, sous les offres sur téléphone. -->
-  <aside class="side" aria-labelledby="{uid}-pay">
+
+  <!-- Comparatif aligné sur les colonnes des cartes ; défile en largeur sur téléphone (première
+       colonne fixe). Les en-têtes de colonne ne se voient que sur téléphone (les cartes sont au-dessus
+       sur ordinateur) ; les lecteurs d'écran les ont partout. Zone qui défile : focusable pour le
+       clavier (règle axe scrollable-region-focusable). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="cmpw" role="region" aria-labelledby="{uid}-cmp" tabindex="0">
+    <table class="cmp">
+      <caption id="{uid}-cmp" class="sr-only">{t("offers.cmp.label")}</caption>
+      <colgroup><col class="c1" /><col /><col /><col /></colgroup>
+      <thead class="chd">
+        <tr><th scope="col"><span class="sr-only">{t("offers.cmp.what")}</span></th>{#each TIERS as x (x)}<th scope="col" class={x}>{name(x)}</th>{/each}</tr>
+      </thead>
+      {#each groups as gr (gr.g)}
+        <tbody>
+          <tr class="grp"><th scope="colgroup" colspan="4">{gr.g}</th></tr>
+          {#each gr.rows as r (r.k)}
+            <tr>
+              <th scope="row">{r.k}</th>
+              {#each TIERS as x (x)}<td class={[x, { no: (r.calls || r.renew) && x === "free", eq: r.same }]} data-calls={r.calls ? x : undefined} data-salon-renouveler={r.renew ? x : undefined}>{r.v(x)}</td>{/each}
+            </tr>
+          {/each}
+        </tbody>
+      {/each}
+    </table>
+  </div>
+
+
+  <!-- Panneau de paiement : sous les offres et le comparatif, partout (demande du 5 décembre). -->
+  <aside class="side" aria-labelledby="{uid}-pay" bind:this={panneau}>
     <div class="pay" data-summary={chosen ? "" : undefined}>
       <h2 id="{uid}-pay" class="pt">{t("offers.pay.title")}</h2>
       <div class="rc" aria-live="polite">
@@ -337,33 +376,6 @@
       <p class="dev">{t("offers.device")} <a href={href("/terms")}>{t("offers.terms")}</a></p>
     </div>
   </aside>
-
-  <!-- Comparatif aligné sur les colonnes des cartes ; défile en largeur sur téléphone (première
-       colonne fixe). Les en-têtes de colonne ne se voient que sur téléphone (les cartes sont au-dessus
-       sur ordinateur) ; les lecteurs d'écran les ont partout. Zone qui défile : focusable pour le
-       clavier (règle axe scrollable-region-focusable). -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="cmpw" role="region" aria-labelledby="{uid}-cmp" tabindex="0">
-    <table class="cmp">
-      <caption id="{uid}-cmp" class="sr-only">{t("offers.cmp.label")}</caption>
-      <colgroup><col class="c1" /><col /><col /><col /></colgroup>
-      <thead class="chd">
-        <tr><th scope="col"><span class="sr-only">{t("offers.cmp.what")}</span></th>{#each TIERS as x (x)}<th scope="col" class={x}>{name(x)}</th>{/each}</tr>
-      </thead>
-      {#each groups as gr (gr.g)}
-        <tbody>
-          <tr class="grp"><th scope="colgroup" colspan="4">{gr.g}</th></tr>
-          {#each gr.rows as r (r.k)}
-            <tr>
-              <th scope="row">{r.k}</th>
-              {#each TIERS as x (x)}<td class={[x, { no: (r.calls || r.renew) && x === "free", eq: r.same }]} data-calls={r.calls ? x : undefined} data-salon-renouveler={r.renew ? x : undefined}>{r.v(x)}</td>{/each}
-            </tr>
-          {/each}
-        </tbody>
-      {/each}
-    </table>
-  </div>
-
 </div>
 
 <style>
@@ -373,30 +385,12 @@
     gap: var(--sp-6);
     align-items: start;
   }
-  /* Ordinateur : offres et comparatif à gauche, panneau de paiement à droite, en haut, collant.
-     Dès 1200 px (1024 avant : à 1024–1199 px, le comparatif écrasé passait ses libellés et ses
-     boutons sur deux lignes, audit d'affichage du 5 décembre) ; dessous, le paiement suit. */
-  @media (min-width: 1200px) {
-    .co {
-      grid-template-columns: minmax(0, 1fr) minmax(320px, 360px);
-      grid-template-areas:
-        "top side"
-        "cmp side";
-      grid-template-rows: auto 1fr;
-      column-gap: clamp(32px, 3.5vw, 56px);
-      row-gap: 0;
-    }
-    .top {
-      grid-area: top;
-    }
-    .side {
-      grid-area: side;
-      position: sticky;
-      inset-block-start: 88px;
-    }
-    .cmpw {
-      grid-area: cmp;
-    }
+  /* Panneau de paiement sous les offres et le comparatif, centré (demande du 5 décembre : il
+     n'est plus à côté ni au milieu des offres). */
+  .side {
+    justify-self: center;
+    width: 100%;
+    max-width: 40rem;
   }
   .top {
     display: grid;
@@ -975,11 +969,6 @@
   }
 
   /* ---------- Téléphone et tablette ---------- */
-  @media (max-width: 1199px) {
-    .side {
-      max-width: 40rem;
-    }
-  }
   @media (max-width: 639px) {
     .plans {
       grid-template-columns: minmax(0, 1fr);

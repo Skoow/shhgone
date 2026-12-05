@@ -209,8 +209,17 @@ describe("Partages", () => {
     expect(s.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
     expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d|1\u202fj)\\)$`));
     // Lien de gestion vers CE site (le fragment seulement est repris de l'entrée).
-    expect(s.querySelector<HTMLAnchorElement>("a[data-room-manage]")!.getAttribute("href")).toBe("/room" + SALON_G.slice(SALON_G.indexOf("#")));
-    expect(s.querySelector("a[data-room-manage]")!.textContent).toBe("Gérer le salon");
+    // Bouton, jamais un lien : le secret de gestion n'entre ni dans l'adresse ni dans
+    // l'historique du navigateur (audit du 5 décembre) ; il est remis en mémoire à « /room ».
+    const gerer = s.querySelector<HTMLButtonElement>("button[data-room-manage]")!;
+    expect(gerer.textContent).toBe("Gérer le salon");
+    expect(s.innerHTML).not.toContain(SALON_G.slice(SALON_G.indexOf("#") + 2));
+    const { reprendreFragment } = await import("../salon/liens");
+    gerer.click();
+    expect(reprendreFragment()).toBe(SALON_G.slice(SALON_G.indexOf("#")));
+    expect(location.pathname).toBe("/room");
+    expect(location.hash).toBe("");
+    expect(reprendreFragment()).toBeNull();
     // Créé ici : couronne « Vous êtes l'admin » ; pas de retour gardé : pas de « Ouvrir le salon ».
     expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous êtes l'admin");
     expect(s.querySelector("[data-room-open]")).toBeNull();
@@ -233,9 +242,9 @@ describe("Partages", () => {
     expect(j.querySelector("[data-room-admin]")).toBeNull();
     expect(j.querySelector("[data-room-manage]")).toBeNull();
     expect(j.querySelector("[data-room-copy]")).toBeNull();
-    const ouvrir = j.querySelector<HTMLAnchorElement>("a[data-room-open]")!;
+    const ouvrir = j.querySelector<HTMLButtonElement>("button[data-room-open]")!;
     expect(ouvrir.textContent!.trim()).toBe("Ouvrir le salon");
-    expect(ouvrir.getAttribute("href")).toBe("/room#c" + "c".repeat(43));
+    expect(j.innerHTML).not.toContain("c".repeat(43));
     // Jamais affichés : jeton, clé du salon.
     expect(document.body.innerHTML).not.toContain("j".repeat(43));
     expect(document.body.innerHTML).not.toContain("k".repeat(43));
@@ -458,7 +467,7 @@ describe("sans compte", () => {
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Partages de ce navigateur Cette liste s'efface quand vous fermez le navigateur.");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Cette liste s'efface quand vous fermez le navigateur.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();

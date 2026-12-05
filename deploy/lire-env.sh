@@ -12,8 +12,13 @@
 # (substitution de compose.yaml) : rien de ce qu'il accepte ne change de sens. Seules les
 # variables SHH_… sont lues : ni PATH, ni LD_PRELOAD, ni COMPOSE_FILE, ni une variable interne
 # des scripts (en minuscules).
+# Variables des essais refusées (audit du 5 décembre) : elles remplacent une commande réelle par
+# une commande exécutée en root (courriel.sh, alerte.sh, dependances.sh) ou changent les
+# autorités du contrôle TLS (commun.sh). Seuls les scripts d'essai les posent, jamais .env.
 #
 #   lire_env <fichier> <exporter 0|1>
+
+SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|ALERTE_(APT|BOOT_ID|CERT_WWW|CT|CT_WWW|DEMARRAGE|DF|DNS|DOCKER|IPS|LOADAVG|MEMINFO|NPROC|NTP|RDAP|SANTE|SMART|SMART_DISQUES|TEMPS|UNITES))$'
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val
@@ -43,6 +48,10 @@ lire_env() {
 			return 1
 		fi
 		nom=${BASH_REMATCH[2]} val=${BASH_REMATCH[3]}
+		if [[ $nom =~ $SHH_ENV_ESSAIS ]]; then
+			echo "$f, ligne $n : $nom refusée (variable des essais seulement, jamais dans .env)" >&2
+			return 1
+		fi
 		if [[ $val =~ ^\"([^\"\\\$\`]*)\"[[:space:]]*(#.*)?$ ]]; then
 			val=${BASH_REMATCH[1]}
 		elif [[ $val =~ ^\'([^\']*)\'[[:space:]]*(#.*)?$ ]]; then

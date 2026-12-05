@@ -107,7 +107,33 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Gérer le salon »).
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
-  const gestion = new URL((await liste.locator("[data-share-card][data-sorte=salon] a[data-room-manage]").getAttribute("href"))!, shh.origin).href;
+  // Le lien de gestion n'est plus dans la page (bouton, remise en mémoire : jamais dans
+  // l'historique du navigateur, audit du 5 décembre) : lu dans la liste de l'appareil.
+  await expect(liste.locator("[data-share-card][data-sorte=salon] button[data-room-manage]")).toHaveText("Gérer le salon");
+  expect(await liste.locator("[data-share-card][data-sorte=salon] [href*='#']").count()).toBe(0);
+  const gestion = await liste.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok, ko) => {
+      const r = indexedDB.open("shhdrop-partages", 1);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ko(r.error);
+    });
+    const lire = <T,>(store: string, f: (s: IDBObjectStore) => IDBRequest<T>) =>
+      new Promise<T>((ok, ko) => {
+        const q = f(db.transaction(store, "readonly").objectStore(store));
+        q.onsuccess = () => ok(q.result);
+        q.onerror = () => ko(q.error);
+      });
+    const cle = await lire<CryptoKey>("meta", (s) => s.get("key"));
+    const ids = await lire<IDBValidKey[]>("entries", (s) => s.getAllKeys());
+    for (const id of ids) {
+      const r = await lire<{ iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer> }>("entries", (s) => s.get(id));
+      const aad = new TextEncoder().encode("shhdrop/partages/v1/" + String(id));
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad }, cle, r.ct);
+      const v = JSON.parse(new TextDecoder().decode(pt)) as { gestion?: string };
+      if (v.gestion) return v.gestion;
+    }
+    return "";
+  });
   await liste.close();
   expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
   await bouton(page, "Entrer dans le salon").click();

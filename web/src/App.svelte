@@ -26,7 +26,7 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, commanderOffre, connecte, connecteApresRestauration, etatCompte, pseudoCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
   import { Salon, SalonNouveau } from "./routes/salon/pages";
@@ -166,7 +166,7 @@
     <Partages />
   {:else if router.current.name === "salons"}
     <!-- « Mes salons » (28 novembre) : seulement avec __SALONS__ (match() ne rend pas la route sans). -->
-    <Partages sorte="salon" {etatCompte} />
+    <Partages sorte="salon" />
   {:else if router.current.name === "inscription"}
     <Inscription />
   {:else if router.current.name === "recuperation"}

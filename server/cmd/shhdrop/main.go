@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"syscall"
 	"time"
@@ -32,7 +33,12 @@ import (
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
-func main() { os.Exit(runCmd(os.Args, os.Stdout, os.Stderr)) }
+func main() {
+	// Une panique non rattrapée n'écrit aucune pile ni valeur sur stderr (journaux) : une
+	// variable locale peut contenir un identifiant de partage ou un jeton (audit du 5 décembre).
+	debug.SetTraceback("none")
+	os.Exit(runCmd(os.Args, os.Stdout, os.Stderr))
+}
 
 // serveFn : serve (variable pour les tests).
 var serveFn = serve

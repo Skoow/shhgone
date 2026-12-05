@@ -192,6 +192,17 @@ export async function lireCles(n: Net = netParDefaut()): Promise<{ emetteur: str
   if (r === null || r.status !== 200) return null;
   const o = await json(r);
   if (o === null || o.v !== 1 || typeof o.emetteur !== "string" || !Array.isArray(o.cles)) return null;
+  // Émetteur épinglé (audit du 5 décembre) : l'hôte du site, comme le serveur le calcule (hôte de
+  // SHH_ORIGIN, sans port). Un serveur qui servirait un émetteur propre à chaque acheteur, avec la
+  // même clé, relierait l'achat à la dépense (SHA-256 du défi est en clair dans chaque jeton) ;
+  // S17 ne compare que les clés.
+  let hote: string;
+  try {
+    hote = new URL(n.origin).hostname;
+  } catch {
+    return null;
+  }
+  if (o.emetteur !== hote) return null;
   const cles: CleJetons[] = [];
   for (const c of o.cles as unknown[]) {
     if (!estObj(c) || typeof c.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.jour) || (c.offre !== "plus" && c.offre !== "pro") || typeof c.spki !== "string") return null;

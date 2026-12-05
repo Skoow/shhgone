@@ -72,8 +72,8 @@
     {#if etape === "choisir" && !actif}
       <form class="cadre" onsubmit={valider} data-lock-setup>
         <div class="deux">
-          <TextField label={t("verrou.code")} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="new-password" data-lock-new />
-          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="new-password" error={erreur || undefined} data-lock-new2 />
+          <TextField label={t("verrou.code")} bind:value={code} bind:el={premier} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" data-lock-new />
+          <TextField label={t("verrou.confirmer")} bind:value={code2} type="password" inputmode="numeric" pattern="[0-9]*" maxlength={4} autocomplete="off" error={erreur || undefined} data-lock-new2 />
         </div>
         {#if verrou.bioPossible}<Switch label={t("verrou.bio")} checked={bio} onchange={(v) => (bio = v)} />{/if}
         <div class="row">

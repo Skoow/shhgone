@@ -133,8 +133,19 @@ export function filtrerSdp(sdp: string): string {
     sdp
       .split(/\r?\n/)
       .filter((l) => l !== "" && !(l.startsWith("a=candidate:") && !candidatRelais(l.slice(2))))
+      .map((l) => (l.startsWith("a=candidate:") ? "a=" + sansAdresseLiee(l.slice(2)) : l))
       .join("\r\n") + "\r\n"
   );
+}
+
+/**
+ * Adresse liée d'un candidat relais (« raddr <adresse> rport <port> ») : celle que le relais a
+ * vue, donc l'adresse IP publique de la personne. Chromium et Safari la vident déjà avec la
+ * politique « relay », pas forcément Firefox : elle est remise à 0.0.0.0 / 0, à l'envoi comme à
+ * la réception (spec §39.3.1 ; audit du 5 décembre). ICE n'en a pas besoin.
+ */
+export function sansAdresseLiee(c: string): string {
+  return c.replace(/ raddr \S+ rport \d+/g, " raddr 0.0.0.0 rport 0");
 }
 
 /**
@@ -634,7 +645,7 @@ export class Appel {
     pc.onicecandidate = (e) => {
       const c = e.candidate;
       if (!c || !c.candidate || !candidatRelais(c.candidate) || this.#paires.get(siege) !== p || !id) return;
-      const x = JSON.stringify({ c: c.candidate, m: c.sdpMid ?? null, l: c.sdpMLineIndex ?? null });
+      const x = JSON.stringify({ c: sansAdresseLiee(c.candidate), m: c.sdpMid ?? null, l: c.sdpMLineIndex ?? null });
       if (ASCII.test(x)) this.#mettre({ k: "appel_signal", appel: deHex(id), pour: siege, sorte: "glace", i: 0, n: 1, x });
     };
     pc.ontrack = (e) => {
@@ -754,7 +765,7 @@ export class Appel {
     if (typeof c !== "string" || !candidatRelais(c)) return;
     if (m !== null && typeof m !== "string") return;
     if (l !== null && !(Number.isInteger(l) && (l as number) >= 0 && (l as number) < 16)) return;
-    const cand: RTCIceCandidateInit = { candidate: c, sdpMid: m as string | null, sdpMLineIndex: l as number | null };
+    const cand: RTCIceCandidateInit = { candidate: sansAdresseLiee(c), sdpMid: m as string | null, sdpMLineIndex: l as number | null };
     if (!p) {
       const t = this.#tot.get(siege) ?? [];
       if (t.length < 64) t.push(cand);

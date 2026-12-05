@@ -66,6 +66,13 @@ describe("règles de sources", () => {
   it("pas de {@html", () => expect(offenders(/\{@html/)).toEqual([]));
   it("pas d'attribut style (style=\"…\" ni style={…}) dans un .svelte", () =>
     expect(offenders(RE_STYLE_ATTR, (r) => r.endsWith(".svelte"))).toEqual([]));
+  // Audit du 5 décembre : une adresse visitée entre dans l'historique du navigateur (et sa
+  // synchronisation). Les liens de salon gardés (invitation, gestion) ne sont jamais mis dans un
+  // href ni ouverts par location : ils sont remis en mémoire (salon/liens.ts confierFragment).
+  it("liens de salon gardés : jamais dans un href ni dans location.assign/replace", () => {
+    expect(offenders(/href=\{[^}]*(?:fragmentInvitation|[gG]estion|lienSalon)/)).toEqual([]);
+    expect(offenders(/location\.(?:assign|replace)\(\s*(?:l|lien\w*|gestion\w*|invitation\w*)\s*\)/)).toEqual([]);
+  });
   it("pas d'eval ni de new Function", () =>
     expect(offenders(/\beval\s*\(|new\s+Function\b/)).toEqual([]));
   // Moteur : les écrans n'en voient que la partie sans clé (engine/pure.ts) ; le reste

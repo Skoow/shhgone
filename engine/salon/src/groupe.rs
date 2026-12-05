@@ -1,4 +1,4 @@
-//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.9.2 : suite 0x0001, `PURE_CIPHERTEXT`, arbre
+//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.9.2 : suite 0x004E (X25519 + ML-KEM-768, AES-256-GCM), `PURE_CIPHERTEXT`, arbre
 //! dans le Welcome, `max_past_epochs(1)`, aucun GroupInfo publié, aucun external commit ni
 //! aucune proposition (externe ou d'un membre) acceptés.
 //!
@@ -381,7 +381,7 @@ pub enum Evenement {
         welcome: Option<Vec<Vec<u8>>>,
         createur_revenu: bool,
     },
-    /// KeyPackage d'un arrivant annoncé (valide, suite 0x0001, siège et nonce annoncés, pas
+    /// KeyPackage d'un arrivant annoncé (valide, suite 0x004E, siège et nonce annoncés, pas
     /// déjà dans le groupe) : à passer à `ajouter` par le membre désigné.
     KeyPackage { octets: Vec<u8> },
     /// Entrée dans le groupe : le Welcome fait pour notre KeyPackage est arrivé. `rejoues` :
@@ -658,7 +658,7 @@ thread_local! {
     static VALIDATIONS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// KeyPackage reçu (`kp`, lu dans les octets MLS `mls`) : suite 0x0001 (contrôlée **avant** toute
+/// KeyPackage reçu (`kp`, lu dans les octets MLS `mls`) : suite 0x004E (contrôlée **avant** toute
 /// vérification de signature : une autre suite atteindrait P-256/P-384, jamais utilisées ici),
 /// valide (signature), durée de vie sans horloge.
 fn lire_key_package(

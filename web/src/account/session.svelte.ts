@@ -42,7 +42,7 @@ import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
-import { effacerDonneesAppareil } from "../storage/appareil";
+import { effacerDonneesAppareil, effacerTracesAppareil } from "../storage/appareil";
 import { completerPartages, importerPartages, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
 import { ajouterEntree, fusionner, remplacerEntree, retirerEntree } from "./sync";
@@ -249,6 +249,10 @@ async function oublierAppareil(): Promise<void> {
   // Partages et salons du compte : effacés de l'appareil (ils reviennent du coffre, D42-73).
   await deps.partages.quitterCompte().catch(() => undefined);
   if (idb) await retirerPassDuCompte(idb).catch(() => 0);
+  // Audit du 5 décembre : les preuves de membre des salons (jeton, K_maître_s, S_gestion) et les
+  // retours sur les partages ouverts partent aussi ; ils ne servaient qu'aux listes effacées
+  // ci-dessus, et la personne suivante sur cet appareil n'en hérite pas.
+  await effacerTracesAppareil();
 }
 
 /**

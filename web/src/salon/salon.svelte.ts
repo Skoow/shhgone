@@ -11,7 +11,7 @@ import { loadSalonEngine, type ClesSalon, type Regle, type SalonEngine } from ".
 import * as api from "./api";
 import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EvClient, type Fin } from "./client";
-import { Conversation, type Bulle, type PieceInfo } from "./conversation";
+import { Conversation, oublierDecoupes, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
 import { offresAppel, relaisAppel } from "./appel-offre";
 import { signalAppel, sonnerieAppel } from "./sons";
@@ -162,11 +162,15 @@ export async function detruireApresDelogement(): Promise<boolean> {
   }
 }
 
-/** « Reprendre la main ici » : rouvre le lien d'invitation (mot de passe redemandé). */
+/**
+ * « Reprendre la main ici » : rouvre le lien d'invitation (mot de passe redemandé), sur la
+ * page, sans le remettre dans l'adresse ni l'historique du navigateur (audit du 5 décembre).
+ */
 export function reprendreLaMain(): void {
   const l = lienReprise;
   lienReprise = null;
-  if (l) location.assign(l);
+  const f = l ? lireFragment(l.slice(l.lastIndexOf("#"))) : null;
+  if (f?.sorte === "c") void ouvrirInvitation(f.cle).finally(() => f.cle.fill(0));
 }
 
 type Session = {
@@ -228,6 +232,7 @@ export function oublier(): void {
   s.sGestion?.fill(0);
   s = undefined;
   oublierPieces();
+  oublierDecoupes();
   Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null });
   lienReprise = null;
   oublierGestionCollee();
@@ -1553,12 +1558,8 @@ export async function renouveler(h: Duree): Promise<string | null> {
   }
 }
 
-let dernierEcrit = 0;
-/** « En train d'écrire » : au plus toutes les 4 s pendant la frappe. */
+/** « En train d'écrire » : une trame au plus par top de la grille de 2,5 s (client.ts ECRIT_MS). */
 export function ecrit(): void {
-  const t = Date.now();
-  if (t - dernierEcrit < 4_000) return;
-  dernierEcrit = t;
   s?.client?.ecrit();
 }
 

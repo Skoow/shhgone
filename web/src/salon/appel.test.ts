@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, APPEL_MAX, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -197,6 +197,12 @@ describe("filtre des candidats", () => {
     // « typ relay » glissé ailleurs dans la ligne : refusé.
     expect(candidatRelais("candidate:1 1 udp 1 10.0.0.5 9 typ host x typ relay")).toBe(false);
     expect(filtrerSdp("v=0\r\na=candidate:1 1 udp 1 10.0.0.5 9 typ host x typ relay\r\n")).toBe("v=0\r\n");
+  });
+  it("adresse liée d'un candidat relais (IP publique vue par le relais) remise à 0.0.0.0 (audit du 5 décembre)", () => {
+    const fuite = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 198.51.100.77 rport 61234 generation 0";
+    expect(sansAdresseLiee(fuite)).toBe("candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0 generation 0");
+    expect(filtrerSdp(`v=0\r\na=${fuite}\r\n`)).not.toContain("198.51.100.77");
+    expect(sansAdresseLiee(RELAIS)).toBe(RELAIS);
   });
 });
 

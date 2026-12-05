@@ -4,7 +4,7 @@
   // les seuls compteurs qui se consomment (ui/capacites.ts) : partages du jour (Gratuit, lus au
   // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête), et
   // salons ouverts (GET /api/account, `etat`). Puis les limites fixes de l'offre en pastilles
-  // (taille, durée, ouvertures, places, appels). Plus de comparatif des offres (demande du
+  // (taille, durée, places, appels ; plus les ouvertures, identiques partout, 5 décembre). Plus de comparatif des offres (demande du
   // propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
@@ -71,7 +71,6 @@
   const pastilles = $derived([
     { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },
     { id: "duree", lib: t("offers.card.ttl"), val: duree(tier) },
-    { id: "ouvertures", lib: t("offers.card.opens"), val: String(limitesDe(tier).maxOpens) },
     { id: "places", lib: t("account.cap.places"), val: String(etat?.limites.places ?? SALONS[tier].places) },
     { id: "appels", lib: t("offers.calls.label"), val: appels(tier) },
   ]);

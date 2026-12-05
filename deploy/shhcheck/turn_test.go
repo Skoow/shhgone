@@ -276,6 +276,27 @@ func TestRelaisDeBoutEnBout(t *testing.T) {
 		t.Fatal("troisième allocation :", err)
 	}
 	defer r3.Close()
+	// Audit du 5 décembre : une autre allocation du relais (même adresse, donc même permission)
+	// n'atteint pas B tant que B ne lui a pas écrit ; A, si.
+	if _, err := r3.WriteTo([]byte("intrus"), rb.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ra.WriteTo([]byte("encore"), rb.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	_ = rb.SetReadDeadline(time.Now().Add(1500 * time.Millisecond))
+	for {
+		n, from, err := rb.ReadFrom(buf)
+		if err != nil {
+			t.Fatal("rien reçu de A :", err)
+		}
+		if string(buf[:n]) == "intrus" || from.String() == r3.LocalAddr().String() {
+			t.Fatalf("B a reçu %q d'une allocation à laquelle il n'a jamais écrit", buf[:n])
+		}
+		if string(buf[:n]) == "encore" {
+			break
+		}
+	}
 	c4 := client(t, adresse, nom, mdp)
 	if r4, err := c4.Allocate(); err == nil {
 		r4.Close()

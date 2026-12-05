@@ -11,7 +11,9 @@
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";
   import { followLink, href, navigate } from "../../app/router.svelte";
-  import { account, etatCompte } from "../../account/session.svelte";
+  import { account, etatCompte, type EtatServeur } from "../../account/session.svelte";
+  import Cadran from "../../ui/Cadran.svelte";
+  import { cadranSalons } from "../../ui/capacites";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
@@ -38,10 +40,15 @@
   let maxHeures = $state(24);
   // Nombre de places dit à l'écran seulement une fois lu dans le palier du compte (jamais deviné).
   let placesConnues = $state(false);
+  // Salons ouverts (cadran) : montré ici, au moment de créer, et plus sur la liste des salons
+  // (affichage uniforme, validé par le propriétaire le 5 décembre).
+  let etat = $state.raw<EtatServeur | null>(null);
+  const cadranS = $derived(etat ? cadranSalons(etat) : null);
   $effect(() => {
     if (!connecte) return;
     void etatCompte()
       .then((e) => {
+        etat = e;
         maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
         placesConnues = true;
         maxHeures = e.limites.heures;
@@ -120,6 +127,7 @@
 {:else}
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
+      {#if cadranS}<div class="cadran" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>{/if}
       <TextField label={t("salon.new.nom")} hint={t("salon.new.nom.hint")} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
       {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
@@ -138,6 +146,9 @@
 {/if}
 
 <style>
+  .cadran {
+    justify-self: start;
+  }
   /* ---------- Sans session : bloc d'action et vitrine ---------- */
   /* Comme les pages du compte (Cadre.svelte, « panneaux ») : d'un bord à l'autre de la fenêtre
      (100cqw, pas 100vw : pas de défilement horizontal), collée sous l'en-tête et sur le pied. */

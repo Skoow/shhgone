@@ -50,7 +50,7 @@
           </span>
           <span class="pr num" data-price>
             {#if x === "free"}
-              <span class="pv">{eur(0)}</span>{" "}<span class="pu">{t("offers.card.free")}</span>
+              <span class="pv" data-prix-gratuit>{t("offers.price.free")}</span>{" "}<span class="pu">{t("offers.card.free")}</span>
             {:else}
               <span class="pv">{eur(PAID[x].month)}</span>{" "}<span class="pu">{t("offers.card.month")}</span>{" "}
               <span class="py">{t("offers.card.year", { price: eur(PAID[x].year) })}</span>

@@ -201,7 +201,16 @@ type connBridee struct {
 	adresse string
 	ech     *echeances
 	fin     *time.Timer
+	// ecrits : ports (de la plage, sur l'adresse du relais) vers lesquels cette allocation a déjà
+	// écrit. Seuls ceux-là peuvent lui écrire (ReadFrom) : la permission TURN ne vaut que par
+	// adresse, et toutes les allocations partagent celle du relais (audit du 5 décembre).
+	ecrits map[uint16]struct{}
 }
+
+// ecritsMax : correspondants retenus par allocation (une paire d'appel en a un ou deux, UDP et
+// TCP ; marge pour les reprises ICE). Au-delà, les plus anciens ne sont pas oubliés : les
+// nouveaux sont refusés, ce qu'ICE voit comme une paire morte.
+const ecritsMax = 16
 
 // echeances : prises relayées vivantes par adresse relayée, pour fermer chacune à l'échéance de
 // l'identifiant de son allocation (en mémoire seulement).
@@ -318,11 +327,42 @@ func (b *connBridee) WriteTo(p []byte, addr net.Addr) (int, error) {
 	if passe {
 		b.jetons -= float64(len(p))
 	}
+	if _, vu := b.ecrits[ap.Port()]; passe && !vu {
+		if b.ecrits == nil {
+			b.ecrits = map[uint16]struct{}{}
+		}
+		if len(b.ecrits) < ecritsMax {
+			b.ecrits[ap.Port()] = struct{}{}
+		}
+	}
 	b.mu.Unlock()
 	if !passe {
 		return len(p), nil
 	}
 	return b.PacketConn.WriteTo(p, addr)
+}
+
+// ReadFrom : seuls les paquets d'une allocation de ce relais à laquelle celle-ci a déjà écrit
+// passent ; les autres sont jetés sans réponse (un tiers ne peut ni inonder une allocation ni
+// repérer les appels en cours en balayant la plage). ICE refait ses vérifications : le premier
+// paquet d'un correspondant arrivé avant le nôtre est simplement redemandé.
+func (b *connBridee) ReadFrom(p []byte) (int, net.Addr, error) {
+	for {
+		n, addr, err := b.PacketConn.ReadFrom(p)
+		if err != nil {
+			return n, addr, err
+		}
+		ap, e := netip.ParseAddrPort(addr.String())
+		if e != nil || !b.c.permis(ap) {
+			continue
+		}
+		b.mu.Lock()
+		_, ok := b.ecrits[ap.Port()]
+		b.mu.Unlock()
+		if ok {
+			return n, addr, nil
+		}
+	}
 }
 
 // generateur : plage de ports de la bibliothèque, chaque prise enveloppée dans connBridee.

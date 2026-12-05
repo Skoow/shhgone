@@ -105,6 +105,16 @@ export type EnveloppeRecue = Extract<Evenement, { type: "message" }>["enveloppe"
 const ATTENTE_KP_MS = 5_000;
 const ORPHELIN_MS = 10_000;
 const ACCUSES_MS = 2_500;
+/**
+ * « En train d'écrire » (spec §39, S34) : envoyé au top suivant d'une grille fixe de 2,5 s
+ * (origine : la création du client), jamais à la frappe même ; le serveur ne voit pas l'instant
+ * exact où chaque personne commence à taper (audit du 5 décembre).
+ */
+export const ECRIT_MS = 2_500;
+/** Délai jusqu'au top suivant de la grille, `ecoule` ms après son origine : dans ]0, ECRIT_MS]. */
+export function attenteEcrit(ecoule: number): number {
+  return ECRIT_MS - (((ecoule % ECRIT_MS) + ECRIT_MS) % ECRIT_MS);
+}
 const RENOUVELER_TRAMES = 100;
 const RENOUVELER_MS = 3_600_000;
 const RECONNEXION_MAX_MS = 30_000;
@@ -168,6 +178,9 @@ export class ClientSalon {
   #ouverts = new Set<string>();
   #telecharges = new Set<string>();
   #accusesTimer: (() => void) | undefined;
+  #ecritTimer: (() => void) | undefined;
+  /** Origine de la grille de « écrit ». */
+  #origine: number;
   #envoyees = 0;
   #commitMs: number;
   #essais = 0;
@@ -201,6 +214,7 @@ export class ClientSalon {
     this.#siege = e.siege;
     this.#nonce = e.nonce;
     this.#commitMs = this.#deps.horloge.maintenant();
+    this.#origine = this.#commitMs;
     // Rien de rang ≤ celui de notre entrée ne nous concerne (renouvellements d'avant compris).
     this.#depart = e.seq;
   }
@@ -941,8 +955,11 @@ export class ClientSalon {
 
   /** « En train d'écrire » : volatile, abandonné si le moteur refuse pour l'instant. */
   ecrit(): void {
-    if (!this.dansLeGroupe() || !this.#rattrape) return;
-    this.#volatil({ k: "ecrit" });
+    if (this.#ecritTimer) return;
+    this.#ecritTimer = this.#deps.horloge.plus_tard(attenteEcrit(this.#deps.horloge.maintenant() - this.#origine), () => {
+      this.#ecritTimer = undefined;
+      if (this.dansLeGroupe() && this.#rattrape) this.#volatil({ k: "ecrit" });
+    });
   }
 
   /** Message d'un appel (présence, fin, signalisation, sonnerie, refus) : volatile ; faux si le moteur refuse pour l'instant. */
@@ -1298,6 +1315,8 @@ export class ClientSalon {
     this.#reconnexion?.();
     this.#orphelin?.();
     this.#accusesTimer?.();
+    this.#ecritTimer?.();
+    this.#ecritTimer = undefined;
     this.annulerRotation();
     this.#arreterVol();
     const ws = this.#ws;

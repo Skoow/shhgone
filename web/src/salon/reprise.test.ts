@@ -5,7 +5,7 @@
 // état MLS (le créateur refondra le groupe). Faux WebSocket, fausse horloge, faux moteur : seul
 // le client (client.ts) est éprouvé ici ; le parcours réel est dans e2e/salon-reprise.test.ts.
 import { describe, expect, it } from "vitest";
-import { ClientSalon, type Deps, type EvClient, type Horloge, type WsLike } from "./client";
+import { ClientSalon, ECRIT_MS, attenteEcrit, type Deps, type EvClient, type Horloge, type WsLike } from "./client";
 import type { Entree } from "./api";
 import type { ClesSalon, SalonEngine } from "./engine";
 
@@ -43,14 +43,16 @@ class FauxWS implements WsLike {
 /** Horloge à la main : chaque minuterie est gardée, déclenchée par `tout()`. */
 function horloge() {
   const attentes: (() => void)[] = [];
+  const delais: number[] = [];
   const h: Horloge = {
     maintenant: () => 0,
-    plus_tard: (_ms, f) => {
+    plus_tard: (ms, f) => {
+      delais.push(ms);
       attentes.push(f);
       return () => attentes.splice(attentes.indexOf(f) >>> 0, 1);
     },
   };
-  return { h, tout: () => attentes.splice(0).forEach((f) => f()) };
+  return { h, delais, tout: () => attentes.splice(0).forEach((f) => f()) };
 }
 
 function u64(b: Uint8Array, o: number, v: number): void {
@@ -126,7 +128,7 @@ const cles = { kPreuve: () => new Uint8Array(32), free() {} } as unknown as Cles
 const entree: Entree = { jeton: JETON, siege: 1, seq: 2, nonce: NONCE1, expiresInS: 3600, maxMembers: 4, budgetLeft: 0, appels: false };
 
 function banc(rejoindre?: () => Response) {
-  const { h, tout } = horloge();
+  const { h, tout, delais } = horloge();
   const sockets: FauxWS[] = [];
   const appels: string[] = [];
   let retenue: Promise<void> | undefined;
@@ -155,7 +157,7 @@ function banc(rejoindre?: () => Response) {
   c.ecouter((e) => evs.push(e));
   /** Retient les réponses du serveur jusqu'à ce que `p` soit résolue. */
   const retenir = (p: Promise<void>) => void (retenue = p);
-  return { c, sockets, appels, m, evs, tout, retenir };
+  return { c, sockets, appels, m, evs, tout, retenir, delais };
 }
 
 /** depuis de l'accueil (51 octets) envoyé sur ce WebSocket. */
@@ -285,5 +287,23 @@ describe("modération (D42-77)", () => {
     expect(b.appels.filter((u) => u.endsWith("/api/rooms/join"))).toHaveLength(1);
     expect(b.evs.filter((e) => e.k === "fin")).toEqual([{ k: "fin", raison: "modere" }]);
     expect(b.sockets).toHaveLength(1);
+  });
+});
+
+describe("« écrit » sur une grille fixe (spec §39 S34 ; audit du 5 décembre)", () => {
+  it("délai jusqu'au top suivant, jamais nul", () => {
+    expect(attenteEcrit(0)).toBe(ECRIT_MS);
+    expect(attenteEcrit(1)).toBe(ECRIT_MS - 1);
+    expect(attenteEcrit(2_499)).toBe(1);
+    expect(attenteEcrit(2_500)).toBe(ECRIT_MS);
+    expect(attenteEcrit(7_600)).toBe(2_400);
+  });
+  it("frappes rapprochées : une seule trame prévue, au top, jamais à la frappe", () => {
+    const b = banc();
+    const avant = b.delais.length;
+    b.c.ecrit();
+    b.c.ecrit();
+    b.c.ecrit();
+    expect(b.delais.slice(avant)).toEqual([ECRIT_MS]);
   });
 });

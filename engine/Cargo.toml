@@ -43,7 +43,7 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 
-# OpenMLS (suite 0x0001) en mode debug : HPKE, X25519, Ed25519, AES-GCM et SHA-256 sans
+# OpenMLS (suite 0x004E) en mode debug : HPKE, X25519, Ed25519, AES-GCM et SHA-256 sans
 # optimisation rendent les tests du salon (groupes de 10 membres) très lents. Les vérifications
 # de débordement et les debug_assert! restent actives.
 [profile.dev.package.openmls]

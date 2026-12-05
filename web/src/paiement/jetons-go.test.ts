@@ -34,7 +34,7 @@ function serveur(go: number, statut: Record<string, unknown> = {}) {
     }
     return rep({ error: "not_found" }, 404);
   }) as unknown as typeof globalThis.fetch;
-  return { n: { origin: "https://shh.test", fetch } as Net, lots };
+  return { n: { origin: "https://shhgone.test", fetch } as Net, lots };
 }
 
 async function avecPass(idb: IDBFactory) {

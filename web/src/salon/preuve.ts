@@ -15,7 +15,8 @@
 //   de passe. `purge_apres` en clair : fin du salon arrondie à l'heure, pour effacer sans mot de
 //   passe les entrées de salons finis.
 // - Effacée à « Quitter », à l'exclusion, à la fin du salon et quand le serveur refuse le jeton ;
-//   toute la base (réglage « silencieux » compris) part avec « Effacer l'historique » (effacerTout).
+//   toute la base (réglage « silencieux » compris) part avec « Effacer l'historique », « Se
+//   déconnecter » et une session refusée (effacerTout ; storage/appareil.ts, audit du 5 décembre).
 // Risque résiduel (spec §39.13.3) : une copie du stockage permet d'essayer des mots de passe hors
 // ligne ; il faut aussi le lien (K_lien entre dans K_m) et le mot de passe est généré.
 import { b64u, unb64u, utf8 } from "../engine/pure";

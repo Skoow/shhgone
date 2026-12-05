@@ -19,6 +19,25 @@ export function lireFragment(hash: string): { sorte: "c" | "s"; cle: Uint8Array<
   return cle.length === 32 ? { sorte: m[1] as "c" | "s", cle } : null;
 }
 
+/**
+ * Lien du salon remis en mémoire par une autre page du site (Partages, « Reprendre la main ») :
+ * jamais écrit dans l'adresse, donc jamais dans l'historique du navigateur ni sa
+ * synchronisation (audit du 5 décembre). Lu une seule fois par la page « /room ».
+ */
+let confie: string | null = null;
+
+/** Confie le fragment « #c… » ou « #s… » (forme vérifiée) avant navigate(SALON_PATH). */
+export function confierFragment(hash: string): void {
+  confie = FRAG.test(hash) ? hash : null;
+}
+
+/** Fragment confié, ou null ; effacé à la lecture. */
+export function reprendreFragment(): string | null {
+  const h = confie;
+  confie = null;
+  return h;
+}
+
 /** Fragment de gestion n'importe où dans un texte (43 caractères exactement, bornés). */
 const GESTION_DANS = /#s([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/;
 

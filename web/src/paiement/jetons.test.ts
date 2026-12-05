@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { b64u, unb64u } from "../engine/pure";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import type { Net } from "./api";
+import { lireCles, type Net } from "./api";
 import {
   DELAI_MAX_MS,
   DELAI_MIN_MS,
@@ -54,7 +54,7 @@ function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[]
     }
     return rep({ error: "not_found" }, 404);
   }) as unknown as typeof globalThis.fetch;
-  return { n: { origin: "https://shh.test", fetch } as Net, appels };
+  return { n: { origin: "https://shhgone.test", fetch } as Net, appels };
 }
 
 async function avecPass(idb: IDBFactory) {
@@ -119,6 +119,18 @@ describe("portefeuille de jetons", () => {
 
 // S16 (conception du paiement §7, §15) : l'émission ne doit pas précéder la dépense de quelques
 // secondes. Réapprovisionnement programmé à une heure aléatoire, jetons mûrs dépensés d'abord.
+describe("émetteur épinglé (audit du 5 décembre)", () => {
+  it("un émetteur autre que l'hôte du site : clés refusées, aucun jeton préparé", async () => {
+    const { n } = serveur();
+    const autre = { ...n, fetch: (async (url: string, init: RequestInit) => {
+      if (new URL(url).pathname === "/api/payment/tokens/keys") return rep({ v: 1, emetteur: "shhgone.test.acheteur-42", cles: CLES });
+      return n.fetch(url, init);
+    }) as unknown as typeof fetch } as Net;
+    expect(await lireCles(autre)).toBeNull();
+    expect(await lireCles(n)).not.toBeNull();
+  });
+});
+
 describe("S16 : émission en avance, à une heure aléatoire", () => {
   const emissions = (appels: string[]) => appels.filter((a) => a.endsWith("/api/payment/tokens")).length;
   const plus = (ms: number) => new Date(MAINTENANT.getTime() + ms);
@@ -276,7 +288,7 @@ describe("état du pass gardé jusqu'au lendemain UTC", () => {
   it("serveur muet : rien gardé, redemandé ensuite", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
-    const muet = { origin: "https://shh.test", fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch } as Net;
+    const muet = { origin: "https://shhgone.test", fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch } as Net;
     expect(await formulesDisponibles(idb, muet, MAINTENANT)).toEqual([]);
     const { n, appels } = serveur();
     expect(await formulesDisponibles(idb, n, MAINTENANT)).toEqual(["plus"]);
