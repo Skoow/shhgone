@@ -638,10 +638,19 @@ func compteDe(c []byte) *[16]byte {
 }
 
 // Meta : GET /api/rooms/meta. Salon inconnu, échu ou détruit : ErrNotFound.
+//
+// Campagne d'essais du 6 décembre (SALON-ACCES-4, 24, 25) : aussi le nombre de places
+// (MaxMembers, déjà rendu par rejoindre), Full (aucune place d'invité libre : « complet » dit dès
+// l'ouverture du lien, sans attendre Argon2id) et AntiRobot (une entrée d'invité devra joindre une
+// preuve anti-robot : le site la calcule d'emblée, sans requête refusée). Rien de plus que ce que
+// rejoindre dit déjà à qui a le lien.
 type Meta struct {
 	ExpiresIn      time.Duration
 	Salt           []byte
 	KdfOps, KdfMem int
+	MaxMembers     int
+	Full           bool
+	AntiRobot      bool
 }
 
 func (m *Manager) Meta(kAcces []byte) (Meta, error) {
@@ -652,13 +661,31 @@ func (m *Manager) Meta(kAcces []byte) (Meta, error) {
 	now := m.cfg.Now().Unix()
 	var r Meta
 	var exp int64
-	if err := m.cfg.DB.QueryRow(`SELECT expires_at, salt, kdf_ops, kdf_mem FROM salons
+	var id string
+	if err := m.cfg.DB.QueryRow(`SELECT id, expires_at, salt, kdf_ops, kdf_mem, max_members FROM salons
 		WHERE access_v=? AND expires_at>? AND failed_attempts<?`, v, now, maxEssais).
-		Scan(&exp, &r.Salt, &r.KdfOps, &r.KdfMem); err != nil {
+		Scan(&id, &exp, &r.Salt, &r.KdfOps, &r.KdfMem, &r.MaxMembers); err != nil {
 		return Meta{}, notFound(err)
 	}
 	r.ExpiresIn = secs(exp - now)
+	r.Full = m.complet(id)
+	r.AntiRobot = m.faux.exige(id, false)
 	return r, nil
+}
+
+// complet : aucune place d'invité libre dans le salon id (état en mémoire ; un salon où personne
+// n'est encore entré n'est jamais complet).
+func (m *Manager) complet(id string) bool {
+	m.mu.Lock()
+	s := m.salons[id]
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.choisirLocked(false)
+	return err != nil
 }
 
 // Entree : réponse de rejoindre (§39.3.3). Seq : rang de l'annonce (0x02, ou
@@ -679,12 +706,28 @@ type Entree struct {
 // max_members − 1 et les arrivées d'invités moins de 5 × max_members (sinon ErrFull). Reprise
 // du siège 0 : plafond de repriseMax par heure (sinon *Attente), et l'ancienne connexion du
 // siège est fermée (4005). K_preuve_s fausse : *BadPassword ; au 3ᵉ essai faux de la même
-// connexion, *Attente (24 h) ; jamais de destruction (D42-38, essais.go). Après SeuilSalon
+// connexion, *Attente (1 min, puis 5 min, 30 min, 24 h : essais.go) ; jamais de destruction (D42-38, essais.go). Après SeuilSalon
 // essais faux au total : ErrAntiRobot sans preuve anti-robot. sGestion faux : ErrBadRequest,
 // sans essai compté.
 // qui : clé pseudonymisée de la connexion (limiteur), pour les essais faux ; jamais l'adresse.
 // antirobot : une preuve anti-robot valable accompagne la requête (vérifiée par l'API).
 func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antirobot bool) (Entree, error) {
+	return m.rejoindre(kAcces, kPreuve, sGestion, qui, antirobot, false)
+}
+
+// Verifier : POST /api/rooms/join avec « check » (décision du propriétaire du 6 décembre,
+// campagne d'essais, n° 6 : la place n'est prise qu'au clic « Entrer », plus au mot de passe).
+// Mêmes contrôles et mêmes essais faux comptés que Rejoindre (blocage, preuve anti-robot,
+// S_gestion), plus ErrFull si aucune place n'est libre ; mais aucune place n'est prise et aucun
+// jeton n'est donné : qui ouvre le lien et tape le mot de passe sans entrer ne laisse plus de
+// « place fantôme » (SALON-ACCES-17). Une vérification réussie oublie les essais faux de la
+// connexion, comme une entrée.
+func (m *Manager) Verifier(kAcces, kPreuve, sGestion []byte, qui string, antirobot bool) error {
+	_, err := m.rejoindre(kAcces, kPreuve, sGestion, qui, antirobot, true)
+	return err
+}
+
+func (m *Manager) rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antirobot, verifier bool) (Entree, error) {
 	v := share.Verifier(kAcces)
 	if v == nil {
 		return Entree{}, ErrNotFound
@@ -729,6 +772,13 @@ func (m *Manager) Rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	createur := sGestion != nil
 	if createur && !share.Match(sGestion, manageV) {
 		return Entree{}, ErrBadRequest
+	}
+	if verifier {
+		if !createur && m.complet(id) {
+			return Entree{}, ErrFull
+		}
+		m.faux.reussi(id, qui)
+		return Entree{}, nil
 	}
 	s, err := m.etat(id, exp, maxMembers)
 	if err != nil {
@@ -851,12 +901,17 @@ func (m *Manager) etat(id string, exp int64, maxMembers int) (*salon, error) {
 }
 
 // echec compte une K_preuve_s fausse (sous essaiLock(id)). Le salon n'est jamais détruit
-// (29 novembre) : au 3ᵉ essai faux d'une même connexion, elle seule est bloquée (Attente).
+// (29 novembre) : dès le 3ᵉ essai faux d'une même connexion, elle seule est bloquée (Attente),
+// de plus en plus longtemps (essais.go, delaiBlocage).
 func (m *Manager) echec(id, qui string, now time.Time) error {
-	if left := m.faux.echec(id, qui, now); left > 0 {
+	left, d := m.faux.echec(id, qui, now)
+	if left > 0 {
 		return &BadPassword{AttemptsLeft: left}
 	}
-	return &Attente{Retry: BlocageEssais}
+	if d <= 0 {
+		d = delaiBlocage(EssaisParConnexion)
+	}
+	return &Attente{Retry: d}
 }
 
 // Gestion : GET /api/rooms/manage ; present = sièges occupés.

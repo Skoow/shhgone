@@ -450,9 +450,10 @@ func TestRejoindreFaux(t *testing.T) {
 	faux.preuve = rnd(32)
 	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":2}`)
 	expect(t, e.rejoindre(faux, false), 403, `{"error":"bad_password","attempts_left":1}`)
-	// 3ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée 24 h,
+	// 3ᵉ (29 novembre) : le salon n'est pas détruit ; cette connexion seule est bloquée (1 min au 3ᵉ
+	// essai faux, puis de plus en plus longtemps : décision n° 7 du 6 décembre),
 	// y compris avec la bonne preuve.
-	expect(t, e.rejoindre(faux, false), 429, `{"error":"limit","retry_after_s":86400}`)
+	expect(t, e.rejoindre(faux, false), 429, `{"error":"limit","retry_after_s":60}`)
 	expect(t, e.rejoindre(k, false), 429, "")
 }
 
@@ -671,4 +672,44 @@ func TestRejoindreAntiRobot(t *testing.T) {
 	expect(t, w, 400, "")
 	// Le créateur entre sans preuve.
 	expect(t, e.rejoindre(k, true), 200, "")
+}
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 6, SALON-ACCES-17) : « check »
+// vérifie le mot de passe sans prendre de place ; les essais faux sont comptés de même. meta rend
+// les places, « complet » et le besoin d'une preuve anti-robot (SALON-ACCES-4, 24, 25).
+func TestRejoindreVerifierSansPlace(t *testing.T) {
+	e, _ := salonEnv(t)
+	k := newKeys()
+	e.creerSalon(t, k, 2)
+	expect(t, e.rejoindre(k, true), 200, "") // créateur : siège 0
+	verifier := func(k keys, remote string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/rooms/join", hdr: acces(k), remote: remote,
+			body: mustJSON(map[string]any{"proof": enc.EncodeToString(k.preuve), "check": true})})
+	}
+	meta := func() map[string]any {
+		w := e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)})
+		expect(t, w, 200, "")
+		return jsonOf(t, w)
+	}
+	if r := meta(); r["max_members"] != 2.0 || r["full"] != false || r["antirobot"] != false {
+		t.Fatalf("meta : %v", r)
+	}
+	// Trois vérifications justes : aucune place prise (le salon de 2 garde sa place d'invité).
+	for range 3 {
+		expect(t, verifier(k, ""), 200, `{"ok":true}`)
+	}
+	gw := e.do(req{method: "GET", path: "/api/rooms/manage", hdr: manage(k)})
+	if jsonOf(t, gw)["present"] != 1.0 {
+		t.Fatalf("vérifier a pris une place : %q", gw.Body.String())
+	}
+	// Mot de passe faux en vérification : compté comme un essai faux.
+	faux := k
+	faux.preuve = rnd(32)
+	expect(t, verifier(faux, "198.51.100.40:1"), 403, `{"error":"bad_password","attempts_left":2}`)
+	// L'invité entre (place prise au clic « Entrer ») : le salon est complet, dit par meta et check.
+	expect(t, e.rejoindre(k, false), 200, "")
+	if r := meta(); r["full"] != true {
+		t.Fatalf("meta après remplissage : %v", r)
+	}
+	expect(t, verifier(k, "198.51.100.41:1"), 409, "")
 }

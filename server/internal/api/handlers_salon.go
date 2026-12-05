@@ -245,11 +245,14 @@ func (a salonAPI) meta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		ExpiresIn int64  `json:"expires_in_s"`
-		Salt      string `json:"salt"`
-		KdfOps    int    `json:"kdf_ops"`
-		KdfMem    int    `json:"kdf_mem"`
-	}{secs(m.ExpiresIn), b64.EncodeToString(m.Salt), m.KdfOps, m.KdfMem})
+		ExpiresIn  int64  `json:"expires_in_s"`
+		Salt       string `json:"salt"`
+		KdfOps     int    `json:"kdf_ops"`
+		KdfMem     int    `json:"kdf_mem"`
+		MaxMembers int    `json:"max_members"`
+		Full       bool   `json:"full"`
+		AntiRobot  bool   `json:"antirobot"`
+	}{secs(m.ExpiresIn), b64.EncodeToString(m.Salt), m.KdfOps, m.KdfMem, m.MaxMembers, m.Full, m.AntiRobot})
 }
 
 // failEntree : failSalon, sauf pour un salon introuvable que l'administration a détruit
@@ -265,7 +268,9 @@ func (a salonAPI) failEntree(w http.ResponseWriter, err error, ka []byte) {
 
 // rejoindre : POST /api/rooms/join (X-Shh-Access, X-Shh-Manage facultatif pour le
 // créateur, corps {proof}). Toute requête bien formée compte dans les entrées de l'heure
-// (20 par connexion, 60 par /48), mot de passe juste ou faux.
+// (20 par connexion, 60 par /48), mot de passe juste ou faux. Avec "check": true (décision du
+// 6 décembre, n° 6) : le mot de passe est vérifié (essais faux comptés de même), aucune place
+// n'est prise ; réponse {"ok":true} (salon.Manager.Verifier).
 func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 	ka, err := headerSecret(r, "X-Shh-Access")
 	if err != nil {
@@ -285,6 +290,8 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 		Altcha  string `json:"altcha"`
 		HP      string `json:"hp"`
 		ShownAt string `json:"shown_at"`
+		// Vérification seule, sans prendre de place (décision n° 6 du 6 décembre).
+		Check bool `json:"check"`
 	}
 	if err := readJSON(w, r, &b); err != nil {
 		failSalon(w, err)
@@ -306,6 +313,16 @@ func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		antirobot = true
+	}
+	if b.Check {
+		if err := a.m.Verifier(ka, kp, sg, a.lim.Connexion(ipOf(r)), antirobot); err != nil {
+			a.failEntree(w, err, ka)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			OK bool `json:"ok"`
+		}{true})
+		return
 	}
 	e, err := a.m.Rejoindre(ka, kp, sg, a.lim.Connexion(ipOf(r)), antirobot)
 	if err != nil {

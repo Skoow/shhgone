@@ -225,12 +225,12 @@ func TestDixFauxNeDetruitPas(t *testing.T) {
 			}
 		}
 		var at *Attente
-		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate", false); !errors.As(err, &at) || at.Retry != BlocageEssais {
-			t.Fatal("3ᵉ essai : blocage attendu", err)
+		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "pirate", false); !errors.As(err, &at) || at.Retry != time.Minute {
+			t.Fatal("3ᵉ essai : blocage d'une minute attendu (décision n° 7)", err)
 		}
 		// Bloqué même avec le bon mot de passe, et même après le délai du salon.
 		b.h.avancer(2 * time.Second)
-		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "pirate", false); !errors.As(err, &at) || at.Retry <= BlocageEssais-3*time.Second {
+		if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "pirate", false); !errors.As(err, &at) || at.Retry <= time.Minute-3*time.Second {
 			t.Fatal("connexion bloquée :", err)
 		}
 		if s.estFini() {

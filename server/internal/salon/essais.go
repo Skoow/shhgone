@@ -11,8 +11,14 @@ import (
 // seule la personne fautive est bloquée.
 //
 //   - Par connexion (clé /64 ou IPv4 pseudonymisée du limiteur, jamais l'adresse ; la même avec
-//     ou sans compte) : 3 essais faux, puis cette connexion est bloquée pour ce salon pendant
-//     BlocageEssais.
+//     ou sans compte) : 3 essais faux, puis cette connexion est bloquée pour ce salon, de plus en
+//     plus longtemps (décision du propriétaire du 6 décembre, campagne d'essais, n° 7, qui remplace
+//     le blocage de 24 h dès le 3ᵉ essai) : 1 min au 3ᵉ essai faux, 5 min au 4ᵉ, 30 min du 5ᵉ au
+//     10ᵉ, puis BlocageEssais (24 h) au-delà de 10 (delaiBlocage). À la fin d'un blocage, les
+//     essais déjà comptés restent : l'essai suivant, s'il est faux, bloque de nouveau, plus
+//     longtemps. Une famille ou un bureau derrière une même adresse ne perd donc plus le salon
+//     pour une faute de frappe d'un seul, et la force brute reste bornée (au plus une vingtaine
+//     d'essais par jour et par connexion, chacun payé d'un Argon2id).
 //   - Pour tout le salon, à partir de SeuilSalon essais faux au total (robot qui change d'adresse) :
 //     toute nouvelle entrée doit joindre une preuve anti-robot (ALTCHA, comme une création de
 //     partage). Personne n'attend : un vrai invité calcule quelques secondes, sans rien faire ;
@@ -30,7 +36,11 @@ import (
 const (
 	EssaisParConnexion = 3
 	SeuilSalon         = 5
-	BlocageEssais      = 24 * time.Hour
+	// BlocageEssais : blocage le plus long (au-delà de EssaisAvantJour essais faux), et délai
+	// après lequel un salon sans essai faux est oublié (purger).
+	BlocageEssais = 24 * time.Hour
+	// EssaisAvantJour : au-delà, chaque essai faux bloque BlocageEssais.
+	EssaisAvantJour    = 10
 	FenetreEssais      = 24 * time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
 	connexionsSuiviesMax = 1000
@@ -85,8 +95,8 @@ func (e *essais) attente(id, qui string, now time.Time) time.Duration {
 			if now.Before(t) {
 				return t.Sub(now)
 			}
+			// Blocage fini : les essais comptés restent (le suivant, faux, bloque plus longtemps).
 			delete(x.bloques, k)
-			delete(x.parQui, k)
 		}
 	}
 	return 0
@@ -104,8 +114,24 @@ func (e *essais) exige(id string, createur bool) bool {
 	return x != nil && x.total >= SeuilSalon
 }
 
-// echec compte un essai faux ; rend les essais restants de qui (0 : qui vient d'être bloqué).
-func (e *essais) echec(id, qui string, now time.Time) int {
+// delaiBlocage : blocage après le n-ième essai faux d'une connexion (n ≥ EssaisParConnexion) :
+// 1 min, 5 min, 30 min (5ᵉ à 10ᵉ), puis BlocageEssais (décision n° 7 du 6 décembre).
+func delaiBlocage(n int) time.Duration {
+	switch {
+	case n <= EssaisParConnexion:
+		return time.Minute
+	case n == EssaisParConnexion+1:
+		return 5 * time.Minute
+	case n <= EssaisAvantJour:
+		return 30 * time.Minute
+	default:
+		return BlocageEssais
+	}
+}
+
+// echec compte un essai faux ; rend les essais restants de qui et, à 0, la durée du blocage
+// qui commence.
+func (e *essais) echec(id, qui string, now time.Time) (int, time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.s == nil {
@@ -118,7 +144,7 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 		}
 		if len(e.s) >= salonsSuivisMax {
 			// Borne ferme de la mémoire : ce salon n'est pas suivi (restent les limites de débit).
-			return EssaisParConnexion - 1
+			return EssaisParConnexion - 1, 0
 		}
 		x = &essaisSalon{parQui: map[string]essaisQui{}, bloques: map[string]time.Time{}}
 		e.s[id] = x
@@ -136,10 +162,10 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 		delete(x.parQui, qui) // essais trop anciens : oubliés
 	}
 	if qui == "" {
-		return EssaisParConnexion - 1
+		return EssaisParConnexion - 1, 0
 	}
 	if _, suivi := x.parQui[qui]; !suivi && len(x.parQui) >= connexionsSuiviesMax {
-		return EssaisParConnexion - 1 // au-delà de la borne : seul le délai du salon s'applique
+		return EssaisParConnexion - 1, 0 // au-delà de la borne : seul le délai du salon s'applique
 	}
 	q := x.parQui[qui]
 	if q.n == 0 {
@@ -148,10 +174,11 @@ func (e *essais) echec(id, qui string, now time.Time) int {
 	q.n++
 	x.parQui[qui] = q
 	if q.n < EssaisParConnexion {
-		return EssaisParConnexion - q.n
+		return EssaisParConnexion - q.n, 0
 	}
-	x.bloques[qui] = now.Add(BlocageEssais)
-	return 0
+	d := delaiBlocage(q.n)
+	x.bloques[qui] = now.Add(d)
+	return 0, d
 }
 
 // reussi : entrée réussie de qui dans le salon id : ses essais faux sont oubliés.

@@ -498,7 +498,7 @@ func TestMauvaisMotDePasse(t *testing.T) {
 		}
 	}
 	var at *Attente
-	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x", false); !errors.As(err, &at) || at.Retry != BlocageEssais {
+	if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x", false); !errors.As(err, &at) || at.Retry != time.Minute {
 		t.Fatal("3ᵉ essai :", err)
 	}
 	var fa, n int

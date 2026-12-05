@@ -9,14 +9,14 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	var e essais
 	t0 := time.Unix(1_800_000_000, 0)
 	for i := 1; i < EssaisParConnexion; i++ {
-		if left := e.echec("s", "a", t0); left != EssaisParConnexion-i {
+		if left, _ := e.echec("s", "a", t0); left != EssaisParConnexion-i {
 			t.Fatal(i, left)
 		}
 	}
-	if left := e.echec("s", "a", t0); left != 0 {
+	if left, _ := e.echec("s", "a", t0); left != 0 {
 		t.Fatal("3ᵉ : bloqué", left)
 	}
-	if d := e.attente("s", "a", t0.Add(time.Hour)); d != BlocageEssais-time.Hour {
+	if d := e.attente("s", "a", t0.Add(30*time.Second)); d != 30*time.Second {
 		t.Fatal("blocage de a :", d)
 	}
 	// Le créateur n'est jamais bloqué ; les autres connexions jamais retardées.
@@ -38,8 +38,8 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	if e.exige("autre", false) {
 		t.Fatal("autre salon")
 	}
-	// Blocage levé après 24 h.
-	if d := e.attente("s", "a", t0.Add(BlocageEssais+time.Second)); d != 0 {
+	// Blocage levé après 1 min (décision n° 7 du 6 décembre).
+	if d := e.attente("s", "a", t0.Add(time.Minute+time.Second)); d != 0 {
 		t.Fatal("blocage levé :", d)
 	}
 	// Nouvelle invitation (oublier) : tout repart de zéro.
@@ -60,7 +60,7 @@ func TestEssaisMemoireBornee(t *testing.T) {
 	}
 }
 
-// Changement de jour UTC : la clé de la connexion change ; le blocage (24 h) et les essais déjà
+// Changement de jour UTC : la clé de la connexion change ; le blocage et les essais déjà
 // comptés suivent par la clé de la veille (« aujourd'hui|hier », Limiter.Connexion).
 func TestEssaisAChevalSurMinuit(t *testing.T) {
 	var e essais
@@ -68,14 +68,14 @@ func TestEssaisAChevalSurMinuit(t *testing.T) {
 	e.echec("s", "J1", t0)
 	e.echec("s", "J1", t0)
 	// Lendemain : nouvelle clé J2, ancienne J1 donnée comme « hier » : 3ᵉ essai → bloqué.
-	if left := e.echec("s", "J2|J1", t0.Add(time.Hour)); left != 0 {
+	if left, _ := e.echec("s", "J2|J1", t0.Add(time.Hour)); left != 0 {
 		t.Fatal("essais d'hier non repris :", left)
 	}
 	var f essais
 	for range EssaisParConnexion {
 		f.echec("s", "J1", t0)
 	}
-	if d := f.attente("s", "J2|J1", t0.Add(time.Hour)); d != BlocageEssais-time.Hour {
+	if d := f.attente("s", "J2|J1", t0.Add(30*time.Second)); d != 30*time.Second {
 		t.Fatal("blocage perdu au changement de jour :", d)
 	}
 }
@@ -87,13 +87,13 @@ func TestEssaisOublisCreateurEtBorne(t *testing.T) {
 	e.echec("s", "a", t0)
 	e.echec("s", "a", t0)
 	e.reussi("s", "a")
-	if left := e.echec("s", "a", t0); left != EssaisParConnexion-1 {
+	if left, _ := e.echec("s", "a", t0); left != EssaisParConnexion-1 {
 		t.Fatal("essais gardés après une entrée réussie", left)
 	}
 	// Deux fautes puis une troisième plus de FenetreEssais après la première : pas de blocage.
 	e.echec("s", "b", t0)
 	e.echec("s", "b", t0.Add(time.Hour))
-	if left := e.echec("s", "b", t0.Add(FenetreEssais+time.Minute)); left != EssaisParConnexion-1 {
+	if left, _ := e.echec("s", "b", t0.Add(FenetreEssais+time.Minute)); left != EssaisParConnexion-1 {
 		t.Fatal("essais anciens gardés", left)
 	}
 	// Créateur : ses fautes ne bloquent pas la même connexion sans S_gestion, et l'inverse.
@@ -118,5 +118,49 @@ func TestEssaisOublisCreateurEtBorne(t *testing.T) {
 	}
 	if len(f.s) != salonsSuivisMax || f.attente("nouveau", "z", t0) != 0 {
 		t.Fatal("borne dépassée", len(f.s))
+	}
+}
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, n° 7) : blocage progressif par
+// connexion et par salon : 1 min au 3ᵉ essai faux, 5 min au 4ᵉ, 30 min du 5ᵉ au 10ᵉ, puis 24 h ;
+// à la fin d'un blocage, les essais comptés restent.
+func TestEssaisBlocageProgressif(t *testing.T) {
+	var e essais
+	now := time.Unix(1_800_000_000, 0)
+	attendus := map[int]time.Duration{3: time.Minute, 4: 5 * time.Minute, 5: 30 * time.Minute,
+		10: 30 * time.Minute, 11: BlocageEssais}
+	for n := 1; n <= 11; n++ {
+		if d := e.attente("s", "a", now); d != 0 {
+			t.Fatalf("essai %d : encore bloqué %v", n, d)
+		}
+		left, d := e.echec("s", "a", now)
+		if n < EssaisParConnexion {
+			if left != EssaisParConnexion-n || d != 0 {
+				t.Fatalf("essai %d : %d restants, %v", n, left, d)
+			}
+			continue
+		}
+		if left != 0 || d != delaiBlocage(n) {
+			t.Fatalf("essai %d : %d restants, blocage %v (attendu %v)", n, left, d, delaiBlocage(n))
+		}
+		if w, ok := attendus[n]; ok && d != w {
+			t.Fatalf("essai %d : blocage %v, attendu %v", n, d, w)
+		}
+		if got := e.attente("s", "a", now); got != d {
+			t.Fatalf("essai %d : attente %v, attendu %v", n, got, d)
+		}
+		// Une autre connexion n'est jamais bloquée par celle-ci.
+		if e.attente("s", "b", now) != 0 {
+			t.Fatal("autre connexion bloquée")
+		}
+		if n < 11 {
+			now = now.Add(d) // fin du blocage : l'essai suivant est permis
+		}
+	}
+	// Une entrée réussie remet les essais à zéro (le blocage en cours finit à son heure).
+	e.reussi("s", "a")
+	now = now.Add(BlocageEssais)
+	if left, _ := e.echec("s", "a", now); left != EssaisParConnexion-1 {
+		t.Fatal("après une entrée réussie :", left)
 	}
 }
