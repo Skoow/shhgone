@@ -454,7 +454,9 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     await bouton(page, "Raccrocher").click();
     // Inactif par aria-disabled : touché, il dit pourquoi (APPELS-5, MOBILE-19).
     await expect(bouton(b.page, "Appel audio")).toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-    await bouton(b.page, "Appel audio").click();
+    // force : Playwright tient un bouton aria-disabled pour inactif et attendrait sans fin ; la
+    // personne, elle, peut le toucher (c'est ce qu'on vérifie).
+    await bouton(b.page, "Appel audio").click({ force: true });
     await expect(b.page.locator("[data-appels-avis]")).toContainText("Prochain appel gratuit dans ce salon");
     await expect(appel(b.page)).toHaveCount(0);
     expect(b.erreurs).toEqual([]);
