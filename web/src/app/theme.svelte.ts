@@ -112,7 +112,9 @@ export function appliquerTheme(choix: Theme | null, doc: Document = document): v
   if (choix) html.dataset.theme = choix;
   else delete html.dataset.theme;
   for (const m of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-    const propre: Theme = m.media.includes("light") ? "light" : "dark";
+    // Attribut lu directement : la propriété `media` de HTMLMetaElement manque à des navigateurs
+    // encore utilisés (et à happy-dom) ; sans elle, `m.media.includes` levait une erreur.
+    const propre: Theme = (m.getAttribute("media") ?? "").includes("light") ? "light" : "dark";
     m.content = THEME_COLOR[choix ?? propre];
   }
 }
