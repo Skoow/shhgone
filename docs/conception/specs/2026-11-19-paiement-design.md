@@ -28,10 +28,11 @@
 | Compte à rebours à la première ouverture | oui (à coder) | oui (à coder) |
 | Go inclus par mois (D42-97 : jetons de 10 Mo, un partage coûte ses octets réellement envoyés, à 10 Mo près ; D42-103 : 150 Go pour Plus) | 150 (15 360 jetons ; 1 536 émis par jour au plus) | 300 (30 720 jetons ; 3 072 par jour au plus) |
 | Salons ouverts à la fois et places (D42-86, D42-87, D42-102 ; gratuit : 1 et 20) | 5, 20 places | 10, 20 places |
+| Durée d'un salon (décision du propriétaire du 6 décembre, campagne d'essais ; gratuit : 1, 6, 12 ou 24 h) ; chaque message reste effacé 24 h au plus après son arrivée | jusqu'à 3 jours | jusqu'à 7 jours (3 ou 7 jours) |
 | Durée de capture (caméra, micro du site ; D42-104 : la même pour toutes les offres, gratuit compris) | vidéo 5 min, vocal 30 min | vidéo 5 min, vocal 30 min |
 | Appels audio et vidéo dans un salon (lancer un appel ; rejoindre est ouvert à tous) | **oui** (DP-14, même réserve de jetons) | **oui** |
 
-Gratuit, pour comparaison (D42-104) : 2 Go par partage, 24 h, **4 Go par jour** et par connexion, 1 salon ouvert à la fois, appels de 2 min. Comparatif affiché (cartes et page Offres) : le prix, puis taille par partage, durée d'un partage, volume, salons ouverts à la fois, appels ; ce qui est le même pour tous dit en une phrase dessous.
+Gratuit, pour comparaison (D42-104) : 2 Go par partage, 24 h, **4 Go par jour** et par connexion, 1 salon ouvert à la fois, salons de 24 h, appels de 2 min. Comparatif affiché (cartes et page Offres) : le prix, puis taille par partage, durée d'un partage, volume, salons ouverts à la fois, durée d'un salon (24 h, 3 jours, 7 jours ; 6 décembre), appels ; ce qui est le même pour tous dit en une phrase dessous.
 
 Chiffres lus dans un seul endroit par couche : `web/src/limits.ts` (`PAID`) pour le site, `server/internal/paiement/offres.go` (`Offres`) pour le serveur ; un test compare les deux (prix, périodes, jetons).
 
