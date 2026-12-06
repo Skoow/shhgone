@@ -169,6 +169,10 @@
   // restant est compté sur l'échéance exacte, arrondi à la minute inférieure (même chiffre que le
   // décompte du destinataire, PG-20).
   const minute = (ms: number) => Math.round(ms / 60_000) * 60_000;
+  // Temps restant entre l'heure affichée (échéance à la minute) et la minute commencée de l'horloge :
+  // « à 10 h 41 (dans 59 min) » à 9 h 42 (sans cela, la mise à jour faite juste après le début de
+  // la minute tronquait à « 58 min »).
+  const minuteCommencee = (ms: number) => Math.floor(ms / 60_000) * 60_000;
   /** Surveillance en échec (PG-8) : UNE ligne pour la liste affichée, pas une par carte. */
   const erreurListe = $derived.by(() => {
     const es = liste.map((p) => mesPartages.erreurs[p.id]).filter((e) => e !== undefined);
@@ -386,7 +390,7 @@
 
 {#snippet fin(p: Partage, actif: boolean)}
   {#if actif}
-    {t("shares.ends", { date: formatDayTime(minute(p.echeance), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(p.echeance - now, lang) })})</span>
+    {t("shares.ends", { date: formatDayTime(minute(p.echeance), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(minute(p.echeance) - minuteCommencee(now), lang) })})</span>
   {:else}
     {@const f = minute(finDe(p, now))}
     {t("shares.ended", { date: formatDayTime(f, lang) })} <span class="rel">({t("shares.rel.past", { rel: formatEcart(now - f, lang) })})</span>

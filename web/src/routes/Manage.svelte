@@ -191,6 +191,10 @@
 
   // L'échéance du serveur est au quart d'heure ; arrondie à la minute pour l'affichage (comme la liste).
   const minute = (ms: number) => Math.round(ms / 60_000) * 60_000;
+  // Temps restant entre l'heure affichée (échéance à la minute) et la minute commencée de l'horloge :
+  // « à 10 h 41 (dans 59 min) » à 9 h 42 (sans cela, la mise à jour faite juste après le début de
+  // la minute tronquait à « 58 min »).
+  const minuteCommencee = (ms: number) => Math.floor(ms / 60_000) * 60_000;
   /** En cours tant que le serveur le garde et que l'échéance n'est pas passée. */
   const enCours = $derived(phase !== "fini" && (status === null || now < fin));
 </script>
@@ -222,7 +226,7 @@
         <ul class="m num" role="list">
           <li class="fin" data-share-end>
             {#if enCours}
-              {t("shares.ends", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(fin - now, lang) })})</span>
+              {t("shares.ends", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.future", { rel: formatEcart(minute(fin) - minuteCommencee(now), lang) })})</span>
             {:else}
               {t("shares.ended", { date: formatDayTime(minute(fin), lang) })} <span class="rel">({t("shares.rel.past", { rel: formatEcart(now - minute(fin), lang) })})</span>
             {/if}

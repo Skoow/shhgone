@@ -100,7 +100,7 @@ describe("Manage", () => {
     // Relancée aussitôt avec l'état reçu ; plus aucune relecture par minuterie.
     expect(watch).toHaveBeenCalledTimes(2);
     expect(watch.mock.calls[1]![0]).toEqual([{ manage: LINK, opensUsed: 2, state: "ready" }]);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(60_000 + 50); // au début de la minute suivante (+ 50 ms, Manage.svelte)
     await settle();
     expect(status).toHaveBeenCalledTimes(1);
     expect(fin()).toContain("(dans 59 min)");
