@@ -338,3 +338,8 @@ Justification écrite dans `web/scripts/check-dist.mjs`.
 - mettre le salon dans une page à part (environ 70 Ko de moins à l'accueil) ;
 - `wasm-opt -Oz` ;
 - un fournisseur crypto réduit à la suite 0x004E.
+
+### Essais de bout en bout du salon et du compte (6 décembre, reprise des échecs Playwright)
+
+- **Salon créé ou rejoint liste fermée, puis page rechargée tôt : nom et retour perdus** (moyenne, usage ; `web/src/storage/partages.ts` `corpsScelle`, écriture différée du coffre) : reste déjà noté plus haut comme « faible ». Les essais montrent qu'il touche le cas ordinaire : un lien d'invitation s'ouvre toujours dans une page neuve (K_L absente), et le créateur qui crée juste après l'inscription aussi. Rechargée ou fermée avant l'écriture différée (2 à 12 min), l'entrée reste sans nom (« Salon ») et sans « Ouvrir le salon » ; « Reprendre ma place » ne la retrouve pas. `ui-e2e/salons-rejoints.spec.ts` passe maintenant par « Salons » confirmé puis navigation sans recharger. Corrections possibles, à décider : (a) la cérémonie de confirmation au clic « Créer le salon » ou « Entrer dans le salon » quand un compte est sur l'appareil (le geste existe déjà ; cérémonie chargée avant) ; (b) écrire le coffre tout de suite pour un salon (date l'entrée, §37.11 A-G2).
+- **`ui-e2e/zz-salon-captures.spec.ts`** : fichier local, non versionné, dans la copie de travail principale ; il clique deux fois « Entrer dans le salon » (avant la réponse finale n° 2, le créateur entre en un clic). À supprimer de la copie de travail (aucun équivalent à corriger dans le dépôt).
