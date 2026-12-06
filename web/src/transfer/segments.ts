@@ -4,8 +4,8 @@
 //
 // - A4 : les segments 0 (en-tête) et du manifeste (dernier du palier) sont lus ensemble dès le
 //   déverrouillage (`preload`), au lieu de l'un après l'autre.
-// - A3 : ces deux segments sont gardés pendant l'ouverture, puis rendus une fois chacun au
-//   lecteur (le moteur n'en garde qu'un en cache) ; ceux qui restent sont lâchés à la fin du
+// - A3 : ces deux segments, et tout autre segment lu pendant l'ouverture (la note), sont gardés
+//   pendant l'ouverture, puis rendus une fois chacun au lecteur (le moteur n'en garde qu'un en cache) ; ceux qui restent sont lâchés à la fin du
 //   premier enregistrement (`releaseKept`) ou à l'effacement (`clear`).
 // - A2 : pendant la lecture d'un élément (`within`), la demande du segment n lance celle des
 //   segments n + 1 à n + READ_AHEAD, sans dépasser le dernier segment de l'élément (aucune
@@ -81,6 +81,18 @@ export function segmentSource(fetchOne: (n: number) => Promise<Seg>): SegmentSou
       // Lecture hors de la fenêtre d'avance (autre élément, retour en arrière) : avance lâchée.
       dropAhead((m) => m > n && m <= n + READ_AHEAD);
       p ??= fetchOne(n);
+      // Segment lu pendant l'ouverture hors de ceux du préchargement (la note, D41-37, qui depuis
+      // l'empaquetage contigu, campagne d'essais n° 23, peut partager son segment avec un fichier) :
+      // gardé comme eux (A3), rendu une fois de plus au lecteur au lieu d'être relu. L'ouverture
+      // ne lit que l'en-tête, le manifeste et la note : mémoire bornée. Une lecture en erreur
+      // n'est pas gardée.
+      if (opening) {
+        const q = p;
+        kept.set(n, { p: q, given: true });
+        q.catch(() => {
+          if (kept.get(n)?.p === q) kept.delete(n);
+        });
+      }
       for (let m = n + 1; m <= Math.min(n + READ_AHEAD, limit); m++) if (!ahead.has(m) && !kept.has(m)) ahead.set(m, start(m));
       return p;
     },

@@ -56,6 +56,35 @@ describe("segmentSource", () => {
     await again;
   });
 
+  it("A3 : segment lu pendant l'ouverture hors du préchargement (la note) : gardé, rendu une fois de plus sans nouvelle requête", async () => {
+    const s = fake();
+    const src = segmentSource(s.fetchOne);
+    src.preload([0, 2]);
+    const note = src.get(1);
+    s.releaseAll();
+    await Promise.all([src.get(0), src.get(2), note]);
+    src.endOpen();
+    expect(s.calls).toEqual([0, 2, 1]);
+    // Lecture du fichier qui partage le segment de la note : rendu sans nouvelle requête, une fois.
+    expect(await src.within(1, 1, () => src.get(1))).toBe(await note);
+    expect(s.calls).toEqual([0, 2, 1]);
+    // Une seconde lecture du même segment repart au serveur.
+    const encore = src.get(1);
+    expect(s.calls).toEqual([0, 2, 1, 1]);
+    s.releaseAll();
+    await encore;
+  });
+
+  it("A3 : lecture en erreur pendant l'ouverture, jamais gardée", async () => {
+    let n = 0;
+    const src = segmentSource((i) => (n++ === 0 ? Promise.reject(new Error("reseau")) : Promise.resolve(new Uint8Array(4).fill(i + 1))));
+    await expect(src.get(1)).rejects.toThrow("reseau");
+    await tick();
+    src.endOpen();
+    expect([...(await src.get(1))]).toEqual([2, 2, 2, 2]);
+    expect(n).toBe(2);
+  });
+
   it("releaseKept : segments gardés lâchés après un enregistrement, effacés s'ils n'ont pas été rendus", async () => {
     const s = fake();
     const src = segmentSource(s.fetchOne);

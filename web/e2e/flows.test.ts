@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { utf8, type Item } from "../src/engine/pure";
-import { BadPasswordError, GrantInvalidError, NotFoundError, StillOpenError, createShare, destroyShare, fetchMeta, openShare, shareStatus } from "../src/transfer/client";
+import { AttemptsBlockedError, BadPasswordError, GrantInvalidError, NotFoundError, StillOpenError, createShare, destroyShare, fetchMeta, openShare, shareStatus } from "../src/transfer/client";
 import { parseLink } from "../src/engine";
 import { solveAltcha } from "./altcha";
 import { startServer, type TestServer } from "./server";
@@ -70,7 +70,9 @@ describe("création puis ouverture (texte, image 300 Kio, fichier 5 Mio)", () =>
     // À l'ouverture : en-tête et manifeste, lus ensemble (A4) ; la note, déchiffrée dès
     // l'ouverture (D41-37), est dans un de ces deux segments, gardés (A3) : aucune lecture de plus.
     // Les deux lectures partent ensemble : l'ordre des rappels varie (CI).
-    expect([...dl].sort((x, y) => x[0] - y[0])).toEqual([[1, 3], [3, 3]]);
+    // Empaquetage contigu (campagne d'essais n° 23, ENVOI-9) : la note suit le fichier dans le
+    // segment 1 ; l'ouverture lit donc les trois segments (en-tête, note, manifeste).
+    expect([...dl].sort((x, y) => x[0] - y[0])).toEqual([[1, 3], [2, 3], [3, 3]]);
     expect(o.manifest.items.map((e) => [e.kind, e.name, e.mime])).toEqual([
       ["text", "", "text/plain"],
       ["file", "photo.jpg", "image/jpeg"],
@@ -79,10 +81,9 @@ describe("création puis ouverture (texte, image 300 Kio, fichier 5 Mio)", () =>
     expect(o.manifest.items[0]!.text).toBe("Bonjour é😀");
     expect(Buffer.from(await o.item(1)).equals(Buffer.from(image))).toBe(true);
     expect(Buffer.from(await o.item(2)).equals(Buffer.from(fichier))).toBe(true);
-    // Segments 0 et 2 repris de l'ouverture (A3) : seul le segment 1 est lu en plus ; chaque
+    // Les trois segments, lus à l'ouverture, sont repris (A3) : aucune lecture de plus ; chaque
     // segment n'est téléchargé qu'une fois.
-    expect([...dl.slice(0, 2)].sort((x, y) => x[0] - y[0])).toEqual([[1, 3], [3, 3]]); // lues ensemble
-    expect(dl.slice(2)).toEqual([[2, 3]]);
+    expect([...dl].sort((x, y) => x[0] - y[0])).toEqual([[1, 3], [2, 3], [3, 3]]);
     await o.done();
     // maxOpens = 1 et téléchargement terminé : partage effacé.
     await expect(fetchMeta(r.link, srv().origin)).rejects.toBeInstanceOf(NotFoundError);
@@ -111,16 +112,20 @@ describe("nom du partage : aller-retour chiffré", () => {
 
 describe("mauvais mot de passe ×5", () => {
   const srv = useServer();
-  it("essais restants 4, 3, 2, 1 puis introuvable", async () => {
+  it("essais restants 4, 3, 2, 1 puis connexion bloquée", async () => {
     const r = await share(srv(), [textItem("x")]);
     for (const left of [4, 3, 2, 1]) {
       const e = await openShare(r.link, PW + "-faux", srv().origin).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(BadPasswordError);
       expect((e as BadPasswordError).attemptsLeft).toBe(left);
     }
-    await expect(openShare(r.link, PW + "-faux", srv().origin)).rejects.toBeInstanceOf(NotFoundError);
-    // détruit : même le bon mot de passe ne sert plus
-    await expect(openShare(r.link, PW, srv().origin)).rejects.toBeInstanceOf(NotFoundError);
+    // Campagne d'essais du 6 décembre, n° 22 : le 5e essai faux bloque la connexion (pas le
+    // partage) ; même le bon mot de passe attend la fin du blocage depuis cette connexion. Le
+    // partage n'est supprimé qu'au-delà de 50 essais faux au total (tests Go du paquet share).
+    const b = await openShare(r.link, PW + "-faux", srv().origin).catch((x: unknown) => x);
+    expect(b).toBeInstanceOf(AttemptsBlockedError);
+    expect((b as AttemptsBlockedError).retryAfterS).toBeGreaterThan(0);
+    await expect(openShare(r.link, PW, srv().origin)).rejects.toBeInstanceOf(AttemptsBlockedError);
   });
 });
 

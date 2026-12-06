@@ -476,6 +476,10 @@ describe("le serveur ne voit rien : repères de requête, base minimale (spec §
         "index:salons_manage_v",
         "index:shares_access_v",
         "index:shares_manage_v",
+        // Causes de fin d'un partage (décision du propriétaire du 6 décembre) : empreinte SHA-256
+        // de 32 octets d'un vérificateur de gestion déjà gardé, cause (1 à 9), fin à la seconde ;
+        // effacée à l'échéance exacte (store.FinsSchema) : ni lien, ni clé, ni contenu, ni adresse.
+        "table:fins_partages",
         // D42-77 : pierres tombales de la modération (empreinte SHA-256 de 32 octets d'un vérificateur
         // déjà gardé, jour de fin ; store.ModerationsSchema) : ni lien, ni clé, ni contenu, ni adresse.
         "table:moderations",
