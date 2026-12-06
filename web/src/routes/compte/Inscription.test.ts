@@ -191,8 +191,8 @@ describe("inscription par passkey", () => {
     expect(document.querySelector("[data-etapes]")).toBeNull();
     expect(document.querySelector("[data-fin-inscription]")).not.toBeNull();
     expect(document.querySelector("[data-session-note]")!.textContent).toBe("Vous êtes connecté sur cet appareil.");
-    // « Continuer » : l'accueil (apresConnexion(null, "/"), router.test.ts).
-    expect(document.querySelector("[data-fin-inscription] .actions")!.textContent).toContain("Continuer");
+    // « Continuer » : l'accueil (apresConnexion(null, "/"), router.test.ts) ; boutons de la carte de message commune (.act).
+    expect(document.querySelector("[data-fin-inscription] .act")!.textContent).toContain("Continuer");
   });
 
   it("deuxième confirmation quand le gestionnaire annonce PRF sans le rendre", async () => {

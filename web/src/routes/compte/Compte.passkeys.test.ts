@@ -225,7 +225,8 @@ describe("suppression du compte", () => {
     await presser("Confirmer la suppression de mon compte");
     expect(document.querySelector("[data-confirm-dialog]")).toBeNull();
     expect(C.confirmerParPasskey).toHaveBeenCalled();
-    expect(C.supprimerTout).toHaveBeenCalledWith();
+    // Aucun partage en cours ici : rien d'autre à supprimer avec le compte (campagne d'essais du 6 décembre).
+    expect(C.supprimerTout).toHaveBeenCalledWith({ partages: false });
     expect(texte()).toContain("Compte supprimé.");
     expect(texte()).toContain("Supprimez aussi la passkey « Lea » de votre gestionnaire");
   });

@@ -245,7 +245,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
     expect(cadrans()).toEqual(["partages", "salons"]);
-    expect(pastilles()).toEqual(["taille", "duree", "ouvertures", "places", "appels"]);
+    // Plus de pastille des ouvertures, identiques pour toutes les offres (5 décembre, Capacites.svelte).
+    expect(pastilles()).toEqual(["taille", "duree", "places", "appels"]);
     // Go du jour (D42-104) : 3 Go restants sur 4 ; meter nommé, valeur = reste.
     expect(centre("partages")).toBe("3");
     expect(det("partages")[0]).toBe("1 Go utilisés sur 4 Go");
@@ -263,9 +264,10 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(cadran("salons")!.getAttribute("data-niveau")).toBe("epuise");
     expect(val("taille")).toBe("2 Go");
     expect(val("duree")).toMatch(/^24\sh$/u);
-    expect(val("ouvertures")).toBe("10"); // D42-90
+    expect(cap("ouvertures")).toBeNull(); // D42-90 : 10 pour tous, dit ailleurs
     expect(val("places")).toBe("4");
-    expect(val("appels")).toBe("2 min par appel, puis 30 min d'attente");
+    // Appels : textes de la campagne d'essais du 6 décembre (zone Appels) : minutes par salon, partagées.
+    expect(val("appels")).toBe("2 min par salon, partagées, puis 30 min d'attente après leur fin");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
     // Plus de compteurs retirés (D42-87) : ni données du jour, ni nouveaux salons par jour ou par mois.
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
@@ -279,7 +281,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
 
   it("Pro : cadran des Go (estimés sur l'appareil, aucune requête) et salons ouverts lus au serveur ; pas de partages du jour", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
-    C.goDuCompte.mockResolvedValue({ reste: 2170, recharge: "2027-01-03", prochaine: "2027-01-03" });
+    // Jetons de 10 Mio depuis D42-97 (décompte à 10 Mo près) : 21 699 jetons = 211,9 Go.
+    C.goDuCompte.mockResolvedValue({ reste: 21699, recharge: "2027-01-03", prochaine: "2027-01-03" });
     C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
     await monter(Compte);
     await attendre();
@@ -294,10 +297,10 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(det("salons")).toEqual(["1 ouvert sur 10"]);
     expect(cadran("salons")!.getAttribute("data-niveau")).toBe("normal");
     expect(val("taille")).toBe("20 Go");
-    expect(val("ouvertures")).toBe("10");
+    expect(cap("ouvertures")).toBeNull();
     expect(val("duree")).toMatch(/^7\sjours$/u);
     expect(val("places")).toBe("10");
-    expect(val("appels")).toBe("Sans limite");
+    expect(val("appels")).toBe("Sans limite de durée, dans 20 salons par jour"); // APPELS_PAR_JOUR.pro
     expect(document.querySelector("[data-cap-go-note]")!.textContent).toBe("Go restants estimés sur cet appareil.");
     expect(J.freeDayToday).not.toHaveBeenCalled();
   });
