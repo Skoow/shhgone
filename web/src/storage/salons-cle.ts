@@ -14,7 +14,7 @@
 //   l'ancienne K_L sont refaites depuis le coffre privé du compte (salon/confirmation.svelte.ts).
 // La sortie PRF ne quitte jamais l'appareil et n'est gardée nulle part (effacée après la dérivation).
 // Format local à l'appareil (comme la preuve de membre) : aucun échange avec le serveur ni les apps.
-// Honnêtement : le coffre privé du compte garde aussi ces retours, sous K_compte, qui reste sur
+// Honnêtement : le coffre privé du compte garde aussi ces retours, sous la clé du compte, qui reste sur
 // l'appareil tant que la session est gardée (D42-65) ; la confirmation protège de quelqu'un qui
 // utilise l'appareil déverrouillé par l'interface, pas de quelqu'un qui copie les données du
 // navigateur et sait lire le coffre. La vraie protection reste le verrouillage de l'appareil.

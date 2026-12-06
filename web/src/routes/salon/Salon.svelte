@@ -2,6 +2,7 @@
   // Page « /room » : lien d'invitation « #c… » lu une fois puis retiré de la barre
   // (spec §5.3), mot de passe, page d'explication et pseudonyme, salon prêt (créateur),
   // conversation, fin. Aucun secret dans l'adresse ni dans le titre de l'onglet.
+  // Monté seulement avec __SALONS__, donc avec __COMPTES__ (vite.config.ts, salonsActifs).
   import { onMount, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";

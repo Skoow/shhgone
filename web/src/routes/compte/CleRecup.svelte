@@ -11,8 +11,7 @@
   // propriétaire) : « Copier » dans le champ de la clé, à droite (comme les champs de « Lien
   // prêt ») ; « Télécharger (.txt) » juste dessous ; mêmes fichier et contenu qu'avant.
   import { tick } from "svelte";
-  import { fichierTexte } from "../../account/session.svelte";
-  import { jourLocal, nomFichierCle } from "../../account/recup";
+  import { fichierTexte, jourLocal, nomFichierCle } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";

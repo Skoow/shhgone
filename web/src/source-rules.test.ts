@@ -116,6 +116,8 @@ describe("règles de sources", () => {
   // lien de partage d'un envoi (K_lien), un mot de passe, un nom d'élément ni un contenu.
   // Exception écrite (D42-75) : un partage REÇU garde son lien (`lien`, sorte « recu », avec un
   // compte seulement), jamais le mot de passe : la forme « #K.mdp » est refusée par nettoyer.
+  // `cause` (PG-6, campagne d'essais du 6 décembre) : cause de destruction d'un envoi, une valeur
+  // d'une liste fermée (CAUSES) dite par le serveur au détenteur du lien de gestion ; rien de secret.
   it("Partages : indexedDB lu par storage/partages.svelte.ts seulement, liste fermée des champs, ni mot de passe ni lien de partage", () => {
     const live = files.find((f) => f.rel === "storage/partages.svelte.ts")!;
     expect(live.text).toMatch(/indexedDB/);
@@ -125,7 +127,7 @@ describe("règles de sources", () => {
     expect(store).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket/);
     const type = store.match(/export type Partage = \{([\s\S]*?)\n\};/)![1]!;
     const fields = [...type.matchAll(/^\s+(\w+)\??:/gm)].map((m) => m[1]);
-    expect(fields).toEqual(["id", "sorte", "origine", "gestion", "invitation", "lien", "nom", "retour", "scelle", "taille", "elements", "creeLe", "echeance", "ouvertures", "ouverturesMax", "etat", "vuLe", "finLe", "detruitIci"]);
+    expect(fields).toEqual(["id", "sorte", "origine", "gestion", "invitation", "lien", "nom", "retour", "scelle", "taille", "elements", "creeLe", "echeance", "ouvertures", "ouverturesMax", "etat", "vuLe", "finLe", "detruitIci", "cause"]);
     expect(fields.filter((f) => f !== "lien").join(" ")).not.toMatch(/password|motDePasse|mdp|link\b|lien\b|items\b|contenu|content/i);
     // `lien` : partage reçu seulement, sans mot de passe (« #K » ou « #lK », jamais « #K.mdp »).
     expect(store).toMatch(/const recu = o\.sorte === "recu";\n\s+if \(recu && \(typeof o\.lien !== "string" \|\| !LIEN_RECU\.test\(o\.lien\)\)\) return null;/);
@@ -240,8 +242,10 @@ describe("règles de sources", () => {
     expect([...v.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["session.svelte"]);
     expect(v.text).not.toMatch(/\bfetch\b|\bapi\.|WebSocket/);
     const geste = v.text.slice(v.text.search(/export async function confirmer\(/));
+    // Le « await » de la cérémonie elle-même (« r = await deps.compte.confirmer(… ») n'est pas
+    // une attente avant elle (même lecture que pour Connexion.svelte).
     const avant = geste.slice(0, geste.search(/deps\.compte\.confirmer\(/));
-    expect(avant).not.toMatch(/\bawait\b/);
+    expect(avant.replace(/await $/, "")).not.toMatch(/\bawait\b/);
     expect(files.map((f) => f.rel).filter((r) => /verrou|VerrouEcran|BoutonVerrouiller/.test(r))).toEqual([]);
     expect(offenders(/cleVerrouCode|cleVerrouPrf|REGLAGE_VERROU|plateformeDisponible|isUserVerifyingPlatformAuthenticatorAvailable/, () => true)).toEqual([]);
   });
@@ -290,8 +294,10 @@ describe("règles de sources", () => {
   });
   // La graine R en clair (seedBytes, seedFromBytes) ne sert qu'aux pièces du
   // salon, où elle voyage dans un message MLS ; jamais dans un partage (R y reste dans l'enveloppe).
-  it("salon : seedBytes et seedFromBytes seulement dans salon/pieces.ts (et engine/)", () =>
-    expect(offenders(/\bseed(?:Bytes|FromBytes)\b/, (r) => r !== "salon/pieces.ts" && !r.startsWith("engine/"))).toEqual([]));
+  // salon/pieces.worker.ts : Worker de chiffrement d'une pièce du salon (décision du propriétaire du
+  // 6 décembre, campagne d'essais, SM-1), qui tire la graine et la rend à salon/pieces.ts.
+  it("salon : seedBytes et seedFromBytes seulement dans salon/pieces.ts, son Worker salon/pieces.worker.ts (et engine/)", () =>
+    expect(offenders(/\bseed(?:Bytes|FromBytes)\b/, (r) => r !== "salon/pieces.ts" && r !== "salon/pieces.worker.ts" && !r.startsWith("engine/"))).toEqual([]));
   // Exigence C-3 33 (spec salon v3 §15.2) : S_gestion n'est jamais montré au serveur, seulement
   // J_gestion (jetonGestion) ; aucun en-tête X-Shh-Manage n'est écrit hors de salon/api.ts et account/api.ts.
   it("salon : X-Shh-Manage du salon écrit seulement par salon/api.ts et account/api.ts", () => {
@@ -299,9 +305,10 @@ describe("règles de sources", () => {
     expect(offenders(/X-Shh-Manage/, (r) => r.startsWith("routes/salon/"))).toEqual([]);
   });
   // ui/section.ts : identifiant de section de l'accueil (lettres, chiffres, tirets), le temps
-  // d'un rechargement ; rien de secret.
-  it("sessionStorage seulement dans session/open-grant.ts, ui/section.ts et storage/partages.svelte.ts (partages sans compte, D42-73)", () =>
-    expect(offenders(/sessionStorage/, (r) => r !== "session/open-grant.ts" && r !== "ui/section.ts" && r !== "storage/partages.svelte.ts")).toEqual([]));
+  // d'un rechargement ; rien de secret. salon/liens.ts : lien du salon de l'onglet (décision du
+  // propriétaire du 6 décembre, campagne d'essais, n° 4 ; règle détaillée plus haut, test du salon).
+  it("sessionStorage seulement dans session/open-grant.ts, ui/section.ts, storage/partages.svelte.ts (partages sans compte, D42-73) et salon/liens.ts (n° 4)", () =>
+    expect(offenders(/sessionStorage/, (r) => r !== "session/open-grant.ts" && r !== "ui/section.ts" && r !== "storage/partages.svelte.ts" && r !== "salon/liens.ts")).toEqual([]));
   it("pas de console.log", () => expect(offenders(/console\.log/)).toEqual([]));
   // Exception démo (UI §14.3) : le faux serveur de la démo garde son état (ce que garderait le
   // vrai serveur : empreintes, segments chiffrés) en IndexedDB, rangé par onglet (identifiant
@@ -529,7 +536,8 @@ describe("vite.config.ts résolu", () => {
   // du salon n'entrent alors dans le graphe du site.
   it("pages du compte : App.svelte → routes/compte/pages seulement ; pages.off.ts sans __COMPTES__", () => {
     const app = files.find((f) => f.rel === "App.svelte")!.text;
-    expect(app).not.toMatch(/\/account\//);
+    // Aucun module de account/ importé (les adresses de pages « /account/sign-in » ne sont pas des imports).
+    expect(app).not.toMatch(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`][^"'`]*\/account\//);
     expect([...app.matchAll(/from\s*"(\.\/routes\/compte\/[^"]*)"/g)].map((m) => m[1])).toEqual(["./routes/compte/pages"]);
     const off = readFileSync(join(srcDir, "routes/compte/pages.off.ts"), "utf8");
     expect(off).not.toMatch(/\bfrom\s*["'`]\.|\bimport\s*\(/); // aucun module du site

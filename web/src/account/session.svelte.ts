@@ -1158,7 +1158,7 @@ export async function verifierCle(saisie: string): Promise<boolean> {
   return true;
 }
 
-export { groupeAVerifier, groupeJuste, fichierTexte } from "./recup";
+export { groupeAVerifier, groupeJuste, fichierTexte, jourLocal, nomFichierCle } from "./recup";
 
 // --- État du compte ---------------------------------------------------------------------------
 
