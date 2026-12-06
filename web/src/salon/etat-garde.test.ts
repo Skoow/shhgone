@@ -264,7 +264,9 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     expect(e).not.toBeNull();
     expect(e.jeton).toBe(JETON);
     expect(e.siege).toBe(1);
-    expect(e.dernierSeq).toBe(41);
+    // Dernier rang REÇU (40, celui de l'état relu) : l'accueil 0x0D ne prend pas de rang
+    // (PREND_UN_RANG) ; garder 41 sauterait ce rang au prochain retour, garder 40 le fait resservir.
+    expect(e.dernierSeq).toBe(40);
     expect(e.nonce).toEqual(NONCE1);
     expect(e.etat).toEqual(new Uint8Array([1, 2, 3]));
   });
