@@ -42,7 +42,7 @@ import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { surHistoriqueEfface } from "./historique";
-import { sansMessage } from "./journal";
+import { apresRetrait, sansMessage } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -1002,6 +1002,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       // messages ont expiré avant votre retour » de chacun, 0x11).
       if ((m.k === "reaction" || m.k === "modif" || m.k === "retrait") && ev.enveloppe.regle !== 0 && ev.siege !== c.siege) c.lu(ev.seq);
       if (m.k === "carnet") for (const p of m.p) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
+      if (m.k === "retrait") oublierRetire(x, m.cible, ev.siege);
+      // Réaction ou modification d'un message déjà retiré (arrivée après le retrait) : jamais gardée.
+      if ((m.k === "reaction" || m.k === "modif") && conv.estRetire(hexDe(m.cible))) break;
       noterMessage(x, ev.seq, ev.siege, ev.epoque, ev.enveloppe);
       // Notre pseudonyme pris par un siège arrivé avant : retour au champ.
       if (conv.pseudoRefuse && vue.etape === "conversation") {
@@ -1688,6 +1691,23 @@ export function retirer(b: Bulle): void {
   x.client.retirerPourTous(b.seq, hexOctets(b.id), b.regle);
   liberer(b.cle);
   x.conv.retirerLocal(b.id);
+  oublierRetire(x, hexOctets(b.id), x.client.siege);
+  planifierEtat(x);
+}
+
+/**
+ * Message `cible` retiré pour tous par `auteur` (décision du propriétaire du 6 décembre) : il ne
+ * reste dans la base de l'appareil qu'un talon « message retiré » ; ses réactions et ses
+ * modifications en partent, et nos propres modifications de ce message sont retirées du
+ * serveur (`0x02`). Un retrait d'un autre que l'auteur ne change rien (journal.ts).
+ */
+function oublierRetire(x: Session, cible: Uint8Array, auteur: number): void {
+  const g = garde(x);
+  const c = x.client;
+  if (g.efface || !c) return;
+  const r = apresRetrait(g.journal, cible, auteur, c.siege, (o) => x.eng.decoder(o), (e) => x.eng.encoder(e));
+  g.journal = r.journal;
+  if (r.aRetirer.length > 0) c.retirerTrames(r.aRetirer);
 }
 
 // --- Pièces -------------------------------------------------------------------------
@@ -2350,5 +2370,6 @@ export function reveiller(): void {
   s?.client?.reveiller();
 }
 
-const hexOctets = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+const hexDe = (b: Uint8Array) => Array.from(b, (o) => o.toString(16).padStart(2, "0")).join("");
+const hexOctets = (h: string) =>Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 

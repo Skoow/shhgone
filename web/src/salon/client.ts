@@ -1188,6 +1188,15 @@ export class ClientSalon {
     this.#envoyerWS(retirerTrame(seq));
   }
 
+  /**
+   * `0x02` pour d'autres trames de ce siège (modifications d'un message retiré, journal.ts
+   * `apresRetrait`) : le serveur les écrase s'il les garde encore, et n'apprend que « retirées
+   * par leur auteur » ; une trame déjà effacée est ignorée.
+   */
+  retirerTrames(seqs: readonly number[]): void {
+    for (const seq of seqs) this.#envoyerWS(retirerTrame(seq));
+  }
+
   // --- Nom du salon (D42-69) -------------------------------------------------------------------
 
   /** Nom du salon (contexte du groupe MLS), ou undefined. */

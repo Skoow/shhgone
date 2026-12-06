@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { loadSalonEngine, type Enveloppe, type Message, type SalonEngine } from "./engine";
-import { sansMessage } from "./journal";
+import { apresRetrait, sansMessage } from "./journal";
 import { ecrireEtat, indexEtat, lireEtat, type EntreeJournal, type EtatGarde } from "./preuve";
 
 let S: SalonEngine;
@@ -67,5 +67,92 @@ describe("sansMessage", () => {
       { k: "reponse", cible: id(1), x: "réponse gardée" },
     ]);
     expect(JSON.stringify(textes)).not.toContain("expire");
+  });
+});
+
+describe("apresRetrait", () => {
+  const enc = (e: Enveloppe) => S.encoder(e);
+  // Siège 1 : auteur du message 1 (une pièce) et de sa modification ; siège 2 : une réaction.
+  function salon(): EntreeJournal[] {
+    return [
+      entree(20, 1, env(1, { k: "piece", r: new Uint8Array(32).fill(0xab), piece: new Uint8Array(16).fill(7), palier: 1, nom: "contrat-secret.pdf", mime: "application/pdf", taille: 1000, sorte: "fichier", dureeMs: null })),
+      entree(21, 2, env(2, { k: "texte", x: "autre message gardé" })),
+      entree(22, 2, env(3, { k: "reaction", cible: id(1), emoji: "👍" })),
+      entree(23, 1, env(4, { k: "modif", cible: id(1), x: "texte modifié secret" })),
+      entree(24, 2, env(5, { k: "reponse", cible: id(1), x: "réponse gardée" })),
+      entree(25, 1, env(6, { k: "retrait", cible: id(1) })),
+    ];
+  }
+
+  it("talon à la place du message, réactions et modifications parties, retrait et réponses gardés", () => {
+    const j = salon();
+    const partis = [j[0]!, j[2]!, j[3]!];
+    const r = apresRetrait(j, id(1), 1, 2, dec, enc);
+    expect(r.journal.map((e) => e.seq)).toEqual([20, 21, 24, 25]);
+    const talon = S.decoder(r.journal[0]!.env);
+    expect(talon).toEqual({ id: id(1), heureMs: 1_796_000_000_000, regle: 2, message: { k: "texte", x: "…" } });
+    expect(r.journal[0]!.siege).toBe(1);
+    for (const e of partis) expect(e.env.every((b) => b === 0)).toBe(true);
+    // Les modifications ne sont pas à moi (siège 2) : rien à retirer du serveur.
+    expect(r.aRetirer).toEqual([]);
+  });
+
+  it("l'auteur retire aussi ses modifications du serveur (0x02), jamais les réactions", () => {
+    expect(apresRetrait(salon(), id(1), 1, 1, dec, enc).aRetirer).toEqual([23]);
+  });
+
+  it("le retrait effacé par le serveur (0x0E) emmène le talon ; celui d'un autre siège, jamais", () => {
+    const r = apresRetrait(salon(), id(1), 1, 2, dec, enc).journal;
+    expect(sansMessage(r, 25, dec).map((e) => e.seq)).toEqual([21, 24]);
+    // Retrait forgé par le siège 2 pour le message 1 du siège 1 : le message reste.
+    const j = [...salon().slice(0, 2), entree(26, 2, env(7, { k: "retrait", cible: id(1) }))];
+    expect(sansMessage(j, 26, dec).map((e) => e.seq)).toEqual([20, 21]);
+  });
+
+  it("retrait d'un autre que l'auteur : rien ne change", () => {
+    const j = salon();
+    const r = apresRetrait(j, id(1), 2, 2, dec, enc);
+    expect(r.journal).toBe(j);
+    expect(r.aRetirer).toEqual([]);
+    expect(S.decoder(j[0]!.env).message.k).toBe("piece");
+  });
+
+  it("base relue après l'écriture : ni texte, ni nom de fichier, ni clé de pièce, ni modification", async () => {
+    const etat = (journal: EntreeJournal[]): EtatGarde => ({ etat: new Uint8Array([1]), jeton: "K".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 25, depart: 0, dernierR: 0, places: 4, journal, carnet: [] });
+    const i = await indexEtat("K".repeat(43));
+    await ecrireEtat(i, etat(apresRetrait(salon(), id(1), 1, 2, dec, enc).journal), Date.now() + 3_600_000);
+    const relu = await lireEtat(i);
+    const messages = relu!.journal.map((e) => S.decoder(e.env).message);
+    expect(messages).toEqual([
+      { k: "texte", x: "…" },
+      { k: "texte", x: "autre message gardé" },
+      { k: "reponse", cible: id(1), x: "réponse gardée" },
+      { k: "retrait", cible: id(1) },
+    ]);
+    const tout = relu!.journal.map((e) => Array.from(e.env)).flat();
+    const contient = (aiguille: Uint8Array) => {
+      for (let k = 0; k + aiguille.length <= tout.length; k++) if (aiguille.every((b, n) => tout[k + n] === b)) return true;
+      return false;
+    };
+    const utf8 = (t: string) => new TextEncoder().encode(t);
+    expect(contient(utf8("contrat-secret"))).toBe(false);
+    expect(contient(utf8("modifié secret"))).toBe(false);
+    expect(contient(new Uint8Array(32).fill(0xab))).toBe(false);
+    // Octets bruts de la base (faux IndexedDB) : sans le contenu en clair.
+    const bruts: number[] = [];
+    const ramasser = (v: unknown): void => {
+      if (v instanceof Uint8Array) bruts.push(...v);
+      else if (v instanceof ArrayBuffer) bruts.push(...new Uint8Array(v));
+      else if (typeof v === "string") bruts.push(...utf8(v));
+      else if (v && typeof v === "object") for (const w of Object.values(v)) ramasser(w);
+    };
+    for (const stores of idb.raw().values()) for (const st of stores.values()) for (const v of st.values()) ramasser(v);
+    expect(bruts.length).toBeGreaterThan(0);
+    const dansBruts = (a: Uint8Array) => {
+      for (let k = 0; k + a.length <= bruts.length; k++) if (a.every((b, n) => bruts[k + n] === b)) return true;
+      return false;
+    };
+    expect(dansBruts(utf8("contrat-secret"))).toBe(false);
+    expect(dansBruts(utf8("modifié secret"))).toBe(false);
   });
 });

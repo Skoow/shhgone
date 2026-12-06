@@ -378,6 +378,10 @@ export class Conversation {
     b.modifie = true;
     this.#change();
   }
+  /** Le message d'identifiant `id` (hexadécimal) a été retiré par son auteur. */
+  estRetire(id: string): boolean {
+    return this.#parId.get(id)?.retire === true;
+  }
   retirerLocal(id: string): void {
     const b = this.#parId.get(id);
     if (!b || !b.moi) return;

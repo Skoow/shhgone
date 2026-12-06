@@ -439,7 +439,11 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
     await expect(fil(pageB)).toBeVisible({ timeout: 60_000 });
     await expect(titre(pageB, "Un salon qui s'efface")).toHaveCount(0); // pas d'explication ni de pseudonyme à redonner
-    const t4 = `Après rechargement ${r}`;
+    // Message retiré, relu de la base de l'appareil : son talon redonne « Message retiré », jamais
+    // son texte (journal.ts, apresRetrait ; décision du propriétaire du 6 décembre).
+    await expect(fil(pageB).getByText("Message retiré").first()).toBeVisible({ timeout: 30_000 });
+    await expect(fil(pageB).getByText(t3)).toHaveCount(0);
+    const t4 =`Après rechargement ${r}`;
     await envoyer(pageB, t4);
     await expect(bulle(page, t4)).toContainText(pseudoB, { timeout: 30_000 });
     // Même place : une seule arrivée de B chez A, pas de « Participant 3 ».
