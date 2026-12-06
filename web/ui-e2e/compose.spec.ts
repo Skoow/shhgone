@@ -510,7 +510,12 @@ test.describe("fr-FR", () => {
       await browse(page, [p]);
       await expect(rows(page)).toHaveCount(1);
       await expect(page.getByRole("alert").filter({ hasText: /^Trop gros\s:\s[\d,]+\s(?:octets?|Ko) de trop \(limite\s:\s2\sGo\)\.$/ }).first()).toBeVisible();
-      expect(await page.locator(".top .fill").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 138, 128)");
+      // Couleur « danger » du thème de l'appareil (UI §28) : #B8322A en clair, #FF8A80 en sombre.
+      const fond = () => page.locator(".top .fill").evaluate((e) => getComputedStyle(e).backgroundColor);
+      await page.emulateMedia({ colorScheme: "light" });
+      expect(await fond()).toBe("rgb(184, 50, 42)");
+      await page.emulateMedia({ colorScheme: "dark" });
+      expect(await fond()).toBe("rgb(255, 138, 128)");
       await expect(send(page)).toBeDisabled();
       await expect(page.locator("#send-reason")).toHaveText("Le total dépasse 2 Go. Supprimez des éléments.");
       // Plus de ligne « Avec Plus » en doublon : le bloc des offres de l'en-tête suffit.

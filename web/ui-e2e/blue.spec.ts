@@ -8,8 +8,11 @@ import { addText } from "./send-helpers";
 const SHOTS = fileURLToPath(new URL("../test-results/captures/BLUE/", import.meta.url));
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", deviceScaleFactor: 2 });
 const w = (isMobile: boolean) => (isMobile ? 390 : 1440);
+// Thème sombre (référence) puis clair (UI §28 : Plus #0A6E9F, Pro #24319A) : le thème suit l'appareil.
 const PLUS = "rgb(62, 193, 245)";
 const PRO = "rgb(92, 128, 255)";
+const PLUS_CLAIR = "rgb(10, 110, 159)";
+const PRO_CLAIR = "rgb(36, 49, 154)";
 const color = (e: Element) => getComputedStyle(e).color;
 
 // Plus aucun verrou ni pastille Plus ou Pro
@@ -36,7 +39,11 @@ test("composeur et options : aucun choix payant verrouillé ; l'offre en cours d
 
 test("Offres : noms des offres au bleu de leur offre ; capture", async ({ page, shh, isMobile }) => {
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto(shh.origin + "/pricing");
+  expect(await page.locator('[data-tier="plus"] .nm').evaluate(color)).toBe(PLUS_CLAIR);
+  expect(await page.locator('[data-tier="pro"] .nm').evaluate(color)).toBe(PRO_CLAIR);
+  await page.emulateMedia({ colorScheme: "dark" });
   expect(await page.locator('[data-tier="plus"] .nm').evaluate(color)).toBe(PLUS);
   expect(await page.locator('[data-tier="pro"] .nm').evaluate(color)).toBe(PRO);
   await settle(page);

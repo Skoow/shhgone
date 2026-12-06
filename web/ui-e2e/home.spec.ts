@@ -363,6 +363,8 @@ test.describe("fr-FR", () => {
   });
 
   test("fond : nuit et pictogrammes, plus de trame de croix, sans défilement horizontal, sous le plafond de luminance K5", async ({ page, shh, browserName }) => {
+    // K5 : règle du thème sombre (référence, UI §28) ; le thème suit l'appareil depuis le 5 décembre.
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(shh.origin + "/");
     // Un seul motif : les pictogrammes ; plus de trame de croix.

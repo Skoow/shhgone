@@ -5,7 +5,9 @@ import { inflateSync } from "node:zlib";
 import { capture, expect, test } from "./fixtures";
 
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium seulement");
-test.use({ locale: "fr-FR" });
+// Plafond K5 : règle du thème sombre « Nuit chiffrée » (référence, UI §28) ; depuis le 5 décembre
+// le thème suit l'appareil et Playwright émule le clair par défaut.
+test.use({ locale: "fr-FR", colorScheme: "dark" });
 
 /** Décodeur PNG minimal (8 bits, RGB ou RGBA, non entrelacé, filtres 0 à 4) : les captures de Chromium. */
 function decodePng(buf: Buffer): { w: number; h: number; ch: number; px: Uint8Array } {
