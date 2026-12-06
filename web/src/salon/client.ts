@@ -140,6 +140,26 @@ export const ECRIT_MS = 2_500;
 export function attenteEcrit(ecoule: number): number {
   return ECRIT_MS - (((ecoule % ECRIT_MS) + ECRIT_MS) % ECRIT_MS);
 }
+/**
+ * Retraits des modifications d'un message retiré pour tous (décision du propriétaire du
+ * 6 décembre) : chaque `0x02` part seul, après un délai tiré au hasard dans
+ * [RETRAIT_MIN_MS, RETRAIT_MAX_MS] (`crypto.getRandomValues`, jamais `Math.random`), pour que le
+ * serveur ne voie plus partir ensemble, au même instant que celui du message, les retraits de
+ * toutes ses modifications (il en déduisait leur nombre). 5 s au moins : au-delà de l'envoi
+ * groupé d'un même geste et de la gigue du réseau ; 60 s au plus : la page reste en général
+ * ouverte jusque-là (sinon, la modification s'efface sur le serveur selon sa règle, 24 h au plus).
+ * Spécification du salon v3 §21 ; les apps feront de même.
+ */
+export const RETRAIT_MIN_MS = 5_000;
+export const RETRAIT_MAX_MS = 60_000;
+/** Essais d'un retrait différé qui ne part pas (WebSocket coupé) : chacun après un nouveau délai. */
+const RETRAIT_ESSAIS = 5;
+/** Délai d'un retrait différé, uniforme dans [RETRAIT_MIN_MS, RETRAIT_MAX_MS] (32 bits d'aléa). */
+export function delaiRetrait(alea: (n: number) => Uint8Array): number {
+  const b = alea(4);
+  const u = ((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0;
+  return RETRAIT_MIN_MS + Math.floor((u * (RETRAIT_MAX_MS - RETRAIT_MIN_MS + 1)) / 2 ** 32);
+}
 const RENOUVELER_TRAMES = 100;
 const RENOUVELER_MS = 3_600_000;
 const RECONNEXION_MAX_MS = 30_000;
@@ -233,6 +253,8 @@ export class ClientSalon {
   #restaure = false;
   /** Sièges ajoutés par notre Commit en vol : une reprise sur un siège déjà membre ne change pas la liste des membres. */
   #ajoutsEnVol: number[] = [];
+  /** Retraits différés en attente (`retirerTrames`) : annulés par `fermer`. */
+  #retraits = new Set<() => void>();
 
   private constructor(deps: Deps, cles: ClesSalon, kLien: Uint8Array, sGestion: Uint8Array | undefined, e: api.Entree) {
     this.#deps = { horloge: horlogeParDefaut, alea: aleaParDefaut, ...deps };
@@ -1191,10 +1213,23 @@ export class ClientSalon {
   /**
    * `0x02` pour d'autres trames de ce siège (modifications d'un message retiré, journal.ts
    * `apresRetrait`) : le serveur les écrase s'il les garde encore, et n'apprend que « retirées
-   * par leur auteur » ; une trame déjà effacée est ignorée.
+   * par leur auteur » ; une trame déjà effacée est ignorée. Chacun part seul, après son propre
+   * délai tiré au hasard (`delaiRetrait`), jamais avec celui du message (`retirerPourTous`, tout
+   * de suite) ; WebSocket coupé à l'heure dite : nouveau délai, RETRAIT_ESSAIS fois au plus.
+   * Rien ne part après `fermer` (la trame s'efface alors sur le serveur selon sa règle).
    */
   retirerTrames(seqs: readonly number[]): void {
-    for (const seq of seqs) this.#envoyerWS(retirerTrame(seq));
+    for (const seq of seqs) this.#retirerPlusTard(seq, RETRAIT_ESSAIS);
+  }
+
+  #retirerPlusTard(seq: number, essais: number): void {
+    if (this.#fini || essais <= 0) return;
+    const annuler = this.#deps.horloge.plus_tard(delaiRetrait(this.#deps.alea), () => {
+      this.#retraits.delete(annuler);
+      if (this.#fini) return;
+      if (!this.#envoyerWS(retirerTrame(seq))) this.#retirerPlusTard(seq, essais - 1);
+    });
+    this.#retraits.add(annuler);
   }
 
   // --- Nom du salon (D42-69) -------------------------------------------------------------------
@@ -1512,6 +1547,8 @@ export class ClientSalon {
     this.#accusesTimer?.();
     this.#ecritTimer?.();
     this.#ecritTimer = undefined;
+    for (const annuler of this.#retraits) annuler();
+    this.#retraits.clear();
     this.annulerRotation();
     this.#arreterVol();
     const ws = this.#ws;
