@@ -1652,6 +1652,7 @@ export const en = {
   "salon.room.sys.createur": "The creator took back control (reload or another device).",
   "salon.room.sys.expires.one": "{n}\u00a0message expired before you came back.",
   "salon.room.sys.expires.other": "{n}\u00a0messages expired before you came back.",
+  "salon.room.sys.expiresInconnu": "Some messages expired before you came back.",
   "salon.room.sys.pseudo": "{avant} is now called {apres}",
   "salon.room.sys.historique.arrivee": "Messages sent before you arrived cannot be read on this device: they stay encrypted for the others.",
   "salon.room.sys.historique.retour": "You are back: messages sent before you came back cannot be read again on this device (end-to-end encryption).",

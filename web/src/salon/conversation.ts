@@ -96,8 +96,12 @@ export type Systeme = { fige?: Fige } & (
   | { k: "sys"; cle: string; quoi: "nom"; siege: number; nom: string }
   /** Messages d'avant illisibles sur cet appareil : arrivée, ou retour sans état gardé. */
   | { k: "sys"; cle: string; quoi: "historique"; siege: number; sorte: "arrivee" | "retour" }
-  /** Retour d'un absent : n messages effacés 24 h après leur arrivée sans avoir été lus ici. */
-  | { k: "sys"; cle: string; quoi: "expires"; siege: number; n: number }
+  /**
+   * Retour d'un absent : des messages effacés 24 h après leur arrivée sans avoir été lus ici.
+   * `n` : leur nombre exact, seulement quand l'appareil sait que chacune des trames comptées par
+   * le serveur (0x11) est un message qu'il avait reçu ; sinon null (« Des messages ont expiré »).
+   */
+  | { k: "sys"; cle: string; quoi: "expires"; siege: number; n: number | null }
 );
 
 export type Element = Bulle | Systeme;
@@ -291,6 +295,13 @@ export class Conversation {
     const i = this.elements.findIndex((x) => x.k === "bulle" && x.seq === cible);
     if (i < 0) return;
     const b = this.elements[i] as Bulle;
+    // Message d'un autre jamais vu ici : le serveur ne l'efface avant la lecture de ce siège qu'à
+    // 24 h (un retrait n'envoie pas de 0x0E) ; il est donc compté dans un 0x11 (expires). Rang
+    // déjà vu au dernier accueil : peut-être un renvoi, compté par le serveur avant cet accueil.
+    if (!b.moi && !b.retire && !this.vuLe.has(b.cle)) {
+      this.#expiresConnus++;
+      if (cible <= this.#expiresPoint) this.#expiresDouteux = true;
+    }
     this.elements.splice(i, 1);
     if (b.id) this.#parId.delete(b.id);
     oublierDecoupe(b.texte);
@@ -563,12 +574,45 @@ export class Conversation {
     this.#change();
   }
 
-  /** 0x11 (décision du propriétaire du 6 décembre) : « 12 messages ont expiré avant votre retour ». */
+  /**
+   * 0x11 (décisions du propriétaire du 6 décembre) : le serveur dit seulement combien de trames
+   * attendues par ce siège ont été effacées à 24 h sans sa lecture, depuis son dernier accueil.
+   * Il ne peut pas les distinguer (tout est chiffré) : des messages, mais aussi des réactions,
+   * modifications ou retraits que cet appareil n'a jamais reçus pendant son absence. Une
+   * réaction, une modification ou un retrait REÇUS ici n'y sont jamais (lus, 0x05, dès qu'ils
+   * sont appliqués : salon.svelte.ts), nos propres trames non plus : il n'y a rien de connu à
+   * retirer de ce nombre. L'appareil compte en revanche, entre deux accueils, les messages
+   * d'autres qu'il avait reçus sans les voir et que le serveur a effacés pendant qu'il était là
+   * (0x0E : efface). Le nombre s'affiche seulement s'il est égal à celui du serveur : chaque
+   * trame comptée est alors un de ces messages. Sinon (absence pendant laquelle des trames
+   * inconnues ont expiré, page rechargée depuis le dernier accueil, 0x0E d'un rang déjà vu à
+   * l'accueil : renvoi ou effacement tardif, qu'on ne sait pas rattacher au bon accueil) :
+   * « Des messages ont expiré avant votre retour », sans nombre, plutôt qu'un nombre qui pourrait
+   * compter des réactions.
+   */
   expires(n: number): void {
     if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.#sys({ k: "sys", quoi: "expires", siege: this.moi, n });
+    const a = this.#expiresAvant;
+    this.#sys({ k: "sys", quoi: "expires", siege: this.moi, n: a && !a.douteux && a.n === n ? n : null });
     this.#change();
   }
+
+  /**
+   * Début d'un accueil (0x0D, rang `point` : rien d'avant n'est renvoyé) : le compte du serveur
+   * repart de zéro, celui de l'appareil aussi ; le compte fini sert au 0x11 de cet accueil.
+   */
+  accueil(point: number): void {
+    this.#expiresAvant = { n: this.#expiresConnus, douteux: this.#expiresDouteux };
+    this.#expiresConnus = 0;
+    this.#expiresDouteux = false;
+    this.#expiresPoint = point;
+  }
+  /** Messages d'autres reçus ici sans être vus, effacés par le serveur depuis le dernier accueil. */
+  #expiresConnus = 0;
+  /** Compte incomplet ou mal rattaché : début inconnu (page ouverte après l'accueil précédent), ou 0x0E d'un rang ≤ point. */
+  #expiresDouteux = true;
+  #expiresPoint = 0;
+  #expiresAvant: { n: number; douteux: boolean } | null = null;
 
   /** Invitation changée (rotation) : ligne chez tous ; les codes restent (refonder). */
   invitationChangee(): void {

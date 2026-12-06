@@ -42,6 +42,7 @@ import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { surHistoriqueEfface } from "./historique";
+import { sansMessage } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -927,6 +928,8 @@ function surEvenement(x: Session, ev: EvClient): void {
   const conv = x.conv!;
   switch (ev.k) {
     case "liste":
+      // Début d'un accueil : le compte des messages expirés repart de zéro (0x11, expires).
+      conv.accueil(ev.seq);
       conv.liste(
         ev.annonces.map((a) => a.siege),
         ev.createur,
@@ -1015,7 +1018,8 @@ function surEvenement(x: Session, ev: EvClient): void {
       const b = conv.elements.find((e) => e.k === "bulle" && e.seq === ev.cible);
       if (b?.k === "bulle") liberer(b.cle);
       conv.efface(ev.cible);
-      garde(x).journal = garde(x).journal.filter((j) => j.seq !== ev.cible);
+      // Le message et ses annexes (réactions, modifications, retraits) quittent l'appareil.
+      garde(x).journal = sansMessage(garde(x).journal, ev.cible, (o) => x.eng.decoder(o));
       break;
     }
     case "chiffre":
@@ -1240,7 +1244,8 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   if (g.journal.some((j) => j.seq === seq)) return;
   g.journal.push({ seq, siege, epoque, env: octets });
   if (g.journal.length > 1 && g.journal[g.journal.length - 2]!.seq > seq) g.journal.sort((a, b) => a.seq - b.seq);
-  while (g.journal.length > JOURNAL_MAX) g.journal.shift();
+  // Le plus ancien part avec ses annexes : aucune réaction ne reste sans son message.
+  while (g.journal.length > JOURNAL_MAX) g.journal = sansMessage(g.journal, g.journal[0]!.seq, (o) => x.eng.decoder(o));
 }
 
 /**

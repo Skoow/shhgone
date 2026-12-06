@@ -1664,6 +1664,7 @@ export const fr = {
   "salon.room.sys.createur": "Le créateur a repris la main (rechargement ou autre appareil).",
   "salon.room.sys.expires.one": "{n}\u202fmessage a expiré avant votre retour.",
   "salon.room.sys.expires.other": "{n}\u202fmessages ont expiré avant votre retour.",
+  "salon.room.sys.expiresInconnu": "Des messages ont expiré avant votre retour.",
   "salon.room.sys.pseudo": "{avant} s'appelle maintenant {apres}",
   "salon.room.sys.historique.arrivee": "Les messages envoyés avant votre arrivée ne peuvent pas être lus sur cet appareil\u202f: ils restent chiffrés pour les autres.",
   "salon.room.sys.historique.retour": "Vous êtes revenu\u202f: les messages envoyés avant votre retour ne peuvent pas être relus sur cet appareil (chiffrement de bout en bout).",

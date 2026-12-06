@@ -409,11 +409,54 @@ describe("carnet des profils et historique", () => {
     expect(c.nom(1).pseudo).toBeNull();
     expect(c.elements.some((e) => e.k === "sys" && e.quoi === "double")).toBe(true);
   });
-  it("0x11 : « N messages ont expiré avant votre retour », une ligne par accueil, rien pour 0", () => {
+  const ns = (c: Conversation) => c.elements.filter((e) => e.k === "sys" && e.quoi === "expires").map((e) => (e as { n: number | null }).n);
+  it("0x11 : une ligne par accueil, rien pour 0 ; page ouverte après l'accueil précédent : sans nombre", () => {
     const c = conv();
+    c.accueil(4);
     c.expires(0);
     c.expires(12);
-    expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "expires", n: 12 })]);
+    expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "expires", n: null })]);
+  });
+  it("0x11 : nombre exact quand chaque trame comptée est un message reçu ici sans être vu", () => {
+    const c = conv();
+    c.accueil(4); // premier accueil de la page : compte de départ inconnu
+    c.message(5, 1, 3, env(1, { k: "texte", x: "pas vu" }));
+    c.message(6, 2, 3, env(2, { k: "texte", x: "pas vu non plus" }));
+    c.message(7, 2, 3, env(3, { k: "texte", x: "vu" }));
+    c.message(8, 0, 3, env(4, { k: "texte", x: "le mien" }));
+    c.message(9, 2, 3, env(5, { k: "reaction", cible: id(3), emoji: "👍" }));
+    c.marquerVu(hex(3), 1);
+    // Effacés pendant que l'appareil était là : seuls les deux messages d'autres jamais vus
+    // comptent ; le vu, le nôtre et une annexe effacée non.
+    for (const s of [5, 6, 7, 8, 9]) c.efface(s);
+    c.accueil(9);
+    c.expires(2);
+    expect(ns(c)).toEqual([2]);
+    // Compte remis à zéro à chaque accueil, comme celui du serveur.
+    c.accueil(9);
+    c.expires(1);
+    expect(ns(c)).toEqual([2, null]);
+  });
+  it("0x11 : trames inconnues (réactions jamais reçues pendant l'absence) → sans nombre", () => {
+    const c = conv();
+    c.accueil(4);
+    c.message(5, 1, 3, env(1, { k: "texte", x: "pas vu" }));
+    c.efface(5);
+    c.accueil(5);
+    c.expires(3);
+    expect(ns(c)).toEqual([null]);
+  });
+  it("0x11 : 0x0E d'un rang déjà vu à l'accueil (renvoi, qu'on ne sait pas rattacher) → sans nombre au suivant", () => {
+    const c = conv();
+    c.accueil(4);
+    c.message(5, 1, 3, env(1, { k: "texte", x: "pas vu" }));
+    c.message(6, 1, 3, env(2, { k: "texte", x: "pas vu" }));
+    c.accueil(6);
+    c.efface(5); // renvoyé après l'accueil : compté par le serveur avant lui
+    c.efface(6);
+    c.accueil(6);
+    c.expires(2);
+    expect(ns(c)).toEqual([null]);
   });
   it("historique : une ligne par sorte, une seule fois", () => {
     const c = conv();

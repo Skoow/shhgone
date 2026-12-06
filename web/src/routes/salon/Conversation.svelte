@@ -877,7 +877,7 @@
     if (e.quoi === "fermeture") return t("salon.fin.alerte", { n: e.minutes });
     if (e.quoi === "regle") return t("salon.room.sys.regle", { nom: nomDe(e), regle: t(`salon.regle.${e.regle as 1 | 2 | 3}`) });
     if (e.quoi === "historique") return t(e.sorte === "arrivee" ? "salon.room.sys.historique.arrivee" : "salon.room.sys.historique.retour");
-    if (e.quoi === "expires") return t("salon.room.sys.expires", { n: e.n });
+    if (e.quoi === "expires") return e.n === null ? t("salon.room.sys.expiresInconnu") : t("salon.room.sys.expires", { n: e.n });
     if (e.quoi === "nom") return t("salon.room.sys.nom", { nom: nomDe(e), titre: e.nom });
     return t(`salon.room.sys.${e.quoi}`, { nom: nomDe(e) });
   }
