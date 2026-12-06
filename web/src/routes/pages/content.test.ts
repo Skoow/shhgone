@@ -713,6 +713,10 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/A room lasts 24 hours at most, so we never keep a message[^\n]*more than 24 hours after it arrives, even if it has not been read/u);
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*IndexedDB[^\n]*sert seulement au service que vous demandez[^\n]*article 82/u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*IndexedDB[^\n]*only serves the service you ask for[^\n]*article 82/u);
+      // Journal chiffré gardé par le navigateur d'un membre (décision du propriétaire du 6 décembre,
+      // campagne d'essais) : effacé à la fin si la page est ouverte, sinon à la prochaine visite.
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/le journal des messages encore en vie[^\n]*s['’]effacent à la fin du salon si sa page est ouverte, sinon à votre prochaine visite du site\s; un appareil qui ne revient jamais sur le site les garde, toujours chiffrés, au-delà/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/the log of the messages still alive[^\n]*erased when the room ends if its page is open, otherwise on your next visit to the site; a device that never comes back to the site keeps them, still encrypted, beyond that/u);
     }
   });
 
