@@ -90,6 +90,10 @@ const onglet = (o: "on" | "off") => click(document.querySelector<HTMLElement>(`[
 describe("Partages", () => {
   it("vide : sous-titre (ce que vous avez envoyé), titre et icône sur la même ligne, aucun second lien d'envoi, plus de phrase du bas ; aucune base créée", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
+    // Seule la confirmation de Salons (beforeEach, décision du propriétaire du 6 décembre) a écrit
+    // sur l'appareil : son réglage. La page vide, elle, ne crée ni n'écrit rien.
+    const surDisque = () => [...idb.raw()].map(([n, stores]) => [n, [...stores].map(([s, m]) => [s, [...m.keys()]])]);
+    const avant = JSON.stringify(surDisque());
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
     expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
@@ -106,7 +110,7 @@ describe("Partages", () => {
     expect(texte()).not.toMatch(/Avec votre compte|Cette liste s'efface/);
     expect(document.querySelector("[data-history-clear]")).toBeNull();
     expect(document.querySelector("[data-tabs]")).toBeNull();
-    expect([...idb.raw().keys()]).toEqual([]);
+    expect(JSON.stringify(surDisque())).toBe(avant);
   });
 
   it("une page par sorte : les salons ne sont jamais dans Partages, ni les envois dans Salons", async () => {
@@ -246,9 +250,10 @@ describe("Partages", () => {
     expect(location.pathname).toBe("/room");
     expect(location.hash).toBe("");
     expect(reprendreFragment()).toBeNull();
-    // Créé ici : couronne « Vous l'avez créé » ; pas de retour gardé : pas de « Ouvrir le salon ».
+    // Créé ici : couronne « Vous l'avez créé ». Le créateur rouvre son salon même sans retour gardé
+    // (5 décembre ; créateur en un clic, campagne d'essais du 6 décembre) : « Ouvrir le salon ».
     expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous l'avez créé");
-    expect(s.querySelector("[data-room-open]")).toBeNull();
+    expect(s.querySelector("[data-room-open]")!.textContent!.trim()).toBe("Ouvrir le salon");
     await click(bouton(/^Copier l'invitation$/, s));
     expect(copies).toEqual([SALON_I]);
     expect(s.textContent).toContain("Le mot de passe du salon n'est pas gardé");
@@ -342,7 +347,10 @@ describe("Partages", () => {
   });
 
   it("stockage refusé : dit à l'écran", async () => {
+    // La confirmation de Salons (beforeEach) a déjà ouvert la base : le refus est posé ici sur le
+    // stockage de la liste lui-même (null : indisponible).
     vi.stubGlobal("indexedDB", undefined);
+    (await import("../storage/partages.svelte")).configurerPartages(null);
     await page();
     expect(document.querySelector("[data-shares-unavailable]")).not.toBeNull();
   });
@@ -471,7 +479,8 @@ describe("Reçus (D42-75)", () => {
     const now = Date.now();
     await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Envoyé" });
     await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: now + 7200_000, restantes: 2 });
-    await memoriserRecu({ lien: LIEN_L, nom: "", taille: 10, elements: 1, echeance: now + 7200_000, restantes: 0 });
+    // Échéance plus tardive : ordre certain (à échéance égale, le plus récemment créé d'abord, PG-17).
+    await memoriserRecu({ lien: LIEN_L, nom: "", taille: 10, elements: 1, echeance: now + 7200_000 + 60_000, restantes: 0 });
     await page();
     expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
     const vues = [...document.querySelectorAll<HTMLElement>("[data-vues] [role=tab]")];
