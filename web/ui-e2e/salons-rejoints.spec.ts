@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, decalerHeureServeur } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -163,7 +163,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
-  // Page rechargée tout de suite (nouvelle page : liste fermée), puis « Salons » : le nom et
+  // Page rechargée tout de suite (nouvelle page : liste rouverte sans passkey, clé gardée 60 min), puis « Salons » : le nom et
   // « Ouvrir le salon » sont là, et le retour d'un clic rend la place sans mot de passe. Aucune
   // attente : l'état du groupe (MLS) est écrit dès l'entrée, et le créateur revenu sans état
   // (page quittée avant l'écriture) refonde le groupe avec le nom gardé (défaut du 6 décembre :
@@ -185,6 +185,10 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   // comme s'il venait de Caddy (comme endoflife.spec.ts). Sans cela, les trois partagent la limite
   // de 60 requêtes par minute d'une seule connexion et le test la dépasse (429, session non rouverte).
   await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.31" });
+  // Heure du serveur vue par B (en-tête Date des réponses du compte) : avancée plus bas de 61 min
+  // pour que la clé de la liste gardée 60 min ne serve plus (décision du 6 décembre).
+  let decalageB = 0;
+  await decalerHeureServeur(ctxB, () => decalageB);
   await ctxC.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.32" });
   try {
     // --- Un membre (avec compte) entre : il voit le nom ; pas de crayon pour lui -----------------
@@ -232,7 +236,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     // --- Salons du membre : le salon rejoint, son nom, sans couronne ; retour d'un clic -------
     await pageB.goto(shh.origin + "/rooms");
     await expect(titre(pageB, "Salons")).toBeVisible();
-    // Nouvelle page : liste fermée, un geste avec la passkey du compte (décision du 6 décembre).
+    // Nouvelle page : liste rouverte sans passkey si une activité a eu lieu depuis moins de 60 min
+    // (« Garder 60 min », décision du 6 décembre), sinon un geste avec la passkey du compte.
     await confirmerSalons(pageB);
     const sB = cartes(pageB);
     await expect(sB).toHaveCount(1);
@@ -267,6 +272,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     expect(await axe(page)).toEqual([]);
 
     // --- Confirmation par passkey (décision du propriétaire du 6 décembre ; membre, téléphone) ----
+    // 61 min plus tard au serveur : la clé de la liste gardée 60 min ne sert plus.
+    decalageB = 61 * 60_000;
     // Plus de « Code d'accès » dans Paramètres.
     await pageB.goto(shh.origin + "/account");
     await expect(pageB.locator("[data-onglet]").first()).toBeVisible({ timeout: 30_000 });
@@ -294,7 +301,10 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
+    // Encore 61 min au serveur : la carte revient (la clé gardée ne sert plus), un geste.
+    decalageB = 2 * 61 * 60_000;
     await pageB.goto(shh.origin + "/rooms");
+    await expect(pageB.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);

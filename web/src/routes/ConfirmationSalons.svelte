@@ -42,6 +42,9 @@
   }
 </script>
 
+<!-- Session du compte en cours de réouverture, ou réouverture sans passkey en cours (clé gardée
+     60 min) : la carte attend de savoir si elle sert. -->
+{#if !confirmation.reouverture && account.etat !== "verrouille"}
 <section class="carte" aria-labelledby="confirmer-t" data-rooms-confirm>
   <h2 id="confirmer-t" class="t"><ShieldCheck size={18} strokeWidth={1.9} aria-hidden="true" />{titre ?? t("salons.confirmer.titre")}</h2>
   <p class="p">{texte ?? t("salons.confirmer.texte")}</p>
@@ -56,6 +59,7 @@
   </div>
   {#if message}<p class="err" role="alert" data-rooms-confirm-error>{message}</p>{/if}
 </section>
+{/if}
 
 <style>
   .carte {

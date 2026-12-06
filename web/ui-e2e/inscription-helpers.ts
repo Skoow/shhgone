@@ -3,8 +3,24 @@
 // récupération notée et vérifiée, « Compte créé. ». Ordinateur : authentificateur externe
 // (D42-59 : passkey créée sur le téléphone, cross-platform) ; téléphone : interne.
 import { randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect } from "./fixtures";
+
+/**
+ * Heure du serveur vue par le site, décalée de `decalage()` ms (décision du propriétaire du
+ * 6 décembre, « Garder 60 min » : la clé de la liste gardée se juge sur l'en-tête `Date` des
+ * réponses du compte). Seul l'en-tête `Date` des réponses /api/account/ du contexte est réécrit :
+ * le serveur lui-même ne change pas d'heure (sessions et cérémonies restent valides).
+ */
+export async function decalerHeureServeur(ctx: BrowserContext, decalage: () => number): Promise<void> {
+  await ctx.route("**/api/account/**", async (route) => {
+    const r = await route.fetch();
+    const headers = { ...r.headers() };
+    const d = Date.parse(headers["date"] ?? "");
+    if (Number.isFinite(d)) headers["date"] = new Date(d + decalage()).toUTCString();
+    await route.fulfill({ response: r, headers });
+  });
+}
 
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });

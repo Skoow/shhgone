@@ -10,14 +10,20 @@
 //   liste/cle »), gardée ici avec l'identifiant de la passkey qui l'a posée ;
 // - passkey sans PRF (ou autre passkey que celle de l'enveloppe) : l'assertion est vérifiée par le
 //   serveur (route de réauthentification existante) ; une K_L NEUVE est tirée, tenue en mémoire
-//   seulement (et enveloppée si la passkey a rendu une sortie PRF) ; les entrées scellées par
+//   (et enveloppée si la passkey a rendu une sortie PRF) ; les entrées scellées par
 //   l'ancienne K_L sont refaites depuis le coffre privé du compte (salon/confirmation.svelte.ts).
+// - dans les deux cas, K_L est aussi gardée 60 min (décision du propriétaire du 6 décembre,
+//   « Garder 60 min ») dans la base du compte, chiffrée par sa clé non extractible, avec l'heure de
+//   la dernière activité en heure du serveur (account/liste-gardee.ts) : un rechargement ou un
+//   autre onglet la rouvrent sans passkey tant qu'une activité a eu lieu depuis moins de 60 min.
 // La sortie PRF ne quitte jamais l'appareil et n'est gardée nulle part (effacée après la dérivation).
 // Format local à l'appareil (comme la preuve de membre) : aucun échange avec le serveur ni les apps.
 // Honnêtement : le coffre privé du compte garde aussi ces retours, sous la clé du compte, qui reste sur
 // l'appareil tant que la session est gardée (D42-65) ; la confirmation protège de quelqu'un qui
 // utilise l'appareil déverrouillé par l'interface, pas de quelqu'un qui copie les données du
-// navigateur et sait lire le coffre. La vraie protection reste le verrouillage de l'appareil.
+// navigateur et sait lire le coffre. Depuis « Garder 60 min », quelqu'un qui prend l'appareil
+// déverrouillé dans les 60 min qui suivent la dernière activité voit aussi la liste sans passkey.
+// La vraie protection reste le verrouillage de l'appareil.
 import type { Scelle } from "./partages";
 
 /** Réglage de la base de « Partages » qui garde l'état de la clé (sel, enveloppe PRF). */
@@ -94,8 +100,11 @@ export async function envelopperPrf(etat: EtatCle, credId: Uint8Array, brutKl: U
   return { v: 2, sel: etat.sel, prf: { id: b64u(credId), enveloppe: { iv: b64u(iv), ct: b64u(ct) } } };
 }
 
-/** K_L par la sortie PRF de la passkey `credId` ; null : autre passkey, ou la sortie ne l'ouvre pas. */
-export async function ouvrirPrf(etat: EtatCle, credId: Uint8Array, sortie: Uint8Array, d: DerivationPrf): Promise<CryptoKey | null> {
+/**
+ * K_L (octets bruts, que l'appelant efface) par la sortie PRF de la passkey `credId` ; null : autre
+ * passkey, ou la sortie ne l'ouvre pas.
+ */
+export async function ouvrirPrfBrut(etat: EtatCle, credId: Uint8Array, sortie: Uint8Array, d: DerivationPrf): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!etat.prf || etat.prf.id !== b64u(credId) || sortie.length !== 32) return null;
   const k = await cleAes(await d(sortie));
   try {
@@ -104,10 +113,23 @@ export async function ouvrirPrf(etat: EtatCle, credId: Uint8Array, sortie: Uint8
       kl.fill(0);
       return null;
     }
-    return cleAes(kl);
+    return kl;
   } catch {
     return null;
   }
+}
+/** K_L par la sortie PRF de la passkey `credId` ; null : autre passkey, ou la sortie ne l'ouvre pas. */
+export async function ouvrirPrf(etat: EtatCle, credId: Uint8Array, sortie: Uint8Array, d: DerivationPrf): Promise<CryptoKey | null> {
+  const kl = await ouvrirPrfBrut(etat, credId, sortie, d);
+  return kl ? cleAes(kl) : null;
+}
+/** Clé non extractible depuis K_L brute (gardée 60 min, account/liste-gardee.ts) ; les octets sont effacés. */
+export async function cleListeDepuisBrut(brut: Uint8Array<ArrayBuffer>): Promise<CryptoKey | null> {
+  if (brut.length !== 32) {
+    brut.fill(0);
+    return null;
+  }
+  return cleAes(brut);
 }
 
 /** Scelle le retour et le nom d'un salon par K_L. */

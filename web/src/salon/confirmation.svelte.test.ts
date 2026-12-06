@@ -382,3 +382,149 @@ describe("Créer le salon, Entrer dans le salon : la passkey d'abord quand la li
     expect(C.confirmationEnPreparation()).toBe(false);
   });
 });
+
+// Décision du propriétaire du 6 décembre, « Garder 60 min » (et ses précisions) : K_L gardée
+// chiffrée dans `shhdrop-compte` avec l'heure de la dernière activité EN HEURE DU SERVEUR ; la
+// liste se rouvre sans passkey au chargement si une activité a eu lieu depuis moins de 60 min.
+// Vrai account/liste-gardee.ts et vrai account/persist.ts sur un IndexedDB simulé ; l'heure du
+// serveur est réglée par le test (en vrai : en-tête Date de la réouverture de la session).
+describe("liste de Salons : clé gardée 60 min", () => {
+  const H = new Uint8Array(16).fill(0x11);
+  const MIN = 60_000;
+  const T0 = Date.UTC(2026, 11, 6, 11, 30);
+  let compteIdb: IDBFactory;
+  let serveur: number | null;
+  let activites = 0;
+  let pagePrecedente = { vivante: false };
+  async function monterGarde() {
+    const LG = await import("../account/liste-gardee");
+    const x = { idb: compteIdb, h: H, serveur: () => serveur };
+    // Compteur propre à cette page : les pages des essais précédents écoutent encore le document.
+    activites = 0;
+    const page = { vivante: true };
+    pagePrecedente.vivante = false;
+    pagePrecedente = page;
+    C = await import("./confirmation.svelte");
+    P = await import("../storage/partages.svelte");
+    await P.passerAuCompte();
+    await C.configurerConfirmation({
+      derivation: deriver,
+      maintenant: () => now,
+      ouvert: () => compteOuvert,
+      compte: { preparer, prete: () => true, confirmer: ceremonie, refaire },
+      garde: {
+        garder: (k) => LG.garder(x, k),
+        activite: () => (page.vivante && activites++, LG.noterActivite(x)),
+        rouvrir: () => LG.rouvrir(x),
+        fermer: () => LG.fermer(x),
+        surRestauree: () => () => undefined,
+      },
+    });
+    await C.reouvertureTerminee();
+    await C.preparerConfirmation();
+  }
+  async function rechargerGarde() {
+    vi.resetModules();
+    await monterGarde();
+  }
+  beforeEach(() => {
+    compteIdb = fakeIndexedDB();
+    serveur = T0;
+    activites = 0;
+  });
+
+  it("rouverte après un rechargement à moins de 60 min : sans cérémonie ni requête ; la passkey au geste ne part pas", async () => {
+    await monterGarde();
+    await rejoindre();
+    expect(await C.confirmer()).toBe("ok");
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    const requetes = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", requetes);
+    serveur = T0 + 45 * MIN;
+    preparer.mockClear();
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("ouverte");
+    expect(await retourDe()).toEqual(RETOUR);
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    expect(preparer).not.toHaveBeenCalled();
+    expect(requetes).not.toHaveBeenCalled();
+    expect(C.confirmationAvantSalonRequise()).toBe(false);
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    // Fenêtre glissante : la visite à 45 min a remis 60 min ; 59 min plus tard, toujours ouverte.
+    serveur = T0 + 45 * MIN + 59 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("ouverte");
+  });
+
+  it("fermée à 60 min pile, et au-delà : carte de confirmation, enregistrement effacé", async () => {
+    await monterGarde();
+    await rejoindre();
+    await C.confirmer();
+    serveur = T0 + 60 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+    expect(C.confirmation.prete).toBe(true);
+    expect(await retourDe()).toBeNull();
+    const { lireListe } = await import("../account/persist");
+    expect(await lireListe(compteIdb, H)).toBeNull();
+    serveur = T0 + 61 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+  });
+
+  it("horloge reculée (heure du serveur avant la dernière activité) ou hors ligne : fermée", async () => {
+    await monterGarde();
+    await C.confirmer();
+    serveur = T0 - 30 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+    serveur = T0;
+    await C.confirmer();
+    serveur = null;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+  });
+
+  it("fermeture par inactivité : enregistrement effacé, un rechargement redemande la passkey", async () => {
+    await monterGarde();
+    await C.confirmer();
+    now += 60 * MIN;
+    serveur = T0 + 60 * MIN;
+    C.verifierInactivite();
+    expect(C.confirmation.statut).toBe("fermee");
+    const { lireListe } = await import("../account/persist");
+    await vi.waitFor(async () => expect(await lireListe(compteIdb, H)).toBeNull());
+    serveur = T0 + 61 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+  });
+
+  it("« Se déconnecter » : la base du compte (clé gardée comprise) part, plus rien ne se rouvre", async () => {
+    await monterGarde();
+    await C.confirmer();
+    const { effacer } = await import("../account/persist");
+    await effacer(compteIdb);
+    serveur = T0 + 5 * MIN;
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+  });
+
+  it("activité : l'heure gardée avance au plus une fois par minute ; un envoi ou un appel compte", async () => {
+    await monterGarde();
+    await C.confirmer();
+    const n0 = activites;
+    for (let i = 0; i < 5; i++) document.dispatchEvent(new Event("keydown"));
+    expect(activites).toBe(n0); // la confirmation vient d'écrire l'heure
+    now += 61_000;
+    document.dispatchEvent(new Event("keydown"));
+    document.dispatchEvent(new Event("pointerdown"));
+    expect(activites).toBe(n0 + 1);
+    const { retenirActivite } = await import("../app/activite");
+    const lacher = retenirActivite();
+    now += 61_000;
+    C.verifierInactivite();
+    expect(activites).toBe(n0 + 2);
+    lacher();
+  });
+});

@@ -4,8 +4,9 @@
 // (salon/salon.svelte.ts) partagent : le scellé est-il en service (toujours avec un compte sur
 // l'appareil), et K_L (clé AES-GCM non extractible) une fois la personne confirmée par sa passkey.
 // Sans dépendance, pour que le stockage scelle même quand la confirmation n'est pas chargée (page
-// d'un salon). Rien n'est gardé ici : un rechargement, un autre onglet ou une heure sans activité
-// redemandent la passkey.
+// d'un salon). Rien n'est gardé ici ; la clé gardée 60 min sur l'appareil (« Garder 60 min »,
+// décision du propriétaire du 6 décembre) est l'affaire de account/liste-gardee.ts : au-delà de
+// 60 min sans activité, un rechargement ou un autre onglet redemandent la passkey.
 let cle: CryptoKey | null = null;
 let actif: boolean | undefined;
 const auditeurs = new Set<() => void>();

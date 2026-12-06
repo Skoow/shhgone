@@ -51,6 +51,7 @@ import { KDF_CREATE } from "../engine/pure";
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
 import { finirSalon, memoriserSalon, retourPour, retourFermePour, gestionPour } from "../storage/partages.svelte";
 import { surOuverture } from "../storage/cle-liste";
+import { listeApresChargement } from "./confirmation.svelte";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
@@ -332,6 +333,9 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   // confirmée par la passkey dans cette page, décision du propriétaire du 6 décembre) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
   const invitation = lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL);
+  // Liste peut-être rouverte sans passkey (clé gardée 60 min, « Garder 60 min », décision du
+  // 6 décembre) : attendue avant de chercher le retour d'un clic.
+  await listeApresChargement().catch(() => undefined);
   const garde = await retourPour(invitation).catch(() => null);
   if (garde && s && (await reprendreParLeRetour(s, garde))) return;
   if (!s) return;

@@ -86,6 +86,32 @@ async function erreur(r: Response): Promise<CompteError> {
   });
 }
 
+// --- Heure du serveur (décision du propriétaire du 6 décembre : clé de la liste de « Salons »
+// gardée 60 min, mesurée à l'heure du serveur pour qu'un changement de l'horloge de l'appareil ne
+// dispense jamais de la passkey) ------------------------------------------------------------------
+// Lue dans l'en-tête `Date` (RFC 9110, UTC, à la seconde) de chaque réponse du compte déjà faite :
+// aucune requête de plus, rien de plus révélé au serveur. Entre deux réponses, elle avance avec
+// l'horloge monotone de la page (`performance.now()`), jamais avec l'heure de l'appareil.
+let heureLue: { serveurMs: number; mono: number } | null = null;
+let mono = (): number => performance.now();
+
+function noterHeureServeur(r: Response): void {
+  const d = r.headers?.get?.("Date");
+  const ms = d ? Date.parse(d) : NaN;
+  if (Number.isFinite(ms) && ms > 0) heureLue = { serveurMs: ms, mono: mono() };
+}
+
+/** Heure du serveur maintenant (ms UTC), ou null si aucune réponse du compte ne l'a donnée dans cette page. */
+export function heureServeur(): number | null {
+  return heureLue ? heureLue.serveurMs + Math.max(0, mono() - heureLue.mono) : null;
+}
+
+/** Tests : oublie l'heure lue (nouvelle page) ; `horloge` remplace l'horloge monotone. */
+export function _oublierHeureServeur(horloge?: () => number): void {
+  heureLue = null;
+  mono = horloge ?? (() => performance.now());
+}
+
 async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts: { session?: string; body?: Obj; keepalive?: boolean } = {}): Promise<Obj> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
@@ -104,6 +130,7 @@ async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts
   } catch {
     throw new Error("reseau");
   }
+  noterHeureServeur(r);
   if (!r.ok) throw await erreur(r);
   let t: string;
   try {

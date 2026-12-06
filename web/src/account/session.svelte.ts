@@ -34,6 +34,7 @@ import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson,
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
+import * as listeGardee from "./liste-gardee";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours, type ParcoursCreation } from "./webauthn";
 import { b64u, unb64u } from "../engine/pure";
@@ -436,6 +437,11 @@ async function memoriser(o: Ouverte): Promise<void> {
   const idb = deps.idb();
   // Session oubliée entre-temps (déconnexion ici ou dans un autre onglet) : jamais réécrite.
   if (!idb || ouverte !== o) return;
+  // Autre compte que celui gardé sur l'appareil : la clé de la liste de « Salons » gardée part.
+  const avant = await lire(idb).catch(() => null);
+  if (avant && (avant.h.length !== o.h.length || avant.h.some((x, i) => x !== o.h[i]))) await listeGardee.effacer(idb).catch(() => undefined);
+  avant?.kCompte.fill(0);
+  if (ouverte !== o) return;
   // Plus grands gen vus (D42-43) : retour en arrière refusé à la connexion suivante.
   await sauverGens(idb, o.h, { genProfil: o.profil.gen, genPrive: o.prive.gen }).catch(() => undefined);
   if (ouverte !== o) return;
@@ -489,6 +495,15 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   account.prive = prive.valeur;
   account.etat = "ouvert";
   deps.signalerOuvert(true); // avec l'état, ni avant ni après (la barre du bas suit l'état)
+  // Clé de la liste de « Salons » gardée 60 min : la liste peut se rouvrir (l'heure du serveur
+  // vient des réponses qui ont rouvert les coffres). Dans le même tour que l'état « ouvert », pour
+  // que la carte « Confirmez que c'est vous » n'apparaisse pas un instant avant.
+  for (const f of [...ouvertures])
+    try {
+      f();
+    } catch {
+      // un auditeur en échec n'empêche pas l'ouverture
+    }
   account.supprime = false;
   account.recupere = s.recupere;
   account.cleLocale = s.cleLocale;
@@ -1398,6 +1413,45 @@ export async function rangerPassDansCompte(pass?: Uint8Array): Promise<boolean |
 
 // --- Rechargement, déconnexion ----------------------------------------------------------------
 
+// --- Clé de la liste de « Salons » gardée 60 min (décision du propriétaire du 6 décembre) --------
+// account/liste-gardee.ts ; heure du serveur lue sur les réponses du compte (api.heureServeur).
+
+function contexteListe(): listeGardee.Contexte | null {
+  const idb = deps.idb();
+  const o = ouverte;
+  return idb && o ? { idb, h: o.h, serveur: api.heureServeur } : null;
+}
+/** Confirmation réussie : K_L (octets bruts, effacés par l'appelant) gardée chiffrée avec l'heure. */
+export async function garderCleListe(kl: Uint8Array): Promise<void> {
+  const x = contexteListe();
+  if (x) await listeGardee.garder(x, kl);
+}
+/** Activité : l'heure gardée avance (au plus une fois par minute, salon/confirmation.svelte.ts). */
+export async function noterActiviteListe(): Promise<void> {
+  const x = contexteListe();
+  if (x) await listeGardee.noterActivite(x);
+}
+/**
+ * Chargement : K_L gardée si la liste peut se rouvrir sans passkey (aucune requête de plus : l'heure
+ * du serveur vient de la réouverture de la session) ; sinon null et l'enregistrement est effacé.
+ */
+export async function rouvrirCleListe(): Promise<Bytes | null> {
+  const x = contexteListe();
+  if (!x) return null;
+  return listeGardee.rouvrir(x);
+}
+/** Fermeture par inactivité dans cet onglet (liste-gardee.ts `fermer`). */
+export async function fermerCleListe(): Promise<void> {
+  const x = contexteListe();
+  if (x) await listeGardee.fermer(x);
+}
+/** Session ouverte (réouverture au démarrage, ou connexion) : la liste peut alors se rouvrir. */
+const ouvertures = new Set<() => void>();
+export function surSessionOuverte(f: () => void): () => void {
+  ouvertures.add(f);
+  return () => void ouvertures.delete(f);
+}
+
 /** Dernière restauration lancée (démarrage) : connecteApresRestauration l'attend. */
 let derniereRestauration: Promise<unknown> = Promise.resolve();
 
@@ -1424,13 +1478,16 @@ async function restaurerSession(): Promise<void> {
     if (idb) await retirerPassDuCompte(idb).catch(() => 0);
     return void (await deps.partages.sansCompte().catch(() => undefined));
   }
-  // Session gardée : la liste du compte (cache du coffre) se lit tout de suite, même sans réseau.
-  await deps.partages.auCompte().catch(() => undefined);
+  // Réouverture en cours, posée AVANT la liste du compte : « Salons » ne montre pas un instant la
+  // carte « Confirmez que c'est vous » alors que la clé gardée 60 min va peut-être rouvrir la
+  // liste (routes/ConfirmationSalons.svelte).
   account.etat = "verrouille";
   // Barre du haut pendant la réouverture (point 2 du 4 décembre, même règle que les pages
   // d'information) : une session gardée → « Mon compte », jamais « Se connecter » un instant.
   // Session échue : oublierAppareil remet faux.
   deps.signalerOuvert(true);
+  // Session gardée : la liste du compte (cache du coffre) se lit tout de suite, même sans réseau.
+  await deps.partages.auCompte().catch(() => undefined);
   const local = idb ? await lireCle(idb, s.h) : null;
   const cleLocale = local !== null;
   local?.fill(0);

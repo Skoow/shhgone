@@ -16,6 +16,11 @@
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
 //   serveur). Deux entiers et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
 //   effacés par « Se déconnecter » avec le reste.
+// - « liste » et « activite » (décision du propriétaire du 6 décembre, « Garder 60 min ») : la clé
+//   de la liste de « Salons » (K_L), chiffrée comme le reste, et l'heure de la dernière activité
+//   (heure du serveur) ; la liste se rouvre sans passkey tant qu'il y a eu une activité depuis
+//   moins de 60 min (account/liste-gardee.ts). Effacés à la fermeture par inactivité, à « Se
+//   déconnecter », à l'effacement du compte, et quand le compte de l'appareil change.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
 // « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
@@ -30,12 +35,16 @@ const SESSION = "session";
 const CLE = "cle";
 const PARCOURS = "parcours";
 const GENS = "gens";
-type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS;
+const LISTE = "liste";
+const ACTIVITE = "activite";
+type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS | typeof LISTE | typeof ACTIVITE;
 const AAD = {
   [SESSION]: /* @__PURE__ */ utf8("shhdrop-compte/v2/session"),
   [CLE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/cle"),
   [PARCOURS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/parcours"),
   [GENS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/gens"),
+  [LISTE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/liste"),
+  [ACTIVITE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/activite"),
 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -178,6 +187,54 @@ export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Pr
   const n = { genProfil: Math.max(g.genProfil, vus?.genProfil ?? 0), genPrive: Math.max(g.genPrive, vus?.genPrive ?? 0) };
   if (vus && vus.genProfil === n.genProfil && vus.genPrive === n.genPrive) return;
   await ecrire(idb, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
+}
+
+// --- Clé de la liste de « Salons » gardée 60 min (décision du propriétaire du 6 décembre) -------
+// « liste » : K_L (32 octets) du compte `c` (empreinte de h), écrite à la confirmation ;
+// « activite » : heure de la dernière activité, en heure du SERVEUR (ms UTC), et `c`. Deux
+// enregistrements, pour que l'heure se réécrive sans K_L (tenue non extractible en mémoire).
+// Décision d'ouvrir : account/liste-gardee.ts.
+
+export type ListeGardee = { kl: Bytes; c: string };
+
+export async function sauverListe(idb: IDBFactory, h: Uint8Array, kl: Uint8Array): Promise<void> {
+  if (kl.length !== 32) throw new Error("cle_invalide");
+  await ecrire(idb, LISTE, { kl: b64u(kl as Bytes), c: await empreinteCompte(h) });
+}
+
+/** K_L gardée pour le compte h, ou null (absente, autre compte, illisible ; aucune base créée). */
+export async function lireListe(idb: IDBFactory, h: Uint8Array): Promise<Bytes | null> {
+  const o = await relire(idb, LISTE);
+  if (!o) return null;
+  try {
+    const kl = octets(o, "kl", 32);
+    if (o.c !== (await empreinteCompte(h))) {
+      kl.fill(0);
+      return null;
+    }
+    return kl;
+  } catch {
+    return null;
+  }
+}
+
+export async function sauverActivite(idb: IDBFactory, h: Uint8Array, serveurMs: number): Promise<void> {
+  await ecrire(idb, ACTIVITE, { d: Math.floor(serveurMs), c: await empreinteCompte(h) });
+}
+
+/** Dernière activité gardée pour le compte h (heure du serveur, ms), ou null. */
+export async function lireActivite(idb: IDBFactory, h: Uint8Array): Promise<number | null> {
+  const o = await relire(idb, ACTIVITE);
+  if (!o || o.c !== (await empreinteCompte(h)) || !Number.isSafeInteger(o.d) || (o.d as number) <= 0) return null;
+  return o.d as number;
+}
+
+/** Efface la clé de la liste et l'heure d'activité (rien n'est créé s'il n'y a pas de base). */
+export async function effacerListe(idb: IDBFactory): Promise<void> {
+  const b = base(idb);
+  if (!(await b.exists())) return;
+  await b.del(LISTE);
+  await b.del(ACTIVITE);
 }
 
 /** Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, gen vus, clé de chiffrement). */

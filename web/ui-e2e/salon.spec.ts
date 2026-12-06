@@ -17,6 +17,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { findIn, needle, scanDir } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
+import { decalerHeureServeur } from "./inscription-helpers";
 
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
 
@@ -108,6 +109,9 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // liste de « Salons » est fermée jusqu'à la passkey du compte (décision du propriétaire du
   // 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) ; le lien de gestion
   // n'est jamais dans la page ni dans l'historique (audit du 5 décembre) : lu dans la base.
+  // La clé de la liste est gardée 60 min (« Garder 60 min », décision du 6 décembre) : l'heure
+  // du serveur vue par le site est avancée de 61 min pour que la carte revienne.
+  await decalerHeureServeur(page.context(), () => 61 * 60_000);
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
   await expect(liste.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
