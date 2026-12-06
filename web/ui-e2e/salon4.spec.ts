@@ -196,20 +196,22 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     // collée en bas de la fenêtre ; aucun défilement horizontal (ordinateur et téléphone).
     for (const [p, w, h] of [[page, 1440, 900], [pageB, 390, 844]] as const) {
       // Le fil revient en bas à l'image suivante (ResizeObserver du site) quand il grandit (coche
-      // « Vu », réaction, photo décodée) : attendu, puis mesuré ; sous charge, une mesure prise
-      // entre le changement et cette image voyait le fil quelques pixels au-dessus du bas.
+      // « Vu », réaction, photo décodée) : la mesure ENTIÈRE est reprise jusqu'à ce qu'elle voie
+      // le fil en bas. Une mesure prise entre le changement et cette image le voit au-dessus du
+      // bas (sous charge : 82 px, une ligne de plus) ; attendre le bas dans une lecture puis tout
+      // mesurer dans une seconde laissait passer une croissance entre les deux.
+      let mes = { page: 0, larg: 0, defile: false, bas: Infinity, saisie: 0, tete: 0 };
       await expect
-        .poll(() => p.evaluate(() => {
-          const z = document.querySelector<HTMLElement>("[role=log]")!;
-          return z.scrollHeight - z.scrollTop - z.clientHeight;
-        }))
+        .poll(async () => {
+          mes = await p.evaluate(() => {
+            const z = document.querySelector<HTMLElement>("[role=log]")!;
+            const s = document.querySelector<HTMLElement>(".saisie")!.getBoundingClientRect();
+            const t = document.querySelector<HTMLElement>(".tete")!.getBoundingClientRect();
+            return { page: document.scrollingElement!.scrollHeight, larg: document.documentElement.scrollWidth, defile: z.scrollHeight > z.clientHeight, bas: z.scrollHeight - z.scrollTop - z.clientHeight, saisie: s.bottom, tete: t.top };
+          });
+          return mes.bas;
+        })
         .toBeLessThanOrEqual(2);
-      const mes = await p.evaluate(() => {
-        const z = document.querySelector<HTMLElement>("[role=log]")!;
-        const s = document.querySelector<HTMLElement>(".saisie")!.getBoundingClientRect();
-        const t = document.querySelector<HTMLElement>(".tete")!.getBoundingClientRect();
-        return { page: document.scrollingElement!.scrollHeight, larg: document.documentElement.scrollWidth, defile: z.scrollHeight > z.clientHeight, bas: z.scrollHeight - z.scrollTop - z.clientHeight, saisie: s.bottom, tete: t.top };
-      });
       expect(mes.page).toBeLessThanOrEqual(h);
       expect(mes.larg).toBeLessThanOrEqual(w);
       expect(mes.defile).toBe(true); // fil long : il défile, seul
