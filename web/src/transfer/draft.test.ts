@@ -172,7 +172,13 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(o.manifest.items.map((e) => e.offset)).toEqual([6 * 65536, 5 * 65536, 0]);
     expect(o.manifest.items[0]!.text).toBe(`texte ${MARK}`);
     const smallPuts = seen.filter((x) => x.method === "PUT").map((x) => (x.body.length % CHUNK_CT === 0 ? x.body.length : x.body.length - HEADER) / CHUNK_CT);
-    expect(smallPuts).toEqual([5, 1, 1]); // aucun bourrage envoyé (D41-38)
+    // Aucun bourrage envoyé (D41-38) : trois envois, a (5 morceaux) et b (1), puis la note (1).
+    // a et b partent en même temps (ELEMENTS_IN_FLIGHT) : leur ordre d'arrivée dépend des
+    // lectures de fichier (Blob.arrayBuffer), plus lentes pour a sous charge ; il n'est donc pas
+    // vérifié. La note, elle, part au clic, après qu'a et b sont « prêts » : toujours la dernière.
+    expect(smallPuts).toHaveLength(3);
+    expect(smallPuts.slice(0, 2).sort((x, y) => x - y)).toEqual([1, 5]);
+    expect(smallPuts[2]).toBe(1);
     const kLien = r.link.split("#")[1]!;
     const hay = Buffer.concat(seen.filter((x) => !x.path.includes("/unlock") && !x.path.includes("/meta")).map((x) => Buffer.concat([x.body, Buffer.from(x.path + x.headers)])));
     expect(findIn(hay, [needle("contenu", MARK), needle("nom", "a-repere"), needle("mdp", PW), needle("lien", kLien)])).toEqual([]);
