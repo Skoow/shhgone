@@ -119,6 +119,25 @@ async function connecter(page: Page, origin: string, cle: string): Promise<void>
   await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
 const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+/** Nombre d'entrées de la base de « Salons » de l'appareil (scellées : seul leur nombre est lu). */
+const entreesGardees = (page: Page) =>
+  page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok, ko) => {
+      const r = indexedDB.open("shhdrop-partages");
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ko(r.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains("entries")) return 0;
+      return await new Promise<number>((ok, ko) => {
+        const q = db.transaction("entries", "readonly").objectStore("entries").count();
+        q.onsuccess = () => ok(q.result);
+        q.onerror = () => ko(q.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
 async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string, sansRecharger = false): Promise<void> {
   if (sansRecharger) await allerSansRecharger(page, lien.slice(new URL(lien).origin.length));
   else await page.goto(lien);
@@ -196,8 +215,11 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     // Lien d'invitation ouvert dans une page neuve (liste fermée, cas ordinaire) : « Entrer dans le
     // salon » demande d'abord la passkey du compte (option a, décision du 6 décembre), puis la page
     // est rechargée tout de suite (avant l'écriture différée du coffre) : nom et « Ouvrir le salon »
-    // sont dans « Salons ».
+    // sont dans « Salons ». L'entrée est écrite AVANT que la conversation s'affiche (lue ici dès
+    // que le fil est visible, sans attente) : écrite après, une page rechargée dans l'instant la
+    // perdait (« Salons » vide, vu avec 2 workers).
     await rejoindre(pageB, lien, mdp, `Noe${r.slice(2, 4)}`);
+    expect(await entreesGardees(pageB)).toBe(1);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
     await pageB.goto(shh.origin + "/rooms");
     await confirmerSalons(pageB);

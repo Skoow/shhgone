@@ -502,11 +502,12 @@ function lienEntree(x: Session): string {
 /**
  * Garde ou met à jour le salon dans « Mes salons » (D42-69) : seulement une fois entré (pseudonyme
  * accepté), avec le retour d'un clic ; créateur : son entrée « salon » (lien de gestion), avec
- * l'invitation courante.
+ * l'invitation courante. `aLEntree` : appelé par `entrer` juste AVANT d'afficher la conversation
+ * (place prise, pseudonyme accepté), pour que l'entrée soit écrite avant ; rend l'écriture.
  */
-function memoriser(x: Session): void {
+function memoriser(x: Session, aLEntree = false): Promise<void> {
   const c = x.client;
-  if (s !== x || !c || !vue.monPseudo || !x.kMaitre || vue.etape !== "conversation") return;
+  if (s !== x || !c || !vue.monPseudo || !x.kMaitre || (vue.etape !== "conversation" && !aLEntree)) return Promise.resolve();
   const retour = { jeton: c.jeton, siege: c.siege, kMaitre: b64u(x.kMaitre), pseudo: vue.monPseudo, couleur: x.couleur ?? 0 };
   const o = {
     ...(x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitationActuelle: lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL) } : {}),
@@ -516,10 +517,16 @@ function memoriser(x: Session): void {
     echeance: Math.round(vue.finMs / 60_000) * 60_000,
   };
   const sig = JSON.stringify(o);
-  if (sig === x.memorise) return;
+  if (sig === x.memorise) return Promise.resolve();
   x.memorise = sig;
-  void memoriserSalon(o);
+  return memoriserSalon(o).catch(() => undefined);
 }
+
+/**
+ * Plafond de l'attente de l'écriture de l'entrée dans « Salons » avant d'afficher la conversation :
+ * l'écriture est locale (quelques millisecondes) ; un stockage bloqué ne retient jamais l'entrée.
+ */
+export const ENTREE_GARDEE_MAX_MS = 2_000;
 
 /**
  * Mot de passe tapé : Argon2id, puis vérification par le serveur SANS prendre de place
@@ -1495,6 +1502,12 @@ export async function entrer(pseudo: string, depuis: "explication" | "pret" = "e
   vue.monPseudo = v.ok;
   if (x.conv) x.conv.pseudoRefuse = false;
   envoyerProfil(x);
+  // Entrée rangée dans « Salons » (nom et retour d'un clic, scellés par K_L si la liste est
+  // ouverte) AVANT d'afficher la conversation : écrite après, elle était perdue par une page
+  // rechargée ou quittée dans l'instant qui suit l'entrée (écriture IndexedDB abandonnée avec la
+  // page ; salons-rejoints.spec.ts, 2 workers). Au plus ENTREE_GARDEE_MAX_MS d'attente.
+  await Promise.race([memoriser(x, true), new Promise<void>((r) => setTimeout(r, ENTREE_GARDEE_MAX_MS))]);
+  if (s !== x || vue.etape !== depuis) return false;
   vue.etape = "conversation";
   ecrirePreuve(x);
   // État du groupe gardé dès l'entrée (s'il est déjà sûr ; sinon à la fin du rattrapage).
