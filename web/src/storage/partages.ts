@@ -476,7 +476,8 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     retraits: lireRetraits,
     async noterRetraits(cles) {
       const l = (await lireRetraits()).filter((k) => !cles.includes(k));
-      await ecrireRetraits([...l, ...cles.filter((k) => k !== "")].slice(-RETRAITS_MAX));
+      // Sans doublon, même dans un seul appel (la même carte supprimée deux fois avant le réseau).
+      await ecrireRetraits([...l, ...new Set(cles.filter((k) => k !== ""))].slice(-RETRAITS_MAX));
     },
     async oublierRetraits(cles) {
       if (cles.length === 0) return;

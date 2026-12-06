@@ -41,9 +41,14 @@ describe("entrée « recu » (D42-75)", () => {
     for (const lien of [LIEN + ".motdepasse", "https://x.example/s#m" + K, "https://x.example/room#c" + K, "https://x.example/x#" + K, "", undefined]) expect(nettoyer(recu({ lien }))).toBeNull();
     expect(nettoyer(recu({ gestion: "https://x.example/s#m" + K }))).toBeNull();
     expect(nettoyer(recu({ invitation: "https://x.example/room#c" + K }))).toBeNull();
-    // Champs inconnus (mot de passe) ignorés ; un envoi ne garde jamais de lien.
+    // Champs inconnus (mot de passe) ignorés. Un envoi garde son lien de partage depuis la décision
+    // du propriétaire n° 20 (campagne d'essais du 6 décembre), même forme sans mot de passe ; un
+    // lien qui porte le mot de passe rend l'entrée invalide, comme pour un reçu.
     expect(nettoyer({ ...recu(), motDePasse: "x" })).not.toHaveProperty("motDePasse");
-    expect(nettoyer({ ...recu(), sorte: "envoi", gestion: "https://x.example/s#m" + K, ouverturesMax: 1 })).not.toHaveProperty("lien");
+    const envoi = { ...recu(), sorte: "envoi", gestion: "https://x.example/s#m" + K, ouverturesMax: 1 };
+    expect(nettoyer(envoi)?.lien).toBe(LIEN);
+    expect(nettoyer({ ...envoi, lien: LIEN + ".motdepasse" })).toBeNull();
+    expect(nettoyer({ ...envoi, lien: undefined })).not.toHaveProperty("lien");
     expect(LIEN_RECU.test(LIEN + ".mdp")).toBe(false);
     expect(estSalon(recu())).toBe(false);
     expect(cleDe(recu())).toBe("#" + K);

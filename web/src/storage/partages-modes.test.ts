@@ -72,7 +72,15 @@ describe("listes selon le compte (D42-73)", () => {
     expect(P.mesPartages.mode).toBe("compte");
     expect(entreesOnglet()).toEqual([]);
     expect((await P.tousLesPartages()).map((p) => [p.gestion, p.origine])).toEqual([[GESTION, "local"]]);
-    // Avec le compte : salons gardés, retour d'un clic.
+    // Avec le compte : salons gardés, retour d'un clic une fois la liste de « Salons » confirmée
+    // par la passkey (décision du propriétaire du 6 décembre ; passkey simulée ici, avec PRF).
+    const C = await import("../salon/confirmation.svelte");
+    C.configurerConfirmation({
+      derivation: async (x) => x.slice() as Uint8Array<ArrayBuffer>,
+      compte: { preparer: async () => undefined, prete: () => true, confirmer: async () => ({ credId: new Uint8Array([1]) as Uint8Array<ArrayBuffer>, prf: new Uint8Array(32).fill(3) as Uint8Array<ArrayBuffer> }), refaire: async () => undefined },
+    });
+    await C.preparerConfirmation();
+    expect(await C.confirmer()).toBe("ok");
     await P.memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: RETOUR, echeance: Date.now() + 3600_000 });
     expect((await P.retourPour(SALON_I))?.retour).toEqual(RETOUR);
     expect(bases()).toContain(PARTAGES_DB);
