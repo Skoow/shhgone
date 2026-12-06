@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -321,6 +321,9 @@
        (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
   <div class="all">
     <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
+    <!-- Espace des pièces jointes et des vocaux des salons par offre (décision du propriétaire du
+         6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
+    <p data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
     <p class="renew" data-salon-renouveler>{t("offers.cmp.renew")}</p>
   </div>
 

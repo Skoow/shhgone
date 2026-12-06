@@ -87,6 +87,13 @@ export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; place
   pro: { ouverts: 10, places: 20, heures: 168 },
 };
 
+/** Espace des pièces jointes et des vocaux des salons d'un compte, en Go (Gio), partagé entre
+ *  tous ses salons, et au plus par salon (décision du propriétaire du 6 décembre ; serveur :
+ *  salon.BudgetGratuit, BudgetPlus, BudgetPro et salon.Budget, comparés par limits.test.ts).
+ *  Dit sous le comparatif des offres (offers.cmp.pieces), sans ligne de plus (D42-104). */
+export const PIECES_SALONS_GO: Readonly<Record<"free" | PaidTier, number>> = { free: 2, plus: 6, pro: 10 };
+export const PIECES_PAR_SALON_GO = 2;
+
 /** Appel gratuit d'un salon (D42-66, D42-91) : minutes par salon (fenêtre partagée, ouverte au
  *  premier décroché), puis minutes d'attente après leur fin (salon.AppelGratuitDuree et
  *  salon.AttenteGratuite du serveur, comparés par limits.test.ts). Plus et Pro : sans limite de

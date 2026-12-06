@@ -1161,6 +1161,7 @@ export const en = {
   "offers.cmp.calls": "Calls",
   "offers.cmp.callsFree": "{min}\u00a0min per room",
   "offers.cmp.all": "For everyone: end-to-end encryption, {opens}\u00a0opens, {items}\u00a0items, rooms for {places}\u00a0people.",
+  "offers.cmp.pieces": "Attachments and voice messages in rooms: {free}\u00a0GB (Free), {plus}\u00a0GB (Plus), {pro}\u00a0GB (Pro), shared by all of the account's rooms, at most {salon}\u00a0GB per room.",
   "offers.cmp.renew": "Plus and Pro can also give a room a new lifetime.",
   "offers.cmp.perPeriod": "{n}\u00a0GB a month",
   "offers.cmp.perPeriodDay": "{n}\u00a0GB a month, {j}\u00a0GB per day at most",

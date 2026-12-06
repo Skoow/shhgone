@@ -1172,6 +1172,7 @@ export const fr = {
   "offers.cmp.calls": "Appels",
   "offers.cmp.callsFree": "{min}\u202fmin par salon",
   "offers.cmp.all": "Pour tous\u202f: chiffrement de bout en bout, {opens}\u202fouvertures, {items}\u202féléments, salons de {places}\u202fplaces.",
+  "offers.cmp.pieces": "Pièces jointes et vocaux des salons\u202f: {free}\u202fGo (Gratuit), {plus}\u202fGo (Plus), {pro}\u202fGo (Pro), partagés entre tous les salons du compte, {salon}\u202fGo au plus par salon.",
   "offers.cmp.renew": "Plus et Pro peuvent aussi donner une nouvelle durée à un salon.",
   "offers.cmp.perPeriod": "{n}\u00a0Go par mois",
   "offers.cmp.perPeriodDay": "{n}\u00a0Go par mois, {j}\u00a0Go par jour au plus",
