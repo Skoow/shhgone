@@ -193,7 +193,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");
-    expect(await essai()).toContain("Too many new rooms from this connection. Try again in 5");
+    expect(await essai()).toContain("Too many new rooms from this connection today (5\u00a0at most; devices on the same box or network count together). Try again in 5");
     demonter();
     setLang("fr");
     S.creer.mockResolvedValue({ code: "limite" });
