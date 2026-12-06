@@ -11,10 +11,21 @@ import { expect } from "./fixtures";
  * 6 décembre, « Garder 60 min » : la clé de la liste gardée se juge sur l'en-tête `Date` des
  * réponses du compte). Seul l'en-tête `Date` des réponses /api/account/ du contexte est réécrit :
  * le serveur lui-même ne change pas d'heure (sessions et cérémonies restent valides).
+ * Serveur injoignable (arrêté par la fixture `shh` à la fin du test, avant la fermeture du
+ * contexte, alors qu'une page envoie encore une requête du compte, par exemple POST
+ * /api/account/pass après un rechargement) : la requête échoue dans la page comme sans
+ * interception (connexion refusée), au lieu d'une exception du gestionnaire qui ferait échouer
+ * un test déjà fini.
  */
 export async function decalerHeureServeur(ctx: BrowserContext, decalage: () => number): Promise<void> {
   await ctx.route("**/api/account/**", async (route) => {
-    const r = await route.fetch();
+    let r: Awaited<ReturnType<typeof route.fetch>>;
+    try {
+      r = await route.fetch();
+    } catch {
+      await route.abort("connectionrefused").catch(() => undefined);
+      return;
+    }
     const headers = { ...r.headers() };
     const d = Date.parse(headers["date"] ?? "");
     if (Number.isFinite(d)) headers["date"] = new Date(d + decalage()).toUTCString();
