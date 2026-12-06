@@ -1,8 +1,8 @@
-// D42-81, D42-85 : offres payantes comptées en Go par mois (1 jeton = 100 Mo envoyés, 1 024 =
-// 100 Go), contre le vrai serveur (SHH_PAIEMENT=1, accès offert Pro inscrit avec un nombre de
+// D42-81, D42-85 : offres payantes comptées en Go par mois (1 jeton = 10 Mo envoyés depuis
+// D42-97, 10 240 = 100 Go), contre le vrai serveur (SHH_PAIEMENT=1, accès offert Pro inscrit avec un nombre de
 // jetons choisi) : « Ce partage utilisera {x} Go sur vos {n} Go restants » dans les options ;
 // refus du serveur quand il n'en reste plus (« Il vous reste 0 Go ce mois-ci ; ce partage en
-// fait 0,1… ») ; jauge de la page Compte, lue sur l'appareil sans requête. Captures à 402 px.
+// fait 0,01… ») ; jauge de la page Compte, lue sur l'appareil sans requête. Captures à 402 px.
 // Feuille « Options » Pro (7 durées) : jamais plus large que l'écran, à 320 et 390 px.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -34,7 +34,7 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "a.bin", 50_000);
   let go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0,1 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
+  await expect(go).toHaveText("Ce partage utilisera 0,01 Go sur vos 0,01 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
   await expect(go).not.toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   expect(await axe(page)).toEqual([]);
@@ -48,20 +48,20 @@ test("Go restants : ligne des options, partage payé en Go, puis refus quand il 
   await page.goto(shh.origin + "/send");
   await addFile(page, "b.bin", 50_000);
   go = await ligneGo(page);
-  await expect(go).toHaveText("Ce partage utilisera 0,1 Go sur vos 0 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
+  await expect(go).toHaveText("Ce partage utilisera 0,01 Go sur vos 0 Go restants (estimés sur cet appareil ; l'offre peut servir ailleurs).");
   await expect(go).toHaveClass(/over/);
   await go.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}options-go-0-402.png` });
   await page.keyboard.press("Escape");
   await sendButton(page).click();
   const alerte = page.locator(".err-msg[role=alert]");
-  await expect(alerte).toHaveText(/^Il vous reste 0 Go ce mois-ci ; ce partage en fait 0,1\. Réessayez le \d{1,2} \S+ ou réduisez la taille\.$/u, { timeout: 60_000 });
+  await expect(alerte).toHaveText(/^Il vous reste 0 Go ce mois-ci ; ce partage en fait 0,01\. Réessayez le \d{1,2} \S+ ou réduisez la taille\.$/u, { timeout: 60_000 });
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}refus-go-402.png` });
 });
 
 test("page Compte : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », sans requête de l'état du pass ; capture", async ({ page, shh }) => {
-  await passOffert(page, shh, 3072);
+  await passOffert(page, shh, 30720); // 300 Go (jetons de 10 Mo, D42-97)
   await inscrireVite(page, shh.origin, true);
   const statut: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));
