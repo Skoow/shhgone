@@ -96,7 +96,7 @@ export const en = {
   "home.priv.account.t": "No identity asked for",
   "home.priv.account.p": "To send or open a link, you need no account, email address or phone number.",
   // With __COMPTES__ only (routes/home/Sections.svelte; account design §16).
-  "home.priv.account.p.comptes": "No account needed to share or join. Creating a room takes an account with no email or password: just a passkey.",
+  "home.priv.account.p.comptes": "No account needed to share or join. Creating a room takes an account, without email or password: just a passkey.",
   "home.priv.clean.t": "Files cleaned",
   "home.priv.clean.p": "If you want, in one tap, on your device, before encryption: location, device and capture date of photos and videos, author, company and dates of PDF, Office and LibreOffice documents, title, artist and software of audio, without re-encoding. Without that tap, the file leaves as is. If a file can't be cleaned, the screen tells you so.",
   "home.priv.room.t": "Ephemeral room",

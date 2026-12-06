@@ -78,7 +78,15 @@ describe("textes publics et compte par passkey", () => {
 
   test("sans __COMPTES__ (site public d'aujourd'hui) : aucune page ne décrit le compte", () => {
     for (const lang of ["fr", "en"] as const) {
-      const t = tout(lang, false);
+      // Les « empreintes » qui ne parlent pas du compte sont retirées avant la recherche : verrou de
+      // l'appareil (Face ID ou empreinte), empreinte en mémoire de l'adresse IP (TEXTES de la campagne
+      // du 6 décembre), empreinte du code de gestion d'un partage supprimé (causes de fin, PG-6) ;
+      // « pseudonymisée » (IPv4, 5 preuves fausses) n'est pas le pseudo du compte.
+      const t = tout(lang, false)
+        .replace(/Face ID ou empreinte|Face ID or fingerprint/gu, "")
+        .replace(/(qu'une|cette) empreinte|(only a|this) fingerprint/gu, "")
+        .replace(/une empreinte (à sens unique de son code|de son vérificateur) de gestion/gu, "")
+        .replace(/pseudonymisée/gu, "");
       expect(t).not.toMatch(lang === "fr" ? /créez un compte|empreinte|séquestr|banni|pseudo/iu : /create an account|fingerprint|banned|nickname/iu);
       for (const n of NOMS) expect(infoPage(n, lang, false).blocks.some((b) => b.id === "compte"), n).toBe(false);
     }
@@ -171,8 +179,10 @@ describe("textes publics et compte par passkey", () => {
     expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Partages » et « Salons »/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter » les efface de l'appareil/u);
     // Partages reçus (D42-75) : lien gardé dans le coffre, jamais le mot de passe, aucune requête de plus.
+    // Depuis la décision n° 20 (campagne du 6 décembre, PG-7), les partages envoyés gardent aussi leur lien :
+    // la phrase sur le mot de passe vaut pour tout partage, reçu ou envoyé.
     expect(texte("confidentialite", "fr", true)).toMatch(/pour les partages que vous avez reçus et ouverts en étant connecté, leur lien/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/celui d'un partage reçu vous est redemandé à chaque réouverture/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/celui d'un partage vous est redemandé à chaque ouverture/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/aucune requête ne relie votre compte à ce partage/u);
     expect(texte("confidentialite", "en", true)).toMatch(/for the shares you received and opened while signed in, their link/u);
     expect(texte("confidentialite", "fr", false)).not.toMatch(/reçus et ouverts en étant connecté/u);
@@ -213,7 +223,7 @@ describe("textes publics et compte par passkey", () => {
   test("accueil : la carte « Aucune identité demandée » ne parle du compte qu'avec __COMPTES__", () => {
     expect(fr["home.priv.account.p"]).not.toMatch(/room|empreinte|en clair/u);
     expect(fr["home.priv.account.p.comptes"]).toMatch(/Créer un salon demande un compte, sans e-mail ni mot de passe\u202f: une passkey suffit\./u);
-    expect(en["home.priv.account.p.comptes"]).toMatch(/Creating a room takes an account with no email or password: just a passkey\./u);
+    expect(en["home.priv.account.p.comptes"]).toMatch(/Creating a room takes an account, without email or password: just a passkey\./u); // jamais « no email » (règle plus haut), comme « sans e-mail » en français
   });
 });
 
@@ -243,7 +253,7 @@ describe("Confidentialité : section paiement", () => {
         /Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP/u,
         /jamais à vos partages/u,
         /preuve anonyme/u,
-        /sans pouvoir savoir de quel pass elle vient/u,
+        /sans pouvoir savoir de quel pass elles viennent/u, // pluriel : plusieurs preuves par partage (D42-97, TEXTES de la campagne)
         /jour de sa clé\. Un partage payant ne se cache donc que parmi les pass de la même offre qui ont pris des preuves ce jour-là ou la veille/u, // S19
         /au moment même du partage/u, // S16, résiduel
         /à une heure tirée au hasard/u, // S16, corrigé
@@ -285,7 +295,7 @@ describe("Confidentialité : section paiement", () => {
         /Never your name, your email address, your country, the amount or your IP address/u,
         /never to your shares/u,
         /anonymous proof/u,
-        /without being able to tell which pass it came from/u,
+        /without being able to tell which pass they came from/u, // plural: several proofs per share (D42-97)
         /day of its key\. A paid share therefore only hides among the passes of the same plan that took proofs that day or the day before/u,
         /at the very moment of the share/u,
         /at a randomly drawn time/u,
@@ -763,7 +773,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(fr["salon.report.open"]).toBe("Signaler ce salon");
     const f = bloc("signaler", "fr", "salon", false);
     expect(f).toMatch(/choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie/u);
-    expect(f).toMatch(/lien d'invitation du salon : nous pouvons fermer le salon\.$/u);
+    // « tout de suite » : alerte dès qu'un salon est signalé (signalements, 5 décembre, campagne d'essais).
+    expect(f).toMatch(/lien d'invitation du salon : nous pouvons fermer le salon tout de suite\.$/u);
     expect(bloc("signaler", "fr", "salon", true)).toMatch(/nous pouvons fermer le salon et bannir le compte qui l'a créé\./u);
     expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Report this room”, say what is happening, then “Leave and report”/u);
     expect(bloc("signaler", "en", "salon", true)).toMatch(/ban the account that created it/u);
