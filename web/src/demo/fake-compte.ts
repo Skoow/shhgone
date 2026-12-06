@@ -28,7 +28,7 @@ export type CompteDemo = {
   passkeys: PasskeyDemo[];
   creeLe: string;
 };
-type Etape = { sorte: "inscription" | "connexion" | "reauth" | "ajout"; h: string; fin: number; pseudo?: string };
+type Etape = { sorte: "inscription" | "connexion" | "reauth" | "reauth_salons" | "ajout"; h: string; fin: number; pseudo?: string };
 type Session = { h: string; sid: string; ajoutee: string; persistante: boolean; etiquette: string; auth: number; cred: string | null; parRecup: boolean };
 
 export type InstantaneCompte = {
@@ -239,13 +239,18 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
       case "GET ":
         // D42-94 : plus de paliers « neuf » ni « confirmé » ; limites gratuites (D42-87).
         return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 20, heures: 24 } /* compte.limitesGratuit (D42-102) */, salons_actifs: 0 };
-      case "POST reauth/begin":
-        return { etape: nouvelleEtape({ sorte: "reauth", h: c.h }), options: options(c.passkeys.map((p) => p.credId)) };
+      case "POST reauth/begin": {
+        // But (décision du propriétaire du 6 décembre) : « salons » ne rend pas la session récente.
+        if (b.but !== "compte" && b.but !== "salons") throw requete();
+        return { etape: nouvelleEtape({ sorte: b.but === "salons" ? "reauth_salons" : "reauth", h: c.h }), options: options(c.passkeys.map((p) => p.credId)) };
+      }
       case "POST reauth/finish": {
-        const e = etape(b.etape, "reauth");
+        if (b.but !== "compte" && b.but !== "salons") throw requete();
+        const e = etape(b.etape, b.but === "salons" ? "reauth_salons" : "reauth");
         const cr = credential(b.credential);
         const p = c.passkeys.find((x) => x.credId === cr.rawId);
         if (e.h !== c.h || !p) throw new HttpErr(403, "identifiants");
+        if (b.but === "salons") return { enveloppes: [] };
         s.auth = now();
         s.cred = p.credId;
         return { enveloppes: p.envs };

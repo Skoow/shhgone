@@ -48,8 +48,9 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
   ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A }, OUV],
   ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A }, RECUP],
-  ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/begin", {}, CEREMONIE],
-  ["reauthFin", (n) => A.reauthFin(n, JETON, S(32), CRED), "POST reauth/finish", { etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
+  ["reauthDebut", (n) => A.reauthDebut(n, JETON, "compte"), "POST reauth/begin", { but: "compte" }, CEREMONIE],
+  ["reauthDebut salons", (n) => A.reauthDebut(n, JETON, "salons"), "POST reauth/begin", { but: "salons" }, CEREMONIE],
+  ["reauthFin", (n) => A.reauthFin(n, JETON, "compte", S(32), CRED), "POST reauth/finish", { but: "compte", etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
   ["passkeys", (n) => A.passkeys(n, JETON), "GET passkeys", undefined, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: false, prf: true }] }],
   ["passkeysDebut", (n) => A.passkeysDebut(n, JETON), "POST passkeys/begin", {}, CEREMONIE],
   ["passkeysFin", (n) => A.passkeysFin(n, JETON, { etape: S(32), credential: CRED, env: B(60), etiquette: B(64) }), "POST passkeys/finish", { etape: S(32), credential: CRED_NET, env: S(60), etiquette: S(64) }, {}],

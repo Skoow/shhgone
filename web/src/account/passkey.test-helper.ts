@@ -144,7 +144,7 @@ type SessionFausse = { h: string; cred: string | null; recente: boolean; parRecu
 
 export function fauxServeur() {
   const comptes = new Map<string, CompteFaux>(); // b64u(h) → compte
-  const etapes = new Map<string, { sorte: "inscription" | "connexion" | "reauth" | "ajout"; h?: Bytes; pseudo?: string }>();
+  const etapes = new Map<string, { sorte: "inscription" | "connexion" | "reauth" | "reauth_salons" | "ajout"; h?: Bytes; pseudo?: string }>();
   const sessions = new Map<string, SessionFausse>();
   const pseudos = new Set<string>();
   const requetes: { method: string; path: string; headers: Record<string, string>; body: Obj; brut: string }[] = [];
@@ -258,19 +258,23 @@ export function fauxServeur() {
       }
       case "POST reauth/begin": {
         if (!c) return err(401, "session");
+        // But (décision du propriétaire du 6 décembre) : « salons » ne rend pas la session récente.
+        if (body.but !== "compte" && body.but !== "salons") return err(400, "bad_request");
         const e = b64u(rnd(32));
-        etapes.set(e, { sorte: "reauth", h: c.h });
+        etapes.set(e, { sorte: body.but === "salons" ? "reauth_salons" : "reauth", h: c.h });
         return ok({ etape: e, options: options(c.passkeys.map((p) => p.credId)) });
       }
       case "POST reauth/finish": {
         if (!c || !s) return err(401, "session");
+        if (body.but !== "compte" && body.but !== "salons") return err(400, "bad_request");
         const e = etapes.get(body.etape as string);
-        if (!e || e.sorte !== "reauth") return err(404, "not_found");
+        if (!e || e.sorte !== (body.but === "salons" ? "reauth_salons" : "reauth")) return err(404, "not_found");
         etapes.delete(body.etape as string);
         const cr = body.credential as Obj;
         if (!sansSortie(cr)) return err(400, "bad_request");
         const p = c.passkeys.find((x) => x.credId === cr.rawId);
         if (!p) return err(403, "identifiants");
+        if (body.but === "salons") return ok({ enveloppes: [] });
         s.recente = true;
         s.cred = p.credId;
         return ok({ enveloppes: p.envs });

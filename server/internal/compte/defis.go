@@ -38,6 +38,8 @@ const (
 	etapeConnexion
 	etapeReauth
 	etapeAjout
+	// etapeReauthSalons : réauthentification de but « salons » (ButSalons, passkeys.go).
+	etapeReauthSalons
 )
 
 // etape : une cérémonie en cours. h : compte (inscription : tiré au début ; reauth et ajout :

@@ -461,6 +461,23 @@ describe("confirmation de la liste de Salons", () => {
     await expect(C.confirmerSalons(sel)).rejects.toThrow("pas_prete");
   });
 
+  it("but « salons » : la confirmation n'ouvre pas les actions sensibles du compte (session non récente, passkey non liée)", async () => {
+    await inscription();
+    srv.vieillir();
+    await C.preparerConfirmationSalons();
+    expect(srv.requetes.at(-1)!.body).toEqual({ but: "salons" });
+    await C.confirmerSalons(new Uint8Array(32) as Bytes);
+    expect(srv.requetes.at(-1)!.body.but).toBe("salons");
+    expect([...srv.sessions.values()].every((x) => !x.recente)).toBe(true);
+    expect(await C.preparerAjout()).toBe("recent");
+    // La réauthentification du compte, elle, a le but « compte » et rend la session récente.
+    await C.preparerReauth();
+    expect(srv.requetes.at(-1)!.body).toEqual({ but: "compte" });
+    await C.confirmerParPasskey();
+    expect(srv.requetes.some((q) => q.path === "/api/account/reauth/finish" && q.body.but === "compte")).toBe(true);
+    expect(await C.preparerAjout()).toBe("pret");
+  });
+
   it("passkey sans PRF : l'assertion est vérifiée par le serveur, sortie nulle ; cérémonie annulée : refusée", async () => {
     brancher(new FauxAuthentificateur({ prf: "absent" }));
     await inscription();

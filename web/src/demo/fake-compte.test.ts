@@ -80,8 +80,8 @@ describe("faux serveur du compte (démo)", () => {
     await expect(A.passkeysEnveloppe(net, r.session, octets(60, 8))).rejects.toMatchObject({ code: "sans_passkey" });
     t += 6 * 60_000;
     await expect(A.passkeysEnveloppe(net, session, octets(60, 9))).rejects.toMatchObject({ code: "recent" });
-    const d = await A.reauthDebut(net, session);
-    expect(await A.reauthFin(net, session, d.etape, await cred(await pk.credentials.get({ publicKey: assertion(d.options) })))).toHaveLength(4);
+    const d = await A.reauthDebut(net, session, "compte");
+    expect(await A.reauthFin(net, session, "compte", d.etape, await cred(await pk.credentials.get({ publicKey: assertion(d.options) })))).toHaveLength(4);
   });
 
   it("passkeys : ajout (session récente, exclusion), renommage, retrait jamais de la dernière ; nouvelle clé", async () => {

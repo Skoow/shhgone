@@ -240,13 +240,20 @@ export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etique
 
 // --- Réauthentification, passkeys, clé de récupération (session) ------------------------------
 
-export async function reauthDebut(n: Net, session: string): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "reauth/begin", { session, body: {} }));
+/**
+ * But d'une réauthentification (décision du propriétaire du 6 décembre, campagne d'essais) :
+ * « compte » ouvre les actions sensibles (session récente 5 min, liée à la passkey) ; « salons »
+ * confirme seulement la personne (liste « Salons », salon rechargé), sans rien ouvrir du compte.
+ */
+export type ButReauth = "compte" | "salons";
+
+export async function reauthDebut(n: Net, session: string, but: ButReauth): Promise<Ceremonie> {
+  return ceremonie(await appel(n, "POST", "reauth/begin", { session, body: { but } }));
 }
 
-/** Session récente (5 min), liée à la passkey qui a signé ; rend ses enveloppes PRF. */
-export async function reauthFin(n: Net, session: string, etape: string, credential: Obj): Promise<Bytes[]> {
-  return enveloppes(await appel(n, "POST", "reauth/finish", { session, body: { etape, credential: cred(credential) } }), "enveloppes");
+/** But « compte » : session récente (5 min), liée à la passkey qui a signé ; rend ses enveloppes PRF. But « salons » : aucune. */
+export async function reauthFin(n: Net, session: string, but: ButReauth, etape: string, credential: Obj): Promise<Bytes[]> {
+  return enveloppes(await appel(n, "POST", "reauth/finish", { session, body: { but, etape, credential: cred(credential) } }), "enveloppes");
 }
 
 /** Une passkey du compte : mois d'ajout, libellé chiffré (ou aucun), synchronisable, avec enveloppe PRF. */

@@ -874,7 +874,7 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
 /** Charge la cérémonie de réauthentification avant le clic (écran qui en aura besoin). */
 export async function preparerReauth(): Promise<void> {
   const o = ouverteOuErreur();
-  const [c] = await Promise.all([garde(() => api.reauthDebut(deps.net, o.jeton)), ePrf()]);
+  const [c] = await Promise.all([garde(() => api.reauthDebut(deps.net, o.jeton, "compte")), ePrf()]);
   reauthPrete = { ...c, recue: deps.maintenant() };
 }
 
@@ -882,9 +882,9 @@ export async function preparerReauth(): Promise<void> {
 async function reauthLien(o: Ouverte): Promise<Lien> {
   let c = reauthPrete;
   reauthPrete = null;
-  if (!fraiche(c)) c = { ...(await garde(() => api.reauthDebut(deps.net, o.jeton))), recue: deps.maintenant() };
+  if (!fraiche(c)) c = { ...(await garde(() => api.reauthDebut(deps.net, o.jeton, "compte"))), recue: deps.maintenant() };
   const a = await obtenir(optionsAssertion(c.options, await ePrf()));
-  const envs = await garde(() => api.reauthFin(deps.net, o.jeton, c.etape, a.credential));
+  const envs = await garde(() => api.reauthFin(deps.net, o.jeton, "compte", c.etape, a.credential));
   if (ouverte === o) o.credId = a.credId;
   return { credId: a.credId, prf: a.prf, enveloppes: envs };
 }
@@ -909,15 +909,17 @@ export async function confirmerParPasskey(): Promise<void> {
 // Code d'accès retiré, confirmation par passkey sur Salons (conception du compte §5.7) : la
 // cérémonie de réauthentification existante (reauth/begin chargée AVANT le geste, reauth/finish
 // après), avec les passkeys du compte, mais l'entrée PRF est le sel propre à la liste
-// (storage/salons-cle.ts), jamais E_prf : la sortie rendue ne peut rien ouvrir du compte. Le serveur
-// vérifie l'assertion (la session devient récente 5 min et liée à cette passkey, comme pour
-// « Confirmer avec une passkey ») ; il ne reçoit ni ne garde rien de plus (ni sel, ni sortie PRF).
+// (storage/salons-cle.ts), jamais E_prf : la sortie rendue ne peut rien ouvrir du compte. But
+// « salons » (décision du propriétaire du 6 décembre, campagne d'essais) : le serveur vérifie
+// l'assertion, mais la session ne devient PAS récente et n'est pas liée à cette passkey (seul le
+// but « compte » ouvre les actions sensibles) ; il ne reçoit ni ne garde rien de plus (ni sel, ni
+// sortie PRF). Sert aussi à un salon rechargé avant la confirmation (salon/salon.svelte.ts).
 
 
 /** Charge la cérémonie avant le geste (carte « Confirmez que c'est vous » affichée). */
 export async function preparerConfirmationSalons(): Promise<void> {
   const o = ouverteOuErreur();
-  const c = await garde(() => api.reauthDebut(deps.net, o.jeton));
+  const c = await garde(() => api.reauthDebut(deps.net, o.jeton, "salons"));
   if (ouverte === o) salonsPrete = { ...c, recue: deps.maintenant() };
 }
 
@@ -937,12 +939,13 @@ export async function confirmerSalons(sel: Uint8Array): Promise<{ credId: Bytes;
   if (!fraiche(c)) throw new Error("pas_prete");
   const a = await obtenir(optionsAssertion(c.options, sel));
   try {
-    await garde(() => api.reauthFin(deps.net, o.jeton, c.etape, a.credential));
+    await garde(() => api.reauthFin(deps.net, o.jeton, "salons", c.etape, a.credential));
   } catch (e) {
     a.prf?.fill(0);
     throw e;
   }
-  if (ouverte === o) o.credId = a.credId;
+  // But « salons » : le serveur ne lie pas la session à cette passkey ; o.credId reste celui de
+  // la dernière assertion de but « compte » (ou de la connexion), comme côté serveur.
   return { credId: a.credId, prf: a.prf };
 }
 

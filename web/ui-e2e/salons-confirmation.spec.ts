@@ -102,6 +102,8 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   const finish = requetes.filter((r) => r.includes("/api/account/reauth/finish"));
   expect(finish).toHaveLength(1);
   expect(requetes[0]).toContain("/api/account/reauth/finish");
+  // But « salons » : la confirmation n'ouvre pas les actions sensibles du compte (6 décembre).
+  expect(finish[0]).toContain('"but":"salons"');
   for (const r of requetes) expect(r).not.toMatch(/"results"|hmacGetSecret/);
   await page.screenshot({ path: `${CAPTURES}/salons-confirmer-2-liste-390.png` });
 

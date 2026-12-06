@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -45,10 +46,16 @@ func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webau
 	return w.Code, w.Body.String(), a, p
 }
 
-// reauth : reauth/debut puis reauth/fin avec la passkey p de a.
+// reauth : reauth/debut puis reauth/fin (but « compte ») avec la passkey p de a.
 func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: []byte(`{}`)})
+	return e.reauthBut(t, s, "compte", "compte", a, p)
+}
+
+// reauthBut : reauth/debut avec le but debut, puis reauth/fin avec le but fin.
+func (e envCompte) reauthBut(t *testing.T, s, debut, fin string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
+	t.Helper()
+	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: mustJSON(map[string]any{"but": debut})})
 	expect(t, w, 200, "")
 	etape, opts := etapeOptions(t, w.Body.Bytes())
 	cred, err := a.Obtenir(opts, origineCompte, p)
@@ -56,8 +63,52 @@ func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificate
 		t.Fatal(err)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/reauth/finish", hdr: sess(s),
-		body: mustJSON(map[string]any{"etape": etape, "credential": json.RawMessage(cred)})})
+		body: mustJSON(map[string]any{"but": fin, "etape": etape, "credential": json.RawMessage(cred)})})
 	return w.Code, w.Body.String()
+}
+
+// But de la réauthentification (décision du propriétaire du 6 décembre, campagne d'essais) :
+// une confirmation de « Salons » (but « salons ») ne rend pas la session récente, ne la lie pas
+// à la passkey et ne rend aucune enveloppe ; seul le but « compte » ouvre les actions sensibles.
+// But absent ou inconnu : 400 ; but de la fin autre que celui du début : 404, l'étape reste.
+func TestReauthBut(t *testing.T) {
+	e := newEnvCompte(t)
+	in := e.inscrire(t, "203.0.113.122:1", "lou")
+	S := in.session
+	e.clk.Add(6 * time.Minute)
+	renouveler := func() *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/recovery/renew", hdr: sess(S), body: mustJSON(map[string]any{
+			"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))})})
+	}
+	expect(t, renouveler(), 403, `{"error":"recent"}`)
+	for _, b := range []string{`{}`, `{"but":""}`, `{"but":"tout"}`, `{"but":"Compte"}`} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: []byte(b)}), 400, "")
+	}
+	// But « salons » : assertion juste, aucune enveloppe, session toujours non récente.
+	if code, body := e.reauthBut(t, S, "salons", "salons", in.auth, in.pk); code != 200 || body != `{"enveloppes":[]}` {
+		t.Fatal("salons :", code, body)
+	}
+	expect(t, renouveler(), 403, `{"error":"recent"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/envelope", hdr: sess(S),
+		body: mustJSON(map[string]any{"env": enc.EncodeToString(rnd(60))})}), 403, `{"error":"recent"}`)
+	// Passkey d'un autre compte : refusée aussi pour « salons ».
+	autre := e.inscrire(t, "203.0.113.123:1", "luc")
+	if code, body := e.reauthBut(t, S, "salons", "salons", autre.auth, autre.pk); code != 403 || body != `{"error":"identifiants"}` {
+		t.Fatal("salons, autre compte :", code, body)
+	}
+	// Étape « salons » finie comme « compte » (ou l'inverse) : 404, rien n'est ouvert.
+	if code, body := e.reauthBut(t, S, "salons", "compte", in.auth, in.pk); code != 404 || body != `{"error":"not_found"}` {
+		t.Fatal("salons → compte :", code, body)
+	}
+	if code, body := e.reauthBut(t, S, "compte", "salons", in.auth, in.pk); code != 404 || body != `{"error":"not_found"}` {
+		t.Fatal("compte → salons :", code, body)
+	}
+	expect(t, renouveler(), 403, `{"error":"recent"}`)
+	// But « compte » : la session devient récente.
+	if code, body := e.reauth(t, S, in.auth, in.pk); code != 200 {
+		t.Fatal("compte :", code, body)
+	}
+	expect(t, renouveler(), 200, `{}`)
 }
 
 // Ajout, liste, nommage, enveloppe, retrait ; session non récente refusée partout où elle est
