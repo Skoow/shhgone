@@ -112,7 +112,8 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   await liste.goto(shh.origin + "/rooms");
   await expect(liste.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
   await expect(liste.locator("[data-share-card]")).toHaveCount(0);
-  expect(await liste.locator("[href*='#']").count()).toBe(0);
+  // Aucun lien à fragment, hormis « Aller au contenu » (#contenu, ancre de la page, AppShell).
+  expect(await liste.locator("[href*='#']:not([href='#contenu'])").count()).toBe(0);
   const gestion = await liste.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((ok, ko) => {
       const r = indexedDB.open("shhdrop-partages", 1);
@@ -186,26 +187,27 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // (point 19, 4 décembre) ; jamais plus que 24 h.
     await expect(pageB.locator("[data-points-essentiels] li")).toHaveCount(3);
     await expect(pageB.locator("[data-points-essentiels]")).not.toContainText(/dans 24\s*h\s*0[1-9]/u);
-    await expect(pageB.locator("[data-points-essentiels]")).toContainText(/Tout s'efface à \d{1,2}\s*h\s*\d\d au plus tard/u);
+    await expect(pageB.locator("[data-points-essentiels]")).toContainText(/Tout s'efface (?:demain )?à \d{1,2}\s*h\s*\d\d au plus tard/u); // « demain à … » si la fin tombe le lendemain (SALON-ACCES-23)
     await expect(pageB.locator("a[data-comment]")).toHaveCount(0);
     await captureB("salon-explication");
     expect(await axe(pageB)).toEqual([]);
-    await champ(pageB, "Pseudonyme pour ce salon").fill(pseudoA);
-    // Unicité : la place n'est prise qu'au clic « Entrer » (décision n° 6 du 6 décembre) ; les
-    // pseudonymes des présents ne sont connus qu'ensuite : le refus vient après le clic.
-    await bouton(pageB, "Entrer dans le salon").click();
-    await expect(pageB.getByText("Déjà pris dans ce salon.")).toBeVisible({ timeout: 30_000 });
-    await expect(fil(pageB)).toHaveCount(0);
-    // Tests croisés de la casse et des sosies : même refus.
-    for (const v of [pseudoA.toUpperCase(), pseudoA.toLowerCase(), pseudoA.replace("L", "I")]) {
+    // Le pseudo de la créatrice est celui de son compte : refusé avant même de prendre une place
+    // (vérifié par le serveur, sans salon), casse et sosies compris. L'unicité dans le salon
+    // (« Déjà pris dans ce salon. ») ne se voit plus qu'après le clic « Entrer » (la place n'est
+    // prise qu'alors, décision n° 6 du 6 décembre) : éprouvée plus bas avec le pseudo d'un invité.
+    for (const v of [pseudoA, pseudoA.toUpperCase(), pseudoA.toLowerCase(), pseudoA.replace("L", "I")]) {
       await champ(pageB, "Pseudonyme pour ce salon").fill(v);
-      await expect(pageB.getByText("Déjà pris dans ce salon.")).toBeVisible();
+      await bouton(pageB, "Entrer dans le salon").click();
+      await expect(pageB.getByText("Ce pseudo est déjà pris sur Shhgone. Choisissez-en un autre.")).toBeVisible({ timeout: 30_000 });
+      await expect(fil(pageB)).toHaveCount(0);
     }
-    // Invité : ni un mot réservé (ADMlN = admin), ni le pseudo d'un compte (vérifié par le
-    // serveur, sans salon) ; même message, qui ne dit pas lequel.
+    // Invité : pas un mot réservé (ADMlN = admin, sosie compris) : refusé sur l'appareil (liste
+    // publique du moteur), message propre depuis la campagne d'essais du 6 décembre.
     await champ(pageB, "Pseudonyme pour ce salon").fill("ADMlN");
     await bouton(pageB, "Entrer dans le salon").click();
-    await expect(pageB.getByText("Ce pseudo est déjà pris sur Shhgone. Choisissez-en un autre.")).toBeVisible();
+    await expect(pageB.getByText("Ce pseudonyme est réservé.")).toBeVisible();
+    // Accents permis (décision n° 27) : l'aide le dit.
+    await expect(pageB.getByText("2\u202fà 24\u202flettres (accents permis), chiffres, - ou _. Vu seulement par les membres du salon.")).toBeVisible();
     await champ(pageB, "Pseudonyme pour ce salon").fill(pseudoB);
     await bouton(pageB, "Entrer dans le salon").click();
     await expect(fil(pageB)).toBeVisible();
@@ -226,7 +228,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await envoyer(pageB, t2);
     const chezA = bulle(page, `Réponse de B ${r}`);
     await expect(chezA).toBeVisible({ timeout: 30_000 });
-    await expect(chezA.locator("blockquote")).toContainText(t1);
+    await expect(chezA.locator(".cite")).toContainText(t1); // bouton « Voir le message cité » (ou citation simple)
     // Lien https cliquable, sans aperçu, sans référent.
     const a = chezA.getByRole("link", { name: "https://exemple.org/page" });
     await expect(a).toHaveAttribute("rel", "noopener noreferrer");
@@ -288,7 +290,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // campagne d'essais, n° 26) : la voir dans le fil ne suffit plus.
     await expect(fil(page).locator("li").filter({ hasText: nomDoc }).locator(".accuses")).toHaveText("Téléchargé", { timeout: 30_000 });
     const accusePhoto = fil(page).locator("li").filter({ hasText: `photo-${r}.jpg` }).locator(".accuses");
-    await expect(accusePhoto).not.toHaveText("Ouvert");
+    await expect(accusePhoto.filter({ hasText: "Ouvert" })).toHaveCount(0); // aucun accusé tant que la photo n'est pas ouverte
     await fil(pageB).getByRole("button", { name: `Ouvrir photo-${r}.jpg dans la visionneuse` }).click();
     const vis = pageB.locator("[data-visionneuse]");
     await expect(vis).toBeVisible();
@@ -431,9 +433,9 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     if (!(await exclureB.isVisible())) await option(page, "Paramètres du salon");
     await exclureB.click();
     await page.getByRole("button", { name: "Exclure", exact: true }).last().click(); // confirmation
-    await expect(titre(pageB, "Fin du salon")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageB, "Retiré du salon")).toBeVisible({ timeout: 30_000 }); // titre propre à l'exclusion (CONV-19)
     await expect(pageB.getByText("Vous avez été exclu de ce salon.")).toBeVisible();
-    await expect(page.getByText(`${pseudoB} a été exclu.`, { exact: false })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`${pseudoB} ne fait plus partie du salon. La nouvelle invitation est dans les réglages`, { exact: false })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("heading", { name: "Nouvelle invitation" })).toBeVisible();
     const invit = page.locator("section").filter({ has: page.getByRole("heading", { name: "Nouvelle invitation" }) });
     const lien2 = (await invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -475,6 +477,14 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await champ(pageE, "Mot de passe du salon").fill(mdp2);
     await bouton(pageE, "Continuer").or(bouton(pageE, "Plus tard")).click();
     await expect(titre(pageE, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
+    // Unicité dans le salon (pseudo d'un invité présent, pas d'un compte) : refus après le clic
+    // « Entrer » (décision n° 6), casse et sosie compris ; rien n'est annoncé.
+    for (const v of [pseudoC, pseudoC.toUpperCase(), pseudoC.replace("I", "l")]) {
+      await champ(pageE, "Pseudonyme pour ce salon").fill(v);
+      await bouton(pageE, "Entrer dans le salon").click();
+      await expect(pageE.getByText("Déjà pris dans ce salon.")).toBeVisible({ timeout: 30_000 });
+      await expect(fil(pageE)).toHaveCount(0);
+    }
     await champ(pageE, "Pseudonyme pour ce salon").fill(pseudoE);
     await bouton(pageE, "Entrer dans le salon").click();
     await expect(fil(pageE)).toBeVisible();

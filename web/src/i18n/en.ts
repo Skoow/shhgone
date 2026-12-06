@@ -1563,7 +1563,7 @@ export const en = {
   "salon.intro.l3": "A screenshot is still possible.",
   "salon.intro.pseudo.compte": "You enter as",
   "salon.intro.pseudo": "Nickname for this room",
-  "salon.intro.pseudo.hint": "2\u00a0to 24\u00a0letters without accents, digits, - or _. Seen only by the room's members.",
+  "salon.intro.pseudo.hint": "2\u00a0to 24\u00a0letters (accents allowed), digits, - or _. Seen only by the room's members.",
   "salon.intro.enter": "Enter the room",
   "salon.intro.wait": "Waiting for an online participant to let you in…",
   "salon.pseudo.err.longueur": "2 to 24 characters.",

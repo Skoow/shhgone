@@ -1575,7 +1575,7 @@ export const fr = {
   "salon.intro.l3": "Une capture d'écran reste possible.",
   "salon.intro.pseudo.compte": "Vous entrez sous le nom",
   "salon.intro.pseudo": "Pseudonyme pour ce salon",
-  "salon.intro.pseudo.hint": "2\u202fà 24\u202flettres sans accent, chiffres, - ou _. Vu seulement par les membres du salon.",
+  "salon.intro.pseudo.hint": "2\u202fà 24\u202flettres (accents permis), chiffres, - ou _. Vu seulement par les membres du salon.",
   "salon.intro.enter": "Entrer dans le salon",
   "salon.intro.wait": "En attente d'un participant en ligne pour vous faire entrer…",
   "salon.pseudo.err.longueur": "2\u202fà 24 caractères.",
