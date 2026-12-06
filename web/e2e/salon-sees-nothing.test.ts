@@ -160,7 +160,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     expect(m.deSiege).toBe(siege);
     expect(m.enveloppe).toEqual(e);
   }
-  /** Pièce envoyée par `x` (vocal : attend que la réserve du siège suffise, 429 sinon). */
+  /** Pièce envoyée par `x` (vocal ou fichier). */
   async function piece(x: ClientSalon, label: string, contenu: string, vocal: boolean): Promise<{ r: Uint8Array; id: Uint8Array }> {
     const r = alea(32);
     graines.push(r);

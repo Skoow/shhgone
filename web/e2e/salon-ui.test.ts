@@ -137,19 +137,16 @@ describe("salon : client de production, vrai serveur", () => {
     expect(p.nom).toBe("rapport.pdf");
     const lu = new Uint8Array(await (await lirePiece(net, b!.c.jeton, p)).arrayBuffer());
     expect(lu).toEqual(contenu);
-    // Vocal : le plus petit vocal non vide prend le palier 16 (1 048 880 o) ; la réserve de départ
-    // d'un participant (cinq paliers 16, décision du 5 décembre) en fait passer cinq d'affilée.
+    // Vocal : le plus petit vocal non vide prend le palier 16 (1 048 880 o). Vocaux sans limite
+    // (décision du propriétaire du 6 décembre) : douze d'affilée passent, aucun n'est refusé.
     const voix = new Uint8Array(4000).fill(7);
     const rv = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true });
     expect(rv.palier).toBe(16);
     expect(new Uint8Array(await (await lirePiece(net, b!.c.jeton, rv)).arrayBuffer())).toEqual(voix);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 11; i++) {
       const r = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true });
       expect(r.palier).toBe(16);
     }
-    // Le sixième, aussitôt : la réserve est vide, 429 avec le délai (au rythme d'une voix).
-    const e = await envoyerPiece(net, a!.c.jeton, new Blob([voix]), { nom: "vocal.webm", mime: "audio/webm", vocal: true }).catch((x) => x);
-    expect(e).toMatchObject({ status: 429, code: "limit" });
   });
 
   it("reconnexion : rattrapage avec `depuis`, ni perte ni doublon", async () => {
