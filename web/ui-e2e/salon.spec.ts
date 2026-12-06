@@ -75,6 +75,21 @@ async function envoyer(page: Page, texte: string): Promise<void> {
 /** Bulle d'un message par son texte (élément de liste du fil). */
 const bulle = (page: Page, texte: string) => fil(page).locator("li").filter({ has: page.locator("p.texte", { hasText: texte }) });
 
+/**
+ * Autre personne : autre navigateur ET autre connexion. Sur la boucle locale, le serveur croit
+ * X-Shh-Client-IP comme s'il venait de Caddy (comme salons-rejoints.spec.ts, endoflife.spec.ts).
+ * Sans cela, la créatrice et les quatre autres navigateurs partagent la limite de 60 requêtes par
+ * minute d'une seule connexion (limits.AllowRequest, fenêtre fixe alignée sur la minute) : la
+ * minute la plus chargée du test en compte 55 à 66 (mesuré), et une requête de plus reçoit 429
+ * (« Trop d'essais depuis cette connexion ») ; GET /api/rooms/manage (lien de gestion seul) ou
+ * « Détruire le salon » échouaient alors selon l'alignement de la minute, surtout avec 2 workers.
+ */
+async function autrePersonne(browser: Browser, use: object, ip: string): Promise<BrowserContext> {
+  const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  await ctx.setExtraHTTPHeaders({ "X-Shh-Client-IP": ip });
+  return ctx;
+}
+
 test("deux navigateurs : création avec un compte, invitation, messages chiffrés, et le serveur ne voit rien", async ({ page, shh, browser, browserName }, info) => {
   const r = randomBytes(4).toString("hex");
   const pseudoA = `Lea${r.slice(0, 4)}`;
@@ -150,7 +165,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 
   // --- Invité : autre navigateur, lien, mot de passe, explication, pseudonyme ------------------------
-  const ctxB: BrowserContext = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const ctxB: BrowserContext = await autrePersonne(browser as Browser, info.project.use, "198.51.100.41");
   const pageB = await ctxB.newPage();
   const erreursB: string[] = [];
   pageB.on("pageerror", (e) => erreursB.push(e.message));
@@ -453,7 +468,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // L'exclu, avec l'ancien lien et l'ancien mot de passe : plus rien.
     await pageB.goto(lien);
     await expect(titre(pageB, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
-    ctxC = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+    ctxC = await autrePersonne(browser as Browser, info.project.use, "198.51.100.42");
     const pageC = await ctxC.newPage();
     const pseudoC = `Ines${r.slice(0, 3)}`;
     await pageC.goto(lien2);
@@ -474,7 +489,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // --- Exigence C-3 32 : la créatrice revient sans son lien de gestion (autre navigateur : ni
     // preuve), entre comme simple membre, colle son lien de gestion DANS la
     // conversation : rien n'est envoyé, elle retrouve ses droits ; l'ancienne page est délogée.
-    ctxE = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+    ctxE = await autrePersonne(browser as Browser, info.project.use, "198.51.100.43");
     const pageE = await ctxE.newPage();
     const pseudoE = `Lea${r.slice(4, 8)}x`;
     await pageE.goto(lien2);
@@ -555,7 +570,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     expect(scanDir(dir, reperes)).toEqual([]);
     // Lien de gestion ouvert SEUL (32), dans un autre navigateur : il ne fait entrer
     // personne, dit l'état du salon, propose de le détruire (confirmation annulée ici).
-    const ctxD: BrowserContext = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+    const ctxD: BrowserContext = await autrePersonne(browser as Browser, info.project.use, "198.51.100.44");
     try {
       const pageD = await ctxD.newPage();
       await pageD.goto(gestion);
