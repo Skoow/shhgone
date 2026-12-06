@@ -160,7 +160,18 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     const ordre = await bulle(page, t1).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()));
     expect(ordre).toEqual(["time", "coche"]);
     // Lu : deux coches bleues (envoyé : une grise, reçu : deux grises).
-    expect(await bulle(page, t1).locator(".coche.vu").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(108, 182, 255)");
+    // Bleu « lu » du thème en cours (--lu : #6CB6FF en sombre, #1D63B8 en clair ; thème de
+    // l'appareil par défaut depuis le 4 décembre).
+    const bleu = await bulle(page, t1).locator(".coche.vu").evaluate((e) => {
+      const sonde = document.createElement("span");
+      sonde.style.color = "var(--lu)";
+      e.append(sonde);
+      const attendu = getComputedStyle(sonde).color;
+      sonde.remove();
+      return { vu: getComputedStyle(e).color, attendu };
+    });
+    expect(["rgb(108, 182, 255)", "rgb(29, 99, 184)"]).toContain(bleu.vu);
+    expect(bleu.vu).toBe(bleu.attendu);
     // Présence : la photo de B (déchiffrée, adresse blob:) et sa pastille verte, chez A ; « en ligne » en texte.
     const presB = page.locator("[data-presents] li").filter({ hasText: pseudoB });
     await expect(presB.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 30_000 });
@@ -174,14 +185,10 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await zone(pageB).getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(bulle(page, t2b).locator(".modifie")).toHaveText("modifié", { timeout: 30_000 });
     expect(await bulle(page, t2b).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()))).toEqual(["modifie", "time"]);
-    // Décompte de l'effacement (règle par défaut : 5 min après lecture) : en haut de la bulle.
-    await expect(bulle(page, t2b).locator("[data-decompte]")).toBeVisible({ timeout: 30_000 });
-    await expect(bulle(page, t2b).locator("[data-decompte]")).toContainText(/\d (min|s)/);
-    await expect(bulle(page, t2b).locator(".haut-bulle [data-decompte]")).toHaveCSS("font-style", "italic");
-    // Le décompte est au-dessus de l'heure.
-    const yDc = (await bulle(page, t2b).locator("[data-decompte]").boundingBox())!.y;
-    const yH = (await bulle(page, t2b).locator(".meta time").boundingBox())!.y;
-    expect(yDc).toBeLessThan(yH);
+    // Décompte de l'effacement (règle par défaut : 5 min après lecture) : petit sablier dans la
+    // ligne du bas, avant l'heure (cartes de message du 6 décembre ; plus « en haut de la bulle »).
+    await expect(bulle(page, t2b).locator(".meta [data-decompte]")).toBeVisible({ timeout: 30_000 });
+    await expect(bulle(page, t2b).locator("[data-decompte]")).toContainText(/\d\s(min|s)/u);
     const t3 = `Je garde une place près de l'allée ${r}`;
     await envoyer(page, t3);
     await expect(bulle(pageB, t3)).toBeVisible({ timeout: 30_000 });
