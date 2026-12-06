@@ -1685,3 +1685,7 @@ Modifie D42-79, D42-88 (« aucun texte explicatif ») et D42-91.
 - **Échap** ferme toute confirmation en ligne (`ui/InlineConfirm.svelte`) et rend le focus à son bouton (TRANS-5).
 - **Passkey locale de Face ID** nommée « Code d'accès Shhgone (cet appareil) » / « Shhgone access code (this device) » au lieu de « Salons » (TRANS-7 ; seules les passkeys créées après le changement).
 - **Une phrase sous l'interrupteur** (COMPTE-17) : ce que demande le code, quand il revient, et que faire s'il est oublié.
+
+## 30. Barre de saisie du salon (demande du propriétaire du 6 décembre)
+
+Détail dans la spécification du salon (`2026-11-11-salon-v3-design.md` §20). En bref : « + » (feuille du bas au téléphone, menu à l'ordinateur : « Document », « Photos et vidéos »), champ arrondi avec les émojis dedans, appareil photo au téléphone seulement (caché pendant la frappe), micro tout à droite, remplacé par « Envoyer » dès qu'il y a du texte ; en-tête : appel vidéo puis appel vocal avant le « ⋮ ». Cibles de 44 px au téléphone, menu au clavier (flèches, Échap) à l'ordinateur. La vitrine `/room/new` suit la même disposition. Pas de « Position » (retirée par le propriétaire le même jour).
