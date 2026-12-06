@@ -61,7 +61,9 @@ testSalon.describe("salon", () => {
     const lien = `${shh.origin}/room#c${randomBytes(32).toString("base64url")}`;
     // Inconnu (vrai serveur) : aucun motif.
     await page.goto(lien);
-    await expect(page.getByText("Cette conversation est terminée ou n'existe plus")).toBeVisible({ timeout: 30_000 });
+    // Texte de la campagne d'essais du 6 décembre (SALON-ACCES-1, CONV-19) : « Salon introuvable ».
+    await expect(page.getByRole("heading", { level: 1, name: "Salon introuvable", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("salon terminé, ou invitation changée.")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(FR);
 
     await page.route("**/api/rooms/meta", (route) =>
