@@ -31,7 +31,12 @@ test.use({
   permissions: ["microphone"],
 });
 test.setTimeout(300_000);
-test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile, "salon-micro.spec.ts : Chromium ordinateur (les téléphones ouvrent leur propre contexte)");
+// Deux gardes : `browserName` (option du worker) est lu avant toute création de contexte ;
+// `isMobile` (option du test) fait d'abord monter les fixtures automatiques du test (contexte),
+// donc le navigateur : sous WebKit, celui-ci serait lancé avec le chemin et les options de
+// Chromium ci-dessus et échouerait avant même le saut.
+test.skip(({ browserName }) => browserName !== "chromium", "salon-micro.spec.ts : Chromium seulement (passkey, faux micro)");
+test.skip(({ isMobile }) => isMobile, "salon-micro.spec.ts : Chromium ordinateur (les téléphones ouvrent leur propre contexte)");
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
