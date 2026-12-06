@@ -420,7 +420,7 @@ type CreerReq struct {
 // Valide : valeurs de la spécification (durée, membres, Argon2id, longueurs, vérificateurs
 // distincts et non vides). Vérifiée par la couche HTTP avant l'anti-robot et le quota.
 func (r CreerReq) Valide() bool {
-	return (r.TTLHours == 1 || r.TTLHours == 6 || r.TTLHours == 12 || r.TTLHours == 24) &&
+	return dureeSalonValide(r.TTLHours) &&
 		r.MaxMembers >= 2 && r.MaxMembers <= nbSieges && r.KdfOps == kdfOps && r.KdfMem == kdfMem &&
 		len(r.Salt) == 16 && len(r.AccessV) == 32 && len(r.ManageV) == 32 && len(r.ProofV) == 32 &&
 		share.NotEmptyHash(r.AccessV, r.ManageV, r.ProofV) && string(r.AccessV) != string(r.ManageV) &&

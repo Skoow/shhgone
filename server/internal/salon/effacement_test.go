@@ -1112,3 +1112,54 @@ func TestReprisePuisReconnexionDepuisZero(t *testing.T) {
 		finir(t, l)
 	})
 }
+
+// Décision du propriétaire du 6 décembre (confidentialité du salon) : le serveur ne garde
+// jamais un message plus de VieMessageMax (24 h) après sa réception, lu ou non. Aucune durée de
+// salon acceptée, à la création comme au renouvellement, ne dépasse VieMessageMax.
+func TestVieMessageMaxDurees(t *testing.T) {
+	if VieMessageMax != 24*time.Hour {
+		t.Fatal("VieMessageMax :", VieMessageMax)
+	}
+	c := nouvellesCles()
+	var max time.Duration
+	for h := -1; h <= 24*31; h++ {
+		r := reqValide(c)
+		r.TTLHours = h
+		d := time.Duration(h) * time.Hour
+		if r.Valide() {
+			max = d
+			if d > VieMessageMax {
+				t.Fatal("création acceptée au-delà de VieMessageMax :", h)
+			}
+		}
+		if (ReglagesReq{Heures: h}).Valide() && d > VieMessageMax {
+			t.Fatal("renouvellement accepté au-delà de VieMessageMax :", h)
+		}
+	}
+	if max != VieMessageMax {
+		t.Fatal("plus longue durée acceptée :", max)
+	}
+}
+
+// Un message de fichier (pièce liée) et un message des règles 1 à 3 qu'un absent n'a jamais lu,
+// reçus à la création du salon : VieMessageMax plus tard, plus rien sur le disque (conversation,
+// pièce, ligne), lu ou non. Le renouvellement efface aussi tout ce qui le précède
+// (TestRenouvelerEfface).
+func TestMessageJamaisGardePlusDeVieMessageMax(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := nouveauBanc(t, 200)
+		c := b.creer(t, 4)
+		e0, g := b.entrerMembre(t, c, true)
+		ea, _ := b.entrerMembre(t, c, false) // absent : ne lit jamais
+		s := g.salon
+		piece := b.pretePiece(t, g, 1, false)
+		fichier := b.lier(t, g, 0, piece)
+		texte := b.recevoir(t, g, trameD(dCinqMinutes, 1))
+		if e, _ := entreeDe(s, texte); e.attendus == 0 || !servie(t, s, fichier) {
+			t.Fatal("messages non rangés ou déjà lus")
+		}
+		b.h.avancer(VieMessageMax)
+		b.m.Tick()
+		b.toutEfface(t, s, []string{piece}, e0.Jeton, ea.Jeton)
+	})
+}

@@ -60,11 +60,7 @@ func (r ReglagesReq) Valide() bool {
 	if r.Places != 0 && (r.Places < 2 || r.Places > SalonPlacesMax) {
 		return false
 	}
-	switch r.Heures {
-	case 0, 1, 6, 12, 24:
-		return true
-	}
-	return false
+	return r.Heures == 0 || dureeSalonValide(r.Heures) // au plus VieMessageMax (effacement.go)
 }
 
 // Reglages : réponse (max_members, expires_in_s, depuis = rang de départ du dernier

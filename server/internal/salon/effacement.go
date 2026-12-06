@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"slices"
 	"sort"
+	"time"
 )
 
 // Effacement des trames par lectures puis délai (v3 §5 ; règle « vu par tous + délai ») :
@@ -20,6 +21,32 @@ import (
 //     depuis heure_ms (chiffrée, illisible).
 // Le tas a au plus une échéance par entrée de l'index (posée une fois, au passage à zéro des
 // attendus) ; la fin et le renouvellement du salon le vident.
+
+// Vie maximale d'un message (décision du propriétaire du 6 décembre, confidentialité du salon) :
+// le serveur ne garde jamais un message, ni sa pièce, plus de VieMessageMax après sa réception,
+// lu ou non. Tenu par la durée du salon, sans balayage de plus : un salon vit au plus
+// DureeSalonMaxHeures depuis sa création ou son dernier renouvellement (CreerReq.Valide,
+// ReglagesReq.Valide : 1, 6, 12 ou 24 h, au quart d'heure inférieur, plancher15) ; à sa fin tout
+// s'efface (fin.go : conversation, pièces, état rangé), et un renouvellement efface toute la
+// conversation (reglages.go). Une trame reçue à l'instant t ≥ création (ou renouvellement) est
+// donc effacée au plus tard à t + VieMessageMax. La garde de compilation ci-dessous refuse toute
+// durée de salon plus longue : il faudrait alors un effacement propre aux messages (24 h après
+// leur réception, les trames de protocole gardées pour l'état MLS ; v3 §5).
+
+// VieMessageMax : durée au plus pendant laquelle le serveur garde un message du salon et sa
+// pièce, comptée depuis leur réception (décision du propriétaire du 6 décembre).
+const VieMessageMax = 24 * time.Hour
+
+// DureeSalonMaxHeures : plus longue durée d'un salon, à la création comme au renouvellement
+// (D42-64 ; aucune offre ne la dépasse, compte.limites*).
+const DureeSalonMaxHeures = 24
+
+// dureeSalonValide : durée permise d'un salon, en heures (1, 6, 12 ou 24).
+func dureeSalonValide(h int) bool { return h == 1 || h == 6 || h == 12 || h == DureeSalonMaxHeures }
+
+// Garde de compilation : aucun salon ne vit plus que VieMessageMax (constante négative, refusée,
+// sinon).
+const _ = uint64(VieMessageMax/time.Hour - DureeSalonMaxHeures)
 
 // delais : délai en ms entre la dernière lecture attendue et l'effacement, par règle.
 var delais = [4]int64{UneMinute: 60_000, CinqMinutes: 300_000, UneHeure: 3_600_000}
