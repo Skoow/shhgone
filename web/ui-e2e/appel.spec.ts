@@ -207,8 +207,7 @@ async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { or
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  await bouton(page, "Entrer dans le salon").click();
-  await expect(page.locator("[data-pseudo-compte]")).toContainText(`Lea${r.slice(0, 4)}`);
+  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   return { lien, mdp };
@@ -247,8 +246,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   const lien =(await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  await bouton(page, "Entrer dans le salon").click();
-  await expect(page.locator("[data-pseudo-compte]")).toContainText(`Lea${r.slice(0, 4)}`); // pseudo du compte, sans champ (2 décembre)
+  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 

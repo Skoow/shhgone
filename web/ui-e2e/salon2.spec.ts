@@ -118,10 +118,10 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  await bouton(page, "Entrer dans le salon").click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible();
+  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
+  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageB = await ctxB.newPage();

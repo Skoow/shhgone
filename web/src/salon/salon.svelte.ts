@@ -728,8 +728,22 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
   }
 }
 
-/** Salon prêt → page d'explication et pseudonyme (le créateur ne retape pas le mot de passe). */
-export function versExplication(): void {
+/**
+ * « Entrer dans le salon » de « Salon prêt » : le créateur entre en un seul clic, droit dans la
+ * conversation, avec le pseudo et la photo de son compte (décision du propriétaire du 6 décembre,
+ * campagne d'essais, réponses finales, n° 2 ; les invités gardent la page d'explication). Il est
+ * déjà dans le salon (siège 0, création) et seul : aucun pseudo ne peut y être déjà pris. Sans
+ * pseudo de compte utilisable (coffre du profil pas ouvert) ou si l'entrée échoue, la page
+ * d'explication prend le relais (champ du pseudo, erreur dite). Le mot de passe n'est jamais retapé.
+ */
+export async function entrerCreateur(): Promise<void> {
+  if (vue.etape !== "pret") return;
+  const pseudo = pseudoPropose();
+  const photo = photoProposee();
+  if ("ok" in verifierPseudo(pseudo) && (await entrer(pseudo, "pret"))) {
+    if (photo) void choisirAvatar(photo);
+    return;
+  }
   if (vue.etape === "pret") vue.etape = "explication";
 }
 
@@ -1396,14 +1410,14 @@ async function attendreProfils(x: Session, maxMs = 5000): Promise<void> {
   while (s === x && !prets() && Date.now() < fin) await new Promise((r) => setTimeout(r, 100));
 }
 
-export async function entrer(pseudo: string): Promise<boolean> {
+export async function entrer(pseudo: string, depuis: "explication" | "pret" = "explication"): Promise<boolean> {
   const x = s;
   const v = verifierPseudo(pseudo);
   if (!x || !("ok" in v)) return false;
   // La place n'est prise qu'ici (décision n° 6 du 6 décembre).
   if (!(await prendrePlace(x)) || s !== x) return false;
   await attendreProfils(x);
-  if (s !== x || vue.etape !== "explication") return false;
+  if (s !== x || vue.etape !== depuis) return false;
   // Pseudonyme déjà pris par un présent : le champ le dit (« Déjà pris dans ce salon. »), la place
   // reste prise, rien n'est annoncé.
   if (x.conv?.pseudoPris(v.ok)) {
@@ -2210,9 +2224,22 @@ export function ecrit(): void {
   s?.client?.ecrit();
 }
 
-/** « Quitter le salon » : `0x03`, secrets effacés. */
+/**
+ * « Quitter le salon » : `0x03`, secrets effacés. Invité encore sur la page d'explication (aucune
+ * place prise, décision n° 6) : rien à dire au serveur, la clé du lien est oubliée et l'écran de
+ * fin dit « Vous avez quitté le salon. » (« Précédent » sur cette page, décision du propriétaire
+ * du 6 décembre, campagne d'essais, réponses finales, n° 1).
+ */
 export function quitter(): void {
-  s?.client?.quitter();
+  if (s?.client) {
+    s.client.quitter();
+    return;
+  }
+  if (!s || vue.etape !== "explication") return;
+  oublier();
+  vue.fin = "quitte";
+  vue.finLe = Date.now();
+  vue.etape = "fin";
 }
 
 /** Reconnexion tout de suite (onglet revenu, réseau revenu). */

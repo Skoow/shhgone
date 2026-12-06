@@ -1,6 +1,7 @@
 <script lang="ts">
   // « Salon prêt » (spec §39.6) : lien d'invitation (Copier, QR), mot de
-  // passe (Copier) à donner par un autre moyen, puis « Entrer dans le salon ». Les liens sont
+  // passe (Copier) à donner par un autre moyen, puis « Entrer dans le salon » (droit dans la
+  // conversation, décision du 6 décembre, réponses finales, n° 2). Les liens sont
   // affichés, jamais placés dans la barre d'adresse. Le salon est gardé d'office dans « Mes
   // partages » (D42-30 : lien de gestion et lien d'invitation, jamais le mot de passe) ; le lien de
   // gestion n'est montré, avec l'avertissement, que si l'appareil ne peut rien garder.
@@ -11,7 +12,7 @@
   import { formatDuration } from "../../i18n/format";
   import { heureDeFin } from "../../salon/heure";
   import { canShareLink, shareText } from "../../ui/native";
-  import { vue, versExplication } from "../../salon/salon.svelte";
+  import { vue, entrerCreateur } from "../../salon/salon.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import { Check } from "../../ui/Icon";
   import CopyField from "../../ui/CopyField.svelte";
@@ -70,7 +71,9 @@
         </p>
       </div>
     {/if}
-    {#snippet actions()}<Button onpress={versExplication}>{t("salon.ready.enter")}</Button>{/snippet}
+    <!-- Le créateur entre en un seul clic, sans la page d'explication (décision du propriétaire du
+         6 décembre, campagne d'essais, réponses finales, n° 2). -->
+    {#snippet actions()}<Button onpress={entrerCreateur}>{t("salon.ready.enter")}</Button>{/snippet}
   </CarteMessage>
 {/if}
 

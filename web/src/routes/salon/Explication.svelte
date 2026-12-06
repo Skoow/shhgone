@@ -4,7 +4,8 @@
   // (pseudoValide : longueur, caractères, une seule écriture) et l'unicité dans le salon (profils
   // déjà reçus). La place n'est prise qu'au clic « Entrer dans le salon » (décision du propriétaire
   // du 6 décembre, campagne d'essais, n° 6) : qui ferme la page ici ne garde aucune place.
-  // Créateur : il est déjà dans le salon (création), l'arrivée dans le groupe se fait pendant la lecture.
+  // Créateur : il entre depuis « Salon prêt » en un seul clic, sans cette page (décision du 6 décembre,
+  // réponses finales, n° 2) ; il n'y arrive que si le pseudo de son compte manque ou si l'entrée échoue.
   import { untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";

@@ -88,9 +88,17 @@
   // bouton « Quitter le salon » des paramètres (place libérée, écran de fin) ; « Annuler », Échap
   // ou un second « Précédent » ferment la question, la conversation reste. L'écran de fin retire
   // l'entrée d'historique de la couche (c.fermer).
+  // De même sur la page d'explication des invités (décision du propriétaire du 6 décembre, campagne
+  // d'essais, réponses finales, n° 1) : UNE seule couche pour les deux étapes (`dansSalon` ne change
+  // pas de l'explication à la conversation, ni au retour vers l'explication d'un pseudo refusé), donc
+  // aucune entrée d'historique de plus. Elle est ajoutée juste après un geste (« Continuer » du mot de
+  // passe, « Entrer dans le salon ») : Chrome saute une entrée ajoutée sans geste. « Salon prêt »
+  // n'est PAS gardé (même décision, modifiée par le propriétaire) : « Précédent » y garde son
+  // comportement d'avant, sans question.
   let quitterOuvert = $state(false);
+  const dansSalon = $derived(vue.etape === "conversation" || vue.etape === "explication");
   $effect(() => {
-    if (vue.etape !== "conversation") return;
+    if (!dansSalon) return;
     const c = untrack(() => ouvrirCouche(() => (quitterOuvert = true), { garde: true }));
     return () => {
       quitterOuvert = false;

@@ -136,19 +136,11 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   });
   await liste.close();
   expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
-  await bouton(page, "Entrer dans le salon").click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible();
-  // Compte avec son pseudo (choisi à l'inscription) : le salon le prend, sans champ (D42-63).
-  await expect(page.locator("[data-pseudo-compte]")).toContainText(pseudoA);
-  await expect(champ(page, "Pseudonyme pour ce salon")).toHaveCount(0);
-  // Trois lignes courtes au-dessus du bouton, avec l'heure de fin ; plus de « Comment ça marche »
-  // (point 19, 4 décembre) ; jamais plus que 24 h.
-  await expect(page.locator("[data-points-essentiels] li")).toHaveCount(3);
-  await expect(page.locator("[data-points-essentiels]")).not.toContainText(/dans 24\s*h\s*0[1-9]/u);
-  await expect(page.locator("[data-points-essentiels]")).toContainText(/Tout s'efface à \d{1,2}\s*h\s*\d\d au plus tard/u);
-  await expect(page.locator("a[data-comment]")).toHaveCount(0);
+  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses
+  // finales, n° 2), avec le pseudo de son compte (choisi à l'inscription, D42-63).
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
+  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 
   // --- Invité : autre navigateur, lien, mot de passe, explication, pseudonyme ------------------------
   const ctxB: BrowserContext = await (browser as Browser).newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
@@ -188,6 +180,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     // Un seul libellé pour la photo.
     await expect(pageB.getByText("Photo pour ce salon", { exact: false })).toHaveCount(1);
     await expect(pageB.getByText("Photo de profil", { exact: false })).toHaveCount(0);
+    // Trois lignes courtes au-dessus du bouton, avec l'heure de fin ; plus de « Comment ça marche »
+    // (point 19, 4 décembre) ; jamais plus que 24 h.
+    await expect(pageB.locator("[data-points-essentiels] li")).toHaveCount(3);
+    await expect(pageB.locator("[data-points-essentiels]")).not.toContainText(/dans 24\s*h\s*0[1-9]/u);
+    await expect(pageB.locator("[data-points-essentiels]")).toContainText(/Tout s'efface à \d{1,2}\s*h\s*\d\d au plus tard/u);
+    await expect(pageB.locator("a[data-comment]")).toHaveCount(0);
     await captureB("salon-explication");
     expect(await axe(pageB)).toEqual([]);
     await champ(pageB, "Pseudonyme pour ce salon").fill(pseudoA);
