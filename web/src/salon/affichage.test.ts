@@ -24,7 +24,10 @@ describe("salon : type du Blob affiché", () => {
   });
   it("types sûrs gardés, paramètres et casse ignorés", () => {
     expect(typeAffichage("image", "image/png")).toBe("image/png");
-    expect(typeAffichage("image", "image/heic")).toBeNull(); // hors de la liste du salon
+    // HEIC montré là où le navigateur le décode (campagne d'essais du 6 décembre, SM-13) ; jamais SVG.
+    expect(typeAffichage("image", "image/heic")).toBe("image/heic");
+    expect(typeAffichage("image", "image/svg+xml")).toBeNull();
+    expect(typeAffichage("image", "text/html")).toBeNull();
     expect(typeAffichage("video", "VIDEO/WEBM")).toBe("video/webm");
     expect(typeAffichage("vocal", "audio/webm;codecs=opus")).toBe("audio/webm");
     expect(typeAffichage("vocal", "audio/ogg")).toBe("audio/ogg");

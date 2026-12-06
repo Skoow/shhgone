@@ -191,7 +191,9 @@ class Monde {
   async avancer(ms: number) {
     const fin = this.t + ms;
     for (;;) {
-      const m = this.minuteries.filter((x) => !x.morte && x.a <= fin).sort((x, y) => x.a - y.a)[0];
+      // Minuteries échues ou annulées retirées : quatre heures de minuteries régulières restent rapides.
+      this.minuteries = this.minuteries.filter((x) => !x.morte);
+      const m = this.minuteries.filter((x) => x.a <= fin).sort((x, y) => x.a - y.a)[0];
       if (!m) break;
       m.morte = true;
       this.t = Math.max(this.t, m.a);
@@ -206,7 +208,8 @@ class Monde {
     return l[l.length - 1]!;
   }
 }
-const pause = () => new Promise<void>((r) => setTimeout(r, 0));
+// setImmediate plutôt que setTimeout(0) (au moins 1 ms dans Node) : quatre heures d'appel simulées restent rapides.
+const pause = () => new Promise<void>((r) => setImmediate(r));
 
 describe("filtre des candidats", () => {
   it("ne garde que le relais, dans un SDP comme pour un candidat seul", () => {
@@ -345,7 +348,10 @@ describe("appel à deux", () => {
     const w = new Monde();
     w.ttlS = 4 * 3600;
     const a = w.membre(0);
+    // Un deuxième membre dans l'appel : seul, on raccroche après une minute (décision n° 29).
+    const b = w.membre(1);
     await a.rejoindre(false);
+    await b.rejoindre(false);
     await w.avancer((4 * 3600 - 601) * 1000);
     expect([a.etat, a.finProche, a.erreur]).toEqual(["dans", false, null]);
     await w.avancer(2000);
@@ -362,7 +368,9 @@ describe("appel à deux", () => {
     const c = new Monde();
     c.ttlS = 3600;
     const m = c.membre(0);
+    const n = c.membre(1);
     await m.rejoindre(false);
+    await n.rejoindre(false);
     await c.avancer(3600 * 1000);
     expect([m.finProche, m.erreur]).toEqual([false, null]);
   });
@@ -818,7 +826,11 @@ describe("sonnerie (D42-67)", () => {
     expect(b.sonnerie).not.toBe(null);
     await w.avancer(1_000);
     expect([b.sonnerie, a.appeles.get(1)]).toEqual([null, "absent"]);
-    expect(w.sons.at(-1)).toEqual({ de: 0, mode: null });
+    // Les deux sons s'arrêtent à la même échéance, dans un ordre quelconque : chacun est vérifié à part.
+    expect(w.sons.filter((x) => x.de === 0)).toEqual([
+      { de: 0, mode: "sortant" },
+      { de: 0, mode: null },
+    ]);
     expect(w.sons.filter((x) => x.de === 1)).toEqual([
       { de: 1, mode: "entrant" },
       { de: 1, mode: null },
