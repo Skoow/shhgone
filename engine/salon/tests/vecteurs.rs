@@ -1454,7 +1454,8 @@ fn pseudo() -> Value {
         ("apostrophe_droite_refusee", "apostrophe", utf8("L'ami")),
         ("retrait_u202e", "", utf8("ab\u{202E}c")),
         ("retrait_zero_width", "", utf8("a\u{200B}b\u{FEFF}c")),
-        ("retrait_controle", "", utf8("a\u{0}b")),
+        // « áb » et « ab » : même clé dans un salon (accents retirés, n° 27 du 6 décembre).
+        ("retrait_controle", "ab", utf8("a\u{0}b")),
         (
             "espaces_regroupees_et_rognees",
             "",
@@ -1463,7 +1464,7 @@ fn pseudo() -> Value {
         ("espace_seule_refusee", "", utf8("   ")),
         ("marque_sur_espace_refusee", "", utf8("a \u{301}b")),
         ("marque_sur_tiret_refusee", "", utf8("a-\u{301}b")),
-        ("marque_sur_lettre", "", utf8("a\u{301}b")),
+        ("marque_sur_lettre", "ab", utf8("a\u{301}b")),
         (
             "neuf_points_par_grapheme_refuse",
             "",
