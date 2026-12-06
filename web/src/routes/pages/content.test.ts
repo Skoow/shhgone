@@ -623,6 +623,9 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(lire("server/internal/paiement/oxapay.go")).toMatch(/oxapayDuree = 60\b/u);
     // Frais d'OxaPay à notre charge, aucune tolérance de paiement insuffisant (ordre des champs du corps).
     expect(lire("server/internal/paiement/oxapay.go")).toMatch(/\{json\.Number\(euros\(d\.Montant\)\), "EUR", oxapayDuree, 0, 0, false,/u);
+    // Salons : un message n'est jamais gardé plus de 24 h (durée d'un salon au plus 24 h).
+    expect(lire("server/internal/salon/effacement.go")).toMatch(/const VieMessageMax = 24 \* time\.Hour/u);
+    expect(lire("server/internal/salon/effacement.go")).toMatch(/const DureeSalonMaxHeures = 24\b/u);
     // Salons jamais sauvegardés.
     expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni partages, ni salons/u);
   });
@@ -705,6 +708,9 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       expect(f).toMatch(/nous gardons sur son disque, le temps de la vie du salon : ces messages, fichiers et vocaux chiffrés, les places de ses membres et leur nombre/u);
       expect(f).toMatch(/Tout est effacé à la fin du salon[^\n]*Les salons ne sont jamais sauvegardés/u);
       expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/Rooms are never backed up/u);
+      // Vie maximale d'un message (décision du propriétaire du 6 décembre), lue dans le code serveur.
+      expect(f).toMatch(/Un salon vit 24\sheures au plus\s:\snous ne gardons donc jamais un message[^\n]*plus de 24\sheures après son arrivée, même s['’]il n['’]a pas été lu/u);
+      expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/A room lasts 24 hours at most, so we never keep a message[^\n]*more than 24 hours after it arrives, even if it has not been read/u);
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*IndexedDB[^\n]*sert seulement au service que vous demandez[^\n]*article 82/u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*IndexedDB[^\n]*only serves the service you ask for[^\n]*article 82/u);
     }

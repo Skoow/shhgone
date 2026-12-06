@@ -365,7 +365,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "dans-un-salon",
         h: "Dans un salon",
         list: [
-          "Chaque appareil chiffre et déchiffre : le serveur ne fait que transmettre des messages qu'il ne peut pas lire. Ils sont écrits chiffrés sur son disque, illisibles pour lui, et tout s'efface au plus tard à la fin du salon, ou plus tôt s'il est détruit ; une mise à jour, un redémarrage ou une panne du serveur les garde.",
+          "Chaque appareil chiffre et déchiffre : le serveur ne fait que transmettre des messages qu'il ne peut pas lire. Ils sont écrits chiffrés sur son disque, illisibles pour lui, et tout s'efface au plus tard à la fin du salon, ou plus tôt s'il est détruit : un salon vit 24 heures au plus, aucun message n'y est donc gardé plus de 24 heures après son envoi, lu ou non ; une mise à jour, un redémarrage ou une panne du serveur les garde.",
           "Chaque message s'efface 5 minutes après avoir été lu par tous (le salon peut choisir une autre règle). L'effacement se fait sur les appareils des participants : une capture, une photo de l'écran ou une app modifiée peuvent garder un message. N'écrivez que ce que vous accepteriez de voir copié.",
           "Vous ne voyez pas les messages envoyés avant votre arrivée.",
           "Shhgone ne vérifie l'identité de personne : le nom affiché dans un salon est choisi librement.",
@@ -440,7 +440,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Les messages, photos, fichiers et vocaux d'un salon sont chiffrés de bout en bout sur les appareils de ses membres : nous ne pouvons pas les lire.",
           "Pour qu'un salon survive à un redémarrage ou à une panne de notre serveur, nous gardons sur son disque, le temps de la vie du salon : ces messages, fichiers et vocaux chiffrés, les places de ses membres et leur nombre, et pour chaque message, son heure d'arrivée et la place qui l'a envoyé. Cette copie est chiffrée une seconde fois, par une clé du salon elle-même protégée par une clé gardée sur notre serveur : cette seconde couche ne permet pas de lire les messages, qui restent chiffrés de bout en bout.",
-          "Tout est effacé à la fin du salon (échéance ou destruction) ; un renouvellement efface la conversation. Les salons ne sont jamais sauvegardés.",
+          "Tout est effacé à la fin du salon (échéance ou destruction) ; un renouvellement efface la conversation. Un salon vit 24 heures au plus : nous ne gardons donc jamais un message, une photo, un fichier ou un vocal plus de 24 heures après son arrivée, même s'il n'a pas été lu. Les salons ne sont jamais sauvegardés.",
         ],
       },
       {
@@ -879,7 +879,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "dans-un-salon",
         h: "In a room",
         list: [
-          "Each device encrypts and decrypts: the server only passes along messages it cannot read. They are written encrypted on its disk, unreadable to it, and everything is erased at the latest when the room ends, or sooner if it is destroyed; a server update, restart or crash keeps them.",
+          "Each device encrypts and decrypts: the server only passes along messages it cannot read. They are written encrypted on its disk, unreadable to it, and everything is erased at the latest when the room ends, or sooner if it is destroyed: a room lasts 24 hours at most, so no message is kept more than 24 hours after it was sent, read or not; a server update, restart or crash keeps them.",
           "Each message erases itself 5 minutes after everyone has read it (the room can choose another rule). Erasing happens on the participants' devices: a screenshot, a photo of the screen or a modified app can keep a message. Only write what you would accept to see copied.",
           "You do not see messages sent before you arrived.",
           "Shhgone checks nobody's identity: the name shown in a room is freely chosen.",
@@ -948,7 +948,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "A room's messages, photos, files and voice notes are end-to-end encrypted on its members' devices: we cannot read them.",
           "So that a room survives a restart or a failure of our server, we keep on its disk, for as long as the room lives: these encrypted messages, files and voice notes, its members' seats and their number, and for each message, the time it arrived and the seat that sent it. This copy is encrypted a second time, with a room key that is itself protected by a key kept on our server: this second layer does not let anyone read the messages, which stay end-to-end encrypted.",
-          "Everything is erased when the room ends (expiry or destruction); a renewal erases the conversation. Rooms are never backed up.",
+          "Everything is erased when the room ends (expiry or destruction); a renewal erases the conversation. A room lasts 24 hours at most, so we never keep a message, photo, file or voice message more than 24 hours after it arrives, even if it has not been read. Rooms are never backed up.",
         ],
       },
       {
