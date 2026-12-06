@@ -1643,7 +1643,7 @@ export const en = {
   "salon.room.ralenti": "Slow down: sending resumes in {duree}.",
   "salon.room.toolong": "This text is too long for one message. Send it as a .txt file or shorten it.",
   "salon.room.invalid": "This message cannot be sent.",
-  "salon.room.full": "Message not sent: this room cannot keep any new messages (the room's message limit is reached, or the server is full). Renewing the room starts again with an empty conversation.",
+  "salon.room.full": "Message not sent: this room cannot keep any new messages for now (the room's message limit is reached, or the server is full). Space comes back as messages are erased; renewing the room starts again with an empty conversation.",
   "salon.room.sys.arrivee": "{nom} joined the room",
   "salon.room.sys.depart": "{nom} left the room",
   "salon.room.sys.retour": "{nom} is back",

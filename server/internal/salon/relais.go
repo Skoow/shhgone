@@ -24,8 +24,8 @@ import (
 // (retrait, règle, VieMessageMax). attendus : lecteurs attendus d'un message (règles 1 à
 // 3, ou pièce liée à la réception : drapeauPiece), un bit par siège (bitSiege ; sièges occupés à
 // la réception, moins l'expéditeur), retirés à chaque lecture, départ ou reprise
-// (effacement.go) ; 0 pour les autres trames. Après un effacement à VieMessageMax, les bits des
-// sièges qui ne l'avaient pas lu restent jusqu'à leur accueil (expiresNonLusLocked). La pièce
+// (effacement.go) ; 0 pour les autres trames, et pour toute trame effacée (les sièges qui
+// n'avaient pas lu un message effacé à VieMessageMax sont comptés dans siege.expires). La pièce
 // liée d'une trame est rangée à part (salon.pieces).
 type entree struct {
 	seq         uint64
@@ -94,9 +94,8 @@ func (s *salon) perimeLocked(mb Membre, now time.Time) error {
 //
 // Garde-fous, sans rang consommé ni jeton pris : trame non volatile alors que
 // l'usage (partages, pièces, conversations) plus un palier de conversation dépasse StorageMax,
-// ou usage illisible, ou salon qui a déjà son plafond de trames rangées (tramesMaxLocked :
-// TramesMax par jour de durée du salon ; index, effacées comprises :
-// leurs emplacements restent sur le disque), ou plafond global atteint (globAtteint) → ErrPlein
+// ou usage illisible, ou salon qui a déjà son plafond de trames vivantes (tramesMax ; une trame
+// effacée rend sa place), ou plafond global atteint (globAtteint) → ErrPlein
 // (0x0C), avant les seaux ; seaux du siège vides (limites.go) → *Attente (0x0B). Les jetons
 // sont pris avant l'écriture et rendus si Ajouter échoue : disque réellement plein (ENOSPC,
 // EDQUOT) → ErrPlein ; toute autre erreur → rendue telle quelle (fermeture 1011). Ajouter
@@ -144,8 +143,8 @@ func (m *Manager) admettre(s *salon, mb Membre, h EnTete, trame []byte, lien *[1
 	}
 	// Plafond de trames rangées : par salon ET global, tous salons confondus, avec
 	// une part réservée à chaque salon (globAtteint). 0x0C dans les deux cas ; les volatiles
-	// passent encore. Seul un renouvellement (index vidé) rouvre l'écriture.
-	if plein || !h.Volatile && (len(s.index) >= m.tramesMaxLocked(s) || s.globAtteint()) {
+	// passent encore. Une trame effacée (lecture par tous puis délai, 24 h, retrait) rend sa place.
+	if plein || !h.Volatile && (s.vivantes >= m.tramesMax() || s.globAtteint()) {
 		return nil, 0, ErrPlein
 	}
 	if !m.sansLimiteSiege {
@@ -228,6 +227,7 @@ func (m *Manager) ranger(s *salon, mb Membre, h EnTete, trame []byte, lien *[16]
 	s.seq++
 	s.index = append(s.index, entree{seq: s.seq, emplacement: e, recuMs: recuMs, siege: mb.siege,
 		drapeaux: drapeaux, attendus: attendus})
+	s.vivantes++
 	s.globInc()
 	if avecDelai && attendus == 0 {
 		s.echeanceLocked(h.Regle, s.seq, now.UnixMilli())
@@ -288,7 +288,8 @@ func (m *Manager) retirer(s *salon, mb Membre, seq uint64) error {
 }
 
 // ecraser : emplacements marqués effacés du salon (aEcraser) écrasés d'aléa dans sa
-// conversation, hors de tout verrou de salon, sous la borne des écritures. Appelée après un
+// conversation, hors de tout verrou de salon, sous la borne des écritures, puis rendus
+// (réutilisables ; fin du fichier raccourcie, Conversation.reduire). Appelée après un
 // retrait et par la passe disque de l'entretien (échéances). Conversation détruite entre-temps
 // (renouvellement, fin) : rien à écraser, sans erreur. Toute autre erreur : ErrES ; les trames
 // ne sont de toute façon plus servies (marquerLocked), et leurs emplacements, chiffrés sous la
@@ -296,10 +297,17 @@ func (m *Manager) retirer(s *salon, mb Membre, seq uint64) error {
 func (m *Manager) ecraser(s *salon) error {
 	conv, l := s.prendreAEcraser()
 	if len(l) == 0 {
+		if conv != nil {
+			conv.reduire() // une ligne validée depuis peut permettre de raccourcir (rien sinon)
+		}
 		return nil
 	}
 	var err error
-	_ = m.ecr.Do(func() error { err = conv.EffacerPlusieurs(l); return nil })
+	_ = m.ecr.Do(func() error {
+		err = conv.EffacerPlusieurs(l)
+		conv.reduire() // fin du fichier rendue (emplacements libres), StorageMax compris
+		return nil
+	})
 	if errors.Is(err, ErrDetruite) {
 		return nil
 	}
@@ -507,7 +515,8 @@ type lotRefs struct {
 // lireRefs : enregistrements de refs, trames lues et déchiffrées dans conv. Avec
 // efface non nil (lecture hors du verrou du salon), une trame qui ne se lit plus parce
 // qu'elle a été effacée entre-temps (efface(seq)), ou parce que sa conversation a été
-// détruite par un renouvellement ou une fin (ErrDetruite), est sautée. Toute autre trame illisible
+// détruite par un renouvellement ou une fin (ErrDetruite), est sautée ; une trame lue est revérifiée après sa lecture (emplacement rendu puis repris par une
+// autre trame : jamais servie sous ce rang). Toute autre trame illisible
 // (emplacement qui ne s'authentifie plus, erreur d'entrée-sortie) arrête la lecture : les
 // enregistrements d'avant sont rendus avec l'erreur (une trame, peut-être
 // un Commit MLS, n'est jamais sautée sans rien dire). Les enregistrements rendus ne doivent
@@ -524,10 +533,18 @@ func (s *salon) lireRefs(conv *Conversation, refs []ref, efface func(seq uint64)
 		}
 		trame, err := conv.Lire(r.emplacement)
 		if err != nil {
-			if efface != nil && (errors.Is(err, ErrEfface) || errors.Is(err, ErrDetruite)) && efface(r.seq) {
+			if efface != nil && (errors.Is(err, ErrEfface) || errors.Is(err, ErrDetruite) || errors.Is(err, ErrEmplacement)) &&
+				efface(r.seq) {
 				continue
 			}
 			return out, err
+		}
+		// Hors du verrou : une trame effacée entre-temps a pu rendre son emplacement, repris
+		// aussitôt par une autre trame (Conversation.Ajouter) ; ce qui a été lu n'est alors pas
+		// elle. Encore servie après la lecture : elle n'a jamais été effacée avant (un effacement
+		// est définitif), donc son emplacement n'a pas été rendu.
+		if efface != nil && efface(r.seq) {
+			continue
 		}
 		out = append(out, EnrTrame(r.seq, r.siege, r.recuMs, trame))
 	}

@@ -235,7 +235,7 @@ func (m *Manager) oublier(s *salon, raison uint8, signaler bool) (fait, premier 
 	s.viderAEcraserLocked() // la conversation entière est détruite par achever
 	clear(s.p.cle[:])       // ligne effacée par la passe suivante (persistance.go)
 	s.globDec(len(s.index)) // trames en mémoire rendues au compte global avant de vider l'index
-	s.index = nil
+	s.index, s.vivantes = nil, 0
 	s.vieVue = 0
 	s.pieces = nil
 	s.echeances = nil

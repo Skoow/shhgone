@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -111,8 +112,9 @@ func TestFichierSansNombreNiZeros(t *testing.T) {
 			t.Fatalf("emplacement %d effacé lu : %v", e, err)
 		}
 	}
-	// Le palier suivant ne commence qu'au 65e emplacement.
-	for i := 7; i < emplacementsParPalier; i++ {
+	// Le palier suivant ne commence qu'au 65e emplacement (les emplacements 1 et 4, rendus,
+	// sont repris d'abord : deux ajouts de plus).
+	for i := 7; i < emplacementsParPalier+2; i++ {
 		if _, err := c.Ajouter(trameTest(i)); err != nil {
 			t.Fatal(err)
 		}
@@ -299,8 +301,15 @@ func TestEffacerAlea(t *testing.T) {
 	if err := c.EffacerPlusieurs([]uint32{6}); err == nil {
 		t.Fatal("effacement hors du fichier accepté")
 	}
-	if e, err := c.Ajouter(trameTest(6)); err != nil || e != 6 {
+	// L'emplacement écrasé est rendu : le prochain ajout le reprend (même place, nonce neuf).
+	if e, err := c.Ajouter(trameTest(6)); err != nil || e != 3 {
 		t.Fatal("ajout après effacement :", e, err)
+	}
+	if b, err := c.Lire(3); err != nil || !bytes.Equal(b, trameTest(6)) {
+		t.Fatal("emplacement repris :", err)
+	}
+	if e, err := c.Ajouter(trameTest(7)); err != nil || e != 6 {
+		t.Fatal("ajout suivant :", e, err)
 	}
 }
 
@@ -343,8 +352,9 @@ func TestEffacerPlusieurs(t *testing.T) {
 	}
 	f.ecriturePartielle = false
 	// Une écriture ratée (emplacement 5 seul) n'empêche pas les suivantes,
-	// et les dates sont remises à l'epoch malgré l'échec.
-	for i := range 3 { // emplacements 6 à 8
+	// et les dates sont remises à l'epoch malgré l'échec. Les emplacements rendus (1, 3, 4)
+	// sont repris d'abord, puis 6 à 8.
+	for i := range 6 {
 		if _, err := c.Ajouter(trameTest(10 + i)); err != nil {
 			t.Fatal(err)
 		}
@@ -357,15 +367,19 @@ func TestEffacerPlusieurs(t *testing.T) {
 		t.Fatal("écriture en échec :", err)
 	}
 	f.panneSeule = false
+	// 7 et 8, les derniers, rendus : le fichier en compte 7 (ErrEmplacement au-delà).
 	for _, e := range []uint32{2, 7, 8} {
-		if _, err := c.Lire(e); !errors.Is(err, ErrEfface) {
+		if _, err := c.Lire(e); !errors.Is(err, ErrEfface) && !errors.Is(err, ErrEmplacement) {
 			t.Fatalf("emplacement %d non effacé après l'échec d'un autre : %v", e, err)
 		}
+	}
+	if c.nA.Load() != 7 {
+		t.Fatal("fin du fichier rendue :", c.nA.Load())
 	}
 	if b, err := c.Lire(5); err != nil || !bytes.Equal(b, trameTest(5)) {
 		t.Fatal("emplacement 5 :", err)
 	}
-	if b, err := c.Lire(6); err != nil || !bytes.Equal(b, trameTest(10)) {
+	if b, err := c.Lire(6); err != nil || !bytes.Equal(b, trameTest(13)) {
 		t.Fatal("emplacement 6 :", err)
 	}
 	if fi, err := os.Stat(c.chemin); err != nil || !fi.ModTime().Equal(time.Unix(0, 0)) {
@@ -568,6 +582,10 @@ func TestLireConcurrent(t *testing.T) {
 	dir := t.TempDir()
 	c := nouvelleConv(t, dir, idConv)
 	ajouter(t, c, 10)
+	var ecrites [][]byte
+	for i := range 40 {
+		ecrites = append(ecrites, trameTest(i))
+	}
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
 	for g := range 4 {
@@ -584,7 +602,8 @@ func TestLireConcurrent(t *testing.T) {
 				b, err := c.Lire(e)
 				switch {
 				case err == nil:
-					if !bytes.Equal(b, trameTest(int(e))) {
+					// Un emplacement rendu est repris par un ajout : une des trames écrites.
+					if !slices.ContainsFunc(ecrites, func(x []byte) bool { return bytes.Equal(b, x) }) {
 						t.Errorf("emplacement %d : trame fausse", e)
 						return
 					}

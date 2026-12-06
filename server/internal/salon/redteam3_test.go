@@ -186,7 +186,8 @@ func TestRT3_H_PasseDisqueSansLaBorneDesPartages(t *testing.T) {
 	}
 
 	termine(t, "FAIBLESSE H : passe disque, borne des partages saturée", b.m.entretienDisque)
-	if _, err := sy.conv.Lire(emplacement); err != ErrEfface {
+	// Écrasé (ErrEfface), ou écrasé puis rendu en fin de fichier (ErrEmplacement).
+	if _, err := sy.conv.Lire(emplacement); err != ErrEfface && err != ErrEmplacement {
 		t.Fatalf("emplacement de la trame échue de Y, borne des partages saturée : %v (attendu : effacé)", err)
 	}
 	if b.convExiste(t, sz.id) {

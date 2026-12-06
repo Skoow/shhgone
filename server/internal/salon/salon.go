@@ -69,6 +69,10 @@ type siege struct {
 	// KeyPackage n'a pu être publié sans WebSocket : sans effet MLS.
 	jamaisConnecte bool
 	entre          time.Time
+	// expires : messages effacés à VieMessageMax sans la lecture de ce siège depuis son dernier
+	// accueil (expirerLocked ; dit par 0x11 puis remis à zéro, expiresNonLusLocked). Gardé par
+	// une reprise, oublié avec le siège ; rangé dans la tête de reprise (version 5).
+	expires uint32
 }
 
 // salon : état d'un salon vivant. Tous les champs sont protégés par mu.
@@ -91,8 +95,13 @@ type salon struct {
 	// lien d'invitation) ; aucun identifiant de membre ; remis à zéro à la fin du salon.
 	signalements [NbCategories]int
 	journal      []evenement
-	// index : trames non volatiles rangées, triées par seq (relais.go).
-	index []entree
+	// index : trames non volatiles rangées, triées par seq (relais.go). vivantes : celles qui ne
+	// sont pas effacées (le plafond de trames du salon les compte seules, décision du propriétaire
+	// du 6 décembre) ; les entrées effacées qui ne servent plus sont retirées de l'index
+	// (compacterLocked, effacement.go). compacteApres : pas de compaction avant cette heure (ms).
+	index         []entree
+	vivantes      int
+	compacteApres int64
 	// Pièces (pieces.go) : lesPieces, toutes les pièces vivantes par identifiant ; libres,
 	// celles qui ne sont pas encore liées (échéances de Tick) ; pieces, pièce liée par rang de
 	// trame ; aPurger, pièces marquées effacées dont fichier et ligne restent à effacer hors du
@@ -201,6 +210,19 @@ func (s *salon) globDec(n int) {
 	}
 }
 
+// globRetirer : l'index passe de avant à apres entrées (compaction, sous s.mu) : comptes
+// global et du pot rendus d'autant.
+func (s *salon) globRetirer(avant, apres int) {
+	if s.glob != nil {
+		s.glob.Add(-int64(avant - apres))
+	}
+	if s.pot != nil {
+		if d := max(0, avant-s.part) - max(0, apres-s.part); d > 0 {
+			s.pot.Add(-int64(d))
+		}
+	}
+}
+
 func nouveauSalon(id string, expires time.Time, maxMembers int, conv *Conversation, now func() time.Time) *salon {
 	s := &salon{
 		id: id, expires: expires, maxMembers: maxMembers, conv: conv, now: now,
@@ -254,6 +276,7 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 		x.reprises = append(slices.Clone(ancien.reprises), now)
 		x.derniere = ancien.derniere // une reprise n'est pas une déconnexion
 		x.jamaisConnecte, x.entre = ancien.jamaisConnecte, ancien.entre
+		x.expires = ancien.expires // même personne : son 0x11 la suit (plusAttenduLocked)
 	} else if n != 0 {
 		// Nouvel occupant d'un siège invité. Le siège 0 n'est jamais libéré ainsi : il reste au
 		// créateur et ne compte pas dans le plafond des invités.

@@ -12,12 +12,12 @@ describe("texteEchec", () => {
   it("plein (0x0C) : message clair, FR et EN, distinct du générique", () => {
     setLang("fr");
     const fr = texteEchec("plein", "fr", BUDGET);
-    expect(fr).toBe("Message non envoyé : ce salon ne peut plus garder de nouveaux messages (limite de messages du salon atteinte, ou serveur plein). Renouveler le salon repart d'une conversation vide.");
+    expect(fr).toBe("Message non envoyé : ce salon ne peut pas garder de nouveaux messages pour l'instant (limite de messages du salon atteinte, ou serveur plein). La place revient à mesure que des messages s'effacent ; renouveler le salon repart d'une conversation vide.");
     expect(fr).not.toBe(texteEchec("inconnu", "fr", BUDGET));
     expect(texteEchec("inconnu", "fr", BUDGET)).toBe("Pas envoyé");
     setLang("en");
     const en = texteEchec("plein", "en", BUDGET);
-    expect(en).toBe("Message not sent: this room cannot keep any new messages (the room's message limit is reached, or the server is full). Renewing the room starts again with an empty conversation.");
+    expect(en).toBe("Message not sent: this room cannot keep any new messages for now (the room's message limit is reached, or the server is full). Space comes back as messages are erased; renewing the room starts again with an empty conversation.");
     expect(texteEchec("inconnu", "en", BUDGET)).toBe("Not sent");
   });
 

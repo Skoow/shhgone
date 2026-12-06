@@ -406,7 +406,7 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 			!errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-	case versionTete, versionTete3, versionTete2:
+	case versionTete, versionTete4, versionTete3, versionTete2:
 		if r.rotationTete != r.rotation {
 			return nil // exclusion écrite en base après la dernière ligne validée
 		}
@@ -432,6 +432,7 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 		conv.fermer()
 		return nil
 	}
+	s.apresDecodage(n)
 	s.flux = &m.flux
 	s.glob = &m.tramesGlob
 	if m.cfg.SalonFramesTotal > 0 {
@@ -475,6 +476,38 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 		}
 	})
 	return s
+}
+
+// apresDecodage : état relu remis aux règles du 6 décembre (décision du propriétaire : ce qui
+// s'efface rend sa place). Les lecteurs attendus d'une entrée effacée (ligne de version 4 ou
+// moins : messages effacés à 24 h sans leur lecture) deviennent le compte de chaque siège
+// (siege.expires). vivantes : entrées non effacées. Tout emplacement de [0, n) qu'aucune trame
+// vivante ne désigne et qui n'est pas déjà à écraser (rendu avant l'arrêt, ou trame écrite après
+// la dernière ligne validée, que l'index ne connaît pas) est ajouté à aEcraser : écrasé d'aléa,
+// puis rendu (Conversation.liberer). Aucun n'est rendu sans être écrasé d'abord.
+func (s *salon) apresDecodage(n uint32) {
+	vivants := make([]bool, n)
+	s.vivantes = 0
+	for i := range s.index {
+		e := &s.index[i]
+		if !e.efface() {
+			s.vivantes++
+			vivants[e.emplacement] = true
+			continue
+		}
+		if e.attendus != 0 {
+			s.compterExpiresLocked(e.attendus)
+			e.attendus = 0
+		}
+	}
+	for _, e := range s.aEcraser {
+		vivants[e] = true // déjà à écraser
+	}
+	for e := range n {
+		if !vivants[e] {
+			s.aEcraser = append(s.aEcraser, e)
+		}
+	}
 }
 
 // derniereLisible : la dernière trame encore servie de l'index se lit sous la clé de la
@@ -630,7 +663,9 @@ func (l *lecteurEtat) nombre(max, taille int) int {
 }
 
 // estTete : version d'une ligne de la persistance continue (tête et blocs).
-func estTete(v uint8) bool { return v == versionTete || v == versionTete3 || v == versionTete2 }
+func estTete(v uint8) bool {
+	return v == versionTete || v == versionTete4 || v == versionTete3 || v == versionTete2
+}
 
 // longueurEnr : longueur exacte d'une annonce du journal de type ty (0 : type inconnu).
 func longueurEnr(ty byte) int {
@@ -653,7 +688,7 @@ func (s *salon) decoderV1(corps []byte, n uint32) ([]*piece, error) {
 	l := &lecteurEtat{b: corps}
 	s.seq = l.u64()
 	s.decoderChamps(l)
-	s.decoderSieges(l)
+	s.decoderSieges(l, false)
 	s.decoderRevoques(l)
 	s.decoderJournal(l, l.nombre(journalMax+nbSieges, 9))
 	s.decoderIndex(l, l.nombre(indexMax, 30), n, indexV1)
@@ -681,7 +716,7 @@ func (s *salon) decoderV2(r *aReprendre, n uint32) ([]*piece, error) {
 	s.decoderJournal(lj, len(r.journal)/9)
 	li := &lecteurEtat{b: r.index}
 	taille, format := tailleEntree, indexV4
-	if r.version != versionTete {
+	if r.version != versionTete && r.version != versionTete4 {
 		taille, format = tailleEntreeV2, indexV2
 	}
 	if len(r.index)%taille != 0 || len(r.index)/taille > r.nI*blocIndex {
@@ -690,7 +725,7 @@ func (s *salon) decoderV2(r *aReprendre, n uint32) ([]*piece, error) {
 	s.decoderIndex(li, len(r.index)/taille, n, format)
 	l := &lecteurEtat{b: r.clair[1+4+8+4+4+4:]}
 	s.decoderChamps(l)
-	s.decoderSieges(l)
+	s.decoderSieges(l, r.version == versionTete)
 	s.decoderRevoques(l)
 	s.decoderAEcraser(l, n)
 	pieces := s.decoderPieces(l, r.version != versionTete2)
@@ -717,7 +752,8 @@ func (s *salon) decoderChamps(l *lecteurEtat) {
 	}
 }
 
-func (s *salon) decoderSieges(l *lecteurEtat) {
+// decoderSieges : sièges de la tête ; avecExpires (version 5) : siege.expires après les reprises.
+func (s *salon) decoderSieges(l *lecteurEtat, avecExpires bool) {
 	occ := int(l.u8())
 	if occ > nbSieges {
 		l.err = true
@@ -742,6 +778,9 @@ func (s *salon) decoderSieges(l *lecteurEtat) {
 		}
 		for range nr {
 			x.reprises = append(x.reprises, heure(l.u64()))
+		}
+		if avecExpires {
+			x.expires = l.u32()
 		}
 		if x.emis > s.seq || x.plancher > s.seq || x.arrivee > x.emis || x.repris > s.seq {
 			l.err = true

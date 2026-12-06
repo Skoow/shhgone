@@ -279,7 +279,7 @@ func (m *Manager) renouvelerLocked(s *salon, neuve *Conversation) *Conversation 
 		s.supprimerPieceLocked(p)
 	}
 	s.globDec(len(s.index)) // trames en mémoire rendues au compte global avant de vider l'index
-	s.index, s.echeances, s.pieces = nil, nil, nil
+	s.index, s.echeances, s.pieces, s.vivantes = nil, nil, nil, 0
 	s.vieVue = 0
 	s.viderAEcraserLocked() // emplacements de l'ancienne conversation, détruite par remplacer
 	s.depart = s.seq

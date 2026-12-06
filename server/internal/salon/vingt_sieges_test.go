@@ -1,6 +1,7 @@
 package salon
 
 import (
+	"encoding/binary"
 	"errors"
 	"slices"
 	"testing"
@@ -87,7 +88,12 @@ func TestRepriseLigneV3(t *testing.T) {
 	if err != nil || clair[0] != versionTete {
 		t.Fatal("tête :", err)
 	}
-	clair[0] = versionTete3
+	// Tête d'avant la version 5 : sans siege.expires.
+	sous(s, func() {
+		clair = s.encoderTeteVLocked(versionTete3, binary.BigEndian.Uint64(clair[5:13]),
+			binary.BigEndian.Uint32(clair[1:5]), int(binary.BigEndian.Uint32(clair[17:21])),
+			int(binary.BigEndian.Uint32(clair[21:25])))
+	})
 	if etat, err = sceller(k[:], adEtat, s.id, clair); err != nil {
 		t.Fatal(err)
 	}

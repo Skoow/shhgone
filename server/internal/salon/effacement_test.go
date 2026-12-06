@@ -49,16 +49,14 @@ func servie(t *testing.T, s *salon, seq uint64) bool {
 	return slices.Contains(stockes(t, s, 0), seq)
 }
 
-// effaceeSurDisque : l'entrée de rang seq est marquée effacée et son emplacement d'origine
-// ne s'authentifie plus sur le disque (écrasé d'aléa : ErrEfface).
+// effaceeSurDisque : l'entrée de rang seq est marquée effacée (ou déjà retirée de l'index,
+// compacterLocked) et son emplacement d'origine ne s'authentifie plus sur le disque (écrasé
+// d'aléa : ErrEfface ; rendu en fin de fichier : ErrEmplacement).
 func effaceeSurDisque(t *testing.T, s *salon, seq uint64, emplacement uint32) bool {
 	t.Helper()
 	e, ok := entreeDe(s, seq)
-	if !ok {
-		t.Fatal("rang absent de l'index :", seq)
-	}
 	_, err := s.conv.Lire(emplacement)
-	return e.efface() && errors.Is(err, ErrEfface)
+	return (!ok || e.efface()) && (errors.Is(err, ErrEfface) || errors.Is(err, ErrEmplacement))
 }
 
 // echoir : l'horloge du banc avance de d, puis un Tick (échéances : trames effacées, 0x0E

@@ -2,6 +2,7 @@ package salon
 
 import (
 	"container/heap"
+	"math"
 	"slices"
 	"sort"
 	"time"
@@ -31,9 +32,10 @@ import (
 // un membre qui revient avec son état MLS ne rattraperait plus les époques, donc plus rien. Le
 // site n'envoie aucun contenu en règle 0 sans pièce : une réaction à un message de fichier part
 // en règle 3 (salon.svelte.ts, reagir), jamais lue (0x05), donc effacée à VieMessageMax.
-// Lecteurs qui ne l'ont pas lu : leurs bits restent dans entree.attendus de l'entrée effacée,
-// comptés et retirés à leur prochain accueil (expiresNonLusLocked, 0x11), retirés à leur départ
-// ou exclusion ; ni heure ni contenu, rien d'autre n'est gardé.
+// Lecteurs qui ne l'ont pas lu : un de plus au compte de chacun (siege.expires), dit et remis à
+// zéro à leur prochain accueil (expiresNonLusLocked, 0x11), oublié à leur départ ou exclusion ;
+// ni heure ni contenu, rien d'autre n'est gardé. L'emplacement est écrasé puis rendu, l'entrée
+// quitte l'index quand elle ne sert plus (compacterLocked).
 // Depuis le même jour, un salon vit jusqu'à 3 jours (Plus) ou 7 jours (Pro) : la durée du salon
 // ne tient plus seule cette règle, d'où ce balayage.
 
@@ -142,6 +144,7 @@ func (s *salon) marquerLocked(i int) (emplacement uint32, ok bool) {
 		return 0, false
 	}
 	emplacement, e.emplacement = e.emplacement, effaceMarque
+	s.vivantes--
 	s.pieceDeTrameLocked(e.seq) // la pièce liée suit sa trame (pieces.go)
 	return emplacement, true
 }
@@ -160,22 +163,18 @@ func (s *salon) effacerLocked(i int) {
 // reprise : au moment de l'appel, toutes les trames rangées sont d'un rang inférieur à
 // l'annonce) ; celles qui n'attendaient plus que lui entrent dans le tas d'échéances (délai
 // de leur règle à partir de maintenant). parti (départ, exclusion) : ses bits des messages
-// effacés à VieMessageMax sans qu'il les ait lus sont retirés aussi (un prochain occupant du
-// siège n'en hérite jamais) ; une reprise (même personne, nouvelle identité) les garde pour son
-// accueil (0x11). Ne peut pas échouer. Appelé sous s.mu.
+// effacés à VieMessageMax sans qu'il les ait lus (siege.expires) partent avec le siège (un
+// prochain occupant n'en hérite jamais) ; une reprise (même personne, nouvelle identité) les
+// garde pour son accueil (0x11). Ne peut pas échouer. Appelé sous s.mu.
 func (s *salon) plusAttenduLocked(n uint8, parti bool) {
 	b := bitSiege(n)
 	nowMs := s.now().UnixMilli()
+	if x := s.sieges[n]; parti && x != nil {
+		x.expires = 0
+	}
 	for i := range s.index {
 		e := &s.index[i]
-		if e.attendus&b == 0 {
-			continue
-		}
-		if e.efface() {
-			if parti { // effacée à VieMessageMax sans sa lecture
-				s.salirIndexLocked(i)
-				e.attendus &^= b
-			}
+		if e.attendus&b == 0 || e.efface() {
 			continue
 		}
 		s.salirIndexLocked(i)
@@ -294,7 +293,7 @@ func (s *salon) expirerLocked(nowMs int64) {
 		}
 		attendus := s.index[i].attendus
 		if emplacement, ok := s.marquerLocked(i); ok {
-			s.index[i].attendus = attendus // lecteurs qui ne l'ont pas lu (marquerLocked les a remis à 0)
+			s.compterExpiresLocked(attendus) // lecteurs qui ne l'ont pas lu (0x11 à leur accueil)
 			s.index[i].drapeaux |= drapeauLu
 			emplacements = append(emplacements, emplacement)
 			cibles = append(cibles, s.index[i].seq)
@@ -309,19 +308,90 @@ func (s *salon) expirerLocked(nowMs int64) {
 	}
 }
 
-// expiresNonLusLocked : nombre de messages effacés à VieMessageMax (expirerLocked) sans que le
-// siège n les ait lus, depuis son dernier accueil ; son bit est retiré de chacun (remise à zéro).
-// Seules les entrées effacées gardent des attendus non nuls après expirerLocked (marquerLocked les
-// remet à 0 pour un retrait ou une échéance). Appelé sous s.mu, à l'accueil (inscrire).
-func (s *salon) expiresNonLusLocked(n uint8) uint32 {
-	b := bitSiege(n)
-	var k uint32
-	for i := range s.index[:min(s.vieVue, len(s.index))] {
-		if e := &s.index[i]; e.efface() && e.attendus&b != 0 {
-			s.salirIndexLocked(i)
-			e.attendus &^= b
-			k++
+// compterExpiresLocked : un message effacé à VieMessageMax n'a pas été lu par les sièges de
+// attendus : un de plus au compte de chacun (siege.expires). L'entrée effacée ne garde rien :
+// elle peut quitter l'index (compacterLocked). Appelé sous s.mu.
+func (s *salon) compterExpiresLocked(attendus uint32) {
+	for n := range uint8(nbSieges) {
+		if x := s.sieges[n]; attendus&bitSiege(n) != 0 && x != nil && x.expires < math.MaxUint32 {
+			x.expires++
 		}
 	}
+}
+
+// expiresNonLusLocked : nombre de messages effacés à VieMessageMax (expirerLocked) sans que le
+// siège n les ait lus, depuis son dernier accueil, remis à zéro. Appelé sous s.mu, à l'accueil
+// (inscrire).
+func (s *salon) expiresNonLusLocked(n uint8) uint32 {
+	x := s.sieges[n]
+	if x == nil {
+		return 0
+	}
+	k := x.expires
+	x.expires = 0
 	return k
+}
+
+// Retrait des entrées effacées de l'index (décision du propriétaire du 6 décembre : ce qui
+// s'efface rend sa place, en mémoire aussi). Une entrée effacée ne sert plus qu'à renvoyer son
+// 0x0E à un membre qui se reconnecte après l'avoir reçue (drapeauLu : effacée après lecture par
+// tous ou à 24 h ; effacesLusLocked) : elle est gardée VieMessageMax après l'effacement au moins
+// (2 × VieMessageMax après sa réception : l'effacement vient au plus tard VieMessageMax après
+// elle), et jamais plus de tramesMax entrées effacées à la fois (les plus anciennes partent
+// d'abord). Au-delà, un appareil absent plus longtemps efface lui-même ce qui a plus de 24 h
+// (web/src/salon). Un retrait (sans 0x0E) part à la première compaction.
+const (
+	// compactionMin : entrées effacées au moins avant une compaction (index réécrit en entier
+	// par la persistance : jamais pour quelques entrées).
+	compactionMin = 1024
+	// compactionPas : délai minimal entre deux compactions d'un salon.
+	compactionPas = time.Minute
+)
+
+// compacterLocked : entrées effacées qui ne servent plus retirées de l'index (au plus une fois
+// par compactionPas, et seulement s'il y a au moins compactionMin entrées effacées), comptes
+// des trames en mémoire rendus, vieVue recalé, ligne de reprise à récrire en entier. keptMax :
+// entrées effacées gardées au plus. Appelé sous s.mu (Tick).
+func (s *salon) compacterLocked(nowMs int64, keptMax int) {
+	effacees := len(s.index) - s.vivantes
+	if effacees < compactionMin || nowMs < s.compacteApres {
+		return
+	}
+	s.compacteApres = nowMs + compactionPas.Milliseconds()
+	horizon := nowMs - 2*VieMessageMax.Milliseconds()
+	gardables := 0
+	for _, e := range s.index {
+		if e.efface() && e.drapeaux&drapeauLu != 0 && e.recuMs > horizon {
+			gardables++
+		}
+	}
+	sauter := max(0, gardables-keptMax) // les plus anciennes d'abord
+	avant := len(s.index)
+	out := s.index[:0]
+	vue := s.vieVue
+	for i, e := range s.index {
+		garder := !e.efface()
+		if e.efface() && e.drapeaux&drapeauLu != 0 && e.recuMs > horizon {
+			if sauter > 0 {
+				sauter--
+			} else {
+				garder = true
+			}
+		}
+		if !garder {
+			if i < s.vieVue {
+				vue--
+			}
+			continue
+		}
+		out = append(out, e)
+	}
+	clear(s.index[len(out):])
+	s.index = out
+	s.vieVue = vue
+	if retirees := avant - len(s.index); retirees > 0 {
+		s.globRetirer(avant, len(s.index))
+		s.p.ligne, s.p.sales = false, nil // positions changées : ligne entière à récrire
+		s.p.compactions++                 // une passe préparée avant ne valide pas une ligne partielle
+	}
 }

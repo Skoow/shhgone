@@ -460,7 +460,8 @@ func TestRecevoirMembrePartiPendantLEcriture(t *testing.T) {
 		t.Fatal("pré-condition : emplacement 1 écrit :", err)
 	}
 	b.m.Tick()
-	if _, err := s.conv.Lire(1); !errors.Is(err, ErrEfface) {
+	// Écrasé (ErrEfface), ou écrasé puis rendu en fin de fichier (ErrEmplacement).
+	if _, err := s.conv.Lire(1); !errors.Is(err, ErrEfface) && !errors.Is(err, ErrEmplacement) {
 		t.Fatal("emplacement de la trame jamais rangée non écrasé :", err)
 	}
 }

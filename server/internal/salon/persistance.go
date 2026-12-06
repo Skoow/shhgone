@@ -99,6 +99,9 @@ type persistance struct {
 	// aEcraserSurs : position (même compte) jusqu'où leur effacement est écrit dans une ligne
 	// validée : seuls ceux-là peuvent être écrasés sur le disque (prendreAEcraser).
 	aEcraserBase, aEcraserSurs uint64
+	// compactions : entrées retirées de l'index (compacterLocked) depuis la création : une passe
+	// préparée avant une compaction ne valide pas la ligne comme complète (positions changées).
+	compactions uint64
 }
 
 // poserConvLocked : conv (clé cle) devient la conversation rangée du salon ; ligne entière à
@@ -155,6 +158,11 @@ type ecriture struct {
 	enVol     map[int]struct{}
 	err       error
 	mort      bool // ligne du salon plus vivante : ligne de reprise effacée
+	// nConv : emplacements écrits que la tête désigne (Conversation.nEnVol puis nValide : le
+	// fichier n'est jamais raccourci en dessous, reduire).
+	nConv uint32
+	// compactions : salon.p.compactions à la préparation.
+	compactions uint64
 }
 
 type blocClair struct {
@@ -185,7 +193,11 @@ func (s *salon) preparerLocked(now time.Time) *ecriture {
 	}
 	complete := !p.ligne
 	e.nJ, e.nI = nbBlocs(len(s.journal), blocJournal), nbBlocs(len(s.index), blocIndex)
-	e.tete = s.encoderTeteLocked(e.reserve, s.conv.nA.Load(), e.nJ, e.nI)
+	// En vol avant la lecture de n : aucun raccourcissement entre-temps (Conversation.reduire).
+	s.conv.nEnVol.Store(math.MaxUint32)
+	e.nConv = s.conv.nA.Load()
+	s.conv.nEnVol.Store(e.nConv)
+	e.tete = s.encoderTeteLocked(e.reserve, e.nConv, e.nJ, e.nI)
 	e.empreinte = sha256.Sum256(e.tete)
 	debutJ, debutI := p.journalEcrit/blocJournal, p.indexEcrit/blocIndex
 	if complete {
@@ -213,9 +225,11 @@ func (s *salon) preparerLocked(now time.Time) *ecriture {
 		}
 	}
 	if !complete && len(e.blocs) == 0 && e.empreinte == p.empreinte {
+		s.conv.nEnVol.Store(0) // tête inchangée : même n que la ligne validée
 		return nil
 	}
 	e.enVol, p.sales = p.sales, nil
+	e.compactions = p.compactions
 	e.journal, e.index = len(s.journal), len(s.index)
 	e.posEcr = p.aEcraserBase + uint64(len(s.aEcraser))
 	p.borne = min(p.borne, e.reserve) // première ligne : borne dès maintenant (prudence)
@@ -226,6 +240,9 @@ func (s *salon) preparerLocked(now time.Time) *ecriture {
 // apresLocked : résultat de la passe pour ce salon. Appelé sous s.mu.
 func (s *salon) apresLocked(e *ecriture, ok bool) {
 	p := &s.p
+	if e.conv != nil {
+		defer e.conv.nEnVol.Store(0) // après nValide : jamais de raccourcissement entre les deux
+	}
 	if !ok {
 		for b := range e.enVol {
 			if p.sales == nil {
@@ -241,6 +258,10 @@ func (s *salon) apresLocked(e *ecriture, ok bool) {
 	}
 	if e.conv != p.conv {
 		return // conversation remplacée entre-temps : ligne entière à récrire
+	}
+	e.conv.nValide.Store(e.nConv)
+	if e.compactions != p.compactions {
+		return // index compacté entre-temps : ligne entière à récrire (p.ligne reste faux)
 	}
 	p.ligne, p.empreinte, p.journalEcrit, p.indexEcrit = true, e.empreinte, e.journal, e.index
 	p.borneEcrite, p.borne = e.reserve, e.reserve
@@ -437,8 +458,8 @@ func (m *Manager) Sauvegarder() (int, error) {
 
 // --- Format (en clair seulement sous la clé de la conversation) ------------------------------
 //
-// Tête, version 4 (D42-102, 20 sièges ; seule différence avec la version 3 : attendus sur 32 bits
-// dans les blocs de l'index) ; version 3 : version (1) ‖ n emplacements (4) ‖ réserve des rangs (8) ‖ rotation (4) ‖
+// Tête, version 5 (6 décembre : version 4 plus siege.expires) ; version 4 (D42-102, 20 sièges ;
+// seule différence avec la version 3 : attendus sur 32 bits dans les blocs de l'index) ; version 3 : version (1) ‖ n emplacements (4) ‖ réserve des rangs (8) ‖ rotation (4) ‖
 // blocs du journal (4) ‖ blocs de l'index (4) ‖ arrivées ‖ signalé ‖ signalements ‖ départ ‖ gen
 // ‖ réglé ‖ appels jusqu'à ‖ sièges ‖ révoqués ‖ emplacements à écraser ‖ pièces (prêtes, et en
 // envoi depuis D42-32 : un octet d'état de plus par pièce ; les segments reçus d'une pièce en
@@ -451,7 +472,13 @@ func (m *Manager) Sauvegarder() (int, error) {
 // une même tête.
 
 const (
-	versionTete  = 4
+	// versionTete 5 (décision du propriétaire du 6 décembre) : comme la 4, plus, par siège, le
+	// nombre de messages effacés à 24 h sans sa lecture (siege.expires, 4 octets, après les
+	// heures des reprises) ; les entrées effacées de l'index ne gardent plus de lecteurs
+	// attendus. Une ligne de version 4 ou moins est relue (bits des entrées effacées comptés par
+	// siège) puis récrite en entier.
+	versionTete  = 5
+	versionTete4 = 4
 	versionTete3 = 3
 	versionTete2 = 2
 )
@@ -463,13 +490,19 @@ const (
 )
 
 func (s *salon) encoderTeteLocked(reserve uint64, n uint32, nJ, nI int) []byte {
-	b := binary.BigEndian.AppendUint32([]byte{versionTete}, n)
+	return s.encoderTeteVLocked(versionTete, reserve, n, nJ, nI)
+}
+
+// encoderTeteVLocked : tête de la version v (versionTete ; une version d'avant, sans
+// siege.expires, seulement pour les tests de relecture des anciennes lignes).
+func (s *salon) encoderTeteVLocked(v byte, reserve uint64, n uint32, nJ, nI int) []byte {
+	b := binary.BigEndian.AppendUint32([]byte{v}, n)
 	b = binary.BigEndian.AppendUint64(b, reserve)
 	b = binary.BigEndian.AppendUint32(b, s.rotation)
 	b = binary.BigEndian.AppendUint32(b, uint32(nJ))
 	b = binary.BigEndian.AppendUint32(b, uint32(nI))
 	b = s.encoderChampsLocked(b)
-	b = s.encoderSiegesLocked(b)
+	b = s.encoderSiegesLocked(b, v >= versionTete)
 	b = s.encoderRevoquesLocked(b)
 	b = s.encoderAEcraserLocked(b)
 	return s.encoderPiecesLocked(b)
@@ -512,7 +545,7 @@ func (s *salon) encoderChampsLocked(b []byte) []byte {
 	return binary.BigEndian.AppendUint64(b, 0)
 }
 
-func (s *salon) encoderSiegesLocked(b []byte) []byte {
+func (s *salon) encoderSiegesLocked(b []byte, avecExpires bool) []byte {
 	b = append(b, uint8(s.occupesLocked()))
 	for n, x := range s.sieges {
 		if x == nil {
@@ -529,6 +562,9 @@ func (s *salon) encoderSiegesLocked(b []byte) []byte {
 		b = append(b, uint8(len(x.reprises)))
 		for _, t := range x.reprises {
 			b = binary.BigEndian.AppendUint64(b, uint64(ms(t)))
+		}
+		if avecExpires {
+			b = binary.BigEndian.AppendUint32(b, x.expires)
 		}
 	}
 	return b

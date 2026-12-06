@@ -1,7 +1,7 @@
 // Raison d'un envoi refusé, dite sous la bulle (Conversation.svelte). « plein » (`0x0C`) : le
-// salon a atteint son plafond de messages gardés (100 000 par jour de durée du salon, décision du
-// propriétaire du 6 décembre), ou le serveur n'a plus de place ; le serveur ne dit pas lequel,
-// le texte couvre les deux et dit la seule issue (renouveler le salon).
+// salon a atteint son plafond de trames vivantes (100 000, décision du propriétaire du
+// 6 décembre : une trame effacée rend sa place), ou le serveur n'a plus de place ; le serveur ne
+// dit pas lequel, le texte couvre les deux et dit les issues (attendre, renouveler le salon).
 import { t } from "../../i18n/i18n.svelte";
 import { formatBytes, formatDuration, type Lang } from "../../i18n/format";
 

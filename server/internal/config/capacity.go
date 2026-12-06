@@ -32,8 +32,8 @@ type Capacity struct {
 	// SegmentsPerMin (SHH_SEGMENTS_PER_MIN) : requêtes de segments par minute et par connexion
 	// (limite anti-abus par personne, réglable : 1 500 par défaut, limits.SegmentsPerMin).
 	SegmentsPerMin int
-	// SalonFrames (SHH_SALON_FRAMES_MAX) : trames non volatiles rangées au plus par salon
-	// et par jour de la durée du salon (salon.TramesParJourDefaut : 100 000 pour 24 h, 700 000 pour 7 jours).
+	// SalonFrames (SHH_SALON_FRAMES_MAX) : trames non volatiles vivantes (rangées, pas encore
+	// effacées) au plus par salon, quelle que soit sa durée (salon.TramesMaxDefaut : 100 000).
 	SalonFrames int
 	// SalonFramesTotal (SHH_SALON_FRAMES_TOTAL) : trames non volatiles rangées au plus EN
 	// MÉMOIRE, tous salons confondus. C'est le vrai garde-fou de la mémoire : le plafond par
@@ -68,7 +68,7 @@ const (
 	defaultDiskOps = 64
 	// defaultSegmentsPerMin : limits.SegmentsPerMin (≈ 840 Mbit/s par expéditeur).
 	defaultSegmentsPerMin = 1500
-	// defaultSalonFrames : salon.TramesParJourDefaut (≈ 417 Mo de disque par jour de durée d'un salon au plus).
+	// defaultSalonFrames : salon.TramesMaxDefaut (≈ 417 Mo de conversation par salon au plus).
 	defaultSalonFrames = 100000
 	// salonFrameMem : mémoire budgétée par trame rangée (index de 32 o depuis les 20 sièges,
 	// D42-102, 24 avant ; avec la marge de croissance des tranches et le doublement du
