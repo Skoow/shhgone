@@ -166,8 +166,7 @@
   });
 
   // L'échéance du serveur est au quart d'heure ; l'heure affichée est arrondie à la minute, le temps
-  // restant est compté sur l'échéance exacte, arrondi à la minute inférieure (même chiffre que le
-  // décompte du destinataire, PG-20).
+  // restant est compté de la minute commencée à cette heure affichée (voir minuteCommencee).
   const minute = (ms: number) => Math.round(ms / 60_000) * 60_000;
   // Temps restant entre l'heure affichée (échéance à la minute) et la minute commencée de l'horloge :
   // « à 10 h 41 (dans 59 min) » à 9 h 42 (sans cela, la mise à jour faite juste après le début de

@@ -141,7 +141,9 @@ describe("Partages", () => {
     expect(tag.getAttribute("data-share-tag")).toBe("en-cours");
     expect(tag.textContent).toBe("En cours");
     const fin = e!.querySelector("[data-share-end]")!;
-    expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d\u202fmin|3\u202fh)\\)$`));
+    expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d\u202fmin|3\u202fh|3\u202fh\u202f01\u202fmin)\\)$`));
+    // « 3 h 01 min » : échéance de test hors du quart d'heure, arrondie à la minute supérieure, comptée
+    // depuis la minute commencée (même écart que l'heure affichée, comme la page de gestion).
     // Le temps restant, entre parenthèses, en italique (CSS de .rel).
     expect(fin.querySelector(".rel")!.textContent).toMatch(/^\(dans /);
     expect(e!.textContent).toContain("Ouvert 0 / 3");
