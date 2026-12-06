@@ -1983,7 +1983,7 @@ export const en = {
   "salon.piece.err.trop_gros.noms.one": "Not sent, too large (500\u00a0MB at most):",
   "salon.piece.err.trop_gros.noms.other": "Not sent, too large (500\u00a0MB at most):",
   "salon.piece.err.limite": "Slow down: try again in {duree}.",
-  "salon.piece.err.budget_compte": "Not sent: the space for attachments and voice messages of the account that created this room is full (it is shared by all of its rooms). Space comes back as files are erased.",
+  "salon.piece.err.budget_compte": "Not sent: the space for attachments and voice messages of the account that created this room is full (it is shared by all of its rooms). Space comes back as attachments and voice messages are erased.",
   "salon.piece.err.budget": "The room is full: {total} reached.",
   "salon.piece.err.vocal_trop_long": "Voice message too long for a single message.",
   "salon.emoji.smileys": "Smileys and emotion",

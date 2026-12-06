@@ -49,7 +49,7 @@ describe("texteEchec", () => {
     expect(fr).not.toMatch(/\d/);
     setLang("en");
     const en = texteEchec("budget_compte", "en", BUDGET);
-    expect(en).toBe("Not sent: the space for attachments and voice messages of the account that created this room is full (it is shared by all of its rooms). Space comes back as files are erased.");
+    expect(en).toBe("Not sent: the space for attachments and voice messages of the account that created this room is full (it is shared by all of its rooms). Space comes back as attachments and voice messages are erased.");
     expect(en).not.toBe(texteEchec("inconnu", "en", BUDGET));
     expect(en).not.toMatch(/\d/);
   });
