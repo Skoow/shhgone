@@ -1694,6 +1694,7 @@ export const fr = {
   "salon.room.announce.many": "{n} nouveaux messages",
   "salon.room.quit": "Quitter le salon",
   "salon.room.quit.confirm": "Quitter le salon ? Votre place sera libérée et vous ne lirez plus rien.",
+  "salon.room.quit.confirm.avant": "Quitter le salon ? Vous n'êtes pas encore dans le salon : il faudra le lien et le mot de passe pour revenir.",
   "salon.end.title": "Fin du salon",
   "salon.end.ailleurs": "Ouvert ailleurs",
   "salon.end.revenir": "Revenir ici",

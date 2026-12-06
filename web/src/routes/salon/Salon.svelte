@@ -150,7 +150,7 @@
 
 <svelte:window onhashchange={lireLien} />
 
-<ConfirmDialog bind:open={quitterOuvert} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.room.quit")} noLabel={t("common.cancel")} danger onyes={quitter} />
+<ConfirmDialog bind:open={quitterOuvert} title={t("salon.room.quit")} message={t(vue.etape === "explication" ? "salon.room.quit.confirm.avant" : "salon.room.quit.confirm")} yesLabel={t("salon.room.quit")} noLabel={t("common.cancel")} danger onyes={quitter} />
 
 {#if vue.etape === "conversation"}
   <Conversation />

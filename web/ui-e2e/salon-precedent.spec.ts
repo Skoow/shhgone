@@ -120,6 +120,7 @@ test("Précédent sur la page d'explication d'un invité : la question, puis une
     // 1. Précédent : la question, l'explication reste derrière ; second Précédent : on reste.
     await b.goBack();
     await expect(question(b)).toBeVisible();
+    await expect(question(b)).toContainText("Vous n'êtes pas encore dans le salon");
     await expect(b).toHaveURL(url);
     await b.goBack();
     await expect(question(b)).toBeHidden();
