@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, captureOf, expect, test } from "./fixtures";
+import { axe, expect, test } from "./fixtures";
 import { file, settle } from "./open-helpers";
 import { cleanAll, enterComposer, openFilePicker } from "./send-helpers";
 
@@ -74,16 +74,4 @@ test("Votre envoi : un seul tableau, sous-en-têtes de catégorie, icône au bor
   await settle(page);
   expect(await axe(page)).toEqual([]);
   await shot(page, "options", isMobile);
-});
-
-test("pied : plus de lien « Offres » (l'en-tête et le menu y mènent), jamais le vert hors page courante ; capture", async ({ page, shh, isMobile }) => {
-  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto(shh.origin + "/pricing");
-  const foot = page.locator("footer[data-foot]");
-  await expect(foot.locator("a.fl").filter({ hasText: "Conditions" })).toBeVisible();
-  await expect(foot.locator('a[href$="/pricing"]')).toHaveCount(0);
-  await foot.scrollIntoViewIfNeeded();
-  await settle(page);
-  expect(await axe(page)).toEqual([]);
-  await captureOf(foot, { path: `${SHOTS}pied-${w(isMobile)}.png` });
 });

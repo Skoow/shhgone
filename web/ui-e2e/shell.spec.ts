@@ -58,7 +58,11 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   // 7 liens (« Vérifier cette version » est une section de Sécurité, plus un lien à part ; « Contact »
   // ajouté le 25 novembre), plus le logo (retour à l'accueil, UI7) et « Version xxxxxxx », qui mène
   // à cette section ; « État du service » ajouté le 28 novembre (D42-34).
-  await expect(foot.getByRole("link")).toHaveCount(10);
+  // Plus le lien « English » (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) : un
+  // vrai lien sur une page bilingue comme l'accueil.
+  await expect(foot.getByRole("link")).toHaveCount(11);
+  await expect(foot.locator("[data-langue-lien]")).toHaveText("English");
+  await expect(foot.locator("[data-langue-lien]")).toHaveAttribute("href", "/en");
   await expect(foot.getByRole("link", { name: /^Vérifier cette version$/ })).toHaveCount(0);
   await expect(foot.getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
   await expect(foot.getByRole("link", { name: /^Open source/ })).toHaveAttribute("href", "https://github.com/Skoow/shhgone");
@@ -68,7 +72,7 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   await expect(foot.locator(".base .sig")).toHaveText(/^Shhgone\s*©\s2026$/);
   await expect(foot.locator("[data-build]")).toHaveText(/^Version ([0-9a-f]{7}|dev|\d+\.\d+\.\d+)$/);
   await expect(foot.locator("[data-build]")).toHaveAttribute("href", "/verify");
-  // Ni langue ni nettoyage automatique ; « À propos » reste.
+  // Ni liste de langues ni nettoyage automatique.
   await expect(foot.getByRole("combobox")).toHaveCount(0);
   await expect(foot.getByRole("group", { name: "Langue" })).toHaveCount(0);
   await expect(foot.getByRole("switch")).toHaveCount(0);
@@ -137,6 +141,10 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
     await expect(og("og:url"), p).toHaveAttribute("content", "https://shhgone.com" + p);
     await expect(og("og:image"), p).toHaveAttribute("content", "https://shhgone.com/og-image.png");
     await expect(page.locator('script[type="application/ld+json"]'), p).toHaveCount(p === "/" || p === "/en" ? 1 : 0);
+    // Un robot d'indexation n'a pas de stockage : « /en… » vaut choix de l'anglais sur l'appareil
+    // (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) et renverrait les pages
+    // françaises suivantes vers leur version « /en ».
+    await page.evaluate(() => localStorage.clear());
   }
   const img = await request.get(shh.origin + "/og-image.png");
   expect([img.status(), img.headers()["content-type"]]).toEqual([200, "image/png"]);

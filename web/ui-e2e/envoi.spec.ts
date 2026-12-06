@@ -158,16 +158,6 @@ test("« Tout nettoyer » : seulement s'il reste un fichier à nettoyer, même c
   await expect(all).toHaveCount(0);
 });
 
-test("pied de page : ni choix de langue ni « Nettoyage automatique »", async ({ page, shh }) => {
-  await openSend(page, shh.origin);
-  const foot = page.locator("footer[data-foot]");
-  await expect(foot).toBeAttached();
-  await expect(foot.getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
-  await expect(foot.getByRole("button", { name: /^(Français|English)$/ })).toHaveCount(0);
-  await expect(foot.getByRole("switch")).toHaveCount(0);
-  await expect(foot).not.toContainText("Nettoyage automatique");
-});
-
 test.describe("langue du navigateur", () => {
   test.use({ locale: "en-US" });
   test("anglais choisi tout seul, sans bouton ; balai nommé « Clean this file: nom »", async ({ page, shh, isMobile }) => {

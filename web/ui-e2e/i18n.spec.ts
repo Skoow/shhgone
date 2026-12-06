@@ -12,9 +12,10 @@ async function openSecurity(page: Page) {
 test.describe("français par défaut", () => {
   test.use({ locale: "fr-FR" });
 
-  // Plus de bascule dans le pied de page : la langue du
-  // navigateur décide ; un onglet en anglais montre les textes et titres anglais.
-  test("la langue du navigateur décide <html lang>, les textes et les titres ; rien n'est stocké", async ({ page, shh, browser }) => {
+  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 16) : sans choix gardé, la langue
+  // du navigateur décide ; une adresse « /en… » vaut choix de l'anglais, gardé sur l'appareil pour
+  // toute la visite. Sans choix, rien n'est stocké.
+  test("la langue du navigateur décide <html lang>, les textes et les titres ; « /en » gardé (n° 16), rien d'autre n'est stocké", async ({ page, shh, browser }) => {
     await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
@@ -28,31 +29,38 @@ test.describe("français par défaut", () => {
     // Titre par route (scan UX B9) : Sécurité, puis l'accueil.
     await openSecurity(en.page);
     await expect(en.page).toHaveTitle("Security and encryption · Shhgone");
-    // Pages bilingues : l'adresse donne la langue ; « / » reste en français et
-    // propose « English version » vers « /en ».
+    // Pages bilingues : l'adresse donne la langue.
     await expect(en.page).toHaveURL(shh.origin + "/en/security");
+    // « /en… » vaut choix de l'anglais (n° 16) : « / » renvoie ensuite vers « /en ».
+    await expect.poll(() => en.page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-lang": "en" });
     await en.page.goto(shh.origin + "/");
-    await expect(en.page.locator("html")).toHaveAttribute("lang", "fr");
+    await expect(en.page).toHaveURL(shh.origin + "/en");
+    await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
+    await en.ctx.close();
+    // Navigateur anglophone sans choix gardé : « / » reste en français (robots d'indexation) et
+    // propose « English version ».
+    const en2 = await pageIn(browser, "en-US", shh.origin + "/");
+    await expect(en2.page.locator("html")).toHaveAttribute("lang", "fr");
     // Bandeau en haut de page (≥ 44 px), au-dessus de la barre du
     // site et sans la recouvrir ; fermable (il ne revient pas en changeant d'écran).
-    const bar = en.page.locator("[data-english-bar]");
+    const bar = en2.page.locator("[data-english-bar]");
     await expect(bar).toBeVisible();
     const b = (await bar.boundingBox())!;
     expect(b.y).toBe(0);
     expect(b.height).toBeGreaterThanOrEqual(44);
-    const top = (await en.page.locator("header.top").boundingBox())!;
+    const top = (await en2.page.locator("header.top").boundingBox())!;
     expect(top.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
-    for (const l of [en.page.locator("[data-english-link]"), en.page.locator("[data-english-close]")]) {
+    for (const l of [en2.page.locator("[data-english-link]"), en2.page.locator("[data-english-close]")]) {
       expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-    expect(await axe(en.page)).toEqual([]);
-    await en.page.locator("[data-english-close]").click();
+    expect(await axe(en2.page)).toEqual([]);
+    await en2.page.locator("[data-english-close]").click();
     await expect(bar).toHaveCount(0);
-    await en.page.goto(shh.origin + "/");
-    await en.page.locator("[data-english-link]").click();
-    await expect(en.page).toHaveURL(shh.origin + "/en");
-    await expect(en.page).toHaveTitle("Shhgone · End-to-end encrypted file sharing and chat");
-    await en.ctx.close();
+    await en2.page.goto(shh.origin + "/");
+    await en2.page.locator("[data-english-link]").click();
+    await expect(en2.page).toHaveURL(shh.origin + "/en");
+    await expect(en2.page).toHaveTitle("Shhgone · End-to-end encrypted file sharing and chat");
+    await en2.ctx.close();
     // Accueil : titre descriptif (référencement, retours CLEAN2) ; page d'envoi : « Envoyer ».
     await page.goto(shh.origin + "/");
     await expect(page).toHaveTitle("Shhgone · Partage et messagerie chiffrés de bout en bout");
@@ -130,12 +138,6 @@ test("le verre de l'en-tête apparaît au défilement et pas avant", async ({ pa
   await expect(header).toHaveClass(/scrolled/);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(header).not.toHaveClass(/scrolled/);
-});
-
-test("ni en-tête ni pied de page ne proposent de langue : elle suit le navigateur", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/unknown");
-  await expect(page.getByRole("button", { name: /^(English|Français)$/ })).toHaveCount(0);
-  await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
 });
 
 test("le secret du # ne fuit ni dans le DOM, ni dans le titre, ni dans la console, ni dans une requête", async ({ page, shh }) => {

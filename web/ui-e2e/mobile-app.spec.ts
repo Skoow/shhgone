@@ -101,10 +101,12 @@ test.describe("téléphone façon app", () => {
     // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
     // page) ni de « Salon » sur le téléphone.
     // 6 décembre (campagne d'essais, MOBILE-15) : sans barre du bas, « Nouveau partage » revient en tête.
-    await expect(menu.getByRole("link")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
-    // Lien « English » dans le menu (décision n° 16).
+    // Lien « English » dans le menu (décision n° 16) : un vrai lien sur une page bilingue comme
+    // l'accueil, compté à part.
+    await expect(menu.locator("a:not([data-langue-lien])")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
     await expect(menu.locator("[data-langue-lien]")).toHaveText("English");
-    await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
+    // Bouton soleil et lune avec son libellé, en bas du menu (UI §28).
+    await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/, /^\s*Passer en thème sombre$/]);
     await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
     expect(await smallTargets(page, "header")).toEqual([]);
@@ -299,7 +301,7 @@ test.describe("ordinateur : rien ne change", () => {
   test.use({ locale: "fr-FR" });
   test.beforeEach(({}, info) => test.skip(!info.project.name.endsWith("-desktop"), "ordinateur seulement"));
 
-  test("pas de barre d'onglets ; ni engrenage ni Réglages : langue et À propos dans le pied", async ({ page, shh }) => {
+  test("pas de barre d'onglets ; ni engrenage ni Réglages : langue (lien « English », n° 16) dans le pied, bouton du thème en haut", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     await expect(tabbar(page)).toBeHidden();
     await expect(foot(page)).toBeVisible();
@@ -307,13 +309,16 @@ test.describe("ordinateur : rien ne change", () => {
     // boutons sont ceux des menus de la barre du haut.
     const banner = page.getByRole("banner");
     await expect(banner.getByRole("button", { name: /Réglages|Settings|Langue|Language|Français|English/ })).toHaveCount(0);
-    // « Se connecter · bientôt » tant que le compte n'est pas ouvert.
-    expect(await banner.getByRole("button").allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
+    // « Se connecter · bientôt » tant que le compte n'est pas ouvert ; bouton soleil et lune à
+    // droite des actions (UI §28, 5 décembre), sans texte visible.
+    expect(await banner.getByRole("button").and(page.locator(":not([data-theme-toggle])")).allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
+    await expect(banner.getByRole("button", { name: "Passer en thème sombre", exact: true })).toHaveCount(1);
     await expect(foot(page).getByText("À propos", { exact: true })).toHaveCount(0); // pied B2
     for (const n of ["Langue", "Fichiers"]) await expect(foot(page).getByText(n, { exact: true })).toHaveCount(0); // retirés
     await expect(footLink(page, "Sécurité")).toBeVisible();
     await expect(footLink(page, "Confidentialité")).toBeVisible();
-    await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0); // langue du navigateur, plus de choix
+    await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0); // pas de liste de langues
+    await expect(foot(page).locator("[data-langue-lien]")).toHaveText("English"); // n° 16
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   });
 });
