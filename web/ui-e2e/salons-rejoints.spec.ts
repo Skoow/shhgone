@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { confirmerSalons } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -119,8 +119,9 @@ async function connecter(page: Page, origin: string, cle: string): Promise<void>
   await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
 const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
-async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string): Promise<void> {
-  await page.goto(lien);
+async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string, sansRecharger = false): Promise<void> {
+  if (sansRecharger) await allerSansRecharger(page, lien.slice(new URL(lien).origin.length));
+  else await page.goto(lien);
   await champ(page, "Mot de passe du salon").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
@@ -140,6 +141,14 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   // --- Création avec un nom (facultatif) -----------------------------------------------------------
   await inscrire(page, shh.origin, `Camille${r.slice(0, 2)}`);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  // Comme la personne : « Salons », confirmation par passkey, puis « Nouveau salon », sans recharger
+  // (K_L en mémoire : nom et retour du salon créé sont scellés tout de suite ; décision du
+  // 6 décembre). Créé liste fermée puis page rechargée tôt, le salon perd nom et retour (reste
+  // connu, campagne d'essais, « Salon rejoint pendant que la liste est fermée »).
+  await expect(titre(page, "Créer un salon")).toBeVisible();
+  await allerSansRecharger(page, "/rooms");
+  await confirmerSalons(page);
+  await bouton(page, "Nouveau salon").click();
   await champ(page, "Nom du salon (facultatif)").fill(nom1);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
@@ -163,7 +172,13 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   try {
     // --- Un membre (avec compte) entre : il voit le nom ; pas de crayon pour lui -----------------
     const cleB = await inscrire(pageB, shh.origin, `Noe${r.slice(0, 2)}x`, "internal");
-    await rejoindre(pageB, lien, mdp, `Noe${r.slice(2, 4)}`);
+    // Liste de « Salons » confirmée dans cet onglet, puis le lien ouvert sans recharger : nom et
+    // retour du salon rejoint sont scellés tout de suite (K_L en mémoire). Lien ouvert dans une
+    // page neuve, liste fermée, puis page rechargée avant l'écriture différée du coffre : nom et
+    // retour perdus (reste connu, campagne d'essais, « Salon rejoint pendant que la liste est fermée »).
+    await allerSansRecharger(pageB, "/rooms");
+    await confirmerSalons(pageB);
+    await rejoindre(pageB, lien, mdp, `Noe${r.slice(2, 4)}`, true);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
     await expect(pageB.locator("[data-salon-renommer]")).toHaveCount(0);
     await expect(pageB.getByRole("button", { name: /^(Renommer|Nommer) le salon$/ })).toHaveCount(0);
@@ -211,7 +226,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     });
     expect(stockage).not.toContain(mdp);
     expect(await axe(pageB)).toEqual([]);
-    await sB.getByRole("link", { name: "Ouvrir le salon", exact: true }).click();
+    await sB.getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
@@ -224,7 +239,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(sA).toHaveAttribute("data-sorte", "salon");
     await expect(sA.locator("h3")).toHaveText(nom2);
     await expect(sA.getByRole("img", { name: "Vous l'avez créé", exact: true })).toBeVisible();
-    await expect(sA.getByRole("link", { name: "Ouvrir le salon", exact: true })).toBeVisible();
+    await expect(sA.getByRole("button", { name: "Ouvrir le salon", exact: true })).toBeVisible();
     await expect(sA.getByRole("button", { name: "Détruire le salon", exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
@@ -285,11 +300,15 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB)).toHaveAttribute("data-sorte", "rejoint");
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
-    await cartes(pageB).getByRole("link", { name: "Ouvrir le salon", exact: true }).click();
+    await cartes(pageB).getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
 
     // --- Captures : /shares (vide) et /rooms, toutes largeurs, FR et EN ---------------------------
+    // B a déjà beaucoup appelé le serveur dans la minute (confirmations, rechargements) : les
+    // captures rechargent encore 4 pages ; nouvelle connexion pour ne pas buter sur la limite de
+    // 60 requêtes par minute (429 sur la lecture du coffre, session non rouverte).
+    await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.33" });
     await serie(pageB, "/shares", "partages-vide", async (p) => {
       await expect(p.locator("[data-shares-empty=envoi]")).toBeVisible();
       const hd = await p.locator("[data-shares-empty=envoi] .hd").evaluate((e) => {
