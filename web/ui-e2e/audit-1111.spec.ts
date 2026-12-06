@@ -33,7 +33,8 @@ test("I2 : Retour sur « Lien prêt » : confirmation ; refus → on reste, lien
     void d.dismiss();
   });
   await page.goBack();
-  await expect.poll(() => msg).toContain("ne sera plus jamais affiché");
+  // Sans mot de passe (défaut, D42-28) : le lien se retrouve dans Partages (campagne d'essais, n° 20).
+  await expect.poll(() => msg).toBe("Quitter cette page\u202f? Retrouvez le lien dans Partages tant que le partage vit.");
   await expect(readyHeading(page)).toBeVisible();
   expect(page.url()).toBe(url);
   // Un second Retour redemande (l'entrée de garde a été remise).
@@ -83,7 +84,10 @@ test("I4 : « Détruire » depuis le bas du contenu : l'écran « Détruit » ar
   await page.goto(sent.link);
   await unlock(page, sent.password);
   await expect(page.locator("[data-last-top]")).toHaveText("Dernière ouverture\u202f: personne d'autre ne pourra l'ouvrir. Vous pouvez y revenir depuis ce navigateur jusqu'à l'échéance.");
-  await expect(page.getByText(/Vous pouvez y revenir depuis ce navigateur jusqu'à son échéance, puis il sera effacé du serveur/)).toBeVisible();
+  // OUV-4 (campagne d'essais du 6 décembre) : l'information n'est plus dite deux fois ; en bas,
+  // seulement la proposition de supprimer.
+  await expect(page.getByText(/y revenir depuis ce navigateur/)).toHaveCount(1);
+  await expect(page.getByText("Vous pouvez aussi le supprimer maintenant.", { exact: true })).toBeVisible();
   await shot(page, "i5-contenu-derniere-ouverture", isMobile);
   const destroy = page.getByRole("button", { name: "Supprimer ce partage" });
   await destroy.scrollIntoViewIfNeeded();

@@ -9,7 +9,7 @@ import { getLang } from "../i18n/i18n.svelte";
 import { BILINGUE, PAGES_BILINGUES, cheminEn, langueDuChemin } from "./langues";
 import { runTransition } from "../ui/viewTransition";
 import { createLeaveGuard } from "./leave-guard";
-import { surPopCouche } from "./precedent";
+import { retablirDefilement, surPopCouche } from "./precedent";
 
 /**
  * Marque de l'entrée d'historique d'une ouverture déverrouillée (aucun secret) : un
@@ -311,6 +311,7 @@ export function navigate(path: string, opts: { back?: boolean; replace?: boolean
   }
   noterPagePrecedente();
   const go = () => {
+    retablirDefilement(); // entrée laissée en « manual » par une couche (app/precedent.ts)
     if (leave.replace || opts.replace) history.replaceState(null, "", href(path));
     else history.pushState(null, "", href(path));
     sync();

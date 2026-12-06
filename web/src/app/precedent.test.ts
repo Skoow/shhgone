@@ -11,15 +11,25 @@ import { CLE_COUCHE, creerPrecedent } from "./precedent";
 function faux(asynchrone = false) {
   const attente: (() => void)[] = [];
   const pile: unknown[] = [null];
+  // Mode de défilement de chaque entrée, recopié par pushState (comme dans un navigateur).
+  const modes: ScrollRestoration[] = ["auto"];
   let i = 0;
   let surPop: () => boolean = () => false;
   const history = {
     get state() {
       return pile[i];
     },
+    get scrollRestoration() {
+      return modes[i];
+    },
+    set scrollRestoration(m: ScrollRestoration) {
+      modes[i] = m;
+    },
     pushState(s: unknown) {
       pile.splice(i + 1);
+      modes.splice(i + 1);
       pile.push(s);
+      modes.push(modes[i]);
       i++;
     },
     back() {
@@ -38,8 +48,35 @@ function faux(asynchrone = false) {
   const w = { history, location: { href: "https://x.test/send" } as Location };
   const p = creerPrecedent(w);
   surPop = p.surPop;
-  return { p, history, vider, longueur: () => i + 1, precedent: () => history.back() };
+  return { p, history, vider, longueur: () => i + 1, precedent: () => history.back(), modes };
 }
+
+describe("défilement", () => {
+  it("l'entrée sous une couche ne remet pas son défilement au retour (WebKit le remet après le popstate)", () => {
+    const { p, history, vider, modes } = faux(true);
+    const c = p.ouvrir(vi.fn());
+    // Entrée de l'écran (sous la couche) et entrée de la couche : « manual ».
+    expect(modes).toEqual(["manual", "manual"]);
+    c.fermer();
+    vider();
+    expect(history.scrollRestoration).toBe("manual");
+    // Navigation suivante du routeur : « auto » revient.
+    p.retablirDefilement();
+    expect(history.scrollRestoration).toBe("auto");
+  });
+
+  it("couche encore ouverte : la navigation ne remet pas « auto »", () => {
+    const { p, history, precedent } = faux();
+    p.ouvrir(vi.fn());
+    p.ouvrir(vi.fn());
+    precedent();
+    p.retablirDefilement();
+    expect(history.scrollRestoration).toBe("manual");
+    precedent();
+    p.retablirDefilement();
+    expect(history.scrollRestoration).toBe("auto");
+  });
+});
 
 describe("couches", () => {
   it("Précédent ferme la couche du dessus seulement", () => {

@@ -40,9 +40,28 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     const v = s?.[CLE_COUCHE];
     return typeof v === "number" ? v : 0;
   };
+  // Défilement : avec le mode « auto » des navigateurs, revenir sur l'entrée d'avant la couche
+  // (retrait sans effet, ou « Précédent ») remet le défilement noté à l'ouverture de la couche, même
+  // si l'écran a changé entre-temps (« Supprimer ce partage » depuis le bas du contenu : l'écran
+  // « Supprimé » remonté en haut redescendait de 200 px). L'entrée sous une couche passe donc en
+  // « manual » (mode de chaque entrée, recopié par pushState). « auto » ne revient qu'à la
+  // navigation suivante du routeur (`retablirDefilement`), jamais au popstate du retrait : WebKit
+  // remet le défilement après ce popstate, en lisant le mode à ce moment-là.
+  const modeDefilement = (m: ScrollRestoration) => {
+    try {
+      if (w.history.scrollRestoration !== undefined && w.history.scrollRestoration !== m) w.history.scrollRestoration = m;
+    } catch {
+      // Navigateur qui refuse le réglage : défilement du navigateur, comme avant.
+    }
+  };
   const pousser = (id: number) => {
     const s = (w.history.state as Record<string, unknown> | null) ?? {};
+    modeDefilement("manual");
     w.history.pushState({ ...s, [CLE_COUCHE]: id }, "", w.location.href);
+  };
+  /** Plus aucune couche ni retrait en route : l'entrée en cours retrouve le défilement du navigateur. */
+  const retablirDefilement = () => {
+    if (pile.length === 0 && ignorer === 0 && differes.length === 0) modeDefilement("auto");
   };
 
   /** Retire l'entrée en cours si c'est celle d'une couche fermée entre-temps. */
@@ -108,7 +127,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     return true;
   }
 
-  return { ouvrir, surPop, taille: () => pile.length };
+  return { ouvrir, surPop, retablirDefilement, taille: () => pile.length };
 }
 
 const precedent = typeof window === "undefined" ? null : creerPrecedent(window);
@@ -116,6 +135,11 @@ const precedent = typeof window === "undefined" ? null : creerPrecedent(window);
 /** Ouvre une couche fermée par « Précédent » ; hors navigateur (rendu du build), sans effet. */
 export function ouvrirCouche(surPrecedent: () => void, opts: { garde?: boolean } = {}): Couche {
   return precedent?.ouvrir(surPrecedent, opts) ?? { fermer() {} };
+}
+
+/** Appelé par le routeur juste avant d'ajouter ou de remplacer l'entrée d'un écran. */
+export function retablirDefilement(): void {
+  precedent?.retablirDefilement();
 }
 
 /** Appelé en premier par le gestionnaire popstate du routeur. */
