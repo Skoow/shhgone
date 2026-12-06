@@ -152,6 +152,23 @@
     echecFin = !(await detruireApresDelogement()) && vue.detruireFin === "possible";
   }
 
+  /**
+   * Lien de gestion ouvert seul : « Détruire le salon ». Échec (429, coupure réseau, serveur) :
+   * l'erreur est dite avec « Réessayer » ; la page ne passe à « détruit » que si le serveur l'a fait.
+   */
+  let echecGestion = $state(false);
+  let gestionEnCours = $state(false);
+  async function detruireGestion(): Promise<void> {
+    if (gestionEnCours) return;
+    gestionEnCours = true;
+    echecGestion = false;
+    try {
+      echecGestion = !(await detruireParGestion());
+    } finally {
+      gestionEnCours = false;
+    }
+  }
+
   /** Raison de la fin, une idée par ligne. */
   function fin(): string[] {
     const r = vue.fin ?? "introuvable";
@@ -236,7 +253,11 @@
   <!-- Lien de gestion ouvert seul : il ne fait entrer personne (v3 §15.2, 32). -->
   <CarteMessage icone={Link2} titre={t("salon.gestionseule.title")} lignes={[t("salon.gestionseule.sub", { n: vue.gestionSeule.present, duree: formatDuration(reste, lang, { coarse: true }) }), t("salon.gestionseule.entrer")]}>
     {#snippet actions()}
-      <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={async () => void (await detruireParGestion())} />
+      <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={detruireGestion} />
+      {#if echecGestion}
+        <p class="note" role="alert" data-detruire-echec>{t("salon.end.detruire.err")}</p>
+        <Button variant="danger" disabled={gestionEnCours} onpress={detruireGestion}>{t("common.retry")}</Button>
+      {/if}
     {/snippet}
   </CarteMessage>
 {:else if vue.etape === "chargement"}

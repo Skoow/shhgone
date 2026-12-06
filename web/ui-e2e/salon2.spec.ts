@@ -302,9 +302,20 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     }
 
     // Fin : la créatrice détruit le salon ; chez l'invité, « Conversation terminée » et l'heure.
+    // Premier essai refusé par le serveur (429) : l'erreur est dite avec « Réessayer », rien n'est
+    // dit « détruit » et l'invité reste dans le salon ; le second essai passe.
+    let refus = 0;
+    await page.route("**/api/rooms/destroy", async (route) => {
+      if (refus++ === 0) return route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "1" }, body: JSON.stringify({ error: "limit" }) });
+      return route.continue();
+    });
     await option(page, "Paramètres du salon");
     await panneau.getByRole("button", { name: "Détruire le salon" }).first().click();
     await panneau.getByRole("button", { name: "Détruire le salon" }).last().click();
+    await expect(panneau.locator("[data-detruire-echec]")).toHaveText("La destruction n'a pas abouti. Réessayez.");
+    await expect(page.getByText("Ce salon a été détruit.", { exact: false })).toHaveCount(0);
+    await expect(titre(pageB, "Conversation terminée")).toHaveCount(0);
+    await panneau.getByRole("button", { name: "Réessayer", exact: true }).click();
     await expect(titre(pageB, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await expect(pageB.getByText(/^Terminée le \d{1,2}\s\S+\sà\s\d{1,2}\u202fh\u202f\d{2}$/)).toBeVisible();
     await expect(pageB.getByRole("link", { name: "Créer un salon" })).toBeVisible();

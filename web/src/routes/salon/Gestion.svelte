@@ -54,6 +54,21 @@
     regle = r;
     if (r !== S.regleCourante()) S.changerRegle(r);
   }
+  // « Détruire le salon » (créateur) : sur un échec (429, coupure réseau, serveur), l'erreur est
+  // dite avec « Réessayer » (la confirmation est déjà donnée) ; « détruit » n'est jamais affiché
+  // ici : la fin du salon arrive par le serveur (0x05 détruit), comme chez les autres membres.
+  let echecDestruction = $state(false);
+  let destructionEnCours = $state(false);
+  async function detruire(): Promise<void> {
+    if (destructionEnCours) return;
+    destructionEnCours = true;
+    echecDestruction = false;
+    try {
+      echecDestruction = !(await S.detruire());
+    } finally {
+      destructionEnCours = false;
+    }
+  }
   function erreur(code: string | null): string {
     if (code === null) return "";
     if (code === "occupied" || code === "limit" || code === "offre_requise" || code === "palier") return t(`salon.gestion.err.${code}`);
@@ -135,7 +150,11 @@
 
 <section class="bloc fin">
   {#if vue.createur}
-    <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={async () => void (await S.detruire())} />
+    <InlineConfirm label={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} confirmLabel={t("salon.gestion.detruire")} kind="danger" triggerVariant="danger" onconfirm={detruire} />
+    {#if echecDestruction}
+      <p class="note" role="alert" data-detruire-echec>{t("salon.end.detruire.err")}</p>
+      <div><Button variant="danger" dense disabled={destructionEnCours} onpress={detruire}>{t("common.retry")}</Button></div>
+    {/if}
   {/if}
   <InlineConfirm label={t("salon.room.quit")} message={t("salon.room.quit.confirm")} confirmLabel={t("salon.room.quit")} kind="danger" triggerVariant="secondary" onconfirm={S.quitter} />
   <!-- Signaler (2 décembre) : bouton à part, jamais pour le créateur ; la feuille de signalement

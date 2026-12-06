@@ -582,6 +582,16 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
       await bouton(pageD, "Détruire le salon").first().click();
       await bouton(pageD, "Annuler").click(); // confirmation ouverte, puis annulée
       await expect(bouton(pageD, "Détruire le salon")).toBeVisible();
+      // Destruction refusée par le serveur (429, ici à chaque essai) : l'erreur est dite avec
+      // « Réessayer », jamais « détruit » ; le salon continue (la créatrice le détruit plus bas).
+      await pageD.route("**/api/rooms/destroy", (route) => route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "1" }, body: JSON.stringify({ error: "limit" }) }));
+      await bouton(pageD, "Détruire le salon").first().click();
+      await pageD.getByRole("button", { name: "Détruire le salon" }).last().click(); // confirmation
+      await expect(pageD.locator("[data-detruire-echec]")).toHaveText("La destruction n'a pas abouti. Réessayez.");
+      await bouton(pageD, "Réessayer").click();
+      await expect(pageD.locator("[data-detruire-echec]")).toHaveText("La destruction n'a pas abouti. Réessayez.");
+      await expect(titre(pageD, "Lien de gestion")).toBeVisible();
+      await expect(pageD.getByText("Ce salon a été détruit.", { exact: false })).toHaveCount(0);
     } finally {
       await ctxD.close();
     }
