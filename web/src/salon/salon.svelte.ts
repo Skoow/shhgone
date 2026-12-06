@@ -1311,6 +1311,16 @@ const memes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every
 // IndexedDB) qu'une page remplacée peut abandonner : la première écriture est donc faite sans
 // attendre (planifierEtat) ; celle-ci n'apporte que les derniers changements.
 if (typeof addEventListener === "function") addEventListener("pagehide", () => s && garderEtat(s));
+// « Effacer l'historique » de « Salons » dans un autre onglet (décision du propriétaire du
+// 6 décembre) : le journal gardé de ce salon est vidé aussi en mémoire, puis réécrit vide (sinon
+// la prochaine écriture remettrait les messages sur l'appareil). L'état MLS reste : on reste dans
+// le salon. Ce qui est à l'écran ici ne change pas (conversation en cours).
+preuve.surHistoriqueEfface(() => {
+  const x = s;
+  if (!x?.garde || x.garde.efface) return;
+  x.garde.journal = [];
+  planifierEtat(x);
+});
 if (typeof document !== "undefined")
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && s) garderEtat(s);

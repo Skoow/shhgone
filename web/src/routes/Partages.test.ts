@@ -226,6 +226,31 @@ describe("Partages", () => {
     expect(net.destroyShare).not.toHaveBeenCalled();
   });
 
+  it("Salons : « Effacer l'historique » dit ce qu'il efface et vide aussi la base des salons de cet appareil (état MLS du salon en cours gardé)", async () => {
+    const { garderPartage, tousLesPartages } = await import("../storage/partages.svelte");
+    const preuve = await import("../salon/preuve");
+    const now = Date.now();
+    await garderPartage({ sorte: "salon", gestion: SALON_G, invitation: SALON_I, creeLe: now, echeance: now - 1000 });
+    // Salon en cours (autre que celui de la liste) : son état gardé, avec un message.
+    const i = await preuve.indexEtat("J".repeat(43));
+    const env = new TextEncoder().encode("message gardé");
+    await preuve.ecrireEtat(i, { etat: new Uint8Array([7, 7]), jeton: "J".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 9, depart: 0, dernierR: 0, places: 4, journal: [{ seq: 9, siege: 1, epoque: 1, env, vuMs: null }], carnet: [] }, now + 3600_000);
+    await page("salon");
+    await onglet("off");
+    const zone = document.querySelector<HTMLElement>("[data-history-clear]")!;
+    await click(bouton(/^Effacer l'historique$/, zone));
+    expect(texte()).toContain(
+      "Retirer de la liste le seul salon terminé et effacer de cet appareil les messages et pièces jointes de tous vos salons ? Les salons en cours restent dans la liste, et vous y gardez votre place.".replace(/\s+/g, " "),
+    );
+    await click(bouton(/^Oui$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
+    for (let k = 0; k < 20 && (await preuve.lireEtat(i))?.journal.length !== 0; k++) await settle();
+    expect(await tousLesPartages()).toEqual([]);
+    const e = await preuve.lireEtat(i);
+    expect(e?.journal).toEqual([]);
+    expect(e?.etat).toEqual(new Uint8Array([7, 7]));
+    expect(e?.dernierSeq).toBe(9);
+  });
+
   it("Salons : « Détruire le salon » (page du lien de gestion), « Copier l'invitation », étiquette et date de fin", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();

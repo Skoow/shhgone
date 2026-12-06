@@ -40,7 +40,10 @@
   //   - « Ouvrir le salon » : y revient d'un clic (retour gardé) ; « Gérer le salon » : la page de
   //     gestion du créateur (elle seule peut le fermer) ;
   //   - terminé : « Retirer » un par un, et « Effacer l'historique » (Oui / Non) retire tous les
-  //     terminés de la page, les actifs restent.
+  //     terminés de la page, les actifs restent ; dans « Salons », il vide aussi la base
+  //     `shhdrop-salon` de tous les messages et pièces jointes gardés (salon/preuve.ts,
+  //     effacerHistorique ; décision du propriétaire du 6 décembre), l'état MLS des salons en
+  //     cours restant.
   // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le mot de passe.
   // Reçus (D42-75, demande du propriétaire du 3 décembre) : AVEC un compte connecté, la page
   // Partages a deux vues, « Envoyés (n) » et « Reçus (n) », choisies par un sélecteur en tête
@@ -59,6 +62,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
   import { confirmation } from "../salon/confirmation.svelte";
+  import { effacerHistorique as effacerHistoriqueSalons } from "../salon/preuve";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
   import { aSuivre } from "../storage/partages-relecture";
@@ -234,8 +238,13 @@
   }
   async function effacerHistorique() {
     const n = await retirerTermines(salon ? "salon" : vue === "recu" && avecVues ? "recu" : "envoi");
-    if (salon) await retirerTermines("rejoint").then((m) => announce(t("rooms.history.cleared", { n: n + m })));
-    else announce(t("shares.history.cleared", { n }));
+    if (salon) {
+      const m = await retirerTermines("rejoint");
+      // Base des salons de cet appareil vidée aussi (décision du propriétaire du 6 décembre) :
+      // plus aucun message ni pièce jointe d'aucun salon ; l'état MLS des salons en cours reste.
+      await effacerHistoriqueSalons();
+      announce(t("rooms.history.cleared", { n: n + m }));
+    } else announce(t("shares.history.cleared", { n }));
   }
   let copie = $state<{ id: string; texte: string } | null>(null);
   async function copierInvitation(p: Partage) {
