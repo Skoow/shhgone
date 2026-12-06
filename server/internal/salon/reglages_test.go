@@ -226,7 +226,7 @@ func TestRenouvelerPieceEnCreation(t *testing.T) {
 	b.creerPiece(t, g, 1, false) // après : permise
 }
 
-// Places : bornes 2..10 (sinon ErrBadRequest), jamais sous les sièges occupés (ErrOccupied) ;
+// Places : bornes 2..SalonPlacesMax (20, D42-102 ; sinon ErrBadRequest), jamais sous les sièges occupés (ErrOccupied) ;
 // plafond des arrivées recalculé (5 × N) ; 0x10 au même départ, conversation gardée ; base
 // mise à jour.
 func TestReglerPlaces(t *testing.T) {
@@ -277,13 +277,13 @@ func TestReglerPlaces(t *testing.T) {
 		b.regler(t, c, ReglagesReq{Places: SalonPlacesMax})
 		synctest.Wait()
 		r := reglagesRecus(t, lg)
-		if len(r) != 2 || r[0].places != 3 || r[1].places != 10 || r[1].depart != 0 || r[1].seq != dernierSeq(s) {
+		if len(r) != 2 || r[0].places != 3 || r[1].places != SalonPlacesMax || r[1].depart != 0 || r[1].seq != dernierSeq(s) {
 			t.Fatalf("0x10 : %+v", r)
 		}
 		if !servie(t, s, vieux) {
 			t.Fatal("conversation effacée par un changement de places")
 		}
-		if e, p := b.expiresAt(t, s.id); p != 10 || e != plancher15(b.h.Now().Unix()+24*3600) {
+		if e, p := b.expiresAt(t, s.id); p != SalonPlacesMax || e != plancher15(b.h.Now().Unix()+24*3600) {
 			t.Fatal("base", e, p)
 		}
 		finir(t, lg)
