@@ -5,7 +5,9 @@
   // bouton : la cérémonie de passkey du compte part au geste, sans requête avant (elle est chargée
   // à l'affichage de la carte, puis rechargée avant d'expirer). Sur ordinateur, le navigateur
   // propose le QR du téléphone (ou une passkey d'ordinateur déjà existante) ; aucune passkey créée.
-  // Logique : salon/confirmation.svelte.ts.
+  // Logique : salon/confirmation.svelte.ts. Aussi sur la page du mot de passe d'un salon rechargé
+  // avant la confirmation (décision du propriétaire du 6 décembre, campagne d'essais) : titre et
+  // texte propres, `onok` reprend la place (routes/salon/Salon.svelte).
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
   import { account } from "../account/session.svelte";
@@ -13,6 +15,8 @@
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { KeyRound, ShieldCheck } from "../ui/Icon";
+
+  let { titre, texte, onok }: { titre?: string; texte?: string; onok?: () => Promise<void> } = $props();
 
   /** Cérémonie rechargée avant ses 4 min 30 de validité (account/session.svelte.ts). */
   const RECHARGE_MS = 240_000;
@@ -43,6 +47,7 @@
   async function go() {
     const r = await confirmer();
     if (r === "ok") {
+      if (onok) return onok();
       announce(t("salons.confirmer.ok"));
       await focusTitre();
     } else if (r === "annule" || r === "pas_prete") void preparerConfirmation();
@@ -50,8 +55,8 @@
 </script>
 
 <section class="carte" aria-labelledby="confirmer-t" data-rooms-confirm>
-  <h2 id="confirmer-t" class="t"><ShieldCheck size={18} strokeWidth={1.9} aria-hidden="true" />{t("salons.confirmer.titre")}</h2>
-  <p class="p">{t("salons.confirmer.texte")}</p>
+  <h2 id="confirmer-t" class="t"><ShieldCheck size={18} strokeWidth={1.9} aria-hidden="true" />{titre ?? t("salons.confirmer.titre")}</h2>
+  <p class="p">{texte ?? t("salons.confirmer.texte")}</p>
   <div class="row">
     <Button variant="primary" onpress={go} disabled={!confirmation.prete} busy={confirmation.enCours} data-rooms-confirm-go>
       {#snippet icon()}<KeyRound size={18} strokeWidth={1.9} />{/snippet}

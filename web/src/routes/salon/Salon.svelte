@@ -8,7 +8,7 @@
   import { navigate } from "../../app/router.svelte";
   import { lireFragment, reprendreFragment, lienDeLOnglet } from "../../salon/liens";
   import { account } from "../../account/session.svelte";
-  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement, quitter } from "../../salon/salon.svelte";
+  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement, quitter, reprendreApresConfirmation } from "../../salon/salon.svelte";
   import { ouvrirCouche } from "../../app/precedent";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
@@ -22,6 +22,7 @@
   import Explication from "./Explication.svelte";
   import Conversation from "./Conversation.svelte";
   import Termine from "./Termine.svelte";
+  import ConfirmationSalons from "../ConfirmationSalons.svelte";
 
   const lang = $derived(getLang());
   let mdp = $state("");
@@ -38,6 +39,17 @@
     return () => clearInterval(t);
   });
   const bloque = $derived(vue.bloqueJusqua > maintenant);
+
+  /** Confirmation par passkey faite, mais aucun retour n'est revenu : le mot de passe est demandé. */
+  let passkeySansRetour = $state(false);
+  $effect(() => {
+    if (vue.etape !== "motdepasse") passkeySansRetour = false;
+  });
+  async function confirme(): Promise<void> {
+    if (await reprendreApresConfirmation()) return;
+    passkeySansRetour = true;
+    champ?.focus();
+  }
 
   /** Lien collé dans la barre (ou ouvert) : lu, puis retiré de l'adresse et de l'historique. */
   function lireLien(): void {
@@ -161,6 +173,15 @@
 {:else if vue.etape === "motdepasse"}
   <Cadre titre={t("salon.join.title")} sous={t("salon.join.lede", { duree: formatDuration(reste, lang, { coarse: true }) })}>
     <div class="form">
+      {#if __COMPTES__ && vue.retourFerme && account.etat === "ouvert"}
+        <!-- Salon rechargé avant la confirmation (décision du propriétaire du 6 décembre, campagne
+             d'essais) : ce salon est dans « Salons » ; la passkey du compte rend la place. Le mot de
+             passe reste le repli (passkey refusée, salon absent de la liste). -->
+        <ConfirmationSalons titre={t("salon.join.passkey.titre")} texte={t("salon.join.passkey.texte")} onok={confirme} />
+        <p class="note" data-room-password-fallback>{t("salon.join.passkey.ou")}</p>
+      {:else if passkeySansRetour}
+        <p class="note" role="status" data-room-passkey-none>{t("salon.join.passkey.aucun")}</p>
+      {/if}
       {#if vue.complet}
         <!-- Complet dès l'ouverture du lien (SALON-ACCES-24) : pas de mot de passe à taper pour rien. -->
         <Banner kind="warn">{t("salon.join.complet")}</Banner>

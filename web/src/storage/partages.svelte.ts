@@ -520,6 +520,22 @@ export async function retourPour(invitation: string, now = Date.now()): Promise<
 }
 
 /**
+ * Salon rechargé avant la confirmation (décision du propriétaire du 6 décembre, campagne d'essais) :
+ * vrai si la liste de « Salons » est FERMÉE dans cette page (K_L absente) et qu'un salon actif de
+ * ce lien d'invitation y est gardé sans retour lisible (retour scellé, ou à reprendre du coffre
+ * privé) : la confirmation par passkey peut le rendre. Lecture locale seulement.
+ */
+export async function retourFermePour(invitation: string, now = Date.now()): Promise<boolean> {
+  if (cleListe()) return false;
+  const f = fragmentInvitation(invitation);
+  if (!f) return false;
+  const s = await lireSansCreer();
+  if (!s || s === "absent" || mesPartages.mode !== "compte") return false;
+  const l = await s.liste().catch(() => [] as Partage[]);
+  return l.some((p) => estSalon(p) && !p.retour && estActif(p, now) && fragmentInvitation(p.invitation) === f);
+}
+
+/**
  * Lien de gestion gardé pour cette invitation (point 20, 4 décembre) : le créateur qui ouvre son
  * propre lien d'invitation sur cet appareil (sans retour gardé : pas encore entré, ou liste
  * verrouillée) reprend sa place de créateur au lieu d'entrer une seconde fois. Rien n'est envoyé

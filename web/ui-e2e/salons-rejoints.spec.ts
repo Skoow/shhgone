@@ -242,9 +242,20 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(pageB.locator("button[data-rooms-confirm-go]")).toBeEnabled({ timeout: 30_000 });
     expect(await axe(pageB)).toEqual([]);
     await photo(pageB, "confirmer-tel");
-    // Le lien d'invitation seul, dans une nouvelle page, redemande le mot de passe (le retour est scellé).
+    // Le lien d'invitation seul, dans une nouvelle page (retour scellé, liste fermée) : la page du
+    // mot de passe propose d'abord la passkey du compte (décision du 6 décembre, campagne
+    // d'essais) ; le mot de passe reste le repli. Un geste : la place revient, sans mot de passe.
     await pageB.goto(lien);
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
+    await expect(pageB.locator("[data-rooms-confirm]")).toContainText("Reprendre ma place");
+    await expect(pageB.locator("[data-room-password-fallback]")).toBeVisible();
+    await expect(pageB.locator("main")).not.toContainText(nom2);
+    await expect(pageB.locator("button[data-rooms-confirm-go]")).toBeEnabled({ timeout: 30_000 });
+    expect(await axe(pageB)).toEqual([]);
+    await pageB.locator("button[data-rooms-confirm-go]").click();
+    await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
+    await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
+    await expect(nomSalon(pageB)).toHaveText(nom2);
     await pageB.goto(shh.origin + "/rooms");
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });

@@ -48,7 +48,7 @@ import { cleMembreLocal, indexMembre } from "../engine/index";
 import { KDF_CREATE } from "../engine/pure";
 
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
-import { finirSalon, memoriserSalon, retourPour, gestionPour } from "../storage/partages.svelte";
+import { finirSalon, memoriserSalon, retourPour, retourFermePour, gestionPour } from "../storage/partages.svelte";
 import { surOuverture } from "../storage/cle-liste";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
@@ -77,6 +77,13 @@ export const vue = $state({
   bloqueJusqua: 0,
   /** Étape du bouton « Continuer » ou « Entrer » (SALON-ACCES-25) : affichée pendant l'attente. */
   etapeEntree: null as null | "mdp" | "robot" | "entree",
+  /**
+   * Salon rechargé avant la confirmation (décision du propriétaire du 6 décembre, campagne
+   * d'essais) : ce salon est gardé dans « Salons », mais la liste est fermée dans cette page ; la
+   * page du mot de passe propose d'abord la confirmation par passkey (reprendreApresConfirmation).
+   * Le mot de passe reste le repli.
+   */
+  retourFerme: false,
   createur: false,
   /** Nom du salon (contexte du groupe MLS, chiffré, D42-69), ou null : « Salon » est affiché. */
   nom: null as string | null,
@@ -292,7 +299,7 @@ export function oublier(): void {
   s = undefined;
   oublierPieces();
   oublierDecoupes();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, places: 0 });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
   lienReprise = null;
   oublierGestionCollee();
   // Sortie du salon : le lien gardé pour l'onglet part aussi (décision n° 4 du 6 décembre).
@@ -317,8 +324,13 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   // Salon gardé dans « Mes salons » avec son retour (D42-69 ; scellé tant que la liste n'est pas
   // confirmée par la passkey dans cette page, décision du propriétaire du 6 décembre) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
-  const garde = await retourPour(lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL)).catch(() => null);
+  const invitation = lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL);
+  const garde = await retourPour(invitation).catch(() => null);
   if (garde && s && (await reprendreParLeRetour(s, garde))) return;
+  if (!s) return;
+  // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation) : la
+  // confirmation par passkey est proposée avant le mot de passe (décision du 6 décembre).
+  const ferme = await retourFermePour(invitation).catch(() => false);
   if (!s) return;
   const acces = eng.cleAcces(kLien);
   try {
@@ -350,6 +362,7 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
     // Complet dès l'ouverture (SALON-ACCES-24) ; un membre qui revient (preuve sur l'appareil) a
     // déjà sa place : le mot de passe lui est demandé quand même.
     vue.complet = s.meta.complet && !s.preuve.sel;
+    vue.retourFerme = ferme;
     vue.etape = "motdepasse";
   } catch (e) {
     vue.erreur = erreurEntree(e);
@@ -434,6 +447,26 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   vue.etape = "conversation";
   x.memorise = undefined;
   memoriser(x);
+  return true;
+}
+
+/**
+ * Salon rechargé avant la confirmation (décision du propriétaire du 6 décembre, campagne
+ * d'essais) : après « Confirmer avec ma passkey » sur la page du mot de passe (la liste de
+ * « Salons » est alors ouverte dans cette page : salon/confirmation.svelte.ts), le retour gardé
+ * reprend la place, comme depuis « Salons ». Faux si aucun retour n'est revenu (salon absent de la
+ * liste ou du coffre, retour jamais écrit) ou si la personne a déjà tapé le mot de passe : le mot
+ * de passe reste le repli.
+ */
+export async function reprendreApresConfirmation(): Promise<boolean> {
+  const x = s;
+  if (!x || vue.etape !== "motdepasse" || vue.etapeEntree !== null) return false;
+  const garde = await retourPour(lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL)).catch(() => null);
+  if (s !== x || vue.etape !== "motdepasse" || vue.etapeEntree !== null) return false;
+  vue.retourFerme = false;
+  if (!garde || !(await reprendreParLeRetour(x, garde))) return false;
+  vue.complet = false;
+  vue.erreur = null;
   return true;
 }
 

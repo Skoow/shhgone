@@ -157,6 +157,36 @@ describe("liste de Salons : confirmation par passkey", () => {
     expect(await retourDe()).toEqual(RETOUR);
   });
 
+  // Décision du propriétaire du 6 décembre (campagne d'essais) : un onglet de salon rechargé avant
+  // la confirmation propose la passkey quand ce salon est dans la liste (salon.svelte.ts
+  // `retourFerme`, puis `reprendreApresConfirmation`) ; le mot de passe reste le repli.
+  it("salon rechargé avant la confirmation : retourFermePour le dit tant que la liste est fermée ; après la confirmation, le retour revient", async () => {
+    await monter();
+    await rejoindre();
+    await C.confirmer();
+    await recharger();
+    expect(await retourDe()).toBeNull();
+    expect(await P.retourFermePour(INV)).toBe(true);
+    // Autre lien (salon absent de la liste) : rien à proposer, le mot de passe.
+    expect(await P.retourFermePour(INV2)).toBe(false);
+    expect(await C.confirmer()).toBe("ok");
+    expect(await P.retourFermePour(INV)).toBe(false);
+    expect(await retourDe()).toEqual(RETOUR);
+    // Joint pendant que la liste était fermée (aucun scellé, retour au coffre) : proposé aussi.
+    await recharger();
+    await rejoindre(INV2, RETOUR2, "Autre");
+    expect(await P.retourFermePour(INV2)).toBe(true);
+    // Salon terminé : plus rien à proposer.
+    expect(await P.retourFermePour(INV, Date.now() + 2 * 3600_000)).toBe(false);
+  });
+
+  it("salon rechargé : sans compte sur l'appareil, rien n'est proposé (mot de passe)", async () => {
+    await monter();
+    await rejoindre();
+    await P.passerSansCompte();
+    expect(await P.retourFermePour(INV)).toBe(false);
+  });
+
   it("une autre passkey du compte : K_L neuve enveloppée pour elle, liste refaite depuis le coffre", async () => {
     await monter();
     await rejoindre();
