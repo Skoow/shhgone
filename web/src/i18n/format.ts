@@ -15,6 +15,9 @@ export type DurationOpts = {
   coarse?: boolean;
   /** Sous 5 min, à la seconde (« 4 min 05 s »), UI §11 ; à partir de 5 min, format inchangé. */
   precise?: boolean;
+  /** À partir de 48 h, en jours et heures (« 6 j 23 h », « 6d 23h ») : salons de 3 ou 7 jours
+   *  (décision du propriétaire du 6 décembre) ; en dessous, format inchangé. */
+  jours?: boolean;
 };
 
 /**
@@ -45,6 +48,13 @@ export function formatDuration(seconds: number, lang: Lang, opts: DurationOpts =
   if (totalMin < 60) return `${totalMin}${sp(lang)}min`;
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
+  if (opts.jours && h >= 48) {
+    const j = Math.floor(h / 24);
+    const r = h % 24;
+    const x = sp(lang);
+    if (lang === "fr") return r === 0 ? `${j}${x}j` : `${j}${x}j${x}${r}${x}h`;
+    return r === 0 ? `${j}d` : `${j}d${x}${r}h`;
+  }
   if (lang === "fr") {
     const x = sp(lang);
     return m === 0 ? `${h}${x}h` : `${h}${x}h${x}${String(m).padStart(2, "0")}`;

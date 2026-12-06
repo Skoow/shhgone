@@ -26,7 +26,7 @@
   let photo = $state<Uint8Array | null>(untrack(() => photoProposee()));
   let champ: HTMLInputElement | undefined = $state();
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
-  const duree = $derived(formatDuration(reste, getLang(), { coarse: true }));
+  const duree = $derived(formatDuration(reste, getLang(), { coarse: true, jours: true }));
   // Heure de fin (point 19) : la même que sur « Salon prêt » (fin arrondie au quart d'heure inférieur).
   const heure = $derived(heureDeFin(vue.finMs, Date.now(), getLang()));
   const verdict = $derived((void vue.rev, verifierPseudo(pseudo)));

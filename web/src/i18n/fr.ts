@@ -1571,7 +1571,7 @@ export const fr = {
   "salon.join.empty.body2": "Déjà entré dans ce salon ? Rouvrez son lien d'invitation et redonnez le mot de passe : votre place est gardée sur ce navigateur.",
   "salon.intro.title": "Un salon qui s'efface",
   "salon.intro.l1": "Chiffré de bout en bout\u202f: seuls les membres lisent les messages.",
-  "salon.intro.l2": "Tout s'efface {heure} au plus tard (dans {duree})\u202f; un message, peu après sa lecture par tous (5\u202fmin par défaut, le salon peut changer ce délai).",
+  "salon.intro.l2": "Tout s'efface {heure} au plus tard (dans {duree})\u202f; un message, peu après sa lecture par tous (5\u202fmin par défaut, le salon peut changer ce délai), et toujours 24\u202fh au plus après son arrivée.",
   "salon.intro.l3": "Une capture d'écran reste possible.",
   "salon.intro.pseudo.compte": "Vous entrez sous le nom",
   "salon.intro.pseudo": "Pseudonyme pour ce salon",

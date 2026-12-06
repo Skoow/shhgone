@@ -1162,7 +1162,7 @@
           {/if}
           <!-- Son coupé (CONV-8) : jusqu'à quand, et un toucher le réactive. -->
           {#if silencieux}<button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button><span class="sep" aria-hidden="true">·</span>{/if}
-          <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300 }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300 })}</span></span>
+          <span class="echeance"><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="long">{t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span><span class="court" aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span></span>
         </p>
       </div>
     </div>

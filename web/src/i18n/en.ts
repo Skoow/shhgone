@@ -1559,7 +1559,7 @@ export const en = {
   "salon.join.empty.body2": "Already in this room? Open its invitation link again and re-enter the password: your seat is kept in this browser.",
   "salon.intro.title": "A room that erases itself",
   "salon.intro.l1": "End-to-end encrypted: only members read the messages.",
-  "salon.intro.l2": "Everything is erased {heure} at the latest (in {duree}); a message, shortly after everyone has read it (5\u00a0min by default; the room can change this).",
+  "salon.intro.l2": "Everything is erased {heure} at the latest (in {duree}); a message, shortly after everyone has read it (5\u00a0min by default; the room can change this), and always at most 24\u00a0hours after it arrives.",
   "salon.intro.l3": "A screenshot is still possible.",
   "salon.intro.pseudo.compte": "You enter as",
   "salon.intro.pseudo": "Nickname for this room",

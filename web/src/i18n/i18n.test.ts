@@ -288,6 +288,14 @@ describe("formats", () => {
     expect(formatTtlHours(36, "fr")).toBe(`36${N}h`);
   });
 
+  it("salons de 3 ou 7 jours (décision du propriétaire du 6 décembre) : temps restant en jours et heures à partir de 48 h, si demandé", () => {
+    expect(formatDuration(167 * 3600 + 50 * 60, "fr", { jours: true })).toBe(`6${N}j${N}23${N}h`);
+    expect(formatDuration(72 * 3600, "fr", { jours: true })).toBe(`3${N}j`);
+    expect(formatDuration(72 * 3600, "en", { jours: true })).toBe(`3d`);
+    expect(formatDuration(47 * 3600, "fr", { jours: true })).toBe(`47${N}h`);
+    expect(formatDuration(72 * 3600, "fr")).toBe(`72${N}h`);
+  });
+
   it("durées FR (U+202F)", () => {
     expect(formatDuration(4 * 3600 + 15 * 60, "fr")).toBe(`4${N}h${N}15`);
     expect(formatDuration(4 * 3600, "fr")).toBe(`4${N}h`);
