@@ -119,6 +119,9 @@ test.describe("anglais par défaut", () => {
   test("langue du navigateur non française → anglais (page de l'application ; version /en des pages bilingues)", async ({ page, shh }) => {
     await page.goto(shh.origin + "/send");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    // WebKit signale comme exception de la page une requête encore en cours (script du Worker
+    // anti-robot) annulée par la navigation suivante : on attend la fin des requêtes.
+    await page.waitForLoadState("networkidle");
     await page.goto(shh.origin + "/en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("[data-english-link]")).toHaveCount(0);
