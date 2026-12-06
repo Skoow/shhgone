@@ -176,7 +176,7 @@
     deletionNote = r === "copied" ? t("ready.deletion.copied") : t("shares.copy.manual");
     announce(deletionNote);
   }
-  /** Sans compte (ou session pas encore lue) : la liste s'efface à la fermeture du navigateur. */
+  /** Sans compte (ou session pas encore lue) : la liste ne vit que dans cet onglet (n° 18). */
   const sansCompte = $derived(mesPartages.mode !== "compte");
   function openSheet() {
     qrShown = false;
@@ -335,7 +335,7 @@
               </p>
             </div>
             <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
-                 en avant sans compte (la liste s'efface à la fermeture du navigateur). -->
+                 en avant sans compte (la liste ne vit que dans cet onglet, n° 18). -->
             <div class={["deletion", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
               {#if sansCompte}<p class="hint" data-deletion-keep>{t("ready.deletion.keep")}</p>{/if}
               <Button variant={sansCompte ? "secondary" : "ghost"} dense onpress={copyDeletion} data-deletion-copy>

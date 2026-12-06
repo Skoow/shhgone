@@ -39,11 +39,13 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   const sent = await sendShare(page, shh.origin + "/send", { text: "Code 4471.", title: "Code de la porte", opens: 3 });
   const zone = page.locator("[data-deletion]");
   await expect(zone).toHaveAttribute("data-deletion", "avant");
-  await expect(zone.locator("[data-deletion-keep]")).toHaveText("Gardez-le pour supprimer ce partage plus tard : sans compte, la liste s'efface à la fermeture du navigateur.");
-  await expect(zone.locator("[data-deletion-warn]")).toHaveText("Ne l'envoyez à personne : il permet de supprimer le partage.");
+  // Liste propre à l'onglet, texte « cet onglet » (décision du propriétaire du 6 décembre, campagne d'essais, n° 18).
+  await expect(zone.locator("[data-deletion-keep]")).toHaveText("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
+  // Lien de gestion : il sert aussi à suivre le partage (TEXTES-20, campagne d'essais du 6 décembre).
+  await expect(zone.locator("[data-deletion-warn]")).toHaveText("Ne l'envoyez à personne\u202f: il permet de suivre et de supprimer le partage.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
   await zone.getByRole("button", { name: "Copier le lien de gestion", exact: true }).click();
-  await expect(zone.locator("[data-deletion-note]")).toHaveText("Lien de suppression copié. Ne l'envoyez à personne.");
+  await expect(zone.locator("[data-deletion-note]")).toHaveText("Lien de gestion copié. Ne l'envoyez à personne.");
   const [suppression] = await copies(page);
   expect(suppression!.slice(suppression!.indexOf("#"))).toBe(sent.manage.slice(sent.manage.indexOf("#")));
   // Distinct du lien à partager : « Copier le lien » ne le contient jamais.
@@ -112,8 +114,12 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
       ] as const) {
         await g.setViewportSize({ width: w, height: h });
         expect(await g.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
-        // Fin sur une ligne : « Se termine le … (dans …) » ne passe pas à la ligne à 402 et 1280.
-        if (w >= 402) expect(await carte.locator("[data-share-end]").evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBe(1);
+        // Fin : « (dans …) » jamais coupé ; une seule ligne à 1280. Depuis « 12 h 06 min » (PG-20,
+        // campagne d'essais du 6 décembre), la ligne entière dépasse 336 px selon l'heure (« 30 déc.
+        // à 12 h 45 (dans 12 h 02 min) ») : à 402 et 320, « (dans …) » passe d'un bloc à la ligne.
+        const lignes = (sel: string) => carte.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e.closest("li")!).lineHeight)));
+        expect(await lignes("[data-share-end] .rel")).toBe(1);
+        expect(await lignes("[data-share-end]")).toBeLessThanOrEqual(w >= 1280 ? 1 : w >= 402 ? 2 : 3);
         await g.screenshot({ path: `${CAPTURES}/gestion-${lang}-${w}.png`, fullPage: true });
       }
     }

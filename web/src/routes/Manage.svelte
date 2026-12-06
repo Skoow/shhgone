@@ -348,7 +348,10 @@
     color: var(--text);
     font-weight: 600;
   }
+  /* Le temps restant ne se coupe jamais : depuis « 12 h 06 min » (PG-20), la ligne entière ne
+     tient plus toujours à 402 px ; « (dans …) » passe alors d'un bloc à la ligne suivante. */
   .m .fin .rel {
+    white-space: nowrap;
     font-style: italic;
     font-weight: 500;
     color: var(--text-2);
