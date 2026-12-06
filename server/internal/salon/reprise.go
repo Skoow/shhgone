@@ -360,12 +360,12 @@ func (m *Manager) lireBlocs(r *aReprendre) error {
 }
 
 // garde : ce que la purge du démarrage garde (salons repris) : fichiers de conversation, pièces
-// et octets de pièces (hors vocaux) de chaque salon repris.
+// et octets de pièces (fichiers : octets ; vocaux : vocaux) de chaque salon repris.
 type garde struct {
-	conv   map[string]bool
-	pieces map[string]bool
-	octets map[string]int64
-	salons []*salon
+	conv           map[string]bool
+	pieces         map[string]bool
+	octets, vocaux map[string]int64
+	salons         []*salon
 }
 
 // reprendre : salons rangés remis en mémoire. Un salon dont le fichier manque ou ne correspond
@@ -374,7 +374,7 @@ type garde struct {
 // refondation côté client). Une pièce dont le fichier ou la ligne « ready » manque est oubliée
 // (sa trame reste : « pièce indisponible » chez le client). Rend ce que la purge doit garder.
 func (m *Manager) reprendre(l []aReprendre) garde {
-	g := garde{conv: map[string]bool{}, pieces: map[string]bool{}, octets: map[string]int64{}}
+	g := garde{conv: map[string]bool{}, pieces: map[string]bool{}, octets: map[string]int64{}, vocaux: map[string]int64{}}
 	for i := range l {
 		r := &l[i]
 		s := m.reprendre1(r)
@@ -386,7 +386,9 @@ func (m *Manager) reprendre(l []aReprendre) garde {
 		g.salons = append(g.salons, s)
 		for id, p := range s.lesPieces {
 			g.pieces[id] = true
-			if !p.vocal {
+			if p.vocal {
+				g.vocaux[s.id] += share.TotalSize(p.bucket)
+			} else {
 				g.octets[s.id] += share.TotalSize(p.bucket)
 			}
 		}

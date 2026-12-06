@@ -92,6 +92,11 @@ func failSalon(w http.ResponseWriter, err error) {
 		}{"budget", ps.Reste})
 	case errors.Is(err, salon.ErrBudget):
 		writeErr(w, http.StatusConflict, "budget")
+	case errors.Is(err, salon.ErrBudgetCompte):
+		// Budget de pièces et de vocaux du compte créateur, pour tous ses salons (décision du
+		// propriétaire du 6 décembre) : aucun chiffre (ni l'offre du créateur, ni l'usage de ses
+		// autres salons ne sont dits aux membres).
+		writeErr(w, http.StatusConflict, "budget_compte")
 	case errors.Is(err, salon.ErrTropEcrit):
 		// Pièce trop réécrite (2 × sa taille) : 413, pas 429, car la même requête resterait
 		// refusée ; le client abandonne la pièce.

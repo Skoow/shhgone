@@ -133,6 +133,10 @@ func TestReprisePieceEnvoiPuisAbandon(t *testing.T) {
 	if n := b2.budgetPris(t, g2.salon); n != share.TotalSize(80) {
 		t.Fatal("budget du fichier en envoi :", n)
 	}
+	// Vocaux recomptés au démarrage (budget de pièces par compte, 6 décembre).
+	if n := b2.vocauxPris(t, g2.salon); n != share.TotalSize(16) {
+		t.Fatal("vocaux_bytes après la reprise :", n)
+	}
 	b2.h.avancer(PieceSansSegment - time.Second)
 	b2.m.Tick()
 	if _, ok := b2.m.PieceEnvoi(fichier); !ok {

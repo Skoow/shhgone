@@ -13,6 +13,9 @@ export function texteEchec(code: string, lang: Lang, budgetSalon: number): strin
   if (code === "quota") return t("salon.piece.err.quota");
   if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang), total: formatBytes(budgetSalon, lang) });
   if (code === "budget") return t("salon.piece.err.budget", { total: formatBytes(budgetSalon, lang) });
+  // Budget de pièces et de vocaux du compte créateur, pour tous ses salons (décision du
+  // propriétaire du 6 décembre) : le serveur ne donne aucun chiffre.
+  if (code === "budget_compte") return t("salon.piece.err.budget_compte");
   if (code === "full") return t("salon.piece.err.full");
   if (code === "vocal_trop_long" || code === "trop_gros" || code === "chiffrement_echec") return t(`salon.piece.err.${code}`);
   if (code === "plein") return t("salon.room.full");

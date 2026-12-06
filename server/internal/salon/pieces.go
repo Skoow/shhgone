@@ -24,7 +24,10 @@ import (
 //
 // Règles (v3 §5.1) : les fichiers consomment le budget de 2 Go du salon (pieces_bytes) ; les
 // vocaux n'y comptent pas et ne sont pas limités en nombre, seulement cadencés au rythme d'une
-// voix (réserve du siège, limites.go). Tous comptent dans SHH_STORAGE_MAX.
+// voix (réserve du siège, limites.go). Tous comptent dans SHH_STORAGE_MAX. Fichiers et vocaux
+// d'un salon créé par un compte comptent aussi dans le budget de pièces et de vocaux de ce
+// compte, pour tous ses salons (BudgetCompte ; décision du propriétaire du 6 décembre, spec
+// salon v3 §21) : pieces_bytes + vocaux_bytes de chacun de ses salons encore en base.
 //
 // Vie d'une pièce : créée (« uploading », fichier réservé), segments reçus, finalisée (bourrage
 // d'aléa, « ready »), liée à une trame non volatile (Recevoir), effacée avec cette trame
@@ -38,6 +41,12 @@ const (
 	// Budget : octets de pièces d'un salon (hors vocaux), 2 Gio comme un partage gratuit (§39.1,
 	// v3 §5.1 ; 1 Gio avant).
 	Budget int64 = 2147483648
+	// BudgetGratuit, BudgetPlus, BudgetPro : budget de pièces jointes et de vocaux d'un compte,
+	// pour l'ensemble des salons qu'il a créés (décision du propriétaire du 6 décembre) : 2, 6
+	// et 10 Gio. Lu à chaque création de pièce d'après l'offre du moment (BudgetCompte).
+	BudgetGratuit int64 = 2 << 30
+	BudgetPlus    int64 = 6 << 30
+	BudgetPro     int64 = 10 << 30
 	// PalierMax : plus grand palier d'une pièce (8 000 morceaux, 524 416 048 octets).
 	PalierMax = 8000
 	// VocalOctetsParSeconde : réserve vocale gagnée par seconde de WebSocket ouvert (une voix
@@ -217,9 +226,13 @@ func (s *salon) envoiLocked(id string, now time.Time) (*piece, error) {
 }
 
 // CreerPieceID crée la pièce id (share.NewID, tiré par l'appelant pour ses quotas) : palier
-// invalide → ErrBadRequest ; fichier : PiecesParHeure par siège, sinon *Attente ; pieces_bytes + taille ≤ Budget (SQL conditionnel,
-// atomique), sinon ErrBudget ; vocal : taille débitée de la réserve du siège, sinon *Attente
-// (manque ÷ 4 000 s, arrondi au-dessus) ; place totale (StorageMax), réservée dans la même
+// invalide → ErrBadRequest ; fichier : PiecesParHeure par siège, sinon *Attente ; vocal : taille
+// débitée de la réserve du siège, sinon *Attente (manque ÷ 4 000 s, arrondi au-dessus) ;
+// fichier : pieces_bytes + taille ≤ Budget, sinon *PlaceSalon (ErrBudget) ; salon d'un compte,
+// fichier ou vocal : octets de tous les salons du compte + taille ≤ BudgetCompte, sinon
+// ErrBudgetCompte ; les deux dans la même requête SQL conditionnelle (atomique : deux créations
+// simultanées dans deux salons du même compte ne dépassent jamais son budget), qui ajoute la
+// taille à pieces_bytes (fichier) ou à vocaux_bytes (vocal) ; place totale (StorageMax), réservée dans la même
 // section que sa vérification (placer), sinon ErrFull ; fichier réservé, ligne « uploading ».
 // Tout refus rend ce qui a été pris. Membre périmé : ErrNotFound ; révoqué : ErrExcluded.
 func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (err error) {
@@ -246,22 +259,10 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 		}
 	}()
 	annuler = append(annuler, func() { s.rendre(mb.siege, arrivee, vocal, taille) })
-	if !vocal {
-		res, err := m.cfg.DB.Exec(`UPDATE salons SET pieces_bytes=pieces_bytes+? WHERE id=? AND pieces_bytes+?<=?`,
-			taille, s.id, taille, Budget)
-		if err != nil {
-			return base(err)
-		}
-		if k, _ := res.RowsAffected(); k != 1 {
-			// Place encore libre, pour le message (SM-12) ; lecture ratée : budget sans reste.
-			var pris int64
-			if m.cfg.DB.QueryRow(`SELECT pieces_bytes FROM salons WHERE id=?`, s.id).Scan(&pris) != nil {
-				return ErrBudget
-			}
-			return &PlaceSalon{Reste: max(0, Budget-pris)}
-		}
-		annuler = append(annuler, func() { m.rendreBudget(s.id, taille) })
+	if err := m.prendreBudget(s.id, vocal, taille); err != nil {
+		return err
 	}
+	annuler = append(annuler, func() { m.rendreBudget(s.id, vocal, taille) })
 	if !m.placer(taille) {
 		return ErrFull
 	}
@@ -339,10 +340,94 @@ func (s *salon) rendre(n uint8, arrivee uint64, vocal bool, taille int64) {
 	}
 }
 
-// rendreBudget : taille rendue au budget du salon id (jamais sous 0).
-func (m *Manager) rendreBudget(id string, taille int64) error {
-	_, err := m.cfg.DB.Exec(`UPDATE salons SET pieces_bytes=max(0,pieces_bytes-?) WHERE id=?`, taille, id)
+// BudgetCompte : budget de pièces et de vocaux d'un compte d'offre offre (Palier.Offre : 0
+// Gratuit, 1 Plus, 2 Pro), pour tous ses salons.
+func BudgetCompte(offre int) int64 {
+	switch {
+	case offre >= 2:
+		return BudgetPro
+	case offre == 1:
+		return BudgetPlus
+	}
+	return BudgetGratuit
+}
+
+// budgetDuSalon : budget du compte créateur du salon id, d'après son offre du moment (une offre
+// qui baisse ou expire vaut pour la création suivante ; rien n'est effacé). Salon sans compte :
+// 0 (aucun budget de compte : seul le budget du salon compte). Compte sans crochet
+// (SHH_COMPTES=0 après sa création) ou dont le palier ne se lit pas (supprimé, banni, base
+// illisible) : BudgetGratuit, le plus petit.
+func (m *Manager) budgetDuSalon(id string) (compte bool, budget int64, err error) {
+	var h []byte
+	if err := m.cfg.DB.QueryRow(`SELECT compte FROM salons WHERE id=?`, id).Scan(&h); err != nil {
+		return false, 0, notFound(err)
+	}
+	c := compteDe(h)
+	if c == nil {
+		return false, 0, nil
+	}
+	if m.cfg.Palier == nil {
+		return true, BudgetGratuit, nil
+	}
+	p, err := m.cfg.Palier(*c)
+	if err != nil {
+		return true, BudgetGratuit, nil
+	}
+	return true, BudgetCompte(p.Offre), nil
+}
+
+// prendreBudget : taille ajoutée à pieces_bytes (fichier, au plus Budget) ou à vocaux_bytes
+// (vocal) du salon id, et, pour un salon de compte, somme des octets de tous les salons du
+// compte au plus son budget ; une seule requête conditionnelle. Refus : *PlaceSalon (budget
+// du salon, avec la place encore libre) ou ErrBudgetCompte (sans aucun chiffre : ni le budget
+// ni l'usage des autres salons du compte ne sont dits aux membres).
+func (m *Manager) prendreBudget(id string, vocal bool, taille int64) error {
+	compte, budget, err := m.budgetDuSalon(id)
+	if err != nil {
+		return err
+	}
+	fichier, voix := taille, int64(0)
+	if vocal {
+		fichier, voix = 0, taille
+	}
+	res, err := m.cfg.DB.Exec(`UPDATE salons SET pieces_bytes=pieces_bytes+?, vocaux_bytes=vocaux_bytes+?
+		WHERE id=? AND pieces_bytes+?<=? AND (compte IS NULL OR
+		(SELECT sum(t.pieces_bytes+t.vocaux_bytes) FROM salons t WHERE t.compte=salons.compte)+?<=?)`,
+		fichier, voix, id, fichier, Budget, taille, budget)
+	if err != nil {
+		return base(err)
+	}
+	if k, _ := res.RowsAffected(); k == 1 {
+		return nil
+	}
+	// Quel budget manque : celui du salon d'abord (fichier), pour le message (SM-12) ; lecture
+	// ratée : budget du salon sans reste.
+	var pris int64
+	if m.cfg.DB.QueryRow(`SELECT pieces_bytes FROM salons WHERE id=?`, id).Scan(&pris) != nil {
+		return ErrBudget
+	}
+	if !vocal && pris+fichier > Budget {
+		return &PlaceSalon{Reste: max(0, Budget-pris)}
+	}
+	if compte {
+		return ErrBudgetCompte
+	}
+	return ErrBudget
+}
+
+// rendreBudget : taille rendue au budget du salon id (pieces_bytes pour un fichier,
+// vocaux_bytes pour un vocal ; jamais sous 0), donc à celui de son compte.
+func (m *Manager) rendreBudget(id string, vocal bool, taille int64) error {
+	_, err := m.cfg.DB.Exec(`UPDATE salons SET `+colonneBudget(vocal)+`=max(0,`+colonneBudget(vocal)+`-?) WHERE id=?`, taille, id)
 	return base(err)
+}
+
+// colonneBudget : colonne des octets d'une pièce (constante, jamais une donnée reçue).
+func colonneBudget(vocal bool) string {
+	if vocal {
+		return "vocaux_bytes"
+	}
+	return "pieces_bytes"
 }
 
 // placer réserve n octets sous StorageMax (partages, pièces, conversations, réservations en
@@ -893,8 +978,8 @@ func (s *salon) prendrePurge() []purge {
 	return l
 }
 
-// effacerPiece : fichier, puis ligne (et budget du salon, pour un fichier) dans une
-// transaction.
+// effacerPiece : fichier, puis ligne et budget rendu (pieces_bytes d'un fichier, vocaux_bytes
+// d'un vocal : budget du salon et de son compte) dans une transaction.
 func (m *Manager) effacerPiece(salonID string, p purge) error {
 	if err := m.cfg.Pieces.Delete(p.id); err != nil {
 		return es(err)
@@ -908,8 +993,9 @@ func (m *Manager) effacerPiece(salonID string, p purge) error {
 	if err != nil {
 		return base(err)
 	}
-	if k, _ := res.RowsAffected(); k == 1 && !p.vocal {
-		if _, err := tx.Exec(`UPDATE salons SET pieces_bytes=max(0,pieces_bytes-?) WHERE id=?`, p.taille, salonID); err != nil {
+	if k, _ := res.RowsAffected(); k == 1 {
+		col := colonneBudget(p.vocal)
+		if _, err := tx.Exec(`UPDATE salons SET `+col+`=max(0,`+col+`-?) WHERE id=?`, p.taille, salonID); err != nil {
 			return base(err)
 		}
 	}

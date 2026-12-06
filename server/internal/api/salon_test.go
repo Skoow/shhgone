@@ -524,6 +524,8 @@ func TestFailSalon(t *testing.T) {
 		{salon.ErrBudget, 409, `{"error":"budget"}`, ""},
 		// Place encore libre dans le salon (SM-12).
 		{&salon.PlaceSalon{Reste: 314572800}, 409, `{"error":"budget","reste":314572800}`, ""},
+		// Budget de pièces et de vocaux du compte créateur (6 décembre) : aucun chiffre.
+		{salon.ErrBudgetCompte, 409, `{"error":"budget_compte"}`, ""},
 		{salon.ErrStale, 409, `{"error":"stale"}`, ""},
 		{salon.ErrOccupied, 409, `{"error":"occupied"}`, ""},
 		{salon.ErrExcluded, 403, `{"error":"excluded"}`, ""},

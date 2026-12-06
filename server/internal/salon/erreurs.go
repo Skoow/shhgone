@@ -29,6 +29,10 @@ var (
 	ErrForbidden = errors.New("salon: action interdite")
 	// ErrBudget : budget de pièces du salon (2 Gio) ou budget de lecture épuisé.
 	ErrBudget = errors.New("salon: budget épuisé")
+	// ErrBudgetCompte : budget de pièces jointes et de vocaux du compte créateur du salon
+	// atteint, pour l'ensemble de ses salons (BudgetCompte ; 409 budget_compte, sans chiffre).
+	// Distinct d'ErrBudget : la place revient à mesure que les pièces de ses salons s'effacent.
+	ErrBudgetCompte = errors.New("salon: budget de pièces du compte atteint")
 	// ErrSortie : plafond de sortie de la pièce atteint (SortieMax, toutes lectures et tous
 	// jetons confondus ; 403 egress_limit) : définitif, aucun nouvel essai utile.
 	ErrSortie = errors.New("salon: plafond de sortie de la pièce atteint")

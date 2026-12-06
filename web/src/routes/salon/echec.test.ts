@@ -28,4 +28,18 @@ describe("texteEchec", () => {
     expect(texteEchec("limite:90", "fr", BUDGET)).not.toBe("Pas envoyé");
     expect(texteEchec("trop_grand", "fr", BUDGET)).not.toBe("Pas envoyé");
   });
+
+  it("budget de pièces du compte (6 décembre) : message clair, FR et EN, sans chiffre, distinct du budget du salon", () => {
+    setLang("fr");
+    const fr = texteEchec("budget_compte", "fr", BUDGET);
+    expect(fr).toBe("Pas envoyé\u202f: l'espace des pièces jointes et des vocaux du compte qui a créé ce salon est plein (il est partagé entre tous ses salons). La place revient à mesure que les pièces s'effacent.");
+    expect(fr).not.toBe(texteEchec("inconnu", "fr", BUDGET));
+    expect(fr).not.toBe(texteEchec("budget", "fr", BUDGET));
+    expect(fr).not.toMatch(/\d/);
+    setLang("en");
+    const en = texteEchec("budget_compte", "en", BUDGET);
+    expect(en).toBe("Not sent: the space for attachments and voice messages of the account that created this room is full (it is shared by all of its rooms). Space comes back as files are erased.");
+    expect(en).not.toBe(texteEchec("inconnu", "en", BUDGET));
+    expect(en).not.toMatch(/\d/);
+  });
 });

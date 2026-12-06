@@ -386,8 +386,8 @@ func TestSchemaVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := pragma(t, db, "user_version"); v != "9" {
-		t.Fatalf("user_version = %s, attendu 9 (fins_partages à l'instant exact, 6 décembre)", v)
+	if v := pragma(t, db, "user_version"); v != "10" {
+		t.Fatalf("user_version = %s, attendu 10 (salons.vocaux_bytes, budget de pièces par compte, 6 décembre)", v)
 	}
 	if _, err := db.Exec(`PRAGMA user_version=0`); err != nil { // base d'avant la version
 		t.Fatal(err)
@@ -444,7 +444,7 @@ func tableColumns(t *testing.T, db *sql.DB, table string) []string {
 	return out
 }
 
-// Spec §39.3.5 : la base ne garde du salon que ces 12 colonnes ; ni durée, ni sièges, ni
+// Spec §39.3.5 : la base ne garde du salon que ces 15 colonnes ; ni durée, ni sièges, ni
 // nombre de messages (tout ce qui décrit les personnes reste en mémoire).
 func TestSalonsColonnes(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "s.db"))
@@ -453,7 +453,7 @@ func TestSalonsColonnes(t *testing.T) {
 	}
 	defer db.Close()
 	want := "id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members," +
-		"members_can_destroy,failed_attempts,pieces_bytes,rotation_r,compte"
+		"members_can_destroy,failed_attempts,pieces_bytes,vocaux_bytes,rotation_r,compte"
 	if got := strings.Join(tableColumns(t, db, "salons"), ","); got != want {
 		t.Fatalf("colonnes de salons = %s, attendu %s", got, want)
 	}
@@ -758,7 +758,7 @@ func TestMigreV2VersV3(t *testing.T) {
 		t.Fatalf("sqlite_master = %s", got)
 	}
 	want := "id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members," +
-		"members_can_destroy,failed_attempts,pieces_bytes,rotation_r,compte"
+		"members_can_destroy,failed_attempts,pieces_bytes,vocaux_bytes,rotation_r,compte"
 	if got := strings.Join(tableColumns(t, db, "salons"), ","); got != want {
 		t.Fatalf("colonnes = %s", got)
 	}
@@ -1001,6 +1001,57 @@ func TestMigreV7VersV8(t *testing.T) {
 		t.Fatal(err)
 	}
 	db2.Close()
+}
+
+// Schéma 9 → 10 (budget de pièces et de vocaux par compte, décision du propriétaire du
+// 6 décembre) : colonne salons.vocaux_bytes ajoutée en place, à 0, salon, compte et pièce gardés ;
+// valeur négative refusée ; une seconde ouverture ne refait rien.
+func TestMigreV9VersV10(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shares.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def9 := strings.Replace(salonsDef, "\n  vocaux_bytes INTEGER NOT NULL DEFAULT 0 CHECK(vocaux_bytes >= 0),", "", 1)
+	if def9 == salonsDef {
+		t.Fatal("salonsDef sans vocaux_bytes")
+	}
+	for _, q := range []string{`PRAGMA foreign_keys=OFF`, `DROP TABLE salons`, `CREATE TABLE salons` + def9,
+		salonsIndexUniques, salonsIndexes, `PRAGMA foreign_keys=ON`, `PRAGMA user_version=9`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,
+		members_can_destroy,pieces_bytes,compte) VALUES('neuf',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,
+		67108864,4102444800,20,0,65600,randomblob(16))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO salon_pieces(id,salon_id,bucket,state,segments_mask) VALUES('p','neuf',1,'ready',x'00')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	for range 2 { // la seconde ouverture ne refait rien
+		if db, err = Open(path); err != nil {
+			t.Fatal(err)
+		}
+		if v := pragma(t, db, "user_version"); v != strconv.Itoa(SchemaVersion) || SchemaVersion < 10 {
+			t.Fatal("user_version", v)
+		}
+		var pieces, vocaux int64
+		if err := db.QueryRow(`SELECT pieces_bytes, vocaux_bytes FROM salons WHERE id='neuf' AND length(compte)=16`).
+			Scan(&pieces, &vocaux); err != nil || pieces != 65600 || vocaux != 0 {
+			t.Fatal("salon changé ou perdu :", pieces, vocaux, err)
+		}
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM salon_pieces WHERE salon_id='neuf'`).Scan(&n); err != nil || n != 1 {
+			t.Fatal("pièce perdue :", n, err)
+		}
+		if _, err := db.Exec(`UPDATE salons SET vocaux_bytes=-1 WHERE id='neuf'`); err == nil {
+			t.Fatal("vocaux_bytes négatif accepté")
+		}
+		db.Close()
+	}
 }
 
 // Schéma 8 → 9 (réponses finales du 6 décembre, n° 3) : fins_partages reconstruite sans la

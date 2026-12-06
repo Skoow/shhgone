@@ -570,7 +570,8 @@ func (m *Manager) PaniquesTick() int64 { return m.paniquesTick.Load() }
 // reste, comme avant : les clés des autres conversations, les
 // jetons et les planchers de leurs pièces étaient en mémoire, donc tout fichier de conversation
 // et toute pièce d'un salon non repris sont effacés (fichiers d'abord, puis leurs lignes
-// salon_pieces ; pieces_bytes recalculé : 0, ou la somme des pièces gardées d'un salon repris) ;
+// salon_pieces ; pieces_bytes et vocaux_bytes recalculés : 0, ou la somme des fichiers et des
+// vocaux gardés d'un salon repris) ;
 // les lignes des salons vivants restent (lien et mot de passe valables) ; salons échus et lignes
 // mortes (failed_attempts = maxEssais) supprimés. Dossiers ramenés à 0700 (MkdirAll ne resserre pas un dossier
 // existant), puis vidage du WAL.
@@ -629,11 +630,16 @@ func (m *Manager) PurgerAuDemarrage() error {
 			return base(err)
 		}
 	}
-	if _, err := tx.Exec(`UPDATE salons SET pieces_bytes=0`); err != nil {
+	if _, err := tx.Exec(`UPDATE salons SET pieces_bytes=0, vocaux_bytes=0`); err != nil {
 		return base(err)
 	}
 	for id, n := range g.octets {
 		if _, err := tx.Exec(`UPDATE salons SET pieces_bytes=? WHERE id=?`, min(n, Budget), id); err != nil {
+			return base(err)
+		}
+	}
+	for id, n := range g.vocaux {
+		if _, err := tx.Exec(`UPDATE salons SET vocaux_bytes=? WHERE id=?`, n, id); err != nil {
 			return base(err)
 		}
 	}

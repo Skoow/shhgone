@@ -1992,6 +1992,7 @@ export const fr = {
   "salon.piece.err.trop_gros.noms.other": "Non envoyés, trop lourds (500\u202fMo au plus)\u202f:",
   "salon.piece.err.limite": "Doucement\u202f: réessayez dans {duree}.",
   "salon.piece.err.quota": "Volume d'envoi du jour atteint pour cette connexion (partages et salons, appareils du même réseau compris). De nouveau à minuit (heure de Paris).",
+  "salon.piece.err.budget_compte": "Pas envoyé\u202f: l'espace des pièces jointes et des vocaux du compte qui a créé ce salon est plein (il est partagé entre tous ses salons). La place revient à mesure que les pièces s'effacent.",
   "salon.piece.err.budget": "Le salon est plein\u202f: {total} atteints.",
   "salon.piece.err.budget.reste": "Pas assez de place dans le salon pour ce fichier (reste\u202f: {reste} sur {total}).",
   "salon.piece.err.full": "Le serveur est plein pour l'instant. Réessayez plus tard.",
