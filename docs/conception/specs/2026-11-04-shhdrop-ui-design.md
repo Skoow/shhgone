@@ -1673,6 +1673,8 @@ Décision du propriétaire du 6 décembre (campagne d'essais, n° 9) et proposit
 
 ### 29.1 Code d'accès (campagne d'essais, 6 décembre)
 
+*Retiré le même jour : décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons (conception du compte par passkey §5.7). Seuls restent : l'inactivité d'1 h (`INACTIVITE_MS`, `web/src/app/activite.ts`, jamais pendant un envoi ou un appel), qui referme la liste de « Salons » ; le focus sur le titre de la page après la confirmation. Plus de bouton « Verrouiller », d'essais, de code ni de passkey locale. Le reste de cette section est l'historique.*
+
 Modifie D42-79, D42-88 (« aucun texte explicatif ») et D42-91.
 
 - **Reverrouillage après 1 h sans activité, même onglet visible** (décision du propriétaire du 6 décembre, n° 11 ; TRANS-6) : pointeur, clavier, molette, toucher ou défilement repoussent l'échéance (`INACTIVITE_MS`, `web/src/storage/verrou.ts`), vérifiée chaque minute et au retour sur l'onglet ; **jamais pendant un envoi ou un appel** (`web/src/app/activite.ts`, tenu par le verrou d'écran de l'envoi et par l'écran d'appel). Le reverrouillage après 5 min d'onglet caché est inchangé.

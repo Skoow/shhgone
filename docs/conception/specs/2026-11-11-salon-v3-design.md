@@ -703,6 +703,8 @@ Lecteurs attendus (règles 1 à 3) : sièges occupés à la réception, expédit
 
 ### 18.3 Verrou de « Mes salons »
 
+*Remplacé par la décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons : conception du compte par passkey §5.7 (K_L tenue par une passkey du compte, AD `shhdrop/v3/salons/liste/*`). Ce qui suit est l'historique.*
+
 - Désactivé par défaut, propre à l'appareil. Code de 4 chiffres confirmé ; Face ID ou empreinte au choix sur téléphone (passkey locale, PRF).
 - **Clés** : K_L aléatoire (32 octets) scelle `{ nom, retour }` de chaque salon (AES-256-GCM WebCrypto, AD `shhdrop/v3/salons/verrou/entree`). K_L est enveloppée (AD `shhdrop/v3/salons/verrou/cle`) par HKDF-SHA-256(Argon2id(code, sel 16 octets, 64 Mio, 3 passes), `shhdrop/v3/salons/verrou/code`), et au choix (AD `shhdrop/v3/salons/verrou/cle-prf`) par HKDF-SHA-256(sortie PRF, `shhdrop/v3/salons/verrou/prf`). Seule une clé symétrique est utilisée : un salon rejoint pendant que la liste est verrouillée est gardé sans retour ni nom, et sa page le complète au déverrouillage.
 - **Essais** : 5 libres, puis 30 s, 1 min, 5 min, 15 min, puis 1 h ; l'échec est écrit avant le calcul.
