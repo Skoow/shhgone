@@ -665,7 +665,7 @@ describe("coffres", () => {
   it("session gardée : un coffre plus ancien servi au rechargement est refusé, rien n'est écrit", async () => {
     await inscription();
     const c = compte();
-    const ancien = c.coffres.profil;
+    const ancien = { ...c.coffres.profil }; // copie : le faux serveur réécrit l'objet en place
     await C.ecrireProfil({ langue: "en" });
     expect(c.coffres.profil.gen).toBe(2);
     const bon = c.coffres.profil;
