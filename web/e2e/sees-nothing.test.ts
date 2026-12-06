@@ -298,9 +298,8 @@ describe("le serveur ne voit rien", () => {
       "GET /api/shares/segments/0",
       "GET /api/shares/segments/6",
       "GET /api/shares/segments/2", // note lue (déchiffrée, authentifiée) à l'ouverture
-      // Segment 0 repris de l'ouverture (A3) : pas relu pour le fichier.
+      // Segments 0 et 2 (celui de la note) repris de l'ouverture (A3) : pas relus pour le fichier.
       "GET /api/shares/segments/1",
-      "GET /api/shares/segments/2",
       "POST /api/shares/done",
       "GET /api/manage/status",
       // Second partage : Opened.destroy(catégorie) puis done (404 toléré).
