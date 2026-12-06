@@ -8,7 +8,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatBytes } from "../i18n/format";
 import { setLang } from "../i18n/i18n.svelte";
-import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS } from "../limits";
+import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS } from "../limits";
 import OffersCheckout from "./OffersCheckout.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -51,7 +51,9 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois, ${PAID.plus.goMois / 10} Go par jour au plus`, `${PAID.pro.goMois} Go par mois, ${PAID.pro.goMois / 10} Go par jour au plus`],
       ["Salons ouverts à la fois", ...[SALONS.free, SALONS.plus, SALONS.pro].map((s) => String(s.ouverts))], // D42-87
       ["Durée d'un salon", "24 h", "3 jours", "7 jours"], // décision du propriétaire du 6 décembre
-      ["Appels", `${APPEL_GRATUIT_MIN} min par appel`, "Sans limite", "Sans limite"], // D42-66, D42-91
+      // D42-66, D42-91 ; campagne d'essais du 6 décembre (zone Appels) : minutes gratuites par salon,
+      // appels payants sans limite de durée dans un nombre de salons par jour (APPELS_PAR_JOUR).
+      ["Appels", `${APPEL_GRATUIT_MIN} min par salon`, `Sans limite de durée, dans ${APPELS_PAR_JOUR.plus} salons par jour`, `Sans limite de durée, dans ${APPELS_PAR_JOUR.pro} salons par jour`],
     ]);
     expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée|ouvertures|Identique/iu);
@@ -75,7 +77,8 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un mois · ${PAID.plus.month} €`));
     // Paiement unique en cryptomonnaie (D42-44) : dit dans le récapitulatif, jamais « abonnement ».
     expect(n(sum.querySelector("[data-once]")!.textContent)).toBe("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
-    expect(sum.querySelectorAll(".adds li")).toHaveLength(3); // taille, durée, bientôt (D42-90 : plus d'ouvertures en plus)
+    // Taille, durée (D42-90 : plus d'ouvertures en plus ; ligne « bientôt » retirée, OFFRES, 6 décembre).
+    expect(sum.querySelectorAll(".adds li")).toHaveLength(2);
     expect(sum.querySelector(".adds")!.textContent).not.toMatch(/ouvertures/u);
     expect(pay.disabled).toBe(true);
     expect(document.querySelector("[data-waiver]")!.closest("[data-summary]")).toBe(sum);
@@ -168,7 +171,10 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
             return new Response("", { status: 404 });
           }),
         );
-      app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
+      // Acheter exige un compte (D42-65) : vente ouverte seulement sur « /pricing/buy », avec une
+      // session ; sans compte, « Bientôt » comme une vente fermée.
+      const props = ouvert ? { compte: { connecte: () => true, commander: vi.fn() } } : {};
+      app = mount(OffersCheckout as never, { target: document.body, props }) as Record<string, unknown>;
       flushSync();
       await vi.waitFor(() => {
         flushSync();

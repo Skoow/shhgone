@@ -216,7 +216,7 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));
     const [g] = await lirePasses(idb);
-    await vi.waitFor(async () => expect(await lireEtatGarde(idb, g!.id)).toEqual({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], jour: auj }));
+    await vi.waitFor(async () => expect(await lireEtatGarde(idb, g!.id)).toEqual({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], jour: auj, offert: true })); // OFFRES-16 : accès offert gardé
     expect(await offresDe([g!], (id) => lireEtatGarde(idb, id), auj)).toEqual([{ id: g!.id, offre: "pro", fin: DEMAIN_AN, offert: true }]);
     expect(s.appels).toHaveLength(1);
   });
