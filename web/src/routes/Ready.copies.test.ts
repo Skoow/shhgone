@@ -222,22 +222,24 @@ describe("Lien prêt : copié ou non", () => {
 // D42-30 : le partage est gardé d'office dans « Partages » ; plus de lien de gestion affiché.
 describe("Lien prêt : Partages", () => {
   const MANAGE = "https://x.example/s#m" + "m".repeat(43);
-  it("gardé : « Retrouvez le lien dans Partages tant que le partage vit » (campagne d'essais, n° 20), lien vers /shares, aucun lien de gestion ; l'entrée n'a ni lien ni mot de passe", async () => {
+  it("gardé : « Retrouvez le lien dans Partages tant que le partage vit » (campagne d'essais, n° 20), lien vers /shares, aucun lien de gestion ; l'entrée garde le lien de partage (n° 20), jamais le mot de passe", async () => {
     await show(props({ result: { link: LINK, manage: MANAGE, expiresInS: 3600, password: PW, title: "Devis" }, maxOpens: 2, itemsCount: 3, sizeBytes: 4096 }));
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage vit.");
     expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
-    // Sans compte : la liste s'efface à la fermeture du navigateur (D42-73) ; rien dans IndexedDB.
-    expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste s'efface à la fermeture du navigateur.");
+    // Sans compte : la liste ne vit que dans cet onglet (D42-73 ; texte du 6 décembre, « cet onglet ») ; rien dans IndexedDB.
+    expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
     const idb = globalThis.indexedDB as unknown as { raw(): Map<string, unknown> };
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     const { tousLesPartages } = await import("../storage/partages.svelte");
     const [p] = await tousLesPartages();
     expect(p).toMatchObject({ sorte: "envoi", gestion: MANAGE, nom: "Devis", elements: 3, taille: 4096, ouverturesMax: 2 });
     expect(JSON.stringify(p)).not.toContain(PW);
-    expect(JSON.stringify(p)).not.toContain("k".repeat(43));
+    // Décision du propriétaire n° 20 (campagne d'essais du 6 décembre ; « Copier le lien » dans
+    // Partages) : le lien de partage est gardé, chiffré, sans le mot de passe (forme « #K »).
+    expect(p!.lien).toBe(LINK);
   });
 
   it("stockage refusé : lien de gestion montré, et la garde de sortie l'attend aussi", async () => {
@@ -297,12 +299,12 @@ describe("Lien prêt : lien de suppression", () => {
     await show();
     const zone = document.querySelector<HTMLElement>("[data-deletion]")!;
     expect(zone.dataset.deletion).toBe("avant"); // sans compte : mis en avant
-    expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Ne l'envoyez à personne\u202f: il permet de supprimer le partage.");
+    expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Ne l'envoyez à personne\u202f: il permet de suivre et de supprimer le partage."); // TEXTES (6 décembre)
     // Jamais affiché en clair.
     expect(document.body.textContent).not.toContain(MANAGE);
     await click(button(/^Copier le lien de gestion$/, zone));
     expect(copies).toEqual([MANAGE]);
-    expect(zone.querySelector("[data-deletion-note]")!.textContent).toBe("Lien de suppression copié. Ne l'envoyez à personne.");
+    expect(zone.querySelector("[data-deletion-note]")!.textContent).toBe("Lien de gestion copié. Ne l'envoyez à personne."); // TEXTES (6 décembre) : « lien de gestion »
     // Pas dans le même bouton que le lien à partager, ni dans la feuille Partager (aperçu natif compris).
     await click(button(/^Copier le lien$/, document.querySelector(".ready .send")!));
     await click(button(/^Partager$/, document.querySelector(".ready .send")!));

@@ -116,6 +116,9 @@ describe("règles de sources", () => {
   // lien de partage d'un envoi (K_lien), un mot de passe, un nom d'élément ni un contenu.
   // Exception écrite (D42-75) : un partage REÇU garde son lien (`lien`, sorte « recu », avec un
   // compte seulement), jamais le mot de passe : la forme « #K.mdp » est refusée par nettoyer.
+  // Exception écrite (5 décembre ; décision du propriétaire du 6 décembre, campagne d'essais,
+  // n° 20 : « Copier le lien » dans Partages) : un ENVOI garde aussi son lien de partage, même
+  // forme sans mot de passe (LIEN_RECU), facultatif pour les envois plus anciens.
   // `cause` (PG-6, campagne d'essais du 6 décembre) : cause de destruction d'un envoi, une valeur
   // d'une liste fermée (CAUSES) dite par le serveur au détenteur du lien de gestion ; rien de secret.
   it("Partages : indexedDB lu par storage/partages.svelte.ts seulement, liste fermée des champs, ni mot de passe ni lien de partage", () => {
@@ -131,6 +134,7 @@ describe("règles de sources", () => {
     expect(fields.filter((f) => f !== "lien").join(" ")).not.toMatch(/password|motDePasse|mdp|link\b|lien\b|items\b|contenu|content/i);
     // `lien` : partage reçu seulement, sans mot de passe (« #K » ou « #lK », jamais « #K.mdp »).
     expect(store).toMatch(/const recu = o\.sorte === "recu";\n\s+if \(recu && \(typeof o\.lien !== "string" \|\| !LIEN_RECU\.test\(o\.lien\)\)\) return null;/);
+    expect(store).toMatch(/const lienEnvoi = o\.sorte === "envoi" && o\.lien !== undefined;\n\s+if \(lienEnvoi && \(typeof o\.lien !== "string" \|\| !LIEN_RECU\.test\(o\.lien\)\)\) return null;/);
     expect(store).toMatch(/export const LIEN_RECU = \/\^https\?:\\\/\\\/\[\^#\\s\]\+\\\/s#l\?\[A-Za-z0-9_-\]\{43\}\$\/;/);
   });
   // D42-22 : exception écrite, l'octroi d'ouverture gardé chiffré pour revenir jusqu'à
