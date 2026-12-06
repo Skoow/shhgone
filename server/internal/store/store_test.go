@@ -469,7 +469,7 @@ func insSalon(db *sql.DB, id string) error {
 	return err
 }
 
-// Contraintes : longueurs exactes des vérificateurs et du sel, max_members de 2 à 10,
+// Contraintes : longueurs exactes des vérificateurs et du sel, max_members de 2 à 20 (schéma 8, D42-102),
 // members_can_destroy booléen, vérificateurs uniques, état des pièces fermé.
 func TestSalonsContraintes(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "s.db"))
@@ -482,7 +482,7 @@ func TestSalonsContraintes(t *testing.T) {
 	}
 	bad := map[string]string{
 		"max_members 1":         `VALUES('b',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,67108864,900,1,0)`,
-		"max_members 11":        `VALUES('b',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,67108864,900,11,0)`,
+		"max_members 21":        `VALUES('b',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,67108864,900,21,0)`,
 		"members_can_destroy 2": `VALUES('b',randomblob(32),randomblob(32),randomblob(32),randomblob(16),3,67108864,900,10,2)`,
 		"access_v de 31":        `VALUES('b',randomblob(31),randomblob(32),randomblob(32),randomblob(16),3,67108864,900,10,0)`,
 		"manage_v de 33":        `VALUES('b',randomblob(32),randomblob(33),randomblob(32),randomblob(16),3,67108864,900,10,0)`,
@@ -627,24 +627,25 @@ func TestMigreV1VersV2(t *testing.T) {
 	}
 }
 
-// Une base du schéma 8 (binaire plus récent) est refusée sans rien toucher : ni tables du
-// salon créées, ni version réécrite.
-func TestRefuseV8(t *testing.T) {
+// Une base d'un schéma plus récent que SchemaVersion (binaire plus récent) est refusée sans rien
+// toucher : ni tables du salon créées, ni version réécrite.
+func TestRefuseSchemaPlusRecent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shares.db")
-	baseV1(t, path, 8)
+	plus := SchemaVersion + 1
+	baseV1(t, path, plus)
 	db, err := Open(path)
 	if !errors.Is(err, ErrNewerSchema) {
 		if db != nil {
 			db.Close()
 		}
-		t.Fatal("base du schéma 8 acceptée :", err)
+		t.Fatalf("base du schéma %d acceptée : %v", plus, err)
 	}
 	raw, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	if v := pragma(t, raw, "user_version"); v != "8" {
+	if v := pragma(t, raw, "user_version"); v != strconv.Itoa(plus) {
 		t.Fatal("version touchée", v)
 	}
 	if got := strings.Join(masterNames(t, raw), ","); got != "index:shares_access_v,index:shares_manage_v,table:shares" {
