@@ -14,7 +14,7 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, ong
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(shh.origin + "/security");
   await expect(page.getByRole("heading", { level: 1, name: "Sécurité" })).toBeVisible();
-  for (const h of ["Fermé à clé sur votre appareil", "Le lien et le mot de passe", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "QR code et partage en un geste", "Caméra et micro"])
+  for (const h of ["Chiffré sur votre appareil", "Le lien et le mot de passe", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "QR code et partage en un geste", "Caméra et micro"])
     await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
   const main = page.locator("main");
   for (const x of ["historique", "stockage de cet onglet", "Les archives et les formats non pris en charge partent tels quels", "anciens passages", "adresse IP", "jusqu'à la fin de sa durée", "Les noms de fichiers, leurs types et vos textes sont chiffrés aussi"]) await expect(main).toContainText(x);
@@ -224,19 +224,20 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await expect(co.locator("[data-tier]")).toHaveCount(3);
   await expect(page.locator("[data-offers], [data-prices]")).toHaveCount(0);
   for (const [x, size] of [["free", "2 Go"], ["plus", "10 Go"], ["pro", "20 Go"]] as const) expect(norm(await co.locator(`[data-tier="${x}"]`).innerText())).toContain(size);
-  // Un mois par défaut ; un an au choix. Prix « 15 € pour 1 mois », sans mention de TVA.
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/15 €\s*pour 1\s*mois/);
+  // Un mois par défaut ; un an au choix. Prix « 10 € pour 1 mois » (D42-103 : Plus à 10 € par mois,
+  // 100 € par an ; Pro 25 €, 250 €), sans mention de TVA.
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
   await expect(co.locator("[data-mois-offerts]")).toHaveCount(0);
   await co.locator("[data-billing]").getByText("Un an").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/150 €\s*pour 1\s*an/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/100 €\s*pour 1\s*an/);
   // D42-80 : sous le prix d'un an, l'équivalent mensuel et l'économie ; mois offerts exacts par carte.
-  await expect(co.locator('[data-tier="plus"] [data-alt]')).toHaveText("soit 12,50 € par mois, 30 € d'économie");
-  await expect(co.locator('[data-tier="pro"] [data-alt]')).toHaveText("soit 18,75 € par mois, 75 € d'économie");
+  await expect(co.locator('[data-tier="plus"] [data-alt]')).toHaveText("soit 8,33 € par mois, 20 € d'économie");
+  await expect(co.locator('[data-tier="pro"] [data-alt]')).toHaveText("soit 20,83 € par mois, 50 € d'économie");
   await expect(co.locator('[data-tier="plus"] [data-mois-offerts]')).toHaveText("2 mois offerts");
-  await expect(co.locator('[data-tier="pro"] [data-mois-offerts]')).toHaveText("3 mois offerts");
+  await expect(co.locator('[data-tier="pro"] [data-mois-offerts]')).toHaveText("2 mois offerts");
   await expect(co.locator("[data-billing] [data-mois-offerts], [data-billing] .gift")).toHaveCount(0);
   await co.locator("[data-billing]").getByText("Un mois").click();
-  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/15 €\s*pour 1\s*mois/);
+  expect(norm(await co.locator('[data-tier="plus"] [data-price]').innerText())).toMatch(/10 €\s*pour 1\s*mois/);
   expect(norm(await co.locator('[data-tier="pro"] [data-price]').innerText())).toMatch(/25 €\s*pour 1\s*mois/);
   // Gratuit : l'offre en cours, rien à choisir.
   await expect(co.locator('[data-tier="free"] input')).toHaveCount(0);
@@ -266,8 +267,8 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
 test("Offres à 320 et 402 px, un mois puis un an (D42-76, D42-80) : prix et équivalent mensuel sans débordement ; captures FR et EN", async ({ page, shh, isMobile }) => {
   test.skip(!isMobile, "largeurs de téléphone");
   for (const [lang, path, an, alt] of [
-    ["fr", "/pricing", "Un an", /soit\s12,50\s€\spar mois, 30\s€\sd'économie/],
-    ["en", "/en/pricing", "One year", /just\s€12\.50\sa month, save\s€30/],
+    ["fr", "/pricing", "Un an", /soit\s8,33\s€\spar mois, 20\s€\sd'économie/],
+    ["en", "/en/pricing", "One year", /just\s€8\.33\sa month, save\s€20/],
   ] as const) {
     for (const width of [320, 402]) {
       await page.setViewportSize({ width, height: 800 });

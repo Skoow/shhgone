@@ -90,7 +90,8 @@ test.describe("pages d'erreur", () => {
     await page.goto(shh.origin + "/");
     await addText(page, "note gardée");
     await sendButton(page).click();
-    await expect(page.getByRole("heading", { name: "En maintenance" })).toBeVisible({ timeout: 40_000 });
+    // Titre « Envois suspendus » depuis le 5 décembre (gel annoncé : envois et salons fermés).
+    await expect(page.getByRole("heading", { name: "Envois suspendus" })).toBeVisible({ timeout: 40_000 });
     await expect(page).toHaveTitle("Maintenance · Shhgone");
     await noSecret(page);
     await shot(page, "erreur-maintenance");

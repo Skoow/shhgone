@@ -72,14 +72,15 @@ test("Offres, paiement activé sans prestataire : « Bientôt » partout, bouton
   expect(shh.foreignRequests).toEqual([]);
 });
 
-test("D42-81 : cartes en Go par mois (Plus 100 Go, Pro 300 Go, 20 Go par partage), « 1 mois » et « 1 an » ; captures à 402 px", async ({ page, shh, isMobile }) => {
+test("D42-81 : cartes en Go par mois (Plus 150 Go, Pro 300 Go, 20 Go par partage), « 1 mois » et « 1 an » ; captures à 402 px", async ({ page, shh, isMobile }) => {
   test.skip(!isMobile, "captures téléphone");
   await page.setViewportSize({ width: 402, height: 874 });
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
   const cle = (x: string) => co.locator(`[data-tier="${x}"] .key`);
   // D42-90 : ouvertures les mêmes pour toutes (10), dites au comparatif, plus sur les cartes.
-  await expect(cle("plus")).toHaveText(/^100\sGo par mois\s·\s10\sGo par partage\s·\s3\sjours$/u);
+  // D42-103 (5 décembre) : 150 Go par mois pour Plus.
+  await expect(cle("plus")).toHaveText(/^150\sGo par mois\s·\s10\sGo par partage\s·\s3\sjours$/u);
   await expect(cle("pro")).toHaveText(/^300\sGo par mois\s·\s20\sGo par partage\s·\s7\sjours$/u);
   await expect(cle("free")).toHaveText(/^2\sGo par partage\s·\s24\sh$/u);
   for (const [duree, nom] of [["Un mois", "mois"], ["Un an", "an"]] as const) {
@@ -88,7 +89,8 @@ test("D42-81 : cartes en Go par mois (Plus 100 Go, Pro 300 Go, 20 Go par partage
     for (const x of ["free", "plus", "pro"]) await captureOf(co.locator(`[data-tier="${x}"]`), { path: `${SHOTS}offres-go-${nom}-${x}-402.png` });
   }
   await co.locator('[data-tier="pro"] .big').click();
-  await expect(co.locator("[data-reserve]")).toHaveText(/^300\sGo inclus par mois, de date à date/u);
+  // Campagne d'essais (textes, 5 décembre) : « rechargés chaque mois à la date d'achat » (de date à date).
+  await expect(co.locator("[data-reserve]")).toHaveText(/^300\sGo inclus par mois, rechargés chaque mois à la date d'achat/u);
   await expect(co.locator(".cmp")).toContainText(/300\sGo par mois/u);
   expect(await axe(page)).toEqual([]);
 });

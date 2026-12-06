@@ -30,7 +30,9 @@ test("destinataire, dernière ouverture : bulle du cadenas, groupes, « Détruir
   const head = page.locator('[data-group="texte"] .gh');
   expect(await head.evaluate((e) => getComputedStyle(e).borderBottomStyle)).toBe("none");
   // Dernière ouverture : « Supprimer ce partage » et sa phrase ; Signaler dans le pied de page seulement (UI7).
-  await expect(page.getByText(/^Personne d'autre ne pourra ouvrir ce partage\./)).toBeVisible();
+  // OUV-4 (campagne d'essais du 6 décembre) : « personne d'autre ne pourra l'ouvrir » est dit une
+  // seule fois, en haut ([data-last-top]) ; en bas, seulement la proposition de supprimer.
+  await expect(page.getByText("Vous pouvez aussi le supprimer maintenant.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Supprimer ce partage", exact: true })).toBeVisible();
   await expect(page.locator("header.top").getByRole("button", { name: /Signaler/ })).toHaveCount(0);
   await expect(page.locator("footer[data-foot]").getByRole("button", { name: "Signaler ce partage" })).toBeVisible();

@@ -94,8 +94,8 @@ test.describe("fr-FR", () => {
     // Campagne d'essais, n° 20.
     await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage vit.");
     await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
-    // Sans compte (D42-73, D42-74) : la liste s'efface à la fermeture du navigateur ; lien de suppression à part.
-    await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste s'efface à la fermeture du navigateur");
+    // Sans compte : liste propre à l'onglet (campagne d'essais, n° 18) ; lien de suppression à part.
+    await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
     // Le rappel « par un autre moyen » revient sous les boutons (campagne d'essais, n° 19).
     await expect(page.locator("[data-ready-advice]")).toContainText("Envoyez le mot de passe par un autre moyen que le lien");
 
@@ -170,7 +170,8 @@ test.describe("fr-FR", () => {
     await toReady(page, context, shh.origin);
     expect(await armed(page)).toBe(true);
     await newShare(page).click();
-    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Ils ne pourront plus être affichés. Continuer\u202f?")).toBeVisible();
+    // Campagne d'essais, n° 20 : le lien se retrouve dans Partages, seul le mot de passe est perdu.
+    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché\u202f; le lien, retrouvez-le dans Partages tant que le partage vit. Continuer\u202f?")).toBeVisible();
     await page.getByRole("button", { name: "Annuler" }).filter({ visible: true }).click();
     await expect(readyHeading(page)).toBeVisible();
     await newShare(page).click();
