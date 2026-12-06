@@ -409,6 +409,12 @@ describe("carnet des profils et historique", () => {
     expect(c.nom(1).pseudo).toBeNull();
     expect(c.elements.some((e) => e.k === "sys" && e.quoi === "double")).toBe(true);
   });
+  it("0x11 : « N messages ont expiré avant votre retour », une ligne par accueil, rien pour 0", () => {
+    const c = conv();
+    c.expires(0);
+    c.expires(12);
+    expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "expires", n: 12 })]);
+  });
   it("historique : une ligne par sorte, une seule fois", () => {
     const c = conv();
     c.historique("arrivee");

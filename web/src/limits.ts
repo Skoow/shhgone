@@ -77,18 +77,15 @@ export const PAID: Readonly<Record<PaidTier, { bytes: number; ttlDays: readonly 
  * places par salon (créateur compris ; 20 = le plafond technique, sièges 0 à 19, `PLACES_MAX` de
  * salon/creation.ts ; le même pour toutes les offres depuis le 5 décembre 2026, décision du
  * propriétaire, D42-102 ; 10 plus tôt le même jour). Plus de nouveaux
- * salons par jour ni par mois (D42-78 et D42-86 retirés) ; la durée d'un salon (24 h) est la même
- * pour tous et la nouvelle durée (Plus, Pro) n'est qu'un avantage dit en texte.
+ * salons par jour ni par mois (D42-78 et D42-86 retirés). `heures` : plus longue durée d'un salon
+ * (décision du propriétaire du 6 décembre, campagne d'essais) : Gratuit 24 h, Plus 3 jours, Pro
+ * 7 jours (compte.limites* du serveur, comparées par limits.test.ts ; DUREES, salon/creation.ts).
  */
-export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; places: number }>> = {
-  free: { ouverts: 1, places: 20 },
-  plus: { ouverts: 5, places: 20 },
-  pro: { ouverts: 10, places: 20 },
+export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; places: number; heures: number }>> = {
+  free: { ouverts: 1, places: 20, heures: 24 },
+  plus: { ouverts: 5, places: 20, heures: 72 },
+  pro: { ouverts: 10, places: 20, heures: 168 },
 };
-
-/** Durée d'un salon, en heures, la même pour toutes les offres (plus longue de DUREES, salon/creation.ts,
- *  comparée par limits.test.ts ; la nouvelle durée de Plus et Pro n'est qu'une mention à part). */
-export const SALON_HEURES = 24;
 
 /** Appel gratuit d'un salon (D42-66, D42-91) : minutes par salon (fenêtre partagée, ouverte au
  *  premier décroché), puis minutes d'attente après leur fin (salon.AppelGratuitDuree et

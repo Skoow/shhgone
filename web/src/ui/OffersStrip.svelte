@@ -16,7 +16,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -30,6 +30,7 @@
     x === "free" ? formatDuration(TTL_MAX_HOURS * 3600, lang) : t("paid.days", { n: Math.max(...PAID[x].ttlDays) }),
   ];
   const uid = $props.id();
+  const dureeSalon = (h: number) => (h > 24 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang));
   const eur = (v: number) => new Intl.NumberFormat(lang, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
   /** Carte de l'accueil : chaque chiffre avec son intitulé (D42-104 : comparatif à 5 lignes, le prix
    *  en tête de carte ; mêmes lignes que la page Offres). */
@@ -39,6 +40,8 @@
     // Volume : Go par jour (gratuit, D42-104), Go par mois (offres payantes, D42-81).
     { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois }) },
     { k: t("offers.cmp.salons"), v: String(SALONS[x].ouverts) },
+    // Décision du propriétaire du 6 décembre : 24 h, 3 jours (Plus), 7 jours (Pro).
+    { k: t("offers.cmp.salonDuree"), v: dureeSalon(SALONS[x].heures) },
   ];
 </script>
 
@@ -74,7 +77,7 @@
     {/each}
   </ul>
   <!-- Ce qui ne change pas d'une offre à l'autre (D42-104) : dit une fois, sous les cartes. -->
-  <p class="all" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places, h: SALON_HEURES })}</p>
+  <p class="all" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
 {:else}
 <section class="strip" aria-labelledby="{uid}-t" data-offer-strip>
   <div class="hd">

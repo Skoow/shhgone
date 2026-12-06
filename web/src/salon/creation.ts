@@ -9,8 +9,15 @@ import { passwordKeyForCreate } from "../engine/index";
 import type { ClesSalon, SalonEngine } from "./engine";
 import type { CorpsCreation } from "./api";
 
-export type Duree = 1 | 6 | 12 | 24;
-export const DUREES: readonly Duree[] = [1, 6, 12, 24];
+/** Durées d'un salon, en heures (décision du propriétaire du 6 décembre, campagne d'essais) :
+ *  1, 6, 12 ou 24 h pour tous ; 3 jours (72) en Plus ; 3 et 7 jours (168) en Pro. Le serveur
+ *  vérifie l'offre du compte créateur (409 palier). */
+export type Duree = 1 | 6 | 12 | 24 | 72 | 168;
+export const DUREES: readonly Duree[] = [1, 6, 12, 24, 72, 168];
+/** Offre qu'il faut pour une durée : null (toutes), « plus » (3 jours) ou « pro » (7 jours). */
+export function offreDeDuree(h: Duree): "plus" | "pro" | null {
+  return h > 72 ? "pro" : h > 24 ? "plus" : null;
+}
 /** Places : 2 à 20, créateur compris (`max_members`, §39.1 ; 20 depuis D42-102, 10 avant) ; sièges 0 à 19. */
 export const PLACES_MIN = 2;
 export const PLACES_MAX = 20;

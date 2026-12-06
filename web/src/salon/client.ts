@@ -88,6 +88,8 @@ export type EvClient =
   | { k: "membres"; ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[]; parMoi?: boolean }
   | { k: "efface"; cible: number }
   | { k: "reglages"; depart: number; secondes: number; places: number }
+  /** 0x11 : messages effacés 24 h après leur arrivée sans que ce siège les ait lus. */
+  | { k: "expires"; n: number }
   | { k: "groupe"; dansLeGroupe: boolean }
   | { k: "connexion"; etat: "connexion" | "ouvert" | "coupe" }
   | { k: "chiffre"; local: number; id: Uint8Array }
@@ -621,6 +623,9 @@ export class ClientSalon {
         return this.#reponse(r.seq, null);
       case 0x0e:
         this.#emettre({ k: "efface", cible: r.cible });
+        return;
+      case 0x11:
+        if (r.n > 0) this.#emettre({ k: "expires", n: r.n });
         return;
       case 0x10: {
         this.#reglages = { depart: r.depart, secondes: r.secondes, places: r.places };

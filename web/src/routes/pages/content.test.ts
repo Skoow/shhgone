@@ -709,8 +709,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       expect(f).toMatch(/Tout est effacé à la fin du salon[^\n]*Les salons ne sont jamais sauvegardés/u);
       expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/Rooms are never backed up/u);
       // Vie maximale d'un message (décision du propriétaire du 6 décembre), lue dans le code serveur.
-      expect(f).toMatch(/Un salon vit 24\sheures au plus\s:\snous ne gardons donc jamais un message[^\n]*plus de 24\sheures après son arrivée, même s['’]il n['’]a pas été lu/u);
-      expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/A room lasts 24 hours at most, so we never keep a message[^\n]*more than 24 hours after it arrives, even if it has not been read/u);
+      expect(f).toMatch(/Un salon vit 24\sheures au plus \(3\sjours avec Plus, 7\sjours avec Pro\), mais nous ne gardons jamais un message[^\n]*plus de 24\sheures après son arrivée, même s['’]il n['’]a pas été lu/u);
+      expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/A room lasts 24 hours at most \(3 days with Plus, 7 days with Pro\), but we never keep a message[^\n]*more than 24 hours after it arrives, even if it has not been read/u);
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*IndexedDB[^\n]*sert seulement au service que vous demandez[^\n]*article 82/u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*IndexedDB[^\n]*only serves the service you ask for[^\n]*article 82/u);
       // Journal chiffré gardé par le navigateur d'un membre (décision du propriétaire du 6 décembre,

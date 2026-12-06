@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, CHUNK, MANIFEST_MAX } from "./engine/pure";
 import { UPLOAD_WINDOW_MS } from "./flows/send.svelte";
-import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, MAX_ITEMS, MAX_OPENS, PARTAGE_MIN, PENDING_MAX, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, SALON_HEURES, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
+import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, MAX_ITEMS, MAX_OPENS, PARTAGE_MIN, PENDING_MAX, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, SALONS, TTL_HOURS, TTL_MAX_HOURS } from "./limits";
 
 const go = (f: string) => readFileSync(new URL(`../../server/internal/${f}`, import.meta.url), "utf8");
 
@@ -30,8 +30,8 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
   it("D42-87 : salons ouverts à la fois et places, par offre", () => {
     const p = go("compte/parametres.go");
     const lu = (nom: string) => {
-      const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+)`).exec(p);
-      return { ouverts: Number(m?.[1]), places: Number(m?.[2]) };
+      const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+), Heures: (\\d+)`).exec(p);
+      return { ouverts: Number(m?.[1]), places: Number(m?.[2]), heures: Number(m?.[3]) };
     };
     expect(lu("limitesGratuit")).toEqual(SALONS.free); // D42-94 : plus de paliers « neuf » ni « confirmé »
     expect(lu("limitesPlus")).toEqual(SALONS.plus);
@@ -41,9 +41,17 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(placesMax).toBe(20);
     expect(/\tnbSieges\s*=\s*(\d+)/.exec(go("salon/salon.go"))?.[1]).toBe(String(placesMax));
     for (const f of ["free", "plus", "pro"] as const) expect(SALONS[f].places).toBe(placesMax);
-    // Durée d'un salon (phrase « Pour tous » du comparatif, D42-104) : la plus longue proposée.
-    const durees = /export const DUREES: readonly Duree\[\] = \[([^\]]*)\];/.exec(readFileSync(new URL("./salon/creation.ts", import.meta.url), "utf8"))?.[1] ?? "";
-    expect(Math.max(...durees.split(",").map(Number))).toBe(SALON_HEURES);
+    // Durées d'un salon (décision du propriétaire du 6 décembre) : celles proposées (DUREES) sont
+    // celles du serveur (dureeSalonValide), la plus longue est celle de Pro, et chaque offre en a
+    // une dans la liste.
+    const durees = (/export const DUREES: readonly Duree\[\] = \[([^\]]*)\];/.exec(readFileSync(new URL("./salon/creation.ts", import.meta.url), "utf8"))?.[1] ?? "").split(",").map(Number);
+    expect(durees).toEqual([1, 6, 12, 24, 72, 168]);
+    expect(Math.max(...durees)).toBe(SALONS.pro.heures);
+    for (const f of ["free", "plus", "pro"] as const) expect(durees).toContain(SALONS[f].heures);
+    const eff = go("salon/effacement.go");
+    expect(/DureeSalonGratuitHeures\s*=\s*(\d+)/.exec(eff)?.[1]).toBe(String(SALONS.free.heures));
+    expect(/DureeSalonMaxHeures\s*=\s*7 \* 24/.test(eff)).toBe(true);
+    expect(/h == 3\*24/.test(eff)).toBe(true);
   });
   it("D42-91 : appel gratuit, minutes par appel puis minutes d'attente", () => {
     const a = go("salon/appels.go");

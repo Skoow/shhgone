@@ -16,7 +16,7 @@
   import { cadranSalons } from "../../ui/capacites";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
   import { creationRefusee, texteBandeau } from "../../maintenance/etat.svelte";
-  import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
+  import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
   import Cadre from "../compte/Cadre.svelte";
   import Segmented from "../../ui/Segmented.svelte";
   import Button from "../../ui/Button.svelte";
@@ -75,7 +75,14 @@
   // Nom du salon : 40 points de code au plus, compteur sous le champ (SALON-ACCES-16).
   const longueurNom = $derived([...nom.trim()].length);
 
-  const durees = $derived(DUREES.filter((d) => d <= maxHeures).map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
+  // Durées (décision du propriétaire du 6 décembre) : celles de l'offre du compte ; les autres
+  // (3 jours : Plus ; 7 jours : Pro) restent visibles, inactives, avec le nom de l'offre.
+  const durees = $derived(
+    DUREES.map((d) => {
+      const o = d > maxHeures ? offreDeDuree(d) : null;
+      return { value: d, label: d % 24 === 0 && d > 24 ? t("paid.days", { n: d / 24 }) : t("salon.new.hours", { n: d }), disabled: o !== null, note: o ? t(`paid.badge.${o}`) : undefined };
+    }),
+  );
 
   async function lancer(): Promise<void> {
     if (limiteAtteinte || enAttente) return;
@@ -150,7 +157,7 @@
     <div class="form">
       {#if cadranS}<div class="cadran" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>{/if}
       <TextField label={t("salon.new.nom")} hint={`${t("salon.new.nom.hint")} ${t("salon.nom.compteur", { n: longueurNom })}`} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : erreur?.code === "nom_vide" ? t("salon.new.err.nom.vide") : longueurNom > 40 ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
-      <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} />
+      <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} columns={3} />
       {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note">{t("salon.new.password")}</p>
       {#if limiteAtteinte && cadranS}

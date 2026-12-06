@@ -10,10 +10,11 @@ import { vue } from "../../salon/salon.svelte";
 import Gestion from "./Gestion.svelte";
 
 let app: Record<string, unknown> | null = null;
-function montrer(o: { createur: boolean; offrePayante: boolean }): void {
+function montrer(o: { createur: boolean; offrePayante: boolean; offreSalon?: "free" | "plus" | "pro" }): void {
   setLang("fr");
   vue.createur = o.createur;
   vue.offrePayante = o.offrePayante;
+  vue.offreSalon = o.offreSalon ?? (o.offrePayante ? "plus" : "free");
   vue.places = 4;
   vue.finMs = Date.now() + 3600_000;
   app = mount(Gestion as never, { target: document.body }) as Record<string, unknown>;
@@ -24,8 +25,14 @@ afterEach(() => {
   app = null;
   vue.createur = false;
   vue.offrePayante = false;
+  vue.offreSalon = "free";
   document.body.innerHTML = "";
 });
+/** Options de durée du renouvellement : [intitulé, inactive]. */
+const durees = () =>
+  [...document.querySelectorAll<HTMLInputElement>(`[aria-label="${fr["salon.gestion.renouveler.duree"]}"] input[type=radio]`)].map(
+    (i) => [i.nextElementSibling!.textContent!.trim(), i.disabled] as const,
+  );
 const boutons = () => [...document.querySelectorAll("button")].map((b) => b.textContent!.trim());
 
 describe("Réglages du salon : destruction, signalement, renouvellement", () => {
@@ -66,6 +73,22 @@ describe("Réglages du salon : destruction, signalement, renouvellement", () => 
     flushSync();
     expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
     expect(document.querySelector("[data-renouveler-inutile]")!.textContent).toBe(fr["salon.gestion.renouveler.inutile"]);
+  });
+
+  it("durées du renouvellement par offre (décision du propriétaire du 6 décembre) : 3 jours en Plus, 7 jours en Pro, le nom de l'offre sur les autres", () => {
+    montrer({ createur: true, offrePayante: true, offreSalon: "plus" });
+    expect(durees()).toEqual([
+      ["1 h", false],
+      ["6 h", false],
+      ["12 h", false],
+      ["24 h", false],
+      ["3\u202fjours", false],
+      ["7\u202fjoursPro", true],
+    ]);
+    if (app) void unmount(app);
+    document.body.innerHTML = "";
+    montrer({ createur: true, offrePayante: true, offreSalon: "pro" });
+    expect(durees().every(([, inactive]) => !inactive)).toBe(true);
   });
 
   it("SALON-ACCES-18 : « Enregistrer les places » désactivé tant que la valeur n'a pas changé", () => {

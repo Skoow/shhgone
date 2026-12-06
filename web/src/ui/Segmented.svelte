@@ -1,5 +1,7 @@
 <script lang="ts" generics="T extends string | number">
-  type Option = { value: T; label: string };
+  /** disabled : option visible mais impossible (durée d'une autre offre) ; note : courte mention
+   *  sous l'intitulé (« Plus », « Pro »). */
+  type Option = { value: T; label: string; disabled?: boolean; note?: string };
   type Props = {
     /** Nom accessible du groupe (« Durée »). */
     label: string;
@@ -18,13 +20,22 @@
 <div class={["seg", { grid: !!columns }]} role="radiogroup" aria-label={label} style:--cols={columns}>
   {#each options as o (o.value)}
     <label class="opt">
-      <input type="radio" class="sr-only" name={group} value={o.value} bind:group={value} />
-      <span class="face num">{o.label}</span>
+      <input type="radio" class="sr-only" name={group} value={o.value} bind:group={value} disabled={o.disabled} />
+      <span class="face num">{o.label}{#if o.note}<span class="note">{o.note}</span>{/if}</span>
     </label>
   {/each}
 </div>
 
 <style>
+  .face .note {
+    margin-inline-start: var(--sp-1);
+    font-size: 0.75em;
+    font-weight: 500;
+  }
+  input:disabled + .face {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
   .seg {
     display: flex;
     gap: var(--sp-1);

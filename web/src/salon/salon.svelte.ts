@@ -130,6 +130,11 @@ export const vue = $state({
    */
   offrePayante: false,
   /**
+   * Meilleure offre gardée sur cet appareil (même lecture) : durées proposées au renouvellement
+   * (3 jours : Plus ; 7 jours : Pro ; décision du propriétaire du 6 décembre).
+   */
+  offreSalon: "free" as "free" | "plus" | "pro",
+  /**
    * Lien de gestion collé dans la conversation (32), jamais envoyé : « proposee »
    * (membre : retrouver les droits ?), « deja » (déjà créateur), « autre » (pas ce salon),
    * « horsligne », « fait », ou null. Le secret lui-même n'est jamais dans cet état.
@@ -299,7 +304,7 @@ export function oublier(): void {
   s = undefined;
   oublierPieces();
   oublierDecoupes();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
+  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, offreSalon: "free", gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
   lienReprise = null;
   oublierGestionCollee();
   // Sortie du salon : le lien gardé pour l'onglet part aussi (décision n° 4 du 6 décembre).
@@ -811,6 +816,7 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
     .then((l) => {
       if (s !== x) return;
       vue.offrePayante = l.length > 0;
+      vue.offreSalon = l.includes("pro") ? "pro" : l.includes("plus") ? "plus" : "free";
       if (e.appels) vue.offreAppel = l.length > 0;
       if (x.appel) x.appel.offre = vue.offreAppel;
     })
@@ -974,6 +980,10 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       const r = conv.message(ev.seq, ev.siege, ev.epoque, ev.enveloppe);
       if (r) c.accuser("recu", [r.recu]);
+      // Réaction, modification ou retrait d'un autre, des règles 1 à 3 : lu dès qu'il est appliqué
+      // (sinon le serveur l'attendrait jusqu'à l'effacement à 24 h et le compterait dans le « N
+      // messages ont expiré avant votre retour » de chacun, 0x11).
+      if ((m.k === "reaction" || m.k === "modif" || m.k === "retrait") && ev.enveloppe.regle !== 0 && ev.siege !== c.siege) c.lu(ev.seq);
       if (m.k === "carnet") for (const p of m.p) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
       noterMessage(x, ev.seq, ev.siege, ev.epoque, ev.enveloppe);
       // Notre pseudonyme pris par un siège arrivé avant : retour au champ.
@@ -983,6 +993,9 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       break;
     }
+    case "expires":
+      conv.expires(ev.n);
+      break;
     case "efface": {
       // Message effacé : sa pièce quitte aussi la mémoire de la page (URL révoquée, v3 §5).
       const b = conv.elements.find((e) => e.k === "bulle" && e.seq === ev.cible);
@@ -2082,7 +2095,10 @@ function oublierAvatar(siege: number): void {
 export function reagir(b: Bulle, emoji: string): void {
   const x = s;
   if (!x?.client || !x.conv || !b.id || b.retire) return;
-  x.client.envoyer({ k: "reaction", cible: hexOctets(b.id), emoji }, b.regle);
+  // Réaction à un message de fichier (règle 0) : règle 3, jamais 0, pour que le serveur la
+  // compte comme un message et l'efface au plus tard 24 h après son arrivée (décision du
+  // propriétaire du 6 décembre ; en règle 0, il la garderait comme une trame de protocole).
+  x.client.envoyer({ k: "reaction", cible: hexOctets(b.id), emoji }, b.regle === 0 ? 3 : b.regle);
   x.conv.reagirLocal(b.id, emoji);
 }
 
@@ -2107,13 +2123,14 @@ export function accuserPiece(b: Bulle, sorte: "piece_ouverte" | "piece_telecharg
   x.client.accuser(sorte, [hexOctets(b.id)]);
 }
 
-/** Message affiché 1 s, page visible : accusé « vu » (chiffré) et, règles 1 à 3, lecture au serveur. */
+/** Message affiché 1 s, page visible : accusé « vu » (chiffré) et, règles 1 à 3 ou fichier, lecture
+ *  au serveur (un fichier lu n'est pas compté dans les messages expirés sans lecture, 0x11). */
 export function vu(b: Bulle): void {
   const x = s;
   if (!x?.client || b.moi || !b.id) return;
   x.conv?.marquerVu(b.cle, Date.now());
   x.client.accuser("vu", [hexOctets(b.id)]);
-  if (b.regle !== 0 && b.seq !== null) x.client.lu(b.seq);
+  if ((b.regle !== 0 || b.piece !== null) && b.seq !== null) x.client.lu(b.seq);
   // Instant de lecture gardé avec le journal : au retour, ce message n'est plus « nouveau ».
   planifierEtat(x);
 }
@@ -2202,7 +2219,7 @@ export async function reglerPlaces(n: number): Promise<string | null> {
 }
 
 /**
- * Créateur : renouvellement (1, 6, 12 ou 24 h depuis maintenant, conversation effacée pour tous,
+ * Créateur : renouvellement (1, 6, 12 ou 24 h, 3 jours en Plus, 7 jours en Pro, depuis maintenant, conversation effacée pour tous,
  * groupe recréé ; compte comme une création : preuve anti-robot). Rend le code d'erreur, ou null.
  */
 export async function renouveler(h: Duree): Promise<string | null> {

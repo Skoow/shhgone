@@ -23,7 +23,10 @@ export type Enregistrement =
   | { type: 0x0d; seq: number; createur: number; annonces: { siege: number; nonce: Uint8Array; derniereMin: number }[] }
   | { type: 0x0e; seq: number; cible: number }
   | { type: 0x0f; seq: number }
-  | { type: 0x10; seq: number; depart: number; secondes: number; places: number };
+  | { type: 0x10; seq: number; depart: number; secondes: number; places: number }
+  /** Accueil seulement : messages effacés 24 h après leur arrivée sans que ce siège les ait lus
+   *  (décision du propriétaire du 6 décembre), depuis son dernier accueil. */
+  | { type: 0x11; seq: number; n: number };
 
 /** Taille exacte de chaque type (hors 0x0D, 11 + 25 n). */
 const TAILLES: Readonly<Record<number, number>> = {
@@ -40,6 +43,7 @@ const TAILLES: Readonly<Record<number, number>> = {
   0x0e: 9 + 8,
   0x0f: 9,
   0x10: 9 + 8 + 4 + 1,
+  0x11: 9 + 4,
 };
 
 /** Types qui prennent un nouveau rang (les autres portent le dernier attribué). */
@@ -105,6 +109,8 @@ export function lire(b: Uint8Array): Enregistrement | null {
       const d = u64(b, 9);
       return d === null ? null : { type, seq, depart: d, secondes: u32(b, 17), places: b[21]! };
     }
+    case 0x11:
+      return { type, seq, n: u32(b, 9) };
   }
   return null;
 }

@@ -7,7 +7,8 @@
   import { href } from "../../app/router.svelte";
   import { heureDeFin } from "../../salon/heure";
   import * as S from "../../salon/salon.svelte";
-  import { DUREES, PLACES_MAX, PLACES_MIN, type Duree } from "../../salon/creation";
+  import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
+  import { SALONS } from "../../limits";
   type Regle = 0 | 1 | 2 | 3;
   import Segmented from "../../ui/Segmented.svelte";
   import Stepper from "../../ui/Stepper.svelte";
@@ -29,7 +30,16 @@
   let duree = $state<Duree>(24);
   let message = $state("");
   let signalement = $state(false);
-  const durees = $derived(DUREES.map((d) => ({ value: d, label: t("salon.new.hours", { n: d }) })));
+  // Durées du renouvellement (décision du propriétaire du 6 décembre) : celles de l'offre gardée
+  // sur cet appareil (3 jours : Plus ; 7 jours : Pro) ; les autres visibles, inactives, avec le nom
+  // de l'offre. Le serveur vérifie l'offre du compte créateur (409 palier).
+  const maxHeures = $derived(SALONS[vue.offreSalon].heures);
+  const durees = $derived(
+    DUREES.map((d) => {
+      const o = d > maxHeures ? offreDeDuree(d) : null;
+      return { value: d, label: d % 24 === 0 && d > 24 ? t("paid.days", { n: d / 24 }) : t("salon.new.hours", { n: d }), disabled: o !== null, note: o ? t(`paid.badge.${o}`) : undefined };
+    }),
+  );
   // Renouvellement (SALON-ACCES-12, 6 décembre) : nouvelle fin calculée comme le serveur
   // (maintenant + durée, au quart d'heure inférieur, `plancher15`), dite en heure ; refusé ici si
   // elle ne recule pas la fin (on effacerait toute la conversation pour rien).
@@ -46,7 +56,7 @@
   }
   function erreur(code: string | null): string {
     if (code === null) return "";
-    if (code === "occupied" || code === "limit" || code === "offre_requise") return t(`salon.gestion.err.${code}`);
+    if (code === "occupied" || code === "limit" || code === "offre_requise" || code === "palier") return t(`salon.gestion.err.${code}`);
     return t("salon.gestion.err.generique");
   }
 </script>
@@ -74,7 +84,7 @@
     </div>
     {#if placesMin > PLACES_MIN}<p class="note" data-places-min>{t("salon.gestion.places.min", { n: placesMin })}</p>{/if}
     {#if vue.offrePayante}
-    <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={4} />
+    <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={3} />
     {#if renouvelerInutile}
       <p class="note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
     {:else}

@@ -8,7 +8,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatBytes } from "../i18n/format";
 import { setLang } from "../i18n/i18n.svelte";
-import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS } from "../limits";
+import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS } from "../limits";
 import OffersCheckout from "./OffersCheckout.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -50,13 +50,14 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       // D42-104 : Go par jour en gratuit ; n° 3 (campagne d'essais du 6 décembre) : limite du jour des offres payantes.
       ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois, ${PAID.plus.goMois / 10} Go par jour au plus`, `${PAID.pro.goMois} Go par mois, ${PAID.pro.goMois / 10} Go par jour au plus`],
       ["Salons ouverts à la fois", ...[SALONS.free, SALONS.plus, SALONS.pro].map((s) => String(s.ouverts))], // D42-87
+      ["Durée d'un salon", "24 h", "3 jours", "7 jours"], // décision du propriétaire du 6 décembre
       ["Appels", `${APPEL_GRATUIT_MIN} min par appel`, "Sans limite", "Sans limite"], // D42-66, D42-91
     ]);
     expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée|ouvertures|Identique/iu);
     // Ce qui est le même pour tous : une phrase sous le tableau ; nouvelle durée d'un salon en petite mention.
     expect(n(document.querySelector("[data-offers-all]")!.textContent)).toBe(
-      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures, ${MAX_ITEMS} éléments, salons de ${SALONS.free.places} places pendant ${SALON_HEURES} h.`),
+      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures, ${MAX_ITEMS} éléments, salons de ${SALONS.free.places} places.`),
     );
     expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à un salon.");
   });

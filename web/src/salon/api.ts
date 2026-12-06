@@ -270,7 +270,7 @@ function jetonsAcces(h: Record<string, string>, body: Obj, jetons: readonly stri
 export async function reglages(
   n: Net,
   jGestion: Uint8Array,
-  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24; preuve?: Preuve; jetonsAnonymes?: readonly string[] },
+  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24 | 72 | 168; preuve?: Preuve; jetonsAnonymes?: readonly string[] },
 ): Promise<{ maxMembers: number; expiresInS: number; depuis: number }> {
   const body: Obj = {};
   if (r.maxMembers !== undefined) body.max_members = r.maxMembers;
@@ -351,7 +351,7 @@ export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg:
 
 /** Corps de la création (POST /api/rooms) ; les en-têtes sont posés par account/api.ts. */
 export type CorpsCreation = {
-  ttl_hours: 1 | 6 | 12 | 24;
+  ttl_hours: 1 | 6 | 12 | 24 | 72 | 168;
   max_members: number;
   /** Toujours false : ancien réglage, ignoré par le serveur depuis D42-62 ; envoyé pour les serveurs d'avant, qui l'exigeaient. */
   members_can_destroy: false;

@@ -135,6 +135,31 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(document.querySelector("[data-places]")!.textContent).toBe("Up to 20\u00a0people, including you.");
   });
 
+  it("durées par offre (décision du propriétaire du 6 décembre) : gratuit jusqu'à 24 h, 3 jours (Plus) et 7 jours (Pro) visibles, inactifs, avec le nom de l'offre", async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    const durees = () =>
+      [...document.querySelectorAll<HTMLInputElement>(`[aria-label="${fr["salon.new.duration"]}"] input[type=radio]`)].map(
+        (i) => [i.nextElementSibling!.textContent!.trim(), i.disabled] as const,
+      );
+    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 1, places: 20, heures: 24 } });
+    await monter(Nouveau);
+    await attendre();
+    expect(durees()).toEqual([
+      ["1 h", false],
+      ["6 h", false],
+      ["12 h", false],
+      ["24 h", false],
+      ["3\u202fjoursPlus", true],
+      ["7\u202fjoursPro", true],
+    ]);
+    demonter();
+    C.etatCompte.mockResolvedValueOnce({ limites: { salons: 10, places: 20, heures: 168 } });
+    await monter(Nouveau);
+    await attendre();
+    expect(durees().every(([, inactive]) => !inactive)).toBe(true);
+  });
+
   it("redémarrage annoncé imminent (D42-32) : « Créer le salon » désactivé, avec la raison et l'heure de retour", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";

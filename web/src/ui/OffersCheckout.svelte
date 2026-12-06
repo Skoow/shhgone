@@ -30,7 +30,7 @@
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALON_HEURES, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -94,6 +94,8 @@
     },
     // D42-87 : salons ouverts à la fois (compte.limites* du serveur).
     { k: t("offers.cmp.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
+    // Durée d'un salon par offre (décision du propriétaire du 6 décembre) : 24 h, 3 jours, 7 jours.
+    { k: t("offers.cmp.salonDuree"), v: (x: Tier) => (SALONS[x].heures > 24 ? t("paid.days", { n: SALONS[x].heures / 24 }) : formatDuration(SALONS[x].heures * 3600, lang)) },
     { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.parJour", { n: APPELS_PAR_JOUR[x] })), calls: true },
   ]);
   // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
@@ -318,7 +320,7 @@
   <!-- Ce qui ne change pas d'une offre à l'autre (D42-104), puis la nouvelle durée d'un salon
        (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
   <div class="all">
-    <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places, h: SALON_HEURES })}</p>
+    <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
     <p class="renew" data-salon-renouveler>{t("offers.cmp.renew")}</p>
   </div>
 

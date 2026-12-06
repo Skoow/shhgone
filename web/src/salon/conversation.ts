@@ -96,6 +96,8 @@ export type Systeme = { fige?: Fige } & (
   | { k: "sys"; cle: string; quoi: "nom"; siege: number; nom: string }
   /** Messages d'avant illisibles sur cet appareil : arrivée, ou retour sans état gardé. */
   | { k: "sys"; cle: string; quoi: "historique"; siege: number; sorte: "arrivee" | "retour" }
+  /** Retour d'un absent : n messages effacés 24 h après leur arrivée sans avoir été lus ici. */
+  | { k: "sys"; cle: string; quoi: "expires"; siege: number; n: number }
 );
 
 export type Element = Bulle | Systeme;
@@ -558,6 +560,13 @@ export class Conversation {
   historique(sorte: "arrivee" | "retour"): void {
     if (this.elements.some((e) => e.k === "sys" && e.quoi === "historique" && e.sorte === sorte)) return;
     this.#sys({ k: "sys", quoi: "historique", siege: this.moi, sorte });
+    this.#change();
+  }
+
+  /** 0x11 (décision du propriétaire du 6 décembre) : « 12 messages ont expiré avant votre retour ». */
+  expires(n: number): void {
+    if (!Number.isSafeInteger(n) || n <= 0) return;
+    this.#sys({ k: "sys", quoi: "expires", siege: this.moi, n });
     this.#change();
   }
 
