@@ -22,7 +22,9 @@
 //   l'écriture différée, `differer`) ; celles du coffre absentes de
 //   l'appareil y viennent (origine « compte ») ; une entrée « compte » absente du coffre a été
 //   retirée sur un autre appareil et part d'ici ; une entrée finie depuis 7 jours part du coffre ;
-//   un salon de l'appareil sans retour (gardé verrouillé, D42-70) reprend celui du coffre.
+//   un salon de l'appareil sans retour (gardé avant la confirmation par passkey de la liste de
+//   « Salons », ou scellé par une K_L perdue : décision du propriétaire du 6 décembre) reprend
+//   celui du coffre ; un salon encore scellé n'est pas écrit dans le coffre avant la confirmation.
 // Limite assumée : une entrée créée sur A, retirée sur B, revient dans le coffre à la prochaine
 // connexion de A si A la garde encore (pas de pierre tombale ; elle s'efface 7 jours après sa fin).
 import { cleDe, nettoyer, nettoyerRetour, perime, type Partage, type Retour } from "../storage/partages";
@@ -112,8 +114,8 @@ export function retirerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
 
 /**
  * Mise à jour d'un salon (nom, retour, nouvelle invitation, retour oublié à la fin) : l'entrée du
- * coffre est remplacée. Entrée gardée verrouillée (aucun retour lisible ici) : le coffre garde le
- * sien.
+ * coffre est remplacée. Entrée encore scellée (aucun retour lisible ici, liste pas confirmée) : le
+ * coffre garde le sien.
  */
 export function remplacerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
   const l = listeDe(p);
@@ -159,7 +161,7 @@ export function fusionner(
   const ici = new Set(local.map(cleDe));
   const importer = duCoffre.filter((p) => !ici.has(cleDe(p)));
   const retirer = local.filter((p) => p.origine === "compte" && !cles.has(cleDe(p))).map((p) => p.id);
-  // Salon gardé ici sans retour ni scellé (écrit pendant que la liste était verrouillée) : celui du coffre.
+  // Salon gardé ici sans retour ni scellé (écrit avant la confirmation, ou scellé illisible oublié) : celui du coffre.
   const completer: Partage[] = [];
   for (const p of local) {
     if (p.sorte === "envoi" || p.sorte === "recu" || p.retour || p.scelle) continue;
@@ -170,6 +172,10 @@ export function fusionner(
   const differer: Partage[] = [];
   for (const p of local) {
     if (p.origine !== "local" || cles.has(cleDe(p)) || perime(p, now)) continue;
+    // Salon encore scellé, liste pas encore confirmée par la passkey (décision du propriétaire du
+    // 6 décembre) : rien de lisible à écrire ; il entre dans le coffre à la fusion qui suit la
+    // confirmation, avec son retour et son nom.
+    if (p.scelle && !p.retour && p.nom === "") continue;
     if (p.sorte === "recu" || now - p.creeLe < RECENT_MS) {
       differer.push(p);
       cles.add(cleDe(p));

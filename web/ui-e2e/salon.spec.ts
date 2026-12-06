@@ -104,13 +104,15 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(page.url()).not.toContain("#");
   await expect(page.locator("[data-manage]")).toHaveCount(0);
   await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
-  // Lien de gestion relu dans « Salons » (autre onglet du même navigateur : « Détruire le salon »).
+  // Lien de gestion gardé sur l'appareil (autre onglet du même navigateur). Nouvel onglet : la
+  // liste de « Salons » est fermée jusqu'à la passkey du compte (décision du propriétaire du
+  // 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) ; le lien de gestion
+  // n'est jamais dans la page ni dans l'historique (audit du 5 décembre) : lu dans la base.
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
-  // Le lien de gestion n'est plus dans la page (bouton, remise en mémoire : jamais dans
-  // l'historique du navigateur, audit du 5 décembre) : lu dans la liste de l'appareil.
-  await expect(liste.locator("[data-share-card][data-sorte=salon] button[data-room-manage]")).toHaveText("Détruire le salon");
-  expect(await liste.locator("[data-share-card][data-sorte=salon] [href*='#']").count()).toBe(0);
+  await expect(liste.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
+  await expect(liste.locator("[data-share-card]")).toHaveCount(0);
+  expect(await liste.locator("[href*='#']").count()).toBe(0);
   const gestion = await liste.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((ok, ko) => {
       const r = indexedDB.open("shhdrop-partages", 1);

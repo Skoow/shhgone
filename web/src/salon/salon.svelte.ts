@@ -3,8 +3,9 @@
 // conversation, fin). Une seule session de salon par page, en mémoire seulement. Gardés sur
 // l'appareil : la preuve de membre (preuve.ts) et, dans « Mes salons » (D42-69,
 // storage/partages.svelte.ts), le retour d'un clic du salon où l'on est entré (jeton, siège,
-// pseudonyme, couleur, K_maître_s courante : vaut le mot de passe pour ce salon ; scellé par le
-// verrou facultatif, D42-70), jamais le mot de passe. Les secrets (K_lien, S_gestion, clés) sont
+// pseudonyme, couleur, K_maître_s courante : vaut le mot de passe pour ce salon ; avec un compte,
+// toujours scellé par la clé de la liste, que seule une passkey du compte rend : décision du
+// propriétaire du 6 décembre), jamais le mot de passe. Les secrets (K_lien, S_gestion, clés) sont
 // effacés de la mémoire à `oublier` (fin, départ, exclusion, page quittée).
 // Retour sur le même appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) :
 // l'état MLS du membre, le journal des messages déchiffrés encore en vie et les profils signés des
@@ -48,7 +49,7 @@ import { KDF_CREATE } from "../engine/pure";
 
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
 import { finirSalon, memoriserSalon, retourPour, gestionPour } from "../storage/partages.svelte";
-import { surDeverrouillage } from "../storage/verrou-cle";
+import { surOuverture } from "../storage/cle-liste";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
@@ -313,8 +314,8 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   s = { eng, kLien: kLien.slice(), stop: [] };
   // Lien gardé pour l'onglet : un rechargement rouvre ce salon (décision n° 4 du 6 décembre).
   garderPourOnglet("#c" + b64u(kLien));
-  // Salon gardé dans « Mes salons » avec son retour (D42-69 ; caché tant que la liste est
-  // verrouillée, D42-70) : la place est reprise sans mot de passe, sans `meta` (après un
+  // Salon gardé dans « Mes salons » avec son retour (D42-69 ; scellé tant que la liste n'est pas
+  // confirmée par la passkey dans cette page, décision du propriétaire du 6 décembre) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
   const garde = await retourPour(lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL)).catch(() => null);
   if (garde && s && (await reprendreParLeRetour(s, garde))) return;
@@ -436,9 +437,9 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   return true;
 }
 
-// Liste de « Mes salons » déverrouillée (D42-70) : le salon ouvert, gardé sans retour pendant le
-// verrou, réécrit son entrée.
-surDeverrouillage(() => {
+// Liste de « Salons » ouverte par la passkey (décision du propriétaire du 6 décembre) : le salon
+// ouvert, gardé sans retour tant qu'elle était fermée, réécrit son entrée.
+surOuverture(() => {
   if (!s) return;
   s.memorise = undefined;
   memoriser(s);

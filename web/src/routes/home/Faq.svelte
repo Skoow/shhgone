@@ -9,8 +9,9 @@
   // « J'ai perdu l'accès à mon compte » : seulement avec le compte (__COMPTES__ ; ni démo, ni site sans compte).
   // « Où retrouver mes partages ? » (D42-73) : la liste sans compte s'efface à la fermeture du
   // navigateur ; la phrase sur le compte seulement avec __COMPTES__.
-  // « J'ai oublié mon code d'accès » (D42-91) : seulement avec le compte (le code d'accès en dépend).
-  const qs = __COMPTES__ ? (["lost", "copy", "liste", "code", "compte"] as const) : (["lost", "copy", "liste"] as const);
+  // « J'ai oublié mon code d'accès » (D42-91) retirée avec le code d'accès (décision du propriétaire
+  // du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons).
+  const qs = __COMPTES__ ? (["lost", "copy", "liste", "compte"] as const) : (["lost", "copy", "liste"] as const);
   const reponse = (k: (typeof qs)[number]) => t(`home.faq.${k}.a` as Key) + (k === "liste" && __COMPTES__ ? " " + t("home.faq.liste.compte") : "");
 </script>
 

@@ -5,7 +5,8 @@
 // le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
 // de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
 // salon (« Détruire le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
-// (D42-69), verrou de Salons (D42-70) ; stockage refusé dit à l'écran.
+// (D42-69), confirmation par passkey de la liste de Salons (décision du propriétaire du 6 décembre :
+// code d'accès retiré) ; stockage refusé dit à l'écran.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 
@@ -36,7 +37,25 @@ beforeEach(async () => {
   // Avec un compte ouvert (D42-73) ; « sans compte » : describe plus bas.
   sessionStorage.clear();
   await (await import("../storage/partages.svelte")).passerAuCompte();
+  // Liste de « Salons » confirmée par la passkey (simulée ici ; décision du propriétaire du 6 décembre).
+  await ouvrirSalons();
 });
+/** Compte simulé pour la confirmation : passkey avec PRF, coffre vide. */
+const compteSimule = (annuler = false) => ({
+  preparer: async () => undefined,
+  prete: () => true,
+  confirmer: async () => {
+    if (annuler) throw new Error("annule");
+    return { credId: new Uint8Array([1, 2]) as Uint8Array<ArrayBuffer>, prf: new Uint8Array(32).fill(3) as Uint8Array<ArrayBuffer> };
+  },
+  refaire: async () => undefined,
+});
+async function ouvrirSalons() {
+  const C = await import("../salon/confirmation.svelte");
+  C.configurerConfirmation({ derivation: async (x) => x.slice() as Uint8Array<ArrayBuffer>, compte: compteSimule() });
+  await C.preparerConfirmation();
+  expect(await C.confirmer()).toBe("ok");
+}
 afterEach(() => {
   if (app) void svelte.unmount(app);
   app = null;
@@ -236,7 +255,7 @@ describe("Partages", () => {
     expect(document.querySelector<HTMLAnchorElement>("[data-shares-page=salon] .ph a, [data-shares-page=salon] header a")).toBeNull();
   });
 
-  it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion ; verrou (D42-70) : liste cachée", async () => {
+  it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion", async () => {
     const { memoriserSalon, garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const retour = { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 };
@@ -262,58 +281,43 @@ describe("Partages", () => {
     expect(cartes()).toHaveLength(2);
     const admin = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
     expect(admin.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous l'avez créé");
-    // Verrou (D42-88) : plus aucun réglage ici (seulement dans Paramètres).
-    expect(document.querySelector("[data-lock-setup], [data-lock-pages], [data-lock-screen]")).toBeNull();
+    // Code d'accès retiré (6 décembre) : plus aucun écran ni réglage de code.
+    expect(document.querySelector("[data-lock-setup], [data-lock-pages], [data-lock-screen], [data-lock-now]")).toBeNull();
   });
 
-  it("Salons verrouillé : ni liste, ni onglets, ni retour ; écran du code", async () => {
+  it("Salons, liste fermée (nouvelle page, une heure sans activité) : ni liste, ni onglets, ni nom ; carte « Confirmez que c'est vous » ; un geste rouvre la liste", async () => {
     const { memoriserSalon } = await import("../storage/partages.svelte");
-    const V = await import("../salon/verrou.svelte");
-    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
-    const e = (x: string) => new TextEncoder().encode(x);
-    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
+    const C = await import("../salon/confirmation.svelte");
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
-    await V.chargerVerrou();
-    expect(await V.activer("258000", false)).toBe("ok");
-    V.verrouiller();
+    C.fermerListe();
+    await C.preparerConfirmation();
     await page("salon");
-    expect(document.querySelector("[data-lock-screen=salons]")).not.toBeNull();
+    const carte = document.querySelector("[data-rooms-confirm]")!;
+    expect(carte).not.toBeNull();
+    expect(carte.querySelector("h2")!.textContent).toBe("Confirmez que c'est vous");
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
-    expect(document.querySelector("[data-lock-bio]")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("k".repeat(43));
+    // Ni code à taper, ni « Verrouiller » : un seul bouton.
+    expect(document.querySelector("[data-rooms-confirm] input")).toBeNull();
+    expect(texte()).not.toContain("Code d'accès");
+    await click(bouton(/^Confirmer avec ma passkey$/));
+    expect(C.confirmation.statut).toBe("ouverte");
+    expect(document.querySelector("[data-rooms-confirm]")).toBeNull();
+    expect(cartes()).toHaveLength(1);
+    expect(cartes()[0]!.querySelector("h3")!.textContent).toBe("Famille");
   });
 
-  it("« Code oublié » (D42-91) : propose « Se déconnecter » (confirmé) ; la déconnexion efface le code d'accès, puis la connexion", async () => {
-    const P = await import("../storage/partages.svelte");
-    const V = await import("../salon/verrou.svelte");
-    const { accountFlag } = await import("../app/account-flag.svelte");
-    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
-    const e = (x: string) => new TextEncoder().encode(x);
-    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
-    await P.memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
-    await V.chargerVerrou();
-    expect(await V.activer("258000", false)).toBe("ok");
-    V.verrouiller();
-    const logout = vi.fn(async () => P.quitterCompte());
-    accountFlag.logout = logout;
-    try {
-      await page("salon");
-      expect(document.querySelector("[data-lock-screen=salons]")).not.toBeNull();
-      await click(bouton(/^Code oublié \?$/));
-      expect(texte()).toContain("Se déconnecter ? À la reconnexion avec votre passkey, le code d'accès sera effacé : refaites-le dans Paramètres.");
-      // Rien n'est retiré avant la confirmation.
-      expect(logout).not.toHaveBeenCalled();
-      expect(V.verrou.statut).toBe("verrouille");
-      await click(bouton(/^Se déconnecter$/, document.querySelector("[data-lock-forgot]")!));
-      expect(logout).toHaveBeenCalledTimes(1);
-      expect(V.verrou.statut).toBe("inactif");
-      expect(await P.lireReglage(P.REGLAGE_VERROU)).toBeUndefined();
-      expect(location.pathname).toMatch(/\/account\/sign-in$/);
-      expect(document.querySelector("[data-lock-screen]")).toBeNull();
-    } finally {
-      accountFlag.logout = null;
-    }
+  it("Salons, cérémonie annulée : la carte reste, rien n'est montré", async () => {
+    const C = await import("../salon/confirmation.svelte");
+    C.configurerConfirmation({ derivation: async (x) => x.slice() as Uint8Array<ArrayBuffer>, compte: compteSimule(true) });
+    await C.preparerConfirmation();
+    await page("salon");
+    await click(bouton(/^Confirmer avec ma passkey$/));
+    expect(C.confirmation.statut).toBe("fermee");
+    expect(document.querySelector("[data-rooms-confirm]")).not.toBeNull();
+    expect(document.querySelector("[data-rooms-confirm-error]")).toBeNull();
   });
 
   it("plus de cadran sur la page Partages (5 décembre) : aucune lecture des partages du jour", async () => {
@@ -525,57 +529,16 @@ describe("Reçus (D42-75)", () => {
     expect(c!.querySelector("[data-recu-open]")).toBeNull();
   });
 
-  // D42-88 : une page protégée et le verrou fermé : seulement l'écran de déverrouillage ; un seul
-  // déverrouillage pour toutes les pages ; une page non protégée reste visible verrou fermé.
-  it("verrou par page : Partages protégé → seulement l'écran (ni cartes, ni « Rouvrir », ni nombre) ; Salons non protégé → visible ; le code rouvre tout", async () => {
-    const { memoriserRecu, memoriserSalon } = await import("../storage/partages.svelte");
-    const V = await import("../salon/verrou.svelte");
-    const sha = async (...p: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(p.flatMap((x) => [...x]))));
-    const e = (x: string) => new TextEncoder().encode(x);
-    V.configurerVerrou({ derivations: { code: (c, sel) => sha(e(c), sel), prf: (x) => sha(x) }, mobile: () => false });
+  it("Partages : jamais de confirmation, même liste de Salons fermée (décision du 6 décembre)", async () => {
+    const { memoriserRecu } = await import("../storage/partages.svelte");
+    const C = await import("../salon/confirmation.svelte");
     await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: Date.now() + 7200_000, restantes: 2 });
-    await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
-    await V.chargerVerrou();
-    // Sans verrou : aucun réglage sur cette page, la liste est visible.
+    C.fermerListe();
     await page();
-    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
-    expect(document.querySelector("[data-lock-screen], [data-lock-setup]")).toBeNull();
-    expect(cartes()).toHaveLength(1);
-    // Verrou activé (les trois pages protégées), puis Salons retiré ; fermé.
-    expect(await V.activer("258000", false)).toBe("ok");
-    expect(await V.protegerPage("salons", false)).toBe(true);
-    V.verrouiller();
-    await settle();
-    expect(document.querySelector("[data-lock-screen=partages]")).not.toBeNull();
-    expect(cartes()).toEqual([]);
-    expect(document.querySelector("[data-recu-open]")).toBeNull();
-    expect(document.querySelector("[data-vue]")).toBeNull();
-    expect(texte()).not.toContain("Photos de Lou");
-    expect(texte()).not.toContain("Verrouiller");
-    expect(document.body.innerHTML).not.toContain("k".repeat(43));
-    // Mauvais code : refusé ; bon code : la page revient.
-    const champ = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
-    champ.value = "111100";
-    champ.dispatchEvent(new Event("input", { bubbles: true }));
-    await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
-    expect(cartes()).toEqual([]);
-    expect(texte()).toContain("Code incorrect");
-    const champ2 = document.querySelector<HTMLInputElement>("[data-lock-screen] input")!;
-    champ2.value = "258000";
-    champ2.dispatchEvent(new Event("input", { bubbles: true }));
-    await click(document.querySelector<HTMLElement>("[data-lock-unlock]")!);
-    expect(V.verrou.statut).toBe("ouvert");
-    expect(document.querySelector("[data-lock-screen]")).toBeNull();
+    expect(document.querySelector("[data-rooms-confirm], [data-lock-screen]")).toBeNull();
     await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
     expect(cartes()).toHaveLength(1);
-    expect(document.querySelector("[data-vue=recu]")!.textContent!.trim()).toBe("Reçus (1)");
-    // Salons, non protégé : visible même verrou fermé.
-    V.verrouiller();
-    if (app) void svelte.unmount(app);
-    document.body.innerHTML = "";
-    await page("salon");
-    expect(document.querySelector("[data-lock-screen]")).toBeNull();
-    expect(cartes()).toHaveLength(1);
+    expect(texte()).toContain("Photos de Lou");
   });
 });
 

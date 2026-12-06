@@ -432,6 +432,47 @@ describe("passkeys du compte", () => {
   });
 });
 
+// Décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons
+// (conception du compte §5.7). Cérémonie de réauthentification existante, chargée avant le geste ;
+// entrée PRF = sel propre à la liste, jamais E_prf ; sortie PRF jamais envoyée ; rien de nouveau
+// au serveur.
+describe("confirmation de la liste de Salons", () => {
+  it("cérémonie chargée avant le geste ; au geste, seulement reauth/finish ; entrée PRF = sel de la liste ; sortie rendue, jamais envoyée", async () => {
+    await inscription();
+    expect(C.confirmationSalonsPrete()).toBe(false);
+    await C.preparerConfirmationSalons();
+    expect(srv.requetes.at(-1)!.path).toBe("/api/account/reauth/begin");
+    expect(C.confirmationSalonsPrete()).toBe(true);
+    const sel = new Uint8Array(32).fill(0x5a) as Bytes;
+    const n = srv.requetes.length;
+    const avant = auth.entrees.length;
+    const r = await C.confirmerSalons(sel);
+    // Une seule requête, après la cérémonie : reauth/finish.
+    expect(srv.requetes.slice(n).map((q) => q.path)).toEqual(["/api/account/reauth/finish"]);
+    expect(auth.entrees.slice(avant)).toEqual([sel]);
+    expect(b64u(auth.entrees[avant]!)).not.toBe(b64u(await entreePrf()));
+    expect(r.prf).not.toBeNull();
+    expect(r.prf!.length).toBe(32);
+    expect(b64u(r.credId)).toBe(compte().passkeys[0]!.credId);
+    rienDePrf();
+    expect(JSON.stringify(srv.requetes)).not.toContain(b64u(sel));
+    // La cérémonie chargée ne sert qu'une fois.
+    expect(C.confirmationSalonsPrete()).toBe(false);
+    await expect(C.confirmerSalons(sel)).rejects.toThrow("pas_prete");
+  });
+
+  it("passkey sans PRF : l'assertion est vérifiée par le serveur, sortie nulle ; cérémonie annulée : refusée", async () => {
+    brancher(new FauxAuthentificateur({ prf: "absent" }));
+    await inscription();
+    await C.preparerConfirmationSalons();
+    const r = await C.confirmerSalons(new Uint8Array(32) as Bytes);
+    expect(r.prf).toBeNull();
+    await C.preparerConfirmationSalons();
+    auth.o.annuler = true;
+    await expect(C.confirmerSalons(new Uint8Array(32) as Bytes)).rejects.toThrow("annule");
+  });
+});
+
 // Décision du 25 novembre (conception §18) : sur ordinateur, la passkey est demandée au téléphone
 // (QR du navigateur, indice « hybrid ») ; « Ajouter mon téléphone » est l'ajout de passkey standard.
 describe("parcours téléphone (QR) sur ordinateur", () => {

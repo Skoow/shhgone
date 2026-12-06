@@ -1,7 +1,7 @@
 // Verrou d'écran pendant l'envoi (UI §9.4.3) : demandé de la phase `keys` jusqu'à la fin,
 // relâché en pause, à la fin et à l'annulation, redemandé au retour en `visible` (le
 // navigateur le relâche de lui-même quand la page est masquée). Sans l'API : rien.
-// Pendant l'envoi, le code d'accès ne se reverrouille pas (app/activite.ts, décision du 6 décembre
+// Pendant l'envoi, la liste de « Salons » ne se referme pas après inactivité (app/activite.ts, décision du 6 décembre
 // n° 11), que l'API existe ou non.
 import { retenirActivite } from "./activite";
 

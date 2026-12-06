@@ -190,6 +190,8 @@ const VALIDITE_MS = 270_000;
 let inscription: (Prete & { ePrf: Uint8Array }) | null = null;
 let connexionPrete: Prete | null = null;
 let reauthPrete: Prete | null = null;
+/** Confirmation de la liste de « Salons » (décision du propriétaire du 6 décembre). */
+let salonsPrete: Prete | null = null;
 let ajoutPret: Prete | null = null;
 let ePrfCache: Uint8Array | null = null;
 let salonCharge: PseudoMoteur | null = null;
@@ -222,7 +224,7 @@ function oublierEtapes(): void {
   cleAttendue?.prf?.fill(0);
   nouvelleCle?.r.fill(0);
   creee = cleAttendue = nouvelleCle = ajoutEnCours = null;
-  inscription = connexionPrete = reauthPrete = ajoutPret = null;
+  inscription = connexionPrete = reauthPrete = ajoutPret = salonsPrete = null;
 }
 
 /** Efface tout ce que la page tient du compte (ce que fait aussi un rechargement). */
@@ -900,6 +902,57 @@ export async function confirmerParPasskey(): Promise<void> {
   } finally {
     l.prf?.fill(0);
   }
+}
+
+// --- Confirmation de la liste de « Salons » (décision du propriétaire du 6 décembre) ----------------
+//
+// Code d'accès retiré, confirmation par passkey sur Salons (conception du compte §5.7) : la
+// cérémonie de réauthentification existante (reauth/begin chargée AVANT le geste, reauth/finish
+// après), avec les passkeys du compte, mais l'entrée PRF est le sel propre à la liste
+// (storage/salons-cle.ts), jamais E_prf : la sortie rendue ne peut rien ouvrir du compte. Le serveur
+// vérifie l'assertion (la session devient récente 5 min et liée à cette passkey, comme pour
+// « Confirmer avec une passkey ») ; il ne reçoit ni ne garde rien de plus (ni sel, ni sortie PRF).
+
+
+/** Charge la cérémonie avant le geste (carte « Confirmez que c'est vous » affichée). */
+export async function preparerConfirmationSalons(): Promise<void> {
+  const o = ouverteOuErreur();
+  const c = await garde(() => api.reauthDebut(deps.net, o.jeton));
+  if (ouverte === o) salonsPrete = { ...c, recue: deps.maintenant() };
+}
+
+/** Cérémonie chargée et encore valable (sinon la carte la recharge avant d'activer le bouton). */
+export const confirmationSalonsPrete = (): boolean => fraiche(salonsPrete);
+
+/**
+ * Geste « Confirmer avec ma passkey » : navigator.credentials.get (par webauthn.ts) appelé sans
+ * aucune requête avant ; `sel` évalué en PRF. Assertion vérifiée par le serveur. Rend la passkey
+ * qui a signé et la sortie PRF (32 octets, ou null sans PRF), que l'appelant efface.
+ * Error("pas_prete") : cérémonie absente ou trop vieille (rechargée par la carte).
+ */
+export async function confirmerSalons(sel: Uint8Array): Promise<{ credId: Bytes; prf: Bytes | null }> {
+  const o = ouverteOuErreur();
+  const c = salonsPrete;
+  salonsPrete = null;
+  if (!fraiche(c)) throw new Error("pas_prete");
+  const a = await obtenir(optionsAssertion(c.options, sel));
+  try {
+    await garde(() => api.reauthFin(deps.net, o.jeton, c.etape, a.credential));
+  } catch (e) {
+    a.prf?.fill(0);
+    throw e;
+  }
+  if (ouverte === o) o.credId = a.credId;
+  return { credId: a.credId, prf: a.prf };
+}
+
+/**
+ * Après la confirmation : « Partages » de l'appareil de nouveau fusionnés avec le coffre privé
+ * tenu par la session (les salons sans retour ici reprennent celui du coffre, sync.ts), sans
+ * requête de plus.
+ */
+export async function refaireSalonsDepuisCoffre(): Promise<void> {
+  if (ouverte) await fusionnerAvecCoffre(ouverte);
 }
 
 // --- Passkeys du compte (§3.5) ----------------------------------------------------------------------

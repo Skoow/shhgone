@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
+import { confirmerSalons } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
 
@@ -211,6 +212,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   // Salons : le salon, « Détruire le salon », « En cours », date de fin ; jamais dans Partages.
   await aller(page, "/rooms");
   await expect(titre(page, "Salons")).toBeVisible();
+  // Liste fermée tant que la passkey du compte n'a pas confirmé (décision du propriétaire du 6 décembre).
+  await confirmerSalons(page);
   const s = page.locator("[data-share-card][data-sorte=salon]");
   await expect(s).toBeVisible();
   await expect(s.locator("[data-share-icon=salon]")).toHaveCount(1);
@@ -328,6 +331,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   // Reconnexion : le salon et le partage reviennent du coffre.
   await connecter(page, shh.origin, cle);
   await aller(page, "/rooms");
+  await confirmerSalons(page);
   await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1, { timeout: 30_000 });

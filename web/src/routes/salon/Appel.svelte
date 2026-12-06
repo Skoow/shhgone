@@ -180,7 +180,7 @@
     if (S.appel()?.etat === "dans") document.querySelector<HTMLElement>("[data-appel-micro]")?.focus();
   }
 
-  // Pendant l'appel, le code d'accès ne se reverrouille pas après inactivité (décision du
+  // Pendant l'appel, la liste de « Salons » ne se referme pas après inactivité (décision du
   // 6 décembre n° 11, app/activite.ts).
   $effect(() => {
     if (etat !== "dans") return;

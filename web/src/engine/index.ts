@@ -316,23 +316,15 @@ export function indexMembre(kLien: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
 }
 
 /**
- * Verrou de « Mes salons » (D42-70) : clé du code à 6 chiffres (4 avant D42-105) = HKDF(Argon2id(code, sel,
- * paramètres de création : 64 Mio, 3 passes), « shhdrop/v3/salons/verrou/code »), 32 octets.
- * Argon2id et HKDF du moteur (RustCrypto) ; copie que l'appelant efface.
+ * Liste de « Salons » (décision du propriétaire du 6 décembre : code d'accès retiré, confirmation
+ * par passkey sur Salons) : clé d'enveloppe de K_L tirée de la sortie PRF d'une passkey du compte,
+ * évaluée avec un sel propre à cet usage (storage/salons-cle.ts) = HKDF(P, « shhdrop/v3/salons/
+ * liste/prf »), 32 octets. HKDF du moteur (RustCrypto) ; copie que l'appelant efface. Format local
+ * à l'appareil (aucun échange avec le serveur ni les apps).
  */
-export async function cleVerrouCode(code: string, sel: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  const k = await passwordKey(code, sel, KDF_CREATE_VERROU);
-  try {
-    return await run((e) => e.wasm.hkdf(k, "shhdrop/v3/salons/verrou/code", 32) as Uint8Array<ArrayBuffer>);
-  } finally {
-    k.fill(0);
-  }
+export function cleListeSalonsPrf(p: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  return run((e) => e.wasm.hkdf(p, "shhdrop/v3/salons/liste/prf", 32) as Uint8Array<ArrayBuffer>);
 }
-/** Verrou de « Mes salons » : clé tirée de la sortie PRF de la passkey locale = HKDF(P, « shhdrop/v3/salons/verrou/prf »). */
-export function cleVerrouPrf(p: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  return run((e) => e.wasm.hkdf(p, "shhdrop/v3/salons/verrou/prf", 32) as Uint8Array<ArrayBuffer>);
-}
-const KDF_CREATE_VERROU = { ops: 3, mem: 67108864 } as const;
 
 /** K_contenu et engagement d'une R neuve, une seule fois par R (cle_deja_utilisee ensuite). */
 export function contentKeys(r: Seed): Promise<ContentKeys> {

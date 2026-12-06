@@ -1,5 +1,6 @@
-// Nom du salon (D42-69), salons rejoints dans « Salons » (retour d'un clic) et verrou de
-// « Salons » (D42-70 ; réglé dans Paramètres depuis D42-88), pages /shares et /rooms revues le 3 décembre (état vide, onglets,
+// Nom du salon (D42-69), salons rejoints dans « Salons » (retour d'un clic) et confirmation par
+// passkey de la liste (décision du propriétaire du 6 décembre : code d'accès retiré), pages /shares
+// et /rooms revues le 3 décembre (état vide, onglets,
 // dates, boutons). Vrai binaire Go (SHH_SALONS=1, SHH_COMPTES=1), site avec compte
 // (comptes-site.ts), comme salon4.spec.ts. La créatrice sur ordinateur (avec compte, passkey de
 // l'authentificateur virtuel), un membre sur téléphone (avec compte : « Salons » n'existe qu'avec
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
+import { confirmerSalons } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -130,7 +132,7 @@ async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string):
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
 }
 
-test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et /rooms", async ({ page, shh, browser }) => {
+test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; captures de /shares et /rooms", async ({ page, shh, browser }) => {
   const r = randomBytes(3).toString("hex");
   const nom1 = `Équipe ${r}`;
   const nom2 = `Famille ${r}`;
@@ -192,6 +194,8 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     // --- Salons du membre : le salon rejoint, son nom, sans couronne ; retour d'un clic -------
     await pageB.goto(shh.origin + "/rooms");
     await expect(titre(pageB, "Salons")).toBeVisible();
+    // Nouvelle page : liste fermée, un geste avec la passkey du compte (décision du 6 décembre).
+    await confirmerSalons(pageB);
     const sB = cartes(pageB);
     await expect(sB).toHaveCount(1);
     await expect(sB).toHaveAttribute("data-sorte", "rejoint");
@@ -214,6 +218,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
 
     // --- Salons de l'admin : couronne « Vous êtes l'admin » seulement sur le salon créé -------
     await page.goto(shh.origin + "/rooms");
+    await confirmerSalons(page);
     const sA = cartes(page);
     await expect(sA).toHaveCount(1);
     await expect(sA).toHaveAttribute("data-sorte", "salon");
@@ -223,66 +228,31 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(sA.getByRole("button", { name: "Détruire le salon", exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    // --- Verrou (D42-88 : réglé dans Paramètres ; « Salons » protégé) (membre, téléphone) ---------
-    await pageB.goto(shh.origin + "/rooms");
-    await expect(pageB.locator("[data-lock-setup], [data-lock-screen], [data-lock-row]")).toHaveCount(0); // plus aucun réglage ici
+    // --- Confirmation par passkey (décision du propriétaire du 6 décembre ; membre, téléphone) ----
+    // Plus de « Code d'accès » dans Paramètres.
     await pageB.goto(shh.origin + "/account");
-    await pageB.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
-    const reglage = pageB.locator("[data-lock-settings]");
-    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif");
-    await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
-    await pageB.locator("input[data-lock-new]").fill("258000");
-    await pageB.locator("input[data-lock-new2]").fill("258100");
-    await pageB.locator("[data-lock-save]").click();
-    await expect(pageB.locator("[data-lock-setup]")).toContainText("Les deux codes ne sont pas les mêmes");
-    await pageB.locator("input[data-lock-new2]").fill("258000");
-    await pageB.locator("[data-lock-save]").click();
-    await expect(reglage).toHaveAttribute("data-lock-settings", "ouvert", { timeout: 30_000 });
-    await expect(pageB.locator("[data-lock-page=salons] [role=switch]")).toHaveAttribute("aria-checked", "true");
-    // Campagne d'essais (6 décembre) : focus sur « Protéger » après l'activation (TRANS-4) ;
-    // explication sous l'interrupteur (COMPTE-17).
-    await expect(pageB.locator("[data-lock-pages] [role=switch]").first()).toBeFocused();
-    await expect(pageB.locator("[data-lock-explain]")).toContainText("1 h sans activité");
+    await expect(pageB.locator("[data-onglet]").first()).toBeVisible({ timeout: 30_000 });
+    expect(await pageB.locator("[data-onglet]").allTextContents()).not.toContain("Code d'accès");
+    await expect(pageB.locator("[data-lock-settings], [data-lock-screen]")).toHaveCount(0);
+    // Nouvelle page : seulement la carte « Confirmez que c'est vous », ni liste ni retour d'un clic.
     await pageB.goto(shh.origin + "/rooms");
-    // Rechargement (goto) : verrouillé ; seulement l'écran compact, ni liste ni retour d'un clic.
-    await expect(pageB.locator("[data-lock-screen=salons]")).toBeVisible();
+    await expect(pageB.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
     await expect(cartes(pageB)).toHaveCount(0);
     await expect(pageB.locator("main")).not.toContainText(nom2);
+    await expect(pageB.locator("button[data-rooms-confirm-go]")).toBeEnabled({ timeout: 30_000 });
     expect(await axe(pageB)).toEqual([]);
-    await photo(pageB, "verrou-ferme-tel");
-    // Le lien d'invitation seul redemande le mot de passe (le retour est scellé).
+    await photo(pageB, "confirmer-tel");
+    // Le lien d'invitation seul, dans une nouvelle page, redemande le mot de passe (le retour est scellé).
     await pageB.goto(lien);
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
     await pageB.goto(shh.origin + "/rooms");
-    const code = pageB.locator("input[data-lock-code]");
-    await code.fill("111100");
-    await pageB.locator("[data-lock-unlock]").click();
-    await expect(pageB.locator("[data-lock-screen=salons]")).toContainText("Code incorrect. Encore 4 essais avant une attente.");
-    await photo(pageB, "verrou-mauvais-code-tel");
-    await code.fill("258000");
-    await pageB.locator("[data-lock-unlock]").click();
+    await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
-    // Focus sur le titre de la page après le déverrouillage (TRANS-4, A), plus sur <body>.
+    // Focus sur le titre de la page après la confirmation.
     await expect(pageB.locator("main h1")).toBeFocused();
-    // « Verrouiller » (décision du 6 décembre n° 11) : referme tout de suite ; le code rouvre.
-    await pageB.locator("[data-lock-now] button").click();
-    await expect(pageB.locator("[data-lock-screen=salons]")).toBeVisible();
-    await code.fill("258000");
-    await pageB.locator("[data-lock-unlock]").click();
-    await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
-    // Retirer le verrou (Paramètres) : code demandé.
-    await pageB.evaluate(() => {
-      history.pushState(null, "", "/account");
-      dispatchEvent(new PopStateEvent("popstate"));
-    });
-    await pageB.locator('[data-onglet="sec-verrou"]').click(); // une section à la fois (4 décembre)
-    await reglage.getByRole("switch", { name: "Code d'accès", exact: true }).click();
-    await pageB.locator("[data-lock-remove] input[data-lock-code]").fill("258000");
-    await pageB.locator("[data-lock-remove-ok]").click();
-    await expect(reglage).toHaveAttribute("data-lock-settings", "inactif", { timeout: 30_000 });
-    await pageB.goto(shh.origin + "/rooms");
-    await expect(cartes(pageB)).toHaveCount(1);
+    // Plus de « Verrouiller ».
+    await expect(pageB.locator("[data-lock-now]")).toHaveCount(0);
 
     // --- Se déconnecter (D42-73) : plus aucun salon sur l'appareil ; reconnexion : il revient -----
     await pageB.locator("[data-tab-logout]").click();
@@ -300,6 +270,7 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
     await connecter(pageB, shh.origin, cleB);
     await pageB.goto(shh.origin + "/rooms");
+    await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB)).toHaveAttribute("data-sorte", "rejoint");
     await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
@@ -319,9 +290,11 @@ test("nom du salon, salons rejoints dans Salons, verrou ; captures de /shares et
       await expect(p.locator("main")).not.toContainText(/Avec votre compte|With your account|Cette liste s'efface|This list is erased/);
     });
     await serie(pageB, "/rooms", "salons-membre", async (p) => {
+      await confirmerSalons(p);
       await expect(cartes(p)).toHaveCount(1);
     });
     await serie(page, "/rooms", "salons-admin", async (p) => {
+      await confirmerSalons(p);
       await expect(cartes(p)).toHaveCount(1);
     });
   } finally {

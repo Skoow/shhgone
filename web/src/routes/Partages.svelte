@@ -6,9 +6,11 @@
   // dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
   // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
   // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
-  // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts). Verrou
-  // (D42-88, réglé seulement dans Paramètres) : page « Salons » ou « Partages » protégée et verrou
-  // fermé (ou son état pas encore lu) : seulement l'écran de déverrouillage compact (VerrouEcran).
+  // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts).
+  // « Salons » avec un compte (décision du propriétaire du 6 décembre : code d'accès retiré,
+  // confirmation par passkey sur Salons) : liste fermée (chargement d'une page ou d'un onglet, une
+  // heure sans activité) : seulement la carte « Confirmez que c'est vous » (ConfirmationSalons) ;
+  // « Partages » ne demande rien.
   // Plus aucun cadran sur ces deux pages (5 décembre, demande du propriétaire, qui remplace D42-89
   // et D42-91 point 3 ; écrit le 6 décembre, PG-14) : les compteurs se voient au moment de créer.
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, le suivi en
@@ -56,8 +58,7 @@
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
-  import { chargerVerrou, verrou } from "../salon/verrou.svelte";
-  import BoutonVerrouiller from "./BoutonVerrouiller.svelte";
+  import { confirmation } from "../salon/confirmation.svelte";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
   import { aSuivre } from "../storage/partages-relecture";
@@ -69,7 +70,7 @@
   import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, Trash2, Upload, X } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
-  import VerrouEcran from "./VerrouEcran.svelte";
+  import ConfirmationSalons from "./ConfirmationSalons.svelte";
   let { sorte = "envoi" }: { sorte?: "envoi" | "salon" } = $props();
   const salon = $derived(sorte === "salon");
 
@@ -81,8 +82,6 @@
         if (document.visibilityState === "visible") await relirePartages().catch(() => undefined);
       }),
     );
-    // Lecture locale de l'état du verrou (D42-88) ; aucune requête.
-    void chargerVerrou();
     // Temps restant mis à jour chaque minute (au début de la minute suivante).
     let id: ReturnType<typeof setTimeout>;
     const tic = () => {
@@ -125,7 +124,7 @@
   let onglet = $state<"on" | "off">("on");
   /**
    * Recherche locale par nom (PG-18, campagne d'essais du 6 décembre) : dès RECHERCHE_DES entrées
-   * dans la vue ; filtre en mémoire, aucune requête. Les noms scellés (verrou) ne sont pas lus.
+   * dans la vue ; filtre en mémoire, aucune requête. Les noms encore scellés ne sont pas lus.
    */
   const RECHERCHE_DES = 10;
   let recherche = $state("");
@@ -153,10 +152,10 @@
     });
   });
   /**
-   * Page protégée (D42-88) et verrou fermé, ou son état pas encore lu (jamais rien montré avant) :
-   * seulement l'écran de déverrouillage. Sans compte, aucun verrou.
+   * « Salons » avec un compte et liste fermée (décision du propriétaire du 6 décembre) : seulement
+   * la carte « Confirmez que c'est vous ». « Partages » : jamais.
    */
-  const cachee = $derived(mesPartages.mode === "compte" && (verrou.statut === "lecture" || (verrou.statut === "verrouille" && verrou.pages[salon ? "salons" : "partages"])));
+  const cachee = $derived(salon && mesPartages.mode === "compte" && confirmation.statut === "fermee");
 
   // Plus de cadran ici (5 décembre, demande du propriétaire) : les compteurs se voient au moment
   // de créer, sur la page d'envoi (CurrentOffer) et sur « Nouveau salon ».
@@ -309,17 +308,13 @@
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
       <p>{t("shares.unavailable.body")}</p>
     </EmptyState>
-  {:else if cachee && verrou.statut !== "lecture"}
-    <VerrouEcran page={salon ? "salons" : "partages"} />
-  {:else if mesPartages.statut !== "pret" || mesPartages.mode === "attente" || cachee}
+  {:else if cachee}
+    <ConfirmationSalons />
+  {:else if mesPartages.statut !== "pret" || mesPartages.mode === "attente"}
     <ul class="list" role="list" aria-label={t("shares.loading")}>
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
-    {#if mesPartages.mode === "compte" && verrou.pages[salon ? "salons" : "partages"]}
-      <!-- Page protégée et ouverte : « Verrouiller » (décision du 6 décembre n° 11). -->
-      <BoutonVerrouiller />
-    {/if}
     {#if avecVues}
       <div class="tabs vues" role="tablist" aria-label={t("shares.vues")} data-vues>
         <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>

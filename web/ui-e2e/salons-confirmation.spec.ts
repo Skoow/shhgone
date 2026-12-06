@@ -1,0 +1,122 @@
+// Confirmation par passkey de la liste de « Salons » (décision du propriétaire du 6 décembre : code
+// d'accès retiré, confirmation par passkey sur Salons ; remplace ui-e2e/recus-verrou.spec.ts).
+// Vrai binaire Go, site avec compte (comptes-site.ts), paiement en bac à sable (pass offert),
+// passkey de l'authentificateur virtuel de Chromium (CDP), avec PRF. Prouve : plus aucun réglage
+// « Code d'accès » dans Paramètres ; Partages ne demande rien ; Salons au chargement : seulement
+// la carte « Confirmez que c'est vous » (ni liste, ni nom) ; un seul geste avec la passkey du
+// compte ; entre le geste et la cérémonie, aucune requête ; au geste, seulement
+// /api/account/reauth/finish, sans sortie PRF ; la liste revient ; nouvelle page : de nouveau
+// fermée ; nouvel onglet : fermé aussi. Captures téléphone 390×844 :
+// test-results/captures/salons-confirmer-*.png.
+import { randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
+import { siteComptes } from "./comptes-site";
+import { axe, expect, test as base } from "./fixtures";
+import { passOffert } from "./pass-helpers";
+
+const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
+const test = base.extend<object, { site: string }>({
+  site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
+  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, paiement: true, env: { SHH_STATIC_DIR: site } }),
+});
+test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", actionTimeout: 30_000, viewport: { width: 390, height: 844 } });
+test.setTimeout(300_000);
+test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile, "une fois, sur Chromium ; largeur de téléphone posée ici (passkey par l'authentificateur virtuel)");
+
+const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+/** Navigation dans l'application, sans recharger. */
+const aller = (page: Page, chemin: string) =>
+  page.evaluate((c) => {
+    history.pushState(null, "", c);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, chemin);
+
+test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passkey du compte ; Partages et Paramètres ne demandent rien", async ({ page, shh }) => {
+  await passOffert(page, shh);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable", { enableUI: false });
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+  });
+  // Compte, puis un salon créé avec lui (gardé dans « Salons »).
+  const nomSalon = `Atelier ${randomBytes(2).toString("hex")}`;
+  await page.goto(shh.origin + "/account/sign-up?next=room");
+  await page.getByLabel("Pseudo", { exact: true }).and(page.locator("input")).fill(`Conf${randomBytes(3).toString("hex")}`);
+  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
+  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
+  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
+  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
+  await bouton(page, "Copier").click();
+  await bouton(page, "Je l'ai notée").click();
+  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
+  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
+  await bouton(page, "Terminer").click();
+  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
+  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  const champNom = page.getByLabel(/^Nom du salon/).and(page.locator("input"));
+  if (await champNom.count()) await champNom.fill(nomSalon);
+  await bouton(page, "Créer le salon").click();
+  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+
+  // --- Paramètres : plus de « Code d'accès » --------------------------------------------------
+  await aller(page, "/account");
+  await expect(page.locator("[data-onglet]").first()).toBeVisible({ timeout: 30_000 });
+  expect(await page.locator("[data-onglet]").allTextContents()).not.toContain("Code d'accès");
+  await expect(page.locator("[data-lock-settings], [data-lock-screen], [data-rooms-confirm]")).toHaveCount(0);
+
+  // --- Partages : rien à confirmer -------------------------------------------------------------
+  await aller(page, "/shares");
+  await expect(titre(page, "Partages")).toBeVisible();
+  await expect(page.locator("[data-rooms-confirm], [data-lock-screen]")).toHaveCount(0);
+
+  // --- Salons, dans la page de l'inscription : la liste n'a pas encore été confirmée ici ---------
+  const requetes: string[] = [];
+  page.on("request", (q) => {
+    if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
+  });
+  await aller(page, "/rooms");
+  const carte = page.locator("[data-rooms-confirm]");
+  await expect(carte).toBeVisible({ timeout: 30_000 });
+  await expect(carte.getByRole("heading", { level: 2 })).toHaveText("Confirmez que c'est vous");
+  await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await expect(page.locator("[data-tabs]")).toHaveCount(0);
+  expect(await page.locator("main").innerText()).not.toContain(nomSalon);
+  await expect(carte.locator("input")).toHaveCount(0);
+  // La cérémonie est chargée avant le geste (reauth/begin), puis le bouton s'active.
+  const go = page.locator("button[data-rooms-confirm-go]");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  expect(requetes.some((r) => r.startsWith("POST /api/account/reauth/begin"))).toBe(true);
+  expect(await axe(page)).toEqual([]);
+  mkdirSync(CAPTURES, { recursive: true });
+  await page.screenshot({ path: `${CAPTURES}/salons-confirmer-1-carte-390.png` });
+
+  // --- Un seul geste : seulement reauth/finish, sans sortie PRF ---------------------------------
+  requetes.length = 0;
+  await go.click();
+  await expect(carte).toHaveCount(0, { timeout: 30_000 });
+  const salon = page.locator("[data-share-card][data-sorte=salon]");
+  await expect(salon).toBeVisible({ timeout: 30_000 });
+  const finish = requetes.filter((r) => r.includes("/api/account/reauth/finish"));
+  expect(finish).toHaveLength(1);
+  expect(requetes[0]).toContain("/api/account/reauth/finish");
+  for (const r of requetes) expect(r).not.toMatch(/"results"|hmacGetSecret/);
+  await page.screenshot({ path: `${CAPTURES}/salons-confirmer-2-liste-390.png` });
+
+  // --- Nouvelle page : de nouveau fermée ; la même passkey rouvre ------------------------------
+  await page.reload();
+  await expect(page.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-share-card]")).toHaveCount(0);
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await go.click();
+  await expect(salon).toBeVisible({ timeout: 30_000 });
+
+  // --- Nouvel onglet : fermé aussi (sans passkey dans cet onglet, la carte reste) ----------------
+  const autre = await page.context().newPage();
+  await autre.goto(shh.origin + "/rooms");
+  await expect(autre.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
+  await expect(autre.locator("[data-share-card]")).toHaveCount(0);
+  await autre.close();
+});

@@ -9,7 +9,9 @@
 //   Salon où la personne est entrée : le RETOUR (D42-69) = jeton de membre, siège, pseudonyme,
 //   couleur et K_maître_s courante. ATTENTION : K_maître_s équivaut au mot de passe POUR CE SALON
 //   (avec le lien, elle y fait entrer) : un appareil déverrouillé donne accès au salon ; d'où le
-//   verrou facultatif de « Mes salons » (D42-70, verrou.ts) qui scelle le retour et le nom.
+//   scellé du retour et du nom par K_L, que seule une passkey du compte rend (décision du
+//   propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons ;
+//   salons-cle.ts).
 //   JAMAIS le mot de passe, un nom d'élément ou un contenu : tout champ inconnu est ignoré
 //   (`nettoyer`). Envoi : depuis le 5 décembre 2026 (décision du propriétaire), le lien de partage
 //   (`lien`, « …/s#<K_lien> » sans mot de passe) est gardé aussi, pour que l'expéditeur rentre
@@ -23,8 +25,9 @@
 // - Entrée terminée (détruite ou échue) retirée 7 jours après sa fin.
 // - `origine` : « local » (créée ici) ou « compte » (venue du coffre privé du compte, retirée de
 //   l'appareil à la déconnexion).
-// - Verrou de « Mes salons » actif (D42-70) : le retour et le nom d'un salon sont écrits SCELLÉS
-//   (`scelle`, verrou.ts) ; tant que la liste est verrouillée, l'entrée est lue sans eux.
+// - Avec un compte (sceau actif) : le retour et le nom d'un salon sont TOUJOURS écrits SCELLÉS
+//   (`scelle`, salons-cle.ts) ; tant que la personne n'a pas confirmé avec sa passkey, l'entrée
+//   est lue sans eux. Un salon sans retour ni nom n'a rien à sceller : il est écrit sans scellé.
 // - Partage REÇU (D42-75, seulement avec un compte connecté) : le lien de partage tel qu'ouvert
 //   (« https://…/s#<K_lien> » ou « …/s#l<K_lien> » sans mot de passe), qui suffit à rouvrir ;
 //   JAMAIS le mot de passe (un lien qui le porte, « #<K_lien>.<mdp> » du QR code, est refusé) ;
@@ -57,7 +60,7 @@ export type Etat = "actif" | "epuise" | "detruit" | "expire";
  * mot de passe. SECRET : `kMaitre` (K_maître_s courante, base64url) vaut le mot de passe pour ce salon.
  */
 export type Retour = { jeton: string; siege: number; kMaitre: string; pseudo: string; couleur: number };
-/** Retour et nom scellés par le verrou de « Mes salons » (D42-70, verrou.ts), en base64url. */
+/** Retour et nom scellés par K_L (liste de « Salons », salons-cle.ts), en base64url. */
 export type Scelle = { iv: string; ct: string };
 
 export type Partage = {
@@ -81,7 +84,7 @@ export type Partage = {
   nom: string;
   /** Salon, rejoint : retour d'un clic (D42-69), absent si inconnu, fini ou encore scellé. */
   retour?: Retour;
-  /** Verrou de « Mes salons » (D42-70) : retour et nom scellés, absent sans verrou. */
+  /** Retour et nom scellés par K_L (salons-cle.ts), absent sans compte ou sans rien à sceller. */
   scelle?: Scelle;
   taille: number;
   elements: number;
@@ -304,10 +307,11 @@ const aad = (id: string) => new TextEncoder().encode(AAD + id);
  * est prié de ne pas effacer ce stockage quand la place manque) ; refus ou erreur sans effet.
  */
 /**
- * Verrou de « Mes salons » (D42-70, verrou.ts) vu du stockage : `actif` (retour et nom de salon
- * jamais écrits en clair), `sceller` et `ouvrir` par K_L, en mémoire seulement une fois la liste
- * déverrouillée (null tant qu'elle est verrouillée : un salon rejoint pendant ce temps est gardé
- * sans retour ni nom, et complété au déverrouillage si sa page est encore ouverte).
+ * Scellé de la liste de « Salons » (salons-cle.ts) vu du stockage : `actif` (retour et nom de
+ * salon jamais écrits en clair), `sceller` et `ouvrir` par K_L, en mémoire seulement une fois la
+ * personne confirmée par sa passkey (null avant : un salon rejoint pendant ce temps est gardé sans
+ * retour ni nom, et complété à la confirmation, par sa page si elle est encore ouverte, sinon par
+ * le coffre privé du compte).
  */
 export type Sceau = {
   actif(): boolean;
@@ -334,7 +338,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     return null;
   }
 
-  /** Retour et nom d'un salon scellés si le verrou est actif ; sinon gardés tels quels. */
+  /** Retour et nom d'un salon scellés si le sceau est actif ; sinon gardés tels quels. */
   async function corpsScelle(p: Partage): Promise<Partage> {
     const v = deps.sceau?.();
     if (!estSalon(p) || !v?.actif()) {
@@ -343,17 +347,18 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       const { scelle: _s, ...q } = p;
       return q;
     }
-    // Entrée scellée encore fermée, rien de neuf à sceller : le scellé reste tel quel.
-    if (!p.retour && p.nom === "" && p.scelle) return p;
+    // Rien de neuf à sceller (entrée scellée encore fermée : le scellé reste tel quel ; ni retour
+    // ni nom : rien à cacher, écrite sans scellé, pour que le coffre la complète).
+    if (!p.retour && p.nom === "") return p;
     const clair = new TextEncoder().encode(JSON.stringify({ nom: p.nom, retour: p.retour ?? null }));
     const scelle = await v.sceller(clair).catch(() => null);
     clair.fill(0);
     const { retour: _r, scelle: ancien, ...q } = p;
-    // Liste verrouillée : rien en clair ; l'ancien scellé (s'il y en a un) reste.
+    // Liste pas encore confirmée : rien en clair ; l'ancien scellé (s'il y en a un) reste.
     if (!scelle) return { ...q, nom: "", ...(ancien ? { scelle: ancien } : {}) };
     return { ...q, nom: "", scelle };
   }
-  /** Ouvre le scellé si la liste est déverrouillée (sinon l'entrée reste sans retour ni nom). */
+  /** Ouvre le scellé si K_L est en mémoire (sinon l'entrée reste sans retour ni nom). */
   async function ouvrirScelle(p: Partage): Promise<Partage> {
     const v = deps.sceau?.();
     if (!p.scelle || !v) return p;

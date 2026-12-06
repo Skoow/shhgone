@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { axe, captureOf, expect, test as base } from "./fixtures";
 import { siteComptes } from "./comptes-site";
-import { allerSansRecharger, inscrireVite } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, inscrireVite } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 
 const test = base.extend<object, { site: string }>({
@@ -78,6 +78,7 @@ test("Gratuit : deux cadrans (Go du jour, D42-104, salons ouverts), pastilles, c
 
   // Page Salons : petit cadran des salons ouverts (1 sur 1 en Gratuit).
   await allerSansRecharger(page, "/rooms");
+  await confirmerSalons(page);
   const cs = page.locator("[data-salons-cadran]");
   await expect(cs.getByRole("meter")).toHaveAttribute("aria-valuenow", "1");
   await expect(cs.getByRole("meter")).toHaveAttribute("aria-valuemax", "1");

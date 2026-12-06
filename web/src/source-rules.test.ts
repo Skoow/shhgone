@@ -192,6 +192,8 @@ describe("règles de sources", () => {
       ["deuxiemeGesteAjout", /prfApresCreation\(/],
       ["seConnecter", /\bobtenir\(/],
       ["reauthLien", /\bobtenir\(/],
+      // Confirmation de la liste de « Salons » (décision du propriétaire du 6 décembre).
+      ["confirmerSalons", /\bobtenir\(/],
     ];
     for (const [nom, appel] of gestes) {
       const debut = s.search(new RegExp(`(?:export )?async function ${nom}\\(`));
@@ -228,16 +230,23 @@ describe("règles de sources", () => {
   });
   // Les écrans ne voient du compte que son état (account/session.svelte.ts), et seulement derrière
   // le drapeau de construction __COMPTES__ (faux par défaut : aucun code du compte dans le site).
-  it("verrou de Salons : seulement account/webauthn, jamais le reste du compte (D42-70)", () => {
+  // Décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur
+  // Salons. La confirmation passe par le compte (account/session.svelte seulement), ne fait aucune
+  // requête elle-même, et le geste lance la cérémonie sans rien attendre avant. Plus de passkey
+  // locale ni de code : aucune trace de l'ancien verrou.
+  it("confirmation de Salons : seulement account/session.svelte ; rien attendu entre le geste et la cérémonie ; code d'accès retiré", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
-    const v = files.find((f) => f.rel === "salon/verrou.svelte.ts")!;
-    expect([...v.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["webauthn"]);
-    expect(v.text).not.toMatch(/\bfetch\b|api\.|WebSocket/);
+    const v = files.find((f) => f.rel === "salon/confirmation.svelte.ts")!;
+    expect([...v.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["session.svelte"]);
+    expect(v.text).not.toMatch(/\bfetch\b|\bapi\.|WebSocket/);
+    const geste = v.text.slice(v.text.search(/export async function confirmer\(/));
+    const avant = geste.slice(0, geste.search(/deps\.compte\.confirmer\(/));
+    expect(avant).not.toMatch(/\bawait\b/);
+    expect(files.map((f) => f.rel).filter((r) => /verrou|VerrouEcran|BoutonVerrouiller/.test(r))).toEqual([]);
+    expect(offenders(/cleVerrouCode|cleVerrouPrf|REGLAGE_VERROU|plateformeDisponible|isUserVerifyingPlatformAuthenticatorAvailable/, () => true)).toEqual([]);
   });
   it("compte : les écrans n'importent que account/session.svelte, et tout import du compte est derrière __COMPTES__", () => {
     const RE_ACCOUNT = new RegExp(`(?:from\\s*|import\\s*\\(\\s*|import\\s+)${Q}${NQ}*\\/account\\/(${NQ}*)${Q}`, "g");
-    // Exception écrite (D42-70) : le verrou de « Salons » crée et utilise une passkey PUREMENT
-    // LOCALE (Face ID, empreinte) par account/webauthn.ts, sans compte ni serveur.
     // Exception écrite (D42-75) : la page « /s » (open/main.ts) lit LOCALEMENT si une session est
     // gardée (account/persist.ts, sessionGardee : rien de déchiffré, aucune requête), pour garder
     // un partage reçu seulement avec un compte connecté ; jamais le reste du compte.
@@ -249,7 +258,7 @@ describe("règles de sources", () => {
       expect(o.text, rel).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
       expect(o.text, rel).toMatch(/__COMPTES__/);
     }
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "salon/verrou.svelte.ts" && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

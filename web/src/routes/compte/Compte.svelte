@@ -35,10 +35,6 @@
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
-  import VerrouReglage from "./sections/Verrou.svelte";
-  import VerrouEcran from "../VerrouEcran.svelte";
-  import { chargerVerrou, verrou } from "../../salon/verrou.svelte";
-  import { CHIFFRES_ANCIENS } from "../../storage/verrou";
   import Section from "./sections/Section.svelte";
   import Supprimer from "./Supprimer.svelte";
 
@@ -89,10 +85,6 @@
     }
   }
   $effect(() => untrack(() => void chargerEtat()));
-  // Verrou (D42-88) : lecture locale de son état (aucune requête) ; « Paramètres » protégé et
-  // verrou fermé (ou pas encore lu) : seulement l'écran de déverrouillage.
-  $effect(() => untrack(() => void chargerVerrou()));
-  const ferme = $derived(verrou.statut === "lecture" || (verrou.statut === "verrouille" && verrou.pages.parametres));
 
   const actuel = () => account.profil?.pseudo ?? "";
 
@@ -146,7 +138,6 @@
   // reçoit le focus. Le profil (photo, pseudo, « Membre depuis ») est toujours en haut de la page.
   const SOMMAIRE = [
     ["sec-capacites", "account.section.capacities"],
-    ["sec-verrou", "verrou.titre"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
@@ -173,33 +164,18 @@
     const d = new Date(`${iso}T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
-  // D42-105 : un code d'accès d'avant (4 chiffres) est encore posé sur cet appareil.
-  const court = $derived((verrou.statut === "ouvert" || verrou.statut === "verrouille") && verrou.chiffres === CHIFFRES_ANCIENS);
-  let changer6 = $state(false);
-  function versCode6() {
-    changer6 = true;
-    void aller("sec-verrou");
-  }
   function versSupprimer() {
     vue = "supprimer";
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
   }
 </script>
 
-{#if ferme}
-  <Cadre forme="large" titre={t("account.page.title")}>
-    {#if verrou.statut !== "lecture"}<VerrouEcran page="parametres" />{/if}
-  </Cadre>
-{:else if vue === "supprimer"}
+{#if vue === "supprimer"}
   <Supprimer {etat} onretour={() => void (vue = "page")} />
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
     <CoffreRecule />
-    <!-- D42-105 : code d'accès à 4 chiffres d'avant ; le bouton ouvre « Passer à 6 chiffres ». -->
-    {#if court && onglet !== "sec-verrou"}
-      <div data-lock-short-page><Banner kind="warn" action={{ label: t("verrou.court.action"), onpress: versCode6 }}>{t("verrou.court")}</Banner></div>
-    {/if}
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, « Membre depuis » dessous. -->
@@ -239,8 +215,6 @@
       <div class="secs">
         {#if onglet === "sec-capacites"}
           <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
-        {:else if onglet === "sec-verrou"}
-          <VerrouReglage changer={changer6} />
         {:else if onglet === "sec-passkeys"}
           <Passkeys />
         {:else if onglet === "sec-recovery"}

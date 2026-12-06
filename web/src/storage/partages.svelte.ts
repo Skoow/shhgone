@@ -19,11 +19,8 @@ import { destroyShare, watchShares } from "../index";
 import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
 import { PARTAGES_DB, PARTAGES_ONGLET, PARTAGES_ONGLET_DB, cleDe, estActif, estSalon, fragmentInvitation, fragmentRecu, ouvrirPartages, type NouveauPartage, type Partage, type Partages, type Retour, type Sceau, type Sorte } from "./partages";
 import { patchDetruit, relecteur, type ErreurRelecture, type Relecteur } from "./partages-relecture";
-import { cleListe, oublierVerrou, poserActif, verrouActif } from "./verrou-cle";
-import { lireEtat, ouvrirEntree, protege, scellerEntree } from "./verrou";
-
-/** Nom du réglage du verrou de « Mes salons » dans la base (D42-70, verrou.ts). */
-export const REGLAGE_VERROU = "verrou";
+import { cleListe, oublierCleListe } from "./cle-liste";
+import { ouvrirEntree, scellerEntree } from "./salons-cle";
 
 /** Avec un compte ouvert sur l'appareil, ou sans (D42-73). */
 export type Mode = "compte" | "onglet";
@@ -84,7 +81,6 @@ async function basculer(m: Mode): Promise<void> {
   relect?.arreter();
   relect = undefined;
   ouverture = undefined;
-  poserActif(undefined);
   mesPartages.liste = [];
   mesPartages.erreurs = {};
   mesPartages.echecs = {};
@@ -99,7 +95,7 @@ async function basculer(m: Mode): Promise<void> {
  */
 export function configurerPartages(b: Backend | null | undefined, o: { mode?: Mode; onglet?: Backend | null } = {}): void {
   choisis = b === undefined ? {} : { compte: b, onglet: o.onglet === undefined ? memoryBackend() : o.onglet };
-  poserActif(undefined);
+  oublierCleListe();
   ouverture = undefined;
   relect = undefined;
   mesPartages.statut = "attente";
@@ -151,15 +147,14 @@ export async function passerAuCompte(): Promise<void> {
 
 /**
  * « Se déconnecter », session échue ou fermée ailleurs : tout ce qui appartient au compte part de
- * l'appareil (base du compte entière : partages, salons, verrou) ; la liste repart vide, sans compte.
- * Le code d'accès (D42-91) part avec la base, et de la mémoire (oublierVerrou) : à refaire après
- * la reconnexion avec la passkey.
+ * l'appareil (base du compte entière : partages, salons, clé de la liste) ; la liste repart vide,
+ * sans compte. K_L part aussi de la mémoire (oublierCleListe).
  */
 export async function quitterCompte(): Promise<void> {
   relect?.arreter();
   relect = undefined;
   ouverture = undefined;
-  oublierVerrou();
+  oublierCleListe();
   await backendDe("compte")?.drop().catch(() => undefined);
   await backendDe("onglet")?.drop().catch(() => undefined);
   if (mesPartages.mode !== "onglet") await basculer("onglet");
@@ -173,12 +168,13 @@ export async function quitterCompte(): Promise<void> {
 const persister = async (): Promise<unknown> => (mesPartages.mode === "compte" ? globalThis.navigator?.storage?.persist?.() : undefined);
 
 /**
- * Verrou de « Mes salons » (D42-70) : retours et noms des salons scellés par K_L (verrou-cle.ts,
- * en mémoire une fois la liste déverrouillée). L'état du verrou est lu dans la base avant toute
- * écriture (`stock`).
+ * Liste de « Salons » (décision du propriétaire du 6 décembre : code d'accès retiré, confirmation
+ * par passkey sur Salons) : avec un compte sur l'appareil, retours et noms des salons TOUJOURS
+ * scellés par K_L (cle-liste.ts, en mémoire une fois la personne confirmée par sa passkey ;
+ * salons-cle.ts). Sans compte, aucun salon n'est gardé (D42-73).
  */
 const sceau: Sceau = {
-  actif: () => verrouActif() === true,
+  actif: () => mesPartages.mode === "compte",
   sceller: async (c) => {
     const k = cleListe();
     return k ? scellerEntree(k, c) : null;
@@ -188,19 +184,8 @@ const sceau: Sceau = {
     return k ? ouvrirEntree(k, x) : null;
   },
 };
-async function lireVerrou(): Promise<void> {
-  if (verrouActif() !== undefined) return;
-  const b = backend();
-  let v = false;
-  try {
-    if (b && mesPartages.mode === "compte" && (await b.exists())) v = protege(lireEtat(await b.flag(REGLAGE_VERROU)), "salons"); // D42-88 : scellé seulement si « Salons » est protégé
-  } catch {
-    v = false;
-  }
-  if (verrouActif() === undefined) poserActif(v);
-}
 
-/** Réglage propre à l'appareil, dans la même base (verrou de « Mes salons ») ; absent : undefined. */
+/** Réglage propre à l'appareil, dans la même base (clé de la liste de « Salons », salons-cle.ts) ; absent : undefined. */
 export async function lireReglage(nom: string): Promise<unknown> {
   await modeConnu;
   const b = backend();
@@ -227,7 +212,6 @@ let ouverture: Promise<Partages | null> | undefined;
 /** Ouvre en créant au besoin (clé, base) : seulement pour écrire. Un échec n'est pas gardé. */
 function stock(): Promise<Partages | null> {
   return (ouverture ??= modeConnu
-    .then(lireVerrou)
     .then(() => ouvrirPartages({ backend: backend(), persist: persister, sceau: () => sceau }))
     .catch(() => null)
     .then((s) => {
@@ -551,15 +535,32 @@ export async function gestionPour(invitation: string, now = Date.now()): Promise
   return p ? p.gestion.slice(p.gestion.lastIndexOf("#")) : null;
 }
 
-/** Verrou mis ou retiré (D42-70) : toutes les entrées des salons sont réécrites (scellées ou en clair). */
-export async function reecrireSalons(): Promise<void> {
+/**
+ * Liste ouverte par la passkey (K_L en mémoire ; décision du propriétaire du 6 décembre) :
+ * - salon dont le scellé ne s'ouvre pas avec cette K_L (K_L neuve : passkey sans PRF, autre
+ *   passkey, première confirmation, ancien code d'accès) : le scellé, illisible pour de bon, part ;
+ *   retour et nom reviennent ensuite du coffre privé du compte (sync.ts `completer`, par
+ *   session.svelte.ts refaireSalonsDepuisCoffre) ;
+ * - salon encore gardé en clair (écrit avant cette version, sans code d'accès) : scellé maintenant.
+ * Rien sans K_L en mémoire. Rend le nombre d'entrées touchées. Aucune requête.
+ */
+export async function resceller(): Promise<number> {
+  if (!cleListe()) return 0;
   const s = await lireSansCreer();
-  if (!s || s === "absent") return;
-  for (const p of await s.liste()) if (estSalon(p)) await s.modifier(p.id, {});
+  if (!s || s === "absent") return 0;
+  let n = 0;
+  for (const p of await s.liste()) {
+    if (!estSalon(p)) continue;
+    if (p.scelle && !p.retour && p.nom === "") await s.modifier(p.id, { retour: null }).catch(() => null);
+    else if (!p.scelle && (p.retour || p.nom !== "")) await s.modifier(p.id, {}).catch(() => null);
+    else continue;
+    n++;
+  }
   await recharger(s).catch(() => undefined);
+  return n;
 }
 
-/** Relit la liste (verrou ouvert ou fermé : retours et noms visibles ou non). */
+/** Relit la liste (ouverte ou fermée : retours et noms visibles ou non). */
 export async function relireListe(): Promise<void> {
   const s = await lireSansCreer();
   if (!s || s === "absent") return;
@@ -706,7 +707,7 @@ export async function effacerPartages(): Promise<void> {
     const idb = globalThis.indexedDB;
     if (idb) await idbBackend(idb, PARTAGES_ONGLET_DB).drop().catch(() => undefined);
   }
-  poserActif(undefined);
+  oublierCleListe();
   ouverture = undefined;
   relect = undefined;
   mesPartages.liste = [];

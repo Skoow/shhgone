@@ -36,3 +36,19 @@ export async function allerSansRecharger(page: Page, chemin: string): Promise<vo
     dispatchEvent(new PopStateEvent("popstate"));
   }, chemin);
 }
+
+/**
+ * Liste de « Salons » fermée (nouvelle page, nouvel onglet, une heure sans activité ; décision du
+ * propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) : la
+ * carte « Confirmez que c'est vous », puis un seul geste avec la passkey du compte
+ * (authentificateur virtuel de la page) ; la liste s'affiche. Rien si la liste est déjà ouverte.
+ */
+export async function confirmerSalons(page: Page): Promise<void> {
+  const carte = page.locator("[data-rooms-confirm]");
+  await expect(carte.or(page.locator("[data-shares-page=salon] [data-tabs], [data-shares-page=salon] [data-shares-empty]")).first()).toBeVisible({ timeout: 30_000 });
+  if ((await carte.count()) === 0) return;
+  const go = page.locator("button[data-rooms-confirm-go]");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await go.click();
+  await expect(carte).toHaveCount(0, { timeout: 30_000 });
+}
