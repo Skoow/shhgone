@@ -523,8 +523,13 @@ func TestDoneIdempotent(t *testing.T) {
 	if err := s.Done(id, 3); !errors.Is(err, ErrNotFound) {
 		t.Fatal("ouverture non délivrée", err)
 	}
-	if err := s.Done(id, 0); !errors.Is(err, ErrNotFound) {
-		t.Fatal("ouverture 0", err)
+	// Ouverture 0 : celle du créateur (createur.go, décision du propriétaire du 5 décembre) ;
+	// « done » sans effet, et sans rien terminer pour les autres.
+	if err := s.Done(id, ouvertureCreateur); err != nil || rowCount(t, s, id) != 1 {
+		t.Fatal("ouverture du créateur", err)
+	}
+	if err := s.Done(id, -1); !errors.Is(err, ErrNotFound) {
+		t.Fatal("ouverture -1", err)
 	}
 	if err := s.Done(id, n2); err != nil {
 		t.Fatal(err)
@@ -1012,11 +1017,15 @@ func blocage(t *testing.T, s *Service, id string) func() {
 	return func() { os.RemoveAll(p) }
 }
 
+// Mots de passe faux de la destruction par le destinataire : comptés comme ceux de l'ouverture
+// (décision du propriétaire du 6 décembre, campagne d'essais, n° 22) : la connexion qui se trompe
+// EssaisParConnexion fois est bloquée pour ce partage, qui reste ; au-delà de maxAttempts essais
+// faux au total (autres connexions), le partage est supprimé.
 func TestDestroyCountsAttempts(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 1, 1)
-	for i := 1; i <= 4; i++ {
+	for i := 1; i < EssaisParConnexion; i++ {
 		if err := s.DestroyWithProof(k.acces, rnd(32), ""); !errors.Is(err, ErrNotFound) {
 			t.Fatal(err)
 		}
@@ -1026,14 +1035,28 @@ func TestDestroyCountsAttempts(t *testing.T) {
 	}
 	// kAcces faux : ne compte pas.
 	s.DestroyWithProof(rnd(32), rnd(32), "")
-	if failed(t, s, id) != 4 {
+	if failed(t, s, id) != EssaisParConnexion-1 {
 		t.Fatal("kAcces faux compté")
 	}
+	// Dernier essai de la connexion : compté, puis elle est bloquée ; le partage reste.
 	if err := s.DestroyWithProof(k.acces, rnd(32), ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
+	var bl *Bloque
+	if err := s.DestroyWithProof(k.acces, rnd(32), ""); !errors.As(err, &bl) {
+		t.Fatal("connexion non bloquée :", err)
+	}
+	if failed(t, s, id) != EssaisParConnexion || rowCount(t, s, id) != 1 {
+		t.Fatal("le partage doit rester", failed(t, s, id))
+	}
+	// Filet du partage : d'autres connexions jusqu'à maxAttempts essais faux au total.
+	for i := EssaisParConnexion; i < maxAttempts; i++ {
+		if err := s.DestroyWithProofDe(k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion)); !errors.Is(err, ErrNotFound) {
+			t.Fatal(i, err)
+		}
+	}
 	gone(t, s, id)
-	if err := s.DestroyWithProof(k.acces, rnd(32), ""); !errors.Is(err, ErrNotFound) {
+	if err := s.DestroyWithProofDe(k.acces, rnd(32), "", "autre"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	if _, _, err := s.Unlock(id, k.acces, k.preuve); !errors.Is(err, ErrNotFound) {
@@ -1158,10 +1181,16 @@ func TestReadSegmentOpenN(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
-	for _, n := range []int{0, -1, 3, 11} {
+	for _, n := range []int{-1, 3, 11} {
 		if _, err := readSegment(s, id, 0, n); !errors.Is(err, ErrNotFound) {
 			t.Fatal("ouverture non émise", n, err)
 		}
+	}
+	// Ouverture 0 : celle du créateur (createur.go, décision du propriétaire du 5 décembre), dont
+	// le jeton n'est signé qu'après UnlockCreateur (lien, S_gestion et mot de passe) ; elle lit sans
+	// avoir été émise (createur_test.go éprouve les preuves).
+	if _, err := readSegment(s, id, 0, ouvertureCreateur); err != nil {
+		t.Fatal("ouverture du créateur", err)
 	}
 	if err := s.Done(id, n1); err != nil {
 		t.Fatal(err)
@@ -1313,7 +1342,7 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 		id := ready(t, s, k, 1, 1, 1)
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		bad, ok := 0, 0
+		bad, ok, absent := 0, 0, 0
 		start := make(chan struct{})
 		for i := 0; i < 20; i++ {
 			wg.Add(1)
@@ -1335,6 +1364,10 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 				case errors.As(err, &bp):
 					bad++
 				case errors.As(err, &bl):
+				case errors.Is(err, ErrNotFound):
+					// La seule ouverture est prise par le mot de passe juste : le partage passe
+					// en « draining » et n'ouvre plus rien (D42-22).
+					absent++
 				default:
 					t.Error(err)
 				}
@@ -1343,8 +1376,8 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 		close(start)
 		wg.Wait()
 		f := failed(t, s, id)
-		if f+ok > 5 || (ok == 0 && (f != 5 || bad != 4)) || rowCount(t, s, id) != 1 {
-			t.Fatalf("tour %d : %d faux comptés, %d juste accepté", round, f, ok)
+		if f+ok > 5 || (ok == 0 && (f != 5 || bad != 4)) || (absent > 0 && ok != 1) || rowCount(t, s, id) != 1 {
+			t.Fatalf("tour %d : %d faux comptés, %d juste accepté, %d introuvables", round, f, ok, absent)
 		}
 	}
 }
