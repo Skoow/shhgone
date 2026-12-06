@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/paris"
 	_ "modernc.org/sqlite"
 )
 
@@ -409,7 +410,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 			t.Fatal(cas.jours, e)
 		}
 		// Dernière seconde de la veille de la fin : encore un jeton.
-		b.now = time.Unix(fin-1, 0).UTC()
+		b.now = paris.Minuit(fin).Add(-time.Second) // fin est une étiquette de jour de Paris (point 14)
 		if prend(cas.p) != 1 {
 			t.Fatal(cas.jours, "veille de la fin : accès attendu")
 		}
@@ -419,7 +420,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 		// Première seconde du jour de la fin, puis plus tard ce jour-là et les deux jours
 		// suivants (l'ancienne marge) : rien.
 		for _, d := range []time.Duration{0, 15 * time.Hour, 24 * time.Hour, 47 * time.Hour, 48 * time.Hour} {
-			b.now = time.Unix(fin, 0).UTC().Add(d)
+			b.now = paris.Minuit(fin).Add(d)
 			if prend(cas.p) != 0 {
 				t.Fatal(cas.jours, d, "jeton donné à partir du jour de la fin")
 			}

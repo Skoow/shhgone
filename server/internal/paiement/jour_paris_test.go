@@ -32,7 +32,9 @@ func TestJourDeParisDuPaiement(t *testing.T) {
 func TestEmisParJourMinuitParis(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
-	b.webhook(t, confirme(c, "pi_1", 1500))
+	if err := b.webhook(t, confirme(c, "pi_1", Prix(Plus, JoursMois))); err != nil {
+		t.Fatal(err)
+	}
 	b.now = time.Date(2026, 11, 19, 22, 59, 0, 0, time.UTC) // 23 h 59 à Paris
 	if n, err := prendreJour(b.s, passN(1), EmisParJour(Plus)); err != nil || n != EmisParJour(Plus) {
 		t.Fatal("émissions du jour :", n, err)
