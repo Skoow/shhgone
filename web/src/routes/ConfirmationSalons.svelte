@@ -11,30 +11,18 @@
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
   import { account } from "../account/session.svelte";
-  import { confirmation, confirmer, preparerConfirmation } from "../salon/confirmation.svelte";
+  import { confirmation, confirmer, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { KeyRound, ShieldCheck } from "../ui/Icon";
 
   let { titre, texte, onok }: { titre?: string; texte?: string; onok?: () => Promise<void> } = $props();
 
-  /** Cérémonie rechargée avant ses 4 min 30 de validité (account/session.svelte.ts). */
-  const RECHARGE_MS = 240_000;
-
   // Session du compte ouverte (coffres lus) : la cérémonie est chargée ; puis rechargée toutes les
   // 4 min tant que la carte est là, et au retour sur l'onglet.
   $effect(() => {
     if (!__COMPTES__ || account.etat !== "ouvert") return;
-    void preparerConfirmation();
-    const id = setInterval(() => void preparerConfirmation(), RECHARGE_MS);
-    const retour = () => {
-      if (document.visibilityState === "visible") void preparerConfirmation();
-    };
-    document.addEventListener("visibilitychange", retour);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", retour);
-    };
+    return garderConfirmationPrete();
   });
 
   const message = $derived(confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");

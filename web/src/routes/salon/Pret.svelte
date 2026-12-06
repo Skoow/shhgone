@@ -19,6 +19,8 @@
   import QrCode from "../../ui/QrCode.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
+  import AvantSalon from "./AvantSalon.svelte";
+  import { confirmation, confirmationAvantSalon, confirmationEnPreparation, type Resultat } from "../../salon/confirmation.svelte";
 
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
 
@@ -34,6 +36,16 @@
   });
   // Feuille de partage du système (SALON-ACCES-22) : le lien seul, jamais le mot de passe avec lui.
   const partager = canShareLink();
+
+  // Liste de « Salons » fermée (décision du propriétaire du 6 décembre, campagne d'essais,
+  // option a) : la passkey au clic, avant toute requête ; annulée, le créateur n'entre pas.
+  let refus = $state<Resultat | null>(null);
+  const preparation = $derived(confirmationEnPreparation());
+  async function entrer(): Promise<void> {
+    const r = await confirmationAvantSalon();
+    refus = r === "ok" ? null : r;
+    if (r === "ok") await entrerCreateur();
+  }
 </script>
 
 {#if vue.pret}
@@ -71,9 +83,12 @@
         </p>
       </div>
     {/if}
+    <!-- Liste de « Salons » refermée depuis « Créer le salon » (une heure sans activité) : la
+         passkey d'abord, comme à la création (AvantSalon.svelte). -->
+    <AvantSalon sorte="entrer" {refus} oncontinuer={() => void entrerCreateur()} />
     <!-- Le créateur entre en un seul clic, sans la page d'explication (décision du propriétaire du
          6 décembre, campagne d'essais, réponses finales, n° 2). -->
-    {#snippet actions()}<Button onpress={entrerCreateur}>{t("salon.ready.enter")}</Button>{/snippet}
+    {#snippet actions()}<Button onpress={entrer} busy={confirmation.enCours} disabled={preparation}>{t("salon.ready.enter")}</Button>{/snippet}
   </CarteMessage>
 {/if}
 

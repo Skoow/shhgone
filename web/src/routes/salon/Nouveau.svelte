@@ -24,6 +24,8 @@
   import TextField from "../../ui/TextField.svelte";
   import { untrack } from "svelte";
   import Vitrine from "./Vitrine.svelte";
+  import AvantSalon from "./AvantSalon.svelte";
+  import { confirmation, confirmationAvantSalon, confirmationEnPreparation, oublierDeclin, type Resultat } from "../../salon/confirmation.svelte";
   import { Hourglass, Link2, Lock, Phone, UserX } from "../../ui/Icon";
 
   const connecte = $derived(__COMPTES__ && account.etat === "ouvert");
@@ -84,8 +86,30 @@
     }),
   );
 
+  // Liste de « Salons » fermée dans cette page (création juste après l'inscription, page neuve) :
+  // la passkey est demandée au clic, AVANT toute requête, pour que le salon soit rangé scellé et
+  // survive à un rechargement (décision du propriétaire du 6 décembre, campagne d'essais, option a ;
+  // AvantSalon.svelte). Annulée : rien n'est créé, l'écran le dit.
+  let refus = $state<Resultat | null>(null);
+  // Nouveau salon : un « Continuer sans confirmer » d'un salon précédent ne vaut plus.
+  oublierDeclin();
+  const preparation = $derived(confirmationEnPreparation());
+
   async function lancer(): Promise<void> {
-    if (limiteAtteinte || enAttente) return;
+    if (limiteAtteinte || enAttente || etape !== null) return;
+    // Nom trop long : dit sous le champ, sans demander la passkey pour rien.
+    if (longueurNom > 40) {
+      erreur = { code: "nom" };
+      return;
+    }
+    // Premier geste : la cérémonie (aucune requête avant) ; rien d'autre ensuite si elle échoue.
+    const r = await confirmationAvantSalon();
+    refus = r === "ok" ? null : r;
+    if (r !== "ok") return;
+    await creerMaintenant();
+  }
+  async function creerMaintenant(): Promise<void> {
+    refus = null;
     erreur = null;
     const e = await creer({ ttlHours: duree, maxMembers: maxPlaces, nom, onEtape: (x) => (etape = x) });
     etape = null;
@@ -175,8 +199,9 @@
         <p class="note" id="salon-ferme" data-maintenance>{creationRefusee("salons")}</p>
       {/if}
       <div class="actions">
-        <Button onpress={lancer} busy={etape !== null} disabled={creationRefusee("salons") !== "" || limiteAtteinte || enAttente} aria-describedby={creationRefusee("salons") ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
+        <Button onpress={lancer} busy={etape !== null || confirmation.enCours} disabled={creationRefusee("salons") !== "" || limiteAtteinte || enAttente || preparation} aria-describedby={creationRefusee("salons") ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
       </div>
+      <AvantSalon sorte="creer" {refus} oncontinuer={() => void creerMaintenant()} />
     </div>
   </Cadre>
 {/if}

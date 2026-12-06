@@ -204,3 +204,89 @@ describe("Salon, avec une session : l'écran de création", () => {
   });
 
 });
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, « salon créé ou rejoint liste fermée,
+// puis page rechargée tôt », option a) : liste de « Salons » fermée dans la page (création juste
+// après l'inscription), « Créer le salon » lance d'abord la cérémonie de confirmation, avant toute
+// requête ; annulée, rien n'est créé et l'écran le dit. La logique (scellé, rechargement) est
+// éprouvée par salon/confirmation.svelte.test.ts.
+describe("Salon, avec une session, liste de Salons fermée : la passkey au clic « Créer le salon »", () => {
+  const ceremonie = vi.fn();
+  const bouton = (txt: string) => [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(txt))!;
+  const configurer = async () => {
+    const { configurerConfirmation } = await import("../../salon/confirmation.svelte");
+    configurerConfirmation({ compte: { preparer: async () => undefined, prete: () => true, confirmer: ceremonie, refaire: async () => undefined } });
+  };
+  beforeEach(async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    const { configurerPartages } = await import("../../storage/partages.svelte");
+    const { memoryBackend } = await import("../../storage/idb");
+    configurerPartages(memoryBackend(), { mode: "compte" });
+    ceremonie.mockReset();
+    await configurer();
+    S.creer.mockReset();
+    S.creer.mockResolvedValue({ code: "serveur" });
+  });
+  afterEach(async () => {
+    const { configurerPartages } = await import("../../storage/partages.svelte");
+    const { configurerConfirmation } = await import("../../salon/confirmation.svelte");
+    configurerPartages(undefined);
+    configurerConfirmation(null);
+  });
+
+  it("la cérémonie part au clic, avant toute requête ; annulée : rien n'est créé, l'écran le dit ; « Continuer sans confirmer » crée", async () => {
+    ceremonie.mockRejectedValue(new Error("annule"));
+    await monter(Nouveau);
+    await attendre();
+    expect(document.querySelector("[data-salon-avant-note]")!.textContent).toBe(fr["salon.avant.note"]);
+    const b = bouton(fr["salon.new.create"]);
+    expect(b.disabled).toBe(false);
+    b.click();
+    // Dans le même tour que le geste : aucune requête, aucune attente avant la cérémonie.
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    expect(fetchs).not.toHaveBeenCalled();
+    await attendre();
+    expect(S.creer).not.toHaveBeenCalled();
+    const refus = document.querySelector("[data-salon-avant-refus]")!;
+    expect(refus.textContent).toContain(fr["salon.avant.refus.creer"]);
+    expect(refus.textContent).toContain(fr["salon.avant.pourquoi.creer"]);
+    expect(document.querySelector("[data-salon-avant-note]")).toBeNull();
+    // Réessayer : le même bouton relance la cérémonie.
+    bouton(fr["salon.new.create"]).click();
+    expect(ceremonie).toHaveBeenCalledTimes(2);
+    await attendre();
+    expect(S.creer).not.toHaveBeenCalled();
+    // Choix explicite : créer sans confirmer (la passkey n'est plus demandée pour ce salon).
+    bouton(fr["salon.avant.sans"]).click();
+    await attendre();
+    expect(S.creer).toHaveBeenCalledTimes(1);
+    expect(ceremonie).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("[data-salon-avant-refus], [data-salon-avant-note]")).toBeNull();
+    expect(fetchs).not.toHaveBeenCalled();
+  });
+
+  it("confirmée : la liste s'ouvre, puis le salon est créé ; en anglais, les mêmes textes", async () => {
+    ceremonie.mockResolvedValue({ credId: new Uint8Array([1, 2, 3]), prf: null });
+    await monter(Nouveau);
+    await attendre();
+    bouton(fr["salon.new.create"]).click();
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    await attendre();
+    const { confirmation } = await import("../../salon/confirmation.svelte");
+    expect(confirmation.statut).toBe("ouverte");
+    expect(S.creer).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-salon-avant-refus], [data-salon-avant-note]")).toBeNull();
+    demonter();
+    await configurer();
+    ceremonie.mockRejectedValue(new Error("annule"));
+    setLang("en");
+    await monter(Nouveau);
+    await attendre();
+    expect(document.querySelector("[data-salon-avant-note]")!.textContent).toBe(en["salon.avant.note"]);
+    bouton(en["salon.new.create"]).click();
+    await attendre();
+    expect(document.querySelector("[data-salon-avant-refus]")!.textContent).toContain(en["salon.avant.refus.creer"]);
+    expect(bouton(en["salon.avant.sans"])).toBeDefined();
+  });
+});

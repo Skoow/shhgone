@@ -55,12 +55,16 @@ const deriver = async (s: Uint8Array) => {
   return derivation(s);
 };
 
+/** Session du compte ouverte dans la page (coffres lus). */
+let compteOuvert = true;
+/** Chargement de la cérémonie (reauth/begin), avant le geste. */
+const preparer = vi.fn(async () => undefined);
 async function monter() {
   C = await import("./confirmation.svelte");
   P = await import("../storage/partages.svelte");
   // Liste des salons : seulement avec un compte (D42-73).
   await P.passerAuCompte();
-  C.configurerConfirmation({ derivation: deriver, maintenant: () => now, compte: { preparer: async () => undefined, prete: () => true, confirmer: ceremonie, refaire } });
+  C.configurerConfirmation({ derivation: deriver, maintenant: () => now, ouvert: () => compteOuvert, compte: { preparer, prete: () => true, confirmer: ceremonie, refaire } });
   await C.preparerConfirmation();
 }
 /** Nouveau chargement de page : la mémoire repart de zéro, la base reste. */
@@ -89,6 +93,8 @@ beforeEach(() => {
   coffre.set(INV, { nom: "Projet", retour: RETOUR });
   passkey = { id: ID_A, prf: true };
   now = 1_000_000;
+  compteOuvert = true;
+  preparer.mockClear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -281,5 +287,98 @@ describe("liste de Salons : confirmation par passkey", () => {
     expect(C.confirmation.statut).toBe("fermee");
     await P.passerAuCompte();
     expect(await P.lireReglage("salons-cle")).toBeUndefined();
+  });
+});
+
+// Décision du propriétaire du 6 décembre (campagne d'essais, « salon créé ou rejoint liste fermée,
+// puis page rechargée tôt », option a) : « Créer le salon » et « Entrer dans le salon » lancent
+// d'abord la cérémonie quand la liste est fermée ; le salon est alors rangé scellé, comme liste
+// ouverte, et survit à un rechargement fait avant l'écriture différée du coffre.
+describe("Créer le salon, Entrer dans le salon : la passkey d'abord quand la liste est fermée", () => {
+  it("défaut corrigé : salon rejoint liste fermée puis page rechargée avant l'écriture du coffre (coffre vide) : sans confirmation, nom et retour perdus ; avec, ils reviennent par la passkey", async () => {
+    // Avant la correction : rejoint liste fermée, rechargé, coffre pas encore écrit.
+    await monter();
+    coffre.clear();
+    await rejoindre(INV2, RETOUR2, "Autre");
+    await recharger();
+    expect(await C.confirmer()).toBe("ok");
+    const perdu = P.mesPartages.liste.find((p) => p.invitation === INV2)!;
+    expect(perdu.nom).toBe("");
+    expect(perdu.retour).toBeUndefined();
+    // Avec la correction : la cérémonie au geste, puis l'entrée ; rechargé ; coffre toujours vide.
+    await recharger();
+    expect(C.confirmationAvantSalonRequise()).toBe(true);
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    expect(C.confirmation.statut).toBe("ouverte");
+    await rejoindre(INV, RETOUR, "Projet");
+    // Rien en clair dans la base : scellé par K_L.
+    const brut = (await sansCle()).find((p) => p.invitation === INV)!;
+    expect(brut.scelle).toBeDefined();
+    expect(brut.nom).toBe("");
+    expect(brut.retour).toBeUndefined();
+    await recharger();
+    expect(await P.retourFermePour(INV)).toBe(true);
+    expect(await C.confirmer()).toBe("ok");
+    expect(await retourDe(INV)).toEqual(RETOUR);
+    expect(P.mesPartages.liste.find((p) => p.invitation === INV)?.nom).toBe("Projet");
+  });
+
+  it("salon créé (entrée « salon » de « Salon prêt », puis retour à l'entrée) : nom et retour survivent au rechargement", async () => {
+    await monter();
+    coffre.clear();
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    const gestion = "https://x.example/room#s" + "s".repeat(43);
+    await P.garderPartage({ sorte: "salon", gestion, invitation: INV, creeLe: Date.now(), echeance: Date.now() + 3600_000, nom: "Équipe" });
+    await P.memoriserSalon({ gestion, invitation: INV, invitationActuelle: INV, nom: "Équipe", retour: RETOUR2, echeance: Date.now() + 3600_000 });
+    await recharger();
+    expect(await C.confirmer()).toBe("ok");
+    const p = P.mesPartages.liste.find((x) => x.sorte === "salon")!;
+    expect(p.nom).toBe("Équipe");
+    expect(p.retour).toEqual(RETOUR2);
+  });
+
+  it("geste : la cérémonie part dans le même tour (aucune requête ni attente avant) ; annulée : rien d'ouvert, un nouveau geste la relance", async () => {
+    await monter();
+    ceremonie.mockImplementationOnce(async () => {
+      throw new Error("annule");
+    });
+    const r = C.confirmationAvantSalon();
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    expect(await r).toBe("annule");
+    expect(C.confirmation.statut).toBe("fermee");
+    expect(C.confirmationAvantSalonRequise()).toBe(true);
+    // Rechargée pour le nouvel essai (par le même bouton).
+    await vi.waitFor(() => expect(C.confirmation.prete).toBe(true));
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    expect(ceremonie).toHaveBeenCalledTimes(2);
+    // Liste ouverte : plus rien à confirmer, aucune cérémonie de plus.
+    expect(C.confirmationAvantSalonRequise()).toBe(false);
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    expect(ceremonie).toHaveBeenCalledTimes(2);
+  });
+
+  it("rien à demander : session du compte pas ouverte, appareil sans compte, ou « Continuer sans confirmer » (jusqu'au salon suivant)", async () => {
+    await monter();
+    compteOuvert = false;
+    expect(C.confirmationAvantSalonRequise()).toBe(false);
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    compteOuvert = true;
+    C.declinerConfirmation();
+    expect(C.confirmationAvantSalonRequise()).toBe(false);
+    expect(await C.confirmationAvantSalon()).toBe("ok");
+    C.oublierDeclin();
+    expect(C.confirmationAvantSalonRequise()).toBe(true);
+    await P.passerSansCompte();
+    expect(C.confirmationAvantSalonRequise()).toBe(false);
+    expect(ceremonie).not.toHaveBeenCalled();
+  });
+
+  it("cérémonie en préparation : bouton inactif un instant ; prête ou en erreur de chargement : actif", async () => {
+    await monter();
+    expect(C.confirmationEnPreparation()).toBe(false);
+    C.confirmation.prete = false;
+    expect(C.confirmationEnPreparation()).toBe(true);
+    C.confirmation.erreur = "reseau";
+    expect(C.confirmationEnPreparation()).toBe(false);
   });
 });

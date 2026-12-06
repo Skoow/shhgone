@@ -58,8 +58,19 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
   const champNom = page.getByLabel(/^Nom du salon/).and(page.locator("input"));
   if (await champNom.count()) await champNom.fill(nomSalon);
+  const requetes: string[] = [];
+  page.on("request", (q) => {
+    if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
+  });
+  // Liste fermée juste après l'inscription : « Créer le salon » demande d'abord la passkey
+  // (décision du propriétaire du 6 décembre, campagne d'essais, option a) ; la cérémonie est
+  // chargée avant le geste, et la première requête après le geste est reauth/finish.
+  await expect(bouton(page, "Créer le salon")).toBeEnabled({ timeout: 30_000 });
+  requetes.length = 0;
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  expect(requetes[0]).toContain("/api/account/reauth/finish");
+  expect(requetes[0]).toContain('"but":"salons"');
 
   // --- Paramètres : plus de « Code d'accès » --------------------------------------------------
   await aller(page, "/account");
@@ -72,13 +83,15 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   await expect(titre(page, "Partages")).toBeVisible();
   await expect(page.locator("[data-rooms-confirm], [data-lock-screen]")).toHaveCount(0);
 
-  // --- Salons, dans la page de l'inscription : la liste n'a pas encore été confirmée ici ---------
-  const requetes: string[] = [];
-  page.on("request", (q) => {
-    if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
-  });
+  // --- Salons, dans la page de l'inscription : liste ouverte par « Créer le salon » -------------
   await aller(page, "/rooms");
   const carte = page.locator("[data-rooms-confirm]");
+  await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
+  await expect(carte).toHaveCount(0);
+
+  // --- Nouvelle page : la liste n'a pas encore été confirmée ici ---------------------------------
+  requetes.length = 0;
+  await page.goto(shh.origin + "/rooms");
   await expect(carte).toBeVisible({ timeout: 30_000 });
   await expect(carte.getByRole("heading", { level: 2 })).toHaveText("Confirmez que c'est vous");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);

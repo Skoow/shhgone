@@ -19,6 +19,8 @@
   import TextField from "../../ui/TextField.svelte";
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
+  import AvantSalon from "./AvantSalon.svelte";
+  import { confirmation, confirmationAvantSalon, confirmationEnPreparation, oublierDeclin, type Resultat } from "../../salon/confirmation.svelte";
 
   const refuse = untrack(() => conversation()?.pseudoRefuse === true);
   let pseudo = $state(untrack(() => vue.monPseudo ?? pseudoPropose()));
@@ -46,10 +48,30 @@
   const fige = __COMPTES__ && !refuse && untrack(() => pseudoPropose()) !== "";
   let envoi = false;
 
-  async function go(): Promise<void> {
+  // Liste de « Salons » fermée dans cette page (lien d'invitation ouvert dans une page neuve) : avec
+  // un compte, la passkey est demandée au clic, AVANT toute requête (vérification du pseudo
+  // comprise), pour que le salon soit rangé scellé et survive à un rechargement (décision du
+  // propriétaire du 6 décembre, campagne d'essais, option a ; AvantSalon.svelte). Annulée : la
+  // place n'est pas prise, l'écran le dit.
+  let refus = $state<Resultat | null>(null);
+  // Invité arrivé par un lien : la question se pose pour ce salon (le créateur, lui, vient de
+  // « Salon prêt » et garde son choix de la création).
+  if (!untrack(() => vue.createur)) oublierDeclin();
+  const preparation = $derived(confirmationEnPreparation());
+
+  async function go(sansConfirmer = false): Promise<void> {
     essaye = true;
     errCompte = "";
     if (envoi) return;
+    // Pseudo refusé par les règles locales : dit sous le champ, sans demander la passkey pour rien.
+    if (!fige && "code" in verdict) return champ?.focus();
+    if (!sansConfirmer) {
+      envoi = true;
+      const r = await confirmationAvantSalon();
+      envoi = false;
+      refus = r === "ok" ? null : r;
+      if (r !== "ok") return;
+    } else refus = null;
     if (__COMPTES__ && !fige && !("code" in verdict)) {
       // Invité (ou compte qui garde le salon à part) : unique dans la conversation, et jamais le
       // pseudo d'un autre compte. Le serveur ne sait pas
@@ -111,7 +133,8 @@
       <li><Timer size={16} strokeWidth={1.75} aria-hidden="true" />{t("salon.intro.l2", { heure, duree })}</li>
       <li><Camera size={16} strokeWidth={1.75} aria-hidden="true" />{t("salon.intro.l3")}</li>
     </ul>
-    <div class="actions"><Button onpress={go}>{t("salon.intro.enter")}</Button></div>
+    <AvantSalon sorte="entrer" {refus} oncontinuer={() => void go(true)} />
+    <div class="actions"><Button onpress={() => go()} busy={confirmation.enCours} disabled={preparation}>{t("salon.intro.enter")}</Button></div>
     {#if vue.erreur}<Banner kind="danger">{erreurEntree}</Banner>{/if}
     <!-- Avant l'entrée (place pas encore prise), rien à attendre : la note ne vaut qu'une fois dans le salon. -->
     {#if (void vue.rev, conversation() !== null) && !vue.dansLeGroupe && !vue.createur}<p class="note" role="status">{t("salon.intro.wait")}</p>{/if}

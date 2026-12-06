@@ -1,7 +1,8 @@
 // Confirmation par passkey de la liste de « Salons » (décision du propriétaire du 6 décembre : code
 // d'accès retiré, confirmation par passkey sur Salons ; remplace D42-70, D42-79, D42-88, D42-91,
-// D42-105 ; conception du compte §5.7). Seulement la page « Salons » (/rooms) : « Partages » et
-// « Paramètres » ne demandent rien.
+// D42-105 ; conception du compte §5.7). La page « Salons » (/rooms), « Reprendre ma place » d'un
+// salon rechargé, et les gestes « Créer le salon » et « Entrer dans le salon » quand la liste est
+// fermée (confirmationAvantSalon, plus bas) : « Partages » et « Paramètres » ne demandent rien.
 // - La personne reste connectée. Au chargement d'une page ou d'un onglet, et après INACTIVITE_MS
 //   sans activité (app/activite.ts : sauf envoi ou appel en cours ; onglet caché compris, vérifié
 //   au retour), la liste est FERMÉE : K_L n'est pas en mémoire (storage/cle-liste.ts), retours et
@@ -22,8 +23,8 @@
 //   lecture ; les salons qu'il avait scellés sont refaits depuis le coffre à la première confirmation.
 // - Démo : la passkey simulée (account/navigateur.demo.ts), comme le reste du compte.
 import { cleListeSalonsPrf } from "../engine/index";
-import { confirmationSalonsPrete, confirmerSalons, preparerConfirmationSalons, refaireSalonsDepuisCoffre } from "../account/session.svelte";
-import { ecrireReglage, lireReglage, relireListe, resceller } from "../storage/partages.svelte";
+import { account, confirmationSalonsPrete, confirmerSalons, preparerConfirmationSalons, refaireSalonsDepuisCoffre } from "../account/session.svelte";
+import { ecrireReglage, lireReglage, mesPartages, relireListe, resceller } from "../storage/partages.svelte";
 import { cleListe, poserCle, surOubli } from "../storage/cle-liste";
 import { REGLAGE_ANCIEN_VERROU, REGLAGE_CLE_SALONS, envelopperPrf, lireEtatCle, nouvelEtat, nouvelleCleListe, ouvrirPrf, unb64u, type DerivationPrf, type EtatCle } from "../storage/salons-cle";
 import { INACTIVITE_MS, activiteEnCours } from "../app/activite";
@@ -36,7 +37,8 @@ export type CompteConfirmation = {
   confirmer(sel: Uint8Array): Promise<{ credId: Bytes; prf: Bytes | null }>;
   refaire(): Promise<void>;
 };
-type Deps = { derivation: DerivationPrf; compte: CompteConfirmation; maintenant: () => number };
+/** `ouvert` : session du compte ouverte dans cette page (coffres lus ; la cérémonie peut être chargée). */
+type Deps = { derivation: DerivationPrf; compte: CompteConfirmation; maintenant: () => number; ouvert: () => boolean };
 /** Site sans comptes (__COMPTES__ faux) : aucune liste de salons, rien du compte dans le site. */
 const sansCompte: CompteConfirmation = {
   preparer: async () => {
@@ -52,6 +54,7 @@ const defaut = (): Deps => ({
   derivation: cleListeSalonsPrf,
   compte: __COMPTES__ ? { preparer: preparerConfirmationSalons, prete: confirmationSalonsPrete, confirmer: confirmerSalons, refaire: refaireSalonsDepuisCoffre } : sansCompte,
   maintenant: () => Date.now(),
+  ouvert: () => __COMPTES__ && account.etat === "ouvert",
 });
 let deps: Deps = defaut();
 
@@ -63,6 +66,11 @@ export const confirmation = $state({
   prete: false,
   enCours: false,
   erreur: "" as ErreurConfirmation,
+  /**
+   * « Continuer sans confirmer » choisi pour le salon en cours (confirmationAvantSalon) : la
+   * passkey n'est plus redemandée pour lui (création, puis « Entrer dans le salon » du créateur).
+   */
+  declinee: false,
 });
 let etat: EtatCle | null = null;
 
@@ -72,7 +80,7 @@ export function configurerConfirmation(d: Partial<Deps> | null): void {
   etat = null;
   poserCle(null);
   veille?.();
-  Object.assign(confirmation, { statut: "fermee", prete: false, enCours: false, erreur: "" });
+  Object.assign(confirmation, { statut: "fermee", prete: false, enCours: false, erreur: "", declinee: false });
 }
 
 function refleter(): void {
@@ -181,6 +189,72 @@ export function fermerListe(): void {
   confirmation.prete = false;
   refleter();
   void relireListe();
+}
+
+// --- « Créer le salon », « Entrer dans le salon » avec la liste fermée -------------------------------
+//
+// Décision du propriétaire du 6 décembre (campagne d'essais, « salon créé ou rejoint liste fermée,
+// puis page rechargée tôt », option a). Liste fermée dans cette page (cas ordinaire : lien
+// d'invitation ouvert dans une page neuve, création juste après l'inscription), un salon était
+// gardé sans nom ni retour (rien à sceller sans K_L, partages.ts `corpsScelle`) et ne les
+// retrouvait qu'à l'écriture différée du coffre (2 à 12 min) : une page rechargée avant les
+// perdait. Avec un compte ouvert sur l'appareil, ces deux gestes lancent donc D'ABORD la cérémonie
+// de confirmation de « Salons » (chargée avant le geste ; aucune requête entre le geste et la
+// cérémonie) : la liste s'ouvre et le salon est rangé scellé par K_L, comme liste ouverte (rouvert
+// après un rechargement par l'enveloppe PRF de la passkey). Le coffre garde son écriture différée
+// (§37.11 A-G2). Annulée ou en échec : rien n'est créé ni pris ; la personne réessaie par le même
+// bouton, ou choisit « Continuer sans confirmer » (`declinerConfirmation`), en sachant ce qu'elle perd.
+
+/** La cérémonie doit-elle partir au geste « Créer le salon » ou « Entrer dans le salon » ? (réactif) */
+export function confirmationAvantSalonRequise(): boolean {
+  return deps.ouvert() && mesPartages.mode === "compte" && confirmation.statut === "fermee" && !confirmation.declinee;
+}
+
+/**
+ * Geste « Créer le salon » ou « Entrer dans le salon » : liste fermée avec un compte ouvert, la
+ * cérémonie part TOUT DE SUITE (aucune requête ni attente avant). « ok » : liste ouverte, ou rien à
+ * confirmer ; tout autre résultat : rien ne doit être créé ni pris (l'écran le dit).
+ */
+export async function confirmationAvantSalon(): Promise<Resultat> {
+  refleter();
+  if (!confirmationAvantSalonRequise()) return "ok";
+  const r = await confirmer();
+  // Annulée ou en échec : la cérémonie est rechargée pour un nouvel essai par le même bouton.
+  if (r !== "ok") void preparerConfirmation();
+  return r;
+}
+
+/** Cérémonie pas encore chargée (bouton inactif un instant) ; une erreur de chargement le rend actif. (réactif) */
+export function confirmationEnPreparation(): boolean {
+  return confirmationAvantSalonRequise() && !confirmation.prete && !confirmation.enCours && confirmation.erreur === "";
+}
+
+/** « Continuer sans confirmer » : la passkey n'est plus demandée pour ce salon. */
+export function declinerConfirmation(): void {
+  confirmation.declinee = true;
+}
+/** Autre salon à créer ou à rejoindre : la question se pose de nouveau. */
+export function oublierDeclin(): void {
+  confirmation.declinee = false;
+}
+
+/** Cérémonie rechargée avant ses 4 min 30 de validité (account/session.svelte.ts). */
+export const RECHARGE_MS = 240_000;
+/**
+ * Garde la cérémonie chargée tant qu'un écran en a besoin : tout de suite, puis toutes les 4 min et
+ * au retour sur l'onglet. Rend l'arrêt.
+ */
+export function garderConfirmationPrete(): () => void {
+  void preparerConfirmation();
+  const id = setInterval(() => void preparerConfirmation(), RECHARGE_MS);
+  const retour = () => {
+    if (document.visibilityState === "visible") void preparerConfirmation();
+  };
+  document.addEventListener("visibilitychange", retour);
+  return () => {
+    clearInterval(id);
+    document.removeEventListener("visibilitychange", retour);
+  };
 }
 
 // Déconnexion : la base du compte (état de la clé compris) est effacée ; la mémoire l'oublie aussi.
