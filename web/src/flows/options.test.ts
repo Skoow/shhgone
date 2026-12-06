@@ -104,8 +104,9 @@ describe("createOptions (UI §9.3)", () => {
   it("phrase des options : pluriel et valeurs lues dans les constantes, chiffres jamais écrits en dur", async () => {
     const { setLang, t } = await import("../i18n/i18n.svelte");
     setLang("fr");
+    // Un nombre et son unité ne se séparent pas (espace insécable, règle des dictionnaires).
     expect(t("options.summary", { ttl: "12 h", opens: t("options.opens.count", { n: 1 }) })).toBe(
-      "1 ouverture au plus, pendant 12 h. Effacé du serveur au bout de 12 h, ou plus tôt si vous le supprimez.",
+      "1\u202fouverture au plus, pendant 12\u202fh. Effacé du serveur au bout de 12\u202fh, ou plus tôt si vous le supprimez.",
     );
     expect(t("options.opens.count", { n: 3 })).toBe("3 ouvertures");
     // Campagne d'essais, n° 22 : la connexion est bloquée ; le partage n'est supprimé qu'au-delà du filet.

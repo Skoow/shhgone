@@ -12,6 +12,8 @@ import { assembler, segments, type Demande, type Reponse } from "./scellement";
 
 /** Plus grand fichier : palier 8 000 du serveur (« 500 Mo », spec §39.1). */
 export const PIECE_MAX = 524_222_464;
+/** Place des fichiers d'un salon : 2 Gio (serveur : salon.Budget ; spec salon v3 §39.1, §39.5). */
+export const BUDGET_SALON = 2147483648;
 /** Images et vocaux affichés d'office jusqu'à 16 Mio (spec §39.5). */
 export const AFFICHE_MAX = 16 * 1048576;
 /**

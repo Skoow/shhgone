@@ -35,7 +35,7 @@
   import { accusesAlbum, albumsDe, ALBUM_CASES, rangs, sorteJour } from "./fil";
   import Visionneuse from "./Visionneuse.svelte";
   import { typeAffichage } from "../../salon/affichage";
-  import { AFFICHE_MAX } from "../../salon/pieces";
+  import { AFFICHE_MAX, BUDGET_SALON } from "../../salon/pieces";
   import { reducedMotion } from "../../ui/motion";
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
   import { SvelteSet } from "svelte/reactivity";
@@ -226,8 +226,8 @@
     if (code.startsWith("limite:")) return t("salon.piece.err.limite", { duree: formatDuration(Number(code.slice(7)), lang) });
     // Volume du jour de la connexion (SM-5), place restante du salon (SM-12), serveur plein.
     if (code === "quota") return t("salon.piece.err.quota");
-    if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang) });
-    if (code === "budget") return t("salon.piece.err.budget");
+    if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang), total: formatBytes(BUDGET_SALON, lang) });
+    if (code === "budget") return t("salon.piece.err.budget", { total: formatBytes(BUDGET_SALON, lang) });
     if (code === "full") return t("salon.piece.err.full");
     if (code === "vocal_trop_long" || code === "trop_gros" || code === "chiffrement_echec") return t(`salon.piece.err.${code}`);
     if (code === "plein") return t("salon.room.full");

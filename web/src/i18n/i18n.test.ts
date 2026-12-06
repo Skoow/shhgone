@@ -192,6 +192,7 @@ describe("dictionnaires", () => {
     // Exceptions explicites : clé -> raison. Toute autre clé doit passer.
     const EXCEPTIONS: Record<string, string> = {
       "compose.moved": "phrase d'ordre (« position 2 sur 5 dans … ») : pas une quantité",
+      "capa.jour": "{max} est une taille déjà écrite avec son unité (enGo, insécable) ; « par jour » n'est pas une unité",
     };
     const re = /(\d|\{(?:n|i|u|max)\}) \p{L}/u;
     for (const [lang, d] of [["fr", fr], ["en", en]] as const)
