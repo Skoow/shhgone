@@ -126,7 +126,7 @@
       grid-column: 1 / -1;
       grid-row: auto;
       justify-self: start;
-      min-height: 36px;
+      /* Cible d'appui gardée à 44 px (min-height de .more), même passée sous le texte. */
     }
     .avec-cadran .more {
       grid-column: 2 / -1;

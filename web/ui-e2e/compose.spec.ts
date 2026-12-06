@@ -86,7 +86,9 @@ const longParagraphs = (scope: Locator) =>
 
       // [data-protect] : avertissement exigé à la création (D42-28, « Sans mot de passe, quiconque a
       // le lien peut ouvrir… »), une phrase de sécurité, pas une aide : trois lignes permises au téléphone.
-      .filter((e) => (e as HTMLElement).offsetParent !== null && !e.closest(".sr-only, .cnote, [data-protect]") && e.textContent!.trim() !== "")
+      // .summary : récapitulatif exact de l'échéance des options (« … Effacé du serveur au bout de
+      // 12 h, ou plus tôt si vous le supprimez. », campagne d'essais du 6 décembre, TEXTES-13).
+      .filter((e) => (e as HTMLElement).offsetParent !== null && !e.closest(".sr-only, .cnote, [data-protect], .summary") && e.textContent!.trim() !== "")
       .filter((e) => {
         const lh = parseFloat(getComputedStyle(e).lineHeight) || 20;
         return e.getBoundingClientRect().height > lh * 2 + 4;
@@ -274,10 +276,14 @@ test.describe("fr-FR", () => {
     const cur = page.locator("[data-current-offer]").filter({ visible: true });
     await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Gratuit$/);
     await expect(cur.locator(".lim")).toHaveText("2\u202fGo · 24\u202fh · 10\u202fouvertures");
-    // D42-89, D42-104 : petit cadran de ce qui reste (Go du jour de cette connexion).
+    // D42-89, D42-104 : petit cadran de ce qui reste (Go du jour de cette connexion), 4 Go au plus ;
+    // plus bas quand le serveur le dit (ENVOI-1, campagne d'essais : petit serveur d'essai).
     const m = cur.locator("[data-envoi-cadran=partages] [role=meter]");
-    await expect(m).toHaveAttribute("aria-valuemax", "4");
-    await expect(m).toHaveAttribute("aria-valuetext", /^Go du jour\u202f: encore [\d,]+\u202fGo sur 4\u202fGo\. De nouveau\sà /u);
+    const max = Number(await m.getAttribute("aria-valuemax"));
+    expect(max).toBeGreaterThan(0);
+    expect(max).toBeLessThanOrEqual(4);
+    const maxFr = String(max).replace(".", ",");
+    await expect(m).toHaveAttribute("aria-valuetext", new RegExp(`^Go du jour\u202f: encore [\\d,]+\u202fGo sur ${maxFr}\u202fGo\\. De nouveau\\sà `, "u"));
     await expect(page.locator("[data-offer-strip], [data-locked], [data-paid-space]")).toHaveCount(0);
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
     const want = createHash("sha256").update(readFileSync(f("contrat.pdf"))).digest("hex");
@@ -513,9 +519,9 @@ test.describe("fr-FR", () => {
       // Couleur « danger » du thème de l'appareil (UI §28) : #B8322A en clair, #FF8A80 en sombre.
       const fond = () => page.locator(".top .fill").evaluate((e) => getComputedStyle(e).backgroundColor);
       await page.emulateMedia({ colorScheme: "light" });
-      expect(await fond()).toBe("rgb(184, 50, 42)");
+      await expect.poll(fond).toBe("rgb(184, 50, 42)");
       await page.emulateMedia({ colorScheme: "dark" });
-      expect(await fond()).toBe("rgb(255, 138, 128)");
+      await expect.poll(fond).toBe("rgb(255, 138, 128)"); // après la transition de couleur
       await expect(send(page)).toBeDisabled();
       await expect(page.locator("#send-reason")).toHaveText("Le total dépasse 2 Go. Supprimez des éléments.");
       // Plus de ligne « Avec Plus » en doublon : le bloc des offres de l'en-tête suffit.
