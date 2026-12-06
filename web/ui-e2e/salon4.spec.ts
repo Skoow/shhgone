@@ -321,7 +321,7 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await pageB.setViewportSize({ width: 390, height: 500 });
     await expect.poll(async () => Math.round((await pageB.locator(".saisie").boundingBox())!.y + (await pageB.locator(".saisie").boundingBox())!.height)).toBe(500);
     await expect(saisie(pageB)).toBeInViewport();
-    await expect(pageB.locator(".tete")).toBeInViewport();
+    await expect(pageB.locator("header.tete")).toBeInViewport(); // en-tête du salon (les pièces ont aussi un span.tete)
     await photo(pageB, "clavier-tel");
     await pageB.setViewportSize({ width: 390, height: 844 });
     await saisie(pageB).fill("");
@@ -346,10 +346,10 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await photo(pageB, "parametres-tel");
     await pageB.keyboard.press("Escape");
 
-    // Appels réservés à Plus et Pro (aucun pass sur ces appareils).
+    // Appels : boutons de l'en-tête (gratuits 2 min par salon, toujours par le relais, 6 décembre).
     await expect(page.locator("[data-appels]")).toBeVisible({ timeout: 30_000 });
-    await page.locator(".tete").screenshot({ path: `${CAPTURES}/${PREFIXE}-appels-pc.png` });
-    await pageB.locator(".tete").screenshot({ path: `${CAPTURES}/${PREFIXE}-appels-tel.png` });
+    await page.locator("header.tete").screenshot({ path: `${CAPTURES}/${PREFIXE}-appels-pc.png` });
+    await pageB.locator("header.tete").screenshot({ path: `${CAPTURES}/${PREFIXE}-appels-tel.png` });
   } finally {
     await ctxB.close();
     await ctxC.close();
