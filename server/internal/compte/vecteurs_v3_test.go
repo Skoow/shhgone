@@ -191,7 +191,10 @@ func TestVecteursV3Pseudo(t *testing.T) {
 		}
 		n++
 		_, err := c.EmpreintePseudo(unhex(t, p.PCanonHex))
-		if p.Reserve != errors.Is(err, ErrPseudoReserve) || (!p.Reserve && err != nil) {
+		// Refusé si réservé (liste commune) ou interdit par le serveur seul (COMPTE-11,
+		// interditsServeurVecteurs, vérifiée par TestPseudoVecteurs).
+		refuse := p.Reserve || interditsServeurVecteurs[p.Label]
+		if refuse != errors.Is(err, ErrPseudoReserve) || (!refuse && err != nil) {
 			t.Errorf("%s : %v", p.Label, err)
 		}
 	}

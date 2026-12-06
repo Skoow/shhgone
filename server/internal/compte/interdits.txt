@@ -29,7 +29,6 @@ exact root
 exact owner
 exact fondateur
 exact founder
-exact offlclal
 exact help
 exact lnfo
 exact noreply  no-reply, no reply

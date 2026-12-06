@@ -34,9 +34,35 @@ func TestPseudoReserve(t *testing.T) {
 	}
 }
 
+// interditsServeurVecteurs : vecteurs pseudo de compte-v3.json non réservés pour le moteur (liste
+// commune reserves.txt) mais interdits par le serveur seul (interdits.txt) : « Admin2 » a un rôle
+// à la fin (« bord adrnln », COMPTE-11, campagne d'essais du 6 décembre : « admin1 » refusé).
+var interditsServeurVecteurs = map[string]bool{"non_reserve_suffixe": true}
+
+// verifierInterditsServeurVecteurs : chaque exception est bien un vecteur non réservé pour le
+// moteur, hors de reserves.txt, et refusé par interdits.txt (sinon l'exception est périmée).
+func verifierInterditsServeurVecteurs(t *testing.T) {
+	t.Helper()
+	vus := 0
+	for _, p := range lireVecteursV3(t).Pseudo {
+		if !interditsServeurVecteurs[p.Label] {
+			continue
+		}
+		vus++
+		pc := string(unhex(t, p.PCanonHex))
+		if p.Reserve || p.Error != "" || slices.Contains(reserves, pc) || !interdit(pc) {
+			t.Errorf("%s : exception périmée (réservé %v, erreur %q, interdit %v)", p.Label, p.Reserve, p.Error, interdit(pc))
+		}
+	}
+	if vus != len(interditsServeurVecteurs) {
+		t.Errorf("exceptions trouvées dans les vecteurs : %d sur %d", vus, len(interditsServeurVecteurs))
+	}
+}
+
 // Les p_canon des vecteurs pseudo sont acceptés (ou refusés comme réservés), et l'empreinte
 // vaut HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0 ‖ p_canon) ; même entrée, même empreinte.
 func TestPseudoVecteurs(t *testing.T) {
+	verifierInterditsServeurVecteurs(t)
 	v := lireVecteursV3(t)
 	c := clesTest(3)
 	n, plusLong := 0, 0
@@ -48,7 +74,7 @@ func TestPseudoVecteurs(t *testing.T) {
 		pc := unhex(t, p.PCanonHex)
 		plusLong = max(plusLong, len(pc))
 		e, err := c.EmpreintePseudo(pc)
-		if p.Reserve {
+		if p.Reserve || interditsServeurVecteurs[p.Label] {
 			if !errors.Is(err, ErrPseudoReserve) {
 				t.Errorf("%s : réservé accepté (%v)", p.Label, err)
 			}
@@ -93,8 +119,10 @@ func TestEmpreintePseudoRefus(t *testing.T) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
-	// Forme canonique : 2 à 48 octets, a-z sans i ni m, 2-9.
-	for _, ok := range []string{"ab", strings.Repeat("rn", 24), "lea", "adrnlnx", "z29"} {
+	// Forme canonique : 2 à 48 octets, a-z sans i ni m, 2-9. (« adrnlnx » n'est plus ici : un rôle au
+	// début du pseudo est refusé depuis COMPTE-11, campagne d'essais du 6 décembre ; « badrnlnton »
+	// garde le rôle au milieu.)
+	for _, ok := range []string{"ab", strings.Repeat("rn", 24), "lea", "badrnlnton", "z29"} {
 		if _, err := c.EmpreintePseudo([]byte(ok)); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
 		}

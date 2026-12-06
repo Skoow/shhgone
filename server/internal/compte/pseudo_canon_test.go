@@ -12,8 +12,13 @@ import (
 
 // Audit R2 (5 décembre) : CanonPseudo (Go) donne exactement pseudo_canon du moteur Rust pour tout
 // pseudo que le serveur accepte, prouvé par TOUS les vecteurs pseudo communs : compte-v3.json
-// (pseudo, constants.reserves) et salon-v3.json (pseudo, même règle du moteur). Une entrée que le
-// moteur refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme).
+// (pseudo, constants.reserves) et salon-v3.json (pseudo du salon). Une entrée que le moteur
+// refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme).
+// Depuis la décision du propriétaire du 6 décembre (campagne d'essais, n° 27), un pseudo de SALON
+// peut porter des accents (pseudo_salon_valide : « Léa », « Chloé ») ; celui du COMPTE reste
+// A-Z, a-z, 0-9, « - » et « _ » (D42-47). Un vecteur du salon accentué est donc refusé comme
+// pseudo de compte, et sa clé d'unicité (pseudo_salon_canon : sans les accents) a la forme
+// canonique ASCII ; un vecteur du salon sans accent suit exactement la règle du compte.
 func TestCanonPseudoVecteurs(t *testing.T) {
 	lire := func(nom string, v any) {
 		b, err := os.ReadFile("../../../engine/vectors/" + nom)
@@ -32,7 +37,7 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 		return b
 	}
 	// verifier : affiche (sortie de pseudo_valide), canon attendu (pseudo_canon) ; entree : saisie.
-	acceptes, refuses := 0, 0
+	acceptes, refuses, salonSeul := 0, 0, 0
 	verifier := func(src, label string, entree, affiche, canon []byte) {
 		t.Helper()
 		got, ok := CanonPseudo(affiche)
@@ -149,11 +154,28 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 		if p.OutHex == nil || p.KeyHex == nil {
 			t.Fatalf("salon-v3 %s : vecteur sans résultat", p.Label)
 		}
-		verifier("salon-v3", p.Label, entree, dehex(*p.OutHex), dehex(*p.KeyHex))
+		affiche, cle := dehex(*p.OutHex), dehex(*p.KeyHex)
+		if !utf8Ascii(affiche) {
+			// Accents permis dans le salon seulement (n° 27) : refusé comme pseudo de compte.
+			if PseudoExactForme(entree) || PseudoExactForme(affiche) {
+				t.Errorf("salon-v3 %s : pseudo accentué %q accepté comme pseudo de compte", p.Label, affiche)
+			}
+			if _, ok := CanonPseudo(affiche); ok {
+				t.Errorf("salon-v3 %s : canon de compte d'un pseudo accentué", p.Label)
+			}
+			if !FormeCanonique(cle) {
+				t.Errorf("salon-v3 %s : clé du salon %q hors de la forme canonique", p.Label, cle)
+			}
+			salonSeul++
+			continue
+		}
+		verifier("salon-v3", p.Label, entree, affiche, cle)
 	}
-	// Tous les vecteurs ont été rejoués (77 de compte-v3, 53 de salon-v3, les réservés).
-	if acceptes < 40 || refuses < 70 || acceptes+refuses+inaccessibles != len(compte.Pseudo)+len(salon.Pseudo)+len(compte.Constants.Reserves) {
-		t.Fatalf("vecteurs rejoués : %d acceptés, %d refusés", acceptes, refuses)
+	// Tous les vecteurs ont été rejoués (compte-v3, salon-v3, les réservés), dont au moins un
+	// pseudo accentué du salon.
+	if acceptes < 40 || refuses < 70 || salonSeul < 1 ||
+		acceptes+refuses+inaccessibles+salonSeul != len(compte.Pseudo)+len(salon.Pseudo)+len(compte.Constants.Reserves) {
+		t.Fatalf("vecteurs rejoués : %d acceptés, %d refusés, %d du salon seulement", acceptes, refuses, salonSeul)
 	}
 }
 
@@ -184,4 +206,14 @@ func TestCanonPseudo(t *testing.T) {
 			t.Errorf("CanonCorrespond(%q, %q) accepté", c[0], c[1])
 		}
 	}
+}
+
+// utf8Ascii : b n'a que des octets ASCII.
+func utf8Ascii(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
