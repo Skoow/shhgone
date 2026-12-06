@@ -451,6 +451,10 @@ func TestAppelLimite(t *testing.T) {
 	if r := e.appelPaye(autre, j[0]); r.code != 200 {
 		t.Fatalf("autre membre : %d %q", r.code, r.body)
 	}
+	// Minute suivante : toutes ces requêtes viennent de la même adresse, et la limite générale de
+	// l'API (limits.RequestsPerMin par minute) serait atteinte avant celle des appels, que l'on
+	// veut éprouver ici (les sondes d'APPELS-12 ont ajouté 20 requêtes à ce test).
+	e.clk.Add(time.Minute)
 	for i := 0; i < limits.AppelsParHeure+5; i++ {
 		if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`); r.code != 200 {
 			t.Fatalf("siège payant, demande %d : %d %q", i, r.code, r.body)

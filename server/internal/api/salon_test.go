@@ -207,7 +207,7 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 	os.Remove(e.svc.FrozenFile)
 	for _, bad := range []func(map[string]any){
 		func(b map[string]any) { b["ttl_hours"] = 2 },
-		func(b map[string]any) { b["max_members"] = 11 },
+		func(b map[string]any) { b["max_members"] = salon.SalonPlacesMax + 1 }, // 21 (D42-102)
 		func(b map[string]any) { b["max_members"] = 1 },
 		func(b map[string]any) { b["kdf_ops"] = 2 },
 		func(b map[string]any) { b["kdf_mem"] = 33554432 },
