@@ -161,13 +161,46 @@ const ModerationsSchema = `CREATE TABLE IF NOT EXISTS moderations(
 
 // FinsSchema : cause de la suppression d'un partage, lisible par son seul expéditeur (lien de
 // gestion), décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 ;
-// share/fins.go) : empreinte de V_gestion, code de la cause et jour de fin (minuit UTC qui suit
-// l'échéance du partage). Rien d'autre : ni adresse, ni contenu, ni heure à la seconde. Table
-// neuve, créée vide ; un binaire plus ancien l'ignore (pas de changement de SchemaVersion).
-const FinsSchema = `CREATE TABLE IF NOT EXISTS fins_partages(
+// share/fins.go) : empreinte de V_gestion, code de la cause et instant de fin, l'échéance prévue
+// du partage en secondes Unix (réponses finales du 6 décembre, n° 3 : effacée à cette heure-là ;
+// avant, minuit UTC qui suivait). Rien d'autre : ni adresse, ni contenu, ni heure de la
+// suppression. Schéma 9 : contrainte « fin % 86400 = 0 » retirée (migrerFins).
+const FinsSchema = `CREATE TABLE IF NOT EXISTS fins_partages` + finsColonnes
+
+const finsColonnes = `(
   empreinte BLOB PRIMARY KEY CHECK(typeof(empreinte)='blob' AND length(empreinte)=32),
   cause INTEGER NOT NULL CHECK(cause BETWEEN 1 AND 9),
-  fin INTEGER NOT NULL CHECK(fin > 0 AND fin % 86400 = 0)) WITHOUT ROWID`
+  fin INTEGER NOT NULL CHECK(fin > 0)) WITHOUT ROWID`
+
+// migrerFins : schéma 8 → 9, table fins_partages reconstruite sans la contrainte du jour
+// (« fin % 86400 = 0 ») qui refuserait l'heure exacte de l'échéance. Les lignes gardées le sont
+// telles quelles : leur minuit UTC est au plus 24 h après l'échéance, qu'on ne connaît plus ; le
+// balayage les efface à ce minuit, comme promis avant. Sans effet sur une table déjà au schéma 9.
+func migrerFins(db *sql.DB) error {
+	var def string
+	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='fins_partages'`).Scan(&def); err != nil {
+		return err
+	}
+	if !strings.Contains(def, "86400") {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{
+		`CREATE TABLE fins_partages_9` + finsColonnes,
+		`INSERT INTO fins_partages_9(empreinte, cause, fin) SELECT empreinte, cause, fin FROM fins_partages`,
+		`DROP TABLE fins_partages`,
+		`ALTER TABLE fins_partages_9 RENAME TO fins_partages`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
 
 // Les PRAGMA passent par le DSN pour s'appliquer à chaque connexion. synchronous(FULL) :
 // valeur par défaut, écrite pour qu'un changement du pilote ne l'abaisse pas en silence
@@ -208,7 +241,10 @@ const busyTimeoutMs = "5000"
 // reconstruite, salons, places, échéances et pièces gardés tels quels : migrerPlaces) ; les
 // lignes de salons_reprise passent à la tête de version 4 (attendus sur 32 bits), qu'un binaire
 // du schéma 7 ne saurait pas lire : il refuse la base (même retour arrière que pour 7).
-const SchemaVersion = 8
+// 9 : fins_partages reconstruite sans la contrainte du jour (instant exact de l'échéance, réponses
+// finales du 6 décembre, n° 3 ; causes gardées : migrerFins). Un binaire du schéma 8 la lirait
+// sans erreur, mais la règle « une migration, une version » est suivie (même retour arrière).
+const SchemaVersion = 9
 
 var (
 	// ErrNewerSchema : message fixe, sans chemin.
@@ -359,6 +395,10 @@ func Open(path string) (*sql.DB, error) {
 	if _, err := db.Exec(FinsSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création de la table des fins de partage : %w", err)
+	}
+	if err := migrerFins(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migration du schéma (fins_partages) : %w", err)
 	}
 	if version < SchemaVersion {
 		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, SchemaVersion)); err != nil {

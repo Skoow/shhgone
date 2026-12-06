@@ -386,8 +386,8 @@ func TestSchemaVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := pragma(t, db, "user_version"); v != "7" {
-		t.Fatalf("user_version = %s, attendu 7 (pièces de salon reprises, D42-32)", v)
+	if v := pragma(t, db, "user_version"); v != "9" {
+		t.Fatalf("user_version = %s, attendu 9 (fins_partages à l'instant exact, 6 décembre)", v)
 	}
 	if _, err := db.Exec(`PRAGMA user_version=0`); err != nil { // base d'avant la version
 		t.Fatal(err)
@@ -1000,4 +1000,60 @@ func TestMigreV7VersV8(t *testing.T) {
 		t.Fatal(err)
 	}
 	db2.Close()
+}
+
+// Schéma 8 → 9 (réponses finales du 6 décembre, n° 3) : fins_partages reconstruite sans la
+// contrainte du jour, lignes gardées telles quelles ; l'instant exact d'une échéance est ensuite
+// accepté ; une seconde ouverture ne refait rien.
+func TestMigrationFinsInstantExact(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shares.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emp := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	for _, q := range []string{
+		`DROP TABLE fins_partages`,
+		`CREATE TABLE fins_partages(
+  empreinte BLOB PRIMARY KEY CHECK(typeof(empreinte)='blob' AND length(empreinte)=32),
+  cause INTEGER NOT NULL CHECK(cause BETWEEN 1 AND 9),
+  fin INTEGER NOT NULL CHECK(fin > 0 AND fin % 86400 = 0)) WITHOUT ROWID`,
+		`PRAGMA user_version=8`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO fins_partages VALUES(?, 2, ?)`, emp(1), int64(20_000*86400)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO fins_partages VALUES(?, 2, ?)`, emp(2), int64(20_000*86400+900)); err == nil {
+		t.Fatal("ancienne contrainte du jour absente avant la migration")
+	}
+	db.Close()
+	for i := 0; i < 2; i++ {
+		if db, err = Open(path); err != nil {
+			t.Fatal(err)
+		}
+		var def string
+		if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='fins_partages'`).Scan(&def); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(def, "86400") {
+			t.Fatal("contrainte du jour encore là :", def)
+		}
+		if v := pragma(t, db, "user_version"); v != strconv.Itoa(SchemaVersion) {
+			t.Fatal("version :", v)
+		}
+		var fin int64
+		if err := db.QueryRow(`SELECT fin FROM fins_partages WHERE empreinte=?`, emp(1)).Scan(&fin); err != nil || fin != 20_000*86400 {
+			t.Fatal("ligne gardée :", fin, err)
+		}
+		if i == 0 {
+			if _, err := db.Exec(`INSERT INTO fins_partages VALUES(?, 4, ?)`, emp(2), int64(20_000*86400+900)); err != nil {
+				t.Fatal("instant exact refusé :", err)
+			}
+		}
+		db.Close()
+	}
 }

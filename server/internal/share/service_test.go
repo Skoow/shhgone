@@ -425,8 +425,9 @@ func TestFiftyWrongPasswordsDelete(t *testing.T) {
 		t.Fatal("cause lisible sans le lien de gestion")
 	}
 	var n int
-	if err := s.DB.QueryRow(`SELECT count(*) FROM fins_partages WHERE fin % 86400 = 0`).Scan(&n); err != nil || n != 1 {
-		t.Fatal("une seule ligne, jour arrondi :", n, err)
+	// Une seule ligne, effacée à l'échéance du partage (réponses finales du 6 décembre, n° 3).
+	if err := s.DB.QueryRow(`SELECT count(*) FROM fins_partages WHERE fin > ?`, s.Now().Unix()).Scan(&n); err != nil || n != 1 {
+		t.Fatal("une seule ligne, échéance à venir :", n, err)
 	}
 }
 

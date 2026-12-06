@@ -8,10 +8,11 @@ import (
 )
 
 // Causes de fin (décisions du propriétaire du 6 décembre 2026, campagne d'essais, n° 22 et
-// réponse finale) : pour chacune des quatre causes, le serveur ne garde que l'empreinte de
-// V_gestion, le code de la cause et le jour de fin (minuit UTC qui suit l'échéance prévue du
-// partage) ; la cause reste lisible par le lien de gestion jusque-là, puis elle est effacée
-// par le balayage (Sweep → PurgerFins).
+// réponses finales, n° 3) : pour chacune des quatre causes, le serveur ne garde que l'empreinte
+// de V_gestion, le code de la cause et l'instant de fin, l'échéance prévue du partage à la
+// seconde (plus le minuit UTC qui suivait) ; la cause reste lisible par le lien de gestion
+// jusqu'à cette seconde exclue, n'est plus rendue dès cette seconde même avant le balayage, et
+// le balayage suivant (Sweep → PurgerFins, toutes les 60 s en service) efface la ligne.
 func TestFinsGardeesJusquALEcheancePuisEffacees(t *testing.T) {
 	for _, tc := range []struct {
 		nom   string
@@ -62,7 +63,7 @@ func TestFinsGardeesJusquALEcheancePuisEffacees(t *testing.T) {
 				t.Fatal("cause :", got)
 			}
 
-			// Rien d'autre que l'empreinte, la cause et le jour.
+			// Rien d'autre que l'empreinte, la cause et l'instant de fin.
 			var cols []string
 			rows, err := s.DB.Query(`SELECT name FROM pragma_table_info('fins_partages') ORDER BY cid`)
 			if err != nil {
@@ -79,20 +80,20 @@ func TestFinsGardeesJusquALEcheancePuisEffacees(t *testing.T) {
 			}
 			var emp []byte
 			var cause int
-			var jour int64
-			if err := s.DB.QueryRow(`SELECT empreinte, cause, fin FROM fins_partages`).Scan(&emp, &cause, &jour); err != nil {
+			var fin int64
+			if err := s.DB.QueryRow(`SELECT empreinte, cause, fin FROM fins_partages`).Scan(&emp, &cause, &fin); err != nil {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(emp, EmpreinteFin(manageV)) || bytes.Equal(emp, manageV) || cause != tc.cause {
 				t.Fatal("ligne gardée :", cause)
 			}
-			if want := (exp/86400 + 1) * 86400; jour != want {
-				t.Fatal("jour de fin :", jour, "attendu", want)
+			if fin != exp {
+				t.Fatal("instant de fin :", fin, "attendu l'échéance du partage", exp)
 			}
 
-			// Juste avant le jour de fin : encore lisible et gardée.
+			// Une seconde avant l'échéance : encore lisible et gardée.
 			c.mu.Lock()
-			c.t = time.Unix(jour-1, 0).UTC()
+			c.t = time.Unix(fin-1, 0).UTC()
 			c.mu.Unlock()
 			if _, err := s.Sweep(); err != nil {
 				t.Fatal(err)
@@ -100,9 +101,9 @@ func TestFinsGardeesJusquALEcheancePuisEffacees(t *testing.T) {
 			if s.CauseFin(k.gestion) != tc.cause {
 				t.Fatal("cause effacée avant l'échéance")
 			}
-			// Au jour de fin : plus lisible, et le balayage efface la ligne.
+			// À l'échéance même : plus lisible avant tout balayage, puis le balayage efface la ligne.
 			c.mu.Lock()
-			c.t = time.Unix(jour, 0).UTC()
+			c.t = time.Unix(fin, 0).UTC()
 			c.mu.Unlock()
 			if s.CauseFin(k.gestion) != 0 {
 				t.Fatal("cause encore lisible après l'échéance")

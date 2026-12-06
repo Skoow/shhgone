@@ -134,12 +134,15 @@ describe("textes publics et compte par passkey", () => {
       expect(f).toMatch(/Partage supprimé avant son échéance \(trop de mots de passe faux, son destinataire, des signalements ou son expéditeur\)/u);
       expect(f).toMatch(/une empreinte à sens unique de son code de gestion et la cause de la suppression, rien d'autre/u);
       expect(f).toMatch(/pourquoi son partage a disparu/u);
-      expect(f).toMatch(/effacées à l'échéance que le partage devait avoir/u);
+      // À l'heure exacte de l'échéance (réponses finales du 6 décembre, n° 3), plus « le lendemain ».
+      expect(f).toMatch(/Elles sont effacées à l'échéance prévue du partage, à l'heure où il devait expirer\./u);
+      expect(f).not.toMatch(/au plus tard le lendemain/u);
       const e = texte("confidentialite", "en", comptes);
       expect(e).toMatch(/A share deleted before its expiry \(too many wrong passwords, its recipient, reports or its sender\)/u);
       expect(e).toMatch(/a one-way hash of its management code and the cause of the deletion, nothing else/u);
       expect(e).toMatch(/why their share disappeared/u);
-      expect(e).toMatch(/erased at the expiry the share was due to have/u);
+      expect(e).toMatch(/They are erased at the share's planned expiry, at the time it was due to expire\./u);
+      expect(e).not.toMatch(/at the latest the next day/u);
     }
   });
 
