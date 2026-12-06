@@ -2239,15 +2239,13 @@ fn etat_garde_refus() {
 }
 
 /// Les morceaux d'un Commit en cours de recollage suivent l'état gardé : le dernier morceau,
-/// reçu après le retour, complète le Commit.
+/// reçu après le retour, complète le Commit. Commit de renouvellement (chemin de mise à jour,
+/// clés post-quantiques) : déjà 2 trames dans un groupe de 3. Un Commit d'ajout seul n'a pas de
+/// chemin et tient dans une trame, même à 10 membres : il ne convient pas ici.
 #[test]
 fn etat_garde_avec_morceaux_en_cours() {
     let mut r = groupe(3);
-    r.annoncer(3, nonce(3, 0));
-    let mut n = r.nouveau(3, nonce(3, 0));
-    let kp = n.key_package(&cles()).unwrap();
-    r.publier(3, &kp);
-    let commit = r.salon(0).ajouter(&cles(), &mls(&kp)).unwrap();
+    let commit = r.salon(0).renouveler(&cles()).unwrap();
     assert!(commit.len() >= 2, "Commit découpé");
     // Le membre 2 reçoit tous les morceaux sauf le dernier, garde son état, puis revient.
     r.seq += 1;
@@ -2261,10 +2259,19 @@ fn etat_garde_avec_morceaux_en_cours() {
     }
     let etat = r.salon(2).exporter().unwrap();
     let mut x = Salon::importer(&etat, &cles()).unwrap();
-    assert!(matches!(
+    let epoque = x.epoque();
+    assert!(x.renouvellement_requis());
+    assert_eq!(
         x.recevoir_trame(&cles(), &commit[dernier], base + dernier as u64, 0),
-        Ok(Evenement::Membres { .. })
-    ));
+        Ok(Evenement::Membres {
+            ajoutes: vec![],
+            retires: vec![],
+            createur_revenu: false,
+        })
+    );
+    // Commit d'un autre membre : époque suivante, garde levée.
+    assert_eq!(x.epoque(), epoque.map(|e| e + 1));
+    assert!(!x.renouvellement_requis());
 }
 
 // --- Carnet des profils (SALON-ACCES-5, proposition A) ---
