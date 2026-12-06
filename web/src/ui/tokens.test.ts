@@ -483,8 +483,8 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     "smile",
     // Menu d'un message du salon.
     "ellipsis-vertical", "reply",
-    // Salons : admin (D42-69), Face ID du verrou (D42-70).
-    "crown", "scan-face",
+    // Salons : admin (D42-69).
+    "crown",
     // Menu « ⋮ » du salon : notifications (5 décembre).
     "bell", "bell-off",
     // Thème clair ou sombre (5 décembre).

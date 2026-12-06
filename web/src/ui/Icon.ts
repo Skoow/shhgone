@@ -78,7 +78,6 @@ export { default as Smile } from "./icons/Smile.svelte";
 export { default as EllipsisVertical } from "./icons/EllipsisVertical.svelte";
 export { default as Reply } from "./icons/Reply.svelte";
 export { default as Crown } from "./icons/Crown.svelte";
-export { default as ScanFace } from "./icons/ScanFace.svelte";
 export { default as Bell } from "./icons/Bell.svelte";
 export { default as BellOff } from "./icons/BellOff.svelte";
 export { default as Sun } from "./icons/Sun.svelte";
