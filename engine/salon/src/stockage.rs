@@ -4,7 +4,9 @@
 //! Dérivé de `openmls_memory_storage` 0.6.0 (MIT, Copyright (c) 2020 OpenMLS Authors, texte dans
 //! `LICENSE-openmls-memory-storage`) : mêmes étiquettes de clés, mais les valeurs sont en
 //! postcard (préfixées par leur longueur, donc lues sans agrandissement de tampon) au lieu de
-//! JSON. Toute valeur rangée est un `Valeur` (octets effacés par `zeroize` quand ils sont
+//! JSON (sauf la configuration de jonction du groupe, `MlsGroupJoinConfig` : réglages non
+//! secrets, en JSON car OpenMLS la relit par `#[serde(untagged)]`, que postcard ne sait pas
+//! lire). Toute valeur rangée est un `Valeur` (octets effacés par `zeroize` quand ils sont
 //! détruits) et les tampons d'écriture sont à taille exacte,
 //! les `unwrap` deviennent des erreurs typées, et `clear_proposal_queue` retire bien les
 //! propositions (la version d'origine cherchait leurs clés sans l'étiquette et ne les retirait
@@ -918,7 +920,13 @@ impl StorageProvider<CURRENT_VERSION> for Stockage {
         &self,
         group_id: &GroupId,
     ) -> Result<Option<MlsGroupJoinConfig>, Self::Error> {
-        self.read(JOIN_CONFIG_LABEL, &cle_json(group_id)?)
+        // JSON, pas postcard : voir `write_mls_join_config`.
+        let valeurs = self.valeurs_lecture()?;
+        let cle = build_key_from_vec::<CURRENT_VERSION>(JOIN_CONFIG_LABEL, cle_json(group_id)?);
+        match valeurs.get(&cle) {
+            Some(v) => Ok(Some(serde_json::from_slice(v)?)),
+            None => Ok(None),
+        }
     }
 
     fn write_mls_join_config<
@@ -929,8 +937,13 @@ impl StorageProvider<CURRENT_VERSION> for Stockage {
         group_id: &GroupId,
         config: &MlsGroupJoinConfig,
     ) -> Result<(), Self::Error> {
+        // Seule valeur en JSON : OpenMLS relit sa politique d'effacement des époques passées
+        // (`PastEpochDeletionPolicy`) par `#[serde(untagged)]`, ce qui demande un format
+        // auto-descriptif ; en postcard, `MlsGroup::load` échouait toujours (`WontImplement`)
+        // et l'état gardé sur l'appareil ne se rechargeait jamais. Réglages du groupe, rien de
+        // secret (format filaire, bourrage, nombre d'époques gardées).
         let key = cle_json(group_id)?;
-        let value = serialiser(config)?;
+        let value = serde_json::to_vec(config)?;
 
         self.ecrire(JOIN_CONFIG_LABEL, &key, value)
     }
@@ -1196,5 +1209,29 @@ mod tests {
         drop(stocke);
         s.delete_encryption_key_pair(&cle).unwrap();
         assert!(s.encryption_key_pair::<Paire, _>(&cle).unwrap().is_none());
+    }
+
+    /// La configuration de jonction d'OpenMLS (`MlsGroupJoinConfig`) se relit : sa politique
+    /// d'effacement des époques passées (`PastEpochDeletionPolicy`) se désérialise par
+    /// `#[serde(untagged)]`, donc demande un format auto-descriptif (postcard rend
+    /// `WontImplement`). Sans relecture, `MlsGroup::load` échoue et un état gardé sur
+    /// l'appareil ne se recharge jamais.
+    #[test]
+    fn config_jonction_aller_retour() {
+        use openmls::prelude::{GroupId, MlsGroupJoinConfig};
+        let s = Stockage::default();
+        let id = GroupId::from_slice(&[7u8; 49]);
+        for config in [
+            MlsGroupJoinConfig::builder().max_past_epochs(1).build(),
+            MlsGroupJoinConfig::default(),
+        ] {
+            s.write_mls_join_config(&id, &config).unwrap();
+            let relue: MlsGroupJoinConfig = s.mls_group_join_config(&id).unwrap().unwrap();
+            assert_eq!(relue, config);
+            // Même chose après un export puis un import du stockage entier.
+            let s2 = Stockage::importer(&s.exporter().unwrap()).unwrap();
+            let relue: MlsGroupJoinConfig = s2.mls_group_join_config(&id).unwrap().unwrap();
+            assert_eq!(relue, config);
+        }
     }
 }
