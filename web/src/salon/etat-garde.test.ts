@@ -87,6 +87,8 @@ function depuis(ws: FauxWS): bigint {
 type Faux = {
   importes: Uint8Array[];
   crees: number[];
+  /** Arguments de chaque `Salon.creer` : groupe fondé ou non, nom mis dans le groupe. */
+  fondations: { fonder: boolean; nom: string | undefined }[];
   recues: number[];
   renouvellements: number;
   /** Réponse du moteur à chaque trame reçue (par défaut : un message lisible). */
@@ -96,9 +98,9 @@ type Faux = {
 
 /** Faux moteur : `importer` rend un membre du groupe (époque 3) à renouveler ; `creer`, un arrivant. */
 function moteur(): { eng: SalonEngine; f: Faux } {
-  const f: Faux = { importes: [], crees: [], recues: [], renouvellements: 0, reponse: () => ({ type: "ignore" }), importerLeve: false };
-  const salon = (dansLeGroupe: boolean) => {
-    let renouveler = dansLeGroupe;
+  const f: Faux = { importes: [], crees: [], fondations: [], recues: [], renouvellements: 0, reponse: () => ({ type: "ignore" }), importerLeve: false };
+  const salon = (dansLeGroupe: boolean, aRenouveler = dansLeGroupe, nomDuGroupe?: string) => {
+    let renouveler = aRenouveler;
     let epoque = dansLeGroupe ? 3 : undefined;
     return {
       annoncer() {},
@@ -108,7 +110,7 @@ function moteur(): { eng: SalonEngine; f: Faux } {
       aRetirer: () => [],
       membres: () => (epoque !== undefined ? [0, 1] : []),
       epoque: () => epoque,
-      nom: () => undefined,
+      nom: () => nomDuGroupe,
       keyPackage: () => new Uint8Array(TAILLE_TRAME),
       renouvellementRequis: () => renouveler,
       renouveler() {
@@ -140,9 +142,11 @@ function moteur(): { eng: SalonEngine; f: Faux } {
         f.importes.push(etat.slice());
         return salon(true);
       },
-      creer(siege: number) {
+      creer(siege: number, _nonce: Uint8Array, _c: ClesSalon, fonder: boolean, _sGestion?: Uint8Array, nom?: string) {
         f.crees.push(siege);
-        return salon(false);
+        f.fondations.push({ fonder, nom });
+        // Groupe fondé par le créateur : membre tout de suite, nom dans le groupe (D42-69).
+        return fonder ? salon(true, false, nom) : salon(false);
       },
     },
     lireEnTete: () => ({ volatile: false, regle: 0 }),
@@ -176,7 +180,8 @@ function banc(o: { importerLeve?: boolean } = {}) {
     alea: (n) => new Uint8Array(n).fill(7),
   };
   const restaurer = () => ClientSalon.restaurer(deps, { kLien: new Uint8Array(32), cles, jeton: JETON, siege: 1, etat: new Uint8Array([1, 2, 3]), dernierSeq: 40, depart: 2, dernierR: 0, nonce: NONCE1 });
-  return { restaurer, sockets, f: m.f, tout };
+  const reprendre = (o: { sGestion?: Uint8Array; nom?: string }) => ClientSalon.reprendre(deps, { kLien: new Uint8Array(32), cles, jeton: JETON, siege: 0, ...o });
+  return { restaurer, reprendre, sockets, f: m.f, tout };
 }
 
 function accueillir(ws: FauxWS, seq: number, moi: Uint8Array = NONCE1): void {
@@ -269,5 +274,54 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     expect(e.dernierSeq).toBe(40);
     expect(e.nonce).toEqual(NONCE1);
     expect(e.etat).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  // Défaut du 6 décembre (salons-rejoints.spec.ts) : la page quittée tôt, l'état n'avait pas été
+  // gardé ; la page écrit maintenant à la fin du rattrapage, sans attendre (cadence-etat.ts).
+  it("fin du rattrapage annoncée (« rattrape ») : l'état sûr peut être écrit tout de suite", () => {
+    const b = banc();
+    const c = b.restaurer();
+    const evs: EvClient[] = [];
+    c.ecouter((e) => evs.push(e));
+    const ws = b.sockets[0]!;
+    ws.ouvrir();
+    ws.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
+    expect(evs.some((e) => e.k === "rattrape")).toBe(false);
+    expect(c.exporterEtat()).toBeNull();
+    const p = ws.envoyes.find((x) => x[0] === 0x04)!;
+    ws.recevoir(pong(p.slice(1)));
+    expect(evs.filter((e) => e.k === "rattrape")).toHaveLength(1);
+  });
+
+  // Défaut du 6 décembre : le créateur revenu sans état gardé (page quittée moins d'une seconde
+  // après l'entrée), seul, refondait le groupe SANS le nom ; le membre entré ensuite voyait
+  // « Salon ». Le nom gardé dans « Salons » est remis dans le groupe refondé.
+  it("créateur revenu sans état gardé, seul : le groupe refondé porte le nom gardé", () => {
+    const b = banc();
+    const c = b.reprendre({ sGestion: new Uint8Array(32).fill(5), nom: "Équipe" });
+    const evs: EvClient[] = [];
+    c.ecouter((e) => evs.push(e));
+    const ws = b.sockets[0]!;
+    ws.ouvrir();
+    expect(depuis(ws)).toBe(DEPUIS_REPRISE);
+    ws.recevoir(liste(41, [[0, NONCE0]]));
+    const p = ws.envoyes.find((x) => x[0] === 0x04)!;
+    ws.recevoir(pong(p.slice(1)));
+    expect(c.dansLeGroupe()).toBe(true);
+    expect(b.f.fondations.at(-1)).toEqual({ fonder: true, nom: "Équipe" });
+    expect(c.nom).toBe("Équipe");
+    expect(evs.some((e) => e.k === "nom" && e.nom === "Équipe")).toBe(true);
+  });
+
+  it("membre revenu sans état gardé : le nom gardé n'est jamais mis dans un groupe (seul le créateur fonde)", () => {
+    const b = banc();
+    const c = b.reprendre({ nom: "Équipe" });
+    const ws = b.sockets[0]!;
+    ws.ouvrir();
+    ws.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
+    const p = ws.envoyes.find((x) => x[0] === 0x04);
+    if (p) ws.recevoir(pong(p.slice(1)));
+    expect(b.f.fondations.every((x) => !x.fonder && x.nom === undefined)).toBe(true);
+    expect(c.nom).toBeUndefined();
   });
 });

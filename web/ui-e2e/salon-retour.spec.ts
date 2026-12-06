@@ -93,8 +93,8 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
   await expect(texte(page, "C est là")).toBeVisible({ timeout: 30_000 });
   await expect(texte(pageB, "C est là")).toBeVisible({ timeout: 30_000 });
 
-  // B recharge : l'état est gardé (écrit en moins d'une seconde, et à la page cachée).
-  await pageB.waitForTimeout(2_000);
+  // B recharge tout de suite, sans attente : l'état est gardé (premier changement écrit sans
+  // attendre, puis au plus une fois par seconde, et à la page cachée ; défaut du 6 décembre).
   await pageB.reload();
   await pageB.goto(lien);
   await champ(pageB, "Mot de passe du salon").fill(mdp);

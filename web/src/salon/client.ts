@@ -92,6 +92,8 @@ export type EvClient =
   | { k: "expires"; n: number }
   | { k: "groupe"; dansLeGroupe: boolean }
   | { k: "connexion"; etat: "connexion" | "ouvert" | "coupe" }
+  /** Fin d'un rattrapage : `exporterEtat` peut rendre un état sûr (à garder sans attendre). */
+  | { k: "rattrape" }
   | { k: "chiffre"; local: number; id: Uint8Array }
   /** `enveloppe` : le message accepté tel qu'il a été chiffré (journal gardé sur l'appareil). */
   | { k: "accepte"; local: number; id: Uint8Array; seq: number; enveloppe?: EnveloppeRecue }
@@ -296,9 +298,14 @@ export class ClientSalon {
    * libérée, salon perdu par un arrêt brutal du serveur) : nouvelle entrée par `rejoindre`, comme
    * d'habitude ; après un redémarrage propre, le jeton reste valable (spec v3 §5.2).
    */
-  static reprendre(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; jeton: string; siege: number; sGestion?: Uint8Array }): ClientSalon {
+  static reprendre(deps: Deps, o: { kLien: Uint8Array; cles: ClesSalon; jeton: string; siege: number; sGestion?: Uint8Array; nom?: string }): ClientSalon {
     const e: api.Entree = { jeton: o.jeton, siege: o.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: 0, maxMembers: 0, budgetLeft: 0, appels: false };
     const c = new ClientSalon(deps, o.cles, o.kLien, o.sGestion, e);
+    // Nom du salon connu de l'appareil (liste de « Salons », D42-69 ; déjà nettoyé par l'appelant) :
+    // le créateur qui revient sans état gardé et refonde le groupe, seul, le remet dans le groupe
+    // neuf (sans lui, les arrivants suivants ne recevaient plus le nom : défaut du 6 décembre).
+    // Ignoré pour un membre (seul le créateur fonde) ; un nom lu dans le groupe le remplace.
+    if (o.sGestion) c.#nomConnu = o.nom;
     c.#repriseBase = true;
     c.#connecter(DEPUIS_REPRISE);
     return c;
@@ -680,6 +687,8 @@ export class ClientSalon {
     this.#retirerPartis();
     this.#vider();
     this.#planifierOrphelin();
+    // L'état peut être gardé à partir d'ici (`exporterEtat`) : l'appelant l'écrit sans attendre.
+    if (!this.#fini) this.#emettre({ k: "rattrape" });
   }
 
   /** L'état gardé ne peut pas servir : reprise (nouvelle identité), et l'écran le dit. */

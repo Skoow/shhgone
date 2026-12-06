@@ -41,6 +41,7 @@ import { b64u } from "../engine/pure";
 import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
+import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
 import { createZip, zipName, ZIP_BLOB_MAX_SMALL } from "../zip/store-zip";
@@ -257,7 +258,8 @@ type Garde = {
   journal: preuve.EntreeJournal[];
   /** Profils signés des autres sièges (message `carnet`), relayés à qui l'on fait entrer. */
   carnet: Map<number, ProfilSigne>;
-  minuterie?: () => void;
+  /** Cadence des écritures : la première tout de suite, puis au plus une par seconde. */
+  cadence: CadenceEtat;
   ecriture: Promise<void>;
   /** Plus d'écriture planifiée (page quittée, salon fini). */
   arrete: boolean;
@@ -270,7 +272,7 @@ type Garde = {
 };
 /** Messages gardés au plus dans le journal (les plus anciens partent d'abord). */
 const JOURNAL_MAX = 500;
-/** Écriture de l'état gardé, au plus une fois par seconde. */
+/** Écriture de l'état gardé, au plus une fois par seconde (la première d'une rafale sans attendre). */
 const ETAT_DIFFERE_MS = 1_000;
 let s: Session | undefined;
 
@@ -438,7 +440,7 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   x.cles = cles;
   vue.finMs = p.echeance;
   if (p.nom) vue.nom = p.nom;
-  const { client, etat } = clientDeRetour(x, cles, r.jeton, r.siege, lu);
+  const { client, etat } = clientDeRetour(x, cles, r.jeton, r.siege, lu, p.nom);
   // Appels offerts par ce serveur : la reprise d'un clic ne passe pas par `rejoindre` (qui le
   // dit) ; « false » en dur cachait les appels à qui revenait par « Salons » (point 23 du
   // 4 décembre). GET /api/status (public, rien du salon) le dit ; lu s'il ne l'est pas encore.
@@ -1126,7 +1128,7 @@ function surEvenement(x: Session, ev: EvClient): void {
 // --- État gardé sur l'appareil (décision du propriétaire du 6 décembre, campagne d'essais, n° 5) ---
 
 function garde(x: Session): Garde {
-  return (x.garde ??= { journal: [], carnet: new Map(), ecriture: Promise.resolve(), arrete: false, efface: false, carnetEnAttente: false, historique: null });
+  return (x.garde ??= { journal: [], carnet: new Map(), cadence: cadenceEtat(() => ecrireEtatGarde(x), ETAT_DIFFERE_MS), ecriture: Promise.resolve(), arrete: false, efface: false, carnetEnAttente: false, historique: null });
 }
 
 /** Lit l'état gardé pour ce jeton et ce siège (null s'il n'y en a pas, ou s'il est d'une autre place). */
@@ -1144,7 +1146,7 @@ async function lireEtatGarde(jeton: string, siege: number): Promise<{ index: Uin
  * Client d'un retour : l'état gardé s'il se relit (même identité, rattrapage), sinon une reprise
  * (nouvelle identité). L'état MLS déchiffré est mis à zéro ici.
  */
-function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: number, lu: { index: Uint8Array<ArrayBuffer> | null; etat: preuve.EtatGarde | null }): { client: ClientSalon; etat: preuve.EtatGarde | null } {
+function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: number, lu: { index: Uint8Array<ArrayBuffer> | null; etat: preuve.EtatGarde | null }, nom?: string): { client: ClientSalon; etat: preuve.EtatGarde | null } {
   const g = garde(x);
   g.index = lu.index ?? undefined;
   const e = lu.etat;
@@ -1159,7 +1161,16 @@ function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: numbe
       e.etat.fill(0);
     }
   }
-  return { client: ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion }), etat: null };
+  // Créateur sans état gardé (page quittée tôt, autre appareil, état illisible) : s'il est seul, il
+  // refonde le groupe ; le nom gardé dans « Salons » y est remis (nettoyé comme à la création ;
+  // un nom refusé par le moteur n'est pas repris), sinon les arrivants suivants ne le recevraient pas.
+  let n: string | undefined;
+  try {
+    n = x.sGestion && nom ? x.eng.nettoyerNomSalon(nom) : undefined;
+  } catch {
+    n = undefined;
+  }
+  return { client: ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, nom: n }), etat: null };
 }
 
 /** Après `demarrer` d'un retour : messages gardés remis au fil, ou la ligne « messages d'avant illisibles ». */
@@ -1220,28 +1231,32 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   while (g.journal.length > JOURNAL_MAX) g.journal.shift();
 }
 
+/**
+ * Un changement à garder : écrit tout de suite s'il n'y a pas eu d'écriture depuis une seconde,
+ * sinon à la fin de cette seconde (cadence-etat.ts). Plus jamais seulement une seconde après le
+ * premier changement : la page quittée avant ne gardait rien (défaut du 6 décembre).
+ */
 function planifierEtat(x: Session): void {
   const g = garde(x);
-  if (g.arrete || g.efface || g.minuterie || s !== x) return;
-  const t = setTimeout(() => {
-    g.minuterie = undefined;
-    garderEtat(x);
-  }, ETAT_DIFFERE_MS);
-  g.minuterie = () => clearTimeout(t);
+  if (g.arrete || g.efface || s !== x) return;
+  g.cadence.demander();
+}
+
+/** Écrit l'état gardé maintenant (page cachée ou quittée), sans attendre la cadence. */
+function garderEtat(x: Session): void {
+  garde(x).cadence.maintenant();
 }
 
 /**
- * Écrit l'état gardé maintenant (s'il y en a un sûr : dans le groupe, rien en vol). Les écritures
- * passent l'une après l'autre ; l'état exporté (secret) est mis à zéro après.
+ * Écrit l'état gardé (s'il y en a un sûr : dans le groupe, rien en vol) ; vrai s'il est parti. Les
+ * écritures passent l'une après l'autre ; l'état exporté (secret) est mis à zéro après.
  */
-function garderEtat(x: Session): void {
+function ecrireEtatGarde(x: Session): boolean {
   const g = garde(x);
-  g.minuterie?.();
-  g.minuterie = undefined;
   const c = x.client;
-  if (g.arrete || g.efface || !c || c.fini || vue.etape !== "conversation") return;
+  if (g.arrete || g.efface || !c || c.fini || vue.etape !== "conversation") return false;
   const e = c.exporterEtat();
-  if (!e) return;
+  if (!e) return false;
   const vus = vusParSeq(x);
   const journal = g.journal.map((j) => ({ ...j, vuMs: vus.get(j.seq) ?? j.vuMs ?? null }));
   const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal, carnet: [...g.carnet.values()] };
@@ -1258,13 +1273,13 @@ function garderEtat(x: Session): void {
     })
     .catch(() => undefined)
     .finally(() => e.etat.fill(0));
+  return true;
 }
 
 function arreterEtat(x: Session): void {
   const g = garde(x);
   g.arrete = true;
-  g.minuterie?.();
-  g.minuterie = undefined;
+  g.cadence.arreter();
 }
 
 /** Fin du salon, exclusion, départ : l'état gardé est effacé (après une écriture en cours). */
@@ -1281,7 +1296,9 @@ function effacerEtatGarde(x: Session): void {
 
 const memes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-// Page cachée ou quittée : l'état est gardé tout de suite (l'écriture différée n'aurait pas lieu).
+// Page cachée ou quittée : l'état est gardé tout de suite. Écriture asynchrone (WebCrypto,
+// IndexedDB) qu'une page remplacée peut abandonner : la première écriture est donc faite sans
+// attendre (planifierEtat) ; celle-ci n'apporte que les derniers changements.
 if (typeof addEventListener === "function") addEventListener("pagehide", () => s && garderEtat(s));
 if (typeof document !== "undefined")
   document.addEventListener("visibilitychange", () => {
@@ -1476,6 +1493,8 @@ export async function entrer(pseudo: string, depuis: "explication" | "pret" = "e
   envoyerProfil(x);
   vue.etape = "conversation";
   ecrirePreuve(x);
+  // État du groupe gardé dès l'entrée (s'il est déjà sûr ; sinon à la fin du rattrapage).
+  planifierEtat(x);
   return true;
 }
 

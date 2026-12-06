@@ -164,11 +164,10 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
   // Page rechargée tout de suite (nouvelle page : liste fermée), puis « Salons » : le nom et
-  // « Ouvrir le salon » sont là, et le retour d'un clic rend la place sans mot de passe. L'état du
-  // groupe (MLS) est écrit en moins d'une seconde (comme salon-retour.spec.ts) : sans lui, le
-  // créateur seul reviendrait sans pouvoir accueillir personne ; l'écriture différée du coffre,
-  // elle, attend 2 à 12 min.
-  await page.waitForTimeout(2_000);
+  // « Ouvrir le salon » sont là, et le retour d'un clic rend la place sans mot de passe. Aucune
+  // attente : l'état du groupe (MLS) est écrit dès l'entrée, et le créateur revenu sans état
+  // (page quittée avant l'écriture) refonde le groupe avec le nom gardé (défaut du 6 décembre :
+  // le membre suivant voyait « Salon ») ; l'écriture différée du coffre, elle, attend 2 à 12 min.
   await page.goto(shh.origin + "/rooms");
   await confirmerSalons(page);
   await expect(cartes(page)).toHaveCount(1, { timeout: 30_000 });
@@ -196,7 +195,6 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     // sont dans « Salons ».
     await rejoindre(pageB, lien, mdp, `Noe${r.slice(2, 4)}`);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
-    await pageB.waitForTimeout(2_000);
     await pageB.goto(shh.origin + "/rooms");
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
