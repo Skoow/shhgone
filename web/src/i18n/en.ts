@@ -1398,7 +1398,7 @@ export const en = {
   "account.pseudo.rule.wait": "not checked yet",
   "account.pseudo.rule.ko": "not met",
   "account.pseudo.rule.ok": "met",
-  "account.pseudo.rule.info": "Capitals allowed: Lea and lea are the same username. Seen by the members of your rooms. Free corrections on the day you sign up and the day after, then 3\u00a0changes in 12\u00a0months at most.",
+  "account.pseudo.rule.info": "Capitals allowed: Lea and lea are the same username. Seen by the members of your rooms. Free corrections until the end of the day after you sign up (midnight UTC), then 3\u00a0changes in 12\u00a0months at most.",
   "account.pseudo.rule.length": "{min} to {max}\u00a0characters",
   "account.pseudo.rule.letters": "Only A-Z, a-z, 0-9, - and _",
   "account.pseudo.rule.special": "- and _ only between two letters or digits",
