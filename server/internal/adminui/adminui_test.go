@@ -292,11 +292,13 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// L'état ne porte que des nombres, des booléens et les trois chaînes de configuration : le
+// L'état ne porte que des nombres, des booléens, les trois chaînes de configuration et l'état
+// de la maintenance (« aucune », « annoncee » ou « imminente », ADMIN-4 de la campagne d'essais
+// du 6 décembre ; valeurs vérifiées par TestTableauDeBord) : le
 // type lui-même est vérifié, pour qu'un champ ajouté plus tard (liste, identifiant, date)
 // fasse échouer ce test.
 func TestEtatQueDesAgregats(t *testing.T) {
-	chaines := map[string]bool{"Sante.Go": true, "Sante.Revision": true, "Sante.Origine": true}
+	chaines := map[string]bool{"Sante.Go": true, "Sante.Revision": true, "Sante.Origine": true, "Sante.Maintenance": true}
 	var voir func(chemin string, ty reflect.Type)
 	voir = func(chemin string, ty reflect.Type) {
 		switch ty.Kind() {

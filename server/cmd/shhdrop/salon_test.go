@@ -597,7 +597,8 @@ func TestSalonSansDoubleCompte(t *testing.T) {
 		switch err := creer(); {
 		case marge == 0 && err != nil:
 			t.Fatal("place juste suffisante refusée (double compte ?) :", err)
-		case marge < 0 && !errors.Is(err, salon.ErrBusy):
+		// Disque plein : ErrSansPlace (507, ROBUSTESSE-6 de la campagne d'essais du 6 décembre).
+		case marge < 0 && !errors.Is(err, salon.ErrSansPlace):
 			t.Fatal("un octet de trop accepté :", err)
 		}
 	}

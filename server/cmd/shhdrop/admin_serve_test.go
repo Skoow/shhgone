@@ -130,7 +130,8 @@ func TestTableauDeBord(t *testing.T) {
 	chainesDe(brut, &chaines)
 	goVersion, rev := adminui.Build(buildID)
 	for _, c := range chaines {
-		if c != goVersion && c != rev && c != "" {
+		// Seule autre chaîne : l'état de la maintenance, d'un ensemble fermé (ADMIN-4).
+		if c != goVersion && c != rev && c != "" && c != "aucune" && c != "annoncee" && c != "imminente" {
 			t.Errorf("chaîne inattendue dans l'état : %q", c)
 		}
 	}
@@ -270,8 +271,12 @@ func TestAdminDestroyDepuisLaPage(t *testing.T) {
 	if kind, err := adminDestroy(cfg, d, []byte(lien+"\n")); err != nil || kind != "partage" || count(t, svc) != 1 {
 		t.Fatalf("partage : %q %v, reste %d", kind, err, count(t, svc))
 	}
-	if _, err := adminDestroy(cfg, d, []byte(lien)); !errors.Is(err, adminui.ErrIntrouvable) || count(t, svc) != 1 {
-		t.Fatalf("déjà détruit : %v", err)
+	// ADMIN-19 (campagne d'essais du 6 décembre) : un lien déjà supprimé par la modération répond
+	// avec le jour de la suppression (pierre tombale), plus « introuvable ».
+	var dm adminui.DejaModere
+	if _, err := adminDestroy(cfg, d, []byte(lien)); !errors.As(err, &dm) ||
+		dm.Jour != svc.Now().UTC().Format(time.DateOnly) || count(t, svc) != 1 {
+		t.Fatalf("déjà détruit : %v %q", err, dm.Jour)
 	}
 	for _, mauvais := range []string{"", "bonjour", "https://exemple.org/", "https://exemple.org/#m" + strings.Repeat("A", 43),
 		lien + "\n" + lien, "https://exemple.org/#" + strings.Repeat("A", 42)} {
@@ -286,8 +291,12 @@ func TestAdminDestroyDepuisLaPage(t *testing.T) {
 		salonLignes(t, svc.DB, s.id) != 0 || salonLignes(t, svc.DB, autre.id) != 1 {
 		t.Fatalf("salon : %q %v", kind, err)
 	}
-	if _, err := adminDestroy(cfg, d, []byte(s.lien)); !errors.Is(err, adminui.ErrIntrouvable) {
+	if _, err := adminDestroy(cfg, d, []byte(s.lien)); !errors.As(err, &dm) || dm.Jour != svc.Now().UTC().Format(time.DateOnly) {
 		t.Fatalf("salon déjà détruit : %v", err)
+	}
+	// Un lien jamais vu (sans pierre tombale) reste « introuvable ».
+	if _, err := adminDestroy(cfg, d, []byte(nouveauSalonTest(t).lien)); !errors.Is(err, adminui.ErrIntrouvable) {
+		t.Fatalf("lien inconnu : %v", err)
 	}
 	if count(t, svc) != 1 {
 		t.Fatal("un partage a disparu")
