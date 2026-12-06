@@ -43,8 +43,13 @@ const PASSKEY_PROBE = /navigator\??\.credentials/;
  * atteint, découpage des Commits et Welcomes en morceaux), +12 Ko pour la protection des messages
  * contre « enregistrer aujourd'hui, déchiffrer demain ». Environ 7,5 Ko de marge, pour les
  * corrections seulement.
+ * 450 000 → 475 000 (décision du propriétaire du 6 décembre) : 467 756 o avec l'état MLS gardé
+ * sur l'appareil et son rechargement (campagne d'essais n° 5, +12 Ko, puis +9 Ko une fois le
+ * rechargement réellement atteint), le carnet des profils signés et les accents du pseudo du
+ * salon (n° 27, +2,4 Ko). Environ 7 Ko de marge, pour les corrections seulement ; une fonction
+ * nouvelle passe par une décision (wasm-opt ou fournisseur crypto réduit à la suite 0x004E).
  */
-const SALON_BROTLI_MAX = 450_000;
+const SALON_BROTLI_MAX = 475_000;
 
 /**
  * Poids maximal du moteur des partages (assets/engine-*.wasm), en brotli : il est chargé par
@@ -64,9 +69,13 @@ const ENGINE_BROTLI_MAX = 156_000;
  * pages du compte et du salon comprises, aucun import() dynamique possible, spec §28.3).
  * Plafonds : mesure + ~10 %, pour voir une bibliothèque entrée par erreur (les relever est une
  * décision).
+ * Avec comptes, 174 000 → 208 000 (décision du propriétaire du 6 décembre) : 189 146 o, dont
+ * +161 Ko de source pour le salon façon messagerie (conversation, messages vocaux, visionneuse,
+ * barre de saisie), sans dépendance nouvelle ; mesure + ~10 %. Sortir le salon dans une page à
+ * part (environ 70 Ko de moins à l'accueil) reste possible plus tard.
  */
 const ENTREE_BROTLI_MAX = 92_000;
-const ENTREE_COMPTES_BROTLI_MAX = 174_000;
+const ENTREE_COMPTES_BROTLI_MAX = 208_000;
 
 /** Traces de démo interdites en production (le texte du bandeau, sans ponctuation typographique). */
 /** Phrase visible de la démo (demo/install.ts, HOST_NOTE) : exigée dans la démo, interdite en production. */

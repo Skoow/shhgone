@@ -316,3 +316,25 @@ Restes et risques de ce lot :
 - **Tableau de bord** : « s'efface dans 6 à 24 h » devient « dans plus de 6 h » (valeur `6_24h` gardée dans la réponse JSON pour la page).
 - **Essais lancés** (Go, paquets touchés) : `TestDureesSalon`, `TestMessageJamaisGardePlusDeVieMessageMax`, `TestExpiresAvantRetour`, `FuzzFlux` (graines), essais d'effacement, de reprise, de réglages, de pièces, de compte et de persistance du paquet `salon` ; `TestDureesSalonParOffreHTTP`, `TestSalonsPayantsHTTP`, `TestSalonsPlusOuvertsHTTP`, `TestSalonsOffreEchueHTTP`, `TestAuditSalonOffreForgee` et les essais `Salon|Palier|Offre|Regl|Renouv|Admin|Audit` du paquet `api` ; essais du paquet `compte`. Tous passent, sauf des échecs sans lien, déjà présents et traités ailleurs : `TestReglerPlaces` (salon), `TestCreerSalonGelEtFormat` (api, 11 places devenues valides), `TestAdminDestroyDepuisLaPage` (cmd), `TestEtatQueDesAgregats` (adminui).
 - **Essais non lancés** (consigne) : `web/src/limits.test.ts`, `salon/protocole.test.ts`, `salon/conversation.test.ts`, `routes/salon/Gestion.test.ts`, `routes/salon/Nouveau.test.ts`, `ui/OffersCheckout.test.ts`, `routes/Home.test.ts`, `routes/pages/content.test.ts`, `i18n/i18n.test.ts` : compilés (`svelte-check`), à lancer. Aucun essai Playwright du retour après 24 h (il faudrait avancer l'horloge du serveur).
+
+### Plafonds de taille du site relevés (décision du propriétaire, 6 décembre)
+
+Mesures en brotli, au moment de la décision :
+
+- **Script d'entrée avec comptes : 189 146 o.** Le plafond passe de 174 000 à **208 000**.
+  - La hausse vient du salon façon messagerie : conversation, messages vocaux, visionneuse, barre de saisie.
+  - Aucune dépendance nouvelle.
+  - Coût : environ 21 Ko de plus à chaque visite de l'accueil.
+- **Module du salon : 467 756 o.** Le plafond passe de 450 000 à **475 000**.
+  - La hausse vient de l'état MLS gardé et de son rechargement (n° 5), du carnet des profils et des accents du pseudo (n° 27).
+  - Il reste environ 7 Ko de marge, réservés aux corrections.
+- **Inchangés** : le script d'entrée du site public (92 000, il reste 954 o de marge) et le moteur des partages (156 000).
+
+Justification écrite dans `web/scripts/check-dist.mjs`.
+
+**Corrigé au passage** : le module du salon n'est plus écrit dans le site public quand aucun script ne le cite (plus de fichier orphelin).
+
+**Pistes reportées** :
+- mettre le salon dans une page à part (environ 70 Ko de moins à l'accueil) ;
+- `wasm-opt -Oz` ;
+- un fournisseur crypto réduit à la suite 0x004E.

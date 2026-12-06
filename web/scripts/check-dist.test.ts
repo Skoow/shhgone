@@ -395,9 +395,9 @@ describe("check-dist.mjs, production", () => {
       return checkDist(d, false);
     };
     expect(prod(bruit(420_000))).toEqual([]);
-    const gros = prod(bruit(455_000));
+    const gros = prod(bruit(480_000));
     expect(gros).toHaveLength(1);
-    expect(gros[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : \d+ octets en brotli, plus que 450 000 \(module du salon\)$/);
+    expect(gros[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : \d+ octets en brotli, plus que 475 000 \(module du salon\)$/);
     // Cité sans son empreinte : refusé comme tout .wasm.
     const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'const a="/assets/salon-AbCd1234.wasm";' });
     writeFileSync(join(d, "assets/salon-AbCd1234.wasm"), "\0asm");
@@ -456,7 +456,7 @@ describe("check-dist.mjs, production", () => {
     expect(gros).toHaveLength(1);
     expect(gros[0]).toMatch(/^assets\/index-a\.js : \d+ octets en brotli, plus que 92 000 \(script d'entrée\)$/);
     expect(prod(bruit(160_000), true)).toEqual([]);
-    expect(prod(bruit(300_000), true)[0]).toMatch(/plus que 174 000 \(script d'entrée\)$/);
+    expect(prod(bruit(400_000), true)[0]).toMatch(/plus que 208 000 \(script d'entrée\)$/);
   });
 
   it("moteur WebAssembly : aucun octet de .wasm en ligne dans le script principal de production (base64 ou tableau)", () => {
