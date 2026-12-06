@@ -78,10 +78,10 @@ describe("Réglages du salon : destruction, signalement, renouvellement", () => 
   it("durées du renouvellement par offre (décision du propriétaire du 6 décembre) : 3 jours en Plus, 7 jours en Pro, le nom de l'offre sur les autres", () => {
     montrer({ createur: true, offrePayante: true, offreSalon: "plus" });
     expect(durees()).toEqual([
-      ["1 h", false],
-      ["6 h", false],
-      ["12 h", false],
-      ["24 h", false],
+      ["1\u202fh", false],
+      ["6\u202fh", false],
+      ["12\u202fh", false],
+      ["24\u202fh", false],
       ["3\u202fjours", false],
       ["7\u202fjoursPro", true],
     ]);

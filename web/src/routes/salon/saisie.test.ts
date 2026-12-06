@@ -19,7 +19,7 @@ describe("barre de saisie du salon", () => {
   });
 
   it("trois sélecteurs de fichiers, un seul chemin d'envoi (nettoyage et limites des pièces)", () => {
-    const inputs = [...ligne.matchAll(/<input\b[^>]*type="file"[^>]*>/g)].map((m) => m[0]);
+    const inputs = [...ligne.matchAll(/<input\b[^\n]*?type="file"[^\n]*?\/>/g)].map((m) => m[0]);
     expect(inputs).toHaveLength(3);
     const de = (n: string) => inputs.find((i) => i.includes(`data-joindre="${n}"`))!;
     expect(de("document")).toMatch(/\bmultiple\b/);
@@ -33,8 +33,8 @@ describe("barre de saisie du salon", () => {
   });
 
   it("appareil photo au téléphone seulement, caché pendant la frappe", () => {
-    expect(ligne).toMatch(/\{#if tactile\}<input[^>]*data-joindre="camera"/);
-    expect(ligne).toMatch(/\{#if tactile && !envoiPossible\}\s*<button[^>]*data-joindre-camera/);
+    expect(ligne).toMatch(/\{#if tactile\}<input[^\n]*data-joindre="camera"/);
+    expect(ligne).toMatch(/\{#if tactile && !envoiPossible\}\s*<button[^\n]*data-joindre-camera/);
   });
 
   it("« + » : deux choix seulement (Document, Photos et vidéos), au menu et dans la feuille", () => {

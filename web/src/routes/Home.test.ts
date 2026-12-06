@@ -128,8 +128,9 @@ describe("Home (UI §9.1)", () => {
     const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
     expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("Gratuit sans compte");
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
-    // D42-104 : prix en tête, puis 5 lignes (taille, durée, volume, salons ouverts, appels).
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille par partage", "Durée d'un partage", "Volume", "Salons ouverts à la fois", "Appels"]);
+    // D42-104 : prix en tête, puis les lignes (taille, durée, volume, salons ouverts, appels) ; durée
+    // d'un salon par offre ajoutée le 6 décembre (décision du propriétaire).
+    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille par partage", "Durée d'un partage", "Volume", "Salons ouverts à la fois", "Durée d'un salon", "Appels"]);
     // Volume : Go par mois pour les offres payantes (D42-81), Go par jour en gratuit (D42-104).
     expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois} Go par mois`);
     expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);

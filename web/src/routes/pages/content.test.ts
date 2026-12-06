@@ -86,8 +86,12 @@ describe("textes publics et compte par passkey", () => {
         .replace(/Face ID ou empreinte|Face ID or fingerprint/gu, "")
         .replace(/(qu'une|cette) empreinte|(only a|this) fingerprint/gu, "")
         .replace(/une empreinte (à sens unique de son code|de son vérificateur) de gestion/gu, "")
-        .replace(/pseudonymisée/gu, "");
-      expect(t).not.toMatch(lang === "fr" ? /créez un compte|empreinte|séquestr|banni|pseudo/iu : /create an account|fingerprint|banned|nickname/iu);
+        .replace(/pseudonymisée/gu, "")
+        // Profil d'un membre du salon (pseudonyme, photo), gardé chiffré jusqu'à la fin du salon (6 décembre).
+        .replace(/profils \(pseudonyme, photo\)|profiles \(pseudonym, photo\)/gu, "");
+      const re = lang === "fr" ? /créez un compte|empreinte|séquestr|banni|pseudo/iu : /create an account|fingerprint|banned|nickname/iu;
+      const m = re.exec(t);
+      expect(m && t.slice(Math.max(0, m.index - 80), m.index + 40)).toBeNull();
       for (const n of NOMS) expect(infoPage(n, lang, false).blocks.some((b) => b.id === "compte"), n).toBe(false);
     }
   });
@@ -633,9 +637,11 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(lire("server/internal/paiement/oxapay.go")).toMatch(/oxapayDuree = 60\b/u);
     // Frais d'OxaPay à notre charge, aucune tolérance de paiement insuffisant (ordre des champs du corps).
     expect(lire("server/internal/paiement/oxapay.go")).toMatch(/\{json\.Number\(euros\(d\.Montant\)\), "EUR", oxapayDuree, 0, 0, false,/u);
-    // Salons : un message n'est jamais gardé plus de 24 h (durée d'un salon au plus 24 h).
+    // Salons : un message n'est jamais gardé plus de 24 h, lu ou non ; durée d'un salon 24 h en
+    // gratuit, 7 jours au plus (Pro), décision du propriétaire du 6 décembre.
     expect(lire("server/internal/salon/effacement.go")).toMatch(/const VieMessageMax = 24 \* time\.Hour/u);
-    expect(lire("server/internal/salon/effacement.go")).toMatch(/const DureeSalonMaxHeures = 24\b/u);
+    expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonGratuitHeures = 24\b/u);
+    expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonMaxHeures\s+= 7 \* 24\b/u);
     // Salons jamais sauvegardés.
     expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni partages, ni salons/u);
   });

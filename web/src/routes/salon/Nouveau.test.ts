@@ -146,10 +146,10 @@ describe("Salon, avec une session : l'écran de création", () => {
     await monter(Nouveau);
     await attendre();
     expect(durees()).toEqual([
-      ["1 h", false],
-      ["6 h", false],
-      ["12 h", false],
-      ["24 h", false],
+      ["1\u202fh", false],
+      ["6\u202fh", false],
+      ["12\u202fh", false],
+      ["24\u202fh", false],
       ["3\u202fjoursPlus", true],
       ["7\u202fjoursPro", true],
     ]);
