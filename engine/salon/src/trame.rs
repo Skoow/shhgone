@@ -765,7 +765,7 @@ mod tests {
             recoller(&mut r, 1, &x).unwrap_err()
         };
         assert_eq!(faux(&|x| x[10] = 1), Error::MessageInvalide); // un seul morceau
-        assert_eq!(faux(&|x| x[10] = 9), Error::MessageInvalide); // plus de 8
+        assert_eq!(faux(&|x| x[10] = 17), Error::MessageInvalide); // plus de MAX_MORCEAUX (16)
         assert_eq!(faux(&|x| x[9] = 3), Error::MessageInvalide); // numéro hors de la suite
         assert_eq!(faux(&|x| x.truncate(100)), Error::MessageInvalide); // pas plein
         assert_eq!(faux(&|x| x.truncate(11)), Error::MessageInvalide); // vide
