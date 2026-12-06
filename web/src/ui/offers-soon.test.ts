@@ -43,12 +43,12 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
       // depuis la campagne d'essais du 6 décembre (APPELS-6).
       expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
       expect(document.querySelector('[data-calls="free"]')!.textContent).toMatch(lang === "fr" ? /Appels\s+2\s*min par salon/u : /Calls\s+2\s*min per room/u);
-      // Espace des pièces jointes et des vocaux des salons (décision du propriétaire du 6 décembre) :
+      // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre) :
       // une phrase sous les cartes, sans ligne de plus dans les cartes (D42-104).
       expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe(
         lang === "fr"
-          ? "Pièces jointes et vocaux des salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon."
-          : "Attachments and voice messages in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro), shared by all of the account's rooms, at most 2 GB per room.",
+          ? "Fichiers envoyés dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon. Messages et vocaux sans limite."
+          : "Files sent in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro), shared by all of the account's rooms, at most 2 GB per room. Messages and voice messages without limit.",
       );
       expect(document.querySelectorAll('[data-offer="pro"] .dr')).toHaveLength(6);
     });

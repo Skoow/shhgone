@@ -87,10 +87,11 @@ export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; place
   pro: { ouverts: 10, places: 20, heures: 168 },
 };
 
-/** Espace des pièces jointes et des vocaux des salons d'un compte, en Go (Gio), partagé entre
+/** Espace des fichiers envoyés dans les salons d'un compte, en Go (Gio), partagé entre
  *  tous ses salons, et au plus par salon (décision du propriétaire du 6 décembre ; serveur :
  *  salon.BudgetGratuit, BudgetPlus, BudgetPro et salon.Budget, comparés par limits.test.ts).
- *  Dit sous le comparatif des offres (offers.cmp.pieces), sans ligne de plus (D42-104). */
+ *  Dit sous le comparatif des offres (offers.cmp.pieces), sans ligne de plus (D42-104). Messages
+ *  et vocaux sans limite (décision du propriétaire du 6 décembre). */
 export const PIECES_SALONS_GO: Readonly<Record<"free" | PaidTier, number>> = { free: 2, plus: 6, pro: 10 };
 export const PIECES_PAR_SALON_GO = 2;
 

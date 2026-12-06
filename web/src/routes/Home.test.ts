@@ -144,8 +144,8 @@ describe("Home (UI §9.1)", () => {
     expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par salon");
     // Ce qui est le même pour tous : une phrase sous les cartes.
     expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures, 200 éléments, salons de 20 places.");
-    // Espace des pièces jointes et des vocaux des salons (décision du propriétaire du 6 décembre).
-    expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe("Pièces jointes et vocaux des salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon.");
+    // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre).
+    expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe("Fichiers envoyés dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon. Messages et vocaux sans limite.");
     expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Sans limite de durée, dans 5 salons par jour", "Sans limite de durée, dans 20 salons par jour"]);
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement

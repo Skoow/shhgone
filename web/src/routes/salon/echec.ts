@@ -5,16 +5,16 @@
 import { t } from "../../i18n/i18n.svelte";
 import { formatBytes, formatDuration, type Lang } from "../../i18n/format";
 
-/** Budget des pièces d'un salon (salon/pieces.ts, BUDGET_SALON), repris ici sans charger le module. */
+/** Budget des fichiers d'un salon (salon/pieces.ts, BUDGET_SALON), repris ici sans charger le module. */
 export function texteEchec(code: string, lang: Lang, budgetSalon: number): string {
   if (code === "trop_grand") return t("salon.room.toolong.json");
   if (code.startsWith("limite:")) return t("salon.piece.err.limite", { duree: formatDuration(Number(code.slice(7)), lang) });
-  // Volume du jour de la connexion (SM-5), place restante du salon (SM-12 ; fichiers et vocaux,
-  // décision du propriétaire du 6 décembre : le même texte vaut pour un vocal), serveur plein.
+  // Volume du jour de la connexion (SM-5), place restante du salon pour les fichiers (SM-12 ;
+  // messages et vocaux sans limite, décision du propriétaire du 6 décembre), serveur plein.
   if (code === "quota") return t("salon.piece.err.quota");
   if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang), total: formatBytes(budgetSalon, lang) });
   if (code === "budget") return t("salon.piece.err.budget", { total: formatBytes(budgetSalon, lang) });
-  // Budget de pièces et de vocaux du compte créateur, pour tous ses salons (décision du
+  // Budget de fichiers du compte créateur, pour tous ses salons (décision du
   // propriétaire du 6 décembre) : le serveur ne donne aucun chiffre.
   if (code === "budget_compte") return t("salon.piece.err.budget_compte");
   if (code === "full") return t("salon.piece.err.full");

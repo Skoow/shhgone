@@ -62,21 +62,21 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures, ${MAX_ITEMS} éléments, salons de ${SALONS.free.places} places.`),
     );
     expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à un salon.");
-    // Espace des pièces jointes et des vocaux des salons (décision du propriétaire du 6 décembre) :
+    // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre) :
     // une phrase sous le tableau, qui garde ses 5 lignes (D42-104).
     expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe(
-      "Pièces jointes et vocaux des salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon.",
+      "Fichiers envoyés dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon. Messages et vocaux sans limite.",
     );
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vocaux|pièces jointes/iu);
   });
 
-  it("comparatif en anglais : phrase de l'espace des pièces jointes et des vocaux des salons", () => {
+  it("comparatif en anglais : phrase de l'espace des fichiers envoyés dans les salons", () => {
     setLang("en");
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
     expect(document.querySelectorAll(".cmp tbody tr")).toHaveLength(7); // prix et lignes d'avant : aucune ligne ajoutée
     expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe(
-      "Attachments and voice messages in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro), shared by all of the account's rooms, at most 2 GB per room.",
+      "Files sent in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro), shared by all of the account's rooms, at most 2 GB per room. Messages and voice messages without limit.",
     );
   });
 

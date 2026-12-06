@@ -53,7 +53,7 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(/DureeSalonMaxHeures\s*=\s*7 \* 24/.test(eff)).toBe(true);
     expect(/h == 3\*24/.test(eff)).toBe(true);
   });
-  it("6 décembre : espace des pièces jointes et des vocaux des salons, par compte et par salon, celui du serveur", () => {
+  it("6 décembre : espace des fichiers envoyés dans les salons, par compte et par salon, celui du serveur", () => {
     const p = go("salon/pieces.go");
     const gio = (nom: string) => Number(new RegExp(`\\t${nom}\\s+int64 = (\\d+) << 30`).exec(p)?.[1]);
     expect({ free: gio("BudgetGratuit"), plus: gio("BudgetPlus"), pro: gio("BudgetPro") }).toEqual(PIECES_SALONS_GO);

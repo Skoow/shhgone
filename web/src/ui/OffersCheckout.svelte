@@ -321,7 +321,7 @@
        (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
   <div class="all">
     <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
-    <!-- Espace des pièces jointes et des vocaux des salons par offre (décision du propriétaire du
+    <!-- Espace des fichiers envoyés dans les salons par offre (messages et vocaux sans limite) (décision du propriétaire du
          6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
     <p data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
     <p class="renew" data-salon-renouveler>{t("offers.cmp.renew")}</p>
