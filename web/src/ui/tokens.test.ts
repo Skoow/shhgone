@@ -321,7 +321,8 @@ describe("direction artistique v2 (UI §20.3)", () => {
 describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
   it("sombre par défaut ; clair seulement dans tokens.css, par l'appareil (sauf choix sombre) ou par le choix clair", () => {
     expect(/:root\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/color-scheme:\s*dark;/);
-    expect(css.match(/prefers-color-scheme/g)?.length).toBe(1);
+    // Une seule requête média (le commentaire d'en-tête de tokens.css la nomme aussi : retiré ici).
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, "").match(/prefers-color-scheme/g)?.length).toBe(1);
     expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme="dark"\]\) \{/);
     expect(css).toMatch(/\n:root\[data-theme="light"\] \{/);
     expect(read("base.css")).not.toMatch(/prefers-color-scheme|data-theme/);

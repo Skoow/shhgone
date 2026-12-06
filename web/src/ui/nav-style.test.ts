@@ -15,9 +15,11 @@ describe("barre du haut", () => {
     // « interdit » seulement pour ce qui est désactivé (bientôt, envoi en cours).
     for (const m of navCss.matchAll(/([^{}]+)\{[^}]*cursor: not-allowed/g)) expect(m[1]).toMatch(/aria-disabled|login-soon/);
   });
-  it("écritures blanches", () => {
+  // Thème clair et sombre (UI §3.4, 39f3ffae) : texte du jeton --fg-hi, blanc en sombre (tokens.css).
+  it("écritures blanches en sombre : jeton --fg-hi", () => {
     const nl = /\n {2}\.nl \{[^}]*\}/.exec(navCss)![0];
-    expect(nl).toMatch(/color: #fff;/);
+    expect(nl).toMatch(/color: var\(--fg-hi\);/);
+    expect(readFileSync("src/ui/tokens.css", "utf8")).toMatch(/:root \{[^}]*--fg-hi: #FFFFFF;/);
   });
 });
 
