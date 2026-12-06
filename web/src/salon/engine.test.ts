@@ -106,6 +106,9 @@ function envVers(e: Enveloppe): Cas {
     else if (k === "ids") out[k] = (v as Uint8Array[]).map(hex);
     else if (k === "dureeMs") out.duree_ms = v;
     else if (k === "avatar") out[k] = v && { r: hex(v.r), piece: hex(v.piece), palier: v.palier };
+    // Drapeaux facultatifs des appels (muet, gratuit, attente) : absents du fichier quand faux,
+    // comme dans env_vers du moteur (engine/salon/tests/vecteurs.rs).
+    else if ((k === "muet" || k === "gratuit" || k === "attente") && v === false) continue;
     else out[k] = v;
   }
   return { e: e.regle, id: hex(e.id), message: out, t: e.heureMs };
