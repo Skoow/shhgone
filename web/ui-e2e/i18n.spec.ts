@@ -165,9 +165,13 @@ test("le secret du # ne fuit ni dans le DOM, ni dans le titre, ni dans la consol
     expect(page.url(), "adresse après le retour").toContain("/s/AbCdEfGhIjKlMnOpQrStUv");
     await expect(page.locator("main")).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await page.evaluate(() => 0);
-  expect(await page.content()).not.toContain(SECRET);
-  expect(await page.title()).not.toContain(SECRET);
+  // Le DOM et le titre sont relus jusqu'à une page stable : WebKit peut encore recharger la page
+  // rendue par le cache (« the page is navigating ») ; la vérification reste entière.
+  await expect(async () => {
+    await page.waitForLoadState("load");
+    expect(await page.content()).not.toContain(SECRET);
+    expect(await page.title()).not.toContain(SECRET);
+  }).toPass({ timeout: 30_000 });
   expect(consoleTexts.join("\n")).not.toContain(SECRET);
   expect(urls.join("\n")).not.toContain(SECRET);
 });
