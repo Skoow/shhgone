@@ -13,8 +13,8 @@ import (
 func TestPartGratuiteApresRedemarrage(t *testing.T) {
 	s, c := newSvc(t)
 	s.GratuitPart = 50
-	s.StorageMax = 4 * totalSize(160)
-	ready(t, s, newKeys(), 160, 1, 1) // gratuit, 1 h
+	s.StorageMax = 4*totalSize(160) - 1 // part de 50 % : 2 × palier 160 moins un octet
+	ready(t, s, newKeys(), 160, 1, 1)   // gratuit, 1 h
 	// Payant de 7 jours, écrit tel quel : seule son échéance compte ici.
 	pro := newKeys().req(80, 168, 1)
 	pro.Tier = Pro

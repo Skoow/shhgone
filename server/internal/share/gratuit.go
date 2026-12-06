@@ -46,7 +46,15 @@ func (s *Service) gratuitMax() int64 {
 	if part < 1 || part > 100 {
 		part = GratuitPartDefaut
 	}
-	return s.StorageMax / 100 * part
+	return partDe(s.StorageMax, part)
+}
+
+// partDe : ⌊max × part / 100⌋ exactement, sans débordement (max jusqu'à 2⁶³ − 1). max / 100 × part
+// perdait jusqu'à 99 × part / 100 octets : avec 100 %, la part gratuite était plus petite que
+// StorageMax, et un partage gratuit qui tenait juste dans le stockage était refusé par la part
+// (gratuit_sature) au lieu d'être accepté.
+func partDe(max, part int64) int64 {
+	return max/100*part + max%100*part/100
 }
 
 // gratuitUtilise : place des partages gratuits encore vivants (les échus sont oubliés).

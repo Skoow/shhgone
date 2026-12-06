@@ -2,6 +2,7 @@ package share
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 )
@@ -13,8 +14,8 @@ import (
 func TestPartGratuite(t *testing.T) {
 	s, c := newSvc(t)
 	s.GratuitPart = 50
-	s.StorageMax = 4 * totalSize(160)
-	if s.gratuitMax() != s.StorageMax/100*50 {
+	s.StorageMax = 4*totalSize(160) - 1 // part de 50 % : 2 × palier 160 moins un octet
+	if s.gratuitMax() != s.StorageMax/2 {
 		t.Fatal("part :", s.gratuitMax())
 	}
 	a, _, err := s.createAny(newKeys().req(160, 1, 1))
@@ -24,7 +25,7 @@ func TestPartGratuite(t *testing.T) {
 	if got := s.GratuitUtilise(); got != totalSize(160) {
 		t.Fatal("place gratuite après création :", got)
 	}
-	// Deuxième partage gratuit : la part (2 × palier 160, à l'arrondi près) ne le tient plus.
+	// Deuxième partage gratuit : la part (2 × palier 160 moins un octet) ne le tient plus.
 	if _, _, err := s.createAny(newKeys().req(160, 1, 1)); !errors.Is(err, ErrGratuitSature) {
 		t.Fatal("part gratuite dépassée :", err)
 	}
@@ -99,11 +100,27 @@ func TestPartGratuiteDefaut(t *testing.T) {
 	s, _ := newSvc(t)
 	for _, part := range []int{0, -5, 101} {
 		s.GratuitPart = part
-		if s.gratuitMax() != s.StorageMax/100*GratuitPartDefaut {
+		if s.gratuitMax() != s.StorageMax/2 {
 			t.Fatal("part", part, s.gratuitMax())
 		}
 	}
 	if GratuitPartDefaut != 50 {
 		t.Fatal(GratuitPartDefaut)
+	}
+}
+
+// La part est ⌊StorageMax × part / 100⌋ exactement : 100 % donne tout StorageMax (avant, le
+// reste de StorageMax / 100 était perdu), sans débordement près de la borne de int64.
+func TestPartGratuiteExacte(t *testing.T) {
+	s, _ := newSvc(t)
+	for _, c := range []struct{ max, part, want int64 }{
+		{199, 100, 199}, {199, 50, 99}, {199, 90, 179}, {99, 10, 9}, {1 << 40, 50, 1 << 39},
+		{2*(48+16*65552) + 48 + 65552, 100, 2*(48+16*65552) + 48 + 65552},
+		{math.MaxInt64, 100, math.MaxInt64}, {math.MaxInt64, 90, 8301034833169298226},
+	} {
+		s.StorageMax, s.GratuitPart = c.max, int(c.part)
+		if got := s.gratuitMax(); got != c.want {
+			t.Errorf("%d × %d %% : %d, attendu %d", c.max, c.part, got, c.want)
+		}
 	}
 }
