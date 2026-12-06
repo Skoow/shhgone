@@ -783,9 +783,9 @@ func (m *Manager) rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
 	var maxMembers int
-	// piecesBytes : fichiers et vocaux du salon (budget du salon, vocaux compris depuis le
-	// 6 décembre ; salon v3 §21).
-	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, pieces_bytes+vocaux_bytes
+	// piecesBytes : fichiers du salon (budget du salon ; messages et vocaux hors budget, salon
+	// v3 §21).
+	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, pieces_bytes
 		FROM salons WHERE id=? AND access_v=? AND expires_at>? AND failed_attempts<?`, id, v, now.Unix(), maxEssais).
 		Scan(&proofV, &manageV, &exp, &maxMembers, &piecesBytes); err != nil {
 		return Entree{}, notFound(err)

@@ -290,7 +290,7 @@ func TestPieceSansDate(t *testing.T) {
 
 // Quotas : un fichier passe par limits (2 envois non finalisés à la fois,
 // octets utiles réservés à la création et gardés à la finalisation) ; un vocal n'y passe pas
-// (seulement cadencé par la réserve du siège, qui se remplit WebSocket ouvert).
+// et n'a aucune limite (décision du propriétaire du 6 décembre).
 func TestQuotasPieces(t *testing.T) {
 	b := nouveauWS(t, nil)
 	e := b.e
@@ -319,28 +319,16 @@ func TestQuotasPieces(t *testing.T) {
 	e.srv.lim.CancelUpload(sonde)
 	e.pieceCreee(t, j[0], 1, false)
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
-	// Vocaux : la réserve de départ (cinq paliers 16) fait passer cinq vocaux courts d'affilée
-	// sans présence ; ensuite, sans présence, refus (429 limit) ; WebSocket ouvert 40 s
-	// (160 000 o) : deux vocaux du palier 1 passent alors que les deux envois de fichiers sont pris.
-	for range 5 {
-		expect(t, e.creerPieceHTTP(j[0], 16, true), 201, "")
+	// Vocaux : de nombreux vocaux d'affilée, sans présence en ligne, alors que les deux envois
+	// de fichiers sont pris : tous passent (aucune réserve, aucune cadence).
+	for range 50 {
+		expect(t, e.creerPieceHTTP(j[0], 160, true), 201, "")
 	}
-	w = e.creerPieceHTTP(j[0], 1, true)
-	expect(t, w, 429, "")
-	c := b.entrer(t, j[0])
-	lireJusqua(t, c, 0x0D) // accueil fait : siège en ligne
-	e.clk.Add(40 * time.Second)
-	expect(t, e.creerPieceHTTP(j[0], 1, true), 201, "")
 	_, vtok := e.pieceCreee(t, j[0], 1, true)
 	// Segment d'un vocal : hors des quotas des envois (limits.Receive ne le connaît pas, et
 	// refuse un envoi inconnu) : accepté.
 	expect(t, e.putPiece(vtok, 0, rnd(share.SegmentSize(1, 0))), 204, "")
-	w = e.creerPieceHTTP(j[0], 1, true)
-	expect(t, w, 429, "")
-	// Reste 28 800 o : il manque 36 800 o, soit 9,2 s → 10 s.
-	if w.Header().Get("Retry-After") != "10" {
-		t.Fatal("Retry-After du vocal :", w.Header().Get("Retry-After"))
-	}
+	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
 }
 
 // Segments de pièces : compteur des segments (SegmentsPerMin par minute), pas celui des requêtes (60) ;

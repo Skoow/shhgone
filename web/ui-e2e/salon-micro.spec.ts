@@ -157,7 +157,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await photo(page, "1440-maintien");
   await page.mouse.up();
   await expect(panneau(page)).toHaveCount(0);
-  // Trois vocaux dans le fil (le serveur peut refuser les suivants : réserve vocale, « Doucement »).
+  // Trois vocaux dans le fil.
   await expect(page.getByRole("log").locator("li").filter({ has: page.locator("audio") })).toHaveCount(3, { timeout: 30_000 });
   await expect.poll(() => microOuvert(page)).toBe(0);
 

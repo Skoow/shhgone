@@ -50,7 +50,6 @@ const HEURE = Date.now() - 98_765_431;
 const hk = (ikm: Uint8Array, info: string, n = 32) => new Uint8Array(hkdfSync("sha256", ikm, new Uint8Array(0), info, n));
 const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 const cat = (...xs: Uint8Array[]) => new Uint8Array(Buffer.concat(xs.map((x) => Buffer.from(x))));
-const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Sous-chaînes de 8 caractères des textes saisis : aucune ne doit apparaître.
 const fenetres = (label: string, s: string) => Array.from({ length: s.length - 7 }, (_, i) => needle(`${label}[${i}]`, s.slice(i, i + 8)));
 /** Entier de 8 octets : gros-boutiste, petit-boutiste, et en chiffres décimaux. */
@@ -167,14 +166,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     graines.push(r);
     const { conteneur, chiffre } = await conteneurChiffre(1, contenu, r);
     chiffres.push({ label, octets: chiffre });
-    for (let essai = 0; ; essai++) {
-      try {
-        return { r, id: await x.envoyerPiece(1, conteneur, vocal) };
-      } catch (e) {
-        if (!vocal || (e as { status?: number }).status !== 429 || essai > 30) throw e;
-        await dormir(1000); // réserve vocale : 4 000 o par seconde de WebSocket ouvert
-      }
-    }
+    return { r, id: await x.envoyerPiece(1, conteneur, vocal) };
   }
 
   beforeAll(async () => {
@@ -408,9 +400,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     ]);
     expect(s.salonCols).toEqual([
       "id", "access_v", "manage_v", "proof_v", "salt", "kdf_ops", "kdf_mem", "expires_at",
-      "max_members", "members_can_destroy", "failed_attempts", "pieces_bytes",
-      // vocaux_bytes (schéma 10, 6 décembre) : un total d'octets, comme pieces_bytes, jamais un contenu.
-      "vocaux_bytes", "rotation_r",
+      "max_members", "members_can_destroy", "failed_attempts", "pieces_bytes", "rotation_r",
       // compte (schéma 3, conception du compte §8.2) : seul lien compte ↔ salon, NULL sans compte.
       "compte",
     ]);

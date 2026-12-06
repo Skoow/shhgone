@@ -296,13 +296,8 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 	if !reprise && n != 0 {
 		// Nouvel occupant (0x02) d'un siège invité : seaux neufs (limites.go). Le siège 0 est
 		// toujours le créateur : son retour après « Quitter » n'est qu'une reprise, il garde ses
-		// seaux. Réserve vocale de départ pour les VocalArriveesDepart premières arrivées
-		// seulement (s.arrivees compte les arrivées d'avant celle-ci) : l'avance de vocaux d'un
-		// salon reste bornée (pieces.go).
+		// seaux.
 		s.limites[n] = nouvelleLimite()
-		if s.arrivees >= VocalArriveesDepart {
-			s.limites[n].vocal.octets = 0
-		}
 	}
 	x.emis, x.plancher, x.arrivee = seq, seq, seq
 	if reprise && s.sieges[n] != nil {

@@ -9,9 +9,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
-// Budget de pièces jointes et de vocaux par compte, pour l'ensemble de ses salons (décision du
-// propriétaire du 6 décembre ; spec salon v3 §21) : Gratuit 2 Gio, Plus 6 Gio, Pro 10 Gio,
-// vérifié dans la même requête SQL conditionnelle que le budget du salon.
+// Budget de fichiers par compte, pour l'ensemble de ses salons (décision du propriétaire du
+// 6 décembre ; spec salon v3 §21) : Gratuit 2 Gio, Plus 6 Gio, Pro 10 Gio, vérifié dans la même
+// requête SQL conditionnelle que le budget du salon. Les vocaux n'y comptent jamais.
 
 var (
 	palierBGratuit = Palier{Salons: 10, Places: 20, Heures: 24, Offre: 0}
@@ -36,21 +36,11 @@ func (b *banc) salonDuCompteCles(t *testing.T, h *[16]byte) (cles, Membre) {
 	return c, mb
 }
 
-// octetsCompte : pieces_bytes + vocaux_bytes de tous les salons du compte h.
+// octetsCompte : pieces_bytes de tous les salons du compte h.
 func (b *banc) octetsCompte(t *testing.T, h *[16]byte) int64 {
 	t.Helper()
 	var n int64
-	if err := b.db.QueryRow(`SELECT coalesce(sum(pieces_bytes+vocaux_bytes),0) FROM salons WHERE compte=?`, h[:]).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-// vocauxPris : vocaux_bytes du salon de s.
-func (b *banc) vocauxPris(t *testing.T, s *salon) int64 {
-	t.Helper()
-	var n int64
-	if err := b.db.QueryRow(`SELECT vocaux_bytes FROM salons WHERE id=?`, s.id).Scan(&n); err != nil {
+	if err := b.db.QueryRow(`SELECT coalesce(sum(pieces_bytes),0) FROM salons WHERE compte=?`, h[:]).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -77,7 +67,7 @@ func TestBudgetCompteValeurs(t *testing.T) {
 
 // Deux salons du même compte Gratuit partagent ses 2 Gio : le second refuse un fichier que son
 // propre budget de salon accepterait (ErrBudgetCompte, distinct d'ErrBudget, sans chiffre) ; un
-// fichier plus petit passe tant qu'il reste de la place ; les vocaux comptent aussi.
+// fichier plus petit passe tant qu'il reste de la place ; les vocaux n'y comptent pas.
 func TestBudgetCompteAtteintDeuxSalons(t *testing.T) {
 	creux(t)
 	p := palierBGratuit
@@ -103,12 +93,10 @@ func TestBudgetCompteAtteintDeuxSalons(t *testing.T) {
 	}
 	b.creerPiece(t, c, 400, false) // 26 220 848 o ≤ 49 819 456 o restants
 	pris += share.TotalSize(400)
-	// Vocal : la réserve de départ couvre un palier 16 (1 048 880 o) ; compté dans vocaux_bytes,
-	// jamais dans pieces_bytes.
+	// Vocal : compté nulle part.
 	b.creerPiece(t, c, 16, true)
-	pris += share.TotalSize(16)
-	if got, v := b.octetsCompte(t, h), b.vocauxPris(t, c.salon); got != pris || v != share.TotalSize(16) {
-		t.Fatal("après le vocal :", got, v)
+	if got := b.octetsCompte(t, h); got != pris {
+		t.Fatal("vocal compté dans le budget du compte :", got)
 	}
 	if got := b.budgetPris(t, c.salon); got != share.TotalSize(8000)+share.TotalSize(400) {
 		t.Fatal("vocal compté dans le budget du salon", got)
@@ -119,17 +107,14 @@ func TestBudgetCompteAtteintDeuxSalons(t *testing.T) {
 			t.Fatal("palier 400 au-delà du budget du compte :", err)
 		}
 	}
-	// Vocal refusé au-delà du budget : réserve du siège rendue.
-	b.remplir(t, a.salon, b.budgetPris(t, a.salon)+BudgetGratuit-pris-1)
-	avant := b.reserveDe(c)
-	if _, err := b.m.CreerPiece(c, 1, true); !errors.Is(err, ErrBudgetCompte) {
-		t.Fatal("vocal au-delà du budget du compte :", err)
+	// Compte au bout de son budget : un fichier y est refusé, un vocal passe toujours.
+	b.remplir(t, a.salon, b.budgetPris(t, a.salon)+BudgetGratuit-pris)
+	if _, err := b.m.CreerPiece(c, 1, false); !errors.Is(err, ErrBudgetCompte) {
+		t.Fatal("fichier au-delà du budget du compte :", err)
 	}
-	if got := b.reserveDe(c); got != avant {
-		t.Fatal("réserve vocale non rendue :", avant, got)
-	}
-	if got := b.octetsCompte(t, h); got != BudgetGratuit-1 {
-		t.Fatal("refus comptés", got)
+	b.creerPiece(t, c, 160, true)
+	if got := b.octetsCompte(t, h); got != BudgetGratuit {
+		t.Fatal("refus ou vocal comptés", got)
 	}
 }
 
@@ -146,12 +131,12 @@ func TestBudgetCompteRenduApresEffacement(t *testing.T) {
 	vocal := b.pretePiece(t, a, 16, true)
 	lie := b.pretePiece(t, a, 1, false)
 	b.lier(t, a, byte(CinqMinutes)<<1, lie)
-	pris := 2*share.TotalSize(16) + share.TotalSize(1)
+	pris := share.TotalSize(16) + share.TotalSize(1)
 	b.remplir(t, c.salon, BudgetGratuit-pris)
 	if _, err := b.m.CreerPiece(c, 1, false); !errors.Is(err, ErrBudgetCompte) {
 		t.Fatal("compte plein :", err)
 	}
-	// Retrait d'un fichier, puis d'un vocal.
+	// Retrait d'un fichier, puis d'un vocal (qui ne rend rien : il n'était pas compté).
 	if err := b.m.RetirerPiece(a, fichier); err != nil {
 		t.Fatal(err)
 	}
@@ -161,8 +146,8 @@ func TestBudgetCompteRenduApresEffacement(t *testing.T) {
 	if err := b.m.RetirerPiece(a, vocal); err != nil {
 		t.Fatal(err)
 	}
-	if got, v := b.octetsCompte(t, h), b.vocauxPris(t, a.salon); got != BudgetGratuit-2*share.TotalSize(16) || v != 0 {
-		t.Fatal("vocal retiré non rendu", got, v)
+	if got := b.octetsCompte(t, h); got != BudgetGratuit-share.TotalSize(16) {
+		t.Fatal("vocal retiré : budget changé", got)
 	}
 	// Effacement par la règle de la trame.
 	b.h.avancer(5 * time.Minute)
@@ -185,8 +170,8 @@ func TestBudgetCompteRenduApresEffacement(t *testing.T) {
 }
 
 // Offre qui change : lue à chaque création. Plus (6 Gio) accepte ce que Gratuit refuse ; une
-// offre qui baisse refuse toute nouvelle pièce au-delà du nouveau budget sans rien effacer ;
-// remontée à Pro, elle accepte de nouveau.
+// offre qui baisse refuse tout nouveau fichier au-delà du nouveau budget sans rien effacer (un
+// vocal passe toujours) ; remontée à Pro, elle accepte de nouveau.
 func TestBudgetCompteOffreChange(t *testing.T) {
 	creux(t)
 	p := palierBPlus
@@ -203,7 +188,7 @@ func TestBudgetCompteOffreChange(t *testing.T) {
 	if _, err := b.m.CreerPiece(salons[2], 1, false); !errors.Is(err, ErrBudgetCompte) {
 		t.Fatal("offre baissée :", err)
 	}
-	if _, err := b.m.CreerPiece(salons[2], 1, true); !errors.Is(err, ErrBudgetCompte) {
+	if _, err := b.m.CreerPiece(salons[2], 1, true); err != nil {
 		t.Fatal("offre baissée, vocal :", err)
 	}
 	if f, l := b.surDisque(t, id); !f || !l {
@@ -240,7 +225,7 @@ func TestBudgetCompteIsole(t *testing.T) {
 	}
 	b.creerPiece(t, y, 16, false)
 	b.creerPiece(t, y, 16, true)
-	if got := b.octetsCompte(t, autre); got != 2*share.TotalSize(16) {
+	if got := b.octetsCompte(t, autre); got != share.TotalSize(16) {
 		t.Fatal("autre compte", got)
 	}
 	_, z := b.entrerMembre(t, b.creer(t, 2), true) // salon sans compte
@@ -288,93 +273,18 @@ func TestBudgetCompteConcurrent(t *testing.T) {
 	}
 }
 
-// poserVocaux : vocaux_bytes du salon de s posé à n (vocaux déjà envoyés, pour les tests :
-// remplir 2 Gio de vrais vocaux demanderait des jours de réserve vocale).
-func (b *banc) poserVocaux(t *testing.T, s *salon, n int64) {
-	t.Helper()
-	if _, err := b.db.Exec(`UPDATE salons SET vocaux_bytes=? WHERE id=?`, n, s.id); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Vocaux comptés dans les 2 Gio du salon (décision du propriétaire du 6 décembre ; salon v3
-// §21) : un salon ne prend jamais plus de 2 Gio du budget du compte, même de vocaux seuls. Des
-// vocaux remplissent exactement le salon, puis tout vocal ou fichier y est refusé avec la place
-// du salon (*PlaceSalon, reste 0), jamais budget_compte, alors que le compte Pro a encore
-// 8 Gio ; budget_left (entrée) compte les vocaux ; un autre salon du même compte garde ses
-// 2 Gio ; un vocal effacé rend sa place.
-func TestBudgetSalonVocaux(t *testing.T) {
-	creux(t)
-	p := palierBPro
-	b := bancCompte(t, &p, nil)
-	h := compteTest(7)
-	ca, err := b.creerPour(h, 4, 24) // deux invités entrent ensuite, pour lire budget_left
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, a := b.entrerMembre(t, ca, true)
-	c := b.salonDuCompte(t, h)
-	t16 := share.TotalSize(16)
-	b.poserVocaux(t, a.salon, Budget-2*t16)
-	v1 := b.pretePiece(t, a, 16, true)
-	b.creerPiece(t, a, 16, true) // salon plein, à l'octet près
-	if got := b.vocauxPris(t, a.salon); got != Budget || b.budgetPris(t, a.salon) != 0 {
-		t.Fatal("vocaux du salon", got, b.budgetPris(t, a.salon))
-	}
-	avant := b.reserveDe(a)
-	for _, vocal := range []bool{true, false} {
-		var ps *PlaceSalon
-		_, err := b.m.CreerPiece(a, 1, vocal)
-		if !errors.As(err, &ps) || ps.Reste != 0 || errors.Is(err, ErrBudgetCompte) {
-			t.Fatal("salon plein de vocaux, vocal", vocal, ":", err)
-		}
-	}
-	if got := b.reserveDe(a); got != avant {
-		t.Fatal("réserve vocale non rendue :", avant, got)
-	}
-	if got := b.octetsCompte(t, h); got != Budget {
-		t.Fatal("refus comptés", got)
-	}
-	if e := b.entrer(t, ca, false); e.BudgetLeft != 0 {
-		t.Fatal("budget_left d'un salon plein de vocaux :", e.BudgetLeft)
-	}
-	// L'autre salon du même compte garde ses 2 Gio : fichier puis vocal, à l'octet près.
-	b.creerPiece(t, c, 8000, false)
-	b.remplir(t, c.salon, Budget-t16)
-	b.creerPiece(t, c, 16, true)
-	if got := b.octetsCompte(t, h); got != 2*Budget {
-		t.Fatal("deux salons pleins", got)
-	}
-	// Vocal effacé : sa place revient au salon (et au compte).
-	if err := b.m.RetirerPiece(a, v1); err != nil {
-		t.Fatal(err)
-	}
-	if got := b.vocauxPris(t, a.salon); got != Budget-t16 {
-		t.Fatal("vocal retiré non rendu", got)
-	}
-	if e := b.entrer(t, ca, false); e.BudgetLeft != t16 {
-		t.Fatal("budget_left après le retrait :", e.BudgetLeft)
-	}
-	b.creerPiece(t, a, 16, true)
-	if got := b.octetsCompte(t, h); got != 2*Budget {
-		t.Fatal("après le nouveau vocal", got)
-	}
-}
-
-// budget_left n'est jamais négatif : un salon d'avant le 6 décembre a pu garder plus de 2 Gio
-// de fichiers et de vocaux (les vocaux n'y comptaient pas), et le client refuse un nombre
-// négatif.
+// budget_left n'est jamais négatif, et un vocal ne le change pas : salon plein de fichiers,
+// budget_left 0, vocal accepté, budget_left toujours 0.
 func TestBudgetLeftJamaisNegatif(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 3)
 	_, mb := b.entrerMembre(t, c, true)
-	b.remplir(t, mb.salon, Budget-share.TotalSize(16))
-	b.poserVocaux(t, mb.salon, 5*share.TotalSize(16))
+	b.remplir(t, mb.salon, Budget)
 	if e := b.entrer(t, c, false); e.BudgetLeft != 0 {
 		t.Fatal("budget_left :", e.BudgetLeft)
 	}
-	var ps *PlaceSalon
-	if _, err := b.m.CreerPiece(mb, 1, true); !errors.As(err, &ps) || ps.Reste != 0 {
-		t.Fatal("vocal au-delà :", err)
+	b.creerPiece(t, mb, 16, true)
+	if e := b.entrer(t, c, false); e.BudgetLeft != 0 || b.budgetPris(t, mb.salon) != Budget {
+		t.Fatal("budget_left après un vocal :", e.BudgetLeft)
 	}
 }

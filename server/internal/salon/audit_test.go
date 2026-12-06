@@ -90,8 +90,6 @@ func TestAuditReecriturePlafonnee(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 3)
 		_, mb := b.entrerMembre(t, c, true)
-		fin := b.connecte(t, mb)
-		b.h.avancer(30 * time.Minute) // réserve vocale : 7,2 Mo ≥ 5 244 208 o
 		id := b.creerPiece(t, mb, 80, vocal)
 		segs := segments(80, 1)
 		// 2 × 4 195 376 o ≤ 2 × 5 244 208 o : la reprise du segment 0 passe.
@@ -119,7 +117,6 @@ func TestAuditReecriturePlafonnee(t *testing.T) {
 		if got, _ := b.lire(t, mb, id, 0); !bytes.Equal(got, segs[0]) {
 			t.Fatal(vocal, "contenu")
 		}
-		fin()
 	}
 }
 

@@ -105,9 +105,8 @@ func TestOctetsApresFinalizeRefuses(t *testing.T) {
 func TestPieceFinaliseeNePrendAucunePlace(t *testing.T) {
 	e, _ := salonEnv(t)
 	j := salonMembres(t, e, 2)
-	// Un vocal suit le même chemin (PieceEnvoi) ; sa création exige une présence en ligne
-	// (TestQuotasPieces) : seul le fichier est essayé ici.
-	for _, vocal := range []bool{false} {
+	// Un vocal suit le même chemin (PieceEnvoi).
+	for _, vocal := range []bool{false, true} {
 		id, tok := e.pieceCreee(t, j[0], 1, vocal)
 		expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(1, 0))), 204, "")
 		expect(t, e.finaliserPiece(tok, 0, 0), 200, `{}`)

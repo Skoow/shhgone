@@ -174,99 +174,47 @@ func TestBudgetDeuxGo(t *testing.T) {
 	}
 }
 
-// Salon plein à 2 Go de fichiers : un vocal y est refusé aussi, avec la place du salon (vocaux
-// compris dans le budget du salon, décision du propriétaire du 6 décembre ; salon v3 §21).
-func TestVocalDansBudgetSalon(t *testing.T) {
-	b := nouveauBanc(t, 200)
-	c := b.creer(t, 2)
-	_, mb := b.entrerMembre(t, c, true)
-	if _, err := b.db.Exec(`UPDATE salons SET pieces_bytes=? WHERE id=?`, Budget, mb.salon.id); err != nil {
-		t.Fatal(err)
+// Vocaux sans limite (décision du propriétaire du 6 décembre : « Les vocaux : pas de
+// limite ») : un même siège, sans WebSocket ouvert (aucune présence), limites par siège
+// rétablies, envoie 300 vocaux de palier 160 d'affilée (environ 3,1 Go, plus que les 2 Gio du
+// salon, plus que le budget Gratuit du compte, plus que les 120 pièces par heure) dans un salon
+// déjà plein de fichiers, d'un compte déjà au bout de son budget : aucun n'est refusé, aucun
+// n'est compté dans pieces_bytes, et les fichiers y restent refusés. Seul SHH_STORAGE_MAX (le
+// disque du serveur) arrête un vocal.
+func TestVocauxSansLimite(t *testing.T) {
+	creux(t)
+	p := palierBGratuit
+	b := bancCompte(t, &p, nil)
+	b.m.sansLimiteSiege = false
+	h := compteTest(8)
+	ca, mb := b.salonDuCompteCles(t, h)
+	b.remplir(t, mb.salon, Budget) // salon et compte Gratuit pleins de fichiers
+	for i := range 300 {
+		if _, err := b.m.CreerPiece(mb, 160, true); err != nil {
+			t.Fatal("vocal", i+1, ":", err)
+		}
 	}
-	if _, err := b.m.CreerPiece(mb, 1, false); !errors.Is(err, ErrBudget) {
+	if got := b.budgetPris(t, mb.salon); got != Budget {
+		t.Fatal("vocaux comptés dans pieces_bytes :", got)
+	}
+	var ps *PlaceSalon
+	if _, err := b.m.CreerPiece(mb, 1, false); !errors.As(err, &ps) || ps.Reste != 0 {
 		t.Fatal("fichier dans un salon plein :", err)
 	}
-	fin := b.connecte(t, mb)
-	defer fin()
-	b.h.avancer(17 * time.Second) // 68 000 o ≥ 65 600 : seule la place manque
-	avant := b.reserveDe(mb)
-	var ps *PlaceSalon
-	if _, err := b.m.CreerPiece(mb, 1, true); !errors.As(err, &ps) || ps.Reste != 0 || errors.Is(err, ErrBudgetCompte) {
-		t.Fatal("vocal dans un salon plein :", err)
+	if _, err := b.m.CreerPiece(b.salonDuCompte(t, h), 1, false); !errors.Is(err, ErrBudgetCompte) {
+		t.Fatal("fichier au-delà du budget du compte :", err)
 	}
-	if got := b.reserveDe(mb); got != avant {
-		t.Fatal("réserve vocale non rendue :", avant, got)
+	if e := b.entrer(t, ca, false); e.BudgetLeft != 0 {
+		t.Fatal("budget_left :", e.BudgetLeft)
 	}
-	if got, v := b.budgetPris(t, mb.salon), b.vocauxPris(t, mb.salon); got != Budget || v != 0 {
-		t.Fatal("refus compté", got, v)
+	// Disque du serveur plein (SHH_STORAGE_MAX) : le vocal est refusé, rien n'est gardé.
+	b.m.cfg.UsedPartages = func() (int64, error) { return b.m.cfg.StorageMax, nil }
+	if _, err := b.m.CreerPiece(mb, 1, true); !errors.Is(err, ErrFull) {
+		t.Fatal("vocal au-delà de SHH_STORAGE_MAX :", err)
 	}
-}
-
-// reserveDe : réserve vocale du siège de mb, à jour à l'heure du banc.
-func (b *banc) reserveDe(mb Membre) int64 {
-	var n int64
-	sous(mb.salon, func() {
-		r := &mb.salon.limites[mb.siege].vocal
-		r.remplir(b.h.Now())
-		n = r.octets
-	})
-	return n
-}
-
-func TestReserveVocale(t *testing.T) {
-	b := nouveauBanc(t, 200)
-	c := b.creer(t, 2)
-	_, mb := b.entrerMembre(t, c, true)
-	if VocalOctetsParSeconde != 4000 || VocalReserveMax != 14400000 {
-		t.Fatal("constantes")
-	}
-	// Réserve de départ : cinq vocaux courts (palier 16) passent d'affilée, sans présence
-	// (décision du 5 décembre) ; ensuite, sans WebSocket ouvert, la réserve ne se remplit pas.
-	if got := b.reserveDe(mb); got != VocalReserveDepart || VocalReserveDepart != 5*share.TotalSize(16) {
-		t.Fatal("réserve de départ :", got)
-	}
-	for range 5 {
-		b.creerPiece(t, mb, 16, true)
-	}
-	b.h.avancer(time.Hour)
-	if _, err := b.m.CreerPiece(mb, 1, true); !isAttente(err, 17*time.Second) {
-		t.Fatal("vocal sans présence :", err)
-	}
-	fin := b.connecte(t, mb)
-	b.h.avancer(20 * time.Second)
-	if got := b.reserveDe(mb); got != 80000 {
-		t.Fatal("réserve après 20 s :", got)
-	}
-	b.creerPiece(t, mb, 1, true) // 65 600 o
-	// Reste 14 400 o : il manque 51 200 o, soit 12,8 s → 13 s.
-	if _, err := b.m.CreerPiece(mb, 1, true); !isAttente(err, 13*time.Second) {
-		t.Fatal("second vocal :", err)
-	}
-	if got := b.reserveDe(mb); got != 14400 {
-		t.Fatal("refus débité :", got)
-	}
-	b.h.avancer(90 * time.Minute)
-	if got := b.reserveDe(mb); got != VocalReserveMax {
-		t.Fatal("réserve après 1 h 30 :", got)
-	}
-	// Hors ligne : plus rien ne s'ajoute.
-	b.creerPiece(t, mb, 80, true)
-	fin()
-	apres := b.reserveDe(mb)
-	b.h.avancer(10 * time.Minute)
-	if got := b.reserveDe(mb); got != apres || apres != VocalReserveMax-share.TotalSize(80) {
-		t.Fatal("réserve hors ligne :", apres, got)
-	}
-	// Horloge qui recule : rien n'est gagné, rien n'est perdu.
-	fin = b.connecte(t, mb)
-	defer fin()
-	b.h.avancer(-time.Hour)
-	if got := b.reserveDe(mb); got != apres {
-		t.Fatal("horloge qui recule :", got)
-	}
-	b.h.avancer(time.Second)
-	if got := b.reserveDe(mb); got != apres+4000 {
-		t.Fatal("après le recul :", got)
+	var n int
+	if err := b.db.QueryRow(`SELECT count(*) FROM salon_pieces WHERE salon_id=?`, mb.salon.id).Scan(&n); err != nil || n != 300 {
+		t.Fatal("lignes de pièces :", n, err)
 	}
 }
 
@@ -275,61 +223,10 @@ func isAttente(err error, d time.Duration) bool {
 	return errors.As(err, &at) && at.Retry == d
 }
 
-// Un nouvel occupant du siège repart d'une réserve vide ; une reprise (0x0A) la garde.
-func TestReserveVocaleOccupant(t *testing.T) {
-	b := nouveauBanc(t, 200)
-	c := b.creer(t, 3)
-	_, mb := b.entrerMembre(t, c, false)
-	fin := b.connecte(t, mb)
-	b.h.avancer(time.Minute)
-	fin()
-	if b.reserveDe(mb) != VocalReserveDepart+240000 {
-		t.Fatal("réserve", b.reserveDe(mb))
-	}
-	b.depart(mb.salon, mb.siege)
-	_, mb2 := b.entrerMembre(t, c, false)
-	if mb2.siege != mb.siege || b.reserveDe(mb2) != VocalReserveDepart {
-		t.Fatal("nouvel occupant :", mb2.siege, b.reserveDe(mb2))
-	}
-}
-
-// Seules les VocalArriveesDepart premières arrivées d'invités reçoivent la réserve de départ ;
-// les suivantes partent de zéro : l'avance de vocaux d'un salon reste bornée (environ 110 Mo,
-// créateur compris), quel que soit le nombre d'arrivées.
-func TestReserveVocaleArrivees(t *testing.T) {
-	b := nouveauBanc(t, 200)
-	c := b.creer(t, 5) // plafond des arrivées : 25
-	if VocalArriveesDepart != 20 || (VocalArriveesDepart+1)*VocalReserveDepart > 111_000_000 {
-		t.Fatal("constantes", VocalArriveesDepart, VocalReserveDepart)
-	}
-	for i := range VocalArriveesDepart {
-		_, mb := b.entrerMembre(t, c, false)
-		if got := b.reserveDe(mb); got != VocalReserveDepart {
-			t.Fatal("arrivée", i+1, ":", got)
-		}
-		b.depart(mb.salon, mb.siege)
-	}
-	_, mb := b.entrerMembre(t, c, false)
-	if got := b.reserveDe(mb); got != 0 {
-		t.Fatal("arrivée au-delà du plafond de départ :", got)
-	}
-	if _, err := b.m.CreerPiece(mb, 16, true); !isAttente(err, 263*time.Second) {
-		t.Fatal("vocal sans réserve :", err)
-	}
-	// Le créateur garde la sienne (siège 0, hors du plafond des arrivées).
-	_, cr := b.entrerMembre(t, c, true)
-	if got := b.reserveDe(cr); got != VocalReserveDepart {
-		t.Fatal("créateur :", got)
-	}
-}
-
 func TestVocalPalierRefuse(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 2)
 	_, mb := b.entrerMembre(t, c, true)
-	fin := b.connecte(t, mb)
-	defer fin()
-	b.h.avancer(time.Hour)
 	if !slices.Equal(VocalPaliers, []int{1, 16, 80, 160}) {
 		t.Fatal("VocalPaliers", VocalPaliers)
 	}
@@ -337,9 +234,6 @@ func TestVocalPalierRefuse(t *testing.T) {
 		if _, err := b.m.CreerPiece(mb, p, true); !errors.Is(err, ErrBadRequest) {
 			t.Fatal("vocal palier", p, err)
 		}
-	}
-	if got := b.reserveDe(mb); got != VocalReserveMax {
-		t.Fatal("refus débité de la réserve :", got)
 	}
 }
 
@@ -958,8 +852,6 @@ func TestPiecesParHeure(t *testing.T) {
 		t.Fatal("121e pièce dans l'heure :", err)
 	}
 	// Les vocaux restent hors de ce plafond.
-	fin := b.connecte(t, mb)
-	defer fin()
 	b.h.avancer(29 * time.Second)
 	if _, err := b.m.CreerPiece(mb, 1, true); err != nil {
 		t.Fatal("vocal :", err)

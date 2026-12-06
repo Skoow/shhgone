@@ -59,13 +59,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS shares_manage_v ON shares(manage_v)`
 // max_members : 2 à 20 depuis le schéma 8 (20 places pour toutes les offres, D42-102 : migration
 // 7 → 8, migrerPlaces) ; 2 à 10 aux schémas 2, 3 et 5 à 7 ; 2 à 50 au seul schéma 4 (comptes sur
 // mesure du 25 novembre, retirés le 26 : migration 4 → 5).
-//
-// vocaux_bytes (schéma 10, décision du propriétaire du 6 décembre) : octets des vocaux du salon
-// (réservés à la création, rendus à l'effacement), comptés avec pieces_bytes dans le budget de
-// 2 Gio du salon (décision du propriétaire du 6 décembre, salon v3 §21) ; ensemble, ils forment
-// aussi ce que le salon prend dans le budget de pièces et de vocaux du compte créateur
-// (Gratuit 2 Gio, Plus 6 Gio, Pro 10 Gio, pour tous ses salons). Rien de neuf sur le disque :
-// la somme des paliers des lignes salon_pieces, moins pieces_bytes, le donnait déjà.
 const salonsDef = `(
   id TEXT PRIMARY KEY, access_v BLOB NOT NULL, manage_v BLOB NOT NULL, proof_v BLOB NOT NULL,
   salt BLOB NOT NULL, kdf_ops INTEGER NOT NULL, kdf_mem INTEGER NOT NULL, expires_at INTEGER NOT NULL,
@@ -73,14 +66,13 @@ const salonsDef = `(
   members_can_destroy INTEGER NOT NULL CHECK(members_can_destroy IN (0,1)),
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   pieces_bytes INTEGER NOT NULL DEFAULT 0 CHECK(pieces_bytes BETWEEN 0 AND 2147483648),
-  vocaux_bytes INTEGER NOT NULL DEFAULT 0 CHECK(vocaux_bytes >= 0),
   rotation_r INTEGER NOT NULL DEFAULT 0 CHECK(rotation_r BETWEEN 0 AND 4294967295),
   compte BLOB ` + compteCheck + `,
   CHECK(length(access_v)=32 AND length(manage_v)=32 AND length(proof_v)=32 AND length(salt)=16)) WITHOUT ROWID`
 
 // salonsColonnes : colonnes recopiées par les migrations 4 → 5 et 7 → 8 (toutes celles de salonsDef).
 const salonsColonnes = `id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,members_can_destroy,
-  failed_attempts,pieces_bytes,vocaux_bytes,rotation_r,compte`
+  failed_attempts,pieces_bytes,rotation_r,compte`
 
 // salonsIndexUniques : index de la table salons recréés par les migrations 4 → 5 et 7 → 8.
 const salonsIndexUniques = `CREATE UNIQUE INDEX IF NOT EXISTS salons_access_v ON salons(access_v);
@@ -252,10 +244,7 @@ const busyTimeoutMs = "5000"
 // 9 : fins_partages reconstruite sans la contrainte du jour (instant exact de l'échéance, réponses
 // finales du 6 décembre, n° 3 ; causes gardées : migrerFins). Un binaire du schéma 8 la lirait
 // sans erreur, mais la règle « une migration, une version » est suivie (même retour arrière).
-// 10 : colonne salons.vocaux_bytes (ajout en place, 0 pour les salons existants ; budget de pièces
-// et de vocaux par compte, décision du propriétaire du 6 décembre : migrerVocaux). Un binaire du
-// schéma 9 ne décompterait pas les vocaux : il refuse la base (même retour arrière).
-const SchemaVersion = 10
+const SchemaVersion = 9
 
 var (
 	// ErrNewerSchema : message fixe, sans chemin.
@@ -383,11 +372,6 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("migration du schéma (salons.compte) : %w", err)
 	}
-	// Avant migrerPlaces : sa reconstruction recopie toutes les colonnes de salonsDef.
-	if err := migrerVocaux(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migration du schéma (salons.vocaux_bytes) : %w", err)
-	}
 	if err := migrerPlaces(db, time.Now().Unix()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migration du schéma (salons.max_members) : %w", err)
@@ -436,21 +420,6 @@ func migrateCompte(db *sql.DB) error {
 		return nil
 	}
 	_, err := db.Exec(`ALTER TABLE salons ADD COLUMN compte BLOB ` + compteCheck)
-	return err
-}
-
-// migrerVocaux : schéma 9 → 10, colonne salons.vocaux_bytes ajoutée en place (lignes
-// existantes à 0, aucune copie). Les vocaux d'un salon repris au démarrage sont recomptés par le
-// gestionnaire du salon (PurgerAuDemarrage). Déjà là : rien.
-func migrerVocaux(db *sql.DB) error {
-	var has int
-	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('salons') WHERE name='vocaux_bytes'`).Scan(&has); err != nil {
-		return err
-	}
-	if has != 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE salons ADD COLUMN vocaux_bytes INTEGER NOT NULL DEFAULT 0 CHECK(vocaux_bytes >= 0)`)
 	return err
 }
 

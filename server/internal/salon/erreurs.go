@@ -29,7 +29,7 @@ var (
 	ErrForbidden = errors.New("salon: action interdite")
 	// ErrBudget : budget de pièces du salon (2 Gio) ou budget de lecture épuisé.
 	ErrBudget = errors.New("salon: budget épuisé")
-	// ErrBudgetCompte : budget de pièces jointes et de vocaux du compte créateur du salon
+	// ErrBudgetCompte : budget de fichiers du compte créateur du salon (vocaux hors budget)
 	// atteint, pour l'ensemble de ses salons (BudgetCompte ; 409 budget_compte, sans chiffre).
 	// Distinct d'ErrBudget : la place revient à mesure que les pièces de ses salons s'effacent.
 	ErrBudgetCompte = errors.New("salon: budget de pièces du compte atteint")
@@ -58,8 +58,8 @@ type BadPassword struct{ AttemptsLeft int }
 
 func (e *BadPassword) Error() string { return "salon: mot de passe incorrect" }
 
-// PlaceSalon : budget de pièces du salon (2 Gio, fichiers et vocaux) trop juste pour ce palier ;
-// Reste : octets encore libres (Budget − pieces_bytes − vocaux_bytes, jamais négatif), pour que l'écran dise combien il reste
+// PlaceSalon : budget de fichiers du salon (2 Gio, vocaux hors budget) trop juste pour ce
+// palier ; Reste : octets encore libres (Budget − pieces_bytes, jamais négatif), pour que l'écran dise combien il reste
 // au lieu de « 2 Go atteints » (décision du propriétaire du 6 décembre, campagne d'essais,
 // SM-12). errors.Is(err, ErrBudget) reste vrai.
 type PlaceSalon struct{ Reste int64 }

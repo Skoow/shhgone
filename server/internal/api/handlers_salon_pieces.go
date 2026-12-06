@@ -90,7 +90,8 @@ func pieceID(r *http.Request) (string, error) {
 // envois sans compter comme création de partage (limits.BeginPiece : octets utiles du jour,
 // 2 envois non finalisés à la fois par connexion, partagés avec les partages ; rendus si la
 // création échoue) ; leur nombre est borné par le salon (salon.PiecesParHeure par siège :
-// 429 limit). Un vocal ne passe par aucun des deux (réserve du siège, v3 §5.1). Jeton
+// 429 limit). Un vocal ne passe par aucun des deux (aucune limite, décision du propriétaire du
+// 6 décembre ; seul SHH_STORAGE_MAX l'arrête, v3 §5.1). Jeton
 // d'envoi valable min(6 h, fin du salon).
 func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {
 	if a.refusMaintenance(w) { // nouvelle création : refusée avant un redémarrage annoncé
@@ -188,7 +189,7 @@ func (a salonAPI) envoyerSegmentPiece(w http.ResponseWriter, r *http.Request) {
 	buf := segBufs.Get().(*[]byte)
 	defer segBufs.Put(buf)
 	k, err := readBody(paceReader{http.MaxBytesReader(w, r.Body, maxSegmentLen), p}, r.ContentLength, *buf)
-	// Un vocal n'est jamais compté aux quotas des envois (réserve du siège, creerPiece).
+	// Un vocal n'est jamais compté aux quotas des envois (aucune limite, creerPiece).
 	var retry time.Duration
 	var qerr error
 	if !vocal {

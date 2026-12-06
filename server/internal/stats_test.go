@@ -98,7 +98,6 @@ var allowedMaps = map[string]string{
 	"salon/persistance.go:sales":        "§9.5 numéros des blocs de l'index changés depuis la dernière écriture (persistance continue, v3 §5.2) ; aucun identifiant, oubliés avec le salon",
 	"salon/persistance.go:enVol":        "§9.5 numéros des blocs pris par la passe d'écriture en cours (persistance continue, v3 §5.2) ; aucun identifiant",
 	"salon/reprise.go:octets":           "§9.5 démarrage seulement (salons persistants, v3 §5.2) : budget recompté des salons repris (pieces_bytes) ; oublié après la purge",
-	"salon/reprise.go:vocaux":           "§9.5 démarrage seulement (salons persistants, v3 §5.2) : octets des vocaux recomptés des salons repris (vocaux_bytes, budget de pièces par compte, v3 §21) ; oublié après la purge",
 	// Limites du compte (conception du compte §8.8 ; conception du compte par passkey §7.2) : clés
 	// HMAC du jour, aucune adresse IP ni h en clair, vidées à la minute, à l'heure ou à minuit à Paris.
 	"limits/limits.go:insc64":    "conception du compte par passkey §7.2 comptes créés du jour par connexion (3), minuit à Paris",
