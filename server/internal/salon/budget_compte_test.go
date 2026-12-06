@@ -287,3 +287,94 @@ func TestBudgetCompteConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// poserVocaux : vocaux_bytes du salon de s posé à n (vocaux déjà envoyés, pour les tests :
+// remplir 2 Gio de vrais vocaux demanderait des jours de réserve vocale).
+func (b *banc) poserVocaux(t *testing.T, s *salon, n int64) {
+	t.Helper()
+	if _, err := b.db.Exec(`UPDATE salons SET vocaux_bytes=? WHERE id=?`, n, s.id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Vocaux comptés dans les 2 Gio du salon (décision du propriétaire du 6 décembre ; salon v3
+// §21) : un salon ne prend jamais plus de 2 Gio du budget du compte, même de vocaux seuls. Des
+// vocaux remplissent exactement le salon, puis tout vocal ou fichier y est refusé avec la place
+// du salon (*PlaceSalon, reste 0), jamais budget_compte, alors que le compte Pro a encore
+// 8 Gio ; budget_left (entrée) compte les vocaux ; un autre salon du même compte garde ses
+// 2 Gio ; un vocal effacé rend sa place.
+func TestBudgetSalonVocaux(t *testing.T) {
+	creux(t)
+	p := palierBPro
+	b := bancCompte(t, &p, nil)
+	h := compteTest(7)
+	ca, err := b.creerPour(h, 4, 24) // deux invités entrent ensuite, pour lire budget_left
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, a := b.entrerMembre(t, ca, true)
+	c := b.salonDuCompte(t, h)
+	t16 := share.TotalSize(16)
+	b.poserVocaux(t, a.salon, Budget-2*t16)
+	v1 := b.pretePiece(t, a, 16, true)
+	b.creerPiece(t, a, 16, true) // salon plein, à l'octet près
+	if got := b.vocauxPris(t, a.salon); got != Budget || b.budgetPris(t, a.salon) != 0 {
+		t.Fatal("vocaux du salon", got, b.budgetPris(t, a.salon))
+	}
+	avant := b.reserveDe(a)
+	for _, vocal := range []bool{true, false} {
+		var ps *PlaceSalon
+		_, err := b.m.CreerPiece(a, 1, vocal)
+		if !errors.As(err, &ps) || ps.Reste != 0 || errors.Is(err, ErrBudgetCompte) {
+			t.Fatal("salon plein de vocaux, vocal", vocal, ":", err)
+		}
+	}
+	if got := b.reserveDe(a); got != avant {
+		t.Fatal("réserve vocale non rendue :", avant, got)
+	}
+	if got := b.octetsCompte(t, h); got != Budget {
+		t.Fatal("refus comptés", got)
+	}
+	if e := b.entrer(t, ca, false); e.BudgetLeft != 0 {
+		t.Fatal("budget_left d'un salon plein de vocaux :", e.BudgetLeft)
+	}
+	// L'autre salon du même compte garde ses 2 Gio : fichier puis vocal, à l'octet près.
+	b.creerPiece(t, c, 8000, false)
+	b.remplir(t, c.salon, Budget-t16)
+	b.creerPiece(t, c, 16, true)
+	if got := b.octetsCompte(t, h); got != 2*Budget {
+		t.Fatal("deux salons pleins", got)
+	}
+	// Vocal effacé : sa place revient au salon (et au compte).
+	if err := b.m.RetirerPiece(a, v1); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.vocauxPris(t, a.salon); got != Budget-t16 {
+		t.Fatal("vocal retiré non rendu", got)
+	}
+	if e := b.entrer(t, ca, false); e.BudgetLeft != t16 {
+		t.Fatal("budget_left après le retrait :", e.BudgetLeft)
+	}
+	b.creerPiece(t, a, 16, true)
+	if got := b.octetsCompte(t, h); got != 2*Budget {
+		t.Fatal("après le nouveau vocal", got)
+	}
+}
+
+// budget_left n'est jamais négatif : un salon d'avant le 6 décembre a pu garder plus de 2 Gio
+// de fichiers et de vocaux (les vocaux n'y comptaient pas), et le client refuse un nombre
+// négatif.
+func TestBudgetLeftJamaisNegatif(t *testing.T) {
+	b := nouveauBanc(t, 200)
+	c := b.creer(t, 3)
+	_, mb := b.entrerMembre(t, c, true)
+	b.remplir(t, mb.salon, Budget-share.TotalSize(16))
+	b.poserVocaux(t, mb.salon, 5*share.TotalSize(16))
+	if e := b.entrer(t, c, false); e.BudgetLeft != 0 {
+		t.Fatal("budget_left :", e.BudgetLeft)
+	}
+	var ps *PlaceSalon
+	if _, err := b.m.CreerPiece(mb, 1, true); !errors.As(err, &ps) || ps.Reste != 0 {
+		t.Fatal("vocal au-delà :", err)
+	}
+}

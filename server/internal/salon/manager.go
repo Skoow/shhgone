@@ -783,7 +783,9 @@ func (m *Manager) rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
 	var maxMembers int
-	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, pieces_bytes
+	// piecesBytes : fichiers et vocaux du salon (budget du salon, vocaux compris depuis le
+	// 6 décembre ; salon v3 §21).
+	if err := m.cfg.DB.QueryRow(`SELECT proof_v, manage_v, expires_at, max_members, pieces_bytes+vocaux_bytes
 		FROM salons WHERE id=? AND access_v=? AND expires_at>? AND failed_attempts<?`, id, v, now.Unix(), maxEssais).
 		Scan(&proofV, &manageV, &exp, &maxMembers, &piecesBytes); err != nil {
 		return Entree{}, notFound(err)
@@ -869,7 +871,7 @@ func (m *Manager) entrer(s *salon, id string, createur bool, now time.Time, exp 
 	m.marquerEntre(id) // sous essaiLock : effacerVides ne peut plus le prendre pour vide
 	return Entree{
 		Jeton: jeton, Siege: n, Seq: x.emis, Nonce: x.nonce, ExpiresIn: secs(exp - now.Unix()),
-		MaxMembers: maxMembers, BudgetLeft: Budget - piecesBytes,
+		MaxMembers: maxMembers, BudgetLeft: max(0, Budget-piecesBytes),
 	}, nil
 }
 

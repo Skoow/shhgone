@@ -84,8 +84,9 @@ func failSalon(w http.ResponseWriter, err error) {
 	case errors.Is(err, salon.ErrFull), errors.Is(err, salon.ErrLimit):
 		writeErr(w, http.StatusConflict, "full")
 	case errors.As(err, &ps) && ps != nil:
-		// Budget de pièces du salon trop juste pour ce fichier : place encore libre (octets),
-		// que l'écran affiche (SM-12) ; de petits fichiers peuvent encore passer.
+		// Budget de pièces du salon (fichiers et vocaux) trop juste pour cette pièce : place
+		// encore libre (octets), que l'écran affiche (SM-12) ; de plus petites pièces peuvent
+		// encore passer.
 		writeJSON(w, http.StatusConflict, struct {
 			Error string `json:"error"`
 			Reste int64  `json:"reste"`

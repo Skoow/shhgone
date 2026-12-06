@@ -29,6 +29,17 @@ describe("texteEchec", () => {
     expect(texteEchec("trop_grand", "fr", BUDGET)).not.toBe("Pas envoyé");
   });
 
+  it("place du salon (budget:reste) : dit que l'espace des pièces jointes et des vocaux du salon est plein, vaut pour un fichier comme pour un vocal (6 décembre)", () => {
+    setLang("fr");
+    expect(texteEchec("budget:0", "fr", BUDGET)).toBe("Pas envoyé : l'espace des pièces jointes et des vocaux du salon est plein pour cet envoi (reste : 0 octet sur 2 Go).");
+    expect(texteEchec("budget:1048576", "fr", BUDGET)).toBe("Pas envoyé : l'espace des pièces jointes et des vocaux du salon est plein pour cet envoi (reste : 1 Mo sur 2 Go).");
+    expect(texteEchec("budget:0", "fr", BUDGET)).not.toContain("fichier");
+    setLang("en");
+    expect(texteEchec("budget:0", "en", BUDGET)).toBe("Not sent: the room's space for attachments and voice messages is too full for this item (0 bytes left out of 2 GB).");
+    expect(texteEchec("budget:1048576", "en", BUDGET)).toBe("Not sent: the room's space for attachments and voice messages is too full for this item (1 MB left out of 2 GB).");
+    expect(texteEchec("budget:0", "en", BUDGET)).not.toBe(texteEchec("budget_compte", "en", BUDGET));
+  });
+
   it("budget de pièces du compte (6 décembre) : message clair, FR et EN, sans chiffre, distinct du budget du salon", () => {
     setLang("fr");
     const fr = texteEchec("budget_compte", "fr", BUDGET);

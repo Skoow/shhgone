@@ -174,8 +174,9 @@ func TestBudgetDeuxGo(t *testing.T) {
 	}
 }
 
-// Salon plein à 2 Go : les fichiers sont refusés, un vocal passe encore (v3 §5.1).
-func TestVocalHorsBudget(t *testing.T) {
+// Salon plein à 2 Go de fichiers : un vocal y est refusé aussi, avec la place du salon (vocaux
+// compris dans le budget du salon, décision du propriétaire du 6 décembre ; salon v3 §21).
+func TestVocalDansBudgetSalon(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 2)
 	_, mb := b.entrerMembre(t, c, true)
@@ -187,13 +188,17 @@ func TestVocalHorsBudget(t *testing.T) {
 	}
 	fin := b.connecte(t, mb)
 	defer fin()
-	b.h.avancer(17 * time.Second) // 68 000 o ≥ 65 600
-	id := b.pretePiece(t, mb, 1, true)
-	if got := b.budgetPris(t, mb.salon); got != Budget {
-		t.Fatal("vocal compté dans le budget", got)
+	b.h.avancer(17 * time.Second) // 68 000 o ≥ 65 600 : seule la place manque
+	avant := b.reserveDe(mb)
+	var ps *PlaceSalon
+	if _, err := b.m.CreerPiece(mb, 1, true); !errors.As(err, &ps) || ps.Reste != 0 || errors.Is(err, ErrBudgetCompte) {
+		t.Fatal("vocal dans un salon plein :", err)
 	}
-	if f, l := b.surDisque(t, id); !f || !l {
-		t.Fatal("vocal absent", f, l)
+	if got := b.reserveDe(mb); got != avant {
+		t.Fatal("réserve vocale non rendue :", avant, got)
+	}
+	if got, v := b.budgetPris(t, mb.salon), b.vocauxPris(t, mb.salon); got != Budget || v != 0 {
+		t.Fatal("refus compté", got, v)
 	}
 }
 

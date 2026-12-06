@@ -12,7 +12,7 @@ import { assembler, segments, type Demande, type Reponse } from "./scellement";
 
 /** Plus grand fichier : palier 8 000 du serveur (« 500 Mo », spec §39.1). */
 export const PIECE_MAX = 524_222_464;
-/** Place des fichiers d'un salon : 2 Gio (serveur : salon.Budget ; spec salon v3 §39.1, §39.5). */
+/** Place des fichiers et des vocaux d'un salon : 2 Gio (serveur : salon.Budget ; spec salon v3 §39.1, §39.5, §21 : vocaux compris depuis le 6 décembre). */
 export const BUDGET_SALON = 2147483648;
 /** Images et vocaux affichés d'office jusqu'à 16 Mio (spec §39.5). */
 export const AFFICHE_MAX = 16 * 1048576;
@@ -310,8 +310,8 @@ export async function scellerPiece(blob: Blob, nom: string, mime: string): Promi
 
 /**
  * Chiffre `blob` et l'envoie comme pièce : rend sa référence (R en clair : SECRET, à mettre dans
- * le message `piece` puis à effacer par l'appelant). `vocal` : palier vocal (1, 16, 80 ou 160), hors
- * du budget de 2 Go, au rythme d'une voix (serveur). `progres` : fraction envoyée ; `phase` :
+ * le message `piece` puis à effacer par l'appelant). `vocal` : palier vocal (1, 16, 80 ou 160), compté
+ * dans le budget de 2 Go du salon et cadencé au rythme d'une voix (serveur). `progres` : fraction envoyée ; `phase` :
  * chiffrement, envoi, attente imposée (SM-2, SM-6). Le chiffrement se fait dans un Worker quand
  * le moteur en a un (SM-1) ; le segment suivant est chiffré pendant l'envoi du segment en cours.
  */

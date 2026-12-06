@@ -9,7 +9,8 @@ import { formatBytes, formatDuration, type Lang } from "../../i18n/format";
 export function texteEchec(code: string, lang: Lang, budgetSalon: number): string {
   if (code === "trop_grand") return t("salon.room.toolong.json");
   if (code.startsWith("limite:")) return t("salon.piece.err.limite", { duree: formatDuration(Number(code.slice(7)), lang) });
-  // Volume du jour de la connexion (SM-5), place restante du salon (SM-12), serveur plein.
+  // Volume du jour de la connexion (SM-5), place restante du salon (SM-12 ; fichiers et vocaux,
+  // décision du propriétaire du 6 décembre : le même texte vaut pour un vocal), serveur plein.
   if (code === "quota") return t("salon.piece.err.quota");
   if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang), total: formatBytes(budgetSalon, lang) });
   if (code === "budget") return t("salon.piece.err.budget", { total: formatBytes(budgetSalon, lang) });

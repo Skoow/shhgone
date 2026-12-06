@@ -22,9 +22,11 @@ import (
 // SHA-256 du jeton), le rang de création, le lien avec sa trame, la sorte (vocal) et les
 // lectures restent en mémoire, sous le verrou du salon.
 //
-// Règles (v3 §5.1) : les fichiers consomment le budget de 2 Go du salon (pieces_bytes) ; les
-// vocaux n'y comptent pas et ne sont pas limités en nombre, seulement cadencés au rythme d'une
-// voix (réserve du siège, limites.go). Tous comptent dans SHH_STORAGE_MAX. Fichiers et vocaux
+// Règles (v3 §5.1, §21) : fichiers et vocaux consomment le budget de 2 Go du salon
+// (pieces_bytes + vocaux_bytes ; vocaux compris depuis la décision du propriétaire du
+// 6 décembre : un salon ne prend jamais plus de 2 Gio du budget du compte) ; les vocaux ne sont
+// pas limités en nombre, mais cadencés au rythme d'une voix (réserve du siège, limites.go).
+// Tous comptent dans SHH_STORAGE_MAX. Fichiers et vocaux
 // d'un salon créé par un compte comptent aussi dans le budget de pièces et de vocaux de ce
 // compte, pour tous ses salons (BudgetCompte ; décision du propriétaire du 6 décembre, spec
 // salon v3 §21) : pieces_bytes + vocaux_bytes de chacun de ses salons encore en base.
@@ -38,8 +40,8 @@ import (
 // fichier, puis ligne et budget rendu.
 
 const (
-	// Budget : octets de pièces d'un salon (hors vocaux), 2 Gio comme un partage gratuit (§39.1,
-	// v3 §5.1 ; 1 Gio avant).
+	// Budget : octets de pièces d'un salon, fichiers et vocaux (vocaux compris depuis le
+	// 6 décembre), 2 Gio comme un partage gratuit (§39.1, v3 §5.1, §21 ; 1 Gio avant).
 	Budget int64 = 2147483648
 	// BudgetGratuit, BudgetPlus, BudgetPro : budget de pièces jointes et de vocaux d'un compte,
 	// pour l'ensemble des salons qu'il a créés (décision du propriétaire du 6 décembre) : 2, 6
@@ -228,7 +230,8 @@ func (s *salon) envoiLocked(id string, now time.Time) (*piece, error) {
 // CreerPieceID crée la pièce id (share.NewID, tiré par l'appelant pour ses quotas) : palier
 // invalide → ErrBadRequest ; fichier : PiecesParHeure par siège, sinon *Attente ; vocal : taille
 // débitée de la réserve du siège, sinon *Attente (manque ÷ 4 000 s, arrondi au-dessus) ;
-// fichier : pieces_bytes + taille ≤ Budget, sinon *PlaceSalon (ErrBudget) ; salon d'un compte,
+// fichier ou vocal : pieces_bytes + vocaux_bytes + taille ≤ Budget, sinon *PlaceSalon
+// (ErrBudget) ; salon d'un compte,
 // fichier ou vocal : octets de tous les salons du compte + taille ≤ BudgetCompte, sinon
 // ErrBudgetCompte ; les deux dans la même requête SQL conditionnelle (atomique : deux créations
 // simultanées dans deux salons du même compte ne dépassent jamais son budget), qui ajoute la
@@ -376,9 +379,9 @@ func (m *Manager) budgetDuSalon(id string) (compte bool, budget int64, err error
 	return true, BudgetCompte(p.Offre), nil
 }
 
-// prendreBudget : taille ajoutée à pieces_bytes (fichier, au plus Budget) ou à vocaux_bytes
-// (vocal) du salon id, et, pour un salon de compte, somme des octets de tous les salons du
-// compte au plus son budget ; une seule requête conditionnelle. Refus : *PlaceSalon (budget
+// prendreBudget : taille ajoutée à pieces_bytes (fichier) ou à vocaux_bytes (vocal) du salon
+// id, leur somme au plus Budget, et, pour un salon de compte, somme des octets de tous les
+// salons du compte au plus son budget ; une seule requête conditionnelle. Refus : *PlaceSalon (budget
 // du salon, avec la place encore libre) ou ErrBudgetCompte (sans aucun chiffre : ni le budget
 // ni l'usage des autres salons du compte ne sont dits aux membres).
 func (m *Manager) prendreBudget(id string, vocal bool, taille int64) error {
@@ -391,22 +394,22 @@ func (m *Manager) prendreBudget(id string, vocal bool, taille int64) error {
 		fichier, voix = 0, taille
 	}
 	res, err := m.cfg.DB.Exec(`UPDATE salons SET pieces_bytes=pieces_bytes+?, vocaux_bytes=vocaux_bytes+?
-		WHERE id=? AND pieces_bytes+?<=? AND (compte IS NULL OR
+		WHERE id=? AND pieces_bytes+vocaux_bytes+?<=? AND (compte IS NULL OR
 		(SELECT sum(t.pieces_bytes+t.vocaux_bytes) FROM salons t WHERE t.compte=salons.compte)+?<=?)`,
-		fichier, voix, id, fichier, Budget, taille, budget)
+		fichier, voix, id, taille, Budget, taille, budget)
 	if err != nil {
 		return base(err)
 	}
 	if k, _ := res.RowsAffected(); k == 1 {
 		return nil
 	}
-	// Quel budget manque : celui du salon d'abord (fichier), pour le message (SM-12) ; lecture
-	// ratée : budget du salon sans reste.
+	// Quel budget manque : celui du salon d'abord (fichier ou vocal), pour le message (SM-12) ;
+	// lecture ratée : budget du salon sans reste.
 	var pris int64
-	if m.cfg.DB.QueryRow(`SELECT pieces_bytes FROM salons WHERE id=?`, id).Scan(&pris) != nil {
+	if m.cfg.DB.QueryRow(`SELECT pieces_bytes+vocaux_bytes FROM salons WHERE id=?`, id).Scan(&pris) != nil {
 		return ErrBudget
 	}
-	if !vocal && pris+fichier > Budget {
+	if pris+taille > Budget {
 		return &PlaceSalon{Reste: max(0, Budget-pris)}
 	}
 	if compte {

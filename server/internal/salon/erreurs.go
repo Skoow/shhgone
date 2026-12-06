@@ -58,8 +58,8 @@ type BadPassword struct{ AttemptsLeft int }
 
 func (e *BadPassword) Error() string { return "salon: mot de passe incorrect" }
 
-// PlaceSalon : budget de pièces du salon (2 Gio) trop juste pour ce palier ; Reste : octets
-// encore libres (Budget − pieces_bytes, jamais négatif), pour que l'écran dise combien il reste
+// PlaceSalon : budget de pièces du salon (2 Gio, fichiers et vocaux) trop juste pour ce palier ;
+// Reste : octets encore libres (Budget − pieces_bytes − vocaux_bytes, jamais négatif), pour que l'écran dise combien il reste
 // au lieu de « 2 Go atteints » (décision du propriétaire du 6 décembre, campagne d'essais,
 // SM-12). errors.Is(err, ErrBudget) reste vrai.
 type PlaceSalon struct{ Reste int64 }

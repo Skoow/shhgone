@@ -61,8 +61,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS shares_manage_v ON shares(manage_v)`
 // mesure du 25 novembre, retirés le 26 : migration 4 → 5).
 //
 // vocaux_bytes (schéma 10, décision du propriétaire du 6 décembre) : octets des vocaux du salon
-// (réservés à la création, rendus à l'effacement), hors du budget du salon ; avec pieces_bytes,
-// ils forment ce que le salon prend dans le budget de pièces et de vocaux du compte créateur
+// (réservés à la création, rendus à l'effacement), comptés avec pieces_bytes dans le budget de
+// 2 Gio du salon (décision du propriétaire du 6 décembre, salon v3 §21) ; ensemble, ils forment
+// aussi ce que le salon prend dans le budget de pièces et de vocaux du compte créateur
 // (Gratuit 2 Gio, Plus 6 Gio, Pro 10 Gio, pour tous ses salons). Rien de neuf sur le disque :
 // la somme des paliers des lignes salon_pieces, moins pieces_bytes, le donnait déjà.
 const salonsDef = `(

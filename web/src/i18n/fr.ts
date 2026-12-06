@@ -1994,7 +1994,7 @@ export const fr = {
   "salon.piece.err.quota": "Volume d'envoi du jour atteint pour cette connexion (partages et salons, appareils du même réseau compris). De nouveau à minuit (heure de Paris).",
   "salon.piece.err.budget_compte": "Pas envoyé\u202f: l'espace des pièces jointes et des vocaux du compte qui a créé ce salon est plein (il est partagé entre tous ses salons). La place revient à mesure que les pièces s'effacent.",
   "salon.piece.err.budget": "Le salon est plein\u202f: {total} atteints.",
-  "salon.piece.err.budget.reste": "Pas assez de place dans le salon pour ce fichier (reste\u202f: {reste} sur {total}).",
+  "salon.piece.err.budget.reste": "Pas envoyé\u202f: l'espace des pièces jointes et des vocaux du salon est plein pour cet envoi (reste\u202f: {reste} sur {total}).",
   "salon.piece.err.full": "Le serveur est plein pour l'instant. Réessayez plus tard.",
   "salon.piece.err.chiffrement_echec": "Le fichier n'a pas pu être chiffré. Réessayez.",
   "salon.piece.err.format": "Ce navigateur ne sait pas afficher cette photo (format HEIC, par exemple). Enregistrez-la pour l'ouvrir avec une autre application.",

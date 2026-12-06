@@ -1973,7 +1973,7 @@ export const en = {
   "salon.piece.err.apercu": "This image can't be shown here: its dimensions are too large or unreadable. Save it to open it with another app.",
   "salon.piece.err.relu": "You have reached your read limit for this file: the server no longer sends it to you. Ask the sender to send it again.",
   "salon.piece.err.quota": "Today's upload volume is used up for this connection (shares and rooms, devices on the same network included). Available again at midnight (Paris time).",
-  "salon.piece.err.budget.reste": "Not enough space left in the room for this file ({reste} left out of {total}).",
+  "salon.piece.err.budget.reste": "Not sent: the room's space for attachments and voice messages is too full for this item ({reste} left out of {total}).",
   "salon.piece.err.full": "The server is full for now. Try again later.",
   "salon.piece.err.chiffrement_echec": "The file could not be encrypted. Try again.",
   "salon.piece.err.format": "This browser can't show this photo (HEIC format, for example). Save it to open it with another app.",
