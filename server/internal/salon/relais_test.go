@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -761,8 +762,55 @@ func TestPlafondTramesParSalon(t *testing.T) {
 		t.Fatal("volatile :", v)
 	}
 	b.recevoir(t, g2, trameD(0, 8))
-	if TramesMaxDefaut != 100000 {
-		t.Fatal(TramesMaxDefaut)
+	if TramesParJourDefaut != 100000 {
+		t.Fatal(TramesParJourDefaut)
+	}
+}
+
+// Plafond de trames par jour de durée du salon (décision du propriétaire du 6 décembre) :
+// 1, 3 ou 7 fois TramesMax pour un salon de 24 h, 3 jours ou 7 jours ; la durée est comptée de
+// la première trame rangée à l'échéance ; un renouvellement (index vidé) la recompte.
+func TestPlafondTramesSelonDuree(t *testing.T) {
+	for _, c := range []struct {
+		heures, plafond int
+	}{{1, 5}, {24, 5}, {3 * 24, 15}, {7 * 24, 35}} {
+		t.Run(fmt.Sprint(c.heures, "h"), func(t *testing.T) {
+			b := nouveauBanc(t, 200)
+			b.m.cfg.TramesMax = 5 // par jour
+			_, g := b.entrerMembre(t, b.creer(t, 4), true)
+			s := g.salon
+			sous(s, func() { s.expires = b.h.Now().Add(time.Duration(c.heures) * time.Hour) })
+			for i := range c.plafond {
+				b.recevoir(t, g, trameD(0, i))
+			}
+			seq := dernierSeq(s)
+			if _, err := b.m.Recevoir(g, trameD(0, 999), nil); !errors.Is(err, ErrPlein) {
+				t.Fatalf("trame %d : %v", c.plafond+1, err)
+			}
+			if dernierSeq(s) != seq {
+				t.Fatal("rang consommé par le refus")
+			}
+			// Les volatiles passent encore.
+			if v := b.recevoir(t, g, trameD(dVolatile, 1000)); v != seq+1 {
+				t.Fatal("volatile :", v)
+			}
+		})
+	}
+}
+
+// Calcul du plafond : jours entamés, de 1 à 7 (horloge qui recule, durée hors bornes).
+func TestTramesPourDuree(t *testing.T) {
+	const h = int64(time.Hour / time.Millisecond)
+	for _, c := range []struct {
+		dureeMs int64
+		attendu int
+	}{
+		{-5 * h, 100000}, {0, 100000}, {1, 100000}, {24 * h, 100000}, {24*h + 1, 200000},
+		{72*h - 60_000, 300000}, {72 * h, 300000}, {168 * h, 700000}, {400 * h, 700000},
+	} {
+		if n := tramesPourDuree(TramesParJourDefaut, c.dureeMs); n != c.attendu {
+			t.Errorf("durée %d ms : %d, attendu %d", c.dureeMs, n, c.attendu)
+		}
 	}
 }
 

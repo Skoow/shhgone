@@ -87,7 +87,7 @@ func BenchmarkRelais(b *testing.B) {
 			for b.Loop() {
 				_, err := bc.m.Recevoir(membres[i%len(membres)], trame, nil)
 				if errors.Is(err, ErrPlein) {
-					// Plafond de trames du salon (TramesMaxDefaut) : un autre salon, hors mesure.
+					// Plafond de trames du salon (TramesParJourDefaut) : un autre salon, hors mesure.
 					b.StopTimer()
 					monter()
 					b.StartTimer()

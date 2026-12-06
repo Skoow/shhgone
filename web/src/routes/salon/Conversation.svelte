@@ -7,7 +7,7 @@
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
-  import { formatBytes, formatClock, formatDayTime, formatDuration } from "../../i18n/format";
+  import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
   import { announce } from "../../ui/announce";
   import { routeTitle } from "../../app/title";
   import { morceaux, type Bulle, type Element } from "../../salon/conversation";
@@ -26,6 +26,7 @@
   import Avatar from "./Avatar.svelte";
   import ChoixAppel from "./ChoixAppel.svelte";
   import { texteVu } from "./presence";
+  import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
   import { ArrowDown, Bell, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
@@ -221,18 +222,7 @@
     fichiers = false;
     document.getElementById(`m-${cle}`)?.scrollIntoView({ block: "center" });
   }
-  function echec(code: string): string {
-    if (code === "trop_grand") return t("salon.room.toolong.json");
-    if (code.startsWith("limite:")) return t("salon.piece.err.limite", { duree: formatDuration(Number(code.slice(7)), lang) });
-    // Volume du jour de la connexion (SM-5), place restante du salon (SM-12), serveur plein.
-    if (code === "quota") return t("salon.piece.err.quota");
-    if (code.startsWith("budget:")) return t("salon.piece.err.budget.reste", { reste: formatBytes(Number(code.slice(7)), lang), total: formatBytes(BUDGET_SALON, lang) });
-    if (code === "budget") return t("salon.piece.err.budget", { total: formatBytes(BUDGET_SALON, lang) });
-    if (code === "full") return t("salon.piece.err.full");
-    if (code === "vocal_trop_long" || code === "trop_gros" || code === "chiffrement_echec") return t(`salon.piece.err.${code}`);
-    if (code === "plein") return t("salon.room.full");
-    return t("salon.room.tick.echec");
-  }
+  const echec = (code: string): string => texteEchec(code, lang, BUDGET_SALON);
 
   onMount(() => {
     const id = setInterval(() => (maintenant = Date.now()), 1000);

@@ -1655,7 +1655,7 @@ export const fr = {
   "salon.room.ralenti": "Doucement\u202f: envoi repris dans {duree}.",
   "salon.room.toolong": "Ce texte est trop long pour un message. Envoyez-le en fichier .txt ou raccourcissez-le.",
   "salon.room.invalid": "Ce message ne peut pas être envoyé.",
-  "salon.room.full": "Le salon ne peut plus rien enregistrer pour le moment.",
+  "salon.room.full": "Message non envoyé\u202f: ce salon ne peut plus garder de nouveaux messages (limite de messages du salon atteinte, ou serveur plein). Renouveler le salon repart d'une conversation vide.",
   "salon.room.sys.arrivee": "{nom} a rejoint le salon",
   "salon.room.sys.depart": "{nom} a quitté le salon",
   "salon.room.sys.retour": "{nom} est de retour",

@@ -94,7 +94,8 @@ func (s *salon) perimeLocked(mb Membre, now time.Time) error {
 //
 // Garde-fous, sans rang consommé ni jeton pris : trame non volatile alors que
 // l'usage (partages, pièces, conversations) plus un palier de conversation dépasse StorageMax,
-// ou usage illisible, ou salon qui a déjà TramesMax trames rangées (index, effacées comprises :
+// ou usage illisible, ou salon qui a déjà son plafond de trames rangées (tramesMaxLocked :
+// TramesMax par jour de durée du salon ; index, effacées comprises :
 // leurs emplacements restent sur le disque), ou plafond global atteint (globAtteint) → ErrPlein
 // (0x0C), avant les seaux ; seaux du siège vides (limites.go) → *Attente (0x0B). Les jetons
 // sont pris avant l'écriture et rendus si Ajouter échoue : disque réellement plein (ENOSPC,
@@ -144,7 +145,7 @@ func (m *Manager) admettre(s *salon, mb Membre, h EnTete, trame []byte, lien *[1
 	// Plafond de trames rangées : par salon ET global, tous salons confondus, avec
 	// une part réservée à chaque salon (globAtteint). 0x0C dans les deux cas ; les volatiles
 	// passent encore. Seul un renouvellement (index vidé) rouvre l'écriture.
-	if plein || !h.Volatile && (len(s.index) >= m.tramesMax() || s.globAtteint()) {
+	if plein || !h.Volatile && (len(s.index) >= m.tramesMaxLocked(s) || s.globAtteint()) {
 		return nil, 0, ErrPlein
 	}
 	if !m.sansLimiteSiege {

@@ -47,13 +47,24 @@ const (
 	// 14 blocs à 15 créations par jour ne prennent pas les SHH_SALONS_MAX places (spec
 	// §39.3.6, réglable).
 	VivantsParBloc = 5
-	// TramesMaxDefaut : trames non volatiles rangées au plus par salon (seul le plafond global
-	// du disque arrêtait une conversation, qui pouvait remplir le disque de tous, puis faire
-	// tuer le processus faute de mémoire, 32 o d'index par trame).
-	// 100 000 × 4 168 o ≈ 417 Mo sur le disque et 3,1 Mio d'index par salon ; c'est plus que
-	// les 1 200 messages par heure d'un siège actif pendant 24 h (28 800), sans couvrir le pire
-	// cas de 20 sièges au plafond (576 000). Réglable (Config.TramesMax).
-	TramesMaxDefaut = 100000
+	// TramesParJourDefaut : trames non volatiles rangées au plus par salon et par jour de durée
+	// du salon (tramesMaxLocked ; décision du propriétaire du 6 décembre, après la campagne
+	// d'essais : 100 000 pour 24 h, 300 000 pour 3 jours, 700 000 pour 7 jours ; un seul plafond
+	// de 100 000 arrêtait un salon de 7 jours très actif, les entrées effacées restant comptées
+	// dans l'index). Sans plafond par salon, seul celui du disque arrêtait une conversation, qui
+	// pouvait remplir le disque de tous, puis faire tuer le processus faute de mémoire (32 o
+	// d'index par trame).
+	// Effet sur le disque (TailleEmplacement = 4 168 o ; un emplacement n'est rendu qu'à la fin
+	// ou au renouvellement du salon, même effacé à 24 h) : 100 000 trames ≈ 417 Mo et 3,1 Mio
+	// d'index ; 7 jours ≈ 2,92 Go de conversation par salon (plus 2 Gio de pièces, Budget), soit
+	// au pire ≈ 50 Go pour un compte Pro (10 salons de 7 jours) et ≈ 17 Go pour un compte Plus
+	// (5 salons de 3 jours), au lieu de ≈ 26 Go et 13 Go avec 100 000 par salon. Le disque ne
+	// peut pas être saturé pour autant : chaque emplacement compte dans StorageMax (octetsConv,
+	// Manager.plein : 0x0C au-delà ; ENOSPC aussi), et la mémoire reste bornée par
+	// SalonFramesTotal. 100 000 par jour, c'est plus que les 1 200 trames par heure d'un siège
+	// actif (28 800 par jour), sans couvrir le pire cas de 20 sièges au plafond (576 000 par
+	// jour). Réglable (Config.TramesMax).
+	TramesParJourDefaut = 100000
 	// videMax : un salon où personne n'est entré est effacé ce délai après sa création (40
 	// adresses prenaient les SHH_SALONS_MAX places pour 24 h sans jamais y entrer).
 	// « Entré » : un Rejoindre réussi (créateur ou invité) ; le siège 0,
@@ -74,7 +85,8 @@ type Config struct {
 	// UsedPartages : octets des partages (blob.Store des partages).
 	UsedPartages func() (int64, error)
 	// TramesMax (facultatif, SHH_SALON_FRAMES_MAX) : trames non volatiles rangées au plus par
-	// salon (0 : TramesMaxDefaut). Au-delà : 0x0C pour ce salon seulement.
+	// salon et par jour de sa durée (0 : TramesParJourDefaut ; tramesMaxLocked). Au-delà : 0x0C
+	// pour ce salon seulement.
 	TramesMax int
 	// SalonFramesTotal (facultatif, SHH_SALON_FRAMES_TOTAL) : trames non volatiles rangées au
 	// plus EN MÉMOIRE, tous salons confondus (0 : sans plafond, tests seulement ; en production
@@ -253,12 +265,33 @@ type vivant struct {
 	entre bool
 }
 
-// tramesMax : Config.TramesMax ou TramesMaxDefaut.
-func (m *Manager) tramesMax() int {
+// tramesParJour : Config.TramesMax ou TramesParJourDefaut.
+func (m *Manager) tramesParJour() int {
 	if m.cfg.TramesMax > 0 {
 		return m.cfg.TramesMax
 	}
-	return TramesMaxDefaut
+	return TramesParJourDefaut
+}
+
+// tramesMaxLocked : trames non volatiles rangées au plus dans la conversation de s :
+// tramesParJour par jour entamé de la durée du salon (1, 6, 12 ou 24 h : 1 jour ; 3 jours :
+// 3 ; 7 jours : 7). La durée est comptée de la première trame de l'index (création ou dernier
+// renouvellement : l'index est vidé à chacun, et une entrée effacée y reste avec son heure de
+// réception, recuMs, gardée par la reprise après un redémarrage) jusqu'à l'échéance ; sans
+// trame rangée, le plafond d'un jour suffit (index vide). Bornée de 1 à DureeSalonMaxHeures / 24
+// jours (horloge qui recule, échéance changée). Appelé sous s.mu.
+func (m *Manager) tramesMaxLocked(s *salon) int {
+	if len(s.index) == 0 {
+		return m.tramesParJour()
+	}
+	return tramesPourDuree(m.tramesParJour(), s.expires.UnixMilli()-s.index[0].recuMs)
+}
+
+// tramesPourDuree : parJour × jours entamés de dureeMs (1 à DureeSalonMaxHeures / 24).
+func tramesPourDuree(parJour int, dureeMs int64) int {
+	const jourMs = int64(24 * time.Hour / time.Millisecond)
+	jours := min(max((dureeMs+jourMs-1)/jourMs, 1), DureeSalonMaxHeures/24)
+	return parJour * int(jours)
 }
 
 // tramesTotalMax : plafond global des trames en mémoire (Config.SalonFramesTotal) ;
@@ -289,7 +322,7 @@ func (m *Manager) partTrames() (part, pot int) {
 	if m.cfg.SalonFramesTotal <= 0 {
 		return 0, 0
 	}
-	return PartTrames(m.cfg.SalonFramesTotal, m.cfg.Max, m.tramesMax())
+	return PartTrames(m.cfg.SalonFramesTotal, m.cfg.Max, m.tramesParJour())
 }
 
 // parBlocMax : salons vivants au plus par bloc : VivantsParBloc, et au plus 1/8 de Max (part
