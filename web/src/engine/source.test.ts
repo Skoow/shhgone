@@ -194,7 +194,9 @@ describe("loadEngine", () => {
     });
     const start = async () => ({}) as Worker;
     const preload = vi.fn();
-    vi.doMock("./source", () => ({ wasmBytes: read, startWorker: start, preloadWorker: preload }));
+    // Worker des pièces du salon (campagne d'essais du 6 décembre, SM-1) : rendu tel quel.
+    const startPieces = async () => ({}) as Worker;
+    vi.doMock("./source", () => ({ wasmBytes: read, startWorker: start, startPiecesWorker: startPieces, preloadWorker: preload }));
     const { loadEngine } = await import("./load");
     expect(await errorOf(loadEngine)).toBe("reseau");
     fail = false;
@@ -202,6 +204,7 @@ describe("loadEngine", () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(e.module).toBeInstanceOf(WebAssembly.Module);
     expect(e.start).toBe(start);
+    expect(e.startPieces).toBe(startPieces);
     expect(typeof e.wasm.passwordKey).toBe("function");
     expect(await loadEngine()).toBe(e);
     expect(preload).toHaveBeenCalledTimes(1); // A9 : script du Worker lu dès le moteur vérifié, jamais après un échec
