@@ -73,6 +73,11 @@ var allowedMaps = map[string]string{
 	"share/detached.go:grants":          "§9.5 octrois d'ouverture (§41.4)",
 	"share/streams.go:live":             "§9.5 flux de segments annulables (§41.8)",
 	"api/static_paths.go:pdfFrameFiles": "constante (liste de fichiers), aucun compteur",
+	"share/essais.go:p":                 "§9.5 mots de passe faux d'un partage (décision n° 22 du 6 décembre) : id interne → essais, oublié 24 h sans essai faux ou avec le partage",
+	"share/essais.go:parQui":            "§9.5 mots de passe faux d'un partage par connexion pseudonymisée (HMAC du jour et de la veille), 24 h après le premier essai",
+	"share/essais.go:bloques":           "§9.5 connexions pseudonymisées bloquées 24 h pour ce partage (5 essais faux, décision n° 22 du 6 décembre)",
+	"share/gratuit.go:p":                "§9.5 place des partages gratuits (D42-104) : id interne → taille et échéance, oublié à l'échéance",
+	"paiement/jetons.go:lots":           "§9.5 demandes d'émission de jetons par pass (empreinte Q) dans la minute (OFFRES-4), vidé à la minute suivante",
 	"salon/essais.go:s":                 "D42-38 essais faux par salon vivant (en mémoire), effacés avec le salon ou 24 h après le dernier essai",
 	"salon/essais.go:parQui":            "D42-38 essais faux par connexion pseudonymisée (HMAC du jour), même vie que la ligne du salon",
 	"salon/essais.go:bloques":           "D42-38 connexions pseudonymisées bloquées 24 h pour ce salon (10 essais faux)",
@@ -98,6 +103,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:insc64":    "conception du compte par passkey §7.2 comptes créés du jour par connexion (3), minuit à Paris",
 	"limits/limits.go:insc48":    "conception du compte par passkey §7.2 comptes créés du jour par /48 (10), minuit à Paris",
 	"limits/limits.go:inscD64":   "conception du compte par passkey §7.2 inscription/debut de l'heure par connexion (20)",
+	"limits/limits.go:inscD48":   "conception du compte par passkey §7.2 inscription/debut de l'heure par /48 (60, audit du 5 décembre)",
 	"limits/limits.go:cnx48":     "connexion/debut de la minute par /48 (180)",
 	"limits/limits.go:wh64":      "webhooks de paiement de la minute par connexion (600)",
 	"limits/limits.go:wh48":      "webhooks de paiement de la minute par /48 (6 000)",
@@ -249,13 +255,28 @@ var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": t
 // ni net.Dial, ni tls.Dial, ni http.Get ou http.DefaultClient.
 var paiementPermis = map[string]bool{"http.Client": true, "http.Transport": true, "http.NewRequestWithContext": true}
 
+// boucleLocale : seule autre exception, la ligne de commande « shhdrop admin etat|signales »
+// (cmd/shhdrop/admin_aide.go), qui lit GET /healthz/admin du serveur en marche sur la boucle
+// locale (spec §15.3 ; campagne d'essais du 6 décembre, ADMIN-12 à 17). Un seul http.Client et
+// un seul http.Transport, sans mandataire, vers 127.0.0.1 en littéral : vérifié par le texte
+// exact ci-dessous (boucleLocaleTexte), pour qu'aucune autre adresse ne s'y glisse.
+var boucleLocale = map[string]bool{"http.Client": true, "http.Transport": true}
+
+var boucleLocaleTexte = []string{
+	`c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}`,
+	`c.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz/admin")`,
+}
+
 // TestNoOutgoingHTTP : aucun client sortant hors de internal/paiement/http.go (prestataires de
-// paiement seulement) ; aucun client SMTP nulle part (plus d'exception SMTP, conception du compte
-// par passkey §8). Aucun saut : le repli reCAPTCHA (spec §26) a été retiré.
+// paiement seulement) et du client de boucle locale de la ligne de commande (boucleLocale) ;
+// aucun client SMTP nulle part (plus d'exception SMTP, conception du compte par passkey §8).
+// Aucun saut : le repli reCAPTCHA (spec §26) a été retiré.
 func TestNoOutgoingHTTP(t *testing.T) {
 	paiementVu := false
+	locaux := map[string]int{}
 	for _, g := range sources(t, "..") {
 		paiementGo := g.rel == "internal/paiement/http.go"
+		aideGo := g.rel == "cmd/shhdrop/admin_aide.go"
 		for _, imp := range g.f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			if paquetsReseau[p] && imp.Name != nil {
@@ -275,6 +296,8 @@ func TestNoOutgoingHTTP(t *testing.T) {
 				switch {
 				case paiementGo && paiementPermis[k]:
 					paiementVu = paiementVu || k == "http.Client"
+				case aideGo && boucleLocale[k]:
+					locaux[k]++
 				case sortants[k]:
 					t.Errorf("%s : %s (client sortant interdit, spec §35.1)", g.rel, k)
 				}
@@ -284,6 +307,18 @@ func TestNoOutgoingHTTP(t *testing.T) {
 	}
 	if !paiementVu {
 		t.Error("internal/paiement/http.go ne crée plus de http.Client : exemption périmée, à retirer")
+	}
+	if locaux["http.Client"] != 1 || locaux["http.Transport"] != 1 {
+		t.Errorf("cmd/shhdrop/admin_aide.go : %v (attendu un seul client et un seul transport, de boucle locale ; sinon exemption périmée)", locaux)
+	}
+	aide, err := os.ReadFile(filepath.Join("..", "cmd", "shhdrop", "admin_aide.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range boucleLocaleTexte {
+		if strings.Count(string(aide), l) != 1 {
+			t.Errorf("cmd/shhdrop/admin_aide.go : client de boucle locale changé, attendu une fois : %s", l)
+		}
 	}
 }
 
