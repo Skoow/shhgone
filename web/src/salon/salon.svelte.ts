@@ -41,6 +41,7 @@ import { b64u } from "../engine/pure";
 import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
+import { surHistoriqueEfface } from "./historique";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -1315,7 +1316,7 @@ if (typeof addEventListener === "function") addEventListener("pagehide", () => s
 // 6 décembre) : le journal gardé de ce salon est vidé aussi en mémoire, puis réécrit vide (sinon
 // la prochaine écriture remettrait les messages sur l'appareil). L'état MLS reste : on reste dans
 // le salon. Ce qui est à l'écran ici ne change pas (conversation en cours).
-preuve.surHistoriqueEfface(() => {
+surHistoriqueEfface(() => {
   const x = s;
   if (!x?.garde || x.garde.efface) return;
   x.garde.journal = [];

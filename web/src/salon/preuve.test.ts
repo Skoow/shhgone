@@ -2,7 +2,8 @@
 // salons, et sans créer la base quand elle n'existe pas.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
-import { ecrire, ecrireEtat, effacerEtat, effacerHistorique, importerCle, indexEtat, lireEtat, lireSel, purgerEchues, surHistoriqueEfface, type Contenu, type EtatGarde } from "./preuve";
+import { ecrire, ecrireEtat, effacerEtat, importerCle, indexEtat, lireEtat, lireSel, purgerEchues, type Contenu, type EtatGarde } from "./preuve";
+import { effacerHistorique, surHistoriqueEfface } from "./historique";
 
 const HEURE = 3_600_000;
 const contenu: Contenu = { jeton: "A".repeat(43), siege: 1, pseudo: "x", couleur: 0, kMaitre: new Uint8Array(32) };

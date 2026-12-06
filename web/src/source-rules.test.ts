@@ -106,7 +106,7 @@ describe("règles de sources", () => {
     expect(a).toMatch(/idb\.deleteDatabase\(nom\)/);
     expect(a).not.toMatch(/\.open\(|localStorage|sessionStorage|document\.cookie/);
     expect(offenders(/shhdrop-history|shhdrop-telechargements/, (r) => r !== "storage/ancien-historique.ts")).toEqual([]);
-    expect(offenders(/\bIDB(?:Factory|Database|ObjectStore|Transaction)\b/, (r) => !r.startsWith("storage/") && !r.startsWith("account/") && !r.startsWith("paiement/") && r !== "salon/preuve.ts")).toEqual([]);
+    expect(offenders(/\bIDB(?:Factory|Database|ObjectStore|Transaction)\b/, (r) => !r.startsWith("storage/") && !r.startsWith("account/") && !r.startsWith("paiement/") && r !== "salon/preuve.ts" && r !== "salon/historique.ts")).toEqual([]);
   });
   // Spec §33, D42-30 : exception écrite, « Partages » (partages envoyés et salons créés,
   // gardés d'office). Seul storage/partages.svelte.ts lit `indexedDB` (base `shhdrop-partages`,

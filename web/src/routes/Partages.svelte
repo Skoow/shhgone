@@ -56,13 +56,13 @@
   // « Rouvrir » (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) et
   // « Retirer de ma liste ». Supprimer un reçu reste à l'expéditeur, sauf la dernière ouverture
   // permise (D42-22), qui le peut depuis le contenu rouvert.
+  import { effacerHistorique as effacerHistoriqueSalons } from "../salon/historique";
   import { untrack } from "svelte";
   import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
   import { confirmation } from "../salon/confirmation.svelte";
-  import { effacerHistorique as effacerHistoriqueSalons } from "../salon/preuve";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
   import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
   import { aSuivre } from "../storage/partages-relecture";
@@ -242,7 +242,9 @@
       const m = await retirerTermines("rejoint");
       // Base des salons de cet appareil vidée aussi (décision du propriétaire du 6 décembre) :
       // plus aucun message ni pièce jointe d'aucun salon ; l'état MLS des salons en cours reste.
-      await effacerHistoriqueSalons();
+      // Seulement avec __SALONS__ (et dans les tests) : le site public sans salons n'embarque pas
+      // ce module (script d'entrée sous son plafond de check-dist).
+      if (__SALONS__ || import.meta.env.MODE === "test") await effacerHistoriqueSalons();
       announce(t("rooms.history.cleared", { n: n + m }));
     } else announce(t("shares.history.cleared", { n }));
   }
