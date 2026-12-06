@@ -195,6 +195,9 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			failSalon(w, err)
 			return
 		}
+	} else if err := a.m.VerifierPalier(req); err != nil {
+		failSalon(w, err) // sans compte : durées de Gratuit (24 h au plus)
+		return
 	}
 	if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
 		failSalon(w, err)

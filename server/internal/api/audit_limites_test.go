@@ -172,7 +172,7 @@ func TestAuditAdresseForgee(t *testing.T) {
 }
 
 // TestAuditSalonOffreForgee : salons. Un compte Pro ne dépasse pas les bornes techniques (20
-// places, 24 h ; une durée de 2 ou 7 jours est refusée à la création comme aux réglages) ; un
+// places, 7 jours ; une durée de 2 ou 14 jours est refusée à la création comme aux réglages) ; un
 // compte gratuit qui ajoute un champ d'offre au corps, un pass forgé en en-tête ou un jeton
 // forgé ne prend pas les limites payantes (1 salon ouvert ; 20 places pour toutes les offres depuis D42-102).
 func TestAuditSalonOffreForgee(t *testing.T) {
@@ -183,7 +183,7 @@ func TestAuditSalonOffreForgee(t *testing.T) {
 	if code, body := lierPassHTTP(e.envCompte, in.session, p); code != 200 {
 		t.Fatal("pass :", code, body)
 	}
-	for _, cas := range []struct{ places, ttl int }{{21, 24}, {20, 48}, {20, 168}, {20, 25}, {1, 24}} {
+	for _, cas := range []struct{ places, ttl int }{{21, 24}, {20, 48}, {20, 336}, {20, 25}, {1, 24}} {
 		if code, body := e.creerPour(t, newKeys(), in.session, remoteA, cas.places, cas.ttl); code != 400 {
 			t.Fatal("Pro hors bornes", cas, code, body)
 		}

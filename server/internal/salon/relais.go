@@ -18,12 +18,15 @@ import (
 
 // entree : trame non volatile rangée, 32 octets (TestTailleEntree ; 24 avant les 20 sièges,
 // D42-102 : attendus sur 32 bits ; config.salonFrameMem budgète 64 o).
-// recuMs : heure de réception du serveur (ms Unix), jamais lue dans la trame ni écrite sur
-// disque. emplacement : numéro dans la conversation, ou effaceMarque une fois l'emplacement
-// écrasé (retrait, règle). attendus : lecteurs attendus d'une trame des règles 1 à 3, un bit
-// par siège (bitSiege ; sièges occupés à la réception, moins l'expéditeur),
-// retirés à chaque lecture, départ ou reprise (effacement.go) ; 0 pour les autres règles. La
-// pièce liée d'une trame est rangée à part (salon.pieces).
+// recuMs : heure de réception du serveur (ms Unix), jamais lue dans la trame ; elle ne décroît
+// jamais quand seq croît (ranger) et décide de l'effacement à VieMessageMax (effacement.go).
+// emplacement : numéro dans la conversation, ou effaceMarque une fois l'emplacement écrasé
+// (retrait, règle, VieMessageMax). attendus : lecteurs attendus d'un message (règles 1 à
+// 3, ou pièce liée à la réception : drapeauPiece), un bit par siège (bitSiege ; sièges occupés à
+// la réception, moins l'expéditeur), retirés à chaque lecture, départ ou reprise
+// (effacement.go) ; 0 pour les autres trames. Après un effacement à VieMessageMax, les bits des
+// sièges qui ne l'avaient pas lu restent jusqu'à leur accueil (expiresNonLusLocked). La pièce
+// liée d'une trame est rangée à part (salon.pieces).
 type entree struct {
 	seq         uint64
 	recuMs      int64
@@ -195,8 +198,10 @@ func (m *Manager) ranger(s *salon, mb Membre, h EnTete, trame []byte, lien *[16]
 	if lien != nil {
 		p, _ = s.pieceLiableLocked(mb, *lien) // auteur déjà vérifié (admettre)
 	}
-	// Règles 1 à 3 : lecteurs attendus (sièges occupés, moins l'expéditeur) ; expéditeur seul :
-	// personne à attendre, l'échéance part tout de suite (effacement.go).
+	// Règles 1 à 3, et message de fichier (pièce liée) : lecteurs attendus (sièges occupés, moins
+	// l'expéditeur) ; règles 1 à 3, expéditeur seul : personne à attendre, l'échéance part tout
+	// de suite (effacement.go). Une pièce liée marque la trame (drapeauPiece) : un message soumis
+	// à VieMessageMax même en règle 0, et sans échéance après lecture.
 	if !s.rangLibreLocked() {
 		s.aEcraser = append(s.aEcraser, e) // écrite, jamais rangée
 		if !m.sansLimiteSiege {
@@ -206,17 +211,27 @@ func (m *Manager) ranger(s *salon, mb Membre, h EnTete, trame []byte, lien *[16]
 	}
 	var attendus uint32
 	_, avecDelai := delaiApresLecture(h.Regle)
-	if avecDelai {
+	if avecDelai || p != nil {
 		attendus = s.attendusLocked(mb.siege)
 	}
+	drapeaux := trame[len(marque)]
+	if p != nil {
+		drapeaux |= drapeauPiece
+	}
+	// Heure de réception jamais inférieure à celle de la trame précédente (horloge murale qui
+	// recule) : l'effacement à VieMessageMax parcourt l'index dans l'ordre (expirerLocked).
+	recuMs := now.UnixMilli()
+	if k := len(s.index); k > 0 {
+		recuMs = max(recuMs, s.index[k-1].recuMs)
+	}
 	s.seq++
-	s.index = append(s.index, entree{seq: s.seq, emplacement: e, recuMs: now.UnixMilli(), siege: mb.siege,
-		drapeaux: trame[len(marque)], attendus: attendus})
+	s.index = append(s.index, entree{seq: s.seq, emplacement: e, recuMs: recuMs, siege: mb.siege,
+		drapeaux: drapeaux, attendus: attendus})
 	s.globInc()
 	if avecDelai && attendus == 0 {
 		s.echeanceLocked(h.Regle, s.seq, now.UnixMilli())
 	}
-	s.relayerLocked(mb.siege, now.UnixMilli(), trame)
+	s.relayerLocked(mb.siege, recuMs, trame)
 	if p != nil {
 		s.lierLocked(p, s.seq)
 	}
@@ -393,7 +408,7 @@ func (m *Manager) quitter(mb Membre, signaler bool, categorie uint8) (premier bo
 // SalonSignale : un salon vivant signalé au moins une fois : identifiant interne (jamais
 // montré : le tableau de bord n'en montre qu'une ref éphémère), signalements par
 // catégorie (indice = code − 1), échéance (au quart d'heure ; la page n'en dit que « moins de
-// 6 h » ou « 6 à 24 h »), places (max_members) et sièges occupés.
+// 6 h » ou « plus de 6 h »), places (max_members) et sièges occupés.
 type SalonSignale struct {
 	ID             string
 	Categories     [NbCategories]int

@@ -509,7 +509,7 @@ func (b *banc) lignesSalons(t *testing.T) int {
 }
 
 // Tableau de bord (conception du compte §21.14.3) : un salon signalé se montre avec ses
-// places, ses sièges et son échéance (pour « moins de 6 h » ou « 6 à 24 h », jamais l'heure
+// places, ses sièges et son échéance (pour « moins de 6 h » ou « plus de 6 h », jamais l'heure
 // de création) ; son compte créateur se lit par l'identifiant interne (jamais rendu) ; la
 // page le détruit par cet identifiant comme par un lien.
 func TestSalonSignaleVue(t *testing.T) {

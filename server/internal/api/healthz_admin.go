@@ -38,7 +38,7 @@ type SalonSignaleLocal struct {
 	Categories   [salon.NbCategories]int `json:"categories"`
 	Places       int                     `json:"places"`
 	Sieges       int                     `json:"sieges"`
-	Efface       string                  `json:"efface"` // « moins_6h » ou « 6_24h » (jamais l'heure)
+	Efface       string                  `json:"efface"` // « moins_6h » ou « 6_24h » (jamais l'heure ; « 6_24h » : 6 h ou plus, nom gardé pour la page, un salon Plus ou Pro vivant jusqu'à 7 jours)
 	Compte       bool                    `json:"compte"`
 	AutresSalons int                     `json:"autres_salons"`
 }

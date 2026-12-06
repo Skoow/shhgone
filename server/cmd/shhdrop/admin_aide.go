@@ -206,7 +206,7 @@ func runSignales(cfg config.Config, stdout, stderr io.Writer) int {
 		if s.Categories[0]+s.Categories[1] > 0 {
 			grave = "URGENT · "
 		}
-		efface := "dans 6 à 24 h"
+		efface := "dans plus de 6 h"
 		if s.Efface == "moins_6h" {
 			efface = "dans moins de 6 h"
 		}

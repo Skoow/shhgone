@@ -1113,53 +1113,197 @@ func TestReprisePuisReconnexionDepuisZero(t *testing.T) {
 	})
 }
 
-// Décision du propriétaire du 6 décembre (confidentialité du salon) : le serveur ne garde
-// jamais un message plus de VieMessageMax (24 h) après sa réception, lu ou non. Aucune durée de
-// salon acceptée, à la création comme au renouvellement, ne dépasse VieMessageMax.
-func TestVieMessageMaxDurees(t *testing.T) {
+// Décision du propriétaire du 6 décembre (campagne d'essais) : durées d'un salon 1, 6, 12 ou
+// 24 h, plus 3 jours (Plus) et 7 jours (Pro), à la création comme au renouvellement ; toute
+// autre durée est refusée. Sans compte (crochet Palier absent, ou salon créé sans compte) :
+// celles de Gratuit seulement (409 palier). Avec un compte : plafond Heures de son palier.
+func TestDureesSalon(t *testing.T) {
 	if VieMessageMax != 24*time.Hour {
 		t.Fatal("VieMessageMax :", VieMessageMax)
 	}
 	c := nouvellesCles()
-	var max time.Duration
+	var creation, renouvellement []int
 	for h := -1; h <= 24*31; h++ {
 		r := reqValide(c)
 		r.TTLHours = h
-		d := time.Duration(h) * time.Hour
 		if r.Valide() {
-			max = d
-			if d > VieMessageMax {
-				t.Fatal("création acceptée au-delà de VieMessageMax :", h)
-			}
+			creation = append(creation, h)
 		}
-		if (ReglagesReq{Heures: h}).Valide() && d > VieMessageMax {
-			t.Fatal("renouvellement accepté au-delà de VieMessageMax :", h)
+		if (ReglagesReq{Heures: h}).Valide() {
+			renouvellement = append(renouvellement, h)
 		}
 	}
-	if max != VieMessageMax {
-		t.Fatal("plus longue durée acceptée :", max)
+	permises := []int{1, 6, 12, 24, 72, 168}
+	if !slices.Equal(creation, permises) || !slices.Equal(renouvellement, permises) {
+		t.Fatal("durées acceptées :", creation, renouvellement)
+	}
+
+	// Sans compte : 3 et 7 jours refusés (palier), 24 h acceptées ; de même au renouvellement.
+	b := nouveauBanc(t, 200)
+	for _, h := range []int{72, 168} {
+		r := reqValide(nouvellesCles())
+		r.TTLHours = h
+		if err := b.m.VerifierPalier(r); !palierDepasse(err) {
+			t.Fatal("VerifierPalier sans compte :", h, err)
+		}
+		if _, err := b.m.Creer(r); !palierDepasse(err) {
+			t.Fatal("Creer sans compte :", h, err)
+		}
+	}
+	sc := b.creer(t, 4) // 24 h (reqValide)
+	if _, err := b.m.Regler(sc.gestion, ReglagesReq{Heures: 72}, nil); !palierDepasse(err) {
+		t.Fatal("renouvellement de 3 jours sans compte :", err)
+	}
+	b.regler(t, sc, ReglagesReq{Heures: 24})
+
+	// Avec un compte : plafond du palier (Plus 72, Pro 168), à la création et au renouvellement.
+	p := Palier{Salons: 10, Places: 20, Heures: 72, Offre: 1}
+	bc := bancCompte(t, &p, nil)
+	h := compteTest(3)
+	if _, err := bc.creerPour(h, 4, 168); !palierDepasse(err) {
+		t.Fatal("7 jours en Plus :", err)
+	}
+	cp, err := bc.creerPour(h, 4, 72)
+	if err != nil {
+		t.Fatal("3 jours en Plus :", err)
+	}
+	if _, err := bc.m.Regler(cp.gestion, ReglagesReq{Heures: 168}, nil); !palierDepasse(err) {
+		t.Fatal("renouvellement de 7 jours en Plus :", err)
+	}
+	p.Heures, p.Offre = 168, 2
+	if _, err := bc.creerPour(h, 4, 168); err != nil {
+		t.Fatal("7 jours en Pro :", err)
+	}
+	if res := bc.regler(t, cp, ReglagesReq{Heures: 168}); res.ExpiresIn <= 167*time.Hour || res.ExpiresIn > 168*time.Hour {
+		t.Fatal("renouvellement de 7 jours en Pro :", res.ExpiresIn)
 	}
 }
 
-// Un message de fichier (pièce liée) et un message des règles 1 à 3 qu'un absent n'a jamais lu,
-// reçus à la création du salon : VieMessageMax plus tard, plus rien sur le disque (conversation,
-// pièce, ligne), lu ou non. Le renouvellement efface aussi tout ce qui le précède
-// (TestRenouvelerEfface).
+// Vie maximale d'un message (décision du propriétaire du 6 décembre) dans un salon de 7 jours :
+// un message de fichier (pièce liée, règle 0) et un message des règles 1 à 3, lus ou non, sont
+// effacés VieMessageMax après leur réception (0x0E diffusé, emplacement écrasé, pièce effacée du
+// disque) ; une trame de protocole (règle 0 sans pièce : Commit, Welcome, profil…) reste, pour
+// l'état MLS d'un membre qui revient. Un message reçu plus tard reste jusqu'à son tour.
 func TestMessageJamaisGardePlusDeVieMessageMax(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		b := nouveauBanc(t, 200)
-		c := b.creer(t, 4)
-		e0, g := b.entrerMembre(t, c, true)
-		ea, _ := b.entrerMembre(t, c, false) // absent : ne lit jamais
+		p := Palier{Salons: 10, Places: 20, Heures: DureeSalonMaxHeures, Offre: 2}
+		b := bancCompte(t, &p, nil)
+		c, err := b.creerPour(compteTest(1), 4, DureeSalonMaxHeures)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, g := b.entrerMembre(t, c, true)
+		ea, _ := b.entrerMembre(t, c, false)
+		finir(t, b.connecter(ea.Jeton, 0)) // connecté une fois, puis absent : ne lit jamais
 		s := g.salon
 		piece := b.pretePiece(t, g, 1, false)
 		fichier := b.lier(t, g, 0, piece)
 		texte := b.recevoir(t, g, trameD(dCinqMinutes, 1))
-		if e, _ := entreeDe(s, texte); e.attendus == 0 || !servie(t, s, fichier) {
+		protocole := b.recevoir(t, g, trameD(0, 2))
+		eFichier, _ := entreeDe(s, fichier)
+		eTexte, _ := entreeDe(s, texte)
+		if eTexte.attendus == 0 || eFichier.attendus == 0 || !servie(t, s, fichier) {
 			t.Fatal("messages non rangés ou déjà lus")
 		}
-		b.h.avancer(VieMessageMax)
+		b.h.avancer(VieMessageMax - time.Minute)
+		tard := b.recevoir(t, g, trameD(dCinqMinutes, 3))
 		b.m.Tick()
-		b.toutEfface(t, s, []string{piece}, e0.Jeton, ea.Jeton)
+		if !servie(t, s, fichier) || !servie(t, s, texte) {
+			t.Fatal("message effacé avant VieMessageMax")
+		}
+		b.h.avancer(time.Minute)
+		b.m.Tick()
+		for _, x := range []struct {
+			seq uint64
+			e   entree
+		}{{fichier, eFichier}, {texte, eTexte}} {
+			if servie(t, s, x.seq) || !effaceeSurDisque(t, s, x.seq, x.e.emplacement) {
+				t.Fatal("message gardé après VieMessageMax :", x.seq)
+			}
+		}
+		if f, l := b.surDisque(t, piece); f || l {
+			t.Fatalf("pièce gardée : fichier=%v ligne=%v", f, l)
+		}
+		if !servie(t, s, protocole) || !servie(t, s, tard) {
+			t.Fatal("trame de protocole ou message récent effacé")
+		}
+		if s.fini {
+			t.Fatal("salon fini")
+		}
+	})
+}
+
+// enrExpires : nombre porté par le 0x11 reçu par l (ok = false sans 0x11).
+func enrExpires(t *testing.T, l *fauxLien) (n uint32, ok bool) {
+	t.Helper()
+	for _, e := range l.enrs() {
+		if e.ty == 0x11 {
+			if len(e.corps) != 4 || ok {
+				t.Fatal("0x11 :", e.corps)
+			}
+			n, ok = binary.BigEndian.Uint32(e.corps), true
+		}
+	}
+	return n, ok
+}
+
+// Retour d'un absent (décision du propriétaire du 6 décembre) : à l'accueil, un 0x11 dit
+// combien de messages ont été effacés à VieMessageMax sans qu'il les ait lus ; compteur remis à
+// zéro (rien au retour suivant). Un message lu (0x05, fichier compris) ne compte pas ;
+// l'expéditeur n'est jamais compté ; ni trame de protocole ni trame encore vivante. Un siège
+// qui part emporte son compteur (un nouvel occupant n'hérite de rien).
+func TestExpiresAvantRetour(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Palier{Salons: 10, Places: 20, Heures: DureeSalonMaxHeures, Offre: 2}
+		b := bancCompte(t, &p, nil)
+		c, err := b.creerPour(compteTest(1), 5, DureeSalonMaxHeures)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e0, g := b.entrerMembre(t, c, true)
+		ea, _ := b.entrerMembre(t, c, false)  // absent
+		el, ml := b.entrerMembre(t, c, false) // lit tout
+		ep, mp := b.entrerMembre(t, c, false) // part
+		finir(t, b.connecter(ea.Jeton, 0), b.connecter(el.Jeton, 0), b.connecter(ep.Jeton, 0))
+		piece := b.pretePiece(t, g, 1, false)
+		fichier := b.lier(t, g, 0, piece)
+		texte := b.recevoir(t, g, trameD(dCinqMinutes, 1))
+		b.recevoir(t, g, trameD(0, 2)) // protocole
+		for _, seq := range []uint64{fichier, texte} {
+			if err := b.m.Lu(ml, seq); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.h.avancer(VieMessageMax)
+		b.recevoir(t, g, trameD(dCinqMinutes, 3)) // encore vivant
+		b.m.Tick()
+		if err := b.m.Quitter(mp); err != nil {
+			t.Fatal(err)
+		}
+		attendu := map[[32]byte]uint32{ea.Jeton: 2, el.Jeton: 0, e0.Jeton: 0}
+		for j, n := range attendu {
+			l := b.connecter(j, 0)
+			synctest.Wait()
+			k, ok := enrExpires(t, l)
+			if ok != (n > 0) || k != n {
+				t.Fatal("0x11 :", n, k, ok)
+			}
+			finir(t, l)
+		}
+		l := b.connecter(ea.Jeton, 0) // remis à zéro
+		synctest.Wait()
+		if _, ok := enrExpires(t, l); ok {
+			t.Fatal("0x11 redit")
+		}
+		finir(t, l)
+		s := g.salon
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		b0 := bitSiege(mp.siege)
+		for _, e := range s.index {
+			if e.attendus&b0 != 0 {
+				t.Fatal("bit d'un siège parti gardé :", e.seq)
+			}
+		}
 	})
 }

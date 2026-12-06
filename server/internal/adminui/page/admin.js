@@ -636,7 +636,7 @@ function ligneSignale(s) {
   tete.append(el('span', resume(s.categories)));
   li.append(tete);
   li.append(el('p', s.sieges + ' sur ' + s.places + ' places occupées · s’efface ' +
-    (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans 6 à 24 h'), 'meta'));
+    (s.efface === 'moins_6h' ? 'dans moins de 6 h' : 'dans plus de 6 h'), 'meta'));
   const c = s.createur;
   // Ni âge ni ancienneté du compte (décision du propriétaire du 6 décembre, campagne d'essais,
   // réponse finale sur ADMIN-3) : la modération garde le bannissement.

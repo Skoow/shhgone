@@ -221,7 +221,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 	s.oublierDefisDe(h)
 	// Seconde passe, le compte effacé : une création finie après la première passe est fermée ;
 	// une création qui lit le palier maintenant est refusée (compte inconnu). Un échec ici ne
-	// rend pas le compte : ces salons échoient (24 h au plus).
+	// rend pas le compte : ces salons échoient (7 jours au plus).
 	if s.fermerSalons != nil {
 		if k, err := s.fermerSalons(h); err == nil && k > 0 {
 			l.fermes += int64(k)

@@ -134,7 +134,7 @@ func TestRefusUniformeLot7(t *testing.T) {
 }
 
 // Salons signalés : une ref aléatoire par salon (la même pendant 10 min, puis une autre),
-// jamais l'identifiant interne ; « moins de 6 h » ou « 6 à 24 h » ; codes 1 et 2 d'abord, puis
+// jamais l'identifiant interne ; « moins de 6 h » ou « plus de 6 h » ; codes 1 et 2 d'abord, puis
 // par nombre. Une action désigne le salon par sa ref ; ref inconnue ou échue : « introuvable ».
 func TestBannirDepuisRefSignale(t *testing.T) {
 	b := nouveauBancComptes(true)

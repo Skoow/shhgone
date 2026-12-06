@@ -29,10 +29,12 @@ var (
 	// le même jour ; Gratuit 4, Plus et Pro 10 avant), le plafond technique des salons
 	// (salon.SalonPlacesMax).
 	limitesGratuit = Limites{Salons: 1, Places: 20, Heures: 24}
-	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 20 (D42-102) ; durée 24 h
-	// (durées 1, 6, 12, 24 h, D42-64) : aucune offre ne les dépasse.
-	limitesPlus = Limites{Salons: 5, Places: 20, Heures: 24, Offre: 1}
-	limitesPro  = Limites{Salons: 10, Places: 20, Heures: 24, Offre: 2}
+	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 20 (D42-102). Durée d'un
+	// salon (décision du propriétaire du 6 décembre, campagne d'essais) : Gratuit 1, 6, 12 ou
+	// 24 h ; Plus, en plus, 3 jours (72 h) ; Pro, en plus, 3 et 7 jours (168 h) ; vérifiée à la
+	// création et au renouvellement (salon.dureeSalonValide, puis Heures ici, plafond).
+	limitesPlus = Limites{Salons: 5, Places: 20, Heures: 72, Offre: 1}
+	limitesPro  = Limites{Salons: 10, Places: 20, Heures: 168, Offre: 2}
 )
 
 // OffreDuCompte (D42-86) : meilleure offre valable parmi les pass rattachés au compte h

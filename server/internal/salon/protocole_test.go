@@ -390,7 +390,7 @@ func FuzzFlux(f *testing.F) {
 			EnrPresence(seq, siege, r&1 == 1, uint64(recu)), EnrPong(seq, ping), EnrExclusion(seq, siege, nonce, r),
 			EnrReprise(seq, siege, nonce), EnrLimite(seq, r), EnrPlein(seq),
 			EnrListe(seq, siege, liste), EnrEfface(seq, uint64(recu)), EnrAcceptee(seq),
-			EnrReglages(seq, uint64(recu), r, siege),
+			EnrReglages(seq, uint64(recu), r, siege), EnrExpires(seq, r),
 		} {
 			if d, err := LireDemande(e); err == nil {
 				t.Fatalf("enregistrement %#02x lu comme une demande %#02x", e[0], d.Type)
@@ -410,6 +410,12 @@ func FuzzFlux(f *testing.F) {
 			binary.BigEndian.Uint64(g[1:]) != seq || binary.BigEndian.Uint64(g[9:]) != uint64(recu) ||
 			binary.BigEndian.Uint32(g[17:]) != r || g[21] != siege {
 			t.Fatalf("0x10 : %x", g)
+		}
+		// Messages expirés avant le retour (décision du propriétaire du 6 décembre) : 0x11 ‖ seq ‖
+		// nombre (4), 13 octets.
+		if x := EnrExpires(seq, r); len(x) != 13 || x[0] != 0x11 || binary.BigEndian.Uint64(x[1:]) != seq ||
+			binary.BigEndian.Uint32(x[9:]) != r {
+			t.Fatalf("0x11 : %x", x)
 		}
 		// Dernière connexion : 0x07 de 19 octets, minute nulle en ligne ; 0x0D de
 		// 11 + 25n octets, chaque annonce relue telle quelle.

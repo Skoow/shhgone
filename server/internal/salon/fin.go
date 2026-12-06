@@ -151,8 +151,8 @@ func (m *Manager) detruireAvecRaison(id string, raison uint8, signaler bool) (pr
 	var s *salon
 	m.avecMu(func() {
 		if s = m.salons[id]; s == nil {
-			// Échéance inconnue sans la ligne : la plus lointaine possible (24 h, arrondie).
-			s = nouveauSalon(id, m.cfg.Now().Add(25*time.Hour), 0, nil, m.now)
+			// Échéance inconnue sans la ligne : la plus lointaine possible (7 jours, arrondie).
+			s = nouveauSalon(id, m.cfg.Now().Add((DureeSalonMaxHeures+1)*time.Hour), 0, nil, m.now)
 			m.salons[id] = s
 		}
 	})
@@ -236,6 +236,7 @@ func (m *Manager) oublier(s *salon, raison uint8, signaler bool) (fait, premier 
 	clear(s.p.cle[:])       // ligne effacée par la passe suivante (persistance.go)
 	s.globDec(len(s.index)) // trames en mémoire rendues au compte global avant de vider l'index
 	s.index = nil
+	s.vieVue = 0
 	s.pieces = nil
 	s.echeances = nil
 	return true, premier

@@ -55,7 +55,7 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	// Seconde passe, le compte effacé : une création commencée avant (palier lu, compte encore
 	// là) et finie après la première passe est fermée ici ; une création qui lit le palier
 	// maintenant est refusée (salon.Manager.Creer : palier et insertion sous le même verrou que
-	// cette passe). Un échec ici ne rend pas le compte : ces salons échoient (24 h au plus).
+	// cette passe). Un échec ici ne rend pas le compte : ces salons échoient (7 jours au plus).
 	if s.fermerSalons != nil {
 		if k, err := s.fermerSalons(c.H); err == nil {
 			n += k

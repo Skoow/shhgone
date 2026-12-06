@@ -114,7 +114,10 @@ type salon struct {
 	// echeances : effacements à venir des règles 1 à 3, une fois lues par tous (effacement.go),
 	// une au plus par entrée de l'index ; vidées par Tick, la fin et le renouvellement.
 	echeances echeances
-	conv      *Conversation // nil pour la tombe d'un salon détruit sans état
+	// vieVue : entrées de tête de l'index déjà passées par l'effacement à 24 h (expirerLocked,
+	// effacement.go) ; remis à zéro avec l'index (fin, renouvellement).
+	vieVue int
+	conv   *Conversation // nil pour la tombe d'un salon détruit sans état
 	// ancienne : conversation remplacée par un renouvellement et pas encore détruite (reglages.go,
 	// remplacer : détruite hors du verrou du salon) ; nil sinon. La fin du salon la détruit aussi
 	// (achever), si sa destruction avait échoué ou n'était pas finie.
@@ -281,7 +284,7 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 	x.emis, x.plancher, x.arrivee = seq, seq, seq
 	if reprise && s.sieges[n] != nil {
 		x.arrivee = s.sieges[n].arrivee
-		s.plusAttenduLocked(n) // nouvelle identité : trames d'avant le 0x0A illisibles pour elle
+		s.plusAttenduLocked(n, false) // nouvelle identité : trames d'avant le 0x0A illisibles pour elle
 	}
 	if s.sieges[n] == nil {
 		s.occ.Add(1)

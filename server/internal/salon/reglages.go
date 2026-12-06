@@ -19,7 +19,8 @@ import (
 //     est vide, puisqu'il lui est toujours rendu) et SalonPlacesMax (et au moins 2, comme à
 //     la création) ; le plafond des arrivées suit (arriveesParMembre × N), les arrivées déjà
 //     comptées restent.
-//   - Renouvellement (« prolonger = renouveler ») : nouvelle durée de 1, 6, 12 ou 24 h comptée
+//   - Renouvellement (« prolonger = renouveler ») : nouvelle durée de 1, 6, 12 ou 24 h (plus
+//     3 jours en Plus, 7 jours en Pro : palierReglages, décision du propriétaire du 6 décembre), comptée
 //     depuis maintenant (au quart d'heure inférieur, plancher15), et toute la conversation effacée :
 //     trames, pièces, échéances, lectures attendues, 0x0E en attente. Restent le lien, le mot
 //     de passe, les membres à leur place (jetons, sièges, journal des annonces, seaux) et le
@@ -60,7 +61,7 @@ func (r ReglagesReq) Valide() bool {
 	if r.Places != 0 && (r.Places < 2 || r.Places > SalonPlacesMax) {
 		return false
 	}
-	return r.Heures == 0 || dureeSalonValide(r.Heures) // au plus VieMessageMax (effacement.go)
+	return r.Heures == 0 || dureeSalonValide(r.Heures) // offre vérifiée ensuite (palierReglages)
 }
 
 // Reglages : réponse (max_members, expires_in_s, depuis = rang de départ du dernier
@@ -203,11 +204,15 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func(payant bool)
 // palierReglages : un salon créé par un compte garde les limites de son palier (conception du
 // compte §8.6, §11 ; lu par la ligne, sans session) : places après le réglage (demandées, ou
 // celles du salon pour un renouvellement seul : un compte revenu au palier neuf ne renouvelle
-// pas un salon de 20 places) et durée d'un renouvellement. Salon sans compte, ou sans crochet
-// (SHH_COMPTES=0) : rien.
+// pas un salon de 20 places) et durée d'un renouvellement (3 jours : Plus ; 7 jours : Pro ;
+// décision du propriétaire du 6 décembre). Salon sans compte, ou sans crochet (SHH_COMPTES=0) :
+// durées de Gratuit seulement (palierSansCompte).
 // Rend aussi si le compte a une offre Plus ou Pro valable (D42-86).
 func (m *Manager) palierReglages(compte *[16]byte, places, heures int) (bool, error) {
 	if compte == nil || m.cfg.Palier == nil {
+		if heures > DureeSalonGratuitHeures {
+			return false, &PalierDepasse{palierSansCompte}
+		}
 		return false, nil
 	}
 	p, err := m.cfg.Palier(*compte)
@@ -275,6 +280,7 @@ func (m *Manager) renouvelerLocked(s *salon, neuve *Conversation) *Conversation 
 	}
 	s.globDec(len(s.index)) // trames en mémoire rendues au compte global avant de vider l'index
 	s.index, s.echeances, s.pieces = nil, nil, nil
+	s.vieVue = 0
 	s.viderAEcraserLocked() // emplacements de l'ancienne conversation, détruite par remplacer
 	s.depart = s.seq
 	s.gen.Add(1)

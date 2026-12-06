@@ -313,7 +313,7 @@ func (m *Manager) inscrire(ctx context.Context, mb Membre, a Accueil, l Lien) (*
 		x.nonce = nonce
 		x.repris = seq
 		x.reprises = append(x.reprises, now)
-		s.plusAttenduLocked(mb.siege) // nouvelle identité
+		s.plusAttenduLocked(mb.siege, false) // nouvelle identité
 		point = seq
 	} else {
 		// Borne dédiée (borneEffaces) : après une reprise par WebSocket, rien d'antérieur au
@@ -330,6 +330,12 @@ func (m *Manager) inscrire(ctx context.Context, mb Membre, a Accueil, l Lien) (*
 	accueil := append([][]byte{EnrListe(point, 0, s.listeLocked(point, mb.siege))}, s.presencesLocked(mb.siege)...)
 	if s.regle {
 		accueil = append(accueil, s.enrReglagesLocked(now)) // places ou durée changées : 0x10
+	}
+	// Messages effacés à VieMessageMax sans que ce siège les ait lus, depuis son dernier accueil
+	// (décision du propriétaire du 6 décembre) : un nombre, remis à zéro (0x11).
+	s.expirerLocked(now.UnixMilli())
+	if k := s.expiresNonLusLocked(mb.siege); k > 0 {
+		accueil = append(accueil, EnrExpires(s.seq, k))
 	}
 	var effaces []uint64
 	if !a.Reprise {
@@ -797,8 +803,11 @@ func (c *connexion) etapeLocked() (lot [][]byte, refs lotRefs, gen uint64, e eta
 	if c.arrete.Load() {
 		return nil, refs, gen, eArreter
 	}
-	// Échéances d'abord : une trame échue n'est jamais servie, même entre deux Tick.
-	s.effacerEchuesLocked(c.m.cfg.Now().UnixMilli())
+	// Échéances d'abord : une trame échue n'est jamais servie, même entre deux Tick ; de même un
+	// message reçu depuis VieMessageMax.
+	nowMs := c.m.cfg.Now().UnixMilli()
+	s.effacerEchuesLocked(nowMs)
+	s.expirerLocked(nowMs)
 	lot = c.prive
 	c.prive = nil
 	if len(c.file) > 0 {

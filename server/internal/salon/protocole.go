@@ -258,3 +258,10 @@ func EnrAcceptee(seq uint64) []byte { return enr(0x0F, seq, 0) }
 func EnrEfface(seq, cible uint64) []byte {
 	return binary.BigEndian.AppendUint64(enr(0x0E, seq, 8), cible)
 }
+
+// EnrExpires : 0x11 expirés, dans l'accueil seulement : nombre de messages effacés à
+// VieMessageMax sans que ce siège les ait lus depuis son dernier accueil (13 octets ; seq porte
+// le dernier rang attribué). Ni rang, ni heure, ni expéditeur des messages.
+func EnrExpires(seq uint64, n uint32) []byte {
+	return binary.BigEndian.AppendUint32(enr(0x11, seq, 4), n)
+}

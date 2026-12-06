@@ -122,6 +122,11 @@ type PalierDepasse struct{ Palier }
 
 func (e *PalierDepasse) Error() string { return "salon: palier du compte dépassé" }
 
+// palierSansCompte : limites rendues (409 palier) à une création ou un renouvellement sans
+// compte (SHH_COMPTES=0, ou salon créé sans compte) qui demande plus de
+// DureeSalonGratuitHeures (décision du propriétaire du 6 décembre : sans compte, Gratuit).
+var palierSansCompte = Palier{Salons: VivantsParBloc, Places: nbSieges, Heures: DureeSalonGratuitHeures}
+
 // ConvDiskOpsDefaut : taille par défaut de chacune des deux bornes des conversations.
 const ConvDiskOpsDefaut = 16
 
@@ -460,6 +465,9 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 		return 0, base(err)
 	}
 	parBloc := m.parBlocMax()
+	if r.Compte == nil && r.TTLHours > DureeSalonGratuitHeures {
+		return 0, &PalierDepasse{palierSansCompte} // sans compte : durées de Gratuit
+	}
 	if r.Compte != nil {
 		p, err := m.palierCreationLocked(r)
 		if err != nil {
@@ -554,9 +562,13 @@ func (m *Manager) palierCreationLocked(r CreerReq) (Palier, error) {
 // 6 décembre) : une création que le palier refusera (salons ouverts à la fois, places, durée)
 // est refusée tout de suite (*PalierDepasse, 409), sans faire calculer ni consommer la preuve.
 // Creer refait le même contrôle sous createMu (deux créations simultanées) : celui-ci n'est
-// qu'un refus précoce. Sans compte (r.Compte nil) : rien.
+// qu'un refus précoce. Sans compte (r.Compte nil) : seulement la durée, celles de Gratuit
+// (décision du propriétaire du 6 décembre).
 func (m *Manager) VerifierPalier(r CreerReq) error {
 	if r.Compte == nil {
+		if r.TTLHours > DureeSalonGratuitHeures {
+			return &PalierDepasse{palierSansCompte}
+		}
 		return nil
 	}
 	_, err := m.palierCreationLocked(r)
@@ -1020,7 +1032,7 @@ func (m *Manager) sortirLocked(s *salon, n uint8, enr func(seq uint64) []byte, r
 		return
 	}
 	s.annoncerLocked(enr, true)
-	s.plusAttenduLocked(n)
+	s.plusAttenduLocked(n, true)
 	jv, _ := s.oublierLocked(n)
 	if revoquer {
 		s.revoques[jv] = struct{}{}
@@ -1206,6 +1218,7 @@ func (m *Manager) entretenir(s *salon, now time.Time) (echu bool) {
 		return true
 	}
 	s.effacerEchuesLocked(now.UnixMilli())
+	s.expirerLocked(now.UnixMilli()) // messages reçus depuis VieMessageMax, lus ou non
 	// Un siège connecté au moins une fois n'est jamais libéré ici : un absent reste réservé et
 	// attendu par les trames des règles 1 à 3 jusqu'à son retour, son départ, son exclusion ou la
 	// fin du salon. Seul un siège invité qui n'a jamais ouvert de WebSocket dans les

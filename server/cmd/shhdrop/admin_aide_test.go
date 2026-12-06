@@ -59,7 +59,7 @@ func TestAdminEtatSignales(t *testing.T) {
 	code, out, _ = run(cfg, "signales")
 	for _, m := range []string{"1. URGENT · Abus sexuels sur mineurs × 1", "3 sur 5 places", "moins de 6 h",
 		"créateur : un compte · 1 autre salon vivant",
-		"2. Arnaque × 2", "dans 6 à 24 h", "créateur : sans compte"} {
+		"2. Arnaque × 2", "dans plus de 6 h", "créateur : sans compte"} {
 		if code != 0 || !strings.Contains(out, m) {
 			t.Fatalf("signales sans %q : %d %s", m, code, out)
 		}
