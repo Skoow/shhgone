@@ -207,17 +207,18 @@ export function powWorker(base: string, demo: boolean): Plugin {
  * Module WebAssembly du salon (engine/salon-wasm, du salon), à part du moteur des partages.
  * ./source, importé par un module de src/salon/, est remplacé par source.verified.ts (production)
  * ou source.demo.ts (démo : seulement les règles du pseudo, pour le compte essayable) ; tout autre chemin vers src/salon/source.ts arrête le
- * build. Production : au premier import du module virtuel virtual:shh-salon (donc seulement si
- * une page importe src/salon/engine.ts), .wasm est écrit sous assets/salon-EMPREINTE.wasm ;
+ * build. Production : si un script construit garde le module virtuel virtual:shh-salon (donc
+ * seulement si une page utilise src/salon/engine.ts), .wasm est écrit sous assets/salon-EMPREINTE.wasm ;
  * son adresse et son empreinte SHA-384 vont dans le script, jamais ses octets (lu par fetch avec
  * `integrity` au premier besoin du salon). La colle de wasm-bindgen ne lit jamais .wasm voisin
  * (chemin par défaut remplacé par une erreur, comme pour le moteur). Contrôle : check-dist.mjs
- * (cité avec son empreinte, absent du script principal, au plus 430 000 octets en brotli).
+ * (cité avec son empreinte, absent du script principal, au plus SALON_BROTLI_MAX octets en brotli).
  */
 export function salonWasm(base: string, demo: boolean): Plugin {
   const VIRTUAL = "virtual:shh-salon";
   const DEFAULT = "new URL('shhdrop_salon_wasm_bg.wasm', import.meta.url)";
   const here = fileURLToPath(new URL(".", import.meta.url));
+  let emis: { fileName: string; source: Buffer } | undefined;
   return {
     name: "shh-salon",
     apply: "build",
@@ -237,8 +238,17 @@ export function salonWasm(base: string, demo: boolean): Plugin {
       // au premier besoin (le pseudo de l'inscription), jamais avec les pages de partage.
       if (demo) return `export const wasm = ${JSON.stringify(wasm.toString("base64"))};`;
       const fileName = `assets/salon-${createHash("sha256").update(wasm).digest("base64url").slice(0, 8)}.wasm`;
-      this.emitFile({ type: "asset", fileName, source: wasm });
+      emis = { fileName, source: wasm };
       return `export const src = ${JSON.stringify(base + fileName)}; export const integrity = ${JSON.stringify(sha384(wasm))};`;
+    },
+    // .wasm écrit seulement si un script construit cite son adresse : le module virtuel peut être
+    // chargé puis retiré par le tree-shaking (site public sans __SALONS__ : la carte de
+    // confirmation des salons importe le module de compte, que __COMPTES__ = false élimine) ;
+    // écrit à load(), il resterait orphelin dans dist/ (check-dist.mjs).
+    generateBundle(_, bundle) {
+      if (!emis) return;
+      const cite = base + emis.fileName;
+      if (Object.values(bundle).some((c) => c.type === "chunk" && c.code.includes(cite))) this.emitFile({ type: "asset", fileName: emis.fileName, source: emis.source });
     },
     transform(code, id) {
       if (!id.replace(/\\/g, "/").endsWith("/src/salon/pkg/shhdrop_salon_wasm.js")) return null;
