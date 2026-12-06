@@ -408,7 +408,9 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     ]);
     expect(s.salonCols).toEqual([
       "id", "access_v", "manage_v", "proof_v", "salt", "kdf_ops", "kdf_mem", "expires_at",
-      "max_members", "members_can_destroy", "failed_attempts", "pieces_bytes", "rotation_r",
+      "max_members", "members_can_destroy", "failed_attempts", "pieces_bytes",
+      // vocaux_bytes (schéma 10, 6 décembre) : un total d'octets, comme pieces_bytes, jamais un contenu.
+      "vocaux_bytes", "rotation_r",
       // compte (schéma 3, conception du compte §8.2) : seul lien compte ↔ salon, NULL sans compte.
       "compte",
     ]);
