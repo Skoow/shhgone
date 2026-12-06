@@ -1,6 +1,6 @@
 // Correspondance des erreurs du client (serveur simulé) et effacement des clés.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { b64u, concat, unb64u, utf8 } from "../engine/pure";
+import { READ_MAX_BUCKET, b64u, concat, unb64u, utf8 } from "../engine/pure";
 import { CHUNK, CHUNK_CT, HEADER, KDF_MIN, SEG_CHUNKS, accessKeys, bucketFor, chunksFor, contentKeys, deriveAccess, loadEngine, manageLink, newSeed, parseLink, passwordKey, seal, segmentCount, segmentSize, shareId, shareLink, type Item, type KeepTtl, type KLien, type KMdp, type Rights, type SGestion } from "../engine";
 
 /** Octroi d'ouverture factice (54 caractères base64url, spec §41.4). */
@@ -254,7 +254,10 @@ describe("openShare : correspondance des erreurs", () => {
     ["KDF 256 Mio, 10 passes", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, kdf: { ops: 10, mem: 268435456 } }) : undefined)],
     ["meta sans sel", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, salt: undefined }) : undefined)],
     ["sel de 15 octets", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, salt: b64u(new Uint8Array(15)) }) : undefined)],
-    ["palier inconnu", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, bucket: 2 }) : undefined)],
+    // D42-99 : tout nombre de morceaux de 1 à READ_MAX_BUCKET est un palier (taille réelle, sans
+    // bourrage) ; hors de ces bornes, refusé avant toute clé.
+    ["palier 0", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, bucket: 0, segments: 0 }) : undefined)],
+    ["palier au-delà de READ_MAX_BUCKET", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, bucket: READ_MAX_BUCKET + 1, segments: segmentCount(READ_MAX_BUCKET + 1) }) : undefined)],
     ["meta non JSON", (_, p) => (p.endsWith("/meta") ? new Response("<html>", { status: 200 }) : undefined)],
     ["unlock : nombre de segments différent", (_, p) => (p.endsWith("/unlock") ? j(200, { download_token: "t", segments: 2, envelope: ENV0, grant: GRANT0, opens_left: 0, last_open: 1 }) : undefined)],
     ["unlock sans enveloppe", (_, p) => (p.endsWith("/unlock") ? j(200, { download_token: "t", segments: 1 }) : undefined)],
@@ -268,6 +271,8 @@ describe("openShare : correspondance des erreurs", () => {
   // tronqué) → CorruptError, texte fixe choisi par le client, jamais « n'existe pas ».
   const corrupt: [string, Route][] = [
     ["palier 1 annoncé, paquet invalide", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, bucket: 1 }) : undefined)],
+    // Palier dans les bornes mais faux (D42-99) : refusé à la lecture, contenu modifié.
+    ["palier 2 annoncé, paquet invalide", (_, p) => (p.endsWith("/meta") ? j(200, { ...META, bucket: 2 }) : undefined)],
     ["segment de mauvaise taille (persistant)", (_, p) => (p.endsWith("/segments/0") ? new Response(new Uint8Array(10)) : undefined)],
     ["paquet corrompu (enveloppe forgée)", () => undefined],
   ];

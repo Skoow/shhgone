@@ -27,7 +27,9 @@ describe("MobileMenu", () => {
     const menu = document.querySelector("[data-menu]")!;
     const texte = (e: Element) => e.querySelector(".mm-t")!.textContent!.trim();
     const liens = [...menu.querySelectorAll(".mm-list > li > a")].map(texte);
-    expect(liens).toEqual(__SALONS__ ? ["Partages", "Salons", "Offres"] : ["Partages", "Offres"]);
+    // Sans compte ouvert (pas de barre du bas) : « Nouveau partage » en tête (campagne d'essais du
+    // 6 décembre, MOBILE-15, TRANS-16) ; « Sécurité » n'est pas remis (décision du 2 décembre).
+    expect(liens).toEqual(__SALONS__ ? ["Nouveau partage", "Partages", "Salons", "Offres"] : ["Nouveau partage", "Partages", "Offres"]);
     const tout = [...menu.querySelectorAll(".mm-l")].map(texte);
     expect(tout.some((x) => /^Sécurité|^Salon$/.test(x))).toBe(false);
     expect(menu.querySelector('a[href$="/security"], a[href$="/room/new"]')).toBeNull();
