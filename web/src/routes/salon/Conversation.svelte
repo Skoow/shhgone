@@ -5,7 +5,7 @@
   // Tout le texte affiché vient du fil local (conversation.ts) : aucune interpolation HTML, liens
   // https? seulement, sans aperçu.
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { flushSync, onMount, tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatBytes, formatClock, formatDayTime, formatDuration } from "../../i18n/format";
   import { announce } from "../../ui/announce";
@@ -28,7 +28,7 @@
   import { texteVu } from "./presence";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, BellOff, Check, Clock, Copy, EllipsisVertical, Folder, Hourglass, Info, Pencil, Plus, Reply, Trash2, Paperclip, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import Logo from "../../ui/Logo.svelte";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
@@ -134,12 +134,76 @@
 
   // --- Pièces -------------------------------------------------------------------------
   let fichiers = $state(false);
+  // Barre de saisie (demande du propriétaire du 6 décembre, comme une messagerie connue) :
+  // « + » (Document, Photos et vidéos), champ avec émojis, appareil photo (téléphone seulement),
+  // puis micro, ou « Envoyer » dès qu'il y a du texte. Les trois choix passent par le même envoi
+  // de pièces (nettoyage des métadonnées, limites : S.envoyerFichiers).
   let joindre: HTMLInputElement | undefined = $state();
-  function choisis(): void {
-    const l = [...(joindre?.files ?? [])];
-    if (joindre) joindre.value = "";
+  let galerie: HTMLInputElement | undefined = $state();
+  let camera: HTMLInputElement | undefined = $state();
+  function choisis(i: HTMLInputElement | undefined): void {
+    const l = [...(i?.files ?? [])];
+    if (i) i.value = "";
     if (l.length > 0) void S.envoyerFichiers(l);
   }
+  /** « + » : menu au-dessus du bouton à l'ordinateur, feuille du bas au téléphone. */
+  let joints = $state(false);
+  let feuilleJoints = $state(false);
+  let boiteJoints = $state<HTMLElement | null>(null);
+  const itemsJoints = (): HTMLButtonElement[] => [...(boiteJoints?.querySelectorAll<HTMLButtonElement>("#salon-joints button") ?? [])];
+  function ouvrirJoints(): void {
+    if (typeof matchMedia === "function" && matchMedia("(max-width: 599px), (pointer: coarse)").matches) {
+      feuilleJoints = true;
+      return;
+    }
+    joints = !joints;
+    if (joints) void tick().then(() => itemsJoints()[0]?.focus());
+  }
+  /**
+   * Un choix du « + » : la feuille (dialogue modal, qui rend le reste de la page inerte) est
+   * fermée tout de suite (flushSync), puis le sélecteur de fichiers s'ouvre dans le même geste.
+   */
+  function joindreDepuis(i: HTMLInputElement | undefined): void {
+    flushSync(() => {
+      joints = false;
+      feuilleJoints = false;
+    });
+    i?.click();
+  }
+  $effect(() => {
+    if (!joints) return;
+    const boite = boiteJoints;
+    const dehors = (e: Event) => {
+      if (!boite?.contains(e.target as Node)) joints = false;
+    };
+    const touche = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        joints = false;
+        boite?.querySelector<HTMLButtonElement>("[data-joindre-plus]")?.focus();
+        return;
+      }
+      const l = itemsJoints();
+      const n = l.indexOf(document.activeElement as HTMLButtonElement);
+      if (n < 0 || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      const j = e.key === "Home" ? 0 : e.key === "End" ? l.length - 1 : (n + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length;
+      l[j]?.focus();
+    };
+    // Tabulation hors du menu : il se ferme.
+    const sortie = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && !boite?.contains(e.relatedTarget)) joints = false;
+    };
+    document.addEventListener("pointerdown", dehors, true);
+    document.addEventListener("keydown", touche, true);
+    boite?.addEventListener("focusout", sortie);
+    return () => {
+      document.removeEventListener("pointerdown", dehors, true);
+      document.removeEventListener("keydown", touche, true);
+      boite?.removeEventListener("focusout", sortie);
+    };
+  });
   function deposer(e: DragEvent): void {
     const l = [...(e.dataTransfer?.files ?? [])];
     if (l.length === 0) return;
@@ -1109,8 +1173,9 @@
              visibles mais inactifs, « bientôt » (demande du 4 décembre, point 23). Inactifs par
              aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <!-- Vidéo puis vocal, avant le « ⋮ », comme une messagerie connue (demande du 6 décembre). -->
           <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
           {#if !vue.appels}<span id="appels-fermes" class="sr-only">{t("salon.appel.fermes")}</span>{/if}
           {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
@@ -1320,12 +1385,21 @@
         </ul>
       {/if}
       {#if compteur}<p class={["compteur", { trop: compteur.trop }]} aria-live="polite" data-compteur>{compteur.trop ? t("salon.room.compteur.trop") : t("salon.room.compteur", { n: compteur.reste })}</p>{/if}
-      <!-- Saisie : pièce jointe, champ arrondi qui grandit (émojis au bout), puis le bouton rond :
+      <!-- Saisie (demande du 6 décembre) : « + » (Document, Photos et vidéos), champ arrondi qui
+           grandit (émojis au bout), appareil photo (téléphone, champ vide), puis le bouton rond :
            « Envoyer » dès qu'il y a du texte, « Message vocal » sinon (enregistré dans la ligne). -->
       <div class="ligne">
         <!-- Redémarrage annoncé (D42-32) : aucune nouvelle pièce d'ici la fin de la maintenance (les messages passent). -->
-        <button type="button" class="rond outil" aria-label={t("salon.piece.joindre")} disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} onclick={() => joindre?.click()}><Paperclip size={22} aria-hidden="true" /></button>
-        <input bind:this={joindre} type="file" multiple hidden onchange={choisis} />
+        <div class="joints" bind:this={boiteJoints}>
+          <button type="button" class={["rond", "outil", "plus-joindre", { ouvert: joints || feuilleJoints }]} aria-label={t("salon.piece.joindre")} aria-haspopup="true" aria-expanded={joints || feuilleJoints} aria-controls={joints ? "salon-joints" : undefined} disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} onclick={ouvrirJoints} data-joindre-plus><Plus size={24} aria-hidden="true" /></button>
+          <ul class="joints-l" id="salon-joints" hidden={!joints} aria-label={t("salon.joindre.titre")}>
+            <li><button type="button" onclick={() => joindreDepuis(joindre)} data-joindre-choix="document"><FileText size={20} aria-hidden="true" />{t("salon.joindre.document")}</button></li>
+            <li><button type="button" onclick={() => joindreDepuis(galerie)} data-joindre-choix="galerie"><Image size={20} aria-hidden="true" />{t("salon.joindre.galerie")}</button></li>
+          </ul>
+        </div>
+        <input bind:this={joindre} type="file" multiple hidden onchange={() => choisis(joindre)} data-joindre="document" />
+        <input bind:this={galerie} type="file" accept="image/*,video/*" multiple hidden onchange={() => choisis(galerie)} data-joindre="galerie" />
+        {#if tactile}<input bind:this={camera} type="file" accept="image/*,video/*" capture="environment" hidden onchange={() => choisis(camera)} data-joindre="camera" />{/if}
         <div class="champ">
           <label class="sr-only" for="salon-saisie">{t("salon.room.input")}</label>
           <textarea
@@ -1349,6 +1423,12 @@
           ></textarea>
           <button type="button" class="emo" aria-label={emojis ? t("salon.room.emoji.close") : t("salon.room.emoji")} aria-expanded={emojis} onclick={() => (emojis = !emojis)}><Smile size={22} aria-hidden="true" /></button>
         </div>
+        <!-- Appareil photo : téléphone seulement (à l'ordinateur, il ne ferait qu'ouvrir le même
+             choix de fichiers que « Photos et vidéos ») ; caché pendant la frappe, comme les
+             messageries, pour laisser la place au texte. -->
+        {#if tactile && !envoiPossible}
+          <button type="button" class="rond outil" aria-label={t("salon.joindre.camera")} disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} onclick={() => camera?.click()} data-joindre-camera><Camera size={22} aria-hidden="true" /></button>
+        {/if}
         {#if envoiPossible}
           <button type="button" class="rond envoi" aria-label={t("salon.room.send")} onclick={envoyer}><Send size={20} strokeWidth={2} aria-hidden="true" /></button>
         {:else}
@@ -1361,6 +1441,13 @@
 </div>
 
 <Panneau bind:open={params} id="salon-params" title={t("salon.params")}><Membres /></Panneau>
+<!-- « + » au téléphone : feuille du bas (le menu sert à l'ordinateur). -->
+<Sheet bind:open={feuilleJoints} title={t("salon.joindre.titre")}>
+  <ul class="joints-f">
+    <li><button type="button" onclick={() => joindreDepuis(joindre)} data-joindre-choix="document"><span class="pastille" aria-hidden="true"><FileText size={22} /></span><span class="lib"><span>{t("salon.joindre.document")}</span><span class="aide">{t("salon.joindre.document.aide")}</span></span></button></li>
+    <li><button type="button" onclick={() => joindreDepuis(galerie)} data-joindre-choix="galerie"><span class="pastille" aria-hidden="true"><Image size={22} /></span><span class="lib"><span>{t("salon.joindre.galerie")}</span><span class="aide">{t("salon.joindre.galerie.aide")}</span></span></button></li>
+  </ul>
+</Sheet>
 <Sheet bind:open={infosOuverte} title={t("salon.infos.titre")} onclose={() => (infosDe = null)}>
   {#if infos?.f}
     {@const f = infos.f}
@@ -2715,6 +2802,124 @@
       opacity: 0;
     }
   }
+  /* « + » (demande du 6 décembre) : la croix tourne quand le choix est ouvert ; à l'ordinateur,
+     menu au-dessus du bouton (même dessin que le « ⋮ » de l'en-tête). */
+  .joints {
+    position: relative;
+    flex: none;
+  }
+  .plus-joindre :global(svg) {
+    transition: rotate var(--dur-fast) var(--ease-out);
+  }
+  .plus-joindre.ouvert {
+    color: var(--accent);
+  }
+  .plus-joindre.ouvert :global(svg) {
+    rotate: 45deg;
+  }
+  .rond:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .joints-l {
+    position: absolute;
+    inset-block-end: calc(100% + 8px);
+    inset-inline-start: 0;
+    z-index: 40;
+    display: grid;
+    gap: 2px;
+    min-width: 220px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    border-radius: 14px;
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      var(--e-3);
+  }
+  .joints-l[hidden] {
+    display: none;
+  }
+  .joints-l button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9375rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .joints-l button:hover,
+  .joints-l button:focus-visible {
+    background: rgb(var(--fg-rgb) / 0.06);
+  }
+  .joints-l button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .joints-l :global(svg) {
+    flex: none;
+    color: var(--text-2);
+  }
+  /* Feuille du bas (téléphone) : deux grandes lignes, pastille d'icône et aide. */
+  .joints-f {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .joints-f button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .joints-f button:active,
+  .joints-f button:focus-visible {
+    background: rgb(var(--fg-rgb) / 0.06);
+  }
+  .joints-f button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .joints-f .pastille {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgb(var(--accent-rgb) / 0.14);
+    color: var(--accent);
+  }
+  .joints-f .lib {
+    display: grid;
+    gap: 1px;
+    font-size: 1rem;
+  }
+  .joints-f .aide {
+    color: var(--text-2);
+    font-size: 0.8125rem;
+  }
   /* Champ arrondi qui grandit avec le texte ; émojis au bout. */
   .champ {
     flex: 1;
@@ -2751,6 +2956,14 @@
   }
   textarea::placeholder {
     color: var(--text-3);
+    /* 320 px avec l'appareil photo : l'invite reste sur une ligne (coupée par « … »). */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Champ vide : taille fixe d'une ligne, sinon l'invite sur une ligne élargirait le champ. */
+  textarea:placeholder-shown {
+    field-sizing: fixed;
   }
   textarea:focus {
     outline: none;
@@ -2777,9 +2990,6 @@
     }
     .ligne {
       gap: 4px;
-    }
-    .outil {
-      width: 40px;
     }
   }
   .contexte {

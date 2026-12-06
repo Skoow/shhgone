@@ -239,6 +239,76 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await expect(zone(page).getByRole("button", { name: "Envoyer", exact: true })).toHaveCount(0);
     await expect(zone(page).getByRole("button", { name: "Message vocal", exact: true })).toBeVisible();
 
+    // Barre de saisie (demande du propriétaire du 6 décembre, comme une messagerie connue) : de
+    // gauche à droite « + », champ (émojis dedans), appareil photo (téléphone seulement, champ
+    // vide), micro tout à droite ; « Envoyer » remplace le micro (et l'appareil photo) dès qu'il y
+    // a du texte. Cibles de 44 px au téléphone.
+    const ordre = (q: Page) =>
+      q.locator(".saisie .ligne").evaluate((l) =>
+        [...l.querySelectorAll<HTMLElement>("[data-joindre-plus], .champ, [data-joindre-camera], button.micro, button.envoi")]
+          .filter((e) => e.getBoundingClientRect().width > 0)
+          .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+          .map((e) => (e.matches(".champ") ? "champ" : e.getAttribute("aria-label"))),
+      );
+    expect(await ordre(page)).toEqual(["Joindre des fichiers", "champ", "Message vocal"]);
+    expect(await ordre(pageB)).toEqual(["Joindre des fichiers", "champ", "Prendre une photo ou une vidéo", "Message vocal"]);
+    await expect(zone(pageB).locator(".champ").getByRole("button", { name: "Émojis", exact: true })).toBeVisible();
+    for (const b of await zone(pageB).locator(".ligne button:visible").all()) {
+      const box = (await b.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await saisie(pageB).fill("Bientôt");
+    expect(await ordre(pageB)).toEqual(["Joindre des fichiers", "champ", "Envoyer"]);
+    await saisie(pageB).fill("");
+    // Sélecteurs : tout fichier (plusieurs), galerie (photos et vidéos, plusieurs), appareil photo
+    // (téléphone : capture directe ; à l'ordinateur, pas de bouton, il ferait double emploi).
+    await expect(zone(page).locator('[data-joindre="document"]')).toHaveAttribute("multiple", "");
+    await expect(zone(page).locator('[data-joindre="document"]')).not.toHaveAttribute("accept");
+    await expect(zone(page).locator('[data-joindre="galerie"]')).toHaveAttribute("accept", "image/*,video/*");
+    await expect(zone(page).locator('[data-joindre="galerie"]')).toHaveAttribute("multiple", "");
+    await expect(zone(page).locator('[data-joindre="camera"]')).toHaveCount(0);
+    await expect(zone(pageB).locator('[data-joindre="camera"]')).toHaveAttribute("capture", "environment");
+    await expect(zone(pageB).locator('[data-joindre="camera"]')).toHaveAttribute("accept", "image/*,video/*");
+    // Ordinateur : « + » ouvre un menu au clavier (focus sur le premier choix, flèches, Échap rend
+    // le focus au « + ») ; « Document » ouvre le choix de fichiers et la pièce part comme avant.
+    const plus = zone(page).getByRole("button", { name: "Joindre des fichiers", exact: true });
+    for (const q of [page, pageB]) await expect(zone(q).getByRole("button", { name: "Joindre des fichiers", exact: true })).toHaveCSS("opacity", "1");
+    await plus.focus();
+    await page.keyboard.press("Enter");
+    const menuJoints = page.locator("#salon-joints");
+    await expect(menuJoints).toBeVisible();
+    await expect(plus).toHaveAttribute("aria-expanded", "true");
+    await expect(menuJoints.getByRole("button")).toHaveText(["Document", "Photos et vidéos"]);
+    await expect(menuJoints.getByRole("button", { name: "Document" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menuJoints.getByRole("button", { name: "Photos et vidéos" })).toBeFocused();
+    await photo(page, "joindre-menu-pc");
+    await page.keyboard.press("Escape");
+    await expect(menuJoints).toBeHidden();
+    await expect(plus).toBeFocused();
+    await plus.click();
+    const [choixDoc] = await Promise.all([page.waitForEvent("filechooser"), menuJoints.getByRole("button", { name: "Document" }).click()]);
+    expect(choixDoc.isMultiple()).toBe(true);
+    await expect(menuJoints).toBeHidden();
+    await choixDoc.setFiles([{ name: `notes-${r}.txt`, mimeType: "text/plain", buffer: Buffer.from(`Notes ${r}`) }]);
+    await expect(fil(pageB).getByText(`notes-${r}.txt`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    // Téléphone : « + » ouvre une feuille du bas ; « Photos et vidéos » ouvre la galerie.
+    await zone(pageB).getByRole("button", { name: "Joindre des fichiers", exact: true }).click();
+    const feuille = pageB.getByRole("dialog", { name: "Joindre", exact: true });
+    await expect(feuille).toBeVisible();
+    await expect(feuille.locator("[data-joindre-choix]")).toHaveCount(2);
+    await photo(pageB, "joindre-feuille-tel");
+    const [choixGal] = await Promise.all([pageB.waitForEvent("filechooser"), feuille.locator('[data-joindre-choix="galerie"]').click()]);
+    expect(choixGal.isMultiple()).toBe(true);
+    await expect(feuille).toBeHidden();
+    await choixGal.setFiles([]);
+    // En-tête : appel vidéo puis appel vocal, juste avant le « ⋮ ».
+    for (const q of [page, pageB]) {
+      const noms = await q.locator(".tete .boutons").evaluate((b) => [...b.querySelectorAll<HTMLElement>("button")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label")));
+      expect(noms.slice(0, 2)).toEqual(["Appel vidéo", "Appel audio"]);
+      expect(noms.at(-1)).toBe("Options du salon");
+    }
+
     await photo(page, "conversation-pc");
     await photo(pageB, "conversation-tel");
     await photo(pageC, "conversation-pc-invite");

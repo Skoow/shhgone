@@ -1909,6 +1909,13 @@ export const en = {
   "salon.piece.lire": "Play the video",
   "salon.piece.enregistrer": "Save",
   "salon.piece.joindre": "Attach files",
+  // Input bar (owner request of 6 December): "+" choices and camera.
+  "salon.joindre.titre": "Attach",
+  "salon.joindre.document": "Document",
+  "salon.joindre.document.aide": "Any type of file",
+  "salon.joindre.galerie": "Photos and videos",
+  "salon.joindre.galerie.aide": "From your device's gallery",
+  "salon.joindre.camera": "Take a photo or video",
   "salon.piece.vocal": "Voice message",
   "salon.vocal.titre": "Recording a voice message",
   "salon.vocal.aide": "Hold to record and release to send, or tap once. With the keyboard: Enter to start, then Enter to send or Escape to cancel.",

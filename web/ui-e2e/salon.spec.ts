@@ -271,7 +271,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     const nomDoc = `notes-${r}.txt`;
     const contenuDoc = `Contenu repère du document ${r} `.repeat(50);
     const image = readFileSync(join(FICHIERS, "lac-gele.jpg"));
-    await zone(page).locator('input[type="file"]').setInputFiles([
+    await zone(page).locator('[data-joindre="document"]').setInputFiles([
       { name: `photo-${r}.jpg`, mimeType: "image/jpeg", buffer: image },
       { name: nomDoc, mimeType: "text/plain", buffer: Buffer.from(contenuDoc) },
     ]);
@@ -329,7 +329,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     expect(octetsZip.includes(Buffer.from(nomDoc))).toBe(true);
     await pageB.keyboard.press("Escape");
     // Album (v3 §14.3) : deux photos envoyées ensemble, en grille chez B ; chacune reste un message.
-    await zone(page).locator('input[type="file"]').setInputFiles([
+    await zone(page).locator('[data-joindre="document"]').setInputFiles([
       { name: `album-1-${r}.jpg`, mimeType: "image/jpeg", buffer: image },
       { name: `album-2-${r}.jpg`, mimeType: "image/jpeg", buffer: image },
     ]);

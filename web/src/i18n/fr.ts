@@ -1923,6 +1923,13 @@ export const fr = {
   "salon.piece.lire": "Lire la vidéo",
   "salon.piece.enregistrer": "Enregistrer",
   "salon.piece.joindre": "Joindre des fichiers",
+  // Barre de saisie (demande du propriétaire du 6 décembre) : choix du « + » et appareil photo.
+  "salon.joindre.titre": "Joindre",
+  "salon.joindre.document": "Document",
+  "salon.joindre.document.aide": "Tout type de fichier",
+  "salon.joindre.galerie": "Photos et vidéos",
+  "salon.joindre.galerie.aide": "Depuis la galerie de l'appareil",
+  "salon.joindre.camera": "Prendre une photo ou une vidéo",
   "salon.piece.vocal": "Message vocal",
   "salon.vocal.titre": "Enregistrement du message vocal",
   "salon.vocal.aide": "Maintenez pour enregistrer et relâchez pour envoyer, ou touchez une fois. Au clavier\u202f: Entrée pour commencer, puis Entrée pour envoyer ou Échap pour annuler.",

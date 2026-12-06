@@ -8,7 +8,7 @@
   // arrêtée sous mouvement réduit.
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatBytes, formatClock, formatDuration } from "../../i18n/format";
-  import { EllipsisVertical, FileArchive, FileText, Hourglass, Mic, Paperclip, Pause, Phone, Smile, Users, Video } from "../../ui/Icon";
+  import { Camera, EllipsisVertical, FileArchive, FileText, Hourglass, Mic, Pause, Phone, Plus, Smile, Users, Video } from "../../ui/Icon";
   // Photos de profil : portraits illustrés, fictifs, fichiers du dépôt (assets/ à empreinte,
   // même origine) ; aucun service externe, aucune personne réelle.
   import photoCamille from "../../assets/salon/avatar-camille.svg";
@@ -62,8 +62,8 @@
       <div class="boutons">
         <!-- Appels (Conversation.svelte, .appels) : gratuits 2 min, sans limite avec Plus ou Pro. -->
         <span class="appels" data-appels>
-          <span class="ic"><Phone size={20} /></span>
           <span class="ic"><Video size={20} /></span>
+          <span class="ic"><Phone size={20} /></span>
         </span>
         <!-- Comme le vrai salon (5 décembre) : options dans le menu « ⋮ ». -->
         <span class="ic large"><Users size={20} /></span>
@@ -166,10 +166,12 @@
       <p class="ecrit" data-ecrit>{t("salon.room.typing.un", { nom: NOE.nom })}</p>
     </div>
 
-    <!-- Saisie (Conversation.svelte, .saisie) : trombone, champ arrondi, micro rond. -->
+    <!-- Saisie (Conversation.svelte, .saisie ; demande du 6 décembre) : « + », champ arrondi,
+         appareil photo (téléphone seulement), micro rond. -->
     <div class="saisie">
-      <span class="rond outil"><Paperclip size={22} /></span>
+      <span class="rond outil"><Plus size={24} /></span>
       <span class="champ"><span class="ph">{t("salon.room.placeholder")}</span><span class="emo"><Smile size={22} /></span></span>
+      <span class="rond outil cam"><Camera size={22} /></span>
       <span class="rond outil"><Mic size={22} /></span>
     </div>
   </div>
@@ -927,6 +929,15 @@
     }
     .tete {
       gap: var(--sp-2);
+    }
+    .saisie {
+      gap: 4px;
+    }
+  }
+  /* Appareil photo : au téléphone seulement, comme le vrai salon. */
+  @media (min-width: 600px) {
+    .cam {
+      display: none;
     }
   }
   @media (forced-colors: active) {
