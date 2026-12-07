@@ -107,7 +107,7 @@ export function createSender(deps: SendDeps) {
    * autre onglet par exemple) ou trop de requêtes ; plus → quota du jour (jusqu'à minuit à Paris) ;
    * pendant l'envoi → débit ou octets du jour.
    */
-  let limitKind = $state<"en_cours" | "jour" | "envoi" | undefined>();
+  let limitKind = $state<"en_cours" | "jour" | "envoi" | "debit" | undefined>();
   let captchaLocal = $state(false);
   let createdOnServer = $state(false);
   let createdAt = $state<number | undefined>();
@@ -202,7 +202,8 @@ export function createSender(deps: SendDeps) {
     if (e instanceof LimitError) {
       code = "limite";
       retryAfterS = e.retryAfterS;
-      limitKind = createdOnServer ? "envoi" : e.retryAfterS <= 60 ? "en_cours" : "jour";
+      // Limite générale des requêtes de la connexion (429 « rate », 7 décembre) : son propre texte.
+      limitKind = e.debit ? "debit" : createdOnServer ? "envoi" : e.retryAfterS <= 60 ? "en_cours" : "jour";
       retryAt = now() + e.retryAfterS * 1000;
     } else if (e instanceof NotFoundError) code = "interrompu";
     else if (e instanceof DOMException && (e.name === "NotReadableError" || e.name === "NotFoundError")) {

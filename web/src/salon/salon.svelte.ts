@@ -59,7 +59,7 @@ import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
 
 export type Etape = "vide" | "chargement" | "motdepasse" | "explication" | "pret" | "conversation" | "fin" | "gestion";
-export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "invitation_changee" | "modere" | "complet" | "limite" | "reseau" | "serveur" | "indisponible"; retryS?: number };
+export type ErreurEntree = { code: "bad_password"; essais: number } | { code: "introuvable" | "invitation_changee" | "modere" | "complet" | "limite" | "debit" | "reseau" | "serveur" | "indisponible"; retryS?: number };
 
 /** Ce que les écrans lisent (réactif). `rev` change à chaque événement du fil. */
 export const vue = $state({
@@ -403,6 +403,7 @@ function erreurEntree(e: unknown): ErreurEntree {
     if (e.code === "not_found") return { code: "introuvable" };
     if (e.code === "full") return { code: "complet" };
     if (e.code === "limit") return { code: "limite", retryS: e.retryS };
+    if (e.code === "rate") return { code: "debit", retryS: e.retryS }; // limite générale des requêtes (7 décembre)
     return { code: e.status >= 500 ? "serveur" : "indisponible" };
   }
   return { code: "reseau" };
@@ -589,7 +590,7 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
 
 /** Blocage dit par le serveur (429 limit) : « Continuer » attend jusqu'à l'heure dite (décision n° 7). */
 function noterBlocage(e: ErreurEntree): void {
-  if (e.code === "limite" && e.retryS) vue.bloqueJusqua = Date.now() + e.retryS * 1000;
+  if ((e.code === "limite" || e.code === "debit") && e.retryS) vue.bloqueJusqua = Date.now() + e.retryS * 1000;
 }
 
 /**
@@ -714,7 +715,7 @@ async function preuveRobot(): Promise<api.PreuveRobot> {
 
 export type ErreurCreation =
   | { code: "palier"; salons: number; places: number; heures: number }
-  | { code: "compte_requis" | "limite" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
+  | { code: "compte_requis" | "limite" | "debit" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
 
 /**
  * Crée le salon (compte exigé, conception §10.4) : clés et mot de passe tirés ici, preuve
@@ -770,6 +771,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
       if (e.code === "palier" && e.palier) return { code: "palier", ...e.palier };
       if (e.code === "compte_requis" || e.code === "aucune_session") return { code: "compte_requis" };
       if (e.code === "limit") return { code: "limite", retryS: e.retryAfterS };
+      if (e.code === "rate") return { code: "debit", retryS: e.retryAfterS }; // limite générale des requêtes (7 décembre)
       if (e.code === "busy") return { code: "occupe", retryS: e.retryAfterS };
       // Plus de place sur le disque pour un salon (ROBUSTESSE-6) : pas « très demandé ».
       if (e.code === "plein") return { code: "plein" };
@@ -1772,6 +1774,7 @@ let pieceLocale = 0;
 export function codeEchecPiece(e: unknown): string {
   if (e instanceof api.SalonError) {
     if (e.code === "limit") return `limite:${e.retryS ?? 0}`;
+    if (e.code === "rate") return `debit:${e.retryS ?? 0}`;
     if (e.code === "quota") return "quota";
     if (e.code === "budget" && e.reste !== undefined) return `budget:${e.reste}`;
     return e.code;

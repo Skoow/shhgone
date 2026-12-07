@@ -773,13 +773,18 @@ func TestTokenLifetimes(t *testing.T) {
 	}
 }
 
+// Limite générale des requêtes (décision du propriétaire du 7 décembre : 600 par minute et
+// par connexion) : 429 avec son propre code, {"error":"rate"}, et Retry-After.
 func TestRateLimit(t *testing.T) {
 	e := newEnv(t, false, nil)
 	for i := 0; i < limits.RequestsPerMin; i++ {
 		expect(t, e.do(req{method: "GET", path: "/api/nope"}), 404, notFound)
 	}
 	w := e.do(req{method: "GET", path: "/api/captcha"})
-	expect(t, w, 429, `{"error":"limit","retry_after_s":60}`)
+	expect(t, w, 429, `{"error":"rate","retry_after_s":60}`)
+	if w.Header().Get("Retry-After") != "60" {
+		t.Fatal("Retry-After", w.Header().Get("Retry-After"))
+	}
 	checkHeaders(t, "429", w)
 	expect(t, e.do(req{method: "GET", path: "/"}), 200, "")                                      // le site n'est pas limité
 	expect(t, e.do(req{method: "GET", path: "/api/captcha", remote: "198.51.100.1:1"}), 200, "") // autre connexion
@@ -787,7 +792,7 @@ func TestRateLimit(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/captcha"}), 200, "")
 }
 
-// Segments à jeton valide : hors de la limite de 60/min, avec leur propre limite de 600/min.
+// Segments à jeton valide : hors de la limite générale par minute, avec leur propre limite.
 // Un jeton invalide compte dans la limite générale.
 func TestSegmentRateLimit(t *testing.T) {
 	e := newEnv(t, false, nil)
@@ -824,7 +829,7 @@ func TestSegmentRateLimit(t *testing.T) {
 	// PUT avec un jeton d'envoi valide : même compteur des segments (refusé après finalisation).
 	expect(t, e.do(req{method: "PUT", path: seg, hdr: auth(c.UploadToken), body: rnd(share.SegmentSize(1, 0))}), 404, notFound)
 	w := e.do(req{method: "GET", path: seg, hdr: auth(dl)})
-	if expect(t, w, 429, ""); jsonOf(t, w)["error"] != "limit" {
+	if expect(t, w, 429, ""); jsonOf(t, w)["error"] != "rate" || w.Header().Get("Retry-After") == "" {
 		t.Fatalf("attendu la limite de débit : %q", w.Body.String())
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/captcha"}), 200, "") // limite générale intacte
@@ -950,7 +955,7 @@ func TestCreateFrozenFull(t *testing.T) {
 		507, `{"error":"full"}`)
 }
 
-// Spec §29.5 : 2 envois non finalisés à la fois par connexion ; une fois finalisés,
+// Spec §29.5 : limits.PendingPer64 (5) envois non finalisés à la fois par connexion ; une fois finalisés,
 // leurs octets comptent dans le volume gratuit du jour (D42-104 : limits.BytesPer64, plus de
 // nombre de partages), qui refuse ensuite toute création jusqu'à minuit à Paris.
 func TestCreateQuota(t *testing.T) {
@@ -958,6 +963,10 @@ func TestCreateQuota(t *testing.T) {
 	k, ka := newKeys(), newKeys()
 	e.create(t, "", ka, 1, 1)
 	b := e.create(t, "", newKeys(), 1, 1)
+	var autres []created
+	for range limits.PendingPer64 - 2 {
+		autres = append(autres, e.create(t, "", newKeys(), 1, 1))
+	}
 	alt, shown := e.captchaFor(t, "")
 	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
 	expect(t, w, 429, "")
@@ -967,6 +976,9 @@ func TestCreateQuota(t *testing.T) {
 	// Envoi détruit (abandon) : sa place est rendue et il ne compte pas comme création.
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(ka)}), 204, "")
 	e.upload(t, b, 1)
+	for _, c := range autres {
+		e.upload(t, c, 1)
+	}
 	// Plusieurs petits partages passent (aucun nombre par jour) ; puis le reste du volume du
 	// jour de la connexion est pris d'un coup (un envoi de 4 Gio serait trop lent ici).
 	for i := 0; i < 3; i++ {

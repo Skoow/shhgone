@@ -88,9 +88,10 @@ func pieceID(r *http.Request) (string, error) {
 
 // creerPiece : POST /api/rooms/attachments {bucket, vocal}. Un fichier passe par les quotas des
 // envois sans compter comme création de partage (limits.BeginPiece : octets utiles du jour,
-// 2 envois non finalisés à la fois par connexion, partagés avec les partages ; rendus si la
-// création échoue) ; leur nombre est borné par le salon (salon.PiecesParHeure par siège :
-// 429 limit). Un vocal ne passe par aucun des deux (aucune limite, décision du propriétaire du
+// limits.PendingPer64 envois non finalisés à la fois par connexion, partagés avec les
+// partages ; rendus si la création échoue) et par le budget de fichiers du salon et du compte
+// (plus de plafond de pièces par heure et par siège depuis le 7 décembre). Un vocal ne passe
+// par aucun des deux (aucune limite, décision du propriétaire du
 // 6 décembre ; seul SHH_STORAGE_MAX l'arrête, v3 §5.1). Jeton
 // d'envoi valable min(6 h, fin du salon).
 func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {

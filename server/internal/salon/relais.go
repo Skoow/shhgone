@@ -88,14 +88,14 @@ func (s *salon) perimeLocked(mb Membre, now time.Time) error {
 // celui des emplacements du fichier (l'index garde l'emplacement de chaque rang). Entre les
 // temps 1 et 3 : membre parti, exclu ou remplacé, ou salon fini → la trame n'est pas rangée
 // (son emplacement est écrasé, ecraser), erreur de perimeLocked ; salon renouvelé → la trame
-// est d'après le renouvellement : récrite dans la nouvelle conversation ; plafonds de trames
-// (par salon, global) dépassés d'au plus une trame par siège qui écrit en même temps
+// est d'après le renouvellement : récrite dans la nouvelle conversation ; plafond global des
+// trames en mémoire dépassé d'au plus une trame par siège qui écrit en même temps
 // (accepté, comme pour le disque ci-dessous).
 //
 // Garde-fous, sans rang consommé ni jeton pris : trame non volatile alors que
 // l'usage (partages, pièces, conversations) plus un palier de conversation dépasse StorageMax,
-// ou usage illisible, ou salon qui a déjà son plafond de trames vivantes (tramesMax ; une trame
-// effacée rend sa place), ou plafond global atteint (globAtteint) → ErrPlein
+// ou usage illisible, ou plafond global des trames en mémoire atteint (globAtteint ; aucun
+// plafond de trames par salon depuis le 7 décembre, décision du propriétaire) → ErrPlein
 // (0x0C), avant les seaux ; seaux du siège vides (limites.go) → *Attente (0x0B). Les jetons
 // sont pris avant l'écriture et rendus si Ajouter échoue : disque réellement plein (ENOSPC,
 // EDQUOT) → ErrPlein ; toute autre erreur → rendue telle quelle (fermeture 1011). Ajouter
@@ -141,10 +141,10 @@ func (m *Manager) admettre(s *salon, mb Membre, h EnTete, trame []byte, lien *[1
 			return nil, 0, err
 		}
 	}
-	// Plafond de trames rangées : par salon ET global, tous salons confondus, avec
-	// une part réservée à chaque salon (globAtteint). 0x0C dans les deux cas ; les volatiles
-	// passent encore. Une trame effacée (lecture par tous puis délai, 24 h, retrait) rend sa place.
-	if plein || !h.Volatile && (s.vivantes >= m.tramesMax() || s.globAtteint()) {
+	// Plafond global des trames rangées en mémoire, tous salons confondus, avec une part
+	// réservée à chaque salon (globAtteint) : 0x0C ; les volatiles passent encore. Une trame
+	// effacée (lecture par tous puis délai, 24 h, retrait) rend sa place.
+	if plein || !h.Volatile && s.globAtteint() {
 		return nil, 0, ErrPlein
 	}
 	if !m.sansLimiteSiege {

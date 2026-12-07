@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"go/ast"
 	"net/http/httptest"
 	"path/filepath"
@@ -17,7 +16,6 @@ import (
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
-	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/paris"
 	"github.com/skoow/shhdrop/server/internal/salon"
@@ -159,8 +157,9 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 
 // D42-87 : plus de limite de nouveaux salons par jour et par compte (D42-78 retirée). Un compte
 // gratuit a 1 salon ouvert à la fois et 20 places (D42-102 ; 4 avant) ; un salon fermé, il en crée
-// un autre le jour même. Seule la limite anti-robots par connexion (5 par jour) reste : 429
-// limit jusqu'à minuit à Paris, rien de créé.
+// un autre le jour même. Plus de limite anti-robots par connexion et par jour non plus (5 par
+// jour retirée le 7 décembre, décision du propriétaire) : 6 salons de suite depuis la même
+// connexion.
 func TestSalonGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -171,7 +170,7 @@ func TestSalonGratuitHTTP(t *testing.T) {
 	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 21); code != 400 {
 		t.Fatal("21 places :", code, body)
 	}
-	for i := range limits.SalonCreatesPer64 {
+	for i := range 6 {
 		k := newKeys()
 		if code, body := e.creerAvec(t, k, s, remoteA, 4); code != 201 {
 			t.Fatal("salon", i+1, code, body)
@@ -183,20 +182,8 @@ func TestSalonGratuitHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var n0 int
-	e.db.QueryRow(`SELECT count(*) FROM salons`).Scan(&n0)
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 429 ||
-		body != fmt.Sprintf(`{"error":"limit","retry_after_s":%d}`, e.jusquAMinuit()) {
-		t.Fatal("6e création de la connexion :", code, body)
-	}
-	var n1 int
-	e.db.QueryRow(`SELECT count(*) FROM salons`).Scan(&n1)
-	if n1 != n0 {
-		t.Fatal("salon créé malgré la limite de la connexion")
-	}
-	// Autre connexion : permis (la limite est celle de la connexion, pas du compte).
-	if code, body := e.creerAvec(t, newKeys(), s, remoteB, 4); code != 201 {
-		t.Fatal("autre connexion :", code, body)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 201 {
+		t.Fatal("7e création de la connexion :", code, body)
 	}
 }
 

@@ -8,6 +8,7 @@
   // réponses finales, n° 2) ; il n'y arrive que si le pseudo de son compte manque ou si l'entrée échoue.
   import { untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import { formatDuration } from "../../i18n/format";
   import { heureDeFin } from "../../salon/heure";
   import { Camera, Lock, Timer } from "../../ui/Icon";
@@ -39,6 +40,7 @@
     if (!e) return "";
     if (e.code === "bad_password") return t("salon.join.err.bad", { n: e.essais });
     if (e.code === "limite" && e.retryS) return t("salon.join.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
+    if (e.code === "debit") return texteDebit(e.retryS);
     return t(`salon.join.err.${e.code}`);
   });
   const erreur = $derived(errCompte || (essaye || pseudo.length > 0 ? ("code" in verdict ? t(`salon.pseudo.err.${verdict.code}`) : "") : ""));
@@ -81,7 +83,7 @@
         // Forme sans accents (n° 27) : « Chloé » est refusé si le compte « Chloe » existe.
         if (!(await pseudoLibreSalon(pseudoPourCompte(pseudo)))) errCompte = t("salon.pseudo.err.compte_pris");
       } catch (e) {
-        errCompte = t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
+        errCompte = codeDe(e) === "rate" ? texteDebit() : t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
       } finally {
         envoi = false;
       }

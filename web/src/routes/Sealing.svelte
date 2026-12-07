@@ -184,6 +184,7 @@
       case "limite": {
         // La règle d'abord, puis l'attente.
         const duration = formatDuration(s.retryAfterS ?? 60, lang, { coarse: true });
+        if (s.limitKind === "debit") return t("err.rate", { duration: formatDuration(s.retryAfterS ?? 60, lang) });
         if (s.limitKind === "jour") return t("err.limit.day", { duration, n: GO_PAR_JOUR, m: GO_PAR_JOUR_RESEAU, min: formatBytes(PARTAGE_MIN, lang) });
         if (s.limitKind === "en_cours") return t("err.limit.pending", { duration, n: PENDING_MAX });
         // Refus pendant l'envoi (brouillon déjà créé) : quota d'octets du jour de la connexion.

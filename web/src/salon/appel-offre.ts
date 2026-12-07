@@ -26,6 +26,7 @@ export function erreurAppel(e: unknown): unknown {
   if (e.code === "appel_attente") return new AttenteAppel(s, false);
   if (e.code === "appel_se_termine") return new AttenteAppel(s, true);
   if (e.code === "limit") return new TropDAppels(s);
+  if (e.code === "rate") return new TropDAppels(s, true); // limite générale des requêtes (7 décembre)
   return e;
 }
 

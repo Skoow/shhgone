@@ -106,6 +106,7 @@ Remplace la règle du 24 novembre (appels réservés aux offres, ouverts pour to
 | `{"gratuit":true}`, fenêtre ouverte ou libre | 200, `ttl_s` = temps restant de la fenêtre, `gratuit: true`, `attente_s` |
 | `{"gratuit":true}` pendant l'attente (ou moins de 10 s restantes) | 429 `appel_attente`, `retry_after_s` |
 | `{"gratuit":true}` d'un siège payant | 200 payant (`gratuit: false`) |
+| Plus de 60 demandes dans l'heure du même membre (`limits.AppelsParHeure`, 20 avant le 7 décembre, décision du propriétaire) | 429 `limit`, `Retry-After` 1 h ; site : « Trop d'appels en peu de temps. Réessayez dans {durée}. » |
 
 **Ce que garde le serveur, en mémoire seulement** (`server/internal/salon/appels.go`) : la fin de la fenêtre gratuite du salon (`appelLibre`) et, pour chaque siège payant, l'empreinte de son jeton de siège avec la fin du salon (`appelsPayes`). Rien sur disque (l'ancien champ de `salons.db` est écrit à 0 et ignoré). Perdu au redémarrage : l'attente de 30 minutes repart de zéro, un payant redépense un jeton.
 

@@ -9,6 +9,7 @@
   // tiré sur l'appareil (forme générée seulement).
   // Seulement avec __COMPTES__ (et __SALONS__) : le module de compte n'est importé que là.
   import { getLang, t } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import { formatDuration } from "../../i18n/format";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte, type EtatServeur } from "../../account/session.svelte";
@@ -115,7 +116,7 @@
     etape = null;
     if (e) {
       erreur = e;
-      if (e.code === "limite" && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
+      if ((e.code === "limite" || e.code === "debit") && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
       return;
     }
     navigate("/room");
@@ -129,10 +130,12 @@
         return t("salon.new.err.compte");
       case "maintenance":
         return texteBandeau() || t("salon.new.err.serveur");
+      case "debit":
+        return texteDebit(e.retryS);
       case "limite":
-        // D42-87 : plus de limite de salons par jour ni par mois du compte ; un 429 vient de la
-        // limite anti-robots de la connexion (jusqu'à minuit à Paris) ou du plafond de salons vivants
-        // par réseau (quart d'heure) : message générique, sans en faire une limite d'offre.
+        // D42-87 : plus de limite de salons par jour ni par mois du compte, ni par connexion
+        // (7 décembre) ; un 429 « limit » vient du plafond de salons vivants par réseau
+        // (VivantsParBloc, quart d'heure) : dit tel quel, sans en faire une limite d'offre.
         if (e.retryS) return t("salon.new.err.limite.duree", { duree: formatDuration(e.retryS, getLang(), { coarse: true }) });
         return t("salon.new.err.limite");
       case "nom_vide":

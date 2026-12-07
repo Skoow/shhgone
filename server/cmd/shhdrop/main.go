@@ -296,8 +296,8 @@ func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.
 		Pieces:               &blob.Store{Dir: filepath.Join(cfg.DataDir, dirSalonPieces), NoSparse: cfg.BehindProxy, Gate: gate},
 		DossierConversations: filepath.Join(cfg.DataDir, dirSalons), Now: cfg.Now, Max: cfg.SalonsMax,
 		StorageMax: cfg.StorageMaxBytes, UsedPartages: svc.UsedShares, OnAbandon: lim.AbandonUpload,
-		TramesMax: cfg.Capacity.SalonFrames, SalonFramesTotal: cfg.Capacity.SalonFramesTotal,
-		ConvDiskOps: cfg.Capacity.ConvDiskOps, Vidage: vidage, Palier: palier, CleReprise: cleReprise})
+		SalonFramesTotal: cfg.Capacity.SalonFramesTotal,
+		ConvDiskOps:      cfg.Capacity.ConvDiskOps, Vidage: vidage, Palier: palier, CleReprise: cleReprise})
 	if err != nil {
 		return nil, err
 	}

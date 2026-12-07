@@ -740,30 +740,21 @@ func TestHeureMonotone(t *testing.T) {
 	}
 }
 
-// Plafond de trames rangées par salon. Au-delà, 0x0C pour ce
-// salon seulement, sans rang consommé ; les volatiles passent ; un autre salon range encore.
-func TestPlafondTramesParSalon(t *testing.T) {
+// Décision du propriétaire du 7 décembre : plus de plafond de trames vivantes par salon
+// (100 000 avant, TramesMaxDefaut). Un salon dépasse 100 000 trames vivantes sans aucun refus ;
+// seuls le plafond global en mémoire (SHH_SALON_FRAMES_TOTAL) et SHH_STORAGE_MAX le bornent.
+func TestPlusDePlafondTramesParSalon(t *testing.T) {
 	b := nouveauBanc(t, 200)
-	b.m.cfg.TramesMax = 5
-	c1, c2 := b.creer(t, 4), b.creer(t, 4)
-	_, g1 := b.entrerMembre(t, c1, true)
-	_, g2 := b.entrerMembre(t, c2, true)
-	for i := range 5 {
-		b.recevoir(t, g1, trameD(0, i))
+	c := b.creer(t, 4)
+	_, g := b.entrerMembre(t, c, true)
+	const n = 100001
+	for i := range n {
+		if _, err := b.m.Recevoir(g, trameD(0, i), nil); err != nil {
+			t.Fatal("trame", i+1, err)
+		}
 	}
-	seq, taille := dernierSeq(g1.salon), g1.salon.conv.Taille()
-	if _, err := b.m.Recevoir(g1, trameD(0, 6), nil); !errors.Is(err, ErrPlein) {
-		t.Fatal("6ᵉ trame :", err)
-	}
-	if dernierSeq(g1.salon) != seq || g1.salon.conv.Taille() != taille {
-		t.Fatal("rang consommé ou fichier changé par le refus")
-	}
-	if v := b.recevoir(t, g1, trameD(dVolatile, 7)); v != seq+1 {
-		t.Fatal("volatile :", v)
-	}
-	b.recevoir(t, g2, trameD(0, 8))
-	if TramesMaxDefaut != 100000 {
-		t.Fatal(TramesMaxDefaut)
+	if v, _ := vivantesDe(g.salon); v != n {
+		t.Fatal("vivantes :", v)
 	}
 }
 
@@ -774,7 +765,6 @@ func TestPlafondTramesParSalon(t *testing.T) {
 func TestPlafondTramesGlobal(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	b.m.cfg.SalonFramesTotal = 5 // plafond global
-	b.m.cfg.TramesMax = 100      // plafond par salon loin devant
 	c1, c2 := b.creer(t, 4), b.creer(t, 4)
 	_, g1 := b.entrerMembre(t, c1, true)
 	_, g2 := b.entrerMembre(t, c2, true)

@@ -76,14 +76,14 @@ export const PAUSE_MAX_MS = 120_000;
 
 /**
  * Attente avant de refaire un appel d'envoi refusé (création, segment, finalisation), ou null
- * (refus à faire remonter) : coupure réseau ou 5xx → ENVOI_REPRISES_MS[i] ; 429 « limit » (cadence
- * des requêtes, pièces par heure, places d'envoi en cours) avec un délai d'au plus PAUSE_MAX_MS →
+ * (refus à faire remonter) : coupure réseau ou 5xx → ENVOI_REPRISES_MS[i] ; 429 « rate » (limite
+ * générale des requêtes) ou « limit » (places d'envoi en cours) avec un délai d'au plus PAUSE_MAX_MS →
  * ce délai (décision du propriétaire du 6 décembre, campagne d'essais, SM-3 : attendre au lieu
  * d'échouer). Le quota du jour (429 « quota ») et tout autre refus remontent.
  */
 export function attenteAvantReprise(e: unknown, i: number): number | null {
   if ((e instanceof Error && e.message === "reseau") || (e instanceof api.SalonError && e.status >= 500)) return ENVOI_REPRISES_MS[Math.min(i, ENVOI_REPRISES_MS.length - 1)]!;
-  if (e instanceof api.SalonError && e.status === 429 && e.code === "limit") {
+  if (e instanceof api.SalonError && e.status === 429 && (e.code === "limit" || e.code === "rate")) {
     const ms = Math.max(1, e.retryS ?? 1) * 1000;
     return ms <= PAUSE_MAX_MS ? ms : null;
   }

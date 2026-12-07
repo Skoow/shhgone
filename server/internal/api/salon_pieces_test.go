@@ -288,7 +288,7 @@ func TestPieceSansDate(t *testing.T) {
 	}
 }
 
-// Quotas : un fichier passe par limits (2 envois non finalisés à la fois,
+// Quotas : un fichier passe par limits (limits.PendingPer64 envois non finalisés à la fois,
 // octets utiles réservés à la création et gardés à la finalisation) ; un vocal n'y passe pas
 // et n'a aucune limite (décision du propriétaire du 6 décembre).
 func TestQuotasPieces(t *testing.T) {
@@ -297,7 +297,9 @@ func TestQuotasPieces(t *testing.T) {
 	j := b.membres(t, 1)
 	addr := netip.MustParseAddr("203.0.113.7") // adresse de e.do
 	_, tok1 := e.pieceCreee(t, j[0], 16, false)
-	e.pieceCreee(t, j[0], 1, false)
+	for range limits.PendingPer64 - 1 {
+		e.pieceCreee(t, j[0], 1, false)
+	}
 	w := e.creerPieceHTTP(j[0], 1, false)
 	expect(t, w, 429, "")
 	if jsonOf(t, w)["error"] != "limit" {
@@ -319,8 +321,8 @@ func TestQuotasPieces(t *testing.T) {
 	e.srv.lim.CancelUpload(sonde)
 	e.pieceCreee(t, j[0], 1, false)
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
-	// Vocaux : de nombreux vocaux d'affilée, sans présence en ligne, alors que les deux envois
-	// de fichiers sont pris : tous passent (aucune réserve, aucune cadence).
+	// Vocaux : de nombreux vocaux d'affilée, sans présence en ligne, alors que les envois
+	// de fichiers sont tous pris : tous passent (aucune réserve, aucune cadence).
 	for range 50 {
 		expect(t, e.creerPieceHTTP(j[0], 160, true), 201, "")
 	}
@@ -331,7 +333,7 @@ func TestQuotasPieces(t *testing.T) {
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
 }
 
-// Segments de pièces : compteur des segments (SegmentsPerMin par minute), pas celui des requêtes (60) ;
+// Segments de pièces : compteur des segments (SegmentsPerMin par minute), pas celui des requêtes ;
 // un jeton invalide ou un membre inconnu reste sous la limite ordinaire.
 func TestSegmentsPiecesHorsLimite(t *testing.T) {
 	e, _ := salonEnv(t)
@@ -357,14 +359,14 @@ func TestSegmentsPiecesHorsLimite(t *testing.T) {
 		e2.putPiece("x.y", 0, seg)
 	}
 	w := e2.putPiece("x.y", 0, seg)
-	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
+	if w.Code != 429 || jsonOf(t, w)["error"] != "rate" {
 		t.Fatal("jeton invalide hors limite :", w.Code, w.Body.String())
 	}
 }
 
 // Une pièce n'est pas une création de partage : 11 photos de suite passent, et les créations
-// de partage du jour restent entières ensuite ; au-delà de 120 pièces dans l'heure pour un
-// siège : 429 limit avec retry_after_s.
+// de partage du jour restent entières ensuite ; plus de plafond de pièces par heure et par
+// siège (120 avant, retiré le 7 décembre) : la 121ᵉ de l'heure passe aussi.
 func TestOnzePieces(t *testing.T) {
 	e, m := salonEnv(t)
 	j := salonMembres(t, e, 1)
@@ -382,7 +384,7 @@ func TestOnzePieces(t *testing.T) {
 		t.Fatal("création de partage refusée :", err)
 	}
 	e.srv.lim.FinishUpload(id, addr)
-	// Le reste de l'heure directement (60 requêtes par minute et par connexion).
+	// 120 pièces dans l'heure (directement, sans passer par les requêtes HTTP).
 	jeton, _ := enc.DecodeString(j[0])
 	mb, err := m.Membre(jeton)
 	if err != nil {
@@ -393,11 +395,7 @@ func TestOnzePieces(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w := e.creerPieceHTTP(j[0], 1, false)
-	expect(t, w, 429, `{"error":"limit","retry_after_s":30}`)
-	if w.Header().Get("Retry-After") != "30" {
-		t.Fatal("Retry-After", w.Header().Get("Retry-After"))
-	}
+	expect(t, e.creerPieceHTTP(j[0], 1, false), 201, "")
 }
 
 // Volume du jour de la connexion épuisé (partages compris) : la création d'une pièce répond

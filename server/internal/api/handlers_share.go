@@ -151,7 +151,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}()
 	// Quotas en capacité utile (données du palier, sans le morceau du manifeste ; au moins limits.PartageMin
 	// pour un partage gratuit, D42-104), réservés ici et débités à la
-	// finalisation ; 2 envois non finalisés à la fois ; octets abandonnés (spec §29.5).
+	// finalisation ; limits.PendingPer64 envois non finalisés à la fois ; octets abandonnés (spec §29.5).
 	//
 	// V_accès ou V_gestion déjà pris : seul un détenteur du secret peut le provoquer (deux
 	// créations avec le même lien). Réponse identique à une création invalide (400

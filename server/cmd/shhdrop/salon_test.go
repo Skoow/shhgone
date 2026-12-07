@@ -639,10 +639,10 @@ func TestUsageAuDemarrage(t *testing.T) {
 // et le gestionnaire du salon calculent la même part de trames par salon et le même budget de
 // journal (config ne dépend pas du paquet salon : deux écritures, tenues égales ici).
 func TestPartDesSalonsMemeCalcul(t *testing.T) {
-	for _, c := range [][3]int{{1966080, 200, 100000}, {1000000, 500, 100000}, {1000, 200, 100000}, {5, 2000, 10},
-		{10000000, 10, 100000}, {0, 200, 100000}, {20000000, 10000, 100000}} {
-		part, pot := salon.PartTrames(c[0], c[1], c[2])
-		if got := config.SalonFramesShare(c[0], c[1], c[2]); got != part || (c[0] > 0 && c[1]*part+pot != c[0]) {
+	for _, c := range [][2]int{{1966080, 200}, {1000000, 500}, {1000, 200}, {5, 2000},
+		{10000000, 10}, {0, 200}, {20000000, 10000}} {
+		part, pot := salon.PartTrames(c[0], c[1])
+		if got := config.SalonFramesShare(c[0], c[1]); got != part || (c[0] > 0 && c[1]*part+pot != c[0]) {
 			t.Errorf("%v : config %d, salon %d (pot %d)", c, got, part, pot)
 		}
 	}

@@ -6,10 +6,11 @@ import (
 )
 
 // Limites des trames montantes par siège : seaux à jetons, en mémoire seulement, sous s.mu.
-// Les limites par connexion et par /48 (480 et 960 par minute) sont celles de
+// Les limites par connexion et par /48 (2 400 et 4 800 par minute) sont celles de
 // limits.AllowFrame, consultées par Servir avant Recevoir.
-//   - cadence : trames non volatiles, rafale de 60 puis 1 par seconde (60 par minute) ;
-//   - horaire : trames non volatiles, 1 200 puis 1 200 par heure (1 par 3 s) ;
+//   - cadence : trames non volatiles, rafale de 60 puis 1 par seconde (60 par minute), seul
+//     garde-fou par siège des trames non volatiles (le seau horaire de 1 200 par heure est
+//     retiré, décision du propriétaire du 7 décembre) ;
 //   - volatile : trames volatiles (« en train d'écrire », accusés), rafale de 30 puis 2 par
 //     seconde (120 par minute), seau à part (sinon elles consommaient le seau des messages,
 //     retenus 2 s après une rafale).
@@ -24,19 +25,14 @@ import (
 const (
 	// rafaleSiege : 60 depuis D42-48 (20 avant) : un Commit et un Welcome post-quantiques
 	// prennent chacun 2 à 5 trames ; une arrivée et un renouvellement vidaient la rafale de 20.
-	// Le disque reste borné par le seau horaire et par les plafonds par connexion et par /48.
+	// Le disque est borné par cette cadence (au plus 1 trame non volatile par seconde et par
+	// siège en régime établi, plus la rafale), par les plafonds par connexion et par /48 et
+	// par SHH_STORAGE_MAX.
 	rafaleSiege    = 60
 	cadenceSeconde = 1.0
-	// horaireMax, horaireParHeure : les messages sont illimités pour un usage normal ; ce seau
-	// n'arrête que les abus. Plein au départ, il laisse passer une rafale : sur une heure
-	// glissante, un siège peut ranger jusqu'à environ 2 400 trames non volatiles (1 200 d'un
-	// coup, plus la recharge), 1 200 par heure en régime établi. Accepté : environ +4 % sur le
-	// dimensionnement du disque.
-	horaireMax      = 1200
-	horaireParHeure = 1200.0
 	// rafaleVolatile, volatileSeconde : borne contre le flood des volatiles, qui ne sont ni
 	// écrites ni gardées (relais seulement) : 2,5 fois les quelque 48 trames par minute d'un
-	// membre actif (limits.FramesPer64), et toujours sous le plafond de la connexion (480).
+	// membre actif, et toujours sous le plafond de la connexion (limits.FramesPer64).
 	rafaleVolatile  = 30
 	volatileSeconde = 2.0
 )
@@ -80,20 +76,16 @@ func (b *seau) prendre(now time.Time) (ok bool, attente time.Duration) {
 // rendre : jeton rendu (au plus cap), pour une trame refusée après prendre.
 func (b *seau) rendre() { b.jetons = min(b.cap, b.jetons+1) }
 
-// limiteSiege : seaux (trames, pièces) d'un numéro de siège.
+// limiteSiege : seaux des trames d'un numéro de siège.
 type limiteSiege struct {
-	cadence, horaire, volatile seau
-	// pieces : pièces non vocales créées (PiecesParHeure, pieces.go).
-	pieces seau
+	cadence, volatile seau
 }
 
 // nouvelleLimite : seaux pleins.
 func nouvelleLimite() limiteSiege {
 	return limiteSiege{
 		cadence:  seau{jetons: rafaleSiege, cap: rafaleSiege, parSeconde: cadenceSeconde},
-		horaire:  seau{jetons: horaireMax, cap: horaireMax, parSeconde: horaireParHeure / 3600},
 		volatile: seau{jetons: rafaleVolatile, cap: rafaleVolatile, parSeconde: volatileSeconde},
-		pieces:   seau{jetons: PiecesParHeure, cap: PiecesParHeure, parSeconde: PiecesParHeure / 3600.0},
 	}
 }
 
@@ -104,15 +96,8 @@ func (l *limiteSiege) prendre(now time.Time, nonVolatile bool) time.Duration {
 		_, d := l.volatile.prendre(now)
 		return d
 	}
-	l.horaire.remplir(now)
-	if d := l.horaire.attente(); d > 0 {
-		return d
-	}
-	if ok, d := l.cadence.prendre(now); !ok {
-		return d
-	}
-	l.horaire.jetons--
-	return 0
+	_, d := l.cadence.prendre(now)
+	return d
 }
 
 // rendre : jetons de prendre(now, nonVolatile) rendus (écriture en échec, relais.go).
@@ -122,5 +107,4 @@ func (l *limiteSiege) rendre(nonVolatile bool) {
 		return
 	}
 	l.cadence.rendre()
-	l.horaire.rendre()
 }

@@ -17,6 +17,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatDayTime, formatDuration, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "../ui/debit-texte";
   import { EndedWithCauseError, LimitError, NotFoundError, destroyShare, shareStatus, watchShares } from "../index";
   import type { Cause } from "../storage/partages";
   import { causeDe } from "../storage/partages-relecture";
@@ -73,7 +74,7 @@
       }
       if (e instanceof LimitError) {
         pausedUntil = Date.now() + e.retryAfterS * 1000;
-        error = t("manage.limit", { duration: formatDuration(e.retryAfterS, lang) });
+        error = e.debit ? texteDebit(e.retryAfterS) : t("manage.limit", { duration: formatDuration(e.retryAfterS, lang) });
       } else error = t("manage.network");
       if (phase === "loading") phase = "ready";
     }
@@ -144,7 +145,7 @@
         if (err instanceof LimitError) {
           pause = Math.max(PAUSE_MS, err.retryAfterS * 1000);
           pausedUntil = Date.now() + pause;
-          error = t("manage.limit", { duration: formatDuration(err.retryAfterS, lang) });
+          error = err.debit ? texteDebit(err.retryAfterS) : t("manage.limit", { duration: formatDuration(err.retryAfterS, lang) });
         } else error = t("manage.network");
         await attendre(pause, c.signal);
       }

@@ -77,12 +77,10 @@ const bulle = (page: Page, texte: string) => fil(page).locator("li").filter({ ha
 
 /**
  * Autre personne : autre navigateur ET autre connexion. Sur la boucle locale, le serveur croit
- * X-Shh-Client-IP comme s'il venait de Caddy (comme salons-rejoints.spec.ts, endoflife.spec.ts).
- * Sans cela, la créatrice et les quatre autres navigateurs partagent la limite de 60 requêtes par
- * minute d'une seule connexion (limits.AllowRequest, fenêtre fixe alignée sur la minute) : la
- * minute la plus chargée du test en compte 55 à 66 (mesuré), et une requête de plus reçoit 429
- * (« Trop d'essais depuis cette connexion ») ; GET /api/rooms/manage (lien de gestion seul) ou
- * « Détruire le salon » échouaient alors selon l'alignement de la minute, surtout avec 2 workers.
+ * X-Shh-Client-IP comme s'il venait de Caddy (comme salons-rejoints.spec.ts, endoflife.spec.ts) :
+ * chaque personne a sa connexion, comme en vrai (limite générale : 600 requêtes par minute et par
+ * connexion depuis le 7 décembre, limits.AllowRequest ; la minute la plus chargée du test en
+ * compte 55 à 66).
  */
 async function autrePersonne(browser: Browser, use: object, ip: string): Promise<BrowserContext> {
   const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris" });

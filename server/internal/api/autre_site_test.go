@@ -79,23 +79,22 @@ func TestAutreSiteRefuse(t *testing.T) {
 	}
 }
 
-// Webhooks : leur propre plafond (AllowWebhook), plus large que les 60 requêtes par minute ; ils
-// ne prennent rien aux requêtes de la même adresse.
+// Webhooks : leur propre plafond (AllowWebhook), au moins aussi large que les requêtes
+// ordinaires ; ils ne prennent rien aux requêtes de la même adresse ; refus en « limit » (pas
+// « rate » : aucun écran derrière).
 func TestWebhooksPlafondPropre(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "198.51.100.9:443"
-	for i := range limits.RequestsPerMin + 20 {
+	for i := range limits.WebhooksPerMin {
 		if w := e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
-			t.Fatalf("webhook %d : 429 (limite des requêtes ordinaires)", i+1)
+			t.Fatalf("webhook %d : 429", i+1)
 		}
 	}
 	if w := e.do(req{method: "GET", path: "/api/inconnue", remote: ip}); w.Code == 429 {
 		t.Fatal("les webhooks ont pris sur les requêtes ordinaires")
 	}
-	for range limits.WebhooksPerMin {
-		e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", remote: ip, body: []byte(`{}`)})
-	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", remote: ip, body: []byte(`{}`)}); w.Code != 429 {
-		t.Fatal("plafond des webhooks sans effet :", w.Code)
+	w := e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", remote: ip, body: []byte(`{}`)})
+	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
+		t.Fatal("plafond des webhooks sans effet :", w.Code, w.Body.String())
 	}
 }

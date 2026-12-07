@@ -55,9 +55,8 @@ test("recharger rouvre sans consommer (1 / 3 avant et après), vingt fois (D42-2
 
   // Dix-neuf autres rechargements : toujours une seule ouverture.
   for (let k = 2; k <= 20; k++) {
-    // Limite générale du serveur : 60 requêtes par minute et par connexion (fenêtre fixe) ;
-    // vingt rechargements d'affilée la dépasseraient : une pause d'une fenêtre au milieu.
-    if (k === 11) await page.waitForTimeout(61_000);
+    // Vingt rechargements d'affilée, sans pause : la limite générale (600 requêtes par minute et
+    // par connexion depuis le 7 décembre) n'est jamais atteinte par une personne.
     await page.reload();
     await reopen(page, sent.password);
   }

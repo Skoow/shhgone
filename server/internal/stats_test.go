@@ -38,8 +38,6 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:pend48":           "§9.5 envois anticipés en cours",
 	"limits/limits.go:aband64":          "§9.5 octets abandonnés",
 	"limits/limits.go:aband48":          "§9.5 octets abandonnés",
-	"limits/limits.go:salon64":          "§9.5 salons créés du jour (§39.3.6)",
-	"limits/limits.go:salon48":          "§9.5 salons créés du jour (§39.3.6)",
 	"limits/limits.go:join64":           "§9.5 entrées de l'heure (§39.3.6)",
 	"limits/limits.go:join48":           "§9.5 entrées de l'heure (§39.3.6)",
 	"limits/limits.go:inv64":            "§9.5 vérifications du pseudo d'un invité de l'heure",

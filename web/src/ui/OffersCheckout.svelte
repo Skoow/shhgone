@@ -29,6 +29,7 @@
   import { untrack } from "svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "./debit-texte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
   import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
@@ -207,7 +208,8 @@
       try {
         preuve = await obtenirPreuve();
       } catch (e) {
-        erreur = e instanceof LimiteDefi ? "limite" : "reseau";
+        // Défi refusé en 429 : seule la limite générale des requêtes de la connexion (7 décembre).
+        erreur = e instanceof LimiteDefi ? "debit" : "reseau";
         return;
       }
       const jours = billing === "month" ? 30 : 365;
@@ -375,7 +377,7 @@
         {ferme ? t("offers.soon") : going ? t("offers.going", { who }) : t("offers.continue", { who })}
       </button>
       {#if erreur}
-        <p class="err" role="alert" data-pay-error>{erreur === "maintenance" ? texteBandeau() || t("offers.err.maintenance") : t(`offers.err.${erreur}`)}{#if erreur === "compte" && chosen}{" "}<a href={href(avecSuite("/account/sign-in", `${chosen}-${billing}`))}>{t("offers.err.compte.link")}</a>{/if}</p>
+        <p class="err" role="alert" data-pay-error>{erreur === "maintenance" ? texteBandeau() || t("offers.err.maintenance") : erreur === "debit" ? texteDebit() : t(`offers.err.${erreur}`)}{#if erreur === "compte" && chosen}{" "}<a href={href(avecSuite("/account/sign-in", `${chosen}-${billing}`))}>{t("offers.err.compte.link")}</a>{/if}</p>
       {:else if creationsFermees()}
         <p class="err" data-pay-maintenance>{texteBandeau()}</p>
       {/if}

@@ -570,12 +570,12 @@ export class ClientSalon {
       if (code === "moderated") this.#terminer("modere"); // D42-77 : supprimé par l'administration
       else if (code === "not_found" || code === "bad_password") this.#terminer("introuvable");
       else if (code === "full") this.#terminer("introuvable");
-      else if (code === "limit" || code === "antirobot") {
+      else if (code === "limit" || code === "rate" || code === "antirobot") {
         // Connexion bloquée (essais faux, débit) ou preuve anti-robot refusée : ne pas reboucler
         // (chaque tour prendrait sur le quota d'entrées de la connexion, partagé avec ses voisins).
         // Attente courte annoncée : une seule nouvelle entrée après elle ; sinon l'écran reprend la main.
         const s = x instanceof api.SalonError ? x.retryS : undefined;
-        if (code === "limit" && s !== undefined && s <= ATTENTE_ENTREE_MAX_S && !this.#reconnexion) {
+        if ((code === "limit" || code === "rate") && s !== undefined && s <= ATTENTE_ENTREE_MAX_S && !this.#reconnexion) {
           this.#reconnexion = this.#deps.horloge.plus_tard(s * 1000, () => {
             this.#reconnexion = undefined;
             void this.#nouvelleEntree();

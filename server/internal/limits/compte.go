@@ -12,9 +12,9 @@ import (
 // minute (fenêtres fixes). Un refus n'est compté nulle part. Plus aucune limite d'e-mail ni de
 // TOTP.
 const (
-	// Comptes créés (inscription/fin) par jour.
-	InscriptionsPer64 = 3
-	InscriptionsPer48 = 10
+	// Comptes créés (inscription/fin) par jour (relevés le 7 décembre, décision du propriétaire).
+	InscriptionsPer64 = 10
+	InscriptionsPer48 = 30
 	// InscriptionsDebutParHeure : inscription/debut par heure et par connexion (§7.2) ;
 	// InscriptionsDebutPer48Heure : par bloc /48 (audit du 5 décembre 2026 : sans lui, un /48
 	// découpé en /64 multipliait la limite par 65 536).
@@ -34,12 +34,14 @@ const (
 	RecupPer48 = 30
 	// AjoutsPasskeyParHeure : passkeys/debut par heure et par compte.
 	AjoutsPasskeyParHeure = 10
-	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte.
-	EcrituresCoffreParHeure = 60
+	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
+	// (relevées le 7 décembre, décision du propriétaire).
+	EcrituresCoffreParHeure = 600
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
 	PseudoVerifierParHeure = 30
-	// AppelsParHeure : demandes d'identifiants du relais des appels, par heure et par membre.
-	AppelsParHeure = 20
+	// AppelsParHeure : demandes d'identifiants du relais des appels, par heure et par membre
+	// (relevées le 7 décembre, décision du propriétaire).
+	AppelsParHeure = 60
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
 	BannissementsParHeure = 20
 )
@@ -145,8 +147,8 @@ func (l *Limiter) AllowAjoutPasskey(h [16]byte) bool {
 	return allowUnLocked(l.coffreCpt, l.cleLocked("passkey", h[:]), AjoutsPasskeyParHeure)
 }
 
-// AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (60 par heure pour les
-// deux ensemble), comptée à l'appel.
+// AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (EcrituresCoffreParHeure
+// par heure pour les deux ensemble), comptée à l'appel.
 func (l *Limiter) AllowEcritureCoffre(h [16]byte) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -164,7 +166,7 @@ func (l *Limiter) AllowPseudoVerifier(id []byte) bool {
 }
 
 // AllowAppel : une demande d'identifiants du relais des appels pour le membre id (empreinte de
-// son jeton), 20 par heure, comptée à l'appel. Même table que les vérifications de pseudo : les
+// son jeton), AppelsParHeure par heure, comptée à l'appel. Même table que les vérifications de pseudo : les
 // clés sont séparées par sorte (cleLocked).
 func (l *Limiter) AllowAppel(id []byte) bool {
 	l.mu.Lock()

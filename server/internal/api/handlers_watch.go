@@ -10,7 +10,7 @@ import (
 // avec le jeton de téléchargement. Tenue 25 s au plus (raccourcie à l'échéance du partage) :
 // 204 si rien, 410 « gone » dès la disparition (suppression, échéance, signalement,
 // administrateur), en moins d'une seconde. 2 par connexion (la 3ᵉ → 429), 256 au total
-// (→ 503), hors des 60 requêtes par minute (compte dans les requêtes de segments). Rien
+// (→ 503), hors de la limite des requêtes par minute (compte dans les requêtes de segments). Rien
 // n'est journalisé ni gardé après la réponse (coût dit en spec §36 S60).
 func (s *server) watch(w http.ResponseWriter, r *http.Request) {
 	id, openN, err := s.checkToken(r, token.Download)

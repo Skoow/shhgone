@@ -32,7 +32,8 @@ const ECART_ECHEANCE_MS = 60_000;
  * toute autre valeur est ignorée.
  */
 export type Etat = { opensUsed: number; maxOpens: number; expiresInS: number; state: string; cause?: string };
-export type ErreurRelecture = "reseau" | "limite" | "serveur";
+/** « debit » : limite générale des requêtes de la connexion (429 « rate », 7 décembre ; attente : debit.ts). */
+export type ErreurRelecture = "reseau" | "limite" | "debit" | "serveur";
 export type DepsRelecture = {
   /** Surveillance : rend les états, dans l'ordre, dès qu'un diffère de celui donné (ou après 25 s). */
   surveiller: (suivis: { gestion: string; opensUsed: number; state: string }[], signal: AbortSignal) => Promise<Etat[]>;
@@ -45,7 +46,7 @@ export type DepsRelecture = {
 };
 
 export function erreurDe(e: unknown): ErreurRelecture {
-  if (e instanceof LimitError) return "limite";
+  if (e instanceof LimitError) return e.debit ? "debit" : "limite";
   if (e instanceof Error && e.message === "reseau") return "reseau";
   return "serveur";
 }

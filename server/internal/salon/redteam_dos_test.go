@@ -171,19 +171,20 @@ func TestPartEquitableTrames(t *testing.T) {
 	}
 }
 
-// PartTrames : la somme des parts et du pot vaut toujours le plafond global ; la part ne
-// dépasse jamais le plafond par salon ; sans plafond global, aucune part.
+// PartTrames : la somme des parts et du pot vaut toujours le plafond global ; la part est la
+// moitié du plafond global à parts égales (plus de plafond par salon depuis le 7 décembre) ;
+// sans plafond global, aucune part.
 func TestPartTramesBornes(t *testing.T) {
-	for _, c := range []struct{ total, max, parSalon, part, pot int }{
-		{1970000, 200, 100000, 4925, 985000},
-		{1000, 200, 100000, 2, 600},
-		{5, 2000, 100000, 0, 5},
-		{10_000_000, 10, 100000, 100000, 9_000_000},
-		{0, 200, 100000, 0, 0},
+	for _, c := range []struct{ total, max, part, pot int }{
+		{1970000, 200, 4925, 985000},
+		{1000, 200, 2, 600},
+		{5, 2000, 0, 5},
+		{10_000_000, 10, 500000, 5_000_000},
+		{0, 200, 0, 0},
 	} {
-		part, pot := PartTrames(c.total, c.max, c.parSalon)
+		part, pot := PartTrames(c.total, c.max)
 		if part != c.part || pot != c.pot || (c.total > 0 && c.max*part+pot != c.total) {
-			t.Errorf("PartTrames(%d, %d, %d) = %d, %d ; attendu %d, %d", c.total, c.max, c.parSalon, part, pot, c.part, c.pot)
+			t.Errorf("PartTrames(%d, %d) = %d, %d ; attendu %d, %d", c.total, c.max, part, pot, c.part, c.pot)
 		}
 	}
 }

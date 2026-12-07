@@ -8,6 +8,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "../ui/debit-texte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { Compass, Hourglass, MonitorX, ServerCrash, WifiOff, Wrench } from "../ui/Icon";
@@ -18,13 +19,15 @@
     kind: ErrorKind;
     /** 429 : secondes avant de pouvoir réessayer (Retry-After). */
     retryAfterS?: number;
+    /** 429 « rate » : limite générale des requêtes de la connexion (texte du 7 décembre). */
+    debit?: boolean;
     /** Réessayer (hors ligne, serveur, trop de demandes, maintenance). */
     onretry?: () => void;
     /** Retour à l'écran d'avant, à la place de l'accueil (maintenance pendant un envoi). */
     onback?: () => void;
     level?: 1 | 2;
   };
-  let { kind, retryAfterS = 0, onretry, onback, level = 1 }: Props = $props();
+  let { kind, retryAfterS = 0, debit = false, onretry, onback, level = 1 }: Props = $props();
 
   const ICONS = { notfound: Compass, offline: WifiOff, server: ServerCrash, limit: Hourglass, unsupported: MonitorX, maintenance: Wrench } as const;
   const lang = $derived(getLang());
@@ -69,7 +72,7 @@
 <CarteMessage data-status={kind} ecran={kind} icone={ICONS[kind]} titre={t(`error.${kind}.title`)} lignes={CORPS[kind].map((k) => t(k))} niveau={level}>
   {#if kind === "limit"}
     <p class="wait num" aria-live="off">
-      {left > 0 ? t("error.limit.wait", { duration: formatDuration(left, lang, { precise: true }) }) : t("error.limit.ready")}
+      {left > 0 ? (debit ? texteDebit(left) : t("error.limit.wait", { duration: formatDuration(left, lang, { precise: true }) })) : t("error.limit.ready")}
     </p>
   {/if}
   {#snippet actions()}

@@ -2,7 +2,6 @@ package salon
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -70,7 +69,6 @@ func brutEmplacement(t *testing.T, s *salon, e uint32) []byte {
 func TestPlaceRendueApresExpiration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := bancCompte(t, palierPro(), nil)
-		b.m.cfg.TramesMax = 200
 		g, _, _ := salonSeptJours(t, b)
 		s := g.salon
 		usage0 := b.m.UsedBytes()
@@ -113,26 +111,22 @@ func TestPlaceRendueApresExpiration(t *testing.T) {
 				t.Fatal("octets d'origine encore sur le disque :", i, p)
 			}
 		}
-		// Le plafond compte les vivantes : 200 trames de plus passent.
+		// Aucun plafond de trames par salon (7 décembre) : 200 trames de plus passent.
 		for i := range 200 {
 			if _, err := b.m.Recevoir(g, trameD(dCinqMinutes, 1000+i), nil); err != nil {
 				t.Fatal("trame", i, err)
 			}
 		}
-		if _, err := b.m.Recevoir(g, trameD(dCinqMinutes, 2000), nil); !errors.Is(err, ErrPlein) {
-			t.Fatal("201e trame vivante :", err)
-		}
 	})
 }
 
-// Salon de 7 jours : chaque jour autant de trames que le plafond (jamais plus en 24 h), soit 7
-// fois le plafond au total : jamais « plein », et le fichier ne dépasse jamais la place du
-// plafond (emplacements réutilisés).
+// Salon de 7 jours : chaque jour le même nombre de trames (parJour, chacune effacée dans les
+// 24 h), soit 7 fois ce nombre au total : jamais « plein », et le fichier ne dépasse jamais la
+// place d'une journée (emplacements réutilisés).
 func TestSeptJoursJamaisPlein(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		const plafond = 120
+		const plafond = 120 // trames par jour
 		b := bancCompte(t, palierPro(), nil)
-		b.m.cfg.TramesMax = plafond
 		g, _, _ := salonSeptJours(t, b)
 		s := g.salon
 		envoyees := 0

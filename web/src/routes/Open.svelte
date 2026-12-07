@@ -11,6 +11,7 @@
   import { createReceiver } from "../flows/receive.svelte";
   import { formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "../ui/debit-texte";
   import { PW_TRIES, isGeneratedPassword } from "../index";
   import { PW_BLOCK_HOURS } from "../limits";
   import { announce } from "../ui/announce";
@@ -100,7 +101,7 @@
   // LimitError, connexion bloquée (n° 22) : bouton désactivé jusqu'à l'échéance.
   let limited = $state(false);
   $effect(() => {
-    if ((r.error !== "limit" && r.error !== "attempts_blocked") || (r.state !== "locked" && r.state !== "reopen") || !r.retryAfterS) return;
+    if ((r.error !== "limit" && r.error !== "rate" && r.error !== "attempts_blocked") || (r.state !== "locked" && r.state !== "reopen") || !r.retryAfterS) return;
     limited = true;
     const id = setTimeout(() => (limited = false), r.retryAfterS * 1000);
     return () => clearTimeout(id);
@@ -164,6 +165,8 @@
         return t("open.reopenLimit");
       case "limit":
         return t(r.state === "error" ? "open.meta.limit" : "open.limit", { duration: formatDuration(r.retryAfterS ?? 60, lang) });
+      case "rate":
+        return texteDebit(r.retryAfterS);
       case "network":
       case "server":
       case "maintenance":
@@ -221,7 +224,8 @@
 {:else if r.state === "error"}
   <!-- fetchMeta impossible : page d'erreur (tâche UP) ; le lien reste en mémoire pour Réessayer. -->
   <ErrorPage
-    kind={r.error === "limit" ? "limit" : r.error === "server" ? "server" : r.error === "maintenance" ? "maintenance" : "offline"}
+    debit={r.error === "rate"}
+    kind={r.error === "limit" || r.error === "rate" ? "limit" : r.error === "server" ? "server" : r.error === "maintenance" ? "maintenance" : "offline"}
     retryAfterS={r.retryAfterS ?? 60}
     onretry={() => void r.retry()}
   />

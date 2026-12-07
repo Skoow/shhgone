@@ -178,7 +178,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     }
   });
 
-  it("D42-87 : 429 limit → message générique de la connexion (plus de « 1 salon gratuit par jour »), FR et EN ; 409 palier → limite de l'offre", async () => {
+  it("D42-87 : 429 limit → salons ouverts à la fois depuis le réseau (plus de nouveaux salons par jour, 7 décembre), FR et EN ; 409 palier → limite de l'offre", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";
     S.creer.mockResolvedValue({ code: "limite", retryS: 5 * 3600 + 120 });
@@ -189,11 +189,13 @@ describe("Salon, avec une session : l'écran de création", () => {
       return document.querySelector("[role=alert], .banner, [data-kind=danger]")?.textContent ?? texte();
     };
     // ROBUSTESSE-15 (6 décembre) : le chiffre et la box partagée sont dits, sans en faire une limite d'offre.
-    expect(await essai()).toContain("Trop de nouveaux salons depuis cette connexion aujourd'hui (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Réessayez dans 5\u202fh");
+    // 7 décembre : plus de plafond de nouveaux salons par jour, seuls les salons ouverts à la fois (VivantsParBloc).
+    expect(await essai()).toContain("Trop de salons ouverts en même temps depuis ce réseau (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Une place se libère dès qu'un de ces salons se termine. Réessayez dans 5\u202fh");
+    expect(texte()).not.toMatch(/aujourd'hui/u);
     expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");
-    expect(await essai()).toContain("Too many new rooms from this connection today (5\u00a0at most; devices on the same box or network count together). Try again in 5");
+    expect(await essai()).toContain("Too many rooms open at the same time from this network (5\u00a0at most; devices on the same box or network count together). A place frees up as soon as one of these rooms ends. Try again in 5");
     demonter();
     setLang("fr");
     S.creer.mockResolvedValue({ code: "limite" });

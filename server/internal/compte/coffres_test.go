@@ -5,9 +5,11 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// §21.6.2 : deux coffres, if_gen séparés, 60 écritures par heure pour les deux ensemble ;
+// §21.6.2 : deux coffres, if_gen séparés, 600 écritures par heure pour les deux ensemble ;
 // forme vérifiée (palier exact, en-tête de la bonne sorte, gen = if_gen + 1).
 func TestDeuxCoffresIndependants(t *testing.T) {
 	b := nouveauBanc(t)
@@ -52,11 +54,11 @@ func TestDeuxCoffresIndependants(t *testing.T) {
 			t.Fatal(i, err)
 		}
 	}
-	// 60 écritures par heure, les deux coffres ensemble (les refus de forme ne comptent pas ;
+	// limits.EcrituresCoffreParHeure (600) écritures par heure, les deux coffres ensemble (les refus de forme ne comptent pas ;
 	// les deux conflits ci-dessus comptent, comme toute écriture tentée).
 	gp, gv := uint64(2), uint64(1)
 	n := 2 + 1 // profil écrit + deux conflits
-	for ; n < 60; n++ {
+	for ; n < limits.EcrituresCoffreParHeure; n++ {
 		var err error
 		if n%2 == 0 {
 			gp, err = b.s.EcrireCoffre(c, Profil, gp, coffreTest("SHH-PROF1", gp+1, 4096))
@@ -69,7 +71,7 @@ func TestDeuxCoffresIndependants(t *testing.T) {
 	}
 	var lim ErrLimit
 	if _, err := b.s.EcrireCoffre(c, Prive, gv, coffreTest("SHH-ACCT1", gv+1, 4096)); !errors.As(err, &lim) {
-		t.Fatal("61e écriture :", err)
+		t.Fatal("601e écriture :", err)
 	}
 	b.clk.Add(time.Hour)
 	c, _ = b.s.Session(j)

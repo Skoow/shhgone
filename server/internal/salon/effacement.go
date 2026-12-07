@@ -337,8 +337,8 @@ func (s *salon) expiresNonLusLocked(n uint8) uint32 {
 // 0x0E à un membre qui se reconnecte après l'avoir reçue (drapeauLu : effacée après lecture par
 // tous ou à 24 h ; effacesLusLocked) : elle est gardée VieMessageMax après l'effacement au moins
 // (2 × VieMessageMax après sa réception : l'effacement vient au plus tard VieMessageMax après
-// elle), et jamais plus de tramesMax entrées effacées à la fois (les plus anciennes partent
-// d'abord). Au-delà, un appareil absent plus longtemps efface lui-même ce qui a plus de 24 h
+// elle), et jamais plus de effaceesGardeesMax entrées effacées à la fois (les plus anciennes
+// partent d'abord). Au-delà, un appareil absent plus longtemps efface lui-même ce qui a plus de 24 h
 // (web/src/salon). Un retrait (sans 0x0E) part à la première compaction.
 const (
 	// compactionMin : entrées effacées au moins avant une compaction (index réécrit en entier
@@ -346,6 +346,12 @@ const (
 	compactionMin = 1024
 	// compactionPas : délai minimal entre deux compactions d'un salon.
 	compactionPas = time.Minute
+	// effaceesGardeesMax : entrées effacées gardées au plus par salon pour leur 0x0E (mémoire
+	// rendue ; ce n'est pas un plafond de trames : rien n'est refusé à cause de lui). Valeur de
+	// l'ancien plafond de trames vivantes par salon (retiré le 7 décembre, décision du
+	// propriétaire) : ≈ 3,1 Mio d'index au plus par salon, dans le plafond global
+	// SHH_SALON_FRAMES_TOTAL.
+	effaceesGardeesMax = 100000
 )
 
 // compacterLocked : entrées effacées qui ne servent plus retirées de l'index (au plus une fois

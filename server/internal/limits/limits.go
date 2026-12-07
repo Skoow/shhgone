@@ -49,12 +49,16 @@ const (
 	// PaidUploadLife : vie d'un envoi payant non finalisé (24 h au-delà de 2 Gio, spec §41.2),
 	// arrondie au quart d'heure comme UploadLife.
 	PaidUploadLife = 24*time.Hour + 15*time.Minute
-	RequestsPerMin = 60
+	// RequestsPerMin : requêtes par minute et par connexion (décision du propriétaire du
+	// 7 décembre : une limite anti-abus est au moins 10 fois au-dessus de l'usage le plus
+	// intense d'un humain ; 60 était atteint par une personne qui naviguait vite). Refus :
+	// 429 {"error":"rate"}.
+	RequestsPerMin = 600
 	// RequestsPer48Min : requêtes par minute et par bloc /48 (un /56 résidentiel donne 256
-	// /64 ; sans ce plafond la limite par connexion ne bornait rien).
-	RequestsPer48Min = 600
+	// /64 ; sans ce plafond la limite par connexion ne bornait rien), 10 fois la connexion.
+	RequestsPer48Min = 6000
 	// WebhooksPerMin, WebhooksPer48Min : webhooks de paiement par minute, par connexion et par
-	// /48 (AllowWebhook), 10 fois les requêtes ordinaires.
+	// /48 (AllowWebhook), à part des requêtes ordinaires.
 	WebhooksPerMin   = 600
 	WebhooksPer48Min = 6000
 	// SegmentsPerMin : requêtes de segments à jeton valide par minute et par connexion,
@@ -65,9 +69,10 @@ const (
 	// SegmentsPer48Min : même compteur par bloc /48 (10 × la connexion), pour qu'un /48
 	// découpé en /64 ne multiplie pas le débit par 65 536.
 	SegmentsPer48Min = 10 * SegmentsPerMin
-	// Envois non finalisés à la fois (spec §29.5).
-	PendingPer64 = 2
-	PendingPer48 = 6
+	// Envois non finalisés à la fois (spec §29.5 ; relevés le 7 décembre, décision du
+	// propriétaire).
+	PendingPer64 = 5
+	PendingPer48 = 15
 	// Octets abandonnés (envois effacés sans finalize) par jour (spec §29.5).
 	AbandonedPer64 = 12 << 30
 	AbandonedPer48 = 24 << 30
@@ -79,13 +84,12 @@ const (
 // Salon (spec §39.3.6) : compteurs à part de ceux des partages, sous les
 // mêmes clés HMAC du jour.
 const (
-	// Créations de salons par jour (jour de Paris) : limite anti-robots par connexion (D42-87 : pas une
-	// limite d'offre ; les limites par compte du jour, D42-78, et du mois, D42-86, sont retirées).
-	SalonCreatesPer64 = 5
-	SalonCreatesPer48 = 15
-	// Entrées (POST /api/rooms/join) par heure (fenêtre fixe UTC).
-	JoinsPer64 = 20
-	JoinsPer48 = 60
+	// Entrées (POST /api/rooms/join) par heure (fenêtre fixe UTC ; relevées le 7 décembre,
+	// décision du propriétaire). Les créations de salons n'ont plus de plafond par jour (retiré
+	// le 7 décembre) : preuve anti-robot à chaque création, salons vivants par bloc
+	// (VivantsParBloc), palier du compte et SHH_SALONS_MAX.
+	JoinsPer64 = 120
+	JoinsPer48 = 360
 	// Vérifications du pseudo d'un invité du salon (POST /api/account/username/available, sans compte ni
 	// salon) par heure (fenêtre fixe UTC) : par connexion et par /48. Borne l'énumération des
 	// pseudos des comptes.
@@ -95,13 +99,13 @@ const (
 	CommandesPer64 = 10
 	CommandesPer48 = 30
 	// Trames montantes par minute (fenêtre fixe), toutes connexions WebSocket confondues.
-	// 480 par connexion (IPv4 ou /64) et 960 par /48 : une famille ou un bureau derrière un
-	// même NAT partage une adresse IPv4, et un membre actif envoie environ 48 trames par
-	// minute (accusés, « en train d'écrire », messages ; exigence C-3 17) ; 120 bloquait dès 3
-	// membres actifs. Le plafond par siège (60 par minute, rafale 20, salon/limites.go) borne
-	// déjà chaque membre.
-	FramesPer64 = 480
-	FramesPer48 = 960
+	// 2 400 par connexion (IPv4 ou /64) et 4 800 par /48 (relevées le 7 décembre, décision du
+	// propriétaire) : une famille ou un bureau derrière un même NAT partage une adresse IPv4,
+	// et un membre actif envoie environ 48 trames par minute (accusés, « en train d'écrire »,
+	// messages ; exigence C-3 17). Le seau de cadence par siège (rafale de 60, puis 1 par
+	// seconde, salon/limites.go) borne déjà chaque membre.
+	FramesPer64 = 2400
+	FramesPer48 = 4800
 )
 
 // UploadLife : vie maximale d'un envoi non finalisé, 6 h arrondies au quart d'heure supérieur
@@ -146,14 +150,12 @@ type Limiter struct {
 	req48  map[string]int
 	seg    map[string]int
 	seg48  map[string]int
-	// Salon : créations du jour, entrées de l'heure, trames de la minute.
-	salon64 map[string]int
-	salon48 map[string]int
-	hour    int64 // heure courante (heures depuis 1970)
-	join64  map[string]int
-	join48  map[string]int
-	inv64   map[string]int
-	inv48   map[string]int
+	// Salon : entrées de l'heure, trames de la minute.
+	hour   int64 // heure courante (heures depuis 1970)
+	join64 map[string]int
+	join48 map[string]int
+	inv64  map[string]int
+	inv48  map[string]int
 	// Paiement (conception du paiement §8) : commandes de l'heure.
 	paie64  map[string]int
 	paie48  map[string]int
@@ -331,8 +333,6 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.pend48 = map[string]int{}
 		l.aband64 = map[string]int64{}
 		l.aband48 = map[string]int64{}
-		l.salon64 = map[string]int{}
-		l.salon48 = map[string]int{}
 		l.join64 = map[string]int{}
 		l.join48 = map[string]int{}
 		l.inv64, l.inv48 = map[string]int{}, map[string]int{}
@@ -510,7 +510,8 @@ func (l *Limiter) BeginPaidUpload(ip netip.Addr, id string, bytes int64, tier in
 // BeginPiece : BeginUpload pour une pièce jointe du salon : ce n'est pas une création de
 // partage, le quota des créations n'est ni consulté ni débité ; octets utiles du jour,
 // envois en cours et octets abandonnés comptent comme pour un partage. Le nombre de pièces
-// est borné par le salon (120 par heure et par siège).
+// n'a pas d'autre borne (plafond par heure et par siège retiré le 7 décembre) : budget de
+// fichiers du salon et du compte, envois en cours, octets du jour.
 func (l *Limiter) BeginPiece(ip netip.Addr, id string, bytes int64) (retryAfter time.Duration, err error) {
 	return l.begin(ip, id, bytes, true, 0)
 }
@@ -785,8 +786,8 @@ func (l *Limiter) AbandonUpload(id string) {
 	l.endLocked(id, true, true, nil)
 }
 
-// AllowRequest : 60 requêtes par minute (fenêtre fixe) et par connexion, 600 par bloc /48. Une
-// requête refusée n'est comptée nulle part.
+// AllowRequest : RequestsPerMin requêtes par minute (fenêtre fixe) et par connexion,
+// RequestsPer48Min par bloc /48. Une requête refusée n'est comptée nulle part.
 func (l *Limiter) AllowRequest(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -835,43 +836,12 @@ func (l *Limiter) allowPairLocked(ip netip.Addr, c64, c48 map[string]int, max64,
 	return true
 }
 
-// AllowSalonCreate : création de salon, 5 par jour (jour de Paris) par connexion et 15 par /48 (spec
-// §39.3.6), renouvellements compris (POST /api/rooms/settings avec renouveler_h : compté
-// comme une création), comptée à l'appel (avant la création : un conflit ou un refus du
-// gestionnaire reste compté). Limite anti-robots, pas une limite d'offre (D42-87) : les salons
-// d'un compte sont bornés par ses salons ouverts à la fois (palier du compte). Tout ou rien : un
-// refus ne compte nulle part.
-func (l *Limiter) AllowSalonCreate(ip netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	return l.allowPairLocked(ip, l.salon64, l.salon48, SalonCreatesPer64, SalonCreatesPer48)
-}
-
-// RefundSalonCreate rend une création comptée par AllowSalonCreate (même ip) quand le
-// gestionnaire l'a refusée sans faute du client (service occupé, plafond de salons vivants,
-// palier du compte). Un compteur à zéro reste à zéro. Une requête à cheval sur minuit à Paris rend
-// la création au compteur du jour neuf (au plus une création de plus, ce jour-là).
-func (l *Limiter) RefundSalonCreate(ip netip.Addr) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, k48 := l.keyLocked(ip)
-	if l.salon64[k64] > 0 {
-		decr(l.salon64, k64)
-	}
-	if l.salon48[k48] > 0 {
-		decr(l.salon48, k48)
-	}
-}
-
 // CleBloc : clé du bloc /48 de ip (l'adresse elle-même en IPv4), pour le plafond des salons
 // vivants par bloc (spec §39.3.6). HMAC-SHA-256 sous une clé tirée au hasard, gardée en
 // mémoire seulement, jamais écrite, et remplacée à minuit à Paris (sinon, une lecture de la
 // mémoire relierait chaque salon vivant à l'adresse IPv4 de son créateur en essayant toutes
 // les adresses). Contrepartie : un salon créé la veille compte sous l'ancienne clé, le plafond
-// par bloc repart donc à zéro à minuit (les créations du jour restent bornées par
-// AllowSalonCreate).
+// par bloc repart donc à zéro à minuit (chaque création reste soumise à la preuve anti-robot).
 func (l *Limiter) CleBloc(ip netip.Addr) [32]byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -898,8 +868,8 @@ func (l *Limiter) Connexion(ip netip.Addr) string {
 	return k64
 }
 
-// AllowJoin : entrée dans un salon (rejoindre), 20 par heure (fenêtre fixe UTC) par connexion
-// et 60 par /48 (spec §39.3.6), mot de passe juste ou faux.
+// AllowJoin : entrée dans un salon (rejoindre), JoinsPer64 par heure (fenêtre fixe UTC) par
+// connexion et JoinsPer48 par /48 (spec §39.3.6), mot de passe juste ou faux.
 func (l *Limiter) AllowJoin(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -970,12 +940,6 @@ func (l *Limiter) FrameGuard(ip netip.Addr) func() bool {
 func (l *Limiter) JoinRetry() time.Duration {
 	t := l.now().Unix()
 	return time.Duration(hour-(t-floorDiv(t, hour)*hour)) * time.Second
-}
-
-// SalonCreateRetry : délai jusqu'au prochain minuit de Paris (refus d'AllowSalonCreate ;
-// writeRetry arrondit à la seconde supérieure).
-func (l *Limiter) SalonCreateRetry() time.Duration {
-	return paris.JusquaMinuit(l.now())
 }
 
 func decr(m map[string]int, k string) {

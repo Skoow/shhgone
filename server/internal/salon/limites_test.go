@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"os"
+	"reflect"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -109,53 +110,64 @@ func TestSoixanteParMinute(t *testing.T) {
 	}
 }
 
-// Messages non volatils : 1 200 par heure et par siège (seau de 1 200, rempli de 1 200 par
-// heure). À 1 par 3 s, tous passent ; 1 200 d'un coup vident le seau, la 1 201ᵉ attend 3 s ;
-// les volatiles n'entament pas ce compte.
-func TestMilleDeuxCentsParHeure(t *testing.T) {
-	t.Run("1 par 3 s", func(t *testing.T) {
+// Décision du propriétaire du 7 décembre : le seau horaire par siège (1 200 par heure) est
+// retiré ; le seau de cadence (rafale de 60, puis 1 par seconde) est le seul garde-fou des
+// trames non volatiles d'un siège. Sa rafale d'un coup, puis 3 000 trames à 1 par seconde
+// (50 min) : aucune refusée. Au-delà d'une par seconde soutenue, le refus arrive. Les
+// volatiles n'entament pas la cadence.
+func TestCadenceSeulGardeFou(t *testing.T) {
+	t.Run("rafale puis 3 000 à 1 par seconde", func(t *testing.T) {
 		b := bancLimite(t)
 		c := b.creer(t, 4)
 		_, g := b.entrerMembre(t, c, true)
-		if n := b.cadence(t, g, 1500, 0, 3*time.Second, 0); n != 1500 {
-			t.Fatal(n, "acceptées sur 1 500")
-		}
-	})
-	t.Run("seau horaire", func(t *testing.T) {
-		now := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
-		h := nouvelleLimite().horaire
-		for i := range 1200 {
-			if ok, _ := h.prendre(now); !ok {
-				t.Fatal("refusée :", i)
+		for i := range rafaleSiege {
+			if d := b.essai(t, g, trameD(0, i)); d != 0 {
+				t.Fatal("rafale refusée :", i, d)
 			}
 		}
-		if ok, d := h.prendre(now); ok || d != 3*time.Second {
-			t.Fatal("1 201ᵉ :", ok, d)
+		b.h.avancer(time.Second)
+		if n := b.cadence(t, g, 3000, 0, time.Second, 0); n != 3000 {
+			t.Fatal(n, "acceptées sur 3 000")
+		}
+	})
+	t.Run("au-delà d'une par seconde soutenue", func(t *testing.T) {
+		b := bancLimite(t)
+		c := b.creer(t, 4)
+		_, g := b.entrerMembre(t, c, true)
+		for i := range rafaleSiege {
+			b.essai(t, g, trameD(0, i))
+		}
+		// 1 200 essais toutes les 0,9 s (1,11 par seconde) : au plus un par seconde passe.
+		if n := b.cadence(t, g, 1200, 0, 900*time.Millisecond, 0); n > 1081 {
+			t.Fatal("cadence dépassée :", n, "acceptées sur 1 200")
+		}
+		// Rafale vide, deux trames au même instant : la seconde attend.
+		b.h.avancer(time.Second)
+		b.essai(t, g, trameD(0, 1))
+		if d := b.essai(t, g, trameD(0, 2)); d == 0 {
+			t.Fatal("deuxième trame de la même seconde acceptée")
 		}
 	})
 	t.Run("volatiles hors compte", func(t *testing.T) {
 		b := bancLimite(t)
 		c := b.creer(t, 4)
 		_, g := b.entrerMembre(t, c, true)
-		// 1 800 volatiles à 1 par seconde : le seau horaire serait vide s'ils comptaient.
 		if n := b.cadence(t, g, 1800, 0, time.Second, dVolatile); n != 1800 {
 			t.Fatal("volatiles :", n)
 		}
-		// Puis des non volatiles à 1 par seconde : la cadence suit, le seau horaire (plein)
-		// se vide en 1 799 environ (1 200 + 1 799 / 3).
-		acceptes := 0
-		for ; acceptes < 2000; acceptes++ {
-			if b.essai(t, g, trameD(0, acceptes)) != 0 {
-				break
+		// La rafale des non volatiles est intacte.
+		for i := range rafaleSiege {
+			if d := b.essai(t, g, trameD(0, i)); d != 0 {
+				t.Fatal("rafale entamée par des volatiles :", i, d)
 			}
-			b.h.avancer(time.Second)
 		}
-		if acceptes < 1795 || acceptes > 1800 {
-			t.Fatal("non volatiles acceptées :", acceptes)
-		}
-		// Refus du seau horaire seul : une volatile passe au même instant.
-		if d := b.essai(t, g, trameD(dVolatile, 0)); d != 0 {
-			t.Fatal("volatile refusée :", d)
+	})
+	t.Run("plus de seau horaire ni de seau des pièces", func(t *testing.T) {
+		ty := reflect.TypeFor[limiteSiege]()
+		for _, n := range []string{"horaire", "pieces"} {
+			if _, ok := ty.FieldByName(n); ok {
+				t.Errorf("seau %s encore là", n)
+			}
 		}
 	})
 }
@@ -393,41 +405,28 @@ func limiteDe(mb Membre) limiteSiege {
 	return s.limites[mb.siege]
 }
 
-// Un refus de la cadence ne prend aucun jeton horaire.
-func TestRefusCadenceSansJetonHoraire(t *testing.T) {
+// Des refus de la cadence ne prennent aucun jeton (le seau ne descend pas sous zéro) et
+// n'entament pas le seau des volatiles.
+func TestRefusCadenceSansJeton(t *testing.T) {
 	b := bancLimite(t)
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	for i := range rafaleSiege {
 		b.essai(t, g, trameD(0, i))
 	}
-	h0 := limiteDe(g).horaire.jetons
 	for i := range 10 {
 		if b.essai(t, g, trameD(0, i)) == 0 {
 			t.Fatal("cadence non vide")
 		}
 	}
-	b.h.avancer(20 * time.Second)
-	if h := limiteDe(g).horaire.jetons; h != h0 {
-		t.Fatal("jetons horaires pris par des refus :", h0, "→", h)
-	}
-}
-
-// Un refus du seau horaire ne prend aucun jeton de cadence.
-func TestRefusHoraireSansJetonCadence(t *testing.T) {
-	b := bancLimite(t)
-	c := b.creer(t, 4)
-	_, g := b.entrerMembre(t, c, true)
-	sous(g.salon, func() { g.salon.limites[g.siege].horaire.jetons = 0 })
-	for i := range 10 {
-		if b.essai(t, g, trameD(0, i)) == 0 {
-			t.Fatal("horaire non vide")
-		}
-	}
 	for i := range 20 {
 		if d := b.essai(t, g, trameD(dVolatile, i)); d != 0 {
-			t.Fatal("cadence entamée par des refus horaires :", i, d)
+			t.Fatal("volatiles entamées par des refus de cadence :", i, d)
 		}
+	}
+	b.h.avancer(time.Second)
+	if d := b.essai(t, g, trameD(0, 99)); d != 0 {
+		t.Fatal("jeton pris par des refus :", d)
 	}
 }
 
@@ -463,15 +462,11 @@ func TestENOSPCRendLeJeton(t *testing.T) {
 			t.Fatal(i, err)
 		}
 	}
-	h := limiteDe(g).horaire.jetons
 	f.ecriturePartielle = false
 	for i := range rafaleSiege {
 		if d := b.essai(t, g, trameD(0, i)); d != 0 {
 			t.Fatal("jetons non rendus après ENOSPC :", i, d)
 		}
-	}
-	if h != horaireMax {
-		t.Fatal("jetons horaires non rendus :", h)
 	}
 }
 
@@ -529,7 +524,7 @@ func TestUsageAtomiqueCoherent(t *testing.T) {
 
 // Le siège 0 est toujours le créateur ; « Quitter » puis
 // rejoindre avec S_gestion n'est qu'une reprise (hors du plafond des arrivées) : ses seaux
-// ne sont pas remis à neuf (sinon jusqu'à 3 600 trames non volatiles par heure).
+// ne sont pas remis à neuf (sinon une rafale de plus à chaque retour).
 func TestLimiteCreateurRevenu(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := bancLimite(t)
@@ -550,9 +545,6 @@ func TestLimiteCreateurRevenu(t *testing.T) {
 		}
 		if b.essai(t, g2, trameD(0, rafaleSiege+1)) == 0 {
 			t.Fatal("créateur revenu : rafale remise à neuf")
-		}
-		if h := limiteDe(g2).horaire.jetons; h > horaireMax-rafaleSiege {
-			t.Fatal("créateur revenu : seau horaire remis à neuf :", h)
 		}
 	})
 }

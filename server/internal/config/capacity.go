@@ -32,14 +32,11 @@ type Capacity struct {
 	// SegmentsPerMin (SHH_SEGMENTS_PER_MIN) : requêtes de segments par minute et par connexion
 	// (limite anti-abus par personne, réglable : 1 500 par défaut, limits.SegmentsPerMin).
 	SegmentsPerMin int
-	// SalonFrames (SHH_SALON_FRAMES_MAX) : trames non volatiles vivantes (rangées, pas encore
-	// effacées) au plus par salon, quelle que soit sa durée (salon.TramesMaxDefaut : 100 000).
-	SalonFrames int
 	// SalonFramesTotal (SHH_SALON_FRAMES_TOTAL) : trames non volatiles rangées au plus EN
-	// MÉMOIRE, tous salons confondus. C'est le vrai garde-fou de la mémoire : le plafond par
-	// salon (SalonFrames) × SHH_SALONS_MAX dépasserait sinon GOMEMLIMIT (200 salons pleins ≈
-	// 840 Mio d'index) et ferait tuer le processus. Partagé par tous les salons
-	// (Manager.tramesGlob) ; au-delà, 0x0C.
+	// MÉMOIRE, tous salons confondus. C'est le garde-fou de la mémoire (aucun plafond de trames
+	// par salon depuis le 7 décembre, décision du propriétaire) : sans lui, les index des
+	// salons dépasseraient GOMEMLIMIT et feraient tuer le processus. Partagé par tous les
+	// salons (Manager.tramesGlob), avec une part réservée à chacun ; au-delà, 0x0C.
 	SalonFramesTotal int
 	// ConvDiskOps : appels système simultanés au plus sur les fichiers de conversation du
 	// salon, pour les écritures d'une part et les lectures de l'autre (deux bornes de cette
@@ -68,8 +65,6 @@ const (
 	defaultDiskOps = 64
 	// defaultSegmentsPerMin : limits.SegmentsPerMin (≈ 840 Mbit/s par expéditeur).
 	defaultSegmentsPerMin = 1500
-	// defaultSalonFrames : salon.TramesMaxDefaut (≈ 417 Mo de conversation par salon au plus).
-	defaultSalonFrames = 100000
 	// salonFrameMem : mémoire budgétée par trame rangée (index de 32 o depuis les 20 sièges,
 	// D42-102, 24 avant ; avec la marge de croissance des tranches et le doublement du
 	// ramasse-miettes : 64 o ; 48 avant).
@@ -139,13 +134,13 @@ const (
 )
 
 // SalonFramesShare : part de trames en mémoire réservée à chaque salon : la moitié du plafond
-// global, à parts égales entre les max salons possibles, jamais plus que le plafond par salon
-// (même calcul que salon.PartTrames ; un test les compare).
-func SalonFramesShare(total, max, perSalon int) int {
+// global, à parts égales entre les max salons possibles (même calcul que salon.PartTrames ;
+// un test les compare).
+func SalonFramesShare(total, max int) int {
 	if total <= 0 || max <= 0 {
 		return 0
 	}
-	return min(total/2/max, perSalon)
+	return total / 2 / max
 }
 
 // SalonsMaxDefaut : salons vivants au plus quand SHH_SALONS_MAX n'est pas réglé (spec §39.3.2 ;
@@ -155,7 +150,7 @@ const SalonsMaxDefaut = 1000
 
 // SalonsPossibles : plus grand SHH_SALONS_MAX que checkSalons accepte avec cette capacité et
 // cette mémoire (au moins 1) : journaux dans 10 % de GOMEMLIMIT (sans limite connue : aucune
-// borne de ce côté) et part de trames garantie d'au moins min(salonPartMin, SalonFrames).
+// borne de ce côté) et part de trames garantie d'au moins salonPartMin.
 // Exemples (D42-90) : GOMEMLIMIT de 922 Mio (machine de 4 Gio) → 368 ; 3 686 Mio (compose.yaml,
 // machine de 16 Gio) → 1 474 ; 7 373 Mio (machine de 32 Gio) → 2 949 ; sans GOMEMLIMIT
 // (1 000 000 de trames) → 500.
@@ -164,9 +159,7 @@ func SalonsPossibles(c Capacity, mem int64) int {
 	if mem > 0 && mem < math.MaxInt64 {
 		n = int(min(int64(n), mem/10/SalonJournalMem))
 	}
-	if part := min(salonPartMin, c.SalonFrames); part > 0 {
-		n = min(n, c.SalonFramesTotal/2/part)
-	}
+	n = min(n, c.SalonFramesTotal/2/salonPartMin)
 	return max(1, n)
 }
 
@@ -182,7 +175,7 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 			"(%d Mio) : au plus %d salons avec cette mémoire ; baisser SHH_SALONS_MAX ou relever mem_limit et GOMEMLIMIT",
 			salonsMax, int64(salonsMax)*SalonJournalMem/mib, mem/mib, mem/10/SalonJournalMem)
 	}
-	if part := SalonFramesShare(c.SalonFramesTotal, salonsMax, c.SalonFrames); part < min(salonPartMin, c.SalonFrames) {
+	if part := SalonFramesShare(c.SalonFramesTotal, salonsMax); part < salonPartMin {
 		return fmt.Errorf("SHH_SALONS_MAX=%d : avec SHH_SALON_FRAMES_TOTAL=%d, chaque salon n'aurait que %d trames garanties "+
 			"(au moins %d) : baisser SHH_SALONS_MAX, ou relever GOMEMLIMIT (ou SHH_SALON_FRAMES_TOTAL, au moins %d)",
 			salonsMax, c.SalonFramesTotal, part, salonPartMin, 2*salonPartMin*salonsMax)
@@ -201,8 +194,8 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     vivant (GOGC=100) : 60 % au pire. 900 Mio → 67 places (64 avant).
 //   - Lectures : 10 % de GOMEMLIMIT à 256 Kio par lecture (900 Mio → 360).
 //   - Index des salons (SalonFramesTotal) : 10 % de GOMEMLIMIT à 64 o la trame, tous salons
-//     confondus (900 Mio → ≈ 1,47 M de trames ; 1,97 M avant D42-102, à 48 o). C'est le plafond GLOBAL : le plafond PAR salon
-//     (SalonFrames) reste un garde-fou secondaire.
+//     confondus (900 Mio → ≈ 1,47 M de trames ; 1,97 M avant D42-102, à 48 o). C'est le seul
+//     plafond de trames (aucun par salon depuis le 7 décembre).
 //   - WebSocket du salon : 10 % de GOMEMLIMIT à 64 Kio par connexion (wsCost), 2 000 au plus
 //     (900 Mio → 1 440).
 //   - Journaux des salons : 10 % au plus (checkSalons).
@@ -218,7 +211,7 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     de mémoire refuse le démarrage (checkTransferts, checkWebSockets).
 func computeCapacity(mem int64, nofile uint64) Capacity {
 	c := Capacity{Uploads: defaultUploads, Downloads: defaultDownloads, WebSockets: defaultWebSockets, DiskOps: defaultDiskOps,
-		SegmentsPerMin: defaultSegmentsPerMin, SalonFrames: defaultSalonFrames, SalonFramesTotal: defaultSalonFramesTotal}
+		SegmentsPerMin: defaultSegmentsPerMin, SalonFramesTotal: defaultSalonFramesTotal}
 	if mem > 0 && mem < math.MaxInt64 {
 		c.Uploads = clamp(mem*3/10/uploadCost, 8, capMax)
 		c.Downloads = clamp(mem/10/downloadCost, 16, capMax)
@@ -264,7 +257,6 @@ func capacityFromEnv(mem int64, nofile uint64) (Capacity, error) {
 		{"SHH_WS_MAX", &c.WebSockets, true, 0},
 		{"SHH_DISK_OPS_MAX", &c.DiskOps, false, 0},
 		{"SHH_SEGMENTS_PER_MIN", &c.SegmentsPerMin, false, 0},
-		{"SHH_SALON_FRAMES_MAX", &c.SalonFrames, false, 0},
 		{"SHH_SALON_FRAMES_TOTAL", &c.SalonFramesTotal, false, framesTotalMax},
 	} {
 		hi := capMax

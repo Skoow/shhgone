@@ -1,13 +1,11 @@
 package api
 
 import (
-	"github.com/skoow/shhdrop/server/internal/paris"
 	"maps"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
@@ -93,7 +91,7 @@ func TestReglagesPlacesHTTP(t *testing.T) {
 }
 
 // Sans S_gestion valide : la même réponse fixe que gestion (400 absent ou mal formé, 404
-// inconnu), et ni la preuve ni le quota ne sont consommés.
+// inconnu), et la preuve n'est pas consommée.
 func TestReglagesSansGestionHTTP(t *testing.T) {
 	e, jeton := renouvEnv(t, 8)
 	k := newKeys()
@@ -109,13 +107,12 @@ func TestReglagesSansGestionHTTP(t *testing.T) {
 			}
 		}
 	}
-	// Défi et quota intacts : le renouvellement passe avec la même preuve (2ᵉ opération du jour,
-	// après la création), puis 2 autres.
+	// Défi intact : le renouvellement passe avec la même preuve, puis 2 autres.
 	expect(t, e.reglagesPaye(k, jeton(), corps, ""), 200, "")
 	for range 2 {
 		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 1, ""), ""), 200, "")
 	}
-	// Places sous l'occupation avec un renouvellement : refus avant la preuve et le quota.
+	// Places sous l'occupation avec un renouvellement : refus avant la preuve.
 	expect(t, e.rejoindre(k, true), 200, "")
 	expect(t, e.rejoindre(k, false), 200, "")
 	expect(t, e.rejoindre(k, false), 200, "")
@@ -123,8 +120,9 @@ func TestReglagesSansGestionHTTP(t *testing.T) {
 	b["max_members"] = 2
 	expect(t, e.reglagesPaye(k, jeton(), b, ""), 409, `{"error":"occupied"}`)
 	b["max_members"] = 3
-	expect(t, e.reglagesPaye(k, jeton(), b, ""), 200, "") // même preuve : non consommée ; 5ᵉ du jour
-	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 1, ""), ""), 429, "")
+	expect(t, e.reglagesPaye(k, jeton(), b, ""), 200, "") // même preuve : non consommée
+	// Plus de plafond de créations par jour (7 décembre) : 6ᵉ opération du jour permise.
+	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 1, ""), ""), 200, "")
 }
 
 func TestRenouvelerHTTP(t *testing.T) {
@@ -160,44 +158,22 @@ func TestRenouvelerHTTP(t *testing.T) {
 	expect(t, e.reglagesPaye(k, jeton(), b, ""), 400, badRequest)
 }
 
-// Quota : un renouvellement compte comme une création (5 par jour et par connexion) : la 6ᵉ
-// opération du jour, renouvellement ou création, est refusée en 429 jusqu'à minuit à Paris.
-func TestRenouvelerQuotaHTTP(t *testing.T) {
+// Décision du propriétaire du 7 décembre : plus de plafond de créations par jour et par
+// connexion, renouvellements compris (5 avant) : une création puis 6 renouvellements du même
+// salon depuis la même connexion passent, et une création de plus aussi.
+func TestRenouvelerSansPlafondDuJourHTTP(t *testing.T) {
 	e, jeton := renouvEnv(t, 16)
 	k := newKeys()
-	e.creerSalon(t, k, 2) // 1
-	for range 4 {         // 2 à 5
+	e.creerSalon(t, k, 2)
+	for range 6 {
 		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, ""), ""), 200, "")
 	}
-	now := e.clk.Now()
-	minuit := paris.ProchainMinuit(now) // jour de Paris (point 14)
-	limite := func(w *httptest.ResponseRecorder) {
-		t.Helper()
-		secs := strconv.FormatInt(int64(minuit.Sub(e.clk.Now())/time.Second), 10)
-		expect(t, w, 429, `{"error":"limit","retry_after_s":`+secs+`}`)
-		if w.Header().Get("Retry-After") != secs {
-			t.Fatal("Retry-After", w.Header().Get("Retry-After"))
-		}
-	}
-	limite(e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, ""), ""))
-	k2 := newKeys()
-	alt, shown := e.captchaFor(t, "")
-	limite(e.do(req{method: "POST", path: "/api/rooms", hdr: k2.createHdr(), body: mustJSON(k2.salonBody(2, alt, shown))}))
-	// Les places seules ne comptent pas.
-	expect(t, e.reglages(manage(k), map[string]any{"max_members": 3}, ""), 200, "")
-	// Une autre connexion : 5 renouvellements, puis 429 ; le lendemain, de nouveau permis.
-	const autre = "198.51.100.20:1"
-	for range 5 {
-		expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 200, "")
-	}
-	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 429, "")
-	e.clk.Add(minuit.Sub(e.clk.Now()))
-	expect(t, e.reglagesPaye(k, jeton(), e.corpsRenouveler(t, 24, autre), autre), 200, "")
+	e.creerSalon(t, newKeys(), 2)
 }
 
 // Renouvellement réservé aux offres Plus et Pro (D42-64) : créateur sans jeton (offre gratuite,
-// ou serveur sans paiement) : 402 offre_requise, rien de renouvelé, preuve anti-robot et quota
-// non consommés ; jeton faux : 400 ; jeton sans renouvellement : 400 ; un jeton Plus renouvelle,
+// ou serveur sans paiement) : 402 offre_requise, rien de renouvelé, preuve anti-robot non
+// consommée ; jeton faux : 400 ; jeton sans renouvellement : 400 ; un jeton Plus renouvelle,
 // une fois (dépensé). Les jetons Plus et Pro ont le même droit (salon_nouvelle_duree).
 func TestRenouvelerReserveAuxOffresHTTP(t *testing.T) {
 	// Sans paiement sur ce serveur (production d'aujourd'hui) : jamais.

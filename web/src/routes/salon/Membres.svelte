@@ -4,6 +4,7 @@
   // le salon ». Codes de vérification, exclusion (créateur) et réglages :.
   import { onMount, tick } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import * as S from "../../salon/salon.svelte";
   import Gestion from "./Gestion.svelte";
   import Avatar from "./Avatar.svelte";
@@ -75,7 +76,7 @@
       try {
         if (!(await pseudoLibreSalon(S.pseudoPourCompte(v.ok)))) erreurPseudo = t("salon.pseudo.err.compte_pris"); // sans accents (n° 27)
       } catch (e) {
-        erreurPseudo = t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
+        erreurPseudo = codeDe(e) === "rate" ? texteDebit() : t((e as { status?: unknown }).status === 429 || codeDe(e) === "limit" ? "salon.pseudo.err.essais" : "salon.pseudo.err.compte");
       } finally {
         envoi = false;
       }

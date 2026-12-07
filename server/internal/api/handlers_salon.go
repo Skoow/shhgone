@@ -180,8 +180,6 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		fail(w, share.ErrFrozen)
 		return
 	}
-	// D42-86, D42-87 : offre Plus ou Pro valable d'un pass rattaché au compte (0 : gratuit).
-	var offre int
 	if a.comptes != nil {
 		c, err := sessionCreation(a.comptes, r)
 		if err != nil {
@@ -189,12 +187,6 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Compte = &c.H
-		l, err := a.comptes.Palier(c.H)
-		if err != nil {
-			failSalon(w, err)
-			return
-		}
-		offre = l.Offre
 		// Palier déjà atteint : refusé avant la preuve anti-robot (ROBUSTESSE-3).
 		if err := a.m.VerifierPalier(req); err != nil {
 			failSalon(w, err)
@@ -210,32 +202,14 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 	}
 	// Quota (D42-87, D42-101) : la seule limite d'offre est le nombre de salons ouverts à la fois
 	// (palier du compte, vérifié par le gestionnaire : 409 palier) ; plus de salons créés par jour
-	// (D42-100 abandonnée le 5 décembre). Compte gratuit ou serveur sans comptes : en plus, la
-	// limite anti-abus par connexion et par /48 (5 et 15 par jour, 429 limit jusqu'à minuit à
-	// Paris), jamais annoncée comme limite d'offre. Compte Plus ou Pro : identifié et payant, pas de
-	// limite du jour (sinon ses 5 ou 10 salons ouverts à la fois ne seraient pas atteignables
-	// depuis une connexion). La preuve anti-robot (ALTCHA) est exigée plus haut pour toute
-	// création, toutes offres.
-	pris := offre == 0
-	if pris && !a.lim.AllowSalonCreate(ip) {
-		writeLimit(w, a.lim.SalonCreateRetry())
-		return
-	}
-	rendre := func() {
-		if pris {
-			a.lim.RefundSalonCreate(ip)
-		}
-	}
+	// (D42-100 abandonnée le 5 décembre), ni par compte ni par connexion (limite anti-abus de 5
+	// et 15 par jour retirée le 7 décembre, décision du propriétaire). Restent, pour toute
+	// création : la preuve anti-robot (ALTCHA, plus haut), les salons vivants par bloc
+	// (VivantsParBloc, sans compte) et SHH_SALONS_MAX (gestionnaire).
 	left, err := a.m.Creer(req)
 	if err != nil {
-		var at *salon.Attente
-		var pd *salon.PalierDepasse
-		switch {
-		case errors.Is(err, salon.ErrConflict):
+		if errors.Is(err, salon.ErrConflict) {
 			a.cap.RecordCreate(ip)
-		case errors.Is(err, salon.ErrBusy), errors.Is(err, salon.ErrSansPlace), errors.As(err, &at), errors.As(err, &pd),
-			errors.Is(err, compte.ErrSession):
-			rendre()
 		}
 		failSalon(w, err)
 		return
@@ -377,20 +351,16 @@ func (a salonAPI) gestion(w http.ResponseWriter, r *http.Request) {
 	}{secs(left), present})
 }
 
-// errQuotaSalon : quota de création de salons atteint (reglages, renouvellement : 429 limit).
-var errQuotaSalon = errors.New("quota de création de salons")
-
 // reglages : POST /api/rooms/settings (X-Shh-Manage ; corps {max_members?, renouveler_h?,
 // altcha?, hp?, shown_at?}, au moins un réglage) → {max_members, expires_in_s, depuis} (spec
 // 2026-11-13). Corps invalide, champs de la preuve sans renouveler_h : 400. X-Shh-Manage :
 // mêmes réponses fixes que gestion (absent ou mal formé 400, inconnu ou salon plus vivant
 // 404). Places sous les sièges occupés : 409 occupied.
 // renouveler_h (renouvellement : conversation effacée, membres gardés) compte comme une
-// création de salon : gel (503 frozen), preuve anti-robot (400) et quota de AllowSalonCreate
-// (429 limit jusqu'à minuit à Paris), dans cet ordre, seulement une fois S_gestion et les places
-// vérifiés (salon.Manager.Regler, fonction avant) : une demande refusée avant ne consomme ni
-// le défi ni le quota. Quota rendu si le renouvellement échoue ensuite ; succès : difficulté
-// suivante comptée (RecordCreate), comme creer.
+// création de salon : gel (503 frozen) puis preuve anti-robot (400), seulement une fois
+// S_gestion et les places vérifiés (salon.Manager.Regler, fonction avant) : une demande refusée
+// avant ne consomme pas le défi. Aucun plafond de créations par jour (retiré le 7 décembre).
+// Succès : difficulté suivante comptée (RecordCreate), comme creer.
 // Renouvellement réservé aux offres Plus et Pro (décision du propriétaire, 2 décembre,
 // D42-64). D42-86 : salon créé par un compte dont l'offre Plus ou Pro est valable (pass rattaché,
 // D42-61) : aucun jeton, aucun Go dépensé ; un jeton envoyé quand même n'est pas lu. Autre salon
@@ -435,7 +405,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := ipOf(r)
-	pris := false
+	prouve := false // preuve anti-robot acceptée (renouvellement)
 	var jp [][]byte // jetons anonymes dépensés (renouvellement), rendus si rien n'est renouvelé
 	var avant func(payant bool) error
 	if req.Heures != 0 {
@@ -465,12 +435,7 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 					return errBadRequest
 				}
 			}
-			// Renouvellement payé (offre du compte ou jeton anonyme) : limites anti-robots par
-			// connexion seulement.
-			if !a.lim.AllowSalonCreate(ip) {
-				return errQuotaSalon
-			}
-			pris = true
+			prouve = true
 			return nil
 		}
 	} else if len(r.Header.Values("Authorization")) != 0 {
@@ -479,23 +444,18 @@ func (a salonAPI) reglages(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := a.m.Regler(sg, req, avant)
 	if err != nil {
-		if pris {
-			a.lim.RefundSalonCreate(ip) // rien de renouvelé
-		}
 		a.rendreJetons(jp)
 		switch {
 		case errors.Is(err, errOffreRequise):
 			writeErr(w, http.StatusPaymentRequired, "offre_requise")
 		case errors.Is(err, share.ErrFrozen):
 			fail(w, err)
-		case errors.Is(err, errQuotaSalon):
-			writeLimit(w, a.lim.SalonCreateRetry())
 		default:
 			failSalon(w, err)
 		}
 		return
 	}
-	if pris {
+	if prouve {
 		a.cap.RecordCreate(ip)
 	}
 	writeJSON(w, http.StatusOK, struct {

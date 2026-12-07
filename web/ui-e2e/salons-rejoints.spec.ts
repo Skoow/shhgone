@@ -201,8 +201,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   const ctxC = await (browser as Browser).newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageC = await ctxC.newPage();
   // Trois personnes, trois connexions : sur la boucle locale, le serveur croit X-Shh-Client-IP
-  // comme s'il venait de Caddy (comme endoflife.spec.ts). Sans cela, les trois partagent la limite
-  // de 60 requêtes par minute d'une seule connexion et le test la dépasse (429, session non rouverte).
+  // comme s'il venait de Caddy (comme endoflife.spec.ts) : trois personnes distinctes, comme en vrai
+  // (la limite générale est de 600 requêtes par minute et par connexion depuis le 7 décembre).
   await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.31" });
   // Heure du serveur vue par B (en-tête Date des réponses du compte) : avancée plus bas de 61 min
   // pour que la clé de la liste gardée 60 min ne serve plus (décision du 6 décembre).
@@ -349,9 +349,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     // Le lien d'invitation seul redemande le mot de passe (aucun retour gardé).
     await pageB.goto(lien);
     await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
-    // B a déjà fait beaucoup de requêtes dans la minute (passkey à l'entrée, « Salons » rechargé
-    // tout de suite, confirmations) : nouvelle connexion pour la reconnexion, sinon la limite de
-    // 60 requêtes par minute répond « Trop de tentatives ».
+    // Reconnexion depuis une autre connexion (autre réseau), comme une personne qui change de wifi.
     await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.34" });
     await connecter(pageB, shh.origin, cleB);
     await pageB.goto(shh.origin + "/rooms");
@@ -364,9 +362,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
 
     // --- Captures : /shares (vide) et /rooms, toutes largeurs, FR et EN ---------------------------
-    // B a déjà beaucoup appelé le serveur dans la minute (confirmations, rechargements) : les
-    // captures rechargent encore 4 pages ; nouvelle connexion pour ne pas buter sur la limite de
-    // 60 requêtes par minute (429 sur la lecture du coffre, session non rouverte).
+    // Captures depuis une autre connexion encore (la session du compte suit la personne).
     await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.33" });
     await serie(pageB, "/shares", "partages-vide", async (p) => {
       await expect(p.locator("[data-shares-empty=envoi]")).toBeVisible();

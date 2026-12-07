@@ -4,6 +4,7 @@
 // empreintes (V_accès, V_preuve, V_gestion), K_accès, K_preuve ou S_gestion, l'enveloppe E
 // (R chiffrée sous K_env) et des segments chiffrés. K_lien, le mot de passe, K_mdp, R, les
 // noms et le contenu ne sortent jamais.
+import { CODE_DEBIT } from "../debit";
 import {
   DATA_CHUNKS,
   accessKeys,
@@ -169,11 +170,21 @@ export class ReopenLimitError extends Error {
   }
 }
 
-/** Trop de requêtes (429) : réessayer dans retryAfterS secondes. */
+/**
+ * Refus 429 : réessayer dans retryAfterS secondes. `code` : code JSON du serveur ; « rate » (`debit`)
+ * est la limite générale des requêtes de la connexion (décision du propriétaire du 7 décembre).
+ */
 export class LimitError extends Error {
-  constructor(readonly retryAfterS: number) {
+  constructor(
+    readonly retryAfterS: number,
+    readonly code: string = "limit",
+  ) {
     super("limite");
     this.name = "LimitError";
+  }
+  /** Limite générale des requêtes de la connexion (429 « rate »). */
+  get debit(): boolean {
+    return this.code === CODE_DEBIT;
   }
 }
 
@@ -224,7 +235,7 @@ function readerError(e: unknown): Error {
     if ((e.status === 403 || e.status === 429) && e.code === "reopen_limit") return new ReopenLimitError();
     if (e.status === 403 && e.code === "attempts") return new AttemptsBlockedError(e.retryAfterS ?? 86_400);
     if (e.status >= 500 && e.status <= 599) return new ServerError(e.status === 503 && e.code === "frozen");
-    if (e.status === 429) return new LimitError(e.retryAfterS ?? 60);
+    if (e.status === 429) return new LimitError(e.retryAfterS ?? 60, e.code);
     if (e.status === 403 && e.code === "bad_password" && e.attemptsLeft !== undefined) return new BadPasswordError(e.attemptsLeft);
   }
   return new NotFoundError();
@@ -247,7 +258,7 @@ function destroyError(e: unknown): Error {
 export function senderError(e: unknown): unknown {
   if (e instanceof api.HttpError) {
     if (e.status === 404) return new NotFoundError();
-    if (e.status === 429) return new LimitError(e.retryAfterS ?? 60);
+    if (e.status === 429) return new LimitError(e.retryAfterS ?? 60, e.code);
     return new Error(e.code);
   }
   return e;

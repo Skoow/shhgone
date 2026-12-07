@@ -53,14 +53,11 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<str
 async function connecter(page: Page, origin: string, cle: string): Promise<void> {
   const repli = page.locator("[data-repli]");
   const ouvert = page.locator("[data-connecte]");
-  // Le test fait environ 70 requêtes en moins d'une minute depuis la même adresse : selon l'instant
-  // de départ, la limite de 60 requêtes par minute (fenêtre fixe, limits.RequestsPerMin) peut
-  // refuser la connexion (« Trop de tentatives »). On réessaie après la fenêtre, comme une personne.
-  await expect(async () => {
-    await page.goto(origin + "/account/sign-in");
-    await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
-    await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 15_000 });
-  }).toPass({ timeout: 120_000, intervals: [5_000] });
+  // Un seul essai : la limite générale (600 requêtes par minute et par connexion depuis le
+  // 7 décembre, limits.RequestsPerMin) est bien au-dessus des quelque 70 requêtes du test.
+  await page.goto(origin + "/account/sign-in");
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
+  await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 15_000 });
   if (await repli.isVisible()) {
     await champ(page, "Clé de récupération").fill(cle);
     await bouton(page, "Ouvrir").click();

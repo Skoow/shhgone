@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
-	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/salon"
 )
 
@@ -234,31 +234,32 @@ func TestCreerSalonGelEtFormat(t *testing.T) {
 		400, badRequest)
 }
 
-func TestCreerSalonQuota(t *testing.T) {
+// Décision du propriétaire du 7 décembre : plus de plafond de créations de salons par jour et
+// par connexion (5 avant). Sans compte, 6 créations dans la journée depuis la même connexion
+// passent, salons fermés entre-temps ; seul VivantsParBloc (salons vivants à la fois) borne
+// encore, avec la preuve anti-robot de chaque création.
+func TestCreerSalonSansPlafondDuJour(t *testing.T) {
 	e, _ := salonEnv(t)
-	for i := 0; i < 5; i++ {
+	for range 6 {
+		k := newKeys()
+		alt, shown := e.captchaFor(t, "")
+		expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}), 201, "")
+		expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
+	}
+	// VivantsParBloc reste : 5 salons vivants, le 6ᵉ attend une place (429 limit).
+	for range salon.VivantsParBloc {
 		e.creerSalon(t, newKeys(), 2)
 	}
 	k := newKeys()
 	alt, shown := e.captchaFor(t, "")
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
-	now := e.clk.Now()
-	midnight := paris.ProchainMinuit(now) // jour de Paris (point 14)
-	secs := strconv.FormatInt(int64(midnight.Sub(now)/time.Second), 10)
-	expect(t, w, 429, `{"error":"limit","retry_after_s":`+secs+`}`)
-	if w.Header().Get("Retry-After") != secs {
-		t.Fatalf("Retry-After = %q, attendu %s", w.Header().Get("Retry-After"), secs)
+	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
+		t.Fatalf("6ᵉ salon vivant du bloc : %d %q", w.Code, w.Body.String())
 	}
-	// Une autre connexion n'est pas touchée.
-	alt, shown = e.captchaFor(t, "198.51.100.20:1")
-	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown)),
-		remote: "198.51.100.20:1"}), 201, "")
-	// Le lendemain : de nouveau permis.
-	e.clk.Add(midnight.Sub(e.clk.Now()))
-	e.creerSalon(t, newKeys(), 2)
 }
 
-// Même X-Shh-Access (ou X-Shh-Manage) : 400 comme une création invalide, compté au quota.
+// Même X-Shh-Access (ou X-Shh-Manage) : 400 comme une création invalide (difficulté de la
+// preuve suivante comptée).
 func TestCreerSalonConflit(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
@@ -270,15 +271,9 @@ func TestCreerSalonConflit(t *testing.T) {
 	}
 	// Le salon existant est intact.
 	expect(t, e.do(req{method: "GET", path: "/api/rooms/meta", hdr: acces(k)}), 200, "")
-	// 1 + 2 conflits + 2 = 5 : la suivante est refusée.
+	// Les conflits ne prennent aucune place : d'autres créations passent.
 	e.creerSalon(t, newKeys(), 2)
 	e.creerSalon(t, newKeys(), 2)
-	k3 := newKeys()
-	alt, shown := e.captchaFor(t, "")
-	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k3.createHdr(), body: mustJSON(k3.salonBody(2, alt, shown))})
-	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
-		t.Fatalf("6e création : %d %q", w.Code, w.Body.String())
-	}
 }
 
 func TestJSONStrict(t *testing.T) {
@@ -461,7 +456,10 @@ func TestRejoindreFaux(t *testing.T) {
 func TestRejoindreLimite(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
-	for i := 0; i < 20; i++ {
+	if limits.JoinsPer64 != 120 {
+		t.Fatal("JoinsPer64", limits.JoinsPer64)
+	}
+	for i := 0; i < limits.JoinsPer64; i++ {
 		expect(t, e.rejoindre(k, false), 404, notFound)
 	}
 	w := e.rejoindre(k, false)
@@ -557,8 +555,7 @@ func TestFailSalon(t *testing.T) {
 	}
 }
 
-// Création refusée par le gestionnaire (SHH_SALONS_MAX atteint) : 503 busy avec Retry-After,
-// et le quota du jour est rendu (un conflit, lui, reste compté : TestCreerSalonConflit).
+// Création refusée par le gestionnaire (SHH_SALONS_MAX atteint) : 503 busy avec Retry-After.
 func TestCreerSalonBusyRembourse(t *testing.T) {
 	e, _ := salonEnvMax(t, 1)
 	e.creerSalon(t, newKeys(), 2)
@@ -571,21 +568,10 @@ func TestCreerSalonBusyRembourse(t *testing.T) {
 			t.Fatalf("Retry-After = %q", w.Header().Get("Retry-After"))
 		}
 	}
-	// 1 création réussie : il en reste 4 pour la connexion aujourd'hui.
-	ip := netip.MustParseAddr("203.0.113.7")
-	for i := 0; i < 4; i++ {
-		if !e.srv.lim.AllowSalonCreate(ip) {
-			t.Fatalf("quota non rendu : création %d refusée", i+2)
-		}
-	}
-	if e.srv.lim.AllowSalonCreate(ip) {
-		t.Fatal("quota rendu en trop")
-	}
 }
 
 // Plafond de 5 salons vivants par /48 : 6ᵉ création d'un autre /64 du même /48 → 429 limit
-// (même forme que les quotas de création, délai jusqu'au quart d'heure suivant), quota du
-// jour rendu ; place rendue après une destruction ; ni l'adresse ni la clé du bloc dans la
+// (délai jusqu'au quart d'heure suivant) ; place rendue après une destruction ; ni l'adresse ni la clé du bloc dans la
 // base ou son WAL.
 func TestVivantsParBlocHTTP(t *testing.T) {
 	e, _ := salonEnv(t)
@@ -609,16 +595,6 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 	expect(t, w, 429, `{"error":"limit","retry_after_s":`+secs+`}`)
 	if w.Header().Get("Retry-After") != secs {
 		t.Fatalf("Retry-After = %q, attendu %s", w.Header().Get("Retry-After"), secs)
-	}
-	// Quota du jour de r2 rendu : 5 créations encore permises pour sa connexion.
-	a2 := netip.MustParseAddr("2001:db8:77:2::1")
-	for i := 0; i < 5; i++ {
-		if !e.srv.lim.AllowSalonCreate(a2) {
-			t.Fatal("quota du jour pris par un refus du plafond", i)
-		}
-	}
-	for i := 0; i < 5; i++ {
-		e.srv.lim.RefundSalonCreate(a2)
 	}
 	// Destruction : une place revient.
 	expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(premier), body: []byte(`{}`)}), 200, `{}`)

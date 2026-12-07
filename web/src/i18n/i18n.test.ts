@@ -116,7 +116,10 @@ describe("dictionnaires", () => {
       "account.passkeys.last": `Ajoutez d'abord une autre passkey${N}: la seule passkey du compte ne peut pas être retirée.`,
       "account.passkeys.removed.manual": "Passkey retirée. Supprimez-la aussi de votre gestionnaire.",
       "account.delete.passkey": "Supprimez aussi la passkey « {pseudo} » de votre gestionnaire si elle y est encore.",
-      "account.err.limit": "Trop de tentatives. Réessayez dans {duration}.",
+      // 7 décembre : chaque refus dit ce qui bloque (plus de « Trop de tentatives »).
+      "account.err.limit": "Trop de modifications du compte depuis votre connexion. Réessayez dans {duration}.",
+      "account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
+      "account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
       "account.err.busy": "Les inscriptions sont momentanément fermées. Réessayez plus tard.",
       "account.err.reseau": "Connexion perdue. Vérifiez votre réseau et réessayez.",
       "account.err.coffre": "Vos données chiffrées ne s'ouvrent pas sur cet appareil. Reconnectez-vous.",

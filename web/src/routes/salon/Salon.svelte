@@ -5,6 +5,7 @@
   // Monté seulement avec __SALONS__, donc avec __COMPTES__ (vite.config.ts, salonsActifs).
   import { onMount, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import { formatDuration } from "../../i18n/format";
   import { navigate } from "../../app/router.svelte";
   import { lireFragment, reprendreFragment, lienDeLOnglet } from "../../salon/liens";
@@ -143,6 +144,7 @@
     // ou limite des entrées de l'heure : la durée est dite ; au-delà de la fin du salon, on le dit.
     if (e.code === "limite" && e.retryS && vue.finMs > 0 && Date.now() + e.retryS * 1000 >= vue.finMs) return t("salon.join.err.limite.fin");
     if (e.code === "limite" && e.retryS) return t("salon.join.err.limite.duree", { duree: formatDuration(e.retryS, lang, { coarse: true }) });
+    if (e.code === "debit") return texteDebit(e.retryS);
     return t(`salon.join.err.${e.code}`);
   });
 

@@ -231,22 +231,22 @@ func TestResetChangementDHeure(t *testing.T) {
 		if ok, _ := l.AllowCreate(ip("1.2.3.4"), 1); !ok {
 			t.Fatalf("%s : pas de remise à zéro à minuit à Paris", c.nom)
 		}
-		if got := l.SalonCreateRetry(); got != paris.JusquaMinuit(c.fin) {
-			t.Fatalf("%s : SalonCreateRetry = %v", c.nom, got)
-		}
 	}
 }
 
 func TestRequestRate(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	for i := 0; i < 60; i++ {
+	if RequestsPerMin != 600 || RequestsPer48Min != 6000 {
+		t.Fatal(RequestsPerMin, RequestsPer48Min)
+	}
+	for i := 0; i < RequestsPerMin; i++ {
 		if !l.AllowRequest(ip(fmt.Sprintf("2001:db8::%x", i+1))) {
 			t.Fatalf("requête %d refusée", i+1)
 		}
 	}
 	if l.AllowRequest(ip("2001:db8::ffff")) {
-		t.Fatal("61e requête du /64 acceptée")
+		t.Fatal("601e requête du /64 acceptée")
 	}
 	if !l.AllowRequest(ip("1.2.3.4")) {
 		t.Fatal("autre connexion refusée")
@@ -426,18 +426,21 @@ func TestUploadQuotas(t *testing.T) {
 			t.Fatal("quota consommé par des envois non finalisés")
 		}
 	})
-	t.Run("2 envois en cours par connexion, 6 par /48", func(t *testing.T) {
+	t.Run("5 envois en cours par connexion, 15 par /48", func(t *testing.T) {
+		if PendingPer64 != 5 || PendingPer48 != 15 {
+			t.Fatal(PendingPer64, PendingPer48)
+		}
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		for _, id := range []string{"p1", "p2"} {
-			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
+		for i := range PendingPer64 {
+			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("p", i+1), 1); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if ra, err := l.BeginUpload(ip("1.2.3.4"), "p3", 1); !errors.Is(err, ErrQuota) || ra != time.Minute {
+		if ra, err := l.BeginUpload(ip("1.2.3.4"), "p-de-trop", 1); !errors.Is(err, ErrQuota) || ra != time.Minute {
 			t.Fatal(ra, err)
 		}
 		l.FinishUpload("p1", ip("1.2.3.4"))
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "p3", 1); err != nil {
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "p-de-trop", 1); err != nil {
 			t.Fatal("place libérée par la finalisation", err)
 		}
 		for i := 0; i < PendingPer48; i++ {
@@ -501,8 +504,10 @@ func TestUploadQuotas(t *testing.T) {
 		if ok, _ := l.AllowCreate(ip("5.6.7.8"), 1); ok {
 			t.Fatal("les sondes ne comptent pas dans le quota")
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "e", 1); err != nil {
-			t.Fatal(err)
+		for i := range PendingPer64 - 1 {
+			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("e", i), 1); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if _, err := l.BeginUpload(ip("1.2.3.4"), "f", 1); !errors.Is(err, ErrQuota) {
 			t.Fatal("l'envoi d est toujours en cours", err)
@@ -511,17 +516,17 @@ func TestUploadQuotas(t *testing.T) {
 	t.Run("minuit : envois en cours gardés (places et octets), envois terminés oubliés", func(t *testing.T) {
 		c := &stepClock{t: time.Date(2026, 11, 5, 23, 59, 0, 0, paris.Lieu)}
 		l := New(c.Now)
-		for _, id := range []string{"m1", "m2"} {
-			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
+		for i := range PendingPer64 {
+			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("m", i+1), 1); err != nil {
 				t.Fatal(err)
 			}
 		}
 		c.t = c.t.Add(2 * time.Minute)
-		if ra, err := l.BeginUpload(ip("1.2.3.4"), "m3", 1); !errors.Is(err, ErrQuota) || ra != pendingRetry {
-			t.Fatal("3ᵉ envoi en cours accepté après minuit", ra, err)
+		if ra, err := l.BeginUpload(ip("1.2.3.4"), "m-de-trop", 1); !errors.Is(err, ErrQuota) || ra != pendingRetry {
+			t.Fatal("envoi en cours de trop accepté après minuit", ra, err)
 		}
 		l.FinishUpload("m1", ip("1.2.3.4")) // toujours connu après minuit : sa place est rendue
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "m3", 1); err != nil {
+		if _, err := l.BeginUpload(ip("1.2.3.4"), "m-de-trop", 1); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -893,69 +898,23 @@ func TestFullBucketTwoPerDay(t *testing.T) {
 	}
 }
 
-// Salon (spec §39.3.6) : créations de salons, 5 par jour par connexion et
-// 15 par /48 ; un refus n'est compté nulle part ; remise à zéro à minuit à Paris.
-func TestAllowSalonCreateJour(t *testing.T) {
-	if SalonCreatesPer64 != 5 || SalonCreatesPer48 != 15 {
-		t.Fatal(SalonCreatesPer64, SalonCreatesPer48)
-	}
-	now := time.Date(2026, 11, 4, 23, 0, 0, 0, paris.Lieu)
-	l := newLim(&now)
-	for i := 0; i < 5; i++ {
-		// Deux adresses du même /64 partagent le compteur.
-		if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:1::%x", i+1))) {
-			t.Fatalf("création %d refusée", i+1)
-		}
-	}
-	if l.AllowSalonCreate(ip("2001:db8:5:1::ff")) {
-		t.Fatal("6e création du /64 acceptée")
-	}
-	// /48 découpé en /64 : 15 au plus pour le bloc.
-	for p := 2; p <= 3; p++ {
-		for i := 0; i < 5; i++ {
-			if !l.AllowSalonCreate(ip(fmt.Sprintf("2001:db8:5:%x::1", p))) {
-				t.Fatalf("/64 n° %d, création %d refusée", p, i+1)
-			}
-		}
-	}
-	if l.AllowSalonCreate(ip("2001:db8:5:ff::1")) {
-		t.Fatal("/48 plein mais création acceptée depuis un /64 neuf")
-	}
-	if !l.AllowSalonCreate(ip("2001:db8:6::1")) || !l.AllowSalonCreate(ip("198.51.100.1")) {
-		t.Fatal("autre bloc refusé")
-	}
-	// Une heure plus tard, même jour : toujours refusé ; minuit à Paris : remis à zéro.
-	now = time.Date(2026, 11, 4, 23, 59, 59, 0, paris.Lieu)
-	if l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
-		t.Fatal("quota du jour remis à zéro avant minuit")
-	}
-	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu)
-	if !l.AllowSalonCreate(ip("2001:db8:5:1::1")) {
-		t.Fatal("pas de remise à zéro à minuit à Paris")
-	}
-	// Indépendant des créations de partages (compteurs à part).
-	if ok, _ := l.AllowCreate(ip("2001:db8:5:1::1"), 1); !ok {
-		t.Fatal("créations de partages touchées par les salons")
-	}
-}
-
-// Entrées (rejoindre) : 20 par heure par connexion, 60 par /48, fenêtre horaire fixe UTC.
+// Entrées (rejoindre) : 120 par heure par connexion, 360 par /48, fenêtre horaire fixe UTC.
 func TestAllowJoinHeure(t *testing.T) {
-	if JoinsPer64 != 20 || JoinsPer48 != 60 {
+	if JoinsPer64 != 120 || JoinsPer48 != 360 {
 		t.Fatal(JoinsPer64, JoinsPer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
-	for i := 0; i < 20; i++ {
+	for i := 0; i < JoinsPer64; i++ {
 		if !l.AllowJoin(ip(fmt.Sprintf("2001:db8:9:1::%x", i+1))) {
 			t.Fatalf("entrée %d refusée", i+1)
 		}
 	}
 	if l.AllowJoin(ip("2001:db8:9:1::ff")) {
-		t.Fatal("21e entrée de l'heure acceptée")
+		t.Fatal("121e entrée de l'heure acceptée")
 	}
-	for p := 2; p <= 3; p++ {
-		for i := 0; i < 20; i++ {
+	for p := 2; p <= JoinsPer48/JoinsPer64; p++ {
+		for i := 0; i < JoinsPer64; i++ {
 			if !l.AllowJoin(ip(fmt.Sprintf("2001:db8:9:%x::1", p))) {
 				t.Fatalf("/64 n° %d, entrée %d refusée", p, i+1)
 			}
@@ -985,23 +944,23 @@ func TestAllowJoinHeure(t *testing.T) {
 	}
 }
 
-// Trames montantes : 480 par minute par connexion, 960 par /48 (une famille ou un bureau
+// Trames montantes : 2 400 par minute par connexion, 4 800 par /48 (une famille ou un bureau
 // derrière un même NAT, environ 48 trames par minute et par membre actif).
 func TestAllowFrameMinute(t *testing.T) {
-	if FramesPer64 != 480 || FramesPer48 != 960 {
+	if FramesPer64 != 2400 || FramesPer48 != 4800 {
 		t.Fatal(FramesPer64, FramesPer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
-	for i := 0; i < 480; i++ {
+	for i := 0; i < FramesPer64; i++ {
 		if !l.AllowFrame(ip("2001:db8:b:1::1")) {
 			t.Fatalf("trame %d refusée", i+1)
 		}
 	}
 	if l.AllowFrame(ip("2001:db8:b:1::2")) {
-		t.Fatal("481e trame de la minute acceptée")
+		t.Fatal("2 401e trame de la minute acceptée")
 	}
-	for i := 0; i < 480; i++ {
+	for i := 0; i < FramesPer48-FramesPer64; i++ {
 		if !l.AllowFrame(ip("2001:db8:b:2::1")) {
 			t.Fatalf("second /64, trame %d refusée", i+1)
 		}
@@ -1033,13 +992,13 @@ func TestFrameGuard(t *testing.T) {
 	now := time.Date(2026, 11, 4, 23, 59, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	a, b := l.FrameGuard(ip("2001:db8:b:1::1")), l.FrameGuard(ip("2001:db8:b:1::2"))
-	for i := 0; i < 240; i++ {
+	for i := 0; i < FramesPer64/2; i++ {
 		if !a() || !b() {
 			t.Fatalf("trame %d refusée", 2*i+1)
 		}
 	}
 	if a() || b() || l.AllowFrame(ip("2001:db8:b:1::3")) {
-		t.Fatal("481e trame de la minute acceptée")
+		t.Fatal("2 401e trame de la minute acceptée")
 	}
 	now = now.Add(time.Minute) // minuit passé : nouvelle minute, nouveau jour
 	if !a() {
@@ -1056,18 +1015,18 @@ func TestFrameGuard(t *testing.T) {
 	l.mu.Unlock()
 }
 
-// IPv4 : l'adresse est à la fois la connexion et le bloc ; 480 trames
-// par minute pour tout un NAT, la 481ᵉ refusée.
+// IPv4 : l'adresse est à la fois la connexion et le bloc ; 2 400 trames
+// par minute pour tout un NAT, la 2 401ᵉ refusée.
 func TestAllowFrameIPv4(t *testing.T) {
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
-	for i := 0; i < 480; i++ {
+	for i := 0; i < FramesPer64; i++ {
 		if !l.AllowFrame(ip("198.51.100.7")) {
 			t.Fatalf("trame %d refusée", i+1)
 		}
 	}
 	if l.AllowFrame(ip("198.51.100.7")) {
-		t.Fatal("481e trame de la minute acceptée")
+		t.Fatal("2 401e trame de la minute acceptée")
 	}
 }
 
@@ -1076,69 +1035,26 @@ func TestAllowFrameIPv4(t *testing.T) {
 func TestCompteursSalonEffaces(t *testing.T) {
 	now := time.Date(2026, 11, 4, 23, 58, 10, 0, paris.Lieu)
 	l := newLim(&now)
-	lens := func() (minute, hour, day int) {
+	lens := func() (minute, hour int) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.rotateLocked(now)
-		return len(l.frame64) + len(l.frame48), len(l.join64) + len(l.join48), len(l.salon64) + len(l.salon48)
+		return len(l.frame64) + len(l.frame48), len(l.join64) + len(l.join48)
 	}
 	for _, a := range []string{"2001:db8:1:1::1", "198.51.100.9"} {
 		l.AllowFrame(ip(a))
 		l.AllowJoin(ip(a))
-		l.AllowSalonCreate(ip(a))
 	}
-	if m, h, d := lens(); m != 4 || h != 4 || d != 4 {
-		t.Fatal("compteurs non remplis", m, h, d)
+	if m, h := lens(); m != 4 || h != 4 {
+		t.Fatal("compteurs non remplis", m, h)
 	}
 	now = now.Add(time.Minute) // 23:59:10
-	if m, h, d := lens(); m != 0 || h != 4 || d != 4 {
-		t.Fatal("minute", m, h, d)
+	if m, h := lens(); m != 0 || h != 4 {
+		t.Fatal("minute", m, h)
 	}
 	now = time.Date(2026, 11, 5, 0, 0, 0, 0, paris.Lieu)
-	if m, h, d := lens(); m != 0 || h != 0 || d != 0 {
-		t.Fatal("minuit à Paris", m, h, d)
-	}
-}
-
-// Création refusée par le gestionnaire (service occupé) : le quota du jour est rendu, sans
-// jamais descendre sous zéro ni toucher une autre connexion.
-func TestRefundSalonCreate(t *testing.T) {
-	now := time.Date(2026, 11, 12, 10, 0, 0, 0, paris.Lieu)
-	l := newLim(&now)
-	a := ip("2001:db8:7:1::1")
-	for i := 0; i < SalonCreatesPer64; i++ {
-		if !l.AllowSalonCreate(a) {
-			t.Fatal("création", i+1)
-		}
-	}
-	if l.AllowSalonCreate(a) {
-		t.Fatal("6e création acceptée")
-	}
-	l.RefundSalonCreate(a)
-	if !l.AllowSalonCreate(a) {
-		t.Fatal("quota non rendu")
-	}
-	if l.AllowSalonCreate(a) {
-		t.Fatal("rendu deux fois")
-	}
-	// Rendre sans création comptée : sans effet (aucun compteur négatif, aucune clé gardée).
-	b := ip("198.51.100.77")
-	l.RefundSalonCreate(b)
-	l.mu.Lock()
-	k64, k48 := l.keyLocked(b)
-	_, ok64 := l.salon64[k64]
-	_, ok48 := l.salon48[k48]
-	l.mu.Unlock()
-	if ok64 || ok48 {
-		t.Fatal("compteur créé par un remboursement")
-	}
-	for i := 0; i < SalonCreatesPer64; i++ {
-		if !l.AllowSalonCreate(b) {
-			t.Fatal("autre connexion, création", i+1)
-		}
-	}
-	if l.AllowSalonCreate(b) {
-		t.Fatal("remboursement à vide compté comme crédit")
+	if m, h := lens(); m != 0 || h != 0 {
+		t.Fatal("minuit à Paris", m, h)
 	}
 }
 
@@ -1208,7 +1124,7 @@ func TestBeginPieceSansCreation(t *testing.T) {
 	if n != partages || b != partages*PartageMin+(3*partages+1)/2<<20 { // pièces paires finalisées
 		t.Fatal("créations, octets :", n, b)
 	}
-	// Envois en cours : 2 par connexion, pièces et partages confondus.
+	// Envois en cours : PendingPer64 par connexion, pièces et partages confondus.
 	for i := range PendingPer64 {
 		if _, err := l.BeginPiece(a, fmt.Sprintf("enc%d", i), 0); err != nil {
 			t.Fatal(err)
@@ -1216,7 +1132,7 @@ func TestBeginPieceSansCreation(t *testing.T) {
 	}
 	// Place d'envoi en cours manquante : ErrQuota, jamais le volume du jour (SM-5).
 	if _, err := l.BeginPiece(a, "enc9", 0); !errors.Is(err, ErrQuota) || errors.Is(err, ErrQuotaJour) {
-		t.Fatal("3e envoi en cours :", err)
+		t.Fatal("envoi en cours de trop :", err)
 	}
 	// Octets du jour : refus au-delà de BytesPer64, ErrQuotaJour (429 quota pour une pièce du
 	// salon), délai jusqu'à minuit.
@@ -1376,8 +1292,8 @@ func TestAllowPseudoInvite(t *testing.T) {
 	}
 }
 
-// Webhooks de paiement : leur propre plafond, plus large que les requêtes ordinaires, et
-// séparé (une rafale de webhooks ne prend rien aux requêtes de la même adresse).
+// Webhooks de paiement : leur propre plafond, au moins aussi large que les requêtes ordinaires,
+// et séparé (une rafale de webhooks ne prend rien aux requêtes de la même adresse).
 func TestWebhooks(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -1386,8 +1302,8 @@ func TestWebhooks(t *testing.T) {
 	if !l.AllowRequest(a) {
 		t.Fatal("les webhooks ont pris sur les requêtes")
 	}
-	if WebhooksPerMin <= RequestsPerMin || WebhooksPer48Min < WebhooksPerMin {
-		t.Fatal("plafond des webhooks pas plus large")
+	if WebhooksPerMin < RequestsPerMin || WebhooksPer48Min < WebhooksPerMin {
+		t.Fatal("plafond des webhooks moins large")
 	}
 	now = t0.Add(time.Minute)
 	if !l.AllowWebhook(a) {
@@ -1424,36 +1340,22 @@ func TestDayLeft(t *testing.T) {
 }
 
 // D42-87, D42-101 (5 décembre : D42-100 abandonnée) : aucune limite de salons créés par compte
-// (ni du jour, ni du mois) ; seule la limite anti-abus par connexion reste, remise à zéro à minuit
-// à Paris. Garde-fou contre un retour silencieux.
+// (ni du jour, ni du mois) ; décision du propriétaire du 7 décembre : plus aucune limite de
+// créations de salons par jour et par connexion non plus (preuve anti-robot à chaque création,
+// VivantsParBloc, palier du compte et SHH_SALONS_MAX restent). Garde-fou contre un retour
+// silencieux.
 func TestPlusDeSalonsParCompte(t *testing.T) {
 	ty := reflect.TypeFor[Limiter]()
-	for _, n := range []string{"salonCpt", "mois"} {
+	for _, n := range []string{"salonCpt", "mois", "salon64", "salon48"} {
 		if _, ok := ty.FieldByName(n); ok {
 			t.Errorf("compteur %s encore là", n)
 		}
 	}
-	now := time.Date(2026, 12, 3, 10, 0, 0, 0, paris.Lieu)
-	l := newLim(&now)
-	a := ip("2001:db8:9:1::1")
-	for i := 0; i < SalonCreatesPer64; i++ {
-		if !l.AllowSalonCreate(a) {
-			t.Fatal("création", i+1)
+	pt := reflect.TypeFor[*Limiter]()
+	for _, n := range []string{"AllowSalonCreate", "RefundSalonCreate", "SalonCreateRetry"} {
+		if _, ok := pt.MethodByName(n); ok {
+			t.Errorf("méthode %s encore là", n)
 		}
-	}
-	if l.AllowSalonCreate(a) {
-		t.Fatal("connexion pleine : création acceptée")
-	}
-	l.RefundSalonCreate(a)
-	if !l.AllowSalonCreate(a) {
-		t.Fatal("création non rendue")
-	}
-	if r := l.SalonCreateRetry(); r != 14*time.Hour {
-		t.Fatal("Retry-After :", r)
-	}
-	now = time.Date(2026, 12, 3, 23, 0, 0, 0, time.UTC) // minuit à Paris
-	if !l.AllowSalonCreate(a) {
-		t.Fatal("pas de remise à zéro à minuit à Paris")
 	}
 }
 

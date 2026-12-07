@@ -44,23 +44,10 @@ const (
 	kdfOps                = 3
 	kdfMem                = 67108864
 	// VivantsParBloc : salons vivants au plus par bloc /48 (par adresse en IPv4), pour que
-	// 14 blocs à 15 créations par jour ne prennent pas les SHH_SALONS_MAX places (spec
-	// §39.3.6, réglable).
+	// quelques blocs ne prennent pas les SHH_SALONS_MAX places (spec §39.3.6, réglable). Avec
+	// la preuve anti-robot de chaque création, c'est la borne des salons sans compte depuis le
+	// retrait du plafond de créations par jour (7 décembre, décision du propriétaire).
 	VivantsParBloc = 5
-	// TramesMaxDefaut : trames non volatiles VIVANTES (rangées, pas encore effacées) au plus par
-	// salon, quelle que soit sa durée (décision du propriétaire du 6 décembre, après la campagne
-	// d'essais ; remplace le plafond par jour de durée du même jour). Depuis le même jour, une
-	// trame effacée (retrait, lecture par tous puis délai, 24 h) rend son emplacement
-	// (Conversation : réutilisé, fin du fichier raccourcie) et quitte l'index (compacterLocked) :
-	// ne restent que les 24 dernières heures au plus (VieMessageMax), et les trames de protocole.
-	// Sans plafond par salon, seul celui du disque arrêtait une conversation, qui pouvait remplir
-	// le disque de tous, puis faire tuer le processus faute de mémoire.
-	// 100 000 × 4 168 o (TailleEmplacement) ≈ 417 Mo de disque au plus par salon, quelle que soit
-	// sa durée (2,92 Go pour 7 jours avec le plafond par jour), et 3,1 Mio d'index (au plus autant
-	// d'entrées effacées gardées pour leur 0x0E, compacterLocked : 6,4 Mio). C'est plus que les
-	// 1 200 trames par heure d'un siège actif pendant 24 h (28 800), sans couvrir le pire cas de
-	// 20 sièges au plafond (576 000 par jour). Réglable (Config.TramesMax).
-	TramesMaxDefaut = 100000
 	// videMax : un salon où personne n'est entré est effacé ce délai après sa création (40
 	// adresses prenaient les SHH_SALONS_MAX places pour 24 h sans jamais y entrer).
 	// « Entré » : un Rejoindre réussi (créateur ou invité) ; le siège 0,
@@ -80,9 +67,6 @@ type Config struct {
 	StorageMax           int64 // SHH_STORAGE_MAX
 	// UsedPartages : octets des partages (blob.Store des partages).
 	UsedPartages func() (int64, error)
-	// TramesMax (facultatif, SHH_SALON_FRAMES_MAX) : trames non volatiles vivantes au plus par
-	// salon (0 : TramesMaxDefaut). Au-delà : 0x0C pour ce salon seulement.
-	TramesMax int
 	// SalonFramesTotal (facultatif, SHH_SALON_FRAMES_TOTAL) : trames non volatiles rangées au
 	// plus EN MÉMOIRE, tous salons confondus (0 : sans plafond, tests seulement ; en production
 	// toujours posé, calé sur GOMEMLIMIT, config.Capacity). Au-delà : 0x0C, quel que soit le
@@ -260,14 +244,6 @@ type vivant struct {
 	entre bool
 }
 
-// tramesMax : Config.TramesMax ou TramesMaxDefaut.
-func (m *Manager) tramesMax() int {
-	if m.cfg.TramesMax > 0 {
-		return m.cfg.TramesMax
-	}
-	return TramesMaxDefaut
-}
-
 // tramesTotalMax : plafond global des trames en mémoire (Config.SalonFramesTotal) ;
 // math.MaxInt32 si non posé (tests : sans plafond global).
 func (m *Manager) tramesTotalMax() int {
@@ -280,14 +256,14 @@ func (m *Manager) tramesTotalMax() int {
 // PartTrames : part de trames en mémoire réservée à chaque salon, pour un plafond global total
 // et max salons au plus (le plafond global était un pot commun, qu'un groupe de salons pouvait
 // vider pour tous les autres). La moitié du plafond global est réservée, à parts égales entre
-// les max salons possibles (jamais plus que le plafond par salon) ; le reste (pot) est commun.
-// max × part + pot = total : le garde-fou de la mémoire ne bouge pas. Exportée pour le
-// contrôle de démarrage (config : une part trop petite refuse le démarrage).
-func PartTrames(total, max, parSalon int) (part, pot int) {
+// les max salons possibles ; le reste (pot) est commun. max × part + pot = total : le
+// garde-fou de la mémoire ne bouge pas. Exportée pour le contrôle de démarrage (config : une
+// part trop petite refuse le démarrage).
+func PartTrames(total, max int) (part, pot int) {
 	if total <= 0 || max <= 0 {
 		return 0, total
 	}
-	part = min(total/2/max, parSalon)
+	part = total / 2 / max
 	return part, total - max*part
 }
 
@@ -296,7 +272,7 @@ func (m *Manager) partTrames() (part, pot int) {
 	if m.cfg.SalonFramesTotal <= 0 {
 		return 0, 0
 	}
-	return PartTrames(m.cfg.SalonFramesTotal, m.cfg.Max, m.tramesMax())
+	return PartTrames(m.cfg.SalonFramesTotal, m.cfg.Max)
 }
 
 // parBlocMax : salons vivants au plus par bloc : VivantsParBloc, et au plus 1/8 de Max (part
@@ -1227,8 +1203,8 @@ func (m *Manager) entretenir(s *salon, now time.Time) (echu bool) {
 		return true
 	}
 	s.effacerEchuesLocked(now.UnixMilli())
-	s.expirerLocked(now.UnixMilli())                  // messages reçus depuis VieMessageMax, lus ou non
-	s.compacterLocked(now.UnixMilli(), m.tramesMax()) // entrées effacées qui ne servent plus
+	s.expirerLocked(now.UnixMilli())                       // messages reçus depuis VieMessageMax, lus ou non
+	s.compacterLocked(now.UnixMilli(), effaceesGardeesMax) // entrées effacées qui ne servent plus
 	// Un siège connecté au moins une fois n'est jamais libéré ici : un absent reste réservé et
 	// attendu par les trames des règles 1 à 3 jusqu'à son retour, son départ, son exclusion ou la
 	// fin du salon. Seul un siège invité qui n'a jamais ouvert de WebSocket dans les

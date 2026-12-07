@@ -6,9 +6,10 @@
   // téléchargement : barre, pourcentage, débit, temps restant ; actions selon l'état et les
   // droits. « Voir seulement » : aucune action de téléchargement ni de copie dans le DOM.
   import { midSplit } from "./midname";
-  import type { Row } from "../flows/downloads.svelte";
+  import type { FailReason, Row } from "../flows/downloads.svelte";
   import { formatBytes, formatDuration, formatRate } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "./debit-texte";
   import FormatIcon from "./FormatIcon.svelte";
   import { typeKey, type Format } from "./formats";
   import Button from "./Button.svelte";
@@ -57,6 +58,7 @@
   // Temps restant : seulement quand le débit de cette session est mesuré (estimate non nul), jamais sur les premiers instants.
   const left = $derived(estimate !== null && row.rate > 0 ? (row.total - row.done) / row.rate : null);
   const FAIL = { network: "dl.fail.network", budget: "dl.fail.budget", egress: "dl.fail.egress", limit: "dl.fail.limit", disk_full: "dl.fail.disk", write: "dl.fail.write", gone: "dl.fail.gone", activation: "dl.fail.activation", corrupt: "dl.fail.corrupt" } as const;
+  const failText = (r: FailReason): string => (r === "rate" ? texteDebit() : t(FAIL[r]));
   let viewBtn: HTMLButtonElement | undefined = $state();
   const lock = $derived(receiveLock(kind, row.state));
   const cl = $derived(kind === "file" ? receivedClean(clean) : null);
@@ -154,7 +156,7 @@
     <p class="note">{t("content.notViewable")}</p>
   {/if}
   {#if row.state === "failed" && row.reason && kind === "file"}
-    <p class="err" role="alert">{t(FAIL[row.reason])}</p>
+    <p class="err" role="alert">{failText(row.reason)}</p>
   {/if}
 </li>
 

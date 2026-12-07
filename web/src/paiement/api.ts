@@ -10,6 +10,7 @@
 //   des prestataires (adresseSure) avant toute redirection.
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
+import { estDebit, noterDebit } from "../debit";
 
 export type Net = { origin: string; fetch: typeof fetch };
 
@@ -54,10 +55,21 @@ const chaines = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) =
 
 async function appel(n: Net, route: string, init: RequestInit): Promise<Response | null> {
   try {
-    return await n.fetch(`${n.origin}/api/payment${route}`, { ...init, credentials: "same-origin", redirect: "error", cache: "no-store" });
+    const r = await n.fetch(`${n.origin}/api/payment${route}`, { ...init, credentials: "same-origin", redirect: "error", cache: "no-store" });
+    if (r.status === 429) await noterSiDebit(r);
+    return r;
   } catch {
     return null;
   }
+}
+
+/** Refus 429 « rate » (limite générale des requêtes, 7 décembre) noté (debit.ts) ; le corps reste lisible. Rend vrai pour lui. */
+async function noterSiDebit(r: Response): Promise<boolean> {
+  const o = await json(r.clone());
+  if (!estDebit(r.status, o?.error)) return false;
+  const ra = Number(r.headers.get("Retry-After"));
+  noterDebit(Number.isSafeInteger(o?.retry_after_s) ? (o?.retry_after_s as number) : Number.isFinite(ra) && ra > 0 ? ra : undefined);
+  return true;
 }
 
 async function json(r: Response): Promise<Obj | null> {
@@ -86,7 +98,8 @@ export async function lireOffre(n: Net = netParDefaut()): Promise<OffreServeur |
 /** Un achat = une période (un mois ou un an, de date à date) ; rien n'est reconduit (D42-44). */
 export type Demande = { offre: OffrePayante; jours: 30 | 365; moyen: Moyen; renonciation: boolean };
 /** « compte » : session du compte absente ou échue (401 ; D42-65, une commande exige un compte). */
-export type ErreurCommande = "refus" | "conflit" | "limite" | "occupe" | "maintenance" | "prestataire" | "reseau" | "compte";
+/** « limite » : commandes de l'heure de la connexion ; « debit » : limite générale des requêtes (429 « rate », 7 décembre). */
+export type ErreurCommande = "refus" | "conflit" | "limite" | "debit" | "occupe" | "maintenance" | "prestataire" | "reseau" | "compte";
 /** Preuve anti-robot ALTCHA (GET /api/captcha résolu), exigée par la commande. */
 export type Preuve = { altcha: string; hp: string; shown_at: string };
 
@@ -128,7 +141,7 @@ export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuv
     case 409:
       return { erreur: "conflit" };
     case 429:
-      return { erreur: "limite" };
+      return { erreur: (await json(r))?.error === "rate" ? "debit" : "limite" };
     case 503: {
       // Redémarrage annoncé (D42-32) : aucune nouvelle commande d'ici la fin de la maintenance.
       const o = await json(r);
@@ -296,7 +309,8 @@ export type Defi = { challenge: Record<string, unknown>; shownAt: string; receiv
 /**
  * Lit un défi pour `commander` (la page Offres est une page
  * d'information, elle ne doit pas tirer le moteur de chiffrement par transfer/). Même origine
- * seulement (credentials: "same-origin"), sans redirection. « limite » : 429 ; null : autre échec (réseau, réponse mal formée).
+ * seulement (credentials: "same-origin"), sans redirection. « limite » : 429 (limite générale des requêtes de la
+ * connexion, notée dans debit.ts) ; null : autre échec (réseau, réponse mal formée).
  */
 export async function lireDefi(n: Net = netParDefaut()): Promise<Defi | "limite" | null> {
   let r: Response;
@@ -305,7 +319,10 @@ export async function lireDefi(n: Net = netParDefaut()): Promise<Defi | "limite"
   } catch {
     return null;
   }
-  if (r.status === 429) return "limite";
+  if (r.status === 429) {
+    await noterSiDebit(r);
+    return "limite";
+  }
   if (!r.ok) return null;
   let o: unknown;
   try {

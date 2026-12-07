@@ -53,11 +53,6 @@ const (
 	PieceSansLien = 15 * time.Minute
 	// PieceSansSegment : pièce non finalisée sans segment reçu depuis ce délai, effacée.
 	PieceSansSegment = 15 * time.Minute
-	// PiecesParHeure : pièces non vocales créées au plus par heure et par siège (seau plein au
-	// départ, une de plus toutes les 30 s, neuf pour chaque nouvel occupant). Une pièce n'est
-	// pas une création de partage (limits.BeginPiece) : ce plafond borne seul leur nombre ;
-	// les vocaux n'y comptent pas (aucune limite, décision du propriétaire du 6 décembre).
-	PiecesParHeure = 120
 	// EcritureMax : octets de segments reçus au plus par pièce, réécritures comprises, en
 	// multiples de sa taille : une reprise complète après coupure passe, une réécriture sans
 	// fin (vocal hors de tout quota d'octets) non (ErrTropEcrit).
@@ -208,7 +203,8 @@ func (s *salon) envoiLocked(id string, now time.Time) (*piece, error) {
 }
 
 // CreerPieceID crée la pièce id (share.NewID, tiré par l'appelant pour ses quotas) : palier
-// invalide → ErrBadRequest ; fichier : PiecesParHeure par siège, sinon *Attente ;
+// invalide → ErrBadRequest ; fichier (aucun plafond de nombre par siège depuis le 7 décembre,
+// décision du propriétaire : le budget et les places en cours le bornent) :
 // pieces_bytes + taille ≤ Budget, sinon *PlaceSalon (ErrBudget) ; salon d'un compte : fichiers
 // de tous les salons du compte + taille ≤ BudgetCompte, sinon ErrBudgetCompte ; les deux dans
 // la même requête SQL conditionnelle (atomique : deux créations simultanées dans deux salons du
@@ -228,8 +224,7 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 	taille := share.TotalSize(bucket)
 	p := &piece{id: id, bucket: bucket, vocal: vocal, siege: mb.siege, recus: make([]bool, share.SegmentCount(bucket)),
 		lus: map[[32]byte]int64{}}
-	arrivee, err := m.debuterPiece(s, mb, p)
-	if err != nil {
+	if err := m.debuterPiece(s, mb, p); err != nil {
 		return err
 	}
 	var annuler []func()
@@ -241,7 +236,6 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 		}
 	}()
 	if !vocal {
-		annuler = append(annuler, func() { s.rendre(mb.siege, arrivee) })
 		if err := m.prendreBudget(s.id, taille); err != nil {
 			return err
 		}
@@ -283,37 +277,18 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 	return nil
 }
 
-// debuterPiece : membre vérifié, rang et auteur de p posés, jeton du seau des pièces pris pour
-// un fichier ; rend le rang d'arrivée de l'occupant (rendre).
-func (m *Manager) debuterPiece(s *salon, mb Membre, p *piece) (arrivee uint64, err error) {
+// debuterPiece : membre vérifié, rang et auteur de p posés.
+func (m *Manager) debuterPiece(s *salon, mb Membre, p *piece) error {
 	now := m.cfg.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.membrePieceLocked(mb, now); err != nil {
-		return 0, err
+		return err
 	}
 	x := s.sieges[mb.siege]
 	p.auteur, p.rang, p.activite, p.gen = x.jetonV, s.seq, now, s.gen.Load()
 	p.places = s.maxMembers
-	if !p.vocal && !m.sansLimiteSiege {
-		if ok, d := s.limites[mb.siege].pieces.prendre(now); !ok {
-			// Arrondi à la milliseconde : 1 ÷ (120 / 3 600) n'est pas exact en flottant, et
-			// Retry-After (arrondi au-dessus) dirait 31 s au lieu de 30.
-			return 0, &Attente{Retry: max(time.Millisecond, d.Round(time.Millisecond))}
-		}
-	}
-	return x.arrivee, nil
-}
-
-// rendre : jeton du seau des pièces rendu au siège n, s'il a toujours le même occupant
-// (création d'un fichier refusée plus loin).
-func (s *salon) rendre(n uint8, arrivee uint64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if x := s.sieges[n]; x == nil || x.arrivee != arrivee {
-		return
-	}
-	s.limites[n].pieces.rendre()
+	return nil
 }
 
 // BudgetCompte : budget de fichiers d'un compte d'offre offre (Palier.Offre : 0

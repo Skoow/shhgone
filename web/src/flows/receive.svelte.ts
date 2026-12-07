@@ -80,6 +80,7 @@ export type ReceiveError =
   | "bad_password"
   | "password_required"
   | "limit"
+  | "rate" // limite générale des requêtes de la connexion (429 « rate », 7 décembre)
   | "network"
   | "server"
   | "maintenance"
@@ -385,7 +386,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       else if (e instanceof NotFoundError || isCode(e, "lien_invalide") || isCode(e, "origine_invalide")) end("invalid");
       else if (e instanceof LimitError) {
         s.retryAfterS = e.retryAfterS;
-        s.error = "limit";
+        s.error = e.debit ? "rate" : "limit";
         s.state = "error";
       } else if (e instanceof ServerError) {
         s.error = e.maintenance ? "maintenance" : "server";
@@ -601,7 +602,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
         } else if (e instanceof LimitError) {
           s.retryAfterS = e.retryAfterS;
           limitedUntil = d.now() + e.retryAfterS * 1000;
-          s.error = "limit";
+          s.error = e.debit ? "rate" : "limit";
           s.state = back;
         } else if (isCode(e, "mot_de_passe_requis")) {
           // Aucun essai consommé (refus local, avant toute requête).

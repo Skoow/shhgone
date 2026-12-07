@@ -6,6 +6,7 @@
 // Module interne : l'interface publique est src/index.ts, sans ce module.
 import { b64u, checkOrigin, unb64u, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
+import { estDebit, noterDebit } from "../debit";
 import { fetchUploader, xhrUploader, type Uploader } from "./upload";
 import { OPENS_SEEN_MAX, TTL_MAX_HOURS } from "../limits";
 
@@ -105,7 +106,9 @@ async function httpError(r: Response): Promise<HttpError> {
   const e = httpErrorOf(r.status, v);
   // 429 ou 503 sans retry_after_s dans le corps (mandataire devant le serveur) : l'en-tête.
   const h = e.retryAfterS === undefined ? retryAfterHeader(r.headers) : undefined;
-  return h === undefined ? e : new HttpError(e.status, e.code, e.attemptsLeft, h);
+  const x = h === undefined ? e : new HttpError(e.status, e.code, e.attemptsLeft, h);
+  if (estDebit(x.status, x.code)) noterDebit(x.retryAfterS);
+  return x;
 }
 
 /**

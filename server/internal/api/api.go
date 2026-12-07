@@ -523,8 +523,15 @@ func (s *server) guard(next http.Handler) http.Handler {
 		}
 		if !allowed {
 			s.usage.RefusDebit()
-			// Fenêtre fixe alignée sur la minute (limits.AllowRequest).
-			writeLimit(w, time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
+			// Fenêtre fixe alignée sur la minute (limits.AllowRequest). Code propre « rate »
+			// (décision du propriétaire du 7 décembre) : le site dit « Trop de requêtes depuis
+			// votre connexion », pas une limite d'offre ni une tentative ; les webhooks gardent
+			// « limit » (prestataire, aucun écran).
+			e := "rate"
+			if webhook {
+				e = "limit"
+			}
+			writeRetry(w, http.StatusTooManyRequests, e, time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
 			return
 		}
 		r.Header.Del("X-Shh-Client-IP") // plus aucune lecture en aval
@@ -644,7 +651,7 @@ func jsonType(r *http.Request) bool {
 }
 
 // validSegmentToken : requête de segment (PUT avec jeton d'envoi, GET avec jeton de
-// téléchargement) ou surveillance (GET /api/shares/watch, hors des 60 requêtes par minute,
+// téléchargement) ou surveillance (GET /api/shares/watch, hors de la limite des requêtes par minute,
 // spec §41.8) dont le jeton est signé et non expiré ; salon actif : segment de pièce (PUT avec
 // jeton d'envoi de pièce, GET avec un X-Shh-Membre valable). Ces requêtes ont leur propre
 // limite (SegmentsPerMin) ; l'état du partage ou de la pièce est revérifié ensuite.

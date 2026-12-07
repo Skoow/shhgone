@@ -18,7 +18,7 @@ func hDe(s string) [16]byte {
 	return h
 }
 
-// Comptes créés : 3 par jour par connexion, 10 par /48 ; compté seulement par NoterCompte (un
+// Comptes créés : 10 par jour par connexion, 30 par /48 ; compté seulement par NoterCompte (un
 // refus de création ne coûte rien) ; le nombre du jour se lit (difficulté de la preuve).
 func TestComptesCrees(t *testing.T) {
 	now := t0
@@ -30,8 +30,8 @@ func TestComptesCrees(t *testing.T) {
 		}
 		l.NoterCompte(a)
 	}
-	if l.PeutCreerCompte(ip("2001:db8:1:1::2")) || l.ComptesCreesDuJour(a) != 3 {
-		t.Fatal("4e compte du jour pour la même connexion accepté")
+	if l.PeutCreerCompte(ip("2001:db8:1:1::2")) || l.ComptesCreesDuJour(a) != InscriptionsPer64 {
+		t.Fatal("11e compte du jour pour la même connexion accepté")
 	}
 	n := InscriptionsPer64
 	for i := 2; n < InscriptionsPer48; i++ {
@@ -43,7 +43,7 @@ func TestComptesCrees(t *testing.T) {
 		n++
 	}
 	if l.PeutCreerCompte(ip("2001:db8:1:ff::1")) {
-		t.Fatal("11e compte du /48 accepté")
+		t.Fatal("31e compte du /48 accepté")
 	}
 	if !l.PeutCreerCompte(ip("2001:db8:2::1")) || l.ComptesCreesDuJour(ip("2001:db8:2::1")) != 0 {
 		t.Fatal("autre /48 refusé")
@@ -52,8 +52,8 @@ func TestComptesCrees(t *testing.T) {
 	if !l.PeutCreerCompte(a) || l.ComptesCreesDuJour(a) != 0 {
 		t.Fatal("quota de comptes non remis à zéro à minuit")
 	}
-	if InscriptionsPer64 != 3 || InscriptionsPer48 != 10 {
-		t.Fatal("bornes : 3 par connexion, 10 par /48")
+	if InscriptionsPer64 != 10 || InscriptionsPer48 != 30 {
+		t.Fatal("bornes : 10 par connexion, 30 par /48")
 	}
 }
 
@@ -165,6 +165,25 @@ func TestAllowRecup(t *testing.T) {
 	}
 }
 
+// Demandes d'identifiants du relais des appels : 60 par heure et par membre (décision du
+// propriétaire du 7 décembre), puis refus ; un autre membre n'est pas touché ; oubliées à
+// l'heure suivante.
+func TestAllowAppel(t *testing.T) {
+	if AppelsParHeure != 60 {
+		t.Fatal("borne : 60 demandes par heure", AppelsParHeure)
+	}
+	now := t0
+	l := newLim(&now)
+	allowN(t, "appel", AppelsParHeure, func() bool { return l.AllowAppel([]byte("membre-a")) })
+	if !l.AllowAppel([]byte("membre-b")) {
+		t.Fatal("autre membre refusé")
+	}
+	now = t0.Add(time.Hour)
+	if !l.AllowAppel([]byte("membre-a")) {
+		t.Fatal("demandes non oubliées à l'heure suivante")
+	}
+}
+
 func TestAllowEcritureCoffre(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -175,7 +194,7 @@ func TestAllowEcritureCoffre(t *testing.T) {
 		}
 	}
 	if l.AllowEcritureCoffre(h) {
-		t.Fatal("61e écriture de l'heure acceptée")
+		t.Fatal("601e écriture de l'heure acceptée")
 	}
 	if !l.AllowEcritureCoffre(hDe("compte-b")) {
 		t.Fatal("autre compte refusé")
@@ -184,8 +203,8 @@ func TestAllowEcritureCoffre(t *testing.T) {
 	if !l.AllowEcritureCoffre(h) {
 		t.Fatal("écritures non oubliées à l'heure suivante")
 	}
-	if EcrituresCoffreParHeure != 60 {
-		t.Fatal("borne : 60 écritures par heure (les deux coffres ensemble)")
+	if EcrituresCoffreParHeure != 600 {
+		t.Fatal("borne : 600 écritures par heure (les deux coffres ensemble)")
 	}
 }
 

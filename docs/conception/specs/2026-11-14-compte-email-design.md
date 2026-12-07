@@ -364,7 +364,7 @@ Erreurs exactes :
 - pseudo : messages de §39.4 (« 2 à 24 caractères », « Une seule écriture à la fois »…).
 - case : « Cochez cette case pour continuer. »
 - code : « Code incorrect. Il reste {n} essais. » ; « Code expiré. Demandez-en un nouveau. »
-- `limit` : « Trop de tentatives. Réessayez dans {durée}. » ; `busy` : « Les inscriptions sont momentanément fermées. Réessayez plus tard. »
+- `limit` : « Trop de tentatives. Réessayez dans {durée}. » *(7 décembre : remplacé par un texte qui dit ce qui bloque, conception du compte par passkey §7.2 ; `rate` : « Trop de requêtes depuis votre connexion. Réessayez dans {durée}. »)* ; `busy` : « Les inscriptions sont momentanément fermées. Réessayez plus tard. »
 - réseau : « Connexion perdue. Vérifiez votre réseau et réessayez. »
 
 ### 12.2 Connexion (`/account/sign-in`)

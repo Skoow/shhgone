@@ -17,6 +17,7 @@
   import { browserWatchDeps, startWatch } from "../flows/watch";
   import { formatBytes, formatDayTime, formatDuration } from "../i18n/format";
   import { getLang, t, type Key } from "../i18n/i18n.svelte";
+  import { texteDebit } from "../ui/debit-texte";
   import { setProgressTitle } from "../app/title";
   import type { ItemSink } from "../flows/downloads.svelte";
   import type { Categorie, Opened } from "../index";
@@ -38,7 +39,7 @@
   import ViewerPanel, { type ViewItem } from "../viewers/ViewerPanel.svelte";
   import { ZIP_BLOB_MAX, ZIP_BLOB_MAX_SMALL, createZip, zipName } from "../zip/store-zip";
 
-  type ContentEnd = Exclude<DestroyOutcome, "network" | "limit" | "reported">;
+  type ContentEnd = Exclude<DestroyOutcome, "network" | "limit" | "rate" | "reported">;
   type Props = {
     opened: Opened;
     /** Compte à rebours à zéro (porté par la capsule d'Open). */
@@ -352,8 +353,8 @@
     destroyError = "";
     let dissolving: Promise<void> = Promise.resolve();
     const out = await destroyFromContent(o, report, { onDestroyed: () => (dissolving = dissolve()) });
-    if (out === "network" || out === "limit") {
-      const msg = t(out === "limit" ? "content.destroy.limit" : "content.destroy.net");
+    if (out === "network" || out === "limit" || out === "rate") {
+      const msg = out === "rate" ? texteDebit() : t(out === "limit" ? "content.destroy.limit" : "content.destroy.net");
       if (report === null) destroyError = msg;
       return msg;
     }

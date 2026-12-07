@@ -57,7 +57,7 @@ func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 }
 
 // EcrireCoffre : écrit blob si le gen du serveur est ifGen (sinon ErrConflit, avec le gen du
-// serveur) ; blob doit porter gen = ifGen + 1. 60 écritures par heure pour les deux coffres
+// serveur) ; blob doit porter gen = ifGen + 1. 600 écritures par heure pour les deux coffres
 // ensemble (une écriture refusée pour conflit compte : elle a été tentée).
 func (s *Service) EcrireCoffre(c Courante, sorte Coffre, ifGen uint64, blob []byte) (uint64, error) {
 	if ifGen >= 1<<62 || !coffreValide(sorte, blob, ifGen+1) {

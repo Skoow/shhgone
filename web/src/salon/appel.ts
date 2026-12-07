@@ -143,9 +143,15 @@ export class AttenteAppel extends Error {
   }
 }
 
-/** Trop de demandes d'appel en peu de temps (20 par heure) : réessayer dans `secondes` (APPELS-12). */
+/**
+ * Trop de demandes d'appel en peu de temps (60 par heure) : réessayer dans `secondes` (APPELS-12).
+ * `debit` : refus de la limite générale des requêtes de la connexion (429 « rate », 7 décembre).
+ */
 export class TropDAppels extends Error {
-  constructor(readonly secondes: number) {
+  constructor(
+    readonly secondes: number,
+    readonly debit = false,
+  ) {
     super("limit");
   }
 }
@@ -158,10 +164,11 @@ export type Participant = { siege: number; video: boolean; muet: boolean; flux: 
  * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ;
  * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
  * pendant l'attente (`rappel` dit quand) ; « finit » : l'appel gratuit en cours se termine dans
- * quelques secondes (APPELS-3) ; « limite » : trop de demandes (`rappelLimite`) ; « seul » :
+ * quelques secondes (APPELS-3) ; « limite » : trop de demandes (`rappelLimite`) ; « debit » : trop
+ * de requêtes depuis la connexion (`rappelLimite`) ; « seul » :
  * raccroché après une minute seul (n° 29).
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "limite" | "seul";
+export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "limite" | "debit" | "seul";
 /** Départ récent d'un participant, montré quelques secondes (APPELS-10) : `gratuit` si son appel gratuit est fini. */
 export type Depart = { siege: number; gratuit: boolean };
 /**
@@ -435,7 +442,7 @@ export class Appel {
       this.erreur = e.finit ? "finit" : "attente";
       this.rappel = this.#d.maintenant() + e.secondes * 1000;
     } else if (e instanceof TropDAppels) {
-      this.erreur = "limite";
+      this.erreur = e.debit ? "debit" : "limite";
       this.rappelLimite = this.#d.maintenant() + e.secondes * 1000;
     } else this.erreur = "relais";
   }

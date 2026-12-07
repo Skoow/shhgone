@@ -262,15 +262,15 @@ check "via Caddy : PUT de 6 Mio → 413" \
 	test "$(c -X PUT --data-binary "@$cli/trop.bin" -D "$cli/h-413" -o "$cli/b-413" -w '%{http_code}' "$A/api/shares/segments/0")" = 413
 check "413 de Caddy : ni Server, ni Via, corps vide" bash -c "! grep -qiE '^(server|via):' '$cli/h-413' && test ! -s '$cli/b-413'"
 
-# Limite de débit (60 requêtes par minute et par adresse) : 130 requêtes d'un même client qui
-# change X-Shh-Client-IP à chaque fois. Si l'en-tête du client passait, aucune ne serait refusée.
-limited=0
-for i in $(seq 1 130); do
-	s=$(curl -sS --noproxy '*' --max-time 20 --cacert "$ca" --interface "$client2" --resolve "$name:$p_https:127.0.0.1" \
-		-H "X-Shh-Client-IP: 203.0.113.$i" -o /dev/null -w '%{http_code}' "$A/api/shares/meta")
-	[ "$s" = 429 ] && limited=$((limited + 1))
-done
-check "limite de débit : 130 requêtes avec 130 X-Shh-Client-IP différents → des 429 ($limited reçus)" test "$limited" -ge 1
+# Limite de débit (600 requêtes par minute et par adresse depuis le 7 décembre, fenêtre fixe) :
+# 1 300 requêtes d'un même client, 20 à la fois, qui change X-Shh-Client-IP à chaque fois ; sur
+# deux fenêtres au plus, l'une en reçoit plus de 600. Si l'en-tête du client passait, aucune ne
+# serait refusée.
+seq 1 1300 | xargs -P 20 -I{} curl -sS --noproxy '*' --max-time 20 --cacert "$ca" --interface "$client2" \
+	--resolve "$name:$p_https:127.0.0.1" -H "X-Shh-Client-IP: 2001:db8::{}" -o /dev/null -w '%{http_code}\n' \
+	"$A/api/shares/meta" >"$cli/codes-debit" || true
+limited=$(grep -c '^429$' "$cli/codes-debit" || true)
+check "limite de débit : 1 300 requêtes avec 1 300 X-Shh-Client-IP différents → des 429 ($limited reçus)" test "$limited" -ge 1
 
 # --- 4. En-têtes de réponse et octets ---------------------------------------------------------
 asset=$(cd "$static" && find assets -name '*.js' | sort | head -n 1)

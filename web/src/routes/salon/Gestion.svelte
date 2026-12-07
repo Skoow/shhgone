@@ -4,6 +4,7 @@
   // destruction (le créateur seul, D42-62) ; pour tous : « Quitter » ; pour un participant
   // (jamais le créateur) : « Signaler ce salon » (feuille de signalement, puis départ, spec §39.5).
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import { href } from "../../app/router.svelte";
   import { heureDeFin } from "../../salon/heure";
   import * as S from "../../salon/salon.svelte";
@@ -71,7 +72,9 @@
   }
   function erreur(code: string | null): string {
     if (code === null) return "";
-    if (code === "occupied" || code === "limit" || code === "offre_requise" || code === "palier") return t(`salon.gestion.err.${code}`);
+    if (code === "occupied" || code === "offre_requise" || code === "palier") return t(`salon.gestion.err.${code}`);
+    // Limite générale des requêtes de la connexion (429 « rate », 7 décembre ; attente : debit.ts).
+    if (code === "rate") return texteDebit();
     return t("salon.gestion.err.generique");
   }
 </script>

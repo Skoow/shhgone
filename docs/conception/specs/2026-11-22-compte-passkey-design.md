@@ -333,16 +333,19 @@ Avant : une adresse confirmée non jetable. Maintenant : une preuve de travail e
 | Quoi | Limite |
 |---|---|
 | `signup/begin` | ALTCHA ; difficulté qui **double** après chaque compte créé par la même connexion dans l'heure (comme une création de partage, spec §22 D4) ; 20 par heure par connexion, 60 par /48 (audit du 5 décembre 2026) |
-| Comptes créés (`signup/finish`) | 3 par jour par connexion, 10 par /48 (inchangé) ; **plafond global de 500 par jour** (coupe-circuit contre une ferme d'adresses, 503 `busy`, réglable `SHH_COMPTES_JOUR`) ; `SHH_COMPTES_MAX` inchangé |
+| Comptes créés (`signup/finish`) | **10 par jour par connexion, 30 par /48** (3 et 10 avant le 7 décembre, décision du propriétaire : au moins 10 fois l'usage d'un humain) ; **plafond global de 500 par jour** (coupe-circuit contre une ferme d'adresses, 503 `busy`, réglable `SHH_COMPTES_JOUR`) ; `SHH_COMPTES_MAX` inchangé |
 | `signin/begin` | 60 par minute par connexion (sans preuve : la connexion doit rester un clic) ; défis vivants bornés (§6.2) |
 | `signin/finish` | ALTCHA (§21) ; 20 échecs par heure par connexion, 60 par /48 |
 | `recup` | ALTCHA (§21) ; clé inconnue : la difficulté de la connexion **double** pour l'heure qui suit ; 10 essais par heure par connexion, 30 par /48 (128 bits : la limite protège la machine, pas la clé) |
 | `username/check`, `username/available` | inchangés (30 par heure, 90 par /48) |
 | Passkeys | 10 par compte ; `passkeys/begin` 10 par heure par compte |
+| Écritures des coffres (`PUT /api/account/vault/*`) | **600 par heure par compte**, les deux coffres ensemble (60 avant le 7 décembre) |
+| Toutes les routes du compte | limite générale de la connexion : **600 requêtes par minute**, 6 000 par /48 (60 et 600 avant le 7 décembre) ; refus 429 `{"error":"rate"}` avec `Retry-After` |
+| **Textes des refus** (7 décembre : chaque refus dit ce qui bloque et quand ça repart, plus de « Trop de tentatives ») | `rate` : « Trop de requêtes depuis votre connexion. Réessayez dans {durée}. » ; `limit` à l'inscription : « Trop de comptes créés depuis cette connexion aujourd'hui. … Réessayez dans {durée}. » ; à la connexion : « Trop d'essais de connexion depuis votre connexion. Réessayez dans {durée}. » ; avec la clé de récupération : « Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {durée}. » ; dans les paramètres : « Trop de modifications du compte depuis votre connexion. Réessayez dans {durée}. » (`web/src/routes/compte/erreurs.ts`) |
 
 ### 7.3 Prise de pseudos en masse
 
-Bornée par les quotas (3 comptes par jour et par connexion, 500 par jour en tout) et la preuve de travail croissante. Pas de délai avant le premier salon (contraire à la demande de simplicité). Pas de « libération de pseudo » par le fondateur en V1 (Q5 bis) : un pseudo ne prouve rien (R7 de la conception du compte), le préjudice est faible.
+Bornée par les quotas (10 comptes par jour et par connexion depuis le 7 décembre, 3 avant ; 500 par jour en tout) et la preuve de travail croissante. Pas de délai avant le premier salon (contraire à la demande de simplicité). Pas de « libération de pseudo » par le fondateur en V1 (Q5 bis) : un pseudo ne prouve rien (R7 de la conception du compte), le préjudice est faible.
 
 ### 7.4 Bannissement sans adresse
 
@@ -485,7 +488,7 @@ Ordre : P1 → S1 → S2 → W1 → W2 → T1 → D1, chaque lot avec ses tests 
 2. **Q2 — Format de la clé** : 27 caractères (128 bits, base32 de Crockford avec contrôle) ou 12 mots. **Recommandé : 27 caractères** (aucune liste de mots ni dépendance, identique dans toutes les langues).
 3. **Q3 — Séquestre du profil supprimé**, profil chiffré par `K_compte` : le serveur ne peut plus lire pseudo, photo, réglages ; l'exception aux règles du projet du 14 novembre est retirée. **Recommandé : oui.**
 4. **Q4 — Double authentification TOTP retirée** (la passkey vérifiée est déjà à deux facteurs). **Recommandé : oui.**
-5. **Q5 — Bannissement par compte seulement**, freins : palier neuf de 7 jours, preuve de travail croissante, 3 comptes par jour et par connexion, 500 par jour en tout. **Recommandé : accepter, et observer** ; allonger le palier neuf (14 jours) seulement si des abus apparaissent. Q5 bis : pas de « libérer un pseudo » au tableau de bord en V1 (recommandé).
+5. **Q5 — Bannissement par compte seulement**, freins : palier neuf de 7 jours, preuve de travail croissante, 3 comptes par jour et par connexion (10 depuis le 7 décembre), 500 par jour en tout. **Recommandé : accepter, et observer** ; allonger le palier neuf (14 jours) seulement si des abus apparaissent. Q5 bis : pas de « libérer un pseudo » au tableau de bord en V1 (recommandé).
 6. **Q6 — Nom de la passkey dans le gestionnaire** (`user.name`) : le pseudo (lisible, plusieurs comptes distincts, mais connu d'Apple ou Google) ou « Compte Shhgone » fixe. **Recommandé : le pseudo.**
 7. **Q7 — Domaine définitif (RP ID)** avant l'ouverture, avec R24 (Shhgone ou Shhdrop). **Recommandé : trancher maintenant** ; ensuite il ne change plus.
 8. **Q8 — Démo** : passkey simulée. **Recommandé : oui** (aucune passkey de démo laissée dans le gestionnaire des visiteurs).

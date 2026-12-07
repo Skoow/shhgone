@@ -31,14 +31,15 @@ export async function finish(opened: Opened): Promise<void> {
   }
 }
 
-export type DestroyOutcome = "destroyed" | "reported" | "gone" | "network" | "limit";
+export type DestroyOutcome = "destroyed" | "reported" | "gone" | "network" | "limit" | "rate";
 
 /**
  * Détruire (report = null) ou Signaler (report = catégorie) depuis l'écran de contenu.
  * - succès → wipe(), révocation, onDestroyed(), « destroyed » ;
  * - signalement compté sans effacer (moins de la moitié des ouvertures) → « reported » ;
  * - NotFoundError (déjà expiré ou détruit) → même fin, « gone » ;
- * - 429 (LimitError) → rien n'est effacé, « limit » : « Trop de demandes… » (ruling 7) ;
+ * - 429 (LimitError) → rien n'est effacé, « limit » : « Trop de demandes… » (ruling 7) ; « rate »
+ *   pour la limite générale des requêtes de la connexion (7 décembre) ;
  * - toute autre erreur (réseau) → rien n'est effacé, « network » : Réessayer reste possible.
  */
 export async function destroyFromContent(
@@ -53,7 +54,7 @@ export async function destroyFromContent(
     } else await opened.destroy();
     outcome = "destroyed";
   } catch (e) {
-    if (e instanceof LimitError) return "limit";
+    if (e instanceof LimitError) return e.debit ? "rate" : "limit";
     if (!(e instanceof NotFoundError)) return "network";
     outcome = "gone";
   }

@@ -15,6 +15,7 @@
   // montrée (APPELS-20) ; appel complet à 6 (n° 28).
   import { tick } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
   import { announce } from "../../ui/announce";
   import { href } from "../../app/router.svelte";
   import { retenirActivite } from "../../app/activite";
@@ -290,6 +291,9 @@
 {:else if erreur === "limite"}
   <!-- Trop de demandes : la durée dite par le serveur (APPELS-12). -->
   <p class="appel-err" role="alert">{t("salon.appel.err.limite", { duree: horloge(Math.max(1, temps.limite)) })}</p>
+{:else if erreur === "debit"}
+  <!-- Limite générale des requêtes de la connexion (429 « rate », 7 décembre). -->
+  <p class="appel-err" role="alert">{texteDebit(Math.max(1, temps.limite))}</p>
 {:else if erreur && erreur !== "attente"}
   <p class="appel-err" role="alert">{t(`salon.appel.err.${erreur}`, { n: APPEL_MAX })}</p>
 {/if}

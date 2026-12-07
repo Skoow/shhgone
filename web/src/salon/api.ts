@@ -10,6 +10,7 @@
 //   Error("reseau") ; réponse 2xx mal formée : Error("reponse_invalide").
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
+import { estDebit, noterDebit } from "../debit";
 import { PLACES_MAX } from "./creation";
 
 export type Net = { origin: string; fetch: typeof fetch };
@@ -70,6 +71,7 @@ export async function lireReponse(r: Response): Promise<Obj> {
     const ra = Number(r.headers.get("Retry-After"));
     const retry = Number.isSafeInteger(e.retry_after_s) ? (e.retry_after_s as number) : Number.isFinite(ra) && ra > 0 ? ra : undefined;
     const reste = Number.isSafeInteger(e.reste) && (e.reste as number) >= 0 ? (e.reste as number) : undefined;
+    if (estDebit(r.status, code)) noterDebit(retry);
     throw new SalonError(r.status, code, left, retry, reste);
   }
   if (typeof o !== "object" || o === null || Array.isArray(o)) throw invalide();
@@ -122,7 +124,7 @@ export async function meta(n: Net, kAcces: Uint8Array): Promise<Meta> {
 export const META_ATTENTE_MAX_S = 60;
 
 /**
- * `meta` à l'ouverture d'une invitation : un refus 429 `limit` court (la limite des requêtes par
+ * `meta` à l'ouverture d'une invitation : un refus 429 `rate` court (la limite des requêtes par
  * minute de la connexion, partagée par tous ses onglets et appareils ; `meta` ne compte aucun
  * essai de mot de passe) est attendu une fois, puis la lecture repart. Avant, le lien affichait
  * « Trop d'essais depuis cette connexion » sans rien avoir essayé (e2e salons-rejoints en CI).
@@ -131,7 +133,7 @@ export async function metaPatient(n: Net, kAcces: Uint8Array, attendre: (ms: num
   try {
     return await meta(n, kAcces);
   } catch (e) {
-    if (!(e instanceof SalonError) || e.code !== "limit" || e.retryS === undefined || e.retryS > META_ATTENTE_MAX_S) throw e;
+    if (!(e instanceof SalonError) || (e.code !== "rate" && e.code !== "limit") || e.retryS === undefined || e.retryS > META_ATTENTE_MAX_S) throw e;
     await attendre(Math.max(1, e.retryS) * 1000);
     return meta(n, kAcces);
   }

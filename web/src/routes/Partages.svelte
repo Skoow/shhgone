@@ -61,6 +61,7 @@
   import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { texteDebit } from "../ui/debit-texte";
   import { SALON_PATH, confierFragment } from "../salon/liens";
   import { confirmation } from "../salon/confirmation.svelte";
   import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
@@ -179,12 +180,14 @@
   /** Surveillance en échec (PG-8) : UNE ligne pour la liste affichée, pas une par carte. */
   const erreurListe = $derived.by(() => {
     const es = liste.map((p) => mesPartages.erreurs[p.id]).filter((e) => e !== undefined);
-    const e = es.includes("reseau") ? "reseau" : es.includes("limite") ? "limite" : es.includes("serveur") ? "serveur" : null;
+    const e = es.includes("reseau") ? "reseau" : es.includes("debit") ? "debit" : es.includes("limite") ? "limite" : es.includes("serveur") ? "serveur" : null;
+    if (e === "debit") return `${t("shares.err.debit")} ${texteDebit()}`;
     return e ? t(`shares.err.${e}`) : "";
   });
   /** « Supprimer » en échec sur cette carte (PG-8) : jamais confondu avec un état non relu. */
   const echecTexte = (p: Partage) => {
     const e = mesPartages.echecs[p.id];
+    if (e === "debit") return `${t("shares.destroy.err.debit")} ${texteDebit()}`;
     return e ? t(`shares.destroy.err.${e}`) : "";
   };
   /** Ligne de fin d'un envoi terminé : sa cause (PG-6, PG-13, PG-19). */

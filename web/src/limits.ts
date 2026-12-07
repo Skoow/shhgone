@@ -50,7 +50,7 @@ export const GO_PAR_JOUR_RESEAU = 12;
  *  gratuits par jour et par connexion. Ni les partages payants ni les pièces jointes des salons. */
 export const PARTAGE_MIN = 10 * 1048576;
 /** Envois en préparation (non finalisés) à la fois par connexion (spec §29.5 ; limits.PendingPer64). */
-export const PENDING_MAX = 2;
+export const PENDING_MAX = 5;
 
 /**
  * Formules payantes (spec §38.8.1, prix proposés de §38.8.2, sans TVA : franchise en base, D42-53 ; en euros) : présentées par une

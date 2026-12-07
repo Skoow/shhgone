@@ -6,6 +6,7 @@
 import { formatDuration } from "../../i18n/format";
 import { getLang, t } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
+import { texteDebit } from "../../ui/debit-texte";
 
 export type Champ = "pseudo" | "cle" | "photo" | "nom";
 export type Erreur = { champ?: Champ; texte: string };
@@ -25,12 +26,19 @@ const CHAMP_CODE: Record<string, [Champ, Parameters<typeof t>[0]]> = {
   cle_autre_compte: ["cle", "account.err.cleAutre"],
 };
 
+const LIMITE = {
+  inscription: "account.err.limit.inscription",
+  connexion: "account.err.limit.connexion",
+  cle: "account.err.limit.cle",
+  parametres: "account.err.limit",
+} as const satisfies Record<Moment, Parameters<typeof t>[0]>;
+
 const ILLISIBLE = new Set(["coffre_illisible", "coffre_recule", "coffre_version", "enveloppe_invalide"]);
 
 /** Code d'une erreur (serveur ou appareil), ou "" si ce n'en est pas une connue. */
 export function codeDe(e: unknown): string {
   if (e instanceof Error && typeof (e as { code?: unknown }).code === "string") return (e as unknown as { code: string }).code;
-  if (e instanceof Error && e.name === "LimitError") return "limit";
+  if (e instanceof Error && e.name === "LimitError") return (e as { debit?: unknown }).debit === true ? "rate" : "limit";
   return e instanceof Error ? e.message : "";
 }
 
@@ -64,11 +72,16 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "not_found":
     case "aucune_etape":
       return { texte: t("account.err.etape") };
+    // Limite générale des requêtes de la connexion (429 « rate », 7 décembre) : jamais « Trop de tentatives ».
+    case "rate":
+      return { texte: texteDebit(x.retryAfterS) };
     case "limit":
     case "limite":
       // Inscription : la limite porte sur les comptes créés depuis la connexion (essais du 28
       // novembre : « Trop de tentatives » ne disait ni quoi, ni que tout un réseau compte ensemble).
-      return { texte: t(moment === "inscription" ? "account.err.limit.inscription" : "account.err.limit", { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
+      // Connexion et clé de récupération : les essais ; paramètres : les modifications du compte
+      // (7 décembre : chaque refus dit ce qui bloque, plus de « Trop de tentatives »).
+      return { texte: t(LIMITE[moment], { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
     case "busy":
       return { texte: t(moment === "inscription" ? "account.err.busy" : "account.err.busyAutre") };
     case "reseau":

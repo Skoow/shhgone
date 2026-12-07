@@ -13,6 +13,7 @@
 // réseau : Error("reseau") ; réponse 2xx mal formée : Error("reponse_invalide").
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
+import { estDebit, noterDebit } from "../debit";
 import { sansSortiePrf } from "./webauthn";
 
 export type Net = { origin: string; fetch: typeof fetch };
@@ -76,9 +77,11 @@ async function erreur(r: Response): Promise<CompteError> {
   signalerMaintenance(r.status, j);
   const int = (x: unknown) => (Number.isSafeInteger(x) ? (x as number) : undefined);
   const ra = r.headers.get("Retry-After")?.trim() ?? "";
+  const retryAfterS = int(j.retry_after_s) ?? (/^\d{1,9}$/.test(ra) ? Number(ra) : undefined);
+  if (estDebit(r.status, j.error)) noterDebit(retryAfterS);
   return new CompteError(r.status, typeof j.error === "string" ? j.error : `http_${r.status}`, {
     gen: int(j.gen),
-    retryAfterS: int(j.retry_after_s) ?? (/^\d{1,9}$/.test(ra) ? Number(ra) : undefined),
+    retryAfterS,
     palier:
       j.error === "palier" && int(j.salons) !== undefined && int(j.places) !== undefined && int(j.heures) !== undefined
         ? { salons: j.salons as number, places: j.places as number, heures: j.heures as number }

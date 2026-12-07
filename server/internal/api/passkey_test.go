@@ -13,6 +13,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 // Inscription et connexion par passkey, récupération par la clé (conception du compte
@@ -204,15 +205,19 @@ func TestPseudoReserveAEtape(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": e1, "p_canon": "zoe", "pseudo": "zoe"})}), 404, "")
 }
 
-// Limites §7.2 : 3 comptes par jour et par connexion (inscription/debut refusé ensuite) ; plafond
+// Limites §7.2 : 10 comptes par jour et par connexion (limits.InscriptionsPer64 ; inscription/debut
+// refusé ensuite) ; plafond
 // global SHH_COMPTES_JOUR (busy) ; connexion/debut 60 par minute ; connexion/fin 20 échecs par
 // heure par connexion ; inscription/debut 20 par heure.
 func TestLimitesPasskeyHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	const ip = "203.0.113.86:1"
-	for i, p := range []string{"aaa", "bbb", "ccc"} {
+	noms := []string{"aaa", "bbb", "ccc", "eee", "fff", "ggg", "hhh", "zzz", "ppp", "ttt"}
+	if len(noms) != limits.InscriptionsPer64 {
+		t.Fatal("InscriptionsPer64", limits.InscriptionsPer64)
+	}
+	for _, p := range noms {
 		e.inscrire(t, ip, p)
-		_ = i
 	}
 	alt, shown := e.captchaFor(t, ip)
 	w := e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip,
