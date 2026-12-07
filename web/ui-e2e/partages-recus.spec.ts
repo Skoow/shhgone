@@ -51,11 +51,16 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<str
   return cle;
 }
 async function connecter(page: Page, origin: string, cle: string): Promise<void> {
-  await page.goto(origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
   const repli = page.locator("[data-repli]");
   const ouvert = page.locator("[data-connecte]");
-  await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 30_000 });
+  // Le test fait environ 70 requêtes en moins d'une minute depuis la même adresse : selon l'instant
+  // de départ, la limite de 60 requêtes par minute (fenêtre fixe, limits.RequestsPerMin) peut
+  // refuser la connexion (« Trop de tentatives »). On réessaie après la fenêtre, comme une personne.
+  await expect(async () => {
+    await page.goto(origin + "/account/sign-in");
+    await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
+    await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 15_000 });
+  }).toPass({ timeout: 120_000, intervals: [5_000] });
   if (await repli.isVisible()) {
     await champ(page, "Clé de récupération").fill(cle);
     await bouton(page, "Ouvrir").click();
@@ -63,7 +68,11 @@ async function connecter(page: Page, origin: string, cle: string): Promise<void>
   await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
 async function recus(page: Page, origin: string): Promise<void> {
-  await page.goto(origin + "/shares");
+  // Juste après une connexion, la page peut encore changer d'adresse d'elle-même : un goto lancé à
+  // ce moment est interrompu (ERR_ABORTED) ; on le relance.
+  await expect(async () => {
+    await page.goto(origin + "/shares");
+  }).toPass({ timeout: 30_000 });
   await page.locator("[data-vue=recu]").click();
   await expect(page.locator("[data-vue=recu]")).toHaveAttribute("aria-selected", "true");
 }
