@@ -186,7 +186,10 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await p.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
     await expect(p.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
     await expect.poll(() => bases(p)).not.toContain("shhdrop-partages");
-    await p.goto(shh.origin + "/shares");
+    // Après « Se déconnecter », la page change encore d'adresse d'elle-même : goto relancé si interrompu.
+    await expect(async () => {
+      await p.goto(shh.origin + "/shares");
+    }).toPass({ timeout: 30_000 });
     await expect(p.locator("[data-shares-session]")).toBeVisible();
     await expect(p.locator("[data-vues]")).toHaveCount(0);
     await expect(cartes(p)).toHaveCount(0);
