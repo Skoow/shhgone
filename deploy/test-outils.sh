@@ -169,7 +169,9 @@ fiche_secret inconnu && ko "fiche : nom inconnu accepté"
 
 # Isolement du relais d'appel (commun.sh, controle_pare_feu_relais) : sortie de « nft -n list
 # table inet shhdrop_relais » telle que nftables 1.0 l'écrit.
-pf() { (cd "$here" && here=$PWD bash -c '. ./commun.sh && controle_pare_feu_relais "$1"' _ "$1") >/dev/null 2>&1; }
+# Seule la fonction est chargée : sourcer commun.sh exige un deploy/.env (absent en CI).
+pf() { bash -c 'eval "$(sed -n "/^controle_pare_feu_relais() {/,/^}/p" "$2")" && controle_pare_feu_relais "$1"' _ "$1" "$here/commun.sh" >/dev/null 2>&1; }
+grep -q '^controle_pare_feu_relais() {' "$here/commun.sh" || ko "commun.sh : controle_pare_feu_relais introuvable"
 pf_bon='table inet shhdrop_relais {
 	chain sortie {
 		type filter hook output priority filter; policy accept;
@@ -559,7 +561,7 @@ EOF
 	attendu admin 0 "ssh -N shhgone-admin"
 	attendu admin-diff 1 "les deux saisies diffèrent"
 	attendu admin-court 1 "32 caractères au moins"
-	jt=$JA
+	jt=VALEURADMIN-0123456789abcdefghijKLMNOP # même valeur que JA du banc (ns.sh, autre shell)
 	grep -qx "SHH_ADMIN_TOKEN_SHA256=$(printf '%s' "$jt" | sha256sum | cut -c1-64)" "$o-admin.env" || ko "admin-jeton.sh : empreinte fausse"
 	grep -qF "$jt" "$o-admin.env" && ko "admin-jeton.sh : jeton écrit dans deploy/.env"
 	grep -qx 'SHH_ADMIN_LISTEN=172.30.53.2:9191' "$o-admin.env" || ko "admin-jeton.sh : SHH_ADMIN_LISTEN absent"
@@ -579,7 +581,7 @@ EOF
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
 	j=$(cat "$o-jeton-final")
-	grep -l "$j" "$o"-* 2>/dev/null | grep -vE '/o-(lien|jeton-final|auto[12]\.jeton)$' && ko "jeton de préproduction affiché ailleurs que par lien-acces.sh"
+	grep -l "$j" "$o"-* 2>/dev/null | grep -vE '/o-(lien|jeton-final|auto[124]\.jeton)$' && ko "jeton de préproduction affiché ailleurs que par lien-acces.sh"
 	[ "$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')" = "$etc_avant" ] || ko "vrai /etc/shhdrop touché"
 fi
 

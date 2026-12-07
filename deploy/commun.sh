@@ -312,8 +312,9 @@ pare_feu_relais() {
 	neuf=$(sed "s#/opt/shhdrop/#$(cd "$here/.." && pwd)/#g" "$here/systemd/$u") || die "deploy/systemd/$u illisible"
 	f=$r/etc/systemd/system/$u
 	if [ "$(cat "$f" 2>/dev/null)" != "$neuf" ]; then
-		mkdir -p "${f%/*}" && printf '%s\n' "$neuf" >"$f.neuf" && chmod 0644 "$f.neuf" && mv -f "$f.neuf" "$f" ||
+		if ! { mkdir -p "${f%/*}" && printf '%s\n' "$neuf" >"$f.neuf" && chmod 0644 "$f.neuf" && mv -f "$f.neuf" "$f"; }; then
 			die "$f : écriture impossible"
+		fi
 		"$sc" daemon-reload || die "systemctl daemon-reload"
 	fi
 	"$sc" enable "$u" >/dev/null 2>&1 || die "appels : $u ne s'active pas"

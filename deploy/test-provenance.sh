@@ -521,7 +521,8 @@ grep -qiE -- '--(no|skip|sans)-?(verif|image|sign)|SHH_(SKIP|SANS)_|IMAGE_NON_SI
 #     le seul job qui en a le droit, signée, image.json signé et publié.
 rel=$repo/.github/workflows/release.yml
 [ "$(grep -c 'packages: write' "$rel")" = 1 ] || ko "release.yml : packages: write ailleurs que dans publier-image"
-grep -q 'run: deploy/construire-image.sh "$RUNNER_TEMP/image"' "$rel" || ko "release.yml : image non construite par construire-image.sh"
+# Numéro de l'étiquette transmis (SHH_VERSION, version lisible du 6 décembre), même script.
+grep -qE '^ +SHH_VERSION=\$\{BASH_REMATCH\[1\]\} deploy/construire-image.sh "\$RUNNER_TEMP/image"$' "$rel" || ko "release.yml : image non construite par construire-image.sh"
 grep -q '"$RUNNER_TEMP/cosign" sign --yes "$PROVENANCE_IMAGE@$EMPREINTE"' "$rel" || ko "release.yml : image non signée"
 grep -q 'sign-blob --yes --bundle image.json.sigstore.json image.json' "$rel" || ko "release.yml : image.json non signé"
 grep -q 'verifier_signature_image "$RUNNER_TEMP/cosign" "$NUMERO" "$EMPREINTE"' "$rel" || ko "release.yml : signature de l'image non revérifiée"
