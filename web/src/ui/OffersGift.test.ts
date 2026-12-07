@@ -10,6 +10,7 @@ import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { setLang } from "../i18n/i18n.svelte";
 import { garder, lireEtatGarde, lirePasses, nouvelId } from "../paiement/pass";
 import { offresDe } from "../account/offres";
+import { dateParis } from "../jour-paris";
 import OffersGift from "./OffersGift.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -210,7 +211,7 @@ describe("accès offert", () => {
   // (OffersReturn) : la carte « Votre compte » (offresDe, lecture locale seulement) connaît la date
   // de fin tout de suite, au lieu de « date de fin inconnue sur cet appareil » jusqu'au lendemain.
   it("S26 : état lu gardé sur l'appareil ; la carte du compte connaît la date de fin sans autre requête", async () => {
-    const auj = new Date().toISOString().slice(0, 10);
+    const auj = dateParis(); // jour de Paris, comme le composant (pas le jour UTC)
     const s = serveur({ etat: "payee", offre: "pro", fin: DEMAIN_AN, droits: ["partage_pro"], offert: true });
     ouvrir("#" + P, { net: s.net });
     flushSync();
