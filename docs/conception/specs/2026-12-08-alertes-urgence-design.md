@@ -1,0 +1,307 @@
+# Alertes qui disent quoi faire : e-mails d'urgence, commande d'urgence, pièges
+
+Date : 8 décembre 2026. Validé dans son principe par le propriétaire le même jour (« oui fais ça c'est très bien »).
+Touche : `deploy/courriel.sh`, `deploy/alerte.sh`, `deploy/integrite.sh`, `deploy/ssh-connexion.sh`, nouveaux `deploy/urgence.sh` et `deploy/pieges.sh`, `deploy/installer-surveillance.sh`, `deploy/README.md`.
+
+## 1. Pourquoi
+
+Les e-mails d'alerte disent qu'il y a un problème, mais pas assez clairement ce qui se passe ni quoi faire.
+Le propriétaire veut, pour chaque problème :
+
+- la vraie raison, lisible d'un coup d'œil ;
+- une explication courte ;
+- une commande prête à copier-coller ;
+- et, derrière cette commande, un script déjà écrit qui trouve d'où vient le problème et agit vite et bien.
+
+Il veut aussi garder un coup d'avance sur un attaquant qui lirait le dépôt public.
+
+## 2. Ce qui est décidé (propriétaire, 8 décembre)
+
+1. **Modèle des e-mails de problème**, dans cet ordre :
+   - bandeau « Problème urgent » (ou son niveau) ;
+   - encadré avec la vraie raison, une phrase ;
+   - explication, en dessous ;
+   - encadré « À faire » avec la ou les commandes à copier-coller.
+
+   Chaque e-mail qui signale un problème contient au moins une commande.
+2. **Une commande d'urgence par cas** : `sudo <dépôt>/deploy/urgence.sh <cas>` (sur ton serveur : `/opt/shhdrop`). Elle diagnostique, agit quand c'est sans risque, puis dit la suite.
+3. **Intégrité** :
+   - une commande remet vite en place une version saine quand c'est possible ;
+   - sinon, elle met le site à l'abri et analyse quels accès (mots de passe, clés) changer.
+4. **Disque** : alerte URGENT à 90 % au plus (déjà le cas dans le code ; voir §10).
+5. **Bilan du lundi** :
+   - « Tout est OK » quand tout va bien ;
+   - ce qui est à traiter est affiché dans les premières lignes.
+6. **Code public, réglages secrets** :
+   - les scripts restent dans le dépôt, donc vérifiés, signés et sauvegardés ;
+   - ce qui donne l'avantage (pièges, phrase de reconnaissance) n'existe que sur le serveur, hors de GitHub.
+7. **Pièges** : faux fichiers tentants. Un accès déclenche un URGENT tout de suite.
+8. **Phrase de reconnaissance** dans chaque vraie alerte.
+9. **Coupe-circuit** depuis le téléphone, par l'appli SSH :
+   - `urgence.sh couper` met le site hors ligne ;
+   - `urgence.sh remettre` le relance.
+
+   Pas de bouton dans le tableau de bord : il ne s'ouvre que par un tunnel SSH, il n'éviterait donc pas SSH.
+10. **Sonde externe GitHub** (`sonde.yml`) : laissée éteinte (décision du propriétaire).
+
+    **Limite acceptée** : machine éteinte ou coupée du réseau, aucun e-mail « site hors ligne » ne part, puisque c'est elle qui l'envoie. Seule l'absence du bilan du lundi le révèle.
+
+## 3. Buts, non-buts, anti-buts
+
+- **Buts** :
+  - lire un e-mail et savoir en dix secondes ce qui se passe et quoi taper ;
+  - une seule commande à retenir, qui guide ensuite ;
+  - réagir correctement à une compromission sans connaissance d'expert.
+- **Non-buts** :
+  - réparation automatique sans le propriétaire : rien ne s'applique seul depuis un e-mail ou un minuteur, sauf ce que `alerte.sh` faisait déjà ;
+  - enquête judiciaire complète.
+- **Anti-buts**, ce qui serait un échec même si ça marche :
+  - une commande d'urgence qui efface des traces, redémarre la machine ou accepte des différences d'intégrité sans le dire ;
+  - une adresse IP ou un secret écrit sur disque ou envoyé par e-mail ;
+  - une commande dans un e-mail que le propriétaire ne pourrait pas distinguer d'un faux ;
+  - une commande qui ne marche que sur le serveur de développement.
+
+## 4. Approches envisagées
+
+| Approche | Pour | Contre | Choix |
+|---|---|---|---|
+| A. Commandes détaillées dans chaque e-mail (plusieurs lignes de shell) | rien à installer | longues, faciles à imiter par un faux e-mail, aucune vérification avant d'agir | non |
+| B. **Une commande courte par cas, qui lance un script du dépôt** (`urgence.sh <cas>`) | courte, toujours de la même forme, donc un faux se repère ; le script vérifie avant d'agir ; testable | un script de plus à maintenir | **oui** |
+| C. Scripts d'urgence gardés hors de GitHub | l'attaquant ne les lit pas | non vérifiés par les verrous, perdus si la machine est réinitialisée, modifiables par un intrus ; la réaction (couper, changer les clés) n'est de toute façon pas un secret | non (propriétaire, 8 déc.) |
+
+## 5. Modèle des e-mails (`courriel.sh`)
+
+Le texte brut garde son rôle : la partie HTML en est tirée. On ajoute deux formes de lignes au texte, que `_courriel_html` reconnaît :
+
+- `Raison : <phrase>` en première ligne → encadré « raison » sous le bandeau.
+- `À faire :` suivi de lignes `  $ <commande>` → encadré « À faire » :
+  - fond neutre, police à chasse fixe ;
+  - une commande par ligne, sélectionnable d'un coup ;
+  - pas de lien, comme aujourd'hui.
+
+Le reste du texte devient l'explication, entre les deux encadrés.
+
+Ce qui change aussi :
+
+- **Phrase de reconnaissance** : `SHH_ALERTE_PHRASE`, dans `deploy/.env` seulement.
+  - Si elle est posée, chaque e-mail (texte et HTML) commence par « Phrase : <phrase> » dans un petit encadré.
+  - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine par `integrite.sh refaire "phrase de reconnaissance"`, liste affichée.
+  - Elle n'est jamais dans le dépôt. Les bancs utilisent une phrase de test.
+  - **Limite** : quelqu'un qui a lu un vrai e-mail (ta boîte, ou le serveur) la connaît. Elle protège des faux e-mails ordinaires, pas d'un attaquant déjà dans ta messagerie.
+- **Objets clairs**, plus de nom technique. Exemples :
+  - « Shhgone URGENT : le serveur a redémarré » ;
+  - « …disque presque plein (91 %) » ;
+  - « …sauvegarde en échec » ;
+  - « …salon signalé (contenu grave) ».
+
+  Table complète au §6.
+- **Langue** : un seul registre, le tutoiement. Il est à confirmer par le propriétaire au moment de la relecture du plan ; par défaut, tutoiement, comme ses messages.
+
+Règle anti-faux, écrite dans le README et dans l'e-mail sous l'encadré :
+
+> Une vraie alerte ne te demande que des commandes de la forme `sudo <dossier du dépôt>/deploy/urgence.sh <mot>` (chemin réel du dépôt sur la machine, calculé par `alerte.sh`, jamais `/opt/shhdrop` en dur) (ou `deploy.sh`, `integrite.sh` déjà connues), et porte ta phrase. Sinon, c'est un faux : ne colle rien.
+
+## 6. Table des cas
+
+Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspond à un cas de `urgence.sh`.
+
+| Clé d'alerte | Objet | Raison (encadré) | Cas |
+|---|---|---|---|
+| serveur | URGENT : site hors ligne | Le serveur ne répond plus à son contrôle de santé | `hors-ligne` |
+| volume | URGENT : site hors ligne (volume verrouillé) | Le volume chiffré n'est pas déverrouillé | `volume` |
+| redemarre | URGENT : le serveur a redémarré | Démarrage à <heure> | `redemarre` |
+| integrite, integrite-differences | URGENT intégrité : N différence(s) | Des fichiers du système ont changé | `integrite` |
+| integrite-muette | URGENT : contrôle d'intégrité arrêté | Pas de contrôle depuis plus de 36 h | `integrite` |
+| piege | URGENT : un piège a été ouvert | <piège> ouvert à <heure> | `integrite` |
+| pieges-muets | URGENT : surveillance des pièges arrêtée | Le service des pièges ne tourne plus | `integrite` |
+| salon-signale-grave | URGENT : salon signalé (contenu grave) | Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure | `signalements` |
+| salon-signale | Signalement : salon signalé | Un salon attend ta décision | `signalements` |
+| signalements | URGENT : vague de signalements | 5 signalements ou plus dans l'heure | `signalements` |
+| conteneur | URGENT : un service redémarre en boucle | N conteneur(s) en mauvaise santé | `hors-ligne` |
+| disque-*, disque-*-inodes | URGENT : disque presque plein (P %) | Disque <nom> à P % | `disque` |
+| smart | URGENT : disque en panne annoncée | smartctl -H en échec | `materiel` |
+| memoire | URGENT : mémoire presque pleine | P % disponible seulement | `materiel` |
+| maj-securite, redemarrage (demandé par une mise à jour), horloge, unites, charge | (bilan seulement) | — | `systeme` (mises à jour, horloge, unités en échec, charge ; le redémarrage renvoie à README §5) |
+| *-bientot, domaine-illisible | (bilan seulement) | — | le cas de la clé sans « -bientot » (`disque`, `certificat`, `domaine`) |
+| certificat, certificat-inconnu | URGENT : certificat HTTPS | fin dans N jours / certificat inconnu émis | `certificat` |
+| domaine, dns | URGENT : nom de domaine | expire dans N jours / ne pointe plus ici | `domaine` |
+| hebergement | URGENT : location du serveur | fin dans N jours | `domaine` |
+| sauvegarde | URGENT : sauvegarde en échec | Aucune sauvegarde réussie depuis plus de 26 h | `sauvegarde` |
+| ssh (connexion) | Connexion SSH : … | (pas de problème) | ligne « Pas toi ? » → `ssh-inconnue` |
+| restauration | Rappel : essayer une restauration | Rappel mensuel | `restauration` (renvoie à `restaurer.sh`, README §12.5) |
+| retabli | Site de nouveau en ligne | — | aucune |
+
+## 7. `deploy/urgence.sh <cas>`
+
+### Règles communes
+
+- **Lancement** : root seulement ; lit `deploy/.env` par `lire_env` comme `alerte.sh` (pas `commun.sh`, réservé aux installations).
+- **Le script se vérifie lui-même, sans se bloquer** : la copie du dépôt est-elle exactement le commit installé (`.release.commit`, sans fichier suivi modifié) ? Si non, gros avertissement : « ce script a pu être modifié ; traite la machine comme compromise et suis le README §6 depuis ton poste », puis il continue en lecture seule (aucune action proposée). Raison : c'est justement en cas de compromission qu'il doit encore parler (décision du constructeur).
+- **Cas inconnu** : refusé, avec la liste des cas.
+- **Toujours dans cet ordre** :
+  1. diagnostic en lecture seule ;
+  2. résumé en français : ce qui est vu, la cause probable, ce que le script propose ;
+  3. action seulement après « oui » tapé par le propriétaire.
+- **Jamais** :
+  - de redémarrage de la machine ;
+  - d'effacement de traces ;
+  - d'`integrite.sh refaire` sans confirmation et sans afficher la liste acceptée ;
+  - d'adresse IP écrite sur disque : `ss`, `last` et les journaux de sshd ne sont pas lus ; les autres sorties (processus, crontabs, services) peuvent en contenir une (shell inversé) : elles sont **affichées telles quelles à l'écran** (jamais sur disque), et **masquées** (`[IP masquée]`, IPv4 et IPv6) dans le rapport (règle du projet, sans exception) ;
+  - de secret affiché.
+- **Rapport** dans `/root/urgence/<date>-<cas>.txt` (0600) : ce qui a été vu et fait, sans IP ni secret. Il sert de trace pour le registre des violations.
+- **Sortie** : code 0 si réglé, 1 si une action du propriétaire hors serveur reste à faire, 2 si compromission présumée.
+
+### Cas
+
+- **`hors-ligne`**
+  - Diagnostic : état des conteneurs (`docker ps -a`), volume monté, disque, dernière mise en ligne (`entretien.json`), `deploy.sh health`, `deploy.sh diagnose`.
+  - Version en service arrêtée mais saine (image = image vérifiée inscrite dans `.release`) : propose de la relancer (`dc <version> up -d shhdrop caddy`), puis vérifie la santé.
+  - Image différente de celle inscrite : passe au cas `integrite`.
+  - Sinon, dit quoi regarder.
+- **`volume`**
+  - Montre l'heure du démarrage et rappelle de vérifier la raison (maintenance de l'hébergeur ?).
+  - Lance le contrôle rapide d'intégrité (`integrite.sh verifier`).
+  - Propre : propose `deverrouiller.sh` (saisie masquée existante).
+  - Différences : passe au cas `integrite` sans déverrouiller.
+- **`redemarre`** : comme `volume` ; en plus, liste les connexions SSH depuis le registre (sans IP).
+- **`integrite`**, le cœur ; voir §8.
+- **`couper`** et **`remettre`**
+  - `couper` arrête Caddy : le site est hors ligne et les utilisateurs sont protégés d'un code modifié. Il gèle aussi les créations (`deploy.sh admin freeze`) et écrit un drapeau `couper-volontaire` lu par `alerte.sh` : le contrôle de santé passe par `docker exec` et ne voit pas l'arrêt de Caddy, mais les contrôles du certificat (`certificat`, `certificat-bientot`) le verraient ; le drapeau les fait taire, et le bilan dit « site coupé volontairement depuis <date> ».
+  - `remettre` refuse tant qu'une compromission présumée est notée (rapport `integrite` en code 2), sauf `--force` après une réinstallation.
+- **`disque`**
+  - Montre la place par grand dossier : images Docker, journald, sauvegardes locales, données.
+  - Propose sans risque : `docker image prune` (en gardant les images de `.release` et `.release.prev`) et `journalctl --vacuum-time`.
+  - Rappelle `SHH_STORAGE_MAX`.
+  - Ne touche jamais aux données des utilisateurs.
+- **`sauvegarde`**
+  - `systemctl status` et les dernières lignes du journal de `shhdrop-sauvegarde`, filtrées : pas d'IP.
+  - Propose de relancer la sauvegarde, puis dit si elle a réussi.
+- **`certificat`**
+  - Vérifie que le DNS pointe ici, que le port 80 répond et la date du certificat servi.
+  - Propose de redémarrer Caddy.
+  - Rappelle la procédure README « Hébergeur et certificat ».
+- **`domaine`** : affiche les échéances et ce qu'il faut faire chez le registraire ou l'hébergeur. Rien n'est faisable sur le serveur.
+- **`materiel`** : mémoire et état SMART ; dit de demander à l'hébergeur, et de sauvegarder d'abord.
+- **`signalements`** : `deploy.sh admin signales`, puis la commande de destruction (`deploy.sh admin destroy -`) et les délais légaux (24 h, 1 h).
+- **`systeme`** : paquets de sécurité en attente (propose `apt-get upgrade` non interactif, comme le bouton du tableau de bord), horloge (`timedatectl`, relance de la synchronisation), unités en échec (`systemctl --failed`), charge ; redémarrage demandé : renvoie à la procédure README §5 (jamais lancé par le script).
+- **`restauration`** : rappelle la procédure de `restaurer.sh` (README §12.5), à faire sur une autre machine.
+- **`ssh-inconnue`**
+  - Liste les clés de `authorized_keys`, avec empreinte et nom, et les connexions de la semaine.
+  - Propose de retirer une clé inconnue, puis passe au cas `integrite`.
+- **`phrase`** : pose ou remplace `SHH_ALERTE_PHRASE`, en saisie masquée, deux fois.
+- **`pieges`** : pose, liste ou vérifie les pièges ; voir §9.
+
+## 8. Cas `integrite` : version saine ou mise à l'abri
+
+1. `integrite.sh verifier` donne la liste des différences.
+2. **Tri**, en lecture seule :
+   - **(a) Image du site seulement.** L'image qui tourne n'est pas l'image signée inscrite, et AIDE comme `dpkg --verify` ne trouvent rien d'autre.
+     - **Classée compromission présumée, comme (c).** Remplacer l'image d'un conteneur demande le socket Docker, donc root ; `deploy.sh` vérifie toujours la signature, une installation ratée du propriétaire ne produit pas ce cas ; AIDE ne protège pas d'un root.
+     - **Différence avec (c)** : après la mise à l'abri (point 3), le script propose en plus de **remettre vite la version signée** (`deploy.sh` avec l'empreinte, la version et le commit de `.release`, ou `deploy.sh rollback`), pour raccourcir la panne du site pendant qu'une machine neuve se prépare. C'est la « commande qui remet vite l'ancienne version » demandée, avec l'avertissement que la machine reste suspecte.
+   - **(b) Mises à jour Debian.**
+     - Tous les fichiers changés appartiennent à des paquets mis à jour à l'heure dite (`/var/log/dpkg.log`).
+     - `dpkg --verify` les déclare conformes aux paquets officiels.
+     - Le script le dit et propose `integrite.sh refaire "mises à jour Debian du <date>"`, après « oui ».
+   - **(c) Tout le reste** (sshd, cron, `authorized_keys`, `/etc`, un piège ouvert…) : **compromission présumée**.
+     - Revenir à l'ancienne version ne suffit pas : un intrus root resterait sur la machine.
+     - Le script le dit en clair.
+3. **Mise à l'abri, cas (c)**, après « oui » :
+   1. `couper` ;
+   2. rapport de traces dans `/root/urgence/` : processus, services, crontabs, clés autorisées, fichiers changés et leurs dates, utilisateurs ; **aucune IP** ;
+   3. rien n'est effacé, pas de redémarrage.
+4. **Analyse des accès à changer**, toujours affichée en cas (c) et dans le rapport. C'est un tableau :
+
+   | Accès | Pourquoi | Comment |
+   |---|---|---|
+
+   - Contenu : une ligne par accès, tirée de `secret.sh --liste`, plus les accès hors serveur : clé SSH, compte GitHub, registraire, compte OVH, mot de passe SMTP des alertes, accès aux sauvegardes, jeton du tableau de bord, clé OxaPay, secret TURN, clé du serveur du compte.
+   - Les accès touchés dépendent du tri :
+     - (c) : tous, et la clé du serveur du compte avec la note du README §6 (décision du propriétaire) ;
+     - (a) : tous aussi (root présumé), en commençant par ceux montés dans le conteneur.
+   - Rappel : changer depuis **un autre poste**, puis réinstaller une machine neuve (README §1, §2, §6). Délai CNIL de 72 h si des données personnelles ont pu être lues (README §6.5).
+
+## 9. Pièges (`deploy/pieges.sh`, cas `urgence.sh pieges`)
+
+- **Pose**
+  - `urgence.sh pieges poser` crée 3 à 5 faux fichiers aux noms tentants, tirés au hasard d'une liste, dans des dossiers que visite un intrus : `/root`, `/root/.ssh`, `/etc`, `/opt`, `/var/backups`.
+  - Exemples de noms : `id_ed25519_ancien`, `env.bak`, `sauvegarde-cles.tar`, `.aws/credentials`.
+  - **Jamais dans le dépôt** (`/opt/shhdrop` : copie sale, `deploy.sh` refuserait d'installer).
+  - **Intégrité** : poser les pièges crée des différences AIDE ; la pose se termine donc par `integrite.sh refaire "pièges posés"`, chemins affichés à l'écran seulement (le journal des bases ne garde que la raison).
+  - Le contenu est du faux réaliste, tiré au hasard. Aucun vrai secret.
+  - Fichiers en 0600 root.
+- **Liste** : dans `/etc/shhdrop/pieges` (0600 root), **pas dans `deploy/.env`**, que tous les scripts lisent. Elle n'est jamais dans le dépôt ni dans un e-mail ; l'e-mail dit seulement « piège n°2 ouvert ». `integrite.sh` remplace lui aussi, dans son e-mail et son texte, le chemin d'un piège (ou de la liste) par « piège n°k » (aujourd'hui il enverrait le chemin d'un piège modifié).
+- **Surveillance**
+  - Service `shhdrop-pieges.service` : `inotifywait -m -e open,modify,attrib,move,delete_self --fromfile /etc/shhdrop/pieges`.
+  - `--fromfile`, pour que la liste ne paraisse pas dans `ps`.
+  - Il dépend du paquet Debian `inotify-tools`, signé par Debian, installé par `installer-surveillance.sh`.
+  - À un évènement : URGENT « un piège a été ouvert » **envoyé tout de suite**, sans attendre les 15 min, avec l'heure et le numéro du piège (inotify ne donne pas le programme : il n'est pas annoncé). Puis drapeau pour `alerte.sh`.
+- **Faux positifs**
+  - Le contrôle d'intégrité de la nuit lit tous les fichiers, y compris les pièges et `/etc/shhdrop/pieges`. Pendant qu'il tient son verrou, les ouvertures sont ignorées : `integrite.sh` pose un drapeau que le service lit.
+  - AIDE n'a donc pas besoin d'exclure les pièges, et sa configuration ne les révèle pas.
+  - Toute autre ouverture, même par le propriétaire (`grep -r`), alerte. C'est voulu.
+- **Service arrêté** : `alerte.sh` envoie l'URGENT `pieges-muets`.
+- **Limites, dites dans le README** :
+  - un intrus root et averti peut trouver la liste (fichier, `/proc` du service) ou lire le disque brut sans ouvrir les fichiers ;
+  - les pièges attrapent les intrus pressés et les outils automatiques, pas un expert patient ;
+  - ils ne remplacent pas AIDE ni l'e-mail SSH.
+
+## 10. Seuils et bilan (`alerte.sh`)
+
+- **Disque** : **déjà** URGENT à 90 % (code actuel, `alerte.sh`) et « bientôt » à 75 % ; on garde ces deux seuils (l'aperçu du 8 décembre disait 95 % par erreur). Seul changement : la projection « plein dans N jours » vise 90 % au lieu de 95 %. Cohérent avec le feu du tableau de bord : moins de 10 % libre.
+- **Bilan du lundi**
+  - **Titre** : « Tout est OK » au lieu de « Tout va bien ». Une section sans problème affiche « Tout est OK » à droite de son titre (avant : « ✓ tout bon »).
+  - **Les problèmes en premier** : un bloc « À traiter en premier » juste sous le bandeau liste chaque point rouge puis orange, chacun avec sa commande `urgence.sh`.
+  - **Signalé : conflit avec D42-72**, la règle « chaque information une seule fois », que les bancs vérifient.
+    - Correction proposée : un point placé dans ce bloc n'est plus répété dans sa section.
+    - La section dit seulement « 1 à traiter, voir en haut ».
+    - Le banc anti-doublon reste valable ; « Tout est OK » rejoint « ✓ tout bon » dans ses exceptions.
+
+## 11. Ce qui ne change pas
+
+- Cadence des e-mails décidée le 8 décembre : URGENT au début, puis 1 par jour au plus ; « À prévoir » seulement dans le bilan.
+  - Exception : l'e-mail des pièges part tout de suite.
+- Aucune ressource externe dans les e-mails.
+- Texte échappé.
+- Pas de lien cliquable : les commandes se copient.
+
+## 12. Tests (bloquants, `make lint-deploy`)
+
+- **`test-courriel.sh`** :
+  - encadrés « raison » et « À faire » rendus ;
+  - commandes échappées ;
+  - phrase présente quand elle est posée, absente sinon ;
+  - aucun doublon.
+- **`test-alerte.sh`** :
+  - chaque clé d'alerte a un objet clair, une raison et une commande `urgence.sh` d'un cas qui existe ;
+  - seuil 90 % et projection vers 90 % ;
+  - bloc « À traiter en premier » ;
+  - « Tout est OK » ;
+  - `couper-volontaire` fait taire les alertes du certificat et apparaît dans le bilan ;
+  - le chemin des commandes est le vrai dossier du dépôt (banc lancé hors de `/opt/shhdrop`).
+- **`test-urgence.sh`** (nouveau), avec des commandes simulées (docker, systemctl, integrite.sh) comme les autres bancs :
+  - chaque cas, à blanc ;
+  - aucune action sans « oui » ;
+  - tri (a), (b), (c) de l'intégrité ; (a) propose la remise de la version signée après la mise à l'abri ;
+  - copie du dépôt modifiée : avertissement et lecture seule ;
+  - `remettre` refusé après une compromission présumée ;
+  - le rapport ne contient ni IP ni secret, test avec une IP et un secret piégés dans l'environnement simulé ;
+  - jamais de `reboot`.
+- **`test-pieges.sh`** (nouveau) :
+  - pose dans un dossier temporaire ;
+  - ouverture qui envoie un URGENT ;
+  - ouverture pendant le verrou d'intégrité ignorée ;
+  - liste absente de la sortie et des e-mails, y compris celui d'`integrite.sh` ;
+  - service muet détecté.
+- **ShellCheck** sur les nouveaux scripts.
+
+## 13. Laissé au constructeur
+
+- Les mots exacts des raisons et des explications. Ils doivent tenir en une phrase et une ou deux lignes, au tutoiement.
+- La liste des noms de pièges et le format du faux contenu.
+- La façon de simuler `inotifywait` dans le banc.
+- L'ordre de livraison, en commits verts successifs :
+  1. modèle d'e-mail et objets ;
+  2. seuils et bilan ;
+  3. `urgence.sh` ;
+  4. pièges ;
+  5. README.
