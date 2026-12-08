@@ -104,6 +104,7 @@ case "\$nom \$*" in
 "integrite refaire"*)
 	if [ "\$1" = refaire ] && [ "\$2" = --attendu ]; then cp "\$3" "\$w/attendu-vu"; fi
 	echo "Nouvelle base d'intégrité du serveur." ;;
+"deploy admin unfreeze") [ "\$(mode unfreeze ok)" = echec ] && { echo "unfreeze : refusé"; exit 1; } ;;
 "deploy health") echo '{"ok":true,"reports_alert":false}' ;;
 "deploy admin signales") echo "aucun signalement" ;;
 "secret --liste")
@@ -155,7 +156,7 @@ lancer() {
 	fi
 }
 mode() { printf '%s\n' "$2" >"$work/$1"; }
-modes_defaut() { mode conteneurs arretes; mode image bonne; mode integ propre; mode verify propre; mode compose ok; rm -f "$work/attendu-vu"; }
+modes_defaut() { mode conteneurs arretes; mode image bonne; mode integ propre; mode verify propre; mode compose ok; mode unfreeze ok; rm -f "$work/attendu-vu"; }
 appele() { grep -qF -- "$1" "$work/appels"; }
 dit() { grep -qF -- "$1" "$work/sortie"; }
 dernier_rapport() { { find "$work/rapports" -name "*-$1.txt" 2>/dev/null || true; } | sort | tail -n 1; }
@@ -421,6 +422,16 @@ lancer 'oui\n' remettre
 [ -f "$work/etat/couper-volontaire" ] || ko "remettre_echec : drapeau effacé malgré l'échec"
 [ "$code" = 1 ] || ko "remettre_echec : code $code"
 mode compose ok
+
+# remettre : unfreeze en échec → drapeau gardé, code 1, dit.
+date +%s >"$work/etat/couper-volontaire"
+mode unfreeze echec
+lancer 'oui\n' remettre
+[ -f "$work/etat/couper-volontaire" ] || ko "remettre_unfreeze : drapeau effacé malgré l'échec"
+[ "$code" = 1 ] || ko "remettre_unfreeze : code $code"
+dit "unfreeze en échec" || ko "remettre_unfreeze : échec non dit"
+mode unfreeze ok
+rm -f "$work/etat/couper-volontaire"
 
 # remettre_refuse : compromission notée → code 2 ; --force puis oui → passe.
 mkdir -p "$donnees/urgence"

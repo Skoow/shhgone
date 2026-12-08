@@ -212,6 +212,7 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
       - **seulement** dans ce cas (compromission présumée, (a) ou (c)), jamais par un minuteur ;
       - les connexions ouvertes contiennent aussi les adresses des visiteurs présents à ce moment : données personnelles gardées pour la seule enquête ; le script dit au propriétaire de **copier les traces hors du serveur** (`ssh … sudo tar -C … -cf - . > traces.tar`), puis de les **effacer du serveur** (`urgence.sh traces effacer`), et de les détruire à la fin de l'enquête (au plus tard 6 mois, durée inscrite au registre des traitements) ;
       - une ligne `TRACES` dans le bilan du lundi tant qu'elles restent sur le serveur ;
+      - **volume chiffré fermé** (pas déverrouillé, ou démonté) : les traces ne peuvent pas aller dans `<SHH_DATA_ROOT>/urgence/`. Le script le dit et avertit que l'autre dossier est sur le **disque système, non chiffré**. Après un « oui » de plus, il les met dans `/root/urgence/traces-<date>/` (0700 root) ; sans ce « oui », aucune trace n'est prise et le reste de la mise à l'abri continue. Elles suivent les mêmes règles : copiées hors du serveur, effacées du serveur, détruites au plus tard 6 mois après. La ligne `TRACES` du bilan doit **aussi** détecter ce dossier (`/root/urgence/traces-*`), pas seulement `<SHH_DATA_ROOT>/urgence/` ;
    3. rien n'est effacé, pas de redémarrage.
 4. **Analyse des accès à changer**, toujours affichée en cas (c) et dans le rapport. C'est un tableau :
 

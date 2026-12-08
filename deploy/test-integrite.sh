@@ -257,7 +257,78 @@ EOF2
 	[ "$(wc -l <"$w/etat/journal-base")" = "$jb" ] || ko "refaire_panne ($panne) : journal écrit"
 	grep -q "rien n'est accepté" "$w/panne.out" || ko "refaire_panne ($panne) : message absent ($(tail -n 2 "$w/panne.out"))"
 done
+# Une entrée de moins que ce qu'annonce le résumé d'AIDE (« Added entries: 1 » mais aucune ligne
+# lue pour ce fichier) : refaire refuse sans rien écrire ; verifier le signale.
+printf 'x\n' >"$r/usr/bin/porte2"
+cat >"$w/aide-compte" <<'EOF2'
+#!/usr/bin/env bash
+c=0
+out=$(aide "$@") || c=$?
+printf '%s\n' "$out" | grep -v ': /usr/bin/porte2$'
+exit "$c"
+EOF2
+chmod +x "$w/aide-compte"
+b5=$(etat base)
+cp "$w/etat/systeme.db" "$w/systeme.avant"
+c=0
+SHH_INTEGRITE_AIDE=$w/aide-compte "$depot/deploy/integrite.sh" refaire "compte faux" >"$w/compte.out" 2>&1 || c=$?
+[ "$c" != 0 ] || ko "refaire_compte : code 0"
+[ "$(etat base)" = "$b5" ] || ko "refaire_compte : base changée"
+cmp -s "$w/systeme.avant" "$w/etat/systeme.db" || ko "refaire_compte : systeme.db remplacée"
+grep -q "rien n'est accepté" "$w/compte.out" || ko "refaire_compte : message absent ($(tail -n 2 "$w/compte.out"))"
+: >"$w/courriels"
+SHH_INTEGRITE_AIDE=$w/aide-compte "$depot/deploy/integrite.sh" verifier >"$w/compte-v.out" 2>&1 || true
+grep -qF "rapport d'AIDE illisible" "$w/courriels" || ko "verifier_compte : entrée manquante non signalée ($(grep -a -m3 '^- ' "$w/courriels" || true))"
+[ "$(etat resultat)" = alerte ] || ko "verifier_compte : état $(etat resultat)"
+rm -f "$r/usr/bin/porte2"
 lance panne-fin refaire "fin des pannes"
+
+# 5 quater. Attribut étendu ajouté (capacités : security.capability ; en essai sans root, un
+#    attribut user.*, que seule la règle xattrs voit) sur un fichier de paquet (règles Presence et
+#    Contenu) ou sur un secret du volume (règle Secret) : « changé-droits », jamais officiel, la
+#    base ne le prend pas. Retiré : plus rien.
+xattr() { python3 -c 'import os, sys
+if sys.argv[1] == "pose": os.setxattr(sys.argv[2], "user.shhdrop-essai", b"1")
+else: os.removexattr(sys.argv[2], "user.shhdrop-essai")' "$@"; }
+for f in /usr/bin/ls /etc/ssh/moduli /srv/shhdrop/secrets/shh_salons_cle; do
+	b6=$(etat base)
+	xattr pose "$r$f"
+	lance xattr verifier
+	grep -qF -- "- changé-droits : $f" "$w/xattr.mail" || ko "xattr : attribut étendu sur $f non signalé ($(grep -a "${f##*/}" "$w/xattr.out" || true))"
+	[ "$(etat resultat)" = alerte ] || ko "xattr : état $(etat resultat) ($f)"
+	[ "$(etat base)" = "$b6" ] || ko "xattr : base changée ($f)"
+	xattr retire "$r$f"
+	lance xattr-fin refaire "attribut retiré"
+done
+# Vraies capacités (setcap, root seulement) : cap_setuid sur un binaire de paquet.
+if [ "$(id -u)" = 0 ] && command -v setcap >/dev/null 2>&1; then
+	setcap cap_setuid+ep "$r/usr/bin/ls"
+	lance caps verifier
+	grep -qF -- "- changé-droits : /usr/bin/ls" "$w/caps.mail" || ko "caps : cap_setuid sur un binaire de paquet non signalé"
+	setcap -r "$r/usr/bin/ls"
+	lance caps-fin refaire "capacité retirée"
+fi
+
+# 5 quinquies. Passage à de nouvelles règles d'AIDE (installation d'une version d'integrite.sh
+#    qui en ajoute) : base et configuration faites avec les anciennes règles (sans xattrs).
+#    refaire (deploy.sh, à chaque installation) liste avec l'ancienne configuration (aucune
+#    différence de règles prise pour un changement), puis écrit la nouvelle et refait la base :
+#    aucune liste à rallonge, et la nuit suivante, l'attribut ajouté est vu.
+sed -i 's/+xattrs//' "$r/etc/shhdrop/integrite-systeme.conf" "$r/etc/shhdrop/integrite-volume.conf"
+aide -c "$r/etc/shhdrop/integrite-systeme.conf" --init >/dev/null 2>&1 || true
+mv -f "$w/etat/systeme.db.neuf" "$w/etat/systeme.db"
+aide -c "$r/etc/shhdrop/integrite-volume.conf" --init >/dev/null 2>&1 || true
+mv -f "$w/etat/volume.db.neuf" "$w/etat/volume.db"
+lance regles-avant verifier
+[ "$(etat resultat)" = ok ] || ko "regles : anciennes règles, état $(etat resultat)"
+lance regles refaire "nouvelles règles"
+grep -q "depuis la précédente (chemins seulement) : 0$" "$w/regles.out" || ko "regles : changements de règles listés ($(grep -m1 'depuis la précédente' "$w/regles.out"))"
+grep -q 'xattrs' "$r/etc/shhdrop/integrite-systeme.conf" || ko "regles : configuration non réécrite"
+xattr pose "$r/usr/bin/ls"
+lance regles-apres verifier
+grep -qF -- "- changé-droits : /usr/bin/ls" "$w/regles-apres.mail" || ko "regles : attribut non vu après le passage"
+xattr retire "$r/usr/bin/ls"
+lance regles-fin verifier
 
 # 6. dpkg --verify : fichier d'un paquet modifié.
 export SHH_INTEGRITE_DPKG_VERIFY='printf "??5??????   /usr/bin/ls\n??5?????? c /etc/ssh/moduli\n"'

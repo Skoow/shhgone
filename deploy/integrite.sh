@@ -107,16 +107,18 @@ entete() { # <nom de la base>
 report_level=list_entries
 report_url=stdout
 log_level=warning
-# Contenu : droits, propriétaire, taille, empreinte, type, cible d'un lien, capacités.
-Contenu = p+u+g+s+sha256+ftype+l+caps
+# Contenu : droits, propriétaire, taille, empreinte, type, cible d'un lien, capacités, attributs
+# étendus (xattrs : sans eux, AIDE 0.18.6 ne signale pas des capacités ajoutées, seulement
+# « +caps » sur sa sortie d'erreur ; dpkg --verify ne les regarde pas).
+Contenu = p+u+g+s+sha256+ftype+l+caps+xattrs
 # Presence : sans le contenu (celui des fichiers des paquets est contrôlé par dpkg --verify).
-Presence = p+u+g+ftype+l+caps
+Presence = p+u+g+ftype+l+caps+xattrs
 # Dossier : ni taille ni dates (elles changent à chaque fichier ajouté ou retiré).
 Dossier = p+u+g+ftype
 # Secret : secrets du volume chiffré, sans empreinte (la base est sur le disque système, non
 # chiffré : une empreinte permettrait d'y vérifier une supposition, audit du 5 décembre 2026) ;
 # une réécriture se voit à la taille, aux dates de modification et de changement, au nœud.
-Secret = p+u+g+s+m+c+i+ftype+l+caps
+Secret = p+u+g+s+m+c+i+ftype+l+caps+xattrs
 EOF
 }
 arbre() { # <chemin> <règle des fichiers et liens>
@@ -183,8 +185,10 @@ aide_lancer() {
 	aide_rapport=$("$aide_bin" -c "$confdir/integrite-$1.conf" "$2" 2>"$tmp/aide.err") || aide_code=$?
 }
 # entrees <rapport> : « ajouté|retiré|changé|changé-droits <chemin> » par ligne. « changé-droits » :
-# droits, propriétaire, groupe ou capacités changés (lettres p, u, g, C du résumé d'AIDE, après
-# le type du fichier) ; jamais pris pour une mise à jour officielle (setuid sur un binaire…).
+# droits, propriétaire, groupe, capacités, ACL, attributs étendus, SELinux ou attributs ext2
+# changés (lettres p, u, g, C, A, X, S, E du résumé d'AIDE après le type du fichier), ou un
+# attribut apparu ou disparu (+ ou -, après la colonne de la taille) ; jamais pris pour une mise
+# à jour officielle (setuid sur un binaire, capacité ajoutée…).
 entrees() {
 	local s="" l q drapeaux chemin
 	while IFS= read -r l; do
@@ -196,12 +200,27 @@ entrees() {
 		*)
 			if [ -n "$s" ] && [[ $l =~ ^([^/]*):\ (/.*)$ ]]; then
 				q=$s drapeaux=${BASH_REMATCH[1]} chemin=${BASH_REMATCH[2]}
-				if [ "$s" = changé ] && [[ ${drapeaux:1} =~ [pugC] ]]; then q=changé-droits; fi
+				if [ "$s" = changé ] && { [[ ${drapeaux:1} =~ [pugCAXSE] ]] || [[ ${drapeaux:3} =~ [-+] ]]; }; then q=changé-droits; fi
 				printf '%s %s\n' "$q" "$chemin"
 			fi
 			;;
 		esac
 	done <<<"$1"
+}
+
+# compte_ok <entrées lues> : le nombre d'entrées lues est celui du résumé d'AIDE (« Added »,
+# « Removed » et « Changed entries: N », rapport d'aide_lancer) ; 0 sans différence (code 0).
+# Sinon (rapport d'un format inattendu, entrée illisible) : rend 1, jamais « rien de changé ».
+compte_ok() {
+	local l total="" lues
+	lues=$(grep -c . <<<"$1" || true)
+	if [ "$aide_code" -eq 0 ]; then [ "$lues" -eq 0 ]; return; fi
+	while IFS= read -r l; do
+		if [[ $l =~ ^[[:space:]]+(Added|Removed|Changed)\ entries:[[:space:]]+([0-9]{1,9})$ ]]; then
+			total=$((${total:-0} + 10#${BASH_REMATCH[2]}))
+		fi
+	done <<<"$aide_rapport"
+	[ "$total" = "$lues" ]
 }
 
 # --- Paquets officiels --------------------------------------------------------------------------
@@ -380,7 +399,7 @@ lister_refaire() {
 	aide_lancer "$1" --check
 	[ "$aide_code" -lt 14 ] || return 1
 	ents=$(entrees "$aide_rapport") || return 1
-	if [ "$aide_code" -ne 0 ] && [ -z "$ents" ]; then return 1; fi
+	compte_ok "$ents" || return 1
 	while read -r q p; do
 		[ -n "$p" ] || continue
 		if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
@@ -462,7 +481,7 @@ Si vous n'avez lancé ni mise à jour ni commande ces dernières minutes : READM
 
 # --- verifier -----------------------------------------------------------------------------------
 verifier() {
-	local pbs=() maj=() q p l volume=vérifié avant apres rapport code
+	local pbs=() maj=() q p l volume=vérifié avant apres rapport code ents
 	image_etat=""
 	if ! command -v "$aide_bin" >/dev/null 2>&1; then
 		pbs+=("AIDE absent : il a été retiré (deploy.sh le réinstalle)")
@@ -476,10 +495,12 @@ verifier() {
 		if [ "$code" -ge 14 ]; then
 			pbs+=("AIDE en erreur (code $code) sur la base du système")
 		else
+			ents=$(entrees "$rapport") || ents=""
+			compte_ok "$ents" || pbs+=("rapport d'AIDE illisible sur la base du système (entrées lues ≠ résumé, code $code)")
 			while read -r q p; do
 				[ -n "$p" ] || continue
 				if officiel "$q" "$p"; then maj+=("$q : $(propre "$p")"); else pbs+=("$q : $(propre "$p")"); fi
-			done < <(entrees "$rapport")
+			done <<<"$ents"
 		fi
 		# Seulement des mises à jour officielles : la base les prend (dit dans le bilan du lundi).
 		while IFS= read -r l; do
@@ -504,7 +525,9 @@ verifier() {
 		if [ -f "$etat/volume.db" ] && command -v "$aide_bin" >/dev/null 2>&1; then
 			aide_lancer volume --check
 			if [ "$aide_code" -ge 14 ]; then pbs+=("AIDE en erreur (code $aide_code) sur la base du volume"); fi
-			while read -r q p; do [ -n "$p" ] && pbs+=("$q : $(propre "$p")"); done < <(entrees "$aide_rapport")
+			ents=$(entrees "$aide_rapport") || ents=""
+			if [ "$aide_code" -lt 14 ] && ! compte_ok "$ents"; then pbs+=("rapport d'AIDE illisible sur la base du volume (entrées lues ≠ résumé, code $aide_code)"); fi
+			while read -r q p; do [ -n "$p" ] && pbs+=("$q : $(propre "$p")"); done <<<"$ents"
 		fi
 		while IFS= read -r l; do [ -n "$l" ] && pbs+=("$l"); done < <(controle_bases; controle_ecrivains)
 	else

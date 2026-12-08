@@ -536,7 +536,12 @@ cas_remettre() {
 		return 0
 	fi
 	dire "$s"
-	s=$(script DEPLOY deploy.sh admin unfreeze) || dire "Créations : unfreeze en échec :"
+	if ! s=$(script DEPLOY deploy.sh admin unfreeze); then
+		dire "Créations : unfreeze en échec (Caddy relancé, créations toujours fermées, drapeau gardé) :" "$s" \
+			"Relance : sudo $depot/deploy/urgence.sh remettre"
+		resultat 1
+		return 0
+	fi
 	dire "$s"
 	rm -f -- "$etat/couper-volontaire"
 	if sante_ok; then dire "Le serveur répond."; else
