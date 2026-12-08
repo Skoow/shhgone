@@ -724,7 +724,22 @@ fi_lance refaire-ko integrite_refaire "deploy.sh essai"
 grep -qF "NON refaite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec non dit"
 grep -qF "urgence.sh integrite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec sans commande de tri"
 # M2 : jamais de base refaite en aveugle conseillée (A1) : seulement urgence.sh integrite, qui trie.
-grep -qF "integrite.sh refaire" "$work/fi-refaire-ko.err" && ko "integrite_refaire : échec qui conseille integrite.sh refaire en aveugle ($(grep -F 'integrite.sh refaire' "$work/fi-refaire-ko.err"))"
+grep -qF 'integrite.sh refaire "' "$work/fi-refaire-ko.err" && ko "integrite_refaire : échec qui conseille integrite.sh refaire en aveugle ($(grep -F 'integrite.sh refaire' "$work/fi-refaire-ko.err"))"
+# M2 bis : refaire en échec après un contrôle d'avant qui a accepté des différences (copie du
+# dépôt avancée) : la liste acceptée est gardée en 0600 sous l'état d'intégrité (jamais /tmp),
+# affichée, avec la commande exacte refaire --attendu <ce fichier> ; urgence.sh integrite
+# seulement si celle-ci refuse aussi.
+echo diff >"$work/fi-mode"
+printf -- '- changé : %s/a.txt\n- ajouté : %s/neuf\n' "$irr" "$irr" >"$work/fi-diffs"
+rm -f "$fi_d/etat/attendu-installation"
+fi_lance garde eval 'integrite_avant "$ir1"; echo ko >"$work/fi-mode"; integrite_refaire "deploy.sh essai"'
+fa=$fi_d/etat/attendu-installation
+[ -f "$fa" ] && [ "$(stat -c %a "$fa")" = 600 ] || ko "liste_gardee : fichier absent ou pas en 0600 ($(stat -c %a "$fa" 2>&1))"
+if ! { grep -qxF "changé : $irr/a.txt" "$fa" && grep -qxF "ajouté : $irr/neuf" "$fa"; }; then ko "liste_gardee : liste acceptée absente ($(cat "$fa" 2>&1))"; fi
+grep -qF -- "- changé : $irr/a.txt" "$work/fi-garde.err" || ko "liste_gardee : liste non affichée"
+grep -qF "integrite.sh refaire --attendu $fa \"deploy.sh essai\"" "$work/fi-garde.err" || ko "liste_gardee : commande exacte absente ($(cat "$work/fi-garde.err"))"
+grep -F "urgence.sh integrite" "$work/fi-garde.err" | grep -cF "refuse" >/dev/null || ko "liste_gardee : urgence.sh integrite cité sans condition"
+rm -f "$fa"
 # alertes_etat (M6, A15) : alertes non réglées, ou envoi raté, dits dans le bilan.
 : >"$work/fi-mdp"
 fi_lance alertes eval 'SHH_ALERTE_A= SHH_ALERTE_MDP_FICHIER=$work/fi-mdp; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'

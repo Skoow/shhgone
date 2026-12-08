@@ -698,6 +698,9 @@ integrite_permis() {
 		done
 	done < <(git_sur "$depot" "$VERROUS_SIGNATAIRES" diff --raw --no-renames --no-abbrev "$installe" HEAD 2>/dev/null || true)
 }
+# integrite_acceptes : lignes « quoi : chemin » acceptées par integrite_avant (différences vues,
+# et toutes celles permises) ; gardées pour integrite_refaire si la base n'est pas refaite (M2).
+integrite_acceptes=""
 integrite_avant() { # [commit installé]
 	local sortie c=0 diffs permis l reste=""
 	if integrite_jamais_posee; then
@@ -723,6 +726,7 @@ Relance dans quelques minutes ; si cela continue : sudo $depot/deploy/urgence.sh
 		reste+="- $l"$'\n'
 	done <<<"$diffs"
 	if [ -z "$reste" ]; then
+		integrite_acceptes=$(printf '%s\n%s\n' "$diffs" "$permis" | sed '/^$/d' | sort -u)
 		echo "intégrité : seulement des différences attendues (copie du dépôt avancée, ou liste triée par urgence.sh)"
 		return 0
 	fi
@@ -767,10 +771,21 @@ integrite_refaire() {
 		return 0
 	fi
 	printf '%s\n' "$sortie" | tail -n 5 | sed 's/^/intégrité : /' >&2
-	# Jamais de base refaite en aveugle (A1, M2) : urgence.sh integrite trie et ne propose
-	# d'accepter que la liste affichée.
-	printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite : le contrôle de la nuit signalera les changements. Suite : sudo %s/deploy/urgence.sh integrite\n' \
-		"$depot" >&2
+	# Jamais de base refaite en aveugle (A1, M2) : la liste acceptée par integrite_avant est
+	# gardée (root, 0600, sous l'état d'intégrité, jamais /tmp) pour refaire --attendu, qui refuse
+	# toute autre différence ; urgence.sh integrite seulement si lui aussi refuse.
+	local f="$integrite_etat/attendu-installation" t
+	if t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") &&
+		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; } >"$t" && chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
+		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Liste acceptée par le contrôle d'"'"'avant (%s) :\n' "$f" >&2
+		if [ -n "$integrite_acceptes" ]; then sed 's/^/- /' "$f" >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
+		printf 'Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire --attendu %s "%s"\nIl refuse toute autre différence ; s'"'"'il refuse : sudo %s/deploy/urgence.sh integrite\n' \
+			"$depot" "$f" "$1" "$depot" >&2
+	else
+		rm -f -- "${t:-}" 2>/dev/null || true
+		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite (liste acceptée impossible à garder dans %s : disque plein ?). Suite : sudo %s/deploy/urgence.sh integrite\n' \
+			"$integrite_etat" "$depot" >&2
+	fi
 	integrite_ligne="Base d'intégrité  : NON REFAITE (voir l'avertissement ci-dessus)"
 	return 1
 }
