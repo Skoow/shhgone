@@ -1479,7 +1479,7 @@ cas_ssh_inconnue() {
 }
 
 cas_phrase() {
-	local p1="" p2="" tmp l c=0 f env_reel s
+	local p1="" p2="" tmp l c=0 f env_reel s d_avant d_apres q
 	titre "Phrase de reconnaissance (SHH_ALERTE_PHRASE)"
 	if grep -q '^SHH_ALERTE_PHRASE=' "$env_file"; then dire "Une phrase est posée : elle sera remplacée."; else dire "Aucune phrase posée."; fi
 	dire "Elle ouvre chaque vraie alerte ; elle n'est jamais dans le dépôt. Saisie masquée, deux fois." \
@@ -1518,6 +1518,8 @@ cas_phrase() {
 		resultat 1
 		return 0
 	fi
+	# Droits avant l'écriture : changés (0644 → 0600), integrite.sh dit « changé-droits » (I3).
+	d_avant=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
 	tmp=$(mktemp -- "$(dirname -- "$env_file")/.env.XXXXXX")
 	tmp_a_effacer=$tmp
 	if ! {
@@ -1540,14 +1542,17 @@ cas_phrase() {
 	# Nouvelle base : seulement cette différence, passée telle quelle (refaire refuse si la liste
 	# du moment en contient une autre).
 	env_reel=$(cd "$(dirname -- "$env_file")" && pwd -P)/${env_file##*/}
-	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- changé : $env_reel"
+	# Format réel d'integrite.sh (entrees) : droits changés → « changé-droits », sinon « changé ».
+	d_apres=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
+	if [ -n "$d_avant" ] && [ "$d_avant" = "$d_apres" ]; then q=changé; else q=changé-droits; fi
+	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- $q : $env_reel"
 	if ! confirmer "Refaire la base d'intégrité avec cette seule différence ?"; then
 		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard : sudo $depot/deploy/integrite.sh refaire \"phrase de reconnaissance\""
 		return 0
 	fi
 	f=$(mktemp)
 	tmp_a_effacer=$f
-	printf 'changé : %s\n' "$env_reel" >"$f"
+	printf '%s : %s\n' "$q" "$env_reel" >"$f"
 	if s=$(script INTEGRITE integrite.sh refaire --attendu "$f" "phrase de reconnaissance"); then
 		dire "$s"
 	else

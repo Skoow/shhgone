@@ -544,6 +544,11 @@ if ! { [ "$(grep -c SHH_ALERTE_PHRASE "$dep/deploy/.env")" = 1 ] && grep -qx "SH
 chmod 0644 "$dep/deploy/.env"
 lancer "oui\nlune verte 3\nlune verte 3\noui\n" phrase
 [ "$(stat -c %a "$dep/deploy/.env")" = 600 ] || ko "phrase_droits : .env laissé en $(stat -c %a "$dep/deploy/.env")"
+# I3 : droits changés : integrite.sh (vrai AIDE, test-integrite.sh « phrase_env ») rapporte
+# « changé-droits : <.env> », pas « changé : » ; la liste attendue (et affichée) le dit, sinon
+# refaire refuse et urgence.sh integrite trierait .env en (c).
+[ "$(cat "$work/attendu-vu" 2>/dev/null)" = "changé-droits : $dep/deploy/.env" ] || ko "phrase_droits : liste attendue « $(cat "$work/attendu-vu" 2>/dev/null) »"
+dit "- changé-droits : $dep/deploy/.env" || ko "phrase_droits : ligne changé-droits non affichée avant le « oui »"
 lancer "oui\nl'apostrophe\nl'apostrophe\noui\n" phrase
 ! grep -qF "apostrophe" "$dep/deploy/.env" || ko "phrase : apostrophe acceptée (casserait deploy/.env)"
 # Réécriture de deploy/.env en échec (chown ou mv) : .env inchangé, aucun temporaire laissé.

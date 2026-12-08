@@ -262,6 +262,31 @@ grep -q "liste fausse" "$w/etat/journal-base" && ko "attendu : refus noté au jo
 printf 'changé-droits : /etc/ssh/moduli\n' >"$w/attendu"
 lance att2 refaire --attendu "$w/attendu" "liste juste"
 [ "$(etat base)" != "$b4" ] || ko "attendu : liste juste refusée ($(cat "$w/att2.err"))"
+# phrase_env (I3) : urgence.sh phrase réécrit deploy/.env et le remet en 0600. Sortie réelle
+# (vrai AIDE) : .env en 0644 avant → « changé-droits : » (pas « changé : ») ; déjà en 0600 →
+# « changé : ». La liste attendue d'urgence.sh doit être celle-là (test-urgence.sh).
+envp=/opt/shhdrop/deploy/.env
+mkdir -p "$r/opt/shhdrop/deploy"
+printf 'SHH_DOMAIN=exemple.test\n' >"$r$envp"
+chmod 0644 "$r$envp"
+lance env-base refaire "essai .env"
+printf "SHH_DOMAIN=exemple.test\nSHH_ALERTE_PHRASE='essai'\n" >"$r$envp"
+chmod 0600 "$r$envp"
+lance env-liste verifier --sans-courriel
+grep -qxF -- "- changé-droits : $envp" "$w/env-liste.out" || ko "phrase_env : 0644 → 0600 pas « changé-droits » ($(grep -aF "$envp" "$w/env-liste.out"))"
+printf 'changé : %s\n' "$envp" >"$w/attendu"
+if "$depot/deploy/integrite.sh" refaire --attendu "$w/attendu" "phrase" >"$w/env1.out" 2>&1; then ko "phrase_env : « changé : » accepté pour des droits changés"; fi
+printf 'changé-droits : %s\n' "$envp" >"$w/attendu"
+b5=$(etat base)
+lance env-droits refaire --attendu "$w/attendu" "phrase de reconnaissance"
+[ "$(etat base)" != "$b5" ] || ko "phrase_env : « changé-droits : » refusé ($(cat "$w/env-droits.err"))"
+printf "SHH_DOMAIN=exemple.test\nSHH_ALERTE_PHRASE='autre'\n" >"$r$envp"
+lance env-contenu verifier --sans-courriel
+grep -qxF -- "- changé : $envp" "$w/env-contenu.out" || ko "phrase_env : 0600 → 0600 pas « changé » ($(grep -aF "$envp" "$w/env-contenu.out"))"
+printf 'changé : %s\n' "$envp" >"$w/attendu"
+lance env-refait refaire --attendu "$w/attendu" "phrase de reconnaissance"
+rm -rf "${r:?}/opt/shhdrop"
+lance env-fin refaire "fin de l'essai .env"
 chmod u-s "$r/etc/ssh/moduli"
 lance att3 refaire "setuid retiré"
 
