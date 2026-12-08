@@ -30,8 +30,10 @@
 # Verrou de compromission (« volume », « redemarre », « hors-ligne », « remettre », et les actions
 # de « disque », « sauvegarde », « certificat », « systeme ») : compromission notée ou piège ouvert
 # (drapeaux « piege » ou « piege-ouvertures ») : refus, code 2, renvoi à « urgence.sh integrite »
-# (« remettre --force » seulement, avec un avertissement) ; alerte audit-muet (auditd toujours
-# arrêté) en cours : avertissement, puis « oui » pour continuer.
+# (« remettre --force » seulement, avec un avertissement) ; « pieges poser » (qui efface ces
+# drapeaux) refusé de même, sauf « pieges poser --force » (M3) ; alerte audit-muet (auditd toujours
+# arrêté) en cours : avertissement, puis « oui » pour continuer (pas de refus : après un
+# redémarrage, le volume serait bloqué à tort).
 #
 # Adresses IP : masquées (« [IP masquée] ») à l'écran et dans le rapport. Seule exception
 # (décision du propriétaire, D42-107) : les traces d'un incident présumé, cas (a) et (c) de
@@ -53,7 +55,7 @@
 # tout est bien arrêté (Caddy, relais TURN, minuteur des actions du tableau de bord ; plus rien en
 # écoute sur 80, 443, 3478), effacé par « remettre », lu par alerte.sh. Drapeaux lus (alerte.sh,
 # pieges.sh) : piege, piege-ouvertures, pieges-pose (pose en cours : rien n'est conclu), audit-muet,
-# pieges-muets. Aucun drapeau ssh-inconnue n'est écrit : une connexion inconnue est la clé que tu
+# pieges-muets (et leur début <clé>-depuis, écrit même si l'e-mail n'est pas parti). Aucun drapeau ssh-inconnue n'est écrit : une connexion inconnue est la clé que tu
 # désignes (cas ssh-inconnue), ou une clé récente du registre des connexions (enquête).
 #
 # Codes de sortie : 0 réglé ; 1 reste à faire (hors serveur, refusé, ou incomplet) ; 2
@@ -114,7 +116,7 @@ case " $CAS " in *" $cas "*) ;; *) usage ;; esac
 case $cas in
 remettre) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --force ]; } || usage ;;
 traces) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = effacer ]; } || usage ;;
-pieges) [ $# -eq 0 ] || { [ $# -eq 1 ] && { [ "$1" = poser ] || [ "$1" = liste ]; }; } || usage ;;
+pieges) [ $# -eq 0 ] || { [ $# -eq 1 ] && { [ "$1" = poser ] || [ "$1" = liste ]; }; } || { [ $# -eq 2 ] && [ "$1" = poser ] && [ "$2" = --force ]; } || usage ;;
 enquete)
 	[ $# -eq 0 ] || { [ $# -eq 2 ] && [ "$1" = --depuis ] && [[ $2 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] &&
 		[ "$(date -u -d "$2" +%F 2>/dev/null)" = "$2" ]; } || usage
@@ -1166,6 +1168,10 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		acces_a_changer "$tri"
 		if [ "$tri" = a ] && [ "$traces_ok" = 0 ]; then
 			dire "" "Remise de la version signée NON proposée : les traces (et la preuve du conteneur) passent d'abord. Relance : sudo $depot/deploy/urgence.sh integrite"
+		elif [ "$tri" = a ] && [[ $cur == preprod:* ]]; then
+			# deploy.sh --apres-tri ne remet qu'une version signée (sha256:… ou rollback) (M4).
+			dire "" "Remise de la version signée NON proposée : une version de préproduction ($cur) est en service ; deploy.sh --apres-tri ne remet qu'une version signée (sha256:…)." \
+				"Le site reste coupé : prépare une machine neuve (README §6)."
 		elif [ "$tri" = a ]; then
 			dire "" "Remettre vite la version signée (deploy.sh --apres-tri : provenance et verrous revérifiés) raccourcit la panne" \
 				"pendant que tu prépares une machine neuve. deploy.sh n'accepte dans la base d'intégrité que cette liste (et ses propres changements) :" \
@@ -1612,6 +1618,19 @@ cas_pieges() {
 			resultat 1
 		fi
 		return 0
+	fi
+	# Piège ouvert (drapeau piege ou piege-ouvertures, verrou A3) : poser les efface ; refusé,
+	# code 2, sauf --force (M3).
+	s=$(signaux_durs)
+	if [ -f "$etat/piege" ] || [ -f "$etat/piege-ouvertures" ]; then
+		if [ "${2:-}" != --force ]; then
+			dire "" "Refusé : poser les pièges effacerait l'alerte en cours :" "$s" \
+				"D'abord : sudo $depot/deploy/urgence.sh integrite (traces et enquête ; puis README §6)." \
+				"Seulement sur une machine neuve, réinstallée (README §6), ou si l'enquête montre que l'ouverture vient de toi : sudo $depot/deploy/urgence.sh pieges poser --force"
+			resultat 2
+			return 0
+		fi
+		dire "" "!! ATTENTION : $s" "!! --force : les pièges seront reposés et l'alerte effacée. Seulement sur une machine neuve, ou si l'ouverture vient de toi."
 	fi
 	dire "" "Proposé : poser 3 à 5 nouveaux pièges (les anciens sont retirés), refaire la base d'intégrité et relancer la surveillance." \
 		"Si un piège a été ouvert et que ce n'était pas toi, NE les repose pas : sudo $depot/deploy/urgence.sh integrite (reposer efface l'alerte)."

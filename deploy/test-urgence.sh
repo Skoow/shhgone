@@ -386,6 +386,16 @@ rm -rf "$donnees/urgence" "$work/etat"
 lancer 'oui\noui\n' integrite
 appele "deploy --apres-tri" || ko "tri_a : version signée non réinstallée après le second oui"
 rm -rf "$donnees/urgence" "$work/etat"
+# tri_a_preprod (M4) : version de préproduction en service (deploy/.release « preprod:… ») :
+# deploy.sh --apres-tri ne la remet pas (sha256 ou rollback seulement) : remise non proposée, dit.
+printf 'preprod:essai\n' >"$dep/deploy/.release"
+lancer 'oui\noui\n' integrite
+dit "Tri : (a)" || ko "tri_a_preprod : pas (a) ($(grep Tri "$work/sortie"))"
+! dit "Remettre vite la version signée maintenant" || ko "tri_a_preprod : remise proposée"
+! appele "deploy --apres-tri" || ko "tri_a_preprod : deploy.sh --apres-tri lancé"
+dit "Remise de la version signée NON proposée : une version de préproduction" || ko "tri_a_preprod : raison non dite"
+printf '%s\n' "$CUR" >"$dep/deploy/.release"
+rm -rf "$donnees/urgence" "$work/etat"
 
 # tri_etranger (I4) : un conteneur qui n'est pas un des nôtres (nom hors du projet, ou image
 # étrangère sous un de nos noms) : (c), jamais (a), aucune remise rapide (le conteneur reste pour
@@ -980,6 +990,26 @@ appele "pieges poser" || ko "pieges poser : non posé après « oui »"
 [ "$code" = 0 ] || ko "pieges poser : code $code"
 lancer 'oui\n' pieges autre
 [ "$code" = 64 ] || ko "pieges autre : code $code"
+# pieges_poser_verrou (M3) : piège ouvert (drapeau piege ou piege-ouvertures, verrou A3) :
+# « poser » (qui les efface) refusé, code 2, --force nommé ; avec --force : avertissement, puis
+# « oui ».
+for f in piege piege-ouvertures; do
+	modes_defaut
+	rm -rf "$work/etat"
+	mkdir -p "$work/etat"
+	printf '%s 2 %s\n' "$(date +%s)" "$(date +%s)" >"$work/etat/$f"
+	lancer 'oui\n' pieges poser
+	if ! { [ "$code" = 2 ] && ! appele "pieges poser"; }; then ko "pieges_poser_verrou ($f) : posé ou code $code"; fi
+	dit "pieges poser --force" || ko "pieges_poser_verrou ($f) : --force non nommé"
+	dit "urgence.sh integrite" || ko "pieges_poser_verrou ($f) : renvoi à integrite absent"
+	lancer 'oui\n' pieges poser --force
+	if ! { appele "pieges poser" && dit "ATTENTION"; }; then ko "pieges_poser_verrou ($f, --force) : non posé ou sans avertissement"; fi
+	lancer '\n' pieges poser --force
+	! appele "pieges poser" || ko "pieges_poser_verrou ($f, --force) : posé sans « oui »"
+done
+rm -rf "$work/etat"
+lancer 'oui\n' pieges liste --force
+[ "$code" = 64 ] || ko "pieges liste --force : code $code"
 
 # --- Vague finale (arbitrages A3 à A11 et mineurs) ----------------------------------------------
 # confirmer_casse (A9) : « Oui », «  OUI  » valent oui (casse et espaces autour ignorés).
