@@ -551,6 +551,24 @@ grep -q 'controle_cosign "$cosign" "$COSIGN_SHA256"' "$here/maj.sh" || ko "maj.s
 # le conteneur node de verify-site (EACCES vu en production le 4 décembre 2026).
 grep -q '^umask' "$here/maj.sh" && ko "maj.sh : umask changé (cache de provenance illisible par verify-site)"
 grep -q 'exec ./deploy.sh "$digest" "$version" "$commit"' "$here/maj.sh" || ko "maj.sh : deploy.sh non lancé"
+# deploy.sh et preprod.sh posent eux-mêmes umask 022 : un appelant en umask 077 (maj.sh de la
+# 1.0.1, 8 décembre 2026) ne rend plus le manifeste illisible pour verify-site (65532).
+for s in deploy.sh preprod.sh; do
+	[ "$(grep -m1 -E '^(umask|set -euo)' "$here/$s")" = "set -euo pipefail" ] && [ "$(grep -m2 -E '^(umask|set -euo)' "$here/$s" | tail -n1)" = "umask 022" ] ||
+		ko "$s : umask 022 absent en tête"
+done
+# Contrôle : manifeste rendu lisible avant verify-site, puis cause réelle dans le bilan.
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'chmod a+r -- "$manifeste"' || ko "commun.sh : manifeste non rendu lisible avant verify-site"
+grep -q 'voir le message « ÉCHEC du contrôle » plus haut' "$here/commun.sh" && ko "commun.sh : bilan sans la cause réelle"
+grep -q '"Cause             : $cause"' "$here/commun.sh" || ko "commun.sh : cause absente du bilan"
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'echo "contrôle : ' && ko "commun.sh : refus du contrôle sans refus_controle (cause perdue pour le bilan)"
+# refus_controle garde la cause ; la dernière ligne de verify-site y entre.
+(
+	eval "$(sed -n '/^refus_controle() {/,/^}/p' "$here/commun.sh")"
+	refus_controle "site servi différent (verify-site : /v/release.json illisible (EACCES))" 2>/dev/null
+	# shellcheck disable=SC2154 # posée par refus_controle (eval)
+	[ "$cause_controle" = "site servi différent (verify-site : /v/release.json illisible (EACCES))" ]
+) || ko "refus_controle : cause non gardée"
 
 if [ "$echec" = 0 ]; then
 	echo "test-provenance : tous les essais passent"

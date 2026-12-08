@@ -22,6 +22,8 @@
 # (manifeste calculé ici, deploy/.preprod/<commit>/release.json), pas à une Release signée.
 # Ouverture au public : retirer SHH_PREPROD de deploy/.env, puis deploy.sh avec la Release.
 set -euo pipefail
+# Comme deploy.sh : manifeste lisible par le contrôle (65532), quel que soit l'umask de l'appelant.
+umask 022
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$here"

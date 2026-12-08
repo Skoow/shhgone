@@ -67,6 +67,10 @@
 #   - la signature prouve « construit par release.yml depuis ce commit », pas que le code est
 #     sain (README §3.1).
 set -euo pipefail
+# Fichiers publics (manifestes, état) lisibles par le contrôle, qui tourne sous 65532, même si
+# l'appelant a un umask 077 (maj.sh de la 1.0.1 : verify-site en EACCES). Les secrets sont
+# écrits avec leurs droits exacts (fichiers-secrets.sh, bases.sh), jamais par l'umask.
+umask 022
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$here"

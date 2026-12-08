@@ -530,12 +530,19 @@ site() {
 }
 
 # Contrôle de santé d'une version en service : check <état> <version>. Rend 0 si tout passe.
+# refus_controle <cause> : écrit la cause et la garde pour le bilan (cause_controle).
+cause_controle=""
+refus_controle() {
+	cause_controle=$1
+	echo "contrôle : $1" >&2
+}
 check() {
-	local i code node image manifeste
+	local i code node image manifeste sortie
+	cause_controle=""
 	image=$(ref_image "$1") || return 1
 	# 1. Le conteneur du serveur se dit en bonne santé (/healthz local, via shhcheck).
 	dc "$1" up -d --wait --wait-timeout 120 >/dev/null 2>&1 || {
-		echo "contrôle : conteneurs pas en bonne santé (attente : 120 s au plus)" >&2
+		refus_controle "conteneurs pas en bonne santé (attente : 120 s au plus)"
 		return 1
 	}
 	# 2. De bout en bout à travers Caddy, sans dépendre du DNS : /api ne répond 200 que si
@@ -548,12 +555,12 @@ check() {
 		sleep 3
 	done
 	[ "$code" = 200 ] || {
-		echo "contrôle : https://$SHH_DOMAIN/api/captcha répond $code après $i essais (attendu : 200)" >&2
+		refus_controle "https://$SHH_DOMAIN/api/captcha répond $code après $i essais (attendu : 200)"
 		return 1
 	}
 	# 3. La page d'accueil arrive avec les en-têtes du serveur Go.
 	site -o /dev/null -D - "https://$SHH_DOMAIN/" | grep -qi '^strict-transport-security:' || {
-		echo "contrôle : page d'accueil sans Strict-Transport-Security" >&2
+		refus_controle "page d'accueil sans Strict-Transport-Security"
 		return 1
 	}
 	# 3 bis. Préproduction : la barrière est en place. Sans le jeton, l'accueil et l'API ne
@@ -562,7 +569,7 @@ check() {
 		for i in / /api/captcha; do
 			curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" \
 				-o /dev/null -D - "https://$SHH_DOMAIN$i" | tr -d '\r' | grep -qix 'x-shhdrop-etat: maintenance' || {
-				echo "contrôle : préproduction, mais https://$SHH_DOMAIN$i ne rend pas la page de maintenance au public" >&2
+				refus_controle "préproduction, mais https://$SHH_DOMAIN$i ne rend pas la page de maintenance au public"
 				return 1
 			}
 		done
@@ -571,7 +578,7 @@ check() {
 	docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
 		--log-driver none -v "$ca:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem --entrypoint /shhcheck \
 		"$image" tls 127.0.0.1:443 "$SHH_DOMAIN" || {
-		echo "contrôle : pas d'échange de clés X25519MLKEM768 en TLS 1.3" >&2
+		refus_controle "pas d'échange de clés X25519MLKEM768 en TLS 1.3"
 		return 1
 	}
 	# 5. Appels : le relais TURN répond sur la machine (requête STUN « Binding » en UDP, sans
@@ -586,14 +593,18 @@ check() {
 	#    dépôt, lancé par le Node épinglé du Dockerfile). Release : manifeste signé ;
 	#    préproduction : manifeste du /site de l'image construite.
 	if ! manifeste=$(manifeste_etat "$1" "$2") || [ ! -f "$manifeste" ]; then
-		echo "contrôle : aucun manifeste vérifié pour « $1 » (version « $2 » ; installée avant la vérification de provenance ?)" >&2
+		refus_controle "aucun manifeste vérifié pour « $1 » (version « $2 » ; installée avant la vérification de provenance ?)"
 		return 1
 	fi
 	node=$(image_node Dockerfile) || return 1
-	verifier_site_servi docker "$node" "$here/../web/scripts/verify-site.mjs" "$manifeste" "$SHH_DOMAIN" "$ca" || {
-		echo "contrôle : le site servi par https://$SHH_DOMAIN n'est pas celui du manifeste $manifeste" >&2
+	# Le contrôle tourne sous 65532 : le manifeste (public) doit lui être lisible.
+	chmod a+r -- "$manifeste" || true
+	if ! sortie=$(verifier_site_servi docker "$node" "$here/../web/scripts/verify-site.mjs" "$manifeste" "$SHH_DOMAIN" "$ca" 2>&1); then
+		printf '%s\n' "$sortie" >&2
+		refus_controle "site servi par https://$SHH_DOMAIN différent du manifeste $manifeste ($(printf '%s\n' "$sortie" | grep -v '^[[:space:]]*$' | tail -n 1))"
 		return 1
-	}
+	fi
+	printf '%s\n' "$sortie"
 }
 
 # verrous <commit> <suite|retour> : V1 et V2 (deploy/verrous.sh, README §3.5), puis la copie du
@@ -727,8 +738,9 @@ mettre_en_service() {
 		return 0
 	fi
 
+	local cause=${cause_controle:-inconnue (voir les messages plus haut)}
 	if etat_valide "$cur" && [ "$cur" != "$new" ]; then
-		echo "ÉCHEC du contrôle : retour à $cur" >&2
+		echo "ÉCHEC du contrôle ($cause) : retour à $cur" >&2
 		if [ "$copie" = 1 ]; then
 			# Serveur de la nouvelle image arrêté, puis bases remises si leur schéma a changé.
 			dc "$new" stop shhdrop || true
@@ -742,14 +754,18 @@ mettre_en_service() {
 		if check "$cur" "$cur_v"; then
 			echo "retour arrière fait : $cur est en service" >&2
 			bilan_titre="ÉCHEC : NOUVELLE VERSION REFUSÉE, ANCIENNE REMISE"
-			bilan_lignes=("Version en ligne  : web-v${cur_v:-?} (inchangée)" "Empreinte image   : $cur" "Refusée           : web-v$new_v ($new)" "Cause             : voir le message « ÉCHEC du contrôle » plus haut")
+			bilan_lignes=("Version en ligne  : web-v${cur_v:-?} (inchangée)" "Empreinte image   : $cur" "Refusée           : web-v$new_v ($new)" "Cause             : $cause")
 			noter_deploiement false false true "$new_v" "$new_c"
 		else
 			echo "ATTENTION : le retour arrière échoue aussi au contrôle. Site à vérifier à la main." >&2
+			bilan_titre="ÉCHEC : NOUVELLE VERSION REFUSÉE, RETOUR ARRIÈRE EN ÉCHEC"
+			bilan_lignes=("Refusée           : web-v$new_v ($new)" "Cause             : $cause" "Retour arrière    : web-v${cur_v:-?} ($cur) échoue aussi : ${cause_controle:-?}" "À faire           : vérifier le site à la main (deploy/deploy.sh diagnose)")
 			noter_deploiement false false false "$new_v" "$new_c"
 		fi
 	else
-		echo "ÉCHEC du contrôle, et aucune autre version à remettre : pile arrêtée." >&2
+		echo "ÉCHEC du contrôle ($cause), et aucune autre version à remettre : pile arrêtée." >&2
+		bilan_titre="ÉCHEC : AUCUNE VERSION EN LIGNE"
+		bilan_lignes=("Refusée           : web-v$new_v ($new)" "Cause             : $cause" "État              : pile arrêtée, aucune autre version à remettre")
 		dc "$new" down || true
 		noter_deploiement false false false "$new_v" "$new_c"
 	fi

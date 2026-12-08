@@ -119,6 +119,10 @@ ok "copie effacée ; remise sans copie : refus"
 
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------
 eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p' "$here/commun.sh")"
+# Cause du refus et bilan encadré (commun.sh), pour vérifier que la vraie cause y est écrite.
+eval "$(sed -n '/^refus_controle() {$/,/^}$/p;/^afficher_bilan() {$/,/^}$/p' "$here/commun.sh")"
+# shellcheck disable=SC2034 # lues par les fonctions chargées par eval
+bilan_titre="" bilan_lignes=() cause_controle=""
 # Résultat noté pour le tableau de bord (D42-71) : noter_deploiement, comme commun.sh.
 # shellcheck source=deploy/entretien.sh
 . "$here/entretien.sh"
@@ -156,8 +160,12 @@ lancer() {
 		}
 		check() {
 			printf 'check %s\n' "$1" >>"$racine/dc.log"
-			[ "$1" = sha256:ancienne ] || [ "$issue" = ok ]
+			[ "$1" = sha256:ancienne ] || [ "$issue" = ok ] || {
+				refus_controle "verify-site : /v/release.json illisible (EACCES)"
+				return 1
+			}
 		}
+		trap afficher_bilan EXIT
 		mettre_en_service sha256:nouvelle 2.0.0 "$(printf 'b%.0s' {1..40})" "${4:-suite}"
 	)
 }
@@ -200,8 +208,10 @@ if lancer "$racine" ko 1 >"$racine/sortie" 2>&1; then ko "contrôle raté : succ
 [ "$(cat "$racine/.release")" = sha256:ancienne ] || ko "état changé par un retour arrière"
 [ -z "$(ls -A "$racine/retour")" ] || ko "copie gardée après le retour arrière"
 grep -q 'shares.db : remise à la copie' "$racine/sortie" || ko "perte non dite : $(cat "$racine/sortie")"
+grep -q '^  Cause             : verify-site : /v/release.json illisible (EACCES)$' "$racine/sortie" || ko "bilan sans la cause réelle : $(cat "$racine/sortie")"
+grep -q 'ÉCHEC du contrôle (verify-site : /v/release.json illisible (EACCES)) : retour à sha256:ancienne' "$racine/sortie" || ko "message d'échec sans la cause"
 deploiement "$racine" false false true || ko "échec avec retour fait non noté : $(cat "$racine/entretien/entretien.json" 2>&1)"
-ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne image relancée ; échec noté"
+ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne image relancée ; échec noté, cause réelle dans le bilan"
 # Sans migration : rien n'est remis (rien de perdu).
 racine=$work/ms-ko-sans
 donnees "$racine/data"
