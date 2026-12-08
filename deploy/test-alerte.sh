@@ -1164,6 +1164,19 @@ cp "$work/courriels" "$work/courriels-ssh"
 printf '%s debian SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n' $((NOW + 1500)) >"$work/ssh-dir/non-envoye"
 SHH_ALERTE_MAINTENANT=$((NOW + 2100)) relance ssh-rate
 grep -qxF 'Subject: Shhgone URGENT : connexion SSH non signalée' "$work/courriels" || ko "ssh_non_envoye : nouvelle connexion ratée retenue un jour"
+# M6 : ligne au compte hors motif (majuscule) : jamais bloquée ; dite dans l'URGENT (sans son
+# contenu), puis retirée avec la ligne envoyée ; seule : envoyée et retirée aussi.
+: >"$work/courriels"
+printf '%s Admin SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n%s debian SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n' $((NOW + 2200)) $((NOW + 2300)) >"$work/ssh-dir/non-envoye"
+SHH_ALERTE_MAINTENANT=$((NOW + 3100)) relance ssh-rate
+grep -qF 'illisible' "$work/courriels" || ko "ssh_illisible : ligne hors motif non dite dans l'URGENT"
+grep -qF 'Admin' "$work/courriels" && ko "ssh_illisible : contenu d'une ligne hors motif envoyé tel quel"
+[ ! -s "$work/ssh-dir/non-envoye" ] || ko "ssh_illisible : ligne hors motif gardée ($(cat "$work/ssh-dir/non-envoye"))"
+: >"$work/courriels"
+printf '%s Admin SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n' $((NOW + 2800)) >"$work/ssh-dir/non-envoye"
+SHH_ALERTE_MAINTENANT=$((NOW + 4100)) relance ssh-rate
+grep -qxF 'Subject: Shhgone URGENT : connexion SSH non signalée' "$work/courriels" || ko "ssh_illisible : seule ligne hors motif, aucun URGENT"
+[ ! -s "$work/ssh-dir/non-envoye" ] || ko "ssh_illisible : seule ligne hors motif gardée"
 cp "$work/courriels-ssh" "$work/courriels"
 analyser ssh
 

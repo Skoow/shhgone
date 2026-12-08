@@ -614,23 +614,36 @@ fi
 # --- Connexions SSH non signalées (ssh-connexion.sh, A15) ---------------------------------------
 # E-mail de connexion raté : ssh-connexion.sh l'a noté dans <dossier du registre>/non-envoye
 # (heure, compte, empreinte ; jamais d'adresse). Envoyé ici ; les lignes envoyées sont retirées
-# (sous le verrou du registre) ; raté : gardées pour le passage suivant.
+# (sous le verrou du registre) ; raté : gardées pour le passage suivant. Ligne hors motif (compte
+# avec une majuscule, par exemple) : jamais bloquée ni envoyée telle quelle ; son nombre est dit
+# dans l'URGENT (une connexion a pu avoir lieu), puis elle est retirée avec les autres (M6).
 registre_ssh=${SHH_ALERTE_SSH:-/var/lib/shhdrop-ssh/connexions}
 ssh_attente=${registre_ssh%/*}/non-envoye
+ssh_motif='^[0-9]{1,12} [a-z_][a-z0-9_.-]{0,31} [A-Za-z0-9:+/=]{1,64}$'
 if [ -s "$ssh_attente" ]; then
-	ssh_lignes=$(grep -E '^[0-9]{1,12} [a-z_][a-z0-9_.-]{0,31} [A-Za-z0-9:+/=]{1,64}$' "$ssh_attente" | head -n 50 || true)
-	if [ -n "$ssh_lignes" ]; then
-		ssh_texte=""
-		while read -r t c k; do
-			ssh_texte+=$'\n'"- $(date -u -d "@$t" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo "?"), compte $c, clé $k"
-		done <<<"$ssh_lignes"
-		envoyer ssh-non-envoye 900 "$(grep -c . <<<"$ssh_lignes") connexion(s) SSH n'ont pas été signalées à temps (e-mail raté)." \
+	ssh_lignes=$(grep -E "$ssh_motif" "$ssh_attente" | head -n 50 || true)
+	ssh_illisibles=$(grep -vE "$ssh_motif" "$ssh_attente" | grep -c . || true)
+	[[ $ssh_illisibles =~ ^[0-9]+$ ]] || ssh_illisibles=0
+	if [ -n "$ssh_lignes" ] || [ "$ssh_illisibles" -gt 0 ]; then
+		ssh_texte="" ssh_n=0
+		if [ -n "$ssh_lignes" ]; then
+			ssh_n=$(grep -c . <<<"$ssh_lignes" || true)
+			while read -r t c k; do
+				ssh_texte+=$'\n'"- $(date -u -d "@$t" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo "?"), compte $c, clé $k"
+			done <<<"$ssh_lignes"
+		fi
+		if [ "$ssh_illisibles" -gt 0 ]; then
+			ssh_texte+=$'\n'"- et $ssh_illisibles ligne(s) illisible(s) (compte au format inattendu, non affichée(s)) : retirée(s) ; une connexion a pu avoir lieu, la commande ci-dessous lit le registre"
+			printf 'alerte : %s ligne(s) illisible(s) dans %s : dite(s) dans l%sURGENT, puis retirée(s)\n' "$ssh_illisibles" "$ssh_attente" "'" >&2
+		fi
+		envoyer ssh-non-envoye 900 "$((ssh_n + ssh_illisibles)) connexion(s) SSH n'ont pas été signalées à temps (e-mail raté)." \
 			"Shhgone URGENT : connexion SSH non signalée" \
 			"Aucune adresse IP n'est lue, enregistrée ni envoyée. Pas toi ? Ne touche à rien et ne redémarre pas.$ssh_texte"
 		if envoye ssh-non-envoye; then
 			(
 				flock -w 10 9 || exit 0
-				{ grep -vxF -f <(printf '%s\n' "$ssh_lignes") "$ssh_attente" || true; } >"$ssh_attente.neuf"
+				# Gardées : les lignes lisibles pas encore envoyées (au-delà des 50 premières).
+				{ grep -E "$ssh_motif" "$ssh_attente" | grep -vxF -f <(printf '%s\n' "$ssh_lignes") || true; } >"$ssh_attente.neuf"
 				if [ -s "$ssh_attente.neuf" ]; then mv -f -- "$ssh_attente.neuf" "$ssh_attente"; else rm -f -- "$ssh_attente.neuf" "$ssh_attente"; fi
 			) 9>"${registre_ssh%/*}/verrou" 2>/dev/null || true
 		fi
