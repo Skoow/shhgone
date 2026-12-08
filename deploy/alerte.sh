@@ -178,13 +178,13 @@ else
 	monte=non
 fi
 if [ "$monte" != oui ]; then
-	envoyer volume $HEURE "le volume chiffré ($root) n'est pas déverrouillé : le site est arrêté. Le déverrouiller par SSH (README §5), après avoir vérifié la raison du redémarrage"
+	envoyer volume $HEURE "LE SITE EST HORS LIGNE : le volume chiffré ($root) n'est pas déverrouillé. Le déverrouiller par SSH (sudo deploy/deverrouiller.sh, README §5), après avoir vérifié la raison du redémarrage" "Shhgone URGENT : site hors ligne (volume verrouillé)"
 fi
 
 # --- Service ------------------------------------------------------------------------------------
 sante=$(lire SHH_ALERTE_SANTE "$here/deploy.sh" health)
 if [ -z "$sante" ] || ! printf '%s' "$sante" | grep -q '"ok":true'; then
-	envoyer serveur $HEURE "le serveur ne répond pas à son contrôle de santé (deploy/deploy.sh status ; diagnose)"
+	envoyer serveur $HEURE "LE SITE EST HORS LIGNE : le serveur ne répond pas à son contrôle de santé. Voir sur le serveur : sudo deploy/etat.sh, puis sudo deploy/deploy.sh diagnose" "Shhgone URGENT : site hors ligne"
 else
 	if printf '%s' "$sante" | grep -q '"reports_alert":true'; then
 		envoyer signalements $HEURE "au moins 5 signalements dans l'heure, venus d'au moins 3 connexions : tableau de bord ou contact@ à regarder"

@@ -116,7 +116,7 @@ n=$(grep -n 'aria-label="Problème"\|aria-label="À voir"\|aria-label="Bon"' "$w
 grep -qF '>En premier<' "$w/rouge.html" && ko "rouge : bloc qui répète les points"
 grep -qF '>Bilan du lundi : 1 à traiter, 2 à voir<' "$w/rouge.html" || ko "rouge : nombres absents de l'en-tête"
 doublons "$w/rouge.html" "rouge"
-grep -qF '✓ bon · ! à voir · ✕ à traiter' "$w/rouge.html" || ko "rouge : légende (symbole et mot) absente"
+grep -qF '✓ bon · ! à voir' "$w/rouge.html" && ko "rouge : légende encore là (retirée le 8 décembre)"
 grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?:' "$w/rouge.html" && ko "rouge : ressource externe ou script"
 grep -qF '>&middot;' "$w/rouge.html" && ko "rouge : entité inattendue"
 grep -qF '>2026-11-28, compte debian<' "$w/rouge.html" || ko "rouge : détail de liste absent"

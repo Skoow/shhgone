@@ -197,6 +197,7 @@ d=$(grep -E '^(✅|⚠️|❌) ' "$work/urgent.out" | sort | uniq -d)
 SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance urgent
 s2=$(sujets "$work/urgent.out2" | paste -sd, -)
 case $s2 in *"URGENT serveur"*) ;; *) ko "urgent : serveur pas répété après 1 h ($s2)" ;; esac
+grep -q "LE SITE EST HORS LIGNE : le serveur ne répond pas" "$work/urgent.out" || ko "urgent : site hors ligne pas dit clairement"
 case $s2 in *bilan* | *sauvegarde*) ko "urgent : bilan ou sauvegarde répétés trop tôt ($s2)" ;; esac
 
 # 3. À prévoir.
