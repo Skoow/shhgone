@@ -2,6 +2,43 @@
 
 À lire en premier pour reprendre le travail là où il s'est arrêté. Les règles du projet restent dans `docs/regles-projet.md` ; la spécification dans `docs/conception/specs/`.
 
+## 8 DÉCEMBRE 2026 (soir) : 1.0.4 en ligne, ce qui reste
+
+La 1.0.4 (`web-v1.0.4`, commit `0a95b0424ddf813b035420e11afe15e94af35ba9`) est en ligne depuis le 8 décembre, 22 h 20 UTC. Le site est conforme au manifeste signé.
+
+### Installation de la 1.0.4 : encore à faire par le propriétaire (README §3.6)
+
+Déjà fait : `maj.sh 1.0.4`, phrase de reconnaissance, pièges posés (5).
+
+1. `sudo /opt/shhdrop/deploy/alerte.sh --essai` : vérifier l'arrivée dans iCloud (et les indésirables), avec la phrase en tête. Vérifier aussi si l'e-mail « URGENT … redémarré » est bien arrivé après le redémarrage du 8 décembre à 09:59 ; sinon, les alertes ne partaient pas.
+2. Tester le relais des appels sur l'adresse publique (le contrôle sur 127.0.0.1 est faux, voir plus bas) : `ip=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'); docker run --rm --network host --log-driver none --entrypoint /shhcheck ghcr.io/skoow/shhgone@sha256:d0810ae0add662ed5a3cd42907e2acb41decc4d946e65e5bfdd470b72aa52749 stun "$ip:3478"`, puis un vrai appel entre deux appareils.
+3. Redémarrer (`reboot`), puis `deverrouiller.sh`, puis `auditctl -s | grep enabled` = `enabled 2`. Les règles d'audit des pièges ne servent qu'après ce redémarrage.
+4. OxaPay : pas de clé API de retrait, double authentification, liste blanche des adresses de retrait.
+5. Jeton GitHub en lecture seule du bilan du lundi (`alerte_github_jeton`, absent) : sans lui, « Version servie : non vérifiable ».
+6. `rm /root/attendu-1.0.4` (liste qui a servi une fois, inutile).
+7. `SHH_VOLUME_UUID=e8669ea8-551d-48ff-a1cc-7a7ca55ca195` à noter dans `deploy/.env` (proposé par `deverrouiller.sh`) ; ce changement de `.env` sera une différence d'intégrité à accepter (README §4, « modification faite à la main »).
+
+Essais jamais faits en vrai : redémarrage avec l'audit verrouillé, déverrouillage, e-mail iCloud réel (points 1 et 3).
+
+### Décisions du propriétaire en attente
+
+- Traces d'incident gardées au-delà de 6 mois en cas de plainte, jusqu'à la fin de la procédure, pour les autorités judiciaires (A19) : oui ou non.
+- Sauvegardes gardées 7 jours seulement : une intrusion de plus d'une semaine ne laisse aucune sauvegarde saine. Allonger ?
+- Reprise d'une sauvegarde ancienne après compromission : elle fait revenir des comptes supprimés (spécification §21.13). Exception ?
+- Destinataires des traces (registre T13) : à voir avec l'avocat.
+- Exclure `sshd -R` du journal d'audit (bruit des robots SSH, couverture du journal plus longue) ?
+
+### À corriger pour la prochaine version (relevé pendant l'installation du 8 décembre)
+
+1. **Important : `deverrouiller.sh` relance l'ancienne image avec la configuration de la copie avancée.** Le 8 décembre, la copie était à la 1.0.4 (avancée par les verrous d'un `maj.sh` arrêté), l'image en service était la 1.0.2. Le `deploy.sh` de la 1.0.4 pose le secret TURN en 0440, que le serveur 1.0.2 refuse : `shhdrop` et le relais ont redémarré en boucle, et le site est resté coupé jusqu'au `maj.sh 1.0.4`. Correction : si la copie est en avance sur le commit installé, ne pas relancer l'ancienne image ; dire d'installer la version de la copie (ou revenir la copie au commit installé).
+2. **Important : contrôle du relais toujours en échec.** `commun.sh` (vers la ligne 604) et `etat.sh` interrogent le relais sur `127.0.0.1:3478`. Or le pare-feu interdit au compte 65533 tout envoi vers 127.0.0.0/8 (`relais-pare-feu.nft`) : la réponse est jetée, le contrôle ne peut jamais réussir. Correction : interroger l'adresse publique (`SHH_TURN_IP`, ou celle de la route par défaut, comme le relais), et le dire dans `etat.sh`.
+3. **Moyen : droits des fichiers réécrits par git refusés au contrôle d'avant installation.** `integrite_permis` (`commun.sh`) n'accepte « changé-droits » que si le mode git change. Les fichiers écrits autrefois en 0600 (`maj.sh` 1.0.1, umask 077), réécrits en 0644/0755, ont arrêté l'installation (22 fichiers ; accepté à la main avec `refaire --attendu`). Correction : accepter « changé-droits » d'un fichier suivi et changé si ses droits actuels sont exactement ceux du commit (0644 ou 0755, root).
+4. **Moyen : échec rare de `refaire` en fin d'installation.** La liste gardée ne couvre pas ce que `deploy.sh` écrit lui-même (`deploy/.release*`, unités) : `refaire --attendu` refuserait, et `urgence.sh integrite` noterait une fausse compromission. Correction : ajouter les fichiers d'état de `deploy.sh` à la liste gardée.
+5. **Mineur : `urgence.sh pieges poser` affiche `sudo cat liste des pièges`.** Le masquage a remplacé le chemin dans la commande. Correction : écrire `sudo cat /etc/shhdrop/pieges` sans masquage.
+6. **Mineur : serveur sous Ubuntu, pas Debian 12.** Les scripts ont été écrits et testés pour Debian 12 (mawk, auditd 3.0.9). Vérifier les versions réelles du serveur (`. /etc/os-release; auditctl -v; mawk -W version`) et le préciser au README.
+7. **Mineur : AIDE lancé deux fois** à l'installation en mode « suite » (M5) : quelques minutes de plus.
+8. **Faibles, non corrigés** : conteneur en plus lancé sur notre image signée sous un autre nom (non signalé par `integrite.sh`) ; ACL ou attribut étendu sur `.env` ; fenêtre de quelques millisecondes dans le registre des connexions SSH (M6).
+
 ## 1. État de `main`
 
 - Dernière version poussée : voir `git log` (tous les travaux du 28 au 30 novembre fusionnés).
