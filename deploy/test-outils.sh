@@ -117,6 +117,41 @@ refuse_env alerte_monte "SHH_ALERTE_MONTE='echo VALEUR-SECRETE'" "SHH_ALERTE_MON
 refuse_env integrite "SHH_INTEGRITE_ETAT=/tmp/VALEUR-SECRETE" "SHH_INTEGRITE_ETAT refusée"
 refuse_env entretien "SHH_ENTRETIEN_DIR=/tmp/VALEUR-SECRETE" "SHH_ENTRETIEN_DIR refusée"
 refuse_env env_file "SHH_ENV_FILE=/tmp/VALEUR-SECRETE" "SHH_ENV_FILE refusée"
+# sauvegarde_acces : fichier d'accès au stockage (config curl -K, SHH_SAUVEGARDE_ACCES) : refusé
+# s'il est un lien, n'est pas un fichier ordinaire, n'appartient pas à root (au compte qui lance)
+# ou est lisible ou modifiable par d'autres que lui ; message clair.
+fa=$(sed -n '/^verifier_acces() {/,/^}/p' "$here/sauvegarder.sh")
+if [ -z "$fa" ]; then ko "sauvegarde_acces : verifier_acces absente de sauvegarder.sh"; else
+	acces_essai() { # <attendu ok|refus> <motif du message> <fichier>
+		local sortie c=0
+		# shellcheck disable=SC2329 # die : appelée par verifier_acces (eval)
+		sortie=$( (die() { printf 'erreur: %s\n' "$*" >&2; exit 1; }; eval "$fa"; verifier_acces "$3") 2>&1) || c=$?
+		if [ "$1" = ok ]; then [ "$c" = 0 ] || ko "sauvegarde_acces : $3 refusé ($sortie)"; else
+			[ "$c" != 0 ] || ko "sauvegarde_acces : $3 accepté ($2)"
+			grep -qF -- "$2" <<<"$sortie" || ko "sauvegarde_acces : message « $sortie » (attendu : $2)"
+		fi
+	}
+	printf 'user = "a:b"\n' >"$work/acces-bon" && chmod 0600 "$work/acces-bon"
+	acces_essai ok "" "$work/acces-bon"
+	ln -sf "$work/acces-bon" "$work/acces-lien"
+	acces_essai refus "lien" "$work/acces-lien"
+	cp "$work/acces-bon" "$work/acces-groupe" && chmod 0620 "$work/acces-groupe"
+	acces_essai refus "droits" "$work/acces-groupe"
+	cp "$work/acces-bon" "$work/acces-autre" && chmod 0600 "$work/acces-autre" && chown 65534 "$work/acces-autre"
+	acces_essai refus "propriétaire" "$work/acces-autre"
+	mkdir -p "$work/acces-dossier"
+	acces_essai refus "fichier ordinaire" "$work/acces-dossier"
+	acces_essai refus "absent" "$work/acces-rien"
+fi
+
+# awk_intervalles : mawk de Debian 12 (1.3.4-20200120) ne connaît pas les intervalles {n} / {n,m}
+# dans ses expressions régulières (motif simplement jamais trouvé, sans erreur) : jamais dans un
+# programme awk des scripts (classes répétées à la place).
+mapfile -t scripts_deploy < <(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' | sort)
+awk_int=$(grep -nE '(~|match\(|sub\(|gsub\(|split\([^,]*,[^,]*,)[[:space:]]*/[^/]*[]a-zA-Z0-9)][{][0-9]+(,[0-9]*)?[}]|^[[:space:]]*/[^/]*[]a-zA-Z0-9)][{][0-9]+(,[0-9]*)?[}][^/]*/' \
+	"${scripts_deploy[@]}" | grep -v '=~' || true)
+[ -z "$awk_int" ] || ko "awk_intervalles : intervalle dans un programme awk : $awk_int"
+
 # env_systematique : chaque variable SHH_… lue par deploy/*.sh (hors bancs d'essai) est SOIT refusée
 # dans .env (SHH_ENV_ESSAIS : commande, fichier d'état, racine, horloge des essais), SOIT un réglage
 # légitime de cette liste (env.example, README, compose.yaml, en-têtes des scripts). Une variable
@@ -138,6 +173,20 @@ for v in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -oh
 	non_classees+=" $v"
 done
 [ -z "$non_classees" ] || ko "env_systematique : variables ni refusées dans .env ni réglages légitimes :$non_classees"
+# env_prefixes : un nom formé d'un préfixe (« SHH_X_$y », « SHH_X_* » dans un commentaire) : le
+# préfixe est refusé en entier dans .env, ou fait partie des préfixes de réglages connus.
+PREFIXES_LEGITIMES=" SHH_SMTP_ SHH_STRIPE_ SHH_PAYPAL_ SHH_NOWPAYMENTS_ SHH_ADMIN_ "
+for p in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -ohE 'SHH_[A-Z0-9_]+_\b' {} + | sort -u); do
+	if [[ ${p}NOUVEAU =~ $SHH_ENV_ESSAIS ]] && ! [[ ${p}NOUVEAU =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
+	[[ $PREFIXES_LEGITIMES == *" $p "* ]] || ko "env_prefixes : préfixe $p ni refusé dans .env ni connu"
+done
+# env_noms_calcules : nom de variable SHH_ calculé (« SHH_${x} », « SHH_X_$y ») : invisible pour
+# l'essai ci-dessus ; seuls ceux-ci sont permis (préfixe refusé dans .env).
+NOMS_CALCULES_CONNUS="urgence.sh:	local var=SHH_URGENCE_\$1"
+while IFS= read -r l; do
+	[ -n "$l" ] || continue
+	[ "$l" = "$NOMS_CALCULES_CONNUS" ] || ko "env_noms_calcules : nom calculé non classé : $l"
+done < <(grep -E 'SHH_([A-Z0-9_]*_)?\$\{?[A-Za-z_]' "${scripts_deploy[@]}" | sed "s#^$here/##" || true)
 for v in SHH_SURV_MOUNTPOINT SHH_PF_SYSTEMCTL SHH_ENV_ESSAIS SHH_ACTIONS_ETAT SHH_OSV_EXCEPTIONS SHH_SAUVEGARDE_OK SHH_SSH_CLE; do
 	refuse_env "systematique_$v" "$v=/tmp/VALEUR-SECRETE" "$v refusée"
 done

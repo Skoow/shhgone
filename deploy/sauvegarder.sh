@@ -81,6 +81,19 @@ https://?*/ | file:///?*/) ;;
 *) die "SHH_SAUVEGARDE_URL invalide : https://…/ (ou file:///…/ pour les essais), barre finale comprise" ;;
 esac
 [[ $url =~ ^[A-Za-z0-9:/._~%-]+$ ]] || die "SHH_SAUVEGARDE_URL : caractère non permis"
+# verifier_acces <fichier> : fichier d'accès au stockage (configuration curl, lue par « curl -K » :
+# identifiants, et toute option de curl) ; même règle que lire-env.sh pour .env, plus stricte sur
+# la lecture : fichier ordinaire (pas un lien), au compte qui lance (root), droits 0600 ou 0400.
+verifier_acces() {
+	local f=$1 u m
+	[ ! -L "$f" ] || die "$f : lien symbolique refusé (accès au stockage : fichier ordinaire attendu)"
+	[ -e "$f" ] || die "$f absent (accès au stockage, README §12)"
+	[ -f "$f" ] || die "$f : fichier ordinaire attendu (accès au stockage)"
+	read -r u m < <(stat -c '%u %a' -- "$f") || die "$f : illisible"
+	[ "$u" = "$(id -u)" ] || die "$f : propriétaire $u refusé ($(id -un) attendu : chown root:root $f)"
+	[[ $m =~ ^[46]00$ ]] || die "$f : droits 0$m refusés (0600 attendus : chmod 0600 $f)"
+}
+case $url in https://*) acces=${SHH_SAUVEGARDE_ACCES:-$root/sauvegarde-acces.curl} && verifier_acces "$acces" ;; esac
 [ -n "$version" ] || die "SHH_AGE_VERSION manquant (version exacte d'age, README §12)"
 for c in age sqlite3 curl findmnt mountpoint flock; do
 	command -v "$c" >/dev/null || die "$c introuvable"
@@ -162,14 +175,11 @@ sauver() {
 
 	# 4. Envoi du seul chiffré. Accès https : fichier de configuration curl (identifiants hors de la
 	#    ligne de commande, invisibles dans la liste des processus).
-	local args acces
+	local args
 	args=(-sS --fail --max-time 3600 --retry 3 --retry-delay 30 -o /dev/null -T "$chiffre")
 	case $url in
 	https://*)
-		acces=${SHH_SAUVEGARDE_ACCES:-$root/sauvegarde-acces.curl}
-		[ -f "$acces" ] && [ ! -L "$acces" ] || die "$acces absent (accès au stockage, README §12)"
-		[ "$(stat -c %u "$acces")" = "$(id -u)" ] && [[ $(stat -c %a "$acces") =~ ^[46]00$ ]] ||
-			die "$acces : propriétaire $(id -un) et droits 0600 attendus"
+		verifier_acces "$acces"
 		args+=(--proto "=https" --proto-redir "=https" -K "$acces")
 		;;
 	file://*) args+=(--proto "=file") ;;
