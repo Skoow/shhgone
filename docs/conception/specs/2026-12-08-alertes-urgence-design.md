@@ -1,7 +1,7 @@
 # Alertes qui disent quoi faire : e-mails d'urgence, commande d'urgence, pièges
 
 Date : 8 décembre 2026. **Livré dans la version 1.0.4** (décision du propriétaire). Validé dans son principe par le propriétaire le même jour (« oui fais ça c'est très bien »).
-Touche : `deploy/courriel.sh`, `deploy/alerte.sh`, `deploy/integrite.sh`, `deploy/ssh-connexion.sh`, nouveaux `deploy/urgence.sh` et `deploy/pieges.sh`, `deploy/installer-surveillance.sh`, `deploy/README.md`.
+Touche : `deploy/courriel.sh`, `deploy/alerte.sh`, `deploy/integrite.sh`, `deploy/ssh-connexion.sh`, nouveaux `deploy/urgence.sh` et `deploy/pieges.sh`, `deploy/installer-surveillance.sh`, `deploy/deverrouiller.sh`, `deploy/lire-env.sh`, nouveaux `deploy/audit.rules` et `deploy/audit-volume.rules`, `deploy/README.md`, `docs/juridique/registre-traitements.md`.
 
 ## 1. Pourquoi
 
@@ -113,7 +113,8 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 | integrite, integrite-differences | URGENT intégrité : N différence(s) | Des fichiers du système ont changé | `integrite` |
 | integrite-muette | URGENT : contrôle d'intégrité arrêté | Pas de contrôle depuis plus de 36 h | `integrite` |
 | piege | URGENT : un piège a été ouvert | <piège> ouvert à <heure> | `integrite` |
-| pieges-muets | URGENT : surveillance des pièges arrêtée | Le service des pièges ne tourne plus | `integrite` |
+| pieges-muets | URGENT : surveillance des pièges arrêtée | Le service des pièges ne tourne plus (ou la liste est vide) | `integrite` |
+| audit-muet | URGENT : enregistrement des commandes arrêté | `auditd` arrêté, règles non verrouillées alors que le volume est ouvert, ou verrouillées sans la surveillance des secrets du volume | `integrite` |
 | salon-signale-grave | URGENT : salon signalé (contenu grave) | Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure | `signalements` |
 | salon-signale | Signalement : salon signalé | Un salon attend ta décision | `signalements` |
 | signalements | URGENT : vague de signalements | 5 signalements ou plus dans l'heure | `signalements` |
@@ -276,8 +277,12 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - la règle « aucune IP sur disque » reste donc tenue hors incident ;
   - les messages de connexion PAM, qui portent l'adresse IP, sont exclus du journal ;
   - au moment d'un incident, `enquete` copie ce journal dans les traces.
+- **Exception à « une heure au plus en mémoire »** (règle des journaux de la machine, README §1) : ce journal peut garder des adresses IP (arguments d'une commande tapée, message lié à une connexion qui n'est pas un message PAM exclu) **plus d'une heure**, jusqu'au redémarrage ou jusqu'à ce que la rotation l'écrase. Il n'est jamais sur le disque ; il n'est copié que dans les traces d'un incident (D42-107, §8), avec leur durée de 6 mois au plus. Inscrit au registre des traitements.
 - **Règles verrouillées** (`-e 2`) : un intrus ne peut plus changer les règles sans redémarrer, et un redémarrage t'envoie déjà un URGENT.
-- **`alerte.sh`** envoie un URGENT si `auditd` s'arrête.
+  - **Qui verrouille** (constructeur, 8 décembre) : au démarrage, les règles sont chargées **sans verrou** et sans celles du volume chiffré (pas encore monté : une surveillance posée avant viserait le dossier vide sous le point de montage). `deverrouiller.sh` (étape « 2 bis »), juste après le montage, ajoute la surveillance des secrets du volume (`deploy/audit-volume.rules`) puis pose `-e 2`. Entre un redémarrage et le déverrouillage, les règles ne sont donc pas verrouillées : le site est hors ligne et l'URGENT `volume` est déjà parti.
+  - Une fois verrouillées, de nouvelles règles (mise à jour, pièges reposés) attendent le **prochain redémarrage** : `installer-surveillance.sh` le dit et le bilan du lundi aussi ; ce n'est pas un échec.
+  - `/etc/audit/audit.rules` (et `.prev`), réécrits en 0640 par `augenrules`, contiennent les chemins des pièges : remis en 0600 à chaque démarrage d'`auditd`.
+- **`alerte.sh`** envoie l'URGENT `audit-muet` si `auditd` s'arrête, si ses règles ne sont pas verrouillées alors que le volume est ouvert, ou si elles l'ont été sans la surveillance des secrets du volume.
 - **Coût** : un peu de processeur à chaque commande lancée. Les commandes de santé des conteneurs sont exclues, pour ne pas remplir la mémoire.
 - **Limites, dites honnêtement** :
   - un redémarrage efface le journal ;
@@ -288,6 +293,7 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
 
 `<traces>/enquete.txt` contient :
 
+- **résumé** en tête (ajouté par le constructeur, 8 décembre), les trois questions du propriétaire, chacune avec sa certitude : depuis quand, environ (et la commande `enquete --depuis AAAA-MM-JJ` pour élargir quand la plus ancienne trace touche le bord de la fenêtre) ; combien de visites (traces séparées de plus de 30 min, ou nouvelle connexion SSH à clé inconnue) ; est-il encore là : oui, non ou impossible à dire (sessions ouvertes autres que celle du propriétaire, processus lancés pendant une visite et toujours vivants) ; sauf « non », la première commande proposée est `urgence.sh couper` ;
 - **chronologie unique** : fichiers, connexions SSH, commandes d'`auditd`, démarrages et mises en ligne, triés par heure ;
 - **porte d'entrée probable**, avec les éléments à l'appui. Les pistes sont classées : clé SSH, conteneur du site (évasion), compte de l'hébergeur (console de secours, avec redémarrage), mise en ligne (Release ou GitHub), inconnue ;
 - **ce que l'intrus a vu, téléchargé, modifié ou lancé** ;
@@ -297,7 +303,9 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - réinstaller ;
   - points à vérifier sur la machine neuve.
 
-Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur quoi elle repose et ce qui reste inconnu.
+Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur quoi elle repose et ce qui reste inconnu. « Non » (encore là) veut dire « rien trouvé » : un intrus habile peut effacer ses traces.
+
+Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés et des exécutables effacés encore en marche ; jamais un piège ni un fichier qui contient un secret), `empreintes.txt`, `fichiers-modifies.txt` (tous les autres fichiers changés dans la fenêtre, hors chronologie), `audit/` (journal d'`auditd`), `journal.txt` (journald depuis le démarrage). Dossier de travail en mémoire (`/run`), effacé à la fin.
 
 ## 9. Pièges (`deploy/pieges.sh`, cas `urgence.sh pieges`)
 
@@ -308,9 +316,11 @@ Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur 
   - **Intégrité** : poser les pièges crée des différences AIDE ; la pose se termine donc par `integrite.sh refaire "pièges posés"`, chemins affichés à l'écran seulement (le journal des bases ne garde que la raison).
   - Le contenu est du faux réaliste, tiré au hasard. Aucun vrai secret.
   - Fichiers en 0600 root.
+  - `poser` **n'affiche jamais les chemins** (ni à l'écran, ni dans la sortie d'`integrite.sh refaire`, masquée) : pour les voir, `sudo cat /etc/shhdrop/pieges`, dans la propre fenêtre SSH du propriétaire. `poser` vaut acquittement : une alerte en cours est archivée sans chemin (`piege.ancien`), puis effacée.
 - **Liste** : dans `/etc/shhdrop/pieges` (0600 root), **pas dans `deploy/.env`**, que tous les scripts lisent. Elle n'est jamais dans le dépôt ni dans un e-mail ; l'e-mail dit seulement « piège n°2 ouvert ». `integrite.sh` remplace lui aussi, dans son e-mail et son texte, le chemin d'un piège (ou de la liste) par « piège n°k » (aujourd'hui il enverrait le chemin d'un piège modifié).
 - **Surveillance**
-  - Service `shhdrop-pieges.service` : `inotifywait -m -e open,modify,attrib,move,delete_self --fromfile /etc/shhdrop/pieges`.
+  - Service `shhdrop-pieges.service` : `inotifywait -m -e open,modify,attrib,move_self,delete_self --fromfile /etc/shhdrop/pieges` (`move_self`, et non `move` : un piège est un fichier surveillé lui-même, `move` ne vaut que pour un dossier).
+  - **Tout ou rien** : un seul piège absent, le service refuse de démarrer (relancé par systemd, il échoue encore) et l'URGENT `pieges-muets` part. Quand la surveillance reprend, aucun e-mail « Rétabli » (voulu). Un même piège n'envoie pas plus d'un e-mail par 10 minutes.
   - `--fromfile`, pour que la liste ne paraisse pas dans `ps`.
   - Il dépend du paquet Debian `inotify-tools`, signé par Debian, installé par `installer-surveillance.sh`.
   - À un évènement : URGENT « un piège a été ouvert » **envoyé tout de suite**, sans attendre les 15 min, avec l'heure et le numéro du piège (inotify ne donne pas le programme : il n'est pas annoncé). Puis drapeau pour `alerte.sh`.
@@ -318,7 +328,8 @@ Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur 
   - Le contrôle d'intégrité de la nuit lit tous les fichiers, y compris les pièges et `/etc/shhdrop/pieges`. Pendant qu'il tient son verrou, les ouvertures sont ignorées : `integrite.sh` pose un drapeau que le service lit.
   - AIDE n'a donc pas besoin d'exclure les pièges, et sa configuration ne les révèle pas.
   - Toute autre ouverture, même par le propriétaire (`grep -r`), alerte. C'est voulu.
-- **Service arrêté** : `alerte.sh` envoie l'URGENT `pieges-muets`.
+- **Service arrêté** (ou liste vide) : `alerte.sh` envoie l'URGENT `pieges-muets`.
+- **Fenêtre de faux positif** : un évènement causé par AIDE, lu juste après la fin du contrôle (quelques millisecondes), peut donner une fausse alerte. Accepté.
 - **Limites, dites dans le README** :
   - un intrus root et averti peut trouver la liste (fichier, `/proc` du service) ou lire le disque brut sans ouvrir les fichiers ;
   - les pièges attrapent les intrus pressés et les outils automatiques, pas un expert patient ;
@@ -326,7 +337,7 @@ Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur 
 
 ## 10. Seuils et bilan (`alerte.sh`)
 
-- **Disque** : **déjà** URGENT à 90 % (code actuel, `alerte.sh`) et « bientôt » à 75 % ; on garde ces deux seuils (l'aperçu du 8 décembre disait 95 % par erreur). Seul changement : la projection « plein dans N jours » vise 90 % au lieu de 95 %. Cohérent avec le feu du tableau de bord : moins de 10 % libre.
+- **Disque** : **déjà** URGENT à 90 % (données, système et inodes ; code actuel, `alerte.sh`) et « bientôt » à 75 % ; on garde ces deux seuils (l'aperçu du 8 décembre disait 95 % par erreur). Seul changement : la projection « plein dans N jours » vise 90 % au lieu de 95 %. Cohérent avec le feu du tableau de bord : moins de 10 % libre.
 - **Bilan du lundi**
   - **Titre** : « Tout est OK » au lieu de « Tout va bien ». Une section sans problème affiche « Tout est OK » à droite de son titre (avant : « ✓ tout bon »).
   - **Les problèmes en premier** : un bloc « À traiter en premier » juste sous le bandeau liste chaque point rouge puis orange, chacun avec sa commande `urgence.sh`.
