@@ -577,6 +577,9 @@ surv surv2 || ko "surv2 : code"
 cmp -s "$w/pam1" "$s/etc/pam.d/sshd" || ko "surv2 : PAM réécrit ($(diff "$w/pam1" "$s/etc/pam.d/sshd"))"
 [ "$(grep -c 'ssh-connexion' "$s/etc/pam.d/sshd")" = 1 ] || ko "surv2 : ligne PAM en double"
 grep -q 'daemon-reload' "$w/systemctl.log" && ko "surv2 : unités réécrites sans changement"
+# pieges.sh poser relance installer-surveillance.sh avant refaire --attendu : aucun autre
+# fichier suivi par AIDE ne doit bouger au second passage (auditd.conf, tmpfs du journal).
+grep -qE 'reload (auditd|run-shhdrop)' "$w/systemctl.log" && ko "surv2 : auditd ou tmpfs du journal rechargé sans changement ($(cat "$w/systemctl.log"))"
 # sshd -t refuse : configuration remise telle quelle, échec dit.
 printf 'Subsystem sftp /usr/lib/openssh/sftp-server\n' >"$s/etc/ssh/sshd_config"
 cp "$s/etc/ssh/sshd_config" "$w/sshd1"
@@ -585,5 +588,11 @@ if surv surv3; then ko "surv3 : succès malgré sshd -t"; fi
 cmp -s "$w/sshd1" "$s/etc/ssh/sshd_config" || ko "surv3 : configuration non remise"
 grep -q 'remise telle quelle' "$w/surv3.err" || ko "surv3 : message ($(cat "$w/surv3.err"))"
 
+# Aucun e-mail d'intégrité ne demande au propriétaire de lancer integrite.sh lui-même
+# (verifier ou refaire) : seulement urgence.sh integrite.
+for m in "$w"/*.mail; do
+	[ -f "$m" ] || continue
+	grep -qE 'integrite\.sh (verifier|refaire)' "$m" && ko "courriels_sans_integrite_sh : ${m##*/} ($(grep -aE 'integrite\.sh (verifier|refaire)' "$m" | head -n 2))"
+done
 [ "$echec" = 0 ] && printf 'test-integrite : ok\n'
 exit "$echec"
