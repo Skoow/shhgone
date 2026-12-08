@@ -801,7 +801,8 @@ couper_agir() {
 			dire "$svc : arrêt en ÉCHEC :" "$s"
 		fi
 	done
-	if x SYSTEMCTL systemctl stop shhdrop-action.timer </dev/null >/dev/null 2>&1; then dire "Minuteur des actions du tableau de bord : arrêté."; else
+	# disable --now : arrêté ET désactivé (sinon il repartirait au redémarrage ; M1).
+	if x SYSTEMCTL systemctl disable --now shhdrop-action.timer </dev/null >/dev/null 2>&1; then dire "Minuteur des actions du tableau de bord : arrêté et désactivé."; else
 		ok=0
 		dire "Minuteur des actions du tableau de bord (shhdrop-action.timer) : arrêt en ÉCHEC."
 	fi
@@ -818,7 +819,7 @@ couper_agir() {
 	if [ "$ok" = 0 ]; then
 		resultat 1
 		dire "" "!! COUPURE INCOMPLÈTE : le site ou les appels peuvent encore répondre. Drapeau couper-volontaire NON posé." \
-			"!! Commande de secours : sudo docker stop shhdrop-caddy-1 shhdrop-relais-turn-1 ; sudo systemctl stop shhdrop-action.timer" \
+			"!! Commande de secours : sudo docker stop shhdrop-caddy-1 shhdrop-relais-turn-1 ; sudo systemctl disable --now shhdrop-action.timer" \
 			"!! Puis vérifie : sudo ss -ltnu | grep -E ':(80|443|3478) '"
 		return 0
 	fi
@@ -867,8 +868,8 @@ cas_remettre() {
 		return 0
 	fi
 	dire "$s"
-	if ! x SYSTEMCTL systemctl start shhdrop-action.timer </dev/null >/dev/null 2>&1; then
-		dire "Minuteur des actions (shhdrop-action.timer) : relance en échec (sudo systemctl start shhdrop-action.timer)."
+	if ! x SYSTEMCTL systemctl enable --now shhdrop-action.timer </dev/null >/dev/null 2>&1; then
+		dire "Minuteur des actions (shhdrop-action.timer) : relance en échec (sudo systemctl enable --now shhdrop-action.timer)."
 		resultat 1
 	fi
 	if ! s=$(script DEPLOY deploy.sh admin unfreeze); then

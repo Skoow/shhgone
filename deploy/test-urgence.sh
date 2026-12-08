@@ -481,7 +481,7 @@ modes_defaut
 mode conteneurs marche
 lancer 'oui\n' couper
 if ! { appele "admin freeze" && appele "docker stop c-caddy" && appele "docker stop c-turn"; }; then ko "couper : freeze, Caddy ou relais TURN non arrêtés : $(cat "$work/appels")"; fi
-appele "systemctl stop shhdrop-action.timer" || ko "couper : minuteur des actions non arrêté"
+appele "systemctl disable --now shhdrop-action.timer" || ko "couper : minuteur des actions non arrêté ni désactivé (M1 : il repartirait au redémarrage)"
 ! grep -qE '^docker (rm|container rm)|compose.* (rm|down)' "$work/appels" || ko "couper : conteneur supprimé"
 appele "ss -Hltnu" || ko "couper : ports en écoute non vérifiés"
 [[ $(cat "$work/etat/couper-volontaire" 2>/dev/null) =~ ^[0-9]+$ ]] || ko "couper : drapeau absent ou illisible"
@@ -489,7 +489,7 @@ appele "ss -Hltnu" || ko "couper : ports en écoute non vérifiés"
 dit "relais" || ko "couper : relais TURN non dit"
 lancer 'oui\n' remettre
 if ! { appele "--profile appels up -d --no-recreate caddy relais-turn" && appele "admin unfreeze"; }; then ko "remettre : relance (Caddy et relais) ou unfreeze absent : $(cat "$work/appels")"; fi
-appele "systemctl start shhdrop-action.timer" || ko "remettre : minuteur des actions non relancé"
+appele "systemctl enable --now shhdrop-action.timer" || ko "remettre : minuteur des actions non relancé ni réactivé"
 [ ! -e "$work/etat/couper-volontaire" ] || ko "remettre : drapeau non effacé"
 # couper_incomplet : un arrêt en échec, ou un port 80/443/3478 encore en écoute : « COUPURE
 # INCOMPLÈTE », code 1, aucun drapeau.

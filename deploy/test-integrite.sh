@@ -607,6 +607,16 @@ grep -q 'daemon-reload' "$w/systemctl.log" && ko "surv2 : unités réécrites sa
 # pieges.sh poser relance installer-surveillance.sh avant refaire --attendu : aucun autre
 # fichier suivi par AIDE ne doit bouger au second passage (auditd.conf, tmpfs du journal).
 grep -qE 'reload (auditd|run-shhdrop)' "$w/systemctl.log" && ko "surv2 : auditd ou tmpfs du journal rechargé sans changement ($(cat "$w/systemctl.log"))"
+# M1 : site coupé volontairement (urgence.sh couper : drapeau couper-volontaire) : le minuteur
+# des actions du tableau de bord n'est pas relancé ; les autres le sont.
+mkdir -p "$s/var/lib/shhdrop-alerte"
+date +%s >"$s/var/lib/shhdrop-alerte/couper-volontaire"
+: >"$w/systemctl.log"
+surv surv-coupe || ko "surv_coupe : code ($(cat "$w/surv-coupe.err"))"
+grep -q 'enable --now shhdrop-action.timer' "$w/systemctl.log" && ko "surv_coupe : minuteur des actions relancé alors que le site est coupé"
+grep -q 'enable --now shhdrop-integrite.timer' "$w/systemctl.log" || ko "surv_coupe : minuteur d'intégrité non activé"
+grep -qF 'shhdrop-action.timer' "$w/surv-coupe.out" || ko "surv_coupe : non dit ($(cat "$w/surv-coupe.out"))"
+rm -rf "$s/var/lib/shhdrop-alerte"
 # sshd -t refuse : configuration remise telle quelle, échec dit.
 printf 'Subsystem sftp /usr/lib/openssh/sftp-server\n' >"$s/etc/ssh/sshd_config"
 cp "$s/etc/ssh/sshd_config" "$w/sshd1"

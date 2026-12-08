@@ -28,7 +28,8 @@
 #
 # Essais (deploy/test-integrite.sh) : SHH_SURV_RACINE (préfixe des fichiers de /etc),
 # SHH_SURV_SYSTEMCTL, SHH_SURV_SSHD, SHH_SURV_APT, SHH_SURV_AIDE, SHH_SURV_AUDITCTL,
-# SHH_SURV_AUGENRULES, SHH_SURV_MOUNTPOINT (commandes de remplacement) ; deploy/test-audit.sh pour auditd.
+# SHH_SURV_AUGENRULES, SHH_SURV_MOUNTPOINT (commandes de remplacement), SHH_ALERTE_ETAT (dossier du
+# drapeau couper-volontaire) ; deploy/test-audit.sh pour auditd.
 set -uo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -92,7 +93,14 @@ for u in shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shh
 	case $u in *.timer) actives+=("$u") ;; esac
 done
 if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
+# Site coupé volontairement (urgence.sh couper : drapeau couper-volontaire) : le minuteur des
+# actions du tableau de bord reste arrêté et désactivé ; urgence.sh remettre le relance (M1).
+coupe=${SHH_ALERTE_ETAT:-$r/var/lib/shhdrop-alerte}/couper-volontaire
 for u in "${actives[@]}"; do
+	if [ "$u" = shhdrop-action.timer ] && [ -f "$coupe" ]; then
+		echo "surveillance : minuteur $u laissé arrêté (site coupé volontairement ; urgence.sh remettre le relance)"
+		continue
+	fi
 	"$systemctl_" is-enabled --quiet "$u" 2>/dev/null && "$systemctl_" is-active --quiet "$u" 2>/dev/null && continue
 	if "$systemctl_" enable --now "$u" >/dev/null 2>&1; then
 		echo "surveillance : minuteur $u activé"
