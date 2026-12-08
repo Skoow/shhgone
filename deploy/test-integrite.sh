@@ -160,6 +160,17 @@ done
 [ "$(etat resultat)" = alerte ] || ko "change : état $(etat resultat)"
 [ "$(etat base)" = "$b1" ] || ko "change : la base a changé malgré une différence"
 propre change
+# integrite_modele : modèle des e-mails de problème (raison, explication, commande d'urgence
+# au vrai chemin du dépôt, jamais /opt/shhdrop en dur).
+t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
+grep -q '^Raison : ' <<<"$t" || ko "integrite_modele : ligne « Raison : » absente"
+[ "$(grep -m1 -n '^Raison : ' <<<"$t" | cut -d: -f1)" = 4 ] || ko "integrite_modele : « Raison : » pas en première ligne du texte"
+grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
+grep -q '^À faire :$' <<<"$t" || ko "integrite_modele : bloc « À faire : » absent"
+grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
+grep -qF 'class="raison"' <<<"$h" || ko "integrite_modele : encadré raison absent du HTML"
+grep -qF 'class="afaire"' <<<"$h" || ko "integrite_modele : encadré À faire absent du HTML"
+grep -qE 'vous|votre|vos ' <<<"$t" && ko "integrite_modele : vouvoiement dans l'e-mail"
 # Toujours là la nuit suivante (la base n'a pas pris le changement).
 lance change2 verifier
 grep -q 'URGENT intégrité' "$w/change2.mail" || ko "change2 : différence oubliée"

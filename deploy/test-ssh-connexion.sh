@@ -79,6 +79,13 @@ grep -qF "Clé utilisée : $empreinte" "$w/courriel" || ko "ouverture : empreint
 grep -q "^Heure : $(date -u +%Y-%m-%d)" "$w/courriel" || ko "ouverture : heure"
 grep -qF "$IP" "$w/courriel" && ko "ouverture : adresse IP dans l'e-mail ou dans l'environnement de l'envoi"
 grep -q '^PAM_\|^SSH_AUTH_INFO\|^BASH_ENV\|^SHH_COURRIEL' "$w/courriel" && ko "ouverture : environnement de PAM transmis à l'envoi"
+# « Pas toi ? » : bloc « À faire » avec la commande d'urgence, au vrai chemin du dépôt.
+grep -q '^Pas toi ?' "$w/courriel" || ko "ouverture : ligne « Pas toi ? » absente"
+grep -qxF '  $ sudo '"$w"'/deploy/urgence.sh ssh-inconnue' "$w/courriel" || ko "ouverture : commande ssh-inconnue absente ou au mauvais chemin"
+grep -q '^À faire :$' "$w/courriel" || ko "ouverture : bloc « À faire : » absent"
+grep -qF 'class="afaire"' "$w/courriel" || ko "ouverture : encadré À faire absent du HTML"
+grep -qF '/opt/shhdrop' "$w/courriel" && ko "ouverture : /opt/shhdrop en dur"
+grep -q 'vous\|votre' "$w/courriel" && ko "ouverture : vouvoiement"
 [ ! -e "$w/piege-lu" ] || ko "ouverture : BASH_ENV lu"
 [ ! -e "$w/piege-envoi" ] || ko "ouverture : commande d'essai venue de PAM exécutée"
 attendre "$w/registre/connexions" || ko "registre : vide"

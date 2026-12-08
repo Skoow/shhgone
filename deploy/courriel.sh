@@ -26,7 +26,13 @@
 # Texte d'un e-mail de problème (hors bilan) : « Raison : <phrase> » en première ligne (encadré
 # « raison », l'explication suit), puis « À faire : » suivi de lignes «   $ <commande> » (encadré
 # « À faire », une <code> par commande sans le « $ », puis la ligne contre les faux e-mails).
-# Si SHH_ALERTE_PHRASE est posée (deploy/.env), « Phrase : <phrase> » ouvre le texte et le HTML.
+# « À faire : » sans commande derrière reste un paragraphe (ni encadré vide ni ligne anti-faux).
+# Si SHH_ALERTE_PHRASE est posée (deploy/.env), « Phrase : <phrase> » ouvre le texte et le HTML ;
+# elle est reconnue par sa valeur, jamais par un texte qui commencerait par « Phrase : ».
+# Bilan : un bloc « À traiter en premier » (titre seul sur sa ligne, comme une section) liste les
+# points ❌ puis ⚠️, chacun suivi de lignes «      $ <commande> » (rendues sous le point) ; une
+# section dont des points sont montés dit « N à traiter, voir en haut » (ligne en retrait) ; une
+# section sans problème affiche « Tout est OK ».
 # Les deux parties sont en UTF-8, « 8bit », lignes en CRLF ; l'objet est encodé (RFC 2047) s'il
 # n'est pas en ASCII ; la frontière MIME est tirée au hasard et absente du contenu.
 #
@@ -214,9 +220,10 @@ _courriel_texte_ligne() {
 	fi
 }
 
-# _courriel_rang <état> <texte> [<détails, un par ligne>] : une ligne du tableau des points.
+# _courriel_rang <état> <texte> [<détails, un par ligne>] [<commandes, une par ligne>] : une ligne
+# du tableau des points ; chaque commande dans son encadré (sans le « $ »).
 _courriel_rang() {
-	local etat=$1 s=$2 d=${3:-} l
+	local etat=$1 s=$2 d=${3:-} c=${4:-} l
 	printf '<tr><td class="ligne" width="34" valign="top" style="padding:11px 0 11px 0;border-top:1px solid #eceef1;">'
 	_courriel_pastille "$etat" 22
 	printf '</td>\n<td class="ligne texte" valign="top" style="padding:12px 0 11px 0;border-top:1px solid #eceef1;font-family:%s;font-size:15px;line-height:21px;color:#1f2328;">' "$_COURRIEL_POLICE"
@@ -226,6 +233,12 @@ _courriel_rang() {
 			_courriel_e "$l"
 			printf '\n<div class="doux" style="font-size:13px;line-height:19px;color:#57606a;padding-top:3px;">· %s</div>' "$_ce"
 		done <<<"$d"
+	fi
+	if [ -n "$c" ]; then
+		while IFS= read -r l; do
+			_courriel_e "$l"
+			printf '\n<div class="cmd" style="margin-top:6px;background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:6px 10px;"><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:19px;color:#1f2328;word-break:break-all;">%s</code></div>' "$_ce"
+		done <<<"$c"
 	fi
 	printf '</td></tr>\n'
 }
@@ -257,16 +270,19 @@ _courriel_paragraphe() { # <texte> [<classe> <taille> <couleur>]
 # _courriel_html <niveau> <objet> <texte> : la page HTML.
 _courriel_html() {
 	local niveau=$1 objet=$2 texte=$3
-	local -a T=() V=() E=() D=() BL=()
+	local -a T=() V=() E=() D=() BL=() CM=()
 	local l i=0 j bloc=0 sec=-1 bilan=0 dernier=-1 etat_liste etat titre n_ko=0 n_av=0 k e
-	local phrase="" afaire=0 a_raison=0
+	local phrase="" afaire=0 a_raison=0 p
 	# Phrase de reconnaissance en tête (posée par courriel_envoyer) : petit encadré, hors du texte
-	# analysé ci-dessous.
-	if [[ $texte == "Phrase : "* ]]; then
-		phrase=${texte%%$'\n'*}
-		phrase=${phrase#Phrase : }
-		texte=${texte#*$'\n'}
-		texte=${texte#$'\n'}
+	# analysé ci-dessous. Reconnue par sa valeur (SHH_ALERTE_PHRASE), jamais par un texte qui
+	# commencerait par « Phrase : ».
+	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
+		p=${SHH_ALERTE_PHRASE//[$'\r\n']/ }
+		if [[ $texte == "Phrase : $p"$'\n'* ]]; then
+			phrase=$p
+			texte=${texte#*$'\n'}
+			texte=${texte#$'\n'}
+		fi
 	fi
 	case $texte in *$'\n✅ '* | *$'\n⚠️ '* | *$'\n❌ '* | '✅ '* | '⚠️ '* | '❌ '*) bilan=1 ;; esac
 	case $niveau in
@@ -293,8 +309,12 @@ _courriel_html() {
 			T[i]=R V[i]=${l#* }
 			case $l in "✅ "*) E[i]=ok ;; "⚠️ "*) E[i]=av ;; *) E[i]=ko ;; esac
 			dernier=$i
-		elif [ "$bilan" = 1 ] && [[ $l =~ ^[0-9]{1,2}\.\ (.{1,80})$ ]]; then
-			T[i]=S V[i]=${BASH_REMATCH[1]}
+		elif [ "$bilan" = 1 ] && [ "$dernier" -ge 0 ] && [[ $l =~ ^\ +\$\ (.+)$ ]]; then
+			# Commande d'un point du bilan (« À traiter en premier ») : rendue sous le point.
+			CM[dernier]+="${CM[dernier]:+$'\n'}${BASH_REMATCH[1]}"
+			T[i]=X
+		elif [ "$bilan" = 1 ] && [[ $l =~ ^[0-9]{1,2}\.\ (.{1,80})$ || $l == "À traiter en premier" ]]; then
+			T[i]=S V[i]=${BASH_REMATCH[1]:-$l}
 			sec=$i dernier=-1
 		elif [[ $l =~ ^\ +-\ (.*)$ ]]; then
 			if [ "$dernier" -ge 0 ]; then
@@ -318,15 +338,18 @@ _courriel_html() {
 			T[i]=K
 		fi
 		[ "$sec" -ge 0 ] && [ "${T[i]}" != S ] && BL[i]="s$sec"
+		if [ "${T[i]}" != F ] && [ "$i" -gt 0 ] && [ "${T[i - 1]}" = F ] && [ "${T[i]}" != C ]; then T[i - 1]=P; fi
 		case ${E[i]} in ko) n_ko=$((n_ko + 1)) ;; av) n_av=$((n_av + 1)) ;; esac
 		i=$((i + 1))
 	done <<<"$texte"
+	# « À faire : » en dernière ligne, sans rien derrière : un paragraphe.
+	if [ "$i" -gt 0 ] && [ "${T[i - 1]}" = F ]; then T[i - 1]=P; fi
 
 	# 2. État global : verdicts du texte (bilan) ou niveau de l'e-mail.
 	if [ "$bilan" = 1 ]; then
 		if [ "$n_ko" -gt 0 ]; then etat=ko titre="À traiter"
 		elif [ "$n_av" -gt 0 ]; then etat=av titre="À voir"
-		else etat=ok titre="Tout va bien"
+		else etat=ok titre="Tout est OK"
 		fi
 	else
 		case $niveau in
@@ -377,6 +400,8 @@ body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
 .raison { background: #1f232b !important; }
 .afaire { background: #1f232b !important; border-color: #3a4049 !important; }
 .afaire code { color: #e6e8eb !important; }
+.cmd { background: #1f232b !important; border-color: #3a4049 !important; }
+.cmd code { color: #e6e8eb !important; }
 }
 [data-ogsc] .texte { color: #e6e8eb !important; }
 [data-ogsc] .doux { color: #a2aab5 !important; }
@@ -407,7 +432,7 @@ EOF
 	printf '<div style="font-size:14px;line-height:20px;color:#ffffff;">%s</div>' "$_ce"
 	printf '</td></tr></table></td></tr>\n'
 
-	local n=$i b ouvert=0 vu_premier=0 s_ko s_av r_ok resume passe a_liste
+	local n=$i b ouvert=0 vu_premier=0 s_ko s_av r_ok resume passe a_liste a_cmd renvoi
 	if [ "$bilan" = 1 ]; then
 		# Bilan : chaque information une seule fois (D42-72). L'en-tête ne donne que l'état
 		# global et les nombres (sous-titre tiré de l'objet) ; puis les listes hors section, puis
@@ -427,27 +452,38 @@ EOF
 					b="s$j"
 					[ "$passe" = 2 ] || continue
 					# Section : titre, résumé, points triés, notes.
-					s_ko=0 s_av=0 r_ok=0
+					s_ko=0 s_av=0 r_ok=0 a_cmd=0 renvoi=""
 					for ((k = j + 1; k < n; k++)); do
 						[ "${BL[k]}" = "s$j" ] || break
 						case ${E[k]} in ko) s_ko=$((s_ko + 1)) ;; av) s_av=$((s_av + 1)) ;; ok) r_ok=$((r_ok + 1)) ;; esac
+						[ -z "${CM[k]:-}" ] || a_cmd=1
+						# Points déplacés dans « À traiter en premier » : « N à traiter, voir en haut ».
+						if [ "${T[k]}" = N ] && [[ ${V[k]} =~ ^[0-9]+\ à\ traiter,\ voir\ en\ haut$ ]]; then renvoi=${V[k]}; fi
 					done
 					resume="" e=ok
-					if [ "$s_ko" -gt 0 ]; then resume="$s_ko à traiter" e=ko; fi
+					if [ -n "$renvoi" ]; then
+						# Rouge si le bilan a un point à traiter (tous sont dans le bloc du haut), orange sinon.
+						resume=$renvoi e=av
+						[ "$n_ko" -eq 0 ] || e=ko
+					fi
+					if [ "$s_ko" -gt 0 ]; then resume+="${resume:+ · }$s_ko à traiter" e=ko; fi
 					if [ "$s_av" -gt 0 ]; then resume+="${resume:+ · }$s_av à voir"; [ "$e" = ko ] || e=av; fi
-					if [ -z "$resume" ] && [ "$r_ok" -gt 0 ]; then resume="✓ tout bon"; fi
+					if [ -z "$resume" ] && [ "$r_ok" -gt 0 ]; then resume="Tout est OK"; fi
 					_courriel_titre_section "${V[j]}" "$resume" "$e"
 					_courriel_ouvrir_rangs
 					for e in ko av ok; do
 						for ((k = j + 1; k < n; k++)); do
 							[ "${BL[k]}" = "s$j" ] || break
-							if [ "${T[k]}" = R ] && [ "${E[k]}" = "$e" ]; then _courriel_rang "$e" "${V[k]}" "${D[k]}"; fi
+							if [ "${T[k]}" = R ] && [ "${E[k]}" = "$e" ]; then _courriel_rang "$e" "${V[k]}" "${D[k]}" "${CM[k]:-}"; fi
 						done
 					done
 					_courriel_fermer_rangs
+					if [ "$a_cmd" = 1 ]; then
+						_courriel_paragraphe "Une vraie alerte porte ta phrase et ne demande que urgence.sh, deploy.sh ou integrite.sh. Sinon, ne colle rien." doux 13 '#57606a'
+					fi
 					for ((k = j + 1; k < n; k++)); do
 						[ "${BL[k]}" = "s$j" ] || break
-						if [ "${T[k]}" = N ]; then _courriel_paragraphe "${V[k]}" doux 14 '#57606a'; fi
+						if [ "${T[k]}" = N ] && [ "${V[k]}" != "$renvoi" ]; then _courriel_paragraphe "${V[k]}" doux 14 '#57606a'; fi
 					done
 					continue
 				fi

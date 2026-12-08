@@ -480,17 +480,21 @@ verifier() {
 	fi
 	n_ecarts=${#pbs[@]}
 	ecrire_etat alerte "$volume"
-	local texte="Contrôle d'intégrité de la nuit (deploy/integrite.sh) : ${#pbs[@]} différence(s) avec l'empreinte du serveur sain.
-NE RIEN TOUCHER, NE PAS REDÉMARRER : suivre README, « Que faire si une alerte d'intégrité arrive ».
+	local texte="Raison : Des fichiers du système ont changé.
+Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]} différence(s) avec l'empreinte du serveur sain.
+NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
 	for l in "${pbs[@]:0:200}"; do texte+=$'\n'"- $l"; done
 	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (liste complète : sudo deploy/integrite.sh verifier)"; fi
 	texte+="
 
-Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou de votre dernière installation)
+Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou celle de ta dernière installation)
 Volume chiffré : $volume
-Si c'est vous (modification voulue) : sudo deploy/integrite.sh refaire \"raison\""
+Si c'est toi (modification voulue) : sudo deploy/integrite.sh refaire \"raison\"
+
+À faire :
+  \$ sudo $depot/deploy/urgence.sh integrite"
 	printf '%s\n' "$texte"
 	courriel_envoyer URGENT integrite "$texte" "Shhgone URGENT intégrité : ${#pbs[@]} différence(s)" || true
 	return 0

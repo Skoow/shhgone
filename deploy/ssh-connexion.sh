@@ -22,6 +22,8 @@
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd) || exit 0
+# Dossier réel du dépôt (commande de l'e-mail) : jamais /opt/shhdrop en dur.
+depot=$(cd "$here/.." && pwd) || exit 0
 
 if [ "${1:-}" != --envoyer ]; then
 	[ "${PAM_TYPE:-}" = open_session ] || exit 0
@@ -87,6 +89,9 @@ Compte : $compte
 Clé utilisée : $empreinte${nom_cle:+ ($nom_cle)}
 
 Aucune adresse IP n'est lue, enregistrée ni envoyée.
-Si ce n'est pas vous : README, « Que faire si une alerte d'intégrité arrive » (ne rien toucher, ne pas redémarrer)."
+Pas toi ? Ne touche à rien et ne redémarre pas (README, « Que faire si une alerte d'intégrité arrive »).
+
+À faire :
+  \$ sudo $depot/deploy/urgence.sh ssh-inconnue"
 courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte, $heure" >/dev/null 2>&1 || true
 exit 0

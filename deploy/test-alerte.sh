@@ -112,9 +112,9 @@ sain() {
 # lance <nom de l'essai> : nouvel état, sortie dans $work/<nom>.out
 lance() {
 	export SHH_ALERTE_ETAT="$work/etat-$1" SHH_ENTRETIEN_DIR="$work/entretien-$1"
-	"$here/alerte.sh" >"$work/$1.out" 2>"$work/$1.err" || ko "$1 : code $? ($(cat "$work/$1.err"))"
+	"${ALERTE_BIN:-$here/alerte.sh}" >"$work/$1.out" 2>"$work/$1.err" || ko "$1 : code $? ($(cat "$work/$1.err"))"
 }
-relance() { "$here/alerte.sh" >"$work/$1.out2" 2>>"$work/$1.err" || ko "$1 (2e passage) : code $?"; }
+relance() { "${ALERTE_BIN:-$here/alerte.sh}" >"$work/$1.out2" 2>>"$work/$1.err" || ko "$1 (2e passage) : code $?"; }
 sujets() { sed -n 's/^ALERTE \(URGENT\|À prévoir\|Bilan\|Rappel\|Signalement\) \([^ ]*\) :.*/\1 \2/p' "$1" | sort; }
 attendu() { # <essai> <lignes « niveau sujet » attendues, triées, séparées par des virgules>
 	local got want
@@ -167,17 +167,22 @@ fi
 SHH_ALERTE_MAINTENANT=$((NOW + 604800)) relance sain
 grep -q "^ALERTE Bilan bilan" "$work/sain.out2" || ko "sain : pas de bilan la semaine suivante"
 
+# urgences : après sain, chaque contrôle en panne (section 2 et section 11).
+urgences() {
+	export SHH_ALERTE_SANTE='echo "{\"ok\":false}"' SHH_ALERTE_DOCKER='echo abc123'
+	export SHH_ALERTE_DF='printf "Use%% IUse%%\n 93%%  95%%\n"' SHH_ALERTE_SMART='echo "test result: FAILED!"'
+	export SHH_ALERTE_MEMINFO='printf "MemTotal: 1000 kB\nMemAvailable: 50 kB\n"'
+	SHH_ALERTE_CERT_FIN="$(jour 3) 12:00:00 GMT"
+	SHH_ALERTE_RDAP="echo '{\"events\":[{\"eventDate\":\"$(jour 2)T00:00:00Z\",\"eventAction\":\"expiration\"}]}'"
+	SHH_ALERTE_CT="echo '[{\"not_before\":\"$(jour -1)T10:00:00\",\"serial_number\":\"0a1b\"},{\"serial_number\":\"c0ffee\",\"not_before\":\"$(jour -2)T08:00:00\"}]'"
+	export SHH_ALERTE_DNS='echo "203.0.113.99 STREAM exemple.test"' SHH_SERVEUR_ECHEANCE
+	SHH_SERVEUR_ECHEANCE=$(jour 5)
+	echo $((NOW - 30 * 3600)) >"$work/sauvegarde-ok"
+}
+
 # 2. Urgences.
 sain
-export SHH_ALERTE_SANTE='echo "{\"ok\":false}"' SHH_ALERTE_DOCKER='echo abc123'
-export SHH_ALERTE_DF='printf "Use%% IUse%%\n 93%%  95%%\n"' SHH_ALERTE_SMART='echo "test result: FAILED!"'
-export SHH_ALERTE_MEMINFO='printf "MemTotal: 1000 kB\nMemAvailable: 50 kB\n"'
-SHH_ALERTE_CERT_FIN="$(jour 3) 12:00:00 GMT"
-SHH_ALERTE_RDAP="echo '{\"events\":[{\"eventDate\":\"$(jour 2)T00:00:00Z\",\"eventAction\":\"expiration\"}]}'"
-SHH_ALERTE_CT="echo '[{\"not_before\":\"$(jour -1)T10:00:00\",\"serial_number\":\"0a1b\"},{\"serial_number\":\"c0ffee\",\"not_before\":\"$(jour -2)T08:00:00\"}]'"
-export SHH_ALERTE_DNS='echo "203.0.113.99 STREAM exemple.test"' SHH_SERVEUR_ECHEANCE
-SHH_SERVEUR_ECHEANCE=$(jour 5)
-echo $((NOW - 30 * 3600)) >"$work/sauvegarde-ok"
+urgences
 lance urgent
 attendu urgent "Bilan bilan,URGENT certificat,URGENT certificat-inconnu,URGENT conteneur,URGENT disque-données,URGENT disque-données-inodes,URGENT disque-système,URGENT disque-système-inodes,URGENT dns,URGENT domaine,URGENT hebergement,URGENT memoire,URGENT sauvegarde,URGENT serveur,URGENT smart,Rappel restauration"
 grep -q "203.0.113.99\|192.0.2.10" "$work/urgent.out" && ko "urgent : une adresse IP dans l'alerte"
@@ -199,7 +204,7 @@ s2=$(sujets "$work/urgent.out2" | paste -sd, -)
 case $s2 in *"URGENT serveur"*) ko "urgent : serveur répété après 1 h ($s2)" ;; esac
 SHH_ALERTE_MAINTENANT=$((NOW + 86400)) relance urgent
 case $(sujets "$work/urgent.out2" | paste -sd, -) in *"URGENT serveur"*) ;; *) ko "urgent : serveur pas rappelé après un jour" ;; esac
-grep -q "LE SITE EST HORS LIGNE : le serveur ne répond pas" "$work/urgent.out" || ko "urgent : site hors ligne pas dit clairement"
+grep -q "Le serveur ne répond plus à son contrôle de santé" "$work/urgent.out" || ko "urgent : site hors ligne pas dit clairement"
 case $s2 in *bilan* | *sauvegarde*) ko "urgent : bilan ou sauvegarde répétés trop tôt ($s2)" ;; esac
 # Serveur revenu : un seul « Rétabli », puis plus rien.
 SHH_ALERTE_SANTE='echo "{\"ok\":true}"' SHH_ALERTE_MAINTENANT=$((NOW + 90000)) relance urgent
@@ -221,9 +226,10 @@ export SHH_ALERTE_APT='printf "Inst openssl [3.0.15-1] (3.0.16-1~deb12u1 Debian-
 export SHH_ALERTE_REBOOT="$work/redemarrage"
 : >"$work/redemarrage"
 export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_NTP='echo no' SHH_ALERTE_UNITES='echo "shhdrop-sauvegarde.service failed"'
-# Rythme : 70 % il y a deux jours, 84 % aujourd'hui → 7 points par jour, plein dans ~1 jour.
+# Rythme (projection_90) : 80 % hier, 84 % aujourd'hui → 4 points par jour, plein (90 %) dans
+# environ 1 jour (vers 95 %, ce serait 2).
 mkdir -p "$work/etat-prevoir"
-echo "$((NOW - 2 * 86400)) 70" >"$work/etat-prevoir/echantillon-données"
+echo "$((NOW - 86400)) 80" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
 attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,Rappel restauration,À prévoir unites"
 # Commits de retard (3 ici) : aucun e-mail, aucune ligne du bilan (décision du 8 décembre).
@@ -231,7 +237,7 @@ grep -q "de retard sur GitHub" "$work/prevoir.out" && ko "prevoir : commits de r
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
 jq -e '.systeme | .maj == 2 and .maj_securite == 2 and .redemarrage and .retard == 3' "$work/entretien-prevoir/entretien.json" >/dev/null ||
 	ko "prevoir : entretien $(cat "$work/entretien-prevoir/entretien.json" 2>&1)"
-grep -q "plein dans environ 1 jour" "$work/prevoir.out" || ko "prevoir : rythme du disque"
+grep -q "plein dans environ 1 jour(s)" "$work/prevoir.out" || ko "projection_90 : rythme du disque, calcul vers 90 % ($(grep 'plein dans' "$work/prevoir.out"))"
 [ "$(cut -d' ' -f2 "$work/etat-prevoir/echantillon-données")" = 84 ] || ko "prevoir : échantillon non mis à jour"
 
 # 3 bis. Certificat de 6 jours : sain à 4 jours de la fin, URGENT à 20 h.
@@ -285,7 +291,7 @@ export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non'
 SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance boot
 s2=$(sujets "$work/boot.out2" | paste -sd, -)
 [ "$s2" = "URGENT redemarre,URGENT volume" ] || ko "boot : attendu redemarre et volume, obtenu [$s2]"
-grep -q "démarrage : 2026-11-22 03:12:00" "$work/boot.out2" || ko "boot : heure de démarrage"
+grep -q "Démarrage à 2026-11-22 03:12:00" "$work/boot.out2" || ko "boot : heure de démarrage"
 export SHH_ALERTE_MONTE='echo oui'
 SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance boot
 # Volume rouvert : un seul « Rétabli », aucune alerte de redémarrage répétée.
@@ -327,7 +333,7 @@ grep -q "SHH_ALERTE_SMTP_HOST" "$work/smtp.err" || ko "smtp : message $(cat "$wo
 
 sed -i '/^SHH_ALERTE_A=/d' "$work/env"
 
-# 7. Bilan du lundi, tout vert : un seul e-mail, quatre sections, « tout va bien ».
+# 7. Bilan du lundi, tout vert (bilan_ok) : un seul e-mail, quatre sections, « Tout est OK ».
 {
 	printf "SHH_SAUVEGARDE_URL=file:///nulle-part/\nSHH_SERVEUR_ECHEANCE=%s\n" "$(jour 200)"
 	printf 'SHH_ALERTE_A=alerte@exemple.test\nSHH_ALERTE_SMTP_HOST=smtp.exemple.test\nSHH_ALERTE_SMTP_USER=u\n'
@@ -359,7 +365,7 @@ repete() {
 	d=$(grep -E '^(✅|⚠️|❌) ' "$work/$1.mail" | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le texte : $d"
 	d=$(html "$work/$1.mail" | sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' |
-		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|✓ tout bon|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
+		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à traiter, voir en haut|sudo [^ ]*urgence\.sh [a-z-]+|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le HTML : $d"
 }
 propre() { # aucun secret, aucune adresse IP dans le bilan
@@ -371,7 +377,7 @@ sain
 export SHH_ALERTE_APT='true'
 courriel vert
 m=$work/vert.mail
-grep -q "^Subject: Shhgone Bilan du lundi : tout va bien" "$m" || ko "vert : objet ($(grep '^Subject' "$work/courriels" | head -3))"
+grep -q "^Subject: Shhgone Bilan du lundi : Tout est OK" "$m" || ko "vert : objet ($(grep '^Subject' "$work/courriels" | head -3))"
 for s in "1. Intégrité du serveur" "2. Mises à jour à faire" "3. Santé" "4. Connexions SSH de la semaine"; do
 	grep -q "^$s" "$m" || ko "vert : section « $s » absente"
 done
@@ -384,14 +390,17 @@ for l in "✅ Empreinte du serveur : rien de changé" "✅ Fichiers des paquets 
 	"✅ Nom de domaine : verrou de transfert actif" "✅ Hébergement : fin de la location le $(jour 200)" \
 	"✅ Mémoire : 60 % disponible" "✅ Sauvegarde : dernière réussie le" "   Dernier redémarrage de la machine : 2026-11-22 03:12:00" \
 	"   1 connexion(s) ces 7 derniers jours" "     - $(date -u -d "@$((NOW - 2 * 86400))" '+%Y-%m-%d %H:%M UTC'), compte debian, clé SHA256:YyVEEg6J" \
-	"Rien à signaler : tout va bien."; do
+	"Rien à signaler : Tout est OK."; do
 	grep -qF -- "$l" "$m" || ko "vert : « $l » absent"
 done
 grep -qF "vieille" "$m" && ko "vert : connexion de plus de 7 jours listée"
 grep -q "^To: alerte@exemple.test" "$work/courriels" || ko "vert : destinataire"
 propre vert
 repete vert
-verifier_html vert "Tout va bien"
+verifier_html vert "Tout est OK"
+grep -qF 'À traiter en premier' "$m" && ko "bilan_ok : bloc « À traiter en premier » dans un bilan vert"
+grep -qF '>Tout est OK</td>' <(html "$m") || ko "bilan_ok : « Tout est OK » à droite du titre d'une section"
+grep -qF 'tout bon' <(html "$m") && ko "bilan_ok : ancien « ✓ tout bon »"
 grep -q 'aria-label="Bon"' <(html "$m") || ko "vert : pastille sans mot pour les lecteurs d'écran"
 grep -q 'aria-label="Problème"\|aria-label="À voir"' <(html "$m") && ko "vert : pastille d'avertissement dans un bilan tout vert"
 grep -qF "✅ Maintenance programmée : aucune maintenance annoncée" "$m" || ko "vert : maintenance programmée absente du bilan"
@@ -434,8 +443,9 @@ done
 grep -qF "autre" "$m" && ko "avert : proposition qui n'est pas de Dependabot listée"
 propre avert
 verifier_html avert "À traiter"
-# Problèmes en premier dans chaque section (le ❌ avant les ✅), sans bloc qui les répète
-# (D42-72) ; aucune ligne du HTML ni du texte en double.
+# Les points à traiter montent dans « À traiter en premier » (juste sous le bandeau, avant la
+# première section) : ❌ avant ⚠️, jamais répétés dans leur section (D42-72) ; aucune ligne du
+# HTML ni du texte en double.
 h=$(html "$m")
 grep -q '>En premier<' <<<"$h" && ko "avert : bloc « En premier » qui répète les points"
 for mot in "gosec" "Dependabot" "Système :"; do
@@ -443,11 +453,12 @@ for mot in "gosec" "Dependabot" "Système :"; do
 	[ "$n" = 1 ] || ko "avert : « $mot » $n fois dans le HTML"
 done
 repete avert
+p_haut=$(awk '/>À traiter en premier</ {print NR; exit}' <<<"$h")
 p_sec=$(awk '/Mises à jour à faire/ {print NR; exit}' <<<"$h")
-p_go=$(awk -v s="${p_sec:-0}" 'NR > s && /analyse de notre code Go \(gosec\)/ {print NR; exit}' <<<"$h")
-p_ok=$(awk -v s="${p_sec:-0}" 'NR > s && /aria-label="Bon"/ {print NR; exit}' <<<"$h")
-[ -n "$p_go" ] || ko "avert : point ❌ absent de sa section"
-[ -z "$p_go" ] || [ -z "$p_ok" ] || [ "$p_go" -lt "$p_ok" ] || ko "avert : ✅ avant ❌ dans la section"
+p_go=$(awk '/analyse de notre code Go \(gosec\)/ {print NR; exit}' <<<"$h")
+[ -n "$p_haut" ] || ko "avert : bloc « À traiter en premier » absent du HTML"
+[ -z "$p_haut" ] || [ -z "$p_go" ] || [ "$p_haut" -lt "$p_go" ] || ko "avert : point ❌ avant le bloc du haut"
+[ -z "$p_go" ] || [ -z "$p_sec" ] || [ "$p_go" -lt "$p_sec" ] || ko "avert : point ❌ pas dans le bloc du haut (avant les sections)"
 rm -f "$work/sans-dkim" "$work/redemarrage"
 # Jeton absent (aucun remplacement, fichier introuvable) : « non configuré », sans échouer.
 sain
@@ -530,6 +541,245 @@ export SHH_COURRIEL_ENVOI='cat >/dev/null; false'
 lance courriel-rate
 [ ! -f "$work/etat-courriel-rate/bilan" ] || ko "courriel-rate : date retenue malgré l'échec"
 grep -q "impossible (SMTP)" "$work/courriel-rate.err" || ko "courriel-rate : constat absent"
+unset SHH_COURRIEL_ENVOI
+
+# 11. Modèle des e-mails de problème (conception 2026-12-08, §5, §6, §10).
+CAS_ATTENDUS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase pieges traces enquete"
+depot=$(cd "$here/.." && pwd)
+# La liste des cas est dans une seule variable de alerte.sh (comparée à « urgence.sh --cas »).
+cas_script=$(sed -n 's/^CAS_URGENCE="\(.*\)"$/\1/p' "$here/alerte.sh")
+[ "$cas_script" = "$CAS_ATTENDUS" ] || ko "cas : CAS_URGENCE de alerte.sh « $cas_script »"
+# cas_de <clé> : la table du §6, y compris les clés futures des pièges.
+eval "$(sed -n '/^cas_de() {/,/^}/p' "$here/alerte.sh")"
+while read -r cle cas; do
+	[ "$cas" != - ] || cas=""
+	[ "$(cas_de "$cle")" = "$cas" ] || ko "cas_de : « $cle » donne « $(cas_de "$cle") », attendu « $cas »"
+	[ -z "$cas" ] || case " $CAS_ATTENDUS " in *" $cas "*) ;; *) ko "cas_de : « $cas » absent de la liste des cas" ;; esac
+done <<'FIN'
+serveur hors-ligne
+conteneur hors-ligne
+volume volume
+redemarre redemarre
+integrite integrite
+integrite-differences integrite
+integrite-muette integrite
+piege integrite
+pieges-muets integrite
+audit-muet integrite
+salon-signale-grave signalements
+salon-signale signalements
+signalements signalements
+disque-données disque
+disque-système-inodes disque
+disque-données-bientot disque
+disque-système-bientot disque
+disque-données-rythme-bientot disque
+smart materiel
+memoire materiel
+maj-securite systeme
+redemarrage systeme
+horloge systeme
+unites systeme
+charge systeme
+certificat certificat
+certificat-inconnu certificat
+certificat-bientot certificat
+domaine domaine
+dns domaine
+hebergement domaine
+hebergement-bientot domaine
+domaine-bientot domaine
+domaine-illisible domaine
+sauvegarde sauvegarde
+restauration restauration
+ssh ssh-inconnue
+couper-volontaire remettre
+retabli -
+bilan -
+FIN
+
+# Le réglage de la location vient de deploy/.env (il l'emporte sur l'environnement) : retiré
+# pour les pannes, remis pour le bilan.
+sed -i '/^SHH_SERVEUR_ECHEANCE=/d' "$work/env"
+
+# Banc de plusieurs pannes, e-mails gardés : chaque passage ajoute à $work/courriels.
+capture() { export SHH_COURRIEL_ENVOI=". '$here/courriel.sh'; courriel_lisible >>'$work/courriels'"; }
+passages() { # <préfixe> : urgences, signalements, salon, redémarrage
+	local n=$1
+	sain
+	urgences
+	printf "resultat=alerte\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=5\n" $((NOW - 40 * 3600)) >"$work/integrite-etat"
+	lance "$n-urgent"
+	sain
+	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":true,\"salon_signale\":true,\"salon_signale_grave\":true}"'
+	lance "$n-grave"
+	sain
+	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
+	lance "$n-salon"
+	sain
+	lance "$n-boot"
+	export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non'
+	SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance "$n-boot"
+}
+cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à cet objet
+	case $1 in
+	"Shhgone URGENT : site hors ligne (volume verrouillé)") echo volume ;;
+	"Shhgone URGENT : site hors ligne" | "Shhgone URGENT : un service redémarre en boucle") echo hors-ligne ;;
+	"Shhgone URGENT : le serveur a redémarré") echo redemarre ;;
+	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté") echo integrite ;;
+	"Shhgone URGENT : salon signalé (contenu grave)" | "Shhgone Signalement : salon signalé" | "Shhgone URGENT : vague de signalements") echo signalements ;;
+	"Shhgone URGENT : disque presque plein ("*) echo disque ;;
+	"Shhgone URGENT : disque en panne annoncée" | "Shhgone URGENT : mémoire presque pleine") echo materiel ;;
+	"Shhgone URGENT : certificat HTTPS") echo certificat ;;
+	"Shhgone URGENT : nom de domaine" | "Shhgone URGENT : location du serveur") echo domaine ;;
+	"Shhgone URGENT : sauvegarde en échec") echo sauvegarde ;;
+	"Shhgone Rappel : essayer une restauration") echo restauration ;;
+	esac
+}
+analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mail de problème
+	local d=$work/mails-$1 f subj t cas c n=0 dep=${2:-$depot}
+	rm -rf "$d"
+	mkdir -p "$d"
+	awk -v d="$d" '/^From: /{n++} {print > (d "/" n)}' "$work/courriels"
+	for f in "$d"/*; do
+		subj=$(sed -n 's/^Subject: //p' "$f" | head -1)
+		case $subj in "Shhgone Bilan"* | "Shhgone Site de nouveau en ligne" | "Shhgone : "*) continue ;; esac
+		n=$((n + 1))
+		# objets_clairs : aucun tiret entre deux lettres minuscules (un nom technique), sauf le domaine.
+		c=${subj//"${SHH_DOMAIN:-exemple.test}"/}
+		if [[ $c =~ [a-z]-[a-z] ]]; then ko "objets_clairs ($1) : « $subj »"; fi
+		t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$f" | sed '1,3d')
+		case $(head -n 1 <<<"$t") in "Raison : "?*) ;; *) ko "modele ($1) : « $subj » sans Raison en première ligne" ;; esac
+		grep -qx 'À faire :' <<<"$t" || ko "modele ($1) : « $subj » sans « À faire : »"
+		# une explication entre la raison et « À faire »
+		[ -n "$(sed -n '2,/^À faire :$/p' <<<"$t" | sed '$d' | tr -d '[:space:]')" ] || ko "modele ($1) : « $subj » sans explication"
+		# commande_par_cle : urgence.sh <cas>, cas connu, au vrai chemin du dépôt
+		cas=$(grep -o 'urgence\.sh [a-z-]*' <<<"$t" | head -1 | cut -d' ' -f2 || true)
+		case " $CAS_ATTENDUS " in *" $cas "*) ;; *) ko "commande_par_cle ($1) : « $subj » : cas « $cas » inconnu" ;; esac
+		[ "$cas" = "$(cas_attendu "$subj")" ] || ko "commande_par_cle ($1) : « $subj » : cas « $cas », attendu « $(cas_attendu "$subj") »"
+		grep -qxF "  \$ sudo $dep/deploy/urgence.sh $cas" <<<"$t" || ko "chemin_reel ($1) : « $subj » : commande « $(grep 'urgence.sh' <<<"$t") »"
+		if grep -qF '/opt/shhdrop' "$f"; then ko "chemin_reel ($1) : /opt/shhdrop en dur dans « $subj »"; fi
+		if grep -q 'vous \|votre\|vos ' <<<"$t"; then ko "modele ($1) : vouvoiement dans « $subj »"; fi
+	done
+	[ "$n" -gt 0 ] || ko "analyser ($1) : aucun e-mail de problème"
+	return 0
+}
+: >"$work/courriels"
+capture
+passages mod
+analyser mod
+for o in "Shhgone URGENT : site hors ligne" "Shhgone URGENT : un service redémarre en boucle" "Shhgone URGENT : disque presque plein (93 %)" \
+	"Shhgone URGENT : disque presque plein (95 %)" "Shhgone URGENT : disque en panne annoncée" "Shhgone URGENT : mémoire presque pleine" \
+	"Shhgone URGENT : certificat HTTPS" "Shhgone URGENT : nom de domaine" "Shhgone URGENT : location du serveur" \
+	"Shhgone URGENT : sauvegarde en échec" "Shhgone URGENT intégrité : 5 différence(s)" "Shhgone URGENT : contrôle d'intégrité arrêté" \
+	"Shhgone URGENT : vague de signalements" "Shhgone URGENT : salon signalé (contenu grave)" "Shhgone Signalement : salon signalé" \
+	"Shhgone URGENT : le serveur a redémarré" "Shhgone URGENT : site hors ligne (volume verrouillé)" "Shhgone Rappel : essayer une restauration"; do
+	grep -qxF "Subject: $o" "$work/courriels" || ko "objets : « $o » jamais envoyé"
+done
+for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raison : Le volume chiffré n'est pas déverrouillé" \
+	"Raison : Démarrage à 2026-11-22 03:12:00" "Raison : Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure" \
+	"Raison : Un salon attend ta décision" "Raison : 5 signalements ou plus dans l'heure" "Raison : Disque données à 93 %" \
+	"Raison : Aucune sauvegarde réussie depuis plus de 26 h" "Raison : Des fichiers du système ont changé" \
+	"Raison : Pas de contrôle depuis plus de 36 h"; do
+	grep -qF -- "$r" "$work/courriels" || ko "raisons : « $r » absente"
+done
+
+# chemin_reel : banc lancé depuis une copie hors de /opt/shhdrop : la commande porte le vrai chemin.
+mkdir -p "$work/copie"
+cp -r "$here" "$work/copie/deploy"
+: >"$work/courriels"
+ALERTE_BIN="$work/copie/deploy/alerte.sh" passages copie
+analyser copie "$work/copie"
+grep -qF "$work/copie/deploy/urgence.sh" "$work/courriels" || ko "chemin_reel : chemin de la copie absent"
+if grep -qF '/opt/shhdrop' "$work/courriels" "$work"/copie-*.out; then ko "chemin_reel : /opt/shhdrop dans la sortie ou les e-mails"; fi
+
+# Seuils du disque : URGENT à 90 %, « bientôt » à 75 % (inchangés) ; la projection vise 90 %.
+for pct in 74 89 90; do
+	sain
+	export SHH_ALERTE_DF="printf 'Use%% IUse%%\n $pct%%  2%%\n'"
+	lance "seuil$pct"
+done
+case $(sujets "$work/seuil89.out" | paste -sd, -) in *"URGENT disque"*) ko "seuil : URGENT à 89 %" ;; esac
+case $(sujets "$work/seuil89.out" | paste -sd, -) in *"disque-données-bientot"*) ;; *) ko "seuil : « bientôt » absent à 89 %" ;; esac
+case $(sujets "$work/seuil90.out" | paste -sd, -) in *"URGENT disque-données"*) ;; *) ko "seuil : pas d'URGENT à 90 %" ;; esac
+case $(sujets "$work/seuil74.out" | paste -sd, -) in *bientot*) ko "seuil : « bientôt » à 74 %" ;; esac
+
+# couper : avec le drapeau couper-volontaire (secondes Unix, écrit par urgence.sh couper), les
+# alertes du certificat se taisent et le bilan dit « site coupé volontairement ».
+sain
+export SHH_ALERTE_CERT_DEBUT SHH_ALERTE_CERT_FIN
+SHH_ALERTE_CERT_DEBUT="$(date -u -d "@$((NOW - 5 * 86400))" '+%Y-%m-%d %H:%M:%S GMT')"
+SHH_ALERTE_CERT_FIN="$(date -u -d "@$((NOW + 20 * 3600))" '+%Y-%m-%d %H:%M:%S GMT')"
+: >"$work/courriels"
+lance couper-sans
+grep -q "^ALERTE URGENT certificat " "$work/couper-sans.out" || ko "couper : sans drapeau, l'alerte du certificat devrait sortir"
+grep -q '^Subject: Shhgone URGENT : certificat HTTPS' "$work/courriels" || ko "couper : sans drapeau, e-mail du certificat absent"
+: >"$work/courriels"
+mkdir -p "$work/etat-couper"
+echo $((NOW - 7200)) >"$work/etat-couper/couper-volontaire"
+lance couper
+if grep -qE '^ALERTE [^ ]+ certificat' "$work/couper.out"; then ko "couper : alerte du certificat malgré le drapeau"; fi
+if grep '^Subject' "$work/courriels" | grep -qi 'certificat'; then ko "couper : e-mail du certificat malgré le drapeau"; fi
+m=$(sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels")
+grep -qF 'site coupé volontairement depuis' <<<"$m" || ko "couper : « site coupé volontairement » absent du bilan"
+if grep -qF 'Certificat HTTPS' <<<"$m"; then ko "couper : ligne du certificat dans le bilan d'un site coupé"; fi
+grep -qF 'urgence.sh remettre' <<<"$m" || ko "couper : commande remettre absente du bilan"
+# Certificat de 90 jours à 15 jours de sa fin : « certificat-bientot » se tait aussi.
+unset SHH_ALERTE_CERT_DEBUT
+SHH_ALERTE_CERT_FIN="$(jour 15) 12:00:00 GMT"
+mkdir -p "$work/etat-couper-bientot"
+echo $((NOW - 7200)) >"$work/etat-couper-bientot/couper-volontaire"
+lance couper-bientot
+if grep -qE 'certificat-bientot' "$work/couper-bientot.out"; then ko "couper : certificat-bientot malgré le drapeau"; fi
+lance bientot-sans
+grep -qE 'certificat-bientot' "$work/bientot-sans.out" || ko "couper : sans drapeau, certificat-bientot attendu"
+unset SHH_ALERTE_CERT_DEBUT
+
+printf 'SHH_SERVEUR_ECHEANCE=%s\n' "$(jour 200)" >>"$work/env"
+# bilan_premier : 2 points rouges et 5 orange montent dans « À traiter en premier » (avant la
+# première section), chacun une seule fois dans l'e-mail, avec sa commande ; chaque section
+# touchée dit « N à traiter, voir en haut ».
+sain
+export SHH_ALERTE_APT='printf "Inst openssl [3.0.15-1] (3.0.16-1~deb12u1 Debian-Security:12/stable-security [amd64])\n"'
+export SHH_ALERTE_REBOOT="$work/redemarrage"
+: >"$work/redemarrage"
+: >"$work/sans-dkim"
+export SHH_ALERTE_DF='printf "Use%% IUse%%\n 80%%  2%%\n"'
+export SHH_ALERTE_MEMINFO='printf "MemTotal: 1000 kB\nMemAvailable: 50 kB\n"'
+echo $((NOW - 30 * 3600)) >"$work/sauvegarde-ok"
+courriel premier
+m=$work/premier.mail
+sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$m" | sed '1,3d' >"$work/premier.txt"
+t=$work/premier.txt
+grep -q "^Subject: Shhgone Bilan du lundi : 2 à traiter, 5 à voir" "$m" || ko "premier : objet $(grep '^Subject' "$m")"
+[ "$(grep -c '^À traiter en premier$' "$t")" = 1 ] || ko "premier : bloc « À traiter en premier » attendu une fois"
+haut=$(awk '/^À traiter en premier$/ {d = 1; next} /^1\. / {d = 0} d' "$t")
+[ "$(grep -c '^❌ ' <<<"$haut")" = 2 ] || ko "premier : 2 points rouges attendus sous le titre"
+[ "$(grep -c '^⚠️ ' <<<"$haut")" = 5 ] || ko "premier : 5 points orange attendus sous le titre"
+[ "$(grep -E '^(❌|⚠️) ' <<<"$haut" | head -2 | grep -c '^❌')" = 2 ] || ko "premier : les points rouges ne sont pas en tête"
+[ "$(grep -cE '^(❌|⚠️) ' "$t")" = 7 ] || ko "premier : 7 points seulement, chacun une fois, dans l'e-mail ($(grep -cE '^(❌|⚠️) ' "$t"))"
+for frag in "Sauvegarde :" "Mémoire :" "mise(s) à jour de sécurité" "Redémarrage nécessaire" "DKIM : introuvable" "Disque des données :" "disque système à"; do
+	[ "$(grep -c -- "$frag" "$t")" = 1 ] || ko "premier : « $frag » dit $(grep -c -- "$frag" "$t") fois dans le texte"
+done
+for cas in sauvegarde materiel domaine; do
+	[ "$(grep -c "urgence\.sh $cas\$" <<<"$haut")" = 1 ] || ko "premier : commande « $cas » absente du bloc du haut"
+done
+[ "$(grep -c 'urgence\.sh systeme$' <<<"$haut")" = 2 ] || ko "premier : deux commandes systeme attendues"
+[ "$(grep -c 'urgence\.sh disque$' <<<"$haut")" = 2 ] || ko "premier : deux commandes disque attendues"
+[ "$(grep -c 'urgence\.sh' "$t")" = 7 ] || ko "premier : commandes hors du bloc du haut ou en trop ($(grep -c 'urgence\.sh' "$t"))"
+grep -q "^     \\$ sudo $depot/deploy/urgence.sh sauvegarde\$" "$t" || ko "premier : commande mal formée"
+voir() { sed -n "/^$1\. /,/^\$/p" "$t"; }
+grep -qx '   2 à traiter, voir en haut' <(voir 2) || ko "premier : section 2 sans « 2 à traiter, voir en haut »"
+grep -qx '   4 à traiter, voir en haut' <(voir 3) || ko "premier : section 3 sans « 4 à traiter, voir en haut »"
+grep -qx '   1 à traiter, voir en haut' <(voir 5) || ko "premier : section 5 sans « 1 à traiter, voir en haut »"
+if grep -q 'voir en haut' <(voir 1); then ko "premier : section 1 intacte mais renvoyée en haut"; fi
+if grep -q 'voir en haut' <(voir 4); then ko "premier : section 4 renvoyée en haut sans point"; fi
+verifier_html premier "À traiter"
+grep -qF '>À traiter en premier</td>' <(html "$m") || ko "premier : bloc absent du HTML"
+grep -qF '>2 à traiter, voir en haut</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
+propre premier
+repete premier
+rm -f "$work/sans-dkim" "$work/redemarrage"
 unset SHH_COURRIEL_ENVOI
 
 [ "$echec" = 0 ] && printf 'test-alerte : ok\n'
