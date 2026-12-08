@@ -31,7 +31,8 @@
 # elle est reconnue par sa valeur, jamais par un texte qui commencerait par « Phrase : ».
 # Bilan : un bloc « À traiter en premier » (titre seul sur sa ligne, comme une section) liste les
 # points ❌ puis ⚠️, chacun suivi de lignes «      $ <commande> » (rendues sous le point) ; une
-# section dont des points sont montés dit « N à traiter, voir en haut » (ligne en retrait) ; une
+# section dont des points sont montés dit « N à traiter, voir en haut » (« N à voir, voir en haut »
+# si aucun n'était ❌ ; ligne en retrait) ; une
 # section sans problème affiche « Tout est OK ».
 # Les deux parties sont en UTF-8, « 8bit », lignes en CRLF ; l'objet est encodé (RFC 2047) s'il
 # n'est pas en ASCII ; la frontière MIME est tirée au hasard et absente du contenu.
@@ -42,8 +43,48 @@
 # Essais seulement : SHH_COURRIEL_ENVOI, commande qui reçoit le message complet sur son entrée
 # au lieu de curl (bancs d'essai ; jamais transmise par ssh-connexion.sh, qui vide son
 # environnement) ; courriel_lisible (plus bas) le rend lisible aux bancs d'essai.
+#
+# Envoi raté (code 1, A15) : noté dans <état des alertes>/envoi-echec (SHH_ALERTE_ETAT, défaut
+# /var/lib/shhdrop-alerte), « <premier échec> <dernier échec> <sujet> » (secondes Unix ; le
+# premier est gardé tant que ça dure), seulement si ce dossier existe déjà (jamais créé ici) ;
+# effacé au premier envoi réussi. Le bilan du lundi, etat.sh et deploy.sh le disent
+# (courriel_etat). Une écriture impossible (disque plein) ne change pas le code rendu.
 
 courriel_envoyer() {
+	local code=0
+	_courriel_envoyer_brut "$@" || code=$?
+	local d=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte} premier="" t
+	if [ -d "$d" ]; then
+		t=$(date +%s)
+		case $code in
+		0) if [ -e "$d/envoi-echec" ]; then rm -f -- "$d/envoi-echec" 2>/dev/null || true; fi ;;
+		1)
+			read -r premier _ <"$d/envoi-echec" 2>/dev/null || true
+			[[ $premier =~ ^[0-9]{1,12}$ ]] && [ "$premier" -le $((t + 300)) ] || premier=$t
+			{ printf '%s %s %s\n' "$premier" "$t" "${2//[^A-Za-z0-9_.-]/}" >"$d/envoi-echec.neuf" &&
+				mv -f -- "$d/envoi-echec.neuf" "$d/envoi-echec"; } 2>/dev/null || rm -f -- "$d/envoi-echec.neuf" 2>/dev/null || true
+			;;
+		esac
+	fi
+	return "$code"
+}
+
+# courriel_etat <dossier d'état des alertes> <dossier du dépôt> : rien si les e-mails partent ;
+# sinon une ligne « ❌ … » et la commande d'essai en retrait (envoi-echec). Code 1 si en échec.
+courriel_etat() {
+	local premier="" dernier="" cle=""
+	[ -f "$1/envoi-echec" ] || return 0
+	read -r premier dernier cle <"$1/envoi-echec" 2>/dev/null || true
+	[[ $premier =~ ^[0-9]{1,12}$ ]] || premier=""
+	[[ $dernier =~ ^[0-9]{1,12}$ ]] || dernier=""
+	printf '❌ E-mails d'"'"'alerte : envoi en échec depuis %s%s : AUCUNE alerte ne part (mot de passe SMTP, quota ou réseau ?)\n' \
+		"$(if [ -n "$premier" ]; then date -u -d "@$premier" '+%Y-%m-%d %H:%M UTC'; else echo "une date inconnue"; fi)" \
+		"$(if [ -n "$dernier" ]; then date -u -d "@$dernier" '+ (dernier essai le %Y-%m-%d %H:%M UTC)'; fi)"
+	printf '     $ sudo %s/deploy/alerte.sh --essai\n' "$2"
+	return 1
+}
+
+_courriel_envoyer_brut() {
 	local niveau=$1 cle=$2 texte=$3 objet=${4:-} de mdp
 	[ -n "${SHH_ALERTE_A:-}" ] || return 2
 	if [ -z "${SHH_ALERTE_SMTP_HOST:-}" ] || [ -z "${SHH_ALERTE_SMTP_USER:-}" ] || [ -z "${SHH_ALERTE_FROM:-}" ]; then
@@ -479,7 +520,7 @@ EOF
 					done
 					_courriel_fermer_rangs
 					if [ "$a_cmd" = 1 ]; then
-						_courriel_paragraphe "Une vraie alerte porte ta phrase et ne demande que urgence.sh, deploy.sh ou integrite.sh. Sinon, ne colle rien." doux 13 '#57606a'
+						_courriel_paragraphe "Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien." doux 13 '#57606a'
 					fi
 					for ((k = j + 1; k < n; k++)); do
 						[ "${BL[k]}" = "s$j" ] || break
@@ -541,7 +582,7 @@ EOF
 					printf '\n<div style="padding:2px 0;"><code style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:19px;color:#1f2328;word-break:break-all;">%s</code></div>' "$_ce"
 				done
 				printf '</td></tr></table></td></tr>\n'
-				_courriel_paragraphe "Une vraie alerte porte ta phrase et ne demande que urgence.sh, deploy.sh ou integrite.sh. Sinon, ne colle rien." doux 13 '#57606a'
+				_courriel_paragraphe "Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien." doux 13 '#57606a'
 				j=$((k - 1))
 				continue
 			fi

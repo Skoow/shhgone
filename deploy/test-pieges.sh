@@ -50,12 +50,33 @@ chmod 0600 "$w/env"
 cat >"$w/systemctl" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$w/systemctl.log"
+printf 'systemctl %s\n' "\$*" >>"$w/ordre.log"
 case \$1 in is-active) cat "$w/actif" 2>/dev/null || echo active ;; esac
 exit 0
 EOF
+# Modes ($w/integ.mode) : propre (défaut), differences, impossible (verifier) ; refus (refaire).
 cat >"$w/integrite" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$w/integrite.log"
+printf 'integrite %s\n' "\$1" >>"$w/ordre.log"
+mode=\$(cat "$w/integ.mode" 2>/dev/null || true)
+if [ "\$1" = verifier ]; then
+	[ "\$2" = --sans-courriel ] || exit 64
+	case \$mode in
+	differences)
+		echo "En cause (chemins et contrôles seulement, jamais de contenu) :"
+		echo "- changé : /usr/sbin/sshd"
+		if [ -f "$r/etc/shhdrop/pieges" ]; then echo "- changé : \$(head -n 1 "$r/etc/shhdrop/pieges")"; fi
+		;;
+	impossible) echo "AIDE : verrou tenu" ; exit 1 ;;
+	*) echo "intégrité : rien de changé (base abc)" ;;
+	esac
+	exit 0
+fi
+[ "\$1 \$2" = "refaire --attendu" ] && [ -f "\$3" ] || { echo "refaire sans --attendu" >&2; exit 64; }
+cp "\$3" "$w/attendu.copie"
+if [ -f "$w/alerte/pieges-pose" ]; then echo pose-oui >>"$w/ordre.log"; fi
+if [ "\$mode" = refus ]; then echo "La liste a changé depuis son affichage : rien n'est accepté" >&2; exit 1; fi
 echo "Changements acceptés par cette base depuis la précédente (chemins seulement) :"
 if [ -f "$w/anciens" ]; then while IFS= read -r p; do echo "- retiré : \$p"; done <"$w/anciens"; fi
 while IFS= read -r p; do echo "- ajouté : \$p"; done <"$r/etc/shhdrop/pieges"
@@ -81,10 +102,12 @@ attente)
 	;;
 esac
 EOF
-chmod +x "$w/systemctl" "$w/integrite" "$w/inotify"
+# installer-surveillance.sh : noté (règles d'audit des pièges écrites avant la nouvelle base).
+printf '#!/usr/bin/env bash\necho surv >>"%s/ordre.log"\n' "$w" >"$w/surv-faux"
+chmod +x "$w/systemctl" "$w/integrite" "$w/inotify" "$w/surv-faux"
 
 export SHH_ENV_FILE=$w/env SHH_PIEGES_RACINE=$r SHH_PIEGES_SYSTEMCTL=$w/systemctl SHH_PIEGES_INTEGRITE=$w/integrite
-export SHH_PIEGES_INOTIFY=$w/inotify SHH_INTEGRITE_ETAT=$w/integ SHH_ALERTE_ETAT=$w/alerte
+export SHH_PIEGES_INOTIFY=$w/inotify SHH_INTEGRITE_ETAT=$w/integ SHH_ALERTE_ETAT=$w/alerte SHH_PIEGES_SURV=$w/surv-faux
 export SHH_COURRIEL_ENVOI=". '$depot/deploy/courriel.sh'; courriel_lisible >>'$w/courriels'"
 unset SHH_PIEGES_LISTE
 L=$r/etc/shhdrop/pieges
@@ -109,6 +132,8 @@ mails() { grep -c '^Subject: ' "$w/courriels" 2>/dev/null || true; }
 for tour in 1 2 3 4 5 6; do
 	: >"$w/integrite.log"
 	: >"$w/systemctl.log"
+	: >"$w/ordre.log"
+	rm -f "$w/attendu.copie"
 	if [ -f "$L" ]; then cp "$L" "$w/anciens"; fi
 	c=0
 	"$P" poser >"$w/poser.out" 2>&1 || c=$?
@@ -142,7 +167,19 @@ for tour in 1 2 3 4 5 6; do
 		if grep -qxF -- "- changé : ${p%/*}" "$w/poser.out"; then ko "poser ($tour) : dossier d'un piège affiché (${p%/*})"; fi
 	done <"$L"
 	grep -qxF -- "- changé : dossier d'un piège" "$w/poser.out" || ko "poser ($tour) : « dossier d'un piège » absent"
-	grep -qxF 'refaire pièges posés' "$w/integrite.log" || ko "poser ($tour) : integrite.sh refaire « pièges posés » non lancé ($(cat "$w/integrite.log"))"
+	grep -qE '^refaire --attendu .+ pièges posés$' "$w/integrite.log" || ko "poser ($tour) : integrite.sh refaire --attendu … « pièges posés » non lancé ($(cat "$w/integrite.log"))"
+	# A1 : contrôle d'intégrité avant tout changement ; A18 : service relancé et règles d'audit
+	# écrites AVANT la nouvelle base, drapeau de pose pendant la pose, retiré à la fin.
+	[ "$(head -n 1 "$w/ordre.log")" = "integrite verifier" ] || ko "poser ($tour) : pas de contrôle d'intégrité en premier ($(paste -sd, "$w/ordre.log"))"
+	o=$(grep -nE '^(systemctl restart|surv|integrite refaire)' "$w/ordre.log" | cut -d: -f2- | sed 's/ shhdrop-pieges.service//' | paste -sd, -)
+	[ "$o" = "systemctl restart,surv,integrite refaire" ] || ko "poser ($tour) : ordre « $o » (relance, règles d'audit, puis base)"
+	grep -qx pose-oui "$w/ordre.log" || ko "poser ($tour) : drapeau pieges-pose absent pendant la nouvelle base"
+	[ ! -e "$w/alerte/pieges-pose" ] || ko "poser ($tour) : drapeau pieges-pose laissé"
+	for a in "ajouté : piège n°1" "changé : dossier d'un piège" "ajouté : liste des pièges" "changé : /etc/audit/rules.d/shhdrop.rules"; do
+		grep -qxF -- "$a" "$w/attendu.copie" 2>/dev/null || ko "poser ($tour) : « $a » absent de la liste attendue"
+	done
+	f=$(sed -n 's/^refaire --attendu \(.*\) pièges posés$/\1/p' "$w/integrite.log")
+	[ -z "$f" ] || [ ! -e "$f" ] || ko "poser ($tour) : liste attendue laissée ($f)"
 	grep -qF 'piège n°1' "$w/poser.out" || ko "poser ($tour) : liste de integrite.sh non masquée en « piège n°k »"
 	grep -qx 'restart shhdrop-pieges.service' "$w/systemctl.log" || ko "poser ($tour) : service non relancé ($(cat "$w/systemctl.log"))"
 	# Anciens pièges retirés (sauf s'ils ont été tirés de nouveau).
@@ -165,6 +202,35 @@ c=0
 SHH_PIEGES_RACINE=$v "$P" poser >"$w/vide.out" 2>&1 || c=$?
 [ "$c" != 0 ] || ko "poser_vide : code 0 sans dossier où poser"
 [ ! -e "$v/etc/shhdrop/pieges" ] || ko "poser_vide : liste écrite"
+
+# A1 : différences ou contrôle impossible avant la pose : rien n'est changé, liste masquée,
+# renvoi à urgence.sh integrite.
+cp "$L" "$w/liste.avant"
+for mode in differences impossible; do
+	echo "$mode" >"$w/integ.mode"
+	: >"$w/systemctl.log"
+	: >"$w/integrite.log"
+	c=0
+	"$P" poser >"$w/a1-$mode.out" 2>&1 || c=$?
+	[ "$c" != 0 ] || ko "a1 $mode : pose faite (code 0)"
+	cmp -s "$L" "$w/liste.avant" || ko "a1 $mode : liste changée"
+	while IFS= read -r p; do [ -f "$p" ] || ko "a1 $mode : piège retiré ($p)"; done <"$L"
+	[ ! -s "$w/systemctl.log" ] || ko "a1 $mode : service touché ($(cat "$w/systemctl.log"))"
+	grep -q '^refaire' "$w/integrite.log" && ko "a1 $mode : base refaite"
+	grep -qF "sudo $depot/deploy/urgence.sh integrite" "$w/a1-$mode.out" || ko "a1 $mode : commande urgence.sh integrite absente ($(cat "$w/a1-$mode.out"))"
+	[ ! -e "$w/alerte/pieges-pose" ] || ko "a1 $mode : drapeau pieges-pose laissé"
+	sans_chemin "$w/a1-$mode.out"
+done
+grep -qF -- '- changé : piège n°1' "$w/a1-differences.out" || ko "a1 : liste des différences non masquée ($(cat "$w/a1-differences.out"))"
+grep -qF -- '- changé : /usr/sbin/sshd' "$w/a1-differences.out" || ko "a1 : liste des différences absente"
+# Nouvelle base refusée (différence apparue entre-temps) : code 1, dit, drapeau retiré.
+echo refus >"$w/integ.mode"
+c=0
+"$P" poser >"$w/refus.out" 2>&1 || c=$?
+[ "$c" = 1 ] || ko "refus : code $c"
+grep -qF "base d'intégrité NON refaite" "$w/refus.out" || ko "refus : non dit ($(cat "$w/refus.out"))"
+[ ! -e "$w/alerte/pieges-pose" ] || ko "refus : drapeau pieges-pose laissé"
+rm -f "$w/integ.mode"
 
 # --- liste --------------------------------------------------------------------------------------
 c=0
@@ -203,14 +269,37 @@ read -r envoi k quand <"$w/alerte/piege" || true
 [ "$k" = 2 ] || ko "ouverture : drapeau piege sans le numéro 2 ($(cat "$w/alerte/piege"))"
 [[ $quand =~ ^[0-9]+$ ]] && [ "$envoi" = "$quand" ] || ko "ouverture : drapeau piege « $(cat "$w/alerte/piege") »"
 [ "$(stat -c %a "$w/alerte/piege")" = 600 ] || ko "ouverture : drapeau en $(stat -c %a "$w/alerte/piege")"
-# Même piège juste après : pas de nouvel e-mail (une ouverture donne souvent plusieurs
-# évènements) ; un autre piège : un e-mail de plus, tout de suite.
+# I3 : un e-mail « piège » au plus par 10 min, tous pièges confondus (quota SMTP) ; les ouvertures
+# suivantes sont notées (nombre, numéros), aucune perdue, et dites dans l'e-mail suivant.
 printf '%s\n%s\n%s\n' "$p2" "$p2" "$p1" >"$w/evenements"
 : >"$w/courriels"
 "$P" surveiller >"$w/ouverture2.out" 2>&1 || true
-[ "$(mails)" = 1 ] || ko "ouverture2 : $(mails) e-mail(s) au lieu de 1"
-grep -qF 'piège n°1' "$w/courriels" || ko "ouverture2 : « piège n°1 » absent"
-grep -qF 'piège n°2' "$w/courriels" && ko "ouverture2 : piège n°2 renvoyé moins de 10 min après"
+[ "$(mails)" = 0 ] || ko "ouverture2 : $(mails) e-mail(s) moins de 10 min après le précédent"
+read -r nb nums _ <"$w/alerte/piege-ouvertures" 2>/dev/null || true
+[ "${nb:-}" = 4 ] && [ "${nums:-}" = 2,1 ] || ko "ouverture2 : ouvertures notées « $(cat "$w/alerte/piege-ouvertures" 2>/dev/null) »"
+[ "$(stat -c %a "$w/alerte/piege-ouvertures")" = 600 ] || ko "ouverture2 : ouvertures en $(stat -c %a "$w/alerte/piege-ouvertures")"
+sans_chemin "$w/alerte/piege-ouvertures" "$w/ouverture2.out"
+# Rafale (40 ouvertures, 11 min après le dernier e-mail) : un seul e-mail, qui dit tout.
+read -r envoi k quand <"$w/alerte/piege"
+printf '%s %s %s\n' "$((quand - 660))" "$k" "$((quand - 660))" >"$w/alerte/piege"
+p3=$(sed -n 3p "$L")
+{ for _ in $(seq 39); do printf '%s\n' "$p1"; done; printf '%s\n' "$p3"; } >"$w/evenements"
+: >"$w/courriels"
+"$P" surveiller >"$w/rafale.out" 2>&1 || true
+[ "$(mails)" = 1 ] || ko "rafale : $(mails) e-mail(s) au lieu de 1"
+# L'e-mail (à la première ouverture de la rafale) dit les ouvertures regroupées jusque-là ; les
+# suivantes sont comptées, dites dans le prochain.
+grep -qF ': 5 ouverture(s), piège(s) n°2,1.' "$w/courriels" || ko "rafale : ouvertures regroupées absentes de l'e-mail"
+grep -qF 'piège n°1 a été ouvert' "$w/courriels" || ko "rafale : première ouverture absente"
+read -r nb nums _ <"$w/alerte/piege-ouvertures" 2>/dev/null || true
+[ "${nb:-}" = 44 ] && [ "${nums:-}" = 2,1,3 ] || ko "rafale : ouvertures perdues « $(cat "$w/alerte/piege-ouvertures" 2>/dev/null) »"
+# I5 : drapeau daté de plus de 5 min dans le futur (horloge corrigée) : périmé, e-mail envoyé.
+printf '%s 2 %s\n' "$(($(date +%s) + 5 * 86400))" "$(($(date +%s) + 5 * 86400))" >"$w/alerte/piege"
+printf '%s\n' "$p1" >"$w/evenements"
+: >"$w/courriels"
+"$P" surveiller >"$w/futur.out" 2>&1 || true
+[ "$(mails)" = 1 ] || ko "futur : drapeau daté dans le futur qui fait taire les pièges ($(mails) e-mail)"
+grep -qF ': 45 ouverture(s), piège(s) n°2,1,3.' "$w/courriels" || ko "futur : ouvertures de la rafale absentes de l'e-mail suivant"
 # Envoi raté : drapeau gardé, date d'envoi 0 (alerte.sh renvoie au passage suivant).
 rm -f "$w/alerte/piege"
 printf '%s\n' "$p2" >"$w/evenements"
@@ -253,7 +342,18 @@ echo liste >"$w/inotify.mode"
 : >"$w/courriels"
 "$P" surveiller >"$w/perime.out" 2>&1 || true
 [ "$(mails)" = 1 ] || ko "drapeau_perime : ouverture ignorée sans verrou tenu"
-rm -f "$w/integ/integrite-en-cours"
+# M10 : contrôle d'intégrité de plus de 30 min (bloqué ?) : les ouvertures ne sont plus ignorées.
+rm -f "$w/alerte/piege" "$w/stop"
+touch -d '-31 min' "$w/integ/integrite-en-cours"
+flock "$w/integ/verrou" -c "i=0; while [ ! -e '$w/stop' ] && [ \$i -lt 400 ]; do sleep 0.05; i=\$((i + 1)); done" &
+verrou=$!
+sleep 0.2
+: >"$w/courriels"
+"$P" surveiller >"$w/long.out" 2>&1 || true
+touch "$w/stop"
+wait "$verrou" || true
+[ "$(mails)" = 1 ] || ko "integrite_longue : ouverture ignorée pendant un contrôle de plus de 30 min"
+rm -f "$w/integ/integrite-en-cours" "$w/stop"
 
 # --- Liste absente ou vide, réglages refusés ----------------------------------------------------
 cp "$L" "$w/liste.sauve"

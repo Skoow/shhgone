@@ -62,7 +62,7 @@ attendre() { # <fichier> : jusqu'à 10 s
 	return 1
 }
 
-# 1. Ouverture de session : e-mail, sans IP.
+# 1. Ouverture de session : e-mail, sans IP ; envoi réussi : rien de noté « non envoyé ».
 debut=$(date +%s)
 pam open_session || ko "ouverture : code $?"
 # Message entier (fin de la dernière partie MIME), pas seulement un fichier non vide.
@@ -92,6 +92,8 @@ attendre "$w/registre/connexions" || ko "registre : vide"
 grep -qE "^[0-9]+ debian SHA256:" "$w/registre/connexions" || ko "registre : $(cat "$w/registre/connexions")"
 grep -qF "$IP" "$w/registre/connexions" && ko "registre : adresse IP"
 [ "$(stat -c %a "$w/registre")" = 700 ] || ko "registre : droits du dossier"
+sleep 0.5
+[ ! -e "$w/registre/non-envoye" ] || ko "non_envoye : noté après un envoi réussi"
 
 # 2. Fermeture de session : rien.
 : >"$w/courriel"
@@ -107,6 +109,12 @@ duree=$((($(date +%s%N) - debut) / 1000000))
 [ "$duree" -lt 2000 ] || ko "lent : la connexion a attendu ${duree} ms"
 echo echec >"$w/mode"
 pam open_session || ko "echec : code non nul"
+# A15 : e-mail raté noté (heure, compte, empreinte ; jamais d'adresse) près du registre, pour
+# alerte.sh qui le renvoie au passage suivant.
+attendre "$w/registre/non-envoye" || ko "non_envoye : e-mail raté non noté"
+grep -qE "^[0-9]+ debian SHA256:[A-Za-z0-9+/]{43}\$" "$w/registre/non-envoye" || ko "non_envoye : « $(cat "$w/registre/non-envoye" 2>/dev/null) »"
+grep -qF "$IP" "$w/registre/non-envoye" && ko "non_envoye : adresse IP"
+[ "$(stat -c %a "$w/registre/non-envoye" 2>/dev/null)" = 600 ] || ko "non_envoye : droits $(stat -c %a "$w/registre/non-envoye" 2>/dev/null)"
 # Sans deploy/.env : rien n'est envoyé, code 0.
 rm -f "$d/.env"
 : >"$w/mode"

@@ -30,7 +30,14 @@ mode=\$(cat "$work/gh-mode" 2>/dev/null || echo vert)
 [ "\$mode" = panne ] && exit 22
 case \$1 in
 /actions/workflows/securite.yml/runs*) echo '{"workflow_runs":[{"id":4242,"conclusion":"success","created_at":"$(jour -0)T04:20:00Z"}]}' ;;
-/actions/workflows/verifier-site.yml/runs*) echo '{"workflow_runs":[{"id":77,"conclusion":"success","created_at":"$(jour -0)T10:41:00Z"}]}' ;;
+/actions/workflows/verifier-site.yml/runs*)
+	# Contrôle horaire (verifier-site.yml), derniers passages : selon \$work/vs-mode.
+	case "\$(cat "$work/vs-mode" 2>/dev/null)" in
+	vieux) echo '{"workflow_runs":[{"id":77,"conclusion":"success","created_at":"$(jour -1)T10:41:00Z"}]}' ;;
+	echec1) echo '{"workflow_runs":[{"id":79,"conclusion":"failure","created_at":"$(jour -0)T10:41:00Z"},{"id":78,"conclusion":"success","created_at":"$(jour -0)T09:41:00Z"},{"id":77,"conclusion":"success","created_at":"$(jour -0)T08:41:00Z"}]}' ;;
+	echec3) echo '{"workflow_runs":[{"id":79,"conclusion":"failure","created_at":"$(jour -0)T10:41:00Z"},{"id":78,"conclusion":"failure","created_at":"$(jour -0)T09:41:00Z"},{"id":77,"conclusion":"failure","created_at":"$(jour -0)T08:41:00Z"}]}' ;;
+	*) echo '{"workflow_runs":[{"id":77,"conclusion":"success","created_at":"$(jour -0)T10:41:00Z"}]}' ;;
+	esac ;;
 /actions/runs/4242/jobs*)
 	if [ "\$mode" = rouge ]; then c=failure s=skipped; else c=success s=success; fi
 	echo '{"jobs":[{"name":"go","conclusion":"success"},{"name":"gosec","conclusion":"'\$c'"},{"name":"outils","conclusion":"'\$c'"},{"name":"site","conclusion":"'\$s'"}]}' ;;
@@ -106,8 +113,14 @@ sain() {
 	printf '%s 91ea-997f-b714-ea17 aaaa-bbbb-cccc-dddd deploy.sh ancien\n%s aaaa-bbbb-cccc-dddd 3f2a-91c0-77de-0b12 mises à jour du système\n' \
 		$((NOW - 9 * 86400)) $((NOW - 2 * 86400)) >"$work/journal-base"
 	export SHH_ALERTE_BOOT_ID='echo boot-1' SHH_ALERTE_DEMARRAGE='echo "2026-11-22 03:12:00"' SHH_ALERTE_MONTE='echo oui'
-	# Pièges (deploy/pieges.sh) : aucun posé.
-	export SHH_PIEGES_LISTE="$work/pas-de-pieges" SHH_ALERTE_PIEGES='echo active'
+	# Pièges (deploy/pieges.sh) : un posé, surveillé ; phrase de reconnaissance posée (bilan
+	# « Tout est OK » seulement si ces défenses sont en place, A16).
+	printf '/root/.ssh/id_ed25519_ancien\n' >"$work/pieges-sain"
+	export SHH_PIEGES_LISTE="$work/pieges-sain" SHH_ALERTE_PIEGES='echo active' SHH_ALERTE_PHRASE='phrase-du-banc'
+	rm -f "$work/vs-mode"
+	# État de secours en mémoire (A6) : dans le banc, jamais /run ; journal d'audit (C1) : couvre 2 jours.
+	export SHH_ALERTE_ETAT_SECOURS="$work/secours" SHH_ALERTE_AUDIT_JOURNAL="echo $((NOW - 2 * 86400)) 4"
+	rm -rf "$work/secours"
 	# Enregistrement des commandes (auditd) : posé, actif, règles verrouillées ; aucune trace
 	# d'incident sur le serveur.
 	: >"$work/audit-regles"
@@ -134,7 +147,8 @@ attendu() { # <essai> <lignes « niveau sujet » attendues, triées, séparées 
 # 1. Tout va bien : seul le bilan sort, « Rien à signaler » ; le passage suivant ne dit rien.
 sain
 lance sain
-attendu sain "Bilan bilan,Rappel restauration"
+# B3 : premier passage, pas de rappel de restauration (il part 30 jours plus tard, essai « neuve »).
+attendu sain "Bilan bilan"
 grep -q "^✅ Nom de domaine : échéance le $(jour 300) (299 jours)" "$work/sain.out" || ko "sain : échéance RDAP non lue"
 grep -q "^✅ Certificat HTTPS (Let's Encrypt) : fin le $(jour 60) 12:00 UTC, renouvellement automatique OK" "$work/sain.out" || ko "sain : certificat"
 grep -q "^   Base refaite le .* : 3f2a-91c0-77de-0b12 (mises à jour du système)$" "$work/sain.out" || ko "sain : base refaite de la semaine absente du bilan"
@@ -192,7 +206,7 @@ urgences() {
 sain
 urgences
 lance urgent
-attendu urgent "Bilan bilan,URGENT certificat,URGENT certificat-inconnu,URGENT conteneur,URGENT disque-données,URGENT disque-données-inodes,URGENT disque-système,URGENT disque-système-inodes,URGENT dns,URGENT domaine,URGENT hebergement,URGENT memoire,URGENT sauvegarde,URGENT serveur,URGENT smart,Rappel restauration"
+attendu urgent "Bilan bilan,URGENT certificat,URGENT certificat-inconnu,URGENT conteneur,URGENT disque-données,URGENT disque-données-inodes,URGENT disque-système,URGENT disque-système-inodes,URGENT dns,URGENT domaine,URGENT hebergement,URGENT memoire,URGENT sauvegarde,URGENT serveur,URGENT smart"
 grep -q "203.0.113.99\|192.0.2.10" "$work/urgent.out" && ko "urgent : une adresse IP dans l'alerte"
 grep -q "^5. Autres alertes en cours" "$work/urgent.out" || ko "urgent : bilan sans les autres alertes"
 # Chaque information une seule fois (D42-72) : la sauvegarde, la mémoire, le certificat, le
@@ -239,7 +253,7 @@ export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_NTP='echo no' SHH_ALERTE_UNITES='ec
 mkdir -p "$work/etat-prevoir"
 echo "$((NOW - 86400)) 80" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
-attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,Rappel restauration,À prévoir unites"
+attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,À prévoir unites"
 # Commits de retard (3 ici) : aucun e-mail, aucune ligne du bilan (décision du 8 décembre).
 grep -q "de retard sur GitHub" "$work/prevoir.out" && ko "prevoir : commits de retard encore annoncés (e-mail ou bilan)"
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
@@ -254,11 +268,11 @@ export SHH_ALERTE_CERT_DEBUT
 SHH_ALERTE_CERT_DEBUT="$(jour -2) 12:00:00 GMT"
 SHH_ALERTE_CERT_FIN="$(jour 4) 12:00:00 GMT"
 lance court-sain
-attendu court-sain "Bilan bilan,Rappel restauration"
+attendu court-sain "Bilan bilan"
 SHH_ALERTE_CERT_DEBUT="$(date -u -d "@$((NOW - 5 * 86400))" '+%Y-%m-%d %H:%M:%S GMT')"
 SHH_ALERTE_CERT_FIN="$(date -u -d "@$((NOW + 20 * 3600))" '+%Y-%m-%d %H:%M:%S GMT')"
 lance court-fin
-attendu court-fin "Bilan bilan,Rappel restauration,URGENT certificat"
+attendu court-fin "Bilan bilan,URGENT certificat"
 grep -q "à 20 h de sa fin" "$work/court-fin.out" || ko "court-fin : heures restantes"
 unset SHH_ALERTE_CERT_DEBUT
 
@@ -288,17 +302,18 @@ case $(sujets "$work/www-inconnu.out" | paste -sd, -) in *"URGENT certificat-inc
 grep -q "pour exemple.test ou www.exemple.test" "$work/www-inconnu.out" || ko "www : message sans www"
 export SHH_ALERTE_CERT_WWW='true' SHH_ALERTE_CT_WWW="echo '[]'"
 lance www-absent
-attendu www-absent "Bilan bilan,Rappel restauration"
+attendu www-absent "Bilan bilan"
 
 # 3 quater. Redémarrage : premier passage, l'identifiant est retenu sans alerte ; nouveau
 # démarrage → URGENT redemarre et volume verrouillé ; ensuite, plus d'alerte de redémarrage.
 sain
 lance boot
-attendu boot "Bilan bilan,Rappel restauration"
+attendu boot "Bilan bilan"
 export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non'
 SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance boot
 s2=$(sujets "$work/boot.out2" | paste -sd, -)
-[ "$s2" = "URGENT redemarre,URGENT volume" ] || ko "boot : attendu redemarre et volume, obtenu [$s2]"
+[ "$s2" = "URGENT redemarre" ] || ko "boot : un seul URGENT attendu (redemarre, A17), obtenu [$s2]"
+grep -q "Volume chiffré : fermé" "$work/boot.out2" || ko "boot : état du volume absent de l'URGENT redemarre"
 grep -q "Démarrage à 2026-11-22 03:12:00" "$work/boot.out2" || ko "boot : heure de démarrage"
 export SHH_ALERTE_MONTE='echo oui'
 SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance boot
@@ -319,10 +334,10 @@ unset SHH_ALERTE_MDP_FICHIER
 sain
 export SHH_ALERTE_RDAP='false'
 lance domaine
-attendu domaine "Bilan bilan,Rappel restauration,À prévoir domaine-illisible"
+attendu domaine "Bilan bilan,À prévoir domaine-illisible"
 printf 'SHH_DOMAINE_ECHEANCE=%s\n' "$(jour 20)" >>"$work/env"
 lance domaine2
-attendu domaine2 "Bilan bilan,Rappel restauration,À prévoir domaine-bientot"
+attendu domaine2 "Bilan bilan,À prévoir domaine-bientot"
 sed -i '/^SHH_DOMAINE_ECHEANCE=/d' "$work/env"
 
 # 5. Sans SHH_SAUVEGARDE_URL : ni sauvegarde ni rappel de restauration surveillés.
@@ -398,6 +413,8 @@ for l in "✅ Empreinte du serveur : rien de changé" "✅ Fichiers des paquets 
 	"✅ Nom de domaine : verrou de transfert actif" "✅ Hébergement : fin de la location le $(jour 200)" \
 	"✅ Mémoire : 60 % disponible" "✅ Sauvegarde : dernière réussie le" "   Dernier redémarrage de la machine : 2026-11-22 03:12:00" \
 	"   1 connexion(s) ces 7 derniers jours" "     - $(date -u -d "@$((NOW - 2 * 86400))" '+%Y-%m-%d %H:%M UTC'), compte debian, clé SHA256:YyVEEg6J" \
+	"✅ Pièges : 1 posé(s), surveillance active" "✅ Phrase de reconnaissance : posée" \
+	"✅ Journal d'audit : couvre les 48 dernières heures" \
 	"Rien à signaler : Tout est OK."; do
 	grep -qF -- "$l" "$m" || ko "vert : « $l » absent"
 done
@@ -429,7 +446,7 @@ rm -f "$work/donnees/data/maintenance"
 sain
 export SHH_ALERTE_MAINTENANT=$((NOW + 86400))
 lance mardi
-attendu mardi "Rappel restauration"
+attendu mardi ""
 
 # 8. Avertissements : mises à jour, Dependabot (dont Caddy), DKIM absent, jeton GitHub absent.
 sain
@@ -499,7 +516,15 @@ for l in "❌ Empreinte du serveur : 5 différence(s)" "❌ Fichiers des paquets
 	"❌ Site : https://exemple.test/ ne répond pas" "5. Autres alertes en cours"; do
 	grep -qF -- "$l" "$m" || ko "echecs : « $l » absent"
 done
-grep -q "^ALERTE URGENT integrite-differences" "$work/echecs.out" || ko "echecs : pas de rappel URGENT des différences"
+# B3 : contrôle de la nuit il y a 1 h (son propre URGENT est parti) : pas de second URGENT tout de
+# suite ; rappel un jour après ; envoi d'integrite.sh raté (envoi-echec) : envoyé tout de suite.
+grep -q "^ALERTE URGENT integrite-differences" "$work/echecs.out" && ko "echecs : URGENT des différences en double 1 h après celui d'integrite.sh"
+SHH_ALERTE_MAINTENANT=$((NOW + 82800)) relance echecs
+grep -q "^ALERTE URGENT integrite-differences" "$work/echecs.out2" || ko "echecs : pas de rappel des différences un jour après le contrôle"
+mkdir -p "$work/etat-echecs-rate"
+printf '%s %s integrite\n' $((NOW - 3600)) $((NOW - 3600)) >"$work/etat-echecs-rate/envoi-echec"
+lance echecs-rate
+grep -q "^ALERTE URGENT integrite-differences" "$work/echecs-rate.out" || ko "echecs : différences non envoyées alors que l'e-mail d'integrite.sh a échoué"
 propre echecs
 verifier_html echecs "À traiter"
 grep -qF 'Autres alertes en cours' <(html "$work/echecs.mail") || ko "echecs : autres alertes absentes du HTML"
@@ -561,10 +586,14 @@ read -r envoi k quand <"$work/etat-piege/piege"
 [ "$envoi $k $quand" = "$((NOW - 3600)) 2 $((NOW - 3600))" ] || ko "piege : drapeau changé ($envoi $k $quand)"
 # Envoi raté par pieges.sh (date d'envoi 0) : alerte.sh l'envoie, garde le numéro et l'heure.
 printf '0 3 %s\n' $((NOW - 600)) >"$work/etat-piege/piege"
+# I3 : ouvertures regroupées par pieges.sh (piege-ouvertures) : dites dans le rappel.
+printf '7 3,1 %s\n' $((NOW - 300)) >"$work/etat-piege/piege-ouvertures"
 : >"$work/courriels"
 SHH_ALERTE_MAINTENANT=$((NOW + 60)) relance piege
 grep -qxF 'Subject: Shhgone URGENT : un piège a été ouvert' "$work/courriels" || ko "piege : e-mail non renvoyé après un envoi raté"
 grep -qF 'piège n°3' "$work/courriels" || ko "piege : numéro absent de l'e-mail"
+grep -qF 'En tout depuis la pose des pièges : 7 ouverture(s), piège(s) n°3,1.' "$work/courriels" || ko "piege : ouvertures regroupées absentes du rappel"
+rm -f "$work/etat-piege/piege-ouvertures"
 cat "$work/courriels" >>"$work/courriels-pieges"
 read -r envoi k quand <"$work/etat-piege/piege"
 [ "$envoi $k $quand" = "$((NOW + 60)) 3 $((NOW - 600))" ] || ko "piege : drapeau après envoi « $envoi $k $quand »"
@@ -666,14 +695,14 @@ grep -q 'TRACES' "$work/traces-effacees.mail" && ko "traces : ligne TRACES aprè
 sain
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
 lance salon
-attendu salon "Bilan bilan,Rappel restauration,Signalement salon-signale"
+attendu salon "Bilan bilan,Signalement salon-signale"
 SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance salon
 case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel avant 6 h" ;; esac
 SHH_ALERTE_MAINTENANT=$((NOW + 6 * 3600)) relance salon
 case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas de rappel après 6 h" ;; esac
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":true}"'
 lance salon-grave
-attendu salon-grave "Bilan bilan,Rappel restauration,URGENT salon-signale-grave"
+attendu salon-grave "Bilan bilan,URGENT salon-signale-grave"
 grep -q "terrorisme ou abus sexuels sur mineurs" "$work/salon-grave.out" || ko "salon-grave : texte"
 
 # 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
@@ -771,6 +800,8 @@ passages() { # <préfixe> : urgences, signalements, salon, redémarrage
 	lance "$n-boot"
 	export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non'
 	SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance "$n-boot"
+	# Volume toujours fermé un jour plus tard : rappel « volume » (seul).
+	SHH_ALERTE_MAINTENANT=$((NOW + 900 + 86400)) relance "$n-boot"
 }
 cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à cet objet
 	case $1 in
@@ -786,6 +817,7 @@ cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à ce
 	"Shhgone URGENT : nom de domaine" | "Shhgone URGENT : location du serveur") echo domaine ;;
 	"Shhgone URGENT : sauvegarde en échec") echo sauvegarde ;;
 	"Shhgone Rappel : essayer une restauration") echo restauration ;;
+	"Shhgone URGENT : connexion SSH non signalée") echo ssh-inconnue ;;
 	esac
 }
 analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mail de problème
@@ -801,7 +833,11 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 		c=${subj//"${SHH_DOMAIN:-exemple.test}"/}
 		if [[ $c =~ [a-z]-[a-z] ]]; then ko "objets_clairs ($1) : « $subj »"; fi
 		t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$f" | sed '1,3d')
+		# Phrase de reconnaissance (posée par sain) : en tête, puis une ligne vide.
+		t=$(sed '1{/^Phrase : /{N;d;};}' <<<"$t")
 		case $(head -n 1 <<<"$t") in "Raison : "?*) ;; *) ko "modele ($1) : « $subj » sans Raison en première ligne" ;; esac
+		# Règle contre les faux e-mails (M1) : aucune autre commande que urgence.sh.
+		if grep -qE 'systemctl status|auditctl -l|integrite\.sh (verifier|refaire)' <<<"$t"; then ko "commandes ($1) : « $subj » demande une commande hors de urgence.sh"; fi
 		grep -qx 'À faire :' <<<"$t" || ko "modele ($1) : « $subj » sans « À faire : »"
 		# une explication entre la raison et « À faire »
 		[ -n "$(sed -n '2,/^À faire :$/p' <<<"$t" | sed '$d' | tr -d '[:space:]')" ] || ko "modele ($1) : « $subj » sans explication"
@@ -825,7 +861,7 @@ for o in "Shhgone URGENT : site hors ligne" "Shhgone URGENT : un service redéma
 	"Shhgone URGENT : certificat HTTPS" "Shhgone URGENT : nom de domaine" "Shhgone URGENT : location du serveur" \
 	"Shhgone URGENT : sauvegarde en échec" "Shhgone URGENT intégrité : 5 différence(s)" "Shhgone URGENT : contrôle d'intégrité arrêté" \
 	"Shhgone URGENT : vague de signalements" "Shhgone URGENT : salon signalé (contenu grave)" "Shhgone Signalement : salon signalé" \
-	"Shhgone URGENT : le serveur a redémarré" "Shhgone URGENT : site hors ligne (volume verrouillé)" "Shhgone Rappel : essayer une restauration"; do
+	"Shhgone URGENT : le serveur a redémarré" "Shhgone URGENT : site hors ligne (volume verrouillé)"; do
 	grep -qxF "Subject: $o" "$work/courriels" || ko "objets : « $o » jamais envoyé"
 done
 for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raison : Le volume chiffré n'est pas déverrouillé" \
@@ -965,6 +1001,259 @@ propre premier
 repete premier
 rm -f "$work/sans-dkim" "$work/redemarrage"
 unset SHH_COURRIEL_ENVOI
+
+# --- Vague finale (lot L) -----------------------------------------------------------------------
+nb_alertes() { grep -c '^ALERTE ' "$1" || true; }
+# Destinataire posé (deploy/.env des essais 7 et suivants) : envois simulés, recueillis.
+capture
+
+# A6. Dossier d'état non inscriptible (disque plein, simulé par /dev/full) : aucun arrêt, tous les
+# contrôles suivants tournent, l'état va en mémoire (secours) ; un seul URGENT disque par jour.
+sain
+export SHH_ALERTE_DF='printf "Use%% IUse%%\n 100%%  2%%\n"' SHH_ALERTE_PIEGES='echo inactive'
+export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"'
+plein() { # chaque écriture d'état (fichier.neuf puis mv) tombe sur /dev/full
+	local e=$work/etat-plein n
+	mkdir -p "$e"
+	for n in disque-données disque-système pieges-muets audit-muet bilan restauration boot-id echantillon-données \
+		echantillon-système domaine-echeance domaine-verrou ct series-servies maj-securite-nombre maj-total-nombre \
+		maj-service-retard dependances vu-pieges vu-audit vu-integrite volume-monte grace maj-securite redemarrage \
+		horloge unites charge; do
+		rm -f "$e/$n.neuf"
+		ln -s /dev/full "$e/$n.neuf"
+	done
+}
+plein
+lance plein
+for s in "URGENT disque-données" "URGENT pieges-muets" "URGENT audit-muet" "Bilan bilan"; do
+	grep -q "^ALERTE ${s%% *} ${s#* } " "$work/plein.out" || ko "disque_plein : « $s » absent (contrôles suivants arrêtés ?)"
+done
+[ -f "$work/secours/disque-données" ] || ko "disque_plein : état de secours non écrit"
+[ -z "$(find "$work/etat-plein" -type f ! -name verrou)" ] || ko "disque_plein : écrit sur le disque plein : $(find "$work/etat-plein" -type f)"
+plein
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance plein
+grep -qE '^ALERTE URGENT (disque-données|pieges-muets|audit-muet|bilan) ' "$work/plein.out2" && ko "disque_plein : URGENT répété 15 min après ($(grep ALERTE "$work/plein.out2"))"
+
+# A14. Contrôles de sécurité (intégrité, pièges, audit) AVANT les contrôles par le réseau ; limites
+# de temps sur les commandes qui peuvent rester bloquées.
+sain
+: >"$work/ordre"
+export SHH_ALERTE_PIEGES="echo pieges >>'$work/ordre'; echo active"
+export SHH_ALERTE_AUDIT="echo audit >>'$work/ordre'; printf 'enabled 2\npid 42\n'"
+export SHH_ALERTE_SANTE="echo sante >>'$work/ordre'; echo '{\"ok\":true}'"
+export SHH_ALERTE_DNS="echo dns >>'$work/ordre'; echo '192.0.2.10 STREAM exemple.test'"
+lance ordre
+o=$(paste -sd' ' "$work/ordre")
+case $o in "pieges audit "*sante*dns*) ;; *) ko "ordre : contrôles de sécurité après le réseau ($o)" ;; esac
+for motif in 'openssl s_client' '/deploy.sh" health' 'docker ps' 'getent ahosts' 'dig +short' 'auditctl -s' 'systemctl is-active' 'smartctl -H'; do
+	grep -v '^[[:space:]]*#' "$here/alerte.sh" | grep -F -- "$motif" | grep -vq 'timeout ' && ko "timeout : « $motif » sans limite de temps"
+done
+
+# A15. Envoi raté : noté dans envoi-echec, date de l'alerte non retenue ; au premier envoi réussi,
+# le bilan le dit en rouge avec la commande d'essai, puis la note est effacée.
+sain
+export SHH_COURRIEL_ENVOI='cat >/dev/null; false'
+lance envoi-rate
+[ -s "$work/etat-envoi-rate/envoi-echec" ] || ko "envoi_rate : envoi-echec non écrit"
+[ ! -f "$work/etat-envoi-rate/bilan" ] || ko "envoi_rate : bilan noté envoyé"
+capture
+: >"$work/courriels"
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance envoi-rate
+grep -qF "❌ E-mails d'alerte : envoi en échec depuis" "$work/courriels" || ko "envoi_rate : bilan sans la panne d'envoi"
+grep -qF "deploy/alerte.sh --essai" "$work/courriels" || ko "envoi_rate : commande d'essai absente du bilan"
+[ ! -f "$work/etat-envoi-rate/envoi-echec" ] || ko "envoi_rate : envoi-echec gardé après un envoi réussi"
+# alerte.sh --essai : un seul e-mail (phrase en tête), rien d'autre ; raté : code 1 ; usage : 64.
+sain
+capture
+: >"$work/courriels"
+export SHH_ALERTE_ETAT="$work/etat-essai"
+c=0
+"$here/alerte.sh" --essai >"$work/essai.out" 2>&1 || c=$?
+[ "$c" = 0 ] || ko "essai : code $c ($(cat "$work/essai.out"))"
+[ "$(grep -c '^Subject: ' "$work/courriels")" = 1 ] || ko "essai : $(grep -c '^Subject: ' "$work/courriels") e-mail(s) au lieu de 1"
+grep -qxF "Subject: Shhgone : e-mail d'essai des alertes" "$work/courriels" || ko "essai : objet ($(grep '^Subject' "$work/courriels"))"
+grep -qx 'Phrase : phrase-du-banc' "$work/courriels" || ko "essai : phrase absente"
+grep -q 'envoyé' "$work/essai.out" || ko "essai : résultat non dit"
+grep -qF 'phrase-du-banc' "$work/essai.out" && ko "essai : phrase affichée à l'écran"
+c=0
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' "$here/alerte.sh" --essai >"$work/essai2.out" 2>&1 || c=$?
+[ "$c" = 1 ] || ko "essai : envoi raté, code $c"
+grep -q 'ÉCHEC' "$work/essai2.out" || ko "essai : échec non dit ($(cat "$work/essai2.out"))"
+c=0
+"$here/alerte.sh" --autre >/dev/null 2>&1 || c=$?
+[ "$c" = 64 ] || ko "essai : argument inconnu, code $c"
+printf 'SHH_DOMAIN=exemple.test\n' >"$work/env-sans-a"
+c=0
+SHH_ENV_FILE="$work/env-sans-a" "$here/alerte.sh" --essai >"$work/essai3.out" 2>&1 || c=$?
+{ [ "$c" = 2 ] && grep -qF 'SHH_ALERTE_A' "$work/essai3.out"; } || ko "essai : sans destinataire, code $c ($(cat "$work/essai3.out"))"
+
+# A15 (connexion SSH) : e-mail de connexion raté (non-envoye, à côté du registre) → URGENT au
+# passage suivant, ligne retirée après l'envoi ; raté de nouveau : gardée ; une nouvelle
+# connexion ratée plus tard repart tout de suite (pas un jour après).
+sain
+capture
+: >"$work/courriels"
+mkdir -p "$work/ssh-dir"
+cp "$work/ssh" "$work/ssh-dir/connexions"
+export SHH_ALERTE_SSH="$work/ssh-dir/connexions"
+printf '%s debian SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n' $((NOW - 600)) >"$work/ssh-dir/non-envoye"
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' lance ssh-rate
+[ -s "$work/ssh-dir/non-envoye" ] || ko "ssh_non_envoye : ligne perdue après un nouvel échec"
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance ssh-rate
+grep -qxF 'Subject: Shhgone URGENT : connexion SSH non signalée' "$work/courriels" || ko "ssh_non_envoye : pas d'URGENT ($(grep '^Subject' "$work/courriels"))"
+grep -qF 'compte debian' "$work/courriels" || ko "ssh_non_envoye : compte absent"
+grep -qF "urgence.sh ssh-inconnue" "$work/courriels" || ko "ssh_non_envoye : commande absente"
+[ ! -s "$work/ssh-dir/non-envoye" ] || ko "ssh_non_envoye : ligne gardée après l'envoi"
+cp "$work/courriels" "$work/courriels-ssh"
+: >"$work/courriels"
+printf '%s debian SHA256:YyVEEg6JAlVene7LI/FZlR/WRtBxP+UbvCD83BdgZWQ\n' $((NOW + 1500)) >"$work/ssh-dir/non-envoye"
+SHH_ALERTE_MAINTENANT=$((NOW + 2100)) relance ssh-rate
+grep -qxF 'Subject: Shhgone URGENT : connexion SSH non signalée' "$work/courriels" || ko "ssh_non_envoye : nouvelle connexion ratée retenue un jour"
+cp "$work/courriels-ssh" "$work/courriels"
+analyser ssh
+
+# A16. Défenses retirées : la liste des pièges, le fichier des règles d'audit et l'état
+# d'intégrité, vus une fois, puis effacés → URGENT (pas le silence).
+sain
+printf '/root/env.bak\n' >"$work/pieges-vu"
+export SHH_PIEGES_LISTE="$work/pieges-vu"
+lance vu
+rm -f "$work/pieges-vu" "$work/audit-regles" "$work/integrite-etat"
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance vu
+grep -q "^ALERTE URGENT pieges-muets : La liste des pièges a disparu" "$work/vu.out2" || ko "vu : liste des pièges effacée sans alerte"
+grep -q "^ALERTE URGENT audit-muet : Le fichier des règles d'audit a disparu" "$work/vu.out2" || ko "vu : règles d'audit effacées sans alerte"
+grep -q "^ALERTE URGENT integrite-muette : L'état du contrôle d'intégrité a disparu" "$work/vu.out2" || ko "vu : état d'intégrité effacé sans alerte"
+# Bilan : défenses absentes → « à voir », jamais « Tout est OK ».
+sain
+export SHH_PIEGES_LISTE="$work/pas-de-pieges"
+unset SHH_ALERTE_PHRASE
+courriel defenses
+grep -qF "⚠️ Pièges : non posés" "$work/defenses.mail" || ko "defenses : pièges non posés non dits"
+grep -qF "⚠️ Phrase de reconnaissance : non posée" "$work/defenses.mail" || ko "defenses : phrase non posée non dite"
+grep -qF "urgence.sh pieges" "$work/defenses.mail" || ko "defenses : commande pieges absente"
+grep -qF "urgence.sh phrase" "$work/defenses.mail" || ko "defenses : commande phrase absente"
+grep -qF "Tout est OK." "$work/defenses.mail" && ko "defenses : « Tout est OK » sans pièges ni phrase"
+# Phrase dans un deploy/.env lisible par d'autres comptes (0644) : avertissement avec chmod 0600 ;
+# en 0600 : rien.
+sain
+cp "$work/env" "$work/env-phrase"
+printf 'SHH_ALERTE_PHRASE=phrase-du-banc\n' >>"$work/env-phrase"
+chmod 0644 "$work/env-phrase"
+SHH_ENV_FILE="$work/env-phrase" courriel env-lisible
+grep -qF "⚠️ deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : chmod 0600 $work/env-phrase" "$work/env-lisible.mail" || ko "env_lisible : avertissement absent"
+chmod 0600 "$work/env-phrase"
+SHH_ENV_FILE="$work/env-phrase" courriel env-prive
+grep -qF "lisible par d'autres comptes" "$work/env-prive.mail" && ko "env_lisible : avertissement en 0600"
+# A18 : pose en cours (drapeau pieges-pose de pieges.sh, moins de 15 min) : pas de pieges-muets ;
+# drapeau trop vieux : URGENT.
+sain
+export SHH_ALERTE_PIEGES='echo inactive'
+mkdir -p "$work/etat-pose"
+echo $((NOW - 60)) >"$work/etat-pose/pieges-pose"
+lance pose
+grep -q 'pieges-muets' "$work/pose.out" && ko "pose : pieges-muets pendant la pose"
+echo $((NOW - 1200)) >"$work/etat-pose/pieges-pose"
+relance pose
+grep -q '^ALERTE URGENT pieges-muets' "$work/pose.out2" || ko "pose : drapeau de pose périmé qui fait taire les pièges"
+# verifier-site (A16, B4) : vieux de plus de 3 h → ⚠️ ; un échec → ⚠️ sans commande d'intégrité ;
+# 3 échecs → ❌ ; sans jeton : « non vérifiable », jamais ✅.
+for cas in "vieux|⚠️ Version servie : contrôle horaire de GitHub arrêté" "echec1|⚠️ Version servie : le dernier contrôle de GitHub a échoué" \
+	"echec3|❌ Version servie : les 3 derniers contrôles de GitHub ont ÉCHOUÉ"; do
+	sain
+	echo "${cas%%|*}" >"$work/vs-mode"
+	courriel "vs-${cas%%|*}"
+	grep -qF -- "${cas#*|}" "$work/vs-${cas%%|*}.mail" || ko "verifier_site ${cas%%|*} : « ${cas#*|} » absent"
+	grep -qF '✅ Version servie' "$work/vs-${cas%%|*}.mail" && ko "verifier_site ${cas%%|*} : ✅ quand même"
+done
+grep -qF 'urgence.sh integrite' "$work/vs-echec1.mail" && ko "verifier_site : un seul échec renvoie à urgence.sh integrite"
+grep -qF 'urgence.sh integrite' "$work/vs-echec3.mail" || ko "verifier_site : 3 échecs sans urgence.sh integrite"
+sain
+unset SHH_ALERTE_GITHUB
+export SHH_ALERTE_GITHUB_JETON="$work/pas-de-jeton"
+courriel vs-sans
+grep -qF '   Version servie : non vérifiable' "$work/vs-sans.mail" || ko "verifier_site : sans jeton, « non vérifiable » absent"
+unset SHH_ALERTE_GITHUB_JETON
+
+# A17. Redémarrage prévu : un seul URGENT (état du volume dedans), ni « volume » ni « serveur » en
+# plus ; un seul « Rétabli » ; serveur lent à repartir juste après le déverrouillage : rien ; encore
+# en panne 45 min après : URGENT.
+sain
+lance reboot
+export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non' SHH_ALERTE_SANTE='echo "{\"ok\":false}"'
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance reboot
+[ "$(sujets "$work/reboot.out2" | paste -sd, -)" = "URGENT redemarre" ] || ko "reboot : $(sujets "$work/reboot.out2" | paste -sd, -)"
+grep -q 'Volume chiffré : fermé' "$work/reboot.out2" || ko "reboot : état du volume absent"
+SHH_ALERTE_MAINTENANT=$((NOW + 1800)) relance reboot
+[ "$(nb_alertes "$work/reboot.out2")" = 0 ] || ko "reboot : 15 min après : $(grep ALERTE "$work/reboot.out2")"
+SHH_ALERTE_MAINTENANT=$((NOW + 4 * 3600)) relance reboot
+[ "$(nb_alertes "$work/reboot.out2")" = 0 ] || ko "reboot : volume fermé, 4 h après : $(grep ALERTE "$work/reboot.out2")"
+export SHH_ALERTE_MONTE='echo oui'
+SHH_ALERTE_MAINTENANT=$((NOW + 5 * 3600)) relance reboot
+[ "$(grep '^ALERTE' "$work/reboot.out2")" = "ALERTE Rétabli volume : Le volume chiffré est de nouveau déverrouillé." ] || ko "reboot : réouverture : $(grep ALERTE "$work/reboot.out2")"
+SHH_ALERTE_MAINTENANT=$((NOW + 5 * 3600 + 900)) relance reboot
+[ "$(nb_alertes "$work/reboot.out2")" = 0 ] || ko "reboot : serveur qui démarre signalé : $(grep ALERTE "$work/reboot.out2")"
+SHH_ALERTE_MAINTENANT=$((NOW + 5 * 3600 + 2700)) relance reboot
+grep -q '^ALERTE URGENT serveur' "$work/reboot.out2" || ko "reboot : serveur toujours en panne 45 min après, non signalé"
+# B7 : site coupé volontairement : pas d'URGENT serveur. B6 : installation en cours (verrou de
+# deploy.sh tenu) : pas d'URGENT serveur.
+sain
+export SHH_ALERTE_SANTE='echo "{\"ok\":false}"'
+mkdir -p "$work/etat-coupe"
+echo $((NOW - 600)) >"$work/etat-coupe/couper-volontaire"
+lance coupe
+grep -q 'URGENT serveur' "$work/coupe.out" && ko "coupe : URGENT serveur alors que le site est coupé exprès"
+: >"$work/deploy.lock"
+flock "$work/deploy.lock" -c "sleep 3" &
+verrou=$!
+sleep 0.3
+SHH_ALERTE_DEPLOY_VERROU="$work/deploy.lock" lance installation
+wait "$verrou" || true
+grep -q 'URGENT serveur' "$work/installation.out" && ko "installation : URGENT serveur pendant deploy.sh"
+SHH_ALERTE_DEPLOY_VERROU="$work/deploy.lock" lance installation-finie
+grep -q '^ALERTE URGENT serveur' "$work/installation-finie.out" || ko "installation : serveur en panne non signalé hors installation"
+
+# I5 (exercice). État daté dans le futur (horloge avancée puis corrigée) : traité comme périmé.
+sain
+export SHH_ALERTE_SANTE='echo "{\"ok\":false}"'
+mkdir -p "$work/etat-futur"
+echo $((NOW + 5 * 86400)) >"$work/etat-futur/serveur"
+lance futur
+grep -q '^ALERTE URGENT serveur' "$work/futur.out" || ko "futur : état daté dans le futur qui fait taire l'URGENT"
+echo $((NOW + 120)) >"$work/etat-futur/serveur"
+relance futur
+grep -q '^ALERTE URGENT serveur' "$work/futur.out2" && ko "futur : écart de 2 min (horloges) pris pour un retour en arrière"
+
+# C1 (exercice). Journal d'audit : durée couverte dans le bilan ; tourné (plusieurs fichiers) et
+# couvrant moins de 6 h → URGENT audit-muet, au plus une fois par jour ; jeune après un démarrage
+# (un seul fichier) : rien.
+sain
+export SHH_ALERTE_AUDIT_JOURNAL="echo $((NOW - 3 * 3600)) 4"
+courriel journal-court
+grep -q "^ALERTE URGENT audit-muet : Le journal d'audit ne couvre que 3 h" "$work/journal-court.out" || ko "journal : couverture de 3 h non signalée"
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance journal-court
+grep -q 'URGENT audit-muet' "$work/journal-court.out2" && ko "journal : URGENT répété 15 min après"
+sain
+export SHH_ALERTE_AUDIT_JOURNAL="echo $((NOW - 3 * 3600)) 1"
+lance journal-jeune
+grep -q 'audit-muet' "$work/journal-jeune.out" && ko "journal : journal jeune (après démarrage) signalé"
+
+# M6 (exercice). Deux passages en même temps : le second sort sans rien faire.
+sain
+mkdir -p "$work/etat-double"
+flock "$work/etat-double/verrou" -c "sleep 3" &
+verrou=$!
+sleep 0.3
+lance double
+wait "$verrou" || true
+[ "$(nb_alertes "$work/double.out")" = 0 ] || ko "double : second passage en même temps : $(grep ALERTE "$work/double.out" | head -3)"
+
+# B3 (exercice). Premier passage sur une machine neuve : pas de rappel de restauration tout de suite.
+sain
+export SHH_ALERTE_MAINTENANT=$((NOW + 86400))
+lance neuve
+grep -q 'restauration' "$work/neuve.out" && ko "neuve : rappel de restauration au premier passage"
+SHH_ALERTE_MAINTENANT=$((NOW + 31 * 86400)) relance neuve
+grep -q '^ALERTE Rappel restauration' "$work/neuve.out2" || ko "neuve : rappel de restauration absent 30 jours après"
 
 [ "$echec" = 0 ] && printf 'test-alerte : ok\n'
 exit "$echec"

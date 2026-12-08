@@ -11,6 +11,9 @@
 # empreinte ; aucune adresse) dans /var/lib/shhdrop-ssh/connexions pour le bilan du lundi
 # (alerte.sh), 35 jours au plus.
 #
+# E-mail raté : la connexion est notée dans /var/lib/shhdrop-ssh/non-envoye, et alerte.sh
+# l'envoie au passage suivant (A15).
+#
 # Ne bloque jamais la connexion : « optional » dans PAM, et le script rend la main tout de suite
 # (l'envoi part en arrière-plan, détaché, 60 s au plus) ; une erreur ou un e-mail raté n'y change
 # rien.
@@ -93,5 +96,17 @@ Pas toi ? Ne touche à rien et ne redémarre pas (README, « Que faire si une al
 
 À faire :
   \$ sudo $depot/deploy/urgence.sh ssh-inconnue"
-courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte, $heure" >/dev/null 2>&1 || true
+code=0
+courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte, $heure" >/dev/null 2>&1 || code=$?
+# E-mail raté (1) ou réglages incomplets (3) : noté près du registre (heure, compte, empreinte ;
+# aucune adresse) ; alerte.sh l'envoie au passage suivant puis retire la ligne (A15). 1000 lignes
+# au plus (une rafale ne remplit pas le disque).
+if [ "$code" = 1 ] || [ "$code" = 3 ]; then
+	(
+		flock -w 10 9 || exit 0
+		n=$(wc -l <"${registre%/*}/non-envoye" 2>/dev/null || echo 0)
+		[ "$n" -lt 1000 ] || exit 0
+		printf '%s %s %s\n' "$quand" "$compte" "${empreinte%% *}" >>"${registre%/*}/non-envoye"
+	) 9>"${registre%/*}/verrou" 2>/dev/null || true
+fi
 exit 0

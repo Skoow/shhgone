@@ -9,28 +9,38 @@
 #   deploy/pieges.sh poser       tire 3 à 5 pièges au hasard dans une liste fixe (jamais dans le
 #                                dépôt, jamais sur un fichier existant), contenu factice tiré au
 #                                hasard (aucun vrai secret), fichiers 0600 ; anciens pièges retirés ;
-#                                liste dans /etc/shhdrop/pieges (0600) ; drapeau « piege » effacé ;
-#                                puis integrite.sh refaire "pièges posés" et relance du service
+#                                liste dans /etc/shhdrop/pieges (0600) ; drapeau « piege » effacé.
+#                                Avant tout changement : integrite.sh verifier --sans-courriel
+#                                (différence ou contrôle impossible : rien n'est posé, renvoi à
+#                                urgence.sh integrite ; A1). Pendant la pose : drapeau
+#                                <SHH_ALERTE_ETAT>/pieges-pose (alerte.sh ne conclut rien). Après :
+#                                relance du service, règles d'audit (installer-surveillance.sh),
+#                                PUIS integrite.sh refaire --attendu (ses propres changements
+#                                seulement) "pièges posés" (A18)
 #   deploy/pieges.sh liste       état de chaque piège (« piège n°k »), du service et du drapeau
 #   deploy/pieges.sh surveiller  service shhdrop-pieges.service (Restart=always) : inotifywait
 #                                lit la liste par --fromfile (elle n'est pas dans ps) ; à chaque
 #                                ouverture, modification, changement de droits, déplacement ou
-#                                effacement : e-mail URGENT tout de suite (le même piège au plus
-#                                une fois par 10 min), puis drapeau <SHH_ALERTE_ETAT>/piege
-#                                (« <envoi> <n°> <heure> », envoi 0 si l'e-mail n'est pas parti :
-#                                alerte.sh le renvoie), rappelé chaque jour par alerte.sh.
+#                                effacement : e-mail URGENT tout de suite, au plus un par 10 min
+#                                tous pièges confondus (quota SMTP ; I3), puis drapeau
+#                                <SHH_ALERTE_ETAT>/piege (« <envoi> <n°> <heure> », envoi 0 si
+#                                l'e-mail n'est pas parti : alerte.sh le renvoie), rappelé chaque
+#                                jour par alerte.sh. Chaque ouverture, même sans e-mail, est
+#                                comptée dans <SHH_ALERTE_ETAT>/piege-ouvertures (« <nombre>
+#                                <n°,n°…> <dernière> » depuis la pose), dit dans l'e-mail suivant.
 #
 # Jamais dans une sortie, un e-mail, le journal ou l'état : le chemin ou le nom d'un piège
 # (« piège n°k », son rang dans la liste). La liste n'est ni dans le dépôt, ni dans deploy/.env.
 # Ouvertures ignorées seulement pendant le contrôle d'intégrité (AIDE lit aussi les pièges) :
 # drapeau integrite-en-cours d'integrite.sh ET son verrou tenu (un drapeau resté seul après un
-# contrôle tué ne fait rien taire). Toute autre ouverture, même la tienne (grep -r), alerte.
+# contrôle tué ne fait rien taire), et 30 min au plus (M10). Toute autre ouverture, même la
+# tienne (grep -r), alerte.
 # Limites (README) : un intrus root averti peut trouver la liste ou lire le disque sans ouvrir les
 # fichiers ; inotify ne dit pas quel programme a ouvert le piège.
 #
 # Essais (deploy/test-pieges.sh ; variables refusées dans deploy/.env) : SHH_PIEGES_RACINE
 # (préfixe des dossiers des pièges et de la liste), SHH_PIEGES_LISTE, SHH_PIEGES_INOTIFY,
-# SHH_PIEGES_SYSTEMCTL, SHH_PIEGES_INTEGRITE (commandes de remplacement) ; SHH_INTEGRITE_ETAT,
+# SHH_PIEGES_SYSTEMCTL, SHH_PIEGES_INTEGRITE, SHH_PIEGES_SURV (commandes de remplacement) ; SHH_INTEGRITE_ETAT,
 # SHH_ALERTE_ETAT, SHH_ENV_FILE ; SHH_COURRIEL_ENVOI (courriel.sh).
 set -euo pipefail
 export LC_ALL=C
@@ -54,6 +64,7 @@ integ_etat=${SHH_INTEGRITE_ETAT:-/var/lib/shhdrop-integrite}
 systemctl_=${SHH_PIEGES_SYSTEMCTL:-systemctl}
 inotify_=${SHH_PIEGES_INOTIFY:-inotifywait}
 integrite_=${SHH_PIEGES_INTEGRITE:-$here/integrite.sh}
+surv_=${SHH_PIEGES_SURV:-$here/installer-surveillance.sh}
 service=shhdrop-pieges.service
 
 env_file=${SHH_ENV_FILE:-$here/.env}
@@ -126,6 +137,7 @@ contenu() { # <genre> <dossier temporaire>
 anciens=() nouveaux=() tmp="" ecrits=() crees=() fini=0
 poser_fin() {
 	local p
+	rm -f -- "$etat_alerte/pieges-pose" 2>/dev/null || true
 	rm -rf -- "${tmp:-}"
 	[ "$fini" != 1 ] || return 0
 	for p in "${ecrits[@]}"; do rm -f -- "$p"; done
@@ -170,9 +182,41 @@ connu() {
 	done
 	return 1
 }
+# attendu_ecrire : ce que la pose peut changer, comme integrite.sh refaire l'affiche masqué
+# (« <quoi> : <chemin> », pièges de la nouvelle liste en « piège n°k », leurs dossiers en
+# « dossier d'un piège », la liste en « liste des pièges ») ; anciens pièges et dossiers en clair.
+attendu_ecrire() {
+	local i p d q
+	for i in "${!nouveaux[@]}"; do
+		for q in ajouté changé changé-droits; do printf '%s : piège n°%s\n' "$q" "$((i + 1))"; done
+	done
+	for q in ajouté changé changé-droits; do
+		printf '%s : %s\n' "$q" "dossier d'un piège" "$q" "liste des pièges" "$q" /etc/audit/rules.d/shhdrop.rules
+	done
+	printf 'changé : %s\n' "${liste%/*}" /etc/audit/rules.d
+	for p in "${anciens[@]}" "${nouveaux[@]}"; do
+		p=${p#"$racine"} d=${p%/*}
+		for q in retiré changé changé-droits; do printf '%s : %s\n' "$q" "$p" "$q" "$d"; done
+		printf 'changé : %s\n' "${d%/*}" "${d%/*/*}"
+	done
+}
 poser() {
 	local c d n g p base reel depot_reel voulu i code=0 sortie
 	[ -n "$racine" ] || [ "$(id -u)" = 0 ] || die "à lancer en root"
+	# A1 : base d'intégrité jamais refaite en aveugle. Contrôle AVANT tout changement (liste
+	# masquée : piège n°k) ; différence ou contrôle impossible : rien n'est posé.
+	code=0
+	sortie=$("$integrite_" verifier --sans-courriel </dev/null 2>&1) || code=$?
+	if [ "$code" != 0 ] || ! grep -q '^intégrité : rien de changé' <<<"$sortie"; then
+		printf '%s\n' "$sortie" | masquer
+		if [ "$code" = 0 ] && grep -q '^En cause' <<<"$sortie"; then
+			dire "des fichiers ont changé AVANT la pose : rien n'est posé (la nouvelle base les accepterait). Trie-les d'abord : sudo $depot/deploy/urgence.sh integrite"
+		else
+			dire "contrôle d'intégrité impossible (code $code ; un autre contrôle en cours ?) : rien n'est posé. Relance dans quelques minutes, ou sudo $depot/deploy/urgence.sh integrite"
+		fi
+		exit 1
+	fi
+	code=0
 	depot_reel=$(cd "$depot" && pwd -P)
 	if [ -f "$liste" ]; then
 		while IFS= read -r p || [ -n "$p" ]; do
@@ -196,6 +240,11 @@ poser() {
 		nouveaux+=("$p|$g")
 	done < <(printf '%s\n' "${CANDIDATS[@]}" | shuf --random-source=/dev/urandom)
 	[ "${#nouveaux[@]}" -ge 3 ] || die "moins de 3 emplacements possibles (dossiers absents ?) : rien n'est posé"
+	# Pose en cours (A18) : alerte.sh ne conclut rien des pièges (15 min au plus) ; retiré à la fin
+	# (poser_fin), même en cas d'erreur.
+	trap poser_fin EXIT
+	{ mkdir -p "$etat_alerte" && chmod 0700 "$etat_alerte"; } 2>/dev/null || true
+	date +%s >"$etat_alerte/pieges-pose" 2>/dev/null || true
 	# Anciens pièges : surveillance arrêtée d'abord (les retirer alerterait), puis retirés.
 	if [ "${#anciens[@]}" -gt 0 ]; then
 		"$systemctl_" stop "$service" >/dev/null 2>&1 || true
@@ -204,8 +253,7 @@ poser() {
 	fi
 	tmp=$(mktemp -d)
 	# Pose interrompue (erreur, signal) : les pièges déjà écrits et les dossiers créés pour eux
-	# sont retirés (aucun piège hors de la liste).
-	trap poser_fin EXIT
+	# sont retirés (aucun piège hors de la liste) : poser_fin, posé plus haut.
 	for i in "${!nouveaux[@]}"; do
 		p=${nouveaux[$i]%|*} g=${nouveaux[$i]##*|}
 		nouveaux[i]=$p
@@ -239,20 +287,44 @@ poser() {
 		chmod 0600 "$etat_alerte/piege.ancien"
 		rm -f -- "$etat_alerte/piege"
 	fi
-	dire "${#nouveaux[@]} piège(s) posé(s) : piège n°1 à n°${#nouveaux[@]} (liste : $liste, 0600)."
-	# Les pièges sont des différences pour AIDE : nouvelle base, liste affichée, chemins masqués.
-	sortie=$("$integrite_" refaire "pièges posés" </dev/null 2>&1) || code=$?
-	printf '%s\n' "$sortie" | masquer
-	if [ "$code" != 0 ]; then
-		dire "base d'intégrité NON refaite (code $code) : le contrôle de la nuit signalera les pièges. Relance : sudo $depot/deploy/integrite.sh refaire \"pièges posés\""
+	if [ -f "$etat_alerte/piege-ouvertures" ]; then
+		(
+			umask 077
+			cat -- "$etat_alerte/piege-ouvertures" >>"$etat_alerte/piege-ouvertures.ancien"
+		)
+		chmod 0600 "$etat_alerte/piege-ouvertures.ancien"
+		rm -f -- "$etat_alerte/piege-ouvertures"
 	fi
+	dire "${#nouveaux[@]} piège(s) posé(s) : piège n°1 à n°${#nouveaux[@]} (liste : $liste, 0600)."
+	# Surveillance relancée AVANT la nouvelle base (A18 : jamais de pièges sans surveillance ; les
+	# lectures d'AIDE sont ignorées grâce au drapeau integrite-en-cours d'integrite.sh).
 	if "$systemctl_" enable "$service" >/dev/null 2>&1 && "$systemctl_" restart "$service" >/dev/null 2>&1; then
 		dire "surveillance relancée ($service)."
 	else
 		dire "surveillance NON relancée : systemctl restart $service"
 		code=1
 	fi
-	dire "Enregistrement par auditd (quelle commande a ouvert un piège) : seulement après sudo $depot/deploy/installer-surveillance.sh, puis un redémarrage et le déverrouillage du volume (règles d'audit verrouillées jusque-là ; l'alerte des pièges, elle, marche déjà)."
+	# Règles d'audit des pièges (installer-surveillance.sh) écrites avant la nouvelle base : sinon
+	# le contrôle de la nuit signalerait leur fichier (finale I1).
+	local c2=0
+	"$surv_" </dev/null >"$tmp/surv.out" 2>&1 || c2=$?
+	masquer <"$tmp/surv.out" | tail -n 20
+	if [ "$c2" = 0 ]; then
+		dire "Enregistrement par auditd (quelle commande a ouvert un piège) : règles écrites par installer-surveillance.sh ; elles servent après le prochain redémarrage et le déverrouillage du volume (règles d'audit verrouillées jusque-là ; l'alerte des pièges, elle, marche déjà)."
+	else
+		dire "règles d'audit des pièges NON écrites (installer-surveillance.sh, code $c2) : relance sudo $depot/deploy/installer-surveillance.sh, puis un redémarrage et le déverrouillage du volume (l'alerte des pièges, elle, marche déjà)."
+		code=1
+	fi
+	# Nouvelle base, limitée à ce que la pose change (--attendu) : toute autre différence apparue
+	# entre-temps fait tout refuser (integrite.sh). Liste affichée masquée.
+	attendu_ecrire >"$tmp/attendu"
+	local c3=0
+	sortie=$("$integrite_" refaire --attendu "$tmp/attendu" "pièges posés" </dev/null 2>&1) || c3=$?
+	printf '%s\n' "$sortie" | masquer
+	if [ "$c3" != 0 ]; then
+		dire "base d'intégrité NON refaite (code $c3) : le contrôle de la nuit signalera les pièges. Trie d'abord : sudo $depot/deploy/urgence.sh integrite"
+		code=1
+	fi
 	dire "Pour voir où ils sont, dans ta propre fenêtre SSH seulement : sudo cat $liste (n'ouvre pas les pièges : ça déclenche l'alerte)."
 	[ "$code" = 0 ]
 }
@@ -297,6 +369,13 @@ lister() {
 		dire "ALERTE : le piège n°$k a été ouvert le $(date -u -d "@${t:-x}" '+%Y-%m-%d %H:%M UTC' 2>/dev/null || echo "?") : sudo $depot/deploy/urgence.sh integrite"
 		ko=1
 	fi
+	if [ -f "$etat_alerte/piege-ouvertures" ]; then
+		read -r n m _ <"$etat_alerte/piege-ouvertures" || true
+		[[ ${n:-} =~ ^[0-9]+$ ]] || n="?"
+		[[ ${m:-} =~ ^[0-9?,]+$ ]] || m="?"
+		dire "ouvertures depuis la pose : $n (piège(s) n°$m)"
+		ko=1
+	fi
 	[ "$ko" = 0 ]
 }
 
@@ -305,31 +384,48 @@ lister() {
 integrite_en_cours() {
 	local c=0
 	[ -f "$integ_etat/integrite-en-cours" ] && [ -f "$integ_etat/verrou" ] || return 1
+	# Drapeau de plus de 30 min (contrôle bloqué, ou drapeau posé pour faire taire) : plus ignoré.
+	[ -n "$(find "$integ_etat/integrite-en-cours" -maxdepth 0 -mmin -30 2>/dev/null)" ] || return 1
 	flock -n -E 75 "$integ_etat/verrou" true 2>/dev/null || c=$?
 	[ "$c" = 75 ]
 }
+# ecrire_etat <nom> <ligne> : fichier d'état des alertes en 0600, remplacé d'un coup.
+ecrire_etat() {
+	mkdir -p "$etat_alerte"
+	chmod 0700 "$etat_alerte"
+	printf '%s\n' "$2" >"$etat_alerte/$1.neuf"
+	chmod 0600 "$etat_alerte/$1.neuf"
+	mv -f -- "$etat_alerte/$1.neuf" "$etat_alerte/$1"
+}
 alerter() { # <n°>
-	local k=$1 t prec_k="" prec_t="" heure texte code=0 envoi
+	local k=$1 t prec_t="" heure texte code=0 envoi nb=0 nums=""
 	t=$(date +%s)
-	if [ -f "$etat_alerte/piege" ]; then read -r _ prec_k prec_t <"$etat_alerte/piege" || true; fi
-	if [ "$prec_k" = "$k" ] && [[ $prec_t =~ ^[0-9]+$ ]] && [ $((t - prec_t)) -lt 600 ]; then
-		dire "piège n°$k : nouvel évènement (déjà signalé il y a moins de 10 min)"
+	# Toutes les ouvertures depuis la pose (I3) : comptées avant tout (aucune perdue).
+	if [ -f "$etat_alerte/piege-ouvertures" ]; then read -r nb nums _ <"$etat_alerte/piege-ouvertures" || true; fi
+	[[ $nb =~ ^[0-9]{1,9}$ ]] || nb=0
+	[[ $nums =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]] || nums=""
+	nb=$((nb + 1))
+	case ",$nums," in *",$k,"*) ;; *) nums=${nums:+$nums,}$k ;; esac
+	ecrire_etat piege-ouvertures "$nb $nums $t" || dire "piège n°$k : ouverture non notée (disque plein ?)"
+	# Un e-mail au plus par 10 min, tous pièges confondus (une rafale épuiserait le quota d'envoi) :
+	# le drapeau n'est réécrit qu'à chaque essai d'envoi, son heure est celle du dernier essai.
+	# Daté de plus de 5 min dans le futur (horloge corrigée) : périmé (I5).
+	if [ -f "$etat_alerte/piege" ]; then read -r _ _ prec_t <"$etat_alerte/piege" || true; fi
+	if [[ $prec_t =~ ^[0-9]+$ ]] && [ "$prec_t" -le $((t + 300)) ] && [ $((t - prec_t)) -lt 600 ]; then
+		dire "piège n°$k : ouverture notée ($nb en tout depuis la pose ; un e-mail au plus par 10 min, le suivant dira tout)"
 		return 0
 	fi
 	heure=$(date -u -d "@$t" '+%Y-%m-%d %H:%M UTC')
 	dire "piège n°$k ouvert à $heure : e-mail URGENT"
 	texte="Raison : Le piège n°$k a été ouvert à $heure.
 Un faux fichier posé pour attraper un intrus vient d'être ouvert, modifié, déplacé ou effacé (le programme en cause n'est pas connu). Si ce n'est pas toi (un grep -r, par exemple), traite la machine comme compromise : ne redémarre pas, n'efface rien.
+En tout depuis la pose des pièges : $nb ouverture(s), piège(s) n°$nums.
 
 À faire :
   \$ sudo $depot/deploy/urgence.sh integrite"
 	courriel_envoyer URGENT piege "$texte" "Shhgone URGENT : un piège a été ouvert" || code=$?
 	case $code in 0 | 2) envoi=$t ;; *) envoi=0 ;; esac
-	mkdir -p "$etat_alerte"
-	chmod 0700 "$etat_alerte"
-	printf '%s %s %s\n' "$envoi" "$k" "$t" >"$etat_alerte/piege.neuf"
-	chmod 0600 "$etat_alerte/piege.neuf"
-	mv -f -- "$etat_alerte/piege.neuf" "$etat_alerte/piege"
+	ecrire_etat piege "$envoi $k $t"
 }
 surveiller() {
 	local p k n=0

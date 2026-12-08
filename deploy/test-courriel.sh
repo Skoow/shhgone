@@ -20,6 +20,8 @@ export SHH_ALERTE_A=alerte@exemple.test SHH_ALERTE_SMTP_HOST=smtp.exemple.test S
 export SHH_ALERTE_FROM='Shhgone <a@exemple.test>'
 # Le banc pose la phrase lui-même, quand il la veut : jamais celle de l'environnement de l'appelant.
 unset SHH_ALERTE_PHRASE
+# État des alertes (envoi-echec) : dans le banc, jamais /var/lib.
+export SHH_ALERTE_ETAT=$w/alerte
 
 # envoi <nom> <niveau> <clé> <texte> [<objet>] : message brut dans $w/<nom>.brut, lisible dans
 # $w/<nom>.eml, partie HTML dans $w/<nom>.html, partie texte dans $w/<nom>.txt.
@@ -171,7 +173,7 @@ grep -qF '>sudo /x/deploy/urgence.sh disque</code>' "$w/raison_afaire.html" || k
 grep -qF '>sudo /x/deploy/integrite.sh verifier</code>' "$w/raison_afaire.html" || ko "raison_afaire : seconde commande absente"
 grep -qE '>\$ ' "$w/raison_afaire.html" && ko "raison_afaire : « \$ » devant une commande"
 grep -qF 'Il reste peu de place sur le disque système.' "$w/raison_afaire.html" || ko "raison_afaire : explication absente"
-grep -qF 'Une vraie alerte porte ta phrase et ne demande que urgence.sh, deploy.sh ou integrite.sh. Sinon, ne colle rien.' "$w/raison_afaire.html" ||
+grep -qF 'Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien.' "$w/raison_afaire.html" ||
 	ko "raison_afaire : ligne anti-faux absente"
 [ "$(cat "$w/raison_afaire.txt")" = "$modele" ] || ko "raison_afaire : partie texte modifiée"
 titre raison_afaire "Problème urgent"
@@ -278,6 +280,39 @@ rc=0
 rc=0
 SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || rc=$?
 [ "$rc" = 1 ] || ko "code envoi raté : $rc"
+
+# 7. Envoi raté noté (A15) : envoi-echec seulement si le dossier d'état existe ; premier échec
+# gardé ; effacé au premier envoi réussi ; courriel_etat le dit avec la commande d'essai.
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || true
+[ ! -e "$w/alerte" ] || ko "envoi_echec : dossier d'état créé"
+mkdir "$w/alerte"
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT disque y 2>/dev/null || true
+read -r p1 d1 c1 <"$w/alerte/envoi-echec" 2>/dev/null || ko "envoi_echec : non noté"
+[ "${c1:-}" = disque ] || ko "envoi_echec : sujet « ${c1:-} »"
+printf '1000 1000 disque\n' >"$w/alerte/envoi-echec"
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT piege y 2>/dev/null || true
+read -r p1 d1 c1 <"$w/alerte/envoi-echec"
+[ "$p1" = 1000 ] && [ "$d1" != 1000 ] && [ "$c1" = piege ] || ko "envoi_echec : premier échec perdu ($p1 $d1 $c1)"
+rc=0
+courriel_etat "$w/alerte" /depot >"$w/etat.txt" || rc=$?
+[ "$rc" = 1 ] || ko "courriel_etat : code $rc en échec"
+grep -qF "❌ E-mails d'alerte : envoi en échec depuis 1970-01-01 00:16 UTC" "$w/etat.txt" || ko "courriel_etat : $(cat "$w/etat.txt")"
+grep -qxF '     $ sudo /depot/deploy/alerte.sh --essai' "$w/etat.txt" || ko "courriel_etat : commande d'essai absente"
+SHH_COURRIEL_ENVOI='cat >/dev/null' courriel_envoyer URGENT x y || ko "envoi_echec : envoi simulé raté"
+[ ! -e "$w/alerte/envoi-echec" ] || ko "envoi_echec : gardé après un envoi réussi"
+rc=0
+[ -z "$(courriel_etat "$w/alerte" /depot)" ] || ko "courriel_etat : texte sans échec"
+# Disque plein : le code d'envoi reste celui de l'envoi.
+rm -rf "$w/alerte" && mkdir "$w/alerte" && ln -s /dev/full "$w/alerte/envoi-echec.neuf"
+rc=0
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' courriel_envoyer URGENT x y 2>/dev/null || rc=$?
+[ "$rc" = 1 ] || ko "envoi_echec : disque plein, code $rc"
+rm -rf "$w/alerte"
+# deploy/etat.sh (banc : test-outils.sh, lot de l'installation) dit l'état des envois par
+# courriel_etat, et l'absence de destinataire ; tutoiement.
+grep -q 'courriel_etat ' "$here/etat.sh" || ko "etat.sh : envoi en échec non affiché (courriel_etat)"
+grep -q 'SHH_ALERTE_A absente' "$here/etat.sh" || ko "etat.sh : destinataire absent non dit"
+grep -qE 'votre|vous' "$here/etat.sh" && ko "etat.sh : vouvoiement"
 
 # Aucun e-mail produit ici ne répète une ligne (sauf celui fait exprès).
 for f in "$w"/*.html; do

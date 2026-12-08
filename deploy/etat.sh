@@ -2,7 +2,8 @@
 # Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
 # quotidien ») : version installée, préproduction ou production, conteneurs, certificat HTTPS,
 # disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
-# mises à jour du système. Ne change rien. Sans secret : peut être lancé sans terminal.
+# mises à jour du système, alertes par e-mail (envoi en échec : en rouge, avec la commande
+# d'essai). Ne change rien. Sans secret : peut être lancé sans terminal.
 #
 #   sudo deploy/etat.sh
 set -uo pipefail
@@ -110,7 +111,7 @@ if [ "$volume" = 1 ] && [ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c
 	volume_secrets=1
 fi
 liste_secrets "$volume_secrets"
-echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans votre propre fenêtre SSH"
+echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans ta propre fenêtre SSH"
 
 titre "Fonctions"
 if [ "$paiement" = 1 ]; then
@@ -157,4 +158,21 @@ if [ -e /var/run/reboot-required ]; then
 	echo "  REDÉMARRAGE DEMANDÉ par une mise à jour : à faire à un moment calme ; ensuite, volume à rouvrir (README §5)"
 else
 	echo "  aucun redémarrage demandé"
+fi
+
+titre "Alertes par e-mail"
+# shellcheck source=deploy/courriel.sh
+. ./courriel.sh
+if [ -z "${SHH_ALERTE_A:-}" ]; then
+	echo "  AUCUNE alerte envoyée : SHH_ALERTE_A absente de deploy/.env (README §4)"
+else
+	# envoi-echec (courriel.sh) : envoi raté depuis… ; en rouge dans un terminal.
+	if txt=$(courriel_etat "${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}" "$(cd .. && pwd)"); then
+		echo "  destinataire : posé ; aucun envoi en échec noté"
+	elif [ -t 1 ]; then
+		printf '\033[1;31m  %s\033[0m\n' "${txt//$'\n'/$'\n'  }"
+	else
+		printf '  %s\n' "${txt//$'\n'/$'\n'  }"
+	fi
+	[ -r /etc/shhdrop/alerte_smtp_mdp ] || echo "  mot de passe d'envoi absent (/etc/shhdrop/alerte_smtp_mdp) : AUCUNE alerte ne part"
 fi
