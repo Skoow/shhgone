@@ -54,7 +54,7 @@
 
 ---
 
-### Tâche 1 : modèle d'e-mail (raison, À faire, phrase)
+### Task 1 : modèle d'e-mail (raison, À faire, phrase)
 
 **Fichiers :**
 - Modifier : `deploy/courriel.sh` (`_courriel_html` à partir de la ligne 250 ; `_courriel_construire`, partie texte)
@@ -99,7 +99,7 @@
   - Attendu : `test-courriel : ok`, ShellCheck sans sortie.
 - [ ] **Étape 5 : committer.** `git commit -S -m "courriel : encadrés raison et À faire, phrase de reconnaissance"`
 
-### Tâche 2 : `alerte.sh` (objets clairs, commandes, seuils, bilan)
+### Task 2 : `alerte.sh` (objets clairs, commandes, seuils, bilan)
 
 **Fichiers :**
 - Modifier : `deploy/alerte.sh` (fonction `envoyer`, lignes 130 à 170 ; appels `envoyer` ; disque, lignes 232 à 256 ; construction du bilan)
@@ -140,7 +140,7 @@
   - Attendu : tous les bancs `ok`, code 0.
 - [ ] **Étape 5 : committer.** `git commit -S -m "alerte : objets clairs, commande urgence.sh, bilan « À traiter en premier »"`
 
-### Tâche 3 : `deploy/urgence.sh`
+### Task 3 : `deploy/urgence.sh`
 
 **Fichiers :**
 - Créer : `deploy/urgence.sh`
@@ -230,7 +230,7 @@
   - Lancer `make lint-deploy` : tout doit être vert.
   - `git commit -S -m "urgence.sh : une commande par cas, mise à l'abri et traces d'incident"`
 
-### Tâche 4 : pièges
+### Task 4 : pièges
 
 **Fichiers :**
 - Créer : `deploy/pieges.sh` (`poser`, `liste`, `surveiller`), `deploy/test-pieges.sh`
@@ -275,7 +275,93 @@
   - Attendu : tout vert.
 - [ ] **Étape 5 : committer.** `git commit -S -m "pièges : faux fichiers surveillés, alerte immédiate"`
 
-### Tâche 5 : registre et README
+### Task 5 : enquête (`urgence.sh enquete`) et `auditd` en mémoire
+
+Conception §8 bis : à lire en entier.
+
+**Fichiers :**
+- Modifier : `deploy/urgence.sh`, nouveau cas `enquete`, appelé aussi par `integrite` en (a) et en (c) après la prise des traces.
+- Créer : `deploy/audit.rules`, les règles d'`auditd`.
+- Modifier : `deploy/installer-surveillance.sh`, pour poser :
+  - le paquet `auditd` ;
+  - `/etc/audit/auditd.conf`, avec `log_file` dans un tmpfs `/run/shhdrop-audit` (64 Mo, `max_log_file_action = ROTATE`, 4 fichiers de 8 Mo) ;
+  - le montage tmpfs, par une unité systemd `run-shhdrop\x2daudit.mount` ou `RuntimeDirectory` ;
+  - les règles.
+- Modifier : `deploy/alerte.sh`, nouvelle clé URGENT `audit-muet` (`auditd` inactif, ou règles non verrouillées), cas `integrite`.
+- Modifier : `deploy/integrite.sh`. Les règles d'audit et `auditd.conf` font partie de la base. Le journal en tmpfs (`/run`) en est exclu, ce qui est déjà vrai pour `/run`.
+- Test : `deploy/test-urgence.sh`, `deploy/test-alerte.sh`, nouveau `deploy/test-audit.sh`.
+
+**Interfaces :**
+- Consomme : traces et `masquer_ip` de la tâche 3, liste des pièges de la tâche 4 (`SHH_PIEGES_LISTE`).
+- Produit :
+  - `<traces>/enquete.txt`, avec quatre sections dans cet ordre :
+    1. `CHRONOLOGIE` ;
+    2. `PORTE D'ENTRÉE PROBABLE` ;
+    3. `CE QUE L'INTRUS A VU, PRIS, MODIFIÉ OU LANCÉ` ;
+    4. `COMMENT CORRIGER`.
+  - `<traces>/fichiers/`, les copies, et `<traces>/empreintes.txt`.
+- Règles `audit.rules`, exactes :
+  - `-D`, puis `-b 8192` et `-f 1` ;
+  - exclusion des messages de connexion qui portent l'IP : `-a never,exclude -F msgtype=USER_LOGIN`, de même pour `USER_AUTH`, `USER_ACCT`, `CRED_ACQ`, `CRED_DISP`, `CRED_REFR`, `USER_START`, `USER_END`, `USER_ERR` et `LOGIN` ;
+  - `-a always,exit -F arch=b64 -S execve -F key=commande` et son équivalent `b32` ;
+  - exclusion du bruit des contrôles de santé : `-a never,exit -F arch=b64 -S execve -F exe=/usr/bin/docker` placé avant, et de même pour `containerd-shim` ;
+  - `-w <fichier> -p rwa -k sensible` pour `deploy/.env`, le dossier des secrets, `/etc/shadow`, `/etc/sudoers`, `/etc/sudoers.d`, `/etc/ssh`, `/root/.ssh` et chaque `authorized_keys`.
+
+    Les pièges sont ajoutés **à l'installation** depuis la liste, pas depuis le dépôt. Les règles posées sur la machine (`/etc/audit/rules.d/shhdrop.rules`) restent en 0600.
+  - `-e 2`, en dernier.
+
+- [ ] **Étape 1 : écrire les essais qui échouent.**
+  - `test-audit.sh` :
+    - `regles` : `audit.rules` finit par `-e 2` ;
+    - chaque type de message de la liste est exclu ;
+    - aucun chemin de piège n'est dans le dépôt ;
+    - `installer-surveillance.sh`, à blanc (commandes simulées), écrit `log_file = /run/shhdrop-audit/audit.log` et aucun chemin sous `/var/log/audit`.
+  - `test-alerte.sh`, `audit_muet` : `auditctl -s` simulé renvoie `enabled 1` (donc pas 2), ce qui déclenche l'URGENT `audit-muet`.
+  - `test-urgence.sh` :
+    - `enquete_chronologie` : dans une racine simulée, trois fichiers aux dates connues, un journal d'audit simulé avec une commande `curl http://203.0.113.9/x` et une connexion SSH du registre. `enquete.txt` les liste dans l'ordre des heures, et l'IP y est gardée (fichier de traces) ;
+    - `enquete_persistance` : une `authorized_keys` ajoutée et une unité systemd nouvelle apparaissent sous la section 3 ;
+    - `enquete_porte` : une connexion SSH avec une clé absente de la liste de clés connues, dans la fenêtre, donne « clé SSH » comme porte probable, avec l'élément à l'appui ; sans aucun élément, « inconnue » ;
+    - `enquete_copies` : un exécutable nouveau dans `/tmp` simulé est copié sous `fichiers/` et son SHA-256 est dans `empreintes.txt` ;
+    - `enquete_lecture_seule` : aucun fichier hors du dossier des traces n'est modifié (comparaison de `find -newer` avant et après).
+- [ ] **Étape 2 : vérifier l'échec.**
+  - Lancer : `deploy/test-audit.sh; deploy/test-urgence.sh`
+  - Attendu : des lignes `ÉCHEC`.
+- [ ] **Étape 3 : implémenter.**
+  - Toutes les commandes système passent par les variables d'essai, comme à la tâche 3 : `find`, `stat`, `ausearch`, `getent`, `systemctl`, `docker`, `ss`, `ps`.
+  - Fenêtre par défaut : depuis le dernier contrôle d'intégrité « ok » (`integrite-etat`), sinon 7 jours. L'option `--depuis AAAA-MM-JJ` permet de la changer.
+  - Le volume des données est exclu de la chronologie.
+  - **Règles verrouillées (`-e 2`)** : une fois chargées, elles ne changent plus sans redémarrage.
+    - `installer-surveillance.sh`, lancé à chaque `deploy.sh`, compare les règles chargées (`auditctl -l`) aux règles voulues.
+    - Identiques : il ne fait rien.
+    - Différentes et verrouillées : il écrit `/etc/audit/rules.d/shhdrop.rules`, puis affiche « nouvelles règles d'audit au prochain redémarrage ». Ce n'est pas un échec. Le bilan le dit.
+    - Pas encore verrouillées : il les charge (`augenrules --load`).
+    - Essai `regles_verrouillees` dans `test-audit.sh`.
+- [ ] **Étape 4 : vérifier la réussite.**
+  - Lancer : `make lint-deploy`
+  - Attendu : tout vert.
+- [ ] **Étape 5 : committer.** `git commit -S -m "urgence.sh enquete et auditd en mémoire : chemin de l'attaque"`
+
+### Task 6 : vérification du code servi toujours active
+
+Décision du propriétaire, 8 décembre : la sonde reste éteinte, mais la vérification du code servi doit tourner.
+
+**Fichiers :**
+- Modifier : `.github/workflows/verifier-site.yml`
+  - Retirer la condition `if: ${{ vars.SHH_SONDE_HOTE != '' }}`.
+  - Hôte : `${{ vars.SHH_SITE_HOTE || 'shhgone.com' }}`.
+  - Mettre à jour le commentaire d'en-tête.
+- `sonde.yml` est inchangé.
+- Modifier : `deploy/README.md`, au passage qui dit que les deux dépendent de `SHH_SONDE_HOTE`.
+
+- [ ] **Étape 1 : modifier.**
+  - Lancer : `grep -n "SHH_SONDE_HOTE" .github/workflows/verifier-site.yml`
+  - Attendu : aucune ligne.
+- [ ] **Étape 2 : vérifier la syntaxe.**
+  - Lancer : `python3 -c "import yaml,sys;yaml.safe_load(open('.github/workflows/verifier-site.yml'))"`
+  - Attendu : aucune sortie.
+- [ ] **Étape 3 : committer.** `git commit -S -m "verifier-site : toujours actif (code servi vérifié toutes les heures)"`
+
+### Task 7 : registre et README
 
 Les textes publics du site restent inchangés, par décision du propriétaire (conception §10 bis).
 
@@ -284,6 +370,8 @@ Les textes publics du site restent inchangés, par décision du propriétaire (c
 - Modifier : `deploy/README.md` :
   - nouvelle section « Commande d'urgence » : cas, règle anti-faux, phrase, pièges et leurs limites, traces d'incident et leur effacement ;
   - « Que faire si une alerte d'intégrité arrive » et §6 renvoient à `urgence.sh integrite` ;
+  - nouvelle section sur l'enquête (`urgence.sh enquete`) et sur `auditd` en mémoire : ce qui est enregistré, les limites, le redémarrage nécessaire pour changer les règles ;
+  - la vérification du code servi est toujours active (tâche 6) ; rappel OxaPay : aucune clé de retrait sur le serveur, double authentification, liste blanche des adresses de retrait ;
   - seuils du disque corrigés.
 
 - [ ] **Étape 1 : écrire le README et la ligne du registre.**
