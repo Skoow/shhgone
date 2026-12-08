@@ -1561,7 +1561,8 @@ cas_phrase() {
 	if [ -n "$d_avant" ] && [ "$d_avant" = "$d_apres" ]; then q=changé; else q=changé-droits; fi
 	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- $q : $env_reel"
 	if ! confirmer "Refaire la base d'intégrité avec cette seule différence ?"; then
-		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard : sudo $depot/deploy/integrite.sh refaire \"phrase de reconnaissance\""
+		# Jamais de refaire en aveugle conseillé (A1) : avec la seule ligne affichée (--attendu).
+		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard (README §4, « Intégrité du serveur ») : écris dans un fichier la seule ligne « $q : $env_reel », puis sudo $depot/deploy/integrite.sh refaire --attendu <fichier> \"phrase de reconnaissance\""
 		return 0
 	fi
 	f=$(mktemp)

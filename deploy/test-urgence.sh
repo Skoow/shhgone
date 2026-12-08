@@ -606,6 +606,7 @@ lancer 'oui\nlune verte 9\nlune verte 9\noui\n' phrase
 modes_defaut
 lancer 'oui\nlune verte 9\nlune verte 9\nnon\n' phrase
 ! appele refaire || ko "phrase_non : refaire sans le second oui"
+dit "refaire --attendu" || ko "phrase_non : suite sans --attendu (refaire en aveugle conseillé)"
 cp "$work/env.sauve" "$dep/deploy/.env"
 rm -rf "$donnees/urgence" "$work/etat"
 
