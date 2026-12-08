@@ -110,8 +110,10 @@ func lireSecretTurn(chemin string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("SHH_TURN_SECRET_FILE illisible : %s", chemin)
 	}
-	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("SHH_TURN_SECRET_FILE doit être un fichier ordinaire en 0400 ou 0600 : %s", chemin)
+	// Lecture pour le groupe permise (0440, posé par deploy.sh : le relais, compte 65533, le
+	// lit par le groupe 65532) ; écriture du groupe et tout droit des autres refusés.
+	if !fi.Mode().IsRegular() || fi.Mode().Perm()&0o037 != 0 {
+		return "", fmt.Errorf("SHH_TURN_SECRET_FILE doit être un fichier ordinaire en 0400, 0440, 0600 ou 0640 : %s", chemin)
 	}
 	b, err := os.ReadFile(chemin)
 	if err != nil {

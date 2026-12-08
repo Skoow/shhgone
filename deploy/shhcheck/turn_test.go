@@ -37,7 +37,8 @@ func identifiantsAvec(secret string, exp time.Time, alea string) (string, string
 func ecrireSecret(t *testing.T, contenu string, mode os.FileMode) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "turn.secret")
-	if err := os.WriteFile(p, []byte(contenu), mode); err != nil {
+	// Chmod après l'écriture : le mode exact, sans l'umask du processus.
+	if err := os.WriteFile(p, []byte(contenu), mode); err != nil || os.Chmod(p, mode) != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -57,7 +58,7 @@ func TestPublique(t *testing.T) {
 }
 
 func TestLireConfTurn(t *testing.T) {
-	bon := ecrireSecret(t, secretTest+"\n", 0o400)
+	bon := ecrireSecret(t, secretTest+"\n", 0o440) // comme deploy.sh (relais du groupe 65532)
 	defaut := func() (netip.Addr, error) { return netip.MustParseAddr("203.0.113.9"), nil }
 	prive := func() (netip.Addr, error) { return netip.MustParseAddr("10.0.0.5"), nil }
 	poser := func(kv map[string]string) {
@@ -78,14 +79,15 @@ func TestLireConfTurn(t *testing.T) {
 		defaut func() (netip.Addr, error)
 		err    string
 	}{
-		"adresse privée détectée": {map[string]string{"SHH_TURN_SECRET_FILE": bon}, prive, "pas une adresse publique"},
-		"IPv6":                    {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_IP": "2001:db8::1"}, defaut, "IPv4"},
-		"secret absent":           {map[string]string{}, defaut, "illisible"},
-		"secret lisible par tous": {map[string]string{"SHH_TURN_SECRET_FILE": ecrireSecret(t, secretTest, 0o644)}, defaut, "0400"},
-		"secret court":            {map[string]string{"SHH_TURN_SECRET_FILE": ecrireSecret(t, "court", 0o600)}, defaut, "32 à 128"},
-		"plage trop petite":       {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "50000-50003"}, defaut, "SHH_TURN_PORTS"},
-		"plage avec l'écoute":     {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "3000-4000"}, defaut, "SHH_TURN_PORTS"},
-		"débit absurde":           {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_KBPS": "5"}, defaut, "SHH_TURN_KBPS"},
+		"adresse privée détectée":         {map[string]string{"SHH_TURN_SECRET_FILE": bon}, prive, "pas une adresse publique"},
+		"IPv6":                            {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_IP": "2001:db8::1"}, defaut, "IPv4"},
+		"secret absent":                   {map[string]string{}, defaut, "illisible"},
+		"secret lisible par tous":         {map[string]string{"SHH_TURN_SECRET_FILE": ecrireSecret(t, secretTest, 0o644)}, defaut, "0400"},
+		"secret modifiable par le groupe": {map[string]string{"SHH_TURN_SECRET_FILE": ecrireSecret(t, secretTest, 0o460)}, defaut, "0400"},
+		"secret court":                    {map[string]string{"SHH_TURN_SECRET_FILE": ecrireSecret(t, "court", 0o600)}, defaut, "32 à 128"},
+		"plage trop petite":               {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "50000-50003"}, defaut, "SHH_TURN_PORTS"},
+		"plage avec l'écoute":             {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "3000-4000"}, defaut, "SHH_TURN_PORTS"},
+		"débit absurde":                   {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_KBPS": "5"}, defaut, "SHH_TURN_KBPS"},
 	} {
 		poser(cas.env)
 		_, err := lireConfTurn(cas.defaut)

@@ -49,7 +49,8 @@ func TestLireSecretTurn(t *testing.T) {
 	dir := t.TempDir()
 	ecrire := func(nom, contenu string, mode os.FileMode) string {
 		p := filepath.Join(dir, nom)
-		if err := os.WriteFile(p, []byte(contenu), mode); err != nil {
+		// Chmod après l'écriture : le mode exact, sans l'umask du processus.
+		if err := os.WriteFile(p, []byte(contenu), mode); err != nil || os.Chmod(p, mode) != nil {
 			t.Fatal(err)
 		}
 		return p
@@ -58,12 +59,19 @@ func TestLireSecretTurn(t *testing.T) {
 	if b, err := LireSecretTurn(ecrire("ok", bon+"\n", 0o600)); err != nil || string(b) != bon {
 		t.Fatalf("secret valable : %q %v", b, err)
 	}
+	// 0440 : ce que deploy.sh pose (serveur 65532 et relais 65533 du groupe 65532). Refusé
+	// jusqu'au 8 décembre 2026 : serveur arrêté au premier déploiement avec les appels.
+	if b, err := LireSecretTurn(ecrire("groupe", bon+"\n", 0o440)); err != nil || string(b) != bon {
+		t.Fatalf("secret en 0440 (deploy.sh) : %q %v", b, err)
+	}
 	for nom, p := range map[string]string{
-		"lisible par tous": ecrire("ouvert", bon, 0o644),
-		"trop court":       ecrire("court", "abc", 0o600),
-		"trop long":        ecrire("long", strings.Repeat("a", 129), 0o600),
-		"espace":           ecrire("espace", strings.Repeat("a ", 16), 0o600),
-		"absent":           filepath.Join(dir, "absent"),
+		"lisible par tous":         ecrire("ouvert", bon, 0o644),
+		"modifiable par le groupe": ecrire("groupe-w", bon, 0o460),
+		"lisible par les autres":   ecrire("autres", bon, 0o404),
+		"trop court":               ecrire("court", "abc", 0o600),
+		"trop long":                ecrire("long", strings.Repeat("a", 129), 0o600),
+		"espace":                   ecrire("espace", strings.Repeat("a ", 16), 0o600),
+		"absent":                   filepath.Join(dir, "absent"),
 	} {
 		_, err := LireSecretTurn(p)
 		if err == nil {
