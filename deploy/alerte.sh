@@ -31,6 +31,8 @@
 #                    l'e-mail tout de suite) : rappel une fois par jour tant que le drapeau est là
 #     pieges-muets   pièges posés (/etc/shhdrop/pieges) mais leur surveillance ne tourne pas
 #                    (shhdrop-pieges.service), ou liste vide
+#     audit-muet     enregistrement des commandes posé, mais auditd arrêté ou règles non
+#                    verrouillées (auditctl -s)
 #   et, une fois par jour :
 #     certificat-inconnu  un certificat émis pour le nom ou pour www.<nom> ces 3 derniers jours
 #                    n'est pas l'un de ceux que sert le site (journaux publics Certificate
@@ -91,7 +93,9 @@
 # SHH_ALERTE_INTEGRITE, SHH_ALERTE_SSH, SHH_ALERTE_GITHUB (commande, chemin de l'API en $1),
 # SHH_ALERTE_GITHUB_JETON, SHH_ALERTE_DIG (commande, arguments de dig), SHH_ALERTE_TEMPS,
 # SHH_ALERTE_CERT_EMETTEUR ; SHH_PIEGES_LISTE (liste des pièges), SHH_ALERTE_PIEGES (sortie de
-# « systemctl is-active shhdrop-pieges.service ») ; SHH_COURRIEL_ENVOI (courriel.sh) ; tableau de bord (D42-71) :
+# « systemctl is-active shhdrop-pieges.service ») ; SHH_ALERTE_AUDIT (sortie de « auditctl -s »),
+# SHH_ALERTE_AUDIT_REGLES, SHH_ALERTE_AUDIT_ATTENTE (fichiers), SHH_URGENCE_RACINE (traces sur le
+# disque système, défaut /root/urgence) ; SHH_COURRIEL_ENVOI (courriel.sh) ; tableau de bord (D42-71) :
 # SHH_ENTRETIEN_DIR (entretien.sh), SHH_ALERTE_RELEASE_COMMIT (fichier du commit en service),
 # SHH_OSV_COMMANDE (dependances.sh).
 #
@@ -175,6 +179,7 @@ cas_de() {
 	restauration) echo restauration ;;
 	ssh) echo ssh-inconnue ;;
 	couper-volontaire) echo remettre ;;
+	traces) echo traces ;;
 	esac
 }
 
@@ -635,6 +640,32 @@ if [ -e "$pieges_liste" ]; then
 	fi
 fi
 
+# --- Enregistrement des commandes (auditd en mémoire ; conception 2026-12-08 §8 bis) ------------
+# Posé (règles de installer-surveillance.sh présentes) : auditd doit tourner (pid non nul) et ses
+# règles être verrouillées (« enabled 2 ») ; sinon URGENT, rappel chaque jour. Revenu : l'état est
+# effacé sans e-mail. Nouvelles règles écrites mais verrouillées (installer-surveillance.sh, même
+# démarrage) : dit dans le bilan (« au prochain redémarrage »).
+audit_regles=${SHH_ALERTE_AUDIT_REGLES:-/etc/audit/rules.d/shhdrop.rules}
+audit_etat=absent
+if [ -e "$audit_regles" ]; then
+	audit_s=$(lire SHH_ALERTE_AUDIT auditctl -s)
+	audit_en=$(awk '$1 == "enabled" {print $2; exit}' <<<"$audit_s")
+	audit_pid=$(awk '$1 == "pid" {print $2; exit}' <<<"$audit_s")
+	if [ "$audit_en" = 2 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then
+		audit_etat=ok
+		rm -f -- "$etat/audit-muet"
+	else
+		audit_etat=muet
+		if [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then audit_raison="Les règles d'audit ne sont pas verrouillées."; else audit_raison="L'enregistrement des commandes (auditd) ne tourne plus."; fi
+		envoyer audit-muet $HEURE "$audit_raison" "Shhgone URGENT : enregistrement des commandes arrêté" \
+			"Les commandes lancées sur la machine et les ouvertures des fichiers sensibles ne sont plus enregistrées (ou un intrus root pourrait changer les règles) : quelqu'un a pu couper l'enregistrement. Sans redémarrage de ta part, traite la machine comme compromise : ne redémarre pas, n'efface rien."
+	fi
+fi
+audit_attente=0
+if [ -n "$boot" ] && [ "$(head -c 100 "${SHH_ALERTE_AUDIT_ATTENTE:-/var/lib/shhdrop-audit/en-attente}" 2>/dev/null | tr -d '\n')" = "$boot" ]; then
+	audit_attente=1
+fi
+
 # --- Bilan du lundi (un seul e-mail, résumé ; preuve que l'alerte fonctionne) -------------------
 # Chaque lundi (heure UTC), même sans problème, en sections, une ligne par point, avec un verdict :
 # ✅ bon, ⚠️ à voir, ❌ à traiter. Pas d'e-mail le lundi = l'alerte, ou la machine, ne marche plus
@@ -746,6 +777,25 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		"") v av "Image${version:+ (web-v$version)} : pas encore vérifiée" integrite ;;
 		*) v ko "Image${version:+ (web-v$version)} : $integ_image" integrite ;;
 		esac
+		# Enregistrement des commandes (muet : dans « Autres alertes », une seule fois).
+		case $audit_etat in
+		ok) v ok "Enregistrement des commandes (auditd, en mémoire) : actif, règles verrouillées" ;;
+		absent) v av "Enregistrement des commandes (auditd) : non posé (deploy.sh le pose)" ;;
+		esac
+		if [ "$audit_attente" = 1 ]; then
+			v av "Enregistrement des commandes : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées)"
+		fi
+		# TRACES d'incident encore sur le serveur (urgence.sh, D42-107) : volume chiffré et disque
+		# système ; à copier hors du serveur puis effacer, détruites 6 mois au plus après l'incident.
+		for td in "$root"/urgence/* "${SHH_URGENCE_RACINE:-/root/urgence}"/traces-*; do
+			[ -d "$td" ] && [ ! -L "$td" ] || continue
+			tn=${td##*/}
+			[[ ${tn#traces-} =~ ^([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]{6}$ ]] || continue
+			tt=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}" +%s 2>/dev/null) || continue
+			tj=$(((now - tt) / JOUR))
+			tx="TRACES d'incident sur le serveur : $td (prises le ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}, il y a $tj jour(s)) : copie-les hors du serveur, puis sudo $depot/deploy/urgence.sh traces effacer ; détruis ta copie à la fin de l'enquête, 6 mois au plus"
+			if [ "$tj" -ge 183 ]; then v ko "$tx (DÉPASSÉ)" traces; else v av "$tx" traces; fi
+		done
 		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de ta dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
 		# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh ; plus d'e-mail à
 		# chacune depuis le 8 décembre 2026) : date, nouvelle base, raison.

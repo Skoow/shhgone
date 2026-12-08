@@ -39,8 +39,20 @@
 # SHH_URGENCE_SYSTEME (préfixe des fichiers du système lus), SHH_ENV_FILE, et SHH_URGENCE_<CMD>
 # (commande de remplacement, arguments en "$@") pour ID, DOCKER, SYSTEMCTL, SS, LAST, WHO,
 # JOURNALCTL, DF, DU, PS, DPKG, APT, SMARTCTL, TIMEDATECTL, UPTIME, DIG, CURL, CERT, LSBLK,
-# SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV et les scripts INTEGRITE, DEPLOY, SECRET, DEVERROUILLER, PIEGES.
-# Refusées dans deploy/.env (lire-env.sh).
+# SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV, FIND, FILE et les scripts INTEGRITE, DEPLOY, SECRET,
+# DEVERROUILLER, PIEGES ; SHH_PIEGES_LISTE (liste des pièges). Refusées dans deploy/.env (lire-env.sh).
+#
+# Pièges (deploy/pieges.sh) : leur chemin (et celui de leur liste) n'est jamais affiché ni écrit,
+# traces comprises : « piège n°k » (rang dans la liste), « dossier d'un piège », « liste des pièges ».
+#
+# Enquête (« urgence.sh enquete [--depuis AAAA-MM-JJ] », conception §8 bis ; lancée aussi par le
+# cas integrite en (a) et (c), juste après les traces) : lit seulement, puis écrit dans le dossier
+# des traces (IP comprises) : enquete.txt (CHRONOLOGIE, PORTE D'ENTRÉE PROBABLE, CE QUE L'INTRUS A
+# VU, PRIS, MODIFIÉ OU LANCÉ, COMMENT CORRIGER), fichiers/ (outils déposés, exécutables effacés
+# encore en marche ; jamais un piège ni un fichier qui contient un secret), empreintes.txt,
+# audit/ (journal d'auditd en mémoire), journal.txt (journald en mémoire). Fenêtre : depuis le
+# dernier contrôle d'intégrité propre (dernier-ok d'integrite.sh), sinon 7 jours ; volume des
+# données exclu. Une aide, pas une preuve : chaque conclusion dit sur quoi elle repose.
 set -euo pipefail
 export LC_ALL=C
 umask 077
@@ -71,6 +83,10 @@ case $cas in
 remettre) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --force ]; } || usage ;;
 traces) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = effacer ]; } || usage ;;
 pieges) [ $# -eq 0 ] || { [ $# -eq 1 ] && { [ "$1" = poser ] || [ "$1" = liste ]; }; } || usage ;;
+enquete)
+	[ $# -eq 0 ] || { [ $# -eq 2 ] && [ "$1" = --depuis ] && [[ $2 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] &&
+		[ "$(date -u -d "$2" +%F 2>/dev/null)" = "$2" ]; } || usage
+	;;
 *) [ $# -eq 0 ] || usage ;;
 esac
 
@@ -205,7 +221,38 @@ masquer_ip() {
 }
 # nettoyer <texte> : secrets retirés, puis IP masquées, caractères de contrôle ôtés (un nom de
 # fichier choisi par un intrus ne pilote pas le terminal de root).
-nettoyer() { sans_secret "$1" | tr -d '\000-\010\013-\037\177' | masquer_ip; }
+nettoyer() { sans_secret "$1" | tr -d '\000-\010\013-\037\177' | masquer_ip | masquer_pieges; }
+# masquer_pieges : filtre ; chaque piège de la liste → « piège n°k » (rang = numéro de ligne, comme
+# pieges.sh et integrite.sh), un dossier créé pour un piège → « dossier d'un piège », la liste →
+# « liste des pièges » ; aussi sous leur forme hexadécimale (arguments et noms dans le journal
+# d'auditd) → « piege-k ». Script sed préparé une fois (preparer_pieges).
+sed_pieges=""
+pieges_chemins=()
+preparer_pieges() {
+	local liste_p=${SHH_PIEGES_LISTE:-$sys/etc/shhdrop/pieges} p d k=0 n x l e h hx lignes=()
+	hexa() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F; }
+	if [ -f "$liste_p" ]; then
+		while IFS= read -r p || [ -n "$p" ]; do
+			k=$((k + 1))
+			[ -n "$p" ] || continue
+			pieges_chemins+=("$p")
+			lignes+=("$p|piège n°$k|piege-$k")
+			d=${p%/*}
+			case $d in "" | /root | /root/.ssh | /etc | /opt | /var/backups) ;; *) lignes+=("$d|dossier d'un piège|dossier-piege") ;; esac
+		done <"$liste_p"
+	fi
+	lignes+=("/etc/shhdrop/pieges|liste des pièges|liste-pieges")
+	[ "$liste_p" = /etc/shhdrop/pieges ] || lignes+=("$liste_p|liste des pièges|liste-pieges")
+	sed_pieges=$(
+		for l in "${lignes[@]}"; do printf '%s\t%s\n' "${#l}" "$l"; done | sort -t$'\t' -k1,1rn | cut -f2- |
+			while IFS='|' read -r p n x; do
+				e=$(printf '%s' "$p" | sed 's/[].[*^$\\|]/\\&/g')
+				h=$(hexa "$p") hx=$(hexa "$x")
+				printf 's|%s|%s|g\ns|%s|%s|g\n' "$e" "$n" "$h" "$hx"
+			done
+	)
+}
+masquer_pieges() { if [ -n "$sed_pieges" ]; then sed -e "$sed_pieges"; else cat; fi; }
 rapport=""
 dire() { # <ligne>… : chaque argument sur sa ligne
 	local t IFS=$'\n'
@@ -236,9 +283,11 @@ remplacer_fichier() {
 	tmp_a_effacer=""
 	return 1
 }
+dossier_a_effacer=""
 ecrire_rapport() {
 	local c=$? f d
 	if [ -n "$tmp_a_effacer" ]; then rm -f -- "$tmp_a_effacer"; fi
+	if [ -n "$dossier_a_effacer" ]; then rm -rf -- "$dossier_a_effacer"; fi
 	[ "$c" = 0 ] || resultat "$c"
 	if mkdir -p "$rapports" 2>/dev/null && chmod 0700 "$rapports"; then
 		f=$rapports/$quand-$cas.txt
@@ -287,6 +336,7 @@ script() {
 }
 
 charger_secrets
+preparer_pieges
 trap 'ecrire_rapport "$@"' EXIT
 dire "Commande d'urgence : $cas ($(date '+%Y-%m-%d %H:%M:%S %Z'))"
 if [ "$lecture_seule" = 1 ]; then
@@ -414,19 +464,20 @@ trace() {
 	shift
 	s=$(x "$@" </dev/null 2>&1) || true
 	s=$(sans_secret "$s")
-	printf '%s\n' "$s" >>"$dt/$f"
+	printf '%s\n' "$s" | masquer_pieges >>"$dt/$f"
 }
 trace_fichiers() { # <fichier de traces> <chemins…> : contenu de fichiers du système
 	local f=$1 p
 	shift
 	for p in "$@"; do
 		[ -f "$sys$p" ] || continue
-		printf '### %s\n%s\n' "$p" "$(sans_secret "$(cat -- "$sys$p" 2>/dev/null)")" >>"$dt/$f"
+		printf '### %s\n%s\n' "$p" "$(sans_secret "$(cat -- "$sys$p" 2>/dev/null)")" | masquer_pieges >>"$dt/$f"
 	done
 }
 dt=""
-prendre_traces() { # <liste des différences>
-	local p f h
+# dossier_traces : crée le dossier des traces (dt) : volume chiffré ; volume fermé, disque système
+# non chiffré après un « oui » de plus. 1 si refusé ou impossible.
+dossier_traces() {
 	if monte; then
 		mkdir -p "$root/urgence" && chmod 0700 "$root/urgence"
 		dt=$root/urgence/$quand
@@ -443,6 +494,17 @@ prendre_traces() { # <liste des différences>
 		dire "traces : $dt impossible à créer"
 		return 1
 	}
+}
+conseils_traces() {
+	dire "" "Ces traces contiennent les adresses des visiteurs présents : données personnelles gardées pour la seule enquête." \
+		"1. Copie-les hors du serveur, depuis ton poste :" \
+		"     ssh <toi>@<serveur> sudo tar -C $dt -cf - . > traces-$quand.tar" \
+		"2. Puis efface-les du serveur : sudo $depot/deploy/urgence.sh traces effacer" \
+		"3. Détruis ta copie à la fin de l'enquête, au plus tard dans 6 mois (registre des traitements)."
+}
+prendre_traces() { # <liste des différences>
+	local p f h
+	dossier_traces || return 1
 	trace processus.txt PS ps -eo pid,ppid,user,lstart,args --forest
 	trace reseau.txt SS ss -tupan
 	trace services.txt SYSTEMCTL systemctl list-units --all --no-pager --plain
@@ -475,11 +537,7 @@ prendre_traces() { # <liste des différences>
 	for f in "$dt"/*; do dire "    $(sha256sum <"$f" | cut -d' ' -f1)  ${f##*/}"; done
 	dire "Sessions ouvertes en ce moment (who ; adresses dans les traces seulement) :"
 	dire "$(x WHO who </dev/null 2>&1 | sed 's/^/    /')"
-	dire "" "Ces traces contiennent les adresses des visiteurs présents : données personnelles gardées pour la seule enquête." \
-		"1. Copie-les hors du serveur, depuis ton poste :" \
-		"     ssh <toi>@<serveur> sudo tar -C $dt -cf - . > traces-$quand.tar" \
-		"2. Puis efface-les du serveur : sudo $depot/deploy/urgence.sh traces effacer" \
-		"3. Détruis ta copie à la fin de l'enquête, au plus tard dans 6 mois (registre des traitements)."
+	conseils_traces
 }
 
 noter_compromission() {
@@ -705,7 +763,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		dire "Ne redémarre pas, n'efface rien. Proposé : couper le site et prendre les traces (IP comprises, sur le volume chiffré)."
 		if confirmer "Mettre le site à l'abri (couper) et prendre les traces ?"; then
 			couper_agir
-			prendre_traces "$diffs" || true
+			if prendre_traces "$diffs"; then enqueter "$tri" "$diffs" || dire "Enquête incomplète (voir ci-dessus)."; fi
 		fi
 		acces_a_changer "$tri"
 		if [ "$tri" = a ]; then
@@ -1134,6 +1192,587 @@ cas_pieges() {
 	fi
 }
 
+# --- Enquête : chemin de l'attaque (conception §8 bis) ------------------------------------------
+# Lit seulement ; écrit dans le dossier des traces (dt), IP comprises, jamais un secret ni le chemin
+# d'un piège. Une aide, pas une preuve certaine : chaque conclusion dit sur quoi elle repose.
+fenetre_debut="" fenetre_raison=""
+fenetre() { # [AAAA-MM-JJ]
+	local t=""
+	if [ -n "${1:-}" ]; then
+		fenetre_debut=$(date -u -d "$1" +%s)
+		fenetre_raison="depuis le $1 (--depuis)"
+		return 0
+	fi
+	t=$(head -c 20 "$sys/var/lib/shhdrop-integrite/dernier-ok" 2>/dev/null | tr -dc '0-9') || t=""
+	if [ -z "$t" ] && grep -qx 'resultat=ok' "$sys/var/lib/shhdrop-integrite/etat" 2>/dev/null; then
+		t=$(sed -n 's/^date=\([0-9]\{1,\}\)$/\1/p' "$sys/var/lib/shhdrop-integrite/etat" | head -n 1)
+	fi
+	if [[ $t =~ ^[0-9]+$ ]]; then
+		fenetre_debut=$t
+		fenetre_raison="depuis le dernier contrôle d'intégrité propre"
+	else
+		fenetre_debut=$(($(date +%s) - 7 * 86400))
+		fenetre_raison="7 derniers jours : aucun contrôle propre connu"
+	fi
+}
+utc() { date -u -d "@$1" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo "?"; }
+retrait() { sed 's/^/    /'; }
+# en_dates : lignes « heure Unix<TAB>reste » → « AAAA-MM-JJ HH:MM:SS UTC  reste » (un seul date).
+en_dates() {
+	local f=$1
+	[ -s "$f" ] || return 0
+	paste -d '\t' <(cut -f1 "$f" | sed 's/^/@/' | date -u -f - '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null) <(cut -f2- "$f") |
+		awk -F'\t' '{l = $1 "  " $2; for (i = 3; i <= NF; i++) l = l "  " $i; print l}'
+}
+est_piege() { # <chemin> : 0 si c'est un piège de la liste
+	local p
+	for p in "${pieges_chemins[@]}"; do [ "$1" != "$p" ] || return 0; done
+	return 1
+}
+contient_secret() { # <fichier> : 0 s'il contient une valeur secrète (jamais copié)
+	[ "${#valeurs[@]}" -gt 0 ] || return 1
+	grep -aqF -f <(printf '%s\n' "${valeurs[@]}") -- "$1" 2>/dev/null
+}
+
+# Évènements de la fenêtre, « heure<TAB>source<TAB>texte », dans $ew/chrono ; fichiers dans $ew/fichiers
+# (« heure<TAB>créé|modifié|changé<TAB>droits<TAB>chemin »).
+ew=""
+evenements() {
+	local fin pr d t u k _r
+	fin=$(date +%s)
+	# 1. Fichiers du système (hors volume des données, dossiers des traces, pseudo-systèmes) :
+	# mtime, ctime (ne se règle pas à la main) et date de création (btime, si le système la donne).
+	pr=(-path "$sys/proc" -o -path "$sys/sys" -o -path "$sys/dev" -o -path "$sys/run" -o -path "$sys$root"
+		-o -path "$rapports" -o -path "$sys/var/lib/docker/overlay2/*/merged")
+	{ x FIND find "$sys/" "$sys/dev/shm" \( "${pr[@]}" \) -prune -o \( -type f -o -type l \) -printf '%T@ %C@ %B@ %m %p\n' </dev/null 2>/dev/null || true; } |
+		awk -v d="$fenetre_debut" -v s="$sys" '
+		{
+			m = $1 + 0; c = $2 + 0; b = ($3 ~ /^[0-9]/ && $3 + 0 > 0) ? $3 + 0 : -1; mo = $4
+			p = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", p)
+			if (s != "" && index(p, s) == 1) p = substr(p, length(s) + 1)
+			if (p == "") next
+			if (b >= d) print int(b) "\tcréé\t" mo "\t" p
+			if (m >= d && (b < 0 || m - b > 1 || b - m > 1)) print int(m) "\tmodifié\t" mo "\t" p
+			if (c >= d && c - m > 1 && (b < 0 || c - b > 1)) print int(c) "\tchangé\t" mo "\t" p
+		}' >"$ew/fichiers"
+	awk -F'\t' '{
+		x = ($2 == "changé") ? " (droits, propriétaire ou date de modification changés après coup)" : ""
+		print $1 "\tfichier\t" $2 " : " $4 " (droits " $3 ")" x
+	}' "$ew/fichiers" >"$ew/chrono"
+	# 2. Connexions SSH (registre de ssh-connexion.sh : heure, compte, empreinte ; jamais d'adresse).
+	: >"$ew/ssh-fenetre"
+	: >"$ew/cles-connues"
+	while read -r t u k _r; do
+		[[ $t =~ ^[0-9]+$ ]] || continue
+		if [ "$t" -lt "$fenetre_debut" ]; then
+			printf '%s\n' "$k" >>"$ew/cles-connues"
+		else
+			printf '%s\t%s\t%s\n' "$t" "$u" "$k" >>"$ew/ssh-fenetre"
+			printf '%s\tssh\tconnexion SSH : compte %s, clé %s\n' "$t" "$u" "$k" >>"$ew/chrono"
+		fi
+	done <"$sys/var/lib/shhdrop-ssh/connexions" 2>/dev/null || true
+	# 3. Commandes et fichiers sensibles (auditd, journal en mémoire).
+	journal_audit | lire_audit "$fenetre_debut" >>"$ew/chrono" || true
+	# 4. Démarrage de la machine, mises en ligne.
+	d=$(x UPTIME uptime -s </dev/null 2>/dev/null) || d=""
+	demarrage=$(date -d "$d" +%s 2>/dev/null) || demarrage=""
+	if [[ $demarrage =~ ^[0-9]+$ ]] && [ "$demarrage" -ge "$fenetre_debut" ]; then
+		printf '%s\tdémarrage\tdémarrage de la machine (console de l hébergeur ? maintenance ?)\n' "$demarrage" >>"$ew/chrono"
+	fi
+	mise_en_ligne=$(stat -c %Y -- "$here/.release" 2>/dev/null) || mise_en_ligne=""
+	if [[ $mise_en_ligne =~ ^[0-9]+$ ]] && [ "$mise_en_ligne" -ge "$fenetre_debut" ]; then
+		printf '%s\tmise en ligne\tversion mise en service : %s (deploy/.release)\n' "$mise_en_ligne" "$cur" >>"$ew/chrono"
+	else
+		mise_en_ligne=""
+	fi
+	# 5. Paquets (dpkg.log, apt/history.log : heure locale).
+	{
+		awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d %H:%M:%S')" '
+			$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ && ($1 " " $2) >= lim && $3 ~ /^(install|upgrade|remove|purge)$/ {print $1 " " $2 "\tpaquet\tdpkg " $3 " " $4 " " $5 " " $6}' \
+			"$sys/var/log/dpkg.log" 2>/dev/null || true
+		awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d  %H:%M:%S')" '
+			/^Start-Date: / {d = $2 " " $3; ok = (($2 "  " $3) >= lim)}
+			ok && /^(Commandline|Requested-By): / {print d "\tpaquet\tapt " $0}' \
+			"$sys/var/log/apt/history.log" 2>/dev/null || true
+	} >"$ew/paquets"
+	if [ -s "$ew/paquets" ]; then
+		paste -d '\t' <(cut -f1 "$ew/paquets" | date -f - +%s 2>/dev/null) <(cut -f2- "$ew/paquets") | grep -E '^[0-9]+	' >>"$ew/chrono" || true
+	fi
+	# 6. Évènements Docker (contrôles de santé ôtés).
+	{ x DOCKER docker events --since "$fenetre_debut" --until "$fin" --format '{{.TimeNano}} {{.Type}} {{.Action}} {{.Actor.Attributes.name}} {{.Actor.Attributes.image}}' </dev/null 2>/dev/null || true; } |
+		grep -vE '/shhcheck health|exec_die|health_status: healthy' |
+		awk '$1 ~ /^[0-9]+$/ {t = int($1 / 1000000000); $1 = ""; sub(/^ /, ""); print t "\tdocker\t" $0}' >>"$ew/chrono" || true
+	sort -t$'\t' -k1,1n -s "$ew/chrono" -o "$ew/chrono"
+}
+journal_audit() { # journaux d'auditd en mémoire (le plus ancien d'abord)
+	local f
+	for f in "$sys"/run/shhdrop-audit/audit.log.{4,3,2,1} "$sys"/run/shhdrop-audit/audit.log; do
+		[ -f "$f" ] && cat -- "$f" 2>/dev/null
+	done
+	return 0
+}
+# lire_audit <début> : journal brut d'auditd (entrée) → « heure<TAB>commande|service|sensible|piege<TAB>texte ».
+lire_audit() {
+	awk -v d="$1" -v pw="$sys/etc/passwd" '
+	BEGIN {
+		H = "0123456789ABCDEF"
+		while ((getline l < pw) > 0) { split(l, f, ":"); if (f[3] != "") nom[f[3]] = f[1] }
+	}
+	function hexd(h,   i, s, c) {
+		s = ""
+		for (i = 1; i < length(h); i += 2) {
+			c = (index(H, substr(h, i, 1)) - 1) * 16 + index(H, substr(h, i + 1, 1)) - 1
+			s = s ((c < 32 || c == 127) ? " " : sprintf("%c", c))
+		}
+		return s
+	}
+	function raw(s, k,   r) {
+		if (match(s, "(^| )" k "=\"[^\"]*\"")) r = substr(s, RSTART, RLENGTH)
+		else if (match(s, "(^| )" k "=[^ \035]*")) r = substr(s, RSTART, RLENGTH)
+		else return ""
+		sub(/^ /, "", r); sub("^" k "=", "", r)
+		return r
+	}
+	function deq(r) {
+		if (r ~ /^".*"$/) return substr(r, 2, length(r) - 2)
+		if (r == "(null)") return ""
+		if (r ~ /^[0-9A-F]+$/ && length(r) % 2 == 0) return hexd(r)
+		return r
+	}
+	function qui(a, u,   n) {
+		n = (a in nom) ? nom[a] : a
+		if (u != a && u != "") n = n " devenu " ((u in nom) ? nom[u] : u)
+		return n
+	}
+	{
+		if (!match($0, /msg=audit\([0-9]+(\.[0-9]+)?:[0-9]+\)/)) next
+		m = substr($0, RSTART + 10, RLENGTH - 11)
+		split(m, q, ":"); id = q[2]; t[id] = int(q[1])
+		ty = $1; sub(/^type=/, "", ty)
+		if (ty == "SYSCALL") {
+			k = raw($0, "key"); gsub(/"/, "", k); key[id] = k
+			au[id] = raw($0, "auid"); us[id] = raw($0, "uid"); se[id] = raw($0, "ses"); tt[id] = raw($0, "tty")
+			ex[id] = raw($0, "exe"); gsub(/"/, "", ex[id]); ok[id] = raw($0, "success")
+		} else if (ty == "EXECVE") {
+			n = raw($0, "argc") + 0; c = ""
+			for (i = 0; i < n && i < 200; i++) {
+				a = raw($0, "a" i)
+				if (a == "") for (j = 0; j < 1000 && (b = raw($0, "a" i "\\[" j "\\]")) != ""; j++) a = a b
+				c = c (i ? " " : "") deq(a)
+			}
+			cmd[id] = c
+		} else if (ty == "CWD") cw[id] = deq(raw($0, "cwd"))
+		else if (ty == "PATH") { nm = deq(raw($0, "name")); if (nm != "") no[id] = no[id] (no[id] == "" ? "" : ", ") nm }
+	}
+	END {
+		for (id in t) {
+			if (t[id] < d) continue
+			service = (au[id] == "4294967295" || au[id] == "unset" || au[id] == "-1" || au[id] == "")
+			ctx = service ? "service" : "session " se[id] ", compte " qui(au[id], us[id]) ((tt[id] != "" && tt[id] != "(none)") ? ", " tt[id] : "")
+			e = (ok[id] == "no") ? " (refusé)" : ""
+			if (key[id] == "commande" && cmd[id] != "") {
+				print t[id] "\t" (service ? "service" : "commande") "\tcommande (" ctx ") : " cmd[id] ((cw[id] != "") ? "   [dossier " cw[id] "]" : "") e
+			} else if (key[id] == "sensible" || key[id] == "piege") {
+				print t[id] "\t" key[id] "\tfichier " (key[id] == "piege" ? "piège" : "sensible") " ouvert : " no[id] " par " ex[id] " (" ctx ")" e
+			}
+		}
+	}'
+}
+
+# shellcheck disable=SC2016 # code awk, pas d'expansion voulue
+# Fichiers de persistance (condition awk sur le chemin, champ 4 de $ew/fichiers).
+PERSISTANCE_AWK='$4 ~ /^\/etc\/(passwd|shadow|group|gshadow|sudoers|crontab|anacrontab|ld\.so\.preload|ld\.so\.conf|profile|bash\.bashrc|environment|rc\.local|modules)$/ ||
+	$4 ~ /^\/etc\/(sudoers\.d|cron\.[a-z]+|profile\.d|ssh|pam\.d|security|modprobe\.d|modules-load\.d|ld\.so\.conf\.d|systemd|init\.d|update-motd\.d|docker|audit)\// ||
+	$4 ~ /^\/var\/spool\/cron\// || $4 ~ /^\/(usr\/)?lib\/systemd\/system\// ||
+	$4 ~ /\/\.ssh\/authorized_keys2?$/ || $4 ~ /\/\.(bashrc|profile|bash_profile|bash_login|bash_logout|zshrc)$/'
+
+# Traces suspectes de la fenêtre (« heure<TAB>texte », triées) : connexion SSH avec une clé jamais
+# vue avant, commande d'une session, piège ouvert, fichier sensible ouvert par une session, fichier
+# créé ou modifié là où un intrus dépose ou s'installe (pièges et copie du dépôt exceptés).
+suspects() {
+	printf '%s\n' "${pieges_chemins[@]}" >"$ew/pieges"
+	{
+		awk -F'\t' -v kc="$ew/cles-connues" 'BEGIN {while ((getline l < kc) > 0) c[l] = 1}
+			!($3 in c) {print $1 "\tconnexion SSH, compte " $2 ", clé jamais vue avant " $3}' "$ew/ssh-fenetre"
+		awk -F'\t' '$2 == "commande" || $2 == "piege" || ($2 == "sensible" && $3 !~ /\(service\)/) {print $1 "\t" $3}' "$ew/chrono"
+		awk -F'\t' -v pf="$ew/pieges" -v dep="$depot/" -v rap="$rapports/" '
+			BEGIN {while ((getline l < pf) > 0) if (l != "") pg[l] = 1}
+			$2 == "changé" || ($4 in pg) || index($4, dep) == 1 || index($4, "/opt/shhdrop/") == 1 || index($4, rap) == 1 {next}
+			$4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || '"$PERSISTANCE_AWK"' {print $1 "\tfichier " $2 " : " $4}' "$ew/fichiers"
+	} | sort -t$'\t' -k1,1n -s >"$ew/suspects"
+	# Visites : traces séparées de plus de 30 min, ou nouvelle connexion SSH à clé inconnue.
+	awk -F'\t' '{
+		if (n == 0 || $1 - f[n] > 1800 || ($2 ~ /^connexion SSH/ && c[n] > 0 && $1 != d[n])) { n++; d[n] = $1; p[n] = $2; c[n] = 0 }
+		f[n] = $1; c[n]++
+	} END {for (i = 1; i <= n; i++) print i "\t" d[i] "\t" f[i] "\t" c[i] "\t" p[i]}' "$ew/suspects" >"$ew/visites"
+}
+
+# section_resume : les trois questions du propriétaire, avec les éléments et la certitude.
+encore_la=""
+section_resume() {
+	local t txt bord="" n_v moi p i ancetres=" " who_s who_ok=1 sessions ps_s vivants ss_s ss22 sortants elargir
+	printf '== RÉSUMÉ ==\n'
+	elargir=$(date -u -d "@$((fenetre_debut - 7 * 86400))" +%F)
+	# 1. Depuis quand.
+	if [ -s "$ew/suspects" ]; then
+		IFS=$'\t' read -r t txt <"$ew/suspects"
+		printf '1. Depuis quand, environ : depuis le %s UTC (plus ancienne trace suspecte : %s).\n' "$(utc "$t")" "$txt"
+		if [ $((t - fenetre_debut)) -lt 3600 ]; then bord="cette trace touche le bord de la fenêtre ($fenetre_raison)"; fi
+	else
+		t=""
+		printf '1. Depuis quand, environ : aucune trace suspecte trouvée dans la fenêtre.\n'
+		bord="rien trouvé dans la fenêtre ($fenetre_raison)"
+	fi
+	if [[ ${demarrage:-} =~ ^[0-9]+$ ]] && [ "$demarrage" -ge "$fenetre_debut" ]; then
+		bord+="${bord:+ ; }le journal d'audit (en mémoire) a été vidé par le redémarrage du $(utc "$demarrage") UTC"
+	elif ! ls "$sys"/run/shhdrop-audit/audit.log* >/dev/null 2>&1; then
+		bord+="${bord:+ ; }aucun journal d'audit (commandes non retracées)"
+	fi
+	if [ -n "$bord" ]; then
+		printf '   La date réelle peut être plus ancienne : %s. Pour élargir : sudo %s/deploy/urgence.sh enquete --depuis %s\n' "$bord" "$depot" "$elargir"
+		printf '   Certitude : faible.\n'
+	else
+		printf '   Certitude : moyenne (une date de fichier se change à la main ; la date de changement (ctime), non : voir la chronologie).\n'
+	fi
+	# 2. Visites.
+	n_v=$(wc -l <"$ew/visites")
+	if [ "$n_v" = 0 ]; then
+		printf '2. Est-il revenu plusieurs fois : aucune visite repérée.\n'
+	else
+		printf '2. Est-il revenu plusieurs fois : %s visite%s.\n' "$n_v" "$([ "$n_v" -gt 1 ] && echo s)"
+		while IFS=$'\t' read -r i t p n txt; do
+			printf '   - visite %s : du %s au %s UTC, %s trace(s) ; début : %s\n' "$i" "$(utc "$t")" "$(utc "$p")" "$n" "$txt"
+		done <"$ew/visites"
+	fi
+	printf '   Certitude : faible (traces regroupées par heure : plus de 30 min sans trace, ou une nouvelle connexion SSH à clé inconnue, ouvrent une visite).\n'
+	# 3. Encore là : sessions ouvertes (sauf la tienne, ce terminal), processus lancés pendant une
+	# visite et toujours vivants (sauf ce script et ses parents), leurs connexions établies.
+	moi=$(tty 2>/dev/null) || moi=""
+	moi=${moi#/dev/}
+	p=$$
+	for i in $(seq 1 50); do
+		ancetres+="$p "
+		p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') || break
+		[[ $p =~ ^[0-9]+$ ]] && [ "$p" -gt 1 ] || break
+	done
+	who_s=$(x WHO who </dev/null 2>/dev/null) || who_ok=0
+	sessions=$(awk -v moi="$moi" 'NF && $2 != moi' <<<"$who_s")
+	ps_s=$(x PS ps -eo pid=,etimes=,args= </dev/null 2>/dev/null) || ps_s=""
+	vivants=$(awk -v vf="$ew/visites" -v now="$(date +%s)" -v anc="$ancetres" '
+		BEGIN {while ((getline l < vf) > 0) {split(l, v, "\t"); n++; d[n] = v[2]; f[n] = v[3]}}
+		$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 != 1 && index(anc, " " $1 " ") == 0 {
+			s = now - $2; a = $0; sub(/^[ ]*[0-9]+[ ]+[0-9]+[ ]+/, "", a)
+			if (a ~ /^\[/) next
+			for (i = 1; i <= n; i++) if (s >= d[i] && s <= f[i] + 1800) {print $1 "\t" s "\t" a; break}
+		}' <<<"$ps_s")
+	ss_s=$(x SS ss -tnpH state established </dev/null 2>/dev/null) || ss_s=""
+	ss22=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /:[0-9]+$/) {if ($i ~ /:22$/) print; break}}' <<<"$ss_s")
+	sortants=""
+	while IFS=$'\t' read -r p _ _; do
+		[ -n "$p" ] || continue
+		sortants+=$(grep -F "pid=$p," <<<"$ss_s" || true)
+	done <<<"$vivants"
+	if [ -n "$sessions" ] || [ -n "$vivants" ]; then
+		encore_la=oui
+	elif [ "$who_ok" = 0 ] || [ -z "$ps_s" ]; then
+		encore_la="impossible à dire"
+	else
+		encore_la=non
+	fi
+	printf '3. Est-il encore là maintenant : %s.\n' "$encore_la"
+	if [ -n "$sessions" ]; then printf '   Sessions ouvertes (autres que ce terminal ; vérifie que ce n'"'"'est pas toi) :\n%s\n' "$(retrait <<<"$sessions")"; fi
+	if [ -n "$vivants" ]; then
+		printf '   Processus lancés pendant une visite, toujours vivants :\n'
+		while IFS=$'\t' read -r p t txt; do printf '     %s, lancé le %s UTC : %s\n' "$p" "$(utc "$t")" "$txt"; done <<<"$vivants"
+	fi
+	if [ -n "$sortants" ]; then printf '   Leurs connexions établies :\n%s\n' "$(retrait <<<"$sortants")"; fi
+	if [ -n "$ss22" ]; then printf '   Connexions SSH établies (la tienne comprise) : %s\n' "$(grep -c . <<<"$ss22")"; fi
+	case $encore_la in
+	oui) printf '   Certitude : forte si ces sessions ou processus ne sont pas les tiens.\n' ;;
+	non) printf '   Certitude : moyenne (un intrus root peut cacher un processus ou partir avant ce contrôle).\n' ;;
+	*) printf '   Certitude : aucune (sessions ou processus illisibles).\n' ;;
+	esac
+	if [ "$encore_la" = non ]; then
+		printf 'À faire : sudo %s/deploy/urgence.sh integrite (mise à l'"'"'abri, accès à changer, machine neuve).\n' "$depot"
+	else
+		printf 'À faire : d'"'"'abord couper le site, il est peut-être encore là : sudo %s/deploy/urgence.sh couper ; puis sudo %s/deploy/urgence.sh integrite.\n' "$depot" "$depot"
+	fi
+	printf '\n'
+}
+
+# Pièce à l'appui pour la porte d'entrée : pistes classées, la première trouvée est la porte probable.
+porte_probable=inconnue
+porte_section() { # <tri : a, c ou vide>
+	local t u k n=0 pistes=() appui=() shims l
+	declare -A connues=()
+	while IFS= read -r k; do [ -z "$k" ] || connues[$k]=1; done <"$ew/cles-connues"
+	# Clé SSH : connexion dans la fenêtre avec une clé jamais vue avant elle.
+	l=""
+	while IFS=$'\t' read -r t u k; do
+		[ -n "$t" ] || continue
+		[ -z "${connues[$k]:-}" ] || continue
+		l+="    connexion SSH le $(utc "$t") UTC, compte $u, clé $k : clé jamais vue avant la fenêtre (registre des connexions)"$'\n'
+	done <"$ew/ssh-fenetre"
+	if [ -n "$l" ]; then pistes+=("clé SSH") appui+=("${l%$'\n'}"); fi
+	# Conteneur du site : processus inattendu sous un conteneur (ni le serveur, ni Caddy, ni le
+	# contrôle de santé).
+	shims=$({ x PS ps -eo pid=,ppid=,comm= </dev/null 2>/dev/null || true; } | awk '
+		{ pp[$1] = $2; co[$1] = $3; if ($3 ~ /^containerd-shim/) sh[$1] = 1 }
+		END {
+			for (p in pp) {
+				if (co[p] ~ /^(shhdrop|shhcheck|caddy|containerd-shim.*)$/) continue
+				q = pp[p]; n = 0
+				while (q in pp && n < 50) { if (q in sh) { print "    processus " p " (" co[p] ") dans un conteneur : ni le serveur, ni Caddy, ni le contrôle de santé"; break } q = pp[q]; n++ }
+			}
+		}')
+	if [ -n "$shims" ]; then pistes+=("conteneur du site (évasion)") appui+=("$shims"); fi
+	# Compte de l'hébergeur : démarrage de la machine dans la fenêtre (console de secours).
+	if [[ ${demarrage:-} =~ ^[0-9]+$ ]] && [ "$demarrage" -ge "$fenetre_debut" ]; then
+		pistes+=("compte de l'hébergeur (console de secours, avec redémarrage)")
+		appui+=("    démarrage de la machine le $(utc "$demarrage") UTC, dans la fenêtre : était-ce toi, ou une maintenance annoncée ?")
+	fi
+	# Mise en ligne (Release ou GitHub).
+	l=""
+	if [ -n "${mise_en_ligne:-}" ]; then l+="    version mise en service le $(utc "$mise_en_ligne") UTC (deploy/.release) : était-ce toi ?"$'\n'; fi
+	if [ "${1:-}" = a ]; then l+="    l'image du site qui tourne n'est pas l'image signée inscrite (tri (a) de l'intégrité)"$'\n'; fi
+	if [ -n "$l" ]; then pistes+=("mise en ligne (Release ou GitHub)") appui+=("${l%$'\n'}"); fi
+	printf '== PORTE D'"'"'ENTRÉE PROBABLE ==\n'
+	if [ "${#pistes[@]}" = 0 ]; then
+		porte_probable=inconnue
+		printf 'Porte probable : inconnue\n'
+		printf '  Aucun élément : ni clé SSH inconnue, ni processus inattendu dans un conteneur, ni redémarrage, ni mise en ligne dans la fenêtre.\n'
+	else
+		porte_probable=${pistes[0]}
+		printf 'Porte probable : %s\n  Appui :\n%s\n' "${pistes[0]}" "${appui[0]}"
+		for ((n = 1; n < ${#pistes[@]}; n++)); do printf 'Autre piste : %s\n  Appui :\n%s\n' "${pistes[$n]}" "${appui[$n]}"; done
+	fi
+	printf 'Reste inconnu : une faille d'"'"'un logiciel (sshd, noyau, serveur) ou une clé volée à ton poste ne laissent pas forcément de trace ici.\n'
+	printf 'Pistes cherchées, dans l'"'"'ordre : clé SSH, conteneur du site (évasion), compte de l'"'"'hébergeur, mise en ligne, inconnue.\n\n'
+}
+
+# Copie d'un fichier dans fichiers/ : « NNN-nom » (jamais un piège : il n'est pas copié du tout).
+n_copies=0
+copier() { # <fichier à lire> <origine affichée> <note>
+	local src=$1 orig=$2 nom ty sum taille
+	n_copies=$((n_copies + 1))
+	if [ "$n_copies" -gt 500 ]; then
+		printf '    %s : non copié (plus de 500 fichiers)\n' "$orig"
+		return 0
+	fi
+	taille=$(stat -L -c %s -- "$src" 2>/dev/null) || taille=0
+	if [ "$taille" -gt 52428800 ]; then
+		printf '    %s : non copié (plus de 50 Mo)\n' "$orig"
+		return 0
+	fi
+	if contient_secret "$src"; then
+		printf '    %s : contient un secret de la machine : non copié (à changer, voir les accès à changer)\n' "$orig"
+		return 0
+	fi
+	nom=${orig##*/}
+	nom=$(printf '%03d-%s' "$n_copies" "$(printf '%s' "${nom:0:60}" | tr -c 'A-Za-z0-9._-' '_')")
+	cat -- "$src" >"$dt/fichiers/$nom" 2>/dev/null || {
+		printf '    %s : illisible\n' "$orig"
+		rm -f -- "$dt/fichiers/$nom"
+		return 0
+	}
+	chmod 0600 "$dt/fichiers/$nom"
+	sum=$(sha256sum <"$dt/fichiers/$nom" | cut -d' ' -f1)
+	ty=$(x FILE file -b -- "$dt/fichiers/$nom" </dev/null 2>/dev/null | head -n 1) || ty=""
+	printf '%s  fichiers/%s  ← %s (%s%s)\n' "$sum" "$nom" "$orig" "${ty:-type inconnu}" "${3:+, $3}" >>"$ew/empreintes"
+	printf '    %s → fichiers/%s, SHA-256 %s, %s%s\n' "$orig" "$nom" "$sum" "${ty:-type inconnu}" "${3:+, $3}"
+}
+
+section_vu() { # <différences d'intégrité>
+	local p h uid f l n c mo k
+	printf '== CE QUE L'"'"'INTRUS A VU, PRIS, MODIFIÉ OU LANCÉ ==\n'
+	if [ -n "${1:-}" ]; then
+		printf -- '-- Différences avec l'"'"'empreinte du serveur sain (integrite.sh) :\n%s\n' "$(retrait <<<"$1")"
+	fi
+	printf -- '-- Fichiers sensibles et pièges ouverts (auditd) :\n'
+	l=$(awk -F'\t' '$2 == "sensible" || $2 == "piege"' "$ew/chrono" >"$ew/x" && en_dates "$ew/x")
+	if [ -n "$l" ]; then retrait <<<"$l"; else printf '    aucun enregistré (journal d'"'"'auditd absent, vidé ou effacé par un redémarrage ?)\n'; fi
+	printf -- '-- Commandes lancées dans une session (auditd) :\n'
+	l=$(awk -F'\t' '$2 == "commande"' "$ew/chrono" >"$ew/x" && en_dates "$ew/x")
+	if [ -n "$l" ]; then retrait <<<"$l"; else printf '    aucune enregistrée\n'; fi
+	n=$(awk -F'\t' '$2 == "service"' "$ew/chrono" | wc -l)
+	printf '    (et %s commande(s) des services du système, hors session : dans la chronologie et audit/)\n' "$n"
+	printf -- '-- Persistance possible (fichiers créés ou changés dans la fenêtre) :\n'
+	l=$(awk -F'\t' "$PERSISTANCE_AWK" "$ew/fichiers" >"$ew/x" && en_dates "$ew/x")
+	if [ -n "$l" ]; then retrait <<<"$l"; else printf '    aucun\n'; fi
+	printf -- '-- Binaires SUID créés ou changés dans la fenêtre :\n'
+	l=$(awk -F'\t' 'length($3) == 4 && substr($3, 1, 1) ~ /[4-7]/' "$ew/fichiers" >"$ew/x" && en_dates "$ew/x")
+	if [ -n "$l" ]; then retrait <<<"$l"; else printf '    aucun\n'; fi
+	printf -- '-- Clés SSH autorisées (toutes) :\n'
+	while IFS=: read -r _ _ uid _ _ h _; do
+		[[ $uid =~ ^[0-9]+$ ]] && [ -n "$h" ] && [ "$h" != / ] || continue
+		for f in "$h/.ssh/authorized_keys" "$h/.ssh/authorized_keys2"; do
+			[ -f "$sys$f" ] || continue
+			mo=$(stat -c %Y -- "$sys$f" 2>/dev/null) || mo=0
+			printf '    %s (modifié le %s UTC%s) :\n' "$f" "$(utc "$mo")" "$([ "$mo" -ge "$fenetre_debut" ] && echo ", DANS LA FENÊTRE")"
+			while IFS= read -r k; do
+				[[ $k =~ ^[[:space:]]*(#|$) ]] && continue
+				l=$(printf '%s\n' "$k" | x SSHKEYGEN ssh-keygen -lf - 2>/dev/null) || l=""
+				printf '      %s\n' "${l:-(empreinte illisible) ${k:0:60}…}"
+			done <"$sys$f"
+		done
+	done <"$sys/etc/passwd"
+	if [ -s "$sys/etc/ld.so.preload" ]; then printf -- '-- /etc/ld.so.preload NON VIDE (bibliothèque chargée dans chaque programme) :\n%s\n' "$(sed 's/^/    /' "$sys/etc/ld.so.preload")"; fi
+	printf -- '-- Minuteurs systemd :\n%s\n' "$({ x SYSTEMCTL systemctl list-timers --all --no-pager </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
+	printf -- '-- Conteneurs et images Docker (attendus : shhdrop, caddy) :\n%s\n%s\n' \
+		"$({ x DOCKER docker ps -a --no-trunc --format '{{.CreatedAt}}  {{.Names}}  {{.Image}}  {{.Status}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')" \
+		"$({ x DOCKER docker images --no-trunc --format '{{.CreatedAt}}  {{.Repository}}:{{.Tag}}  {{.ID}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
+	printf -- '-- Modules du noyau chargés : %s (liste dans modules.txt des traces si elles ont été prises)\n' "$(wc -l <"$sys/proc/modules" 2>/dev/null || echo "?")"
+	printf -- '-- Téléchargements et outils déposés (copiés dans fichiers/, empreintes dans empreintes.txt) :\n'
+	c=0
+	while IFS=$'\t' read -r _ _ _ p; do
+		case $p in /tmp/* | /var/tmp/* | /dev/shm/* | /root/* | /home/* | /opt/* | /usr/local/*) ;; *) continue ;; esac
+		case $p in "$depot"/* | /opt/shhdrop/* | "$rapports"/*) continue ;; esac
+		est_piege "$p" && continue
+		[ -f "$sys$p" ] && [ ! -L "$sys$p" ] || continue
+		c=1
+		copier "$sys$p" "$p" ""
+	done < <(awk -F'\t' '$2 != "changé" && !vu[$4]++' "$ew/fichiers")
+	[ "$c" = 1 ] || printf '    aucun\n'
+	printf -- '-- Processus et réseau vivants :\n'
+	c=0
+	for p in "$sys"/proc/[0-9]*; do
+		[ -d "$p" ] || continue
+		f=$(readlink -- "$p/exe" 2>/dev/null) || continue
+		h=$(readlink -- "$p/cwd" 2>/dev/null) || h=""
+		case "$f|$h" in
+		*" (deleted)"*)
+			c=1
+			copier "$p/exe" "${p##*/} : $f" "exécutable effacé encore en marche"
+			;;
+		/tmp/* | /var/tmp/* | /dev/shm/* | *"|/tmp"* | *"|/var/tmp"* | *"|/dev/shm"*)
+			c=1
+			printf '    processus %s : exécutable %s, dossier %s (dossier temporaire)\n' "${p##*/}" "$f" "$h"
+			;;
+		esac
+	done
+	[ "$c" = 1 ] || printf '    aucun exécutable effacé ni lancé depuis un dossier temporaire\n'
+	printf '    Processus (numéro, parent, compte, départ, ligne de commande) :\n%s\n' \
+		"$({ x PS ps -eo pid,ppid,user,lstart,args --forest </dev/null 2>/dev/null || true; } | sed 's/^/      /')"
+	printf '    Ports en écoute et connexions ouvertes, avec leur programme (adresses gardées) :\n%s\n' \
+		"$({ x SS ss -tupan </dev/null 2>/dev/null || true; } | sed 's/^/      /')"
+	printf -- '-- Historiques de shell :\n'
+	while IFS=: read -r _ _ uid _ _ h _; do
+		[[ $uid =~ ^[0-9]+$ ]] && [ -n "$h" ] && [ "$h" != / ] || continue
+		[ "$uid" = 0 ] || { [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ]; } || continue
+		c=0
+		for f in .bash_history .zsh_history .sh_history .ash_history .python_history; do
+			p=$sys$h/$f
+			if [ -L "$p" ]; then
+				c=1
+				printf '    %s/%s : lien vers %s (historique désactivé ?)\n' "$h" "$f" "$(readlink -- "$p")"
+			elif [ -f "$p" ]; then
+				c=1
+				mo=$(stat -c %Y -- "$p" 2>/dev/null) || mo=0
+				if [ ! -s "$p" ]; then
+					printf '    %s/%s : VIDE (vidé ?), modifié le %s UTC\n' "$h" "$f" "$(utc "$mo")"
+				else
+					printf '    %s/%s : %s ligne(s), modifié le %s UTC ; les 100 dernières :\n' "$h" "$f" "$(wc -l <"$p")" "$(utc "$mo")"
+					tail -n 100 -- "$p" | sed 's/^/      /'
+				fi
+			fi
+		done
+		[ "$c" = 1 ] || printf '    %s : aucun historique (effacé, ou jamais écrit ?)\n' "$h"
+	done <"$sys/etc/passwd"
+	printf '\n'
+}
+
+section_corriger() {
+	printf '== COMMENT CORRIGER ==\n'
+	case $porte_probable in
+	"clé SSH"*) printf '1. Fermer la porte : retire la clé inconnue de chaque authorized_keys (ce rapport la nomme), et retire-la de partout ; nouvelle paire de clés sur ton poste.\n' ;;
+	"conteneur"*) printf '1. Fermer la porte : ne relance pas cette image ; la machine neuve prend la dernière version signée, et la faille du serveur est à chercher (processus nommés ci-dessus).\n' ;;
+	"compte de l"*) printf '1. Fermer la porte : change le mot de passe et la double authentification du compte de l'"'"'hébergeur, depuis un autre poste ; regarde son historique de connexions.\n' ;;
+	"mise en ligne"*) printf '1. Fermer la porte : vérifie la Release et l'"'"'historique du dépôt GitHub (commits signés, verrous), change les accès GitHub.\n' ;;
+	*) printf '1. Porte inconnue : traite chaque accès comme connu de l'"'"'attaquant.\n' ;;
+	esac
+	printf '2. Changer les accès, tous, depuis UN AUTRE POSTE (tableau « Accès à changer » de sudo %s/deploy/urgence.sh integrite).\n' "$depot"
+	printf '3. Réinstaller une machine neuve (README §1, §2, §6) ; ne reprendre de l'"'"'ancienne que les données chiffrées.\n'
+	printf '4. Sur la machine neuve, vérifier : clés SSH (la nouvelle seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop et caddy seulement), images signées, pièges reposés.\n'
+	printf '5. Données personnelles peut-être lues : notification à la CNIL dans les 72 h (README §6, point 5).\n'
+	printf 'Ce rapport est une aide, pas une preuve certaine : chaque élément dit d'"'"'où il vient ; ce qui n'"'"'a pas été enregistré (lectures de fichiers ordinaires, journal effacé par un redémarrage) reste inconnu.\n'
+}
+
+# ecrire_trace <fichier sous dt> : entrée → fichier, secrets retirés, pièges masqués, caractères de
+# contrôle ôtés (IP gardées : traces d'incident).
+ecrire_trace() {
+	local t
+	t=$(cat)
+	{
+		sans_secret "$t"
+		[ -z "$t" ] || printf '\n'
+	} | tr -d '\000-\010\013-\037\177' | masquer_pieges >"$dt/$1"
+	chmod 0600 "$dt/$1"
+}
+
+# enqueter <tri : a, c ou vide> <différences d'intégrité> [AAAA-MM-JJ] : dans dt (déjà créé).
+enqueter() {
+	local tri=${1:-} diffs=${2:-} f s_e s_p s_j n_c
+	ew=$(mktemp -d)
+	dossier_a_effacer=$ew
+	fenetre "${3:-}"
+	mkdir -p "$dt/fichiers" "$dt/audit" && chmod 0700 "$dt/fichiers" "$dt/audit"
+	: >"$ew/empreintes"
+	evenements
+	suspects
+	{
+		printf 'Enquête : chemin de l'"'"'attaque (urgence.sh enquete, %s)\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+		printf 'Fenêtre : du %s UTC au %s UTC (%s)\n' "$(utc "$fenetre_debut")" "$(utc "$(date +%s)")" "$fenetre_raison"
+		printf 'Adresses IP gardées (traces d'"'"'incident, D42-107) ; secrets retirés ; pièges nommés « piège n°k ». Volume des données exclu.\n\n'
+		section_resume
+		printf '== CHRONOLOGIE ==\n'
+		printf '(fichiers du système : créé, modifié, changé ; connexions SSH du registre ; commandes et fichiers sensibles d'"'"'auditd ; démarrage ; mises en ligne ; paquets ; Docker)\n'
+		en_dates "$ew/chrono"
+		printf '\n'
+		porte_section "$tri"
+		section_vu "$diffs"
+		section_corriger
+	} | ecrire_trace enquete.txt
+	# Journaux en mémoire : auditd (pièges masqués) et journald depuis le démarrage.
+	for f in "$sys"/run/shhdrop-audit/audit.log*; do
+		[ -f "$f" ] || continue
+		ecrire_trace "audit/${f##*/}" <"$f"
+	done
+	{ x JOURNALCTL journalctl -b --no-pager -o short-iso </dev/null 2>/dev/null || true; } | ecrire_trace journal.txt
+	for f in "$dt"/enquete.txt "$dt"/journal.txt "$dt"/audit/*; do
+		[ -f "$f" ] && printf '%s  %s\n' "$(sha256sum <"$f" | cut -d' ' -f1)" "${f#"$dt"/}" >>"$ew/empreintes"
+	done
+	ecrire_trace empreintes.txt <"$ew/empreintes"
+	n_c=$(grep -c '  fichiers/' "$dt/empreintes.txt" || true)
+	s_e=$(sha256sum <"$dt/enquete.txt" | cut -d' ' -f1)
+	s_p=$(sha256sum <"$dt/empreintes.txt" | cut -d' ' -f1)
+	s_j=$(sha256sum <"$dt/journal.txt" | cut -d' ' -f1)
+	titre "Enquête : chemin de l'attaque"
+	dire "Fenêtre : du $(utc "$fenetre_debut") UTC à maintenant ($fenetre_raison)." \
+		"Depuis quand : $(if [ -s "$ew/suspects" ]; then echo "le $(utc "$(cut -f1 "$ew/suspects" | head -n 1)") UTC (peut-être avant : voir RÉSUMÉ)"; else echo "aucune trace suspecte dans la fenêtre"; fi)." \
+		"Visites repérées : $(wc -l <"$ew/visites"). Encore là maintenant : $encore_la." \
+		"Porte d'entrée probable : $porte_probable (pièces à l'appui dans enquete.txt)." \
+		"Chronologie : $(wc -l <"$ew/chrono") évènement(s) ; commandes de sessions : $(awk -F'\t' '$2 == "commande"' "$ew/chrono" | wc -l) ; fichiers sensibles ou pièges ouverts : $(awk -F'\t' '$2 == "sensible" || $2 == "piege"' "$ew/chrono" | wc -l) ; fichiers copiés : $n_c." \
+		"Rapport d'enquête (IP comprises) : $dt/enquete.txt" \
+		"Empreintes SHA-256 : note-les HORS du serveur :" \
+		"    $s_e  enquete.txt" "    $s_j  journal.txt" "    $s_p  empreintes.txt (empreintes des copies et des journaux)" \
+		"C'est une aide, pas une preuve certaine : chaque conclusion dit sur quoi elle repose."
+	if [ "$encore_la" != non ]; then dire "!! Il est peut-être encore là : coupe d'abord le site (sudo $depot/deploy/urgence.sh couper), s'il ne l'est pas déjà."; fi
+	rm -rf -- "$ew"
+	dossier_a_effacer=""
+}
+
+cas_enquete() { # [--depuis AAAA-MM-JJ]
+	titre "Enquête : retracer le chemin de l'attaque"
+	dire "Lit le système (fichiers changés, connexions SSH, commandes enregistrées par auditd, processus, réseau)," \
+		"sans rien changer, puis écrit le rapport et les copies dans un dossier de traces (adresses IP comprises," \
+		"données personnelles gardées pour la seule enquête, 6 mois au plus)."
+	resultat 1
+	confirmer "Lancer l'enquête et écrire ses traces ?" || return 0
+	dossier_traces || return 0
+	enqueter "" "" "${2:-}" || dire "Enquête incomplète (voir ci-dessus)."
+	conseils_traces
+}
+
 case $cas in
 hors-ligne) cas_hors_ligne ;;
 volume | redemarre) cas_volume "$cas" ;;
@@ -1152,9 +1791,5 @@ restauration) cas_restauration ;;
 phrase) cas_phrase ;;
 traces) cas_traces "$@" ;;
 pieges) cas_pieges "$@" ;;
-enquete)
-	titre "Enquête"
-	dire "Enquête : pas encore disponible."
-	resultat 1
-	;;
+enquete) cas_enquete "$@" ;;
 esac

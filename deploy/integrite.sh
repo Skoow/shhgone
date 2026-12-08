@@ -46,7 +46,10 @@
 # dans tout ce qui s'affiche ou s'envoie (la configuration d'AIDE ne les nomme pas). Pendant que
 # ce script tient son verrou, le drapeau <état>/integrite-en-cours dit à pieges.sh d'ignorer les
 # ouvertures (AIDE lit aussi les pièges).
-# État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh pour le bilan du lundi.
+# État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh pour le bilan du lundi ;
+# dernier-ok (heure du dernier contrôle propre), lu par urgence.sh enquete (début de la fenêtre).
+# Configuration d'auditd (/etc/audit : auditd.conf, règles) comprise dans la base ; son journal
+# (tmpfs /run/shhdrop-audit) n'en est pas, comme tout /run.
 #
 # Essais (deploy/test-integrite.sh) : SHH_INTEGRITE_RACINE (préfixe de tous les chemins lus),
 # SHH_INTEGRITE_ETAT, SHH_INTEGRITE_MAINTENANT, SHH_INTEGRITE_AIDE (binaire),
@@ -173,7 +176,7 @@ conf_systeme() {
 	echo "# /etc : seulement ce qui commande l'accès et le démarrage (le reste change avec les paquets)."
 	for d in ssh sudoers.d systemd docker apt cron.d cron.daily cron.hourly cron.weekly cron.monthly \
 		pam.d security ld.so.conf.d profile.d sysctl.d modprobe.d modules-load.d shhdrop ufw \
-		tmpfiles.d update-motd.d; do
+		tmpfiles.d update-motd.d audit; do
 		arbre "/etc/$d" Contenu
 	done
 	for f in sudoers sudo.conf crontab anacrontab passwd shadow group gshadow subuid subgid \
@@ -421,6 +424,9 @@ n_paquets=0 n_ecarts=0
 ecrire_etat() { # <resultat> <volume>
 	printf 'resultat=%s\ndate=%s\nbase=%s\nimage=%s\nvolume=%s\npaquets=%s\necarts=%s\n' "$1" "$now" "$(empreinte)" "$image_etat" "$2" "$n_paquets" "$n_ecarts" >"$etat/etat.neuf"
 	mv -f "$etat/etat.neuf" "$etat/etat"
+	# Dernier contrôle propre (heure Unix) : début de la fenêtre de « urgence.sh enquete », gardé
+	# quand un contrôle suivant trouve des différences.
+	if [ "$1" = ok ]; then printf '%s\n' "$now" >"$etat/dernier-ok"; fi
 }
 journal_base() { # <ancienne> <nouvelle> <raison>
 	printf '%s %s %s %s\n' "$now" "$1" "$2" "$(propre_raison "$3")" >>"$etat/journal-base"

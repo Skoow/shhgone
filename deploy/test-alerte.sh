@@ -108,6 +108,12 @@ sain() {
 	export SHH_ALERTE_BOOT_ID='echo boot-1' SHH_ALERTE_DEMARRAGE='echo "2026-11-22 03:12:00"' SHH_ALERTE_MONTE='echo oui'
 	# Pièges (deploy/pieges.sh) : aucun posé.
 	export SHH_PIEGES_LISTE="$work/pas-de-pieges" SHH_ALERTE_PIEGES='echo active'
+	# Enregistrement des commandes (auditd) : posé, actif, règles verrouillées ; aucune trace
+	# d'incident sur le serveur.
+	: >"$work/audit-regles"
+	export SHH_ALERTE_AUDIT_REGLES="$work/audit-regles" SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 42\n"'
+	export SHH_ALERTE_AUDIT_ATTENTE="$work/audit-attente" SHH_URGENCE_RACINE="$work/urgence-racine"
+	rm -f "$work/audit-attente"
 	unset SHH_SERVEUR_ECHEANCE SHH_ALERTE_A
 }
 
@@ -570,6 +576,53 @@ SHH_ALERTE_MAINTENANT=$((NOW + 180)) relance piege
 [ ! -e "$work/etat-piege/piege.neuf" ] || ko "piege_atomique : piege.neuf laissé"
 [ "$(cat "$work/etat-piege/piege")" = "$((NOW + 180)) 3 $((NOW - 600))" ] || ko "piege_atomique : drapeau « $(cat "$work/etat-piege/piege") »"
 
+# 9 quinquies. Enregistrement des commandes (auditd en mémoire, conception §8 bis) : auditd
+# arrêté ou règles non verrouillées → URGENT « audit-muet » (cas integrite) ; non posé → rien.
+sain
+export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"'
+: >"$work/courriels"
+lance audit-muet
+grep -q "^ALERTE URGENT audit-muet : Les règles d'audit ne sont pas verrouillées" "$work/audit-muet.out" || ko "audit_muet : pas d'URGENT pour enabled 1 ($(grep ALERTE "$work/audit-muet.out"))"
+grep -qxF 'Subject: Shhgone URGENT : enregistrement des commandes arrêté' "$work/courriels" || ko "audit_muet : objet absent"
+cp "$work/courriels" "$work/courriels-audit"
+export SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 0\n"'
+lance audit-arrete
+grep -q "^ALERTE URGENT audit-muet : L'enregistrement des commandes (auditd) ne tourne plus" "$work/audit-arrete.out" || ko "audit_muet : auditd arrêté (pid 0) non signalé"
+export SHH_ALERTE_AUDIT='true'
+lance audit-absent
+grep -q "^ALERTE URGENT audit-muet" "$work/audit-absent.out" || ko "audit_muet : auditctl muet non signalé"
+rm -f "$work/audit-regles"
+lance audit-non-pose
+grep -q 'audit-muet' "$work/audit-non-pose.out" && ko "audit_muet : alerte alors qu'auditd n'est pas posé"
+# Nouvelles règles en attente d'un redémarrage (installer-surveillance.sh, même démarrage) : dit
+# dans le bilan ; d'un démarrage précédent : rien.
+sain
+echo boot-1 >"$work/audit-attente"
+courriel audit-attente
+grep -qF "nouvelles règles d'audit au prochain redémarrage" "$work/audit-attente.mail" || ko "audit_attente : absent du bilan"
+grep -qF "Enregistrement des commandes (auditd, en mémoire) : actif, règles verrouillées" "$work/audit-attente.mail" || ko "audit : ligne du bilan absente"
+echo boot-0 >"$work/audit-attente"
+courriel audit-ancien
+grep -qF "prochain redémarrage" "$work/audit-ancien.mail" && ko "audit_attente : attente d'un démarrage précédent dite"
+
+# TRACES : dossiers de traces d'incident encore sur le serveur (volume chiffré et disque système),
+# avec leur âge et la commande pour les effacer ; plus de 6 mois : à traiter. Effacées : plus rien.
+sain
+d1=$(date -u -d "@$((NOW - 10 * 86400))" +%Y%m%d)-101010
+d2=$(date -u -d "@$((NOW - 200 * 86400))" +%Y%m%d)-090909
+mkdir -p "$work/donnees/urgence/$d1" "$work/urgence-racine/traces-$d2" "$work/urgence-racine/autre"
+date +%s >"$work/donnees/urgence/compromission"
+courriel traces
+grep -q "^⚠️ TRACES .*$work/donnees/urgence/$d1.*10 jour" "$work/traces.mail" || ko "traces : dossier du volume absent ou sans âge ($(grep -a TRACES "$work/traces.mail"))"
+grep -q "^❌ TRACES .*$work/urgence-racine/traces-$d2.*200 jour" "$work/traces.mail" || ko "traces : dossier du disque système (plus de 6 mois) absent"
+[ "$(grep -c 'TRACES' "$work/traces.mail")" -ge 2 ] || ko "traces : deux lignes attendues"
+grep -a TRACES "$work/traces.mail" | grep -qF "urgence.sh traces effacer" || ko "traces : commande d'effacement absente"
+grep -qF "6 mois" "$work/traces.mail" || ko "traces : durée de garde absente"
+grep -qF "urgence-racine/autre" "$work/traces.mail" && ko "traces : dossier non daté compté"
+rm -rf "$work/donnees/urgence" "$work/urgence-racine"
+courriel traces-effacees
+grep -q 'TRACES' "$work/traces-effacees.mail" && ko "traces : ligne TRACES après l'effacement"
+
 # 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
 # « Signalement » (rappel toutes les 6 h) ; catégorie grave : « URGENT » (toutes les heures),
 # sans le message ordinaire en plus.
@@ -654,6 +707,7 @@ sauvegarde sauvegarde
 restauration restauration
 ssh ssh-inconnue
 couper-volontaire remettre
+traces traces
 retabli -
 bilan -
 FIN
@@ -687,7 +741,7 @@ cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à ce
 	"Shhgone URGENT : site hors ligne" | "Shhgone URGENT : un service redémarre en boucle") echo hors-ligne ;;
 	"Shhgone URGENT : le serveur a redémarré") echo redemarre ;;
 	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté" | "Shhgone URGENT : un piège a été ouvert" | \
-		"Shhgone URGENT : surveillance des pièges arrêtée") echo integrite ;;
+		"Shhgone URGENT : surveillance des pièges arrêtée" | "Shhgone URGENT : enregistrement des commandes arrêté") echo integrite ;;
 	"Shhgone URGENT : salon signalé (contenu grave)" | "Shhgone Signalement : salon signalé" | "Shhgone URGENT : vague de signalements") echo signalements ;;
 	"Shhgone URGENT : disque presque plein ("*) echo disque ;;
 	"Shhgone URGENT : disque en panne annoncée" | "Shhgone URGENT : mémoire presque pleine") echo materiel ;;
@@ -748,6 +802,9 @@ done
 # Pièges : même modèle (raison, explication, commande urgence.sh integrite au vrai chemin).
 cp "$work/courriels-pieges" "$work/courriels"
 analyser pieges
+# Enregistrement des commandes arrêté : même modèle.
+cp "$work/courriels-audit" "$work/courriels"
+analyser audit
 
 # chemin_reel : banc lancé depuis une copie hors de /opt/shhdrop : la commande porte le vrai chemin.
 mkdir -p "$work/copie"

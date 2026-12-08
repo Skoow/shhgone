@@ -317,11 +317,41 @@ for essai in 1 2 3 4 5 6 7 8; do
 	done
 done
 
+# poser_chmod : chmod d'un piège en échec (son message cite le chemin) : arrêt sans chemin dans la
+# sortie, aucun piège laissé, aucune liste.
+mkdir -p "$w/faux-chmod"
+cat >"$w/faux-chmod/chmod" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+	case \$a in */id_ed25519_* | */credentials | */*env.bak | */sauvegarde-cles.tar | */env-production.bak)
+		echo "chmod: changing permissions of '\$a': Operation not permitted" >&2
+		exit 1 ;;
+	esac
+done
+exec /bin/chmod "\$@"
+EOF
+/bin/chmod +x "$w/faux-chmod/chmod"
+v4=$w/v4
+mkdir -p "$v4/root/.ssh" "$v4/etc/shhdrop" "$v4/var/backups" "$v4/opt"
+c=0
+PATH="$w/faux-chmod:$PATH" SHH_PIEGES_RACINE=$v4 "$P" poser >"$w/chmod.out" 2>&1 || c=$?
+[ "$c" != 0 ] || ko "poser_chmod : code 0"
+if grep -qE "$v4|id_ed25519|credentials|env\.bak|sauvegarde-cles|env-production" "$w/chmod.out"; then ko "poser_chmod : chemin dans la sortie ($(cat "$w/chmod.out"))"; fi
+[ -z "$(find "$v4" -type f)" ] || ko "poser_chmod : fichiers laissés : $(find "$v4" -type f)"
+# piege_ancien_umask : l'archive créée par poser est en 0600 même sous un umask permissif.
+rm -f "$w/alerte/piege.ancien"
+printf '112 3 112\n' >"$w/alerte/piege"
+(
+	umask 000
+	"$P" poser >"$w/archive2.out" 2>&1
+) || ko "piege_ancien_umask : poser en échec"
+[ "$(stat -c %a "$w/alerte/piege.ancien" 2>/dev/null)" = 600 ] || ko "piege_ancien_umask : archive en $(stat -c %a "$w/alerte/piege.ancien" 2>/dev/null)"
+
 # --- installer-surveillance.sh : paquet inotify-tools, unité shhdrop-pieges.service ---------------
 s=$w/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop"
 printf '@include common-session\n' >"$s/etc/pam.d/sshd"
-cp "$here/installer-surveillance.sh" "$depot/deploy/"
+cp "$here/installer-surveillance.sh" "$here/audit.rules" "$depot/deploy/"
 cp -r "$here/systemd" "$depot/deploy/"
 printf '#!/bin/sh\necho "$@" >>%s/apt.log\n' "$w" >"$w/apt"
 # shellcheck disable=SC2016 # script écrit tel quel

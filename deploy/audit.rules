@@ -1,0 +1,51 @@
+## Règles d'auditd (conception docs/conception/specs/2026-12-08-alertes-urgence-design.md §8 bis) :
+## chaque commande lancée sur la machine, chaque ouverture d'un fichier sensible, dans un journal en
+## mémoire seulement (tmpfs /run/shhdrop-audit, 64 Mo, auditd.conf posé par
+## installer-surveillance.sh), jamais sur le disque ; lu par « urgence.sh enquete » au moment d'un
+## incident.
+##
+## Posées par deploy/installer-surveillance.sh dans /etc/audit/rules.d/shhdrop.rules (0600), avec :
+##   - /opt/shhdrop/ remplacé par le chemin de la copie du dépôt, /srv/shhdrop/ par SHH_DATA_ROOT ;
+##   - avant « -e 2 » : l'authorized_keys de chaque compte, et chaque piège de la liste des pièges
+##     (clé « piege », jamais le chemin dans la clé ; jamais un piège dans ce fichier du dépôt).
+## Verrouillées (-e 2) : plus aucun changement sans redémarrer ; de nouvelles règles attendent le
+## prochain redémarrage (installer-surveillance.sh le dit, le bilan du lundi aussi).
+
+-D
+-b 8192
+-f 1
+
+## Messages de connexion (PAM, sshd), qui portent l'adresse IP : jamais enregistrés.
+-a never,exclude -F msgtype=USER_LOGIN
+-a never,exclude -F msgtype=USER_AUTH
+-a never,exclude -F msgtype=USER_ACCT
+-a never,exclude -F msgtype=CRED_ACQ
+-a never,exclude -F msgtype=CRED_DISP
+-a never,exclude -F msgtype=CRED_REFR
+-a never,exclude -F msgtype=USER_START
+-a never,exclude -F msgtype=USER_END
+-a never,exclude -F msgtype=USER_ERR
+-a never,exclude -F msgtype=LOGIN
+
+## Bruit des contrôles de santé (docker des scripts de surveillance, conteneurs) : avant la règle
+## des commandes (la première règle qui correspond l'emporte).
+-a never,exit -F arch=b64 -S execve -F exe=/usr/bin/docker
+-a never,exit -F arch=b32 -S execve -F exe=/usr/bin/docker
+-a never,exit -F arch=b64 -S execve -F exe=/usr/bin/containerd-shim-runc-v2
+-a never,exit -F arch=b32 -S execve -F exe=/usr/bin/containerd-shim-runc-v2
+
+## Chaque commande lancée (arguments, compte, session, heure).
+-a always,exit -F arch=b64 -S execve -F key=commande
+-a always,exit -F arch=b32 -S execve -F key=commande
+
+## Fichiers sensibles : lecture, écriture, changement d'attributs.
+-w /opt/shhdrop/deploy/.env -p rwa -k sensible
+-w /srv/shhdrop/secrets -p rwa -k sensible
+-w /etc/shhdrop -p rwa -k sensible
+-w /etc/shadow -p rwa -k sensible
+-w /etc/sudoers -p rwa -k sensible
+-w /etc/sudoers.d -p rwa -k sensible
+-w /etc/ssh -p rwa -k sensible
+-w /root/.ssh -p rwa -k sensible
+
+-e 2

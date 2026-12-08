@@ -483,16 +483,20 @@ mkdir -p "$s/etc/pam.d" "$s/etc/ssh/sshd_config.d"
 printf 'session required pam_env.so user_readenv=1 envfile=/etc/default/locale\n@include common-session\n' >"$s/etc/pam.d/sshd"
 printf 'Include /etc/ssh/sshd_config.d/*.conf\nSubsystem\tsftp\t/usr/lib/openssh/sftp-server\nUsePAM yes\n' >"$s/etc/ssh/sshd_config"
 printf 'subsystem sftp internal-sftp\n' >"$s/etc/ssh/sshd_config.d/50-autre.conf"
-cp "$here/installer-surveillance.sh" "$depot/deploy/"
+cp "$here/installer-surveillance.sh" "$here/audit.rules" "$depot/deploy/"
 cp -r "$here/systemd" "$depot/deploy/"
 surv() { # <nom> : lance l'installation sur le faux /etc
 	SHH_SURV_RACINE=$s SHH_SURV_SYSTEMCTL="$w/systemctl" SHH_SURV_SSHD="$w/sshd" SHH_SURV_APT=true SHH_SURV_AIDE=aide \
+		SHH_SURV_AUDITCTL="$w/auditctl" SHH_SURV_AUGENRULES=true \
 		"$depot/deploy/installer-surveillance.sh" >"$w/$1.out" 2>"$w/$1.err"
 }
 # shellcheck disable=SC2016 # script écrit tel quel
 printf '#!/bin/sh\necho "$@" >>%s/systemctl.log\ncase $1 in is-*) exit 1 ;; esac\n' "$w" >"$w/systemctl"
 printf '#!/bin/sh\nexit 0\n' >"$w/sshd"
-chmod +x "$w/systemctl" "$w/sshd"
+# auditd (test-audit.sh l'essaie en détail) : posé, en marche, règles verrouillées.
+# shellcheck disable=SC2016 # script écrit tel quel
+printf '#!/bin/sh\ncase $1 in -s) printf "enabled 2\\npid 7\\n" ;; esac\n' >"$w/auditctl"
+chmod +x "$w/systemctl" "$w/sshd" "$w/auditctl"
 surv surv1 || ko "surv1 : code ($(cat "$w/surv1.err"))"
 grep -qxF "session optional pam_exec.so quiet type=open_session /bin/bash -p $depot/deploy/ssh-connexion.sh" "$s/etc/pam.d/sshd" || ko "surv1 : ligne PAM absente"
 grep -q 'user_readenv=1' "$s/etc/pam.d/sshd" && ko "surv1 : user_readenv=1 resté"

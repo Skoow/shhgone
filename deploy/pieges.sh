@@ -220,7 +220,7 @@ poser() {
 			: >"$p"
 		) 2>/dev/null || die "piège n°$((i + 1)) : fichier apparu entre-temps, rien n'est posé"
 		ecrits+=("$p")
-		chmod 0600 -- "$p"
+		chmod 0600 -- "$p" 2>/dev/null || die "piège n°$((i + 1)) : droits impossibles à régler, rien n'est posé"
 		contenu "$g" "$tmp" >>"$p" 2>/dev/null || die "piège n°$((i + 1)) : écriture impossible, rien n'est posé"
 	done
 	mkdir -p "${liste%/*}"
@@ -231,7 +231,11 @@ poser() {
 	# Ouverture déjà signalée : gardée (ajoutée à piege.ancien, « <envoi> <n°> <heure> », sans
 	# chemin), puis le drapeau est effacé (acquittement).
 	if [ -f "$etat_alerte/piege" ]; then
-		cat -- "$etat_alerte/piege" >>"$etat_alerte/piege.ancien"
+		# Créée en 0600 dès le départ (umask 077 de ce script, redit ici : jamais lisible par d'autres).
+		(
+			umask 077
+			cat -- "$etat_alerte/piege" >>"$etat_alerte/piege.ancien"
+		)
 		chmod 0600 "$etat_alerte/piege.ancien"
 		rm -f -- "$etat_alerte/piege"
 	fi
