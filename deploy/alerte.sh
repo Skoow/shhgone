@@ -656,7 +656,7 @@ if [ -e "$audit_regles" ]; then
 	if [ "$audit_en" = 2 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then
 		audit_etat=ok
 		rm -f -- "$etat/audit-muet"
-	elif [[ $audit_en =~ ^[01]$ ]] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]] && [ "$monte" != oui ]; then
+	elif [ "$audit_en" = 1 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]] && [ "$monte" != oui ]; then
 		audit_etat=volume
 		rm -f -- "$etat/audit-muet"
 	else
@@ -665,6 +665,13 @@ if [ -e "$audit_regles" ]; then
 		envoyer audit-muet $HEURE "$audit_raison" "Shhgone URGENT : enregistrement des commandes arrêté" \
 			"Les commandes lancées sur la machine et les ouvertures des fichiers sensibles ne sont plus enregistrées (ou un intrus root pourrait changer les règles) : quelqu'un a pu couper l'enregistrement. Sans redémarrage de ta part, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 	fi
+fi
+# Verrouillées SANS la surveillance des secrets du volume (marque de ce démarrage, posée par
+# deverrouiller.sh ou installer-surveillance.sh) : URGENT aussi.
+if [ "$audit_etat" = ok ] && [ -n "$boot" ] && [ "$(head -c 100 "${SHH_ALERTE_AUDIT_SANS_VOLUME:-/var/lib/shhdrop-audit/sans-volume}" 2>/dev/null | tr -d '\n')" = "$boot" ]; then
+	audit_etat=muet
+	envoyer audit-muet $HEURE "Règles d'audit verrouillées sans la surveillance des secrets du volume." "Shhgone URGENT : enregistrement des commandes arrêté" \
+		"Les ouvertures des secrets du volume chiffré ne sont pas enregistrées jusqu'au prochain redémarrage (règle refusée au déverrouillage : sudo auditctl -l). Si tu n'as rien changé, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 fi
 audit_attente=0
 if [ -n "$boot" ] && [ "$(head -c 100 "${SHH_ALERTE_AUDIT_ATTENTE:-/var/lib/shhdrop-audit/en-attente}" 2>/dev/null | tr -d '\n')" = "$boot" ]; then

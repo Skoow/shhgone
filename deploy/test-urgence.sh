@@ -570,6 +570,10 @@ printf 'a\n' >"$sys/usr/local/bin/outil-a" && touch -d "@$t1" "$sys/usr/local/bi
 printf 'b\n' >"$sys/etc/b.conf" && touch -d "@$t4" "$sys/etc/b.conf"
 printf 'c\n' >"$sys/var/backups/c.dat" && touch -d "@$t5" "$sys/var/backups/c.dat"
 printf 'bruit\n' >"$sys/var/log/bruit.log" && touch -d "@$t5" "$sys/var/log/bruit.log"
+# Programmes du système : l'un changé hors de toute mise à jour (dpkg.log), l'autre pendant une.
+mkdir -p "$sys/usr/sbin"
+printf 'x\n' >"$sys/usr/sbin/sshd-change" && touch -d "@$t4" "$sys/usr/sbin/sshd-change"
+printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 06:12:30" "$sys/usr/sbin/outil-maj"
 printf '#!/bin/sh\necho kit\n' >"$sys/tmp/kit" && chmod 0755 "$sys/tmp/kit"
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIintrus intrus\n' >"$sys/home/debian/.ssh/authorized_keys"
 printf '[Service]\nExecStart=/tmp/kit\n' >"$sys/etc/systemd/system/porte.service"
@@ -638,6 +642,12 @@ for m in /usr/local/bin/outil-a SHA256:inconnue "curl http://203.0.113.9/x"; do
 done
 # enquete_chrono_bruit : fichiers ordinaires (journaux, /etc/b.conf, /var/backups) hors de la
 # chronologie, dans fichiers-modifies.txt avec leur heure.
+# enquete_binaire : programme du système changé hors d'une mise à jour : dans la chronologie ;
+# pendant une mise à jour (dpkg.log) : non.
+grep -qF /usr/sbin/sshd-change "$work/chrono" || ko "enquete_binaire : programme changé hors mise à jour absent de la chronologie"
+# (outil-maj : sa date de changement, ctime, est celle de la création de l'essai, hors mise à
+# jour : seule sa date de modification, pendant la mise à jour, doit rester hors chronologie.)
+! grep -qE 'modifié : /usr/sbin/outil-maj' "$work/chrono" || ko "enquete_binaire : programme modifié pendant une mise à jour dans la chronologie"
 for m in /etc/b.conf /var/backups/c.dat /var/log/bruit.log; do
 	! grep -qF -- "$m" "$work/chrono" || ko "enquete_chrono_bruit : $m dans la chronologie"
 done
@@ -671,6 +681,9 @@ grep -qF "curl http://203.0.113.9/x" "$work/s3" || ko "enquete : commande lancé
 # enquete_porte : clé jamais vue avant la fenêtre → « clé SSH », avec l'élément à l'appui.
 section "$e" 2 >"$work/s2"
 grep -qF "Porte probable : clé SSH" "$work/s2" || ko "enquete_porte : clé SSH non retenue ($(head -n 5 "$work/s2"))"
+# enquete_terminal : le résumé affiché reprend les conclusions du rapport (pas perdues dans un
+# sous-shell).
+grep -qF "Porte d'entrée probable : clé SSH" "$work/sortie" || ko "enquete_terminal : porte non affichée ($(grep -F 'Porte' "$work/sortie"))"
 grep -qF "SHA256:inconnue" "$work/s2" || ko "enquete_porte : élément à l'appui absent"
 
 # enquete_copies : l'outil déposé dans /tmp est copié sous fichiers/, son SHA-256 dans empreintes.txt.
@@ -748,6 +761,8 @@ grep -qF -- "--depuis" "$work/resume" || ko "enquete_resume_debut : --depuis non
 # Aucune session, aucun processus des visites : « non ».
 grep -q "^3\..*: non" "$work/resume" || ko "enquete_encore_la : sans session, pas « non » ($(grep '^3\.' "$work/resume"))"
 grep '^À faire' "$work/resume" | grep -qF "urgence.sh couper" && ko "enquete_encore_la : couper proposé sans présence"
+grep -qF "Encore là maintenant : non" "$work/sortie" || ko "enquete_terminal : « non » non affiché ($(grep -F 'Encore là' "$work/sortie"))"
+grep -qF "Il est peut-être encore là" "$work/sortie" && ko "enquete_terminal : « peut-être encore là » affiché alors que non"
 rm -f "$sys2/usr/local/bin/bord"
 # enquete_ta_session : les commandes de la session qui lance l'enquête (auditd : ses=12, celle du
 # script) et les processus du script lui-même ne comptent ni comme visite ni comme présence ; un
@@ -757,15 +772,20 @@ v4=$((maintenant - 300)) moi1=$((maintenant - 120))
 printf 'type=SYSCALL msg=audit(%s.1:301): arch=c000003e syscall=59 success=yes auid=1000 uid=0 tty=pts1 ses=9 comm="sleep" exe="/usr/bin/sleep" key="commande"\ntype=EXECVE msg=audit(%s.1:301): argc=2 a0="sleep" a1="999"\n' "$v4" "$v4" >>"$sys2/run/shhdrop-audit/audit.log"
 printf 'type=SYSCALL msg=audit(%s.1:302): arch=c000003e syscall=59 success=yes auid=0 uid=0 tty=pts2 ses=12 comm="sudo" exe="/usr/bin/sudo" key="commande"\ntype=EXECVE msg=audit(%s.1:302): argc=3 a0="sudo" a1="/opt/shhdrop/deploy/urgence.sh" a2="enquete"\n' "$moi1" "$moi1" >>"$sys2/run/shhdrop-audit/audit.log"
 rm -rf "$donnees/urgence"
-# shellcheck disable=SC2016 # $$ et $PPID : ceux du faux ps, fils du script
+# Faux ps : le faux ps lui-même et toute sa lignée (fils du script, puis le script, puis ses
+# parents), lancés il y a 300 s (pendant la 4e visite : seul l'arbre les exclut) ; un processus
+# d'une autre session lancé à l'instant (pendant l'enquête) : présence.
+# shellcheck disable=SC2016 # $$ : celui du faux ps
+faux_ps='echo "1 0 999999 /sbin/init"; echo "4243 1 0 /tmp/.x/neuf"; p=$$; while [ "$p" -gt 1 ]; do q=$(ps -o ppid= -p "$p" | tr -d " "); echo "$p $q 300 faux-ps-du-script"; p=$q; done'
 SHH_URGENCE_SYSTEME=$sys2 SHH_URGENCE_UPTIME='echo 2020-01-01 00:00:00' SHH_URGENCE_WHO='true' SHH_URGENCE_SS='true' SHH_URGENCE_SESSION='echo 12' \
-	SHH_URGENCE_PS='echo "1 0 999999 /sbin/init"; echo "4242 1 200 /tmp/.x/porte"; echo "$$ $PPID 0 faux-ps-du-script"' lancer 'oui\n' enquete --depuis "$depuis"
+	SHH_URGENCE_PS="$faux_ps" lancer 'oui\n' enquete --depuis "$depuis"
 resume >"$work/resume"
 grep -qF "4 visites" "$work/resume" || ko "enquete_ta_session : visites ($(grep -i visite "$work/resume" | head -n 2))"
 grep -qF "$(date -u -d "@$moi1" '+%Y-%m-%d %H:%M:%S')" "$work/resume" && ko "enquete_ta_session : ta propre commande compte dans une visite"
 grep -qF "$(date -u -d "@$v4" '+%Y-%m-%d %H:%M:%S')" "$work/resume" || ko "enquete_ta_session : fin de la 4e visite absente"
 grep -q "^3\..*: oui" "$work/resume" || ko "enquete_ta_session : processus de l'intrus vivant, pas « oui »"
-grep -qF 4242 "$work/resume" || ko "enquete_ta_session : processus de l'intrus non nommé"
+grep -qF 4243 "$work/resume" || ko "enquete_ta_session : processus de l'intrus lancé pendant l'enquête non nommé"
+grep -qF "Encore là maintenant : oui" "$work/sortie" || ko "enquete_terminal : « oui » non affiché ($(grep -F 'Encore là' "$work/sortie"))"
 grep -qF faux-ps-du-script "$work/resume" && ko "enquete_ta_session : processus du script compté comme présence"
 grep -F 'urgence.sh enquete' "$(trace_enquete)/enquete.txt" | grep -qF 'ta session' || ko "enquete_ta_session : commande de ta session non marquée"
 cp "$work/audit2" "$sys2/run/shhdrop-audit/audit.log"

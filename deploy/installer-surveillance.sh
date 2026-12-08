@@ -249,12 +249,12 @@ WantedBy=local-fs.target" || c=$?
 	c=0
 	ecrire_si_change "$r/etc/systemd/system/auditd.service.d/shhdrop.conf" 0644 "# Shhdrop : le journal d'audit est dans le tmpfs /run/shhdrop-audit (jamais sur le disque).
 # /etc/audit/audit.rules (chemins des pièges) réécrit en 0640 par augenrules (ExecStartPost
-# d'auditd) : remis en 0600 juste après (les ExecStartPost d'un ajout passent après ceux de l'unité).
+# d'auditd), et sa copie .prev : remis en 0600 juste après (les ExecStartPost d'un ajout passent après ceux de l'unité).
 [Unit]
 RequiresMountsFor=/run/shhdrop-audit
 
 [Service]
-ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules" || c=$?
+ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.prev" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "auditd.service.d/shhdrop.conf : écriture impossible" ;; esac
 	if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
 	"$systemctl_" is-enabled --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null && "$systemctl_" is-active --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null ||
@@ -381,10 +381,27 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules" || c=$?
 	# Volume monté : règles voulues = démarrage + volume (et verrou) ; sinon démarrage seulement.
 	volume_monte=0
 	if "$mountpoint_" -q "$donnees_audit" >/dev/null 2>&1; then volume_monte=1; fi
-	verrouiller() { # règles du volume puis -e 2 (comme deverrouiller.sh) ; 0 si verrouillées
-		"$auditctl_" -R "$volume_regles" >/dev/null 2>&1 || true
+	# verrouiller : règles du volume puis -e 2 (comme deverrouiller.sh) ; 0 si verrouillées. auditctl
+	# en échec (une règle refusée, -c continue) : chaque surveillance du volume est cherchée dans
+	# « auditctl -l » ; absente : dit, et marque de ce démarrage pour l'URGENT d'alerte.sh.
+	sans_volume=$r/var/lib/shhdrop-audit/sans-volume
+	verrouiller() {
+		local rc=0 w sans=0
+		"$auditctl_" -R "$volume_regles" >/dev/null 2>&1 || rc=$?
 		read -r a_enabled a_pid < <(audit_etat)
-		[ "$a_enabled" = 2 ]
+		[ "$a_enabled" = 2 ] || return 1
+		if [ "$rc" != 0 ]; then
+			while read -r w; do
+				"$auditctl_" -l 2>/dev/null | grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" || sans=1
+			done < <(awk '$1 == "-w" {print $2}' "$r$volume_regles" 2>/dev/null)
+		fi
+		if [ "$sans" = 1 ]; then
+			pb "règles d'audit verrouillées SANS la surveillance des secrets du volume (auditctl -l) : alerte.sh le signale ; corrigé au prochain redémarrage"
+			if mkdir -p "${sans_volume%/*}"; then cat "$r/proc/sys/kernel/random/boot_id" >"$sans_volume" 2>/dev/null || true; fi
+			return 2
+		fi
+		rm -f -- "$sans_volume"
+		return 0
 	}
 	if [ "$volume_monte" = 1 ]; then
 		attendues=$(cat "$regles" "$r$volume_regles" 2>/dev/null | canon)
@@ -394,7 +411,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules" || c=$?
 	if [ "$attendues" = "$("$auditctl_" -l 2>/dev/null | canon)" ]; then
 		rm -f -- "$attente"
 		if [ "$a_enabled" != 2 ] && [ "$volume_monte" = 1 ]; then
-			verrouiller || pb "règles d'audit non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale"
+			c=0
+			verrouiller || c=$?
+			[ "$c" != 1 ] || pb "règles d'audit non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale"
 		fi
 	elif [ "$a_enabled" = 2 ]; then
 		echo "surveillance : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées, -e 2)"
@@ -407,10 +426,13 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules" || c=$?
 		chmod 0600 "$r/etc/audit/audit.rules" 2>/dev/null || true
 		if [ "$volume_monte" = 0 ]; then
 			echo "surveillance : règles d'audit chargées ; verrouillées au déverrouillage du volume (deverrouiller.sh)"
-		elif verrouiller; then
-			echo "surveillance : règles d'audit chargées et verrouillées"
 		else
-			pb "règles d'audit chargées mais non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale"
+			c=0
+			verrouiller || c=$?
+			case $c in
+			0) echo "surveillance : règles d'audit chargées et verrouillées" ;;
+			1) pb "règles d'audit chargées mais non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale" ;;
+			esac
 		fi
 	else
 		pb "règles d'audit non chargées (augenrules --load ; auditctl -s) : alerte.sh le signale"

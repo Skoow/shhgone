@@ -18,6 +18,8 @@
 -D
 -b 8192
 -f 1
+## Une règle en erreur (piège disparu, chemin refusé) n'arrête pas le chargement des suivantes.
+-c
 
 ## Messages de connexion (PAM, sshd), qui portent l'adresse IP : jamais enregistrés.
 -a never,exclude -F msgtype=USER_LOGIN
@@ -33,7 +35,8 @@
 
 ## Bruit des contrôles de santé, lancés par des services seulement (auid non posé : minuteurs,
 ## dockerd) : docker des scripts de surveillance, runc des contrôles de santé des conteneurs (exe est
-## le programme lancé). Un « docker exec » lancé depuis une session (auid posé) reste enregistré.
+## le programme lancé). Un « docker exec » lancé depuis une session (auid posé) reste enregistré, et
+## la commande exécutée DANS le conteneur (par « runc init », exe = ce programme) aussi.
 ## Avant la règle des commandes (la première règle qui correspond l'emporte).
 -a never,exit -F arch=b64 -S execve -F exe=/usr/bin/docker -F auid=unset
 -a never,exit -F arch=b32 -S execve -F exe=/usr/bin/docker -F auid=unset

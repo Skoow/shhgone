@@ -55,7 +55,6 @@
 # dernier contrôle d'intégrité propre (dernier-ok d'integrite.sh), sinon 7 jours ; volume des
 # données exclu. Une aide, pas une preuve : chaque conclusion dit sur quoi elle repose.
 set -euo pipefail
-debut_script=$(($(date +%s) - SECONDS))
 export LC_ALL=C
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
@@ -1293,13 +1292,21 @@ evenements() {
 			if (m >= d && (b < 0 || m - b > 1 || b - m > 1)) print int(m) "\tmodifié\t" mo "\t" p
 			if (c >= d && c - m > 1 && (b < 0 || c - b > 1)) print int(c) "\tchangé\t" mo "\t" p
 		}' >"$ew/fichiers"
-	# Chronologie : fichiers notables seulement (dépôt d'outils, persistance, SUID, pièges) ; tous
+	# Chronologie : fichiers notables seulement (dépôt d'outils, persistance, SUID, pièges, programmes
+	# du système changés hors mise à jour) ; tous
 	# les autres dans fichiers-modifies.txt.
+	# Programmes et bibliothèques du système changés hors d'une mise à jour (à plus de 10 min de
+	# toute ligne de dpkg.log) : signe fort, gardés aussi.
 	printf '%s\n' "${pieges_chemins[@]}" >"$ew/pieges"
-	awk -F'\t' -v pf="$ew/pieges" -v dep="$depot/" -v rap="$rapports/" '
-		BEGIN {while ((getline l < pf) > 0) if (l != "") pg[l] = 1}
+	{ awk '$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ {print $1 " " $2}' "$sys/var/log/dpkg.log" 2>/dev/null | date -f - +%s 2>/dev/null || true; } >"$ew/maj"
+	awk -F'\t' -v pf="$ew/pieges" -v mf="$ew/maj" -v dep="$depot/" -v rap="$rapports/" '
+		BEGIN {
+			while ((getline l < pf) > 0) if (l != "") pg[l] = 1
+			while ((getline l < mf) > 0) if (l ~ /^[0-9]+$/) mj[++nm] = l + 0
+		}
+		function hors_maj(t,   i) { for (i = 1; i <= nm; i++) if (t - mj[i] <= 600 && mj[i] - t <= 600) return 0; return 1 }
 		index($4, dep) == 1 || index($4, "/opt/shhdrop/") == 1 || index($4, rap) == 1 {next}
-		($4 in pg) || $4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || (length($3) == 4 && substr($3, 1, 1) ~ /[4-7]/) || '"$PERSISTANCE_AWK"' {
+		($4 ~ /^\/(usr\/)?(s?bin|lib(32|64|x32)?)\// && hors_maj($1 + 0)) || ($4 in pg) || $4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || (length($3) == 4 && substr($3, 1, 1) ~ /[4-7]/) || '"$PERSISTANCE_AWK"' {
 		x = ($2 == "changé") ? " (droits, propriétaire ou date de modification changés après coup)" : ""
 		print $1 "\tfichier\t" $2 " : " $4 " (droits " $3 ")" x
 	}' "$ew/fichiers" >"$ew/chrono"
@@ -1496,7 +1503,8 @@ section_resume() {
 	moi=$(tty 2>/dev/null) || moi=""
 	moi=${moi#/dev/}
 	# Ce script : ses parents (sudo, ton shell), lui-même et ses sous-shells, tout ce qu'il a lancé
-	# (descendants de $$ et de $BASHPID, ou lancé depuis son départ), et ta session d'audit.
+	# (descendants de $$ et de $BASHPID, par l'arbre des processus), et ta session d'audit. Un
+	# processus lancé pendant l'enquête par un autre compte ou une autre session compte.
 	p=$$
 	for i in $(seq 1 50); do
 		ancetres+="$p "
@@ -1513,7 +1521,7 @@ section_resume() {
 			[ "$(cat -- "$p" 2>/dev/null)" = "$ma_session" ] && miens+="$(basename -- "${p%/sessionid}") "
 		done
 	fi
-	vivants=$(awk -v vf="$ew/visites" -v now="$(date +%s)" -v anc="$ancetres" -v racines=" $$ $BASHPID " -v miens="$miens" -v deb="$debut_script" '
+	vivants=$(awk -v vf="$ew/visites" -v now="$(date +%s)" -v anc="$ancetres" -v racines=" $$ $BASHPID " -v miens="$miens" '
 		BEGIN {while ((getline l < vf) > 0) {split(l, v, "\t"); n++; d[n] = v[2]; f[n] = v[3]}}
 		$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ {
 			a = $0; sub(/^[ ]*[0-9]+[ ]+[0-9]+[ ]+[0-9]+[ ]*/, "", a)
@@ -1526,7 +1534,7 @@ section_resume() {
 		END {
 			for (j = 1; j <= m; j++) {
 				q = pid[j]; s = st[q]; a = ar[q]
-				if (q == 1 || a ~ /^\[/ || index(anc, " " q " ") || index(miens, " " q " ") || s >= deb - 1 || du_script(q)) continue
+				if (q == 1 || a ~ /^\[/ || index(anc, " " q " ") || index(miens, " " q " ") || du_script(q)) continue
 				for (i = 1; i <= n; i++) if (s >= d[i] && s <= f[i] + 1800) {print q "\t" s "\t" a; break}
 			}
 		}' <<<"$ps_s")
@@ -1802,7 +1810,9 @@ enqueter() {
 		porte_section "$tri"
 		section_vu "$diffs"
 		section_corriger
-	} | ecrire_trace enquete.txt
+	} >"$ew/enquete.txt"
+	# (Écrit d'abord en mémoire, sans tube : encore_la et porte_probable restent dans ce shell.)
+	ecrire_trace enquete.txt <"$ew/enquete.txt"
 	{
 		printf 'Fichiers du système créés, modifiés ou changés dans la fenêtre (urgence.sh enquete ; « changé » : droits, propriétaire ou date de modification changés après coup)\n'
 		en_dates "$ew/fichiers"

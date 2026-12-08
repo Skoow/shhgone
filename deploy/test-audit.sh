@@ -25,6 +25,9 @@ lignes=$(grep -vE '^[[:space:]]*(#|$)' "$R")
 [ "$(head -n 1 <<<"$lignes")" = "-D" ] || ko "regles : -D n'est pas en premier"
 [ "$(sed -n 2p <<<"$lignes")" = "-b 8192" ] || ko "regles : -b 8192 n'est pas en deuxième"
 [ "$(sed -n 3p <<<"$lignes")" = "-f 1" ] || ko "regles : -f 1 n'est pas en troisième"
+# regles_c : « -c » avant toute règle : au démarrage (augenrules), une règle en erreur (piège
+# disparu) n'arrête pas le chargement des suivantes (vérifié avec le vrai augenrules).
+[ "$(sed -n 4p <<<"$lignes")" = "-c" ] || ko "regles_c : -c n'est pas la première règle après -D, -b, -f"
 # Verrou (-e 2) et règles du volume chiffré : pas au démarrage (le volume n'est pas encore monté :
 # une surveillance posée avant viserait le dossier vide sous le point de montage) ; ajoutés par
 # deverrouiller.sh après le montage (deploy/audit-volume.rules).
@@ -92,10 +95,12 @@ case "\$nom \$*" in
 	# auditd ne doit jamais démarrer avec sa configuration d'origine (journal sur le disque).
 	if [ -x "\$s/usr/sbin/policy-rc.d" ]; then echo bloque >"\$w/policy-pendant"; else echo libre >"\$w/policy-pendant"; fi
 	: >"\$w/auditd-installe" ;;
-"auditctl -s") printf 'enabled %s\nfailure 1\npid %s\n' "\$(mode enabled 0)" "\$(mode pid 0)" ;;
+"auditctl -s") [ "\$(mode s_echec non)" = non ] || exit 1; printf 'enabled %s\nfailure 1\npid %s\n' "\$(mode enabled 0)" "\$(mode pid 0)" ;;
 "auditctl -l") cat "\$w/chargees" 2>/dev/null || echo "No rules" ;;
 "auditctl -R "*)
 	[ "\$(mode enabled 0)" != 2 ] || exit 1
+	# r_partiel : la surveillance du volume refusée, le verrou posé quand même (-c).
+	if [ "\$(mode r_partiel non)" = oui ]; then echo 2 >"\$w/enabled"; exit 1; fi
 	f=\$2
 	[ -f "\$f" ] || f=\$s\$2
 	grep -vE '^-(e|c)( |\$)' "\$f" >>"\$w/chargees"
@@ -150,7 +155,7 @@ grep -q '^Options=.*size=64M' "$montage" || ko "pose : tmpfs non borné à 64 Mo
 grep -qxF 'RequiresMountsFor=/run/shhdrop-audit' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "pose : auditd non lié au montage"
 # audit_rules_0600 : /etc/audit/audit.rules (chemins des pièges), réécrit en 0640 par augenrules à
 # chaque démarrage d'auditd : remis en 0600 juste après (ExecStartPost, après celui d'auditd).
-grep -qxF 'ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "audit_rules_0600 : audit.rules pas remis en 0600 à chaque démarrage"
+grep -qxF 'ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.prev' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "audit_rules_0600 : audit.rules pas remis en 0600 à chaque démarrage"
 appele "systemctl mask --now systemd-journald-audit.socket" || ko "pose : copie des évènements d'audit dans journald non coupée"
 regles=$s/etc/audit/rules.d/shhdrop.rules
 [ "$(stat -c %a "$regles" 2>/dev/null)" = 600 ] || ko "pose : règles en $(stat -c %a "$regles" 2>/dev/null)"
@@ -247,8 +252,8 @@ if [ -z "$vf" ]; then ko "deverrouiller : verrouiller_audit absente"; else
 	# shellcheck disable=SC2329 # appelée par verrouiller_audit (eval)
 	auditctl() { "$work/sim" auditctl "$@"; }
 	eval "$vf"
-	# shellcheck disable=SC2034 # lue par verrouiller_audit (deverrouiller.sh)
-	audit_volume=$volume
+	# shellcheck disable=SC2034 # lues par verrouiller_audit (deverrouiller.sh)
+	audit_volume=$volume audit_marque=$work/sans-volume boot_id_fichier=$s/proc/sys/kernel/random/boot_id
 	echo 1 >"$work/enabled"
 	: >"$work/appels"
 	verrouiller_audit >/dev/null 2>&1
@@ -257,6 +262,28 @@ if [ -z "$vf" ]; then ko "deverrouiller : verrouiller_audit absente"; else
 	: >"$work/appels"
 	verrouiller_audit >/dev/null 2>&1
 	! appele "auditctl -R" || ko "deverrouiller : règles reposées alors que déjà verrouillées"
+	# deverrouiller_audit_illisible : auditctl -s en échec (set -euo pipefail de deverrouiller.sh) :
+	# la remise en service continue, l'audit est dit non verrouillé.
+	echo 1 >"$work/enabled"
+	echo oui >"$work/s_echec"
+	set +e
+	( set -euo pipefail; verrouiller_audit; echo SUITE ) >"$work/dv-illisible.out" 2>&1
+	set -e
+	grep -qx SUITE "$work/dv-illisible.out" || ko "deverrouiller_audit_illisible : deverrouiller.sh arrêté ($(cat "$work/dv-illisible.out"))"
+	grep -qF "NON verrouillé" "$work/dv-illisible.out" || ko "deverrouiller_audit_illisible : non dit"
+	rm -f "$work/s_echec"
+	# deverrouiller_sans_volume : règle du volume refusée, verrou posé : dit, et marque (boot_id)
+	# pour l'URGENT d'alerte.sh.
+	: >"$work/chargees"
+	echo 1 >"$work/enabled"
+	echo oui >"$work/r_partiel"
+	set +e
+	( set -euo pipefail; verrouiller_audit; echo SUITE ) >"$work/dv-partiel.out" 2>&1
+	set -e
+	grep -qF "SANS la surveillance des secrets du volume" "$work/dv-partiel.out" || ko "deverrouiller_sans_volume : non dit ($(cat "$work/dv-partiel.out"))"
+	[ "$(cat "$work/sans-volume" 2>/dev/null)" = boot-1 ] || ko "deverrouiller_sans_volume : marque absente"
+	grep -qx SUITE "$work/dv-partiel.out" || ko "deverrouiller_sans_volume : deverrouiller.sh arrêté"
+	rm -f "$work/r_partiel"
 	unset -f auditctl verrouiller_audit
 fi
 n_m=$(grep -n 'mount -o noatime' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
@@ -265,6 +292,16 @@ n_g=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | head -n 1 | cut -
 if ! { [ -n "$n_m" ] && [ -n "$n_v" ] && [ -n "$n_g" ] && [ "$n_m" -lt "$n_v" ] && [ "$n_v" -lt "$n_g" ]; }; then
 	ko "deverrouiller : verrou de l'audit absent, avant le montage, ou après la garde du site coupé"
 fi
+
+# installer_sans_volume : règle du volume refusée, verrou posé : signalé (pas « verrouillées »),
+# marque pour alerte.sh.
+echo 1 >"$work/enabled"
+: >"$work/chargees"
+echo oui >"$work/r_partiel"
+surv sans_volume
+grep -qF "SANS la surveillance des secrets du volume" "$work/sans_volume.err" || ko "installer_sans_volume : non signalé ($(cat "$work/sans_volume.out" "$work/sans_volume.err"))"
+[ "$(cat "$s/var/lib/shhdrop-audit/sans-volume" 2>/dev/null)" = boot-1 ] || ko "installer_sans_volume : marque absente"
+rm -f "$work/r_partiel"
 
 # auditd arrêté (pid 0) : relancé.
 echo 0 >"$work/pid"

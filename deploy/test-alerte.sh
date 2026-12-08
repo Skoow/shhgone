@@ -599,6 +599,21 @@ export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"' SHH_ALERTE_MON
 courriel audit-volume-ferme
 grep -q 'ALERTE URGENT audit-muet' "$work/audit-volume-ferme.out" && ko "audit_volume_ferme : URGENT alors que le volume est fermé"
 grep -qF "verrouillées au déverrouillage du volume" "$work/audit-volume-ferme.mail" || ko "audit_volume_ferme : absent du bilan"
+# audit_volume_ferme_inactif : volume fermé mais audit désactivé (enabled 0) : URGENT.
+sain
+export SHH_ALERTE_AUDIT='printf "enabled 0\nfailure 1\npid 42\n"' SHH_ALERTE_MONTE='echo non'
+lance audit-inactif
+grep -q 'ALERTE URGENT audit-muet' "$work/audit-inactif.out" || ko "audit_volume_ferme_inactif : enabled 0 accepté"
+# audit_sans_volume : verrouillé SANS la surveillance des secrets du volume (marque de ce
+# démarrage, deverrouiller.sh ou installer-surveillance.sh) : URGENT ; d'un démarrage précédent : rien.
+sain
+echo boot-1 >"$work/sans-volume"
+SHH_ALERTE_AUDIT_SANS_VOLUME="$work/sans-volume" lance audit-sans-volume
+grep -q "ALERTE URGENT audit-muet : .*sans la surveillance des secrets du volume" "$work/audit-sans-volume.out" || ko "audit_sans_volume : pas d'URGENT ($(grep ALERTE "$work/audit-sans-volume.out"))"
+sain
+echo boot-0 >"$work/sans-volume"
+SHH_ALERTE_AUDIT_SANS_VOLUME="$work/sans-volume" lance audit-sans-volume-ancien
+grep -q 'ALERTE URGENT audit-muet' "$work/audit-sans-volume-ancien.out" && ko "audit_sans_volume : marque d'un démarrage précédent signalée"
 sain
 rm -f "$work/audit-regles"
 lance audit-non-pose

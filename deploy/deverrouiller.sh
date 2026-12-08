@@ -67,21 +67,39 @@ fi
 #        volume est monté, surveillance de ses secrets puis verrou des règles (-e 2), depuis
 #        /etc/audit/shhdrop-volume.rules (posé par installer-surveillance.sh). Déjà verrouillées :
 #        rien. Échec : dit, sans arrêter la remise en service (alerte.sh envoie l'URGENT).
+#        auditctl en échec (une règle refusée, « -c » continue) : chaque surveillance du volume est
+#        cherchée dans « auditctl -l » ; absente : dit, et marque de ce démarrage (boot_id) pour
+#        l'URGENT d'alerte.sh. Jamais d'arrêt du script (set -e) : la remise en service suit.
 audit_volume=/etc/audit/shhdrop-volume.rules
+audit_marque=/var/lib/shhdrop-audit/sans-volume
+boot_id_fichier=/proc/sys/kernel/random/boot_id
 verrouiller_audit() {
-	local e
+	local e rc=0 w manque=0 l ws=()
 	[ -f "$audit_volume" ] || return 0
-	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}')
+	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}') || e=""
 	if [ "$e" = 2 ]; then
 		echo "2 bis. Enregistrement des commandes déjà verrouillé."
 		return 0
 	fi
-	auditctl -R "$audit_volume" >/dev/null 2>&1 || true
-	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}')
-	if [ "$e" = 2 ]; then
-		echo "2 bis. Enregistrement des commandes verrouillé (secrets du volume compris)."
-	else
+	auditctl -R "$audit_volume" >/dev/null 2>&1 || rc=$?
+	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}') || e=""
+	if [ "$e" != 2 ]; then
 		echo "2 bis. ATTENTION : enregistrement des commandes NON verrouillé (sudo auditctl -s ; sudo deploy/installer-surveillance.sh)." >&2
+		return 0
+	fi
+	if [ "$rc" != 0 ]; then
+		l=$(auditctl -l 2>/dev/null) || l=""
+		mapfile -t ws < <(awk '$1 == "-w" {print $2}' "$audit_volume" 2>/dev/null || true)
+		for w in "${ws[@]}"; do
+			printf '%s\n' "$l" | grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" || manque=1
+		done
+	fi
+	if [ "$manque" = 1 ]; then
+		echo "2 bis. ATTENTION : enregistrement des commandes verrouillé SANS la surveillance des secrets du volume (sudo auditctl -l) ; corrigé au prochain redémarrage. L'alerte le signale." >&2
+		{ mkdir -p "${audit_marque%/*}" && cat "$boot_id_fichier" >"$audit_marque"; } 2>/dev/null || true
+	else
+		rm -f -- "$audit_marque"
+		echo "2 bis. Enregistrement des commandes verrouillé (secrets du volume compris)."
 	fi
 }
 verrouiller_audit
