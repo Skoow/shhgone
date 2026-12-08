@@ -7,8 +7,8 @@
 # Un écart, une signature refusée ou une erreur réseau fait échouer le job : GitHub envoie
 # l'e-mail habituel d'échec de workflow. Jamais « vert » sur une erreur.
 #
-# Inactive tant que la variable du dépôt SHH_SONDE_HOTE (celle de sonde.yml, ex. shhgone.com)
-# n'est pas posée. Limites : ce job ne voit que ce que le serveur LUI sert ; un serveur compromis
+# Toujours active (décision du propriétaire, 8 décembre 2026), même si la sonde (sonde.yml) est
+# éteinte : hôte = variable du dépôt SHH_SITE_HOTE, sinon shhgone.com. Limites : ce job ne voit que ce que le serveur LUI sert ; un serveur compromis
 # qui ne piège que certaines victimes (adresse IP, navigateur) passe inaperçu ; les en-têtes
 # (CSP…) ne sont pas contrôlés. Plus de tolérance de la préproduction depuis l'ouverture au public.
 name: verifier-site
@@ -22,7 +22,6 @@ permissions: {}
 
 jobs:
   verifier:
-    if: ${{ vars.SHH_SONDE_HOTE != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -43,11 +42,11 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/cosign"
       - name: Site en ligne = une Release signée
         env:
-          HOTE: ${{ vars.SHH_SONDE_HOTE }}
+          HOTE: ${{ vars.SHH_SITE_HOTE || 'shhgone.com' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           . deploy/provenance.sh
-          [[ $HOTE =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || { echo "SHH_SONDE_HOTE hors format : $HOTE" >&2; exit 1; }
+          [[ $HOTE =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || { echo "SHH_SITE_HOTE hors format : $HOTE" >&2; exit 1; }
           # Les trois dernières Releases publiées (ordre de création), étiquettes web-v<x.y.z> seulement.
           gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --exclude-drafts --exclude-pre-releases \
             --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/etiquettes"
