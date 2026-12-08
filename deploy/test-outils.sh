@@ -180,13 +180,13 @@ for p in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -oh
 	if [[ ${p}NOUVEAU =~ $SHH_ENV_ESSAIS ]] && ! [[ ${p}NOUVEAU =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
 	[[ $PREFIXES_LEGITIMES == *" $p "* ]] || ko "env_prefixes : préfixe $p ni refusé dans .env ni connu"
 done
-# env_noms_calcules : nom de variable SHH_ calculé (« SHH_${x} », « SHH_X_$y ») : invisible pour
+# env_noms_calcules : nom de variable SHH_ calculé (« SHH_${x} », « SHH_X_$y », « SHH_X_$1 ») : invisible pour
 # l'essai ci-dessus ; seuls ceux-ci sont permis (préfixe refusé dans .env).
 NOMS_CALCULES_CONNUS="urgence.sh:	local var=SHH_URGENCE_\$1"
 while IFS= read -r l; do
 	[ -n "$l" ] || continue
 	[ "$l" = "$NOMS_CALCULES_CONNUS" ] || ko "env_noms_calcules : nom calculé non classé : $l"
-done < <(grep -E 'SHH_([A-Z0-9_]*_)?\$\{?[A-Za-z_]' "${scripts_deploy[@]}" | sed "s#^$here/##" || true)
+done < <(grep -E 'SHH_([A-Z0-9_]*_)?\$\{?[A-Za-z_0-9@*]' "${scripts_deploy[@]}" | sed "s#^$here/##" || true)
 for v in SHH_SURV_MOUNTPOINT SHH_PF_SYSTEMCTL SHH_ENV_ESSAIS SHH_ACTIONS_ETAT SHH_OSV_EXCEPTIONS SHH_SAUVEGARDE_OK SHH_SSH_CLE; do
 	refuse_env "systematique_$v" "$v=/tmp/VALEUR-SECRETE" "$v refusée"
 done
