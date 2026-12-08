@@ -723,6 +723,8 @@ echo ko >"$work/fi-mode"
 fi_lance refaire-ko integrite_refaire "deploy.sh essai"
 grep -qF "NON refaite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec non dit"
 grep -qF "urgence.sh integrite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec sans commande de tri"
+# M2 : jamais de base refaite en aveugle conseillée (A1) : seulement urgence.sh integrite, qui trie.
+grep -qF "integrite.sh refaire" "$work/fi-refaire-ko.err" && ko "integrite_refaire : échec qui conseille integrite.sh refaire en aveugle ($(grep -F 'integrite.sh refaire' "$work/fi-refaire-ko.err"))"
 # alertes_etat (M6, A15) : alertes non réglées, ou envoi raté, dits dans le bilan.
 : >"$work/fi-mdp"
 fi_lance alertes eval 'SHH_ALERTE_A= SHH_ALERTE_MDP_FICHIER=$work/fi-mdp; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'

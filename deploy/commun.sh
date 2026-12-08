@@ -767,8 +767,10 @@ integrite_refaire() {
 		return 0
 	fi
 	printf '%s\n' "$sortie" | tail -n 5 | sed 's/^/intégrité : /' >&2
-	printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire "%s" ; plus tard : sudo %s/deploy/urgence.sh integrite\n' \
-		"$depot" "$1" "$depot" >&2
+	# Jamais de base refaite en aveugle (A1, M2) : urgence.sh integrite trie et ne propose
+	# d'accepter que la liste affichée.
+	printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite : le contrôle de la nuit signalera les changements. Suite : sudo %s/deploy/urgence.sh integrite\n' \
+		"$depot" >&2
 	integrite_ligne="Base d'intégrité  : NON REFAITE (voir l'avertissement ci-dessus)"
 	return 1
 }
