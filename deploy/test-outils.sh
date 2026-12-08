@@ -137,8 +137,11 @@ if [ -z "$fa" ]; then ko "sauvegarde_acces : verifier_acces absente de sauvegard
 	acces_essai refus "lien" "$work/acces-lien"
 	cp "$work/acces-bon" "$work/acces-groupe" && chmod 0620 "$work/acces-groupe"
 	acces_essai refus "droits" "$work/acces-groupe"
-	cp "$work/acces-bon" "$work/acces-autre" && chmod 0600 "$work/acces-autre" && chown 65534 "$work/acces-autre"
-	acces_essai refus "propriétaire" "$work/acces-autre"
+	# Changer le propriétaire demande root (la CI tourne sans root : essai fait en local et sur le serveur).
+	if [ "$(id -u)" = 0 ]; then
+		cp "$work/acces-bon" "$work/acces-autre" && chmod 0600 "$work/acces-autre" && chown 65534 "$work/acces-autre"
+		acces_essai refus "propriétaire" "$work/acces-autre"
+	fi
 	mkdir -p "$work/acces-dossier"
 	acces_essai refus "fichier ordinaire" "$work/acces-dossier"
 	acces_essai refus "absent" "$work/acces-rien"
