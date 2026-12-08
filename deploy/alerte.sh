@@ -440,10 +440,13 @@ fi
 # la base) est lu ici. Installée (état présent) mais muette depuis 36 h : quelqu'un a pu couper le
 # contrôle (minuteur arrêté, AIDE retiré) ; URGENT. État disparu après avoir été vu (vu-integrite) :
 # URGENT aussi. Différences : rappel URGENT une fois par jour ; le premier rappel un jour après
-# l'e-mail « URGENT intégrité » d'integrite.sh (pas un second e-mail juste après), sauf si son
-# envoi a échoué (envoi-echec).
+# chaque e-mail « URGENT intégrité » d'integrite.sh (pas un second e-mail juste après, à chaque
+# incident), sauf si son envoi a échoué (envoi-echec). « courriel=non » : contrôle lancé à la
+# main (deploy.sh, pieges.sh poser, urgence.sh : liste affichée à l'écran), aucun e-mail n'est
+# parti : ni URGENT ni rappel d'ici (pas de fausse alerte pendant une installation), le contrôle
+# de la nuit envoie le sien. Résultat redevenu ok : integrite-differences effacé (I2).
 integ_etat=${SHH_ALERTE_INTEGRITE:-/var/lib/shhdrop-integrite/etat}
-integ_resultat="" integ_date="" integ_base="" integ_image="" integ_volume="" integ_paquets="" integ_ecarts=""
+integ_resultat="" integ_date="" integ_base="" integ_image="" integ_volume="" integ_paquets="" integ_ecarts="" integ_courriel=""
 if [ -f "$integ_etat" ]; then
 	while IFS='=' read -r k v; do
 		case $k in
@@ -454,6 +457,7 @@ if [ -f "$integ_etat" ]; then
 		volume) integ_volume=$v ;;
 		paquets) integ_paquets=$v ;;
 		ecarts) integ_ecarts=$v ;;
+		courriel) integ_courriel=$v ;;
 		esac
 	done <"$integ_etat"
 	etat_existe vu-integrite || etat_ecrire vu-integrite "$now" || true
@@ -469,9 +473,14 @@ elif [ -f "$integ_etat" ] && { ! [[ $integ_date =~ ^[0-9]+$ ]] || [ $((now - int
 	envoyer integrite-muette $HEURE "Pas de contrôle depuis plus de 36 h." "Shhgone URGENT : contrôle d'intégrité arrêté" \
 		"Le contrôle d'intégrité de la nuit n'a pas tourné : il a pu être coupé. La commande ci-dessous le relance. Suis README, « Que faire si une alerte d'intégrité arrive »."
 fi
-if [ "$integ_resultat" = alerte ]; then
+if [ "$integ_resultat" = ok ]; then
+	etat_effacer integrite-differences
+elif [ "$integ_resultat" = alerte ] && [ "$integ_courriel" != non ]; then
 	if [[ $integ_ecarts =~ ^[0-9]+$ ]]; then objet_ecarts="$integ_ecarts différence(s)"; else objet_ecarts="différence(s) trouvée(s)"; fi
-	if ! etat_existe integrite-differences && [[ $integ_date =~ ^[0-9]+$ ]] && [ "$integ_date" -le "$now" ] &&
+	# E-mail d'integrite.sh plus récent que le dernier envoi noté : noté envoyé à sa date.
+	read -r integ_envoi _ <<<"$(etat_lire integrite-differences)" || true
+	[[ ${integ_envoi:-} =~ ^[0-9]+$ ]] || integ_envoi=0
+	if [[ $integ_date =~ ^[0-9]+$ ]] && [ "$integ_date" -le "$now" ] && [ "$integ_envoi" -lt "$integ_date" ] &&
 		[ $((now - integ_date)) -lt $((20 * HEURE)) ] && [ ! -f "$etat/envoi-echec" ]; then
 		etat_ecrire integrite-differences "$integ_date" || true
 	fi

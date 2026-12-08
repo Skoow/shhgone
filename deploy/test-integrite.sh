@@ -160,6 +160,7 @@ for p in "changé : /etc/ssh/sshd_config" "changé : /home/debian/.ssh/authorize
 	grep -qF -- "- $p" "$w/change.mail" || ko "change : « $p » absent de l'e-mail"
 done
 [ "$(etat resultat)" = alerte ] || ko "change : état $(etat resultat)"
+[ -z "$(etat courriel)" ] || ko "change : contrôle de la nuit (e-mail envoyé) noté courriel=$(etat courriel)"
 [ "$(etat base)" = "$b1" ] || ko "change : la base a changé malgré une différence"
 propre change
 # integrite_modele : modèle des e-mails de problème (raison, explication, commande d'urgence
@@ -472,6 +473,7 @@ grep -qxF -- "- changé : piège n°3" "$w/sans-courriel.out" || ko "numerotatio
 grep -qxF -- "- changé-droits : dossier d'un piège" "$w/sans-courriel.out" || ko "dossier_piege : dossier non masqué ($(grep -a '^- ' "$w/sans-courriel.out"))"
 grep -qE ' : /root/\.ssh$' "$w/sans-courriel.out" && ko "dossier_piege : /root/.ssh affiché"
 [ "$(etat resultat)" = alerte ] || ko "sans_courriel : état $(etat resultat)"
+[ "$(etat courriel)" = non ] || ko "sans_courriel : état sans courriel=non (alerte.sh le prendrait pour un e-mail envoyé)"
 sans_piege sans-courriel
 if "$depot/deploy/integrite.sh" verifier --autre >/dev/null 2>&1; then ko "sans_courriel : option inconnue acceptée"; fi
 # Drapeau integrite-en-cours : présent pendant chaque passage d'AIDE, retiré à la fin (même en erreur).

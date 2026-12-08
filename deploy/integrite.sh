@@ -434,8 +434,15 @@ empreinte() {
 	done | sha256sum | cut -c1-16 | sed -E 's/(....)(....)(....)(....)/\1-\2-\3-\4/'
 }
 n_paquets=0 n_ecarts=0
-ecrire_etat() { # <resultat> <volume>
-	printf 'resultat=%s\ndate=%s\nbase=%s\nimage=%s\nvolume=%s\npaquets=%s\necarts=%s\n' "$1" "$now" "$(empreinte)" "$image_etat" "$2" "$n_paquets" "$n_ecarts" >"$etat/etat.neuf"
+# ecrire_etat <resultat> <volume> [--sans-courriel] : avec --sans-courriel (contrôle lancé par
+# deploy.sh, pieges.sh poser ou urgence.sh : liste affichée à l'écran, aucun e-mail), la ligne
+# « courriel=non » dit à alerte.sh qu'aucun e-mail n'est parti : ni URGENT de sa part, ni
+# « déjà envoyé » (I2). Le contrôle de la nuit (sans l'option) envoie son URGENT lui-même.
+ecrire_etat() {
+	{
+		printf 'resultat=%s\ndate=%s\nbase=%s\nimage=%s\nvolume=%s\npaquets=%s\necarts=%s\n' "$1" "$now" "$(empreinte)" "$image_etat" "$2" "$n_paquets" "$n_ecarts"
+		if [ "${3:-}" = --sans-courriel ]; then printf 'courriel=non\n'; fi
+	} >"$etat/etat.neuf"
 	mv -f "$etat/etat.neuf" "$etat/etat"
 	# Dernier contrôle propre (heure Unix) : début de la fenêtre de « urgence.sh enquete », gardé
 	# quand un contrôle suivant trouve des différences.
@@ -604,12 +611,12 @@ verifier() { # [--sans-courriel]
 	while IFS= read -r l; do [ -n "$l" ] && pbs+=("$l"); done <"$tmp/images"
 	while IFS= read -r l; do [ -n "$l" ] && pbs+=("$l"); done < <(controle_conformite)
 	if [ ${#pbs[@]} -eq 0 ]; then
-		ecrire_etat ok "$volume"
+		ecrire_etat ok "$volume" "$sans_courriel"
 		echo "intégrité : rien de changé (base $(empreinte))"
 		return 0
 	fi
 	n_ecarts=${#pbs[@]}
-	ecrire_etat alerte "$volume"
+	ecrire_etat alerte "$volume" "$sans_courriel"
 	local texte="Raison : Des fichiers du système ont changé.
 Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]} différence(s) avec l'empreinte du serveur sain.
 NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».

@@ -525,6 +525,33 @@ mkdir -p "$work/etat-echecs-rate"
 printf '%s %s integrite\n' $((NOW - 3600)) $((NOW - 3600)) >"$work/etat-echecs-rate/envoi-echec"
 lance echecs-rate
 grep -q "^ALERTE URGENT integrite-differences" "$work/echecs-rate.out" || ko "echecs : différences non envoyées alors que l'e-mail d'integrite.sh a échoué"
+# I2 (a) : contrôle lancé par deploy.sh, pieges.sh poser ou urgence.sh (--sans-courriel :
+# courriel=non, liste affichée à l'écran, aucun e-mail) pendant une installation, après un
+# premier incident (integrite-differences vieux de 10 jours) : aucun URGENT, ni maintenant ni au
+# rappel du lendemain ; l'état d'avant n'est pas pris pour un e-mail envoyé.
+sain
+printf "resultat=alerte\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=3\ncourriel=non\n" $((NOW - 120)) >"$work/integrite-etat"
+mkdir -p "$work/etat-installation"
+echo $((NOW - 10 * 86400)) >"$work/etat-installation/integrite-differences"
+lance installation
+grep -q "^ALERTE URGENT integrite-differences" "$work/installation.out" && ko "installation : faux URGENT intégrité pendant une installation (courriel=non)"
+[ "$(cat "$work/etat-installation/integrite-differences")" = $((NOW - 10 * 86400)) ] || ko "installation : contrôle sans e-mail noté comme envoyé"
+# I2 (b) : second incident : integrite-differences du premier (10 jours) ; le contrôle de la nuit
+# vient d'envoyer son URGENT (il y a 1 h) : pas de second URGENT ; rappel un jour après.
+sain
+printf "resultat=alerte\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=5\n" $((NOW - 3600)) >"$work/integrite-etat"
+mkdir -p "$work/etat-second"
+echo $((NOW - 10 * 86400)) >"$work/etat-second/integrite-differences"
+lance second
+grep -q "^ALERTE URGENT integrite-differences" "$work/second.out" && ko "second : URGENT en double après le premier incident"
+SHH_ALERTE_MAINTENANT=$((NOW + 82800)) relance second
+grep -q "^ALERTE URGENT integrite-differences" "$work/second.out2" || ko "second : pas de rappel un jour après le contrôle"
+# I2 (c) : résultat redevenu ok : integrite-differences effacé.
+sain
+mkdir -p "$work/etat-revenu"
+echo $((NOW - 10 * 86400)) >"$work/etat-revenu/integrite-differences"
+lance revenu
+[ ! -e "$work/etat-revenu/integrite-differences" ] || ko "revenu : integrite-differences gardé après un contrôle propre"
 propre echecs
 verifier_html echecs "À traiter"
 grep -qF 'Autres alertes en cours' <(html "$work/echecs.mail") || ko "echecs : autres alertes absentes du HTML"
