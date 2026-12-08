@@ -7,7 +7,9 @@
 #      est là, est masqué (il couvrirait tout /etc avec sa propre base : doublon bruyant) ;
 #   2. unités systemd de deploy/systemd : alerte (toutes les 15 min), purge du journal (tous les
 #      quarts d'heure), intégrité (chaque nuit), actions du tableau de bord (chaque minute,
-#      D42-72), avec le chemin de cette copie du dépôt ;
+#      D42-72), surveillance des pièges (service activé ; lancé seulement si la liste
+#      /etc/shhdrop/pieges existe, relancé si son unité change ; paquet inotify-tools), avec le
+#      chemin de cette copie du dépôt ;
 #   3. alerte à chaque connexion SSH : ligne pam_exec « optional » dans /etc/pam.d/sshd, et
 #      « user_readenv=1 » retiré (l'environnement d'un compte ne doit pas atteindre un
 #      programme lancé en root par PAM) ;
@@ -44,12 +46,13 @@ if ! command -v "$aide_" >/dev/null 2>&1; then
 fi
 # Outils du bilan du lundi (alerte.sh) et du tableau de bord (entretien.sh, dependances.sh,
 # D42-71) : jq (réponses de GitHub et d'OSV, état d'entretien), dig (DNSSEC, CAA,
-# SPF, DKIM, DMARC). Paquets Debian.
+# SPF, DKIM, DMARC) ; des pièges (pieges.sh) : inotifywait. Paquets Debian.
 manque=()
 command -v jq >/dev/null 2>&1 || manque+=(jq)
 command -v dig >/dev/null 2>&1 || manque+=(bind9-dnsutils)
+command -v inotifywait >/dev/null 2>&1 || manque+=(inotify-tools)
 if [ ${#manque[@]} -gt 0 ]; then
-	echo "surveillance : installation de ${manque[*]} (bilan du lundi)"
+	echo "surveillance : installation de ${manque[*]} (bilan du lundi, pièges)"
 	DEBIAN_FRONTEND=noninteractive "$apt_" install -y --no-install-recommends "${manque[@]}" >/dev/null ||
 		pb "${manque[*]} non installé(s) : le bilan du lundi le dira"
 fi
@@ -61,9 +64,11 @@ done
 
 # 2. Unités systemd (chemin de cette copie du dépôt).
 recharger=0
+pieges_change=0
 actives=()
 for u in shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shhdrop-journal.timer \
-	shhdrop-integrite.service shhdrop-integrite.timer shhdrop-action.service shhdrop-action.timer; do
+	shhdrop-integrite.service shhdrop-integrite.timer shhdrop-action.service shhdrop-action.timer \
+	shhdrop-pieges.service; do
 	neuf=$(sed "s#/opt/shhdrop/#$depot/#g" "$here/systemd/$u") || {
 		pb "deploy/systemd/$u illisible"
 		continue
@@ -73,6 +78,7 @@ for u in shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shh
 		if mkdir -p "${f%/*}" && printf '%s\n' "$neuf" >"$f.neuf" && chmod 0644 "$f.neuf" && mv -f "$f.neuf" "$f"; then
 			echo "surveillance : unité $u posée"
 			recharger=1
+			[ "$u" != shhdrop-pieges.service ] || pieges_change=1
 		else
 			pb "$u : écriture impossible"
 		fi
@@ -88,6 +94,21 @@ for u in "${actives[@]}"; do
 		pb "$u : activation impossible"
 	fi
 done
+# Pièges : service activé (démarrage de la machine) ; lancé, ou relancé si son unité a changé,
+# seulement si la liste existe (sinon ConditionPathExists le laisse arrêté).
+u=shhdrop-pieges.service
+"$systemctl_" is-enabled --quiet "$u" 2>/dev/null || "$systemctl_" enable "$u" >/dev/null 2>&1 || pb "$u : activation impossible"
+if [ -f "$r/etc/shhdrop/pieges" ]; then
+	if [ "$pieges_change" = 1 ]; then
+		"$systemctl_" restart "$u" >/dev/null 2>&1 || pb "$u : relance impossible"
+	elif ! "$systemctl_" is-active --quiet "$u" 2>/dev/null; then
+		if "$systemctl_" start "$u" >/dev/null 2>&1; then
+			echo "surveillance : pièges surveillés de nouveau ($u)"
+		else
+			pb "$u : lancement impossible"
+		fi
+	fi
+fi
 
 # 3. PAM : alerte de connexion SSH.
 pam=$r/etc/pam.d/sshd

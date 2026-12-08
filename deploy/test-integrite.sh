@@ -373,6 +373,69 @@ grep -qF "LogLevel n'est pas QUIET" "$w/conforme.mail" || ko "conforme : journal
 cp "$w/pam" "$r/etc/pam.d/sshd"
 export SHH_INTEGRITE_SSHD_T='printf "loglevel QUIET\npasswordauthentication no\nkbdinteractiveauthentication no\n"'
 
+# 9 bis. Pièges (deploy/pieges.sh, conception §9) : le chemin d'un piège et celui de leur liste
+#    ne sont jamais écrits (« piège n°k », « liste des pièges »), ni à l'écran ni dans l'e-mail ;
+#    drapeau integrite-en-cours pendant tout le verrou (les pièges ignorent les ouvertures du
+#    contrôle) ; verifier --sans-courriel (lancé par urgence.sh) : aucun e-mail.
+lance pieges-avant refaire "avant les pièges"
+printf 'fausse clé 1\n' >"$r/root/.ssh/id_ed25519_ancien"
+printf 'fausse clé 2\n' >"$r/root/.ssh/id_ed25519_github"
+chmod 0600 "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github"
+printf '%s\n%s\n' "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github" >"$r/etc/shhdrop/pieges"
+chmod 0600 "$r/etc/shhdrop/pieges"
+sans_piege() { # <essai>
+	local f n
+	for f in "$w/$1.out" "$w/$1.err" "$w/$1.mail" "$w/etat/etat"; do
+		for n in id_ed25519_ancien id_ed25519_github /etc/shhdrop/pieges; do
+			if grep -qF -- "$n" "$f"; then ko "$1 : chemin d'un piège ou de la liste dans $(basename "$f") ($n)"; fi
+		done
+	done
+	return 0
+}
+lance pieges-pose refaire "pièges posés"
+grep -qxF -- "- ajouté : piège n°1" "$w/pieges-pose.out" || ko "pieges_pose : « ajouté : piège n°1 » absent ($(grep -a '^- ' "$w/pieges-pose.out" | head -n 5))"
+grep -qxF -- "- ajouté : piège n°2" "$w/pieges-pose.out" || ko "pieges_pose : « ajouté : piège n°2 » absent"
+grep -qxF -- "- ajouté : liste des pièges" "$w/pieges-pose.out" || ko "pieges_pose : liste des pièges non masquée"
+sans_piege pieges-pose
+# integrite_masque : un piège modifié → l'e-mail dit « piège n°1 », aucun chemin de piège.
+printf 'touché\n' >>"$r/root/.ssh/id_ed25519_ancien"
+lance integrite_masque verifier
+grep -q '^Subject: Shhgone URGENT intégrité' "$w/integrite_masque.mail" || ko "integrite_masque : pas d'URGENT"
+grep -qxF -- "- changé : piège n°1" "$w/integrite_masque.mail" || ko "integrite_masque : « changé : piège n°1 » absent de l'e-mail"
+grep -qF 'piège n°1' <(sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/integrite_masque.mail") || ko "integrite_masque : « piège n°1 » absent du HTML"
+sans_piege integrite_masque
+# refaire --attendu : la liste affichée (masquée) est comparée masquée.
+printf 'changé : piège n°1\n' >"$w/attendu-piege"
+lance pieges-attendu refaire --attendu "$w/attendu-piege" "piège touché pour l'essai"
+sans_piege pieges-attendu
+printf 'touché encore\n' >>"$r/root/.ssh/id_ed25519_github"
+# sans_courriel : verifier --sans-courriel (urgence.sh) : la liste est affichée, aucun e-mail.
+lance sans-courriel verifier --sans-courriel
+[ ! -s "$w/sans-courriel.mail" ] || ko "sans_courriel : e-mail envoyé ($(grep Subject "$w/sans-courriel.mail"))"
+grep -q '^En cause' "$w/sans-courriel.out" || ko "sans_courriel : liste absente de la sortie"
+grep -qxF -- "- changé : piège n°2" "$w/sans-courriel.out" || ko "sans_courriel : « piège n°2 » absent"
+[ "$(etat resultat)" = alerte ] || ko "sans_courriel : état $(etat resultat)"
+sans_piege sans-courriel
+if "$depot/deploy/integrite.sh" verifier --autre >/dev/null 2>&1; then ko "sans_courriel : option inconnue acceptée"; fi
+# Drapeau integrite-en-cours : présent pendant chaque passage d'AIDE, retiré à la fin (même en erreur).
+cat >"$w/aide-drapeau" <<EOF2
+#!/usr/bin/env bash
+if [ -f "$w/etat/integrite-en-cours" ]; then echo oui >>"$w/drapeau.log"; else echo non >>"$w/drapeau.log"; fi
+exec aide "\$@"
+EOF2
+chmod +x "$w/aide-drapeau"
+: >"$w/drapeau.log"
+SHH_INTEGRITE_AIDE=$w/aide-drapeau lance drapeau verifier
+SHH_INTEGRITE_AIDE=$w/aide-drapeau lance drapeau-refaire refaire "fin de l'essai des pièges"
+grep -qx oui "$w/drapeau.log" || ko "drapeau : integrite-en-cours absent pendant AIDE"
+grep -qx non "$w/drapeau.log" && ko "drapeau : AIDE lancé sans integrite-en-cours"
+[ ! -e "$w/etat/integrite-en-cours" ] || ko "drapeau : integrite-en-cours laissé après la fin"
+c=0
+SHH_INTEGRITE_AIDE=$w/aide-panne "$depot/deploy/integrite.sh" refaire "panne" >/dev/null 2>&1 || c=$?
+[ ! -e "$w/etat/integrite-en-cours" ] || ko "drapeau : integrite-en-cours laissé après une erreur"
+rm -f "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github" "$r/etc/shhdrop/pieges"
+lance pieges-fin refaire "pièges retirés"
+
 # 10. Volume verrouillé : non vérifié, dit dans l'état ; AIDE retiré : URGENT.
 lance refaite2 refaire "mises à jour du système"$'\033'"[2J"
 # Raison : accents gardés (« ?? » le 8 décembre), caractères de contrôle retirés.

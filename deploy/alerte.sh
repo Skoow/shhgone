@@ -27,6 +27,10 @@
 #     integrite-differences  le contrôle d'intégrité de la nuit a trouvé des différences (rappel ;
 #                    la liste des chemins est dans l'e-mail « URGENT intégrité » d'integrite.sh)
 #     integrite-muette  ce contrôle n'a pas tourné depuis 36 h (coupé ?)
+#     piege          un piège a été ouvert (drapeau « piege » de pieges.sh, qui a déjà envoyé
+#                    l'e-mail tout de suite) : rappel une fois par jour tant que le drapeau est là
+#     pieges-muets   pièges posés (/etc/shhdrop/pieges) mais leur surveillance ne tourne pas
+#                    (shhdrop-pieges.service), ou liste vide
 #   et, une fois par jour :
 #     certificat-inconnu  un certificat émis pour le nom ou pour www.<nom> ces 3 derniers jours
 #                    n'est pas l'un de ceux que sert le site (journaux publics Certificate
@@ -86,7 +90,8 @@
 # SHH_ALERTE_DEMARRAGE, SHH_ALERTE_DEMARRAGE_SERVEUR (heure Unix du démarrage du serveur), SHH_ALERTE_MONTE (« oui » ou « non »), SHH_ALERTE_MDP_FICHIER,
 # SHH_ALERTE_INTEGRITE, SHH_ALERTE_SSH, SHH_ALERTE_GITHUB (commande, chemin de l'API en $1),
 # SHH_ALERTE_GITHUB_JETON, SHH_ALERTE_DIG (commande, arguments de dig), SHH_ALERTE_TEMPS,
-# SHH_ALERTE_CERT_EMETTEUR ; SHH_COURRIEL_ENVOI (courriel.sh) ; tableau de bord (D42-71) :
+# SHH_ALERTE_CERT_EMETTEUR ; SHH_PIEGES_LISTE (liste des pièges), SHH_ALERTE_PIEGES (sortie de
+# « systemctl is-active shhdrop-pieges.service ») ; SHH_COURRIEL_ENVOI (courriel.sh) ; tableau de bord (D42-71) :
 # SHH_ENTRETIEN_DIR (entretien.sh), SHH_ALERTE_RELEASE_COMMIT (fichier du commit en service),
 # SHH_OSV_COMMANDE (dependances.sh).
 #
@@ -195,7 +200,10 @@ envoyer() {
 	# d'e-mail : c'est dans le bilan du lundi.
 	# (redemarre : un nouveau démarrage est un nouvel évènement, envoyé tout de suite).
 	case $cle in salon-signale-grave | redemarre) ;; *) if [ "$niveau" = URGENT ] && [ "$periode" -lt "$JOUR" ]; then periode=$JOUR; fi ;; esac
-	[ -f "$etat/$cle" ] && last=$(cat "$etat/$cle")
+	# État : la date du dernier envoi en premier mot ; le reste de la ligne est gardé (drapeau
+	# « piege » de pieges.sh : « <envoi> <n°> <heure de l'ouverture> »).
+	local reste=""
+	if [ -f "$etat/$cle" ]; then read -r last reste <"$etat/$cle" || true; fi
 	[[ $last =~ ^[0-9]+$ ]] || last=0
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
 	printf 'ALERTE %s %s : %s%s\n' "$niveau" "$cle" "$raison" "${explication:+ $explication}"
@@ -217,7 +225,7 @@ envoyer() {
 	local code=0
 	courriel_envoyer "$niveau" "$cle" "$texte" "$objet" || code=$?
 	case $code in
-	0 | 2) printf '%s\n' "$now" >"$etat/$cle" ;;
+	0 | 2) printf '%s%s\n' "$now" "${reste:+ $reste}" >"$etat/$cle" ;;
 	3) die "SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et SHH_ALERTE_FROM" ;;
 	esac
 }
@@ -586,6 +594,35 @@ if [ "$integ_resultat" = alerte ]; then
 	if [[ $integ_ecarts =~ ^[0-9]+$ ]]; then objet_ecarts="$integ_ecarts différence(s)"; else objet_ecarts="différence(s) trouvée(s)"; fi
 	envoyer integrite-differences $JOUR "Des fichiers du système ont changé." "Shhgone URGENT intégrité : $objet_ecarts" \
 		"Le contrôle d'intégrité de la nuit a trouvé ${integ_ecarts:-des} différence(s) (liste dans l'e-mail « URGENT intégrité » ; sinon : sudo $depot/deploy/integrite.sh verifier). Suis README, « Que faire si une alerte d'intégrité arrive »."
+fi
+
+# --- Pièges (deploy/pieges.sh ; conception 2026-12-08 §9) ---------------------------------------
+# Jamais de chemin de piège ici : le numéro seulement. Drapeau « piege » : pieges.sh a envoyé
+# l'URGENT tout de suite (date d'envoi 0 s'il a échoué : envoyé à ce passage), puis rappel une fois
+# par jour tant qu'il est là (pieges.sh poser l'efface). Surveillance : liste présente mais
+# service arrêté (ou liste vide) → URGENT ; service revenu : l'état est effacé sans e-mail (la
+# prochaine coupure part tout de suite).
+if [ -f "$etat/piege" ]; then
+	read -r _ piege_n piege_t <"$etat/piege" || true
+	[[ ${piege_n:-} =~ ^[0-9]+$ ]] || piege_n="?"
+	piege_h=$(date -u -d "@${piege_t:-x}" '+%Y-%m-%d %H:%M UTC' 2>/dev/null) || piege_h="?"
+	envoyer piege $JOUR "Le piège n°$piege_n a été ouvert à $piege_h." "Shhgone URGENT : un piège a été ouvert" \
+		"Un faux fichier posé pour attraper un intrus a été ouvert, modifié, déplacé ou effacé (le programme en cause n'est pas connu). Si ce n'est pas toi, traite la machine comme compromise : ne redémarre pas, n'efface rien."
+fi
+pieges_liste=${SHH_PIEGES_LISTE:-/etc/shhdrop/pieges}
+if [ -e "$pieges_liste" ]; then
+	pieges_raison=""
+	if [ ! -s "$pieges_liste" ]; then
+		pieges_raison="La liste des pièges est vide."
+	elif [ "$(lire SHH_ALERTE_PIEGES systemctl is-active shhdrop-pieges.service)" != active ]; then
+		pieges_raison="Le service des pièges ne tourne plus."
+	fi
+	if [ -n "$pieges_raison" ]; then
+		envoyer pieges-muets $HEURE "$pieges_raison" "Shhgone URGENT : surveillance des pièges arrêtée" \
+			"Les faux fichiers posés pour attraper un intrus ne sont plus surveillés : une ouverture ne serait pas signalée. Quelqu'un a pu couper la surveillance (systemctl status shhdrop-pieges.service)."
+	else
+		rm -f -- "$etat/pieges-muets"
+	fi
 fi
 
 # --- Bilan du lundi (un seul e-mail, résumé ; preuve que l'alerte fonctionne) -------------------

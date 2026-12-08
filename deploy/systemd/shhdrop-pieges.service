@@ -1,0 +1,28 @@
+# Surveillance des pièges (deploy/pieges.sh ; conception 2026-12-08-alertes-urgence §9) : faux
+# fichiers listés dans /etc/shhdrop/pieges (jamais dans le dépôt), lus par inotifywait --fromfile
+# (la liste n'est pas dans ps) ; un accès envoie tout de suite l'URGENT « un piège a été ouvert ».
+# Service arrêté alors que la liste existe : alerte.sh envoie l'URGENT « pieges-muets ».
+# Installé et tenu à jour par installer-surveillance.sh (deploy.sh, preprod.sh ; /opt/shhdrop
+# remplacé par le chemin de la copie du dépôt) ; lancé par « urgence.sh pieges poser ».
+[Unit]
+Description=Surveillance des pièges (Shhgone)
+# Sans liste (pièges pas encore posés) : rien à surveiller, le service ne démarre pas.
+ConditionPathExists=/etc/shhdrop/pieges
+After=network-online.target
+Wants=network-online.target
+# Relancé sans fin : jamais « failed » pour un trop grand nombre de redémarrages.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/opt/shhdrop/deploy/pieges.sh surveiller
+Restart=always
+RestartSec=10s
+UMask=0077
+# Pas de ProtectHome : les pièges sont aussi dans /root. Drapeau « piege » dans l'état d'alerte
+# (/var/lib/shhdrop-alerte, créé en 0700 par pieges.sh ou alerte.sh).
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

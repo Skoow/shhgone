@@ -90,7 +90,7 @@ case "\$nom \$*" in
 "docker compose"*" up "*) [ "\$(mode compose ok)" = echec ] && exit 1 ;;
 "docker image inspect"*) ref=\${*: -1}; echo "id-\${ref: -8}" ;;
 "docker ps -a --format"*) echo "shhdrop-shhdrop-1 exited Exited (1) 3 minutes ago" ;;
-"integrite verifier")
+"integrite verifier --sans-courriel")
 	case \$(mode integ propre) in
 	propre) echo "intégrité : rien de changé (base 1111-2222-3333-4444)" ;;
 	a) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage ghcr.io/skoow/shhgone@$CUR (empreinte différente)\n\nBase d%sintégrité : 1111\n' "'" "'" ;;
@@ -100,6 +100,7 @@ case "\$nom \$*" in
 	glob) printf 'En cause :\n- ajouté : /usr/bin/sud?\n\n' ;;
 	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
 	ac) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage x (empreinte différente)\n- changé : /etc/sudoers\n\n' "'" ;;
+	piege) printf 'En cause :\n- changé : piège n°1\n\n' ;;
 	esac ;;
 "integrite refaire"*)
 	if [ "\$1" = refaire ] && [ "\$2" = --attendu ]; then cp "\$3" "\$w/attendu-vu"; fi
@@ -161,7 +162,7 @@ appele() { grep -qF -- "$1" "$work/appels"; }
 dit() { grep -qF -- "$1" "$work/sortie"; }
 dernier_rapport() { { find "$work/rapports" -name "*-$1.txt" 2>/dev/null || true; } | sort | tail -n 1; }
 dossiers_traces() { find "$donnees/urgence" -mindepth 1 -maxdepth 1 -type d -name '2*' 2>/dev/null || true; }
-ACTIONS='up -d|prune|freeze|stop caddy|refaire|restart|start |upgrade|deverrouiller|tag |rm '
+ACTIONS='up -d|prune|freeze|stop caddy|refaire|restart|start |upgrade|deverrouiller|tag |rm |poser'
 
 if [ ! -f "$U" ]; then
 	echo "test-urgence : deploy/urgence.sh absent" >&2
@@ -209,7 +210,7 @@ cp "$work/env.sauve" "$dep/deploy/.env"
 mkdir -p "$donnees/urgence/20260101-000000"
 for integ in propre b c; do
 	for cas in hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine \
-		materiel systeme signalements ssh-inconnue restauration phrase traces "traces effacer" enquete pieges; do
+		materiel systeme signalements ssh-inconnue restauration phrase traces "traces effacer" enquete pieges "pieges poser"; do
 		for e in 'o\n' 'OUI \n' '\n' -; do
 			modes_defaut
 			mode integ "$integ"
@@ -546,9 +547,52 @@ lancer 'oui\n' traces effacer
 [ -f "$donnees/urgence/compromission" ] || ko "traces_effacer : compromission effacée"
 rm -rf "$donnees/urgence"
 
-# Cas sans action possible : enquete (tâche 5) et pieges sans pieges.sh disent « pas encore disponible ».
+# Cas sans action possible : enquete (tâche 5) dit « pas encore disponible ».
 lancer - enquete
 dit "pas encore disponible" || ko "enquete : message absent"
+
+# integrite_sans_courriel : urgence.sh lance integrite.sh verifier --sans-courriel (le contrôle
+# qu'il lance n'envoie pas un e-mail de plus).
+modes_defaut
+lancer '\n' integrite
+appele "integrite verifier --sans-courriel" || ko "integrite_sans_courriel : $(grep integrite "$work/appels")"
+# piege_c : un piège ouvert (drapeau « piege » de pieges.sh) ou touché (« piège n°k » dans la
+# liste d'integrite.sh) : toujours (c), compromission présumée, jamais (a) ni (b), même sans
+# différence ou avec des mises à jour Debian seulement.
+for m in propre b a panne; do
+	modes_defaut
+	mode integ "$m"
+	mkdir -p "$work/etat"
+	printf '%s 2 %s\n' "$(date +%s)" "$(date +%s)" >"$work/etat/piege"
+	lancer '\n' integrite
+	dit "Tri : (c)" || ko "piege_c ($m) : pas (c) : $(grep -E 'Tri|Rien' "$work/sortie")"
+	dit "piège n°2" || ko "piege_c ($m) : numéro du piège absent"
+	[ "$code" = 2 ] || ko "piege_c ($m) : code $code"
+	! appele refaire || ko "piege_c ($m) : refaire lancé"
+	rm -rf "$work/etat" "$donnees/urgence"
+done
+modes_defaut
+mode integ piege
+lancer '\n' integrite
+dit "Tri : (c)" || ko "piege_c (touché) : pas (c) : $(grep Tri "$work/sortie")"
+[ "$code" = 2 ] || ko "piege_c (touché) : code $code"
+rm -rf "$work/etat" "$donnees/urgence"
+
+# pieges : sans argument ou « liste » : état des pièges (pieges.sh liste), rien d'autre ;
+# « poser » : état, puis pieges.sh poser seulement après « oui ».
+modes_defaut
+lancer - pieges
+appele "pieges liste" || ko "pieges : pieges.sh liste non lancé"
+! appele "pieges poser" || ko "pieges : poser sans le demander"
+lancer - pieges liste
+appele "pieges liste" || ko "pieges liste : non lancé"
+lancer 'o\n' pieges poser
+! appele "pieges poser" || ko "pieges poser : posé sans « oui »"
+lancer 'oui\n' pieges poser
+appele "pieges poser" || ko "pieges poser : non posé après « oui »"
+[ "$code" = 0 ] || ko "pieges poser : code $code"
+lancer 'oui\n' pieges autre
+[ "$code" = 64 ] || ko "pieges autre : code $code"
 
 # Rapports : 0600, dossier 0700, aucune IP ni secret dans aucun.
 [ "$(stat -c %a "$work/rapports")" = 700 ] || ko "rapports : dossier en $(stat -c %a "$work/rapports")"

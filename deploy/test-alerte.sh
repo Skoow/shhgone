@@ -106,6 +106,8 @@ sain() {
 	printf '%s 91ea-997f-b714-ea17 aaaa-bbbb-cccc-dddd deploy.sh ancien\n%s aaaa-bbbb-cccc-dddd 3f2a-91c0-77de-0b12 mises à jour du système\n' \
 		$((NOW - 9 * 86400)) $((NOW - 2 * 86400)) >"$work/journal-base"
 	export SHH_ALERTE_BOOT_ID='echo boot-1' SHH_ALERTE_DEMARRAGE='echo "2026-11-22 03:12:00"' SHH_ALERTE_MONTE='echo oui'
+	# Pièges (deploy/pieges.sh) : aucun posé.
+	export SHH_PIEGES_LISTE="$work/pas-de-pieges" SHH_ALERTE_PIEGES='echo active'
 	unset SHH_SERVEUR_ECHEANCE SHH_ALERTE_A
 }
 
@@ -510,6 +512,54 @@ courriel sans-integrite
 grep -q "^ALERTE URGENT integrite" "$work/sans-integrite.out" && ko "sans-integrite : URGENT"
 grep -qF "⚠️ Empreinte du serveur : contrôle non installé" "$work/sans-integrite.mail" || ko "sans-integrite : bilan"
 
+# 9 quater. Pièges (deploy/pieges.sh, conception §9) : liste présente et service inactif, ou liste
+# vide → URGENT « pieges-muets » ; liste absente (pièges non posés) → rien. Drapeau « piege »
+# (« <envoi> <n°> <heure> », écrit par pieges.sh, qui a déjà envoyé l'e-mail) : rappel une fois
+# par jour, dans le bilan (« À traiter en premier ») ; jamais de chemin de piège.
+sain
+printf '/root/.ssh/id_ed25519_ancien\n' >"$work/pieges"
+export SHH_PIEGES_LISTE="$work/pieges" SHH_ALERTE_PIEGES='echo inactive'
+: >"$work/courriels"
+lance muet
+grep -q "^ALERTE URGENT pieges-muets : Le service des pièges ne tourne plus" "$work/muet.out" || ko "muet : pas d'URGENT pieges-muets ($(grep ALERTE "$work/muet.out"))"
+grep -qxF 'Subject: Shhgone URGENT : surveillance des pièges arrêtée' "$work/courriels" || ko "muet : objet absent"
+grep -qF 'id_ed25519_ancien' "$work/courriels" "$work/muet.out" && ko "muet : chemin d'un piège écrit"
+cp "$work/courriels" "$work/courriels-pieges"
+export SHH_ALERTE_PIEGES='echo active'
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance muet
+grep -q 'pieges-muets' "$work/muet.out2" && ko "muet : alerte alors que le service tourne"
+[ ! -e "$work/etat-muet/pieges-muets" ] || ko "muet : état gardé après le retour du service (la prochaine coupure attendrait un jour)"
+: >"$work/pieges"
+lance muet-vide
+grep -q "^ALERTE URGENT pieges-muets : La liste des pièges est vide" "$work/muet-vide.out" || ko "muet : liste vide non signalée"
+rm -f "$work/pieges"
+export SHH_ALERTE_PIEGES='echo inactive'
+lance muet-sans
+grep -q 'pieges-muets' "$work/muet-sans.out" && ko "muet : alerte sans pièges posés"
+# Drapeau « piege » : envoyé par pieges.sh il y a une heure → pas de nouvel e-mail, mais le
+# bilan le met en haut avec sa commande.
+sain
+mkdir -p "$work/etat-piege"
+printf '%s 2 %s\n' $((NOW - 3600)) $((NOW - 3600)) >"$work/etat-piege/piege"
+courriel piege
+grep -qF "❌ Le piège n°2 a été ouvert à $(date -u -d "@$((NOW - 3600))" '+%Y-%m-%d %H:%M') UTC." "$work/piege.mail" || ko "piege : absent du bilan ($(grep -a 'piège' "$work/piege.mail" | head -n 3))"
+grep -q '^ALERTE URGENT piege' "$work/piege.out" && ko "piege : renvoyé moins d'un jour après pieges.sh"
+grep -q '^Subject: Shhgone URGENT : un piège a été ouvert' "$work/courriels" && ko "piege : e-mail renvoyé moins d'un jour après celui de pieges.sh"
+haut=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$work/piege.mail" | awk '/^À traiter en premier$/ {d = 1; next} /^1\. / {d = 0} d')
+grep -qF '❌ Le piège n°2 a été ouvert' <<<"$haut" || ko "piege : absent de « À traiter en premier »"
+grep -qF "urgence.sh integrite" <<<"$haut" || ko "piege : commande urgence.sh integrite absente du haut du bilan"
+read -r envoi k quand <"$work/etat-piege/piege"
+[ "$envoi $k $quand" = "$((NOW - 3600)) 2 $((NOW - 3600))" ] || ko "piege : drapeau changé ($envoi $k $quand)"
+# Envoi raté par pieges.sh (date d'envoi 0) : alerte.sh l'envoie, garde le numéro et l'heure.
+printf '0 3 %s\n' $((NOW - 600)) >"$work/etat-piege/piege"
+: >"$work/courriels"
+SHH_ALERTE_MAINTENANT=$((NOW + 60)) relance piege
+grep -qxF 'Subject: Shhgone URGENT : un piège a été ouvert' "$work/courriels" || ko "piege : e-mail non renvoyé après un envoi raté"
+grep -qF 'piège n°3' "$work/courriels" || ko "piege : numéro absent de l'e-mail"
+cat "$work/courriels" >>"$work/courriels-pieges"
+read -r envoi k quand <"$work/etat-piege/piege"
+[ "$envoi $k $quand" = "$((NOW + 60)) 3 $((NOW - 600))" ] || ko "piege : drapeau après envoi « $envoi $k $quand »"
+
 # 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
 # « Signalement » (rappel toutes les 6 h) ; catégorie grave : « URGENT » (toutes les heures),
 # sans le message ordinaire en plus.
@@ -626,7 +676,8 @@ cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à ce
 	"Shhgone URGENT : site hors ligne (volume verrouillé)") echo volume ;;
 	"Shhgone URGENT : site hors ligne" | "Shhgone URGENT : un service redémarre en boucle") echo hors-ligne ;;
 	"Shhgone URGENT : le serveur a redémarré") echo redemarre ;;
-	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté") echo integrite ;;
+	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté" | "Shhgone URGENT : un piège a été ouvert" | \
+		"Shhgone URGENT : surveillance des pièges arrêtée") echo integrite ;;
 	"Shhgone URGENT : salon signalé (contenu grave)" | "Shhgone Signalement : salon signalé" | "Shhgone URGENT : vague de signalements") echo signalements ;;
 	"Shhgone URGENT : disque presque plein ("*) echo disque ;;
 	"Shhgone URGENT : disque en panne annoncée" | "Shhgone URGENT : mémoire presque pleine") echo materiel ;;
@@ -683,6 +734,10 @@ for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raiso
 	"Raison : Pas de contrôle depuis plus de 36 h"; do
 	grep -qF -- "$r" "$work/courriels" || ko "raisons : « $r » absente"
 done
+
+# Pièges : même modèle (raison, explication, commande urgence.sh integrite au vrai chemin).
+cp "$work/courriels-pieges" "$work/courriels"
+analyser pieges
 
 # chemin_reel : banc lancé depuis une copie hors de /opt/shhdrop : la commande porte le vrai chemin.
 mkdir -p "$work/copie"

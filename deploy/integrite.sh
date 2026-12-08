@@ -5,6 +5,8 @@
 #
 #   deploy/integrite.sh verifier           contrôle de la nuit ; e-mail « URGENT intégrité » si
 #                                          quelque chose a changé (chemins seulement)
+#   deploy/integrite.sh verifier --sans-courriel
+#                                          idem, sans e-mail (urgence.sh, qui affiche la liste)
 #   deploy/integrite.sh refaire [raison]   nouvelle base après une mise à jour légitime ; liste
 #                                          acceptée affichée (sans e-mail : bilan du lundi)
 #   deploy/integrite.sh refaire --attendu <fichier> [raison]
@@ -39,12 +41,18 @@
 #
 # Jamais dans un e-mail, une sortie ou l'état : le contenu d'un fichier, une empreinte d'un
 # fichier, une adresse IP. Le rapport d'AIDE (qui contient des empreintes) reste en mémoire.
+# Pièges (deploy/pieges.sh, conception 2026-12-08 §9) : le chemin d'un piège est remplacé par
+# « piège n°k » (rang dans /etc/shhdrop/pieges) et celui de leur liste par « liste des pièges »,
+# dans tout ce qui s'affiche ou s'envoie (la configuration d'AIDE ne les nomme pas). Pendant que
+# ce script tient son verrou, le drapeau <état>/integrite-en-cours dit à pieges.sh d'ignorer les
+# ouvertures (AIDE lit aussi les pièges).
 # État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh pour le bilan du lundi.
 #
 # Essais (deploy/test-integrite.sh) : SHH_INTEGRITE_RACINE (préfixe de tous les chemins lus),
 # SHH_INTEGRITE_ETAT, SHH_INTEGRITE_MAINTENANT, SHH_INTEGRITE_AIDE (binaire),
 # SHH_INTEGRITE_DPKG_VERIFY, SHH_INTEGRITE_SSHD_T, SHH_INTEGRITE_DOCKER, SHH_INTEGRITE_MONTE
-# (« oui »/« non »), SHH_INTEGRITE_PROC ; SHH_ENV_FILE ; SHH_COURRIEL_ENVOI (courriel.sh).
+# (« oui »/« non »), SHH_INTEGRITE_PROC ; SHH_PIEGES_LISTE (liste des pièges, chemins avec la
+# racine) ; SHH_ENV_FILE ; SHH_COURRIEL_ENVOI (courriel.sh).
 set -euo pipefail
 export LC_ALL=C
 umask 077
@@ -55,7 +63,7 @@ die() {
 	exit 1
 }
 usage() {
-	printf 'usage: integrite.sh verifier | refaire [--attendu <fichier>] [raison] | empreinte\n' >&2
+	printf 'usage: integrite.sh verifier [--sans-courriel] | refaire [--attendu <fichier>] [raison] | empreinte\n' >&2
 	exit 2
 }
 [ $# -ge 1 ] || usage
@@ -65,6 +73,7 @@ shift
 r=${SHH_INTEGRITE_RACINE:-}
 etat=${SHH_INTEGRITE_ETAT:-/var/lib/shhdrop-integrite}
 confdir=$r/etc/shhdrop
+pieges_liste=${SHH_PIEGES_LISTE:-$r/etc/shhdrop/pieges}
 now=${SHH_INTEGRITE_MAINTENANT:-$(date +%s)}
 aide_bin=${SHH_INTEGRITE_AIDE:-aide}
 # Compte du serveur (propriétaire des bases) ; changé seulement par les essais.
@@ -86,8 +95,10 @@ mkdir -p "$etat"
 chmod 0700 "$etat"
 exec 8>"$etat/verrou"
 flock -w 600 8 || die "un autre contrôle d'intégrité est en cours"
+# Drapeau lu par pieges.sh (avec ce verrou) : ses ouvertures des pièges sont ignorées.
+: >"$etat/integrite-en-cours"
 tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
+trap 'rm -rf -- "$tmp"; rm -f -- "$etat/integrite-en-cours"' EXIT
 
 # propre <texte> : un chemin ou une ligne sans caractère de contrôle (un nom de fichier choisi
 # par un attaquant ne doit rien ajouter à l'e-mail).
@@ -95,6 +106,21 @@ propre() { printf '%s' "$1" | tr -c '[:print:]' '?'; }
 # propre_raison <texte> : raison tapée par l'exploitant ; caractères de contrôle retirés, accents
 # gardés (tr -c '[:print:]' sous LC_ALL=C les changeait en « ?? »).
 propre_raison() { printf '%s' "$1" | tr -d '\000-\037\177'; }
+# masquer_pieges <texte> : chaque chemin d'un piège devient « piège n°k », celui de leur liste
+# « liste des pièges » (liste de pieges.sh, chemins avec la racine des essais).
+masquer_pieges() {
+	local t=$1 p k=0
+	if [ -f "$pieges_liste" ]; then
+		while IFS= read -r p || [ -n "$p" ]; do
+			k=$((k + 1))
+			p=${p#"$r"}
+			[ -n "$p" ] || continue
+			t=${t//"$p"/piège n°$k}
+		done <"$pieges_liste"
+	fi
+	t=${t//"${pieges_liste#"$r"}"/liste des pièges}
+	printf '%s' "$t"
+}
 # re <chemin> : chemin en expression régulière d'AIDE.
 # shellcheck disable=SC2016 # « $ » est un caractère à échapper, pas une variable
 re() { printf '%s' "$1" | sed 's/[]*.[\\^$()+?{}|]/\\&/g'; }
@@ -428,12 +454,13 @@ refaire() { # <fichier attendu ou vide> [raison]
 		local base_ q2 p2
 		while read -r base_ q2 p2; do
 			[ -n "$p2" ] || continue
-			grep -qxF -- "$q2 : $(propre "$p2")" "$attendu" && continue
+			# Liste affichée masquée (pièges) : comparée masquée.
+			grep -qxF -- "$(masquer_pieges "$q2 : $(propre "$p2")")" "$attendu" && continue
 			if [ "$base_" = systeme ] && officiel "$q2" "$p2"; then continue; fi
 			hors+="- $q2 : $(propre "$p2")"$'\n'
 		done <<<"$tout"
 		if [ -n "$hors" ]; then
-			printf '%s' "La liste a changé depuis son affichage : rien n'est accepté, la base reste la même. En plus :
+			masquer_pieges "La liste a changé depuis son affichage : rien n'est accepté, la base reste la même. En plus :
 $hors" >&2
 			exit 1
 		fi
@@ -476,12 +503,12 @@ Si vous n'avez lancé ni mise à jour ni commande ces dernières minutes : READM
 	# installation) : la liste s'affiche ici, dans la fenêtre de qui a lancé la commande, et le
 	# bilan du lundi liste chaque base refaite de la semaine (journal-base). Une base refaite par
 	# un intrus avec les droits root passe par une connexion SSH, qui envoie son propre e-mail.
-	printf '%s\n' "$texte"
+	printf '%s\n' "$(masquer_pieges "$texte")"
 }
 
 # --- verifier -----------------------------------------------------------------------------------
-verifier() {
-	local pbs=() maj=() q p l volume=vérifié avant apres rapport code ents
+verifier() { # [--sans-courriel]
+	local pbs=() maj=() q p l volume=vérifié avant apres rapport code ents sans_courriel=${1:-}
 	image_etat=""
 	if ! command -v "$aide_bin" >/dev/null 2>&1; then
 		pbs+=("AIDE absent : il a été retiré (deploy.sh le réinstalle)")
@@ -517,7 +544,7 @@ verifier() {
 			local t="La base d'intégrité a pris ${#maj[@]} changement(s) venus des paquets officiels (mises à jour automatiques ; contenu identique à celui des paquets Debian) :"
 			for l in "${maj[@]}"; do t+=$'\n'"- $l"; done
 			t+=$'\n\n'"Base d'intégrité : $apres (précédente : $avant)"
-			printf '%s\n' "$t" # sans e-mail : dite dans le bilan du lundi (journal-base)
+			printf '%s\n' "$(masquer_pieges "$t")" # sans e-mail : dite dans le bilan du lundi (journal-base)
 		fi
 		rm -f "$etat/systeme.db.neuf"
 	fi
@@ -558,15 +585,18 @@ Si c'est toi (modification voulue) : sudo $depot/deploy/integrite.sh refaire \"r
 
 À faire :
   \$ sudo $depot/deploy/urgence.sh integrite"
+	texte=$(masquer_pieges "$texte")
 	printf '%s\n' "$texte"
+	# Lancé par urgence.sh (--sans-courriel) : la liste est affichée là, pas d'e-mail de plus.
+	[ "$sans_courriel" = --sans-courriel ] && return 0
 	courriel_envoyer URGENT integrite "$texte" "Shhgone URGENT intégrité : ${#pbs[@]} différence(s)" || true
 	return 0
 }
 
 case $cmd in
 verifier)
-	[ $# -eq 0 ] || usage
-	verifier
+	[ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --sans-courriel ]; } || usage
+	verifier "$@"
 	;;
 refaire)
 	if [ "${1:-}" = --attendu ]; then

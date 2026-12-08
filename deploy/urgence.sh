@@ -70,7 +70,7 @@ case " $CAS " in *" $cas "*) ;; *) usage ;; esac
 case $cas in
 remettre) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --force ]; } || usage ;;
 traces) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = effacer ]; } || usage ;;
-pieges) ;;
+pieges) [ $# -eq 0 ] || { [ $# -eq 1 ] && { [ "$1" = poser ] || [ "$1" = liste ]; }; } || usage ;;
 *) [ $# -eq 0 ] || usage ;;
 esac
 
@@ -558,7 +558,11 @@ trier_integrite() {
 	maj=$(paquets_mis_a_jour)
 	while IFS= read -r l; do
 		[ -n "$l" ] || continue
-		if [[ $l =~ ^conteneur\ .*\ :\ (image\ .*\ inattendue|ne\ tourne\ pas\ sur\ l\'image) ]]; then
+		if [[ $l == *"piège n°"* || $l == *"liste des pièges"* ]]; then
+			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
+			# toujours (c), jamais (a) ni (b).
+			n_c=$((n_c + 1))
+		elif [[ $l =~ ^conteneur\ .*\ :\ (image\ .*\ inattendue|ne\ tourne\ pas\ sur\ l\'image) ]]; then
 			n_image=$((n_image + 1))
 		elif [[ $l =~ ^(ajouté|changé)\ :\ (/.*)$ ]]; then
 			p=${BASH_REMATCH[2]}
@@ -613,10 +617,11 @@ date_maj() { # jour de la dernière mise à jour lue dans dpkg.log
 
 # controle_integrite : integrite.sh verifier, sortie dans integ_sortie ; 0 rien de changé,
 # 1 des différences (« En cause »), 2 contrôle impossible (verrou, erreur d'AIDE, sortie illisible).
+# --sans-courriel : la liste est affichée ici, pas d'e-mail « URGENT intégrité » de plus.
 integ_sortie=""
 controle_integrite() {
 	local c=0
-	integ_sortie=$(script INTEGRITE integrite.sh verifier) || c=$?
+	integ_sortie=$(script INTEGRITE integrite.sh verifier --sans-courriel) || c=$?
 	if [ "$c" = 0 ] && grep -q '^intégrité : rien de changé' <<<"$integ_sortie"; then return 0; fi
 	if [ "$c" = 0 ] && grep -q '^En cause' <<<"$integ_sortie"; then return 1; fi
 	return 2
@@ -627,8 +632,18 @@ integrite_impossible() {
 	resultat 1
 }
 
+# piege_ouvert : « piège n°k ouvert le … » si le drapeau de pieges.sh est là (sinon rien).
+piege_ouvert() {
+	local k="" t=""
+	[ -f "$etat/piege" ] || return 0
+	read -r _ k t <"$etat/piege" || true
+	[[ $k =~ ^[0-9]+$ ]] || k="?"
+	if [[ $t =~ ^[0-9]+$ ]]; then t=$(date_lisible "$t"); else t="?"; fi
+	printf 'piège n°%s ouvert le %s\n' "$k" "$t"
+}
+
 cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans integ_sortie]
-	local s diffs tri d f c=0
+	local s diffs="" tri d f c=0 piege
 	titre "Intégrité"
 	if [ "$lecture_seule" = 1 ]; then
 		dire "Contrôle non lancé : integrite.sh vient de la même copie modifiée. Traite la machine comme compromise (README §6)."
@@ -636,18 +651,26 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 		return 0
 	fi
 	if [ "${1:-}" != deja ]; then controle_integrite || c=$?; else c=1; fi
+	# Piège ouvert (drapeau de pieges.sh) : compromission présumée (c), même sans différence ou
+	# contrôle impossible.
+	piege=$(piege_ouvert)
 	if [ "$c" = 2 ]; then
 		integrite_impossible
-		return 0
+		[ -n "$piege" ] || return 0
+	else
+		s=$integ_sortie
+		dire "$s"
+		if [ "$c" = 0 ] && [ -z "$piege" ]; then
+			dire "" "Rien de changé depuis l'empreinte du serveur sain." \
+				"Si l'alerte disait « un piège a été ouvert » : c'est une compromission présumée même sans différence ; coupe le site (sudo $depot/deploy/urgence.sh couper) et suis le README §6."
+			return 0
+		fi
+		diffs=$(awk '/^En cause/ {e = 1; next} e && /^$/ {exit} e && /^- / {sub(/^- /, ""); print}' <<<"$s")
 	fi
-	s=$integ_sortie
-	dire "$s"
-	if [ "$c" = 0 ]; then
-		dire "" "Rien de changé depuis l'empreinte du serveur sain." \
-			"Si l'alerte disait « un piège a été ouvert » : c'est une compromission présumée même sans différence ; coupe le site (sudo $depot/deploy/urgence.sh couper) et suis le README §6."
-		return 0
+	if [ -n "$piege" ]; then
+		dire "" "Alerte des pièges : $piege (deploy/pieges.sh). Un piège ouvert est une compromission présumée."
+		diffs+="${diffs:+$'\n'}$piege"
 	fi
-	diffs=$(awk '/^En cause/ {e = 1; next} e && /^$/ {exit} e && /^- / {sub(/^- /, ""); print}' <<<"$s")
 	tri=$(trier_integrite <<<"$diffs")
 	case $tri in
 	b)
@@ -1084,18 +1107,31 @@ cas_traces() { # [effacer]
 	dire "Traces effacées du serveur. Détruis ta copie à la fin de l'enquête (6 mois au plus)."
 }
 
+# pieges [liste|poser] : état des pièges (pieges.sh liste : « piège n°k », jamais un chemin) ;
+# « poser » : puis, après « oui », pieges.sh poser (nouveaux pièges, anciens retirés, base
+# d'intégrité refaite, surveillance relancée).
 cas_pieges() {
+	local s c=0
 	titre "Pièges"
-	if [ ! -f "$here/pieges.sh" ] && [ -z "${SHH_URGENCE_PIEGES:-}" ]; then
-		dire "Pièges : pas encore disponible (deploy/pieges.sh absent)."
+	s=$(script PIEGES pieges.sh liste) || c=$?
+	dire "$s"
+	if [ "${1:-liste}" != poser ]; then
+		if [ "$c" != 0 ]; then
+			dire "" "Un point ci-dessus est à traiter. Piège ouvert : sudo $depot/deploy/urgence.sh integrite ; pièges à (re)poser : sudo $depot/deploy/urgence.sh pieges poser"
+			resultat 1
+		fi
+		return 0
+	fi
+	dire "" "Proposé : poser 3 à 5 nouveaux pièges (les anciens sont retirés), refaire la base d'intégrité et relancer la surveillance." \
+		"Si un piège a été ouvert et que ce n'était pas toi, NE les repose pas : sudo $depot/deploy/urgence.sh integrite (reposer efface l'alerte)."
+	confirmer "Poser les pièges ?" || return 0
+	c=0
+	s=$(script PIEGES pieges.sh poser) || c=$?
+	dire "$s"
+	if [ "$c" != 0 ]; then
+		dire "Pose incomplète (voir ci-dessus)."
 		resultat 1
-		return 0
 	fi
-	if [ "$lecture_seule" = 1 ]; then
-		dire "(non lancé : copie du dépôt modifiée)"
-		return 0
-	fi
-	x PIEGES "$here/pieges.sh" "$@" || resultat 1
 }
 
 case $cas in
