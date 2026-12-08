@@ -431,6 +431,12 @@ preflight() {
 	[ -d "$secrets" ] && [ ! -L "$secrets" ] && [ "$(stat -c '%u:%g %a' "$secrets")" = "0:65532 750" ] ||
 		die "$secrets absent ou mal réglé : install -d -o root -g 65532 -m 0750 $secrets (README §12)"
 	secrets_auto
+	# Phrase de reconnaissance dans deploy/.env lisible par d'autres comptes (lire-env.sh,
+	# env_phrase_lisible) : remis en 0600 ici, après le contrôle d'intégrité (verrous) ; la base
+	# refaite à la fin prend ce changement de droits.
+	if [ "${env_phrase_lisible:-0}" = 1 ]; then
+		chmod go-rwx .env && echo "deploy/.env remis en 0600 (il contient la phrase de reconnaissance)"
+	fi
 	# Tableau de bord (D42-71) : dossier de l'état d'entretien (deploy/entretien.sh), monté en
 	# lecture seule dans le conteneur (compose.yaml) ; créé ici pour que Docker ne le crée pas.
 	local ent=${SHH_ENTRETIEN_DIR:-/var/lib/shhdrop-entretien}
@@ -631,6 +637,10 @@ verrous() {
 	installe=$(lire_commit_installe "$VERROUS_COMMIT_INSTALLE" 0) || die "installation refusée : commit installé illisible (V2, README §3.5)"
 	verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||
 		die "installation refusée : commit $c non vérifié (README §3.5)"
+	# Base d'intégrité jamais refaite en aveugle (A1) : contrôle AVANT tout changement ; des
+	# différences (autres que les fichiers suivis changés depuis le commit installé, vérifiés par
+	# V1 et V2) arrêtent tout ici.
+	integrite_avant "$installe"
 	if [ "$mode" = retour ]; then
 		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
 			die "refusé : la copie du dépôt doit être sur le commit installé $installe (ou un descendant vérifié), sans modification (README §3.5)"
@@ -652,11 +662,81 @@ verrous() {
 	integrite_apres "$relance $c"
 }
 
+# --- Base d'intégrité (README, « Intégrité du serveur ») --------------------------------------
+# A1 (vague finale du 8 décembre) : jamais refaite en aveugle. integrite_avant contrôle AVANT tout
+# changement (integrite.sh verifier --sans-courriel) : des différences arrêtent l'installation
+# (liste affichée, commande urgence.sh integrite) ; base propre : le script fait son travail, puis
+# integrite_apres refait la base à la sortie (ses propres changements), liste affichée en entier.
+# Seules exceptions, acceptées au contrôle d'avant : les fichiers suivis de la copie du dépôt
+# changés depuis le commit installé (avancés par les verrous, commits signés vérifiés), et la
+# liste triée par urgence.sh (deploy.sh --apres-tri <fichier>, tri (a) : lignes « quoi : chemin »,
+# comme integrite.sh refaire --attendu). Première installation (aucune base jamais posée) : rien
+# à contrôler, la première base est posée à la fin.
+integrite_etat=${SHH_INTEGRITE_ETAT:-/var/lib/shhdrop-integrite}
+# integrite_jamais_posee : même règle que jamais_posee d'integrite.sh.
+integrite_jamais_posee() {
+	[ ! -e "$integrite_etat/systeme.db" ] && [ ! -e "$integrite_etat/journal-base" ] &&
+		[ ! -e "${SHH_INTEGRITE_RACINE:-}/etc/shhdrop/integrite-systeme.conf" ]
+}
+# integrite_permis [commit installé] : lignes « quoi : chemin » acceptées au contrôle d'avant.
+integrite_permis() {
+	local installe=${1:-} reel l meta p m1 m2 d
+	if [ -n "${apres_tri:-}" ]; then sed 's/^- //' "$apres_tri"; fi
+	[ -n "$installe" ] || return 0
+	reel=$(cd "$depot" && pwd -P)
+	while IFS= read -r l; do
+		meta=${l%%$'\t'*} p=${l#*$'\t'}
+		# Nom cité par git (caractère spécial) : jamais accepté (le contrôle s'arrête, côté sûr).
+		[[ $p != \"* ]] && [ -n "$p" ] && [ "$p" != "$l" ] || continue
+		read -r m1 m2 _ <<<"${meta#:}"
+		printf 'changé : %s/%s\najouté : %s/%s\nretiré : %s/%s\n' "$reel" "$p" "$reel" "$p" "$reel" "$p"
+		if [ "$m1" != "$m2" ]; then printf 'changé-droits : %s/%s\n' "$reel" "$p"; fi
+		d=$p
+		while [[ $d == */* ]]; do
+			d=${d%/*}
+			printf 'ajouté : %s/%s\nretiré : %s/%s\n' "$reel" "$d" "$reel" "$d"
+		done
+	done < <(git_sur "$depot" "$VERROUS_SIGNATAIRES" diff --raw --no-renames --no-abbrev "$installe" HEAD 2>/dev/null || true)
+}
+integrite_avant() { # [commit installé]
+	local sortie c=0 diffs permis l reste=""
+	if integrite_jamais_posee; then
+		echo "intégrité : première base (aucune base encore sur cette machine) : posée à la fin"
+		return 0
+	fi
+	echo "intégrité : contrôle avant tout changement (quelques minutes)"
+	sortie=$("$here/integrite.sh" verifier --sans-courriel 2>&1) || c=$?
+	if [ "$c" = 0 ] && grep -q "^intégrité : rien de changé" <<<"$sortie"; then
+		echo "intégrité : rien de changé depuis la dernière base"
+		return 0
+	fi
+	if [ "$c" != 0 ] || ! grep -q '^En cause' <<<"$sortie"; then
+		printf '%s\n' "$sortie" | tail -n 5 >&2
+		die "ARRÊT : contrôle d'intégrité impossible (un autre contrôle en cours, ou erreur d'AIDE ci-dessus) : rien n'a été changé, la base n'est pas refaite.
+Relance dans quelques minutes ; si cela continue : sudo $depot/deploy/urgence.sh integrite"
+	fi
+	diffs=$(awk '/^En cause/ {e = 1; next} e && /^$/ {exit} e && /^- / {sub(/^- /, ""); print}' <<<"$sortie")
+	permis=$(integrite_permis "${1:-}")
+	while IFS= read -r l; do
+		[ -n "$l" ] || continue
+		grep -qxF -- "$l" <<<"$permis" && continue
+		reste+="- $l"$'\n'
+	done <<<"$diffs"
+	if [ -z "$reste" ]; then
+		echo "intégrité : seulement des différences attendues (copie du dépôt avancée, ou liste triée par urgence.sh)"
+		return 0
+	fi
+	printf '%s' "$reste" >&2
+	die "ARRÊT : des fichiers ont changé depuis la dernière base d'intégrité (liste ci-dessus). Rien n'a été changé : continuer referait la base et accepterait ces changements sans tri.
+Trie-les d'abord : sudo $depot/deploy/urgence.sh integrite
+puis relance cette commande."
+}
+
 # integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base
-# d'intégrité (integrite.sh refaire, README « Intégrité du serveur ») : après les verrous, la
-# copie du dépôt, les unités, la configuration de sshd et les secrets tirés ont pu changer
-# légitimement. La liste de ce que la base accepte s'affiche à la fin (sans e-mail). preprod.sh,
-# qui pose son propre « trap EXIT », y rappelle integrite_fin.
+# d'intégrité (integrite.sh refaire) : après les verrous, la copie du dépôt, les unités, la
+# configuration de sshd et les secrets tirés ont pu changer légitimement. Toute la liste de ce
+# que la base accepte s'affiche à la fin (sans e-mail). preprod.sh, qui pose son propre
+# « trap EXIT », y rappelle integrite_fin.
 integrite_raison=""
 # Bilan encadré affiché tout à la fin (demande du propriétaire, 4 décembre 2026) : ce qui est en
 # ligne, en quelques lignes faciles à comparer. Rempli par mettre_en_service.
@@ -674,17 +754,40 @@ integrite_apres() {
 	integrite_raison=$1
 	trap integrite_fin EXIT
 }
-integrite_fin() {
-	[ -n "$integrite_raison" ] || { afficher_bilan; return 0; }
-	local sortie
-	if sortie=$("$here/integrite.sh" refaire "$integrite_raison" 2>&1); then
-		printf '%s\n' "$sortie" | grep -m1 "^Base d'intégrité :" | sed 's/^/intégrité : /' || true
-		[ -z "$bilan_titre" ] || bilan_lignes+=("$(printf '%s\n' "$sortie" | grep -m1 "^Base d'intégrité :" | sed -E 's/^Base d.intégrité : ([^ ]+).*/Base d'"'"'intégrité  : \1/')")
-	else
-		printf 'AVERTISSEMENT : base d'"'"'intégrité non refaite (%s) : sudo deploy/integrite.sh refaire\n' \
-			"$(printf '%s' "$sortie" | tail -n 1)" >&2
-		[ -z "$bilan_titre" ] || bilan_lignes+=("Base d'intégrité  : NON REFAITE (sudo deploy/integrite.sh refaire)")
+# integrite_refaire <raison> : integrite.sh refaire, toute sa sortie affichée (masquée par
+# integrite.sh) ; pose integrite_ligne (ligne du bilan). Rend 1 si la base n'est pas refaite.
+integrite_ligne=""
+integrite_refaire() {
+	local sortie b n
+	if sortie=$("$here/integrite.sh" refaire "$1" 2>&1); then
+		printf '%s\n' "$sortie" | sed 's/^/intégrité : /'
+		b=$(sed -nE "s/^Base d.intégrité : ([^ ]+).*/\1/p" <<<"$sortie" | head -n 1)
+		n=$(sed -nE 's/^Changements acceptés .* : ([0-9]+)$/\1/p' <<<"$sortie" | head -n 1)
+		integrite_ligne="Base d'intégrité  : ${b:-?} (${n:-?} changement(s) accepté(s), liste ci-dessus)"
+		return 0
 	fi
+	printf '%s\n' "$sortie" | tail -n 5 | sed 's/^/intégrité : /' >&2
+	printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire "%s" ; plus tard : sudo %s/deploy/urgence.sh integrite\n' \
+		"$depot" "$1" "$depot" >&2
+	integrite_ligne="Base d'intégrité  : NON REFAITE (voir l'avertissement ci-dessus)"
+	return 1
+}
+# alertes_etat : lignes du bilan sur les alertes par e-mail (M6, A15) : non réglées, ou un envoi
+# raté noté par alerte.sh (<état d'alerte>/envoi-echec).
+alertes_etat() {
+	local ea=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+	if [ -z "${SHH_ALERTE_A:-}" ] || [ ! -e "${SHH_ALERTE_MDP_FICHIER:-/etc/shhdrop/alerte_smtp_mdp}" ]; then
+		bilan_lignes+=("ALERTES           : NON RÉGLÉES (SHH_ALERTE_A dans deploy/.env, puis sudo $depot/deploy/secret.sh alerte_smtp_mdp) : aucun e-mail ne partira")
+	elif [ -e "$ea/envoi-echec" ]; then
+		bilan_lignes+=("ALERTES           : UN ENVOI A ÉCHOUÉ ; essai : sudo $depot/deploy/alerte.sh --essai")
+	fi
+}
+integrite_fin() {
+	if [ -n "$integrite_raison" ]; then
+		integrite_refaire "$integrite_raison" || true
+		[ -z "$bilan_titre" ] || bilan_lignes+=("$integrite_ligne")
+	fi
+	[ -z "$bilan_titre" ] || alertes_etat
 	afficher_bilan
 }
 

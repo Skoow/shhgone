@@ -87,6 +87,9 @@ if [ "$remplacer" = 0 ] && { [ -e "$s_fichier" ] || [ -L "$s_fichier" ]; }; then
 	die "$nom existe déjà (rien n'est changé). Pour le remplacer : sudo deploy/secret.sh --remplacer $nom"
 fi
 
+# Base d'intégrité jamais refaite en aveugle (A1) : contrôle avant tout changement (commun.sh) ;
+# des différences arrêtent ici, avant la saisie.
+integrite_avant
 echo "$s_quoi"
 echo "Collez ou tapez la valeur (rien ne s'affiche, c'est normal), puis Entrée."
 v1='' v2=''
@@ -133,12 +136,6 @@ else
 	fi
 fi
 # Nouvelle base d'intégrité (README, « Intégrité du serveur ») : un secret ajouté est un
-# changement voulu ; le bilan du lundi le dit (sans e-mail depuis le 8 décembre). Seulement
-# si l'intégrité est installée (deploy.sh l'installe).
-if [ -f /var/lib/shhdrop-integrite/systeme.db ] && [ -x "$here/integrite.sh" ]; then
-	if "$here/integrite.sh" refaire "secret.sh $nom" >/dev/null 2>&1; then
-		echo "Base d'intégrité refaite (dite dans le bilan du lundi)."
-	else
-		echo "AVERTISSEMENT : base d'intégrité non refaite : sudo deploy/integrite.sh refaire \"secret.sh $nom\"" >&2
-	fi
-fi
+# changement voulu, contrôlé propre juste avant (integrite_avant) ; la liste acceptée s'affiche
+# ici, le bilan du lundi le dit. Rien si aucune base n'a jamais été posée (deploy.sh la pose).
+if ! integrite_jamais_posee; then integrite_refaire "secret.sh $nom" || true; fi

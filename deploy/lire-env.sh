@@ -28,6 +28,11 @@
 # (deploy/test-outils.sh, env_systematique) : toute variable SHH_… lue par deploy/*.sh est soit
 # refusée ici, soit un réglage légitime nommé dans l'essai.
 #
+# Phrase de reconnaissance (SHH_ALERTE_PHRASE) dans un fichier lisible par d'autres comptes
+# (groupe ou autres) : JAMAIS refusé (alerte.sh ne lirait plus rien, toutes les alertes se
+# tairaient), seulement indiqué : env_phrase_lisible=1 (sinon 0), variable interne lue par
+# deploy.sh (remis en 0600 après son contrôle d'intégrité) et par le bilan d'alerte.sh.
+#
 #   lire_env <fichier> <exporter 0|1>
 
 SHH_ENV_REGLAGES_ALERTE='^SHH_ALERTE_(A|FROM|SMTP_HOST|SMTP_USER|DKIM_SELECTEURS|GITHUB_DEPOT|PHRASE)$'
@@ -35,6 +40,8 @@ SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|CHECK_CA|ENTRETIEN_DIR|DEPENDANCES_MAINTENA
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val
+	# shellcheck disable=SC2034 # lue par commun.sh (deploy.sh) et alerte.sh
+	env_phrase_lisible=0
 	if [ -L "$f" ] || [ ! -f "$f" ]; then
 		echo "$f : fichier ordinaire attendu (pas un lien)" >&2
 		return 1
@@ -78,5 +85,7 @@ lire_env() {
 		fi
 		printf -v "$nom" '%s' "$val" || return 1
 		if [ "$exporter" = 1 ]; then export "${nom?}"; fi
+		# shellcheck disable=SC2034 # idem
+		if [ "$nom" = SHH_ALERTE_PHRASE ] && [ -n "$val" ] && ((8#$m & 8#077)); then env_phrase_lisible=1; fi
 	done <"$f"
 }

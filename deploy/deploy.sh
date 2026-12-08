@@ -19,6 +19,16 @@
 #                                                         complète : deploy.sh admin help)
 #   deploy/deploy.sh diagnose                             serveur au premier plan, pour lire
 #                                                         un refus de démarrer (rien n'est écrit)
+#   deploy/deploy.sh --apres-tri <fichier> sha256:…       installation ou réinstallation après le
+#                                                         tri (a) d'urgence.sh : les différences
+#                                                         d'intégrité de <fichier> (chemin absolu,
+#                                                         lignes « quoi : chemin ») sont acceptées
+#                                                         au contrôle d'avant, aucune autre
+#
+# Base d'intégrité (A1, vague finale du 8 décembre ; commun.sh, integrite_avant) : contrôlée
+# avant tout changement ; des différences arrêtent l'installation (sudo deploy/urgence.sh
+# integrite les trie), sauf les fichiers suivis de la copie avancée par les verrous et, avec
+# --apres-tri, la liste triée. Première installation (aucune base) : posée à la fin.
 #
 # Réglages : deploy/.env (modèle : deploy/env.example). Aucun secret qui ouvre quoi que ce soit :
 # le tableau de bord n'y a que l'EMPREINTE de son jeton (SHH_ADMIN_TOKEN_SHA256, README §4), le
@@ -75,12 +85,21 @@ umask 022
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$here"
 usage() {
-	printf 'usage: deploy.sh sha256:<empreinte> [<x.y.z> <commit>] | rollback | status | admin <commande> | health | diagnose\n' >&2
+	printf 'usage: deploy.sh [--apres-tri <fichier>] sha256:<empreinte> [<x.y.z> <commit>] | rollback | status | admin <commande> | health | diagnose\n' >&2
 	exit 2
 }
 [ $# -ge 1 ] || usage
 # Arguments gardés pour relancer le deploy.sh du commit vérifié (verrous, commun.sh).
 args=("$@")
+# --apres-tri <fichier> (urgence.sh, tri (a)) : liste acceptée par integrite_avant (commun.sh).
+apres_tri=""
+if [ "$1" = --apres-tri ]; then
+	[ $# -ge 3 ] && [[ $2 == /* ]] && [ -f "$2" ] && [ ! -L "$2" ] || usage
+	case $3 in sha256:* | rollback) ;; *) usage ;; esac
+	# shellcheck disable=SC2034 # lue par commun.sh (integrite_permis)
+	apres_tri=$2
+	shift 2
+fi
 # shellcheck disable=SC2034 # lue par commun.sh (verrous)
 relance=deploy.sh
 # Installation : le jeton de préproduction qui manque est tiré par preflight (commun.sh) ;

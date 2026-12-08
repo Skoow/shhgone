@@ -53,6 +53,9 @@ if [ -n "${SHH_ADMIN_TOKEN_SHA256:-}" ] && [ "$remplacer" = 0 ]; then
 	die "un jeton existe déjà (empreinte dans deploy/.env). Pour en changer : sudo deploy/admin-jeton.sh --remplacer (l'ancien ne marchera plus)"
 fi
 [ ! -L .env ] || die "deploy/.env est un lien symbolique : refusé"
+# Base d'intégrité jamais refaite en aveugle (A1) : contrôle avant tout changement (commun.sh) ;
+# des différences arrêtent ici, avant la saisie.
+integrite_avant
 
 echo "Générez dans votre gestionnaire de mots de passe un mot de passe aléatoire de 32 caractères"
 echo "au moins (lettres et chiffres), rangé pour le site 127.0.0.1, identifiant admin-preprod ou"
@@ -92,12 +95,10 @@ printf 'SHH_ADMIN_LISTEN=%s\nSHH_ADMIN_TOKEN_SHA256=%s\n' "$ADMIN_ECOUTE" "$empr
 chown --reference=.env -- "$tmp" && chmod --reference=.env -- "$tmp"
 mv -fT -- "$tmp" .env
 trap - EXIT
-# deploy/.env a changé (voulu) : nouvelle base d'intégrité, si elle est installée (README,
-# « Intégrité du serveur ») ; le bilan du lundi le dit.
-if [ -f /var/lib/shhdrop-integrite/systeme.db ] && [ -x "$here/integrite.sh" ]; then
-	"$here/integrite.sh" refaire "admin-jeton.sh" >/dev/null 2>&1 ||
-		echo "AVERTISSEMENT : base d'intégrité non refaite : sudo deploy/integrite.sh refaire admin-jeton.sh" >&2
-fi
+# deploy/.env a changé (voulu), contrôlé propre juste avant (integrite_avant) : nouvelle base
+# d'intégrité, liste acceptée affichée ; le bilan du lundi le dit. Rien si aucune base n'a
+# jamais été posée (deploy.sh la pose).
+if ! integrite_jamais_posee; then integrite_refaire "admin-jeton.sh" || true; fi
 
 # Adresse de la machine pour le tunnel : celle de la connexion SSH en cours si elle est connue,
 # sinon l'adresse publique de la machine, sinon le nom du site.

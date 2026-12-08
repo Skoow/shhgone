@@ -195,6 +195,21 @@ chmod 0600 "$work/env-reglages"
 if ! (lire_env "$work/env-reglages" 0 && [ "$SHH_ALERTE_PHRASE" = phrase-essai ] && [ "$SHH_ALERTE_GITHUB_DEPOT" = Skoow/shhgone ]) 2>/dev/null; then
 	ko "lire_env : réglage d'alerte documenté refusé"
 fi
+# phrase_lisible (A20, décision du contrôleur du 8 décembre) : .env lisible par d'autres comptes
+# avec la phrase de reconnaissance : jamais refusé (toutes les alertes se tairaient), indiqué par
+# env_phrase_lisible=1 ; deploy.sh le remet en 0600 après son contrôle d'intégrité.
+for cas in "0644 phrase 1" "0640 phrase 1" "0600 phrase 0" "0644 sans 0"; do
+	read -r m ph attendu <<<"$cas"
+	if [ "$ph" = phrase ]; then printf 'SHH_ALERTE_PHRASE=une-phrase\n' >"$work/env-phrase"; else printf 'SHH_DOMAIN=ok\n' >"$work/env-phrase"; fi
+	chmod "$m" "$work/env-phrase"
+	vu=$( (lire_env "$work/env-phrase" 0 && echo "${env_phrase_lisible:-absente}") 2>/dev/null) || vu=refus
+	[ "$vu" = "$attendu" ] || ko "phrase_lisible ($cas) : $vu"
+done
+p1=$(grep -n -m1 '^	integrite_avant "$installe"$' "$here/commun.sh" | cut -d: -f1 || true)
+p2=$(grep -n -m1 'env_phrase_lisible' "$here/commun.sh" | cut -d: -f1 || true)
+p3=$(grep -n -m1 '^preflight() {' "$here/commun.sh" | cut -d: -f1 || true)
+[ -n "$p2" ] && [ -n "$p3" ] && [ "$p2" -gt "$p3" ] || ko "phrase_lisible : deploy.sh ne remet pas deploy/.env en 0600 dans preflight (après le contrôle d'intégrité)"
+[ -n "$p1" ] || ko "phrase_lisible : integrite_avant introuvable"
 printf 'SHH_DOMAIN=ok\n' >"$work/env-droits"
 chmod 0664 "$work/env-droits"
 (lire_env "$work/env-droits" 1) 2>/dev/null && ko "lire_env : fichier modifiable par le groupe accepté"

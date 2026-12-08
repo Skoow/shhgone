@@ -612,6 +612,146 @@ else
 	echo "test-verrous : preprod.sh sous verrous non essayé (root et unshare avec overlay exigés : sudo deploy/test-verrous.sh)" >&2
 fi
 
+# 15. Base d'intégrité jamais refaite en aveugle (A1, vague finale) : integrite_avant et
+#     integrite_refaire de commun.sh, avec un faux integrite.sh (mode dans $work/fi-mode) et un
+#     petit dépôt git (fichiers suivis changés depuis le commit installé : acceptés).
+fi_d=$work/fi
+mkdir -p "$fi_d/deploy" "$fi_d/etat"
+cat >"$fi_d/deploy/integrite.sh" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$work/fi-appels"
+case "\$1 \$(cat "$work/fi-mode")" in
+"verifier propre") echo "intégrité : rien de changé (base 1111-2222-3333-4444)" ;;
+"verifier diff") printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n'; cat "$work/fi-diffs"; printf '\nBase d%sintégrité : 1111\n' "'" ;;
+"verifier erreur") echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
+"refaire "*ko) echo "intégrité : AIDE : base du système impossible" >&2; exit 1 ;;
+"refaire "*) printf 'Nouvelle base.\nBase d%sintégrité : aaaa-bbbb-cccc-dddd (précédente : 1111)\n\nChangements acceptés par cette base depuis la précédente (chemins seulement) : 2\n- changé : /opt/x\n- ajouté : /etc/y\n' "'" ;;
+esac
+EOF
+chmod +x "$fi_d/deploy/integrite.sh"
+# Petit dépôt : commit « installé », puis un commit qui change un fichier et en ajoute un dans un
+# nouveau dossier.
+ir=$fi_d/depot
+git init -q -b main "$ir"
+echo 1 >"$ir/a.txt"
+git -C "$ir" add a.txt
+git -C "$ir" "${ident[@]}" commit -q --no-gpg-sign -m un
+ir1=$(git -C "$ir" rev-parse HEAD)
+echo 2 >"$ir/a.txt"
+mkdir -p "$ir/neuf/sous"
+echo 3 >"$ir/neuf/sous/b.txt"
+git -C "$ir" add -A
+git -C "$ir" "${ident[@]}" commit -q --no-gpg-sign -m deux
+irr=$(cd "$ir" && pwd -P)
+fonctions_integrite=$(sed -n "/^# --- Base d'intégrité/,/^# mettre_en_service /p" "$com")
+[ -n "$fonctions_integrite" ] || ko "integrite_avant : bloc de commun.sh introuvable"
+# fi_lance <nom> <commande…> : dans un sous-shell (die y sort), sorties et code dans $work/fi-<nom>.*
+fi_lance() {
+	local nom=$1 code=0
+	shift
+	: >"$work/fi-appels"
+	(
+		set -euo pipefail
+		here=$fi_d/deploy depot=$ir
+		# shellcheck disable=SC2329 # appelée par les fonctions de commun.sh (eval)
+		die() { printf 'erreur: %s\n' "$1" >&2; exit "${2:-1}"; }
+		export SHH_INTEGRITE_ETAT=$fi_d/etat SHH_INTEGRITE_RACINE=$fi_d/racine
+		eval "$fonctions_integrite"
+		"$@"
+	) >"$work/fi-$nom.out" 2>"$work/fi-$nom.err" || code=$?
+	echo "$code" >"$work/fi-$nom.code"
+}
+fi_ok() { [ "$(cat "$work/fi-$1.code")" = 0 ] || ko "$1 : code $(cat "$work/fi-$1.code") ($(cat "$work/fi-$1.err"))"; }
+fi_arret() { # <nom> <motif>
+	[ "$(cat "$work/fi-$1.code")" != 0 ] || ko "$1 : pas d'arrêt ($(cat "$work/fi-$1.out"))"
+	grep -qF -- "$2" "$work/fi-$1.err" || ko "$1 : « $2 » absent ($(cat "$work/fi-$1.err"))"
+	grep -q '^refaire' "$work/fi-appels" && ko "$1 : base refaite malgré l'arrêt"
+	return 0
+}
+echo propre >"$work/fi-mode"
+# premiere_base : aucune base jamais posée : rien à contrôler, dit.
+fi_lance premiere integrite_avant "$ir1"
+fi_ok premiere
+grep -qF "première base" "$work/fi-premiere.out" || ko "premiere_base : non dit ($(cat "$work/fi-premiere.out"))"
+[ ! -s "$work/fi-appels" ] || ko "premiere_base : integrite.sh lancé"
+: >"$fi_d/etat/journal-base"
+fi_lance propre integrite_avant "$ir1"
+fi_ok propre
+grep -qx "verifier --sans-courriel" "$work/fi-appels" || ko "integrite_avant : verifier --sans-courriel non lancé ($(cat "$work/fi-appels"))"
+# differences : arrêt, liste et commande de tri, rien de refait.
+echo diff >"$work/fi-mode"
+printf -- '- changé : /root/.ssh/authorized_keys\n- ajouté : /usr/local/bin/porte\n' >"$work/fi-diffs"
+fi_lance diff integrite_avant "$ir1"
+fi_arret diff "urgence.sh integrite"
+grep -qF -- "- ajouté : /usr/local/bin/porte" "$work/fi-diff.err" || ko "integrite_avant : liste non affichée"
+grep -qF "ARRÊT" "$work/fi-diff.err" || ko "integrite_avant : arrêt non dit"
+# AIDE absent : arrêt aussi (contrôle impossible : jamais « rien de changé »).
+printf -- '- AIDE absent : il a été retiré\n' >"$work/fi-diffs"
+fi_lance sans-aide integrite_avant "$ir1"
+fi_arret sans-aide "urgence.sh integrite"
+echo erreur >"$work/fi-mode"
+fi_lance erreur integrite_avant "$ir1"
+fi_arret erreur "contrôle d'intégrité impossible"
+# depot_avance : fichiers suivis changés depuis le commit installé (copie avancée par les
+# verrous, relance) : acceptés ; une autre différence : arrêt.
+echo diff >"$work/fi-mode"
+printf -- '- changé : %s/a.txt\n- ajouté : %s/neuf\n- ajouté : %s/neuf/sous\n- ajouté : %s/neuf/sous/b.txt\n' "$irr" "$irr" "$irr" "$irr" >"$work/fi-diffs"
+fi_lance avance integrite_avant "$ir1"
+fi_ok avance
+printf -- '- changé : %s/a.txt\n- changé : %s/deploy/autre.sh\n' "$irr" "$irr" >"$work/fi-diffs"
+fi_lance avance-plus integrite_avant "$ir1"
+fi_arret avance-plus "$irr/deploy/autre.sh"
+grep -qF -- "- changé : $irr/a.txt" "$work/fi-avance-plus.err" && ko "depot_avance : fichier suivi attendu affiché comme différence"
+fi_lance sans-commit integrite_avant
+fi_arret sans-commit "$irr/a.txt"
+# apres_tri : liste triée par urgence.sh (deploy.sh --apres-tri) : exactement elle.
+printf -- '- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l'"'"'image x (empreinte différente)\n' >"$work/fi-diffs"
+printf 'conteneur shhdrop-shhdrop-1 : ne tourne pas sur l'"'"'image x (empreinte différente)\n' >"$work/fi-tri"
+apres_tri=$work/fi-tri fi_lance tri integrite_avant "$ir1"
+fi_ok tri
+printf -- '- ajouté : /usr/local/bin/porte\n' >>"$work/fi-diffs"
+apres_tri=$work/fi-tri fi_lance tri-plus integrite_avant "$ir1"
+fi_arret tri-plus "/usr/local/bin/porte"
+# integrite_refaire : toute la liste acceptée affichée ; ligne du bilan avec le nombre.
+echo propre >"$work/fi-mode"
+fi_lance refaire integrite_refaire "deploy.sh essai"
+fi_ok refaire
+grep -qF -- "- ajouté : /etc/y" "$work/fi-refaire.out" || ko "integrite_refaire : liste acceptée non affichée ($(cat "$work/fi-refaire.out"))"
+fi_lance refaire-ligne eval 'integrite_refaire x; echo "$integrite_ligne"'
+grep -qF "aaaa-bbbb-cccc-dddd (2 changement(s)" "$work/fi-refaire-ligne.out" || ko "integrite_refaire : ligne du bilan ($(tail -n 1 "$work/fi-refaire-ligne.out"))"
+echo ko >"$work/fi-mode"
+fi_lance refaire-ko integrite_refaire "deploy.sh essai"
+grep -qF "NON refaite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec non dit"
+grep -qF "urgence.sh integrite" "$work/fi-refaire-ko.err" || ko "integrite_refaire : échec sans commande de tri"
+# alertes_etat (M6, A15) : alertes non réglées, ou envoi raté, dits dans le bilan.
+: >"$work/fi-mdp"
+fi_lance alertes eval 'SHH_ALERTE_A= SHH_ALERTE_MDP_FICHIER=$work/fi-mdp; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'
+grep -qF "NON RÉGLÉES" "$work/fi-alertes.out" || ko "alertes_etat : alertes non réglées non dites"
+mkdir -p "$work/fi-ea" && : >"$work/fi-ea/envoi-echec"
+fi_lance alertes2 eval 'SHH_ALERTE_A=a@b SHH_ALERTE_MDP_FICHIER=$work/fi-mdp SHH_ALERTE_ETAT=$work/fi-ea; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'
+grep -qF "alerte.sh --essai" "$work/fi-alertes2.out" || ko "alertes_etat : envoi raté non dit"
+# Ordre : contrôle dans verrous() avant toute avance de la copie et toute nouvelle base ; secret.sh
+# et admin-jeton.sh : contrôle avant la saisie, sortie de refaire affichée (jamais /dev/null).
+ia=$(lignec '^	integrite_avant "$installe"$')
+vc=$(lignec 'verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||')
+[ -n "$ia" ] && [ -n "$vc" ] && [ -n "$av" ] && [ "$vc" -lt "$ia" ] && [ "$ia" -lt "$av" ] || ko "commun.sh : integrite_avant absent de verrous() ou après l'avance de la copie"
+for f in secret.sh admin-jeton.sh; do
+	a=$(grep -n -m1 "^integrite_avant\$" "$here/$f" | cut -d: -f1 || true)
+	b=$(grep -n -m1 "read -rs" "$here/$f" | cut -d: -f1 || true)
+	[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] || ko "$f : contrôle d'intégrité absent ou après la saisie"
+	grep -q 'integrite\.sh" refaire' "$here/$f" && ko "$f : refaire appelé sans integrite_refaire (sortie cachée)"
+done
+# deploy.sh --apres-tri : chemin absolu exigé, installation seulement.
+: >"$work/fi-tri-abs"
+for cas in "rel:fi-tri sha256:$(printf 'a%.0s' {1..64})" "status:$work/fi-tri-abs status" "absent:$work/absent sha256:$(printf 'a%.0s' {1..64})"; do
+	nom=${cas%%:*}
+	# shellcheck disable=SC2086 # arguments séparés exprès
+	lance_pp "apres-tri-$nom" deploy.sh "$base_env" --apres-tri ${cas#*:}
+	[ "$(cat "$work/pp-apres-tri-$nom.code")" = 2 ] || ko "deploy.sh --apres-tri ($nom) : accepté ($(cat "$work/pp-apres-tri-$nom.err"))"
+done
+lance_pp apres-tri-ok deploy.sh "$base_env" --apres-tri "$work/fi-tri-abs" rollback
+[ "$(cat "$work/pp-apres-tri-ok.code")" != 2 ] || ko "deploy.sh --apres-tri : forme juste refusée ($(cat "$work/pp-apres-tri-ok.err"))"
+
 if [ "$echec" = 0 ]; then
 	echo "test-verrous : tous les essais passent"
 else
