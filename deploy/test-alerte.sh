@@ -192,13 +192,21 @@ for mot in "Sauvegarde :|aucune sauvegarde réussie" "Mémoire :|mémoire dispon
 done
 d=$(grep -E '^(✅|⚠️|❌) ' "$work/urgent.out" | sort | uniq -d)
 [ -z "$d" ] || ko "urgent : lignes répétées : $d"
-# Une heure plus tard : les urgences reviennent (période 1 h), pas le bilan ; la sauvegarde
-# (6 h) non plus.
+# Une heure plus tard : rien n'est répété (une urgence au plus une fois par jour, décision du
+# 8 décembre) ; un jour plus tard : rappel.
 SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance urgent
 s2=$(sujets "$work/urgent.out2" | paste -sd, -)
-case $s2 in *"URGENT serveur"*) ;; *) ko "urgent : serveur pas répété après 1 h ($s2)" ;; esac
+case $s2 in *"URGENT serveur"*) ko "urgent : serveur répété après 1 h ($s2)" ;; esac
+SHH_ALERTE_MAINTENANT=$((NOW + 86400)) relance urgent
+case $(sujets "$work/urgent.out2" | paste -sd, -) in *"URGENT serveur"*) ;; *) ko "urgent : serveur pas rappelé après un jour" ;; esac
 grep -q "LE SITE EST HORS LIGNE : le serveur ne répond pas" "$work/urgent.out" || ko "urgent : site hors ligne pas dit clairement"
 case $s2 in *bilan* | *sauvegarde*) ko "urgent : bilan ou sauvegarde répétés trop tôt ($s2)" ;; esac
+# Serveur revenu : un seul « Rétabli », puis plus rien.
+SHH_ALERTE_SANTE='echo "{\"ok\":true}"' SHH_ALERTE_MAINTENANT=$((NOW + 90000)) relance urgent
+grep -q "^ALERTE Rétabli serveur : Le site est de nouveau en ligne" "$work/urgent.out2" || ko "urgent : retour en ligne non dit"
+[ ! -f "$work/etat-urgent/serveur" ] || ko "urgent : état de la panne gardé après le retour"
+SHH_ALERTE_SANTE='echo "{\"ok\":true}"' SHH_ALERTE_MAINTENANT=$((NOW + 93600)) relance urgent
+grep -q "Rétabli" "$work/urgent.out2" && ko "urgent : retour en ligne répété"
 
 # 3. À prévoir.
 sain
@@ -280,7 +288,8 @@ s2=$(sujets "$work/boot.out2" | paste -sd, -)
 grep -q "démarrage : 2026-11-22 03:12:00" "$work/boot.out2" || ko "boot : heure de démarrage"
 export SHH_ALERTE_MONTE='echo oui'
 SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance boot
-[ ! -s "$work/boot.out2" ] || ko "boot : alerte répétée après le même démarrage : $(cat "$work/boot.out2")"
+# Volume rouvert : un seul « Rétabli », aucune alerte de redémarrage répétée.
+[ "$(cat "$work/boot.out2")" = "ALERTE Rétabli volume : Le volume chiffré est de nouveau déverrouillé." ] || ko "boot : après le même démarrage : $(cat "$work/boot.out2")"
 # Volume verrouillé, aucun mot de passe lisible avec un destinataire : pas d'arrêt du script.
 printf 'SHH_ALERTE_A=alerte@exemple.test\nSHH_ALERTE_SMTP_HOST=smtp.exemple.test\nSHH_ALERTE_SMTP_USER=u\nSHH_ALERTE_FROM=a@exemple.test\n' >>"$work/env"
 export SHH_ALERTE_MDP_FICHIER="$work/absent" SHH_ALERTE_BOOT_ID='echo boot-3' SHH_ALERTE_MONTE='echo non'
@@ -505,6 +514,15 @@ export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_sign
 lance salon-grave
 attendu salon-grave "Bilan bilan,Rappel restauration,URGENT salon-signale-grave"
 grep -q "terrorisme ou abus sexuels sur mineurs" "$work/salon-grave.out" || ko "salon-grave : texte"
+
+# 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
+sain
+export SHH_ALERTE_NTP='echo no'
+courriel prevoir-mail
+grep -q "^ALERTE À prévoir horloge" "$work/prevoir-mail.out" || ko "prevoir-mail : horloge non constatée"
+grep -q '^Subject: Shhgone À prévoir' "$work/courriels" && ko "prevoir-mail : e-mail « À prévoir » envoyé"
+grep -q "horloge non synchronisée" "$work/prevoir-mail.mail" || ko "prevoir-mail : absent du bilan"
+grep -q "Message automatique\|à voir · " "$work/courriels" && ko "prevoir-mail : pied ou légende encore là"
 
 # 10. Envoi raté : la date n'est pas retenue, le prochain passage réessaie.
 sain

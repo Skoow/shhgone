@@ -507,10 +507,6 @@ EOF
 		[ -z "$ouvert" ] || [ "$ouvert" = P ] || _courriel_fermer_rangs
 	fi
 
-	# Pied (légende retirée le 8 décembre 2026, décision du propriétaire : chaque ligne porte déjà
-	# son symbole et son mot).
-	printf '<tr><td style="padding:22px 24px 20px 24px;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="doux ligne" style="border-top:1px solid #eceef1;padding-top:14px;font-family:%s;font-size:12px;line-height:18px;color:#6e7781;">' "$_COURRIEL_POLICE"
-	printf 'Message automatique de la machine (aucune adresse IP, aucune donnée d&#39;utilisateur). Même contenu en texte seul dans cet e-mail.'
-	printf '</td></tr></table></td></tr>\n'
+	# Sans pied (retiré le 8 décembre 2026, décision du propriétaire : lignes inutiles).
 	printf '</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
 }

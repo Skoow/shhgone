@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Alerte de l'exploitant (spec §15.2 ; README §4, « Surveillance »), lancée toutes les 15 min par
 # systemd/shhdrop-alerte.timer. Prévient par e-mail AVANT que le problème n'arrive, chaque sujet
-# au plus une fois par période (1 h pour l'urgent, 1 jour ou 7 jours pour ce qui se prévoit) :
+# une urgence quand elle commence, puis au plus une fois par jour ; « À prévoir » sans e-mail
+# (bilan du lundi) ; « de nouveau en ligne » une fois (décisions du propriétaire, 8 décembre) :
 #
 #   urgent (« URGENT ») :
 #     redemarre      la machine a redémarré (accès possible : vérifier avant de déverrouiller)
@@ -142,10 +143,20 @@ envoyer() { # $1 : sujet (nom du fichier d'état), $2 : période en secondes, $3
 	esac
 	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>texte ».
 	case $niveau in Bilan | Rappel) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$texte") ;; esac
+	# Moins d'e-mails (décision du propriétaire, 8 décembre 2026) : une urgence est envoyée quand
+	# elle commence, puis rappelée au plus une fois par jour tant qu'elle dure (sauf un salon
+	# signalé pour un contenu grave : à traiter dans l'heure) ; « À prévoir » n'envoie plus
+	# d'e-mail : c'est dans le bilan du lundi.
+	# (redemarre : un nouveau démarrage est un nouvel évènement, envoyé tout de suite).
+	case $cle in salon-signale-grave | redemarre) ;; *) if [ "$niveau" = URGENT ] && [ "$periode" -lt "$JOUR" ]; then periode=$JOUR; fi ;; esac
 	[ -f "$etat/$cle" ] && last=$(cat "$etat/$cle")
 	[[ $last =~ ^[0-9]+$ ]] || last=0
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
 	printf 'ALERTE %s %s : %s\n' "$niveau" "$cle" "$texte"
+	if [ "$niveau" = "À prévoir" ]; then
+		printf '%s\n' "$now" >"$etat/$cle"
+		return 0
+	fi
 	# Envoi (courriel.sh). Raté, ou mot de passe illisible : la date n'est pas écrite, l'essai
 	# reprend au passage suivant. Sans SHH_ALERTE_A : constat sur la sortie seulement.
 	local code=0
@@ -154,6 +165,16 @@ envoyer() { # $1 : sujet (nom du fichier d'état), $2 : période en secondes, $3
 	0 | 2) printf '%s\n' "$now" >"$etat/$cle" ;;
 	3) die "SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et SHH_ALERTE_FROM" ;;
 	esac
+}
+
+# retabli <sujet> <texte> <objet> : l'urgence <sujet> a été envoyée et n'est plus là : un seul
+# e-mail pour le dire, puis son état est effacé (la prochaine panne est envoyée tout de suite).
+retabli() {
+	[ -f "$etat/$1" ] || return 0
+	printf 'ALERTE Rétabli %s : %s\n' "$1" "$2"
+	local code=0
+	courriel_envoyer Info "$1" "$2" "$3" || code=$?
+	case $code in 0 | 2) rm -f -- "$etat/$1" ;; esac # 2 : sans destinataire, constat seulement
 }
 
 # --- Redémarrage, volume ------------------------------------------------------------------------
@@ -179,6 +200,8 @@ else
 fi
 if [ "$monte" != oui ]; then
 	envoyer volume $HEURE "LE SITE EST HORS LIGNE : le volume chiffré ($root) n'est pas déverrouillé. Le déverrouiller par SSH (sudo deploy/deverrouiller.sh, README §5), après avoir vérifié la raison du redémarrage" "Shhgone URGENT : site hors ligne (volume verrouillé)"
+else
+	retabli volume "Le volume chiffré est de nouveau déverrouillé." "Shhgone : volume déverrouillé"
 fi
 
 # --- Service ------------------------------------------------------------------------------------
@@ -186,6 +209,7 @@ sante=$(lire SHH_ALERTE_SANTE "$here/deploy.sh" health)
 if [ -z "$sante" ] || ! printf '%s' "$sante" | grep -q '"ok":true'; then
 	envoyer serveur $HEURE "LE SITE EST HORS LIGNE : le serveur ne répond pas à son contrôle de santé. Voir sur le serveur : sudo deploy/etat.sh, puis sudo deploy/deploy.sh diagnose" "Shhgone URGENT : site hors ligne"
 else
+	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
 	if printf '%s' "$sante" | grep -q '"reports_alert":true'; then
 		envoyer signalements $HEURE "au moins 5 signalements dans l'heure, venus d'au moins 3 connexions : tableau de bord ou contact@ à regarder"
 	fi
