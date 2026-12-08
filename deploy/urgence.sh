@@ -69,7 +69,8 @@
 # JOURNALCTL, DF, DU, PS, DPKG, APT, SMARTCTL, TIMEDATECTL, UPTIME, DIG, CURL, CERT, LSBLK,
 # SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV, FIND, FILE, SESSION (session d'audit de ce script,
 # /proc/self/sessionid) et les scripts INTEGRITE, DEPLOY, SECRET,
-# DEVERROUILLER, PIEGES ; SHH_PIEGES_LISTE (liste des pièges). Refusées dans deploy/.env (lire-env.sh).
+# DEVERROUILLER, PIEGES ; SHH_PIEGES_LISTE (liste des pièges) ; SHH_ALERTE_ETAT_SECOURS (dossier
+# de secours d'alerte.sh, /run/shhdrop-alerte). Refusées dans deploy/.env (lire-env.sh).
 #
 # Pièges (deploy/pieges.sh) : leur chemin (et celui de leur liste) n'est jamais affiché ni écrit,
 # traces comprises : « piège n°k » (rang dans la liste), « dossier d'un piège », « liste des pièges ».
@@ -215,6 +216,8 @@ else
 fi
 root=${SHH_DATA_ROOT:-/srv/shhdrop}
 etat=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+# Dossier de secours en mémoire d'alerte.sh (disque plein, A6) : ses drapeaux sont lus aussi.
+etat_secours=${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}
 cur=$(cat "$here/.release" 2>/dev/null || true)
 prev=$(cat "$here/.release.prev" 2>/dev/null || true)
 caddy_ref=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml" 2>/dev/null || true)
@@ -516,8 +519,15 @@ signaux_durs() { # compromission notée, piège ouvert : une ligne chacun
 	piege_ouvert
 }
 # signal_en_cours <clé> : alerte audit-muet ou pieges-muets en cours : date d'envoi (<clé>) ou
-# début (<clé>-depuis, écrit par alerte.sh même si l'e-mail n'est pas parti, I6).
-signal_en_cours() { [ -f "$etat/$1" ] || [ -f "$etat/$1-depuis" ]; }
+# début (<clé>-depuis, écrit par alerte.sh même si l'e-mail n'est pas parti, I6), dans l'état ou
+# dans le dossier de secours en mémoire (disque plein, A6).
+signal_en_cours() {
+	local d
+	for d in "$etat" "$etat_secours"; do
+		if [ -f "$d/$1" ] || [ -f "$d/$1-depuis" ]; then return 0; fi
+	done
+	return 1
+}
 signaux_doux() { # alerte audit-muet en cours, auditd toujours arrêté (pas de drapeau ssh-inconnue)
 	if signal_en_cours audit-muet && ! auditd_tourne; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
 	return 0

@@ -156,7 +156,7 @@ for c in DOCKER SYSTEMCTL SS LAST JOURNALCTL DF DU INTEGRITE DEPLOY APT SMARTCTL
 	export "SHH_URGENCE_$c=$work/sim $n \"\$@\""
 done
 export SHH_URGENCE_ID='echo 0' SHH_URGENCE_MONTE='true'
-export SHH_URGENCE_RACINE=$work/rapports SHH_URGENCE_SYSTEME=$sys SHH_ALERTE_ETAT=$work/etat
+export SHH_URGENCE_RACINE=$work/rapports SHH_URGENCE_SYSTEME=$sys SHH_ALERTE_ETAT=$work/etat SHH_ALERTE_ETAT_SECOURS=$work/secours
 # Mémoire (/run) : traces de repli (disque plein) et dossier de travail de l'enquête ; verrous V1
 # et V2 (copie sur un commit signé plus récent que le commit installé).
 mkdir -p "$work/run"
@@ -632,7 +632,7 @@ SHH_URGENCE_MONTE='false' lancer 'oui\nnon\n' volume
 rm -rf "$work/etat"
 
 # deverrouiller.sh : ne remet pas le site s'il est coupé volontairement ou compromis.
-garde=$(sed -n '/^site_garde_coupe() {/,/^}/p' "$here/deverrouiller.sh")
+garde=$(sed -n '/^audit_muet_note() {/,/^}/p; /^site_garde_coupe() {/,/^}/p' "$here/deverrouiller.sh")
 if [ -z "$garde" ]; then ko "deverrouiller : site_garde_coupe absente"; else
 	eval "$garde"
 	# shellcheck disable=SC2034 # lue par site_garde_coupe (deverrouiller.sh)
@@ -1084,6 +1084,19 @@ date +%s >"$work/etat/audit-muet-depuis"
 SHH_URGENCE_MONTE='false' lancer '\n' volume
 if ! { dit "ATTENTION" && ! appele deverrouiller && [ "$code" = 1 ]; }; then ko "verrou_doux (audit-muet-depuis, e-mail raté) : code $code"; fi
 rm -rf "$work/etat"
+# Disque plein (A6) : alerte.sh a gardé le drapeau dans son dossier de secours en mémoire
+# (SHH_ALERTE_ETAT_SECOURS, /run/shhdrop-alerte) : lu aussi.
+modes_defaut
+mkdir -p "$work/secours"
+date +%s >"$work/secours/audit-muet-depuis"
+SHH_URGENCE_MONTE='false' lancer '\n' volume
+if ! { dit "ATTENTION" && ! appele deverrouiller && [ "$code" = 1 ]; }; then ko "verrou_doux (secours en mémoire) : drapeau ignoré, code $code"; fi
+rm -f "$work/secours/audit-muet-depuis"
+date +%s >"$work/secours/pieges-muets-depuis"
+mode conteneurs marche
+lancer '\n' integrite
+dit "Aucun fichier changé, mais" || ko "signal (secours en mémoire) : pieges-muets-depuis ignoré"
+rm -rf "$work/secours" "$work/etat" "$donnees/urgence"
 
 # signal_sans_difference (A4) : alerte audit-muet ou pieges-muets, aucun fichier
 # changé : jamais « Rien de changé » ni code 0 ; traces et enquête prises sans couper, puis
@@ -1347,7 +1360,7 @@ done
 # (code 2), renvoi à urgence.sh integrite, --force accepté avec un avertissement ; alerte
 # audit-muet (auditd arrêté) : avertissement ; le site reste coupé pour
 # tous ces signaux. Tutoiement.
-v=$(sed -n '/^verrou_signaux() {/,/^}/p' "$here/deverrouiller.sh")
+v=$(sed -n '/^audit_muet_note() {/,/^}/p; /^verrou_signaux() {/,/^}/p' "$here/deverrouiller.sh")
 if [ -z "$v" ]; then ko "deverrouiller : verrou_signaux absente"; else
 	eval "$v"
 	# shellcheck disable=SC2329 # appelée par verrou_signaux (eval)
@@ -1362,6 +1375,11 @@ if [ -z "$v" ]; then ko "deverrouiller : verrou_signaux absente"; else
 		SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : site remis malgré ${f%:*}"
 		rm -f "$work/etat/${f%:*}"
 	done
+	mkdir -p "$work/secours"
+	date +%s >"$work/secours/audit-muet-depuis"
+	SHH_ALERTE_ETAT=$work/etat SHH_ALERTE_ETAT_SECOURS=$work/secours verrou_signaux | grep -c "^doux " >/dev/null || ko "deverrouiller : audit-muet-depuis du secours en mémoire ignoré"
+	SHH_ALERTE_ETAT=$work/etat SHH_ALERTE_ETAT_SECOURS=$work/secours site_garde_coupe || ko "deverrouiller : site remis malgré audit-muet-depuis (secours)"
+	rm -rf "$work/secours"
 	date +%s >"$work/etat/audit-muet"
 	auditd_tourne() { return 0; }
 	[ -z "$(SHH_ALERTE_ETAT=$work/etat verrou_signaux)" ] || ko "deverrouiller : audit-muet périmé (auditd tourne) bloque"

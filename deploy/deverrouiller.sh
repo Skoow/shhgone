@@ -47,6 +47,16 @@ lire_env deploy/.env 0 || die "deploy/.env refusé (voir ci-dessus)"
 racine=${SHH_DATA_ROOT:-/srv/shhdrop}
 nom=shhdrop
 
+# audit_muet_note : alerte audit-muet en cours (date d'envoi ou début audit-muet-depuis), dans
+# l'état d'alerte.sh ou dans son dossier de secours en mémoire (SHH_ALERTE_ETAT_SECOURS, disque
+# plein, A6).
+audit_muet_note() {
+	local d
+	for d in "${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}" "${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}"; do
+		if [ -f "$d/audit-muet" ] || [ -f "$d/audit-muet-depuis" ]; then return 0; fi
+	done
+	return 1
+}
 # auditd_tourne : 0 si auditd tourne (pid non nul) : une alerte audit-muet qui attendait ce
 # redémarrage est alors périmée (alerte.sh la réévalue à son passage).
 auditd_tourne() { auditctl -s 2>/dev/null | awk '$1 == "pid" && $2 ~ /^[1-9][0-9]*$/ {ok = 1} END {exit !ok}'; }
@@ -62,7 +72,7 @@ verrou_signaux() {
 		echo "dur compromission présumée notée (urgence.sh integrite)"
 	fi
 	if [ -f "$etat_alerte/piege" ] || [ -f "$etat_alerte/piege-ouvertures" ]; then echo "dur piège ouvert (alerte des pièges)"; fi
-	if { [ -f "$etat_alerte/audit-muet" ] || [ -f "$etat_alerte/audit-muet-depuis" ]; } && ! auditd_tourne; then echo "doux alerte « enregistrement des commandes arrêté » en cours"; fi
+	if audit_muet_note && ! auditd_tourne; then echo "doux alerte « enregistrement des commandes arrêté » en cours"; fi
 	return 0
 }
 
@@ -168,7 +178,7 @@ site_garde_coupe() {
 		[ ! -f "$etat_alerte/$f" ] || return 0
 	done
 	# audit-muet : périmé si auditd tourne de nouveau (ce redémarrage l'a relancé).
-	if { [ -f "$etat_alerte/audit-muet" ] || [ -f "$etat_alerte/audit-muet-depuis" ]; } && ! auditd_tourne; then return 0; fi
+	if audit_muet_note && ! auditd_tourne; then return 0; fi
 	[ -f "$racine/urgence/compromission" ]
 }
 
