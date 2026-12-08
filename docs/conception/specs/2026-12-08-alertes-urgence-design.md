@@ -86,7 +86,7 @@ Ce qui change aussi :
 
 - **Phrase de reconnaissance** : `SHH_ALERTE_PHRASE`, dans `deploy/.env` seulement.
   - Si elle est posée, chaque e-mail (texte et HTML) commence par « Phrase : <phrase> » dans un petit encadré.
-  - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine par `integrite.sh refaire "phrase de reconnaissance"`, liste affichée.
+  - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine, après « oui », par `integrite.sh refaire --attendu` (cette seule différence ; refus si une autre est apparue), liste affichée.
   - Elle n'est jamais dans le dépôt. Les bancs utilisent une phrase de test.
   - **Limite** : quelqu'un qui a lu un vrai e-mail (ta boîte, ou le serveur) la connaît. Elle protège des faux e-mails ordinaires, pas d'un attaquant déjà dans ta messagerie.
 - **Objets clairs**, plus de nom technique. Exemples :
@@ -100,11 +100,13 @@ Ce qui change aussi :
 
 Règle anti-faux, écrite dans le README et dans l'e-mail sous l'encadré :
 
-> Une vraie alerte ne te demande que des commandes de la forme `sudo <dossier du dépôt>/deploy/urgence.sh <mot>` (chemin réel du dépôt sur la machine, calculé par `alerte.sh`, jamais `/opt/shhdrop` en dur) (ou `deploy.sh`, `integrite.sh` déjà connues), et porte ta phrase. Sinon, c'est un faux : ne colle rien.
+> Une vraie alerte ne te demande que des commandes de la forme `sudo <dossier du dépôt>/deploy/urgence.sh <mot>` (chemin réel du dépôt sur la machine, calculé par `alerte.sh`, jamais `/opt/shhdrop` en dur), sans lien ni pièce jointe, et porte ta phrase. Sinon, c'est un faux : ne colle rien.
+
+Dans la version HTML de chaque e-mail de problème, sous l'encadré « À faire », la ligne écrite par `courriel.sh` est plus courte : « Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien. »
 
 Vague finale : les e-mails ne conseillent plus jamais `integrite.sh refaire` ni « `deploy.sh` la refait » (A1) ; ils renvoient à `urgence.sh integrite`, qui trie. Seule autre commande d'un e-mail : `sudo <dépôt>/deploy/alerte.sh --essai` (e-mail d'essai, dans le bilan quand un envoi a raté, A15), qui ne change rien sur le serveur.
 
-Phrase posée : `deploy/.env` doit être en 0600 ; `lire-env.sh` et `urgence.sh phrase` refusent sinon (A20).
+Phrase posée (A20) : un `deploy/.env` lisible par d'autres comptes n'est **jamais refusé** : `lire-env.sh` le signale seulement (`env_phrase_lisible`), car un refus ferait taire toutes les alertes. `deploy.sh` le remet en 0600 après son contrôle d'intégrité, puis refait la base ; le bilan du lundi avertit tant qu'il est lisible. `urgence.sh phrase` le remet aussi en 0600 (différence comprise dans la base refaite) ; c'est la commande que donne le bilan.
 
 ## 6. Table des cas
 
@@ -112,14 +114,14 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 
 | Clé d'alerte | Objet | Raison (encadré) | Cas |
 |---|---|---|---|
-| serveur | URGENT : site hors ligne | Le serveur ne répond plus à son contrôle de santé (pas envoyé quand le volume est fermé, ni dans les 30 min qui suivent un redémarrage, A17) | `hors-ligne` |
-| volume | URGENT : site hors ligne (volume verrouillé) | Le volume chiffré n'est pas déverrouillé (pas dans les 30 min qui suivent un redémarrage : `redemarre` le dit déjà, A17) | `volume` |
-| redemarre | URGENT : le serveur a redémarré | Démarrage à <heure> ; état du volume (ouvert ou fermé). Un seul URGENT par redémarrage, puis un seul « Rétabli » (A17) | `volume` si le volume est fermé, sinon `redemarre` |
+| serveur | URGENT : site hors ligne | Le serveur ne répond plus à son contrôle de santé (pas envoyé quand le volume est fermé, ni dans les 30 min qui suivent un démarrage ou l'ouverture du volume, ni pendant une installation ou un site coupé exprès, A17) | `hors-ligne` |
+| volume | URGENT : site hors ligne (volume verrouillé) | Le volume chiffré n'est pas déverrouillé (après un redémarrage, l'URGENT `redemarre` la compte comme envoyée : rappel au plus un jour plus tard, A17) | `volume` |
+| redemarre | URGENT : le serveur a redémarré | Démarrage à <heure> ; état du volume (ouvert ou fermé). Un seul URGENT par redémarrage, puis un seul « Rétabli » (A17) | `redemarre`, toujours (`volume` fait de même, sans la liste des connexions SSH) |
 | integrite, integrite-differences | URGENT intégrité : N différence(s) | Des fichiers du système ont changé | `integrite` |
 | integrite-muette | URGENT : contrôle d'intégrité arrêté | Pas de contrôle depuis plus de 36 h, ou état du contrôle effacé (A16) | `integrite` |
 | piege | URGENT : un piège a été ouvert | <piège> ouvert à <heure> | `integrite` |
 | pieges-muets | URGENT : surveillance des pièges arrêtée | Le service des pièges ne tourne plus, ou la liste est vide ou effacée (A16) ; jamais pendant `pieges poser` (A18) | `integrite` |
-| audit-muet | URGENT : enregistrement des commandes arrêté | `auditd` arrêté, règles non verrouillées alors que le volume est ouvert, verrouillées sans la surveillance des secrets du volume, ou fichier de nos règles effacé (A16) | `integrite` |
+| audit-muet | URGENT : enregistrement des commandes arrêté | `auditd` arrêté, règles non verrouillées alors que le volume est ouvert, verrouillées sans la surveillance des secrets du volume, fichier de nos règles effacé (A16), ou journal d'audit déjà tourné qui ne couvre plus que moins de 6 h | `integrite` |
 | salon-signale-grave | URGENT : salon signalé (contenu grave) | Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure | `signalements` |
 | salon-signale | Signalement : salon signalé | Un salon attend ta décision | `signalements` |
 | signalements | URGENT : vague de signalements | 5 signalements ou plus dans l'heure | `signalements` |
@@ -134,11 +136,13 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 | hebergement | URGENT : location du serveur | fin dans N jours | `domaine` |
 | sauvegarde | URGENT : sauvegarde en échec | Aucune sauvegarde réussie depuis plus de 26 h | `sauvegarde` |
 | ssh (connexion) | Connexion SSH : … | (pas de problème) | ligne « Pas toi ? » → `ssh-inconnue` |
+| ssh-non-envoye | URGENT : connexion SSH non signalée | N connexion(s) SSH n'ont pas été signalées à temps (e-mail raté ; `ssh-connexion.sh` les a notées dans `non-envoye`, sans adresse, et `alerte.sh` les envoie à son passage suivant) | `ssh-inconnue` |
+| pieges-non-poses, phrase-absente, couper-volontaire, traces | (bilan seulement) | défense absente, site coupé volontairement, traces encore sur le serveur | `pieges`, `phrase`, `remettre`, `traces` |
 | restauration | Rappel : essayer une restauration | Rappel mensuel | `restauration` (renvoie à `restaurer.sh`, README §12.5) |
 | retabli | Site de nouveau en ligne | — (un seul après un redémarrage, A17) | aucune |
-| (échec d'envoi) | pas d'e-mail possible : fichier d'état `envoi-echec`, affiché en rouge par le bilan, `etat.sh` et la fin de `deploy.sh` (A15) | Un e-mail n'a pas pu partir | `alerte.sh --essai` |
+| (échec d'envoi) | pas d'e-mail possible : fichier d'état `envoi-echec`, affiché par le bilan (❌), `etat.sh` (en rouge dans un terminal) et le bilan de fin de `deploy.sh` (A15) | Un e-mail n'a pas pu partir | `alerte.sh --essai` |
 
-Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi, l'e-mail de connexion SSH compris : un envoi raté est retenté au passage suivant (A15). L'échec d'écriture d'un état n'arrête pas les contrôles suivants (A6). Les contrôles de sécurité (intégrité, pièges, audit, SSH) passent avant les contrôles réseau, et `openssl s_client`, `deploy.sh health`, `getent`, `dig`, `curl` et `docker` ont une limite de temps (A14).
+Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi, l'e-mail de connexion SSH compris : un envoi raté est retenté au passage suivant (A15) ; pour la connexion SSH, `ssh-connexion.sh` note la connexion dans `non-envoye` et `alerte.sh` la renvoie. L'échec d'écriture d'un état n'arrête pas les contrôles suivants (A6). Les contrôles de sécurité (intégrité, pièges, audit, SSH) passent avant les contrôles réseau, et `openssl s_client`, `deploy.sh health`, `getent`, `dig`, `curl` et `docker` ont une limite de temps (A14).
 
 ## 7. `deploy/urgence.sh <cas>`
 
@@ -162,7 +166,11 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
 - **Rapport** dans `/root/urgence/<date>-<cas>.txt` (0600) : ce qui a été vu et fait, sans secret. Il sert de trace pour le registre des violations.
 - **Exception aux IP (D42-107)** : seulement les traces d'un incident, §8.
 - **Sortie** : code 0 si réglé (`enquete` menée à son terme : 0), 1 si une action du propriétaire hors serveur reste à faire, 2 si compromission présumée ou refus par le verrou de compromission.
-- **Verrou de compromission** (A3) : `volume`, `redemarre`, `hors-ligne`, `remettre`, et `deverrouiller.sh` lui-même (avant `cryptsetup`), vérifient **avant toute action** : compromission notée, piège ouvert (drapeau `piege`), alerte `audit-muet` ou `ssh-inconnue` en cours. L'un d'eux présent : refus clair, code 2, renvoi à `urgence.sh integrite`. `--force` seulement pour `remettre` et `deverrouiller.sh`, avec un avertissement explicite. `couper` n'est jamais bloqué.
+- **Verrou de compromission** (A3) : `volume`, `redemarre`, `remettre`, `hors-ligne` (avant de relancer des conteneurs arrêtés), les actions de `sauvegarde`, `certificat` et `systeme`, et `deverrouiller.sh` lui-même (avant `cryptsetup`), vérifient **avant d'agir** : compromission notée, piège ouvert (drapeaux `piege`, `piege-ouvertures`). L'un d'eux présent : refus clair, code 2, renvoi à `urgence.sh integrite`. `disque` ne nettoie rien tant qu'une compromission est notée.
+  - Alerte `audit-muet` encore en cours (`auditd` toujours arrêté ; sinon elle est périmée) : **avertissement seulement**, « oui » pour continuer (`deverrouiller.sh` : Ctrl-C pour ne pas ouvrir ; le volume s'ouvre, le site reste coupé).
+  - **Aucun drapeau `ssh-inconnue` n'est écrit** : une clé désignée par `urgence.sh ssh-inconnue` est notée comme compromission présumée (c).
+  - `--force` seulement pour `remettre` et `deverrouiller.sh`, avec un avertissement explicite. `couper` n'est jamais bloqué.
+  - Limite : la sauvegarde de la nuit n'est pas coupée par une compromission ; le stockage garde 7 jours (README §12.4), les copies d'avant l'intrusion sont à télécharger tout de suite.
 - **Disque plein ou dossier d'état non inscriptible** (A6) : aucun arrêt silencieux ; la mise à l'abri continue, les traces vont en mémoire (`/run`) si le disque est plein, et le message le dit (à copier avant tout redémarrage).
 
 ### Cas
@@ -172,13 +180,13 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
   - Version en service arrêtée mais saine (image = image vérifiée inscrite dans `.release`) : propose de la relancer (`dc <version> up -d shhdrop caddy`), puis vérifie la santé.
   - Image différente de celle inscrite : passe au cas `integrite`.
   - Sinon, dit quoi regarder.
-  - Verrou de compromission vérifié d'abord (A3).
+  - Verrou de compromission vérifié avant de relancer des conteneurs arrêtés (A3).
 - **`volume`**
-  - Verrou de compromission vérifié d'abord (A3) : rien n'est ouvert s'il est posé.
+  - Verrou de compromission vérifié avant le contrôle d'intégrité (A3) : rien n'est ouvert s'il est posé.
   - Montre l'heure du démarrage et rappelle de vérifier la raison (maintenance de l'hébergeur ?).
   - Lance le contrôle rapide d'intégrité (`integrite.sh verifier --sans-courriel`).
   - Propre : propose `deverrouiller.sh` (saisie masquée existante).
-  - Différences : passe au cas `integrite` sans déverrouiller.
+  - Différences : passe au cas `integrite` sans déverrouiller. Contrôle impossible : rien n'est conclu, le volume reste fermé.
 - **`redemarre`** : comme `volume` ; en plus, liste les connexions SSH depuis le registre (sans IP).
 - **`integrite`**, le cœur ; voir §8.
 - **`couper`** et **`remettre`**
@@ -187,24 +195,24 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
   - `remettre` relance les mêmes (Caddy, TURN, minuteur des actions). Il est soumis au verrou de compromission (A3) ; `--force` passe outre avec un avertissement explicite, sur une machine neuve ou une fausse alerte établie.
 - **`disque`**
   - Montre la place par grand dossier : images Docker, journald, sauvegardes locales, données.
-  - Propose sans risque : `docker image prune` (en gardant les images de `.release` et `.release.prev`, et **jamais** une image ou un conteneur marqué suspect par le tri (a), A8) et `journalctl --vacuum-time`.
+  - Propose sans risque : `docker image prune` (images sans nom ; celles de `.release` et `.release.prev` sont étiquetées pour être gardées). **Aucun nettoyage tant qu'une compromission est notée** (A8 : l'image et le conteneur suspects du tri (a), étiquetés `shhdrop-preuve`, sont des preuves). Pas de `journalctl --vacuum-time` : le journal est en mémoire.
   - Rappelle `SHH_STORAGE_MAX`.
   - Ne touche jamais aux données des utilisateurs.
 - **`sauvegarde`**
   - `systemctl status` et les dernières lignes du journal de `shhdrop-sauvegarde`, filtrées : pas d'IP.
-  - Propose de relancer la sauvegarde, puis dit si elle a réussi.
+  - Propose de relancer la sauvegarde (verrou de compromission d'abord : une relance peut faire sortir de la rétention une copie d'avant l'intrusion), puis dit si elle a réussi.
 - **`certificat`**
   - Vérifie que le DNS pointe ici, que le port 80 répond et la date du certificat servi.
-  - Propose de redémarrer Caddy.
+  - Propose de redémarrer Caddy (verrou de compromission d'abord ; rien si le site est coupé volontairement).
   - Rappelle la procédure README « Hébergeur et certificat ».
 - **`domaine`** : affiche les échéances et ce qu'il faut faire chez le registraire ou l'hébergeur. Rien n'est faisable sur le serveur.
 - **`materiel`** : mémoire et état SMART ; dit de demander à l'hébergeur, et de sauvegarder d'abord.
 - **`signalements`** : `deploy.sh admin signales`, puis la commande de destruction (`deploy.sh admin destroy -`) et les délais légaux (24 h, 1 h).
-- **`systeme`** : paquets de sécurité en attente (propose `apt-get upgrade` non interactif, comme le bouton du tableau de bord), horloge (`timedatectl`, relance de la synchronisation), unités en échec (`systemctl --failed`), charge ; redémarrage demandé : renvoie à la procédure README §5 (jamais lancé par le script).
+- **`systeme`** : paquets de sécurité en attente (propose `apt-get upgrade` non interactif, comme le bouton du tableau de bord, après le verrou de compromission), horloge (`timedatectl`, relance de la synchronisation), unités en échec (`systemctl --failed`), charge ; redémarrage demandé : renvoie à la procédure README §5 (jamais lancé par le script).
 - **`restauration`** : rappelle la procédure de `restaurer.sh` (README §12.5), à faire sur une autre machine.
 - **`ssh-inconnue`**
   - Liste les clés de `authorized_keys`, avec empreinte et nom, et les connexions de la semaine.
-  - Propose de retirer une clé inconnue, puis passe au cas `integrite`.
+  - Demande le numéro de la clé qui n'est pas à toi (Entrée : aucune) : désignée, c'est une compromission présumée, traitée par le cas `integrite` (traces **avant** tout retrait) ; le retrait de la clé n'est proposé qu'ensuite, et seulement s'il y a plus d'une clé.
 - **`phrase`** : pose ou remplace `SHH_ALERTE_PHRASE`, en saisie masquée, deux fois.
 - **`pieges`** : pose, liste ou vérifie les pièges ; voir §9.
 
@@ -214,7 +222,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
 2. **Tri**, en lecture seule :
    - **(a) Image du site seulement.** L'image qui tourne n'est pas l'image signée inscrite, et AIDE comme `dpkg --verify` ne trouvent rien d'autre.
      - **Classée compromission présumée, comme (c).** Remplacer l'image d'un conteneur demande le socket Docker, donc root ; `deploy.sh` vérifie toujours la signature, une installation ratée du propriétaire ne produit pas ce cas ; AIDE ne protège pas d'un root.
-     - **Différence avec (c)** : après la mise à l'abri (point 3), le script propose en plus de **remettre vite la version signée** (`deploy.sh` avec l'empreinte, la version et le commit de `.release`, ou `deploy.sh rollback`), pour raccourcir la panne du site pendant qu'une machine neuve se prépare. C'est la « commande qui remet vite l'ancienne version » demandée, avec l'avertissement que la machine reste suspecte.
+     - **Différence avec (c)** : après la mise à l'abri (point 3), le script propose en plus de **remettre vite la version signée** (`deploy.sh --apres-tri <liste> <empreinte en service>` : provenance et verrous revérifiés ; son contrôle d'intégrité d'avant n'accepte que la liste affichée, et la base refaite à la fin que cette liste et ses propres changements ; A1, A8), pour raccourcir la panne du site pendant qu'une machine neuve se prépare. C'est la « commande qui remet vite l'ancienne version » demandée, avec l'avertissement que la machine reste suspecte.
    - **(b) Mises à jour Debian.**
      - Tous les fichiers changés appartiennent à des paquets mis à jour à l'heure dite (`/var/log/dpkg.log`).
      - `dpkg --verify` les déclare conformes aux paquets officiels.
@@ -222,7 +230,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
    - **(c) Tout le reste** (sshd, cron, `authorized_keys`, `/etc`, un piège ouvert…) : **compromission présumée**.
      - Revenir à l'ancienne version ne suffit pas : un intrus root resterait sur la machine.
      - Le script le dit en clair.
-   - **Aucun fichier changé, mais un signal en cours** (`audit-muet`, `pieges-muets`, `ssh-inconnue`) (A4) : jamais « Rien de changé » ni code 0. Message « Aucun fichier changé, mais <signal> », traces prises et enquête lancée **sans couper**, puis question « Couper le site maintenant ? (oui) » ; code 1. (Un piège ouvert reste classé (c).)
+   - **Aucun fichier changé, mais un signal en cours** (`audit-muet`, `pieges-muets`) (A4 ; une clé SSH désignée inconnue est une compromission présumée (c), pas un signal sans fichier changé) : jamais « Rien de changé » ni code 0. Message « Aucun fichier changé, mais <signal> », traces prises et enquête lancée **sans « oui » et sans couper** (elles ne changent rien au système ; volume fermé : un « oui » de plus), puis question « Couper le site maintenant ? (oui) » ; code 1. (Un piège ouvert reste classé (c).)
 3. **Mise à l'abri, cas (a) et (c)**, après « oui » :
    1. `couper` ;
    2. **traces complètes, IP comprises** (décision du propriétaire, 8 décembre 2026, D42-107) dans `<SHH_DATA_ROOT>/urgence/<date>/` (volume chiffré, 0700 root) : processus et leurs lignes de commande, connexions réseau ouvertes (`ss -tupan`), services, crontabs, clés autorisées, fichiers changés et leurs dates, utilisateurs, `last`, journal de sshd en mémoire (journald), liste des modules du noyau ; **un manifeste unique `SHA256SUMS`** de tous les fichiers des traces (processus, réseau… et ceux de l'enquête) est écrit, et sa **seule** empreinte est affichée et envoyée aussitôt par e-mail (copie datée hors du serveur, sans IP ni secret ; A11) : preuve que les traces n'ont pas été changées. Plus de 15 empreintes à recopier ;
@@ -231,7 +239,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
       - une ligne `TRACES` dans le bilan du lundi tant qu'elles restent sur le serveur ;
       - **volume chiffré fermé** (pas déverrouillé, ou démonté) : les traces ne peuvent pas aller dans `<SHH_DATA_ROOT>/urgence/`. Le script le dit et avertit que l'autre dossier est sur le **disque système, non chiffré**. Après un « oui » de plus, il les met dans `/root/urgence/traces-<date>/` (0700 root) ; sans ce « oui », aucune trace n'est prise et le reste de la mise à l'abri continue. Elles suivent les mêmes règles : copiées hors du serveur, effacées du serveur, détruites au plus tard 6 mois après. La ligne `TRACES` du bilan doit **aussi** détecter ce dossier (`/root/urgence/traces-*`), pas seulement `<SHH_DATA_ROOT>/urgence/` ;
    3. rien n'est effacé, pas de redémarrage.
-   4. **Remise de la version signée, (a) seulement** (A8) : proposée après la mise à l'abri, donc **après** les traces ; le conteneur suspect est gardé (renommé ou étiqueté, jamais supprimé) et `urgence.sh disque` ne le retire jamais ; la base d'intégrité n'est pas refaite en aveugle (A1).
+   4. **Remise de la version signée, (a) seulement** (A8) : proposée après la mise à l'abri, donc **après** les traces ; le conteneur suspect est gardé (décrit dans les traces, copié en image `shhdrop-preuve:conteneur-<date>`, son image étiquetée `shhdrop-preuve:image-<date>`, jamais supprimés) et `urgence.sh disque` ne nettoie rien tant qu'une compromission est notée ; la base d'intégrité n'est pas refaite en aveugle : le contrôle d'avant de `deploy.sh --apres-tri` n'accepte que la liste triée, la base refaite à la fin que cette liste et les changements de `deploy.sh` (A1). Remise réussie : drapeau de coupure retiré ; en échec : le site reste coupé (code 2).
    5. **Disque plein** (A6) : les traces vont en mémoire (`/run`), le message le dit.
 4. **Analyse des accès à changer**, toujours affichée en cas (c) et dans le rapport. C'est un tableau :
 
@@ -291,7 +299,7 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - chaque commande lancée sur la machine (`execve`, avec ses arguments, son compte et son heure) ;
   - chaque ouverture des fichiers sensibles : `deploy/.env`, secrets, clés SSH, `/etc/shadow`, `sudoers`, configuration SSH, pièges.
 - **En mémoire seulement** :
-  - le journal est écrit dans un `tmpfs` de taille bornée (256 Mo : 8 fichiers de 32 Mo, réglable, rotation ; 64 Mo avant la vague finale, A13), **jamais sur le disque** ;
+  - le journal est écrit dans un `tmpfs` de taille bornée (journal de 256 Mo : 8 fichiers de 32 Mo, réglable, rotation ; tmpfs de 288 Mo, la marge d'un fichier, agrandi tout de suite à l'installation ; 64 Mo avant la vague finale, A13), **jamais sur le disque** ; couverture estimée le 8 décembre : de l'ordre de 9 jours sur une machine calme (`alerte.sh` fait 88 % du bruit à vide), moins avec beaucoup de robots SSH ou de commandes ;
   - la règle « aucune IP sur disque » reste donc tenue hors incident ;
   - les messages de connexion PAM, qui portent l'adresse IP, sont exclus du journal, ainsi que `CRYPTO_KEY_USER` et `CRYPTO_SESSION` de `sshd` (adresse IP, A20) ;
   - au moment d'un incident, `enquete` copie ce journal dans les traces.
@@ -301,7 +309,7 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - Une fois verrouillées, de nouvelles règles (mise à jour, pièges reposés) attendent le **prochain redémarrage** : `installer-surveillance.sh` le dit et le bilan du lundi aussi ; ce n'est pas un échec.
   - `/etc/audit/audit.rules` (et `.prev`), réécrits en 0640 par `augenrules`, contiennent les chemins des pièges : remis en 0600 à chaque démarrage d'`auditd`.
   - Ces deux fichiers, **générés** à chaque démarrage, sont hors de la base AIDE ; `rules.d/*.rules` et `auditd.conf` y restent (A2). Sinon, un redémarrage qui charge de nouvelles règles donnait une fausse compromission (c).
-- **`alerte.sh`** envoie l'URGENT `audit-muet` si `auditd` s'arrête, si ses règles ne sont pas verrouillées alors que le volume est ouvert, si elles l'ont été sans la surveillance des secrets du volume, ou si notre fichier de règles a été effacé (A16). Tant qu'elle dure, le verrou de compromission (§7) bloque le déverrouillage et la remise en ligne.
+- **`alerte.sh`** envoie l'URGENT `audit-muet` si `auditd` s'arrête, si ses règles ne sont pas verrouillées alors que le volume est ouvert, si elles l'ont été sans la surveillance des secrets du volume, si notre fichier de règles a été effacé (A16), ou si le journal déjà tourné ne couvre plus que moins de 6 h (vidé de force ?). Tant qu'elle dure et que `auditd` est arrêté, `urgence.sh` et `deverrouiller.sh` avertissent (§7) et `deverrouiller.sh` ne remet pas le site en ligne.
 - **Coût** : un peu de processeur à chaque commande lancée. Les commandes de santé des conteneurs sont exclues, pour ne pas remplir la mémoire.
 - **Bruit de nos propres minuteurs** (A13) : ils remplissaient le journal en quelques heures. `entretien-action.sh` sort sans lancer de commande quand son dossier de demandes est vide (builtins de bash) ; mesure avant et après avec le vrai `auditd` dans le rapport du lot. On **n'exclut pas** les commandes de service par `exe=/bin/bash` : une porte dérobée lancée par un service doit rester visible.
 - **Limites, dites honnêtement** :
@@ -334,14 +342,14 @@ Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés e
   - Exemples de noms : `id_ed25519_ancien`, `env.bak`, `sauvegarde-cles.tar`, `.aws/credentials`.
   - **Jamais dans le dépôt** (`/opt/shhdrop` : copie sale, `deploy.sh` refuserait d'installer).
   - **Intégrité** : poser les pièges crée des différences AIDE ; la pose se termine donc par `integrite.sh refaire "pièges posés"`, chemins affichés à l'écran seulement (le journal des bases ne garde que la raison).
-  - **Vague finale** : la pose commence par `integrite.sh verifier --sans-courriel` ; des différences → arrêt avant tout changement, liste masquée et renvoi à `urgence.sh integrite` (A1). Le service des pièges est relancé **avant** `integrite.sh refaire`, et le drapeau `integrite-en-cours` est posé pendant toute la pose : pas d'URGENT `pieges-muets` pendant une pose (A18).
+  - **Vague finale** : la pose commence par `integrite.sh verifier --sans-courriel` ; des différences → arrêt avant tout changement, liste masquée et renvoi à `urgence.sh integrite` (A1). Le service des pièges est relancé **avant** `integrite.sh refaire`, les règles d'audit des pièges (`installer-surveillance.sh`) sont écrites avant la nouvelle base (`refaire --attendu`), et le drapeau `pieges-pose` est posé pendant la pose (15 min au plus) : `alerte.sh` ne conclut rien des pièges, pas d'URGENT `pieges-muets` pendant une pose, et `urgence.sh integrite` dit « pose en cours » (A18).
   - Le contenu est du faux réaliste, tiré au hasard. Aucun vrai secret.
   - Fichiers en 0600 root.
   - `poser` **n'affiche jamais les chemins** (ni à l'écran, ni dans la sortie d'`integrite.sh refaire`, masquée) : pour les voir, `sudo cat /etc/shhdrop/pieges`, dans la propre fenêtre SSH du propriétaire. `poser` vaut acquittement : une alerte en cours est archivée sans chemin (`piege.ancien`), puis effacée.
 - **Liste** : dans `/etc/shhdrop/pieges` (0600 root), **pas dans `deploy/.env`**, que tous les scripts lisent. Elle n'est jamais dans le dépôt ni dans un e-mail ; l'e-mail dit seulement « piège n°2 ouvert ». `integrite.sh` remplace lui aussi, dans son e-mail et son texte, le chemin d'un piège (ou de la liste) par « piège n°k » (aujourd'hui il enverrait le chemin d'un piège modifié).
 - **Surveillance**
   - Service `shhdrop-pieges.service` : `inotifywait -m -e open,modify,attrib,move_self,delete_self --fromfile /etc/shhdrop/pieges` (`move_self`, et non `move` : un piège est un fichier surveillé lui-même, `move` ne vaut que pour un dossier).
-  - **Tout ou rien** : un seul piège absent, le service refuse de démarrer (relancé par systemd, il échoue encore) et l'URGENT `pieges-muets` part. Quand la surveillance reprend, aucun e-mail « Rétabli » (voulu). Un même piège n'envoie pas plus d'un e-mail par 10 minutes.
+  - **Tout ou rien** : un seul piège absent, le service refuse de démarrer (relancé par systemd, il échoue encore) et l'URGENT `pieges-muets` part. Quand la surveillance reprend, aucun e-mail « Rétabli » (voulu). Au plus un e-mail par 10 minutes, tous pièges confondus (quota d'envoi) ; les ouvertures suivantes sont comptées (`piege-ouvertures`) et dites dans l'e-mail d'après ; un e-mail raté est renvoyé par `alerte.sh`.
   - `--fromfile`, pour que la liste ne paraisse pas dans `ps`.
   - Il dépend du paquet Debian `inotify-tools`, signé par Debian, installé par `installer-surveillance.sh`.
   - À un évènement : URGENT « un piège a été ouvert » **envoyé tout de suite**, sans attendre les 15 min, avec l'heure et le numéro du piège (inotify ne donne pas le programme : il n'est pas annoncé). Puis drapeau pour `alerte.sh`.
@@ -367,8 +375,8 @@ Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés e
     - La section dit seulement « 1 à traiter, voir en haut ».
     - Le banc anti-doublon reste valable ; « Tout est OK » rejoint « ✓ tout bon » dans ses exceptions.
   - **État des défenses** (A16), dans la section intégrité : pièges (nombre, surveillance active), phrase posée ou non, règles d'audit verrouillées, base d'intégrité présente et date du dernier contrôle propre. « Tout est OK » seulement si ces défenses sont en place ; une défense effacée (liste des pièges, fichier de règles, état d'intégrité) est une alerte, jamais un silence.
-  - **`verifier-site`** (A16) : si l'API GitHub est lisible (jeton du bilan), le bilan vérifie que le dernier passage réussi date de moins de 3 h ; sinon « non vérifiable », jamais ✅.
-  - **Envoi raté** (A15) : le fichier `envoi-echec` est affiché en rouge par le bilan, `deploy/etat.sh` et la fin de `deploy.sh`, avec `sudo <dépôt>/deploy/alerte.sh --essai`.
+  - **`verifier-site`** (A16) : si l'API GitHub est lisible (jeton du bilan), le bilan lit les 3 derniers passages terminés : ✅ seulement si le dernier a réussi et date de moins de 3 h ; un échec seul, ou un contrôle arrêté depuis plus de 3 h : ⚠️ ; 3 échecs de suite : ❌ ; sans jeton ni `jq`, « non vérifiable », jamais ✅.
+  - **Envoi raté** (A15) : le fichier `envoi-echec` est affiché en rouge par le bilan, `deploy/etat.sh` et la fin de `deploy.sh`, avec `sudo <dépôt>/deploy/alerte.sh --essai` (code 0 envoyé, 1 raté, 2 `SHH_ALERTE_A` absente). `deploy.sh` dit aussi « ALERTES : NON RÉGLÉES » à la fin si `SHH_ALERTE_A` ou le mot de passe SMTP manque.
 
 ## 10 bis. Promesse publique et registre (D42-107)
 
@@ -435,27 +443,28 @@ Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés e
 
 ## 14. Vague finale (8 décembre) : arbitrages A1 à A18
 
-Relectures indépendantes « avant, pendant et après une attaque », puis arbitrages du contrôleur. Ils s'imposent au code et sont décrits aux sections indiquées ; le README (§4, §5, §6, §12.5) les reprend pour le propriétaire.
+Relectures indépendantes « avant, pendant et après une attaque », puis arbitrages du contrôleur. Ils s'imposent au code et sont décrits aux sections indiquées ; le README (§3.6, §4, §5, §6, §12.5) les reprend pour le propriétaire. Ordre d'installation de la 1.0.4 sur un serveur existant : README §3.6.
 
 | # | Ce qui change | Où ici |
 |---|---|---|
-| A1 | Base d'intégrité jamais refaite en aveugle : `deploy.sh` (par `commun.sh`), `preprod.sh`, `secret.sh`, `admin-jeton.sh`, `pieges poser` contrôlent d'abord et s'arrêtent sur des différences (liste masquée, `urgence.sh integrite`) ; les e-mails ne conseillent plus `refaire` | §5, §8, §9 |
+| A1 | Base d'intégrité jamais refaite en aveugle : `deploy.sh` (par `commun.sh`), `preprod.sh`, `secret.sh`, `admin-jeton.sh`, `pieges poser` contrôlent d'abord et s'arrêtent sur des différences (liste masquée, `urgence.sh integrite`) ; les e-mails ne conseillent plus `refaire` ; première installation : première base sans contrôle ; `deploy.sh --apres-tri` pour le tri (a) | §5, §8, §9 |
 | A2 | `/etc/audit/audit.rules` et `.prev` (générés) hors de la base AIDE | §8 bis |
-| A3 | Verrou de compromission sur `volume`, `redemarre`, `hors-ligne`, `remettre`, `deverrouiller.sh` ; `--force` pour `remettre` et `deverrouiller.sh` seulement | §7 |
+| A3 | Verrou de compromission sur `volume`, `redemarre`, `hors-ligne`, `remettre`, les actions de `sauvegarde`, `certificat`, `systeme` (et aucun nettoyage de `disque`), `deverrouiller.sh` : refus pour une compromission notée ou un piège ouvert, simple avertissement pour `audit-muet`, aucun drapeau `ssh-inconnue` ; `--force` pour `remettre` et `deverrouiller.sh` seulement | §7 |
 | A4 | Signal en cours sans fichier changé : traces, enquête, question « couper ? », code 1 | §8 |
 | A5 | `couper` arrête Caddy, TURN et le minuteur des actions, vérifie les ports, « COUPURE INCOMPLÈTE » | §7 |
 | A6 | Disque plein : rien ne s'arrête en silence (urgence et alerte) | §6, §7, §8 |
 | A7 | Mise à jour refusée distinguée d'une modification locale ; `couper` toujours permis | §7 |
-| A8 | Tri (a) : traces avant, conteneur suspect gardé, jamais retiré par `disque` | §7, §8 |
+| A8 | Tri (a) : traces avant, conteneur suspect gardé (copié en image), remise par `deploy.sh --apres-tri` ; `disque` ne nettoie rien après une compromission | §7, §8 |
 | A9 | « oui » sans casse ni espaces autour | §7 |
 | A10 | Fenêtre de l'enquête : le plus ancien des signaux, `dernier-ok` lu avant le contrôle | §8, §8 bis |
 | A11 | Manifeste unique `SHA256SUMS`, une empreinte affichée et envoyée par e-mail ; `sha256sum -c` après la copie | §8, §8 bis |
 | A12 | Plan d'incident ordonné (README §6) ; phrase de reconnaissance dans les accès à changer | §8 |
-| A13 | Journal d'audit en tmpfs de 256 Mo (8 × 32 Mo) ; minuteurs moins bavards | §8 bis |
+| A13 | Journal d'audit en tmpfs de 256 Mo (8 × 32 Mo) ; minuteurs moins bavards ; couverture estimée ≈ 9 jours à vide | §8 bis |
 | A14 | Limites de temps ; contrôles de sécurité avant les contrôles réseau | §6 |
-| A15 | État posé seulement après un envoi réussi (SSH compris) ; `envoi-echec` affiché ; `alerte.sh --essai` | §5, §6, §10 |
+| A15 | État posé seulement après un envoi réussi (SSH compris) ; `envoi-echec` affiché ; `alerte.sh --essai` ; `non-envoye` des connexions SSH | §5, §6, §10 |
 | A16 | Bilan : état des défenses ; défense effacée = alerte ; `verifier-site` daté | §6, §9, §10 |
-| A17 | Un seul URGENT au redémarrage, `volume` et `serveur` tus 30 min, un seul « Rétabli » | §6 |
-| A18 | `pieges poser` : service relancé avant `refaire`, drapeau `integrite-en-cours` pendant la pose | §9 |
+| A17 | Un seul URGENT au redémarrage (commande `redemarre`), `volume` comptée comme envoyée, `serveur` tu 30 min, un seul « Rétabli » | §6 |
+| A18 | `pieges poser` : service relancé et règles d'audit écrites avant `refaire --attendu`, drapeau `pieges-pose` pendant la pose | §9 |
+| A20 | `deploy/.env` lisible avec la phrase : jamais refusé, remis en 0600 par `deploy.sh`, signalé au bilan ; `CRYPTO_KEY_USER` et `CRYPTO_SESSION` exclus du journal d'audit | §5, §8 bis |
 
 **En attente** (A19) : la durée de conservation des traces (6 mois au plus, §8, §10 bis) reste inchangée jusqu'à la décision du propriétaire, posée après la relecture « après » (plainte, procédure plus longue que 6 mois).
