@@ -23,7 +23,7 @@
 #     SHH_OSV_*, SHH_ACTIONS_*, SHH_SSH_* (ssh-connexion.sh), SHH_ENV_* (dont les motifs de ce
 #     fichier : les écraser lèverait ces refus) ; SHH_ENTRETIEN_DIR, SHH_DEPENDANCES_MAINTENANT,
 #     SHH_DISQUE, SHH_SAUVEGARDE_OK ;
-#   - SHH_COURRIEL_ENVOI, SHH_CHECK_CA.
+#   - SHH_COURRIEL_ENVOI, SHH_COURRIEL_ETAT_SERVEUR, SHH_CHECK_CA.
 # Seuls les scripts d'essai les posent (dans l'environnement), jamais .env. Essai systématique
 # (deploy/test-outils.sh, env_systematique) : toute variable SHH_… lue par deploy/*.sh est soit
 # refusée ici, soit un réglage légitime nommé dans l'essai.
@@ -36,7 +36,7 @@
 #   lire_env <fichier> <exporter 0|1>
 
 SHH_ENV_REGLAGES_ALERTE='^SHH_ALERTE_(A|FROM|SMTP_HOST|SMTP_USER|DKIM_SELECTEURS|GITHUB_DEPOT|PHRASE)$'
-SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|CHECK_CA|ENTRETIEN_DIR|DEPENDANCES_MAINTENANT|DISQUE|SAUVEGARDE_OK|(ENV|OSV|ALERTE|INTEGRITE|URGENCE|PIEGES|SURV|PF|ACTIONS|SSH)_[A-Z0-9_]+)$'
+SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|COURRIEL_ETAT_SERVEUR|CHECK_CA|ENTRETIEN_DIR|DEPENDANCES_MAINTENANT|DISQUE|SAUVEGARDE_OK|(ENV|OSV|ALERTE|INTEGRITE|URGENCE|PIEGES|SURV|PF|ACTIONS|SSH)_[A-Z0-9_]+)$'
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val

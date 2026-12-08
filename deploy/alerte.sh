@@ -388,7 +388,7 @@ retabli() {
 	etat_existe "$1" || return 0
 	printf 'ALERTE Rétabli %s : %s\n' "$1" "$2"
 	local code=0
-	courriel_envoyer Info "$1" "$2" "$3" || code=$?
+	courriel_envoyer Rétabli "$1" "$2" "$3" || code=$?
 	case $code in 0 | 2) etat_effacer "$1" ;; esac # 2 : sans destinataire, constat seulement
 }
 

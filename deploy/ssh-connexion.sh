@@ -92,9 +92,9 @@ Compte : $compte
 Clé utilisée : $empreinte${nom_cle:+ ($nom_cle)}
 
 Aucune adresse IP n'est lue, enregistrée ni envoyée.
-Pas toi ? Ne touche à rien et ne redémarre pas (README, « Que faire si une alerte d'intégrité arrive »).
 
 À faire :
+Pas toi ? Ne touche à rien et ne redémarre pas, puis lance le tri (README, « Que faire si une alerte d'intégrité arrive ») :
   \$ sudo $depot/deploy/urgence.sh ssh-inconnue"
 code=0
 courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte, $heure" >/dev/null 2>&1 || code=$?

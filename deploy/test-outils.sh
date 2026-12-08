@@ -103,6 +103,7 @@ refuse_env minuscules "here=/tmp/VALEUR-SECRETE" "here refusée"
 refuse_env fonction "SHH_F() { touch $work/execute; }" "forme NOM=valeur attendue"
 # Variables des essais (commandes exécutées en root) : jamais lues dans .env (audit du 5 décembre).
 refuse_env courriel "SHH_COURRIEL_ENVOI='touch VALEUR-SECRETE'" "SHH_COURRIEL_ENVOI refusée"
+refuse_env courriel_etat "SHH_COURRIEL_ETAT_SERVEUR='touch VALEUR-SECRETE'" "SHH_COURRIEL_ETAT_SERVEUR refusée"
 refuse_env osv "SHH_OSV_COMMANDE=/tmp/VALEUR-SECRETE" "SHH_OSV_COMMANDE refusée"
 refuse_env ca "SHH_CHECK_CA=/tmp/VALEUR-SECRETE.pem" "SHH_CHECK_CA refusée"
 refuse_env alerte "SHH_ALERTE_DOCKER='touch VALEUR-SECRETE'" "SHH_ALERTE_DOCKER refusée"

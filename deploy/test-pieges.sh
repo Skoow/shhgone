@@ -261,7 +261,8 @@ args=$(cat "$w/inotify.args")
 grep -qxF 'Subject: Shhgone URGENT : un piège a été ouvert' "$w/courriels" || ko "ouverture : objet ($(grep '^Subject' "$w/courriels"))"
 grep -qF 'piège n°2' "$w/courriels" || ko "ouverture : « piège n°2 » absent"
 t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/courriels" | sed '1,3d')
-case $(head -n 1 <<<"$t") in "Raison : "?*) ;; *) ko "ouverture : « Raison : » pas en première ligne" ;; esac
+case $(head -n 1 <<<"$t") in "URGENT : Un piège a été ouvert") ;; *) ko "ouverture : gravité et titre pas en première ligne" ;; esac
+sed -n '/^Résumé$/{n;p;q;}' <<<"$t" | grep -c '^Le piège n°2 a été ouvert à ' >/dev/null || ko "ouverture : raison absente du début du résumé"
 grep -qxF "  \$ sudo $depot/deploy/urgence.sh integrite" <<<"$t" || ko "ouverture : commande urgence.sh integrite absente ou au mauvais chemin"
 grep -qE 'vous|votre|vos ' <<<"$t" && ko "ouverture : vouvoiement"
 sans_chemin "$w/courriels" "$w/ouverture.out" "$w/alerte/piege"

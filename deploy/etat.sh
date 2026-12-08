@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
-# quotidien ») : version installée, préproduction ou production, conteneurs, certificat HTTPS,
+# quotidien ») : état du serveur en une ligne (le même que dans les e-mails), version installée, préproduction ou production, conteneurs, certificat HTTPS,
 # disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
 # mises à jour du système, alertes par e-mail (envoi en échec : en rouge, avec la commande
 # d'essai). Ne change rien. Sans secret : peut être lancé sans terminal.
@@ -29,6 +29,10 @@ jeton_preprod=sans
 titre() { printf '\n%s\n' "$1"; }
 
 printf 'Shhdrop : %s, %s\n' "$SHH_DOMAIN" "$(date '+%d/%m/%Y %H:%M')"
+# État du serveur en une ligne, le même que dans les e-mails (courriel.sh, rectangle 2).
+# shellcheck source=deploy/courriel.sh
+. ./courriel.sh
+printf 'État : %s\n' "$(courriel_etat_ligne)"
 if [ "$preprod" = 1 ]; then
 	echo "Mode : PRÉPRODUCTION (le public ne voit que la page de maintenance)"
 else
@@ -161,8 +165,6 @@ else
 fi
 
 titre "Alertes par e-mail"
-# shellcheck source=deploy/courriel.sh
-. ./courriel.sh
 if [ -z "${SHH_ALERTE_A:-}" ]; then
 	echo "  AUCUNE alerte envoyée : SHH_ALERTE_A absente de deploy/.env (README §4)"
 else

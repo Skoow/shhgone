@@ -760,10 +760,15 @@ sceller_traces() {
 		"    $h$([ -n "$incomplets" ] && echo "   (ensemble INCOMPLET)")"
 	conseils_traces
 	if [ "$lecture_seule" = 0 ] && courriel_envoyer Traces traces "Traces d'incident prises sur le serveur ($dt).
-Empreinte du manifeste SHA256SUMS : $h$([ -n "$incomplets" ] && printf '\nTRACES INCOMPLÈTES (écriture ratée : %s).' "$incomplets")
+Garde cet e-mail, il prouve hors du serveur la date et le contenu des traces.$([ -n "$incomplets" ] && printf '\nTRACES INCOMPLÈTES, écriture ratée pour %s.' "$incomplets")
 
-Garde cet e-mail : il prouve, hors du serveur, la date et le contenu des traces.
-Sur ton poste, après la copie : sha256sum SHA256SUMS (doit donner l'empreinte ci-dessus), puis sha256sum -c SHA256SUMS." \
+Empreinte du manifeste SHA256SUMS : $h
+Dossier : $dt
+
+À faire :
+Copie les traces sur ton poste, puis vérifie : sha256sum SHA256SUMS (doit donner l'empreinte ci-dessus), puis sha256sum -c SHA256SUMS.
+Ensuite seulement, efface-les du serveur :
+  \$ sudo $depot/deploy/urgence.sh traces effacer" \
 		"Shhgone Traces d'incident : empreinte ${h:0:16}…" >/dev/null 2>&1; then
 		dire "E-mail de l'empreinte envoyé."
 	else

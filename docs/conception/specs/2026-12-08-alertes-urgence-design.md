@@ -72,20 +72,22 @@ Il veut aussi garder un coup d'avance sur un attaquant qui lirait le dépôt pub
 
 ## 5. Modèle des e-mails (`courriel.sh`)
 
-Le texte brut garde son rôle : la partie HTML en est tirée. On ajoute deux formes de lignes au texte, que `_courriel_html` reconnaît :
+**Modèle unique depuis la version 1.0.5** (validé par le propriétaire le 8 décembre : « oui ce template d'email me paraît mieux ») : tous les e-mails (alertes, rétablissements, bilan du lundi, intégrité, pièges, connexion SSH, traces d'incident, actions du tableau de bord) ont les mêmes cinq rectangles empilés, dans la partie HTML comme dans la partie texte :
 
-- `Raison : <phrase>` en première ligne → encadré « raison » sous le bandeau.
-- `À faire :` suivi de lignes `  $ <commande>` → encadré « À faire » :
-  - fond neutre, police à chasse fixe ;
-  - une commande par ligne, sélectionnable d'un coup ;
-  - pas de lien, comme aujourd'hui.
+1. **Gravité et titre** : le mot de la gravité sur sa couleur (URGENT `#c4161c`, Signalement `#d9480f`, À prévoir `#e8a400` avec un texte foncé, Rappel `#1c64d6`, Rétabli et bilan sans problème `#1f8a4c`, Information `#4a5866`), puis le titre tiré de l'objet (sans « Shhgone » ni la gravité). Bilan du lundi : vert sans problème, ambre avec seulement des points à voir, rouge avec des points à traiter. Action du tableau de bord : selon ses verdicts (échec : Signalement).
+2. **État du serveur** (`courriel_etat_serveur`, lu une fois à l'envoi, docker et df limités à 10 s, rien d'écrit) : site en ligne, en démarrage, hors ligne ou coupé volontairement ; appels (relais TURN) ; volume chiffré ouvert ou fermé ; disque des données. Le même résumé ouvre `etat.sh`. Remplaçable dans les bancs seulement (`SHH_COURRIEL_ETAT_SERVEUR`, refusée dans `.env`).
+3. **Résumé** : la raison (`Raison : <phrase>` en première ligne du texte donné), puis le reste du premier paragraphe (l'explication) ; pour le bilan, les points à traiter (❌ puis ⚠️, bloc « À traiter en premier ») ou « Rien à signaler ».
+4. **Ce que tu dois faire**, seulement s'il y a une action : les consignes et les commandes qui suivent `À faire :` (lignes `  $ <commande>`), jusqu'à la ligne vide ; dans le bilan, les commandes des points du haut, une par cas, sans doublon. Police à chasse fixe, sans lien.
+5. **Détails** : tout le reste (« nom : valeur » en tableau, listes, notes, sections du bilan avec leurs points triés), avec « Serveur : <domaine> ».
 
-Le reste du texte devient l'explication, entre les deux encadrés.
+La phrase de reconnaissance (si elle est posée) va **tout en bas**, après les détails (demande du propriétaire du 8 décembre). La ligne « Une vraie alerte porte ta phrase… Sinon, ne colle rien. » n'est plus écrite dans les e-mails (même demande) ; la règle anti-faux reste dans le README (§4).
+
+Le texte donné par les scripts garde ses conventions (`Raison :`, `À faire :`, verdicts ✅ ⚠️ ❌, `- …`, `Nom : valeur`) : `courriel.sh` en tire les cinq rectangles. HTML d'e-mail : tableaux et styles en ligne, aucune ressource externe, tout texte variable échappé.
 
 Ce qui change aussi :
 
 - **Phrase de reconnaissance** : `SHH_ALERTE_PHRASE`, dans `deploy/.env` seulement.
-  - Si elle est posée, chaque e-mail (texte et HTML) commence par « Phrase : <phrase> » dans un petit encadré.
+  - Si elle est posée, chaque e-mail (texte et HTML) se termine par « Phrase : <phrase> », après les détails (version 1.0.5 ; avant : en tête).
   - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine, après « oui », par `integrite.sh refaire --attendu` (cette seule différence ; refus si une autre est apparue), liste affichée.
   - Elle n'est jamais dans le dépôt. Les bancs utilisent une phrase de test.
   - **Limite** : quelqu'un qui a lu un vrai e-mail (ta boîte, ou le serveur) la connaît. Elle protège des faux e-mails ordinaires, pas d'un attaquant déjà dans ta messagerie.
@@ -98,11 +100,9 @@ Ce qui change aussi :
   Table complète au §6.
 - **Langue** : un seul registre, le tutoiement. Il est à confirmer par le propriétaire au moment de la relecture du plan ; par défaut, tutoiement, comme ses messages.
 
-Règle anti-faux, écrite dans le README et dans l'e-mail sous l'encadré :
+Règle anti-faux, écrite dans le README (plus dans les e-mails depuis la version 1.0.5) :
 
 > Une vraie alerte ne te demande que des commandes de la forme `sudo <dossier du dépôt>/deploy/urgence.sh <mot>` (chemin réel du dépôt sur la machine, calculé par `alerte.sh`, jamais `/opt/shhdrop` en dur), sans lien ni pièce jointe, et porte ta phrase. Sinon, c'est un faux : ne colle rien.
-
-Dans la version HTML de chaque e-mail de problème, sous l'encadré « À faire », la ligne écrite par `courriel.sh` est plus courte : « Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien. »
 
 Vague finale : les e-mails ne conseillent plus jamais `integrite.sh refaire` ni « `deploy.sh` la refait » (A1) ; ils renvoient à `urgence.sh integrite`, qui trie. Seule autre commande d'un e-mail : `sudo <dépôt>/deploy/alerte.sh --essai` (e-mail d'essai, dans le bilan quand un envoi a raté, A15), qui ne change rien sur le serveur.
 

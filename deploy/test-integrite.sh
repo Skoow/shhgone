@@ -152,7 +152,7 @@ printf 'autre-%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_salons_cle"
 lance change verifier
 grep -q '^Subject: Shhgone URGENT intégrité : ' "$w/change.mail" || ko "change : pas d'URGENT"
 h=$(sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
-grep -qF '>Problème urgent</div>' <<<"$h" || ko "change : état « Problème urgent » absent du HTML"
+grep -qF '>URGENT</div>' <<<"$h" || ko "change : gravité « URGENT » absente du HTML"
 grep -qF '/usr/bin/&lt;b&gt;piege&quot;&#39;' <<<"$h" || ko "change : nom de fichier piégé absent ou non échappé dans le HTML ($(grep -o 'usr/bin/[^ ]*piege[^ ]*' "$w/change.mail" | head -3))"
 grep -qF '<b>piege' <<<"$h" && ko "change : HTML d'un nom de fichier inséré tel quel"
 for p in "changé : /etc/ssh/sshd_config" "changé : /home/debian/.ssh/authorized_keys" "ajouté : /usr/bin/porte" \
@@ -166,17 +166,17 @@ propre change
 # integrite_modele : modèle des e-mails de problème (raison, explication, commande d'urgence
 # au vrai chemin du dépôt, jamais /opt/shhdrop en dur).
 t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
-grep -q '^Raison : ' <<<"$t" || ko "integrite_modele : ligne « Raison : » absente"
-[ "$(grep -m1 -n '^Raison : ' <<<"$t" | cut -d: -f1)" = 4 ] || ko "integrite_modele : « Raison : » pas en première ligne du texte"
+# (courriel.sh : la raison ouvre le résumé.)
+[ "$(sed -n '/^Résumé$/{n;p;q;}' <<<"$t")" = "Des fichiers du système ont changé." ] || ko "integrite_modele : raison absente du début du résumé"
 grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
-grep -q '^À faire :$' <<<"$t" || ko "integrite_modele : bloc « À faire : » absent"
+grep -q '^Ce que tu dois faire$' <<<"$t" || ko "integrite_modele : bloc « Ce que tu dois faire » absent"
 grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif « sudo deploy/ » dans l'e-mail"
 # integrite_sans_refaire (A1, I7) : l'e-mail ne propose jamais « refaire » (qui accepte tout sans
 # tri) ni « deploy.sh la refait / le réinstalle » : seulement urgence.sh integrite, qui trie.
 grep -qE 'integrite\.sh refaire|deploy\.sh (la refait|le réinstalle|l.installe)' "$w/change.mail" && ko "integrite_sans_refaire : l'e-mail propose de refaire la base sans tri ($(grep -aE 'refaire|deploy\.sh' "$w/change.mail" | head -n 3))"
 grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
-grep -qF 'class="raison"' <<<"$h" || ko "integrite_modele : encadré raison absent du HTML"
-grep -qF 'class="afaire"' <<<"$h" || ko "integrite_modele : encadré À faire absent du HTML"
+grep -qF '>Des fichiers du système ont changé.</div>' <<<"$h" || ko "integrite_modele : raison absente du résumé HTML"
+grep -qF 'class="faire"' <<<"$h" || ko "integrite_modele : rectangle « Ce que tu dois faire » absent du HTML"
 grep -qE 'vous|votre|vos ' <<<"$t" && ko "integrite_modele : vouvoiement dans l'e-mail"
 # Toujours là la nuit suivante (la base n'a pas pris le changement).
 lance change2 verifier

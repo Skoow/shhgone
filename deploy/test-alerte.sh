@@ -364,12 +364,15 @@ sed -i '/^SHH_ALERTE_A=/d' "$work/env"
 } >>"$work/env"
 # Message rendu lisible (courriel.sh : CRLF retirés, objet décodé), parties texte et HTML.
 export SHH_COURRIEL_ENVOI=". '$here/courriel.sh'; courriel_lisible >>'$work/courriels'"
+# État du serveur des e-mails (rectangle 2 de courriel.sh) : fixe dans le banc.
+export SHH_COURRIEL_ETAT_SERVEUR="printf 'ok Site en ligne\nok Appels OK\nok Volume chiffré ouvert\n'"
 courriel() { # <essai> : lance, puis garde le bilan envoyé dans $work/<essai>.mail
 	: >"$work/courriels"
 	lance "$1"
 	sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels" >"$work/$1.mail"
 }
-# html <fichier> : partie HTML du message (courriel.sh) ; verifier_html <essai> <titre attendu>.
+# html <fichier> : partie HTML du message (courriel.sh) ; verifier_html <essai> <couleur de la
+# gravité attendue> (rectangle 1 : vert sans problème, rouge s'il y a à traiter, ambre sinon).
 html() { sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$1"; }
 verifier_html() {
 	local m=$work/$1.mail h
@@ -377,7 +380,8 @@ verifier_html() {
 	grep -q '^Content-Type: multipart/alternative; boundary="=_shhgone_[0-9a-f]\{48\}"$' "$work/courriels" || ko "$1 : pas de multipart/alternative"
 	grep -q '^Content-Type: text/plain; charset=utf-8$' "$m" || ko "$1 : partie texte absente"
 	[ -n "$h" ] || ko "$1 : partie HTML absente"
-	grep -qF ">$2</div>" <<<"$h" || ko "$1 : état global « $2 » absent du HTML"
+	grep -qF "class=\"gravite\" style=\"background:$2;" <<<"$h" || ko "$1 : gravité de couleur $2 absente du HTML"
+	grep -qF '>Bilan du lundi</div>' <<<"$h" || ko "$1 : « Bilan du lundi » absent du rectangle 1"
 	grep -v 'https://exemple.test/' <<<"$h" | grep -ciE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' >/dev/null &&
 		ko "$1 : script, image, lien ou ressource externe dans le HTML"
 	return 0
@@ -388,7 +392,7 @@ repete() {
 	d=$(grep -E '^(✅|⚠️|❌) ' "$work/$1.mail" | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le texte : $d"
 	d=$(html "$work/$1.mail" | sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' |
-		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|sudo [^ ]*urgence\.sh [a-z-]+|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
+		grep -vxE '[[:punct:][:space:]✓✗!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|sudo [^ ]*urgence\.sh [a-z-]+|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le HTML : $d"
 }
 propre() { # aucun secret, aucune adresse IP dans le bilan
@@ -422,8 +426,8 @@ grep -qF "vieille" "$m" && ko "vert : connexion de plus de 7 jours listée"
 grep -q "^To: alerte@exemple.test" "$work/courriels" || ko "vert : destinataire"
 propre vert
 repete vert
-verifier_html vert "Tout est OK"
-grep -qF 'À traiter en premier' "$m" && ko "bilan_ok : bloc « À traiter en premier » dans un bilan vert"
+verifier_html vert "#1f8a4c"
+grep -qF 'Ce que tu dois faire' "$m" && ko "bilan_ok : « Ce que tu dois faire » dans un bilan vert"
 grep -qF '>Tout est OK</td>' <(html "$m") || ko "bilan_ok : « Tout est OK » à droite du titre d'une section"
 grep -qF 'tout bon' <(html "$m") && ko "bilan_ok : ancien « ✓ tout bon »"
 grep -q 'aria-label="Bon"' <(html "$m") || ko "vert : pastille sans mot pour les lecteurs d'écran"
@@ -467,9 +471,9 @@ for l in "⚠️ Système : 1 mise(s) à jour de sécurité en attente (sur 2)" 
 done
 grep -qF "autre" "$m" && ko "avert : proposition qui n'est pas de Dependabot listée"
 propre avert
-verifier_html avert "À traiter"
-# Les points à traiter montent dans « À traiter en premier » (juste sous le bandeau, avant la
-# première section) : ❌ avant ⚠️, jamais répétés dans leur section (D42-72) ; aucune ligne du
+verifier_html avert "#c4161c"
+# Les points à traiter montent dans le résumé (rectangle 3, avant la première section des
+# détails) : ❌ avant ⚠️, jamais répétés dans leur section (D42-72) ; aucune ligne du
 # HTML ni du texte en double.
 h=$(html "$m")
 grep -q '>En premier<' <<<"$h" && ko "avert : bloc « En premier » qui répète les points"
@@ -478,11 +482,11 @@ for mot in "gosec" "Dependabot" "Système :"; do
 	[ "$n" = 1 ] || ko "avert : « $mot » $n fois dans le HTML"
 done
 repete avert
-p_haut=$(awk '/>À traiter en premier</ {print NR; exit}' <<<"$h")
+p_haut=$(awk '/class="blanc"/ {print NR; exit}' <<<"$h")
 p_sec=$(awk '/Mises à jour à faire/ {print NR; exit}' <<<"$h")
 p_go=$(awk '/analyse de notre code Go \(gosec\)/ {print NR; exit}' <<<"$h")
-[ -n "$p_haut" ] || ko "avert : bloc « À traiter en premier » absent du HTML"
-[ -z "$p_haut" ] || [ -z "$p_go" ] || [ "$p_haut" -lt "$p_go" ] || ko "avert : point ❌ avant le bloc du haut"
+[ -n "$p_haut" ] || ko "avert : résumé absent du HTML"
+[ -z "$p_haut" ] || [ -z "$p_go" ] || [ "$p_haut" -le "$p_go" ] || ko "avert : point ❌ avant le bloc du haut"
 [ -z "$p_go" ] || [ -z "$p_sec" ] || [ "$p_go" -lt "$p_sec" ] || ko "avert : point ❌ pas dans le bloc du haut (avant les sections)"
 rm -f "$work/sans-dkim" "$work/redemarrage"
 # Jeton absent (aucun remplacement, fichier introuvable) : « non configuré », sans échouer.
@@ -494,7 +498,7 @@ grep -qF "✅ GitHub : facultatif, non configuré" "$work/sans-jeton.mail" || ko
 grep -qF "Version servie = Release signée" "$work/sans-jeton.mail" && ko "sans-jeton : contrôle GitHub inventé"
 # Seulement des ⚠️ : état global « À voir ».
 grep -q '^❌' "$work/sans-jeton.mail" && ko "sans-jeton : ❌ inattendu"
-verifier_html sans-jeton "À voir"
+verifier_html sans-jeton "#e8a400"
 # API en panne : dit, sans échouer.
 sain
 echo panne >"$work/gh-mode"
@@ -553,7 +557,7 @@ echo $((NOW - 10 * 86400)) >"$work/etat-revenu/integrite-differences"
 lance revenu
 [ ! -e "$work/etat-revenu/integrite-differences" ] || ko "revenu : integrite-differences gardé après un contrôle propre"
 propre echecs
-verifier_html echecs "À traiter"
+verifier_html echecs "#c4161c"
 grep -qF 'Autres alertes en cours' <(html "$work/echecs.mail") || ko "echecs : autres alertes absentes du HTML"
 n=$(grep -E '^(✅|⚠️|❌) ' "$work/echecs.mail" | grep -cE 'Sauvegarde :|aucune sauvegarde réussie' || true)
 [ "$n" = 1 ] || ko "echecs : sauvegarde dite $n fois"
@@ -606,8 +610,8 @@ courriel piege
 grep -qF "❌ Le piège n°2 a été ouvert à $(date -u -d "@$((NOW - 3600))" '+%Y-%m-%d %H:%M') UTC." "$work/piege.mail" || ko "piege : absent du bilan ($(grep -a 'piège' "$work/piege.mail" | head -n 3))"
 grep -q '^ALERTE URGENT piege' "$work/piege.out" && ko "piege : renvoyé moins d'un jour après pieges.sh"
 grep -q '^Subject: Shhgone URGENT : un piège a été ouvert' "$work/courriels" && ko "piege : e-mail renvoyé moins d'un jour après celui de pieges.sh"
-haut=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$work/piege.mail" | awk '/^À traiter en premier$/ {d = 1; next} /^1\. / {d = 0} d')
-grep -qF '❌ Le piège n°2 a été ouvert' <<<"$haut" || ko "piege : absent de « À traiter en premier »"
+haut=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$work/piege.mail" | awk '/^Résumé$/ {d = 1; next} /^Détails$/ {d = 0} d')
+grep -qF '❌ Le piège n°2 a été ouvert' <<<"$haut" || ko "piege : absent du résumé"
 grep -qF "urgence.sh integrite" <<<"$haut" || ko "piege : commande urgence.sh integrite absente du haut du bilan"
 read -r envoi k quand <"$work/etat-piege/piege"
 [ "$envoi $k $quand" = "$((NOW - 3600)) 2 $((NOW - 3600))" ] || ko "piege : drapeau changé ($envoi $k $quand)"
@@ -888,14 +892,15 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 		c=${subj//"${SHH_DOMAIN:-exemple.test}"/}
 		if [[ $c =~ [a-z]-[a-z] ]]; then ko "objets_clairs ($1) : « $subj »"; fi
 		t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$f" | sed '1,3d')
-		# Phrase de reconnaissance (posée par sain) : en tête, puis une ligne vide.
-		t=$(sed '1{/^Phrase : /{N;d;};}' <<<"$t")
-		case $(head -n 1 <<<"$t") in "Raison : "?*) ;; *) ko "modele ($1) : « $subj » sans Raison en première ligne" ;; esac
+		# Modèle (courriel.sh) : gravité et titre, état du serveur, résumé (raison puis
+		# explication), « Ce que tu dois faire » avec la commande, détails ; phrase tout en bas.
+		case $(sed -n 1p <<<"$t") in "URGENT : "?* | "Signalement : "?* | "Rappel : "?*) ;; *) ko "modele ($1) : « $subj » sans gravité en première ligne" ;; esac
+		grep -q '^État du serveur : ' <<<"$t" || ko "modele ($1) : « $subj » sans état du serveur"
 		# Règle contre les faux e-mails (M1) : aucune autre commande que urgence.sh.
 		if grep -qE 'systemctl status|auditctl -l|integrite\.sh (verifier|refaire)' <<<"$t"; then ko "commandes ($1) : « $subj » demande une commande hors de urgence.sh"; fi
-		grep -qx 'À faire :' <<<"$t" || ko "modele ($1) : « $subj » sans « À faire : »"
-		# une explication entre la raison et « À faire »
-		[ -n "$(sed -n '2,/^À faire :$/p' <<<"$t" | sed '$d' | tr -d '[:space:]')" ] || ko "modele ($1) : « $subj » sans explication"
+		grep -qx 'Ce que tu dois faire' <<<"$t" || ko "modele ($1) : « $subj » sans « Ce que tu dois faire »"
+		# une raison et une explication dans le résumé
+		[ "$(sed -n '/^Résumé$/,/^$/p' <<<"$t" | grep -vc '^Résumé$\|^$')" -ge 2 ] || ko "modele ($1) : « $subj » sans raison ni explication"
 		# commande_par_cle : urgence.sh <cas>, cas connu, au vrai chemin du dépôt
 		cas=$(grep -o 'urgence\.sh [a-z-]*' <<<"$t" | sed -n 1p | cut -d' ' -f2 || true)
 		case " $CAS_ATTENDUS " in *" $cas "*) ;; *) ko "commande_par_cle ($1) : « $subj » : cas « $cas » inconnu" ;; esac
@@ -924,7 +929,7 @@ for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raiso
 	"Raison : Un salon attend ta décision" "Raison : 5 signalements ou plus dans l'heure" "Raison : Disque données à 93 %" \
 	"Raison : Aucune sauvegarde réussie depuis plus de 26 h" "Raison : Des fichiers du système ont changé" \
 	"Raison : Pas de contrôle depuis plus de 36 h"; do
-	grep -qF -- "$r" "$work/courriels" || ko "raisons : « $r » absente"
+	grep -qF -- "${r#Raison : }" "$work/courriels" || ko "raisons : « $r » absente"
 done
 
 # Pièges : même modèle (raison, explication, commande urgence.sh integrite au vrai chemin).
@@ -1025,8 +1030,8 @@ m=$work/premier.mail
 sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$m" | sed '1,3d' >"$work/premier.txt"
 t=$work/premier.txt
 grep -q "^Subject: Shhgone Bilan du lundi : 2 à traiter, 5 à voir" "$m" || ko "premier : objet $(grep '^Subject' "$m")"
-[ "$(grep -c '^À traiter en premier$' "$t")" = 1 ] || ko "premier : bloc « À traiter en premier » attendu une fois"
-haut=$(awk '/^À traiter en premier$/ {d = 1; next} /^1\. / {d = 0} d' "$t")
+[ "$(grep -c '^Résumé$' "$t")" = 1 ] || ko "premier : résumé attendu une fois"
+haut=$(awk '/^Résumé$/ {d = 1; next} /^Détails$/ {d = 0} d' "$t")
 [ "$(grep -c '^❌ ' <<<"$haut")" = 2 ] || ko "premier : 2 points rouges attendus sous le titre"
 [ "$(grep -c '^⚠️ ' <<<"$haut")" = 5 ] || ko "premier : 5 points orange attendus sous le titre"
 [ "$(grep -E '^(❌|⚠️) ' <<<"$haut" | head -2 | grep -c '^❌')" = 2 ] || ko "premier : les points rouges ne sont pas en tête"
@@ -1037,21 +1042,22 @@ done
 for cas in sauvegarde materiel domaine; do
 	[ "$(grep -c "urgence\.sh $cas\$" <<<"$haut")" = 1 ] || ko "premier : commande « $cas » absente du bloc du haut"
 done
-[ "$(grep -c 'urgence\.sh systeme$' <<<"$haut")" = 2 ] || ko "premier : deux commandes systeme attendues"
-[ "$(grep -c 'urgence\.sh disque$' <<<"$haut")" = 2 ] || ko "premier : deux commandes disque attendues"
-[ "$(grep -c 'urgence\.sh' "$t")" = 7 ] || ko "premier : commandes hors du bloc du haut ou en trop ($(grep -c 'urgence\.sh' "$t"))"
-grep -q "^     \\$ sudo $depot/deploy/urgence.sh sauvegarde\$" "$t" || ko "premier : commande mal formée"
+# Une commande par cas, sans doublon (deux points systeme, deux points disque).
+[ "$(grep -c 'urgence\.sh systeme$' <<<"$haut")" = 1 ] || ko "premier : une commande systeme attendue"
+[ "$(grep -c 'urgence\.sh disque$' <<<"$haut")" = 1 ] || ko "premier : une commande disque attendue"
+[ "$(grep -c 'urgence\.sh' "$t")" = 5 ] || ko "premier : commandes hors de « Ce que tu dois faire » ou en trop ($(grep -c 'urgence\.sh' "$t"))"
+grep -q "^  \\$ sudo $depot/deploy/urgence.sh sauvegarde\$" "$t" || ko "premier : commande mal formée"
 voir() { sed -n "/^$1\. /,/^\$/p" "$t"; }
 grep -qx '   2 à voir, voir en haut' <(voir 2) || ko "premier : section 2 (points orange seulement) sans « 2 à voir, voir en haut »"
 grep -qx '   4 à traiter, voir en haut' <(voir 3) || ko "premier : section 3 sans « 4 à traiter, voir en haut »"
 grep -qx '   1 à voir, voir en haut' <(voir 5) || ko "premier : section 5 (orange seulement) sans « 1 à voir, voir en haut »"
 if grep -q 'voir en haut' <(voir 1); then ko "premier : section 1 intacte mais renvoyée en haut"; fi
 if grep -q 'voir en haut' <(voir 4); then ko "premier : section 4 renvoyée en haut sans point"; fi
-verifier_html premier "À traiter"
-grep -qF '>À traiter en premier</td>' <(html "$m") || ko "premier : bloc absent du HTML"
+verifier_html premier "#c4161c"
+grep -qF 'class="faire"' <(html "$m") || ko "premier : « Ce que tu dois faire » absent du HTML"
 grep -qF '>2 à voir, voir en haut</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
-grep -qE 'color:#b45309;white-space:nowrap;">2 à voir, voir en haut' <(html "$m") || ko "premier : résumé orange attendu pour la section 2"
-grep -qE 'color:#c62828;white-space:nowrap;">4 à traiter, voir en haut' <(html "$m") || ko "premier : résumé rouge attendu pour la section 3"
+grep -qE 'color:#9a6a00;white-space:nowrap;">2 à voir, voir en haut' <(html "$m") || ko "premier : résumé orange attendu pour la section 2"
+grep -qE 'color:#c4161c;white-space:nowrap;">4 à traiter, voir en haut' <(html "$m") || ko "premier : résumé rouge attendu pour la section 3"
 propre premier
 repete premier
 rm -f "$work/sans-dkim" "$work/redemarrage"

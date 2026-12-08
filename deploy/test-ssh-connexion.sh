@@ -72,18 +72,18 @@ for _ in $(seq 1 50); do
 done
 grep -q "^--=_shhgone_[0-9a-f]*--$" "$w/courriel" || ko "ouverture : aucun e-mail"
 grep -q "^Subject: Shhgone Connexion SSH : debian, " "$w/courriel" || ko "ouverture : objet ($(grep "^Subject" "$w/courriel"))"
-grep -qF ">Connexion au serveur</div>" "$w/courriel" || ko "ouverture : partie HTML absente ou sans état"
+grep -qF ">Information</div>" "$w/courriel" || ko "ouverture : partie HTML absente ou sans gravité"
 grep -q "^Content-Type: text/plain; charset=utf-8$" "$w/courriel" || ko "ouverture : partie texte absente"
 grep -q "^Compte : debian$" "$w/courriel" || ko "ouverture : compte"
 grep -qF "Clé utilisée : $empreinte" "$w/courriel" || ko "ouverture : empreinte de la clé ($empreinte)"
 grep -q "^Heure : $(date -u +%Y-%m-%d)" "$w/courriel" || ko "ouverture : heure"
 grep -qF "$IP" "$w/courriel" && ko "ouverture : adresse IP dans l'e-mail ou dans l'environnement de l'envoi"
 grep -q '^PAM_\|^SSH_AUTH_INFO\|^BASH_ENV\|^SHH_COURRIEL' "$w/courriel" && ko "ouverture : environnement de PAM transmis à l'envoi"
-# « Pas toi ? » : bloc « À faire » avec la commande d'urgence, au vrai chemin du dépôt.
-grep -q '^Pas toi ?' "$w/courriel" || ko "ouverture : ligne « Pas toi ? » absente"
+# « Pas toi ? » : « Ce que tu dois faire » avec la commande d'urgence, au vrai chemin du dépôt.
+grep -q '^- Pas toi ?' "$w/courriel" || ko "ouverture : consigne « Pas toi ? » absente"
 grep -qxF '  $ sudo '"$w"'/deploy/urgence.sh ssh-inconnue' "$w/courriel" || ko "ouverture : commande ssh-inconnue absente ou au mauvais chemin"
-grep -q '^À faire :$' "$w/courriel" || ko "ouverture : bloc « À faire : » absent"
-grep -qF 'class="afaire"' "$w/courriel" || ko "ouverture : encadré À faire absent du HTML"
+grep -q '^Ce que tu dois faire$' "$w/courriel" || ko "ouverture : bloc « Ce que tu dois faire » absent"
+grep -qF 'class="faire"' "$w/courriel" || ko "ouverture : rectangle « Ce que tu dois faire » absent du HTML"
 grep -qF '/opt/shhdrop' "$w/courriel" && ko "ouverture : /opt/shhdrop en dur"
 grep -q 'vous\|votre' "$w/courriel" && ko "ouverture : vouvoiement"
 [ ! -e "$w/piege-lu" ] || ko "ouverture : BASH_ENV lu"
