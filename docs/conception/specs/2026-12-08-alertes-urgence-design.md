@@ -262,8 +262,13 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 
 ## 10 bis. Promesse publique et registre (D42-107)
 
-- La page Confidentialité et la description du site disent « aucune adresse IP enregistrée ». Elles deviennent : « aucune adresse IP enregistrée, sauf, en cas d'attaque contre le serveur, les traces de l'incident, gardées pour l'enquête puis détruites (6 mois au plus) ».
-- Registre des traitements : nouvelle ligne « traces d'incident de sécurité » (base : intérêt légitime, sécurité ; durée : 6 mois au plus ; accès : propriétaire seul).
+- **Textes publics du site inchangés** (décision du propriétaire, 8 décembre : « ils n'ont pas tout à savoir »). La phrase « aucune adresse IP enregistrée » reste telle quelle.
+- **Risque signalé, accepté par le propriétaire** (gravité moyenne, juridique) :
+  - pendant un incident, cette phrase devient inexacte ;
+  - le RGPD (art. 12 et 13) demande d'informer des traitements, même en termes généraux ;
+  - une promesse fausse peut aussi être vue comme une pratique trompeuse.
+- **Correction proposée, non retenue pour l'instant** : une phrase générale qui ne dit rien de la défense. Par exemple : « en cas d'attaque contre le serveur, des données techniques peuvent être gardées pour l'enquête, 6 mois au plus ».
+- **Registre des traitements** (`docs/juridique/registre-traitements.md`, obligation de l'art. 30, non publié sur le site) : nouvelle ligne « traces d'incident de sécurité ». Base : intérêt légitime (sécurité). Durée : 6 mois au plus. Accès : propriétaire seul.
 - `docs/regles-projet.md` : la règle « Aucune adresse IP enregistrée sur disque » reçoit cette seule exception.
 
 ## 11. Ce qui ne change pas
