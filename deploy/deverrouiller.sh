@@ -63,7 +63,21 @@ else
 	echo "2. $racine monté (noatime,nodev,nosuid,noexec)."
 fi
 
-# 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh).
+# site_garde_coupe : 0 si le site doit rester coupé : coupé volontairement (urgence.sh couper) ou
+# compromission présumée notée (urgence.sh integrite). Le remettre : urgence.sh remettre.
+site_garde_coupe() {
+	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+	[ -f "$etat_alerte/couper-volontaire" ] || [ -f "$etat_alerte/compromission" ] ||
+		[ -f "$racine/urgence/compromission" ]
+}
+
+# 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh), sauf site
+#    coupé exprès ou compromission présumée notée.
+if site_garde_coupe; then
+	echo "3. Site NON remis en service : il a été coupé volontairement, ou une compromission présumée est notée (urgence.sh)."
+	echo "   Pour le remettre, quand vous le décidez : sudo $PWD/deploy/urgence.sh remettre"
+	exit 0
+fi
 [ -f deploy/.release ] || die "deploy/.release absent : aucune version installée (README §2)"
 rel=$(cat deploy/.release)
 echo "3. Remise en service de la version installée."

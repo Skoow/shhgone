@@ -43,9 +43,16 @@ U=$dep/deploy/urgence.sh
 donnees=$work/donnees
 mkdir -p "$donnees/secrets" "$donnees/data"
 printf '%s\n' "$SECRET" >"$donnees/secrets/shh_oxapay_cle"
+SMTP_USER=utilisateur-smtp-essai
+JETON=$(printf 'd%.0s' {1..64})
+MDP_SAUV=motdepasse-sauvegarde-essai
+printf 'user = "sauv:%s"\n' "$MDP_SAUV" >"$work/acces-sauvegarde"
 cat >"$dep/deploy/.env" <<EOF
 SHH_DOMAIN=exemple.test
 SHH_DATA_ROOT=$donnees
+SHH_ALERTE_SMTP_USER=$SMTP_USER
+SHH_ADMIN_TOKEN_SHA256=$JETON
+SHH_SAUVEGARDE_ACCES=$work/acces-sauvegarde
 EOF
 chmod 0600 "$dep/deploy/.env"
 
@@ -57,8 +64,8 @@ printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexemple proprietaire\n' >"$sys/root
 printf '17 * * * * root cd / && run-parts --report /etc/cron.hourly\n' >"$sys/etc/crontab"
 printf 'ext4 1 0 - Live 0x0\n' >"$sys/proc/modules"
 aujourdhui=$(date '+%Y-%m-%d')
-printf '%s 06:12:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 06:12:02 status installed outil:amd64 1.0-2\n' \
-	"$aujourdhui" "$aujourdhui" >"$sys/var/log/dpkg.log"
+printf '%s 06:12:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 06:12:02 status installed outil:amd64 1.0-2\n%s 06:12:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
+	"$aujourdhui" "$aujourdhui" "$aujourdhui" >"$sys/var/log/dpkg.log"
 
 # --- Simulateur de commandes ---------------------------------------------------------------------
 # Modes (fichiers de $work) : conteneurs (arretes, marche, absents), image (bonne, autre),
@@ -80,6 +87,7 @@ case "\$nom \$*" in
 "docker inspect"*c-caddy)
 	e=exited; [ "\$(mode conteneurs arretes)" = marche ] && e=running
 	echo "\$e $CADDY id-\$(printf '%s' "$CADDY" | tail -c 8)" ;;
+"docker compose"*" up "*) [ "\$(mode compose ok)" = echec ] && exit 1 ;;
 "docker image inspect"*) ref=\${*: -1}; echo "id-\${ref: -8}" ;;
 "docker ps -a --format"*) echo "shhdrop-shhdrop-1 exited Exited (1) 3 minutes ago" ;;
 "integrite verifier")
@@ -89,9 +97,13 @@ case "\$nom \$*" in
 	b) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- ajouté : /usr/bin/nouvel-outil\n- changé : /etc/outil/outil.conf\n\nBase d%sintégrité : 1111\n' "'" ;;
 	c) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- changé : /usr/sbin/sshd\n\nBase d%sintégrité : 1111\n' "'" ;;
 	cb) printf 'En cause :\n- ajouté : /usr/bin/nouvel-outil\n- changé : /usr/sbin/sshd\n\n' ;;
+	glob) printf 'En cause :\n- ajouté : /usr/bin/sud?\n\n' ;;
+	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
 	ac) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage x (empreinte différente)\n- changé : /etc/sudoers\n\n' "'" ;;
 	esac ;;
-"integrite refaire"*) echo "Nouvelle base d'intégrité du serveur." ;;
+"integrite refaire"*)
+	if [ "\$1" = refaire ] && [ "\$2" = --attendu ]; then cp "\$3" "\$w/attendu-vu"; fi
+	echo "Nouvelle base d'intégrité du serveur." ;;
 "deploy health") echo '{"ok":true,"reports_alert":false}' ;;
 "deploy admin signales") echo "aucun signalement" ;;
 "secret --liste")
@@ -104,9 +116,10 @@ case "\$nom \$*" in
 "dpkg -S /usr/bin/nouvel-outil") echo "outil: /usr/bin/nouvel-outil" ;;
 "dpkg -S /etc/outil/outil.conf") echo "outil: /etc/outil/outil.conf" ;;
 "dpkg -S /usr/sbin/sshd") echo "openssh-server: /usr/sbin/sshd" ;;
-"dpkg --verify"*) ;;
+"dpkg -S /usr/bin/sud?") echo "sudo: /usr/bin/sudo" ;;
+"dpkg --verify"*) [ "\$(mode verify propre)" = sale ] && echo "??5??????   /usr/bin/nouvel-outil" ;;
 "ss "*) echo "tcp ESTAB 0 0 [::ffff:192.0.2.10]:443 $IP:51234 users:((\"caddy\",pid=7,fd=3))" ;;
-"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n' "$SECRET" ;;
+"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n 98     1 root     outil %s %s %s\n' "$SECRET" "$SMTP_USER" "$JETON" "$MDP_SAUV" ;;
 "who"*) echo "debian pts/0 2026-12-08 10:00 ($IP)" ;;
 "last "*) echo "debian pts/0 $IP Tue Dec  8 10:00 still logged in" ;;
 "journalctl "*) echo "déc. 08 10:00:00 sshd[42]: Accepted publickey for debian from $IP port 51234" ;;
@@ -142,7 +155,7 @@ lancer() {
 	fi
 }
 mode() { printf '%s\n' "$2" >"$work/$1"; }
-modes_defaut() { mode conteneurs arretes; mode image bonne; mode integ propre; }
+modes_defaut() { mode conteneurs arretes; mode image bonne; mode integ propre; mode verify propre; mode compose ok; rm -f "$work/attendu-vu"; }
 appele() { grep -qF -- "$1" "$work/appels"; }
 dit() { grep -qF -- "$1" "$work/sortie"; }
 dernier_rapport() { { find "$work/rapports" -name "*-$1.txt" 2>/dev/null || true; } | sort | tail -n 1; }
@@ -171,6 +184,13 @@ if ! { grep -qx 'hors-ligne' "$work/erreur" && grep -qx 'traces' "$work/erreur";
 [ ! -s "$work/appels" ] || ko "cas_inconnu : commandes lancées"
 lancer - || true
 [ "$code" = 64 ] || ko "sans cas : code $code"
+# Arguments en trop ou inconnus : usage (64), rien de lancé.
+for a in "remettre --autre" "disque x" "traces vider" "integrite --force"; do
+	# shellcheck disable=SC2086 # deux arguments
+	lancer 'oui\n' $a
+	[ "$code" = 64 ] || ko "arguments ($a) : code $code"
+	[ ! -s "$work/appels" ] || ko "arguments ($a) : commandes lancées"
+done
 
 # jamais_reboot
 if grep -nE '\b(reboot|shutdown|poweroff|init 6)\b' "$here/urgence.sh"; then ko "jamais_reboot : mot interdit dans urgence.sh"; fi
@@ -217,6 +237,12 @@ if grep -E "$ACTIONS|^integrite |^deploy " "$work/appels"; then ko "copie_modifi
 lancer 'oui\n' couper
 if ! { [ "$code" = 2 ] && ! appele freeze && ! appele "stop caddy"; }; then ko "copie_modifiee : couper a agi (code $code)"; fi
 git -C "$dep" checkout -q -- LISEZMOI
+# Copie modifiée : aucun script du dépôt n'est chargé (lire-env.sh piégé ne s'exécute pas).
+printf ': >"%s/charge"\n' "$work" >>"$dep/deploy/lire-env.sh"
+lancer 'oui\n' hors-ligne
+dit "ce script a pu être modifié" || ko "copie_modifiee (lire-env.sh) : avertissement absent"
+[ ! -e "$work/charge" ] || ko "copie_modifiee : lire-env.sh de la copie modifiée chargé"
+git -C "$dep" checkout -q -- deploy/lire-env.sh
 # Commit installé différent de HEAD : pareil.
 c=$(cat "$dep/deploy/.release.commit")
 printf '%s\n' "$(printf 'f%.0s' {1..40})" >"$dep/deploy/.release.commit"
@@ -252,8 +278,11 @@ modes_defaut
 mode integ b
 lancer 'oui\n' integrite
 dit "Tri : (b)" || ko "tri_b : tri absent : $(grep Tri "$work/sortie")"
-appele "integrite refaire mises à jour Debian du $aujourdhui" || ko "tri_b : refaire absent : $(grep refaire "$work/appels")"
+appele "mises à jour Debian du $aujourdhui" || ko "tri_b : refaire absent : $(grep refaire "$work/appels")"
 [ "$code" = 0 ] || ko "tri_b : code $code"
+appele "integrite refaire --attendu" || ko "tri_b : refaire sans la liste attendue"
+printf 'ajouté : /usr/bin/nouvel-outil\nchangé : /etc/outil/outil.conf\n' >"$work/attendu-b"
+cmp -s "$work/attendu-b" "$work/attendu-vu" || ko "tri_b : liste attendue « $(cat "$work/attendu-vu" 2>/dev/null) »"
 [ -z "$(dossiers_traces)" ] || ko "tri_b : traces prises hors incident"
 ! grep -qE '^(ss|last|who) ' "$work/appels" || ko "tri_b : ss, last ou who lancé"
 # Paquet absent de dpkg.log : (c).
@@ -262,6 +291,33 @@ lancer '\n' integrite
 dit "Tri : (c)" || ko "tri_b : sans dpkg.log, pas (c)"
 mv "$work/dpkg.log" "$sys/var/log/dpkg.log"
 rm -rf "$donnees/urgence" "$work/etat/compromission"
+
+# Chemin avec un caractère de motif (dpkg -S lit un glob ; integrite.sh écrit « ? » pour un
+# caractère non imprimable) : (c), jamais (b). dpkg --verify non vide : (c).
+modes_defaut
+mode integ glob
+lancer 'oui\n' integrite
+dit "Tri : (c)" || ko "tri_glob : pas (c) : $(grep Tri "$work/sortie")"
+! appele refaire || ko "tri_glob : refaire lancé"
+! appele "dpkg -S /usr/bin/sud?" || ko "tri_glob : dpkg -S lancé avec un motif"
+modes_defaut
+mode integ b
+mode verify sale
+lancer 'oui\n' integrite
+dit "Tri : (c)" || ko "tri_verify : dpkg --verify non vide, pas (c)"
+! appele refaire || ko "tri_verify : refaire lancé"
+rm -rf "$donnees/urgence" "$work/etat"
+# Contrôle impossible (verrou, erreur) : code 1, aucune compromission notée.
+modes_defaut
+mode integ panne
+lancer 'oui\n' integrite
+dit "Contrôle d'intégrité impossible" || ko "integ_panne : message absent"
+[ "$code" = 1 ] || ko "integ_panne : code $code"
+[ ! -e "$work/etat/compromission" ] && [ ! -e "$donnees/urgence/compromission" ] || ko "integ_panne : compromission notée"
+! appele "stop caddy" || ko "integ_panne : site coupé"
+lancer 'oui\n' volume
+[ "$code" = 1 ] && [ ! -e "$work/etat/compromission" ] || ko "integ_panne (volume) : code $code ou compromission notée"
+rm -rf "$donnees/urgence" "$work/etat"
 
 # Mélanges : une seule différence hors (a) et (b) suffit pour (c).
 for m in cb ac; do
@@ -317,6 +373,9 @@ if [ -n "$r" ]; then
 	[ "$(stat -c %a "$r")" = 600 ] || ko "traces_ip : rapport en $(stat -c %a "$r")"
 fi
 ! grep -rqF "SECRET-ESSAI" "$t" "$work/rapports" || ko "traces_ip : secret écrit"
+for v in "$SMTP_USER" "$JETON" "$MDP_SAUV"; do
+	! grep -rqF -- "$v" "$t" "$work/rapports" "$work/sortie" || ko "traces_ip : valeur de deploy/.env écrite ou affichée ($v)"
+done
 ! grep -qF "SECRET-ESSAI" "$work/sortie" || ko "traces_ip : secret affiché"
 ! grep -qF "$IP" "$work/sortie" || ko "traces_ip : IP affichée"
 [ "$(stat -c %a "$t")" = 700 ] || ko "traces_ip : dossier des traces en $(stat -c %a "$t")"
@@ -355,6 +414,14 @@ lancer 'oui\n' remettre
 if ! { appele "up -d --no-recreate caddy" && appele "admin unfreeze"; }; then ko "remettre : relance ou unfreeze absent"; fi
 [ ! -e "$work/etat/couper-volontaire" ] || ko "remettre : drapeau non effacé"
 
+# remettre : relance en échec → drapeau gardé, code 1.
+date +%s >"$work/etat/couper-volontaire"
+mode compose echec
+lancer 'oui\n' remettre
+[ -f "$work/etat/couper-volontaire" ] || ko "remettre_echec : drapeau effacé malgré l'échec"
+[ "$code" = 1 ] || ko "remettre_echec : code $code"
+mode compose ok
+
 # remettre_refuse : compromission notée → code 2 ; --force puis oui → passe.
 mkdir -p "$donnees/urgence"
 date +%s >"$donnees/urgence/compromission"
@@ -374,9 +441,12 @@ rm -rf "$donnees/urgence" "$work/etat"
 
 # phrase : deux saisies identiques → écrite, puis refaire ; différentes → rien.
 cp "$dep/deploy/.env" "$work/env.sauve"
-lancer 'oui\nmon chat roux 42\nmon chat roux 42\n' phrase
+modes_defaut
+lancer 'oui\nmon chat roux 42\nmon chat roux 42\noui\n' phrase
 grep -qx "SHH_ALERTE_PHRASE='mon chat roux 42'" "$dep/deploy/.env" || ko "phrase : non écrite : $(cat "$dep/deploy/.env")"
-appele "integrite refaire phrase de reconnaissance" || ko "phrase : refaire absent"
+if ! { appele "integrite refaire --attendu" && appele "phrase de reconnaissance"; }; then ko "phrase : refaire absent ou sans liste attendue"; fi
+[ "$(cat "$work/attendu-vu" 2>/dev/null)" = "changé : $dep/deploy/.env" ] || ko "phrase : liste attendue « $(cat "$work/attendu-vu" 2>/dev/null) »"
+[ "$(grep -n 'integrite verifier' "$work/appels" | head -n 1 | cut -d: -f1)" = 1 ] || ko "phrase : verifier pas lancé avant d'écrire"
 [ "$(stat -c %a "$dep/deploy/.env")" = 600 ] || ko "phrase : droits de .env changés"
 ! grep -qF "chat roux" "$work/sortie" || ko "phrase : affichée"
 ! grep -rqF "chat roux" "$work/rapports" || ko "phrase : dans le rapport"
@@ -384,11 +454,67 @@ lancer 'oui\nautre phrase 1\nautre phrase 2\n' phrase
 grep -qx "SHH_ALERTE_PHRASE='mon chat roux 42'" "$dep/deploy/.env" || ko "phrase : remplacée malgré deux saisies différentes"
 ! appele "refaire" || ko "phrase : refaire malgré deux saisies différentes"
 # Remplacement : une seule ligne.
-lancer "oui\nchien bleu 7\nchien bleu 7\n" phrase
+lancer "oui\nchien bleu 7\nchien bleu 7\noui\n" phrase
 if ! { [ "$(grep -c SHH_ALERTE_PHRASE "$dep/deploy/.env")" = 1 ] && grep -qx "SHH_ALERTE_PHRASE='chien bleu 7'" "$dep/deploy/.env"; }; then ko "phrase : remplacement : $(grep SHH_ALERTE_PHRASE "$dep/deploy/.env")"; fi
-lancer "oui\nl'apostrophe\nl'apostrophe\n" phrase
+lancer "oui\nl'apostrophe\nl'apostrophe\noui\n" phrase
 ! grep -qF "apostrophe" "$dep/deploy/.env" || ko "phrase : apostrophe acceptée (casserait deploy/.env)"
+# Autre différence déjà là : rien n'est écrit, jamais de refaire.
 cp "$work/env.sauve" "$dep/deploy/.env"
+mode integ c
+lancer 'oui\nlune verte 9\nlune verte 9\noui\n' phrase
+! grep -q SHH_ALERTE_PHRASE "$dep/deploy/.env" || ko "phrase_autre : phrase écrite malgré une autre différence"
+! appele refaire || ko "phrase_autre : refaire appelé malgré une autre différence"
+[ "$code" = 1 ] || ko "phrase_autre : code $code"
+# Second « oui » refusé : phrase écrite, base non refaite (dit).
+modes_defaut
+lancer 'oui\nlune verte 9\nlune verte 9\nnon\n' phrase
+! appele refaire || ko "phrase_non : refaire sans le second oui"
+cp "$work/env.sauve" "$dep/deploy/.env"
+rm -rf "$donnees/urgence" "$work/etat"
+
+# traces_volume_ferme : volume fermé, intégrité (c) : traces sur le disque système après un
+# second « oui » (dit non chiffré), jamais de déverrouillage.
+modes_defaut
+mode integ c
+SHH_URGENCE_MONTE='false' lancer 'oui\noui\n' volume
+tv=$(find "$work/rapports" -mindepth 1 -maxdepth 1 -type d -name 'traces-*' | head -n 1 || true)
+if [ -z "$tv" ]; then ko "traces_volume_ferme : traces absentes"; else
+	grep -rqF "$IP" "$tv" || ko "traces_volume_ferme : IP absente des traces"
+	[ "$(stat -c %a "$tv")" = 700 ] || ko "traces_volume_ferme : dossier en $(stat -c %a "$tv")"
+	! grep -rqF "SECRET-ESSAI" "$tv" || ko "traces_volume_ferme : secret écrit"
+fi
+dit "non chiffré" || ko "traces_volume_ferme : avertissement absent"
+! appele deverrouiller || ko "traces_volume_ferme : volume déverrouillé"
+# Effacées par « traces effacer », volume toujours fermé.
+SHH_URGENCE_MONTE='false' lancer 'oui\n' traces effacer
+[ -z "$tv" ] || [ ! -e "$tv" ] || ko "traces_volume_ferme : traces du disque système non effacées"
+rm -rf "$tv" "$work/etat"
+SHH_URGENCE_MONTE='false' lancer 'oui\nnon\n' volume
+[ -z "$(find "$work/rapports" -mindepth 1 -maxdepth 1 -type d -name 'traces-*')" ] || ko "traces_volume_ferme : traces écrites sans le second oui"
+rm -rf "$work/etat"
+
+# deverrouiller.sh : ne remet pas le site s'il est coupé volontairement ou compromis.
+garde=$(sed -n '/^site_garde_coupe() {/,/^}/p' "$here/deverrouiller.sh")
+if [ -z "$garde" ]; then ko "deverrouiller : site_garde_coupe absente"; else
+	eval "$garde"
+	# shellcheck disable=SC2034 # lue par site_garde_coupe (deverrouiller.sh)
+	racine=$donnees
+	mkdir -p "$work/etat"
+	! SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : site gardé coupé sans raison"
+	date +%s >"$work/etat/couper-volontaire"
+	SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : couper-volontaire ignoré"
+	rm -f "$work/etat/couper-volontaire"
+	date +%s >"$work/etat/compromission"
+	SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : compromission (hors volume) ignorée"
+	rm -f "$work/etat/compromission"
+	mkdir -p "$donnees/urgence" && date +%s >"$donnees/urgence/compromission"
+	SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : compromission (volume) ignorée"
+	rm -rf "$donnees/urgence" "$work/etat"
+fi
+n_garde=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+# shellcheck disable=SC2016 # « $rel » cherché tel quel
+n_remise=$(grep -n 'deploy/deploy.sh "\$rel"' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+if ! { [ -n "$n_garde" ] && [ -n "$n_remise" ] && [ "$n_garde" -lt "$n_remise" ]; }; then ko "deverrouiller : garde absente ou après la remise en service"; fi
 
 # traces_effacer : effacées après oui, et seulement les dossiers datés.
 mkdir -p "$donnees/urgence/20261208-101010"
@@ -406,7 +532,7 @@ dit "pas encore disponible" || ko "enquete : message absent"
 # Rapports : 0600, dossier 0700, aucune IP ni secret dans aucun.
 [ "$(stat -c %a "$work/rapports")" = 700 ] || ko "rapports : dossier en $(stat -c %a "$work/rapports")"
 if find "$work/rapports" -type f ! -perm 600 | grep .; then ko "rapports : droits autres que 0600"; fi
-! grep -rqF "$IP" "$work/rapports" || ko "rapports : IP écrite"
+! grep -rqF --exclude-dir='traces-*' "$IP" "$work/rapports" || ko "rapports : IP écrite"
 ! grep -rqF "SECRET-ESSAI" "$work/rapports" || ko "rapports : secret écrit"
 
 if [ "$echec" = 0 ]; then echo "test-urgence : ok"; else exit 1; fi

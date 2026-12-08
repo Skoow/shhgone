@@ -66,6 +66,13 @@ if [ "$cas" = --cas ]; then
 	exit 0
 fi
 case " $CAS " in *" $cas "*) ;; *) usage ;; esac
+# Arguments : seulement ceux du cas (sinon usage, rien n'est lancé).
+case $cas in
+remettre) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --force ]; } || usage ;;
+traces) [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = effacer ]; } || usage ;;
+pieges) ;;
+*) [ $# -eq 0 ] || usage ;;
+esac
 
 # x <NOM> <commande> [arguments…] : SHH_URGENCE_<NOM> (essais) ou la commande réelle. L'entrée
 # standard est celle de l'appelant : les commandes non interactives sont lancées avec </dev/null
@@ -84,27 +91,61 @@ x() {
 	echo "urgence : à lancer en root : sudo $depot/deploy/urgence.sh $cas" >&2
 	exit 64
 }
-env_file=${SHH_ENV_FILE:-$here/.env}
-[ -f "$env_file" ] || {
-	echo "urgence : $env_file absent" >&2
-	exit 1
+
+# --- Copie du dépôt -----------------------------------------------------------------------------
+# git sans configuration du système ni de l'utilisateur, sans variable GIT_* héritée, sans crochet
+# ni fsmonitor (comme git_sur de verrous.sh), sans écrire l'index.
+git_lecture() {
+	(
+		for v in $(compgen -e GIT_ || true); do unset "$v"; done
+		export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_PAGER=cat GIT_TERMINAL_PROMPT=0
+		x GIT git --no-optional-locks -C "$depot" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@" </dev/null 2>/dev/null
+	)
 }
-# Lu en NOM=valeur, jamais exécuté (lire-env.sh), comme alerte.sh.
-# shellcheck source=deploy/lire-env.sh
-. "$here/lire-env.sh"
-lire_env "$env_file" 0 || {
-	echo "urgence : $env_file refusé (voir ci-dessus)" >&2
-	exit 1
+# copie_verifiee : 0 si HEAD est le commit installé (.release.commit) et qu'aucun fichier suivi
+# n'est modifié.
+copie_verifiee() {
+	local c head modifs
+	c=$(cat "$here/.release.commit" 2>/dev/null || true)
+	[[ $c =~ ^[0-9a-f]{40}$ ]] || return 1
+	head=$(git_lecture rev-parse --verify --quiet HEAD) || return 1
+	[ "$head" = "$c" ] || return 1
+	modifs=$(git_lecture status --porcelain --untracked-files=no) || return 1
+	[ -z "$modifs" ]
 }
-root=${SHH_DATA_ROOT:-/srv/shhdrop}
-etat=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+
+# Copie du dépôt vérifiée AVANT de charger quoi que ce soit d'elle : modifiée, aucun de ses
+# scripts n'est chargé ni lancé (lire-env.sh, fichiers-secrets.sh pourraient l'être aussi).
+lecture_seule=0
+copie_verifiee || lecture_seule=1
+quand=$(date +%Y%m%d-%H%M%S)
 rapports=${SHH_URGENCE_RACINE:-/root/urgence}
 sys=${SHH_URGENCE_SYSTEME:-}
-# shellcheck disable=SC2034 # lue par fichiers-secrets.sh (fiche_secret)
-secrets=$root/secrets
-# shellcheck source=deploy/fichiers-secrets.sh
-. "$here/fichiers-secrets.sh"
-quand=$(date +%Y%m%d-%H%M%S)
+env_file=${SHH_ENV_FILE:-$here/.env}
+if [ "$lecture_seule" = 0 ]; then
+	[ -f "$env_file" ] || {
+		echo "urgence : $env_file absent" >&2
+		exit 1
+	}
+	# Lu en NOM=valeur, jamais exécuté (lire-env.sh), comme alerte.sh.
+	# shellcheck source=deploy/lire-env.sh
+	. "$here/lire-env.sh"
+	lire_env "$env_file" 0 || {
+		echo "urgence : $env_file refusé (voir ci-dessus)" >&2
+		exit 1
+	}
+	# shellcheck disable=SC2034 # lue par fichiers-secrets.sh (fiche_secret)
+	secrets=${SHH_DATA_ROOT:-/srv/shhdrop}/secrets
+	# shellcheck source=deploy/fichiers-secrets.sh
+	. "$here/fichiers-secrets.sh"
+else
+	# Lecture seule : deux réglages relus en texte (jamais exécutés), sans lire-env.sh.
+	lire_simple() { sed -n "s/^\(export[[:space:]]\{1,\}\)\{0,1\}$1=[\"']\{0,1\}\([^\"' ]*\).*/\2/p" "$env_file" 2>/dev/null | tail -n 1; }
+	SHH_DATA_ROOT=$(lire_simple SHH_DATA_ROOT)
+	SHH_ALERTE_ETAT=${SHH_ALERTE_ETAT:-$(lire_simple SHH_ALERTE_ETAT)}
+fi
+root=${SHH_DATA_ROOT:-/srv/shhdrop}
+etat=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
 cur=$(cat "$here/.release" 2>/dev/null || true)
 prev=$(cat "$here/.release.prev" 2>/dev/null || true)
 caddy_ref=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml" 2>/dev/null || true)
@@ -114,7 +155,28 @@ caddy_ref=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml
 # leurs fichiers : retirées de tout ce qui s'affiche ou s'écrit. Jamais passées en argument.
 valeurs=()
 charger_secrets() {
-	local nom f v
+	local nom f v l
+	[ "$lecture_seule" = 0 ] || return 0
+	# Valeurs sensibles de deploy/.env hors secret.sh : identifiant SMTP, phrase, empreinte du
+	# jeton, destinataire ; et le contenu du fichier d'accès aux sauvegardes (curl).
+	for nom in SHH_ALERTE_SMTP_USER SHH_ALERTE_PHRASE SHH_ADMIN_TOKEN_SHA256 SHH_ALERTE_A SHH_SAUVEGARDE_URL; do
+		v=${!nom:-}
+		if [ "${#v}" -ge 6 ]; then valeurs+=("$v"); fi
+	done
+	f=${SHH_SAUVEGARDE_ACCES:-}
+	if [ -n "$f" ] && [ -f "$f" ] && [ -r "$f" ]; then
+		while IFS= read -r l || [ -n "$l" ]; do
+			[[ $l =~ ^[[:space:]]*(#|$) ]] && continue
+			v=${l#*[=:]}
+			v=${v#"${v%%[![:space:]]*}"} v=${v%"${v##*[![:space:]]}"}
+			v=${v#\"} v=${v%\"}
+			if [ "${#v}" -ge 6 ]; then valeurs+=("$v"); fi
+			if [[ $v == *:* ]] && [ "${#v}" -ge 6 ]; then
+				l=${v#*:}
+				if [ "${#l}" -ge 6 ]; then valeurs+=("$l"); fi
+			fi
+		done <"$f"
+	fi
 	for nom in $SECRETS_SAISIS $SECRETS_TIRES; do
 		fiche_secret "$nom" || continue
 		f=$s_fichier
@@ -162,8 +224,21 @@ montrer() {
 }
 code=0
 resultat() { if [ "$1" -gt "$code" ]; then code=$1; fi; }
+tmp_a_effacer=""
+# remplacer_fichier <temporaire> <fichier> : propriétaire et droits du fichier, puis mise en place
+# d'un coup ; le temporaire est effacé si une étape échoue.
+remplacer_fichier() {
+	if chown --reference="$2" -- "$1" && chmod --reference="$2" -- "$1" && mv -f -- "$1" "$2"; then
+		tmp_a_effacer=""
+		return 0
+	fi
+	rm -f -- "$1"
+	tmp_a_effacer=""
+	return 1
+}
 ecrire_rapport() {
 	local c=$? f d
+	if [ -n "$tmp_a_effacer" ]; then rm -f -- "$tmp_a_effacer"; fi
 	[ "$c" = 0 ] || resultat "$c"
 	if mkdir -p "$rapports" 2>/dev/null && chmod 0700 "$rapports"; then
 		f=$rapports/$quand-$cas.txt
@@ -182,7 +257,6 @@ Code de sortie : $code
 }
 
 # confirmer <question> : 0 seulement si la ligne lue vaut exactement « oui ».
-lecture_seule=0
 confirmer() {
 	local r=""
 	if [ "$lecture_seule" = 1 ]; then
@@ -200,28 +274,6 @@ confirmer() {
 	return 1
 }
 
-# --- Copie du dépôt -----------------------------------------------------------------------------
-# git sans configuration du système ni de l'utilisateur, sans variable GIT_* héritée, sans crochet
-# ni fsmonitor (comme git_sur de verrous.sh), sans écrire l'index.
-git_lecture() {
-	(
-		for v in $(compgen -e GIT_ || true); do unset "$v"; done
-		export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_PAGER=cat GIT_TERMINAL_PROMPT=0
-		x GIT git --no-optional-locks -C "$depot" -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@" </dev/null 2>/dev/null
-	)
-}
-# copie_verifiee : 0 si HEAD est le commit installé (.release.commit) et qu'aucun fichier suivi
-# n'est modifié.
-copie_verifiee() {
-	local c head modifs
-	c=$(cat "$here/.release.commit" 2>/dev/null || true)
-	[[ $c =~ ^[0-9a-f]{40}$ ]] || return 1
-	head=$(git_lecture rev-parse --verify --quiet HEAD) || return 1
-	[ "$head" = "$c" ] || return 1
-	modifs=$(git_lecture status --porcelain --untracked-files=no) || return 1
-	[ -z "$modifs" ]
-}
-
 # script <NOM> <fichier de deploy/> [arguments…] : un autre script du dépôt, jamais en lecture
 # seule (copie modifiée : il pourrait l'être aussi). Entrée : /dev/null.
 script() {
@@ -237,8 +289,7 @@ script() {
 charger_secrets
 trap 'ecrire_rapport "$@"' EXIT
 dire "Commande d'urgence : $cas ($(date '+%Y-%m-%d %H:%M:%S %Z'))"
-if ! copie_verifiee; then
-	lecture_seule=1
+if [ "$lecture_seule" = 1 ]; then
 	resultat 2
 	dire "" \
 		"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" \
@@ -376,12 +427,18 @@ trace_fichiers() { # <fichier de traces> <chemins…> : contenu de fichiers du s
 dt=""
 prendre_traces() { # <liste des différences>
 	local p f h
-	if ! monte; then
-		dire "Volume chiffré fermé : traces NON prises (jamais sur le disque non chiffré)."
-		return 1
+	if monte; then
+		mkdir -p "$root/urgence" && chmod 0700 "$root/urgence"
+		dt=$root/urgence/$quand
+	else
+		# Volume fermé (cas volume, redemarre) : jamais déverrouillé ici. Les traces iraient sur le
+		# disque système, NON chiffré : seulement après un « oui » de plus.
+		dire "Volume chiffré fermé : les traces ne peuvent aller que sur le disque système, NON chiffré" \
+			"($rapports/traces-$quand, 0700 root). Copie-les puis efface-les au plus vite (urgence.sh traces effacer)."
+		confirmer "Écrire les traces (IP comprises) sur le disque système non chiffré ?" || return 1
+		mkdir -p "$rapports" && chmod 0700 "$rapports"
+		dt=$rapports/traces-$quand
 	fi
-	mkdir -p "$root/urgence" && chmod 0700 "$root/urgence"
-	dt=$root/urgence/$quand
 	mkdir -m 0700 "$dt" || {
 		dire "traces : $dt impossible à créer"
 		return 1
@@ -473,7 +530,11 @@ cas_remettre() {
 	fi
 	if drapeau_couper; then dire "Coupé volontairement depuis le $(date_lisible "$(head -c 20 "$etat/couper-volontaire")")."; else dire "Aucune coupure volontaire notée."; fi
 	confirmer "Relancer Caddy et rouvrir les créations ?" || return 0
-	s=$(compose up -d --no-recreate caddy) || dire "Caddy : relance en échec :"
+	if ! s=$(compose up -d --no-recreate caddy); then
+		dire "Caddy : relance en échec (le site reste coupé, drapeau gardé) :" "$s"
+		resultat 1
+		return 0
+	fi
 	dire "$s"
 	s=$(script DEPLOY deploy.sh admin unfreeze) || dire "Créations : unfreeze en échec :"
 	dire "$s"
@@ -488,7 +549,7 @@ cas_remettre() {
 #   a : seulement l'image du site ; b : seulement des fichiers de paquets mis à jour depuis la
 #   dernière base (dpkg.log) et conformes (dpkg --verify) ; c : tout le reste.
 trier_integrite() {
-	local l p pkg n_image=0 n_b=0 n_c=0 maj
+	local l p pkg sortie n_image=0 n_b=0 n_c=0 maj
 	maj=$(paquets_mis_a_jour)
 	while IFS= read -r l; do
 		[ -n "$l" ] || continue
@@ -496,9 +557,19 @@ trier_integrite() {
 			n_image=$((n_image + 1))
 		elif [[ $l =~ ^(ajouté|changé)\ :\ (/.*)$ ]]; then
 			p=${BASH_REMATCH[2]}
-			pkg=$(x DPKG dpkg -S "$p" </dev/null 2>/dev/null | head -n 1) || pkg=
-			pkg=${pkg%%: *}
-			pkg=${pkg%%:*}
+			pkg=""
+			# dpkg -S lit un motif : un chemin avec * ? [ ou \ (integrite.sh écrit « ? » pour un
+			# caractère non imprimable) n'est jamais cherché. Sinon, une seule ligne « <paquet>: <p> ».
+			case $p in
+			*'*'* | *'?'* | *'['* | *\\*) ;;
+			*)
+				sortie=$(x DPKG dpkg -S "$p" </dev/null 2>/dev/null) || sortie=
+				if [ "$(wc -l <<<"$sortie")" = 1 ] && [[ $sortie == *": $p" ]]; then
+					pkg=${sortie%": $p"}
+					pkg=${pkg%%:*}
+				fi
+				;;
+			esac
 			if [ -n "$pkg" ] && [[ $pkg =~ ^[a-z0-9][a-z0-9.+-]*$ ]] && grep -qxF -- "$pkg" <<<"$maj" &&
 				[ -z "$(x DPKG dpkg --verify "$pkg" </dev/null 2>/dev/null)" ]; then
 				n_b=$((n_b + 1))
@@ -535,17 +606,38 @@ date_maj() { # jour de la dernière mise à jour lue dans dpkg.log
 		"$sys/var/log/dpkg.log" 2>/dev/null
 }
 
-cas_integrite() { # [sortie déjà lue de integrite.sh verifier]
-	local s=${1:-} diffs tri d
+# controle_integrite : integrite.sh verifier, sortie dans integ_sortie ; 0 rien de changé,
+# 1 des différences (« En cause »), 2 contrôle impossible (verrou, erreur d'AIDE, sortie illisible).
+integ_sortie=""
+controle_integrite() {
+	local c=0
+	integ_sortie=$(script INTEGRITE integrite.sh verifier) || c=$?
+	if [ "$c" = 0 ] && grep -q '^intégrité : rien de changé' <<<"$integ_sortie"; then return 0; fi
+	if [ "$c" = 0 ] && grep -q '^En cause' <<<"$integ_sortie"; then return 1; fi
+	return 2
+}
+integrite_impossible() {
+	dire "$integ_sortie" "Contrôle d'intégrité impossible (un autre contrôle en cours, erreur d'AIDE ?) : rien n'est conclu." \
+		"Relance-le dans quelques minutes : sudo $depot/deploy/urgence.sh integrite"
+	resultat 1
+}
+
+cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans integ_sortie]
+	local s diffs tri d f c=0
 	titre "Intégrité"
 	if [ "$lecture_seule" = 1 ]; then
 		dire "Contrôle non lancé : integrite.sh vient de la même copie modifiée. Traite la machine comme compromise (README §6)."
 		resultat 2
 		return 0
 	fi
-	if [ -z "$s" ]; then s=$(script INTEGRITE integrite.sh verifier) || true; fi
+	if [ "${1:-}" != deja ]; then controle_integrite || c=$?; else c=1; fi
+	if [ "$c" = 2 ]; then
+		integrite_impossible
+		return 0
+	fi
+	s=$integ_sortie
 	dire "$s"
-	if grep -q '^intégrité : rien de changé' <<<"$s"; then
+	if [ "$c" = 0 ]; then
 		dire "" "Rien de changé depuis l'empreinte du serveur sain." \
 			"Si l'alerte disait « un piège a été ouvert » : c'est une compromission présumée même sans différence ; coupe le site (sudo $depot/deploy/urgence.sh couper) et suis le README §6."
 		return 0
@@ -559,7 +651,18 @@ cas_integrite() { # [sortie déjà lue de integrite.sh verifier]
 			"Tous les fichiers changés viennent de paquets mis à jour (dpkg.log, le $d) et conformes aux paquets officiels (dpkg --verify)." \
 			"Proposé : accepter cette liste dans une nouvelle base (integrite.sh refaire)."
 		confirmer "Accepter la liste ci-dessus (nouvelle base « mises à jour Debian du $d ») ?" || return 0
-		dire "$(script INTEGRITE integrite.sh refaire "mises à jour Debian du $d")"
+		# La liste affichée est passée telle quelle : refaire refuse si elle a changé depuis.
+		f=$(mktemp)
+		tmp_a_effacer=$f
+		printf '%s\n' "$diffs" >"$f"
+		if s=$(script INTEGRITE integrite.sh refaire --attendu "$f" "mises à jour Debian du $d"); then
+			dire "$s"
+		else
+			dire "$s" "Base NON refaite : la liste a changé depuis son affichage. Relance : sudo $depot/deploy/urgence.sh integrite"
+			resultat 1
+		fi
+		rm -f -- "$f"
+		tmp_a_effacer=""
 		;;
 	a | c)
 		resultat 2
@@ -652,20 +755,32 @@ cas_hors_ligne() {
 }
 
 cas_volume() { # <volume|redemarre>
-	local s debut
+	local debut c
 	titre "Démarrage de la machine et volume chiffré"
 	debut=$(x UPTIME uptime -s </dev/null 2>/dev/null) || debut="?"
 	dire "Démarrage : $debut. Vérifie la raison : maintenance annoncée par l'hébergeur ? Sinon, c'est suspect."
 	if [ "$1" = redemarre ]; then
 		dire "Connexions SSH de la semaine (registre, sans adresse) :" "$(connexions_semaine)"
 	fi
-	s=$(script INTEGRITE integrite.sh verifier) || true
-	if ! grep -q '^intégrité : rien de changé' <<<"$s"; then
-		dire "Contrôle d'intégrité : des différences. Le volume n'est PAS déverrouillé."
-		cas_integrite "$s"
+	if [ "$lecture_seule" = 1 ]; then
+		cas_integrite
 		return 0
 	fi
-	dire "$s"
+	c=0
+	controle_integrite || c=$?
+	case $c in
+	1)
+		dire "Contrôle d'intégrité : des différences. Le volume n'est PAS déverrouillé."
+		cas_integrite deja
+		return 0
+		;;
+	2)
+		integrite_impossible
+		dire "Le volume n'est PAS déverrouillé."
+		return 0
+		;;
+	esac
+	dire "$integ_sortie"
 	if monte; then
 		dire "Volume chiffré déjà ouvert. Si le site est hors ligne : sudo $depot/deploy/urgence.sh hors-ligne"
 		return 0
@@ -836,6 +951,7 @@ cas_ssh_inconnue() {
 			if confirmer "Retirer la clé n°$choix de ${fichiers[$k]} ?"; then
 				f=$sys${fichiers[$k]}
 				tmp=$(mktemp -- "$(dirname -- "$f")/.authorized_keys.XXXXXX")
+				tmp_a_effacer=$tmp
 				e=0
 				while IFS= read -r l; do
 					if [ "$e" = 0 ] && [ "$l" = "${cles[$k]}" ]; then
@@ -844,7 +960,11 @@ cas_ssh_inconnue() {
 					fi
 					printf '%s\n' "$l"
 				done <"$f" >"$tmp"
-				chown --reference="$f" -- "$tmp" && chmod --reference="$f" -- "$tmp" && mv -f -- "$tmp" "$f"
+				if ! remplacer_fichier "$tmp" "$f"; then
+					dire "Clé NON retirée : $f impossible à réécrire."
+					resultat 1
+					return 0
+				fi
 				dire "Clé n°$choix retirée (elle reste dans ce rapport, pour l'enquête)." "    ${cles[$k]}"
 			fi
 		fi
@@ -856,11 +976,27 @@ cas_ssh_inconnue() {
 }
 
 cas_phrase() {
-	local p1="" p2="" tmp l
+	local p1="" p2="" tmp l c=0 f env_reel s
 	titre "Phrase de reconnaissance (SHH_ALERTE_PHRASE)"
 	if grep -q '^SHH_ALERTE_PHRASE=' "$env_file"; then dire "Une phrase est posée : elle sera remplacée."; else dire "Aucune phrase posée."; fi
 	dire "Elle ouvre chaque vraie alerte ; elle n'est jamais dans le dépôt. Saisie masquée, deux fois." \
-		"deploy/.env est sous contrôle d'intégrité : la base est refaite ensuite (liste affichée ; un chemin autre que deploy/.env qui n'est pas de toi : urgence.sh integrite)."
+		"deploy/.env est sous contrôle d'intégrité : la base sera refaite avec cette seule différence, après ton « oui »."
+	# Avant d'écrire : le serveur doit être exactement l'empreinte saine (sinon la nouvelle base
+	# accepterait aussi autre chose).
+	if [ "$lecture_seule" = 0 ]; then
+		controle_integrite || c=$?
+		case $c in
+		1)
+			dire "$integ_sortie" "D'autres différences existent déjà : rien n'est écrit. D'abord : sudo $depot/deploy/urgence.sh integrite"
+			resultat 1
+			return 0
+			;;
+		2)
+			integrite_impossible
+			return 0
+			;;
+		esac
+	fi
 	confirmer "Poser la phrase maintenant ?" || return 0
 	IFS= read -rs -p "Phrase (rien ne s'affiche) : " p1 || true
 	echo >&2
@@ -880,26 +1016,50 @@ cas_phrase() {
 		return 0
 	fi
 	tmp=$(mktemp -- "$(dirname -- "$env_file")/.env.XXXXXX")
-	while IFS= read -r l || [ -n "$l" ]; do
-		[[ $l =~ ^(export[[:space:]]+)?SHH_ALERTE_PHRASE= ]] || printf '%s\n' "$l"
-	done <"$env_file" >"$tmp"
-	printf "SHH_ALERTE_PHRASE='%s'\n" "$p1" >>"$tmp"
+	tmp_a_effacer=$tmp
+	if ! {
+		while IFS= read -r l || [ -n "$l" ]; do
+			[[ $l =~ ^(export[[:space:]]+)?SHH_ALERTE_PHRASE= ]] || printf '%s\n' "$l"
+		done <"$env_file" >"$tmp" && printf "SHH_ALERTE_PHRASE='%s'\n" "$p1" >>"$tmp"
+	} || ! remplacer_fichier "$tmp" "$env_file"; then
+		p1=""
+		rm -f -- "$tmp"
+		tmp_a_effacer=""
+		dire "deploy/.env impossible à réécrire : rien n'est changé."
+		resultat 1
+		return 0
+	fi
 	p1=""
-	chown --reference="$env_file" -- "$tmp" && chmod --reference="$env_file" -- "$tmp" && mv -f -- "$tmp" "$env_file"
 	dire "Phrase écrite dans deploy/.env (jamais affichée)."
-	dire "$(script INTEGRITE integrite.sh refaire "phrase de reconnaissance" || true)"
+	# Nouvelle base : seulement cette différence, passée telle quelle (refaire refuse si la liste
+	# du moment en contient une autre).
+	env_reel=$(cd "$(dirname -- "$env_file")" && pwd -P)/${env_file##*/}
+	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- changé : $env_reel"
+	if ! confirmer "Refaire la base d'intégrité avec cette seule différence ?"; then
+		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard : sudo $depot/deploy/integrite.sh refaire \"phrase de reconnaissance\""
+		return 0
+	fi
+	f=$(mktemp)
+	tmp_a_effacer=$f
+	printf 'changé : %s\n' "$env_reel" >"$f"
+	if s=$(script INTEGRITE integrite.sh refaire --attendu "$f" "phrase de reconnaissance"); then
+		dire "$s"
+	else
+		dire "$s" "Base NON refaite : une autre différence est apparue. Suite : sudo $depot/deploy/urgence.sh integrite"
+		resultat 1
+	fi
+	rm -f -- "$f"
+	tmp_a_effacer=""
 }
 
 cas_traces() { # [effacer]
 	local d n=0 l=()
 	titre "Traces d'incident"
 	if ! monte; then
-		dire "Volume chiffré fermé : traces illisibles. Déverrouille-le d'abord (urgence.sh volume)."
-		resultat 1
-		return 0
+		dire "Volume chiffré fermé : traces du volume illisibles (urgence.sh volume pour l'ouvrir) ; seules celles du disque système sont listées."
 	fi
-	for d in "$root"/urgence/*; do
-		[ -d "$d" ] && [ ! -L "$d" ] && [[ ${d##*/} =~ ^[0-9]{8}-[0-9]{6}$ ]] || continue
+	for d in "$root"/urgence/* "$rapports"/traces-*; do
+		[ -d "$d" ] && [ ! -L "$d" ] && [[ ${d##*/} =~ ^(traces-)?[0-9]{8}-[0-9]{6}$ ]] || continue
 		l+=("$d")
 		n=$((n + 1))
 		dire "  $d ($(du -sh -- "$d" 2>/dev/null | cut -f1))"

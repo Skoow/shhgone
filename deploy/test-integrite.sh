@@ -207,6 +207,26 @@ lance pirate verifier
 grep -qF -- "- changé : /etc/ssh/moduli" "$w/pirate.mail" || ko "pirate : conffile modifié non signalé"
 printf 'moduli-v2\n' >"$r/etc/ssh/moduli"
 
+# 5 bis. Droits d'un fichier de paquet changés (setuid), contenu identique au paquet : jamais
+#    « officiel », différence signalée ; la base ne le prend pas (moduli : contenu identique au
+#    fichier de configuration du paquet, accepté seul juste avant).
+chmod u+s "$r/etc/ssh/moduli"
+lance suid verifier
+grep -qF -- "- changé-droits : /etc/ssh/moduli" "$w/suid.mail" || ko "suid : setuid sur un binaire de paquet non signalé ($(grep -a moduli "$w/suid.out" || true))"
+[ "$(etat resultat)" = alerte ] || ko "suid : état $(etat resultat)"
+b4=$(etat base)
+# refaire --attendu : la liste du moment doit être celle qui a été affichée.
+printf 'changé : /etc/ssh/sshd_config\n' >"$w/attendu"
+if "$depot/deploy/integrite.sh" refaire --attendu "$w/attendu" "liste fausse" >"$w/att1.out" 2>&1; then ko "attendu : liste différente acceptée"; fi
+grep -qF "/etc/ssh/moduli" "$w/att1.out" || ko "attendu : différence en plus non dite ($(cat "$w/att1.out"))"
+[ "$(etat base)" = "$b4" ] || ko "attendu : base changée malgré le refus"
+grep -q "liste fausse" "$w/etat/journal-base" && ko "attendu : refus noté au journal"
+printf 'changé-droits : /etc/ssh/moduli\n' >"$w/attendu"
+lance att2 refaire --attendu "$w/attendu" "liste juste"
+[ "$(etat base)" != "$b4" ] || ko "attendu : liste juste refusée ($(cat "$w/att2.err"))"
+chmod u-s "$r/etc/ssh/moduli"
+lance att3 refaire "setuid retiré"
+
 # 6. dpkg --verify : fichier d'un paquet modifié.
 export SHH_INTEGRITE_DPKG_VERIFY='printf "??5??????   /usr/bin/ls\n??5?????? c /etc/ssh/moduli\n"'
 lance dpkg verifier

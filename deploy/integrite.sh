@@ -7,6 +7,11 @@
 #                                          quelque chose a changé (chemins seulement)
 #   deploy/integrite.sh refaire [raison]   nouvelle base après une mise à jour légitime ; liste
 #                                          acceptée affichée (sans e-mail : bilan du lundi)
+#   deploy/integrite.sh refaire --attendu <fichier> [raison]
+#                                          idem, mais refusé (rien n'est écrit) si une différence
+#                                          du moment n'est ni dans <fichier> (lignes « <quoi> :
+#                                          <chemin> », celles affichées avant « oui » par
+#                                          urgence.sh) ni le contenu d'un paquet officiel
 #   deploy/integrite.sh empreinte          affiche l'empreinte de la base en service
 #
 # Ce qui est contrôlé :
@@ -50,7 +55,7 @@ die() {
 	exit 1
 }
 usage() {
-	printf 'usage: integrite.sh verifier | refaire [raison] | empreinte\n' >&2
+	printf 'usage: integrite.sh verifier | refaire [--attendu <fichier>] [raison] | empreinte\n' >&2
 	exit 2
 }
 [ $# -ge 1 ] || usage
@@ -177,9 +182,11 @@ aide_lancer() {
 	aide_code=0
 	aide_rapport=$("$aide_bin" -c "$confdir/integrite-$1.conf" "$2" 2>"$tmp/aide.err") || aide_code=$?
 }
-# entrees <rapport> : « ajouté|retiré|changé <chemin> » par ligne.
+# entrees <rapport> : « ajouté|retiré|changé|changé-droits <chemin> » par ligne. « changé-droits » :
+# droits, propriétaire, groupe ou capacités changés (lettres p, u, g, C du résumé d'AIDE, après
+# le type du fichier) ; jamais pris pour une mise à jour officielle (setuid sur un binaire…).
 entrees() {
-	local s="" l
+	local s="" l q drapeaux chemin
 	while IFS= read -r l; do
 		case $l in
 		"Added entries:") s=ajouté ;;
@@ -187,7 +194,11 @@ entrees() {
 		"Changed entries:") s=changé ;;
 		"The attributes of"*) s="" ;;
 		*)
-			if [ -n "$s" ] && [[ $l =~ ^[^/]*:\ (/.*)$ ]]; then printf '%s %s\n' "$s" "${BASH_REMATCH[1]}"; fi
+			if [ -n "$s" ] && [[ $l =~ ^([^/]*):\ (/.*)$ ]]; then
+				q=$s drapeaux=${BASH_REMATCH[1]} chemin=${BASH_REMATCH[2]}
+				if [ "$s" = changé ] && [[ ${drapeaux:1} =~ [pugC] ]]; then q=changé-droits; fi
+				printf '%s %s\n' "$q" "$chemin"
+			fi
 			;;
 		esac
 	done <<<"$1"
@@ -210,6 +221,10 @@ preparer_paquets() {
 # officiel <ajouté|changé|retiré> <chemin> : 0 si le changement vient d'un paquet officiel.
 officiel() {
 	local quoi=$1 p=$2 f=$r$2 m
+	# Droits, propriétaire ou capacités changés : jamais officiel (le contenu seul est comparé
+	# aux paquets). Fichier ajouté setuid ou setgid : jamais non plus.
+	[ "$quoi" != changé-droits ] || return 1
+	if [ "$quoi" = ajouté ] && { [ -u "$f" ] || [ -g "$f" ]; }; then return 1; fi
 	if [ "$quoi" = retiré ]; then
 		# Retiré par dpkg : il était installé par un paquet à la base, il ne l'est plus.
 		grep -qxF -- "$p" "$etat/paquets-avant" 2>/dev/null && ! grep -qxF -- "$p" "$tmp/possedes"
@@ -358,8 +373,8 @@ volume_monte() {
 installee() { command -v "$aide_bin" >/dev/null 2>&1 && [ -f "$etat/systeme.db" ]; }
 
 # --- refaire ------------------------------------------------------------------------------------
-refaire() {
-	local raison=${1:-mise à jour} avant apres volume=vérifié liste="" n=0 q p
+refaire() { # <fichier attendu ou vide> [raison]
+	local attendu=$1 raison=${2:-mise à jour} avant apres volume=vérifié liste="" n=0 q p tout="" hors=""
 	command -v "$aide_bin" >/dev/null 2>&1 || die "AIDE absent (apt-get install aide ; deploy.sh l'installe)"
 	avant=$(installee && empreinte || echo aucune)
 	# Ce qui a changé depuis l'ancienne base (accepté par cette nouvelle base) : chemins seulement.
@@ -368,6 +383,7 @@ refaire() {
 		while read -r q p; do
 			[ -n "$p" ] || continue
 			if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
+			tout+="systeme $q $p"$'\n'
 			n=$((n + 1))
 		done < <(entrees "$aide_rapport")
 		if volume_monte && [ -f "$etat/volume.db" ]; then
@@ -375,8 +391,27 @@ refaire() {
 			while read -r q p; do
 				[ -n "$p" ] || continue
 				if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
+				tout+="volume $q $p"$'\n'
 				n=$((n + 1))
 			done < <(entrees "$aide_rapport")
+		fi
+	fi
+	# Liste attendue (affichée avant « oui ») : une différence apparue depuis, ni attendue ni
+	# contenu d'un paquet officiel, fait tout refuser, avant d'écrire quoi que ce soit.
+	if [ -n "$attendu" ]; then
+		[ -f "$attendu" ] || die "liste attendue $attendu absente : rien n'est accepté"
+		preparer_paquets
+		local base_ q2 p2
+		while read -r base_ q2 p2; do
+			[ -n "$p2" ] || continue
+			grep -qxF -- "$q2 : $(propre "$p2")" "$attendu" && continue
+			if [ "$base_" = systeme ] && officiel "$q2" "$p2"; then continue; fi
+			hors+="- $q2 : $(propre "$p2")"$'\n'
+		done <<<"$tout"
+		if [ -n "$hors" ]; then
+			printf '%s' "La liste a changé depuis son affichage : rien n'est accepté, la base reste la même. En plus :
+$hors" >&2
+			exit 1
 		fi
 	fi
 	mkdir -p "$confdir"
@@ -506,8 +541,13 @@ verifier)
 	verifier
 	;;
 refaire)
-	[ $# -le 1 ] || usage
-	refaire "${1:-}"
+	if [ "${1:-}" = --attendu ]; then
+		[ $# -ge 2 ] && [ $# -le 3 ] || usage
+		refaire "$2" "${3:-}"
+	else
+		[ $# -le 1 ] || usage
+		refaire "" "${1:-}"
+	fi
 	;;
 empreinte)
 	[ $# -eq 0 ] || usage
