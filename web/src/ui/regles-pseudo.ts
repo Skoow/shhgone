@@ -25,12 +25,16 @@ function graphemes(s: string): number {
 
 /**
  * Règles montrées (2 décembre, D42-65 : liste découpée ; réécrites le 6 décembre, campagne
- * d'essais, COMPTE-12 : la règle fautive passe au rouge) : `lettres` (seulement A-Z a-z 0-9 - _ :
- * tout autre caractère, espace, accent, ponctuation ou émoji, la fait passer au rouge), `longueur`,
- * `speciaux` (- et _ seulement entre deux autres caractères : ni au bord, ni doublés) ;
- * `caracteres` : les deux à la fois (règle de caractères du moteur).
+ * d'essais, COMPTE-12 : la règle fautive passe au rouge ; puis le 8 décembre, demande du
+ * propriétaire : trois lignes « Lettres majuscules et minuscules, chiffres », « Caractères
+ * spéciaux : - et _ », « De 2 à 24 caractères ») : `lettres` (toute lettre ou tout chiffre est
+ * de A-Z a-z 0-9 : un accent ou un chiffre d'une autre écriture la fait passer au rouge),
+ * `speciaux` (tout autre caractère, espace, ponctuation ou émoji, est - ou _), `longueur` ;
+ * `separateur` (- et _ seulement entre deux lettres ou chiffres : ni au bord, ni doublés) n'est
+ * plus une ligne de la liste, seulement dit sous le champ quand elle n'est pas tenue ;
+ * `caracteres` : les trois à la fois (règle de caractères du moteur).
  */
-export type Regles = { lettres: boolean; speciaux: boolean; caracteres: boolean; longueur: boolean };
+export type Regles = { lettres: boolean; speciaux: boolean; separateur: boolean; caracteres: boolean; longueur: boolean };
 
 /** Pourquoi la forme de `v` est refusée (2 décembre : dit sous le champ et dans la bulle). */
 export type RaisonPseudo = "caracteres" | "separateur" | "court" | "long";
@@ -53,7 +57,10 @@ export function raisonPseudo(v: string): RaisonPseudo | null {
 export function reglesPseudo(v: string): Regles {
   const p = nettoyer(v);
   const n = graphemes(p);
-  const lettres = p !== "" && /^[A-Za-z0-9_-]+$/.test(p);
-  const speciaux = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
-  return { lettres, speciaux, caracteres: lettres && speciaux, longueur: n >= PSEUDO_MIN && n <= PSEUDO_MAX };
+  const cars = [...p];
+  const lettreOuChiffre = (c: string) => /[\p{L}\p{N}\p{M}]/u.test(c);
+  const lettres = p !== "" && cars.every((c) => !lettreOuChiffre(c) || /[A-Za-z0-9]/.test(c));
+  const speciaux = p !== "" && cars.every((c) => lettreOuChiffre(c) || c === "-" || c === "_");
+  const separateur = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
+  return { lettres, speciaux, separateur, caracteres: lettres && speciaux && separateur, longueur: n >= PSEUDO_MIN && n <= PSEUDO_MAX };
 }

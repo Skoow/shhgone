@@ -59,9 +59,11 @@ describe("PseudoField", () => {
     const regles = [...document.querySelectorAll("[data-pseudo-regles] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim());
     // Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, majuscules et
     // minuscules avec les caractères spéciaux, puis l'information.
-    expect(regles[0]).toContain("Seulement A-Z, a-z, 0-9, - et _");
-    expect(regles[1]).toContain("De 2 à 24 caractères");
-    expect(regles[2]).toContain("- et _ seulement entre deux lettres ou chiffres");
+    // Trois lignes (8 décembre), dans cet ordre ; la place de - et _ n'est plus listée.
+    expect(regles[0]).toContain("Lettres majuscules et minuscules, chiffres");
+    expect(regles[1]).toContain("Caractères spéciaux : - et _");
+    expect(regles[2]).toContain("De 2 à 24 caractères");
+    expect(document.body.textContent).not.toContain("entre deux lettres ou chiffres");
     expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. Vu par les membres de vos salons. Corrections libres jusqu'à la fin du lendemain de l'inscription (minuit UTC), puis 3 changements sur 12 mois au plus.");
     // Règle du pseudo (réponses finales du 6 décembre, n° 4) : jamais « 24 h ».
     expect(regles[3]).not.toMatch(/24\s*h/u);
@@ -79,11 +81,14 @@ describe("PseudoField", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     type(input, "Lé");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ko", "ok", "ok"]);
+    // Séparateur mal placé : les trois lignes tenues, mais la ligne rouge sous le champ le dit.
     type(input, "Le-");
-    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ko"]);
-    // COMPTE-12 : un caractère hors liste fait passer la règle 1 au rouge, pas celle des séparateurs.
+    expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
+    expect(ligne()).toBe("- et _ doivent être entre deux lettres ou chiffres");
+    expect(carre()).toBe("ko");
+    // Un caractère spécial autre que - et _ fait passer la ligne 2 au rouge, pas la ligne 1.
     type(input, "Le!a");
-    expect([regle("lettres"), regle("speciaux")]).toEqual(["ko", "ok"]);
+    expect([regle("lettres"), regle("speciaux")]).toEqual(["ok", "ko"]);
     await settle(1000);
     expect(v).not.toHaveBeenCalled();
   });
@@ -142,8 +147,8 @@ describe("PseudoField", () => {
       ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés"],
       ["L", "2\u202fcaractères au moins", "Trop court"],
       ["A".repeat(25), "24\u202fcaractères au plus", "Trop long"],
-      ["-Lea", "Pas de - ou _ au début, à la fin ou deux à la suite", "Séparateur mal placé"],
-      ["Le__a", "Pas de - ou _ au début, à la fin ou deux à la suite", "Séparateur mal placé"],
+      ["-Lea", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé"],
+      ["Le__a", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé"],
     ];
     for (const [saisie, msg, court] of cas) {
       type(input, saisie);

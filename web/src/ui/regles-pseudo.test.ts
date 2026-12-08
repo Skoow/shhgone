@@ -21,29 +21,30 @@ describe("règles du pseudo", () => {
       const r = reglesPseudo(v);
       if (c.error === "pseudo_longueur") expect(r.longueur, c.label).toBe(false);
       else if (c.error === "pseudo_caracteres") expect(r.caracteres, c.label).toBe(false);
-      else if (c.error === undefined) expect(r, c.label).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: true });
-      // Caractères : les deux lignes de la liste à la fois.
-      expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux);
+      else if (c.error === undefined) expect(r, c.label).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: true });
+      // Caractères : les deux lignes de la liste et la place des séparateurs à la fois.
+      expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.separateur);
     }
   });
 
   it("saisie en cours : vide, trop court, accent, trop long, valide", () => {
-    expect(reglesPseudo("")).toEqual({ lettres: false, speciaux: false, caracteres: false, longueur: false });
-    expect(reglesPseudo("a")).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: false });
-    expect(reglesPseudo("Léa")).toEqual({ lettres: false, speciaux: true, caracteres: false, longueur: true });
-    expect(reglesPseudo("a".repeat(25))).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: false });
-    expect(reglesPseudo("  Lea42 ")).toEqual({ lettres: true, speciaux: true, caracteres: true, longueur: true });
-    // COMPTE-12 (6 décembre) : un caractère hors de A-Z a-z 0-9 - _ fait passer la règle 1 au
-    // rouge ; la règle des séparateurs ne parle que de - et _ (au bord ou doublés).
-    expect(reglesPseudo("Le_a-1")).toMatchObject({ lettres: true, speciaux: true });
-    expect(reglesPseudo("Le a")).toMatchObject({ lettres: false, speciaux: true });
-    expect(reglesPseudo("Lea!")).toMatchObject({ lettres: false, speciaux: true });
-    expect(reglesPseudo("abc.def")).toMatchObject({ lettres: false, speciaux: true });
-    expect(reglesPseudo("<script>")).toMatchObject({ lettres: false, speciaux: true });
-    expect(reglesPseudo("ab😀")).toMatchObject({ lettres: false, speciaux: true });
-    expect(reglesPseudo("_Lea")).toMatchObject({ lettres: true, speciaux: false });
-    expect(reglesPseudo("Le--a")).toMatchObject({ lettres: true, speciaux: false });
-    expect(reglesPseudo("Léa_")).toMatchObject({ lettres: false, speciaux: false });
+    expect(reglesPseudo("")).toEqual({ lettres: false, speciaux: false, separateur: false, caracteres: false, longueur: false });
+    expect(reglesPseudo("a")).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: false });
+    expect(reglesPseudo("Léa")).toEqual({ lettres: false, speciaux: true, separateur: true, caracteres: false, longueur: true });
+    expect(reglesPseudo("a".repeat(25))).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: false });
+    expect(reglesPseudo("  Lea42 ")).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: true });
+    // 8 décembre : une lettre ou un chiffre hors de A-Z a-z 0-9 fait passer la ligne 1 au rouge ;
+    // tout autre caractère que - et _ (espace, ponctuation, émoji), la ligne 2 ; la place des
+    // séparateurs (au bord ou doublés) n'est plus une ligne.
+    expect(reglesPseudo("Le_a-1")).toMatchObject({ lettres: true, speciaux: true, separateur: true });
+    expect(reglesPseudo("Le a")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("Lea!")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("abc.def")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("<script>")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("ab😀")).toMatchObject({ lettres: true, speciaux: false });
+    expect(reglesPseudo("_Lea")).toMatchObject({ lettres: true, speciaux: true, separateur: false, caracteres: false });
+    expect(reglesPseudo("Le--a")).toMatchObject({ lettres: true, speciaux: true, separateur: false });
+    expect(reglesPseudo("Léa_")).toMatchObject({ lettres: false, speciaux: true, separateur: false });
     expect(reglesPseudo("Lea٣")).toMatchObject({ lettres: false });
   });
 

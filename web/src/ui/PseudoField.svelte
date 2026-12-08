@@ -15,9 +15,9 @@
   // pris », ou le motif précis du refus (« Caractères non autorisés », « Trop court »…).
   // Sous le champ (2 décembre), une ligne rouge avec une petite croix dit précisément le problème
   // (« Ce pseudo n'est pas disponible », « Caractères non autorisés : seulement A-Z, 0-9, - et _ »,
-  // « 2 caractères au moins », « Pas de - ou _ au début, à la fin ou deux à la suite »), y
+  // « 2 caractères au moins », « - et _ doivent être entre deux lettres ou chiffres »), y
   // compris pour la forme : la liste des règles dit ce qui est permis, la ligne dit ce qui ne va
-  // pas dans CE pseudo (le séparateur mal placé n'apparaît pas dans la liste). Rien tant que le
+  // pas dans CE pseudo (le séparateur mal placé n'apparaît pas dans la liste, 8 décembre). Rien tant que le
   // champ est vide (décision du 1er décembre), rien quand tout va bien (la coche suffit). Région
   // polie (aria-live), reliée au champ par aria-describedby ; une autre région polie dit
   // seulement « Disponible ».
@@ -179,11 +179,12 @@
   <!-- Région polie, sobre : elle ne dit que « Disponible » (ou « vérifié plus tard »). -->
   <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : statut === "plus_tard" ? t("account.pseudo.later") : ""}</p>
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
-    <!-- Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, puis majuscules et
-         minuscules (toujours acceptées) avec les caractères spéciaux permis. -->
+    <!-- Trois lignes (demande du propriétaire, 8 décembre) : lettres et chiffres, caractères
+         spéciaux permis, longueur. La place de - et _ (entre deux lettres ou chiffres) reste
+         vérifiée, mais n'est dite que sous le champ, en rouge, quand elle n'est pas tenue. -->
     {@render regle(marque(regles.lettres), t("account.pseudo.rule.letters"), "lettres")}
-    {@render regle(marque(regles.longueur), t("account.pseudo.rule.length", { min: PSEUDO_MIN, max: PSEUDO_MAX }), "longueur")}
     {@render regle(marque(regles.speciaux), t("account.pseudo.rule.special"), "speciaux")}
+    {@render regle(marque(regles.longueur), t("account.pseudo.rule.length", { min: PSEUDO_MIN, max: PSEUDO_MAX }), "longueur")}
     <!-- Plus de ligne « Disponible » (retour du propriétaire, 1er décembre) : la coche du carré, dans
          le champ, le dit déjà ; un pseudo pris est dit en phrase sous le champ, et la région polie
          ci-dessus le dit aux lecteurs d'écran. -->
