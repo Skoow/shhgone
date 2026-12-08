@@ -106,6 +106,22 @@ refuse_env courriel "SHH_COURRIEL_ENVOI='touch VALEUR-SECRETE'" "SHH_COURRIEL_EN
 refuse_env osv "SHH_OSV_COMMANDE=/tmp/VALEUR-SECRETE" "SHH_OSV_COMMANDE refusée"
 refuse_env ca "SHH_CHECK_CA=/tmp/VALEUR-SECRETE.pem" "SHH_CHECK_CA refusée"
 refuse_env alerte "SHH_ALERTE_DOCKER='touch VALEUR-SECRETE'" "SHH_ALERTE_DOCKER refusée"
+refuse_env audit_regles "SHH_ALERTE_AUDIT_REGLES=/tmp/VALEUR-SECRETE" "SHH_ALERTE_AUDIT_REGLES refusée"
+# Liste blanche (8 décembre) : toute autre SHH_ALERTE_*, SHH_INTEGRITE_*, SHH_ENTRETIEN_DIR,
+# SHH_ENV_FILE refusée (commande lancée en root, ou état et intégrité réduits au silence).
+refuse_env alerte_github "SHH_ALERTE_GITHUB='touch VALEUR-SECRETE'" "SHH_ALERTE_GITHUB refusée"
+refuse_env alerte_dig "SHH_ALERTE_DIG='touch VALEUR-SECRETE'" "SHH_ALERTE_DIG refusée"
+refuse_env alerte_integrite "SHH_ALERTE_INTEGRITE=/tmp/VALEUR-SECRETE" "SHH_ALERTE_INTEGRITE refusée"
+refuse_env alerte_etat "SHH_ALERTE_ETAT=/tmp/VALEUR-SECRETE" "SHH_ALERTE_ETAT refusée"
+refuse_env alerte_monte "SHH_ALERTE_MONTE='echo VALEUR-SECRETE'" "SHH_ALERTE_MONTE refusée"
+refuse_env integrite "SHH_INTEGRITE_ETAT=/tmp/VALEUR-SECRETE" "SHH_INTEGRITE_ETAT refusée"
+refuse_env entretien "SHH_ENTRETIEN_DIR=/tmp/VALEUR-SECRETE" "SHH_ENTRETIEN_DIR refusée"
+refuse_env env_file "SHH_ENV_FILE=/tmp/VALEUR-SECRETE" "SHH_ENV_FILE refusée"
+printf 'SHH_ALERTE_A=a@exemple.test\nSHH_ALERTE_FROM=a@exemple.test\nSHH_ALERTE_SMTP_HOST=smtp.exemple.test\nSHH_ALERTE_SMTP_USER=u@exemple.test\nSHH_ALERTE_DKIM_SELECTEURS=s1\nSHH_ALERTE_GITHUB_DEPOT=Skoow/shhgone\nSHH_ALERTE_PHRASE=phrase-essai\n' >"$work/env-reglages"
+chmod 0600 "$work/env-reglages"
+if ! (lire_env "$work/env-reglages" 0 && [ "$SHH_ALERTE_PHRASE" = phrase-essai ] && [ "$SHH_ALERTE_GITHUB_DEPOT" = Skoow/shhgone ]) 2>/dev/null; then
+	ko "lire_env : réglage d'alerte documenté refusé"
+fi
 printf 'SHH_DOMAIN=ok\n' >"$work/env-droits"
 chmod 0664 "$work/env-droits"
 (lire_env "$work/env-droits" 1) 2>/dev/null && ko "lire_env : fichier modifiable par le groupe accepté"

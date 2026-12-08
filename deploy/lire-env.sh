@@ -12,15 +12,20 @@
 # (substitution de compose.yaml) : rien de ce qu'il accepte ne change de sens. Seules les
 # variables SHH_… sont lues : ni PATH, ni LD_PRELOAD, ni COMPOSE_FILE, ni une variable interne
 # des scripts (en minuscules).
-# Variables des essais refusées (audit du 5 décembre) : elles remplacent une commande réelle par
-# une commande exécutée en root (courriel.sh, alerte.sh, dependances.sh) ou changent les
-# autorités du contrôle TLS (commun.sh) ; SHH_URGENCE_* (urgence.sh, toutes) ; SHH_PIEGES_*
-# (pieges.sh : inotifywait, liste et racine des pièges ; la liste n'est jamais dans .env). Seuls les scripts
-# d'essai les posent, jamais .env.
+# Variables des essais refusées (audit du 5 décembre ; liste blanche depuis le 8 décembre) : elles
+# remplacent une commande réelle par une commande exécutée en root, changent un fichier ou un
+# dossier lu (état, intégrité, pièges, traces) ou les autorités du contrôle TLS ; un intrus root
+# ferait taire une surveillance d'une ligne dans .env. Refusées :
+#   - toute SHH_ALERTE_* SAUF les réglages documentés (deploy/env.example, README) : SHH_ALERTE_A,
+#     _FROM, _SMTP_HOST, _SMTP_USER, _DKIM_SELECTEURS, _GITHUB_DEPOT, _PHRASE ;
+#   - toute SHH_INTEGRITE_*, SHH_URGENCE_*, SHH_PIEGES_* ; SHH_ENTRETIEN_DIR, SHH_ENV_FILE ;
+#   - SHH_COURRIEL_ENVOI, SHH_OSV_COMMANDE, SHH_CHECK_CA.
+# Seuls les scripts d'essai les posent (dans l'environnement), jamais .env.
 #
 #   lire_env <fichier> <exporter 0|1>
 
-SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|URGENCE_[A-Z0-9_]+|PIEGES_[A-Z0-9_]+|ALERTE_(APT|AUDIT|BOOT_ID|CERT_WWW|CT|CT_WWW|DEMARRAGE|DF|DNS|DOCKER|IPS|LOADAVG|MEMINFO|NPROC|NTP|PIEGES|RDAP|SANTE|SMART|SMART_DISQUES|TEMPS|UNITES))$'
+SHH_ENV_REGLAGES_ALERTE='^SHH_ALERTE_(A|FROM|SMTP_HOST|SMTP_USER|DKIM_SELECTEURS|GITHUB_DEPOT|PHRASE)$'
+SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|ENTRETIEN_DIR|ENV_FILE|ALERTE_[A-Z0-9_]+|INTEGRITE_[A-Z0-9_]+|URGENCE_[A-Z0-9_]+|PIEGES_[A-Z0-9_]+)$'
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val
@@ -50,7 +55,7 @@ lire_env() {
 			return 1
 		fi
 		nom=${BASH_REMATCH[2]} val=${BASH_REMATCH[3]}
-		if [[ $nom =~ $SHH_ENV_ESSAIS ]]; then
+		if [[ $nom =~ $SHH_ENV_ESSAIS ]] && ! [[ $nom =~ $SHH_ENV_REGLAGES_ALERTE ]]; then
 			echo "$f, ligne $n : $nom refusée (variable des essais seulement, jamais dans .env)" >&2
 			return 1
 		fi
