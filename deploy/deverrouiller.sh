@@ -3,9 +3,17 @@
 # options, remet la version en service, puis affiche l'état (README §5 ; décision du propriétaire
 # du 6 décembre, campagne d'essais, n° 36 ; ADMIN-16).
 #
-#   sudo deploy/deverrouiller.sh
+#   sudo deploy/deverrouiller.sh [--force]
 #
-# À lancer dans VOTRE propre fenêtre SSH, jamais dans une session partagée ni par un outil :
+# Verrou de compromission (conception 2026-12-08, A3), avant d'ouvrir le volume : compromission
+# présumée notée (urgence.sh integrite) ou piège ouvert (drapeaux piege, piege-ouvertures) :
+# refus, code 2, suite « urgence.sh integrite » ; --force passe outre, avec un avertissement
+# (seulement sur une machine neuve, réinstallée). Alerte « enregistrement des commandes arrêté »
+# en cours (auditd toujours arrêté) : avertissement (Ctrl-C pour ne pas ouvrir ; aucune autre
+# saisie que la phrase : test-outils.sh l'exige). Le site reste coupé pour tous ces signaux
+# (urgence.sh remettre, qui a son propre verrou et sa question « oui »).
+#
+# À lancer dans TA propre fenêtre SSH, jamais dans une session partagée ni par un outil :
 # la phrase de passe du volume est demandée par cryptsetup lui-même, au clavier, en saisie
 # masquée. Ce script ne la lit pas, ne l'affiche pas, ne l'écrit nulle part et ne la passe à
 # aucune commande. Sans terminal (tuyau, tâche planifiée), il refuse.
@@ -24,9 +32,14 @@ die() {
 	printf 'erreur: %s\n' "$*" >&2
 	exit 1
 }
-[ $# -eq 0 ] || die "usage: sudo deploy/deverrouiller.sh"
+force=0
+case "$*" in
+"") ;;
+--force) force=1 ;;
+*) die "usage: sudo deploy/deverrouiller.sh [--force]" ;;
+esac
 [ "$(id -u)" = 0 ] || die "à lancer en root : sudo deploy/deverrouiller.sh"
-{ [ -t 0 ] && [ -t 1 ]; } || die "à lancer dans votre propre fenêtre SSH (terminal exigé : la phrase de passe se tape au clavier)"
+{ [ -t 0 ] && [ -t 1 ]; } || die "à lancer dans ta propre fenêtre SSH (terminal exigé : la phrase de passe se tape au clavier)"
 
 # shellcheck source=deploy/lire-env.sh
 . deploy/lire-env.sh
@@ -34,6 +47,43 @@ lire_env deploy/.env 0 || die "deploy/.env refusé (voir ci-dessus)"
 racine=${SHH_DATA_ROOT:-/srv/shhdrop}
 nom=shhdrop
 
+# auditd_tourne : 0 si auditd tourne (pid non nul) : une alerte audit-muet qui attendait ce
+# redémarrage est alors périmée (alerte.sh la réévalue à son passage).
+auditd_tourne() { auditctl -s 2>/dev/null | awk '$1 == "pid" && $2 ~ /^[1-9][0-9]*$/ {ok = 1} END {exit !ok}'; }
+# verrou_signaux : une ligne « dur <raison> » (compromission notée, piège ouvert) ou « doux
+# <raison> » (audit-muet avec auditd arrêté) par signal en cours (A3).
+verrou_signaux() {
+	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+	if [ -f "$etat_alerte/compromission" ] || [ -f "$racine/urgence/compromission" ]; then
+		echo "dur compromission présumée notée (urgence.sh integrite)"
+	fi
+	if [ -f "$etat_alerte/piege" ] || [ -f "$etat_alerte/piege-ouvertures" ]; then echo "dur piège ouvert (alerte des pièges)"; fi
+	if [ -f "$etat_alerte/audit-muet" ] && ! auditd_tourne; then echo "doux alerte « enregistrement des commandes arrêté » en cours"; fi
+	return 0
+}
+
+# 0. Verrou de compromission, avant d'ouvrir quoi que ce soit. (Aucune saisie ici : la seule
+#    saisie de ce script est la phrase, tapée dans cryptsetup ; taper la phrase vaut « oui » pour
+#    une alerte en cours, le site restant coupé.)
+signaux=$(verrou_signaux)
+durs=$(printf '%s\n' "$signaux" | sed -n 's/^dur //p')
+doux=$(printf '%s\n' "$signaux" | sed -n 's/^doux //p')
+if [ -n "$durs" ]; then
+	if [ "$force" = 1 ]; then
+		printf '!! ATTENTION : %s\n' "$durs"
+		echo "!! --force : déverrouillage quand même. Seulement sur une machine neuve, réinstallée (README §6), jamais sur la machine compromise."
+	else
+		printf 'Refusé : %s\n' "$durs"
+		echo "La machine est à traiter comme compromise : le volume n'est pas ouvert."
+		echo "Suite : sudo $PWD/deploy/urgence.sh integrite (puis README §6)."
+		exit 2
+	fi
+fi
+if [ -n "$doux" ]; then
+	printf '!! ATTENTION : %s\n' "$doux"
+	echo "!! Si ce n'est pas toi, ne tape pas la phrase (Ctrl-C) : sudo $PWD/deploy/urgence.sh integrite"
+	echo "!! Le volume s'ouvrira, le site restera coupé (urgence.sh remettre, quand tu le décides)."
+fi
 uuid=${SHH_VOLUME_UUID:-}
 if [ -z "$uuid" ]; then
 	mapfile -t luks < <(blkid -t TYPE=crypto_LUKS -o value -s UUID 2>/dev/null || true)
@@ -50,7 +100,7 @@ dev=/dev/disk/by-uuid/$uuid
 if [ -b "/dev/mapper/$nom" ]; then
 	echo "1. Volume déjà ouvert."
 else
-	echo "1. Ouverture du volume : tapez la phrase de passe (rien ne s'affiche), puis Entrée."
+	echo "1. Ouverture du volume : tape la phrase de passe (rien ne s'affiche), puis Entrée."
 	cryptsetup open "$dev" "$nom" || die "volume non ouvert (phrase refusée ?) ; relancer sudo deploy/deverrouiller.sh"
 fi
 
@@ -104,19 +154,25 @@ verrouiller_audit() {
 }
 verrouiller_audit
 
-# site_garde_coupe : 0 si le site doit rester coupé : coupé volontairement (urgence.sh couper) ou
-# compromission présumée notée (urgence.sh integrite). Le remettre : urgence.sh remettre.
+# site_garde_coupe : 0 si le site doit rester coupé : coupé volontairement (urgence.sh couper),
+# compromission présumée notée (urgence.sh integrite), piège ouvert, alerte audit-muet en
+# cours, auditd arrêté (même après un « oui » ou --force : le volume s'ouvre pour l'enquête, le
+# site ne repart que par urgence.sh remettre, qui a son propre verrou).
 site_garde_coupe() {
-	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
-	[ -f "$etat_alerte/couper-volontaire" ] || [ -f "$etat_alerte/compromission" ] ||
-		[ -f "$racine/urgence/compromission" ]
+	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte} f
+	for f in couper-volontaire compromission piege piege-ouvertures; do
+		[ ! -f "$etat_alerte/$f" ] || return 0
+	done
+	# audit-muet : périmé si auditd tourne de nouveau (ce redémarrage l'a relancé).
+	if [ -f "$etat_alerte/audit-muet" ] && ! auditd_tourne; then return 0; fi
+	[ -f "$racine/urgence/compromission" ]
 }
 
 # 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh), sauf site
-#    coupé exprès ou compromission présumée notée.
+#    coupé exprès, compromission présumée notée ou alerte en cours.
 if site_garde_coupe; then
-	echo "3. Site NON remis en service : il a été coupé volontairement, ou une compromission présumée est notée (urgence.sh)."
-	echo "   Pour le remettre, quand vous le décidez : sudo $PWD/deploy/urgence.sh remettre"
+	echo "3. Site NON remis en service : il a été coupé volontairement, ou une compromission présumée ou une alerte est notée (urgence.sh)."
+	echo "   Pour le remettre, quand tu le décides : sudo $PWD/deploy/urgence.sh remettre"
 	exit 0
 fi
 [ -f deploy/.release ] || die "deploy/.release absent : aucune version installée (README §2)"
