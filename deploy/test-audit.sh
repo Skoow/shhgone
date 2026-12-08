@@ -96,11 +96,22 @@ case "\$nom \$*" in
 	if [ -x "\$s/usr/sbin/policy-rc.d" ]; then echo bloque >"\$w/policy-pendant"; else echo libre >"\$w/policy-pendant"; fi
 	: >"\$w/auditd-installe" ;;
 "auditctl -s") [ "\$(mode s_echec non)" = non ] || exit 1; printf 'enabled %s\nfailure 1\npid %s\n' "\$(mode enabled 0)" "\$(mode pid 0)" ;;
-"auditctl -l") cat "\$w/chargees" 2>/dev/null || echo "No rules" ;;
+"auditctl -l")
+	cat "\$w/chargees" 2>/dev/null || echo "No rules"
+	# gros : longue liste (grep -q s'arrête avant la fin : SIGPIPE pour auditctl).
+	if [ "\$(mode gros non)" = oui ]; then seq 1 200000 | sed 's/^/-w \/x\//'; exit \$?; fi ;;
 "auditctl -R "*)
 	[ "\$(mode enabled 0)" != 2 ] || exit 1
-	# r_partiel : la surveillance du volume refusée, le verrou posé quand même (-c).
+	# r_partiel : la surveillance du volume refusée, le verrou posé quand même (-c) ; r_doublon :
+	# une règle déjà là (code 1), tout de même chargée.
 	if [ "\$(mode r_partiel non)" = oui ]; then echo 2 >"\$w/enabled"; exit 1; fi
+	if [ "\$(mode r_doublon non)" = oui ]; then
+		f=\$2
+		[ -f "\$f" ] || f=\$s\$2
+		grep -vE '^-(e|c)( |\$)' "\$f" >>"\$w/chargees"
+		echo 2 >"\$w/enabled"
+		exit 1
+	fi
 	f=\$2
 	[ -f "\$f" ] || f=\$s\$2
 	grep -vE '^-(e|c)( |\$)' "\$f" >>"\$w/chargees"
@@ -283,7 +294,17 @@ if [ -z "$vf" ]; then ko "deverrouiller : verrouiller_audit absente"; else
 	grep -qF "SANS la surveillance des secrets du volume" "$work/dv-partiel.out" || ko "deverrouiller_sans_volume : non dit ($(cat "$work/dv-partiel.out"))"
 	[ "$(cat "$work/sans-volume" 2>/dev/null)" = boot-1 ] || ko "deverrouiller_sans_volume : marque absente"
 	grep -qx SUITE "$work/dv-partiel.out" || ko "deverrouiller_sans_volume : deverrouiller.sh arrêté"
-	rm -f "$work/r_partiel"
+	rm -f "$work/r_partiel" "$work/sans-volume"
+	# deverrouiller_sigpipe : même cas que installer_sigpipe.
+	: >"$work/chargees"
+	echo 1 >"$work/enabled"
+	echo oui >"$work/r_doublon"
+	echo oui >"$work/gros"
+	set +e
+	( set -euo pipefail; verrouiller_audit; echo SUITE ) >"$work/dv-sigpipe.out" 2>&1
+	set -e
+	grep -qF "SANS la surveillance" "$work/dv-sigpipe.out" && ko "deverrouiller_sigpipe : surveillance du volume dite absente à tort"
+	rm -f "$work/r_doublon" "$work/gros"
 	unset -f auditctl verrouiller_audit
 fi
 n_m=$(grep -n 'mount -o noatime' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
@@ -302,6 +323,17 @@ surv sans_volume
 grep -qF "SANS la surveillance des secrets du volume" "$work/sans_volume.err" || ko "installer_sans_volume : non signalé ($(cat "$work/sans_volume.out" "$work/sans_volume.err"))"
 [ "$(cat "$s/var/lib/shhdrop-audit/sans-volume" 2>/dev/null)" = boot-1 ] || ko "installer_sans_volume : marque absente"
 rm -f "$work/r_partiel"
+# installer_sigpipe : auditctl -R en échec (règle déjà là) mais surveillance du volume bien
+# chargée, en tête d'une longue liste : pas « SANS » (grep -q et pipefail : SIGPIPE).
+echo 1 >"$work/enabled"
+: >"$work/chargees"
+rm -f "$s/var/lib/shhdrop-audit/sans-volume"
+echo oui >"$work/r_doublon"
+echo oui >"$work/gros"
+surv sigpipe
+grep -qF "SANS la surveillance" "$work/sigpipe.err" && ko "installer_sigpipe : surveillance du volume dite absente à tort"
+[ ! -e "$s/var/lib/shhdrop-audit/sans-volume" ] || ko "installer_sigpipe : marque posée à tort"
+rm -f "$work/r_doublon" "$work/gros"
 
 # auditd arrêté (pid 0) : relancé.
 echo 0 >"$work/pid"

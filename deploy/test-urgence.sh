@@ -574,6 +574,11 @@ printf 'bruit\n' >"$sys/var/log/bruit.log" && touch -d "@$t5" "$sys/var/log/brui
 mkdir -p "$sys/usr/sbin"
 printf 'x\n' >"$sys/usr/sbin/sshd-change" && touch -d "@$t4" "$sys/usr/sbin/sshd-change"
 printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 06:12:30" "$sys/usr/sbin/outil-maj"
+# Journaux de dpkg tournés (dpkg.log.1, dpkg.log.2.gz) : lus aussi ; un programme modifié pendant
+# une mise à jour qui n'est que dans un journal tourné reste hors chronologie.
+printf '%s upgrade rot1:amd64 1.0 1.1\n' "$(date -d "@$t4" '+%Y-%m-%d %H:%M:%S')" >"$sys/var/log/dpkg.log.1"
+printf '%s upgrade rot2:amd64 2.0 2.1\n' "$(date -d "@$t5" '+%Y-%m-%d %H:%M:%S')" | gzip -c >"$sys/var/log/dpkg.log.2.gz"
+printf 'x\n' >"$sys/usr/sbin/outil-rot2" && touch -d "@$((t5 + 30))" "$sys/usr/sbin/outil-rot2"
 printf '#!/bin/sh\necho kit\n' >"$sys/tmp/kit" && chmod 0755 "$sys/tmp/kit"
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIintrus intrus\n' >"$sys/home/debian/.ssh/authorized_keys"
 printf '[Service]\nExecStart=/tmp/kit\n' >"$sys/etc/systemd/system/porte.service"
@@ -648,6 +653,11 @@ grep -qF /usr/sbin/sshd-change "$work/chrono" || ko "enquete_binaire : programme
 # (outil-maj : sa date de changement, ctime, est celle de la création de l'essai, hors mise à
 # jour : seule sa date de modification, pendant la mise à jour, doit rester hors chronologie.)
 ! grep -qE 'modifié : /usr/sbin/outil-maj' "$work/chrono" || ko "enquete_binaire : programme modifié pendant une mise à jour dans la chronologie"
+# enquete_dpkg_tourne : paquets des journaux tournés dans la chronologie ; fenêtre de mise à jour
+# lue aussi dans dpkg.log.2.gz.
+grep -qF 'dpkg upgrade rot1:amd64' "$work/chrono" || ko "enquete_dpkg_tourne : dpkg.log.1 non lu"
+grep -qF 'dpkg upgrade rot2:amd64' "$work/chrono" || ko "enquete_dpkg_tourne : dpkg.log.2.gz non lu"
+! grep -qE 'modifié : /usr/sbin/outil-rot2' "$work/chrono" || ko "enquete_dpkg_tourne : mise à jour d'un journal tourné ignorée"
 for m in /etc/b.conf /var/backups/c.dat /var/log/bruit.log; do
 	! grep -qF -- "$m" "$work/chrono" || ko "enquete_chrono_bruit : $m dans la chronologie"
 done

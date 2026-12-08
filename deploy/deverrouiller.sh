@@ -91,7 +91,7 @@ verrouiller_audit() {
 		l=$(auditctl -l 2>/dev/null) || l=""
 		mapfile -t ws < <(awk '$1 == "-w" {print $2}' "$audit_volume" 2>/dev/null || true)
 		for w in "${ws[@]}"; do
-			printf '%s\n' "$l" | grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" || manque=1
+			grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" < <(printf '%s\n' "$l") || manque=1
 		done
 	fi
 	if [ "$manque" = 1 ]; then

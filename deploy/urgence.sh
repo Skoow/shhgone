@@ -1298,7 +1298,7 @@ evenements() {
 	# Programmes et bibliothèques du système changés hors d'une mise à jour (à plus de 10 min de
 	# toute ligne de dpkg.log) : signe fort, gardés aussi.
 	printf '%s\n' "${pieges_chemins[@]}" >"$ew/pieges"
-	{ awk '$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ {print $1 " " $2}' "$sys/var/log/dpkg.log" 2>/dev/null | date -f - +%s 2>/dev/null || true; } >"$ew/maj"
+	{ tournes "$sys/var/log/dpkg.log" | awk '$1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ {print $1 " " $2}' | date -f - +%s 2>/dev/null || true; } >"$ew/maj"
 	awk -F'\t' -v pf="$ew/pieges" -v mf="$ew/maj" -v dep="$depot/" -v rap="$rapports/" '
 		BEGIN {
 			while ((getline l < pf) > 0) if (l != "") pg[l] = 1
@@ -1336,15 +1336,13 @@ evenements() {
 	else
 		mise_en_ligne=""
 	fi
-	# 5. Paquets (dpkg.log, apt/history.log : heure locale).
+	# 5. Paquets (dpkg.log, apt/history.log et leurs journaux tournés : heure locale).
 	{
-		awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d %H:%M:%S')" '
-			$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ && ($1 " " $2) >= lim && $3 ~ /^(install|upgrade|remove|purge)$/ {print $1 " " $2 "\tpaquet\tdpkg " $3 " " $4 " " $5 " " $6}' \
-			"$sys/var/log/dpkg.log" 2>/dev/null || true
-		awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d  %H:%M:%S')" '
+		tournes "$sys/var/log/dpkg.log" | awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d %H:%M:%S')" '
+			$1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && ($1 " " $2) >= lim && $3 ~ /^(install|upgrade|remove|purge)$/ {print $1 " " $2 "\tpaquet\tdpkg " $3 " " $4 " " $5 " " $6}' || true
+		tournes "$sys/var/log/apt/history.log" | awk -v lim="$(date -d "@$fenetre_debut" '+%Y-%m-%d  %H:%M:%S')" '
 			/^Start-Date: / {d = $2 " " $3; ok = (($2 "  " $3) >= lim)}
-			ok && /^(Commandline|Requested-By): / {print d "\tpaquet\tapt " $0}' \
-			"$sys/var/log/apt/history.log" 2>/dev/null || true
+			ok && /^(Commandline|Requested-By): / {print d "\tpaquet\tapt " $0}' || true
 	} >"$ew/paquets"
 	if [ -s "$ew/paquets" ]; then
 		paste -d '\t' <(cut -f1 "$ew/paquets" | date -f - +%s 2>/dev/null) <(cut -f2- "$ew/paquets") | grep -E '^[0-9]+	' >>"$ew/chrono" || true
@@ -1354,6 +1352,16 @@ evenements() {
 		grep -vE '/shhcheck health|exec_die|health_status: healthy' |
 		awk '$1 ~ /^[0-9]+$/ {t = int($1 / 1000000000); $1 = ""; sub(/^ /, ""); print t "\tdocker\t" $0}' >>"$ew/chrono" || true
 	sort -t$'\t' -k1,1n -s "$ew/chrono" -o "$ew/chrono"
+}
+# tournes <journal> : le journal et ses copies tournées (.N.gz, .N), la plus ancienne d'abord.
+# (Expressions awk sans intervalle {n} : mawk de Debian 12 ne les connaît pas.)
+tournes() {
+	local f n
+	for n in $(seq 9 -1 1); do
+		f=$1.$n
+		if [ -f "$f.gz" ]; then zcat -- "$f.gz" 2>/dev/null || true; elif [ -f "$f" ]; then cat -- "$f" 2>/dev/null || true; fi
+	done
+	cat -- "$1" 2>/dev/null || true
 }
 journal_audit() { # journaux d'auditd en mémoire (le plus ancien d'abord)
 	local f

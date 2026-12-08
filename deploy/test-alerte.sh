@@ -531,6 +531,9 @@ grep -q "^ALERTE URGENT pieges-muets : Le service des pièges ne tourne plus" "$
 grep -qxF 'Subject: Shhgone URGENT : surveillance des pièges arrêtée' "$work/courriels" || ko "muet : objet absent"
 grep -qF 'id_ed25519_ancien' "$work/courriels" "$work/muet.out" && ko "muet : chemin d'un piège écrit"
 cp "$work/courriels" "$work/courriels-pieges"
+# deux_passages_pieges_muets : passage suivant (15 min), toujours arrêté : pas de nouvel e-mail.
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance muet
+grep -q 'ALERTE URGENT pieges-muets' "$work/muet.out2" && ko "deux_passages_pieges_muets : URGENT renvoyé 15 min après"
 export SHH_ALERTE_PIEGES='echo active'
 SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance muet
 grep -q 'pieges-muets' "$work/muet.out2" && ko "muet : alerte alors que le service tourne"
@@ -565,6 +568,10 @@ grep -qF 'piège n°3' "$work/courriels" || ko "piege : numéro absent de l'e-ma
 cat "$work/courriels" >>"$work/courriels-pieges"
 read -r envoi k quand <"$work/etat-piege/piege"
 [ "$envoi $k $quand" = "$((NOW + 60)) 3 $((NOW - 600))" ] || ko "piege : drapeau après envoi « $envoi $k $quand »"
+# deux_passages_piege : passage suivant (15 min) : pas de nouvel e-mail.
+: >"$work/courriels"
+SHH_ALERTE_MAINTENANT=$((NOW + 960)) relance piege
+grep -q '^ALERTE URGENT piege ' "$work/piege.out2" && ko "deux_passages_piege : URGENT renvoyé 15 min après"
 # Ouverture plus récente écrite par pieges.sh pendant l'envoi : jamais écrasée ; réécriture d'un
 # coup (aucun fichier .neuf laissé).
 printf '0 3 %s\n' $((NOW - 600)) >"$work/etat-piege/piege"
@@ -584,6 +591,9 @@ export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"'
 lance audit-muet
 grep -q "^ALERTE URGENT audit-muet : Les règles d'audit ne sont pas verrouillées" "$work/audit-muet.out" || ko "audit_muet : pas d'URGENT pour enabled 1 ($(grep ALERTE "$work/audit-muet.out"))"
 grep -qxF 'Subject: Shhgone URGENT : enregistrement des commandes arrêté' "$work/courriels" || ko "audit_muet : objet absent"
+# deux_passages_audit_muet : passage suivant, même état : un seul e-mail.
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance audit-muet
+grep -q 'ALERTE URGENT audit-muet' "$work/audit-muet.out2" && ko "deux_passages_audit_muet : URGENT renvoyé 15 min après"
 cp "$work/courriels" "$work/courriels-audit"
 export SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 0\n"'
 lance audit-arrete
@@ -610,6 +620,9 @@ sain
 echo boot-1 >"$work/sans-volume"
 SHH_ALERTE_AUDIT_SANS_VOLUME="$work/sans-volume" lance audit-sans-volume
 grep -q "ALERTE URGENT audit-muet : .*sans la surveillance des secrets du volume" "$work/audit-sans-volume.out" || ko "audit_sans_volume : pas d'URGENT ($(grep ALERTE "$work/audit-sans-volume.out"))"
+# deux_passages_sans_volume : passage suivant (15 min), même marque : un seul e-mail.
+SHH_ALERTE_AUDIT_SANS_VOLUME="$work/sans-volume" SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance audit-sans-volume
+grep -q 'ALERTE URGENT audit-muet' "$work/audit-sans-volume.out2" && ko "deux_passages_sans_volume : URGENT renvoyé 15 min après"
 sain
 echo boot-0 >"$work/sans-volume"
 SHH_ALERTE_AUDIT_SANS_VOLUME="$work/sans-volume" lance audit-sans-volume-ancien

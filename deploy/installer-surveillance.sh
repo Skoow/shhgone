@@ -386,13 +386,15 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 	# « auditctl -l » ; absente : dit, et marque de ce démarrage pour l'URGENT d'alerte.sh.
 	sans_volume=$r/var/lib/shhdrop-audit/sans-volume
 	verrouiller() {
-		local rc=0 w sans=0
+		local rc=0 w sans=0 l
 		"$auditctl_" -R "$volume_regles" >/dev/null 2>&1 || rc=$?
 		read -r a_enabled a_pid < <(audit_etat)
 		[ "$a_enabled" = 2 ] || return 1
 		if [ "$rc" != 0 ]; then
+			# Liste lue en entier d'abord (grep -q sur un tube, sous pipefail : SIGPIPE = « absente »).
+			l=$("$auditctl_" -l 2>/dev/null) || l=""
 			while read -r w; do
-				"$auditctl_" -l 2>/dev/null | grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" || sans=1
+				grep -qE -- "(-w |dir=|path=)${w%/}/?( |$)" <<<"$l" || sans=1
 			done < <(awk '$1 == "-w" {print $2}' "$r$volume_regles" 2>/dev/null)
 		fi
 		if [ "$sans" = 1 ]; then
