@@ -1,6 +1,6 @@
 # Alertes qui disent quoi faire : e-mails d'urgence, commande d'urgence, pièges
 
-Date : 8 décembre 2026. Validé dans son principe par le propriétaire le même jour (« oui fais ça c'est très bien »).
+Date : 8 décembre 2026. **Livré dans la version 1.0.4** (décision du propriétaire). Validé dans son principe par le propriétaire le même jour (« oui fais ça c'est très bien »).
 Touche : `deploy/courriel.sh`, `deploy/alerte.sh`, `deploy/integrite.sh`, `deploy/ssh-connexion.sh`, nouveaux `deploy/urgence.sh` et `deploy/pieges.sh`, `deploy/installer-surveillance.sh`, `deploy/README.md`.
 
 ## 1. Pourquoi
@@ -146,9 +146,10 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
   - de redémarrage de la machine ;
   - d'effacement de traces ;
   - d'`integrite.sh refaire` sans confirmation et sans afficher la liste acceptée ;
-  - d'adresse IP écrite sur disque : `ss`, `last` et les journaux de sshd ne sont pas lus ; les autres sorties (processus, crontabs, services) peuvent en contenir une (shell inversé) : elles sont **affichées telles quelles à l'écran** (jamais sur disque), et **masquées** (`[IP masquée]`, IPv4 et IPv6) dans le rapport (règle du projet, sans exception) ;
+  - d'adresse IP écrite sur disque **hors d'un incident** : les cas ordinaires (hors ligne, disque, sauvegarde…) ne lisent ni `ss`, ni `last`, ni les journaux de sshd, et masquent toute IP dans leur rapport ;
   - de secret affiché.
-- **Rapport** dans `/root/urgence/<date>-<cas>.txt` (0600) : ce qui a été vu et fait, sans IP ni secret. Il sert de trace pour le registre des violations.
+- **Rapport** dans `/root/urgence/<date>-<cas>.txt` (0600) : ce qui a été vu et fait, sans secret. Il sert de trace pour le registre des violations.
+- **Exception aux IP (D42-107)** : seulement les traces d'un incident, §8.
 - **Sortie** : code 0 si réglé, 1 si une action du propriétaire hors serveur reste à faire, 2 si compromission présumée.
 
 ### Cas
@@ -207,7 +208,10 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
      - Le script le dit en clair.
 3. **Mise à l'abri, cas (c)**, après « oui » :
    1. `couper` ;
-   2. rapport de traces dans `/root/urgence/` : processus, services, crontabs, clés autorisées, fichiers changés et leurs dates, utilisateurs ; **aucune IP** ;
+   2. **traces complètes, IP comprises** (décision du propriétaire, 8 décembre 2026, D42-107) dans `<SHH_DATA_ROOT>/urgence/<date>/` (volume chiffré, 0700 root) : processus et leurs lignes de commande, connexions réseau ouvertes (`ss -tupan`), services, crontabs, clés autorisées, fichiers changés et leurs dates, utilisateurs, `last`, journal de sshd en mémoire (journald), liste des modules du noyau ; une empreinte SHA-256 de chaque fichier de traces est affichée à l'écran pour que le propriétaire la note hors du serveur (preuve que les traces n'ont pas été changées) ;
+      - **seulement** dans ce cas (compromission présumée, (a) ou (c)), jamais par un minuteur ;
+      - les connexions ouvertes contiennent aussi les adresses des visiteurs présents à ce moment : données personnelles gardées pour la seule enquête ; le script dit au propriétaire de **copier les traces hors du serveur** (`ssh … sudo tar -C … -cf - . > traces.tar`), puis de les **effacer du serveur** (`urgence.sh traces effacer`), et de les détruire à la fin de l'enquête (au plus tard 6 mois, durée inscrite au registre des traitements) ;
+      - une ligne `TRACES` dans le bilan du lundi tant qu'elles restent sur le serveur ;
    3. rien n'est effacé, pas de redémarrage.
 4. **Analyse des accès à changer**, toujours affichée en cas (c) et dans le rapport. C'est un tableau :
 
@@ -256,6 +260,12 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
     - La section dit seulement « 1 à traiter, voir en haut ».
     - Le banc anti-doublon reste valable ; « Tout est OK » rejoint « ✓ tout bon » dans ses exceptions.
 
+## 10 bis. Promesse publique et registre (D42-107)
+
+- La page Confidentialité et la description du site disent « aucune adresse IP enregistrée ». Elles deviennent : « aucune adresse IP enregistrée, sauf, en cas d'attaque contre le serveur, les traces de l'incident, gardées pour l'enquête puis détruites (6 mois au plus) ».
+- Registre des traitements : nouvelle ligne « traces d'incident de sécurité » (base : intérêt légitime, sécurité ; durée : 6 mois au plus ; accès : propriétaire seul).
+- `docs/regles-projet.md` : la règle « Aucune adresse IP enregistrée sur disque » reçoit cette seule exception.
+
 ## 11. Ce qui ne change pas
 
 - Cadence des e-mails décidée le 8 décembre : URGENT au début, puis 1 par jour au plus ; « À prévoir » seulement dans le bilan.
@@ -284,7 +294,8 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
   - tri (a), (b), (c) de l'intégrité ; (a) propose la remise de la version signée après la mise à l'abri ;
   - copie du dépôt modifiée : avertissement et lecture seule ;
   - `remettre` refusé après une compromission présumée ;
-  - le rapport ne contient ni IP ni secret, test avec une IP et un secret piégés dans l'environnement simulé ;
+  - hors incident, le rapport ne contient ni IP ni secret ; en incident, les traces gardent les IP mais jamais un secret de `secret.sh` (test avec une IP et un secret piégés dans l'environnement simulé) ; traces seulement en (a) et (c) ;
+  - `traces effacer` efface et le bilan cesse d'afficher `TRACES` ;
   - jamais de `reboot`.
 - **`test-pieges.sh`** (nouveau) :
   - pose dans un dossier temporaire ;
