@@ -14,11 +14,12 @@
 # des scripts (en minuscules).
 # Variables des essais refusées (audit du 5 décembre) : elles remplacent une commande réelle par
 # une commande exécutée en root (courriel.sh, alerte.sh, dependances.sh) ou changent les
-# autorités du contrôle TLS (commun.sh). Seuls les scripts d'essai les posent, jamais .env.
+# autorités du contrôle TLS (commun.sh) ; SHH_URGENCE_* (urgence.sh, toutes). Seuls les scripts
+# d'essai les posent, jamais .env.
 #
 #   lire_env <fichier> <exporter 0|1>
 
-SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|ALERTE_(APT|BOOT_ID|CERT_WWW|CT|CT_WWW|DEMARRAGE|DF|DNS|DOCKER|IPS|LOADAVG|MEMINFO|NPROC|NTP|RDAP|SANTE|SMART|SMART_DISQUES|TEMPS|UNITES))$'
+SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|URGENCE_[A-Z0-9_]+|ALERTE_(APT|BOOT_ID|CERT_WWW|CT|CT_WWW|DEMARRAGE|DF|DNS|DOCKER|IPS|LOADAVG|MEMINFO|NPROC|NTP|RDAP|SANTE|SMART|SMART_DISQUES|TEMPS|UNITES))$'
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val

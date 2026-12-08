@@ -53,6 +53,7 @@ lint-deploy:
 	deploy/test-outils.sh
 	deploy/test-bases.sh
 	deploy/test-maintenance.sh
+	deploy/test-urgence.sh
 	cd deploy/shhcheck && go vet ./... && go test -race -count=1 ./...
 
 # Test du proxy (deploy/test-proxy.sh) : Caddy 2.10 ou plus dans le PATH (ou CADDY=…), site
