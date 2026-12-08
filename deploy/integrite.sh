@@ -5,15 +5,15 @@
 #
 #   deploy/integrite.sh verifier           contrôle de la nuit ; e-mail « URGENT intégrité » si
 #                                          quelque chose a changé (chemins seulement)
-#   deploy/integrite.sh refaire [raison]   nouvelle base après une mise à jour légitime ; e-mail
-#                                          « Intégrité : base refaite » avec la liste acceptée
+#   deploy/integrite.sh refaire [raison]   nouvelle base après une mise à jour légitime ; liste
+#                                          acceptée affichée (sans e-mail : bilan du lundi)
 #   deploy/integrite.sh empreinte          affiche l'empreinte de la base en service
 #
 # Ce qui est contrôlé :
 #   1. fichiers des paquets Debian : « dpkg --verify » (sommes des paquets officiels ; un fichier
 #      remplacé par une mise à jour redevient conforme). Les fichiers de configuration (« c »)
 #      sont laissés à AIDE. Un écart déjà présent à la base (rare : fichier qu'un paquet réécrit
-#      lui-même) est accepté, et dit dans l'e-mail de la base ;
+#      lui-même) est accepté, et dit à l'écran quand la base est refaite ;
 #   2. AIDE (paquet Debian), limité à ce que les paquets ne couvrent pas : une partie de /etc
 #      (SSH, sudo, systemd, Docker, APT, cron, comptes, PAM, chargeur, sysctl, /etc/shhdrop…),
 #      ~/.ssh et fichiers de démarrage du shell des comptes, crontabs, /usr/local, /opt (dont la
@@ -22,7 +22,7 @@
 #      dossiers et ses secrets (droits, taille et dates, jamais d'empreinte ni la valeur). Un
 #      fichier changé ou ajouté dont le contenu est exactement celui d'un paquet officiel (mise à
 #      jour automatique), ou retiré par dpkg, est accepté : la base est alors mise à jour seule
-#      (e-mail « base mise à jour »). Tout le reste est une différence ;
+#      (dite dans le bilan du lundi, sans e-mail). Tout le reste est une différence ;
 #   3. bases de données (pas leur contenu, qui change sans cesse) : propriétaire, droits,
 #      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) égale à celle
 #      du code installé, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
@@ -413,8 +413,11 @@ Changements acceptés par cette base depuis la précédente (chemins seulement) 
 	fi
 	texte+="
 Si vous n'avez lancé ni mise à jour ni commande ces dernières minutes : README, « Que faire si une alerte d'intégrité arrive »."
+	# Aucun e-mail (décision du propriétaire, 8 décembre 2026 : trop d'e-mails, un à chaque
+	# installation) : la liste s'affiche ici, dans la fenêtre de qui a lancé la commande, et le
+	# bilan du lundi liste chaque base refaite de la semaine (journal-base). Une base refaite par
+	# un intrus avec les droits root passe par une connexion SSH, qui envoie son propre e-mail.
 	printf '%s\n' "$texte"
-	courriel_envoyer Info integrite-base "$texte" "Shhgone Intégrité : base refaite ($apres)" || true
 }
 
 # --- verifier -----------------------------------------------------------------------------------
@@ -438,7 +441,7 @@ verifier() {
 				if officiel "$q" "$p"; then maj+=("$q : $(propre "$p")"); else pbs+=("$q : $(propre "$p")"); fi
 			done < <(entrees "$rapport")
 		fi
-		# Seulement des mises à jour officielles : la base les prend (e-mail « base mise à jour »).
+		# Seulement des mises à jour officielles : la base les prend (dit dans le bilan du lundi).
 		while IFS= read -r l; do
 			[ -n "$l" ] || continue
 			grep -qxF -- "$l" "$etat/dpkg-acceptes" 2>/dev/null && continue
@@ -453,8 +456,7 @@ verifier() {
 			local t="La base d'intégrité a pris ${#maj[@]} changement(s) venus des paquets officiels (mises à jour automatiques ; contenu identique à celui des paquets Debian) :"
 			for l in "${maj[@]}"; do t+=$'\n'"- $l"; done
 			t+=$'\n\n'"Base d'intégrité : $apres (précédente : $avant)"
-			printf '%s\n' "$t"
-			courriel_envoyer Info integrite-base "$t" "Shhgone Intégrité : base mise à jour ($apres)" || true
+			printf '%s\n' "$t" # sans e-mail : dite dans le bilan du lundi (journal-base)
 		fi
 		rm -f "$etat/systeme.db.neuf"
 	fi
@@ -486,7 +488,7 @@ En cause (chemins et contrôles seulement, jamais de contenu) :"
 	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (liste complète : sudo deploy/integrite.sh verifier)"; fi
 	texte+="
 
-Base d'intégrité : $(empreinte) (inchangée ; elle doit être celle du dernier e-mail « Intégrité : base » reçu)
+Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou de votre dernière installation)
 Volume chiffré : $volume
 Si c'est vous (modification voulue) : sudo deploy/integrite.sh refaire \"raison\""
 	printf '%s\n' "$texte"

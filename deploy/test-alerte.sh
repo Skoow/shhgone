@@ -102,6 +102,9 @@ sain() {
 	export SHH_ALERTE_RELEASE_COMMIT="$work/pas-de-commit" SHH_OSV_COMMANDE="$work/osv.sh"
 	export SHH_ALERTE_INTEGRITE="$work/integrite-etat"
 	printf "resultat=ok\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\nvolume=vérifié\npaquets=0\necarts=0\n" $((NOW - 8 * 3600)) >"$work/integrite-etat"
+	# Bases refaites (integrite.sh) : une cette semaine, une trop ancienne pour le bilan.
+	printf '%s 91ea-997f-b714-ea17 aaaa-bbbb-cccc-dddd deploy.sh ancien\n%s aaaa-bbbb-cccc-dddd 3f2a-91c0-77de-0b12 mises à jour du système\n' \
+		$((NOW - 9 * 86400)) $((NOW - 2 * 86400)) >"$work/journal-base"
 	export SHH_ALERTE_BOOT_ID='echo boot-1' SHH_ALERTE_DEMARRAGE='echo "2026-11-22 03:12:00"' SHH_ALERTE_MONTE='echo oui'
 	unset SHH_SERVEUR_ECHEANCE SHH_ALERTE_A
 }
@@ -126,6 +129,8 @@ lance sain
 attendu sain "Bilan bilan,Rappel restauration"
 grep -q "^✅ Nom de domaine : échéance le $(jour 300) (299 jours)" "$work/sain.out" || ko "sain : échéance RDAP non lue"
 grep -q "^✅ Certificat HTTPS (Let's Encrypt) : fin le $(jour 60) 12:00 UTC, renouvellement automatique OK" "$work/sain.out" || ko "sain : certificat"
+grep -q "^   Base refaite le .* : 3f2a-91c0-77de-0b12 (mises à jour du système)$" "$work/sain.out" || ko "sain : base refaite de la semaine absente du bilan"
+grep -q "deploy.sh ancien" "$work/sain.out" && ko "sain : base refaite il y a plus de 7 jours dans le bilan"
 grep -q "^⚠️ Hébergement : échéance non renseignée" "$work/sain.out" || ko "sain : location non renseignée"
 relance sain
 [ ! -s "$work/sain.out2" ] || ko "sain : deuxième passage bavard : $(cat "$work/sain.out2")"
@@ -211,7 +216,9 @@ export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_NTP='echo no' SHH_ALERTE_UNITES='ec
 mkdir -p "$work/etat-prevoir"
 echo "$((NOW - 2 * 86400)) 70" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
-attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir maj-service,À prévoir redemarrage,Rappel restauration,À prévoir unites"
+attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,Rappel restauration,À prévoir unites"
+# Commits de retard (3 ici) : aucun e-mail, aucune ligne du bilan (décision du 8 décembre).
+grep -q "de retard sur GitHub" "$work/prevoir.out" && ko "prevoir : commits de retard encore annoncés (e-mail ou bilan)"
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
 jq -e '.systeme | .maj == 2 and .maj_securite == 2 and .redemarrage and .retard == 3' "$work/entretien-prevoir/entretien.json" >/dev/null ||
 	ko "prevoir : entretien $(cat "$work/entretien-prevoir/entretien.json" 2>&1)"

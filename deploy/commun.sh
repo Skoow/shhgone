@@ -655,7 +655,7 @@ verrous() {
 # integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base
 # d'intégrité (integrite.sh refaire, README « Intégrité du serveur ») : après les verrous, la
 # copie du dépôt, les unités, la configuration de sshd et les secrets tirés ont pu changer
-# légitimement. L'e-mail « Intégrité : base refaite » liste ce que la base accepte. preprod.sh,
+# légitimement. La liste de ce que la base accepte s'affiche à la fin (sans e-mail). preprod.sh,
 # qui pose son propre « trap EXIT », y rappelle integrite_fin.
 integrite_raison=""
 # Bilan encadré affiché tout à la fin (demande du propriétaire, 4 décembre 2026) : ce qui est en

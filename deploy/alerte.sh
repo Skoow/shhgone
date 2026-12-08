@@ -37,7 +37,6 @@
 #     domaine-illisible  l'échéance du domaine ne se lit plus (RDAP), ni SHH_DOMAINE_ECHEANCE
 #     maj-securite   mises à jour de sécurité du système en attente
 #     redemarrage    redémarrage demandé par une mise à jour (noyau, bibliothèques)
-#     maj-service    la copie du dépôt a des commits de retard sur GitHub (à déployer)
 #     horloge        horloge non synchronisée (NTP) : échéances et codes à usage unique faussés
 #     unites         une unité systemd en échec (sauvegarde, minuteur…)
 #     charge         charge moyenne sur 15 min au-dessus de deux fois le nombre de cœurs
@@ -434,9 +433,9 @@ else
 	fi
 	printf '%s' "$retard" >"$retard_cache"
 fi
-if [[ ${retard:-} =~ ^[0-9]+$ ]] && [ "$retard" -gt 0 ]; then
-	envoyer maj-service $JOUR "$retard commit(s) de retard sur GitHub (correctifs possibles) : vérifier la CI, puis deploy.sh avec le commit confirmé (git fetch, jamais git pull : README §3.5)"
-fi
+# Aucun e-mail pour ce retard (décision du propriétaire, 8 décembre 2026) : des commits sur main
+# ne sont pas une version finie ; c'est le propriétaire qui publie et installe. Le nombre reste
+# dans le tableau de bord (section Entretien), à titre d'information.
 
 # --- Tableau de bord, section « Entretien » (D42-71, deploy/entretien.sh) -----------------------
 # Système : réécrit à chaque passage (le serveur le dit « inconnu » s'il a plus de 2 h). Que des
@@ -560,7 +559,16 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		"") v av "Image${version:+ (web-v$version)} : pas encore vérifiée" ;;
 		*) v ko "Image${version:+ (web-v$version)} : $integ_image" ;;
 		esac
-		printf '   Base d%sintégrité : %s%s (doit être celle du dernier e-mail « Intégrité : base »)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
+		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de votre dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
+		# Bases refaites ces 7 derniers jours (journal-base d'integrite.sh ; plus d'e-mail à
+		# chacune depuis le 8 décembre 2026) : date, nouvelle base, raison.
+		jb=${integ_etat%/*}/journal-base
+		if [ -r "$jb" ]; then
+			tail -n 200 -- "$jb" | while read -r t _ nb r; do
+				[[ $t =~ ^[0-9]+$ ]] && [ "$t" -ge $((now - 7 * JOUR)) ] || continue
+				printf '   Base refaite le %s : %s (%s)\n' "$(quand "$t")" "$nb" "$(printf '%s' "$r" | tr -d '\000-\037\177' | cut -c1-120)"
+			done
+		fi
 	)
 	# 2. Mises à jour à faire.
 	s2=$(
@@ -575,11 +583,6 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			v av "Redémarrage nécessaire (noyau ou bibliothèques) : le prévoir, puis déverrouiller le volume"
 		else
 			v ok "Aucun redémarrage nécessaire"
-		fi
-		if [[ ${retard:-} =~ ^[0-9]+$ ]] && [ "$retard" -gt 0 ]; then
-			v av "Service : $retard commit(s) de retard sur GitHub (à déployer après la CI)"
-		elif [[ ${retard:-} =~ ^[0-9]+$ ]]; then
-			v ok "Service : à jour avec GitHub"
 		fi
 		if [ -z "${SHH_ALERTE_GITHUB:-}" ] && [ ! -r "$jeton_gh" ]; then
 			v ok "GitHub : facultatif, non configuré (les failles des dépendances sont vérifiées sans GitHub, section Entretien du tableau de bord)"
@@ -764,7 +767,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		for c in "${constats[@]}"; do
 			IFS=$'\t' read -r c_niv c_cle c_txt <<<"$c"
 			case $c_cle in
-			sauvegarde | memoire | redemarrage | maj-securite | maj-service | integrite-* | \
+			sauvegarde | memoire | redemarrage | maj-securite | integrite-* | \
 				certificat | certificat-bientot | domaine | domaine-bientot | domaine-illisible | \
 				hebergement | hebergement-bientot | disque-données | disque-données-bientot) continue ;;
 			esac

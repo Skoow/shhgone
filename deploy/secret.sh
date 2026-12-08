@@ -133,11 +133,11 @@ else
 	fi
 fi
 # Nouvelle base d'intégrité (README, « Intégrité du serveur ») : un secret ajouté est un
-# changement voulu ; l'e-mail « Intégrité : base refaite » le liste (chemin seulement). Seulement
+# changement voulu ; le bilan du lundi le dit (sans e-mail depuis le 8 décembre). Seulement
 # si l'intégrité est installée (deploy.sh l'installe).
 if [ -f /var/lib/shhdrop-integrite/systeme.db ] && [ -x "$here/integrite.sh" ]; then
 	if "$here/integrite.sh" refaire "secret.sh $nom" >/dev/null 2>&1; then
-		echo "Base d'intégrité refaite (e-mail « Intégrité : base refaite »)."
+		echo "Base d'intégrité refaite (dite dans le bilan du lundi)."
 	else
 		echo "AVERTISSEMENT : base d'intégrité non refaite : sudo deploy/integrite.sh refaire \"secret.sh $nom\"" >&2
 	fi

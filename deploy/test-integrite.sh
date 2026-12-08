@@ -122,15 +122,15 @@ propre() { # aucune valeur de secret, aucune adresse IP, aucune empreinte de fic
 	return 0
 }
 
-# 1. Première base : e-mail « base refaite », état ok, image vérifiée.
+# 1. Première base : liste affichée, aucun e-mail (bilan du lundi), état ok, image vérifiée.
 lance base refaire "première installation"
-grep -q '^Subject: Shhgone Intégrité : base refaite' "$w/base.mail" || ko "base : pas d'e-mail de base"
+[ ! -s "$w/base.mail" ] || ko "base : e-mail envoyé ($(grep Subject "$w/base.mail"))"
+grep -q "première installation" "$w/etat/journal-base" || ko "base : absente du journal (bilan du lundi)"
 [ "$(etat resultat)" = ok ] || ko "base : état $(etat resultat)"
 [ "$(etat image)" = ok ] || ko "base : image $(etat image)"
 b1=$(etat base)
 [[ $b1 =~ ^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$ ]] || ko "base : empreinte « $b1 »"
-grep -q "Base d'intégrité : $b1 (précédente : aucune)" "$w/base.mail" || ko "base : empreinte absente de l'e-mail"
-grep -qF '>Pour information</div>' "$w/base.mail" || ko "base : état « Pour information » absent du HTML"
+grep -q "Base d'intégrité : $b1 (précédente : aucune)" "$w/base.out" || ko "base : empreinte non affichée"
 propre base
 
 # 2. Rien de changé : silence (aucun e-mail), même empreinte.
@@ -167,21 +167,22 @@ grep -q 'URGENT intégrité' "$w/change2.mail" || ko "change2 : différence oubl
 # 4. Réinitialisation après une mise à jour légitime (deploy.sh) : la liste acceptée est dite,
 #    puis plus rien.
 lance refaite refaire "deploy.sh web-v1.2.3"
-grep -qF -- "- changé : /etc/ssh/sshd_config" "$w/refaite.mail" || ko "refaite : changement accepté non listé"
+grep -qF -- "- changé : /etc/ssh/sshd_config" "$w/refaite.out" || ko "refaite : changement accepté non listé"
 b2=$(etat base)
 [ "$b2" != "$b1" ] || ko "refaite : même empreinte"
-grep -q "Base d'intégrité : $b2 (précédente : $b1)" "$w/refaite.mail" || ko "refaite : chaîne des empreintes"
+grep -q "Base d'intégrité : $b2 (précédente : $b1)" "$w/refaite.out" || ko "refaite : chaîne des empreintes"
 propre refaite
 lance apres verifier
 [ ! -s "$w/apres.mail" ] || ko "apres : e-mail après réinitialisation : $(grep Subject "$w/apres.mail")"
 
 # 5. Mise à jour automatique d'un paquet officiel (fichier de configuration identique au
-#    paquet) : pas d'alerte, base mise à jour seule, e-mail « base mise à jour ».
+#    paquet) : pas d'alerte, base mise à jour seule, sans e-mail (bilan du lundi).
 printf 'moduli-v2\n' >"$r/etc/ssh/moduli"
 conffile
 lance paquet verifier
 grep -q 'URGENT' "$w/paquet.mail" && ko "paquet : URGENT pour une mise à jour officielle"
-grep -q '^Subject: Shhgone Intégrité : base mise à jour' "$w/paquet.mail" || ko "paquet : pas d'e-mail de base mise à jour"
+[ ! -s "$w/paquet.mail" ] || ko "paquet : e-mail pour une mise à jour officielle ($(grep Subject "$w/paquet.mail"))"
+grep -q "mises à jour des paquets officiels" "$w/etat/journal-base" || ko "paquet : absente du journal (bilan du lundi)"
 [ "$(etat resultat)" = ok ] || ko "paquet : état $(etat resultat)"
 b3=$(etat base)
 [ "$b3" != "$b2" ] || ko "paquet : base inchangée"
@@ -239,8 +240,8 @@ export SHH_INTEGRITE_SSHD_T='printf "loglevel QUIET\npasswordauthentication no\n
 # 10. Volume verrouillé : non vérifié, dit dans l'état ; AIDE retiré : URGENT.
 lance refaite2 refaire "mises à jour du système"$'\033'"[2J"
 # Raison : accents gardés (« ?? » le 8 décembre), caractères de contrôle retirés.
-grep -qF "Nouvelle base d'intégrité du serveur (mises à jour du système[2J)." "$w/refaite2.mail" || ko "refaite2 : raison abîmée : $(grep -a 'Nouvelle base' "$w/refaite2.mail")"
-grep -q $'\033' "$w/refaite2.mail" && ko "refaite2 : caractère de contrôle dans l'e-mail"
+grep -qF "Nouvelle base d'intégrité du serveur (mises à jour du système[2J)." "$w/refaite2.out" || ko "refaite2 : raison abîmée : $(grep -a 'Nouvelle base' "$w/refaite2.out")"
+grep -q $'\033' "$w/refaite2.out" "$w/etat/journal-base" && ko "refaite2 : caractère de contrôle affiché ou noté"
 export SHH_INTEGRITE_MONTE=non
 lance verrouille verifier
 [ ! -s "$w/verrouille.mail" ] || ko "verrouille : e-mail : $(grep Subject "$w/verrouille.mail")"

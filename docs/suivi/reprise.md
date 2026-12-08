@@ -126,7 +126,7 @@ Conception proposée (à valider avec le propriétaire avant de coder) :
 - Sauvegarde hors du serveur (Scaleway) : le plus gros risque de perte aujourd'hui (panne disque).
 - Copie hors ligne de `shh_comptes_cle`.
 - Jeton GitHub en lecture seule pour l'e-mail du lundi (`deploy/README.md`, puis `sudo deploy/secret.sh alerte_github_jeton`).
-- Garder les e-mails « Intégrité : base refaite » (copie hors du serveur).
+- Plus d'e-mail « Intégrité : base refaite » depuis le 8 décembre (décision du propriétaire) : bases refaites listées dans le bilan du lundi ; limite acceptée dite dans deploy/README.md (« Comment comparer »).
 - Plus tard : clé SSH sur clé physique (YubiKey) ; second serveur de préproduction.
 - Avant les ventes : compte OxaPay, conditions lues, clé posée, essai dans son bac à sable en préproduction (D42-54), puis appels (ports TURN) ; accès au tableau de bord (`deploy/admin-jeton.sh`).
 - Ouverture au public au moins 30 jours après l'achat du domaine ; étiquette `web-v1.0.0` (poussée par le propriétaire) ; paquet GHCR public ; retirer les branches de préproduction des workflows ; retirer l'accès `sudo` de développement.

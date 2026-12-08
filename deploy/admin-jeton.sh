@@ -93,7 +93,7 @@ chown --reference=.env -- "$tmp" && chmod --reference=.env -- "$tmp"
 mv -fT -- "$tmp" .env
 trap - EXIT
 # deploy/.env a changé (voulu) : nouvelle base d'intégrité, si elle est installée (README,
-# « Intégrité du serveur ») ; l'e-mail « Intégrité : base refaite » le liste.
+# « Intégrité du serveur ») ; le bilan du lundi le dit.
 if [ -f /var/lib/shhdrop-integrite/systeme.db ] && [ -x "$here/integrite.sh" ]; then
 	"$here/integrite.sh" refaire "admin-jeton.sh" >/dev/null 2>&1 ||
 		echo "AVERTISSEMENT : base d'intégrité non refaite : sudo deploy/integrite.sh refaire admin-jeton.sh" >&2
