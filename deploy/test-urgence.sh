@@ -101,6 +101,7 @@ case "\$nom \$*" in
 	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
 	ac) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage x (empreinte différente)\n- changé : /etc/sudoers\n\n' "'" ;;
 	piege) printf 'En cause :\n- changé : piège n°1\n\n' ;;
+	dossier) printf 'En cause :\n- changé-droits : dossier d%sun piège\n\n' "'" ;;
 	esac ;;
 "integrite refaire"*)
 	if [ "\$1" = refaire ] && [ "\$2" = --attendu ]; then cp "\$3" "\$w/attendu-vu"; fi
@@ -571,12 +572,14 @@ for m in propre b a panne; do
 	! appele refaire || ko "piege_c ($m) : refaire lancé"
 	rm -rf "$work/etat" "$donnees/urgence"
 done
-modes_defaut
-mode integ piege
-lancer '\n' integrite
-dit "Tri : (c)" || ko "piege_c (touché) : pas (c) : $(grep Tri "$work/sortie")"
-[ "$code" = 2 ] || ko "piege_c (touché) : code $code"
-rm -rf "$work/etat" "$donnees/urgence"
+for m in piege dossier; do
+	modes_defaut
+	mode integ "$m"
+	lancer '\n' integrite
+	dit "Tri : (c)" || ko "piege_c (touché, $m) : pas (c) : $(grep Tri "$work/sortie")"
+	[ "$code" = 2 ] || ko "piege_c (touché, $m) : code $code"
+	rm -rf "$work/etat" "$donnees/urgence"
+done
 
 # pieges : sans argument ou « liste » : état des pièges (pieges.sh liste), rien d'autre ;
 # « poser » : état, puis pieges.sh poser seulement après « oui ».

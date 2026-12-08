@@ -559,6 +559,16 @@ grep -qF 'piège n°3' "$work/courriels" || ko "piege : numéro absent de l'e-ma
 cat "$work/courriels" >>"$work/courriels-pieges"
 read -r envoi k quand <"$work/etat-piege/piege"
 [ "$envoi $k $quand" = "$((NOW + 60)) 3 $((NOW - 600))" ] || ko "piege : drapeau après envoi « $envoi $k $quand »"
+# Ouverture plus récente écrite par pieges.sh pendant l'envoi : jamais écrasée ; réécriture d'un
+# coup (aucun fichier .neuf laissé).
+printf '0 3 %s\n' $((NOW - 600)) >"$work/etat-piege/piege"
+SHH_COURRIEL_ENVOI="cat >/dev/null; printf '5 4 6\\n' >'$work/etat-piege/piege'" SHH_ALERTE_MAINTENANT=$((NOW + 120)) relance piege
+[ "$(cat "$work/etat-piege/piege")" = "5 4 6" ] || ko "piege_course : ouverture plus récente écrasée ($(cat "$work/etat-piege/piege"))"
+[ ! -e "$work/etat-piege/piege.neuf" ] || ko "piege_course : piege.neuf laissé"
+printf '0 3 %s\n' $((NOW - 600)) >"$work/etat-piege/piege"
+SHH_ALERTE_MAINTENANT=$((NOW + 180)) relance piege
+[ ! -e "$work/etat-piege/piege.neuf" ] || ko "piege_atomique : piege.neuf laissé"
+[ "$(cat "$work/etat-piege/piege")" = "$((NOW + 180)) 3 $((NOW - 600))" ] || ko "piege_atomique : drapeau « $(cat "$work/etat-piege/piege") »"
 
 # 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
 # « Signalement » (rappel toutes les 6 h) ; catégorie grave : « URGENT » (toutes les heures),

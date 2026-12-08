@@ -558,7 +558,7 @@ trier_integrite() {
 	maj=$(paquets_mis_a_jour)
 	while IFS= read -r l; do
 		[ -n "$l" ] || continue
-		if [[ $l == *"piège n°"* || $l == *"liste des pièges"* ]]; then
+		if [[ $l == *"piège n°"* || $l == *"liste des pièges"* || $l == *"dossier d'un piège"* ]]; then
 			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
 			# toujours (c), jamais (a) ni (b).
 			n_c=$((n_c + 1))

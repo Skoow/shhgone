@@ -120,13 +120,44 @@ contenu() { # <genre> <dossier temporaire>
 }
 
 # --- poser ----------------------------------------------------------------------------------------
-# masquer : filtre ; chaque chemin d'un piège (nouveau ou ancien) remplacé par son numéro.
-anciens=() nouveaux=() tmp=""
+# masquer : filtre ; chaque chemin d'un piège (en cours de pose, ancien, ou de la liste : rang =
+# numéro de ligne) remplacé par son numéro ; une ligne qui finit par « : <dossier exact d'un
+# piège> » finit par « dossier d'un piège ». Chemins avec et sans la racine des essais.
+anciens=() nouveaux=() tmp="" ecrits=() crees=() fini=0
+poser_fin() {
+	local p
+	rm -rf -- "${tmp:-}"
+	[ "$fini" != 1 ] || return 0
+	for p in "${ecrits[@]}"; do rm -f -- "$p"; done
+	for p in "${crees[@]}"; do rmdir -- "$p" 2>/dev/null || true; done
+}
 masquer() {
-	local l i
+	local l i x p d k=0 chemins=() noms=()
+	for i in "${!nouveaux[@]}"; do
+		chemins+=("${nouveaux[$i]%|*}")
+		noms+=("piège n°$((i + 1))")
+	done
+	for i in "${!anciens[@]}"; do
+		chemins+=("${anciens[$i]}")
+		noms+=("ancien piège n°$((i + 1))")
+	done
+	if [ -f "$liste" ]; then
+		while IFS= read -r p || [ -n "$p" ]; do
+			k=$((k + 1))
+			[ -n "$p" ] || continue
+			chemins+=("$p")
+			noms+=("piège n°$k")
+		done <"$liste"
+	fi
 	while IFS= read -r l || [ -n "$l" ]; do
-		for i in "${!nouveaux[@]}"; do l=${l//"${nouveaux[$i]#"$racine"}"/piège n°$((i + 1))}; done
-		for i in "${!anciens[@]}"; do l=${l//"${anciens[$i]#"$racine"}"/ancien piège n°$((i + 1))}; done
+		for i in "${!chemins[@]}"; do
+			p=${chemins[$i]} d=${chemins[$i]%/*}
+			for x in "$d" "${d#"$racine"}"; do
+				if [ -n "$x" ] && [[ $l == *" : $x" ]]; then l="${l%"$x"}dossier d'un piège"; fi
+			done
+			l=${l//"$p"/${noms[$i]}}
+			if [ -n "$racine" ]; then l=${l//"${p#"$racine"}"/${noms[$i]}}; fi
+		done
 		printf '%s\n' "$l"
 	done
 }
@@ -172,23 +203,38 @@ poser() {
 		dire "${#anciens[@]} ancien(s) piège(s) retiré(s)"
 	fi
 	tmp=$(mktemp -d)
-	trap 'rm -rf -- "${tmp:-}"' EXIT
+	# Pose interrompue (erreur, signal) : les pièges déjà écrits et les dossiers créés pour eux
+	# sont retirés (aucun piège hors de la liste).
+	trap poser_fin EXIT
 	for i in "${!nouveaux[@]}"; do
 		p=${nouveaux[$i]%|*} g=${nouveaux[$i]##*|}
 		nouveaux[i]=$p
-		if [ ! -d "${p%/*}" ]; then mkdir -m 0700 -- "${p%/*}"; fi
-		# set -C : jamais un fichier existant écrasé (créé entre le tirage et l'écriture).
+		# Erreurs du système (elles citent le chemin) remplacées par un message sans chemin.
+		if [ ! -d "${p%/*}" ]; then
+			mkdir -m 0700 -- "${p%/*}" 2>/dev/null || die "piège n°$((i + 1)) : dossier impossible à créer, rien n'est posé"
+			crees+=("${p%/*}")
+		fi
+		# set -C (O_EXCL) : jamais un fichier existant écrasé (créé entre le tirage et l'écriture).
 		(
 			set -C
-			contenu "$g" "$tmp" >"$p"
-		) || die "piège n°$((i + 1)) : écriture impossible"
+			: >"$p"
+		) 2>/dev/null || die "piège n°$((i + 1)) : fichier apparu entre-temps, rien n'est posé"
+		ecrits+=("$p")
 		chmod 0600 -- "$p"
+		contenu "$g" "$tmp" >>"$p" 2>/dev/null || die "piège n°$((i + 1)) : écriture impossible, rien n'est posé"
 	done
 	mkdir -p "${liste%/*}"
 	printf '%s\n' "${nouveaux[@]}" >"$liste.neuf"
 	chmod 0600 "$liste.neuf"
 	mv -f -- "$liste.neuf" "$liste"
-	rm -f -- "$etat_alerte/piege"
+	fini=1
+	# Ouverture déjà signalée : gardée (ajoutée à piege.ancien, « <envoi> <n°> <heure> », sans
+	# chemin), puis le drapeau est effacé (acquittement).
+	if [ -f "$etat_alerte/piege" ]; then
+		cat -- "$etat_alerte/piege" >>"$etat_alerte/piege.ancien"
+		chmod 0600 "$etat_alerte/piege.ancien"
+		rm -f -- "$etat_alerte/piege"
+	fi
 	dire "${#nouveaux[@]} piège(s) posé(s) : piège n°1 à n°${#nouveaux[@]} (liste : $liste, 0600)."
 	# Les pièges sont des différences pour AIDE : nouvelle base, liste affichée, chemins masqués.
 	sortie=$("$integrite_" refaire "pièges posés" </dev/null 2>&1) || code=$?
@@ -217,9 +263,10 @@ lister() {
 	dire "$n piège(s) dans la liste ($liste)."
 	if [ "$n" = 0 ]; then ko=1; fi
 	# stat seulement : rien n'est ouvert (aucune alerte).
+	# Rang = numéro de ligne (une ligne vide compte), comme numero, masquer et integrite.sh.
 	while IFS= read -r p || [ -n "$p" ]; do
-		[ -n "$p" ] || continue
 		k=$((k + 1))
+		[ -n "$p" ] || continue
 		if [ -L "$p" ]; then
 			dire "piège n°$k : remplacé par un lien"
 			ko=1
@@ -295,7 +342,7 @@ surveiller() {
 			continue
 		fi
 		alerter "$k" || dire "piège n°$k : alerte impossible (voir ci-dessus)"
-	done < <("$inotify_" -m -q -e open,modify,attrib,move_self,delete_self --format '%w' --fromfile "$liste")
+	done < <("$inotify_" -m -q -e open,modify,attrib,move_self,delete_self --format '%w' --fromfile "$liste" 2> >(masquer >&2))
 	die "surveillance arrêtée (inotifywait terminé) : relancée par systemd"
 }
 

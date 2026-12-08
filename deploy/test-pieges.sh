@@ -59,6 +59,8 @@ printf '%s\n' "\$*" >>"$w/integrite.log"
 echo "Changements acceptés par cette base depuis la précédente (chemins seulement) :"
 if [ -f "$w/anciens" ]; then while IFS= read -r p; do echo "- retiré : \$p"; done <"$w/anciens"; fi
 while IFS= read -r p; do echo "- ajouté : \$p"; done <"$r/etc/shhdrop/pieges"
+# Dossiers des pièges (droits changés, par exemple /root/.ssh ou /opt) : « dossier d'un piège ».
+while IFS= read -r p; do echo "- changé : \${p%/*}"; done <"$r/etc/shhdrop/pieges" | sort -u
 EOF
 # inotifywait : arguments notés ; modes (fichier $w/inotify.mode) : « liste » (les lignes de
 # $w/evenements, puis fin), « attente » (la première ligne, puis la même quand $w/go existe).
@@ -67,6 +69,10 @@ cat >"$w/inotify" <<EOF
 printf '%s\n' "\$*" >>"$w/inotify.args"
 case \$(cat "$w/inotify.mode") in
 liste) cat "$w/evenements" ;;
+erreur)
+	echo "Couldn't watch \$(head -n 1 "$w/evenements"): No such file or directory" >&2
+	exit 1
+	;;
 attente)
 	head -n 1 "$w/evenements"
 	i=0
@@ -127,6 +133,10 @@ for tour in 1 2 3 4 5 6; do
 	done <"$L"
 	grep -qxF 'VRAI-FICHIER-DU-PROPRIETAIRE' "$r/root/.aws/credentials" || ko "poser ($tour) : vrai fichier remplacé"
 	sans_chemin "$w/poser.out"
+	while IFS= read -r p; do
+		if grep -qxF -- "- changé : ${p%/*}" "$w/poser.out"; then ko "poser ($tour) : dossier d'un piège affiché (${p%/*})"; fi
+	done <"$L"
+	grep -qxF -- "- changé : dossier d'un piège" "$w/poser.out" || ko "poser ($tour) : « dossier d'un piège » absent"
 	grep -qxF 'refaire pièges posés' "$w/integrite.log" || ko "poser ($tour) : integrite.sh refaire « pièges posés » non lancé ($(cat "$w/integrite.log"))"
 	grep -qF 'piège n°1' "$w/poser.out" || ko "poser ($tour) : liste de integrite.sh non masquée en « piège n°k »"
 	grep -qx 'restart shhdrop-pieges.service' "$w/systemctl.log" || ko "poser ($tour) : service non relancé ($(cat "$w/systemctl.log"))"
@@ -263,6 +273,49 @@ c=0
 [ "$c" != 0 ] || ko "env : SHH_PIEGES_INOTIFY acceptée dans deploy/.env"
 [ ! -s "$w/inotify.args" ] || ko "env : inotifywait lancé malgré deploy/.env refusé"
 cp "$w/env.sauve" "$w/env"
+
+# --- Ronde 1 de relecture ------------------------------------------------------------------------
+# stderr d'inotifywait (« Couldn't watch <chemin> ») : masqué.
+printf '%s\n' "$(sed -n 2p "$L")" >"$w/evenements"
+echo erreur >"$w/inotify.mode"
+"$P" surveiller >"$w/inotify-err.out" 2>&1 || true
+grep -qF "Couldn't watch piège n°2" "$w/inotify-err.out" || ko "inotify_stderr : erreur d'inotifywait non masquée ($(cat "$w/inotify-err.out"))"
+sans_chemin "$w/inotify-err.out"
+echo liste >"$w/inotify.mode"
+# numerotation : une ligne vide compte (rang = numéro de ligne, comme integrite.sh et numero).
+cp "$L" "$w/liste.sauve"
+{ sed -n 1p "$w/liste.sauve"; echo; sed -n 2p "$w/liste.sauve"; } >"$L"
+"$P" liste >"$w/numeros.out" 2>&1 || true
+grep -qF 'piège n°3 : en place' "$w/numeros.out" || ko "numerotation : 2e piège après une ligne vide pas n°3 ($(cat "$w/numeros.out"))"
+grep -qF 'piège n°2' "$w/numeros.out" && ko "numerotation : ligne vide comptée comme un piège"
+cp "$w/liste.sauve" "$L"
+# piege_ancien : poser archive le drapeau d'une ouverture (piege.ancien, ajouté) avant de l'effacer.
+mkdir -p "$w/alerte"
+printf '111 2 111\n' >"$w/alerte/piege"
+printf '100 1 100\n' >"$w/alerte/piege.ancien"
+"$P" poser >"$w/archive.out" 2>&1 || ko "piege_ancien : poser en échec"
+[ ! -e "$w/alerte/piege" ] || ko "piege_ancien : drapeau non effacé"
+[ "$(cat "$w/alerte/piege.ancien" 2>/dev/null)" = "100 1 100"$'\n'"111 2 111" ] || ko "piege_ancien : archive « $(cat "$w/alerte/piege.ancien" 2>/dev/null) »"
+[ "$(stat -c %a "$w/alerte/piege.ancien")" = 600 ] || ko "piege_ancien : archive en $(stat -c %a "$w/alerte/piege.ancien")"
+# poser_interrompu : écriture impossible d'un piège (.aws est un fichier : mkdir échoue) : aucun
+# piège laissé, aucune liste, aucun chemin dans la sortie (erreur de mkdir masquée).
+v3=$w/v3
+mkdir -p "$v3/root/.ssh" "$v3/etc/shhdrop"
+: >"$v3/root/.aws"
+: >"$v3/root/.ssh/id_ed25519_ancien"
+: >"$v3/root/.ssh/id_ed25519_github"
+# Ordre d'écriture tiré au hasard : plusieurs essais (.aws souvent après un autre piège).
+for essai in 1 2 3 4 5 6 7 8; do
+	c=0
+	SHH_PIEGES_RACINE=$v3 "$P" poser >"$w/interrompu.out" 2>&1 || c=$?
+	[ "$c" != 0 ] || ko "poser_interrompu ($essai) : code 0"
+	[ ! -e "$v3/root/env.bak" ] && [ ! -e "$v3/etc/shhdrop.env.bak" ] || ko "poser_interrompu ($essai) : piège orphelin laissé"
+	rm -f "$v3/root/env.bak" "$v3/etc/shhdrop.env.bak"
+	[ ! -e "$v3/etc/shhdrop/pieges" ] || ko "poser_interrompu ($essai) : liste écrite"
+	for n in .aws credentials env.bak shhdrop.env.bak "$v3"; do
+		if grep -qF -- "$n" "$w/interrompu.out"; then ko "poser_interrompu ($essai) : « $n » dans la sortie ($(cat "$w/interrompu.out"))"; fi
+	done
+done
 
 # --- installer-surveillance.sh : paquet inotify-tools, unité shhdrop-pieges.service ---------------
 s=$w/s

@@ -409,11 +409,17 @@ printf 'changé : piège n°1\n' >"$w/attendu-piege"
 lance pieges-attendu refaire --attendu "$w/attendu-piege" "piège touché pour l'essai"
 sans_piege pieges-attendu
 printf 'touché encore\n' >>"$r/root/.ssh/id_ed25519_github"
+# numerotation : une ligne vide de la liste compte (rang = numéro de ligne, comme pieges.sh).
+printf '%s\n\n%s\n' "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github" >"$r/etc/shhdrop/pieges"
+# dossier_piege : le dossier d'un piège (droits changés) est dit « dossier d'un piège ».
+chmod 0750 "$r/root/.ssh"
 # sans_courriel : verifier --sans-courriel (urgence.sh) : la liste est affichée, aucun e-mail.
 lance sans-courriel verifier --sans-courriel
 [ ! -s "$w/sans-courriel.mail" ] || ko "sans_courriel : e-mail envoyé ($(grep Subject "$w/sans-courriel.mail"))"
 grep -q '^En cause' "$w/sans-courriel.out" || ko "sans_courriel : liste absente de la sortie"
-grep -qxF -- "- changé : piège n°2" "$w/sans-courriel.out" || ko "sans_courriel : « piège n°2 » absent"
+grep -qxF -- "- changé : piège n°3" "$w/sans-courriel.out" || ko "numerotation : piège après une ligne vide pas « piège n°3 » ($(grep -a 'piège' "$w/sans-courriel.out"))"
+grep -qxF -- "- changé-droits : dossier d'un piège" "$w/sans-courriel.out" || ko "dossier_piege : dossier non masqué ($(grep -a '^- ' "$w/sans-courriel.out"))"
+grep -qE ' : /root/\.ssh$' "$w/sans-courriel.out" && ko "dossier_piege : /root/.ssh affiché"
 [ "$(etat resultat)" = alerte ] || ko "sans_courriel : état $(etat resultat)"
 sans_piege sans-courriel
 if "$depot/deploy/integrite.sh" verifier --autre >/dev/null 2>&1; then ko "sans_courriel : option inconnue acceptée"; fi
@@ -433,6 +439,20 @@ grep -qx non "$w/drapeau.log" && ko "drapeau : AIDE lancé sans integrite-en-cou
 c=0
 SHH_INTEGRITE_AIDE=$w/aide-panne "$depot/deploy/integrite.sh" refaire "panne" >/dev/null 2>&1 || c=$?
 [ ! -e "$w/etat/integrite-en-cours" ] || ko "drapeau : integrite-en-cours laissé après une erreur"
+# aide_err : message d'erreur d'AIDE (base impossible) masqué lui aussi.
+cat >"$w/aide-init-ko" <<EOF2
+#!/usr/bin/env bash
+for a in "\$@"; do
+	if [ "\$a" = --init ]; then echo "lstat failed: $r/root/.ssh/id_ed25519_ancien" >&2; exit 17; fi
+done
+exec aide "\$@"
+EOF2
+chmod +x "$w/aide-init-ko"
+SHH_INTEGRITE_AIDE=$w/aide-init-ko "$depot/deploy/integrite.sh" refaire "panne init" >"$w/aide-err.out" 2>&1 || true
+grep -qF "base du système impossible" "$w/aide-err.out" || ko "aide_err : message absent ($(cat "$w/aide-err.out"))"
+grep -qF "id_ed25519_ancien" "$w/aide-err.out" && ko "aide_err : chemin d'un piège dans l'erreur d'AIDE"
+grep -qF "piège n°1" "$w/aide-err.out" || ko "aide_err : « piège n°1 » absent"
+chmod 0700 "$r/root/.ssh"
 rm -f "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github" "$r/etc/shhdrop/pieges"
 lance pieges-fin refaire "pièges retirés"
 

@@ -106,19 +106,32 @@ propre() { printf '%s' "$1" | tr -c '[:print:]' '?'; }
 # propre_raison <texte> : raison tapée par l'exploitant ; caractères de contrôle retirés, accents
 # gardés (tr -c '[:print:]' sous LC_ALL=C les changeait en « ?? »).
 propre_raison() { printf '%s' "$1" | tr -d '\000-\037\177'; }
-# masquer_pieges <texte> : chaque chemin d'un piège devient « piège n°k », celui de leur liste
-# « liste des pièges » (liste de pieges.sh, chemins avec la racine des essais).
+# masquer_pieges <texte> : chaque chemin d'un piège devient « piège n°k » (k : numéro de ligne
+# dans la liste, une ligne vide compte, comme pieges.sh), celui de leur liste « liste des
+# pièges », et une ligne qui finit par « : <dossier exact d'un piège> » finit par « dossier d'un
+# piège » (liste de pieges.sh, chemins avec la racine des essais).
 masquer_pieges() {
-	local t=$1 p k=0
+	local t=$1 p k=0 l d fin="" sortie="" dossiers=()
 	if [ -f "$pieges_liste" ]; then
 		while IFS= read -r p || [ -n "$p" ]; do
 			k=$((k + 1))
 			p=${p#"$r"}
 			[ -n "$p" ] || continue
 			t=${t//"$p"/piège n°$k}
+			dossiers+=("${p%/*}")
 		done <"$pieges_liste"
 	fi
 	t=${t//"${pieges_liste#"$r"}"/liste des pièges}
+	if [ ${#dossiers[@]} -gt 0 ]; then
+		[[ $t != *$'\n' ]] || fin=$'\n'
+		while IFS= read -r l || [ -n "$l" ]; do
+			for d in "${dossiers[@]}"; do
+				if [ -n "$d" ] && [[ $l == *" : $d" ]]; then l="${l%"$d"}dossier d'un piège"; fi
+			done
+			sortie+=$l$'\n'
+		done <<<"${t%$'\n'}"
+		t=${sortie%$'\n'}$fin
+	fi
 	printf '%s' "$t"
 }
 # re <chemin> : chemin en expression régulière d'AIDE.
@@ -470,7 +483,7 @@ $hors" >&2
 	conf_volume >"$confdir/integrite-volume.conf"
 	chmod 0600 "$confdir"/integrite-*.conf
 	aide_lancer systeme --init
-	[ "$aide_code" -lt 14 ] && [ -f "$etat/systeme.db.neuf" ] || die "AIDE : base du système impossible ($(head -c 300 "$tmp/aide.err" | tr -c '[:print:]\n' '?'))"
+	[ "$aide_code" -lt 14 ] && [ -f "$etat/systeme.db.neuf" ] || die "$(masquer_pieges "AIDE : base du système impossible ($(head -c 300 "$tmp/aide.err" | tr -c '[:print:]\n' '?'))")"
 	mv -f "$etat/systeme.db.neuf" "$etat/systeme.db"
 	if volume_monte; then
 		aide_lancer volume --init

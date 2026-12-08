@@ -202,8 +202,9 @@ envoyer() {
 	case $cle in salon-signale-grave | redemarre) ;; *) if [ "$niveau" = URGENT ] && [ "$periode" -lt "$JOUR" ]; then periode=$JOUR; fi ;; esac
 	# État : la date du dernier envoi en premier mot ; le reste de la ligne est gardé (drapeau
 	# « piege » de pieges.sh : « <envoi> <n°> <heure de l'ouverture> »).
-	local reste=""
+	local reste="" lu="" lu2="" reste2=""
 	if [ -f "$etat/$cle" ]; then read -r last reste <"$etat/$cle" || true; fi
+	lu=$last
 	[[ $last =~ ^[0-9]+$ ]] || last=0
 	if [ $((now - last)) -lt "$periode" ]; then return 0; fi
 	printf 'ALERTE %s %s : %s%s\n' "$niveau" "$cle" "$raison" "${explication:+ $explication}"
@@ -225,7 +226,16 @@ envoyer() {
 	local code=0
 	courriel_envoyer "$niveau" "$cle" "$texte" "$objet" || code=$?
 	case $code in
-	0 | 2) printf '%s%s\n' "$now" "${reste:+ $reste}" >"$etat/$cle" ;;
+	0 | 2)
+		# Drapeau porteur (« piege ») : relu juste avant ; changé pendant l'envoi (nouvelle
+		# ouverture : pieges.sh a envoyé son propre e-mail) ou effacé (pieges.sh poser) : gardé tel quel.
+		if [ -n "$reste" ]; then
+			if [ -f "$etat/$cle" ]; then read -r lu2 reste2 <"$etat/$cle" || true; fi
+			[ "$lu2 $reste2" = "$lu $reste" ] || return 0
+		fi
+		# Écrit d'un coup (.neuf puis mv).
+		printf '%s%s\n' "$now" "${reste:+ $reste}" >"$etat/$cle.neuf" && mv -f -- "$etat/$cle.neuf" "$etat/$cle"
+		;;
 	3) die "SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et SHH_ALERTE_FROM" ;;
 	esac
 }
