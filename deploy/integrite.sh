@@ -87,6 +87,9 @@ trap 'rm -rf -- "$tmp"' EXIT
 # propre <texte> : un chemin ou une ligne sans caractère de contrôle (un nom de fichier choisi
 # par un attaquant ne doit rien ajouter à l'e-mail).
 propre() { printf '%s' "$1" | tr -c '[:print:]' '?'; }
+# propre_raison <texte> : raison tapée par l'exploitant ; caractères de contrôle retirés, accents
+# gardés (tr -c '[:print:]' sous LC_ALL=C les changeait en « ?? »).
+propre_raison() { printf '%s' "$1" | tr -d '\000-\037\177'; }
 # re <chemin> : chemin en expression régulière d'AIDE.
 # shellcheck disable=SC2016 # « $ » est un caractère à échapper, pas une variable
 re() { printf '%s' "$1" | sed 's/[]*.[\\^$()+?{}|]/\\&/g'; }
@@ -347,7 +350,7 @@ ecrire_etat() { # <resultat> <volume>
 	mv -f "$etat/etat.neuf" "$etat/etat"
 }
 journal_base() { # <ancienne> <nouvelle> <raison>
-	printf '%s %s %s %s\n' "$now" "$1" "$2" "$(propre "$3")" >>"$etat/journal-base"
+	printf '%s %s %s %s\n' "$now" "$1" "$2" "$(propre_raison "$3")" >>"$etat/journal-base"
 }
 volume_monte() {
 	if [ -n "${SHH_INTEGRITE_MONTE:-}" ]; then [ "$SHH_INTEGRITE_MONTE" = oui ]; else mountpoint -q "$donnees"; fi
@@ -398,7 +401,7 @@ refaire() {
 	journal_base "$avant" "$apres" "$raison"
 	ecrire_etat ok "$volume"
 	local texte
-	texte="Nouvelle base d'intégrité du serveur ($(propre "$raison")).
+	texte="Nouvelle base d'intégrité du serveur ($(propre_raison "$raison")).
 Base d'intégrité : $apres (précédente : $avant)
 
 Changements acceptés par cette base depuis la précédente (chemins seulement) : $n"

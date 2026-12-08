@@ -237,7 +237,10 @@ cp "$w/pam" "$r/etc/pam.d/sshd"
 export SHH_INTEGRITE_SSHD_T='printf "loglevel QUIET\npasswordauthentication no\nkbdinteractiveauthentication no\n"'
 
 # 10. Volume verrouillé : non vérifié, dit dans l'état ; AIDE retiré : URGENT.
-lance refaite2 refaire "essai"
+lance refaite2 refaire "mises à jour du système"$'\033'"[2J"
+# Raison : accents gardés (« ?? » le 8 décembre), caractères de contrôle retirés.
+grep -qF "Nouvelle base d'intégrité du serveur (mises à jour du système[2J)." "$w/refaite2.mail" || ko "refaite2 : raison abîmée : $(grep -a 'Nouvelle base' "$w/refaite2.mail")"
+grep -q $'\033' "$w/refaite2.mail" && ko "refaite2 : caractère de contrôle dans l'e-mail"
 export SHH_INTEGRITE_MONTE=non
 lance verrouille verifier
 [ ! -s "$w/verrouille.mail" ] || ko "verrouille : e-mail : $(grep Subject "$w/verrouille.mail")"
