@@ -650,6 +650,34 @@ grep -qxF 'Subject: Shhgone URGENT : enregistrement des commandes arrêté' "$wo
 # deux_passages_audit_muet : passage suivant, même état : un seul e-mail.
 SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance audit-muet
 grep -q 'ALERTE URGENT audit-muet' "$work/audit-muet.out2" && ko "deux_passages_audit_muet : URGENT renvoyé 15 min après"
+# I5, I6 : début de l'alerte dans audit-muet-depuis, écrit même si l'e-mail ne part pas (drapeau
+# lu par urgence.sh et deverrouiller.sh, A3, A4) ; il ne bouge pas aux rappels (fenêtre de
+# l'enquête, A10) ; effacé au retour à la normale.
+sain
+export SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 0\n"'
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' lance debut-muet
+[ ! -f "$work/etat-debut-muet/audit-muet" ] || ko "audit_muet_depuis : date d'envoi retenue malgré l'échec"
+[ "$(cat "$work/etat-debut-muet/audit-muet-depuis" 2>/dev/null)" = "$NOW" ] || ko "audit_muet_depuis : drapeau absent quand l'e-mail échoue ($(cat "$work/etat-debut-muet/audit-muet-depuis" 2>&1))"
+for j in 0 1 2; do SHH_ALERTE_MAINTENANT=$((NOW + j * 86400 + 900)) relance debut-muet; done
+grep -q 'ALERTE URGENT audit-muet' "$work/debut-muet.out2" || ko "audit_muet_depuis : pas de rappel le 3e jour"
+[ "$(cat "$work/etat-debut-muet/audit-muet-depuis" 2>/dev/null)" = "$NOW" ] || ko "audit_muet_depuis : début déplacé par les rappels ($(cat "$work/etat-debut-muet/audit-muet-depuis" 2>&1))"
+read -r am_envoi _ <"$work/etat-debut-muet/audit-muet" || true
+[ "${am_envoi:-}" = $((NOW + 2 * 86400 + 900)) ] || ko "audit_muet_depuis : date du dernier envoi « ${am_envoi:-} »"
+export SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 42\n"'
+SHH_ALERTE_MAINTENANT=$((NOW + 3 * 86400)) relance debut-muet
+[ ! -e "$work/etat-debut-muet/audit-muet-depuis" ] && [ ! -e "$work/etat-debut-muet/audit-muet" ] || ko "audit_muet_depuis : gardé après le retour à la normale"
+# Même chose pour la surveillance des pièges (pieges-muets-depuis).
+sain
+export SHH_ALERTE_PIEGES='echo inactive'
+SHH_COURRIEL_ENVOI='cat >/dev/null; false' lance debut-pieges
+[ "$(cat "$work/etat-debut-pieges/pieges-muets-depuis" 2>/dev/null)" = "$NOW" ] || ko "pieges_muets_depuis : drapeau absent quand l'e-mail échoue"
+SHH_ALERTE_MAINTENANT=$((NOW + 86400 + 900)) relance debut-pieges
+[ "$(cat "$work/etat-debut-pieges/pieges-muets-depuis" 2>/dev/null)" = "$NOW" ] || ko "pieges_muets_depuis : début déplacé par un rappel"
+export SHH_ALERTE_PIEGES='echo active'
+SHH_ALERTE_MAINTENANT=$((NOW + 2 * 86400)) relance debut-pieges
+[ ! -e "$work/etat-debut-pieges/pieges-muets-depuis" ] || ko "pieges_muets_depuis : gardé après le retour à la normale"
+sain
+export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"'
 cp "$work/courriels" "$work/courriels-audit"
 export SHH_ALERTE_AUDIT='printf "enabled 2\nfailure 1\npid 0\n"'
 lance audit-arrete
@@ -1045,7 +1073,7 @@ plein() { # chaque écriture d'état (fichier.neuf puis mv) tombe sur /dev/full
 	for n in disque-données disque-système pieges-muets audit-muet bilan restauration boot-id echantillon-données \
 		echantillon-système domaine-echeance domaine-verrou ct series-servies maj-securite-nombre maj-total-nombre \
 		maj-service-retard dependances vu-pieges vu-audit vu-integrite volume-monte grace maj-securite redemarrage \
-		horloge unites charge; do
+		horloge unites charge audit-muet-depuis pieges-muets-depuis; do
 		rm -f "$e/$n.neuf"
 		ln -s /dev/full "$e/$n.neuf"
 	done

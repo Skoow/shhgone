@@ -513,8 +513,11 @@ signaux_durs() { # compromission notée, piège ouvert : une ligne chacun
 	if compromission_notee; then echo "compromission présumée notée (urgence.sh integrite)"; fi
 	piege_ouvert
 }
+# signal_en_cours <clé> : alerte audit-muet ou pieges-muets en cours : date d'envoi (<clé>) ou
+# début (<clé>-depuis, écrit par alerte.sh même si l'e-mail n'est pas parti, I6).
+signal_en_cours() { [ -f "$etat/$1" ] || [ -f "$etat/$1-depuis" ]; }
 signaux_doux() { # alerte audit-muet en cours, auditd toujours arrêté (pas de drapeau ssh-inconnue)
-	if [ -f "$etat/audit-muet" ] && ! auditd_tourne; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
+	if signal_en_cours audit-muet && ! auditd_tourne; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
 	return 0
 }
 # garde <ce qui serait fait> [force] : 0 si l'action peut suivre. Compromission notée ou piège
@@ -971,7 +974,7 @@ integrite_impossible() {
 }
 
 # piege_ouvert : « piège n°k ouvert le … » si le drapeau de pieges.sh est là (sinon rien).
-# Ouvertures comptées par pieges.sh (piege-ouvertures, « <nombre> <n°,n°…> <dernière> » depuis la
+# Ouvertures comptées par pieges.sh (piege-ouvertures, « <nombre> <n°,n°…> <dernière> <première> » depuis la
 # pose ; un e-mail au plus par 10 min, donc le drapeau peut n'en nommer qu'une) : dites aussi, et
 # suffisent seules.
 piege_ouvert() {
@@ -983,7 +986,7 @@ piege_ouvert() {
 		printf 'piège n°%s ouvert le %s\n' "$k" "$t"
 	fi
 	if [ -f "$etat/piege-ouvertures" ]; then
-		read -r nb nums d <"$etat/piege-ouvertures" || true
+		read -r nb nums d _ <"$etat/piege-ouvertures" || true
 		[[ $nb =~ ^[0-9]{1,9}$ ]] || nb="?"
 		[[ $nums =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]] || nums="?"
 		if [[ $d =~ ^[0-9]+$ ]]; then d=$(date_lisible "$d"); else d="?"; fi
@@ -1004,8 +1007,8 @@ pose_en_cours() {
 
 # signaux_integrite : alertes en cours qui ne laissent pas de fichier changé (A4), une par ligne.
 signaux_integrite() {
-	if [ -f "$etat/audit-muet" ]; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
-	if [ -f "$etat/pieges-muets" ]; then echo "alerte « surveillance des pièges arrêtée » en cours (pieges-muets)"; fi
+	if signal_en_cours audit-muet; then echo "alerte « enregistrement des commandes arrêté » en cours (audit-muet)"; fi
+	if signal_en_cours pieges-muets; then echo "alerte « surveillance des pièges arrêtée » en cours (pieges-muets)"; fi
 	return 0
 }
 # alerte_sans_difference <signaux> <aucun|impossible> (A4) : jamais « Rien de changé » ni code 0 ;
@@ -1662,18 +1665,24 @@ fenetre() {
 		[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant l'ouverture du piège"
 	fi
 	if [ -f "$etat/piege-ouvertures" ]; then
-		read -r _ _ t <"$etat/piege-ouvertures" || true
-		[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant la dernière ouverture d'un piège"
+		# « <nombre> <n°…> <dernière> <première> » : la première ouverture depuis la pose (I5).
+		read -r _ _ t c _ <"$etat/piege-ouvertures" || true
+		if [[ $c =~ ^[0-9]+$ ]]; then
+			candidat $((c - 3600)) "depuis 1 h avant la première ouverture d'un piège"
+		elif [[ $t =~ ^[0-9]+$ ]]; then
+			candidat $((t - 3600)) "depuis 1 h avant la dernière ouverture d'un piège"
+		fi
 	fi
 	t=$(cut -f1 "$ew/cles-inconnues" | grep -E '^[0-9]+$' | sort -n | sed -n 1p) || t=""
 	[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant la première connexion d'une clé SSH inconnue"
-	if [ -f "$etat/audit-muet" ]; then
-		read -r t c _ <"$etat/audit-muet" || true
-		if [[ $c =~ ^[0-9]+$ ]]; then
-			candidat "$c" "depuis le début de l'alerte « enregistrement des commandes arrêté »"
-		elif [[ $t =~ ^[0-9]+$ ]]; then
-			candidat $((t - 86400)) "depuis 1 jour avant l'alerte « enregistrement des commandes arrêté »"
-		fi
+	# Alerte audit-muet : son début (audit-muet-depuis d'alerte.sh, jamais déplacé par un rappel,
+	# I5) ; sinon (ancienne version) 1 jour avant la date du dernier envoi.
+	c=$(head -c 20 "$etat/audit-muet-depuis" 2>/dev/null | tr -dc '0-9') || c=""
+	if [[ $c =~ ^[0-9]+$ ]]; then
+		candidat $((c - 3600)) "depuis 1 h avant le début de l'alerte « enregistrement des commandes arrêté »"
+	elif [ -f "$etat/audit-muet" ]; then
+		read -r t _ <"$etat/audit-muet" || true
+		[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 86400)) "depuis 1 jour avant l'alerte « enregistrement des commandes arrêté »"
 	fi
 	if [ -z "$fenetre_debut" ]; then
 		fenetre_debut=$(($(date +%s) - 7 * 86400))

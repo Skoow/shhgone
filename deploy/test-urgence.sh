@@ -831,6 +831,22 @@ grep -q "^Fenêtre : .*contrôle d'intégrité propre" "$e" || ko "enquete_fenet
 ! grep -qE 'modifié .*/var/backups/c\.dat' "$(trace_enquete)/fichiers-modifies.txt" || ko "enquete_fenetre : fichier d'avant le dernier contrôle propre dans fichiers-modifies.txt"
 rm -f "$sys/var/lib/shhdrop-integrite/dernier-ok"
 rm -rf "$donnees/urgence"
+# enquete_fenetre_debut (I5, A10) : alerte audit-muet de 3 jours (rappelée il y a 10 min) : la
+# fenêtre part de son début (audit-muet-depuis d'alerte.sh), pas du dernier rappel ; pièges ouverts
+# il y a 3 jours puis il y a 10 min : de la PREMIÈRE ouverture (4e champ de piege-ouvertures).
+d3=$((maintenant - 3 * 86400))
+attendu_f=$(date -u -d "@$((d3 - 3600))" '+%Y-%m-%d %H:%M')
+mkdir -p "$work/etat"
+echo $((maintenant - 600)) >"$work/etat/audit-muet"
+echo "$d3" >"$work/etat/audit-muet-depuis"
+lancer 'oui\n' enquete
+grep "^Fenêtre :" "$(trace_enquete)/enquete.txt" | grep -cF "du $attendu_f" >/dev/null || ko "enquete_fenetre_debut (audit-muet) : $(grep '^Fenêtre :' "$(trace_enquete)/enquete.txt")"
+rm -rf "$work/etat" "$donnees/urgence"
+mkdir -p "$work/etat"
+printf '2 1 %s %s\n' $((maintenant - 600)) "$d3" >"$work/etat/piege-ouvertures"
+lancer 'oui\n' enquete
+grep "^Fenêtre :" "$(trace_enquete)/enquete.txt" | grep -cF "du $attendu_f" >/dev/null || ko "enquete_fenetre_debut (pièges) : $(grep '^Fenêtre :' "$(trace_enquete)/enquete.txt")"
+rm -rf "$work/etat" "$donnees/urgence"
 
 # RÉSUMÉ (en tête, avant la chronologie) : depuis quand, combien de visites, encore là ?
 # Faux système minimal (sys2) : fichiers anciens (hors fenêtre), journal d'audit en trois groupes
@@ -1030,11 +1046,18 @@ date +%s >"$work/etat/audit-muet"
 SHH_URGENCE_AUDITCTL='printf "enabled 1\npid 42\n"' SHH_URGENCE_MONTE='false' lancer 'oui\n' volume
 if ! { appele deverrouiller && ! dit "ATTENTION"; }; then ko "verrou_doux (auditd revenu) : bloqué par un drapeau audit-muet périmé"; fi
 rm -rf "$work/etat"
+# I6 : e-mail audit-muet raté (seul le début audit-muet-depuis est écrit) : même avertissement.
+modes_defaut
+mkdir -p "$work/etat"
+date +%s >"$work/etat/audit-muet-depuis"
+SHH_URGENCE_MONTE='false' lancer '\n' volume
+if ! { dit "ATTENTION" && ! appele deverrouiller && [ "$code" = 1 ]; }; then ko "verrou_doux (audit-muet-depuis, e-mail raté) : code $code"; fi
+rm -rf "$work/etat"
 
 # signal_sans_difference (A4) : alerte audit-muet ou pieges-muets, aucun fichier
 # changé : jamais « Rien de changé » ni code 0 ; traces et enquête prises sans couper, puis
 # « Couper le site maintenant ? » ; code 1.
-for f in audit-muet pieges-muets; do
+for f in audit-muet pieges-muets audit-muet-depuis pieges-muets-depuis; do
 	modes_defaut
 	mode conteneurs marche
 	rm -rf "$work/etat" "$donnees/urgence"
@@ -1302,7 +1325,7 @@ if [ -z "$v" ]; then ko "deverrouiller : verrou_signaux absente"; else
 	racine=$donnees
 	mkdir -p "$work/etat"
 	[ -z "$(SHH_ALERTE_ETAT=$work/etat verrou_signaux)" ] || ko "deverrouiller : signal sans raison"
-	for f in compromission:dur piege:dur piege-ouvertures:dur audit-muet:doux; do
+	for f in compromission:dur piege:dur piege-ouvertures:dur audit-muet:doux audit-muet-depuis:doux; do
 		date +%s >"$work/etat/${f%:*}"
 		SHH_ALERTE_ETAT=$work/etat verrou_signaux | grep -c "^${f#*:} " >/dev/null || ko "deverrouiller : ${f%:*} non classé « ${f#*:} »"
 		SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : site remis malgré ${f%:*}"

@@ -51,14 +51,18 @@ nom=shhdrop
 # redémarrage est alors périmée (alerte.sh la réévalue à son passage).
 auditd_tourne() { auditctl -s 2>/dev/null | awk '$1 == "pid" && $2 ~ /^[1-9][0-9]*$/ {ok = 1} END {exit !ok}'; }
 # verrou_signaux : une ligne « dur <raison> » (compromission notée, piège ouvert) ou « doux
-# <raison> » (audit-muet avec auditd arrêté) par signal en cours (A3).
+# <raison> » (audit-muet avec auditd arrêté ; drapeau d'envoi ou début audit-muet-depuis, écrit
+# par alerte.sh même si l'e-mail n'est pas parti, I6) par signal en cours (A3).
 verrou_signaux() {
 	local etat_alerte=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
+	# Le drapeau du disque système ($etat_alerte/compromission, écrit par urgence.sh à chaque
+	# compromission notée) fait le verrou : ici, avant le montage, $racine/urgence/compromission
+	# (sur le volume chiffré) n'est lisible que si le volume est déjà ouvert (M7).
 	if [ -f "$etat_alerte/compromission" ] || [ -f "$racine/urgence/compromission" ]; then
 		echo "dur compromission présumée notée (urgence.sh integrite)"
 	fi
 	if [ -f "$etat_alerte/piege" ] || [ -f "$etat_alerte/piege-ouvertures" ]; then echo "dur piège ouvert (alerte des pièges)"; fi
-	if [ -f "$etat_alerte/audit-muet" ] && ! auditd_tourne; then echo "doux alerte « enregistrement des commandes arrêté » en cours"; fi
+	if { [ -f "$etat_alerte/audit-muet" ] || [ -f "$etat_alerte/audit-muet-depuis" ]; } && ! auditd_tourne; then echo "doux alerte « enregistrement des commandes arrêté » en cours"; fi
 	return 0
 }
 
@@ -164,7 +168,7 @@ site_garde_coupe() {
 		[ ! -f "$etat_alerte/$f" ] || return 0
 	done
 	# audit-muet : périmé si auditd tourne de nouveau (ce redémarrage l'a relancé).
-	if [ -f "$etat_alerte/audit-muet" ] && ! auditd_tourne; then return 0; fi
+	if { [ -f "$etat_alerte/audit-muet" ] || [ -f "$etat_alerte/audit-muet-depuis" ]; } && ! auditd_tourne; then return 0; fi
 	[ -f "$racine/urgence/compromission" ]
 }
 

@@ -27,7 +27,8 @@
 #                                l'e-mail n'est pas parti : alerte.sh le renvoie), rappelé chaque
 #                                jour par alerte.sh. Chaque ouverture, même sans e-mail, est
 #                                comptée dans <SHH_ALERTE_ETAT>/piege-ouvertures (« <nombre>
-#                                <n°,n°…> <dernière> » depuis la pose), dit dans l'e-mail suivant.
+#                                <n°,n°…> <dernière> <première> » depuis la pose), dit dans
+#                                l'e-mail suivant.
 #
 # Jamais dans une sortie, un e-mail, le journal ou l'état : le chemin ou le nom d'un piège
 # (« piège n°k », son rang dans la liste). La liste n'est ni dans le dépôt, ni dans deploy/.env.
@@ -398,15 +399,19 @@ ecrire_etat() {
 	mv -f -- "$etat_alerte/$1.neuf" "$etat_alerte/$1"
 }
 alerter() { # <n°>
-	local k=$1 t prec_t="" heure texte code=0 envoi nb=0 nums=""
+	local k=$1 t prec_t="" heure texte code=0 envoi nb=0 nums="" der="" prem=""
 	t=$(date +%s)
-	# Toutes les ouvertures depuis la pose (I3) : comptées avant tout (aucune perdue).
-	if [ -f "$etat_alerte/piege-ouvertures" ]; then read -r nb nums _ <"$etat_alerte/piege-ouvertures" || true; fi
+	# Toutes les ouvertures depuis la pose (I3) : comptées avant tout (aucune perdue). La première
+	# est gardée (4e champ ; début de la fenêtre d'urgence.sh enquete, A10, I5) ; ancien format
+	# à 3 champs : la dernière connue sert de première.
+	if [ -f "$etat_alerte/piege-ouvertures" ]; then read -r nb nums der prem _ <"$etat_alerte/piege-ouvertures" || true; fi
 	[[ $nb =~ ^[0-9]{1,9}$ ]] || nb=0
 	[[ $nums =~ ^[0-9?]{1,4}(,[0-9?]{1,4}){0,49}$ ]] || nums=""
+	[[ $prem =~ ^[0-9]{1,12}$ ]] || prem=$der
+	if ! [[ $prem =~ ^[0-9]{1,12}$ ]] || [ "$nb" = 0 ] || [ "$prem" -gt "$t" ]; then prem=$t; fi
 	nb=$((nb + 1))
 	case ",$nums," in *",$k,"*) ;; *) nums=${nums:+$nums,}$k ;; esac
-	ecrire_etat piege-ouvertures "$nb $nums $t" || dire "piège n°$k : ouverture non notée (disque plein ?)"
+	ecrire_etat piege-ouvertures "$nb $nums $t $prem" || dire "piège n°$k : ouverture non notée (disque plein ?)"
 	# Un e-mail au plus par 10 min, tous pièges confondus (une rafale épuiserait le quota d'envoi) :
 	# le drapeau n'est réécrit qu'à chaque essai d'envoi, son heure est celle du dernier essai.
 	# Daté de plus de 5 min dans le futur (horloge corrigée) : périmé (I5).

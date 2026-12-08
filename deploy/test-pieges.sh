@@ -293,6 +293,21 @@ grep -qF ': 5 ouverture(s), piège(s) n°2,1.' "$w/courriels" || ko "rafale : ou
 grep -qF 'piège n°1 a été ouvert' "$w/courriels" || ko "rafale : première ouverture absente"
 read -r nb nums _ <"$w/alerte/piege-ouvertures" 2>/dev/null || true
 [ "${nb:-}" = 44 ] && [ "${nums:-}" = 2,1,3 ] || ko "rafale : ouvertures perdues « $(cat "$w/alerte/piege-ouvertures" 2>/dev/null) »"
+# I5 : la PREMIÈRE ouverture depuis la pose est gardée (4e champ ; fenêtre de l'enquête, A10),
+# la dernière avance : « <nombre> <n°…> <dernière> <première> ».
+read -r _ _ der prem <"$w/alerte/piege-ouvertures" 2>/dev/null || true
+[[ ${prem:-} =~ ^[0-9]+$ ]] && [ "$prem" = "$quand" ] || ko "premiere_ouverture : première ouverture « ${prem:-} » au lieu de $quand"
+[[ ${der:-} =~ ^[0-9]+$ ]] && [ "$der" -ge "$quand" ] || ko "premiere_ouverture : dernière ouverture « ${der:-} »"
+# Ancien format (3 champs) : la dernière connue sert de première.
+cp "$w/alerte/piege-ouvertures" "$w/ouvertures.sauve"
+cp "$w/alerte/piege" "$w/piege.sauve"
+printf '3 2 %s\n' $((quand - 50)) >"$w/alerte/piege-ouvertures"
+printf '%s\n' "$p1" >"$w/evenements"
+"$P" surveiller >/dev/null 2>&1 || true
+read -r _ _ _ prem <"$w/alerte/piege-ouvertures" 2>/dev/null || true
+[ "${prem:-}" = $((quand - 50)) ] || ko "premiere_ouverture : ancien format, première « ${prem:-} »"
+cp "$w/ouvertures.sauve" "$w/alerte/piege-ouvertures"
+cp "$w/piege.sauve" "$w/alerte/piege"
 # I5 : drapeau daté de plus de 5 min dans le futur (horloge corrigée) : périmé, e-mail envoyé.
 printf '%s 2 %s\n' "$(($(date +%s) + 5 * 86400))" "$(($(date +%s) + 5 * 86400))" >"$w/alerte/piege"
 printf '%s\n' "$p1" >"$w/evenements"

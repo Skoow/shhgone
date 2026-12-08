@@ -39,6 +39,10 @@
 #                    dans <dossier du registre>/non-envoye) : envoyé à ce passage
 #   L'état « integrite-muette » part aussi si l'état du contrôle d'intégrité disparaît après
 #   avoir été vu (vu-integrite ; de même vu-pieges, vu-audit).
+#   audit-muet et pieges-muets : leur début (heure Unix) est gardé dans <clé>-depuis, écrit dès
+#   le premier constat même si l'e-mail ne part pas, jamais déplacé par un rappel, effacé au
+#   retour à la normale ; urgence.sh et deverrouiller.sh le lisent comme drapeau du signal (A3,
+#   A4) et comme début de la fenêtre de l'enquête (A10) (I5, I6).
 #   et, une fois par jour :
 #     certificat-inconnu  un certificat émis pour le nom ou pour www.<nom> ces 3 derniers jours
 #                    n'est pas l'un de ceux que sert le site (journaux publics Certificate
@@ -221,7 +225,8 @@ etat_lire() {
 	if [ -f "$f" ]; then head -c 4096 -- "$f" 2>/dev/null || true; fi
 	return 0
 }
-etat_effacer() { rm -f -- "$etat/$1" "$secours/$1" 2>/dev/null || true; }
+# etat_effacer <nom> : l'état et son début (<nom>-depuis, s'il en a un).
+etat_effacer() { rm -f -- "$etat/$1" "$secours/$1" "$etat/$1-depuis" "$secours/$1-depuis" 2>/dev/null || true; }
 etat_ecrire() { # <nom> <contenu>
 	if { printf '%s\n' "$2" >"$etat/$1.neuf" && mv -f -- "$etat/$1.neuf" "$etat/$1"; } 2>/dev/null; then
 		if [ -e "$secours/$1" ]; then rm -f -- "$secours/$1" 2>/dev/null || true; fi
@@ -312,6 +317,9 @@ envoyer() {
 	esac
 	# Site coupé volontairement : les contrôles du certificat le verraient, ils se taisent.
 	if [ "$couper" = 1 ]; then case $cle in certificat | certificat-bientot) return 0 ;; esac; fi
+	# Signal lu par urgence.sh et deverrouiller.sh : son début, écrit dès le premier constat,
+	# avant l'envoi (même si l'e-mail échoue) et jamais déplacé par un rappel (I5, I6).
+	case $cle in audit-muet | pieges-muets) etat_existe "$cle-depuis" || etat_ecrire "$cle-depuis" "$now" || true ;; esac
 	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>raison ».
 	case $niveau in Bilan | Rappel) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$raison") ;; esac
 	# Moins d'e-mails (décision du propriétaire, 8 décembre 2026) : une urgence est envoyée quand
