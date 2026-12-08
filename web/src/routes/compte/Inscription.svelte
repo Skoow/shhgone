@@ -207,7 +207,27 @@
     // Passkey restée sur l'ordinateur : « Ajouter mon téléphone » (cérémonie chargée avant le clic ;
     // la session neuve est récente pendant 5 min, sinon l'offre reste dans Paramètres → Passkeys).
     if (!mobile && ou === "ici") tel = (await preparerAjout().catch(() => "echec")) === "pret" ? "propose" : "non";
+    finDecidee = true;
   }
+
+  /** « Continuer » : l'accueil, ou la suite demandée (achat d'une offre, création d'un salon). */
+  let parti = false;
+  function continuer() {
+    if (parti) return;
+    parti = true;
+    navigate(apresConnexion(apres, pagePrecedente() ?? "/"), { replace: true });
+  }
+  // « Compte créé » ne retient pas (demande du propriétaire, 8 décembre) : départ seul après 2 s
+  // vers la même suite que « Continuer », sauf si l'écran attend un geste (« Ajouter mon
+  // téléphone », second geste), montre une note à lire (clé gardée sur l'appareil, téléphone sans
+  // PRF) ou une erreur. « Continuer » reste pour partir tout de suite.
+  let finDecidee = $state(false);
+  const departAuto = $derived(etape === "fini" && finDecidee && !bandeau && !account.cleLocale && (tel === "non" || tel === "ajoute"));
+  $effect(() => {
+    if (!departAuto) return;
+    const id = setTimeout(continuer, 2000);
+    return () => clearTimeout(id);
+  });
 
   // Geste « Ajouter mon téléphone » : aucune requête avant navigator.credentials.create.
   async function ajouterTelephone() {
@@ -276,7 +296,7 @@
         {#if tel === "sans_prf"}<p data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
       {/if}
       {#snippet actions()}
-        <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={() => navigate(apresConnexion(apres, pagePrecedente() ?? "/"), { replace: true })}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
+        <Button variant={tel === "propose" ? "secondary" : "primary"} onpress={continuer}>{tel === "propose" ? t("account.phone.later") : t("account.continue")}</Button>
       {/snippet}
     </CarteMessage>
   </div>

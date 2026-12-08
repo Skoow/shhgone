@@ -17,7 +17,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { findIn, needle, scanDir } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
-import { decalerHeureServeur } from "./inscription-helpers";
+import { decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
 
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
 
@@ -95,7 +95,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
 
   // --- Créatrice : compte (pseudo choisi à l'inscription), création, salon prêt ----------------------
   await inscrire(page, shh.origin, pseudoA);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await expect(titre(page, "Créer un salon")).toBeVisible();
   await capture(page, "salon-nouveau");
   expect(await axe(page)).toEqual([]);

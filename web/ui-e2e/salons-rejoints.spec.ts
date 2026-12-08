@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons, decalerHeureServeur } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -162,7 +162,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
 
   // --- Création avec un nom (facultatif) -----------------------------------------------------------
   await inscrire(page, shh.origin, `Camille${r.slice(0, 2)}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   // Juste après l'inscription, liste de « Salons » fermée (K_L absente) : « Créer le salon » demande
   // d'abord la passkey du compte (décision du propriétaire du 6 décembre, campagne d'essais,
   // « salon créé ou rejoint liste fermée, puis page rechargée tôt », option a) ; le salon est rangé

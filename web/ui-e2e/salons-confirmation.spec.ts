@@ -17,7 +17,7 @@ import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { passOffert } from "./pass-helpers";
-import { decalerHeureServeur } from "./inscription-helpers";
+import { decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -61,7 +61,7 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   const champNom = page.getByLabel(/^Nom du salon/).and(page.locator("input"));
   if (await champNom.count()) await champNom.fill(nomSalon);
   const requetes: string[] = [];

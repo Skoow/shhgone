@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
+import { quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
@@ -113,7 +114,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   }
 
   await inscrire(page, shh.origin, pseudoA);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();

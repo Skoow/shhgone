@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
+import { quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -71,7 +72,7 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
   const pseudoB = `Bruno${r.slice(2, 4)}`;
   const pseudoC = `Chloe${r.slice(4, 6)}`;
   await inscrire(page, shh.origin, pseudoA);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -126,7 +127,7 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
 test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous « 40 messages non lus »", async ({ page, shh, browser }) => {
   const r = randomBytes(2).toString("hex");
   await inscrire(page, shh.origin, `Alice${r.slice(0, 2)}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();

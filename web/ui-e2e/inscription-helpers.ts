@@ -56,6 +56,18 @@ export async function inscrireVite(page: Page, origin: string, mobile: boolean):
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
+/**
+ * Quitte « Compte créé » : la carte part seule après 2 s (demande du propriétaire, 8 décembre),
+ * sauf si elle attend un geste (« Plus tard » sur ordinateur) ou montre une note. Clique
+ * « Continuer » ou « Plus tard » s'ils sont encore là, puis attend que la carte soit partie.
+ */
+export async function quitterCompteCree(page: Page): Promise<void> {
+  const carte = page.locator("[data-fin-inscription]");
+  const b = carte.getByRole("button", { name: /^(Continuer|Plus tard)$/ });
+  await b.click({ timeout: 1500 }).catch(() => undefined);
+  await expect(carte).toHaveCount(0, { timeout: 15_000 });
+}
+
 /** Navigation dans l'application, sans recharger (la session du compte n'est qu'en mémoire). */
 export async function allerSansRecharger(page: Page, chemin: string): Promise<void> {
   await page.evaluate((p) => {

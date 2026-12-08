@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
+import { quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 
 const SHHCHECK = fileURLToPath(new URL("../../deploy/shhcheck", import.meta.url));
@@ -202,7 +203,7 @@ async function inviter(browser: Browser, use: object, lien: string, mdp: string,
 async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { origin: string }, r: string): Promise<{ lien: string; mdp: string }> {
   await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -238,7 +239,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   // survit pas aux pages chargées par passOffert. D42-52 : aucune vente, seul l'accès offert existe.)
   await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   // Salon gardé d'office dans « Salons » (D42-30, D42-33) : plus de lien de gestion affiché.

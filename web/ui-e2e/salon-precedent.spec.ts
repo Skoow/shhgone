@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
+import { quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -49,7 +50,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
 
 test("Précédent dans la conversation : « Quitter le salon ? », Annuler ou Quitter, sans entrée d'historique de trop", async ({ page, shh }) => {
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
@@ -98,7 +99,7 @@ test("Précédent dans la conversation : « Quitter le salon ? », Annuler ou Qu
 // « Salon prêt » n'est pas gardé (même décision, modifiée par le propriétaire) : pas d'essai ici.
 test("Précédent sur la page d'explication d'un invité : la question, puis une seule entrée gardée jusqu'à la conversation", async ({ page, shh, browser }, info) => {
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();

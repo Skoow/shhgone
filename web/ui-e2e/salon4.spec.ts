@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
+import { quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALON4_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const PREFIXE = process.env.SALON4_PREFIXE ?? "salon4";
@@ -121,7 +122,7 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
 
   // --- Créatrice, invité sur téléphone, troisième personne ---------------------------------------
   await inscrire(page, shh.origin, pseudoA);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();

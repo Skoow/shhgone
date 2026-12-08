@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { confirmerSalons } from "./inscription-helpers";
+import { confirmerSalons, quitterCompteCree } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
 
@@ -202,7 +202,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await passOffert(page, shh);
   const pseudo = `Lea${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo, isMobile);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
   await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("[data-manage]")).toHaveCount(0);
@@ -341,7 +341,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
 test("accès offert et compte : rien à arrêter sur la carte (aucune requête d'arrêt), puis suppression du compte qui révoque le pass", async ({ page, shh, isMobile }) => {
   await passOffert(page, shh);
   await inscrire(page, shh.origin, `Max${randomBytes(3).toString("hex")}`);
-  await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
+  await quitterCompteCree(page);
   // Attendre la page de suite (création d'un salon) : sinon elle remplace la page Compte.
   // Attente positive (page « Créer un salon » affichée) : les deux attentes négatives seules
   // passaient aussi pendant la transition de page, sans titre (téléphone : transition de vue).

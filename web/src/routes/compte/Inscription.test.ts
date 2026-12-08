@@ -32,6 +32,8 @@ const C = vi.hoisted(() => ({
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 vi.mock("./preuve", () => ({ obtenirPreuve: async () => PREUVE }));
+const N = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock("../../app/router.svelte", async (orig) => ({ ...(await orig<object>()), navigate: N.navigate }));
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Inscription } = await import("./Inscription.svelte");
 const { onAnnounce } = await import("../../ui/announce");
@@ -40,6 +42,7 @@ beforeEach(() => {
   setLang("fr");
   appareil("telephone"); // téléphone : parcours inchangé ; ordinateur : tests « sur ordinateur » plus bas
   for (const f of Object.values(C)) f.mockReset();
+  N.navigate.mockReset();
   C.preparerInscription.mockResolvedValue(undefined);
   C.inscriptionPrete.mockReturnValue(true);
   C.creerPasskey.mockResolvedValue("cle");
@@ -200,6 +203,32 @@ describe("inscription par passkey", () => {
     expect(document.querySelector("[data-fin-inscription] .act")!.textContent).toContain("Continuer");
   });
 
+  // Demande du propriétaire (8 décembre) : « Compte créé » part seul après 2 s vers la même suite
+  // que « Continuer » (ici l'accueil), sauf geste attendu ou note à lire.
+  it("« Compte créé » : départ seul après 2 s vers l'accueil", async () => {
+    await jusquALaCle();
+    await noterCle();
+    saisir(LG, "CD34");
+    await presser("Terminer");
+    expect(texte()).toContain("Compte créé.");
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(N.navigate).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(N.navigate).toHaveBeenCalledWith("/", { replace: true }), { timeout: 2000 });
+    expect(N.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("« Compte créé » avec une note à lire (clé gardée sur l'appareil) : reste affiché", async () => {
+    C.terminerInscription.mockImplementation(async () => void (account.cleLocale = true));
+    await jusquALaCle();
+    await noterCle();
+    saisir(LG, "CD34");
+    await presser("Terminer");
+    expect(texte()).toContain("Compte créé.");
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(N.navigate).not.toHaveBeenCalled();
+    expect(bouton("Continuer")).toBeTruthy();
+  });
+
   it("deuxième confirmation quand le gestionnaire annonce PRF sans le rendre", async () => {
     C.creerPasskey.mockResolvedValue("second");
     C.deuxiemeGeste.mockResolvedValue(true);
@@ -313,6 +342,9 @@ describe("inscription sur ordinateur", () => {
     expect(C.preparerAjout).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("Votre passkey est gardée sur cet ordinateur.");
     expect(bouton("Plus tard")).toBeTruthy();
+    // Geste attendu (« Ajouter mon téléphone ») : aucun départ seul.
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(N.navigate).not.toHaveBeenCalled();
     await presser("Ajouter mon téléphone");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
     expect(texte()).toContain("Téléphone ajouté.");
