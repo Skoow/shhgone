@@ -48,8 +48,9 @@
 # ouvertures (AIDE lit aussi les pièges).
 # État (aucun chemin) : /var/lib/shhdrop-integrite/etat, lu par alerte.sh pour le bilan du lundi ;
 # dernier-ok (heure du dernier contrôle propre), lu par urgence.sh enquete (début de la fenêtre).
-# Configuration d'auditd (/etc/audit : auditd.conf, règles) comprise dans la base ; son journal
-# (tmpfs /run/shhdrop-audit) n'en est pas, comme tout /run.
+# Configuration d'auditd (/etc/audit : auditd.conf, rules.d) comprise dans la base, sauf
+# audit.rules et audit.rules.prev (générés par augenrules depuis rules.d) ; son journal (tmpfs
+# /run/shhdrop-audit) n'en est pas, comme tout /run.
 #
 # Essais (deploy/test-integrite.sh) : SHH_INTEGRITE_RACINE (préfixe de tous les chemins lus),
 # SHH_INTEGRITE_ETAT, SHH_INTEGRITE_MAINTENANT, SHH_INTEGRITE_AIDE (binaire),
@@ -179,6 +180,12 @@ conf_systeme() {
 		tmpfiles.d update-motd.d audit; do
 		arbre "/etc/$d" Contenu
 	done
+	# Règles d'audit GÉNÉRÉES (A2, vague finale) : augenrules (au démarrage d'auditd) réécrit
+	# /etc/audit/audit.rules et sa copie .prev depuis rules.d, qui reste contrôlé (comme
+	# auditd.conf) ; les règles en service sont comparées par installer-surveillance.sh et
+	# alerte.sh (audit-muet). Sinon : fausse différence au premier redémarrage qui charge de
+	# nouvelles règles.
+	printf '!/etc/audit/audit\\.rules$\n!/etc/audit/audit\\.rules\\.prev$\n'
 	for f in sudoers sudo.conf crontab anacrontab passwd shadow group gshadow subuid subgid \
 		ld.so.preload ld.so.conf profile bash.bashrc environment sysctl.conf modules hosts \
 		nsswitch.conf rc.local; do
@@ -339,24 +346,28 @@ controle_bases() { # écrit un problème par ligne
 		fi
 	done
 }
-controle_ecrivains() { # programmes autres que le serveur qui ont une base ouverte en écriture
-	local proc=${SHH_INTEGRITE_PROC:-$r/proc} d fd cible exe flags vus=""
-	for d in "$proc"/[0-9]*; do
-		[ -d "$d/fd" ] || continue
-		for fd in "$d"/fd/*; do
-			cible=$(readlink "$fd" 2>/dev/null) || continue
-			case $cible in "${donnees#"$r"}"/data/*.db | "${donnees#"$r"}"/data/*.db-wal) ;; *) continue ;; esac
-			flags=$(sed -n 's/^flags:[[:space:]]*//p' "$d/fdinfo/${fd##*/}" 2>/dev/null)
-			[ -n "$flags" ] && [ $((8#$flags & 3)) -ne 0 ] || continue # O_WRONLY ou O_RDWR
-			exe=$(readlink "$d/exe" 2>/dev/null || echo "?")
-			case $exe in /shhdrop) continue ;; esac
-			# La sauvegarde quotidienne (sqlite3, unité shhdrop-sauvegarde) copie comptes.db.
-			if [ "${exe##*/}" = sqlite3 ] && grep -q 'shhdrop-sauvegarde' "$d/cgroup" 2>/dev/null; then continue; fi
-			case " $vus " in *" $exe:${cible##*/} "*) continue ;; esac
-			vus="$vus $exe:${cible##*/}"
-			echo "base ${cible##*/} : ouverte en écriture par un autre programme que le serveur ($(propre "$exe"))"
-		done
-	done
+controle_ecrivains() {
+	# Un seul « find » pour tous les descripteurs (une commande par descripteur remplissait le
+	# journal d'audit en mémoire : ~600 commandes par passage, exercice du 8 décembre) ; drapeaux
+	# lus par « read » (interne) ; readlink seulement pour les descripteurs ouverts sur une base.
+	local proc=${SHH_INTEGRITE_PROC:-$r/proc} d=${donnees#"$r"}/data fd pid cible exe flags l vus=""
+	while IFS= read -r fd; do
+		pid=${fd%/fd/*}
+		cible=$(readlink "$fd" 2>/dev/null) || continue
+		case $cible in "$d"/*.db | "$d"/*.db-wal) ;; *) continue ;; esac
+		flags=""
+		while IFS= read -r l; do
+			if [[ $l =~ ^flags:[[:space:]]*([0-7]+)$ ]]; then flags=${BASH_REMATCH[1]}; fi
+		done 2>/dev/null <"$pid/fdinfo/${fd##*/}" || true
+		[ -n "$flags" ] && [ $((8#$flags & 3)) -ne 0 ] || continue # O_WRONLY ou O_RDWR
+		exe=$(readlink "$pid/exe" 2>/dev/null || echo "?")
+		case $exe in /shhdrop) continue ;; esac
+		# La sauvegarde quotidienne (sqlite3, unité shhdrop-sauvegarde) copie comptes.db.
+		if [ "${exe##*/}" = sqlite3 ] && grep -q 'shhdrop-sauvegarde' "$pid/cgroup" 2>/dev/null; then continue; fi
+		case " $vus " in *" $exe:${cible##*/} "*) continue ;; esac
+		vus="$vus $exe:${cible##*/}"
+		echo "base ${cible##*/} : ouverte en écriture par un autre programme que le serveur ($(propre "$exe"))"
+	done < <(find "$proc"/[0-9]*/fd -mindepth 1 -maxdepth 1 -type l \( -lname "$d/*.db" -o -lname "$d/*.db-wal" \) -print 2>/dev/null || true)
 }
 image_etat="" # ok, ou la raison de l'écart (sans chemin ni adresse)
 controle_images() {
@@ -417,7 +428,9 @@ empreinte() {
 	local f
 	for f in "$etat/systeme.db" "$etat/volume.db" "$confdir/integrite-systeme.conf" "$confdir/integrite-volume.conf" \
 		"$etat/dpkg-acceptes" "$etat/paquets-avant"; do
-		[ -f "$f" ] && sha256sum <"$f" | cut -d' ' -f1
+		# « if » et non « && » : un dernier fichier absent (aucune base, dossier d'état effacé)
+		# ne doit pas rendre 1, ce qui arrêtait verifier (set -e) avant l'URGENT.
+		if [ -f "$f" ]; then sha256sum <"$f" | cut -d' ' -f1; fi
 	done | sha256sum | cut -c1-16 | sed -E 's/(....)(....)(....)(....)/\1-\2-\3-\4/'
 }
 n_paquets=0 n_ecarts=0
@@ -435,6 +448,9 @@ volume_monte() {
 	if [ -n "${SHH_INTEGRITE_MONTE:-}" ]; then [ "$SHH_INTEGRITE_MONTE" = oui ]; else mountpoint -q "$donnees"; fi
 }
 installee() { command -v "$aide_bin" >/dev/null 2>&1 && [ -f "$etat/systeme.db" ]; }
+# jamais_posee : aucune base n'a jamais été posée ici (ni base, ni journal des bases, ni
+# configuration d'AIDE). Même règle que integrite_jamais_posee (commun.sh).
+jamais_posee() { [ ! -e "$etat/systeme.db" ] && [ ! -e "$etat/journal-base" ] && [ ! -e "$confdir/integrite-systeme.conf" ]; }
 
 # --- refaire ------------------------------------------------------------------------------------
 # lister_refaire <systeme|volume> : ajoute les différences du moment à liste (affichée, 200 au plus)
@@ -517,7 +533,7 @@ Changements acceptés par cette base depuis la précédente (chemins seulement) 
 		if [ "$(wc -l <"$etat/dpkg-acceptes")" -gt 30 ]; then texte+="- … (30 premiers seulement ; souvent des fichiers de documentation absents, sans effet)"$'\n'; fi
 	fi
 	texte+="
-Si vous n'avez lancé ni mise à jour ni commande ces dernières minutes : README, « Que faire si une alerte d'intégrité arrive »."
+Si tu n'as lancé ni mise à jour ni commande ces dernières minutes : README, « Que faire si une alerte d'intégrité arrive »."
 	# Aucun e-mail (décision du propriétaire, 8 décembre 2026 : trop d'e-mails, un à chaque
 	# installation) : la liste s'affiche ici, dans la fenêtre de qui a lancé la commande, et le
 	# bilan du lundi liste chaque base refaite de la semaine (journal-base). Une base refaite par
@@ -530,9 +546,14 @@ verifier() { # [--sans-courriel]
 	local pbs=() maj=() q p l volume=vérifié avant apres rapport code ents sans_courriel=${1:-}
 	image_etat=""
 	if ! command -v "$aide_bin" >/dev/null 2>&1; then
-		pbs+=("AIDE absent : il a été retiré (deploy.sh le réinstalle)")
+		# Jamais posée (première installation où le paquet n'a pas pu s'installer) ou retiré.
+		if jamais_posee; then
+			pbs+=("AIDE absent : il n'a jamais été installé sur cette machine (aucune base posée ; installation incomplète ?)")
+		else
+			pbs+=("AIDE absent : il a été retiré")
+		fi
 	elif [ ! -f "$etat/systeme.db" ]; then
-		pbs+=("base d'intégrité absente (effacée ?) : deploy.sh la refait après vérification")
+		pbs+=("base d'intégrité absente (effacée ?)")
 	else
 		avant=$(empreinte)
 		preparer_paquets
@@ -595,12 +616,12 @@ NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
 	for l in "${pbs[@]:0:200}"; do texte+=$'\n'"- $l"; done
-	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (liste complète : sudo $depot/deploy/integrite.sh verifier)"; fi
+	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (non listées : trop nombreuses)"; fi
 	texte+="
 
 Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou celle de ta dernière installation)
 Volume chiffré : $volume
-Si c'est toi (modification voulue) : sudo $depot/deploy/integrite.sh refaire \"raison\"
+Même si c'est toi, ne refais pas la base à la main : la commande ci-dessous trie (mises à jour Debian ou non) et ne propose d'accepter que la liste affichée.
 
 À faire :
   \$ sudo $depot/deploy/urgence.sh integrite"

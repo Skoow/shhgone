@@ -132,6 +132,8 @@ b1=$(etat base)
 [[ $b1 =~ ^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$ ]] || ko "base : empreinte « $b1 »"
 grep -q "Base d'intégrité : $b1 (précédente : aucune)" "$w/base.out" || ko "base : empreinte non affichée"
 propre base
+# tutoiement (A20) : texte affiché par refaire.
+grep -qE '\b(vous|votre|vos)\b' "$w/base.out" && ko "tutoiement : vouvoiement dans la sortie de refaire ($(grep -aE '\b(vous|votre|vos)\b' "$w/base.out"))"
 
 # 2. Rien de changé : silence (aucun e-mail), même empreinte.
 lance rien verifier
@@ -168,7 +170,9 @@ grep -q '^Raison : ' <<<"$t" || ko "integrite_modele : ligne « Raison : » abse
 grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
 grep -q '^À faire :$' <<<"$t" || ko "integrite_modele : bloc « À faire : » absent"
 grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif « sudo deploy/ » dans l'e-mail"
-grep -qxF "Si c'est toi (modification voulue) : sudo $depot/deploy/integrite.sh refaire \"raison\"" <<<"$t" || ko "integrite_modele : commande refaire sans le chemin réel"
+# integrite_sans_refaire (A1, I7) : l'e-mail ne propose jamais « refaire » (qui accepte tout sans
+# tri) ni « deploy.sh la refait / le réinstalle » : seulement urgence.sh integrite, qui trie.
+grep -qE 'integrite\.sh refaire|deploy\.sh (la refait|le réinstalle|l.installe)' "$w/change.mail" && ko "integrite_sans_refaire : l'e-mail propose de refaire la base sans tri ($(grep -aE 'refaire|deploy\.sh' "$w/change.mail" | head -n 3))"
 grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
 grep -qF 'class="raison"' <<<"$h" || ko "integrite_modele : encadré raison absent du HTML"
 grep -qF 'class="afaire"' <<<"$h" || ko "integrite_modele : encadré À faire absent du HTML"
@@ -187,6 +191,39 @@ grep -q "Base d'intégrité : $b2 (précédente : $b1)" "$w/refaite.out" || ko "
 propre refaite
 lance apres verifier
 [ ! -s "$w/apres.mail" ] || ko "apres : e-mail après réinitialisation : $(grep Subject "$w/apres.mail")"
+
+# audit_rules_genere (A2) : /etc/audit/audit.rules et sa copie .prev, réécrits par augenrules au
+# démarrage depuis rules.d (contrôlé), sont hors de la base : un redémarrage qui charge de
+# nouvelles règles ne donne aucune différence. rules.d et auditd.conf restent contrôlés.
+mkdir -p "$r/etc/audit/rules.d"
+printf -- '-D\n' >"$r/etc/audit/rules.d/shhdrop.rules"
+printf 'log_file = /run/shhdrop-audit/audit.log\n' >"$r/etc/audit/auditd.conf"
+printf -- '-D\n' >"$r/etc/audit/audit.rules"
+lance audit-base refaire "règles d'audit"
+printf -- '-D\n-w /root/env.bak -p rwa -k piege\n' >"$r/etc/audit/audit.rules"
+printf -- '-D\n' >"$r/etc/audit/audit.rules.prev"
+chmod 0600 "$r/etc/audit/audit.rules"
+lance audit-genere verifier
+[ ! -s "$w/audit-genere.mail" ] || ko "audit_rules_genere : alerte pour audit.rules réécrit par augenrules ($(grep -a '^- ' "$w/audit-genere.mail" | head -n 3))"
+[ "$(etat resultat)" = ok ] || ko "audit_rules_genere : état $(etat resultat)"
+printf -- '-D\n-w /tmp -p rwa\n' >"$r/etc/audit/rules.d/shhdrop.rules"
+printf 'log_file = /var/log/audit/audit.log\n' >"$r/etc/audit/auditd.conf"
+lance audit-regles verifier
+grep -qF -- "- changé : /etc/audit/rules.d/shhdrop.rules" "$w/audit-regles.mail" || ko "audit_rules_genere : rules.d plus contrôlé"
+grep -qF -- "- changé : /etc/audit/auditd.conf" "$w/audit-regles.mail" || ko "audit_rules_genere : auditd.conf plus contrôlé"
+rm -rf "$r/etc/audit"
+lance audit-fin refaire "règles d'audit retirées"
+
+# liste_longue (B5) : plus de 200 différences : la liste s'arrête à 200, avec le nombre des
+# autres, sans renvoyer à « integrite.sh verifier » (qui enverrait un URGENT de plus et ne donne
+# pas plus de 200 lignes non plus).
+mkdir -p "$r/usr/local/lib/beaucoup"
+for i in $(seq 1 205); do : >"$r/usr/local/lib/beaucoup/f$i"; done
+lance longue verifier
+grep -qE -- "^- … et [0-9]+ autre\(s\)" "$w/longue.mail" || ko "liste_longue : nombre des autres absent ($(grep -a -- '- …' "$w/longue.mail"))"
+grep -qF 'integrite.sh verifier' "$w/longue.mail" && ko "liste_longue : renvoi à integrite.sh verifier"
+rm -rf "$r/usr/local/lib/beaucoup"
+lance longue-fin refaire "fichiers retirés"
 
 # 5. Mise à jour automatique d'un paquet officiel (fichier de configuration identique au
 #    paquet) : pas d'alerte, base mise à jour seule, sans e-mail (bilan du lundi).
@@ -361,6 +398,20 @@ grep -qF "base shares.db : ouverte en écriture par un autre programme que le se
 base "$r/srv/shhdrop/data/comptes.db" 5
 chmod 0600 "$r/srv/shhdrop/data/shares.db"
 rm -rf "$proc/200"
+# ecrivains_peu_de_commandes (A13, B4 de l'exercice) : un processus aux nombreux descripteurs
+# (aucun sur une base) ne lance pas une commande par descripteur (chaque commande remplit le
+# journal d'audit en mémoire) : quelques commandes en tout.
+mkdir -p "$proc/300/fd" "$proc/300/fdinfo" "$w/espion"
+ln -s /usr/bin/bavard "$proc/300/exe"
+for i in $(seq 1 60); do ln -s "/tmp/autre-$i" "$proc/300/fd/$i"; done
+printf '#!/bin/sh\necho x >>"%s/readlink.log"\nexec /usr/bin/readlink "$@"\n' "$w" >"$w/espion/readlink"
+chmod +x "$w/espion/readlink"
+: >"$w/readlink.log"
+PATH=$w/espion:$PATH lance ecrivains verifier
+n=$(wc -l <"$w/readlink.log")
+[ "$n" -le 5 ] || ko "ecrivains_peu_de_commandes : $n readlink pour 61 descripteurs"
+grep -qF "ouverte en écriture" "$w/ecrivains.mail" && ko "ecrivains_peu_de_commandes : écrivain inventé"
+rm -rf "$proc/300"
 
 # 9. Conformité : SFTP rouvert, alerte SSH retirée, journal de sshd bavard.
 export SHH_INTEGRITE_SSHD_T='printf "loglevel INFO\npasswordauthentication no\nkbdinteractiveauthentication no\nsubsystem sftp /usr/lib/openssh/sftp-server\n"'
@@ -468,6 +519,14 @@ case $(etat volume) in "non monté"*) ;; *) ko "verrouille : volume « $(etat vo
 export SHH_INTEGRITE_MONTE=oui SHH_INTEGRITE_AIDE=$w/aide-absent
 lance sans-aide verifier
 grep -qF "AIDE absent" "$w/sans-aide.mail" || ko "sans-aide : non signalé"
+grep -qE 'deploy\.sh (la refait|le réinstalle|l.installe)|integrite\.sh refaire' "$w/sans-aide.mail" && ko "sans-aide : l'e-mail renvoie à deploy.sh ou à refaire ($(grep -aE 'deploy\.sh|refaire' "$w/sans-aide.mail" | head -n 2))"
+grep -qF 'il a été retiré' "$w/sans-aide.mail" || ko "sans-aide : base présente, retrait non dit"
+# jamais_installe (M3) : AIDE absent et aucune base n'a jamais été posée (première installation
+# où le paquet n'a pas pu être installé) : dit tel quel, pas « retiré ».
+mkdir -p "$w/r-vierge"
+SHH_INTEGRITE_ETAT=$w/etat-vierge SHH_INTEGRITE_RACINE=$w/r-vierge lance jamais verifier
+grep -qF 'il a été retiré' "$w/jamais.mail" && ko "jamais_installe : « retiré » alors qu'aucune base n'a jamais été posée"
+grep -qF 'jamais été installé' "$w/jamais.mail" || ko "jamais_installe : non dit ($(grep -a -A2 '^En cause' "$w/jamais.mail"))"
 unset SHH_INTEGRITE_AIDE
 
 # 11. Base effacée : URGENT ; empreinte affichée sur demande.
@@ -476,6 +535,12 @@ lance empreinte empreinte
 rm -f "$w/etat/systeme.db"
 lance effacee verifier
 grep -qF "base d'intégrité absente" "$w/effacee.mail" || ko "effacee : non signalé"
+grep -qE 'deploy\.sh (la refait|le réinstalle|l.installe)|integrite\.sh refaire' "$w/effacee.mail" && ko "effacee : l'e-mail renvoie à deploy.sh ou à refaire"
+# etat_efface : tout le dossier d'état effacé (configuration d'AIDE gardée) : URGENT quand même
+# (empreinte() rendait 1 sans paquets-avant : verifier s'arrêtait sans rien envoyer, code 1).
+rm -rf "$w/etat"
+lance etat-efface verifier
+grep -qF "base d'intégrité absente" "$w/etat-efface.mail" || ko "etat_efface : aucun URGENT ($(cat "$w/etat-efface.err"))"
 
 # 12. installer-surveillance.sh (deploy.sh) : PAM, SFTP coupé, unités ; idempotent.
 s=$w/s
