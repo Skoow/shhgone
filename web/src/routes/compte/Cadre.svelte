@@ -263,8 +263,10 @@
     color: var(--text);
     font-weight: 600;
   }
+  /* Étape en cours : barre pleine d'une autre couleur (jamais à moitié : retour du propriétaire,
+     8 décembre). Faite : pleine, couleur d'accent. À venir : vide. */
   .rail li.on::before {
-    background: linear-gradient(90deg, var(--accent) 50%, var(--hair-2) 50%);
+    background: color-mix(in oklab, var(--accent) 40%, var(--hair-2));
   }
   .rail .n {
     margin-inline-end: 0.35em;

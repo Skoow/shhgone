@@ -34,7 +34,18 @@ async function inscrire(page: Page, url: string): Promise<string> {
   await page.getByRole("button", { name: "Simuler la passkey", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Votre clé de récupération" })).toBeVisible({ timeout: 30_000 });
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
+  // La carte ne change pas de taille au clic sur « Copier » (retour du propriétaire, 8 décembre) :
+  // ni le champ (« Copier » → « Copié », même largeur), ni la carte (phrase d'attente gardée en place).
+  const taille = () => page.locator("[data-cle-champ]").evaluate((el) => {
+    const carte = el.parentElement!.getBoundingClientRect();
+    const champ = el.getBoundingClientRect();
+    const bouton = el.querySelector("button")!.getBoundingClientRect();
+    return [carte.width, carte.height, champ.height, bouton.width].map(Math.round);
+  });
+  const avant = await taille();
   await page.getByRole("button", { name: "Copier", exact: true }).click(); // « Je l'ai notée » attend la clé copiée ou téléchargée
+  await expect(page.getByRole("button", { name: "Copié", exact: true })).toBeVisible();
+  expect(await taille()).toEqual(avant);
   await page.getByRole("button", { name: "Je l'ai notée", exact: true }).click();
   const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);

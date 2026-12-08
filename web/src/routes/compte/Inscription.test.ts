@@ -163,10 +163,15 @@ describe("inscription par passkey", () => {
     expect(document.querySelector("[data-rappel]")!.getAttribute("role")).toBe("status");
     await presser("Je l'ai notée");
     expect(document.querySelector("#compte-titre")!.textContent).toBe("Votre clé de récupération"); // on reste sur la clé
-    expect(document.querySelector("[data-rappel]")!.textContent).toBe("Copiez, téléchargez ou recopiez d'abord votre clé : sans elle, le compte peut être perdu.");
+    expect(document.querySelector("[data-rappel]")!.textContent).toBe("Copiez ou téléchargez d'abord votre clé : sans elle, le compte peut être perdu.");
     expect(document.activeElement).toBe(bouton("Copier"));
+    // 8 décembre (propriétaire) : plus de « Je l'ai recopiée à la main ».
+    expect(texte()).not.toContain("recopiée à la main");
     await presser("Télécharger (.txt)");
     expect(bouton("Je l'ai notée").getAttribute("aria-disabled")).toBeNull();
+    // La phrase d'attente garde sa place (la carte ne change pas de taille), masquée et non annoncée.
+    expect(document.querySelector("[data-attente]")!.classList.contains("cache")).toBe(true);
+    expect(document.querySelector("[data-attente]")!.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelector("[data-rappel]")!.textContent).toBe("");
     await presser("Je l'ai notée");
     expect(texte()).toContain("Vérification");

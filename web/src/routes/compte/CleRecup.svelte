@@ -7,7 +7,9 @@
   // « Copier » ni « Télécharger » n'a servi ; cliqué quand même, une phrase courte dit pourquoi
   // (role=status, annoncée) et le focus va sur « Copier ». 28 novembre (essais) : troisième geste
   // « Je l'ai recopiée à la main », pour qui la note sur papier sans passer par le presse-papiers ;
-  // une phrase dit dès l'arrivée ce que le bouton attend. 2 décembre (D42-65, demande du
+  // une phrase dit dès l'arrivée ce que le bouton attend. 8 décembre (propriétaire) : ce troisième
+  // geste est retiré (« ne fait rien ») ; « Télécharger (.txt) » centré ; la carte ne change plus
+  // de taille au clic sur « Copier ». 2 décembre (D42-65, demande du
   // propriétaire) : « Copier » dans le champ de la clé, à droite (comme les champs de « Lien
   // prêt ») ; « Télécharger (.txt) » juste dessous ; mêmes fichier et contenu qu'avant.
   import { tick } from "svelte";
@@ -49,10 +51,6 @@
     copiee = ok;
     if (ok) minuteur = setTimeout(() => (copiee = false), 2000);
   }
-  function recopiee() {
-    sauvee = true;
-    rappel = false;
-  }
   function telecharger() {
     sauvee = true;
     rappel = false;
@@ -77,7 +75,8 @@
   </p>
   <Button variant="secondary" dense onpress={copier} bind:el={elCopier} data-cle-copier>
     {#snippet icon()}{#if copiee}<Check size={18} strokeWidth={2.25} aria-hidden="true" />{:else}<Copy size={18} strokeWidth={1.75} aria-hidden="true" />{/if}{/snippet}
-    {copiee ? t("common.copied") : t("account.key.copy")}
+    <!-- Les deux libellés occupent la même case : la largeur ne change pas à « Copié » (la carte ne bouge pas). -->
+    <span class="bascule" data-autre={copiee ? t("account.key.copy") : t("common.copied")}>{copiee ? t("common.copied") : t("account.key.copy")}</span>
   </Button>
 </div>
 <div class="sous">
@@ -89,10 +88,10 @@
 <p class="note">{t("account.key.store")}</p>
 {#if avertissement}<p class="note warn" data-pas-encore>{avertissement}</p>{/if}
 <div class="actions">
-  <Button variant="ghost" onpress={recopiee} data-recopiee>{t("account.key.byhand")}</Button>
   <Button softDisabled={!sauvee} onpress={notee}>{t("account.key.noted")}</Button>
 </div>
-{#if !sauvee && !rappel}<p class="note" data-attente>{t("account.key.waiting")}</p>{/if}
+<!-- Place gardée une fois la clé sauvée : la carte garde sa taille (texte masqué, non annoncé). -->
+<p class={["note", { cache: sauvee || rappel }]} data-attente aria-hidden={sauvee || rappel ? "true" : undefined}>{t("account.key.waiting")}</p>
 
 <style>
   .champ {
@@ -127,6 +126,7 @@
   }
   .sous {
     display: flex;
+    justify-content: center;
   }
   .rappel {
     color: var(--warn);
@@ -136,5 +136,18 @@
   }
   .warn {
     color: var(--warn);
+  }
+  .bascule {
+    display: inline-grid;
+  }
+  /* L'autre libellé, invisible, dans la même case : réserve la largeur du plus long. */
+  .bascule::after {
+    content: attr(data-autre);
+    grid-area: 1 / 1;
+    visibility: hidden;
+    height: 0;
+  }
+  .cache {
+    visibility: hidden;
   }
 </style>
