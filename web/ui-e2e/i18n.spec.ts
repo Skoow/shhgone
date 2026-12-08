@@ -31,11 +31,11 @@ test.describe("français par défaut", () => {
     await expect(en.page).toHaveTitle("Security and encryption · Shhgone");
     // Pages bilingues : l'adresse donne la langue.
     await expect(en.page).toHaveURL(shh.origin + "/en/security");
-    // « /en… » vaut choix de l'anglais (n° 16) : « / » renvoie ensuite vers « /en ».
-    await expect.poll(() => en.page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-lang": "en" });
+    // Plus de choix gardé (D42-108, 8 décembre) : rien sur l'appareil, « / » reste « / ».
+    expect(await en.page.evaluate(() => ({ ...localStorage }))).toEqual({});
     await en.page.goto(shh.origin + "/");
-    await expect(en.page).toHaveURL(shh.origin + "/en");
-    await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(en.page).toHaveURL(shh.origin + "/");
+    await expect(en.page.locator("html")).toHaveAttribute("lang", "fr");
     await en.ctx.close();
     // Navigateur anglophone sans choix gardé : « / » reste en français (robots d'indexation) et
     // propose « English version ».

@@ -1,8 +1,7 @@
-// Langue choisie (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) : le lien
-// « English / Français » (ui/LangueLien.svelte), visible sur toutes les pages, et toute adresse
-// « /en… » gardent le seul mot « fr » ou « en » sur l'appareil (app/preferences.ts) ; il vaut pour
-// toute la visite, application comprise. Sans choix gardé : la langue du navigateur.
-// « /en/send », « /en/s », « /en/account/… » (ENVOI-8, OUV-13, TRANS-10) : la même page que sans
+// Langue (D42-108, 8 décembre, revient sur la décision n° 16 du 6 décembre) : plus de lien
+// « English / Français » ni de choix gardé sur l'appareil ; la langue suit le navigateur
+// (detectLang), sauf sur les pages bilingues ci-dessous. « /en/send », « /en/s »,
+// « /en/account/… » (ENVOI-8, OUV-13, TRANS-10), adresses déjà publiées : la même page que sans
 // « /en », en anglais ; « /en » est retiré de l'adresse au chargement (enAppli).
 //
 // Pages bilingues (référencement et stabilité de l'affichage) : l'accueil et les pages

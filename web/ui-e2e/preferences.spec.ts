@@ -1,7 +1,7 @@
 // Préférences d'affichage (décisions du propriétaire du 6 décembre, campagne d'essais) :
 // n° 17 (thème gardé sur l'appareil, appliqué avant le premier affichage, sur toutes les pages)
-// et n° 16 (lien « English / Français » partout, choix gardé pour toute la visite ; « /en/send »,
-// « /en/s » servies en anglais).
+// et D42-108 (8 décembre : plus de lien de langue ni de choix gardé ; « /en/send », « /en/s »
+// servies en anglais).
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { foot } from "./foot-helpers";
@@ -17,7 +17,6 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
   test("sans compte : le choix tient sur une page d'information, sur /s, au rechargement, sans éclair", async ({ page, shh, isMobile }) => {
     // Téléphone : le bouton soleil et lune est en bas du menu ☰ (UI §28).
     const basculer = async () => {
-      // « /en/pricing » vaut choix de l'anglais (n° 16) : le second passage est en anglais.
       if (isMobile) await page.getByRole("banner").getByRole("button", { name: /^(Ouvrir le menu|Open menu)$/ }).click();
       await page.locator("[data-theme-toggle]:visible").first().click();
       if (isMobile) await page.keyboard.press("Escape");
@@ -37,39 +36,32 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     expect(await page.locator("html").getAttribute("data-theme")).toBe("light");
     await calme(page);
-    // Retour au réglage de l'appareil : la clé est retirée. « /en/pricing » ci-dessus vaut choix de
-    // l'anglais (n° 16) : « shh-lang » peut rester, rien d'autre.
+    // Retour au réglage de l'appareil : la clé est retirée ; plus de langue gardée (D42-108).
     await page.goto(shh.origin + "/shares");
     await basculer();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
-    expect(await page.evaluate(() => Object.keys({ ...localStorage }).filter((k) => k !== "shh-lang"))).toEqual([]);
+    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
   });
 });
 
-test.describe("langue choisie (n° 16)", () => {
+// D42-108 (8 décembre, revient sur la décision n° 16) : plus de lien de langue ni de choix gardé ;
+// un ancien choix gardé est effacé ; « /en/send » et « /en/s » restent servies en anglais.
+test.describe("langue du navigateur (D42-108)", () => {
   test.use({ locale: "fr-FR" });
 
-  test("le lien « English » du pied de page vaut pour toute la visite, application comprise ; seul « en » est gardé", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/security");
-    await calme(page);
-    await foot(page).locator("[data-langue-lien]").click();
-    await expect(page).toHaveURL(shh.origin + "/en/security");
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-lang": "en" });
-    await calme(page);
-    // Application (TRANS-10) : en anglais, même avec un navigateur français.
+  test("ancien choix « en » gardé : effacé, la langue suit le navigateur ; aucun lien de langue", async ({ page, shh }) => {
     await page.goto(shh.origin + "/shares");
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.evaluate(() => localStorage.setItem("shh-lang", "en"));
     await calme(page);
-    // Version française d'une page bilingue : renvoyée vers sa version anglaise.
-    await page.goto(shh.origin + "/privacy");
-    await expect(page).toHaveURL(shh.origin + "/en/privacy");
-    await calme(page);
-    // Retour au français, sur place dans l'application.
     await page.goto(shh.origin + "/shares");
-    await foot(page).locator("[data-langue-lien]").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-lang": "fr" });
+    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
+    await expect(page.locator("[data-langue-lien]")).toHaveCount(0);
+    await calme(page);
+    // Version française d'une page bilingue : jamais renvoyée.
+    await page.goto(shh.origin + "/privacy");
+    await expect(page).toHaveURL(shh.origin + "/privacy");
+    await calme(page);
   });
 
   test("/en/send et /en/s : servies, en anglais, « /en » retiré de l'adresse (ENVOI-8, OUV-13)", async ({ page, shh }) => {
@@ -81,5 +73,6 @@ test.describe("langue choisie (n° 16)", () => {
     const s = await page.goto(shh.origin + "/en/s");
     expect(s?.status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
   });
 });

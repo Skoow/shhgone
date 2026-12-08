@@ -8,7 +8,6 @@
   import { t, getLang } from "../i18n/i18n.svelte";
   import Aurora from "./Aurora.svelte";
   import EnglishLink from "./EnglishLink.svelte";
-  import LangueLien from "./LangueLien.svelte";
 
   import LiveRegion from "./LiveRegion.svelte";
   import Logo from "./Logo.svelte";
@@ -247,8 +246,6 @@
         {...off}
         onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verify"))}>{t("foot.version", { v: SHOWN })}</a
       >
-      <!-- Lien « English / Français », sur toutes les pages (décision du 6 décembre, n° 16). -->
-      <LangueLien disabled={busy} />
     </div>
   </div>
 </footer>
@@ -598,6 +595,10 @@
   }
   .base p {
     margin: 0;
+  }
+  /* Version en bas à droite (D42-108, 8 décembre : à la place du lien de langue). */
+  .base .num {
+    margin-inline-start: auto;
   }
   /* Lien discret : cible d'appui de 44 px de haut dans le flux (TRANS-18, MOBILE-17 : la zone
      invisible seule ne comptait pas pour la mesure ni pour certains lecteurs tactiles). */

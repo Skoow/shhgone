@@ -58,11 +58,12 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   // 7 liens (« Vérifier cette version » est une section de Sécurité, plus un lien à part ; « Contact »
   // ajouté le 25 novembre), plus le logo (retour à l'accueil, UI7) et « Version xxxxxxx », qui mène
   // à cette section ; « État du service » ajouté le 28 novembre (D42-34).
-  // Plus le lien « English » (décision du propriétaire du 6 décembre, campagne d'essais, n° 16) : un
-  // vrai lien sur une page bilingue comme l'accueil.
-  await expect(foot.getByRole("link")).toHaveCount(11);
-  await expect(foot.locator("[data-langue-lien]")).toHaveText("English");
-  await expect(foot.locator("[data-langue-lien]")).toHaveAttribute("href", "/en");
+  // Plus de lien « English / Français » (D42-108, 8 décembre) : la version est en bas à droite.
+  await expect(foot.getByRole("link")).toHaveCount(10);
+  await expect(foot.locator("[data-langue-lien]")).toHaveCount(0);
+  const [sig, ver, pied] = await Promise.all([foot.locator(".base .sig").boundingBox(), foot.locator("[data-build]").boundingBox(), foot.locator(".base").boundingBox()]);
+  expect(ver!.x + ver!.width).toBeGreaterThan(pied!.x + pied!.width - 2);
+  expect(ver!.x).toBeGreaterThan(sig!.x + sig!.width);
   await expect(foot.getByRole("link", { name: /^Vérifier cette version$/ })).toHaveCount(0);
   await expect(foot.getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
   await expect(foot.getByRole("link", { name: /^Open source/ })).toHaveAttribute("href", "https://github.com/Skoow/shhgone");

@@ -101,10 +101,8 @@ test.describe("téléphone façon app", () => {
     // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
     // page) ni de « Salon » sur le téléphone.
     // 6 décembre (campagne d'essais, MOBILE-15) : sans barre du bas, « Nouveau partage » revient en tête.
-    // Lien « English » dans le menu (décision n° 16) : un vrai lien sur une page bilingue comme
-    // l'accueil, compté à part.
-    await expect(menu.locator("a:not([data-langue-lien])")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
-    await expect(menu.locator("[data-langue-lien]")).toHaveText("English");
+    // Plus de lien « English » dans le menu (D42-108, 8 décembre).
+    await expect(menu.locator("a")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
     // Bouton soleil et lune avec son libellé, en bas du menu (UI §28).
     await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/, /^\s*Passer en thème sombre$/]);
     await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
@@ -318,7 +316,7 @@ test.describe("ordinateur : rien ne change", () => {
     await expect(footLink(page, "Sécurité")).toBeVisible();
     await expect(footLink(page, "Confidentialité")).toBeVisible();
     await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0); // pas de liste de langues
-    await expect(foot(page).locator("[data-langue-lien]")).toHaveText("English"); // n° 16
+    await expect(foot(page).locator("[data-langue-lien]")).toHaveCount(0); // D42-108
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   });
 });

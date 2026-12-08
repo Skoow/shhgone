@@ -10,7 +10,6 @@
   const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { accountFlag } from "../app/account-flag.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
-  import LangueLien from "./LangueLien.svelte";
   import { ouvrirCouche } from "../app/precedent";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
@@ -209,7 +208,7 @@
     {/if}
     <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
     <!-- Lien « English / Français » (décision du 6 décembre, n° 16). -->
-    <div class="mm-theme"><ThemeToggle withLabel /><LangueLien large /></div>
+    <div class="mm-theme"><ThemeToggle withLabel /></div>
   </nav>
 </div>
 
