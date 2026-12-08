@@ -25,22 +25,35 @@ lignes=$(grep -vE '^[[:space:]]*(#|$)' "$R")
 [ "$(head -n 1 <<<"$lignes")" = "-D" ] || ko "regles : -D n'est pas en premier"
 [ "$(sed -n 2p <<<"$lignes")" = "-b 8192" ] || ko "regles : -b 8192 n'est pas en deuxième"
 [ "$(sed -n 3p <<<"$lignes")" = "-f 1" ] || ko "regles : -f 1 n'est pas en troisième"
-[ "$(tail -n 1 <<<"$lignes")" = "-e 2" ] || ko "regles : -e 2 n'est pas en dernier"
-[ "$(grep -c '^-e ' <<<"$lignes")" = 1 ] || ko "regles : -e plusieurs fois"
+# Verrou (-e 2) et règles du volume chiffré : pas au démarrage (le volume n'est pas encore monté :
+# une surveillance posée avant viserait le dossier vide sous le point de montage) ; ajoutés par
+# deverrouiller.sh après le montage (deploy/audit-volume.rules).
+! grep -q '^-e ' <<<"$lignes" || ko "regles : -e dans les règles du démarrage (verrou avant le montage du volume)"
+! grep -qF /srv/shhdrop <<<"$lignes" || ko "regles : règle du volume dans les règles du démarrage"
+RV=$here/audit-volume.rules
+lv=$(grep -vE '^[[:space:]]*(#|$)' "$RV" 2>/dev/null || true)
+grep -qxF -- "-w /srv/shhdrop/secrets -p rwa -k sensible" <<<"$lv" || ko "regles_volume : secrets du volume non surveillés"
+[ "$(head -n 1 <<<"$lv")" = "-c" ] || ko "regles_volume : -c n'est pas en premier (Rule exists arrêterait le chargement avant le verrou)"
+[ "$(tail -n 1 <<<"$lv")" = "-e 2" ] || ko "regles_volume : -e 2 n'est pas en dernier"
+[ "$(grep -c '^-e ' <<<"$lv")" = 1 ] || ko "regles_volume : -e plusieurs fois"
 for t in USER_LOGIN USER_AUTH USER_ACCT CRED_ACQ CRED_DISP CRED_REFR USER_START USER_END USER_ERR LOGIN; do
 	grep -qxF -- "-a never,exclude -F msgtype=$t" <<<"$lignes" || ko "regles : message $t (adresse IP) non exclu"
 done
 for a in b64 b32; do
 	grep -qxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" || ko "regles : execve $a non enregistré"
 	n_toujours=$(grep -nxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" | cut -d: -f1 | head -n 1)
-	for e in /usr/bin/docker /usr/bin/containerd-shim-runc-v2; do
-		n=$(grep -nxF -- "-a never,exit -F arch=$a -S execve -F exe=$e" <<<"$lignes" | cut -d: -f1 | head -n 1)
+	# Bruit des services seulement (auid non posé) : un « docker exec » lancé depuis une session reste
+	# enregistré.
+	for e in /usr/bin/docker /usr/bin/runc; do
+		n=$(grep -nxF -- "-a never,exit -F arch=$a -S execve -F exe=$e -F auid=unset" <<<"$lignes" | cut -d: -f1 | head -n 1)
 		if [ -z "$n" ]; then ko "regles : bruit de $e ($a) non exclu"; elif [ -n "$n_toujours" ] && [ "$n" -gt "$n_toujours" ]; then
 			ko "regles : exclusion de $e ($a) après la règle execve (sans effet)"
 		fi
 	done
 done
-for w in /opt/shhdrop/deploy/.env /srv/shhdrop/secrets /etc/shhdrop /etc/shadow /etc/sudoers /etc/sudoers.d /etc/ssh /root/.ssh; do
+! grep -E -- '-F exe=' <<<"$lignes" | grep -qv -- '-F auid=unset$' || ko "regles : exclusion d'un programme lancé depuis une session (docker exec d'un intrus non enregistré)"
+! grep -qF containerd-shim <<<"$lignes" || ko "regles : exclusion de containerd-shim (sans effet : exe est le nouveau programme)"
+for w in /opt/shhdrop/deploy/.env /etc/shhdrop /etc/shadow /etc/sudoers /etc/sudoers.d /etc/ssh /root/.ssh; do
 	grep -qxF -- "-w $w -p rwa -k sensible" <<<"$lignes" || ko "regles : $w non surveillé"
 done
 # Aucun piège dans le dépôt : ni nom de piège possible (pieges.sh), ni clé « piege » (ajoutés à
@@ -53,7 +66,7 @@ done
 # --- installer-surveillance.sh à blanc ----------------------------------------------------------
 depot=$work/depot
 mkdir -p "$depot/deploy"
-cp "$here/installer-surveillance.sh" "$here/audit.rules" "$depot/deploy/"
+cp "$here/installer-surveillance.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
 cp -r "$here/systemd" "$depot/deploy/"
 s=$work/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop" "$s/root/.ssh" "$s/home/debian/.ssh" "$s/proc/sys/kernel/random" "$s/usr/sbin"
@@ -81,9 +94,19 @@ case "\$nom \$*" in
 	: >"\$w/auditd-installe" ;;
 "auditctl -s") printf 'enabled %s\nfailure 1\npid %s\n' "\$(mode enabled 0)" "\$(mode pid 0)" ;;
 "auditctl -l") cat "\$w/chargees" 2>/dev/null || echo "No rules" ;;
+"auditctl -R "*)
+	[ "\$(mode enabled 0)" != 2 ] || exit 1
+	f=\$2
+	[ -f "\$f" ] || f=\$s\$2
+	grep -vE '^-(e|c)( |\$)' "\$f" >>"\$w/chargees"
+	if grep -q '^-e 2\$' "\$f"; then echo 2 >"\$w/enabled"; fi ;;
 "augenrules --load")
-	cp "\$s/etc/audit/rules.d/shhdrop.rules" "\$w/chargees"
-	grep -q '^-e 2\$' "\$w/chargees" && echo 2 >"\$w/enabled" ;;
+	[ "\$(mode enabled 0)" != 2 ] || exit 1
+	grep -v '^-e ' "\$s/etc/audit/rules.d/shhdrop.rules" >"\$w/chargees"
+	echo 1 >"\$w/enabled" ;;
+"mountpoint -q "*) [ "\$(mode monte oui)" = oui ] || exit 1 ;;
+"systemctl kill --signal=TERM auditd.service") echo 0 >"\$w/pid" ;;
+"systemctl start auditd.service") echo 4242 >"\$w/pid" ;;
 "systemctl is-active"*auditd*) [ "\$(mode pid 0)" != 0 ] ;;
 "systemctl is-"*) exit 1 ;;
 "systemctl enable --now auditd.service") echo 4242 >"\$w/pid"; [ -f "\$s/etc/audit/rules.d/shhdrop.rules" ] && "\$0" augenrules --load ;;
@@ -91,7 +114,7 @@ esac
 exit 0
 EOF
 chmod +x "$work/sim"
-for c in apt systemctl auditctl augenrules sshd; do
+for c in apt systemctl auditctl augenrules sshd mountpoint; do
 	printf '#!/usr/bin/env bash\nexec %s %s "$@"\n' "$work/sim" "$c" >"$work/$c"
 	chmod +x "$work/$c"
 done
@@ -101,7 +124,7 @@ surv() { # <nom> : installation sur le faux système ; sortie dans $work/<nom>.o
 	: >"$work/appels"
 	code=0
 	SHH_SURV_RACINE=$s SHH_SURV_SYSTEMCTL="$work/systemctl" SHH_SURV_SSHD="$work/sshd" SHH_SURV_APT="$work/apt" SHH_SURV_AIDE=true \
-		SHH_SURV_AUDITCTL="$work/auditctl" SHH_SURV_AUGENRULES="$work/augenrules" SHH_DATA_ROOT=/srv/donnees \
+		SHH_SURV_AUDITCTL="$work/auditctl" SHH_SURV_AUGENRULES="$work/augenrules" SHH_SURV_MOUNTPOINT="$work/mountpoint" SHH_DATA_ROOT=/srv/donnees \
 		"$depot/deploy/installer-surveillance.sh" >"$work/$1.out" 2>"$work/$1.err" || code=$?
 }
 appele() { grep -qF -- "$1" "$work/appels"; }
@@ -125,26 +148,42 @@ grep -qxF 'Where=/run/shhdrop-audit' "$montage" || ko "pose : unité de montage 
 grep -qxF 'Type=tmpfs' "$montage" || ko "pose : montage pas en tmpfs"
 grep -q '^Options=.*size=64M' "$montage" || ko "pose : tmpfs non borné à 64 Mo"
 grep -qxF 'RequiresMountsFor=/run/shhdrop-audit' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "pose : auditd non lié au montage"
+# audit_rules_0600 : /etc/audit/audit.rules (chemins des pièges), réécrit en 0640 par augenrules à
+# chaque démarrage d'auditd : remis en 0600 juste après (ExecStartPost, après celui d'auditd).
+grep -qxF 'ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "audit_rules_0600 : audit.rules pas remis en 0600 à chaque démarrage"
 appele "systemctl mask --now systemd-journald-audit.socket" || ko "pose : copie des évènements d'audit dans journald non coupée"
 regles=$s/etc/audit/rules.d/shhdrop.rules
 [ "$(stat -c %a "$regles" 2>/dev/null)" = 600 ] || ko "pose : règles en $(stat -c %a "$regles" 2>/dev/null)"
 grep -qxF -- "-w $depot/deploy/.env -p rwa -k sensible" "$regles" || ko "pose : deploy/.env de la copie non surveillé"
-grep -qxF -- "-w /srv/donnees/secrets -p rwa -k sensible" "$regles" || ko "pose : secrets du volume non surveillés"
+! grep -v '^#' "$regles" | grep -qF /srv/donnees || ko "pose : règle du volume dans les règles du démarrage"
+volume=$s/etc/audit/shhdrop-volume.rules
+grep -qxF -- "-w /srv/donnees/secrets -p rwa -k sensible" "$volume" || ko "pose : secrets du volume non surveillés"
+[ "$(grep -vE '^[[:space:]]*(#|$)' "$volume" | tail -n 1)" = "-e 2" ] || ko "pose : -e 2 n'est pas la dernière règle du volume"
+[ "$(stat -c %a "$volume" 2>/dev/null)" = 600 ] || ko "pose : règles du volume en $(stat -c %a "$volume" 2>/dev/null)"
+appele "auditctl -R /etc/audit/shhdrop-volume.rules" || ko "pose : volume monté, règles du volume non ajoutées ni verrouillées"
+[ "$(cat "$work/enabled" 2>/dev/null)" = 2 ] || ko "pose : règles non verrouillées"
+# pieges_avant_sensible : la première règle qui correspond l'emporte ; un piège dans /root/.ssh doit
+# sortir « piege », pas « sensible ».
+n_p=$(grep -n -- '-k piege$' "$regles" | tail -n 1 | cut -d: -f1)
+n_s=$(grep -n -- '-k sensible$' "$regles" | head -n 1 | cut -d: -f1)
+[ -n "$n_p" ] && [ -n "$n_s" ] && [ "$n_p" -lt "$n_s" ] || ko "pieges_avant_sensible : règles des pièges après les fichiers sensibles"
 ! grep -qF '/opt/shhdrop/' "$regles" || ko "pose : /opt/shhdrop en dur dans les règles"
 grep -qxF -- "-w /home/debian/.ssh/authorized_keys -p rwa -k sensible" "$regles" || ko "pose : authorized_keys de debian non surveillé"
 grep -qxF -- "-w /root/env.bak -p rwa -k piege" "$regles" || ko "pose : piège n°1 non surveillé"
 grep -qxF -- "-w /opt/sauvegarde-cles.tar -p rwa -k piege" "$regles" || ko "pose : piège n°2 non surveillé"
 grep -- '-k piege' "$regles" | grep -qvE -- '-k piege$' && ko "pose : clé d'audit d'un piège avec autre chose que « piege »"
-[ "$(grep -vE '^[[:space:]]*(#|$)' "$regles" | tail -n 1)" = "-e 2" ] || ko "pose : -e 2 n'est pas la dernière règle posée"
+! grep -q '^-e ' "$regles" || ko "pose : -e dans les règles du démarrage"
+[ "$(grep -vE '^[[:space:]]*(#|$)' "$regles" | sort | uniq -d)" = "" ] || ko "pose : règle en double (auditctl s'arrête, verrou jamais posé)"
 appele "augenrules --load" || ko "pose : règles non chargées"
 appele "systemctl enable --now auditd.service" || ko "pose : auditd non lancé"
 if grep -qE 'id_ed25519|env\.bak|sauvegarde-cles' "$work/pose.out" "$work/pose.err"; then ko "pose : chemin d'un piège affiché"; fi
 
-# identiques : règles chargées = voulues (forme de « auditctl -l » : dossier en dir=, clé en
+# identiques : règles chargées = voulues (forme de « auditctl -l », clé en
 # key=) → rien n'est rechargé.
-sed -E -e '/^[[:space:]]*(#|$)/d; /^-(D|b|f|e) /d; /^-D$/d' \
-	-e 's#^-w (/etc/ssh|/etc/sudoers\.d|/root/\.ssh|/etc/shhdrop) -p rwa -k sensible$#-a always,exit -F dir=\1/ -F perm=rwa -F key=sensible#' \
-	-e 's#^-a never,exclude#-a exclude,never#' "$regles" >"$work/chargees"
+# Forme réelle de « auditctl -l » (auditd 3.1.2, relevée) : -w tel quel, auid=unset affiché
+# auid=-1 ; auditd 3.0.9 (Debian 12) peut afficher un dossier avec « / » final.
+sed -E -e '/^[[:space:]]*(#|$)/d; /^-(D|b|f|e) /d; /^-c$/d; /^-D$/d' \
+	-e 's#^-w (/etc/ssh|/root/\.ssh) #-w \1/ #' -e 's#auid=unset#auid=-1#' "$regles" "$volume" >"$work/chargees"
 surv identiques
 [ "$code" = 0 ] || ko "identiques : code $code"
 ! appele "augenrules" || ko "identiques : règles rechargées sans changement"
@@ -161,12 +200,71 @@ grep -qF "nouvelles règles d'audit au prochain redémarrage" "$work/verrouillee
 grep -qxF -- "-w /etc/shhdrop.env.bak -p rwa -k piege" "$regles" || ko "regles_verrouillees : fichier des règles non réécrit"
 [ "$(cat "$s/var/lib/shhdrop-audit/en-attente" 2>/dev/null)" = boot-1 ] || ko "regles_verrouillees : attente non notée pour le bilan"
 grep -qE 'shhdrop\.env\.bak' "$work/verrouillees.out" "$work/verrouillees.err" && ko "regles_verrouillees : chemin d'un piège affiché"
-# Pas encore verrouillées : chargées (augenrules --load), attente effacée.
+# Pas encore verrouillées : chargées (augenrules --load), règles du volume et verrou, attente effacée.
 echo 1 >"$work/enabled"
 surv deverrouillees
 appele "augenrules --load" || ko "regles_non_verrouillees : règles non chargées"
+appele "auditctl -R /etc/audit/shhdrop-volume.rules" || ko "regles_non_verrouillees : non verrouillées"
+[ "$(cat "$work/enabled")" = 2 ] || ko "regles_non_verrouillees : enabled $(cat "$work/enabled")"
 [ ! -e "$s/var/lib/shhdrop-audit/en-attente" ] || ko "regles_non_verrouillees : attente gardée"
 [ "$code" = 0 ] || ko "regles_non_verrouillees : code $code"
+
+# volume_ferme : volume chiffré pas encore monté : règles du démarrage chargées, ni règles du
+# volume ni verrou (deverrouiller.sh les pose après le montage), pas un échec, dit.
+echo 1 >"$work/enabled"
+echo non >"$work/monte"
+printf '/root/env.bak\n/opt/sauvegarde-cles.tar\n' >"$s/etc/shhdrop/pieges"
+surv volume_ferme
+[ "$code" = 0 ] || ko "volume_ferme : code $code ($(cat "$work/volume_ferme.err"))"
+appele "augenrules --load" || ko "volume_ferme : règles du démarrage non chargées"
+! appele "auditctl -R" || ko "volume_ferme : verrou posé avant le montage du volume"
+grep -qF "déverrouillage du volume" "$work/volume_ferme.out" || ko "volume_ferme : non dit ($(cat "$work/volume_ferme.out"))"
+echo oui >"$work/monte"
+
+# doublons : un piège en double dans la liste → une seule règle ; piège au chemin refusé par
+# auditd → signalé (sans son chemin), pas ignoré.
+echo 1 >"$work/enabled"
+printf '/root/env.bak\n/root/env.bak\n/root/mon fichier.bak\n' >"$s/etc/shhdrop/pieges"
+surv doublons
+[ "$(grep -cxF -- "-w /root/env.bak -p rwa -k piege" "$regles")" = 1 ] || ko "doublons : règle de piège en double"
+[ "$code" = 1 ] || ko "doublons : piège refusé non signalé (code $code)"
+grep -qF "piège n°3" "$work/doublons.err" || ko "doublons : piège refusé non nommé par son numéro ($(cat "$work/doublons.err"))"
+grep -qF "mon fichier" "$work/doublons.out" "$work/doublons.err" && ko "doublons : chemin d'un piège affiché"
+printf '/root/env.bak\n/opt/sauvegarde-cles.tar\n' >"$s/etc/shhdrop/pieges"
+
+# log_file : auditd en marche avec son journal ailleurs (ancien auditd.conf) : relancé (un « reload »
+# ne change pas de fichier) ; « systemctl restart » est refusé par auditd.service (RefuseManualStop).
+echo 4242 >"$work/pid"
+sed -i 's#^log_file = .*#log_file = /var/log/audit/audit.log#' "$conf"
+surv log_file
+appele "systemctl kill --signal=TERM auditd.service" || ko "log_file : auditd non arrêté"
+appele "systemctl start auditd.service" || ko "log_file : auditd non relancé"
+grep -qxF 'log_file = /run/shhdrop-audit/audit.log' "$conf" || ko "log_file : auditd.conf non réécrit"
+
+# deverrouiller.sh : après le montage du volume, règles du volume puis verrou ; déjà verrouillé : rien.
+vf=$(sed -n '/^verrouiller_audit() {/,/^}/p' "$here/deverrouiller.sh")
+if [ -z "$vf" ]; then ko "deverrouiller : verrouiller_audit absente"; else
+	# shellcheck disable=SC2329 # appelée par verrouiller_audit (eval)
+	auditctl() { "$work/sim" auditctl "$@"; }
+	eval "$vf"
+	# shellcheck disable=SC2034 # lue par verrouiller_audit (deverrouiller.sh)
+	audit_volume=$volume
+	echo 1 >"$work/enabled"
+	: >"$work/appels"
+	verrouiller_audit >/dev/null 2>&1
+	appele "auditctl -R $volume" || ko "deverrouiller : règles du volume non posées"
+	[ "$(cat "$work/enabled")" = 2 ] || ko "deverrouiller : non verrouillé"
+	: >"$work/appels"
+	verrouiller_audit >/dev/null 2>&1
+	! appele "auditctl -R" || ko "deverrouiller : règles reposées alors que déjà verrouillées"
+	unset -f auditctl verrouiller_audit
+fi
+n_m=$(grep -n 'mount -o noatime' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_v=$(grep -n '^verrouiller_audit$' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_g=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+if ! { [ -n "$n_m" ] && [ -n "$n_v" ] && [ -n "$n_g" ] && [ "$n_m" -lt "$n_v" ] && [ "$n_v" -lt "$n_g" ]; }; then
+	ko "deverrouiller : verrou de l'audit absent, avant le montage, ou après la garde du site coupé"
+fi
 
 # auditd arrêté (pid 0) : relancé.
 echo 0 >"$work/pid"

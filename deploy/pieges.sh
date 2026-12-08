@@ -252,6 +252,7 @@ poser() {
 		dire "surveillance NON relancée : systemctl restart $service"
 		code=1
 	fi
+	dire "Enregistrement par auditd (quelle commande a ouvert un piège) : seulement après sudo $depot/deploy/installer-surveillance.sh, puis un redémarrage et le déverrouillage du volume (règles d'audit verrouillées jusque-là ; l'alerte des pièges, elle, marche déjà)."
 	dire "Pour voir où ils sont, dans ta propre fenêtre SSH seulement : sudo cat $liste (n'ouvre pas les pièges : ça déclenche l'alerte)."
 	[ "$code" = 0 ]
 }

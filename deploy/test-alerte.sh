@@ -591,6 +591,15 @@ grep -q "^ALERTE URGENT audit-muet : L'enregistrement des commandes (auditd) ne 
 export SHH_ALERTE_AUDIT='true'
 lance audit-absent
 grep -q "^ALERTE URGENT audit-muet" "$work/audit-absent.out" || ko "audit_muet : auditctl muet non signalé"
+# audit_volume_ferme : volume chiffré fermé (redémarrage, avant deverrouiller.sh) : règles non
+# verrouillées, c'est normal (deverrouiller.sh les verrouille après le montage) : pas d'URGENT,
+# dit dans le bilan.
+sain
+export SHH_ALERTE_AUDIT='printf "enabled 1\nfailure 1\npid 42\n"' SHH_ALERTE_MONTE='echo non'
+courriel audit-volume-ferme
+grep -q 'ALERTE URGENT audit-muet' "$work/audit-volume-ferme.out" && ko "audit_volume_ferme : URGENT alors que le volume est fermé"
+grep -qF "verrouillées au déverrouillage du volume" "$work/audit-volume-ferme.mail" || ko "audit_volume_ferme : absent du bilan"
+sain
 rm -f "$work/audit-regles"
 lance audit-non-pose
 grep -q 'audit-muet' "$work/audit-non-pose.out" && ko "audit_muet : alerte alors qu'auditd n'est pas posé"

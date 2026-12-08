@@ -1,0 +1,11 @@
+## Règles d'auditd du volume chiffré, puis verrou (conception 2026-12-08 §8 bis) : posées par
+## deploy/deverrouiller.sh juste après le montage du volume (auditctl -R), jamais au démarrage
+## (volume pas encore monté). « -c » en premier : une règle déjà présente (Rule exists) n'arrête pas
+## le chargement, le verrou est posé quand même. Copiées par deploy/installer-surveillance.sh dans
+## /etc/audit/shhdrop-volume.rules (0600), /srv/shhdrop/ remplacé par SHH_DATA_ROOT.
+## « -e 2 » en dernier : plus aucun changement des règles sans redémarrer.
+
+-c
+-w /srv/shhdrop/secrets -p rwa -k sensible
+
+-e 2

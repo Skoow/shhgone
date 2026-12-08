@@ -6,10 +6,14 @@
 ##
 ## Posées par deploy/installer-surveillance.sh dans /etc/audit/rules.d/shhdrop.rules (0600), avec :
 ##   - /opt/shhdrop/ remplacé par le chemin de la copie du dépôt, /srv/shhdrop/ par SHH_DATA_ROOT ;
-##   - avant « -e 2 » : l'authorized_keys de chaque compte, et chaque piège de la liste des pièges
-##     (clé « piege », jamais le chemin dans la clé ; jamais un piège dans ce fichier du dépôt).
-## Verrouillées (-e 2) : plus aucun changement sans redémarrer ; de nouvelles règles attendent le
-## prochain redémarrage (installer-surveillance.sh le dit, le bilan du lundi aussi).
+##   - chaque piège de la liste des pièges, avant les fichiers sensibles (clé « piege », jamais le
+##     chemin dans la clé ; jamais un piège dans ce fichier du dépôt), et l'authorized_keys de
+##     chaque compte.
+## Chargées au démarrage SANS verrou ni règles du volume chiffré (pas encore monté : une
+## surveillance posée avant viserait le dossier vide sous le point de montage) : deverrouiller.sh,
+## après le montage, ajoute deploy/audit-volume.rules (secrets du volume, puis « -e 2 »). Une fois
+## verrouillées, plus aucun changement sans redémarrer ; de nouvelles règles attendent le prochain
+## redémarrage (installer-surveillance.sh le dit, le bilan du lundi aussi).
 
 -D
 -b 8192
@@ -27,12 +31,14 @@
 -a never,exclude -F msgtype=USER_ERR
 -a never,exclude -F msgtype=LOGIN
 
-## Bruit des contrôles de santé (docker des scripts de surveillance, conteneurs) : avant la règle
-## des commandes (la première règle qui correspond l'emporte).
--a never,exit -F arch=b64 -S execve -F exe=/usr/bin/docker
--a never,exit -F arch=b32 -S execve -F exe=/usr/bin/docker
--a never,exit -F arch=b64 -S execve -F exe=/usr/bin/containerd-shim-runc-v2
--a never,exit -F arch=b32 -S execve -F exe=/usr/bin/containerd-shim-runc-v2
+## Bruit des contrôles de santé, lancés par des services seulement (auid non posé : minuteurs,
+## dockerd) : docker des scripts de surveillance, runc des contrôles de santé des conteneurs (exe est
+## le programme lancé). Un « docker exec » lancé depuis une session (auid posé) reste enregistré.
+## Avant la règle des commandes (la première règle qui correspond l'emporte).
+-a never,exit -F arch=b64 -S execve -F exe=/usr/bin/docker -F auid=unset
+-a never,exit -F arch=b32 -S execve -F exe=/usr/bin/docker -F auid=unset
+-a never,exit -F arch=b64 -S execve -F exe=/usr/bin/runc -F auid=unset
+-a never,exit -F arch=b32 -S execve -F exe=/usr/bin/runc -F auid=unset
 
 ## Chaque commande lancée (arguments, compte, session, heure).
 -a always,exit -F arch=b64 -S execve -F key=commande
@@ -40,12 +46,9 @@
 
 ## Fichiers sensibles : lecture, écriture, changement d'attributs.
 -w /opt/shhdrop/deploy/.env -p rwa -k sensible
--w /srv/shhdrop/secrets -p rwa -k sensible
 -w /etc/shhdrop -p rwa -k sensible
 -w /etc/shadow -p rwa -k sensible
 -w /etc/sudoers -p rwa -k sensible
 -w /etc/sudoers.d -p rwa -k sensible
 -w /etc/ssh -p rwa -k sensible
 -w /root/.ssh -p rwa -k sensible
-
--e 2

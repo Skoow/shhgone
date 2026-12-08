@@ -63,6 +63,29 @@ else
 	echo "2. $racine monté (noatime,nodev,nosuid,noexec)."
 fi
 
+# 2 bis. Enregistrement des commandes (auditd, conception 2026-12-08 §8 bis) : maintenant que le
+#        volume est monté, surveillance de ses secrets puis verrou des règles (-e 2), depuis
+#        /etc/audit/shhdrop-volume.rules (posé par installer-surveillance.sh). Déjà verrouillées :
+#        rien. Échec : dit, sans arrêter la remise en service (alerte.sh envoie l'URGENT).
+audit_volume=/etc/audit/shhdrop-volume.rules
+verrouiller_audit() {
+	local e
+	[ -f "$audit_volume" ] || return 0
+	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}')
+	if [ "$e" = 2 ]; then
+		echo "2 bis. Enregistrement des commandes déjà verrouillé."
+		return 0
+	fi
+	auditctl -R "$audit_volume" >/dev/null 2>&1 || true
+	e=$(auditctl -s 2>/dev/null | awk '$1 == "enabled" {print $2; exit}')
+	if [ "$e" = 2 ]; then
+		echo "2 bis. Enregistrement des commandes verrouillé (secrets du volume compris)."
+	else
+		echo "2 bis. ATTENTION : enregistrement des commandes NON verrouillé (sudo auditctl -s ; sudo deploy/installer-surveillance.sh)." >&2
+	fi
+}
+verrouiller_audit
+
 # site_garde_coupe : 0 si le site doit rester coupé : coupé volontairement (urgence.sh couper) ou
 # compromission présumée notée (urgence.sh integrite). Le remettre : urgence.sh remettre.
 site_garde_coupe() {

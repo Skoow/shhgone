@@ -18,8 +18,9 @@
 #      sessions ouvertes ne sont pas coupées ; la connexion SSH par clé et les tunnels -L restent) ;
 #   5. auditd (conception 2026-12-08 §8 bis) : commandes et fichiers sensibles enregistrés dans un
 #      journal en mémoire (tmpfs /run/shhdrop-audit, 64 Mo), jamais sur le disque ; règles de
-#      deploy/audit.rules (+ authorized_keys, + pièges de la liste) verrouillées (-e 2) : déjà
-#      verrouillées et différentes, elles attendent le prochain redémarrage (dit, pas un échec).
+#      deploy/audit.rules (+ pièges de la liste, + authorized_keys) chargées ; volume monté : règles
+#      de deploy/audit-volume.rules puis verrou (-e 2), comme deverrouiller.sh ; déjà verrouillées
+#      et différentes, elles attendent le prochain redémarrage (dit, pas un échec).
 #
 # Code 0 : tout est en place ; 1 : un point n'a pas pu être posé (dit sur la sortie d'erreur) :
 # deploy.sh continue (une panne du miroir Debian ne doit pas bloquer un correctif), l'intégrité
@@ -27,7 +28,7 @@
 #
 # Essais (deploy/test-integrite.sh) : SHH_SURV_RACINE (préfixe des fichiers de /etc),
 # SHH_SURV_SYSTEMCTL, SHH_SURV_SSHD, SHH_SURV_APT, SHH_SURV_AIDE, SHH_SURV_AUDITCTL,
-# SHH_SURV_AUGENRULES (commandes de remplacement) ; deploy/test-audit.sh pour auditd.
+# SHH_SURV_AUGENRULES, SHH_SURV_MOUNTPOINT (commandes de remplacement) ; deploy/test-audit.sh pour auditd.
 set -uo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -164,13 +165,18 @@ fi
 #     /var/log/audit, sur le disque) : policy-rc.d le temps de l'installation ;
 #   - auditd.conf, montage tmpfs, auditd lié au montage ; copie des évènements dans journald coupée
 #     (systemd-journald-audit.socket masqué : le journal en mémoire n'est pas noyé) ;
-#   - règles de deploy/audit.rules (+ authorized_keys des comptes, + pièges de la liste, clé
-#     « piege ») dans /etc/audit/rules.d/shhdrop.rules (0600). Verrouillées (-e 2) : chargées par
-#     augenrules si elles ne le sont pas encore ; déjà verrouillées et différentes : écrites pour le
-#     prochain démarrage, dit (pas un échec), noté pour le bilan du lundi
-#     (/var/lib/shhdrop-audit/en-attente : boot_id du démarrage en cours).
+#   - règles de deploy/audit.rules (+ pièges de la liste, clé « piege », avant les fichiers
+#     sensibles ; + authorized_keys des comptes) dans /etc/audit/rules.d/shhdrop.rules (0600),
+#     chargées au démarrage sans verrou ; celles du volume chiffré et le verrou (-e 2) dans
+#     /etc/audit/shhdrop-volume.rules (0600), posées après le montage (deverrouiller.sh, ou ici si le
+#     volume est monté). Non verrouillées : chargées (augenrules) ; déjà verrouillées et différentes :
+#     écrites pour le prochain démarrage, dit (pas un échec), noté pour le bilan du lundi
+#     (/var/lib/shhdrop-audit/en-attente : boot_id du démarrage en cours) ;
+#   - /etc/audit/audit.rules (chemins des pièges), réécrit en 0640 par augenrules à chaque
+#     démarrage d'auditd : remis en 0600 juste après (ExecStartPost).
 auditctl_=${SHH_SURV_AUDITCTL:-auditctl}
 augenrules_=${SHH_SURV_AUGENRULES:-augenrules}
+mountpoint_=${SHH_SURV_MOUNTPOINT:-mountpoint}
 if ! "$auditctl_" -v >/dev/null 2>&1; then
 	echo "surveillance : installation d'auditd (enregistrement des commandes, en mémoire)"
 	prc=$r/usr/sbin/policy-rc.d
@@ -196,6 +202,7 @@ elif "$auditctl_" -v >/dev/null 2>&1; then
 		return 2
 	}
 	c=0
+	log_avant=$(grep -E '^[[:space:]]*log_file[[:space:]]*=' "$r/etc/audit/auditd.conf" 2>/dev/null || true)
 	ecrire_si_change "$r/etc/audit/auditd.conf" 0640 "# Posé par Shhdrop (deploy/installer-surveillance.sh ; conception 2026-12-08 §8 bis) : journal
 # d'audit en mémoire seulement (tmpfs /run/shhdrop-audit, 64 Mo), jamais sur le disque ; 4 fichiers
 # de 8 Mo au plus, le plus ancien remplacé. Places restantes sous l'espace libre du tmpfs : jamais
@@ -241,8 +248,13 @@ WantedBy=local-fs.target" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "unité de montage du journal d'audit : écriture impossible" ;; esac
 	c=0
 	ecrire_si_change "$r/etc/systemd/system/auditd.service.d/shhdrop.conf" 0644 "# Shhdrop : le journal d'audit est dans le tmpfs /run/shhdrop-audit (jamais sur le disque).
+# /etc/audit/audit.rules (chemins des pièges) réécrit en 0640 par augenrules (ExecStartPost
+# d'auditd) : remis en 0600 juste après (les ExecStartPost d'un ajout passent après ceux de l'unité).
 [Unit]
-RequiresMountsFor=/run/shhdrop-audit" || c=$?
+RequiresMountsFor=/run/shhdrop-audit
+
+[Service]
+ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "auditd.service.d/shhdrop.conf : écriture impossible" ;; esac
 	if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
 	"$systemctl_" is-enabled --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null && "$systemctl_" is-active --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null ||
@@ -250,43 +262,73 @@ RequiresMountsFor=/run/shhdrop-audit" || c=$?
 	[ -L "$r/etc/systemd/system/systemd-journald-audit.socket" ] ||
 		"$systemctl_" mask --now systemd-journald-audit.socket >/dev/null 2>&1 || pb "systemd-journald-audit.socket : masquage impossible"
 
-	# Règles voulues : celles du dépôt, chemins de cette machine, puis authorized_keys et pièges
-	# avant « -e 2 » (dernière ligne).
-	audit_extra=()
+	# Règles voulues : celles du dépôt, chemins de cette machine ; les pièges avant les fichiers
+	# sensibles (la première règle qui correspond l'emporte : un piège dans /root/.ssh sort
+	# « piege »), puis l'authorized_keys de chaque compte ; sans doublon (auditctl s'arrête sur
+	# « Rule exists »). Un piège au chemin refusé ici est signalé par son numéro, jamais son chemin.
+	audit_pieges=()
+	audit_cles=()
+	if [ -f "$r/etc/shhdrop/pieges" ]; then
+		k=0
+		while IFS= read -r p || [ -n "$p" ]; do
+			k=$((k + 1))
+			[ -n "$p" ] || continue
+			if [[ $p =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+				audit_pieges+=("-w $p -p rwa -k piege")
+			else
+				pb "piège n°$k : chemin refusé pour auditd (lettres, chiffres, « . _ - / » seulement), son ouverture n'est pas enregistrée"
+			fi
+		done <"$r/etc/shhdrop/pieges"
+	fi
 	while IFS=: read -r _ _ uid _ _ h _; do
 		[[ $uid =~ ^[0-9]+$ ]] && [ -n "$h" ] && [ "$h" != / ] || continue
 		[ "$uid" = 0 ] || { [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ]; } || continue
 		for f in "$h/.ssh/authorized_keys" "$h/.ssh/authorized_keys2"; do
-			[[ $f =~ ^/[A-Za-z0-9._/-]+$ ]] && [ -f "$r$f" ] && audit_extra+=("-w $f -p rwa -k sensible")
+			[[ $f =~ ^/[A-Za-z0-9._/-]+$ ]] && [ -f "$r$f" ] && audit_cles+=("-w $f -p rwa -k sensible")
 		done
 	done <"$r/etc/passwd"
-	if [ -f "$r/etc/shhdrop/pieges" ]; then
-		while IFS= read -r p || [ -n "$p" ]; do
-			[[ $p =~ ^/[A-Za-z0-9._/-]+$ ]] && audit_extra+=("-w $p -p rwa -k piege")
-		done <"$r/etc/shhdrop/pieges"
-	fi
 	donnees_audit=${SHH_DATA_ROOT:-/srv/shhdrop}
-	voulues=$(
+	chemins_machine() { # entrée → sortie : /opt/shhdrop/ et /srv/shhdrop/ de cette machine
+		local l
 		while IFS= read -r l || [ -n "$l" ]; do
-			if [ "$l" = "-e 2" ]; then
-				for e in "${audit_extra[@]}"; do printf '%s\n' "$e"; done
-			fi
 			l=${l//\/opt\/shhdrop\//$depot/}
 			l=${l//\/srv\/shhdrop\//${donnees_audit%/}/}
 			printf '%s\n' "$l"
+		done
+	}
+	voulues=$(
+		p=0
+		while IFS= read -r l || [ -n "$l" ]; do
+			if [ "$p" = 0 ] && [[ $l == "-w "* ]]; then
+				p=1
+				for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done
+			fi
+			printf '%s\n' "$l"
 		done <"$here/audit.rules"
+		[ "$p" = 1 ] || for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done
+		for e in "${audit_cles[@]}"; do printf '%s\n' "$e"; done
 	)
+	voulues=$(chemins_machine <<<"$voulues" | awk '/^[[:space:]]*(#|$)/ || !vu[$0]++')
 	regles=$r/etc/audit/rules.d/shhdrop.rules
+	volume_regles=/etc/audit/shhdrop-volume.rules
 	c=0
 	ecrire_si_change "$regles" 0600 "$voulues" || c=$?
 	[ "$c" != 2 ] || pb "/etc/audit/rules.d/shhdrop.rules : écriture impossible"
+	c=0
+	if [ -r "$here/audit-volume.rules" ]; then
+		ecrire_si_change "$r$volume_regles" 0600 "$(chemins_machine <"$here/audit-volume.rules")" || c=$?
+	else
+		c=2
+	fi
+	[ "$c" != 2 ] || pb "$volume_regles : écriture impossible (deploy/audit-volume.rules lisible ?)"
 	# canon : règles (fichier ou « auditctl -l ») ramenées à une forme comparable, une par ligne,
-	# triées : options de contrôle (-D, -b, -f, -e) retirées ; -w et dir=/path= → chemin= (sans « / »
-	# final) ; -p → perm= ; -k → key= ; « -a liste,action » dans l'ordre alphabétique.
+	# triées : options de contrôle (-D, -b, -f, -e, -c) retirées ; -w et dir=/path= → chemin= (sans « / »
+	# final) ; -p → perm= ; -k → key= ; « -a liste,action » dans l'ordre alphabétique ; auid non
+	# posé (unset, -1, 4294967295) → auid=unset.
 	canon() {
 		awk '
 		/^[[:space:]]*(#|$)/ || $0 == "No rules" {next}
-		$1 == "-D" || $1 == "-b" || $1 == "-f" || $1 == "-e" || $1 ~ /^--/ {next}
+		$1 == "-D" || $1 == "-b" || $1 == "-f" || $1 == "-e" || $1 == "-c" || $1 ~ /^--/ {next}
 		{
 			n = 0; split("", t); ch = 0
 			for (i = 1; i <= NF; i++) {
@@ -298,6 +340,7 @@ RequiresMountsFor=/run/shhdrop-audit" || c=$?
 				else if (o == "-a") { split(v, a, ","); t[++n] = "a=" (a[1] < a[2] ? a[1] "," a[2] : a[2] "," a[1]); i++ }
 				else if (o == "-F") {
 					if (v ~ /^(dir|path)=/) { sub(/^(dir|path)=/, "", v); sub(/\/$/, "", v); v = "chemin=" v; ch = 1 }
+					if (v ~ /^auid=(-1|4294967295)$/) v = "auid=unset"
 					t[++n] = v; i++
 				} else t[++n] = o
 			}
@@ -318,23 +361,59 @@ RequiresMountsFor=/run/shhdrop-audit" || c=$?
 			pb "auditd : lancement impossible (systemctl status auditd)"
 		fi
 		read -r a_enabled a_pid < <(audit_etat)
+	elif [ "$audit_change" = 1 ] && [ "$log_avant" != "log_file = /run/shhdrop-audit/audit.log" ]; then
+		# Journal ailleurs (sur le disque ?) : un « reload » ne change pas de fichier ; « systemctl
+		# restart » est refusé (RefuseManualStop d'auditd.service) : arrêté par signal, puis lancé.
+		"$systemctl_" kill --signal=TERM auditd.service >/dev/null 2>&1 || pb "auditd : arrêt impossible"
+		for _ in 1 2 3 4 5 6 7 8 9 10; do
+			"$systemctl_" is-active --quiet auditd.service 2>/dev/null || break
+			sleep 1
+		done
+		if "$systemctl_" start auditd.service >/dev/null 2>&1; then
+			echo "surveillance : auditd relancé (journal en mémoire)"
+		else
+			pb "auditd : relance impossible (systemctl start auditd)"
+		fi
+		read -r a_enabled a_pid < <(audit_etat)
 	elif [ "$audit_change" = 1 ]; then
 		"$systemctl_" reload auditd.service >/dev/null 2>&1 || pb "auditd : configuration non relue (systemctl reload auditd)"
 	fi
-	if [ "$(canon <"$regles")" = "$("$auditctl_" -l 2>/dev/null | canon)" ]; then
+	# Volume monté : règles voulues = démarrage + volume (et verrou) ; sinon démarrage seulement.
+	volume_monte=0
+	if "$mountpoint_" -q "$donnees_audit" >/dev/null 2>&1; then volume_monte=1; fi
+	verrouiller() { # règles du volume puis -e 2 (comme deverrouiller.sh) ; 0 si verrouillées
+		"$auditctl_" -R "$volume_regles" >/dev/null 2>&1 || true
+		read -r a_enabled a_pid < <(audit_etat)
+		[ "$a_enabled" = 2 ]
+	}
+	if [ "$volume_monte" = 1 ]; then
+		attendues=$(cat "$regles" "$r$volume_regles" 2>/dev/null | canon)
+	else
+		attendues=$(canon <"$regles")
+	fi
+	if [ "$attendues" = "$("$auditctl_" -l 2>/dev/null | canon)" ]; then
 		rm -f -- "$attente"
+		if [ "$a_enabled" != 2 ] && [ "$volume_monte" = 1 ]; then
+			verrouiller || pb "règles d'audit non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale"
+		fi
 	elif [ "$a_enabled" = 2 ]; then
 		echo "surveillance : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées, -e 2)"
 		b=$(cat "$r/proc/sys/kernel/random/boot_id" 2>/dev/null || true)
 		if ! { mkdir -p "${attente%/*}" && chmod 0700 "${attente%/*}" && printf '%s\n' "$b" >"$attente"; }; then
 			pb "attente des règles d'audit non notée"
 		fi
-	elif "$augenrules_" --load >/dev/null 2>&1 && read -r a_enabled a_pid < <(audit_etat) && [ "$a_enabled" = 2 ]; then
+	elif "$augenrules_" --load >/dev/null 2>&1; then
 		rm -f -- "$attente"
 		chmod 0600 "$r/etc/audit/audit.rules" 2>/dev/null || true
-		echo "surveillance : règles d'audit chargées et verrouillées"
+		if [ "$volume_monte" = 0 ]; then
+			echo "surveillance : règles d'audit chargées ; verrouillées au déverrouillage du volume (deverrouiller.sh)"
+		elif verrouiller; then
+			echo "surveillance : règles d'audit chargées et verrouillées"
+		else
+			pb "règles d'audit chargées mais non verrouillées (auditctl -R $volume_regles ; auditctl -s) : alerte.sh le signale"
+		fi
 	else
-		pb "règles d'audit non chargées ou non verrouillées (augenrules --load ; auditctl -s) : alerte.sh le signale"
+		pb "règles d'audit non chargées (augenrules --load ; auditctl -s) : alerte.sh le signale"
 	fi
 	if [ -n "$(ls -A "$r/var/log/audit" 2>/dev/null)" ]; then
 		pb "ancien journal d'audit sur le disque (/var/log/audit, peut contenir des adresses IP) : à effacer, rm -f /var/log/audit/*"

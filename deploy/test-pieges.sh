@@ -113,6 +113,11 @@ for tour in 1 2 3 4 5 6; do
 	c=0
 	"$P" poser >"$w/poser.out" 2>&1 || c=$?
 	[ "$c" = 0 ] || ko "poser ($tour) : code $c ($(tail -n 3 "$w/poser.out"))"
+	# poser_auditd : l'ouverture par auditd (qui ? quelle commande ?) ne vaut qu'après la pose des
+	# règles et un redémarrage (règles verrouillées) : dit.
+	if ! { grep -qF "installer-surveillance.sh" "$w/poser.out" && grep -qF "déverrouillage du volume" "$w/poser.out"; }; then
+		ko "poser_auditd : délai de la surveillance par auditd non dit"
+	fi
 	[ -f "$L" ] || {
 		ko "poser ($tour) : liste absente"
 		break
@@ -351,7 +356,7 @@ printf '112 3 112\n' >"$w/alerte/piege"
 s=$w/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop"
 printf '@include common-session\n' >"$s/etc/pam.d/sshd"
-cp "$here/installer-surveillance.sh" "$here/audit.rules" "$depot/deploy/"
+cp "$here/installer-surveillance.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
 cp -r "$here/systemd" "$depot/deploy/"
 printf '#!/bin/sh\necho "$@" >>%s/apt.log\n' "$w" >"$w/apt"
 # shellcheck disable=SC2016 # script écrit tel quel

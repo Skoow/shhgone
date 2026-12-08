@@ -641,8 +641,10 @@ if [ -e "$pieges_liste" ]; then
 fi
 
 # --- Enregistrement des commandes (auditd en mémoire ; conception 2026-12-08 §8 bis) ------------
-# Posé (règles de installer-surveillance.sh présentes) : auditd doit tourner (pid non nul) et ses
-# règles être verrouillées (« enabled 2 ») ; sinon URGENT, rappel chaque jour. Revenu : l'état est
+# Posé (règles de installer-surveillance.sh présentes) : auditd doit tourner (pid non nul) et, volume
+# chiffré ouvert, ses règles être verrouillées (« enabled 2 », posé par deverrouiller.sh après le
+# montage, avec les règles du volume) ; sinon URGENT, rappel chaque jour. Volume fermé (après un
+# redémarrage) : non verrouillées, c'est normal, dit dans le bilan. Revenu : l'état est
 # effacé sans e-mail. Nouvelles règles écrites mais verrouillées (installer-surveillance.sh, même
 # démarrage) : dit dans le bilan (« au prochain redémarrage »).
 audit_regles=${SHH_ALERTE_AUDIT_REGLES:-/etc/audit/rules.d/shhdrop.rules}
@@ -654,9 +656,12 @@ if [ -e "$audit_regles" ]; then
 	if [ "$audit_en" = 2 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then
 		audit_etat=ok
 		rm -f -- "$etat/audit-muet"
+	elif [[ $audit_en =~ ^[01]$ ]] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]] && [ "$monte" != oui ]; then
+		audit_etat=volume
+		rm -f -- "$etat/audit-muet"
 	else
 		audit_etat=muet
-		if [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then audit_raison="Les règles d'audit ne sont pas verrouillées."; else audit_raison="L'enregistrement des commandes (auditd) ne tourne plus."; fi
+		if [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then audit_raison="Les règles d'audit ne sont pas verrouillées (volume ouvert : deverrouiller.sh les verrouille)."; else audit_raison="L'enregistrement des commandes (auditd) ne tourne plus."; fi
 		envoyer audit-muet $HEURE "$audit_raison" "Shhgone URGENT : enregistrement des commandes arrêté" \
 			"Les commandes lancées sur la machine et les ouvertures des fichiers sensibles ne sont plus enregistrées (ou un intrus root pourrait changer les règles) : quelqu'un a pu couper l'enregistrement. Sans redémarrage de ta part, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 	fi
@@ -781,6 +786,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		case $audit_etat in
 		ok) v ok "Enregistrement des commandes (auditd, en mémoire) : actif, règles verrouillées" ;;
 		absent) v av "Enregistrement des commandes (auditd) : non posé (deploy.sh le pose)" ;;
+		volume) v av "Enregistrement des commandes (auditd, en mémoire) : actif ; règles verrouillées au déverrouillage du volume (fermé)" ;;
 		esac
 		if [ "$audit_attente" = 1 ]; then
 			v av "Enregistrement des commandes : nouvelles règles d'audit au prochain redémarrage (règles en service verrouillées)"
