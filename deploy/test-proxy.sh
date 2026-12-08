@@ -273,7 +273,7 @@ limited=$(grep -c '^429$' "$cli/codes-debit" || true)
 check "limite de débit : 1 300 requêtes avec 1 300 X-Shh-Client-IP différents → des 429 ($limited reçus)" test "$limited" -ge 1
 
 # --- 4. En-têtes de réponse et octets ---------------------------------------------------------
-asset=$(cd "$static" && find assets -name '*.js' | sort | head -n 1)
+asset=$(cd "$static" && find assets -name '*.js' | sort | sed -n 1p)
 [ -n "$asset" ] || die "aucun fichier .js dans $static/assets"
 # Alt-Svc (annonce HTTP/3, posée par Caddy seul) : hors comparaison, vérifié à part ci-dessous.
 hdrs() { tr -d '\r' <"$1" | tail -n +2 | grep -v -i -e '^date:' -e '^alt-svc:' | grep -v '^$' | tr '[:upper:]' '[:lower:]' | sort; }

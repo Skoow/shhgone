@@ -359,10 +359,18 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				} else t[++n] = o
 			}
 			# Surveillance d une liste de chemins : « -a always,exit » est implicite pour -w.
+			# Mots triés dans awk (tri par insertion : mawk sans asort), aucun processus par règle
+			# (une longue liste ne doit pas prendre des minutes).
+			m = 0; split("", u)
+			for (j = 1; j <= n; j++) if (t[j] != "" && !(ch && t[j] == "a=always,exit")) {
+				x = t[j]; k = ++m
+				while (k > 1 && u[k - 1] > x) { u[k] = u[k - 1]; k-- }
+				u[k] = x
+			}
 			s = ""
-			for (j = 1; j <= n; j++) if (!(ch && t[j] == "a=always,exit")) s = s " " t[j]
+			for (j = 1; j <= m; j++) s = s u[j] " "
 			print s
-		}' | while IFS= read -r l; do tr ' ' '\n' <<<"$l" | grep -v '^$' | sort | tr '\n' ' '; echo; done | sort
+		}' | LC_ALL=C sort
 	}
 	audit_etat() { "$auditctl_" -s 2>/dev/null | awk '$1 == "enabled" {e = $2} $1 == "pid" {p = $2} END {print (e == "" ? "?" : e), (p == "" ? 0 : p)}'; }
 	read -r a_enabled a_pid < <(audit_etat)

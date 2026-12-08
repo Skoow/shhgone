@@ -174,7 +174,7 @@ lancer
 m=$(dernier_courriel)
 grep -q "deploy/deploy.sh sha256:0*7 1.10.0 <commit complet donné par la conversation de développement>" <<<"$m" || ko "site : commande $m"
 # Hors empreinte d'image et frontière MIME : aucune suite de 40 chiffres hexadécimaux (un commit).
-sed -E 's/sha256:[0-9a-f]{64}//g; /=_shhgone_/d' <<<"$m" | grep -qE '[0-9a-f]{40}' && ko "site : un commit est donné dans l'e-mail"
+sed -E 's/sha256:[0-9a-f]{64}//g; /=_shhgone_/d' <<<"$m" | grep -cE '[0-9a-f]{40}' >/dev/null && ko "site : un commit est donné dans l'e-mail"
 grep -q '^Subject: Shhgone Action : Dernière version du site, vérifiée, à installer' <<<"$m" || ko "site : objet"
 [ "$(cat "$dep/.release.version")" = 1.4.2 ] || ko "site : version en service changée"
 # Vérification refusée : échec, jamais « prêt ».

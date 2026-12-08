@@ -378,7 +378,7 @@ verifier_html() {
 	grep -q '^Content-Type: text/plain; charset=utf-8$' "$m" || ko "$1 : partie texte absente"
 	[ -n "$h" ] || ko "$1 : partie HTML absente"
 	grep -qF ">$2</div>" <<<"$h" || ko "$1 : état global « $2 » absent du HTML"
-	grep -v 'https://exemple.test/' <<<"$h" | grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' &&
+	grep -v 'https://exemple.test/' <<<"$h" | grep -ciE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' >/dev/null &&
 		ko "$1 : script, image, lien ou ressource externe dans le HTML"
 	return 0
 }
@@ -682,7 +682,7 @@ courriel traces
 grep -q "^⚠️ TRACES .*$work/donnees/urgence/$d1.*10 jour" "$work/traces.mail" || ko "traces : dossier du volume absent ou sans âge ($(grep -a TRACES "$work/traces.mail"))"
 grep -q "^❌ TRACES .*$work/urgence-racine/traces-$d2.*200 jour" "$work/traces.mail" || ko "traces : dossier du disque système (plus de 6 mois) absent"
 [ "$(grep -c 'TRACES' "$work/traces.mail")" -ge 2 ] || ko "traces : deux lignes attendues"
-grep -a TRACES "$work/traces.mail" | grep -qF "urgence.sh traces effacer" || ko "traces : commande d'effacement absente"
+grep -a TRACES "$work/traces.mail" | grep -cF "urgence.sh traces effacer" >/dev/null || ko "traces : commande d'effacement absente"
 grep -qF "6 mois" "$work/traces.mail" || ko "traces : durée de garde absente"
 grep -qF "urgence-racine/autre" "$work/traces.mail" && ko "traces : dossier non daté compté"
 rm -rf "$work/donnees/urgence" "$work/urgence-racine"
@@ -826,7 +826,7 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 	mkdir -p "$d"
 	awk -v d="$d" '/^From: /{n++} {print > (d "/" n)}' "$work/courriels"
 	for f in "$d"/*; do
-		subj=$(sed -n 's/^Subject: //p' "$f" | head -1)
+		subj=$(sed -n 's/^Subject: //p' "$f" | sed -n 1p)
 		case $subj in "Shhgone Bilan"* | "Shhgone : "*) continue ;; esac
 		n=$((n + 1))
 		# objets_clairs : aucun tiret entre deux lettres minuscules (un nom technique), sauf le domaine.
@@ -842,7 +842,7 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 		# une explication entre la raison et « À faire »
 		[ -n "$(sed -n '2,/^À faire :$/p' <<<"$t" | sed '$d' | tr -d '[:space:]')" ] || ko "modele ($1) : « $subj » sans explication"
 		# commande_par_cle : urgence.sh <cas>, cas connu, au vrai chemin du dépôt
-		cas=$(grep -o 'urgence\.sh [a-z-]*' <<<"$t" | head -1 | cut -d' ' -f2 || true)
+		cas=$(grep -o 'urgence\.sh [a-z-]*' <<<"$t" | sed -n 1p | cut -d' ' -f2 || true)
 		case " $CAS_ATTENDUS " in *" $cas "*) ;; *) ko "commande_par_cle ($1) : « $subj » : cas « $cas » inconnu" ;; esac
 		[ "$cas" = "$(cas_attendu "$subj")" ] || ko "commande_par_cle ($1) : « $subj » : cas « $cas », attendu « $(cas_attendu "$subj") »"
 		grep -qxF "  \$ sudo $dep/deploy/urgence.sh $cas" <<<"$t" || ko "chemin_reel ($1) : « $subj » : commande « $(grep 'urgence.sh' <<<"$t") »"
@@ -919,14 +919,14 @@ SHH_ALERTE_CERT_FIN="$(date -u -d "@$((NOW + 20 * 3600))" '+%Y-%m-%d %H:%M:%S GM
 : >"$work/courriels"
 lance couper-sans
 grep -q "^ALERTE URGENT certificat " "$work/couper-sans.out" || ko "couper : sans drapeau, l'alerte du certificat devrait sortir"
-sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels" | grep -qF 'Version servie' || ko "couper : sans drapeau, « Version servie » attendue dans le bilan"
+sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels" | grep -cF 'Version servie' >/dev/null || ko "couper : sans drapeau, « Version servie » attendue dans le bilan"
 grep -q '^Subject: Shhgone URGENT : certificat HTTPS' "$work/courriels" || ko "couper : sans drapeau, e-mail du certificat absent"
 : >"$work/courriels"
 mkdir -p "$work/etat-couper"
 echo $((NOW - 7200)) >"$work/etat-couper/couper-volontaire"
 lance couper
 if grep -qE '^ALERTE [^ ]+ certificat' "$work/couper.out"; then ko "couper : alerte du certificat malgré le drapeau"; fi
-if grep '^Subject' "$work/courriels" | grep -qi 'certificat'; then ko "couper : e-mail du certificat malgré le drapeau"; fi
+if grep '^Subject' "$work/courriels" | grep -ci 'certificat' >/dev/null; then ko "couper : e-mail du certificat malgré le drapeau"; fi
 m=$(sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels")
 grep -qF 'site coupé volontairement depuis' <<<"$m" || ko "couper : « site coupé volontairement » absent du bilan"
 if grep -qF 'Certificat HTTPS' <<<"$m"; then ko "couper : ligne du certificat dans le bilan d'un site coupé"; fi
@@ -948,7 +948,7 @@ echo $((NOW - 7200)) >"$work/etat-couper-illisible/couper-volontaire"
 : >"$work/courriels"
 lance couper-illisible
 if grep -qE 'ALERTE .* certificat' "$work/couper-illisible.out"; then ko "couper : alerte du certificat illisible malgré le drapeau"; fi
-if grep '^Subject' "$work/courriels" | grep -qi 'certificat'; then ko "couper : e-mail du certificat illisible malgré le drapeau"; fi
+if grep '^Subject' "$work/courriels" | grep -ci 'certificat' >/dev/null; then ko "couper : e-mail du certificat illisible malgré le drapeau"; fi
 lance illisible-sans
 grep -qE 'ALERTE .* certificat-bientot' "$work/illisible-sans.out" || ko "couper : sans drapeau, certificat illisible attendu"
 unset SHH_ALERTE_CERT_DEBUT
@@ -1046,7 +1046,7 @@ lance ordre
 o=$(paste -sd' ' "$work/ordre")
 case $o in "pieges audit "*sante*dns*) ;; *) ko "ordre : contrôles de sécurité après le réseau ($o)" ;; esac
 for motif in 'openssl s_client' '/deploy.sh" health' 'docker ps' 'getent ahosts' 'dig +short' 'auditctl -s' 'systemctl is-active' 'smartctl -H'; do
-	grep -v '^[[:space:]]*#' "$here/alerte.sh" | grep -F -- "$motif" | grep -vq 'timeout ' && ko "timeout : « $motif » sans limite de temps"
+	grep -v '^[[:space:]]*#' "$here/alerte.sh" | grep -F -- "$motif" | grep -vc 'timeout ' >/dev/null && ko "timeout : « $motif » sans limite de temps"
 done
 
 # A15. Envoi raté : noté dans envoi-echec, date de l'alerte non retenue ; au premier envoi réussi,
@@ -1140,7 +1140,7 @@ cp "$work/env" "$work/env-phrase"
 printf 'SHH_ALERTE_PHRASE=phrase-du-banc\n' >>"$work/env-phrase"
 chmod 0644 "$work/env-phrase"
 SHH_ENV_FILE="$work/env-phrase" courriel env-lisible
-grep -qF "⚠️ deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : chmod 0600 $work/env-phrase" "$work/env-lisible.mail" || ko "env_lisible : avertissement absent"
+grep -qF "⚠️ deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600" "$work/env-lisible.mail" || ko "env_lisible : avertissement absent"
 chmod 0600 "$work/env-phrase"
 SHH_ENV_FILE="$work/env-phrase" courriel env-prive
 grep -qF "lisible par d'autres comptes" "$work/env-prive.mail" && ko "env_lisible : avertissement en 0600"

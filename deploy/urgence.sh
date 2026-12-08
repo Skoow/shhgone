@@ -221,7 +221,7 @@ run=${SHH_URGENCE_RUN:-/run}
 # l'avance à maintenant : la fenêtre de l'enquête se refermerait sur l'instant, A10).
 dernier_ok_avant=$(head -c 20 "$sys/var/lib/shhdrop-integrite/dernier-ok" 2>/dev/null | tr -dc '0-9') || dernier_ok_avant=""
 if [ -z "$dernier_ok_avant" ] && grep -qx 'resultat=ok' "$sys/var/lib/shhdrop-integrite/etat" 2>/dev/null; then
-	dernier_ok_avant=$(sed -n 's/^date=\([0-9]\{1,\}\)$/\1/p' "$sys/var/lib/shhdrop-integrite/etat" | head -n 1)
+	dernier_ok_avant=$(sed -n 's/^date=\([0-9]\{1,\}\)$/\1/p' "$sys/var/lib/shhdrop-integrite/etat" | sed -n 1p)
 fi
 
 # --- Sortie, rapport, secrets, adresses IP ------------------------------------------------------
@@ -550,7 +550,7 @@ garde() {
 conteneur() {
 	local id e ref img voulu attendu
 	id=$(x DOCKER docker ps -aq --filter label=com.docker.compose.project=shhdrop \
-		--filter "label=com.docker.compose.service=$1" </dev/null 2>/dev/null | head -n 1) || id=
+		--filter "label=com.docker.compose.service=$1" </dev/null 2>/dev/null | sed -n 1p) || id=
 	if [ -z "$id" ]; then
 		echo "absent absent"
 		return
@@ -1034,7 +1034,7 @@ alerte_sans_difference() {
 garder_preuve() {
 	local id img s
 	id=$(x DOCKER docker ps -aq --filter label=com.docker.compose.project=shhdrop \
-		--filter "label=com.docker.compose.service=shhdrop" </dev/null 2>/dev/null | head -n 1) || id=""
+		--filter "label=com.docker.compose.service=shhdrop" </dev/null 2>/dev/null | sed -n 1p) || id=""
 	if [ -z "$id" ]; then
 		dire "Conteneur du site introuvable : rien à garder."
 		return 0
@@ -1167,6 +1167,7 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 				f=$(mktemp)
 				tmp_a_effacer=$f
 				printf '%s\n' "$diffs" >"$f"
+				dire "Remise en cours : quelques minutes (contrôle d'intégrité compris), le compte rendu s'affiche à la fin."
 				if d=$(script DEPLOY deploy.sh --apres-tri "$f" "$cur"); then
 					dire "$d"
 					rm -f -- "$etat/couper-volontaire"
@@ -1523,7 +1524,10 @@ cas_phrase() {
 		while IFS= read -r l || [ -n "$l" ]; do
 			[[ $l =~ ^(export[[:space:]]+)?SHH_ALERTE_PHRASE= ]] || printf '%s\n' "$l"
 		done <"$env_file" >"$tmp" && printf "SHH_ALERTE_PHRASE='%s'\n" "$p1" >>"$tmp"
-	} || ! remplacer_fichier "$tmp" "$env_file"; then
+	} || ! x CHMOD chmod go-rwx -- "$tmp" </dev/null || ! remplacer_fichier "$tmp" "$env_file" ||
+		! x CHMOD chmod go-rwx -- "$env_file" </dev/null; then
+		# go-rwx : un deploy/.env lisible par d'autres comptes (0644) repasse en 0600 (la phrase y
+		# est) ; remplacer_fichier recopie les droits de l'ancien fichier.
 		p1=""
 		rm -f -- "$tmp"
 		tmp_a_effacer=""
@@ -1625,7 +1629,7 @@ fenetre() {
 		if (p == "" || $1 + 0 < p) p = $1 + 0
 		if (!($3 in v) || $1 + 0 < v[$3]) v[$3] = $1 + 0
 	} END {for (k in v) if (v[k] > p + 86400) print v[k] "\t" k}' "$reg" 2>/dev/null >"$ew/cles-inconnues" || true
-	k=$(grep -oE 'SHA256:[A-Za-z0-9+/=]+' <<<"$signal_cle" | head -n 1) || k=""
+	k=$(grep -oE 'SHA256:[A-Za-z0-9+/=]+' <<<"$signal_cle" | sed -n 1p) || k=""
 	if [ -n "$k" ] && ! cut -f2 "$ew/cles-inconnues" | grep -qxF -- "$k"; then
 		t=$(awk -v k="$k" '$3 == k && $1 ~ /^[0-9]+$/ {if (m == "" || $1 + 0 < m) m = $1 + 0} END {print m}' "$reg" 2>/dev/null) || t=""
 		printf '%s\t%s\n' "$t" "$k" >>"$ew/cles-inconnues"
@@ -1652,7 +1656,7 @@ fenetre() {
 		read -r _ _ t <"$etat/piege-ouvertures" || true
 		[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant la dernière ouverture d'un piège"
 	fi
-	t=$(cut -f1 "$ew/cles-inconnues" | grep -E '^[0-9]+$' | sort -n | head -n 1) || t=""
+	t=$(cut -f1 "$ew/cles-inconnues" | grep -E '^[0-9]+$' | sort -n | sed -n 1p) || t=""
 	[[ $t =~ ^[0-9]+$ ]] && candidat $((t - 3600)) "depuis 1 h avant la première connexion d'une clé SSH inconnue"
 	if [ -f "$etat/audit-muet" ]; then
 		read -r t c _ <"$etat/audit-muet" || true
@@ -1922,7 +1926,7 @@ section_resume() {
 		printf '   Certitude : moyenne (une date de fichier se change à la main ; la date de changement (ctime), non : voir la chronologie).\n'
 	fi
 	# Début du journal d'audit (exercice C1) : avant lui, aucune commande n'est retraçable.
-	t=$(journal_audit | grep -oE 'msg=audit\([0-9]+' | cut -d'(' -f2 | sort -n | head -n 1) || t=""
+	t=$(journal_audit | grep -oE 'msg=audit\([0-9]+' | cut -d'(' -f2 | sort -n | sed -n 1p) || t=""
 	if [[ $t =~ ^[0-9]+$ ]]; then
 		if [ "$t" -gt "$fenetre_debut" ]; then
 			printf '   Commandes : journal d'"'"'audit disponible depuis %s UTC seulement ; la fenêtre commence avant (%s UTC) : commandes plus anciennes perdues (journal en mémoire : tourné, ou vidé par un redémarrage).\n' "$(utc "$t")" "$(utc "$fenetre_debut")"
@@ -2115,7 +2119,7 @@ copier() { # <fichier à lire> <origine affichée> <note>
 	}
 	chmod 0600 "$dt/fichiers/$nom"
 	sum=$(sha256sum <"$dt/fichiers/$nom" | cut -d' ' -f1)
-	ty=$(x FILE file -b -- "$dt/fichiers/$nom" </dev/null 2>/dev/null | head -n 1) || ty=""
+	ty=$(x FILE file -b -- "$dt/fichiers/$nom" </dev/null 2>/dev/null | sed -n 1p) || ty=""
 	printf '%s  fichiers/%s  ← %s (%s%s)\n' "$sum" "$nom" "$orig" "${ty:-type inconnu}" "${3:+, $3}" >>"$ew/empreintes"
 	printf '    %s → fichiers/%s, SHA-256 %s, %s%s\n' "$orig" "$nom" "$sum" "${ty:-type inconnu}" "${3:+, $3}"
 }
@@ -2298,7 +2302,7 @@ enqueter() {
 	n_c=$(grep -c '  fichiers/' "$dt/empreintes.txt" 2>/dev/null || true)
 	titre "Enquête : chemin de l'attaque"
 	dire "Fenêtre : du $(utc "$fenetre_debut") UTC à maintenant ($fenetre_raison)." \
-		"Depuis quand : $(if [ -s "$ew/suspects" ]; then echo "le $(utc "$(cut -f1 "$ew/suspects" | head -n 1)") UTC (peut-être avant : voir RÉSUMÉ)"; else echo "aucune trace suspecte dans la fenêtre"; fi)." \
+		"Depuis quand : $(if [ -s "$ew/suspects" ]; then echo "le $(utc "$(cut -f1 "$ew/suspects" | sed -n 1p)") UTC (peut-être avant : voir RÉSUMÉ)"; else echo "aucune trace suspecte dans la fenêtre"; fi)." \
 		"Visites repérées : $(wc -l <"$ew/visites"). Encore là maintenant : $encore_la." \
 		"Porte d'entrée probable : $porte_probable (pièces à l'appui dans enquete.txt)." \
 		"Chronologie : $(wc -l <"$ew/chrono") évènement(s) ; commandes de sessions : $(awk -F'\t' '$2 == "commande"' "$ew/chrono" | wc -l) ; fichiers sensibles ou pièges ouverts : $(awk -F'\t' '$2 == "sensible" || $2 == "piege"' "$ew/chrono" | wc -l) ; fichiers copiés : ${n_c:-0}." \

@@ -173,7 +173,7 @@ check "comptes.db sous le compte 65532, 0600" test "$(stat -c %u:%a "$racine/dat
 contient() {
 	local x=$1
 	shift
-	cat -- "$@" | od -An -v -tx1 | tr -d ' \n' | grep -q "$x"
+	cat -- "$@" | od -An -v -tx1 | tr -d ' \n' | grep -c "$x" >/dev/null
 }
 check "le h du compte est dans comptes.db ou son WAL (la recherche qui suit a un sens)" \
 	contient "$h_hex" "$racine/data/comptes.db" "$racine/data/comptes.db-wal"
@@ -212,7 +212,7 @@ check "tableau de bord : fichier lisible par le serveur (0644), aucun nom de fic
 	bash -c '[ "$(stat -c %a "$1")" = 644 ] && ! grep -q "comptes-\|/" "$1"' _ "$work/entretien/entretien.json"
 n=$(find "$depot" -type f | wc -l)
 check "un seul fichier envoyé" test "$n" = 1
-copie=$(find "$depot" -type f -name 'comptes-*.db.age' | head -n 1)
+copie=$(find "$depot" -type f -name 'comptes-*.db.age' | sed -n 1p)
 [ -n "$copie" ] || die "aucune sauvegarde dans le dépôt de test"
 # shellcheck disable=SC2016 # expression évaluée par le bash fils
 check "nom daté, en UTC (comptes-AAAA-MM-JJTHHMMSSZ.db.age)" \
@@ -295,7 +295,7 @@ setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" \
 	 INSERT INTO cles_jetons(jour, offre, sk) VALUES(86400, 2, x'$(printf 'c3%.0s' $(seq 1 1190))');"
 rm -f -- "$depot"/*
 check "sauvegarde des deux bases" sauvegarder "$work/env"
-pcopie=$(find "$depot" -type f -name 'paiements-*.db.age' | head -n 1)
+pcopie=$(find "$depot" -type f -name 'paiements-*.db.age' | sed -n 1p)
 check "deux fichiers envoyés, dont paiements-….db.age" test "$(find "$depot" -type f | wc -l):${pcopie:+1}" = 2:1
 check "paiements : le fichier commence par age-encryption.org/v1" test "$(head -c 22 "$pcopie")" = "age-encryption.org/v1"
 refuse "paiements : pas l'empreinte du pass en clair" contient "$q_hex" "$pcopie"

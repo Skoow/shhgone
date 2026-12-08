@@ -247,7 +247,7 @@ for integ in propre b c; do
 			lancer "$e" $cas
 			case $code in 0 | 1 | 2) ;; *) ko "refus_sans_oui ($cas, $integ, « $e ») : code $code" ;; esac
 			if grep -qE "$ACTIONS" "$work/appels"; then
-				ko "refus_sans_oui ($cas, $integ, « $e ») : action lancée : $(grep -E "$ACTIONS" "$work/appels" | head -n 1)"
+				ko "refus_sans_oui ($cas, $integ, « $e ») : action lancée : $(grep -E "$ACTIONS" "$work/appels" | sed -n 1p)"
 			fi
 			if grep -qE '^(ss|last|who) ' "$work/appels"; then ko "refus_sans_oui ($cas, $integ, « $e ») : ss, last ou who lancé"; fi
 			[ "$(dossiers_traces | wc -l)" = 1 ] || ko "refus_sans_oui ($cas, $integ, « $e ») : traces écrites ou effacées"
@@ -291,7 +291,7 @@ printf '%s\n' "$c" >"$dep/deploy/.release.commit"
 modes_defaut
 lancer 'oui\n' hors-ligne
 appele "compose -f $dep/deploy/compose.yaml up -d --no-recreate shhdrop caddy" || ko "hors_ligne_relance : relance absente : $(cat "$work/appels")"
-{ grep -n 'up -d' "$work/appels" || true; } | head -n 1 | cut -d: -f1 >"$work/n-up"
+{ grep -n 'up -d' "$work/appels" || true; } | sed -n 1p | cut -d: -f1 >"$work/n-up"
 n_sante=$({ grep -n 'deploy health' "$work/appels" || true; } | tail -n 1 | cut -d: -f1)
 if ! { [ -n "$n_sante" ] && [ -s "$work/n-up" ] && [ "$n_sante" -gt "$(cat "$work/n-up")" ]; }; then ko "hors_ligne_relance : santé non vérifiée après la relance"; fi
 [ "$code" = 0 ] || ko "hors_ligne_relance : code $code"
@@ -394,12 +394,12 @@ dit "Tri : (c)" || ko "tri_c : tri absent"
 ! dit "Remettre vite la version signée" || ko "tri_c : remise proposée"
 if ! { ! appele "deploy --apres-tri" && ! appele "rollback"; }; then ko "tri_c : version remise"; fi
 for a in shh_oxapay_cle alerte_smtp_mdp shh_comptes_cle secret_essai_banc "clé SSH" GitHub registraire OVH; do
-	grep -F -- "$a" "$work/sortie" | grep -q '^- ' || ko "tri_c : accès « $a » absent du tableau"
+	grep -F -- "$a" "$work/sortie" | grep -c '^- ' >/dev/null || ko "tri_c : accès « $a » absent du tableau"
 done
 dit "Accès à changer" || ko "tri_c : titre du tableau absent"
 
 # traces_ip : traces avec l'IP, rapport sans IP ; aucun secret ; empreintes affichées.
-t=$(dossiers_traces | head -n 1)
+t=$(dossiers_traces | sed -n 1p)
 grep -rqF "$IP" "$t" || ko "traces_ip : IP absente des traces"
 r=$(dernier_rapport integrite)
 [ -n "$r" ] || ko "traces_ip : rapport absent"
@@ -447,8 +447,8 @@ appele "docker tag ghcr.io/skoow/shhgone@$CUR shhdrop-garde:en-service" || ko "d
 appele "docker tag ghcr.io/skoow/shhgone@$PREV shhdrop-garde:precedente" || ko "disque_prune : image précédente non gardée"
 appele "docker image prune -f" || ko "disque_prune : prune absent"
 ! grep -E 'prune.* -a|prune -a|--all' "$work/appels" || ko "disque_prune : prune -a (enlèverait la précédente)"
-n_tag=$({ grep -n 'shhdrop-garde:precedente' "$work/appels" || true; } | head -n 1 | cut -d: -f1)
-n_prune=$({ grep -n 'image prune' "$work/appels" || true; } | head -n 1 | cut -d: -f1)
+n_tag=$({ grep -n 'shhdrop-garde:precedente' "$work/appels" || true; } | sed -n 1p | cut -d: -f1)
+n_prune=$({ grep -n 'image prune' "$work/appels" || true; } | sed -n 1p | cut -d: -f1)
 if ! { [ -n "$n_tag" ] && [ -n "$n_prune" ] && [ "$n_tag" -lt "$n_prune" ]; }; then ko "disque_prune : prune avant les étiquettes"; fi
 ! appele "journalctl --vacuum" || ko "disque : journaux effacés (traces)"
 
@@ -529,7 +529,7 @@ lancer 'oui\nmon chat roux 42\nmon chat roux 42\noui\n' phrase
 grep -qx "SHH_ALERTE_PHRASE='mon chat roux 42'" "$dep/deploy/.env" || ko "phrase : non écrite : $(cat "$dep/deploy/.env")"
 if ! { appele "integrite refaire --attendu" && appele "phrase de reconnaissance"; }; then ko "phrase : refaire absent ou sans liste attendue"; fi
 [ "$(cat "$work/attendu-vu" 2>/dev/null)" = "changé : $dep/deploy/.env" ] || ko "phrase : liste attendue « $(cat "$work/attendu-vu" 2>/dev/null) »"
-[ "$(grep -n 'integrite verifier' "$work/appels" | head -n 1 | cut -d: -f1)" = 1 ] || ko "phrase : verifier pas lancé avant d'écrire"
+[ "$(grep -n 'integrite verifier' "$work/appels" | sed -n 1p | cut -d: -f1)" = 1 ] || ko "phrase : verifier pas lancé avant d'écrire"
 [ "$(stat -c %a "$dep/deploy/.env")" = 600 ] || ko "phrase : droits de .env changés"
 ! grep -qF "chat roux" "$work/sortie" || ko "phrase : affichée"
 ! grep -rqF "chat roux" "$work/rapports" || ko "phrase : dans le rapport"
@@ -539,6 +539,11 @@ grep -qx "SHH_ALERTE_PHRASE='mon chat roux 42'" "$dep/deploy/.env" || ko "phrase
 # Remplacement : une seule ligne.
 lancer "oui\nchien bleu 7\nchien bleu 7\noui\n" phrase
 if ! { [ "$(grep -c SHH_ALERTE_PHRASE "$dep/deploy/.env")" = 1 ] && grep -qx "SHH_ALERTE_PHRASE='chien bleu 7'" "$dep/deploy/.env"; }; then ko "phrase : remplacement : $(grep SHH_ALERTE_PHRASE "$dep/deploy/.env")"; fi
+# phrase_droits : un deploy/.env lisible par d'autres comptes (0644) repasse en 0600 (alerte.sh renvoie
+# ici pour ce cas).
+chmod 0644 "$dep/deploy/.env"
+lancer "oui\nlune verte 3\nlune verte 3\noui\n" phrase
+[ "$(stat -c %a "$dep/deploy/.env")" = 600 ] || ko "phrase_droits : .env laissé en $(stat -c %a "$dep/deploy/.env")"
 lancer "oui\nl'apostrophe\nl'apostrophe\noui\n" phrase
 ! grep -qF "apostrophe" "$dep/deploy/.env" || ko "phrase : apostrophe acceptée (casserait deploy/.env)"
 # Réécriture de deploy/.env en échec (chown ou mv) : .env inchangé, aucun temporaire laissé.
@@ -570,7 +575,7 @@ rm -rf "$donnees/urgence" "$work/etat"
 modes_defaut
 mode integ c
 SHH_URGENCE_MONTE='false' lancer 'oui\noui\n' volume
-tv=$(find "$work/rapports" -mindepth 1 -maxdepth 1 -type d -name 'traces-*' | head -n 1 || true)
+tv=$(find "$work/rapports" -mindepth 1 -maxdepth 1 -type d -name 'traces-*' | sed -n 1p || true)
 if [ -z "$tv" ]; then ko "traces_volume_ferme : traces absentes"; else
 	grep -rqF "$IP" "$tv" || ko "traces_volume_ferme : IP absente des traces"
 	[ "$(stat -c %a "$tv")" = 700 ] || ko "traces_volume_ferme : dossier en $(stat -c %a "$tv")"
@@ -604,9 +609,9 @@ if [ -z "$garde" ]; then ko "deverrouiller : site_garde_coupe absente"; else
 	SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : compromission (volume) ignorée"
 	rm -rf "$donnees/urgence" "$work/etat"
 fi
-n_garde=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_garde=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 # shellcheck disable=SC2016 # « $rel » cherché tel quel
-n_remise=$(grep -n 'deploy/deploy.sh "\$rel"' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_remise=$(grep -n 'deploy/deploy.sh "\$rel"' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 if ! { [ -n "$n_garde" ] && [ -n "$n_remise" ] && [ "$n_garde" -lt "$n_remise" ]; }; then ko "deverrouiller : garde absente ou après la remise en service"; fi
 
 # traces_effacer : effacées après oui, et seulement les dossiers datés.
@@ -673,7 +678,7 @@ type=SYSCALL msg=audit($t6.300:102): arch=c000003e syscall=257 success=yes exit=
 type=PATH msg=audit($t6.300:102): item=0 name="/root/env.bak" inode=42 nametype=NORMAL
 EOF
 depuis=$(date -u -d "@$((maintenant - 3 * 86400))" +%F)
-trace_enquete() { dossiers_traces | head -n 1; }
+trace_enquete() { dossiers_traces | sed -n 1p; }
 section() { # <fichier> <n° de section 1 à 4> : ses lignes
 	awk -v n="$2" '/^== (CHRONOLOGIE|PORTE D.ENTRÉE PROBABLE|CE QUE L.INTRUS A VU, PRIS, MODIFIÉ OU LANCÉ|COMMENT CORRIGER) ==$/ {k++} k == n' "$1"
 }
@@ -699,7 +704,7 @@ changes=$(find "$sys" "$dep" "$donnees" -newer "$work/repere" ! -path "$donnees"
 [ -z "$changes" ] || ko "enquete_lecture_seule : modifiés hors des traces : $changes"
 [ "$(stat -c %a "$t" 2>/dev/null)" = 700 ] || ko "enquete : dossier des traces en $(stat -c %a "$t" 2>/dev/null)"
 [ "$code" = 0 ] || ko "enquete : code $code (0 attendu : enquête réussie)"
-if grep -qE "$ACTIONS" "$work/appels"; then ko "enquete : action lancée : $(grep -E "$ACTIONS" "$work/appels" | head -n 1)"; fi
+if grep -qE "$ACTIONS" "$work/appels"; then ko "enquete : action lancée : $(grep -E "$ACTIONS" "$work/appels" | sed -n 1p)"; fi
 # Les quatre sections, dans l'ordre.
 n_sec=$(grep -E '^== (CHRONOLOGIE|PORTE D.ENTRÉE PROBABLE|CE QUE L.INTRUS A VU, PRIS, MODIFIÉ OU LANCÉ|COMMENT CORRIGER) ==$' "$e" | tr '\n' '|')
 [ "$n_sec" = "== CHRONOLOGIE ==|== PORTE D'ENTRÉE PROBABLE ==|== CE QUE L'INTRUS A VU, PRIS, MODIFIÉ OU LANCÉ ==|== COMMENT CORRIGER ==|" ] ||
@@ -709,7 +714,7 @@ n_sec=$(grep -E '^== (CHRONOLOGIE|PORTE D.ENTRÉE PROBABLE|CE QUE L.INTRUS A VU,
 section "$e" 1 >"$work/chrono"
 prec=0
 for m in /usr/local/bin/outil-a SHA256:inconnue "curl http://203.0.113.9/x"; do
-	n=$(grep -nF -- "$m" "$work/chrono" | head -n 1 | cut -d: -f1)
+	n=$(grep -nF -- "$m" "$work/chrono" | sed -n 1p | cut -d: -f1)
 	if [ -z "$n" ]; then ko "enquete_chronologie : « $m » absent"; elif [ "$n" -le "$prec" ]; then ko "enquete_chronologie : « $m » hors de l'ordre des heures"; else prec=$n; fi
 done
 # enquete_chrono_bruit : fichiers ordinaires (journaux, /etc/b.conf, /var/backups) hors de la
@@ -728,7 +733,7 @@ grep -qF 'dpkg upgrade rot2:amd64' "$work/chrono" || ko "enquete_dpkg_tourne : d
 for m in /etc/b.conf /var/backups/c.dat /var/log/bruit.log; do
 	! grep -qF -- "$m" "$work/chrono" || ko "enquete_chrono_bruit : $m dans la chronologie"
 done
-grep -F -- "/etc/b.conf" "$t/fichiers-modifies.txt" 2>/dev/null | grep -qF "$(date -u -d "@$t4" '+%Y-%m-%d %H:%M:%S')" || ko "enquete_chrono_bruit : /etc/b.conf absent de fichiers-modifies.txt"
+grep -F -- "/etc/b.conf" "$t/fichiers-modifies.txt" 2>/dev/null | grep -cF "$(date -u -d "@$t4" '+%Y-%m-%d %H:%M:%S')" >/dev/null || ko "enquete_chrono_bruit : /etc/b.conf absent de fichiers-modifies.txt"
 grep -qF /var/log/bruit.log "$t/fichiers-modifies.txt" 2>/dev/null || ko "enquete_chrono_bruit : bruit.log absent de fichiers-modifies.txt"
 # enquete_secret_hexa : valeur secrète en hexadécimal (PROCTITLE) retirée du journal copié.
 for h in "$(hexa "$SMTP_USER")" "$(hexa "$SMTP_USER" | tr A-F a-f)" "$SMTP_USER"; do
@@ -739,9 +744,9 @@ grep -q "$gs" "$t/audit/audit.log" 2>/dev/null || ko "enquete_enriched : sépara
 grep -qF 203.0.113.9 "$e" || ko "enquete_chronologie : IP absente des traces"
 ! grep -qF 203.0.113.9 "$work/sortie" || ko "enquete : IP affichée"
 r=$(dernier_rapport enquete)
-if [ -z "$r" ] || grep -qF 203.0.113.9 "$r"; then ko "enquete : rapport absent ou avec l'IP"; fi
+if [ -z "$r" ] || grep -cF 203.0.113.9 "$r" >/dev/null; then ko "enquete : rapport absent ou avec l'IP"; fi
 # Piège : ouvert, daté, toujours « piège n°1 » ; aucun chemin de piège dans les traces (noms compris).
-grep -F 'piège n°1' "$e" | grep -qF "$(date -u -d "@$t6" '+%Y-%m-%d %H:%M')" || ko "enquete_pieges : ouverture du piège n°1 non datée"
+grep -F 'piège n°1' "$e" | grep -cF "$(date -u -d "@$t6" '+%Y-%m-%d %H:%M')" >/dev/null || ko "enquete_pieges : ouverture du piège n°1 non datée"
 if grep -rlaE 'env\.bak|656E762E62616B' "$t"; then ko "enquete_pieges : chemin d'un piège dans les traces"; fi
 if find "$t" -name '*env.bak*' | grep .; then ko "enquete_pieges : piège copié sous son nom"; fi
 if grep -qF 'env.bak' "$work/sortie" "$r"; then ko "enquete_pieges : chemin d'un piège affiché ou dans le rapport"; fi
@@ -765,9 +770,9 @@ grep -qF "SHA256:inconnue" "$work/s2" || ko "enquete_porte : élément à l'appu
 
 # enquete_copies : l'outil déposé dans /tmp est copié sous fichiers/, son SHA-256 dans empreintes.txt.
 sum_kit=$(sha256sum <"$sys/tmp/kit" | cut -d' ' -f1)
-copie=$(grep -rlx 'echo kit' "$t/fichiers" 2>/dev/null | head -n 1 || true)
+copie=$(grep -rlx 'echo kit' "$t/fichiers" 2>/dev/null | sed -n 1p || true)
 [ -n "$copie" ] || ko "enquete_copies : /tmp/kit non copié"
-grep -F "$sum_kit" "$t/empreintes.txt" 2>/dev/null | grep -qF /tmp/kit || ko "enquete_copies : empreinte de /tmp/kit absente de empreintes.txt"
+grep -F "$sum_kit" "$t/empreintes.txt" 2>/dev/null | grep -cF /tmp/kit >/dev/null || ko "enquete_copies : empreinte de /tmp/kit absente de empreintes.txt"
 [ "$(stat -c %a "$t/empreintes.txt" 2>/dev/null)" = 600 ] || ko "enquete_copies : empreintes.txt en $(stat -c %a "$t/empreintes.txt" 2>/dev/null)"
 # (A11 : une seule empreinte affichée, celle du manifeste SHA256SUMS, qui couvre enquete.txt.)
 grep -qF "$(sha256sum <"$t/SHA256SUMS" 2>/dev/null | cut -d' ' -f1)" "$work/sortie" || ko "enquete : empreinte du manifeste non affichée"
@@ -823,12 +828,12 @@ resume >"$work/resume"
 grep -qF "3 visites" "$work/resume" || ko "enquete_visites : « 3 visites » absent ($(grep -i visite "$work/resume" | head -n 3))"
 grep -qF "$(date -u -d "@$v3b" '+%Y-%m-%d %H:%M')" "$work/resume" || ko "enquete_visites : fin de la 3e visite absente"
 # enquete_resume_debut : trace la plus ancienne datée ; loin du bord de la fenêtre : pas « plus ancien ».
-grep '^1\.' "$work/resume" | grep -qF "$(date -u -d "@$v1" '+%Y-%m-%d %H:%M')" || ko "enquete_resume_debut : plus ancienne trace non datée ($(grep '^1\.' "$work/resume"))"
+grep '^1\.' "$work/resume" | grep -cF "$(date -u -d "@$v1" '+%Y-%m-%d %H:%M')" >/dev/null || ko "enquete_resume_debut : plus ancienne trace non datée ($(grep '^1\.' "$work/resume"))"
 ! grep -qF "peut être plus ancien" "$work/resume" || ko "enquete_resume_debut : « plus ancien » loin du bord de la fenêtre"
 grep -q '^Certitude\|Certitude :' "$work/resume" || ko "enquete_resume : degré de certitude absent"
 # enquete_encore_la : session ouverte (who simulé) → « oui », couper proposé en premier.
 grep -q "^3\..*: oui" "$work/resume" || ko "enquete_encore_la : session ouverte, pas « oui » ($(grep '^3\.' "$work/resume"))"
-grep '^À faire' "$work/resume" | grep -qF "urgence.sh couper" || ko "enquete_encore_la : couper non proposé"
+grep '^À faire' "$work/resume" | grep -cF "urgence.sh couper" >/dev/null || ko "enquete_encore_la : couper non proposé"
 # Trace au bord de la fenêtre (10 min après son début) : « peut être plus ancien », --depuis proposé.
 printf 'x\n' >"$sys2/usr/local/bin/bord" && touch -d "@$((debut2 + 600))" "$sys2/usr/local/bin/bord"
 rm -rf "$donnees/urgence"
@@ -839,7 +844,7 @@ grep -qF "peut être plus ancien" "$work/resume" || ko "enquete_resume_debut : b
 grep -qF -- "--depuis" "$work/resume" || ko "enquete_resume_debut : --depuis non proposé"
 # Aucune session, aucun processus des visites : « non ».
 grep -q "^3\..*: non" "$work/resume" || ko "enquete_encore_la : sans session, pas « non » ($(grep '^3\.' "$work/resume"))"
-grep '^À faire' "$work/resume" | grep -qF "urgence.sh couper" && ko "enquete_encore_la : couper proposé sans présence"
+grep '^À faire' "$work/resume" | grep -cF "urgence.sh couper" >/dev/null && ko "enquete_encore_la : couper proposé sans présence"
 grep -qF "Encore là maintenant : non" "$work/sortie" || ko "enquete_terminal : « non » non affiché ($(grep -F 'Encore là' "$work/sortie"))"
 grep -qF "Il est peut-être encore là" "$work/sortie" && ko "enquete_terminal : « peut-être encore là » affiché alors que non"
 rm -f "$sys2/usr/local/bin/bord"
@@ -866,7 +871,7 @@ grep -q "^3\..*: oui" "$work/resume" || ko "enquete_ta_session : processus de l'
 grep -qF 4243 "$work/resume" || ko "enquete_ta_session : processus de l'intrus lancé pendant l'enquête non nommé"
 grep -qF "Encore là maintenant : oui" "$work/sortie" || ko "enquete_terminal : « oui » non affiché ($(grep -F 'Encore là' "$work/sortie"))"
 grep -qF faux-ps-du-script "$work/resume" && ko "enquete_ta_session : processus du script compté comme présence"
-grep -F 'urgence.sh enquete' "$(trace_enquete)/enquete.txt" | grep -qF 'ta session' || ko "enquete_ta_session : commande de ta session non marquée"
+grep -F 'urgence.sh enquete' "$(trace_enquete)/enquete.txt" | grep -cF 'ta session' >/dev/null || ko "enquete_ta_session : commande de ta session non marquée"
 cp "$work/audit2" "$sys2/run/shhdrop-audit/audit.log"
 rm -rf "$donnees/urgence"
 
@@ -994,7 +999,7 @@ for f in audit-muet pieges-muets; do
 	dit "Aucun fichier changé, mais" || ko "signal ($f) : message absent"
 	! dit "Rien de changé" || ko "signal ($f) : « Rien de changé »"
 	[ "$code" = 1 ] || ko "signal ($f) : code $code"
-	t=$(dossiers_traces | head -n 1)
+	t=$(dossiers_traces | sed -n 1p)
 	if [ -z "$t" ] || [ ! -s "$t/enquete.txt" ]; then ko "signal ($f) : traces ou enquête absentes"; fi
 	! appele "docker stop" || ko "signal ($f) : coupé sans « oui »"
 	dit "Couper le site maintenant ?" || ko "signal ($f) : question absente"
@@ -1018,7 +1023,7 @@ lancer 'oui\n' integrite
 dit "couper-volontaire NON écrit" || ko "disque_plein : drapeau non écrit sans le dire"
 dit "Accès à changer" || ko "disque_plein : mise à l'abri arrêtée avant le tableau des accès"
 dit "MÉMOIRE" || ko "disque_plein : repli en mémoire non dit"
-tm=$(find "$work/run" -mindepth 1 -maxdepth 1 -type d -name 'shhdrop-traces-*' | head -n 1)
+tm=$(find "$work/run" -mindepth 1 -maxdepth 1 -type d -name 'shhdrop-traces-*' | sed -n 1p)
 if [ -z "$tm" ] || [ ! -s "$tm/enquete.txt" ]; then ko "disque_plein : traces ou enquête absentes de la mémoire"; fi
 [ "$code" = 2 ] || ko "disque_plein : code $code"
 # « traces effacer » voit aussi les traces en mémoire.
@@ -1082,11 +1087,11 @@ rm -rf "$work/etat" "$donnees/urgence"
 lancer 'oui\noui\n' integrite
 appele "docker commit" || ko "preuve_a : conteneur suspect non gardé (docker commit)"
 grep -qE '^docker (image )?tag .*shhdrop-preuve' "$work/appels" || ko "preuve_a : image suspecte non étiquetée"
-n_p=$({ grep -n 'shhdrop-preuve' "$work/appels" || true; } | head -n 1 | cut -d: -f1)
-n_d=$({ grep -n "^deploy --apres-tri" "$work/appels" || true; } | head -n 1 | cut -d: -f1)
+n_p=$({ grep -n 'shhdrop-preuve' "$work/appels" || true; } | sed -n 1p | cut -d: -f1)
+n_d=$({ grep -n "^deploy --apres-tri" "$work/appels" || true; } | sed -n 1p | cut -d: -f1)
 if ! { [ -n "$n_p" ] && [ -n "$n_d" ] && [ "$n_p" -lt "$n_d" ]; }; then ko "preuve_a : remise avant la preuve, ou absente"; fi
 grep -qF 'ne tourne pas sur l' "$work/deploy-attendu" 2>/dev/null || ko "preuve_a : liste affichée non passée à deploy.sh"
-[ -s "$(dossiers_traces | head -n 1)/conteneur-suspect.txt" ] || ko "preuve_a : docker inspect absent des traces"
+[ -s "$(dossiers_traces | sed -n 1p)/conteneur-suspect.txt" ] || ko "preuve_a : docker inspect absent des traces"
 lancer 'oui\n' disque
 ! appele "image prune" || ko "preuve_a : disque nettoyé malgré la compromission"
 rm -rf "$work/etat" "$donnees/urgence"
@@ -1104,7 +1109,7 @@ lancer 'oui\n' integrite
 # échéance CNIL datée ; plus de « données chiffrées » à reprendre (contradiction).
 grep -q '^- phrase de reconnaissance' "$work/sortie" || ko "acces : phrase de reconnaissance absente du tableau"
 [ "$(grep -c '^- .*SMTP' "$work/sortie")" = 1 ] || ko "acces : mot de passe SMTP $(grep -c '^- .*SMTP' "$work/sortie") fois"
-grep -F CNIL "$work/sortie" | grep -q 'avant le' || ko "acces : échéance CNIL non datée"
+grep -F CNIL "$work/sortie" | grep -c 'avant le' >/dev/null || ko "acces : échéance CNIL non datée"
 ! grep -qF 'données chiffrées' "$(trace_enquete)/enquete.txt" || ko "acces : « données chiffrées » à reprendre (contradiction)"
 rm -rf "$work/etat" "$donnees/urgence"
 
@@ -1117,7 +1122,7 @@ mode conteneurs marche
 lancer '2\noui\noui\n' ssh-inconnue
 dit "Tri : (c)" || ko "ssh_designee : pas (c) ($(grep -E 'Tri|Rien' "$work/sortie"))"
 [ "$code" = 2 ] || ko "ssh_designee : code $code"
-grep -qF 'AAAAIautre' "$(dossiers_traces | head -n 1)/cles.txt" 2>/dev/null || ko "ssh_designee : traces prises après le retrait (ou absentes)"
+grep -qF 'AAAAIautre' "$(dossiers_traces | sed -n 1p)/cles.txt" 2>/dev/null || ko "ssh_designee : traces prises après le retrait (ou absentes)"
 ! grep -qF 'AAAAIautre' "$sys/root/.ssh/authorized_keys" || ko "ssh_designee : clé non retirée après « oui »"
 cp "$work/ak.sauve" "$sys/root/.ssh/authorized_keys"
 rm -rf "$work/etat" "$donnees/urgence"
@@ -1135,7 +1140,7 @@ printf '%s 1 %s\n' "$t6" "$t6" >"$work/etat/piege"
 lancer 'oui\n' integrite
 e=$(trace_enquete)/enquete.txt
 grep -qF "Porte probable : clé SSH" "$e" 2>/dev/null || ko "fenetre_piege : porte non trouvée ($(grep -F 'Porte probable' "$e" 2>/dev/null))"
-section "$e" 1 | grep -F 'piège n°1' | grep -qF "$(date -u -d "@$t6" '+%Y-%m-%d %H:%M')" || ko "fenetre_piege : ouverture du piège absente de la chronologie"
+section "$e" 1 | grep -F 'piège n°1' | grep -cF "$(date -u -d "@$t6" '+%Y-%m-%d %H:%M')" >/dev/null || ko "fenetre_piege : ouverture du piège absente de la chronologie"
 rm -f "$sys/var/lib/shhdrop-integrite/dernier-ok"
 rm -rf "$work/etat" "$donnees/urgence"
 
@@ -1164,14 +1169,14 @@ ta=$((maintenant - 60 * 3600))
 printf 'type=SYSCALL msg=audit(%s.1:500): arch=c000003e syscall=257 success=yes exit=3 auid=4294967295 uid=0 ses=4294967295 comm="aide" exe="/usr/bin/aide" key="piege"\ntype=PATH msg=audit(%s.1:500): item=0 name="/root/env.bak" inode=42 nametype=NORMAL\n' "$ta" "$ta" >>"$sys/run/shhdrop-audit/audit.log"
 lancer 'oui\n' enquete --depuis "$depuis"
 resume >"$work/resume"
-! grep '^1\.' "$work/resume" | grep -qF "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" || ko "aide_pas_suspect : lecture d'AIDE (service) prise pour l'intrus"
-grep -F "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" "$(trace_enquete)/enquete.txt" | grep -qF "contrôle d'intégrité" || ko "aide_pas_suspect : lecture d'AIDE absente de la chronologie ou non marquée"
+! grep '^1\.' "$work/resume" | grep -cF "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" >/dev/null || ko "aide_pas_suspect : lecture d'AIDE (service) prise pour l'intrus"
+grep -F "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" "$(trace_enquete)/enquete.txt" | grep -cF "contrôle d'intégrité" >/dev/null || ko "aide_pas_suspect : lecture d'AIDE absente de la chronologie ou non marquée"
 rm -rf "$donnees/urgence"
 cp "$work/audit.sauve" "$sys/run/shhdrop-audit/audit.log"
 printf 'type=SYSCALL msg=audit(%s.1:501): arch=c000003e syscall=257 success=yes exit=3 auid=1000 uid=0 ses=77 tty=pts3 comm="aide" exe="/usr/bin/aide" key="piege"\ntype=PATH msg=audit(%s.1:501): item=0 name="/root/env.bak" inode=42 nametype=NORMAL\n' "$ta" "$ta" >>"$sys/run/shhdrop-audit/audit.log"
 lancer 'oui\n' enquete --depuis "$depuis"
 resume >"$work/resume"
-grep '^1\.' "$work/resume" | grep -qF "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" || ko "aide_pas_suspect : AIDE lancé par une autre session non suspect"
+grep '^1\.' "$work/resume" | grep -cF "$(date -u -d "@$ta" '+%Y-%m-%d %H:%M')" >/dev/null || ko "aide_pas_suspect : AIDE lancé par une autre session non suspect"
 cp "$work/audit.sauve" "$sys/run/shhdrop-audit/audit.log"
 rm -rf "$donnees/urgence"
 
@@ -1254,7 +1259,7 @@ if [ -z "$v" ]; then ko "deverrouiller : verrou_signaux absente"; else
 	[ -z "$(SHH_ALERTE_ETAT=$work/etat verrou_signaux)" ] || ko "deverrouiller : signal sans raison"
 	for f in compromission:dur piege:dur piege-ouvertures:dur audit-muet:doux; do
 		date +%s >"$work/etat/${f%:*}"
-		SHH_ALERTE_ETAT=$work/etat verrou_signaux | grep -q "^${f#*:} " || ko "deverrouiller : ${f%:*} non classé « ${f#*:} »"
+		SHH_ALERTE_ETAT=$work/etat verrou_signaux | grep -c "^${f#*:} " >/dev/null || ko "deverrouiller : ${f%:*} non classé « ${f#*:} »"
 		SHH_ALERTE_ETAT=$work/etat site_garde_coupe || ko "deverrouiller : site remis malgré ${f%:*}"
 		rm -f "$work/etat/${f%:*}"
 	done
@@ -1263,8 +1268,8 @@ if [ -z "$v" ]; then ko "deverrouiller : verrou_signaux absente"; else
 	[ -z "$(SHH_ALERTE_ETAT=$work/etat verrou_signaux)" ] || ko "deverrouiller : audit-muet périmé (auditd tourne) bloque"
 	rm -rf "$work/etat"
 fi
-n_v=$(grep -n 'verrou_signaux)' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
-n_c=$(grep -n 'cryptsetup open' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_v=$(grep -n 'verrou_signaux)' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
+n_c=$(grep -n 'cryptsetup open' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 if ! { [ -n "$n_v" ] && [ -n "$n_c" ] && [ "$n_v" -lt "$n_c" ]; }; then ko "deverrouiller : verrou absent ou après cryptsetup"; fi
 grep -q 'exit 2' "$here/deverrouiller.sh" || ko "deverrouiller : refus sans code 2"
 grep -qF -- '--force' "$here/deverrouiller.sh" || ko "deverrouiller : --force absent"

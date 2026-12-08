@@ -46,17 +46,17 @@ for t in USER_LOGIN USER_AUTH USER_ACCT CRED_ACQ CRED_DISP CRED_REFR USER_START 
 done
 for a in b64 b32; do
 	grep -qxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" || ko "regles : execve $a non enregistré"
-	n_toujours=$(grep -nxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" | cut -d: -f1 | head -n 1)
+	n_toujours=$(grep -nxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" | cut -d: -f1 | sed -n 1p)
 	# Bruit des services seulement (auid non posé) : un « docker exec » lancé depuis une session reste
 	# enregistré.
 	for e in /usr/bin/docker /usr/bin/runc; do
-		n=$(grep -nxF -- "-a never,exit -F arch=$a -S execve -F exe=$e -F auid=unset" <<<"$lignes" | cut -d: -f1 | head -n 1)
+		n=$(grep -nxF -- "-a never,exit -F arch=$a -S execve -F exe=$e -F auid=unset" <<<"$lignes" | cut -d: -f1 | sed -n 1p)
 		if [ -z "$n" ]; then ko "regles : bruit de $e ($a) non exclu"; elif [ -n "$n_toujours" ] && [ "$n" -gt "$n_toujours" ]; then
 			ko "regles : exclusion de $e ($a) après la règle execve (sans effet)"
 		fi
 	done
 done
-! grep -E -- '-F exe=' <<<"$lignes" | grep -qv -- '-F auid=unset$' || ko "regles : exclusion d'un programme lancé depuis une session (docker exec d'un intrus non enregistré)"
+! grep -E -- '-F exe=' <<<"$lignes" | grep -cv -- '-F auid=unset$' >/dev/null || ko "regles : exclusion d'un programme lancé depuis une session (docker exec d'un intrus non enregistré)"
 ! grep -qF containerd-shim <<<"$lignes" || ko "regles : exclusion de containerd-shim (sans effet : exe est le nouveau programme)"
 for w in /opt/shhdrop/deploy/.env /etc/shhdrop /etc/shadow /etc/sudoers /etc/sudoers.d /etc/ssh /root/.ssh; do
 	grep -qxF -- "-w $w -p rwa -k sensible" <<<"$lignes" || ko "regles : $w non surveillé"
@@ -178,7 +178,7 @@ appele "systemctl mask --now systemd-journald-audit.socket" || ko "pose : copie 
 regles=$s/etc/audit/rules.d/shhdrop.rules
 [ "$(stat -c %a "$regles" 2>/dev/null)" = 600 ] || ko "pose : règles en $(stat -c %a "$regles" 2>/dev/null)"
 grep -qxF -- "-w $depot/deploy/.env -p rwa -k sensible" "$regles" || ko "pose : deploy/.env de la copie non surveillé"
-! grep -v '^#' "$regles" | grep -qF /srv/donnees || ko "pose : règle du volume dans les règles du démarrage"
+! grep -v '^#' "$regles" | grep -cF /srv/donnees >/dev/null || ko "pose : règle du volume dans les règles du démarrage"
 volume=$s/etc/audit/shhdrop-volume.rules
 grep -qxF -- "-w /srv/donnees/secrets -p rwa -k sensible" "$volume" || ko "pose : secrets du volume non surveillés"
 [ "$(grep -vE '^[[:space:]]*(#|$)' "$volume" | tail -n 1)" = "-e 2" ] || ko "pose : -e 2 n'est pas la dernière règle du volume"
@@ -188,13 +188,13 @@ appele "auditctl -R /etc/audit/shhdrop-volume.rules" || ko "pose : volume monté
 # pieges_avant_sensible : la première règle qui correspond l'emporte ; un piège dans /root/.ssh doit
 # sortir « piege », pas « sensible ».
 n_p=$(grep -n -- '-k piege$' "$regles" | tail -n 1 | cut -d: -f1)
-n_s=$(grep -n -- '-k sensible$' "$regles" | head -n 1 | cut -d: -f1)
+n_s=$(grep -n -- '-k sensible$' "$regles" | sed -n 1p | cut -d: -f1)
 [ -n "$n_p" ] && [ -n "$n_s" ] && [ "$n_p" -lt "$n_s" ] || ko "pieges_avant_sensible : règles des pièges après les fichiers sensibles"
 ! grep -qF '/opt/shhdrop/' "$regles" || ko "pose : /opt/shhdrop en dur dans les règles"
 grep -qxF -- "-w /home/debian/.ssh/authorized_keys -p rwa -k sensible" "$regles" || ko "pose : authorized_keys de debian non surveillé"
 grep -qxF -- "-w /root/env.bak -p rwa -k piege" "$regles" || ko "pose : piège n°1 non surveillé"
 grep -qxF -- "-w /opt/sauvegarde-cles.tar -p rwa -k piege" "$regles" || ko "pose : piège n°2 non surveillé"
-grep -- '-k piege' "$regles" | grep -qvE -- '-k piege$' && ko "pose : clé d'audit d'un piège avec autre chose que « piege »"
+grep -- '-k piege' "$regles" | grep -cvE -- '-k piege$' >/dev/null && ko "pose : clé d'audit d'un piège avec autre chose que « piege »"
 ! grep -q '^-e ' "$regles" || ko "pose : -e dans les règles du démarrage"
 [ "$(grep -vE '^[[:space:]]*(#|$)' "$regles" | sort | uniq -d)" = "" ] || ko "pose : règle en double (auditctl s'arrête, verrou jamais posé)"
 appele "augenrules --load" || ko "pose : règles non chargées"
@@ -322,9 +322,9 @@ if [ -z "$vf" ]; then ko "deverrouiller : verrouiller_audit absente"; else
 	rm -f "$work/r_doublon" "$work/gros"
 	unset -f auditctl verrouiller_audit
 fi
-n_m=$(grep -n 'mount -o noatime' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
-n_v=$(grep -n '^verrouiller_audit$' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
-n_g=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | head -n 1 | cut -d: -f1 || true)
+n_m=$(grep -n 'mount -o noatime' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
+n_v=$(grep -n '^verrouiller_audit$' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
+n_g=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 if ! { [ -n "$n_m" ] && [ -n "$n_v" ] && [ -n "$n_g" ] && [ "$n_m" -lt "$n_v" ] && [ "$n_v" -lt "$n_g" ]; }; then
 	ko "deverrouiller : verrou de l'audit absent, avant le montage, ou après la garde du site coupé"
 fi

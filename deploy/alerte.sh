@@ -399,12 +399,12 @@ elif mountpoint -q "$root" 2>/dev/null; then
 else
 	monte=non
 fi
-monte_avant=$(etat_lire volume-monte | head -n 1)
+monte_avant=$(etat_lire volume-monte | sed -n 1p)
 if [ "$monte_avant" != "$monte" ]; then etat_ecrire volume-monte "$monte" || true; fi
 if [ "$monte" = oui ] && [ "$monte_avant" = non ]; then etat_ecrire grace "$now" || true; fi
 boot=$(lire SHH_ALERTE_BOOT_ID timeout 10 cat /proc/sys/kernel/random/boot_id)
 if [ -n "$boot" ]; then
-	boot_vu=$(etat_lire boot-id | head -n 1)
+	boot_vu=$(etat_lire boot-id | sed -n 1p)
 	if [ -n "$boot_vu" ] && [ "$boot_vu" != "$boot" ]; then
 		depuis=$(lire SHH_ALERTE_DEMARRAGE timeout 10 uptime -s)
 		if [ "$monte" = oui ]; then
@@ -424,7 +424,7 @@ if [ -n "$boot" ]; then
 	fi
 fi
 en_grace=0
-grace_t=$(etat_lire grace | head -n 1)
+grace_t=$(etat_lire grace | sed -n 1p)
 if [[ $grace_t =~ ^[0-9]+$ ]] && [ "$grace_t" -le $((now + 300)) ] && [ $((now - grace_t)) -lt 1800 ]; then en_grace=1; fi
 if [ "$monte" != oui ]; then
 	envoyer volume $HEURE "Le volume chiffré n'est pas déverrouillé." "Shhgone URGENT : site hors ligne (volume verrouillé)" \
@@ -552,7 +552,7 @@ audit_journal() {
 		if [ -z "$vieux" ] || [ "$f" -ot "$vieux" ]; then vieux=$f; fi
 	done
 	[ -n "$vieux" ] || return 0
-	t=$(head -c 400 -- "$vieux" | grep -o 'audit([0-9]*' | head -n 1 | tr -dc '0-9')
+	t=$(head -c 400 -- "$vieux" | grep -o 'audit([0-9]*' | sed -n 1p | tr -dc '0-9')
 	[ -z "$t" ] || printf '%s %s\n' "$t" "$n"
 }
 audit_couvre=""
@@ -632,14 +632,14 @@ if [ -f "$deploy_verrou" ]; then
 	[ "$c" != 75 ] || installation=1
 fi
 sante=$(lire SHH_ALERTE_SANTE timeout 60 "$here/deploy.sh" health)
-if [ -z "$sante" ] || ! printf '%s' "$sante" | grep -q '"ok":true'; then
+if [ -z "$sante" ] || ! grep -q '"ok":true' <<<"$sante"; then
 	if [ "$monte" = oui ] && [ "$en_grace" = 0 ] && [ "$couper" = 0 ] && [ "$installation" = 0 ]; then
 		envoyer serveur $HEURE "Le serveur ne répond plus à son contrôle de santé." "Shhgone URGENT : site hors ligne" \
 			"Le site est hors ligne pour tout le monde. La commande ci-dessous cherche d'où vient la panne."
 	fi
 else
 	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
-	if printf '%s' "$sante" | grep -q '"reports_alert":true'; then
+	if grep -q '"reports_alert":true' <<<"$sante"; then
 		envoyer signalements $HEURE "5 signalements ou plus dans l'heure." "Shhgone URGENT : vague de signalements" \
 			"Ils viennent d'au moins 3 connexions différentes : regarde le tableau de bord ou contact@."
 	fi
@@ -647,10 +647,10 @@ else
 	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
 	# Catégorie 1 (terrorisme) ou 2 (mineurs) : URGENT, rappel toutes les heures tant qu'il vit ;
 	# les autres : un e-mail, puis un rappel toutes les 6 h. Aucun nombre ni identifiant.
-	if printf '%s' "$sante" | grep -q '"salon_signale_grave":true'; then
+	if grep -q '"salon_signale_grave":true' <<<"$sante"; then
 		envoyer salon-signale-grave $HEURE "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
 			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre le tableau de bord, Modération (README §4)."
-	elif printf '%s' "$sante" | grep -q '"salon_signale":true'; then
+	elif grep -q '"salon_signale":true' <<<"$sante"; then
 		envoyer salon-signale $((6 * HEURE)) "Un salon attend ta décision." "Shhgone Signalement : salon signalé" \
 			"Au moins un salon signalé est en attente : tableau de bord, Modération (README §4). Il s'efface au plus tard 24 h après sa création."
 	fi
@@ -702,7 +702,7 @@ done
 for disque in $(lire SHH_ALERTE_SMART_DISQUES lsblk -dno NAME,TYPE | awk '$2=="disk"{print $1}'); do
 	command -v smartctl >/dev/null 2>&1 || [ -n "${SHH_ALERTE_SMART:-}" ] || break
 	r=$(SHH_DISQUE=$disque lire SHH_ALERTE_SMART timeout 30 smartctl -H "/dev/$disque")
-	if printf '%s' "$r" | grep -Eq 'FAILED|FAILING'; then
+	if grep -Eq 'FAILED|FAILING' <<<"$r"; then
 		envoyer smart $HEURE "Le disque $disque annonce une panne (contrôle SMART en échec)." "Shhgone URGENT : disque en panne annoncée" \
 			"Fais une sauvegarde et demande son remplacement à l'hébergeur."
 	fi
@@ -777,7 +777,7 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		rdap=$(lire SHH_ALERTE_RDAP curl -sS --fail -L --max-time 20 --proto '=https' --proto-redir '=https' \
 			-H 'Accept: application/rdap+json' "https://rdap.org/domain/$SHH_DOMAIN")
 		fin_dom=$(printf '%s' "$rdap" | tr '{' '\n' | tr '}' '\n' | grep '"eventAction" *: *"expiration"' |
-			sed -n 's/.*"eventDate" *: *"\([^"]*\)".*/\1/p' | head -1 || true)
+			sed -n 's/.*"eventDate" *: *"\([^"]*\)".*/\1/p' | sed -n 1p || true)
 		if [ -n "$fin_dom" ]; then etat_ecrire domaine-echeance "$fin_dom" || true; fi
 		# Verrou de transfert chez le registraire (statut RDAP « client transfer prohibited »),
 		# pour le bilan du lundi : oui, non, ou rien si RDAP n'a pas répondu.
@@ -1074,7 +1074,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		# refuse pas) : n'importe quel compte de la machine pourrait imiter une alerte.
 		env_mode=$(stat -c %a -- "$env_file" 2>/dev/null || echo 0)
 		if [[ $env_mode =~ ^[0-7]+$ ]] && (((8#$env_mode & 8#044) != 0)) && grep -q '^SHH_ALERTE_PHRASE=.' "$env_file" 2>/dev/null; then
-			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : chmod 0600 $env_file"
+			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600 et refait la base d'intégrité avec cette seule différence ; un simple chmod serait signalé la nuit)"
 		fi
 		# TRACES d'incident encore sur le serveur (urgence.sh, D42-107) : volume chiffré et disque
 		# système ; à copier hors du serveur puis effacer, détruites 6 mois au plus après l'incident.
@@ -1204,7 +1204,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			}
 			if [ -n "$(dg DS "$SHH_DOMAIN")" ]; then v ok "DNSSEC : actif (délégation signée)"; else v ko "DNSSEC : absent (aucun enregistrement DS)" dns; fi
 			caa=$(dg CAA "$SHH_DOMAIN")
-			if printf '%s' "$caa" | grep -q 'accounturi='; then
+			if grep -q 'accounturi=' <<<"$caa"; then
 				v ok "CAA : présent, lié au compte ACME"
 			elif [ -n "$caa" ]; then
 				v av "CAA : présent, pas encore lié au compte ACME (accounturi, §1)" dns

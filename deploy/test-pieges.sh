@@ -159,7 +159,7 @@ for tour in 1 2 3 4 5 6; do
 		[ "$(stat -c %a "$p" 2>/dev/null)" = 600 ] || ko "poser ($tour) : piège en $(stat -c %a "$p" 2>/dev/null) : $p"
 		[ -s "$p" ] || ko "poser ($tour) : piège vide : $p"
 		sha256sum <"$p" | cut -d' ' -f1 >>"$w/sommes"
-		case ${p##*/} in id_*) head -n 1 "$p" | grep -qx -- '-----BEGIN OPENSSH PRIVATE KEY-----' || ko "poser ($tour) : fausse clé SSH mal formée" ;; esac
+		case ${p##*/} in id_*) head -n 1 "$p" | grep -cx -- '-----BEGIN OPENSSH PRIVATE KEY-----' >/dev/null || ko "poser ($tour) : fausse clé SSH mal formée" ;; esac
 	done <"$L"
 	grep -qxF 'VRAI-FICHIER-DU-PROPRIETAIRE' "$r/root/.aws/credentials" || ko "poser ($tour) : vrai fichier remplacé"
 	sans_chemin "$w/poser.out"

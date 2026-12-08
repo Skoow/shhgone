@@ -90,7 +90,7 @@ CANDIDATS=(
 )
 
 # numero <chemin> : rang du piège dans la liste (vide s'il n'y est pas).
-numero() { grep -nxF -- "$1" "$liste" 2>/dev/null | head -n 1 | cut -d: -f1; }
+numero() { grep -nxF -- "$1" "$liste" 2>/dev/null | sed -n 1p | cut -d: -f1; }
 
 # --- Contenu factice ------------------------------------------------------------------------------
 # hasard <n> : n caractères [A-Za-z0-9] tirés de /dev/urandom (n ≤ 64).

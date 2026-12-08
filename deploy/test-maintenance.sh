@@ -110,9 +110,9 @@ ok "état : annoncée, imminente au seuil, faite, dépassée, illisible"
 
 # --- 4. Annulation ------------------------------------------------------------------------------
 annonce_ecrire "$f" "2026-12-02 06:00" 30 10 "$NOW" >/dev/null
-annonce_annuler "$f" | grep -q 'annonce retirée' || ko "annulation : message"
+annonce_annuler "$f" | grep -c 'annonce retirée' >/dev/null || ko "annulation : message"
 [ ! -e "$f" ] || ko "annulation : fichier resté"
-annonce_annuler "$f" | grep -q 'aucune maintenance annoncée' || ko "annulation sans annonce"
+annonce_annuler "$f" | grep -c 'aucune maintenance annoncée' >/dev/null || ko "annulation sans annonce"
 case $(etat "$NOW") in "0 aucune maintenance annoncée") ;; *) ko "aucune : $(etat "$NOW")" ;; esac
 ok "annulation"
 

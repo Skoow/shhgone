@@ -41,7 +41,7 @@ titre() { # <nom> <titre attendu>
 piege=$'le disque <script>alert(\'x\')</script> & "guillemets" <img src=x onerror=y>\nCompte : <b>moi</b>'
 envoi piege URGENT disque "$piege" $'Shhgone URGENT : <script>\r\nBcc: espion@exemple.test'
 grep -qF -- '&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;guillemets&quot; &lt;img src=x onerror=y&gt;' "$w/piege.html" ||
-	ko "piege : texte non échappé dans le HTML ($(grep -o 'disque[^<]*' "$w/piege.html" | head -1))"
+	ko "piege : texte non échappé dans le HTML ($(grep -o 'disque[^<]*' "$w/piege.html" | sed -n 1p))"
 grep -qF '&lt;b&gt;moi&lt;/b&gt;' "$w/piege.html" || ko "piege : nom : valeur non échappé"
 grep -qiE '<script|<img|<b>|onerror=y>' "$w/piege.html" && ko "piege : balise insérée telle quelle"
 [ "$(cat "$w/piege.txt")" = "$piege" ] || ko "piege : partie texte modifiée ($(cat "$w/piege.txt"))"
@@ -75,7 +75,7 @@ awk 'length($0) > 998 {e = 1} END {exit !e}' "$w/long.brut" && ko "long : ligne 
 objet="Shhgone À prévoir : échéance du nom de domaine dans 30 jours, à renouveler — « vite »"
 envoi objet "À prévoir" domaine-bientot "domaine à 30 jours" "$objet"
 grep -q $'^Subject: =?UTF-8?B?' "$w/objet.brut" || ko "objet : non encodé"
-sed -n '/^Subject:/,/^[^ ]/p' "$w/objet.brut" | sed '$d' | grep -q $'[^\t\r -~]' && ko "objet : octet non ASCII sur le fil"
+sed -n '/^Subject:/,/^[^ ]/p' "$w/objet.brut" | sed '$d' | grep -c $'[^\t\r -~]' >/dev/null && ko "objet : octet non ASCII sur le fil"
 awk '/^Subject:/ || /^ =\?UTF-8/ {if (length($0) > 78) e = 1} END {exit !e}' "$w/objet.brut" && ko "objet : mot encodé trop long"
 grep -qxF "Subject: $objet" "$w/objet.eml" || ko "objet : relu « $(grep '^Subject' "$w/objet.eml") »"
 grep -q '^Subject: Shhgone URGENT : &lt;script&gt;' "$w/piege.eml" && ko "objet : échappé à tort dans l'en-tête"

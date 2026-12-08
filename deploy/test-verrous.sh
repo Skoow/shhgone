@@ -135,7 +135,7 @@ essai() {
 }
 accepte() { # <nom> [motif attendu sur la sortie]
 	[ "$(cat "$work/$1.code")" = 0 ] || ko "$1 : refusé ($(cat "$work/$1.err"))"
-	[ -z "${2:-}" ] || grep -q -- "$2" "$work/$1.out" || ko "$1 : sortie attendue « $2 », obtenue : $(cat "$work/$1.out")"
+	[ -z "${2:-}" ] || grep -c -- "$2" "$work/$1.out" >/dev/null || ko "$1 : sortie attendue « $2 », obtenue : $(cat "$work/$1.out")"
 }
 refuse() { # <nom> <motif attendu sur la sortie d'erreur>
 	[ "$(cat "$work/$1.code")" != 0 ] || ko "$1 : accepté"
@@ -389,7 +389,7 @@ grep -q "35 files changed" "$work/long.out" || ko "résumé long : ligne de tota
 resume_changements "$d" "$sign" "$c2" "$esc" >"$work/esc.out"
 LC_ALL=C grep -q $'[\001-\010\013-\037\177]' "$work/esc.out" && ko "résumé : caractère de contrôle affiché"
 grep -q "sujet" "$work/esc.out" || ko "résumé : sujet nettoyé absent"
-resume_changements "$d" "$sign" "" "$c2" | grep -q "première installation" || ko "résumé : première installation"
+resume_changements "$d" "$sign" "" "$c2" | grep -c "première installation" >/dev/null || ko "résumé : première installation"
 
 # 12. deploy.sh : verrous avant tout démarrage, V3 avant le démarrage, commit installé écrit après
 #     le contrôle seulement, aucune option pour sauter, forme à deux arguments refusée. Démarrage,

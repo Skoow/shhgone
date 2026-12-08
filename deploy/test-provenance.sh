@@ -170,7 +170,7 @@ grep -q "conforme au manifeste signé web-v$V ($COMMIT)" "$work/bon.out" || ko "
 grep -qx -- "verify-blob .*/release.json --bundle .*/release.json.sigstore.json --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/Skoow/shhgone/.github/workflows/release.yml@refs/tags/web-v$V" "$FAUX_JOURNAL" ||
 	ko "bon : appel de cosign inattendu : $(grep verify-blob "$FAUX_JOURNAL")"
 grep -qE -- "--proto =https --proto-redir =https .*--max-filesize $PROVENANCE_MAX_OCTETS .* https://github.com/Skoow/shhgone/releases/download/web-v$V/release.json\$" "$FAUX_JOURNAL" ||
-	ko "bon : appel de curl inattendu : $(grep -- -fsSL "$FAUX_JOURNAL" | head -1)"
+	ko "bon : appel de curl inattendu : $(grep -- -fsSL "$FAUX_JOURNAL" | sed -n 1p)"
 grep -q -- "regexp\|insecure" "$FAUX_JOURNAL" && ko "bon : option ouverte passée à cosign"
 cmp -s "$work/cache-bon/$V/release.json" "$FAUX_RELEASE/release.json" || ko "bon : manifeste absent du cache"
 # Deuxième passage : rien n'est retéléchargé, mais la signature est revérifiée.
@@ -559,11 +559,11 @@ for s in deploy.sh preprod.sh; do
 done
 # Contrôle : manifeste rendu lisible avant verify-site, puis cause réelle dans le bilan.
 # Seuls le serveur et Caddy décident du contrôle : un relais en panne ne coupe pas le site.
-sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'up -d --wait --wait-timeout 120 shhdrop caddy ' || ko "commun.sh : le contrôle attend aussi les relais (un relais en panne couperait le site)"
-sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'chmod a+r -- "$manifeste"' || ko "commun.sh : manifeste non rendu lisible avant verify-site"
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -c 'up -d --wait --wait-timeout 120 shhdrop caddy ' >/dev/null || ko "commun.sh : le contrôle attend aussi les relais (un relais en panne couperait le site)"
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -c 'chmod a+r -- "$manifeste"' >/dev/null || ko "commun.sh : manifeste non rendu lisible avant verify-site"
 grep -q 'voir le message « ÉCHEC du contrôle » plus haut' "$here/commun.sh" && ko "commun.sh : bilan sans la cause réelle"
 grep -q '"Cause             : $cause"' "$here/commun.sh" || ko "commun.sh : cause absente du bilan"
-sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'echo "contrôle : ' && ko "commun.sh : refus du contrôle sans refus_controle (cause perdue pour le bilan)"
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -c 'echo "contrôle : ' >/dev/null && ko "commun.sh : refus du contrôle sans refus_controle (cause perdue pour le bilan)"
 # refus_controle garde la cause ; la dernière ligne de verify-site y entre.
 (
 	eval "$(sed -n '/^refus_controle() {/,/^}/p' "$here/commun.sh")"

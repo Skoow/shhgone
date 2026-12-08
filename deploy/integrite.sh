@@ -321,7 +321,7 @@ dpkg_ecarts() { # lignes de dpkg --verify hors fichiers de configuration, triée
 
 # --- Bases de données, conteneurs, conformité ---------------------------------------------------
 version_attendue() { # <fichier source> <constante>
-	sed -nE "s/^const $2 = ([0-9]+)\$/\\1/p" "$depot/$1" 2>/dev/null | head -n 1
+	sed -nE "s/^const $2 = ([0-9]+)\$/\\1/p" "$depot/$1" 2>/dev/null | sed -n 1p
 }
 controle_bases() { # écrit un problème par ligne
 	local nom src cst f v attendu ext m
