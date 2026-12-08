@@ -874,6 +874,22 @@ grep -qF faux-ps-du-script "$work/resume" && ko "enquete_ta_session : processus 
 grep -F 'urgence.sh enquete' "$(trace_enquete)/enquete.txt" | grep -cF 'ta session' >/dev/null || ko "enquete_ta_session : commande de ta session non marquée"
 cp "$work/audit2" "$sys2/run/shhdrop-audit/audit.log"
 rm -rf "$donnees/urgence"
+# enquete_tournes (I1) : auditd garde audit.log puis audit.log.1 à .7 (num_logs = 8) ; les plus
+# anciens (.7, .6…) sont lus aussi, du plus ancien au plus récent. Les deux premières commandes
+# (wget, tar) passent dans audit.log.7 et audit.log.6 : toujours 3 visites, début daté de wget.
+a2=$sys2/run/shhdrop-audit
+grep -F 'comm="wget"' -A1 "$work/audit2" >"$a2/audit.log.7"
+grep -F 'comm="tar"' -A1 "$work/audit2" >"$a2/audit.log.6"
+grep -vF -e 'comm="wget"' -e 'comm="tar"' -e 'a0="wget"' -e 'a0="tar"' "$work/audit2" >"$a2/audit.log"
+: >"$a2/audit.log.1"
+SHH_URGENCE_SYSTEME=$sys2 SHH_URGENCE_UPTIME='echo 2020-01-01 00:00:00' lancer 'oui\n' enquete --depuis "$depuis"
+resume >"$work/resume"
+grep -qF "3 visites" "$work/resume" || ko "enquete_tournes : audit.log.7/.6 non lus ($(grep -i visite "$work/resume" | head -n 2))"
+grep '^1\.' "$work/resume" | grep -cF "$(date -u -d "@$v1" '+%Y-%m-%d %H:%M')" >/dev/null || ko "enquete_tournes : plus ancienne trace (audit.log.7) non datée ($(grep '^1\.' "$work/resume"))"
+grep -F 'Commandes : journal' "$work/resume" | grep -cF "$(date -u -d "@$v1" '+%Y-%m-%d %H:%M')" >/dev/null || ko "enquete_tournes : début du journal d'audit faux ($(grep -F 'Commandes :' "$work/resume"))"
+rm -f "$a2"/audit.log.*
+cp "$work/audit2" "$a2/audit.log"
+rm -rf "$donnees/urgence"
 
 # integrite_sans_courriel : urgence.sh lance integrite.sh verifier --sans-courriel (le contrôle
 # qu'il lance n'envoie pas un e-mail de plus).

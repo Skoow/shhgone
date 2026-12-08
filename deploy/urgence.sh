@@ -1789,11 +1789,20 @@ tournes() {
 	done
 	cat -- "$1" 2>/dev/null || true
 }
-journal_audit() { # journaux d'auditd en mémoire (le plus ancien d'abord)
-	local f
-	for f in "$sys"/run/shhdrop-audit/audit.log.{4,3,2,1} "$sys"/run/shhdrop-audit/audit.log; do
-		[ -f "$f" ] && cat -- "$f" 2>/dev/null
+# journal_audit : journaux d'auditd en mémoire, TOUS les fichiers tournés présents (audit.log.N, N
+# quelconque : num_logs peut changer), du plus ancien (N le plus grand) au plus récent (audit.log).
+journal_audit() {
+	local d=$sys/run/shhdrop-audit f n max=0
+	for f in "$d"/audit.log.*; do
+		n=${f##*/audit.log.}
+		case $n in '' | *[!0-9]* | ?????*) continue ;; esac
+		n=$((10#$n))
+		[ "$n" -gt "$max" ] && max=$n
 	done
+	for ((n = max; n >= 1; n--)); do
+		[ -f "$d/audit.log.$n" ] && cat -- "$d/audit.log.$n" 2>/dev/null
+	done
+	[ -f "$d/audit.log" ] && cat -- "$d/audit.log" 2>/dev/null
 	return 0
 }
 # lire_audit <début> <ta session> : journal brut d'auditd (entrée) →
