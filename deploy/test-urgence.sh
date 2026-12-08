@@ -112,6 +112,10 @@ case "\$nom \$*" in
 	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
 	ac) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage x (empreinte différente)\n- changé : /etc/sudoers\n\n' "'" ;;
 	piege) printf 'En cause :\n- changé : piège n°1\n\n' ;;
+	etranger) printf 'En cause :\n- conteneur mineur : image xmrig/xmrig:latest inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
+	etranger-nom) printf 'En cause :\n- conteneur shhdrop-shhdrop-2 : image xmrig/xmrig:latest inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
+	etranger-sain) printf 'En cause :\n- conteneur porte : ne tourne pas sur l%simage ghcr.io/skoow/shhgone@$CUR (empreinte différente)\n\n' "'" ;;
+	ancienne) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : image ghcr.io/skoow/shhgone@$PREV inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
 	dossier) printf 'En cause :\n- changé-droits : dossier d%sun piège\n\n' "'" ;;
 	esac ;;
 "integrite refaire"*)
@@ -381,6 +385,26 @@ rm -rf "$donnees/urgence" "$work/etat"
 # Second oui : la version signée est réinstallée.
 lancer 'oui\noui\n' integrite
 appele "deploy --apres-tri" || ko "tri_a : version signée non réinstallée après le second oui"
+rm -rf "$donnees/urgence" "$work/etat"
+
+# tri_etranger (I4) : un conteneur qui n'est pas un des nôtres (nom hors du projet, ou image
+# étrangère sous un de nos noms) : (c), jamais (a), aucune remise rapide (le conteneur reste pour
+# l'enquête). Notre propre image signée, plus ancienne, sur le service du site : (a).
+for m in etranger etranger-nom etranger-sain; do
+	modes_defaut
+	mode integ "$m"
+	mode conteneurs marche
+	lancer 'oui\noui\n' integrite
+	dit "Tri : (c)" || ko "tri_etranger ($m) : pas (c) : $(grep -E 'Tri' "$work/sortie")"
+	! dit "Remettre vite la version signée" || ko "tri_etranger ($m) : remise rapide proposée"
+	! appele "deploy --apres-tri" || ko "tri_etranger ($m) : version remise"
+	rm -rf "$donnees/urgence" "$work/etat"
+done
+modes_defaut
+mode integ ancienne
+mode conteneurs marche
+lancer 'oui\n' integrite
+dit "Tri : (a)" || ko "tri_a (ancienne image signée) : pas (a) : $(grep -E 'Tri' "$work/sortie")"
 rm -rf "$donnees/urgence" "$work/etat"
 
 # tri_c : sshd changé → code 2, traces, pas de remise, tableau des accès.

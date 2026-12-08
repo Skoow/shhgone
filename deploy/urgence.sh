@@ -894,7 +894,11 @@ trier_integrite() {
 			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
 			# toujours (c), jamais (a) ni (b).
 			n_c=$((n_c + 1))
-		elif [[ $l =~ ^conteneur\ .*\ :\ (image\ .*\ inattendue|ne\ tourne\ pas\ sur\ l\'image) ]]; then
+		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn|relais-oxapay)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ (ghcr\.io/skoow/shhgone|caddy:[0-9.]+)@sha256:[0-9a-f]{64}\ inattendue) ]]; then
+			# (a) seulement pour un de nos conteneurs (projet shhdrop de compose.yaml) : sur une
+			# autre empreinte que son image, ou sur une autre de nos images signées (site, Caddy).
+			# Tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) :
+			# (c) ; la remise rapide le laisserait tourner, ou le supprimerait sans copie (I4).
 			n_image=$((n_image + 1))
 		elif [[ $l =~ ^(ajouté|changé)\ :\ (/.*)$ ]]; then
 			p=${BASH_REMATCH[2]}
