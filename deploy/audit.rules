@@ -1,6 +1,6 @@
 ## Règles d'auditd (conception docs/conception/specs/2026-12-08-alertes-urgence-design.md §8 bis) :
 ## chaque commande lancée sur la machine, chaque ouverture d'un fichier sensible, dans un journal en
-## mémoire seulement (tmpfs /run/shhdrop-audit, 64 Mo, auditd.conf posé par
+## mémoire seulement (tmpfs /run/shhdrop-audit, 8 fichiers de 32 Mo, auditd.conf posé par
 ## installer-surveillance.sh), jamais sur le disque ; lu par « urgence.sh enquete » au moment d'un
 ## incident.
 ##
@@ -32,6 +32,9 @@
 -a never,exclude -F msgtype=USER_END
 -a never,exclude -F msgtype=USER_ERR
 -a never,exclude -F msgtype=LOGIN
+## sshd (clés de session, champ addr=) : jamais enregistrés non plus.
+-a never,exclude -F msgtype=CRYPTO_KEY_USER
+-a never,exclude -F msgtype=CRYPTO_SESSION
 
 ## Bruit des contrôles de santé, lancés par des services seulement (auid non posé : minuteurs,
 ## dockerd) : docker des scripts de surveillance, runc des contrôles de santé des conteneurs (exe est

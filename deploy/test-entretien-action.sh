@@ -226,6 +226,27 @@ grep -qF 'var Actions = [...]string{"sauvegarde", "systeme", "site"}' "$here/../
 grep -qxF 'ExecStart=/opt/shhdrop/deploy/entretien-action.sh' "$here/systemd/shhdrop-action.service" || ko "unité : ExecStart"
 grep -q 'shhdrop-action.service shhdrop-action.timer' "$here/installer-surveillance.sh" || ko "unités non posées par installer-surveillance.sh"
 
+# 10. vide_sans_commande (A13, vague finale) : passage à vide (dossier des demandes vide ou
+#     absent) : le script, lancé comme par systemd, sort en 0 sans lancer aucune commande (PATH
+#     vide : la moindre commande échouerait) ; chaque commande lancée remplit le journal d'audit en
+#     mémoire (1 440 passages par jour). Une demande présente : passage complet (nom inconnu effacé).
+mkdir -p "$w/vide"
+for cas in vide absent; do
+	rm -rf "$w/racine/demandes"
+	[ "$cas" = absent ] || mkdir -p "$w/racine/demandes"
+	c=0
+	env -i PATH="$w/vide" SHH_ENV_FILE="$dep/.env" /bin/bash "$dep/entretien-action.sh" >"$w/vide-$cas.out" 2>&1 || c=$?
+	[ "$c" = 0 ] && [ ! -s "$w/vide-$cas.out" ] || ko "vide_sans_commande ($cas) : code $c, commande lancée ($(head -c 300 "$w/vide-$cas.out"))"
+done
+# « #!/usr/bin/env bash » : env cherche bash dans chaque dossier du PATH, et chaque essai raté
+# est un execve de plus dans le journal d'audit (5 enregistrements par minute au lieu d'un,
+# mesuré le 8 décembre) : lancé par systemd chaque minute, le script nomme /bin/bash.
+[ "$(head -n 1 "$here/entretien-action.sh")" = '#!/bin/bash' ] || ko "vide_sans_commande : première ligne $(head -n 1 "$here/entretien-action.sh") (env : un execve par dossier du PATH)"
+mkdir -p "$w/racine/demandes"
+: >"$w/racine/demandes/inconnue"
+env SHH_ENV_FILE="$dep/.env" /bin/bash "$dep/entretien-action.sh" >"$w/plein.out" 2>&1 || ko "vide_sans_commande : passage complet en échec ($(cat "$w/plein.out"))"
+[ ! -e "$w/racine/demandes/inconnue" ] || ko "vide_sans_commande : demande présente non traitée (passage complet sauté)"
+
 if [ "$echec" = 0 ]; then
 	echo "test-entretien-action : ok"
 else

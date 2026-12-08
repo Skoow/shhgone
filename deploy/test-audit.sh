@@ -33,13 +33,15 @@ lignes=$(grep -vE '^[[:space:]]*(#|$)' "$R")
 # deverrouiller.sh après le montage (deploy/audit-volume.rules).
 ! grep -q '^-e ' <<<"$lignes" || ko "regles : -e dans les règles du démarrage (verrou avant le montage du volume)"
 ! grep -qF /srv/shhdrop <<<"$lignes" || ko "regles : règle du volume dans les règles du démarrage"
+grep -qF '64 Mo' "$R" && ko "regles : en-tête de deploy/audit.rules encore à 64 Mo (journal de 256 Mo)"
 RV=$here/audit-volume.rules
 lv=$(grep -vE '^[[:space:]]*(#|$)' "$RV" 2>/dev/null || true)
 grep -qxF -- "-w /srv/shhdrop/secrets -p rwa -k sensible" <<<"$lv" || ko "regles_volume : secrets du volume non surveillés"
 [ "$(head -n 1 <<<"$lv")" = "-c" ] || ko "regles_volume : -c n'est pas en premier (Rule exists arrêterait le chargement avant le verrou)"
 [ "$(tail -n 1 <<<"$lv")" = "-e 2" ] || ko "regles_volume : -e 2 n'est pas en dernier"
 [ "$(grep -c '^-e ' <<<"$lv")" = 1 ] || ko "regles_volume : -e plusieurs fois"
-for t in USER_LOGIN USER_AUTH USER_ACCT CRED_ACQ CRED_DISP CRED_REFR USER_START USER_END USER_ERR LOGIN; do
+# CRYPTO_KEY_USER et CRYPTO_SESSION (sshd, champ addr=) : exclus aussi (A20, vague finale).
+for t in USER_LOGIN USER_AUTH USER_ACCT CRED_ACQ CRED_DISP CRED_REFR USER_START USER_END USER_ERR LOGIN CRYPTO_KEY_USER CRYPTO_SESSION; do
 	grep -qxF -- "-a never,exclude -F msgtype=$t" <<<"$lignes" || ko "regles : message $t (adresse IP) non exclu"
 done
 for a in b64 b32; do
@@ -154,15 +156,20 @@ appele "apt install -y --no-install-recommends auditd" || ko "pose : paquet audi
 conf=$s/etc/audit/auditd.conf
 grep -qxF 'log_file = /run/shhdrop-audit/audit.log' "$conf" || ko "pose : log_file absent de auditd.conf"
 grep -qxF 'max_log_file_action = ROTATE' "$conf" || ko "pose : max_log_file_action"
-grep -qxF 'max_log_file = 8' "$conf" || ko "pose : max_log_file"
-grep -qxF 'num_logs = 4' "$conf" || ko "pose : num_logs"
+# journal_256 (A13, vague finale) : 8 fichiers de 32 Mo (256 Mo) ; le bruit de nos minuteurs
+# (~46 Mio par jour mesurés le 8 décembre) effaçait 32 Mo en moins d'un jour.
+grep -qxF 'max_log_file = 32' "$conf" || ko "journal_256 : max_log_file"
+grep -qxF 'num_logs = 8' "$conf" || ko "journal_256 : num_logs"
 # Place restante : jamais de suspension (admin_space_left plus petit que l'espace libre du tmpfs).
 grep -qxF 'admin_space_left_action = ROTATE' "$conf" || ko "pose : admin_space_left_action (auditd suspendu quand le tmpfs se remplit)"
 if grep -rqF '/var/log/audit' "$s/etc"; then ko "pose : un chemin sous /var/log/audit (disque) : $(grep -rlF '/var/log/audit' "$s/etc")"; fi
 montage=$s/etc/systemd/system/'run-shhdrop\x2daudit.mount'
 grep -qxF 'Where=/run/shhdrop-audit' "$montage" || ko "pose : unité de montage absente"
 grep -qxF 'Type=tmpfs' "$montage" || ko "pose : montage pas en tmpfs"
-grep -q '^Options=.*size=64M' "$montage" || ko "pose : tmpfs non borné à 64 Mo"
+# journal_256 : tmpfs borné, plus grand que les 8 × 32 Mo du journal (marge : jamais plein avant
+# la rotation).
+taille=$(sed -nE 's/^Options=.*size=([0-9]+)M.*/\1/p' "$montage")
+[ -n "$taille" ] && [ "$taille" -gt 256 ] && [ "$taille" -le 320 ] || ko "journal_256 : tmpfs de ${taille:-?} Mo (plus de 256, 320 au plus)"
 grep -qxF 'RequiresMountsFor=/run/shhdrop-audit' "$s/etc/systemd/system/auditd.service.d/shhdrop.conf" || ko "pose : auditd non lié au montage"
 # audit_rules_0600 : /etc/audit/audit.rules (chemins des pièges), réécrit en 0640 par augenrules à
 # chaque démarrage d'auditd : remis en 0600 juste après (ExecStartPost, après celui d'auditd).
@@ -193,6 +200,14 @@ grep -- '-k piege' "$regles" | grep -qvE -- '-k piege$' && ko "pose : clé d'aud
 appele "augenrules --load" || ko "pose : règles non chargées"
 appele "systemctl enable --now auditd.service" || ko "pose : auditd non lancé"
 if grep -qE 'id_ed25519|env\.bak|sauvegarde-cles' "$work/pose.out" "$work/pose.err"; then ko "pose : chemin d'un piège affiché"; fi
+
+# journal_256_remontage : unité de montage changée (ancien tmpfs de 64 Mo en service) : le tmpfs
+# est agrandi tout de suite (systemctl reload : remontage avec les nouvelles options, sans
+# démonter : auditd y écrit), pas seulement au prochain redémarrage.
+sed -i 's/size=[0-9]*M/size=64M/' "$montage"
+surv remontage
+appele "systemctl reload run-shhdrop\x2daudit.mount" || ko "journal_256_remontage : tmpfs non agrandi ($(grep -a mount "$work/appels" || true))"
+: >"$work/appels"
 
 # identiques : règles chargées = voulues (forme de « auditctl -l », clé en
 # key=) → rien n'est rechargé.

@@ -17,7 +17,7 @@
 #      sshd, après « sshd -t » (sinon remise telle quelle), puis rechargement de sshd (les
 #      sessions ouvertes ne sont pas coupées ; la connexion SSH par clé et les tunnels -L restent) ;
 #   5. auditd (conception 2026-12-08 §8 bis) : commandes et fichiers sensibles enregistrés dans un
-#      journal en mémoire (tmpfs /run/shhdrop-audit, 64 Mo), jamais sur le disque ; règles de
+#      journal en mémoire (tmpfs /run/shhdrop-audit, 8 × 32 Mo), jamais sur le disque ; règles de
 #      deploy/audit.rules (+ pièges de la liste, + authorized_keys) chargées ; volume monté : règles
 #      de deploy/audit-volume.rules puis verrou (-e 2), comme deverrouiller.sh ; déjà verrouillées
 #      et différentes, elles attendent le prochain redémarrage (dit, pas un échec).
@@ -160,7 +160,11 @@ if [ "$change" = 1 ]; then
 fi
 
 # 5. auditd en mémoire (conception 2026-12-08 §8 bis) : chaque commande et chaque ouverture d'un
-# fichier sensible, journal dans un tmpfs de 64 Mo (/run/shhdrop-audit), jamais sur le disque.
+# fichier sensible, journal dans un tmpfs (/run/shhdrop-audit), jamais sur le disque.
+# Taille (A13, vague finale du 8 décembre) : AUDIT_FICHIERS fichiers de AUDIT_FICHIER_MO Mo
+# (256 Mo) ; tmpfs d'un fichier de plus (marge : jamais plein avant la rotation ; la mémoire
+# n'est prise qu'à mesure que le journal se remplit). Nos minuteurs écrivaient ~46 Mio par jour
+# (mesure de l'exercice) : 32 Mo tenaient moins d'un jour. Réglable ici (commit signé).
 #   - paquet auditd installé sans le laisser démarrer avec sa configuration d'origine (journal dans
 #     /var/log/audit, sur le disque) : policy-rc.d le temps de l'installation ;
 #   - auditd.conf, montage tmpfs, auditd lié au montage ; copie des évènements dans journald coupée
@@ -194,6 +198,8 @@ if [ ! -r "$here/audit.rules" ]; then
 	pb "deploy/audit.rules illisible : règles d'audit non posées"
 elif "$auditctl_" -v >/dev/null 2>&1; then
 	audit_change=0
+	AUDIT_FICHIERS=8 AUDIT_FICHIER_MO=32
+	audit_tmpfs_mo=$(((AUDIT_FICHIERS + 1) * AUDIT_FICHIER_MO))
 	# ecrire_si_change <fichier> <droits> <contenu> : 0 si écrit, 1 si identique, 2 en échec.
 	ecrire_si_change() {
 		[ "$(cat "$1" 2>/dev/null)" != "$3" ] || return 1
@@ -204,9 +210,9 @@ elif "$auditctl_" -v >/dev/null 2>&1; then
 	c=0
 	log_avant=$(grep -E '^[[:space:]]*log_file[[:space:]]*=' "$r/etc/audit/auditd.conf" 2>/dev/null || true)
 	ecrire_si_change "$r/etc/audit/auditd.conf" 0640 "# Posé par Shhdrop (deploy/installer-surveillance.sh ; conception 2026-12-08 §8 bis) : journal
-# d'audit en mémoire seulement (tmpfs /run/shhdrop-audit, 64 Mo), jamais sur le disque ; 4 fichiers
-# de 8 Mo au plus, le plus ancien remplacé. Places restantes sous l'espace libre du tmpfs : jamais
-# de suspension.
+# d'audit en mémoire seulement (tmpfs /run/shhdrop-audit, $audit_tmpfs_mo Mo), jamais sur le disque ;
+# $AUDIT_FICHIERS fichiers de $AUDIT_FICHIER_MO Mo au plus, le plus ancien remplacé. Places restantes sous l'espace
+# libre du tmpfs : jamais de suspension.
 local_events = yes
 write_logs = yes
 log_file = /run/shhdrop-audit/audit.log
@@ -214,8 +220,8 @@ log_group = root
 log_format = ENRICHED
 flush = INCREMENTAL_ASYNC
 freq = 50
-max_log_file = 8
-num_logs = 4
+max_log_file = $AUDIT_FICHIER_MO
+num_logs = $AUDIT_FICHIERS
 max_log_file_action = ROTATE
 priority_boost = 4
 name_format = NONE
@@ -241,11 +247,12 @@ Before=local-fs.target umount.target auditd.service
 What=tmpfs
 Where=/run/shhdrop-audit
 Type=tmpfs
-Options=size=64M,mode=0700,nosuid,nodev,noexec
+Options=size=${audit_tmpfs_mo}M,mode=0700,nosuid,nodev,noexec
 
 [Install]
 WantedBy=local-fs.target" || c=$?
-	case $c in 0) recharger=1 ;; 2) pb "unité de montage du journal d'audit : écriture impossible" ;; esac
+	montage_change=0
+	case $c in 0) recharger=1 montage_change=1 ;; 2) pb "unité de montage du journal d'audit : écriture impossible" ;; esac
 	c=0
 	ecrire_si_change "$r/etc/systemd/system/auditd.service.d/shhdrop.conf" 0644 "# Shhdrop : le journal d'audit est dans le tmpfs /run/shhdrop-audit (jamais sur le disque).
 # /etc/audit/audit.rules (chemins des pièges) réécrit en 0640 par augenrules (ExecStartPost
@@ -257,6 +264,13 @@ RequiresMountsFor=/run/shhdrop-audit
 ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.prev" || c=$?
 	case $c in 0) recharger=1 ;; 2) pb "auditd.service.d/shhdrop.conf : écriture impossible" ;; esac
 	if [ "$recharger" = 1 ]; then "$systemctl_" daemon-reload || pb "systemctl daemon-reload"; fi
+	# Taille changée, tmpfs déjà monté (auditd y écrit) : remonté avec les nouvelles options, sans
+	# le démonter (« reload » d'une unité de montage) ; sinon la taille n'aurait changé qu'au
+	# prochain redémarrage.
+	if [ "$montage_change" = 1 ] && "$mountpoint_" -q "$r/run/shhdrop-audit" >/dev/null 2>&1; then
+		"$systemctl_" reload 'run-shhdrop\x2daudit.mount' >/dev/null 2>&1 ||
+			pb "journal d'audit : tmpfs non agrandi (systemctl reload 'run-shhdrop\\x2daudit.mount')"
+	fi
 	"$systemctl_" is-enabled --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null && "$systemctl_" is-active --quiet 'run-shhdrop\x2daudit.mount' 2>/dev/null ||
 		"$systemctl_" enable --now 'run-shhdrop\x2daudit.mount' >/dev/null 2>&1 || pb "montage du journal d'audit en mémoire impossible"
 	[ -L "$r/etc/systemd/system/systemd-journald-audit.socket" ] ||

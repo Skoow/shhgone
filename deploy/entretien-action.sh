@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Actions d'entretien demandées depuis le tableau de bord (D42-72 ; README §4, « Tableau de bord
 # d'administration », « Boutons d'action »). Lancé chaque minute par le minuteur
 # deploy/systemd/shhdrop-action.timer (posé par installer-surveillance.sh, à chaque deploy.sh),
@@ -47,6 +47,33 @@
 set -uo pipefail
 umask 077
 export LC_ALL=C
+
+# Passage à vide (A13, vague finale du 8 décembre) : lancé chaque minute, il ne lance AUCUNE
+# commande quand il n'y a rien à faire (commandes internes de bash seulement) : chaque commande
+# lancée est écrite dans le journal d'audit en mémoire (~22 Mio par jour mesurés avant). Seul le
+# dossier des demandes est regardé (SHH_DATA_ROOT lu dans deploy/.env, rien n'est exécuté) ; vide
+# ou absent : fin. Sinon, ou réglage illisible ici : passage complet (lire_env et ses contrôles).
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	rapide_env=${SHH_ENV_FILE:-${BASH_SOURCE[0]%/*}/.env} rapide_racine="" rapide_l=""
+	if [ -f "$rapide_env" ] && [ ! -L "$rapide_env" ]; then
+		while IFS= read -r rapide_l || [ -n "$rapide_l" ]; do
+			if [[ $rapide_l =~ ^[[:space:]]*(export[[:space:]]+)?SHH_DATA_ROOT=([\"\']?)(/[A-Za-z0-9/._-]+)([\"\']?)[[:space:]]*$ ]] &&
+				[ "${BASH_REMATCH[2]}" = "${BASH_REMATCH[4]}" ]; then
+				rapide_racine=${BASH_REMATCH[3]}
+			fi
+		done <"$rapide_env"
+	fi
+	if [ -n "$rapide_racine" ]; then
+		[ -d "$rapide_racine/demandes" ] || exit 0
+		if [ ! -L "$rapide_racine/demandes" ]; then
+			shopt -s nullglob dotglob
+			rapide=("$rapide_racine/demandes"/*)
+			shopt -u nullglob dotglob
+			[ ${#rapide[@]} -gt 0 ] || exit 0
+		fi
+	fi
+	unset rapide_env rapide_racine rapide_l rapide
+fi
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=deploy/lire-env.sh
