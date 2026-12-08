@@ -117,6 +117,30 @@ refuse_env alerte_monte "SHH_ALERTE_MONTE='echo VALEUR-SECRETE'" "SHH_ALERTE_MON
 refuse_env integrite "SHH_INTEGRITE_ETAT=/tmp/VALEUR-SECRETE" "SHH_INTEGRITE_ETAT refusée"
 refuse_env entretien "SHH_ENTRETIEN_DIR=/tmp/VALEUR-SECRETE" "SHH_ENTRETIEN_DIR refusée"
 refuse_env env_file "SHH_ENV_FILE=/tmp/VALEUR-SECRETE" "SHH_ENV_FILE refusée"
+# env_systematique : chaque variable SHH_… lue par deploy/*.sh (hors bancs d'essai) est SOIT refusée
+# dans .env (SHH_ENV_ESSAIS : commande, fichier d'état, racine, horloge des essais), SOIT un réglage
+# légitime de cette liste (env.example, README, compose.yaml, en-têtes des scripts). Une variable
+# nouvelle non classée fait échouer l'essai : la classer ici ou dans lire-env.sh.
+REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_ADMIN_TOKEN SHH_ADMIN_TOKEN_SHA256 SHH_AGE_VERSION SHH_ALERTE_A
+ SHH_ALERTE_DKIM_SELECTEURS SHH_ALERTE_FROM SHH_ALERTE_GITHUB_DEPOT SHH_ALERTE_PHRASE SHH_ALERTE_SMTP_HOST
+ SHH_ALERTE_SMTP_USER SHH_APPELS SHH_BUILD_ID SHH_CADDYFILE_SHA256 SHH_CADDY_CPUS SHH_CADDY_MEM SHH_COMPTES
+ SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_HOTE_NOWPAYMENTS
+ SHH_HOTE_PAYPAL SHH_HOTE_STRIPE SHH_IMAGE SHH_IMAGE_REPO SHH_MAIL_FROM SHH_NOWPAYMENTS_CLE_FILE
+ SHH_NOWPAYMENTS_IPN_FILE SHH_ORIGIN SHH_OXAPAY_CLE_FILE SHH_PAIEMENT SHH_PAIEMENT_ESSAI
+ SHH_PAIEMENT_ESSAI_SERVI SHH_PAIEMENT_SERVI SHH_PREPROD SHH_PREPROD_JETON SHH_PREPROD_PAIEMENT
+ SHH_PREPROD_PAIEMENT_ESSAI SHH_SALONS SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
+ SHH_SERVEUR_CPUS SHH_SERVEUR_ECHEANCE SHH_SERVEUR_GOMEM SHH_SERVEUR_MEM SHH_STORAGE_MAX SHH_TURN_IP
+ SHH_TURN_SECRET_FILE SHH_TURN_URLS SHH_TVA SHH_VERSION SHH_VOLUME_UUID "
+non_classees=""
+for v in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -ohE 'SHH_[A-Z0-9_]+' {} + | grep -v '_$' | sort -u); do
+	if [[ $v =~ $SHH_ENV_ESSAIS ]] && ! [[ $v =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
+	[[ $REGLAGES_LEGITIMES == *" $v "* || $REGLAGES_LEGITIMES == *" $v"$'\n'* || $REGLAGES_LEGITIMES == *$'\n'"$v "* ]] && continue
+	non_classees+=" $v"
+done
+[ -z "$non_classees" ] || ko "env_systematique : variables ni refusées dans .env ni réglages légitimes :$non_classees"
+for v in SHH_SURV_MOUNTPOINT SHH_PF_SYSTEMCTL SHH_ENV_ESSAIS SHH_ACTIONS_ETAT SHH_OSV_EXCEPTIONS SHH_SAUVEGARDE_OK SHH_SSH_CLE; do
+	refuse_env "systematique_$v" "$v=/tmp/VALEUR-SECRETE" "$v refusée"
+done
 printf 'SHH_ALERTE_A=a@exemple.test\nSHH_ALERTE_FROM=a@exemple.test\nSHH_ALERTE_SMTP_HOST=smtp.exemple.test\nSHH_ALERTE_SMTP_USER=u@exemple.test\nSHH_ALERTE_DKIM_SELECTEURS=s1\nSHH_ALERTE_GITHUB_DEPOT=Skoow/shhgone\nSHH_ALERTE_PHRASE=phrase-essai\n' >"$work/env-reglages"
 chmod 0600 "$work/env-reglages"
 if ! (lire_env "$work/env-reglages" 0 && [ "$SHH_ALERTE_PHRASE" = phrase-essai ] && [ "$SHH_ALERTE_GITHUB_DEPOT" = Skoow/shhgone ]) 2>/dev/null; then

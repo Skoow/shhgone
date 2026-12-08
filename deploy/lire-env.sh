@@ -18,14 +18,20 @@
 # ferait taire une surveillance d'une ligne dans .env. Refusées :
 #   - toute SHH_ALERTE_* SAUF les réglages documentés (deploy/env.example, README) : SHH_ALERTE_A,
 #     _FROM, _SMTP_HOST, _SMTP_USER, _DKIM_SELECTEURS, _GITHUB_DEPOT, _PHRASE ;
-#   - toute SHH_INTEGRITE_*, SHH_URGENCE_*, SHH_PIEGES_* ; SHH_ENTRETIEN_DIR, SHH_ENV_FILE ;
-#   - SHH_COURRIEL_ENVOI, SHH_OSV_COMMANDE, SHH_CHECK_CA.
-# Seuls les scripts d'essai les posent (dans l'environnement), jamais .env.
+#   - toute SHH_INTEGRITE_*, SHH_URGENCE_*, SHH_PIEGES_*, SHH_SURV_* (installer-surveillance.sh,
+#     lancé en root par deploy.sh après « lire_env .env 1 »), SHH_PF_* (pare-feu, commun.sh),
+#     SHH_OSV_*, SHH_ACTIONS_*, SHH_SSH_* (ssh-connexion.sh), SHH_ENV_* (dont les motifs de ce
+#     fichier : les écraser lèverait ces refus) ; SHH_ENTRETIEN_DIR, SHH_DEPENDANCES_MAINTENANT,
+#     SHH_DISQUE, SHH_SAUVEGARDE_OK ;
+#   - SHH_COURRIEL_ENVOI, SHH_CHECK_CA.
+# Seuls les scripts d'essai les posent (dans l'environnement), jamais .env. Essai systématique
+# (deploy/test-outils.sh, env_systematique) : toute variable SHH_… lue par deploy/*.sh est soit
+# refusée ici, soit un réglage légitime nommé dans l'essai.
 #
 #   lire_env <fichier> <exporter 0|1>
 
 SHH_ENV_REGLAGES_ALERTE='^SHH_ALERTE_(A|FROM|SMTP_HOST|SMTP_USER|DKIM_SELECTEURS|GITHUB_DEPOT|PHRASE)$'
-SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|OSV_COMMANDE|CHECK_CA|ENTRETIEN_DIR|ENV_FILE|ALERTE_[A-Z0-9_]+|INTEGRITE_[A-Z0-9_]+|URGENCE_[A-Z0-9_]+|PIEGES_[A-Z0-9_]+)$'
+SHH_ENV_ESSAIS='^SHH_(COURRIEL_ENVOI|CHECK_CA|ENTRETIEN_DIR|DEPENDANCES_MAINTENANT|DISQUE|SAUVEGARDE_OK|(ENV|OSV|ALERTE|INTEGRITE|URGENCE|PIEGES|SURV|PF|ACTIONS|SSH)_[A-Z0-9_]+)$'
 
 lire_env() {
 	local f=$1 exporter=$2 u m n=0 ligne nom val
