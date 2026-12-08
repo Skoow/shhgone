@@ -458,6 +458,16 @@ lancer "oui\nchien bleu 7\nchien bleu 7\noui\n" phrase
 if ! { [ "$(grep -c SHH_ALERTE_PHRASE "$dep/deploy/.env")" = 1 ] && grep -qx "SHH_ALERTE_PHRASE='chien bleu 7'" "$dep/deploy/.env"; }; then ko "phrase : remplacement : $(grep SHH_ALERTE_PHRASE "$dep/deploy/.env")"; fi
 lancer "oui\nl'apostrophe\nl'apostrophe\noui\n" phrase
 ! grep -qF "apostrophe" "$dep/deploy/.env" || ko "phrase : apostrophe acceptée (casserait deploy/.env)"
+# Réécriture de deploy/.env en échec (chown ou mv) : .env inchangé, aucun temporaire laissé.
+for c in CHOWN MV; do
+	cp "$work/env.sauve" "$dep/deploy/.env"
+	modes_defaut
+	env "SHH_URGENCE_$c=exit 1" "$U" phrase <<<$'oui\nsoleil 12\nsoleil 12\noui' >"$work/sortie" 2>&1 && code=0 || code=$?
+	cmp -s "$work/env.sauve" "$dep/deploy/.env" || ko "phrase_echec ($c) : deploy/.env changé"
+	if find "$dep/deploy" -maxdepth 1 -name '.env.*' | grep .; then ko "phrase_echec ($c) : temporaire laissé"; fi
+	[ "$code" = 1 ] || ko "phrase_echec ($c) : code $code"
+done
+
 # Autre différence déjà là : rien n'est écrit, jamais de refaire.
 cp "$work/env.sauve" "$dep/deploy/.env"
 mode integ c

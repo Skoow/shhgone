@@ -373,27 +373,32 @@ volume_monte() {
 installee() { command -v "$aide_bin" >/dev/null 2>&1 && [ -f "$etat/systeme.db" ]; }
 
 # --- refaire ------------------------------------------------------------------------------------
+# lister_refaire <systeme|volume> : ajoute les différences du moment à liste (affichée, 200 au plus)
+# et à tout (complète) ; rend 1 si la liste ne peut pas être lue.
+lister_refaire() {
+	local ents q p
+	aide_lancer "$1" --check
+	[ "$aide_code" -lt 14 ] || return 1
+	ents=$(entrees "$aide_rapport") || return 1
+	if [ "$aide_code" -ne 0 ] && [ -z "$ents" ]; then return 1; fi
+	while read -r q p; do
+		[ -n "$p" ] || continue
+		if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
+		tout+="$1 $q $p"$'\n'
+		n=$((n + 1))
+	done <<<"$ents"
+}
 refaire() { # <fichier attendu ou vide> [raison]
-	local attendu=$1 raison=${2:-mise à jour} avant apres volume=vérifié liste="" n=0 q p tout="" hors=""
+	local attendu=$1 raison=${2:-mise à jour} avant apres volume=vérifié liste="" n=0 p tout="" hors=""
 	command -v "$aide_bin" >/dev/null 2>&1 || die "AIDE absent (apt-get install aide ; deploy.sh l'installe)"
 	avant=$(installee && empreinte || echo aucune)
 	# Ce qui a changé depuis l'ancienne base (accepté par cette nouvelle base) : chemins seulement.
+	# Liste illisible (AIDE en erreur, lecture des entrées en échec, différences annoncées sans
+	# aucune entrée lue) : arrêt avant d'écrire ou de remplacer quoi que ce soit.
 	if installee; then
-		aide_lancer systeme --check
-		while read -r q p; do
-			[ -n "$p" ] || continue
-			if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
-			tout+="systeme $q $p"$'\n'
-			n=$((n + 1))
-		done < <(entrees "$aide_rapport")
+		lister_refaire systeme || die "liste des changements illisible (base du système, AIDE code $aide_code) : rien n'est accepté, la base reste la même"
 		if volume_monte && [ -f "$etat/volume.db" ]; then
-			aide_lancer volume --check
-			while read -r q p; do
-				[ -n "$p" ] || continue
-				if [ "$n" -lt 200 ]; then liste+="- $q : $(propre "$p")"$'\n'; fi
-				tout+="volume $q $p"$'\n'
-				n=$((n + 1))
-			done < <(entrees "$aide_rapport")
+			lister_refaire volume || die "liste des changements illisible (base du volume, AIDE code $aide_code) : rien n'est accepté, la base reste la même"
 		fi
 	fi
 	# Liste attendue (affichée avant « oui ») : une différence apparue depuis, ni attendue ni

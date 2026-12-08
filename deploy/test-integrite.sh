@@ -227,6 +227,38 @@ lance att2 refaire --attendu "$w/attendu" "liste juste"
 chmod u-s "$r/etc/ssh/moduli"
 lance att3 refaire "setuid retiré"
 
+# 5 ter. Liste illisible pendant refaire (AIDE en erreur au contrôle, ou rapport qui fait échouer la
+#    lecture des entrées) : arrêt, code non nul, rien d'écrit ni remplacé.
+printf 'changé-pour-voir\n' >>"$r/etc/ssh/sshd_config"
+for panne in erreur entrees; do
+	cat >"$w/aide-panne" <<EOF2
+#!/usr/bin/env bash
+for a in "\$@"; do
+	if [ "\$a" = --check ]; then
+		if [ "$panne" = erreur ]; then echo "AIDE : erreur de lecture" >&2; exit 17; fi
+		# Des différences annoncées (code 4), mais aucune entrée lisible (format inattendu).
+		printf 'Changed entries:\nentrée sans chemin\n'
+		exit 4
+	fi
+done
+exec aide "\$@"
+EOF2
+	chmod +x "$w/aide-panne"
+	b5=$(etat base)
+	cp "$w/etat/systeme.db" "$w/systeme.avant"
+	cp "$w/etat/dpkg-acceptes" "$w/dpkg.avant" 2>/dev/null || : >"$w/dpkg.avant"
+	jb=$(wc -l <"$w/etat/journal-base")
+	c=0
+	SHH_INTEGRITE_AIDE=$w/aide-panne "$depot/deploy/integrite.sh" refaire "panne $panne" >"$w/panne.out" 2>&1 || c=$?
+	[ "$c" != 0 ] || ko "refaire_panne ($panne) : code 0"
+	[ "$(etat base)" = "$b5" ] || ko "refaire_panne ($panne) : base changée"
+	cmp -s "$w/systeme.avant" "$w/etat/systeme.db" || ko "refaire_panne ($panne) : systeme.db remplacée"
+	cmp -s "$w/dpkg.avant" "$w/etat/dpkg-acceptes" || ko "refaire_panne ($panne) : dpkg-acceptes réécrit"
+	[ "$(wc -l <"$w/etat/journal-base")" = "$jb" ] || ko "refaire_panne ($panne) : journal écrit"
+	grep -q "rien n'est accepté" "$w/panne.out" || ko "refaire_panne ($panne) : message absent ($(tail -n 2 "$w/panne.out"))"
+done
+lance panne-fin refaire "fin des pannes"
+
 # 6. dpkg --verify : fichier d'un paquet modifié.
 export SHH_INTEGRITE_DPKG_VERIFY='printf "??5??????   /usr/bin/ls\n??5?????? c /etc/ssh/moduli\n"'
 lance dpkg verifier

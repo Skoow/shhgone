@@ -39,7 +39,7 @@
 # SHH_URGENCE_SYSTEME (préfixe des fichiers du système lus), SHH_ENV_FILE, et SHH_URGENCE_<CMD>
 # (commande de remplacement, arguments en "$@") pour ID, DOCKER, SYSTEMCTL, SS, LAST, WHO,
 # JOURNALCTL, DF, DU, PS, DPKG, APT, SMARTCTL, TIMEDATECTL, UPTIME, DIG, CURL, CERT, LSBLK,
-# SSHKEYGEN, IPS, GIT, MONTE et les scripts INTEGRITE, DEPLOY, SECRET, DEVERROUILLER, PIEGES.
+# SSHKEYGEN, IPS, GIT, MONTE, CHOWN, CHMOD, MV et les scripts INTEGRITE, DEPLOY, SECRET, DEVERROUILLER, PIEGES.
 # Refusées dans deploy/.env (lire-env.sh).
 set -euo pipefail
 export LC_ALL=C
@@ -228,7 +228,7 @@ tmp_a_effacer=""
 # remplacer_fichier <temporaire> <fichier> : propriétaire et droits du fichier, puis mise en place
 # d'un coup ; le temporaire est effacé si une étape échoue.
 remplacer_fichier() {
-	if chown --reference="$2" -- "$1" && chmod --reference="$2" -- "$1" && mv -f -- "$1" "$2"; then
+	if x CHOWN chown --reference="$2" -- "$1" </dev/null && x CHMOD chmod --reference="$2" -- "$1" </dev/null && x MV mv -f -- "$1" "$2" </dev/null; then
 		tmp_a_effacer=""
 		return 0
 	fi
