@@ -167,6 +167,8 @@ grep -q '^Raison : ' <<<"$t" || ko "integrite_modele : ligne « Raison : » abse
 [ "$(grep -m1 -n '^Raison : ' <<<"$t" | cut -d: -f1)" = 4 ] || ko "integrite_modele : « Raison : » pas en première ligne du texte"
 grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
 grep -q '^À faire :$' <<<"$t" || ko "integrite_modele : bloc « À faire : » absent"
+grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif « sudo deploy/ » dans l'e-mail"
+grep -qxF "Si c'est toi (modification voulue) : sudo $depot/deploy/integrite.sh refaire \"raison\"" <<<"$t" || ko "integrite_modele : commande refaire sans le chemin réel"
 grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
 grep -qF 'class="raison"' <<<"$h" || ko "integrite_modele : encadré raison absent du HTML"
 grep -qF 'class="afaire"' <<<"$h" || ko "integrite_modele : encadré À faire absent du HTML"

@@ -267,7 +267,7 @@ if [ -z "$sante" ] || ! printf '%s' "$sante" | grep -q '"ok":true'; then
 	envoyer serveur $HEURE "Le serveur ne répond plus à son contrôle de santé." "Shhgone URGENT : site hors ligne" \
 		"Le site est hors ligne pour tout le monde. La commande ci-dessous cherche d'où vient la panne."
 else
-	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone Site de nouveau en ligne"
+	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
 	if printf '%s' "$sante" | grep -q '"reports_alert":true'; then
 		envoyer signalements $HEURE "5 signalements ou plus dans l'heure." "Shhgone URGENT : vague de signalements" \
 			"Ils viennent d'au moins 3 connexions différentes : regarde le tableau de bord ou contact@."
@@ -585,7 +585,7 @@ fi
 if [ "$integ_resultat" = alerte ]; then
 	if [[ $integ_ecarts =~ ^[0-9]+$ ]]; then objet_ecarts="$integ_ecarts différence(s)"; else objet_ecarts="différence(s) trouvée(s)"; fi
 	envoyer integrite-differences $JOUR "Des fichiers du système ont changé." "Shhgone URGENT intégrité : $objet_ecarts" \
-		"Le contrôle d'intégrité de la nuit a trouvé ${integ_ecarts:-des} différence(s) (liste dans l'e-mail « URGENT intégrité » ; sinon : sudo deploy/integrite.sh verifier). Suis README, « Que faire si une alerte d'intégrité arrive »."
+		"Le contrôle d'intégrité de la nuit a trouvé ${integ_ecarts:-des} différence(s) (liste dans l'e-mail « URGENT intégrité » ; sinon : sudo $depot/deploy/integrite.sh verifier). Suis README, « Que faire si une alerte d'intégrité arrive »."
 fi
 
 # --- Bilan du lundi (un seul e-mail, résumé ; preuve que l'alerte fonctionne) -------------------
@@ -613,16 +613,16 @@ v() { # <ok|av|ko> <texte> [<clé d'alerte>] : une ligne et son verdict (compté
 # en retrait : commandes, propositions) et les range dans haut_ko et haut_av ; la section dit
 # « N à traiter, voir en haut » (chaque information une seule fois, D42-72).
 haut_ko="" haut_av=""
-_bloc="" _etat="" _n=0
+_bloc="" _etat="" _n=0 _rouge=0
 _vider() {
 	[ -n "$_etat" ] || return 0
-	if [ "$_etat" = ko ]; then haut_ko+="${haut_ko:+$'\n'}$_bloc"; else haut_av+="${haut_av:+$'\n'}$_bloc"; fi
+	if [ "$_etat" = ko ]; then _rouge=1; haut_ko+="${haut_ko:+$'\n'}$_bloc"; else haut_av+="${haut_av:+$'\n'}$_bloc"; fi
 	_n=$((_n + 1)) _etat="" _bloc=""
 }
 deplacer() {
 	local -n _sec=$1
 	local l reste=""
-	_etat="" _bloc="" _n=0
+	_etat="" _bloc="" _n=0 _rouge=0
 	while IFS= read -r l; do
 		case $l in
 		"❌ "*) _vider; _etat=ko _bloc=$l ;;
@@ -634,7 +634,10 @@ deplacer() {
 		esac
 	done <<<"$_sec"
 	_vider
-	if [ "$_n" -gt 0 ]; then reste+="${reste:+$'\n'}   $_n à traiter, voir en haut"; fi
+	# Rouge (« à traiter ») si la section a perdu au moins un point ❌, orange (« à voir ») sinon.
+	if [ "$_n" -gt 0 ]; then
+		if [ "$_rouge" = 1 ]; then reste+="${reste:+$'\n'}   $_n à traiter, voir en haut"; else reste+="${reste:+$'\n'}   $_n à voir, voir en haut"; fi
+	fi
 	_sec=$reste
 }
 quand() { date -u -d "@$1" '+%Y-%m-%d %H:%M UTC'; }
@@ -843,7 +846,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			fi
 		fi
 		# Contrôle horaire de GitHub (verifier-site.yml) : site en ligne = une Release signée.
-		if gh_pret; then
+		if gh_pret && [ "$couper" != 1 ]; then
 			vs=$(github "/actions/workflows/verifier-site.yml/runs?per_page=1&status=completed" 2>/dev/null |
 				jq -r '.workflow_runs[0] | "\(.conclusion) \(.created_at)"' 2>/dev/null | net) || vs=
 			case $vs in

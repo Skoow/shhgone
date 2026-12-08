@@ -486,12 +486,12 @@ NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
 	for l in "${pbs[@]:0:200}"; do texte+=$'\n'"- $l"; done
-	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (liste complète : sudo deploy/integrite.sh verifier)"; fi
+	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (liste complète : sudo $depot/deploy/integrite.sh verifier)"; fi
 	texte+="
 
 Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou celle de ta dernière installation)
 Volume chiffré : $volume
-Si c'est toi (modification voulue) : sudo deploy/integrite.sh refaire \"raison\"
+Si c'est toi (modification voulue) : sudo $depot/deploy/integrite.sh refaire \"raison\"
 
 À faire :
   \$ sudo $depot/deploy/urgence.sh integrite"

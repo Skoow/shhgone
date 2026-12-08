@@ -85,7 +85,7 @@ grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : sous-tit
 # même ligne de texte (balises retirées) apparaît deux fois.
 repetees() {
 	sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' "$1" | grep -v '^$' |
-		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à traiter, voir en haut|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d
+		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d
 }
 doublons() {
 	local d
@@ -253,6 +253,9 @@ grep -qE '>\$ ' "$w/premier.html" && ko "premier : « \$ » devant une commande"
 grep -qiE '<script' "$w/premier.html" && ko "premier : balise insérée par une commande"
 [ "$(grep -c 'Une vraie alerte' "$w/premier.html")" = 1 ] || ko "premier : une seule ligne anti-faux attendue"
 doublons "$w/premier.html" premier
+# Résumé « voir en haut » : orange pour « à voir », rouge pour « à traiter ».
+envoi premier_av Bilan bilan $'Bilan.\n\nÀ traiter en premier\n⚠️ DKIM : introuvable\n\n1. Santé\n✅ Mémoire : 60 %\n   1 à voir, voir en haut'
+grep -qE 'color:#b45309;white-space:nowrap;">1 à voir, voir en haut' "$w/premier_av.html" || ko "premier_av : résumé orange attendu"
 # Sans commande dans le bloc : pas de ligne anti-faux.
 envoi premier_sans Bilan bilan $'Bilan.\n\nÀ traiter en premier\n⚠️ DKIM : introuvable\n\n1. Santé\n   1 à traiter, voir en haut'
 grep -qF 'Une vraie alerte' "$w/premier_sans.html" && ko "premier_sans : ligne anti-faux sans commande"

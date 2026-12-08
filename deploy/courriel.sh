@@ -458,13 +458,13 @@ EOF
 						case ${E[k]} in ko) s_ko=$((s_ko + 1)) ;; av) s_av=$((s_av + 1)) ;; ok) r_ok=$((r_ok + 1)) ;; esac
 						[ -z "${CM[k]:-}" ] || a_cmd=1
 						# Points déplacés dans « À traiter en premier » : « N à traiter, voir en haut ».
-						if [ "${T[k]}" = N ] && [[ ${V[k]} =~ ^[0-9]+\ à\ traiter,\ voir\ en\ haut$ ]]; then renvoi=${V[k]}; fi
+						if [ "${T[k]}" = N ] && [[ ${V[k]} =~ ^[0-9]+\ à\ (traiter|voir),\ voir\ en\ haut$ ]]; then renvoi=${V[k]}; fi
 					done
 					resume="" e=ok
 					if [ -n "$renvoi" ]; then
-						# Rouge si le bilan a un point à traiter (tous sont dans le bloc du haut), orange sinon.
+						# « N à traiter » : la section a perdu un point rouge ; « N à voir » : orange seulement.
 						resume=$renvoi e=av
-						[ "$n_ko" -eq 0 ] || e=ko
+						case $renvoi in *" à traiter,"*) e=ko ;; esac
 					fi
 					if [ "$s_ko" -gt 0 ]; then resume+="${resume:+ · }$s_ko à traiter" e=ko; fi
 					if [ "$s_av" -gt 0 ]; then resume+="${resume:+ · }$s_av à voir"; [ "$e" = ko ] || e=av; fi

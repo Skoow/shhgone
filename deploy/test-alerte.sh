@@ -365,7 +365,7 @@ repete() {
 	d=$(grep -E '^(✅|⚠️|❌) ' "$work/$1.mail" | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le texte : $d"
 	d=$(html "$work/$1.mail" | sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' |
-		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à traiter, voir en haut|sudo [^ ]*urgence\.sh [a-z-]+|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
+		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|sudo [^ ]*urgence\.sh [a-z-]+|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d)
 	[ -z "$d" ] || ko "$1 : lignes répétées dans le HTML : $d"
 }
 propre() { # aucun secret, aucune adresse IP dans le bilan
@@ -643,7 +643,7 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 	awk -v d="$d" '/^From: /{n++} {print > (d "/" n)}' "$work/courriels"
 	for f in "$d"/*; do
 		subj=$(sed -n 's/^Subject: //p' "$f" | head -1)
-		case $subj in "Shhgone Bilan"* | "Shhgone Site de nouveau en ligne" | "Shhgone : "*) continue ;; esac
+		case $subj in "Shhgone Bilan"* | "Shhgone : "*) continue ;; esac
 		n=$((n + 1))
 		# objets_clairs : aucun tiret entre deux lettres minuscules (un nom technique), sauf le domaine.
 		c=${subj//"${SHH_DOMAIN:-exemple.test}"/}
@@ -686,12 +686,23 @@ done
 
 # chemin_reel : banc lancé depuis une copie hors de /opt/shhdrop : la commande porte le vrai chemin.
 mkdir -p "$work/copie"
-cp -r "$here" "$work/copie/deploy"
+mkdir -p "$work/copie/deploy"
+cp "$here"/{alerte,courriel,lire-env,annonce,entretien,dependances}.sh "$work/copie/deploy/"
 : >"$work/courriels"
 ALERTE_BIN="$work/copie/deploy/alerte.sh" passages copie
 analyser copie "$work/copie"
+if grep -E 'sudo deploy/' "$work/courriels"; then ko "chemin_reel : chemin relatif « sudo deploy/ » dans un e-mail"; fi
 grep -qF "$work/copie/deploy/urgence.sh" "$work/courriels" || ko "chemin_reel : chemin de la copie absent"
 if grep -qF '/opt/shhdrop' "$work/courriels" "$work"/copie-*.out; then ko "chemin_reel : /opt/shhdrop dans la sortie ou les e-mails"; fi
+
+# Retour en ligne : même forme d'objet que « Shhgone : volume déverrouillé ».
+sain
+export SHH_ALERTE_SANTE='echo "{\"ok\":false}"'
+: >"$work/courriels"
+lance retour
+export SHH_ALERTE_SANTE='echo "{\"ok\":true}"'
+SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance retour
+grep -qxF 'Subject: Shhgone : site de nouveau en ligne' "$work/courriels" || ko "retour : objet « $(grep '^Subject' "$work/courriels" | tr '\n' '|') »"
 
 # Seuils du disque : URGENT à 90 %, « bientôt » à 75 % (inchangés) ; la projection vise 90 %.
 for pct in 74 89 90; do
@@ -713,6 +724,7 @@ SHH_ALERTE_CERT_FIN="$(date -u -d "@$((NOW + 20 * 3600))" '+%Y-%m-%d %H:%M:%S GM
 : >"$work/courriels"
 lance couper-sans
 grep -q "^ALERTE URGENT certificat " "$work/couper-sans.out" || ko "couper : sans drapeau, l'alerte du certificat devrait sortir"
+sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels" | grep -qF 'Version servie' || ko "couper : sans drapeau, « Version servie » attendue dans le bilan"
 grep -q '^Subject: Shhgone URGENT : certificat HTTPS' "$work/courriels" || ko "couper : sans drapeau, e-mail du certificat absent"
 : >"$work/courriels"
 mkdir -p "$work/etat-couper"
@@ -724,6 +736,7 @@ m=$(sed -n '/^Subject: Shhgone Bilan du lundi/,$p' "$work/courriels")
 grep -qF 'site coupé volontairement depuis' <<<"$m" || ko "couper : « site coupé volontairement » absent du bilan"
 if grep -qF 'Certificat HTTPS' <<<"$m"; then ko "couper : ligne du certificat dans le bilan d'un site coupé"; fi
 grep -qF 'urgence.sh remettre' <<<"$m" || ko "couper : commande remettre absente du bilan"
+if grep -qF 'Version servie' <<<"$m"; then ko "couper : « Version servie » (site arrêté exprès) dans le bilan"; fi
 # Certificat de 90 jours à 15 jours de sa fin : « certificat-bientot » se tait aussi.
 unset SHH_ALERTE_CERT_DEBUT
 SHH_ALERTE_CERT_FIN="$(jour 15) 12:00:00 GMT"
@@ -733,6 +746,16 @@ lance couper-bientot
 if grep -qE 'certificat-bientot' "$work/couper-bientot.out"; then ko "couper : certificat-bientot malgré le drapeau"; fi
 lance bientot-sans
 grep -qE 'certificat-bientot' "$work/bientot-sans.out" || ko "couper : sans drapeau, certificat-bientot attendu"
+# Certificat illisible (Caddy arrêté) : aucune alerte du certificat avec le drapeau, une sans.
+SHH_ALERTE_CERT_FIN="illisible"
+mkdir -p "$work/etat-couper-illisible"
+echo $((NOW - 7200)) >"$work/etat-couper-illisible/couper-volontaire"
+: >"$work/courriels"
+lance couper-illisible
+if grep -qE 'ALERTE .* certificat' "$work/couper-illisible.out"; then ko "couper : alerte du certificat illisible malgré le drapeau"; fi
+if grep '^Subject' "$work/courriels" | grep -qi 'certificat'; then ko "couper : e-mail du certificat illisible malgré le drapeau"; fi
+lance illisible-sans
+grep -qE 'ALERTE .* certificat-bientot' "$work/illisible-sans.out" || ko "couper : sans drapeau, certificat illisible attendu"
 unset SHH_ALERTE_CERT_DEBUT
 
 printf 'SHH_SERVEUR_ECHEANCE=%s\n' "$(jour 200)" >>"$work/env"
@@ -769,14 +792,16 @@ done
 [ "$(grep -c 'urgence\.sh' "$t")" = 7 ] || ko "premier : commandes hors du bloc du haut ou en trop ($(grep -c 'urgence\.sh' "$t"))"
 grep -q "^     \\$ sudo $depot/deploy/urgence.sh sauvegarde\$" "$t" || ko "premier : commande mal formée"
 voir() { sed -n "/^$1\. /,/^\$/p" "$t"; }
-grep -qx '   2 à traiter, voir en haut' <(voir 2) || ko "premier : section 2 sans « 2 à traiter, voir en haut »"
+grep -qx '   2 à voir, voir en haut' <(voir 2) || ko "premier : section 2 (points orange seulement) sans « 2 à voir, voir en haut »"
 grep -qx '   4 à traiter, voir en haut' <(voir 3) || ko "premier : section 3 sans « 4 à traiter, voir en haut »"
-grep -qx '   1 à traiter, voir en haut' <(voir 5) || ko "premier : section 5 sans « 1 à traiter, voir en haut »"
+grep -qx '   1 à voir, voir en haut' <(voir 5) || ko "premier : section 5 (orange seulement) sans « 1 à voir, voir en haut »"
 if grep -q 'voir en haut' <(voir 1); then ko "premier : section 1 intacte mais renvoyée en haut"; fi
 if grep -q 'voir en haut' <(voir 4); then ko "premier : section 4 renvoyée en haut sans point"; fi
 verifier_html premier "À traiter"
 grep -qF '>À traiter en premier</td>' <(html "$m") || ko "premier : bloc absent du HTML"
-grep -qF '>2 à traiter, voir en haut</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
+grep -qF '>2 à voir, voir en haut</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
+grep -qE 'color:#b45309;white-space:nowrap;">2 à voir, voir en haut' <(html "$m") || ko "premier : résumé orange attendu pour la section 2"
+grep -qE 'color:#c62828;white-space:nowrap;">4 à traiter, voir en haut' <(html "$m") || ko "premier : résumé rouge attendu pour la section 3"
 propre premier
 repete premier
 rm -f "$work/sans-dkim" "$work/redemarrage"
