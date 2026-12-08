@@ -137,6 +137,7 @@ lancer() {
 	# shellcheck disable=SC2034,SC2329 # variables et fonctions lues par mettre_en_service (eval)
 	(
 		cd "$racine"
+		# shellcheck disable=SC2030 # propre à ce sous-shell
 		export SHH_ENTRETIEN_DIR=$racine/entretien
 		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
 		appels=1 avec_oxapay=1 issue=$2 migre=$3
@@ -219,6 +220,37 @@ sqlite3 "$racine/data/shares.db" "INSERT INTO shares VALUES('apres-copie');" # �
 if lancer "$racine" ko 0 >"$racine/sortie" 2>&1; then ko "contrôle raté (sans migration) : succès rendu"; fi
 [ "$(compte "$racine/data/shares.db" shares)" = 2 ] || ko "base au même schéma remise (perte inutile)"
 ok "contrôle raté sans migration : bases gardées telles quelles"
+# Réinstallation de la version en service (même image) ratée : rien n'est arrêté, échec dit.
+racine=$work/ms-meme
+donnees "$racine/data"
+# shellcheck disable=SC2030,SC2031 # SHH_ENTRETIEN_DIR propre à chaque sous-shell, comme lancer
+(
+	cd "$racine"
+	export SHH_ENTRETIEN_DIR=$racine/entretien
+	# shellcheck disable=SC2034,SC2329 # lues par mettre_en_service (eval)
+	{
+		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
+		appels=1 avec_oxapay=1
+		etat_valide() { [ -n "$1" ]; }
+		commit_valide() { [ ${#1} = 40 ]; }
+		die() { exit 1; }
+		dc() { printf '%s\n' "$*" >>"$racine/dc.log"; }
+		check() {
+			printf 'check %s\n' "$1" >>"$racine/dc.log"
+			refus_controle "relais d'appel arrêté"
+			return 1
+		}
+	}
+	printf '%s\n' "$cur" >.release
+	trap afficher_bilan EXIT
+	mettre_en_service sha256:ancienne 1.0.0 "$cur_c" retour
+) >"$racine/sortie" 2>&1 && ko "réinstallation ratée : succès rendu"
+grep -q ' down' "$racine/dc.log" && ko "réinstallation ratée : pile arrêtée (site hors ligne) : $(tr '\n' '|' <"$racine/dc.log")"
+grep -qx 'sha256:ancienne up -d shhdrop caddy' "$racine/dc.log" || ko "réinstallation ratée : serveur et Caddy non relancés : $(tr '\n' '|' <"$racine/dc.log")"
+if ! grep -q 'VERSION EN SERVICE LAISSÉE DÉMARRÉE' "$racine/sortie" || ! grep -q "Cause             : relais d'appel arrêté" "$racine/sortie"; then
+	ko "réinstallation ratée : bilan : $(cat "$racine/sortie")"
+fi
+ok "réinstallation ratée de la version en service : rien d'arrêté, cause dans le bilan"
 
 # 5. Copie impossible : mise à jour annulée.
 racine=$work/ms-copie

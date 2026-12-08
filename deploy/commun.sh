@@ -540,11 +540,21 @@ check() {
 	local i code node image manifeste sortie
 	cause_controle=""
 	image=$(ref_image "$1") || return 1
-	# 1. Le conteneur du serveur se dit en bonne santé (/healthz local, via shhcheck).
-	dc "$1" up -d --wait --wait-timeout 120 >/dev/null 2>&1 || {
-		refus_controle "conteneurs pas en bonne santé (attente : 120 s au plus)"
+	# 1. Le serveur et Caddy se disent en bonne santé (/healthz local, via shhcheck). Seuls eux
+	#    décident du contrôle : un relais (appels, paiement) qui ne démarre pas ne coupe jamais le
+	#    site (8 décembre 2026 : relais d'appel refusé derrière une adresse privée, site arrêté).
+	dc "$1" up -d --wait --wait-timeout 120 shhdrop caddy >/dev/null 2>&1 || {
+		refus_controle "conteneurs shhdrop et caddy pas en bonne santé (attente : 120 s au plus)"
 		return 1
 	}
+	# Relais facultatifs : démarrés à part ; arrêtés ou en boucle de redémarrage, un avertissement.
+	for i in appels:relais-turn paiement-oxapay:relais-oxapay; do
+		case ",$profils," in *",${i%%:*},"*) ;; *) continue ;; esac
+		i=${i#*:}
+		if [ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' "shhdrop-$i-1" 2>/dev/null)" != "true false" ]; then
+			echo "AVERTISSEMENT : $i ne tourne pas (le site reste en service ; sa cause : deploy/deploy.sh diagnose)." >&2
+		fi
+	done
 	# 2. De bout en bout à travers Caddy, sans dépendre du DNS : /api ne répond 200 que si
 	#    Caddy pose X-Shh-Client-IP et que le serveur lui fait confiance. Jusqu'à 2 min :
 	#    à la première installation, Caddy doit d'abord obtenir son certificat.
@@ -762,6 +772,14 @@ mettre_en_service() {
 			bilan_lignes=("Refusée           : web-v$new_v ($new)" "Cause             : $cause" "Retour arrière    : web-v${cur_v:-?} ($cur) échoue aussi : ${cause_controle:-?}" "À faire           : vérifier le site à la main (deploy/deploy.sh diagnose)")
 			noter_deploiement false false false "$new_v" "$new_c"
 		fi
+	elif [ "$new" = "$cur" ]; then
+		# Réinstallation de la version en service (même image) : il n'y a rien d'autre à remettre,
+		# et l'arrêter mettrait le site hors ligne pour rien. Elle reste démarrée, l'échec est dit.
+		echo "ÉCHEC du contrôle ($cause) en réinstallant la version en service : elle reste démarrée (rien d'arrêté)." >&2
+		dc "$new" up -d shhdrop caddy || true
+		bilan_titre="ÉCHEC DU CONTRÔLE : VERSION EN SERVICE LAISSÉE DÉMARRÉE"
+		bilan_lignes=("Version           : web-v$new_v ($new), inchangée" "Cause             : $cause" "À faire           : deploy/etat.sh, puis deploy/deploy.sh diagnose")
+		noter_deploiement false false false "$new_v" "$new_c"
 	else
 		echo "ÉCHEC du contrôle ($cause), et aucune autre version à remettre : pile arrêtée." >&2
 		bilan_titre="ÉCHEC : AUCUNE VERSION EN LIGNE"

@@ -558,6 +558,8 @@ for s in deploy.sh preprod.sh; do
 		ko "$s : umask 022 absent en tête"
 done
 # Contrôle : manifeste rendu lisible avant verify-site, puis cause réelle dans le bilan.
+# Seuls le serveur et Caddy décident du contrôle : un relais en panne ne coupe pas le site.
+sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'up -d --wait --wait-timeout 120 shhdrop caddy ' || ko "commun.sh : le contrôle attend aussi les relais (un relais en panne couperait le site)"
 sed -n '/^check() {/,/^}/p' "$here/commun.sh" | grep -q 'chmod a+r -- "$manifeste"' || ko "commun.sh : manifeste non rendu lisible avant verify-site"
 grep -q 'voir le message « ÉCHEC du contrôle » plus haut' "$here/commun.sh" && ko "commun.sh : bilan sans la cause réelle"
 grep -q '"Cause             : $cause"' "$here/commun.sh" || ko "commun.sh : cause absente du bilan"
