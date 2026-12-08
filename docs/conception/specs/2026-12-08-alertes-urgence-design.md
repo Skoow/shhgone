@@ -224,6 +224,80 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
      - (a) : tous aussi (root présumé), en commençant par ceux montés dans le conteneur.
    - Rappel : changer depuis **un autre poste**, puis réinstaller une machine neuve (README §1, §2, §6). Délai CNIL de 72 h si des données personnelles ont pu être lues (README §6.5).
 
+## 8 bis. Enquête : retracer tout le chemin de l'attaque (`urgence.sh enquete`)
+
+Demande du propriétaire (8 décembre) : retrouver par où l'intrus est entré, ce qu'il a vu, téléchargé ou modifié, les commandes qu'il a tapées (SSH ou autre), et comment corriger. Bref, l'« arbre de l'attaque ».
+
+### Ce qui se reconstruit après coup (sans rien préparer)
+
+Le cas `enquete` est lancé automatiquement par `integrite` en (a) et (c), ou seul. Il ne fait que lire, puis écrit dans le dossier des traces (§8, IP comprises).
+
+1. **Chronologie** : tous les fichiers du système (hors volume des données) créés, modifiés ou changés dans la fenêtre de l'incident, triés par heure :
+   - la fenêtre va du dernier contrôle d'intégrité propre jusqu'à maintenant ;
+   - on lit `mtime`, `ctime` et `btime` (la date de création, sur ext4) ;
+   - le `ctime` ne se règle pas à la main, contrairement au `mtime`.
+
+   Le volume des données en est exclu : l'entretien y remet les dates à zéro chaque minute.
+2. **Persistance**, chaque point étant comparé à l'état sain quand il existe :
+   - comptes et groupes nouveaux ou changés, `sudoers` ;
+   - toutes les `authorized_keys` ;
+   - crontabs et minuteurs systemd ;
+   - unités systemd nouvelles ;
+   - `/etc/ld.so.preload`, modules du noyau ;
+   - profils de shell (`.bashrc`, `/etc/profile.d`) ;
+   - configuration de `sshd` et de PAM ;
+   - conteneurs et images Docker nouveaux ;
+   - binaires SUID nouveaux.
+3. **Processus et réseau vivants** :
+   - processus avec leur ligne de commande, leur dossier, leur parent et leur heure de départ ;
+   - exécutables effacés mais encore en marche, copiés dans les traces ;
+   - ports en écoute et connexions ouvertes, avec leur programme (IP gardées).
+4. **Téléchargements et outils déposés** :
+   - fichiers nouveaux dans `/tmp`, `/var/tmp`, `/dev/shm`, `/root`, `/home`, `/opt` et `/usr/local` ;
+   - chacun est copié dans les traces, avec son empreinte SHA-256 et son type.
+5. **Commandes déjà visibles** :
+   - historiques de shell de chaque compte (souvent effacés par un intrus : leur absence ou leur vidage est signalé) ;
+   - journal en mémoire (journald, depuis le démarrage) ;
+   - journal des mises en ligne et des actions du tableau de bord ;
+   - évènements Docker ;
+   - `dpkg.log` et `apt/history.log`.
+6. **Connexions SSH** : notre registre donne l'heure, le compte et l'empreinte de la clé de chaque connexion des 35 jours. Une connexion pendant la fenêtre, avec une clé inconnue ou à une heure où ce n'était pas toi, est une porte d'entrée probable.
+
+### Ce qui demande un enregistrement préalable : les commandes et les fichiers lus
+
+Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fichiers ont été lus. Il faut l'enregistrer **avant** l'attaque. Proposé :
+
+- **`auditd`** (paquet Debian) enregistre :
+  - chaque commande lancée sur la machine (`execve`, avec ses arguments, son compte et son heure) ;
+  - chaque ouverture des fichiers sensibles : `deploy/.env`, secrets, clés SSH, `/etc/shadow`, `sudoers`, configuration SSH, pièges.
+- **En mémoire seulement** :
+  - le journal est écrit dans un `tmpfs` de taille bornée (par exemple 64 Mo, rotation), **jamais sur le disque** ;
+  - la règle « aucune IP sur disque » reste donc tenue hors incident ;
+  - les messages de connexion PAM, qui portent l'adresse IP, sont exclus du journal ;
+  - au moment d'un incident, `enquete` copie ce journal dans les traces.
+- **Règles verrouillées** (`-e 2`) : un intrus ne peut plus changer les règles sans redémarrer, et un redémarrage t'envoie déjà un URGENT.
+- **`alerte.sh`** envoie un URGENT si `auditd` s'arrête.
+- **Coût** : un peu de processeur à chaque commande lancée. Les commandes de santé des conteneurs sont exclues, pour ne pas remplir la mémoire.
+- **Limites, dites honnêtement** :
+  - un redémarrage efface le journal ;
+  - un intrus root et averti peut arrêter `auditd` (alerte), ou vider la mémoire avant qu'on la copie ;
+  - les lectures des fichiers ordinaires ne sont pas suivies, seulement celles de la liste sensible.
+
+### Le rapport d'enquête
+
+`<traces>/enquete.txt` contient :
+
+- **chronologie unique** : fichiers, connexions SSH, commandes d'`auditd`, démarrages et mises en ligne, triés par heure ;
+- **porte d'entrée probable**, avec les éléments à l'appui. Les pistes sont classées : clé SSH, conteneur du site (évasion), compte de l'hébergeur (console de secours, avec redémarrage), mise en ligne (Release ou GitHub), inconnue ;
+- **ce que l'intrus a vu, téléchargé, modifié ou lancé** ;
+- **comment corriger** :
+  - fermer la porte d'entrée trouvée ;
+  - changer les accès (tableau §8) ;
+  - réinstaller ;
+  - points à vérifier sur la machine neuve.
+
+Ce rapport est une **aide**, pas une preuve certaine. Chaque conclusion dit sur quoi elle repose et ce qui reste inconnu.
+
 ## 9. Pièges (`deploy/pieges.sh`, cas `urgence.sh pieges`)
 
 - **Pose**
