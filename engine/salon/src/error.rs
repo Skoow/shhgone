@@ -62,6 +62,16 @@ pub enum Error {
     /// autre salon (clés après une rotation) ou incohérent (feuille, identité, groupe) : repartir
     /// comme une reprise (nouvelle identité). Aucun détail sur la cause.
     EtatIllisible,
+    /// Description du groupe (conception salon à entrée libre §6) illisible : autre salon,
+    /// `R_d` changé, taille ou format faux, GroupInfo d'une autre suite, d'un autre groupe ou
+    /// contraire aux annonces du serveur. Aucun détail sur la cause.
+    DescriptionInvalide,
+    /// Colis de rotation (§7.6) refusé : signature de rôle fausse, autre siège, numéro `n`
+    /// ancien ou rejoué, clé de retour qui ne l'ouvre pas.
+    ColisInvalide,
+    /// L'entrée par external commit a perdu : un autre Commit de la même époque est passé avant
+    /// (ordre `seq`), ou la politique la refuse à son écho. Relire la description et recommencer.
+    EntreePerdue,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -90,6 +100,9 @@ impl fmt::Display for Error {
             Error::NomSalonInvalide => "nom_salon_invalide",
             Error::NomVersionAncienne => "nom_ancienne_version",
             Error::EtatIllisible => "etat_illisible",
+            Error::DescriptionInvalide => "description_invalide",
+            Error::ColisInvalide => "colis_invalide",
+            Error::EntreePerdue => "entree_perdue",
         })
     }
 }
@@ -126,5 +139,11 @@ mod tests {
             "nom_ancienne_version"
         );
         assert_eq!(Error::EtatIllisible.to_string(), "etat_illisible");
+        assert_eq!(
+            Error::DescriptionInvalide.to_string(),
+            "description_invalide"
+        );
+        assert_eq!(Error::ColisInvalide.to_string(), "colis_invalide");
+        assert_eq!(Error::EntreePerdue.to_string(), "entree_perdue");
     }
 }

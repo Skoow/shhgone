@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod cles;
+mod description;
 mod effacement;
 mod emoji;
 mod error;
@@ -17,11 +18,17 @@ mod trame;
 pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
 };
+pub use description::{
+    DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,
+    cle_retour, decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis, ouvrir_description,
+    sceller_description,
+};
 pub use effacement::{Etat, etat};
 pub use error::{Error, Result};
 pub use groupe::{
-    AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, Evenement, Identite, Rejoue, Salon, cle_publique_role,
-    code_verification, extensions_nom, identite_createur, nouvelle_identite,
+    AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, EXTENSION_V4, Evenement, Identite, Rejoue, Salon,
+    cle_publique_role, code_verification, extensions_nom, extensions_v4, identite_createur,
+    nouvelle_identite,
 };
 pub use message::{
     CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece, SIGNAL_MAX,

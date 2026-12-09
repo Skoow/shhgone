@@ -105,3 +105,105 @@ pub fn verifier(
     }
     Ok(())
 }
+
+/// Ce qu'un external commit (entrée par la description, groupe v4, conception salon à entrée
+/// libre §7.5) change, lu dans le Commit préparé par `groupe.rs`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Entrant {
+    /// Credential `(siège, nonce_arrivee)` de la feuille ajoutée.
+    pub arrivee: (u8, [u8; 16]),
+    /// SHA-256 de sa clé de signature.
+    pub cle: [u8; 32],
+    /// Le Commit porte autre chose qu'une `ExternalInit` et le retrait automatique d'une feuille
+    /// de même clé de signature (PSK, ajout, autre retrait, proposition par référence…), ou sa
+    /// feuille n'annonce pas la suite et les capacités du salon, ou credential illisible, ou une
+    /// feuille qui reste porte déjà cette arrivée.
+    pub interdit: bool,
+    /// Feuille retirée d'office (même clé de signature : retour sans état), s'il y en a une.
+    pub retire: Option<(u8, [u8; 16])>,
+    /// Credentials des autres feuilles du même siège qui restent après le Commit.
+    pub meme_siege: Vec<(u8, [u8; 16])>,
+}
+
+/// Vérifie un external commit avant fusion ; `Err(CommitRefuse)` sinon. L'arrivée est
+/// l'annonce courante de son siège (ni partie, ni exclue, ni remplacée) ; si une identité est
+/// retenue pour cette arrivée (KeyPackage publié, ou membre de l'ancien groupe après une
+/// refondation), la clé est la même ; toute autre feuille du même siège qui reste est à retirer
+/// (ancienne feuille d'une reprise). La priorité du retrait ne s'applique pas (un external
+/// commit ne peut retirer que la feuille de même clé) : l'arrivant retire les feuilles à retirer
+/// par son Commit suivant, et `envoyer` reste refusé jusque-là.
+pub fn verifier_externe(
+    e: &Entrant,
+    sieges_annonces: &[(u8, [u8; 16])],
+    a_retirer: &[(u8, [u8; 16])],
+    key_packages: &[Arrivee],
+) -> Result<()> {
+    let refus = Err(Error::CommitRefuse);
+    if e.interdit || !sieges_annonces.contains(&e.arrivee) || a_retirer.contains(&e.arrivee) {
+        return refus;
+    }
+    let (siege, nonce) = e.arrivee;
+    if key_packages
+        .iter()
+        .any(|k| (k.0, k.1) == (siege, nonce) && k.2 != e.cle)
+    {
+        return refus;
+    }
+    if e.meme_siege
+        .iter()
+        .any(|c| *c == e.arrivee || !a_retirer.contains(c))
+    {
+        return refus;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn n(x: u8) -> [u8; 16] {
+        [x; 16]
+    }
+
+    #[test]
+    fn externe() {
+        let e = Entrant {
+            arrivee: (3, n(1)),
+            cle: [7; 32],
+            ..Entrant::default()
+        };
+        let annonces = [(0, n(0)), (3, n(1))];
+        assert_eq!(verifier_externe(&e, &annonces, &[], &[]), Ok(()));
+        let refus = Err(Error::CommitRefuse);
+        // Interdit ; non annoncé ; annonce remplacée ; parti (à retirer).
+        let x = Entrant {
+            interdit: true,
+            ..e.clone()
+        };
+        assert_eq!(verifier_externe(&x, &annonces, &[], &[]), refus);
+        assert_eq!(verifier_externe(&e, &[(3, n(2))], &[], &[]), refus);
+        assert_eq!(verifier_externe(&e, &annonces, &[(3, n(1))], &[]), refus);
+        // Identité retenue : même clé seulement.
+        assert_eq!(
+            verifier_externe(&e, &annonces, &[], &[(3, n(1), [7; 32])]),
+            Ok(())
+        );
+        assert_eq!(
+            verifier_externe(&e, &annonces, &[], &[(3, n(1), [8; 32])]),
+            refus
+        );
+        // Autre feuille du même siège : seulement si elle est à retirer, jamais la même arrivée.
+        let x = Entrant {
+            meme_siege: vec![(3, n(9))],
+            ..e.clone()
+        };
+        assert_eq!(verifier_externe(&x, &annonces, &[], &[]), refus);
+        assert_eq!(verifier_externe(&x, &annonces, &[(3, n(9))], &[]), Ok(()));
+        let x = Entrant {
+            meme_siege: vec![(3, n(1))],
+            ..e.clone()
+        };
+        assert_eq!(verifier_externe(&x, &annonces, &[], &[]), refus);
+    }
+}

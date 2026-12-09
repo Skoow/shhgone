@@ -15,6 +15,10 @@ const ID: &str = "shhdrop/v2/salon/id";
 const ROLE: &str = "shhdrop/v2/salon/role";
 /// Jeton de gestion montré au serveur à la place de `S_gestion` (spec salon v3 §15.2).
 const GESTION_SERVEUR: &str = "shhdrop/v2/salon/gestion-serveur";
+/// Clé de la description du groupe (conception salon à entrée libre §6).
+const DESCRIPTION: &str = "shhdrop/v4/salon/description";
+/// Paire HPKE de retour d'un titulaire de siège (même conception, §6).
+const RETOUR_HPKE: &str = "shhdrop/v4/salon/retour/hpke";
 
 /// `K_accès_s` et son empreinte `V_accès_s` = SHA-256(K), donnée au serveur.
 /// `k` est effacée à la destruction.
@@ -40,6 +44,7 @@ pub fn cle_acces(k_lien: &KLien) -> CleAcces {
 pub struct ClesSalon {
     k_preuve: [u8; 32],
     k_trame: [u8; 32],
+    k_desc: [u8; 32],
     tag: [u8; 16],
 }
 
@@ -55,6 +60,12 @@ impl ClesSalon {
 
     pub fn k_trame(&self) -> &[u8; 32] {
         &self.k_trame
+    }
+
+    /// `K_desc` = HKDF(`K_salon`, « shhdrop/v4/salon/description ») : scelle la description du
+    /// groupe déposée sur le serveur (entrée sans membre en ligne). Jamais envoyée.
+    pub fn k_desc(&self) -> &[u8; 32] {
+        &self.k_desc
     }
 
     /// Identifiant public du salon (16 octets), authentifié dans chaque trame.
@@ -104,9 +115,11 @@ pub fn cles_depuis_maitre(maitre: &[u8; 32]) -> ClesSalon {
     let k_salon = hkdf::<32>(maitre, CLE);
     let k_trame = hkdf::<32>(&*k_salon, TRAME);
     let tag = hkdf::<16>(&*k_salon, ID);
+    let k_desc = hkdf::<32>(&*k_salon, DESCRIPTION);
     ClesSalon {
         k_preuve: *k_preuve,
         k_trame: *k_trame,
+        k_desc: *k_desc,
         tag: *tag,
     }
 }
@@ -116,6 +129,12 @@ pub fn cles_depuis_maitre(maitre: &[u8; 32]) -> ClesSalon {
 /// créateur : qui détient `S_gestion` retrouve la même clé sur tout appareil. SECRET, effacée à la destruction ; jamais rendue hors du moteur.
 pub(crate) fn graine_role(s_gestion: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     hkdf::<32>(s_gestion, ROLE)
+}
+
+/// Graine de la paire HPKE de retour : HKDF(`graine_retour`, « shhdrop/v4/salon/retour/hpke »)
+/// (conception salon à entrée libre §6). SECRET, effacée à la destruction.
+pub(crate) fn hkdf_retour(graine: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+    hkdf::<32>(graine, RETOUR_HPKE)
 }
 
 /// Jeton de gestion du salon `J_gestion` = HKDF(`S_gestion`, « shhdrop/v2/salon/gestion-serveur ») :

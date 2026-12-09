@@ -1,6 +1,14 @@
 //! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.9.2 : suite 0x004E (X25519 + ML-KEM-768, AES-256-GCM), `PURE_CIPHERTEXT`, arbre
-//! dans le Welcome, `max_past_epochs(1)`, aucun GroupInfo publié, aucun external commit ni
-//! aucune proposition (externe ou d'un membre) acceptés.
+//! dans le Welcome, `max_past_epochs(1)`, aucune proposition (externe ou d'un membre) acceptée.
+//! **Groupe v4** (conception salon à entrée libre, D42-113 ; `EXTENSION_V4` dans le contexte) :
+//! en plus, la description du groupe (GroupInfo avec l'arbre et `ExternalPub`, scellé sous
+//! `K_desc`, jamais en clair sur le serveur) et l'entrée par external commit, sans membre en ligne
+//! (`description`, `entrer_par_description`, `traiter_externe`) ; rotation de l'invitation par
+//! colis (`cle_retour_signee`, `colis`, `ouvrir_colis`, `rejoindre_rotation`,
+//! `preparer_rotation`). Contrat de l'appelant à la rotation : les trames qui suivent le `0x09`
+//! sont sous les nouvelles clés ; elles attendent le passage à la nouvelle invitation et vont au
+//! salon neuf (sinon un Commit concurrent manquerait à la file de l'entrée). Un groupe v3 (créé
+//! avant) refuse tout external commit et garde le seul chemin KeyPackage et Welcome.
 //!
 //! **Trames** : `Salon` ne parle qu'en trames de 4 140 octets (`trame.rs`). Il les fait lui-même
 //! (`envoyer`, `key_package`, `ajouter`, `retirer`, `renouveler`, et le Welcome rendu par
@@ -116,6 +124,10 @@
 //! `RotationAcceptee` ; à `RotationARenvoyer` (Commit, départ ou reprise passés entre l'envoi et
 //! l'écho), les membres l'ont refusée : il règle ce qui manque et la renvoie.
 use crate::cles::{ClesSalon, graine_role};
+use crate::description::{
+    TAILLE_CLE_RETOUR, TAILLE_SIGNATURE, decoder_carnet, encoder_carnet, enonce_retour,
+    ouvrir_colis, ouvrir_description, sceller_colis, sceller_description, verifier_ed25519,
+};
 use crate::error::{Error, Result};
 use crate::message::{Enveloppe, Message, ProfilSigne, decoder, encoder};
 use crate::politique::{self, Changements};
@@ -140,7 +152,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 /// d'aujourd'hui ne se déchiffre pas avec un futur ordinateur quantique ; les signatures restent
 /// Ed25519 (elles ne protègent pas contre l'enregistrement, seulement contre un usurpateur en
 /// direct). Avant : 0x0001 (X25519 seul), puis 0x004F (même chose en AES-128-GCM, SHA-256).
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
+pub(crate) const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Trames d'un message de contrôle découpé en morceaux (D42-48), dans l'ordre d'envoi.
 type Trames = Vec<Vec<u8>>;
@@ -150,7 +162,7 @@ type Trames = Vec<Vec<u8>>;
 /// salon/Cargo.toml), l'extension du nom du salon (`EXTENSION_NOM`, D42-69) et `extensions` en
 /// plus des extensions par défaut.
 fn capacites(extensions: &[ExtensionType]) -> Capabilities {
-    let mut e = vec![TYPE_NOM];
+    let mut e = vec![TYPE_NOM, TYPE_V4];
     #[cfg(test)]
     if ANCIENNE_VERSION.with(|v| v.get()) {
         e.clear();
@@ -182,6 +194,59 @@ fn capacite_nom_partout(groupe: &MlsGroup, retirees: &[LeafNodeIndex]) -> bool {
 pub const EXTENSION_NOM: u16 = 0xF5A1;
 const TYPE_NOM: ExtensionType = ExtensionType::Unknown(EXTENSION_NOM);
 
+/// Type de l'extension qui marque un **groupe v4** (conception salon à entrée libre §7.11) :
+/// nommée dans `RequiredCapabilities` du contexte et dans les capacités de chaque feuille. Un
+/// groupe v4 accepte l'entrée par external commit (description déposée) ; un moteur ancien,
+/// dont les feuilles ne l'annoncent pas, ne peut pas y être ajouté ni le prendre pour un
+/// groupe v3. Aucune donnée : seul le type compte.
+pub const EXTENSION_V4: u16 = 0xF5A2;
+const TYPE_V4: ExtensionType = ExtensionType::Unknown(EXTENSION_V4);
+
+#[cfg(test)]
+thread_local! {
+    // Groupes créés comme avant ce changement (v3 : sans `EXTENSION_V4` dans le contexte).
+    static GROUPE_V3: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Extensions du contexte d'un groupe v4 : `required_capabilities` (`EXTENSION_NOM` et
+/// `EXTENSION_V4`, aucune proposition, aucune credential), puis le nom s'il y en a un. Forme
+/// unique ; `nom_salon_invalide` si `nom` n'est pas déjà nettoyé.
+fn contexte_v4(nom: Option<&str>) -> Result<Extensions<GroupContext>> {
+    let mut e = vec![Extension::RequiredCapabilities(
+        RequiredCapabilitiesExtension::new(&[TYPE_NOM, TYPE_V4], &[], &[]),
+    )];
+    if let Some(nom) = nom {
+        if nettoyer_nom_salon(nom).as_deref() != Ok(nom) {
+            return Err(Error::NomSalonInvalide);
+        }
+        e.push(Extension::Unknown(
+            EXTENSION_NOM,
+            UnknownExtension(nom.as_bytes().to_vec()),
+        ));
+    }
+    Extensions::from_vec(e).map_err(|_| Error::MlsInterne)
+}
+
+/// Octets (TLS) des extensions du contexte d'un groupe v4 (vecteurs communs, section `nom`).
+pub fn extensions_v4(nom: Option<&str>) -> Result<Vec<u8>> {
+    contexte_v4(nom)?
+        .tls_serialize_detached()
+        .map_err(|_| Error::MlsInterne)
+}
+
+/// Contexte d'un nouveau groupe (v4, sauf en test `GROUPE_V3` ou `ANCIENNE_VERSION`).
+fn contexte_creation(nom: Option<&str>) -> Result<Option<Extensions<GroupContext>>> {
+    #[cfg(test)]
+    if ANCIENNE_VERSION.with(|v| v.get()) {
+        return Ok(None);
+    }
+    #[cfg(test)]
+    if GROUPE_V3.with(|v| v.get()) {
+        return nom.map(contexte_nom).transpose();
+    }
+    contexte_v4(nom).map(Some)
+}
+
 /// Extensions du contexte qui portent `nom` (forme unique) : `required_capabilities` (le seul
 /// type `EXTENSION_NOM`, aucune proposition, aucune credential : toute feuille ajoutée ensuite
 /// doit le connaître), puis `EXTENSION_NOM` (octets UTF-8 du nom). `nom_salon_invalide` si `nom`
@@ -205,29 +270,42 @@ pub fn extensions_nom(nom: &str) -> Result<Vec<u8>> {
         .map_err(|_| Error::MlsInterne)
 }
 
-/// Nom du salon lu dans les extensions du contexte : `None` sans extension ; la forme de
-/// `contexte_nom` exactement (deux extensions, nom nettoyé), sinon `nom_salon_invalide`.
+/// Nom du salon lu dans les extensions du contexte (`lire_contexte`).
 fn lire_nom(ext: &Extensions<GroupContext>) -> Result<Option<String>> {
+    lire_contexte(ext).map(|c| c.0)
+}
+
+/// Groupe v4 (`EXTENSION_V4` dans le contexte) ?
+fn est_v4(groupe: &MlsGroup) -> bool {
+    lire_contexte(groupe.extensions()).is_ok_and(|c| c.1)
+}
+
+/// Nom du salon et version lus dans les extensions du contexte. Formes admises, exactement :
+/// aucune extension (v3 sans nom) ; `contexte_nom` (v3 nommé) ; `contexte_v4` avec ou sans nom.
+/// Sinon `nom_salon_invalide`.
+fn lire_contexte(ext: &Extensions<GroupContext>) -> Result<(Option<String>, bool)> {
     let n = ext.iter().count();
     if n == 0 {
-        return Ok(None);
+        return Ok((None, false));
     }
     let refus = Err(Error::NomSalonInvalide);
     let Some(rc) = ext.required_capabilities() else {
         return refus;
     };
-    if n != 2
-        || rc.extension_types() != [TYPE_NOM]
-        || !rc.proposal_types().is_empty()
-        || !rc.credential_types().is_empty()
-    {
+    if !rc.proposal_types().is_empty() || !rc.credential_types().is_empty() {
         return refus;
     }
+    let v4 = match rc.extension_types() {
+        [TYPE_NOM] if n == 2 => false,
+        [TYPE_NOM, TYPE_V4] if n == 1 => return Ok((None, true)),
+        [TYPE_NOM, TYPE_V4] if n == 2 => true,
+        _ => return refus,
+    };
     let Some(u) = ext.unknown(EXTENSION_NOM) else {
         return refus;
     };
     match core::str::from_utf8(&u.0) {
-        Ok(nom) if nettoyer_nom_salon(nom).as_deref() == Ok(nom) => Ok(Some(nom.to_owned())),
+        Ok(nom) if nettoyer_nom_salon(nom).as_deref() == Ok(nom) => Ok((Some(nom.to_owned()), v4)),
         _ => refus,
     }
 }
@@ -664,6 +742,22 @@ pub struct Salon {
     /// message servirait deux fois. Un Commit (le nôtre, `renouveler`, ou celui d'un autre) ouvre
     /// une époque neuve, donc des clés neuves ; voir `renouvellement_requis`.
     restaure: Option<u64>,
+    /// Entrée par external commit en cours (conception salon à entrée libre §7.2) : groupe
+    /// provisoire (déjà fusionné par OpenMLS, jamais utilisé avant l'écho), octets MLS du Commit,
+    /// époque qu'il ferme, créateur lu dans la description, et ce que la politique en dira.
+    externe: Option<Externe>,
+    /// Profils du carnet de la description, signés par une feuille du groupe où nous sommes entrés.
+    profils_entree: Vec<ProfilSigne>,
+}
+
+/// Entrée par external commit en attente de son écho.
+struct Externe {
+    groupe: MlsGroup,
+    commit: Vec<u8>,
+    epoque: u64,
+    createur: (u8, [u8; 32]),
+    entrant: politique::Entrant,
+    profils: Vec<ProfilSigne>,
 }
 
 impl core::fmt::Debug for Salon {
@@ -732,8 +826,8 @@ fn config_creation(nom: Option<&str>) -> Result<MlsGroupCreateConfig> {
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
         .max_past_epochs(1);
-    if let Some(nom) = nom {
-        c = c.with_group_context_extensions(contexte_nom(nom)?);
+    if let Some(e) = contexte_creation(nom)? {
+        c = c.with_group_context_extensions(e);
     }
     Ok(c.build())
 }
@@ -831,8 +925,9 @@ fn changements(groupe: &MlsGroup, commit: &StagedCommit, auteur: LeafNodeIndex) 
             }
             // Nom du salon (D42-69) : seulement la forme de `contexte_nom` ; la politique le
             // réserve au créateur.
-            Proposal::GroupContextExtensions(g) => match lire_nom(g.extensions()) {
-                Ok(Some(_)) => ch.nom = true,
+            // Un groupe v4 le reste, un groupe v3 aussi (conception salon à entrée libre §7.11).
+            Proposal::GroupContextExtensions(g) => match lire_contexte(g.extensions()) {
+                Ok((Some(_), v4)) if v4 == est_v4(groupe) => ch.nom = true,
                 _ => ch.interdit = true,
             },
             _ => ch.interdit = true,
@@ -1047,6 +1142,8 @@ impl Salon {
             attente: Vec::new(),
             attente_pleine: false,
             restaure: None,
+            externe: None,
+            profils_entree: Vec::new(),
         };
         if createur {
             let cle: [u8; 32] = salon
@@ -1678,7 +1775,12 @@ impl Salon {
     /// que le contexte actuel : aucune trame (liste vide).
     pub fn renommer(&mut self, cles: &ClesSalon, nom: &str) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
-        let ext = contexte_nom(nom)?;
+        let v4 = self.groupe.as_ref().is_some_and(est_v4);
+        let ext = if v4 {
+            contexte_v4(Some(nom))?
+        } else {
+            contexte_nom(nom)?
+        };
         if !self.suis_createur() {
             return Err(Error::CommitRefuse);
         }
@@ -1827,6 +1929,17 @@ impl Salon {
         if !en_attente {
             return self.traiter(en_tete, &mls, siege_emetteur);
         }
+        if self
+            .externe
+            .as_ref()
+            .is_some_and(|x| x.commit[..] == mls[..])
+        {
+            en_tete_coherent(en_tete, None)?;
+            if siege_emetteur != self.identite.siege {
+                return Err(Error::MessageInvalide);
+            }
+            return self.confirmer_entree();
+        }
         match lire_mls(&mls)? {
             MlsMessageBodyIn::Welcome(w) => {
                 if !self.welcome_pour_nous(&w) {
@@ -1891,8 +2004,18 @@ impl Salon {
                 en_tete_coherent(en_tete, None)?;
                 return self.key_package_recu(kp, mls, siege_emetteur);
             }
-            // Message en clair (dont external commit et proposition externe) et GroupInfo :
-            // jamais acceptés.
+            // External commit (groupe v4 seulement, conception salon à entrée libre §7.5) :
+            // un Commit en clair de `NewMemberCommit`, l'en-tête de contrôle ; ses données
+            // authentifiées sont vérifiées après lecture (`traiter_externe`). Tout autre message
+            // en clair (proposition externe…) et tout GroupInfo : jamais acceptés.
+            MlsMessageBodyIn::PublicMessage(p)
+                if p.content_type() == ContentType::Commit
+                    && matches!(p.sender(), Sender::NewMemberCommit)
+                    && self.groupe.as_ref().is_some_and(est_v4) =>
+            {
+                en_tete_coherent(en_tete, None)?;
+                ProtocolMessage::from(p)
+            }
             _ => return Err(Error::MlsInvalide),
         };
         let role = self.createur();
@@ -1925,6 +2048,9 @@ impl Salon {
         let traite = groupe
             .process_message(&self.fournisseur, protocole)
             .map_err(erreur_reception)?;
+        if matches!(traite.sender(), Sender::NewMemberCommit) {
+            return self.traiter_externe(traite, siege_emetteur);
+        }
         let Sender::Member(auteur) = *traite.sender() else {
             return Err(Error::MlsInvalide);
         };
@@ -2266,6 +2392,8 @@ impl Salon {
             attente: Vec::new(),
             attente_pleine: false,
             restaure: Some(epoque),
+            externe: None,
+            profils_entree: Vec::new(),
         })
     }
 
@@ -2404,6 +2532,675 @@ impl Salon {
             }
         }
         Ok(neuf)
+    }
+}
+
+/// La feuille annonce-t-elle la suite et les capacités du salon (nom, v4) ?
+fn feuille_v4(f: &LeafNode) -> bool {
+    let c = f.capabilities();
+    c.ciphersuites().contains(&SUITE.into())
+        && c.extensions().contains(&TYPE_NOM)
+        && c.extensions().contains(&TYPE_V4)
+}
+
+/// Lit ce que change un external commit préparé (non fusionné), pour `politique::verifier_externe`.
+fn entrant(groupe: &MlsGroup, commit: &StagedCommit) -> politique::Entrant {
+    let mut e = politique::Entrant::default();
+    let Some(feuille) = commit.update_path_leaf_node() else {
+        e.interdit = true;
+        return e;
+    };
+    match lire_credential(feuille.credential()) {
+        Ok(c) => e.arrivee = c,
+        Err(_) => e.interdit = true,
+    }
+    e.cle = sha256(feuille.signature_key().as_slice());
+    if !feuille_v4(feuille) {
+        e.interdit = true;
+    }
+    let mut init = 0;
+    let mut retiree = None;
+    for qp in commit.queued_proposals() {
+        if qp.proposal_or_ref_type() != ProposalOrRefType::Proposal
+            || qp.sender() != &Sender::NewMemberCommit
+        {
+            e.interdit = true;
+            continue;
+        }
+        match qp.proposal() {
+            Proposal::ExternalInit(_) => init += 1,
+            Proposal::Remove(r) if retiree.is_none() => match groupe.member_at(r.removed()) {
+                Some(m) if m.signature_key[..] == *feuille.signature_key().as_slice() => {
+                    match lire_credential(&m.credential) {
+                        Ok(c) => e.retire = Some(c),
+                        Err(_) => e.interdit = true,
+                    }
+                    retiree = Some(r.removed());
+                }
+                _ => e.interdit = true,
+            },
+            _ => e.interdit = true,
+        }
+    }
+    if init != 1 {
+        e.interdit = true;
+    }
+    for m in groupe.members() {
+        if Some(m.index) == retiree {
+            continue;
+        }
+        match lire_credential(&m.credential) {
+            Ok(c) if c.0 == e.arrivee.0 => e.meme_siege.push(c),
+            Ok(_) => {}
+            Err(_) => e.interdit = true,
+        }
+    }
+    e
+}
+
+/// Octets TLS d'un GroupInfo (sans la borne `MAX_MLS` des trames : une description porte un
+/// GroupInfo de 65 486 octets au plus).
+fn lire_group_info(octets: &[u8]) -> Result<openmls::messages::group_info::VerifiableGroupInfo> {
+    match MlsMessageIn::tls_deserialize_exact(octets).map(MlsMessageIn::extract) {
+        Ok(MlsMessageBodyIn::GroupInfo(g)) => Ok(g),
+        _ => Err(Error::DescriptionInvalide),
+    }
+}
+
+impl Salon {
+    /// Clé publique Ed25519 de notre feuille (32 octets) : publiée avec la clé de retour, pour
+    /// que le créateur vérifie sa signature même si nous ne sommes pas dans son arbre (absent
+    /// depuis une rotation : identité retenue).
+    pub fn cle_publique_feuille(&self) -> &[u8] {
+        self.identite.cle_publique()
+    }
+
+    /// Groupe v4 (entrée par la description, conception salon à entrée libre) ?
+    pub fn est_v4(&self) -> bool {
+        self.groupe.as_ref().is_some_and(est_v4)
+    }
+
+    /// Description du groupe à déposer sur le serveur (conception salon à entrée libre §6,
+    /// §7.3) : GroupInfo de l'époque courante signé par notre feuille, avec l'arbre et
+    /// `ExternalPub`, et le carnet (`profils` signés par la feuille actuelle de leur siège ; les
+    /// autres sont écartés), scellés sous `K_desc` avec `R_d` = dernier rang vu. Rend
+    /// `(R_d, description)`.
+    ///
+    /// Refus : `non_membre` hors du groupe ou groupe v3 ; `commit_en_cours` tant qu'un Commit de
+    /// ce membre attend son écho ; `rotation_refusee` si une rotation de l'invitation annoncée
+    /// (0x09) n'est pas encore adoptée (cette description serait celle de l'ancien groupe) ;
+    /// `trop_grand` si elle ne tient pas dans 65 536 octets.
+    pub fn description(&self, cles: &ClesSalon, profils: &[ProfilSigne]) -> Result<(u64, Vec<u8>)> {
+        let groupe = self.groupe_actif()?;
+        if !est_v4(groupe) {
+            return Err(Error::NonMembre);
+        }
+        if self.commit_en_attente.is_some() || groupe.pending_commit().is_some() {
+            return Err(Error::CommitEnCours);
+        }
+        if self
+            .registre
+            .exclusion
+            .is_some_and(|e| self.registre.rotation_vue.is_none_or(|v| v < e))
+        {
+            return Err(Error::RotationRefusee);
+        }
+        let gi = groupe
+            .export_group_info(self.fournisseur.crypto(), &self.identite.signataire, true)
+            .map_err(|_| Error::MlsInterne)?;
+        let gi = serialiser(&gi)?;
+        let crypto = self.fournisseur.crypto();
+        let carnet: Vec<ProfilSigne> = profils
+            .iter()
+            .filter(|p| profil_signe_valide(groupe, crypto, p))
+            .cloned()
+            .collect();
+        let r_d = self.dernier_seq.unwrap_or(0);
+        let d = sceller_description(
+            cles.k_desc(),
+            cles.tag(),
+            r_d,
+            &gi,
+            &encoder_carnet(&carnet)?,
+        )?;
+        Ok((r_d, d))
+    }
+
+    /// Entre dans le groupe par la description déposée (`R_d` et blob lus sur le serveur) :
+    /// ouvre la description, refait les contrôles du Welcome (salon, suite, créateur annoncé et
+    /// clé de rôle, créateur attendu après une rotation, chaque feuille contre les annonces et
+    /// les identités retenues), puis construit l'external commit (chemin complet, mêmes capacités
+    /// que toute feuille, l'octet de l'en-tête de contrôle en données authentifiées). Rend ses
+    /// trames à envoyer ; le groupe obtenu reste **provisoire** jusqu'à l'écho du Commit
+    /// (`recevoir_trame` rend alors `Entree`, ou `Err(entree_perdue)` si un autre Commit de la
+    /// même époque est passé avant, ou si la politique le refuse à son rang : relire la
+    /// description et recommencer). Les trames reçues entre-temps sont gardées comme avant toute
+    /// entrée.
+    ///
+    /// Contrat : la liste complète du serveur (`remplacer_annonces`) a été donnée, et toutes les
+    /// trames depuis `R_d` passent à `recevoir_trame` (accueil avec `depuis` ≥ `R_d`). Refus :
+    /// `deja_membre`, `commit_en_cours` (entrée déjà en cours), `attente_pleine`,
+    /// `description_invalide`.
+    pub fn entrer_par_description(
+        &mut self,
+        cles: &ClesSalon,
+        r_d: u64,
+        blob: &[u8],
+    ) -> Result<Vec<Vec<u8>>> {
+        if self.groupe.is_some() {
+            return Err(Error::DejaMembre);
+        }
+        if self.externe.is_some() {
+            return Err(Error::CommitEnCours);
+        }
+        if self.attente_pleine {
+            return Err(Error::AttentePleine);
+        }
+        let refus = Err(Error::DescriptionInvalide);
+        if !self.registre.liste_complete || cles.tag() != &self.tag {
+            return refus;
+        }
+        let d = ouvrir_description(cles.k_desc(), cles.tag(), r_d, blob)?;
+        let vgi = lire_group_info(&d.group_info)?;
+        // Suite contrôlée avant toute vérification de signature.
+        if vgi.ciphersuite() != SUITE {
+            return refus;
+        }
+        let id = vgi.group_id().as_slice();
+        if id.len() != TAILLE_ID_GROUPE || id[..16] != self.tag {
+            return refus;
+        }
+        let createur_siege = id[16];
+        let mut createur_cle = [0u8; 32];
+        createur_cle.copy_from_slice(&id[17..]);
+        if self.registre.createur_annonce != Some(createur_siege)
+            || self.createur_attendu.is_some_and(|a| a != createur_cle)
+        {
+            return refus;
+        }
+        let moi_cle = sha256(self.identite.cle_publique());
+        if cle_de_role_hors_siege(
+            self.identite.siege,
+            &moi_cle,
+            (createur_siege, Some(createur_cle)),
+        ) {
+            return refus;
+        }
+        let (groupe, paquet) = MlsGroup::external_commit_builder()
+            .with_config(config_jonction())
+            .with_aad(vec![EN_TETE_CONTROLE.drapeaux()])
+            .build_group(&self.fournisseur, vgi, self.identite.credential())
+            .map_err(|_| Error::DescriptionInvalide)?
+            .leaf_node_parameters(
+                LeafNodeParameters::builder()
+                    .with_capabilities(capacites(&[]))
+                    .build(),
+            )
+            .load_psks(self.fournisseur.storage())
+            .map_err(|_| Error::DescriptionInvalide)?
+            .build(
+                self.fournisseur.rand(),
+                self.fournisseur.crypto(),
+                &self.identite.signataire,
+                |_| true,
+            )
+            .map_err(|_| Error::DescriptionInvalide)?
+            .finalize(&self.fournisseur)
+            .map_err(|_| Error::DescriptionInvalide)?;
+        let verdict = (|| {
+            self.verifier_arbre_externe(&groupe, createur_siege, &createur_cle)?;
+            let commit = serialiser(paquet.commit())?;
+            let trames = sceller_controle(cles, &commit)?;
+            let crypto = self.fournisseur.crypto();
+            let profils: Vec<ProfilSigne> = decoder_carnet(&d.carnet)?
+                .into_iter()
+                .filter(|p| profil_signe_valide(&groupe, crypto, p))
+                .collect();
+            let mut entrant = politique::Entrant {
+                arrivee: self.moi(),
+                cle: moi_cle,
+                ..politique::Entrant::default()
+            };
+            for m in groupe.members() {
+                let c = lire_credential(&m.credential)?;
+                if m.index != groupe.own_leaf_index() && c.0 == self.identite.siege {
+                    entrant.meme_siege.push(c);
+                }
+            }
+            Ok((commit, trames, profils, entrant))
+        })();
+        match verdict {
+            Ok((commit, trames, profils, entrant)) => {
+                let epoque = groupe.epoch().as_u64().wrapping_sub(1);
+                self.externe = Some(Externe {
+                    groupe,
+                    commit,
+                    epoque,
+                    createur: (createur_siege, createur_cle),
+                    entrant,
+                    profils,
+                });
+                Ok(trames)
+            }
+            Err(e) => {
+                let mut groupe = groupe;
+                let _ = groupe.delete(self.fournisseur.storage());
+                Err(e)
+            }
+        }
+    }
+
+    /// Contrôles de l'arbre d'une description, sur le groupe obtenu par l'external commit (notre
+    /// feuille comprise) : suite, contexte v4, notre feuille, aucune autre feuille admise du même
+    /// siège, aucune feuille qui porte notre arrivée, clé de rôle seulement au siège du créateur,
+    /// identités retenues respectées ; après une rotation, la feuille du créateur attendu.
+    fn verifier_arbre_externe(
+        &self,
+        groupe: &MlsGroup,
+        createur_siege: u8,
+        createur_cle: &[u8; 32],
+    ) -> Result<()> {
+        let refus = Err(Error::DescriptionInvalide);
+        if groupe.ciphersuite() != SUITE || !est_v4(groupe) {
+            return refus;
+        }
+        let notre = groupe.own_leaf_index();
+        let mut admis: Vec<u8> = Vec::new();
+        let mut createur_vu = false;
+        for m in groupe.members() {
+            let c = lire_credential(&m.credential)?;
+            let cle = sha256(&m.signature_key);
+            if m.index == notre {
+                if c != self.moi() || m.signature_key[..] != *self.identite.cle_publique() {
+                    return refus;
+                }
+                continue;
+            }
+            if c == self.moi()
+                || cle_de_role_hors_siege(c.0, &cle, (createur_siege, Some(*createur_cle)))
+                || self
+                    .registre
+                    .key_packages
+                    .iter()
+                    .any(|k| (k.0, k.1) == c && k.2 != cle)
+            {
+                return refus;
+            }
+            if c.0 == createur_siege && m.signature_key[..] == createur_cle[..] {
+                createur_vu = true;
+            }
+            if self.registre.admise(&c) {
+                if admis.contains(&c.0) {
+                    return refus;
+                }
+                admis.push(c.0);
+            }
+        }
+        if self.createur_attendu.is_some() && !createur_vu {
+            return refus;
+        }
+        Ok(())
+    }
+
+    /// Écho de notre external commit (`recevoir_trame`, en attente d'entrer). Il gagne s'il est
+    /// le premier Commit de son époque dans l'ordre `seq` (aucun Commit de cette époque dans la
+    /// file, qui garde tout depuis `R_d`) et si la politique des membres l'accepte à son rang
+    /// (`verifier_externe` avec les annonces de ce rang) : le groupe provisoire devient le nôtre
+    /// et la file est rejouée (`Entree`). Sinon il est jeté (stockage effacé) :
+    /// `Err(entree_perdue)`, la file reste gardée.
+    fn confirmer_entree(&mut self) -> Result<Evenement> {
+        let x = self.externe.take().ok_or(Error::MlsInterne)?;
+        let id = x.groupe.group_id().as_slice().to_vec();
+        let perdu = self.attente.iter().any(|a| match a {
+            Attente::Trame { mls, .. } => commit_de_groupe(mls, &id, x.epoque),
+            _ => false,
+        });
+        let a_retirer = self.registre.feuilles_a_retirer(&x.groupe);
+        let refuse = politique::verifier_externe(
+            &x.entrant,
+            &self.registre.annonces,
+            &a_retirer,
+            &self.registre.key_packages,
+        )
+        .is_err();
+        if perdu || refuse {
+            let mut g = x.groupe;
+            let _ = g.delete(self.fournisseur.storage());
+            return Err(Error::EntreePerdue);
+        }
+        self.createur_siege = x.createur.0;
+        self.createur_cle = Some(x.createur.1);
+        self.groupe = Some(x.groupe);
+        self.profils_entree = x.profils;
+        let mut effacement = Ok(());
+        for r in core::mem::take(&mut self.nos_key_packages) {
+            if self.fournisseur.storage().delete_key_package(&r).is_err() {
+                effacement = Err(Error::MlsInterne);
+            }
+        }
+        // Tout ce qui précède l'écho est d'avant notre entrée : ignoré (les annonces ont déjà
+        // été appliquées au registre).
+        let rejoues = core::mem::take(&mut self.attente)
+            .into_iter()
+            .filter_map(|a| match a {
+                Attente::Trame { seq, .. } => Some((seq, Ok(Evenement::Ignore))),
+                _ => None,
+            })
+            .collect();
+        effacement.map(|()| Evenement::Entree { rejoues })
+    }
+
+    /// Abandonne une entrée par external commit en cours (écho jamais revenu) : groupe
+    /// provisoire effacé ; relire la description et recommencer. Attention : si l'écho arrive
+    /// quand même ensuite, les membres auront pu l'accepter ; le Commit suivant de ce membre
+    /// (même clé) retire sa feuille d'alors.
+    pub fn abandonner_entree(&mut self) {
+        if let Some(x) = self.externe.take() {
+            let mut g = x.groupe;
+            let _ = g.delete(self.fournisseur.storage());
+        }
+    }
+
+    /// Une entrée par external commit attend-elle son écho ?
+    pub fn entree_en_cours(&self) -> bool {
+        self.externe.is_some()
+    }
+
+    /// Profils du carnet de la description par laquelle nous sommes entrés (signés par une
+    /// feuille du groupe) ; vidés à la lecture.
+    pub fn profils_entree(&mut self) -> Vec<ProfilSigne> {
+        core::mem::take(&mut self.profils_entree)
+    }
+
+    /// External commit reçu par un membre, déjà lu par OpenMLS (non fusionné) : données
+    /// authentifiées = drapeaux de l'en-tête de contrôle, siège de la credential = siège attesté,
+    /// clé de rôle seulement au siège du créateur, puis `politique::verifier_externe`. Fusion ;
+    /// notre Commit en attente, s'il y en a un, a perdu.
+    fn traiter_externe(
+        &mut self,
+        traite: ProcessedMessage,
+        siege_emetteur: u8,
+    ) -> Result<Evenement> {
+        if traite.aad() != [EN_TETE_CONTROLE.drapeaux()] {
+            return Err(Error::MessageInvalide);
+        }
+        let credential = lire_credential(traite.credential())?;
+        if credential.0 != siege_emetteur {
+            return Err(Error::MessageInvalide);
+        }
+        let role = self.createur();
+        let ProcessedMessageContent::StagedCommitMessage(sc) = traite.into_content() else {
+            return Err(Error::MlsInvalide);
+        };
+        let groupe = self.groupe.as_mut().ok_or(Error::NonMembre)?;
+        let e = entrant(groupe, &sc);
+        if e.arrivee != credential || cle_de_role_hors_siege(e.arrivee.0, &e.cle, role) {
+            return Err(Error::CommitRefuse);
+        }
+        politique::verifier_externe(
+            &e,
+            &self.registre.annonces,
+            &self.registre.feuilles_a_retirer(groupe),
+            &self.registre.key_packages,
+        )?;
+        let perdu = self.commit_en_attente.take().is_some();
+        if perdu {
+            groupe
+                .clear_pending_commit(self.fournisseur.storage())
+                .map_err(|_| Error::MlsInterne)?;
+        }
+        groupe
+            .merge_staged_commit(&self.fournisseur, *sc)
+            .map_err(|_| Error::MlsInterne)?;
+        let createur_revenu = e.arrivee.0 == role.0 && role.1.is_some_and(|c| sha256(&c) == e.cle);
+        let ajoutes = vec![e.arrivee.0];
+        let retires: Vec<u8> = e.retire.iter().map(|r| r.0).collect();
+        Ok(if perdu {
+            Evenement::CommitPerdu {
+                ajoutes,
+                retires,
+                createur_revenu,
+            }
+        } else {
+            Evenement::Membres {
+                ajoutes,
+                retires,
+                createur_revenu,
+            }
+        })
+    }
+
+    /// Clé publique de retour (1 216 octets, tirée de `graine`) et sa signature par notre
+    /// feuille MLS (énoncé `enonce_retour` : clé de rôle, siège, `nonce_arrivee`, clé), à publier
+    /// sur le serveur (conception salon à entrée libre §6, §7.6). `non_membre` hors d'un groupe v4.
+    pub fn cle_retour_signee(&self, graine: &[u8; 32]) -> Result<(Vec<u8>, [u8; 64])> {
+        let groupe = self.groupe_actif()?;
+        let role = self.createur_cle.ok_or(Error::NonMembre)?;
+        if !est_v4(groupe) {
+            return Err(Error::NonMembre);
+        }
+        let cle = crate::description::cle_retour(graine)?;
+        let e = enonce_retour(
+            &role,
+            self.identite.siege,
+            &self.identite.nonce_arrivee,
+            &cle,
+        );
+        let sig = self
+            .identite
+            .signataire
+            .sign(&e)
+            .ok()
+            .and_then(|s| s.try_into().ok())
+            .ok_or(Error::MlsInterne)?;
+        Ok((cle, sig))
+    }
+
+    /// Colis de rotation (créateur seulement, siège et clé de rôle) pour le titulaire `(siège,
+    /// nonce)` : sa clé de retour `cle`, signée (`sig`) par la clé de sa feuille `cle_feuille`.
+    /// Cette clé doit être celle de sa feuille dans notre arbre, ou celle retenue pour cette
+    /// arrivée (membre de l'ancien groupe absent depuis une rotation) ; l'arrivée doit être
+    /// admise et annoncée ; jamais pour le siège `exclu`, ni pour le nôtre. Numéro `n` = `r` de
+    /// cette rotation ; `k_maitre` = `K_maître_s'`. Refus : `commit_refuse` (pas le créateur,
+    /// siège exclu ou le nôtre), `colis_invalide` (clé ou signature fausse, arrivée inconnue).
+    #[allow(clippy::too_many_arguments)]
+    pub fn colis(
+        &self,
+        exclu: Option<u8>,
+        siege: u8,
+        nonce: &[u8; 16],
+        cle: &[u8],
+        cle_feuille: &[u8],
+        sig: &[u8],
+        n: u32,
+        k_maitre: &[u8; 32],
+    ) -> Result<Vec<u8>> {
+        let groupe = self.groupe_actif()?;
+        if !self.suis_createur() || exclu == Some(siege) || siege == self.identite.siege {
+            return Err(Error::CommitRefuse);
+        }
+        let role = self.createur_cle.ok_or(Error::NonMembre)?;
+        let refus = Err(Error::ColisInvalide);
+        if cle.len() != TAILLE_CLE_RETOUR
+            || sig.len() != TAILLE_SIGNATURE
+            || cle_feuille.len() != 32
+        {
+            return refus;
+        }
+        let arrivee = (siege, *nonce);
+        if !self.registre.admise(&arrivee) || !self.registre.annonces.contains(&arrivee) {
+            return refus;
+        }
+        let empreinte = sha256(cle_feuille);
+        let dans_l_arbre = groupe.members().any(|m| {
+            lire_credential(&m.credential).is_ok_and(|c| c == arrivee)
+                && m.signature_key[..] == *cle_feuille
+        });
+        let retenue = self
+            .registre
+            .key_packages
+            .iter()
+            .any(|k| (k.0, k.1) == arrivee && k.2 == empreinte);
+        if !(dans_l_arbre || retenue)
+            || !verifier_ed25519(cle_feuille, &enonce_retour(&role, siege, nonce, cle), sig)
+        {
+            return refus;
+        }
+        sceller_colis(&self.identite.signataire, &role, siege, n, cle, k_maitre)
+    }
+
+    /// Ouvre notre colis de rotation (membre restant, conception salon à entrée libre §7.6) :
+    /// signé par la clé de rôle du groupe, pour notre siège, numéro `n` = `r` de la dernière
+    /// rotation annoncée (`marquer_exclu`) et plus grand que la dernière rotation adoptée. Rend
+    /// `(n, K_maître_s')` (SECRET : `cles_depuis_maitre`, puis `rejoindre_rotation`).
+    /// Refus : `colis_invalide`.
+    pub fn ouvrir_colis(
+        &self,
+        graine: &[u8; 32],
+        colis: &[u8],
+    ) -> Result<(u32, Zeroizing<[u8; 32]>)> {
+        let role = self
+            .createur_cle
+            .or(self.createur_attendu)
+            .ok_or(Error::ColisInvalide)?;
+        let n = self.registre.exclusion.ok_or(Error::ColisInvalide)?;
+        if self.registre.rotation_vue.is_some_and(|v| n <= v) {
+            return Err(Error::ColisInvalide);
+        }
+        let k = ouvrir_colis(graine, &role, self.identite.siege, n, colis)?;
+        Ok((n, k))
+    }
+
+    /// Passe à la nouvelle invitation après un colis ouvert (`ouvrir_colis`, numéro `n`) : comme
+    /// `refonder`, salon neuf sous `cles` (tirées de `K_maître_s'`) avec **la même identité**,
+    /// les annonces, les arrivées parties et les identités retenues, **en attente d'entrer** par
+    /// la description du nouveau groupe (`entrer_par_description`), qui doit être celui de la
+    /// même clé de rôle, sa feuille comprise. L'état MLS de l'ancien groupe est jeté.
+    pub fn rejoindre_rotation(self, cles: &ClesSalon, n: u32) -> Result<Salon> {
+        let role = self.createur_cle.or(self.createur_attendu);
+        let createur_siege = self.createur_siege;
+        let identites = self.identites_admises();
+        let Salon {
+            identite,
+            registre,
+            dernier_seq,
+            ..
+        } = self;
+        let mut neuf = Salon::creer_avec_nom(identite, cles, false, None)?;
+        neuf.dernier_seq = dernier_seq;
+        neuf.createur_siege = createur_siege;
+        neuf.createur_attendu = role;
+        neuf.reprendre_registre(&registre, identites, n);
+        Ok(neuf)
+    }
+
+    /// Nouveau groupe de la rotation `n`, chez le créateur (conception salon à entrée libre
+    /// §7.6, point 2) : même identité (clé de rôle), sous `cles` (nouvelle invitation), même nom ;
+    /// annonces, arrivées parties et identités retenues reprises. L'ancien salon reste intact
+    /// (rien n'est fait tant que le serveur n'a pas accepté la rotation) : l'appelant garde l'un
+    /// ou l'autre. `commit_refuse` si nous ne sommes pas le créateur.
+    pub fn preparer_rotation(&self, cles: &ClesSalon, n: u32) -> Result<Salon> {
+        if self.groupe_actif().is_err() || !self.suis_createur() {
+            return Err(Error::CommitRefuse);
+        }
+        // Copie de la paire de signature par le stockage (elle n'est pas clonable).
+        let f = Fournisseur::default();
+        self.identite
+            .signataire
+            .store(f.storage())
+            .map_err(|_| Error::MlsInterne)?;
+        let signataire = SignatureKeyPair::read(
+            f.storage(),
+            self.identite.cle_publique(),
+            SUITE.signature_algorithm(),
+        )
+        .ok_or(Error::MlsInterne)?;
+        let identite = Identite {
+            signataire,
+            siege: self.identite.siege,
+            nonce_arrivee: self.identite.nonce_arrivee,
+        };
+        let nom = self.nom();
+        let mut neuf = Salon::creer_avec_nom(identite, cles, true, nom.as_deref())?;
+        neuf.dernier_seq = self.dernier_seq;
+        neuf.reprendre_registre(&self.registre, self.identites_admises(), n);
+        Ok(neuf)
+    }
+
+    /// Identités `(siège, nonce, SHA-256 de la clé)` des feuilles admises et annoncées de notre
+    /// groupe, et celles déjà retenues pour une arrivée toujours annoncée (membre absent depuis
+    /// une rotation précédente).
+    fn identites_admises(&self) -> Vec<politique::Arrivee> {
+        let mut v: Vec<politique::Arrivee> = match self.groupe.as_ref() {
+            Some(g) => g
+                .members()
+                .filter_map(|m| {
+                    let c = lire_credential(&m.credential).ok()?;
+                    (self.registre.admise(&c) && self.registre.annonces.contains(&c))
+                        .then(|| (c.0, c.1, sha256(&m.signature_key)))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        for k in self
+            .registre
+            .key_packages
+            .iter()
+            .chain(&self.depart.key_packages)
+        {
+            if self.registre.annonces.contains(&(k.0, k.1))
+                && !v.iter().any(|x| (x.0, x.1) == (k.0, k.1))
+            {
+                v.push(*k);
+            }
+        }
+        v
+    }
+
+    /// Registre d'un salon neuf après la rotation `n` : arrivées parties, identités retenues,
+    /// numéros d'exclusion et de rotation (`n` adoptée), annonces par les mêmes portes que
+    /// l'appelant.
+    fn reprendre_registre(
+        &mut self,
+        registre: &Registre,
+        identites: Vec<politique::Arrivee>,
+        n: u32,
+    ) {
+        self.depart = Registre {
+            parties: registre.parties.clone(),
+            key_packages: identites,
+            exclusion: registre.exclusion.max(Some(n)),
+            rotation_vue: Some(n),
+            ..Registre::default()
+        };
+        self.registre = self.depart.clone();
+        match registre.createur_annonce {
+            Some(c) if registre.liste_complete => self.remplacer_annonces(c, &registre.annonces),
+            _ => {
+                for &(s, nn) in &registre.annonces {
+                    self.annoncer(s, nn);
+                }
+            }
+        }
+    }
+}
+
+/// Ces octets sont-ils un Commit (chiffré, ou external commit en clair) de l'époque `epoque`
+/// du groupe `id` ? Lu dans l'en-tête, sans clé.
+fn commit_de_groupe(mls: &[u8], id: &[u8], epoque: u64) -> bool {
+    match lire_mls(mls) {
+        Ok(MlsMessageBodyIn::PrivateMessage(p)) => {
+            let p = ProtocolMessage::from(p);
+            p.content_type() == ContentType::Commit
+                && p.epoch().as_u64() == epoque
+                && p.group_id().as_slice() == id
+        }
+        Ok(MlsMessageBodyIn::PublicMessage(p)) => {
+            p.content_type() == ContentType::Commit
+                && p.epoch().as_u64() == epoque
+                && p.group_id().as_slice() == id
+        }
+        _ => false,
     }
 }
 
@@ -3313,5 +4110,92 @@ mod tests {
             Error::MlsInvalide
         );
         let _ = sceller_avec_nonce;
+    }
+
+    /// External commit brut (OpenMLS directement) du siège 3 sur le GroupInfo exporté par
+    /// `m[0]`, avec ces données authentifiées et ces capacités.
+    fn externe_brut(
+        m: &mut [Salon],
+        aad: Vec<u8>,
+        capacites_feuille: Capabilities,
+    ) -> Vec<Vec<u8>> {
+        let gi = m[0]
+            .groupe
+            .as_ref()
+            .unwrap()
+            .export_group_info(m[0].fournisseur.crypto(), &m[0].identite.signataire, true)
+            .unwrap();
+        let MlsMessageBodyIn::GroupInfo(vgi) =
+            MlsMessageIn::tls_deserialize_exact(serialiser(&gi).unwrap())
+                .unwrap()
+                .extract()
+        else {
+            panic!()
+        };
+        let x = Salon::creer(nouvelle_identite(3, [3; 16]).unwrap(), &cles(), false).unwrap();
+        let (_g, paquet) = MlsGroup::external_commit_builder()
+            .with_config(config_jonction())
+            .with_aad(aad)
+            .build_group(&x.fournisseur, vgi, x.identite.credential())
+            .unwrap()
+            .leaf_node_parameters(
+                LeafNodeParameters::builder()
+                    .with_capabilities(capacites_feuille)
+                    .build(),
+            )
+            .load_psks(x.fournisseur.storage())
+            .unwrap()
+            .build(
+                x.fournisseur.rand(),
+                x.fournisseur.crypto(),
+                &x.identite.signataire,
+                |_| true,
+            )
+            .unwrap()
+            .finalize(&x.fournisseur)
+            .unwrap();
+        sceller_controle(&cles(), &serialiser(paquet.commit()).unwrap()).unwrap()
+    }
+
+    /// Groupe v3 (créé avant ce changement) : tout external commit est refusé (le chemin v3,
+    /// KeyPackage et Welcome, reste le seul) ; la description n'est pas proposée.
+    #[test]
+    fn groupe_v3_refuse_external_commit() {
+        GROUPE_V3.with(|v| v.set(true));
+        let (mut m, mut seq) = trois();
+        GROUPE_V3.with(|v| v.set(false));
+        assert!(!m[0].est_v4());
+        assert_eq!(m[0].description(&cles(), &[]).err(), Some(Error::NonMembre));
+        for x in m.iter_mut() {
+            x.annoncer(3, [3; 16]);
+        }
+        let t = externe_brut(&mut m, vec![EN_TETE_CONTROLE.drapeaux()], capacites(&[]));
+        refuse_partout(&mut m, &mut seq, &t, 3, Error::MlsInvalide);
+    }
+
+    /// Groupe v4 : external commit dont les données authentifiées ne sont pas les drapeaux de
+    /// l'en-tête de contrôle, ou dont la feuille n'annonce pas la capacité v4 : refusé.
+    #[test]
+    fn external_commit_mal_forme_refuse() {
+        let (mut m, mut seq) = trois();
+        assert!(m[0].est_v4());
+        for x in m.iter_mut() {
+            x.annoncer(3, [3; 16]);
+        }
+        let t = externe_brut(&mut m, vec![], capacites(&[]));
+        refuse_partout(&mut m, &mut seq, &t, 3, Error::MessageInvalide);
+        // Feuille sans EXTENSION_V4 : OpenMLS la refuse (RequiredCapabilities) ou la politique.
+        let sans_v4 = Capabilities::new(None, Some(&[SUITE]), Some(&[TYPE_NOM]), None, None);
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            externe_brut(&mut m, vec![EN_TETE_CONTROLE.drapeaux()], sans_v4)
+        }));
+        if let Ok(t) = r {
+            let e0 = m[0].epoque();
+            seq += 1;
+            for (i, x) in m.iter_mut().enumerate() {
+                assert!(x.recevoir_t(&cles(), &t, seq, 3).is_err(), "membre {i}");
+                assert_eq!(x.epoque(), e0);
+            }
+        }
     }
 }
