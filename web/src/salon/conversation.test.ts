@@ -565,6 +565,24 @@ describe("effacement après lecture, côté expéditeur (9 décembre)", () => {
     expect(c.debutExpediteur(b, t.v)).toBe(8000);
   });
 
+  it("rechargement : un message dont le compte n'était pas parti part de son heure d'envoi ; un départ gardé ne bouge pas", () => {
+    const t = { v: 0 };
+    const c = new Conversation(0, cle, () => t.v);
+    c.liste([0, 1], 0);
+    c.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: [0, 1] });
+    c.elements.length = 0;
+    // Journal relu : nos deux messages (heure d'envoi 1000 et 2000), un départ gardé pour le second.
+    c.message(12, 0, 3, { id: id(7), heureMs: 1000, regle: 2, message: { k: "texte", x: "a" } });
+    c.message(13, 0, 3, { id: id(8), heureMs: 2000, regle: 2, message: { k: "texte", x: "b" } });
+    c.message(14, 1, 3, { id: id(9), heureMs: 3000, regle: 2, message: { k: "texte", x: "c" } });
+    const [a, b, d] = bulles(c);
+    c.marquerVu(b!.cle, 50_000);
+    c.departsApresRechargement();
+    expect(c.debutExpediteur(a!, 10 ** 9)).toBe(1000);
+    expect(c.debutExpediteur(b!, 10 ** 9)).toBe(50_000);
+    expect(c.vuLe.has(d!.cle)).toBe(false); // message d'un autre : son propre compte, à l'affichage
+  });
+
   it("message d'un autre : inchangé (jamais par cette règle)", () => {
     const c = conv();
     c.message(5, 1, 3, env(1, { k: "texte", x: "a" }));

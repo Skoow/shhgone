@@ -1303,7 +1303,7 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
   // Nos messages dont le compte à rebours n'était pas parti : les « vu » reçus avant le départ ne
   // sont pas gardés (accusés volatils). Dans le doute, plus tôt, jamais plus tard : il part de
   // l'heure d'envoi (rien ne prolonge l'échéance d'avant le rechargement).
-  for (const el of conv.elements) if (el.k === "bulle" && el.moi && el.regle !== 0 && !conv.vuLe.has(el.cle)) conv.marquerVu(el.cle, el.heureMs);
+  conv.departsApresRechargement();
 }
 
 /** Instant de lecture de chaque message du fil (par rang), gardé avec le journal. */

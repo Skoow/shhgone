@@ -584,6 +584,15 @@ export class Conversation {
     if (d !== null) this.vuLe.set(b.cle, d);
     return d;
   }
+  /**
+   * Après un rechargement (journal relu) : nos messages dont le compte à rebours n'était pas parti
+   * partent de leur heure d'envoi, les « vu » reçus avant n'étant pas gardés (accusés volatils).
+   * Dans le doute, plus tôt, jamais plus tard.
+   */
+  departsApresRechargement(): void {
+    for (const el of this.elements) if (el.k === "bulle" && el.moi && el.regle !== 0 && !this.vuLe.has(el.cle)) this.vuLe.set(el.cle, el.heureMs);
+    this.#change();
+  }
   /** Lecteurs attendus de notre message qui l'ont vu, sur ceux encore attendus (« 1/3 lu »). */
   lecture(b: Bulle): { vus: number; attendus: number } {
     const attendus = b.attendus.filter((s) => !this.#partis.has(s));
