@@ -466,13 +466,15 @@ html.kbd-open .dock {
   }
 }
 
-/* Phrase d'information pure (note d'aide, précision), jamais une erreur, une alerte ni un titre :
-   petit italique, gris doux, partout la même (demande du propriétaire, 8 décembre). Le
+/* Phrase d'information pure (note d'aide, précision, sous-titre de carte, ligne sous le titre
+   d'une confirmation), jamais une erreur, une alerte (role=alert) ni le corps d'une page légale :
+   petit italique (--fs-note, environ 0,8rem), gris doux, partout la même (demande du propriétaire,
+   8 décembre ; point O, 9 décembre). Le
    `:not(#_)` la fait passer devant les styles propres aux composants (`.note` d'un composant
    Svelte), sans `!important`. Contraste : --text-2 reste au-dessus de 4,5 sur les deux thèmes. */
 .info-note:not(#_) {
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
+  font-size: var(--fs-note);
+  line-height: var(--lh-note);
   font-style: italic;
   font-weight: 400;
   color: var(--text-2);

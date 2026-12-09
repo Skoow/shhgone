@@ -245,7 +245,7 @@
     <div class="plans">
       <div class="lead">
         <h2 id="{uid}-pick">{t("offers.choose.label")}</h2>
-        <p class="same"><Lock size={14} strokeWidth={2.2} aria-hidden="true" />{t("offers.adds.same")}</p>
+        <p class="same info-note"><Lock size={14} strokeWidth={2.2} aria-hidden="true" />{t("offers.adds.same")}</p>
         <fieldset class="billing" data-billing>
           <legend class="sr-only">{t("offers.billing.label")}</legend>
           <label class={{ on: billing === "month" }}>
@@ -325,11 +325,11 @@
   <!-- Ce qui ne change pas d'une offre à l'autre (D42-104), puis la nouvelle durée d'un salon
        (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
   <div class="all">
-    <p data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
+    <p class="info-note" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
     <!-- Espace des fichiers envoyés dans les salons par offre (messages et vocaux sans limite) (décision du propriétaire du
          6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
-    <p data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
-    <p class="renew" data-salon-renouveler>{t("offers.cmp.renew")}</p>
+    <p class="info-note" data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
+    <p class="renew info-note" data-salon-renouveler>{t("offers.cmp.renew")}</p>
   </div>
 
 
@@ -338,7 +338,7 @@
     <div class="pay" data-summary={chosen ? "" : undefined}>
       <h2 id="{uid}-pay" class="pt">{t("offers.pay.title")}</h2>
       <!-- OFFRES-18 (campagne d'essais du 6 décembre) : vente fermée, dit en tête, case inactive. -->
-      {#if ferme}<p class="sn" data-closed>{t("offers.closed")}</p>{/if}
+      {#if ferme}<p class="sn info-note" data-closed>{t("offers.closed")}</p>{/if}
       <div class="rc" aria-live="polite">
         <p class="sl">{t("offers.summary.label")}</p>
         {#if chosen}
@@ -385,7 +385,7 @@
         <p class="err" data-pay-maintenance>{texteBandeau()}</p>
       {/if}
       <p id="{uid}-wait" class={["wait", { warn: chosen !== null && blocage !== null && !ferme }]} data-wait>{pourquoi ?? ""}</p>
-      <p class="dev">{t("offers.device")} <a href={href("/terms")}>{t("offers.terms")}</a></p>
+      <p class="dev info-note">{t("offers.device")} <a href={href("/terms")}>{t("offers.terms")}</a></p>
     </div>
   </aside>
 </div>

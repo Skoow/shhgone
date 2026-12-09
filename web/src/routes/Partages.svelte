@@ -326,7 +326,7 @@
       {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
       <!-- Une phrase par cas (9 décembre) : l'effacement est dit par le sous-titre. -->
       {#if __COMPTES__}
-        <p>{t("shares.session.compte")}</p>
+        <p class="info-note">{t("shares.session.compte")}</p>
         <a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>
       {/if}
     </EmptyState>
@@ -366,7 +366,7 @@
         {/snippet}
         <!-- Pas de second lien ici : « Nouveau partage » (ou « Nouveau salon ») est déjà en tête de
              page (demande du propriétaire, 1er décembre). -->
-        <p>{t(salon ? "shares.rooms.empty.body" : recu ? "shares.recus.empty.body" : "shares.files.empty.body")}</p>
+        <p class:info-note={!salon}>{t(salon ? "shares.rooms.empty.body" : recu ? "shares.recus.empty.body" : "shares.files.empty.body")}</p>
       </EmptyState>
     {:else}
       <div class="ph">
@@ -405,7 +405,7 @@
     </div>
     {#if !salon && sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
-        <p>{t("shares.session")}</p>
+        <p class="info-note">{t("shares.session")}</p>
         {#if __COMPTES__}<a class="act principal" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
       </div>
     {/if}

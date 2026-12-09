@@ -127,18 +127,18 @@
       <NoteDemo />
     </form>
   {:else if vue === "passkey"}
-    <p class="note">{t("account.recover.passkey.body")}</p>
+    <p class="note info-note">{t("account.recover.passkey.body")}</p>
     {#if !mobile}<IndiceQr />{/if}
     <div class="actions">
       <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
       <Button variant="ghost" onpress={() => void (vue = "fini")}>{t("account.later")}</Button>
     </div>
   {:else if vue === "second"}
-    <p class="note">{t("account.second.body")}</p>
+    <p class="note info-note">{t("account.second.body")}</p>
     <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
   {:else}
     {#if ajoutee}<p class="note" role="status">{mobile ? t("account.passkeys.added") : t("account.phone.added")}</p>{/if}
-    {#if ajoutee && sansPrf && !mobile}<p class="note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
+    {#if ajoutee && sansPrf && !mobile}<p class="note info-note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
     {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.banner")}</p>{/if}
     <div class="actions"><Button onpress={continuer}>{t("account.continue")}</Button></div>
   {/if}

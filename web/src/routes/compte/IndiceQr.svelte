@@ -20,7 +20,7 @@
   <ol class="etapes" data-indice-etapes>
     {#each etapes as e, i (i)}<li><span class="n" aria-hidden="true">{i + 1}</span><span>{e}</span></li>{/each}
   </ol>
-  {#if note}<p class="note-qr" data-indice-note>{note}</p>{/if}
+  {#if note}<p class="note-qr info-note" data-indice-note>{note}</p>{/if}
   {#if suite}<p class="suite" data-indice-suite>{suite}</p>{/if}
 </div>
 

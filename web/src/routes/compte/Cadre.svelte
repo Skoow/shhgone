@@ -84,7 +84,7 @@
 {:else}
   <section class={["cadre", forme]} aria-labelledby="compte-titre">
     {@render tete(true)}
-    {#if getDemo()}<p class="note" data-demo-note>{getDemo()!.compteNote}</p>{/if}
+    {#if getDemo()}<p class="note info-note" data-demo-note>{getDemo()!.compteNote}</p>{/if}
     {@render children()}
   </section>
 {/if}

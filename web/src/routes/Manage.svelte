@@ -251,7 +251,7 @@
           </InlineConfirm>
         </div>
         {#if deleteError}<p class="stale" role="alert">{deleteError}</p>{/if}
-        <p class="sub retour" data-manage-return>{t("manage.return")}</p>
+        <p class="sub retour info-note" data-manage-return>{t("manage.return")}</p>
       {/if}
     </article>
   </section>

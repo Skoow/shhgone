@@ -102,7 +102,7 @@
   {#if vue === "ferme" || vue === "fini" || vue === "controlee"}
     {#if vue === "fini"}<p class="ok" role="status">{t("account.recovery.done")}</p>{/if}
     {#if vue === "controlee"}<p class="ok" role="status" data-cle-verifiee>{t("account.recovery.check.ok")}</p>{/if}
-    {#if rappelCle() && vue === "ferme"}<p class="note">{t("account.recovery.lost")}</p>{/if}
+    {#if rappelCle() && vue === "ferme"}<p class="note info-note">{t("account.recovery.lost")}</p>{/if}
     <div class="actions">
       {#if vue !== "controlee"}<Button onpress={controler}>{t("account.recovery.check")}</Button>{/if}
       <Button variant="secondary" onpress={commencer}>{t("account.recovery.new")}</Button>

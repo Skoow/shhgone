@@ -192,7 +192,7 @@
             <span class="pl-val"><bdi>{actuel()}</bdi>
               <IconButton label={t("account.pseudo.edit")} title={t("account.pseudo.edit")} bind:el={elCrayon} onpress={ouvrirEdition} data-pseudo-crayon><Pencil size={18} strokeWidth={1.9} /></IconButton>
             </span>
-            {#if etat}<span class="depuis" data-membre-depuis>{t("account.card.since", { date: jourAvecAnnee(etat.creeLe) })}</span>{/if}
+            {#if etat}<span class="depuis info-note" data-membre-depuis>{t("account.card.since", { date: jourAvecAnnee(etat.creeLe) })}</span>{/if}
           </div>
         {/if}
       </AvatarPicker>

@@ -174,6 +174,9 @@
   --wd-body: 100%;
   --fs-small: 0.875rem;
   --lh-small: 1.45;
+  /* Phrase secondaire ou d'explication (.info-note, point O du 9 décembre) : environ 0,8rem. */
+  --fs-note: 0.8125rem;
+  --lh-note: 1.45;
   --fs-micro: 0.75rem;
   --lh-micro: 1.4;
   --fs-mono: 1.0625rem;

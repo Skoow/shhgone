@@ -5,7 +5,7 @@
   import { getDemo } from "../../app/demo-hooks";
 </script>
 
-{#if getDemo()}<p class="note-demo" data-demo-note>{getDemo()!.compteNote}</p>{/if}
+{#if getDemo()}<p class="note-demo info-note" data-demo-note>{getDemo()!.compteNote}</p>{/if}
 
 <style>
   .note-demo {

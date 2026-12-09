@@ -182,7 +182,7 @@
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
   {#if vue === "cle"}
-    <p class="note" data-repli>{t("account.fallback.body")}</p>
+    <p class="note info-note" data-repli>{t("account.fallback.body")}</p>
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>

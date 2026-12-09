@@ -284,12 +284,12 @@
       {#if account.cleLocale}<p data-cle-locale>{ou === "telephone" ? t("account.phone.noprf.created") : t("account.localKey")}</p>{/if}
       {#if tel === "propose"}
         <div class="tel" data-ajout-telephone>
-          <p class="note">{t("account.phone.offer")}</p>
+          <p class="note info-note">{t("account.phone.offer")}</p>
           <IndiceQr />
           <div class="actions"><Button onpress={ajouterTelephone}>{t("account.phone.add")}</Button></div>
         </div>
       {:else if tel === "second"}
-        <p class="note">{t("account.second.body")}</p>
+        <p class="note info-note">{t("account.second.body")}</p>
         <div class="actions"><Button onpress={secondTelephone}>{t("account.second.go")}</Button></div>
       {:else if tel === "ajoute" || tel === "sans_prf"}
         <p class="ok" role="status" data-telephone-ajoute>{t("account.phone.added")}</p>
@@ -331,7 +331,7 @@
       <li><a class="autre" href={href(versConnexion)} onclick={(e) => followLink(e, versConnexion)} data-have><User size={18} strokeWidth={2} aria-hidden="true" />{t("account.signup.have")}</a></li>
     </ul>
   {:else if etape === "second"}
-    <p class="note">{t("account.second.body")}</p>
+    <p class="note info-note">{t("account.second.body")}</p>
     <div class="actions">
       <Button onpress={second}>{t("account.second.go")}</Button>
       <Button variant="ghost" onpress={() => void (etape = "cle")}>{t("account.second.skip")}</Button>

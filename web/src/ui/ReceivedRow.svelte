@@ -153,7 +153,7 @@
     {/if}
   </div>
   {#if viewOnly && !canView}
-    <p class="note">{t("content.notViewable")}</p>
+    <p class="note info-note">{t("content.notViewable")}</p>
   {/if}
   {#if row.state === "failed" && row.reason && kind === "file"}
     <p class="err" role="alert">{failText(row.reason)}</p>

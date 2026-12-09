@@ -162,16 +162,27 @@
     display: grid;
     gap: var(--sp-3);
   }
-  /* Paragraphes : ceux de `lignes` et ceux posés directement par l'écran, même style. */
+  /* Paragraphes : ceux de `lignes` et ceux posés directement par l'écran, même style, celui des
+     phrases secondaires (.info-note, point O du 9 décembre) : petit italique gris doux ; une
+     alerte (role=alert) garde le sien. */
   .ligne,
-  .corps > :global(p),
-  .corps > :global(.lignes > p) {
+  .corps > :global(p:not([role="alert"])),
+  .corps > :global(.lignes > p:not([role="alert"])) {
     margin: 0;
     color: var(--text-2);
-    font-size: var(--fs-body);
-    line-height: 1.55;
+    font-size: var(--fs-note);
+    line-height: var(--lh-note);
+    font-style: italic;
+    font-weight: 400;
     text-align: center;
     text-wrap: pretty;
+  }
+  @media (forced-colors: active) {
+    .ligne,
+    .corps > :global(p:not([role="alert"])),
+    .corps > :global(.lignes > p:not([role="alert"])) {
+      color: CanvasText;
+    }
   }
   .corps > :global(.actions) {
     display: flex;

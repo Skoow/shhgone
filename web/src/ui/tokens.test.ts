@@ -180,7 +180,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--fs-h2", "--lh-h2", "--fw-h2", "--wd-h2",
       "--fs-h3", "--lh-h3", "--fw-h3", "--wd-h3",
       "--fs-body", "--lh-body", "--fw-body", "--wd-body",
-      "--fs-small", "--lh-small",
+      "--fs-small", "--lh-small", "--fs-note", "--lh-note",
       "--fs-micro", "--lh-micro",
       "--fs-mono",
       "--fs-figure", "--lh-figure", "--fw-figure", "--wd-figure", "--ls-figure",
@@ -214,6 +214,8 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
     expect(T.get("--fs-body")).toBe("1rem");
     expect(T.get("--fs-small")).toBe("0.875rem");
     expect(T.get("--fs-micro")).toBe("0.75rem");
+    expect(T.get("--fs-note")).toBe("0.8125rem"); // .info-note, point O
+    expect(T.get("--lh-note")).toBe("1.45");
     expect(T.get("--fs-mono")).toBe("1.0625rem");
     expect(T.get("--fs-figure")).toBe("clamp(3.5rem, 2rem + 6vw, 5.5rem)");
     expect(T.get("--wd-display")).toBe("116%");

@@ -77,7 +77,7 @@
     {/each}
   </ul>
   <!-- Ce qui ne change pas d'une offre à l'autre (D42-104) : dit une fois, sous les cartes. -->
-  <p class="all" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
+  <p class="all info-note" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
   <!-- Espace des fichiers envoyés dans les salons par offre (messages et vocaux sans limite) (décision du propriétaire du
        6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
   <p class="all pc" data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>

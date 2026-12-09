@@ -229,11 +229,11 @@
       </div>
     </form>
   {:else}
-    <p class="note">{t("account.second.body")}</p>
+    <p class="note info-note">{t("account.second.body")}</p>
     <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
   {/if}
   {#if ok}<p class="ok" role="status">{ok}</p>{/if}
-  {#if ok && sansPrf}<p class="note" data-sans-prf>{cible === "hybride" ? t("account.phone.noprf") : t("account.passkeys.noprf")}</p>{/if}
+  {#if ok && sansPrf}<p class="note info-note" data-sans-prf>{cible === "hybride" ? t("account.phone.noprf") : t("account.passkeys.noprf")}</p>{/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}
   <Appareils />
 </Section>

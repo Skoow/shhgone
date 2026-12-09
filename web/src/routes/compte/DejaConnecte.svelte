@@ -20,7 +20,7 @@
 </script>
 
 <div data-deja-connecte>
-  <p class="note">{t(but === "inscription" ? "account.already.signup" : "account.already.recovery", { pseudo: account.profil?.pseudo ?? "" })}</p>
+  <p class="note info-note">{t(but === "inscription" ? "account.already.signup" : "account.already.recovery", { pseudo: account.profil?.pseudo ?? "" })}</p>
   <div class="actions">
     <Button aria-haspopup="dialog" onpress={() => void (confirmer = true)}>{t("account.logout")}</Button>
     <a class="lien-t" href={href("/account")} onclick={(e) => followLink(e, "/account")}>{t("account.already.back")}</a>

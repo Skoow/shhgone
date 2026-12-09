@@ -76,7 +76,7 @@
             <input type="radio" name="{uid}-cat" value={String(c)} checked={choix === c} onchange={() => (choix = c)} />
             <span class="txt">
               <span class="nom" data-nom>{nom(c)}</span>
-              {#if aide(c)}<span class="aide">{aide(c)}</span>{/if}
+              {#if aide(c)}<span class="aide info-note">{aide(c)}</span>{/if}
             </span>
             <span class="coche" aria-hidden="true">{#if choix === c}<Check size={18} strokeWidth={2.2} />{/if}</span>
           </label>

@@ -539,7 +539,7 @@
   {#if !closer.closed}
     <footer class="eol" data-eol data-last={lastOpen ? "" : undefined}>
       {#if lastOpen}
-        <p class="hint">{t("content.lastOpen")}</p>
+        <p class="hint info-note">{t("content.lastOpen")}</p>
         <InlineConfirm
           label={t("content.destroy")}
           message={t("content.destroy.confirm")}

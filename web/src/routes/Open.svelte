@@ -333,7 +333,7 @@
             <p>{errorText}</p>
           </div>
         {/if}
-        <p id="open-tries" class="small">{t(r.createur ? "open.tries.createur" : "open.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS })}</p>
+        <p id="open-tries" class="small info-note">{t(r.createur ? "open.tries.createur" : "open.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS })}</p>
         {/if}
         <!-- Audit du 25 novembre : le mot de passe puis le bouton d'abord ; le coût d'ouverture est
              une information neutre sous le bouton (plus d'encadré jaune) ; les options, repliées. -->
