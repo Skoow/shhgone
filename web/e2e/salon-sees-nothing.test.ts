@@ -113,7 +113,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
   let clesEnvoyees: Needle[]; // envoyées par conception (K_accès_s, K_preuve_s, jetons, S_gestion) : jamais sur disque ni dans les sorties
   let traces: Needle[]; // témoins : présents sur disque tant que le salon vit
   let reperesRequete: Needle[];
-  type Instantane = { master: string[]; salonCols: string[]; pieceCols: string[]; salons: number; pieces: number; reprises: number };
+  type Instantane = { master: string[]; salonCols: string[]; pieceCols: string[]; salons: number; pieces: number; reprises: number; repriseCols: Record<string, string[]> };
   const instantanes: Record<string, Instantane> = {};
   let conversations: Buffer[] = [];
   const tailles = { avant: 0, apres: 0, nonVolatiles: 0, nonVolatilesApres: 0 };
@@ -150,6 +150,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
         salons: compte("salons"),
         pieces: compte("salon_pieces"),
         reprises: compte("salons_reprise"),
+        repriseCols: Object.fromEntries(["salons_reprise", "salons_reprise_blocs", "salons_reprise_entree"].map((t) => [t, colonnes(t)])),
       };
     } finally {
       db.close();
@@ -481,6 +482,12 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     expect(s.pieces).toBe(3);
     // Salons persistants (v3 §5.2, persistance continue) : la ligne du salon ouvert est là en marche (clé enveloppée, état chiffré).
     expect(s.reprises).toBe(1);
+    // Reprise : seulement l'identifiant interne (déjà dans salons) et des blocs scellés.
+    expect(s.repriseCols).toEqual({
+      salons_reprise: ["salon_id", "cle", "etat"],
+      salons_reprise_blocs: ["salon_id", "genre", "n", "donnees"],
+      salons_reprise_entree: ["salon_id", "donnees"],
+    });
   });
 
   it("mémoire du processus serveur : aucun repère de contenu ni de clé", async () => {

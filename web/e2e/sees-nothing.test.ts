@@ -398,7 +398,7 @@ describe("le serveur ne voit rien : repères de requête, base minimale (spec §
   type Row = Record<string, unknown>;
   const snapshots: Record<
     string,
-    { cols: string[]; rows: Row[]; master: string[]; salonCols: string[]; pieceCols: string[]; salonRows: number; envoiCols: string[]; envois: number; ouvCols: string[]; ouvertures: Row[] }
+    { cols: string[]; rows: Row[]; master: string[]; salonCols: string[]; pieceCols: string[]; salonRows: number; envoiCols: string[]; envois: number; ouvCols: string[]; ouvertures: Row[]; repriseCols: Record<string, string[]> }
   > = {};
   let openedGrant = "";
   async function dbSnapshot(label: string) {
@@ -416,7 +416,9 @@ describe("le serveur ne voit rien : repères de requête, base minimale (spec §
         master,
         salonCols: colsOf("salons"),
         pieceCols: colsOf("salon_pieces"),
-        salonRows: count("salons") + count("salon_pieces"),
+        salonRows:
+          count("salons") + count("salon_pieces") + count("salons_reprise") + count("salons_reprise_blocs") + count("salons_reprise_entree"),
+        repriseCols: Object.fromEntries(["salons_reprise", "salons_reprise_blocs", "salons_reprise_entree"].map((t) => [t, colsOf(t)])),
         envoiCols: colsOf("shares_envoi"),
         envois: count("shares_envoi"),
         ouvCols: colsOf("shares_ouvertures"),
@@ -486,6 +488,10 @@ describe("le serveur ne voit rien : repères de requête, base minimale (spec §
         "table:salons",
         "table:salons_reprise",
         "table:salons_reprise_blocs",
+        // Entrée libre (D42-113) : identifiant interne du salon (déjà dans salons) et un bloc
+        // scellé (AES-256-GCM) sous la clé de la conversation (description, R_d, clés de retour,
+        // colis) ; effacée avec la ligne de reprise : ni contenu, ni nom, ni clé, ni adresse.
+        "table:salons_reprise_entree",
         "table:shares",
         // D42-31 : reprise après un redémarrage (envoi en cours, ouvertures), effacées avec le partage.
         "table:shares_envoi",
@@ -501,6 +507,12 @@ describe("le serveur ne voit rien : repères de requête, base minimale (spec §
         "compte",
       ]);
       expect(s.pieceCols, label).toEqual(["id", "salon_id", "bucket", "state", "segments_mask"]);
+      // Reprise des salons : seulement l'identifiant interne et des blocs scellés (store.repriseSchema).
+      expect(s.repriseCols, label).toEqual({
+        salons_reprise: ["salon_id", "cle", "etat"],
+        salons_reprise_blocs: ["salon_id", "genre", "n", "donnees"],
+        salons_reprise_entree: ["salon_id", "donnees"],
+      });
       expect(s.salonRows, label).toBe(0);
       for (const row of s.rows) {
         expect(row.ttl_hours, label).toBeNull();
