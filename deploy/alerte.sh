@@ -57,8 +57,8 @@
 #     horloge        horloge non synchronisée (NTP) : échéances et codes à usage unique faussés
 #     unites         une unité systemd en échec (sauvegarde, minuteur…)
 #     charge         charge moyenne sur 15 min au-dessus de deux fois le nombre de cœurs
-#   rappel (« Rappel ») :
-#     restauration   tous les 30 jours : essayer une restauration (README §12)
+#   (plus de rappel mensuel « essaie une restauration » : retiré le 8 décembre 2026, décision du
+#   propriétaire ; l'essai reste décrit au README §12.5 et par « urgence.sh restauration ».)
 #   bilan            chaque lundi, même sans problème : un seul e-mail résumé, en sections
 #                    (intégrité, mises à jour à faire dont résultats de securite.yml et Dependabot,
 #                    santé avec dates et états réels, connexions SSH de la semaine), un verdict
@@ -294,7 +294,6 @@ cas_de() {
 	certificat | certificat-inconnu) echo certificat ;;
 	domaine | domaine-illisible | dns | hebergement) echo domaine ;;
 	sauvegarde) echo sauvegarde ;;
-	restauration) echo restauration ;;
 	ssh | ssh-non-envoye) echo ssh-inconnue ;;
 	pieges-non-poses) echo pieges ;;
 	phrase-absente) echo phrase ;;
@@ -312,7 +311,6 @@ envoyer() {
 	*-bientot | maj-* | redemarrage | horloge | unites | charge | domaine-illisible) ;;
 	salon-signale) niveau="Signalement" ;;
 	bilan) niveau="Bilan" ;;
-	restauration) niveau="Rappel" ;;
 	*) niveau="URGENT" ;;
 	esac
 	# Site coupé volontairement : les contrôles du certificat le verraient, ils se taisent.
@@ -898,9 +896,8 @@ if [ -n "${SHH_SAUVEGARDE_URL:-}" ]; then
 		envoyer sauvegarde $((6 * HEURE)) "Aucune sauvegarde réussie depuis plus de 26 h." "Shhgone URGENT : sauvegarde en échec" \
 			"Regarde le bilan de la sauvegarde dans le tableau de bord (deploy/etat.sh), puis le README, « Sauvegarde »."
 	fi
-	if ! etat_existe restauration; then etat_ecrire restauration "$now" || true; fi
-	envoyer restauration $((30 * JOUR)) "Rappel mensuel : essaie de restaurer la dernière sauvegarde sur une autre machine." "Shhgone Rappel : essayer une restauration" \
-		"Une sauvegarde jamais restaurée n'est pas une sauvegarde (README §12)."
+	# (Rappel mensuel de restauration retiré le 8 décembre 2026, décision du propriétaire.)
+	etat_effacer restauration
 fi
 
 # --- Mises à jour, horloge, unités --------------------------------------------------------------

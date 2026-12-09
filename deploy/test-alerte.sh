@@ -147,7 +147,7 @@ attendu() { # <essai> <lignes « niveau sujet » attendues, triées, séparées 
 # 1. Tout va bien : seul le bilan sort, « Rien à signaler » ; le passage suivant ne dit rien.
 sain
 lance sain
-# B3 : premier passage, pas de rappel de restauration (il part 30 jours plus tard, essai « neuve »).
+# Aucun rappel de restauration (retiré le 8 décembre 2026, essai « neuve »).
 attendu sain "Bilan bilan"
 grep -q "^✅ Nom de domaine : échéance le $(jour 300) (299 jours)" "$work/sain.out" || ko "sain : échéance RDAP non lue"
 grep -q "^✅ Certificat HTTPS (Let's Encrypt) : fin le $(jour 60) 12:00 UTC, renouvellement automatique OK" "$work/sain.out" || ko "sain : certificat"
@@ -340,7 +340,7 @@ lance domaine2
 attendu domaine2 "Bilan bilan,À prévoir domaine-bientot"
 sed -i '/^SHH_DOMAINE_ECHEANCE=/d' "$work/env"
 
-# 5. Sans SHH_SAUVEGARDE_URL : ni sauvegarde ni rappel de restauration surveillés.
+# 5. Sans SHH_SAUVEGARDE_URL : sauvegarde non surveillée.
 sain
 sed -i '/^SHH_SAUVEGARDE_URL=/d' "$work/env"
 rm -f "$work/sauvegarde-ok"
@@ -829,7 +829,6 @@ hebergement-bientot domaine
 domaine-bientot domaine
 domaine-illisible domaine
 sauvegarde sauvegarde
-restauration restauration
 ssh ssh-inconnue
 couper-volontaire remettre
 traces traces
@@ -875,7 +874,6 @@ cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à ce
 	"Shhgone URGENT : certificat HTTPS") echo certificat ;;
 	"Shhgone URGENT : nom de domaine" | "Shhgone URGENT : location du serveur") echo domaine ;;
 	"Shhgone URGENT : sauvegarde en échec") echo sauvegarde ;;
-	"Shhgone Rappel : essayer une restauration") echo restauration ;;
 	"Shhgone URGENT : connexion SSH non signalée") echo ssh-inconnue ;;
 	esac
 }
@@ -1321,13 +1319,28 @@ lance double
 wait "$verrou" || true
 [ "$(nb_alertes "$work/double.out")" = 0 ] || ko "double : second passage en même temps : $(grep ALERTE "$work/double.out" | head -3)"
 
-# B3 (exercice). Premier passage sur une machine neuve : pas de rappel de restauration tout de suite.
+# Rappel mensuel « essaie une restauration » retiré (décision du propriétaire, 8 décembre 2026) :
+# ni au premier passage, ni 31 jours après ; un ancien état « restauration » est effacé.
 sain
 export SHH_ALERTE_MAINTENANT=$((NOW + 86400))
+mkdir -p "$work/etat-neuve"
+echo $((NOW - 40 * 86400)) >"$work/etat-neuve/restauration"
 lance neuve
-grep -q 'restauration' "$work/neuve.out" && ko "neuve : rappel de restauration au premier passage"
+grep -q 'restauration' "$work/neuve.out" && ko "neuve : rappel de restauration"
 SHH_ALERTE_MAINTENANT=$((NOW + 31 * 86400)) relance neuve
-grep -q '^ALERTE Rappel restauration' "$work/neuve.out2" || ko "neuve : rappel de restauration absent 30 jours après"
+grep -q 'restauration' "$work/neuve.out2" && ko "neuve : rappel de restauration 30 jours après"
+[ ! -e "$work/etat-neuve/restauration" ] || ko "neuve : ancien état « restauration » gardé"
+# Répétition d'un URGENT non traité : une fois par jour, plus toutes les heures (décision du
+# propriétaire, 8 décembre 2026) : un volume fermé n'est pas rappelé 2 h après, il l'est 24 h après.
+sain
+export SHH_ALERTE_MAINTENANT=$NOW SHH_ALERTE_MONTE='echo non'
+lance repete
+grep -q '^ALERTE URGENT volume' "$work/repete.out" || ko "repete : URGENT volume absent"
+SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance repete
+grep -q '^ALERTE URGENT volume' "$work/repete.out2" && ko "repete : URGENT rappelé 2 h après (une fois par jour attendu)"
+SHH_ALERTE_MAINTENANT=$((NOW + 86400)) relance repete
+grep -q '^ALERTE URGENT volume' "$work/repete.out2" || ko "repete : URGENT non rappelé un jour après"
+unset SHH_ALERTE_MONTE
 
 [ "$echec" = 0 ] && printf 'test-alerte : ok\n'
 exit "$echec"

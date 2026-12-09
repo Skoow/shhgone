@@ -138,7 +138,7 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 | ssh (connexion) | Connexion SSH : … | (pas de problème) | ligne « Pas toi ? » → `ssh-inconnue` |
 | ssh-non-envoye | URGENT : connexion SSH non signalée | N connexion(s) SSH n'ont pas été signalées à temps (e-mail raté ; `ssh-connexion.sh` les a notées dans `non-envoye`, sans adresse, et `alerte.sh` les envoie à son passage suivant) | `ssh-inconnue` |
 | pieges-non-poses, phrase-absente, couper-volontaire, traces | (bilan seulement) | défense absente, site coupé volontairement, traces encore sur le serveur | `pieges`, `phrase`, `remettre`, `traces` |
-| restauration | Rappel : essayer une restauration | Rappel mensuel | `restauration` (renvoie à `restaurer.sh`, README §12.5) |
+| restauration | (plus d'e-mail : rappel mensuel retiré le 8 décembre, décision du propriétaire, version 1.0.5) | — | `restauration`, à la main (renvoie à `restaurer.sh`, README §12.5) |
 | retabli | Site de nouveau en ligne | — (un seul après un redémarrage, A17) | aucune |
 | (échec d'envoi) | pas d'e-mail possible : fichier d'état `envoi-echec`, affiché par le bilan (❌), `etat.sh` (en rouge dans un terminal) et le bilan de fin de `deploy.sh` (A15) | Un e-mail n'a pas pu partir | `alerte.sh --essai` |
 
