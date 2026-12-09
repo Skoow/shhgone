@@ -21,6 +21,10 @@ use shhdrop_salon::{
     jeton_gestion, lire_en_tete, nettoyer_nom_salon, nettoyer_texte, ouvrir, sceller,
     verifier_pseudo,
 };
+use shhdrop_salon::{
+    TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION, cle_retour, decoder_carnet,
+    encoder_carnet, enonce_retour, extensions_v4, ouvrir_colis, ouvrir_description,
+};
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/salon-v3.json");
 
@@ -147,8 +151,8 @@ fn cles_case(c: &Value) -> Value {
     let maitre = cle_maitre(&k_lien(c), &k_mdp(c));
     let m = cles_depuis_maitre(&maitre);
     assert_eq!(
-        (m.k_preuve(), m.k_trame(), m.tag()),
-        (s.k_preuve(), s.k_trame(), s.tag()),
+        (m.k_preuve(), m.k_trame(), m.tag(), m.k_desc()),
+        (s.k_preuve(), s.k_trame(), s.tag(), s.k_desc()),
         "{} : cles_depuis_maitre",
         c["label"]
     );
@@ -156,7 +160,7 @@ fn cles_case(c: &Value) -> Value {
         "k_maitre": hex(&*maitre),
         "k_acces": hex(&a.k), "v_acces": hex(&a.v),
         "k_preuve": hex(s.k_preuve()), "v_preuve": hex(&s.v_preuve()),
-        "k_trame": hex(s.k_trame()), "tag": hex(s.tag()),
+        "k_trame": hex(s.k_trame()), "tag": hex(s.tag()), "k_desc": hex(s.k_desc()),
     })
 }
 
@@ -1690,6 +1694,7 @@ fn nom_case(c: &Value) -> Value {
         Ok(n) => json!({
             "out_hex": hex(n.as_bytes()),
             "extensions_hex": hex(&extensions_nom(&n).unwrap()),
+            "extensions_v4_hex": hex(&extensions_v4(Some(&n)).unwrap()),
         }),
         Err(e) => err(e),
     }
@@ -1785,6 +1790,444 @@ fn role() -> Value {
         .collect()
 }
 
+// ------------------------------------------------------- description, retour, colis (v4)
+
+/// Cas de scellement ou d'ouverture : étiquette, altération, champ remplacé.
+type Cas<'a> = (&'a str, Value, Option<(&'a str, Value)>);
+
+/// Description scellée à nonce donné, écrite ici d'après la conception (salon à entrée libre
+/// §6.1) avec XChaCha20-Poly1305 de RustCrypto, indépendamment du moteur (dont la forme à nonce
+/// donné est interne) : `"SHD4"` ‖ nonce ‖ AEAD(`K_desc`, nonce, `O`, « shhdrop/v4/salon/description »
+/// ‖ tag du salon ‖ `R_d` (8, gros-boutiste)), `O` = longueur du GroupInfo (4) ‖ GroupInfo ‖
+/// longueur du carnet (2) ‖ carnet ‖ zéros, 65 492 octets. `o_xor` altère `O` avant scellement
+/// (cas de refus : remplissage non nul, longueur impossible).
+fn sceller_desc_ref(c: &Value) -> Result<Vec<u8>, Error> {
+    let s = cles_salon(&k_lien(c), &k_mdp(c));
+    let gi = bytes(&c["group_info"]);
+    let carnet = unhex(c["carnet_hex"].as_str().unwrap());
+    if 4 + gi.len() + 2 + carnet.len() > TAILLE_O_DESCRIPTION {
+        return Err(Error::TropGrand);
+    }
+    let nonce: [u8; 24] = unhex(c["nonce"].as_str().unwrap()).try_into().unwrap();
+    let mut o = vec![0u8; TAILLE_O_DESCRIPTION];
+    o[..4].copy_from_slice(&(gi.len() as u32).to_be_bytes());
+    o[4..4 + gi.len()].copy_from_slice(&gi);
+    o[4 + gi.len()..6 + gi.len()].copy_from_slice(&(carnet.len() as u16).to_be_bytes());
+    o[6 + gi.len()..6 + gi.len() + carnet.len()].copy_from_slice(&carnet);
+    if let Some(x) = c.get("o_xor") {
+        o[x["at"].as_u64().unwrap() as usize] ^= x["mask"].as_u64().unwrap() as u8;
+    }
+    let mut ad = b"shhdrop/v4/salon/description".to_vec();
+    ad.extend_from_slice(s.tag());
+    ad.extend_from_slice(&c["r_d"].as_u64().unwrap().to_be_bytes());
+    let tag = XChaCha20Poly1305::new(s.k_desc().into())
+        .encrypt_in_place_detached(XNonce::from_slice(&nonce), &ad, &mut o)
+        .unwrap();
+    let mut d = b"SHD4".to_vec();
+    d.extend_from_slice(&nonce);
+    d.extend_from_slice(&o);
+    d.extend_from_slice(&tag);
+    assert_eq!(d.len(), TAILLE_DESCRIPTION);
+    Ok(d)
+}
+
+/// Ouverture par le moteur (`ouvrir_description`) avec les clés et le `R_d` du cas.
+fn ouvrir_desc_out(c: &Value, blob: &[u8]) -> Value {
+    let s = cles_salon(&k_lien(c), &k_mdp(c));
+    match ouvrir_description(s.k_desc(), s.tag(), c["r_d"].as_u64().unwrap(), blob) {
+        Ok(d) => json!({
+            "group_info_len": d.group_info.len(),
+            "group_info_sha256": hex(&sha256(&d.group_info)),
+            "carnet_hex": hex(&d.carnet),
+        }),
+        Err(e) => err(e),
+    }
+}
+
+fn desc_scelle_case(c: &Value) -> Value {
+    match sceller_desc_ref(c) {
+        Ok(d) => json!({
+            "description_sha256": hex(&sha256(&d)),
+            "ouverture": ouvrir_desc_out(c, &d),
+        }),
+        Err(e) => err(e),
+    }
+}
+
+/// Cas d'ouverture : la description du cas `from` (de `description.scelle`), altérée
+/// (`mutation`, comme pour les trames), ouverte avec le `R_d` et les clés de ce cas.
+fn desc_ouverture_case(c: &Value, base: &[u8]) -> Value {
+    json!({ "ouverture": ouvrir_desc_out(c, &mutate(base, &c["mutation"])) })
+}
+
+fn profil_de(v: &Value) -> ProfilSigne {
+    ProfilSigne {
+        siege: v["siege"].as_u64().unwrap() as u8,
+        pseudo: v["pseudo"].as_str().unwrap().into(),
+        couleur: v["couleur"].as_u64().unwrap() as u8,
+        sig: unhex(v["sig"].as_str().unwrap()).try_into().unwrap(),
+    }
+}
+
+fn profil_vers(p: &ProfilSigne) -> Value {
+    json!({ "siege": p.siege, "pseudo": p.pseudo, "couleur": p.couleur, "sig": hex(&p.sig) })
+}
+
+/// Carnet : lecture d'octets donnés (`in_hex`) ou encodage des profils donnés (`profils`).
+fn carnet_case(c: &Value) -> Value {
+    if let Some(b) = c["in_hex"].as_str() {
+        return match decoder_carnet(&unhex(b)) {
+            Ok(p) => json!({ "profils": p.iter().map(profil_vers).collect::<Vec<_>>() }),
+            Err(e) => err(e),
+        };
+    }
+    {
+        let p = &c["profils"];
+        let p: Vec<ProfilSigne> = p.as_array().unwrap().iter().map(profil_de).collect();
+        match encoder_carnet(&p) {
+            Ok(b) => json!({ "carnet_hex": hex(&b) }),
+            Err(e) => err(e),
+        }
+    }
+}
+
+fn profil_json(siege: u8, pseudo: &str, couleur: u8) -> Value {
+    json!({ "siege": siege, "pseudo": pseudo, "couleur": couleur,
+            "sig": h(&format!("description/sig-{siege}"), 64) })
+}
+
+fn description() -> Value {
+    let (l, m) = (h("description/lien", 32), h("description/mdp", 32));
+    let carnet = |p: Vec<Value>| {
+        let p: Vec<ProfilSigne> = p.iter().map(profil_de).collect();
+        hex(&encoder_carnet(&p).unwrap())
+    };
+    let deux = carnet(vec![
+        profil_json(0, "Alice", 3),
+        profil_json(4, "Béa 😀", 11),
+    ]);
+    let un = carnet(vec![profil_json(19, "Zoé", 0)]);
+    let xs = |seed: u32, len: usize| json!({ "xorshift32": { "seed": seed, "len": len } });
+    // Plein : 4 + GroupInfo + 2 + carnet = 65 492 exactement.
+    let plein = TAILLE_O_DESCRIPTION - 6 - unhex(&un).len();
+    let cas: Vec<(&str, u64, Value, &str, Option<Value>)> = vec![
+        ("simple", 5, xs(1, 300), &deux, None),
+        ("carnet_vide_r_d_zero", 0, xs(2, 120), "00", None),
+        ("vingt_membres_renouveles", 9_000, xs(3, 53_700), &un, None),
+        ("r_d_max_sur", MAX_SAFE, xs(4, 64), &deux, None),
+        ("plein_exact", 7, xs(5, plein), &un, None),
+        ("un_octet_de_trop", 7, xs(6, plein + 1), &un, None),
+        // Refus à l'ouverture, AEAD valable : remplissage non nul, longueurs impossibles.
+        (
+            "remplissage_non_nul",
+            5,
+            xs(7, 300),
+            &deux,
+            Some(json!({ "at": TAILLE_O_DESCRIPTION - 1, "mask": 1 })),
+        ),
+        (
+            "longueur_group_info_impossible",
+            5,
+            xs(8, 300),
+            &deux,
+            Some(json!({ "at": 0, "mask": 0x80 })),
+        ),
+        (
+            "longueur_carnet_trop_grande",
+            5,
+            xs(9, 300),
+            &deux,
+            Some(json!({ "at": 4 + 300, "mask": 0xFF })),
+        ),
+    ];
+    let scelle: Vec<Value> = cas
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, r_d, gi, carnet, o_xor))| {
+            let mut c = json!({ "label": label, "k_lien": l, "k_mdp": m, "r_d": r_d,
+                "nonce": h(&format!("description/nonce-{i}"), 24),
+                "group_info": gi, "carnet_hex": carnet });
+            if let Some(x) = o_xor {
+                c["o_xor"] = x;
+            }
+            let x = desc_scelle_case(&c);
+            merge(&mut c, x);
+            c
+        })
+        .collect();
+    let base = scelle
+        .iter()
+        .find(|c| c["label"] == "simple")
+        .unwrap()
+        .clone();
+    let blob = sceller_desc_ref(&base).unwrap();
+    let mu = |op: Value| op;
+    let ouvertures: Vec<Cas> = vec![
+        ("intacte", mu(json!({ "op": "append", "hex": "" })), None),
+        (
+            "autre_r_d",
+            mu(json!({ "op": "append", "hex": "" })),
+            Some(("r_d", json!(6))),
+        ),
+        (
+            "autre_mdp",
+            mu(json!({ "op": "append", "hex": "" })),
+            Some(("k_mdp", json!(h("description/mdp-2", 32)))),
+        ),
+        (
+            "magie_fausse",
+            mu(json!({ "op": "xor", "at": 3, "mask": 1 })),
+            None,
+        ),
+        (
+            "nonce_altere",
+            mu(json!({ "op": "xor", "at": 10, "mask": 1 })),
+            None,
+        ),
+        (
+            "chiffre_altere",
+            mu(json!({ "op": "xor", "at": 1000, "mask": 0x40 })),
+            None,
+        ),
+        (
+            "etiquette_alteree",
+            mu(json!({ "op": "xor", "at": TAILLE_DESCRIPTION - 1, "mask": 1 })),
+            None,
+        ),
+        (
+            "tronquee",
+            mu(json!({ "op": "truncate", "len": TAILLE_DESCRIPTION - 1 })),
+            None,
+        ),
+        ("allongee", mu(json!({ "op": "append", "hex": "00" })), None),
+    ];
+    let ouverture: Vec<Value> = ouvertures
+        .into_iter()
+        .map(|(label, mutation, autre)| {
+            let mut c = json!({ "label": label, "from": "simple", "k_lien": base["k_lien"],
+                "k_mdp": base["k_mdp"], "r_d": base["r_d"], "mutation": mutation });
+            if let Some((k, v)) = autre {
+                c[k] = v;
+            }
+            let x = desc_ouverture_case(&c, &blob);
+            merge(&mut c, x);
+            c
+        })
+        .collect();
+    let carnets: Vec<(&str, Value)> = vec![
+        (
+            "deux_profils",
+            json!({ "profils": [profil_json(0, "Alice", 3), profil_json(4, "Béa 😀", 11)] }),
+        ),
+        ("vide", json!({ "profils": [] })),
+        (
+            "pseudo_vide_refuse",
+            json!({ "profils": [profil_json(1, "", 0)] }),
+        ),
+        ("lecture_deux_profils", json!({ "in_hex": deux })),
+        ("lecture_vide", json!({ "in_hex": "00" })),
+        ("lecture_rien", json!({ "in_hex": "" })),
+        (
+            "lecture_octet_en_trop",
+            json!({ "in_hex": format!("{un}00") }),
+        ),
+        ("lecture_tronquee", json!({ "in_hex": &un[..un.len() - 2] })),
+        (
+            "lecture_longueur_nulle",
+            json!({ "in_hex": format!("01000000{}", "00".repeat(64)) }),
+        ),
+        (
+            "lecture_utf8_invalide",
+            json!({ "in_hex": format!("01000001ff{}", "00".repeat(64)) }),
+        ),
+    ];
+    let carnet: Vec<Value> = carnets
+        .into_iter()
+        .map(|(label, mut c)| {
+            c["label"] = json!(label);
+            let x = carnet_case(&c);
+            merge(&mut c, x);
+            c
+        })
+        .collect();
+    json!({
+        "scelle": scelle,
+        "ouverture": ouverture,
+        "carnet": carnet,
+        "contexte_v4_sans_nom_hex": hex(&extensions_v4(None).unwrap()),
+    })
+}
+
+/// Clé de retour (conception §6.3) : clé publique HPKE (X-Wing) tirée de la graine (IKM =
+/// HKDF(graine, « shhdrop/v4/salon/retour/hpke »)) et énoncé que signe la feuille du titulaire.
+fn retour_case(c: &Value) -> Value {
+    let g: [u8; 32] = unhex(c["graine"].as_str().unwrap()).try_into().unwrap();
+    let cle = cle_retour(&g).unwrap();
+    let role: [u8; 32] = unhex(c["cle_role"].as_str().unwrap()).try_into().unwrap();
+    let nonce: [u8; 16] = unhex(c["nonce_arrivee"].as_str().unwrap())
+        .try_into()
+        .unwrap();
+    let e = enonce_retour(&role, c["siege"].as_u64().unwrap() as u8, &nonce, &cle);
+    json!({ "cle_retour": hex(&cle), "enonce_sha256": hex(&sha256(&e)), "enonce_len": e.len() })
+}
+
+fn retour() -> Value {
+    let cases = [
+        ("zeros", "00".repeat(32), 0u8),
+        ("ff", "ff".repeat(32), 19),
+        ("hasard_1", h("retour/graine-1", 32), 3),
+        ("hasard_2", h("retour/graine-2", 32), 255),
+    ];
+    cases
+        .into_iter()
+        .map(|(label, g, siege)| {
+            let mut c = json!({ "label": label, "graine": g, "siege": siege,
+                "cle_role": hex(&cle_publique_role(&stream("retour/s-gestion", 32).try_into().unwrap())),
+                "nonce_arrivee": h(&format!("retour/nonce-{label}"), 16) });
+            let x = retour_case(&c);
+            merge(&mut c, x);
+            c
+        })
+        .collect()
+}
+
+/// Colis scellé ici, indépendamment du moteur (conception §6.4) : HPKE mode base de la suite
+/// 0x004E (fournisseur d'OpenMLS) vers la clé de retour, info = « shhdrop/v4/salon/colis » ‖ clé
+/// de rôle ‖ siège ‖ `n`, clair = `n` ‖ `K_maître_s'` ; Ed25519 (RFC 8032, ed25519-dalek) de la
+/// clé de rôle sur « shhdrop/v4/salon/colis-signe » ‖ 0x00 ‖ clé de rôle ‖ siège ‖ `n` ‖ enc ‖
+/// chiffré. L'aléa de HPKE rend chaque scellement différent : les colis du fichier sont des
+/// entrées, gardées d'une régénération à l'autre.
+fn sceller_colis_ref(
+    s_gestion: &[u8; 32],
+    graine: &[u8; 32],
+    siege: u8,
+    n: u32,
+    km: &[u8; 32],
+) -> Vec<u8> {
+    use ed25519_dalek::Signer as _;
+    use openmls_traits::crypto::OpenMlsCrypto as _;
+    let g = shhdrop_core::kdf::hkdf::<32>(s_gestion, "shhdrop/v2/salon/role");
+    let sk = ed25519_dalek::SigningKey::from_bytes(&g);
+    let role = sk.verifying_key().to_bytes();
+    let mut info = b"shhdrop/v4/salon/colis".to_vec();
+    info.extend_from_slice(&role);
+    info.push(siege);
+    info.extend_from_slice(&n.to_be_bytes());
+    let mut clair = n.to_be_bytes().to_vec();
+    clair.extend_from_slice(km);
+    let ct = openmls_rust_crypto::RustCrypto::default()
+        .hpke_seal(
+            openmls_traits::types::Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519
+                .hpke_config(),
+            &cle_retour(graine).unwrap(),
+            &info,
+            &[],
+            &clair,
+        )
+        .unwrap();
+    let mut colis = ct.kem_output.as_slice().to_vec();
+    colis.extend_from_slice(ct.ciphertext.as_slice());
+    let mut e = b"shhdrop/v4/salon/colis-signe".to_vec();
+    e.push(0);
+    e.extend_from_slice(&role);
+    e.push(siege);
+    e.extend_from_slice(&n.to_be_bytes());
+    e.extend_from_slice(&colis);
+    colis.extend_from_slice(&sk.sign(&e).to_bytes());
+    assert_eq!(colis.len(), TAILLE_COLIS);
+    colis
+}
+
+/// Ouverture par le moteur (`ouvrir_colis`) du colis donné, altéré par `mutation`, pour le
+/// siège, le `n`, la graine et la clé de rôle du cas.
+fn colis_case(c: &Value, base: &[u8]) -> Value {
+    let g: [u8; 32] = unhex(c["graine"].as_str().unwrap()).try_into().unwrap();
+    let role: [u8; 32] = unhex(c["cle_role"].as_str().unwrap()).try_into().unwrap();
+    let colis = mutate(base, &c["mutation"]);
+    match ouvrir_colis(
+        &g,
+        &role,
+        c["siege"].as_u64().unwrap() as u8,
+        c["n"].as_u64().unwrap() as u32,
+        &colis,
+    ) {
+        Ok(k) => json!({ "k_maitre": hex(&*k) }),
+        Err(e) => err(e),
+    }
+}
+
+fn colis() -> Value {
+    // Colis déjà dans le fichier : gardés (entrées) ; sinon scellés une fois.
+    let ancien: Option<Value> = std::fs::read_to_string(FILE)
+        .ok()
+        .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+        .map(|v| v["colis"].clone());
+    let s: [u8; 32] = stream("colis/s-gestion", 32).try_into().unwrap();
+    let graine: [u8; 32] = stream("colis/graine", 32).try_into().unwrap();
+    let km: [u8; 32] = stream("colis/k-maitre", 32).try_into().unwrap();
+    let (siege, n) = (4u8, 7u32);
+    let base = ancien
+        .as_ref()
+        .and_then(|a| a["colis_hex"].as_str())
+        .map(unhex)
+        .unwrap_or_else(|| sceller_colis_ref(&s, &graine, siege, n, &km));
+    let role = hex(&cle_publique_role(&s));
+    let none = json!({ "op": "append", "hex": "" });
+    let cas: Vec<Cas> = vec![
+        ("valide", none.clone(), None),
+        ("autre_siege", none.clone(), Some(("siege", json!(5)))),
+        ("autre_n", none.clone(), Some(("n", json!(8)))),
+        (
+            "autre_graine",
+            none.clone(),
+            Some(("graine", json!(h("colis/graine-2", 32)))),
+        ),
+        (
+            "autre_cle_role",
+            none.clone(),
+            Some(("cle_role", json!(hex(&cle_publique_role(&[1; 32]))))),
+        ),
+        (
+            "enc_altere",
+            json!({ "op": "xor", "at": 0, "mask": 1 }),
+            None,
+        ),
+        (
+            "chiffre_altere",
+            json!({ "op": "xor", "at": 1_130, "mask": 1 }),
+            None,
+        ),
+        (
+            "signature_alteree",
+            json!({ "op": "xor", "at": TAILLE_COLIS - 1, "mask": 1 }),
+            None,
+        ),
+        (
+            "tronque",
+            json!({ "op": "truncate", "len": TAILLE_COLIS - 1 }),
+            None,
+        ),
+        ("allonge", json!({ "op": "append", "hex": "00" }), None),
+    ];
+    let ouverture: Vec<Value> = cas
+        .into_iter()
+        .map(|(label, mutation, autre)| {
+            let mut c = json!({ "label": label, "graine": hex(&graine), "cle_role": role,
+                "siege": siege, "n": n, "mutation": mutation });
+            if let Some((k, v)) = autre {
+                c[k] = v;
+            }
+            let x = colis_case(&c, &base);
+            merge(&mut c, x);
+            c
+        })
+        .collect();
+    json!({
+        "s_gestion": hex(&s), "k_maitre_scelle": hex(&km), "colis_hex": hex(&base),
+        "ouverture": ouverture,
+    })
+}
+
 // ---------------------------------------------------------------------------------- fichier
 
 fn unicode() -> Value {
@@ -1841,6 +2284,9 @@ fn build() -> Value {
         "empreinte": empreinte(),
         "role": role(),
         "nom": nom(),
+        "description": description(),
+        "retour": retour(),
+        "colis": colis(),
     })
 }
 
@@ -1864,7 +2310,8 @@ fn replay_file(v: &Value) {
             outputs(
                 &c,
                 &[
-                    "k_maitre", "k_acces", "v_acces", "k_preuve", "v_preuve", "k_trame", "tag"
+                    "k_maitre", "k_acces", "v_acces", "k_preuve", "v_preuve", "k_trame", "tag",
+                    "k_desc"
                 ]
             ),
             "{}",
@@ -1945,7 +2392,10 @@ fn replay_file(v: &Value) {
     for c in lines(&v["nom"]) {
         assert_eq!(
             nom_case(&c),
-            outputs(&c, &["out_hex", "extensions_hex", "error"]),
+            outputs(
+                &c,
+                &["out_hex", "extensions_hex", "extensions_v4_hex", "error"]
+            ),
             "{}",
             c["label"]
         );
@@ -1969,6 +2419,60 @@ fn replay_file(v: &Value) {
     }
 }
 
+/// Rejoue les sections v4 (description, carnet, clé de retour, colis).
+fn replay_v4(v: &Value) {
+    let lines = |v: &Value| v.as_array().unwrap().clone();
+    let d = &v["description"];
+    assert_eq!(
+        d["contexte_v4_sans_nom_hex"],
+        json!(hex(&extensions_v4(None).unwrap()))
+    );
+    let scelle = lines(&d["scelle"]);
+    for c in &scelle {
+        assert_eq!(
+            desc_scelle_case(c),
+            outputs(c, &["description_sha256", "ouverture", "error"]),
+            "{}",
+            c["label"]
+        );
+    }
+    for c in lines(&d["ouverture"]) {
+        let from = scelle.iter().find(|s| s["label"] == c["from"]).unwrap();
+        let base = sceller_desc_ref(from).unwrap();
+        assert_eq!(
+            desc_ouverture_case(&c, &base),
+            outputs(&c, &["ouverture"]),
+            "{}",
+            c["label"]
+        );
+    }
+    for c in lines(&d["carnet"]) {
+        let keys: &[&str] = if c.get("in_hex").is_some() {
+            &["profils", "error"]
+        } else {
+            &["carnet_hex", "error"]
+        };
+        assert_eq!(carnet_case(&c), outputs(&c, keys), "{}", c["label"]);
+    }
+    for c in lines(&v["retour"]) {
+        assert_eq!(
+            retour_case(&c),
+            outputs(&c, &["cle_retour", "enonce_sha256", "enonce_len"]),
+            "{}",
+            c["label"]
+        );
+    }
+    let base = unhex(v["colis"]["colis_hex"].as_str().unwrap());
+    for c in lines(&v["colis"]["ouverture"]) {
+        assert_eq!(
+            colis_case(&c, &base),
+            outputs(&c, &["k_maitre", "error"]),
+            "{}",
+            c["label"]
+        );
+    }
+}
+
 #[test]
 fn salon_v3() {
     let built = build();
@@ -1984,6 +2488,7 @@ fn salon_v3() {
         "salon-v3.json n'est plus celui du moteur"
     );
     replay_file(&file);
+    replay_v4(&file);
     // Couverture attendue.
     let by = |section: &Value, label: &str| -> Value {
         section
