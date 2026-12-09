@@ -750,6 +750,32 @@ rm -rf "$irr/deploy/.provenance"
 grep -qF "integrite.sh refaire --attendu $fa \"deploy.sh essai\"" "$work/fi-garde.err" || ko "liste_gardee : commande exacte absente ($(cat "$work/fi-garde.err"))"
 grep -F "urgence.sh integrite" "$work/fi-garde.err" | grep -cF "refuse" >/dev/null || ko "liste_gardee : urgence.sh integrite cité sans condition"
 rm -f "$fa"
+# avant_relance (M5, 8 décembre) : mode « suite », la copie avancée, le script relancé (même
+# processus) reprend le contrôle d'avant du premier passage sans relancer AIDE, une seule fois ;
+# un fichier d'un autre processus est ignoré et effacé.
+echo diff >"$work/fi-mode"
+printf -- '- ajouté : /etc/vu-avant\n' >"$work/fi-diffs"
+printf 'ajouté : /etc/vu-avant\n' >"$work/fi-tri"
+ir2=$(git -C "$ir" rev-parse HEAD)
+fa=$fi_d/etat/avant-relance
+rm -f "$fa"
+# shellcheck disable=SC2016 # expression évaluée par le sous-shell de fi_lance
+apres_tri=$work/fi-tri fi_lance relance eval 'integrite_avant "$ir1" >/dev/null; integrite_avant_garder "$ir2"; stat -c %a "$fa"; : >"$work/fi-appels"; integrite_acceptes=""; integrite_avant_relance "$ir2" "$ir1"; printf "%s\n" "$integrite_acceptes"; integrite_avant_relance "$ir2" "$ir1" || echo "seconde reprise refusée"'
+fi_ok relance
+[ ! -s "$work/fi-appels" ] || ko "avant_relance : integrite.sh relancé ($(cat "$work/fi-appels"))"
+for l in 600 "contrôle d'avant déjà fait" "ajouté : /etc/vu-avant" "changé : $irr/a.txt" "seconde reprise refusée"; do
+	grep -qF -- "$l" "$work/fi-relance.out" || ko "avant_relance : « $l » absent ($(cat "$work/fi-relance.out"))"
+done
+[ ! -e "$fa" ] || ko "avant_relance : fichier gardé après la reprise"
+printf 'pid 1 commit %s\n' "$ir2" >"$fa" && chmod 0600 "$fa"
+# shellcheck disable=SC2016 # expression évaluée par le sous-shell de fi_lance
+fi_lance relance-autre eval 'integrite_avant_relance "$ir2" "$ir1" || echo "refusée"'
+grep -qx "refusée" "$work/fi-relance-autre.out" || ko "avant_relance : fichier d'un autre processus repris"
+[ ! -e "$fa" ] || ko "avant_relance : fichier d'un autre processus non effacé"
+n_r=$(grep -n 'integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"' "$com" | cut -d: -f1 || true)
+n_g=$(grep -n '^		integrite_avant_garder "$c"$' "$com" | cut -d: -f1 || true)
+n_x=$(grep -n 'exec env -u SHH_PREPROD_JETON' "$com" | cut -d: -f1 || true)
+[ -n "$n_r" ] && [ -n "$n_g" ] && [ -n "$n_x" ] && [ "$n_r" -lt "$n_g" ] && [ "$n_g" -lt "$n_x" ] || ko "verrous() : reprise ou garde du contrôle d'avant absente ou mal placée"
 # alertes_etat (M6, A15) : alertes non réglées, ou envoi raté, dits dans le bilan.
 : >"$work/fi-mdp"
 fi_lance alertes eval 'SHH_ALERTE_A= SHH_ALERTE_MDP_FICHIER=$work/fi-mdp; alertes_etat; printf "%s\n" "${bilan_lignes[@]}"'
@@ -759,7 +785,7 @@ fi_lance alertes2 eval 'SHH_ALERTE_A=a@b SHH_ALERTE_MDP_FICHIER=$work/fi-mdp SHH
 grep -qF "alerte.sh --essai" "$work/fi-alertes2.out" || ko "alertes_etat : envoi raté non dit"
 # Ordre : contrôle dans verrous() avant toute avance de la copie et toute nouvelle base ; secret.sh
 # et admin-jeton.sh : contrôle avant la saisie, sortie de refaire affichée (jamais /dev/null).
-ia=$(lignec '^	integrite_avant "$installe"$')
+ia=$(lignec '^	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"$')
 vc=$(lignec 'verifier_commit "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" "$mode" ||')
 [ -n "$ia" ] && [ -n "$vc" ] && [ -n "$av" ] && [ "$vc" -lt "$ia" ] && [ "$ia" -lt "$av" ] || ko "commun.sh : integrite_avant absent de verrous() ou après l'avance de la copie"
 for f in secret.sh admin-jeton.sh; do

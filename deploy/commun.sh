@@ -665,7 +665,9 @@ verrous() {
 	# Base d'intégrité jamais refaite en aveugle (A1) : contrôle AVANT tout changement ; des
 	# différences (autres que les fichiers suivis changés depuis le commit installé, vérifiés par
 	# V1 et V2) arrêtent tout ici.
-	integrite_avant "$installe"
+	# Mode « suite », script relancé après l'avance de la copie : contrôle déjà fait par le premier
+	# passage (integrite_avant_relance) ; AIDE n'est plus lancé deux fois (M5, 8 décembre).
+	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"
 	if [ "$mode" = retour ]; then
 		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
 			die "refusé : la copie du dépôt doit être sur le commit installé $installe (ou un descendant vérifié), sans modification (README §3.5)"
@@ -676,6 +678,7 @@ verrous() {
 		avancer_copie "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" ||
 			die "installation refusée : copie du dépôt à remettre sur le commit installé (README §3.5)"
 		echo "copie du dépôt avancée au commit $c (signé, vérifié) : relance du $relance de ce commit"
+		integrite_avant_garder "$c"
 		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
 		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
 		exec 9>&-
@@ -768,6 +771,36 @@ Relance dans quelques minutes ; si cela continue : sudo $depot/deploy/urgence.sh
 	die "ARRÊT : des fichiers ont changé depuis la dernière base d'intégrité (liste ci-dessus). Rien n'a été changé : continuer referait la base et accepterait ces changements sans tri.
 Trie-les d'abord : sudo $depot/deploy/urgence.sh integrite
 puis relance cette commande."
+}
+
+# integrite_avant_garder <commit> : avant la relance du script du nouveau commit (mode « suite »,
+# exec : même processus), la liste acceptée par integrite_avant est gardée dans l'état
+# d'intégrité (root, 0600), liée à ce processus et à ce commit. Rien si aucune base n'est posée.
+integrite_avant_garder() {
+	local f=$integrite_etat/avant-relance t
+	! integrite_jamais_posee || return 0
+	t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") || return 0
+	if ! { { printf 'pid %s commit %s\n' "$$" "$1"; if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; } >"$t" &&
+		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; }; then
+		rm -f -- "$t"
+	fi
+}
+# integrite_avant_relance <commit> <installé> : 0 si le premier passage de ce processus a déjà fait
+# le contrôle d'avant pour ce commit (moins de 30 min) : sa liste acceptée est reprise, plus les
+# fichiers suivis changés depuis le commit installé (la copie vient d'avancer), et le fichier est
+# effacé (une seule reprise). Sinon 1 (fichier d'un autre processus ou trop ancien : effacé).
+integrite_avant_relance() {
+	local f=$integrite_etat/avant-relance permis
+	[ -f "$f" ] && [ ! -L "$f" ] || return 1
+	if [ "$(sed -n 1p "$f")" != "pid $$ commit $1" ] || [ "$(stat -c '%u %a' -- "$f")" != "$(id -u) 600" ] ||
+		[ -z "$(find "$f" -mmin -30 2>/dev/null)" ]; then
+		rm -f -- "$f"
+		return 1
+	fi
+	permis=$(integrite_permis "$2")
+	integrite_acceptes=$({ sed 1d "$f"; printf '%s\n' "$permis"; } | sed '/^$/d' | sort -u)
+	rm -f -- "$f"
+	echo "intégrité : contrôle d'avant déjà fait par le premier passage (avant l'avance de la copie du dépôt)"
 }
 
 # integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base

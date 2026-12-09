@@ -209,7 +209,7 @@ for cas in "0644 phrase 1" "0640 phrase 1" "0600 phrase 0" "0644 sans 0"; do
 	vu=$( (lire_env "$work/env-phrase" 0 && echo "${env_phrase_lisible:-absente}") 2>/dev/null) || vu=refus
 	[ "$vu" = "$attendu" ] || ko "phrase_lisible ($cas) : $vu"
 done
-p1=$(grep -n -m1 '^	integrite_avant "$installe"$' "$here/commun.sh" | cut -d: -f1 || true)
+p1=$(grep -n -m1 '^	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"$' "$here/commun.sh" | cut -d: -f1 || true)
 p2=$(grep -n -m1 'env_phrase_lisible' "$here/commun.sh" | cut -d: -f1 || true)
 p3=$(grep -n -m1 '^preflight() {' "$here/commun.sh" | cut -d: -f1 || true)
 [ -n "$p2" ] && [ -n "$p3" ] && [ "$p2" -gt "$p3" ] || ko "phrase_lisible : deploy.sh ne remet pas deploy/.env en 0600 dans preflight (après le contrôle d'intégrité)"
