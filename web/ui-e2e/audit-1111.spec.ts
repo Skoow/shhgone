@@ -34,7 +34,7 @@ test("I2 : Retour sur « Lien prêt » : confirmation ; refus → on reste, lien
   });
   await page.goBack();
   // Sans mot de passe (défaut, D42-28) : le lien se retrouve dans Partages (campagne d'essais, n° 20).
-  await expect.poll(() => msg).toBe("Quitter cette page\u202f? Retrouvez le lien dans Partages tant que le partage vit.");
+  await expect.poll(() => msg).toBe("Quitter cette page\u202f? Retrouvez le lien dans Partages tant que le partage est actif.");
   await expect(readyHeading(page)).toBeVisible();
   expect(page.url()).toBe(url);
   // Un second Retour redemande (l'entrée de garde a été remise).

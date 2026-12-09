@@ -92,7 +92,7 @@ test.describe("fr-FR", () => {
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
     await expect(page.locator("[data-manage]")).toHaveCount(0);
     // Campagne d'essais, n° 20.
-    await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage vit.");
+    await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage est actif.");
     await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
     // Sans compte : liste propre à l'onglet (campagne d'essais, n° 18) ; lien de suppression à part.
     await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
@@ -171,7 +171,7 @@ test.describe("fr-FR", () => {
     expect(await armed(page)).toBe(true);
     await newShare(page).click();
     // Campagne d'essais, n° 20 : le lien se retrouve dans Partages, seul le mot de passe est perdu.
-    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché\u202f; le lien, retrouvez-le dans Partages tant que le partage vit. Continuer\u202f?")).toBeVisible();
+    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché\u202f; le lien, retrouvez-le dans Partages tant que le partage est actif. Continuer\u202f?")).toBeVisible();
     await page.getByRole("button", { name: "Annuler" }).filter({ visible: true }).click();
     await expect(readyHeading(page)).toBeVisible();
     await newShare(page).click();

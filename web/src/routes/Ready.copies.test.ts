@@ -149,7 +149,7 @@ describe("Lien prêt : copié ou non", () => {
     expect(ondone).not.toHaveBeenCalled();
     // Campagne d'essais, n° 20 : le lien se retrouve dans Partages ; le mot de passe, jamais.
     expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché");
-    expect(document.body.textContent).toContain("le lien, retrouvez-le dans Partages tant que le partage vit.");
+    expect(document.body.textContent).toContain("le lien, retrouvez-le dans Partages tant que le partage est actif.");
     await click(button(/^Continuer$/));
     expect(ondone).toHaveBeenCalledTimes(1);
     expect(armed()).toBe(false);
@@ -222,12 +222,12 @@ describe("Lien prêt : copié ou non", () => {
 // D42-30 : le partage est gardé d'office dans « Partages » ; plus de lien de gestion affiché.
 describe("Lien prêt : Partages", () => {
   const MANAGE = "https://x.example/s#m" + "m".repeat(43);
-  it("gardé : « Retrouvez le lien dans Partages tant que le partage vit » (campagne d'essais, n° 20), lien vers /shares, aucun lien de gestion ; l'entrée garde le lien de partage (n° 20), jamais le mot de passe", async () => {
+  it("gardé : « Retrouvez le lien dans Partages tant que le partage est actif » (campagne d'essais, n° 20), lien vers /shares, aucun lien de gestion ; l'entrée garde le lien de partage (n° 20), jamais le mot de passe", async () => {
     await show(props({ result: { link: LINK, manage: MANAGE, expiresInS: 3600, password: PW, title: "Devis" }, maxOpens: 2, itemsCount: 3, sizeBytes: 4096 }));
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage vit.");
+    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage est actif.");
     expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
     // Sans compte : la liste ne vit que dans cet onglet (D42-73 ; texte du 6 décembre, « cet onglet ») ; rien dans IndexedDB.
     expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");

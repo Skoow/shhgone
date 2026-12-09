@@ -129,8 +129,17 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   await expect(moiA).toContainText("Vous");
   await expect(moiA).toContainText("en ligne");
   await expect(moiA.locator("[data-couronne]")).toHaveCount(1);
-  await expect(page.locator("[data-salon-accueil]")).toBeVisible();
-  await expect(page.locator("[data-salon-accueil]")).toHaveAttribute("href", "/");
+  // « Retour au site » (9 décembre) : un bouton nommé qui ouvre Accueil, Salons, Partages, Paramètres.
+  const sortie = page.locator("[data-salon-accueil]");
+  await expect(sortie).toBeVisible();
+  await expect(sortie).toContainText("Retour au site");
+  await sortie.click();
+  const liste = page.locator("[data-salon-sortie]");
+  await expect(liste.getByRole("link")).toHaveText(["Accueil", "Salons", "Partages", "Paramètres"]);
+  await expect(liste.getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/");
+  await page.keyboard.press("Escape");
+  await expect(liste).toHaveCount(0);
+  await expect(sortie).toBeFocused();
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageB = await ctxB.newPage();
@@ -184,6 +193,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     // Présence : la photo de B (déchiffrée, adresse blob:) et sa pastille verte, chez A ; « en ligne » en texte.
     const presB = page.locator("[data-presents] li").filter({ hasText: pseudoB });
     await expect(pageB.locator("[data-salon-accueil]")).toBeVisible(); // téléphone aussi (8 décembre)
+    await expect(pageB.locator("[data-salon-accueil]")).toContainText("Retour");
     await expect(pageB.locator("[data-presents] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
     await expect(presB.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 30_000 });
     await expect(presB.locator(".point.en")).toHaveCount(1);

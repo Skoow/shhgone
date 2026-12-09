@@ -29,8 +29,7 @@
   import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, ChevronLeft, Crown, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
-  import Logo from "../../ui/Logo.svelte";
+  import { ArrowDown, Bell, Crown, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
   import { accusesAlbum, albumsDe, ALBUM_CASES, rangs, sorteJour } from "./fil";
@@ -41,6 +40,7 @@
   import { doitSonner, jouer, SILENCE_TOUJOURS } from "../../salon/son";
   import { SvelteSet } from "svelte/reactivity";
   import NomSalon from "./NomSalon.svelte";
+  import SortieSite from "./SortieSite.svelte";
 
   const vue = S.vue;
   const conv = S.conversation()!;
@@ -1132,11 +1132,8 @@
 <div bind:this={salon} class={["salon", { replie: !colonne, seul: autres.length === 0 }]} data-salon>
   <header class="tete">
     <div class="ident">
-      <!-- CONV-11 : le salon prend toute la fenêtre, la barre du site est cachée. Bouton de retour
-           au site, visible sur ordinateur comme sur téléphone (demande du 8 décembre) : flèche et
-           logo, la flèche seule sur téléphone ; il ramène à l'accueil, d'où les Paramètres du site
-           sont accessibles (vrai chargement de page : la garde de sortie prévient). -->
-      <a class="accueil" href={import.meta.env.BASE_URL} aria-label={t("salon.room.accueil")} title={t("salon.room.accueil")} data-salon-accueil><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /><span class="marque"><Logo variant="mark" /></span></a>
+      <!-- CONV-11 : barre du site cachée ; « Retour au site » ouvre Accueil, Salons, Partages, Paramètres (9 décembre). -->
+      <SortieSite />
       <!-- Photos des autres dans l'en-tête : seulement quand la colonne des participants n'est
            pas à l'écran (téléphone, fenêtre étroite) ; sinon elles y seraient deux fois
            (demande du propriétaire, 1er décembre). -->
@@ -1600,39 +1597,6 @@
     align-items: center;
     gap: var(--sp-3);
     min-width: 0;
-  }
-  .accueil {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    flex: none;
-    min-width: 44px;
-    height: 44px;
-    padding-inline: 6px 10px;
-    border-radius: 12px;
-    box-shadow: inset 0 0 0 1px var(--hair);
-    color: var(--text);
-  }
-  .accueil .marque :global(svg) {
-    display: block;
-    width: 26px;
-    height: auto;
-  }
-  .accueil:hover {
-    background: rgb(var(--fg-rgb) / 0.06);
-  }
-  .accueil:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 1px;
-  }
-  @media (max-width: 899px) {
-    .accueil {
-      padding-inline: 0;
-    }
-    .accueil .marque {
-      display: none;
-    }
   }
   /* Photos empilées des autres participants (la photo du salon : il n'a pas d'autre nom). */
   .pile {
