@@ -38,8 +38,8 @@
 # Adresses IP : masquées (« [IP masquée] ») à l'écran et dans le rapport. Seule exception
 # (décision du propriétaire, D42-107) : les traces d'un incident présumé, cas (a) et (c) de
 # l'intégrité, dans <SHH_DATA_ROOT>/urgence/<AAAAMMJJ-HHMMSS>/ (volume chiffré, 0700), à copier
-# hors du serveur puis à effacer (« urgence.sh traces effacer »), détruites au plus tard 6 mois
-# après. Disque plein : traces en mémoire (/run/shhdrop-traces-<date>, perdues au redémarrage),
+# hors du serveur puis à effacer (« urgence.sh traces effacer ») ; la copie est détruite au plus
+# tard 6 mois après, ou, si une plainte est déposée, à la fin de la procédure. Disque plein : traces en mémoire (/run/shhdrop-traces-<date>, perdues au redémarrage),
 # dit. Un seul manifeste SHA256SUMS par dossier de traces (tous ses fichiers) : son empreinte, la
 # seule à garder, est affichée et envoyée par e-mail (courriel.sh). Une écriture ratée : « TRACES
 # INCOMPLÈTES », code non nul. Les cas ordinaires ne lancent ni last, ni who, ni ne lisent le
@@ -696,7 +696,8 @@ conseils_traces() {
 		"     mkdir traces && tar -xf traces-$quand.tar -C traces && cd traces && sha256sum SHA256SUMS && sha256sum -c SHA256SUMS" \
 		"   (la première empreinte doit être celle affichée ici et reçue par e-mail ; la seconde commande : tout « OK »)." \
 		"2. Puis efface-les du serveur : sudo $depot/deploy/urgence.sh traces effacer" \
-		"3. Détruis ta copie à la fin de l'enquête, au plus tard dans 6 mois (registre des traitements)."
+		"3. Détruis ta copie à la fin de l'enquête, au plus tard dans 6 mois ; si tu portes plainte, garde-la" \
+		"   jusqu'à la fin de la procédure (registre des traitements, T13)."
 }
 prendre_traces() { # <liste des différences>
 	local p h
@@ -764,6 +765,7 @@ Garde cet e-mail, il prouve hors du serveur la date et le contenu des traces.$([
 
 Empreinte du manifeste SHA256SUMS : $h
 Dossier : $dt
+Garde de ta copie : jusqu'à la fin de l'enquête, 6 mois au plus ; en cas de plainte, jusqu'à la fin de la procédure (registre des traitements, T13).
 
 À faire :
 Copie les traces sur ton poste, puis vérifie : sha256sum SHA256SUMS (doit donner l'empreinte ci-dessus), puis sha256sum -c SHA256SUMS.
@@ -1617,7 +1619,7 @@ cas_traces() { # [effacer]
 	fi
 	confirmer "Effacer du serveur ces $n dossier(s) de traces (copiés hors du serveur) ?" || return 0
 	for d in "${l[@]}"; do rm -rf -- "$d"; done
-	dire "Traces effacées du serveur. Détruis ta copie à la fin de l'enquête (6 mois au plus)."
+	dire "Traces effacées du serveur. Détruis ta copie à la fin de l'enquête (6 mois au plus ; en cas de plainte, à la fin de la procédure)."
 }
 
 # pieges [liste|poser] : état des pièges (pieges.sh liste : « piège n°k », jamais un chemin) ;
@@ -2382,7 +2384,7 @@ cas_enquete() {
 	titre "Enquête : retracer le chemin de l'attaque"
 	dire "Lit le système (fichiers changés, connexions SSH, commandes enregistrées par auditd, processus, réseau)," \
 		"sans rien changer, puis écrit le rapport et les copies dans un dossier de traces (adresses IP comprises," \
-		"données personnelles gardées pour la seule enquête, 6 mois au plus)."
+		"données personnelles gardées pour la seule enquête, 6 mois au plus, ou jusqu'à la fin de la procédure en cas de plainte)."
 	confirmer "Lancer l'enquête et écrire ses traces ?" || return 0
 	if ! dossier_traces; then
 		resultat 1

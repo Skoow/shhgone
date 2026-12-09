@@ -743,6 +743,7 @@ grep -q "^❌ TRACES .*$work/urgence-racine/traces-$d2.*200 jour" "$work/traces.
 [ "$(grep -c 'TRACES' "$work/traces.mail")" -ge 2 ] || ko "traces : deux lignes attendues"
 grep -a TRACES "$work/traces.mail" | grep -cF "urgence.sh traces effacer" >/dev/null || ko "traces : commande d'effacement absente"
 grep -qF "6 mois" "$work/traces.mail" || ko "traces : durée de garde absente"
+grep -qF "plainte : à la fin de la procédure" "$work/traces.mail" || ko "traces : garde en cas de plainte absente"
 grep -qF "urgence-racine/autre" "$work/traces.mail" && ko "traces : dossier non daté compté"
 rm -rf "$work/donnees/urgence" "$work/urgence-racine"
 courriel traces-effacees

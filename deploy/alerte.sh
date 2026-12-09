@@ -1104,14 +1104,16 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600 et refait la base d'intégrité avec cette seule différence ; un simple chmod serait signalé la nuit)"
 		fi
 		# TRACES d'incident encore sur le serveur (urgence.sh, D42-107) : volume chiffré et disque
-		# système ; à copier hors du serveur puis effacer, détruites 6 mois au plus après l'incident.
+		# système ; à copier hors du serveur puis effacer, la copie détruite 6 mois au plus après
+		# l'incident (en cas de plainte : à la fin de la procédure ; sur le serveur, jamais plus de
+		# 6 mois : DÉPASSÉ).
 		for td in "$root"/urgence/* "${SHH_URGENCE_RACINE:-/root/urgence}"/traces-*; do
 			[ -d "$td" ] && [ ! -L "$td" ] || continue
 			tn=${td##*/}
 			[[ ${tn#traces-} =~ ^([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]{6}$ ]] || continue
 			tt=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}" +%s 2>/dev/null) || continue
 			tj=$(((now - tt) / JOUR))
-			tx="TRACES d'incident sur le serveur : $td (prises le ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}, il y a $tj jour(s)) : copie-les hors du serveur, puis sudo $depot/deploy/urgence.sh traces effacer ; détruis ta copie à la fin de l'enquête, 6 mois au plus"
+			tx="TRACES d'incident sur le serveur : $td (prises le ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}, il y a $tj jour(s)) : copie-les hors du serveur, puis sudo $depot/deploy/urgence.sh traces effacer ; détruis ta copie à la fin de l'enquête, 6 mois au plus (plainte : à la fin de la procédure)"
 			if [ "$tj" -ge 183 ]; then v ko "$tx (DÉPASSÉ)" traces; else v av "$tx" traces; fi
 		done
 		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de ta dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"
