@@ -38,7 +38,7 @@
     color: var(--text-2);
   }
   .done .ic {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .doing {
     color: var(--text);
@@ -53,7 +53,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-text);
   }
   @media (prefers-reduced-motion: no-preference) {
     .pt {

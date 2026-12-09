@@ -470,7 +470,7 @@
     height: 64px;
     border-radius: var(--r-lg);
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .bar .lockbox {
     width: 40px;
@@ -560,7 +560,7 @@
     box-shadow: inset 0 0 0 1px var(--danger);
   }
   .box:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .in {
@@ -589,7 +589,7 @@
     cursor: pointer;
   }
   .ib:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {
@@ -663,7 +663,7 @@
   }
   .trust :global(svg) {
     flex: none;
-    color: var(--accent);
+    color: var(--accent-text);
     margin-top: 1px;
   }
 
@@ -687,7 +687,7 @@
     font-weight: 560;
   }
   .private summary:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: var(--r-sm);
   }
@@ -738,7 +738,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--accent);
+    color: var(--accent-text);
     text-underline-offset: 0.2em;
   }
   @media (max-width: 480px) {

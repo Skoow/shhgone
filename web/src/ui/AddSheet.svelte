@@ -110,7 +110,7 @@
     }
   }
   .row:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
     border-radius: var(--r-lg);
   }
@@ -121,7 +121,7 @@
     height: 40px;
     border-radius: 12px;
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .row.note .ic,
   .row.files .ic {

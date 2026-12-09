@@ -139,7 +139,7 @@
   .coche {
     width: 24px;
     height: 24px;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .vign {
     width: 56px;

@@ -127,7 +127,7 @@
   }
   .t :global(svg) {
     flex: none;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .b {
     margin: 0;
@@ -162,7 +162,7 @@
     color: var(--ink);
   }
   .btn:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {

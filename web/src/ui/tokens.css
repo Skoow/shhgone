@@ -17,9 +17,15 @@
   --text-2: #A6AEBD;
   --text-3: #8A93A4;
   --text-disabled: #5A6275;
+  /* Accent (8 décembre) : menthe #5FE3B5 et texte foncé #05140F sur les boutons, dans les deux
+     thèmes. --accent-text : l'accent écrit (liens, icônes, contours, traits, anneaux de focus) ;
+     la menthe elle-même en sombre, un vert foncé de la même teinte en clair (≥ 4,5:1). */
   --accent: #5FE3B5;
   --accent-hover: #86EDC9;
   --on-accent: #05140F;
+  --accent-text: #5FE3B5;
+  /* Liseré des points du logo : rien en sombre, vert foncé léger en clair. */
+  --logo-point-bord: transparent;
   --accent-tint: #102A23;
   --danger: #FF8A80;
   --on-danger: #1A0605;
@@ -252,9 +258,11 @@
     --text-2: #454D5E;
     --text-3: #596173;
     --text-disabled: #8E96A5;
-    --accent: #087553;
-    --accent-hover: #06603F;
-    --on-accent: #FFFFFF;
+    --accent: #5FE3B5;
+    --accent-hover: #4CD6A5;
+    --on-accent: #05140F;
+    --accent-text: #087553;
+    --logo-point-bord: rgb(8 117 83 / 0.55);
     --accent-tint: #DDF3EA;
     --danger: #B8322A;
     --on-danger: #FFFFFF;
@@ -371,9 +379,11 @@
   --text-2: #454D5E;
   --text-3: #596173;
   --text-disabled: #8E96A5;
-  --accent: #087553;
-  --accent-hover: #06603F;
-  --on-accent: #FFFFFF;
+  --accent: #5FE3B5;
+  --accent-hover: #4CD6A5;
+  --on-accent: #05140F;
+  --accent-text: #087553;
+  --logo-point-bord: rgb(8 117 83 / 0.55);
   --accent-tint: #DDF3EA;
   --danger: #B8322A;
   --on-danger: #FFFFFF;
@@ -484,6 +494,7 @@
     --accent: Highlight;
     --accent-hover: Highlight;
     --on-accent: HighlightText;
+    --accent-text: Highlight;
     --line-strong: CanvasText;
     --text-disabled: GrayText;
     --selection: Highlight;

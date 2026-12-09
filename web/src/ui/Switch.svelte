@@ -108,7 +108,7 @@
     transition: transform 240ms var(--ease-settle);
   }
   [aria-checked="true"] .track {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   [aria-checked="true"] .knob {
     transform: translateX(18px);

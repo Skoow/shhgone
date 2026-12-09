@@ -191,7 +191,7 @@
     display: inline-flex;
     vertical-align: -2px;
     margin-inline-start: 4px;
-    color: var(--accent-text, var(--accent));
+    color: var(--accent-text, var(--accent-text));
   }
   .membres {
     list-style: none;
@@ -264,7 +264,7 @@
     cursor: pointer;
   }
   .masquer[aria-pressed="true"] {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .qui {
     display: grid;

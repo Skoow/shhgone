@@ -250,8 +250,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
     await expect(menu.getByRole("link")).toHaveText(["Partages", "Salons", "Offres", "Mon compte"]);
-    // Boutons : seulement le thème (n° 17) et la langue (n° 16, « English / Français » partout).
-    await expect(menu.getByRole("button")).toHaveText([/thème/u, "English"]);
+    // Boutons : seulement le thème (n° 17) ; plus de lien de langue (D42-108, 8 décembre).
+    await expect(menu.getByRole("button")).toHaveText([/thème/u]);
     await shot(page, "menu-telephone", isMobile);
     await page.keyboard.press("Escape");
   } else {

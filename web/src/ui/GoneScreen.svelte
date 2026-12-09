@@ -105,7 +105,7 @@
     font-size: var(--fs-small);
   }
   .st.done {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .st.failed {
     color: var(--danger);
@@ -113,7 +113,7 @@
   progress {
     width: 100%;
     height: 6px;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .small {
     color: var(--text-2);

@@ -59,7 +59,7 @@
     transform: scale(0.97);
   }
   .theme:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .theme[aria-disabled="true"] {

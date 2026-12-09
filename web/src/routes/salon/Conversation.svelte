@@ -1623,7 +1623,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .accueil:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   @media (max-width: 899px) {
@@ -1687,7 +1687,7 @@
     padding: 2px 10px;
     border-radius: 999px;
     background: var(--barre-salon);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.8125rem;
     line-height: 1.5;
     overflow: hidden;
@@ -1791,7 +1791,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .opts-l button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
   }
   .opts-l :global(svg) {
@@ -1817,7 +1817,7 @@
     color: var(--text);
   }
   .muet:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   .hors {
@@ -1829,7 +1829,7 @@
     }
   }
   .ic:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   /* Boutons d'appel ; inactifs pendant l'attente des appels gratuits. */
@@ -1962,7 +1962,7 @@
     display: inline-flex;
     vertical-align: -2px;
     margin-inline-start: 4px;
-    color: var(--accent-text, var(--accent));
+    color: var(--accent-text, var(--accent-text));
   }
   .pv {
     color: var(--text-2);
@@ -2147,7 +2147,7 @@
     background: rgb(var(--accent-rgb) / 0.35);
   }
   .nouveaux span {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
 
@@ -2327,11 +2327,11 @@
     background: rgb(var(--fg-rgb) / 0.09);
   }
   button.cite:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   .msg.eclaire .bulle {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Mentions (décision n° 25) : en gras ; la nôtre surlignée, et la bulle qui nous cite marquée. */
@@ -2348,7 +2348,7 @@
   .bulle.mentionne {
     box-shadow:
       inset 0 0 0 1px var(--hair),
-      inset 3px 0 0 var(--accent);
+      inset 3px 0 0 var(--accent-text);
   }
   .minuteur {
     display: inline-flex;
@@ -2492,7 +2492,7 @@
   .contexte button:focus-visible,
   .reactions button:focus-visible,
   .rapides button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Au doigt : « ⋮ » étroit à l'œil (24 px, la bulle garde sa place), cible de 44 px par une
@@ -2575,10 +2575,10 @@
     inline-size: 22px;
     block-size: 22px;
     margin: 8px;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .choisi .bulle {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 
@@ -2821,7 +2821,7 @@
     transition: rotate var(--dur-fast) var(--ease-out);
   }
   .plus-joindre.ouvert {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .plus-joindre.ouvert :global(svg) {
     rotate: 45deg;
@@ -2871,7 +2871,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .joints-l button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
   }
   .joints-l :global(svg) {
@@ -2907,7 +2907,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .joints-f button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
   }
   .joints-f .pastille {
@@ -2918,7 +2918,7 @@
     height: 44px;
     border-radius: 50%;
     background: rgb(var(--accent-rgb) / 0.14);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .joints-f .lib {
     display: grid;
@@ -2991,7 +2991,7 @@
     cursor: pointer;
   }
   .emo[aria-expanded="true"] {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (max-width: 599px) {
     .contenu {
@@ -3009,7 +3009,7 @@
     padding: 2px 2px 2px 12px;
     border-radius: 12px;
     background: var(--surface-2);
-    box-shadow: inset 2px 0 0 var(--accent);
+    box-shadow: inset 2px 0 0 var(--accent-text);
     color: var(--text-2);
     font-size: 0.875rem;
   }

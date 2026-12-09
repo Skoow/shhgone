@@ -63,7 +63,7 @@
     border: 2px solid var(--bg);
   }
   .point.en {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .point.hors {
     background: #ff5f5f;

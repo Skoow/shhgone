@@ -42,7 +42,7 @@
     stroke-linejoin: round;
   }
   .done .sh {
-    fill: var(--accent);
+    fill: var(--accent-text);
   }
   .fail .sh {
     fill: var(--warn);

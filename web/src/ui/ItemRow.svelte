@@ -335,7 +335,7 @@
     touch-action: manipulation;
   }
   .peek:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {
@@ -552,7 +552,7 @@
   @media (hover: hover) {
     .acts :global(button.broom:hover) {
       background: rgb(var(--fg-rgb) / 0.06);
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   .acts :global(button.broom:active) {
@@ -597,7 +597,7 @@
     background: var(--surface-1);
   }
   .field:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .field input {

@@ -31,7 +31,7 @@ body {
   line-height: var(--lh-body);
   font-weight: var(--fw-body);
   font-stretch: var(--wd-body);
-  caret-color: var(--accent);
+  caret-color: var(--accent-text);
   scrollbar-color: var(--line-strong) var(--bg);
   -webkit-font-smoothing: antialiased;
 }
@@ -56,7 +56,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 /* L'anneau s'accroche en 180 ms (UI §20.7). */

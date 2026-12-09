@@ -120,7 +120,7 @@
     cursor: pointer;
   }
   .groupes button[aria-selected="true"] {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: var(--surface-2);
   }
   .tons {
@@ -147,7 +147,7 @@
     background: var(--ton);
   }
   .tons button[aria-checked="true"]::before {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
   }
   .t0 { --ton: #f2c46d; }
   .t1 { --ton: #f7dcc4; }
@@ -174,7 +174,7 @@
   .groupes button:focus-visible,
   .tons button:focus-visible {
     background: var(--surface-2);
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   @media (forced-colors: active) {

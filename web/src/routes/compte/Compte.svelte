@@ -318,7 +318,7 @@
     color: var(--danger);
   }
   .ok {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* Menu : en lignes qui passent à la ligne (téléphone, tablette : plus de section coupée au bord
      sans signe qu'elle défile, MOBILE-10) ; colonne à gauche (ordinateur). Boutons de 44 px. */
@@ -353,10 +353,10 @@
   }
   .sommaire button[aria-current="true"] {
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .sommaire button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .fin {

@@ -129,7 +129,6 @@
   .b-accueil {
     border: 1px solid var(--hair-2);
     background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: var(--edge-hi);
     color: var(--text);
   }
   /* Le lien « Créer un salon » reste l'action principale (fond accent), au-dessus du style des
@@ -151,7 +150,7 @@
   }
   .b-creer:focus-visible,
   .b-accueil:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (max-width: 899px) {

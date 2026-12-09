@@ -188,7 +188,7 @@
   /* Copié : coche verte qui se dessine et rebondit, à la place de l'icône et du mot « Copier ». */
   .ok {
     display: inline-flex;
-    color: var(--accent);
+    color: var(--accent-text);
     animation: pop 320ms var(--ease-out, ease-out);
   }
   .ok :global(svg path),
@@ -198,7 +198,7 @@
     animation: draw 300ms 80ms var(--ease-out, ease-out) forwards;
   }
   .ok-txt {
-    color: var(--accent);
+    color: var(--accent-text);
     animation: fade 220ms var(--ease-out, ease-out);
   }
   @keyframes pop {

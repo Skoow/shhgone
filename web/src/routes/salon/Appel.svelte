@@ -500,7 +500,7 @@
   }
   @keyframes onde {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc, var(--accent)) 55%, transparent);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc, var(--accent-text)) 55%, transparent);
     }
     100% {
       box-shadow: 0 0 0 22px transparent;
@@ -580,7 +580,7 @@
   .jauge span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--accent-text);
     transform-origin: left;
     transition: transform 1s linear;
   }
@@ -712,10 +712,10 @@
   }
   /* Qui parle : halo de sa couleur autour de la tuile (mesure locale, salon/parole.ts). */
   .tuile:global([data-parle]) {
-    border-color: var(--pc, var(--accent));
+    border-color: var(--pc, var(--accent-text));
     box-shadow:
-      0 0 0 3px var(--pc, var(--accent)),
-      0 0 28px 6px color-mix(in srgb, var(--pc, var(--accent)) 50%, transparent);
+      0 0 0 3px var(--pc, var(--accent-text)),
+      0 0 28px 6px color-mix(in srgb, var(--pc, var(--accent-text)) 50%, transparent);
   }
   /* Et un anneau de sa couleur autour du rond de sa photo (demande du 5 décembre), qui respire
      doucement tant qu'il parle. */
@@ -726,14 +726,14 @@
   .tuile:global([data-parle]) :global(.avatar) {
     box-shadow:
       0 0 0 3px var(--surface-1),
-      0 0 0 6px var(--pc, var(--accent));
+      0 0 0 6px var(--pc, var(--accent-text));
     animation: anneau 1.2s var(--ease-out) infinite alternate;
   }
   @keyframes anneau {
     to {
       box-shadow:
         0 0 0 3px var(--surface-1),
-        0 0 0 8px color-mix(in srgb, var(--pc, var(--accent)) 75%, transparent);
+        0 0 0 8px color-mix(in srgb, var(--pc, var(--accent-text)) 75%, transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -747,7 +747,7 @@
     }
     .onde {
       animation: none;
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc, var(--accent)) 55%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc, var(--accent-text)) 55%, transparent);
     }
   }
   video {
@@ -897,8 +897,8 @@
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    color: var(--accent);
+    background: color-mix(in srgb, var(--accent-text) 18%, transparent);
+    color: var(--accent-text);
   }
   .ecran.reduit .haut {
     grid-area: infos;
@@ -939,8 +939,8 @@
   }
   .ecran.reduit .tuile:global([data-parle]) {
     box-shadow:
-      0 0 0 2px var(--pc, var(--accent)),
-      0 0 10px 2px color-mix(in srgb, var(--pc, var(--accent)) 50%, transparent);
+      0 0 0 2px var(--pc, var(--accent-text)),
+      0 0 10px 2px color-mix(in srgb, var(--pc, var(--accent-text)) 50%, transparent);
   }
   .ecran.reduit .tuile :global(.avatar) {
     --t: 32px !important;

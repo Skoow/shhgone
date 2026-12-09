@@ -224,7 +224,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     font-size: var(--fs-small);
     text-decoration: underline;
@@ -257,7 +257,7 @@
     font-size: max(1rem, 16px); /* jamais sous 16 px : iOS zoomerait au focus */
   }
   .input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .input.invalid {
@@ -293,7 +293,7 @@
       box-shadow var(--dur-fast, 120ms) var(--ease-out, ease-out);
   }
   .carre.ok {
-    background: var(--accent);
+    background: var(--accent-text);
     box-shadow: none;
     color: var(--bg, #0b0d12);
   }
@@ -374,7 +374,7 @@
     color: var(--text-3);
   }
   .r.ok .ic {
-    background: var(--accent);
+    background: var(--accent-text);
     box-shadow: none;
     color: var(--bg, #0b0d12);
   }

@@ -157,12 +157,12 @@
     cursor: pointer;
   }
   .cat:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   .cat.on {
     background: var(--accent-tint);
-    border-color: var(--accent);
+    border-color: var(--accent-text);
   }
   @media (hover: hover) {
     .cat:not(.on):hover {
@@ -192,10 +192,10 @@
     place-items: center;
     border-radius: 50%;
     border: 1.5px solid var(--line-strong);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .cat.on .coche {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
   }
   .rappel {
     margin: 0;
@@ -212,7 +212,7 @@
     padding: 0 var(--sp-1);
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     font-weight: 560;
     text-decoration: underline;

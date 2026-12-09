@@ -94,7 +94,7 @@
     stroke-width: 1;
   }
   .time {
-    stroke: color-mix(in oklab, var(--accent) 45%, transparent);
+    stroke: color-mix(in oklab, var(--accent-text) 45%, transparent);
     stroke-width: 1.25;
     stroke-linecap: round;
     transition: stroke-dashoffset var(--dur-slow) var(--ease-out);

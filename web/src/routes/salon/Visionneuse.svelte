@@ -298,7 +298,7 @@
   }
   progress {
     width: 240px;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .bas {
     display: flex;

@@ -54,7 +54,7 @@
     height: calc(100% - 32px);
     overflow: visible;
     fill: var(--drop-fill);
-    stroke: var(--accent);
+    stroke: var(--accent-text);
     stroke-width: 2.5;
     stroke-linecap: round;
     stroke-dasharray: 83.33 100;

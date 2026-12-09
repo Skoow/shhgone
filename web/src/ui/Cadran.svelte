@@ -108,7 +108,7 @@
     stroke: var(--surface-3);
   }
   .arc {
-    stroke: var(--accent);
+    stroke: var(--accent-text);
     transition: stroke-dasharray var(--dur-base) var(--ease-out);
   }
   .bas .arc {

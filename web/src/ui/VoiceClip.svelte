@@ -147,7 +147,7 @@
   }
   .play:focus-visible,
   .rate:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
   }
   .time {
@@ -179,7 +179,7 @@
   }
   .rate.fast {
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .mini .rate {
     min-width: 2.6em;

@@ -171,9 +171,14 @@
   .tail {
     opacity: 0;
   }
+  /* Points en menthe dans les deux thèmes (8 décembre) ; sur fond clair, un liseré vert foncé de
+     la même teinte (--logo-point-bord) les garde lisibles (la menthe seule y est trop pâle). */
   .dots,
   .mark-dots {
     fill: var(--accent);
+    stroke: var(--logo-point-bord);
+    stroke-width: 0.6;
+    paint-order: stroke;
   }
   .ink,
   .dots,
@@ -215,6 +220,7 @@
     .mark-dots,
     .crumb {
       fill: currentColor;
+      stroke: none;
     }
     .ghost {
       stroke: currentColor;

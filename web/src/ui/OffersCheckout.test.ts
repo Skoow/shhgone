@@ -44,7 +44,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     const rows = [...document.querySelectorAll(".cmp tbody tr")].map((r) => [...r.children].map((c) => n(c.textContent)));
     const eur = (v: number) => n(new Intl.NumberFormat("fr", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v));
     expect(rows).toEqual([
-      ["Prix", "Gratuit", `${eur(PAID.plus.month)} pour 1 mois`, `${eur(PAID.pro.month)} pour 1 mois`],
+      ["Prix", eur(0), `${eur(PAID.plus.month)} pour 1 mois`, `${eur(PAID.pro.month)} pour 1 mois`],
       // 8 décembre (demandes du propriétaire) : « Taille d'un partage », « Envois par jour ».
       ["Taille d'un partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
       ["Durée d'un partage", "24 h", "3 jours", "7 jours"],

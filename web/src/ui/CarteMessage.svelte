@@ -126,7 +126,7 @@
     border-radius: 50%;
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--hair-2), var(--edge-hi);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .rond.danger {
     color: var(--danger);
@@ -190,7 +190,7 @@
   .act > :global(*) {
     flex: 0 1 auto;
   }
-  /* Lien d'action dessiné en bouton secondaire (même relief que Button « secondary »). */
+  /* Lien d'action dessiné en bouton secondaire (plat, comme Button « secondary », 8 décembre). */
   .act :global(a) {
     display: inline-flex;
     align-items: center;
@@ -199,7 +199,6 @@
     padding: 0 20px;
     border-radius: 12px;
     background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: inset 0 0 0 1px var(--hair-2), var(--edge-hi);
     color: var(--text);
     font-size: 0.9375rem;
     font-weight: 560;
@@ -207,9 +206,10 @@
     transition:
       background-color var(--dur-fast) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
+    box-shadow: inset 0 0 0 1px var(--hair-2);
   }
   .act :global(a:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .act :global(a:active) {

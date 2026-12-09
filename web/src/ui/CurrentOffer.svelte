@@ -82,13 +82,13 @@
     min-height: 44px;
     padding-inline: 4px;
     border-radius: 8px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--fs-small);
     font-weight: 600;
     text-decoration: none;
   }
   .more:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Avec le cadran (page d'envoi) : disque à gauche, trois lignes, lien à droite. */

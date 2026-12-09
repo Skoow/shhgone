@@ -546,7 +546,7 @@
   }
   /* Page courante : couleur d'accent, sans trait. */
   .fl[aria-current="page"] {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (hover: hover) {
     .fl:hover {
@@ -555,7 +555,7 @@
   }
   /* Clavier : anneau net autour du lien (jamais de soulignement). */
   .fl:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: 6px;
     padding-inline: 4px;
@@ -622,7 +622,7 @@
     color: var(--text-2);
   }
   .base .num:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .base .host {

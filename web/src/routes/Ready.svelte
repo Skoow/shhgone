@@ -622,7 +622,7 @@
   }
   .ticket :global(.cf[data-copied] .val),
   .ticket :global(.cf[data-copied] .box) {
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-text);
   }
   .ticket :global(.cf[data-copied] .box .val) {
     border-bottom: 0;
@@ -630,7 +630,7 @@
   .ticket :global(.cf[data-copied] .row > .btn) {
     background: var(--accent-tint);
     border-color: rgb(var(--accent-rgb) / 0.5);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (forced-colors: active) {
     .ticket {
@@ -648,10 +648,10 @@
     place-items: center;
     width: 96px;
     height: 60px;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-text);
     border-radius: var(--r-pill);
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
     view-transition-name: capsule;
   }
   .mini.dashed {
@@ -688,7 +688,7 @@
     padding: 2px var(--sp-3);
     border-radius: var(--r-pill);
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--fs-small);
     font-weight: 600;
   }
@@ -696,7 +696,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .hint {
     margin: 0;

@@ -82,7 +82,7 @@
     transform-box: fill-box;
   }
   .acc {
-    fill: var(--accent);
+    fill: var(--accent-text);
   }
   @media (forced-colors: active) {
     .sheet,

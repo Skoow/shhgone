@@ -85,7 +85,8 @@
   const per = $derived(billing === "month" ? t("offers.per.month") : t("offers.per.year"));
   type Row = { k: string; v: (x: Tier) => string; calls?: true };
   const rows = $derived<Row[]>([
-    { k: t("offers.cmp.price"), v: (x: Tier) => (x === "free" ? t("offers.price.free") : `${eur(price(x))} ${per}`) },
+    // « Gratuit » une seule fois dans la colonne Gratuit (8 décembre) : son nom en tête de carte, « 0 € » ici.
+    { k: t("offers.cmp.price"), v: (x: Tier) => (x === "free" ? eur(0) : `${eur(price(x))} ${per}`) },
     ...details("free").map((d, i) => ({ k: d.k, v: (x: Tier) => details(x)[i]!.v })),
     // Décision du propriétaire du 6 décembre (campagne d'essais, n° 3) : limite du jour annoncée
     // (un dixième du mois, offres.go EmisParJour).
@@ -457,7 +458,7 @@
   .same :global(svg) {
     flex: none;
     margin-block-start: 3px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* Rythme : interrupteur segmenté. */
   .billing {
@@ -490,10 +491,9 @@
   .billing label.on {
     background: var(--surface-3);
     color: var(--text);
-    box-shadow: var(--edge-hi), 0 2px 8px -2px rgb(var(--shadow-rgb) / 0.8);
   }
   .gift {
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -549,9 +549,9 @@
   }
   .card.on {
     box-shadow:
-      inset 2px 0 0 var(--accent),
-      inset -2px 0 0 var(--accent),
-      inset 0 2px 0 var(--accent);
+      inset 2px 0 0 var(--accent-text),
+      inset -2px 0 0 var(--accent-text),
+      inset 0 2px 0 var(--accent-text);
   }
   .badge {
     position: absolute;
@@ -571,7 +571,7 @@
     padding: 2px 10px;
     border-radius: var(--r-pill);
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.75rem;
     font-weight: 700;
   }
@@ -674,7 +674,7 @@
     text-decoration: none;
   }
   a.pick:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .card.on .pick {
@@ -690,7 +690,7 @@
   }
   .pick:has(input:focus-visible),
   .billing label:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 
@@ -699,7 +699,7 @@
     min-width: 0;
   }
   .cmpw:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 4px;
     border-radius: 8px;
   }
@@ -842,7 +842,7 @@
   .adds :global(svg) {
     flex: none;
     margin-block-start: 3px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .sn {
     margin: 0;
@@ -873,7 +873,7 @@
     height: 22px;
     border-radius: 6px;
     background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent);
+    color: var(--accent-text);
     font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 700;
@@ -899,7 +899,7 @@
     font-size: 0.8125rem;
   }
   .waiver:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .waiver {
@@ -915,7 +915,7 @@
     width: 20px;
     height: 20px;
     margin: 2px 0 0;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .tot {
     display: flex;
@@ -974,7 +974,7 @@
     }
   }
   .dev a:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -1018,7 +1018,7 @@
       box-shadow: inset 0 0 0 var(--col-w) var(--col);
     }
     .card.on {
-      box-shadow: inset 0 0 0 2px var(--accent);
+      box-shadow: inset 0 0 0 2px var(--accent-text);
     }
     .cmpw {
       margin-inline: -16px;

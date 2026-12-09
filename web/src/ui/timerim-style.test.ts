@@ -9,7 +9,7 @@ const css = src.slice(src.indexOf("<style>"));
 describe("TimeRim : filet discret", () => {
   it("temps restant : menthe atténuée, trait fin (plus de menthe pleine de 2 px)", () => {
     const time = /\n {2}\.time \{[^}]*\}/.exec(css)![0];
-    expect(time).toMatch(/color-mix\(in oklab, var\(--accent\) \d{2}%, transparent\)/);
+    expect(time).toMatch(/color-mix\(in oklab, var\(--accent(-text)?\) \d{2}%, transparent\)/);
     expect(Number(/stroke-width: ([\d.]+)/.exec(time)![1])).toBeLessThan(2);
   });
   it("encoches : coupures du filet par un masque, aucun trait dessiné par-dessus le bord", () => {

@@ -164,7 +164,7 @@
     min-width: 0;
   }
   .done .line {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .failed .line {
     color: var(--warn);
@@ -188,10 +188,10 @@
     background: var(--surface-3);
   }
   progress::-webkit-progress-value {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   progress::-moz-progress-bar {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .note {
     margin: 0;

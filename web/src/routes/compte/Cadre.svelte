@@ -257,7 +257,7 @@
     background: var(--hair-2);
   }
   .rail li.fait::before {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .rail li.on {
     color: var(--text);
@@ -266,7 +266,7 @@
   /* Étape en cours : barre pleine d'une autre couleur (jamais à moitié : retour du propriétaire,
      8 décembre). Faite : pleine, couleur d'accent. À venir : vide. */
   .rail li.on::before {
-    background: color-mix(in oklab, var(--accent) 40%, var(--hair-2));
+    background: color-mix(in oklab, var(--accent-text) 40%, var(--hair-2));
   }
   .rail .n {
     margin-inline-end: 0.35em;
@@ -275,7 +275,7 @@
   }
   .rail li.on .n,
   .rail li.fait .n {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   /* Scène : promesse, schéma, points forts. */
@@ -344,7 +344,7 @@
     color: var(--text);
   }
   .moi .ic {
-    color: var(--accent);
+    color: var(--accent-text);
     box-shadow:
       inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
       0 0 0 6px rgb(var(--accent-rgb) / 0.06),
@@ -380,7 +380,7 @@
     position: absolute;
     inset: 5px 8px;
     border-radius: 2px;
-    background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 4px);
+    background: repeating-linear-gradient(90deg, var(--accent-text) 0 2px, transparent 2px 4px);
     opacity: 0.8;
   }
   .f2 b {
@@ -438,7 +438,7 @@
     }
     40%,
     94% {
-      color: var(--accent);
+      color: var(--accent-text);
       box-shadow:
         inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
         0 0 0 6px rgb(var(--accent-rgb) / 0.06),
@@ -463,7 +463,7 @@
     }
     82%,
     94% {
-      color: var(--accent);
+      color: var(--accent-text);
       box-shadow:
         inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35),
         0 0 0 6px rgb(var(--accent-rgb) / 0.06),
@@ -515,7 +515,7 @@
     border-radius: 50%;
     background: rgb(var(--accent-rgb) / 0.1);
     box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.3);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .ptx {
     display: grid;
@@ -675,12 +675,12 @@
   .cadre :global(.liens a:hover),
   .cadre :global(a.lien:hover),
   .cadre :global(a.lien-t:hover) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .cadre :global(.liens a:focus-visible),
   .cadre :global(a.lien:focus-visible),
   .cadre :global(a.lien-t:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -739,7 +739,6 @@
     border: 1px solid var(--hair-2);
     border-radius: 12px;
     background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: var(--edge-hi);
     color: var(--text);
     font-size: 0.9375rem;
     font-weight: 560;
@@ -750,7 +749,7 @@
       color var(--dur-fast) var(--ease-out);
   }
   .cadre :global(.autre svg) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (hover: hover) {
     .cadre :global(.autre:hover) {
@@ -759,7 +758,7 @@
     }
   }
   .cadre :global(.autre:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .cadre :global(.note) {
@@ -784,10 +783,10 @@
     transition: color var(--dur-fast) var(--ease-out);
   }
   .cadre :global(button.discret:hover) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .cadre :global(button.discret:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: 4px;
   }

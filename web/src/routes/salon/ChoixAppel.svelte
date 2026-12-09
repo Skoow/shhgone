@@ -124,7 +124,7 @@
     width: 20px;
     height: 20px;
     margin: 0;
-    accent-color: var(--accent);
+    accent-color: var(--accent-text);
   }
   .ligne:has(input:disabled) {
     opacity: 0.55;

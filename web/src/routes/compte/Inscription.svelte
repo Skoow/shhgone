@@ -371,7 +371,7 @@
     justify-content: center;
   }
   .ok {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 560;
   }
   .legal {

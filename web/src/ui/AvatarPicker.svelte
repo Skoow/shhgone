@@ -116,10 +116,10 @@
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .rond:hover {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent-text);
   }
   .rond:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
   }
   .rond img {

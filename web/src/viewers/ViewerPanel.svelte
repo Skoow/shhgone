@@ -360,10 +360,10 @@
     background: var(--surface-3);
   }
   progress::-webkit-progress-value {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   progress::-moz-progress-bar {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .foot {
     display: flex;

@@ -1178,12 +1178,12 @@
       background: rgb(var(--accent-rgb) / 0.05);
     }
     .dropzone:hover .dz-ic {
-      color: var(--accent);
+      color: var(--accent-text);
       transform: translateY(-2px);
     }
   }
   :global(.vessel.drop) .dropzone {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: rgb(var(--accent-rgb) / 0.08);
   }
   .dz-ic {
@@ -1216,7 +1216,7 @@
   /* Mise en avant à l'arrivée depuis l'accueil : deux pulsations douces. */
   .dz-box.spot,
   .make.spot {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     animation: spot-pulse 1100ms var(--ease-out) 2;
   }
   .make.spot {
@@ -1263,7 +1263,7 @@
     }
   }
   :global(.vessel.drop) .dz-box {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: rgb(var(--accent-rgb) / 0.08);
   }
   /* Page d'envoi vide (retours DROP) : cadre en tête de la liste, texte blanc entier. Compact
@@ -1341,7 +1341,7 @@
       transform var(--dur-press) var(--ease-out);
   }
   .mk :global(svg) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .mk:active {
     transform: scale(0.96);
@@ -1556,7 +1556,7 @@
     border-radius: 14px;
     background: var(--surface-3);
     box-shadow: inset 0 0 0 1px var(--hair-2);
-    color: var(--accent);
+    color: var(--accent-text);
     cursor: pointer;
     transition: transform var(--dur-press) var(--ease-out);
   }
@@ -1565,7 +1565,7 @@
     background: var(--accent-tint);
   }
   .plus:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 
@@ -1635,7 +1635,7 @@
     background: var(--surface-1);
   }
   .mfield:focus-within {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .mfield input {
@@ -1767,7 +1767,7 @@
       transform: none;
     }
     .dropzone.ghost:focus-visible {
-      border-color: var(--accent);
+      border-color: var(--accent-text);
     }
     /* Photos et vidéos côte à côte (petites vignettes) : toutes les catégories tiennent ensemble. */
     .groups {

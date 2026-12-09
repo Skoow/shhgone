@@ -73,7 +73,7 @@
     color: var(--on-accent);
   }
   input:focus-visible + .face {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {

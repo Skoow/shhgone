@@ -129,7 +129,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .tab[aria-current="page"] {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* « Déconnexion » : le libellé le plus long (11 lettres) tient sans « … » dès 360 px. */
   .tab.out .lb {

@@ -227,7 +227,7 @@
     font-size: 1.0625rem;
   }
   .summary b {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 680;
   }
   .ctl {
@@ -260,7 +260,7 @@
   .line > :global(svg) {
     flex: none;
     margin-top: 2px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .rights {
     display: grid;

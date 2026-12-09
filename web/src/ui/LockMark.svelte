@@ -82,7 +82,7 @@
   }
   .ok,
   .open {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* Pastille (UI5) : disque de la surface sous le cadenas, posé sur le coin bas-droit de
      l'icône ; le bouton entier (icône comprise) fait 44 px. */
@@ -139,7 +139,7 @@
   }
   .badge.ok .pill,
   .badge.open .pill {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .badge.error .pill {
     color: var(--danger);

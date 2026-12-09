@@ -465,7 +465,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
   .kept {

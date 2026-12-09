@@ -195,7 +195,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--accent);
+    background: var(--accent-text);
     transform-origin: left center;
     transform: scaleX(var(--r));
     transition:

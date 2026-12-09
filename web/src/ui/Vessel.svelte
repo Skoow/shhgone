@@ -90,7 +90,7 @@
       stroke-dasharray var(--dur-slow) var(--ease-out);
   }
   .drop .track {
-    stroke: var(--accent);
+    stroke: var(--accent-text);
     stroke-width: 2;
     stroke-dasharray: 96 100;
   }
@@ -102,7 +102,7 @@
     opacity: 0;
   }
   .soft {
-    stroke: var(--accent);
+    stroke: var(--accent-text);
     stroke-width: 4;
   }
   .core {

@@ -1137,7 +1137,6 @@ export const en = {
   "offers.card.ttl": "Share duration",
   "offers.card.opens": "Opens up to",
   "offers.card.free": "no account",
-  "offers.price.free": "Free",
   "offers.card.month": "for 1\u00a0month",
   "offers.card.year": "or {price} for 1\u00a0year",
   "offers.card.cta": "See the plan",

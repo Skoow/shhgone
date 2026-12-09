@@ -191,7 +191,7 @@
     margin: 0;
   }
   .links a:not(.act) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .act {
     display: inline-flex;
@@ -210,7 +210,7 @@
   }
   .act:focus-visible,
   .links a:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 </style>

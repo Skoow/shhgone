@@ -117,7 +117,7 @@
     border-radius: var(--r-sm);
   }
   .seek:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 4px;
   }
   .b {
@@ -148,7 +148,7 @@
     height: 12px;
     margin-top: -6px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-text);
     box-shadow: 0 1px 3px rgb(var(--shadow-rgb) / 0.45);
   }
   .mini .knob {
@@ -162,7 +162,7 @@
     opacity: 0.86;
   }
   .b.on {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   @media (prefers-reduced-motion: reduce) {
     .b {

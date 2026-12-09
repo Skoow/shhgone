@@ -238,12 +238,12 @@
     color: var(--text);
   }
   .toc button[aria-current] {
-    color: var(--accent);
+    color: var(--accent-text);
     background: rgb(var(--accent-rgb) / 0.08);
     box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35);
   }
   .toc button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Ordinateur : sommaire à gauche, qui reste à l'écran ; un trait signale la section lue. */
@@ -287,7 +287,7 @@
       inset-inline-start: -1px;
       width: 2px;
       border-radius: 2px;
-      background: var(--accent);
+      background: var(--accent-text);
     }
   }
 
@@ -364,7 +364,7 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
     font-weight: 600;
     text-decoration: none;
@@ -378,7 +378,7 @@
   }
   .addr:focus-visible,
   .copy:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .copy {
@@ -431,7 +431,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-text);
   }
   /* Commandes à recopier : défilent seules en largeur, la page ne défile jamais de côté. */
   .cmd {
@@ -448,12 +448,12 @@
     white-space: pre;
   }
   .cmd:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .more {
     position: relative;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
   /* Lien seul sur sa ligne : cible d'appui de 44 px de haut par une zone invisible, sans changer
@@ -488,7 +488,7 @@
     color: var(--link-blue);
   }
   .tech summary:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .tech-in {
@@ -508,7 +508,7 @@
     display: inline-flex;
     align-items: center;
     min-block-size: 44px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--fs-small);
     font-weight: 560;
   }

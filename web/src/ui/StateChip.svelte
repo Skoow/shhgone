@@ -43,7 +43,7 @@
   }
   .ready {
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .draining {
     background: var(--warn-tint);

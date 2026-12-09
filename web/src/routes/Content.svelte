@@ -776,7 +776,7 @@
     background: rgb(var(--gold-rgb) / 0.16);
   }
   .report:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (forced-colors: active) {
@@ -786,7 +786,7 @@
     }
   }
   .forget:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
     border-radius: 4px;
   }

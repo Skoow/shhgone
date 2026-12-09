@@ -199,7 +199,7 @@
     height: 40px;
     border: 1px solid var(--hair-2);
     border-radius: var(--r-md);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .lock {
     fill: none;
@@ -217,7 +217,7 @@
     transform: none;
   }
   .sealed .lockbox {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: var(--accent-tint);
   }
   .paused .lockbox,
@@ -314,7 +314,7 @@
   .sealed-word {
     display: inline-block;
     font-size: 0.6em;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .line {
     position: absolute;
@@ -330,7 +330,7 @@
     stroke-width: 1;
   }
   .bar {
-    stroke: var(--accent);
+    stroke: var(--accent-text);
     stroke-width: 2;
     stroke-linecap: round;
     transition:
@@ -372,7 +372,7 @@
     background: var(--line-strong);
   }
   .sealed .notch {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   @media (max-width: 559px) {
     .capsule {

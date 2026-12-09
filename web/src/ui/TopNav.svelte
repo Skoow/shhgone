@@ -358,15 +358,12 @@
     padding: 0;
     list-style: none;
   }
-  /* Liens principaux : une capsule discrète qui les tient ensemble ; écritures blanches. */
+  /* Liens principaux en simple texte (8 décembre) : plus de capsule autour, ni de bord ; un fond
+     léger au survol et sur la page en cours. */
   .main {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 4px;
-    border-radius: var(--r-pill);
-    background: rgb(var(--fg-rgb) / 0.025);
-    box-shadow: inset 0 0 0 1px rgb(var(--blue-2-rgb) / 0.12);
   }
   .main > li {
     position: relative;
@@ -391,21 +388,11 @@
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .nl:hover,
-  .nl.on {
+  .nl.on,
+  .nl[aria-current="page"],
+  .btn.ghost:hover,
+  .btn.ghost[aria-current="page"] {
     background: rgb(var(--fg-rgb) / 0.08);
-  }
-  /* Page en cours : fond menthe très léger et un trait menthe sous le mot. */
-  .nl[aria-current="page"] {
-    background: rgb(var(--accent-rgb) / 0.1);
-  }
-  .nl[aria-current="page"]::after {
-    content: "";
-    position: absolute;
-    inset-inline: 14px;
-    inset-block-end: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
   }
   .dd-b :global(svg) {
     color: rgb(var(--fg-rgb) / 0.7);
@@ -413,7 +400,7 @@
   }
   .dd-b.on :global(svg) {
     transform: rotate(180deg);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* Salon « bientôt » (sans __SALONS__) : un bouton qui l'annonce. Avec __SALONS__, l'entrée est
      un lien ordinaire : même couleur et même curseur que les autres (plus de « interdit »). */
@@ -436,14 +423,14 @@
     border-radius: var(--r-pill);
     background: rgb(var(--accent-rgb) / 0.1);
     box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.28);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.6875rem;
     font-weight: 600;
   }
   .nl:focus-visible,
   .btn:focus-visible,
   .it:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   [aria-disabled="true"] {
@@ -530,7 +517,7 @@
   }
   .mint {
     background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .blue {
     background: rgb(var(--deep-rgb) / 0.16);
@@ -566,7 +553,8 @@
       transform var(--dur-press) var(--ease-out);
   }
   .btn.ghost {
-    border: 1px solid rgb(var(--blue-2-rgb) / 0.26);
+    border: 0;
+    background: transparent;
     color: var(--fg-hi);
   }
   /* Menu du compte (4 décembre) : bouton au nom du pseudo, panneau aligné à droite. */
@@ -613,7 +601,7 @@
     background: rgb(var(--fg-rgb) / 0.05);
   }
   .ai:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* « Se déconnecter » : fond rouge (demande du 4 décembre). */
@@ -626,16 +614,9 @@
   .ai.out:focus-visible {
     background: color-mix(in srgb, var(--danger) 20%, transparent);
   }
-  .btn.ghost:hover {
-    border-color: rgb(var(--blue-2-rgb) / 0.5);
-    background: rgb(var(--fg-rgb) / 0.04);
-  }
   .btn.solid {
     background: var(--sig-blue);
     color: #fff;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.2),
-      0 8px 24px -10px rgb(51 102 255 / 0.8);
   }
   .btn.solid:hover {
     background: var(--sig-blue-hover);
@@ -666,7 +647,7 @@
       padding: 0;
       overflow: hidden;
       color: transparent;
-      background: var(--accent);
+      background: var(--accent-text);
     }
   }
   /* Tablette tactile (iPad) et téléphone en paysage : cibles d'appui de 44 px (36 et 40 px à la
@@ -693,8 +674,13 @@
     .panel {
       border: 1px solid CanvasText;
     }
-    .btn {
+    .btn:not(.ghost) {
       border: 1px solid ButtonText;
+    }
+    /* Page en cours : le fond léger disparaît en couleurs forcées ; un cadre la montre. */
+    .nl[aria-current="page"],
+    .btn.ghost[aria-current="page"] {
+      outline: 1px solid Highlight;
     }
   }
 </style>

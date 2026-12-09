@@ -1148,7 +1148,6 @@ export const fr = {
   "offers.card.ttl": "Durée d'un partage",
   "offers.card.opens": "Ouvertures au plus",
   "offers.card.free": "sans compte",
-  "offers.price.free": "Gratuit",
   "offers.card.month": "pour 1\u202fmois",
   "offers.card.year": "ou {price} pour 1\u202fan",
   "offers.card.cta": "Voir l'offre",

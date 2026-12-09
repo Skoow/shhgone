@@ -346,7 +346,7 @@
     transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
   .box.over .drop {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background-color: rgb(var(--accent-rgb) / 0.1);
   }
   .up {
@@ -357,7 +357,6 @@
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 0 28px -4px rgb(var(--accent-rgb) / 0.6);
   }
   .bx-r {
     display: grid;
@@ -397,7 +396,6 @@
     font-size: 1.0625rem;
     font-weight: 650;
     cursor: pointer;
-    box-shadow: 0 12px 30px -14px rgb(var(--accent-rgb) / 0.7);
     transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
   }
   .pick:hover {
@@ -440,7 +438,7 @@
     transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
   }
   .mk :global(svg) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   /* Téléphone : hauteur fixe des trois carrés, assez grande pour un libellé sur deux lignes (avec
      la pastille « bientôt » du Salon). Sans cela, à 412 px (Pixel 7, accueil anglais), « Photo or
@@ -470,7 +468,7 @@
     padding: 1px 7px;
     border-radius: var(--r-pill);
     background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.6875rem;
     font-weight: 600;
   }
@@ -541,7 +539,7 @@
     height: 5px;
     margin-inline: 12px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-text);
     vertical-align: middle;
     transform: translateY(-1px);
   }
@@ -658,11 +656,11 @@
   }
   .s3 .g {
     --r: 2px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .s4 .g {
     --r: 1.6px;
-    color: var(--accent);
+    color: var(--accent-text);
     opacity: 0.8;
   }
   .s3::before,
@@ -671,7 +669,7 @@
     content: attr(data-c);
     position: absolute;
     inset: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     pointer-events: none;
     -webkit-mask-image: radial-gradient(circle, #000 1.1px, transparent 1.8px);
     mask-image: radial-gradient(circle, #000 1.1px, transparent 1.8px);

@@ -327,8 +327,8 @@
   }
   .tag.on {
     background: var(--accent-tint);
-    color: var(--accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
   }
   .tag.off {
     background: var(--surface-2);
@@ -392,14 +392,13 @@
     border: 1px solid var(--hair-2);
     border-radius: 10px;
     background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: var(--edge-hi);
     color: var(--text);
     font-size: var(--fs-small);
     font-weight: 560;
     text-decoration: none;
   }
   .act:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .gone-logo {

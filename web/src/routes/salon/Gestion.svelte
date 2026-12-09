@@ -197,11 +197,11 @@
     cursor: pointer;
   }
   .regles button[aria-checked="true"] {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: var(--accent-tint);
   }
   .regles button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   .ligne {

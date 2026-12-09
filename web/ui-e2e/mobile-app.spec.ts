@@ -221,13 +221,14 @@ test.describe("téléphone façon app", () => {
     await expect(page.locator("header.top .small.on")).toHaveText("Lien prêt");
     await page.evaluate(() => scrollTo(0, 0));
 
-    // Confirmation : feuille qui monte du bas, gros boutons, focus sur Annuler.
+    // Confirmation : fenêtre posée en haut, à la hauteur des cartes de message (8 décembre ; avant :
+    // feuille qui montait du bas), gros boutons, focus sur Annuler.
     await done.scrollIntoViewIfNeeded();
     await done.click();
     const conf = page.getByRole("dialog", { name: "Nouveau partage" });
     await expect(conf).toBeVisible();
-    const box = (await conf.boundingBox())!;
-    expect(box.y + box.height).toBeGreaterThan(844 - 2); // ancrée en bas
+    // Fin de l'arrivée (translation de 16 px), puis le haut à --haut-carte (88 px sous 600 px).
+    await expect.poll(async () => Math.round((await conf.boundingBox())!.y)).toBe(88);
     await expect(conf.getByRole("button", { name: "Annuler" })).toBeFocused();
     for (const b of await conf.getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await shot(page, "feuille-confirmation");

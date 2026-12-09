@@ -123,7 +123,7 @@
     cursor: progress;
   }
   .tip:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   .bubble {

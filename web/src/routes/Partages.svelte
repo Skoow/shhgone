@@ -555,7 +555,7 @@
     box-shadow: inset 0 0 0 1px var(--hair);
   }
   .tab:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   @media (hover: hover) {
@@ -624,7 +624,7 @@
     color: var(--text-2);
   }
   .ic.salon {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .list {
     display: grid;
@@ -701,8 +701,8 @@
   }
   .tag.on {
     background: var(--accent-tint);
-    color: var(--accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
   }
   /* Toutes les ouvertures prises (PG-19) : ni vert « En cours », ni grisé « Terminé ». */
   .tag.drained {
@@ -722,7 +722,7 @@
     font: inherit;
   }
   .cherche input:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 1px;
   }
   .tag.off {
@@ -787,7 +787,6 @@
     border: 1px solid var(--hair-2);
     border-radius: 10px;
     background: rgb(var(--fg-rgb) / 0.045);
-    box-shadow: var(--edge-hi);
     color: var(--text);
     font-family: inherit;
     font-size: var(--fs-small);
@@ -828,12 +827,12 @@
     margin-top: var(--sp-2);
   }
   .act.principal {
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    border-color: color-mix(in srgb, var(--accent-text) 45%, transparent);
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .act:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {
@@ -842,22 +841,21 @@
       border-color: rgb(var(--fg-rgb) / 0.2);
     }
     .act.principal:hover {
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      background: color-mix(in srgb, var(--accent-text) 22%, transparent);
     }
   }
   .retrait {
     margin-inline-start: auto;
   }
-  .acts.une-ligne {
-    flex-wrap: nowrap;
-  }
+  /* Salon actif : trois boutons serrés sur une ligne ; s'ils ne tiennent vraiment pas (carte très
+     étroite), ils passent à la ligne plutôt que de déborder. */
   .acts.une-ligne > :global(*) {
     flex: 1 1 auto;
-    min-width: 0;
   }
   .acts.une-ligne .act,
   .acts.une-ligne :global(.btn) {
     width: 100%;
+    gap: 6px;
     padding-inline: 10px;
     white-space: nowrap;
   }

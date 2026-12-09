@@ -53,7 +53,7 @@
     height: 28px;
     border-radius: 8px;
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .etapes {
     display: grid;

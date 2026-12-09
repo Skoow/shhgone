@@ -88,7 +88,7 @@
     height: 28px;
     width: 3px;
     border-radius: 0 3px 3px 0;
-    background: var(--accent);
+    background: var(--accent-text);
     transform: scaleY(0);
     transition: transform 420ms var(--ease-settle);
   }
@@ -109,7 +109,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   summary:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
     border-radius: 8px;
   }
@@ -129,11 +129,11 @@
   }
   details[open] summary :global(svg) {
     transform: rotate(180deg);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (hover: hover) {
     summary:hover :global(svg) {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   .a {

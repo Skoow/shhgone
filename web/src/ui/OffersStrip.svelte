@@ -143,13 +143,13 @@
     margin-block: -12px;
     padding-inline: 4px;
     border-radius: 8px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--fs-small);
     font-weight: 600;
     text-decoration: none;
   }
   .more:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {
@@ -196,7 +196,7 @@
     transform: scale(0.98);
   }
   button.tier:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (hover: hover) {
@@ -404,7 +404,7 @@
     color: var(--pro);
   }
   .big .tier:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
   }
   @media (hover: hover) {

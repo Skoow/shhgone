@@ -141,7 +141,7 @@
     background: var(--text-3);
   }
   .pastille.ok {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .pastille.maintenance,
   .pastille.suspendu {

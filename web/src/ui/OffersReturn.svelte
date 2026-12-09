@@ -156,7 +156,7 @@
     margin: 0;
   }
   .links a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .act,
   .lnk {
@@ -178,7 +178,7 @@
   }
   .act:focus-visible,
   .lnk:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 </style>

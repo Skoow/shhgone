@@ -139,29 +139,16 @@
   .btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: scale(0.97);
   }
+  /* Boutons plats (8 décembre) : ni ombre, ni reflet, ni relief ; la menthe et le texte foncé
+     dans les deux thèmes. */
   .primary {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.4),
-      inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.14),
-      0 10px 24px -14px rgb(var(--shadow-rgb) / 0.9);
-  }
-  /* Reflet : une bande claire traverse le bouton principal une fois au survol (transform seulement). */
-  .primary::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.45) 50%, transparent 70%);
-    transform: translateX(-120%);
-    pointer-events: none;
   }
   .secondary {
     background: rgb(var(--fg-rgb) / 0.045);
     color: var(--text);
     border-color: var(--hair-2);
-    box-shadow: var(--edge-hi);
   }
   .ghost {
     background: transparent;
@@ -170,7 +157,6 @@
   .danger {
     background: var(--danger);
     color: var(--on-danger);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
   }
   .danger-line {
     background: transparent;
@@ -180,10 +166,6 @@
   @media (hover: hover) {
     .primary:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--accent-hover);
-    }
-    .primary:hover:not(:disabled, [aria-disabled="true"])::after {
-      transform: translateX(120%);
-      transition: transform 760ms var(--ease-out);
     }
     .secondary:hover:not(:disabled, [aria-disabled="true"]) {
       background: rgb(var(--fg-rgb) / 0.08);
@@ -205,10 +187,6 @@
     background: var(--surface-2);
     color: var(--text-disabled);
     border-color: transparent;
-    box-shadow: none;
-  }
-  .btn:disabled::after {
-    display: none;
   }
   .btn[aria-disabled="true"] {
     cursor: progress;
@@ -218,10 +196,6 @@
     background: var(--surface-2);
     color: var(--text-disabled);
     border-color: transparent;
-    box-shadow: none;
-  }
-  .btn.soft::after {
-    display: none;
   }
   .ic {
     display: inline-flex;
@@ -283,9 +257,6 @@
     .btn:active:not(:disabled, [aria-disabled="true"]) {
       transform: none;
     }
-    .primary::after {
-      display: none;
-    }
     .lk-open,
     .lk-closed {
       transform: none !important;
@@ -299,9 +270,6 @@
     .btn.soft {
       border-color: GrayText;
       color: GrayText;
-    }
-    .primary::after {
-      display: none;
     }
   }
 </style>

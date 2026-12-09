@@ -71,7 +71,7 @@
   }
   .sec :global(.ok) {
     margin: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 560;
   }
   .sec :global(.err) {

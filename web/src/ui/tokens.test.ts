@@ -44,7 +44,7 @@ const PAIRS: [string, string, number, number][] = [
   ["--text-2", "--surface-2", 7.55, 4.5],
   ["--text-2", "--surface-3", 6.85, 4.5],
   ["--text-3", "--surface-2", 5.45, 4.5],
-  ["--accent", "--bg", 12.16, 3],
+  ["--accent-text", "--bg", 12.16, 3],
   ["--on-accent", "--accent", 11.8, 4.5],
   ["--on-accent", "--accent-hover", 13.45, 4.5],
   ["--danger", "--surface-2", 7.38, 4.5],
@@ -52,7 +52,7 @@ const PAIRS: [string, string, number, number][] = [
   ["--danger", "--danger-tint", 7.61, 4.5],
   ["--warn", "--warn-tint", 9.57, 4.5],
   ["--warn", "--surface-2", 10.34, 4.5],
-  ["--accent", "--accent-tint", 9.54, 4.5],
+  ["--accent-text", "--accent-tint", 9.54, 4.5],
   ["--info", "--surface-2", 7.98, 4.5],
   ["--plus", "--surface-2", 8.14, 4.5],
   ["--plus", "--plus-tint", 7.72, 4.5],
@@ -163,7 +163,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       // §3.1
       "--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong",
       "--text", "--text-2", "--text-3", "--text-disabled", "--accent", "--accent-hover",
-      "--on-accent", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
+      "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
       "--warn-tint", "--info", "--selection", "--scrim",
       // Formules payantes
       "--plus", "--plus-tint", "--plus-line", "--pro", "--pro-tint", "--pro-line",
@@ -188,6 +188,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       // §5
       "--sp-1", "--sp-2", "--sp-3", "--sp-4", "--sp-5", "--sp-6", "--sp-7", "--sp-8",
       "--haut-carte", // même hauteur des cartes et fenêtres (8 décembre)
+      "--logo-point-bord", // liseré des points du logo en clair (8 décembre)
       "--r-sm", "--r-md", "--r-lg", "--r-xl", "--r-2xl", "--r-pill",
       "--e-2", "--e-3", "--edge", "--e-vessel",
       // §7.2
@@ -335,7 +336,7 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     for (const k of LIGHT.keys()) if (k !== "color-scheme") expect(T.has(k), k).toBe(true);
     // Toute couleur de texte, de fond, de trait ou de voile du thème sombre a sa valeur claire.
     const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
-      "--accent", "--accent-hover", "--on-accent", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
+      "--accent", "--accent-hover", "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
       "--plus", "--plus-tint", "--plus-line", "--pro", "--pro-tint", "--pro-line", "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2", "--vessel",
       "--edge-hi", "--seal-light", "--paper", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-2", "--e-3", "--edge", "--e-vessel", ...THEME_TOKENS];
     for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
@@ -554,7 +555,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   const LIGHT_PAIRS: [string, string, number][] = [
     ...PAIRS.map(([fg, bg, , min]) => [fg, bg, min] as [string, string, number]),
     ["--text", "--surface-1", 4.5], ["--text-2", "--bg", 4.5], ["--text-3", "--bg", 4.5], ["--text-3", "--surface-3", 4.5],
-    ["--accent", "--bg", 4.5], ["--accent", "--surface-1", 4.5], ["--accent", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
+    ["--accent-text", "--bg", 4.5], ["--accent-text", "--surface-1", 4.5], ["--accent-text", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
     ["--text-cool", "--bg", 4.5], ["--text-cool-0", "--bg", 4.5], ["--text-cool-b", "--bg", 4.5], ["--text-cool-2", "--bg", 4.5], ["--text-cool-3", "--bg", 4.5],
     ["--hue-blue", "--bg", 4.5], ["--hue-blue-2", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
     ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5], ["--term-dim", "--bg", 4.5], ["--term-alert", "--bg", 4.5],
@@ -567,6 +568,22 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   for (const [fg, bg, min] of LIGHT_PAIRS) {
     it(`${fg} / ${bg} ≥ ${min}`, () => expect(contrast(lhex(fg), lhex(bg))).toBeGreaterThanOrEqual(min));
   }
+  it("accent (8 décembre) : menthe #5FE3B5 et texte #05140F sur les boutons dans les deux thèmes ; l'accent écrit en vert foncé de la même teinte en clair", () => {
+    for (const get of [hex, lhex]) {
+      expect(get("--accent").toUpperCase()).toBe("#5FE3B5");
+      expect(get("--on-accent").toUpperCase()).toBe("#05140F");
+    }
+    expect(hex("--accent-text").toUpperCase()).toBe("#5FE3B5");
+    expect(lhex("--accent-text").toUpperCase()).toBe("#087553");
+    expect(contrast(lhex("--accent-text"), lhex("--bg"))).toBeGreaterThanOrEqual(4.5);
+    const teinte = (h: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+      const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+      const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (x * 60 + 360) % 360;
+    };
+    expect(Math.abs(teinte(lhex("--accent-text")) - teinte(hex("--accent")))).toBeLessThanOrEqual(5);
+  });
   it("bleus des formules : Plus et Pro distincts, texte blanc lisible sur le bouton bleu", () => {
     expect(contrast(lhex("--plus"), lhex("--pro"))).toBeGreaterThanOrEqual(1.6);
     expect(contrast(lhex("--plus-line"), lhex("--pro-line"))).toBeGreaterThanOrEqual(1.6);

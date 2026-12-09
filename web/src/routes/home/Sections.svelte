@@ -419,7 +419,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-height: 44px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
     text-decoration: underline;
     text-decoration-thickness: 1px;
@@ -432,7 +432,7 @@
     transform: translateX(4px);
   }
   .more:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
     border-radius: 6px;
   }
@@ -493,7 +493,7 @@
     font-size: var(--fs-micro);
   }
   .lk-b .lk-l {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .lk-v {
     font-family: var(--font-mono);
@@ -502,7 +502,7 @@
     overflow-wrap: anywhere;
   }
   .lk-b .lk-v {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
   @media (min-width: 600px) {
@@ -558,7 +558,7 @@
     color: var(--hue-blue-2);
   }
   .never .sv-t {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .sv-col ul {
     display: grid;
@@ -680,7 +680,7 @@
     translate: 0 -50%;
     border-radius: 50%;
     background: var(--sunk);
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent-text);
   }
   .ops {
     display: flex;
@@ -726,7 +726,7 @@
     outline-offset: 3px;
   }
   .op:focus-visible {
-    outline: 2px solid var(--focus, var(--accent));
+    outline: 2px solid var(--focus, var(--accent-text));
     outline-offset: 3px;
   }
   @media (hover: hover) {
@@ -766,12 +766,12 @@
     flex: none;
     width: 64px;
     height: 22px;
-    background: radial-gradient(circle, var(--accent) 0 1.6px, transparent 2px) 0 0 / 8px 8px;
+    background: radial-gradient(circle, var(--accent-text) 0 1.6px, transparent 2px) 0 0 / 8px 8px;
     -webkit-mask-image: linear-gradient(90deg, #000, transparent);
     mask-image: linear-gradient(90deg, #000, transparent);
   }
   .gone {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 650;
   }
   .early {
@@ -953,7 +953,7 @@
     overflow-wrap: anywhere;
   }
   .term b {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
 

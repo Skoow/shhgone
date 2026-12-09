@@ -351,12 +351,12 @@
   }
   @media (hover: hover) {
     .lien:hover {
-      color: var(--accent);
+      color: var(--accent-text);
       text-decoration-color: currentColor;
     }
   }
   .lien:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Rejoindre : carte à part, sous les actions ; icône de lien, « sans compte » en pastille menthe. */
@@ -378,7 +378,7 @@
     height: 40px;
     border-radius: 12px;
     background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .rtx {
     display: grid;
@@ -461,10 +461,6 @@
   .principal {
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.4),
-      inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.14),
-      0 10px 24px -14px rgb(var(--shadow-rgb) / 0.9);
   }
   @media (hover: hover) {
     .principal:hover {
@@ -475,7 +471,7 @@
     transform: scale(0.97);
   }
   .b-entrer:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {

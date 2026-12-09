@@ -349,7 +349,7 @@
     padding: 2px 10px;
     border-radius: 999px;
     background: var(--barre-salon);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 0.8125rem;
     line-height: 1.5;
     white-space: nowrap;
@@ -459,7 +459,7 @@
     box-shadow: 0 0 0 2px var(--surface-1);
   }
   .point.en {
-    background: var(--accent);
+    background: var(--accent-text);
   }
   .point.hors {
     background: #ff5f5f;

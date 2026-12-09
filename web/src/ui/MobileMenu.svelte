@@ -277,7 +277,7 @@
     transform: translateY(0) rotate(-45deg);
   }
   .mm-b[aria-expanded="true"] {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   @media (prefers-reduced-motion: reduce) {
     .burger span {
@@ -294,7 +294,7 @@
     cursor: not-allowed;
   }
   .mm-b:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   /* Panneau sous l'en-tête, pleine largeur, fond plein : rien ne transparaît dessous. Ouverture
@@ -406,7 +406,7 @@
   }
   .mm-l[aria-current="page"] {
     background: rgb(var(--accent-rgb) / 0.08);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .mm-l.soon {
     color: var(--text-2);
@@ -473,7 +473,7 @@
     color: var(--text);
   }
   :is(.mm-l, .mm-in, .mm-up):focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (forced-colors: active) {

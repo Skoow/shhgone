@@ -383,7 +383,7 @@
   .demo {
     min-width: 0;
     grid-template-columns: minmax(0, 1fr);
-    --mint: var(--accent);
+    --mint: var(--accent-text);
     position: relative;
     display: grid;
     grid-template-rows: auto auto auto;
@@ -986,7 +986,7 @@
     background: rgb(var(--fg-rgb) / 0.06);
   }
   .toggle:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: -2px;
   }
   /* Pause : la seule boucle (le curseur) s'arrête ; les animations finies vont à leur terme. */

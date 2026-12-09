@@ -14,7 +14,7 @@
   .coche {
     display: block;
     margin-inline: auto;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .rond,
   .trait {

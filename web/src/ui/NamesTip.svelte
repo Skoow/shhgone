@@ -24,7 +24,7 @@
   }
   @media (hover: hover) {
     :global(.names-tip:hover) {
-      color: var(--accent);
+      color: var(--accent-text);
     }
   }
   svg {
@@ -41,7 +41,7 @@
     stroke-linejoin: round;
   }
   .body {
-    fill: var(--accent);
+    fill: var(--accent-text);
   }
   @media (forced-colors: active) {
     .body {

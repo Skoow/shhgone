@@ -730,7 +730,7 @@
     transform: scale(0.97);
   }
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
   }
   @media (prefers-reduced-motion: reduce) {
