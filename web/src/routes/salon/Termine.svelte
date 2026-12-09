@@ -46,12 +46,14 @@
     isolation: isolate;
     margin-inline: calc(50% - 50cqw);
     margin-block-start: calc(-1 * var(--sp-5));
-    /* Toute la hauteur de la fenêtre sous l'en-tête du site, le cadre au milieu. */
+    /* Toute la hauteur de la fenêtre sous l'en-tête du site ; la carte en haut, à la même
+       hauteur que les autres cartes de message (8 décembre : plus centrée, elle sautait selon
+       son contenu). La marge du haut compense le décalage négatif ci-dessus. */
     display: grid;
-    align-content: center;
+    align-content: start;
     min-height: calc(100dvh - 64px);
     box-sizing: border-box;
-    padding: var(--sp-6) clamp(16px, 4vw, 72px) var(--sp-7);
+    padding: var(--sp-5) clamp(16px, 4vw, 72px) var(--sp-7);
     background:
       radial-gradient(70% 60% at 20% 30%, rgb(var(--accent-rgb) / 0.08), transparent 70%),
       radial-gradient(60% 70% at 90% 90%, rgb(51 102 255 / 0.1), transparent 70%),
@@ -157,8 +159,8 @@
       margin-block-start: calc(-1 * var(--sp-3));
       align-content: start;
       min-height: calc(100dvh - 56px);
-      /* Même gouttière que les autres cartes de message (16 px). */
-      padding: var(--sp-4) var(--sp-4) var(--sp-5);
+      /* Même gouttière que les autres cartes de message (16 px) ; haut compensé comme ci-dessus. */
+      padding: var(--sp-3) var(--sp-4) var(--sp-5);
     }
   }
   @media (prefers-reduced-motion: reduce) {

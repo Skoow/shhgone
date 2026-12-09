@@ -108,7 +108,7 @@
   <Button variant={triggerVariant} {dense} bind:el={trigger} {icon} {disabled} onpress={ask} aria-label={triggerName} aria-describedby={describedby}>{#if narrowIcon}<span class="hide-narrow">{label}</span>{:else}{label}{/if}</Button>
 {/if}
 
-<Sheet bind:open={sheet} title={label} onclose={sheetClosed}>
+<Sheet bind:open={sheet} title={label} onclose={sheetClosed} haut>
   <div class={["sheet-confirm", kind]} role="group" aria-labelledby="{uid}-smsg">
     <p id="{uid}-smsg" class="msg">{message}</p>
     <div class="big">

@@ -11,8 +11,11 @@
     children: Snippet;
     /** Appelé à chaque fermeture (Échap, croix, fond, ou `open` repassé à faux). */
     onclose?: () => void;
+    /** Fenêtre de confirmation : haut à la même distance sous l'en-tête que les cartes de
+     *  message, sur ordinateur comme sur téléphone ; elle grandit vers le bas (8 décembre). */
+    haut?: boolean;
   };
-  let { open = $bindable(false), title, children, onclose }: Props = $props();
+  let { open = $bindable(false), title, children, onclose, haut = false }: Props = $props();
 
   const uid = $props.id();
   let dlg: HTMLDialogElement | undefined = $state();
@@ -55,7 +58,7 @@
   }
 </script>
 
-<dialog bind:this={dlg} class="sheet" aria-labelledby="{uid}-t" onclose={closed} onclick={backdrop}>
+<dialog bind:this={dlg} class={["sheet", { haut }]} data-fenetre-haut={haut ? "" : undefined} aria-labelledby="{uid}-t" onclose={closed} onclick={backdrop}>
   {#if open}
     <div class="head">
       <h2 id="{uid}-t">{title}</h2>
@@ -134,6 +137,29 @@
     }
     .sheet[open] {
       animation: sheet-up 340ms var(--ease-view);
+    }
+  }
+  /* Fenêtre de confirmation (8 décembre) : son haut tombe là où commence une carte de message
+     (--haut-carte, tokens.css), quel que soit son contenu ; elle grandit vers le bas. Sur
+     téléphone aussi : carte posée en haut, avec la gouttière de 16 px, au lieu de la feuille du
+     bas. */
+  .sheet.haut {
+    margin: var(--haut-carte) auto auto;
+    max-height: calc(100dvh - var(--haut-carte) - var(--sp-4));
+  }
+  @media (max-width: 899px) {
+    .sheet.haut {
+      width: calc(100% - 2 * var(--sp-4));
+      margin: var(--haut-carte) auto auto;
+      padding: var(--sp-5);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+    }
+    .sheet.haut::before {
+      content: none;
+    }
+    .sheet.haut[open] {
+      animation: sheet-in var(--dur-slow) var(--ease-out);
     }
   }
   .head {

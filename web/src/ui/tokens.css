@@ -191,6 +191,10 @@
   --sp-6: 32px;
   --sp-7: 48px;
   --sp-8: 64px;
+  /* Haut des cartes de message et des fenêtres de confirmation, depuis le haut de la fenêtre :
+     en-tête du site (64 px) + marge de la page (24) + marge de la carte (32) ; téléphone :
+     60 + 12 + 32, et 60 + 12 + 16 sous 600 px (8 décembre : même hauteur partout). */
+  --haut-carte: 120px;
 
   /* §5.2 rayons */
   --r-sm: 6px;
@@ -502,5 +506,17 @@
   /* Plus spécifique que `::selection` de base.css (chargé après) : texte sélectionné lisible. */
   :root ::selection {
     color: HighlightText;
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --haut-carte: 104px;
+  }
+}
+/* Téléphone étroit : la carte de message n'a que 16 px de marge en haut (CarteMessage). */
+@media (max-width: 599px) {
+  :root {
+    --haut-carte: 88px;
   }
 }

@@ -348,11 +348,12 @@
 {/if}
 
 <style>
-  /* Écran final centré dans la page, dans les deux sens. */
+  /* Écran final centré en largeur ; en hauteur, la carte à la même place que les autres cartes
+     de message (8 décembre). */
   .centre {
     display: grid;
-    place-items: center;
-    min-height: calc(100dvh - 160px);
+    justify-items: center;
+    align-content: start;
   }
   .tel {
     display: grid;

@@ -187,6 +187,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--fs-ready", "--wd-ready", "--ls-ready", "--fs-screen", "--wd-screen",
       // §5
       "--sp-1", "--sp-2", "--sp-3", "--sp-4", "--sp-5", "--sp-6", "--sp-7", "--sp-8",
+      "--haut-carte", // même hauteur des cartes et fenêtres (8 décembre)
       "--r-sm", "--r-md", "--r-lg", "--r-xl", "--r-2xl", "--r-pill",
       "--e-2", "--e-3", "--edge", "--e-vessel",
       // §7.2

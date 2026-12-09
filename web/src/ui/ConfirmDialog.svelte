@@ -27,7 +27,7 @@
   }
 </script>
 
-<Sheet bind:open {title}>
+<Sheet bind:open {title} haut>
   <div class="cd" data-confirm-dialog>
     {#if message}<p class="msg">{message}</p>{/if}
     {#if children}{@render children()}{/if}
