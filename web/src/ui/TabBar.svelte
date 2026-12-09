@@ -10,13 +10,16 @@
   import { currentTab, tabPath, tabsFor, type TabId } from "../app/tabbar";
   import { accountFlag } from "../app/account-flag.svelte";
   import { followLink, href, router } from "../app/router.svelte";
-  import { t, type Key } from "../i18n/i18n.svelte";
+  import { getLang, t, type Key } from "../i18n/i18n.svelte";
+  import { parOrdreAlpha } from "../i18n/ordre";
   import { announce } from "./announce";
   import TabIcon from "./TabIcon.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
 
   // Le compte ouvert est dit par accountFlag (posé par la session) : aucun code du compte ici.
-  const tabs = $derived(tabsFor(accountFlag.connected));
+  // Onglets par ordre alphabétique de leur libellé (décision du propriétaire du 9 décembre) ;
+  // « Déconnexion », une action et pas un onglet, reste au bout.
+  const tabs = $derived(parOrdreAlpha(tabsFor(accountFlag.connected), (x) => t(`tabs.${x.id}` as Key), getLang()));
   const current = $derived(currentTab(router.current.name));
 
   function soon(id: TabId) {

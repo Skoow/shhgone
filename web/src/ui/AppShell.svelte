@@ -6,6 +6,8 @@
   import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { SOURCE_URL } from "../routes/pages/depot";
   import { t, getLang } from "../i18n/i18n.svelte";
+  import { parOrdreAlpha } from "../i18n/ordre";
+  import ThemeToggle from "./ThemeToggle.svelte";
   import Aurora from "./Aurora.svelte";
   import EnglishLink from "./EnglishLink.svelte";
 
@@ -92,8 +94,9 @@
   type FootLink = { label: string; path?: string; url?: string; soon?: boolean; report?: boolean };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
   // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
-  const parLibelle = (l: FootLink[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, getLang(), { sensitivity: "base" }));
-  const footCols = $derived<{ id: string; title: string; links: FootLink[] }[]>([
+  // Colonnes rangées de même par leur titre (Aide, Confiance, Légal ; décision du 9 décembre).
+  const parLibelle = (l: FootLink[]) => parOrdreAlpha(l, (x) => x.label, getLang());
+  const footCols = $derived<{ id: string; title: string; links: FootLink[] }[]>(parOrdreAlpha([
     // Plus d'« Envoyer », de « Mes partages » ni de « Salon bientôt » ;
     // plus d'« Offres » (l'en-tête et le menu y mènent). Plus de colonne « Produit » : elle ne
     // menait qu'à « Téléchargements », retirée le 28 novembre (D42-33).
@@ -126,7 +129,7 @@
         { label: t("foot.report"), path: "/report", report: true },
       ]),
     },
-  ]);
+  ], (c) => c.title, getLang()));
   // « Envoyer » (/) n'est la page courante que sur l'accueil : un partage ouvert a aussi « / » pour chemin.
   const pathHere = (p: string) => (router.current.name !== "notfound" && currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
   // « Mes partages » et « Mes salons » sont des onglets racine quand la barre d'onglets est là : pas de Retour.

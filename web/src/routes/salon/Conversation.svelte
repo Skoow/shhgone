@@ -7,6 +7,7 @@
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
+  import { parOrdreAlpha } from "../../i18n/ordre";
   import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
   import { announce } from "../../ui/announce";
   import { routeTitle } from "../../app/title";
@@ -269,6 +270,19 @@
       document.removeEventListener("keydown", echap);
     };
   });
+  // Entrées du « ⋮ » par ordre alphabétique dans la langue affichée (décision du propriétaire du
+  // 9 décembre) : le libellé du son change (couper / réactiver), l'ordre suit.
+  const entreesOptions = $derived(
+    parOrdreAlpha(
+      [
+        { id: "son", lib: silencieux ? t("salon.son.reactiver") : t("salon.son.silence") },
+        { id: "fichiers", lib: t("salon.files.title") },
+        { id: "params", lib: t("salon.params") },
+      ],
+      (x) => x.lib,
+      lang,
+    ),
+  );
   function option(f: () => void): void {
     options = false;
     // Le focus revient au « ⋮ » (fenêtre fermée : Panneau et Sheet le rendent à leur ouvreur).
@@ -1183,15 +1197,21 @@
       <div class="opts" bind:this={boiteOptions}>
         <button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>
         <ul class="opts-l" id="salon-options" hidden={!options} aria-label={t("salon.options")}>
-          <li>
-            {#if silencieux}
-              <button type="button" onclick={() => option(() => S.silencieux(null))} data-opt-notif="reactiver"><Bell size={18} aria-hidden="true" />{t("salon.son.reactiver")}</button>
+          {#each entreesOptions as o (o.id)}
+            {#if o.id === "son"}
+              <li>
+                {#if silencieux}
+                  <button type="button" onclick={() => option(() => S.silencieux(null))} data-opt-notif="reactiver"><Bell size={18} aria-hidden="true" />{o.lib}</button>
+                {:else}
+                  <button type="button" onclick={() => option(() => (choixSilence = true))} data-opt-notif="couper"><BellOff size={18} aria-hidden="true" />{o.lib}</button>
+                {/if}
+              </li>
+            {:else if o.id === "fichiers"}
+              <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
-              <button type="button" onclick={() => option(() => (choixSilence = true))} data-opt-notif="couper"><BellOff size={18} aria-hidden="true" />{t("salon.son.silence")}</button>
+              <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{o.lib}</button></li>
             {/if}
-          </li>
-          <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{t("salon.files.title")}</button></li>
-          <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{t("salon.params")}</button></li>
+          {/each}
         </ul>
       </div>
     </div>

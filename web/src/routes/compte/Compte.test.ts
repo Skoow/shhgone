@@ -92,7 +92,8 @@ describe("page Compte : une seule page, sans doublon", () => {
     // 4 décembre : le profil en tête de page ; le menu ouvre une section à la fois.
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
     // 6 décembre : « Code d'accès » retiré (confirmation par passkey sur Salons seulement).
-    expect(menu).toEqual(["Mes capacités", "Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    // Ordre alphabétique (décision du propriétaire du 9 décembre) ; « Mes capacités » s'ouvre d'abord.
+    expect(menu).toEqual(["Appareils et passkeys", "Clé de récupération", "Mes capacités", "Vos données"]);
     expect(document.querySelector("[data-lock-screen], [data-lock-settings], [data-lock-short-page]")).toBeNull();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Mes capacités"]);
     expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Mes capacités");

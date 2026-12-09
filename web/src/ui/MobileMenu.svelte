@@ -9,9 +9,10 @@
   // Page Offres : « Se connecter » y ramène (« ?next=pricing », COMPTE-21).
   const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { accountFlag } from "../app/account-flag.svelte";
+  import { parOrdreAlpha } from "../i18n/ordre";
   import ThemeToggle from "./ThemeToggle.svelte";
   import { ouvrirCouche } from "../app/precedent";
-  import { t } from "../i18n/i18n.svelte";
+  import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import { ChevronRight, Clock, Plus, Tag, User, Users } from "./Icon";
   import { untrack, type Component } from "svelte";
@@ -37,15 +38,16 @@
   // en tête (MOBILE-15, TRANS-16) ; « Sécurité » n'est PAS remis (décision du propriétaire du
   // 2 décembre ci-dessus, que TRANS-16 contredisait). Connecté, « Offres » reste dans
   // l'application (« /pricing/buy » : barre du bas, offre du compte ; MOBILE-11).
+  // Ordre alphabétique dans la langue affichée (décision du propriétaire du 9 décembre).
   type Link = { label: string; path: string; icon: Component; soon?: string };
-  const links = $derived<Link[]>([
+  const links = $derived<Link[]>(parOrdreAlpha([
     ...(__COMPTES__ && accountFlag.connected ? [] : [{ label: t("shares.new"), path: "/send", icon: Plus }]),
     { label: t("nav.shares"), path: "/shares", icon: Clock },
     ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
     { label: t("nav.offers"), path: __COMPTES__ && accountFlag.connected ? "/pricing/buy" : "/pricing", icon: Tag },
     // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
     ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
-  ]);
+  ] as Link[], (l) => l.label, getLang()));
   const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/account", icon: User }] : []);
   const here = (p: string) => (currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
 

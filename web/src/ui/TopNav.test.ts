@@ -55,7 +55,7 @@ describe("TopNav", () => {
     flushSync();
     expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("true");
     const items = [...panel(btn("Envoyer")).querySelectorAll("[data-nav-item]")];
-    expect(items.map((i) => i.querySelector(".it-t")!.textContent)).toEqual(["Fichiers", "Note", "Vocal", "Photo ou vidéo"]);
+    expect(items.map((i) => i.querySelector(".it-t")!.textContent)).toEqual(["Fichiers", "Note", "Photo ou vidéo", "Vocal"]); // ordre alphabétique (9 décembre)
     for (const i of items) {
       expect(i.querySelector(".it-ic svg")).not.toBeNull();
       expect(i.querySelector(".it-d")!.textContent!.length).toBeGreaterThan(5);
@@ -69,7 +69,7 @@ describe("TopNav", () => {
     flushSync();
     const p = panel(btn("Sécurité"));
     const titles = [...p.querySelectorAll(".it-t")].map((e) => e.textContent);
-    expect(titles).toEqual(["Comment ça marche", "Ce que voit le serveur", "Sécurité en détail", "Confidentialité", "Signaler un abus"]);
+    expect(titles).toEqual(["Ce que voit le serveur", "Comment ça marche", "Confidentialité", "Sécurité en détail", "Signaler un abus"]); // ordre alphabétique (9 décembre)
     const hrefs = [...p.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(expect.arrayContaining(["/security", "/privacy", "/report"]));
     expect(hrefs.some((h) => h?.includes("#"))).toBe(false);

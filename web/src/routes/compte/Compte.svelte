@@ -19,6 +19,7 @@
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
+  import { parOrdreAlpha } from "../../i18n/ordre";
   import { announce } from "../../ui/announce";
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
   import Banner from "../../ui/Banner.svelte";
@@ -136,13 +137,16 @@
 
   // Menu (4 décembre) : une section à la fois, comme une page à part ; le titre de la section
   // reçoit le focus. Le profil (photo, pseudo, « Membre depuis ») est toujours en haut de la page.
-  const SOMMAIRE = [
+  const SECTIONS = [
     ["sec-capacites", "account.section.capacities"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
   ] as const;
-  type Onglet = (typeof SOMMAIRE)[number][0];
+  type Onglet = (typeof SECTIONS)[number][0];
+  // Sections par ordre alphabétique dans la langue affichée (décision du propriétaire du
+  // 9 décembre) ; « Mes capacités » reste celle qui s'ouvre d'abord.
+  const SOMMAIRE = $derived(parOrdreAlpha(SECTIONS, ([, cle]) => t(cle), getLang()));
   // Clé de récupération venant de servir (bandeau à lire) : sa section d'abord.
   let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-capacites");
   async function aller(id: Onglet) {

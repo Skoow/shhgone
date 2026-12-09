@@ -25,6 +25,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
+  import { parOrdreAlpha } from "../i18n/ordre";
   import ThemeToggle from "./ThemeToggle.svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
@@ -206,19 +207,32 @@
   }
 
   type Item = { id: string; icon: Component<{ size?: number; strokeWidth?: number }> | null; add?: "media" | "voice" | "note"; tint: string; title: string; desc: string; run?: () => void; path?: string };
-  const shareItems = $derived<Item[]>([
+  // Entrées de chaque menu, et menus de la barre, par ordre alphabétique dans la langue affichée
+  // (décision du propriétaire du 9 décembre, i18n/ordre.ts).
+  const alpha = <T extends { title: string }>(l: T[]) => parOrdreAlpha(l, (x) => x.title, getLang());
+  const shareItems = $derived<Item[]>(alpha([
     { id: "fichiers", icon: Upload, tint: "mint", title: t("nav.share.fichiers.t"), desc: t("nav.share.fichiers.d", { size: formatBytes(CONTENT_MAX, getLang()) }), run: () => share("fichiers") },
     { id: "texte", icon: null, add: "note", tint: "blue", title: t("nav.share.texte.t"), desc: t("nav.share.texte.d"), run: () => share("texte") },
     { id: "vocal", icon: null, add: "voice", tint: "cyan", title: t("nav.share.vocal.t"), desc: t("nav.share.vocal.d"), run: () => share("vocal") },
     { id: "media", icon: null, add: "media", tint: "amber", title: t("nav.share.media.t"), desc: t("nav.share.media.d"), run: () => share("media") },
-  ]);
-  const secItems = $derived<Item[]>([
+  ]));
+  const secItems = $derived<Item[]>(alpha([
     { id: "how", icon: Compass, tint: "mint", title: t("nav.sec.how.t"), desc: t("nav.sec.how.d"), run: () => void section("comment") },
     { id: "server", icon: Server, tint: "blue", title: t("nav.sec.server.t"), desc: t("nav.sec.server.d"), run: () => void section("serveur") },
     { id: "page", icon: ShieldCheck, tint: "cyan", title: t("nav.sec.page.t"), desc: t("nav.sec.page.d"), path: "/security" },
     { id: "privacy", icon: EyeOff, tint: "blue", title: t("nav.sec.privacy.t"), desc: t("nav.sec.privacy.d"), path: "/privacy" },
     { id: "report", icon: Flag, tint: "amber", title: t("nav.sec.report.t"), desc: t("nav.sec.report.d"), path: "/report" },
-  ]);
+  ]));
+  const principaux = $derived(alpha([
+    { id: "share" as const, title: t("nav.share") },
+    { id: "security" as const, title: t("nav.security") },
+    { id: "offers" as const, title: t("nav.offers") },
+  ]));
+  // « Partages » et « Salons » (à droite) : rangés de même ; le compte reste au bout.
+  const pages = $derived(alpha([
+    { path: "/shares", title: t("nav.shares"), data: "data-nav-shares" },
+    ...(__SALONS__ ? [{ path: "/rooms", title: t("nav.rooms"), data: "data-nav-rooms" }] : []),
+  ]));
 </script>
 
 {#snippet entry(it: Item)}
@@ -264,20 +278,25 @@
 
 <nav class="topnav" aria-label={t("nav.label")} bind:this={wrap}>
   <ul class="main">
-    <li>{@render menu("share", t("nav.share"), shareItems)}</li>
     <!-- « Salon » retiré de la barre (3 décembre, demande du propriétaire) : doublon avec « Mes salons »,
          d'où part « Nouveau salon ». -->
-    <li>{@render menu("security", t("nav.security"), secItems)}</li>
-    <li>
-      <a class="nl" href={href("/pricing")} aria-current={here("/pricing")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/pricing"))} {...off}>{t("nav.offers")}</a>
-    </li>
+    {#each principaux as p (p.id)}
+      {#if p.id === "share"}
+        <li>{@render menu("share", p.title, shareItems)}</li>
+      {:else if p.id === "security"}
+        <li>{@render menu("security", p.title, secItems)}</li>
+      {:else}
+        <li>
+          <a class="nl" href={href("/pricing")} aria-current={here("/pricing")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/pricing"))} {...off}>{p.title}</a>
+        </li>
+      {/if}
+    {/each}
   </ul>
   <div class="acts">
-    <a class="btn ghost" href={href("/shares")} aria-current={here("/shares")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/shares"))} {...off} data-nav-shares>{t("nav.shares")}</a>
-    {#if __SALONS__}
-      <!-- « Mes salons » (28 novembre) : les salons créés, à côté de « Mes partages ». -->
-      <a class="btn ghost" href={href("/rooms")} aria-current={here("/rooms")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/rooms"))} {...off} data-nav-rooms>{t("nav.rooms")}</a>
-    {/if}
+    <!-- « Partages » et « Salons » (28 novembre), par ordre alphabétique. -->
+    {#each pages as p (p.path)}
+      <a class="btn ghost" href={href(p.path)} aria-current={here(p.path)} onclick={(e) => (busy ? e.preventDefault() : followLink(e, p.path))} {...off} {...{ [p.data]: "" }}>{p.title}</a>
+    {/each}
     {#if __COMPTES__}
       <!-- Compte : « Se connecter », ou « Mon compte » et « Se déconnecter » une fois connecté. -->
       {#if accountFlag.connected}

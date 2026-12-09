@@ -6,7 +6,8 @@
   // un appui ailleurs ferme la liste ; le focus revient au bouton.
   import { account } from "../../account/session.svelte";
   import { href } from "../../app/router.svelte";
-  import { t } from "../../i18n/i18n.svelte";
+  import { getLang, t } from "../../i18n/i18n.svelte";
+  import { parOrdreAlpha } from "../../i18n/ordre";
   import { ChevronLeft, Folder, MessagesSquare, SlidersHorizontal, User } from "../../ui/Icon";
   import Logo from "../../ui/Logo.svelte";
 
@@ -16,6 +17,20 @@
   let boite: HTMLDivElement | undefined = $state();
   // Compte seulement dans une version avec comptes (__COMPTES__) ; sinon ni Paramètres ni connexion.
   const connecte = $derived(__COMPTES__ && account.etat === "ouvert");
+  // Par ordre alphabétique dans la langue affichée (décision du propriétaire du 9 décembre).
+  type Lien = { path: string; lib: string; ic: "logo" | "salons" | "partages" | "params" | "connexion" };
+  const liens = $derived(
+    parOrdreAlpha<Lien>(
+      [
+        { path: "/", lib: t("salon.sortie.accueil"), ic: "logo" },
+        { path: "/rooms", lib: t("nav.rooms"), ic: "salons" },
+        { path: "/shares", lib: t("nav.shares"), ic: "partages" },
+        ...(connecte ? [{ path: "/account", lib: t("nav.account.settings"), ic: "params" as const }] : __COMPTES__ ? [{ path: "/account/sign-in", lib: t("account.login.title"), ic: "connexion" as const }] : []),
+      ],
+      (l) => l.lib,
+      getLang(),
+    ),
+  );
 
   function fermer(rendreFocus: boolean) {
     ouvert = false;
@@ -46,14 +61,17 @@
   </button>
   {#if ouvert}
     <ul class="liste" id="{uid}-liste" data-salon-sortie>
-      <li><a href={href("/")}><span class="ic"><Logo variant="mark" /></span>{t("salon.sortie.accueil")}</a></li>
-      <li><a href={href("/rooms")}><MessagesSquare size={18} aria-hidden="true" />{t("nav.rooms")}</a></li>
-      <li><a href={href("/shares")}><Folder size={18} aria-hidden="true" />{t("nav.shares")}</a></li>
-      {#if connecte}
-        <li><a href={href("/account")}><SlidersHorizontal size={18} aria-hidden="true" />{t("nav.account.settings")}</a></li>
-      {:else if __COMPTES__}
-        <li><a href={href("/account/sign-in")}><User size={18} aria-hidden="true" />{t("account.login.title")}</a></li>
-      {/if}
+      {#each liens as l (l.path)}
+        <li>
+          <a href={href(l.path)}>
+            {#if l.ic === "logo"}<span class="ic"><Logo variant="mark" /></span>
+            {:else if l.ic === "salons"}<MessagesSquare size={18} aria-hidden="true" />
+            {:else if l.ic === "partages"}<Folder size={18} aria-hidden="true" />
+            {:else if l.ic === "params"}<SlidersHorizontal size={18} aria-hidden="true" />
+            {:else}<User size={18} aria-hidden="true" />{/if}{l.lib}</a
+          >
+        </li>
+      {/each}
     </ul>
   {/if}
 </div>
