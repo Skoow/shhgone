@@ -123,6 +123,14 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  // Seul dans le salon, le créateur s'y voit : « Vous », en ligne, avec la couronne (8 décembre) ;
+  // bouton visible de retour au site (accueil).
+  const moiA = page.locator("[data-presents] [data-present-moi]");
+  await expect(moiA).toContainText("Vous");
+  await expect(moiA).toContainText("en ligne");
+  await expect(moiA.locator("[data-couronne]")).toHaveCount(1);
+  await expect(page.locator("[data-salon-accueil]")).toBeVisible();
+  await expect(page.locator("[data-salon-accueil]")).toHaveAttribute("href", "/");
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageB = await ctxB.newPage();
@@ -175,6 +183,8 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     expect(bleu.vu).toBe(bleu.attendu);
     // Présence : la photo de B (déchiffrée, adresse blob:) et sa pastille verte, chez A ; « en ligne » en texte.
     const presB = page.locator("[data-presents] li").filter({ hasText: pseudoB });
+    await expect(pageB.locator("[data-salon-accueil]")).toBeVisible(); // téléphone aussi (8 décembre)
+    await expect(pageB.locator("[data-presents] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
     await expect(presB.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 30_000 });
     await expect(presB.locator(".point.en")).toHaveCount(1);
     await expect(presB).toContainText("en ligne");

@@ -16,6 +16,7 @@
   import { announce } from "../../ui/announce";
   import { pseudoLibreSalon, retenirPseudoInvite } from "../../account/session.svelte";
   import { codeDe } from "../compte/erreurs";
+  import { Crown } from "../../ui/Icon";
 
   const vue = S.vue;
   const conv = S.conversation()!;
@@ -151,7 +152,7 @@
       <!-- Connexion perdue (CONV-16) : présence inconnue, aucune pastille. -->
       <Avatar siege={l.s} nom={l.nom} taille={40} enLigne={connecte ? l.enLigne : null} />
       <span class="qui">
-        <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.moi}{" "}({t("salon.room.you")}){/if}{#if l.s === conv.createurSiege}{" · "}{t("salon.room.creator")}{/if}</span>
+        <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.moi}{" "}({t("salon.room.you")}){/if}{#if l.s === conv.createurSiege}{" · "}{t("salon.room.creator")}<span class="couronne" aria-hidden="true" data-couronne><Crown size={14} strokeWidth={2} /></span>{/if}</span>
         {#if connecte}<span class="vu">{l.vu}</span>{/if}
         {#if l.aAvatar && l.s !== conv.moi}<button type="button" class="masquer" aria-pressed={S.masques.has(l.s)} onclick={() => (S.masques.has(l.s) ? S.masques.delete(l.s) : S.masques.add(l.s))}>{t("salon.avatar.masquer")}</button>{/if}
         {#if vue.createur && l.s !== conv.moi}
@@ -186,6 +187,12 @@
 <Gestion />
 
 <style>
+  .couronne {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-inline-start: 4px;
+    color: var(--accent-text, var(--accent));
+  }
   .membres {
     list-style: none;
     margin: 0;

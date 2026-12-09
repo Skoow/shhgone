@@ -29,7 +29,7 @@
   import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, ChevronLeft, Crown, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import Logo from "../../ui/Logo.svelte";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
@@ -999,6 +999,8 @@
 <svelte:window onkeydown={echappe} />
 
 <!-- Un message (bulle, rangée d'actions, réactions, menu). `album` : case d'un album de photos. -->
+{#snippet couronne()}<span class="couronne" role="img" aria-label={t("salon.room.creator")} title={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/snippet}
+
 {#snippet message(e: Bulle, premier: boolean, dernier: boolean, album: boolean)}
   {@const dc = decompte(e)}
   {@const media = !e.retire && e.piece !== null && (e.piece.sorte === "image" || e.piece.sorte === "video")}
@@ -1130,9 +1132,11 @@
 <div bind:this={salon} class={["salon", { replie: !colonne, seul: autres.length === 0 }]} data-salon>
   <header class="tete">
     <div class="ident">
-      <!-- Ordinateur (CONV-11) : le salon prend toute la fenêtre, la barre du site est cachée ;
-           le logo ramène à l'accueil (vrai chargement de page : la garde de sortie prévient). -->
-      <a class="accueil" href={import.meta.env.BASE_URL} aria-label={t("salon.room.accueil")} title={t("salon.room.accueil")} data-salon-accueil><Logo variant="mark" /></a>
+      <!-- CONV-11 : le salon prend toute la fenêtre, la barre du site est cachée. Bouton de retour
+           au site, visible sur ordinateur comme sur téléphone (demande du 8 décembre) : flèche et
+           logo, la flèche seule sur téléphone ; il ramène à l'accueil, d'où les Paramètres du site
+           sont accessibles (vrai chargement de page : la garde de sortie prévient). -->
+      <a class="accueil" href={import.meta.env.BASE_URL} aria-label={t("salon.room.accueil")} title={t("salon.room.accueil")} data-salon-accueil><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" /><span class="marque"><Logo variant="mark" /></span></a>
       <!-- Photos des autres dans l'en-tête : seulement quand la colonne des participants n'est
            pas à l'écran (téléphone, fenêtre étroite) ; sinon elles y seraient deux fois
            (demande du propriétaire, 1er décembre). -->
@@ -1198,23 +1202,22 @@
 
   <!-- Les autres participants : photo, pastille verte ou rouge, et l'état en texte. -->
   <div class="cote" id="salon-presents">
-    {#if autres.length > 0}
-      <!-- Comme la vitrine (5 décembre) : les autres, puis « Vous », sans titre. -->
-      <ul class="presents" aria-label={t("salon.room.presents")} data-presents>
-        {#each autres as m (m.s)}
-          <li class={[`c${m.couleur}`, { hors: !m.enLigne }]}>
-            <Avatar siege={m.s} nom={m.nom} taille={32} enLigne={connecte ? m.enLigne : null} />
-            <span class="pq"><bdi class="pn">{m.nom}</bdi>{#if connecte}<span class="pv">{texteVu(conv.presence.get(m.s), maintenant, lang)}</span>{/if}</span>
-          </li>
-        {/each}
-        <li class={`c${conv.couleur(conv.moi)}`} data-present-moi>
-          <Avatar siege={conv.moi} nom={nom(conv.moi)} taille={32} enLigne={connecte ? true : null} />
-          <span class="pq"><span class="pn">{majuscule(t("salon.room.you"))}</span><span class="pv">{connecte ? t("salon.room.seen.online") : t("salon.room.horsligne")}</span></span>
+    <!-- Comme la vitrine (5 décembre) : les autres, puis « Vous », sans titre. « Vous » y est
+         toujours, même seul dans le salon (le créateur ne s'y voyait pas tant que personne
+         n'était entré, demande du 8 décembre) ; couronne sur le créateur du salon. -->
+    <ul class="presents" aria-label={t("salon.room.presents")} data-presents>
+      {#each autres as m (m.s)}
+        <li class={[`c${m.couleur}`, { hors: !m.enLigne }]}>
+          <Avatar siege={m.s} nom={m.nom} taille={32} enLigne={connecte ? m.enLigne : null} />
+          <span class="pq"><span class="pn"><bdi>{m.nom}</bdi>{#if m.s === conv.createurSiege}{@render couronne()}{/if}</span>{#if connecte}<span class="pv">{texteVu(conv.presence.get(m.s), maintenant, lang)}</span>{/if}</span>
         </li>
-      </ul>
-    {:else}
-      <p class="cote-vide">{t("salon.room.presents.vide")}</p>
-    {/if}
+      {/each}
+      <li class={`c${conv.couleur(conv.moi)}`} data-present-moi>
+        <Avatar siege={conv.moi} nom={nom(conv.moi)} taille={32} enLigne={connecte ? true : null} />
+        <span class="pq"><span class="pn">{majuscule(t("salon.room.you"))}{#if conv.moi === conv.createurSiege || vue.createur}{@render couronne()}{/if}</span><span class="pv">{connecte ? t("salon.room.seen.online") : t("salon.room.horsligne")}</span></span>
+      </li>
+    </ul>
+    {#if autres.length === 0}<p class="cote-vide">{t("salon.room.presents.vide")}</p>{/if}
   </div>
 
   <section class="conv" aria-label={t("salon.room.label")} ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={deposer}>
@@ -1599,15 +1602,20 @@
     min-width: 0;
   }
   .accueil {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
     flex: none;
-    width: 40px;
-    height: 40px;
+    min-width: 44px;
+    height: 44px;
+    padding-inline: 6px 10px;
     border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text);
   }
-  .accueil :global(svg) {
+  .accueil .marque :global(svg) {
+    display: block;
     width: 26px;
     height: auto;
   }
@@ -1620,6 +1628,9 @@
   }
   @media (max-width: 899px) {
     .accueil {
+      padding-inline: 0;
+    }
+    .accueil .marque {
       display: none;
     }
   }
@@ -1945,6 +1956,13 @@
     white-space: nowrap;
     font-size: 0.875rem;
     font-weight: 600;
+  }
+  /* Couronne du créateur, dans la couleur d'accent, après le nom (8 décembre). */
+  .couronne {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-inline-start: 4px;
+    color: var(--accent-text, var(--accent));
   }
   .pv {
     color: var(--text-2);
