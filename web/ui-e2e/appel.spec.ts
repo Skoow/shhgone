@@ -16,7 +16,7 @@ import { createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
 import { quitterCompteCree } from "./inscription-helpers";
@@ -113,10 +113,32 @@ const fil = (page: Page) => page.getByRole("log");
 const appel = (page: Page) => page.locator("section[data-appel='dans']");
 const tuiles = (page: Page) => appel(page).locator("li.tuile");
 
-/** Garde chaque RTCPeerConnection de la page, pour lire ensuite par où passe le média. */
+/**
+ * Garde chaque RTCPeerConnection de la page, pour lire ensuite par où passe le média. Et
+ * `__bloquerSon` : tant qu'il est vrai, play() d'un <audio> arrêté est refusé hors d'un geste de
+ * l'utilisateur, comme par la politique de lecture automatique d'un navigateur (NotAllowedError),
+ * pour essayer « Activer le son ».
+ */
 async function espionner(ctx: BrowserContext): Promise<void> {
   await ctx.addInitScript(() => {
-    const w = window as unknown as { __pcs: RTCPeerConnection[]; RTCPeerConnection: typeof RTCPeerConnection };
+    const w = window as unknown as { __pcs: RTCPeerConnection[]; __bloquerSon: boolean; RTCPeerConnection: typeof RTCPeerConnection };
+    w.__bloquerSon = false;
+    // Geste : seulement pendant la tâche d'un clic (pas l'activation de quelques secondes de
+    // Chromium, qui laisserait passer la lecture lancée juste après « Décrocher »).
+    let geste = false;
+    addEventListener(
+      "click",
+      () => {
+        geste = true;
+        setTimeout(() => (geste = false), 0);
+      },
+      true,
+    );
+    const jouer = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      if (w.__bloquerSon && this instanceof HTMLAudioElement && this.paused && !geste) return Promise.reject(new DOMException("lecture refusée (essai)", "NotAllowedError"));
+      return jouer.call(this);
+    };
     w.__pcs = [];
     const Vrai = w.RTCPeerConnection;
     w.RTCPeerConnection = class extends Vrai {
@@ -158,6 +180,48 @@ async function etatDesConnexions(page: Page) {
     }
     return out;
   });
+}
+
+/**
+ * Son et image d'une tuile (bogue du 9 décembre : aucun son entre deux iPhone) : son <audio> et,
+ * s'il existe, son <video>, avec les pistes de leur flux et l'état de lecture.
+ */
+async function etatDuSon(tuile: Locator) {
+  return tuile.evaluate((li) => {
+    const lecteur = (el: HTMLMediaElement | null) => {
+      if (!el) return null;
+      const f = el.srcObject as MediaStream | null;
+      return { muet: el.muted, enPause: el.paused, pret: el.readyState >= 2, pistesSon: f?.getAudioTracks().length ?? 0, pistesImage: f?.getVideoTracks().length ?? 0 };
+    };
+    return { audio: li.querySelectorAll("audio").length, son: lecteur(li.querySelector("audio")), image: lecteur(li.querySelector("video")) };
+  });
+}
+
+/** Contraste WCAG entre deux couleurs CSS calculées « rgb(r, g, b) ». */
+function contraste(a: string, b: string): number {
+  const l = (c: string) => {
+    const [r, g, bl] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((x) => {
+      const v = Number(x) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [x, y] = [l(a), l(b)].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+}
+
+/**
+ * Bouton à deux états de l'écran d'appel (demande du 9 décembre) : enfoncé, il est plein avec un
+ * anneau autour ; rend aria-pressed, l'anneau (ombre), et les contrastes de l'anneau sur le fond de
+ * l'écran et de l'icône sur le bouton.
+ */
+async function etatBouton(b: Locator) {
+  const s = await b.evaluate((el) => {
+    const c = getComputedStyle(el);
+    return { presse: el.getAttribute("aria-pressed"), ombre: c.boxShadow, fondBouton: c.backgroundColor, icone: c.color, fondEcran: getComputedStyle(el.closest("section")!).backgroundColor };
+  });
+  const anneau = s.ombre === "none" ? null : (s.ombre.match(/rgba?\([^)]*\)/g) ?? []).at(-1) ?? null;
+  return { presse: s.presse, anneau: anneau !== null, contrasteAnneau: anneau ? contraste(anneau, s.fondEcran) : 0, contrasteIcone: contraste(s.icone, s.fondBouton) };
 }
 
 /** Compte par passkey (authentificateur virtuel de Chromium) : pseudo, passkey, clé notée, un groupe retapé. */
@@ -355,10 +419,43 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     await expect(bouton(b.page, "Changer de caméra (face ou dos)")).toHaveCount(0);
     // C est entré sans caméra : pas d'image, son initiale à la place.
     await expect(tuiles(page).filter({ hasText: `Nora${r.slice(2, 6)}` }).locator(".avatar")).toBeVisible();
+    // Son (bogue du 9 décembre, deux iPhone sans son) : chaque autre a son <audio>, jamais muet,
+    // qui joue un flux de son SEUL (WebKit laisse muet un flux qui porte aussi une piste vidéo
+    // sans image) ; l'image passe par un <video> muet, seulement caméra allumée (B), sans son.
+    for (const qui of [nomB, nomC])
+      await expect
+        .poll(async () => {
+          const e = await etatDuSon(tuiles(page).filter({ hasText: qui }));
+          return { audio: e.audio, son: e.son };
+        }, { timeout: 30_000 })
+        .toEqual({ audio: 1, son: { muet: false, enPause: false, pret: true, pistesSon: 1, pistesImage: 0 } });
+    expect((await etatDuSon(tuiles(page).filter({ hasText: nomB }))).image).toMatchObject({ muet: true, pistesSon: 0, pistesImage: 1 });
+    expect((await etatDuSon(tuiles(page).filter({ hasText: nomC }))).image).toBeNull();
+    // Le son ne se lance pas : pas de bouton « Activer le son ».
+    await expect(page.locator("[data-appel-son-bloque]")).toHaveCount(0);
 
     // --- Micro et caméra ---------------------------------------------------------------------------
+    // Boutons à deux états (demande du 9 décembre) : enfoncés, pleins avec un anneau autour,
+    // contrastés dans les deux thèmes ; relâchés, sans anneau.
+    expect(await etatBouton(bouton(b.page, "Couper le micro"))).toMatchObject({ presse: "false", anneau: false });
     await bouton(b.page, "Couper le micro").click();
     await expect(bouton(b.page, "Réactiver le micro")).toBeVisible();
+    await b.page.mouse.move(0, 0);
+    for (const theme of ["dark", "light"]) {
+      await b.page.evaluate((x) => (document.documentElement.dataset.theme = x), theme);
+      for (const nom of ["Réactiver le micro", "Éteindre la caméra"]) {
+        // Relu jusqu'à la fin des transitions de couleur du changement de thème.
+        await expect
+          .poll(async () => {
+            const e = await etatBouton(bouton(b.page, nom));
+            return { presse: e.presse, anneau: e.anneau, anneauAA: e.contrasteAnneau >= 3, iconeAA: e.contrasteIcone >= 4.5 };
+          }, { message: `${nom} (${theme})`, timeout: 5_000 })
+          .toEqual({ presse: "true", anneau: true, anneauAA: true, iconeAA: true });
+      }
+      await b.page.waitForFunction(() => document.getAnimations().every((x) => !(x instanceof CSSTransition) || x.playState !== "running"), undefined, { timeout: 5_000 }).catch(() => undefined);
+      await capture(b.page, `appel-boutons-${theme}`);
+    }
+    await b.page.evaluate(() => delete document.documentElement.dataset.theme);
     await bouton(b.page, "Éteindre la caméra").click();
     await expect(tuiles(page).filter({ hasText: `Hugo${r.slice(4, 8)}` }).locator(".avatar")).toBeVisible({ timeout: 30_000 });
     await bouton(c.page, "Allumer la caméra").click();
@@ -398,12 +495,25 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
   const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
   try {
     const demandes = suivreDemandes([["A", page], ["B", b.page]]);
+    // B est en train d'écrire (clavier ouvert sur un téléphone) quand l'appel arrive.
+    const saisieB = b.page.getByLabel("Message", { exact: true });
+    await saisieB.click();
+    await saisieB.pressSequentially("Je tape");
+    await expect(saisieB).toBeFocused();
     // Une seule autre personne en ligne : pas de choix, ça sonne chez elle.
     await bouton(page, "Appel audio").click();
     await expect(appel(page)).toBeVisible({ timeout: 30_000 });
     const sonnerie = b.page.locator("[data-sonnerie]");
     await expect(sonnerie).toBeVisible({ timeout: 30_000 });
     await expect(sonnerie).toContainText("Appel audio entrant");
+    // Clavier fermé tout seul (demande du 9 décembre) : le champ perd le focus, sans que rien
+    // d'autre ne le prenne ; le texte tapé reste ; l'appel est toujours dit au lecteur d'écran.
+    await expect(saisieB).not.toBeFocused();
+    expect(await b.page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await expect(saisieB).toHaveValue("Je tape");
+    await expect(b.page.locator(".live[aria-live='polite']")).toContainText("vous appelle");
+    // Lecture du son refusée par le navigateur chez B (simulée, voir espionner) : bouton visible.
+    await b.page.evaluate(() => ((window as unknown as { __bloquerSon: boolean }).__bloquerSon = true));
     // Décrocher (vert) à gauche, Refuser (rouge) à droite.
     const xDec = (await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).boundingBox())!.x;
     const xRef = (await sonnerie.getByRole("button", { name: "Refuser", exact: true }).boundingBox())!.x;
@@ -418,6 +528,18 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     await expect(appel(b.page).locator("[data-appel-reste]")).toContainText(/Appel gratuit\s*: encore 1:[0-5]\d/u);
     await expect(appel(page).locator("[data-appel-reste]")).toHaveCount(0);
     for (const p of [page, b.page]) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+    // « Activer le son » : visible tant que la lecture est refusée ; un geste la relance.
+    const bloque = appel(b.page).locator("[data-appel-son-bloque]");
+    await expect(bloque).toBeVisible({ timeout: 30_000 });
+    await expect(bloque).toContainText("Le navigateur n'a pas lancé le son de l'appel.");
+    expect(await axe(b.page)).toEqual([]);
+    await capture(b.page, "appel-son-bloque");
+    // Le geste (clic) relance la lecture ; le refus reste en place pour les lectures sans geste.
+    await bloque.getByRole("button", { name: "Activer le son", exact: true }).click();
+    await expect(bloque).toHaveCount(0);
+    await expect.poll(async () => (await etatDuSon(appel(b.page).locator("li.tuile[data-siege]"))).son, { timeout: 30_000 }).toEqual({ muet: false, enPause: false, pret: true, pistesSon: 1, pistesImage: 0 });
+    // Appel audio : aucun <video> pour l'autre, son seul.
+    expect((await etatDuSon(appel(b.page).locator("li.tuile[data-siege]"))).image).toBeNull();
     expect(await axe(b.page)).toEqual([]);
     await capture(b.page, "appel-gratuit");
 

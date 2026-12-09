@@ -104,6 +104,7 @@ export type DepsAppel = {
    * Opus avec redondance (facultatif ; absent ou null : choix du navigateur).
    */
   codecsAudio?(): RTCRtpCodec[] | null;
+  /** Flux vide (new MediaStream) : chaque piste distante reçue est rangée dans un flux neuf. */
   flux(): MediaStream;
   alea(): Uint8Array;
   maintenant(): number;
@@ -159,7 +160,17 @@ export class TropDAppels extends Error {
 /** Les bips de fin d'un appel gratuit commencent ce délai avant la coupure. */
 export const BIPS_AVANT_MS = 3_000;
 
-export type Participant = { siege: number; video: boolean; muet: boolean; flux: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
+/**
+ * `son` : flux neuf qui ne porte que la piste audio reçue (joué par un <audio> à lui) ; `image` :
+ * flux neuf qui ne porte que la piste vidéo (montrée, sans son, par un <video>). Séparés exprès :
+ * WebKit (Safari, et tous les navigateurs de l'iPhone) ne joue pas le son d'un élément dont le
+ * flux porte aussi une piste vidéo sans image (caméra coupée en face) : l'élément reste à
+ * readyState 0 et play() ne se termine jamais (banc du 9 décembre, conception des appels §5.1).
+ */
+export type Participant = { siege: number; video: boolean; muet: boolean; son: MediaStream | null; image: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
+
+/** Énergie audio cumulée (statistiques WebRTC totalAudioEnergy et totalSamplesDuration, en secondes). */
+export type Energie = { e: number; d: number };
 /**
  * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ;
  * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
@@ -184,7 +195,9 @@ export type Face = "user" | "environment";
 type Paire = {
   pc: RTCPeerConnection;
   offre: boolean;
-  flux: MediaStream;
+  /** Pistes reçues, chacune dans son propre flux neuf (voir Participant). */
+  son: MediaStream | null;
+  image: MediaStream | null;
   audio?: RTCRtpSender;
   video?: RTCRtpSender;
   /** Candidats reçus avant la description distante. */
@@ -331,6 +344,27 @@ export class Appel {
   get local(): MediaStream | null {
     return this.#local;
   }
+
+  /**
+   * Énergie audio cumulée, pour « qui parle » (parole.ts), lue dans les statistiques WebRTC,
+   * jamais par Web Audio : sur iPhone, brancher Web Audio sur un flux d'appel peut changer la
+   * sortie du son. `siege` : le son reçu de ce participant (inbound-rtp) ; null : notre micro
+   * tel qu'il part (media-source, sur une de nos connexions ; aucune : null). Rien n'est envoyé.
+   */
+  async energie(siege: number | null): Promise<Energie | null> {
+    const p = siege === null ? [...this.#paires.values()].find((x) => x.lien === "lie" && x.audio) : this.#paires.get(siege);
+    if (!p) return null;
+    const type = siege === null ? "media-source" : "inbound-rtp";
+    try {
+      let r: Energie | null = null;
+      (await p.pc.getStats()).forEach((s: { type?: string; kind?: string; totalAudioEnergy?: number; totalSamplesDuration?: number }) => {
+        if (s.type === type && s.kind === "audio" && typeof s.totalAudioEnergy === "number" && typeof s.totalSamplesDuration === "number") r = { e: s.totalAudioEnergy, d: s.totalSamplesDuration };
+      });
+      return r;
+    } catch {
+      return null;
+    }
+  }
   /**
    * Temps, en secondes entières, à l'instant (pour l'écran, relu chaque seconde) : `duree` dans
    * l'appel, `reste` de l'appel gratuit, `attente` avant le prochain appel gratuit (0 : aucune),
@@ -359,7 +393,7 @@ export class Appel {
       .map(([siege, p]) => {
         const x = this.#paires.get(siege);
         const lien = t - p.vu > PRESENCE_DOUTE_MS ? "coupe" : (x?.lien ?? "connexion");
-        return { siege, video: p.video, muet: p.muet, flux: x?.flux ?? null, lien };
+        return { siege, video: p.video, muet: p.muet, son: x?.son ?? null, image: x?.image ?? null, lien };
       });
   }
 
@@ -900,7 +934,7 @@ export class Appel {
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
     });
-    const p: Paire = { pc, offre, flux: this.#d.flux(), attente: [], distante: false, lien: "connexion", debut: this.#d.maintenant() };
+    const p: Paire = { pc, offre, son: null, image: null, attente: [], distante: false, lien: "connexion", debut: this.#d.maintenant() };
     this.#paires.set(siege, p);
     const id = this.#id;
     pc.onicecandidate = (e) => {
@@ -911,9 +945,15 @@ export class Appel {
     };
     pc.ontrack = (e) => {
       // Une piste par sorte au plus : une offre piégée ne fait pas empiler des pistes.
+      // Chaque piste dans un flux neuf, rempli avant d'être donné à un élément : jamais de piste
+      // ajoutée après coup à un flux déjà posé (WebKit peut l'ignorer), jamais son et image
+      // dans le même flux (voir Participant).
       const k = e.track.kind;
-      if ((k !== "audio" && k !== "video") || p.flux.getTracks().some((t) => t.kind === k)) return;
-      p.flux.addTrack(e.track);
+      if (this.#paires.get(siege) !== p || (k !== "audio" && k !== "video") || (k === "audio" ? p.son : p.image)) return;
+      const f = this.#d.flux();
+      f.addTrack(e.track);
+      if (k === "audio") p.son = f;
+      else p.image = f;
       this.#d.change();
     };
     pc.onconnectionstatechange = () => {
@@ -1097,7 +1137,7 @@ export class Appel {
     } catch {
       // déjà fermée
     }
-    for (const t of p.flux.getTracks()) t.stop();
+    for (const f of [p.son, p.image]) for (const t of f?.getTracks() ?? []) t.stop();
     // Un participant de moins : les autres flux peuvent reprendre du débit.
     if (p.lien === "lie") this.#borner();
   }

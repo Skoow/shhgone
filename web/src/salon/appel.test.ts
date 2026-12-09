@@ -96,6 +96,13 @@ class FauxPC {
   close() {
     this.fermee = true;
   }
+  /** Statistiques rendues par getStats (énergie audio : « qui parle ») ; `statsKo` : getStats échoue. */
+  stats: Record<string, unknown>[] = [];
+  statsKo = false;
+  getStats = async () => {
+    if (this.statsKo) throw new Error("stats");
+    return new Map(this.stats.map((s, i) => [String(i), s]));
+  };
   etat(s: string) {
     this.connectionState = s;
     this.onconnectionstatechange?.();
@@ -280,6 +287,68 @@ describe("appel à deux", () => {
     await pause();
     expect(a.participants[0]?.lien).toBe("lie");
     expect(w.pc(0).transceivers[1]?.sender.debit).toBe(800_000);
+  });
+
+  // Bogue du 9 décembre (deux iPhone, aucun son) : WebKit ne joue pas le son d'un flux qui porte
+  // aussi une piste vidéo sans image. Son et image reçus : chacun dans son flux neuf, rempli avant
+  // d'être donné à l'écran.
+  it("pistes reçues : le son dans un flux neuf à lui seul, l'image dans un autre ; une seule de chaque ; arrêtées à la fermeture", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    expect(a.participants.map((p) => [p.son, p.image])).toEqual([[null, null]]);
+    const son = piste("audio");
+    const image = piste("video");
+    w.pc(0).ontrack?.({ track: son });
+    const s1 = a.participants[0]!.son as unknown as FauxFlux;
+    expect(s1.getTracks()).toEqual([son]);
+    expect(a.participants[0]!.image).toBeNull();
+    w.pc(0).ontrack?.({ track: image });
+    const p = a.participants[0]!;
+    // Le flux du son n'a pas bougé (déjà posé sur son élément) et ne porte toujours que le son.
+    expect(p.son).toBe(s1 as unknown as MediaStream);
+    expect((p.son as unknown as FauxFlux).getTracks()).toEqual([son]);
+    expect((p.image as unknown as FauxFlux).getTracks()).toEqual([image]);
+    // Une seconde piste du même genre (offre piégée) est ignorée ; une sorte inconnue aussi.
+    w.pc(0).ontrack?.({ track: piste("audio") });
+    w.pc(0).ontrack?.({ track: { kind: "data" } });
+    expect((a.participants[0]!.son as unknown as FauxFlux).getTracks()).toEqual([son]);
+    expect(a.participants[0]!.son).toBe(s1 as unknown as MediaStream);
+    // Fermeture de la connexion : les pistes reçues sont arrêtées.
+    w.pc(0).etat("failed");
+    expect([son.arretee, image.arretee]).toEqual([true, true]);
+    expect(a.participants[0]?.son ?? null).toBeNull();
+  });
+
+  it("qui parle : énergie lue dans les statistiques de la connexion (reçue : inbound-rtp ; notre micro : media-source)", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    // Aucune connexion encore : rien à lire.
+    expect(await a.energie(null)).toBeNull();
+    expect(await a.energie(1)).toBeNull();
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    w.pc(0).stats = [
+      { type: "inbound-rtp", kind: "video", totalAudioEnergy: 9, totalSamplesDuration: 9 },
+      { type: "inbound-rtp", kind: "audio", totalAudioEnergy: 0.5, totalSamplesDuration: 12 },
+      { type: "media-source", kind: "audio", totalAudioEnergy: 0.25, totalSamplesDuration: 11 },
+    ];
+    expect(await a.energie(1)).toEqual({ e: 0.5, d: 12 });
+    expect(await a.energie(7)).toBeNull();
+    // Notre micro : seulement sur une connexion établie.
+    expect(await a.energie(null)).toBeNull();
+    w.pc(0).etat("connected");
+    expect(await a.energie(null)).toEqual({ e: 0.25, d: 11 });
+    // Statistiques sans énergie (navigateur qui ne la donne pas) ou en erreur : null.
+    w.pc(0).stats = [{ type: "inbound-rtp", kind: "audio" }];
+    expect(await a.energie(1)).toBeNull();
+    w.pc(0).statsKo = true;
+    expect(await a.energie(1)).toBeNull();
   });
 
   // Son : Opus avec redondance (mesures du 6 décembre, campagne d'essais).

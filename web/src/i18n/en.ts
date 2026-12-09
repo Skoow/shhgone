@@ -1875,6 +1875,8 @@ export const en = {
   "salon.appel.lib.camera": "Camera",
   "salon.appel.lib.retourner": "Flip",
   "salon.appel.lib.son": "Sound",
+  "salon.appel.son.bloque": "Your browser did not start the call's sound.",
+  "salon.appel.son.activer": "Turn on sound",
   "salon.appel.lib.ajouter": "Add",
   "salon.appel.lib.raccrocher": "Hang up",
   "salon.appel.lib.agrandir": "Expand",

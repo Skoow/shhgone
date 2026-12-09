@@ -7,7 +7,10 @@
   // micro, caméra, sortie du son (seulement si le navigateur sait la choisir et en voit au moins
   // deux, APPELS-18), ajouter un participant,
   // raccrocher (rouge). « Réduire » rend la conversation et garde une barre avec les participants
-  // en petit. Chaque <video> distant porte aussi le son : les tuiles restent montées en réduit.
+  // en petit. Le son de chacun passe par un <audio> à lui, toujours monté (les tuiles restent
+  // montées en réduit), avec un flux qui ne porte que le son ; l'image par un <video> muet, seulement
+  // caméra allumée (bogue du 9 décembre : aucun son entre deux iPhone, salon/appel.ts, Participant).
+  // Lecture refusée par le navigateur : « Activer le son ».
   // Après un appel gratuit, le décompte de l'attente (30 min, serveur) est dit sous l'en-tête.
   // Campagne d'essais du 6 décembre : appel entrant, arrivées et départs annoncés aux lecteurs
   // d'écran, focus sur le micro après « Décrocher » (APPELS-17) ; départ pour fin de l'appel
@@ -21,7 +24,8 @@
   import { retenirActivite } from "../../app/activite";
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX, type Appele } from "../../salon/appel";
-  import { ecouterParole } from "../../salon/parole";
+  import { suivreParole } from "../../salon/parole";
+  import { fermerClavier, lire, relancer } from "../../salon/appel-media";
   import Button from "../../ui/Button.svelte";
   import IconButton from "../../ui/IconButton.svelte";
   import Avatar from "./Avatar.svelte";
@@ -142,7 +146,7 @@
   function changerSortie(): void {
     if (sorties.length < 2) return;
     sortie = (sortie + 1) % sorties.length;
-    for (const v of ecran?.querySelectorAll("video") ?? []) poserSortie(v);
+    for (const v of ecran?.querySelectorAll("audio") ?? []) poserSortie(v);
   }
 
   // Lecteurs d'écran (APPELS-17) : l'appel entrant est dit sans prendre le focus (on peut être
@@ -152,6 +156,8 @@
     const s = sonnerie;
     const cle = s && etat !== "dans" && etat !== "entree" ? `${s.de}:${s.video}` : null;
     if (cle !== null && cle !== sonnerieDite && s) {
+      // Clavier fermé s'il était ouvert (demande du 9 décembre), sans donner le focus à autre chose.
+      fermerClavier(document);
       announce(`${t("salon.appel.sonne", { nom: nom(s.de) })}. ${t(s.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}. ${t("salon.appel.sonne.choix")}`);
     }
     sonnerieDite = cle;
@@ -208,15 +214,21 @@
     };
   });
 
-  /** Allume la tuile (attribut data-parle) tant que son flux porte une voix. */
-  function parole(node: HTMLElement, f: MediaStream | null) {
+  /**
+   * Allume la tuile (attribut data-parle) tant que le son de ce siège (« moi » : notre micro) porte
+   * une voix. Un numéro, pas un objet : l'écoute n'est pas refaite à chaque mise à jour de l'écran.
+   */
+  function parole(node: HTMLElement, qui: number | "moi" | null) {
     let arret = () => {};
-    const suivre = (x: MediaStream | null) => {
+    let suivi: number | "moi" | null | undefined;
+    const suivre = (x: number | "moi" | null) => {
+      if (x === suivi) return;
+      suivi = x;
       arret();
       node.removeAttribute("data-parle");
-      arret = x ? ecouterParole(x, (oui) => node.toggleAttribute("data-parle", oui)) : () => {};
+      arret = x === null ? () => {} : suivreParole(async () => (await S.appel()?.energie(x === "moi" ? null : x)) ?? null, (oui) => node.toggleAttribute("data-parle", oui));
     };
-    suivre(f);
+    suivre(qui);
     return {
       update: suivre,
       destroy: () => arret(),
@@ -228,20 +240,42 @@
     return n.pseudo ?? t("salon.room.participant", { n: n.numero });
   }
 
-  /** Branche un flux sur un élément <video> (srcObject n'est pas un attribut). */
-  function flux(node: HTMLVideoElement, f: MediaStream | null) {
-    const poser = (x: MediaStream | null) => {
-      if (node.srcObject !== x) node.srcObject = x;
-      if (x) void node.play().catch(() => {});
-    };
-    poserSortie(node);
-    poser(f);
+  /** Branche une image (flux vidéo seul) sur un élément <video> muet (srcObject n'est pas un attribut). */
+  function image(node: HTMLVideoElement, f: MediaStream | null) {
+    lire(node, f);
     return {
-      update: poser,
+      update: (x: MediaStream | null) => lire(node, x),
       destroy() {
         node.srcObject = null;
       },
     };
+  }
+
+  // Lecture du son refusée par le navigateur (politique de lecture automatique) : bouton visible.
+  const bloques = new Set<HTMLMediaElement>();
+  let sonBloque = $state(false);
+  function marquer(el: HTMLMediaElement, oui: boolean): void {
+    if (oui) bloques.add(el);
+    else bloques.delete(el);
+    sonBloque = bloques.size > 0;
+  }
+  /** Branche le son d'un participant (flux audio seul) sur son élément <audio>, jamais muet. */
+  function son(node: HTMLAudioElement, f: MediaStream | null) {
+    poserSortie(node);
+    lire(node, f, (oui) => marquer(node, oui));
+    return {
+      update: (x: MediaStream | null) => lire(node, x, (oui) => marquer(node, oui)),
+      destroy() {
+        marquer(node, false);
+        node.srcObject = null;
+      },
+    };
+  }
+  /** « Activer le son » : un geste de l'utilisateur, la lecture est relancée. */
+  async function activerSon(): Promise<void> {
+    const els = [...(ecran?.querySelectorAll("audio") ?? [])];
+    await relancer(els);
+    for (const el of els) marquer(el, el.paused && el.srcObject !== null);
   }
 </script>
 
@@ -334,23 +368,33 @@
     {#if limiteJour && !reduit}
       <p class="avis" role="status" data-appel-limite-jour>{t("salon.appel.limite.jour")}</p>
     {/if}
+    {#if sonBloque}
+      <!-- Le navigateur a refusé de jouer le son sans geste : un geste le relance. -->
+      <p class="avis alerte son-bloque" role="status" data-appel-son-bloque>
+        <span>{t("salon.appel.son.bloque")}</span>
+        <Button variant="secondary" dense onpress={() => void activerSon()}>{t("salon.appel.son.activer")}</Button>
+      </p>
+    {/if}
     {#if finProche && !reduit}
       <p class="avis" role="status" data-appel-fin>{t("salon.appel.fin.proche")}</p>
     {/if}
     <div class="centre">
-      <!-- Les tuiles restent montées en réduit : le son des autres passe par leur <video>. -->
+      <!-- Les tuiles restent montées en réduit : le son des autres passe par leur <audio>. -->
       <ul class="tuiles" data-n={participants.length + 1}>
-        <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && local }]} use:parole={micro ? local : null}>
+        <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && local }]} use:parole={micro ? "moi" : null}>
           {#if camera && local}
-            <video use:flux={local} muted playsinline autoplay class:miroir={face === "user"} aria-hidden="true"></video>
+            <video use:image={local} muted playsinline autoplay class:miroir={face === "user"} aria-hidden="true"></video>
           {:else}
             <Avatar siege={conv.moi} nom={vue.monPseudo ?? ""} taille={88} />
           {/if}
           <span class="nom">{vue.monPseudo} ({t("salon.room.you")}){#if !micro}<span class="muet"><MicOff size={14} /></span>{/if}</span>
         </li>
         {#each participants as p (p.siege)}
-          <li class={["tuile", `c${conv.couleur(p.siege)}`, { video: p.video }]} title={nom(p.siege)} data-siege={p.siege} data-lien={p.lien} use:parole={p.flux}>
-            <video use:flux={p.flux} playsinline autoplay class:cache={!p.video} aria-hidden="true"></video>
+          <li class={["tuile", `c${conv.couleur(p.siege)}`, { video: p.video }]} title={nom(p.siege)} data-siege={p.siege} data-lien={p.lien} use:parole={p.siege}>
+            <!-- Son : toujours là, jamais muet ; image : seulement caméra allumée, muette. -->
+            <!-- Sans « autoplay » : la lecture est demandée par play() (appel-media.ts), dont le refus est vu. -->
+            <audio use:son={p.son} data-son={p.siege}></audio>
+            {#if p.video && p.image}<video use:image={p.image} muted playsinline autoplay aria-hidden="true"></video>{/if}
             {#if !p.video}<Avatar siege={p.siege} nom={nom(p.siege)} taille={88} />{/if}
             <span class="nom">{nom(p.siege)}{#if p.muet}<span class="muet"><MicOff size={14} aria-hidden="true" /><span class="sr-only">{t("salon.appel.muet")}</span></span>{/if}{#if p.lien !== "lie"}<span class="lien"> · {t(p.lien === "coupe" ? "salon.appel.coupe" : "salon.appel.connexion")}</span>{/if}</span>
           </li>
@@ -759,14 +803,6 @@
   .moi video.miroir {
     transform: scaleX(-1);
   }
-  /* Caméra éteinte : l'élément reste (il joue le son) mais ne montre rien. */
-  video.cache {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-  }
   .nom {
     position: absolute;
     inset: auto 8px 8px 8px;
@@ -852,6 +888,30 @@
     text-align: center;
     white-space: nowrap;
   }
+  /* Boutons à deux états (micro coupé, caméra allumée) : enfoncés, ils passent en plein (couleur
+     du texte, icône de la couleur du fond) avec un anneau autour, séparé par un liseré du fond ;
+     mêmes couleurs que le texte sur le fond, donc contrastées (AA) dans les deux thèmes. */
+  .ecran {
+    --fond-cmd: var(--bg-deep);
+  }
+  .cmd :global(.ib[aria-pressed="true"]) {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--fond-cmd);
+    box-shadow:
+      0 0 0 3px var(--fond-cmd),
+      0 0 0 5px var(--text);
+  }
+  @media (hover: hover) {
+    .cmd :global(.ib[aria-pressed="true"]:hover:not(:disabled)) {
+      background: var(--text-2);
+      color: var(--fond-cmd);
+    }
+  }
+  .cmd :global(.ib[aria-pressed="true"]:focus-visible) {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 7px;
+  }
   .raccrocher :global(.ib) {
     border-color: transparent;
     background: #d93a3a;
@@ -889,6 +949,7 @@
     padding: 10px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--surface-2);
+    --fond-cmd: var(--surface-2);
   }
   .tel {
     grid-area: tel;
@@ -969,6 +1030,9 @@
   .ecran.reduit .lib {
     font-size: 0.625rem;
   }
+  .ecran.reduit .son-bloque {
+    grid-column: 1 / -1;
+  }
   .ecran.reduit .jauge {
     inset: auto 0 0;
   }
@@ -982,7 +1046,21 @@
   .c7 { --pc: var(--p7); }
   .c8 { --pc: var(--p8); }
   .c9 { --pc: var(--p9); }
+  .son-bloque {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
   @media (forced-colors: active) {
+    .cmd :global(.ib[aria-pressed="true"]) {
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+      box-shadow: none;
+      outline: 2px solid Highlight;
+      outline-offset: 3px;
+    }
     .tuile,
     .jauge,
     .rond {

@@ -2,18 +2,25 @@
 // celui qui parle s'allume. Tout se passe dans ce navigateur, sur le son déjà reçu ou capté :
 // rien n'est envoyé, rien n'est gardé, aucun message de plus dans le salon.
 //
-// `niveau` et `Parole` sont purs (tests : parole.test.ts) ; `ecouterParole` les branche sur un
-// flux par l'API Web Audio, à 10 mesures par seconde.
+// Sans Web Audio (9 décembre) : sur iPhone, un AudioContext branché sur un flux d'appel peut
+// changer la session audio et la sortie du son. Le niveau vient des statistiques WebRTC que le
+// navigateur tient déjà (totalAudioEnergy et totalSamplesDuration : son reçu, inbound-rtp ;
+// notre micro, media-source), lues 10 fois par seconde (Appel.energie).
+//
+// `niveauEnergie` et `Parole` sont purs ; `suivreParole` les branche sur une lecture (tests :
+// parole.test.ts).
+import type { Energie } from "./appel";
 
-/** Niveau efficace (0 à 1) d'un échantillon temporel d'AnalyserNode (octets centrés sur 128). */
-export function niveau(b: Uint8Array): number {
-  if (b.length === 0) return 0;
-  let s = 0;
-  for (const v of b) {
-    const x = (v - 128) / 128;
-    s += x * x;
-  }
-  return Math.sqrt(s / b.length);
+/**
+ * Niveau moyen (0 à 1) entre deux relevés d'énergie : racine de l'énergie ajoutée divisée par la
+ * durée ajoutée (définition de totalAudioEnergy, WebRTC Statistics). 0 sans durée nouvelle
+ * (rien reçu entre les deux) ou si un compteur a reculé (nouvelle connexion).
+ */
+export function niveauEnergie(avant: Energie, apres: Energie): number {
+  const d = apres.d - avant.d;
+  const e = apres.e - avant.e;
+  if (!(d > 0) || !(e >= 0)) return 0;
+  return Math.min(1, Math.sqrt(e / d));
 }
 
 /**
@@ -51,42 +58,43 @@ export class Parole {
   }
 }
 
-let ctx: AudioContext | null = null;
-let abonnes = 0;
-
 /**
- * Écoute le son de `flux` et appelle `f` à chaque changement (parle / se tait). Renvoie l'arrêt.
- * Sans piste audio ou sans Web Audio : rien ne s'allume, l'appel n'en dépend pas.
+ * Relit `lire` toutes les `pas` ms (une lecture à la fois) et appelle `f` à chaque changement
+ * (parle / se tait). Lecture absente (pas encore de connexion) : silence. Renvoie l'arrêt.
  */
-export function ecouterParole(flux: MediaStream, f: (parle: boolean) => void): () => void {
-  if (typeof AudioContext !== "function" || flux.getAudioTracks().length === 0) return () => {};
-  let source: MediaStreamAudioSourceNode;
-  let analyse: AnalyserNode;
-  try {
-    ctx ??= new AudioContext();
-    void ctx.resume().catch(() => {});
-    source = ctx.createMediaStreamSource(flux);
-    analyse = ctx.createAnalyser();
-    analyse.fftSize = 512;
-    source.connect(analyse); // jamais vers la sortie : le son est déjà joué par l'élément <video>
-  } catch {
-    return () => {};
-  }
-  abonnes++;
+export function suivreParole(
+  lire: () => Promise<Energie | null>,
+  f: (parle: boolean) => void,
+  o: { pas?: number; maintenant?: () => number; repeter?: (g: () => void, ms: number) => () => void } = {},
+): () => void {
+  const pas = o.pas ?? 100;
+  const maintenant = o.maintenant ?? (() => performance.now());
+  const repeter =
+    o.repeter ??
+    ((g, ms) => {
+      const id = setInterval(g, ms);
+      return () => clearInterval(id);
+    });
   const p = new Parole();
-  const b = new Uint8Array(analyse.fftSize);
-  const tic = setInterval(() => {
-    analyse.getByteTimeDomainData(b);
-    if (p.mesure(niveau(b), performance.now())) f(p.parle);
-  }, 100);
+  let avant: Energie | null = null;
+  let enCours = false;
+  let fini = false;
+  const arreter = repeter(() => {
+    if (enCours || fini) return;
+    enCours = true;
+    void lire()
+      .catch(() => null)
+      .then((x) => {
+        enCours = false;
+        if (fini) return;
+        const n = x && avant ? niveauEnergie(avant, x) : 0;
+        avant = x;
+        if (p.mesure(n, maintenant())) f(p.parle);
+      });
+  }, pas);
   return () => {
-    clearInterval(tic);
-    source.disconnect();
-    analyse.disconnect();
+    fini = true;
+    arreter();
     if (p.parle) f(false);
-    if (--abonnes === 0 && ctx) {
-      void ctx.close().catch(() => {});
-      ctx = null;
-    }
   };
 }
