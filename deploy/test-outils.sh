@@ -714,6 +714,41 @@ if [ -z "$ar" ]; then ko "commun.sh : adresse_relais absente"; else
 	) >"$work/adresse-relais.txt" 2>&1
 	[ ! -s "$work/adresse-relais.txt" ] || ko "adresse_relais : $(cat "$work/adresse-relais.txt")"
 fi
+# integrite_permis (commun.sh, 8 décembre) : « changé-droits » d'un fichier suivi et changé
+# accepté si ses droits sur le disque sont exactement ceux du commit (0644 ou 0755, root) ;
+# jamais pour d'autres droits.
+ip_f=$(sed -n '/^integrite_permis() {/,/^}/p' "$here/commun.sh")
+if [ -z "$ip_f" ]; then ko "commun.sh : integrite_permis absente"; elif [ "$(id -u)" = 0 ]; then
+	(
+		# shellcheck source=deploy/verrous.sh
+		declare -F git_sur >/dev/null || . "$here/verrous.sh"
+		eval "$ip_f"
+		depot=$work/permis
+		mkdir -p "$depot/d"
+		git -C "$depot" init -q
+		printf 'a\n' >"$depot/d/a.sh" && chmod 0755 "$depot/d/a.sh"
+		printf 'b\n' >"$depot/b.txt" && chmod 0644 "$depot/b.txt"
+		git -C "$depot" add -A
+		git -C "$depot" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m un
+		c1=$(git -C "$depot" rev-parse HEAD)
+		printf 'a2\n' >"$depot/d/a.sh" && printf 'b2\n' >"$depot/b.txt" && printf 'c\n' >"$depot/c.txt"
+		git -C "$depot" add -A
+		git -C "$depot" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m deux
+		chmod 0755 "$depot/d/a.sh"
+		chmod 0600 "$depot/b.txt"
+		chmod 0644 "$depot/c.txt"
+		r=$(apres_tri='' integrite_permis "$c1")
+		grep -cx "changé-droits : $depot/d/a.sh" <<<"$r" >/dev/null || echo "0755 du commit : refusé"
+		grep -cx "changé-droits : $depot/c.txt" <<<"$r" >/dev/null || echo "0644 du commit (fichier ajouté) : refusé"
+		grep -cx "changé-droits : $depot/b.txt" <<<"$r" >/dev/null && echo "0600 (pas celui du commit) : accepté"
+		grep -cx "changé : $depot/b.txt" <<<"$r" >/dev/null || echo "changé : refusé"
+		chmod 0664 "$depot/b.txt"
+		r=$(apres_tri='' integrite_permis "$c1")
+		grep -cx "changé-droits : $depot/b.txt" <<<"$r" >/dev/null && echo "0664 : accepté"
+		true
+	) >"$work/permis.txt" 2>&1
+	[ ! -s "$work/permis.txt" ] || ko "integrite_permis : $(cat "$work/permis.txt")"
+fi
 grep -c 'stun 127\.0\.0\.1' "$here/commun.sh" "$here/etat.sh" | grep -v ':0$' && ko "relais encore interrogé sur 127.0.0.1"
 
 if [ "$echec" = 0 ]; then

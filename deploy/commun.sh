@@ -704,6 +704,10 @@ integrite_jamais_posee() {
 		[ ! -e "${SHH_INTEGRITE_RACINE:-}/etc/shhdrop/integrite-systeme.conf" ]
 }
 # integrite_permis [commit installé] : lignes « quoi : chemin » acceptées au contrôle d'avant.
+# Pour chaque fichier suivi changé depuis le commit installé : changé, ajouté, retiré, et
+# changé-droits si son mode git change, ou si ses droits sur le disque sont exactement ceux du
+# commit (0644 ou 0755, à root) : un fichier écrit autrefois en 0600 (maj.sh 1.0.1, umask 077),
+# réécrit par git en 0644, arrêtait l'installation (8 décembre).
 integrite_permis() {
 	local installe=${1:-} reel l meta p m1 m2 d
 	if [ -n "${apres_tri:-}" ]; then sed 's/^- //' "$apres_tri"; fi
@@ -715,7 +719,12 @@ integrite_permis() {
 		[[ $p != \"* ]] && [ -n "$p" ] && [ "$p" != "$l" ] || continue
 		read -r m1 m2 _ <<<"${meta#:}"
 		printf 'changé : %s/%s\najouté : %s/%s\nretiré : %s/%s\n' "$reel" "$p" "$reel" "$p" "$reel" "$p"
-		if [ "$m1" != "$m2" ]; then printf 'changé-droits : %s/%s\n' "$reel" "$p"; fi
+		if [ "$m1" != "$m2" ]; then
+			printf 'changé-droits : %s/%s\n' "$reel" "$p"
+		elif [[ $m2 =~ ^100(644|755)$ ]] && [ -f "$reel/$p" ] && [ ! -L "$reel/$p" ] &&
+			[ "$(stat -c '%a %u' -- "$reel/$p" 2>/dev/null)" = "${m2: -3} 0" ]; then
+			printf 'changé-droits : %s/%s\n' "$reel" "$p"
+		fi
 		d=$p
 		while [[ $d == */* ]]; do
 			d=${d%/*}
