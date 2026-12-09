@@ -1300,6 +1300,10 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
   // Déjà lus avant de partir : pas « nouveaux », et leur compte à rebours local garde son départ.
   const vus = new Map(g.journal.flatMap((j) => (j.vuMs != null ? [[j.seq, j.vuMs] as const] : [])));
   for (const el of conv.elements) if (el.k === "bulle" && el.seq !== null && vus.has(el.seq)) conv.marquerVu(el.cle, vus.get(el.seq)!);
+  // Nos messages dont le compte à rebours n'était pas parti : les « vu » reçus avant le départ ne
+  // sont pas gardés (accusés volatils). Dans le doute, plus tôt, jamais plus tard : il part de
+  // l'heure d'envoi (rien ne prolonge l'échéance d'avant le rechargement).
+  for (const el of conv.elements) if (el.k === "bulle" && el.moi && el.regle !== 0 && !conv.vuLe.has(el.cle)) conv.marquerVu(el.cle, el.heureMs);
 }
 
 /** Instant de lecture de chaque message du fil (par rang), gardé avec le journal. */
@@ -1676,7 +1680,8 @@ export function changerRegle(r: Regle): void {
 export function effacement(b: Bulle, maintenantMs: number): { etat: "visible" } | { etat: "rebours"; finMs: number } | { etat: "efface" } {
   const x = s;
   if (!x || b.regle === 0) return { etat: "visible" };
-  const vuMs = x.conv?.vuLe.get(b.cle) ?? null;
+  // Notre message : compte à rebours seulement une fois vu de tous les lecteurs attendus (ou 24 h).
+  const vuMs = b.moi ? (x.conv?.debutExpediteur(b, maintenantMs) ?? null) : (x.conv?.vuLe.get(b.cle) ?? null);
   try {
     return x.eng.etatEffacement({ regle: b.regle, maintenantMs, vuParMoiMs: vuMs, effaceParServeur: false });
   } catch {

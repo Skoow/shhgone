@@ -466,3 +466,108 @@ describe("carnet des profils et historique", () => {
     expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "historique", sorte: "arrivee" }), expect.objectContaining({ k: "sys", quoi: "historique", sorte: "retour" })]);
   });
 });
+
+describe("effacement après lecture, côté expéditeur (9 décembre)", () => {
+  const H = 3600_000;
+  /** Notre message accepté à t = 1000 ; `membres` : sièges du salon (0 = moi). */
+  function envoi(membres = [0, 1, 2]) {
+    const t = { v: 0 };
+    const c = new Conversation(0, cle, () => t.v);
+    c.liste(membres, 0);
+    c.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres });
+    c.elements.length = 0;
+    c.envoye(1, { sorte: "texte", texte: "moi" }, 2);
+    c.chiffre(1, id(7));
+    t.v = 1000;
+    c.accepte(1, 12);
+    return { c, t, b: bulles(c)[0]! };
+  }
+  const vu = (c: Conversation, seq: number, siege: number, heureLecteur = 5) => c.message(seq, siege, 3, { id: id(100 + seq), heureMs: heureLecteur, regle: 0, message: { k: "vu", ids: [id(7)] } });
+
+  it("un lecteur : rien avant son « vu », puis l'heure LOCALE de réception (jamais celle du lecteur)", () => {
+    const { c, t, b } = envoi([0, 1]);
+    t.v = 50_000;
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    expect(c.vuLe.has(b.cle)).toBe(false);
+    t.v = 60_000;
+    vu(c, 13, 1, 999_999_999);
+    expect(c.debutExpediteur(b, 70_000)).toBe(60_000);
+  });
+
+  it("trois lecteurs à des moments différents : départ au dernier « vu » ; « 1/3 lu » entre-temps", () => {
+    const { c, t, b } = envoi([0, 1, 2, 3]);
+    t.v = 10_000;
+    vu(c, 13, 2);
+    expect(c.lecture(b)).toEqual({ vus: 1, attendus: 3 });
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    t.v = 20_000;
+    vu(c, 14, 3);
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    t.v = 90_000;
+    vu(c, 15, 1);
+    expect(c.debutExpediteur(b, t.v)).toBe(90_000);
+    // Fixé : un accusé de plus (doublon) ne le repousse jamais.
+    t.v = 200_000;
+    vu(c, 16, 1);
+    expect(c.debutExpediteur(b, t.v)).toBe(90_000);
+  });
+
+  it("un lecteur qui ne lit jamais : départ 24 h après l'envoi, pas avant", () => {
+    const { c, b } = envoi([0, 1]);
+    expect(c.debutExpediteur(b, 1000 + 24 * H - 1)).toBeNull();
+    expect(c.debutExpediteur(b, 1000 + 24 * H)).toBe(1000 + 24 * H);
+    expect(c.debutExpediteur(b, 1000 + 30 * H)).toBe(1000 + 24 * H);
+  });
+
+  it("dernier « vu » arrivé après 24 h : jamais plus tard que le plafond", () => {
+    const { c, t, b } = envoi([0, 1]);
+    t.v = 1000 + 25 * H;
+    vu(c, 13, 1);
+    expect(c.debutExpediteur(b, t.v)).toBe(1000 + 24 * H);
+  });
+
+  it("un lecteur qui part (ou est exclu) n'est plus attendu ; arrivé après l'envoi : jamais attendu", () => {
+    const { c, t, b } = envoi([0, 1, 2]);
+    c.groupe({ ajoutes: [3], retires: [], createurRevenu: false, membres: [0, 1, 2, 3] });
+    t.v = 10_000;
+    vu(c, 13, 1);
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    t.v = 30_000;
+    c.depart(2, true);
+    expect(c.lecture(b)).toEqual({ vus: 1, attendus: 1 });
+    expect(c.debutExpediteur(b, t.v)).toBe(10_000); // dans le doute, plus tôt
+  });
+
+  it("seul lecteur parti sans lire : départ à l'envoi (plus tôt, jamais plus tard)", () => {
+    const { c, b } = envoi([0, 1]);
+    c.groupe({ ajoutes: [], retires: [1], createurRevenu: false, membres: [0] });
+    expect(c.debutExpediteur(b, 5000)).toBe(1000);
+  });
+
+  it("vocal et pièce jointe : « ouvert » ou « téléchargé » vaut « vu »", () => {
+    const t = { v: 0 };
+    const c = new Conversation(0, cle, () => t.v);
+    c.liste([0, 1, 2], 0);
+    c.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: [0, 1, 2] });
+    c.elements.length = 0;
+    c.pieceEnvoi(-1, { nom: "v.webm", mime: "audio/webm", taille: 9, sorte: "vocal", dureeMs: 3000 });
+    c.rattacher(-1, 1);
+    c.chiffre(1, id(7));
+    t.v = 1000;
+    c.accepte(1, 12);
+    const b = bulles(c)[0]!;
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    t.v = 4000;
+    c.message(13, 1, 3, { id: id(50), heureMs: 1, regle: 0, message: { k: "piece_ouverte", ids: [id(7)] } });
+    expect(c.debutExpediteur(b, t.v)).toBeNull();
+    t.v = 8000;
+    c.message(14, 2, 3, { id: id(51), heureMs: 1, regle: 0, message: { k: "piece_telechargee", ids: [id(7)] } });
+    expect(c.debutExpediteur(b, t.v)).toBe(8000);
+  });
+
+  it("message d'un autre : inchangé (jamais par cette règle)", () => {
+    const c = conv();
+    c.message(5, 1, 3, env(1, { k: "texte", x: "a" }));
+    expect(c.debutExpediteur(bulles(c)[0]!, 10 ** 12)).toBeNull();
+  });
+});

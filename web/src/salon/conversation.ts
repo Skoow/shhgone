@@ -63,6 +63,11 @@ export type Bulle = {
   heures: Heures;
   /** Nos messages : heure où le serveur a accepté l'envoi (cet appareil), ou null. */
   envoyeMs: number | null;
+  /**
+   * Nos messages : heure locale (cet appareil) de réception du dernier « vu » nouveau d'un lecteur
+   * attendu (effacement après lecture côté expéditeur, 9 décembre) ; jamais l'heure du lecteur.
+   */
+  vuLocalMs?: number;
   /** Réactions : émoji → sièges, dans l'ordre d'arrivée. */
   reactions: { emoji: string; sieges: number[] }[];
   /** Pièce : fichier, image, vidéo ou vocal ; null pour un texte. */
@@ -70,6 +75,8 @@ export type Bulle = {
 };
 
 export type Heures = { recu: Map<number, number>; vu: Map<number, number>; ouvert: Map<number, number>; telecharge: Map<number, number> };
+/** Effacement après lecture, côté expéditeur : le compte à rebours part au plus tard 24 h après l'envoi. */
+export const PLAFOND_LECTURE_MS = 24 * 3600_000;
 const heuresVides = (): Heures => ({ recu: new Map(), vu: new Map(), ouvert: new Map(), telecharge: new Map() });
 /** Une ligne de la fiche « Infos » : un lecteur attendu et l'heure (ms) de chaque accusé, ou null. */
 export type LigneInfos = { siege: number; recu: number | null; vu: number | null; ouvert: number | null; telecharge: number | null };
@@ -234,6 +241,7 @@ export class Conversation {
     this.#change();
   }
   depart(siege: number, exclusion = false): void {
+    this.#partis.add(siege);
     if (this.presents.delete(siege) || exclusion) this.#sys({ k: "sys", quoi: exclusion ? "exclusion" : "depart", siege });
     this.#liberer(siege);
     this.ecrit.delete(siege);
@@ -271,6 +279,7 @@ export class Conversation {
   groupe(e: { ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[] }): void {
     for (const s of this.membres) if (!e.membres.includes(s) && !e.retires.includes(s) && this.presents.has(s)) this.#refondus.add(s);
     for (const s of e.retires) this.#refondus.delete(s);
+    for (const s of e.retires) this.#partis.add(s);
     // Revenu sans Commit vu ici (notre propre entrée par Welcome) : plus « en refondation ».
     for (const s of e.membres) if (!e.ajoutes.includes(s)) this.#refondus.delete(s);
     this.membres = e.membres;
@@ -357,8 +366,8 @@ export class Conversation {
     b.seq = seq;
     b.etat = "envoye";
     b.envoyeMs ??= this.maintenant();
-    // Expéditeur : son compte à rebours local part de l'envoi (v3 §5, `vuParMoiMs`).
-    if (!this.vuLe.has(b.cle)) this.vuLe.set(b.cle, this.maintenant());
+    // Expéditeur (9 décembre, remplace « dès l'envoi ») : son compte à rebours ne part qu'une fois
+    // le message vu de tous ses lecteurs attendus, ou 24 h après l'envoi (`debutExpediteur`).
     this.#parLocal.delete(local);
     this.#change();
   }
@@ -466,7 +475,10 @@ export class Conversation {
           const b = this.#parId.get(hex(i));
           if (!b || !b.moi || !b.attendus.includes(siege)) continue;
           if (!b.recus.includes(siege)) b.recus.push(siege);
-          if (m.k === "vu" && !b.vus.includes(siege)) b.vus.push(siege);
+          if (m.k === "vu" && !b.vus.includes(siege)) {
+            b.vus.push(siege);
+            b.vuLocalMs = this.maintenant();
+          }
           noter(b.heures.recu, siege, env.heureMs);
           if (m.k === "vu") noter(b.heures.vu, siege, env.heureMs);
         }
@@ -483,7 +495,10 @@ export class Conversation {
           const l = m.k === "piece_ouverte" ? b.ouverts : b.telecharges;
           if (!l.includes(siege)) l.push(siege);
           if (!b.recus.includes(siege)) b.recus.push(siege);
-          if (!b.vus.includes(siege)) b.vus.push(siege);
+          if (!b.vus.includes(siege)) {
+            b.vus.push(siege);
+            b.vuLocalMs = this.maintenant();
+          }
           noter(m.k === "piece_ouverte" ? b.heures.ouvert : b.heures.telecharge, siege, env.heureMs);
           noter(b.heures.recu, siege, env.heureMs);
           noter(b.heures.vu, siege, env.heureMs);
@@ -546,6 +561,34 @@ export class Conversation {
 
   /** Instant où cet appareil a vu chaque message (compte à rebours local, `etatEffacement`). */
   readonly vuLe = new Map<string, number>();
+
+  /** Sièges partis ou exclus depuis notre arrivée : plus attendus comme lecteurs de nos messages. */
+  readonly #partis = new Set<number>();
+
+  /**
+   * Départ du compte à rebours de NOTRE message (effacement après lecture, côté expéditeur,
+   * décision du 9 décembre) : rien tant qu'un lecteur attendu (présent à l'envoi, ni parti ni
+   * exclu depuis) ne l'a pas vu ; puis l'heure locale de réception du dernier « vu » ; au plus
+   * tard 24 h après l'envoi. Une fois fixé (`vuLe`), il ne bouge plus : jamais repoussé.
+   */
+  debutExpediteur(b: Bulle, maintenantMs: number): number | null {
+    if (!b.moi) return null;
+    const fixe = this.vuLe.get(b.cle);
+    if (fixe !== undefined) return fixe;
+    if (b.envoyeMs === null) return null;
+    const plafond = b.envoyeMs + PLAFOND_LECTURE_MS;
+    const attendus = b.attendus.filter((s) => !this.#partis.has(s));
+    let d: number | null = null;
+    if (attendus.every((s) => b.vus.includes(s))) d = Math.min(b.vuLocalMs ?? b.envoyeMs, plafond);
+    else if (maintenantMs >= plafond) d = plafond;
+    if (d !== null) this.vuLe.set(b.cle, d);
+    return d;
+  }
+  /** Lecteurs attendus de notre message qui l'ont vu, sur ceux encore attendus (« 1/3 lu »). */
+  lecture(b: Bulle): { vus: number; attendus: number } {
+    const attendus = b.attendus.filter((s) => !this.#partis.has(s));
+    return { vus: attendus.filter((s) => b.vus.includes(s)).length, attendus: attendus.length };
+  }
   marquerVu(cle: string, ms: number): void {
     if (!this.vuLe.has(cle)) this.vuLe.set(cle, ms);
     this.#change();
