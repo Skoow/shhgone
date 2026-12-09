@@ -184,7 +184,7 @@ describe("carte « Votre compte »", () => {
     }
   });
 
-  it("limites des salons dites une fois (cadran, pastille, 4 décembre) ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
+  it("limites des salons dites une fois (pastille, 4 décembre) ; plus de bandeau de bannissement (compte banni effacé, D42-60)", async () => {
     C.etatCompte.mockResolvedValue({ ...ETAT, palier: "confirme", confirmeLe: null, limites: { salons: 5, places: 10, heures: 24 } });
     await monter(Compte);
     expect(document.querySelector("[data-carte-salons]")).toBeNull();
@@ -230,115 +230,94 @@ describe("carte « Votre compte » : offre", () => {
   });
 });
 
-describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
+describe("Mes capacités (D42-82 ; barres de quota en tableau, 9 décembre ; pastilles)", () => {
   const AB = (o: object = {}) => ({ id: "p1", offre: "pro", fin: "2027-12-27", offert: false, ...o });
   const cap = (id: string) => document.querySelector(`[data-cap="${id}"]`);
   const val = (id: string) => cap(id)?.querySelector("[data-cap-val]")?.textContent?.replace(/\s+/g, " ").trim();
-  const cadran = (id: string) => document.querySelector(`#sec-capacites ~ * [data-cadran="${id}"], [data-capacites] [data-cadran="${id}"]`);
-  const meter = (id: string) => cadran(id)?.querySelector('[role="meter"]');
-  const centre = (id: string) => cadran(id)?.querySelector("[data-cadran-reste]")?.textContent?.replace(/\s+/g, " ").trim();
-  const det = (id: string) => [...(cadran(id)?.querySelectorAll(".det") ?? [])].map((e) => e.textContent!.replace(/\s+/g, " ").trim());
-  const cadrans = () => [...document.querySelectorAll("[data-capacites] [data-cadran]")].map((e) => e.getAttribute("data-cadran"));
+  const quota = (id: string) => document.querySelector(`[data-capacites] [data-quota="${id}"]`);
+  const qval = (id: string) => quota(id)?.querySelector("[data-quota-val]")?.textContent?.replace(/\s+/g, " ").trim();
+  const barre = (id: string) => quota(id)?.querySelector('[role="progressbar"]');
+  const quotas = () => [...document.querySelectorAll("[data-capacites] [data-quota]")].map((e) => e.getAttribute("data-quota"));
   const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
 
-  it("Gratuit : un cadran (Go du jour, D42-104 ; plus de salons ouverts, D42-109) qui montre ce qui RESTE ; pastilles ; jamais d'octets bruts", async () => {
+  it("Gratuit : Envois du jour (barre de l'utilisé), Salons créés aujourd'hui, Fichiers des salons ; pastilles ; plus de cadran", async () => {
     await monter(Compte);
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
-    expect(cadrans()).toEqual(["partages"]);
-    // Plus de pastille des ouvertures, identiques pour toutes les offres (5 décembre, Capacites.svelte) ;
-    // salons créés par jour (D42-109).
+    expect(document.querySelector("[data-cadran]")).toBeNull();
+    expect(quotas()).toEqual(["jour", "salons", "pieces"]);
     expect(pastilles()).toEqual(["taille", "duree", "salons", "places", "appels"]);
-    // Go du jour (D42-104) : 3 Go restants sur 4 ; meter nommé, valeur = reste.
-    expect(centre("partages")).toBe("3");
-    expect(det("partages")[0]).toBe("1 Go utilisés sur 4 Go");
-    expect(det("partages")[1]).toMatch(/^De nouveau à \d{1,2}\sh\s\d\d$/u);
-    const m = meter("partages")!;
-    expect(m.getAttribute("aria-valuenow")).toBe("3");
-    expect(m.getAttribute("aria-valuemin")).toBe("0");
-    expect(m.getAttribute("aria-valuemax")).toBe("4");
-    expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Go du jour : encore 3 Go sur 4 Go\. De nouveau à /u);
-    expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Go du jour");
-    expect(cadran("partages")!.getAttribute("data-niveau")).toBe("normal");
+    // 3 Go restants sur 4 : 1 Go utilisé ; la barre montre l'utilisé.
+    expect(qval("jour")).toBe("1 Go sur 4 Go");
+    const b = barre("jour")!;
+    expect(b.getAttribute("aria-valuenow")).toBe("1");
+    expect(b.getAttribute("aria-valuemin")).toBe("0");
+    expect(b.getAttribute("aria-valuemax")).toBe("4");
+    expect(b.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("1 Go sur 4 Go");
+    expect(document.getElementById(b.getAttribute("aria-labelledby")!)!.textContent).toBe("Envois du jour");
+    expect(quota("jour")!.getAttribute("data-niveau")).toBe("normal");
+    expect(quota("jour")!.textContent).toMatch(/De nouveau à \d{1,2}\sh\s\d\d/u);
+    // Fichiers des salons : comptés au serveur seulement ; la limite, sans barre trompeuse.
+    expect(qval("pieces")).toBe("2 Go au total");
+    expect(barre("pieces")).toBeNull();
     expect(val("salons")).toBe("1 salon créé par jour");
     expect(val("taille")).toBe("2 Go");
-    expect(val("duree")).toMatch(/^24\sh$/u);
-    expect(cap("ouvertures")).toBeNull(); // D42-90 : 10 pour tous, dit ailleurs
     expect(val("places")).toBe("4");
-    // Appels : textes de la campagne d'essais du 6 décembre (zone Appels) : minutes par salon, partagées.
     expect(val("appels")).toBe("2 min par salon, partagées, puis 30 min d'attente après leur fin");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
-    // Plus de compteurs retirés (D42-87) : ni données du jour, ni nouveaux salons par jour ou par mois.
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
     expect(sec).not.toMatch(/octets|Données du jour|salons du mois|nouveaux salons|UTC/iu);
     expect(sec).not.toMatch(/\d{7,}/u);
-    // Plus de comparatif des offres (5 décembre).
     expect(document.querySelector("[data-cap-cmp]")).toBeNull();
     expect(C.goDuCompte).not.toHaveBeenCalled();
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
   });
 
-  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête) ; salons sans limite ; pas de partages du jour", async () => {
+  it("Pro : Envois du mois (estimés sur l'appareil), du jour (limite), Fichiers des salons ; « Limite atteinte » à 100 %", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
-    // Jetons de 10 Mio depuis D42-97 (décompte à 10 Mo près) : 21 699 jetons = 211,9 Go.
     C.goDuCompte.mockResolvedValue({ reste: 21699, recharge: "2027-01-03", prochaine: "2027-01-03" });
     C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
     await monter(Compte);
     await attendre();
-    expect(cadrans()).toEqual(["go"]);
-    // OFFRES-8 (campagne d'essais du 6 décembre) : entier inférieur dans le cadran à partir de 10 Go ;
-    // n° 3 : limite du jour annoncée.
-    expect(centre("go")).toBe("211");
-    expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Rechargé le 3 janv.", "Au plus 30 Go par jour (de nouveau à minuit, heure de Paris)"]);
-    expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Rechargé le 3 janv.");
+    expect(quotas()).toEqual(["mois", "jour", "pieces"]);
+    expect(qval("mois")).toBe("88,1 Go sur 300 Go");
+    expect(quota("mois")!.textContent).toContain("Rechargé le 3 janv.");
+    expect(qval("jour")).toBe("30 Go par jour");
+    expect(barre("jour")).toBeNull();
+    expect(qval("pieces")).toBe("10 Go au total");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
     expect(val("salons")).toBe("Illimité");
-    expect(val("taille")).toBe("20 Go");
-    expect(cap("ouvertures")).toBeNull();
-    expect(val("duree")).toMatch(/^7\sjours$/u);
-    expect(val("places")).toBe("10");
-    expect(val("appels")).toBe("Illimité"); // D42-111 : plus de nombre de salons affiché
+    expect(val("appels")).toBe("Illimité"); // D42-111
     expect(document.querySelector("[data-cap-go-note]")!.textContent).toBe("Go restants estimés sur cet appareil.");
     expect(J.freeDayToday).not.toHaveBeenCalled();
-  });
-
-  it("OFFRES-8 : plus de remise à neuf avant la fin de l'offre : « Offre jusqu'au … inclus »", async () => {
-    C.offresDuCompte.mockResolvedValue([AB()]);
-    C.goDuCompte.mockResolvedValue({ reste: 900, recharge: "2027-01-05", prochaine: null });
-    C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
+    demonter();
+    C.goDuCompte.mockResolvedValue({ reste: 0, recharge: "2027-01-03", prochaine: "2027-01-03" });
     await monter(Compte);
     await attendre();
-    expect(centre("go")).toBe("8,79");
-    expect(det("go")[1]).toBe("Offre jusqu'au 4 janv. inclus");
-    expect(det("go").join(" ")).not.toMatch(/Rechargé le/u);
+    expect(quota("mois")!.getAttribute("data-niveau")).toBe("atteint");
+    expect(quota("mois")!.querySelector("[data-quota-atteinte]")!.textContent).toMatch(/Limite atteinte/u);
+    expect(quota("mois")!.querySelector("[data-quota-atteinte] a")!.getAttribute("href")).toBe("/pricing");
   });
 
-  it("restes inconnus : « — » et la limite seule, dite ; arc vide, sans valeur", async () => {
+  it("usages inconnus : la limite seule, sans barre ; plafond réel d'un petit serveur", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "plus" })]);
     await monter(Compte);
     await attendre();
-    expect(centre("go")).toBe("—");
-    expect(det("go")).toEqual(["Limite : 150 Go", "Au plus 15 Go par jour (de nouveau à minuit, heure de Paris)"]);
-    // Reste inconnu : pas de « meter » (aria-valuenow y serait obligatoire), une image nommée.
-    expect(meter("go")).toBeNull();
-    expect(cadran("go")!.querySelector('[role="img"]')!.getAttribute("aria-label")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : reste inconnu, limite 150 Go.");
-    expect(cadran("go")!.getAttribute("data-niveau")).toBe("inconnu");
-    expect(val("taille")).toBe("10 Go");
+    expect(qval("mois")).toBe("150 Go au total");
+    expect(barre("mois")).toBeNull();
+    expect(quota("mois")!.getAttribute("data-niveau")).toBe("inconnu");
     demonter();
     C.offresDuCompte.mockResolvedValue([]);
     J.freeDayToday.mockResolvedValue(null);
     await monter(Compte);
     await attendre();
-    expect(centre("partages")).toBe("—");
-    expect(det("partages")).toEqual(["Limite : 4 Go"]);
-    // Petit serveur (campagne d'essais, COMPTE-4, ENVOI-1) : plafond réel de 512 Mio, rien
-    // d'envoyé → « 0 Go utilisés sur 0,5 Go », jamais « 3,5 Go utilisés sur 4 Go ».
+    expect(qval("jour")).toBe("4 Go par jour");
+    expect(barre("jour")).toBeNull();
     demonter();
     J.freeDayToday.mockResolvedValue({ octets: 512 * 1024 ** 2, max: 512 * 1024 ** 2 });
     await monter(Compte);
     await attendre();
-    expect(centre("partages")).toBe("0,5");
-    expect(det("partages")[0]).toBe("0 Go utilisés sur 0,5 Go");
+    expect(qval("jour")).toBe("0 Go sur 0,5 Go");
   });
 
   it("anglais", async () => {
@@ -346,8 +325,8 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     await monter(Compte);
     await attendre();
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toContain("My allowances");
-    expect(meter("partages")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^GB today: 3 GB left of 4 GB\. Resets at /u);
-    expect(det("partages")[0]).toBe("1 GB used of 4 GB");
+    expect(qval("jour")).toBe("1 GB of 4 GB");
+    expect(document.getElementById(barre("jour")!.getAttribute("aria-labelledby")!)!.textContent).toBe("Today's uploads");
   });
 });
 

@@ -34,7 +34,7 @@
   import VoiceRecorder, { type Voice } from "../ui/VoiceRecorder.svelte";
   import TextField from "../ui/TextField.svelte";
   import CurrentOffer from "../ui/CurrentOffer.svelte";
-  import { cadranPartages } from "../ui/capacites";
+  import { quotasDe, quotasEnvoi } from "../ui/quotas";
   import CleanConfirm from "../ui/CleanConfirm.svelte";
   import IconButton from "../ui/IconButton.svelte";
   import { cleanWhatKey, isCleanFailure } from "../media/clean-label";
@@ -121,7 +121,7 @@
   // novembre : une personne Pro n'a plus à choisir « Pro » à chaque envoi). Une fois des
   // éléments ajoutés, rien ne change tout seul (changer de formule recommence l'envoi).
   let formuleAuto = false;
-  // Cadran de la page d'envoi (D42-89) : ce qui reste avant d'envoyer, dans le cadre « Votre
+  // Quotas de la page d'envoi (D42-89, barres depuis le 9 décembre) : ce qui reste avant d'envoyer, dans le cadre « Votre
   // offre ». Gratuit : Go restants du jour de cette connexion (D42-104), lus une fois à l'arrivée
   // (GET /api/shares/day-left, sans session) ; Plus, Pro : Go restants estimés sur l'appareil
   // (jetonsRestants, aucune requête). Le brouillon garde aussi la limite du jour (dayOf).
@@ -157,10 +157,11 @@
       if (jourVivant) lireJour();
     }, 3000);
   });
-  const cadran = $derived.by(() => {
-    if (!sendPage) return null;
+  // Barres de quota (9 décembre, style A) : « Envois du jour », plus « Envois du mois » s'il est plus près de sa limite.
+  const quotas = $derived.by(() => {
+    if (!sendPage) return [];
     const f = options.formule;
-    return cadranPartages(f, octetsJour, f === "free" ? null : (jetonsRestants[f] ?? null), lang, octetsMax);
+    return quotasEnvoi(quotasDe(f, { octetsJour, octetsMax, go: f === "free" ? null : (jetonsRestants[f] ?? null) }, lang));
   });
   // Suit la liste reçue seulement : le setter de `options.formules` relit l'état qu'il vient
   // d'écrire (formule payante choisie) ; suivi, il relançait cet effet sans fin
@@ -750,7 +751,7 @@
 {/snippet}
 
 <!-- Offre en cours : un petit cadre, plus la bande Gratuit / Plus / Pro. -->
-{#snippet offers()}<CurrentOffer newTab={filled} formule={options.formule} {cadran} />{/snippet}
+{#snippet offers()}<CurrentOffer newTab={filled} formule={options.formule} {quotas} />{/snippet}
 
 {#snippet app()}
   <div class={["app", { narrow }]} data-composer {@attach fitViewport}>

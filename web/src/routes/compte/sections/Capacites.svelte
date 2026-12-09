@@ -1,9 +1,9 @@
 <script lang="ts">
-  // « Mes capacités » (D42-82 ; cadrans D42-84 ; simplifiés par D42-87 et D42-89, décisions du
-  // propriétaire du 3 décembre ; monté seulement avec __COMPTES__, dans Paramètres). Un cadran,
-  // le seul compteur qui se consomme (ui/capacites.ts) : partages du jour (Gratuit, lus au
-  // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête) ; plus
-  // de cadran des salons ouverts (D42-109). Puis les limites fixes de l'offre en pastilles
+  // « Mes capacités » (D42-82 ; monté seulement avec __COMPTES__, dans Paramètres). Barres de
+  // quota en tableau compact (style C, demande du propriétaire du 9 décembre, remplacent les
+  // cadrans de D42-84 et D42-89 ; ui/quotas.ts) : Gratuit, envois du jour (lus au serveur sans
+  // session), salons créés aujourd'hui (liste du compte), fichiers des salons ; Plus, Pro, envois
+  // du mois (estimés sur l'appareil, sans requête), du jour, fichiers des salons. Puis les limites fixes de l'offre en pastilles
   // (taille, durée, salons créés par jour, places, appels ; plus les ouvertures, identiques partout, 5 décembre). Plus de comparatif des offres (demande du
   // propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
@@ -12,8 +12,8 @@
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { freeDayToday } from "../../../index";
   import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, SALONS, limitesDe, type Formule } from "../../../limits";
-  import Cadran from "../../../ui/Cadran.svelte";
-  import { cadranPartages } from "../../../ui/capacites";
+  import Quotas from "../../../ui/Quotas.svelte";
+  import { quotasDe, salonsDuJour } from "../../../ui/quotas";
   import Section from "./Section.svelte";
 
   type Props = { etat: EtatServeur | null; children?: Snippet };
@@ -66,7 +66,9 @@
   });
 
   const lang = $derived(getLang());
-  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang, octetsMax)]);
+  // Salons créés aujourd'hui : dates de création de la liste « Salons » du compte (coffre privé, synchronisé entre appareils).
+  const salonsAujourdhui = $derived(account.prive ? salonsDuJour(account.prive.salons.map((s) => ({ cree: typeof s.cree === "number" ? s.cree : NaN }))) : null);
+  const quotas = $derived(quotasDe(tier, { octetsJour, octetsMax, go, salonsAujourdhui }, lang));
 
   const duree = (f: Formule) => {
     const h = Math.max(...limitesDe(f).ttlHours);
@@ -88,11 +90,7 @@
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
   <!-- Votre offre (CarteCompte), en tête de la section (4 décembre : l'offre dite une seule fois). -->
   {@render children?.()}
-  <div class="cadrans" data-capacites={tier}>
-    {#each cadrans as c (c.id)}
-      <Cadran id={c.id} lib={c.lib} reste={c.reste} max={c.max} texteReste={c.texteReste} unite={c.unite} details={c.details} texte={c.texte} />
-    {/each}
-  </div>
+  <div class="quotas" data-capacites={tier}><Quotas {quotas} forme="tableau" /></div>
   {#if tier !== "free"}<p class="note info-note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
   <ul class="pastilles" aria-label={t("account.cap.fixes")}>
     {#each pastilles as p (p.id)}
@@ -102,11 +100,8 @@
 </Section>
 
 <style>
-  .cadrans {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3);
-    max-width: 26rem;
+  .quotas {
+    min-width: 0;
   }
   .note {
     margin: var(--sp-2) 0 0;

@@ -147,10 +147,11 @@ describe("dictionnaires", () => {
       "shares.title": "Partages",
       "rooms.title": "Salons",
       // Décision n° 18 du 6 décembre : la liste sans compte est propre à l'onglet, et le texte le dit.
-      "shares.sub": "Les partages envoyés depuis cet onglet.",
+      "shares.sub": "Les partages envoyés depuis cet onglet, effacés quand vous le fermez.",
       "shares.history.confirm.one": `Retirer de la liste le seul partage terminé${N}? Ceux en cours restent.`,
       "shares.gone.here": "Supprimé par vous.",
-      "shares.sub.compte": "Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.",
+      // 9 décembre : une phrase courte par cas (sans compte, avec compte).
+      "shares.sub.compte": "Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.",
       "shares.destroy": "Supprimer le partage",
       "shares.remove": "Retirer de la liste",
       "shares.history.clear": "Effacer l'historique",
@@ -195,7 +196,9 @@ describe("dictionnaires", () => {
     // Exceptions explicites : clé -> raison. Toute autre clé doit passer.
     const EXCEPTIONS: Record<string, string> = {
       "compose.moved": "phrase d'ordre (« position 2 sur 5 dans … ») : pas une quantité",
-      "capa.jour": "{max} est une taille déjà écrite avec son unité (enGo, insécable) ; « par jour » n'est pas une unité",
+      "quota.sur": "{u} et {max} sont des tailles ou des nombres déjà écrits avec leur unité (capa.go.n, insécable) ; « sur » n'est pas une unité",
+      "quota.parJour": "{max} est une taille déjà écrite avec son unité (capa.go.n, insécable) ; « par jour » n'est pas une unité",
+      "quota.total": "{max} est une taille déjà écrite avec son unité (capa.go.n, insécable) ; « au total » n'est pas une unité",
     };
     const re = /(\d|\{(?:n|i|u|max)\}) \p{L}/u;
     for (const [lang, d] of [["fr", fr], ["en", en]] as const)

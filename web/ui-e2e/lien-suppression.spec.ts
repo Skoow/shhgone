@@ -61,7 +61,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   page.once("dialog", (d) => void d.accept());
   await page.locator("[data-kept] a[data-shares-link]").click();
   await expect(page.locator("[data-share-card]")).toHaveCount(1);
-  await expect(page.locator("[data-shares-session]")).toContainText("Cette liste ne vit que dans cet onglet\u202f: elle s'efface quand vous le fermez, et un autre onglet ne la voit pas.");
+  await expect(page.locator("[data-shares-session]")).toContainText("Effacés quand vous fermez cet onglet.");
   // Avec un partage : le petit rappel sous la liste (une phrase et « Créer un compte »).
   await expect(page.locator("[data-shares-session=rappel]")).toBeVisible();
   await expect(page.locator("[data-shares-session] [data-signup]")).toHaveText("Créer un compte");

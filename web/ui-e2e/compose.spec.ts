@@ -276,14 +276,17 @@ test.describe("fr-FR", () => {
     const cur = page.locator("[data-current-offer]").filter({ visible: true });
     await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Gratuit$/);
     await expect(cur.locator(".lim")).toHaveText("2\u202fGo · 24\u202fh · 10\u202fouvertures");
-    // D42-89, D42-104 : petit cadran de ce qui reste (Go du jour de cette connexion), 4 Go au plus ;
-    // plus bas quand le serveur le dit (ENVOI-1, campagne d'essais : petit serveur d'essai).
-    const m = cur.locator("[data-envoi-cadran=partages] [role=meter]");
+    // Barre de quota (style A, 9 décembre ; D42-104) : « Envois du jour », ce qui est UTILISÉ, sur
+    // 4 Go au plus ; plus bas quand le serveur le dit (ENVOI-1, petit serveur d'essai).
+    const q = cur.locator("[data-envoi-quotas] [data-quota=jour]");
+    await expect(q).toContainText("Envois du jour");
+    const m = q.getByRole("progressbar", { name: "Envois du jour" });
     const max = Number(await m.getAttribute("aria-valuemax"));
     expect(max).toBeGreaterThan(0);
     expect(max).toBeLessThanOrEqual(4);
     const maxFr = String(max).replace(".", ",");
-    await expect(m).toHaveAttribute("aria-valuetext", new RegExp(`^Go du jour\u202f: encore [\\d,]+\u202fGo sur ${maxFr}\u202fGo\\. De nouveau\\sà `, "u"));
+    await expect(m).toHaveAttribute("aria-valuetext", new RegExp(`^[\\d,]+\u202fGo sur ${maxFr}\u202fGo$`, "u"));
+    await expect(cur.locator("[data-cadran]")).toHaveCount(0);
     await expect(page.locator("[data-offer-strip], [data-locked], [data-paid-space]")).toHaveCount(0);
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
     const want = createHash("sha256").update(readFileSync(f("contrat.pdf"))).digest("hex");

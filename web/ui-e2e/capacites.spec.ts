@@ -1,5 +1,5 @@
 // « Mes capacités » (D42-82, simplifiées par D42-87 et D42-89, décisions du 3 décembre) contre le
-// vrai serveur (site à compte, paiement activé) : deux cadrans qui montrent ce qui RESTE
+// vrai serveur (site à compte, paiement activé) : des barres de quota (9 décembre ; avant, deux cadrans) qui montrent ce qui est utilisé
 // (partages du jour de la connexion en Gratuit, lus sans session ; Go du mois en Pro, estimés sur
 // l'appareil ; salons ouverts, lus dans GET /api/account), les limites fixes en pastilles et
 // plus de comparatif des offres (5 décembre) ; plus aucun compteur retiré (données du jour,
@@ -24,9 +24,9 @@ test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile,
 
 const SHOTS = fileURLToPath(new URL("../test-results/captures/capacites/", import.meta.url));
 const val = (page: Page, id: string) => page.locator(`[data-cap="${id}"] [data-cap-val]`);
-const cadran = (page: Page, id: string) => page.locator(`[data-capacites] [data-cadran="${id}"]`);
-const centre = (page: Page, id: string) => cadran(page, id).locator("[data-cadran-reste]");
-const meter = (page: Page, id: string) => cadran(page, id).getByRole("meter");
+const quota = (page: Page, id: string) => page.locator(`[data-capacites] [data-quota="${id}"]`);
+const qval = (page: Page, id: string) => quota(page, id).locator("[data-quota-val]");
+const barre = (page: Page, id: string) => quota(page, id).getByRole("progressbar");
 
 /** Capture d'un bloc à 390 px, sans débordement horizontal. */
 async function capture(l: Locator, nom: string): Promise<void> {
@@ -37,20 +37,24 @@ async function capture(l: Locator, nom: string): Promise<void> {
   await captureOf(l, { path: `${SHOTS}${nom}-390.png` });
 }
 
-test("Gratuit : un cadran (Go du jour, D42-104), pastilles, comparatif replié ; page d'envoi et page Salons ; captures", async ({ page, shh }) => {
+test("Gratuit : barres de quota (Envois du jour, Salons créés aujourd'hui, Fichiers des salons ; 9 décembre), pastilles ; page d'envoi et création d'un salon ; captures", async ({ page, shh }) => {
   await inscrireVite(page, shh.origin, false);
   const jour: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/shares/day-left" && jour.push(JSON.stringify(r.headers()))));
   await allerSansRecharger(page, "/account");
   await expect(page.locator("[data-capacites]")).toHaveAttribute("data-capacites", "free");
-  await expect(page.locator("[data-capacites] [data-cadran]")).toHaveCount(1); // plus de cadran des salons (D42-109)
+  await expect(page.locator("[data-capacites] [data-quota]")).toHaveCount(3);
+  await expect(page.locator("[data-cadran]")).toHaveCount(0);
   // Plafond réel du jour dit par le serveur (campagne d'essais du 6 décembre, ENVOI-1, COMPTE-4) :
   // le serveur d'essai a 4 Gio de stockage (e2e/server.ts), sa part équitable est 4 Gio / 8 =
-  // 0,5 Go, plus bas que les 4 Go de l'offre ; rien n'a été envoyé : « 0 Go utilisés sur 0,5 Go ».
-  await expect(centre(page, "partages")).toHaveText("0,5");
-  await expect(meter(page, "partages")).toHaveAttribute("aria-valuenow", "0.5");
-  await expect(meter(page, "partages")).toHaveAttribute("aria-valuemax", "0.5");
-  await expect(cadran(page, "partages").locator(".det").first()).toHaveText(/^0\sGo utilisés sur 0,5\sGo$/u);
+  // 0,5 Go ; rien n'a été envoyé : barre de l'utilisé à 0 sur 0,5 Go.
+  await expect(qval(page, "jour")).toHaveText(/^0\sGo sur 0,5\sGo$/u);
+  await expect(barre(page, "jour")).toHaveAttribute("aria-valuenow", "0");
+  await expect(barre(page, "jour")).toHaveAttribute("aria-valuemax", "0.5");
+  // Aucun salon créé aujourd'hui : 0 sur 1 ; fichiers des salons : la limite seule.
+  await expect(qval(page, "salons")).toHaveText("0 sur 1");
+  await expect(qval(page, "pieces")).toHaveText(/^2\sGo au total$/u);
+  await expect(barre(page, "pieces")).toHaveCount(0);
   // Plus de pastille « Ouvertures » (identiques dans toutes les offres, retirée le 5 décembre) ;
   // pastille « Salons » : 1 salon créé par jour (D42-109).
   await expect(page.locator("[data-cap]")).toHaveCount(5);
@@ -70,44 +74,50 @@ test("Gratuit : un cadran (Go du jour, D42-104), pastilles, comparatif replié ;
   expect(await axe(page)).toEqual([]);
   await capture(sec, "capacites-gratuit");
 
-  // Page d'envoi : petit cadran dans le cadre « Votre offre ».
+  // Page d'envoi : barre fine « Envois du jour » dans le cadre « Votre offre » (style A).
   await allerSansRecharger(page, "/send");
   const offre = page.locator("[data-current-offer]").filter({ visible: true });
-  const mEnvoi = offre.locator("[data-envoi-cadran=partages]").getByRole("meter");
-  await expect(mEnvoi).toHaveAttribute("aria-valuenow", "0.5");
-  await expect(mEnvoi).toHaveAttribute("aria-valuetext", /^Go du jour\s:\sencore 0,5\sGo sur 0,5\sGo\. De nouveau\sà /u);
+  const mEnvoi = offre.locator("[data-envoi-quotas] [data-quota=jour]").getByRole("progressbar", { name: "Envois du jour" });
+  await expect(mEnvoi).toHaveAttribute("aria-valuenow", "0");
+  await expect(mEnvoi).toHaveAttribute("aria-valuetext", /^0\sGo sur 0,5\sGo$/u);
+  await expect(offre.locator("[data-quota=mois]")).toHaveCount(0);
   await expect(offre.locator(".lim")).toHaveText("2 Go · 24 h · 10 ouvertures");
   expect(await axe(page)).toEqual([]);
   await capture(offre, "envoi-cadran");
 
-  // Page Salons, « Nouveau salon » : plus de cadran « Salon disponible » (D42-109) ; le refus du
-  // 2e salon du jour est dit seulement s'il arrive (Nouveau.test.ts).
+  // Création d'un salon (gratuit seulement) : barres « Salons créés aujourd'hui » et « Fichiers des salons ».
   await allerSansRecharger(page, "/rooms");
   await confirmerSalons(page);
   await page.getByRole("button", { name: "Nouveau salon", exact: true }).click();
-  await expect(page.locator("[data-salons-cadran]")).toHaveCount(0);
+  const qs = page.locator("[data-salon-quotas]");
+  await expect(qs.locator("[data-quota]")).toHaveCount(2);
+  await expect(qs.getByRole("progressbar", { name: "Salons créés aujourd'hui" })).toHaveAttribute("aria-valuetext", "0 sur 1");
   await expect(page.locator("main")).not.toContainText("Salon disponible");
   expect(await axe(page)).toEqual([]);
+  await capture(qs, "salon-quotas");
 });
 
-test("Pro (accès offert) : cadran des Go estimés sur l'appareil, limites Pro ; capture", async ({ page, shh }) => {
+test("Pro (accès offert) : Envois du mois estimés sur l'appareil, du jour, fichiers des salons ; limites Pro ; capture", async ({ page, shh }) => {
   await passOffert(page, shh, 30720, 365); // 300 Go (jetons de 10 Mo, D42-97)
   await inscrireVite(page, shh.origin, false);
   const statut: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));
   await allerSansRecharger(page, "/account");
   await expect(page.locator("[data-capacites]")).toHaveAttribute("data-capacites", "pro");
-  await expect(page.locator("[data-capacites] [data-cadran]")).toHaveCount(1);
-  await expect(centre(page, "go")).toHaveText("300");
-  await expect(meter(page, "go")).toHaveAttribute("aria-valuemax", "300");
-  await expect(meter(page, "go")).toHaveAttribute("aria-valuetext", /^Go ce mois-ci\s:\sencore 300\sGo sur 300\sGo\. Rechargé le /u);
+  await expect(page.locator("[data-capacites] [data-quota]")).toHaveCount(3);
+  await expect(barre(page, "mois")).toHaveAttribute("aria-valuemax", "300");
+  await expect(barre(page, "mois")).toHaveAttribute("aria-valuenow", "0");
+  await expect(qval(page, "mois")).toHaveText(/^0\sGo sur 300\sGo$/u);
+  await expect(quota(page, "mois")).toContainText("Rechargé le ");
+  await expect(qval(page, "jour")).toHaveText(/^30\sGo par jour$/u);
+  await expect(qval(page, "pieces")).toHaveText(/^10\sGo au total$/u);
   await expect(val(page, "salons")).toHaveText("Illimité");
   await expect(val(page, "taille")).toHaveText(/^20\sGo$/u);
   await expect(val(page, "duree")).toHaveText(/^7\sjours$/u);
   await expect(val(page, "ouvertures")).toHaveCount(0);
   // OFFRES-20 (campagne d'essais du 6 décembre) : 20 places par salon pour toutes les offres (SALONS).
   await expect(val(page, "places")).toHaveText("20");
-  await expect(val(page, "appels")).toHaveText(/^Sans limite de durée, dans 20\ssalons par jour$/u); // campagne d'essais n° 30
+  await expect(val(page, "appels")).toHaveText("Illimité"); // D42-111 : appels sans limite avec Plus et Pro
   await expect(page.locator("[data-cap-go-note]")).toHaveText("Go restants estimés sur cet appareil.");
   expect(statut).toEqual([]); // jamais d'état du pass demandé depuis la page Compte
   expect(await axe(page)).toEqual([]);

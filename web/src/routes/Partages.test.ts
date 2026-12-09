@@ -96,7 +96,7 @@ describe("Partages", () => {
     const avant = JSON.stringify(surDisque());
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
+    expect(texte()).toContain("Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
     // Un seul endroit pour créer : le bouton en tête de page ; plus de second lien dans l'encadré vide.
@@ -124,7 +124,7 @@ describe("Partages", () => {
     app = null;
     await page("salon");
     expect(document.querySelector("h1")!.textContent).toBe("Salons");
-    expect(texte()).toContain("Les salons que vous avez créés et ceux où vous êtes entré, avec votre compte.");
+    expect(texte()).toContain("Vos salons créés ou rejoints, sur tous vos appareils.");
     expect(cartes().map((c) => c.getAttribute("data-sorte"))).toEqual(["salon"]);
   });
 
@@ -511,7 +511,7 @@ describe("Reçus (D42-75)", () => {
     // Échéance plus tardive : ordre certain (à échéance égale, le plus récemment créé d'abord, PG-17).
     await memoriserRecu({ lien: LIEN_L, nom: "", taille: 10, elements: 1, echeance: now + 7200_000 + 60_000, restantes: 0 });
     await page();
-    expect(texte()).toContain("Les partages que vous avez envoyés, et ceux que vous avez reçus et ouverts.");
+    expect(texte()).toContain("Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.");
     const vues = [...document.querySelectorAll<HTMLElement>("[data-vues] [role=tab]")];
     expect(vues.map((v) => v.textContent!.trim())).toEqual(["Envoyés (1)", "Reçus (2)"]);
     expect(vues[0]!.getAttribute("aria-selected")).toBe("true");
@@ -603,11 +603,11 @@ describe("sans compte", () => {
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: now + 3600_000 });
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Cette liste ne vit que dans cet onglet : elle s'efface quand vous le fermez, et un autre onglet ne la voit pas.");
+    expect(document.querySelector("[data-shares-session]")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Effacés quand vous fermez cet onglet.");
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();
-    expect(texte()).toContain("Les partages envoyés depuis cet onglet.");
+    expect(texte()).toContain("Les partages envoyés depuis cet onglet, effacés quand vous le fermez.");
     // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);

@@ -31,7 +31,7 @@ test.describe("fr-FR", () => {
     await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 });
     await page.goto(shh.origin + "/");
     await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
-    await expect(page.locator("[data-lede]")).toHaveText(/^Vos fichiers, mais aussi des messages vocaux, des notes et bientôt un salon de discussion/);
+    await expect(page.locator("[data-lede]")).toHaveText(/^Fichiers, messages vocaux, notes et bientôt un salon de discussion/);
     // Assurances (« Gratuit • Partage sans compte • Effacement automatique ») : masquées sous
     // 480 px (D42-76 : ≈ 9 px à 320, illisibles), gardées au-dessus.
     const certs = page.getByRole("list", { name: "En bref" }).getByRole("listitem");

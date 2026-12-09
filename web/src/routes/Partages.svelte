@@ -291,7 +291,7 @@
   <!-- Zone du titre (demande du propriétaire du 4 décembre, points 11 et 13) : « Nouveau partage »
        ou « Nouveau salon », et « Créer un compte » sans compte, toujours au même endroit, que la
        liste soit vide ou longue ; le cadran dessous, relu à chaque retour sur la page. -->
-  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? "rooms.sub" : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
+  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? (sansCompte ? "rooms.sub.sans" : "rooms.sub") : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
     {#snippet actions()}
       <div class="haut">
         <Button variant="primary" onpress={() => navigate(nouveau)}>
@@ -307,7 +307,7 @@
   {#if !salon && sansCompte && liste.length === 0}
     <EmptyState level="p" title={t(__COMPTES__ ? "shares.session.title" : "shares.session.title.seul")} data-shares-session>
       {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
-      <p>{t("shares.session")}</p>
+      <!-- Une phrase par cas (9 décembre) : l'effacement est dit par le sous-titre. -->
       {#if __COMPTES__}
         <p>{t("shares.session.compte")}</p>
         <a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>

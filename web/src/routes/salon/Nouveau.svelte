@@ -22,6 +22,8 @@
   import Banner from "../../ui/Banner.svelte";
   import TextField from "../../ui/TextField.svelte";
   import { untrack } from "svelte";
+  import Quotas from "../../ui/Quotas.svelte";
+  import { quotasDe, salonsDuJour } from "../../ui/quotas";
   import Vitrine from "./Vitrine.svelte";
   import AvantSalon from "./AvantSalon.svelte";
   import { confirmation, confirmationAvantSalon, confirmationEnPreparation, oublierDeclin, type Resultat } from "../../salon/confirmation.svelte";
@@ -41,12 +43,18 @@
   let maxHeures = $state(24);
   // Nombre de places dit à l'écran seulement une fois lu dans le palier du compte (jamais deviné).
   let placesConnues = $state(false);
-  // Plus de cadran des salons ouverts (D42-109, 8 décembre) : la seule limite (1 salon créé par
-  // jour en gratuit) n'est dite qu'au refus, avec les offres payantes.
+  // Plus de cadran des salons ouverts (D42-109, 8 décembre). Barres de quota (style A, 9 décembre)
+  // en gratuit seulement : salons créés aujourd'hui (liste du compte) et fichiers des salons ; Plus
+  // et Pro créent sans limite de nombre.
+  let gratuit = $state(false);
+  const quotas = $derived(
+    gratuit ? quotasDe("free", { salonsAujourdhui: account.prive ? salonsDuJour(account.prive.salons.map((s) => ({ cree: typeof s.cree === "number" ? s.cree : NaN }))) : null }, getLang()).filter((q) => q.id === "salons" || q.id === "pieces") : [],
+  );
   $effect(() => {
     if (!connecte) return;
     void etatCompte()
       .then((e: EtatServeur) => {
+        gratuit = e.offre === 0;
         maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
         placesConnues = true;
         maxHeures = e.limites.heures;
@@ -178,6 +186,7 @@
     <div class="form">
       <TextField label={t("salon.new.nom")} hint={`${t("salon.new.nom.hint")} ${t("salon.nom.compteur", { n: longueurNom })}`} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : erreur?.code === "nom_vide" ? t("salon.new.err.nom.vide") : longueurNom > 40 ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} columns={3} />
+      {#if quotas.length}<div data-salon-quotas><Quotas {quotas} /></div>{/if}
       {#if placesConnues}<p class="note info-note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note info-note">{t("salon.new.password")}</p>
       {#if erreur?.code === "jour"}

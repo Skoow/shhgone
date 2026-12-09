@@ -79,7 +79,7 @@ describe("Home (UI §9.1)", () => {
     expect(document.querySelector("[data-more]")).toBeNull();
     // Phrase : les fonctions moins visibles mises en avant.
     const lede = document.querySelector("[data-lede]")!;
-    expect(lede.textContent).toMatch(/^Vos fichiers, mais aussi des messages vocaux, des notes et bientôt un salon de discussion\u202f: /);
+    expect(lede.textContent).toMatch(/^Fichiers, messages vocaux, notes et bientôt un salon de discussion\u202f: /);
     expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["messages vocaux", "notes", "salon de discussion"]);
     const pick = document.querySelector<HTMLButtonElement>("[data-pick]")!;
     expect(pick.textContent!.trim()).toBe("Choisir des fichiers");
