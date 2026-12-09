@@ -65,6 +65,15 @@ Essais jamais faits en vrai : redémarrage avec l'audit verrouillé, déverrouil
 5. **E-mails de rappel** : « pas besoin, ne le fais jamais ». À préciser : supprimer le rappel mensuel « essaie une restauration » (sans risque) ; la répétition d'un URGENT non traité, déconseillé de la retirer (proposé : une fois par jour au lieu de toutes les heures).
 6. **Décisions** : sauvegardes gardées 30 jours (au lieu de 7) ; après reprise d'une sauvegarde ancienne, suppressions de comptes faites depuis refaites (liste d'identifiants anonymes) ; traces d'incident gardées plus de 6 mois en cas de plainte, jusqu'à la fin de la procédure (amende D42-107, registre et règles du projet à mettre à jour) ; destinataires des traces (T13) : police ou gendarmerie en cas de plainte, avocat, CNIL.
 
+### Décisions du propriétaire du 9 décembre (pour la 1.0.5)
+
+1. **Salons à entrée libre** : conception `docs/conception/specs/2026-12-08-salon-entree-libre-design.md` **validée** avec les trois propositions : après « Quitter le salon », il faut l'invitation courante pour revenir (fermer la page ou changer d'appareil ne demande rien) ; fuites acceptées (heure des Commits vue par le serveur ; enveloppe des trames depuis le dernier Commit vue par l'arrivant, jamais le contenu) ; plus de refondation du groupe au renouvellement.
+2. **Appels Plus et Pro** : plafond `paiement.AppelsParJour` relevé à un niveau anti-abus qu'aucun client normal n'atteint ; « Illimité » devient vrai ; page Compte alignée.
+3. **Bouton « Choisir Plus »** : garde son bleu.
+4. **Salons façon WhatsApp Web** (salons seulement) : liste des salons à gauche, conversation à droite, en-tête et bulles dans cet esprit ; reprendre l'organisation, jamais le logo ni les couleurs exactes de WhatsApp.
+5. **Ordre alphabétique** dans tous les menus et listes de liens (barre du haut, menus, menu du téléphone, pied de page, menu ⋮ du salon, sections des Paramètres, menu « Retour au site ») ; pas dans les étapes, formulaires et tableaux dont l'ordre a un sens.
+6. **Pages Sécurité et Confidentialité au minimum légal** : retirer tout détail technique de sécurité (réglages du chiffrement, volume chiffré, mécanismes internes, fonctionnement des sauvegardes et de l'anti-abus) ; garder seulement ce que la loi exige (RGPD art. 13 : données, finalités, durées, destinataires par catégorie ; hébergeur dans les mentions légales), en phrases courtes et générales.
+
 ## 1. État de `main`
 
 - Dernière version poussée : voir `git log` (tous les travaux du 28 au 30 novembre fusionnés).
