@@ -169,6 +169,20 @@ test.describe("téléphone façon app", () => {
     await expect(page).toHaveURL(new RegExp(`${shh.origin.replace(/[.:/]/g, "\\$&")}/$`));
   });
 
+  test("menu ☰ → Offres : la page Offres s'ouvre, « Précédent » revient à l'accueil", async ({ page, shh }) => {
+    // Le menu ferme sa couche d'historique en reculant : ce recul annulait le chargement de
+    // /pricing (autre fichier HTML), la page restait sur l'accueil (9 décembre).
+    await page.goto(shh.origin + "/");
+    await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
+    await page.locator("[data-menu]").getByRole("link", { name: "Offres" }).click();
+    await expect(page).toHaveURL(/\/pricing$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Offres" })).toBeVisible();
+    // Une seule entrée : celle de la couche du menu est remplacée.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`^${shh.origin}/$`));
+    await expect(page.locator("[data-menu]")).toBeHidden();
+  });
+
   test("composeur → options → envoi → lien prêt : onglets masqués, action en bas, champs ≥ 16 px, feuille de confirmation", async ({ page, shh }) => {
     test.setTimeout(90_000);
     await page.goto(shh.origin + "/");

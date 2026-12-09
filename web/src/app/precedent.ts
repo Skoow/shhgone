@@ -34,6 +34,11 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
    * l'arrivée du popstate attendu.
    */
   let differes: number[] = [];
+  /**
+   * La page part vers l'autre fichier HTML (location.assign, ex. Offres depuis le menu ☰) : une
+   * couche fermée ensuite ne recule plus (son history.back annulerait le chargement en cours).
+   */
+  let depart = false;
 
   const idCourant = (): number => {
     const s = w.history.state as Record<string, unknown> | null;
@@ -87,6 +92,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
         const i = pile.indexOf(e);
         if (i < 0) return;
         pile.splice(i, 1);
+        if (depart) return;
         // Un retrait est déjà en route, ou une couche encore ouverte au-dessus tient l'entrée en
         // cours : l'entrée de celle-ci sera retirée au popstate qui suivra leur retrait.
         const cur = idCourant();
@@ -127,10 +133,24 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     return true;
   }
 
-  return { ouvrir, surPop, retablirDefilement, taille: () => pile.length };
+  /**
+   * Départ vers l'autre fichier HTML : plus aucun retrait. Vrai si l'entrée en cours est celle
+   * d'une couche : le départ la remplace alors (location.replace), sans entrée en trop.
+   */
+  function partir(): boolean {
+    depart = true;
+    return idCourant() > 0;
+  }
+  /** Page revenue du cache (bfcache, départ annulé ou « Précédent ») : les retraits reprennent. */
+  function revenir(): void {
+    depart = false;
+  }
+
+  return { ouvrir, surPop, retablirDefilement, partir, revenir, taille: () => pile.length };
 }
 
 const precedent = typeof window === "undefined" ? null : creerPrecedent(window);
+if (precedent) window.addEventListener("pageshow", (e) => e.persisted && precedent.revenir());
 
 /** Ouvre une couche fermée par « Précédent » ; hors navigateur (rendu du build), sans effet. */
 export function ouvrirCouche(surPrecedent: () => void, opts: { garde?: boolean } = {}): Couche {
@@ -145,4 +165,9 @@ export function retablirDefilement(): void {
 /** Appelé en premier par le gestionnaire popstate du routeur. */
 export function surPopCouche(): boolean {
   return precedent?.surPop() ?? false;
+}
+
+/** Appelé par le routeur avant de charger l'autre fichier HTML ; vrai : remplacer l'entrée en cours. */
+export function partirVersAutrePage(): boolean {
+  return precedent?.partir() ?? false;
 }

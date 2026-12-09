@@ -150,6 +150,28 @@ describe("couches", () => {
     expect(p.taille()).toBe(0);
   });
 
+  it("départ vers l'autre page HTML (Offres depuis le menu ☰) : la couche fermée ne recule plus, le chargement n'est pas annulé", () => {
+    const { p, history, longueur } = faux();
+    const back = vi.spyOn(history, "back");
+    const c = p.ouvrir(vi.fn());
+    // L'entrée en cours est celle de la couche : le départ la remplace (rien à « Précédent »).
+    expect(p.partir()).toBe(true);
+    c.fermer();
+    expect(back).not.toHaveBeenCalled();
+    expect(longueur()).toBe(2);
+    expect(p.taille()).toBe(0);
+    // Retour par le cache (bfcache) : les couches retrouvent leur retrait.
+    p.revenir();
+    const d = p.ouvrir(vi.fn());
+    d.fermer();
+    expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("départ sans couche : l'entrée de l'écran est gardée", () => {
+    const { p } = faux();
+    expect(p.partir()).toBe(false);
+  });
+
   it("sans couche : le routeur garde la main", () => {
     const { p } = faux();
     expect(p.surPop()).toBe(false);
