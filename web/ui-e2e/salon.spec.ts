@@ -337,10 +337,19 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await captureB("salon-fichiers");
     // Sélection multiple (v3 §14.3) : une archive .zip faite sur l'appareil, sans compression.
     const dlg = pageB.getByRole("dialog");
+    // Demande du 9 décembre (M) : filtres sur une ligne, plus de filtre par membre ; les cases
+    // n'apparaissent qu'après « Sélectionner » ; « Télécharger » devient une coche une fois fait.
+    await expect(dlg.getByRole("radiogroup").locator("label")).toHaveText(["Tout", "Photos", "Vidéos", "Documents"]);
+    await expect(dlg.getByRole("checkbox")).toHaveCount(0);
+    await expect(dlg.locator('[data-fichier-dl="a-faire"]')).toHaveCount(3);
+    await dlg.getByRole("button", { name: "Sélectionner", exact: true }).click();
+    await expect(dlg.getByRole("checkbox")).toHaveCount(3);
     await dlg.getByRole("button", { name: "Tout sélectionner", exact: true }).click();
     const zipDl = pageB.waitForEvent("download");
     await dlg.getByRole("button", { name: "Télécharger (3)", exact: true }).click();
     const archive = await zipDl;
+    await expect(dlg.locator('[data-fichier-dl="fait"]')).toHaveCount(3);
+    await expect(dlg.getByRole("checkbox")).toHaveCount(0);
     expect(archive.suggestedFilename()).toBe("salon.zip");
     const octetsZip = readFileSync((await archive.path())!);
     expect([...octetsZip.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);

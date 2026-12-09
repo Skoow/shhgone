@@ -125,12 +125,41 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await expect(page.locator("[data-onde] .b")).not.toHaveCount(0);
   await expect(page.locator("[role=timer]")).toHaveAttribute("aria-label", /^Durée : 0:\d\d$/u);
   await sansDefilementHorizontal(page, 1440);
+  // I1 (9 décembre) : pilule du chrono et de l'onde, puis Supprimer, Pause et Envoyer dessous ;
+  // la pause arrête le chrono, la reprise le relance. Aucun bouton « vue unique ».
+  const pause = panneau(page).getByRole("button", { exact: true, name: "Mettre l'enregistrement en pause" });
+  await expect(panneau(page).locator(".commandes button")).toHaveCount(3);
+  await pause.click();
+  await expect(panneau(page)).toHaveAttribute("data-enregistreur", "pause");
+  const fige = await page.locator("[data-duree]").textContent();
+  await page.waitForTimeout(1_200);
+  await expect(page.locator("[data-duree]")).toHaveText(fige!);
+  await panneau(page).getByRole("button", { exact: true, name: "Reprendre l'enregistrement" }).click();
+  await expect(panneau(page)).toHaveAttribute("data-enregistreur", "enregistre");
   await photo(page, "1440-verrouille");
   await envoyer(page).click();
   await expect(panneau(page)).toHaveCount(0);
   await expect(vocaux(page)).toHaveCount(1, { timeout: 30_000 });
   await expect(micro(page)).toBeFocused();
   await expect.poll(() => microOuvert(page)).toBe(0);
+  // I2, I3 : la bulle du vocal (pastille, ▶, onde à curseur, durée) ; l'écoute change la pastille
+  // en bouton de vitesse et ▶ en ⏸ ; le curseur a le rôle slider et se règle aux flèches.
+  const bv = page.getByRole("log").locator("[data-vocal]").first();
+  const curseur = bv.getByRole("slider", { name: "Position dans le message vocal" });
+  await expect(curseur).toHaveAttribute("aria-valuetext", /^0:00 sur 0:0[1-9]$/u, { timeout: 30_000 });
+  await expect(bv.locator("[data-vocal-duree]")).toHaveText(/^0:0[1-9]$/u);
+  await expect(bv.locator(".auteur")).toBeVisible();
+  await bv.getByRole("button", { exact: true, name: "Écouter le message vocal" }).click();
+  await expect(bv.getByRole("button", { exact: true, name: "Mettre le message vocal en pause" })).toBeVisible();
+  await expect(bv.locator("[data-vocal-vitesse]")).toHaveText("1×");
+  await bv.locator("[data-vocal-vitesse]").click();
+  await expect(bv.locator("[data-vocal-vitesse]")).toHaveText("1,5×");
+  await bv.getByRole("button", { exact: true, name: "Mettre le message vocal en pause" }).click();
+  await curseur.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(curseur).not.toHaveAttribute("aria-valuenow", "0");
+  await bv.scrollIntoViewIfNeeded();
+  await photo(page, "1440-bulle-vocal");
 
   // --- Clavier : Entrée démarre, Échap annule (rien n'est envoyé), Espace puis Entrée envoie ------
   await micro(page).focus();

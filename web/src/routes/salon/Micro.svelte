@@ -20,13 +20,13 @@
   import { reducedMotion } from "../../ui/motion";
   import { auRelacher, clicFantome, palierAnnonce, partGlisse } from "../../salon/micro";
   import type { Voice } from "../../ui/VoiceRecorder.svelte";
-  import { ChevronLeft, Mic, Send, Trash2, X } from "../../ui/Icon";
+  import { ChevronLeft, Mic, Pause, Send, Trash2, X } from "../../ui/Icon";
 
   type Props = { disabled?: boolean; title?: string; ondone: (v: Voice) => void };
   let { disabled = false, title, ondone }: Props = $props();
 
   /** repos ; ouverture du micro ; enregistre ; arrete (limite ou arrière-plan : voix gardée, micro éteint) ; douteux (non nettoyé) ; erreur. */
-  type Phase = "repos" | "ouverture" | "enregistre" | "fin" | "arrete" | "douteux" | "erreur";
+  type Phase = "repos" | "ouverture" | "enregistre" | "pause" | "fin" | "arrete" | "douteux" | "erreur";
   const BARRES = 48;
   const PAS_MS = 80;
   const CALME = Array.from({ length: BARRES }, () => 0.08);
@@ -58,6 +58,22 @@
   const maxMs = SALON_VOCAL_MAX_S * 1000;
 
   const actif = $derived(phase !== "repos");
+  /** Mouvement réduit : chrono seul, sans onde (I1). */
+  let immobile = $state(reducedMotion());
+  /** Pause et reprise seulement si le navigateur les connaît (MediaRecorder.pause). */
+  const pausable = typeof MediaRecorder !== "undefined" && typeof MediaRecorder.prototype?.pause === "function";
+  function basculerPause(): void {
+    if (!rec) return;
+    if (phase === "enregistre") {
+      rec.pause();
+      phase = "pause";
+      announce(t("salon.vocal.annonce.pause"));
+    } else if (phase === "pause") {
+      rec.resume();
+      phase = "enregistre";
+      announce(t("salon.vocal.annonce.reprise"));
+    }
+  }
 
   // --- Début -------------------------------------------------------------------------------------
   async function demarrer(m: "maintien" | "verrou") {
@@ -90,10 +106,10 @@
     choisi = p;
     const r = startVoice(flux, p, { maxMs, onlimit: () => ((limite = true), void arreter()) });
     rec = r;
-    const immobile = reducedMotion();
+    immobile = reducedMotion();
     minuteur = setInterval(() => {
       duree = r.elapsedMs();
-      if (!immobile) niveaux = [...niveaux.slice(1), Math.max(0.06, r.level())];
+      if (!immobile && r.state() === "recording") niveaux = [...niveaux.slice(1), Math.max(0.06, r.level())];
       const k = palierAnnonce(duree);
       if (k > annonces) {
         annonces = k;
@@ -281,7 +297,7 @@
   // Arrière-plan : ce qui est enregistré est gardé, le micro s'éteint ; ouverture en cours : abandon.
   function visibilite() {
     if (document.visibilityState !== "hidden") return;
-    if (phase === "enregistre") {
+    if (phase === "enregistre" || phase === "pause") {
       mode = "verrou";
       appui = false;
       void arreter();
@@ -345,31 +361,48 @@
         <button type="button" class="pilule" onclick={() => void annuler()}>{t("common.cancel")}</button>
         <button type="button" class="pilule plein" data-tel-quel onclick={() => void envoyer(true)}>{t("cap.keepAsIs")}</button>
       </div>
-    {:else}
-      {#if mode === "verrou"}
-        <button type="button" class="rond supprimer" aria-label={t("salon.vocal.supprimer")} onclick={() => void annuler()}><Trash2 size={20} aria-hidden="true" /></button>
-      {/if}
-      <div class="direct">
+    {:else if mode === "verrou"}
+      <!-- Verrouillé (I1 du 9 décembre) : la pilule chrono et onde EN DIRECT (mouvement réduit :
+           chrono seul), puis en dessous Supprimer (rond, rouge), Pause / Reprendre (si le
+           navigateur sait mettre en pause) et Envoyer (rond, couleur d'accent). -->
+      <div class="direct pilule-direct">
         <span class={["point", { fige: phase !== "enregistre" }]} aria-hidden="true"></span>
         <span class="duree num" role="timer" aria-label={t("salon.vocal.duree", { d: clock(duree) })} data-duree>{clock(duree)}</span>
-        {#if mode === "maintien" && phase !== "arrete"}
-          <span class="glisser" aria-hidden="true"><span class="invite" style:translate={`${dx * 0.6}px 0`}><ChevronLeft size={16} strokeWidth={2} />{t("salon.vocal.glisser")}</span></span>
-        {:else}
+        {#if !immobile}
           <span class={["onde", { fige: phase !== "enregistre" }]} aria-hidden="true" data-onde>
             {#each niveaux as h, i (i)}<span class="b" style:--h={h}></span>{/each}
           </span>
         {/if}
       </div>
-      {#if mode === "maintien" && phase !== "arrete"}
+      {#if phase === "arrete"}
+        <p class="sr-only" role="status">{limite ? t("cap.limit") : t("salon.vocal.arrete")}</p>
+      {/if}
+      <div class="commandes">
+        <button type="button" class="rond supprimer" aria-label={t("salon.vocal.supprimer")} onclick={() => void annuler()} data-vocal-supprimer><Trash2 size={20} aria-hidden="true" /></button>
+        {#if pausable && (phase === "enregistre" || phase === "pause")}
+          <button type="button" class="rond pause" aria-label={t(phase === "pause" ? "salon.vocal.reprendre" : "salon.vocal.pauser")} aria-pressed={phase === "pause"} onclick={basculerPause} data-vocal-pause>{#if phase === "pause"}<Mic size={20} aria-hidden="true" />{:else}<Pause size={20} aria-hidden="true" />{/if}</button>
+        {/if}
+        <button bind:this={envoi} type="button" class="rond envoyer" aria-label={t("salon.vocal.envoyer")} disabled={phase === "ouverture" || phase === "fin"} onclick={() => void envoyer()}><Send size={20} strokeWidth={2} aria-hidden="true" /></button>
+      </div>
+    {:else}
+      <div class="direct">
+        <span class={["point", { fige: phase !== "enregistre" }]} aria-hidden="true"></span>
+        <span class="duree num" role="timer" aria-label={t("salon.vocal.duree", { d: clock(duree) })} data-duree>{clock(duree)}</span>
+        {#if phase !== "arrete"}
+          <span class="glisser" aria-hidden="true"><span class="invite" style:translate={`${dx * 0.6}px 0`}><ChevronLeft size={16} strokeWidth={2} />{t("salon.vocal.glisser")}</span></span>
+        {:else if !immobile}
+          <span class={["onde", { fige: true }]} aria-hidden="true" data-onde>
+            {#each niveaux as h, i (i)}<span class="b" style:--h={h}></span>{/each}
+          </span>
+        {/if}
+      </div>
+      {#if phase !== "arrete" && !immobile}
         <span class="onde courte" aria-hidden="true" data-onde>
           {#each niveaux.slice(-12) as h, i (i)}<span class="b" style:--h={h}></span>{/each}
         </span>
       {/if}
       {#if phase === "arrete"}
         <p class="sr-only" role="status">{limite ? t("cap.limit") : t("salon.vocal.arrete")}</p>
-      {/if}
-      {#if mode === "verrou"}
-        <button bind:this={envoi} type="button" class="rond envoyer" aria-label={t("salon.vocal.envoyer")} disabled={phase === "ouverture" || phase === "fin"} onclick={() => void envoyer()}><Send size={20} strokeWidth={2} aria-hidden="true" /></button>
       {/if}
     {/if}
   </div>
@@ -489,8 +522,39 @@
     gap: 10px;
     padding-inline-start: 16px;
   }
-  .verrou .direct {
-    padding-inline-start: 0;
+  /* Verrouillé (I1) : le panneau remplace toute la zone de saisie, sur deux rangs : la pilule du
+     chrono et de l'onde, puis les trois commandes (Supprimer, Pause, Envoyer). */
+  .enreg.verrou:not(.erreur, .douteux) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 6px 0 0;
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+  }
+  .pilule-direct {
+    min-height: 44px;
+    padding-inline: 16px;
+    border-radius: 22px;
+    background: var(--surface-3);
+    box-shadow: inset 0 0 0 1px var(--hair-2);
+  }
+  .commandes {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  .commandes .supprimer {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+  .pause {
+    background: rgb(var(--fg-rgb) / 0.08);
+    color: var(--text);
+  }
+  .pause[aria-pressed="true"] {
+    color: var(--danger);
   }
   .point {
     flex: none;

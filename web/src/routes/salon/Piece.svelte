@@ -19,9 +19,19 @@
   import { midSplitName } from "../../ui/midname";
   import Button from "../../ui/Button.svelte";
   import { FileArchive, FileText, Film, Image } from "../../ui/Icon";
+  import type { Snippet } from "svelte";
+  import Vocal from "./Vocal.svelte";
 
-  /** `album` : case d'un album (les accusés sont regroupés sous la grille, Conversation.svelte). */
-  let { b, album = false }: { b: Bulle; album?: boolean } = $props();
+  /**
+   * `album` : case d'un album (les accusés sont regroupés sous la grille, Conversation.svelte).
+   * `meta` : heure et coches de la bulle, posées à droite de la durée d'un vocal (I2).
+   */
+  let { b, album = false, meta }: { b: Bulle; album?: boolean; meta?: Snippet } = $props();
+  const auteur = $derived.by(() => {
+    void S.vue.rev;
+    const c = S.conversation();
+    return (c ? c.nomDe(b).pseudo : null) ?? t("salon.room.participant", { n: b.siege + 1 });
+  });
   const p = $derived(b.piece!);
   const url = $derived(S.pieces.urls[b.cle]);
   const erreur = $derived(S.pieces.erreurs[b.cle]);
@@ -34,6 +44,8 @@
   // Fichier (ou photo, vidéo, vocal non affichés) : une ligne comme dans une messagerie,
   // icône, nom et taille, « Enregistrer » au bout.
   const fichier = $derived(!media && p.sorte !== "vocal");
+  // Vocal affiché : la bulle est le lecteur (Vocal.svelte), sans nom de fichier ni « Enregistrer ».
+  const vocalAffiche = $derived(!!url && p.sorte === "vocal");
   const archive = $derived(/zip|x-7z|x-rar|x-tar|gzip/.test(p.mime));
   let nom = $derived.by(() => {
     try {
@@ -46,12 +58,6 @@
   const coupe = $derived(midSplitName(nom));
   $effect(() => {
     if (auto && p.ref && !url) void S.afficherPiece(b);
-  });
-  const vitesses = [1, 1.5, 2] as const;
-  let vitesse = $state<1 | 1.5 | 2>(1);
-  let audio: HTMLAudioElement | undefined = $state();
-  $effect(() => {
-    if (audio) audio.playbackRate = vitesse;
   });
 
   // Nos envois (file d'envoi, envois.svelte.ts) : étape, compte à rebours d'une reprise.
@@ -76,14 +82,8 @@
       <img src={url} alt={nom} class="img" onerror={() => S.imageIllisible(b)} />
     </button>
   {:else if url && p.sorte === "vocal"}
-    <div class="vocal">
-      <audio bind:this={audio} src={url} controls preload="metadata" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></audio>
-      <div class="vit" role="group" aria-label={t("salon.piece.vitesse")}>
-        {#each vitesses as v (v)}
-          <button type="button" aria-pressed={vitesse === v} onclick={() => (vitesse = v)}>{v}×</button>
-        {/each}
-      </div>
-    </div>
+    <!-- Vocal façon messagerie (I2, I3 du 9 décembre) : pastille, ▶, onde à curseur, durée ; heure et coches à droite. -->
+    <Vocal {url} dureeMs={p.dureeMs ?? null} siege={b.siege} {auteur} photo={!b.fige} onlecture={() => S.accuserPiece(b, "piece_ouverte")} {meta} />
   {:else if url && p.sorte === "video"}
     <!-- svelte-ignore a11y_media_has_caption -->
     <video src={url} controls playsinline preload="metadata" class="img" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></video>
@@ -95,7 +95,7 @@
         <Button variant="ghost" dense busy={occupe} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
       {/if}
     </div>
-  {:else}
+  {:else if !vocalAffiche}
     {#if fichier}<span class="ficone" aria-hidden="true">{#if p.sorte === "image"}<Image size={20} />{:else if p.sorte === "video"}<Film size={20} />{:else if archive}<FileArchive size={20} />{:else}<FileText size={20} />{/if}</span>{/if}
     <p class="fic">
       <bdi class="nom" title={nom}><span class="tete">{coupe.head}</span><span class="queue">{coupe.tail}</span></bdi>
@@ -129,7 +129,7 @@
     </div>
   {/if}
   {#if erreur}<p class="err" role="status">{t(`salon.piece.err.${erreur === "indisponible" || erreur === "sortie" || erreur === "relu" || erreur === "apercu" || erreur === "format" ? erreur : "lecture"}`)}</p>{/if}
-  {#if !media}
+  {#if !media && !vocalAffiche}
     <div class="acts">
       {#if surDemande}
         <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b, true)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.afficher")}</Button>
@@ -178,29 +178,6 @@
     max-height: 60vh;
     border-radius: 10px;
     background: var(--surface-3);
-  }
-  .vocal {
-    display: grid;
-    gap: var(--sp-1);
-  }
-  audio {
-    width: min(100%, 320px);
-  }
-  .vit {
-    display: flex;
-    gap: var(--sp-1);
-  }
-  .vit button {
-    min-width: 44px;
-    min-height: 32px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text);
-    cursor: pointer;
-  }
-  .vit button[aria-pressed="true"] {
-    border-color: var(--accent-text);
   }
   .fic {
     margin: 0;

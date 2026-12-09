@@ -220,10 +220,6 @@
     e.preventDefault();
     void S.envoyerFichiers(l);
   }
-  function voir(cle: string): void {
-    fichiers = false;
-    document.getElementById(`m-${cle}`)?.scrollIntoView({ block: "center" });
-  }
   const echec = (code: string): string => texteEchec(code, lang, BUDGET_SALON);
 
   onMount(() => {
@@ -1516,7 +1512,7 @@
     <p class="note info-note">{t("salon.infos.note")}</p>
   {/if}
 </Sheet>
-<Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers onvoir={voir} /></Sheet>
+<Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
 <ConfirmDialog bind:open={confirmerDetruire} title={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} yesLabel={t("salon.detruire.oui")} noLabel={t("common.cancel")} danger onyes={() => void detruireMaintenant()} />
 <ConfirmDialog bind:open={confirmerQuitter} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.quitter.oui")} noLabel={t("common.cancel")} danger onyes={() => S.quitter()} />

@@ -279,7 +279,10 @@ describe("règles de sources", () => {
   // salon/api.ts (la création avec session : account/api.ts) ; le WebSocket du salon seulement dans
   // salon/client.ts, nulle part ailleurs dans le site ; aucun stockage navigateur dans salon/.
   it("salon : fetch seulement dans salon/api.ts, WebSocket seulement dans salon/client.ts (et salon.svelte.ts qui le crée)", () => {
-    expect(offenders(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|EventSource/, (r) => r.startsWith("salon/") && r !== "salon/api.ts" && r !== "salon/source.ts" && r !== "salon/source.verified.ts")).toEqual([]);
+    expect(offenders(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|EventSource/, (r) => r.startsWith("salon/") && r !== "salon/api.ts" && r !== "salon/source.ts" && r !== "salon/source.verified.ts" && r !== "salon/onde-vocal.ts")).toEqual([]);
+    // Exception écrite (9 décembre, I2) : salon/onde-vocal.ts relit l'adresse blob: d'une pièce déjà
+    // déchiffrée en mémoire, jamais le réseau (une seule lecture, gardée par « blob: » ; onde-vocal.test.ts).
+    expect(files.find((f) => f.rel === "salon/onde-vocal.ts")!.text).toMatch(/if \(!url\.startsWith\("blob:"\)\) return null;/);
     expect(offenders(/\bnew\s+WebSocket\b/, (r) => r !== "salon/salon.svelte.ts")).toEqual([]);
     expect(offenders(/\bWebSocket\b/, (r) => !r.startsWith("salon/"))).toEqual([]);
     expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => (r.startsWith("salon/") && r !== "salon/preuve.ts" && r !== "salon/liens.ts") || r.startsWith("routes/salon/"))).toEqual([]);

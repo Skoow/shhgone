@@ -1,54 +1,78 @@
 <script lang="ts">
-  // « Fichiers » du salon (v3 §14.6) : tous les fichiers, photos, vidéos, documents et vocaux
-  // échangés, du plus récent au plus ancien, filtrés par type et par membre ; pour soi,
-  // « Nouveau » tant qu'on ne l'a ni ouvert (visionneuse) ni enregistré. Tout est calculé sur
-  // l'appareil à partir des messages reçus : le serveur n'apprend rien de plus. Vide au
-  // renouvellement et à la fin. Campagne d'essais (SM-22) : nos pièces jamais envoyées n'y sont
-  // pas ; photos et vidéos en grille, toucher une photo l'ouvre dans la visionneuse ; filtres sur
-  // une ligne qui défile. Noms trop longs coupés au milieu, extension gardée (SM-16).
+  // « Fichiers » du salon (v3 §14.6 ; demande du propriétaire du 9 décembre, M) : photos, vidéos
+  // et documents échangés, du plus récent au plus ancien, filtrés par type (« Tout · Photos ·
+  // Vidéos · Documents », une ligne). Les vocaux n'y sont plus, ni le filtre par membre. Chaque
+  // ligne : à gauche une miniature (photo affichée) ou l'icône du type (PDF, texte, tableur,
+  // présentation, archive, audio, autre) ; au centre le vrai nom (nettoyé par le moteur, coupé au
+  // milieu, extension gardée), en petit l'auteur, l'heure et la taille ; à droite « Télécharger »,
+  // qui devient une coche une fois le fichier téléchargé sur CET appareil (état en mémoire de la
+  // page, rien n'est envoyé de plus que l'accusé « Téléchargé » d'avant ; on peut retélécharger).
+  // « Sélectionner » fait apparaître les cases, « Tout sélectionner », « Télécharger (N) » (une
+  // archive .zip faite sur l'appareil) et « Annuler ». Tout est calculé sur l'appareil à partir des
+  // messages reçus : le serveur n'apprend rien de plus. Nos pièces jamais envoyées n'y sont pas.
   import { t, getLang, type Key } from "../../i18n/i18n.svelte";
   import { formatBytes, formatClock } from "../../i18n/format";
   import * as S from "../../salon/salon.svelte";
   import type { Bulle } from "../../salon/conversation";
   import Segmented from "../../ui/Segmented.svelte";
   import Button from "../../ui/Button.svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import FormatIcon from "../../ui/FormatIcon.svelte";
+  import { formatOf } from "../../ui/formats";
   import { midSplitName } from "../../ui/midname";
+  import { Check, Download } from "../../ui/Icon";
   import { ouvrirVisionneuse } from "../../salon/visionneuse.svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import { telechargesIci } from "./telecharges.svelte";
 
-  let { onvoir }: { onvoir: (cle: string) => void } = $props();
   const vue = S.vue;
   const conv = S.conversation()!;
   const lang = $derived(getLang());
-  type Filtre = "tout" | "image" | "video" | "fichier" | "vocal";
+  type Filtre = "tout" | "image" | "video" | "fichier";
   let filtre = $state<Filtre>("tout");
-  let membre = $state<number | -1>(-1);
-  const filtres = $derived((["tout", "image", "video", "fichier", "vocal"] as const).map((v) => ({ value: v, label: t(`salon.files.f.${v}` as Key) })));
-  const nom = (s: number) => conv.nom(s).pseudo ?? t("salon.room.participant", { n: s + 1 });
+  const filtres = $derived((["tout", "image", "video", "fichier"] as const).map((v) => ({ value: v, label: t(`salon.files.f.${v}` as Key) })));
   /** Auteur d'une pièce : nom figé si son siège a été redonné depuis. */
-  const auteur = (b: Bulle) => conv.nomDe(b).pseudo ?? t("salon.room.participant", { n: b.siege + 1 });
-  // Sélection multiple (v3 §14.3) : « Tout sélectionner », « Télécharger (N) » en une archive .zip.
-  const choix = new SvelteSet<string>();
-  let enCours = $state(false);
-  let message = $state("");
-  async function telecharger(): Promise<void> {
-    enCours = true;
-    message = "";
-    const e = await S.telechargerArchive(liste.filter((b) => choix.has(b.cle)));
-    enCours = false;
-    if (e === null) choix.clear();
-    else message = t(e === "trop_gros" ? "salon.files.zip.gros" : e === "indisponible" ? "salon.piece.err.indisponible" : e === "sortie" ? "salon.piece.err.sortie" : e === "relu" ? "salon.piece.err.relu" : "salon.piece.err.lecture");
-  }
-  const membres = $derived((void vue.rev, [{ value: -1, label: t("salon.files.tous") }, ...[...conv.presents].sort((a, b) => a - b).map((s) => ({ value: s, label: nom(s) }))]));
+  const auteur = (b: Bulle) => (b.moi ? t("salon.files.moi") : (conv.nomDe(b).pseudo ?? t("salon.room.participant", { n: b.siege + 1 })));
+  const faits = telechargesIci(conv);
+
   const liste = $derived.by(() => {
     void vue.rev;
     return conv.elements
-      // Jamais envoyées (échec, « Réessayer » dans la conversation) : pas dans « Fichiers ».
-      .filter((e): e is Bulle => e.k === "bulle" && e.piece !== null && !e.retire && e.etat !== "echec")
-      .filter((b) => (filtre === "tout" || b.piece!.sorte === filtre) && (membre === -1 || b.siege === membre))
+      // Jamais envoyées (échec, « Réessayer » dans la conversation), vocaux : pas dans « Fichiers ».
+      .filter((e): e is Bulle => e.k === "bulle" && e.piece !== null && !e.retire && e.etat !== "echec" && e.piece.sorte !== "vocal")
+      .filter((b) => filtre === "tout" || b.piece!.sorte === filtre)
       .map((b) => ({ ...b }))
       .reverse();
   });
+
+  // Sélection (v3 §14.3) : cachée tant qu'on n'a pas touché « Sélectionner ».
+  let selection = $state(false);
+  const choix = new SvelteSet<string>();
+  let enCours = $state(false);
+  let message = $state("");
+  function annulerSelection(): void {
+    selection = false;
+    choix.clear();
+    message = "";
+  }
+  async function telecharger(): Promise<void> {
+    enCours = true;
+    message = "";
+    const bs = liste.filter((b) => choix.has(b.cle));
+    const e = await S.telechargerArchive(bs);
+    enCours = false;
+    if (e === null) {
+      for (const b of bs) faits.add(b.cle);
+      annulerSelection();
+    } else message = t(e === "trop_gros" ? "salon.files.zip.gros" : e === "indisponible" ? "salon.piece.err.indisponible" : e === "sortie" ? "salon.piece.err.sortie" : e === "relu" ? "salon.piece.err.relu" : "salon.piece.err.lecture");
+  }
+  /** Un fichier : téléchargé, puis la coche (sauf erreur de lecture, dite dans la ligne). */
+  async function telechargerUn(b: Bulle): Promise<void> {
+    await S.enregistrerPiece(b);
+    if (!S.pieces.erreurs[b.cle]) {
+      faits.add(b.cle);
+      S.fichiersOuverts.add(b.cle);
+    }
+  }
   function nomFichier(b: Bulle): string {
     try {
       return S.moteur()?.nettoyerNom(b.piece!.nom) || t("salon.piece.sans.nom");
@@ -56,96 +80,127 @@
       return t("salon.piece.sans.nom");
     }
   }
+  const ext = (nom: string) => {
+    const i = nom.lastIndexOf(".");
+    return i > 0 ? nom.slice(i + 1).toLowerCase() : "";
+  };
 </script>
 
-<div class="fichiers">
+<div class="fichiers" data-fichiers>
   <div class="filtres"><Segmented label={t("salon.files.type")} options={filtres} bind:value={filtre} /></div>
-  <div class="filtres"><Segmented label={t("salon.files.membre")} options={membres} bind:value={membre} /></div>
   {#if liste.length === 0}
-    <p class="vide">{t("salon.files.vide")}</p>
+    <p class="vide info-note">{t("salon.files.vide")}</p>
   {:else}
-    <div class="selection">
-      <Button variant="ghost" dense onpress={() => {
-          if (choix.size === liste.length) choix.clear();
-          else for (const b of liste) choix.add(b.cle);
-        }}>{choix.size === liste.length ? t("salon.files.aucun") : t("salon.files.tout")}</Button>
-      <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={telecharger}>{t("salon.files.zip", { n: choix.size })}</Button>
+    <div class="barre" role="group" aria-label={t("salon.files.title")}>
+      {#if selection}
+        <Button variant="ghost" dense onpress={() => {
+            if (choix.size === liste.length) choix.clear();
+            else for (const b of liste) choix.add(b.cle);
+          }}>{choix.size === liste.length ? t("salon.files.aucun") : t("salon.files.tout")}</Button>
+        <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={telecharger}>{t("salon.files.zip", { n: choix.size })}</Button>
+        <Button variant="ghost" dense onpress={annulerSelection}>{t("common.cancel")}</Button>
+      {:else}
+        <span class="nb info-note">{t("salon.files.n", { n: liste.length })}</span>
+        <Button variant="ghost" dense onpress={() => void (selection = true)} data-fichiers-selectionner>{t("salon.files.selectionner")}</Button>
+      {/if}
     </div>
-    {#if message}<p class="vide" role="status">{message}</p>{/if}
-    {#if filtre === "image" || filtre === "video"}
-      <!-- Photos et vidéos en grille (v3 §14.6) : toucher une photo l'ouvre dans la visionneuse. -->
-      <ul class="grille">
-        {#each liste as b (b.cle)}
-          {@const u = S.pieces.urls[b.cle]}
-          <li>
-            <input type="checkbox" class="coche case" checked={choix.has(b.cle)} aria-label={t("salon.files.choisir", { nom: nomFichier(b) })} onchange={(e) => (e.currentTarget.checked ? choix.add(b.cle) : choix.delete(b.cle))} />
-            {#if b.piece!.sorte === "image" && u}
-              <button type="button" class="tuile" aria-label={t("salon.vis.ouvrir", { nom: nomFichier(b) })} onclick={() => ouvrirVisionneuse(b.cle)}><img src={u} alt="" /></button>
-            {:else}
-              <button type="button" class="tuile vide-t" aria-label={t("salon.files.voir.nom", { nom: nomFichier(b) })} onclick={() => onvoir(b.cle)}><bdi>{nomFichier(b)}</bdi></button>
-            {/if}
-            {#if !b.moi && !S.fichiersOuverts.has(b.cle)}<strong class="neuf">{t("salon.files.nouveau")}</strong>{/if}
-          </li>
-        {/each}
-      </ul>
-    {:else}
+    {#if message}<p class="err" role="status">{message}</p>{/if}
     <ul class="liste">
       {#each liste as b (b.cle)}
-        {@const c = midSplitName(nomFichier(b))}
-        <li>
-          <input type="checkbox" class="coche" checked={choix.has(b.cle)} aria-label={t("salon.files.choisir", { nom: nomFichier(b) })} onchange={(e) => (e.currentTarget.checked ? choix.add(b.cle) : choix.delete(b.cle))} />
-          {#if b.piece!.sorte === "image" && S.pieces.urls[b.cle]}<button type="button" class="vign-b" aria-label={t("salon.vis.ouvrir", { nom: nomFichier(b) })} onclick={() => ouvrirVisionneuse(b.cle)}><img src={S.pieces.urls[b.cle]} alt="" class="vign" /></button>{/if}
+        {@const nom = nomFichier(b)}
+        {@const c = midSplitName(nom)}
+        {@const u = S.pieces.urls[b.cle]}
+        {@const fait = faits.has(b.cle)}
+        {@const erreur = S.pieces.erreurs[b.cle]}
+        <li data-fichier={b.piece!.sorte}>
+          {#if selection}
+            <input type="checkbox" class="coche" checked={choix.has(b.cle)} aria-label={t("salon.files.choisir", { nom })} onchange={(e) => (e.currentTarget.checked ? choix.add(b.cle) : choix.delete(b.cle))} />
+          {/if}
+          {#if b.piece!.sorte === "image" && u}
+            <button type="button" class="vign-b" aria-label={t("salon.vis.ouvrir", { nom })} onclick={() => ouvrirVisionneuse(b.cle)}><img src={u} alt="" class="vign" /></button>
+          {:else}
+            <span class="ic" aria-hidden="true"><FormatIcon format={formatOf({ kind: "file", ext: ext(nom), mime: b.piece!.mime })} size={36} /></span>
+          {/if}
           <div class="info">
-            <bdi class="n" title={nomFichier(b)}><span class="tete">{c.head}</span><span class="queue">{c.tail}</span></bdi>
-            <span class="m">{auteur(b)} · {formatClock(b.heureMs, lang)} · {formatBytes(b.piece!.taille, lang)}{#if !b.moi && !S.fichiersOuverts.has(b.cle)} · <strong>{t("salon.files.nouveau")}</strong>{/if}</span>
+            <bdi class="n" title={nom}><span class="tete">{c.head}</span><span class="queue">{c.tail}</span></bdi>
+            <span class="m">{auteur(b)} · {formatClock(b.heureMs, lang)} · {formatBytes(b.piece!.taille, lang)}</span>
+            {#if erreur}<span class="err">{t("salon.piece.err.lecture")}</span>{/if}
           </div>
-          <div class="acts">
-            <Button variant="ghost" dense onpress={() => (S.fichiersOuverts.add(b.cle), S.enregistrerPiece(b))}>{t("salon.piece.enregistrer")}</Button>
-            <Button variant="ghost" dense onpress={() => onvoir(b.cle)}>{t("salon.files.voir")}</Button>
-          </div>
+          {#if b.piece!.ref || b.moi}
+            <button type="button" class={["dl", { fait }]} aria-label={t(fait ? "salon.files.telecharge.nom" : "salon.files.telecharger.nom", { nom })} disabled={S.pieces.lecture[b.cle] === true} onclick={() => telechargerUn(b)} data-fichier-dl={fait ? "fait" : "a-faire"}>
+              {#if fait}<Check size={20} strokeWidth={2.2} aria-hidden="true" />{:else}<Download size={20} aria-hidden="true" />{/if}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
-    {/if}
   {/if}
 </div>
 
 <style>
   .fichiers {
     display: grid;
-    gap: var(--sp-4);
+    gap: var(--sp-3);
   }
   .vide {
-    color: var(--text-2);
+    margin: 0;
+  }
+  .barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .barre .nb {
+    margin: 0;
   }
   .liste {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--sp-3);
   }
   .liste li {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
+    min-height: 64px;
+    padding-block: 6px;
+    border-bottom: 1px solid var(--hair);
   }
-  .selection {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
+  .liste li:last-child {
+    border-bottom: 0;
   }
   .coche {
+    flex: none;
     width: 24px;
     height: 24px;
+    margin: 10px;
     accent-color: var(--accent-text);
   }
+  .vign-b {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    border-radius: 8px;
+  }
   .vign {
-    width: 56px;
-    height: 56px;
+    display: block;
+    width: 48px;
+    height: 48px;
     object-fit: cover;
     border-radius: 8px;
+  }
+  .ic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
   }
   .info {
     display: grid;
@@ -167,7 +222,49 @@
     flex: none;
     white-space: pre;
   }
-  /* Filtres sur une ligne qui défile (SM-22). */
+  .m {
+    color: var(--text-2);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .err {
+    color: var(--danger-text, var(--danger));
+    font-size: 0.8125rem;
+  }
+  .dl {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .dl.fait {
+    color: var(--accent-text);
+  }
+  .dl:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+  .dl:focus-visible,
+  .vign-b:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .dl:not(:disabled):hover {
+      background: rgb(var(--fg-rgb) / 0.06);
+      color: var(--text);
+    }
+  }
+  /* Filtres sur une ligne qui défile au besoin (SM-22). */
   .filtres {
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -180,68 +277,5 @@
   }
   .filtres :global(.opt) {
     flex: 1 0 auto;
-  }
-  .grille {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 4px;
-  }
-  .grille li {
-    position: relative;
-    display: block;
-  }
-  .tuile {
-    display: block;
-    width: 100%;
-    aspect-ratio: 1;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--surface-3);
-    color: var(--text-2);
-    cursor: pointer;
-  }
-  .tuile img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .vide-t {
-    padding: var(--sp-2);
-    font-size: 0.75rem;
-    overflow-wrap: anywhere;
-  }
-  .case {
-    position: absolute;
-    inset: 4px auto auto 4px;
-    z-index: 1;
-  }
-  .neuf {
-    position: absolute;
-    inset: auto 4px 4px auto;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: rgb(5 7 10 / 0.6);
-    color: #fff;
-    font-size: 0.75rem;
-  }
-  .vign-b {
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: zoom-in;
-  }
-  .m {
-    color: var(--text-2);
-    font-size: 0.8125rem;
-  }
-  .acts {
-    display: flex;
-    gap: var(--sp-1);
   }
 </style>
