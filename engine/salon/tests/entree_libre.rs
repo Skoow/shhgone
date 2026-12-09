@@ -723,3 +723,43 @@ fn description_vingt_membres() {
     let p = sv.salon(5).profils_entree();
     assert_eq!(p.len(), 20);
 }
+
+/// Un arrivant ne lit jamais un message envoyé avant son arrivée (rappel du propriétaire du
+/// 9 décembre), même servi depuis `R_d` : la description ne porte que l'époque courante et les
+/// clés publiques de l'arbre ; l'external commit lui donne les secrets de l'époque suivante
+/// seulement. Les messages d'entre `R_d` et son entrée, rejoués, ne donnent aucun `Message`.
+#[test]
+fn arrivant_ne_lit_pas_l_historique() {
+    let mut sv = Serveur::creer();
+    sv.arriver(1, 0);
+    sv.entrer(1);
+    sv.sync(0);
+    // Messages après la description déposée par 1 (R_d), avant l'arrivée de 2.
+    sv.message(0, 1, &[1]);
+    sv.message(1, 2, &[0]);
+    sv.arriver(2, 0);
+    sv.tenter(2).unwrap();
+    let lu = sv.sync(2);
+    for (seq, r) in &lu {
+        match r {
+            Ok(Evenement::Message { .. }) => panic!("message d'avant l'arrivée lu (rang {seq})"),
+            Ok(Evenement::Entree { rejoues }) => {
+                for (s, x) in rejoues {
+                    assert!(
+                        !matches!(x, Ok(Evenement::Message { .. })),
+                        "message d'avant l'arrivée rejoué (rang {s})"
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        lu.iter()
+            .any(|x| matches!(x.1, Ok(Evenement::Entree { .. })))
+    );
+    // Après son entrée, il lit ce qui est envoyé.
+    sv.sync(0);
+    sv.sync(1);
+    sv.message(0, 3, &[1, 2]);
+}
