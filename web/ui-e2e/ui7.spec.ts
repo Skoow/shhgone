@@ -124,9 +124,10 @@ test("pied de page : logo au bord intérieur de l'en-tête (ordinateur) ou des l
   const foot = page.locator("footer[data-foot]");
   await foot.scrollIntoViewIfNeeded();
   const [fl, hl] = [await foot.locator(".foot-logo").boundingBox(), await page.locator("header a.logo").boundingBox()];
-  // Téléphone (< 900 px, 2 décembre) : pied aligné à gauche, logo au bord gauche des groupes de liens.
+  // Téléphone (< 900 px, 2 décembre) : pied aligné à gauche, logo au bord gauche des groupes de liens
+  // (depuis le 9 décembre, deux colonnes à 390 et 320 px : « Aide » à gauche, « Confiance » à droite).
   if (w(isMobile) < 900) {
-    const lb = (await foot.getByRole("list", { name: "Confiance" }).boundingBox())!;
+    const lb = (await foot.getByRole("list", { name: "Aide" }).boundingBox())!;
     expect(Math.abs(fl!.x - lb.x), `logo ${fl!.x}, liens ${lb.x}`).toBeLessThanOrEqual(1);
   } else expect(Math.abs(fl!.x - hl!.x)).toBeLessThanOrEqual(1);
   const link = foot.getByRole("link", { name: /^Signaler un abus/ });
