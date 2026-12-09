@@ -48,13 +48,21 @@ func TestDescriptionDepot(t *testing.T) {
 		if err := b.m.DeposerDescription(g, seq-1, blobDesc(1)); err != nil {
 			t.Fatal(err)
 		}
-		for _, rd := range []uint64{seq - 1, seq - 2} {
-			if err := b.m.DeposerDescription(a, rd, blobDesc(2)); !errors.Is(err, ErrStale) {
-				t.Fatal("R_d périmé :", rd, err)
-			}
+		if err := b.m.DeposerDescription(a, seq-2, blobDesc(2)); !errors.Is(err, ErrStale) {
+			t.Fatal("R_d périmé :", err)
+		}
+		// Même R_d (même époque) : remplacée, carnet à jour (profil publié après le dépôt, D42-113).
+		if err := b.m.DeposerDescription(a, seq-1, blobDesc(2)); err != nil {
+			t.Fatal("même R_d :", err)
+		}
+		if rd, d, _ := b.m.Description(g); rd != seq-1 || !bytes.Equal(d, blobDesc(2)) {
+			t.Fatal("même R_d non remplacée")
 		}
 		if err := b.m.DeposerDescription(a, seq, blobDesc(3)); err != nil {
 			t.Fatal(err)
+		}
+		if err := b.m.DeposerDescription(g, seq-1, blobDesc(1)); !errors.Is(err, ErrStale) {
+			t.Fatal("R_d plus petit après un plus grand :", err)
 		}
 		rd, d, err := b.m.Description(g)
 		if err != nil || rd != seq || !bytes.Equal(d, blobDesc(3)) {
@@ -66,7 +74,7 @@ func TestDescriptionDepot(t *testing.T) {
 		}
 		synctest.Wait()
 		l := de(la, 0x12)
-		if len(l) != 2 || binary.BigEndian.Uint64(l[1].corps) != seq {
+		if len(l) != 3 || binary.BigEndian.Uint64(l[2].corps) != seq {
 			t.Fatalf("0x12 : %v", l)
 		}
 		_ = e0

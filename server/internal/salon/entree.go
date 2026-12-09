@@ -101,7 +101,8 @@ func (s *salon) membreActifLocked(mb Membre, now time.Time) error {
 }
 
 // DeposerDescription : PUT /api/rooms/description. Acceptée si rD ≤ dernier rang attribué,
-// rD > R_d gardé (à égalité, la première reste) et rD > rang de la dernière rotation (une
+// rD ≥ R_d gardé (à égalité, la dernière remplace : même époque, carnet à jour d'un profil
+// publié après le premier dépôt) et rD > rang de la dernière rotation (une
 // description de l'ancien groupe ne remplace jamais celle du nouveau) ; sinon ErrStale. Taille
 // fausse : ErrBadRequest. Diffuse 0x12.
 func (m *Manager) DeposerDescription(mb Membre, rD uint64, blob []byte) error {
@@ -115,7 +116,7 @@ func (m *Manager) DeposerDescription(mb Membre, rD uint64, blob []byte) error {
 	if err := s.membreActifLocked(mb, now); err != nil {
 		return err
 	}
-	if rD > s.seq || (s.desc != nil && rD <= s.rD) || (s.rotSeq != 0 && rD <= s.rotSeq) {
+	if rD > s.seq || (s.desc != nil && rD < s.rD) || (s.rotSeq != 0 && rD <= s.rotSeq) {
 		return ErrStale
 	}
 	if err := s.depotLocked(mb.siege, now); err != nil {

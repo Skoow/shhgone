@@ -157,6 +157,10 @@ function moteur() {
       journal.push(`faireColis ${exclu} ${siege} ${r}`);
       return new Uint8Array(1236).fill(siege);
     },
+    envoyer(_c: ClesSalon, e: { message: { k: string } }) {
+      journal.push(`envoyer ${e.message.k}`);
+      return { trame: new Uint8Array(TAILLE_TRAME), id: new Uint8Array(16) };
+    },
     empreinte: () => "",
     renouvellementRequis: () => false,
     nom: () => undefined,
@@ -340,6 +344,26 @@ describe("entrée libre : créateur", () => {
     await vide();
     await vide();
     expect(b.requetes.filter((r) => r.methode === "PUT" && r.chemin === "/description")).toHaveLength(0);
+  });
+
+  it("notre carnet accepté (pseudonyme donné après le dépôt) : description redéposée à la même époque, carnet à jour ; autre message : rien", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": DESC(40) } });
+    b.accueillir(6);
+    await vide();
+    await vide();
+    const depots = () => b.requetes.filter((r) => r.methode === "PUT" && r.chemin === "/description");
+    expect(depots()).toHaveLength(0);
+    const accuse = (seq: number) => enr(0x0f, seq, 0);
+    b.c.envoyer({ k: "texte", texte: "x" } as never, 0);
+    b.ws.recevoir(accuse(7));
+    await vide();
+    expect(depots()).toHaveLength(0);
+    b.c.envoyer({ k: "carnet", p: [] } as never, 0);
+    b.ws.recevoir(accuse(8));
+    await vide();
+    await vide();
+    expect(depots()).toHaveLength(1);
+    expect(depots()[0]!.corps).toMatchObject({ r_d: 40 });
   });
 
   it("renouvellement (0x10) en v4 : aucun groupe recréé, la description est redéposée", async () => {

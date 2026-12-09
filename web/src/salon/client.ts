@@ -290,6 +290,8 @@ export class ClientSalon {
   #depotSecours: (() => void) | undefined;
   #retourDepose = false;
   #descriptionDeposee = false;
+  /** Notre profil signé republié depuis le dernier dépôt : redéposer même à R_d égal. */
+  #carnetChange = false;
   #pretEmis = false;
   /** Trames reçues après un 0x09 (v4) et avant l'adoption de la nouvelle invitation. */
   #tampon: { seq: number; siege: number; recuMs: number; trame: Uint8Array }[] | undefined;
@@ -874,8 +876,6 @@ export class ClientSalon {
           return;
         }
         this.#emettre({ k: "message", seq, siege: ev.deSiege, recuMs, epoque: ev.epoque, enveloppe: ev.enveloppe });
-        // Notre profil signé (re)publié : la description le porte aux arrivants à venir.
-        if (ev.enveloppe.message.k === "carnet" && ev.deSiege === this.siege && this.#v4()) void this.#deposerDescription();
         return;
       }
       case "keyPackage":
@@ -1307,7 +1307,8 @@ export class ClientSalon {
   }
 
   /** Dépose la description de notre époque (rang R_d lié à son chiffrement). */
-  async #deposerDescription(): Promise<void> {
+  async #deposerDescription(carnetChange = false): Promise<void> {
+    if (carnetChange) this.#carnetChange = true;
     if (this.#depot !== "non") {
       this.#depot = "a_refaire";
       return;
@@ -1320,7 +1321,9 @@ export class ClientSalon {
     } catch {
       return; // commit_en_cours (redéposée à son écho), rotation_refusee, non_membre
     }
-    if (d.rD <= this.#rDConnu && this.#descriptionDeposee) return;
+    const force = this.#carnetChange && d.rD === this.#rDConnu;
+    this.#carnetChange = false;
+    if (d.rD <= this.#rDConnu && this.#descriptionDeposee && !force) return;
     this.#depot = "en_cours";
     try {
       await api.decrireDeposer(this.#deps.net, this.#jeton, d.rD, d.blob);
@@ -1857,6 +1860,11 @@ export class ClientSalon {
     if (f.local !== undefined) {
       if (seq !== null) this.#emettre({ k: "accepte", local: f.local, id: f.id!, seq, enveloppe: f.att ? { ...f.att.e, id: f.id! } : undefined });
       else this.#emettre({ k: "echec", local: f.local, code: erreur ?? "plein" });
+      // Notre profil signé accepté (entrée, pseudonyme changé) : la description le porte aux
+      // arrivants à venir, redéposée même à R_d égal (le serveur remplace dans la même époque) ;
+      // sinon le pseudonyme donné après l'entrée ne serait vu d'aucun arrivant tant que personne
+      // d'autre n'est en ligne.
+      if (seq !== null && f.att?.e.message.k === "carnet" && this.#v4()) void this.#deposerDescription(true);
     }
     this.#pousser();
   }
