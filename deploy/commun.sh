@@ -792,6 +792,28 @@ integrite_apres() {
 	integrite_raison=$1
 	trap integrite_fin EXIT
 }
+# integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
+# lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
+# manifestes vérifiés deploy/.provenance/<x.y.z>/ (dossiers et fichiers), commit installé (V2),
+# unité du pare-feu du relais et son lien d'activation. Ajoutées à la liste gardée pour
+# « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
+# fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
+integrite_ecrits_deploy() {
+	local reel p u=shhdrop-relais-pare-feu.service r=${SHH_PF_RACINE:-}
+	reel=$(cd "$depot" && pwd -P)
+	{
+		for p in .release .release.prev .release.version .release.prev.version .release.commit .release.prev.commit; do
+			printf '%s\n' "$reel/deploy/$p"
+		done
+		if [ -d "$reel/deploy/.provenance" ]; then
+			printf '%s\n' "$reel/deploy/.provenance"
+			find "$reel/deploy/.provenance" -mindepth 1 2>/dev/null || true
+		fi
+		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
+	} | while IFS= read -r p; do
+		printf 'changé : %s\najouté : %s\nretiré : %s\nchangé-droits : %s\n' "$p" "$p" "$p" "$p"
+	done
+}
 # integrite_refaire <raison> : integrite.sh refaire, toute sa sortie affichée (masquée par
 # integrite.sh) ; pose integrite_ligne (ligne du bilan). Rend 1 si la base n'est pas refaite.
 integrite_ligne=""
@@ -810,9 +832,11 @@ integrite_refaire() {
 	# toute autre différence ; urgence.sh integrite seulement si lui aussi refuse.
 	local f="$integrite_etat/attendu-installation" t
 	if t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") &&
-		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; } >"$t" && chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
+		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; integrite_ecrits_deploy; } | sed '/^$/d' | sort -u >"$t" &&
+		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
 		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Liste acceptée par le contrôle d'"'"'avant (%s) :\n' "$f" >&2
-		if [ -n "$integrite_acceptes" ]; then sed 's/^/- /' "$f" >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
+		if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes" | sed 's/^/- /' >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
+		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, commit installé, unité du pare-feu du relais)" >&2
 		printf 'Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire --attendu %s "%s"\nIl refuse toute autre différence ; s'"'"'il refuse : sudo %s/deploy/urgence.sh integrite\n' \
 			"$depot" "$f" "$1" "$depot" >&2
 	else

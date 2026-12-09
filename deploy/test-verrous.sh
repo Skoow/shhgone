@@ -732,11 +732,21 @@ grep -qF 'integrite.sh refaire "' "$work/fi-refaire-ko.err" && ko "integrite_ref
 echo diff >"$work/fi-mode"
 printf -- '- changé : %s/a.txt\n- ajouté : %s/neuf\n' "$irr" "$irr" >"$work/fi-diffs"
 rm -f "$fi_d/etat/attendu-installation"
+mkdir -p "$irr/deploy/.provenance/9.9.9" && : >"$irr/deploy/.provenance/9.9.9/release.json"
 fi_lance garde eval 'integrite_avant "$ir1"; echo ko >"$work/fi-mode"; integrite_refaire "deploy.sh essai"'
 fa=$fi_d/etat/attendu-installation
 [ -f "$fa" ] && [ "$(stat -c %a "$fa")" = 600 ] || ko "liste_gardee : fichier absent ou pas en 0600 ($(stat -c %a "$fa" 2>&1))"
 if ! { grep -qxF "changé : $irr/a.txt" "$fa" && grep -qxF "ajouté : $irr/neuf" "$fa"; }; then ko "liste_gardee : liste acceptée absente ($(cat "$fa" 2>&1))"; fi
 grep -qF -- "- changé : $irr/a.txt" "$work/fi-garde.err" || ko "liste_gardee : liste non affichée"
+# Défaut 4 du 8 décembre : ce que deploy.sh écrit lui-même après le contrôle d'avant est dans la
+# liste gardée (sinon refaire --attendu refuse) ; seulement la liste du contrôle d'avant affichée.
+for l in "changé : $irr/deploy/.release" "ajouté : $irr/deploy/.release.prev.commit" "ajouté : $irr/deploy/.provenance/9.9.9" \
+	"ajouté : $irr/deploy/.provenance/9.9.9/release.json" "changé : /etc/shhdrop/commit-installe"; do
+	grep -qxF -- "$l" "$fa" || ko "liste_gardee : « $l » absent"
+done
+grep -cE '^ajouté : .*/etc/systemd/system/shhdrop-relais-pare-feu\.service$' "$fa" >/dev/null || ko "liste_gardee : unité du pare-feu du relais absente"
+grep -qF -- "- changé : $irr/deploy/.release" "$work/fi-garde.err" && ko "liste_gardee : fichiers de deploy.sh affichés comme différences"
+rm -rf "$irr/deploy/.provenance"
 grep -qF "integrite.sh refaire --attendu $fa \"deploy.sh essai\"" "$work/fi-garde.err" || ko "liste_gardee : commande exacte absente ($(cat "$work/fi-garde.err"))"
 grep -F "urgence.sh integrite" "$work/fi-garde.err" | grep -cF "refuse" >/dev/null || ko "liste_gardee : urgence.sh integrite cité sans condition"
 rm -f "$fa"
