@@ -42,7 +42,8 @@ describe("Réglages du salon : destruction, signalement, renouvellement", () => 
     expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
     expect(boutons()).toContain(fr["salon.report.open"]);
     expect(boutons()).not.toContain(fr["report.room.confirm"]);
-    expect(boutons()).toContain(fr["salon.room.quit"]);
+    // « Quitter le salon » : dans le « ⋮ » de l'en-tête seulement (9 décembre, J2 et K1).
+    expect(boutons()).not.toContain(fr["salon.room.quit"]);
   });
 
   it("créateur en offre gratuite : « Détruire le salon », pas de « Renouveler le salon » mais la raison et les offres ; pas de signalement", () => {

@@ -159,7 +159,7 @@
       <div><Button variant="danger" dense disabled={destructionEnCours} onpress={detruire}>{t("common.retry")}</Button></div>
     {/if}
   {/if}
-  <InlineConfirm label={t("salon.room.quit")} message={t("salon.room.quit.confirm")} confirmLabel={t("salon.room.quit")} kind="danger" triggerVariant="secondary" onconfirm={S.quitter} />
+  <!-- « Quitter le salon » : dans le « ⋮ » de l'en-tête seulement (9 décembre, J2 et K1). -->
   <!-- Signaler (2 décembre) : bouton à part, jamais pour le créateur ; la feuille de signalement
        (catégories) dit qu'on quitte le salon en signalant (une voix par place : le jeton est
        oublié aussitôt, §39.5). -->

@@ -17,6 +17,7 @@
   import * as S from "../../salon/salon.svelte";
   import Button from "../../ui/Button.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import Sheet from "../../ui/Sheet.svelte";
   import Membres from "./Membres.svelte";
   import Emojis from "./Emojis.svelte";
@@ -30,7 +31,7 @@
   import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, Crown, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, Crown, BellOff, Camera, Check, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, LogOut, Pencil, Plus, Reply, Trash2, Phone, Send, SlidersHorizontal, Smile, TriangleAlert, Users, Video, X } from "../../ui/Icon";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
   import { accusesAlbum, albumsDe, ALBUM_CASES, rangs, sorteJour } from "./fil";
@@ -283,6 +284,24 @@
       lang,
     ),
   );
+  // Action dangereuse du « ⋮ » (9 décembre, N1 et K1) : « Détruire le salon » pour le créateur,
+  // « Quitter le salon » pour les autres ; en rouge, en dernier, après un trait. UNE seule
+  // confirmation sur la page du salon, puis l'action tout de suite. Échec de la destruction : dit,
+  // avec « Réessayer ».
+  let confirmerDetruire = $state(false);
+  let confirmerQuitter = $state(false);
+  let echecDestruction = $state(false);
+  let destructionEnCours = $state(false);
+  async function detruireMaintenant(): Promise<void> {
+    if (destructionEnCours) return;
+    destructionEnCours = true;
+    echecDestruction = false;
+    try {
+      echecDestruction = !(await S.detruire());
+    } finally {
+      destructionEnCours = false;
+    }
+  }
   function option(f: () => void): void {
     options = false;
     // Le focus revient au « ⋮ » (fenêtre fermée : Panneau et Sheet le rendent à leur ouvreur).
@@ -1212,10 +1231,22 @@
               <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{o.lib}</button></li>
             {/if}
           {/each}
+          <li class="sep" role="separator"></li>
+          {#if vue.createur}
+            <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (confirmerDetruire = true))} data-opt-detruire><Trash2 size={18} aria-hidden="true" />{t("salon.gestion.detruire")}</button></li>
+          {:else}
+            <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (confirmerQuitter = true))} data-opt-quitter><LogOut size={18} aria-hidden="true" />{t("salon.room.quit")}</button></li>
+          {/if}
         </ul>
       </div>
     </div>
   </header>
+  {#if echecDestruction}
+    <div class="echec-detruire" role="alert" data-detruire-echec>
+      <p>{t("salon.end.detruire.err")}</p>
+      <Button variant="danger" dense disabled={destructionEnCours} onpress={detruireMaintenant}>{t("common.retry")}</Button>
+    </div>
+  {/if}
 
   <!-- Les autres participants : photo, pastille verte ou rouge, et l'état en texte. -->
   <div class="cote" id="salon-presents">
@@ -1487,6 +1518,8 @@
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers onvoir={voir} /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
+<ConfirmDialog bind:open={confirmerDetruire} title={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} yesLabel={t("salon.detruire.oui")} noLabel={t("common.cancel")} danger onyes={() => void detruireMaintenant()} />
+<ConfirmDialog bind:open={confirmerQuitter} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.quitter.oui")} noLabel={t("common.cancel")} danger onyes={() => S.quitter()} />
 <Sheet bind:open={choixSilence} title={t("salon.son.silence")}>
   <div class="silence" data-choix-silence>
     <p class="note info-note">{t("salon.son.mentions")}</p>
@@ -1781,6 +1814,26 @@
   .opts-l :global(svg) {
     flex: none;
     color: var(--text-2);
+  }
+  .opts-l .sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--hair-2);
+  }
+  .opts-l button.danger,
+  .opts-l button.danger :global(svg) {
+    color: var(--danger);
+  }
+  .echec-detruire {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-4);
+    color: var(--danger);
+  }
+  .echec-detruire p {
+    margin: 0;
   }
   .muet {
     display: inline-flex;

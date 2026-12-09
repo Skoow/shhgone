@@ -10,10 +10,8 @@
   import { navigate } from "../../app/router.svelte";
   import { lireFragment, reprendreFragment, lienDeLOnglet } from "../../salon/liens";
   import { account } from "../../account/session.svelte";
-  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement, quitter, reprendreApresConfirmation } from "../../salon/salon.svelte";
-  import { ouvrirCouche } from "../../app/precedent";
+  import { vue, ouvrirInvitation, ouvrirGestion, detruireParGestion, oublierGestion, deverrouiller, oublier, reveiller, reprendreLaMain, detruireApresDelogement, reprendreApresConfirmation } from "../../salon/salon.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
-  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import Cadre from "../compte/Cadre.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import { Link2, TriangleAlert } from "../../ui/Icon";
@@ -96,29 +94,11 @@
     window.addEventListener("beforeunload", garde);
     return () => window.removeEventListener("beforeunload", garde);
   });
-  // « Précédent » du téléphone dans la conversation (appel compris) : comme une application, il ne
-  // quitte pas la page mais demande « Quitter le salon ? » (décision du propriétaire du 6 décembre,
-  // campagne d'essais, n° 9 ; MOBILE-2 ; app/precedent.ts, écran gardé). « Quitter » fait comme le
-  // bouton « Quitter le salon » des paramètres (place libérée, écran de fin) ; « Annuler », Échap
-  // ou un second « Précédent » ferment la question, la conversation reste. L'écran de fin retire
-  // l'entrée d'historique de la couche (c.fermer).
-  // De même sur la page d'explication des invités (décision du propriétaire du 6 décembre, campagne
-  // d'essais, réponses finales, n° 1) : UNE seule couche pour les deux étapes (`dansSalon` ne change
-  // pas de l'explication à la conversation, ni au retour vers l'explication d'un pseudo refusé), donc
-  // aucune entrée d'historique de plus. Elle est ajoutée juste après un geste (« Continuer » du mot de
-  // passe, « Entrer dans le salon ») : Chrome saute une entrée ajoutée sans geste. « Salon prêt »
-  // n'est PAS gardé (même décision, modifiée par le propriétaire) : « Précédent » y garde son
-  // comportement d'avant, sans question.
-  let quitterOuvert = $state(false);
-  const dansSalon = $derived(vue.etape === "conversation" || vue.etape === "explication");
-  $effect(() => {
-    if (!dansSalon) return;
-    const c = untrack(() => ouvrirCouche(() => (quitterOuvert = true), { garde: true }));
-    return () => {
-      quitterOuvert = false;
-      c.fermer();
-    };
-  });
+  // « Précédent » (geste ou bouton ‹) dans un salon : revient simplement à la page d'avant, sans
+  // question et sans quitter le salon (décision du propriétaire du 9 décembre, qui remplace le
+  // n° 9 du 6 décembre pour le salon ; appel en cours compris). Quitter la page ne libère jamais la
+  // place : `oublier()` (ci-dessous) ferme la connexion et garde l'état pour un retour, sans
+  // envoyer de départ. Seul « Quitter le salon » (« ⋮ » de l'en-tête, non-admins) la libère.
   // Page quittée (navigation interne) : tout est oublié.
   $effect(() => () => {
     oublier();
@@ -182,7 +162,6 @@
 
 <svelte:window onhashchange={lireLien} />
 
-<ConfirmDialog bind:open={quitterOuvert} title={t("salon.room.quit")} message={t(vue.etape === "explication" ? "salon.room.quit.confirm.avant" : "salon.room.quit.confirm")} yesLabel={t("salon.room.quit")} noLabel={t("common.cancel")} danger onyes={quitter} />
 
 {#if vue.etape === "conversation"}
   <Conversation />
