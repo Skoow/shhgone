@@ -414,8 +414,8 @@
         <dd class="val" translate="no">{result.link}</dd>
       </dl>
       <figure class="qr">
-        <QrCode text={result.link} label={t("ready.qr.alt.link")} />
-        <figcaption>{t(noPw ? "ready.qr.caption" : "ready.qr.caption.mdp")}</figcaption>
+        <QrCode text={result.link} label={t("ready.qr.alt.link")} partage />
+        <figcaption>{t(noPw ? "ready.qr.caption" : "ready.qr.caption.mdp")} {t("ready.qr.tap")}</figcaption>
       </figure>
     {/if}
   </Sheet>

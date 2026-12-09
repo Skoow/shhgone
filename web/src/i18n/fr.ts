@@ -444,6 +444,8 @@ export const fr = {
   "ready.qr.hide": "Masquer le QR code",
   "ready.qr.caption": "À montrer seulement à la personne en face de vous.",
   "ready.qr.caption.mdp": "Le QR code ne contient que le lien. Le mot de passe se donne à part.",
+  "ready.qr.tap": "Touchez le QR code pour l'envoyer en image.",
+  "qr.partager": "Partager l'image du QR code",
   "ready.pw.title": "Mot de passe",
   "ready.manage.label": "Lien de gestion",
   "ready.done": "Nouveau partage",

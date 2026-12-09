@@ -3,9 +3,9 @@
 // chargement) et AVEC (interrupteur, mot de passe généré, « Générer un autre », champ à
 // l'ouverture). Ordinateur et téléphone (projets Playwright). Captures dans SHH_CAPTURES_SANSMDP
 // quand la variable est donnée (dossier hors du dépôt).
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { captureOf, expect, test } from "./fixtures";
 import { freshPage, noteRow, openButton, openNoPassword, pwField, sendShare, unlock, unlockButton } from "./open-helpers";
 import { addText, enterComposer } from "./send-helpers";
 
@@ -51,6 +51,30 @@ test("création sans mot de passe (défaut) : interrupteur désactivé, avertiss
   await page.getByRole("button", { name: "Partager", exact: true }).click();
   await page.getByRole("button", { name: "Afficher le QR code" }).click();
   await expect(page.getByRole("img", { name: "QR code du lien" })).toBeVisible();
+  // Point F : marque au centre ; toucher le QR partage son image PNG (feuille du système si
+  // elle prend les fichiers, sinon téléchargement), faite dans la page, sans requête.
+  await expect(page.locator("[data-qr-logo]")).toHaveCount(1);
+  const tap = page.getByRole("button", { name: "Partager l'image du QR code" });
+  await expect(tap).toBeEnabled();
+  const requetes: string[] = [];
+  page.on("request", (r) => requetes.push(r.url()));
+  await page.evaluate(() => {
+    const n = navigator as unknown as Record<string, unknown>;
+    (window as unknown as { __partages: unknown[] }).__partages = [];
+    n.canShare = (d: { files?: File[] }) => !!d.files;
+    n.share = async (d: { files: File[]; text?: string; url?: string }) => void (window as unknown as { __partages: unknown[] }).__partages.push({ noms: d.files.map((f) => f.name), types: d.files.map((f) => f.type), taille: d.files[0]!.size, texte: d.text ?? null, url: d.url ?? null });
+  });
+  await tap.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __partages: unknown[] }).__partages)).toEqual([{ noms: ["qr.png"], types: ["image/png"], taille: expect.any(Number), texte: null, url: null }]);
+  await page.evaluate(() => void ((navigator as unknown as Record<string, unknown>).canShare = () => false));
+  const telechargement = page.waitForEvent("download");
+  await tap.click();
+  const dl = await telechargement;
+  expect(dl.suggestedFilename()).toBe("qr.png");
+  if (process.env.SHH_QR_PNG) await dl.saveAs(`${process.env.SHH_QR_PNG}/${test.info().project.name}.png`);
+  if (process.env.SHH_QR_PNG) writeFileSync(`${process.env.SHH_QR_PNG}/${test.info().project.name}.txt`, sent.link);
+  if (process.env.SHH_QR_PNG) await captureOf(page.locator("[data-qr-partager]"), { path: `${process.env.SHH_QR_PNG}/${test.info().project.name}-ecran.png` });
+  expect(requetes.filter((u) => !u.startsWith("blob:") && !u.startsWith("data:"))).toEqual([]);
 });
 
 test("ouverture sans mot de passe : aucun champ, jamais ouvert au chargement ; « Ouvrir » ouvre et consomme une ouverture", async ({ page, shh, browser }) => {
