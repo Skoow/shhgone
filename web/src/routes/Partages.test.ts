@@ -287,6 +287,40 @@ describe("Partages", () => {
     expect(document.querySelector<HTMLAnchorElement>("[data-shares-page=salon] .ph a, [data-shares-page=salon] header a")).toBeNull();
   });
 
+  it("Salons : mot de passe d'un salon créé (D42-113) masqué, « Afficher » et « Copier » ; ancien salon : « non gardé » ; jamais pour un salon rejoint", async () => {
+    const { memoriserSalon } = await import("../storage/partages.svelte");
+    const now = Date.now();
+    const retour = { jeton: "j".repeat(43), siege: 0, kMaitre: "k".repeat(43), pseudo: "Admin", couleur: 1, mdp: "Kq7!mP2#x?a" };
+    await memoriserSalon({ gestion: SALON_G, invitation: SALON_I, invitationActuelle: SALON_I, nom: "Projet", retour, echeance: now + 3600_000 });
+    await memoriserSalon({ invitation: "https://x.example/salon#c" + "d".repeat(43), nom: "Famille", retour: { ...retour, siege: 3, mdp: "Zz9!qQ1#y?b" }, echeance: now + 3600_000 });
+    await page("salon");
+    const s = cartes().find((c) => c.getAttribute("data-sorte") === "salon")!;
+    const v = s.querySelector("[data-room-password-value]")!;
+    expect(v.textContent).toBe("••••••");
+    expect(s.textContent).not.toContain("Kq7!mP2#x?a");
+    await click(bouton(/^Afficher$/, s));
+    expect(v.textContent).toBe("Kq7!mP2#x?a");
+    await click(bouton(/^Masquer$/, s));
+    expect(v.textContent).toBe("••••••");
+    await click(bouton(/^Copier le mot de passe$/, s));
+    expect(copies.at(-1)).toBe("Kq7!mP2#x?a");
+    expect(s.textContent).not.toContain("Kq7!mP2#x?a");
+    // Salon rejoint : jamais de mot de passe (il n'est d'ailleurs pas gardé).
+    const j = cartes().find((c) => c.getAttribute("data-sorte") === "rejoint")!;
+    expect(j.querySelector("[data-room-password]")).toBeNull();
+    expect(j.textContent).not.toContain("Zz9!qQ1#y?b");
+  });
+
+  it("Salons : salon créé avant l'entrée libre (retour sans mot de passe) : « Mot de passe non gardé »", async () => {
+    const { memoriserSalon } = await import("../storage/partages.svelte");
+    const retour = { jeton: "j".repeat(43), siege: 0, kMaitre: "k".repeat(43), pseudo: "Admin", couleur: 1 };
+    await memoriserSalon({ gestion: SALON_G, invitation: SALON_I, invitationActuelle: SALON_I, nom: "Projet", retour, echeance: Date.now() + 3600_000 });
+    await page("salon");
+    const s = cartes()[0]!;
+    expect(s.querySelector("[data-room-password-absent]")!.textContent).toBe("Mot de passe non gardé (salon créé avant le 9\u202fdécembre).");
+    expect(s.querySelector("[data-room-password-value]")).toBeNull();
+  });
+
   it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion", async () => {
     const { memoriserSalon, garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();

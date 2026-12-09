@@ -254,7 +254,24 @@
   let copie = $state<{ id: string; texte: string } | null>(null);
   async function copierInvitation(p: Partage) {
     const r = await copyText(p.invitation);
-    copie = { id: p.id, texte: r === "copied" ? t("shares.invite.copied") : t("shares.copy.manual") };
+    copie = { id: p.id, texte: r === "copied" ? t(p.retour?.mdp ? "shares.invite.copied.mdp" : "shares.invite.copied") : t("shares.copy.manual") };
+    announce(copie.texte);
+  }
+  /**
+   * Mot de passe d'un salon créé (D42-113) : masqué par défaut, montré sur demande pour la page
+   * en cours seulement (remasqué en la quittant), copié séparément du lien.
+   */
+  let mdpMontres = $state<Set<string>>(new Set());
+  function basculerMdp(p: Partage) {
+    const m = new Set(mdpMontres);
+    if (m.has(p.id)) m.delete(p.id);
+    else m.add(p.id);
+    mdpMontres = m;
+  }
+  async function copierMdp(p: Partage) {
+    if (!p.retour?.mdp) return;
+    const r = await copyText(p.retour.mdp);
+    copie = { id: p.id, texte: r === "copied" ? t("rooms.password.copied") : t("shares.copy.manual") };
     announce(copie.texte);
   }
   const nouveau = $derived(salon ? "/room/new" : "/send");
@@ -447,6 +464,20 @@
     {#if !actif}<p class="sub info-note">{t("shares.autoremove")}</p>{/if}
     {#if echec}<p class="stale" role="alert" data-destroy-failed>{echec}</p>{/if}
     {#if ouvertureImpossible === p.id}<p class="stale" role="alert">{t("shares.open.unavailable")}</p>{/if}
+
+    {#if actif && p.sorte === "salon" && p.retour}
+      <!-- Mot de passe du salon créé (D42-113), gardé scellé avec le retour ; jamais pour un salon rejoint. -->
+      <div class="mdp-salon" data-room-password>
+        {#if p.retour.mdp}
+          <span class="sub">{t("rooms.password")}</span>
+          <code data-room-password-value>{mdpMontres.has(p.id) ? p.retour.mdp : "••••••"}</code>
+          <button type="button" class="act" aria-pressed={mdpMontres.has(p.id)} onclick={() => basculerMdp(p)} aria-describedby={tid} data-room-password-show>{mdpMontres.has(p.id) ? t("rooms.password.hide") : t("rooms.password.show")}</button>
+          <button type="button" class="act" onclick={() => copierMdp(p)} aria-describedby={tid} data-room-password-copy><Copy size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.password.copy")}</span></button>
+        {:else}
+          <p class="sub info-note" data-room-password-absent>{t("rooms.password.absent")}</p>
+        {/if}
+      </div>
+    {/if}
 
     <!-- Salon actif : « Ouvrir le salon », « Copier l'invitation » et « Détruire le salon » sur une
          seule ligne (demande du 8 décembre) ; l'un sous l'autre seulement sur téléphone. -->
@@ -776,6 +807,17 @@
     align-items: center;
     gap: var(--sp-2);
     padding-top: var(--sp-2);
+  }
+  .mdp-salon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .mdp-salon code {
+    font-family: var(--font-mono, monospace);
+    overflow-wrap: anywhere;
   }
   .act {
     display: inline-flex;
