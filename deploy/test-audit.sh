@@ -56,6 +56,17 @@ for a in b64 b32; do
 		fi
 	done
 done
+# Bruit des robots SSH (8 décembre) : lancement de sshd avant connexion (auid non posé) exclu,
+# avant la règle des commandes ; rien d'autre de sshd.
+for a in b64 b32; do
+	n_toujours=$(grep -nxF -- "-a always,exit -F arch=$a -S execve -F key=commande" <<<"$lignes" | cut -d: -f1 | sed -n 1p)
+	for e in /usr/sbin/sshd /usr/lib/openssh/sshd-session /usr/lib/openssh/sshd-auth; do
+		n=$(grep -nxF -- "-a never,exit -F arch=$a -S execve -F exe=$e -F auid=unset" <<<"$lignes" | cut -d: -f1 | sed -n 1p)
+		if [ -z "$n" ]; then ko "regles : bruit des robots SSH ($e, $a) non exclu"; elif [ "$n" -gt "${n_toujours:-0}" ]; then
+			ko "regles : exclusion de $e ($a) après la règle execve (sans effet)"
+		fi
+	done
+done
 ! grep -E -- '-F exe=' <<<"$lignes" | grep -cv -- '-F auid=unset$' >/dev/null || ko "regles : exclusion d'un programme lancé depuis une session (docker exec d'un intrus non enregistré)"
 ! grep -qF containerd-shim <<<"$lignes" || ko "regles : exclusion de containerd-shim (sans effet : exe est le nouveau programme)"
 for w in /opt/shhdrop/deploy/.env /etc/shhdrop /etc/shadow /etc/sudoers /etc/sudoers.d /etc/ssh /root/.ssh; do
@@ -77,6 +88,10 @@ s=$work/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop" "$s/root/.ssh" "$s/home/debian/.ssh" "$s/proc/sys/kernel/random" "$s/usr/sbin"
 printf 'session required pam_env.so\n' >"$s/etc/pam.d/sshd"
 printf 'UsePAM yes\n' >"$s/etc/ssh/sshd_config"
+# Programmes de sshd de la fausse machine : sshd et sshd-session, pas sshd-auth.
+mkdir -p "$s/usr/lib/openssh"
+: >"$s/usr/sbin/sshd"
+: >"$s/usr/lib/openssh/sshd-session"
 printf 'root:x:0:0:root:/root:/bin/bash\ndebian:x:1000:1000::/home/debian:/bin/bash\nnobody:x:65534:65534::/nonexistent:/usr/sbin/nologin\n' >"$s/etc/passwd"
 printf 'ssh-ed25519 AAAA proprietaire\n' >"$s/root/.ssh/authorized_keys"
 printf 'ssh-ed25519 AAAA debian\n' >"$s/home/debian/.ssh/authorized_keys"
@@ -179,6 +194,10 @@ regles=$s/etc/audit/rules.d/shhdrop.rules
 [ "$(stat -c %a "$regles" 2>/dev/null)" = 600 ] || ko "pose : règles en $(stat -c %a "$regles" 2>/dev/null)"
 grep -qxF -- "-w $depot/deploy/.env -p rwa -k sensible" "$regles" || ko "pose : deploy/.env de la copie non surveillé"
 ! grep -v '^#' "$regles" | grep -cF /srv/donnees >/dev/null || ko "pose : règle du volume dans les règles du démarrage"
+# Bruit des robots SSH : exclusion gardée pour les programmes de sshd présents, retirée pour un absent.
+grep -qxF -- "-a never,exit -F arch=b64 -S execve -F exe=/usr/sbin/sshd -F auid=unset" "$regles" || ko "robots_ssh : sshd non exclu"
+grep -qxF -- "-a never,exit -F arch=b64 -S execve -F exe=/usr/lib/openssh/sshd-session -F auid=unset" "$regles" || ko "robots_ssh : sshd-session non exclu"
+! grep -q "^-a .*exe=/usr/lib/openssh/sshd-auth" "$regles" || ko "robots_ssh : exclusion de sshd-auth, absent de la machine, gardée"
 volume=$s/etc/audit/shhdrop-volume.rules
 grep -qxF -- "-w /srv/donnees/secrets -p rwa -k sensible" "$volume" || ko "pose : secrets du volume non surveillés"
 [ "$(grep -vE '^[[:space:]]*(#|$)' "$volume" | tail -n 1)" = "-e 2" ] || ko "pose : -e 2 n'est pas la dernière règle du volume"
