@@ -620,6 +620,12 @@
       font-size: 1.75rem;
     }
   }
+  @media (max-width: 359px) {
+    /* « Sans e‑mail, sans téléphone, sans nom » sur une ligne à 320 px. */
+    .ptx strong {
+      font-stretch: 90%;
+    }
+  }
   @media (max-width: 599px) {
     .rail li .lib {
       font-size: 0.75rem;

@@ -484,6 +484,13 @@
     cursor: pointer;
     border-radius: var(--r-xl);
   }
+  /* Téléphone : « $ Détails techniques (pour les experts) » sur une ligne à 390 px (point 8). */
+  @media (max-width: 479px) {
+    .tech summary {
+      padding-inline: var(--sp-4);
+      letter-spacing: -0.01em;
+    }
+  }
   .tp {
     color: var(--link-blue);
   }

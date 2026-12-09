@@ -276,7 +276,7 @@
               <p class="big num" data-price><span class="pv">{eur(price(x))}</span>{" "}<span class="pu">{per}</span></p>
               <p class="alt num" data-alt>{billing === "month" ? t("offers.card.year", { price: eur(PAID[x].year) }) : yearEq(x)}</p>
             {/if}
-            <p class="key num">{key(x)}</p>
+            <p class="key num">{#each key(x).split(" · ") as seg, i (i)}{#if i}{" · "}{/if}<span class="seg">{seg}</span>{/each}</p>
             {#if x === detenue && x !== "free"}<p class="cur-mark" data-current-tier>{t("offers.free.now")}</p>{/if}
             {#if x === "free"}
               <span class="cta cur"><span class="cap">{x === detenue ? t("offers.free.now") : "\u00a0"}</span></span>
@@ -624,6 +624,10 @@
     min-height: 1.25rem;
     color: var(--text-3);
     font-size: 0.8125rem;
+  }
+  /* Sur téléphone, la ligne se coupe aux « · », jamais au milieu de « 10 Go par partage ». */
+  .key .seg {
+    white-space: nowrap;
   }
   .key {
     margin: var(--sp-3) 0 0;

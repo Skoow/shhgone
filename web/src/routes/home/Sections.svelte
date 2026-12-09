@@ -1019,6 +1019,11 @@
     .lk-v {
       font-size: 0.9375rem;
     }
+    /* Titres courts de section sur une ligne (« Comment ça marche » passait sur deux). */
+    h2,
+    .big h2 {
+      font-size: 1.6875rem;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

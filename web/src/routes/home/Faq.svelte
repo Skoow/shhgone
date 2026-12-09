@@ -178,4 +178,13 @@
       font-size: 1.0625rem;
     }
   }
+  /* Petits téléphones : questions courtes sur une ligne, titre à l'échelle des autres sections. */
+  @media (max-width: 359px) {
+    h2 {
+      font-size: 1.6875rem;
+    }
+    summary {
+      font-size: 1rem;
+    }
+  }
 </style>

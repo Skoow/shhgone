@@ -73,3 +73,43 @@ for (const lang of ["fr", "en"] as const) {
     }
   });
 }
+
+// Point 8 (9 décembre) : sur téléphone, un libellé court tient sur une ligne. Lignes comptées sur
+// les boîtes du texte (pas la hauteur de l'élément, que la marge intérieure gonfle).
+const lignes = (page: Page, sel: string) =>
+  page.locator(sel).first().evaluate((el) => {
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.2;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const ys: number[] = [];
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      if (!n.textContent!.trim()) continue;
+      const rg = document.createRange();
+      rg.selectNodeContents(n);
+      for (const x of rg.getClientRects()) if (x.width > 1) ys.push(x.top + x.height / 2);
+    }
+    ys.sort((a, b) => a - b);
+    let n = 0;
+    let der = -1e9;
+    for (const y of ys) if (y - der > lh * 0.6) (n++, (der = y));
+    return n;
+  });
+
+test.describe("libellés courts sur une ligne (téléphone, point 8)", () => {
+  test.use({ locale: "fr-FR" });
+  test("390 et 320 px", async ({ page, shh }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(shh.origin + "/");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await lignes(page, "button.mk[data-make=media] > span")).toBe(1);
+    await page.goto(shh.origin + "/security");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await lignes(page, ".tech summary")).toBe(1);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(shh.origin + "/");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await lignes(page, "#how-title")).toBe(1);
+    await page.goto(shh.origin + "/report");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await lignes(page, "main h1")).toBe(1);
+  });
+});

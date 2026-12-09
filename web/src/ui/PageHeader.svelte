@@ -126,6 +126,12 @@
       max-width: 62ch;
     }
   }
+  /* Petits téléphones : un titre court tient sur une ligne (« Signaler un abus » en passait deux). */
+  @media (max-width: 359px) {
+    .display .title {
+      font-size: 1.8125rem;
+    }
+  }
   /* Téléphone : l'action de l'écran passe sous le titre, pleine largeur, sous le pouce. */
   @media (max-width: 899px) {
     .screen .act {

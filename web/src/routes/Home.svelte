@@ -452,6 +452,13 @@
     }
     .mk > span:not(.pill) {
       line-height: 1.5;
+      /* « Photo ou vidéo » sur une ligne à 390 px (point 8 du 9 décembre) : libellé un peu plus
+         étroit (axe de largeur de Mona Sans) et 4 px de marge sur les côtés ; à 320 px, deux
+         lignes, dans la même hauteur fixe. */
+      font-stretch: 92%;
+    }
+    .home .mk {
+      padding-inline: 4px;
     }
   }
   .mk:hover {
