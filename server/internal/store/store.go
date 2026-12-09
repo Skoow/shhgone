@@ -106,6 +106,10 @@ const salonsIndexes = `CREATE INDEX IF NOT EXISTS salons_compte ON salons(compte
 // de 256 entrées, chacun chiffré sous la clé de la conversation (seuls les blocs changés sont
 // récrits). Aucune colonne en clair hormis l'identifiant interne (déjà dans salons) et le
 // numéro de bloc ; effacées avec la ligne du salon (ON DELETE CASCADE, en chaîne).
+// salons_reprise_entree (salon à entrée libre, D42-113, 9 décembre) : description du groupe,
+// clés de retour et colis du salon (salon/entree.go), un bloc chiffré sous la clé de la
+// conversation. Table neuve, créée vide ; un binaire plus ancien l'ignore (pas de changement de
+// SchemaVersion, comme moderations : rien à migrer ; ses lignes partent avec salons_reprise).
 const repriseSchema = `CREATE TABLE IF NOT EXISTS salons_reprise(
   salon_id TEXT PRIMARY KEY REFERENCES salons(id) ON DELETE CASCADE,
   cle BLOB NOT NULL CHECK(typeof(cle)='blob' AND length(cle)=60),
@@ -115,7 +119,10 @@ CREATE TABLE IF NOT EXISTS salons_reprise_blocs(
   genre INTEGER NOT NULL CHECK(genre IN (0,1)),
   n INTEGER NOT NULL CHECK(n BETWEEN 0 AND 1048575),
   donnees BLOB NOT NULL CHECK(typeof(donnees)='blob'),
-  PRIMARY KEY(salon_id, genre, n)) WITHOUT ROWID`
+  PRIMARY KEY(salon_id, genre, n)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS salons_reprise_entree(
+  salon_id TEXT PRIMARY KEY REFERENCES salons_reprise(salon_id) ON DELETE CASCADE,
+  donnees BLOB NOT NULL CHECK(typeof(donnees)='blob')) WITHOUT ROWID`
 
 // partagesRepriseSchema (schéma 6, D42-31 : « rien ne se perd après un redémarrage ») : ce qu'un
 // partage en cours d'envoi ou ouvert ne doit pas perdre à un arrêt, propre ou brutal, écrit EN

@@ -21,12 +21,18 @@ type ExclureReq struct {
 	Siege                             *uint8
 	Nonce                             *[16]byte
 	R                                 uint32
+	// Entrée libre (entree.go) : description du nouveau groupe et son R_d (lié à son AEAD par
+	// le créateur), colis des sièges restants ; tous absents pour un salon v3.
+	Description []byte
+	RD          uint64
+	Colis       []Colis
 }
 
 // valide : valeurs de la spécification (comme CreerReq.Valide) ; ManageV est vérifié à part
 // (ErrForbidden).
 func (r ExclureReq) valide() bool {
-	if (r.Siege == nil) != (r.Nonce == nil) || r.Siege != nil && (*r.Siege == 0 || *r.Siege >= nbSieges) {
+	if (r.Siege == nil) != (r.Nonce == nil) || r.Siege != nil && (*r.Siege == 0 || *r.Siege >= nbSieges) ||
+		!r.entreeValide() {
 		return false
 	}
 	return r.KdfOps == kdfOps && r.KdfMem == kdfMem && len(r.Salt) == 16 && len(r.AccessNewV) == 32 &&
@@ -212,18 +218,21 @@ func (m *Manager) appliquerExclusion(s *salon, r ExclureReq, cible *siege) error
 			nonce = cible.nonce
 		}
 	}
-	enr := func(seq uint64) []byte { return EnrExclusion(seq, n, nonce, r.R) }
+	var rang uint64
+	enr := func(seq uint64) []byte { rang = seq; return EnrExclusion(seq, n, nonce, r.R) }
 	s.rotation = r.R
 	if cible == nil || s.sieges[n] != cible {
 		// Rotation seule, ou exclu parti de lui-même entre-temps : 0x09 quand même (les
 		// membres restants y appliquent la rotation), sans siège à libérer.
 		s.annoncerLocked(enr, true)
-		return nil
+	} else {
+		if c := s.conns[n]; c != nil {
+			// Avant l'annonce : la connexion arrêtée ne reçoit plus rien (ni 0x09 ni 0x0E).
+			c.arreter(CodeRevoque, EnrFin(s.seq, RaisonExclu))
+		}
+		m.sortirLocked(s, n, enr, true)
 	}
-	if c := s.conns[n]; c != nil {
-		// Avant l'annonce : la connexion arrêtée ne reçoit plus rien (ni 0x09 ni 0x0E).
-		c.arreter(CodeRevoque, EnrFin(s.seq, RaisonExclu))
-	}
-	m.sortirLocked(s, n, enr, true)
+	// Après le 0x09 : description du nouveau groupe et colis (0x12 diffusé après le 0x09).
+	s.appliquerEntreeLocked(r, rang)
 	return nil
 }

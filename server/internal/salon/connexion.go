@@ -314,13 +314,17 @@ func (m *Manager) inscrire(ctx context.Context, mb Membre, a Accueil, l Lien) (*
 		x.repris = seq
 		x.reprises = append(x.reprises, now)
 		s.plusAttenduLocked(mb.siege, false) // nouvelle identité
-		point = seq
+		// Salon v4 : rattrapage depuis la description courante (le titulaire, sans état, y entre
+		// par external commit) ; v3 : depuis ce 0x0A.
+		x.trames = s.plancherTramesLocked(seq)
+		point = x.trames
 	} else {
 		// Borne dédiée (borneEffaces) : après une reprise par WebSocket, rien d'antérieur au
 		// 0x0A n'est servi, comme pour les 0x0E ci-dessous.
 		// Renouvellement (reglages.go) : rien de rang ≤ départ n'est plus servi ; le 0x0D au
 		// rang de départ donne les membres gardés.
-		point = min(max(a.Depuis, x.borneEffaces(), s.depart), s.seq)
+		// Salon v4 (entree.go) : depuis la description courante au moment de l'annonce.
+		point = min(max(a.Depuis, x.trames, s.depart), s.seq)
 	}
 	// Accueil construit avant toute inscription : une panique ici ne laisse ni connexion
 	// fantôme ni siège « en ligne ».
@@ -427,6 +431,9 @@ const (
 	genrePresence              // 0x07
 	genreEfface                // 0x0E (cible en enr[9:17])
 	genreReglages              // 0x10 (reglages.go)
+	// genreDescription : 0x12 (entree.go) ; hors du direct, perdu : le client relit la
+	// description de lui-même (au plus 10 s).
+	genreDescription
 )
 
 // diffuserLocked remet enr à chaque connexion sauf celle passée en « sauf », sans jamais attendre.

@@ -79,6 +79,8 @@ func (b *seau) rendre() { b.jetons = min(b.cap, b.jetons+1) }
 // limiteSiege : seaux des trames d'un numéro de siège.
 type limiteSiege struct {
 	cadence, volatile seau
+	// depot : dépôts de description et de clé de retour (entree.go).
+	depot seau
 }
 
 // nouvelleLimite : seaux pleins.
@@ -86,6 +88,7 @@ func nouvelleLimite() limiteSiege {
 	return limiteSiege{
 		cadence:  seau{jetons: rafaleSiege, cap: rafaleSiege, parSeconde: cadenceSeconde},
 		volatile: seau{jetons: rafaleVolatile, cap: rafaleVolatile, parSeconde: volatileSeconde},
+		depot:    seau{jetons: rafaleDepot, cap: rafaleDepot, parSeconde: depotSeconde},
 	}
 }
 

@@ -73,6 +73,12 @@ type siege struct {
 	// accueil (expirerLocked ; dit par 0x11 puis remis à zéro, expiresNonLusLocked). Gardé par
 	// une reprise, oublié avec le siège ; rangé dans la tête de reprise (version 5).
 	expires uint32
+	// Entrée libre (entree.go) : trames, premier rang servi à ce titulaire (rang de son annonce
+	// en v3, de la description courante en v4 ; borne du rattrapage) ; retour, sa clé de retour
+	// (TailleCleRetour, publique) ; colis, son colis de la dernière rotation (TailleColis).
+	// Oubliés avec le siège ; gardés par une reprise (même titulaire).
+	trames        uint64
+	retour, colis []byte
 }
 
 // salon : état d'un salon vivant. Tous les champs sont protégés par mu.
@@ -175,6 +181,11 @@ type salon struct {
 	// rotation : numéro de la dernière rotation de l'invitation appliquée (0x09, exclusion.go),
 	// comparé à salons.rotation_r à la reprise (persistance.go).
 	rotation uint32
+	// Entrée libre (entree.go) : desc, description déposée (TailleDescription, nil : aucune,
+	// salon v3) ; rD, son R_d ; rotSeq, rang du dernier 0x09 (0 : aucun), au-dessous duquel
+	// aucune description n'est plus acceptée ni aucune trame servie à un nouveau titulaire.
+	desc       []byte
+	rD, rotSeq uint64
 	// p : ligne de reprise du salon (persistance.go).
 	p persistance
 }
@@ -276,7 +287,8 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 		x.reprises = append(slices.Clone(ancien.reprises), now)
 		x.derniere = ancien.derniere // une reprise n'est pas une déconnexion
 		x.jamaisConnecte, x.entre = ancien.jamaisConnecte, ancien.entre
-		x.expires = ancien.expires // même personne : son 0x11 la suit (plusAttenduLocked)
+		x.expires = ancien.expires                      // même personne : son 0x11 la suit (plusAttenduLocked)
+		x.retour, x.colis = ancien.retour, ancien.colis // même titulaire (entree.go)
 	} else if n != 0 {
 		// Nouvel occupant d'un siège invité. Le siège 0 n'est jamais libéré ainsi : il reste au
 		// créateur et ne compte pas dans le plafond des invités.
@@ -300,6 +312,7 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 		s.limites[n] = nouvelleLimite()
 	}
 	x.emis, x.plancher, x.arrivee = seq, seq, seq
+	x.trames = s.plancherTramesLocked(seq)
 	if reprise && s.sieges[n] != nil {
 		x.arrivee = s.sieges[n].arrivee
 		s.plusAttenduLocked(n, false) // nouvelle identité : trames d'avant le 0x0A illisibles pour elle

@@ -214,6 +214,8 @@ func effacerRepriseTx(tx *sql.Tx, id string) error {
 func effacerReprisesTx(tx *sql.Tx, cond string, args []any) error {
 	for _, q := range []string{
 		`UPDATE salons_reprise_blocs SET donnees=zeroblob(length(donnees))` + cond,
+		`UPDATE salons_reprise_entree SET donnees=zeroblob(length(donnees))` + cond,
+		`DELETE FROM salons_reprise_entree` + cond,
 		`UPDATE salons_reprise SET cle=zeroblob(length(cle)), etat=zeroblob(length(etat))` + cond,
 		`DELETE FROM salons_reprise_blocs` + cond,
 		`DELETE FROM salons_reprise` + cond,
@@ -239,6 +241,7 @@ type aReprendre struct {
 	cle             [32]byte
 	clair           []byte
 	journal, index  []byte
+	entree          []byte // bloc de l'entrée libre (genreEntree), nil s'il n'y en a pas
 	version         uint8
 	nJ, nI          int
 	reserve         uint64
@@ -250,6 +253,7 @@ func (r *aReprendre) oublier() {
 	clear(r.clair)
 	clear(r.journal)
 	clear(r.index)
+	clear(r.entree)
 }
 
 // lireReprises : lignes de reprise des salons encore vivants à now (ni échus, ni détruits : failed_attempts < maxEssais),
@@ -355,6 +359,18 @@ func (m *Manager) lireBlocs(r *aReprendre) error {
 	if attendu != [2]int{r.nJ, r.nI} {
 		return errReprise
 	}
+	rows.Close() // une seule connexion à la base : libérée avant la requête suivante
+	// Entrée libre (entree.go) : absente ou illisible, rien n'en est repris (les membres
+	// redéposent ; un restant sans colis demandera le nouveau lien).
+	var d []byte
+	switch err := m.cfg.DB.QueryRow(`SELECT donnees FROM salons_reprise_entree WHERE salon_id=?`, r.id).Scan(&d); {
+	case err == nil:
+		if c, err := ouvrir(r.cle[:], adBloc, adBlocID(r.id, genreEntree, 0), d); err == nil {
+			r.entree = c
+		}
+	case !errors.Is(err, sql.ErrNoRows):
+		return base(err)
+	}
 	return nil
 }
 
@@ -431,6 +447,7 @@ func (m *Manager) reprendre1(r *aReprendre) *salon {
 		conv.fermer()
 		return nil
 	}
+	s.decoderEntree(r.entree)
 	s.apresDecodage(n)
 	s.flux = &m.flux
 	s.glob = &m.tramesGlob

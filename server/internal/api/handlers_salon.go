@@ -43,6 +43,7 @@ func (a salonAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/rooms/manage", a.gestion)
 	mux.HandleFunc("POST /api/rooms/settings", a.reglages)
 	mux.HandleFunc("POST /api/rooms/exclude", a.exclure)
+	a.routesEntree(mux)
 	mux.HandleFunc("POST /api/rooms/destroy", a.detruire)
 	mux.HandleFunc("POST /api/rooms/report", a.signaler)
 	mux.HandleFunc("GET /api/rooms/ws", a.salonWS)
@@ -491,9 +492,18 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 		Salt   string  `json:"salt"`
 		KdfOps *int    `json:"kdf_ops"`
 		KdfMem *int    `json:"kdf_mem"`
+		// Entrée libre (handlers_salon_entree.go) : tous trois absents pour un salon v3.
+		Desc    *string `json:"description"`
+		RD      *uint64 `json:"r_d"`
+		Parcels []struct {
+			Seat  int    `json:"seat"`
+			Nonce string `json:"nonce_arrivee"`
+			Blob  string `json:"parcel"`
+		} `json:"parcels"`
 	}
-	if err := readJSON(w, r, &b); err != nil || b.R == nil || b.KdfOps == nil || b.KdfMem == nil ||
-		b.Seat != nil && (*b.Seat < 0 || *b.Seat > 255) {
+	if err := readJSONMax(w, r, &b, maxExclureJSON); err != nil || b.R == nil || b.KdfOps == nil || b.KdfMem == nil ||
+		b.Seat != nil && (*b.Seat < 0 || *b.Seat > 255) || (b.Desc == nil) != (b.RD == nil) ||
+		b.Desc == nil && b.Parcels != nil || len(b.Parcels) > 19 {
 		failSalon(w, errBadRequest)
 		return
 	}
@@ -518,6 +528,23 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 	if errs != [4]error{} {
 		failSalon(w, errBadRequest)
 		return
+	}
+	if b.Desc != nil {
+		var err error
+		if req.Description, err = secret(*b.Desc, salon.TailleDescription); err != nil {
+			failSalon(w, errBadRequest)
+			return
+		}
+		req.RD = *b.RD
+		for _, p := range b.Parcels {
+			n, e1 := secret(p.Nonce, 16)
+			c, e2 := secret(p.Blob, salon.TailleColis)
+			if e1 != nil || e2 != nil || p.Seat < 0 || p.Seat > 255 {
+				failSalon(w, errBadRequest)
+				return
+			}
+			req.Colis = append(req.Colis, salon.Colis{Siege: uint8(p.Seat), Nonce: [16]byte(n), Blob: c})
+		}
 	}
 	if err := a.m.Exclure(req); err != nil {
 		failSalon(w, err)

@@ -102,6 +102,8 @@ type persistance struct {
 	// compactions : entrées retirées de l'index (compacterLocked) depuis la création : une passe
 	// préparée avant une compaction ne valide pas la ligne comme complète (positions changées).
 	compactions uint64
+	// entreeSale : bloc de l'entrée libre (genreEntree, entree.go) à récrire.
+	entreeSale bool
 }
 
 // poserConvLocked : conv (clé cle) devient la conversation rangée du salon ; ligne entière à
@@ -163,6 +165,8 @@ type ecriture struct {
 	nConv uint32
 	// compactions : salon.p.compactions à la préparation.
 	compactions uint64
+	// entree : le bloc de l'entrée libre est dans blocs (rendu sale si la passe échoue).
+	entree bool
 }
 
 type blocClair struct {
@@ -224,6 +228,10 @@ func (s *salon) preparerLocked(now time.Time) *ecriture {
 			e.blocs = append(e.blocs, blocClair{genreIndex, b, s.encoderIndexLocked(b, ech)})
 		}
 	}
+	if complete || p.entreeSale {
+		e.blocs = append(e.blocs, blocClair{genreEntree, 0, s.encoderEntreeLocked()})
+		e.entree, p.entreeSale = true, false
+	}
 	if !complete && len(e.blocs) == 0 && e.empreinte == p.empreinte {
 		s.conv.nEnVol.Store(0) // tête inchangée : même n que la ligne validée
 		return nil
@@ -244,6 +252,7 @@ func (s *salon) apresLocked(e *ecriture, ok bool) {
 		defer e.conv.nEnVol.Store(0) // après nValide : jamais de raccourcissement entre les deux
 	}
 	if !ok {
+		p.entreeSale = p.entreeSale || e.entree
 		for b := range e.enVol {
 			if p.sales == nil {
 				p.sales = map[int]struct{}{}
@@ -383,6 +392,15 @@ func (m *Manager) ecrire(l []*ecriture, now int64) error {
 			return base(err)
 		}
 		for k, b := range e.blocs {
+			if b.genre == genreEntree {
+				// Entrée libre (entree.go) : table à part (le CHECK de salons_reprise_blocs ne
+				// connaît que les genres 0 et 1).
+				if _, err := tx.Exec(`INSERT INTO salons_reprise_entree(salon_id,donnees) VALUES(?,?)
+					ON CONFLICT(salon_id) DO UPDATE SET donnees=excluded.donnees`, e.id, sc[i].blocs[k]); err != nil {
+					return base(err)
+				}
+				continue
+			}
 			if _, err := tx.Exec(`INSERT INTO salons_reprise_blocs(salon_id,genre,n,donnees) VALUES(?,?,?,?)
 				ON CONFLICT(salon_id,genre,n) DO UPDATE SET donnees=excluded.donnees`, e.id, b.genre, b.n, sc[i].blocs[k]); err != nil {
 				return base(err)

@@ -202,6 +202,7 @@ func (m *Manager) oublier(s *salon, raison uint8, signaler bool) (fait, premier 
 		s.signale, premier = true, true
 	}
 	s.signalements = [NbCategories]int{} // catégories oubliées avec le salon
+	s.oublierEntreeLocked()
 	// Connexions d'abord : 0x05 au rang courant, en direct comme en rattrapage (l'écrivain
 	// l'écrit après son lot en cours), puis 1000 ; plus rien d'autre ne leur est remis.
 	for _, c := range s.conns {
