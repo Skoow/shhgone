@@ -204,11 +204,15 @@
     <div class="brand">
       <a class="foot-logo" href={href("/")} aria-label={t("shell.home")} {...off} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))}><Logo /></a>
       <p class="tag">{t("foot.tagline")}</p>
+      <!-- Thème (9 décembre) : interrupteur soleil | lune, sous la phrase de la marque, au même
+           endroit sur ordinateur et sur téléphone. -->
+      <ThemeToggle disabled={busy} />
     </div>
     <nav class={["cols", { two: footCols.length === 2 }]} aria-label={t("shell.nav")}>
       {#each footCols as col (col.id)}
         <div class="col" data-col={col.id}>
-          <p class="ch" id="foot-{col.id}">{col.title}</p>
+          <!-- Titre de colonne (9 décembre) : un vrai titre (h2), plus gras et plus foncé que les liens. -->
+          <h2 class="ch" id="foot-{col.id}">{col.title}</h2>
           <ul aria-labelledby="foot-{col.id}">
             {#each col.links as l (l.label)}
               <li>
@@ -500,12 +504,16 @@
   .cols.two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Titres de colonne (décision du propriétaire du 9 décembre) : plus gras et de la couleur du
+     texte principal (les liens sont plus clairs et d'épaisseur normale), sans soulignement ni
+     survol : jamais pris pour un lien. Casse de phrase gardée (audit du 25 novembre,
+     labels-case.test.ts : pas de capitales espacées). */
   .ch {
-    margin: 0 0 var(--sp-3);
-    /* Casse de phrase (audit du 25 novembre : plus de capitales espacées). */
-    color: var(--text-3);
+    margin: 0 0 var(--sp-2);
+    color: var(--text);
     font-size: var(--fs-small);
-    font-weight: 600;
+    font-weight: 750;
+    line-height: 1.4;
   }
   .col ul {
     display: grid;
@@ -687,24 +695,22 @@
       min-height: 44px;
     }
   }
+  /* Téléphone (9 décembre, colonnes dans l'ordre alphabétique : Aide, Confiance, Légal) : deux
+     colonnes, la troisième sur toute la largeur (« Conditions d'utilisation et de vente » tient sur
+     une ligne) ; sous 360 px, une seule colonne : rien de serré ni de coupé. */
   @media (max-width: 767px) {
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas:
-        "trust help"
-        "legal .";
+      gap: var(--sp-4) var(--sp-4);
     }
+    .cols:not(.two) > .col:nth-child(3) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 359px) {
+    .cols,
     .cols.two {
-      grid-template-areas: none;
-    }
-    .cols:not(.two) > [data-col="trust"] {
-      grid-area: trust;
-    }
-    .cols:not(.two) > [data-col="legal"] {
-      grid-area: legal;
-    }
-    .cols:not(.two) > [data-col="help"] {
-      grid-area: help;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   /* Grand écran (1100 px et plus) : la marque à gauche ; les colonnes de liens groupées, à pas

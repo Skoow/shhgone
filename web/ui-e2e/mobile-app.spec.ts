@@ -102,9 +102,11 @@ test.describe("téléphone façon app", () => {
     // page) ni de « Salon » sur le téléphone.
     // 6 décembre (campagne d'essais, MOBILE-15) : sans barre du bas, « Nouveau partage » revient en tête.
     // Plus de lien « English » dans le menu (D42-108, 8 décembre).
-    await expect(menu.locator("a")).toHaveText(["Nouveau partage", "Partages", "Offres"]);
-    // Bouton soleil et lune avec son libellé, en bas du menu (UI §28).
-    await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/, /^\s*Passer en thème sombre$/]);
+    // Ordre alphabétique (9 décembre).
+    await expect(menu.locator("a")).toHaveText(["Nouveau partage", "Offres", "Partages"]);
+    // Plus de thème dans le menu : interrupteur du pied de page (9 décembre).
+    await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
+    await expect(menu.locator("[data-theme-toggle]")).toHaveCount(0);
     await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
     expect(await smallTargets(page, "header")).toEqual([]);
@@ -308,10 +310,11 @@ test.describe("ordinateur : rien ne change", () => {
     // boutons sont ceux des menus de la barre du haut.
     const banner = page.getByRole("banner");
     await expect(banner.getByRole("button", { name: /Réglages|Settings|Langue|Language|Français|English/ })).toHaveCount(0);
-    // « Se connecter · bientôt » tant que le compte n'est pas ouvert ; bouton soleil et lune à
-    // droite des actions (UI §28, 5 décembre), sans texte visible.
-    expect(await banner.getByRole("button").and(page.locator(":not([data-theme-toggle])")).allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
-    await expect(banner.getByRole("button", { name: "Passer en thème sombre", exact: true })).toHaveCount(1);
+    // « Se connecter · bientôt » tant que le compte n'est pas ouvert ; le thème est dans le pied
+    // de page (interrupteur « Mode nuit », 9 décembre), plus dans l'en-tête.
+    expect(await banner.getByRole("button").allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
+    await expect(banner.locator("[data-theme-toggle]")).toHaveCount(0);
+    await expect(foot(page).getByRole("switch", { name: "Mode nuit" })).toHaveCount(1);
     await expect(foot(page).getByText("À propos", { exact: true })).toHaveCount(0); // pied B2
     for (const n of ["Langue", "Fichiers"]) await expect(foot(page).getByText(n, { exact: true })).toHaveCount(0); // retirés
     await expect(footLink(page, "Sécurité")).toBeVisible();

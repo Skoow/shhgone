@@ -10,7 +10,6 @@
   const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { accountFlag } from "../app/account-flag.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
-  import ThemeToggle from "./ThemeToggle.svelte";
   import { ouvrirCouche } from "../app/precedent";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
@@ -208,9 +207,8 @@
         {/if}
       </div>
     {/if}
-    <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
-    <!-- Lien « English / Français » (décision du 6 décembre, n° 16). -->
-    <div class="mm-theme"><ThemeToggle withLabel /></div>
+    <!-- Thème : dans le pied de page, au même endroit que sur ordinateur (9 décembre) ; langue :
+         celle du navigateur (D42-108), aucun choix ici. -->
   </nav>
 </div>
 
@@ -427,15 +425,6 @@
   }
   :global(html.mm-ouvert) {
     overflow: hidden;
-  }
-  .mm-theme {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-block-start: var(--sp-3);
-    padding-block-start: var(--sp-3);
-    border-block-start: 1px solid var(--hair);
   }
   .mm-acct {
     margin-block-start: var(--sp-3);

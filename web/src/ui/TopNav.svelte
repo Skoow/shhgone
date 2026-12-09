@@ -26,7 +26,6 @@
   import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
-  import ThemeToggle from "./ThemeToggle.svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
 
@@ -345,8 +344,7 @@
       </button>
       <span id="{uid}-login" class="sr-only">{t("nav.login.soon")}</span>
     {/if}
-    <!-- Thème clair ou sombre (UI §3.4, 5 décembre). -->
-    <ThemeToggle disabled={busy} />
+    <!-- Thème clair ou sombre : dans le pied de page depuis le 9 décembre (AppShell.svelte). -->
     <!-- Plus de bouton « Partager » : le lien se partage
          depuis « Lien prêt », où il est créé ; la page d'envoi reste dans « Envoyer ». -->
   </div>

@@ -15,11 +15,10 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
   test.use({ locale: "fr-FR", colorScheme: "dark" });
 
   test("sans compte : le choix tient sur une page d'information, sur /s, au rechargement, sans éclair", async ({ page, shh, isMobile }) => {
-    // Téléphone : le bouton soleil et lune est en bas du menu ☰ (UI §28).
+    // Interrupteur du pied de page, au même endroit sur ordinateur et téléphone (9 décembre).
+    void isMobile;
     const basculer = async () => {
-      if (isMobile) await page.getByRole("banner").getByRole("button", { name: /^(Ouvrir le menu|Open menu)$/ }).click();
-      await page.locator("[data-theme-toggle]:visible").first().click();
-      if (isMobile) await page.keyboard.press("Escape");
+      await page.locator("footer[data-foot] [data-theme-toggle]").click();
     };
     await page.goto(shh.origin + "/shares");
     await basculer();

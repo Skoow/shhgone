@@ -170,6 +170,23 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur de
     expect(confiance[2]).toBe("Sécurité");
     expect((await libelles("Légal")).map((x) => x.trim())).toEqual(["Conditions d'utilisation et de vente", "Mentions légales"]);
     expect((await libelles("Aide")).map((x) => x.trim())).toEqual(["Contact", "État du service", "Signaler un abus"]);
+    // Colonnes par ordre alphabétique, titres en vrais titres (h2), jamais des liens (9 décembre).
+    expect(await foot.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Aide", "Confiance", "Légal"]);
+    expect(await foot.locator("h2.ch a").count()).toBe(0);
+    // Interrupteur du thème : au même endroit (sous la phrase de la marque) sur ordinateur et téléphone ;
+    // Espace le bascule, aria-checked suit.
+    const sw = foot.getByRole("switch", { name: "Mode nuit" });
+    const avant = await sw.getAttribute("aria-checked");
+    await sw.focus();
+    await page.keyboard.press("Space");
+    await expect(sw).toHaveAttribute("aria-checked", avant === "true" ? "false" : "true");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", avant === "true" ? "light" : "dark");
+    await page.keyboard.press("Space");
+    await expect(sw).toHaveAttribute("aria-checked", avant!);
+    const tag = await foot.locator(".tag").boundingBox();
+    const swb = await sw.boundingBox();
+    expect(swb!.y).toBeGreaterThan(tag!.y);
+    expect(Math.abs(swb!.x - tag!.x)).toBeLessThan(2);
     const rows = await lists.evaluateAll((uls) =>
       uls.flatMap((ul) => [...ul.querySelectorAll("li")].map((li) => {
         const r = li.getBoundingClientRect();
@@ -304,4 +321,19 @@ test("en-tête : air au-dessus du logo, sans roue des Réglages ; pied de page ;
   await foot.scrollIntoViewIfNeeded();
   await expect(foot).toBeVisible();
   await captureOf(foot, { path: `${SHOTS}pied-${w(isMobile)}.png` });
+});
+
+test("pied de page en anglais : colonnes et liens par ordre alphabétique (9 décembre)", async ({ browser, shh }) => {
+  const ctx = await browser.newContext({ locale: "en-US" });
+  const page = await ctx.newPage();
+  await page.goto(shh.origin + "/en/contact");
+  const foot = page.locator("footer[data-foot]");
+  await foot.scrollIntoViewIfNeeded();
+  expect(await foot.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Help", "Legal", "Trust"]);
+  for (const nom of ["Help", "Legal", "Trust"]) {
+    const l = (await foot.getByRole("list", { name: nom }).getByRole("listitem").allTextContents()).map((x) => x.trim());
+    expect([...l].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })), nom).toEqual(l);
+  }
+  await expect(foot.getByRole("switch", { name: "Dark mode" })).toHaveCount(1);
+  await ctx.close();
 });
