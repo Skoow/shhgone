@@ -56,11 +56,31 @@ et EN. vitest, `npm run check`.
 
 ## 6. Essais navigateur (Playwright, `pw-rapide.config.ts`)
 
-Test bloquant « le serveur ne voit rien » étendu ; invité qui entre créateur hors ligne ;
-exclusion, l'exclu refusé, un membre restant qui revient sans rien faire.
+Test bloquant « le serveur ne voit rien » étendu (`web/e2e/salon-sees-nothing.test.ts`) ;
+`web/ui-e2e/salon-entree-libre.spec.ts` : invité qui entre créateur hors ligne ; page fermée puis
+retour (invité sans compte avec le lien et le mot de passe, créatrice depuis « Salons »), même
+place, personne d'autre en ligne (demande du coordinateur, 9 décembre) ; exclusion, l'exclu refusé
+avec l'ancien lien et l'ancien mot de passe, un membre restant hors ligne pendant l'exclusion qui
+continue sans rien faire, nouveau mot de passe masqué dans « Salons ».
+
+Trouvé par ces essais et corrigé (9 décembre) : (a) le pseudonyme donné à l'entrée (créatrice au
+clic « Entrer », invité après sa place prise) n'entrait jamais dans la description, faute d'une
+nouvelle époque : le serveur remplace maintenant une description de même `R_d`, redéposée quand
+notre profil signé est accepté (à faire confirmer, change « à égalité, le premier » de §7.3) ;
+(b) un membre revenu sans état après une rotation attendait sans fin une description illisible :
+il reçoit « L'invitation de ce salon a changé ».
 
 ## 7. Registre et conceptions
 
-Ligne au registre (numéro libre) ; conception salon v3 annotée là où elle est remplacée.
+Ligne D42-113 au registre ; conception salon v3 annotée là où elle est remplacée (§14.7,
+exigence 22, §18.2) ; conception de l'entrée libre annotée (§7.3, §7.6).
+
+## 7 bis. Lot suivant : effacement après lecture côté expéditeur (demande du coordinateur, 9 décembre)
+
+Après la mise sur `main` de l'entrée libre. Compte à rebours de l'expéditeur seulement quand tous
+les lecteurs attendus (présents à l'envoi) ont vu le message, à partir de l'heure locale de
+réception du dernier « vu » ; plafond 24 h ; un lecteur parti ou exclu n'est plus attendu ; tous
+les genres de message ; rechargement : jamais d'échéance prolongée. Tests, vecteurs si le contrat
+de `etatEffacement` change, v3 §5 et documentation des apps.
 
 ## 8. Revue de sécurité du travail

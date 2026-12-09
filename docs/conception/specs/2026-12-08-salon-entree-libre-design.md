@@ -124,6 +124,7 @@ HKDF-SHA-256 à sel vide, comme les autres dérivations du salon (`cles.rs`). No
 - Un membre dont le Commit perd contre un external commit reçoit `CommitPerdu` et rejoue son intention (inchangé).
 - 19 membres qui entrent à la fois (après une rotation, §7.6) : au plus 19 tours successifs, chacun d'environ un aller-retour et un traitement de Commit ; quelques secondes.
 - Description périmée (déposant parti avant son dépôt) : tout membre, à la fin de son rattrapage (pong), compare `R_d` stocké au rang du Commit qui a ouvert son époque ; s'il est plus ancien, il redépose. Le serveur garde le plus grand `R_d` (à égalité, le premier).
+  *(Modifié à la réalisation, 9 décembre, D42-113, à confirmer par le propriétaire : à égalité, **le dernier remplace**. Un pseudonyme donné après le dépôt de l'époque (la créatrice le donne au clic « Entrer », l'invité après avoir pris sa place) ou changé n'aurait sinon été vu d'aucun arrivant tant qu'aucun membre n'est en ligne. Chaque membre redépose quand son profil signé (`carnet`) est accepté. Un `R_d` plus petit reste refusé ; aucun pouvoir nouveau : tout membre pouvait déjà déposer une description à un `R_d` plus grand. Reste : deux redépôts croisés peuvent laisser un carnet sans le dernier changement de l'un, jusqu'au prochain dépôt.)*
 
 ### 7.4 Ce que le serveur garde et voit
 
@@ -172,6 +173,7 @@ Chez chaque membre restant, en ligne ou plus tard à son retour (son jeton reste
 - Le message MLS `rotation` n'est plus envoyé dans un salon v4 : une seule voie pour tous (le colis), plus simple, et la clé ne voyage jamais dans l'ancien groupe. Le moteur continue de l'accepter dans un groupe v3 (§7.11).
 - **L'exclu ne revient jamais seul** : ancien `K_accès_s` et ancienne preuve refusés (`access_v`, `proof_v` changés en base) ; jeton révoqué jusqu'à la fin (WebSocket 4002, description, colis et clé de retour 403) ; aucun colis pour lui ; G' est sous `K_desc'` et `K_trame'`, qu'il ignore ; il n'a aucune feuille de G'.
 - Membre sans compte et sans état gardé, ou arrivé sans avoir encore publié sa clé de retour : il ne reçoit rien ; à son retour, « L'invitation de ce salon a changé. Demandez le nouveau lien à son créateur. » (texte de C-F3 repris).
+  *(Précisé à la réalisation, 9 décembre, D42-113 : un membre **avec compte** revenu sans état gardé (autre appareil, état effacé) après une rotation faite pendant son absence reçoit aussi ce texte : le colis ne s'ouvre qu'avec un état qui connaît la clé de rôle et a vu le `0x09` ; il voit le `0x09` au rattrapage, la description de G' lui est illisible, et il s'arrête au lieu d'attendre. Avec son état gardé, il suit seul.)*
 
 ### 7.7 Mot de passe retrouvable par l'admin
 
