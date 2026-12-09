@@ -212,7 +212,7 @@ export function powWorker(base: string, demo: boolean): Plugin {
  * son adresse et son empreinte SHA-384 vont dans le script, jamais ses octets (lu par fetch avec
  * `integrity` au premier besoin du salon). La colle de wasm-bindgen ne lit jamais .wasm voisin
  * (chemin par défaut remplacé par une erreur, comme pour le moteur). Contrôle : check-dist.mjs
- * (cité avec son empreinte, absent du script principal, au plus SALON_BROTLI_MAX octets en brotli).
+ * (cité avec son empreinte, absent du script principal ; son poids en brotli est affiché, sans plafond : D42-112).
  */
 export function salonWasm(base: string, demo: boolean): Plugin {
   const VIRTUAL = "virtual:shh-salon";

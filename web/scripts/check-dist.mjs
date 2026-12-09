@@ -26,56 +26,30 @@ const EN_PROBE = "One encrypted link, then it's gone.";
 const PASSKEY_PROBE = /navigator\??\.credentials/;
 
 /**
- * Poids maximal du module WebAssembly du salon, en brotli (400 000 → 430 000). Mesuré : 422 572 o en
- * brotli (profil wasm-salon, opt-level "z"), dont OpenMLS et hpke-rs avec `experimental` toujours
- * actif par openmls_rust_crypto (ML-KEM, X-Wing, P-256/384, k256 compilés), et les tables Unicode
- * du texte (~96 Ko). Un fournisseur crypto limité à la suite 0x0001 pourrait le réduire plus tard.
- * 429 684 o avec le pseudo du compte (pseudoValide, pseudoReserve), 316 o sous
- * le plafond : la prochaine fonction du salon le dépassera probablement (décision à prendre).
- *  (version finale du salon : relever le plafond avec une
- * justification écrite) : 430 211 o avec les accusés de pièce `piece_ouverte` et
- * `piece_telechargee` (v3 §14.2 ; deux sortes de message, leurs vecteurs communs). 430 000 → 435 000 :
- * environ 4,8 Ko de marge pour les corrections, pas pour de nouvelles fonctions ; toute fonction
- * nouvelle du moteur du salon repasse par une décision (ou par le fournisseur crypto réduit).
- * La preuve de membre (D41-26) n'ajoute rien au module (HKDF du moteur de partage, AES-GCM de WebCrypto).
- * 435 000 → 450 000 (D42-48, 1er décembre, décision du propriétaire : salon post-quantique) :
- * 442 454 o avec la suite hybride X25519 + ML-KEM-768 (code ML-KEM et X-Wing de hpke-rs désormais
- * atteint, découpage des Commits et Welcomes en morceaux), +12 Ko pour la protection des messages
- * contre « enregistrer aujourd'hui, déchiffrer demain ». Environ 7,5 Ko de marge, pour les
- * corrections seulement.
- * 450 000 → 475 000 (décision du propriétaire du 6 décembre) : 467 756 o avec l'état MLS gardé
- * sur l'appareil et son rechargement (campagne d'essais n° 5, +12 Ko, puis +9 Ko une fois le
- * rechargement réellement atteint), le carnet des profils signés et les accents du pseudo du
- * salon (n° 27, +2,4 Ko). Environ 7 Ko de marge, pour les corrections seulement ; une fonction
- * nouvelle passe par une décision (wasm-opt ou fournisseur crypto réduit à la suite 0x004E).
+ * Poids des modules et du script d'entrée : affichés, jamais bloquants (décision du propriétaire
+ * du 9 décembre, D42-112 : « si ça augmente, ça reste correct, c'est qu'on code de meilleures
+ * fonctionnalités »). Avant : plafonds en brotli (module du salon 475 000 o, moteur des
+ * partages 156 000 o, script d'entrée 92 000 o et 208 000 o avec --comptes), relevés à chaque
+ * fonction nouvelle. `tailles` rend les octets transférés (variante brotli) de chacun, pour la
+ * sortie de la commande et le suivi.
  */
-const SALON_BROTLI_MAX = 475_000;
+const SUIVIS = [
+  { motif: /^assets\/salon-[^/]+\.wasm$/, nom: "module du salon" },
+  { motif: /^assets\/engine-[^/]+\.wasm$/, nom: "moteur des partages" },
+  { motif: /^assets\/index-[^/]+\.js$/, nom: "script d'entrée" },
+];
 
-/**
- * Poids maximal du moteur des partages (assets/engine-*.wasm), en brotli : il est chargé par
- * toutes les pages de partage. Mesuré : 141 559 o avant le compte, 191 466 o
- * avec la règle du pseudo (tables Unicode : unicode-segmentation, -script, -security), 148 300 o
- * une fois le pseudo exposé par le module du salon à la place (dérivations du compte gardées).
- * Le plafond laisse ~5 % de marge : une table Unicode ou une bibliothèque entrée par erreur se voit.
- * 154 958 o avec le compte par passkey ajouté au compte par e-mail, 147 481 o
- * une fois le compte par e-mail retiré (adresse, mot de passe, Argon2id du compte). Plafond gardé
- * (le baisser est une décision).
- */
-const ENGINE_BROTLI_MAX = 156_000;
-
-/**
- * Poids maximal du script d'entrée de l'accueil (assets/index-*.js), en brotli : lu par chaque
- * visite. Mesuré le 1er décembre : 83 591 o sans le compte, 157 641 o avec (SHH_SITE_COMPTES=1 :
- * pages du compte et du salon comprises, aucun import() dynamique possible, spec §28.3).
- * Plafonds : mesure + ~10 %, pour voir une bibliothèque entrée par erreur (les relever est une
- * décision).
- * Avec comptes, 174 000 → 208 000 (décision du propriétaire du 6 décembre) : 189 146 o, dont
- * +161 Ko de source pour le salon façon messagerie (conversation, messages vocaux, visionneuse,
- * barre de saisie), sans dépendance nouvelle ; mesure + ~10 %. Sortir le salon dans une page à
- * part (environ 70 Ko de moins à l'accueil) reste possible plus tard.
- */
-const ENTREE_BROTLI_MAX = 92_000;
-const ENTREE_COMPTES_BROTLI_MAX = 208_000;
+/** Lignes d'information « fichier : N octets en brotli (nom) » des fichiers suivis (SUIVIS). */
+export function tailles(dir) {
+  if (!existsSync(dir)) return [];
+  const rels = new Set(files(dir).map((p) => relative(dir, p)));
+  const lignes = [];
+  for (const rel of [...rels].sort()) {
+    const suivi = SUIVIS.find((x) => x.motif.test(rel));
+    if (suivi && rels.has(rel + ".br")) lignes.push(`${rel} : ${statSync(join(dir, rel + ".br")).size} octets en brotli (${suivi.nom})`);
+  }
+  return lignes;
+}
 
 /** Traces de démo interdites en production (le texte du bandeau, sans ponctuation typographique). */
 /** Phrase visible de la démo (demo/install.ts, HOST_NOTE) : exigée dans la démo, interdite en production. */
@@ -470,22 +444,6 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
       const missing = [".br", ".gz"].filter((e) => !byRel.has(f.rel + e));
       if (missing.length) problems.push(`${f.rel} : sans variante ${missing.join(" ni ")} : le moteur serait téléchargé sans compression`);
     }
-    // Module du salon : à part du moteur (assets/salon-*.wasm, cité avec son empreinte
-    // ci-dessus, jamais en ligne), au plus SALON_BROTLI_MAX octets transférés (variante brotli) ;
-    // moteur des partages (assets/engine-*.wasm), au plus ENGINE_BROTLI_MAX ; script d'entrée
-    // (assets/index-*.js), au plus ENTREE_BROTLI_MAX (ENTREE_COMPTES_BROTLI_MAX avec --comptes).
-    for (const f of all) {
-      const cap = /^assets\/salon-[^/]+\.wasm$/.test(f.rel)
-        ? { max: SALON_BROTLI_MAX, nom: "module du salon" }
-        : /^assets\/engine-[^/]+\.wasm$/.test(f.rel)
-          ? { max: ENGINE_BROTLI_MAX, nom: "moteur des partages" }
-          : /^assets\/index-[^/]+\.js$/.test(f.rel)
-            ? { max: comptes ? ENTREE_COMPTES_BROTLI_MAX : ENTREE_BROTLI_MAX, nom: "script d'entrée" }
-            : null;
-      if (!cap) continue;
-      const br = byRel.get(f.rel + ".br");
-      if (br && br.length > cap.max) problems.push(`${f.rel} : ${br.length} octets en brotli, plus que ${cap.max.toLocaleString("fr-FR").replace(/\s/g, " ")} (${cap.nom})`);
-    }
     // A7 : polices et images du site sous assets/, nom à empreinte (Vite) : cache d'un an chez le
     // serveur Go (static.go, immutableAsset). Seuls les fichiers publics d'adresse fixe (icônes,
     // logo, manifeste) restent à la racine, en no-store.
@@ -552,5 +510,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     for (const p of problems) console.error(`check-dist${demo ? " --demo" : ""} : ${p}`);
     process.exit(1);
   }
+  // Information seulement (D42-112) : jamais un échec.
+  for (const t of tailles(dir)) console.log(`check-dist${demo ? " --demo" : ""} : ${t}`);
   console.log(`check-dist${demo ? " --demo" : ""} : ${dir} conforme`);
 }

@@ -1,6 +1,6 @@
 // « Effacer l'historique » de « Salons » (décision du propriétaire du 6 décembre), à part de
 // preuve.ts : routes/Partages.svelte ne l'appelle qu'avec __SALONS__, si bien que le site public
-// sans salons ne l'embarque pas (script d'entrée sous son plafond de check-dist).
+// sans salons ne l'embarque pas (script d'entrée plus léger).
 import { unb64u } from "../engine/pure";
 import { BASE, MAGASIN_ETATS, chiffrerEtat, dechiffrerEtat, idb, purgerEchues, type RecEtat } from "./preuve";
 

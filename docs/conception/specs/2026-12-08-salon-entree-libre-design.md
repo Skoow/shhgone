@@ -43,7 +43,7 @@ But : l'entrée, le retour et le changement d'invitation se font **sans personne
 - OpenMLS =0.9.2 épinglé (`engine/salon/Cargo.toml:24`, `engine/Cargo.lock` : `openmls 0.9.2`, `openmls_traits`, `openmls_rust_crypto`, `openmls_basic_credential` 0.6.0), sur RustCrypto, jamais libcrux. Aucune crate nouvelle.
 - Tout dans le moteur Rust (`engine/salon`), rien qui ne marche que dans un navigateur (D42-20). Vecteurs communs dans `engine/vectors/salon-v3.json`.
 - Aucune adresse IP enregistrée ; rien de nouveau dans les journaux.
-- Plafond du module du salon : 435 000 octets brotli (`web/scripts/check-dist.mjs`) ; tout ajout de code OpenMLS est mesuré.
+- ~~Plafond du module du salon : 435 000 octets brotli~~ (chiffre déjà périmé : 475 000 le 8 décembre). **Plus de plafond bloquant depuis D42-112** (9 décembre) : `web/scripts/check-dist.mjs` affiche le poids, tout ajout de code OpenMLS reste mesuré. Mesure du 9 décembre : 467 877 o avant ce changement, 479 743 o avec le seul chemin d'external commit et HPKE.
 - Avec un compte seulement, « Salons » garde quelque chose (D42-73) ; sans compte, rien n'est gardé.
 
 ## 4. Existant (lu dans le code et les conceptions)
@@ -219,7 +219,7 @@ Le groupe ne vit plus seulement dans les appareils en ligne : la description suf
 | R5 | Faible | dépôt | Un membre malveillant dépose une fausse description : les arrivants entrent dans un groupe à lui (il lit ce qu'il lirait déjà) ou n'entrent pas. | Signature de feuille, contrôles du Welcome repris, cadence des dépôts ; l'exclure le coupe. |
 | R6 | Faible | rotation | Un membre sans compte ni état, ou qui n'a pas encore publié sa clé de retour, ne reçoit pas la nouvelle invitation. | Dit au créateur (liste) et au membre (texte C-F3). |
 | R7 | Faible | rotation | Page du créateur perdue entre la préparation et la réponse de `exclude` : rien n'est fait (tout ou rien) ou tout est fait. | Relecture de `rotation_r` avant de recommencer. |
-| R8 | Moyenne (exploitation) | module wasm | Le code d'external commit et de HPKE ajouté au module peut dépasser 435 000 o brotli. | Mesure en première tâche ; sinon décision du propriétaire sur le plafond. |
+| R8 | Faible (exploitation) | module wasm | Le code d'external commit et de HPKE alourdit le module (+11 866 o brotli mesurés pour la seule partie OpenMLS, 9 décembre). | Plus de plafond bloquant (D42-112) ; poids affiché par `check-dist.mjs`. |
 | R9 | Faible | versions mélangées | Ancien onglet dans un salon v4 : bloqué jusqu'à rechargement. | Texte « Rechargez la page » sur `0x12`. |
 | R10 | Faible | entrée | Le seul arrivant qui gagne une course puis disparaît avant son dépôt bloque les suivants jusqu'au retour d'un membre. | Redépôt par tout membre à son retour (§7.3) ; fenêtre de quelques secondes. |
 | R11 | Faible | coffre | Mot de passe dans le coffre : un appareil connecté et déverrouillé le montre. | Scellé `K_L` (passkey) ; la même entrée garde déjà lien et `K_maître_s`. |

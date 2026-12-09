@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES } from "./check-dist.mjs";
+import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES, tailles } from "./check-dist.mjs";
 import { addSri, checkSri, sha384 } from "./sri.mjs";
 import { seoHead } from "./seo-head.mjs";
 import { DEMO_CSP } from "./demo-meta.mjs";
@@ -372,7 +372,7 @@ describe("check-dist.mjs, production", () => {
     expect(prod({ "assets/index-a.js": both, "assets/petit-AbCd1234.wasm": small }).filter((p) => p.includes("petit"))).toEqual([]);
   });
 
-  it("module du salon : assets/salon-*.wasm d'au plus 450 Ko en brotli (D42-48) ; cité avec son empreinte comme le moteur", () => {
+  it("module du salon : assets/salon-*.wasm sans plafond de taille (D42-112), poids affiché ; cité avec son empreinte comme le moteur", () => {
     // Octets peu compressibles (xorshift32) : la variante brotli garde presque toute leur taille.
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
@@ -392,12 +392,14 @@ describe("check-dist.mjs, production", () => {
       writeFileSync(join(d, w), wasm);
       writeFileSync(join(d, w + ".br"), brotliCompressSync(wasm));
       writeFileSync(join(d, w + ".gz"), gzipSync(wasm));
-      return checkDist(d, false);
+      return { problemes: checkDist(d, false), tailles: tailles(d) };
     };
-    expect(prod(bruit(420_000))).toEqual([]);
-    const gros = prod(bruit(480_000));
-    expect(gros).toHaveLength(1);
-    expect(gros[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : \d+ octets en brotli, plus que 475 000 \(module du salon\)$/);
+    expect(prod(bruit(420_000)).problemes).toEqual([]);
+    // Bien au-dessus de l'ancien plafond (475 000 o) : aucun échec, la taille est seulement affichée.
+    const gros = prod(bruit(600_000));
+    expect(gros.problemes).toEqual([]);
+    expect(gros.tailles).toHaveLength(1);
+    expect(gros.tailles[0]).toMatch(/^assets\/salon-AbCd1234\.wasm : 6\d{5} octets en brotli \(module du salon\)$/);
     // Cité sans son empreinte : refusé comme tout .wasm.
     const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'const a="/assets/salon-AbCd1234.wasm";' });
     writeFileSync(join(d, "assets/salon-AbCd1234.wasm"), "\0asm");
@@ -406,7 +408,7 @@ describe("check-dist.mjs, production", () => {
     ]);
   });
 
-  it("moteur des partages : assets/engine-*.wasm d'au plus 156 Ko en brotli (chargé par toutes les pages de partage)", () => {
+  it("moteur des partages : assets/engine-*.wasm sans plafond de taille (D42-112), poids affiché", () => {
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
       let x = 7;
@@ -424,15 +426,14 @@ describe("check-dist.mjs, production", () => {
       writeFileSync(join(d, w), wasm);
       writeFileSync(join(d, w + ".br"), brotliCompressSync(wasm));
       writeFileSync(join(d, w + ".gz"), gzipSync(wasm));
-      return checkDist(d, false);
+      return { problemes: checkDist(d, false), tailles: tailles(d) };
     };
-    expect(prod(bruit(150_000))).toEqual([]);
     const gros = prod(bruit(192_000));
-    expect(gros).toHaveLength(1);
-    expect(gros[0]).toMatch(/^assets\/engine-AbCd1234\.wasm : \d+ octets en brotli, plus que 156 000 \(moteur des partages\)$/);
+    expect(gros.problemes).toEqual([]);
+    expect(gros.tailles).toEqual([expect.stringMatching(/^assets\/engine-AbCd1234\.wasm : 19\d{4} octets en brotli \(moteur des partages\)$/)]);
   });
 
-  it("script d'entrée : assets/index-*.js d'au plus 92 Ko en brotli (174 Ko avec --comptes)", () => {
+  it("script d'entrée : assets/index-*.js sans plafond de taille (D42-112), avec ou sans --comptes ; poids affiché", () => {
     // Texte peu compressible (xorshift32, lettres) : la variante brotli garde l'essentiel de sa taille.
     const bruit = (n: number) => {
       let x = 11;
@@ -449,14 +450,13 @@ describe("check-dist.mjs, production", () => {
       const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": js });
       writeFileSync(join(d, "assets/index-a.js.br"), brotliCompressSync(Buffer.from(js)));
       writeFileSync(join(d, "assets/index-a.js.gz"), gzipSync(Buffer.from(js)));
-      return checkDist(d, false, comptes).filter((p) => p.includes("script d'entrée"));
+      return { problemes: checkDist(d, false, comptes).filter((p) => /brotli|script d'entrée/.test(p)), tailles: tailles(d) };
     };
-    expect(prod(bruit(100_000), false)).toEqual([]);
-    const gros = prod(bruit(160_000), false);
-    expect(gros).toHaveLength(1);
-    expect(gros[0]).toMatch(/^assets\/index-a\.js : \d+ octets en brotli, plus que 92 000 \(script d'entrée\)$/);
-    expect(prod(bruit(160_000), true)).toEqual([]);
-    expect(prod(bruit(400_000), true)[0]).toMatch(/plus que 208 000 \(script d'entrée\)$/);
+    for (const comptes of [false, true]) {
+      const gros = prod(bruit(400_000), comptes);
+      expect(gros.problemes).toEqual([]);
+      expect(gros.tailles).toEqual([expect.stringMatching(/^assets\/index-a\.js : \d+ octets en brotli \(script d'entrée\)$/)]);
+    }
   });
 
   it("moteur WebAssembly : aucun octet de .wasm en ligne dans le script principal de production (base64 ou tableau)", () => {
