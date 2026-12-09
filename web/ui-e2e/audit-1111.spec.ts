@@ -179,7 +179,8 @@ test("M15 : Signaler indique le vrai bouton ; plus de « Nettoyage automatique �
   await expect(page.getByText(/En bas du contenu, choisissez «[\s\u202f]?Signaler ce partage[\s\u202f]?»/)).toBeVisible();
   await shot(page, "m15-signaler", isMobile);
   const foot = page.locator("footer.foot");
-  await expect(foot.getByRole("switch")).toHaveCount(0);
+  // Seul interrupteur du pied de page : le thème (9 décembre) ; aucun nettoyage automatique.
+  await expect(foot.locator("[role=switch]:not([data-theme-toggle])")).toHaveCount(0);
   await expect(foot.locator("[data-clean-more]")).toHaveCount(0);
 });
 

@@ -158,7 +158,7 @@ test("document Word avec auteur (-27) : « Nettoyé » au balai, aucune remarque
 
 test("rien n'est nettoyé à l'ajout (plus de réglage) : « Fichier tel quel » dans la bulle, rien sur la ligne, rien de modifié", async ({ page, shh }) => {
   await page.goto(shh.origin + "/");
-  await expect(page.locator("footer[data-foot]").getByRole("switch")).toHaveCount(0);
+  await expect(page.locator("footer[data-foot] [role=switch]:not([data-theme-toggle])")).toHaveCount(0);
   await (await openFilePicker(page)).setFiles({ name: "IMG_GPS.jpg", mimeType: "image/jpeg", buffer: FX("iphone-like.jpg") });
   await expect(lock(page, "IMG_GPS")).toHaveAccessibleName(detail("Fichier tel quel (non modifié)"));
   await expect(row(page, "IMG_GPS").locator("[data-clean]")).toHaveCount(0);

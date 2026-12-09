@@ -129,13 +129,13 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   await expect(moiA).toContainText("Vous");
   await expect(moiA).toContainText("en ligne");
   await expect(moiA.locator("[data-couronne]")).toHaveCount(1);
-  // « Retour au site » (9 décembre) : un bouton nommé qui ouvre Accueil, Salons, Partages, Paramètres.
+  // « Retour au site » (9 décembre) : un bouton nommé qui ouvre Accueil, Paramètres, Partages, Salons (ordre alphabétique).
   const sortie = page.locator("[data-salon-accueil]");
   await expect(sortie).toBeVisible();
   await expect(sortie).toContainText("Retour au site");
   await sortie.click();
   const liste = page.locator("[data-salon-sortie]");
-  await expect(liste.getByRole("link")).toHaveText(["Accueil", "Salons", "Partages", "Paramètres"]);
+  await expect(liste.getByRole("link")).toHaveText(["Accueil", "Paramètres", "Partages", "Salons"]);
   await expect(liste.getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/");
   await page.keyboard.press("Escape");
   await expect(liste).toHaveCount(0);

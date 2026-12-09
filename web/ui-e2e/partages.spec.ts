@@ -230,8 +230,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await shot(page, "mes-salons-en-cours", isMobile);
   const tab = page.getByRole("navigation", { name: "Navigation principale" });
   if (isMobile) {
-    // Barre du bas : Nouveau, Partages, Salons, Compte, Déconnexion ; libellés entiers.
-    await expect(tab.getByRole("link")).toHaveText(["Nouveau", "Partages", "Salons", "Compte"]);
+    // Barre du bas, ordre alphabétique (9 décembre) : Compte, Nouveau, Partages, Salons, puis Déconnexion ; libellés entiers.
+    await expect(tab.getByRole("link")).toHaveText(["Compte", "Nouveau", "Partages", "Salons"]);
     await expect(tab.getByRole("link", { name: "Salons" })).toHaveAttribute("aria-current", "page");
     await expect(tab.locator("[data-tab-logout]")).toBeVisible();
     const entiers = () => tab.locator(".lb:visible").evaluateAll((ls) => ls.filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${e.textContent} ${e.scrollWidth}/${e.clientWidth}`));
@@ -245,13 +245,13 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Menu ☰ : Partages, Salons, Offres, puis Mon compte ; plus de Téléchargements, ni de
-    // Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
+    // Menu ☰ : Offres, Partages, Salons (ordre alphabétique, 9 décembre), puis Mon compte ; plus de
+    // Téléchargements, ni de Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link")).toHaveText(["Partages", "Salons", "Offres", "Mon compte"]);
-    // Boutons : seulement le thème (n° 17) ; plus de lien de langue (D42-108, 8 décembre).
-    await expect(menu.getByRole("button")).toHaveText([/thème/u]);
+    await expect(menu.getByRole("link")).toHaveText(["Offres", "Partages", "Salons", "Mon compte"]);
+    // Aucun bouton : le thème est dans le pied de page (9 décembre) ; plus de lien de langue (D42-108).
+    await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);
     await page.keyboard.press("Escape");
   } else {
