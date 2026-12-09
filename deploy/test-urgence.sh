@@ -66,8 +66,11 @@ printf 'root:x:0:0:root:/root:/bin/bash\n' >"$sys/etc/passwd"
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexemple proprietaire\n' >"$sys/root/.ssh/authorized_keys"
 printf '17 * * * * root cd / && run-parts --report /etc/cron.hourly\n' >"$sys/etc/crontab"
 printf 'ext4 1 0 - Live 0x0\n' >"$sys/proc/modules"
+# Mises à jour du jour, juste après minuit : toujours passées (à 06:12, l'essai échouait avant
+# cette heure : programme « modifié dans le futur », plus récent que le repère de l'enquête).
+if [ "$(date '+%H%M')" = 0000 ]; then sleep 61; fi
 aujourdhui=$(date '+%Y-%m-%d')
-printf '%s 06:12:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 06:12:02 status installed outil:amd64 1.0-2\n%s 06:12:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
+printf '%s 00:00:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 00:00:02 status installed outil:amd64 1.0-2\n%s 00:00:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
 	"$aujourdhui" "$aujourdhui" "$aujourdhui" >"$sys/var/log/dpkg.log"
 
 # --- Simulateur de commandes ---------------------------------------------------------------------
@@ -685,7 +688,7 @@ printf 'bruit\n' >"$sys/var/log/bruit.log" && touch -d "@$t5" "$sys/var/log/brui
 # Programmes du système : l'un changé hors de toute mise à jour (dpkg.log), l'autre pendant une.
 mkdir -p "$sys/usr/sbin"
 printf 'x\n' >"$sys/usr/sbin/sshd-change" && touch -d "@$t4" "$sys/usr/sbin/sshd-change"
-printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 06:12:30" "$sys/usr/sbin/outil-maj"
+printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 00:00:30" "$sys/usr/sbin/outil-maj"
 # Journaux de dpkg tournés (dpkg.log.1, dpkg.log.2.gz) : lus aussi ; un programme modifié pendant
 # une mise à jour qui n'est que dans un journal tourné reste hors chronologie.
 printf '%s upgrade rot1:amd64 1.0 1.1\n' "$(date -d "@$t4" '+%Y-%m-%d %H:%M:%S')" >"$sys/var/log/dpkg.log.1"
