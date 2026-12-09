@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, verifier, type Net } from "./api";
+import { cleRetourDeposer, clesRetour, colisLire, decrireDeposer, decrireLire, detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, verifier, type Net } from "./api";
 import { creerSalon } from "../account/api";
 import { CompteError } from "../account/api";
 
@@ -120,6 +120,57 @@ describe("salon/api", () => {
     await exclure(r.n, k32, { siege: 2, nonce: new Uint8Array(16), r: 1, kAccesNouvelle: new Uint8Array(32).fill(9), vPreuve: k32, salt: new Uint8Array(16), kdfOps: 3, kdfMem: 67108864 });
     expect(h(r.vus[0]!)["X-Shh-Access-New"]).toBe(b64(new Uint8Array(32).fill(9)));
     expect(JSON.parse(String(r.vus[0]!.init.body))).toMatchObject({ seat: 2, r: 1, kdf_ops: 3 });
+  });
+});
+
+describe("salon/api entrée libre (D42-113)", () => {
+  const J = "J".repeat(43);
+  it("description : PUT {r_d, description} et GET ; 404 no_description rendu tel quel", async () => {
+    const d = new Uint8Array(65536).fill(7);
+    let r = net(200, {});
+    await decrireDeposer(r.n, J, 12, d);
+    expect(r.vus[0]!.url).toBe("https://shhgone.test/api/rooms/description");
+    expect(r.vus[0]!.init.method).toBe("PUT");
+    expect(h(r.vus[0]!)["X-Shh-Membre"]).toBe(J);
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ r_d: 12, description: b64(d) });
+    await expect(decrireDeposer(r.n, J, 12, new Uint8Array(10))).rejects.toThrow("argument_invalide");
+    r = net(200, { r_d: 12, description: b64(d) });
+    const o = await decrireLire(r.n, J);
+    expect(o.rD).toBe(12);
+    expect(o.blob).toEqual(d);
+    expect(r.vus[0]!.init.method).toBe("GET");
+    await expect(decrireLire(net(200, { r_d: 12, description: b64(new Uint8Array(3)) }).n, J)).rejects.toThrow("reponse_invalide");
+    expect(await decrireLire(net(404, { error: "no_description" }).n, J).catch((x) => x)).toMatchObject({ status: 404, code: "no_description" });
+  });
+  it("clé de retour (1 312 octets), clés de retour (créateur), colis (1 236 octets)", async () => {
+    const k = new Uint8Array(1312).fill(3);
+    let r = net(200, {});
+    await cleRetourDeposer(r.n, J, k);
+    expect(r.vus[0]!.url).toMatch(/\/return-key$/);
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ key: b64(k) });
+    await expect(cleRetourDeposer(r.n, J, new Uint8Array(1280))).rejects.toThrow("argument_invalide");
+    r = net(200, { keys: [{ seat: 2, nonce_arrivee: b64(new Uint8Array(16).fill(1)), key: b64(k) }] });
+    const l = await clesRetour(r.n, k32);
+    expect(h(r.vus[0]!)).toEqual({ "X-Shh-Manage": b64(k32) });
+    expect(l).toEqual([{ siege: 2, nonce: new Uint8Array(16).fill(1), cle: k }]);
+    await expect(clesRetour(net(200, { keys: [{ seat: 2, nonce_arrivee: "", key: b64(k) }] }).n, k32)).rejects.toThrow("reponse_invalide");
+    await expect(clesRetour(net(200, { keys: null }).n, k32)).rejects.toThrow("reponse_invalide");
+    const c = new Uint8Array(1236).fill(4);
+    r = net(200, { parcel: b64(c) });
+    expect(await colisLire(r.n, J)).toEqual(c);
+    expect(await colisLire(net(404, { error: "no_parcel" }).n, J).catch((x) => x)).toMatchObject({ code: "no_parcel" });
+  });
+  it("exclure avec description, r_d et colis", async () => {
+    const r = net(200, {});
+    const d = new Uint8Array(65536).fill(1);
+    const c = new Uint8Array(1236).fill(2);
+    await exclure(r.n, k32, {
+      siege: 2, nonce: new Uint8Array(16), r: 1, kAccesNouvelle: k32, vPreuve: k32, salt: new Uint8Array(16), kdfOps: 3, kdfMem: 67108864,
+      entree: { rD: 9, description: d, colis: [{ siege: 3, nonce: new Uint8Array(16).fill(5), colis: c }] },
+    });
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toMatchObject({
+      r_d: 9, description: b64(d), parcels: [{ seat: 3, nonce_arrivee: b64(new Uint8Array(16).fill(5)), parcel: b64(c) }],
+    });
   });
 });
 

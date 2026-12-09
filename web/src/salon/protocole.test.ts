@@ -54,6 +54,11 @@ describe("protocole : lecture", () => {
     expect(lire(enr(0x0f, 9))).toEqual({ type: 0x0f, seq: 9 });
     expect(lire(enr(0x10, 9, u64(9), u32(3600), 4))).toEqual({ type: 0x10, seq: 9, depart: 9, secondes: 3600, places: 4 });
   });
+  it("0x12 : description déposée (D42-113), rang porté et R_d, 17 octets", () => {
+    expect(lire(enr(0x12, 9, u64(7)))).toEqual({ type: 0x12, seq: 9, rD: 7 });
+    expect(lire(enr(0x12, 9, u64(7), 0))).toBeNull();
+    expect(PREND_UN_RANG.has(0x12)).toBe(false);
+  });
   it("0x11 : messages expirés avant le retour (décision du propriétaire du 6 décembre), 13 octets", () => {
     expect(lire(enr(0x11, 9, u32(12)))).toEqual({ type: 0x11, seq: 9, n: 12 });
     expect(lire(enr(0x11, 9, u32(12), 0))).toBeNull();

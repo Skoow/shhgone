@@ -102,7 +102,8 @@ export const vue = $state({
    */
   pret: null as { lien: string; mdp: string; gestion: string } | null,
   /** Créateur, après une exclusion ou « Nouveau lien d'invitation » : la nouvelle invitation (affichée, jamais gardée en clair). */
-  nouvelleInvitation: null as { lien: string; mdp: string } | null,
+  /** `sansColis` (D42-113) : sièges à qui donner le nouveau lien (aucune clé de retour valable). */
+  nouvelleInvitation: null as { lien: string; mdp: string; sansColis: number[] } | null,
   /** Lien de gestion ouvert seul (« #s… ») : sièges occupés, ou null. */
   gestionSeule: null as { present: number } | null,
   monPseudo: null as string | null,
@@ -241,6 +242,10 @@ type Session = {
   preuve?: { index: Uint8Array<ArrayBuffer>; cle: CryptoKey | null; sel: Uint8Array<ArrayBuffer> | null };
   /** K_maître_s courante (réécrite à chaque rotation) : seulement pour la preuve de membre. */
   kMaitre?: Uint8Array<ArrayBuffer>;
+  /** graine_retour gardée (retour de « Salons » ou preuve de membre ; D42-113). SECRET. */
+  graine?: Uint8Array<ArrayBuffer>;
+  /** Mot de passe courant du salon, créateur seulement (D42-113) : gardé scellé dans « Salons ». SECRET. */
+  mdp?: string;
   /** Dernière alerte de fin affichée (gardée dans la preuve de membre : pas de doublon au rechargement). */
   averti?: Averti | null;
   /** Heure où l'alerte de fin quitte l'appel (ms). */
@@ -306,6 +311,8 @@ export function oublier(): void {
   if (!s.client) s.cles?.free();
   s.kLien.fill(0);
   s.sGestion?.fill(0);
+  s.graine?.fill(0);
+  s.mdp = undefined;
   s = undefined;
   oublierPieces();
   oublierDecoupes();
@@ -436,6 +443,8 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
   if (p.sorte === "rejoint") x.lienOrigine = x.kLien.slice();
   x.kMaitre = kMaitre;
   x.couleur = r.couleur;
+  x.graine = graineDe(r.graineRetour);
+  if (p.sorte === "salon" && r.mdp) x.mdp = r.mdp;
   // État gardé sur cet appareil (campagne d'essais, n° 5) : lu avant de prendre les clés.
   const lu = await lireEtatGarde(r.jeton, r.siege);
   if (s !== x) {
@@ -511,7 +520,18 @@ function lienEntree(x: Session): string {
 function memoriser(x: Session, aLEntree = false): Promise<void> {
   const c = x.client;
   if (s !== x || !c || !vue.monPseudo || !x.kMaitre || (vue.etape !== "conversation" && !aLEntree)) return Promise.resolve();
-  const retour = { jeton: c.jeton, siege: c.siege, kMaitre: b64u(x.kMaitre), pseudo: vue.monPseudo, couleur: x.couleur ?? 0 };
+  const g = c.graineRetour();
+  const retour = {
+    jeton: c.jeton,
+    siege: c.siege,
+    kMaitre: b64u(x.kMaitre),
+    pseudo: vue.monPseudo,
+    couleur: x.couleur ?? 0,
+    graineRetour: b64u(g),
+    // Mot de passe gardé (D42-113) : salon créé seulement, scellé avec le retour.
+    ...(x.mdp && x.sGestion && vue.createur ? { mdp: x.mdp } : {}),
+  };
+  g.fill(0);
   const o = {
     ...(x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitationActuelle: lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL) } : {}),
     invitation: lienEntree(x),
@@ -601,7 +621,7 @@ function noterBlocage(e: ErreurEntree): void {
 async function prendrePlace(x: Session): Promise<boolean> {
   if (x.client) return true;
   if (!x.cles) return false;
-  const d = deps(x.eng);
+  const d = deps(x.eng, x);
   const o = { kLien: x.kLien, cles: x.cles, sGestion: x.sGestion };
   vue.erreur = null;
   vue.etapeEntree = x.meta?.robot ? "robot" : "entree";
@@ -698,8 +718,34 @@ export function oublierGestion(): void {
   gestionColle = undefined;
 }
 
-function deps(eng: SalonEngine) {
-  return { net: net(), eng, ouvrirWS, preuveRobot };
+function deps(eng: SalonEngine, x?: Session) {
+  return { net: net(), eng, ouvrirWS, preuveRobot, ...(x ? { carnet: () => carnetDe(x) } : {}) };
+}
+
+/**
+ * Profils signés mis dans la description déposée (entrée libre, D42-113) : ceux du carnet et le
+ * nôtre (s'il peut être signé maintenant) ; le moteur écarte ceux qui ne valent plus.
+ */
+function carnetDe(x: Session): ProfilSigne[] {
+  const c = x.client;
+  const l = [...garde(x).carnet.values()].filter((p) => !c || p.siege !== c.siege);
+  if (c && vue.monPseudo) {
+    const couleur = x.couleur ?? 0;
+    const sig = c.signerProfil(vue.monPseudo, couleur);
+    if (sig) l.push({ siege: c.siege, pseudo: vue.monPseudo, couleur, sig });
+  }
+  return l;
+}
+
+/** graine_retour d'un retour gardé (base64url), ou undefined (le client en tire une neuve). */
+function graineDe(g: string | undefined): Uint8Array<ArrayBuffer> | undefined {
+  if (!g) return undefined;
+  try {
+    const b = unb64u(g) as Uint8Array<ArrayBuffer>;
+    return b.length === 32 ? b : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Preuve anti-robot d'une entrée (même calcul qu'une création, au moins 3 s après le défi). */
@@ -756,12 +802,19 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     const r = await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);
-    s = { eng, kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, kMaitre: p.kMaitre, preuve: { index: await indexMembre(p.kLien), cle: null, sel: null }, stop: [] };
+    s = { eng, kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, kMaitre: p.kMaitre, mdp, preuve: { index: await indexMembre(p.kLien), cle: null, sel: null }, stop: [] };
     garderPourOnglet("#c" + b64u(p.kLien)); // décision n° 4 du 6 décembre
     void preparerPreuve(s, mdp);
-    const d = deps(eng);
+    const x = s;
+    const d = deps(eng, x);
     const entree = await ClientSalon.rejoindre(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion });
-    demarrer(s, ClientSalon.ouvrir(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, creerGroupe: true, nom }, entree), entree);
+    const client = ClientSalon.ouvrir(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, creerGroupe: true, nom }, entree);
+    demarrer(x, client, entree);
+    // Entrée libre (D42-113, §7.1) : « Salon prêt » après le dépôt de la description et de la clé
+    // de retour (personne n'a besoin du créateur en ligne ensuite). Au-delà de PRET_MAX_MS, la page
+    // s'affiche quand même : le client redépose à chaque reconnexion tant que ce n'est pas fait.
+    await attendrePret(client);
+    if (s !== x) return { code: "reseau" };
     vue.pret = { lien, mdp, gestion };
     vue.etape = "pret";
     return null;
@@ -784,6 +837,23 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     if (e instanceof Error && e.message === "aucune_session") return { code: "compte_requis" };
     return { code: "reseau" };
   }
+}
+
+/** Attente au plus de la description déposée à la création (`attendrePret`). */
+const PRET_MAX_MS = 20_000;
+function attendrePret(c: ClientSalon): Promise<void> {
+  if (c.pret) return Promise.resolve();
+  return new Promise((ok) => {
+    const t = setTimeout(fin, PRET_MAX_MS);
+    const stop = c.ecouter((e) => {
+      if (e.k === "pret" || e.k === "fin") fin();
+    });
+    function fin() {
+      clearTimeout(t);
+      stop();
+      ok();
+    }
+  });
 }
 
 /**
@@ -1080,7 +1150,13 @@ function surEvenement(x: Session, ev: EvClient): void {
       for (const cle of conv.renouveler(ev.depart)) liberer(cle);
       fichiersOuverts.clear();
       garde(x).journal = garde(x).journal.filter((j) => j.seq > ev.depart);
-      garde(x).carnet.clear();
+      // Groupe v4 : gardé au renouvellement (D42-113), les profils signés restent valables.
+      if (!c.v4) garde(x).carnet.clear();
+      break;
+    case "carnet":
+      // Entrée par la description : profils signés (vérifiés par le moteur) des membres présents.
+      conv.carnet(ev.seq, ev.profils);
+      for (const p of ev.profils) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
       break;
     case "restauration":
       // État gardé inutilisable (siège repris ailleurs, retard sur le groupe) : nouvelle identité,
@@ -1139,6 +1215,8 @@ function surEvenement(x: Session, ev: EvClient): void {
       x.kMaitre?.fill(0);
       x.kLien.fill(0);
       x.sGestion?.fill(0);
+      x.graine?.fill(0);
+      x.mdp = undefined;
       if (ev.raison === "exclu") {
         x.conv = new Conversation(0, () => "");
       }
@@ -1175,7 +1253,7 @@ function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: numbe
   const e = lu.etat;
   if (e) {
     try {
-      const client = ClientSalon.restaurer(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, etat: e.etat, dernierSeq: e.dernierSeq, depart: e.depart, dernierR: e.dernierR, nonce: e.nonce });
+      const client = ClientSalon.restaurer(deps(x.eng, x), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, etat: e.etat, dernierSeq: e.dernierSeq, depart: e.depart, dernierR: e.dernierR, nonce: e.nonce, graineRetour: x.graine });
       return { client, etat: e };
     } catch {
       // etat_illisible (autres clés après une rotation, version) : reprise.
@@ -1193,7 +1271,7 @@ function clientDeRetour(x: Session, cles: ClesSalon, jeton: string, siege: numbe
   } catch {
     n = undefined;
   }
-  return { client: ClientSalon.reprendre(deps(x.eng), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, nom: n }), etat: null };
+  return { client: ClientSalon.reprendre(deps(x.eng, x), { kLien: x.kLien, cles, jeton, siege, sGestion: x.sGestion, nom: n, graineRetour: x.graine }), etat: null };
 }
 
 /** Après `demarrer` d'un retour : messages gardés remis au fil, ou la ligne « messages d'avant illisibles ». */
@@ -1446,7 +1524,8 @@ function ecrirePreuve(x: Session): void {
   memoriser(x);
   const c = x.client;
   if (!x.preuve?.cle || !x.preuve.sel || !c || !vue.monPseudo || !x.kMaitre) return;
-  void preuve.ecrire(x.preuve.index, x.preuve.cle, x.preuve.sel, { jeton: c.jeton, siege: c.siege, pseudo: vue.monPseudo, couleur: x.couleur ?? 0, kMaitre: x.kMaitre, sGestion: x.sGestion, silence: vue.silence, appels: vue.appels, averti: x.averti ?? null }, vue.finMs);
+  const g = c.graineRetour();
+  void preuve.ecrire(x.preuve.index, x.preuve.cle, x.preuve.sel, { jeton: c.jeton, siege: c.siege, pseudo: vue.monPseudo, couleur: x.couleur ?? 0, kMaitre: x.kMaitre, sGestion: x.sGestion, silence: vue.silence, appels: vue.appels, averti: x.averti ?? null, graineRetour: g }, vue.finMs).finally(() => g.fill(0));
 }
 
 /** Mode silencieux (v3 §14.4) : « toujours », 1 h, 8 h, ou null pour réactiver le son. */
@@ -1470,6 +1549,7 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.kMaitre = c.kMaitre as Uint8Array<ArrayBuffer>;
   x.couleur = c.couleur;
   x.averti = c.averti ?? null;
+  if (c.graineRetour) x.graine = c.graineRetour as Uint8Array<ArrayBuffer>;
   if (c.sGestion) x.sGestion = c.sGestion as Uint8Array<ArrayBuffer>;
   const lu = await lireEtatGarde(c.jeton, c.siege);
   if (s !== x) {
@@ -2257,9 +2337,11 @@ export async function exclureSiege(siege?: number): Promise<string | null> {
   try {
     const inv = await exclure(net(), x.eng, x.client, siege);
     const lien = lienSalon(location.origin, "c", inv.kLien, import.meta.env.BASE_URL);
-    vue.nouvelleInvitation = { lien, mdp: inv.mdp };
+    vue.nouvelleInvitation = { lien, mdp: inv.mdp, sansColis: inv.sansColis };
     x.lienOrigine ??= x.kLien;
     x.kLien = inv.kLien;
+    x.mdp = inv.mdp;
+    memoriser(x);
     return null;
   } catch (e) {
     return e instanceof api.SalonError ? e.code : "reseau";

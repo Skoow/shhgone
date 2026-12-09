@@ -115,6 +115,8 @@ function moteur() {
           empreinte: () => "",
           // État MLS neuf (jamais relu d'un état gardé sur l'appareil) : aucun renouvellement dû.
           renouvellementRequis: () => false,
+          estV4: () => false,
+          entreeEnCours: () => false,
           free() {},
         };
       },

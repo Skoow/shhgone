@@ -51,7 +51,8 @@ const AD = "shhdrop/v2/salon/membre";
 const AD_ETAT = "shhdrop/v2/salon/etat";
 const INDEX_ETAT = "shhdrop/v2/salon/etat-index";
 
-export type Contenu = { jeton: string; siege: number; pseudo: string; couleur: number; kMaitre: Uint8Array; sGestion?: Uint8Array; silence?: number; appels?: boolean; averti?: Averti | null };
+/** `graineRetour` (D42-113) : graine de la clé de retour du siège (SECRET), gardée avec K_maître_s. */
+export type Contenu = { jeton: string; siege: number; pseudo: string; couleur: number; kMaitre: Uint8Array; sGestion?: Uint8Array; silence?: number; appels?: boolean; averti?: Averti | null; graineRetour?: Uint8Array };
 type Rec = { sel: Uint8Array; iv: Uint8Array; paquet: Uint8Array; purge_apres: number };
 export type RecEtat = { cle: CryptoKey; iv: Uint8Array; paquet: Uint8Array; purge_apres: number };
 
@@ -144,7 +145,7 @@ const ad = (index: Uint8Array, domaine = AD) => {
 
 /** Écrit (ou réécrit) la preuve ; échec silencieux si le stockage est refusé (rien ne casse). */
 export async function ecrire(index: Uint8Array, cle: CryptoKey, sel: Uint8Array, c: Contenu, finMs: number): Promise<void> {
-  const clair = utf8(JSON.stringify({ v: 1, jeton: c.jeton, siege: c.siege, pseudo: c.pseudo, couleur: c.couleur, kMaitre: b64u(c.kMaitre as Uint8Array<ArrayBuffer>), ...(c.sGestion ? { sGestion: b64u(c.sGestion as Uint8Array<ArrayBuffer>) } : {}), ...(c.silence ? { silence: c.silence } : {}), ...(c.appels ? { appels: true } : {}), ...(c.averti ? { averti: c.averti } : {}) }));
+  const clair = utf8(JSON.stringify({ v: 1, jeton: c.jeton, siege: c.siege, pseudo: c.pseudo, couleur: c.couleur, kMaitre: b64u(c.kMaitre as Uint8Array<ArrayBuffer>), ...(c.sGestion ? { sGestion: b64u(c.sGestion as Uint8Array<ArrayBuffer>) } : {}), ...(c.graineRetour ? { graineRetour: b64u(c.graineRetour as Uint8Array<ArrayBuffer>) } : {}), ...(c.silence ? { silence: c.silence } : {}), ...(c.appels ? { appels: true } : {}), ...(c.averti ? { averti: c.averti } : {}) }));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const paquet = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad(index) }, cle, clair));
@@ -182,8 +183,10 @@ export async function ouvrir(index: Uint8Array, cle: CryptoKey): Promise<Contenu
     const kMaitre = unb64u(o.kMaitre);
     const sGestion = typeof o.sGestion === "string" ? unb64u(o.sGestion) : undefined;
     if (kMaitre.length !== 32 || (sGestion && sGestion.length !== 32)) return null;
+    const g = typeof o.graineRetour === "string" ? unb64u(o.graineRetour) : undefined;
+    const graineRetour = g?.length === 32 ? g : undefined;
     const silence = Number.isSafeInteger(o.silence) && (o.silence as number) >= -1 ? (o.silence as number) : 0;
-    return { jeton: o.jeton, siege: o.siege as number, pseudo: o.pseudo, couleur: o.couleur as number, kMaitre, sGestion, silence, appels: o.appels === true, averti: lireAverti(o.averti) };
+    return { jeton: o.jeton, siege: o.siege as number, pseudo: o.pseudo, couleur: o.couleur as number, kMaitre, sGestion, silence, appels: o.appels === true, averti: lireAverti(o.averti), ...(graineRetour ? { graineRetour } : {}) };
   } catch {
     return null;
   } finally {

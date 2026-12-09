@@ -146,4 +146,19 @@ describe("Partages ↔ coffre privé", () => {
     expect(r.importer).toEqual([]);
     expect(r.coffre!.envois).toEqual([]);
   });
+
+  it("entrée libre (D42-113) : graine de retour gardée dans les deux listes ; mot de passe (créateur) dans « salons » seulement, jamais dans « rejoints »", () => {
+    const graine = "g".repeat(43);
+    const avecGraine = { ...RETOUR, graineRetour: graine };
+    const v = versCoffre(rejoint("e", { retour: { ...avecGraine, mdp: "Kq7!mP2#x?a" } }));
+    expect(v.graine_retour).toBe(graine);
+    expect(v.mdp).toBeUndefined();
+    expect(deCoffre("rejoints", v, T0)!.retour).toEqual(avecGraine);
+    const s2 = versCoffre({ ...salon("b"), retour: { ...avecGraine, mdp: "Kq7!mP2#x?a" } });
+    expect(s2).toMatchObject({ graine_retour: graine, mdp: "Kq7!mP2#x?a" });
+    expect(deCoffre("salons", s2, T0)!.retour).toEqual({ ...avecGraine, mdp: "Kq7!mP2#x?a" });
+    // Ancienne entrée sans ces champs : relue telle quelle ; valeurs mal formées : ignorées.
+    expect(deCoffre("salons", versCoffre({ ...salon("b"), retour: RETOUR }), T0)!.retour).toEqual(RETOUR);
+    expect(deCoffre("salons", { ...s2, graine_retour: "court", mdp: "a\u0000b" }, T0)!.retour).toEqual(RETOUR);
+  });
 });

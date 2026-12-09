@@ -11,6 +11,11 @@
 //       ne l'accepte que de lui, à l'époque courante, sans feuille exclue ;
 //   (d) chacun refonde le groupe sous les nouvelles clés (client.ts, #adopter) ; l'exclu n'a
 //       aucune feuille ni aucun secret du nouveau groupe, ni la nouvelle enveloppe.
+// Salon à entrée libre (groupe v4, D42-113, conception 2026-12-08 §7.6) : (b) le créateur crée
+// d'abord le nouveau groupe G', sa description, et un colis par siège restant (clé de retour lue
+// sur le serveur, signée par la feuille du siège dans son arbre) ; `POST exclure` les range avec
+// la rotation, tout ou rien ; (c) et (d) : aucun message `rotation`, chaque membre ouvre son colis
+// et entre dans G' par sa description, même absent pendant la rotation (client.ts).
 // L'ancien lien et l'ancien mot de passe ne font plus entrer personne ; le créateur montre la
 // nouvelle invitation, à donner par deux moyens différents aux personnes à faire entrer.
 import { KDF_CREATE } from "../engine/pure";
@@ -19,7 +24,8 @@ import * as api from "./api";
 import type { ClientSalon } from "./client";
 import type { SalonEngine } from "./engine";
 
-export type NouvelleInvitation = { kLien: Uint8Array<ArrayBuffer>; mdp: string };
+/** `sansColis` (v4) : sièges restants sans clé de retour valable, à qui donner le nouveau lien. */
+export type NouvelleInvitation = { kLien: Uint8Array<ArrayBuffer>; mdp: string; sansColis: number[] };
 
 /**
  * Exclut `siege` (ou change seulement l'invitation, sans `siege`) : rend la nouvelle invitation
@@ -36,17 +42,33 @@ export async function exclure(n: api.Net, eng: SalonEngine, c: ClientSalon, sieg
   const j = c.jetonGestion();
   if (!j) throw new Error("forbidden");
   try {
+    const v4 = c.v4;
+    const retours = v4 ? await api.clesRetour(n, j) : [];
     // Un numéro déjà servi (créateur revenu sans avoir vu tous les 0x09) : 409, numéro suivant.
     for (let r = c.dernierR + 1, essais = 0; ; r++, essais++) {
       const cles = eng.clesSalon(kLien, kMdp);
       const kMaitre = eng.cleMaitre(kLien, kMdp);
       const acces = eng.cleAcces(kLien);
       const vPreuve = cles.vPreuve();
-      c.preparerRotation(r, cles, kMaitre, kLien);
-      kMaitre.fill(0);
+      let entree: { rD: number; description: Uint8Array; colis: api.ColisDepot[] } | undefined;
+      let sansColis: number[] = [];
       try {
-        await api.exclure(n, j, { siege, nonce, r, kAccesNouvelle: acces.k, vPreuve, salt, kdfOps: KDF_CREATE.ops, kdfMem: KDF_CREATE.mem });
-        return { kLien, mdp };
+        if (v4) {
+          const p = c.preparerRotationV4(r, cles, kMaitre, kLien, siege, retours);
+          entree = { rD: p.rD, description: p.description, colis: p.colis };
+          sansColis = p.sansColis;
+        } else c.preparerRotation(r, cles, kMaitre, kLien);
+      } catch (e) {
+        cles.free();
+        acces.k.fill(0);
+        acces.v.fill(0);
+        throw e;
+      } finally {
+        kMaitre.fill(0);
+      }
+      try {
+        await api.exclure(n, j, { siege, nonce, r, kAccesNouvelle: acces.k, vPreuve, salt, kdfOps: KDF_CREATE.ops, kdfMem: KDF_CREATE.mem, entree });
+        return { kLien, mdp, sansColis };
       } catch (e) {
         c.annulerRotation();
         if (!(e instanceof api.SalonError && e.code === "stale" && essais < 8)) throw e;

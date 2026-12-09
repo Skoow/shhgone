@@ -2,7 +2,7 @@
 // salons, et sans créer la base quand elle n'existe pas.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
-import { ecrire, ecrireEtat, effacerEtat, importerCle, indexEtat, lireEtat, lireSel, purgerEchues, type Contenu, type EtatGarde } from "./preuve";
+import { ecrire, ecrireEtat, ouvrir, effacerEtat, importerCle, indexEtat, lireEtat, lireSel, purgerEchues, type Contenu, type EtatGarde } from "./preuve";
 import { effacerHistorique, surHistoriqueEfface } from "./historique";
 
 const HEURE = 3_600_000;
@@ -249,5 +249,15 @@ describe("effacerHistorique", () => {
     });
     await effacerHistorique();
     await expect(recu).resolves.toBeUndefined();
+  });
+});
+
+describe("preuve de membre : graine de retour (entrée libre, D42-113)", () => {
+  it("gardée chiffrée avec la preuve et relue ; absente d'une preuve plus ancienne : rien", async () => {
+    const cle = await importerCle(new Uint8Array(32).fill(1));
+    await ecrire(index(4), cle, sel, { ...contenu, graineRetour: new Uint8Array(32).fill(6) }, Date.now() + HEURE);
+    expect((await ouvrir(index(4), cle))!.graineRetour).toEqual(new Uint8Array(32).fill(6));
+    await ecrire(index(5), cle, sel, contenu, Date.now() + HEURE);
+    expect((await ouvrir(index(5), cle))!.graineRetour).toBeUndefined();
   });
 });

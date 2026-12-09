@@ -113,6 +113,8 @@ function moteur(): { eng: SalonEngine; f: Faux } {
       nom: () => nomDuGroupe,
       keyPackage: () => new Uint8Array(TAILLE_TRAME),
       renouvellementRequis: () => renouveler,
+      estV4: () => false,
+      entreeEnCours: () => false,
       renouveler() {
         if (!renouveler) throw new Error("commit_en_cours");
         f.renouvellements++;
@@ -166,7 +168,10 @@ function banc(o: { importerLeve?: boolean } = {}) {
   const deps: Deps = {
     net: {
       origin: "https://shhgone.test",
-      fetch: (async () => {
+      // Seule requête permise : la description (entrée libre, D42-113), absente ici (salon sans
+      // description déposée : chemin d'avant, le créateur seul refonde).
+      fetch: (async (url: string) => {
+        if (String(url).endsWith("/api/rooms/description")) return new Response(JSON.stringify({ error: "no_description" }), { status: 404 });
         throw new Error("aucun appel attendu");
       }) as unknown as typeof fetch,
     },
@@ -296,7 +301,7 @@ describe("retour sur le même appareil : état MLS gardé", () => {
   // Défaut du 6 décembre : le créateur revenu sans état gardé (page quittée moins d'une seconde
   // après l'entrée), seul, refondait le groupe SANS le nom ; le membre entré ensuite voyait
   // « Salon ». Le nom gardé dans « Salons » est remis dans le groupe refondé.
-  it("créateur revenu sans état gardé, seul : le groupe refondé porte le nom gardé", () => {
+  it("créateur revenu sans état gardé, seul, sans description déposée : le groupe refondé porte le nom gardé", async () => {
     const b = banc();
     const c = b.reprendre({ sGestion: new Uint8Array(32).fill(5), nom: "Équipe" });
     const evs: EvClient[] = [];
@@ -307,6 +312,7 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     ws.recevoir(liste(41, [[0, NONCE0]]));
     const p = ws.envoyes.find((x) => x[0] === 0x04)!;
     ws.recevoir(pong(p.slice(1)));
+    await new Promise((r) => setTimeout(r, 0)); // lecture de la description (404 no_description)
     expect(c.dansLeGroupe()).toBe(true);
     expect(b.f.fondations.at(-1)).toEqual({ fonder: true, nom: "Équipe" });
     expect(c.nom).toBe("Équipe");

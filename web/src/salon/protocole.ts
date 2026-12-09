@@ -26,7 +26,10 @@ export type Enregistrement =
   | { type: 0x10; seq: number; depart: number; secondes: number; places: number }
   /** Accueil seulement : messages effacés 24 h après leur arrivée sans que ce siège les ait lus
    *  (décision du propriétaire du 6 décembre), depuis son dernier accueil. */
-  | { type: 0x11; seq: number; n: number };
+  | { type: 0x11; seq: number; n: number }
+  /** Description du groupe déposée (salon à entrée libre, D42-113) : son rang R_d ; hors du
+   *  direct, perdu (le client relit GET /api/rooms/description). */
+  | { type: 0x12; seq: number; rD: number };
 
 /** Taille exacte de chaque type (hors 0x0D, 11 + 25 n). */
 const TAILLES: Readonly<Record<number, number>> = {
@@ -44,6 +47,7 @@ const TAILLES: Readonly<Record<number, number>> = {
   0x0f: 9,
   0x10: 9 + 8 + 4 + 1,
   0x11: 9 + 4,
+  0x12: 9 + 8,
 };
 
 /** Types qui prennent un nouveau rang (les autres portent le dernier attribué). */
@@ -111,6 +115,10 @@ export function lire(b: Uint8Array): Enregistrement | null {
     }
     case 0x11:
       return { type, seq, n: u32(b, 9) };
+    case 0x12: {
+      const rD = u64(b, 9);
+      return rD === null ? null : { type, seq, rD };
+    }
   }
   return null;
 }

@@ -78,7 +78,7 @@ export async function lireReponse(r: Response): Promise<Obj> {
   return o as Obj;
 }
 
-async function appel(n: Net, method: "GET" | "POST", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
+async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
   let r: Response;
   try {
     r = await n.fetch(n.origin + "/api/rooms" + path, {
@@ -292,11 +292,80 @@ export async function reglages(
 export async function exclure(
   n: Net,
   jGestion: Uint8Array,
-  r: { siege?: number; nonce?: Uint8Array; r: number; kAccesNouvelle: Uint8Array; vPreuve: Uint8Array; salt: Uint8Array; kdfOps: number; kdfMem: number },
+  r: {
+    siege?: number;
+    nonce?: Uint8Array;
+    r: number;
+    kAccesNouvelle: Uint8Array;
+    vPreuve: Uint8Array;
+    salt: Uint8Array;
+    kdfOps: number;
+    kdfMem: number;
+    /** Salon à entrée libre (D42-113) : description de G', son rang et les colis des restants. */
+    entree?: { rD: number; description: Uint8Array; colis: readonly ColisDepot[] };
+  },
 ): Promise<void> {
   const body: Obj = { r: r.r, proof_v: cle(r.vPreuve), salt: b64u(r.salt as Bytes), kdf_ops: r.kdfOps, kdf_mem: r.kdfMem };
   if (r.siege !== undefined && r.nonce) Object.assign(body, { seat: r.siege, nonce_arrivee: b64u(r.nonce as Bytes) });
+  if (r.entree) {
+    const e = r.entree;
+    if (!Number.isSafeInteger(e.rD) || e.description.length !== TAILLE_DESCRIPTION || e.colis.some((c) => c.colis.length !== TAILLE_COLIS || c.nonce.length !== 16)) {
+      throw new Error("argument_invalide");
+    }
+    Object.assign(body, {
+      r_d: e.rD,
+      description: b64u(e.description as Bytes),
+      parcels: e.colis.map((c) => ({ seat: c.siege, nonce_arrivee: b64u(c.nonce as Bytes), parcel: b64u(c.colis as Bytes) })),
+    });
+  }
   await appel(n, "POST", "/exclude", { "X-Shh-Manage": cle(jGestion), "X-Shh-Access-New": cle(r.kAccesNouvelle) }, body);
+}
+
+// --- Entrée libre (D42-113 ; serveur : handlers_salon_entree.go) ----------------------
+// Tout ce qui passe ici est chiffré (description) ou public (clés de retour, colis HPKE).
+
+/** Tailles fixes (moteur : description.rs, retour.rs ; serveur : salon/entree.go). */
+export const TAILLE_DESCRIPTION = 65536;
+export const TAILLE_CLE_RETOUR = 1312;
+export const TAILLE_COLIS = 1236;
+
+export type ColisDepot = { siege: number; nonce: Uint8Array; colis: Uint8Array };
+
+/** PUT /api/rooms/description : dépôt de la description scellée et de son rang R_d. */
+export async function decrireDeposer(n: Net, jeton: string, rD: number, blob: Uint8Array): Promise<void> {
+  if (!Number.isSafeInteger(rD) || rD < 0 || blob.length !== TAILLE_DESCRIPTION) throw new Error("argument_invalide");
+  await appel(n, "PUT", "/description", { "X-Shh-Membre": jeton }, { r_d: rD, description: b64u(blob as Bytes) });
+}
+
+/** GET /api/rooms/description : R_d et la description scellée ; aucune : SalonError 404 no_description. */
+export async function decrireLire(n: Net, jeton: string): Promise<{ rD: number; blob: Bytes }> {
+  const o = await appel(n, "GET", "/description", { "X-Shh-Membre": jeton });
+  return { rD: entier(o, "r_d"), blob: octets(o, "description", TAILLE_DESCRIPTION) };
+}
+
+/** PUT /api/rooms/return-key : clé de retour signée de ce membre (1 312 octets). */
+export async function cleRetourDeposer(n: Net, jeton: string, cleSignee: Uint8Array): Promise<void> {
+  if (cleSignee.length !== TAILLE_CLE_RETOUR) throw new Error("argument_invalide");
+  await appel(n, "PUT", "/return-key", { "X-Shh-Membre": jeton }, { key: b64u(cleSignee as Bytes) });
+}
+
+/** GET /api/rooms/return-keys (créateur) : clés de retour des sièges occupés. */
+export async function clesRetour(n: Net, jGestion: Uint8Array): Promise<{ siege: number; nonce: Bytes; cle: Bytes }[]> {
+  const o = await appel(n, "GET", "/return-keys", { "X-Shh-Manage": cle(jGestion) });
+  const l = o.keys;
+  if (!Array.isArray(l) || l.length > PLACES_MAX) throw invalide();
+  return l.map((x: unknown) => {
+    if (typeof x !== "object" || x === null) throw invalide();
+    const e = x as Obj;
+    const siege = entier(e, "seat");
+    if (siege > 0xfe) throw invalide();
+    return { siege, nonce: octets(e, "nonce_arrivee", 16), cle: octets(e, "key", TAILLE_CLE_RETOUR) };
+  });
+}
+
+/** GET /api/rooms/parcel : colis de rotation de ce membre ; aucun : SalonError 404 no_parcel. */
+export async function colisLire(n: Net, jeton: string): Promise<Bytes> {
+  return octets(await appel(n, "GET", "/parcel", { "X-Shh-Membre": jeton }), "parcel", TAILLE_COLIS);
 }
 
 // --- Pièces (serveur : handlers_salon_pieces.go) --------------------------------------

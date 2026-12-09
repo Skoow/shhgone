@@ -58,8 +58,8 @@
        note sous le mot de passe le dit déjà. -->
   <CarteMessage icone={Check} titre={t("salon.ready.title")}>
     <p data-fin>{t("salon.ready.fin", { heure: heureDeFin(vue.finMs, Date.now(), getLang()), duree: formatDuration(reste, getLang(), { coarse: true }) })}</p>
-    <!-- SALON-ACCES-21 : tant que le créateur n'est pas entré, personne ne peut entrer. -->
-    <Banner kind="info">{t("salon.ready.entrez")}</Banner>
+    <!-- Encart « Entrez dans le salon maintenant… » retiré (entrée libre, D42-113) : les invités
+         entrent sans que le créateur ni aucun membre soit en ligne. -->
     <CopyField label={t("salon.ready.link")} value={vue.pret.lien} />
     <div class="mdp">
       <CopyField label={t("salon.ready.password")} value={vue.pret.mdp} whole />

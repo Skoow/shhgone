@@ -141,6 +141,10 @@
   <section class="bloc" aria-labelledby="invitation-t">
     <h2 id="invitation-t">{t("salon.invitation.titre")}</h2>
     <p class="note info-note">{t("salon.invitation.note")}</p>
+    {#if vue.nouvelleInvitation.sansColis.length > 0}
+      <!-- Entrée libre (D42-113) : les autres membres suivent seuls ; ceux-ci n'ont pas de clé de retour. -->
+      <p class="note info-note" data-sans-colis>{t("salon.invitation.sansColis", { n: vue.nouvelleInvitation.sansColis.length })}</p>
+    {/if}
     <CopyField label={t("salon.ready.link")} value={vue.nouvelleInvitation.lien} />
     <div class="qr"><QrCode text={vue.nouvelleInvitation.lien} label={t("salon.ready.link")} /></div>
     <CopyField label={t("salon.ready.password")} value={vue.nouvelleInvitation.mdp} whole />

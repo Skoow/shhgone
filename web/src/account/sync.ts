@@ -6,6 +6,7 @@
 //   expire, invitation, libelle, gestion, + retour? } ; `rejoints` (salons où la personne est
 //   entrée, D42-69) { id, cree, expire, invitation, libelle, + retour? }. `libelle` d'un salon : son
 //   nom (D42-69), "" s'il n'en a pas. Retour d'un clic : { jeton, siege, k_maitre, pseudo, couleur }
+//   (+ graine_retour?, et mdp? pour un salon créé seulement, D42-113)
 //   (K_maître_s vaut le mot de passe pour ce salon : il n'existe que dans ce coffre chiffré, que le
 //   serveur ne peut pas ouvrir). `recus` (partages reçus et ouverts avec le compte connecté,
 //   D42-75) { id, f: 2, cree, expire, lien, taille, elements, restantes, libelle? } (`restantes` :
@@ -14,7 +15,7 @@
 //   distingue ce format de celui de l'historique retiré le 25 novembre. Une entrée d'un ancien
 //   format (`recus` ou `rejoints` de cet historique) est mal formée et retirée.
 // - Une entrée est identifiée d'un appareil à l'autre par son lien de gestion (salon rejoint : son
-//   lien d'invitation) ; son `id` est celui de l'appareil qui l'a créée. JAMAIS le mot de passe
+//   lien d'invitation) ; son `id` est celui de l'appareil qui l'a créée. JAMAIS le mot de passe d'un partage ni d'un salon rejoint (celui d'un salon créé : D42-113)
 //   (nettoyer à la relecture). Envoi : depuis le 5 décembre 2026, son lien de partage (`lien`,
 //   facultatif), pour « Vérifier le contenu » sans compter d'ouverture. L'état des relectures (ouvertures, « détruit »)
 //   n'est pas synchronisé : chaque appareil relit.
@@ -48,15 +49,29 @@ export function clesDuCoffre(c: CoffrePrive): Set<string> {
 /** Format des entrées `recus` (D42-75). */
 const FORMAT_RECU = 2;
 
-const retourVers = (r: Retour | undefined) => (r ? { jeton: r.jeton, siege: r.siege, k_maitre: r.kMaitre, pseudo: r.pseudo, couleur: r.couleur } : {});
-const retourDe = (v: EntreePrivee): Retour | undefined => nettoyerRetour({ jeton: v.jeton, siege: v.siege, kMaitre: v.k_maitre, pseudo: v.pseudo, couleur: v.couleur });
+// Entrée libre (D42-113) : `graine_retour` (les deux listes) et `mdp` (salons créés seulement),
+// écrits seulement s'ils existent : une entrée sans eux garde sa forme d'avant.
+const retourVers = (r: Retour | undefined, salonCree = false) =>
+  r
+    ? {
+        jeton: r.jeton,
+        siege: r.siege,
+        k_maitre: r.kMaitre,
+        pseudo: r.pseudo,
+        couleur: r.couleur,
+        ...(r.graineRetour ? { graine_retour: r.graineRetour } : {}),
+        ...(salonCree && r.mdp ? { mdp: r.mdp } : {}),
+      }
+    : {};
+const retourDe = (v: EntreePrivee): Retour | undefined =>
+  nettoyerRetour({ jeton: v.jeton, siege: v.siege, kMaitre: v.k_maitre, pseudo: v.pseudo, couleur: v.couleur, graineRetour: v.graine_retour, mdp: v.mdp });
 
 export function versCoffre(p: Partage): EntreePrivee {
   if (p.sorte === "recu") return { id: p.id, f: FORMAT_RECU, cree: p.creeLe, expire: p.echeance, lien: p.lien, taille: p.taille, elements: p.elements, restantes: p.ouvertures, ...(p.nom !== "" ? { libelle: p.nom } : {}) };
   if (p.sorte === "rejoint") return { id: p.id, cree: p.creeLe, expire: p.echeance, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour) };
   const base = { id: p.id, cree: p.creeLe, expire: p.echeance, gestion: p.gestion };
   if (p.sorte === "envoi") return { ...base, taille: p.taille, elements: p.elements, ouvertures_max: p.ouverturesMax, ...(p.nom !== "" ? { libelle: p.nom } : {}), ...(p.lien ? { lien: p.lien } : {}) };
-  return { ...base, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour) };
+  return { ...base, invitation: p.invitation, libelle: p.nom, ...retourVers(p.retour, true) };
 }
 
 /** Entrée du coffre en entrée de l'appareil (origine « compte ») ; mal formée : null. */

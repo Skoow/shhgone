@@ -59,7 +59,20 @@ export type Etat = "actif" | "epuise" | "detruit" | "expire";
  * Retour d'un clic dans un salon (D42-69) : ce qu'il faut pour reprendre sa place sans retaper le
  * mot de passe. SECRET : `kMaitre` (K_maître_s courante, base64url) vaut le mot de passe pour ce salon.
  */
-export type Retour = { jeton: string; siege: number; kMaitre: string; pseudo: string; couleur: number };
+export type Retour = {
+  jeton: string;
+  siege: number;
+  kMaitre: string;
+  pseudo: string;
+  couleur: number;
+  /** graine_retour (base64url, 32 octets ; entrée libre, D42-113) : refait la clé de retour du siège. SECRET. */
+  graineRetour?: string;
+  /**
+   * Mot de passe courant du salon (D42-113, revient sur §18.2 de la v3) : salon CRÉÉ seulement
+   * (jamais dans un salon rejoint), toujours scellé avec le retour sous K_L. SECRET.
+   */
+  mdp?: string;
+};
 /** Retour et nom scellés par K_L (liste de « Salons », salons-cle.ts), en base64url. */
 export type Scelle = { iv: string; ct: string };
 
@@ -147,8 +160,12 @@ export function nettoyerRetour(x: unknown): Retour | undefined {
   if (!Number.isSafeInteger(o.siege) || (o.siege as number) < 0 || (o.siege as number) > 255) return undefined;
   if (typeof o.pseudo !== "string" || o.pseudo === "" || [...o.pseudo].length > 64 || CONTROLES.test(o.pseudo)) return undefined;
   if (!Number.isSafeInteger(o.couleur) || (o.couleur as number) < 0 || (o.couleur as number) > 255) return undefined;
-  return { jeton: o.jeton, siege: o.siege as number, kMaitre: o.kMaitre, pseudo: o.pseudo, couleur: o.couleur as number };
+  const graine = typeof o.graineRetour === "string" && B64U_32.test(o.graineRetour) ? o.graineRetour : undefined;
+  const mdp = typeof o.mdp === "string" && o.mdp.length >= 8 && o.mdp.length <= MDP_MAX && !CONTROLES.test(o.mdp) ? o.mdp : undefined;
+  return { jeton: o.jeton, siege: o.siege as number, kMaitre: o.kMaitre, pseudo: o.pseudo, couleur: o.couleur as number, ...(graine ? { graineRetour: graine } : {}), ...(mdp ? { mdp } : {}) };
 }
+/** Mot de passe gardé d'un salon créé : 128 caractères au plus (le mot de passe généré en a 11). */
+const MDP_MAX = 128;
 function nettoyerScelle(x: unknown): Scelle | undefined {
   if (typeof x !== "object" || x === null) return undefined;
   const o = x as Record<string, unknown>;
@@ -182,7 +199,12 @@ export function nettoyer(x: unknown): Partage | null {
     if (!INVITATION.test(invitation) || [...nom].length > NOM_SALON_MAX || CONTROLES.test(nom)) return null;
   }
   const salon = o.sorte === "salon" || o.sorte === "rejoint";
-  const retour = salon ? nettoyerRetour(o.retour) : undefined;
+  let retour = salon ? nettoyerRetour(o.retour) : undefined;
+  // Mot de passe : salon créé seulement (D42-113) ; jamais dans un salon rejoint.
+  if (retour?.mdp !== undefined && o.sorte !== "salon") {
+    const { mdp: _m, ...r } = retour;
+    retour = r;
+  }
   const scelle = salon ? nettoyerScelle(o.scelle) : undefined;
   for (const k of ["taille", "elements", "creeLe", "echeance", "ouvertures", "vuLe", "finLe"]) if (!entier(o[k])) return null;
   if (!entier(o.ouverturesMax, o.sorte === "envoi" ? 1 : 0)) return null;

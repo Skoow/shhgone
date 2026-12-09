@@ -93,6 +93,8 @@ function moteur(): SalonEngine {
     nom: () => undefined,
     keyPackage: () => new Uint8Array(TAILLE_TRAME),
     renouvellementRequis: () => false,
+    estV4: () => false,
+    entreeEnCours: () => false,
     renouveler: () => [],
     envoyer() {
       throw new Error("pas_membre");

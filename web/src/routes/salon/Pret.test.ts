@@ -61,7 +61,8 @@ describe("Salon prêt : Salons", () => {
     const note = document.querySelector("[data-mdp-note]")!;
     expect(note.textContent).toBe("À donner par un autre moyen que le lien.");
     expect(note.classList.contains("info-note")).toBe(true);
-    expect(document.body.textContent).toContain(fr["salon.ready.entrez"]);
+    // Entrée libre (D42-113) : plus d'encart « entrez maintenant… dès qu'un membre est en ligne ».
+    expect(document.body.textContent).not.toContain("dès qu'un membre est en ligne");
     const a = k.querySelector<HTMLAnchorElement>("a[data-shares-link]")!;
     expect(a.getAttribute("href")).toBe("/rooms");
     expect(a.target).toBe("_blank");
