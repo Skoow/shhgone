@@ -306,7 +306,7 @@
       {#if limitHit}
         <p class="note warn" role="status">{t("cap.limit")}</p>
       {/if}
-      <p class="note">{t("cap.note.camera")}</p>
+      <p class="note info-note">{t("cap.note.camera")}</p>
       {#if showModes}
         <div class="modes" role="group" aria-label={t("cap.mode")}>
           <button type="button" class="mode" aria-pressed={kind === "photo"} onclick={() => setKind("photo")}>{t("cap.mode.photo")}</button>

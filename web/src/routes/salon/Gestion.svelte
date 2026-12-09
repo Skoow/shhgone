@@ -86,7 +86,7 @@
       <button type="button" role="radio" aria-checked={regle === r.value} onclick={() => choisir(r.value)}>{r.label}</button>
     {/each}
   </div>
-  <p class="note">{t("salon.regle.aide")}</p>
+  <p class="note info-note">{t("salon.regle.aide")}</p>
   <p class="note">{t("salon.regle.honnete")}</p>
 </section>
 
@@ -100,11 +100,11 @@
           message = e === null ? t("salon.gestion.places.fait") : erreur(e);
         }}>{t("salon.gestion.places.ok")}</Button>
     </div>
-    {#if placesMin > PLACES_MIN}<p class="note" data-places-min>{t("salon.gestion.places.min", { n: placesMin })}</p>{/if}
+    {#if placesMin > PLACES_MIN}<p class="note info-note" data-places-min>{t("salon.gestion.places.min", { n: placesMin })}</p>{/if}
     {#if vue.offrePayante}
     <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={3} />
     {#if renouvelerInutile}
-      <p class="note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
+      <p class="note info-note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
     {:else}
     <InlineConfirm
       label={t("salon.gestion.renouveler")}
@@ -140,11 +140,11 @@
   <!-- Nouvelle invitation (§39.13) : affichée ici, jamais placée dans la barre d'adresse. -->
   <section class="bloc" aria-labelledby="invitation-t">
     <h2 id="invitation-t">{t("salon.invitation.titre")}</h2>
-    <p class="note">{t("salon.invitation.note")}</p>
+    <p class="note info-note">{t("salon.invitation.note")}</p>
     <CopyField label={t("salon.ready.link")} value={vue.nouvelleInvitation.lien} />
     <div class="qr"><QrCode text={vue.nouvelleInvitation.lien} label={t("salon.ready.link")} /></div>
     <CopyField label={t("salon.ready.password")} value={vue.nouvelleInvitation.mdp} whole />
-    <p class="note">{t("salon.ready.password.hint")}</p>
+    <p class="note info-note">{t("salon.ready.password.hint")}</p>
     <div><Button variant="ghost" dense onpress={() => {
         vue.nouvelleInvitation = null;
       }}>{t("salon.invitation.masquer")}</Button></div>

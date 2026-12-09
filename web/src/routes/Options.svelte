@@ -85,7 +85,7 @@
           {#snippet icon()}<RefreshCw size={18} strokeWidth={1.9} />{/snippet}
           {t("options.pw.regenerate")}
         </Button>
-        <p class="hint">{t("options.pw.elsewhere")}</p>
+        <p class="hint info-note">{t("options.pw.elsewhere")}</p>
       </div>
     {/if}
   </div>
@@ -123,7 +123,7 @@
       <div class="ctl" data-formule>
         <span class="cl" aria-hidden="true">{t("options.formule.label")}</span>
         <Segmented label={t("options.formule.label")} options={formuleOptions} bind:value={() => options.formule, (v) => (options.formule = v)} />
-        <p class="hint">{t("options.formule.hint")}</p>
+        <p class="hint info-note">{t("options.formule.hint")}</p>
         {#if go && options.formule !== "free"}
           <!-- D42-97 : x et n en jetons de 10 Mo, affichés en Go au centième. -->
           <p class={["hint", "go", go.n !== null && go.x > go.n && "over"]} data-go-utilise={go.x}>
@@ -142,7 +142,7 @@
         columns={ttlOptions.length > 4 ? Math.ceil(ttlOptions.length / 2) : undefined}
         bind:value={() => options.ttlHours, (v) => (options.ttlHours = v)}
       />
-      <p class="hint">{t("options.ttl.hint")}</p>
+      <p class="hint info-note">{t("options.ttl.hint")}</p>
     </div>
     <div class="ctl">
       <span class="cl" aria-hidden="true">{t("options.opens.label")}</span>
@@ -151,7 +151,7 @@
       {:else}
         <Stepper label={t("options.opens.label")} min={1} max={opensMax} bind:value={() => options.maxOpens, (v) => (options.maxOpens = v)} />
       {/if}
-      <p class="hint">{t("options.opens.hint")}</p>
+      <p class="hint info-note">{t("options.opens.hint")}</p>
     </div>
   </div>
 

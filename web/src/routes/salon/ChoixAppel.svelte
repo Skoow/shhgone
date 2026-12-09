@@ -60,7 +60,7 @@
   {:else}
     <div class="choix" data-choix-appel>
       {#if sieges.length > places}
-        <p class="note" data-choix-places>{t("salon.appel.choix.places", { n: places })}</p>
+        <p class="note info-note" data-choix-places>{t("salon.appel.choix.places", { n: places })}</p>
       {/if}
       {#if tousPossible}
         <label class="ligne tous">
@@ -79,7 +79,7 @@
           </li>
         {/each}
       </ul>
-      {#if !ajouter}<p class="note">{t("salon.appel.choix.hors")}</p>{/if}
+      {#if !ajouter}<p class="note info-note">{t("salon.appel.choix.hors")}</p>{/if}
       {#if coches.size === 0}<p class="note" role="status">{t("salon.appel.choix.aucun")}</p>{/if}
       <div class="actions">
         <Button variant="secondary" onpress={() => {

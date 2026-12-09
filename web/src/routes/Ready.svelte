@@ -326,7 +326,7 @@
           {#if kept === "non"}
             <div class="manage" data-manage>
               <CopyField label={t("ready.manage.label")} value={result.manage} oncopied={() => copied("manage")} />
-              <p class="hint">{t("ready.manage.unkept")}</p>
+              <p class="hint info-note">{t("ready.manage.unkept")}</p>
             </div>
           {:else}
             <div class="manage" data-kept={kept === "oui" ? "" : undefined}>
@@ -337,7 +337,7 @@
             <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
                  en avant sans compte (la liste ne vit que dans cet onglet, n° 18). -->
             <div class={["deletion", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
-              {#if sansCompte}<p class="hint" data-deletion-keep>{t("ready.deletion.keep")}</p>{/if}
+              {#if sansCompte}<p class="hint info-note" data-deletion-keep>{t("ready.deletion.keep")}</p>{/if}
               <Button variant={sansCompte ? "secondary" : "ghost"} dense onpress={copyDeletion} data-deletion-copy>
                 {#snippet icon()}<KeyRound size={18} strokeWidth={1.75} />{/snippet}
                 {t("ready.deletion.copy")}

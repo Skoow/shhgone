@@ -374,7 +374,7 @@
           <div class="seul">
             <p>{t("salon.appel.seul")}</p>
             {#if temps.seul !== null}<p class="decompte" data-appel-seul>{t("salon.appel.seul.fin", { duree: horloge(temps.seul) })}</p>{/if}
-            <p class="note">{t("salon.appel.note")}</p>
+            <p class="note info-note">{t("salon.appel.note")}</p>
           </div>
         {/if}
       {/if}

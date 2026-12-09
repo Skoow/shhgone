@@ -107,7 +107,7 @@
       {#if copied}<span class="ok-txt">{t("common.copied")}</span>{:else}{t("common.copy")}{/if}<span class="sr-only">{` ${label}`}</span>
     </Button>
   </div>
-  {#if manual}<p id="{uid}-hint" class="hint">{t("copy.manual")}</p>{/if}
+  {#if manual}<p id="{uid}-hint" class="hint info-note">{t("copy.manual")}</p>{/if}
 </div>
 
 <style>

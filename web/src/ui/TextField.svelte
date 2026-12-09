@@ -40,7 +40,7 @@
       </span>
     {/if}
   </div>
-  {#if hint}<p id="{uid}-hint" class="hint">{hint}</p>{/if}
+  {#if hint}<p id="{uid}-hint" class="hint info-note">{hint}</p>{/if}
   {#if error}<p id="{uid}-err" class="err" role="alert">{error}</p>{/if}
 </div>
 

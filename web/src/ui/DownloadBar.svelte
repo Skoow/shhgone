@@ -105,7 +105,7 @@
         <IconButton label={t("dl.all.stop")} onpress={onstop}><Square size={16} /></IconButton>
       </div>
     </div>
-    {#if multi}<p class="note">{t("dl.multi")}</p>{/if}
+    {#if multi}<p class="note info-note">{t("dl.multi")}</p>{/if}
   {/if}
 
   {#if zip}

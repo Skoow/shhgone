@@ -66,7 +66,7 @@
     {/if}
   </section>
 
-  <p class="note">{t("etat.note")}</p>
+  <p class="note info-note">{t("etat.note")}</p>
 </article>
 
 <style>

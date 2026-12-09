@@ -327,6 +327,8 @@ describe("Partages", () => {
     const carte = document.querySelector("[data-rooms-confirm]")!;
     expect(carte).not.toBeNull();
     expect(carte.querySelector("h2")!.textContent).toBe("Confirmez que c'est vous");
+    // Texte du 8 décembre (demande du propriétaire).
+    expect(carte.querySelector("p")!.textContent).toBe("Vos salons sont protégés. Confirmez avec votre passkey pour les afficher. Sur ordinateur, votre téléphone vous la demandera.");
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
@@ -542,9 +544,16 @@ describe("Reçus (D42-75)", () => {
     expect(vues[1]!.textContent!.trim()).toBe("Reçus (1)");
   });
 
-  it("COMPTE-3 : « Salons » avec un compte dit qu'un salon créé ailleurs peut mettre quelques minutes à apparaître", async () => {
+  it("Partages et Salons : plus de phrase « … après quelques minutes » (demande du 8 décembre)", async () => {
     await page("salon");
-    expect(document.querySelector("[data-shares-sync=salon]")!.textContent).toBe("Un salon créé sur un autre appareil peut mettre quelques minutes à apparaître ici.");
+    expect(document.querySelector("[data-shares-sync]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/quelques minutes/u);
+  });
+
+  it("Partages : plus de phrase « … après quelques minutes » (demande du 8 décembre)", async () => {
+    await page();
+    expect(document.querySelector("[data-shares-sync]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/quelques minutes/u);
   });
 
   it("aucun reçu : état vide propre ; reçu introuvable au dernier passage : « Terminé », dit honnêtement", async () => {

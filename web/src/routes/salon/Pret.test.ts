@@ -50,6 +50,14 @@ describe("Salon prêt : Salons", () => {
     expect(document.body.textContent).not.toContain(GESTION);
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent).toContain("Retrouvez ce salon dans Salons");
+    // 8 décembre : « tant que le salon est actif » ; plus de phrase « deux moyens différents » ;
+    // la note du mot de passe en petit italique (classe commune des phrases d'information).
+    expect(k.textContent!.replace(/\s+/g, " ")).toMatch(/ tant que le salon est actif\.$/u);
+    expect(document.body.textContent).not.toContain("deux moyens différents");
+    const note = document.querySelector("[data-mdp-note]")!;
+    expect(note.textContent).toBe("À donner par un autre moyen que le lien.");
+    expect(note.classList.contains("info-note")).toBe(true);
+    expect(document.body.textContent).toContain(fr["salon.ready.entrez"]);
     const a = k.querySelector<HTMLAnchorElement>("a[data-shares-link]")!;
     expect(a.getAttribute("href")).toBe("/rooms");
     expect(a.target).toBe("_blank");

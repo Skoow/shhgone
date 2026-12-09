@@ -293,7 +293,7 @@
     <footer class="bottom">
       {#if phase === "review" && unclean}<p class="note warn" role="alert">{t("cap.unclean")}</p>{/if}
       {#if limitHit}<p class="note warn" role="status">{t("cap.limit")}</p>{/if}
-      <p class="note">{t("voice.note")}</p>
+      <p class="note info-note">{t("voice.note")}</p>
       {#if phase === "review"}
         <div class="ctl done">
           {#if unclean}

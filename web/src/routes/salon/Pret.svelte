@@ -55,7 +55,9 @@
        Point 17 : le lien, le mot de passe, puis le QR code (lien seul) dessous. -->
   <!-- Carte de message commune (4 décembre, point 24) : une idée par ligne en tête, puis les
        champs, puis le bouton à sa place habituelle. -->
-  <CarteMessage icone={Check} titre={t("salon.ready.title")} lignes={[t("salon.ready.sub")]}>
+  <!-- « Envoyez le lien et le mot de passe par deux moyens différents » retiré (8 décembre) : la
+       note sous le mot de passe le dit déjà. -->
+  <CarteMessage icone={Check} titre={t("salon.ready.title")}>
     <p data-fin>{t("salon.ready.fin", { heure: heureDeFin(vue.finMs, Date.now(), getLang()), duree: formatDuration(reste, getLang(), { coarse: true }) })}</p>
     <!-- SALON-ACCES-21 : tant que le créateur n'est pas entré, personne ne peut entrer. -->
     <Banner kind="info">{t("salon.ready.entrez")}</Banner>
@@ -66,20 +68,20 @@
     {/if}
     <div class="mdp">
       <CopyField label={t("salon.ready.password")} value={vue.pret.mdp} whole />
-      <p class="aide">{t("salon.ready.password.hint")}</p>
+      <p class="aide info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
     </div>
     <div class="qr"><QrCode text={vue.pret.lien} label={t("salon.ready.qr")} /></div>
     {#if garde === "non"}
       <div class="gestion" data-manage>
         <CopyField label={t("salon.ready.manage")} value={vue.pret.gestion} />
-        <p class="aide">{t("salon.ready.manage.keep")}</p>
+        <p class="aide info-note">{t("salon.ready.manage.keep")}</p>
         <Banner kind="warn">{t("salon.manage.warn")}</Banner>
       </div>
     {:else}
       <!-- Nouvel onglet : quitter cette page fermerait le salon dans cet onglet. -->
       <div class="gestion" data-kept={garde === "oui" ? "" : undefined}>
         <p class="ligne">
-          {t("salon.ready.kept.before")}<a href={href("/rooms")} target="_blank" rel="noopener" data-shares-link>{t("nav.rooms")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a>{t("ready.kept.after")}
+          {t("salon.ready.kept.before")}<a href={href("/rooms")} target="_blank" rel="noopener" data-shares-link>{t("nav.rooms")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a>{t("salon.ready.kept.after")}
         </p>
       </div>
     {/if}

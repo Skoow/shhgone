@@ -85,9 +85,11 @@
     margin: 0;
     color: var(--text-2);
   }
+  /* Bouton centré dans l'encart (demande du 8 décembre). */
   .row {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: var(--sp-2);
   }
   .err {

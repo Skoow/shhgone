@@ -93,7 +93,7 @@
       <Cadran id={c.id} lib={c.lib} reste={c.reste} max={c.max} texteReste={c.texteReste} unite={c.unite} details={c.details} texte={c.texte} />
     {/each}
   </div>
-  {#if tier !== "free"}<p class="note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
+  {#if tier !== "free"}<p class="note info-note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
   <ul class="pastilles" aria-label={t("account.cap.fixes")}>
     {#each pastilles as p (p.id)}
       <li data-cap={p.id}><span class="pl">{p.lib}</span> <b data-cap-val>{p.val}</b></li>

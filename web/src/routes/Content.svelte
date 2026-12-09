@@ -555,9 +555,9 @@
         <p class="hint num">{o.opensLeft > 0 ? t("content.opensLeft", { n: o.opensLeft }) : t("content.allTaken")}</p>
       {/if}
       {#if createur}
-        <p class="hint" data-createur-note>{t("content.createur")}</p>
+        <p class="hint info-note" data-createur-note>{t("content.createur")}</p>
       {:else}
-      <p class="hint" data-return-limits>{t("content.return.limits")}</p>
+      <p class="hint info-note" data-return-limits>{t("content.return.limits")}</p>
       <!-- Signaler, visible chez le destinataire : une voix par
            ouverture ; après, la confirmation à la place du bouton. -->
       {#if reported}

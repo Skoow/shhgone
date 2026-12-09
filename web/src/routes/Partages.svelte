@@ -386,12 +386,6 @@
       </div>
     {/if}
     </div>
-    <!-- Deux appareils du même compte (PG-9) : l'écriture différée du coffre (2 à 12 min, §37.11
-         A-G2) retarde un envoi fait ailleurs ; c'est dit ici. -->
-    {#if avecVues && vue === "envoi"}<p class="sub note-sync" data-shares-sync>{t("shares.sync.note")}</p>{/if}
-    <!-- Même délai pour un salon créé sur un autre appareil du compte (campagne d'essais du
-         6 décembre, COMPTE-3). -->
-    {#if salon && mesPartages.mode === "compte"}<p class="sub note-sync" data-shares-sync="salon">{t("shares.rooms.sync.note")}</p>{/if}
     {#if !salon && sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
         <p>{t("shares.session")}</p>
@@ -450,11 +444,13 @@
     {#if recu && actif && !recuSansMdp(p)}<p class="sub mdp" data-recu-mdp><KeyRound size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.mdp")}</span></p>{/if}
     {#if vu === "epuise"}<p class="sub">{t("manage.draining")}</p>{/if}
     {#if finT}<p class="sub" data-share-cause={vu === "detruit" ? (p.detruitIci ? "ici" : (p.cause ?? "inconnue")) : vu}>{finT}</p>{/if}
-    {#if !actif}<p class="sub">{t("shares.autoremove")}</p>{/if}
+    {#if !actif}<p class="sub info-note">{t("shares.autoremove")}</p>{/if}
     {#if echec}<p class="stale" role="alert" data-destroy-failed>{echec}</p>{/if}
     {#if ouvertureImpossible === p.id}<p class="stale" role="alert">{t("shares.open.unavailable")}</p>{/if}
 
-    <div class="acts">
+    <!-- Salon actif : « Ouvrir le salon », « Copier l'invitation » et « Détruire le salon » sur une
+         seule ligne (demande du 8 décembre) ; l'un sous l'autre seulement sur téléphone. -->
+    <div class="acts" class:une-ligne={actif && p.sorte === "salon"}>
       {#if supprimable}
         <!-- Vérifier le contenu (5 décembre 2026) : l'expéditeur entre dans son partage sans compter
              d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) ;
@@ -526,9 +522,11 @@
     display: inline-grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 12px;
+    /* Même marge (4 px) de chaque côté de la pastille, bord fin compris ; pastille plate, sans
+       ombre portée qui mangeait la marge du bas (demande du 8 décembre). */
+    gap: 4px;
+    padding: 4px;
+    border-radius: 13px;
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--hair);
     min-width: 0;
@@ -554,9 +552,7 @@
   .tab[aria-selected="true"] {
     background: var(--surface-3);
     color: var(--text);
-    box-shadow:
-      var(--edge-hi),
-      0 1px 2px rgb(var(--shadow-rgb) / 0.35);
+    box-shadow: inset 0 0 0 1px var(--hair);
   }
   .tab:focus-visible {
     outline: 2px solid var(--accent);
@@ -729,9 +725,6 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  .note-sync {
-    margin: 0;
-  }
   .tag.off {
     background: var(--surface-2);
     color: var(--text-2);
@@ -854,6 +847,22 @@
   }
   .retrait {
     margin-inline-start: auto;
+  }
+  .acts.une-ligne {
+    flex-wrap: nowrap;
+  }
+  .acts.une-ligne > :global(*) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .acts.une-ligne .act,
+  .acts.une-ligne :global(.btn) {
+    width: 100%;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .acts.une-ligne .retrait {
+    margin-inline-start: 0;
   }
   .retrait :global(.btn.ghost) {
     color: var(--text-2);

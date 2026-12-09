@@ -178,8 +178,8 @@
     <div class="form">
       <TextField label={t("salon.new.nom")} hint={`${t("salon.new.nom.hint")} ${t("salon.nom.compteur", { n: longueurNom })}`} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : erreur?.code === "nom_vide" ? t("salon.new.err.nom.vide") : longueurNom > 40 ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} columns={3} />
-      {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
-      <p class="note">{t("salon.new.password")}</p>
+      {#if placesConnues}<p class="note info-note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
+      <p class="note info-note">{t("salon.new.password")}</p>
       {#if erreur?.code === "jour"}
         <!-- 2e salon du jour en gratuit (D42-109) : le message propose les offres payantes. -->
         <div class="limite" data-salons-limite>

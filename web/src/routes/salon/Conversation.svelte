@@ -1462,14 +1462,14 @@
         {/each}
       </ul>
     {/if}
-    <p class="note">{t("salon.infos.note")}</p>
+    <p class="note info-note">{t("salon.infos.note")}</p>
   {/if}
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers onvoir={voir} /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
 <Sheet bind:open={choixSilence} title={t("salon.son.silence")}>
   <div class="silence" data-choix-silence>
-    <p class="note">{t("salon.son.mentions")}</p>
+    <p class="note info-note">{t("salon.son.mentions")}</p>
     <div class="choix">
       {#each [["toujours", "salon.son.toujours"], [1, "salon.son.1h"], [8, "salon.son.8h"]] as const as [c, cle] (c)}
         <Button variant="secondary" onpress={() => {
