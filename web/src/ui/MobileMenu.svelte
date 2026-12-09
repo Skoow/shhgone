@@ -297,8 +297,11 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  /* Panneau sous l'en-tête, pleine largeur, fond plein : rien ne transparaît dessous. Ouverture
-      : le panneau glisse et s'éclaire, les entrées arrivent l'une après l'autre. */
+  /* Panneau sous l'en-tête, pleine largeur. 9 décembre (A) : verre semi-transparent flouté,
+     accordé à la barre de titre (au lieu d'un fond plein trop sombre) ; 92 % de la surface :
+     contraste AA du texte même sur un fond blanc ou noir flouté dessous ; repli opaque sans
+     backdrop-filter, en contraste renforcé ou en transparence réduite. Ouverture : le panneau
+     glisse et s'éclaire, les entrées arrivent l'une après l'autre. */
   .mm-p {
     position: absolute;
     inset-inline: 0;
@@ -306,9 +309,9 @@
     max-height: calc(100dvh - 72px);
     overflow-y: auto;
     padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-left)) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-    background:
-      radial-gradient(120% 60% at 100% 0%, rgb(var(--accent-rgb) / 0.08), transparent 60%),
-      linear-gradient(180deg, var(--surface-1), var(--bg));
+    background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.3);
+    backdrop-filter: blur(24px) saturate(1.3);
     border-block-end: 1px solid var(--line-strong);
     border-radius: 0 0 var(--r-xl) var(--r-xl);
     box-shadow: 0 28px 60px rgb(var(--shadow-rgb) / 0.55);
@@ -316,12 +319,24 @@
   .mm-p[hidden] {
     display: none;
   }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .mm-p {
+      background: var(--surface-1);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .mm-p {
+      background: var(--surface-1);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
   .mm-scrim {
     position: absolute;
     inset-inline: 0;
     inset-block-start: 100%;
     height: 100dvh;
-    background: rgb(4 6 10 / 0.62);
+    background: rgb(4 6 10 / 0.38);
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
   }

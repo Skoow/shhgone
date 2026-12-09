@@ -592,3 +592,19 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     expect(contrast(hex("--sig-blue"), lhex("--bg"))).toBeGreaterThanOrEqual(3);
   });
 });
+
+// Menu ☰ du téléphone en verre (9 décembre, A) : 92 % de --surface-1 sur un fond flouté
+// quelconque. Pire cas (fond blanc ou noir sous le verre) : texte, texte secondaire et indications
+// gardent le contraste AA (4,5), en thème sombre et en thème clair.
+describe("menu ☰ en verre : contraste AA dans le pire cas", () => {
+  const menu = readFileSync(join(here, "MobileMenu.svelte"), "utf8");
+  const part = Number(/\.mm-p \{[^}]*color-mix\(in srgb, var\(--surface-1\) (\d+)%, transparent\)/.exec(menu)?.[1]);
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  it("part de surface lue dans MobileMenu.svelte", () => expect(part).toBe(92));
+  for (const [theme, get] of [["sombre", hex], ["clair", lhex]] as const)
+    for (const dessous of [[255, 255, 255], [0, 0, 0]] as const)
+      it(`thème ${theme}, fond ${dessous[0] ? "blanc" : "noir"} dessous`, () => {
+        const fond = composite(rgb(get("--surface-1")), part / 100, [...dessous]);
+        for (const t of ["--text", "--text-2", "--text-3"]) expect(contrast(get(t), fond), t).toBeGreaterThanOrEqual(4.5);
+      });
+});
