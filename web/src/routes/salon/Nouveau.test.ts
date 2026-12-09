@@ -201,8 +201,26 @@ describe("Salon, avec une session : l'écran de création", () => {
     S.creer.mockResolvedValue({ code: "limite" });
     expect(await essai()).toContain("Réessayez plus tard.");
     demonter();
-    S.creer.mockResolvedValue({ code: "palier", salons: 5, places: 10, heures: 24 });
-    expect(await essai()).toContain("Limite de votre offre\u202f: 5\u202fsalons ouverts à la fois, 10\u202fplaces par salon.");
+    S.creer.mockResolvedValue({ code: "palier", salons: 0, places: 10, heures: 24 });
+    expect(await essai()).toContain("Cette durée ou ce nombre de places dépasse votre offre.");
+  });
+
+  // D42-109 (8 décembre) : 2e salon du jour d'un compte gratuit : message clair, offres proposées,
+  // bouton inactif jusqu'à l'heure dite ; plus de cadran des salons ouverts.
+  it("D42-109 : 429 salon_jour → 1 salon créé par jour en gratuit, lien vers les offres ; aucun cadran", async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    S.creer.mockResolvedValue({ code: "jour", retryS: 5 * 3600 + 120 });
+    await monter(Nouveau);
+    expect(document.querySelector("[data-salons-cadran], [data-cadran]")).toBeNull();
+    const creerB = [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(fr["salon.new.create"]))!;
+    creerB.click();
+    await attendre();
+    const bloc = document.querySelector("[data-salons-limite]")!;
+    expect(bloc.textContent!.replace(/\s+/g, " ")).toContain("Avec l'offre gratuite, vous pouvez créer 1 salon par jour (rejoindre un salon reste sans limite). Prochain salon dans 5 h");
+    expect(bloc.textContent).toContain("Avec Plus ou Pro, créez autant de salons que vous voulez.");
+    expect(bloc.querySelector("a")!.getAttribute("href")).toMatch(/\/pricing$/u);
+    expect(creerB.disabled || creerB.getAttribute("aria-disabled") === "true").toBe(true);
   });
 
 });

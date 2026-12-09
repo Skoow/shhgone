@@ -1,16 +1,18 @@
 package api
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
-// D42-86, D42-87 : salons des offres payantes. Un compte dont un pass Pro valable est rattaché
-// (D42-61) a 10 salons ouverts à la fois et 20 places (D42-102), sans limite de nouveaux salons par jour
-// ni par mois (D42-87 : compteurs retirés) ni la limite anti-robots par connexion ;
-// renouvellement sans jeton. Sans session, ou pass échu : rien de tout cela.
+// D42-86, D42-109 : salons des offres payantes. Un compte dont un pass Pro valable est rattaché
+// (D42-61) n'a aucune limite de salons (ni créés par jour, ni ouverts à la fois : 10 avant le
+// 8 décembre), 20 places (D42-102) ; seul le plafond anti-abus du serveur (part équitable de
+// SHH_SALONS_MAX par adresse, 25 ici) reste, jamais affiché ; renouvellement sans jeton. Sans
+// session, ou pass échu : rien de tout cela.
 func TestSalonsPayantsHTTP(t *testing.T) {
 	e, ps := newEnvSalonCompteAvec(t, true)
 	in := e.inscrire(t, remoteA, "lea")
@@ -23,7 +25,7 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session), remote: remoteA}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["offre"] != 2.0 || lim["salons"] != 10.0 || lim["places"] != 20.0 || lim["heures"] != 168.0 {
+	if et["offre"] != 2.0 || lim["salons"] != 0.0 || lim["places"] != 20.0 || lim["heures"] != 168.0 {
 		t.Fatal("état Pro :", et)
 	}
 	for _, k := range []string{"salons_jour", "salons_mois", "salons_mois_max", "recharge"} {
@@ -31,10 +33,10 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 			t.Fatal("compteur retiré encore rendu :", k)
 		}
 	}
-	// 10 salons le même jour, même connexion, 20 places (D42-102) et 24 h dès le 1er jour (compte neuf) :
-	// ni 5 par connexion, ni 5 vivants par adresse.
+	// 25 salons le même jour, même connexion, 20 places (D42-102) et 24 h dès le 1er jour (compte
+	// neuf) : ni limite du jour, ni 5 vivants par adresse, ni 10 ouverts à la fois.
 	var k0 = newKeys()
-	for i := range 10 {
+	for i := range 25 {
 		k := newKeys()
 		if i == 0 {
 			k = k0
@@ -43,14 +45,15 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 			t.Fatal("salon", i, code, body)
 		}
 	}
-	// 11e : 10 ouverts à la fois au plus (palier de l'offre), depuis toute connexion.
-	const palier = `{"error":"palier","salons":10,"places":20,"heures":168}`
-	for _, r := range []string{remoteA, remoteB} {
-		if code, body := e.creerAvec(t, newKeys(), in.session, r, 4); code != 409 || body != palier {
-			t.Fatal("11e ouvert :", r, code, body)
-		}
+	// 26e depuis la même adresse : plafond anti-abus du serveur (part équitable), 429 limit
+	// générique jusqu'au quart d'heure ; depuis une autre adresse, accepté.
+	if code, _ := e.creerAvec(t, newKeys(), in.session, remoteA, 4); code != 429 {
+		t.Fatal("26e, même adresse :", code)
 	}
-	// Un salon fermé : une place revient, sans limite du jour ni du mois (11e création du jour).
+	if code, body := e.creerAvec(t, newKeys(), in.session, remoteB, 4); code != 201 {
+		t.Fatal("26e, autre adresse :", code, body)
+	}
+	// Un salon fermé : une place de l'adresse revient.
 	if err := e.m.Detruire(k0.gestion, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +76,9 @@ func TestSalonsPayantsHTTP(t *testing.T) {
 	}
 }
 
-// D42-87 : Plus, 5 salons ouverts à la fois et 20 places (D42-102) ; le 6e est refusé (409 palier) même avec
-// un en-tête de jeton forgé ; un compte gratuit garde 1 salon ouvert (20 places aussi).
+// D42-109 : Plus, aucune limite de salons (5 ouverts à la fois avant, D42-87) et 20 places
+// (D42-102) ; un compte gratuit : 1 salon créé par jour (20 places aussi), même avec un en-tête de
+// jeton forgé.
 func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	e, _ := newEnvSalonCompteOffre(t, false, 1)
 	in := e.inscrire(t, remoteA, "lea")
@@ -85,39 +89,36 @@ func TestSalonsPlusOuvertsHTTP(t *testing.T) {
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}))
 	lim, _ := et["limites"].(map[string]any)
-	if et["offre"] != 1.0 || lim["salons"] != 5.0 || lim["places"] != 20.0 {
+	if et["offre"] != 1.0 || lim["salons"] != 0.0 || lim["places"] != 20.0 {
 		t.Fatal("état Plus :", et)
 	}
-	for i := range 5 {
+	for i := range 6 {
 		if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 10); code != 201 {
 			t.Fatal("salon", i+1, code, body)
 		}
 	}
-	const palier = `{"error":"palier","salons":5,"places":20,"heures":72}`
-	k := newKeys()
-	alt, shown := e.captchaFor(t, remoteA)
-	hd := k.createHdr()
-	hd["X-Shh-Session"] = in.session
-	hd["Authorization"] = "PrivateToken token=forge"
-	w := e.do(req{method: "POST", path: "/api/rooms", hdr: hd, body: mustJSON(k.salonBody(4, alt, shown)), remote: remoteA})
-	expect(t, w, 409, palier)
 
 	// Compte sans pass (une autre connexion : remoteA a déjà ses salons vivants par adresse) :
-	// 1 ouvert, 20 places (D42-102 ; 21 : requête invalide, plafond technique).
+	// 1 créé par jour, 20 places (D42-102 ; 21 : requête invalide, plafond technique).
 	in2 := e.inscrire(t, remoteB, "zoe")
-	const gratuit = `{"error":"palier","salons":1,"places":20,"heures":24}`
 	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 21); code != 400 {
 		t.Fatal("gratuit, 21 places :", code, body)
 	}
 	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 20); code != 201 {
 		t.Fatal("gratuit, 1er (20 places) :", code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteB, 4); code != 409 || body != gratuit {
-		t.Fatal("gratuit, 2e ouvert :", code, body)
+	k := newKeys()
+	alt, shown := e.captchaFor(t, remoteB)
+	hd := k.createHdr()
+	hd["X-Shh-Session"] = in2.session
+	hd["Authorization"] = "PrivateToken token=forge"
+	w := e.do(req{method: "POST", path: "/api/rooms", hdr: hd, body: mustJSON(k.salonBody(4, alt, shown)), remote: remoteB})
+	if !salonJour(e, w.Code, strings.TrimSpace(w.Body.String())) {
+		t.Fatal("gratuit, 2e du jour, jeton forgé :", w.Code, w.Body.String())
 	}
 }
 
-// Pass échu (accès offert d'un mois) : le compte redevient gratuit : 1 salon ouvert à la fois,
+// Pass échu (accès offert d'un mois) : le compte redevient gratuit : 1 salon créé par jour,
 // renouvellement sans jeton refusé (402 offre_requise), état sans offre.
 func TestSalonsOffreEchueHTTP(t *testing.T) {
 	e, ps := newEnvSalonCompteAvec(t, true)
@@ -135,8 +136,8 @@ func TestSalonsOffreEchueHTTP(t *testing.T) {
 	if code, body := e.creerAvec(t, k, s, remoteA, 4); code != 201 {
 		t.Fatal(code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":20,"heures":24}` {
-		t.Fatal("2e salon ouvert sans offre :", code, body)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); !salonJour(e, code, body) {
+		t.Fatal("2e salon du jour sans offre :", code, body)
 	}
 	expect(t, e.reglages(manage(k), e.corpsRenouveler(t, 6, remoteB), remoteB), 402, `{"error":"offre_requise"}`)
 }
@@ -153,7 +154,7 @@ func TestDureesSalonParOffreHTTP(t *testing.T) {
 	if code, body := lierPassHTTP(e.envCompte, in.session, p); code != 200 {
 		t.Fatal("pass :", code, body)
 	}
-	const plus = `{"error":"palier","salons":5,"places":20,"heures":72}`
+	const plus = `{"error":"palier","salons":0,"places":20,"heures":72}`
 	if code, body := e.creerPour(t, newKeys(), in.session, remoteA, 4, 168); code != 409 || body != plus {
 		t.Fatal("Plus, 7 jours :", code, body)
 	}

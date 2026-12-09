@@ -72,19 +72,19 @@ export const PAID: Readonly<Record<PaidTier, { bytes: number; ttlDays: readonly 
 };
 
 /**
- * Salons par offre (D42-87, tableau des offres du 3 décembre ; compte.limitesNeuf, limitesConfirme,
- * limitesPlus et limitesPro du serveur, comparés par limits.test.ts) : salons ouverts à la fois et
- * places par salon (créateur compris ; 20 = le plafond technique, sièges 0 à 19, `PLACES_MAX` de
- * salon/creation.ts ; le même pour toutes les offres depuis le 5 décembre 2026, décision du
- * propriétaire, D42-102 ; 10 plus tôt le même jour). Plus de nouveaux
- * salons par jour ni par mois (D42-78 et D42-86 retirés). `heures` : plus longue durée d'un salon
- * (décision du propriétaire du 6 décembre, campagne d'essais) : Gratuit 24 h, Plus 3 jours, Pro
- * 7 jours (compte.limites* du serveur, comparées par limits.test.ts ; DUREES, salon/creation.ts).
+ * Salons par offre (compte.limitesGratuit, limitesPlus et limitesPro du serveur, comparés par
+ * limits.test.ts) : `parJour`, salons créés par jour de Paris (D42-109, décision du propriétaire
+ * du 8 décembre : 1 en gratuit, 0 = sans limite pour Plus et Pro ; rejoindre un salon reste sans
+ * limite ; plus de limite de salons ouverts à la fois, D42-87 retirée) ; places par salon
+ * (créateur compris ; 20 = le plafond technique, sièges 0 à 19, `PLACES_MAX` de
+ * salon/creation.ts ; le même pour toutes les offres, D42-102). `heures` : plus longue durée
+ * d'un salon (décision du propriétaire du 6 décembre, campagne d'essais) : Gratuit 24 h, Plus
+ * 3 jours, Pro 7 jours (DUREES, salon/creation.ts).
  */
-export const SALONS: Readonly<Record<"free" | PaidTier, { ouverts: number; places: number; heures: number }>> = {
-  free: { ouverts: 1, places: 20, heures: 24 },
-  plus: { ouverts: 5, places: 20, heures: 72 },
-  pro: { ouverts: 10, places: 20, heures: 168 },
+export const SALONS: Readonly<Record<"free" | PaidTier, { parJour: number; places: number; heures: number }>> = {
+  free: { parJour: 1, places: 20, heures: 24 },
+  plus: { parJour: 0, places: 20, heures: 72 },
+  pro: { parJour: 0, places: 20, heures: 168 },
 };
 
 /** Espace des fichiers envoyés dans les salons d'un compte, en Go (Gio), partagé entre

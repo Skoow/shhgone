@@ -126,27 +126,27 @@ describe("Home (UI §9.1)", () => {
     // Prix prévu et sens de chaque chiffre dans les cartes (lus dans PAID).
     const card = (x: string) => document.querySelector(`[data-offer="${x}"]`)!;
     const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
-    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("Gratuit sans compte");
+    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans compte"); // « Gratuit » une seule fois par carte (8 décembre)
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
     // D42-104 : prix en tête, puis les lignes (taille, durée, volume, salons ouverts, appels) ; durée
     // d'un salon par offre ajoutée le 6 décembre (décision du propriétaire).
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille par partage", "Durée d'un partage", "Volume", "Salons ouverts à la fois", "Durée d'un salon", "Appels"]);
+    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille d'un partage", "Durée d'un partage", "Envois par jour", "Salons", "Durée d'un salon", "Appels"]);
     // Volume : Go par mois pour les offres payantes (D42-81), Go par jour en gratuit (D42-104).
-    expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois} Go par mois`);
-    expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois} Go par mois`);
-    expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go par jour`);
-    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1", "5", "10"]);
+    expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois / 10} Go au total, ${PAID.pro.goMois} Go par mois`);
+    expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois / 10} Go au total, ${PAID.plus.goMois} Go par mois`);
+    expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go au total`);
+    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1 salon créé par jour", "Illimité", "Illimité"]); // D42-109 : rejoindre sans limite
     // Durée d'un salon par offre (décision du propriétaire du 6 décembre).
     expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[4]!.textContent))).toEqual(["24 h", "3 jours", "7 jours"]);
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
     // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
     // Plus et Pro, dans 5 ou 20 salons par jour (campagne d'essais n° 30).
-    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min par salon");
+    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min");
     // Ce qui est le même pour tous : une phrase sous les cartes.
-    expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures, 200 éléments, salons de 20 places.");
+    expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures et 200 éléments par partage, salons de 20 places, rejoindre un salon sans limite.");
     // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre).
-    expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe("Fichiers envoyés dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon. Messages et vocaux sans limite.");
-    expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Sans limite de durée, dans 5 salons par jour", "Sans limite de durée, dans 20 salons par jour"]);
+    expect(norm(document.querySelector("[data-offers-pieces]")!.textContent)).toBe("Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par salon. Messages et vocaux sans limite.");
+    expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Illimité", "Illimité"]);
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement
   });

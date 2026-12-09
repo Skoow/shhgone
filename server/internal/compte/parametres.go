@@ -9,8 +9,9 @@ import (
 // Paramètres du compte (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
 // passkey §3.6, §6.4) : état et export. Toujours par une session.
 
-// Limites : ce que le compte permet (conception du compte §11) : salons vivants à la fois,
-// places (max_members, créateur compris), heures au plus.
+// Limites : ce que le compte permet (conception du compte §11) : salons créés par jour de Paris
+// (D42-109, 8 décembre ; 0 : sans limite ; « salons vivants à la fois » avant), places
+// (max_members, créateur compris), heures au plus.
 //
 // D42-86 : Offre (0 gratuit, 1 Plus, 2 Pro) et Recharge (jour UTC, secondes Unix, de la remise à
 // neuf mensuelle de l'offre, 0 en gratuit) : un compte dont un pass rattaché (D42-61) est
@@ -22,19 +23,21 @@ type Limites struct {
 }
 
 var (
-	// D42-87 (tableau des offres du 3 décembre) : Gratuit, 1 salon ouvert à la fois.
+	// D42-109 (8 décembre) : Gratuit, 1 salon créé par jour (1 ouvert à la fois avant, D42-87) ;
+	// rejoindre sans limite.
 	// D42-94 : plus de paliers « neuf » et « confirmé » (mêmes limites depuis D42-87) : un seul
 	// jeu de limites gratuites, quel que soit l'âge du compte.
 	// D42-102 (demande du propriétaire, 5 décembre) : 20 places pour toutes les offres (10 plus tôt
 	// le même jour ; Gratuit 4, Plus et Pro 10 avant), le plafond technique des salons
 	// (salon.SalonPlacesMax).
 	limitesGratuit = Limites{Salons: 1, Places: 20, Heures: 24}
-	// D42-86, D42-87 : salons ouverts à la fois Plus 5, Pro 10 ; places 20 (D42-102). Durée d'un
+	// D42-109 : Plus et Pro sans limite de salons (Salons 0 ; 5 et 10 ouverts à la fois avant,
+	// D42-86, D42-87) ; places 20 (D42-102). Durée d'un
 	// salon (décision du propriétaire du 6 décembre, campagne d'essais) : Gratuit 1, 6, 12 ou
 	// 24 h ; Plus, en plus, 3 jours (72 h) ; Pro, en plus, 3 et 7 jours (168 h) ; vérifiée à la
 	// création et au renouvellement (salon.dureeSalonValide, puis Heures ici, plafond).
-	limitesPlus = Limites{Salons: 5, Places: 20, Heures: 72, Offre: 1}
-	limitesPro  = Limites{Salons: 10, Places: 20, Heures: 168, Offre: 2}
+	limitesPlus = Limites{Salons: 0, Places: 20, Heures: 72, Offre: 1}
+	limitesPro  = Limites{Salons: 0, Places: 20, Heures: 168, Offre: 2}
 )
 
 // OffreDuCompte (D42-86) : meilleure offre valable parmi les pass rattachés au compte h

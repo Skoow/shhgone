@@ -31,7 +31,7 @@
   import { getLang, t } from "../i18n/i18n.svelte";
   import { texteDebit } from "./debit-texte";
   import { creationsFermees, texteBandeau } from "../maintenance/etat.svelte";
-  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { lireOffre, type Demande, type ErreurCommande, type Moyen, type OffreServeur, type Preuve } from "../paiement/api";
   import { garder, idbDuNavigateur, lirePasses, nouvelId, oublier, tirerPass } from "../paiement/pass";
   import { formulesDisponibles } from "../paiement/disponibles";
@@ -93,11 +93,12 @@
       k: t("offers.cmp.shares"),
       v: (x: Tier) => (x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriodDay", { n: PAID[x].goMois, j: PAID[x].goMois / 10 })),
     },
-    // D42-87 : salons ouverts à la fois (compte.limites* du serveur).
-    { k: t("offers.cmp.salons"), v: (x: Tier) => String(SALONS[x].ouverts) },
+    // D42-109 (8 décembre) : salons créés par jour (Gratuit 1 ; Plus et Pro sans limite d'offre).
+    { k: t("offers.cmp.salons"), v: (x: Tier) => (SALONS[x].parJour > 0 ? t("offers.cmp.salons.free") : t("offers.cmp.illimite")) },
     // Durée d'un salon par offre (décision du propriétaire du 6 décembre) : 24 h, 3 jours, 7 jours.
     { k: t("offers.cmp.salonDuree"), v: (x: Tier) => (SALONS[x].heures > 24 ? t("paid.days", { n: SALONS[x].heures / 24 }) : formatDuration(SALONS[x].heures * 3600, lang)) },
-    { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.parJour", { n: APPELS_PAR_JOUR[x] })), calls: true },
+    // Appels (8 décembre) : « 2 min » en gratuit, « Illimité » avec Plus et Pro.
+    { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.cmp.illimite")), calls: true },
   ]);
   // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
   // faire : l'étape 1 le dit, sans bouton.
@@ -267,7 +268,8 @@
               {#if x !== "free" && billing === "year" && offerts(x) > 0}<span class="gift" data-mois-offerts={x}>{t("price.freeMonths", { n: offerts(x) })}</span>{/if}
             </p>
             {#if x === "free"}
-              <p class="big num"><span class="pv" data-prix-gratuit>{t("offers.price.free")}</span>{" "}<span class="pu">{t("offers.card.free")}</span></p>
+              <!-- « Gratuit » une seule fois dans la carte (8 décembre) : le nom ; le prix, 0 €. -->
+              <p class="big num"><span class="pv" data-prix-gratuit>{eur(0)}</span>{" "}<span class="pu">{t("offers.card.free")}</span></p>
               <p class="alt" aria-hidden="true">&nbsp;</p>
             {:else}
               <p class="big num" data-price><span class="pv">{eur(price(x))}</span>{" "}<span class="pu">{per}</span></p>

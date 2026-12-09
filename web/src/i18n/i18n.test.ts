@@ -207,7 +207,7 @@ describe("dictionnaires", () => {
     // propriétaire du 6 décembre).
     for (const [k, v] of Object.entries(fr)) expect(v, `fr ${k}`).not.toMatch(/\u00a0(?:Go|Mo|Gio|Mio|Ko|Kio|To)\b/u);
     expect(fr["offers.cmp.perPeriod"]).toBe(`{n}${NNBSP}Go par mois`);
-    expect(fr["offers.cmp.perPeriodDay"]).toBe(`{n}${NNBSP}Go par mois, {j}${NNBSP}Go par jour au plus`);
+    expect(fr["offers.cmp.perPeriodDay"]).toBe(`{j}${NNBSP}Go au total, {n}${NNBSP}Go par mois`);
     expect(en["offers.cmp.perPeriod"]).toBe("{n}\u00a0GB a month"); // anglais inchangé
     // Chiffres lus dans les constantes (benchmark M5). Le nombre d'éléments n'est plus annoncé
     // d'avance : seulement la taille.

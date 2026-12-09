@@ -8,7 +8,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatBytes } from "../i18n/format";
 import { setLang } from "../i18n/i18n.svelte";
-import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS } from "../limits";
+import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, SALONS } from "../limits";
 import OffersCheckout from "./OffersCheckout.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -45,27 +45,27 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     const eur = (v: number) => n(new Intl.NumberFormat("fr", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v));
     expect(rows).toEqual([
       ["Prix", "Gratuit", `${eur(PAID.plus.month)} pour 1 mois`, `${eur(PAID.pro.month)} pour 1 mois`],
-      ["Taille par partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
+      // 8 décembre (demandes du propriétaire) : « Taille d'un partage », « Envois par jour ».
+      ["Taille d'un partage", ...[CONTENT_MAX, PAID.plus.bytes, PAID.pro.bytes].map((b) => n(formatBytes(b, "fr")))],
       ["Durée d'un partage", "24 h", "3 jours", "7 jours"],
-      // D42-104 : Go par jour en gratuit ; n° 3 (campagne d'essais du 6 décembre) : limite du jour des offres payantes.
-      ["Volume", `${GO_PAR_JOUR} Go par jour`, `${PAID.plus.goMois} Go par mois, ${PAID.plus.goMois / 10} Go par jour au plus`, `${PAID.pro.goMois} Go par mois, ${PAID.pro.goMois / 10} Go par jour au plus`],
-      ["Salons ouverts à la fois", ...[SALONS.free, SALONS.plus, SALONS.pro].map((s) => String(s.ouverts))], // D42-87
+      ["Envois par jour", `${GO_PAR_JOUR} Go au total`, `${PAID.plus.goMois / 10} Go au total, ${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois / 10} Go au total, ${PAID.pro.goMois} Go par mois`],
+      // D42-109 : 1 salon créé par jour en gratuit ; plus de ligne « Salons ouverts à la fois ».
+      ["Salons", `${SALONS.free.parJour} salon créé par jour`, "Illimité", "Illimité"],
       ["Durée d'un salon", "24 h", "3 jours", "7 jours"], // décision du propriétaire du 6 décembre
-      // D42-66, D42-91 ; campagne d'essais du 6 décembre (zone Appels) : minutes gratuites par salon,
-      // appels payants sans limite de durée dans un nombre de salons par jour (APPELS_PAR_JOUR).
-      ["Appels", `${APPEL_GRATUIT_MIN} min par salon`, `Sans limite de durée, dans ${APPELS_PAR_JOUR.plus} salons par jour`, `Sans limite de durée, dans ${APPELS_PAR_JOUR.pro} salons par jour`],
+      // 8 décembre : « 2 min » en gratuit, « Illimité » avec Plus et Pro.
+      ["Appels", `${APPEL_GRATUIT_MIN} min`, "Illimité", "Illimité"],
     ]);
     expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée|ouvertures|Identique/iu);
     // Ce qui est le même pour tous : une phrase sous le tableau ; nouvelle durée d'un salon en petite mention.
     expect(n(document.querySelector("[data-offers-all]")!.textContent)).toBe(
-      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures, ${MAX_ITEMS} éléments, salons de ${SALONS.free.places} places.`),
+      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures et ${MAX_ITEMS} éléments par partage, salons de ${SALONS.free.places} places, rejoindre un salon sans limite.`),
     );
     expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à un salon.");
     // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre) :
     // une phrase sous le tableau, qui garde ses 5 lignes (D42-104).
-    expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe(
-      "Fichiers envoyés dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro), partagés entre tous les salons du compte, 2 Go au plus par salon. Messages et vocaux sans limite.",
+    expect(document.querySelector("[data-offers-pieces]")!.textContent!.replace(/\s+/g, " ")).toBe(
+      "Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par salon. Messages et vocaux sans limite.",
     );
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vocaux|pièces jointes/iu);
   });
@@ -75,8 +75,8 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
     expect(document.querySelectorAll(".cmp tbody tr")).toHaveLength(7); // prix et lignes d'avant : aucune ligne ajoutée
-    expect(document.querySelector("[data-offers-pieces]")!.textContent).toBe(
-      "Files sent in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro), shared by all of the account's rooms, at most 2 GB per room. Messages and voice messages without limit.",
+    expect(document.querySelector("[data-offers-pieces]")!.textContent!.replace(/\s+/g, " ")).toBe(
+      "Files in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro) per account, at most 2 GB per room. Messages and voice messages without limit.",
     );
   });
 

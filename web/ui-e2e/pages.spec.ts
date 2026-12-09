@@ -214,10 +214,10 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   expect(norm(await co.innerText())).not.toMatch(/pas encore ouvert sur ce serveur|Rien n'est demandé ni prélevé|page sécurisée du prestataire, jamais sur Shhgone|Pays de résidence|fuseau horaire|Union européenne/i);
   for (const x of ["plus", "pro"]) await expect(co.locator(`[data-tier="${x}"] [data-soon]`)).toHaveText("Bient\u00f4t");
   // Appels : inclus dans Plus et Pro, réservés à ces offres ; plus de « bientôt ».
-  // Appels gratuits limités à 2 min par salon (D42-66, APPELS-6) ; Plus et Pro : 5 ou 20 salons par jour (n° 30).
-  await expect(co.locator('td[data-calls="plus"]')).toHaveText("Sans limite de durée, dans 5\u202fsalons par jour");
-  await expect(co.locator('td[data-calls="pro"]')).toHaveText("Sans limite de durée, dans 20\u202fsalons par jour");
-  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin par salon"); // D42-104
+  // Appels gratuits limités à 2 min par salon (D42-66, APPELS-6) ; Plus et Pro : « Illimité » sur la page des offres (D42-109).
+  await expect(co.locator('td[data-calls="plus"]')).toHaveText("Illimité");
+  await expect(co.locator('td[data-calls="pro"]')).toHaveText("Illimité");
+  await expect(co.locator('td[data-calls="free"]')).toHaveText("2\u202fmin"); // D42-104, D42-109
   await expect(co.locator("td[data-calls]").first().locator("xpath=..").locator("th")).toHaveText("Appels");
   expect(lectures).toEqual([shh.origin + "/api/payment"]);
   // Trois offres, une carte chacune ; le détail est dans le comparatif aligné, pas dans les cartes.

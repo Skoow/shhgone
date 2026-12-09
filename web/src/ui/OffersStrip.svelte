@@ -10,13 +10,13 @@
   // /pricing (« → ») ; le titre est celui de la section de l'accueil.
   // Cartes de l'accueil : le prix prévu (« bientôt »,
   // lu dans PAID) et le comparatif à 5 lignes (D42-104 : volume, taille par partage, durée d'un
-  // partage, salons ouverts à la fois, appels), puis une phrase « Pour tous » sous les cartes.
+  // partage, salons créés par jour, appels), puis une phrase « Pour tous » sous les cartes.
   // MODIFIE D41-16 (« ni prix » hors de /pricing) : toujours rien en
   // vente, ni bouton d'achat ni adresse demandée ; le prix est dit « prévu » et « bientôt ».
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -38,8 +38,9 @@
     { k: t("offers.card.size"), v: lines(x)[0]! },
     { k: t("offers.card.ttl"), v: lines(x)[1]! },
     // Volume : Go par jour (gratuit, D42-104), Go par mois (offres payantes, D42-81).
-    { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriod", { n: PAID[x].goMois }) },
-    { k: t("offers.cmp.salons"), v: String(SALONS[x].ouverts) },
+    { k: t("offers.cmp.shares"), v: x === "free" ? t("offers.cmp.perDay", { n: GO_PAR_JOUR }) : t("offers.cmp.perPeriodDay", { n: PAID[x].goMois, j: PAID[x].goMois / 10 }) },
+    // D42-109 (8 décembre) : salons créés par jour (Gratuit 1 ; Plus et Pro sans limite d'offre).
+    { k: t("offers.cmp.salons"), v: SALONS[x].parJour > 0 ? t("offers.cmp.salons.free") : t("offers.cmp.illimite") },
     // Décision du propriétaire du 6 décembre : 24 h, 3 jours (Plus), 7 jours (Pro).
     { k: t("offers.cmp.salonDuree"), v: dureeSalon(SALONS[x].heures) },
   ];
@@ -56,7 +57,7 @@
           </span>
           <span class="pr num" data-price>
             {#if x === "free"}
-              <span class="pv" data-prix-gratuit>{t("offers.price.free")}</span>{" "}<span class="pu">{t("offers.card.free")}</span>
+              <span class="pv" data-prix-gratuit>{eur(0)}</span>{" "}<span class="pu">{t("offers.card.free")}</span>
             {:else}
               <span class="pv">{eur(PAID[x].month)}</span>{" "}<span class="pu">{t("offers.card.month")}</span>{" "}
               <span class="py">{t("offers.card.year", { price: eur(PAID[x].year) })}</span>
@@ -64,9 +65,8 @@
           </span>
           <span class="dt num" data-details>
             {#each details(x) as d (d.k)}<span class="dr"><span class="dk">{d.k}</span>{" "}<span class="dv">{d.v}</span></span>{/each}
-            <!-- Appels des salons : 2 min par salon en gratuit ; Plus et Pro sans limite de durée,
-                 dans 5 ou 20 salons par jour (campagne d'essais n° 30). -->
-            <span class="dr" data-calls={x}><span class="dk">{t("offers.cmp.calls")}</span>{" "}<span class={["dv", { no: x === "free" }]}>{x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.calls.parJour", { n: APPELS_PAR_JOUR[x] })}</span></span>
+            <!-- Appels des salons : « 2 min » en gratuit, « Illimité » avec Plus et Pro (8 décembre). -->
+            <span class="dr" data-calls={x}><span class="dk">{t("offers.cmp.calls")}</span>{" "}<span class={["dv", { no: x === "free" }]}>{x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.cmp.illimite")}</span></span>
           </span>
           <!-- Plus de flèche ronde : un bouton texte en bas
                de la carte ; toute la carte reste le lien. -->

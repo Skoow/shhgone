@@ -715,7 +715,7 @@ async function preuveRobot(): Promise<api.PreuveRobot> {
 
 export type ErreurCreation =
   | { code: "palier"; salons: number; places: number; heures: number }
-  | { code: "compte_requis" | "limite" | "debit" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
+  | { code: "compte_requis" | "limite" | "jour" | "debit" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
 
 /**
  * Crée le salon (compte exigé, conception §10.4) : clés et mot de passe tirés ici, preuve
@@ -771,6 +771,8 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
       if (e.code === "palier" && e.palier) return { code: "palier", ...e.palier };
       if (e.code === "compte_requis" || e.code === "aucune_session") return { code: "compte_requis" };
       if (e.code === "limit") return { code: "limite", retryS: e.retryAfterS };
+      // Salons créés du jour d'un compte gratuit (D42-109) : message propre, offres proposées.
+      if (e.code === "salon_jour") return { code: "jour", retryS: e.retryAfterS };
       if (e.code === "rate") return { code: "debit", retryS: e.retryAfterS }; // limite générale des requêtes (7 décembre)
       if (e.code === "busy") return { code: "occupe", retryS: e.retryAfterS };
       // Plus de place sur le disque pour un salon (ROBUSTESSE-6) : pas « très demandé ».

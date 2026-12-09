@@ -1,10 +1,10 @@
 <script lang="ts">
   // « Mes capacités » (D42-82 ; cadrans D42-84 ; simplifiés par D42-87 et D42-89, décisions du
-  // propriétaire du 3 décembre ; monté seulement avec __COMPTES__, dans Paramètres). Deux cadrans,
-  // les seuls compteurs qui se consomment (ui/capacites.ts) : partages du jour (Gratuit, lus au
-  // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête), et
-  // salons ouverts (GET /api/account, `etat`). Puis les limites fixes de l'offre en pastilles
-  // (taille, durée, places, appels ; plus les ouvertures, identiques partout, 5 décembre). Plus de comparatif des offres (demande du
+  // propriétaire du 3 décembre ; monté seulement avec __COMPTES__, dans Paramètres). Un cadran,
+  // le seul compteur qui se consomme (ui/capacites.ts) : partages du jour (Gratuit, lus au
+  // serveur sans session) ou Go du mois (Plus, Pro, estimés sur l'appareil, sans requête) ; plus
+  // de cadran des salons ouverts (D42-109). Puis les limites fixes de l'offre en pastilles
+  // (taille, durée, salons créés par jour, places, appels ; plus les ouvertures, identiques partout, 5 décembre). Plus de comparatif des offres (demande du
   // propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
@@ -13,7 +13,7 @@
   import { freeDayToday } from "../../../index";
   import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, APPELS_PAR_JOUR, SALONS, limitesDe, type Formule } from "../../../limits";
   import Cadran from "../../../ui/Cadran.svelte";
-  import { cadranPartages, cadranSalons } from "../../../ui/capacites";
+  import { cadranPartages } from "../../../ui/capacites";
   import Section from "./Section.svelte";
 
   type Props = { etat: EtatServeur | null; children?: Snippet };
@@ -66,7 +66,7 @@
   });
 
   const lang = $derived(getLang());
-  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang, octetsMax), ...(etat ? [cadranSalons(etat)] : [])]);
+  const cadrans = $derived([cadranPartages(tier, octetsJour, go, lang, octetsMax)]);
 
   const duree = (f: Formule) => {
     const h = Math.max(...limitesDe(f).ttlHours);
@@ -77,6 +77,8 @@
   const pastilles = $derived([
     { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },
     { id: "duree", lib: t("offers.card.ttl"), val: duree(tier) },
+    // Salons créés par jour (D42-109) : 1 en gratuit, sans limite pour Plus et Pro.
+    { id: "salons", lib: t("offers.cmp.salons"), val: SALONS[tier].parJour > 0 ? t("offers.cmp.salons.free") : t("offers.cmp.illimite") },
     { id: "places", lib: t("account.cap.places"), val: String(etat?.limites.places ?? SALONS[tier].places) },
     { id: "appels", lib: t("offers.calls.label"), val: appels(tier) },
   ]);

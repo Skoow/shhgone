@@ -97,8 +97,9 @@ type Config struct {
 	CleReprise *[32]byte
 }
 
-// Palier : ce que le compte créateur permet (conception du compte §11) : salons vivants à la
-// fois, places (max_members, créateur compris), durée en heures au plus. Offre (D42-86) : 0
+// Palier : ce que le compte créateur permet (conception du compte §11) : salons créés par jour
+// de Paris (D42-109, 8 décembre : 1 en gratuit, 0 = sans limite pour Plus et Pro ; « salons
+// ouverts à la fois » avant), places (max_members, créateur compris), durée en heures au plus. Offre (D42-86) : 0
 // gratuit, 1 Plus, 2 Pro (pass valable rattaché au compte) ; Recharge : jour UTC de sa remise à
 // neuf mensuelle (0 en gratuit).
 type Palier struct {
@@ -116,7 +117,7 @@ func (e *PalierDepasse) Error() string { return "salon: palier du compte dépass
 // palierSansCompte : limites rendues (409 palier) à une création ou un renouvellement sans
 // compte (SHH_COMPTES=0, ou salon créé sans compte) qui demande plus de
 // DureeSalonGratuitHeures (décision du propriétaire du 6 décembre : sans compte, Gratuit).
-var palierSansCompte = Palier{Salons: VivantsParBloc, Places: nbSieges, Heures: DureeSalonGratuitHeures}
+var palierSansCompte = Palier{Salons: 0, Places: nbSieges, Heures: DureeSalonGratuitHeures}
 
 // ConvDiskOpsDefaut : taille par défaut de chacune des deux bornes des conversations.
 const ConvDiskOpsDefaut = 16
@@ -126,6 +127,8 @@ type Manager struct {
 	cfg      Config
 	faux     essais     // mots de passe faux à l'entrée (essais.go), en mémoire seulement
 	createMu sync.Mutex // vérification du plafond et insertion d'une création, atomiques
+	// cree : salons créés du jour par compte (jour.go, D42-109), en mémoire seulement.
+	cree creesDuJour
 	// ecr, lec : bornes des appels disque des fichiers de conversation (chacun tient un fil du
 	// système tant que le disque ne répond pas), écritures et lectures. Séparées de la borne des
 	// partages et des pièces (blob.Store.Gate), et l'une de l'autre : des transferts de partages
@@ -421,11 +424,12 @@ func (r CreerReq) Valide() bool {
 // quart d'heure suivant, où une échéance peut libérer une place) si le bloc a déjà
 // VivantsParBloc salons vivants. Un refus ne prend aucune place du bloc.
 //
-// Avec un compte : palier lu (Config.Palier) puis salons vivants du compte comptés sous
-// createMu, comme l'insertion : deux créations simultanées du même compte ne dépassent pas le
-// palier, et une création qui lit le palier après l'effacement du compte est refusée (la
-// seconde passe de fermeture de compte.Supprimer prend ce verrou après l'effacement).
-// *PalierDepasse au-delà (places, durée, salons vivants).
+// Avec un compte : palier lu (Config.Palier) puis salons créés du jour par le compte vérifiés
+// sous createMu, comme l'insertion : deux créations simultanées du même compte ne dépassent pas
+// sa limite du jour, et une création qui lit le palier après l'effacement du compte est refusée
+// (la seconde passe de fermeture de compte.Supprimer prend ce verrou après l'effacement).
+// *PalierDepasse au-delà des places ou de la durée ; *JourAtteint au-delà des salons créés du
+// jour (D42-109 ; plus de limite de salons ouverts à la fois).
 // plancher15 : échéance arrondie au quart d'heure inférieur (D42-63, 2 décembre) : un salon ne
 // vit jamais plus que la durée choisie (au plus 15 min de moins) ; l'heure de création reste
 // masquée au quart d'heure sur le disque. Avant : quart d'heure supérieur (share.Ceil15), qui
@@ -448,6 +452,7 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 		return 0, base(err)
 	}
 	parBloc := m.parBlocMax()
+	var compte Palier // palier du compte créateur (zéro sans compte)
 	if r.Compte == nil && r.TTLHours > DureeSalonGratuitHeures {
 		return 0, &PalierDepasse{palierSansCompte} // sans compte : durées de Gratuit
 	}
@@ -456,11 +461,13 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 		if err != nil {
 			return 0, err
 		}
-		// D42-86 : un compte Plus ou Pro garde ses salons ouverts à la fois (5, 10) même
-		// derrière une seule adresse, sans dépasser la part équitable de Max (1/FairShare).
+		// D42-109 : un compte Plus ou Pro n'a aucune limite d'offre ; derrière une seule adresse,
+		// il garde la part équitable de Max (1/FairShare) au lieu de VivantsParBloc : plafond
+		// anti-abus du serveur, jamais affiché (D42-86 : 5 et 10 salons ouverts avant).
 		if p.Offre != 0 {
-			parBloc = max(parBloc, min(p.Salons, max(1, m.cfg.Max/limits.FairShare)))
+			parBloc = max(parBloc, max(1, m.cfg.Max/limits.FairShare))
 		}
+		compte = p
 	}
 	var vivants int
 	if err := m.cfg.DB.QueryRow(`SELECT count(*) FROM salons WHERE expires_at>? AND failed_attempts<?`,
@@ -505,15 +512,18 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if !pris {
 		return 0, &Attente{Retry: secs(quart - (now%quart+quart)%quart)}
 	}
-	var compte any // NULL sans compte
+	var col any // NULL sans compte
 	if r.Compte != nil {
-		compte = r.Compte[:]
+		col = r.Compte[:]
 	}
 	if _, err := m.cfg.DB.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,
 		max_members,members_can_destroy,compte) VALUES(?,?,?,?,?,?,?,?,?,0,?)`, id, r.AccessV, r.ManageV, r.ProofV,
-		r.Salt, r.KdfOps, r.KdfMem, exp, r.MaxMembers, compte); err != nil {
+		r.Salt, r.KdfOps, r.KdfMem, exp, r.MaxMembers, col); err != nil {
 		m.avecMu(func() { m.finirLocked(id) })
 		return 0, base(err)
+	}
+	if r.Compte != nil {
+		m.cree.compter(*r.Compte, compte.Salons, m.cfg.Now())
 	}
 	return secs(exp - now), nil
 }
@@ -531,19 +541,16 @@ func (m *Manager) palierCreationLocked(r CreerReq) (Palier, error) {
 	if r.MaxMembers > p.Places || r.TTLHours > p.Heures {
 		return Palier{}, &PalierDepasse{p}
 	}
-	n, err := m.SalonsDuCompte(*r.Compte)
-	if err != nil {
+	if err := m.cree.verifier(*r.Compte, p.Salons, m.cfg.Now()); err != nil {
 		return Palier{}, err
-	}
-	if n >= p.Salons {
-		return Palier{}, &PalierDepasse{p}
 	}
 	return p, nil
 }
 
 // VerifierPalier : contrôle du palier du compte AVANT la preuve anti-robot (ROBUSTESSE-3,
-// 6 décembre) : une création que le palier refusera (salons ouverts à la fois, places, durée)
-// est refusée tout de suite (*PalierDepasse, 409), sans faire calculer ni consommer la preuve.
+// 6 décembre) : une création que le palier refusera (places, durée : *PalierDepasse, 409 ;
+// salons créés du jour : *JourAtteint, 429) est refusée tout de suite, sans faire calculer ni
+// consommer la preuve.
 // Creer refait le même contrôle sous createMu (deux créations simultanées) : celui-ci n'est
 // qu'un refus précoce. Sans compte (r.Compte nil) : seulement la durée, celles de Gratuit
 // (décision du propriétaire du 6 décembre).

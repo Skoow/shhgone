@@ -22,16 +22,17 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(Math.floor((GO_PAR_JOUR * 2 ** 30) / PARTAGE_MIN)).toBe(409);
     // Plus aucun nombre de partages gratuits par jour (CreatesPer64, CreatesPer48 retirés).
     expect(lim).not.toMatch(/\bCreatesPer(64|48)\b/);
-    // D42-87 : plus aucune limite de nouveaux salons par compte (ni du jour, ni du mois).
+    // D42-109 : la limite des salons créés du jour par compte est dans le gestionnaire des salons
+    // (salon/jour.go), plus dans le limiteur par connexion.
     expect(lim).not.toMatch(/SalonCreatesParCompte|salonCpt/);
     expect(/PendingPer64\s*=\s*(\d+)/.exec(lim)?.[1]).toBe(String(PENDING_MAX));
     expect(/pendingRetry\s*=\s*60 \* time\.Second/.test(lim)).toBe(true); // seuil « en cours » de send.svelte.ts
   });
-  it("D42-87 : salons ouverts à la fois et places, par offre", () => {
+  it("D42-109 : salons créés par jour et places, par offre", () => {
     const p = go("compte/parametres.go");
     const lu = (nom: string) => {
       const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+), Heures: (\\d+)`).exec(p);
-      return { ouverts: Number(m?.[1]), places: Number(m?.[2]), heures: Number(m?.[3]) };
+      return { parJour: Number(m?.[1]), places: Number(m?.[2]), heures: Number(m?.[3]) };
     };
     expect(lu("limitesGratuit")).toEqual(SALONS.free); // D42-94 : plus de paliers « neuf » ni « confirmé »
     expect(lu("limitesPlus")).toEqual(SALONS.plus);

@@ -94,57 +94,58 @@ func TestCreerAvecCompte(t *testing.T) {
 	}
 }
 
-// Palier « neuf » : 1 salon vivant, 4 places ; un refus n'écrit rien. Une fois le premier
-// salon détruit, la place est rendue.
-func TestPalierNeuf(t *testing.T) {
+// D42-109 (8 décembre) : 1 salon créé par jour de Paris pour un compte gratuit ; un refus (palier,
+// limite du jour) n'écrit rien et ne compte pas ; un salon détruit reste compté ; un autre compte
+// n'est pas compté avec celui-ci ; à minuit à Paris, la limite repart.
+func TestSalonsCreesParJour(t *testing.T) {
 	p := paliersNeuf
 	b := bancCompte(t, &p, nil)
 	h := compteTest(1)
 	if _, err := b.creerPour(h, 5, 24); !palierDepasse(err) {
-		t.Fatal("5 places pour un compte neuf :", err)
+		t.Fatal("5 places pour un compte gratuit :", err)
 	}
 	c, err := b.creerPour(h, 4, 24)
 	if err != nil {
-		t.Fatal("4 places :", err)
+		t.Fatal("1er salon du jour (le refus du palier n'a rien compté) :", err)
 	}
-	var pd *PalierDepasse
-	if _, err := b.creerPour(h, 2, 1); !errors.As(err, &pd) || pd.Palier != paliersNeuf {
-		t.Fatal("2e salon vivant :", err)
+	var ja *JourAtteint
+	if _, err := b.creerPour(h, 2, 1); !errors.As(err, &ja) || ja.Retry <= 0 || ja.Retry > 25*time.Hour {
+		t.Fatal("2e salon du jour :", err)
+	}
+	if err := b.m.VerifierPalier(CreerReq{Compte: h, MaxMembers: 2, TTLHours: 1}); !errors.As(err, &ja) {
+		t.Fatal("refus précoce (avant la preuve anti-robot) :", err)
 	}
 	if n := b.lignesSalons(t); n != 1 {
 		t.Fatal("lignes après refus :", n)
 	}
-	// Un autre compte n'est pas compté avec celui-ci.
 	if _, err := b.creerPour(compteTest(2), 4, 24); err != nil {
 		t.Fatal("autre compte :", err)
 	}
 	if err := b.m.Detruire(c.gestion, nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := b.creerPour(h, 4, 24); !errors.As(err, &ja) {
+		t.Fatal("après destruction, toujours compté :", err)
+	}
+	b.h.avancer(ja.Retry)
 	if _, err := b.creerPour(h, 4, 24); err != nil {
-		t.Fatal("après destruction :", err)
+		t.Fatal("jour suivant (minuit à Paris) :", err)
 	}
 }
 
-// Palier « confirmé » : 3 salons, 10 places ; le 4e est refusé ; un salon échu ne compte plus.
-func TestPalierConfirme(t *testing.T) {
-	p := paliersConfirme
+// D42-109 : Plus et Pro (Palier.Salons 0) n'ont aucune limite de salons créés ni ouverts à la
+// fois (plus de « 5 » et « 10 ouverts » de D42-87).
+func TestPalierSansLimiteDeSalons(t *testing.T) {
+	p := Palier{Salons: 0, Places: 10, Heures: 24, Offre: 2}
 	b := bancCompte(t, &p, nil)
 	h := compteTest(1)
-	for _, ttl := range []int{1, 24, 24} {
-		if _, err := b.creerPour(h, 10, ttl); err != nil {
-			t.Fatal(ttl, err)
+	for i := range 12 {
+		if _, err := b.creerPour(h, 10, 24); err != nil {
+			t.Fatal(i, err)
 		}
 	}
-	if n, _ := b.m.SalonsDuCompte(*h); n != 3 {
+	if n, _ := b.m.SalonsDuCompte(*h); n != 12 {
 		t.Fatal("salons vivants :", n)
-	}
-	if _, err := b.creerPour(h, 10, 24); !palierDepasse(err) {
-		t.Fatal("4e salon :", err)
-	}
-	b.h.avancer(2 * time.Hour) // le salon d'une heure est échu
-	if _, err := b.creerPour(h, 10, 24); err != nil {
-		t.Fatal("après échéance :", err)
 	}
 }
 

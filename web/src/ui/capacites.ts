@@ -1,8 +1,8 @@
 // Données des deux seuls cadrans qui se consomment (D42-89, demande du propriétaire du
 // 3 décembre) : Go du jour (Gratuit, D42-104 : Go restants du jour de CETTE connexion, lus au
 // serveur par GET /api/shares/day-left sans session) ou Go du mois (Plus, Pro : Go restants
-// estimés sur l'appareil, sans requête : les lire au serveur relierait le pass au compte), et salons ouverts
-// (reste = salons ouverts à la fois de l'offre − salons ouverts, lus dans GET /api/account).
+// estimés sur l'appareil, sans requête : les lire au serveur relierait le pass au compte). Plus de
+// cadran des salons ouverts (D42-109, 8 décembre : plus de limite de salons ouverts à la fois).
 // Utilisé par « Mes capacités » (Paramètres), la page d'envoi et la page Salons : mêmes textes.
 import { goDeJetons } from "../engine/pure";
 import { formatClock, type Lang } from "../i18n/format";
@@ -11,7 +11,7 @@ import { GO_PAR_JOUR, PAID, type Formule } from "../limits";
 import { prochainMinuitParis } from "../jour-paris";
 
 export type CadranDonnees = {
-  id: "partages" | "go" | "salons";
+  id: "partages" | "go";
   lib: string;
   reste: number | null;
   max: number;
@@ -93,28 +93,5 @@ export function cadranPartages(f: Formule, octetsJour: number | null, go: { rest
     unite: t("capa.go.unite"),
     details: reste === null ? [t("capa.limite", { max: maxTexte }), jour] : [t("capa.go.utilises", { go: enGo(Math.max(0, max - reste)), max: maxTexte }), ...(retour ? [retour] : []), jour],
     texte: phrase(lib, reste === null ? null : enGo(reste), maxTexte, retour),
-  };
-}
-
-/** Cadran des salons ouverts : limite de l'offre (serveur) moins les salons ouverts ; null : état pas encore lu. */
-export function cadranSalons(etat: { limites: { salons: number }; salonsActifs: number } | null): CadranDonnees {
-  if (!etat) {
-    const lib = t("capa.salons");
-    return { id: "salons", lib, reste: null, max: 0, texteReste: "—", details: [], texte: t("capa.sr.inconnu", { lib, max: "—" }) };
-  }
-  const max = etat.limites.salons;
-  const ouverts = Math.max(0, Math.min(etat.salonsActifs, max));
-  const reste = max - ouverts;
-  // Le gros chiffre est le nombre de salons encore possibles : « Salons disponibles », jamais
-  // « Salons ouverts » sous un 0 quand un salon est ouvert (ROBUSTESSE-14, 6 décembre).
-  const lib = t("capa.salons.dispo", { n: reste });
-  return {
-    id: "salons",
-    lib,
-    reste,
-    max,
-    texteReste: String(reste),
-    details: [t("capa.ouverts", { n: ouverts, max })],
-    texte: phrase(lib, String(reste), String(max)),
   };
 }

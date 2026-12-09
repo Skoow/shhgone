@@ -79,6 +79,7 @@ var allowedMaps = map[string]string{
 	"salon/essais.go:s":                 "D42-38 essais faux par salon vivant (en mémoire), effacés avec le salon ou 24 h après le dernier essai",
 	"salon/essais.go:parQui":            "D42-38 essais faux par connexion pseudonymisée (HMAC du jour), même vie que la ligne du salon",
 	"salon/essais.go:bloques":           "D42-38 connexions pseudonymisées bloquées 24 h pour ce salon (10 essais faux)",
+	"salon/jour.go:n":                   "§9.5 salons créés du jour par compte (D42-109), clé HMAC tirée chaque jour, vidés à minuit à Paris",
 	"salon/manager.go:salons":           "§39.3.6 état d'un salon vivant (pas une statistique au sens de §9.5), effacé avec le salon",
 	"salon/manager.go:index":            "§39.3.6 empreintes des jetons de membre → salon vivant, effacées avec le salon",
 	"salon/salon.go:jetons":             "§39.3.6 empreintes des jetons de membre → siège, effacées avec le salon",

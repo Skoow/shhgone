@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"net/http/httptest"
 	"path/filepath"
@@ -140,7 +141,8 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 		t.Fatal("salons :", n, err)
 	}
 	// Le quota de la connexion n'a pas été pris : deux comptes derrière la même connexion créent
-	// chacun leur salon ; le 2e du même compte (1 ouvert à la fois en gratuit, D42-87) : 409 palier.
+	// chacun leur salon ; le 2e du même compte le même jour (1 salon créé par jour en gratuit,
+	// D42-109) : 429 salon_jour.
 	in := e.inscrire(t, remoteA, "lea")
 	in2 := e.inscrire(t, remoteB, "zoe")
 	e.clk.Add(8 * 24 * time.Hour)
@@ -150,40 +152,54 @@ func TestCreationSansSessionRefusee(t *testing.T) {
 			t.Fatalf("création %d : %d %s", i, code, body)
 		}
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 409 || body != `{"error":"palier","salons":1,"places":20,"heures":24}` {
-		t.Fatal("2e salon ouvert du compte :", code, body)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); !salonJour(e, code, body) {
+		t.Fatal("2e salon du jour du compte :", code, body)
 	}
 }
 
-// D42-87 : plus de limite de nouveaux salons par jour et par compte (D42-78 retirée). Un compte
-// gratuit a 1 salon ouvert à la fois et 20 places (D42-102 ; 4 avant) ; un salon fermé, il en crée
-// un autre le jour même. Plus de limite anti-robots par connexion et par jour non plus (5 par
-// jour retirée le 7 décembre, décision du propriétaire) : 6 salons de suite depuis la même
-// connexion.
+// salonJour : refus des salons créés du jour (D42-109) : 429 salon_jour, délai jusqu'à minuit
+// à Paris (en-tête et corps).
+func salonJour(e envSalonCompte, code int, body string) bool {
+	return code == 429 && body == fmt.Sprintf(`{"error":"salon_jour","retry_after_s":%d}`, e.jusquAMinuit())
+}
+
+// D42-109 (8 décembre ; reprend D42-78) : 1 salon créé par jour de Paris pour un compte gratuit,
+// 20 places (D42-102) ; un salon détruit le jour même reste compté ; le lendemain, un autre, même
+// si le premier vit encore (plus de limite de salons ouverts à la fois, D42-87 retirée). Aucune
+// limite par connexion (7 décembre) : un autre compte derrière la même connexion crée le sien.
 func TestSalonGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(8 * 24 * time.Hour)
 	s := e.reconnecter(t, in)
-	const palier = `{"error":"palier","salons":1,"places":20,"heures":24}`
 	// D42-102 : 20 places en gratuit, le plafond technique : 21 est refusé comme requête invalide.
 	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 21); code != 400 {
 		t.Fatal("21 places :", code, body)
 	}
-	for i := range 6 {
-		k := newKeys()
-		if code, body := e.creerAvec(t, k, s, remoteA, 4); code != 201 {
-			t.Fatal("salon", i+1, code, body)
-		}
-		if code, body := e.creerAvec(t, newKeys(), s, remoteB, 4); code != 409 || body != palier {
-			t.Fatal("2e ouvert :", i+1, code, body)
-		}
-		if err := e.m.Detruire(k.gestion, nil); err != nil {
-			t.Fatal(err)
-		}
+	k := newKeys()
+	if code, body := e.creerAvec(t, k, s, remoteA, 4); code != 201 {
+		t.Fatal("1er salon :", code, body)
 	}
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); code != 201 {
-		t.Fatal("7e création de la connexion :", code, body)
+	if code, body := e.creerAvec(t, newKeys(), s, remoteB, 4); !salonJour(e, code, body) {
+		t.Fatal("2e salon du jour :", code, body)
+	}
+	if err := e.m.Detruire(k.gestion, nil); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 4); !salonJour(e, code, body) {
+		t.Fatal("après destruction, même jour :", code, body)
+	}
+	in2 := e.inscrire(t, remoteA, "zoe")
+	if code, body := e.creerAvec(t, newKeys(), in2.session, remoteA, 4); code != 201 {
+		t.Fatal("autre compte, même connexion :", code, body)
+	}
+	e.clk.Add(time.Duration(e.jusquAMinuit()+60) * time.Second)
+	s = e.reconnecter(t, in)
+	for i, k := range []keys{newKeys(), newKeys()} {
+		code, body := e.creerAvec(t, k, s, remoteA, 4)
+		if i == 0 && code != 201 || i == 1 && !salonJour(e, code, body) {
+			t.Fatal("lendemain :", i, code, body)
+		}
 	}
 }
 
@@ -208,11 +224,11 @@ func TestCreationSansComptesInchangee(t *testing.T) {
 }
 
 // Gratuit : 20 places au plus (D42-102 ; 4 avant), le plafond technique (21 : requête invalide,
-// 400), un salon vivant ; refus 409 avec les limites.
+// 400) ; plus de limite de salons ouverts à la fois (D42-109) : le lendemain, un 2e salon alors
+// que le 1er vit encore.
 func TestPalierGratuitHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
-	const palier = `{"error":"palier","salons":1,"places":20,"heures":24}`
 	if code, body := e.creerAvec(t, newKeys(), in.session, remoteA, 21); code != 400 {
 		t.Fatal("21 places :", code, body)
 	}
@@ -220,10 +236,10 @@ func TestPalierGratuitHTTP(t *testing.T) {
 	if code, body := e.creerPour(t, k, in.session, remoteA, 20, 24); code != 201 {
 		t.Fatal("20 places :", code, body)
 	}
-	// 2e salon le lendemain, le 1er encore vivant : 1 ouvert à la fois.
+	// 2e salon le lendemain, le 1er encore vivant : accepté (D42-109).
 	e.clk.Add(time.Duration(e.jusquAMinuit()+60) * time.Second)
 	s := e.reconnecter(t, in)
-	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 2); code != 409 || body != palier {
+	if code, body := e.creerAvec(t, newKeys(), s, remoteA, 2); code != 201 {
 		t.Fatal("2e salon :", code, body)
 	}
 	var col []byte
@@ -232,7 +248,7 @@ func TestPalierGratuitHTTP(t *testing.T) {
 		t.Fatal("colonne compte :", col, err)
 	}
 	et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}))
-	if et["salons_actifs"] != 1.0 || et["salons_jour"] != nil {
+	if et["salons_actifs"] != 2.0 || et["salons_jour"] != nil {
 		t.Fatal(et)
 	}
 	// Réglages (sans session, lus par la ligne du salon) : 21 places refusées (requête invalide),
@@ -241,8 +257,8 @@ func TestPalierGratuitHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/rooms/settings", hdr: manage(k), body: []byte(`{"max_members":12}`)}), 200, "")
 }
 
-// Compte de plus de 7 jours : mêmes limites gratuites (1 salon ouvert, 20 places ; D42-87, plus
-// de paliers « neuf » et « confirmé » depuis D42-94).
+// Compte de plus de 7 jours : mêmes limites gratuites (1 salon créé par jour, D42-109 ; 20 places ;
+// plus de paliers « neuf » et « confirmé » depuis D42-94).
 func TestPalierAncienHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")

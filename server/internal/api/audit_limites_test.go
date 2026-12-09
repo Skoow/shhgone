@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -226,15 +227,21 @@ func TestAuditSalonOffreForgee(t *testing.T) {
 		t.Fatal("gratuit, 1er salon :", code, body)
 	}
 	for _, h := range forges {
-		if code, body := creer(newKeys(), 4, h, nil); code != 409 || body != gratuit {
-			t.Fatal("2e salon ouvert avec un en-tête forgé :", h, code, body)
+		if code, body := creer(newKeys(), 4, h, nil); code != 429 || !strings.HasPrefix(body, `{"error":"salon_jour",`) {
+			t.Fatal("2e salon du jour avec un en-tête forgé :", h, code, body)
 		}
 	}
-	// ROBUSTESSE-3 (6 décembre) : palier atteint dit avant la preuve anti-robot (aucune preuve
-	// jointe : 409 palier, pas 400).
+	// ROBUSTESSE-3 (6 décembre) : limite atteinte dite avant la preuve anti-robot (aucune preuve
+	// jointe : 409 palier pour la durée, 429 salon_jour pour le 2e salon du jour, pas 400).
 	h := newKeys().createHdr()
 	h["X-Shh-Session"] = in2.session
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remoteB, body: mustJSON(newKeys().salonBody(4, "", ""))})
+	if w.Code != 429 || !strings.HasPrefix(w.Body.String(), `{"error":"salon_jour",`) {
+		t.Fatal("limite du jour avant l'anti-robot :", w.Code, w.Body.String())
+	}
+	b := newKeys().salonBody(4, "", "")
+	b["ttl_hours"] = 72
+	w = e.do(req{method: "POST", path: "/api/rooms", hdr: h, remote: remoteB, body: mustJSON(b)})
 	if w.Code != 409 || w.Body.String() != gratuit {
 		t.Fatal("palier avant l'anti-robot :", w.Code, w.Body.String())
 	}

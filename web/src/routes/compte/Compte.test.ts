@@ -240,13 +240,14 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
   const cadrans = () => [...document.querySelectorAll("[data-capacites] [data-cadran]")].map((e) => e.getAttribute("data-cadran"));
   const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
 
-  it("Gratuit : deux cadrans (Go du jour, D42-104, salons ouverts) qui montrent ce qui RESTE ; pastilles ; comparatif replié ; jamais d'octets bruts", async () => {
+  it("Gratuit : un cadran (Go du jour, D42-104 ; plus de salons ouverts, D42-109) qui montre ce qui RESTE ; pastilles ; jamais d'octets bruts", async () => {
     await monter(Compte);
     await attendre();
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
-    expect(cadrans()).toEqual(["partages", "salons"]);
-    // Plus de pastille des ouvertures, identiques pour toutes les offres (5 décembre, Capacites.svelte).
-    expect(pastilles()).toEqual(["taille", "duree", "places", "appels"]);
+    expect(cadrans()).toEqual(["partages"]);
+    // Plus de pastille des ouvertures, identiques pour toutes les offres (5 décembre, Capacites.svelte) ;
+    // salons créés par jour (D42-109).
+    expect(pastilles()).toEqual(["taille", "duree", "salons", "places", "appels"]);
     // Go du jour (D42-104) : 3 Go restants sur 4 ; meter nommé, valeur = reste.
     expect(centre("partages")).toBe("3");
     expect(det("partages")[0]).toBe("1 Go utilisés sur 4 Go");
@@ -258,10 +259,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(m.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toMatch(/^Go du jour : encore 3 Go sur 4 Go\. De nouveau à /u);
     expect(document.getElementById(m.getAttribute("aria-labelledby")!)!.textContent).toBe("Go du jour");
     expect(cadran("partages")!.getAttribute("data-niveau")).toBe("normal");
-    // Salons : 1 ouvert sur 1 → reste 0, épuisé.
-    expect(centre("salons")).toBe("0");
-    expect(det("salons")).toEqual(["1 ouvert sur 1"]);
-    expect(cadran("salons")!.getAttribute("data-niveau")).toBe("epuise");
+    expect(val("salons")).toBe("1 salon créé par jour");
     expect(val("taille")).toBe("2 Go");
     expect(val("duree")).toMatch(/^24\sh$/u);
     expect(cap("ouvertures")).toBeNull(); // D42-90 : 10 pour tous, dit ailleurs
@@ -279,23 +277,21 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(J.freeDayToday).toHaveBeenCalledTimes(1);
   });
 
-  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête) et salons ouverts lus au serveur ; pas de partages du jour", async () => {
+  it("Pro : cadran des Go (estimés sur l'appareil, aucune requête) ; salons sans limite ; pas de partages du jour", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
     // Jetons de 10 Mio depuis D42-97 (décompte à 10 Mo près) : 21 699 jetons = 211,9 Go.
     C.goDuCompte.mockResolvedValue({ reste: 21699, recharge: "2027-01-03", prochaine: "2027-01-03" });
     C.etatCompte.mockResolvedValue({ ...ETAT, limites: { salons: 10, places: 10, heures: 24 }, offre: 2 });
     await monter(Compte);
     await attendre();
-    expect(cadrans()).toEqual(["go", "salons"]);
+    expect(cadrans()).toEqual(["go"]);
     // OFFRES-8 (campagne d'essais du 6 décembre) : entier inférieur dans le cadran à partir de 10 Go ;
     // n° 3 : limite du jour annoncée.
     expect(centre("go")).toBe("211");
     expect(det("go")).toEqual(["88,1 Go utilisés sur 300 Go", "Rechargé le 3 janv.", "Au plus 30 Go par jour (de nouveau à minuit, heure de Paris)"]);
     expect(meter("go")!.getAttribute("aria-valuetext")!.replace(/\s+/g, " ")).toBe("Go ce mois-ci : encore 211,9 Go sur 300 Go. Rechargé le 3 janv.");
     expect(C.goDuCompte).toHaveBeenCalledWith("pro");
-    expect(centre("salons")).toBe("9");
-    expect(det("salons")).toEqual(["1 ouvert sur 10"]);
-    expect(cadran("salons")!.getAttribute("data-niveau")).toBe("normal");
+    expect(val("salons")).toBe("Illimité");
     expect(val("taille")).toBe("20 Go");
     expect(cap("ouvertures")).toBeNull();
     expect(val("duree")).toMatch(/^7\sjours$/u);

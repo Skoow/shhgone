@@ -61,7 +61,12 @@ func failSalon(w http.ResponseWriter, err error) {
 	var at *salon.Attente
 	var pd *salon.PalierDepasse
 	var ps *salon.PlaceSalon
+	var ja *salon.JourAtteint
 	switch {
+	case errors.As(err, &ja) && ja != nil:
+		// Salons créés du jour d'un compte gratuit (D42-109) : code propre, pour que le site
+		// propose les offres payantes, avec le délai jusqu'à minuit à Paris.
+		writeRetry(w, http.StatusTooManyRequests, "salon_jour", ja.Retry)
 	case errors.As(err, &pd) && pd != nil:
 		writeJSON(w, http.StatusConflict, struct {
 			Error  string `json:"error"`
@@ -200,12 +205,12 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 		failSalon(w, err)
 		return
 	}
-	// Quota (D42-87, D42-101) : la seule limite d'offre est le nombre de salons ouverts à la fois
-	// (palier du compte, vérifié par le gestionnaire : 409 palier) ; plus de salons créés par jour
-	// (D42-100 abandonnée le 5 décembre), ni par compte ni par connexion (limite anti-abus de 5
-	// et 15 par jour retirée le 7 décembre, décision du propriétaire). Restent, pour toute
-	// création : la preuve anti-robot (ALTCHA, plus haut), les salons vivants par bloc
-	// (VivantsParBloc, sans compte) et SHH_SALONS_MAX (gestionnaire).
+	// Quota (D42-109, 8 décembre) : la seule limite d'offre est 1 salon créé par jour de Paris
+	// pour un compte gratuit (gestionnaire : 429 salon_jour) ; Plus et Pro sans limite d'offre ;
+	// plus de limite de salons ouverts à la fois (D42-87 retirée) ; aucune limite par connexion
+	// (retirée le 7 décembre, D42-106). Restent, pour toute création : la preuve anti-robot
+	// (ALTCHA, plus haut), les salons vivants par bloc (VivantsParBloc ; part équitable de
+	// SHH_SALONS_MAX pour Plus et Pro) et SHH_SALONS_MAX (gestionnaire).
 	left, err := a.m.Creer(req)
 	if err != nil {
 		if errors.Is(err, salon.ErrConflict) {

@@ -13,8 +13,6 @@
   import { formatDuration } from "../../i18n/format";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte, type EtatServeur } from "../../account/session.svelte";
-  import Cadran from "../../ui/Cadran.svelte";
-  import { cadranSalons } from "../../ui/capacites";
   import { creer, type ErreurCreation } from "../../salon/salon.svelte";
   import { creationRefusee, texteBandeau } from "../../maintenance/etat.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
@@ -43,15 +41,12 @@
   let maxHeures = $state(24);
   // Nombre de places dit à l'écran seulement une fois lu dans le palier du compte (jamais deviné).
   let placesConnues = $state(false);
-  // Salons ouverts (cadran) : montré ici, au moment de créer, et plus sur la liste des salons
-  // (affichage uniforme, validé par le propriétaire le 5 décembre).
-  let etat = $state.raw<EtatServeur | null>(null);
-  const cadranS = $derived(etat ? cadranSalons(etat) : null);
+  // Plus de cadran des salons ouverts (D42-109, 8 décembre) : la seule limite (1 salon créé par
+  // jour en gratuit) n'est dite qu'au refus, avec les offres payantes.
   $effect(() => {
     if (!connecte) return;
     void etatCompte()
-      .then((e) => {
-        etat = e;
+      .then((e: EtatServeur) => {
         maxPlaces = Math.max(PLACES_MIN, Math.min(PLACES_MAX, e.limites.places));
         placesConnues = true;
         maxHeures = e.limites.heures;
@@ -60,10 +55,7 @@
   });
   let etape = $state<"cles" | "robot" | "envoi" | null>(null);
   let erreur = $state<ErreurCreation | null>(null);
-  // Limite de l'offre déjà atteinte (cadran à 0) : bouton inactif, rien n'est calculé pour rien
-  // (SALON-ACCES-7, ROBUSTESSE-3) ; ouverts = limite : on le dit, avec « Salons » et les offres.
-  const limiteAtteinte = $derived(cadranS !== null && cadranS.reste === 0);
-  // Limite de la connexion (429) : bouton inactif jusqu'à l'heure dite (ROBUSTESSE-15).
+  // Limite du jour ou de la connexion (429) : bouton inactif jusqu'à l'heure dite (ROBUSTESSE-15).
   let attendreJusqua = $state(0);
   let maintenant = $state(Date.now());
   $effect(() => {
@@ -97,7 +89,7 @@
   const preparation = $derived(confirmationEnPreparation());
 
   async function lancer(): Promise<void> {
-    if (limiteAtteinte || enAttente || etape !== null) return;
+    if (enAttente || etape !== null) return;
     // Nom trop long : dit sous le champ, sans demander la passkey pour rien.
     if (longueurNom > 40) {
       erreur = { code: "nom" };
@@ -116,7 +108,7 @@
     etape = null;
     if (e) {
       erreur = e;
-      if ((e.code === "limite" || e.code === "debit") && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
+      if ((e.code === "limite" || e.code === "jour" || e.code === "debit") && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
       return;
     }
     navigate("/room");
@@ -125,7 +117,9 @@
   function texteErreur(e: ErreurCreation): string {
     switch (e.code) {
       case "palier":
-        return t("salon.new.err.palier", { n: e.salons, places: e.places });
+        return t("salon.new.err.palier");
+      case "jour":
+        return t("salon.new.err.jour", { duree: formatDuration(e.retryS ?? 0, getLang(), { coarse: true }) });
       case "compte_requis":
         return t("salon.new.err.compte");
       case "maintenance":
@@ -182,18 +176,15 @@
 {:else}
   <Cadre titre={t("salon.new.title")} sous={t("salon.new.sub")}>
     <div class="form">
-      {#if cadranS}<div class="cadran" data-salons-cadran><Cadran petit id={cadranS.id} lib={cadranS.lib} reste={cadranS.reste} max={cadranS.max} texteReste={cadranS.texteReste} details={cadranS.details} texte={cadranS.texte} /></div>{/if}
       <TextField label={t("salon.new.nom")} hint={`${t("salon.new.nom.hint")} ${t("salon.nom.compteur", { n: longueurNom })}`} bind:value={nom} maxlength={80} autocomplete="off" spellcheck={false} error={erreur?.code === "nom" ? t("salon.nom.invalide") : erreur?.code === "nom_vide" ? t("salon.new.err.nom.vide") : longueurNom > 40 ? t("salon.nom.invalide") : undefined} data-salon-nom-creation />
       <Segmented label={t("salon.new.duration")} options={durees} bind:value={duree} columns={3} />
       {#if placesConnues}<p class="note" data-places>{t("salon.places.max", { n: maxPlaces })}</p>{/if}
       <p class="note">{t("salon.new.password")}</p>
-      {#if limiteAtteinte && cadranS}
+      {#if erreur?.code === "jour"}
+        <!-- 2e salon du jour en gratuit (D42-109) : le message propose les offres payantes. -->
         <div class="limite" data-salons-limite>
-          <Banner kind="warn">{t("salon.new.limite.atteinte", { n: cadranS.max })}</Banner>
-          <p class="liens">
-            <a href={href("/rooms")} onclick={(e) => followLink(e, "/rooms")}>{t("salon.new.voir.salons")}</a>
-            <a href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>{t("salon.new.voir.offres")}</a>
-          </p>
+          <Banner kind="warn">{texteErreur(erreur)}</Banner>
+          <p class="liens"><a href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>{t("salon.new.voir.offres")}</a></p>
         </div>
       {:else if erreur && erreur.code !== "nom" && erreur.code !== "nom_vide"}
         <Banner kind="danger">{texteErreur(erreur)}</Banner>
@@ -202,7 +193,7 @@
         <p class="note" id="salon-ferme" data-maintenance>{creationRefusee("salons")}</p>
       {/if}
       <div class="actions">
-        <Button onpress={lancer} busy={etape !== null || confirmation.enCours} disabled={creationRefusee("salons") !== "" || limiteAtteinte || enAttente || preparation} aria-describedby={creationRefusee("salons") ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
+        <Button onpress={lancer} busy={etape !== null || confirmation.enCours} disabled={creationRefusee("salons") !== "" || enAttente || preparation} aria-describedby={creationRefusee("salons") ? "salon-ferme" : undefined}>{etape ? t(`salon.new.step.${etape}`) : t("salon.new.create")}</Button>
       </div>
       <AvantSalon sorte="creer" {refus} oncontinuer={() => void creerMaintenant()} />
     </div>
@@ -219,9 +210,6 @@
     flex-wrap: wrap;
     gap: var(--sp-4);
     margin: 0;
-  }
-  .cadran {
-    justify-self: start;
   }
   /* ---------- Sans session : bloc d'action et vitrine ---------- */
   /* Comme les pages du compte (Cadre.svelte, « panneaux ») : d'un bord à l'autre de la fenêtre
