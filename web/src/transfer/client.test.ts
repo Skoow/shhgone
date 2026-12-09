@@ -337,24 +337,27 @@ describe("openShare : correspondance des erreurs", () => {
 describe("A10 : meta lu à l'arrivée réutilisé à l'ouverture", () => {
   it("moins de 30 s : un seul GET meta ; plus de 30 s, ou autre octroi : relu ; une seule réutilisation", async () => {
     const s = server(() => undefined);
+    // Horloge figée : la dérivation du mot de passe peut dépasser 30 s sur une machine chargée.
+    const now = vi.spyOn(performance, "now");
+    const t = performance.now();
+    now.mockReturnValue(t);
     await fetchMeta(LINK, ORIGIN, s.net);
     await reject(openShare(LINK, PW, ORIGIN, undefined, s.net)); // paquet invalide : peu importe ici
     expect(s.calls.filter((c) => c.endsWith("/meta"))).toHaveLength(1);
     await reject(openShare(LINK, PW, ORIGIN, undefined, s.net)); // déjà réutilisé : relu
     expect(s.calls.filter((c) => c.endsWith("/meta"))).toHaveLength(2);
 
-    const now = vi.spyOn(performance, "now");
-    const t = performance.now();
-    now.mockReturnValue(t);
+
     await fetchMeta(LINK, ORIGIN, s.net);
     now.mockReturnValue(t + 31_000);
     await reject(openShare(LINK, PW, ORIGIN, undefined, s.net));
     expect(s.calls.filter((c) => c.endsWith("/meta"))).toHaveLength(4);
-    now.mockRestore();
+    now.mockReturnValue(t);
 
     await fetchMeta(LINK, ORIGIN, s.net); // sans octroi
     await reject(openShare(LINK, PW, ORIGIN, { grant: GRANT0 }, s.net)); // avec : relu
     expect(s.calls.filter((c) => c.endsWith("/meta"))).toHaveLength(6);
+    now.mockRestore();
   });
 
   it("autre lien : jamais le meta d'un autre partage", async () => {

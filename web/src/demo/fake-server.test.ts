@@ -154,7 +154,7 @@ describe.concurrent("faux serveur de démo contre le vrai client", { timeout: 60
     // Échéance du lien (1 h arrondie au quart d'heure, lue par meta) : effacé.
     offset += ((await fetchMeta(r.link, ORIGIN, net, g)).expiresInS + 1) * 1000;
     expect(fake.shares()).toBe(0);
-  });
+  }, 240_000); // 22 dérivations Argon2id : bien plus de 60 s sur une machine chargée
 
   it("spec §41.4 : partage prêt, octroi falsifié → GrantInvalidError sans essai ; done → l'octroi ne rouvre plus", async ({ expect }) => {
     const { net } = setup();

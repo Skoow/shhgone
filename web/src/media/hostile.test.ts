@@ -66,13 +66,22 @@ function heif(nExif: number, nOther: number, len = 1, sameAt = false): Blob {
   return new Blob([ftyp, box("meta", [0, 0, 0, 0], hdlr, iinf, iloc), box("mdat", new Uint8Array(sameAt ? len : n))]);
 }
 
+/**
+ * Temps de calcul de ce processus (ms), pas l'heure murale : une machine chargée par d'autres
+ * travaux allonge l'attente, pas le calcul ; une recherche quadratique, elle, se voit toujours.
+ */
+const cpu = () => {
+  const u = process.cpuUsage();
+  return (u.user + u.system) / 1000;
+};
+
 describe("HEIF piégé", () => {
   it("1 000 éléments Exif et 150 000 autres : sans recherche quadratique (< 500 ms)", async () => {
     const file = heif(1000, 150_000);
-    const t = performance.now();
+    const t = cpu();
     expect(await cleanHeif(file)).toEqual([]);
-    const ms = performance.now() - t;
-    expect(ms, `${ms} ms`).toBeLessThan(500);
+    const ms = cpu() - t;
+    expect(ms, `${ms} ms de calcul`).toBeLessThan(500);
   });
   it("20 000 extents EXIF/XMP : Malformed avant de les lire un par un", async () => {
     const { blob, reads } = spied(heif(20_000, 0));
@@ -91,9 +100,9 @@ describe("FLAC et WAV piégés", () => {
     const blocks: number[][] = [[0, 0, 0, 34, ...new Array(34).fill(0)]];
     for (let k = 0; k < BLOCKS; k++) blocks.push([k === BLOCKS - 1 ? 0x81 : 1, 0, 0, 0]);
     const file = new Blob([enc.encode("fLaC"), cat(blocks), new Uint8Array([0xff, 0xf8])]);
-    const t = performance.now();
+    const t = cpu();
     await expect(cleanFlac(file)).rejects.toThrow(/trop_de_blocs/);
-    expect(performance.now() - t).toBeLessThan(500);
+    expect(cpu() - t).toBeLessThan(500);
   });
   it("WAV : 150 000 blocs vides → Malformed, vite", async () => {
     const chunks: number[][] = [[...enc.encode("fmt "), ...le32(16), ...new Array(16).fill(0)]];
@@ -101,9 +110,9 @@ describe("FLAC et WAV piégés", () => {
     chunks.push([...enc.encode("data"), ...le32(2), 0, 0]);
     const body = cat(chunks);
     const file = new Blob([enc.encode("RIFF"), new Uint8Array(le32(4 + body.length)), enc.encode("WAVE"), body]);
-    const t = performance.now();
+    const t = cpu();
     await expect(cleanWav(file)).rejects.toThrow(/trop_de_blocs/);
-    expect(performance.now() - t).toBeLessThan(500);
+    expect(cpu() - t).toBeLessThan(500);
   });
 });
 
