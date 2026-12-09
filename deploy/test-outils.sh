@@ -693,6 +693,29 @@ EOF
 	[ "$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')" = "$etc_avant" ] || ko "vrai /etc/shhdrop touché"
 fi
 
+# adresse_relais (commun.sh, 8 décembre) : jamais 127.0.0.1 (le pare-feu du relais y jette la
+# réponse) ; SHH_TURN_IP si elle est sur la machine, sinon la source de la route par défaut.
+ar=$(sed -n '/^adresse_relais() {/,/^}/p' "$here/commun.sh")
+if [ -z "$ar" ]; then ko "commun.sh : adresse_relais absente"; else
+	(
+		eval "$ar"
+		# shellcheck disable=SC2329 # appelée par adresse_relais (eval)
+		ip() {
+			case "$*" in
+			"-4 -o addr show") printf '1: lo    inet 127.0.0.1/8 scope host lo\n2: eth0    inet 203.0.113.7/24 brd 203.0.113.255 scope global eth0\n' ;;
+			"-4 route get 1.1.1.1") printf '1.1.1.1 via 203.0.113.1 dev eth0 src %s uid 0\n    cache\n' "${SOURCE_ROUTE:-203.0.113.7}" ;;
+			esac
+		}
+		[ "$(SHH_TURN_IP='' adresse_relais)" = 203.0.113.7 ] || echo "sans SHH_TURN_IP : pas la route par défaut"
+		[ "$(SHH_TURN_IP=203.0.113.7 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP de la machine : ignorée"
+		[ "$(SHH_TURN_IP=198.51.100.9 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP hors machine (routeur) : prise telle quelle"
+		[ "$(SHH_TURN_IP=203.0.113.70 SOURCE_ROUTE=203.0.113.7 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP préfixe d'une adresse de la machine : prise"
+		[ -z "$(SHH_TURN_IP='' SOURCE_ROUTE=127.0.0.1 adresse_relais)" ] || echo "127.0.0.1 rendue"
+	) >"$work/adresse-relais.txt" 2>&1
+	[ ! -s "$work/adresse-relais.txt" ] || ko "adresse_relais : $(cat "$work/adresse-relais.txt")"
+fi
+grep -c 'stun 127\.0\.0\.1' "$here/commun.sh" "$here/etat.sh" | grep -v ':0$' && ko "relais encore interrogé sur 127.0.0.1"
+
 if [ "$echec" = 0 ]; then
 	echo "test-outils : tous les essais passent"
 else

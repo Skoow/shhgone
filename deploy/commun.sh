@@ -268,6 +268,25 @@ commande_reinstallation() {
 	esac
 }
 
+# adresse_relais : adresse IPv4 de la machine où interroger le relais des appels (requête STUN) :
+# SHH_TURN_IP si elle est posée sur la machine, sinon l'adresse source de la route par défaut
+# (celle que le relais annonce, deploy/shhcheck/turn.go). Jamais 127.0.0.1 : le pare-feu du
+# relais (relais-pare-feu.nft) interdit au compte 65533 tout envoi vers la boucle locale, sa
+# réponse y serait jetée et le contrôle échouerait toujours (8 décembre). Rien trouvé : vide.
+adresse_relais() {
+	local a=${SHH_TURN_IP:-} l
+	if [[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+		l=$(ip -4 -o addr show 2>/dev/null || true)
+		if [[ $'\n'$l =~ [[:space:]]inet[[:space:]]${a//./\\.}/ ]]; then
+			printf '%s\n' "$a"
+			return 0
+		fi
+	fi
+	a=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | sed -n 1p) || a=
+	[[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && [[ $a != 127.* ]] || return 0
+	printf '%s\n' "$a"
+}
+
 # ports_turn : ports du relais ouverts dans le pare-feu de la machine. ufw actif : les règles
 # manquantes sont ajoutées (et dites) ; autre pare-feu : un avertissement avec les ports.
 ports_turn() {
@@ -597,12 +616,18 @@ check() {
 		refus_controle "pas d'échange de clés X25519MLKEM768 en TLS 1.3"
 		return 1
 	}
-	# 5. Appels : le relais TURN répond sur la machine (requête STUN « Binding » en UDP, sans
-	#    identifiants). Simple avertissement : sans lui, les appels échouent, le reste marche.
+	# 5. Appels : le relais TURN répond sur l'adresse de la machine (requête STUN « Binding » en
+	#    UDP, sans identifiants ; adresse_relais). Simple avertissement : sans lui, les appels
+	#    échouent, le reste marche.
 	if [ "$appels" = 1 ]; then
-		docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-			--log-driver none --entrypoint /shhcheck "$image" stun 127.0.0.1:3478 ||
-			echo "AVERTISSEMENT : le relais des appels ne répond pas sur 127.0.0.1:3478 (README §14) : les appels ne marcheront pas." >&2
+		local ip_relais
+		ip_relais=$(adresse_relais)
+		if [ -z "$ip_relais" ]; then
+			echo "AVERTISSEMENT : adresse de la machine introuvable, relais des appels non vérifié (README §14 : SHH_TURN_IP)." >&2
+		elif ! docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
+			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
+		fi
 	fi
 	# 6. Le site servi à travers Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses
 	#    variantes compressées et le repli monopage (web/scripts/verify-site.mjs de la copie du

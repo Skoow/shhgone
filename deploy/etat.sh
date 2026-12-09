@@ -129,14 +129,19 @@ else
 fi
 if [ "$appels" = 1 ]; then
 	if [ "$paiement" = 1 ]; then echo "  appels : activés (gratuits 2 min, sans limite avec Plus ou Pro)"; else echo "  appels : activés (gratuits 2 min seulement, paiement fermé)"; fi
-	# Relais vérifié en direct (5 décembre) : requête STUN sur la machine, comme deploy.sh. Les
-	# ports vus d'Internet (3478 UDP et TCP, 49160 à 49999 UDP) ne se vérifient que de l'extérieur.
+	# Relais vérifié en direct (5 décembre) : requête STUN sur l'adresse de la machine, comme
+	# deploy.sh (adresse_relais, commun.sh : jamais 127.0.0.1, que le pare-feu du relais lui
+	# interdit). Les ports vus d'Internet (3478 UDP et TCP, 49160 à 49999 UDP) ne se vérifient que
+	# de l'extérieur.
 	if command -v docker >/dev/null 2>&1 && etat_valide "$cur" && img=$(ref_image "$cur"); then
-		if docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-			--log-driver none --entrypoint /shhcheck "$img" stun 127.0.0.1:3478 >/dev/null 2>&1; then
-			echo "  relais des appels : répond sur 127.0.0.1:3478"
+		ip_relais=$(adresse_relais)
+		if [ -z "$ip_relais" ]; then
+			echo "  relais des appels : non vérifié, adresse de la machine introuvable (README §14 : SHH_TURN_IP)"
+		elif docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+			--log-driver none --entrypoint /shhcheck "$img" stun "$ip_relais:3478" >/dev/null 2>&1; then
+			echo "  relais des appels : répond sur $ip_relais:3478 (adresse de la machine)"
 		else
-			echo "  relais des appels : NE RÉPOND PAS sur 127.0.0.1:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
+			echo "  relais des appels : NE RÉPOND PAS sur $ip_relais:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
 		fi
 	fi
 else
