@@ -18,6 +18,7 @@ import type { BrowserContext, CDPSession, Page, Request } from "@playwright/test
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { capture, expect, test as base } from "./fixtures";
+import { ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
 
 const test = base.extend<{ requetes: { url: string; body: string }[] }, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -131,12 +132,11 @@ async function parametres(page: Page, origin: string): Promise<void> {
 
 async function deconnecter(page: Page, origin: string): Promise<void> {
   await parametres(page, origin);
-  await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // aussi dans l'en-tête depuis le 26 novembre (D42-30)
+  await ouvrirDeconnexion(page); // barre du bas ou menu du pseudo (point D du 9 décembre : plus sur la page)
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
-  await expect(titre(page, "Se connecter")).toBeVisible();
-  // La page ne passe à « /account/sign-in » qu'après la révocation : naviguer avant, c'était être
-  // ramené sur la connexion (instable sous charge, comme compte.demo.spec.ts).
-  await expect(page).toHaveURL(/\/account\/sign-in$/);
+  // Depuis la barre ou le menu (point D du 9 décembre), l'adresse reste « /account », qui montre
+  // alors la connexion.
+  await expect(titre(page, "Se connecter")).toBeVisible({ timeout: 30_000 });
 }
 
 /** Toutes les formes de la clé de récupération (affichée, collée, minuscules). */
@@ -365,8 +365,8 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (l'accueil, rien avant).
   await expect(page).toHaveURL(shh.origin + "/", { timeout: 30_000 });
   await parametres(page, shh.origin);
-  await expect(page.locator("[data-deconnexion-cle]")).toBeVisible();
-  await page.locator("main").getByRole("button", { name: "Se déconnecter", exact: true }).click();
+  await ouvrirDeconnexion(page);
+  await expect(page.getByRole("dialog")).toContainText("ou votre clé de récupération si la passkey n'y ouvre pas vos données");
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
   expect(await connecter(page, shh.origin)).toBe("cle");
   await champ(page, "Clé de récupération").fill(cle);
@@ -385,7 +385,7 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   expect(reperes.length).toBeGreaterThan(5);
   const dir = shh.server.dataDir;
   expect(scanDir(dir, reperes)).toEqual([]);
-  await bouton(page, "Supprimer le compte").click();
+  await versSuppression(page);
   await expect(page.getByText("Une confirmation par passkey vous sera demandée.")).toBeVisible();
   await bouton(page, "Confirmer la suppression de mon compte").click(); // deux étapes (D42-65)
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });

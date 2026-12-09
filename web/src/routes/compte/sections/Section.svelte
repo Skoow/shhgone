@@ -22,9 +22,10 @@
     border-top: 1px solid var(--hair);
   }
   h2 {
-    margin: 0;
+    margin: 0 0 var(--sp-1);
     scroll-margin-top: calc(64px + var(--sp-5));
     font-size: var(--fs-h3);
+    font-weight: 700;
     line-height: 1.25;
   }
   h2:focus {
@@ -37,6 +38,36 @@
     flex-wrap: wrap;
     gap: var(--sp-2) var(--sp-3);
     min-height: 56px;
+  }
+  /* Groupe de réglages (point D du 9 décembre) : une carte, une ligne par réglage, séparées par
+     un filet ; libellé à gauche, valeur ou action à droite. */
+  .sec :global(.groupe) {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: var(--r-lg);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .sec :global(.groupe > *) {
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .sec :global(.groupe > * + *) {
+    border-top: 1px solid var(--hair);
+  }
+  /* Explication repliée (point D) : une ligne discrète, le texte s'ouvre au toucher. */
+  .sec :global(details.plus > summary) {
+    width: fit-content;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    cursor: pointer;
+  }
+  .sec :global(details.plus > p) {
+    margin: 0;
   }
   .sec :global(.ligne > .lib) {
     display: grid;

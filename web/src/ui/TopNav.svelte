@@ -13,7 +13,7 @@
   // Téléphone (< 768 px) : rien de tout ça, la barre d'onglets du bas tient la navigation.
   import { flushSync, type Component } from "svelte";
   import { chrome, goToSend, type AddGesture } from "../app/chrome.svelte";
-  import { avecSuite, currentPath, followLink, href, router } from "../app/router.svelte";
+  import { avecSuite, currentPath, followLink, href, navigate, router } from "../app/router.svelte";
   // Page Offres : « Se connecter » y ramène (« ?next=pricing », campagne d'essais du 6 décembre, COMPTE-21).
   const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
   import { formatBytes } from "../i18n/format";
@@ -33,6 +33,9 @@
   async function deconnecter() {
     await accountFlag.logout?.();
     announce(t("account.logout.done"));
+    // Depuis la page Compte (seul « Se déconnecter » depuis le 9 décembre, point D) : la page de
+    // connexion, comme le bouton de la page le faisait.
+    if (router.current.name === "compte") navigate("/account/sign-in");
   }
 
   type MenuId = "share" | "security" | "account";

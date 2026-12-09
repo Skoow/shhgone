@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test as base } from "./fixtures";
 import { siteComptes } from "./comptes-site";
-import { allerSansRecharger, inscrireVite } from "./inscription-helpers";
+import { allerSansRecharger, inscrireVite, ouvrirDeconnexion } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -37,7 +37,7 @@ for (const [nom, largeur, hauteur, attendu] of [
     hauts.salon = await haut(page, ".carte-message");
     await inscrireVite(page, shh.origin, false);
     await allerSansRecharger(page, "/account");
-    await page.getByRole("button", { name: "Se déconnecter" }).last().click();
+    await ouvrirDeconnexion(page);
     hauts.fenetre = await haut(page, "dialog[open]");
     for (const [k, v] of Object.entries(hauts)) expect(Math.abs(v - attendu), `${k} : ${v}`).toBeLessThanOrEqual(2);
   });

@@ -3,9 +3,9 @@
   // page (25 novembre ; « /account/profile » y mène, app/router.svelte.ts). Monté seulement avec
   // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
   // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'offre),
-  // Appareils et passkeys, Clé de récupération, Vos données ; puis
-  // « Se déconnecter » (seul endroit du site) et « Supprimer le compte » (écran dédié, sans
-  // changer l'adresse). Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
+  // Appareils et passkeys, Clé de récupération, Vos données (avec « Supprimer le compte » : écran
+  // dédié, sans changer l'adresse). « Se déconnecter » n'est plus sur cette page (point D du
+  // 9 décembre) : barre du bas sur téléphone, menu du pseudo sur ordinateur. Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
   // pseudo dans le titre de l'onglet ni dans l'adresse de la page.
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
@@ -16,8 +16,8 @@
   // Confidentialité (pseudo et photo toujours proposés dans les salons, « Rester connecté »
   // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
   import { tick, untrack } from "svelte";
-  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
-  import { navigate } from "../../app/router.svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../../i18n/ordre";
   import { announce } from "../../ui/announce";
@@ -30,7 +30,6 @@
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
-  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import Capacites from "./sections/Capacites.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
@@ -126,14 +125,8 @@
     }
   }
 
-  // « Se déconnecter » confirmé partout, comme dans la barre du bas et le menu du haut
-  // (campagne d'essais du 6 décembre, COMPTE-15).
-  let confirmerSortie = $state(false);
-  async function deconnecter() {
-    await seDeconnecter();
-    announce(t("account.logout.done"));
-    navigate("/account/sign-in");
-  }
+  // Téléphone : photo de 64 px à gauche du pseudo, sur une ligne (point D du 9 décembre) ; 96 px ailleurs.
+  const etroit = new MediaQuery("max-width: 479px");
 
   // Menu (4 décembre) : une section à la fois, comme une page à part ; le titre de la section
   // reçoit le focus. Le profil (photo, pseudo, « Membre depuis ») est toujours en haut de la page.
@@ -184,7 +177,7 @@
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, « Membre depuis » dessous. -->
     <div class="entete" data-profil>
-      <AvatarPicker grand bind:photo initiale={actuel().trim()} onchange={photoChangee}>
+      <AvatarPicker grand={!etroit.current} bind:photo initiale={actuel().trim()} onchange={photoChangee}>
         {#if edition}
           <form novalidate onsubmit={(e) => e.preventDefault()} data-pseudo-edition>
             <PseudoField bind:value={pseudo} {verifier} error={errPseudo} bind:el onsaisie={() => ((errPseudo = undefined), (ok = ""))} />
@@ -224,18 +217,11 @@
         {:else if onglet === "sec-recovery"}
           <Recuperation />
         {:else}
-          <Donnees />
+          <Donnees onsupprimer={versSupprimer} />
         {/if}
-      </div>
-      <!-- Toujours visibles, quelle que soit la section : sous le menu (ordinateur), en bas (téléphone). -->
-      <div class="fin">
-        <Button variant="secondary" onpress={() => void (confirmerSortie = true)}>{t("account.logout")}</Button>
-        {#if account.cleLocale}<p class="raison" data-deconnexion-cle>{t("account.logout.localKey")}</p>{/if}
-        <Button variant="danger" onpress={versSupprimer}>{t("account.delete")}</Button>
       </div>
     </div>
   </Cadre>
-  <ConfirmDialog bind:open={confirmerSortie} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 {/if}
 
 <style>
@@ -295,22 +281,17 @@
     color: var(--text-3);
     font-size: var(--fs-micro);
   }
-  /* Téléphone : photo au-dessus, pseudo et crayon centrés dessous, sur une ligne (5 décembre :
-     à côté de la grande photo, la place manquait et le crayon passait sous le pseudo). */
+  /* Téléphone (point D du 9 décembre) : photo de 64 px à gauche, pseudo et crayon à sa droite,
+     sur une ligne, « Membre depuis » dessous ; en-tête plus bas. */
   @media (max-width: 479px) {
+    .entete {
+      padding: var(--sp-3) var(--sp-4);
+    }
     .entete :global(.ligne) {
-      flex-direction: column;
       gap: var(--sp-3);
     }
-    .entete :global(.a-cote) {
-      width: 100%;
-    }
-    .pseudo-lu {
-      justify-items: center;
-      text-align: center;
-    }
     .pl-val {
-      justify-content: center;
+      font-size: 1.25rem;
     }
   }
   .err,
@@ -363,19 +344,11 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  .fin {
-    display: grid;
-    gap: var(--sp-2);
-    margin-top: var(--sp-6);
-    padding-top: var(--sp-4);
-    border-top: 1px solid var(--hair);
-  }
   @media (min-width: 1024px) {
     .corps {
       display: grid;
       grid-template-columns: 14rem minmax(0, 46rem);
-      grid-template-rows: auto 1fr;
-      grid-template-areas: "menu secs" "fin secs";
+      grid-template-areas: "menu secs";
       column-gap: var(--sp-7);
       align-items: start;
     }
@@ -395,14 +368,5 @@
     .sommaire button {
       width: 100%;
     }
-    .fin {
-      grid-area: fin;
-      margin-top: var(--sp-4);
-    }
-  }
-  .raison {
-    margin: 0;
-    color: var(--warn);
-    font-size: var(--fs-small);
   }
 </style>

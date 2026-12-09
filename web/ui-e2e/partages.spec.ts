@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { confirmerSalons, quitterCompteCree, versSuppression } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
 
@@ -279,7 +279,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
   await page.locator("[data-profil]").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
-  await bouton(page, "Supprimer le compte").click();
+  await versSuppression(page);
   // Deux étapes (D42-65) : un seul écran dit tout, puis « Confirmer la suppression de mon compte ».
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const d = page.locator("main");
@@ -366,7 +366,7 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   page.on("request", (r) => {
     if (r.url().endsWith("/api/payment/revoke")) revocations.push(r.headers()["x-shh-pass"] ?? "");
   });
-  await bouton(page, "Supprimer le compte").click();
+  await versSuppression(page);
   await expect(page.locator("[data-delete-sub]")).toContainText("Votre accès offert Pro");
   await expect(page.locator("main")).not.toContainText(/abonnement|renouvel/i);
   await bouton(page, "Confirmer la suppression de mon compte").click();

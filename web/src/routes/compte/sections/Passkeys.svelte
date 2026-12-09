@@ -170,12 +170,12 @@
 </script>
 
 <Section id="sec-passkeys" titre={t("account.section.passkeys")}>
-  {#if account.cleLocale}<p class="note" data-cle-locale>{t("account.localKey")}</p>{/if}
+  {#if account.cleLocale}<p class="note info-note" data-cle-locale>{t("account.localKey")}</p>{/if}
   {#if sansSync}<Banner kind="warn">{t("account.passkeys.nosync")}</Banner>{/if}
   {#if liste === null && !global}
     <p class="note" aria-busy="true">{t("account.passkeys.loading")}</p>
   {:else if liste}
-    <ul class="pks" data-passkeys>
+    <ul class="pks groupe" data-passkeys>
       {#each liste as p (p.id)}
         <li class="ligne">
           <div class="lib">
@@ -202,7 +202,7 @@
                 <Button variant="ghost" dense disabled aria-describedby="pk-seule" data-retirer-seule>{t("account.passkeys.remove")}</Button>
               {/if}
             </div>
-            {#if liste.length === 1}<p class="note seule" id="pk-seule" data-passkey-seule>{t("account.passkeys.last")}</p>{/if}
+            {#if liste.length === 1}<p class="note info-note seule" id="pk-seule" data-passkey-seule>{t("account.passkeys.last")}</p>{/if}
           {/if}
         </li>
       {/each}
@@ -240,11 +240,7 @@
 
 <style>
   .pks {
-    display: grid;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    min-width: 0;
   }
   .nom {
     display: flex;
@@ -267,7 +263,6 @@
   .seule {
     flex-basis: 100%;
     margin: 0;
-    font-size: var(--fs-small);
   }
   .acts {
     display: flex;

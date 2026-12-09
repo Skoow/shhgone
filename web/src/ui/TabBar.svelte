@@ -9,7 +9,7 @@
   // Libellés courts (tabs.*) : tiennent sur 320 px sans « … ».
   import { currentTab, tabPath, tabsFor, type TabId } from "../app/tabbar";
   import { accountFlag } from "../app/account-flag.svelte";
-  import { followLink, href, router } from "../app/router.svelte";
+  import { followLink, href, navigate, router } from "../app/router.svelte";
   import { getLang, t, type Key } from "../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
   import { announce } from "./announce";
@@ -30,6 +30,9 @@
   async function deconnecter() {
     await accountFlag.logout?.();
     announce(t("account.logout.done"));
+    // Depuis la page Compte (seul « Se déconnecter » depuis le 9 décembre, point D) : la page de
+    // connexion, comme le bouton de la page le faisait.
+    if (router.current.name === "compte") navigate("/account/sign-in");
   }
 </script>
 

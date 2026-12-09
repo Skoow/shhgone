@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; « Se déconnecter » une seule fois ; ni export, ni « Garder les liens »", async () => {
+  it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; ni « Se déconnecter » (barre du bas, menu du pseudo), ni export, ni « Garder les liens »", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
@@ -103,7 +103,14 @@ describe("page Compte : une seule page, sans doublon", () => {
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Clé de récupération"]);
     expect(document.activeElement!.id).toBe("sec-recovery");
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
-    expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(1);
+    // Point D (9 décembre) : « Se déconnecter » n'est plus sur la page ; « Supprimer le compte »
+    // seulement dans « Vos données ».
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(0);
+    const supprimer = () => [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Supprimer le compte");
+    expect(supprimer()).toHaveLength(0);
+    await section("sec-data");
+    expect(supprimer()).toHaveLength(1);
+    expect(supprimer()[0]!.closest("section")!.querySelector("h2")!.textContent).toBe("Vos données");
     expect(texte()).not.toMatch(/Exporter|Garder les liens|historique des liens|Paramètres/);
   });
 
@@ -128,19 +135,6 @@ describe("page Compte : une seule page, sans doublon", () => {
     }
   });
 
-  // Confirmé, comme dans la barre du bas et le menu du haut (campagne d'essais du 6 décembre, COMPTE-15).
-  it("« Se déconnecter » : confirmé, session fermée, puis la page de connexion", async () => {
-    C.seDeconnecter.mockResolvedValue(undefined);
-    await monter(Compte);
-    await presser("Se déconnecter");
-    expect(C.seDeconnecter).not.toHaveBeenCalled();
-    const oui = document.querySelector<HTMLButtonElement>("[data-confirm-dialog] [data-confirm-yes]")!;
-    expect(oui.textContent!.trim()).toBe("Se déconnecter");
-    oui.click();
-    await attendre();
-    expect(C.seDeconnecter).toHaveBeenCalledOnce();
-    expect(location.pathname).toBe("/account/sign-in");
-  });
 });
 
 // Bug du 25 novembre : « le rectangle n'affiche rien, comme s'il restait en chargement ». La carte

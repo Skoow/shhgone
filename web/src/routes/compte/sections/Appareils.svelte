@@ -94,7 +94,7 @@
   {#if liste === null && !global}
     <p class="note" aria-busy="true">{t("account.devices.loading")}</p>
   {:else if liste}
-    <ul class="apps">
+    <ul class="apps groupe">
       {#each liste as a (a.sid)}
         <li class="ligne">
           <div class="lib">
@@ -135,11 +135,7 @@
     font-weight: 650;
   }
   .apps {
-    display: grid;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    min-width: 0;
   }
   .nom {
     display: flex;

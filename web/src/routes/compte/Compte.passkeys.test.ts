@@ -190,12 +190,11 @@ describe("paramètres", () => {
     expect(C.deconnecterAutres).toHaveBeenCalledOnce();
   });
 
-  it("clé locale : dit dans « Passkeys » et sous « Se déconnecter »", async () => {
+  it("clé locale : dite dans « Passkeys » (« Se déconnecter » n'est plus sur la page, point D du 9 décembre)", async () => {
     account.cleLocale = true;
     await monter(Compte);
     await section("sec-passkeys");
     expect(texte()).toContain("vos données s'ouvrent grâce à une clé gardée ici");
-    expect(texte()).toContain("Se déconnecter efface cette clé");
   });
 });
 
@@ -209,6 +208,7 @@ describe("suppression du compte", () => {
   it("deux étapes (D42-65) : un seul écran dit ce qui part et ce qui ne peut pas être garanti ; « Confirmer la suppression de mon compte » : geste de passkey puis suppression ; données de l'appareil toujours effacées ; fin : supprimer la passkey du gestionnaire", async () => {
     C.supprimerTout.mockImplementation(() => fin());
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
     expect(texte()).toContain("Cette action ne peut pas être annulée.");
@@ -234,6 +234,7 @@ describe("suppression du compte", () => {
   it("geste annulé : rien n'est supprimé, aucun message", async () => {
     C.confirmerParPasskey.mockRejectedValue(new Error("annule"));
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     await presser("Confirmer la suppression de mon compte");
     expect(C.supprimerTout).not.toHaveBeenCalled();
@@ -242,6 +243,7 @@ describe("suppression du compte", () => {
 
   it("« Annuler » : rien n'est demandé ni supprimé", async () => {
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     await presser("Annuler");
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
@@ -253,6 +255,7 @@ describe("suppression du compte", () => {
   it("offre payée : « Votre offre Plus, valable jusqu'au…, est perdue […], sans remboursement », dite une fois ; ni abonnement ni renouvellement", async () => {
     C.offresDuCompte.mockResolvedValue([AB()]);
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     const d = texte().replace(/\s+/g, " ");
     expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui sur tous vos appareils, sans remboursement.");
@@ -263,6 +266,7 @@ describe("suppression du compte", () => {
   it("accès offert sans date connue ici : perdu, ni remboursement ni renouvellement", async () => {
     C.offresDuCompte.mockResolvedValue([AB({ offre: "pro", fin: null, offert: true })]);
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     const d = document.querySelector("[data-delete-sub]")!.textContent!.replace(/\s+/g, " ");
     expect(d).toContain("Votre accès offert Pro est perdu : il s'arrête aujourd'hui.");
@@ -281,6 +285,7 @@ describe("suppression du compte", () => {
       yield { etape: "fini" as const, salonsFermes: 0 };
     });
     await monter(Compte);
+    await section("sec-data");
     await presser("Supprimer le compte");
     await presser("Confirmer la suppression de mon compte");
     expect(document.querySelector("[data-delete-error]")!.textContent).toContain("Votre offre n'a pas pu être désactivée");

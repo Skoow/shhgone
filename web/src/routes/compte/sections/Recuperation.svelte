@@ -98,7 +98,7 @@
   {#if account.recupere && vue !== "fini"}<Banner kind="warn">{t("account.recovered.banner")}</Banner>{/if}
   {#if rappelCle() && (vue === "ferme" || vue === "controle")}<div data-rappel-cle><Banner kind="warn">{t("account.recovery.reminder")}</Banner></div>{/if}
   <!-- Pendant la création d'une clé, l'écran de la clé dit déjà ce qu'elle permet (pas de doublon). -->
-  {#if vue !== "cle" && vue !== "verif"}<p class="note">{t("account.recovery.body")}</p>{/if}
+  {#if vue !== "cle" && vue !== "verif"}<details class="plus"><summary>{t("account.recovery.why")}</summary><p class="note info-note">{t("account.recovery.body")}</p></details>{/if}
   {#if vue === "ferme" || vue === "fini" || vue === "controlee"}
     {#if vue === "fini"}<p class="ok" role="status">{t("account.recovery.done")}</p>{/if}
     {#if vue === "controlee"}<p class="ok" role="status" data-cle-verifiee>{t("account.recovery.check.ok")}</p>{/if}
