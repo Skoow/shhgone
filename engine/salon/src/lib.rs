@@ -20,8 +20,8 @@ pub use cles::{
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,
-    cle_retour, decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis, ouvrir_description,
-    sceller_description,
+    TAILLE_SIGNATURE, cle_retour, decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis,
+    ouvrir_description, sceller_description,
 };
 pub use effacement::{Etat, etat};
 pub use error::{Error, Result};

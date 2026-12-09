@@ -566,18 +566,7 @@ fn message_js(m: &Message) -> Object {
         Message::Depart => k(&o, "depart"),
         Message::Carnet { profils } => {
             k(&o, "carnet");
-            let a: Array = profils
-                .iter()
-                .map(|p| {
-                    let x = Object::new();
-                    set(&x, "siege", p.siege);
-                    set(&x, "pseudo", p.pseudo.as_str());
-                    set(&x, "couleur", p.couleur);
-                    set(&x, "sig", octets(&p.sig));
-                    JsValue::from(x)
-                })
-                .collect();
-            set(&o, "p", a);
+            set(&o, "p", profils_js(profils));
         }
         Message::Rotation { n, cle } => {
             k(&o, "rotation");
@@ -921,6 +910,78 @@ pub fn etat_effacement(
 // ---------------------------------------------------------------------------------------------
 // Groupe MLS
 // ---------------------------------------------------------------------------------------------
+
+/// Profils signés → tableau JavaScript (`ProfilSigne[]`).
+fn profils_js(profils: &[ProfilSigne]) -> Array {
+    profils
+        .iter()
+        .map(|p| {
+            let x = Object::new();
+            set(&x, "siege", p.siege);
+            set(&x, "pseudo", p.pseudo.as_str());
+            set(&x, "couleur", p.couleur);
+            set(&x, "sig", octets(&p.sig));
+            JsValue::from(x)
+        })
+        .collect()
+}
+
+/// `R_d` venu de JavaScript : entier sûr (`Number.isSafeInteger`), sinon `argument_invalide`.
+fn rang(x: f64) -> R<u64> {
+    entier(&JsValue::from_f64(x), MAX_SAFE).ok_or_else(arg)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Salon à entrée libre (conception 2026-12-08, D42-113) : fonctions pures (vecteurs communs)
+// ---------------------------------------------------------------------------------------------
+
+/// Clé publique de retour (1 216 octets) tirée de la graine de retour (32 octets, SECRET).
+#[wasm_bindgen(js_name = cleRetour)]
+pub fn cle_retour(graine: &Uint8Array) -> R<Uint8Array> {
+    let g = gestion(graine)?;
+    salon::cle_retour(&g).map(|c| octets(&c)).map_err(js_err)
+}
+
+/// Ouvre une description (vecteurs communs ; l'entrée passe par `Salon.entrerParDescription`) :
+/// GroupInfo et carnet, sinon `description_invalide`.
+#[wasm_bindgen(
+    js_name = ouvrirDescription,
+    unchecked_return_type = "{ groupInfo: Uint8Array; carnet: Uint8Array }"
+)]
+pub fn ouvrir_description(cles: &JsClesSalon, r_d: f64, blob: &[u8]) -> R<Object> {
+    let d = salon::ouvrir_description(cles.0.k_desc(), cles.0.tag(), rang(r_d)?, blob)
+        .map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "groupInfo", octets(&d.group_info));
+    set(&o, "carnet", octets(&d.carnet));
+    Ok(o)
+}
+
+/// Lit un carnet binaire (vecteurs communs), sinon `description_invalide`.
+#[wasm_bindgen(js_name = decoderCarnet, unchecked_return_type = "ProfilSigne[]")]
+pub fn decoder_carnet(c: &[u8]) -> R<Array> {
+    salon::decoder_carnet(c)
+        .map(|p| profils_js(&p))
+        .map_err(js_err)
+}
+
+/// Ouvre un colis (vecteurs communs ; dans le salon : `Salon.ouvrirColis`) : `K_maître_s'`
+/// (SECRET, copie à effacer), sinon `colis_invalide`.
+#[wasm_bindgen(js_name = ouvrirColis)]
+pub fn ouvrir_colis(
+    graine: &Uint8Array,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array")] cle_role: &JsValue,
+    siege: f64,
+    n: f64,
+    colis: &[u8],
+) -> R<Uint8Array> {
+    let g = gestion(graine)?;
+    let role = fixe::<32>(cle_role).ok_or_else(arg)?;
+    let n = entier(&JsValue::from_f64(n), u32::MAX.into()).ok_or_else(arg)? as u32;
+    salon::ouvrir_colis(&g, &role, self::siege(siege)?, n, colis)
+        .map(|k| octets(&k[..]))
+        .map_err(js_err)
+}
 
 fn nonce_arrivee(a: &JsValue) -> R<[u8; 16]> {
     fixe::<16>(a).ok_or_else(arg)
@@ -1302,5 +1363,151 @@ impl JsSalon {
     /// n'entre que dans le groupe du créateur connu. Chez le créateur : à `rotationAcceptee`.
     pub fn refonder(self, cles: &JsClesSalon) -> R<JsSalon> {
         self.0.refonder(&cles.0).map(JsSalon).map_err(js_err)
+    }
+
+    // --- Salon à entrée libre (conception 2026-12-08, D42-113) ---
+
+    /// Groupe v4 (entrée par la description) ?
+    #[wasm_bindgen(js_name = estV4)]
+    pub fn est_v4(&self) -> bool {
+        self.0.est_v4()
+    }
+
+    /// Clé publique Ed25519 de notre feuille (32 octets), publiée avec la clé de retour.
+    #[wasm_bindgen(js_name = clePubliqueFeuille)]
+    pub fn cle_publique_feuille(&self) -> Uint8Array {
+        octets(self.0.cle_publique_feuille())
+    }
+
+    /// Description à déposer (`PUT /api/rooms/description`) : `rD` (dernier rang traité, lié à
+    /// son AEAD) et le blob de 65 536 octets ; `profils` : carnet (seuls les profils signés par
+    /// la feuille actuelle de leur siège sont gardés). Refus : `non_membre` (hors du groupe ou
+    /// groupe v3), `commit_en_cours`, `rotation_refusee` (rotation annoncée pas encore adoptée),
+    /// `trop_grand`.
+    #[wasm_bindgen(unchecked_return_type = "{ rD: number; blob: Uint8Array }")]
+    pub fn description(
+        &self,
+        cles: &JsClesSalon,
+        #[wasm_bindgen(unchecked_param_type = "ProfilSigne[]")] profils: &JsValue,
+    ) -> R<Object> {
+        let p = profils_lus(profils).ok_or_else(arg)?;
+        let (r_d, d) = self.0.description(&cles.0, &p).map_err(js_err)?;
+        let o = Object::new();
+        set(&o, "rD", r_d as f64);
+        set(&o, "blob", octets(&d));
+        Ok(o)
+    }
+
+    /// Entre par la description lue (`GET /api/rooms/description`) : trames de l'external
+    /// commit, à envoyer dans l'ordre. Le groupe reste provisoire jusqu'à l'écho
+    /// (`recevoirTrame` rend `entree`, ou l'erreur `entree_perdue` : relire la description,
+    /// recommencer). Contrat : `remplacerAnnonces` déjà fait, toutes les trames depuis `rD`
+    /// passées à `recevoirTrame`. Refus : `deja_membre`, `commit_en_cours`, `attente_pleine`,
+    /// `description_invalide`.
+    #[wasm_bindgen(js_name = entrerParDescription, unchecked_return_type = "Uint8Array[]")]
+    pub fn entrer_par_description(
+        &mut self,
+        cles: &JsClesSalon,
+        r_d: f64,
+        blob: &[u8],
+    ) -> R<Array> {
+        self.0
+            .entrer_par_description(&cles.0, rang(r_d)?, blob)
+            .map(|t| trames(&t))
+            .map_err(js_err)
+    }
+
+    /// Abandonne une entrée dont l'écho n'est jamais revenu.
+    #[wasm_bindgen(js_name = abandonnerEntree)]
+    pub fn abandonner_entree(&mut self) {
+        self.0.abandonner_entree()
+    }
+
+    /// Une entrée par external commit attend-elle son écho ?
+    #[wasm_bindgen(js_name = entreeEnCours)]
+    pub fn entree_en_cours(&self) -> bool {
+        self.0.entree_en_cours()
+    }
+
+    /// Profils du carnet de la description par laquelle nous sommes entrés (vidés à la lecture).
+    #[wasm_bindgen(js_name = profilsEntree, unchecked_return_type = "ProfilSigne[]")]
+    pub fn profils_entree(&mut self) -> Array {
+        profils_js(&self.0.profils_entree())
+    }
+
+    /// Corps de `PUT /api/rooms/return-key` : clé publique de retour (1 216) ‖ clé de notre
+    /// feuille (32) ‖ signature de la feuille (64), 1 312 octets. `graine` : 32 octets, SECRET.
+    #[wasm_bindgen(js_name = cleRetourSignee)]
+    pub fn cle_retour_signee(&self, graine: &Uint8Array) -> R<Uint8Array> {
+        let g = gestion(graine)?;
+        let (cle, sig) = self.0.cle_retour_signee(&g).map_err(js_err)?;
+        let mut b = cle;
+        b.extend_from_slice(self.0.cle_publique_feuille());
+        b.extend_from_slice(&sig);
+        Ok(octets(&b))
+    }
+
+    /// Colis de rotation (créateur) pour le titulaire `(siege, nonce)` dont la clé de retour
+    /// publiée est `corps` (1 312 octets, `GET /api/rooms/return-keys`) ; `exclu` : siège exclu
+    /// par cette rotation (jamais servi) ; `n` : `r` de la rotation ; `kMaitre` : `K_maître_s'`
+    /// (SECRET). Refus : `commit_refuse`, `colis_invalide`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn colis(
+        &self,
+        exclu: Option<f64>,
+        siege: f64,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array")] nonce: &JsValue,
+        corps: &[u8],
+        n: f64,
+        k_maitre: &Uint8Array,
+    ) -> R<Uint8Array> {
+        let exclu = exclu.map(self::siege).transpose()?;
+        let nonce = self::nonce_arrivee(nonce)?;
+        if corps.len() != salon::TAILLE_CLE_RETOUR + 32 + salon::TAILLE_SIGNATURE {
+            return Err(js_err(salon::Error::ColisInvalide));
+        }
+        let (cle, reste) = corps.split_at(salon::TAILLE_CLE_RETOUR);
+        let (feuille, sig) = reste.split_at(32);
+        let n = entier(&JsValue::from_f64(n), u32::MAX.into()).ok_or_else(arg)? as u32;
+        let k = gestion(k_maitre)?;
+        self.0
+            .colis(exclu, self::siege(siege)?, &nonce, cle, feuille, sig, n, &k)
+            .map(|c| octets(&c))
+            .map_err(js_err)
+    }
+
+    /// Ouvre notre colis (`GET /api/rooms/parcel`) : `n` et `K_maître_s'` (SECRET, à passer à
+    /// `clesDepuisMaitre` puis à mettre à zéro). Refus : `colis_invalide`.
+    #[wasm_bindgen(js_name = ouvrirColis, unchecked_return_type = "{ n: number; kMaitre: Uint8Array }")]
+    pub fn ouvrir_colis(&self, graine: &Uint8Array, colis: &[u8]) -> R<Object> {
+        let g = gestion(graine)?;
+        let (n, k) = self.0.ouvrir_colis(&g, colis).map_err(js_err)?;
+        let o = Object::new();
+        set(&o, "n", n);
+        set(&o, "kMaitre", octets(&k[..]));
+        Ok(o)
+    }
+
+    /// Passe à la nouvelle invitation après un colis ouvert (numéro `n`) : cette poignée est
+    /// consommée ; la nouvelle, même identité, attend d'entrer par la description du nouveau
+    /// groupe (`entrerParDescription`).
+    #[wasm_bindgen(js_name = rejoindreRotation)]
+    pub fn rejoindre_rotation(self, cles: &JsClesSalon, n: f64) -> R<JsSalon> {
+        let n = entier(&JsValue::from_f64(n), u32::MAX.into()).ok_or_else(arg)? as u32;
+        self.0
+            .rejoindre_rotation(&cles.0, n)
+            .map(JsSalon)
+            .map_err(js_err)
+    }
+
+    /// Nouveau groupe de la rotation `n` (créateur), sous les clés de la nouvelle invitation ;
+    /// cette poignée reste intacte (garder l'une ou l'autre selon la réponse du serveur).
+    #[wasm_bindgen(js_name = preparerRotation)]
+    pub fn preparer_rotation(&self, cles: &JsClesSalon, n: f64) -> R<JsSalon> {
+        let n = entier(&JsValue::from_f64(n), u32::MAX.into()).ok_or_else(arg)? as u32;
+        self.0
+            .preparer_rotation(&cles.0, n)
+            .map(JsSalon)
+            .map_err(js_err)
     }
 }

@@ -1846,6 +1846,13 @@ fn ouvrir_desc_out(c: &Value, blob: &[u8]) -> Value {
 
 fn desc_scelle_case(c: &Value) -> Value {
     match sceller_desc_ref(c) {
+        // Le cas « simple » donne aussi la description entière (base des cas d'ouverture, que
+        // les apps et le site rejouent sans XChaCha20-Poly1305 à eux).
+        Ok(d) if c["label"] == "simple" => json!({
+            "description_sha256": hex(&sha256(&d)),
+            "description_hex": hex(&d),
+            "ouverture": ouvrir_desc_out(c, &d),
+        }),
         Ok(d) => json!({
             "description_sha256": hex(&sha256(&d)),
             "ouverture": ouvrir_desc_out(c, &d),
@@ -2431,7 +2438,15 @@ fn replay_v4(v: &Value) {
     for c in &scelle {
         assert_eq!(
             desc_scelle_case(c),
-            outputs(c, &["description_sha256", "ouverture", "error"]),
+            outputs(
+                c,
+                &[
+                    "description_sha256",
+                    "description_hex",
+                    "ouverture",
+                    "error"
+                ]
+            ),
             "{}",
             c["label"]
         );

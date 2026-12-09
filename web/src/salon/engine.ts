@@ -70,7 +70,7 @@
 // nouvel appel de `loadSalonEngine()` rend un moteur neuf (instance neuve du même module,
 // `__wbg_reset_state`) : le salon doit être rejoint de nouveau (nouvelle identité).
 import init, * as wasm from "./pkg/shhdrop_salon_wasm.js";
-import type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, Regle } from "./pkg/shhdrop_salon_wasm.js";
+import type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, ProfilSigne, Regle } from "./pkg/shhdrop_salon_wasm.js";
 import { salonWasmBytes } from "./source";
 
 export type { Annonce, EnTete, Enveloppe, EnveloppeEnvoi, Evenement, Message, ProfilSigne, Regle } from "./pkg/shhdrop_salon_wasm.js";
@@ -202,6 +202,13 @@ class Poignee<H extends { free(): void }> {
     return appel(this.#g, () => {
       if (!this.#h) throw err("poignee_liberee");
       return f(this.#h);
+    });
+  }
+  /** Appel avec la poignée brute et sa génération (pour rendre une nouvelle poignée). */
+  protected avecG<T>(f: (h: H, g: number) => T): T {
+    return appel(this.#g, () => {
+      if (!this.#h) throw err("poignee_liberee");
+      return f(this.#h, this.#g);
     });
   }
   /** Appel qui consomme la poignée brute : le module la libère (efface ses secrets), réussite ou non. */
@@ -406,6 +413,82 @@ export class Salon extends Poignee<wasm.Salon> {
   refonder(c: ClesSalon): Salon {
     return cles(c).brut((k) => this.consommer((h, g) => new Salon(h.refonder(k), g)));
   }
+
+  // --- Salon à entrée libre (conception 2026-12-08-salon-entree-libre-design.md, D42-113) ---
+
+  /** Groupe v4 (entrée par la description déposée) ? */
+  estV4(): boolean {
+    return this.avec((h) => h.estV4());
+  }
+  /**
+   * Description à déposer (`PUT /api/rooms/description`) : `rD` (dernier rang traité, lié à son
+   * chiffrement) et le blob de 65 536 octets. Refus : `non_membre`, `commit_en_cours`,
+   * `rotation_refusee`, `trop_grand`.
+   */
+  description(c: ClesSalon, profils: ProfilSigne[]): { rD: number; blob: Uint8Array } {
+    if (!Array.isArray(profils)) throw err("argument_invalide");
+    return cles(c).brut((k) => this.avec((h) => h.description(k, profils)));
+  }
+  /**
+   * Entre par la description lue : trames de l'external commit, à envoyer dans l'ordre. Le
+   * groupe est provisoire jusqu'à l'écho : `recevoirTrame` rend `entree`, ou lève
+   * `entree_perdue` (relire la description, recommencer après 0 à 500 ms). Contrat :
+   * `remplacerAnnonces` fait, toutes les trames depuis `rD` passées à `recevoirTrame`.
+   */
+  entrerParDescription(c: ClesSalon, rD: number, blob: Uint8Array): Uint8Array[] {
+    nombre(rD);
+    octets(blob);
+    return cles(c).brut((k) => this.avec((h) => h.entrerParDescription(k, rD, blob)));
+  }
+  /** Abandonne une entrée dont l'écho n'est jamais revenu (puis relire la description). */
+  abandonnerEntree(): void {
+    this.avec((h) => h.abandonnerEntree());
+  }
+  entreeEnCours(): boolean {
+    return this.avec((h) => h.entreeEnCours());
+  }
+  /** Profils du carnet de la description par laquelle nous sommes entrés (vidés à la lecture). */
+  profilsEntree(): ProfilSigne[] {
+    return this.avec((h) => h.profilsEntree());
+  }
+  /**
+   * Corps de `PUT /api/rooms/return-key` (1 312 octets : clé publique de retour ‖ clé de la
+   * feuille ‖ signature). `graine` : 32 octets, SECRET, que l'appelant garde (coffre, état).
+   */
+  cleRetourSignee(graine: Uint8Array): Uint8Array {
+    octets(graine);
+    return this.avec((h) => h.cleRetourSignee(graine));
+  }
+  /**
+   * Colis de rotation (créateur) pour `(siege, nonce)`, dont `corps` est la clé de retour lue
+   * (`GET /api/rooms/return-keys`) ; `exclu` : siège exclu (jamais servi) ; `kMaitre` :
+   * `K_maître_s'` (SECRET). Refus : `commit_refuse`, `colis_invalide`.
+   */
+  colis(exclu: number | undefined, siege: number, nonce: Uint8Array, corps: Uint8Array, n: number, kMaitre: Uint8Array): Uint8Array {
+    if (exclu !== undefined) nombre(exclu);
+    nombre(siege);
+    octets(nonce);
+    octets(corps);
+    nombre(n);
+    octets(kMaitre);
+    return this.avec((h) => h.colis(exclu, siege, nonce, corps, n, kMaitre));
+  }
+  /** Ouvre notre colis : `n` et `K_maître_s'` (SECRET : `clesDepuisMaitre`, puis `fill(0)`). */
+  ouvrirColis(graine: Uint8Array, colis: Uint8Array): { n: number; kMaitre: Uint8Array } {
+    octets(graine);
+    octets(colis);
+    return this.avec((h) => h.ouvrirColis(graine, colis));
+  }
+  /** Nouvelle invitation après un colis ouvert : cette poignée est consommée ; la nouvelle entre par la description. */
+  rejoindreRotation(c: ClesSalon, n: number): Salon {
+    nombre(n);
+    return cles(c).brut((k) => this.consommer((h, g) => new Salon(h.rejoindreRotation(k, n), g)));
+  }
+  /** Nouveau groupe de la rotation `n` (créateur) ; cette poignée reste intacte. */
+  preparerRotation(c: ClesSalon, n: number): Salon {
+    nombre(n);
+    return cles(c).brut((k) => this.avecG((h, g) => new Salon(h.preparerRotation(k, n), g)));
+  }
 }
 
 // --- Moteur -------------------------------------------------------------------------------------
@@ -471,6 +554,14 @@ export type SalonEngine = {
    * nombre (exact jusqu'à 2^53 − 1).
    */
   etatEffacement(e: EntreeEffacement): EtatEffacement;
+  /** Clé publique de retour (1 216 octets) tirée de la graine (32 octets, SECRET). */
+  cleRetour(graine: Uint8Array): Uint8Array;
+  /** Ouvre une description (vecteurs communs) : GroupInfo et carnet, sinon `description_invalide`. */
+  ouvrirDescription(cles: ClesSalon, rD: number, blob: Uint8Array): { groupInfo: Uint8Array; carnet: Uint8Array };
+  /** Lit un carnet binaire (vecteurs communs). */
+  decoderCarnet(carnet: Uint8Array): ProfilSigne[];
+  /** Ouvre un colis (vecteurs communs) : `K_maître_s'` (SECRET), sinon `colis_invalide`. */
+  ouvrirColis(graine: Uint8Array, cleRole: Uint8Array, siege: number, n: number, colis: Uint8Array): Uint8Array;
   Salon: {
     /**
      * Nouveau participant au siège donné par le serveur. Avec `sGestion` (secret du lien de
@@ -548,6 +639,17 @@ function moteur(g: number): SalonEngine {
       const args = [instant(e.maintenantMs), e.vuParMoiMs === null ? undefined : instant(e.vuParMoiMs), booleen(e.effaceParServeur)] as const;
       const r = a(() => wasm.etatEffacement(regle, ...args));
       return r.etat === "rebours" ? { etat: "rebours", finMs: Number(r.finMs) } : r;
+    },
+    cleRetour: (graine) => (octets(graine), a(() => wasm.cleRetour(graine))),
+    ouvrirDescription: (c, rD, blob) => (nombre(rD), octets(blob), cles(c).brut((h) => wasm.ouvrirDescription(h, rD, blob))),
+    decoderCarnet: (c) => (octets(c), a(() => wasm.decoderCarnet(c))),
+    ouvrirColis: (graine, cleRole, siege, n, colis) => {
+      octets(graine);
+      octets(cleRole);
+      nombre(siege);
+      nombre(n);
+      octets(colis);
+      return a(() => wasm.ouvrirColis(graine, cleRole, siege, n, colis));
     },
     Salon: {
       creer: (siege, nonceArrivee, c, createur, sGestion, nom) => {

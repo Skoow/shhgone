@@ -255,6 +255,75 @@ describe("vecteurs salon-v3.json rejoués par le module WebAssembly", () => {
       expect(c.id_groupe, c.label).toBe(c.tag + hex(new Uint8Array([c.siege])) + c.cle_role);
     }
   });
+
+  // Salon à entrée libre (D42-113) : description, carnet, clé de retour, colis.
+  const mutation = (base: Uint8Array, m: Cas): Uint8Array => {
+    const t = base.slice();
+    if (m.op === "xor") {
+      t[m.at] ^= m.mask;
+      return t;
+    }
+    if (m.op === "truncate") return t.slice(0, m.len);
+    const plus = unhex(m.hex);
+    const o = new Uint8Array(t.length + plus.length);
+    o.set(t);
+    o.set(plus, t.length);
+    return o;
+  };
+  const ouvertureDe = (c: Cas, blob: Uint8Array): Cas => {
+    const k = S.clesSalon(unhex(c.k_lien), unhex(c.k_mdp));
+    try {
+      const d = S.ouvrirDescription(k, c.r_d, blob);
+      return { carnet_hex: hex(d.carnet), group_info_len: d.groupInfo.length };
+    } catch (e) {
+      return { error: (e as Error).message };
+    } finally {
+      k.free();
+    }
+  };
+  const sansEmpreinte = (o: Cas): Cas => {
+    const { group_info_sha256: _, ...reste } = o;
+    return reste;
+  };
+
+  it("description : la description du cas « simple » s'ouvre (même GroupInfo, même carnet) ; chaque altération est refusée", () => {
+    const simple = (V.description.scelle as Cas[]).find((c) => c.label === "simple")!;
+    const blob = unhex(simple.description_hex);
+    expect(blob.length).toBe(65536);
+    expect(ouvertureDe(simple, blob)).toEqual(sansEmpreinte(simple.ouverture));
+    expect(V.description.ouverture.length).toBeGreaterThanOrEqual(9);
+    for (const c of V.description.ouverture as Cas[]) {
+      const o = ouvertureDe(c, mutation(blob, c.mutation));
+      expect(o, c.label).toEqual(c.ouverture.error ? { error: c.ouverture.error } : sansEmpreinte(c.ouverture));
+    }
+  });
+
+  it("carnet : lecture octet pour octet, refus de tout écart", () => {
+    for (const c of (V.description.carnet as Cas[]).filter((c) => c.in_hex !== undefined)) {
+      const err = errorOf(() => S.decoderCarnet(unhex(c.in_hex)));
+      if (c.error) expect(err, c.label).toBe(c.error);
+      else
+        expect(
+          S.decoderCarnet(unhex(c.in_hex)).map((p) => ({ couleur: p.couleur, pseudo: p.pseudo, sig: hex(p.sig), siege: p.siege })),
+          c.label,
+        ).toEqual(c.profils);
+    }
+  });
+
+  it("clé de retour : même clé publique HPKE tirée de la graine", () => {
+    expect(V.retour.length).toBe(4);
+    for (const c of V.retour as Cas[]) expect(hex(S.cleRetour(unhex(c.graine))), c.label).toBe(c.cle_retour);
+  });
+
+  it("colis : ouvert avec la graine (même K_maître_s'), refusé pour tout autre siège, n, graine, clé de rôle ou octet", () => {
+    const base = unhex(V.colis.colis_hex);
+    expect(V.colis.ouverture.length).toBe(10);
+    for (const c of V.colis.ouverture as Cas[]) {
+      const f = () => S.ouvrirColis(unhex(c.graine), unhex(c.cle_role), c.siege, c.n, mutation(base, c.mutation));
+      if (c.error) expect(errorOf(f), c.label).toBe(c.error);
+      else expect(hex(f()), c.label).toBe(c.k_maitre);
+    }
+  });
 });
 
 /**
