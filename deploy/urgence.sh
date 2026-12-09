@@ -1655,7 +1655,18 @@ cas_pieges() {
 	confirmer "Poser les pièges ?" || return 0
 	c=0
 	s=$(script PIEGES pieges.sh poser) || c=$?
+	# La ligne « sudo cat <liste> » de pieges.sh deviendrait « sudo cat liste des pièges » (dire
+	# masque le chemin de la liste) : retirée, puis redite en clair, à l'écran seulement (jamais
+	# dans le rapport ; 8 décembre).
+	local voir=0
+	if grep -c 'sudo cat ' <<<"$s" >/dev/null; then
+		voir=1
+		s=$(grep -v 'sudo cat ' <<<"$s" || true)
+	fi
 	dire "$s"
+	if [ "$voir" = 1 ]; then
+		printf '%s\n' "Pour voir où sont les pièges, dans ta propre fenêtre SSH seulement : sudo cat ${SHH_PIEGES_LISTE:-/etc/shhdrop/pieges} (n'ouvre pas les pièges : ça déclenche l'alerte)."
+	fi
 	if [ "$c" != 0 ]; then
 		dire "Pose incomplète (voir ci-dessus)."
 		resultat 1

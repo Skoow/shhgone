@@ -1023,6 +1023,14 @@ lancer 'o\n' pieges poser
 lancer 'oui\n' pieges poser
 appele "pieges poser" || ko "pieges poser : non posé après « oui »"
 [ "$code" = 0 ] || ko "pieges poser : code $code"
+# Commande pour voir la liste : en clair à l'écran (pas « sudo cat liste des pièges »), jamais au
+# rapport (8 décembre).
+SHH_URGENCE_PIEGES="[ \"\$1\" = poser ] || exit 0; echo \"pièges : 3 pièges posés.\"; echo \"pièges : Pour voir où ils sont, dans ta propre fenêtre SSH seulement : sudo cat $SHH_PIEGES_LISTE (n'ouvre pas les pièges).\"" \
+	lancer 'oui\n' pieges poser
+dit "sudo cat $SHH_PIEGES_LISTE (n'ouvre pas" || ko "pieges poser : commande sudo cat sans le vrai chemin ($(grep -F 'sudo cat' "$work/sortie"))"
+dit "sudo cat liste des pièges" && ko "pieges poser : chemin de la liste masqué dans la commande"
+dit "3 pièges posés" || ko "pieges poser : reste de la sortie de pieges.sh perdu"
+grep -cF "$SHH_PIEGES_LISTE" "$(dernier_rapport pieges)" >/dev/null && ko "pieges poser : chemin de la liste dans le rapport"
 lancer 'oui\n' pieges autre
 [ "$code" = 64 ] || ko "pieges autre : code $code"
 # pieges_poser_verrou (M3) : piège ouvert (drapeau piege ou piege-ouvertures, verrou A3) :
