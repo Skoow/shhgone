@@ -852,9 +852,11 @@
   .acts.une-ligne > :global(*) {
     flex: 1 1 auto;
   }
+  .acts.une-ligne .retrait .act {
+    width: 100%;
+  }
   .acts.une-ligne .act,
   .acts.une-ligne :global(.btn) {
-    width: 100%;
     gap: 6px;
     padding-inline: 10px;
     white-space: nowrap;
