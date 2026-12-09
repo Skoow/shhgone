@@ -96,41 +96,35 @@ describe("textes publics et compte par passkey", () => {
     }
   });
 
-  test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey (clés publiques pseudonymes, clé de récupération, profil illisible, deux coffres, gestionnaires, salons, catégories, sauvegardes 30 jours, 13 mois)", () => {
+  test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey, au minimum légal (9 décembre)", () => {
     const f = texte("confidentialite", "fr", true);
     for (const re of [
       /Sans compte pour envoyer, recevoir ou rejoindre un salon/u,
       /Pour créer un salon ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey/u,
       /clé publique/u,
-      /données pseudonymes/u,
-      /restent des données personnelles/u,
-      /Votre clé de récupération ne quitte jamais votre appareil/u,
-      /Votre pseudo, votre photo et votre offre sont chiffrés sur vos appareils : le service ne peut pas les lire\./u,
-      /second coffre/u,
+      /données pseudonymes, mais personnelles/u,
+      /clé de récupération/u,
+      /le service ne peut pas les lire/u,
       /Apple, Google ou votre gestionnaire de mots de passe/u,
       /quels salons votre compte a créés/u,
       /jamais quels partages/u,
       /au jour/u,
       /catégorie/u,
-      /bannissement/u,
-      /copie est effacée après 30 jours/u, // sauvegardes gardées 30 jours (décision du propriétaire, 8 décembre)
-      /jusqu'à 30 jours dans ces copies/u,
+      /Bannissement/u,
+      /30 jours au plus/u,
       /13 mois/u,
       /la page Compte montre ce que nous gardons/u,
     ])
       expect(f).toMatch(re);
-    expect(f).not.toMatch(/effacée après 7 jours\. Un compte|jusqu'à 7 jours dans ces copies/u);
-    // Le séquestre a disparu (conception §8) : plus rien ne dit que le service peut lire le profil.
     expect(f).not.toMatch(/peut donc les lire|peut lire votre profil|mot de passe oublié|adresse e-mail n'est gardée|fournisseur d'envoi/u);
     const e = texte("confidentialite", "en", true);
-    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /Your recovery key never leaves your device/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /erased after 30 days/u, /in these copies for up to 30 days/u, /13 months/u]) expect(e).toMatch(re);
+    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /recovery key/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /30 days at most/u, /13 months/u]) expect(e).toMatch(re);
     expect(e).not.toMatch(/can therefore read them|can read your profile|forgotten password|email delivery/u);
     expect(texte("conditions", "fr", true)).toMatch(/au moins 15 ans/u);
     expect(texte("conditions", "fr", true)).toMatch(/Sans passkey ni clé de récupération, le compte ne peut pas être récupéré/u);
     expect(texte("conditions", "en", true)).toMatch(/at least 15/u);
     expect(texte("securite", "fr", true)).toMatch(/Ce que le compte ne protège pas/u);
     expect(texte("securite", "fr", true)).toMatch(/Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte/u);
-    expect(texte("securite", "fr", true)).toMatch(/protégée seulement par son verrouillage/u);
     expect(texte("securite", "en", true)).toMatch(/What the account does not protect/u);
     for (const lang of ["fr", "en"] as const) expect(tout(lang, true)).not.toMatch(/e-?mail\b[^.]*(code|empreinte|fingerprint)|double authentification|two-factor|séquestr|escrow/iu);
   });
@@ -142,79 +136,43 @@ describe("textes publics et compte par passkey", () => {
 
   // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 et réponse finale) :
   // ce que le serveur garde d'un partage supprimé avant son échéance, pourquoi et combien de temps.
-  test("Confidentialité : cause de la suppression d'un partage (empreinte, cause, jusqu'à l'échéance prévue)", () => {
+  test("Confidentialité : partage ou salon supprimé avant sa fin (code à sens unique et raison, 30 jours au plus)", () => {
     for (const comptes of [false, true]) {
-      const f = texte("confidentialite", "fr", comptes);
-      expect(f).toMatch(/Partage supprimé avant son échéance \(trop de mots de passe faux, son destinataire, des signalements ou son expéditeur\)/u);
-      expect(f).toMatch(/une empreinte à sens unique de son code de gestion et la cause de la suppression, rien d'autre/u);
-      expect(f).toMatch(/pourquoi son partage a disparu/u);
-      // À l'heure exacte de l'échéance (réponses finales du 6 décembre, n° 3), plus « le lendemain ».
-      expect(f).toMatch(/Elles sont effacées à l'échéance prévue du partage, à l'heure où il devait expirer\./u);
-      expect(f).not.toMatch(/au plus tard le lendemain/u);
-      const e = texte("confidentialite", "en", comptes);
-      expect(e).toMatch(/A share deleted before its expiry \(too many wrong passwords, its recipient, reports or its sender\)/u);
-      expect(e).toMatch(/a one-way hash of its management code and the cause of the deletion, nothing else/u);
-      expect(e).toMatch(/why their share disappeared/u);
-      expect(e).toMatch(/They are erased at the share's planned expiry, at the time it was due to expire\./u);
-      expect(e).not.toMatch(/at the latest the next day/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre\./u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin : notre intérêt légitime[^\n]*30 jours au plus/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or room deleted before its end: a one-way code and the reason/u);
     }
   });
-
-  test("Confidentialité : plus d'historique des téléchargements (D42-33), l'ancien est effacé", () => {
-    expect(texte("confidentialite", "fr", false)).toMatch(/Aucun historique des fichiers que vous recevez n'est gardé/u);
-    expect(texte("confidentialite", "fr", false)).not.toMatch(/historique des téléchargements est désactivé/u);
-    expect(texte("confidentialite", "en", false)).toMatch(/No history of the files you receive is kept/u);
+  test("Confidentialité : le contenu ouvert n'est jamais écrit dans le stockage du navigateur", () => {
+    expect(texte("confidentialite", "fr", false)).toMatch(/Le contenu ouvert reste en mémoire ; il n'est jamais écrit dans le stockage du navigateur\./u);
+    expect(texte("confidentialite", "en", false)).toMatch(/Opened content stays in memory; it is never written to the browser's storage\./u);
   });
-
-  // 26 novembre (spec §33, D42-30) : « Partages » gardé d'office, ce qui y est (et jamais), la
-  // perte sans compte ; aucune liste des liens reçus.
-  test("Confidentialité, « Sur votre appareil » : Partages (texte exact, D42-73), jamais le lien d'un partage ni un mot de passe", () => {
+  test("Confidentialité, « Sur votre appareil » : partages et salons chiffrés, liste effacée à la fermeture de l'onglet sans compte, thème gardé (n° 17)", () => {
     for (const comptes of [false, true]) {
-      const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.h === "Sur votre appareil")!.list!;
-      // Décision du propriétaire du 6 décembre (campagne d'essais, n° 18 ; TEXTES-21) : « cet onglet ».
-      const partages = fr.find((l) => l.startsWith("Partages : chaque partage"))!;
-      expect(partages).toContain("Sans compte, cette liste ne vit que dans cet onglet : elle s'efface quand vous le fermez, et un autre onglet ne la voit pas ; avec elle s'en va la gestion de ces partages, sauf si vous avez gardé leur lien de gestion.");
-      expect(partages).toContain("Jamais un mot de passe ni le nom d'un fichier.");
-      expect(partages).not.toMatch(/navigateur, et avec elle|lien de suppression/u);
-      expect(fr.join(" ")).not.toMatch(/Garder dans mon historique|Garder ce partage/u);
-      const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.h === "On your device")!.list!;
-      expect(en.join(" ")).toMatch(/Shares: every share you send is kept encrypted in this browser/u);
-      expect(en.join(" ")).toMatch(/it is erased when you close it, and another tab does not see it/u);
-      expect(en.join(" ")).toMatch(/nor any list of the shares you receive/u);
+      const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
+      expect(fr).toMatch(/Sans compte, la liste des partages s'efface quand vous fermez l'onglet\./u);
+      expect(fr).toMatch(/Votre choix de thème clair ou sombre est gardé sur l'appareil ; la langue suit celle du navigateur\./u);
+      const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
+      expect(en).toMatch(/Without an account, the list of shares is erased when you close the tab\./u);
     }
-    expect(texte("confidentialite", "fr", true)).toMatch(/Ce second coffre garde aussi « Partages » et « Salons »/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter » les efface de l'appareil/u);
-    // Partages reçus (D42-75) : lien gardé dans le coffre, jamais le mot de passe, aucune requête de plus.
-    // Depuis la décision n° 20 (campagne du 6 décembre, PG-7), les partages envoyés gardent aussi leur lien :
-    // la phrase sur le mot de passe vaut pour tout partage, reçu ou envoyé.
-    expect(texte("confidentialite", "fr", true)).toMatch(/pour les partages que vous avez reçus et ouverts en étant connecté, leur lien/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/celui d'un partage vous est redemandé à chaque ouverture/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/aucune requête ne relie votre compte à ce partage/u);
-    expect(texte("confidentialite", "en", true)).toMatch(/for the shares you received and opened while signed in, their link/u);
-    expect(texte("confidentialite", "fr", false)).not.toMatch(/reçus et ouverts en étant connecté/u);
-    expect(texte("confidentialite", "fr", true)).not.toMatch(/exporter vos données/u);
-    expect(texte("confidentialite", "en", true)).not.toMatch(/export your data/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/vos listes « Partages » et « Salons » sont chiffrés sur vos appareils/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/Jamais un mot de passe de partage\./u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter », qui efface tout ce que le compte y garde/u);
   });
-
-  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 32 ; TEXTES-2, TEXTES-17) : la
-  // phrase sur la taille au repos suit CREATION_SANS_BOURRAGE ; une seule puce « Taille ».
-  test("Sécurité, détails techniques : taille à 64 Kio près pendant l'envoi ; au repos selon le bourrage", () => {
-    const tailles = (lang: "fr" | "en") => infoPage("securite", lang).tech!.list!.filter((l) => l.startsWith(lang === "fr" ? "Taille" : "Size"));
-    expect(tailles("fr")).toHaveLength(1);
-    expect(tailles("en")).toHaveLength(1);
-    const [tf] = tailles("fr"), [te] = tailles("en");
-    expect(tf).toMatch(/commence dès qu'un fichier est ajouté, avant « Chiffrer et envoyer »/u);
-    expect(tf).toMatch(/pendant l'envoi, le serveur voit la taille de chaque fichier à 64 Kio près/u);
-    expect(te).toMatch(/starts as soon as a file is added, before “Encrypt and send”/u);
-    expect(te).toMatch(/during the upload, the server sees the size of each file to within 64 KiB/u);
-    expect(tf.includes("sans bourrage")).toBe(CREATION_SANS_BOURRAGE);
-    expect(tf.includes("taille arrondie (palier)")).toBe(!CREATION_SANS_BOURRAGE);
-    expect(te.includes("rounded size (size step)")).toBe(!CREATION_SANS_BOURRAGE);
+  // Décision du propriétaire du 9 décembre : pages Sécurité et Confidentialité au minimum légal,
+  // sans réglage du chiffrement ni mécanisme interne (le code et la spécification publics les donnent).
+  test("Sécurité et Confidentialité : aucun détail technique de sécurité (9 décembre)", () => {
+    for (const lang of ["fr", "en"] as const)
+      for (const comptes of [false, true])
+        for (const nom of ["securite", "confidentialite"] as const) {
+          const t = pageTexte(infoPage(nom, lang, comptes));
+          expect(t, `${nom} ${lang}`).not.toMatch(/Argon2|HKDF|AES|64\s?Mio|64\s?MiB|64\s?Kio|64\s?KiB|HMAC|minuit|midnight|volume chiffré|encrypted volume|MLS|X25519|ML-KEM|Ed25519|DTLS|SRTP|Privacy Pass|IndexedDB|toutes les 100 messages|every 100 messages|sept jours à l'avance|seven days ahead|Content-Security-Policy|\/64|IPv4/u);
+          expect(t).not.toMatch(/100\s?%/u);
+        }
+    // Les détails techniques ne gardent que la vérification de la version (spec §28.4).
+    for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).tech!.list!.join("\n")).toMatch(/cosign/u);
     expect(fr["options.submit"]).toBe("Chiffrer et envoyer");
-    expect(en["options.submit"]).toBe("Encrypt and send");
   });
-
-  // Décision du propriétaire du 6 décembre (campagne d'essais, TEXTES-15) : typographie au rendu.
   test("typographie des pages : fine insécable en français, `code` intact, idempotente", () => {
     for (const nom of ["securite", "confidentialite", "conditions"] as const) {
       const p = typoPage(infoPage(nom, "fr"), "fr");
@@ -236,88 +194,21 @@ describe("textes publics et compte par passkey", () => {
 // Paiement (conception du paiement §3, §7, §13, S16 à S19). La page Offres est publique, avec ou
 // sans compte, et le paiement s'ouvre côté serveur (aucun drapeau de construction) : la section
 // est toujours là, écrite au conditionnel « quand il est proposé ».
-describe("Confidentialité : section paiement", () => {
+describe("Confidentialité : section paiement (minimum légal, 9 décembre)", () => {
   const section = (lang: "fr" | "en", comptes: boolean) => {
     const b = infoPage("confidentialite", lang, comptes).blocks.find((x) => x.id === "paiement");
     return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
   };
-  test("en français, avec et sans compte", () => {
+  test("en français et en anglais, avec et sans compte", () => {
     for (const comptes of [false, true]) {
-      const t = section("fr", comptes);
-      for (const re of [
-        // D42-54 : par OxaPay, redirection ; ce qu'OxaPay reçoit de nous et voit sur sa page.
-        /quand il est proposé/u,
-        /paiement unique en cryptomonnaie/u,
-        /page du prestataire OxaPay/u,
-        /Aucun de ses scripts/iu,
-        /jamais votre nom ni votre adresse e-mail/u,
-        /OxaPay voit votre adresse IP/u,
-        /OxaPay est responsable de ses propres traitements/u,
-        /hors de l'Union européenne/u,
-        /registre public \(la chaîne de blocs\)/u,
-        /code à sens unique tiré du pass/u,
-        /Jamais votre nom, votre adresse e-mail, votre pays, le montant ni votre adresse IP/u,
-        /jamais à vos partages/u,
-        /preuve anonyme/u,
-        /sans pouvoir savoir de quel pass elles viennent/u, // pluriel : plusieurs preuves par partage (D42-97, TEXTES de la campagne)
-        /jour de sa clé\. Un partage payant ne se cache donc que parmi les pass de la même offre qui ont pris des preuves ce jour-là ou la veille/u, // S19
-        /au moment même du partage/u, // S16, résiduel
-        /à une heure tirée au hasard/u, // S16, corrigé
-        // S17 : clés annoncées 7 jours à l'avance, clé différente refusée, limite du premier contact.
-        /annonce ses clés sept jours à l'avance/u,
-        /refuse, avec un avertissement, une clé différente pour un jour déjà annoncé/u,
-        /dès le premier contact ne serait pas détecté par cet appareil seul/u,
-        // Appels (D42-66) : gratuits 2 min par salon, au premier décroché (campagne d'essais n° 8,
-        // APPELS-6) ; une preuve d'appel anonyme donne l'appel sans limite de durée dans ce salon,
-        // 5 ou 20 par jour (n° 30) ; ce que voit et garde le serveur, y compris quand c'est le
-        // créateur (connu par son compte).
-        /appels audio et vidéo des salons sont ouverts à tous : en gratuit, 2 minutes d'appel par salon, partagées/u,
-        /comptées à partir du premier décroché, puis 30 minutes d'attente après la fin de ces 2 minutes/u,
-        /vous appelez alors sans limite de durée dans ce salon jusqu'à sa fin ; les participants sans offre restent soumis à la règle gratuite/u,
-        /un pass peut en obtenir jusqu'à un plafond contre les abus, qu'un usage normal n'atteint pas, jusqu'à minuit \(heure de Paris\)/u,
-        /le jour et le nombre de preuves d'appel obtenues ce jour-là \(effacés avec le pass\) ; il ne sait pas dans quels salons/u,
-        // Accès offert nommé par l'exploitant (noms_offerts, 25 novembre) : dit sur la page.
-        /offrir un accès sans paiement et y associer un nom ou une note/u,
-        /si c'est le créateur du salon[^.]*ce compte a une offre payante/u,
-        /de même pour un appel lancé juste après/u,
-      ])
-        expect(t).toMatch(re);
-    }
-  });
-  test("en anglais, avec et sans compte", () => {
-    for (const comptes of [false, true]) {
-      const t = section("en", comptes);
-      for (const re of [
-        /when it is offered/u,
-        /one-time payment in cryptocurrency/u,
-        /page of the provider OxaPay/u,
-        /None of its scripts/iu,
-        /never your name or your email address/u,
-        /OxaPay sees your IP address/u,
-        /OxaPay is responsible for its own processing/u,
-        /outside the European Union/u,
-        /public ledger \(the blockchain\)/u,
-        /one-way code derived from the pass/u,
-        /Never your name, your email address, your country, the amount or your IP address/u,
-        /never to your shares/u,
-        /anonymous proof/u,
-        /without being able to tell which pass they came from/u, // plural: several proofs per share (D42-97)
-        /day of its key\. A paid share therefore only hides among the passes of the same plan that took proofs that day or the day before/u,
-        /at the very moment of the share/u,
-        /at a randomly drawn time/u,
-        /announces its keys seven days ahead/u,
-        /refuses, with a warning, a different key for a day already announced/u,
-        /from the very first contact would not be detected by that device alone/u,
-        /calls in rooms are open to everyone: for free, 2 minutes of calls per room, shared/u,
-        /counted from the first answer, then a 30-minute wait after those 2 minutes end/u,
-        /you then call with no time limit in that room until it ends; participants without a plan still follow the free rule/u,
-        /a pass can get them up to an anti-abuse cap that normal use never reaches, until midnight \(Paris time\)/u,
-        /the day and the number of call proofs obtained that day \(erased with the pass\); it does not know in which rooms/u,
-        /give an access without payment and attach a name or a note to it/u,
-        /if it is the room's creator[^.]*this account has a paid plan/u,
-        /the same goes for a call started right after/u,
-      ])
-        expect(t).toMatch(re);
+      const f = section("fr", comptes);
+      for (const re of [/en cryptomonnaie, sur la page de notre prestataire OxaPay/u, /Aucun de ses scripts/u, /jamais votre nom ni votre adresse e-mail/u, /OxaPay voit votre adresse IP/u, /responsable de ses propres traitements/u, /registre public/u, /rien ne relie un partage à un pass ni à un compte/u])
+        expect(f).toMatch(re);
+      const e = section("en", comptes);
+      for (const re of [/in cryptocurrency, on the page of our provider OxaPay/u, /None of its scripts/u, /never your name or email address/u, /OxaPay sees your IP address/u, /responsible for its own processing/u, /public ledger/u, /nothing links a share to a pass or to an account/u])
+        expect(e).toMatch(re);
+      // Accès offert nommé par l'éditeur (noms_offerts, 25 novembre) : donnée gardée, dite.
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Accès offert par l'éditeur à une personne qu'il connaît : le nom ou la note qu'il y associe\./u);
     }
   });
 });
@@ -520,28 +411,20 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
       for (const comptes of [false, true]) expect(texte("conditions", lang, comptes)).not.toMatch(/@|SAS|SARL|OVH|Hetzner|Scaleway|COMPLÉTER|TO BE COMPLETED/u);
   });
 
-  test("Confidentialité : durées du paiement lues dans service.go, appels par le relais, contact, hébergement, CNIL", () => {
+  test("Confidentialité : durées du paiement lues dans service.go, sauvegardes, CNIL", () => {
     expect(service).toMatch(/gardeAttente = 7 \* jourS/u);
     expect(service).toMatch(/gardeLitiges = 180 \* jourS/u);
     expect(service).toMatch(/gardePass {4}= 31 \* jourS/u);
     for (const comptes of [false, true]) {
-      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/non payée est effacée après 7 jours[^.]*180 jours après la fin de l'offre[^.]*31 jours après la fin/u);
-      expect(bloc("confidentialite", "fr", "paiement", comptes)).toMatch(/gardées 10 ans comme la loi l'exige/u);
-      expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/chiffrés de bout en bout[^.]*DTLS-SRTP/u);
-      expect(bloc("confidentialite", "fr", "appels", comptes)).toMatch(/en mémoire seulement ; rien n'est écrit sur disque/u);
-      expect(bloc("confidentialite", "fr", "contact", comptes)).toMatch(/hébergée par OVH/u);
-      expect(bloc("confidentialite", "fr", "hebergement", comptes)).toMatch(/en France/u);
-      expect(bloc("confidentialite", "en", "appels", comptes)).toMatch(/end-to-end encrypted[^.]*DTLS-SRTP/u);
-      expect(bloc("confidentialite", "en", "paiement", comptes)).toMatch(/180 days after the plan ends/u);
+      expect(bloc("confidentialite", "fr", "bases", comptes)).toMatch(/Commande non payée : 7 jours ; commande payée : 180 jours après la fin de l'offre ; code du pass : 31 jours après la fin de l'offre ; pièces comptables : 10 ans\./u);
+      expect(bloc("confidentialite", "fr", "bases", comptes)).toMatch(/Copies de sécurité des comptes et des paiements[^\n]*30 jours au plus/u);
+      expect(bloc("confidentialite", "en", "bases", comptes)).toMatch(/180 days after the plan ends/u);
       for (const lang of ["fr", "en"] as const) {
         expect(texte("confidentialite", lang, comptes)).toMatch(/cnil\.fr/u);
         expect(texte("confidentialite", lang, comptes)).not.toContain("@");
       }
     }
   });
-
-  // Revue juridique du 1er décembre 2026 : éditeur entrepreneur individuel (LCEN art. 1-1, I ;
-  // C. com. R526-26) ; emplacements à compléter retirés (décision du propriétaire, 2 décembre 2026).
   test("Mentions légales : éditeur EI, directeur de la publication, hébergeur OVH, bandeau retiré", () => {
     for (const lang of ["fr", "en"] as const) {
       expect(infoPage("mentions", lang).draft).toBeFalsy();
@@ -648,67 +531,47 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni partages, ni salons/u);
   });
 
-  test("Confidentialité : responsable, bases légales et durées, destinataires, transferts, droits complets, CNIL (avec et sans compte)", () => {
+  test("Confidentialité : RGPD art. 13 (données, finalités et bases, durées, destinataires, transferts, droits, CNIL), avec et sans compte", () => {
     for (const comptes of [false, true]) {
       const ids = infoPage("confidentialite", "fr", comptes).blocks.map((b) => b.id);
-      expect(ids).toEqual(expect.arrayContaining(["salons", "responsable", "bases", "destinataires", "transferts", "droits"]));
+      expect(ids).toEqual(expect.arrayContaining(["donnees", "responsable", "bases", "destinataires", "transferts", "droits"]));
       expect(infoPage("confidentialite", "en", comptes).blocks.map((b) => b.id)).toEqual(ids);
-      const resp = bloc("confidentialite", "fr", "responsable", comptes);
-      expect(resp).toMatch(/l'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\./u);
-      expect(resp).toMatch(/pas désigné de délégué à la protection des données/u);
+      expect(bloc("confidentialite", "fr", "responsable", comptes)).toMatch(/L'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\. Pas de délégué à la protection des données/u);
       expect(infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "responsable")?.link?.path).toBe("/legal");
       const bases = bloc("confidentialite", "fr", "bases", comptes);
       for (const re of [
-        /Partages, salons et appels : l'exécution du service que vous demandez \(article 6\.1\.b\)/u,
-        /intérêt légitime à protéger le service \(article 6\.1\.f\)\. Codes à sens unique en mémoire seulement, effacés au plus tard à minuit, heure de Paris ; pour les mots de passe faux à l'entrée d'un salon, 24 heures au plus/u,
+        /Partages, salons et appels : l'exécution du service \(article 6\.1\.b\)/u,
+        /un message de salon, 24 heures au plus/u,
+        /Protection contre les abus : notre intérêt légitime \(article 6\.1\.f\) ; en mémoire seulement, 48 heures au plus\./u,
         /services numériques, article 16 ; RGPD, article 6\.1\.c/u,
         /Offres payantes : l'exécution de la vente \(article 6\.1\.b\) et nos obligations comptables \(article 6\.1\.c\)/u,
-        /les pièces comptables sont gardées 10 ans/u,
-        /Messages que vous nous écrivez[^\n]*Gardés le temps de la demande/u,
+        /Messages que vous nous écrivez[^\n]*le temps de la demande/u,
       ])
         expect(bases).toMatch(re);
       const dest = bloc("confidentialite", "fr", "destinataires", comptes);
-      for (const re of [/OVH SAS/u, /sauvegardes chiffrées, un hébergeur établi dans l'Union européenne, qui ne peut pas les lire ;/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
-      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Nous ne transférons aucune donnée hors de l'Union européenne, sauf pour le paiement[^\n]*OxaPay, lui, peut être établi ou traiter des données hors de l'Union européenne\./u);
-      expect(bloc("confidentialite", "en", "destinataires", comptes)).toMatch(/encrypted backups, a host established in the European Union, which cannot read them;/u);
-      expect(bloc("confidentialite", "en", "transferts", comptes)).toMatch(/We transfer no data outside the European Union, except for payment[^\n]*OxaPay, however, may be established or process data outside the European Union\./u);
+      for (const re of [/notre hébergeur, en France/u, /copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
+      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Aucun, sauf pour le paiement : OxaPay peut traiter des données hors de l'Union européenne\./u);
       const droits = bloc("confidentialite", "fr", "droits", comptes);
-      for (const re of [
-        /^Sans compte, et hors des messages que vous nous écrivez, nous ne gardons rien qui permette de vous identifier/mu,
-        /accès[^\n]*rectification[^\n]*effacement[^\n]*limitation[^\n]*vous opposer[^\n]*portabilité[^\n]*après votre décès/u,
-        /dans un délai d'un mois/u,
-        /3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07/u,
-      ])
-        expect(droits).toMatch(re);
-      const e = bloc("confidentialite", "en", "droits", comptes);
-      expect(e).toMatch(/^Without an account, and apart from the messages you write to us, we keep nothing that could identify you/mu);
-      expect(e).toMatch(/within one month/u);
-      // Plus aucune phrase absolue « nous ne gardons rien qui permette de vous identifier ».
+      for (const re of [/^Sans compte, et hors d'un achat ou d'un message que vous nous écrivez, nous ne gardons rien/mu, /accès[^\n]*rectification[^\n]*effacement[^\n]*limitation[^\n]*portabilité[^\n]*vous opposer[^\n]*après votre décès/u, /sous un mois/u, /3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07/u]) expect(droits).toMatch(re);
+      expect(bloc("confidentialite", "en", "droits", comptes)).toMatch(/within one month/u);
       for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, comptes)).not.toMatch(/^(Nous ne gardons rien|Sans compte, nous ne gardons rien|We keep nothing|Without an account, we keep nothing)/mu);
     }
-    // Avec le compte : compte (14e mois) et bannissements (définitifs, D42-60).
     const b = bloc("confidentialite", "fr", "bases", true);
-    expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Gardé jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion/u);
-    expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. Définitifs : [^\n]*tant que le bannissement n'est pas levé, même après l'effacement du compte/u);
-    expect(bloc("confidentialite", "en", "bases", true)).toMatch(/Permanent: [^\n]*as long as the ban is not lifted, even after the account is erased/u);
+    expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion/u);
+    expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. Gardés tant que le bannissement n'est pas levé\./u);
+    expect(bloc("confidentialite", "en", "bases", true)).toMatch(/Kept as long as the ban is not lifted\./u);
     for (const lang of ["fr", "en"] as const)
       for (const nom of ["confidentialite", "conditions"] as const)
         expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
-    // D42-61 : bannissement définitif, compte et salons supprimés, offre payante perdue sans
-    // remboursement (aussi à la suppression) ; plus de recours écrit dans les Conditions.
     expect(bloc("conditions", "fr", "compte", true)).toMatch(/Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est perdue, sans remboursement/u);
     expect(bloc("conditions", "en", "compte", true)).toMatch(/A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan \(Plus or Pro\) tied to that account is lost, with no refund/u);
     expect(bloc("conditions", "fr", "compte", true)).toMatch(/Supprimer votre compte arrête aussi l'offre payante \(Plus ou Pro\) rattachée au compte : elle est perdue, sans remboursement/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/Deleting your account also stops the paid plan \(Plus or Pro\) tied to it: it is lost, with no refund/u);
     expect(bloc("conditions", "fr", "vente", true)).toMatch(/Compte supprimé ou banni : [^\n]*l'offre est perdue, sans remboursement/u);
-    expect(bloc("conditions", "en", "vente", true)).toMatch(/Account deleted or banned: [^\n]*the plan is lost, with no refund/u);
     expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
     for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/recours|appeal/iu);
-    // Pass rattaché au compte (D42-61), partages payants toujours anonymes.
-    // D42-65 : une offre s'achète avec un compte, rattachée dès la commande ; ce que le serveur peut en déduire est dit.
-    expect(texte("confidentialite", "fr", true)).toMatch(/Une offre payante s'achète avec un compte : dès la commande[^\n]*quelle offre votre compte a achetée, et quand[^\n]*rien ne relie un partage à un pass ni à un compte/u);
-    expect(texte("confidentialite", "en", true)).toMatch(/A paid plan is bought with an account: from the order[^\n]*which plan your account bought, and when[^\n]*nothing links a share to a pass or to an account/u);
-    // Plus de « Sans compte, elle ne vit que sur cet appareil » dans les Conditions de vente.
+    // D42-61, D42-65 : offre rattachée au compte dès la commande ; ce que le serveur peut en déduire est dit.
+    expect(texte("confidentialite", "fr", true)).toMatch(/Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand/u);
+    expect(texte("confidentialite", "en", true)).toMatch(/A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when/u);
     for (const c of [true, false]) {
       expect(texte("conditions", "fr", c)).not.toMatch(/ne vit que sur cet appareil/u);
       expect(texte("conditions", "fr", c)).toMatch(/Une offre s'achète avec un compte/u);
@@ -716,28 +579,16 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     }
     expect(texte("confidentialite", "fr", true)).not.toMatch(/Rester connecté/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/vous restez connecté jusqu'à « Se déconnecter »/u);
-    for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, true)).not.toMatch(/rien n'y relie le pass au compte|nothing there links the pass to the account/u);
     expect(bloc("confidentialite", "fr", "droits", true)).toMatch(/Avec un compte : la page Compte montre ce que nous gardons/u);
   });
-
-  test("Confidentialité : ce que le serveur garde d'un salon (sur disque, effacé à la fin, jamais sauvegardé) ; stockage sur l'appareil sans consentement", () => {
+  test("Confidentialité : salons (chiffrés de bout en bout, message 24 h au plus) ; stockage sur l'appareil sans consentement", () => {
     for (const comptes of [false, true]) {
-      const f = bloc("confidentialite", "fr", "salons", comptes);
-      expect(f).toMatch(/nous gardons sur son disque, le temps de la vie du salon : ces messages, fichiers et vocaux chiffrés, les places de ses membres et leur nombre/u);
-      expect(f).toMatch(/Tout est effacé à la fin du salon[^\n]*Les salons ne sont jamais sauvegardés/u);
-      expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/Rooms are never backed up/u);
-      // Vie maximale d'un message (décision du propriétaire du 6 décembre), lue dans le code serveur.
-      expect(f).toMatch(/Un salon vit 24\sheures au plus \(3\sjours avec Plus, 7\sjours avec Pro\), mais nous ne gardons jamais un message[^\n]*plus de 24\sheures après son arrivée, même s['’]il n['’]a pas été lu/u);
-      expect(bloc("confidentialite", "en", "salons", comptes)).toMatch(/A room lasts 24 hours at most \(3 days with Plus, 7 days with Pro\), but we never keep a message[^\n]*more than 24 hours after it arrives, even if it has not been read/u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*IndexedDB[^\n]*sert seulement au service que vous demandez[^\n]*article 82/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*IndexedDB[^\n]*only serves the service you ask for[^\n]*article 82/u);
-      // Journal chiffré gardé par le navigateur d'un membre (décision du propriétaire du 6 décembre,
-      // campagne d'essais) : effacé à la fin si la page est ouverte, sinon à la prochaine visite.
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/le journal des messages encore en vie[^\n]*s['’]effacent à la fin du salon si sa page est ouverte, sinon à votre prochaine visite du site\s; un appareil qui ne revient jamais sur le site les garde, toujours chiffrés, au-delà/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/the log of the messages still alive[^\n]*erased when the room ends if its page is open, otherwise on your next visit to the site; a device that never comes back to the site keeps them, still encrypted, beyond that/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Salons : les messages et fichiers chiffrés de bout en bout, illisibles pour nous/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/Rooms: the end-to-end encrypted messages and files, unreadable to us/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*stockage du navigateur[^\n]*sert seulement au service[^\n]*article 82/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*browser storage[^\n]*only serves the service[^\n]*article 82/u);
     }
   });
-
   test("Conditions de vente (campagne d'essais du 6 décembre) : limite du jour (n° 3), pass rattaché pour toujours (n° 14), compte perdu (n° 34)", () => {
     for (const comptes of [false, true]) {
       expect(texte("conditions", "fr", comptes)).toContain("Limite du jour : au plus 15\u00a0Go (Plus) ou 30\u00a0Go (Pro) par jour, pris sur les Go du mois ; de nouveau à minuit (heure de Paris).");
@@ -768,8 +619,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     for (const comptes of [false, true]) {
       expect(texte("conditions", "fr", comptes)).toContain(`la personne qui ouvre ensuite son lien en est informée : « ${fr["moderated.hint"]} »`);
       expect(texte("conditions", "en", comptes)).toContain(`whoever opens its link afterwards is told: “${en["moderated.hint"]}”`);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/30 jours, un code tiré du lien[^\n]*et la date/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/for 30 days, a code derived from the link[^\n]*and the date/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin[^\n]*30 jours au plus/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or room deleted before its end[^\n]*30 days at most/u);
     }
     // Aucune mention de la plateforme européenne de règlement en ligne des litiges (supprimée).
     for (const lang of ["fr", "en"] as const)

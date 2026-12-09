@@ -10,14 +10,14 @@ const w = (isMobile: boolean) => (isMobile ? 390 : 1440);
 /** Captures de la page Contact, de la section « Vérifier cette version » et du pied de page. */
 const CAPTURES = fileURLToPath(new URL("../test-results/captures/", import.meta.url));
 
-test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, onglet, PDF et archives, caméra) ; jamais « 100 % » ; capture", async ({ page, shh, isMobile }) => {
+test("Sécurité : chiffrement, ce que voit le serveur, limites ; minimum légal sans détail technique (9 décembre) ; jamais « 100 % » ; capture", async ({ page, shh, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(shh.origin + "/security");
   await expect(page.getByRole("heading", { level: 1, name: "Sécurité" })).toBeVisible();
-  for (const h of ["Chiffré sur votre appareil", "Le lien et le mot de passe", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "QR code et partage en un geste", "Caméra et micro"])
+  for (const h of ["Chiffré de bout en bout", "Le lien et le mot de passe", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "QR code et partage en un geste", "Caméra et micro"])
     await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
   const main = page.locator("main");
-  for (const x of ["historique", "stockage de cet onglet", "Les archives et les formats non pris en charge partent tels quels", "anciens passages", "adresse IP", "jusqu'à la fin de sa durée", "Les noms de fichiers, leurs types et vos textes sont chiffrés aussi"]) await expect(main).toContainText(x);
+  for (const x of ["historique", "capture d'écran", "adresse IP", "à la fin de sa durée", "Jamais la clé ni le mot de passe"]) await expect(main).toContainText(x);
   const text = await main.innerText();
   expect(text).not.toMatch(/100\s?%|sécurisé à|audit|Suisse|Islande/i);
   // Retours UI6 : corps sans jargon ni noms d'algorithmes ; détails repliés en bas, liens publics.
@@ -25,7 +25,8 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, ong
   const tech = page.locator("[data-tech]");
   await expect(tech).not.toHaveAttribute("open");
   await tech.locator("summary").click();
-  for (const x of ["AES-256-GCM", "Argon2id", "Permissions-Policy"]) await expect(tech).toContainText(x);
+  await expect(tech).toContainText("cosign");
+  expect(await tech.innerText()).not.toMatch(/AES|Argon|HKDF|Permissions-Policy/);
   await expect(tech.getByRole("link", { name: /Code source public/ })).toHaveAttribute("href", "https://github.com/Skoow/shhgone");
   await expect(tech.getByRole("link", { name: /Spécification publique/ })).toHaveAttribute("href", /docs\/conception\/specs\/2026-11-03-shhdrop-design\.md$/);
   await tech.locator("summary").click();
@@ -36,9 +37,9 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites (historique, ong
 test("Confidentialité, Signaler, Conditions, Mentions : contenus, aucun bandeau « En cours de rédaction », aucun e-mail ni identité inventée", async ({ page, shh }) => {
   await page.goto(shh.origin + "/privacy");
   await expect(page.locator("main")).toContainText("Aucun cookie");
-  await expect(page.locator("main")).toContainText("Votre adresse IP n'est pas enregistrée.");
+  await expect(page.locator("main")).toContainText("Votre adresse IP n'est pas enregistrée");
   // Aucun repli Google reCAPTCHA (retiré) : la page n'en parle pas.
-  await expect(page.locator("#verification")).toContainText("sans service extérieur");
+  await expect(page.locator("#pas")).toContainText("sans service extérieur");
   await expect(page.locator("main")).not.toContainText("Google");
   await page.goto(shh.origin + "/report");
   await expect(page.getByRole("heading", { level: 1, name: "Signaler un abus" })).toBeVisible();
