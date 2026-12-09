@@ -57,7 +57,7 @@
   <button type="button" class="ouvrir" bind:this={bouton} aria-expanded={ouvert} aria-controls="{uid}-liste" onclick={() => (ouvert = !ouvert)} data-salon-accueil>
     <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
     <span class="marque" aria-hidden="true"><Logo variant="mark" /></span>
-    <span class="long">{t("salon.sortie.bouton")}</span><span class="court" aria-hidden="true">{t("salon.sortie.court")}</span>
+    <span class="long">{t("salon.sortie.bouton")}</span><span class="court">{t("salon.sortie.court")}</span>
   </button>
   {#if ouvert}
     <ul class="liste" id="{uid}-liste" data-salon-sortie>
