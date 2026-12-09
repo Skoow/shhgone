@@ -255,6 +255,8 @@ export class ClientSalon {
   #fini = false;
   /** Plus grand numéro `r` d'exclusion ou de rotation vu (0x09). */
   #dernierR = 0;
+  /** Dernière rotation dont nous tenons la clé (colis ouvert, ou G' adopté par le créateur). */
+  #rAdopte = 0;
   /** Rotation de l'invitation préparée par le créateur, en attente de son envoi ou de son écho. */
   #rotation: { r: number; cles: ClesSalon; cle: Uint8Array; kLien: Uint8Array; envoyee: boolean; salon?: Salon } | undefined;
   /** Faux après une rotation reçue : l'ancien lien n'ouvre plus le salon (pas de nouvelle entrée par lui). */
@@ -1238,6 +1240,9 @@ export class ClientSalon {
         } catch (e) {
           const m = (e as Error).message;
           if (m === "attente_pleine") return this.#reprendre();
+          // Rotation vue au rattrapage sans colis ouvert (revenu sans état gardé) : la
+          // description est sous une clé que nous n'avons pas ; attendre ne servirait à rien.
+          if (m === "description_invalide" && !this.createur && this.#dernierR > this.#rAdopte) return this.#terminer("invitation_changee");
           // description_invalide (périmée, abîmée) : la suivante (0x12) ou une relecture dans 10 s.
           if (m !== "deja_membre" && m !== "commit_en_cours") this.#attendreDescription();
           return;
@@ -1399,6 +1404,7 @@ export class ClientSalon {
         return this.#terminer("invitation_changee");
       }
       this.#salon = neuf;
+      this.#rAdopte = Math.max(this.#rAdopte, o.n);
       this.#arreterVol();
       this.#reprendreLaFile();
       this.#kps.clear();
@@ -1472,6 +1478,7 @@ export class ClientSalon {
     const rot = this.#rotation;
     if (!rot?.salon) return;
     this.#rotation = undefined;
+    this.#rAdopte = Math.max(this.#rAdopte, rot.r);
     this.#arreterVol();
     this.#reprendreLaFile();
     this.#kps.clear();

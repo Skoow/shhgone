@@ -418,6 +418,35 @@ describe("entrée libre : membre restant après une rotation", () => {
     expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "invitation_changee" });
   });
 
+  it("revenu sans état après une rotation (0x09 vu au rattrapage, aucun colis ouvert) : « l'invitation a changé », jamais une boucle sur la description", async () => {
+    const b = banc({ reponses: { "GET /description": DESC(9, 2) } });
+    b.ws.recevoir(liste(6, [[0, NONCE0], [1, NONCE1], [2, NONCE2]]));
+    b.ws.recevoir(exclusion(7, 2, 1));
+    const p = b.ws.envoyes.find((x) => x[0] === 0x04)!;
+    const pong = new Uint8Array(17);
+    pong[0] = 0x08;
+    pong.set(p.slice(1), 9);
+    b.ws.recevoir(pong);
+    await vide();
+    await vide();
+    expect(b.m.journal.some((l) => l.startsWith("entrer "))).toBe(false);
+    expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "invitation_changee" });
+    expect(b.attentes.some((a) => a.ms === 10_000)).toBe(false);
+  });
+
+  it("après le colis ouvert, une description illisible n'est pas prise pour une rotation manquée", async () => {
+    const colis = new Uint8Array(1236).fill(1);
+    const b = membre({ "GET /parcel": [200, { parcel: b64(colis) }], "GET /description": [DESC(5), DESC(9, 2)] });
+    await vide();
+    b.ws.recevoir(exclusion(7, 2, 1));
+    await vide();
+    await vide();
+    await vide();
+    expect(b.m.journal).toContain("rejoindreRotation 1");
+    expect(b.c.fini).toBe(false);
+    expect(b.attentes.some((a) => a.ms === 10_000)).toBe(true);
+  });
+
   it("colis d'une rotation plus ancienne que le dernier 0x09 : refusé", async () => {
     const vieux = new Uint8Array(1236).fill(1);
     const b = membre({ "GET /parcel": [200, { parcel: b64(vieux) }] });
