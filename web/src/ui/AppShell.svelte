@@ -428,6 +428,16 @@
   main:has(> :global(.home)) {
     padding-block-end: 0;
   }
+  /* Pages du compte : le fond continu (.deux, Cadre.svelte) va de l'en-tête au pied, sans marge
+     de page à compenser. Avant (9 décembre, point C) : marges négatives de 24 px contre 12 et
+     32 px sur téléphone, d'où une bande de 8 px du fond de nuit, presque noire, entre le
+     formulaire et le pied au défilement. Le fond remplit aussi toute la hauteur de <main>
+     (flex 1) quand la page est courte. */
+  main:has(:global([data-panneaux])) {
+    display: flex;
+    flex-direction: column;
+    padding-block: 0;
+  }
   main:has(> :global(.home)) + .foot,
   main:has(:global([data-panneaux])) + .foot,
   main:has(:global([data-salon-entree])) + .foot {

@@ -124,56 +124,25 @@
   .sheet[open]::backdrop {
     animation: fade var(--dur-slow) var(--ease-out);
   }
-  /* Téléphone : feuille ancrée en bas, qui monte depuis le bord (UI §20.4, courbe sans rebond). */
-  @media (max-width: 899px) {
-    .sheet {
-      margin: auto 0 0;
-      width: 100vw;
-      padding-top: var(--sp-5);
-      border-end-start-radius: 0;
-      border-end-end-radius: 0;
-      border-inline: 0;
-      border-bottom: 0;
-      padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-      padding-inline: max(var(--sp-5), env(safe-area-inset-left, 0px)) max(var(--sp-5), env(safe-area-inset-right, 0px));
-    }
-    /* Poignée : repère visuel d'une feuille, comme une app. */
-    .sheet::before {
-      content: "";
-      position: absolute;
-      top: 8px;
-      left: 50%;
-      width: 36px;
-      height: 4px;
-      margin-left: -18px;
-      border-radius: 2px;
-      background: rgb(var(--fg-rgb) / 0.22);
-    }
-    .sheet[open] {
-      animation: sheet-up 340ms var(--ease-view);
-    }
-  }
   /* Fenêtre de confirmation (8 décembre) : son haut tombe là où commence une carte de message
-     (--haut-carte, tokens.css), quel que soit son contenu ; elle grandit vers le bas. Sur
-     téléphone aussi : carte posée en haut, avec la gouttière de 16 px, au lieu de la feuille du
-     bas. */
+     (--haut-carte, tokens.css), quel que soit son contenu ; elle grandit vers le bas. */
   .sheet.haut {
     margin: var(--haut-carte) auto auto;
     max-height: calc(100dvh - var(--haut-carte) - var(--sp-4));
   }
+  /* Téléphone (point B, 9 décembre) : une seule règle pour toutes les fenêtres, confirmations,
+     formulaires et listes d'actions : carte posée à --haut-carte sous le haut de l'écran (plus
+     la zone sûre de l'encoche), gouttière de 16 px, elle grandit vers le bas et défile
+     au-delà. Plus de feuille ancrée en bas (UI §20.4, remplacée). */
   @media (max-width: 899px) {
+    .sheet,
     .sheet.haut {
       width: calc(100vw - 2 * var(--sp-4));
-      margin: var(--haut-carte) auto auto;
+      margin: calc(var(--haut-carte) + env(safe-area-inset-top, 0px)) auto auto;
+      max-height: calc(100dvh - var(--haut-carte) - env(safe-area-inset-top, 0px) - var(--sp-4) - env(safe-area-inset-bottom, 0px));
       padding: var(--sp-5);
       border: 1px solid var(--line);
       border-radius: var(--r-xl);
-    }
-    .sheet.haut::before {
-      content: none;
-    }
-    .sheet.haut[open] {
-      animation: sheet-in var(--dur-slow) var(--ease-out);
     }
   }
   .head {
@@ -190,6 +159,14 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
+    text-align: center;
+    text-wrap: balance;
+  }
+  /* Titre centré (point B) : une cale de la largeur de la croix, à gauche, le garde au milieu
+     de la fenêtre. */
+  .head::before {
+    content: "";
+    flex: 0 0 44px;
   }
   /* Fermer : toujours en haut à droite, 44 × 44 px même sous un titre long. */
   .head > :global(button) {
@@ -200,11 +177,6 @@
     from {
       opacity: 0;
       transform: translateY(16px);
-    }
-  }
-  @keyframes sheet-up {
-    from {
-      transform: translateY(100%);
     }
   }
   @keyframes fade {

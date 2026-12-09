@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { addText, readyHeading, sendButton } from "./send-helpers";
+import { addText, enterComposer, readyHeading, sendButton } from "./send-helpers";
 
 test.use({ locale: "fr-FR" });
 test.skip(({ isMobile }) => !isMobile, "téléphone seulement");
@@ -54,4 +54,61 @@ test("le titre d'une feuille de confirmation tient sur une ligne, même hors de 
   });
   await surUneLigne(page.locator("dialog[data-piege] h2"));
   await page.screenshot({ path: `${SHOTS}confirmation-${browserName}-390.png` });
+});
+
+/** Haut de la fenêtre, --haut-carte attendu, et écart entre le centre du titre et celui de la fenêtre. */
+async function position(dlg: Locator): Promise<{ haut: number; attendu: number; ecart: number }> {
+  return dlg.evaluate((d) => {
+    const r = d.getBoundingClientRect();
+    const h = d.querySelector("h2")!;
+    const rg = document.createRange();
+    rg.selectNodeContents(h);
+    const t = rg.getBoundingClientRect();
+    const sonde = document.createElement("div");
+    sonde.style.cssText = "position:fixed;top:0;height:var(--haut-carte)";
+    document.body.append(sonde);
+    const attendu = sonde.getBoundingClientRect().height;
+    sonde.remove();
+    return { haut: r.top, attendu, ecart: Math.abs(t.left + t.width / 2 - (r.left + r.width / 2)) };
+  });
+}
+
+// Point B (9 décembre) : sur téléphone, toutes les fenêtres s'ouvrent à la même hauteur
+// (--haut-carte, comme les cartes de message), titre centré : liste d'ajout, éditeur de texte,
+// options, confirmation.
+test("fenêtres du téléphone : même hauteur (--haut-carte), titre centré", async ({ page, shh, browserName }) => {
+  mkdirSync(SHOTS, { recursive: true });
+  await page.goto(shh.origin + "/");
+  await enterComposer(page);
+  const vues: string[] = [];
+  const verifier = async (nom: string, dlg: Locator) => {
+    await expect(dlg).toBeVisible();
+    await page.waitForTimeout(450); // fin de l'entrée (16 px de montée)
+    const { haut, attendu, ecart } = await position(dlg);
+    expect(Math.abs(haut - attendu), `${nom} : haut ${haut}, attendu ${attendu}`).toBeLessThanOrEqual(1);
+    expect(ecart, `${nom} : titre décentré de ${ecart} px`).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: `${SHOTS}${nom}-${browserName}-390.png` });
+    vues.push(nom);
+  };
+  await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
+  const ajout = page.getByRole("dialog", { name: "Ajouter" });
+  await verifier("ajout", ajout);
+  await ajout.getByRole("button", { name: /^Note/ }).click();
+  const texte = page.getByRole("dialog", { name: "Nouveau texte" });
+  await verifier("texte", texte);
+  await texte.getByLabel("Contenu").fill("Note");
+  await texte.getByRole("button", { name: "Ajouter" }).click();
+  await expect(texte).toBeHidden();
+  await page.getByRole("button", { name: /^Options/ }).click();
+  const options = page.getByRole("dialog", { name: "Options" });
+  await verifier("options", options);
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  await (await sendButton(page)).click();
+  await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
+  const done = page.locator(".ready .done").getByRole("button", { name: "Nouveau partage", exact: true });
+  await done.scrollIntoViewIfNeeded();
+  await done.click();
+  await verifier("confirmation", page.getByRole("dialog", { name: "Nouveau partage" }));
+  expect(vues).toEqual(["ajout", "texte", "options", "confirmation"]);
 });

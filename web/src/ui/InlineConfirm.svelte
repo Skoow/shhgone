@@ -57,7 +57,8 @@
   let trigger: HTMLButtonElement | undefined = $state();
   let cancel: HTMLButtonElement | undefined = $state();
   const uid = $props.id();
-  // Téléphone (< 900 px), façon app : la question monte dans une feuille du bas, gros boutons.
+  // Téléphone (< 900 px), façon app : la question s'ouvre dans une fenêtre posée à --haut-carte
+  // (Sheet.svelte, point B du 9 décembre), gros boutons.
   // Ordinateur : pas de modale, le bouton est remplacé sur place.
   const narrow = new MediaQuery("max-width: 899px");
   let sheet = $state(false);

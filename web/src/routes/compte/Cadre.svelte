@@ -160,8 +160,9 @@
     grid-template-columns: minmax(0, 1.1fr) minmax(min(100%, 34rem), 0.9fr);
     grid-template-areas: "scene panneau";
     min-height: calc(100dvh - 64px);
+    flex: 1 0 auto;
     margin-inline: calc(50% - 50cqw);
-    margin-block: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+    /* Aucune marge verticale : <main> n'en a pas sur ces pages (AppShell.svelte). */
     /* Un seul fond pour les deux moitiés (aucune couture entre la scène et le formulaire) :
        lueur menthe à gauche, bleue en bas au centre et en haut à droite. */
     background:
@@ -602,10 +603,12 @@
       padding: 0;
       font-size: var(--fs-small);
     }
+    /* Point B (9 décembre) : le formulaire commence à la même hauteur que les fenêtres et les
+       cartes de message (--haut-carte, tokens.css ; 60 px d'en-tête au-dessus), plus centré
+       dans la hauteur de l'écran. */
     .panneau {
-      align-content: center;
-      min-height: calc(100dvh - 64px);
-      padding: var(--sp-5) var(--sp-4) var(--sp-6);
+      align-content: start;
+      padding: calc(var(--haut-carte) - 60px) var(--sp-4) var(--sp-6);
       box-shadow: none;
     }
     /* Téléphone et tablette : pas de carte autour du formulaire (toute la largeur lui sert). */
