@@ -44,6 +44,8 @@ esac
 # shellcheck source=deploy/lire-env.sh
 . deploy/lire-env.sh
 lire_env deploy/.env 0 || die "deploy/.env refusé (voir ci-dessus)"
+# shellcheck source=deploy/verrous.sh
+. deploy/verrous.sh
 racine=${SHH_DATA_ROOT:-/srv/shhdrop}
 nom=shhdrop
 
@@ -182,6 +184,22 @@ site_garde_coupe() {
 	[ -f "$racine/urgence/compromission" ]
 }
 
+# copie_en_avance <dépôt> <fichier du commit installé> : code 0, et « <HEAD> <installé> », si la
+# copie du dépôt n'est pas sur le commit installé (verrou V2 ; à défaut deploy/.release.commit).
+# Remettre alors en service relancerait l'image installée avec la configuration (compose.yaml,
+# deploy.sh, droits des secrets) d'une autre version : le 8 décembre, la copie avancée à la 1.0.4
+# par un maj.sh arrêté a relancé l'image 1.0.2 en boucle, site coupé. Commit installé inconnu ou
+# HEAD illisible : code 1, deploy.sh tranche (ses verrous).
+copie_en_avance() {
+	local depot=$1 f=$2 inst head
+	inst=$(cat -- "$f" 2>/dev/null || true)
+	commit_valide "$inst" || inst=$(cat -- "$depot/deploy/.release.commit" 2>/dev/null || true)
+	commit_valide "$inst" || return 1
+	head=$(git_sur "$depot" /dev/null rev-parse --verify --quiet HEAD 2>/dev/null) || return 1
+	commit_valide "$head" && [ "$head" != "$inst" ] || return 1
+	printf '%s %s\n' "$head" "$inst"
+}
+
 # 3. Remettre la version en service (provenance et verrous revérifiés par deploy.sh), sauf site
 #    coupé exprès, compromission présumée notée ou alerte en cours.
 if site_garde_coupe; then
@@ -190,6 +208,22 @@ if site_garde_coupe; then
 	exit 0
 fi
 [ -f deploy/.release ] || die "deploy/.release absent : aucune version installée (README §2)"
+if avance=$(copie_en_avance "$PWD" "$VERROUS_COMMIT_INSTALLE"); then
+	tete=${avance% *} inst=${avance#* }
+	etiquette=$(git_sur "$PWD" /dev/null describe --tags --exact-match "$tete" 2>/dev/null | sans_controle || true)
+	echo "3. Site NON remis en service : la copie du dépôt est sur le commit $tete${etiquette:+ ($etiquette)}," >&2
+	echo "   pas sur le commit installé $inst (version $(sans_controle <deploy/.release.version 2>/dev/null || echo '?'))." >&2
+	echo "   Relancer l'image installée avec la configuration d'une autre version la casserait." >&2
+	if [[ $(cat deploy/.release) == preprod:* ]]; then
+		echo "   Installe la version de la copie : sudo $PWD/deploy/preprod.sh $tete (README §15)" >&2
+	elif [[ $etiquette =~ ^web-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+		echo "   Installe la version de la copie : sudo $PWD/deploy/maj.sh ${BASH_REMATCH[1]} $tete" >&2
+	else
+		echo "   Installe la version de la copie : sudo $PWD/deploy/maj.sh <x.y.z> $tete (README §3.6)" >&2
+	fi
+	echo "   ou remets la copie sur le commit installé, puis relance : sudo git -C $PWD reset --hard $inst && sudo $PWD/deploy/deverrouiller.sh" >&2
+	exit 1
+fi
 rel=$(cat deploy/.release)
 echo "3. Remise en service de la version installée."
 if [[ $rel == preprod:* ]]; then

@@ -657,6 +657,37 @@ n_garde=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | sed -n 1p | c
 n_remise=$(grep -n 'deploy/deploy.sh "\$rel"' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 if ! { [ -n "$n_garde" ] && [ -n "$n_remise" ] && [ "$n_garde" -lt "$n_remise" ]; }; then ko "deverrouiller : garde absente ou après la remise en service"; fi
 
+# deverrouiller.sh : copie du dépôt pas sur le commit installé (8 décembre : copie avancée à la
+# 1.0.4, image 1.0.2 relancée en boucle) : pas de remise en service, avant deploy.sh.
+avance=$(sed -n '/^copie_en_avance() {/,/^}/p' "$here/deverrouiller.sh")
+if [ -z "$avance" ]; then ko "deverrouiller : copie_en_avance absente"; else
+	(
+		# shellcheck source=deploy/verrous.sh
+		. "$here/verrous.sh"
+		eval "$avance"
+		g=$work/copie-avance
+		mkdir -p "$g/deploy"
+		git -C "$g" init -q
+		git -C "$g" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m un
+		c1=$(git -C "$g" rev-parse HEAD)
+		git -C "$g" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m deux
+		c2=$(git -C "$g" rev-parse HEAD)
+		printf '%s\n' "$c2" >"$work/commit-installe"
+		! copie_en_avance "$g" "$work/commit-installe" >/dev/null || echo "copie sur le commit installé : signalée"
+		printf '%s\n' "$c1" >"$work/commit-installe"
+		[ "$(copie_en_avance "$g" "$work/commit-installe")" = "$c2 $c1" ] || echo "copie en avance : non signalée"
+		rm -f "$work/commit-installe"
+		printf '%s\n' "$c1" >"$g/deploy/.release.commit"
+		[ "$(copie_en_avance "$g" "$work/commit-installe")" = "$c2 $c1" ] || echo "sans commit installé : .release.commit non lu"
+		rm -f "$g/deploy/.release.commit"
+		! copie_en_avance "$g" "$work/commit-installe" >/dev/null || echo "commit installé inconnu : signalée"
+	) >"$work/avance.txt" 2>&1
+	[ ! -s "$work/avance.txt" ] || ko "deverrouiller : copie_en_avance : $(cat "$work/avance.txt")"
+fi
+# shellcheck disable=SC2016 # « $(copie_en_avance » cherché tel quel
+n_avance=$(grep -n 'if avance=$(copie_en_avance' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
+if ! { [ -n "$n_avance" ] && [ -n "$n_remise" ] && [ "$n_avance" -lt "$n_remise" ]; }; then ko "deverrouiller : copie en avance vérifiée après la remise en service"; fi
+
 # traces_effacer : effacées après oui, et seulement les dossiers datés.
 mkdir -p "$donnees/urgence/20261208-101010"
 printf 'trace\n' >"$donnees/urgence/20261208-101010/reseau.txt"
