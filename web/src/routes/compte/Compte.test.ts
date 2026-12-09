@@ -210,7 +210,7 @@ describe("carte « Votre compte » : offre", () => {
     // pastilles (4 décembre) ; Plus : « Changer d'offre ».
     expect(document.querySelector("[data-votre-offre]")!.getAttribute("data-votre-offre")).toBe("plus");
     expect(document.querySelector("[data-votre-offre]")!.textContent).not.toContain("Appels audio et vidéo");
-    expect(document.querySelector('[data-cap="appels"]')!.textContent).toContain("Sans limite");
+    expect(document.querySelector('[data-cap="appels"]')!.textContent).toContain("Illimité");
     expect(texte().match(/Changer d'offre/g)).toHaveLength(1);
     expect(texte()).not.toContain("Voir les offres");
     // Paiement unique : ni renouvellement ni abonnement à l'écran, rien à arrêter.
@@ -296,7 +296,7 @@ describe("Mes capacités (D42-82 ; deux cadrans et pastilles, D42-89)", () => {
     expect(cap("ouvertures")).toBeNull();
     expect(val("duree")).toMatch(/^7\sjours$/u);
     expect(val("places")).toBe("10");
-    expect(val("appels")).toBe("Sans limite de durée, dans 20 salons par jour"); // APPELS_PAR_JOUR.pro
+    expect(val("appels")).toBe("Illimité"); // D42-111 : plus de nombre de salons affiché
     expect(document.querySelector("[data-cap-go-note]")!.textContent).toBe("Go restants estimés sur cet appareil.");
     expect(J.freeDayToday).not.toHaveBeenCalled();
   });

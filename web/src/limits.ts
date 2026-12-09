@@ -101,10 +101,10 @@ export const PIECES_PAR_SALON_GO = 2;
  *  durée. */
 export const APPEL_GRATUIT_MIN = 2;
 export const APPEL_ATTENTE_MIN = 30;
-/** Plus et Pro : salons avec appels par jour, remis à zéro à minuit heure de Paris (décision du
- *  propriétaire du 6 décembre, campagne d'essais n° 30 ; paiement.AppelsParJour du serveur,
- *  comparé par limits.test.ts). Rien n'est décompté du volume de partage. */
-export const APPELS_PAR_JOUR = { plus: 5, pro: 20 } as const;
+/** Plus et Pro : salons avec appels par jour, remis à zéro à minuit heure de Paris (campagne
+ *  d'essais n° 30 ; paiement.AppelsParJour du serveur, comparé par limits.test.ts). Depuis D42-111
+ *  (9 décembre) : plafond anti-abus seulement, jamais affiché (« Illimité »). */
+export const APPELS_PAR_JOUR = { plus: 200, pro: 200 } as const;
 
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées

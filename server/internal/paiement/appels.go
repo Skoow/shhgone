@@ -16,8 +16,10 @@ import (
 // Jetons d'appel (décision du propriétaire du 6 décembre, campagne d'essais, n° 30 ; remplace la
 // dépense de JetonsAcces jetons de partage par appel de D42-103) : ouvrir les appels d'un salon
 // ne décompte plus rien du volume de partage d'une offre Plus ou Pro ; à la place, un pass peut
-// ouvrir les appels de AppelsParJour salons par jour de Paris (Plus 5, Pro 20), remis à zéro à
-// minuit à Paris (jourDe, paquet paris).
+// ouvrir les appels de AppelsParJour salons par jour de Paris, remis à zéro à minuit à Paris
+// (jourDe, paquet paris). Depuis D42-111 (décision du propriétaire du 9 décembre), ce plafond
+// n'est plus qu'un garde-fou contre les abus, au moins 10 fois l'usage humain (comme D42-106) :
+// « Illimité » est vrai pour Plus et Pro.
 //
 // Le compteur le moins identifiant possible (même mécanisme que les jetons de partage, §7 de la
 // conception du paiement) :
@@ -41,13 +43,14 @@ import (
 // offreAppel : « formule » des clés d'appel dans le cache des clés (jamais une offre vendue).
 const offreAppel Offre = 3
 
-// AppelsParJour : salons dont un pass peut ouvrir les appels par jour de Paris (n° 30).
+// AppelsParJour : salons dont un pass peut ouvrir les appels par jour de Paris (n° 30) ;
+// plafond anti-abus qu'aucun usage normal n'atteint (D42-111 : 5 et 20 avant le 9 décembre).
 func AppelsParJour(o Offre) int {
 	switch o {
 	case Plus:
-		return 5
+		return 200
 	case Pro:
-		return 20
+		return 200
 	}
 	return 0
 }

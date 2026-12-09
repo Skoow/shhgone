@@ -294,7 +294,8 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 	}
 }
 
-// Plafond du jour (campagne d'essais n° 30) : Plus 5 salons avec appels par jour, Pro 20 ;
+// Plafond du jour (campagne d'essais n° 30 ; anti-abus seulement depuis D42-111) :
+// paiement.AppelsParJour salons avec appels par jour, Plus comme Pro ;
 // au-delà, 409 limite_appels avec le délai jusqu'à minuit à Paris ; à minuit, le compte repart
 // de zéro. Un jeton d'appel n'est accepté que le jour de sa clé.
 func TestAppelPlafondDuJour(t *testing.T) {
@@ -303,7 +304,7 @@ func TestAppelPlafondDuJour(t *testing.T) {
 		n      byte
 		corps  string
 		limite int
-	}{{6, corpsCommande, 5}, {7, corpsPro, 20}} {
+	}{{6, corpsCommande, paiement.AppelsParJour(paiement.Plus)}, {7, corpsPro, paiement.AppelsParJour(paiement.Pro)}} {
 		pass := e.passPaye(t, c.n, c.corps)
 		if got := len(e.jetonsAppel(t, pass, c.limite)); got != c.limite {
 			t.Fatal(got)

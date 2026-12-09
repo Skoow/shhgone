@@ -140,7 +140,7 @@ describe("Home (UI §9.1)", () => {
     expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[4]!.textContent))).toEqual(["24 h", "3 jours", "7 jours"]);
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
     // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
-    // Plus et Pro, dans 5 ou 20 salons par jour (campagne d'essais n° 30).
+    // Plus et Pro (D42-111 : plafond anti-abus seulement, jamais affiché).
     expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min");
     // Ce qui est le même pour tous : une phrase sous les cartes.
     expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures et 200 éléments par partage, salons de 20 places, rejoindre un salon sans limite.");

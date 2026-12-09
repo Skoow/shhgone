@@ -253,3 +253,17 @@ func TestDescriptionExecution(t *testing.T) {
 		}
 	}
 }
+
+// D42-111 (décision du propriétaire du 9 décembre) : « Illimité » est vrai pour les appels de
+// Plus et Pro ; AppelsParJour n'est qu'un plafond anti-abus, au moins 10 fois l'usage humain
+// (20 salons avec appels par jour, l'ancien plafond Pro), comme D42-106. Gratuit : aucun jeton.
+func TestAppelsParJourAntiAbus(t *testing.T) {
+	for _, o := range []Offre{Plus, Pro} {
+		if n := AppelsParJour(o); n < 200 {
+			t.Fatalf("offre %d : %d salons avec appels par jour, moins de 10 fois l'usage humain", o, n)
+		}
+	}
+	if n := AppelsParJour(0); n != 0 {
+		t.Fatalf("gratuit : %d", n)
+	}
+}

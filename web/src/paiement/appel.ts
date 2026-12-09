@@ -1,9 +1,9 @@
 // Appels des salons sans limite avec Plus et Pro (conception des appels §5.1) : ce que le
 // portefeuille de cet appareil en sait. Le serveur ouvre les appels payants d'un siège, jusqu'à
 // la fin du salon, contre UN jeton d'appel anonyme (Privacy Pass, jetons.ts) : jamais le pass,
-// jamais un compte, et rien de décompté du volume de partage ; au plus 5 salons par jour avec
-// Plus, 20 avec Pro (décision du propriétaire du 6 décembre, campagne d'essais n° 30, qui
-// remplace les 10 jetons de partage de D42-97 et D42-103). Utilisé par salon/appel-offre.ts et
+// jamais un compte, et rien de décompté du volume de partage ; plafond anti-abus de
+// APPELS_PAR_JOUR salons par jour (D42-111, au lieu de 5 avec Plus et 20 avec Pro, campagne
+// d'essais n° 30). Utilisé par salon/appel-offre.ts et
 // salon.svelte.ts.
 //
 // - `offresAppel` : formules dont un pass payé est gardé sur CET appareil, lues sur l'appareil
